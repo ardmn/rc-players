@@ -1598,7 +1598,7 @@
     /// available vertical space.
     var fillsParentHeight: Bool {
       NativeLayoutEngine.flattenedLayoutItems(of: self).contains { child in
-        NativeSwiftDimensionType.isFill(child.layoutNode.height.type)
+        NativeSwiftDimensionType.isFill(child.layoutNode.heightType)
       }
     }
 
