@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.2.1](https://github.com/yschimke/rc-players/compare/v4.2.0...v4.2.1) (2026-11-28)
+
+
+### Bug Fixes
+
+* **swift:** use layoutNode.heightType and split rc-swift mirror sync job ([#1003](https://github.com/yschimke/rc-players/issues/1003)) ([36d810f](https://github.com/yschimke/rc-players/commit/36d810f568e73b8a638a167c324996730f48c673))
+
 ## [4.2.0](https://github.com/yschimke/rc-players/compare/v4.1.0...v4.2.0) (2026-11-28)
 
 
