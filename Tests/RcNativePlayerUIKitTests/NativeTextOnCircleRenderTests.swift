@@ -38,8 +38,8 @@ import Testing
   private nonisolated static let ringBuckets = 36
   private nonisolated static let degreesPerRadian = 180 / Double.pi
   /// The float ids the variable-geometry documents define.
-  private static let centerID = 50
-  private static let radiusID = 51
+  private nonisolated static let centerID = 50
+  private nonisolated static let radiusID = 51
   private static let angleID = 52
   private static let warpID = 53
 
@@ -94,15 +94,7 @@ import Testing
   /// literal; each resolves through the document's floats.
   @Test func variableGeometryDrawsWhatTheSameLiteralsDraw() throws {
     let literal = try render(Documents.textOnCircle())
-    let variable = try render(
-      Documents.textOnCircle(
-        radius: .variable(Self.radiusID), warp: .variable(Self.warpID),
-        center: .variable(Self.centerID), startAngle: .variable(Self.angleID),
-        definitions: [
-          (Self.centerID, Self.center), (Self.radiusID, Self.radius - Documents.textOnCircleWarp),
-          (Self.angleID, Documents.textOnCircleStartAngle),
-          (Self.warpID, Documents.textOnCircleWarp),
-        ]))
+    let variable = try render(Self.everyGeometryFieldAsAVariable())
 
     #expect(literal.onRing > 0)
     #expect(literal.ringSignature == variable.ringSignature)
@@ -117,57 +109,45 @@ import Testing
 
   /// An unusable circle keeps its command, so the canvas keeps its view, but with finite values
   /// that describe no circle: neither the hosts' finite-geometry budget nor their draw sees a NaN.
-  @Test func anUnusableCircleKeepsItsCommandAndDrawsNothing() throws {
-    func commands(_ data: Data) throws -> [NativeSwiftDrawCommandSnapshot] {
-      Self.drawCommands(in: try NativeSwiftDocumentSession.open(data: data).snapshot().root)
-        .filter { $0.kind == NativeSwiftDrawKind.textOnCircle }
-    }
-    for unusable in [
-      Documents.textOnCircle(center: .variable(Self.centerID)),
-      Documents.textOnCircle(radius: .literal(0), warp: .literal(0)),
-      // An operator word where a number belongs reads no written value, as in Kotlin. The radius
-      // is a variable so the command resolves per frame rather than as literals.
-      Documents.textOnCircle(
-        radius: .variable(Self.radiusID),
-        center: .raw(NativeSwiftFloatExpression.operatorWord(NativeSwiftFloatOperator.add)),
-        definitions: [(Self.radiusID, Self.radius - Documents.textOnCircleWarp)]),
-    ] {
-      let kept = try commands(unusable)
-      #expect(kept.count == 1)
-      #expect(kept.allSatisfy { NativeSwiftTextOnCircle(drawing: $0) == nil })
-      #expect(kept.allSatisfy { $0.values.allSatisfy(\.isFinite) })
-    }
-    let drawn = try #require(try commands(Documents.textOnCircle(alignment: Alignment.end)).first)
-    let circle = try #require(NativeSwiftTextOnCircle(drawing: drawn))
+  @Test(arguments: unusableCircles)
+  func anUnusableCircleKeepsItsCommandAndDrawsNothing(unusable: UnusableCircle) throws {
+    let kept = try Self.circleCommands(in: NativeSwiftDocumentSession.open(data: unusable.data))
+
+    #expect(kept.count == 1)
+    #expect(kept.allSatisfy { NativeSwiftTextOnCircle(drawing: $0) == nil })
+    #expect(kept.allSatisfy { $0.values.allSatisfy(\.isFinite) })
+  }
+
+  /// A usable circle's command carries its circle, string and text size to the host.
+  @Test func aUsableCircleCarriesItsCircleAndString() throws {
+    let session = try NativeSwiftDocumentSession.open(
+      data: Documents.textOnCircle(alignment: Alignment.end))
+
+    let command = try #require(try Self.circleCommands(in: session).first)
+
+    let circle = try #require(NativeSwiftTextOnCircle(drawing: command))
     #expect(circle.radius == Self.radius && circle.alignment == Alignment.end)
-    #expect(drawn.text == Documents.textOnCircleText)
-    #expect(drawn.textSize == Documents.textOnCircleTextSize)
+    #expect(command.text == Documents.textOnCircleText)
+    #expect(command.textSize == Documents.textOnCircleTextSize)
   }
 
   /// A live document can move the radius through zero and back: the command stays in the frame
   /// and draws nothing while the circle is empty, then draws at the new radius; nothing about the
   /// empty frame sticks.
   @Test func aRadiusThatPassesThroughZeroStopsTheDrawAndBringsItBack() throws {
-    let radiusName = "radius"
-    let session = try NativeSwiftDocumentSession.open(
-      data: Documents.textOnCircle(
-        radius: .variable(Self.radiusID),
-        definitions: [(Self.radiusID, Self.radius - Documents.textOnCircleWarp)],
-        names: [(Self.radiusID, radiusName)]))
-    func commands() throws -> [NativeSwiftDrawCommandSnapshot] {
-      try Self.drawCommands(in: session.snapshot().root)
-        .filter { $0.kind == NativeSwiftDrawKind.textOnCircle }
-    }
-    func circles() throws -> [NativeSwiftTextOnCircle] {
-      try commands().compactMap(NativeSwiftTextOnCircle.init(drawing:))
-    }
-    #expect(try circles().map(\.radius) == [Self.radius])
-    #expect(session.setFloat(-Documents.textOnCircleWarp, for: radiusName))
-    #expect(try circles().isEmpty, "an empty circle still drew")
-    #expect(try commands().count == 1, "the canvas lost its command, so its view is rebuilt")
+    let session = try Self.sessionWithANamedRadius()
     let newRadius: Float = 50
-    #expect(session.setFloat(newRadius, for: radiusName))
-    #expect(try circles().map(\.radius) == [newRadius + Documents.textOnCircleWarp])
+    #expect(try Self.circles(in: session).map(\.radius) == [Self.radius])
+
+    #expect(session.setFloat(-Documents.textOnCircleWarp, for: Self.radiusName))
+    #expect(try Self.circles(in: session).isEmpty, "an empty circle still drew")
+    #expect(
+      try Self.circleCommands(in: session).count == 1,
+      "the canvas lost its command, so its view is rebuilt")
+
+    #expect(session.setFloat(newRadius, for: Self.radiusName))
+    #expect(
+      try Self.circles(in: session).map(\.radius) == [newRadius + Documents.textOnCircleWarp])
   }
 
   /// The player's own ids are not document variables: a circle pinned to the clock still draws
@@ -177,8 +157,9 @@ import Testing
     let session = try NativeSwiftDocumentSession.open(
       data: Documents.textOnCircle(
         startAngle: .variable(NativeSwiftSystemVariables.timeInSeconds)))
-    let circles = Self.drawCommands(in: try session.snapshot(wallClock: nil).root)
-      .compactMap(NativeSwiftTextOnCircle.init(drawing:))
+
+    let circles = try Self.circles(in: session)
+
     #expect(circles.map(\.startAngle) == [0])
   }
 
@@ -187,24 +168,14 @@ import Testing
     /// the canvas has already put the paint alpha (0.25) on the context.
     @Test func aStrokedCircleStringAppliesThePaintAlphaOnce() throws {
       let colorAlpha: CGFloat = 0x80 / 255
-      let snapshot = NativeSwiftDrawCommandSnapshot(
-        kind: NativeSwiftDrawKind.textOnCircle,
-        values: [Self.center, Self.center, Self.radius, Documents.textOnCircleStartAngle, 0, 0, 0],
-        colorARGB: 0x80ff_0000, alpha: 0.25, strokeWidth: 2, isStroke: true, strokeCap: .butt,
-        strokeJoin: .miter, blendMode: .sourceOver, path: [], pathWinding: .nonZero, image: nil,
-        textureImageID: nil, textureTileModeX: 0, textureTileModeY: 0, shaderMatrix: nil,
-        filterQuality: nil, usesComponentGeometry: false, gradient: nil,
-        text: Documents.textOnCircleText, textSize: Documents.textOnCircleTextSize, textFlags: 0,
-        unsetValueIndices: [], offscreenTarget: nil)
-      let command = NativeDrawCommand(snapshot)
-      let attributes = NativeTextAttributes.string(
-        for: command, font: .systemFont(ofSize: 18), scale: 1, layoutDirection: .leftToRight,
-        keepingColorAlpha: true
-      ).attributes(at: 0, effectiveRange: nil)
+      let command = Self.strokedCircleCommand(colorARGB: 0x80ff_0000, paintAlpha: 0.25)
+
+      let attributes = Self.textAttributes(of: command)
+
       let fill = try #require(attributes[.foregroundColor] as? UIColor)
       let stroke = try #require(attributes[.strokeColor] as? UIColor)
-      #expect(abs(fill.cgColor.alpha - colorAlpha) < 1e-3)
-      #expect(abs(stroke.cgColor.alpha - colorAlpha) < 1e-3)
+      #expect(abs(fill.cgColor.alpha - colorAlpha) < Self.alphaTolerance)
+      #expect(abs(stroke.cgColor.alpha - colorAlpha) < Self.alphaTolerance)
     }
   #endif
 
@@ -212,44 +183,30 @@ import Testing
   /// the frame rather than reaching the font.
   @Test func anInfiniteCircleTextSizeRefusesTheFrame() throws {
     let data = Documents.textOnCircle(textSize: .infinity)
-    #if canImport(UIKit)
-      let session = try NativeSwiftDocumentSession.open(data: data)
-      #expect(throws: RemoteComposeNativeLimitError.self) {
-        _ = try NativeDocument(
-          frame: .init(session: session, snapshot: try session.snapshot(), wallClock: nil),
-          timeSeconds: 0, limits: .default)
-      }
-    #elseif canImport(AppKit)
-      #expect(throws: RemoteComposeNativeLimitError.self) { try png(data) }
-    #endif
+
+    #expect(throws: RemoteComposeNativeLimitError.self) { try hostFrame(data) }
   }
 
   /// The circle's string is typeset every frame, so it spends the frame's text budget as a text
   /// component's string does; a string over the budget refuses the frame.
   @Test func theCircleStringSpendsTheFrameTextBudget() throws {
     #if canImport(UIKit)
-      func frame(_ text: String, budget: Int) throws {
-        let session = try NativeSwiftDocumentSession.open(
-          data: Documents.textOnCircle(text: text))
-        var limits = RemoteComposeNativeExecutionLimits.default
-        limits.maximumTextBytes = budget
-        _ = try NativeDocument(
-          frame: .init(session: session, snapshot: try session.snapshot(), wallClock: nil),
-          timeSeconds: 0, limits: limits)
-      }
       let text = Documents.textOnCircleText
-      try frame(text, budget: text.utf8.count)
+      let data = Documents.textOnCircle(text: text)
+
+      try hostFrame(data, textBudget: text.utf8.count)
       #expect(throws: RemoteComposeNativeLimitError.self) {
-        try frame(text, budget: text.utf8.count - 1)
+        try hostFrame(data, textBudget: text.utf8.count - 1)
       }
     #elseif canImport(AppKit)
       // The AppKit policy has the default limits and the decoder caps one text below them, so
       // the longest string the decoder takes is drawn until the frame no longer fits.
       let text = String(repeating: "x", count: nativeSwiftMaximumStringBytes)
       let fits = RemoteComposeNativeExecutionLimits.default.maximumTextBytes / text.utf8.count
-      _ = try png(Documents.textOnCircle(text: text, draws: fits))
+
+      try hostFrame(Documents.textOnCircle(text: text, draws: fits))
       #expect(throws: RemoteComposeNativeLimitError.self) {
-        try png(Documents.textOnCircle(text: text, draws: fits + 1))
+        try hostFrame(Documents.textOnCircle(text: text, draws: fits + 1))
       }
     #endif
   }
@@ -272,6 +229,121 @@ import Testing
         .write(to: directory.appendingPathComponent("\(Self.platform)-\(name).png"))
     }
   }
+
+  // MARK: - Documents and commands
+
+  /// The name `sessionWithANamedRadius` declares its radius under.
+  private static let radiusName = "radius"
+  /// Colour components come back as CGFloat from an 8-bit alpha, so they agree to this.
+  private nonisolated static let alphaTolerance: CGFloat = 1e-3
+
+  /// The default label with every geometry field read from a float constant of the same value.
+  private static func everyGeometryFieldAsAVariable() -> Data {
+    Documents.textOnCircle(
+      radius: .variable(radiusID), warp: .variable(warpID), center: .variable(centerID),
+      startAngle: .variable(angleID),
+      definitions: [
+        (centerID, center), (radiusID, radius - Documents.textOnCircleWarp),
+        (angleID, Documents.textOnCircleStartAngle), (warpID, Documents.textOnCircleWarp),
+      ])
+  }
+
+  /// The default label with its radius a named float a host can write.
+  private static func sessionWithANamedRadius() throws -> NativeSwiftDocumentSession {
+    try NativeSwiftDocumentSession.open(
+      data: Documents.textOnCircle(
+        radius: .variable(radiusID),
+        definitions: [(radiusID, radius - Documents.textOnCircleWarp)],
+        names: [(radiusID, radiusName)]))
+  }
+
+  /// A document whose circle cannot be drawn, and why.
+  struct UnusableCircle: Sendable, CustomTestStringConvertible {
+    let testDescription: String
+    let data: Data
+  }
+
+  nonisolated static let unusableCircles = [
+    UnusableCircle(
+      testDescription: "unwritten centre variable",
+      data: Documents.textOnCircle(center: .variable(centerID))),
+    UnusableCircle(
+      testDescription: "zero radius",
+      data: Documents.textOnCircle(radius: .literal(0), warp: .literal(0))),
+    // An operator word where a number belongs reads no written value, as in Kotlin. The radius
+    // is a variable so the command resolves per frame rather than as literals.
+    UnusableCircle(
+      testDescription: "operator word as centre",
+      data: Documents.textOnCircle(
+        radius: .variable(radiusID),
+        center: .raw(NativeSwiftFloatExpression.operatorWord(NativeSwiftFloatOperator.add)),
+        definitions: [(radiusID, radius - Documents.textOnCircleWarp)])),
+  ]
+
+  /// The `textOnCircle` commands of the session's frame at time 0, with no host wall clock.
+  private static func circleCommands(in session: NativeSwiftDocumentSession) throws
+    -> [NativeSwiftDrawCommandSnapshot]
+  {
+    drawCommands(in: try session.snapshot(wallClock: nil).root)
+      .filter { $0.kind == NativeSwiftDrawKind.textOnCircle }
+  }
+
+  /// The circles `circleCommands(in:)` draws on.
+  private static func circles(in session: NativeSwiftDocumentSession) throws
+    -> [NativeSwiftTextOnCircle]
+  {
+    try circleCommands(in: session)
+      .compactMap(NativeSwiftTextOnCircle.init(drawing:))
+  }
+
+  #if canImport(UIKit)
+    /// A stroked `textOnCircle` command of the default label on the default circle.
+    private static func strokedCircleCommand(colorARGB: UInt32, paintAlpha: Float)
+      -> NativeDrawCommand
+    {
+      NativeDrawCommand(
+        NativeSwiftDrawCommandSnapshot(
+          kind: NativeSwiftDrawKind.textOnCircle,
+          values: [center, center, radius, Documents.textOnCircleStartAngle, 0, 0, 0],
+          colorARGB: colorARGB, alpha: paintAlpha, strokeWidth: 2, isStroke: true,
+          strokeCap: .butt, strokeJoin: .miter, blendMode: .sourceOver, path: [],
+          pathWinding: .nonZero, image: nil, textureImageID: nil, textureTileModeX: 0,
+          textureTileModeY: 0, shaderMatrix: nil, filterQuality: nil,
+          usesComponentGeometry: false, gradient: nil, text: Documents.textOnCircleText,
+          textSize: Documents.textOnCircleTextSize, textFlags: 0, unsetValueIndices: [],
+          offscreenTarget: nil))
+    }
+
+    /// The attributes the canvas typesets `command`'s string with, keeping the colour's alpha.
+    private static func textAttributes(of command: NativeDrawCommand)
+      -> [NSAttributedString.Key: Any]
+    {
+      NativeTextAttributes.string(
+        for: command, font: .systemFont(ofSize: CGFloat(Documents.textOnCircleTextSize)),
+        scale: 1, layoutDirection: .leftToRight, keepingColorAlpha: true
+      ).attributes(at: 0, effectiveRange: nil)
+    }
+
+    /// Builds the host's frame of `data` under the default limits with `textBudget` text bytes,
+    /// throwing as the host does when the frame does not fit.
+    private func hostFrame(
+      _ data: Data,
+      textBudget: Int = RemoteComposeNativeExecutionLimits.default.maximumTextBytes
+    ) throws {
+      let session = try NativeSwiftDocumentSession.open(data: data)
+      var limits = RemoteComposeNativeExecutionLimits.default
+      limits.maximumTextBytes = textBudget
+      _ = try NativeDocument(
+        frame: .init(session: session, snapshot: try session.snapshot(), wallClock: nil),
+        timeSeconds: 0, limits: limits)
+    }
+  #elseif canImport(AppKit)
+    /// Renders the host's frame of `data` under the AppKit policy, throwing as the host does when
+    /// the frame does not fit.
+    private func hostFrame(_ data: Data) throws {
+      _ = try png(data)
+    }
+  #endif
 
   // MARK: - Rendering and ink
 
