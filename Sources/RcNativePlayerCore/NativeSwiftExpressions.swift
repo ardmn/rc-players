@@ -145,14 +145,18 @@ enum NativeSwiftFloatExpression {
   private static let referenceMask: UInt32 = 0x003f_ffff
   private static let operatorOffset = 0x0031_0000
 
-  static func resolve(_ word: UInt32, values: [Int: Float]) -> Float {
-    guard let id = readID(word) else { return Float(bitPattern: word) }
-    return values[id] ?? 0
-  }
-
-  /// The id `resolve` reads `word` from, or nil when `word` is a literal.
-  static func readID(_ word: UInt32) -> Int? {
-    isEncoded(word) ? Int(word & referenceMask) : nil
+  /// The value `word` holds: the literal itself, or the value of the id it references.
+  ///
+  /// - Parameter unwrittenDocumentVariable: What a document variable (an id from
+  ///   `NativeSwiftSystemVariables.firstDocumentID` on) that `values` lacks reads as. An unloaded
+  ///   player id always reads as 0.
+  static func resolve(_ word: UInt32, values: [Int: Float], unwrittenDocumentVariable: Float = 0)
+    -> Float
+  {
+    guard isEncoded(word) else { return Float(bitPattern: word) }
+    let id = Int(word & referenceMask)
+    if let value = values[id] { return value }
+    return id >= NativeSwiftSystemVariables.firstDocumentID ? unwrittenDocumentVariable : 0
   }
 
   /// The exact word AndroidX writes for an operator, `asNan(OFFSET + operation)`: a negative NaN.

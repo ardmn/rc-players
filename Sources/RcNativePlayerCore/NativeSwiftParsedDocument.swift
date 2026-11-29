@@ -418,29 +418,22 @@ struct ParsedDrawCommand {
       || (path?.sourceReferences(anyOf: componentValueIDs) ?? false)
   }
 
-  /// Whether `word` reads a document variable (not one of the player's ids) that `values` lacks.
-  private static func readsUnwrittenDocumentVariable(_ word: UInt32, values: [Int: Float]) -> Bool
-  {
-    guard let id = NativeSwiftFloatExpression.readID(word) else { return false }
-    return id >= NativeSwiftSystemVariables.firstDocumentID && values[id] == nil
-  }
-
   func resolve(
     values: [Int: Float], integers: [Int: Int], colors: [Int: UInt32], texts: [Int: String],
     matrices: [Int: ParsedMatrixExpression]
   ) throws
     -> NativeSwiftDrawCommandSnapshot
   {
-    let isTextOnCircle = kind == NativeSwiftDrawKind.textOnCircle
+    // On the circle an unwritten document variable is NaN, as Kotlin's `RcPlayerState.resolve`
+    // leaves it, so the circle draws nothing rather than round the origin.
+    let unwrittenDocumentVariable: Float = kind == NativeSwiftDrawKind.textOnCircle ? .nan : 0
     let resolvedValues =
       staticValues
       ?? words.enumerated().map { index, word in
-        // On the circle an unwritten document variable is NaN, as Kotlin's `RcPlayerState.resolve`
-        // leaves it, so the circle draws nothing rather than round the origin.
-        let isNaN =
-          nanSentinelIndices.contains(index)
-          || (isTextOnCircle && Self.readsUnwrittenDocumentVariable(word, values: values))
-        return isNaN ? .nan : NativeSwiftFloatExpression.resolve(word, values: values)
+        nanSentinelIndices.contains(index)
+          ? .nan
+          : NativeSwiftFloatExpression.resolve(
+            word, values: values, unwrittenDocumentVariable: unwrittenDocumentVariable)
       }
     let resolvedPath = try path?.resolve(values: values, integers: integers) ?? []
     let commandValues: [Float] =
@@ -491,8 +484,11 @@ struct ParsedDrawCommand {
             NativeSwiftFloatExpression.resolve($0, values: values)
           },
           tileMode: gradient.tileMode)
-      }, text: textID.flatMap { id in
-        guard let text = texts[id], let start = textStart, let end = textEnd else { return texts[id] }
+      },
+      text: textID.flatMap { id in
+        guard let text = texts[id], let start = textStart, let end = textEnd else {
+          return texts[id]
+        }
         // DrawTextRun offsets are UTF-16 code units, as in Android's String. As in the AndroidX
         // player, an end of -1 or past the text runs to its end; every other bound is clamped so
         // a malformed run selects an empty or shorter slice instead of trapping.

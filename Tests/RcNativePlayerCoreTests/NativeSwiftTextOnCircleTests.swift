@@ -5,48 +5,11 @@ import Testing
 
 /// `DrawTextOnCircle`'s geometry, against the Kotlin player's `arcForCircleText` and its glyph
 /// walker (`RcComposePlayer.kt`), which mirror AndroidX `AndroidPaintContext.drawTextOnCircle`.
+/// The circle, the string and the spec's placements are in `TextOnCircleTestCircle`.
 @Suite struct NativeSwiftTextOnCircleTests {
+  private typealias Fixture = TextOnCircleTestCircle
   private typealias Alignment = NativeSwiftTextOnCircleAlignment
   private typealias Placement = NativeSwiftTextOnCirclePlacement
-  private typealias ValueIndex = NativeSwiftTextOnCircle.ValueIndex
-
-  /// The circle: effective radius 80 round (120, 110), the string pinned at -60°.
-  private static let centerX: Float = 120
-  private static let centerY: Float = 110
-  private static let warp: Float = 10
-  private static let effectiveRadius: Float = 80
-  private static let startAngle: Float = -60
-  private static let degreesPerRadian: Float = 180 / .pi
-  /// The arc each of three glyphs covers on that circle, in degrees: uneven, so a walk that
-  /// spaced glyphs evenly or measured from the wrong edge lands elsewhere.
-  private static let glyphDegrees: [Float] = [20, 30, 10]
-  /// Each glyph's advance: its arc's length, `degrees / degreesPerRadian * radius`.
-  private static let advances = glyphDegrees.map { $0 / degreesPerRadian * effectiveRadius }
-  private static let textWidth = advances.reduce(0, +)
-  /// The sweep `textWidth` makes at `effectiveRadius`: 60°.
-  private static let sweepDegrees = glyphDegrees.reduce(0, +)
-
-  /// A command's values in `ValueIndex` order; the radius is the operation's own, before warp.
-  private static func values(
-    centerX: Float = centerX, centerY: Float = centerY, radius: Float = effectiveRadius - warp,
-    startAngle: Float = startAngle, warp: Float = warp,
-    alignment: Float = Float(Alignment.start), placement: Float = Float(Placement.outside)
-  ) -> [Float] {
-    var values = [Float](repeating: 0, count: ValueIndex.count)
-    values[ValueIndex.centerX] = centerX
-    values[ValueIndex.centerY] = centerY
-    values[ValueIndex.radius] = radius
-    values[ValueIndex.startAngle] = startAngle
-    values[ValueIndex.warpRadiusOffset] = warp
-    values[ValueIndex.alignment] = alignment
-    values[ValueIndex.placement] = placement
-    return values
-  }
-
-  private func circle(alignment: Int, placement: Int) -> NativeSwiftTextOnCircle? {
-    NativeSwiftTextOnCircle(
-      values: Self.values(alignment: Float(alignment), placement: Float(placement)))
-  }
 
   /// One alignment and placement, and the angle of each glyph's centre on the circle.
   struct PlacementCase: Sendable, CustomTestStringConvertible {
@@ -76,81 +39,78 @@ import Testing
       alignment: Alignment.end, placement: Placement.inside, centerDegrees: [-10, -35, -55]),
   ]
 
+  /// One alignment and placement, and where the spec starts the arc: `startAngle` moved back
+  /// along the direction of travel by 0, half or all of the 60° sweep.
+  struct ArcCase: Sendable, CustomTestStringConvertible {
+    let alignment: Int
+    let placement: Int
+    let startDegrees: Float
+    var testDescription: String { "alignment \(alignment), placement \(placement)" }
+  }
+
+  static let arcCases: [ArcCase] = [
+    ArcCase(alignment: Alignment.start, placement: Placement.outside, startDegrees: -60),
+    ArcCase(alignment: Alignment.center, placement: Placement.outside, startDegrees: -90),
+    ArcCase(alignment: Alignment.end, placement: Placement.outside, startDegrees: -120),
+    ArcCase(alignment: Alignment.start, placement: Placement.inside, startDegrees: -60),
+    ArcCase(alignment: Alignment.center, placement: Placement.inside, startDegrees: -30),
+    ArcCase(alignment: Alignment.end, placement: Placement.inside, startDegrees: 0),
+  ]
+
   /// Each glyph sits on the circle at its centre angle, turned to the tangent along the direction
-  /// of travel: a quarter turn on from the radius, +90° OUTSIDE and -90° INSIDE.
+  /// of travel.
   @Test(arguments: placementCases)
   func eachGlyphSitsAtItsCentreAngleTurnedToTheTangent(reference: PlacementCase) throws {
     let circle = try #require(
-      circle(alignment: reference.alignment, placement: reference.placement))
-    let glyphs = circle.glyphs(advances: Self.advances)
-    let quarterTurn: Float = reference.placement == Placement.inside ? -90 : 90
-    #expect(glyphs.count == reference.centerDegrees.count)
-    for (glyph, degrees) in zip(glyphs, reference.centerDegrees) {
-      let radians = degrees / Self.degreesPerRadian
-      #expect(abs(glyph.x - (Self.centerX + Self.effectiveRadius * cos(radians))) < 1e-3)
-      #expect(abs(glyph.y - (Self.centerY + Self.effectiveRadius * sin(radians))) < 1e-3)
-      #expect(
-        abs(glyph.rotationRadians * Self.degreesPerRadian - (degrees + quarterTurn)) < 1e-3,
-        "\(glyph) at \(degrees)°")
+      Fixture.circle(alignment: reference.alignment, placement: reference.placement))
+    let expected = reference.centerDegrees.map {
+      Fixture.glyph(atDegrees: $0, placement: reference.placement)
     }
+
+    let glyphs = circle.glyphs(advances: Fixture.advances)
+
+    #expect(Fixture.isClose(glyphs, expected), "\(glyphs)")
   }
 
-  /// The sweep is the text width over the effective radius — the operation's radius plus its warp
-  /// offset — in degrees, so the arc is exactly as long as the string.
-  @Test func theArcIsAsLongAsTheTextAtTheWarpedRadius() throws {
-    let circle = try #require(circle(alignment: Alignment.start, placement: Placement.outside))
-    #expect(circle.radius == Self.effectiveRadius)
-    let arc = circle.arc(textWidth: Self.textWidth)
-    #expect(abs(arc.sweepDegrees - Self.sweepDegrees) < 1e-4)
-    #expect(arc.startDegrees == Self.startAngle)
+  /// The circle's radius is the operation's radius plus its warp offset.
+  @Test func theRadiusIncludesTheWarpOffset() throws {
+    #expect(try #require(Fixture.circle()).radius == Fixture.effectiveRadius)
   }
 
-  /// `startAngle` pins the end of the string `alignment` names: CENTER and END walk the start of
-  /// the arc back along the direction of travel by half and all of the sweep.
-  @Test func alignmentPinsTheNamedEndAtTheStartAngle() throws {
-    let expected: [(Int, Float)] = [
-      (Alignment.start, Self.startAngle),
-      (Alignment.center, Self.startAngle - Self.sweepDegrees / 2),
-      (Alignment.end, Self.startAngle - Self.sweepDegrees),
-    ]
-    for (alignment, start) in expected {
-      let circle = try #require(circle(alignment: alignment, placement: Placement.outside))
-      #expect(
-        abs(circle.arc(textWidth: Self.textWidth).startDegrees - start) < 1e-4, "\(alignment)")
-    }
-  }
+  /// The arc is exactly as long as the string at the warped radius, and `startAngle` pins the end
+  /// of the string `alignment` names; INSIDE sweeps the other way.
+  @Test(arguments: arcCases)
+  func theArcIsAsLongAsTheTextAndPinnedByTheAlignment(reference: ArcCase) throws {
+    let circle = try #require(
+      Fixture.circle(alignment: reference.alignment, placement: reference.placement))
 
-  /// INSIDE is a negative sweep, so the alignment offsets move the start the other way.
-  @Test func insidePlacementSweepsBackwards() throws {
-    let expected: [(Int, Float)] = [
-      (Alignment.start, Self.startAngle),
-      (Alignment.center, Self.startAngle + Self.sweepDegrees / 2),
-      (Alignment.end, Self.startAngle + Self.sweepDegrees),
-    ]
-    for (alignment, start) in expected {
-      let circle = try #require(circle(alignment: alignment, placement: Placement.inside))
-      let arc = circle.arc(textWidth: Self.textWidth)
-      #expect(abs(arc.sweepDegrees + Self.sweepDegrees) < 1e-4, "\(alignment)")
-      #expect(abs(arc.startDegrees - start) < 1e-4, "\(alignment)")
-    }
+    let arc = circle.arc(textWidth: Fixture.textWidth)
+
+    #expect(
+      Fixture.isClose(
+        arc, Fixture.arc(startDegrees: reference.startDegrees, placement: reference.placement)),
+      "\(arc)")
   }
 
   /// An alignment or placement outside the wire's values (another byte, or not a whole number)
   /// falls back as the Kotlin player's does: alignment to START, placement to OUTSIDE.
   @Test(arguments: [(7, 9), (.nan, .nan), (.infinity, -.infinity), (1.5, 0.5)] as [(Float, Float)])
   func unknownAlignmentAndPlacementFallBackAsKotlinDoes(alignment: Float, placement: Float) throws {
-    let known = try #require(circle(alignment: Alignment.start, placement: Placement.outside))
+    let startOutside = try #require(Fixture.circle())
     let unknown = try #require(
-      NativeSwiftTextOnCircle(values: Self.values(alignment: alignment, placement: placement)))
-    #expect(unknown.arc(textWidth: Self.textWidth) == known.arc(textWidth: Self.textWidth))
+      NativeSwiftTextOnCircle(values: Fixture.values(alignment: alignment, placement: placement)))
+
+    #expect(
+      unknown.arc(textWidth: Fixture.textWidth) == startOutside.arc(textWidth: Fixture.textWidth))
   }
 
   /// A circle with no area (radius plus warp at or below zero) or a non-finite centre or angle is
   /// not a circle: the operation draws nothing, as AndroidX's and the Kotlin player's do.
   @Test(arguments: [
-    values(radius: 0, warp: 0), values(radius: 10, warp: -10), values(radius: -5, warp: 0),
-    values(centerX: .nan), values(centerY: .infinity), values(startAngle: .nan),
-    values(radius: .nan), Array(values().prefix(ValueIndex.geometryCount)),
+    Fixture.values(radius: 0, warp: 0), Fixture.values(radius: 10, warp: -10),
+    Fixture.values(radius: -5, warp: 0), Fixture.values(centerX: .nan),
+    Fixture.values(centerY: .infinity), Fixture.values(startAngle: .nan),
+    Fixture.values(radius: .nan), Fixture.geometryOnlyValues,
   ])
   func anUnusableCircleIsNotOne(values: [Float]) {
     #expect(NativeSwiftTextOnCircle(values: values) == nil)
@@ -158,61 +118,49 @@ import Testing
 
   /// A trailing zero-advance glyph (a combining mark) sits at the end of the arc and is drawn at
   /// every radius: the arc is the advances' sum itself, so rounding cannot leave it short.
-  @Test func aTrailingZeroAdvanceMarkIsNeverDropped() throws {
-    let advances: [Float] = [11.3, 9.7, 0]
-    for radius in stride(from: Float(40), through: 120, by: 0.25) {
-      let circle = try #require(
-        NativeSwiftTextOnCircle(values: Self.values(radius: radius, warp: 0)))
-      #expect(circle.glyphs(advances: advances).count == advances.count, "radius \(radius)")
-    }
+  @Test(arguments: Array(stride(from: Float(40), through: 120, by: 0.25)))
+  func aTrailingZeroAdvanceMarkIsNeverDropped(radius: Float) throws {
+    let advancesEndingInAMark: [Float] = [11.3, 9.7, 0]
+    let circle = try #require(Fixture.circle(radius: radius))
+
+    #expect(circle.glyphs(advances: advancesEndingInAMark).count == advancesEndingInAMark.count)
   }
 
   /// A circle too small to give finite angles places nothing rather than NaN positions, even for
   /// a leading negative-advance glyph whose centre falls before the arc's start.
   @Test func aCircleTooSmallForFiniteAnglesPlacesNothing() throws {
     let circle = try #require(
-      NativeSwiftTextOnCircle(
-        values: Self.values(
-          radius: .leastNonzeroMagnitude, warp: 0, alignment: Float(Alignment.end))))
+      Fixture.circle(radius: .leastNonzeroMagnitude, alignment: Alignment.end))
+
     #expect(circle.glyphs(advances: [-1, 10]).isEmpty)
   }
 
   /// A string longer than the circle fills one full turn and drops the glyphs whose centre falls
-  /// past it, as the path walker drops glyphs that run off its path; an empty or zero-width string
-  /// places nothing. This is the one case that does not match the Kotlin player: Compose builds a
-  /// sweep over 360° as an arc short of a full turn (3.40 of 6.28 here, placing 2 glyphs), where
-  /// Android's `Path.addArc` can draw the whole oval.
+  /// past it, as the path walker drops glyphs that run off its path. This is the one case that
+  /// does not match the Kotlin player: Compose builds a sweep over 360° as an arc short of a full
+  /// turn (3.40 of 6.28 here, placing 2 glyphs), where Android's `Path.addArc` can draw the oval.
   @Test func glyphsPastAFullTurnAreDropped() throws {
-    let circle = try #require(NativeSwiftTextOnCircle(values: Self.values(radius: 1, warp: 0)))
     // Circumference 2π ≈ 6.28: centres at 1, 3, 5 fit; 7 and 9 do not.
+    let circle = try #require(Fixture.circle(radius: 1))
+
     #expect(circle.glyphs(advances: [2, 2, 2, 2, 2]).count == 3)
-    #expect(circle.glyphs(advances: []).isEmpty)
-    #expect(circle.glyphs(advances: [0, 0]).isEmpty)
+  }
+
+  /// An empty or zero-width string places nothing.
+  @Test(arguments: [[], [0, 0]] as [[Float]])
+  func aStringWithNoWidthPlacesNothing(advances: [Float]) throws {
+    #expect(try #require(Fixture.circle(radius: 1)).glyphs(advances: advances).isEmpty)
   }
 
   /// The alignment and placement bytes are the Kotlin player's `RcDrawTextOnCircle` constants
   /// (which name AndroidX's `Alignment` and `Placement` ordinals); this fails when either side
   /// changes one. `TextOnCircleWireConstantsTests` holds them to the Swift writer.
-  @Test func alignmentAndPlacementMatchTheKotlinPlayer() throws {
-    let model = URL(fileURLWithPath: #filePath)
-      .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-      .appendingPathComponent(
-        "rc-player/protocol/src/commonMain/kotlin/ee/schimke/composeai/rcplayer/protocol/RcModel.kt"
-      )
-    let file = try String(contentsOf: model, encoding: .utf8)
-    // Other classes reuse the names (`RcLayoutText.ALIGN_START`), so only this class is read.
-    let owner = try #require(file.range(of: "data class RcDrawTextOnCircle("))
-    let source = file[owner.upperBound...]
-    func kotlin(_ name: String) -> Int? {
-      let marker = "const val \(name): Int = "
-      return source.range(of: marker).flatMap { range in
-        Int(source[range.upperBound...].prefix { $0.isNumber })
-      }
-    }
-    #expect(kotlin("ALIGN_START") == Alignment.start)
-    #expect(kotlin("ALIGN_CENTER") == Alignment.center)
-    #expect(kotlin("ALIGN_END") == Alignment.end)
-    #expect(kotlin("PLACEMENT_OUTSIDE") == Placement.outside)
-    #expect(kotlin("PLACEMENT_INSIDE") == Placement.inside)
+  @Test(arguments: [
+    ("ALIGN_START", Alignment.start), ("ALIGN_CENTER", Alignment.center),
+    ("ALIGN_END", Alignment.end), ("PLACEMENT_OUTSIDE", Placement.outside),
+    ("PLACEMENT_INSIDE", Placement.inside),
+  ])
+  func alignmentAndPlacementMatchTheKotlinPlayer(kotlinName: String, swiftValue: Int) throws {
+    #expect(try Fixture.kotlinConstant(kotlinName) == swiftValue)
   }
 }
