@@ -56,8 +56,6 @@ internal object DifferentialGenerator {
   /** One string write in this many is past the string limit: rare, so most string writes land. */
   private const val PAST_LIMIT_ODDS = 40
 
-  private val STRINGS_WITHIN_LIMIT = DifferentialStrings.ALL - DifferentialStrings.PAST_LIMIT
-
   /**
    * Ordinary values: floats are eighths (exact in binary). The ranges are small enough that an
    * ordinary value now and then equals an edge value or a click's write, so equal writes happen.
@@ -229,7 +227,7 @@ internal object DifferentialGenerator {
   /** A string within the limit, or one time in [PAST_LIMIT_ODDS] the one past it. */
   private fun randomString(random: Random): String =
     if (random.nextInt(PAST_LIMIT_ODDS) == 0) DifferentialStrings.PAST_LIMIT
-    else STRINGS_WITHIN_LIMIT.pick(random)
+    else DifferentialStrings.SEEDED_WITHIN_LIMIT.pick(random)
 
   /** An edge value half the time, otherwise an ordinary one. */
   private fun <T> Random.edgeOr(edges: List<T>, ordinary: Random.() -> T): T =

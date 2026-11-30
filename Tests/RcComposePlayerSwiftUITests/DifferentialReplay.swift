@@ -48,8 +48,12 @@ enum DifferentialReplay {
 
       let setsTargetOutright = step.setsTargetOutright(
         clicks: fixture.clicks, kotlinLastStoredWrite: targetWrites.kotlinLastStoredWrite)
+      // A host write that does not set its target (refused, or equal to Kotlin's last) changes it
+      // on neither player.
       let differingByThisStep = variablesDiffering(
-        target: target, setOutright: setsTargetOutright, before: before, after: current)
+        target: target, targetSetOutright: setsTargetOutright,
+        targetLeftAlone: step.op.isHostWrite && !setsTargetOutright, before: before,
+        after: current)
       if swiftAccepted != step.kotlinAccepted || !differingByThisStep.isEmpty {
         let context = DifferentialStepContext(
           step: step, swiftAccepted: swiftAccepted, targetVariableIndex: target,
@@ -83,17 +87,20 @@ enum DifferentialReplay {
     }
   }
 
-  /// The variables that differ after the step and did not before; the step's target when the step
-  /// set it outright and the players still differ on it; and any other variable that still differs
-  /// and that the step moved on either player, since a step changes only its own target.
+  /// The variables that differ after the step and did not before, plus those that still differ
+  /// and that the step should have set (`targetSetOutright`) or left alone (`targetLeftAlone`) but
+  /// moved. An expression click on its own differing target is not compared: no reference exists.
   private static func variablesDiffering(
-    target: Int?, setOutright: Bool, before: DifferentialValues, after: DifferentialValues
+    target: Int?, targetSetOutright: Bool, targetLeftAlone: Bool, before: DifferentialValues,
+    after: DifferentialValues
   ) -> [Int] {
     let previouslyDiffering = Set(before.differing)
     let newlyDiffering = after.differing.filter { !previouslyDiffering.contains($0) }
     let stillDiffering = after.differing.filter { previouslyDiffering.contains($0) }
     let reportedAgain = stillDiffering.filter { variable in
-      variable == target ? setOutright : before.moved(variable, to: after)
+      let leftAlone = variable != target || targetLeftAlone
+      return (variable == target && targetSetOutright)
+        || (leftAlone && before.moved(variable, to: after))
     }
     return newlyDiffering + reportedAgain
   }
@@ -110,13 +117,16 @@ struct DifferentialValues {
   init(kotlinValues: [String], swiftValues: [String]) {
     self.kotlinValues = kotlinValues
     self.swiftValues = swiftValues
-    differing = kotlinValues.indices.filter { kotlinValues[$0] != swiftValues[$0] }
+    // By code units, as Kotlin compares: Swift's `==` equates canonically equivalent text.
+    differing = kotlinValues.indices.filter {
+      !kotlinValues[$0].utf8.elementsEqual(swiftValues[$0].utf8)
+    }
   }
 
   /// Whether either player shows `variable` differently in `later`.
   func moved(_ variable: Int, to later: DifferentialValues) -> Bool {
-    kotlinValues[variable] != later.kotlinValues[variable]
-      || swiftValues[variable] != later.swiftValues[variable]
+    !kotlinValues[variable].utf8.elementsEqual(later.kotlinValues[variable].utf8)
+      || !swiftValues[variable].utf8.elementsEqual(later.swiftValues[variable].utf8)
   }
 
   /// The Kotlin values once each change the Kotlin player recorded for a step is applied.

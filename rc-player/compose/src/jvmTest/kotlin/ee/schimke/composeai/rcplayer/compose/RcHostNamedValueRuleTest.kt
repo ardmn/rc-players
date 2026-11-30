@@ -1,7 +1,10 @@
 package ee.schimke.composeai.rcplayer.compose
 
+import ee.schimke.composeai.rcplayer.protocol.RcDocumentCodec
 import ee.schimke.composeai.rcplayer.protocol.RcNamedVariable
+import ee.schimke.composeai.rcplayer.runtime.RcDocumentCapabilities
 import ee.schimke.composeai.rcplayer.runtime.RcNamedValue
+import ee.schimke.composeai.rcplayer.runtime.RcPlayerState
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -31,6 +34,18 @@ class RcHostNamedValueRuleTest {
   @Test
   fun anUndeclaredNameIsRefused() {
     assertNull(DECLARED_TYPES.declaredHostName(UNDECLARED))
+  }
+
+  @Test
+  fun everyDifferentialHostNameResolvesAsThePlayerStateResolvesIt() {
+    val document = RcDocumentCodec.decode(DifferentialDocument.encode())
+    val declaredTypes = RcDocumentCapabilities.of(document).namedValues
+    val state = RcPlayerState(document)
+
+    val hostNames = DifferentialHostNames.WRITES_BY_NAME.map { it.first }
+    hostNames.forEach { name ->
+      assertEquals(state.namedVariable(name)?.name, declaredTypes.declaredHostName(name), name)
+    }
   }
 
   @Test

@@ -85,8 +85,9 @@ internal object DifferentialNames {
 }
 
 /**
- * The strings host writes and click actions use. The last two sit exactly at the document string
- * limit and one byte past it, which the native player refuses for a host write.
+ * The strings host writes and click actions use: ordinary ones, one exactly at the document string
+ * limit and one byte past it (which the native player refuses for a host write), and one text in
+ * its composed and decomposed Unicode forms.
  */
 internal object DifferentialStrings {
   val STRING_LIMIT_BYTES = RcWireLimits().maxStringBytes
@@ -101,8 +102,16 @@ internal object DifferentialStrings {
   val AT_LIMIT = "x".repeat(STRING_LIMIT_BYTES)
   val PAST_LIMIT = "x".repeat(STRING_LIMIT_BYTES + 1)
 
+  /** U+00E9, and U+0065 U+0301: one text to Unicode, different code units to Kotlin's `equals`. */
+  const val COMPOSED_E_ACUTE = "\u00E9"
+  const val DECOMPOSED_E_ACUTE = "e\u0301"
+
+  /** What a seeded sequence writes besides [PAST_LIMIT]; the Unicode pair has a directed case. */
+  val SEEDED_WITHIN_LIMIT =
+    listOf(EMPTY, HELLO, PLAIN, FROM_DOCUMENT, READY, ACCENTED, EMOJI, AT_LIMIT)
+
   /** Every string, in the order the fixture indexes them. */
-  val ALL = listOf(EMPTY, HELLO, PLAIN, FROM_DOCUMENT, READY, ACCENTED, EMOJI, AT_LIMIT, PAST_LIMIT)
+  val ALL = SEEDED_WITHIN_LIMIT + PAST_LIMIT + COMPOSED_E_ACUTE + DECOMPOSED_E_ACUTE
 
   fun indexOf(text: String): Int = ALL.indexOf(text).also { require(it >= 0) { "unknown string" } }
 }

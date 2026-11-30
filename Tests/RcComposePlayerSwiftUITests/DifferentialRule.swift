@@ -15,7 +15,8 @@ struct DifferentialStepContext {
   let targetWrites: DifferentialWriteHistory
   let fixture: DifferentialFixture
 
-  /// The sequence number, the steps up to this one, both answers and the variables that newly differ.
+  /// The sequence number, the steps up to this one, both answers and the variables the step made or
+  /// left different.
   func report(sequenceNumber: Int, stepsSoFar: ArraySlice<DifferentialStep>) -> String {
     let steps = stepsSoFar.enumerated().map { "  \($0.offset): \($0.element.op)" }
     return """

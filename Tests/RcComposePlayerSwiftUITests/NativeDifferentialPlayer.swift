@@ -126,8 +126,8 @@ final class NativeDifferentialPlayer {
     else { throw ReplayFailure(reason: "click(\(component)) was not dispatched") }
   }
 
-  /// A new session over the same document, carrying the written values, as the native player does
-  /// when its scene comes back. A value the new session does not restore fails the replay.
+  /// A model of the native player's reopen: a new session over the same document with the old one's
+  /// written values; the host's seed merge (`namedValueSeed`) is not run. A refused restore fails.
   private func reopen() throws {
     let carriedValues = session.writtenNamedValues()
     session = NativeSwiftDocumentSession.open(prepared: preparedDocument)

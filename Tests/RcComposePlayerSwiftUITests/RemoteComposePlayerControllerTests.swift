@@ -64,15 +64,15 @@ import Testing
     var handedOver: [Value?] = []
     controller.backend.installUpdateHandler { handedOver.append($1) }
 
-    #expect(controller.setString(Self.composedEAcute, for: "title"))
-    #expect(controller.setString(Self.decomposedEAcute, for: "title"))
+    // U+00E9, and U+0065 U+0301: one text by canonical equivalence, different code units.
+    let composedEAcute = "\u{E9}"
+    let decomposedEAcute = "e\u{301}"
 
-    #expect(handedOver == [.text(Self.composedEAcute), .text(Self.decomposedEAcute)])
+    #expect(controller.setString(composedEAcute, for: "title"))
+    #expect(controller.setString(decomposedEAcute, for: "title"))
+
+    #expect(handedOver == [.text(composedEAcute), .text(decomposedEAcute)])
   }
-
-  /// U+00E9, and U+0065 U+0301: the same text by Unicode canonical equivalence, different code units.
-  private static let composedEAcute = "\u{E9}"
-  private static let decomposedEAcute = "e\u{301}"
 
   @Test func refusesEveryWriteBeforeADocumentIsAttached() {
     let controller = RemoteComposePlayerController()

@@ -67,6 +67,8 @@ enum DifferentialOp: CustomStringConvertible, Decodable {
     try row.expectEnd()
   }
 
+  var isHostWrite: Bool { comparableWrittenValue != nil }
+
   /// The written value as the controllers compare it (a float by its bits, every NaN alike); nil
   /// for a step that writes nothing.
   var comparableWrittenValue: String? {
@@ -278,7 +280,14 @@ struct DifferentialFixture: Decodable {
     guard stepKinds == Set(DifferentialStepKind.allCases) else {
       throw Malformed(reason: "steps cover \(stepKinds), not every DifferentialStepKind")
     }
-    let clickKinds = Set(clicks.values.map(\.kind))
+    let clickKinds = Set(
+      sequences.flatMap { sequence in
+        sequence.steps.compactMap { step -> DifferentialClickKind? in
+          guard case .click(let component) = step.op else { return nil }
+
+          return clicks[component]?.kind
+        }
+      })
     guard clickKinds == Set(DifferentialClickKind.allCases) else {
       throw Malformed(reason: "clicks cover \(clickKinds), not every DifferentialClickKind")
     }

@@ -34,6 +34,8 @@ import ee.schimke.composeai.rcplayer.compose.DifferentialOp.SetColor
 import ee.schimke.composeai.rcplayer.compose.DifferentialOp.SetFloat
 import ee.schimke.composeai.rcplayer.compose.DifferentialOp.SetInteger
 import ee.schimke.composeai.rcplayer.compose.DifferentialOp.SetString
+import ee.schimke.composeai.rcplayer.compose.DifferentialStrings.COMPOSED_E_ACUTE
+import ee.schimke.composeai.rcplayer.compose.DifferentialStrings.DECOMPOSED_E_ACUTE
 import ee.schimke.composeai.rcplayer.compose.DifferentialStrings.EMOJI
 import ee.schimke.composeai.rcplayer.compose.DifferentialStrings.PAST_LIMIT
 import ee.schimke.composeai.rcplayer.compose.DifferentialStrings.READY
@@ -189,6 +191,12 @@ internal val DIRECTED_SEQUENCES: List<DifferentialOpSequence> =
       ),
       // A reopen after the refusal must carry the native value though the players already differ.
       listOf(SetFloat(LEVEL, LEVEL_BEFORE_REFUSAL), SetFloat(LEVEL, Float.NaN), Reopen),
+      // A decomposed string after the composed one is a change: the controllers compare code units.
+      listOf(
+        SetString(TITLE, COMPOSED_E_ACUTE),
+        Click(SET_USER_TITLE_FROM_DOCUMENT),
+        SetString(TITLE, DECOMPOSED_E_ACUTE),
+      ),
     )
     .mapIndexed { index, ops -> DifferentialOpSequence(sequenceNumber = -(index + 1L), ops) }
 
