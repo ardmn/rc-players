@@ -7,19 +7,23 @@
 
   @testable import RcNativePlayerUIKit
 
-  /// The UIKit player plays the session's bounds animations through its frame pump. Its write
-  /// produces the lag frame itself, so oracle frames 3-6 are the frames after the write here. A
-  /// host resize lands at once.
+  /// The UIKit player plays the session's bounds animations through its frame pump. A write's own
+  /// frame starts its motion at time 0, so the frames rendered after it, 100 ms apart, show oracle
+  /// frames 4-6. A host resize lands at once.
   @MainActor @Suite struct NativeUIKitSizeAnimationTests {
     @Test func aHostWriteAnimatesOnTheUIKitViewsAndAsksForFramesUntilItLands() async throws {
       let oracle = try NativeSizeAnimationOracle.load(Self.oracleName)
       let player = try await openedPlayer(oracle.documentData())
 
       try await write(Self.firstWrittenWidth(oracle), to: player)
-      let lagFrameRequestsMore = await requestsNextFrame(player)
+      let writeFrame = try #require(shownWidth(in: player))
+      let writeFrameRequestsMore = await requestsNextFrame(player)
       let widths = try await frameWidths(player, count: Self.animationFrames.count)
 
-      #expect(lagFrameRequestsMore)
+      let motionOrigin = try #require(
+        oracle.expectedBounds[Self.oracleMotionStartFrame - 1][Self.componentID])
+      #expect(abs(writeFrame - motionOrigin.width) <= sizeAnimationBoundsTolerance)
+      #expect(writeFrameRequestsMore)
       expectWidths(widths, match: oracle, frames: Self.animationFrames)
       #expect(await !requestsNextFrame(player), "the write has landed")
     }
@@ -228,20 +232,17 @@
     }
 
     /// The injected Reduce Motion reader turns animations off as the system setting does: a write
-    /// waits out its lag and then lands (AndroidX with animations off, contextAnimOff oracles).
-    @Test func underReduceMotionAWriteLandsAfterTheLagWithoutAnimating() async throws {
+    /// shows on its own frame without animating (AndroidX with animations off, Component.java:777).
+    @Test func underReduceMotionAWriteShowsOnItsOwnFrame() async throws {
       let oracle = try NativeSizeAnimationOracle.load(Self.oracleName)
       let player = try await openedPlayer(oracle.documentData())
       player.reducesMotion = { true }
-      let before = try #require(shownWidth(in: player))
       let written = try Self.firstWrittenWidth(oracle)
 
       try await write(written, to: player)
-      let lag = try #require(shownWidth(in: player))
-      let next = try await frameWidths(player, count: 1)
+      let shown = try #require(shownWidth(in: player))
 
-      #expect(lag == before, "the write waits out its one-frame lag")
-      #expect(next.map { abs($0 - CGFloat(written)) <= sizeAnimationBoundsTolerance } == [true])
+      #expect(abs(shown - CGFloat(written)) <= sizeAnimationBoundsTolerance)
       #expect(await !requestsNextFrame(player))
     }
 
@@ -327,8 +328,10 @@
     private static let oracleName = sizeAnimationWidthOracle
     /// The box the oracle documents resize, as `NativeTestDocuments` numbers it too.
     private static let componentID = NativeTestDocuments.boxID
-    /// The oracle frames from the start of the first animation to its end.
-    private static let animationFrames = 3...6
+    /// The oracle frame its first motion starts on, at its origin.
+    private static let oracleMotionStartFrame = 3
+    /// The oracle frames from 100 ms into that motion to its end.
+    private static let animationFrames = (oracleMotionStartFrame + 1)...6
     /// How many animation frames play before the mid-animation update.
     private static let framesBeforeUpdate = 2
 
@@ -411,8 +414,9 @@
       }
     }
 
-    /// The oracle's index of the first frame after the write's: the write lands before frame 2.
-    private static let firstFrameAfterWriteIndex = 2
+    /// The oracle clock's index the first render after the write reads: 100 ms after the write's
+    /// own frame at time 0, which starts the motion.
+    private static let firstFrameAfterWriteIndex = 1
 
     /// The box's width as the views show it.
     private func shownWidth(in player: RemoteComposeNativePlayerView) -> CGFloat? {

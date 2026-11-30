@@ -15,7 +15,9 @@
 
       let run = try playOnAppKit(oracle)
 
-      #expect(sizeAnimationMismatches(expected: oracle.expectedBounds, actual: run.bounds) == [])
+      #expect(
+        sizeAnimationMismatches(
+          expected: oracle.expectedBoundsWithWritesOnTheirOwnFrame, actual: run.bounds) == [])
     }
 
     @Test func theAppKitHostAsksForFramesUntilTheChangeHasLanded() throws {
@@ -27,8 +29,7 @@
       let write = try #require(oracle.hostValueWrites.keys.min())
       try #require(write >= 2, "the oracle has a frame before the write")
       #expect(!run.requestsFrames[write - 2], "nothing changed before the write")
-      #expect(run.requestsFrames[write - 1], "the write waits out its one-frame lag")
-      #expect(run.requestsFrames[write], "the animation runs")
+      #expect(run.requestsFrames[write - 1], "the write's own frame starts the animation")
       #expect(run.requestsFrames.last == false, "the last write has landed")
     }
 
@@ -37,7 +38,9 @@
 
       let run = try playOnAppKit(oracle, layoutPassesPerFrame: 2)
 
-      #expect(sizeAnimationMismatches(expected: oracle.expectedBounds, actual: run.bounds) == [])
+      #expect(
+        sizeAnimationMismatches(
+          expected: oracle.expectedBoundsWithWritesOnTheirOwnFrame, actual: run.bounds) == [])
     }
 
     @Test func aCaptureAfterAClickAtAnotherSizeShowsTheCaptureSize() throws {
@@ -146,9 +149,9 @@
       #expect(!view.requestsLayoutAnimationFrames)
     }
 
-    /// Under Reduce Motion a write shows after the reference's one-frame lag, without animating,
-    /// as AndroidX with animations off (the `contextAnimOff` oracles).
-    @Test func underReduceMotionAWriteLandsAfterTheLagWithoutAnimating() throws {
+    /// Under Reduce Motion a write shows on its own frame without animating, as AndroidX with
+    /// animations off (Component.java:777).
+    @Test func underReduceMotionAWriteShowsOnItsOwnFrame() throws {
       let session = try NativeSwiftDocumentSession.open(
         data: Documents.boxWithAHostWidthAndVisibility())
       let reduceMotion = NativeMacHostConditions(reducesMotion: { true }, isAppActive: { true })
@@ -157,11 +160,9 @@
       defer { Self.close(window) }
       view.layoutSubtreeIfNeeded()
 
-      let lagFrame = try write(Self.writtenWidth, to: session, view: view, atFrame: 1)
-      try view.refresh(timeSeconds: Self.frameSeconds(2), wallClock: .capture)
+      let shown = try write(Self.writtenWidth, to: session, view: view, atFrame: 1)
 
-      #expect(lagFrame.width == CGFloat(Documents.initialMeasuredBoxWidth))
-      #expect(try boxFrame(in: view).width == CGFloat(Self.writtenWidth))
+      #expect(shown.width == CGFloat(Self.writtenWidth))
       #expect(!view.requestsLayoutAnimationFrames)
     }
 
@@ -269,7 +270,9 @@
         )
       }
 
-      let expected = oracle.expectedBounds.compactMap { $0[NativeTestDocuments.boxID]?.width }
+      let expected = oracle.expectedBoundsWithWritesOnTheirOwnFrame.compactMap {
+        $0[NativeTestDocuments.boxID]?.width
+      }
       #expect(
         zip(expected, widths).allSatisfy { abs($0 - $1) <= sizeAnimationBoundsTolerance },
         "expected \(expected), shown \(widths)")
