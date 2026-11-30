@@ -111,14 +111,18 @@ internal fun RcBasicText(
  */
 private class RcShownTextContent(private val content: @Composable (shown: String) -> Unit) {
   private var lastShown: String? = null
-  private var lastContent: @Composable () -> Unit = {}
+  private var lastContent: (@Composable () -> Unit)? = null
 
   fun showing(shown: String): @Composable () -> Unit {
-    if (shown != lastShown) {
+    val kept = lastContent
+    return if (kept != null && shown == lastShown) {
+      kept
+    } else {
+      val content: @Composable () -> Unit = { content(shown) }
       lastShown = shown
-      lastContent = { content(shown) }
+      lastContent = content
+      content
     }
-    return lastContent
   }
 }
 
