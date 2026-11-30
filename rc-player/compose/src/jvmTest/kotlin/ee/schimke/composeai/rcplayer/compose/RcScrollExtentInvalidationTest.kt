@@ -261,12 +261,7 @@ class RcScrollExtentInvalidationTest {
   /** A width per frame, as a host animating the card's width would hand the player. */
   private fun animation(): List<Int> = (0..FRAMES).map { MIN_WIDTH + it * WIDTH_STEP }
 
-  /**
-   * A column of [scrolls] horizontal scroll rows, each filling the player's width over [CELLS]
-   * cells; with [reads] (one of [POSITION], [MAXIMUM], [CONTENT_LENGTH]), a text above them showing
-   * that variable of the first scroll. [touch] gives each scroll a paged touch expression, and
-   * [startPosition] the first scroll's starting position.
-   */
+  /** [scrolls] full-width scroll rows; a text shows the first one's [reads] variable, if given. */
   private fun document(
     scrolls: Int,
     reads: Int? = null,

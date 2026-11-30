@@ -95,11 +95,8 @@ internal fun rcGeometryReachesLayout(operations: List<RcOperation>): Boolean {
 }
 
 /**
- * Scroll variables (`position`, `max`, `notchMax`) that something other than their own scroll
- * reads, by [mentionedAmong]: at least one of each scroll that has a reader, which is all a player
- * asks. Conservative; O(encoded bytes) once per prepared document with a scroll, stopping once
- * every scroll has one. A scroll's own touch expression is not a reader: it takes them live,
- * mid-gesture.
+ * Scroll variables something besides their own scroll (and its touch expression, which reads them
+ * live mid-gesture) names, by [mentionedAmong]: at least one per read scroll. O(encoded bytes).
  */
 internal fun rcReadScrollVariables(operations: List<RcOperation>): Set<Int> {
   val scrolls = operations.filterIsInstance<RcScrollModifier>().map { it.variableIds() }
@@ -145,15 +142,15 @@ private fun RcOperation.mentionedAmong(ids: Set<Int>): Set<Int>? {
     runCatching { RcWireWriter().also { RcDocumentCodec.encodeOperation(it, this) }.toByteArray() }
       .getOrNull() ?: return null
   val found = mutableSetOf<Int>()
-  var word = 0
+  var lastFourBytes = 0
   for (offset in bytes.indices) {
-    // The last four bytes, big-endian; the 2- and 3-byte windows ending here are its low bits.
-    word = (word shl 8) or (bytes[offset].toInt() and 0xff)
-    if (offset >= 1 && (word and 0xffff) in ids) found += word and 0xffff
-    if (offset >= 2 && (word and 0xffffff) in ids) found += word and 0xffffff
+    // Big-endian; the 2- and 3-byte windows ending here are its low bits.
+    lastFourBytes = (lastFourBytes shl 8) or (bytes[offset].toInt() and 0xff)
+    if (offset >= 1 && (lastFourBytes and 0xffff) in ids) found += lastFourBytes and 0xffff
+    if (offset >= 2 && (lastFourBytes and 0xffffff) in ids) found += lastFourBytes and 0xffffff
     if (offset >= 3) {
-      if (word in ids) found += word
-      RcFloatWord(word).referencedId?.takeIf { it in ids }?.let(found::add)
+      if (lastFourBytes in ids) found += lastFourBytes
+      RcFloatWord(lastFourBytes).referencedId?.takeIf { it in ids }?.let(found::add)
     }
   }
   return found
