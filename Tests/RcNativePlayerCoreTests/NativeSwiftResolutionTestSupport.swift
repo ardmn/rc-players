@@ -345,6 +345,12 @@ extension Writer {
     u8(NativeSwiftWireOpcode.colorExpressions).int(outputID)
       .int(NativeSwiftColorExpressionMode.idIDInterpolate).int(from).int(to).float(fraction)
   }
+
+  /// A static float list of `entries`.
+  func floatList(_ listID: Int, _ entries: [FloatWord]) {
+    u8(NativeSwiftWireOpcode.floatList).int(listID).int(entries.count)
+    for entry in entries { int(entry.wireWord) }
+  }
 }
 
 extension NativeSwiftDocumentSnapshot {

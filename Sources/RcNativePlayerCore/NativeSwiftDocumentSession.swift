@@ -346,7 +346,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     stateLock.lock()
     defer { stateLock.unlock() }
     if loadLayoutFloats(scrollExtentWrites { measuredComponents[$0]?.scroll }) {
-      staticSnapshotCache = nil
+      invalidateResolution()
     }
     if canReuseStaticSnapshot(timeSeconds: timeSeconds, wallClock: wallClock),
       let cached = staticSnapshotCache, cached.measuredComponents == measuredComponents
@@ -513,11 +513,9 @@ extension NativeSwiftDocumentSession {
   ) -> [Int: Float] {
     guard !document.scrollsWithExtents.isEmpty else { return [:] }
     // A host or action write holds over the layout's value, as AndroidX `overrideFloat` does.
-    let writtenFloats = Dictionary(
-      uniqueKeysWithValues: writtenFloatIDs.compactMap { id in floats[id].map { (id, $0) } })
     return NativeSwiftScrollExtents.writes(
       of: document.scrollsWithExtents, measurement: measurement, currentFloats: floats,
-      overrides: writtenFloats)
+      overriddenIDs: writtenFloatIDs)
   }
 
   /// A layout's `updateFloat` of each variable: both numeric views, not a host write, so a host
@@ -537,7 +535,7 @@ extension NativeSwiftDocumentSession {
     stateLock.lock()
     defer { stateLock.unlock() }
     guard loadLayoutFloats(scrollExtentWrites { measured[$0] }) else { return false }
-    staticSnapshotCache = nil
+    invalidateResolution()
     return true
   }
 

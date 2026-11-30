@@ -236,11 +236,3 @@ import Testing
     #expect(snapshot.needsWallClockRefresh)
   }
 }
-
-extension Writer {
-  /// A static float list of `entries`.
-  fileprivate func floatList(_ listID: Int, _ entries: [FloatWord]) {
-    u8(NativeSwiftWireOpcode.floatList).int(listID).int(entries.count)
-    for entry in entries { int(entry.wireWord) }
-  }
-}
