@@ -5,10 +5,8 @@ import Testing
 @_spi(RemoteComposeController) @testable import RcNativePlayerCore
 @testable import RcNativePlayerUIKit
 
-/// What a scroll extent costs the UIKit player's engine, in whole-document resolves and session
-/// copies (`NativeSessionWorkCount`): a scroll layout the view hands over costs a resolve only when
-/// it changes something the view could not show, and a frame's session is copied only for a
-/// refinement.
+/// What a scroll extent costs the UIKit engine in resolves and session copies
+/// (`NativeSessionWorkCount`).
 @Suite struct NativeScrollLayoutCostTests {
   /// A layout the session already holds changes nothing, so it resolves nothing, shown or not.
   @Test func anUnchangedScrollLayoutResolvesNothing() async throws {
