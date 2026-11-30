@@ -26,7 +26,28 @@ class RcRoundingTest {
     }
   }
 
+  /**
+   * Ported from AndroidX remote-core `AnimatedFloatExpressionTest` (`allOperatorsTest`, line 99,
+   * and `testAdvanceOperators`, line 379, in
+   * remote-core/src/test/java/androidx/compose/remote/core/ AnimatedFloatExpressionTest.java):
+   * `round(4.45)` is `Math.round(4.45f)`, 4, and `1.2 ROUND` is `Math.round(1.2f)`, 1.
+   */
+  @Test
+  fun androidxAnimatedFloatExpressionTestRoundCases() {
+    val evaluator = RcFloatExpressionEvaluator()
+    for ((value, expected) in ANDROIDX_ROUND_CASES) {
+      assertEquals(
+        expected,
+        evaluator.evaluate(listOf(RcFloatWord.literal(value), ROUND)),
+        "$value",
+      )
+    }
+  }
+
   private companion object {
+    /** AndroidX `AnimatedFloatExpressionTest`'s round inputs and their `Math.round` results. */
+    val ANDROIDX_ROUND_CASES = listOf(4.45f to 4f, 1.2f to 1f)
+
     /** AndroidX `OP_ROUND` (AnimatedFloatExpression.java:798). */
     val ROUND = RcFloatExpressionEvaluator.operatorWord(RcFloatExpressionEvaluator.OFFSET + 17)
 
