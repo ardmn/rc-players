@@ -424,7 +424,10 @@ class RcLoopBudgetTest {
     assertEquals(expected = listOf(PASSES_IN_BUDGET - FEW_PASSES), actual = laterPass)
   }
 
-  /** A repaint callback that throws, asked as a released drawing goes, leaves every pass ended. */
+  /**
+   * A repaint callback that throws leaves every pass ended once: the released drawing, drawn again,
+   * and the nested one each hold one pass.
+   */
   @Test
   fun aRepaintThatThrowsLeavesEveryPassEnded() {
     val nestedDrawingKey = Any()
@@ -440,11 +443,12 @@ class RcLoopBudgetTest {
       }
     }
     state.onRepaint = null
+    state.drawPass(drawingKey = earlierDrawingKey, FEW_PASSES)
     state.releaseDrawing(drawingKey = laterDrawingKey)
     repeat(times = 2) { state.drawPass(drawingKey = nestedDrawingKey, FEW_PASSES) }
     val freshPass = state.drawPass(drawingKey = Any(), ENDLESS)
 
-    assertEquals(expected = listOf(PASSES_IN_BUDGET - FEW_PASSES), actual = freshPass)
+    assertEquals(expected = listOf(PASSES_IN_BUDGET - 2 * FEW_PASSES), actual = freshPass)
   }
 
   /**
