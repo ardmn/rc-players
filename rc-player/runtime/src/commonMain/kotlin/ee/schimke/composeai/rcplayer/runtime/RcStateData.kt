@@ -22,4 +22,12 @@ public object RcStateData {
       RcNamedVariable.FLOAT_ARRAY_TYPE -> true
       else -> variable.id in 0 until MAX_STATE_DATA
     }
+
+  /**
+   * Whether a host's [value] for [variable] is applied: the variable is declared (non-null), its
+   * type takes the value, and [keepsHostOverride] keeps it. What `RcPlayerState.setNamedValue`
+   * applies, for a host that must answer before it writes.
+   */
+  public fun acceptsHostValue(variable: RcNamedVariable?, value: RcNamedValue): Boolean =
+    variable != null && value.fitsWireType(variable.type) && keepsHostOverride(variable)
 }

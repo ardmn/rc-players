@@ -6,19 +6,23 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.window.ComposeUIViewController
+import ee.schimke.composeai.rcplayer.protocol.RcDocument
 import ee.schimke.composeai.rcplayer.protocol.RcFloatList
 import ee.schimke.composeai.rcplayer.protocol.RcNamedVariable
 import ee.schimke.composeai.rcplayer.protocol.RcOperationProfiles
-import ee.schimke.composeai.rcplayer.runtime.RcDocumentCapabilities
 import ee.schimke.composeai.rcplayer.runtime.RcNamedValue
 import ee.schimke.composeai.rcplayer.runtime.RcPlayerEvent
-import ee.schimke.composeai.rcplayer.runtime.fitsWireType
+import ee.schimke.composeai.rcplayer.runtime.RcStateData
 import platform.Foundation.NSBundle
 import platform.Foundation.NSLog
 import platform.Foundation.NSNumber
 import platform.UIKit.UIViewController
 
-/** Live named-variable state owned by an Apple host. */
+/**
+ * Live named-variable state owned by an Apple host. Each `set*` also returns false for a variable
+ * at an id AndroidX would not override ([RcStateData.keepsHostOverride]), which the player would
+ * drop.
+ */
 public class RcComposePlayerController {
   private val inputDrafts = ee.schimke.composeai.rcplayer.runtime.RcInputDrafts()
   internal var inputComponents: RcCustomComponentRegistry = rcInputComponents(inputDrafts)
@@ -34,11 +38,13 @@ public class RcComposePlayerController {
   }
 
   internal val values = mutableStateMapOf<String, RcNamedValue>()
-  private var types: Map<String, Int> = emptyMap()
+
+  /** The attached document's named variables by declared name, the last declaration winning. */
+  private var variables: Map<String, RcNamedVariable> = emptyMap()
 
   /** Names declared by the document currently attached to the player. */
   public val names: List<String>
-    get() = types.keys.sorted()
+    get() = variables.keys.sorted()
 
   /** Sets a float variable, returning false when [name] is absent or has a different type. */
   public fun setFloat(name: String, value: Float): Boolean =
@@ -92,26 +98,32 @@ public class RcComposePlayerController {
   /**
    * Stops overriding [name]: the value set for it is removed, and the player restores the value the
    * document recorded (`RcPlayerState.clearNamedValue`). Returns false when the attached document
-   * does not declare [name]; clearing a name with no value set changes nothing.
+   * does not declare [name], or declares it at an id AndroidX would not override
+   * ([RcStateData.keepsHostOverride]); clearing a name with no value set changes nothing.
    */
   public fun clear(name: String): Boolean {
     val declaredName = declaredName(name) ?: return false
+    if (!RcStateData.keepsHostOverride(variables.getValue(declaredName))) return false
     values.remove(declaredName)
     return true
   }
 
   /**
-   * Attaches a new document's declarations. Each stored value is re-keyed under the name the new
-   * document resolves its key to — the resolution `RcPlayerState` will apply — and dropped when
-   * that variable is undeclared or of another type. Checking the key as written instead let a bare
-   * `count` stored for one document reach a new document's `USER:count` of another type, which
-   * `RcPlayerState` rejects by throwing.
+   * Attaches a new document's declarations, or none for a document that failed to load. Each stored
+   * value is re-keyed under the name the new document resolves its key to — the resolution
+   * `RcPlayerState` will apply — and dropped when the state would not apply it there
+   * ([RcStateData.acceptsHostValue]). Checking the key as written instead let a bare `count` stored
+   * for one document reach a new document's `USER:count` of another type, which `RcPlayerState`
+   * rejects by throwing.
    */
-  internal fun attach(capabilities: RcDocumentCapabilities) {
-    types = capabilities.namedValues
+  internal fun attach(document: RcDocument?) {
+    // Every declaration in stream order, as `RcPlayerState` loads them, so a repeated name resolves
+    // to the same variable here and there.
+    variables =
+      document?.operations?.filterIsInstance<RcNamedVariable>()?.associateBy { it.name }.orEmpty()
     for ((key, value) in values.toMap()) {
       val resolved = declaredName(key)
-      if (resolved == null || !value.fitsWireType(types[resolved])) {
+      if (resolved == null || !RcStateData.acceptsHostValue(variables[resolved], value)) {
         values.remove(key)
       } else if (resolved != key) {
         values.remove(key)
@@ -122,7 +134,7 @@ public class RcComposePlayerController {
 
   private fun set(name: String, value: RcNamedValue): Boolean {
     val declaredName = declaredName(name) ?: return false
-    if (!value.fitsWireType(types[declaredName])) return false
+    if (!RcStateData.acceptsHostValue(variables[declaredName], value)) return false
     values[declaredName] = value
     return true
   }
@@ -136,10 +148,11 @@ public class RcComposePlayerController {
     val resolved =
       when {
         ':' in name -> name
-        "${RcNamedVariable.USER_DOMAIN}:$name" in types -> "${RcNamedVariable.USER_DOMAIN}:$name"
+        "${RcNamedVariable.USER_DOMAIN}:$name" in variables ->
+          "${RcNamedVariable.USER_DOMAIN}:$name"
         else -> name
       }
-    return resolved.takeIf { it in types }
+    return resolved.takeIf { it in variables }
   }
 }
 
@@ -376,7 +389,7 @@ private fun createRcComposeViewController(
     }
   }
     .getOrElse {
-      controller?.attach(RcDocumentCapabilities(emptyMap(), emptySet()))
+      controller?.attach(null)
       onError(it.message ?: "Remote Compose document failed to load")
       return ComposeUIViewController(
         configure = {
@@ -385,7 +398,7 @@ private fun createRcComposeViewController(
         },
       ) {}
     }
-  controller?.attach(RcDocumentCapabilities.of(document))
+  controller?.attach(document)
   return ComposeUIViewController(
     configure = {
       this.opaque = opaque

@@ -2310,11 +2310,14 @@ private constructor(
    * instead, and a long with no `LongConstant` to nothing.
    *
    * A name the document does not declare is a no-op, as it is for [setNamedValue]: there is no
-   * override to remove.
+   * override to remove. So is a variable at an id AndroidX would not override
+   * ([RcStateData.keepsHostOverride]), as AndroidX's `clear*Override` returns early there.
    */
   public fun clearNamedValue(hostName: String) {
     val name = resolveName(hostName)
     val variable = variableNames[name] ?: return
+    if (!RcStateData.keepsHostOverride(variable)) return
+
     when (variable.type) {
       // The override sits on top of whatever list the document keeps; removing it is the restore.
       RcNamedVariable.FLOAT_ARRAY_TYPE -> floatArrayOverrides.remove(variable.id)
