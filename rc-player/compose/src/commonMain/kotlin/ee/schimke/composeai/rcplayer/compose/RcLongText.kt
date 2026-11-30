@@ -27,13 +27,11 @@ import androidx.compose.ui.unit.isSpecified
 import kotlin.math.ceil
 
 /**
- * [BasicText] that lays out only the visible prefix ([rcVisibleTextPrefix]) of a text longer than
- * [longTextLength]: Skia breaks a too-long word in quadratic time (minutes for a megabyte).
- *
- * Not cut where lines can show past the box, where [cuttable] is false, or where lines are not
- * broken greedily ([rcTextBreaksLinesGreedily]). Size, overflow and semantics stay the whole
+ * [BasicText] that lays out only the visible prefix of a text longer than [longTextLength], since
+ * Skia breaks a too-long word in quadratic time; size, overflow and semantics stay the whole
  * text's.
  *
+ * @param cuttable false where the whole text must be laid out (the Ahem metrics model).
  * @param autoSizeMinFontSize the smallest size [autoSize] may choose; the prefix is measured at it.
  */
 @Composable
@@ -99,11 +97,8 @@ internal fun RcBasicText(
 }
 
 /**
- * The shortest prefix of [text] (tries growing by [RC_TEXT_PREFIX_GROWTH]) that shows all of [text]
- * that can be seen in [constraints], or [text] itself; right-to-left text is never cut.
- *
- * Greedy breaking lays a prefix out as the whole but for its last [RC_UNSETTLED_PREFIX_LINES]
- * lines.
+ * The shortest prefix of [text], tried in [RC_TEXT_PREFIX_GROWTH] steps, that shows all of [text]
+ * visible in [constraints]; [text] itself when none does, or when it has right-to-left letters.
  */
 internal fun rcVisibleTextPrefix(
   text: String,

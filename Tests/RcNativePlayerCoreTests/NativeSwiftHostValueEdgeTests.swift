@@ -243,7 +243,7 @@ import Testing
     ]
 
     for (size, expected) in cases {
-      #expect(NativeSwiftTextSnapshot.androidSize(size, unset: paintDefault) == expected, "\(size)")
+      #expect(NativeSwiftTextSnapshot.cappedTextSize(size, unset: paintDefault) == expected, "\(size)")
     }
   }
 

@@ -1022,7 +1022,7 @@ public struct NativeSwiftTextSnapshot: Sendable {
     // Android's `Paint.setTextSize` ignores a size below 0 or NaN (hwui `jni/Paint.cpp:1001`) on a
     // just-reset paint (AndroidPaintContext.java:533), so such text draws at Skia's default size.
     let takesSize = size >= 0
-    self.size = Self.androidSize(size, unset: Self.androidDefaultSize)
+    self.size = Self.cappedTextSize(size, unset: Self.androidDefaultSize)
     self.sizeIsDensityTyped = takesSize && sizeIsDensityTyped
     self.style = style
     self.weight =
@@ -1041,7 +1041,7 @@ public struct NativeSwiftTextSnapshot: Sendable {
   /// A text size as Android's `Paint.setTextSize` takes it, in document units (Kotlin caps pixels).
   /// - Parameter unset: The size the paint already holds, kept for a size below 0 or NaN.
   /// - Returns: `size` capped at `maximumSize`, or `unset`.
-  public static func androidSize(_ size: Float, unset: Float) -> Float {
+  public static func cappedTextSize(_ size: Float, unset: Float) -> Float {
     size >= 0 ? min(size, maximumSize) : unset
   }
 

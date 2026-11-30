@@ -10,13 +10,10 @@ import ee.schimke.composeai.rcplayer.protocol.RcLoopOperation
 private const val MAX_LOOP_OPERATIONS_PER_FRAME = 20_000
 
 /**
- * A frame's loop budget, spent as AndroidX spends it: every pass and body operation at every depth
- * (LoopOperation.java:126-140), the document's loops in document order.
- *
- * Compose redraws only what changed, so an outermost loop gets what the loops before it left when
- * they last ran; a loop that stops running (false conditional, GONE) keeps its last count, where
- * AndroidX recounts each paint (a known limitation).
+ * A frame's loop budget, spent per pass and body operation (LoopOperation.java:126-140) by the
+ * document's loops in document order, each at what the loops before it last used.
  */
+// Known limitation: a loop that stops running keeps its last count; AndroidX recounts each paint.
 internal class RcLoopBudget(private val documentLoops: List<RcLoopOperation>) {
   /** How deep [run] is nested, and the operations its outermost loop has left. */
   private var depth = 0

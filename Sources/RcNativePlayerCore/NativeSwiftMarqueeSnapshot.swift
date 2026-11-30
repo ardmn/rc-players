@@ -28,11 +28,8 @@ public struct NativeSwiftMarqueeSnapshot: Equatable, Sendable {
 
   /// The horizontal offset the content is drawn at, `elapsedSeconds` after the first paint.
   ///
-  /// The reference's (`androidXMarqueeOffset` in `RcMarqueeTimeline.kt`) sinusoidal timeline:
-  /// `MarqueeModifierOperation` latches its start as *first paint + initial delay*, holds still
-  /// until a further initial delay has passed, and then takes its phase from that latched start —
-  /// so the content rests for twice the delay, and the cycle it then joins is already one delay in.
-  /// Rebasing the phase to the moment motion begins would run a delay behind AndroidX throughout.
+  /// AndroidX's timeline (Kotlin `androidXMarqueeOffset`): the content rests for twice the initial
+  /// delay, then joins a cycle that started one delay after first paint.
   ///
   /// - Parameter overflowDistance: how far the content, plus `spacing`, overruns the component.
   public func offset(
