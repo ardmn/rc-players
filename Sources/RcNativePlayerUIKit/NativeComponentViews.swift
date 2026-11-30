@@ -503,7 +503,7 @@
         && lhs.strokeCap == rhs.strokeCap && lhs.strokeJoin == rhs.strokeJoin
         && lhs.blendMode == rhs.blendMode && Floats.same(lhs.textSize, rhs.textSize)
         && lhs.textSizeIsDensityTyped == rhs.textSizeIsDensityTyped
-        && Floats.same(lhs.textWeight, rhs.textWeight) && lhs.text == rhs.text
+        && Floats.same(lhs.textWeight, rhs.textWeight) && Floats.same(lhs.text, rhs.text)
         && lhs.path == rhs.path && lhs.pathWinding == rhs.pathWinding
         && lhs.gradient == rhs.gradient && lhs.textStyle == rhs.textStyle
         && lhs.image == rhs.image && lhs.textureImageID == rhs.textureImageID

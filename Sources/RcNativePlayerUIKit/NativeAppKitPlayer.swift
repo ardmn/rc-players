@@ -436,7 +436,9 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
     session.setRequestedTheme(theme)
     // Density stays at the player's own 1.0 (points are dp); only the text multiplier moves.
     session.setHostDensity(1, fontScale: fontScale)
-    for (name, namedValue) in namedValues {
+    // In name order, so a document declaring both `count` and `USER:count` renders the same way
+    // every run, as the controller backend replays (`sortedByName`).
+    for (name, namedValue) in namedValues.sorted(by: { $0.key < $1.key }) {
       _ = session.setNamedValue(namedValue.coreValue, for: name)
     }
     let snapshot = try session.snapshot(timeSeconds: timeSeconds, wallClock: wallClock)
@@ -3432,7 +3434,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     _ label: NSTextField, text: NativeSwiftTextSnapshot, fontNames: [Int: String],
     conformanceFontName: String?
   ) {
-    if label.stringValue != text.value { label.stringValue = text.value }
+    if !NativeRedrawEquality.same(label.stringValue, text.value) { label.stringValue = text.value }
     // A dp-typed size (`sizeIsDensityTyped`) needs no scaling here: AppKit points are this
     // player's dp, so dp-typed values resolve at density 1, as its padding does.
     let size = max(CGFloat(text.size), 1)

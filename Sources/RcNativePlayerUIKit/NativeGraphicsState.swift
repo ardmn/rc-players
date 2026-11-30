@@ -9,6 +9,13 @@ import CoreGraphics
 /// `NativeSwiftDrawCommandSnapshot.unsetValueIndices` — and IEEE `==` never holds for NaN, so a
 /// synthesised `==` would call an unchanged command different and redraw it every frame.
 enum NativeRedrawEquality {
+  /// Text by its exact encoding: a host's decomposed rewrite of composed text is a new string, as
+  /// the controllers and Kotlin compare it, though Swift's `==` calls the two equal.
+  static func same(_ lhs: String?, _ rhs: String?) -> Bool {
+    guard let lhs, let rhs else { return lhs == nil && rhs == nil }
+    return lhs.utf8.elementsEqual(rhs.utf8)
+  }
+
   static func same<T: FloatingPoint>(_ lhs: T, _ rhs: T) -> Bool {
     lhs == rhs || (lhs.isNaN && rhs.isNaN)
   }
