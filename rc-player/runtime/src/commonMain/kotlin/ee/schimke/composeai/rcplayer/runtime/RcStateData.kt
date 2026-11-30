@@ -26,10 +26,8 @@ public object RcStateData {
     }
 
   /**
-   * Whether a host's [value] for [variable] is applied: the variable is declared (non-null), its
-   * type takes the value, a float list can hold it ([RcFloatList.canHold]), and [keepsHostOverride]
-   * keeps it. What `RcPlayerState.setNamedValue` applies, for a host that must answer before it
-   * writes.
+   * Whether `RcPlayerState.setNamedValue` applies a host's [value] for [variable]: it is declared,
+   * takes the value, [RcFloatList.canHold] an array, and [keepsHostOverride] keeps it.
    */
   public fun acceptsHostValue(variable: RcNamedVariable?, value: RcNamedValue): Boolean =
     variable != null &&

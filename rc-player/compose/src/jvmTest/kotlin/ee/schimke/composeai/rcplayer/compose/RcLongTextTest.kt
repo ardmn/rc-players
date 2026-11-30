@@ -532,10 +532,8 @@ class RcLongTextTest {
   }
 
   /**
-   * Whether the lines a box shows of [case]'s text cut to [shownLength] break where they do in the
-   * text [LONGER_RTL_REFERENCE] times as long. Pixels are compared against the cut text itself:
-   * Skia measures a right-to-left run's glyphs from its logical end, so its subpixel positions
-   * change with the run's length (a 20K-char Arabic word even fits a glyph more per line).
+   * Whether [case]'s shown lines, cut to [shownLength], break as in a text [LONGER_RTL_REFERENCE]
+   * times as long: Skia places RTL glyphs from the run's end, so pixels drift with its length.
    */
   private fun breaksAsALongerText(case: CutTextCase, shownLength: Int): Boolean {
     val longer = case.text.take(shownLength * LONGER_RTL_REFERENCE)
@@ -788,7 +786,8 @@ class RcLongTextTest {
     /** A megabyte of one char. */
     fun megabyteOf(unit: String): String = unit.repeat(MEGABYTE_CHARS)
 
-    const val MEGABYTE_CHARS = 1 shl 20
+    /** A megabyte of one-unit chars, 2^20. */
+    const val MEGABYTE_CHARS = 1_048_576
 
     /**
      * A frame for a box: 50 x the 19 ms one 16K-char word took per Skia layout on a desktop JVM.

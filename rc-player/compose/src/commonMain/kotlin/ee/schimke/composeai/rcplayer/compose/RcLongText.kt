@@ -402,10 +402,8 @@ private class RcTextChunks(
 }
 
 /**
- * [text] at [width] in runs of whole lines, each laid out from at most [chunkLength] chars past its
- * first line, and from [RC_CONTEXT_LINES] lines before it. Each run drops its last
- * [RC_UNSETTLED_PREFIX_LINES] lines, which the chars after it may break otherwise, so the whole
- * costs O(text length x [chunkLength] / chars per line).
+ * [text] at [width] in runs of whole lines, each from [chunkLength] chars after [RC_CONTEXT_LINES]
+ * lines of context, less its [RC_UNSETTLED_PREFIX_LINES] unsettled last lines: O(N x chunk / line).
  */
 private fun rcTextChunks(
   text: String,
