@@ -25,6 +25,8 @@ import Foundation
   /// Each width's size once its runs were laid out to the end.
   private var exactSizes: [CGFloat: CGSize] = [:]
 
+  /// How long new runs may be laid out on the main actor before the rest moves to the background.
+  var layoutBudget = NativeTextRunsLayoutBudget.halfFrame
   /// Called after runs are added to `runs`, with the band of the text they cover.
   var onRunsAdded: ((_ runs: NativeTextRuns, _ band: ClosedRange<CGFloat>) -> Void)?
   /// Called the first time a width's size becomes exact, so the owner lays out again.
@@ -108,7 +110,7 @@ import Foundation
     if keptRuns.count >= Self.widthCapacity {
       keptRuns.removeFirst().cancel()
     }
-    let runs = NativeTextRuns(text: text, width: width)
+    let runs = NativeTextRuns(text: text, width: width, budget: layoutBudget)
     runs.onRunsAdded = { [weak self, weak runs] band in
       guard let self, let runs else { return }
       self.onRunsAdded?(runs, band)

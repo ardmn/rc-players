@@ -13,6 +13,10 @@ import RcNativePlayerCore
 /// Drives this platform's text label (UIKit `NativeTextLabel`, AppKit `NativeMacTextLabel`) the
 /// way its component does, in a box of a given size, and reads what it drew.
 @MainActor enum NativeTextLabelProbe {
+  /// A label's runs past its first screen in the background, whatever the host's speed, so a test
+  /// can follow its height from the estimate to the exact one.
+  static let followedThroughTheBackground = NativeTextRunsLayoutBudget.firstScreen
+
   /// `text` measured, then drawn, by a label in a `box`, as its component does, cutting a text
   /// past `longTextLength` UTF-16 units; each of `earlierBoxes` is laid out first, as a resized
   /// component's label is.
@@ -164,6 +168,7 @@ import RcNativePlayerCore
       let label = NativeTextLabel(
         componentID: 1, commandIndex: 0, command: NativeDrawCommand(text: text), fontNames: [:])
       label.longTextLength = longTextLength
+      label.textRuns.layoutBudget = followedThroughTheBackground
       label.apply(documentScale: 1, layoutDensityScale: 1)
       return label
     }
@@ -207,6 +212,7 @@ import RcNativePlayerCore
       let label = NativeMacTextLabel.make(
         text, fontNames: [:], conformanceFontName: nil, textColor: .black)
       label.longTextLength = longTextLength
+      label.textRuns.layoutBudget = followedThroughTheBackground
       return label
     }
 

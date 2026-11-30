@@ -48,7 +48,7 @@ import Testing
       for style in Corpus.styles {
         let attributed = Probe.attributedText(of: Corpus.snapshot(text.wholeText, style: style))
         for width in Self.widths {
-          let runs = NativeTextRuns(text: attributed, width: width)
+          let runs = NativeTextRuns(text: attributed, width: width, budget: .firstScreen)
           await runs.completion()
           let whole = NativeWholeTextReference(attributed, width: width)
           cases += 1
@@ -87,7 +87,7 @@ import Testing
   func aViewportDrawsTheInkTheRunAboveHangsIntoIt() async {
     let attributed = Probe.attributedText(of: Corpus.snapshot(Corpus.longText(Self.dotsBelow)))
     let width = Self.widths[1]
-    let runs = NativeTextRuns(text: attributed, width: width)
+    let runs = NativeTextRuns(text: attributed, width: width, budget: .firstScreen)
     await runs.completion()
     let whole = NativeWholeTextReference(attributed, width: width)
     let secondRunTop = runs.runs.dropFirst().first?.top ?? 0
@@ -110,7 +110,7 @@ import Testing
     let width = Self.widths[1]
     let whole = NativeWholeTextReference(attributed, width: width)
 
-    let runs = NativeTextRuns(text: attributed, width: width)
+    let runs = NativeTextRuns(text: attributed, width: width, budget: .firstScreen)
     let estimated = runs.height
     let firstRuns = runs.runs
     runs.cancel()
@@ -126,7 +126,7 @@ import Testing
     let attributed = Probe.attributedText(of: Corpus.snapshot(Self.shortLinesThenWords))
     let width = Self.widths[1]
     let whole = NativeWholeTextReference(attributed, width: width)
-    let runs = NativeTextRuns(text: attributed, width: width)
+    let runs = NativeTextRuns(text: attributed, width: width, budget: .firstScreen)
     var completions = 0
     runs.onComplete = { completions += 1 }
 
@@ -135,6 +135,80 @@ import Testing
     #expect(runs.size.height == whole.height.rounded(.up))
     #expect(runs.runs.last?.end == attributed.length)
     #expect(completions == 1)
+  }
+
+  /// A budget no layout fits in: the first batch after the first screen always overruns it.
+  static let budgetNoLayoutFits = NativeTextRunsLayoutBudget.time(seconds: 1e-9)
+  /// A budget every corpus text fits in on any host.
+  static let budgetEveryCorpusTextFits = NativeTextRunsLayoutBudget.time(seconds: 60)
+
+  /// A long text whose runs all fit in the budget takes its exact height at once and never
+  /// refines it.
+  @Test(.timeLimit(.minutes(1)))
+  func aLongTextThatFitsInItsBudgetTakesItsExactHeightAtOnce() {
+    let attributed = Probe.attributedText(of: Corpus.snapshot(Corpus.longText("word ")))
+    let width = Self.widths[1]
+    let whole = NativeWholeTextReference(attributed, width: width)
+
+    let runs = NativeTextRuns(
+      text: attributed, width: width, budget: Self.budgetEveryCorpusTextFits)
+
+    #expect(runs.heightStrategy == .exact)
+    #expect(runs.isComplete)
+    #expect(runs.size.height == whole.height.rounded(.up))
+  }
+
+  /// A long text whose layout overruns the budget is estimated from its first runs, then takes
+  /// the whole text's height once, when the background layout ends.
+  @Test(.timeLimit(.minutes(1)))
+  func aLongTextThatOverrunsItsBudgetIsEstimatedThenRefined() async {
+    let attributed = Probe.attributedText(of: Corpus.snapshot(Self.shortLinesThenWords))
+    let width = Self.widths[1]
+    let whole = NativeWholeTextReference(attributed, width: width)
+
+    let runs = NativeTextRuns(text: attributed, width: width, budget: Self.budgetNoLayoutFits)
+    let estimated = runs.height
+    var refinements = 0
+    runs.onComplete = { refinements += 1 }
+    await runs.completion()
+
+    #expect(runs.heightStrategy == .estimatedThenRefined)
+    #expect(estimated != whole.height)
+    #expect(runs.size.height == whole.height.rounded(.up))
+    #expect(refinements == 1)
+  }
+
+  /// The budget moves runs between the main actor and the background but never changes them, so
+  /// the pixels and height are the same.
+  @Test(.timeLimit(.minutes(2)))
+  func theBudgetChangesNoRun() async {
+    let attributed = Probe.attributedText(of: Corpus.snapshot(Corpus.longText("word ")))
+    let width = Self.widths[1]
+    func laidOutRuns(budget: NativeTextRunsLayoutBudget) async -> [String] {
+      let runs = NativeTextRuns(text: attributed, width: width, budget: budget)
+      await runs.completion()
+      return runs.runs.map { "\($0.shownCharacters) \($0.end) \($0.top) \($0.bottom)" }
+    }
+
+    let onTheMainActor = await laidOutRuns(budget: .wholeText)
+    let inTheBackground = await laidOutRuns(budget: .firstScreen)
+
+    #expect(onTheMainActor.count > 2)
+    #expect(onTheMainActor == inTheBackground)
+  }
+
+  /// The half-frame budget takes another batch, four screens tall, only if the time the first
+  /// screen took predicts it ends within the 8 ms.
+  @Test func theHalfFrameBudgetTakesABatchPredictedToEndWithinIt() {
+    let screen = NativeTextRuns.synchronousExtent
+    let batchesPerScreen = NativeTextRuns.batchExtent / screen
+    let halfFrameSeconds: TimeInterval = 0.008
+    let screenSecondsThatFit = halfFrameSeconds / (1 + batchesPerScreen)
+    let budget = NativeTextRunsLayoutBudget.halfFrame
+
+    #expect(budget.allowsAnotherBatch(elapsedSeconds: screenSecondsThatFit, laidOutHeight: screen))
+    #expect(
+      !budget.allowsAnotherBatch(elapsedSeconds: screenSecondsThatFit * 2, laidOutHeight: screen))
   }
 
   /// A megabyte, then a quarter of it: the first frame's runs must not grow with the text.
@@ -157,7 +231,8 @@ import Testing
       let firstRunEnds = Self.firstFrameLengths.map { length in
         let text = String(repeating: unit, count: length / unit.utf16.count)
         let runs = NativeTextRuns(
-          text: Probe.attributedText(of: Corpus.snapshot(text)), width: width)
+          text: Probe.attributedText(of: Corpus.snapshot(text)), width: width,
+          budget: .firstScreen)
         runs.cancel()
         return runs.runs.map(\.end)
       }
@@ -169,7 +244,8 @@ import Testing
     }
     let arabicWord = String(repeating: "ب", count: Self.longArabicWordUnits)
     let arabicWordRuns = NativeTextRuns(
-      text: Probe.attributedText(of: Corpus.snapshot(arabicWord)), width: width)
+      text: Probe.attributedText(of: Corpus.snapshot(arabicWord)), width: width,
+      budget: .firstScreen)
     arabicWordRuns.cancel()
 
     #expect(growing.isEmpty, "\(growing.joined(separator: "\n"))")
@@ -186,8 +262,8 @@ import Testing
     let widestShortLine =
       Probe.lineFragments(of: shortLines, width: width).map(\.usedRect.width).max() ?? 0
 
-    let shortLineRuns = NativeTextRuns(text: shortLines, width: width)
-    let wordRuns = NativeTextRuns(text: words, width: width)
+    let shortLineRuns = NativeTextRuns(text: shortLines, width: width, budget: .firstScreen)
+    let wordRuns = NativeTextRuns(text: words, width: width, budget: .firstScreen)
     await shortLineRuns.completion()
     await wordRuns.completion()
 
@@ -201,7 +277,7 @@ import Testing
   func aNewDisplayScaleKeepsTilesOneRunTall() async {
     let attributed = Probe.attributedText(of: Corpus.snapshot(Corpus.longText("word ")))
     let width = Self.widths[1]
-    let runs = NativeTextRuns(text: attributed, width: width)
+    let runs = NativeTextRuns(text: attributed, width: width, budget: .firstScreen)
     await runs.completion()
     let layer = NativeTextRunsLayer()
     layer.frame = CGRect(x: 0, y: 0, width: width, height: runs.height)
@@ -224,7 +300,7 @@ import Testing
     let width = Self.widths[1]
     let screenHeight: CGFloat = 844
     let displayScale: CGFloat = 3
-    let runs = NativeTextRuns(text: attributed, width: width)
+    let runs = NativeTextRuns(text: attributed, width: width, budget: .firstScreen)
     await runs.completion()
     let overhang = runs.runs.map(\.tallestLine).max() ?? 0
 

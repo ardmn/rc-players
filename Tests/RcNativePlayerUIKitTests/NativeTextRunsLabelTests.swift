@@ -187,6 +187,7 @@ import Testing
   func runsOfATextThatChangesWhileLaidOutNeverSettle() async {
     let attributed = Probe.attributedText(of: Corpus.snapshot(Self.longText))
     let runsByWidth = NativeTextRunsByWidth()
+    runsByWidth.layoutBudget = .firstScreen
     var settles = 0
     runsByWidth.onSizeSettled = { settles += 1 }
     let runs = runsByWidth.runsShowingEveryLine(

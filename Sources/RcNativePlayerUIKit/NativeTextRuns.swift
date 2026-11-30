@@ -337,8 +337,46 @@ struct NativeTextRunStack {
   }
 }
 
-/// A long text whose every line shows, in ``NativeTextRun``s at one width: the first screens laid
-/// out on the main actor, the rest in the background, its size estimated until then.
+/// How long a long text's runs may be laid out on the main actor before the rest moves to the
+/// background. Each run starts where the last one ended, whichever batch holds it, so the budget
+/// changes when the height is exact, never the runs or their pixels.
+enum NativeTextRunsLayoutBudget: Sendable {
+  /// Half a 60 Hz frame (16.7 ms): the other half is left for the rest of the frame's layout and
+  /// drawing.
+  static let halfFrame = Self.time(seconds: 0.008)
+
+  /// Another batch while the time spent so far, and the next batch's share of it, fit in it.
+  case time(seconds: TimeInterval)
+  /// Only the first screen on the main actor.
+  case firstScreen
+  /// Every run on the main actor.
+  case wholeText
+
+  /// Whether another batch of `NativeTextRuns.batchExtent` may be laid out on the main actor,
+  /// predicted from the `elapsedSeconds` the runs `laidOutHeight` tall took.
+  func allowsAnotherBatch(elapsedSeconds: TimeInterval, laidOutHeight: CGFloat) -> Bool {
+    switch self {
+    case .firstScreen: false
+    case .wholeText: true
+    case .time(let budgetSeconds):
+      laidOutHeight > 0
+        && elapsedSeconds * (1 + NativeTextRuns.batchExtent / laidOutHeight) <= budgetSeconds
+    }
+  }
+}
+
+/// How a long text's height is known, chosen by what its layout costs.
+enum NativeTextRunsHeightStrategy: Sendable {
+  /// Every run was laid out within the budget: the height is exact on the first frame.
+  case exact
+  /// The budget ran out: the height is estimated from the runs laid out so far, then exact once
+  /// the background layout ends.
+  case estimatedThenRefined
+}
+
+/// A long text whose every line shows, in ``NativeTextRun``s at one width: as many batches laid
+/// out on the main actor as its ``NativeTextRunsLayoutBudget`` allows, the rest in the background,
+/// its size estimated until then.
 @MainActor final class NativeTextRuns {
   /// How far down the runs laid out on the main actor reach, in points: past a phone or laptop
   /// screen; a taller display shows the rest after the first background batch.
@@ -356,6 +394,8 @@ struct NativeTextRunStack {
   private(set) var isComplete = false
   /// The whole text's height: exact once complete, estimated from the first runs before.
   private(set) var height: CGFloat = 0
+  /// Whether the height was exact on the first frame or is refined once the background ends.
+  private(set) var heightStrategy = NativeTextRunsHeightStrategy.estimatedThenRefined
   /// Whether a line laid out so far breaks inside its paragraph.
   private(set) var wraps = false
   /// The widest line laid out so far.
@@ -371,23 +411,41 @@ struct NativeTextRunStack {
   private var completionWaiters: [Int: CheckedContinuation<Void, Never>] = [:]
   private var nextWaiter = 0
 
-  init(text: NSAttributedString, width: CGFloat) {
+  init(text: NSAttributedString, width: CGFloat, budget: NativeTextRunsLayoutBudget) {
+    let started = ProcessInfo.processInfo.systemUptime
     self.width = width
     let input = NativeTextRunLayout.Input(text: text, width: width)
     let first = NativeTextRunLayout.runs(
       of: input, from: .textStart(of: input), until: Self.synchronousExtent)
     append(first)
+    var next = first.next
+    while let position = next,
+      budget.allowsAnotherBatch(
+        elapsedSeconds: ProcessInfo.processInfo.systemUptime - started, laidOutHeight: laidOutHeight
+      )
+    {
+      let batch = Self.batch(of: input, from: position)
+      append(batch)
+      next = batch.next
+    }
+    heightStrategy = isComplete ? .exact : .estimatedThenRefined
     height = isComplete ? laidOutHeight : estimatedHeight(wholeLength: input.text.length)
-    guard let next = first.next else { return }
+    guard let next else { return }
     layoutTask = Task.detached(priority: .userInitiated) { [weak self] in
       var position = next
       while !Task.isCancelled {
-        let batch = NativeTextRunLayout.runs(
-          of: input, from: position, until: (position.top ?? 0) + Self.batchExtent)
+        let batch = Self.batch(of: input, from: position)
         guard await self?.append(batch) == true, let following = batch.next else { return }
         position = following
       }
     }
+  }
+
+  /// The runs after `position`, down to `batchExtent` below it.
+  nonisolated private static func batch(
+    of input: NativeTextRunLayout.Input, from position: NativeTextRunLayout.Position
+  ) -> NativeTextRunLayout.Batch {
+    NativeTextRunLayout.runs(of: input, from: position, until: (position.top ?? 0) + batchExtent)
   }
 
   deinit {
