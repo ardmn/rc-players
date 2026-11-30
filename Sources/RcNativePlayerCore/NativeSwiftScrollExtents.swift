@@ -15,12 +15,14 @@ public struct NativeSwiftScrollMeasurement: Sendable, Equatable {
     self.travelLimit = travelLimit
   }
 
-  /// Whether every length is finite and not negative; the session ignores any other measurement.
+  /// Whether the viewport and content are finite and not negative, and any travel limit finite;
+  /// the session ignores any other measurement.
   public var isValid: Bool {
-    [viewport, content, travelLimit ?? 0].allSatisfy { $0.isFinite && $0 >= 0 }
+    [viewport, content].allSatisfy { $0.isFinite && $0 >= 0 } && travelLimit?.isFinite != false
   }
 
-  /// How far the scroll may travel: the overflow, capped at a positive ``travelLimit``.
+  /// How far the scroll may travel: the overflow, capped at a positive ``travelLimit`` (AndroidX
+  /// caps only when its maximum scroll position is above zero).
   public var maximumOffset: Float {
     let overflow = max(0, content - viewport)
     guard let travelLimit, travelLimit > 0 else { return overflow }
@@ -36,9 +38,16 @@ enum NativeSwiftScrollExtents {
     Set([scroll.scrollMaximumID, scroll.scrollContentLengthID].compactMap { $0 })
   }
 
-  /// Every scroll in `root`'s subtree that fills a variable, in document order.
+  /// Every scroll in `root`'s subtree that fills a variable, in document order. Once per decode,
+  /// O(n) in the nodes, and iterative like the decoder's other walks, so depth costs no stack.
   static func scrolls(in root: ParsedNode) -> [ParsedNode] {
-    (variableIDs(of: root).isEmpty ? [] : [root]) + root.children.flatMap(scrolls(in:))
+    var found: [ParsedNode] = []
+    var pending = [root]
+    while let node = pending.popLast() {
+      if !variableIDs(of: node).isEmpty { found.append(node) }
+      pending.append(contentsOf: node.children.reversed())
+    }
+    return found
   }
 
   /// The `scrolls` whose extents `isRead` finds a reader of. Measuring a scroll costs its host a

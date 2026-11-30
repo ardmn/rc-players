@@ -162,8 +162,11 @@ import Testing
   /// Any width: the column scrolls vertically.
   private static let rowWidth: CGFloat = 10
 
-  private func row(_ id: Int, height: CGFloat = NativeLayoutEngineTests.shortRowHeight) -> Item {
-    fixed(id, width: Self.rowWidth, height: height)
+  private func row(
+    _ id: Int, width: CGFloat = NativeLayoutEngineTests.rowWidth,
+    height: CGFloat = NativeLayoutEngineTests.shortRowHeight
+  ) -> Item {
+    fixed(id, width: width, height: height)
   }
 
   /// What the layout measures of a vertically scrolled column of `children` (by default two short
@@ -237,6 +240,47 @@ import Testing
         children: [row(2), movedDown], viewportHeight: Self.shortRowHeight))
 
     #expect(measured.content == Float(2 * Self.shortRowHeight))
+  }
+
+  /// Right to left, a pager starts at its right edge, so a dragged pager still stops where its
+  /// last page starts, as it does left to right, and its content is the pages' length.
+  @Test func aRightToLeftPagerStopsWhereItsLastPageStarts() throws {
+    let pageCount = 4
+    let pageWidth: CGFloat = 240
+    let viewportWidth = pageWidth / 2
+    let pages = (0..<pageCount).map { fixed(2 + $0, width: pageWidth, height: Self.rowWidth) }
+    let pager = item(.row, id: 1, children: pages) {
+      $0.scrollDirection = .horizontal
+      $0.scrollHasTouchExpression = true
+    }
+    let lastPageStart = CGFloat(pageCount - 1) * pageWidth
+
+    let measured = try #require(
+      NativeLayoutEngine(context: NativeLayoutContext(layoutDirection: .rightToLeft)).arrange(
+        pager, in: CGRect(x: 0, y: 0, width: viewportWidth, height: Self.rowWidth)
+      ).scrollMeasurement)
+
+    #expect(measured.content == Float(CGFloat(pageCount) * pageWidth))
+    #expect(measured.maximumOffset == Float(lastPageStart))
+  }
+
+  /// Right to left, content that fits hugs the right edge; its length is still the children's.
+  @Test func rightToLeftContentThatFitsIsTheChildrensLength() throws {
+    let childWidth: CGFloat = 20
+    let viewportWidth = 5 * childWidth
+    let scrolledRow = item(
+      .row, id: 1, children: [row(2, width: childWidth), row(3, width: childWidth)]
+    ) {
+      $0.scrollDirection = .horizontal
+    }
+
+    let measured = try #require(
+      NativeLayoutEngine(context: NativeLayoutContext(layoutDirection: .rightToLeft)).arrange(
+        scrolledRow, in: CGRect(x: 0, y: 0, width: viewportWidth, height: Self.rowWidth)
+      ).scrollMeasurement)
+
+    #expect(measured.content == Float(2 * childWidth))
+    #expect(measured.maximumOffset == 0)
   }
 
   // MARK: - Collapsible

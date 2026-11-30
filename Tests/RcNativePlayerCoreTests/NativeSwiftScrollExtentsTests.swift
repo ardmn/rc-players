@@ -30,6 +30,19 @@ import Testing
     #expect(tapReadsTheClock.boundComponents.isEmpty)
   }
 
+  /// AndroidX caps the travel only at a positive limit, so a negative one (a last child that starts
+  /// before the content does) caps nothing and the measurement still loads.
+  @Test func aNegativeTravelLimitCapsNothing() {
+    let viewport: Float = 100
+    let content = 4 * viewport
+
+    let measured = NativeSwiftScrollMeasurement(
+      viewport: viewport, content: content, travelLimit: -viewport)
+
+    #expect(measured.isValid)
+    #expect(measured.maximumOffset == content - viewport)
+  }
+
   // Component ids are negative, as AndroidX assigns ones the author did not name; any distinct
   // values do.
   private static let rootComponentID = -2
