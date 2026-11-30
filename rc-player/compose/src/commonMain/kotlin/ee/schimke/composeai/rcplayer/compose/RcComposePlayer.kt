@@ -2327,8 +2327,8 @@ private fun RenderLayoutNodeContent(
           val fontSize =
             state.textFontSizePixels(
               properties.floatProperty(
-                RcTextStyleProperties.P_FONT_SIZE,
-                RcTextStyleProperties.DEFAULT_FONT_SIZE,
+                RcTextStylePropertyIds.P_FONT_SIZE,
+                RcTextStylePropertyIds.DEFAULT_FONT_SIZE,
               ),
               density,
             )
@@ -2336,37 +2336,39 @@ private fun RenderLayoutNodeContent(
           // player (androidx-main `300a543b2`), rather than reaching text layout as NaN.
           val letterSpacing =
             state
-              .resolve(properties.floatProperty(RcTextStyleProperties.P_LETTER_SPACING, 0f))
+              .resolve(properties.floatProperty(RcTextStylePropertyIds.P_LETTER_SPACING, 0f))
               .finiteOr(0f)
           val lineHeightAdd =
             state
-              .resolve(properties.floatProperty(RcTextStyleProperties.P_LINE_HEIGHT_ADD, 0f))
+              .resolve(properties.floatProperty(RcTextStylePropertyIds.P_LINE_HEIGHT_ADD, 0f))
               .finiteOr(0f)
           val lineHeightMultiplier =
             state
-              .resolve(properties.floatProperty(RcTextStyleProperties.P_LINE_HEIGHT_MULTIPLIER, 1f))
+              .resolve(
+                properties.floatProperty(RcTextStylePropertyIds.P_LINE_HEIGHT_MULTIPLIER, 1f),
+              )
               .finiteOr(1f)
-          val italic = isWireItalic(properties.intProperty(RcTextStyleProperties.P_FONT_STYLE, 0))
+          val italic = isWireItalic(properties.intProperty(RcTextStylePropertyIds.P_FONT_STYLE, 0))
           val fontWeight =
             rcFontWeight(
               state.resolve(
                 properties.floatProperty(
-                  RcTextStyleProperties.P_FONT_WEIGHT,
+                  RcTextStylePropertyIds.P_FONT_WEIGHT,
                   RC_NORMAL_TEXT_WEIGHT.toFloat(),
                 ),
               ),
             )
-          val colorId = properties.intProperty(RcTextStyleProperties.P_COLOR_ID, -1)
-          val autosize = properties.booleanProperty(RcTextStyleProperties.P_AUTOSIZE, false)
+          val colorId = properties.intProperty(RcTextStylePropertyIds.P_COLOR_ID, -1)
+          val autosize = properties.booleanProperty(RcTextStylePropertyIds.P_AUTOSIZE, false)
           val autoSizeRange =
             rcAutoSizeRange(
               minimum =
                 properties
-                  .floatProperty(RcTextStyleProperties.P_MIN_FONT_SIZE, -1f)
+                  .floatProperty(RcTextStylePropertyIds.P_MIN_FONT_SIZE, -1f)
                   .let(state::resolve),
               maximum =
                 properties
-                  .floatProperty(RcTextStyleProperties.P_MAX_FONT_SIZE, -1f)
+                  .floatProperty(RcTextStylePropertyIds.P_MAX_FONT_SIZE, -1f)
                   .let(state::resolve),
             )
           val resolvedMinFontSize = autoSizeRange.start
@@ -2380,11 +2382,11 @@ private fun RenderLayoutNodeContent(
           val fontSettings =
             fontVariationSettings(
               axisTags =
-                properties.intArrayProperty(RcTextStyleProperties.P_FONT_AXIS).map {
+                properties.intArrayProperty(RcTextStylePropertyIds.P_FONT_AXIS).map {
                   state.text(it)
                 },
               axisValues =
-                properties.floatArrayProperty(RcTextStyleProperties.P_FONT_AXIS_VALUES).map {
+                properties.floatArrayProperty(RcTextStylePropertyIds.P_FONT_AXIS_VALUES).map {
                   state.resolve(it)
                 },
             )
@@ -2393,11 +2395,11 @@ private fun RenderLayoutNodeContent(
           val lines = remember { RcTextLines() }
           val text = state.text(node.operation.textId).orEmpty()
           val overflow =
-            properties.intProperty(RcTextStyleProperties.P_OVERFLOW, RcTextLayout.OVERFLOW_CLIP)
+            properties.intProperty(RcTextStylePropertyIds.P_OVERFLOW, RcTextLayout.OVERFLOW_CLIP)
           val maxLines =
             androidXMaxLines(
               overflow,
-              properties.intProperty(RcTextStyleProperties.P_MAX_LINES, Int.MAX_VALUE),
+              properties.intProperty(RcTextStylePropertyIds.P_MAX_LINES, Int.MAX_VALUE),
             )
           // Under the closed-form Ahem model a truncated run is sized as the model sizes it (§2.3):
           // its kept lines, the last one ellipsized. Without the model it keeps the full width.
@@ -2411,7 +2413,7 @@ private fun RenderLayoutNodeContent(
                   text,
                   maxWidth,
                   laidOutFontSize,
-                  properties.intProperty(RcTextStyleProperties.P_MAX_LINES, Int.MAX_VALUE),
+                  properties.intProperty(RcTextStylePropertyIds.P_MAX_LINES, Int.MAX_VALUE),
                   ellipsis = overflow == RcTextLayout.OVERFLOW_ELLIPSIS,
                 )
               }
@@ -2439,7 +2441,7 @@ private fun RenderLayoutNodeContent(
                 color =
                   Color(
                     if (colorId == -1)
-                      properties.intProperty(RcTextStyleProperties.P_COLOR, 0xff000000.toInt())
+                      properties.intProperty(RcTextStylePropertyIds.P_COLOR, 0xff000000.toInt())
                     else state.color(colorId),
                   ),
                 fontSize = with(density) { fontSize.toSp() },
@@ -2471,7 +2473,7 @@ private fun RenderLayoutNodeContent(
                 fontFeatureSettings = fontFeatures,
                 fontFamily =
                   resolveFontFamily(
-                    properties.intProperty(RcTextStyleProperties.P_FONT_FAMILY, -1),
+                    properties.intProperty(RcTextStylePropertyIds.P_FONT_FAMILY, -1),
                     state,
                     fontFamilies,
                     typefaces,
@@ -2480,35 +2482,35 @@ private fun RenderLayoutNodeContent(
                     italic,
                   ),
                 textAlign =
-                  if (properties.intProperty(RcTextStyleProperties.P_JUSTIFICATION_MODE, 0) == 1)
+                  if (properties.intProperty(RcTextStylePropertyIds.P_JUSTIFICATION_MODE, 0) == 1)
                     TextAlign.Justify
                   else
                     androidXTextAlign(
                       properties.intProperty(
-                        RcTextStyleProperties.P_TEXT_ALIGN,
+                        RcTextStylePropertyIds.P_TEXT_ALIGN,
                         RcTextLayout.ALIGN_LEFT,
                       ),
                     ),
                 lineBreak =
-                  when (properties.intProperty(RcTextStyleProperties.P_BREAK_STRATEGY, 0)) {
+                  when (properties.intProperty(RcTextStylePropertyIds.P_BREAK_STRATEGY, 0)) {
                     1 -> LineBreak.Paragraph
                     2 -> LineBreak.Heading
                     else -> LineBreak.Simple
                   },
                 hyphens =
-                  if (properties.intProperty(RcTextStyleProperties.P_HYPHENATION_FREQUENCY, 0) > 0)
+                  if (properties.intProperty(RcTextStylePropertyIds.P_HYPHENATION_FREQUENCY, 0) > 0)
                     Hyphens.Auto
                   else Hyphens.None,
                 textDecoration =
                   when {
-                    properties.booleanProperty(RcTextStyleProperties.P_UNDERLINE, false) &&
-                      properties.booleanProperty(RcTextStyleProperties.P_STRIKETHROUGH, false) ->
+                    properties.booleanProperty(RcTextStylePropertyIds.P_UNDERLINE, false) &&
+                      properties.booleanProperty(RcTextStylePropertyIds.P_STRIKETHROUGH, false) ->
                       TextDecoration.combine(
                         listOf(TextDecoration.Underline, TextDecoration.LineThrough),
                       )
-                    properties.booleanProperty(RcTextStyleProperties.P_UNDERLINE, false) ->
+                    properties.booleanProperty(RcTextStylePropertyIds.P_UNDERLINE, false) ->
                       TextDecoration.Underline
-                    properties.booleanProperty(RcTextStyleProperties.P_STRIKETHROUGH, false) ->
+                    properties.booleanProperty(RcTextStylePropertyIds.P_STRIKETHROUGH, false) ->
                       TextDecoration.LineThrough
                     else -> TextDecoration.None
                   },
@@ -2516,17 +2518,17 @@ private fun RenderLayoutNodeContent(
             overflow =
               androidXTextOverflow(
                 properties.intProperty(
-                  RcTextStyleProperties.P_OVERFLOW,
+                  RcTextStylePropertyIds.P_OVERFLOW,
                   RcTextLayout.OVERFLOW_CLIP,
                 ),
               ),
             maxLines =
               androidXMaxLines(
                 properties.intProperty(
-                  RcTextStyleProperties.P_OVERFLOW,
+                  RcTextStylePropertyIds.P_OVERFLOW,
                   RcTextLayout.OVERFLOW_CLIP,
                 ),
-                properties.intProperty(RcTextStyleProperties.P_MAX_LINES, Int.MAX_VALUE),
+                properties.intProperty(RcTextStylePropertyIds.P_MAX_LINES, Int.MAX_VALUE),
               ),
             autoSize =
               if (autosize && LocalRcAhemTextMetrics.current)
@@ -2535,7 +2537,7 @@ private fun RenderLayoutNodeContent(
                   maxPx = resolvedMaxFontSize,
                   // The declared cap, whatever the overflow: the model keeps `maxLines` lines.
                   maxLines =
-                    properties.intProperty(RcTextStyleProperties.P_MAX_LINES, Int.MAX_VALUE),
+                    properties.intProperty(RcTextStylePropertyIds.P_MAX_LINES, Int.MAX_VALUE),
                 )
               else if (autosize)
                 TextAutoSize.StepBased(
@@ -6890,8 +6892,8 @@ private fun resolveFontFamily(
 
 /**
  * The font-variation axes a `CoreText` style declares: tag text ids
- * ([RcTextStyleProperties.P_FONT_AXIS]) paired with values
- * ([RcTextStyleProperties.P_FONT_AXIS_VALUES]); an axis counts only when both are present.
+ * ([RcTextStylePropertyIds.P_FONT_AXIS]) paired with values
+ * ([RcTextStylePropertyIds.P_FONT_AXIS_VALUES]); an axis counts only when both are present.
  */
 internal fun fontVariationSettings(
   axisTags: List<String?>,
@@ -8732,8 +8734,8 @@ internal fun rcFlatTextSpec(
   val fontSize =
     state.textFontSizePixels(
       properties.floatProperty(
-        RcTextStyleProperties.P_FONT_SIZE,
-        RcTextStyleProperties.DEFAULT_FONT_SIZE,
+        RcTextStylePropertyIds.P_FONT_SIZE,
+        RcTextStylePropertyIds.DEFAULT_FONT_SIZE,
       ),
       density,
     )
@@ -8742,27 +8744,29 @@ internal fun rcFlatTextSpec(
   // number. AndroidX's embedded player reads such a value as unset (androidx-main
   // `300a543b2`) rather than handing NaN to text layout, and so does this one.
   val letterSpacing =
-    state.resolve(properties.floatProperty(RcTextStyleProperties.P_LETTER_SPACING, 0f)).finiteOr(0f)
+    state
+      .resolve(properties.floatProperty(RcTextStylePropertyIds.P_LETTER_SPACING, 0f))
+      .finiteOr(0f)
   val lineHeightAdd =
     state
-      .resolve(properties.floatProperty(RcTextStyleProperties.P_LINE_HEIGHT_ADD, 0f))
+      .resolve(properties.floatProperty(RcTextStylePropertyIds.P_LINE_HEIGHT_ADD, 0f))
       .finiteOr(0f)
   val lineHeightMultiplier =
     state
-      .resolve(properties.floatProperty(RcTextStyleProperties.P_LINE_HEIGHT_MULTIPLIER, 1f))
+      .resolve(properties.floatProperty(RcTextStylePropertyIds.P_LINE_HEIGHT_MULTIPLIER, 1f))
       .finiteOr(1f)
-  val italic = isWireItalic(properties.intProperty(RcTextStyleProperties.P_FONT_STYLE, 0))
+  val italic = isWireItalic(properties.intProperty(RcTextStylePropertyIds.P_FONT_STYLE, 0))
   val fontWeight =
     rcFontWeight(
       state.resolve(
         properties.floatProperty(
-          RcTextStyleProperties.P_FONT_WEIGHT,
+          RcTextStylePropertyIds.P_FONT_WEIGHT,
           RC_NORMAL_TEXT_WEIGHT.toFloat(),
         ),
       ),
     )
-  val colorId = properties.intProperty(RcTextStyleProperties.P_COLOR_ID, -1)
-  val autosize = properties.booleanProperty(RcTextStyleProperties.P_AUTOSIZE, false)
+  val colorId = properties.intProperty(RcTextStylePropertyIds.P_COLOR_ID, -1)
+  val autosize = properties.booleanProperty(RcTextStylePropertyIds.P_AUTOSIZE, false)
   // Font-variation axes (properties 20/21) — a variable font's `wght` / `wdth` / … instance.
   // The tags arrive as text ids and the values may be document floats, so both are resolved
   // through the player state before they are paired up.
@@ -8774,9 +8778,9 @@ internal fun rcFlatTextSpec(
   val fontSettings =
     fontVariationSettings(
       axisTags =
-        properties.intArrayProperty(RcTextStyleProperties.P_FONT_AXIS).map { state.text(it) },
+        properties.intArrayProperty(RcTextStylePropertyIds.P_FONT_AXIS).map { state.text(it) },
       axisValues =
-        properties.floatArrayProperty(RcTextStyleProperties.P_FONT_AXIS_VALUES).map {
+        properties.floatArrayProperty(RcTextStylePropertyIds.P_FONT_AXIS_VALUES).map {
           state.resolve(it)
         },
     )
@@ -8788,7 +8792,7 @@ internal fun rcFlatTextSpec(
       color =
         Color(
           if (colorId == -1)
-            properties.intProperty(RcTextStyleProperties.P_COLOR, 0xff000000.toInt())
+            properties.intProperty(RcTextStylePropertyIds.P_COLOR, 0xff000000.toInt())
           else state.color(colorId),
         ),
       fontSize = with(density) { fontSize.toSp() },
@@ -8819,7 +8823,7 @@ internal fun rcFlatTextSpec(
       fontFeatureSettings = fontFeatures,
       fontFamily =
         resolveFontFamily(
-          properties.intProperty(RcTextStyleProperties.P_FONT_FAMILY, -1),
+          properties.intProperty(RcTextStylePropertyIds.P_FONT_FAMILY, -1),
           state,
           fontFamilies,
           typefaces,
@@ -8828,32 +8832,32 @@ internal fun rcFlatTextSpec(
           italic,
         ),
       textAlign =
-        if (properties.intProperty(RcTextStyleProperties.P_JUSTIFICATION_MODE, 0) == 1)
+        if (properties.intProperty(RcTextStylePropertyIds.P_JUSTIFICATION_MODE, 0) == 1)
           TextAlign.Justify
         else
           androidXTextAlign(
-            properties.intProperty(RcTextStyleProperties.P_TEXT_ALIGN, RcTextLayout.ALIGN_LEFT),
+            properties.intProperty(RcTextStylePropertyIds.P_TEXT_ALIGN, RcTextLayout.ALIGN_LEFT),
           ),
       lineBreak =
-        when (properties.intProperty(RcTextStyleProperties.P_BREAK_STRATEGY, 0)) {
+        when (properties.intProperty(RcTextStylePropertyIds.P_BREAK_STRATEGY, 0)) {
           1 -> LineBreak.Paragraph
           2 -> LineBreak.Heading
           else -> LineBreak.Simple
         },
       hyphens =
-        if (properties.intProperty(RcTextStyleProperties.P_HYPHENATION_FREQUENCY, 0) > 0)
+        if (properties.intProperty(RcTextStylePropertyIds.P_HYPHENATION_FREQUENCY, 0) > 0)
           Hyphens.Auto
         else Hyphens.None,
       textDecoration =
         when {
-          properties.booleanProperty(RcTextStyleProperties.P_UNDERLINE, false) &&
-            properties.booleanProperty(RcTextStyleProperties.P_STRIKETHROUGH, false) ->
+          properties.booleanProperty(RcTextStylePropertyIds.P_UNDERLINE, false) &&
+            properties.booleanProperty(RcTextStylePropertyIds.P_STRIKETHROUGH, false) ->
             TextDecoration.combine(
               listOf(TextDecoration.Underline, TextDecoration.LineThrough),
             )
-          properties.booleanProperty(RcTextStyleProperties.P_UNDERLINE, false) ->
+          properties.booleanProperty(RcTextStylePropertyIds.P_UNDERLINE, false) ->
             TextDecoration.Underline
-          properties.booleanProperty(RcTextStyleProperties.P_STRIKETHROUGH, false) ->
+          properties.booleanProperty(RcTextStylePropertyIds.P_STRIKETHROUGH, false) ->
             TextDecoration.LineThrough
           else -> TextDecoration.None
         },
@@ -8863,12 +8867,12 @@ internal fun rcFlatTextSpec(
     style = style,
     overflow =
       androidXTextOverflow(
-        properties.intProperty(RcTextStyleProperties.P_OVERFLOW, RcTextLayout.OVERFLOW_CLIP),
+        properties.intProperty(RcTextStylePropertyIds.P_OVERFLOW, RcTextLayout.OVERFLOW_CLIP),
       ),
     maxLines =
       androidXMaxLines(
-        properties.intProperty(RcTextStyleProperties.P_OVERFLOW, RcTextLayout.OVERFLOW_CLIP),
-        properties.intProperty(RcTextStyleProperties.P_MAX_LINES, Int.MAX_VALUE),
+        properties.intProperty(RcTextStylePropertyIds.P_OVERFLOW, RcTextLayout.OVERFLOW_CLIP),
+        properties.intProperty(RcTextStylePropertyIds.P_MAX_LINES, Int.MAX_VALUE),
       ),
   )
 }

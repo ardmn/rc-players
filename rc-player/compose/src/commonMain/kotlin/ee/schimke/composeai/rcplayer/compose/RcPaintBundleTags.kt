@@ -1,8 +1,8 @@
 package ee.schimke.composeai.rcplayer.compose
 
 /**
- * A paint command's tag, the low 16 bits of its first word, named as AndroidX names it: AndroidX
- * `PaintBundle`'s tag constants (remote-core
+ * The paint command tags this player reads (the low 16 bits of a command's first word), named as
+ * AndroidX names them: AndroidX `PaintBundle`'s tag constants (remote-core
  * `androidx/compose/remote/core/operations/paint/PaintBundle.java:808-830`), so
  * `RcPaintBundleTags.TEXT_SIZE` reads as `PaintBundle.TEXT_SIZE`.
  */

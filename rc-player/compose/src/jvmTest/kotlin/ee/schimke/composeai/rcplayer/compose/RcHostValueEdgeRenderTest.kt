@@ -400,9 +400,9 @@ class RcHostValueEdgeRenderTest {
 
   private fun autosize(maximum: RcFloatWord, minimum: RcFloatWord) =
     listOf(
-      RcTextStyleProperty.BooleanValue(RcTextStyleProperties.P_AUTOSIZE, true),
-      RcTextStyleProperty.FloatValue(RcTextStyleProperties.P_MIN_FONT_SIZE, minimum),
-      RcTextStyleProperty.FloatValue(RcTextStyleProperties.P_MAX_FONT_SIZE, maximum),
+      RcTextStyleProperty.BooleanValue(RcTextStylePropertyIds.P_AUTOSIZE, true),
+      RcTextStyleProperty.FloatValue(RcTextStylePropertyIds.P_MIN_FONT_SIZE, minimum),
+      RcTextStyleProperty.FloatValue(RcTextStylePropertyIds.P_MAX_FONT_SIZE, maximum),
     )
 
   /** A `CoreText` showing the host's text at [fontSize], in a box. */
@@ -420,10 +420,13 @@ class RcHostValueEdgeRenderTest {
           textId = HOST_TEXT_ID,
           properties =
             listOf(
-              RcTextStyleProperty.IntValue(RcTextStyleProperties.P_ID, TEXT_COMPONENT_ID),
-              RcTextStyleProperty.IntValue(RcTextStyleProperties.P_ANIMATION_ID, TEXT_ANIMATION_ID),
-              RcTextStyleProperty.IntValue(RcTextStyleProperties.P_COLOR, INK),
-              RcTextStyleProperty.FloatValue(RcTextStyleProperties.P_FONT_SIZE, fontSize),
+              RcTextStyleProperty.IntValue(RcTextStylePropertyIds.P_ID, TEXT_COMPONENT_ID),
+              RcTextStyleProperty.IntValue(
+                RcTextStylePropertyIds.P_ANIMATION_ID,
+                TEXT_ANIMATION_ID,
+              ),
+              RcTextStyleProperty.IntValue(RcTextStylePropertyIds.P_COLOR, INK),
+              RcTextStyleProperty.FloatValue(RcTextStylePropertyIds.P_FONT_SIZE, fontSize),
             ) + extra,
         ),
         END,

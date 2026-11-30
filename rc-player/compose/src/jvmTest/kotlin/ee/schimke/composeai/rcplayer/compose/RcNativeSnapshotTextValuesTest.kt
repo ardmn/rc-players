@@ -145,9 +145,9 @@ class RcNativeSnapshotTextValuesTest {
       textId = TEXT_ID,
       properties =
         listOf(
-          RcTextStyleProperty.IntValue(RcTextStyleProperties.P_ID, TEXT_COMPONENT_ID),
-          RcTextStyleProperty.FloatValue(RcTextStyleProperties.P_FONT_SIZE, size),
-          RcTextStyleProperty.FloatValue(RcTextStyleProperties.P_FONT_WEIGHT, weight),
+          RcTextStyleProperty.IntValue(RcTextStylePropertyIds.P_ID, TEXT_COMPONENT_ID),
+          RcTextStyleProperty.FloatValue(RcTextStylePropertyIds.P_FONT_SIZE, size),
+          RcTextStyleProperty.FloatValue(RcTextStylePropertyIds.P_FONT_WEIGHT, weight),
         ),
     )
 

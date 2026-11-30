@@ -67,7 +67,7 @@ private fun RcLayoutNode.isPlainKind(): Boolean =
     // Auto-sized text is left to its component (see `rcFlatTextSpec`): not plain, so a group
     // holding it, a box ordering it and a clip around it all see a composed child.
     is RcLayoutNode.CoreText ->
-      !resolvedStyle.booleanProperty(RcTextStyleProperties.P_AUTOSIZE, false)
+      !resolvedStyle.booleanProperty(RcTextStylePropertyIds.P_AUTOSIZE, false)
     else -> false
   }
 

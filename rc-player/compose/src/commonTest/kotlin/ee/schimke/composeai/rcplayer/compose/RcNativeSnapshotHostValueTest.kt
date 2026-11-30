@@ -156,9 +156,9 @@ class RcNativeSnapshotHostValueTest {
   fun aNonFiniteHostCoreTextSpacingDropsTheText() {
     val spacingProperties =
       listOf(
-        RcTextStyleProperties.P_LETTER_SPACING,
-        RcTextStyleProperties.P_LINE_HEIGHT_ADD,
-        RcTextStyleProperties.P_LINE_HEIGHT_MULTIPLIER,
+        RcTextStylePropertyIds.P_LETTER_SPACING,
+        RcTextStylePropertyIds.P_LINE_HEIGHT_ADD,
+        RcTextStylePropertyIds.P_LINE_HEIGHT_MULTIPLIER,
       )
     for (property in spacingProperties) {
       val session = hostValueSession(coreTextWithHost(property), END)
@@ -200,7 +200,7 @@ class RcNativeSnapshotHostValueTest {
   @Test
   fun aNegativeHostLineHeightMultiplierIsZero() {
     val session =
-      hostValueSession(coreTextWithHost(RcTextStyleProperties.P_LINE_HEIGHT_MULTIPLIER), END)
+      hostValueSession(coreTextWithHost(RcTextStylePropertyIds.P_LINE_HEIGHT_MULTIPLIER), END)
 
     val update = session.setFloat(HOST_NAME, -1f)
 
@@ -260,8 +260,8 @@ class RcNativeSnapshotHostValueTest {
     RcCoreText(
       TITLE_ID,
       listOf(
-        RcTextStyleProperty.IntValue(RcTextStyleProperties.P_ID, CHILD_COMPONENT_ID),
-        RcTextStyleProperty.FloatValue(RcTextStyleProperties.P_FONT_SIZE, literal(TEXT_SIZE)),
+        RcTextStyleProperty.IntValue(RcTextStylePropertyIds.P_ID, CHILD_COMPONENT_ID),
+        RcTextStyleProperty.FloatValue(RcTextStylePropertyIds.P_FONT_SIZE, literal(TEXT_SIZE)),
         RcTextStyleProperty.FloatValue(property, HOST),
       ),
     )

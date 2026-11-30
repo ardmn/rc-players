@@ -587,18 +587,18 @@ private const val GRADIENT_TRUNCATED = "Paint command ${RcPaintBundleTags.GRADIE
 /** A style's own ids, its animation, flags and parent: not inherited by what uses the style. */
 private val STYLE_ONLY_PROPERTIES =
   setOf(
-    RcTextStyleProperties.P_ID,
-    RcTextStyleProperties.P_ANIMATION_ID,
-    RcTextStyleProperties.P_FLAGS,
-    RcTextStyleProperties.P_PARENT_ID,
+    RcTextStylePropertyIds.P_ID,
+    RcTextStylePropertyIds.P_ANIMATION_ID,
+    RcTextStylePropertyIds.P_FLAGS,
+    RcTextStylePropertyIds.P_PARENT_ID,
   )
 
 /** A text's own ids and its style's parent: the text's style properties are merged without them. */
 private val TEXT_IDENTITY_PROPERTIES =
   setOf(
-    RcTextStyleProperties.P_ID,
-    RcTextStyleProperties.P_ANIMATION_ID,
-    RcTextStyleProperties.P_PARENT_ID,
+    RcTextStylePropertyIds.P_ID,
+    RcTextStylePropertyIds.P_ANIMATION_ID,
+    RcTextStylePropertyIds.P_PARENT_ID,
   )
 
 /** A radial gradient's coordinates are centre x, centre y and this radius. */
@@ -1283,7 +1283,7 @@ public object RcNativeSnapshotBridge {
         val size =
           properties
             .filterIsInstance<RcTextStyleProperty.FloatValue>()
-            .lastOrNull { it.id == RcTextStyleProperties.P_FONT_SIZE }
+            .lastOrNull { it.id == RcTextStylePropertyIds.P_FONT_SIZE }
             ?.value
             ?.let(state::resolve)
             ?.let(::rcTextSizePixels)
@@ -1291,7 +1291,7 @@ public object RcNativeSnapshotBridge {
         val weight =
           properties
             .filterIsInstance<RcTextStyleProperty.FloatValue>()
-            .lastOrNull { it.id == RcTextStyleProperties.P_FONT_WEIGHT }
+            .lastOrNull { it.id == RcTextStylePropertyIds.P_FONT_WEIGHT }
             ?.value
             ?.let(state::resolve)
             ?.let(::rcTextWeight) ?: RC_NORMAL_TEXT_WEIGHT.toFloat()
@@ -1314,22 +1314,23 @@ public object RcNativeSnapshotBridge {
         val literalColor =
           properties
             .filterIsInstance<RcTextStyleProperty.IntValue>()
-            .lastOrNull { it.id == RcTextStyleProperties.P_COLOR }
+            .lastOrNull { it.id == RcTextStylePropertyIds.P_COLOR }
             ?.value ?: 0xff000000.toInt()
         val colorId =
           properties
             .filterIsInstance<RcTextStyleProperty.IntValue>()
-            .lastOrNull { it.id == RcTextStyleProperties.P_COLOR_ID }
+            .lastOrNull { it.id == RcTextStylePropertyIds.P_COLOR_ID }
             ?.value ?: -1
-        val fontStyle = intProperty(RcTextStyleProperties.P_FONT_STYLE, 0)
-        val fontFamilyId = intProperty(RcTextStyleProperties.P_FONT_FAMILY, -1)
+        val fontStyle = intProperty(RcTextStylePropertyIds.P_FONT_STYLE, 0)
+        val fontFamilyId = intProperty(RcTextStylePropertyIds.P_FONT_FAMILY, -1)
         val familyName = state.text(fontFamilyId)
-        val alignment = intProperty(RcTextStyleProperties.P_TEXT_ALIGN, RcTextLayout.ALIGN_LEFT)
-        val overflow = intProperty(RcTextStyleProperties.P_OVERFLOW, RcTextLayout.OVERFLOW_CLIP)
-        val maxLines = intProperty(RcTextStyleProperties.P_MAX_LINES, Int.MAX_VALUE)
-        val letterSpacing = floatProperty(RcTextStyleProperties.P_LETTER_SPACING, 0f)
-        val lineHeightAdd = floatProperty(RcTextStyleProperties.P_LINE_HEIGHT_ADD, 0f)
-        val lineHeightMultiplier = floatProperty(RcTextStyleProperties.P_LINE_HEIGHT_MULTIPLIER, 1f)
+        val alignment = intProperty(RcTextStylePropertyIds.P_TEXT_ALIGN, RcTextLayout.ALIGN_LEFT)
+        val overflow = intProperty(RcTextStylePropertyIds.P_OVERFLOW, RcTextLayout.OVERFLOW_CLIP)
+        val maxLines = intProperty(RcTextStylePropertyIds.P_MAX_LINES, Int.MAX_VALUE)
+        val letterSpacing = floatProperty(RcTextStylePropertyIds.P_LETTER_SPACING, 0f)
+        val lineHeightAdd = floatProperty(RcTextStylePropertyIds.P_LINE_HEIGHT_ADD, 0f)
+        val lineHeightMultiplier =
+          floatProperty(RcTextStylePropertyIds.P_LINE_HEIGHT_MULTIPLIER, 1f)
         require(alignment in 1..6) { "CoreText alignment $alignment is invalid" }
         require(overflow in 1..5) { "CoreText overflow $overflow is invalid" }
         require(maxLines >= 1) { "CoreText maxLines must be positive" }
@@ -1359,15 +1360,15 @@ public object RcNativeSnapshotBridge {
                     letterSpacing = letterSpacing,
                     lineHeightAdd = lineHeightAdd,
                     lineHeightMultiplier = lineHeightMultiplier.coerceAtLeast(0f),
-                    breakStrategy = intProperty(RcTextStyleProperties.P_BREAK_STRATEGY, 0),
-                    hyphenation = intProperty(RcTextStyleProperties.P_HYPHENATION_FREQUENCY, 0),
-                    justified = intProperty(RcTextStyleProperties.P_JUSTIFICATION_MODE, 0) == 1,
-                    underline = booleanProperty(RcTextStyleProperties.P_UNDERLINE),
-                    strikeThrough = booleanProperty(RcTextStyleProperties.P_STRIKETHROUGH),
+                    breakStrategy = intProperty(RcTextStylePropertyIds.P_BREAK_STRATEGY, 0),
+                    hyphenation = intProperty(RcTextStylePropertyIds.P_HYPHENATION_FREQUENCY, 0),
+                    justified = intProperty(RcTextStylePropertyIds.P_JUSTIFICATION_MODE, 0) == 1,
+                    underline = booleanProperty(RcTextStylePropertyIds.P_UNDERLINE),
+                    strikeThrough = booleanProperty(RcTextStylePropertyIds.P_STRIKETHROUGH),
                   ),
               )
         }
-        if (booleanProperty(RcTextStyleProperties.P_AUTOSIZE)) {
+        if (booleanProperty(RcTextStylePropertyIds.P_AUTOSIZE)) {
           diagnostics.unsupportedLimitation(
             operation,
             componentId,
@@ -1376,10 +1377,10 @@ public object RcNativeSnapshotBridge {
         }
         if (
           properties.filterIsInstance<RcTextStyleProperty.IntArrayValue>().any {
-            it.id == RcTextStyleProperties.P_FONT_AXIS
+            it.id == RcTextStylePropertyIds.P_FONT_AXIS
           } ||
             properties.filterIsInstance<RcTextStyleProperty.FloatArrayValue>().any {
-              it.id == RcTextStyleProperties.P_FONT_AXIS_VALUES
+              it.id == RcTextStylePropertyIds.P_FONT_AXIS_VALUES
             }
         ) {
           diagnostics.unsupportedLimitation(
@@ -1388,7 +1389,7 @@ public object RcNativeSnapshotBridge {
             "CoreText font variation axes are not represented by the native player",
           )
         }
-        if (intProperty(RcTextStyleProperties.P_BREAK_STRATEGY, 0) != 0) {
+        if (intProperty(RcTextStylePropertyIds.P_BREAK_STRATEGY, 0) != 0) {
           diagnostics.warning(
             operation,
             componentId,

@@ -3,10 +3,10 @@ package ee.schimke.composeai.rcplayer.compose
 /**
  * A `CoreText` style's property ids, named as AndroidX names them: AndroidX `TextStyle.P_*`
  * (remote-core `androidx/compose/remote/core/operations/layout/managers/TextStyle.java:48-73`), so
- * `RcTextStyleProperties.P_FONT_SIZE` reads as `TextStyle.P_FONT_SIZE`. The protocol's
- * `RcTextStyle` already holds the decoded operation, hence this name.
+ * `RcTextStylePropertyIds.P_FONT_SIZE` reads as `TextStyle.P_FONT_SIZE`. The protocol's
+ * `RcTextStyle` and `RcTextStyleProperty` hold the decoded operation and its values.
  */
-internal object RcTextStyleProperties {
+internal object RcTextStylePropertyIds {
   const val P_ID = 1
   const val P_ANIMATION_ID = 2
   const val P_COLOR = 3
