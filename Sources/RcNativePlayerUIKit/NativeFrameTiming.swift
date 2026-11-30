@@ -137,6 +137,13 @@ struct NativeAnimationTimeline: Equatable, Sendable {
     return elapsed
   }
 
+  /// The time an AppKit host frame resolves at: active time while running; under Reduce Motion,
+  /// the functional clock, as on UIKit, so a running size animation plays to its end; else held.
+  mutating func sampleHostFrame(at now: TimeInterval, reduceMotion: Bool) -> TimeInterval {
+    if isRunning { return sample(at: now) }
+    return reduceMotion ? sampleFunctional(at: now) : elapsed
+  }
+
   mutating func advance(to time: TimeInterval, at now: TimeInterval) -> TimeInterval {
     guard time.isFinite else { return elapsed }
     elapsed = max(elapsed, time)

@@ -1869,7 +1869,10 @@
         displayLink?.invalidate()
         displayLink = nil
       case .displayLink:
-        guard displayLink == nil else { return }
+        if let displayLink {
+          displayLink.isPaused = false
+          return
+        }
         let link = CADisplayLink(
           target: displayLinkTarget, selector: #selector(NativeDisplayLinkTarget.fire))
         if #available(iOS 15.0, *) {
@@ -1914,9 +1917,9 @@
     }
 
     fileprivate func displayLinkDidFire() {
+      // One frame for a one-shot request; the link is kept for the next request.
       if frameSchedule.requestsNextFrame, !frameSchedule.needsContinuousFrames {
-        displayLink?.invalidate()
-        displayLink = nil
+        displayLink?.isPaused = true
       }
       requestScheduledFrame()
     }

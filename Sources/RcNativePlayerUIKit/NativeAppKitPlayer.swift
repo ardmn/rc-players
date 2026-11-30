@@ -2203,9 +2203,10 @@ private final class NativeMacDocumentView: NSView, NativeMacDocumentFrames {
   /// A display-link frame samples at its future `targetTimestamp`; a later sample at an earlier
   /// `now` must neither move time backwards nor rewind the anchor, or the gap is counted twice.
   /// `NativeAnimationTimeline.sample` keeps `max(now, lastActiveTime)` as the anchor. While paused,
-  /// time does not advance — and sampling must not quietly resume it.
+  /// time advances only under Reduce Motion — and sampling must not quietly resume it.
   private func sampleTime(at now: TimeInterval) -> TimeInterval {
-    timeline.isRunning ? timeline.sample(at: now) : timeline.elapsed
+    timeline.sampleHostFrame(
+      at: now, reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
   }
 
   private func pauseTimeline() {
