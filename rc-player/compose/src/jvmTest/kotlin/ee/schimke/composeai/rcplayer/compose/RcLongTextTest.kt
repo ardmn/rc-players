@@ -1,13 +1,20 @@
 package ee.schimke.composeai.rcplayer.compose
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
@@ -29,6 +36,7 @@ import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import org.jetbrains.skia.Bitmap
+import org.jetbrains.skia.Image
 
 /**
  * [RcBasicText] draws the same pixels as [BasicText] with the whole text. The threshold is 0, so
@@ -144,6 +152,70 @@ class RcLongTextTest {
     assertContentEquals(reference, candidate)
   }
 
+  /**
+   * A parent that asks again after the text changed gets the new text's size, not the old one's.
+   */
+  @Test
+  fun anIntrinsicParentGetsTheChangedTextsHeight() {
+    val after = "word ".repeat(WORDS_IN_A_TALL_BOX)
+    var text by mutableStateOf("word ".repeat(WORDS_IN_A_TALL_BOX / 2))
+
+    val reference =
+      render(SMALL_BOX, TALL_BOX) {
+        Row(Modifier.height(IntrinsicSize.Min)) {
+          BasicText(after, Modifier, STYLE, onTextLayout = {})
+        }
+      }
+    val candidate =
+      renderAfterChange(SMALL_BOX, TALL_BOX, change = { text = after }) {
+        Row(Modifier.height(IntrinsicSize.Min)) { cutText(text) }
+      }
+
+    assertContentEquals(reference, candidate)
+  }
+
+  /**
+   * A parent that asks again after the text changed gets the new text's width, not the old one's.
+   */
+  @Test
+  fun anIntrinsicParentGetsTheChangedTextsWidth() {
+    val after = "word word"
+    var text by mutableStateOf("word")
+    @Composable
+    fun underlined(content: @Composable () -> Unit) =
+      Column(Modifier.width(IntrinsicSize.Max)) {
+        content()
+        Box(Modifier.fillMaxWidth().height(UNDERLINE_HEIGHT.dp).background(Color.Black))
+      }
+
+    val reference =
+      render(SMALL_BOX, SMALL_BOX) {
+        underlined { BasicText(after, Modifier, STYLE, onTextLayout = {}) }
+      }
+    val candidate =
+      renderAfterChange(SMALL_BOX, SMALL_BOX, change = { text = after }) {
+        underlined { cutText(text) }
+      }
+
+    assertContentEquals(reference, candidate)
+  }
+
+  /** A cut text in a box that changed shows what the whole text shows in the new box. */
+  @Test
+  fun aCutTextInAResizedBoxDrawsWhatTheWholeTextDraws() {
+    val text = longText("word ")
+    var height by mutableStateOf(SMALL_BOX)
+
+    val reference =
+      render(SMALL_BOX, TALL_BOX) { BasicText(text, Modifier, STYLE, onTextLayout = {}) }
+    val candidate =
+      renderAfterChange(SMALL_BOX, TALL_BOX, change = { height = TALL_BOX }) {
+        Box(Modifier.size(SMALL_BOX.dp, height.dp)) { cutText(text) }
+      }
+
+    assertContentEquals(reference, candidate)
+  }
+
   /** One text in one box, style and line limit. */
   private class CutTextCase(
     val label: String,
@@ -234,18 +306,42 @@ class RcLongTextTest {
     }
   }
 
+  /** [content] rendered, then rendered again after [change]: the second frame's pixels. */
+  private fun renderAfterChange(
+    width: Int,
+    height: Int,
+    change: () -> Unit,
+    content: @Composable () -> Unit,
+  ): IntArray {
+    val scene =
+      ImageComposeScene(width = width, height = height, density = Density(1f)) {
+        Box(Modifier.size(width.dp, height.dp)) { content() }
+      }
+    try {
+      scene.render(0L)
+      change()
+      return scene.render(0L).pixels(width, height)
+    } finally {
+      scene.close()
+    }
+  }
+
   private fun render(width: Int, height: Int, content: @Composable () -> Unit): IntArray {
     val scene =
       ImageComposeScene(width = width, height = height, density = Density(1f)) {
         Box(Modifier.size(width.dp, height.dp)) { content() }
       }
     try {
-      val bitmap = Bitmap().apply { allocN32Pixels(width, height) }
-      check(scene.render(0L).readPixels(bitmap))
-      return IntArray(width * height) { bitmap.getColor(it % width, it / width) }
+      return scene.render(0L).pixels(width, height)
     } finally {
       scene.close()
     }
+  }
+
+  private fun Image.pixels(width: Int, height: Int): IntArray {
+    val bitmap = Bitmap().apply { allocN32Pixels(width, height) }
+    check(readPixels(bitmap))
+    return IntArray(width * height) { bitmap.getColor(it % width, it / width) }
   }
 
   private companion object {
@@ -262,6 +358,12 @@ class RcLongTextTest {
 
     /** Short words before a long one, so the prefix's last line breaks inside the long word. */
     const val SHORT_WORDS = 500
+
+    /** Words whose lines, two to a [SMALL_BOX], end above the [TALL_BOX]'s bottom. */
+    const val WORDS_IN_A_TALL_BOX = 400
+
+    /** A line under a text, as wide as the text's max intrinsic width. */
+    const val UNDERLINE_HEIGHT = 4
 
     /** Words of a last line wider than the widest box at the smallest style. */
     const val LONG_LINE_WORDS = 400

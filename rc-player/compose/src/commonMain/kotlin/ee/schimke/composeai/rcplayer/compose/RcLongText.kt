@@ -3,6 +3,7 @@ package ee.schimke.composeai.rcplayer.compose
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.FirstBaseline
 import androidx.compose.ui.layout.IntrinsicMeasurable
@@ -70,25 +71,30 @@ internal fun RcBasicText(
     return
   }
   val measureStyle = if (autoSize != null) style.copy(fontSize = autoSizeMinFontSize) else style
+  val prefixes =
+    remember(text, measureStyle, maxLines, textMeasurer) {
+      RcVisibleTextPrefixes(text, measureStyle, maxLines, textMeasurer)
+    }
+  val shownContent =
+    remember(text, style, onTextLayout, overflow, maxLines, autoSize) {
+      RcShownTextContent { shown ->
+        BasicText(
+          text = shown,
+          // The outermost value of a key wins on a node: the whole text, not the prefix.
+          modifier = Modifier.semantics { this.text = AnnotatedString(text) },
+          style = style,
+          onTextLayout = onTextLayout,
+          overflow = overflow,
+          maxLines = maxLines,
+          autoSize = autoSize,
+        )
+      }
+    }
   SubcomposeLayout(
     modifier.then(RcWholeTextIntrinsicsElement(text, style, overflow, maxLines, textMeasurer)),
   ) { constraints ->
-    val shown = rcVisibleTextPrefix(text, constraints, measureStyle, maxLines, textMeasurer)
-    val placeable =
-      subcompose(Unit) {
-          BasicText(
-            text = shown,
-            // The outermost value of a key wins on a node: the whole text, not the prefix.
-            modifier = Modifier.semantics { this.text = AnnotatedString(text) },
-            style = style,
-            onTextLayout = onTextLayout,
-            overflow = overflow,
-            maxLines = maxLines,
-            autoSize = autoSize,
-          )
-        }
-        .single()
-        .measure(constraints)
+    val shown = prefixes.at(constraints)
+    val placeable = subcompose(Unit, shownContent.showing(shown)).single().measure(constraints)
     layout(
       placeable.width,
       placeable.height,
@@ -100,21 +106,65 @@ internal fun RcBasicText(
 }
 
 /**
+ * The text's content for each prefix shown, kept while the prefix stands: `subcompose` composes
+ * again for a new lambda, so one per measure would recompose the text on every measure.
+ */
+private class RcShownTextContent(private val content: @Composable (shown: String) -> Unit) {
+  private var lastShown: String? = null
+  private var lastContent: @Composable () -> Unit = {}
+
+  fun showing(shown: String): @Composable () -> Unit {
+    if (shown != lastShown) {
+      lastShown = shown
+      lastContent = { content(shown) }
+    }
+    return lastContent
+  }
+}
+
+/**
+ * [rcVisibleTextPrefix] for one text, style and line limit: the text's scans run once, and the
+ * prefix is searched again only when the constraints change.
+ */
+private class RcVisibleTextPrefixes(
+  private val text: String,
+  private val style: TextStyle,
+  private val maxLines: Int,
+  private val textMeasurer: TextMeasurer,
+) {
+  private val hasRightToLeft = text.any(::isRightToLeft)
+  private val firstLetter = text.indexOfFirst { it.isLetter() }
+  private var lastConstraints: Constraints? = null
+  private var lastPrefix = text
+
+  fun at(constraints: Constraints): String {
+    if (constraints != lastConstraints) {
+      lastConstraints = constraints
+      lastPrefix =
+        if (hasRightToLeft) {
+          text
+        } else {
+          rcVisibleTextPrefix(text, firstLetter, constraints, style, maxLines, textMeasurer)
+        }
+    }
+    return lastPrefix
+  }
+}
+
+/**
  * The first prefix of [text], each try [RC_TEXT_PREFIX_GROWTH] times longer, that shows all of
- * [text] visible in [constraints]; [text] itself when none does, or when it has right-to-left
- * letters.
+ * [text] visible in [constraints]; [text] itself when none does. [firstLetter] is the index of its
+ * first letter, -1 for none.
  */
 internal fun rcVisibleTextPrefix(
   text: String,
+  firstLetter: Int,
   constraints: Constraints,
   style: TextStyle,
   maxLines: Int,
   textMeasurer: TextMeasurer,
 ): String {
   if (!constraints.hasBoundedHeight || !constraints.hasBoundedWidth) return text
-  // Two linear scans of the text per measure, far cheaper than one layout of it.
-  if (text.any(::isRightToLeft)) return text
-  val firstLetter = text.indexOfFirst { it.isLetter() }
   var length = RC_FIRST_TEXT_PREFIX_LENGTH
   while (length < text.length) {
     // Never between the halves of a surrogate pair.
@@ -208,8 +258,22 @@ private data class RcWholeTextIntrinsicsElement(
   }
 }
 
-private class RcWholeTextIntrinsicsNode(var element: RcWholeTextIntrinsicsElement) :
+private class RcWholeTextIntrinsicsNode(element: RcWholeTextIntrinsicsElement) :
   Modifier.Node(), LayoutModifierNode {
+  var element: RcWholeTextIntrinsicsElement = element
+    set(value) {
+      field = value
+      unboundedWidths = null
+      lastHeightWidth = UNMEASURED
+    }
+
+  /** The whole text's min and max intrinsic widths, from one layout of it per element. */
+  private var unboundedWidths: RcIntrinsicWidths? = null
+
+  /** The width the height intrinsics last asked for, and the height laid out at it. */
+  private var lastHeightWidth = UNMEASURED
+  private var lastHeight = 0
+
   override fun MeasureScope.measure(
     measurable: Measurable,
     constraints: Constraints,
@@ -233,23 +297,52 @@ private class RcWholeTextIntrinsicsNode(var element: RcWholeTextIntrinsicsElemen
         if (width == Constraints.Infinity) Constraints() else Constraints(maxWidth = width),
     )
 
+  private fun widths(): RcIntrinsicWidths =
+    unboundedWidths
+      ?: laidOut(Constraints.Infinity)
+        .multiParagraph
+        .intrinsics
+        .let {
+          RcIntrinsicWidths(
+            min = ceil(it.minIntrinsicWidth).toInt(),
+            max = ceil(it.maxIntrinsicWidth).toInt(),
+          )
+        }
+        .also { unboundedWidths = it }
+
+  private fun heightAt(width: Int): Int {
+    if (width != lastHeightWidth) {
+      lastHeight = laidOut(width).size.height
+      lastHeightWidth = width
+    }
+    return lastHeight
+  }
+
   override fun IntrinsicMeasureScope.minIntrinsicWidth(
     measurable: IntrinsicMeasurable,
     height: Int,
-  ): Int = ceil(laidOut(Constraints.Infinity).multiParagraph.intrinsics.minIntrinsicWidth).toInt()
+  ): Int = widths().min
 
   override fun IntrinsicMeasureScope.maxIntrinsicWidth(
     measurable: IntrinsicMeasurable,
     height: Int,
-  ): Int = ceil(laidOut(Constraints.Infinity).multiParagraph.intrinsics.maxIntrinsicWidth).toInt()
+  ): Int = widths().max
 
   override fun IntrinsicMeasureScope.minIntrinsicHeight(
     measurable: IntrinsicMeasurable,
     width: Int,
-  ): Int = laidOut(width).size.height
+  ): Int = heightAt(width)
 
   override fun IntrinsicMeasureScope.maxIntrinsicHeight(
     measurable: IntrinsicMeasurable,
     width: Int,
-  ): Int = laidOut(width).size.height
+  ): Int = heightAt(width)
+
+  private companion object {
+    /** [lastHeightWidth] before any height was asked: no width a parent passes. */
+    const val UNMEASURED = -1
+  }
 }
+
+/** A text's min and max intrinsic widths in px. */
+private class RcIntrinsicWidths(val min: Int, val max: Int)
