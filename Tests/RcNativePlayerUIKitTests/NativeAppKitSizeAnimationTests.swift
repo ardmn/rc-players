@@ -115,6 +115,25 @@
       #expect(!view.requestsLayoutAnimationFrames)
     }
 
+    /// AndroidX lays a text's lines out in its target size (TextLayout.java:520-540) and animates
+    /// only the box painted around them, so its lines do not reflow mid-animation.
+    @Test func aSizeAnimatingTextBreaksItsLinesAtTheTargetWidth() throws {
+      let session = try NativeSwiftDocumentSession.open(data: Documents.textWithAHostWidth())
+      let view = try Self.liveView(session)
+      let window = Self.window(showing: view)
+      defer { Self.close(window) }
+      view.layoutSubtreeIfNeeded()
+
+      #expect(session.setFloat(Self.writtenWidth, for: Documents.measuredBoxWidthName))
+      try view.refresh(timeSeconds: Self.frameSeconds(1), wallClock: .capture)
+      let midAnimation = try textAndLabelFrames(
+        in: view, atFrame: 1 + Self.framesIntoTheAnimation)
+      let settled = try textAndLabelFrames(in: view, atFrame: Self.framesAfterAnyAnimation)
+
+      #expect(midAnimation.text.width > settled.text.width, "the text's box still animates")
+      #expect(midAnimation.label.width == settled.label.width)
+    }
+
     /// With no window the frame driver is idle, so a write shows at once instead of waiting for
     /// frames that never come (the UIKit player does the same).
     @Test func aWriteToAViewWithoutAWindowShowsAtOnce() throws {
@@ -311,6 +330,27 @@
       #expect(session.setFloat(width, for: Documents.measuredBoxWidthName))
       try view.refresh(timeSeconds: Self.frameSeconds(frame), wallClock: .capture)
       return try boxFrame(in: view)
+    }
+
+    /// A frame after any default-spec animation started on frame 1 has ended.
+    private static let framesAfterAnyAnimation = Int(framesPerSecond)
+
+    /// Resolves frame `frame` and returns `Documents.textID`'s frame in the tree probe and the
+    /// frame of the label showing `Documents.wrappingText`.
+    private func textAndLabelFrames(
+      in view: any NativeMacDocumentFrames, atFrame frame: Int
+    ) throws -> (text: CGRect, label: CGRect) {
+      try view.refresh(timeSeconds: Self.frameSeconds(frame), wallClock: .capture)
+      var pending: [NSView] = [view]
+      var label: NSTextField?
+      while label == nil, let next = pending.popLast() {
+        label = (next as? NSTextField).flatMap {
+          $0.stringValue == Documents.wrappingText ? $0 : nil
+        }
+        pending.append(contentsOf: next.subviews)
+      }
+      let text = try NativeSizeAnimationTree(view.layoutTree()).bounds(of: Documents.textID)
+      return (text, try #require(label).frame)
     }
 
     /// `NativeTestDocuments.boxID`'s frame in the view's tree probe.

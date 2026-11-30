@@ -101,6 +101,38 @@ enum NativeSizeAnimationTestDocuments {
     return wire.data
   }
 
+  /// The text in `textWithAHostWidth()`, and its words: more than one fits on a line only at the
+  /// initial width.
+  static let textID = 12
+  static let textStringID = 574
+  static let wrappingText = "MMMM MMMM MMMM MMMM"
+
+  /// Text `textID` (`NativeTestWire.text`'s style), as wide as the float named
+  /// `measuredBoxWidthName` and `textBoxHeight` tall.
+  static func textWithAHostWidth() -> Data {
+    typealias Op = NativeSwiftWireOpcode
+    let wire = documentWire()
+    wire.u8(Op.dataFloat).int(hostWidthVariableID).float(initialMeasuredBoxWidth)
+      .named(hostWidthVariableID, NativeTestWire.NamedType.float, measuredBoxWidthName)
+    wire.u8(Op.dataText).int(textStringID).utf8(wrappingText)
+    wire.u8(Op.layoutRoot).int(1)
+    wire.u8(Op.layoutText).int(textID).int(noLayoutAnimation).int(textStringID)
+      .int(NativeTestDocuments.opaqueBlack)
+    wire.float(textSize).int(0).float(textWeight).int(-1).int(1).int(1).int(1)
+    wire.u8(Op.modifierWidth).int(NativeSwiftDimensionType.exact).float(
+      reading(hostWidthVariableID))
+    wire.u8(Op.modifierHeight).int(NativeSwiftDimensionType.exact).float(textBoxHeight)
+    wire.u8(Op.containerEnd)
+    wire.u8(Op.containerEnd)
+    return wire.data
+  }
+
+  /// `NativeTestWire.text`'s size and weight.
+  private static let textSize: Float = 16
+  private static let textWeight: Float = 400
+  /// Tall enough for `wrappingText` on four lines at `textSize`.
+  private static let textBoxHeight: Float = 80
+
   /// A wire that starts with the header of a `sizeAnimationDocumentSize` document.
   private static func documentWire() -> NativeTestWire {
     let wire = NativeTestWire()
