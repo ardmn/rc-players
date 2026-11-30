@@ -7,7 +7,7 @@ enum ParsedNumericConstant {
 
   var id: Int {
     switch self {
-    case .float(let id, _), .integer(let id, _): id
+    case .float(let constantID, _), .integer(let constantID, _): constantID
     }
   }
 }
@@ -35,7 +35,7 @@ enum ParsedResolutionStep {
   func forEachNumericOutputID(_ body: (Int) -> Void) {
     switch self {
     case .floatExpression(let expression): body(expression.id)
-    case .integerExpression(let id, _), .imageSize(let id, _): body(id)
+    case .integerExpression(let outputID, _), .imageSize(let outputID, _): body(outputID)
     case .colorAttribute(let attribute): body(attribute.outputID)
     case .idLookup(let lookup): body(lookup.outputID)
     case .dataMapLookup(let lookup): body(lookup.outputID)

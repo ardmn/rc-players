@@ -69,11 +69,12 @@ extension NativeSwiftDocumentSession {
   /// An integer expression's input: the integer, else an unclaimed system id's truncated float
   /// (system values load as floats only), else 0 (`RcPlayerState.integerVariable`).
   func integerVariable(_ id: Int) -> Int {
-    if let value = integers[id] { return value }
-    guard NativeSwiftSystemVariables.isSystem(id), !claimedSystemIDs.contains(id),
-      let value = floats[id]
-    else { return 0 }
-    return nativeSwiftIntegerView(value)
+    integers[id] ?? unclaimedSystemFloat(id).map(nativeSwiftIntegerView) ?? 0
+  }
+
+  /// The float the player loaded at system id `id`, unless the document or a write claimed it.
+  private func unclaimedSystemFloat(_ id: Int) -> Float? {
+    NativeSwiftSystemVariables.isSystem(id) && !claimedSystemIDs.contains(id) ? floats[id] : nil
   }
 
   func evaluateInteger(_ expression: ParsedIntegerExpression) throws -> Int {
@@ -139,15 +140,16 @@ extension NativeSwiftDocumentSession {
     switch attribute.type {
     case TimeType.fromNowSeconds, TimeType.fromNowMinutes, TimeType.fromNowHours:
       guard let now = wallClock?.epochMillis else { return nil }
-      let unit: Double = attribute.type == TimeType.fromNowSeconds
-        ? 1 : attribute.type == TimeType.fromNowMinutes ? 60 : 3600
+      let unit = Self.secondsPerUnit(
+        attribute.type, seconds: TimeType.fromNowSeconds, minutes: TimeType.fromNowMinutes)
       return interval(since: now, unit: unit)
     case TimeType.fromArgumentSeconds, TimeType.fromArgumentMinutes, TimeType.fromArgumentHours:
       guard let argumentID = attribute.argumentIDs.first,
         let argument = long(argumentID) ?? wallClock?.epochMillis
       else { return nil }
-      let unit: Double = attribute.type == TimeType.fromArgumentSeconds
-        ? 1 : attribute.type == TimeType.fromArgumentMinutes ? 60 : 3600
+      let unit = Self.secondsPerUnit(
+        attribute.type, seconds: TimeType.fromArgumentSeconds,
+        minutes: TimeType.fromArgumentMinutes)
       return interval(since: argument, unit: unit)
     case TimeType.second: return Float(fields.second)
     case TimeType.minute: return Float(fields.minute)
@@ -160,10 +162,23 @@ extension NativeSwiftDocumentSession {
       // The document loaded `timeSeconds` before the wall clock's instant.
       guard let now = wallClock?.epochMillis else { return nil }
       // In Double too: `Int64(_:)` traps on a non-finite or out-of-range elapsed time.
-      let loadMillis = Double(now) - (timeSeconds * 1000).rounded()
+      let loadMillis = Double(now) - (timeSeconds * Double(Self.millisecondsPerSecond)).rounded()
       return Float((Double(selectedMillis) - loadMillis) * 0.001)
     case TimeType.dayOfYear: return Float(fields.dayOfYear)
     default: return nil
+    }
+  }
+
+  static let millisecondsPerSecond: Int64 = 1000
+  private static let secondsPerMinute: Double = 60
+  private static let secondsPerHour: Double = 3600
+
+  /// Seconds in an interval's unit: its type is the seconds, the minutes or the hours variant.
+  private static func secondsPerUnit(_ type: Int, seconds: Int, minutes: Int) -> Double {
+    switch type {
+    case seconds: 1
+    case minutes: secondsPerMinute
+    default: secondsPerHour
     }
   }
 }

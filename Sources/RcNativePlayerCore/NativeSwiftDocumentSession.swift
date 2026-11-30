@@ -18,10 +18,8 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   var texts: [Int: String]
   /// Texts set by a write, re-applied on every resolution (`RcPlayerState.textOverrides`).
   var textOverrides: [Int: String] = [:]
-  /// Current float value by id (`RcPlayerState.floats`); write through `storeFloat`, `setFloat` or
-  /// `setInteger` so `integers` stays in step.
-  // Exclusivity checks off: `stateLock` serialises access and the check cost ~10% of a resolution.
-  // So never pass `floats` or `integers` `inout` across a call that reads them.
+  /// Current float value by id (`RcPlayerState.floats`); written through `storeFloat`/`setInteger`.
+  // Exclusivity checks off (the lock serialises access; they cost ~10%): never pass it `inout`.
   @exclusivity(unchecked) var floats: [Int: Float]
   /// Current integer value by id (`RcPlayerState.integers`).
   @exclusivity(unchecked) var integers: [Int: Int]
@@ -99,7 +97,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     (recordedFloats, recordedIntegers) = (floats, integers)
     floatConstantIDs = Set(
       document.numericConstants.compactMap {
-        if case .float(let id, _) = $0 { id } else { nil }
+        if case .float(let constantID, _) = $0 { constantID } else { nil }
       })
     let claimed = Self.systemIDsClaimed(by: document)
     (claimedSystemIDs, documentClaimedSystemIDs) = (claimed, claimed)

@@ -97,7 +97,7 @@ extension NativeSwiftDocumentSession {
     if let wallClock {
       if !claimedSystemIDs.contains(System.epochSecond) {
         setInteger(
-          System.epochSecond, Int(NativeSwiftWallClock.floorDiv(wallClock.epochMillis, 1000)))
+          System.epochSecond, Int(NativeSwiftWallClock.floorDiv(wallClock.epochMillis, Self.millisecondsPerSecond)))
       }
     } else {
       loadSystem(System.epochSecond, nil)
@@ -125,25 +125,25 @@ extension NativeSwiftDocumentSession {
     switch step {
     case .floatExpression(let expression):
       try applyFloatExpression(expression)
-    case .integerExpression(let id, let expression):
-      guard !overriddenIntegers.contains(id) else { return }
-      setInteger(id, try evaluateInteger(expression))
+    case .integerExpression(let outputID, let expression):
+      guard !overriddenIntegers.contains(outputID) else { return }
+      setInteger(outputID, try evaluateInteger(expression))
     case .colorExpression(let expression):
       if let color = color(of: expression) { setColor(expression.outputID, color) }
-    case .colorTheme(let id, let light, let dark):
+    case .colorTheme(let outputID, let light, let dark):
       // Kotlin's `applyColorTheme` picks dark for anything but light; an unspecified theme stays
       // light here (see `setRequestedTheme`).
-      setColor(id, requestedTheme == NativeSwiftTheme.dark ? dark : light)
+      setColor(outputID, requestedTheme == NativeSwiftTheme.dark ? dark : light)
     case .colorAttribute(let attribute):
       let color = colors[attribute.colorID] ?? 0
       setFloat(attribute.outputID, NativeSwiftColorMath.colorAttribute(attribute.type, of: color))
-    case .imageSize(let id, let value):
-      setFloat(id, value)
+    case .imageSize(let outputID, let size):
+      setFloat(outputID, size)
     case .idLookup(let lookup):
-      guard let ids = document.idLists[lookup.listID] else { return }
+      guard let listedIDs = document.idLists[lookup.listID] else { return }
       let position = NativeSwiftFloatExpression.resolve(lookup.index, values: floats)
       let index = nativeSwiftClampedInt(position)
-      if ids.indices.contains(index) { setInteger(lookup.outputID, ids[index]) }
+      if listedIDs.indices.contains(index) { setInteger(lookup.outputID, listedIDs[index]) }
     case .dataMapLookup(let lookup):
       try applyDataMapLookup(lookup)
     case .text(let operation):
@@ -162,10 +162,10 @@ extension NativeSwiftDocumentSession {
   /// make every step's stack frame dynamically sized.
   @inline(never)
   private func applyTimeAttribute(_ attribute: ParsedTimeAttribute) {
-    if let value = timeAttribute(
+    if let interval = timeAttribute(
       attribute, timeSeconds: frameTimeSeconds, wallClock: frameWallClock)
     {
-      setFloat(attribute.outputID, value)
+      setFloat(attribute.outputID, interval)
     } else if frameWallClock == nil {
       // No wall clock: unset, like the calendar.
       floats[attribute.outputID] = nil
@@ -215,9 +215,9 @@ extension NativeSwiftDocumentSession {
     var output = [Float](repeating: 0, count: operation.outputIDs.count)
     if operation.type == NativeSwiftMatrixVectorMathType.multiply {
       for row in output.indices {
-        var value = entry(row, 3)
-        for column in input.indices { value += entry(row, column) * input[column] }
-        output[row] = value
+        var transformed = entry(row, 3)
+        for column in input.indices { transformed += entry(row, column) * input[column] }
+        output[row] = transformed
       }
     } else {
       var input4 = [Float](repeating: 0, count: 4)
@@ -341,21 +341,21 @@ extension NativeSwiftDocumentSession {
   func applyTextOperation(_ operation: ParsedTextOperation) {
     switch operation {
     case .fromFloat(let conversion):
-      let value = NativeSwiftFloatExpression.resolve(conversion.value, values: floats)
+      let number = NativeSwiftFloatExpression.resolve(conversion.value, values: floats)
       texts[conversion.outputID] = NativeSwiftTextFormatter.format(
-        value, digitsBefore: conversion.digitsBefore, digitsAfter: conversion.digitsAfter,
+        number, digitsBefore: conversion.digitsBefore, digitsAfter: conversion.digitsAfter,
         flags: conversion.flags)
     case .merge(let merge):
       texts[merge.outputID] = (texts[merge.leftID] ?? "") + (texts[merge.rightID] ?? "")
     case .lookupInt(let lookup):
-      guard let ids = document.idLists[lookup.listID], !ids.isEmpty else { return }
-      let index = (integers[lookup.indexID] ?? 0).clamped(to: ids.indices)
-      texts[lookup.outputID] = texts[ids[index]] ?? ""
+      guard let textIDs = document.idLists[lookup.listID], !textIDs.isEmpty else { return }
+      let index = (integers[lookup.indexID] ?? 0).clamped(to: textIDs.indices)
+      texts[lookup.outputID] = texts[textIDs[index]] ?? ""
     case .lookup(let lookup):
-      guard let ids = document.idLists[lookup.listID], !ids.isEmpty else { return }
+      guard let textIDs = document.idLists[lookup.listID], !textIDs.isEmpty else { return }
       let position = NativeSwiftFloatExpression.resolve(lookup.index, values: floats)
-      let index = nativeSwiftClampedInt(position).clamped(to: ids.indices)
-      texts[lookup.outputID] = texts[ids[index]] ?? ""
+      let index = nativeSwiftClampedInt(position).clamped(to: textIDs.indices)
+      texts[lookup.outputID] = texts[textIDs[index]] ?? ""
     case .transform(let transform):
       resolveTextTransform(transform, values: floats)
     case .subtext(let subtext):

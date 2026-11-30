@@ -144,10 +144,10 @@ extension NativeSwiftDocumentSession {
           switch sound {
           case .data(let data): events.append(.playSound(id: id, data: data))
           case .expression(let parameters):
-            if let data = NativeSwiftToneSynthesizer.synthesize(
+            if let toneAudio = NativeSwiftToneSynthesizer.synthesize(
               parameters: parameters, values: floats)
             {
-              events.append(.playSound(id: id, data: data))
+              events.append(.playSound(id: id, data: toneAudio))
             }
           }
         }
