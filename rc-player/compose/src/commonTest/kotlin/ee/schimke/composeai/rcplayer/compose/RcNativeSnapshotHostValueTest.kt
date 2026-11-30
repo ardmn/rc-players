@@ -278,7 +278,7 @@ class RcNativeSnapshotHostValueTest {
         RcTextData(TITLE_ID, "ab"),
         RcRootLayout(ROOT_COMPONENT_ID),
         RcLayoutContent(-3),
-        RcRowLayout(-4, 0, ROW_START, ROW_TOP, spacedBy = literal(0f)),
+        RcRowLayout(-4, 0, LAYOUT_START, LAYOUT_TOP, spacedBy = literal(0f)),
         RcWidthModifier(RcDimensionType.EXACT, literal(HEADER.legacyWidth.toFloat())),
         RcHeightModifier(RcDimensionType.EXACT, literal(HEADER.legacyHeight.toFloat())),
         RcLayoutContent(-5),

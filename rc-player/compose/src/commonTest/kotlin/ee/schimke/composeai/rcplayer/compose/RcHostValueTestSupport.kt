@@ -14,11 +14,11 @@ internal const val TEXT_STYLE_COMPONENT_ID: Int = 1
 /** AndroidX `PaintBundle.LINEAR_GRADIENT` (PaintBundle.java:879), in the tag's high half. */
 internal const val PAINT_LINEAR_GRADIENT_TYPE: Int = 0
 
-/** AndroidX `RowLayout.START` (RowLayout.java:50): children packed from the start. */
-internal const val ROW_START: Int = 1
+/** AndroidX `RowLayout.START` (RowLayout.java:50); ColumnLayout and BoxLayout use the same. */
+internal const val LAYOUT_START: Int = 1
 
-/** AndroidX `RowLayout.TOP` (RowLayout.java:53): children aligned to the row's top. */
-internal const val ROW_TOP: Int = 4
+/** AndroidX `RowLayout.TOP` (RowLayout.java:53); ColumnLayout and BoxLayout use the same. */
+internal const val LAYOUT_TOP: Int = 4
 
 /** `Shader.TileMode.CLAMP`'s ordinal, the tile mode a gradient's last word holds. */
 internal const val GRADIENT_TILE_CLAMP: Int = 0
