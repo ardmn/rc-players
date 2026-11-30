@@ -260,10 +260,10 @@ import Testing
     #expect(!session.setFloatArray(Array(repeating: 3, count: limit + 1), for: "series"))
     #expect(try session.probeFloatList(id: 14, dynamic: false, timeSeconds: 0)?.count == limit)
     // Non-finite elements are taken, as AndroidX's UpdateDynamicFloatList.apply takes them.
-    #expect(session.setFloatArray([.nan, .infinity, -.infinity], for: "series"))
-    let stored = try session.probeFloatList(id: 14, dynamic: false, timeSeconds: 0)
-    #expect(stored?.count == 3 && stored?[0].isNaN == true, "\(String(describing: stored))")
-    #expect(stored?[1] == .infinity && stored?[2] == -.infinity)
+    let nonFinite: [Float] = [.nan, .infinity, -.infinity]
+    #expect(session.setFloatArray(nonFinite, for: "series"))
+    let stored = try #require(try session.probeFloatList(id: 14, dynamic: false, timeSeconds: 0))
+    #expect(stored.map(\.bitPattern) == nonFinite.map(\.bitPattern))
     // The same rule through the seed path a reopen uses.
     #expect(session.restoreNamedValue(.floatArray([.nan]), forDeclaredName: "USER:series"))
     #expect(

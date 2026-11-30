@@ -8,8 +8,14 @@ import Testing
 /// AndroidX itself. Rows where AndroidX throws hold the Kotlin player's value, marked `k`.
 @Suite struct NativeSwiftHostValueParityTests {
   private typealias Op = NativeSwiftWireOpcode
-  /// A NaN's bits whose low bits name the variable a float expression reads.
-  private static let nanReferenceBits: UInt32 = 0xff80_0000
+  /// AndroidX has more float operators than this; a fixture with fewer rows was cut short.
+  static let minimumOperatorRows = 70
+  /// The fixture formats more values than this; fewer rows means it was cut short.
+  static let minimumTextRows = 100
+  /// The ids the operator test loads its three operands into.
+  static let operandIDs = 1...3
+  /// AnimatedFloatExpression.java:239-245 leaves these operator codes unnamed.
+  static let unnamedOperators = (first: 68, second: 69)
 
   /// The fixture's operators this player refuses over three operands, so a document using one
   /// fails to open rather than draw a value unlike AndroidX's.
@@ -32,9 +38,8 @@ import Testing
     NativeSwiftFloatOperator.cmd2: "CMD2: only inside a particle loop, rewritten before evaluation",
     NativeSwiftFloatOperator.cmd3: "CMD3",
     NativeSwiftFloatOperator.cmd4: "CMD4",
-    // 68 and 69 have no AndroidX name (AnimatedFloatExpression.java:239-245).
-    68: "68: unnamed in AndroidX",
-    69: "69: unnamed in AndroidX",
+    unnamedOperators.first: "68: unnamed in AndroidX",
+    unnamedOperators.second: "69: unnamed in AndroidX",
     NativeSwiftFloatOperator.cubic: "CUBIC: five operands; with three AndroidX throws too",
     NativeSwiftFloatOperator.arraySplineLoop: "A_SPLINE_LOOP: no spline evaluator",
     NativeSwiftFloatOperator.arraySumTill: "A_SUM_TILL",
@@ -45,43 +50,13 @@ import Testing
 
   @Test func everyOperatorTreatsNonFiniteOperandsAsAndroidXDoes() throws {
     let fixture = try HostValueParityFixture.load()
-    let triples = fixture.operands.flatMap { a in
-      fixture.operands.flatMap { b in fixture.operands.map { c in [a, b, c] } }
-    }
-    #expect(fixture.operators.count > 70)
-    var mismatches: [String] = []
-    var compared = 0
-    for (operation, expected) in fixture.operators {
-      #expect(expected.count == triples.count, "operator \(operation)")
-      let words =
-        (1...3).map { Self.nanReferenceBits | UInt32($0) }
-        + [NativeSwiftFloatExpression.operatorWord(operation)]
-      let excluded = Self.unimplementedOperators[operation] != nil
-      for (operands, result) in zip(triples, expected) {
-        let values = Dictionary(uniqueKeysWithValues: zip(1...3, operands))
-        do {
-          let actual = try NativeSwiftFloatExpression.evaluate(
-            words, values: values, arrays: [:], opcode: 0, offset: 0)
-          if excluded {
-            mismatches.append("operator \(operation) is listed as unimplemented but evaluates")
-          } else if !HostValueParityFixture.same(actual, result) {
-            mismatches.append(
-              "operator \(operation) over \(operands): \(actual), AndroidX \(result)")
-          } else {
-            compared += 1
-          }
-        } catch is NativeSwiftCoreError where excluded {
-          continue
-        } catch {
-          mismatches.append("operator \(operation) over \(operands): \(error)")
-        }
-      }
-    }
-    #expect(
-      compared == (fixture.operators.count - Self.unimplementedOperators.count) * triples.count)
-    #expect(
-      mismatches.isEmpty,
-      "\(mismatches.count) mismatches:\n\(mismatches.prefix(40).joined(separator: "\n"))")
+    let implementedRows = fixture.operators.count - Self.unimplementedOperators.count
+
+    let comparison = Self.evaluateEveryOperator(fixture)
+
+    #expect(fixture.operators.count > Self.minimumOperatorRows)
+    #expect(comparison.mismatches.isEmpty, "\(Self.report(comparison.mismatches))")
+    #expect(comparison.matched == implementedRows * fixture.operandTriples.count)
   }
 
   /// Each unimplemented operator is in the fixture (so the list cannot go stale) and refuses the
@@ -91,15 +66,10 @@ import Testing
     let operators = Set(fixture.operators.map(\.0))
     for (operation, name) in Self.unimplementedOperators.sorted(by: { $0.key < $1.key }) {
       #expect(operators.contains(operation), "\(name) is not in the fixture")
-      let document = Writer()
-      document.header(width: 100, height: 100)
-      document.u8(Op.dataFloat).int(51).float(1.5)
-      document.u8(Op.animatedFloat).int(60).int(4)
-        .int(Writer.nanReference(51)).int(Writer.nanReference(51)).int(Writer.nanReference(51))
-        .int(Writer.floatOperator(operation))
-      document.u8(Op.layoutRoot).int(1).u8(Op.containerEnd)
+      let document = Self.documentApplying(operation)
+
       #expect(throws: NativeSwiftCoreError.self, "\(name)") {
-        let session = try NativeSwiftDocumentSession.open(data: document.data)
+        let session = try NativeSwiftDocumentSession.open(data: document)
         _ = try session.snapshot(timeSeconds: 0)
       }
     }
@@ -107,36 +77,34 @@ import Testing
 
   @Test func textFromFloatFormatsNonFiniteValuesAsAndroidXDoes() throws {
     let fixture = try HostValueParityFixture.load()
-    #expect(fixture.texts.count > 100)
-    var mismatches: [String] = []
-    for row in fixture.texts {
+
+    let mismatches = fixture.texts.compactMap { row -> String? in
       let actual = NativeSwiftTextFormatter.format(
-        row.value, digitsBefore: row.before, digitsAfter: row.after, flags: row.flags)
-      if actual != row.text {
-        mismatches.append(
-          "\(row.value) \(row.before).\(row.after) \(row.flags): "
-            + "'\(actual)', AndroidX '\(row.text)'")
-      }
+        row.input, digitsBefore: row.before, digitsAfter: row.after, flags: row.flags)
+      guard actual != row.text else { return nil }
+      return "\(row.input) \(row.before).\(row.after) \(row.flags): '\(actual)', AndroidX '\(row.text)'"
     }
-    #expect(
-      mismatches.isEmpty,
-      "\(mismatches.count) mismatches:\n\(mismatches.prefix(40).joined(separator: "\n"))")
+
+    #expect(fixture.texts.count > Self.minimumTextRows)
+    #expect(mismatches.isEmpty, "\(Self.report(mismatches))")
   }
 
-  /// `StringUtils.floatToString` rounds the scaled fraction with Java's `Math.round(float)`
-  /// (StringUtils.java:91), which is exact: 0.049999997 to one place scales to 0.49999997, which
-  /// rounds to 0, where `floor(x + 0.5)` taken in Float reads 1.
-  @Test func textFromFloatRoundsTheFractionAsJavaMathRoundDoes() {
+  /// `StringUtils.floatToString` rounds the scaled fraction half up exactly (`Math.round(float)`,
+  /// StringUtils.java:91), where `floor(x + 0.5)` taken in Float would round it up.
+  @Test func textFromFloatRoundsTheFractionHalfUpExactly() {
+    // Scaled to one place it is 0.49999997, just below the half.
+    let justBelowAHalfAtOnePlace: Float = 0.049_999_997
+
     let text = NativeSwiftTextFormatter.format(
-      0.049_999_997, digitsBefore: 2, digitsAfter: 1, flags: 0)
+      justBelowAHalfAtOnePlace, digitsBefore: 2, digitsAfter: 1, flags: 0)
+
     #expect(text == " 0.0", "'\(text)'")
   }
 
-  /// AndroidX's `A_MAX` and `A_MIN` fold a list with `Math.max` and `Math.min`
-  /// (AnimatedFloatExpression.java:1009, :1025): a NaN element anywhere makes the result NaN, and
-  /// 0 is above -0. The fixture's operands are not lists, so it does not reach these.
-  @Test func arrayMaxAndMinFoldAsJavaMathDoes() throws {
-    let arrayID = NativeSwiftIDRegion.array | 5
+  /// AndroidX's `A_MAX` and `A_MIN` fold with `Math.max` / `Math.min` (AnimatedFloatExpression.java
+  /// :1011, :1026): one NaN element makes the result NaN, and 0 is above -0. The fixture has no lists.
+  @Test func arrayMaxAndMinPropagateNaNAndOrderSignedZeros() throws {
+    let arrayID = NativeSwiftIDRegion.array | 1
     let cases: [([Float], max: Float, min: Float)] = [
       ([1, .nan, 2], .nan, .nan), ([.nan, 1], .nan, .nan), ([1, 2, .nan], .nan, .nan),
       ([-0.0, 0], 0, -0.0), ([0, -0.0], 0, -0.0),
@@ -147,10 +115,11 @@ import Testing
         (NativeSwiftFloatOperator.arrayMax, expectedMax),
         (NativeSwiftFloatOperator.arrayMin, expectedMin),
       ] {
-        let listReference = Self.nanReferenceBits | UInt32(arrayID)
-        let words = [listReference, NativeSwiftFloatExpression.operatorWord(operation)]
+        let words = [Self.referenceWord(arrayID), NativeSwiftFloatExpression.operatorWord(operation)]
+
         let actual = try NativeSwiftFloatExpression.evaluate(
           words, values: [:], arrays: [arrayID: list], opcode: 0, offset: 0)
+
         #expect(
           HostValueParityFixture.same(actual, expected),
           "operator \(operation) over \(list): \(actual), AndroidX \(expected)")
@@ -161,7 +130,71 @@ import Testing
   /// The merge limit the fixture carries is the one the session applies.
   @Test func theMergeLimitIsAndroidXs() throws {
     let fixture = try HostValueParityFixture.load()
+
     #expect(fixture.mergeLimit == NativeSwiftDocumentSession.maximumTextMergeLength)
+  }
+
+  // MARK: - Helpers
+
+  /// The float-expression word that reads the value or list at `id`.
+  private static func referenceWord(_ id: Int) -> UInt32 {
+    UInt32(truncatingIfNeeded: Writer.nanReference(id))
+  }
+
+  /// Every fixture operator over every operand triple: how many matched AndroidX, and a line per
+  /// mismatch (an unimplemented operator that evaluates counts as one).
+  private static func evaluateEveryOperator(
+    _ fixture: HostValueParityFixture
+  ) -> (matched: Int, mismatches: [String]) {
+    var matched = 0
+    var mismatches: [String] = []
+    let triples = fixture.operandTriples
+    let operandWords = operandIDs.map(referenceWord)
+    for (operation, expectedResults) in fixture.operators {
+      let words = operandWords + [NativeSwiftFloatExpression.operatorWord(operation)]
+      let isUnimplemented = unimplementedOperators[operation] != nil
+      if expectedResults.count != triples.count {
+        mismatches.append("operator \(operation) has \(expectedResults.count) rows")
+      }
+      for (operands, expected) in zip(triples, expectedResults) {
+        let values = Dictionary(uniqueKeysWithValues: zip(operandIDs, operands))
+        do {
+          let actual = try NativeSwiftFloatExpression.evaluate(
+            words, values: values, arrays: [:], opcode: 0, offset: 0)
+          if isUnimplemented {
+            mismatches.append("operator \(operation) is listed as unimplemented but evaluates")
+          } else if HostValueParityFixture.same(actual, expected) {
+            matched += 1
+          } else {
+            mismatches.append("operator \(operation) over \(operands): \(actual), AndroidX \(expected)")
+          }
+        } catch is NativeSwiftCoreError where isUnimplemented {
+          continue
+        } catch {
+          mismatches.append("operator \(operation) over \(operands): \(error)")
+        }
+      }
+    }
+    return (matched, mismatches)
+  }
+
+  /// A document whose float `resultID` applies `operation` to three reads of a finite float.
+  private static func documentApplying(_ operation: Int) -> Data {
+    let (operandID, resultID) = (51, 60)
+    let writer = Writer()
+    writer.header(width: HostValueEdgeDocuments.documentSide, height: HostValueEdgeDocuments.documentSide)
+    writer.u8(Op.dataFloat).int(operandID).float(1.5)
+    let operand = Writer.nanReference(operandID)
+    writer.floatExpression(
+      id: resultID, words: [operand, operand, operand, Writer.floatOperator(operation)])
+    writer.u8(Op.layoutRoot).int(1).u8(Op.containerEnd)
+    return writer.data
+  }
+
+  /// The first mismatches, enough to diagnose without flooding the log.
+  private static func report(_ mismatches: [String]) -> String {
+    let shown = 40
+    return "\(mismatches.count) mismatches:\n\(mismatches.prefix(shown).joined(separator: "\n"))"
   }
 }
 
@@ -173,7 +206,7 @@ struct HostValueParityFixture {
   }
 
   struct TextRow {
-    let value: Float
+    let input: Float
     let before: Int
     let after: Int
     let flags: Int
@@ -186,6 +219,13 @@ struct HostValueParityFixture {
   var operands: [Float] = []
   var operators: [(Int, [Float])] = []
   var texts: [TextRow] = []
+
+  /// Every ordered triple of `operands`, the inputs each `operator` row lists a result for.
+  var operandTriples: [[Float]] {
+    operands.flatMap { first in
+      operands.flatMap { second in operands.map { third in [first, second, third] } }
+    }
+  }
 
   static func load() throws -> Self {
     let text = try String(
@@ -211,7 +251,7 @@ struct HostValueParityFixture {
         guard fields.count == 6 else { throw Malformed(description: "text row \(fields)") }
         fixture.texts.append(
           TextRow(
-            value: try float(fields[1]), before: try integer(fields, 2),
+            input: try float(fields[1]), before: try integer(fields, 2),
             after: try integer(fields, 3), flags: try integer(fields, 4), text: fields[5]))
       default:
         throw Malformed(description: "unknown row \(fields[0])")
@@ -230,10 +270,10 @@ struct HostValueParityFixture {
   }
 
   private static func integer(_ fields: [String], _ index: Int) throws -> Int {
-    guard fields.indices.contains(index), let value = Int(fields[index]) else {
+    guard fields.indices.contains(index), let parsed = Int(fields[index]) else {
       throw Malformed(description: "integer at \(index) in \(fields)")
     }
-    return value
+    return parsed
   }
 
   /// Eight hex digits of a float's bits, `k`-prefixed where the value is the Kotlin player's.

@@ -100,8 +100,9 @@ import Testing
       updatedDataOnlyValues.floats[99] == 24,
       "a float slot update did not survive resolution")
     // As AndroidX loads a touch position unchecked (CoreDocument.java:2076).
-    #expect(dataOnly.setFloat(.nan, forID: 99), "a non-finite float slot update was refused")
-    #expect(try dataOnly.probeValues(timeSeconds: 0).floats[99]?.isNaN == true)
+    let gestureSlotID = 99
+    #expect(dataOnly.setFloat(.nan, forID: gestureSlotID), "a NaN float slot update was refused")
+    #expect(try dataOnly.probeValues(timeSeconds: 0).floats[gestureSlotID]?.isNaN == true)
   }
 
   @Test func dataMapsParticlesAndAnimationDescriptors() throws {
@@ -195,15 +196,17 @@ import Testing
 
     // A size resolving to 0 is taken, as Android's `Paint.setTextSize(0)` takes it; below 0 is
     // `NativeSwiftHostValueEdgeTests.aHostTextSizeBelowZeroIsAndroidsDefaultSize`.
-    let zeroSize = Writer()
-    zeroSize.header(width: 100, height: 100)
-    zeroSize.text(id: 20, "Zero")
-    zeroSize.u8(80).int(60).float(0)
-    zeroSize.u8(200).int(1).u8(201).int(2)
-    zeroSize.u8(208).int(3).int(0).int(20).int(Int(Int32(bitPattern: UInt32(0xff00_0000))))
-      .int(Writer.nanReference(60)).int(0).float(400).int(-1).int(1).int(1).int(1)
-    zeroSize.u8(214).u8(214).u8(214)
+    typealias Edge = HostValueEdgeDocuments
+    let zeroSize = Edge.documentWithHostFloat(default: 0)
+    zeroSize.text(id: Edge.textID, "Zero")
+    zeroSize.u8(NativeSwiftWireOpcode.layoutRoot).int(1)
+    zeroSize.textLayout(
+      id: Edge.componentID, textID: Edge.textID, color: Edge.opaqueBlackARGB,
+      sizeWord: Writer.nanReference(Edge.hostFloatID))
+    zeroSize.u8(NativeSwiftWireOpcode.containerEnd)
+
     let zeroSnapshot = try NativeSwiftDocumentSession.open(data: zeroSize.data).snapshot()
+
     #expect(zeroSnapshot.root.firstTextSnapshot?.size == 0)
 
     // A component-value binding on a structural content node inside a fill canvas inside a fixed
@@ -2834,7 +2837,12 @@ import Testing
     stalled.replaceSubrange(at..<at + 4, with: [0, 0, 0, 0])
     let still = try NativeSwiftDocumentSession.open(data: Data(stalled)).snapshot(timeSeconds: 0)
     let stillMarquee = try #require(marquee(in: still.root))
-    #expect(stillMarquee.offset(overflowDistance: 100, density: 1, elapsedSeconds: 30) == 0)
+    // Long after the first sweep would have moved a 60 px/s marquee.
+    let muchLater: TimeInterval = 30
+    let stillOffset = stillMarquee.offset(
+      overflowDistance: HostValueEdgeDocuments.Marquee.overflow, density: 1,
+      elapsedSeconds: muchLater)
+    #expect(stillOffset == 0)
   }
 
   @Test func coreTextAutosizeCarriesItsRangeAndSearch() throws {

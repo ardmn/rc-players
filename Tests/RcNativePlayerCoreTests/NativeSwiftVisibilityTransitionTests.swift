@@ -11,6 +11,8 @@ import Testing
 
   private static let visibilityID = 550
   private static let boxID = 10
+  /// A `DrawRect`'s values are left, top, right, bottom.
+  private static let rectRightIndex = 2
   private static let linear = Int(NativeSwiftFloatEasingType.cubicLinear.rawValue)
 
   // MARK: Writing documents
@@ -544,7 +546,8 @@ import Testing
     let function = try #require(
       try Self.box(session.snapshot(timeSeconds: 0.1)).visibilityTransition?.function)
     let commands = try function.commands(x: 0, y: 0, width: 10, height: 10)
-    #expect(commands.count == 1 && !commands[0].values[2].isFinite)
+
+    #expect(commands.map { $0.values[Self.rectRightIndex].isFinite } == [false])
   }
 
   /// A draw with a non-finite value is the function's like any other: the renderer drops it as it
@@ -566,6 +569,7 @@ import Testing
     let function = try #require(
       try Self.box(session.snapshot(timeSeconds: 0.1)).visibilityTransition?.function)
     let commands = try function.commands(x: 0, y: 0, width: 10, height: 10)
-    #expect(commands.map { $0.values[2] } == [.infinity, 2])
+
+    #expect(commands.map { $0.values[Self.rectRightIndex] } == [.infinity, 2])
   }
 }
