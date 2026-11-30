@@ -37,13 +37,11 @@ class RcCanvasPivotPlaybackTest {
     val pivot = RemoteOffset(30f.rf * level, 10f.rf * level)
     rotate(90f.rf * level, pivot) { shapes() }
     scale(1.5f.rf * level, 2f.rf, RemoteOffset(60f.rf, 30f.rf * level)) { shapes() }
-    withTransform(
-      {
-        translate(4f.rf, 2f.rf)
-        rotate(30f.rf, RemoteOffset(20f.rf, 40f.rf))
-        scale(0.5f.rf, 0.5f.rf, RemoteOffset(20f.rf, 40f.rf))
-      },
-    ) {
+    withTransform({
+      translate(4f.rf, 2f.rf)
+      rotate(30f.rf, RemoteOffset(20f.rf, 40f.rf))
+      scale(0.5f.rf, 0.5f.rf, RemoteOffset(20f.rf, 40f.rf))
+    }) {
       shapes()
     }
   }
@@ -51,35 +49,29 @@ class RcCanvasPivotPlaybackTest {
   /** The same picture as the port wrote it: the pivot as a translation either side. */
   private val withTranslations: RemoteDrawScope.() -> Unit = {
     val pivot = RemoteOffset(30f.rf * level, 10f.rf * level)
-    withTransform(
-      {
-        translate(pivot.x, pivot.y)
-        rotate(90f.rf * level, RemoteOffset.Zero)
-        translate(-pivot.x, -pivot.y)
-      },
-    ) {
+    withTransform({
+      translate(pivot.x, pivot.y)
+      rotate(90f.rf * level, RemoteOffset.Zero)
+      translate(-pivot.x, -pivot.y)
+    }) {
       shapes()
     }
-    withTransform(
-      {
-        translate(60f.rf, 30f.rf * level)
-        scale(1.5f.rf * level, 2f.rf, RemoteOffset.Zero)
-        translate(-60f.rf, -(30f.rf * level))
-      },
-    ) {
+    withTransform({
+      translate(60f.rf, 30f.rf * level)
+      scale(1.5f.rf * level, 2f.rf, RemoteOffset.Zero)
+      translate(-60f.rf, -(30f.rf * level))
+    }) {
       shapes()
     }
-    withTransform(
-      {
-        translate(4f.rf, 2f.rf)
-        translate(20f.rf, 40f.rf)
-        rotate(30f.rf, RemoteOffset.Zero)
-        translate(-20f.rf, -40f.rf)
-        translate(20f.rf, 40f.rf)
-        scale(0.5f.rf, 0.5f.rf, RemoteOffset.Zero)
-        translate(-20f.rf, -40f.rf)
-      },
-    ) {
+    withTransform({
+      translate(4f.rf, 2f.rf)
+      translate(20f.rf, 40f.rf)
+      rotate(30f.rf, RemoteOffset.Zero)
+      translate(-20f.rf, -40f.rf)
+      translate(20f.rf, 40f.rf)
+      scale(0.5f.rf, 0.5f.rf, RemoteOffset.Zero)
+      translate(-20f.rf, -40f.rf)
+    }) {
       shapes()
     }
   }
