@@ -18,6 +18,14 @@ import Testing
   static let unnamedOperators = (first: 68, second: 69)
   /// The text `RemoteComposeStateTest.testBoundsChecking` writes.
   static let boundsText = "test"
+  /// The host name every state-data bounds document declares, whatever its type.
+  static let boundsName = "USER:bounds"
+  /// The first id past `Limits.MAX_STATE_DATA`, and the last id below it.
+  static let firstIDPastStateData = NativeSwiftStateData.maxStateData
+  static let lastStateDataID = NativeSwiftStateData.maxStateData - 1
+  /// The first id AndroidX's writer gives a float list, `NanMap.START_ARRAY`:
+  /// https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-core/src/main/java/androidx/compose/remote/core/operations/utilities/NanMap.java#L103
+  static let nanMapStartArray = (2 << 20) + 42
 
   /// The fixture's operators this player refuses over three operands, so a document using one
   /// fails to open rather than draw a value unlike AndroidX's.
@@ -54,39 +62,87 @@ import Testing
   // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-core/src/test/java/androidx/compose/remote/core/RemoteComposeStateTest.java
   @Test(arguments: HostValueSpec.idsOutsideStateData)
   func aHostFloatOutsideTheStateDataIdsIsDropped(_ id: Int) throws {
-    let session = try NativeSwiftDocumentSession.open(
-      data: HostValueEdgeDocuments.namedOnly(id: id, type: NativeSwiftNamedVariableType.float))
+    let session = try Self.boundsSession(id: id, type: NativeSwiftNamedVariableType.float)
 
-    let accepted = session.setFloat(1, for: HostValueEdgeFixtures.floatName)
+    let accepted = session.setFloat(1, for: Self.boundsName)
 
     #expect(!accepted)
-    #expect(try session.probeValues(timeSeconds: 0).floats[id] ?? 0 == 0)
+    #expect((try session.probeValues(timeSeconds: 0).floats[id] ?? 0) == 0)
   }
 
   // Ports RemoteComposeStateTest.testBoundsChecking (link above).
   @Test(arguments: HostValueSpec.idsOutsideStateData)
   func aHostIntegerOutsideTheStateDataIdsIsDropped(_ id: Int) throws {
-    let session = try NativeSwiftDocumentSession.open(
-      data: HostValueEdgeDocuments.namedOnly(id: id, type: NativeSwiftNamedVariableType.int))
+    let session = try Self.boundsSession(id: id, type: NativeSwiftNamedVariableType.int)
 
-    let accepted = session.setInteger(1, for: HostValueEdgeFixtures.floatName)
+    let accepted = session.setInteger(1, for: Self.boundsName)
 
     let values = try session.probeValues(timeSeconds: 0)
     #expect(!accepted)
-    #expect(values.integers[id] ?? 0 == 0)
-    #expect(values.floats[id] ?? 0 == 0)
+    #expect((values.integers[id] ?? 0) == 0)
+    #expect((values.floats[id] ?? 0) == 0)
   }
 
   // Ports RemoteComposeStateTest.testBoundsChecking (link above).
   @Test(arguments: HostValueSpec.idsOutsideStateData)
   func aHostTextOutsideTheStateDataIdsIsDropped(_ id: Int) throws {
-    let session = try NativeSwiftDocumentSession.open(
-      data: HostValueEdgeDocuments.namedOnly(id: id, type: NativeSwiftNamedVariableType.string))
+    let session = try Self.boundsSession(id: id, type: NativeSwiftNamedVariableType.string)
 
-    let accepted = session.setString(Self.boundsText, for: HostValueEdgeFixtures.floatName)
+    let accepted = session.setString(Self.boundsText, for: Self.boundsName)
 
     #expect(!accepted)
     #expect(try session.probeValues(timeSeconds: 0).texts[id] == nil)
+  }
+
+  /// AndroidX bounds only float, integer and data overrides (RemoteComposeState.java:267, 315, 367
+  /// at 66ea9cc4); `overrideColor` (:439) keeps a colour at any id.
+  @Test func aHostColourPastTheStateDataIdsIsKept() throws {
+    let id = Self.firstIDPastStateData
+    let hostColor: UInt32 = 0xff00_00ff
+    let session = try Self.boundsSession(id: id, type: NativeSwiftNamedVariableType.color)
+
+    let accepted = session.setColor(hostColor, for: Self.boundsName)
+
+    #expect(accepted)
+    #expect(try session.probeValues(timeSeconds: 0).colors[id] == hostColor)
+  }
+
+  /// AndroidX's `RemoteContext.setNamedLong` (RemoteContext.java:402 at 66ea9cc4) has no id bound.
+  @Test func aHostLongPastTheStateDataIdsIsKept() throws {
+    let hostLong: Int64 = 2
+    let session = try Self.boundsSession(
+      id: Self.firstIDPastStateData, type: NativeSwiftNamedVariableType.long)
+
+    let accepted = session.setLong(hostLong, for: Self.boundsName)
+
+    #expect(accepted)
+    #expect(session.writtenNamedValues().map(\.value) == [.long(hostLong)])
+  }
+
+  /// `RemoteComposeState.overrideFloat` keeps an id below `Limits.MAX_STATE_DATA`
+  /// (RemoteComposeState.java:315 at 66ea9cc4): the last one too.
+  @Test func aHostFloatAtTheLastStateDataIdIsKept() throws {
+    let id = Self.lastStateDataID
+    let hostFloat: Float = 2
+    let session = try Self.boundsSession(id: id, type: NativeSwiftNamedVariableType.float)
+
+    let accepted = session.setFloat(hostFloat, for: Self.boundsName)
+
+    #expect(accepted)
+    #expect(try session.probeValues(timeSeconds: 0).floats[id] == hostFloat)
+  }
+
+  /// A float array's id is in `NanMap`'s array region, past the bound; this player keeps a host's
+  /// array there, as the Kotlin player's `aFloatArrayOverrideInTheArrayRegionPastTheStateDataIdsIsKept`.
+  @Test func aHostFloatArrayInTheArrayRegionIsKept() throws {
+    let id = Self.nanMapStartArray
+    let hostValues: [Float] = [5, 6]
+    let session = try Self.boundsSession(id: id, type: NativeSwiftNamedVariableType.floatArray)
+
+    let accepted = session.setFloatArray(hostValues, for: Self.boundsName)
+
+    #expect(accepted)
+    #expect(try session.probeFloatList(id: id, dynamic: false, timeSeconds: 0) == hostValues)
   }
 
   @Test func everyOperatorTreatsNonFiniteOperandsAsAndroidXDoes() throws {
@@ -242,6 +298,12 @@ import Testing
   private static func report(_ mismatches: [String]) -> String {
     let shown = 40
     return "\(mismatches.count) mismatches:\n\(mismatches.prefix(shown).joined(separator: "\n"))"
+  }
+
+  /// A session over a document declaring only `boundsName`, of `type`, at `id`.
+  private static func boundsSession(id: Int, type: Int) throws -> NativeSwiftDocumentSession {
+    try NativeSwiftDocumentSession.open(
+      data: HostValueEdgeDocuments.namedOnly(id: id, type: type, name: boundsName))
   }
 }
 
