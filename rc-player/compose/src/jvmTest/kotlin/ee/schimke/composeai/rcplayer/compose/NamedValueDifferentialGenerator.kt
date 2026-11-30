@@ -84,8 +84,8 @@ internal object DifferentialGenerator {
     }
 
   /**
-   * The candidates, in order, that reach a [DifferentialReach] no earlier kept one reached. The
-   * kept ones reach exactly what all candidates reach, in about 40% of the steps.
+   * The candidates, in order, that reach a [DifferentialReach] no earlier kept one reached: the
+   * same reach as all of them, in about 70% of the steps.
    */
   fun keepNewCoverage(
     candidates: List<DifferentialSeedOps>,
@@ -94,6 +94,22 @@ internal object DifferentialGenerator {
     val reached = mutableSetOf<DifferentialReach>()
     return candidates.filter { reached.addAll(DifferentialReach.of(it.ops, targetOf)) }
   }
+
+  /**
+   * A host write's value when it is one of the edge values (every string and boolean is), else
+   * null: an ordinary value stands for any other.
+   */
+  fun edgeValueOf(op: DifferentialOp): Any? =
+    when (op) {
+      is SetFloat -> op.hostValue.takeIf { it in EDGE_FLOATS }
+      is SetInteger -> op.hostValue.takeIf { it in EDGE_INTEGERS }
+      is SetColor -> op.hostValue.takeIf { it in EDGE_COLORS }
+      is SetBoolean,
+      is SetString -> op.hostValue
+      is Click,
+      Reopen,
+      Frame -> null
+    }
 
   private fun generate(random: SplitMix64): List<DifferentialOp> = buildList {
     var lastWrite: HostWrite? = null
@@ -162,15 +178,14 @@ internal sealed interface DifferentialReach {
 
   /**
    * A step on [target] after [previousKind] on it, whether it repeats the last host write to it,
-   * and whether its value is outside what a document may hold (a non-finite float, a string past
-   * the limit).
+   * and its [edgeValue], so every edge value reaches every variable after every kind of step.
    */
   data class OnTarget(
     val target: Int,
     val previousKind: DifferentialStepKind?,
     val kind: DifferentialStepKind,
     val repeatsLastWrite: Boolean,
-    val outsideDocumentLimits: Boolean,
+    val edgeValue: Any?,
   ) : DifferentialReach
 
   /**
@@ -209,19 +224,18 @@ internal sealed interface DifferentialReach {
         val repeats =
           op is HostWrite && lastWrite?.kind == op.kind && lastWrite.hostValue == op.hostValue
         reached +=
-          OnTarget(target, lastKindByTarget[target], op.kind, repeats, op.isOutsideDocumentLimits())
+          OnTarget(
+            target,
+            lastKindByTarget[target],
+            op.kind,
+            repeats,
+            DifferentialGenerator.edgeValueOf(op),
+          )
         lastKindByTarget[target] = op.kind
         if (op is HostWrite) lastWriteByTarget[target] = op
       }
       return reached
     }
-
-    private fun DifferentialOp.isOutsideDocumentLimits(): Boolean =
-      when (this) {
-        is SetFloat -> !hostValue.isFinite()
-        is SetString -> hostValue.encodeToByteArray().size > DifferentialStrings.STRING_LIMIT_BYTES
-        else -> false
-      }
   }
 }
 

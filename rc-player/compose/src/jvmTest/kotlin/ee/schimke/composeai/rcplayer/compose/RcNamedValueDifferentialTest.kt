@@ -36,6 +36,13 @@ class RcNamedValueDifferentialTest {
     assertEquals(everyClick.toSet(), reached.filterIsInstance<DifferentialReach.Clicked>().toSet())
   }
 
+  @Test
+  fun theSeededSequencesContainEveryKindOfStep() {
+    val kinds = seededSequences().flatMap { it.ops }.map { it.kind }.toSet()
+
+    assertEquals(DifferentialStepKind.entries.toSet(), kinds)
+  }
+
   private fun generatedFixture(): String =
     DifferentialFixtureWriter.write(DOCUMENT, DIRECTED_SEQUENCES + seededSequences())
 
