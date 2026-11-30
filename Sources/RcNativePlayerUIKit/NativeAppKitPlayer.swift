@@ -1885,6 +1885,8 @@ private final class NativeMacDocumentView: NSView, NativeMacDocumentFrames {
       [weak self] componentID, gesture, sample in
       self?.gesture(gesture, componentID: componentID, sample: sample)
     }
+    // Before any layout of the new tree, so its first pass already animates.
+    component.layoutAnimations = layoutAnimations
     // A StateLayout switching branch rebuilds the whole tree and cross-fades the old one out: the
     // outgoing view is kept frozen on the old branch, so it cannot also be updated in place.
     if let changedStateLayoutID = changedStateLayoutIDs.first, let outgoing {

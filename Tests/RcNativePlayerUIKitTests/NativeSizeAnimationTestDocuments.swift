@@ -37,6 +37,38 @@ enum NativeSizeAnimationTestDocuments {
     return wire.data
   }
 
+  /// The StateLayout in `boxBesideAStateLayout()`, and the integer that picks its branch.
+  static let stateLayoutID = 20
+  static let stateIndexVariableID = 572
+  static let stateIndexName = "branch"
+
+  /// Box `NativeTestDocuments.boxID` as wide as the float named `sizeAnimationHostValueName`
+  /// (the oracle documents' write, `initialWidth` until then), beside a StateLayout whose branch
+  /// the integer named `stateIndexName` picks: a branch switch rebuilds the AppKit view tree.
+  static func boxBesideAStateLayout(initialWidth: Float) -> Data {
+    typealias Op = NativeSwiftWireOpcode
+    let wire = documentWire()
+    wire.u8(Op.dataFloat).int(hostWidthVariableID).float(initialWidth)
+      .named(hostWidthVariableID, NativeTestWire.NamedType.float, sizeAnimationHostValueName)
+    wire.u8(Op.dataInt).int(stateIndexVariableID).int(0)
+      .named(stateIndexVariableID, NativeTestWire.NamedType.int, stateIndexName)
+    wire.u8(Op.layoutRoot).int(1)
+    wire.box(id: NativeTestDocuments.boxID, size: reading(hostWidthVariableID), height: boxHeight)
+    wire.u8(Op.layoutState).int(stateLayoutID).int(noLayoutAnimation)
+      .int(NativeSwiftPositioning.start).int(NativeSwiftPositioning.top).int(stateIndexVariableID)
+    for (branch, side) in stateBranchSides.enumerated() {
+      wire.box(id: stateLayoutID + 1 + branch, size: side)
+    }
+    wire.u8(Op.containerEnd)
+    wire.u8(Op.containerEnd)
+    return wire.data
+  }
+
+  /// The StateLayout's two branches, as squares of these sides: any two sizes.
+  private static let stateBranchSides: [Float] = [10, 20]
+  /// The animation id a component without a layout animation carries.
+  private static let noLayoutAnimation = -1
+
   /// Box `NativeTestDocuments.boxID` as wide as the last touch's x.
   static func boxAsWideAsTheTouch() -> Data {
     typealias Op = NativeSwiftWireOpcode

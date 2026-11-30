@@ -148,6 +148,42 @@
       #expect(!view.requestsLayoutAnimationFrames)
     }
 
+    /// A StateLayout branch switch rebuilds the AppKit view tree; an unrelated box animating
+    /// meanwhile keeps animating, as it does on AndroidX, whose components are not rebuilt.
+    @Test func aStateLayoutSwitchMidAnimationLeavesAnotherBoxAnimating() throws {
+      typealias Documents = NativeSizeAnimationTestDocuments
+      let oracle = try NativeSizeAnimationOracle.load(sizeAnimationWidthOracle)
+      let initialWidth = try #require(oracle.expectedBounds.first?[NativeTestDocuments.boxID]).width
+      let session = try NativeSwiftDocumentSession.open(
+        data: Documents.boxBesideAStateLayout(initialWidth: Float(initialWidth)))
+      let view = try Self.liveView(session)
+      let window = Self.window(showing: view)
+      defer { Self.close(window) }
+      view.layoutSubtreeIfNeeded()
+      let switchFrame = try #require(oracle.hostValueWrites.keys.min()) + Self.framesIntoTheAnimation
+
+      var widths: [CGFloat] = []
+      for (index, clockSeconds) in oracle.documentClockSeconds.enumerated() {
+        if let written = oracle.hostValueWrites[index + 1] {
+          #expect(session.setFloat(written, for: sizeAnimationHostValueName))
+        }
+        if index + 1 == switchFrame {
+          #expect(session.setInteger(1, for: Documents.stateIndexName))
+        }
+        try view.refresh(timeSeconds: clockSeconds, wallClock: .capture)
+        widths.append(
+          try NativeSizeAnimationTree(view.layoutTree()).bounds(of: NativeTestDocuments.boxID).width)
+      }
+
+      let expected = oracle.expectedBounds.compactMap { $0[NativeTestDocuments.boxID]?.width }
+      #expect(
+        zip(expected, widths).allSatisfy { abs($0 - $1) <= sizeAnimationBoundsTolerance },
+        "expected \(expected), shown \(widths)")
+    }
+
+    /// How many frames after the first write the StateLayout switches: mid-animation.
+    private static let framesIntoTheAnimation = 2
+
     /// The `shownBox` document's box, 50 x 50 (`NativeTestDocuments.box`).
     private static let shownBoxSize = CGSize(width: 50, height: 50)
     /// A frame after the first, inside the default spec's 300 ms.
