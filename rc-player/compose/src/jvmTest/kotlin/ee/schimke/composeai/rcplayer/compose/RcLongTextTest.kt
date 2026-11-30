@@ -161,13 +161,13 @@ class RcLongTextTest {
     var text by mutableStateOf("word ".repeat(WORDS_IN_A_TALL_BOX / 2))
 
     val reference =
-      render(SMALL_BOX, TALL_BOX) {
+      render(width = SMALL_BOX, height = TALL_BOX) {
         Row(Modifier.height(IntrinsicSize.Min)) {
-          BasicText(after, Modifier, STYLE, onTextLayout = {})
+          BasicText(text = after, style = STYLE)
         }
       }
     val candidate =
-      renderAfterChange(SMALL_BOX, TALL_BOX, change = { text = after }) {
+      renderAfterChange(width = SMALL_BOX, height = TALL_BOX, change = { text = after }) {
         Row(Modifier.height(IntrinsicSize.Min)) { cutText(text) }
       }
 
@@ -189,11 +189,11 @@ class RcLongTextTest {
       }
 
     val reference =
-      render(SMALL_BOX, SMALL_BOX) {
-        underlined { BasicText(after, Modifier, STYLE, onTextLayout = {}) }
+      render(width = SMALL_BOX, height = SMALL_BOX) {
+        underlined { BasicText(text = after, style = STYLE) }
       }
     val candidate =
-      renderAfterChange(SMALL_BOX, SMALL_BOX, change = { text = after }) {
+      renderAfterChange(width = SMALL_BOX, height = SMALL_BOX, change = { text = after }) {
         underlined { cutText(text) }
       }
 
@@ -207,9 +207,9 @@ class RcLongTextTest {
     var height by mutableStateOf(SMALL_BOX)
 
     val reference =
-      render(SMALL_BOX, TALL_BOX) { BasicText(text, Modifier, STYLE, onTextLayout = {}) }
+      render(width = SMALL_BOX, height = TALL_BOX) { BasicText(text = text, style = STYLE) }
     val candidate =
-      renderAfterChange(SMALL_BOX, TALL_BOX, change = { height = TALL_BOX }) {
+      renderAfterChange(width = SMALL_BOX, height = TALL_BOX, change = { height = TALL_BOX }) {
         Box(Modifier.size(SMALL_BOX.dp, height.dp)) { cutText(text) }
       }
 
