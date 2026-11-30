@@ -18,6 +18,9 @@ import Testing
   private static let kotlinFloatAnimation =
     "rc-player/runtime/src/commonMain/kotlin/ee/schimke/composeai/rcplayer/runtime/"
     + "RcFloatAnimation.kt"
+  private static let kotlinStateData =
+    "rc-player/runtime/src/commonMain/kotlin/ee/schimke/composeai/rcplayer/runtime/"
+    + "RcStateData.kt"
   private static let kotlinModel =
     "rc-player/protocol/src/commonMain/kotlin/ee/schimke/composeai/rcplayer/protocol/RcModel.kt"
   /// A Kotlin number literal: digits, `_` separators and a point, with an optional `f` suffix.
@@ -60,6 +63,11 @@ import Testing
   @Test func theLoopBudgetMatchesTheKotlinPlayer() throws {
     let kotlin = try Self.kotlinConstant("MAX_OP_COUNT", in: Self.kotlinLoopBudget)
     #expect(kotlin == Double(NativeSwiftDocumentDecoder.maxOpCount))
+  }
+
+  @Test func theStateDataBoundMatchesTheKotlinPlayer() throws {
+    let kotlin = try Self.kotlinConstant("MAX_STATE_DATA", in: Self.kotlinStateData)
+    #expect(kotlin == Double(NativeSwiftStateData.maxStateData))
   }
 
   @Test func theTextSizeBoundsMatchTheKotlinPlayer() throws {

@@ -1071,9 +1071,13 @@ public enum NativeSwiftTextAlignment: Int, Sendable, Equatable {
   case start = 5
   case end = 6
 
+  /// The alignment in an alignment word that may carry flags above it: its low 16 bits, as
+  /// AndroidX reads `TextLayout`'s and `CoreText`'s (`mTextAlign & 0xFFFF`, CoreText.java:173).
+  static func alignmentValue(_ alignmentAndFlags: Int) -> Int { alignmentAndFlags & 0xffff }
+
   /// The alignment a wire value lays out with: its own case, or `start` for a value outside 1...6.
   public init(wireValue: Int) {
-    self = NativeSwiftTextAlignment(rawValue: wireValue) ?? .start
+    self = NativeSwiftTextAlignment(rawValue: Self.alignmentValue(wireValue)) ?? .start
   }
 }
 

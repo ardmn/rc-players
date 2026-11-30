@@ -2399,7 +2399,8 @@ private constructor(
    * incompatible type is still an error — that is a host bug, not a document that happens not to
    * use the value. Any value AndroidX's `setNamed*Override` takes is taken here (a NaN or infinite
    * float, a string of any length), except a float array no float list holds
-   * ([RcFloatList.canHold]), which is ignored: a throw inside composition would crash the app.
+   * ([RcFloatList.canHold]), which is ignored: a throw inside composition would crash the app. A
+   * variable AndroidX would not override at its id ([RcStateData.keepsHostOverride]) is ignored.
    */
   public fun setNamedValue(hostName: String, value: RcNamedValue) {
     val name = resolveName(hostName)
@@ -2409,6 +2410,7 @@ private constructor(
         "Named variable '$name' has AndroidX type ${variable.type}, incompatible with ${value::class.simpleName}",
       )
     }
+    if (!RcStateData.keepsHostOverride(variable)) return
     when (value) {
       is RcNamedValue.Text -> setText(variable.id, value.value)
       // `setFloat`, not `storeFloat`: a host overriding a named *system* variable claims it, the

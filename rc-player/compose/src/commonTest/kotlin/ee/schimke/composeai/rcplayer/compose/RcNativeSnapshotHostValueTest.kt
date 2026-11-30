@@ -30,6 +30,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcVersion
 import ee.schimke.composeai.rcplayer.protocol.RcWidthModifier
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -232,6 +233,34 @@ class RcNativeSnapshotHostValueTest {
   }
 
   /** A session whose host float [HOST_NAME] feeds [operations] under a root layout. */
+  // Ports RemoteComposeStateTest.testBoundsChecking:
+  // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-core/src/test/java/androidx/compose/remote/core/RemoteComposeStateTest.java
+  @Test
+  fun aHostFloatOutsideTheStateDataIdsIsRefused() {
+    for (variableId in IDS_OUTSIDE_STATE_DATA) {
+      val session = namedOnlySession(variableId)
+
+      val update = session.setFloat(HOST_NAME, 1f)
+
+      assertFalse(update.accepted, "id $variableId")
+    }
+  }
+
+  /** A session whose document declares only the host float, at [id], and an empty root. */
+  private fun namedOnlySession(id: Int): RcNativeSnapshotSession =
+    RcNativeSnapshotSession(
+      RcDocumentCodec.encode(
+        RcDocument(
+          HEADER,
+          listOf(
+            RcNamedVariable(id, RcNamedVariable.FLOAT_TYPE, rcUserName(HOST_NAME)),
+            RcRootLayout(ROOT_COMPONENT_ID),
+            END,
+          ),
+        ),
+      ),
+    )
+
   private fun hostValueSession(vararg operations: RcOperation): RcNativeSnapshotSession =
     RcNativeSnapshotSession(
       RcDocumentCodec.encode(
@@ -317,6 +346,9 @@ class RcNativeSnapshotHostValueTest {
     /** The host float's unqualified name, as a host passes it to `setFloat`. */
     const val HOST_NAME = "v"
     const val HOST_ID = 20
+
+    /** The ids `testBoundsChecking` writes: the first past `Limits.MAX_STATE_DATA`, and -1. */
+    val IDS_OUTSIDE_STATE_DATA = listOf(10_000, -1)
     val HOST = rcFloatReference(HOST_ID)
     const val BITMAP_ID = 40
     const val TITLE_ID = 60
