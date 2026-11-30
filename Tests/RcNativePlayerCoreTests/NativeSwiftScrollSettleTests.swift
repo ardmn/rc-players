@@ -228,20 +228,21 @@ import Testing
   /// A range word the session keeps is read each frame; one only a frame computes (an
   /// expression's output) holds the value it had at the release rather than clamping to zero.
   @Test func theRangeHoldsTheReleasesValueForAWordTheSessionDoesNotKeep() throws {
-    let overshoot = try #require(
-      try easingReference().cases.first { $0.name == "overshootPastTheMaximum" })
-    let maximumAtRelease = overshoot.releasedAt
-    let settle = Self.settle(overshoot.easing, maximum: maximumAtRelease)
-    let laidOutLater = maximumAtRelease / 2
-    let seconds = TimeInterval(try #require(overshoot.samples.first { $0[0] > 0 })[0])
+    let back = try #require(try easingReference().cases.first { $0.name == "releaseAtRestBack" })
+    let (seconds, androidXPosition) = try #require(
+      back.samples.first { $0[1] > 0 && $0[1] < back.releasedAt }
+        .map { (TimeInterval($0[0]), $0[1]) })
+    let range = NativeSwiftScrollSettle.Range(
+      minimumWord: Float(0).bitPattern, maximumWord: Float(0).bitPattern,
+      minimumAtRelease: (androidXPosition + back.releasedAt) / 2,
+      maximumAtRelease: back.releasedAt)
+    let settle = NativeSwiftScrollSettle(easing: back.easing, releasedAt: 0, range: range)
 
     let unknownToTheSession = settle.position(at: seconds) { _ in nil }
-    let keptByTheSession = settle.position(at: seconds) { word in
-      word == settle.range.maximumWord ? laidOutLater : 0
-    }
+    let keptByTheSession = settle.position(at: seconds) { _ in androidXPosition }
 
-    #expect(unknownToTheSession == maximumAtRelease)
-    #expect(keptByTheSession == laidOutLater)
+    #expect(unknownToTheSession == range.minimumAtRelease)
+    #expect(keptByTheSession == androidXPosition)
   }
 
   /// `apply` ends the settle on the first frame past its duration, not on the frame at it.

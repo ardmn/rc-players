@@ -35,8 +35,8 @@ struct NativeSwiftScrollStop: Sendable, Equatable {
   }
 
   /// The settle a release starts (`TouchExpression.touchUp`), with every word resolved against
-  /// the frame's `values`; nil when the stop does not settle, or the release's slope is not a
-  /// finite number (AndroidX would ease to a NaN).
+  /// the frame's `values`; nil when the stop does not settle, or the release's slope cannot be
+  /// evaluated to a finite number (AndroidX would ease to a NaN).
   func settle(
     releasedWith sample: NativeSwiftPointerSample, values: [Int: Float], at time: TimeInterval
   ) -> NativeSwiftScrollSettle? {
@@ -52,7 +52,7 @@ struct NativeSwiftScrollStop: Sendable, Equatable {
     let spec = specWords.map(resolve)
     let notchMaximum =
       spec.count > Self.notchMaximumIndex ? spec[Self.notchMaximumIndex] : range.maximumAtRelease
-    guard let slope = try? releaseSlope(sample, values: values), slope.isFinite,
+    guard let slope = try? releaseSlope(sample, values: values),
       let count = spec.first,
       let destination = NativeSwiftEvenNotches.destination(
         from: position, slope: slope, minimum: range.minimumAtRelease,
