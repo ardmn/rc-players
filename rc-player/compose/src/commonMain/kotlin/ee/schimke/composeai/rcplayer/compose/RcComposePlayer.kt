@@ -726,7 +726,13 @@ internal fun RcComposePlayerResolved(
   var hostChanges by remember(state) { mutableIntStateOf(0) }
   val layoutAnimationActivity = remember(state) { RcLayoutAnimationActivity() }
   val applyHostValues: (Map<String, RcNamedValue>) -> Unit =
-    remember(state) { { current -> state.applyHostValueChanges(appliedNamedValues, current) } }
+    remember(state) {
+      { current ->
+        state.applyHostValueChanges(appliedNamedValues, current)
+        appliedNamedValues.clear()
+        appliedNamedValues.putAll(current)
+      }
+    }
   // Set while the collector below lays the tree out under the pass at the old values, before it
   // applies a change: the composition must not apply it first.
   val switchingOnLookahead = remember(state) { booleanArrayOf(false) }
@@ -1267,12 +1273,10 @@ internal fun RcComposePlayerResolved(
           viewportHeight = size.height,
           behavior = state.rootContentBehavior,
         )
-      withTransform(
-        {
-          translate(rootTransform.translateX, rootTransform.translateY)
-          scale(rootTransform.scaleX, rootTransform.scaleY, Offset.Zero)
-        },
-      ) {
+      withTransform({
+        translate(rootTransform.translateX, rootTransform.translateY)
+        scale(rootTransform.scaleX, rootTransform.scaleY, Offset.Zero)
+      }) {
         state.beginFrame(
           animationClock?.seconds() ?: (frameNanos / 1_000_000_000f),
           frameEpochMillis[0],
@@ -6968,12 +6972,10 @@ private fun DrawScope.drawBitmap(
   val width = state.resolve(operation.right) - left
   val height = state.resolve(operation.bottom) - top
   if (width == 0f || height == 0f) return
-  withTransform(
-    {
-      translate(left, top)
-      scale(width / image.width, height / image.height, Offset.Zero)
-    },
-  ) {
+  withTransform({
+    translate(left, top)
+    scale(width / image.width, height / image.height, Offset.Zero)
+  }) {
     // The rect overload: it is the one that takes a sampling quality.
     drawImage(
       image = image,
@@ -9736,17 +9738,13 @@ private fun rcHasComposedDescendant(
 }
 
 /**
- * Brings this state from the host values it was last handed, [applied], to [current], and records
- * [current] as applied: a removed value is cleared, and a value is set only when it differs from
- * the one applied before, so a document action that changed the variable since keeps its value when
- * the host hands the same map again.
+ * Brings this state from the host values it was last handed, [applied], to [current]: a removed
+ * value is cleared, and only a changed one is set, so a document action's newer value stands.
  */
 internal fun RcPlayerState.applyHostValueChanges(
-  applied: MutableMap<String, RcNamedValue>,
+  applied: Map<String, RcNamedValue>,
   current: Map<String, RcNamedValue>,
 ) {
   (applied.keys - current.keys).forEach(::clearNamedValue)
   current.forEach { (name, value) -> if (applied[name] != value) setNamedValue(name, value) }
-  applied.clear()
-  applied.putAll(current)
 }

@@ -1,0 +1,275 @@
+import Foundation
+
+@_spi(Conformance) @_spi(RemoteComposeController) @testable import RcNativePlayerCore
+
+/// A kind of step, by the letter the fixture spells it with (the Kotlin side's
+/// `DifferentialStepKind`).
+enum DifferentialStepKind: String, CaseIterable, Decodable {
+  case setFloat = "F"
+  case setInteger = "I"
+  case setBoolean = "B"
+  case setString = "S"
+  case setColor = "C"
+  case click = "K"
+  case reopen = "R"
+  case frame = "P"
+}
+
+/// What a click action writes, as the fixture spells it (the Kotlin side's `DifferentialClickKind`).
+enum DifferentialClickKind: String, CaseIterable, Decodable {
+  case integer = "int"
+  case integerExpression = "intExpression"
+  case float
+  case floatExpression
+  case text
+}
+
+/// The variable types the fixture declares, from their wire type.
+enum DifferentialVariableType {
+  case integer, float, string, color
+
+  init(wireType: Int) throws {
+    switch wireType {
+    case NativeSwiftNamedVariableType.int: self = .integer
+    case NativeSwiftNamedVariableType.float: self = .float
+    case NativeSwiftNamedVariableType.string: self = .string
+    case NativeSwiftNamedVariableType.color: self = .color
+    default: throw DifferentialFixture.Malformed(reason: "no spelling for type \(wireType)")
+    }
+  }
+}
+
+/// One step: `[letter, arguments...]`, a float as its bits and a colour as its unsigned ARGB.
+enum DifferentialOp: CustomStringConvertible, Decodable {
+  case setFloat(String, Float)
+  case setInteger(String, Int32)
+  case setBoolean(String, Bool)
+  /// A host name and an index into the fixture's strings.
+  case setString(String, Int)
+  case setColor(String, UInt32)
+  case click(Int)
+  case reopen
+  case frame
+
+  init(from decoder: Decoder) throws {
+    var row = try decoder.unkeyedContainer()
+    switch try row.decode(DifferentialStepKind.self) {
+    case .setFloat:
+      self = .setFloat(try row.decode(String.self), Float(bitPattern: try row.decode(UInt32.self)))
+    case .setInteger: self = .setInteger(try row.decode(String.self), try row.decode(Int32.self))
+    case .setBoolean: self = .setBoolean(try row.decode(String.self), try row.decode(Bool.self))
+    case .setString: self = .setString(try row.decode(String.self), try row.decode(Int.self))
+    case .setColor: self = .setColor(try row.decode(String.self), try row.decode(UInt32.self))
+    case .click: self = .click(try row.decode(Int.self))
+    case .reopen: self = .reopen
+    case .frame: self = .frame
+    }
+    try row.expectEnd()
+  }
+
+  var kind: DifferentialStepKind {
+    switch self {
+    case .setFloat: .setFloat
+    case .setInteger: .setInteger
+    case .setBoolean: .setBoolean
+    case .setString: .setString
+    case .setColor: .setColor
+    case .click: .click
+    case .reopen: .reopen
+    case .frame: .frame
+    }
+  }
+
+  var description: String {
+    switch self {
+    case .setFloat(let name, let value):
+      "setFloat(\(value) [bits \(DifferentialSpelling.float(value))], \"\(name)\")"
+    case .setInteger(let name, let value): "setInteger(\(value), \"\(name)\")"
+    case .setBoolean(let name, let value): "setBoolean(\(value), \"\(name)\")"
+    case .setString(let name, let index): "setString(strings[\(index)], \"\(name)\")"
+    case .setColor(let name, let argb): "setColor(\(DifferentialSpelling.color(argb)), \"\(name)\")"
+    case .click(let component): "click(\(component))"
+    case .reopen: "reopen"
+    case .frame: "frame"
+    }
+  }
+}
+
+/// `[op, accepted or null, [[variable, value], ...]]`.
+struct DifferentialStep: Decodable {
+  /// `[variable index, new value]`.
+  struct Change: Decodable {
+    let variable: Int
+    let value: String
+
+    init(from decoder: Decoder) throws {
+      var row = try decoder.unkeyedContainer()
+      variable = try row.decode(Int.self)
+      value = try row.decode(String.self)
+      try row.expectEnd()
+    }
+  }
+
+  let op: DifferentialOp
+  /// The Kotlin player's answer to a host write; nil for any other step.
+  let accepted: Bool?
+  /// The variables the step changed on the Kotlin player.
+  let changes: [Change]
+
+  init(from decoder: Decoder) throws {
+    var row = try decoder.unkeyedContainer()
+    op = try row.decode(DifferentialOp.self)
+    accepted = try row.decodeNil() ? nil : try row.decode(Bool.self)
+    changes = try row.decode([Change].self)
+    try row.expectEnd()
+  }
+}
+
+struct DifferentialSequence: Decodable {
+  /// Negative for a directed case, positive for a seeded one.
+  let seed: Int
+  let steps: [DifferentialStep]
+}
+
+/// The fixture the Kotlin side writes, decoded and checked.
+struct DifferentialFixture: Decodable {
+  struct Malformed: Error, CustomStringConvertible {
+    let reason: String
+    var description: String { "named-value differential fixture: \(reason)" }
+  }
+
+  /// `[name, id, wireType]`.
+  struct Variable: Decodable {
+    let name: String
+    let id: Int
+    let type: DifferentialVariableType
+
+    init(from decoder: Decoder) throws {
+      var row = try decoder.unkeyedContainer()
+      name = try row.decode(String.self)
+      id = try row.decode(Int.self)
+      type = try DifferentialVariableType(wireType: try row.decode(Int.self))
+      try row.expectEnd()
+    }
+  }
+
+  /// `[component, kind, target variable index]`: what a click on one component writes.
+  struct Click: Decodable {
+    let component: Int
+    let kind: DifferentialClickKind
+    let targetVariable: Int
+
+    init(from decoder: Decoder) throws {
+      var row = try decoder.unkeyedContainer()
+      component = try row.decode(Int.self)
+      kind = try row.decode(DifferentialClickKind.self)
+      targetVariable = try row.decode(Int.self)
+      try row.expectEnd()
+    }
+  }
+
+  /// The fixture's field names (the Kotlin side's `DifferentialFixtureWriter.Key`).
+  private enum CodingKeys: String, CodingKey {
+    case format, stringLimitBytes, document, variables, clicks, strings, initial, sequences
+  }
+
+  /// Just the format, read first, so a fixture of another layout says so.
+  private struct FormatProbe: Decodable {
+    let format: Int
+  }
+
+  /// The layout this suite reads; the Kotlin side's `DifferentialFixtureWriter.FORMAT`.
+  static let format = 4
+  /// From `Tests/`; the Kotlin test's `FIXTURE_PATH`.
+  static let path = "RcNativePlayerCoreTests/Fixtures/named-value-differential.json"
+
+  let stringLimitBytes: Int
+  let document: Data
+  let variables: [Variable]
+  let clicks: [Int: Click]
+  let strings: [String]
+  /// Each variable as the Kotlin player spells it once the document opens.
+  let initial: [String]
+  let sequences: [DifferentialSequence]
+
+  init(from decoder: Decoder) throws {
+    let fields = try decoder.container(keyedBy: CodingKeys.self)
+    stringLimitBytes = try fields.decode(Int.self, forKey: .stringLimitBytes)
+    guard let document = Data(base64Encoded: try fields.decode(String.self, forKey: .document))
+    else { throw Malformed(reason: "document is not base64") }
+
+    self.document = document
+    variables = try fields.decode([Variable].self, forKey: .variables)
+    clicks = try Dictionary(
+      fields.decode([Click].self, forKey: .clicks).map { ($0.component, $0) }
+    ) { first, _ in throw Malformed(reason: "click \(first.component) is listed twice") }
+    strings = try fields.decode([String].self, forKey: .strings)
+    initial = try fields.decode([String].self, forKey: .initial)
+    sequences = try fields.decode([DifferentialSequence].self, forKey: .sequences)
+  }
+
+  /// Reads the fixture from the checkout, where the Kotlin test writes it.
+  static func load() throws -> DifferentialFixture {
+    let testsDirectory = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+      .deletingLastPathComponent()
+    let data = try Data(contentsOf: testsDirectory.appendingPathComponent(path))
+    let foundFormat = try JSONDecoder().decode(FormatProbe.self, from: data).format
+    guard foundFormat == format else {
+      throw Malformed(reason: "format \(foundFormat) is not \(format)")
+    }
+
+    let fixture = try JSONDecoder().decode(DifferentialFixture.self, from: data)
+    try fixture.validate()
+    return fixture
+  }
+
+  /// The checks decoding cannot make: the shared string limit, every index in range, and every
+  /// kind of step and click used, so no case here goes unexercised.
+  private func validate() throws {
+    guard stringLimitBytes == NativeSwiftDocumentDecoder.maximumStringBytes else {
+      throw Malformed(
+        reason: "string limit \(stringLimitBytes) is not the native player's "
+          + "\(NativeSwiftDocumentDecoder.maximumStringBytes)")
+    }
+    guard initial.count == variables.count else {
+      throw Malformed(reason: "\(initial.count) initial values for \(variables.count) variables")
+    }
+    if let click = clicks.values.first(where: { !variables.indices.contains($0.targetVariable) }) {
+      throw Malformed(reason: "click \(click.component) targets variable \(click.targetVariable)")
+    }
+    for sequence in sequences {
+      try validate(sequence)
+    }
+    let stepKinds = Set(sequences.flatMap { $0.steps.map(\.op.kind) })
+    guard stepKinds == Set(DifferentialStepKind.allCases) else {
+      throw Malformed(reason: "steps cover \(stepKinds), not every DifferentialStepKind")
+    }
+    let clickKinds = Set(clicks.values.map(\.kind))
+    guard clickKinds == Set(DifferentialClickKind.allCases) else {
+      throw Malformed(reason: "clicks cover \(clickKinds), not every DifferentialClickKind")
+    }
+  }
+
+  private func validate(_ sequence: DifferentialSequence) throws {
+    for step in sequence.steps {
+      if let change = step.changes.first(where: { !variables.indices.contains($0.variable) }) {
+        throw Malformed(reason: "seed \(sequence.seed) changes variable \(change.variable)")
+      }
+      switch step.op {
+      case .setString(_, let index) where !strings.indices.contains(index):
+        throw Malformed(reason: "seed \(sequence.seed) writes string \(index)")
+      case .click(let component) where clicks[component] == nil:
+        throw Malformed(reason: "seed \(sequence.seed) clicks unknown component \(component)")
+      default:
+        break
+      }
+    }
+  }
+}
+
+extension UnkeyedDecodingContainer {
+  /// Throws unless every element of a positional row was read.
+  fileprivate func expectEnd() throws {
+    guard isAtEnd else { throw DifferentialFixture.Malformed(reason: "a row is too long") }
+  }
+}
