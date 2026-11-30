@@ -103,6 +103,8 @@ import Testing
 
   private static let iterations = 9
   private static let frames = 120
+  /// The display rate the benchmarks step their animation clock at.
+  private static let framesPerSecond: TimeInterval = 60
   private static let feedCardCount = 20
   private static let budgets = Budgets(
     decodeMilliseconds: 50,
@@ -238,7 +240,7 @@ import Testing
     let residentBefore = residentBytes()
     for frame in 0..<frames {
       let started = ProcessInfo.processInfo.systemUptime
-      _ = try session.snapshot(timeSeconds: TimeInterval(frame) / 60)
+      _ = try session.snapshot(timeSeconds: TimeInterval(frame) / Self.framesPerSecond)
       steadySamples.append(milliseconds(since: started))
     }
     let residentAfter = residentBytes()
@@ -300,7 +302,7 @@ import Testing
           _ = session.setFloat(Float((step + slot) % 100), for: "USER:metric_\(index)")
         }
       }
-      _ = try session.snapshot(timeSeconds: TimeInterval(step) / 60)
+      _ = try session.snapshot(timeSeconds: TimeInterval(step) / Self.framesPerSecond)
       samples.append(milliseconds(since: started))
     }
     return HostValueUpdateReport(
@@ -321,7 +323,8 @@ import Testing
     let sampleFrames = 60
     for frame in 0..<sampleFrames {
       let started = ProcessInfo.processInfo.systemUptime
-      _ = try session.snapshot(timeSeconds: TimeInterval(frame) / 60, wallClock: wallClock)
+      _ = try session.snapshot(
+        timeSeconds: TimeInterval(frame) / Self.framesPerSecond, wallClock: wallClock)
       samples.append(milliseconds(since: started))
     }
     return StaticWallClockReport(
@@ -350,7 +353,7 @@ import Testing
   private static func frameMilliseconds(_ session: NativeSwiftDocumentSession) throws -> [Double] {
     try (0..<frames).map { frame in
       let started = ProcessInfo.processInfo.systemUptime
-      _ = try session.snapshot(timeSeconds: TimeInterval(frame) / 60)
+      _ = try session.snapshot(timeSeconds: TimeInterval(frame) / Self.framesPerSecond)
       return milliseconds(since: started)
     }
   }
