@@ -106,6 +106,8 @@ struct ParsedDocument {
   /// The components `componentValues` bind, and the scrolls whose published extents the document
   /// reads, as `NativeSwiftDocumentSnapshot.boundComponents`.
   let boundComponentIDs: Set<Int>
+  /// The scrolls in `boundComponentIDs`, as `NativeSwiftDocumentSnapshot.measuredScrolls`.
+  let measuredScrollIDs: Set<Int>
   /// The scrolls whose layout loads a maximum or content length, in document order, so a later
   /// one wins a variable two name. Only those the document reads are in `boundComponentIDs`.
   let scrollsWithExtents: [ParsedNode]

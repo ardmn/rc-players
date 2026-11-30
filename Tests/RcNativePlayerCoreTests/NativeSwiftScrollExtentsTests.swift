@@ -16,7 +16,20 @@ import Testing
     ).snapshot()
 
     #expect(tapReadsMaximum.boundComponents == [Self.rowComponentID])
+    #expect(tapReadsMaximum.measuredScrolls == [Self.rowComponentID])
     #expect(nothingReads.boundComponents.isEmpty)
+    #expect(nothingReads.measuredScrolls.isEmpty)
+  }
+
+  /// A document that binds a component's size but reads no scroll extent measures no scroll, so
+  /// its host keeps laying it out once per pass.
+  @Test func aBoundComponentSizeMeasuresNoScroll() throws {
+    let bindsCanvasSize = try NativeSwiftDocumentSession.open(
+      data: NativeTestFixtures.data("IndeterminateCircularProgress-400x400.rc")
+    ).snapshot()
+
+    #expect(!bindsCanvasSize.boundComponents.isEmpty)
+    #expect(bindsCanvasSize.measuredScrolls.isEmpty)
   }
 
   /// A tap reads the clock only when it runs, so the clock it copies asks for no frames, as before
@@ -39,7 +52,7 @@ import Testing
     let measured = NativeSwiftScrollMeasurement(
       hostDimension: viewport, contentDimension: content, maxScrollPosition: -viewport)
 
-    #expect(measured.isValid)
+    #expect(measured.hasFiniteNonNegativeLengths)
     #expect(measured.maximumOffset == content - viewport)
   }
 

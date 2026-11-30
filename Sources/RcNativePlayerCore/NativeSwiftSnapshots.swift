@@ -314,6 +314,9 @@ public struct NativeSwiftDocumentSnapshot: Sendable {
   /// Empty for almost every document, and that is the point: a host only has to measure and feed
   /// back what is named here, so the refinement costs nothing where nothing depends on it.
   public let boundComponents: Set<Int>
+  /// The scrolls in ``boundComponents``: a host lays these out before measuring, so their extents
+  /// come from the current pass.
+  public let measuredScrolls: Set<Int>
   /// Layout transition specifications declared by the document, keyed by animation id.
   public let animationSpecs: [Int: NativeSwiftAnimationSpec]
   /// Animation ids in declaration order, for truthful operation-record observations.

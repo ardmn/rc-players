@@ -41,7 +41,7 @@
       let atRest = try ScrollMetricsDocument.paged.kotlinReadout
       let narrowing: CGFloat = 80
       let lastPageStart =
-        Float(ScrollMetricsDocument.pageCount - 1) * ScrollMetricsDocument.pageWidth
+        try Float(ScrollMetricsDocument.pageCount - 1) * ScrollMetricsDocument.pageWidth
 
       let narrower = try AppKitScrollProbe.readout(of: .paged, relaidOutWiderBy: -narrowing)
 

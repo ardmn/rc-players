@@ -28,6 +28,8 @@
     /// it reads. Empty for almost every document; when it is not, the root view reports their real
     /// sizes back for a second pass.
     let boundComponents: Set<Int>
+    /// Whether a scroll in `boundComponents` is measured, so a layout pass arranges it first.
+    let measuresScrolls: Bool
     /// Set only when `boundComponents` is not empty. See `refined(measuredComponents:)`.
     private(set) var refiner: NativeSwiftDocumentSession?
     /// The frame time this document was resolved at.
@@ -130,6 +132,7 @@
       }
       executionBudget = budget
       boundComponents = swiftSnapshot.boundComponents
+      measuresScrolls = !swiftSnapshot.measuredScrolls.isEmpty
       self.limits = limits
       density = CGFloat(swiftSnapshot.density)
       guard density.isFinite, density > 0 else {
@@ -822,7 +825,7 @@
           effectiveUserInterfaceLayoutDirection == .rightToLeft ? .rightToLeft : .leftToRight
       }
       // A scroll's extents exist only once its children are arranged in this pass.
-      if !document.boundComponents.isEmpty { componentView.layoutIfNeeded() }
+      if document.measuresScrolls { componentView.layoutIfNeeded() }
       refineBoundGeometry()
       if var path = Self.dumpTreePath {
         if !path.hasPrefix("/") {

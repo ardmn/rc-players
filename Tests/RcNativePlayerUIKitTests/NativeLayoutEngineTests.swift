@@ -242,6 +242,25 @@ import Testing
     #expect(measured.contentDimension == Float(2 * Self.shortRowHeight))
   }
 
+  /// A column scrolled across its axis centers a child wider than the viewport; AndroidX's content
+  /// is still the child's whole width.
+  @Test func aCenteredChildWiderThanTheViewportIsTheContentLength() throws {
+    let childWidth = 3 * Self.viewportHeight
+    let wide = fixed(2, width: childWidth, height: Self.shortRowHeight)
+    let column = item(.column, id: 1, children: [wide]) {
+      $0.scrollDirection = .horizontal
+      $0.horizontalPositioning = NativeSwiftPositioning.center
+    }
+
+    let measured = try #require(
+      NativeLayoutEngine().arrange(
+        column, in: CGRect(x: 0, y: 0, width: Self.viewportHeight, height: Self.shortRowHeight)
+      ).scrollMeasurement)
+
+    #expect(measured.contentDimension == Float(childWidth))
+    #expect(measured.maximumOffset == Float(childWidth - Self.viewportHeight))
+  }
+
   /// Right to left, a pager starts at its right edge, so a dragged pager still stops where its
   /// last page starts, as it does left to right, and its content is the pages' length.
   @Test func aRightToLeftPagerStopsWhereItsLastPageStarts() throws {

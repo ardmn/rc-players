@@ -19,9 +19,12 @@ public struct NativeSwiftScrollMeasurement: Sendable, Equatable {
 
   /// Whether the host and content dimensions are finite and not negative, and any
   /// ``maxScrollPosition`` finite; the session ignores any other measurement.
-  public var isValid: Bool {
-    [hostDimension, contentDimension].allSatisfy { $0.isFinite && $0 >= 0 }
-      && maxScrollPosition?.isFinite != false
+  public var hasFiniteNonNegativeLengths: Bool {
+    let lengthsAreFiniteAndNotNegative = [hostDimension, contentDimension].allSatisfy {
+      $0.isFinite && $0 >= 0
+    }
+    let capIsFinite = maxScrollPosition.map(\.isFinite) ?? true
+    return lengthsAreFiniteAndNotNegative && capIsFinite
   }
 
   /// How far the scroll may travel: the `max` AndroidX `layout` loads. That is the overflow
@@ -74,7 +77,10 @@ enum NativeSwiftScrollExtents {
       changedValues[variableID] = currentFloats[variableID] == layoutValue ? nil : layoutValue
     }
     for scroll in scrolls {
-      guard let measured = measurement(scroll.componentID), measured.isValid else { continue }
+      guard let measured = measurement(scroll.componentID), measured.hasFiniteNonNegativeLengths
+      else {
+        continue
+      }
       load(scroll.scrollMaxID, measured.maximumOffset)
       load(scroll.scrollNotchMaxID, measured.contentDimension)
     }

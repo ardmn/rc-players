@@ -2028,7 +2028,7 @@ private final class NativeMacDocumentView: NSView {
     super.layout()
     component.frame = bounds
     // A scroll's extents exist only once its children are arranged in this pass.
-    if !snapshot.boundComponents.isEmpty { component.layoutSubtreeIfNeeded() }
+    if !snapshot.measuredScrolls.isEmpty { component.layoutSubtreeIfNeeded() }
     refineBoundGeometry()
   }
 
