@@ -43,8 +43,10 @@ import kotlin.test.assertTrue
 
 /** Compose's `LayoutTest` helpers for the ported `SizeTest` cases, on an `ImageComposeScene`. */
 abstract class RcSizeLayoutTest {
-  /** A non-integer density, as on the devices Compose's tests run on, so dp and px differ. */
-  protected val density = Density(2.625f)
+  /**
+   * A 420 dpi phone's density (Android's dpi / 160), so dp and px differ as on Compose's devices.
+   */
+  protected val density = Density(PHONE_DPI / ANDROID_BASELINE_DPI)
 
   /** SizeTest.kt:1392 `assertConstraints`: the constraints [modifier] hands its content. */
   protected fun assertConstraints(
@@ -168,6 +170,8 @@ abstract class RcSizeLayoutTest {
   }
 
   companion object {
+    const val PHONE_DPI = 420f
+    const val ANDROID_BASELINE_DPI = 160f
     const val SCENE_SIZE = 1000
     const val FRAME_NANOS = 16_000_000L
   }
