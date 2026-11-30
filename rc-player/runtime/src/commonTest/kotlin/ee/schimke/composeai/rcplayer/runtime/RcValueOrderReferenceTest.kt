@@ -23,8 +23,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * Kotlin's answers for the Swift `NativeSwiftValueOrderTests` and
- * `NativeSwiftSinglePassResolutionTests` cases no other Kotlin test pins.
+ * Kotlin's answers for the Swift `NativeSwiftValueOrderTests` and `Native*ResolutionTests` suites'
+ * cases no other Kotlin test pins.
  */
 class RcValueOrderReferenceTest {
   @Test

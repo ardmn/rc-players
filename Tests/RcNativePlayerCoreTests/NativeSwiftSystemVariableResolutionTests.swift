@@ -1,0 +1,187 @@
+import Foundation
+import Testing
+
+@testable @_spi(Conformance) @_spi(RemoteComposeController) import RcNativePlayerCore
+
+/// Kotlin system-variable, clock, density and particle tests ported to the one-pass session.
+@Suite struct NativeSwiftSystemVariableResolutionTests {
+  private typealias System = NativeSwiftSystemVariables
+
+  /// CONTINUOUS_SEC at `KotlinReference.epochMillis`: 30:45.250 into the hour.
+  private static let kotlinSecondsIntoTheHour: Float = 30 * 60 + 45.25
+  private static let kotlinClock = NativeSwiftWallClock(epochMillis: KotlinReference.epochMillis)
+  /// Kotlin's unscaled FONT_SIZE (`RcSystemVariableTest.kt:661`).
+  private static let unscaledFontSize: Float = 14
+
+  /// A conversion of `TIME_IN_SEC` is drawn and asks for a wall-clock refresh, at the root and in
+  /// layout content: both the resolution steps and the clock scan must see it.
+  @Test func aClockConversionIsDrawnAndAsksForAWallClockRefresh() throws {
+    let (formattedID, contentID) = (4, 2)
+    let epochSeconds = 1_789_821_296
+    let millisecondsPastTheSecond = 789
+    let (secondsPerHour, millisecondsPerSecond) = (3600, 1000)
+    let wallClock = NativeSwiftWallClock(
+      epochMillis: Int64(epochSeconds * millisecondsPerSecond + millisecondsPastTheSecond),
+      offsetSeconds: 0)
+    /// `TIME_IN_SEC` is the second of the hour.
+    let expected = "\(epochSeconds % secondsPerHour)"
+
+    for inLayoutContent in [false, true] {
+      let documentBytes = ResolutionTestDocument.data { document in
+        document.root { root in
+          let formatClock = { (writer: Writer) in
+            writer.textFromFloat(formattedID, .variable(System.timeInSeconds))
+          }
+          if inLayoutContent {
+            root.content(componentID: contentID, formatClock)
+          } else {
+            formatClock(root)
+          }
+          root.drawText(formattedID)
+        }
+      }
+
+      let snapshot = try NativeSwiftDocumentSession.open(data: documentBytes).snapshot(wallClock: wallClock)
+      #expect(snapshot.drawnTexts == [expected], "layoutContent=\(inLayoutContent)")
+      #expect(snapshot.needsWallClockRefresh, "layoutContent=\(inLayoutContent)")
+    }
+  }
+
+  /// `RcSystemVariableTest.namingASystemVariableDoesNotClaimIt`: a named DAY_OF_MONTH or YEAR
+  /// still reads the clock.
+  @Test func namingASystemVariableDoesNotClaimIt() throws {
+    let session = try ResolutionTestDocument.sessionWithEmptyRoot { document in
+      document.namedVariable(
+        id: System.dayOfMonth, type: NativeSwiftNamedVariableType.float, name: "cal_day")
+      document.namedVariable(
+        id: System.year, type: NativeSwiftNamedVariableType.float, name: "cal_year")
+    }
+
+    let values = try session.probeValues(timeSeconds: 0, wallClock: Self.kotlinClock)
+    #expect(
+      values.floats[System.dayOfMonth] == Float(Self.kotlinClock.fields.dayOfMonth)
+        && values.floats[System.year] == Float(Self.kotlinClock.fields.year),
+      "\(values.floats[System.dayOfMonth] as Any) \(values.floats[System.year] as Any)")
+  }
+
+  /// `RcSystemVariableTest`'s continuous-clock test: [CONTINUOUS_SEC] * 2 is 3690.5 at 30:45.250
+  /// into the hour and 3691.5 half a second on.
+  @Test func anExpressionOverTheContinuousClockMovesBetweenFrames() throws {
+    let doubledID = 100
+    let (halfSecond, millisecondsPerSecond): (Float, Float) = (0.5, 1000)
+    let session = try ResolutionTestDocument.sessionWithEmptyRoot { document in
+      document.floatExpression(
+        doubledID, [.variable(System.continuousSeconds), .literal(2), .multiply])
+    }
+
+    let first = try session.probeValues(timeSeconds: 0, wallClock: Self.kotlinClock)
+    let halfASecondOn = try session.probeValues(
+      timeSeconds: 1,
+      wallClock: NativeSwiftWallClock(
+        epochMillis: KotlinReference.epochMillis + Int64(halfSecond * millisecondsPerSecond)))
+    #expect(
+      first.floats[doubledID] == Self.kotlinSecondsIntoTheHour * 2,
+      "\(first.floats[doubledID] as Any)")
+    #expect(
+      halfASecondOn.floats[doubledID] == (Self.kotlinSecondsIntoTheHour + halfSecond) * 2,
+      "\(halfASecondOn.floats[doubledID] as Any)")
+  }
+
+  /// `RcSystemVariableTest.aHostWriteToASystemIdClaimsItForGood`: a host write to OFFSET_TO_UTC
+  /// before the first frame survives the clock's load; CONTINUOUS_SEC is 30:45.250 into the hour.
+  @Test func aHostWriteToASystemIdClaimsIt() throws {
+    let hostOffset: Float = 2
+    let session = try ResolutionTestDocument.sessionWithEmptyRoot { document in
+      document.drawRect(widthFrom: System.offsetToUTC)
+      document.drawRect(widthFrom: System.continuousSeconds)
+    }
+
+    #expect(session.setFloat(hostOffset, forID: System.offsetToUTC))
+    let widths = try session.snapshot(timeSeconds: 0, wallClock: Self.kotlinClock).drawnWidths
+    #expect(widths == [hostOffset, Self.kotlinSecondsIntoTheHour], "\(widths)")
+  }
+
+  /// `RcSystemVariableTest.theDensityBuiltInsAreLoadedAndDefaultToAnUnscaledHost`.
+  @Test func theDensityBuiltInsDefaultToAnUnscaledHost() throws {
+    let (hostDensity, fontScale): (Float, Float) = (2.2625, 1.3)
+    let session = try ResolutionTestDocument.sessionWithEmptyRoot { _ in }
+    let unscaled = try session.probeValues(timeSeconds: 0)
+    #expect(
+      unscaled.floats[System.density] == 1
+        && unscaled.floats[System.fontSize] == Self.unscaledFontSize)
+
+    session.setHostDensity(hostDensity, fontScale: fontScale)
+    let scaled = try session.probeValues(timeSeconds: 0)
+    #expect(scaled.floats[System.density] == hostDensity)
+    #expect(scaled.floats[System.fontSize] == Self.unscaledFontSize * fontScale * hostDensity)
+  }
+
+  /// `RcSystemVariableTest.aDensityThatWouldPoisonADocumentIsIgnoredRatherThanStored` and
+  /// `eachHostDensityArgumentIsJudgedOnItsOwn`: a bad density or font scale is dropped on its own.
+  @Test func eachHostDensityArgumentIsJudgedOnItsOwn() throws {
+    let (goodDensity, goodFontScale): (Float, Float) = (3, 1.5)
+    let (negativeFontScale, laterFontScale): (Float, Float) = (-2, 2)
+    let session = try ResolutionTestDocument.sessionWithEmptyRoot { _ in }
+    session.setHostDensity(goodDensity, fontScale: goodFontScale)
+    session.setHostDensity(.nan, fontScale: .nan)
+    session.setHostDensity(-.infinity, fontScale: negativeFontScale)
+
+    let afterBadPairs = try session.probeValues(timeSeconds: 0)
+    #expect(afterBadPairs.floats[System.density] == goodDensity)
+    #expect(
+      afterBadPairs.floats[System.fontSize] == Self.unscaledFontSize * goodFontScale * goodDensity)
+    session.setHostDensity(0, fontScale: laterFontScale)
+    let afterZeroDensity = try session.probeValues(timeSeconds: 0)
+    let fontSize = afterZeroDensity.floats[System.fontSize]
+    #expect(
+      afterZeroDensity.floats[System.density] == goodDensity,
+      "\(afterZeroDensity.floats[System.density] as Any)")
+    #expect(fontSize == Self.unscaledFontSize * laterFontScale * goodDensity, "\(fontSize as Any)")
+  }
+
+  /// A frame with no wall clock leaves EPOCH_SECOND unset, as it leaves the calendar.
+  @Test func anUnclockedFrameLeavesTheEpochSecondUnset() throws {
+    let session = try ResolutionTestDocument.sessionWithEmptyRoot { _ in }
+    let clocked = try session.probeValues(timeSeconds: 0, wallClock: Self.kotlinClock)
+    #expect(clocked.integers[System.epochSecond] != nil)
+
+    let unclocked = try session.probeValues(timeSeconds: 1)
+    #expect(unclocked.integers[System.epochSecond] == nil)
+    #expect(unclocked.floats[System.epochSecond] == nil && unclocked.floats[System.year] == nil)
+  }
+
+  /// `RcParticleRuntimeTest.initializationCanReadInjectedFrameClock`: a particle's first value is
+  /// [CONTINUOUS_SEC] at the first frame, 4.5 s.
+  @Test func aParticleInitialisesFromTheFrameClock() throws {
+    let (systemID, particleValueID) = (9, 70)
+    let firstFrameSeconds = 4.5
+    let session = try ResolutionTestDocument.sessionWithEmptyRoot { document in
+      document.particles(
+        systemID, variableID: particleValueID, initially: [.variable(System.continuousSeconds)])
+      document.particleLoop(systemID, restart: [.literal(0)], update: [.variable(particleValueID)])
+      document.drawRect(widthFrom: particleValueID)
+    }
+
+    let widths = try session.snapshot(timeSeconds: firstFrameSeconds).drawnWidths
+    #expect(widths == [Float(firstFrameSeconds)], "\(widths)")
+  }
+}
+
+extension Writer {
+  /// `ParticlesCreate` of one particle with one variable, `variableID`, set to `initially`.
+  fileprivate func particles(_ systemID: Int, variableID: Int, initially: [FloatWord]) {
+    let (particleCount, variableCount) = (1, 1)
+    u8(NativeSwiftWireOpcode.particleDefine).int(systemID).int(particleCount).int(variableCount)
+      .int(variableID).int(initially.count)
+    for word in initially { int(word.wireWord) }
+  }
+
+  /// `ParticlesLoop` over `systemID`: its `restart` expression, then one variable's `update`.
+  fileprivate func particleLoop(_ systemID: Int, restart: [FloatWord], update: [FloatWord]) {
+    let updatedVariables = 1
+    u8(NativeSwiftWireOpcode.particleLoop).int(systemID).int(restart.count)
+    for word in restart { int(word.wireWord) }
+    int(updatedVariables).int(update.count)
+    for word in update { int(word.wireWord) }
+  }
+}
