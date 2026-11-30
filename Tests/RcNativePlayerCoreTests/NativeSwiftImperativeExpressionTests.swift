@@ -4,8 +4,7 @@ import Testing
 @testable @_spi(Conformance) @_spi(RemoteComposeController) import RcNativePlayerCore
 
 /// AndroidX `RcPlayerImperativeExpressionTest` ([b618c2fa5d64](https://android.googlesource.com/platform/frameworks/support/+/b618c2fa5d64/compose/remote/remote-player-compose/src/test/java/androidx/compose/remote/player/compose/embedded/RcPlayerImperativeExpressionTest.kt)):
-/// a draw stream evaluates float expressions in order, so a draw sees the value written before it.
-/// Its sixth case, `loopAccumulator_readsTheValueAfterTheLoop`, is
+/// a draw sees the value written before it. `loopAccumulator_readsTheValueAfterTheLoop` is in
 /// `NativeSwiftLoopConditionalResolutionTests.aLoopAccumulatorReadsTheValueAfterTheLoop`.
 @Suite struct NativeSwiftImperativeExpressionTests {
   /// The bar widths the AndroidX tests assign: 20 then 80.
