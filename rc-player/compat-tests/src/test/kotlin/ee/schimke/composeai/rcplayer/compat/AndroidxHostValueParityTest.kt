@@ -41,26 +41,28 @@ import kotlin.test.assertTrue
 import org.junit.Test
 
 /**
- * The host values AndroidX's `setNamed*Override` accept (any float, string or integer), run through
- * AndroidX remote-core, with the Kotlin player held to its answers. Where AndroidX throws, each
- * test pins what the players do instead.
+ * Host values AndroidX's `setNamed*Override` accept, run through AndroidX remote-core, with the
+ * player held to its answers; where AndroidX throws, each test pins what the players do instead.
  *
- * The operator and text tables are also the fixture of the Swift player's
- * `NativeSwiftHostValueParityTests`; `-Prc.hostValueParity.update=true` rewrites it.
+ * The tables are also the Swift player's fixture; `-Prc.hostValueParity.update=true` rewrites it.
  */
 class AndroidxHostValueParityTest {
 
   @Test
   fun aHostFloatIsStoredWithJavasIntegerView() {
-    for (value in EDGE_FLOATS) {
+    for (hostFloat in EDGE_FLOATS) {
       val androidxState = RemoteComposeState()
       val player = RcPlayerState(floatDocument())
 
-      androidxState.overrideFloat(ID, value)
-      player.setNamedValue(HOST_FLOAT, RcNamedValue.FloatValue(value))
+      androidxState.overrideFloat(ID, hostFloat)
+      player.setNamedValue(HOST_FLOAT, RcNamedValue.FloatValue(hostFloat))
 
-      assertSameFloat(androidxState.getFloat(ID), requireNotNull(player.float(ID)), "float $value")
-      assertEquals(androidxState.getInteger(ID), player.integer(ID), "integer view of $value")
+      assertSameFloat(
+        androidxState.getFloat(ID),
+        requireNotNull(player.float(ID)),
+        "float $hostFloat",
+      )
+      assertEquals(androidxState.getInteger(ID), player.integer(ID), "integer view of $hostFloat")
     }
   }
 
@@ -132,13 +134,13 @@ class AndroidxHostValueParityTest {
   fun textFromFloatFormatsNonFiniteValuesAsAndroidXDoes() {
     for (row in textFromFloatTable()) {
       val player = RcPlayerState(floatDocument())
-      player.setNamedValue(HOST_FLOAT, RcNamedValue.FloatValue(row.value))
+      player.setNamedValue(HOST_FLOAT, RcNamedValue.FloatValue(row.hostFloat))
 
       player.applyTextOperation(
         RcTextFromFloat(OUT, reference(ID), row.before, row.after, row.flags),
       )
 
-      val label = "format ${row.value} ${row.before}.${row.after} ${row.flags}"
+      val label = "format ${row.hostFloat} ${row.before}.${row.after} ${row.flags}"
       assertEquals(row.text, player.text(OUT), label)
     }
   }
@@ -206,10 +208,10 @@ class AndroidxHostValueParityTest {
   /** A list element may be any float: AndroidX's `UpdateDynamicFloatList` writes it as given. */
   @Test
   fun aDynamicListElementTakesANonFiniteHostFloat() {
-    for (value in EDGE_FLOATS) {
-      val androidxState = RemoteComposeState().apply { overrideFloat(ID, value) }
+    for (hostFloat in EDGE_FLOATS) {
+      val androidxState = RemoteComposeState().apply { overrideFloat(ID, hostFloat) }
       val player = RcPlayerState(floatDocument())
-      player.setNamedValue(HOST_FLOAT, RcNamedValue.FloatValue(value))
+      player.setNamedValue(HOST_FLOAT, RcNamedValue.FloatValue(hostFloat))
 
       val androidxList =
         androidxDynamicList(androidxState, LIST_SIZE) { context ->
@@ -226,7 +228,7 @@ class AndroidxHostValueParityTest {
       assertContentEquals(
         androidxList.map(Float::toRawBits),
         requireNotNull(player.floatValues(LIST)).map(Float::toRawBits),
-        "element $value",
+        "element $hostFloat",
       )
     }
   }
@@ -287,13 +289,13 @@ class AndroidxHostValueParityTest {
   private fun evaluateOnStack(words: List<Float>): Float =
     AnimatedFloatExpression().eval(RemoteComposeState(), words.toFloatArray(), words.size)
 
-  /** The words that leave [value] on AndroidX's stack as a value, not an operator. */
-  private fun produce(value: Float): List<Float> =
+  /** The words that leave [operand] on AndroidX's stack as a value, not an operator. */
+  private fun produce(operand: Float): List<Float> =
     when {
-      value.isNaN() -> listOf(0f, 0f, AnimatedFloatExpression.DIV)
-      value == Float.POSITIVE_INFINITY -> listOf(1f, 0f, AnimatedFloatExpression.DIV)
-      value == Float.NEGATIVE_INFINITY -> listOf(-1f, 0f, AnimatedFloatExpression.DIV)
-      else -> listOf(value)
+      operand.isNaN() -> listOf(0f, 0f, AnimatedFloatExpression.DIV)
+      operand == Float.POSITIVE_INFINITY -> listOf(1f, 0f, AnimatedFloatExpression.DIV)
+      operand == Float.NEGATIVE_INFINITY -> listOf(-1f, 0f, AnimatedFloatExpression.DIV)
+      else -> listOf(operand)
     }
 
   /** An AndroidX dynamic list at [LIST] sized by [length], after [then] ran on its context. */
@@ -311,9 +313,9 @@ class AndroidxHostValueParityTest {
     return requireNotNull(state.getDynamicFloats(LIST))
   }
 
-  /** [value] is what the host wrote; [stored] what AndroidX's state then holds and formats. */
+  /** [hostFloat] is what the host wrote; [stored] what AndroidX's state then holds and formats. */
   private data class TextRow(
-    val value: Float,
+    val hostFloat: Float,
     val stored: Float,
     val before: Int,
     val after: Int,
@@ -321,9 +323,9 @@ class AndroidxHostValueParityTest {
     val text: String,
   )
 
-  private fun textFromFloatTable(): List<TextRow> = EDGE_FLOATS.flatMap { value ->
+  private fun textFromFloatTable(): List<TextRow> = EDGE_FLOATS.flatMap { hostFloat ->
     TEXT_FORMATS.mapNotNull { (before, after, flags) ->
-      val state = RemoteComposeState().apply { overrideFloat(ID, value) }
+      val state = RemoteComposeState().apply { overrideFloat(ID, hostFloat) }
       val context = StateContext(state)
       runCatching {
         TextFromFloat(OUT, Utils.asNan(ID), before.toShort(), after.toShort(), flags).apply {
@@ -333,7 +335,7 @@ class AndroidxHostValueParityTest {
         context.getText(OUT)
       }
         .getOrNull()
-        ?.let { TextRow(value, state.getFloat(ID), before, after, flags, it) }
+        ?.let { TextRow(hostFloat, state.getFloat(ID), before, after, flags, it) }
     }
   }
 

@@ -582,6 +582,8 @@ public constructor(bytes: ByteArray) {
  */
 private const val SCALE_TYPE_FIXED_SCALE = 7
 
+private const val GRADIENT_TRUNCATED = "Paint command $PAINT_GRADIENT is truncated"
+
 /** A radial gradient's coordinates are centre x, centre y and this radius. */
 private const val RADIAL_GRADIENT_RADIUS = 2
 
@@ -2183,14 +2185,14 @@ public object RcNativeSnapshotBridge {
       if (type == 11) {
         val gradientType = command ushr 16
         require(gradientType in 0..2) { "Gradient type $gradientType is invalid" }
-        require(index < operation.words.size) { "Paint command $PAINT_GRADIENT is truncated" }
+        require(index < operation.words.size) { GRADIENT_TRUNCATED }
         val meta = operation.words[index++]
         val colorCount = meta and 0xff
         require(colorCount in 1..MAX_GRADIENT_COLORS) {
           "Gradient color count $colorCount is invalid"
         }
         require(index + colorCount < operation.words.size) {
-          "Paint command $PAINT_GRADIENT is truncated"
+          GRADIENT_TRUNCATED
         }
         val register = (meta ushr 16) and 0xffff
         val colors =
@@ -2203,7 +2205,7 @@ public object RcNativeSnapshotBridge {
           "Gradient stop count $stopCount does not match $colorCount colors"
         }
         require(index + stopCount <= operation.words.size) {
-          "Paint command $PAINT_GRADIENT is truncated"
+          GRADIENT_TRUNCATED
         }
         val stops = skiaPinnedStops(List(stopCount) { state.resolveWord(operation.words[index++]) })
         val coordinateCount = if (gradientType == RcNativeGradient.LINEAR) 4 else 3
@@ -2213,7 +2215,7 @@ public object RcNativeSnapshotBridge {
         val trailingWords =
           actualCoordinateCount + if (gradientType == RcNativeGradient.SWEEP) 0 else 1
         require(index + trailingWords <= operation.words.size) {
-          "Paint command $PAINT_GRADIENT is truncated"
+          GRADIENT_TRUNCATED
         }
         val coordinateWords = List(actualCoordinateCount) { operation.words[index++] }
         val coordinates = coordinateWords.map { state.resolveWord(it) }

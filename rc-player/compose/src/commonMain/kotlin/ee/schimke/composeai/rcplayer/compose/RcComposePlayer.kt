@@ -3351,42 +3351,6 @@ internal fun rcTextFontSizePixels(
   return rcTextSizePixels(pixels)
 }
 
-/**
- * A text size in pixels, as Android's `Paint.setTextSize` takes it, made safe for Skia's layout,
- * which throws on a NaN size (skiko `TextStyle.setFontSize`) and on an infinite one's NaN metrics.
- *
- * Android keeps the [previous] size for a NaN or negative one (frameworks/base
- * `libs/hwui/jni/Paint.cpp:1001`); a size past [RC_MAX_TEXT_SIZE_PX] draws no visible glyph there,
- * so here it is capped.
- */
-internal fun rcTextSizePixels(size: Float, previous: Float = RC_DEFAULT_TEXT_SIZE_PX): Float =
-  if (size >= 0f) size.coerceAtMost(RC_MAX_TEXT_SIZE_PX) else previous
-
-/**
- * A `CoreText`'s autosize sizes in pixels: AndroidX's defaults for an unset or non-positive bound
- * (CoreText.java:720-721), each at most [RC_MAX_TEXT_SIZE_PX]. AndroidX's search never ends on an
- * infinite bound (CoreText.java:725, `max - min` stays infinite).
- */
-internal fun rcAutoSizeRange(minimum: Float, maximum: Float): ClosedFloatingPointRange<Float> {
-  val max =
-    (if (maximum > 0f) maximum else RC_AUTOSIZE_DEFAULT_MAX_PX).coerceAtMost(RC_MAX_TEXT_SIZE_PX)
-  val min = (if (minimum > 0f) minimum else RC_AUTOSIZE_DEFAULT_MIN_PX).coerceAtMost(max)
-  return min..max
-}
-
-/** AndroidX `CoreText`'s autosize bounds when the document sets none (CoreText.java:720-721). */
-private const val RC_AUTOSIZE_DEFAULT_MIN_PX = 4f
-private const val RC_AUTOSIZE_DEFAULT_MAX_PX = 400f
-
-/** The text size a fresh Android `Paint` holds: Skia's `SkFont` default. */
-internal const val RC_DEFAULT_TEXT_SIZE_PX: Float = 12f
-
-/**
- * The largest text size the players lay out: a glyph a million pixels tall is past any screen, and
- * far inside the range Skia's text metrics stay finite in.
- */
-internal const val RC_MAX_TEXT_SIZE_PX: Float = 1_000_000f
-
 private fun RcPlayerState.textFontSizePixels(word: RcFloatWord, density: Density): Float =
   rcTextFontSizePixels(word, resolve(word), density.density, document.header.densityBehavior)
 
@@ -5736,30 +5700,6 @@ private fun rcChildWeight(type: Int?, value: RcFloatWord?, state: RcPlayerState)
   return if (weight.isNaN()) null else weight.coerceAtLeast(Float.MIN_VALUE)
 }
 
-/**
- * A text's font weight from its resolved wire value. `FontWeight` only takes 1..1000, and the wire
- * value may be a variable: one that does not resolve to a number keeps the normal weight, where
- * rounding NaN threw, as in AndroidX's embedded player (androidx-main `300a543b2`).
- */
-internal fun rcFontWeight(resolved: Float): Int =
-  if (resolved.isNaN()) RC_NORMAL_TEXT_WEIGHT
-  else resolved.roundHalfUpToInt().coerceIn(RC_MIN_FONT_WEIGHT, RC_MAX_FONT_WEIGHT)
-
-/**
- * [rcFontWeight] unrounded, for the native snapshot; NaN reads normal, since `coerceIn` would keep
- * the NaN. Swift twin: `NativeSwiftTextSnapshot.normalWeight`.
- */
-internal fun rcTextWeight(resolved: Float): Float =
-  if (resolved.isNaN()) RC_NORMAL_TEXT_WEIGHT.toFloat()
-  else resolved.coerceIn(RC_MIN_FONT_WEIGHT.toFloat(), RC_MAX_FONT_WEIGHT.toFloat())
-
-/** The weight a text whose weight does not resolve to a number takes: CSS and Android's normal. */
-internal const val RC_NORMAL_TEXT_WEIGHT: Int = 400
-
-/** Compose `FontWeight`'s valid range, which throws outside it. */
-internal const val RC_MIN_FONT_WEIGHT: Int = 1
-internal const val RC_MAX_FONT_WEIGHT: Int = 1000
-
 private fun Float.finiteOr(default: Float): Float = if (isFinite()) this else default
 
 /** A row child's `alignBy` anchor, as AndroidX's RowLayout resolves it. */
@@ -6914,13 +6854,8 @@ private fun resolveFontFamily(
   )
 
 /**
- * The font-variation axes a `CoreText` style declares: [TEXT_STYLE_FONT_AXIS] is a list of *text
- * ids* naming the axis tags (`wght`, `wdth`, …) and [TEXT_STYLE_FONT_AXIS_VALUES] the matching
- * values, which may themselves be document floats rather than literals. Empty when the style names
- * none.
- *
- * Extracted (and pure) so the pairing rule — an axis counts only when both its tag and its value
- * are present — is unit-testable without a document.
+ * The font-variation axes a `CoreText` style declares: tag text ids ([TEXT_STYLE_FONT_AXIS]) paired
+ * with values ([TEXT_STYLE_FONT_AXIS_VALUES]); an axis counts only when both are present.
  */
 internal fun fontVariationSettings(
   axisTags: List<String?>,
@@ -6983,8 +6918,8 @@ internal fun fontFeatureSettings(settings: RcFontVariations?): String? =
           it.value == it.value.roundHalfUpToInt().toFloat())
     }
     ?.joinToString(", ") { feature ->
-      val value = feature.value.roundHalfUpToInt().coerceAtLeast(0)
-      if (value == 1) feature.tag else "${feature.tag} $value"
+      val setting = feature.value.roundHalfUpToInt().coerceAtLeast(0)
+      if (setting == 1) feature.tag else "${feature.tag} $setting"
     }
     ?.ifEmpty { null }
 

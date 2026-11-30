@@ -74,13 +74,6 @@ import ee.schimke.composeai.rcplayer.trace.RcTraceCategory
 import ee.schimke.composeai.rcplayer.trace.rcTrace
 
 /**
- * The loop operations a frame may run in all: AndroidX `Limits.MAX_OP_COUNT` (Limits.java:24),
- * where AndroidX throws and this player stops the loop. Swift twin:
- * `NativeSwiftDocumentDecoder.maximumLoopOperationsPerDocument`.
- */
-private const val MAX_LOOP_OPERATIONS_PER_FRAME = 20_000
-
-/**
  * The `sp` size AndroidX publishes as `RemoteContext.ID_FONT_SIZE`, before density and font scale.
  *
  * Matches what both vendored AndroidX players load (`14f * fontScale * density`); a document that
@@ -973,13 +966,8 @@ private constructor(
   }
 
   /**
-   * Runs AndroidX's loop, `for (i = from; i < until; i += step)`, while the frame's
-   * [MAX_LOOP_OPERATIONS_PER_FRAME] lasts; a pass costs one plus its [bodyOperations] and runs only
-   * if it fits whole (LoopOperation.java:126-140).
-   *
-   * Compose redraws only what changed, so an outermost loop gets the budget the loops before it in
-   * document order left when they last ran; a loop that stops running (false conditional, GONE)
-   * keeps its last count, where AndroidX recounts each paint. Cost: O(L) per outermost loop.
+   * Runs AndroidX's loop, `for (i = from; i < until; i += step)`, while the frame's loop budget
+   * ([RcLoopBudget]) lasts; a pass costs one plus its [bodyOperations].
    */
   public fun forEachLoopValue(
     operation: RcLoopOperation,
@@ -988,28 +976,17 @@ private constructor(
   ) {
     val until = resolve(operation.until)
     val step = resolve(operation.step)
-    var value = resolve(operation.from)
+    var index = resolve(operation.from)
     val passCost = 1 + bodyOperations.coerceAtLeast(0)
-    val ordinal = if (loopDepth == 0) documentLoops.indexOfFirst { it === operation } else -1
-    if (loopDepth == 0) {
-      val usedByEarlierLoops = (0 until ordinal).sumOf { loopOperationsUsed[it] }
-      loopOperationsLeft = MAX_LOOP_OPERATIONS_PER_FRAME - usedByEarlierLoops
-    }
-    val budgetAtStart = loopOperationsLeft
-    loopDepth++
-    try {
-      while (value < until && loopOperationsLeft >= passCost) {
-        loopOperationsLeft -= passCost
+    loopBudget.run(operation, passCost) { takePass ->
+      while (index < until && takePass()) {
         if (operation.indexVariableId != 0) {
-          setFloat(operation.indexVariableId, value)
+          setFloat(operation.indexVariableId, index)
           loopDependents(operation.indexVariableId).forEach(::applyFloatExpression)
         }
-        block(value)
-        value += step
+        block(index)
+        index += step
       }
-    } finally {
-      loopDepth--
-      if (ordinal >= 0) loopOperationsUsed[ordinal] = budgetAtStart - loopOperationsLeft
     }
   }
 
@@ -1021,17 +998,9 @@ private constructor(
   public fun forEachLoopValue(operation: RcLoopOperation, block: (Float) -> Unit): Unit =
     forEachLoopValue(operation, bodyOperations = 0, block)
 
-  /** How deep [forEachLoopValue] is nested, and the operations its outermost loop has left. */
-  private var loopDepth = 0
-  private var loopOperationsLeft = 0
-
-  /** The document's loops, in document order: the order AndroidX spends a frame's budget in. */
-  private val documentLoops: List<RcLoopOperation> by lazy {
-    document.operations.filterIsInstance<RcLoopOperation>()
+  private val loopBudget by lazy {
+    RcLoopBudget(document.operations.filterIsInstance<RcLoopOperation>())
   }
-
-  /** The operations each of [documentLoops] used, with every loop in it, when it last ran. */
-  private val loopOperationsUsed: IntArray by lazy { IntArray(documentLoops.size) }
 
   private val loopDependentExpressions = mutableMapOf<Int, List<RcFloatExpression>>()
 

@@ -28,11 +28,11 @@ import kotlin.math.ceil
 
 /**
  * [BasicText] that lays out only the visible prefix ([rcVisibleTextPrefix]) of a text longer than
- * [longTextLength]: Skia breaks a word too long for a line in quadratic time, so a host's
- * megabyte-long word took minutes per frame. Size, overflow and semantics stay the whole text's.
+ * [longTextLength]: Skia breaks a too-long word in quadratic time (minutes for a megabyte).
  *
- * The text is not cut where lines can show past the box ([TextOverflow.Visible], unbounded height),
- * where [cuttable] is false, or where lines are not broken greedily ([rcTextBreaksLinesGreedily]).
+ * Not cut where lines can show past the box, where [cuttable] is false, or where lines are not
+ * broken greedily ([rcTextBreaksLinesGreedily]). Size, overflow and semantics stay the whole
+ * text's.
  *
  * @param autoSizeMinFontSize the smallest size [autoSize] may choose; the prefix is measured at it.
  */
@@ -99,12 +99,11 @@ internal fun RcBasicText(
 }
 
 /**
- * The shortest prefix of [text] that lays out in [constraints] all of [text] that can be seen, or
- * [text] itself when none is found. Tries grow by [RC_TEXT_PREFIX_GROWTH].
+ * The shortest prefix of [text] (tries growing by [RC_TEXT_PREFIX_GROWTH]) that shows all of [text]
+ * that can be seen in [constraints], or [text] itself; right-to-left text is never cut.
  *
- * Greedy line breaking lays a prefix out as the whole text but for its last
- * [RC_UNSETTLED_PREFIX_LINES] lines, so once the others fill the box or [maxLines], the prefix
- * looks as the whole does. Right-to-left text is never cut: its bidi levels depend on what follows.
+ * Greedy breaking lays a prefix out as the whole but for its last [RC_UNSETTLED_PREFIX_LINES]
+ * lines.
  */
 internal fun rcVisibleTextPrefix(
   text: String,

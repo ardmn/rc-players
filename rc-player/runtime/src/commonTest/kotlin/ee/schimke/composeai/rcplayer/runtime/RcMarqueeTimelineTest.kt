@@ -38,7 +38,7 @@ class RcMarqueeTimelineTest {
    */
   @Test
   fun aNegativeVelocitySweepsAsItsMagnitude() {
-    // Times across the one-second cycle that starts at 0.5 s, and a later cycle.
+    // Times across the first cycle, and one in a later cycle.
     val sampleSeconds = listOf(1.25f, 1.6f, 2f, 7.3f)
 
     for (seconds in sampleSeconds) {
@@ -49,8 +49,14 @@ class RcMarqueeTimelineTest {
         "at $seconds s",
       )
     }
-    // A quarter of the cycle in: half the overflow.
-    assertEquals(-50f, offsetAt(1.25f, velocity = -ONE_SECOND_CYCLE_VELOCITY), TOLERANCE_PX)
+    // Three quarters into the cycle, after the hold, (1 - cos) / 2 is a half.
+    val threeQuartersIn = CYCLE_START_SECONDS + 0.75f
+    assertEquals(
+      -OVERFLOW_PX / 2,
+      offsetAt(threeQuartersIn, velocity = -ONE_SECOND_CYCLE_VELOCITY),
+      TOLERANCE_PX,
+      "half the overflow",
+    )
   }
 
   @Test
@@ -65,14 +71,22 @@ class RcMarqueeTimelineTest {
   /** The offset of a 100 px overflow at density 1 with a 500 ms delay. */
   private fun offsetAt(seconds: Float, velocity: Float): Float =
     androidXMarqueeOffset(
-      overflowDistance = 100f,
+      overflowDistance = OVERFLOW_PX,
       density = 1f,
       velocity = velocity,
-      initialDelayMillis = 500f,
+      initialDelayMillis = DELAY_MILLIS,
       timeSeconds = seconds,
     )
 
   private companion object {
+    const val OVERFLOW_PX = 100f
+    const val DELAY_MILLIS = 500f
+
+    /**
+     * The cycle starts one delay after first paint (see takesItsPhaseFromFirstPaintPlusOneDelay).
+     */
+    const val CYCLE_START_SECONDS = DELAY_MILLIS / 1000f
+
     /** 100 px/s over the 100 px overflow: a one-second cycle. */
     const val ONE_SECOND_CYCLE_VELOCITY = 100f
     const val TOLERANCE_PX = .001f
