@@ -19,8 +19,8 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   /// Every float as the last resolution left it, expressions' outputs included: AndroidX's
   /// `mFloatMap` after a paint, which `overrideFloat` compares a host's value against.
   private var heldFloats: [Int: Float] = [:]
-  /// What each float `DataMapLookup` last loaded, kept across resolutions as AndroidX's
-  /// `mFloatMap` keeps it, for `overrideFloat` to compare with.
+  /// AndroidX's `mFloatMap` at each float `DataMapLookup`'s output, for `overrideFloat`: what the
+  /// lookup last loaded while not overridden, else the host's last write.
   private var dataMapLookupFloats: [Int: Float] = [:]
   /// The longs a host has set by name, over the document's `LongConstant`s.
   private var longOverrides: [Int: Int64] = [:]
@@ -1497,7 +1497,11 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     let isComputed =
       floatOverrides[id] == nil && (computedFloatIDs.contains(id) || floats[id] == nil)
     let leavesComputedValue = isComputed && value == (dataMapLookupFloats[id] ?? heldFloats[id])
-    if !leavesComputedValue { storeFloat(id, value) }
+    guard !leavesComputedValue else { return }
+
+    storeFloat(id, value)
+    // AndroidX's `overrideFloat` puts the host's value in `mFloatMap`, where it stays after a clear.
+    if dataMapLookupFloats[id] != nil { dataMapLookupFloats[id] = value }
   }
 
   /// An integer write — `RcPlayerState.setInteger`, as AndroidX `RemoteComposeState.updateInteger`:
@@ -1962,7 +1966,8 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
       case NativeSwiftDataMapType.float:
         let loaded = values[entry.valueID] ?? floats[entry.valueID] ?? 0
         values[lookup.outputID] = loaded
-        dataMapLookupFloats[lookup.outputID] = loaded
+        // `updateFloat` leaves an overridden id alone (RemoteComposeState.java:294-306).
+        if floatOverrides[lookup.outputID] == nil { dataMapLookupFloats[lookup.outputID] = loaded }
       default:
         throw NativeSwiftCoreError.malformed(
           offset: lookup.offset, reason: "Unknown data-map type")

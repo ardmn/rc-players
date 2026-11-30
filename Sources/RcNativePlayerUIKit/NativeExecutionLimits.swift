@@ -324,10 +324,8 @@ struct NativeFrameBudget: Equatable, Sendable {
   }
 }
 
-/// The strings a frame charges once, looked up without hashing them: `==` is O(1) for copies of
-/// one string (`texts[id]` at every place), and only strings of equal UTF-8 length are compared.
-/// Separate copies of equal text compare in full, and a canonically equal string with other bytes
-/// (`é` against `e` + U+0301) is not found, so it is charged as a document's.
+/// Strings a frame charges once, found without hashing: `==` (O(1) for copies of one string) on
+/// equal UTF-8 lengths only, so `é` and `e` + U+0301 never match and separate copies read in full.
 struct NativeOnceChargedStrings: Equatable, Sendable {
   struct Position: Hashable, Sendable {
     let utf8Length: Int

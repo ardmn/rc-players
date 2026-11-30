@@ -19,8 +19,9 @@ import Testing
   static let longest = Limits.longestDocumentTextBytes
   static let placementWork = Limits.hostStringPlacementWork
 
-  /// A quarter of a 60 Hz frame: the most the text budget's bookkeeping may take of one.
-  static let textBudgetTimePerFrame = Duration.seconds(1) / 60 / 4
+  /// A display's refresh rate, and a quarter of its frame: the most the text budget may take.
+  static let displayFramesPerSecond = 60
+  static let textBudgetTimePerFrame = Duration.seconds(1) / displayFramesPerSecond / 4
 
   /// The places a host string shown by more of them than this exceeds the default frame work.
   static let placesPastTheFrameWork = Limits.default.maximumFrameWork / placementWork + 1

@@ -141,6 +141,23 @@ import Testing
     #expect(!written.contains(Lookup.outputName), "\(written)")
   }
 
+  /// After the host overrides a lookup's id and clears it, AndroidX's map holds the host's value
+  /// (`updateFloat` skips an overridden id), so a write of the lookup's value is the host's.
+  @Test func aHostWriteOfTheLookupsValueAfterAClearedOverrideIsTheHosts() throws {
+    typealias Lookup = Documents.FloatFromDataMap
+    let session = try NativeSwiftDocumentSession.open(data: Lookup.document())
+    let hostValue = Lookup.lookedUpValue + 1
+    _ = try session.snapshot(timeSeconds: 0)
+    try #require(session.setFloat(hostValue, for: Lookup.outputName))
+    _ = try session.snapshot(timeSeconds: 0)
+    try #require(session.clearNamedValue(Lookup.outputName))
+
+    try #require(session.setFloat(Lookup.lookedUpValue, for: Lookup.outputName))
+    let written = session.writtenNamedValues().map(\.name)
+
+    #expect(written.contains(Lookup.outputName), "\(written)")
+  }
+
   /// The same for an id a `TextLength` computes; a different value is the host's, as AndroidX marks
   /// it overridden.
   @Test func aHostWriteEqualToATextLengthLeavesItDriven() throws {
