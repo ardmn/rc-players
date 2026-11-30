@@ -9,12 +9,12 @@ import Testing
 @Suite struct NativeSwiftSharedValueParityTests {
   private static let repositoryRoot = URL(fileURLWithPath: #filePath)
     .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-  private static let kotlinPlayer =
+  private static let kotlinTextSizing =
     "rc-player/compose/src/commonMain/kotlin/ee/schimke/composeai/rcplayer/compose/"
-    + "RcComposePlayer.kt"
-  private static let kotlinState =
+    + "RcTextSizing.kt"
+  private static let kotlinLoopBudget =
     "rc-player/runtime/src/commonMain/kotlin/ee/schimke/composeai/rcplayer/runtime/"
-    + "RcPlayerState.kt"
+    + "RcLoopBudget.kt"
 
   /// The number literal of the Kotlin `const val name` declared in the file at `path`, read from
   /// that exact declaration (an `f` suffix and `_` separators dropped).
@@ -36,26 +36,26 @@ import Testing
   /// The same number; AndroidX spends it per paint, Swift per document, and Kotlin keeps each
   /// loop's last count: known divergences.
   @Test func theLoopBudgetMatchesTheKotlinPlayer() throws {
-    let kotlin = try Self.kotlinConstant("MAX_LOOP_OPERATIONS_PER_FRAME", in: Self.kotlinState)
+    let kotlin = try Self.kotlinConstant("MAX_LOOP_OPERATIONS_PER_FRAME", in: Self.kotlinLoopBudget)
     #expect(kotlin == Double(NativeSwiftDocumentDecoder.maximumLoopOperationsPerDocument))
   }
 
   @Test func theTextSizeBoundsMatchTheKotlinPlayer() throws {
-    let unset = try Self.kotlinConstant("RC_DEFAULT_TEXT_SIZE_PX", in: Self.kotlinPlayer)
+    let unset = try Self.kotlinConstant("RC_DEFAULT_TEXT_SIZE_PX", in: Self.kotlinTextSizing)
     #expect(unset == Double(NativeSwiftTextSnapshot.androidDefaultSize))
-    let largest = try Self.kotlinConstant("RC_MAX_TEXT_SIZE_PX", in: Self.kotlinPlayer)
+    let largest = try Self.kotlinConstant("RC_MAX_TEXT_SIZE_PX", in: Self.kotlinTextSizing)
     #expect(largest == Double(NativeSwiftTextSnapshot.maximumSize))
   }
 
   @Test func theAutosizeDefaultsMatchTheKotlinPlayer() throws {
-    let minimum = try Self.kotlinConstant("RC_AUTOSIZE_DEFAULT_MIN_PX", in: Self.kotlinPlayer)
+    let minimum = try Self.kotlinConstant("RC_AUTOSIZE_DEFAULT_MIN_PX", in: Self.kotlinTextSizing)
     #expect(minimum == Double(NativeSwiftTextAutosize.defaultMinimumFontSize))
-    let maximum = try Self.kotlinConstant("RC_AUTOSIZE_DEFAULT_MAX_PX", in: Self.kotlinPlayer)
+    let maximum = try Self.kotlinConstant("RC_AUTOSIZE_DEFAULT_MAX_PX", in: Self.kotlinTextSizing)
     #expect(maximum == Double(NativeSwiftTextAutosize.defaultMaximumFontSize))
   }
 
   @Test func theNormalWeightMatchesTheKotlinPlayer() throws {
-    let kotlin = try Self.kotlinConstant("RC_NORMAL_TEXT_WEIGHT", in: Self.kotlinPlayer)
+    let kotlin = try Self.kotlinConstant("RC_NORMAL_TEXT_WEIGHT", in: Self.kotlinTextSizing)
     #expect(kotlin == Double(NativeSwiftTextSnapshot.normalWeight))
   }
 }
