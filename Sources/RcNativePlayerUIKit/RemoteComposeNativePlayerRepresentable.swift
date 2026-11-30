@@ -11,6 +11,8 @@
     public var background: RemoteComposeNativePlayerBackground
     public var compatibilityPolicy: RemoteComposeNativePlayerCompatibilityPolicy
     public var androidCompatibility: RemoteComposeNativePlayerAndroidCompatibility
+    public var contentSizing: RemoteComposeNativePlayerContentSizing
+    public var fontCompatibility: RemoteComposeAppleFontCompatibility
     public var resourceLimits: RemoteComposeNativeResourceLimits
     public var executionLimits: RemoteComposeNativeExecutionLimits
     public var customComponents: RemoteComposeNativeCustomComponentRegistry?
@@ -24,6 +26,8 @@
       background: RemoteComposeNativePlayerBackground = .opaque,
       compatibilityPolicy: RemoteComposeNativePlayerCompatibilityPolicy = .compatible,
       androidCompatibility: RemoteComposeNativePlayerAndroidCompatibility = .disabled,
+      contentSizing: RemoteComposeNativePlayerContentSizing = .fitDocument,
+      fontCompatibility: RemoteComposeAppleFontCompatibility = .standard,
       resourceLimits: RemoteComposeNativeResourceLimits = .default,
       executionLimits: RemoteComposeNativeExecutionLimits = .default,
       customComponents: RemoteComposeNativeCustomComponentRegistry? = nil,
@@ -37,6 +41,8 @@
       self.background = background
       self.compatibilityPolicy = compatibilityPolicy
       self.androidCompatibility = androidCompatibility
+      self.contentSizing = contentSizing
+      self.fontCompatibility = fontCompatibility
       self.resourceLimits = resourceLimits
       self.executionLimits = executionLimits
       self.customComponents = customComponents
@@ -50,6 +56,8 @@
       RemoteComposeNativePlayerView(
         data: data, background: background, compatibilityPolicy: compatibilityPolicy,
         androidCompatibility: androidCompatibility,
+        contentSizing: contentSizing,
+        fontCompatibility: fontCompatibility,
         resourceLimits: resourceLimits, executionLimits: executionLimits,
         customComponents: customComponents ?? .init(),
         resourceResolver: resourceResolver,
@@ -64,11 +72,26 @@
       view.onDiagnostics = onDiagnostics
       view.compatibilityPolicy = compatibilityPolicy
       view.androidCompatibility = androidCompatibility
+      view.contentSizing = contentSizing
+      view.fontCompatibility = fontCompatibility
       view.configureResources(limits: resourceLimits, resolver: resourceResolver)
       view.configureDownloadableFonts(resolver: downloadableFontResolver)
       view.configureExecutionLimits(executionLimits)
       if let customComponents { view.configureCustomComponents(customComponents) }
       view.load(data)
+    }
+
+    @available(iOS 16.0, tvOS 16.0, visionOS 1.0, *)
+    public func sizeThatFits(
+      _ proposal: ProposedViewSize,
+      uiView: RemoteComposeNativePlayerView,
+      context: Context
+    ) -> CGSize? {
+      guard contentSizing == .wrapContent else { return nil }
+      let measured = uiView.sizeThatFits(
+        CGSize(width: proposal.width ?? 0, height: proposal.height ?? 0))
+      guard measured.width > 0, measured.height > 0 else { return nil }
+      return measured
     }
   }
 #endif
