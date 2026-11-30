@@ -6,12 +6,12 @@ struct DifferentialStepContext {
   /// The native controller's answer; nil for a step that is not a host write.
   let swiftAccepted: Bool?
   /// The index of the variable the step writes; nil when it writes none.
-  let targetVariable: Int?
+  let targetVariableIndex: Int?
   let newlyDiffering: [Int]
   let before: DifferentialValues
   let after: DifferentialValues
-  /// Whether the target's last host write was stored by the Kotlin controller and refused here.
-  let targetLastWriteRefusedHere: Bool
+  /// Whether the target's last host write was stored by the Kotlin controller and refused natively.
+  let targetLastWriteNativeRefusedKotlinStored: Bool
   let fixture: DifferentialFixture
 
   /// The seed, the steps up to this one, both answers and the variables that newly differ.
@@ -22,7 +22,7 @@ struct DifferentialStepContext {
       steps up to it:
       \(steps.joined(separator: "\n"))
       answer: Kotlin \(spelled(step.accepted)), Swift \(spelled(swiftAccepted))
-      \(after.describe(fixture, variables: newlyDiffering))
+      \(after.describe(fixture, variableIndices: newlyDiffering))
       """
   }
 
@@ -48,40 +48,52 @@ enum DifferentialRule: String, CaseIterable, CustomStringConvertible {
   var description: String { rawValue }
 
   func explains(_ context: DifferentialStepContext) -> Bool {
-    guard let target = context.targetVariable,
+    guard let target = context.targetVariableIndex,
       context.newlyDiffering.allSatisfy({ $0 == target })
     else { return false }
 
-    let kotlinValue = context.after.kotlinValues[target]
-    let swiftUnchanged = context.after.swiftValues[target] == context.before.swiftValues[target]
-    let refusedHereStoredOnKotlin =
-      context.step.accepted == true && context.swiftAccepted == false
+    let kotlinSpelling = context.after.kotlinValues[target]
     switch (self, context.step.op) {
     case (.nativeRefusesNonFiniteFloat, .setFloat(_, let float)):
-      return !float.isFinite && refusedHereStoredOnKotlin
-        && (context.newlyDiffering.isEmpty
-          || (kotlinValue == DifferentialSpelling.float(float) && swiftUnchanged))
+      return !float.isFinite
+        && refusalExplains(context, target, kotlinShows: DifferentialSpelling.float(float))
     case (.nativeRefusesOverLongString, .setString(_, let index)):
       let overLong =
         context.fixture.strings[index].utf8.count > NativeSwiftDocumentDecoder.maximumStringBytes
-      return overLong && refusedHereStoredOnKotlin
-        && (context.newlyDiffering.isEmpty
-          || (kotlinValue == DifferentialSpelling.string(index: index) && swiftUnchanged))
+      return overLong
+        && refusalExplains(context, target, kotlinShows: DifferentialSpelling.string(index: index))
     case (.nativeSkipsAnEqualWriteAfterARefusal, .setFloat(_, let float)):
-      return equalWriteSkipped(context, swiftUnchanged: swiftUnchanged)
-        && kotlinValue == DifferentialSpelling.float(float)
+      return equalWriteSkipped(context, target)
+        && kotlinSpelling == DifferentialSpelling.float(float)
     case (.nativeSkipsAnEqualWriteAfterARefusal, .setString(_, let index)):
-      return equalWriteSkipped(context, swiftUnchanged: swiftUnchanged)
-        && kotlinValue == DifferentialSpelling.string(index: index)
+      return equalWriteSkipped(context, target)
+        && kotlinSpelling == DifferentialSpelling.string(index: index)
     default:
       return false
     }
   }
 
+  /// Kotlin stored a write the native side refused: either nothing differs yet, or Kotlin shows
+  /// the written value while the native value did not move.
+  private func refusalExplains(
+    _ context: DifferentialStepContext, _ target: Int, kotlinShows written: String
+  ) -> Bool {
+    let nativeRefusedKotlinStored = context.step.accepted == true && context.swiftAccepted == false
+    let kotlinShowsWrittenValue =
+      context.after.kotlinValues[target] == written && swiftUnchanged(context, target)
+    return nativeRefusedKotlinStored
+      && (context.newlyDiffering.isEmpty || kotlinShowsWrittenValue)
+  }
+
   /// Both controllers accepted a write to a target whose last write only Kotlin stored, and the
   /// native value did not move.
-  private func equalWriteSkipped(_ context: DifferentialStepContext, swiftUnchanged: Bool) -> Bool {
-    context.targetLastWriteRefusedHere && context.step.accepted == true
-      && context.swiftAccepted == true && !context.newlyDiffering.isEmpty && swiftUnchanged
+  private func equalWriteSkipped(_ context: DifferentialStepContext, _ target: Int) -> Bool {
+    let bothAccepted = context.step.accepted == true && context.swiftAccepted == true
+    return context.targetLastWriteNativeRefusedKotlinStored && bothAccepted
+      && !context.newlyDiffering.isEmpty && swiftUnchanged(context, target)
+  }
+
+  private func swiftUnchanged(_ context: DifferentialStepContext, _ target: Int) -> Bool {
+    context.after.swiftValues[target] == context.before.swiftValues[target]
   }
 }

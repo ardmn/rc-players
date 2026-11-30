@@ -13,6 +13,10 @@ import ee.schimke.composeai.rcplayer.protocol.RcIntegerConstant
 import ee.schimke.composeai.rcplayer.protocol.RcIntegerExpression
 import ee.schimke.composeai.rcplayer.protocol.RcLayoutContent
 import ee.schimke.composeai.rcplayer.protocol.RcNamedVariable
+import ee.schimke.composeai.rcplayer.protocol.RcNamedVariable.Companion.COLOR_TYPE
+import ee.schimke.composeai.rcplayer.protocol.RcNamedVariable.Companion.FLOAT_TYPE
+import ee.schimke.composeai.rcplayer.protocol.RcNamedVariable.Companion.INT_TYPE
+import ee.schimke.composeai.rcplayer.protocol.RcNamedVariable.Companion.STRING_TYPE
 import ee.schimke.composeai.rcplayer.protocol.RcNoArg
 import ee.schimke.composeai.rcplayer.protocol.RcOpcodes
 import ee.schimke.composeai.rcplayer.protocol.RcOperation
@@ -37,18 +41,37 @@ internal class DifferentialVariable(
   companion object {
     fun of(name: String, declaration: RcOperation): DifferentialVariable =
       when (declaration) {
-        is RcIntegerConstant -> DifferentialVariable(name, declaration.id, INT, declaration)
-        is RcFloatConstant -> DifferentialVariable(name, declaration.id, FLOAT, declaration)
-        is RcTextData -> DifferentialVariable(name, declaration.id, STRING, declaration)
-        is RcColorConstant -> DifferentialVariable(name, declaration.id, COLOR, declaration)
+        is RcIntegerConstant -> DifferentialVariable(name, declaration.id, INT_TYPE, declaration)
+        is RcFloatConstant -> DifferentialVariable(name, declaration.id, FLOAT_TYPE, declaration)
+        is RcTextData -> DifferentialVariable(name, declaration.id, STRING_TYPE, declaration)
+        is RcColorConstant -> DifferentialVariable(name, declaration.id, COLOR_TYPE, declaration)
         else -> error("No named-variable type for $declaration")
       }
-
-    private const val INT = RcNamedVariable.INT_TYPE
-    private const val FLOAT = RcNamedVariable.FLOAT_TYPE
-    private const val STRING = RcNamedVariable.STRING_TYPE
-    private const val COLOR = RcNamedVariable.COLOR_TYPE
   }
+}
+
+/**
+ * The names the document declares and a host writes. `count` is declared both bare and under
+ * [USER], so a host's `count` reaches `USER:count` and only a click the bare one.
+ */
+internal object DifferentialNames {
+  /** The namespace a host name resolves into first when the document declares it there. */
+  const val USER = "USER:"
+
+  const val COUNT = "count"
+  const val FLAG = "flag"
+  const val STEPS = "steps"
+  const val LEVEL = "level"
+  const val RATIO = "ratio"
+  const val TITLE = "title"
+  const val LABEL = "label"
+  const val ACCENT = "accent"
+  const val TINT = "tint"
+
+  /** A name no variable answers to, bare or under [USER]. */
+  const val MISSING = "missing"
+
+  fun user(name: String): String = "$USER$name"
 }
 
 /**
@@ -95,72 +118,103 @@ internal object DifferentialDocument {
   private const val LEVEL_PLUS_ONE_ID = 200
   private const val COUNT_PLUS_ONE_ID = 201
 
-  /**
-   * Every host-writable type, under `USER:` and bare, at arbitrary distinct initial values. `count`
-   * is declared both ways, so a host's `count` reaches `USER:count` and only a click the bare one.
-   */
+  // Arbitrary initial values, each different from what any click writes to that variable.
+  private const val INITIAL_USER_COUNT = 3
+  private const val INITIAL_COUNT = 100
+  private const val INITIAL_STEPS = 7
+  private const val INITIAL_LEVEL = 0.5f
+  private const val INITIAL_RATIO = 1.25f
+
+  /** Opaque, with distinct channels. */
+  const val INITIAL_ACCENT_ARGB = 0xFF112233.toInt()
+
+  /** Opaque green. */
+  const val INITIAL_TINT_ARGB = 0xFF00FF00.toInt()
+
+  /** Red at half alpha, so a write that drops the alpha shows. */
+  const val HALF_ALPHA_RED_ARGB = 0x80FF0000.toInt()
+
   val VARIABLES =
     listOf(
-      DifferentialVariable.of("USER:count", RcIntegerConstant(USER_COUNT_ID, value = 3)),
-      DifferentialVariable.of("count", RcIntegerConstant(COUNT_ID, value = 100)),
-      DifferentialVariable.of("USER:flag", RcIntegerConstant(USER_FLAG_ID, value = 0)),
-      DifferentialVariable.of("steps", RcIntegerConstant(STEPS_ID, value = 7)),
-      DifferentialVariable.of("USER:level", RcFloatConstant(USER_LEVEL_ID, value = literal(0.5f))),
-      DifferentialVariable.of("ratio", RcFloatConstant(RATIO_ID, value = literal(1.25f))),
-      DifferentialVariable.of("USER:title", RcTextData(USER_TITLE_ID, DifferentialStrings.HELLO)),
-      DifferentialVariable.of("label", RcTextData(LABEL_ID, DifferentialStrings.PLAIN)),
-      DifferentialVariable.of(
-        "USER:accent",
-        RcColorConstant(USER_ACCENT_ID, argb = 0xFF112233.toInt()),
+      integer(DifferentialNames.user(DifferentialNames.COUNT), USER_COUNT_ID, INITIAL_USER_COUNT),
+      integer(DifferentialNames.COUNT, COUNT_ID, INITIAL_COUNT),
+      integer(DifferentialNames.user(DifferentialNames.FLAG), USER_FLAG_ID, FLAG_OFF),
+      integer(DifferentialNames.STEPS, STEPS_ID, INITIAL_STEPS),
+      float(DifferentialNames.user(DifferentialNames.LEVEL), USER_LEVEL_ID, INITIAL_LEVEL),
+      float(DifferentialNames.RATIO, RATIO_ID, INITIAL_RATIO),
+      text(
+        DifferentialNames.user(DifferentialNames.TITLE),
+        USER_TITLE_ID,
+        DifferentialStrings.HELLO,
       ),
-      DifferentialVariable.of("tint", RcColorConstant(TINT_ID, argb = 0xFF00FF00.toInt())),
+      text(DifferentialNames.LABEL, LABEL_ID, DifferentialStrings.PLAIN),
+      color(DifferentialNames.user(DifferentialNames.ACCENT), USER_ACCENT_ID, INITIAL_ACCENT_ARGB),
+      color(DifferentialNames.TINT, TINT_ID, INITIAL_TINT_ARGB),
     )
 
-  // Clickable components, each named for the one write a click on it performs.
-  const val INT_9_ON_USER_COUNT = 1001
-  const val FLOAT_2_5_ON_USER_COUNT = 1002
-  const val FLOAT_9_75_ON_USER_COUNT = 1003
-  const val FLOAT_0_25_ON_USER_LEVEL = 1004
-  const val LEVEL_PLUS_ONE_ON_USER_LEVEL = 1005
-  const val COUNT_PLUS_ONE_ON_USER_COUNT = 1006
-  const val TEXT_FROM_DOCUMENT_ON_USER_TITLE = 1007
-  const val INT_42_ON_COUNT = 1008
-  const val INT_1_ON_USER_FLAG = 1009
-  const val MINUS_ZERO_ON_RATIO = 1010
-  const val INT_2_ON_USER_COUNT = 1011
-  const val TEXT_EMPTY_ON_LABEL = 1012
-  const val INT_4_ON_RATIO = 1013
-  const val FLOAT_7_5_ON_STEPS = 1014
-  const val INT_7_ON_STEPS = 1015
-  const val INT_0_ON_USER_FLAG = 1016
+  // What the clicks write. A fraction onto an integer and an integer onto a float cross the two
+  // views a variable keeps.
+  const val USER_COUNT_INTEGER = 9
+  const val USER_COUNT_FRACTION = 2.5f
+  const val USER_COUNT_LARGER_FRACTION = 9.75f
 
-  /** What a click on each component writes. Floats onto integers and back cross the two views. */
+  /** The integer view [USER_COUNT_FRACTION] leaves, which AndroidX truncates to. */
+  const val USER_COUNT_FRACTION_INTEGER_VIEW = 2
+  const val USER_LEVEL_VALUE = 0.25f
+  const val COUNT_INTEGER = 42
+  const val FLAG_ON = 1
+  const val FLAG_OFF = 0
+  const val RATIO_MINUS_ZERO = -0f
+  const val RATIO_INTEGER = 4
+  const val STEPS_FRACTION = 7.5f
+  const val STEPS_INTEGER = 7
+  private const val EXPRESSION_INCREMENT = 1
+
+  // Clickable components, each named for the one write a click on it performs.
+  const val SET_USER_COUNT_INTEGER = 1001
+  const val SET_USER_COUNT_FRACTION = 1002
+  const val SET_USER_COUNT_LARGER_FRACTION = 1003
+  const val SET_USER_LEVEL = 1004
+  const val ADD_ONE_TO_USER_LEVEL = 1005
+  const val ADD_ONE_TO_USER_COUNT = 1006
+  const val SET_USER_TITLE_FROM_DOCUMENT = 1007
+  const val SET_COUNT_INTEGER = 1008
+  const val SET_USER_FLAG_ON = 1009
+  const val SET_RATIO_MINUS_ZERO = 1010
+  const val SET_USER_COUNT_FRACTION_INTEGER_VIEW = 1011
+  const val SET_LABEL_EMPTY = 1012
+  const val SET_RATIO_INTEGER = 1013
+  const val SET_STEPS_FRACTION = 1014
+  const val SET_STEPS_INTEGER = 1015
+  const val SET_USER_FLAG_OFF = 1016
+
   val CLICKS: Map<Int, RcOperation> =
     linkedMapOf(
-      INT_9_ON_USER_COUNT to RcValueIntegerChangeAction(USER_COUNT_ID, 9),
-      FLOAT_2_5_ON_USER_COUNT to RcValueFloatChangeAction(USER_COUNT_ID, literal(2.5f)),
-      FLOAT_9_75_ON_USER_COUNT to RcValueFloatChangeAction(USER_COUNT_ID, literal(9.75f)),
-      FLOAT_0_25_ON_USER_LEVEL to RcValueFloatChangeAction(USER_LEVEL_ID, literal(0.25f)),
-      LEVEL_PLUS_ONE_ON_USER_LEVEL to
-        RcValueFloatExpressionChangeAction(USER_LEVEL_ID, LEVEL_PLUS_ONE_ID),
-      COUNT_PLUS_ONE_ON_USER_COUNT to
+      SET_USER_COUNT_INTEGER to RcValueIntegerChangeAction(USER_COUNT_ID, USER_COUNT_INTEGER),
+      SET_USER_COUNT_FRACTION to
+        RcValueFloatChangeAction(USER_COUNT_ID, literal(USER_COUNT_FRACTION)),
+      SET_USER_COUNT_LARGER_FRACTION to
+        RcValueFloatChangeAction(USER_COUNT_ID, literal(USER_COUNT_LARGER_FRACTION)),
+      SET_USER_LEVEL to RcValueFloatChangeAction(USER_LEVEL_ID, literal(USER_LEVEL_VALUE)),
+      ADD_ONE_TO_USER_LEVEL to RcValueFloatExpressionChangeAction(USER_LEVEL_ID, LEVEL_PLUS_ONE_ID),
+      ADD_ONE_TO_USER_COUNT to
         RcValueIntegerExpressionChangeAction(USER_COUNT_ID.toLong(), COUNT_PLUS_ONE_ID.toLong()),
-      TEXT_FROM_DOCUMENT_ON_USER_TITLE to
+      SET_USER_TITLE_FROM_DOCUMENT to
         RcValueStringChangeAction(USER_TITLE_ID, TEXT_FROM_DOCUMENT_ID),
-      INT_42_ON_COUNT to RcValueIntegerChangeAction(COUNT_ID, 42),
-      INT_1_ON_USER_FLAG to RcValueIntegerChangeAction(USER_FLAG_ID, 1),
-      MINUS_ZERO_ON_RATIO to RcValueFloatChangeAction(RATIO_ID, literal(-0f)),
-      // The integer that a float write of 2.5 leaves behind.
-      INT_2_ON_USER_COUNT to RcValueIntegerChangeAction(USER_COUNT_ID, 2),
-      TEXT_EMPTY_ON_LABEL to RcValueStringChangeAction(LABEL_ID, TEXT_EMPTY_ID),
-      INT_4_ON_RATIO to RcValueIntegerChangeAction(RATIO_ID, 4),
-      FLOAT_7_5_ON_STEPS to RcValueFloatChangeAction(STEPS_ID, literal(7.5f)),
-      INT_7_ON_STEPS to RcValueIntegerChangeAction(STEPS_ID, 7),
-      INT_0_ON_USER_FLAG to RcValueIntegerChangeAction(USER_FLAG_ID, 0),
+      SET_COUNT_INTEGER to RcValueIntegerChangeAction(COUNT_ID, COUNT_INTEGER),
+      SET_USER_FLAG_ON to RcValueIntegerChangeAction(USER_FLAG_ID, FLAG_ON),
+      SET_RATIO_MINUS_ZERO to RcValueFloatChangeAction(RATIO_ID, literal(RATIO_MINUS_ZERO)),
+      SET_USER_COUNT_FRACTION_INTEGER_VIEW to
+        RcValueIntegerChangeAction(USER_COUNT_ID, USER_COUNT_FRACTION_INTEGER_VIEW),
+      SET_LABEL_EMPTY to RcValueStringChangeAction(LABEL_ID, TEXT_EMPTY_ID),
+      SET_RATIO_INTEGER to RcValueIntegerChangeAction(RATIO_ID, RATIO_INTEGER),
+      SET_STEPS_FRACTION to RcValueFloatChangeAction(STEPS_ID, literal(STEPS_FRACTION)),
+      SET_STEPS_INTEGER to RcValueIntegerChangeAction(STEPS_ID, STEPS_INTEGER),
+      SET_USER_FLAG_OFF to RcValueIntegerChangeAction(USER_FLAG_ID, FLAG_OFF),
     )
 
   /** The index into [VARIABLES] of the variable a click on [component] writes. */
-  fun clickTarget(component: Int): Int {
+  fun variableIndexWrittenBy(component: Int): Int {
     val targetId =
       when (val action = CLICKS.getValue(component)) {
         is RcValueIntegerChangeAction -> action.targetValueId
@@ -182,19 +236,25 @@ internal object DifferentialDocument {
         RcTextData(TEXT_EMPTY_ID, DifferentialStrings.EMPTY),
         RcFloatExpression(
           LEVEL_PLUS_ONE_ID,
-          listOf(reference(USER_LEVEL_ID), literal(1f), operator(FLOAT_ADD)),
+          listOf(
+            reference(USER_LEVEL_ID),
+            literal(EXPRESSION_INCREMENT.toFloat()),
+            operator(FLOAT_ADD),
+          ),
           animation = null,
         ),
         RcIntegerExpression(
           COUNT_PLUS_ONE_ID,
           COUNT_PLUS_ONE_REFERENCES,
-          listOf(USER_COUNT_ID, 1, RcIntegerExpression.ADD),
+          listOf(USER_COUNT_ID, EXPRESSION_INCREMENT, RcIntegerExpression.ADD),
         ),
       )
     val names = VARIABLES.map { RcNamedVariable(it.variableId, it.wireType, it.name) }
     val boxes = CLICKS.flatMap { (component, action) -> clickableBox(component, action) }
+    val header =
+      RcHeader(VERSION, legacyWidth = DOCUMENT_SIDE, legacyHeight = DOCUMENT_SIDE, modern = false)
     return RcDocument(
-      RcHeader(RcVersion(1, 1, 0), legacyWidth = SIZE, legacyHeight = SIZE, modern = false),
+      header,
       VARIABLES.map { it.declaration } +
         expressions +
         names +
@@ -221,11 +281,23 @@ internal object DifferentialDocument {
       CONTAINER_END,
     )
 
+  private fun integer(name: String, id: Int, initial: Int) =
+    DifferentialVariable.of(name, RcIntegerConstant(id, initial))
+
+  private fun float(name: String, id: Int, initial: Float) =
+    DifferentialVariable.of(name, RcFloatConstant(id, literal(initial)))
+
+  private fun text(name: String, id: Int, initial: String) =
+    DifferentialVariable.of(name, RcTextData(id, initial))
+
+  private fun color(name: String, id: Int, initialArgb: Int) =
+    DifferentialVariable.of(name, RcColorConstant(id, initialArgb))
+
   private fun literal(value: Float) = RcFloatWord.literal(value)
 
-  /** A float word that reads the variable at [id]: a NaN carrying the id. */
-  private fun reference(id: Int) =
-    RcFloatWord(Float.NaN.toRawBits() or id).also { check(it.referencedId == id) }
+  /** A float word that reads the variable at [variableId]: a NaN carrying the id. */
+  private fun reference(variableId: Int) =
+    RcFloatWord(Float.NaN.toRawBits() or variableId).also { check(it.referencedId == variableId) }
 
   private fun operator(code: Int) = RcFloatExpressionEvaluator.operatorWord(code)
 
@@ -246,7 +318,10 @@ internal object DifferentialDocument {
 
   /** A clickable box's content is its component id plus this, clear of every other id. */
   private const val CONTENT_ID_OFFSET = 1000
-  private const val SIZE = 100
+
+  /** The legacy header the document is written with: version 1.1.0, a square of any size. */
+  private val VERSION = RcVersion(1, 1, 0)
+  private const val DOCUMENT_SIDE = 100
 
   /** AndroidX `BoxLayout.START`, and no animation id. */
   private const val START = 1

@@ -47,7 +47,7 @@ final class NativeDifferentialPlayer {
   }
 
   /// The index of the variable a step writes; nil for a reopen, a frame or an undeclared name.
-  func targetVariable(of op: DifferentialOp) -> Int? {
+  func targetVariableIndex(of op: DifferentialOp) -> Int? {
     switch op {
     case .setFloat(let name, _), .setInteger(let name, _), .setBoolean(let name, _),
       .setString(let name, _), .setColor(let name, _):
@@ -55,7 +55,7 @@ final class NativeDifferentialPlayer {
         fixture.variables.firstIndex { $0.name == declared }
       }
     case .click(let component):
-      fixture.clicks[component]?.targetVariable
+      fixture.clicks[component]?.targetVariableIndex
     case .reopen, .frame:
       nil
     }
@@ -116,13 +116,13 @@ enum DifferentialSpelling {
   static let nan = "nan"
   static let stringIndexPrefix = "#"
   static let unknownStringPrefix = "?"
-  private static let hex = 16
+  private static let hexRadix = 16
 
   /// Its bits in hex, `nan` for any NaN.
   static func float(_ float: Float?) -> String {
     guard let float else { return none }
 
-    return float.isNaN ? nan : String(float.bitPattern, radix: hex)
+    return float.isNaN ? nan : String(float.bitPattern, radix: hexRadix)
   }
 
   static func integer(_ integer: Int?, floatView: Float?) -> String {
@@ -140,5 +140,5 @@ enum DifferentialSpelling {
       ?? "\(unknownStringPrefix)\(text)"
   }
 
-  static func color(_ argb: UInt32) -> String { String(argb, radix: hex) }
+  static func color(_ argb: UInt32) -> String { String(argb, radix: hexRadix) }
 }

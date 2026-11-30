@@ -1,5 +1,15 @@
 package ee.schimke.composeai.rcplayer.compose
 
+import ee.schimke.composeai.rcplayer.compose.DifferentialDocument.COUNT_INTEGER
+import ee.schimke.composeai.rcplayer.compose.DifferentialDocument.HALF_ALPHA_RED_ARGB
+import ee.schimke.composeai.rcplayer.compose.DifferentialDocument.INITIAL_ACCENT_ARGB
+import ee.schimke.composeai.rcplayer.compose.DifferentialDocument.INITIAL_TINT_ARGB
+import ee.schimke.composeai.rcplayer.compose.DifferentialDocument.STEPS_INTEGER
+import ee.schimke.composeai.rcplayer.compose.DifferentialDocument.USER_COUNT_FRACTION
+import ee.schimke.composeai.rcplayer.compose.DifferentialDocument.USER_COUNT_FRACTION_INTEGER_VIEW
+import ee.schimke.composeai.rcplayer.compose.DifferentialDocument.USER_COUNT_INTEGER
+import ee.schimke.composeai.rcplayer.compose.DifferentialDocument.USER_COUNT_LARGER_FRACTION
+import ee.schimke.composeai.rcplayer.compose.DifferentialDocument.USER_LEVEL_VALUE
 import ee.schimke.composeai.rcplayer.compose.DifferentialOp.Click
 import ee.schimke.composeai.rcplayer.compose.DifferentialOp.Frame
 import ee.schimke.composeai.rcplayer.compose.DifferentialOp.HostWrite
@@ -53,8 +63,8 @@ internal object DifferentialGenerator {
       -0f,
       1f,
       0.5f,
-      2.5f,
-      9.75f,
+      USER_COUNT_FRACTION,
+      USER_COUNT_LARGER_FRACTION,
       -1.5f,
       7f,
       1e30f,
@@ -64,23 +74,44 @@ internal object DifferentialGenerator {
       FIRST_FLOAT_PAST_INT_MAX,
     )
 
-  /** Common values, several of them what a click writes, entered again so equal writes happen. */
-  private val CLICK_FLOATS = listOf(0f, 1f, 2.5f, 9.75f, 0.25f, 3f, -0f)
+  /** Common values and what clicks write, entered again so equal writes happen. */
+  private val CLICK_FLOATS =
+    listOf(0f, 1f, USER_COUNT_FRACTION, USER_COUNT_LARGER_FRACTION, USER_LEVEL_VALUE, 3f, -0f)
 
   /** Entered once against many finite ones, because the native player refuses them. */
   private val NON_FINITE_FLOATS = listOf(Float.NaN, Float.POSITIVE_INFINITY)
 
   private val EDGE_FLOATS = FINITE_EDGE_FLOATS + CLICK_FLOATS + NON_FINITE_FLOATS
-  private val EDGE_INTEGERS = listOf(0, 1, -1, 2, 3, 7, 9, 42, Int.MAX_VALUE, Int.MIN_VALUE)
+  /** Small values, what clicks write, and the extremes. */
+  private val EDGE_INTEGERS =
+    listOf(
+      0,
+      1,
+      -1,
+      USER_COUNT_FRACTION_INTEGER_VIEW,
+      3,
+      STEPS_INTEGER,
+      USER_COUNT_INTEGER,
+      COUNT_INTEGER,
+      Int.MAX_VALUE,
+      Int.MIN_VALUE,
+    )
+
+  /** Transparent, opaque white (all bits set), and the document's own colours. */
   private val EDGE_COLORS =
-    listOf(0, -1, 0xFF112233.toInt(), 0x80FF0000.toInt(), 0xFF00FF00.toInt())
+    listOf(0, -1, INITIAL_ACCENT_ARGB, HALF_ALPHA_RED_ARGB, INITIAL_TINT_ARGB)
+
+  // Sets for membership; `equals` keeps -0 apart from 0 and every NaN together.
+  private val EDGE_FLOAT_SET = EDGE_FLOATS.toSet()
+  private val EDGE_INTEGER_SET = EDGE_INTEGERS.toSet()
+  private val EDGE_COLOR_SET = EDGE_COLORS.toSet()
 
   private val CLICK_COMPONENTS = DifferentialDocument.CLICKS.keys.toList()
 
   /** Every candidate seed's ops, before [keepNewCoverage] picks among them. */
-  fun candidates(): List<DifferentialSeedOps> =
+  fun candidates(): List<DifferentialOpSequence> =
     (FIRST_SEED until FIRST_SEED + CANDIDATE_SEQUENCES).map { seed ->
-      DifferentialSeedOps(seed, generate(SplitMix64(seed)))
+      DifferentialOpSequence(seed, generate(SplitMix64(seed)))
     }
 
   /**
@@ -88,11 +119,11 @@ internal object DifferentialGenerator {
    * same reach as all of them, in about 70% of the steps.
    */
   fun keepNewCoverage(
-    candidates: List<DifferentialSeedOps>,
-    targetOf: (String) -> Int?,
-  ): List<DifferentialSeedOps> {
+    candidates: List<DifferentialOpSequence>,
+    variableIndexOf: (String) -> Int?,
+  ): List<DifferentialOpSequence> {
     val reached = mutableSetOf<DifferentialReach>()
-    return candidates.filter { reached.addAll(DifferentialReach.of(it.ops, targetOf)) }
+    return candidates.filter { reached.addAll(DifferentialReach.of(it.ops, variableIndexOf)) }
   }
 
   /**
@@ -101,9 +132,9 @@ internal object DifferentialGenerator {
    */
   fun edgeValueOf(op: DifferentialOp): Any? =
     when (op) {
-      is SetFloat -> op.hostValue.takeIf { it in EDGE_FLOATS }
-      is SetInteger -> op.hostValue.takeIf { it in EDGE_INTEGERS }
-      is SetColor -> op.hostValue.takeIf { it in EDGE_COLORS }
+      is SetFloat -> op.hostValue.takeIf { it in EDGE_FLOAT_SET }
+      is SetInteger -> op.hostValue.takeIf { it in EDGE_INTEGER_SET }
+      is SetColor -> op.hostValue.takeIf { it in EDGE_COLOR_SET }
       is SetBoolean,
       is SetString -> op.hostValue
       is Click,
@@ -177,11 +208,12 @@ internal sealed interface DifferentialReach {
   data class Clicked(val component: Int) : DifferentialReach
 
   /**
-   * A step on [target] after [previousKind] on it, whether it repeats the last host write to it,
-   * and its [edgeValue], so every edge value reaches every variable after every kind of step.
+   * A step on the variable at [variableIndex] after [previousKind] on it, whether it repeats the
+   * last host write to it, and its [edgeValue], so every edge value reaches every variable after
+   * every kind of step.
    */
-  data class OnTarget(
-    val target: Int,
+  data class OnVariable(
+    val variableIndex: Int,
     val previousKind: DifferentialStepKind?,
     val kind: DifferentialStepKind,
     val repeatsLastWrite: Boolean,
@@ -189,50 +221,51 @@ internal sealed interface DifferentialReach {
   ) : DifferentialReach
 
   /**
-   * A step that targets no variable (reopen, frame, undeclared name) after [previousKind] on one.
+   * A step that writes no variable (reopen, frame, undeclared name) after [previousKind] on one.
    */
-  data class Beside(
-    val target: Int,
+  data class UntargetedStep(
+    val variableIndex: Int,
     val previousKind: DifferentialStepKind,
     val kind: DifferentialStepKind,
   ) : DifferentialReach
 
   companion object {
-    /** Linear in the steps, times the variables a step that targets none passes. */
-    fun of(ops: List<DifferentialOp>, targetOf: (String) -> Int?): Set<DifferentialReach> {
+    /** Linear in the steps, times the variables a step that writes none passes. */
+    fun of(ops: List<DifferentialOp>, variableIndexOf: (String) -> Int?): Set<DifferentialReach> {
       val reached = mutableSetOf<DifferentialReach>()
-      val lastKindByTarget = mutableMapOf<Int, DifferentialStepKind>()
-      val lastWriteByTarget = mutableMapOf<Int, HostWrite>()
+      val lastKindByVariable = mutableMapOf<Int, DifferentialStepKind>()
+      val lastWriteByVariable = mutableMapOf<Int, HostWrite>()
       for (op in ops) {
-        val target =
+        val variableIndex =
           when (op) {
-            is HostWrite -> targetOf(op.name).also { reached += Write(op.name, op.kind) }
+            is HostWrite -> variableIndexOf(op.name).also { reached += Write(op.name, op.kind) }
             is Click ->
-              DifferentialDocument.clickTarget(op.component).also {
+              DifferentialDocument.variableIndexWrittenBy(op.component).also {
                 reached += Clicked(op.component)
               }
             Reopen,
             Frame -> null
           }
-        if (target == null) {
-          lastKindByTarget.forEach { (variable, previous) ->
-            reached += Beside(variable, previous, op.kind)
+        if (variableIndex == null) {
+          lastKindByVariable.forEach { (variable, previous) ->
+            reached += UntargetedStep(variable, previous, op.kind)
           }
-          continue
+        } else {
+          val lastWrite = lastWriteByVariable[variableIndex]
+          val repeats =
+            op is HostWrite && lastWrite?.kind == op.kind && lastWrite.hostValue == op.hostValue
+          val edgeValue = DifferentialGenerator.edgeValueOf(op)
+          reached +=
+            OnVariable(
+              variableIndex,
+              lastKindByVariable[variableIndex],
+              op.kind,
+              repeats,
+              edgeValue,
+            )
+          lastKindByVariable[variableIndex] = op.kind
+          if (op is HostWrite) lastWriteByVariable[variableIndex] = op
         }
-        val lastWrite = lastWriteByTarget[target]
-        val repeats =
-          op is HostWrite && lastWrite?.kind == op.kind && lastWrite.hostValue == op.hostValue
-        reached +=
-          OnTarget(
-            target,
-            lastKindByTarget[target],
-            op.kind,
-            repeats,
-            DifferentialGenerator.edgeValueOf(op),
-          )
-        lastKindByTarget[target] = op.kind
-        if (op is HostWrite) lastWriteByTarget[target] = op
       }
       return reached
     }
@@ -273,10 +306,10 @@ internal class SplitMix64(seed: Long) {
   fun nextBoolean(): Boolean = next() < 0
 
   private companion object {
-    // The paper's constants (0x9e3779b97f4a7c15, 0xbf58476d1ce4e5b9, 0x94d049bb133111eb, as Longs).
-    const val GOLDEN_GAMMA = -0x61c8864680b583ebL
-    const val MIX_MULTIPLIER_1 = -0x40a7b892e31b1a47L
-    const val MIX_MULTIPLIER_2 = -0x6b2fb644ecceee15L
+    // The paper's constants.
+    val GOLDEN_GAMMA = 0x9e3779b97f4a7c15uL.toLong()
+    val MIX_MULTIPLIER_1 = 0xbf58476d1ce4e5b9uL.toLong()
+    val MIX_MULTIPLIER_2 = 0x94d049bb133111ebuL.toLong()
     const val SHIFT_1 = 30
     const val SHIFT_2 = 27
     const val SHIFT_3 = 31

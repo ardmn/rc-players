@@ -14,12 +14,14 @@ class RcNamedValueDifferentialTest {
   @Test
   fun theCommittedFixtureIsWhatTheKotlinPlayerProduces() {
     val generated = generatedFixture()
-    val file = File(requiredProperty(FIXTURE_PROPERTY))
-    assertEquals(FIXTURE_PATH, file.invariantSeparatorsPath.takeLast(FIXTURE_PATH.length))
-    if (requiredProperty(UPDATE_PROPERTY).toBooleanStrict()) file.writeText(generated)
+    val fixtureFile = File(requiredProperty(FIXTURE_PROPERTY))
+    assertEquals(FIXTURE_PATH, fixtureFile.invariantSeparatorsPath.takeLast(FIXTURE_PATH.length))
+    if (requiredProperty(UPDATE_PROPERTY).toBooleanStrict()) fixtureFile.writeText(generated)
 
-    if (!file.isFile) fail("$file is missing; regenerate it as this class's KDoc says")
-    assertSameLines(committed = file.readText().replace("\r\n", "\n"), generated = generated)
+    if (!fixtureFile.isFile)
+      fail("$fixtureFile is missing; regenerate it as this class's KDoc says")
+    val committed = fixtureFile.readText().replace("\r\n", "\n")
+    assertSameLines(committed = committed, generated = generated)
   }
 
   @Test
@@ -30,7 +32,7 @@ class RcNamedValueDifferentialTest {
       }
     val everyClick = DifferentialDocument.CLICKS.keys.map { DifferentialReach.Clicked(it) }
 
-    val reached = seededSequences().flatMap { DifferentialReach.of(it.ops, oracleTargetOf) }.toSet()
+    val reached = SEEDED_SEQUENCES.flatMap { DifferentialReach.of(it.ops, variableIndexOf) }.toSet()
 
     assertEquals(everyWrite.toSet(), reached.filterIsInstance<DifferentialReach.Write>().toSet())
     assertEquals(everyClick.toSet(), reached.filterIsInstance<DifferentialReach.Clicked>().toSet())
@@ -38,16 +40,13 @@ class RcNamedValueDifferentialTest {
 
   @Test
   fun theSeededSequencesContainEveryKindOfStep() {
-    val kinds = seededSequences().flatMap { it.ops }.map { it.kind }.toSet()
+    val kinds = SEEDED_SEQUENCES.flatMap { it.ops }.map { it.kind }.toSet()
 
     assertEquals(DifferentialStepKind.entries.toSet(), kinds)
   }
 
   private fun generatedFixture(): String =
-    DifferentialFixtureWriter.write(DOCUMENT, DIRECTED_SEQUENCES + seededSequences())
-
-  private fun seededSequences(): List<DifferentialSeedOps> =
-    DifferentialGenerator.keepNewCoverage(DifferentialGenerator.candidates(), oracleTargetOf)
+    DifferentialFixtureWriter.write(DOCUMENT, DIRECTED_SEQUENCES + SEEDED_SEQUENCES)
 
   /** Fails with the first line that differs, so a stale fixture names the step that changed. */
   private fun assertSameLines(committed: String, generated: String) {
@@ -81,6 +80,10 @@ class RcNamedValueDifferentialTest {
     val DOCUMENT = DifferentialDocument.encode()
 
     /** Name resolution by the Kotlin player itself, so the coverage rule cannot drift from it. */
-    val oracleTargetOf = DifferentialKotlinPlayer(DOCUMENT)::targetOf
+    val variableIndexOf = DifferentialKotlinPlayer(DOCUMENT)::variableIndexOf
+
+    /** Selected once for every test: 500 candidates and their coverage. */
+    val SEEDED_SEQUENCES =
+      DifferentialGenerator.keepNewCoverage(DifferentialGenerator.candidates(), variableIndexOf)
   }
 }

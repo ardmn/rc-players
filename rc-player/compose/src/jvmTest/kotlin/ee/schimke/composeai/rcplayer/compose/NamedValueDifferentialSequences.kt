@@ -1,17 +1,31 @@
 package ee.schimke.composeai.rcplayer.compose
 
-import ee.schimke.composeai.rcplayer.compose.DifferentialDocument.COUNT_PLUS_ONE_ON_USER_COUNT
-import ee.schimke.composeai.rcplayer.compose.DifferentialDocument.FLOAT_0_25_ON_USER_LEVEL
-import ee.schimke.composeai.rcplayer.compose.DifferentialDocument.FLOAT_2_5_ON_USER_COUNT
-import ee.schimke.composeai.rcplayer.compose.DifferentialDocument.FLOAT_7_5_ON_STEPS
-import ee.schimke.composeai.rcplayer.compose.DifferentialDocument.FLOAT_9_75_ON_USER_COUNT
-import ee.schimke.composeai.rcplayer.compose.DifferentialDocument.INT_0_ON_USER_FLAG
-import ee.schimke.composeai.rcplayer.compose.DifferentialDocument.INT_42_ON_COUNT
-import ee.schimke.composeai.rcplayer.compose.DifferentialDocument.INT_4_ON_RATIO
-import ee.schimke.composeai.rcplayer.compose.DifferentialDocument.INT_7_ON_STEPS
-import ee.schimke.composeai.rcplayer.compose.DifferentialDocument.INT_9_ON_USER_COUNT
-import ee.schimke.composeai.rcplayer.compose.DifferentialDocument.TEXT_EMPTY_ON_LABEL
-import ee.schimke.composeai.rcplayer.compose.DifferentialDocument.TEXT_FROM_DOCUMENT_ON_USER_TITLE
+import ee.schimke.composeai.rcplayer.compose.DifferentialDocument.ADD_ONE_TO_USER_COUNT
+import ee.schimke.composeai.rcplayer.compose.DifferentialDocument.FLAG_ON
+import ee.schimke.composeai.rcplayer.compose.DifferentialDocument.HALF_ALPHA_RED_ARGB
+import ee.schimke.composeai.rcplayer.compose.DifferentialDocument.SET_COUNT_INTEGER
+import ee.schimke.composeai.rcplayer.compose.DifferentialDocument.SET_LABEL_EMPTY
+import ee.schimke.composeai.rcplayer.compose.DifferentialDocument.SET_RATIO_INTEGER
+import ee.schimke.composeai.rcplayer.compose.DifferentialDocument.SET_STEPS_FRACTION
+import ee.schimke.composeai.rcplayer.compose.DifferentialDocument.SET_STEPS_INTEGER
+import ee.schimke.composeai.rcplayer.compose.DifferentialDocument.SET_USER_COUNT_FRACTION
+import ee.schimke.composeai.rcplayer.compose.DifferentialDocument.SET_USER_COUNT_INTEGER
+import ee.schimke.composeai.rcplayer.compose.DifferentialDocument.SET_USER_COUNT_LARGER_FRACTION
+import ee.schimke.composeai.rcplayer.compose.DifferentialDocument.SET_USER_FLAG_OFF
+import ee.schimke.composeai.rcplayer.compose.DifferentialDocument.SET_USER_LEVEL
+import ee.schimke.composeai.rcplayer.compose.DifferentialDocument.SET_USER_TITLE_FROM_DOCUMENT
+import ee.schimke.composeai.rcplayer.compose.DifferentialDocument.USER_COUNT_FRACTION_INTEGER_VIEW
+import ee.schimke.composeai.rcplayer.compose.DifferentialNames.ACCENT
+import ee.schimke.composeai.rcplayer.compose.DifferentialNames.COUNT
+import ee.schimke.composeai.rcplayer.compose.DifferentialNames.FLAG
+import ee.schimke.composeai.rcplayer.compose.DifferentialNames.LABEL
+import ee.schimke.composeai.rcplayer.compose.DifferentialNames.LEVEL
+import ee.schimke.composeai.rcplayer.compose.DifferentialNames.MISSING
+import ee.schimke.composeai.rcplayer.compose.DifferentialNames.RATIO
+import ee.schimke.composeai.rcplayer.compose.DifferentialNames.STEPS
+import ee.schimke.composeai.rcplayer.compose.DifferentialNames.TINT
+import ee.schimke.composeai.rcplayer.compose.DifferentialNames.TITLE
+import ee.schimke.composeai.rcplayer.compose.DifferentialNames.user
 import ee.schimke.composeai.rcplayer.compose.DifferentialOp.Click
 import ee.schimke.composeai.rcplayer.compose.DifferentialOp.Frame
 import ee.schimke.composeai.rcplayer.compose.DifferentialOp.Reopen
@@ -70,68 +84,89 @@ internal sealed class DifferentialOp(val kind: DifferentialStepKind) {
 }
 
 /** A sequence's ops, and the seed it is reported by: negative for a directed case. */
-internal class DifferentialSeedOps(val seed: Long, val ops: List<DifferentialOp>)
+internal class DifferentialOpSequence(val seed: Long, val ops: List<DifferentialOp>)
+
+// Host values the directed cases write: any integer but the view a fraction leaves, any other
+// integer, and a float the native player accepts before the NaN it refuses.
+private const val COUNT_OTHER_THAN_FRACTION_VIEW = 7
+private const val HOST_COUNT = 5
+private const val LEVEL_BEFORE_REFUSAL = 1f
 
 /**
- * Cases the seeded sequences reach only by chance: a float and an integer written to one id, an
- * equal host write after a click, a reopen, and a write the native player refuses.
+ * Cases the seeded sequences reach only by chance; each comment states what the step order pins.
  */
-internal val DIRECTED_SEQUENCES: List<DifferentialSeedOps> =
+internal val DIRECTED_SEQUENCES: List<DifferentialOpSequence> =
   listOf(
-      // A float onto an integer, then a host integer: the stale float view (#974).
-      listOf(Click(FLOAT_2_5_ON_USER_COUNT), SetInteger("count", 7)),
-      // The same with the integer the float left behind, which AndroidX skips as no change.
-      listOf(Click(FLOAT_2_5_ON_USER_COUNT), SetInteger("count", 2)),
+      // A fraction onto an integer, then a host integer: the stale float view
+      // (yschimke/rc-players#974).
+      listOf(Click(SET_USER_COUNT_FRACTION), SetInteger(COUNT, COUNT_OTHER_THAN_FRACTION_VIEW)),
+      // The same with the integer view the fraction left, which AndroidX skips as no change.
+      listOf(Click(SET_USER_COUNT_FRACTION), SetInteger(COUNT, USER_COUNT_FRACTION_INTEGER_VIEW)),
+      // Fractions and the document's own integer writes alternating on one integer.
       listOf(
-        Click(FLOAT_9_75_ON_USER_COUNT),
-        Click(INT_9_ON_USER_COUNT),
-        Click(FLOAT_2_5_ON_USER_COUNT),
-        Click(COUNT_PLUS_ONE_ON_USER_COUNT),
+        Click(SET_USER_COUNT_LARGER_FRACTION),
+        Click(SET_USER_COUNT_INTEGER),
+        Click(SET_USER_COUNT_FRACTION),
+        Click(ADD_ONE_TO_USER_COUNT),
       ),
+      // A host boolean between a click's fraction and the click's integer on the same variable.
       listOf(
-        Click(FLOAT_7_5_ON_STEPS),
-        SetBoolean("steps", true),
-        Click(FLOAT_7_5_ON_STEPS),
-        Click(INT_7_ON_STEPS),
+        Click(SET_STEPS_FRACTION),
+        SetBoolean(STEPS, true),
+        Click(SET_STEPS_FRACTION),
+        Click(SET_STEPS_INTEGER),
       ),
-      // The float view a float write left on an integer, carried across a reopen.
-      listOf(Click(FLOAT_2_5_ON_USER_COUNT), Reopen, SetInteger("count", 7), Reopen),
+      // The float view a fraction left on an integer, carried across a reopen.
+      listOf(
+        Click(SET_USER_COUNT_FRACTION),
+        Reopen,
+        SetInteger(COUNT, COUNT_OTHER_THAN_FRACTION_VIEW),
+        Reopen,
+      ),
       // An equal host write after a click: no change, the click's value stands.
-      listOf(SetInteger("count", 5), Click(INT_9_ON_USER_COUNT), SetInteger("count", 5)),
       listOf(
-        SetString("title", READY),
-        Click(TEXT_FROM_DOCUMENT_ON_USER_TITLE),
-        SetString("USER:title", READY),
+        SetInteger(COUNT, HOST_COUNT),
+        Click(SET_USER_COUNT_INTEGER),
+        SetInteger(COUNT, HOST_COUNT),
+      ),
+      // The same for a string, written once bare and once under USER:.
+      listOf(
+        SetString(TITLE, READY),
+        Click(SET_USER_TITLE_FROM_DOCUMENT),
+        SetString(user(TITLE), READY),
       ),
       // -0.0 after 0.0 is a change: the controllers compare floats by their bits.
-      listOf(SetFloat("level", 0f), Click(FLOAT_0_25_ON_USER_LEVEL), SetFloat("level", -0f)),
+      listOf(SetFloat(LEVEL, 0f), Click(SET_USER_LEVEL), SetFloat(LEVEL, -0f)),
       // A boolean and the integer it stands for are different host values.
-      listOf(SetBoolean("flag", true), Click(INT_0_ON_USER_FLAG), SetInteger("flag", 1)),
-      listOf(Click(INT_4_ON_RATIO), Reopen),
+      listOf(SetBoolean(FLAG, true), Click(SET_USER_FLAG_OFF), SetInteger(FLAG, FLAG_ON)),
+      // An integer written onto a float, carried across a reopen.
+      listOf(Click(SET_RATIO_INTEGER), Reopen),
+      // Host and document values of every type across reopens and a frame.
       listOf(
-        SetColor("accent", 0x80FF0000.toInt()),
-        Click(INT_42_ON_COUNT),
-        Click(TEXT_EMPTY_ON_LABEL),
+        SetColor(ACCENT, HALF_ALPHA_RED_ARGB),
+        Click(SET_COUNT_INTEGER),
+        Click(SET_LABEL_EMPTY),
         Reopen,
         Frame,
-        SetString("label", EMOJI),
+        SetString(LABEL, EMOJI),
         Reopen,
       ),
       // Refused natively and stored by Kotlin, a click, then the native last value again.
       listOf(
-        SetFloat("level", 1f),
-        SetFloat("level", Float.NaN),
-        Click(FLOAT_0_25_ON_USER_LEVEL),
-        SetFloat("level", 1f),
+        SetFloat(LEVEL, LEVEL_BEFORE_REFUSAL),
+        SetFloat(LEVEL, Float.NaN),
+        Click(SET_USER_LEVEL),
+        SetFloat(LEVEL, LEVEL_BEFORE_REFUSAL),
       ),
+      // The same for a string past the limit.
       listOf(
-        SetString("title", READY),
-        SetString("title", PAST_LIMIT),
-        Click(TEXT_FROM_DOCUMENT_ON_USER_TITLE),
-        SetString("title", READY),
+        SetString(TITLE, READY),
+        SetString(TITLE, PAST_LIMIT),
+        Click(SET_USER_TITLE_FROM_DOCUMENT),
+        SetString(TITLE, READY),
       ),
     )
-    .mapIndexed { index, ops -> DifferentialSeedOps(seed = -(index + 1L), ops) }
+    .mapIndexed { index, ops -> DifferentialOpSequence(seed = -(index + 1L), ops) }
 
 /** The names a host writes: declared ones in both spellings, and names no variable answers to. */
 internal object DifferentialHostNames {
@@ -147,22 +182,22 @@ internal object DifferentialHostNames {
   /** Each name with the writes its variable takes; `USER:steps` and `USER:tint` reach none. */
   val WRITES_BY_NAME: List<Pair<String, List<DifferentialStepKind>>> =
     listOf(
-      "count" to INTEGER_WRITES,
-      "USER:count" to INTEGER_WRITES,
-      "flag" to INTEGER_WRITES,
-      "USER:flag" to INTEGER_WRITES,
-      "steps" to INTEGER_WRITES,
-      "USER:steps" to INTEGER_WRITES,
-      "level" to FLOAT_WRITES,
-      "USER:level" to FLOAT_WRITES,
-      "ratio" to FLOAT_WRITES,
-      "title" to STRING_WRITES,
-      "USER:title" to STRING_WRITES,
-      "label" to STRING_WRITES,
-      "accent" to COLOR_WRITES,
-      "tint" to COLOR_WRITES,
-      "USER:tint" to COLOR_WRITES,
-      "missing" to ALL_WRITES,
-      "USER:missing" to ALL_WRITES,
+      COUNT to INTEGER_WRITES,
+      user(COUNT) to INTEGER_WRITES,
+      FLAG to INTEGER_WRITES,
+      user(FLAG) to INTEGER_WRITES,
+      STEPS to INTEGER_WRITES,
+      user(STEPS) to INTEGER_WRITES,
+      LEVEL to FLOAT_WRITES,
+      user(LEVEL) to FLOAT_WRITES,
+      RATIO to FLOAT_WRITES,
+      TITLE to STRING_WRITES,
+      user(TITLE) to STRING_WRITES,
+      LABEL to STRING_WRITES,
+      ACCENT to COLOR_WRITES,
+      TINT to COLOR_WRITES,
+      user(TINT) to COLOR_WRITES,
+      MISSING to ALL_WRITES,
+      user(MISSING) to ALL_WRITES,
     )
 }

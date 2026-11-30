@@ -99,12 +99,12 @@ enum DifferentialOp: CustomStringConvertible, Decodable {
 struct DifferentialStep: Decodable {
   /// `[variable index, new value]`.
   struct Change: Decodable {
-    let variable: Int
+    let variableIndex: Int
     let newValue: String
 
     init(from decoder: Decoder) throws {
       var row = try decoder.unkeyedContainer()
-      variable = try row.decode(Int.self)
+      variableIndex = try row.decode(Int.self)
       newValue = try row.decode(String.self)
       try row.expectEnd()
     }
@@ -157,13 +157,13 @@ struct DifferentialFixture: Decodable {
   struct Click: Decodable {
     let component: Int
     let kind: DifferentialClickKind
-    let targetVariable: Int
+    let targetVariableIndex: Int
 
     init(from decoder: Decoder) throws {
       var row = try decoder.unkeyedContainer()
       component = try row.decode(Int.self)
       kind = try row.decode(DifferentialClickKind.self)
-      targetVariable = try row.decode(Int.self)
+      targetVariableIndex = try row.decode(Int.self)
       try row.expectEnd()
     }
   }
@@ -234,8 +234,11 @@ struct DifferentialFixture: Decodable {
     guard initial.count == variables.count else {
       throw Malformed(reason: "\(initial.count) initial values for \(variables.count) variables")
     }
-    if let click = clicks.values.first(where: { !variables.indices.contains($0.targetVariable) }) {
-      throw Malformed(reason: "click \(click.component) targets variable \(click.targetVariable)")
+    if let click = clicks.values.first(where: {
+      !variables.indices.contains($0.targetVariableIndex)
+    }) {
+      throw Malformed(
+        reason: "click \(click.component) targets variable \(click.targetVariableIndex)")
     }
     for sequence in sequences {
       try validate(sequence)
@@ -252,8 +255,8 @@ struct DifferentialFixture: Decodable {
 
   private func validate(_ sequence: DifferentialSequence) throws {
     for step in sequence.steps {
-      if let change = step.changes.first(where: { !variables.indices.contains($0.variable) }) {
-        throw Malformed(reason: "seed \(sequence.seed) changes variable \(change.variable)")
+      if let change = step.changes.first(where: { !variables.indices.contains($0.variableIndex) }) {
+        throw Malformed(reason: "seed \(sequence.seed) changes variable \(change.variableIndex)")
       }
       switch step.op {
       case .setString(_, let index) where !strings.indices.contains(index):

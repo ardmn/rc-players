@@ -8,11 +8,14 @@ import ee.schimke.composeai.rcplayer.protocol.RcValueIntegerExpressionChangeActi
 import ee.schimke.composeai.rcplayer.protocol.RcValueStringChangeAction
 import java.util.Base64
 
-/** One step as the Kotlin player ran it: its answer, and each variable it changed by index. */
+/** A variable a step changed, by its index into the variables, and its new spelled value. */
+internal class DifferentialVariableChange(val variableIndex: Int, val newValue: String)
+
+/** One step as the Kotlin player ran it: its answer, and each variable it changed. */
 internal class DifferentialStep(
   val op: DifferentialOp,
   val accepted: Boolean?,
-  val changes: List<Pair<Int, String>>,
+  val changes: List<DifferentialVariableChange>,
 )
 
 /** One sequence's steps, as the fixture records them. */
@@ -65,7 +68,7 @@ internal object DifferentialFixtureWriter {
   }
 
   /** Every sequence through a fresh Kotlin player, and the fixture that records them. */
-  fun write(document: ByteArray, sequences: List<DifferentialSeedOps>): String = buildString {
+  fun write(document: ByteArray, sequences: List<DifferentialOpSequence>): String = buildString {
     appendLine("{")
     appendField(Key.FORMAT, "$FORMAT")
     appendField(Key.STRING_LIMIT_BYTES, "${DifferentialStrings.STRING_LIMIT_BYTES}")
@@ -78,25 +81,29 @@ internal object DifferentialFixtureWriter {
       jsonList(DifferentialKotlinPlayer(document).observedValues()) { json(it) },
     )
     appendLine("  ${json(Key.SEQUENCES)}: [")
-    appendLine(sequences.map { run(document, it) }.joinToString(",\n") { sequenceJson(it) })
+    appendLine(sequences.map { replay(document, it) }.joinToString(",\n") { sequenceJson(it) })
     appendLine("  ]")
     appendLine("}")
   }
 
   /** Runs [sequence] and records, per step, the answer and the variables that changed. */
-  private fun run(document: ByteArray, sequence: DifferentialSeedOps): DifferentialSequence {
+  private fun replay(document: ByteArray, sequence: DifferentialOpSequence): DifferentialSequence {
     val player = DifferentialKotlinPlayer(document)
-    var previous = player.observedValues()
+    val initialValues = player.observedValues()
+    val answers = sequence.ops.map { op -> player.apply(op) to player.observedValues() }
+    val valuesBeforeEachStep = listOf(initialValues) + answers.map { (_, values) -> values }
     val steps =
-      sequence.ops.map { op ->
-        val accepted = player.apply(op)
-        val now = player.observedValues()
-        val changes = now.indices.filter { now[it] != previous[it] }.map { it to now[it] }
-        previous = now
-        DifferentialStep(op, accepted, changes)
+      sequence.ops.indices.map { index ->
+        val (accepted, after) = answers[index]
+        DifferentialStep(sequence.ops[index], accepted, changes(valuesBeforeEachStep[index], after))
       }
     return DifferentialSequence(sequence.seed, steps)
   }
+
+  private fun changes(before: List<String>, after: List<String>): List<DifferentialVariableChange> =
+    after.indices
+      .filter { after[it] != before[it] }
+      .map { DifferentialVariableChange(it, after[it]) }
 
   private fun StringBuilder.appendField(key: String, value: String) {
     appendLine("  ${json(key)}: $value,")
@@ -107,9 +114,9 @@ internal object DifferentialFixtureWriter {
     return "    {${json(Key.SEED)}: ${sequence.seed}, ${json(Key.STEPS)}: [\n$steps\n    ]}"
   }
 
-  /** `[op, accepted or null, [[variable, value], ...]]`. */
+  /** `[op, accepted or null, [[variable index, new value], ...]]`. */
   private fun stepJson(step: DifferentialStep): String {
-    val changes = jsonList(step.changes) { (variable, value) -> "[$variable, ${json(value)}]" }
+    val changes = jsonList(step.changes) { "[${it.variableIndex}, ${json(it.newValue)}]" }
     return "[${opJson(step.op)}, ${step.accepted ?: "null"}, $changes]"
   }
 
@@ -137,7 +144,7 @@ internal object DifferentialFixtureWriter {
   /** `[component, kind, target variable index]`. */
   private fun clickJson(component: Int): String {
     val kind = DifferentialClickKind.of(DifferentialDocument.CLICKS.getValue(component))
-    return "[$component, ${json(kind.label)}, ${DifferentialDocument.clickTarget(component)}]"
+    return "[$component, ${json(kind.label)}, ${DifferentialDocument.variableIndexWrittenBy(component)}]"
   }
 
   private fun <T> jsonList(items: Iterable<T>, element: (T) -> String): String =

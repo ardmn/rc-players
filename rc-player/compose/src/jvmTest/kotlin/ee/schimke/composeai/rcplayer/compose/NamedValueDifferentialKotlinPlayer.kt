@@ -17,8 +17,8 @@ import ee.schimke.composeai.rcplayer.runtime.fitsWireType
  * restated in [set]), then the player's own [applyHostValueChanges]. A reopen is a no-op, because
  * the Kotlin player keeps one state per document.
  */
-internal class DifferentialKotlinPlayer(bytes: ByteArray) {
-  private val document = RcDocumentCodec.decode(bytes)
+internal class DifferentialKotlinPlayer(documentBytes: ByteArray) {
+  private val document = RcDocumentCodec.decode(documentBytes)
   private val state = RcPlayerState(document, timeSource = DifferentialClock)
   private val clickActionsByComponent: Map<Int, List<RcClickActionBlock>> = buildMap {
     fun visit(node: RcLayoutNode) {
@@ -40,7 +40,7 @@ internal class DifferentialKotlinPlayer(bytes: ByteArray) {
   private var appliedValues = emptyMap<String, RcNamedValue>()
 
   /** The index into [DifferentialDocument.VARIABLES] that [hostName] resolves to, if any. */
-  fun targetOf(hostName: String): Int? =
+  fun variableIndexOf(hostName: String): Int? =
     state.namedVariable(hostName)?.let { declared ->
       DifferentialDocument.VARIABLES.indexOfFirst { it.name == declared.name }.takeIf { it >= 0 }
     }
@@ -59,7 +59,7 @@ internal class DifferentialKotlinPlayer(bytes: ByteArray) {
       }
       DifferentialOp.Reopen -> null
       DifferentialOp.Frame -> {
-        state.beginFrame(0f, DifferentialClock.EPOCH_MILLIS)
+        state.beginFrame(FRAME_TIME_SECONDS, DifferentialClock.EPOCH_MILLIS)
         null
       }
     }
@@ -81,12 +81,18 @@ internal class DifferentialKotlinPlayer(bytes: ByteArray) {
   /** Accepted when the resolved name is declared and the value fits its type. */
   private fun set(name: String, value: RcNamedValue): Boolean {
     val variable = state.namedVariable(name)
-    if (variable == null || !value.fitsWireType(variable.type)) return false
+    val accepted = variable != null && value.fitsWireType(variable.type)
+    if (accepted) {
+      controllerValues[variable.name] = value
+      state.applyHostValueChanges(appliedValues, controllerValues)
+      appliedValues = controllerValues.toMap()
+    }
+    return accepted
+  }
 
-    controllerValues[variable.name] = value
-    state.applyHostValueChanges(appliedValues, controllerValues)
-    appliedValues = controllerValues.toMap()
-    return true
+  private companion object {
+    /** The animation time of every frame, as the Swift side's `fixedTimeSeconds`. */
+    const val FRAME_TIME_SECONDS = 0f
   }
 }
 
@@ -96,14 +102,14 @@ internal object DifferentialSpelling {
   const val NAN = "nan"
   const val STRING_INDEX_PREFIX = "#"
   const val UNKNOWN_STRING_PREFIX = "?"
-  private const val HEX = 16
+  private const val HEX_RADIX = 16
 
   /** Its bits in hex, `nan` for any NaN. */
   fun float(value: Float?): String =
     when {
       value == null -> NONE
       value.isNaN() -> NAN
-      else -> value.toRawBits().toUInt().toString(HEX)
+      else -> value.toRawBits().toUInt().toString(HEX_RADIX)
     }
 
   fun integer(value: Int?, floatView: Float?): String = "${value ?: NONE}/${float(floatView)}"
@@ -117,7 +123,7 @@ internal object DifferentialSpelling {
   }
 
   /** Unsigned hex. */
-  fun color(argb: Int): String = argb.toUInt().toString(HEX)
+  fun color(argb: Int): String = argb.toUInt().toString(HEX_RADIX)
 }
 
 /** A clock stopped at 2026-01-01T00:00Z, a Thursday, so a frame reads the same time every run. */
