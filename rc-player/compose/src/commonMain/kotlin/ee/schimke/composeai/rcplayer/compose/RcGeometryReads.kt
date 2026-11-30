@@ -92,6 +92,41 @@ internal fun rcGeometryReachesLayout(operations: List<RcOperation>): Boolean {
 }
 
 /**
+ * The scroll extents (a scroll's `max` and `notchMax` variables) something in the document reads:
+ * every one that an operation other than the scroll that writes it names, by [mentionedIds]. A
+ * scroll publishes the rest without telling anything, as AndroidX's
+ * `RemoteComposeState.updateFloat` marks only the listeners an id has, so a document that reads
+ * none costs no work when its scrolls resize.
+ *
+ * Conservative, as [rcGeometryReachesLayout] is: an operation that does not encode reads them all,
+ * and a float expression over one reads it whether or not its own value is used. Once per prepared
+ * document, and only for one with an extent: O(operations x encoded bytes).
+ */
+internal fun rcReadScrollExtents(operations: List<RcOperation>): Set<Int> {
+  val scrolls = operations.filterIsInstance<RcScrollModifier>()
+  val extents = scrolls.flatMapTo(mutableSetOf()) { it.extentIds() }
+  if (extents.isEmpty()) return emptySet()
+  val read = mutableSetOf<Int>()
+  for (operation in operations) {
+    when (operation) {
+      is RcBitmapData,
+      is RcFontData -> continue
+      else -> Unit
+    }
+    // A scroll names its own extents to write them, not to read them.
+    val written = (operation as? RcScrollModifier)?.extentIds().orEmpty()
+    val mentioned = operation.mentionedIds() ?: return extents
+    extents.filterTo(read) { it in mentioned && it !in written }
+    if (read.size == extents.size) break
+  }
+  return read
+}
+
+/** The variables a scroll's layout fills: its maximum offset and its content length. */
+private fun RcScrollModifier.extentIds(): Set<Int> =
+  setOfNotNull(max.referencedId, notchMax.referencedId)
+
+/**
  * Every id this operation's encoding could name: the 2-, 3- and 4-byte big-endian value at every
  * offset, and the id every 4-byte NaN box carries. Wider than the ids it really reads, which only
  * makes [rcGeometryReachesLayout] more cautious; null when the operation does not encode. A text's
