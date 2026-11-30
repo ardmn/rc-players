@@ -253,10 +253,8 @@ struct NativeSizeAnimatingText {
     label.offsetBy(dx: alignment.shareOfExtraWidth * widthDifference, dy: 0)
   }
 
-  /// The box the text clips to beyond its label's bounds, in the text's coordinates: the shown
-  /// content box while it differs from the laid-out one, nil once they match. A text whose
-  /// overflow is visible clips only a single run wider than the shown box, as the reference
-  /// paints it (TextLayout.java:355-378, CoreText.java:549-572).
+  /// The shown content box the text clips to while it differs from the laid-out one; a visible
+  /// overflow clips only one run wider than it (TextLayout.java:355-378, CoreText.java:549-572).
   ///
   /// - Parameter run: the text's run, measured only for a visible overflow mid-animation.
   func clip(overflowIsVisible: Bool, run: () -> NativeTextRun) -> CGRect? {
@@ -274,17 +272,17 @@ struct NativeSizeAnimatingText {
 /// A text as the reference measures it to choose between painting it as one run and laying it
 /// out as lines (TextLayout.java:509-560, CoreText.java:800-882).
 struct NativeTextRun {
+  /// The characters the text shows.
   var text: String
+  /// The most lines the document lets the text take.
   var maximumLines: Int
   /// The width the whole text takes on one line.
   var width: CGFloat
   /// The font's ascent, a positive distance.
   var ascent: CGFloat
 
-  /// Whether the reference paints the text as one run wider than `shownWidth` in a box laid out
-  /// `laidOutWidth` wide. It lays out as lines a text with a line or tab break, or one allowed
-  /// several lines whose run, measured as its right edge less its top (width plus ascent), passes
-  /// the laid-out width.
+  /// Whether the reference paints the text as one run wider than `shownWidth`: no line or tab
+  /// break, and one line allowed or its width plus ascent within `laidOutWidth`.
   func paintsAsOneRun(widerThan shownWidth: CGFloat, laidOutIn laidOutWidth: CGFloat) -> Bool {
     let breaksLines = text.unicodeScalars.contains { $0 == "\n" || $0 == "\t" }
     let wraps = maximumLines > 1 && laidOutWidth > 0 && width + ascent.rounded() > laidOutWidth
