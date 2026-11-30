@@ -17,7 +17,7 @@ class RcNativeAnimationSnapshotTest {
     // The indicator sweeps on `CONTINUOUS_SEC`, the wall clock; on the system clock two frames in
     // the same millisecond are identical, so the clock here follows the frame time.
     val clock = FrameLockedWallClock()
-    val session = RcNativeSnapshotSession(bytes, clock)
+    val session = RcNativeSnapshotSession(bytes = bytes, timeSource = clock)
 
     clock.advanceTo(FIRST_FRAME_SECONDS)
     val first = session.snapshot(FIRST_FRAME_SECONDS)
@@ -47,6 +47,24 @@ class RcNativeAnimationSnapshotTest {
     )
   }
 
+  @Test
+  fun aHeldWallClockHoldsTheProgressWhateverTheFrameTime() {
+    val bytes =
+      File("src/jvmTest/resources/rc-fixtures/IndeterminateCircularProgress-400x400.rc").readBytes()
+    val clock = FrameLockedWallClock()
+    val session = RcNativeSnapshotSession(bytes = bytes, timeSource = clock)
+
+    val first = session.snapshot(FIRST_FRAME_SECONDS)
+    val second = session.snapshot(SECOND_FRAME_SECONDS)
+
+    assertTrue(clock.readCount > 0, "the session must read the clock it was given")
+    assertEquals(
+      first.root.flatten().flatMap { it.commands },
+      second.root.flatten().flatMap { it.commands },
+      "AndroidX loads CONTINUOUS_SEC from the wall clock, not the frame time",
+    )
+  }
+
   private fun RcNativeNodeSnapshot.flatten(): List<RcNativeNodeSnapshot> =
     listOf(this) + children.flatMap { it.flatten() }
 
@@ -56,19 +74,23 @@ class RcNativeAnimationSnapshotTest {
   private class FrameLockedWallClock : RcTimeSource {
     private var nowMillis = EPOCH_MILLIS
 
+    /** How often the session asked for the time, to prove it reads this clock. */
+    var readCount = 0
+      private set
+
     /** Moves the clock to the instant of the frame at [frameSeconds]. */
     fun advanceTo(frameSeconds: Float) {
       nowMillis = EPOCH_MILLIS + frameSeconds.toDouble().seconds.inWholeMilliseconds
     }
 
-    override fun currentTimeMillis(): Long = nowMillis
+    override fun currentTimeMillis(): Long = nowMillis.also { readCount++ }
 
     override fun snapshot(epochMillis: Long): RcTimeSnapshot =
       RcTimeSource.System.snapshot(epochMillis)
   }
 
   private companion object {
-    /** 45 s past a minute in every zone: frames stay in one second, far from the hour wrap. */
+    /** 2026-08-19T16:30:45Z: 45 s past a minute in every zone, far from the hour wrap. */
     const val EPOCH_MILLIS = 1_787_157_045_000L
 
     /** Two frames half a second apart. */

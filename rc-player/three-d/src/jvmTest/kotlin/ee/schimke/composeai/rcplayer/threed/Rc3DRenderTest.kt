@@ -288,7 +288,8 @@ class Rc3DRenderTest {
     assertTrue(frames.map { it.draws.single().model.toList() }.distinct().size > 1)
 
     // A torus whose tube radius follows the clock is rebuilt whenever the clock has moved: its
-    // version rises, the signal to leave a deforming mesh to the player.
+    // version rises, the signal to leave a deforming mesh to the player. The first primed redraw
+    // runs before the player's frame loop does, at frame 0's clock, so it keeps the version.
     frames.clear()
     renderFrames(Rc3DDocuments.breathingTorus().encode(), times, options)
     val versions = frames.map { it.draws.single().meshVersion }
@@ -518,6 +519,9 @@ class Rc3DRenderTest {
   internal companion object {
     const val SIZE = 128
 
+    /** About one 60 Hz frame. */
+    private const val ONE_FRAME_NANOS = 16_000_000L
+
     fun render(
       bytes: ByteArray,
       options: Rc3DOptions = Rc3DOptions(),
@@ -558,8 +562,9 @@ class Rc3DRenderTest {
         return nanos.map { time ->
           // Prime with the frame before, as the player's frame loop re-arms after each frame.
           if (time > 0) {
-            clock.advanceTo(time - ONE_FRAME_NANOS)
-            scene.render(time - ONE_FRAME_NANOS)
+            val previousFrameNanos = time - ONE_FRAME_NANOS
+            clock.advanceTo(previousFrameNanos)
+            scene.render(previousFrameNanos)
           }
           val bitmap = Bitmap().apply { allocN32Pixels(size, size) }
           clock.advanceTo(time)
@@ -570,9 +575,6 @@ class Rc3DRenderTest {
         scene.close()
       }
     }
-
-    /** About one 60 Hz frame. */
-    private const val ONE_FRAME_NANOS = 16_000_000L
   }
 }
 

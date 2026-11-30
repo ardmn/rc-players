@@ -19,7 +19,7 @@ internal class FrameLockedWallClock : RcTimeSource {
     RcTimeSource.System.snapshot(epochMillis)
 
   private companion object {
-    /** 45 s past a minute in every zone: frames stay in one second, far from the hour wrap. */
+    /** 2026-08-19T16:30:45Z: 45 s past a minute in every zone, far from the hour wrap. */
     const val EPOCH_MILLIS = 1_787_157_045_000L
   }
 }

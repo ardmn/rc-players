@@ -367,11 +367,13 @@ public data class RcNativeSessionUpdate(
 public class RcNativeSnapshotSession
 internal constructor(
   bytes: ByteArray,
-  /** The wall clock `CONTINUOUS_SEC` and the calendar read; a test pins it. */
+  /**
+   * The wall clock the document's time variables read; the public constructor uses the system's.
+   */
   timeSource: RcTimeSource,
 ) {
   @Throws(IllegalArgumentException::class)
-  public constructor(bytes: ByteArray) : this(bytes, RcTimeSource.System)
+  public constructor(bytes: ByteArray) : this(bytes = bytes, timeSource = RcTimeSource.System)
 
   private val document: RcDocument = RcDocumentCodec.decode(bytes)
   private val linked: RcLinkedDocument = RcDocumentLinker.link(document)
