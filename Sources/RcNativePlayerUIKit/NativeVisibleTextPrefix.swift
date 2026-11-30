@@ -11,7 +11,7 @@ import Foundation
 // this project's own Apache 2.0 code, so a long host string costs what its box shows here too.
 
 /// The part of a long text that a bounded box can show, so TextKit lays out and draws only that:
-/// TextKit takes about a second for a megabyte, a frame has 16 ms.
+/// a megabyte took TextKit 1-2 s per label, a frame has 16 ms.
 ///
 /// A text is cut only after a prefix's settled lines (all but its last
 /// ``unsettledLines``, which break where the prefix ends) reach past the box or the line cap, so
@@ -33,8 +33,9 @@ enum NativeVisibleTextPrefix {
   /// whose settled lines fill the box or pass `maximumLines`, else `text.length`.
   ///
   /// An unbounded `height` (pass `.infinity`, as for visible overflow) ends the search on the
-  /// line cap only, so with no cap the whole text is laid out: TextKit breaks lines in linear
-  /// time, unlike Skia's quadratic long word, so only what is never shown is worth skipping.
+  /// line cap only, so with no cap the whole text is laid out, since all of it shows. TextKit is
+  /// near linear there (a megabyte in 0.6-1.5 s) except for one long Arabic word (50,000 letters
+  /// took 20 s), which only a cut bounds.
   ///
   /// - Parameters:
   ///   - maximumLines: the line cap, 0 for none, as `NSTextContainer` takes it.
@@ -55,8 +56,7 @@ enum NativeVisibleTextPrefix {
     let firstLetter = string.rangeOfCharacter(from: .letters).location
     var length = firstPrefixLength
     while length < whole {
-      // Never inside a grapheme: a surrogate pair, a combining sequence or an emoji cluster.
-      let cut = NSMaxRange(string.rangeOfComposedCharacterSequence(at: length - 1))
+      let cut = headLength(of: string, units: length)
       if cut >= whole { break }
       // Past the first letter, which sets the paragraph's natural direction.
       if firstLetter == NSNotFound || cut > firstLetter,
@@ -69,6 +69,15 @@ enum NativeVisibleTextPrefix {
       length *= prefixGrowth
     }
     return whole
+  }
+
+  /// The UTF-16 length of `string`'s first `units`, never inside a grapheme (a surrogate pair, a
+  /// combining sequence, an emoji cluster): a little more where `units` would split one.
+  static func headLength(of string: NSString, units: Int) -> Int {
+    guard units > 0 else { return 0 }
+    guard units < string.length else { return string.length }
+
+    return NSMaxRange(string.rangeOfComposedCharacterSequence(at: units - 1))
   }
 
   /// The lines a prefix broke into, and whether any of them wraps.

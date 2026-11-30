@@ -2891,7 +2891,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     let lineCap = text.maximumLines == Int.max ? 0 : text.maximumLines
     func block(_ size: Float) -> CGSize {
       NativeMacTextLabel.textLayoutSize(
-        text, font: resized(font, to: CGFloat(size)), maxWidth: available.width,
+        text, utf16: label.wholeUTF16, font: resized(font, to: CGFloat(size)), maxWidth: available.width,
         maxHeight: available.height, maximumLines: lineCap,
         longTextLength: label.longTextLength
       ).size
@@ -3409,14 +3409,9 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   private static func makeLabel(
     _ text: NativeSwiftTextSnapshot, fontNames: [Int: String], conformanceFontName: String?
   ) -> NativeMacTextLabel {
-    let label = NativeMacTextLabel(labelWithString: text.value)
-    label.wholeText = text.value
-    label.drawsBackground = false
-    label.isSelectable = false
-    label.configure(
+    NativeMacTextLabel.make(
       text, fontNames: fontNames, conformanceFontName: conformanceFontName,
       textColor: color(Int32(bitPattern: text.colorARGB)))
-    return label
   }
 
   private static func makeImageView(

@@ -13,8 +13,9 @@ import RcNativePlayerCore
 /// Drives this platform's text label (UIKit `NativeTextLabel`, AppKit `NativeMacTextLabel`) the
 /// way its component does, in a box of a given size, and reads what it drew.
 @MainActor enum NativeTextLabelProbe {
-  /// `text` drawn by a label in a `box`, cutting a text past `longTextLength` UTF-16 units; each
-  /// of `earlierBoxes` is laid out first, as a resized component's label is.
+  /// `text` measured, then drawn, by a label in a `box`, as its component does, cutting a text
+  /// past `longTextLength` UTF-16 units; each of `earlierBoxes` is laid out first, as a resized
+  /// component's label is.
   static func draw(
     _ text: NativeSwiftTextSnapshot, in box: CGSize, longTextLength: Int,
     earlierBoxes: [CGSize] = []
@@ -22,7 +23,10 @@ import RcNativePlayerCore
     let component = PlatformView(frame: CGRect(origin: .zero, size: box))
     let label = makeLabel(text, longTextLength: longTextLength)
     component.addSubview(label)
-    for size in earlierBoxes + [box] { place(label, text, in: CGRect(origin: .zero, size: size)) }
+    for size in earlierBoxes + [box] {
+      _ = measuredSize(of: label, text, in: size)
+      place(label, text, in: CGRect(origin: .zero, size: size))
+    }
     return NativeDrawnText(
       pixels: pixels(of: component), shownUnits: shownUnits(of: label),
       accessibilityText: accessibilityText(of: label))
@@ -32,12 +36,7 @@ import RcNativePlayerCore
   static func measuredSize(
     _ text: NativeSwiftTextSnapshot, in box: CGSize, longTextLength: Int
   ) -> CGSize {
-    let label = makeLabel(text, longTextLength: longTextLength)
-    #if canImport(UIKit)
-      return label.preferredSize(maximumWidth: box.width, maximumHeight: box.height)
-    #else
-      return label.measured(text, maxWidth: box.width, maxHeight: box.height)
-    #endif
+    measuredSize(of: makeLabel(text, longTextLength: longTextLength), text, in: box)
   }
 
   /// The tops of the lines the label's attributed `text` breaks into at `width`, laid out whole
@@ -95,6 +94,12 @@ import RcNativePlayerCore
       return label
     }
 
+    private static func measuredSize(
+      of label: NativeTextLabel, _ text: NativeSwiftTextSnapshot, in box: CGSize
+    ) -> CGSize {
+      label.preferredSize(maximumWidth: box.width, maximumHeight: box.height)
+    }
+
     private static func place(
       _ label: NativeTextLabel, _ text: NativeSwiftTextSnapshot, in bounds: CGRect
     ) {
@@ -124,11 +129,16 @@ import RcNativePlayerCore
     private static func makeLabel(_ text: NativeSwiftTextSnapshot, longTextLength: Int)
       -> NativeMacTextLabel
     {
-      let label = NativeMacTextLabel(labelWithString: text.value)
-      label.longTextLength = longTextLength
-      label.configure(
+      let label = NativeMacTextLabel.make(
         text, fontNames: [:], conformanceFontName: nil, textColor: .black)
+      label.longTextLength = longTextLength
       return label
+    }
+
+    private static func measuredSize(
+      of label: NativeMacTextLabel, _ text: NativeSwiftTextSnapshot, in box: CGSize
+    ) -> CGSize {
+      label.measured(text, maxWidth: box.width, maxHeight: box.height)
     }
 
     private static func place(

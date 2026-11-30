@@ -98,8 +98,7 @@
             let name = String(family.dropFirst("google:".count)).trimmingCharacters(
               in: .whitespacesAndNewlines)
             if !name.isEmpty {
-              downloadableByID[text.familyID] = NativeDownloadableFont(
-                id: text.familyID, family: name)
+              downloadableByID[text.familyID] = NativeDownloadableFont(id: text.familyID, family: name)
             }
           }
         }
@@ -166,8 +165,7 @@
         if let custom = node.custom, !availableCustomComponents.contains(custom.config) {
           issues.append(
             RemoteComposeNativePlayerDiagnostic(
-              severity: .unsupported, opcode: NativeSwiftWireOpcode.layoutCustom,
-              operationName: "Custom",
+              severity: .unsupported, opcode: NativeSwiftWireOpcode.layoutCustom, operationName: "Custom",
               componentID: node.componentID,
               reason: "Host custom component '\(custom.config)' is not registered"))
         }
@@ -1054,8 +1052,7 @@
     private func installGestureRecognizers() {
       var doubleTapRecognizer: UITapGestureRecognizer?
       if node.gestureTypes.contains(.doubleTap) {
-        let recognizer = UITapGestureRecognizer(
-          target: self, action: #selector(handleDoubleTap(_:)))
+        let recognizer = UITapGestureRecognizer(target: self, action: #selector(handleDoubleTap(_:)))
         recognizer.numberOfTapsRequired = 2
         recognizer.delegate = self
         addGestureRecognizer(recognizer)
@@ -1321,8 +1318,7 @@
         rotationAngle: CGFloat(graphicsLayer.rotationZ) * .pi / 180
       ).scaledBy(x: CGFloat(graphicsLayer.scaleX), y: CGFloat(graphicsLayer.scaleY))
       let origin = Self.graphicsLayerTransformOrigin(of: graphicsLayer, in: bounds.size)
-      let dx = origin.x - anchor.x
-      let dy = origin.y - anchor.y
+      let dx = origin.x - anchor.x, dy = origin.y - anchor.y
       let originX = dx - (linear.a * dx + linear.c * dy)
       let originY = dy - (linear.b * dx + linear.d * dy)
       layer.transform = CATransform3DMakeAffineTransform(
@@ -2000,7 +1996,7 @@
       self.command = command
       self.fontNames = fontNames
       super.init(frame: .zero)
-      text = command.text
+      showUnlaidText()
       textColor = command.color.withAlphaComponent(command.alpha)
       backgroundColor = .clear
       configureParagraph(layoutDirection: .leftToRight)
@@ -2022,7 +2018,7 @@
       }
       self.command = command
       self.fontNames = fontNames
-      text = command.text
+      showUnlaidText()
       textColor = command.color.withAlphaComponent(command.alpha)
       invalidateTextLayout()
       configureParagraph(layoutDirection: layoutDirection)
@@ -2108,6 +2104,15 @@
       return wholeText.attributedSubstring(from: NSRange(location: 0, length: length))
     }
 
+    /// Shows the head of the command's text that any box could need, until `apply` builds the
+    /// attributed text: setting a megabyte on the label is itself slow.
+    private func showUnlaidText() {
+      let whole = (command.text ?? "") as NSString
+      let head = NativeVisibleTextPrefix.headLength(of: whole, units: longTextLength)
+      text = head < whole.length ? whole.substring(to: head) : command.text
+      accessibilityLabel = head < whole.length ? command.text : nil
+    }
+
     /// Draws the first `length` UTF-16 units of the whole text, which VoiceOver still reads whole.
     private func show(length: Int) {
       guard length != shownLength, let wholeText else { return }
@@ -2151,8 +2156,9 @@
         layoutDirection: interfaceDirection)
       wholeText = whole
       shownLength = nil
-      attributedText = whole
-      accessibilityLabel = nil
+      show(
+        length: NativeVisibleTextPrefix.headLength(
+          of: whole.string as NSString, units: longTextLength))
       configuredTextScales = (document: documentScale, fontSize: fontSizeScale)
       configuredInterfaceDirection = interfaceDirection
       discardMeasurements()

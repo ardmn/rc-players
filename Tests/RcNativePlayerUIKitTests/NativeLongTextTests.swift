@@ -128,3 +128,39 @@ import Testing
     #expect(candidate.pixels == reference.pixels)
   }
 }
+
+/// A megabyte host string costs one label what its box shows, not a megabyte of TextKit layout.
+@MainActor @Suite(.serialized) struct NativeLongTextTimeTests {
+  /// One word, words, a precomposed accent, and Arabic and Hebrew letters, each a megabyte.
+  nonisolated static let megabyteUnits = ["m", "word ", "\u{E9}", "ب", "א"]
+
+  /// The box of Kotlin's `aMegabyteWordLaysOutInTime`.
+  static let box = CGSize(width: 200, height: 200)
+
+  /// A quarter of a 60 Hz frame's 16 ms would be the text budget per frame; one place gets 50 ms
+  /// here so a loaded CI host does not fail a layout that takes a few.
+  static let timePerPlace = Duration.milliseconds(50)
+
+  /// Runs per text, the fastest of which counts: a run a busy host preempts says nothing of the
+  /// layout's cost.
+  static let runs = 3
+
+  @Test(arguments: megabyteUnits)
+  func aMegabyteHostStringMeasuresAndDrawsInTime(_ unit: String) throws {
+    let text = NativeLongTextCorpus.snapshot(
+      String(repeating: unit, count: NativeHostStrings.megabyteLength / unit.count))
+    let production = NativeVisibleTextPrefix.longTextLength
+    // AppKit's first text field costs tens of milliseconds once per process.
+    _ = NativeTextLabelProbe.draw(
+      NativeLongTextCorpus.snapshot(unit), in: Self.box, longTextLength: production)
+
+    let fastest = (0..<Self.runs).map { _ in
+      ContinuousClock().measure {
+        _ = NativeTextLabelProbe.draw(text, in: Self.box, longTextLength: production)
+      }
+    }.min()
+
+    let fastestRun = try #require(fastest)
+    #expect(fastestRun < Self.timePerPlace, "\(unit): \(fastestRun)")
+  }
+}

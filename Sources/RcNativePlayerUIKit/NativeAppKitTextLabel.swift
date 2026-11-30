@@ -16,24 +16,46 @@
     var wholeText = "" {
       didSet {
         guard wholeText != oldValue else { return }
-        shownLength = nil
-        stringValue = wholeText
+        wholeUTF16 = NSString(string: wholeText)
+        // Until a layout picks the prefix: setting a megabyte on the field took 60-115 ms.
+        stringValue = ""
+        shownLength = 0
+        show(length: longTextLength)
       }
     }
 
-    /// The UTF-16 length of `wholeText` the field shows, nil for all of it.
-    private var shownLength: Int?
+    /// `wholeText` in UTF-16 once: bridging a non-ASCII megabyte took 4 ms each time.
+    private(set) var wholeUTF16: NSString = ""
+
+    /// A label showing `text`; see `configure`.
+    static func make(
+      _ text: NativeSwiftTextSnapshot, fontNames: [Int: String], conformanceFontName: String?,
+      textColor: NSColor
+    ) -> NativeMacTextLabel {
+      // Empty: a label made with the text sizes itself to fit all of it, a second a megabyte.
+      let label = NativeMacTextLabel(labelWithString: "")
+      label.drawsBackground = false
+      label.isSelectable = false
+      label.configure(
+        text, fontNames: fontNames, conformanceFontName: conformanceFontName, textColor: textColor)
+      return label
+    }
+
+    /// The UTF-16 length of `wholeText` the field shows.
+    private var shownLength = 0
 
     /// The length a text must pass before a box may cut it (`NativeVisibleTextPrefix`).
     var longTextLength = NativeVisibleTextPrefix.longTextLength
 
     /// Draws the first `length` UTF-16 units of the whole text.
+    ///
+    /// AppKit's string drawing stops kerning past 10,240 UTF-16 units, so a cut prefix draws
+    /// kerned like a short text, where the whole long text drew unkerned.
     func show(length: Int) {
-      let whole = wholeText as NSString
-      let shown = length < whole.length ? length : nil
+      let shown = NativeVisibleTextPrefix.headLength(of: wholeUTF16, units: length)
       guard shown != shownLength else { return }
       shownLength = shown
-      stringValue = shown.map { whole.substring(to: $0) } ?? wholeText
+      stringValue = shown < wholeUTF16.length ? wholeUTF16.substring(to: shown) : wholeText
     }
 
     override func accessibilityValue() -> String? { wholeText }
@@ -61,7 +83,7 @@
     {
       guard let font else { return nil }
       let laidOut = Self.textLayoutSize(
-        text, font: font, maxWidth: maxWidth, maxHeight: maxHeight,
+        text, utf16: wholeUTF16, font: font, maxWidth: maxWidth, maxHeight: maxHeight,
         maximumLines: NativeTextPolicy.numberOfLines(
           overflow: text.overflow, maximum: text.maximumLines),
         longTextLength: longTextLength)
@@ -87,15 +109,15 @@
         height: min(measured?.size.height ?? intrinsicContentSize.height, content.height))
     }
 
-    /// The block TextKit lays `text` out in at `font`, within `maxWidth` and at most `maximumLines`
-    /// lines (0 for no cap), and the UTF-16 length of `text` it laid out: a long text only up to
-    /// what a `maxWidth` x `maxHeight` box shows (`NativeVisibleTextPrefix`).
+    /// The block TextKit lays `utf16`, the value of `text`, out in at `font`, within `maxWidth` and
+    /// at most `maximumLines` lines (0 for no cap), and the UTF-16 length of it laid out: a long
+    /// text only up to what a `maxWidth` x `maxHeight` box shows (`NativeVisibleTextPrefix`).
     static func textLayoutSize(
-      _ text: NativeSwiftTextSnapshot, font: NSFont, maxWidth: CGFloat, maxHeight: CGFloat,
-      maximumLines: Int, longTextLength: Int
+      _ text: NativeSwiftTextSnapshot, utf16: NSString, font: NSFont, maxWidth: CGFloat,
+      maxHeight: CGFloat, maximumLines: Int, longTextLength: Int
     ) -> (size: CGSize, prefixLength: Int) {
       guard maxWidth > 0 else { return (size: .zero, prefixLength: 0) }
-      let whole = NSAttributedString(string: text.value, attributes: [.font: font])
+      let whole = NSAttributedString(string: utf16 as String, attributes: [.font: font])
       let container = NSTextContainer(
         size: CGSize(width: maxWidth, height: .greatestFiniteMagnitude))
       container.lineFragmentPadding = 0
