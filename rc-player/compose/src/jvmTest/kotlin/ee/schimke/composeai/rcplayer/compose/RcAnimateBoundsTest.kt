@@ -166,6 +166,31 @@ class RcAnimateBoundsTest {
       assertEquals(MOVED_LEAD, box.laidOutX)
     }
 
+  /**
+   * AndroidX `AnimateMeasure.updateTarget` restarts the whole measure's start time when the
+   * visibility changes: the move goes on from where it is over the whole spec.
+   */
+  @Test
+  fun aVisibilityChangeMidMoveRestartsTheMoveFromWhereItIs() =
+    AnimatedBox().use { box ->
+      box.renderFrame()
+      box.width = MOVED_WIDTH
+      box.renderFrame() // lays the change out
+      box.renderFrame() // the move's first frame
+      box.visibility = INVISIBLE
+      box.renderFrame() // one frame in: the change restarts the move
+      val widthWhenRestarted = lerp(0f, MOVED_WIDTH, progressAfterFrames(1))
+      box.renderFrame() // the restarted move's first frame
+
+      box.renderFramesFor(FRAME_MILLIS * 2)
+
+      assertEquals(
+        lerp(widthWhenRestarted, MOVED_WIDTH, progressAfterFrames(2)),
+        box.laidOutWidth,
+        PLACEMENT_TOLERANCE_PX,
+      )
+    }
+
   /** A pass that measures the box but doesn't place it still lets the next change re-base it. */
   @Test
   fun aChangeAfterAPassThatMeasuredWithoutPlacingReBasesTheMove() =
@@ -407,6 +432,8 @@ class RcAnimateBoundsTest {
     var layOut by mutableStateOf(true)
     /** Whether the parent places the box it measured. */
     var placed by mutableStateOf(true)
+    /** The box's visibility, as `androidXVisibility` reads it. */
+    var visibility by mutableIntStateOf(VISIBLE)
     /** Whether the box's content is active, as a lazy list's reused slot is. */
     var active by mutableStateOf(true)
     /** The key of the content the box shows: a new one reuses the box for other content. */
@@ -438,7 +465,11 @@ class RcAnimateBoundsTest {
                     Row {
                       Spacer(Modifier.width(lead.dp))
                       Box(
-                        Modifier.animateRcBounds(this@LookaheadScope, this@AnimatedBox.spec)
+                        Modifier.animateRcBounds(
+                            lookaheadScope = this@LookaheadScope,
+                            spec = this@AnimatedBox.spec,
+                            visibility = visibility,
+                          )
                           .onPlaced {
                             laidOutWidth = it.size.width.toFloat()
                             laidOutX = it.positionInParent().x
@@ -489,6 +520,9 @@ class RcAnimateBoundsTest {
     const val BOX_HEIGHT = 10
     const val SCENE_SIZE_PX = 200
     const val PLACEMENT_TOLERANCE_PX = RC_ORACLE_PLACEMENT_TOLERANCE_PX
+    /** AndroidX `Component.VISIBLE` and `INVISIBLE` (remote-core `Component.java`). */
+    const val VISIBLE = 1
+    const val INVISIBLE = 2
     /** Compose's `MotionDurationScale` must not be negative. */
     const val NEGATIVE_DURATION_SCALE = -1f
 

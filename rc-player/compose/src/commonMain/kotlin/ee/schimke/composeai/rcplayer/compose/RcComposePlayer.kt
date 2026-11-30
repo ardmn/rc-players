@@ -1559,7 +1559,15 @@ private fun RenderLayoutNodeContent(
       // component's spec or the 300 ms default (`Component.layout`). A resize lands at once only
       // because the host turns animation off for it, which is what `LocalRcLayoutAnimations` is.
       val spec = node.modifiers.animationSpec ?: DefaultRcAnimationSpec
-      if (layoutAnimations) outerModifier.animateRcBounds(lookaheadScope, spec) else outerModifier
+      if (layoutAnimations) {
+        outerModifier.animateRcBounds(
+          lookaheadScope = lookaheadScope,
+          spec = spec,
+          visibility = visibility,
+        )
+      } else {
+        outerModifier
+      }
     }
   val geometryIds = node.geometryComponentIds()
   val inspecting = LocalRcInspection.current

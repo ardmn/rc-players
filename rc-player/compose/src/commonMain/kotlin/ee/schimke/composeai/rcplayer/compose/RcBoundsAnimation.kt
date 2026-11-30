@@ -118,17 +118,29 @@ internal fun RegisterLayoutAnimation(key: Any, running: () -> Boolean) {
 internal fun Modifier.animateRcBounds(
   lookaheadScope: LookaheadScope,
   spec: RcAnimationSpec,
-): Modifier = if (!spec.isEnabled) this else this.then(RcAnimateBoundsElement(lookaheadScope, spec))
+  visibility: Int,
+): Modifier =
+  if (spec.isEnabled) {
+    this.then(
+      RcAnimateBoundsElement(lookaheadScope = lookaheadScope, spec = spec, visibility = visibility),
+    )
+  } else {
+    this
+  }
 
 private data class RcAnimateBoundsElement(
   val lookaheadScope: LookaheadScope,
   val spec: RcAnimationSpec,
+  /** The component's visibility, as [androidXVisibility] reads it; a change restarts a move. */
+  val visibility: Int,
 ) : ModifierNodeElement<RcAnimateBoundsNode>() {
-  override fun create(): RcAnimateBoundsNode = RcAnimateBoundsNode(lookaheadScope, spec)
+  override fun create(): RcAnimateBoundsNode =
+    RcAnimateBoundsNode(lookaheadScope = lookaheadScope, spec = spec, visibility = visibility)
 
   override fun update(node: RcAnimateBoundsNode) {
     node.lookaheadScope = lookaheadScope
     node.spec = spec
+    node.updateVisibility(visibility)
   }
 
   override fun InspectorInfo.inspectableProperties() {
@@ -142,8 +154,11 @@ private data class RcAnimateBoundsElement(
  * the timing of androidx-main eea249910d72 (rewritten here, pinned by its oracles):
  * `compose/remote/remote-core/src/main/java/androidx/compose/remote/core/operations/layout/animation/AnimateMeasure.java`
  */
-private class RcAnimateBoundsNode(var lookaheadScope: LookaheadScope, spec: RcAnimationSpec) :
-  ApproachLayoutModifierNode, CompositionLocalConsumerModifierNode, Modifier.Node() {
+private class RcAnimateBoundsNode(
+  var lookaheadScope: LookaheadScope,
+  spec: RcAnimationSpec,
+  private var visibility: Int,
+) : ApproachLayoutModifierNode, CompositionLocalConsumerModifierNode, Modifier.Node() {
   var spec: RcAnimationSpec = spec
     set(value) {
       // The next move uses it; a move under way keeps its timeline, as AndroidX's does.
@@ -190,6 +205,20 @@ private class RcAnimateBoundsNode(var lookaheadScope: LookaheadScope, spec: RcAn
     land()
     sizeMotion.forget()
     offsetMotion.forget()
+  }
+
+  /**
+   * As AndroidX `AnimateMeasure.updateTarget`, a visibility change restarts the move under way from
+   * where its bounds are, over the whole spec.
+   */
+  fun updateVisibility(next: Int) {
+    if (next == visibility) return
+    visibility = next
+    if (move == null) return
+    val progress = moveProgress()
+    sizeMotion.rebase(progress)
+    offsetMotion.rebase(progress)
+    startMove()
   }
 
   /** The eased share of the way the move has made; 0 while nothing moves. */
