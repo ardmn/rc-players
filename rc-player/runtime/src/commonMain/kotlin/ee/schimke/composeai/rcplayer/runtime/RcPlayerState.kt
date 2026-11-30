@@ -450,7 +450,8 @@ private constructor(
 
   /**
    * Called instead of the invalidation callback when published geometry changed values that only
-   * drawing reads. Null, the default, keeps every change a full invalidation.
+   * drawing reads, or when a drawing freed loop budget another was cut short of (from a drawing
+   * pass or [releaseDrawing]). Null, the default, keeps every change a full invalidation.
    */
   public var onRepaint: (() -> Unit)? = null
 
@@ -966,8 +967,9 @@ private constructor(
   }
 
   /**
-   * Runs AndroidX's loop, `for (i = from; i < until; i += step)`, while the frame's loop budget
-   * ([RcLoopBudget]) lasts; a pass costs one plus its [bodyOperations].
+   * Runs AndroidX's loop, `for (i = from; i < until; i += step)`, while the loop budget lasts
+   * ([RcLoopBudget]: shared by the drawings, whole for a loop outside any [inDrawingPass]); a pass
+   * costs one plus its [bodyOperations].
    */
   public fun forEachLoopValue(
     operation: RcLoopOperation,
@@ -978,7 +980,7 @@ private constructor(
     val step = resolve(operation.step)
     var index = resolve(operation.from)
     val passCost = 1 + bodyOperations.coerceAtLeast(0)
-    loopBudget.run(operation, passCost) { takePass ->
+    loopBudget.run(passCost) { takePass ->
       while (index < until && takePass()) {
         if (operation.indexVariableId != 0) {
           setFloat(operation.indexVariableId, index)
@@ -998,8 +1000,18 @@ private constructor(
   public fun forEachLoopValue(operation: RcLoopOperation, block: (Float) -> Unit): Unit =
     forEachLoopValue(operation, bodyOperations = 0, block)
 
-  private val loopBudget by lazy {
-    RcLoopBudget(document.operations.filterIsInstance<RcLoopOperation>())
+  private val loopBudget = RcLoopBudget(requestRepaint = { (onRepaint ?: onInvalidated)() })
+
+  /**
+   * Runs [block] as one pass of the top-level drawing [drawing]: its loops count from zero after
+   * what the other drawings used last. An unpainted pass (INVISIBLE) releases it and runs no loop.
+   */
+  public fun <T> inDrawingPass(drawing: Any, painted: Boolean, block: () -> T): T =
+    loopBudget.inPass(drawing, painted, block)
+
+  /** Releases [drawing]'s loop budget, once it will not draw again (it left the composition). */
+  public fun releaseDrawing(drawing: Any) {
+    loopBudget.release(drawing)
   }
 
   private val loopDependentExpressions = mutableMapOf<Int, List<RcFloatExpression>>()
@@ -1387,8 +1399,9 @@ private constructor(
             // unset. Only that shape is replayed here (see [isThemedColorLoop]): colours that come
             // out the same however often the loop runs. Any other
             // loop is the draw pass's alone, so nothing stateful in it runs twice. Whatever its
-            // bounds, a loop here runs under the draw pass's cap ([forEachLoopValue]), and one
-            // under the other theme's marker does not run, as the draw pass skips it.
+            // bounds, a loop here runs under the loop budget's cap outside drawing
+            // ([forEachLoopValue]), and one under the other theme's marker does not run, as the
+            // draw pass skips it.
             val theme = currentTheme
             val visible =
               requestedTheme == RcTheme.UNSPECIFIED ||

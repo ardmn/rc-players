@@ -103,16 +103,15 @@ class RcPlayerStateEdgeValueTest {
   }
 
   /**
-   * A document's loops share one frame's budget in document order, as AndroidX paints them, even
-   * when Compose redraws one loop's component alone.
+   * A loop run outside any drawing (an action, a themed colour's replay) is not painted and records
+   * nothing, so a later loop still has the whole budget.
    */
   @Test
-  fun aDocumentsLoopsShareOneBudgetInDocumentOrder() {
+  fun aLoopOutsideAnyDrawingLeavesTheWholeBudgetToTheNext() {
     val first = loopUntil(UNTIL_ID)
     val second = loopUntil(UNTIL_ID)
-    val third = loopUntil(UNTIL_ID)
     val infiniteBound = RcFloatConstant(UNTIL_ID, RcFloatWord.literal(Float.POSITIVE_INFINITY))
-    val state = RcPlayerState(document(infiniteBound, first, second, third))
+    val state = RcPlayerState(document(infiniteBound, first, second))
     fun passes(loop: RcLoopOperation): Int {
       var count = 0
       state.forEachLoopValue(loop, bodyOperations = 1) { count++ }
@@ -121,17 +120,7 @@ class RcPlayerStateEdgeValueTest {
     // A pass and its one body operation: two of the budget.
     val passesInBudget = ANDROIDX_MAX_OP_COUNT / 2
 
-    assertEquals(listOf(passesInBudget, 0, 0), listOf(first, second, third).map(::passes))
-    // Redrawn alone, a loop still has only what the loops before it left.
-    assertEquals(0, passes(third))
-    assertEquals(0, passes(second))
-    assertEquals(passesInBudget, passes(first))
-
-    state.setFloat(UNTIL_ID, FIRST_LOOP_PASSES.toFloat())
-    assertEquals(FIRST_LOOP_PASSES, passes(first))
-    state.setFloat(UNTIL_ID, Float.POSITIVE_INFINITY)
-    assertEquals(passesInBudget - FIRST_LOOP_PASSES, passes(second))
-    assertEquals(0, passes(third))
+    assertEquals(listOf(passesInBudget, passesInBudget), listOf(first, second).map(::passes))
   }
 
   /** v4.1.0 published `forEachLoopValue(operation, block)`; it still runs, a pass costing one. */
@@ -251,7 +240,7 @@ class RcPlayerStateEdgeValueTest {
 }
 
 /** AndroidX `Limits.MAX_OP_COUNT` (Limits.java:24): the loop operations a frame may run. */
-private const val ANDROIDX_MAX_OP_COUNT = 20_000
+internal const val ANDROIDX_MAX_OP_COUNT = 20_000
 
 /** An outer pass and the inner loop it runs: two operations (LoopOperation.java:126-140). */
 private const val OUTER_PASS_COST = 2
@@ -278,5 +267,3 @@ private const val MERGED_TEXT_ID = 108
 private const val NEST_SIZE = 3
 /** A list length inside the cap, to show the next declaration replaces it. */
 private const val SMALL_LIST_LENGTH = 3
-/** A pass count far inside the budget. */
-private const val FIRST_LOOP_PASSES = 100
