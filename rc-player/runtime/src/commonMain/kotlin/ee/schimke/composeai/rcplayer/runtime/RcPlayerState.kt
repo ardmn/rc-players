@@ -450,10 +450,17 @@ private constructor(
 
   /**
    * Called instead of the invalidation callback when published geometry changed values that only
-   * drawing reads, or when a drawing freed loop budget another was cut short of (from a drawing
-   * pass or [releaseDrawing]). Null, the default, keeps every change a full invalidation.
+   * drawing reads, or when the loop budget moved and [onLoopBudgetRepaint] is null. Null, the
+   * default, keeps every change a full invalidation.
    */
   public var onRepaint: (() -> Unit)? = null
+
+  /**
+   * Called with each drawing (an [inDrawingPass] key) that draws differently once the loop budget
+   * moved: one cut short that can now draw more, or one past the budget that must be cut. Null, the
+   * default, calls [onRepaint] once instead.
+   */
+  public var onLoopBudgetRepaint: ((drawingKey: Any) -> Unit)? = null
 
   /**
    * Called instead of the invalidation callback when published geometry changed values something
@@ -980,7 +987,7 @@ private constructor(
     val step = resolve(operation.step)
     var index = resolve(operation.from)
     val passCost = 1 + bodyOperations.coerceAtLeast(0)
-    loopBudget.run(passCost) { takePass ->
+    loopBudget.runLoop(operation = operation, passCost = passCost) { takePass ->
       while (index < until && takePass()) {
         if (operation.indexVariableId != 0) {
           setFloat(operation.indexVariableId, index)
@@ -1000,23 +1007,32 @@ private constructor(
   public fun forEachLoopValue(operation: RcLoopOperation, block: (Float) -> Unit): Unit =
     forEachLoopValue(operation, bodyOperations = 0, block)
 
-  private val loopBudget = RcLoopBudget(requestRepaint = { (onRepaint ?: onInvalidated)() })
+  private val loopBudget =
+    RcLoopBudget(
+      documentOperations = document.operations,
+      requestRepaint = { drawingKeys ->
+        onLoopBudgetRepaint?.let(drawingKeys::forEach) ?: (onRepaint ?: onInvalidated)()
+      },
+    )
 
   /**
    * Runs [block] as one pass of the top-level drawing keyed [drawingKey]: its loops count from zero
-   * after what the other drawings used last. An unpainted pass (INVISIBLE) releases it and runs no
-   * loop.
+   * after what the drawings painted before it hold. An unpainted pass (INVISIBLE) releases it and
+   * runs no loop. Call it on the thread that composes and draws.
    */
   public fun <T> inDrawingPass(drawingKey: Any, painted: Boolean, block: () -> T): T =
     loopBudget.inPass(drawingKey = drawingKey, painted = painted, block = block)
 
   /**
    * Releases the loop budget of the drawing keyed [drawingKey], once it will not draw again (it
-   * left the composition).
+   * left the composition). Call it on the thread that composes and draws.
    */
   public fun releaseDrawing(drawingKey: Any) {
     loopBudget.release(drawingKey)
   }
+
+  /** Runs [block], whose loops outside any drawing share one loop budget. */
+  internal fun <T> inOneLoopBudget(block: () -> T): T = loopBudget.inOneNest(block)
 
   private val loopDependentExpressions = mutableMapOf<Int, List<RcFloatExpression>>()
 
@@ -1447,7 +1463,9 @@ private constructor(
     // those out ids unset, so `color(outId)` answered 0 and a `CoreText` reading one rendered fully
     // transparent — while `composeSupportReport` counted the id as declared and passed the document
     // as renderable. Same shape as the canvas-scope bug the comment above records, one level up.
-    evaluating { applyScope(children, RcTheme.UNSPECIFIED, applyDirect = true) }
+    evaluating {
+      inOneLoopBudget { applyScope(children, RcTheme.UNSPECIFIED, applyDirect = true) }
+    }
   }
 
   /**

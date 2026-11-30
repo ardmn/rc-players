@@ -1,14 +1,8 @@
 package ee.schimke.composeai.rcplayer.runtime
 
-import ee.schimke.composeai.rcplayer.protocol.RcDocument
 import ee.schimke.composeai.rcplayer.protocol.RcDynamicFloatList
-import ee.schimke.composeai.rcplayer.protocol.RcFloatConstant
-import ee.schimke.composeai.rcplayer.protocol.RcFloatWord
-import ee.schimke.composeai.rcplayer.protocol.RcHeader
 import ee.schimke.composeai.rcplayer.protocol.RcLoopOperation
-import ee.schimke.composeai.rcplayer.protocol.RcOperation
 import ee.schimke.composeai.rcplayer.protocol.RcTextMerge
-import ee.schimke.composeai.rcplayer.protocol.RcVersion
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -100,30 +94,6 @@ class RcPlayerStateEdgeValueTest {
     }
 
     assertEquals(NEST_SIZE * NEST_SIZE, cells)
-  }
-
-  /**
-   * A loop run outside any drawing (an action, a themed colour's replay) is not painted and records
-   * nothing, so a later loop still has the whole budget.
-   */
-  @Test
-  fun aLoopOutsideAnyDrawingLeavesTheWholeBudgetToTheNext() {
-    val first = loopUntil(UNTIL_ID)
-    val second = loopUntil(UNTIL_ID)
-    val infiniteBound = RcFloatConstant(UNTIL_ID, RcFloatWord.literal(Float.POSITIVE_INFINITY))
-    val state = RcPlayerState(document(infiniteBound, first, second))
-    fun passes(loop: RcLoopOperation): Int {
-      var count = 0
-      state.forEachLoopValue(loop, bodyOperations = 1) { count++ }
-      return count
-    }
-    // A pass and its one body operation: two of the budget.
-    val passesInBudget = ANDROIDX_MAX_OP_COUNT / 2
-
-    assertEquals(
-      expected = listOf(passesInBudget, passesInBudget),
-      actual = listOf(first, second).map(::passes),
-    )
   }
 
   /** v4.1.0 published `forEachLoopValue(operation, block)`; it still runs, a pass costing one. */
@@ -232,18 +202,8 @@ class RcPlayerStateEdgeValueTest {
     return indices
   }
 
-  /** A loop from 0 in steps of 1 up to the float variable [untilId]. */
-  private fun loopUntil(untilId: Int) =
-    RcLoopOperation(0, RcFloatWord.literal(0f), RcFloatWord.literal(1f), variableReference(untilId))
-
-  private fun emptyState() = RcPlayerState(document())
-
-  private fun document(vararg operations: RcOperation) =
-    RcDocument(RcHeader(RcVersion(1, 0, 0)), operations.toList())
+  private fun emptyState() = RcPlayerState(testDocument())
 }
-
-/** AndroidX `Limits.MAX_OP_COUNT` (Limits.java:24): the loop operations a frame may run. */
-internal const val ANDROIDX_MAX_OP_COUNT = 20_000
 
 /** An outer pass and the inner loop it runs: two operations (LoopOperation.java:126-140). */
 private const val OUTER_PASS_COST = 2

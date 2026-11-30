@@ -1208,6 +1208,9 @@ final class ee.schimke.composeai.rcplayer.runtime/RcPlayerState { // ee.schimke.
 
     final var clockReadCount // ee.schimke.composeai.rcplayer.runtime/RcPlayerState.clockReadCount|{}clockReadCount[0]
         final fun <get-clockReadCount>(): kotlin/Long // ee.schimke.composeai.rcplayer.runtime/RcPlayerState.clockReadCount.<get-clockReadCount>|<get-clockReadCount>(){}[0]
+    final var onLoopBudgetRepaint // ee.schimke.composeai.rcplayer.runtime/RcPlayerState.onLoopBudgetRepaint|{}onLoopBudgetRepaint[0]
+        final fun <get-onLoopBudgetRepaint>(): kotlin/Function1<kotlin/Any, kotlin/Unit>? // ee.schimke.composeai.rcplayer.runtime/RcPlayerState.onLoopBudgetRepaint.<get-onLoopBudgetRepaint>|<get-onLoopBudgetRepaint>(){}[0]
+        final fun <set-onLoopBudgetRepaint>(kotlin/Function1<kotlin/Any, kotlin/Unit>?) // ee.schimke.composeai.rcplayer.runtime/RcPlayerState.onLoopBudgetRepaint.<set-onLoopBudgetRepaint>|<set-onLoopBudgetRepaint>(kotlin.Function1<kotlin.Any,kotlin.Unit>?){}[0]
     final var onRepaint // ee.schimke.composeai.rcplayer.runtime/RcPlayerState.onRepaint|{}onRepaint[0]
         final fun <get-onRepaint>(): kotlin/Function0<kotlin/Unit>? // ee.schimke.composeai.rcplayer.runtime/RcPlayerState.onRepaint.<get-onRepaint>|<get-onRepaint>(){}[0]
         final fun <set-onRepaint>(kotlin/Function0<kotlin/Unit>?) // ee.schimke.composeai.rcplayer.runtime/RcPlayerState.onRepaint.<set-onRepaint>|<set-onRepaint>(kotlin.Function0<kotlin.Unit>?){}[0]
