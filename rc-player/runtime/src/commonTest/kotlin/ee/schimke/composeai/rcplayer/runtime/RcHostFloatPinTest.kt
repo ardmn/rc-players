@@ -221,7 +221,7 @@ class RcHostFloatPinTest {
   @Test
   fun aDifferentHostWriteToATextLengthKeepsTheHostsValue() {
     val state = TextLengthOfText.state()
-    val hostLength = TextLengthOfText.INITIAL_TEXT.lengthOperation - 1f
+    val hostLength = TextLengthOfText.INITIAL_TEXT.length - 1f
 
     state.setNamedValue(
       hostName = TextLengthOfText.LENGTH_NAME,
@@ -235,7 +235,7 @@ class RcHostFloatPinTest {
   @Test
   fun aHostWriteEqualToATextLengthLeavesItDriven() {
     val state = TextLengthOfText.state()
-    val initialLength = TextLengthOfText.INITIAL_TEXT.lengthOperation.toFloat()
+    val initialLength = TextLengthOfText.INITIAL_TEXT.length.toFloat()
 
     state.setNamedValue(
       hostName = TextLengthOfText.LENGTH_NAME,
@@ -244,7 +244,7 @@ class RcHostFloatPinTest {
     state.writeTextAndMeasure(TextLengthOfText.LONGER_TEXT)
 
     assertEquals(
-      expected = TextLengthOfText.LONGER_TEXT.lengthOperation.toFloat(),
+      expected = TextLengthOfText.LONGER_TEXT.length.toFloat(),
       actual = state.float(TextLengthOfText.LENGTH_ID),
     )
   }
