@@ -148,6 +148,13 @@ private class RcLayoutTransitionState<S>(initialState: S) {
       }
       return@coroutineScope
     }
+    if (durationScale == 0f || specDurationMillis() == 0) {
+      // Animations off, or nothing to play: straight to the target, as on frames. Seeking first
+      // and ending before the target's first draw leaves the animations Compose creates in draw
+      // at their start.
+      seekable.snapTo(targetState)
+      return@coroutineScope
+    }
     // Started on the first frame after the change, as the bounds are, while the target composes.
     val firstFrame =
       if (time.hasStarted) null

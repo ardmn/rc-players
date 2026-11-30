@@ -15,6 +15,7 @@ import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PixelMap
 import androidx.compose.ui.graphics.toComposeImageBitmap
@@ -51,6 +52,21 @@ class RcLayoutTransitionClockTest {
   @Test
   fun aFrozenHostClockHoldsASwitchWhileInfiniteFramesAreRefused() =
     frozenHostClockHoldsASwitch(sharesElements = true, context = RefusedInfiniteAnimations)
+
+  /** Animations off (a duration scale of 0) end a switch at once, whatever the host clock does. */
+  @Test
+  fun aDurationScaleOfZeroEndsASwitchOnAFrozenHostClockAtOnce() =
+    Scene(hostClock = RcAnimationClock { FROZEN_CLOCK_SECONDS }, context = AnimationsOff) {
+        Alternatives(sharesElements = true)
+      }
+      .use { scene ->
+        scene.renderFrame()
+        target = SECOND_ALTERNATIVE
+
+        val switched = scene.renderFramesFor(FRAME_MILLIS * 2)
+
+        assertEquals(SECOND_COLOR, switched.center(), "the second alternative shows")
+      }
 
   /** The cross-fade holds at its start, follows the clock half way, and ends when it passes. */
   private fun frozenHostClockHoldsASwitch(
@@ -135,6 +151,23 @@ class RcLayoutTransitionClockTest {
 
         assertEquals(1, contentStatesCreated)
         assertTrue(held.center().alpha > 0f, "the exit holds: ${held.center()}")
+      }
+
+  /** A host clock added as an enter ends on frames carries it past its end: it lands shown. */
+  @Test
+  fun aHostClockAddedAtTheEndOfAnEnterLandsItShown() =
+    Scene(hostClock = null) { ShownComponent() }
+      .use { scene ->
+        visibility = GONE
+        scene.renderFrame()
+        visibility = VISIBLE
+        scene.renderFramesFor(SPEC_MILLIS)
+
+        scene.hostClock = RcAnimationClock { FROZEN_CLOCK_SECONDS }
+        val landed = scene.renderFramesFor(FRAME_MILLIS * 3)
+
+        assertEquals(FIRST_COLOR, landed.center(), "shown")
+        assertTrue(scene.activity.isIdle, "the enter still runs")
       }
 
   @Test
@@ -257,6 +290,11 @@ class RcLayoutTransitionClockTest {
         visibilityDurationMillis = RcFloatWord.literal(SPEC_MILLIS.toFloat()),
         visibilityEasingType = RcAndroidxEasing.CUBIC_LINEAR,
       )
+
+    val AnimationsOff =
+      object : MotionDurationScale {
+        override val scaleFactor = 0f
+      }
 
     fun PixelMap.center(): Color = this[width / 2, height / 2]
   }
