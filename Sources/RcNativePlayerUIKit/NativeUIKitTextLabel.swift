@@ -31,13 +31,20 @@
     /// UTF-16 length, reused for every box that shows the same prefix until the text changes.
     private var textLayout: (prefixLength: Int, layout: NativeTextKitLayout)?
     /// The whole attributed string; the label's `attributedText` may hold only its visible prefix.
-    private var wholeText: NSAttributedString?
+    private(set) var wholeText: NSAttributedString?
     /// The UTF-16 length of `wholeText` the label shows, nil until a layout chose it.
     private var shownLength: Int?
     /// The length a text must pass before a box may cut it (`NativeVisibleTextPrefix`).
     var longTextLength = NativeVisibleTextPrefix.longTextLength {
       didSet { discardMeasurements() }
     }
+    /// A long text's runs at the last width it showed every line at (`NativeTextRuns`).
+    private var textRuns: NativeTextRuns?
+    /// Draws `textRuns` while the label shows every line of a long text.
+    private(set) var runsLayer: NativeTextRunsLayer?
+    /// Called when a long text's size, estimated at first, becomes exact, so the owner lays out
+    /// again.
+    var onTextSizeSettled: (() -> Void)?
     /// The document scale and font-size scale the font and attributed string were built at.
     private var configuredTextScales: (document: CGFloat, fontSize: CGFloat)?
     private var configuredInterfaceDirection: UIUserInterfaceLayoutDirection?
@@ -102,13 +109,22 @@
 
     /// The label's text measured in `box`, nil for no text or no width.
     private func measurement(in box: MeasuredBox) -> TextMeasurement? {
-      guard wholeText != nil, box.width > 0 else { return nil }
+      guard let wholeText, box.width > 0 else { return nil }
       if let cached = measurementCache[box] { return cached }
-      let prefixLength = visibleLength(in: box)
-      let measured = prefixLayout(length: prefixLength).usedRect(width: box.width)
-      let result = TextMeasurement(
-        size: CGSize(width: min(ceil(measured.width), box.width), height: ceil(measured.height)),
-        prefixLength: prefixLength)
+      let result: TextMeasurement
+      if let runs = runsShowingEveryLine(in: box) {
+        result = TextMeasurement(
+          // As wide as the box, as Kotlin's runs are: a narrower width would break lines anew.
+          size: CGSize(width: box.width, height: ceil(runs.height)),
+          prefixLength: wholeText.length, showsRuns: true)
+      } else {
+        let prefixLength = visibleLength(in: box)
+        let measured = prefixLayout(length: prefixLength).usedRect(width: box.width)
+        result = TextMeasurement(
+          size: CGSize(
+            width: min(ceil(measured.width), box.width), height: ceil(measured.height)),
+          prefixLength: prefixLength, showsRuns: false)
+      }
       if measurementCache.count >= Self.measurementCacheLimit {
         measurementCache.removeAll(keepingCapacity: true)
       }
@@ -120,6 +136,61 @@
     private struct TextMeasurement {
       var size: CGSize
       var prefixLength: Int
+      /// Whether the box shows every line of a long text, drawn by `textRuns`.
+      var showsRuns: Bool
+    }
+
+    /// The runs of a long text that `box` shows every line of, nil for a text the box may cut or
+    /// that is short. A box of finite height shows every line when it holds the runs' height,
+    /// as the box a scroll places the text in after measuring it unbounded does.
+    private func runsShowingEveryLine(in box: MeasuredBox) -> NativeTextRuns? {
+      guard let wholeText, wholeText.length > longTextLength, numberOfLines == 0,
+        box.width.isFinite
+      else { return nil }
+      let runsAtWidth = textRuns?.width == box.width ? textRuns : nil
+      let clipsHeight = command.textStyle.overflow != NativeSwiftTextOverflow.visible
+      let holdsTheRuns = runsAtWidth.map { box.height >= ceil($0.height) } ?? false
+      guard !clipsHeight || !box.height.isFinite || holdsTheRuns else { return nil }
+      if let runsAtWidth { return runsAtWidth }
+
+      textRuns?.cancel()
+      let runs = NativeTextRuns(text: wholeText, width: box.width)
+      runs.onRunsAdded = { [weak self, weak runs] band in
+        guard let self, let runs, self.textRuns === runs else { return }
+        self.runsLayer?.show(runs.runs, width: runs.width, changedBand: band)
+      }
+      runs.onComplete = { [weak self, weak runs] in
+        guard let self, let runs, self.textRuns === runs else { return }
+        self.measurementCache.removeAll(keepingCapacity: true)
+        self.onTextSizeSettled?()
+      }
+      textRuns = runs
+      return runs
+    }
+
+    /// Draws every line of the long text through `runsLayer`, over the label's own empty text.
+    private func showRuns() {
+      guard let textRuns else { return }
+      if shownLength != 0 {
+        shownLength = 0
+        let labelLineBreak = lineBreakMode
+        attributedText = nil
+        lineBreakMode = labelLineBreak
+        accessibilityLabel = command.text
+      }
+      let runsLayer = self.runsLayer ?? NativeTextRunsLayer()
+      if self.runsLayer == nil {
+        self.runsLayer = runsLayer
+        layer.addSublayer(runsLayer)
+      }
+      runsLayer.contentsScale = max(traitCollection.displayScale, 1)
+      runsLayer.frame = bounds
+      runsLayer.show(textRuns.runs, width: textRuns.width)
+    }
+
+    private func hideRuns() {
+      runsLayer?.removeFromSuperlayer()
+      runsLayer = nil
     }
 
     /// A label's measuring box, the key of its measurements.
@@ -177,7 +248,8 @@
       configureParagraph(layoutDirection: layoutDirection)
       apply(documentScale: documentScale, layoutDensityScale: layoutDensityScale)
       let measured = measurement(in: MeasuredBox(width: bounds.width, height: bounds.height))
-      if let measured, let wholeText {
+      if measured?.showsRuns != true { hideRuns() }
+      if let measured, !measured.showsRuns, let wholeText {
         // A new attributed text takes its paragraph's line-break mode; the label draws with its own.
         let labelLineBreak = lineBreakMode
         show(
@@ -189,6 +261,7 @@
         origin: .zero,
         size: CGSize(
           width: bounds.width, height: min(measured?.size.height ?? 0, bounds.height)))
+      if measured?.showsRuns == true { showRuns() }
     }
 
     private func configureFont() {
@@ -262,6 +335,8 @@
     private func discardMeasurements() {
       measurementCache.removeAll(keepingCapacity: true)
       textLayout = nil
+      textRuns?.cancel()
+      textRuns = nil
     }
   }
 

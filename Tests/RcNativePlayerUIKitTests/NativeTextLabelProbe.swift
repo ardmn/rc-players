@@ -39,16 +39,20 @@ import RcNativePlayerCore
     measuredSize(of: makeLabel(text, longTextLength: longTextLength), text, in: box)
   }
 
+  /// The attributed string the label draws `text` with.
+  static func attributedText(of text: NativeSwiftTextSnapshot) -> NSAttributedString {
+    let label = makeLabel(text, longTextLength: .max)
+    #if canImport(UIKit)
+      return label.wholeText ?? NSAttributedString()
+    #else
+      return label.runsText
+    #endif
+  }
+
   /// The tops of the lines the label's attributed `text` breaks into at `width`, laid out whole
   /// by TextKit with no line cap.
   static func lineTops(of text: NativeSwiftTextSnapshot, width: CGFloat) -> [CGFloat] {
-    let label = makeLabel(text, longTextLength: .max)
-    #if canImport(UIKit)
-      label.apply(documentScale: 1, layoutDensityScale: 1)
-      let attributed = label.attributedText ?? NSAttributedString()
-    #else
-      let attributed = label.attributedStringValue
-    #endif
+    let attributed = attributedText(of: text)
     let storage = NSTextStorage(attributedString: attributed)
     let manager = NSLayoutManager()
     let container = NSTextContainer(size: CGSize(width: width, height: .greatestFiniteMagnitude))
@@ -62,10 +66,55 @@ import RcNativePlayerCore
     return tops
   }
 
+  /// The pixels a ``NativeTextRunsLayer`` as tall as `textHeight` draws of `runs` in `viewport`,
+  /// at one pixel per point, given the context Core Animation gives a tile on this platform.
+  static func pixels(
+    of runs: [NativeTextRun], width: CGFloat, textHeight: CGFloat, in viewport: CGRect
+  ) -> Data {
+    let layer = NativeTextRunsLayer()
+    layer.frame = CGRect(x: 0, y: 0, width: width, height: textHeight)
+    layer.show(runs, width: width)
+    return pixels(of: layer, in: viewport)
+  }
+
+  /// The pixels `layer` draws in `viewport` of its bounds, at one pixel per point.
+  static func pixels(of layer: NativeTextRunsLayer, in viewport: CGRect) -> Data {
+    let textHeight = layer.bounds.height
+    let bytesPerPixel = 4
+    guard
+      let context = CGContext(
+        data: nil, width: Int(viewport.width), height: Int(viewport.height), bitsPerComponent: 8,
+        bytesPerRow: Int(viewport.width) * bytesPerPixel, space: CGColorSpaceCreateDeviceRGB(),
+        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+    else { return Data() }
+    #if canImport(UIKit)
+      let drawsTopDown = true
+    #else
+      let drawsTopDown = layer.contentsAreFlipped()
+    #endif
+    if drawsTopDown {
+      context.translateBy(x: 0, y: viewport.height)
+      context.scaleBy(x: 1, y: -1)
+      context.translateBy(x: -viewport.minX, y: -viewport.minY)
+      context.clip(to: viewport)
+    } else {
+      // An AppKit layer outside a flipped view draws bottom up: the viewport's bottom is at the
+      // layer's height less its maxY.
+      let bottomUp = CGRect(
+        x: viewport.minX, y: textHeight - viewport.maxY, width: viewport.width,
+        height: viewport.height)
+      context.translateBy(x: -bottomUp.minX, y: -bottomUp.minY)
+      context.clip(to: bottomUp)
+    }
+    layer.draw(in: context)
+    guard let data = context.data else { return Data() }
+    return Data(bytes: data, count: Int(viewport.height) * context.bytesPerRow)
+  }
+
   #if canImport(UIKit)
     typealias PlatformView = UIView
 
-    private static func makeLabel(_ text: NativeSwiftTextSnapshot, longTextLength: Int)
+    static func makeLabel(_ text: NativeSwiftTextSnapshot, longTextLength: Int)
       -> NativeTextLabel
     {
       let label = NativeTextLabel(
@@ -75,13 +124,13 @@ import RcNativePlayerCore
       return label
     }
 
-    private static func measuredSize(
+    static func measuredSize(
       of label: NativeTextLabel, _ text: NativeSwiftTextSnapshot, in box: CGSize
     ) -> CGSize {
       label.preferredSize(maximumWidth: box.width, maximumHeight: box.height)
     }
 
-    private static func place(
+    static func place(
       _ label: NativeTextLabel, _ text: NativeSwiftTextSnapshot, in bounds: CGRect
     ) {
       label.layoutInComponent(
@@ -97,17 +146,17 @@ import RcNativePlayerCore
       return image.cgImage?.dataProvider?.data as Data? ?? Data()
     }
 
-    private static func shownUnits(of label: NativeTextLabel) -> Int {
+    static func shownUnits(of label: NativeTextLabel) -> Int {
       label.attributedText?.length ?? 0
     }
 
-    private static func accessibilityText(of label: NativeTextLabel) -> String? {
+    static func accessibilityText(of label: NativeTextLabel) -> String? {
       label.accessibilityLabel
     }
   #else
     typealias PlatformView = NSView
 
-    private static func makeLabel(_ text: NativeSwiftTextSnapshot, longTextLength: Int)
+    static func makeLabel(_ text: NativeSwiftTextSnapshot, longTextLength: Int)
       -> NativeMacTextLabel
     {
       let label = NativeMacTextLabel.make(
@@ -116,13 +165,13 @@ import RcNativePlayerCore
       return label
     }
 
-    private static func measuredSize(
+    static func measuredSize(
       of label: NativeMacTextLabel, _ text: NativeSwiftTextSnapshot, in box: CGSize
     ) -> CGSize {
       label.measured(text, maxWidth: box.width, maxHeight: box.height)
     }
 
-    private static func place(
+    static func place(
       _ label: NativeMacTextLabel, _ text: NativeSwiftTextSnapshot, in bounds: CGRect
     ) {
       label.place(text, in: bounds)
@@ -136,11 +185,11 @@ import RcNativePlayerCore
       return bitmap.tiffRepresentation ?? Data()
     }
 
-    private static func shownUnits(of label: NativeMacTextLabel) -> Int {
+    static func shownUnits(of label: NativeMacTextLabel) -> Int {
       label.stringValue.utf16.count
     }
 
-    private static func accessibilityText(of label: NativeMacTextLabel) -> String? {
+    static func accessibilityText(of label: NativeMacTextLabel) -> String? {
       label.accessibilityValue()
     }
   #endif

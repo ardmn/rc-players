@@ -2674,6 +2674,18 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
 
   override var isFlipped: Bool { true }
 
+  /// Lays the document out again after this view's own content changed size by itself (a long
+  /// text's exact height arriving): every ancestor's cached measurement may hold the old size.
+  private func contentSizeChanged() {
+    var view: NSView? = self
+    while let current = view {
+      (current as? NativeMacComponentView)?.layoutCache.removeAll()
+      current.needsLayout = true
+      if current is NativeMacDocumentView { return }
+      view = current.superview
+    }
+  }
+
   init(
     node: NativeMacNode,
     images: [Int: NSImage],
@@ -2719,6 +2731,9 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     }
     if let canvas { addSubview(canvas) }
     labels.forEach(addSubview)
+    for label in labels {
+      label.onTextSizeSettled = { [weak self] in self?.contentSizeChanged() }
+    }
     imageViews.forEach(addSubview)
     componentChildren.forEach(addSubview)
     installGestureRecognizers()

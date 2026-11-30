@@ -1037,6 +1037,9 @@
       canvasView?.owner = self
       if let canvasView { addSubview(canvasView) }
       textLabels.forEach(addSubview)
+      for label in textLabels {
+        label.onTextSizeSettled = { [weak self] in self?.contentSizeChanged() }
+      }
       imageViews.forEach(addSubview)
       if let customView { addSubview(customView) }
       componentChildren.forEach(addSubview)
@@ -1734,6 +1737,23 @@
 
     private func invalidatePreferredSizes() {
       layoutCache.removeAll()
+    }
+
+    /// Lays the document out again after this view's own content changed size by itself (a long
+    /// text's exact height arriving): every ancestor's cached measurement may hold the old size.
+    private func contentSizeChanged() {
+      var view: UIView? = self
+      while let current = view {
+        if let component = current as? NativeComponentView {
+          component.invalidatePreferredSizes()
+        }
+        current.setNeedsLayout()
+        if let player = current as? RemoteComposeNativePlayer {
+          player.invalidateIntrinsicContentSize()
+          return
+        }
+        view = current.superview
+      }
     }
 
     private var isStructural: Bool {
