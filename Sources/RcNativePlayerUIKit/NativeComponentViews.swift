@@ -1468,6 +1468,7 @@
       let visible = layoutEngine.arrange(self, in: arrangedBounds)
       for placement in visible.placements where exits.contains(where: { $0 === placement.item }) {
         placement.item.frame = placement.frame
+        placement.item.laidOutFrame = placement.frame
       }
     }
 
