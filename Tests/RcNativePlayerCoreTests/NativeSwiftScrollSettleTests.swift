@@ -369,6 +369,24 @@ import Testing
     #expect(limits.touchUpTimeLimit(forDistance: huge) == longestSettle)
   }
 
+  /// A zero time limit is taken: AndroidX's stages then all end at once, and `getPos` returns the
+  /// destination from the release on.
+  @Test func aZeroTimeLimitSnapsToTheStop() {
+    let defaults = NativeSwiftSettleLimits.touchExpressionDefaults
+    let instant = NativeSwiftSettleLimits(
+      maximumTime: 0, maximumAcceleration: defaults.maximumAcceleration,
+      maximumVelocity: defaults.maximumVelocity)
+    let limits = NativeSwiftSettleLimits(
+      easingSpec: Self.easingSpec(tag: Self.limitsTag, limits: instant))
+
+    let easing = NativeSwiftVelocityEasing(
+      from: Self.shortOfHalfANotch, to: 0, velocity: 0, limits: limits)
+
+    #expect(limits == instant)
+    #expect(easing.duration == 0)
+    #expect(easing.position(at: 0) == 0)
+  }
+
   /// Limits that would ease backwards or to a NaN are not taken: the defaults stand.
   @Test func limitsThatAreNotFinitePositiveNumbersAreNotTaken() {
     let defaults = NativeSwiftSettleLimits.touchExpressionDefaults
@@ -381,6 +399,16 @@ import Testing
         NativeSwiftSettleLimits(easingSpec: Self.easingSpec(tag: Self.limitsTag, limits: limits))
           == defaults,
         "maximum velocity \(maximumVelocity)")
+    }
+    for maximumTime: Float in [-defaults.maximumTime, .nan, .infinity] {
+      let limits = NativeSwiftSettleLimits(
+        maximumTime: maximumTime, maximumAcceleration: defaults.maximumAcceleration,
+        maximumVelocity: defaults.maximumVelocity)
+
+      #expect(
+        NativeSwiftSettleLimits(easingSpec: Self.easingSpec(tag: Self.limitsTag, limits: limits))
+          == defaults,
+        "maximum time \(maximumTime)")
     }
   }
 

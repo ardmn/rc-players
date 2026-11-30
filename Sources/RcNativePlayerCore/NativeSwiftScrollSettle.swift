@@ -234,8 +234,8 @@ extension NativeSwiftSettleLimits {
   /// The tag that marks an easing spec as carrying limits (TouchExpression.java:169).
   private static let limitsTag: UInt32 = 0
 
-  /// The limits an easing spec carries, else the defaults. Limits that are not all finite and
-  /// positive also give the defaults, where AndroidX would ease backwards or to a NaN.
+  /// The limits an easing spec carries, else the defaults. A negative or non-finite time, or a rate
+  /// that is not finite and positive, also gives the defaults, where AndroidX eases to a NaN.
   init(easingSpec: [UInt32]) {
     self = Self.limits(inEasingSpec: easingSpec) ?? .touchExpressionDefaults
   }
@@ -250,11 +250,11 @@ extension NativeSwiftSettleLimits {
       maximumTime: limit(at: EasingSpecIndex.maximumTime),
       maximumAcceleration: limit(at: EasingSpecIndex.maximumAcceleration),
       maximumVelocity: limit(at: EasingSpecIndex.maximumVelocity))
-    let allPositiveFinite = [
-      limits.maximumTime, limits.maximumAcceleration, limits.maximumVelocity,
-    ]
-    .allSatisfy { $0.isFinite && $0 > 0 }
-    return allPositiveFinite ? limits : nil
+    // A zero time is AndroidX's instant snap: every stage ends at once (VelocityEasing.getPos).
+    let timeIsUsable = limits.maximumTime.isFinite && limits.maximumTime >= 0
+    let ratesAreUsable = [limits.maximumAcceleration, limits.maximumVelocity]
+      .allSatisfy { $0.isFinite && $0 > 0 }
+    return timeIsUsable && ratesAreUsable ? limits : nil
   }
 }
 
