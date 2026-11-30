@@ -184,7 +184,11 @@ Android's algorithms into the renderer. In particular:
   inactive) a change shows at once, unless a UIKit host drives frames itself with
   `renderFrame(at:)`. The AppKit conformance capture lane
   (`NativeAppKitWindowController.renderFrame`) attaches no size animations and applies the new
-  layout at once; only a `StateLayout` switch is a Core Animation cross-fade.
+  layout at once; only a `StateLayout` switch is a Core Animation cross-fade. Two components that
+  share an id cannot be told apart, so they show as laid out; on the frame a duplicate first
+  appears, the first of the two may still animate from that id's earlier bounds. While a text's
+  size animates, its lines break at the target width (as AndroidX), but it is aligned and clipped
+  in its target box, where AndroidX aligns and clips in the animated one.
   `interaction_click_button`, `interaction_click_toggle_visibility`,
   `interaction_touch_down_up_press` and `state_layout_state_switch` bind to that instant and stay
   failing on native-appkit; their settled frames match.
