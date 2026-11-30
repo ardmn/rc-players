@@ -275,18 +275,6 @@ struct NativeLayoutEngine {
       }
   }
 
-  /// Every item a container's layout covers, placed or not: its children, and the children of the
-  /// structural wrappers and FitBox content it looks through, with those wrappers themselves.
-  static func coveredLayoutItems<Item: NativeLayoutItem>(of item: Item) -> [Item] {
-    let looksThroughFitBoxContent = isFitBox(item.layoutNode)
-    return item.layoutChildren.flatMap { child in
-      let looksThrough =
-        isStructural(child.layoutNode)
-        || (looksThroughFitBoxContent && isFitBoxContent(child.layoutNode))
-      return looksThrough ? [child] + coveredLayoutItems(of: child) : [child]
-    }
-  }
-
   /// A host custom component can change its fitting size without a document update, so neither it
   /// nor any ancestor keeps a measurement.
   static func hasMutableContent<Item: NativeLayoutItem>(_ item: Item) -> Bool {
