@@ -384,8 +384,7 @@
     /// Whether a move to the background must reopen the bytes: input other than a scroll layout is
     /// queued or applying. The document view offers a dropped scroll layout again on activation.
     var needsReopenAfterBackground: Bool {
-      (activity == .input && !isApplyingScrollLayout)
-        || inputs.contains { !$0.input.isScrollLayout }
+      (activity == .input && !isApplyingScrollLayout) || queuesInputThatInstallsAFrame
     }
     /// Whether queued input will install a frame of its own. A scroll layout may bring none, so a
     /// frame queued behind only scroll layouts is installed rather than skipped.
@@ -838,6 +837,10 @@
     func enqueueForTesting(_ input: NativePlayerEngine.Input) -> Bool {
       enqueue(input, reply: nil)
     }
+
+    /// How many frames the player has installed. A test hook: it tells an installed frame from one
+    /// only judged.
+    private(set) var installedFrameCount = 0
 
     /// The resolves and session copies the open session's frames cost, nil with no open session.
     /// A test hook: it counts what a scroll layout costs.
@@ -1780,6 +1783,7 @@
       wakeCountdown.reset(after: frameSchedule.wakeAfter)
       errorLabel.isHidden = true
       updateFrameDriver()
+      installedFrameCount += 1
     }
 
     private func show(error: Error, retaining presentation: NativePlayerPresentation?) {

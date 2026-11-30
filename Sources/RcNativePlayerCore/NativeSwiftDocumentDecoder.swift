@@ -3229,18 +3229,18 @@ enum NativeSwiftDocumentDecoder {
     }
     // Particle equations and impulse windows read values each frame too, though no clock scan
     // counts them: a particle system or an impulse already asks for its own frames.
-    func readByParticlesOrImpulses(_ variableIDs: Set<Int>) -> Bool {
-      let particleEquations =
-        particleDefinitions.flatMap(\.initializationEquations)
-        + particleOperations.flatMap { operation -> [[UInt32]] in
-          switch operation {
-          case .loop(let loop): [loop.restartEquation] + loop.updateEquations
-          case .compare(let compare):
-            [[compare.minimumWord, compare.maximumWord], compare.condition]
-              + compare.firstEquations + compare.secondEquations
-          }
+    let particleEquations =
+      particleDefinitions.flatMap(\.initializationEquations)
+      + particleOperations.flatMap { operation -> [[UInt32]] in
+        switch operation {
+        case .loop(let loop): [loop.restartEquation] + loop.updateEquations
+        case .compare(let compare):
+          [[compare.minimumWord, compare.maximumWord], compare.condition]
+            + compare.firstEquations + compare.secondEquations
         }
-      return particleEquations.contains { references(variableIDs, in: $0) }
+      }
+    func readByParticlesOrImpulses(_ variableIDs: Set<Int>) -> Bool {
+      particleEquations.contains { references(variableIDs, in: $0) }
         || impulses.contains { references(variableIDs, in: [$0.durationWord, $0.startAtWord]) }
     }
     let scrolls = NativeSwiftScrollExtents.scrolls(in: root)

@@ -159,6 +159,8 @@ func firstScroll(in node: NativeSwiftNodeSnapshot) -> NativeSwiftNodeSnapshot? {
     private(set) var appliedScrollLayoutInputs = 0
     /// How many frames the player judged for installing; each reports its diagnostics once.
     private(set) var reportedDiagnostics = 0
+    /// How many frames the player has installed.
+    var installedFrames: Int { view.installedFrameCount }
     private var errors: [RemoteComposeNativePlayerError] = []
     private let view: RemoteComposeNativePlayerView
 

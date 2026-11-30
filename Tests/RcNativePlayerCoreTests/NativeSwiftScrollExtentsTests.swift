@@ -32,6 +32,16 @@ import Testing
     #expect(impulseReadsContentLength.measuredScrolls == [Self.rowComponentID])
   }
 
+  /// A particle whose initial value reads a scroll's content length reads that extent, so the
+  /// host measures the scroll.
+  @Test func aScrollWhoseContentLengthAParticleReadsIsMeasured() throws {
+    let particleReadsContentLength = try NativeSwiftDocumentSession.open(
+      data: Self.scrolledRowDocument(tapCopies: nil, particleStartsAt: Self.scrollNotchMaxID)
+    ).snapshot()
+
+    #expect(particleReadsContentLength.measuredScrolls == [Self.rowComponentID])
+  }
+
   /// A document that binds a component's size but reads no scroll extent measures no scroll, so
   /// its host keeps laying it out once per pass.
   @Test func aBoundComponentSizeMeasuresNoScroll() throws {
@@ -78,6 +88,9 @@ import Testing
   private static let scrollPositionID = 40
   private static let scrollMaxID = 41
   private static let scrollNotchMaxID = 42
+  /// The particle system and its one variable in a document a particle reads.
+  private static let particleSystemID = 70
+  private static let particleVariableID = 71
   /// The variable the tap copies into.
   private static let tapCopyID = 60
   /// Any non-empty declared size: nothing here is laid out.
@@ -86,9 +99,11 @@ import Testing
 
   /// A root holding one horizontally scrolled row whose scroll keeps its extents in variables,
   /// and whose tap, given `tapCopies`, copies that variable into `tapCopyID`; given
-  /// `impulseStartsAt`, an impulse starts at that variable.
+  /// `impulseStartsAt`, an impulse starts at that variable; given `particleStartsAt`, a particle
+  /// starts at it.
   private static func scrolledRowDocument(
-    tapCopies copiedID: Int?, impulseStartsAt impulseStartID: Int? = nil
+    tapCopies copiedID: Int?, impulseStartsAt impulseStartID: Int? = nil,
+    particleStartsAt particleStartID: Int? = nil
   ) -> Data {
     typealias Op = NativeSwiftWireOpcode
     let output = Writer()
@@ -100,6 +115,11 @@ import Testing
       // An impulse a second long, drawing nothing, that starts when the variable says.
       output.u8(Op.impulseStart).float(1).int(Writer.nanReference(impulseStartID))
       output.u8(Op.containerEnd)
+    }
+    if let particleStartID {
+      // One particle with one variable, initialised to what the variable says.
+      output.u8(Op.particleDefine).int(particleSystemID).int(1).int(1).int(particleVariableID)
+        .int(1).int(Writer.nanReference(particleStartID))
     }
     output.u8(Op.layoutRoot).int(rootComponentID)
     output.u8(Op.layoutRow).int(rowComponentID).int(0)

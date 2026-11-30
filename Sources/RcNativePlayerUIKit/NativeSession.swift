@@ -276,13 +276,13 @@
       case .setNamed(let name, .integer(let value)):
         return try setInteger(value, for: name, at: time)
       case .setNamed(let name, .long(let value)):
-        return try namedWriteUpdate(
+        return try update(
           accepted: changingSession().setLong(value, for: name), timeSeconds: time)
       case .setNamed(let name, .floatArray(let values)):
-        return try namedWriteUpdate(
+        return try update(
           accepted: changingSession().setFloatArray(values, for: name), timeSeconds: time)
       case .clearNamed(let name):
-        return try namedWriteUpdate(
+        return try update(
           accepted: changingSession().clearNamedValue(name), timeSeconds: time)
       case .gesture(let kind, let componentID, let sample):
         return try gesture(kind, componentID: componentID, sample: sample, at: time)
@@ -339,23 +339,23 @@
     }
 
     func setFloat(_ value: Float, for name: String, at timeSeconds: TimeInterval) throws -> Update {
-      return try namedWriteUpdate(
+      return try update(
         accepted: changingSession().setFloat(value, for: name), timeSeconds: timeSeconds)
     }
 
     func setString(_ value: String, for name: String, at timeSeconds: TimeInterval) throws -> Update
     {
-      return try namedWriteUpdate(
+      return try update(
         accepted: changingSession().setString(value, for: name), timeSeconds: timeSeconds)
     }
 
     func setColor(_ argb: UInt32, for name: String, at timeSeconds: TimeInterval) throws -> Update {
-      return try namedWriteUpdate(
+      return try update(
         accepted: changingSession().setColor(argb, for: name), timeSeconds: timeSeconds)
     }
 
     func setInteger(_ value: Int, for name: String, at timeSeconds: TimeInterval) throws -> Update {
-      return try namedWriteUpdate(
+      return try update(
         accepted: changingSession().setInteger(value, for: name), timeSeconds: timeSeconds)
     }
 
@@ -387,17 +387,9 @@
       let unchanged = Update(accepted: false, frame: nil, events: [], timeSeconds: timeSeconds)
       if handOff.isShown, handOff.measurements == heldScrollLayout { return unchanged }
       let loadedNewExtents = changingSession().publishScrollLayout(handOff.measurements)
-      heldScrollLayout = handOff.measurements
+      heldScrollLayout = handOff.latestMeasurements
       guard loadedNewExtents || !handOff.isShown else { return unchanged }
       return try update(accepted: loadedNewExtents, timeSeconds: timeSeconds)
-    }
-
-    /// The frame after a host's named write or clear. The held scroll layout is loaded again
-    /// first: the write may have replaced an extent the layout loads, as AndroidX's next layout
-    /// pass would load it again.
-    private func namedWriteUpdate(accepted: Bool, timeSeconds: TimeInterval) throws -> Update {
-      if accepted { liveSession.publishScrollLayout(heldScrollLayout) }
-      return try update(accepted: accepted, timeSeconds: timeSeconds)
     }
 
     /// The live session, for a call that may change it. The latest frame's copy is taken first
@@ -410,7 +402,11 @@
 
     /// The live session resolved at `timeSeconds`, as a frame.
     private func resolvedFrame(at timeSeconds: TimeInterval) throws -> Frame {
-      let snapshot = try changingSession().snapshot(timeSeconds: timeSeconds, wallClock: wallClock)
+      let session = changingSession()
+      // A write since (a host's, an action's) may have replaced an extent the layout loads; AndroidX's
+      // next layout pass loads it again. Changes nothing when the extents still hold.
+      session.publishScrollLayout(heldScrollLayout)
+      let snapshot = try session.snapshot(timeSeconds: timeSeconds, wallClock: wallClock)
       workCount.recordResolve()
       let frame = Frame(
         session: liveSession, snapshot: snapshot, wallClock: wallClock,
@@ -457,13 +453,29 @@
     /// Whether the view shows a frame resolved from these extents; one it does not show (its
     /// refinement was refused, or the player asked again) gets a frame even if nothing changed.
     let isShown: Bool
+    /// The last merged layout's own measurements: what the view measures now, which the session
+    /// holds, without a scroll an earlier layout measured and this one did not (one gone since).
+    let latestMeasurements: [Int: NativeSwiftScrollMeasurement]
+
+    init(measurements: [Int: NativeSwiftScrollMeasurement], isShown: Bool) {
+      self.init(measurements: measurements, isShown: isShown, latestMeasurements: measurements)
+    }
+
+    private init(
+      measurements: [Int: NativeSwiftScrollMeasurement], isShown: Bool,
+      latestMeasurements: [Int: NativeSwiftScrollMeasurement]
+    ) {
+      self.measurements = measurements
+      self.isShown = isShown
+      self.latestMeasurements = latestMeasurements
+    }
 
     /// This layout and a later one as one: each scroll's latest measurement, shown only if both
     /// were. Bounded by the number of measured scrolls however many layouts merge.
     func followed(by later: NativeScrollLayoutHandOff) -> NativeScrollLayoutHandOff {
       NativeScrollLayoutHandOff(
         measurements: measurements.merging(later.measurements) { _, latest in latest },
-        isShown: isShown && later.isShown)
+        isShown: isShown && later.isShown, latestMeasurements: later.latestMeasurements)
     }
   }
 
