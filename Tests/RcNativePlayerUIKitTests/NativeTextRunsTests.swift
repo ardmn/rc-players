@@ -58,7 +58,9 @@ import Testing
           if runs.runs.count > 1 { laidOutInRuns += 1 }
 
           let label = "\(text.name), \(style.name), \(width) wide"
-          if runs.height != whole.bottom {
+          // In whole points, as a label reports it: summing fractional emoji lines run by run
+          // drifts from the whole layout's sum in the eighth decimal on iOS.
+          if runs.height.rounded(.up) != whole.bottom.rounded(.up) {
             differing.append("\(label): height \(runs.height), whole \(whole.bottom)")
           }
           for viewport in Self.scrolledViewports(textHeight: whole.bottom, width: width)
