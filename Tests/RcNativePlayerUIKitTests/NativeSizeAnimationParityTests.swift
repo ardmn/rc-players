@@ -98,10 +98,14 @@ import Testing
   }
 
   /// `frames` shown `frameCount` frames late: the first frame holds until the rest catch up.
-  private static func delayed(_ frames: [[Int: CGRect]], byFrames frameCount: Int) -> [[Int: CGRect]]
+  private static func delayed(_ frames: [ComponentBounds], byFrames frameCount: Int)
+    -> [ComponentBounds]
   {
     frames.indices.map { frame in frames[max(frame - frameCount, frames.startIndex)] }
   }
+
+  /// One frame's bounds by component id, as an oracle row holds them.
+  private typealias ComponentBounds = [Int: CGRect]
 
   /// The frame `row-shift-step100`'s move starts on: its write's frame plus the one-frame lag.
   private static let rowShiftMoveStartFrame = 3
@@ -142,13 +146,15 @@ import Testing
   @Test func turningAnimationsOffMidAnimationLetsItFinishAndTheNextChangeLandsAfterTheLag() throws {
     try expectMatchesOracle(
       OracleName.animationsOffMidAnimation,
-      hostSteps: NativeSizeAnimationHostSteps(layoutAnimationsOffFromFrame: sizeAnimationHostChangeFrame))
+      hostSteps: NativeSizeAnimationHostSteps(
+        layoutAnimationsOffFromFrame: sizeAnimationHostChangeFrame))
   }
 
   @Test(arguments: [
     sizeAnimationWidthOracle, OracleName.heightChange, OracleName.rowShift, OracleName.disabledSpec,
     OracleName.retarget, OracleName.clockBackMidAnimation, OracleName.clockBackAfterTheEnd,
-    OracleName.clockJumpMidAnimation, OracleName.clockJumpWhileIdle, OracleName.densityBetweenFrames,
+    OracleName.clockJumpMidAnimation, OracleName.clockJumpWhileIdle,
+    OracleName.densityBetweenFrames,
     OracleName.densityMidAnimation,
   ])
   func withAnimationsOffEveryChangeLandsAfterTheLag(oracleName: String) throws {
@@ -158,7 +164,8 @@ import Testing
   @Test func withAnimationsOffTurningThemOffAgainChangesNothing() throws {
     try expectMatchesOracle(
       OracleName.animationsOffMidAnimation + Self.animationsOffSuffix,
-      hostSteps: NativeSizeAnimationHostSteps(layoutAnimationsOffFromFrame: sizeAnimationHostChangeFrame))
+      hostSteps: NativeSizeAnimationHostSteps(
+        layoutAnimationsOffFromFrame: sizeAnimationHostChangeFrame))
   }
 
   @Test func withAnimationsOffANewDocumentShowsItsOwnValues() throws {
@@ -171,7 +178,8 @@ import Testing
   @Test func withAnimationsOffReopeningTheDocumentShowsItsOwnValues() throws {
     try expectMatchesOracle(
       OracleName.reopenMidAnimation + Self.animationsOffSuffix,
-      hostSteps: NativeSizeAnimationHostSteps(documentSwap: (sizeAnimationHostChangeFrame, reopenedDocumentName)))
+      hostSteps: NativeSizeAnimationHostSteps(
+        documentSwap: (sizeAnimationHostChangeFrame, reopenedDocumentName)))
   }
 
   /// The oracle variant run with the host's animations off for the whole run.
@@ -187,7 +195,8 @@ import Testing
   @Test func reopeningTheDocumentMidAnimationStartsFromItsOwnValues() throws {
     try expectMatchesOracle(
       OracleName.reopenMidAnimation,
-      hostSteps: NativeSizeAnimationHostSteps(documentSwap: (sizeAnimationHostChangeFrame, reopenedDocumentName)))
+      hostSteps: NativeSizeAnimationHostSteps(
+        documentSwap: (sizeAnimationHostChangeFrame, reopenedDocumentName)))
   }
 
   /// AndroidX lays out only when measure was invalidated (CoreDocument.java:2433-2455): painting the
@@ -238,9 +247,14 @@ import Testing
     let measureWithoutArray = layoutCompute(
       NativeSwiftLayoutComputeType.measure, animatesChanges: true, hasBoundsArray: false)
 
-    let positionComputeLast = NativeLayoutNode(kind: .box, layoutComputes: [positionHolds, measureAnimates])
+    let positionComputeLast = NativeLayoutNode(
+      kind: .box, layoutComputes: [positionHolds, measureAnimates])
     let boundsArrayMissing = NativeLayoutNode(
-      kind: .box, layoutComputes: [layoutCompute(NativeSwiftLayoutComputeType.measure, animatesChanges: false), measureWithoutArray])
+      kind: .box,
+      layoutComputes: [
+        layoutCompute(NativeSwiftLayoutComputeType.measure, animatesChanges: false),
+        measureWithoutArray,
+      ])
 
     #expect(!positionComputeLast.allowsBoundsAnimation(inContainer: boxLayout))
     #expect(positionComputeLast.allowsBoundsAnimation(inContainer: rowLayout))

@@ -375,7 +375,8 @@ private struct AnimatingHost {
     animator.beginFrame(at: timeSeconds)
     _ = animator.layOut(
       NativeSwiftLaidOutComponent(
-        componentID: Self.siblingID, bounds: NativeSwiftComponentBounds(x: 0, y: 0, width: 0, height: 0),
+        componentID: Self.siblingID,
+        bounds: NativeSwiftComponentBounds(x: 0, y: 0, width: 0, height: 0),
         isHidden: false, animationSpecID: nil, animationSpec: spec),
       placedBy: ObjectIdentifier(siblingOwner))
   }
