@@ -32,6 +32,8 @@ on:
       SIGNING_KEY_PASSWORD: { required: false }
       # Read-only: the Apple job loads the release links main's push already stored.
       BUILDFETCH_GRADLE_REMOTE_CACHE_TOKEN_RO: { required: false }
+      # Token with contents:write on yschimke/rc-swift to sync the pure-Swift mirror repository.
+      RC_SWIFT_PUSH_TOKEN: { required: false }
   workflow_dispatch:
     inputs:
       tag:
@@ -562,3 +564,40 @@ jobs:
             build/distributions/RemoteComposePlayer-Simulator-arm64.zip \
             build/distributions/RemoteComposePlayer-Simulator-arm64.zip.sha256 \
             --clobber
+
+  # Pure-Swift mirror repository (yschimke/rc-swift). Independent of the Kotlin/Native XCFramework
+  # build so SwiftPM consumers get the new tag in ~30 seconds on Ubuntu.
+  sync-rc-swift:
+    name: Sync pure-Swift mirror repository (yschimke/rc-swift)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.TAG_NAME }}
+          fetch-depth: 1
+
+      - name: Derive version from tag
+        run: |
+          set -euo pipefail
+          version="${TAG_NAME#v}"
+          if [ -z "$version" ] || [ "$version" = "$TAG_NAME" ]; then
+            echo "::error::Expected tag starting with 'v', got '$TAG_NAME'" >&2
+            exit 1
+          fi
+          echo "PLUGIN_VERSION=$version" >> "$GITHUB_ENV"
+
+      - name: Sync yschimke/rc-swift
+        env:
+          RC_SWIFT_PUSH_TOKEN: ${{ secrets.RC_SWIFT_PUSH_TOKEN }}
+          GIT_AUTHOR_NAME: "github-actions[bot]"
+          GIT_AUTHOR_EMAIL: "41898282+github-actions[bot]@users.noreply.github.com"
+        run: |
+          set -euo pipefail
+          if [ -z "${RC_SWIFT_PUSH_TOKEN:-}" ]; then
+            echo "::warning::RC_SWIFT_PUSH_TOKEN is not configured; skipping yschimke/rc-swift mirror sync"
+            exit 0
+          fi
+          scripts/publish-rc-swift.sh \
+            "${PLUGIN_VERSION}" \
+            "https://x-access-token:${RC_SWIFT_PUSH_TOKEN}@github.com/yschimke/rc-swift.git"

@@ -71,6 +71,7 @@
 		100000000000000000000061 /* NativeGradientTiling.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000061 /* NativeGradientTiling.swift */; };
 		100000000000000000000024 /* RemoteComposeFontVariation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000027 /* RemoteComposeFontVariation.swift */; };
 		10000000000000000000006B /* RemoteComposeFontSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20000000000000000000006B /* RemoteComposeFontSettings.swift */; };
+		10000000000000000000006C /* RemoteComposeAppleFontCompatibility.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20000000000000000000006C /* RemoteComposeAppleFontCompatibility.swift */; };
 		100000000000000000000025 /* SwiftControls.rc in Resources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000028 /* SwiftControls.rc */; };
 		100000000000000000000026 /* SwiftPulse.rc in Resources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000029 /* SwiftPulse.rc */; };
 		100000000000000000000027 /* SwiftChart.rc in Resources */ = {isa = PBXBuildFile; fileRef = 20000000000000000000002A /* SwiftChart.rc */; };
@@ -158,6 +159,7 @@
 		200000000000000000000024 /* RemoteComposeDownloadableFonts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = RemoteComposeDownloadableFonts.swift; path = "../../Sources/RcPlayerAppleFonts/RemoteComposeDownloadableFonts.swift"; sourceTree = "<group>"; };
 		200000000000000000000027 /* RemoteComposeFontVariation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = RemoteComposeFontVariation.swift; path = "../../Sources/RcPlayerAppleFonts/RemoteComposeFontVariation.swift"; sourceTree = "<group>"; };
 		20000000000000000000006B /* RemoteComposeFontSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = RemoteComposeFontSettings.swift; path = "../../Sources/RcPlayerAppleFonts/RemoteComposeFontSettings.swift"; sourceTree = "<group>"; };
+		20000000000000000000006C /* RemoteComposeAppleFontCompatibility.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = RemoteComposeAppleFontCompatibility.swift; path = "../../Sources/RcPlayerAppleFonts/RemoteComposeAppleFontCompatibility.swift"; sourceTree = "<group>"; };
 		200000000000000000000028 /* SwiftControls.rc */ = {isa = PBXFileReference; lastKnownFileType = file; name = SwiftControls.rc; path = Fixtures/SwiftControls.rc; sourceTree = "<group>"; };
 		200000000000000000000029 /* SwiftPulse.rc */ = {isa = PBXFileReference; lastKnownFileType = file; name = SwiftPulse.rc; path = Fixtures/SwiftPulse.rc; sourceTree = "<group>"; };
 		20000000000000000000002A /* SwiftChart.rc */ = {isa = PBXFileReference; lastKnownFileType = file; name = SwiftChart.rc; path = Fixtures/SwiftChart.rc; sourceTree = "<group>"; };
@@ -192,6 +194,7 @@
 				200000000000000000000024 /* RemoteComposeDownloadableFonts.swift */,
 				200000000000000000000027 /* RemoteComposeFontVariation.swift */,
 				20000000000000000000006B /* RemoteComposeFontSettings.swift */,
+				20000000000000000000006C /* RemoteComposeAppleFontCompatibility.swift */,
 				20000000000000000000000E /* RcComposePlayer.xcframework */,
 				400000000000000000000003 /* Fixtures */,
 				400000000000000000000004 /* Products */,
@@ -448,6 +451,7 @@
 				100000000000000000000021 /* RemoteComposeDownloadableFonts.swift in Sources */,
 				100000000000000000000024 /* RemoteComposeFontVariation.swift in Sources */,
 				10000000000000000000006B /* RemoteComposeFontSettings.swift in Sources */,
+				10000000000000000000006C /* RemoteComposeAppleFontCompatibility.swift in Sources */,
 				100000000000000000000017 /* NativeAccessibilityPolicy.swift in Sources */,
 				100000000000000000000018 /* NativeFrameTiming.swift in Sources */,
 				1000000000000000000000A3 /* NativeInputComponents.swift in Sources */,

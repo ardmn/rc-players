@@ -39,6 +39,16 @@
     }
   }
 
+  /// How ``RemoteComposeNativePlayerView`` sizes and lays out a rendered document in its bounds.
+  public enum RemoteComposeNativePlayerContentSizing: Hashable, Sendable {
+    /// Scales the document uniformly to fit inside the view's bounds using the document's declared
+    /// size (the default).
+    case fitDocument
+    /// Lays the document out directly in the view's bounds at 1:1 points without root scaling, and
+    /// lets `sizeThatFits(_:)` wrap tightly around the laid-out content height.
+    case wrapContent
+  }
+
   /// A UIKit-native Remote Compose player proof of concept.
   ///
   /// The wire decoder, retained state, lifecycle, component hierarchy, layout, and drawing are all
@@ -52,6 +62,8 @@
       background: RemoteComposeNativePlayerBackground = .platformDefault,
       compatibilityPolicy: RemoteComposeNativePlayerCompatibilityPolicy = .compatible,
       androidCompatibility: RemoteComposeNativePlayerAndroidCompatibility = .disabled,
+      contentSizing: RemoteComposeNativePlayerContentSizing = .fitDocument,
+      fontCompatibility: RemoteComposeAppleFontCompatibility = .standard,
       resourceLimits: RemoteComposeNativeResourceLimits = .default,
       executionLimits: RemoteComposeNativeExecutionLimits = .default,
       customComponents: RemoteComposeNativeCustomComponentRegistry? = nil,
@@ -65,7 +77,8 @@
     ) {
       self.init(
         data: data, background: background, compatibilityPolicy: compatibilityPolicy,
-        androidCompatibility: androidCompatibility, resourceLimits: resourceLimits,
+        androidCompatibility: androidCompatibility, contentSizing: contentSizing,
+        fontCompatibility: fontCompatibility, resourceLimits: resourceLimits,
         executionLimits: executionLimits, customComponents: customComponents,
         resourceResolver: resourceResolver, downloadableFontResolver: downloadableFontResolver,
         clock: clock, initialNamedValues: [], onEvent: onEvent, onDiagnostics: onDiagnostics,
@@ -78,6 +91,8 @@
       background: RemoteComposeNativePlayerBackground = .platformDefault,
       compatibilityPolicy: RemoteComposeNativePlayerCompatibilityPolicy = .compatible,
       androidCompatibility: RemoteComposeNativePlayerAndroidCompatibility = .disabled,
+      contentSizing: RemoteComposeNativePlayerContentSizing = .fitDocument,
+      fontCompatibility: RemoteComposeAppleFontCompatibility = .standard,
       resourceLimits: RemoteComposeNativeResourceLimits = .default,
       executionLimits: RemoteComposeNativeExecutionLimits = .default,
       customComponents: RemoteComposeNativeCustomComponentRegistry? = nil,
@@ -94,6 +109,8 @@
       playerView = RemoteComposeNativePlayerView(
         data: data, background: background, compatibilityPolicy: compatibilityPolicy,
         androidCompatibility: androidCompatibility,
+        contentSizing: contentSizing,
+        fontCompatibility: fontCompatibility,
         resourceLimits: resourceLimits, executionLimits: executionLimits,
         customComponents: customComponents,
         resourceResolver: resourceResolver,
@@ -449,6 +466,27 @@
       }
     }
 
+    /// How the rendered document fits inside this view's bounds.
+    public var contentSizing: RemoteComposeNativePlayerContentSizing {
+      didSet {
+        guard contentSizing != oldValue else { return }
+        documentView?.contentSizing = contentSizing
+        invalidateIntrinsicContentSize()
+        setNeedsLayout()
+      }
+    }
+
+    /// Controls Apple system font substitutions for Android/Google font family names when no
+    /// bundled or downloaded font face is registered for the family.
+    public var fontCompatibility: RemoteComposeAppleFontCompatibility {
+      didSet {
+        guard fontCompatibility != oldValue else { return }
+        documentView?.fontCompatibility = fontCompatibility
+        invalidateIntrinsicContentSize()
+        setNeedsLayout()
+      }
+    }
+
     public var onDiagnostics: (RemoteComposeNativePlayerDiagnostics) -> Void
     public var onEvent: (RemoteComposeNativePlayerEvent) -> Void
     public var soundPlayer: any RemoteComposeNativeSoundPlaying = RemoteComposeNativeAVSoundPlayer()
@@ -553,6 +591,8 @@
       background: RemoteComposeNativePlayerBackground = .platformDefault,
       compatibilityPolicy: RemoteComposeNativePlayerCompatibilityPolicy = .compatible,
       androidCompatibility: RemoteComposeNativePlayerAndroidCompatibility = .disabled,
+      contentSizing: RemoteComposeNativePlayerContentSizing = .fitDocument,
+      fontCompatibility: RemoteComposeAppleFontCompatibility = .standard,
       resourceLimits: RemoteComposeNativeResourceLimits = .default,
       executionLimits: RemoteComposeNativeExecutionLimits = .default,
       customComponents: RemoteComposeNativeCustomComponentRegistry? = nil,
@@ -566,7 +606,8 @@
     ) {
       self.init(
         data: data, background: background, compatibilityPolicy: compatibilityPolicy,
-        androidCompatibility: androidCompatibility, resourceLimits: resourceLimits,
+        androidCompatibility: androidCompatibility, contentSizing: contentSizing,
+        fontCompatibility: fontCompatibility, resourceLimits: resourceLimits,
         executionLimits: executionLimits, customComponents: customComponents,
         resourceResolver: resourceResolver, downloadableFontResolver: downloadableFontResolver,
         clock: clock, initialNamedValues: [], onEvent: onEvent, onDiagnostics: onDiagnostics,
@@ -579,6 +620,8 @@
       background: RemoteComposeNativePlayerBackground = .platformDefault,
       compatibilityPolicy: RemoteComposeNativePlayerCompatibilityPolicy = .compatible,
       androidCompatibility: RemoteComposeNativePlayerAndroidCompatibility = .disabled,
+      contentSizing: RemoteComposeNativePlayerContentSizing = .fitDocument,
+      fontCompatibility: RemoteComposeAppleFontCompatibility = .standard,
       resourceLimits: RemoteComposeNativeResourceLimits = .default,
       executionLimits: RemoteComposeNativeExecutionLimits = .default,
       customComponents: RemoteComposeNativeCustomComponentRegistry? = nil,
@@ -594,6 +637,8 @@
       playerBackground = background
       self.compatibilityPolicy = compatibilityPolicy
       self.androidCompatibility = androidCompatibility
+      self.contentSizing = contentSizing
+      self.fontCompatibility = fontCompatibility
       self.resourceLimits = resourceLimits
       self.executionLimits = executionLimits
       let customComponents = customComponents ?? RemoteComposeNativeCustomComponentRegistry()
@@ -1672,6 +1717,8 @@
           document: model,
           resources: presentation.resources,
           customComponents: customComponents,
+          contentSizing: contentSizing,
+          fontCompatibility: fontCompatibility,
           onGesture: { [weak self] componentID, gesture, sample in
             self?.performGesture(gesture, componentID: componentID, sample: sample)
           },
@@ -1688,6 +1735,7 @@
           })
         replaceDocumentView(with: nextView)
       }
+      invalidateIntrinsicContentSize()
       frameSchedule = model.frameSchedule
       wakeCountdown.reset(after: frameSchedule.wakeAfter)
       errorLabel.isHidden = true
@@ -1742,6 +1790,16 @@
     }
 
     // MARK: - View
+
+    public override func sizeThatFits(_ size: CGSize) -> CGSize {
+      if let documentView {
+        let measured = documentView.measuredSize(fitting: size)
+        if measured.width > 0, measured.height > 0 {
+          return measured
+        }
+      }
+      return super.sizeThatFits(size)
+    }
 
     public override func layoutSubviews() {
       super.layoutSubviews()

@@ -150,7 +150,10 @@ var targets: [Target] = [
   ),
   .testTarget(
     name: "RcNativePlayerUIKitTests",
-    dependencies: ["RcNativePlayerCore", "RcNativePlayerUIKit", "RcNativePlayerTestDocuments"],
+    dependencies: [
+      "RcNativePlayerCore", "RcNativePlayerUIKit", "RcPlayerAppleFonts",
+      "RcNativePlayerTestDocuments",
+    ],
     resources: [.copy("Fixtures")]
   ),
 ]
