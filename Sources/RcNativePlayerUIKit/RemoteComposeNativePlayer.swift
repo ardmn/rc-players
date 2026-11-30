@@ -512,6 +512,9 @@
     /// Whether the window scene showing this view is in the foreground. A view that has not yet
     /// been in a scene counts as active, so it loads eagerly as it always has.
     private var isSceneActive = true
+    /// Whether the host calls the public `renderFrame(at:)`: it drives the frames of every document
+    /// it shows, so without a window their size changes animate over those frames.
+    private var hostRendersFrames = false
     /// The window scene whose lifecycle notifications drive `isSceneActive`. Weak: a scene outlives
     /// its windows, not the other way round, and a view keeps following its last scene while it is
     /// out of any window.
@@ -1276,12 +1279,10 @@
     /// Resolve another immutable frame from the retained runtime without decoding the document.
     ///
     /// Ignored while a frame is already on its way; deferred until queued input has been applied.
-    /// A host that calls it drives the open document's frames: without a window, a size change
-    /// then animates over the frames it renders instead of showing at once.
+    /// A host that calls it drives the frames of every document it shows: without a window, a size
+    /// change then animates over the frames it renders instead of showing at once.
     public func renderFrame(at timeSeconds: TimeInterval) {
-      if case .presenting(let presentation) = state {
-        presentation.layoutAnimations.hostRendersFrames = true
-      }
+      hostRendersFrames = true
       requestFrame(at: timeSeconds)
     }
 
@@ -1731,7 +1732,8 @@
       let layoutAnimations = presentation.layoutAnimations
       // Without a window or an active scene the display link delivers no later frames.
       layoutAnimations.start(
-        at: model.timeSeconds, framesFollow: window != nil && isSceneActive
+        at: model.timeSeconds,
+        framesFollow: (window != nil && isSceneActive) || hostRendersFrames
       ) { [weak self] _ in
         // After the layout pass that noticed, so the display link is not rebuilt inside it.
         DispatchQueue.main.async { [weak self] in self?.layoutAnimationDemandChanged() }

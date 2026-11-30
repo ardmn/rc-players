@@ -28,10 +28,6 @@ final class NativeLayoutAnimations {
     self.reducesMotion = reducesMotion
   }
 
-  /// Whether the host drives this session's frames itself (UIKit `renderFrame(at:)`): without a
-  /// window its changes then animate over those frames instead of showing at once.
-  var hostRendersFrames = false
-
   /// Told whether a later frame is needed, each time that changes; set by `start`.
   private(set) var onFrameDemandChange: @MainActor (Bool) -> Void = { _ in }
 
@@ -71,11 +67,11 @@ final class NativeLayoutAnimations {
   }
 
   /// Starts the next resolved frame, at document time `timeSeconds`; a refinement of the same
-  /// frame does not start another. Unless `framesFollow` or the host renders frames itself, the
-  /// frame shows its layout at once: no later frame would finish a lag or an animation.
+  /// frame does not start another. Unless `framesFollow`, the frame shows its layout at once: no
+  /// later frame would finish a lag or an animation.
   func beginFrame(at timeSeconds: TimeInterval, framesFollow: Bool = true) {
     updatingDemand { $0.beginFrame(at: timeSeconds) }
-    if !framesFollow, !hostRendersFrames { hostChangedLayout() }
+    if !framesFollow { hostChangedLayout() }
   }
 
   /// Records the size and density the host lays the root out in; a change lands every component

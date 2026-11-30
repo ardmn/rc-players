@@ -105,6 +105,24 @@
       #expect(await !requestsNextFrame(player))
     }
 
+    /// A host that renders frames still drives them after it loads another document, so a write
+    /// to that document animates over its frames before it renders the next one.
+    @Test func aHostThatRendersFramesStillAnimatesAWriteAfterLoadingAnotherDocument()
+      async throws
+    {
+      typealias Documents = NativeSizeAnimationTestDocuments
+      let player = try await openedPlayer(Documents.textWithAHostWidth(alignment: .left))
+      player.load(Documents.textWithAHostWidth(alignment: .center))
+      try await waitUntil("the other document opens") {
+        !player.isOpeningDocument && !player.isBusy
+      }
+      player.layoutIfNeeded()
+
+      try await write(Self.otherWrittenWidth, to: player, name: Documents.measuredBoxWidthName)
+
+      #expect(await requestsNextFrame(player), "the write waits for the host's frames")
+    }
+
     /// The player's own display-link frames do not make it host-driven: once it leaves its
     /// window, the next write shows at once, as for a player that never had one.
     @Test func aPlayerThatAnimatedInAWindowShowsAWriteAtOnceAfterLeavingIt() async throws {
