@@ -7,14 +7,8 @@
   #endif
   import UIKit
 
-  /// A Remote Compose text primitive promoted to a real UIKit text element. Geometry and font
-  /// selection remain approximate until the native lane has a resolved layout/text profile.
-  ///
-  /// Configuring and measuring are separate steps. `apply(documentScale:layoutDensityScale:)`
-  /// builds the font and attributed string the label draws; `preferredSize(maximumWidth:)` only
-  /// reads them, so a measurement never changes what the label shows. The owner applies the scales
-  /// before it measures, at the same points in layout where measuring used to configure the label
-  /// itself.
+  /// A Remote Compose text primitive as a UIKit label. `apply(documentScale:layoutDensityScale:)`
+  /// builds what it draws, and `preferredSize` only reads that, so measuring never changes it.
   final class NativeTextLabel: UILabel {
     private var command: NativeDrawCommand
     private var fontNames: [Int: String]
@@ -67,7 +61,7 @@
 
     @available(*, unavailable)
     required init?(coder: NSCoder) {
-      fatalError("init(coder:) is not supported")
+      fatalError(NativeViewDecoding.unsupportedMessage)
     }
 
     func update(command: NativeDrawCommand, fontNames: [Int: String]) {
@@ -183,10 +177,12 @@
       configureParagraph(layoutDirection: layoutDirection)
       apply(documentScale: documentScale, layoutDensityScale: layoutDensityScale)
       let measured = measurement(in: MeasuredBox(width: bounds.width, height: bounds.height))
-      if let measured {
+      if let measured, let wholeText {
         // A new attributed text takes its paragraph's line-break mode; the label draws with its own.
         let labelLineBreak = lineBreakMode
-        show(length: measured.prefixLength)
+        show(
+          length: NativeVisibleTextPrefix.drawnLength(
+            of: wholeText.string as NSString, laidOutLength: measured.prefixLength))
         lineBreakMode = labelLineBreak
       }
       frame = CGRect(
@@ -231,7 +227,9 @@
       numberOfLines = NativeTextPolicy.numberOfLines(
         overflow: style.overflow, maximum: style.maxLines)
       switch NativeTextPolicy.lineBreak(overflow: style.overflow) {
-      case .clip: lineBreakMode = .byClipping
+      // UILabel draws a clipped last line with the whole rest of the text on it; wrapped, it shows
+      // what AppKit, Compose and Android show, and no longer depends on the text's end.
+      case .clip: lineBreakMode = numberOfLines == 1 ? .byClipping : .byWordWrapping
       case .wordWrap: lineBreakMode = .byWordWrapping
       case .tail: lineBreakMode = .byTruncatingTail
       case .head: lineBreakMode = .byTruncatingHead
@@ -267,13 +265,8 @@
     }
   }
 
-  /// One TextKit 1 stack for one attributed string, laid out at whatever width is asked.
-  ///
-  /// Built exactly as the label used to build one per measurement — the storage from the string,
-  /// a layout manager, and a container without line-fragment padding capped at the label's line
-  /// count and line-break mode — and then reused across widths: setting the container's size
-  /// invalidates its layout, so each width is laid out afresh. A new string gets a new stack
-  /// rather than an edit of this one, so text-storage editing never enters the measurement.
+  /// One TextKit 1 stack for one attributed string, reused across widths: setting the container's
+  /// size lays it out afresh, and a new string gets a new stack rather than an edit.
   @MainActor final class NativeTextKitLayout {
     private let storage: NSTextStorage
     private let manager: NSLayoutManager

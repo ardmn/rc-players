@@ -62,23 +62,6 @@ import RcNativePlayerCore
     return tops
   }
 
-  /// The head of `text` the reference draws: on AppKit its first ``appKitKernedUnits``, as AppKit
-  /// draws a string over 10,240 units unkerned (exactly as its 8,192-unit head at `.kern: 0`).
-  static func exactlyDrawnHead(of text: String) -> String {
-    #if canImport(UIKit)
-      return text
-    #else
-      let units = text.utf16
-      guard units.count > appKitKernedUnits else { return text }
-      let head = (text as NSString).rangeOfComposedCharacterSequence(at: appKitKernedUnits - 1)
-      return (text as NSString).substring(to: NSMaxRange(head))
-    #endif
-  }
-
-  /// A power of two under the 10,240 UTF-16 units past which AppKit drew a text unkerned, and
-  /// far past what any corpus box shows.
-  static let appKitKernedUnits = 8_192
-
   #if canImport(UIKit)
     typealias PlatformView = UIView
 

@@ -25,6 +25,10 @@ enum NativeVisibleTextPrefix {
   /// The prefix's last lines, which the word it cuts may break differently than the whole text.
   static let unsettledLines = 2
 
+  /// The longest string, in UTF-16 units, that Apple string drawing (UILabel, NSTextField) shapes;
+  /// a longer one draws without kerning, joining or grapheme clusters (probed in the tests).
+  static let stringDrawingShapedLength = 10_240
+
   /// The UTF-16 length of `text` to lay out in a `width` x `height` box: the first tried prefix
   /// whose settled lines pass the box's bottom or `maximumLines`, else `text.length`.
   ///
@@ -62,6 +66,15 @@ enum NativeVisibleTextPrefix {
       length *= prefixGrowth
     }
     return whole
+  }
+
+  /// The UTF-16 length of `string` to draw when its first `laidOutLength` units are laid out:
+  /// past ``stringDrawingShapedLength`` when the whole string is, so both draw the same way.
+  static func drawnLength(of string: NSString, laidOutLength: Int) -> Int {
+    let drawsUnshaped = string.length > stringDrawingShapedLength
+    guard drawsUnshaped, laidOutLength < string.length else { return laidOutLength }
+
+    return max(laidOutLength, headLength(of: string, units: stringDrawingShapedLength + 1))
   }
 
   /// The UTF-16 length of `string`'s first `units`, never inside a grapheme (a surrogate pair, a

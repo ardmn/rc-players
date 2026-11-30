@@ -48,9 +48,6 @@
     var longTextLength = NativeVisibleTextPrefix.longTextLength
 
     /// Draws the first `length` UTF-16 units of the whole text.
-    ///
-    /// AppKit's string drawing stops kerning past 10,240 UTF-16 units, so a cut prefix draws
-    /// kerned like a short text, where the whole long text drew unkerned.
     func show(length: Int) {
       let shown = NativeVisibleTextPrefix.headLength(of: wholeUTF16, units: length)
       guard shown != shownLength else { return }
@@ -95,7 +92,11 @@
       let measured = text.flatMap {
         laidOut($0, maxWidth: content.width, maxHeight: content.height)
       }
-      if let measured { show(length: measured.prefixLength) }
+      if let measured {
+        show(
+          length: NativeVisibleTextPrefix.drawnLength(
+            of: wholeUTF16, laidOutLength: measured.prefixLength))
+      }
       // The cell draws its text inset by its padding, so the field is that much wider either side
       // and the glyphs start where the measured box does.
       frame = NSRect(

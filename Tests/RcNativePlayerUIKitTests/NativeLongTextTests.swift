@@ -28,8 +28,7 @@ import Testing
     limit: Corpus.LineLimit = Corpus.unlimited, in box: CGSize
   ) -> CutTextComparison {
     let reference = Probe.draw(
-      Corpus.snapshot(Probe.exactlyDrawnHead(of: wholeText), style: style, limit: limit), in: box,
-      longTextLength: cutsNoText)
+      Corpus.snapshot(wholeText, style: style, limit: limit), in: box, longTextLength: cutsNoText)
     let candidate = Probe.draw(
       Corpus.snapshot(wholeText, style: style, limit: limit), in: box, longTextLength: cutsEveryText
     )
@@ -52,6 +51,27 @@ import Testing
       "\(differing.count) of \(comparisons.count) differ:\n\(differing.joined(separator: "\n"))")
     // Most are cut: a check that only ever compared the whole text with itself would pass too.
     #expect(cutCount > comparisons.count / 2, "only \(cutCount) of \(comparisons.count) were cut")
+  }
+
+  /// UILabel and NSTextField shape a string only up to
+  /// ``NativeVisibleTextPrefix/stringDrawingShapedLength`` UTF-16 units, so a cut prefix of a
+  /// longer text must be longer than that to draw as the whole text does.
+  @Test func stringDrawingShapesATextUpToItsLimitOnly() {
+    let arabic = Corpus.longText("ب") as NSString
+    let limit = NativeVisibleTextPrefix.stringDrawingShapedLength
+    func drawn(units: Int) -> Data {
+      Probe.draw(
+        Corpus.snapshot(arabic.substring(to: units)), in: Self.smallBox,
+        longTextLength: Self.cutsNoText
+      ).pixels
+    }
+
+    let shaped = drawn(units: limit)
+    let unshaped = drawn(units: limit + 1)
+    let whole = drawn(units: arabic.length)
+
+    #expect(shaped != unshaped)
+    #expect(unshaped == whole)
   }
 
   /// The width of the box the first prefix is laid out in.
@@ -144,8 +164,7 @@ import Testing
     let text = Corpus.longText("word ")
 
     let reference = Probe.draw(
-      Corpus.snapshot(Probe.exactlyDrawnHead(of: text)), in: Self.tallBox,
-      longTextLength: Self.cutsNoText)
+      Corpus.snapshot(text), in: Self.tallBox, longTextLength: Self.cutsNoText)
     let candidate = Probe.draw(
       Corpus.snapshot(text), in: Self.tallBox, longTextLength: Self.cutsEveryText,
       earlierBoxes: [Self.smallBox])
