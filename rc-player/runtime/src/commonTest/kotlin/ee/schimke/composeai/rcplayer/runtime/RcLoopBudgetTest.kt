@@ -201,9 +201,11 @@ class RcLoopBudgetTest {
   fun aRepaintSkipsADrawingCutShortBeforeTheOneThatFell() {
     val redrawnDrawingKeys = mutableListOf<Any>()
     state.onLoopBudgetRepaint = { redrawnDrawingKeys += it }
-    state.runLoop(passes = ENDLESS) { passIndex ->
-      if (passIndex == PASSES_IN_BUDGET) {
-        state.drawPass(drawingKey = earlierDrawingKey, ENDLESS, paintedAt = earlierComponentLoop)
+    state.inOneLoopBudget {
+      state.runLoop(passes = ENDLESS) { passIndex ->
+        if (passIndex == PASSES_IN_BUDGET) {
+          state.drawPass(drawingKey = earlierDrawingKey, ENDLESS, paintedAt = earlierComponentLoop)
+        }
       }
     }
     state.drawPass(drawingKey = laterDrawingKey, FEW_PASSES, paintedAt = laterComponentLoop)
@@ -342,8 +344,10 @@ class RcLoopBudgetTest {
   fun aDrawingThatFallsBecauseItWasCutShortAsksNoRepaint() {
     state.drawPass(drawingKey = earlierDrawingKey, ENDLESS)
 
-    state.runLoop(passes = ENDLESS) { passIndex ->
-      if (passIndex == PASSES_IN_BUDGET) state.drawPass(drawingKey = earlierDrawingKey, ENDLESS)
+    state.inOneLoopBudget {
+      state.runLoop(passes = ENDLESS) { passIndex ->
+        if (passIndex == PASSES_IN_BUDGET) state.drawPass(drawingKey = earlierDrawingKey, ENDLESS)
+      }
     }
 
     assertEquals(expected = 0, actual = repaints)
@@ -374,15 +378,17 @@ class RcLoopBudgetTest {
     state.drawPass(drawingKey = earlierDrawingKey, ENDLESS)
     state.drawPass(drawingKey = laterDrawingKey, ENDLESS)
 
-    state.runLoop(passes = ENDLESS) { passIndex ->
-      if (passIndex == PASSES_IN_BUDGET) {
-        state.inDrawingPass(
-          drawingKey = earlierDrawingKey,
-          paintedAt = functionLoop,
-          painted = true,
-        ) {
-          state.releaseDrawing(drawingKey = earlierDrawingKey)
-          state.runLoop(passes = ENDLESS)
+    state.inOneLoopBudget {
+      state.runLoop(passes = ENDLESS) { passIndex ->
+        if (passIndex == PASSES_IN_BUDGET) {
+          state.inDrawingPass(
+            drawingKey = earlierDrawingKey,
+            paintedAt = functionLoop,
+            painted = true,
+          ) {
+            state.releaseDrawing(drawingKey = earlierDrawingKey)
+            state.runLoop(passes = ENDLESS)
+          }
         }
       }
     }
@@ -450,18 +456,34 @@ class RcLoopBudgetTest {
   }
 
   /**
-   * A loop outside any drawing (a themed colour's replay) is not painted: it has the whole budget,
-   * whatever drawings hold, and records nothing.
+   * A loop in one budget outside any drawing (a themed colour's replay) is not painted: it has the
+   * whole budget, whatever drawings hold, and records nothing.
    */
   @Test
-  fun aLoopOutsideAnyDrawingHasTheWholeBudgetAndRecordsNothing() {
+  fun aLoopInOneBudgetOutsideDrawingHasTheWholeBudgetAndRecordsNothing() {
     state.drawPass(drawingKey = earlierDrawingKey, ENDLESS)
 
-    val outside = state.runLoop(passes = ENDLESS)
+    val outside = state.inOneLoopBudget { state.runLoop(passes = ENDLESS) }
     val laterPass = state.drawPass(drawingKey = laterDrawingKey, ENDLESS)
 
     assertEquals(expected = PASSES_IN_BUDGET, actual = outside)
     assertEquals(expected = listOf(0), actual = laterPass, message = "the drawing still holds it")
+  }
+
+  /**
+   * A host that runs the document's loops without drawing passes still has one budget: each loop is
+   * charged after the loops the document holds before it, frame after frame.
+   */
+  @Test
+  fun documentLoopsRunOutsideAnyDrawingShareOneBudgetInDocumentOrder() {
+    val frames =
+      List(REDRAWN_FRAMES) {
+        listOf(earlierComponentLoop, laterComponentLoop).map {
+          state.runLoop(passes = ENDLESS, loop = it)
+        }
+      }
+
+    assertEquals(expected = List(REDRAWN_FRAMES) { listOf(PASSES_IN_BUDGET, 0) }, actual = frames)
   }
 
   /**
@@ -527,15 +549,16 @@ class RcLoopBudgetTest {
     )
   }
 
-  /** A loop outside any drawing that draws a drawing in each pass spends one budget in all. */
+  /** A loop in one budget outside drawing that draws a drawing each pass spends one budget. */
   @Test
-  fun aLoopOutsideAnyDrawingBoundsTheDrawingsItDraws() {
+  fun aLoopInOneBudgetOutsideDrawingBoundsTheDrawingsItDraws() {
     var drawingPasses = 0
 
-    val loopPasses =
+    val loopPasses = state.inOneLoopBudget {
       state.runLoop(passes = ENDLESS) {
         drawingPasses += state.drawPass(drawingKey = earlierDrawingKey, ENDLESS).single()
       }
+    }
 
     assertEquals(expected = PASSES_IN_BUDGET, actual = loopPasses + drawingPasses)
   }

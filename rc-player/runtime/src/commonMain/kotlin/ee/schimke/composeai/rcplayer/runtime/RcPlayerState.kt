@@ -457,8 +457,7 @@ private constructor(
 
   /**
    * Called, while drawing or from [releaseDrawing], with each [inDrawingPass] key that would draw
-   * differently now. Null calls [onRepaint] (else the invalidation callback) once. Set it before
-   * the Compose player composes: the player wraps it then.
+   * differently now. Null calls [onRepaint] (else the invalidation callback) once.
    */
   public var onLoopBudgetRepaint: ((drawingKey: Any) -> Unit)? = null
 
@@ -974,9 +973,8 @@ private constructor(
   }
 
   /**
-   * Runs AndroidX's loop, `for (i = from; i < until; i += step)`, while the loop budget lasts
-   * ([RcLoopBudget]: shared by the drawings, whole for a loop outside any [inDrawingPass]); a pass
-   * costs one plus its [bodyOperations].
+   * Runs AndroidX's loop, `for (i = from; i < until; i += step)`, while the loop budget, counted in
+   * paint order ([RcLoopBudget]), lasts; a pass costs one plus its [bodyOperations].
    */
   public fun forEachLoopValue(
     operation: RcLoopOperation,
@@ -987,7 +985,7 @@ private constructor(
     val step = resolve(operation.step)
     var index = resolve(operation.from)
     val passCost = 1 + bodyOperations.coerceAtLeast(0)
-    loopBudget.runLoop(passCost = passCost) { takePass ->
+    loopBudget.runLoop(operation = operation, passCost = passCost) { takePass ->
       while (index < until && takePass()) {
         if (operation.indexVariableId != 0) {
           setFloat(operation.indexVariableId, index)
