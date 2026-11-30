@@ -29,11 +29,11 @@
 
     /// The replayed drag is the one the Kotlin reference test recorded its readouts with.
     @Test func theReplayedDragIsKotlins() throws {
-      let kotlin = try ScrollMetricsDocument.kotlinPagedDrag
+      let recordedDrag = try ScrollMetricsDocument.kotlinPagedDrag
 
-      #expect(AppKitScrollProbe.dragStart == CGPoint(x: kotlin.startX, y: kotlin.y))
-      #expect(Self.pastHalfAPageShare == kotlin.pastHalfAPage)
-      #expect(Self.shortOfHalfAPageShare == kotlin.shortOfHalfAPage)
+      #expect(AppKitScrollProbe.dragStart == CGPoint(x: recordedDrag.startX, y: recordedDrag.y))
+      #expect(Self.pastHalfAPageShare == recordedDrag.pastHalfAPage)
+      #expect(Self.shortOfHalfAPageShare == recordedDrag.shortOfHalfAPage)
     }
 
     @Test func aReleasePastHalfAPageSettlesOnTheNextPageAsKotlinDoes() throws {
