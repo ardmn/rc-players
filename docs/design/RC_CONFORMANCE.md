@@ -182,7 +182,8 @@ Android's algorithms into the renderer. In particular:
   native players (UIKit, AppKit) do the same while they have frames to come: a change starts
   animating over the component's spec on its own frame. Without a window, under Reduce Motion, or
   while the AppKit app or the UIKit scene is inactive, a change shows at once, unless a UIKit host
-  drives frames itself with `renderFrame(at:)`; a running animation lands when its clock stops. The AppKit conformance capture lane
+  drives frames itself with `renderFrame(at:)`; a running animation lands when its clock stops.
+  The AppKit conformance capture lane
   (`NativeAppKitWindowController.renderFrame`) attaches no size animations and applies the new
   layout at once; only a `StateLayout` switch is a Core Animation cross-fade. Two components that
   share an id cannot be told apart, so they show as laid out; on the frame a duplicate first
