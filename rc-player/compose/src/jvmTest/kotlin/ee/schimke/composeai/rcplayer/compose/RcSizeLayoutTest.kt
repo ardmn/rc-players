@@ -19,12 +19,9 @@
 
 package ee.schimke.composeai.rcplayer.compose
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
@@ -39,6 +36,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.constrain
 import kotlin.math.max
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 /** Compose's `LayoutTest` helpers for the ported `SizeTest` cases, on an `ImageComposeScene`. */
@@ -88,6 +86,17 @@ abstract class RcSizeLayoutTest {
       }
     }
     assertTrue(tested, "the intrinsics were queried")
+  }
+
+  /**
+   * SizeTest.kt:1381 `calculateSizeFor`: the size of a box with [modifier] in a box with
+   * [parentModifier].
+   */
+  protected fun calculateSizeFor(parentModifier: Modifier, modifier: Modifier): IntSize {
+    val size = Recorded<IntSize>()
+    val position = Recorded<Offset>()
+    show { Box(parentModifier) { Box(modifier.saveLayoutInfo(size, position)) } }
+    return assertNotNull(size.recorded)
   }
 
   /** One frame of [content]; a measure or layout failure throws from here. */
@@ -173,7 +182,6 @@ abstract class RcSizeLayoutTest {
     const val PHONE_DPI = 420f
     const val ANDROID_BASELINE_DPI = 160f
     const val SCENE_SIZE = 1000
-    const val FRAME_NANOS = 16_000_000L
   }
 }
 

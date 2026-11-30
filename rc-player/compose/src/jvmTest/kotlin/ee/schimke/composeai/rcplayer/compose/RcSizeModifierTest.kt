@@ -22,8 +22,10 @@ package ee.schimke.composeai.rcplayer.compose
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -41,7 +43,6 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import kotlin.math.max
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
@@ -49,7 +50,10 @@ import kotlin.test.assertTrue
 
 /**
  * Compose's `SizeTest` sizes and constraints, run against [rcSize]: the adapted `SizeNode` sizes as
- * Compose's does for every size a `Constraints` holds. Sizes past it: `RcHostValueEdgeRenderTest`.
+ * Compose's does on Compose's own cases. Sizes past `Constraints`: `RcHostValueEdgeRenderTest`.
+ *
+ * Not ported, as `rcSize` has no such form or the case does not reach `SizeNode`: the `DpSize`
+ * overloads (SizeTest.kt:1059), inspector info (:1214), and the wrapContent and aligned cases.
  */
 class RcSizeModifierTest : RcSizeLayoutTest() {
 
@@ -571,7 +575,7 @@ class RcSizeModifierTest : RcSizeLayoutTest() {
       scene.render(0L)
       assertEquals(2, totalMeasures)
       first = false
-      scene.render(FRAME_NANOS)
+      scene.render(ONE_FRAME_NANOS)
       assertTrue(secondBranchComposed, "the state change recomposed the box")
       assertEquals(2, totalMeasures)
     } finally {
@@ -609,5 +613,224 @@ class RcSizeModifierTest : RcSizeLayoutTest() {
         ),
       )
     }
+  }
+
+  /**
+   * SizeTest.kt:616 `testDefaultMinSize`: the required forms bound Compose's `defaultMinSize`, or
+   * pass its constraints through.
+   */
+  @Test
+  fun testDefaultMinSize() =
+    with(density) {
+      var laidOut = 0
+      show {
+        // Constraints are applied.
+        Layout(
+          {},
+          Modifier.wrapContentSize()
+            .rcRequiredSizeIn(
+              minWidth = Dp.Unspecified,
+              minHeight = Dp.Unspecified,
+              maxWidth = 30.toDp(),
+              maxHeight = 40.toDp(),
+            )
+            .defaultMinSize(minWidth = 10.toDp(), minHeight = 20.toDp()),
+        ) { _, constraints ->
+          assertEquals(10, constraints.minWidth)
+          assertEquals(20, constraints.minHeight)
+          assertEquals(30, constraints.maxWidth)
+          assertEquals(40, constraints.maxHeight)
+          laidOut++
+          layout(0, 0) {}
+        }
+        // Constraints are not applied.
+        Layout(
+          {},
+          Modifier.rcRequiredSizeIn(
+              minWidth = 10.toDp(),
+              minHeight = 20.toDp(),
+              maxWidth = 100.toDp(),
+              maxHeight = 110.toDp(),
+            )
+            .defaultMinSize(minWidth = 50.toDp(), minHeight = 50.toDp()),
+        ) { _, constraints ->
+          assertEquals(10, constraints.minWidth)
+          assertEquals(20, constraints.minHeight)
+          assertEquals(100, constraints.maxWidth)
+          assertEquals(110, constraints.maxHeight)
+          laidOut++
+          layout(0, 0) {}
+        }
+        // Defaults values are not changing.
+        Layout(
+          {},
+          Modifier.rcRequiredSizeIn(
+              minWidth = 10.toDp(),
+              minHeight = 20.toDp(),
+              maxWidth = 100.toDp(),
+              maxHeight = 110.toDp(),
+            )
+            .defaultMinSize(),
+        ) { _, constraints ->
+          assertEquals(10, constraints.minWidth)
+          assertEquals(20, constraints.minHeight)
+          assertEquals(100, constraints.maxWidth)
+          assertEquals(110, constraints.maxHeight)
+          laidOut++
+          layout(0, 0) {}
+        }
+      }
+
+      assertEquals(3, laidOut)
+    }
+
+  /** SizeTest.kt:676 `testDefaultMinSize_withCoercingMaxConstraints`. */
+  @Test
+  fun testDefaultMinSize_withCoercingMaxConstraints() =
+    with(density) {
+      var laidOut = false
+      show {
+        Layout(
+          {},
+          Modifier.wrapContentSize()
+            .rcRequiredSizeIn(
+              minWidth = Dp.Unspecified,
+              minHeight = Dp.Unspecified,
+              maxWidth = 30.toDp(),
+              maxHeight = 40.toDp(),
+            )
+            .defaultMinSize(minWidth = 70.toDp(), minHeight = 80.toDp()),
+        ) { _, constraints ->
+          assertEquals(30, constraints.minWidth)
+          assertEquals(40, constraints.minHeight)
+          assertEquals(30, constraints.maxWidth)
+          assertEquals(40, constraints.maxHeight)
+          laidOut = true
+          layout(0, 0) {}
+        }
+      }
+
+      assertTrue(laidOut)
+    }
+
+  /** SizeTest.kt:1031 `testFillModifier_correctSize`. */
+  @Test
+  fun testFillModifier_correctSize() =
+    with(density) {
+      val parentWidth = 100
+      val parentHeight = 80
+      val parentModifier = Modifier.rcRequiredSize(parentWidth.toDp(), parentHeight.toDp())
+      val childWidth = 40
+      val childHeight = 30
+      val childModifier = Modifier.rcSizeOf(childWidth.toDp(), childHeight.toDp())
+
+      assertEquals(
+        IntSize(childWidth, childHeight),
+        calculateSizeFor(parentModifier, childModifier),
+      )
+      assertEquals(
+        IntSize(parentWidth, childHeight),
+        calculateSizeFor(parentModifier, Modifier.fillMaxWidth().then(childModifier)),
+      )
+      assertEquals(
+        IntSize(childWidth, parentHeight),
+        calculateSizeFor(parentModifier, Modifier.fillMaxHeight().then(childModifier)),
+      )
+      assertEquals(
+        IntSize(parentWidth, parentHeight),
+        calculateSizeFor(parentModifier, Modifier.fillMaxSize().then(childModifier)),
+      )
+    }
+
+  /** SizeTest.kt:1088 `testFractionalFillModifier_correctSize_whenSmallerChild`. */
+  @Test
+  fun testFractionalFillModifier_correctSize_whenSmallerChild() =
+    with(density) {
+      val parentWidth = 100
+      val parentHeight = 80
+      val parentModifier = Modifier.rcRequiredSize(parentWidth.toDp(), parentHeight.toDp())
+      val childWidth = 40
+      val childHeight = 30
+      val childModifier = Modifier.rcSizeOf(childWidth.toDp(), childHeight.toDp())
+
+      assertEquals(
+        IntSize(childWidth, childHeight),
+        calculateSizeFor(parentModifier, childModifier),
+      )
+      assertEquals(
+        IntSize(parentWidth / 2, childHeight),
+        calculateSizeFor(parentModifier, Modifier.fillMaxWidth(0.5f).then(childModifier)),
+      )
+      assertEquals(
+        IntSize(childWidth, parentHeight / 2),
+        calculateSizeFor(parentModifier, Modifier.fillMaxHeight(0.5f).then(childModifier)),
+      )
+      assertEquals(
+        IntSize(parentWidth / 2, parentHeight / 2),
+        calculateSizeFor(parentModifier, Modifier.fillMaxSize(0.5f).then(childModifier)),
+      )
+    }
+
+  /** SizeTest.kt:1116 `testFractionalFillModifier_correctSize_whenLargerChild`. */
+  @Test
+  fun testFractionalFillModifier_correctSize_whenLargerChild() =
+    with(density) {
+      val parentWidth = 100
+      val parentHeight = 80
+      val parentModifier = Modifier.rcRequiredSize(parentWidth.toDp(), parentHeight.toDp())
+      val childWidth = 70
+      val childHeight = 50
+      val childModifier = Modifier.rcSizeOf(childWidth.toDp(), childHeight.toDp())
+
+      assertEquals(
+        IntSize(childWidth, childHeight),
+        calculateSizeFor(parentModifier, childModifier),
+      )
+      assertEquals(
+        IntSize(parentWidth / 2, childHeight),
+        calculateSizeFor(parentModifier, Modifier.fillMaxWidth(0.5f).then(childModifier)),
+      )
+      assertEquals(
+        IntSize(childWidth, parentHeight / 2),
+        calculateSizeFor(parentModifier, Modifier.fillMaxHeight(0.5f).then(childModifier)),
+      )
+      assertEquals(
+        IntSize(parentWidth / 2, parentHeight / 2),
+        calculateSizeFor(parentModifier, Modifier.fillMaxSize(0.5f).then(childModifier)),
+      )
+    }
+
+  /** SizeTest.kt:1144 `testFractionalFillModifier_coerced`. */
+  @Test
+  fun testFractionalFillModifier_coerced() =
+    with(density) {
+      val childMinWidth = 40
+      val childMinHeight = 30
+      val childMaxWidth = 60
+      val childMaxHeight = 50
+      val childModifier =
+        Modifier.rcRequiredSizeIn(
+          childMinWidth.toDp(),
+          childMinHeight.toDp(),
+          childMaxWidth.toDp(),
+          childMaxHeight.toDp(),
+        )
+
+      assertEquals(
+        IntSize(childMinWidth, childMinHeight),
+        calculateSizeFor(Modifier, childModifier.then(Modifier.fillMaxSize(-0.1f))),
+      )
+      assertEquals(
+        IntSize(childMinWidth, childMinHeight),
+        calculateSizeFor(Modifier, childModifier.then(Modifier.fillMaxSize(0.1f))),
+      )
+      assertEquals(
+        IntSize(childMaxWidth, childMaxHeight),
+        calculateSizeFor(Modifier, childModifier.then(Modifier.fillMaxSize(1.2f))),
+      )
+    }
+
+  private companion object {
+    const val ONE_FRAME_NANOS = 16_000_000L
   }
 }
