@@ -41,12 +41,12 @@
 
     /// A layout the player refused (a background scene, a full input queue) is offered again on the
     /// next pass, and once taken it is not resent. The first pass refines the estimate and offers
-    /// nothing; the second is refused, the third taken, the fourth sends nothing.
+    /// only the refined, settled layout, which is refused; the second is taken; then nothing.
     @Test func aRefusedScrollLayoutIsOfferedAgain() async throws {
       let offersPerPass = try await scrollLayoutOffersPerPass(
         of: .paged, layoutPasses: 4, playerAnswers: [false, true])
 
-      #expect(offersPerPass == [0, 1, 1, 0])
+      #expect(offersPerPass == [1, 1, 0, 0])
     }
 
     /// How many times a document view of `document` offers its scroll layout on each of
