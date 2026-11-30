@@ -167,10 +167,12 @@ import Testing
     let shortBox = CGSize(
       width: measured.width, height: measured.height - Self.paddingRoundTripShortfall)
 
+    let measuredInTheShortBox = Probe.measuredSize(of: label, snapshot, in: shortBox)
     Probe.place(label, snapshot, in: CGRect(origin: .zero, size: shortBox))
 
     #expect(label.runsLayer != nil)
     #expect(Probe.shownUnits(of: label) == 0)
+    #expect(measuredInTheShortBox.height <= shortBox.height)
   }
 
   static func request(isAutosized: Bool = false) -> NativeTextRunsByWidth.Request {

@@ -18,6 +18,17 @@ final class NativeTextRunsLayer: CATiledLayer, @unchecked Sendable {
 
   override class func fadeDuration() -> CFTimeInterval { 0 }
 
+  /// A new display scale resizes the tiles, which are counted in pixels.
+  override var contentsScale: CGFloat {
+    didSet {
+      guard contentsScale != oldValue else { return }
+      lock.lock()
+      let runs = lockedRuns.runs
+      lock.unlock()
+      resizeTiles(for: runs)
+    }
+  }
+
   /// The tallest tile, in points: a taller one keeps more pixels than the layouts it saves cost.
   static let maximumTileHeight: CGFloat = 1_024
 
@@ -27,8 +38,7 @@ final class NativeTextRunsLayer: CATiledLayer, @unchecked Sendable {
     lock.lock()
     lockedRuns = (runs: runs, width: width, overhang: overhang)
     lock.unlock()
-    let tileSize = Self.tileSize(width: bounds.width, runs: runs, scale: contentsScale)
-    if self.tileSize != tileSize { self.tileSize = tileSize }
+    resizeTiles(for: runs)
     guard let changedBand else {
       setNeedsDisplay()
       return
@@ -40,12 +50,18 @@ final class NativeTextRunsLayer: CATiledLayer, @unchecked Sendable {
         height: changedBand.upperBound - changedBand.lowerBound + 2 * overhang))
   }
 
+  private func resizeTiles(for runs: [NativeTextRun]) {
+    let tileSize = Self.tileSize(width: bounds.width, runs: runs, scale: contentsScale)
+    if self.tileSize != tileSize { self.tileSize = tileSize }
+  }
+
   /// Tiles, in pixels, as wide as the layer and as tall as its first run, so a screen lays each
   /// run out about twice rather than once per default 256-pixel tile it crosses.
   static func tileSize(width: CGFloat, runs: [NativeTextRun], scale: CGFloat) -> CGSize {
     let runHeight = runs.first.map { $0.bottom - $0.top } ?? maximumTileHeight
     let height = min(max(runHeight, 1), maximumTileHeight)
-    return CGSize(width: (max(width, 1) * scale).rounded(.up), height: (height * scale).rounded(.up))
+    return CGSize(
+      width: (max(width, 1) * scale).rounded(.up), height: (height * scale).rounded(.up))
   }
 
   override func draw(in context: CGContext) {

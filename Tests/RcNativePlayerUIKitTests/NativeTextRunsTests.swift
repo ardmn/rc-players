@@ -195,6 +195,27 @@ import Testing
     #expect(wordRuns.size.width == width)
   }
 
+  /// Tiles are counted in pixels, so a window moving to a display of another scale keeps them
+  /// one run tall.
+  @Test(.timeLimit(.minutes(1)))
+  func aNewDisplayScaleKeepsTilesOneRunTall() async {
+    let attributed = Probe.attributedText(of: Corpus.snapshot(Corpus.longText("word ")))
+    let width = Self.widths[1]
+    let runs = NativeTextRuns(text: attributed, width: width)
+    await runs.completion()
+    let layer = NativeTextRunsLayer()
+    layer.frame = CGRect(x: 0, y: 0, width: width, height: runs.height)
+    layer.contentsScale = 1
+    layer.show(runs.runs, width: width)
+    let retinaScale: CGFloat = 2
+
+    layer.contentsScale = retinaScale
+
+    #expect(
+      layer.tileSize
+        == NativeTextRunsLayer.tileSize(width: width, runs: runs.runs, scale: retinaScale))
+  }
+
   /// Tiles as wide as the text and as tall as a run: each run is laid out by at most the tiles
   /// it and its overhanging ink cross, not by every 256-pixel default tile.
   @Test(.timeLimit(.minutes(1)))

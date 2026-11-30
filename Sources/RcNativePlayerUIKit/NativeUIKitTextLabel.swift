@@ -129,7 +129,8 @@
       let result: TextMeasurement
       if let runs = runsShowingEveryLine(in: box) {
         result = TextMeasurement(
-          size: textRuns.size(of: runs), prefixLength: wholeText.length, runs: runs)
+          size: textRuns.size(of: runs, in: CGSize(width: box.width, height: box.height)),
+          prefixLength: wholeText.length, runs: runs)
       } else {
         let prefixLength = visibleLength(in: box)
         let measured = prefixLayout(length: prefixLength).usedRect(width: box.width)

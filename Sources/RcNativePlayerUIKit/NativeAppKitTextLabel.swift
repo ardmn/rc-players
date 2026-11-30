@@ -111,6 +111,7 @@
 
     /// Text measured outside runs, per box: a remeasure costs a copy of the whole text.
     private var prefixMeasurements: [PrefixMeasurementKey: (size: CGSize, prefixLength: Int)] = [:]
+    /// As many boxes as the UIKit label keeps: a label measured in more starts over.
     private static let prefixMeasurementLimit = 16
     /// How many times `textLayoutSize` laid the text out for this label.
     private(set) var prefixLayoutCount = 0
@@ -129,7 +130,10 @@
       if let runs = textRuns.runsShowingEveryLine(
         request, in: CGSize(width: maxWidth, height: maxHeight), text: { runsText })
       {
-        return (size: textRuns.size(of: runs), prefixLength: wholeUTF16.length, runs: runs)
+        return (
+          size: textRuns.size(of: runs, in: CGSize(width: maxWidth, height: maxHeight)),
+          prefixLength: wholeUTF16.length, runs: runs
+        )
       }
       let measured = prefixMeasurement(
         text, font: font, maxWidth: maxWidth, maxHeight: maxHeight,
