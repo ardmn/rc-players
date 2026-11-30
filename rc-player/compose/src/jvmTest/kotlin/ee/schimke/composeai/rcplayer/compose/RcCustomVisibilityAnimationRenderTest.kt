@@ -135,7 +135,11 @@ class RcCustomVisibilityAnimationRenderTest {
       val halfway = sample(millis = HALF_EXIT_MILLIS)
       val done = sample(millis = PAST_EXIT_MILLIS)
 
-      assertTrue(!halfway.isBlue(x = SIBLING_MIDDLE), "the exit's loop holds it: ${halfway.row()}")
+      // The sibling moves into the space as the component exits: no blue anywhere on the row.
+      assertTrue(
+        (0 until ROW_WITH_SIBLING_WIDTH.toInt()).none { halfway.isBlue(x = it) },
+        "the exit's loop holds it: ${halfway.row()}",
+      )
       // Gone, the component leaves its space to the sibling, right after the spacer.
       assertTrue(done.isBlue(x = SIBLING_MIDDLE_ONCE_GONE), "released once gone: ${done.row()}")
     }
@@ -660,7 +664,6 @@ class RcCustomVisibilityAnimationRenderTest {
     const val COMPONENT_WIDTH = 30
     const val SIBLING_SIZE = 20f
     const val ROW_WITH_SIBLING_WIDTH = SPACER_WIDTH + COMPONENT_WIDTH + SIBLING_SIZE
-    const val SIBLING_MIDDLE = SPACER_WIDTH + COMPONENT_WIDTH + SIBLING_SIZE.toInt() / 2
     const val SIBLING_MIDDLE_ONCE_GONE = SPACER_WIDTH + SIBLING_SIZE.toInt() / 2
 
     /** Half the 300 ms exit, and past its end. */
