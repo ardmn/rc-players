@@ -2355,7 +2355,8 @@
       }
       if command.isStroke {
         attributes[.strokeColor] = color
-        attributes[.strokeWidth] = max(command.strokeWidth / font.pointSize * 100, 0.1)
+        attributes[.strokeWidth] = NativeTextOnCircle.outlineStrokeWidth(
+          strokeWidth: command.strokeWidth, pointSize: font.pointSize)
       }
       return NSAttributedString(string: command.text ?? "", attributes: attributes)
     }

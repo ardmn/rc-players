@@ -12,7 +12,8 @@ import Testing
   @testable import RcNativePlayerUIKit
 #elseif canImport(AppKit)
   import AppKit
-  import RcNativePlayerUIKit
+
+  @testable import RcNativePlayerUIKit
 #endif
 
 /// `DrawTextOnCircle` (op 57) end to end on AppKit (`swift test`) and UIKit (iOS simulator): each
@@ -38,6 +39,9 @@ import Testing
   private nonisolated static let radiusID = 51
   private nonisolated static let angleID = 52
   private nonisolated static let warpID = 53
+  /// A one-point pen, and a text scale whose glyph stems are several pens wide.
+  private nonisolated static let outlineStrokeWidth: Float = 1
+  private nonisolated static let outlineTextScale: Float = 3
 
   @Test func glyphsLandOnTheNamedRingAndNowhereElse() throws {
     let ink = try render(Documents.textOnCircle(alignment: Alignment.center))
@@ -49,6 +53,20 @@ import Testing
     #expect(
       ink.count { $0 > Self.radius + Self.farFromRingPoints } == 0,
       "ink landed well outside the ring")
+  }
+
+  /// A stroke paint outlines the circle's glyphs, as the Kotlin player draws text in the paint's
+  /// style: at a size whose stems are far wider than the pen, the outline inks less than the fill.
+  @Test func aStrokePaintOutlinesTheCircleString() throws {
+    let textSize = Documents.textOnCircleTextSize * Self.outlineTextScale
+    let filled = try render(Documents.textOnCircle(textSize: textSize))
+    let outlined = try render(
+      Documents.textOnCircle(textSize: textSize, labelStrokeWidth: Self.outlineStrokeWidth))
+
+    let filledInk = filled.count { _ in true }
+    let outlinedInk = outlined.count { _ in true }
+    #expect(outlinedInk > 0, "the outline drew nothing")
+    #expect(outlinedInk < filledInk, "the stroke paint filled the glyphs")
   }
 
   /// START pins the string's leading edge at the start angle and END its trailing edge, so the
@@ -202,11 +220,49 @@ import Testing
         .map(NativeDrawCommand.init)
     }
 
-    /// A stroked circle string keeps its colour's own alpha (0x80) in the outline as in the fill:
-    /// the canvas has already put the paint alpha (0.25) on the context.
+  #elseif canImport(AppKit)
+    /// An AppKit canvas typesets its circle string once while it redraws unchanged, again when the
+    /// string changes, and drops a string a whole redraw did not draw.
+    @Test func aRedrawnAppKitCanvasTypesetsItsCircleStringOnlyWhenItChanges() throws {
+      let label = try Self.circleCommands(in: Documents.textOnCircle(text: "REMOTE COMPOSE"))
+      let clock = try Self.circleCommands(in: Documents.textOnCircle(text: "12:45"))
+      let canvas = NativeMacCanvasView(
+        commands: label, images: [:], conformanceFontName: nil,
+        offscreenTargets: NativeOffscreenTargets())
+      canvas.frame = CGRect(x: 0, y: 0, width: Self.size, height: Self.size)
+      let typesetCount = { canvas.typesetCircleStrings.typesetCount }
+
+      try Self.redraw(canvas, times: 3)
+      #expect(typesetCount() == 1, "an unchanged string was typeset again")
+      canvas.update(commands: clock)
+      try Self.redraw(canvas, times: 2)
+      #expect(typesetCount() == 2)
+      canvas.update(commands: label)
+      try Self.redraw(canvas, times: 1)
+      #expect(typesetCount() == 3, "a string no redraw drew was kept")
+    }
+
+    /// Draws `canvas` into an offscreen bitmap `times` times, as its window would.
+    private static func redraw(_ canvas: NSView, times: Int) throws {
+      let bitmap = try #require(canvas.bitmapImageRepForCachingDisplay(in: canvas.bounds))
+      for _ in 0..<times { canvas.cacheDisplay(in: canvas.bounds, to: bitmap) }
+    }
+
+    /// The `textOnCircle` commands of `document`'s first frame.
+    private static func circleCommands(in document: Data) throws
+      -> [NativeSwiftDrawCommandSnapshot]
+    {
+      try circleCommands(in: NativeSwiftDocumentSession.open(data: document))
+    }
+  #endif
+
+  #if canImport(UIKit)
+    /// A stroked circle string keeps its colour's own alpha in the outline as in the fill: the
+    /// canvas has already put the paint alpha on the context. Both alphas are any partial value.
     @Test func aStrokedCircleStringAppliesThePaintAlphaOnce() throws {
-      let colorAlpha: CGFloat = 0x80 / 255
-      let command = Self.strokedCircleCommand(colorARGB: 0x80ff_0000, paintAlpha: 0.25)
+      let halfTransparentRedARGB: UInt32 = 0x80ff_0000
+      let colorAlpha = CGFloat(halfTransparentRedARGB >> 24) / 255
+      let command = Self.strokedCircleCommand(colorARGB: halfTransparentRedARGB, paintAlpha: 0.25)
 
       let attributes = Self.textAttributes(of: command)
 
@@ -455,7 +511,7 @@ import Testing
       return NativeDrawCommand(
         NativeSwiftDrawCommandSnapshot(
           kind: NativeSwiftDrawKind.textOnCircle, values: values, colorARGB: colorARGB,
-          alpha: paintAlpha, strokeWidth: 2, isStroke: true, strokeCap: .butt,
+          alpha: paintAlpha, strokeWidth: 1, isStroke: true, strokeCap: .butt,
           strokeJoin: .miter, blendMode: .sourceOver, path: [], pathWinding: .nonZero, image: nil,
           textureImageID: nil, textureTileModeX: 0, textureTileModeY: 0, shaderMatrix: nil,
           filterQuality: nil, usesComponentGeometry: false, gradient: nil,

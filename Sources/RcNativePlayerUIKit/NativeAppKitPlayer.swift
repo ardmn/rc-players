@@ -3573,8 +3573,8 @@ private struct MacAutosizedText {
   let size: CGSize
 }
 
-private final class NativeMacCanvasView: NSView {
-  private(set) var commands: [NativeMacDrawCommand]
+final class NativeMacCanvasView: NSView {
+  private(set) var commands: [NativeSwiftDrawCommandSnapshot]
   let images: [Int: NSImage]
   /// The face every label uses under the conformance lane (Ahem), so canvas text measures the same.
   ///
@@ -3586,10 +3586,10 @@ private final class NativeMacCanvasView: NSView {
   /// canvas in its tree and kept between draws.
   private let offscreenTargets: NativeOffscreenTargets
   /// The circle strings this canvas typeset, reused while they are unchanged.
-  private let typesetCircleStrings = NativeTextOnCircle.TypesetStringCache()
+  let typesetCircleStrings = NativeTextOnCircle.TypesetStringCache()
   override var isFlipped: Bool { true }
   init(
-    commands: [NativeMacDrawCommand], images: [Int: NSImage], conformanceFontName: String?,
+    commands: [NativeSwiftDrawCommandSnapshot], images: [Int: NSImage], conformanceFontName: String?,
     offscreenTargets: NativeOffscreenTargets
   ) {
     self.commands = commands
@@ -3604,7 +3604,7 @@ private final class NativeMacCanvasView: NSView {
   /// are unchanged (including NaN sentinels such as `DrawTextAnchored`'s unset `panY`), unless the
   /// canvas writes or reads a shared offscreen target whose pixels another component may have
   /// updated.
-  func update(commands: [NativeMacDrawCommand]) {
+  func update(commands: [NativeSwiftDrawCommandSnapshot]) {
     let usesOffscreenTarget =
       offscreenTargets.hasAnyTarget
       && commands.contains { command in
@@ -3944,7 +3944,8 @@ private final class NativeMacCanvasView: NSView {
 
   /// Draws a `DrawTextOnCircle`: the string typeset as `drawText` does, laid on its circle.
   private func drawTextOnCircle(_ command: NativeMacDrawCommand, _ context: CGContext) {
-    guard let circle = NativeSwiftTextOnCircle(drawing: command), let string = textString(command)
+    guard let circle = NativeSwiftTextOnCircle(drawing: command),
+      let string = textString(command, outlinesStroke: true)
     else { return }
     NativeTextOnCircle.draw(typesetCircleStrings.typeset(string), along: circle, in: context)
   }
@@ -3954,8 +3955,11 @@ private final class NativeMacCanvasView: NSView {
     textString(command).map(CTLineCreateWithAttributedString)
   }
 
-  /// The command's string in its font and colour; nil when it has no text.
-  private func textString(_ command: NativeMacDrawCommand) -> NSAttributedString? {
+  /// The command's string in its font and colour, outlined for a stroke paint when
+  /// `outlinesStroke`; nil when it has no text.
+  private func textString(_ command: NativeMacDrawCommand, outlinesStroke: Bool = false)
+    -> NSAttributedString?
+  {
     guard let text = command.text, !text.isEmpty else { return nil }
     let size = max(CGFloat(command.textSize), 1)
     let font =
@@ -3965,14 +3969,17 @@ private final class NativeMacCanvasView: NSView {
     if command.textFlags & NativeSwiftDrawTextAnchoredFlag.textRTL != 0 {
       paragraph.baseWritingDirection = .rightToLeft
     }
-    return NSAttributedString(
-      string: text,
-      attributes: [
-        .font: font,
-        // Keeps the colour's alpha: `draw` already put the paint alpha on the context.
-        .foregroundColor: NativeMacComponentView.color(command.color),
-        .paragraphStyle: paragraph,
-      ])
+    // Keeps the colour's alpha: `draw` already put the paint alpha on the context.
+    let color = NativeMacComponentView.color(command.color)
+    var attributes: [NSAttributedString.Key: Any] = [
+      .font: font, .foregroundColor: color, .paragraphStyle: paragraph,
+    ]
+    if outlinesStroke && command.isStroke {
+      attributes[.strokeColor] = color
+      attributes[.strokeWidth] = NativeTextOnCircle.outlineStrokeWidth(
+        strokeWidth: CGFloat(command.strokeWidth), pointSize: size)
+    }
+    return NSAttributedString(string: text, attributes: attributes)
   }
 }
 

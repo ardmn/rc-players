@@ -34,10 +34,11 @@ import Testing
     #expect(Copy.height == NativeSwiftComponentValueType.height)
   }
 
-  /// A variable word the test documents write, for a player id and a document id, is one the core
-  /// reads back as that variable.
+  /// A variable word the test documents write is one the core reads back as that variable: a
+  /// player id, the first document id, and an id in the reference's high bits.
   @Test func aVariableWordIsTheCoresReference() {
-    for floatID in [1, NativeSwiftSystemVariables.firstDocumentID] {
+    let idInTheHighReferenceBits = 1 << 20
+    for floatID in [1, NativeSwiftSystemVariables.firstDocumentID, idInTheHighReferenceBits] {
       let referenceWord = UInt32(
         truncatingIfNeeded: NativeTestDocuments.FloatWord.variable(floatID).bits)
       #expect(NativeSwiftFloatExpression.referenceID(referenceWord) == floatID)

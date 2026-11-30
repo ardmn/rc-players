@@ -125,10 +125,17 @@ import Testing
     #expect(NativeSwiftTextOnCircle(values: circleValues.values) == nil)
   }
 
+  /// Every quarter point from half to one and a half times the test radius.
+  static let radiiInQuarterPointSteps = Array(
+    stride(
+      from: TestCircle.effectiveRadius / 2, through: TestCircle.effectiveRadius * 3 / 2,
+      by: 0.25))
+
   /// A trailing zero-advance glyph (a combining mark) sits at the end of the arc and is drawn at
   /// every radius: the arc is the advances' sum itself, so rounding cannot leave it short.
-  @Test(arguments: Array(stride(from: Float(40), through: 120, by: 0.25)))
+  @Test(arguments: radiiInQuarterPointSteps)
   func aTrailingZeroAdvanceMarkIsNeverDropped(radius: Float) throws {
+    // Fractional advances, as shaping gives them, so the sum rounds differently at each radius.
     let advancesEndingInAMark: [Float] = [11.3, 9.7, 0]
     let circle = try #require(TestCircle.circle(radius: radius))
 
@@ -146,10 +153,12 @@ import Testing
   /// A string longer than the circle fills one full turn and drops glyphs past it, as Android's
   /// path walker does. The Kotlin player differs: Compose cuts a sweep over 360° short of a turn.
   @Test func glyphsPastAFullTurnAreDropped() throws {
-    // Circumference 2π ≈ 6.28: centres at 1, 3, 5 fit; 7 and 9 do not.
+    // Radius 1, so the circumference is 2π ≈ 6.28: two-point glyphs centred at 1, 3, 5 fit.
     let circle = try #require(TestCircle.circle(radius: 1))
+    let glyphsThatFit = 3
 
-    #expect(circle.glyphs(advances: [2, 2, 2, 2, 2]).count == 3)
+    #expect(
+      circle.glyphs(advances: Array(repeating: 2, count: glyphsThatFit + 2)).count == glyphsThatFit)
   }
 
   /// An empty or zero-width string places nothing.

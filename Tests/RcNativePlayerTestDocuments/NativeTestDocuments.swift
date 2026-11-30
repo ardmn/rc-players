@@ -228,6 +228,7 @@ public enum NativeTestDocuments {
   ///
   /// - Parameters:
   ///   - centerY: The centre's y; `center` when nil.
+  ///   - labelStrokeWidth: Outlines `.label` with a stroke paint this wide; filled when nil.
   ///   - definitions: Float constants written before the canvas.
   ///   - names: Host-writable names of float variables.
   ///   - canvasSizeIDs: Ids bound to the canvas's width and height, which `expressions` read, as
@@ -245,6 +246,7 @@ public enum NativeTestDocuments {
     centerY: FloatWord? = nil,
     startAngle: FloatWord = .literal(textOnCircleStartAngle),
     labelColor: Int = opaqueBlack,
+    labelStrokeWidth: Float? = nil,
     definitions: [(id: Int, value: Float)] = [],
     names: [(id: Int, name: String)] = [],
     canvasSizeIDs: (width: Int, height: Int)? = nil,
@@ -290,7 +292,14 @@ public enum NativeTestDocuments {
     let textSizeWord = FloatWord.literal(textSize).bits
     switch scene {
     case .label:
-      paint([Key.textSize, textSizeWord, Key.color, labelColor])
+      let strokeWords =
+        labelStrokeWidth.map {
+          [
+            NativeTestWire.styleWord(NativeTestWire.PaintStyle.stroke), Key.strokeWidth,
+            FloatWord.literal($0).bits,
+          ]
+        } ?? []
+      paint([Key.textSize, textSizeWord, Key.color, labelColor] + strokeWords)
       for _ in 0..<drawCount { drawTextOnCircle() }
     case .dial, .labelledDial:
       paint([

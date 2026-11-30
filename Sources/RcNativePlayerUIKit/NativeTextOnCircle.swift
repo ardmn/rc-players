@@ -18,8 +18,8 @@ enum NativeTextOnCircle {
     let advance: CGFloat
   }
 
-  /// A string typeset once: its line, kept so its runs stay valid, its glyphs in visual order,
-  /// and their advances as the core takes them.
+  /// A string typeset once: its line, its glyphs in visual order, and their advances as the core
+  /// takes them.
   struct TypesetString {
     let line: CTLine
     let glyphs: [LineGlyph]
@@ -71,6 +71,14 @@ enum NativeTextOnCircle {
       return typeset
     }
   }
+
+  /// The `.strokeWidth` attribute that outlines text with a `strokeWidth`-point pen: a percentage
+  /// of the point size, positive for outline only, and never 0, which would fill instead.
+  static func outlineStrokeWidth(strokeWidth: CGFloat, pointSize: CGFloat) -> CGFloat {
+    max(strokeWidth / pointSize * percent, minimumOutlinePercent)
+  }
+  private static let percent: CGFloat = 100
+  private static let minimumOutlinePercent: CGFloat = 0.1
 
   /// Draws a typeset string's glyphs along a circle, each centred on its place with its baseline
   /// on the arc. O(n) in the glyphs.

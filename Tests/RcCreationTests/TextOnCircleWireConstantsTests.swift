@@ -12,4 +12,9 @@ import Testing
     #expect(Int(DrawTextOnCircle.outside) == NativeSwiftTextOnCirclePlacement.outside)
     #expect(Int(DrawTextOnCircle.inside) == NativeSwiftTextOnCirclePlacement.inside)
   }
+
+  /// The first id a document's own variables take is the one the writer starts its ids at.
+  @Test func theFirstDocumentIDMatchesTheWriter() {
+    #expect(Int(IdEncoding.startId) == NativeSwiftSystemVariables.firstDocumentID)
+  }
 }
