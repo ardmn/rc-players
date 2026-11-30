@@ -16,6 +16,7 @@ import androidx.compose.ui.test.runSkikoComposeUiTest
 import androidx.compose.ui.test.swipeWithVelocity
 import androidx.compose.ui.unit.Density
 import ee.schimke.composeai.rcplayer.protocol.RcDocumentCodec
+import ee.schimke.composeai.rcplayer.protocol.RcScrollModifier
 import ee.schimke.composeai.rcplayer.runtime.RcPlayerState
 import java.io.File
 import kotlin.test.Test
@@ -53,10 +54,21 @@ class RcScrollMetricsReferenceTest {
   @Test
   fun scrollingWithoutChangingTheRangeDoesNotInvalidateTheDocument() {
     var stateReports = 0
-    runDocument(LIST_PATH, onStateChanged = { stateReports += 1 }) {
+    var playerState: RcPlayerState? = null
+    runDocument(
+      LIST_PATH,
+      onStateChanged = {
+        stateReports += 1
+        playerState = it
+      },
+    ) {
       val beforeScroll = stateReports
       dragList(distance = LIST_DRAG_PX)
-      assertNotEquals(0f, readouts().getValue(OFFSET), "the drag scrolled the list")
+      // The offset readout is re-evaluated only on an invalidation, so the scroll is read from
+      // state.
+      val offset = requireNotNull(playerState).float(scrollPositionId(LIST_PATH))
+
+      assertNotEquals(0f, offset ?: 0f, "the drag scrolled the list")
       assertEquals(beforeScroll, stateReports, "state reports while scrolling a list")
       assertReadouts(LIST, REST, ignoring = OFFSET)
     }
@@ -91,6 +103,17 @@ class RcScrollMetricsReferenceTest {
       block()
     }
   }
+
+  /** The variable the document's only scroll keeps its position in. */
+  private fun scrollPositionId(path: String): Int =
+    requireNotNull(
+      RcDocumentCodec.decode(File(path).readBytes())
+        .operations
+        .filterIsInstance<RcScrollModifier>()
+        .single()
+        .position
+        .referencedId,
+    )
 
   /** Scrolls the list [distance] px towards its end from inside it, releasing at rest. */
   private fun SkikoComposeUiTest.dragList(distance: Float) {
