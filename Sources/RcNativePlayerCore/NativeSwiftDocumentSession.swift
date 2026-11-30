@@ -781,6 +781,13 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
       colors: resolveColors(values: values))
   }
 
+  /// The long at `id` for conformance state probes: a host's, over the document's `LongConstant`.
+  @_spi(Conformance) public func probeLong(id: Int) -> Int64? {
+    stateLock.lock()
+    defer { stateLock.unlock() }
+    return long(id)
+  }
+
   /// Resolves a static or dynamic float list for conformance state probes.
   @_spi(Conformance) public func probeFloatList(
     id: Int, dynamic: Bool, timeSeconds: TimeInterval

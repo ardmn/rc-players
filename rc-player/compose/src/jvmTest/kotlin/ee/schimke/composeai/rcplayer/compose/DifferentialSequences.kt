@@ -22,10 +22,13 @@ import ee.schimke.composeai.rcplayer.compose.DifferentialNames.LABEL
 import ee.schimke.composeai.rcplayer.compose.DifferentialNames.LEVEL
 import ee.schimke.composeai.rcplayer.compose.DifferentialNames.MISSING
 import ee.schimke.composeai.rcplayer.compose.DifferentialNames.RATIO
+import ee.schimke.composeai.rcplayer.compose.DifferentialNames.SAMPLES
+import ee.schimke.composeai.rcplayer.compose.DifferentialNames.SINCE
 import ee.schimke.composeai.rcplayer.compose.DifferentialNames.STEPS
 import ee.schimke.composeai.rcplayer.compose.DifferentialNames.TINT
 import ee.schimke.composeai.rcplayer.compose.DifferentialNames.TITLE
 import ee.schimke.composeai.rcplayer.compose.DifferentialNames.user
+import ee.schimke.composeai.rcplayer.compose.DifferentialOp.Clear
 import ee.schimke.composeai.rcplayer.compose.DifferentialOp.Click
 import ee.schimke.composeai.rcplayer.compose.DifferentialOp.Frame
 import ee.schimke.composeai.rcplayer.compose.DifferentialOp.Reopen
@@ -50,13 +53,17 @@ internal enum class DifferentialStepKind(val letter: String, val isHostWrite: Bo
   SET_BOOLEAN("B", isHostWrite = true),
   SET_STRING("S", isHostWrite = true),
   SET_COLOR("C", isHostWrite = true),
+  SET_LONG("L", isHostWrite = true),
+  SET_FLOAT_ARRAY("A", isHostWrite = true),
+  /** "X" for a host's clear: answered by the controller, but no write of a value. */
+  CLEAR("X", isHostWrite = false),
   CLICK("K", isHostWrite = false),
   REOPEN("R", isHostWrite = false),
   /** "P" for a painted frame. */
   FRAME("P", isHostWrite = false),
 }
 
-/** One step of a sequence: a host write to [HostWrite.name], a click, a reopen or a frame. */
+/** One step of a sequence: a host write or clear, a click, a reopen or a frame. */
 internal sealed class DifferentialOp(val kind: DifferentialStepKind) {
   sealed class HostWrite(val name: String, kind: DifferentialStepKind) : DifferentialOp(kind) {
     /** The written value, compared with `equals`: by bits for a float, so -0 is not 0. */
@@ -78,6 +85,16 @@ internal sealed class DifferentialOp(val kind: DifferentialStepKind) {
 
   class SetColor(name: String, override val hostValue: Int) :
     HostWrite(name, DifferentialStepKind.SET_COLOR)
+
+  class SetLong(name: String, override val hostValue: Long) :
+    HostWrite(name, DifferentialStepKind.SET_LONG)
+
+  /** A list, so `equals` compares the floats as [SetFloat] does. */
+  class SetFloatArray(name: String, override val hostValue: List<Float>) :
+    HostWrite(name, DifferentialStepKind.SET_FLOAT_ARRAY)
+
+  /** The host clears [name]: its variable goes back to the document's value. */
+  class Clear(val name: String) : DifferentialOp(DifferentialStepKind.CLEAR)
 
   class Click(val componentId: Int) : DifferentialOp(DifferentialStepKind.CLICK)
 
@@ -197,6 +214,12 @@ internal val DIRECTED_SEQUENCES: List<DifferentialOpSequence> =
         Click(SET_USER_TITLE_FROM_DOCUMENT),
         SetString(TITLE, DECOMPOSED_E_ACUTE),
       ),
+      // A clear restores the document's value, and the same write after it is a change again.
+      listOf(SetInteger(COUNT, HOST_COUNT), Clear(COUNT), SetInteger(COUNT, HOST_COUNT)),
+      // A clear of a name the host never wrote leaves the click's value: there is no override.
+      listOf(Click(SET_USER_COUNT_INTEGER), Clear(COUNT)),
+      // A clear after a natively refused write, then a reopen, which the seed merge carries.
+      listOf(SetFloat(LEVEL, Float.NaN), Clear(LEVEL), Reopen),
     )
     .mapIndexed { index, ops -> DifferentialOpSequence(sequenceNumber = -(index + 1L), ops) }
 
@@ -209,6 +232,8 @@ internal object DifferentialHostNames {
   private val FLOAT_WRITES = listOf(DifferentialStepKind.SET_FLOAT)
   private val STRING_WRITES = listOf(DifferentialStepKind.SET_STRING)
   private val COLOR_WRITES = listOf(DifferentialStepKind.SET_COLOR)
+  private val LONG_WRITES = listOf(DifferentialStepKind.SET_LONG)
+  private val FLOAT_ARRAY_WRITES = listOf(DifferentialStepKind.SET_FLOAT_ARRAY)
 
   /** Every host write, in the order the generator draws them. */
   val ALL_WRITES = DifferentialStepKind.entries.filter { it.isHostWrite }
@@ -231,6 +256,9 @@ internal object DifferentialHostNames {
       ACCENT to COLOR_WRITES,
       TINT to COLOR_WRITES,
       user(TINT) to COLOR_WRITES,
+      SINCE to LONG_WRITES,
+      user(SINCE) to LONG_WRITES,
+      SAMPLES to FLOAT_ARRAY_WRITES,
       MISSING to ALL_WRITES,
       user(MISSING) to ALL_WRITES,
     )

@@ -31,6 +31,7 @@
 		100000000000000000000015 /* NativeResources.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000017 /* NativeResources.swift */; };
 		1000000000000000000000F2 /* NativeAppleEffects.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2000000000000000000000F2 /* NativeAppleEffects.swift */; };
 		100000000000000000000016 /* NativeSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000018 /* NativeSession.swift */; };
+		1000000000000000000000F5 /* NativeReopenSeed.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2000000000000000000000F5 /* NativeReopenSeed.swift */; };
 		100000000000000000000017 /* NativeAccessibilityPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000019 /* NativeAccessibilityPolicy.swift */; };
 		100000000000000000000018 /* NativeFrameTiming.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20000000000000000000001A /* NativeFrameTiming.swift */; };
 		1000000000000000000000A3 /* NativeInputComponents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2000000000000000000000A3 /* NativeInputComponents.swift */; };
@@ -123,6 +124,7 @@
 		200000000000000000000017 /* NativeResources.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = NativeResources.swift; path = "../../Sources/RcNativePlayerUIKit/NativeResources.swift"; sourceTree = "<group>"; };
 		2000000000000000000000F2 /* NativeAppleEffects.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = NativeAppleEffects.swift; path = "../../Sources/RcNativePlayerUIKit/NativeAppleEffects.swift"; sourceTree = "<group>"; };
 		200000000000000000000018 /* NativeSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = NativeSession.swift; path = "../../Sources/RcNativePlayerUIKit/NativeSession.swift"; sourceTree = "<group>"; };
+		2000000000000000000000F5 /* NativeReopenSeed.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = NativeReopenSeed.swift; path = "../../Sources/RcNativePlayerUIKit/NativeReopenSeed.swift"; sourceTree = "<group>"; };
 		200000000000000000000019 /* NativeAccessibilityPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = NativeAccessibilityPolicy.swift; path = "../../Sources/RcNativePlayerUIKit/NativeAccessibilityPolicy.swift"; sourceTree = "<group>"; };
 		20000000000000000000001A /* NativeFrameTiming.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = NativeFrameTiming.swift; path = "../../Sources/RcNativePlayerUIKit/NativeFrameTiming.swift"; sourceTree = "<group>"; };
 		2000000000000000000000A3 /* NativeInputComponents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = NativeInputComponents.swift; path = "../../Sources/RcNativePlayerUIKit/NativeInputComponents.swift"; sourceTree = "<group>"; };
@@ -270,6 +272,7 @@
 				200000000000000000000017 /* NativeResources.swift */,
 				2000000000000000000000F2 /* NativeAppleEffects.swift */,
 				200000000000000000000018 /* NativeSession.swift */,
+				2000000000000000000000F5 /* NativeReopenSeed.swift */,
 				200000000000000000000023 /* NativeSwiftCore.swift */,
 				20000000000000000000002E /* NativeSwiftWireReader.swift */,
 				200000000000000000000040 /* NativeSwiftWireConstants.swift */,
@@ -428,6 +431,7 @@
 				100000000000000000000015 /* NativeResources.swift in Sources */,
 				1000000000000000000000F2 /* NativeAppleEffects.swift in Sources */,
 				100000000000000000000016 /* NativeSession.swift in Sources */,
+				1000000000000000000000F5 /* NativeReopenSeed.swift in Sources */,
 				100000000000000000000020 /* NativeSwiftCore.swift in Sources */,
 				10000000000000000000002D /* NativeSwiftWireReader.swift in Sources */,
 				100000000000000000000040 /* NativeSwiftWireConstants.swift in Sources */,

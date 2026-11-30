@@ -25,6 +25,12 @@ final class NativeDifferentialPlayer {
   private var session: NativeSwiftDocumentSession
   /// Names whose write or clear the controller accepted and the session then refused.
   private var sessionRefusedNames: [String] = []
+  /// Per declared name, how many writes and clears the controller handed over, as the player
+  /// counts the seeding host's writes (`hostWriteCounts`).
+  private var hostWriteCounts: [String: UInt64] = [:]
+  /// Per declared name, the controller's write or clear the session took, which a reopen's seed
+  /// merge leaves out (`NativeCarriedValues.takenHostWrites`).
+  private var takenHostWrites: [String: NativeHostValue] = [:]
 
   init(fixture: DifferentialFixture) throws {
     preparedDocument = try NativeSwiftPreparedDocument.decode(data: fixture.document)
@@ -32,9 +38,9 @@ final class NativeDifferentialPlayer {
     session = NativeSwiftDocumentSession.open(prepared: preparedDocument)
     controller.backend.attach(session.namedVariableDeclarations)
     // `unowned`: this player owns the controller, so the handler never outlives it.
-    controller.backend.installUpdateHandler { [unowned self] name, written in
-      self.deliver(written, for: name)
-    }
+    controller.backend.installUpdateHandler(
+      { [unowned self] name, written in self.deliver(written, for: name) },
+      for: ObjectIdentifier(self))
   }
 
   /// Runs `op`; the controller's answer for a host write, nil for any other step.
@@ -56,6 +62,9 @@ final class NativeDifferentialPlayer {
     case .setString(let name, let index):
       return controller.setString(fixture.strings[index], for: name)
     case .setColor(let name, let argb): return controller.setColor(argb, for: name)
+    case .setLong(let name, let long): return controller.setLong(long, for: name)
+    case .setFloatArray(let name, let floats): return controller.setFloatArray(floats, for: name)
+    case .clear(let name): return controller.clear(name)
     case .click(let component):
       try click(component)
       return nil
@@ -72,7 +81,8 @@ final class NativeDifferentialPlayer {
   func targetVariableIndex(of op: DifferentialOp) -> Int? {
     switch op {
     case .setFloat(let name, _), .setInteger(let name, _), .setBoolean(let name, _),
-      .setString(let name, _), .setColor(let name, _):
+      .setString(let name, _), .setColor(let name, _), .setLong(let name, _),
+      .setFloatArray(let name, _), .clear(let name):
       session.namedVariableDeclarations.declaredName(for: name).flatMap { declared in
         fixture.variables.firstIndex { $0.name == declared }
       }
@@ -86,7 +96,7 @@ final class NativeDifferentialPlayer {
   /// Every variable, spelled as the Kotlin side spells it.
   func observedValues() throws -> [String] {
     let probe = try session.probeValues(timeSeconds: Self.fixedTimeSeconds)
-    return fixture.variables.map { variable in
+    return try fixture.variables.map { variable in
       switch variable.type {
       case .integer:
         DifferentialSpelling.integer(
@@ -97,19 +107,28 @@ final class NativeDifferentialPlayer {
         DifferentialSpelling.string(probe.texts[variable.variableID], in: fixture.strings)
       case .color:
         DifferentialSpelling.color(probe.colors[variable.variableID] ?? Self.unsetColor)
+      case .long:
+        DifferentialSpelling.long(session.probeLong(id: variable.variableID))
+      case .floatArray:
+        DifferentialSpelling.floatArray(
+          try session.probeFloatList(
+            id: variable.variableID, dynamic: false, timeSeconds: Self.fixedTimeSeconds))
       }
     }
   }
 
   /// Hands the session a write or a clear (nil) the controller accepted through the entry
-  /// `NativePlayerEngine.apply` uses, and records a write the session refuses.
+  /// `NativePlayerEngine.apply` uses, counts it as the player counts a host's writes, and records
+  /// whether the session took or refused it.
   private func deliver(_ written: ControllerNamedValue?, for name: String) {
-    guard let written else {
-      if !session.clearNamedValue(name) { sessionRefusedNames.append(name) }
-      return
-    }
-
-    if !session.setNamedValue(written.nativeValue.coreValue, for: name) {
+    let key = NativeHostNameKey.key(name, by: session.namedVariableDeclarations)
+    let writeNumber = (hostWriteCounts[key] ?? 0) + 1
+    hostWriteCounts[key] = writeNumber
+    let value = written?.nativeValue.coreValue
+    let taken = value.map { session.setNamedValue($0, for: name) } ?? session.clearNamedValue(name)
+    if taken {
+      takenHostWrites[key] = NativeHostValue(value: value, writeNumber: writeNumber)
+    } else {
       sessionRefusedNames.append(name)
     }
   }
@@ -120,13 +139,24 @@ final class NativeDifferentialPlayer {
     else { throw ReplayFailure(reason: "click(\(component)) was not dispatched") }
   }
 
-  /// The native player's reopen at the session level: a new session over the same document starts
-  /// from the old one's written values, as `NativePlayerEngine.open` restores them; the host's
-  /// seed merge (`namedValueSeed`) is not run. A refused restore fails the replay.
+  /// The native player's reopen: the old session's written values, merged with the controller's
+  /// seed (`namedValueSeed`) by the player's own `NativeCarriedValues.seeded(with:)`, restored into
+  /// a new session over the same document. A refused restore fails the replay.
   private func reopen() throws {
-    let carriedValues = session.writtenNamedValues()
+    let declarations = session.namedVariableDeclarations
+    let seed = controller.backend.seedValues(for: ObjectIdentifier(self)).map { entry in
+      let name = NativeHostNameKey.key(entry.name, by: declarations)
+      let seedWrite = NativeHostValue(
+        value: entry.value?.coreValue, writeNumber: hostWriteCounts[name] ?? 0)
+      return (name: name, seedWrite: seedWrite)
+    }
+    let carried = NativeCarriedValues(
+      values: session.writtenNamedValues().map { NativeStartingValue(name: $0.name, value: $0.value) },
+      takenHostWrites: takenHostWrites)
+    let startingValues = carried.seeded(with: seed)
+    takenHostWrites = startingValues.takenHostWrites
     session = NativeSwiftDocumentSession.open(prepared: preparedDocument)
-    let refusedNames = session.restoreNamedValues(carriedValues)
+    let refusedNames = session.restoreNamedValues(startingValues.values.map { ($0.name, $0.value) })
     guard refusedNames.isEmpty else {
       throw ReplayFailure(reason: "reopen did not restore \(refusedNames)")
     }

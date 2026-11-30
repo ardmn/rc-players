@@ -26,12 +26,11 @@ class RcNamedValueDifferentialTest {
   }
 
   @Test
-  fun theSeededSequencesWriteEveryHostNameWithEachOfTheDifferentialsSetters() {
+  fun theSeededSequencesWriteWithEverySetterAndClearEveryHostName() {
+    val everyHostCall = DifferentialHostNames.ALL_WRITES + DifferentialStepKind.CLEAR
     val everyWrite =
       DifferentialHostNames.WRITES_BY_NAME.map { it.first }
-        .flatMap { name ->
-          DifferentialHostNames.ALL_WRITES.map { DifferentialReach.Write(name, it) }
-        }
+        .flatMap { name -> everyHostCall.map { DifferentialReach.Write(name, it) } }
 
     val reached = SEEDED_SEQUENCES.flatMap { DifferentialReach.of(it.ops, variableIndexOf) }
 

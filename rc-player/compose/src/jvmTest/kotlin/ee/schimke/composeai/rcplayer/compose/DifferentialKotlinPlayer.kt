@@ -58,6 +58,9 @@ internal class DifferentialKotlinPlayer(documentBytes: ByteArray) {
       is DifferentialOp.SetBoolean -> set(op.name, RcNamedValue.BooleanValue(op.hostValue))
       is DifferentialOp.SetString -> set(op.name, RcNamedValue.Text(op.hostValue))
       is DifferentialOp.SetColor -> set(op.name, RcNamedValue.Color(op.hostValue))
+      is DifferentialOp.SetLong -> set(op.name, RcNamedValue.LongValue(op.hostValue))
+      is DifferentialOp.SetFloatArray -> set(op.name, RcNamedValue.FloatArrayValue(op.hostValue))
+      is DifferentialOp.Clear -> clear(op.name)
       is DifferentialOp.Click -> {
         clickActionsByComponent.getValue(op.componentId).forEach(state::executeClick)
         null
@@ -79,18 +82,26 @@ internal class DifferentialKotlinPlayer(documentBytes: ByteArray) {
         RcNamedVariable.FLOAT_TYPE -> DifferentialSpelling.float(state.float(variableId))
         RcNamedVariable.STRING_TYPE -> DifferentialSpelling.string(state.text(variableId))
         RcNamedVariable.COLOR_TYPE -> DifferentialSpelling.color(state.color(variableId))
+        RcNamedVariable.LONG_TYPE -> DifferentialSpelling.long(state.long(variableId))
+        RcNamedVariable.FLOAT_ARRAY_TYPE ->
+          DifferentialSpelling.floatArray(
+            (state.namedValue(variable.name) as RcNamedValue.FloatArrayValue).values,
+          )
         else -> error("No spelling for ${variable.name}'s type ${variable.wireType}")
       }
     }
 
   /** Stores the write in the controller's store, then lets the player apply what changed. */
-  private fun set(name: String, value: RcNamedValue): Boolean {
-    val accepted = controllerStore.set(name, value)
-    if (accepted) {
-      state.applyHostValueChanges(appliedValues, controllerStore.valuesByDeclaredName)
-      appliedValues = controllerStore.valuesByDeclaredName.toMap()
-    }
-    return accepted
+  private fun set(name: String, value: RcNamedValue): Boolean =
+    controllerStore.set(name, value).also { accepted -> if (accepted) applyChanges() }
+
+  /** Removes the value from the controller's store, then lets the player apply what changed. */
+  private fun clear(name: String): Boolean =
+    controllerStore.clear(name).also { accepted -> if (accepted) applyChanges() }
+
+  private fun applyChanges() {
+    state.applyHostValueChanges(appliedValues, controllerStore.valuesByDeclaredName)
+    appliedValues = controllerStore.valuesByDeclaredName.toMap()
   }
 
   private companion object {

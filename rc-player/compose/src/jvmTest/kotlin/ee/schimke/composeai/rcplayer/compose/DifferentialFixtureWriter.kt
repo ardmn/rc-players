@@ -62,7 +62,7 @@ internal class DifferentialClickWrite(val kind: DifferentialClickKind, val targe
  */
 internal object DifferentialFixtureWriter {
   /** The fixture's layout; the Swift suite's `DifferentialFixture.formatVersion` must match. */
-  const val FORMAT_VERSION = 6
+  const val FORMAT_VERSION = 7
 
   /** The fixture's field names; the Swift suite's `DifferentialFixture.CodingKeys`. */
   private object FixtureFieldName {
@@ -138,7 +138,10 @@ internal object DifferentialFixtureWriter {
     return "[${opJson(step.op)}, ${step.kotlinAccepted ?: "null"}, $changes]"
   }
 
-  /** `[letter, arguments...]`: a float as its bits so NaN and -0 survive, a colour unsigned. */
+  /**
+   * `[letter, arguments...]`: a float as its bits so NaN and -0 survive, a colour unsigned, a long
+   * as a string so no decoder rounds it through a double.
+   */
   private fun opJson(op: DifferentialOp): String {
     val arguments =
       when (op) {
@@ -149,6 +152,10 @@ internal object DifferentialFixtureWriter {
         is DifferentialOp.SetString ->
           listOf(jsonString(op.name), "${DifferentialStrings.indexOf(op.hostValue)}")
         is DifferentialOp.SetColor -> listOf(jsonString(op.name), "${op.hostValue.toUInt()}")
+        is DifferentialOp.SetLong -> listOf(jsonString(op.name), jsonString("${op.hostValue}"))
+        is DifferentialOp.SetFloatArray ->
+          listOf(jsonString(op.name), jsonList(op.hostValue) { "${it.toRawBits().toUInt()}" })
+        is DifferentialOp.Clear -> listOf(jsonString(op.name))
         is DifferentialOp.Click -> listOf("${op.componentId}")
         DifferentialOp.Reopen,
         DifferentialOp.Frame -> emptyList()

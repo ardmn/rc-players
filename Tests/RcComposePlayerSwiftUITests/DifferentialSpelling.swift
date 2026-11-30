@@ -1,3 +1,5 @@
+import RcNativePlayerCore
+
 /// How both suites spell an observed value; the Kotlin side's `DifferentialSpelling` must agree.
 enum DifferentialSpelling {
   static let none = "-"
@@ -24,13 +26,23 @@ enum DifferentialSpelling {
   static func string(_ text: String?, in strings: [String]) -> String {
     guard let text else { return none }
 
-    return strings.firstIndex { $0.utf8.elementsEqual(text.utf8) }.map(string(index:))
+    return strings.firstIndex { NativeSwiftKotlinEquality.sameCodeUnits($0, text) }
+      .map(string(index:))
       ?? "\(unknownStringPrefix)\(text)"
   }
 
   static func color(_ argb: UInt32) -> String { String(argb, radix: hexRadix) }
 
+  static func long(_ long: Int64?) -> String { long.map(String.init) ?? none }
+
+  /// Each float as `float` spells it, comma-separated in brackets.
+  static func floatArray(_ floats: [Float]?) -> String {
+    floats.map { "[\($0.map { float($0) }.joined(separator: ","))]" } ?? none
+  }
+
   /// Two spellings compared as Kotlin compares strings, by code units: Swift's `==` equates
   /// canonically equivalent text.
-  static func same(_ lhs: String, _ rhs: String) -> Bool { lhs.utf8.elementsEqual(rhs.utf8) }
+  static func same(_ lhs: String, _ rhs: String) -> Bool {
+    NativeSwiftKotlinEquality.sameCodeUnits(lhs, rhs)
+  }
 }

@@ -6,6 +6,8 @@ import ee.schimke.composeai.rcplayer.compose.DifferentialNames.FLAG
 import ee.schimke.composeai.rcplayer.compose.DifferentialNames.LABEL
 import ee.schimke.composeai.rcplayer.compose.DifferentialNames.LEVEL
 import ee.schimke.composeai.rcplayer.compose.DifferentialNames.RATIO
+import ee.schimke.composeai.rcplayer.compose.DifferentialNames.SAMPLES
+import ee.schimke.composeai.rcplayer.compose.DifferentialNames.SINCE
 import ee.schimke.composeai.rcplayer.compose.DifferentialNames.STEPS
 import ee.schimke.composeai.rcplayer.compose.DifferentialNames.TINT
 import ee.schimke.composeai.rcplayer.compose.DifferentialNames.TITLE
@@ -17,16 +19,20 @@ import ee.schimke.composeai.rcplayer.protocol.RcDocument
 import ee.schimke.composeai.rcplayer.protocol.RcDocumentCodec
 import ee.schimke.composeai.rcplayer.protocol.RcFloatConstant
 import ee.schimke.composeai.rcplayer.protocol.RcFloatExpression
+import ee.schimke.composeai.rcplayer.protocol.RcFloatList
 import ee.schimke.composeai.rcplayer.protocol.RcFloatWord
 import ee.schimke.composeai.rcplayer.protocol.RcHeader
 import ee.schimke.composeai.rcplayer.protocol.RcHostNames
 import ee.schimke.composeai.rcplayer.protocol.RcIntegerConstant
 import ee.schimke.composeai.rcplayer.protocol.RcIntegerExpression
 import ee.schimke.composeai.rcplayer.protocol.RcLayoutContent
+import ee.schimke.composeai.rcplayer.protocol.RcLongConstant
 import ee.schimke.composeai.rcplayer.protocol.RcNamedVariable
 import ee.schimke.composeai.rcplayer.protocol.RcNamedVariable.Companion.COLOR_TYPE
+import ee.schimke.composeai.rcplayer.protocol.RcNamedVariable.Companion.FLOAT_ARRAY_TYPE
 import ee.schimke.composeai.rcplayer.protocol.RcNamedVariable.Companion.FLOAT_TYPE
 import ee.schimke.composeai.rcplayer.protocol.RcNamedVariable.Companion.INT_TYPE
+import ee.schimke.composeai.rcplayer.protocol.RcNamedVariable.Companion.LONG_TYPE
 import ee.schimke.composeai.rcplayer.protocol.RcNamedVariable.Companion.STRING_TYPE
 import ee.schimke.composeai.rcplayer.protocol.RcNoArg
 import ee.schimke.composeai.rcplayer.protocol.RcOpcodes
@@ -56,6 +62,8 @@ internal class DifferentialVariable(
         is RcFloatConstant -> DifferentialVariable(name, declaration.id, FLOAT_TYPE, declaration)
         is RcTextData -> DifferentialVariable(name, declaration.id, STRING_TYPE, declaration)
         is RcColorConstant -> DifferentialVariable(name, declaration.id, COLOR_TYPE, declaration)
+        is RcLongConstant -> DifferentialVariable(name, declaration.id, LONG_TYPE, declaration)
+        is RcFloatList -> DifferentialVariable(name, declaration.id, FLOAT_ARRAY_TYPE, declaration)
         else -> error("No named-variable type for $declaration")
       }
   }
@@ -76,6 +84,8 @@ internal object DifferentialNames {
   const val LABEL = "label"
   const val ACCENT = "accent"
   const val TINT = "tint"
+  const val SINCE = "since"
+  const val SAMPLES = "samples"
 
   /** A name no variable answers to, bare or under [RcHostNames.USER_NAMESPACE]. */
   const val MISSING = "missing"
@@ -116,11 +126,11 @@ internal object DifferentialStrings {
 }
 
 /**
- * The document both players run: integer, float, string and colour variables under `USER:` and bare
- * names, and one clickable box per entry of [CLICKS].
+ * The document both players run: integer, float, string, colour, long and float-array variables
+ * under `USER:` and bare names, and one clickable box per entry of [CLICKS].
  */
 internal object DifferentialDocument {
-  // Arbitrary distinct ids, grouped by type: integers, floats, strings, colours.
+  // Arbitrary distinct ids, grouped by type: integers, floats, strings, colours, longs, arrays.
   const val USER_COUNT_ID = 60
   const val COUNT_ID = 61
   const val USER_FLAG_ID = 62
@@ -131,6 +141,8 @@ internal object DifferentialDocument {
   const val LABEL_ID = 81
   const val USER_ACCENT_ID = 90
   const val TINT_ID = 91
+  const val USER_SINCE_ID = 100
+  const val SAMPLES_ID = 110
 
   // Arbitrary ids for the expressions and texts the clicks read.
   private const val TEXT_FROM_DOCUMENT_ID = 300
@@ -154,6 +166,12 @@ internal object DifferentialDocument {
   /** Red at half alpha, so a write that drops the alpha shows. */
   const val HALF_ALPHA_RED_ARGB = 0x80FF0000.toInt()
 
+  /** An epoch-millisecond instant past `Int.MAX_VALUE`, so a write truncated to 32 bits shows. */
+  const val INITIAL_SINCE = 1_700_000_000_000L
+
+  /** Two distinct values, so a write that drops or reorders one shows. */
+  val INITIAL_SAMPLES = listOf(1f, 2f)
+
   val VARIABLES =
     listOf(
       integer(user(COUNT), USER_COUNT_ID, INITIAL_USER_COUNT),
@@ -170,6 +188,8 @@ internal object DifferentialDocument {
       text(LABEL, LABEL_ID, DifferentialStrings.PLAIN),
       color(user(ACCENT), USER_ACCENT_ID, INITIAL_ACCENT_ARGB),
       color(TINT, TINT_ID, INITIAL_TINT_ARGB),
+      long(user(SINCE), USER_SINCE_ID, INITIAL_SINCE),
+      floatArray(SAMPLES, SAMPLES_ID, INITIAL_SAMPLES),
     )
 
   // What the clicks write. A fraction onto an integer and an integer onto a float cross the two
@@ -305,6 +325,12 @@ internal object DifferentialDocument {
 
   private fun color(name: String, id: Int, initialArgb: Int) =
     DifferentialVariable.of(name, RcColorConstant(id, initialArgb))
+
+  private fun long(name: String, id: Int, initial: Long) =
+    DifferentialVariable.of(name, RcLongConstant(id, initial))
+
+  private fun floatArray(name: String, id: Int, initial: List<Float>) =
+    DifferentialVariable.of(name, RcFloatList(id, initial.map(::literal)))
 
   private fun literal(value: Float) = RcFloatWord.literal(value)
 

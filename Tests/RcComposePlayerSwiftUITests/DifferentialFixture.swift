@@ -10,14 +10,18 @@ enum DifferentialStepKind: String, CaseIterable, Decodable {
   case setBoolean = "B"
   case setString = "S"
   case setColor = "C"
+  case setLong = "L"
+  case setFloatArray = "A"
+  /// A host's clear: answered by the controller, but no write of a value.
+  case clear = "X"
   case click = "K"
   case reopen = "R"
   case frame = "P"
 
   var isHostWrite: Bool {
     switch self {
-    case .setFloat, .setInteger, .setBoolean, .setString, .setColor: true
-    case .click, .reopen, .frame: false
+    case .setFloat, .setInteger, .setBoolean, .setString, .setColor, .setLong, .setFloatArray: true
+    case .clear, .click, .reopen, .frame: false
     }
   }
 }
@@ -33,7 +37,7 @@ enum DifferentialClickKind: String, CaseIterable, Decodable {
 
 /// The variable types the fixture declares, from their wire type.
 enum DifferentialVariableType {
-  case integer, float, string, color
+  case integer, float, string, color, long, floatArray
 
   init(wireType: Int) throws {
     switch wireType {
@@ -41,6 +45,8 @@ enum DifferentialVariableType {
     case NativeSwiftNamedVariableType.float: self = .float
     case NativeSwiftNamedVariableType.string: self = .string
     case NativeSwiftNamedVariableType.color: self = .color
+    case NativeSwiftNamedVariableType.long: self = .long
+    case NativeSwiftNamedVariableType.floatArray: self = .floatArray
     default: throw DifferentialFixture.Malformed(reason: "no spelling for type \(wireType)")
     }
   }
@@ -53,6 +59,9 @@ enum DifferentialOp: CustomStringConvertible, Decodable {
   case setBoolean(name: String, boolean: Bool)
   case setString(name: String, stringIndex: Int)
   case setColor(name: String, argb: UInt32)
+  case setLong(name: String, long: Int64)
+  case setFloatArray(name: String, floats: [Float])
+  case clear(name: String)
   case click(componentID: Int)
   case reopen
   case frame
@@ -71,6 +80,18 @@ enum DifferentialOp: CustomStringConvertible, Decodable {
       self = .setString(name: try row.decode(String.self), stringIndex: try row.decode(Int.self))
     case .setColor:
       self = .setColor(name: try row.decode(String.self), argb: try row.decode(UInt32.self))
+    case .setLong:
+      let name = try row.decode(String.self)
+      let spelled = try row.decode(String.self)
+      guard let long = Int64(spelled) else {
+        throw DifferentialFixture.Malformed(reason: "long \(spelled) is not an Int64")
+      }
+      self = .setLong(name: name, long: long)
+    case .setFloatArray:
+      self = .setFloatArray(
+        name: try row.decode(String.self),
+        floats: try row.decode([UInt32].self).map(Float.init(bitPattern:)))
+    case .clear: self = .clear(name: try row.decode(String.self))
     case .click: self = .click(componentID: try row.decode(Int.self))
     case .reopen: self = .reopen
     case .frame: self = .frame
@@ -87,7 +108,9 @@ enum DifferentialOp: CustomStringConvertible, Decodable {
     case .setBoolean(_, let boolean): "\(kind.rawValue)\(boolean)"
     case .setString(_, let index): "\(kind.rawValue)\(index)"
     case .setColor(_, let argb): "\(kind.rawValue)\(argb)"
-    case .click, .reopen, .frame: nil
+    case .setLong(_, let long): "\(kind.rawValue)\(long)"
+    case .setFloatArray(_, let floats): "\(kind.rawValue)\(DifferentialSpelling.floatArray(floats))"
+    case .clear, .click, .reopen, .frame: nil
     }
   }
 
@@ -98,6 +121,9 @@ enum DifferentialOp: CustomStringConvertible, Decodable {
     case .setBoolean: .setBoolean
     case .setString: .setString
     case .setColor: .setColor
+    case .setLong: .setLong
+    case .setFloatArray: .setFloatArray
+    case .clear: .clear
     case .click: .click
     case .reopen: .reopen
     case .frame: .frame
@@ -112,6 +138,10 @@ enum DifferentialOp: CustomStringConvertible, Decodable {
     case .setBoolean(let name, let boolean): "setBoolean(\(boolean), \"\(name)\")"
     case .setString(let name, let index): "setString(strings[\(index)], \"\(name)\")"
     case .setColor(let name, let argb): "setColor(\(DifferentialSpelling.color(argb)), \"\(name)\")"
+    case .setLong(let name, let long): "setLong(\(long), \"\(name)\")"
+    case .setFloatArray(let name, let floats):
+      "setFloatArray(\(floats) [bits \(DifferentialSpelling.floatArray(floats))], \"\(name)\")"
+    case .clear(let name): "clear(\"\(name)\")"
     case .click(let component): "click(\(component))"
     case .reopen: "reopen"
     case .frame: "frame"
@@ -133,8 +163,10 @@ struct DifferentialStep: Decodable {
     clicks: [Int: DifferentialFixture.Click], kotlinLastStoredWrite: String?
   ) -> Bool {
     switch op {
-    case .setFloat, .setInteger, .setBoolean, .setString, .setColor:
+    case .setFloat, .setInteger, .setBoolean, .setString, .setColor, .setLong, .setFloatArray:
       kotlinAccepted == true && op.comparableWrittenValue != kotlinLastStoredWrite
+    case .clear:
+      kotlinAccepted == true
     case .click(let component):
       switch clicks[component]?.kind {
       case .integer, .float, .text: true
@@ -221,7 +253,7 @@ struct DifferentialFixture: Decodable {
   }
 
   /// The layout this suite reads; the Kotlin side's `DifferentialFixtureWriter.FORMAT_VERSION`.
-  static let formatVersion = 6
+  static let formatVersion = 7
   /// From `Tests/`; the Kotlin test's `FIXTURE_PATH`.
   static let path = "RcComposePlayerSwiftUITests/Fixtures/named-value-differential.json"
 

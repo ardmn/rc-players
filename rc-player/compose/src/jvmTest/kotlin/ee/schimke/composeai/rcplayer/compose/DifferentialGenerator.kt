@@ -4,6 +4,8 @@ import ee.schimke.composeai.rcplayer.compose.DifferentialDocument.COUNT_INTEGER
 import ee.schimke.composeai.rcplayer.compose.DifferentialDocument.HALF_ALPHA_RED_ARGB
 import ee.schimke.composeai.rcplayer.compose.DifferentialDocument.INITIAL_ACCENT_ARGB
 import ee.schimke.composeai.rcplayer.compose.DifferentialDocument.INITIAL_LEVEL
+import ee.schimke.composeai.rcplayer.compose.DifferentialDocument.INITIAL_SAMPLES
+import ee.schimke.composeai.rcplayer.compose.DifferentialDocument.INITIAL_SINCE
 import ee.schimke.composeai.rcplayer.compose.DifferentialDocument.INITIAL_TINT_ARGB
 import ee.schimke.composeai.rcplayer.compose.DifferentialDocument.INITIAL_USER_COUNT
 import ee.schimke.composeai.rcplayer.compose.DifferentialDocument.RATIO_MINUS_ZERO
@@ -13,6 +15,7 @@ import ee.schimke.composeai.rcplayer.compose.DifferentialDocument.USER_COUNT_FRA
 import ee.schimke.composeai.rcplayer.compose.DifferentialDocument.USER_COUNT_INTEGER
 import ee.schimke.composeai.rcplayer.compose.DifferentialDocument.USER_COUNT_LARGER_FRACTION
 import ee.schimke.composeai.rcplayer.compose.DifferentialDocument.USER_LEVEL_VALUE
+import ee.schimke.composeai.rcplayer.compose.DifferentialOp.Clear
 import ee.schimke.composeai.rcplayer.compose.DifferentialOp.Click
 import ee.schimke.composeai.rcplayer.compose.DifferentialOp.Frame
 import ee.schimke.composeai.rcplayer.compose.DifferentialOp.HostWrite
@@ -20,14 +23,16 @@ import ee.schimke.composeai.rcplayer.compose.DifferentialOp.Reopen
 import ee.schimke.composeai.rcplayer.compose.DifferentialOp.SetBoolean
 import ee.schimke.composeai.rcplayer.compose.DifferentialOp.SetColor
 import ee.schimke.composeai.rcplayer.compose.DifferentialOp.SetFloat
+import ee.schimke.composeai.rcplayer.compose.DifferentialOp.SetFloatArray
 import ee.schimke.composeai.rcplayer.compose.DifferentialOp.SetInteger
+import ee.schimke.composeai.rcplayer.compose.DifferentialOp.SetLong
 import ee.schimke.composeai.rcplayer.compose.DifferentialOp.SetString
 import java.util.Random
 
 /**
- * The seeded sequences: random host writes, clicks, reopens and frames from [Random], whose
- * algorithm Java specifies exactly so a seed gives the same sequence on every JDK. Of these only
- * those that reach something no earlier sequence reached are kept ([keepNewCoverage]).
+ * The seeded sequences: random host writes and clears, clicks, reopens and frames from [Random],
+ * whose algorithm Java specifies exactly so a seed gives the same sequence on every JDK. Of these
+ * only those that reach something no earlier sequence reached are kept ([keepNewCoverage]).
  */
 internal object DifferentialGenerator {
   /** A fixture size budget, not a saturation point: more candidates still add coverage. */
@@ -41,10 +46,11 @@ internal object DifferentialGenerator {
   private const val MAX_STEPS = 16
 
   // A roll below each bound picks that step: 12% repeat the last host write (a new write when
-  // there is none), 50% a host write, 26% a click, 7% a reopen, and the rest a frame.
+  // there is none), 45% a host write, 5% a clear, 26% a click, 7% a reopen, and the rest a frame.
   private const val PERCENT = 100
   private const val REPEAT_BELOW = 12
-  private const val HOST_WRITE_BELOW = 62
+  private const val HOST_WRITE_BELOW = 57
+  private const val CLEAR_BELOW = 62
   private const val CLICK_BELOW = 88
   private const val REOPEN_BELOW = 95
 
@@ -63,6 +69,9 @@ internal object DifferentialGenerator {
   private const val EIGHTHS = 8
   private const val ORDINARY_FLOAT_RANGE = 500
   private const val ORDINARY_INTEGER_RANGE = 50
+
+  /** An ordinary float array holds one to this many ordinary floats. */
+  private const val MAX_ORDINARY_ARRAY_SIZE = 3
 
   /** 2^31, which `Int.MAX_VALUE` rounds up to as a float. */
   private val FIRST_FLOAT_PAST_INT_MAX = Int.MAX_VALUE.toFloat()
@@ -123,6 +132,22 @@ internal object DifferentialGenerator {
       Int.MIN_VALUE,
     )
 
+  /** Zero, the document's instant, the first long past `Int.MAX_VALUE`, and the extremes. */
+  private val EDGE_LONGS =
+    listOf(0L, -1L, INITIAL_SINCE, Int.MAX_VALUE + 1L, Long.MAX_VALUE, Long.MIN_VALUE)
+
+  /**
+   * Empty, the document's own, signed zeros, and a non-finite element the native player refuses.
+   */
+  private val EDGE_FLOAT_ARRAYS =
+    listOf(
+      emptyList(),
+      INITIAL_SAMPLES,
+      listOf(0f, -0f),
+      listOf(Float.NaN),
+      listOf(1f, Float.POSITIVE_INFINITY),
+    )
+
   private const val TRANSPARENT_ARGB = 0
   private const val OPAQUE_WHITE_ARGB = -1
 
@@ -139,6 +164,8 @@ internal object DifferentialGenerator {
   private val EDGE_FLOAT_SET = EDGE_FLOATS.toSet()
   private val EDGE_INTEGER_SET = EDGE_INTEGERS.toSet()
   private val EDGE_COLOR_SET = EDGE_COLORS.toSet()
+  private val EDGE_LONG_SET = EDGE_LONGS.toSet()
+  private val EDGE_FLOAT_ARRAY_SET = EDGE_FLOAT_ARRAYS.toSet()
 
   private val CLICK_COMPONENTS = DifferentialDocument.CLICKS.keys.toList()
 
@@ -174,8 +201,11 @@ internal object DifferentialGenerator {
       is SetFloat -> op.hostValue.takeIf { it in EDGE_FLOAT_SET }
       is SetInteger -> op.hostValue.takeIf { it in EDGE_INTEGER_SET }
       is SetColor -> op.hostValue.takeIf { it in EDGE_COLOR_SET }
+      is SetLong -> op.hostValue.takeIf { it in EDGE_LONG_SET }
+      is SetFloatArray -> op.hostValue.takeIf { it in EDGE_FLOAT_ARRAY_SET }
       is SetBoolean,
       is SetString -> op.hostValue
+      is Clear,
       is Click,
       Reopen,
       Frame -> null
@@ -189,6 +219,7 @@ internal object DifferentialGenerator {
         when {
           roll < REPEAT_BELOW && lastWrite != null -> lastWrite
           roll < HOST_WRITE_BELOW -> hostWrite(random)
+          roll < CLEAR_BELOW -> Clear(DifferentialHostNames.WRITES_BY_NAME.pick(random).first)
           roll < CLICK_BELOW -> Click(CLICK_COMPONENTS.pick(random))
           roll < REOPEN_BELOW -> Reopen
           else -> Frame
@@ -211,6 +242,10 @@ internal object DifferentialGenerator {
       DifferentialStepKind.SET_BOOLEAN -> SetBoolean(name, random.nextBoolean())
       DifferentialStepKind.SET_STRING -> SetString(name, randomString(random))
       DifferentialStepKind.SET_COLOR -> SetColor(name, random.edgeOr(EDGE_COLORS) { nextInt() })
+      DifferentialStepKind.SET_LONG -> SetLong(name, random.edgeOr(EDGE_LONGS) { ordinaryLong() })
+      DifferentialStepKind.SET_FLOAT_ARRAY ->
+        SetFloatArray(name, random.edgeOr(EDGE_FLOAT_ARRAYS) { ordinaryFloatArray() })
+      DifferentialStepKind.CLEAR,
       DifferentialStepKind.CLICK,
       DifferentialStepKind.REOPEN,
       DifferentialStepKind.FRAME -> error("$kind is not a host write")
@@ -223,6 +258,11 @@ internal object DifferentialGenerator {
 
   private fun Random.ordinaryInteger(): Int =
     nextIntFrom(-ORDINARY_INTEGER_RANGE, until = ORDINARY_INTEGER_RANGE)
+
+  private fun Random.ordinaryLong(): Long = ordinaryInteger().toLong()
+
+  private fun Random.ordinaryFloatArray(): List<Float> =
+    List(nextIntFrom(1, until = MAX_ORDINARY_ARRAY_SIZE + 1)) { ordinaryFloat() }
 
   /** A string within the limit, or one time in [PAST_LIMIT_ODDS] the one past it. */
   private fun randomString(random: Random): String =
@@ -240,8 +280,8 @@ internal object DifferentialGenerator {
 }
 
 /**
- * What a step reaches, for [DifferentialGenerator.keepNewCoverage]: every (name, setter) pair and
- * clicked component, and for each variable, which step follows which on it.
+ * What a step reaches, for [DifferentialGenerator.keepNewCoverage]: every (name, setter or clear)
+ * pair and clicked component, and for each variable, which step follows which on it.
  */
 internal sealed interface DifferentialReach {
   data class Write(val name: String, val kind: DifferentialStepKind) : DifferentialReach
@@ -286,6 +326,7 @@ internal sealed interface DifferentialReach {
       for (op in ops) {
         when (op) {
           is HostWrite -> reached += Write(op.name, op.kind)
+          is Clear -> reached += Write(op.name, op.kind)
           is Click -> reached += Clicked(op.componentId)
           Reopen,
           Frame -> Unit
@@ -293,6 +334,7 @@ internal sealed interface DifferentialReach {
         val variableIndex =
           when (op) {
             is HostWrite -> variableIndexOf(op.name)
+            is Clear -> variableIndexOf(op.name)
             is Click -> DifferentialDocument.variableIndexWrittenBy(op.componentId)
             Reopen,
             Frame -> null

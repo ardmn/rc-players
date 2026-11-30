@@ -37,7 +37,7 @@ struct DifferentialStepContext {
 /// explain at least one divergence, so a rule the players stop needing fails the suite. A rule
 /// explains a step only when the step's kind, its one target and both values fit.
 enum DifferentialRule: String, CaseIterable, CustomStringConvertible {
-  /// The native controller and session refuse a NaN or infinite float
+  /// The native controller and session refuse a NaN or infinite float, alone or in a float array
   /// (`NativeSwiftNamedVariableDeclarations.accepts`); the Kotlin controller checks only the type.
   case nativeRefusesNonFiniteFloat
   /// The native side refuses a host string longer than a document string may be
@@ -46,6 +46,10 @@ enum DifferentialRule: String, CaseIterable, CustomStringConvertible {
   /// Follows from the two refusals: after one, writing the native controller's last accepted value
   /// again is no change there (`NativeControllerBackend.set`) but a change on Kotlin.
   case nativeSkipsAnEqualWriteAfterARefusal
+  /// Follows from the two refusals too: after one, the Kotlin controller holds the refused value,
+  /// so a clear removes it and the document's value returns; the native controller holds none for
+  /// the name, so the clear is no change there (`NativeControllerBackend.clear`).
+  case nativeClearAfterARefusalChangesNothing
 
   var description: String { rawValue }
 
@@ -59,6 +63,10 @@ enum DifferentialRule: String, CaseIterable, CustomStringConvertible {
     case (.nativeRefusesNonFiniteFloat, .setFloat(_, let float)):
       return !float.isFinite
         && refusalExplains(context, target: target, kotlinShows: DifferentialSpelling.float(float))
+    case (.nativeRefusesNonFiniteFloat, .setFloatArray(_, let floats)):
+      return !floats.allSatisfy(\.isFinite)
+        && refusalExplains(
+          context, target: target, kotlinShows: DifferentialSpelling.floatArray(floats))
     case (.nativeRefusesOverLongString, .setString(_, let index)):
       let overLong =
         context.fixture.strings[index].utf8.count > NativeSwiftDocumentDecoder.maximumStringBytes
@@ -70,6 +78,12 @@ enum DifferentialRule: String, CaseIterable, CustomStringConvertible {
     case (.nativeSkipsAnEqualWriteAfterARefusal, .setString(_, let index)):
       return equalWriteSkipped(context, target: target)
         && DifferentialSpelling.same(kotlinSpelling, DifferentialSpelling.string(index: index))
+    case (.nativeClearAfterARefusalChangesNothing, .clear):
+      let bothAccepted = context.step.kotlinAccepted == true && context.swiftAccepted == true
+      let kotlinShowsDocumentValue = DifferentialSpelling.same(
+        kotlinSpelling, context.fixture.initialValues[target])
+      return context.targetWrites.nativeRefusedAKotlinStoredWrite && bothAccepted
+        && kotlinShowsDocumentValue && swiftUnchanged(context, target: target)
     default:
       return false
     }
