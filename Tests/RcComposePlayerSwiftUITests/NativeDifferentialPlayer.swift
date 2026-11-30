@@ -23,7 +23,7 @@ final class NativeDifferentialPlayer {
   private let fixture: DifferentialFixture
   private let controller = RemoteComposePlayerController()
   private var session: NativeSwiftDocumentSession
-  /// Names whose write the controller accepted and the session then refused.
+  /// Names whose write or clear the controller accepted and the session then refused.
   private var sessionRefusedNames: [String] = []
 
   init(fixture: DifferentialFixture) throws {
@@ -105,7 +105,7 @@ final class NativeDifferentialPlayer {
   /// `NativePlayerEngine.apply` uses, and records a write the session refuses.
   private func deliver(_ written: ControllerNamedValue?, for name: String) {
     guard let written else {
-      session.clearNamedValue(name)
+      if !session.clearNamedValue(name) { sessionRefusedNames.append(name) }
       return
     }
 
