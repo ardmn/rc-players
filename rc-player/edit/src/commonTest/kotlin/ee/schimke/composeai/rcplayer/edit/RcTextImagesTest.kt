@@ -53,7 +53,10 @@ class RcTextImagesTest {
   private fun screen(vararg before: RcOperation, text: List<RcOperation>): RcDocument =
     document(RcTextData(42, "Hello"), *before, *rootLayout(*text.toTypedArray()).toTypedArray())
 
-  private val spaced = screen(text = text(FloatValue(12, f(0.1f))))
+  /** A letter spacing, which `TextLayout` cannot say, so the text becomes an image. */
+  private val spacingTextLayoutCannotSay = FloatValue(LETTER_SPACING, f(TENTH_OF_A_PIXEL))
+
+  private val spaced = screen(text = text(spacingTextLayoutCannotSay))
 
   @Test
   fun aSpacedTextBecomesAnImageInABoxThatKeepsItsIdAndModifiers() {
@@ -169,11 +172,14 @@ class RcTextImagesTest {
    */
   @Test
   fun aFractionalWeightIsBakedTruncatedAsThePlayerDrawsIt() {
-    val weighted = screen(text = text(FloatValue(12, f(0.1f)), FloatValue(FONT_WEIGHT, f(450.7f))))
+    val weighted =
+      screen(
+        text = text(spacingTextLayoutCannotSay, FloatValue(FONT_WEIGHT, f(WEIGHT_PAST_A_HALF))),
+      )
 
     weighted.coreTextAsImages(WearWithoutCoreText, rasterizer, RcDisplay(2f))
 
-    assertEquals(450, asked.single().fontWeight)
+    assertEquals(WEIGHT_TRUNCATED, asked.single().fontWeight)
   }
 
   @Test
@@ -182,7 +188,15 @@ class RcTextImagesTest {
   }
 
   private companion object {
+    /** `CoreText`'s letter spacing property id, `P_LETTER_SPACING`. */
+    const val LETTER_SPACING = 12
+    /** Any spacing other than the default 0. */
+    const val TENTH_OF_A_PIXEL = 0.1f
     /** `CoreText`'s font weight property id, `P_FONT_WEIGHT`. */
     const val FONT_WEIGHT = 7
+    /** Past a half, where rounding would carry the weight up to 451. */
+    const val WEIGHT_PAST_A_HALF = 450.7f
+    /** [WEIGHT_PAST_A_HALF] as `(int)` takes it. */
+    const val WEIGHT_TRUNCATED = 450
   }
 }

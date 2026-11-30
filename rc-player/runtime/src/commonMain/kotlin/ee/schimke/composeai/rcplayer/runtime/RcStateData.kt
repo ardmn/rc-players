@@ -12,10 +12,9 @@ public object RcStateData {
   public const val MAX_STATE_DATA: Int = 10_000
 
   /**
-   * Whether a host's override of [variable] is kept: a colour or a long at any id, as AndroidX
-   * stores those unbounded; any other type only at an id in `0 until MAX_STATE_DATA`, except a
-   * float array. AndroidX drops that one past the bound too (`overrideData`); we keep it, since a
-   * document's float lists sit in `NanMap`'s array region past the bound.
+   * Whether a host's override of [variable] is kept: colours and longs at any id, as in AndroidX;
+   * float arrays at any id too, our extension for `NanMap`'s array region (AndroidX drops them);
+   * any other type only in `0 until MAX_STATE_DATA`.
    */
   public fun keepsHostOverride(variable: RcNamedVariable): Boolean =
     when (variable.type) {

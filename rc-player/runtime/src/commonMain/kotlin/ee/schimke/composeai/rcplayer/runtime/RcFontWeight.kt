@@ -1,11 +1,8 @@
 package ee.schimke.composeai.rcplayer.runtime
 
 /**
- * A text's font weight from its resolved wire value, truncated toward zero and held to
- * [RC_MIN_FONT_WEIGHT]..[RC_MAX_FONT_WEIGHT], as AndroidX's players take it
- * (RcPlayerTextLayout.kt:354 `toInt()`, CoreText.java:517 `(int)`, androidx-main 66ea9cc4); NaN
- * keeps the normal weight (androidx-main `300a543b2`). The live player and the text it bakes into
- * images both read it.
+ * A text's font weight from its resolved wire value: truncated and clamped as AndroidX takes it
+ * (RcPlayerTextLayout.kt:354, CoreText.java:517 at androidx-main 66ea9cc4), NaN as normal.
  */
 public fun rcFontWeight(resolved: Float): Int =
   if (resolved.isNaN()) RC_NORMAL_TEXT_WEIGHT

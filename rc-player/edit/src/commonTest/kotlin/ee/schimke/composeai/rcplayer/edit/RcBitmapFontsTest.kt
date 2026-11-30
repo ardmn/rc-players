@@ -246,12 +246,12 @@ class RcBitmapFontsTest {
    */
   @Test
   fun aFractionalWeightIsDrawnTruncatedAsThePlayerDrawsIt() {
-    val weighted = screen(texts = text(42, -8, FloatValue(FONT_WEIGHT, f(699.5f))))
+    val weighted = screen(texts = text(42, -8, FloatValue(FONT_WEIGHT, f(WEIGHT_AT_A_HALF))))
 
     weighted.bitmapFonts()
 
     assertTrue(asked.isNotEmpty())
-    assertEquals(setOf(699), asked.map { it.fontWeight }.toSet())
+    assertEquals(setOf(WEIGHT_TRUNCATED), asked.map { it.fontWeight }.toSet())
   }
 
   @Test
@@ -757,5 +757,9 @@ class RcBitmapFontsTest {
   private companion object {
     /** `CoreText`'s font weight property id, `P_FONT_WEIGHT`. */
     const val FONT_WEIGHT = 7
+    /** Exactly a half, where rounding half up would carry the weight to 700. */
+    const val WEIGHT_AT_A_HALF = 699.5f
+    /** [WEIGHT_AT_A_HALF] as `(int)` takes it. */
+    const val WEIGHT_TRUNCATED = 699
   }
 }

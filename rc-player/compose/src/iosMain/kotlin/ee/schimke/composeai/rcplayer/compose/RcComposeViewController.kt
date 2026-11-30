@@ -108,12 +108,9 @@ public class RcComposePlayerController {
   }
 
   /**
-   * Attaches a new document's declarations, or none for a document that failed to load. Each stored
-   * value is re-keyed under the name the new document resolves its key to — the resolution
-   * `RcPlayerState` will apply — and dropped when the state would not apply it there
-   * ([RcStateData.acceptsHostValue]). Checking the key as written instead let a bare `count` stored
-   * for one document reach a new document's `USER:count` of another type, which `RcPlayerState`
-   * rejects by throwing.
+   * Attaches a new document's declarations (none for one that failed to load). Each stored value is
+   * re-keyed under the name `RcPlayerState` resolves its key to, and dropped where the state would
+   * not apply it ([RcStateData.acceptsHostValue]), so a stale key never reaches a retyped variable.
    */
   internal fun attach(document: RcDocument?) {
     // Every declaration in stream order, as `RcPlayerState` loads them, so a repeated name resolves

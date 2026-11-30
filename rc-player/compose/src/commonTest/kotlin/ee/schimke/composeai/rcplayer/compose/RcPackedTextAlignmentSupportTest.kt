@@ -62,8 +62,10 @@ class RcPackedTextAlignmentSupportTest {
     )
 
   private companion object {
+    /** The alignment's bits, below the flags: CoreText.java:173 masks `0xFFFF`. */
+    const val ALIGNMENT_BITS = 16
     /** CoreTextAutosizeTest's packed word: `(1 shl 16) or CoreText.TEXT_ALIGN_CENTER`. */
-    const val PACKED_CENTER = (1 shl 16) or RcTextLayout.ALIGN_CENTER
+    const val PACKED_CENTER = (1 shl ALIGNMENT_BITS) or RcTextLayout.ALIGN_CENTER
     /** The first value past `CoreText.TEXT_ALIGN_END`, which AndroidX does not define. */
     const val UNDEFINED_ALIGNMENT = RcTextLayout.ALIGN_END + 1
     const val TEXT_ID = 1

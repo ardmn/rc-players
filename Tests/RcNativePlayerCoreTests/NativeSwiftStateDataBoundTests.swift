@@ -3,10 +3,8 @@ import Testing
 
 @testable @_spi(Conformance) @_spi(RemoteComposeController) import RcNativePlayerCore
 
-/// AndroidX bounds a host's overrides and their clears to the state-data ids
-/// (`RemoteComposeState.overrideFloat` and `clearFloatOverride`, RemoteComposeState.java:314 and
-/// :492 at androidx-main 66ea9cc4); a value this player carries into a new session is not an
-/// override, so the bound does not apply to it. Kotlin twin: `RcStateDataBoundTest`.
+/// The state-data bound applies to a host's set and clear (RemoteComposeState.java:314, :492 at
+/// androidx-main 66ea9cc4), not to a value carried into a new session. Kotlin: `RcStateDataBoundTest`.
 @Suite struct NativeSwiftStateDataBoundTests {
   typealias Kind = NativeSwiftNamedVariableType
 
