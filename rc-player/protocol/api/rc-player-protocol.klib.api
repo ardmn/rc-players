@@ -3400,12 +3400,17 @@ final class ee.schimke.composeai.rcplayer.protocol/RcNamedVariable : ee.schimke.
             final fun <get-INT_TYPE>(): kotlin/Int // ee.schimke.composeai.rcplayer.protocol/RcNamedVariable.Companion.INT_TYPE.<get-INT_TYPE>|<get-INT_TYPE>(){}[0]
         final const val LONG_TYPE // ee.schimke.composeai.rcplayer.protocol/RcNamedVariable.Companion.LONG_TYPE|{}LONG_TYPE[0]
             final fun <get-LONG_TYPE>(): kotlin/Int // ee.schimke.composeai.rcplayer.protocol/RcNamedVariable.Companion.LONG_TYPE.<get-LONG_TYPE>|<get-LONG_TYPE>(){}[0]
+        final const val NAMESPACE_SEPARATOR // ee.schimke.composeai.rcplayer.protocol/RcNamedVariable.Companion.NAMESPACE_SEPARATOR|{}NAMESPACE_SEPARATOR[0]
+            final fun <get-NAMESPACE_SEPARATOR>(): kotlin/Char // ee.schimke.composeai.rcplayer.protocol/RcNamedVariable.Companion.NAMESPACE_SEPARATOR.<get-NAMESPACE_SEPARATOR>|<get-NAMESPACE_SEPARATOR>(){}[0]
         final const val STRING_TYPE // ee.schimke.composeai.rcplayer.protocol/RcNamedVariable.Companion.STRING_TYPE|{}STRING_TYPE[0]
             final fun <get-STRING_TYPE>(): kotlin/Int // ee.schimke.composeai.rcplayer.protocol/RcNamedVariable.Companion.STRING_TYPE.<get-STRING_TYPE>|<get-STRING_TYPE>(){}[0]
         final const val USER_NAMESPACE // ee.schimke.composeai.rcplayer.protocol/RcNamedVariable.Companion.USER_NAMESPACE|{}USER_NAMESPACE[0]
             final fun <get-USER_NAMESPACE>(): kotlin/String // ee.schimke.composeai.rcplayer.protocol/RcNamedVariable.Companion.USER_NAMESPACE.<get-USER_NAMESPACE>|<get-USER_NAMESPACE>(){}[0]
 
+        final fun isNamespaced(kotlin/String): kotlin/Boolean // ee.schimke.composeai.rcplayer.protocol/RcNamedVariable.Companion.isNamespaced|isNamespaced(kotlin.String){}[0]
+        final fun qualifiedHostName(kotlin/String): kotlin/String // ee.schimke.composeai.rcplayer.protocol/RcNamedVariable.Companion.qualifiedHostName|qualifiedHostName(kotlin.String){}[0]
         final fun resolveHostName(kotlin/String, kotlin.collections/Set<kotlin/String>): kotlin/String // ee.schimke.composeai.rcplayer.protocol/RcNamedVariable.Companion.resolveHostName|resolveHostName(kotlin.String;kotlin.collections.Set<kotlin.String>){}[0]
+        final fun userName(kotlin/String): kotlin/String // ee.schimke.composeai.rcplayer.protocol/RcNamedVariable.Companion.userName|userName(kotlin.String){}[0]
     }
 }
 

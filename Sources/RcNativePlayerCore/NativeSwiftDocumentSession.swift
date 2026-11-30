@@ -909,20 +909,6 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     return write(value, to: variable)
   }
 
-  /// Restores each of `values` in order (`restoreNamedValue`), as a reopened session starts from
-  /// the one it replaces; returns the names it could not restore.
-  @_spi(RemoteComposeController)
-  @discardableResult
-  public func restoreNamedValues(_ values: [(name: String, value: NativeSwiftNamedValue)])
-    -> [String]
-  {
-    var refusedNames: [String] = []
-    for (name, value) in values where !restoreNamedValue(value, forDeclaredName: name) {
-      refusedNames.append(name)
-    }
-    return refusedNames
-  }
-
   /// Writes a host's or a carried value into `variable`, once the declarations accept it.
   private func write(_ value: NativeSwiftNamedValue, to variable: ParsedNamedVariable) -> Bool {
     guard NativeSwiftNamedVariableDeclarations.accepts(value, by: variable) else { return false }

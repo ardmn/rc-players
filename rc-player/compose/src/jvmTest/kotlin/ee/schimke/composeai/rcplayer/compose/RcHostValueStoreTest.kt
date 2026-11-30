@@ -25,7 +25,7 @@ class RcHostValueStoreTest {
 
   @Test
   fun aNamespacedNameIsNotTriedBare() {
-    assertNull(DECLARED_TYPES.declaredHostName(userName(TITLE)))
+    assertNull(DECLARED_TYPES.declaredHostName(RcNamedVariable.userName(TITLE)))
   }
 
   @Test
@@ -52,7 +52,7 @@ class RcHostValueStoreTest {
 
     store.attach(mapOf(COUNT to RcNamedVariable.INT_TYPE, USER_COUNT to RcNamedVariable.FLOAT_TYPE))
 
-    assertEquals(emptySet<String>(), store.values.keys)
+    assertEquals(emptySet<String>(), store.valuesByDeclaredName.keys)
   }
 
   // Ported from the same test: a value is carried under the name the new document resolves.
@@ -64,17 +64,18 @@ class RcHostValueStoreTest {
 
     store.attach(mapOf(USER_COUNT to RcNamedVariable.INT_TYPE))
 
-    assertEquals(mapOf<String, RcNamedValue>(USER_COUNT to RcNamedValue.Integer(2)), store.values)
+    assertEquals(
+      mapOf<String, RcNamedValue>(USER_COUNT to RcNamedValue.Integer(2)),
+      store.valuesByDeclaredName,
+    )
   }
 
   private companion object {
     const val COUNT = "count"
-    val USER_COUNT = userName(COUNT)
+    val USER_COUNT = RcNamedVariable.userName(COUNT)
     const val TITLE = "title"
     const val SYSTEM_SCALE = "SYSTEM:scale"
     const val UNDECLARED = "missing"
-
-    fun userName(name: String) = "${RcNamedVariable.USER_NAMESPACE}:$name"
 
     val DECLARED_TYPES =
       mapOf(

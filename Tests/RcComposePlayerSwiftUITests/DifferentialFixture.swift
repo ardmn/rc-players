@@ -212,7 +212,7 @@ struct DifferentialFixture: Decodable {
 
   /// The fixture's field names (the Kotlin side's `DifferentialFixtureWriter.FixtureFieldName`).
   private enum CodingKeys: String, CodingKey {
-    case format, stringLimitBytes, document, variables, clicks, strings, initial, sequences
+    case format, stringLimitBytes, document, variables, clicks, strings, initialValues, sequences
   }
 
   /// Just the format, read first, so a fixture of another layout says so.
@@ -221,7 +221,7 @@ struct DifferentialFixture: Decodable {
   }
 
   /// The layout this suite reads; the Kotlin side's `DifferentialFixtureWriter.FORMAT_VERSION`.
-  static let formatVersion = 5
+  static let formatVersion = 6
   /// From `Tests/`; the Kotlin test's `FIXTURE_PATH`.
   static let path = "RcComposePlayerSwiftUITests/Fixtures/named-value-differential.json"
 
@@ -231,7 +231,7 @@ struct DifferentialFixture: Decodable {
   let clicks: [Int: Click]
   let strings: [String]
   /// Each variable as the Kotlin player spells it once the document opens.
-  let initial: [String]
+  let initialValues: [String]
   let sequences: [DifferentialSequence]
 
   init(from decoder: Decoder) throws {
@@ -246,7 +246,7 @@ struct DifferentialFixture: Decodable {
       fields.decode([Click].self, forKey: .clicks).map { ($0.component, $0) }
     ) { first, _ in throw Malformed(reason: "click \(first.component) is listed twice") }
     strings = try fields.decode([String].self, forKey: .strings)
-    initial = try fields.decode([String].self, forKey: .initial)
+    initialValues = try fields.decode([String].self, forKey: .initialValues)
     sequences = try fields.decode([DifferentialSequence].self, forKey: .sequences)
   }
 
@@ -273,8 +273,9 @@ struct DifferentialFixture: Decodable {
         reason: "string limit \(stringLimitBytes) is not the native player's "
           + "\(NativeSwiftDocumentDecoder.maximumStringBytes)")
     }
-    guard initial.count == variables.count else {
-      throw Malformed(reason: "\(initial.count) initial values for \(variables.count) variables")
+    guard initialValues.count == variables.count else {
+      throw Malformed(
+        reason: "\(initialValues.count) initial values for \(variables.count) variables")
     }
     if let click = clicks.values.first(where: {
       !variables.indices.contains($0.targetVariableIndex)

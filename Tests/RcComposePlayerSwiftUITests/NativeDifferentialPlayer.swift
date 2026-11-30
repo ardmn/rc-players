@@ -39,7 +39,7 @@ final class NativeDifferentialPlayer {
 
   /// Runs `op`; the controller's answer for a host write, nil for any other step.
   func perform(_ op: DifferentialOp) throws -> Bool? {
-    let answer = try run(op)
+    let answer = try controllerAnswer(to: op)
     guard sessionRefusedNames.isEmpty else {
       throw ReplayFailure(
         reason: "\(op): the session refused \(sessionRefusedNames), which the controller accepted")
@@ -48,7 +48,7 @@ final class NativeDifferentialPlayer {
     return answer
   }
 
-  private func run(_ op: DifferentialOp) throws -> Bool? {
+  private func controllerAnswer(to op: DifferentialOp) throws -> Bool? {
     switch op {
     case .setFloat(let name, let float): return controller.setFloat(float, for: name)
     case .setInteger(let name, let integer): return controller.setInteger(Int(integer), for: name)

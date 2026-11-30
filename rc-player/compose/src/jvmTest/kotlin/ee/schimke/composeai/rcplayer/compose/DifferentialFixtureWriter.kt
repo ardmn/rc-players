@@ -62,7 +62,7 @@ internal class DifferentialClickWrite(val kind: DifferentialClickKind, val targe
  */
 internal object DifferentialFixtureWriter {
   /** The fixture's layout; the Swift suite's `DifferentialFixture.formatVersion` must match. */
-  const val FORMAT_VERSION = 5
+  const val FORMAT_VERSION = 6
 
   /** The fixture's field names; the Swift suite's `DifferentialFixture.CodingKeys`. */
   private object FixtureFieldName {
@@ -72,7 +72,7 @@ internal object DifferentialFixtureWriter {
     const val VARIABLES = "variables"
     const val CLICKS = "clicks"
     const val STRINGS = "strings"
-    const val INITIAL = "initial"
+    const val INITIAL_VALUES = "initialValues"
     const val SEQUENCES = "sequences"
     const val SEQUENCE_NUMBER = "sequenceNumber"
     const val STEPS = "steps"
@@ -94,7 +94,7 @@ internal object DifferentialFixtureWriter {
     )
     appendField(FixtureFieldName.STRINGS, jsonList(DifferentialStrings.ALL) { jsonString(it) })
     appendField(
-      FixtureFieldName.INITIAL,
+      FixtureFieldName.INITIAL_VALUES,
       jsonList(DifferentialKotlinPlayer(document).observedValues()) { jsonString(it) },
     )
     appendLine("  ${jsonString(FixtureFieldName.SEQUENCES)}: [")

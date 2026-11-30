@@ -83,7 +83,8 @@ public data class RcDocumentCapabilities(
    * reach — and report its type instead of the reachable one when a document declares both. An
    * explicitly namespaced name is matched exactly.
    */
-  public fun namedValueType(name: String): Int? = namedValues[userQualified(name)]
+  public fun namedValueType(name: String): Int? =
+    namedValues[RcNamedVariable.qualifiedHostName(name)]
 
   /**
    * Whether the document **declares** [name] — not whether a seed for it currently drives anything.
@@ -132,9 +133,5 @@ public data class RcDocumentCapabilities(
       of(RcDocumentCodec.decode(bytes))
     }
       .getOrNull()
-
-    /** Put a bare name in the `USER:` domain; leave an explicitly namespaced one alone. */
-    private fun userQualified(name: String): String =
-      if (name.contains(':')) name else "${RcNamedVariable.USER_NAMESPACE}:$name"
   }
 }

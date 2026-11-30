@@ -37,6 +37,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcLayoutContent
 import ee.schimke.composeai.rcplayer.protocol.RcMarqueeModifier
 import ee.schimke.composeai.rcplayer.protocol.RcMultiClickModifier
 import ee.schimke.composeai.rcplayer.protocol.RcMultiClickType
+import ee.schimke.composeai.rcplayer.protocol.RcNamedVariable
 import ee.schimke.composeai.rcplayer.protocol.RcNoArg
 import ee.schimke.composeai.rcplayer.protocol.RcOffsetModifier
 import ee.schimke.composeai.rcplayer.protocol.RcOpcodes
@@ -458,7 +459,7 @@ public constructor(bytes: ByteArray) {
     requireValidNativeTime(timeSeconds)
     pendingEvents.clear()
     beginScheduledWork()
-    val qualifiedName = if (':' in name) name else "USER:$name"
+    val qualifiedName = RcNamedVariable.qualifiedHostName(name)
     val accepted = value.fitsWireType(state.namedVariable(qualifiedName)?.type)
     if (!accepted) return updateResult(false, timeSeconds)
     val previousValue = state.namedValue(qualifiedName)

@@ -35,6 +35,19 @@
     }
   }
 
+  extension NativeSwiftDocumentSession {
+    /// Restores each of `values` in order (`restoreNamedValue`), as a reopened session starts from
+    /// the one it replaces; returns the names it could not restore.
+    @discardableResult
+    func restoreNamedValues(_ values: [(name: String, value: NativeSwiftNamedValue)]) -> [String] {
+      var refusedNames: [String] = []
+      for (name, value) in values where !restoreNamedValue(value, forDeclaredName: name) {
+        refusedNames.append(name)
+      }
+      return refusedNames
+    }
+  }
+
   /// The name the frame model and the sample harnesses know the engine's frame type by.
   typealias NativeSnapshotSessionHandle = NativePlayerEngine
 

@@ -87,8 +87,8 @@ internal class DifferentialKotlinPlayer(documentBytes: ByteArray) {
   private fun set(name: String, value: RcNamedValue): Boolean {
     val accepted = controllerStore.set(name, value)
     if (accepted) {
-      state.applyHostValueChanges(appliedValues, controllerStore.values)
-      appliedValues = controllerStore.values.toMap()
+      state.applyHostValueChanges(appliedValues, controllerStore.valuesByDeclaredName)
+      appliedValues = controllerStore.valuesByDeclaredName.toMap()
     }
     return accepted
   }
@@ -101,7 +101,7 @@ internal class DifferentialKotlinPlayer(documentBytes: ByteArray) {
 
 /** A clock stopped at one instant, so a frame reads the same time every run. */
 internal object DifferentialClock : RcTimeSource {
-  /** Any instant would do; the document reads no time today. */
+  /** Any instant would do: the differential document reads no time. */
   private const val FIXED_INSTANT = "2026-01-01T00:00:00Z"
   val EPOCH_MILLIS = Instant.parse(FIXED_INSTANT).toEpochMilli()
 

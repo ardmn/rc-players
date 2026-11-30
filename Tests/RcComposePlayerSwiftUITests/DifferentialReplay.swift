@@ -31,7 +31,7 @@ enum DifferentialReplay {
   {
     let player = try NativeDifferentialPlayer(fixture: fixture)
     var current = DifferentialValues(
-      kotlinValues: fixture.initial, swiftValues: try player.observedValues())
+      kotlinValues: fixture.initialValues, swiftValues: try player.observedValues())
     var divergences: [Divergence] = []
     if !current.differing.isEmpty {
       let report = "sequence \(sequence.sequenceNumber): the opened document already differs\n"

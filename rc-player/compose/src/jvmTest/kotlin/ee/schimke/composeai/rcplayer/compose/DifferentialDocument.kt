@@ -79,7 +79,7 @@ internal object DifferentialNames {
   /** A name no variable answers to, bare or under [RcNamedVariable.USER_NAMESPACE]. */
   const val MISSING = "missing"
 
-  fun user(name: String): String = "${RcNamedVariable.USER_NAMESPACE}:$name"
+  fun user(name: String): String = RcNamedVariable.userName(name)
 }
 
 /**
