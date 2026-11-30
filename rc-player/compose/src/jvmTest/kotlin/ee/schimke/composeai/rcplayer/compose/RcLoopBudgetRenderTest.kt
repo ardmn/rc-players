@@ -35,6 +35,8 @@ import ee.schimke.composeai.rcplayer.runtime.RcPlayerState
 import ee.schimke.composeai.rcplayer.runtime.inDrawingPass
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import org.jetbrains.skia.Bitmap
 
 /**
@@ -271,6 +273,35 @@ class RcLoopBudgetRenderTest {
     assertEquals(expected = ANDROIDX_MAX_OP_COUNT, actual = otherPasses)
   }
 
+  /** A document without loops spends no loop budget, so its drawings skip it. */
+  @Test
+  fun aDrawingOfADocumentWithoutLoopsSkipsTheLoopBudget() {
+    val loopFreeState =
+      RcPlayerState(RcDocument(header = DOCUMENT_HEADER, operations = listOf(END)))
+    val loopingState =
+      RcPlayerState(twoCanvasDocument(firstChild = endlessLoop(), hostValue = VISIBLE))
+    var loopFreeDrawing: RcLoopBudgetDrawing? = null
+    var loopingDrawing: RcLoopBudgetDrawing? = null
+    val scene =
+      ImageComposeScene(
+        width = SCENE_WIDTH_PX,
+        height = SCENE_HEIGHT_PX,
+        density = Density(density = 1f),
+      ) {
+        loopFreeDrawing = loopFreeState.rememberLoopBudgetDrawing(paintedAt = null)
+        loopingDrawing = loopingState.rememberLoopBudgetDrawing(paintedAt = null)
+      }
+
+    try {
+      scene.render()
+    } finally {
+      scene.close()
+    }
+
+    assertNull(actual = loopFreeDrawing)
+    assertNotNull(actual = loopingDrawing)
+  }
+
   /** A drawing the host keyed itself is repainted through the host's callback, not the player's. */
   @Test
   fun aLoopBudgetRepaintOfADrawingTheHostKeyedReachesTheHostsCallback() {
@@ -407,6 +438,15 @@ class RcLoopBudgetRenderTest {
     const val WIDE_ROW = SCENE_WIDTH_PX.toFloat()
     const val NARROW_ROW = SPENDER_WIDTH / 3
 
+    /** A legacy 1.0.0 header the size of the scene. */
+    val DOCUMENT_HEADER =
+      RcHeader(
+        version = RcVersion(major = 1, minor = 0, patch = 0),
+        legacyWidth = SCENE_WIDTH_PX,
+        legacyHeight = SCENE_HEIGHT_PX,
+        modern = false,
+      )
+
     val END = RcFlatLayoutFixture.end
     val HOST_REFERENCE = rcFloatReference(HOST_VALUE_ID)
     val ENDLESS_REFERENCE = rcFloatReference(ENDLESS_ID)
@@ -437,13 +477,7 @@ class RcLoopBudgetRenderTest {
           END,
         )
       return RcDocument(
-        header =
-          RcHeader(
-            version = RcVersion(major = 1, minor = 0, patch = 0),
-            legacyWidth = SCENE_WIDTH_PX,
-            legacyHeight = SCENE_HEIGHT_PX,
-            modern = false,
-          ),
+        header = DOCUMENT_HEADER,
         operations =
           listOf(
             RcFloatConstant(id = HOST_VALUE_ID, value = literal(hostValue)),

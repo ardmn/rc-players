@@ -13,6 +13,7 @@ import ee.schimke.composeai.rcplayer.runtime.RcLinkedNode
 import ee.schimke.composeai.rcplayer.runtime.RcPlayerState
 import ee.schimke.composeai.rcplayer.runtime.inDrawingPass
 import ee.schimke.composeai.rcplayer.runtime.releaseDrawing
+import ee.schimke.composeai.rcplayer.runtime.runsLoops
 
 /**
  * Whether the components below are painted: false under an INVISIBLE one, which AndroidX lays out
@@ -54,11 +55,16 @@ internal class RcLoopBudgetDrawing(
 )
 
 /**
- * This composition's drawing, painted at [paintedAt]. Its budget is released when it leaves the
- * composition or turns unpainted: an INVISIBLE parent may never draw it again to release it.
+ * This composition's drawing, painted at [paintedAt]; null for a document without loops. Its budget
+ * is released when it leaves the composition or turns unpainted: an INVISIBLE parent may never draw
+ * it again to release it.
  */
 @Composable
-internal fun RcPlayerState.rememberLoopBudgetDrawing(paintedAt: RcOperation?): RcLoopBudgetDrawing {
+internal fun RcPlayerState.rememberLoopBudgetDrawing(
+  paintedAt: RcOperation?,
+): RcLoopBudgetDrawing? {
+  if (!runsLoops) return null
+
   val drawingKey = remember(this) { RcLoopBudgetDrawingKey() }
   val painted = LocalRcPainted.current
   DisposableEffect(this, drawingKey, painted) {
@@ -71,7 +77,7 @@ internal fun RcPlayerState.rememberLoopBudgetDrawing(paintedAt: RcOperation?): R
 @Composable
 internal fun RcPlayerState.rememberLoopBudgetDrawing(
   operations: List<RcLinkedNode>?,
-): RcLoopBudgetDrawing =
+): RcLoopBudgetDrawing? =
   rememberLoopBudgetDrawing(paintedAt = operations?.firstOrNull()?.operation())
 
 /**

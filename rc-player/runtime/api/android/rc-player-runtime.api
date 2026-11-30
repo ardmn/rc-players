@@ -710,6 +710,7 @@ public final class ee/schimke/composeai/rcplayer/runtime/RcLinkedNode$Operation 
 }
 
 public final class ee/schimke/composeai/rcplayer/runtime/RcLoopBudgetKt {
+	public static final fun getRunsLoops (Lee/schimke/composeai/rcplayer/runtime/RcPlayerState;)Z
 	public static final fun inDrawingPass (Lee/schimke/composeai/rcplayer/runtime/RcPlayerState;Ljava/lang/Object;Lee/schimke/composeai/rcplayer/protocol/RcOperation;ZLkotlin/jvm/functions/Function0;)Ljava/lang/Object;
 	public static final fun releaseDrawing (Lee/schimke/composeai/rcplayer/runtime/RcPlayerState;Ljava/lang/Object;)V
 }
