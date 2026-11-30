@@ -20,9 +20,7 @@ import androidx.compose.ui.layout.FirstBaseline
 import androidx.compose.ui.layout.IntrinsicMeasurable
 import androidx.compose.ui.layout.IntrinsicMeasureScope
 import androidx.compose.ui.layout.LastBaseline
-import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.Measurable
-import androidx.compose.ui.layout.MeasurePolicy
 import androidx.compose.ui.layout.MeasureResult
 import androidx.compose.ui.layout.MeasureScope
 import androidx.compose.ui.layout.SubcomposeLayout
@@ -85,67 +83,18 @@ internal fun RcBasicText(
     remember(onTextLayout) {
       { onTextLayout(listOf(RcShownTextLayout(layout = it, shownLines = 0 until it.lineCount))) }
     }
-  // One node holds the modifier on both sides of the threshold, so a text growing past it keeps
-  // its marquee, focus and press state.
-  Layout(
-    content = {
-      if (mayCut) {
-        RcCutText(
-          text = text,
-          onTextLayout = onTextLayout,
-          onWholeTextLayout = onWholeTextLayout,
-          style = style,
-          overflow = overflow,
-          maxLines = maxLines,
-          textMeasurer = textMeasurer,
-          autoSize = autoSize,
-          autoSizeMinFontSize = autoSizeMinFontSize,
-          chunkLength = chunkLength,
-        )
-      } else {
-        BasicText(
-          text = text,
-          modifier = Modifier,
-          style = style,
-          onTextLayout = onWholeTextLayout,
-          overflow = overflow,
-          maxLines = maxLines,
-          autoSize = autoSize,
-        )
-      }
-    },
-    modifier = modifier,
-    measurePolicy = RcTextHostMeasurePolicy,
-  )
-}
-
-/** Measures and places the text a [RcBasicText] shows as its own size and baselines. */
-private val RcTextHostMeasurePolicy = MeasurePolicy { measurables, constraints ->
-  val placeable = measurables.single().measure(constraints)
-  layout(
-    width = placeable.width,
-    height = placeable.height,
-    alignmentLines =
-      mapOf(FirstBaseline to placeable[FirstBaseline], LastBaseline to placeable[LastBaseline]),
-  ) {
-    placeable.place(x = 0, y = 0)
+  if (!mayCut) {
+    BasicText(
+      text = text,
+      modifier = modifier,
+      style = style,
+      onTextLayout = onWholeTextLayout,
+      overflow = overflow,
+      maxLines = maxLines,
+      autoSize = autoSize,
+    )
+    return
   }
-}
-
-/** [RcBasicText]'s text past its long-text length: a prefix, or runs of every line. */
-@Composable
-private fun RcCutText(
-  text: String,
-  onTextLayout: (List<RcShownTextLayout>) -> Unit,
-  onWholeTextLayout: (TextLayoutResult) -> Unit,
-  style: TextStyle,
-  overflow: TextOverflow,
-  maxLines: Int,
-  textMeasurer: TextMeasurer,
-  autoSize: TextAutoSize?,
-  autoSizeMinFontSize: TextUnit,
-  chunkLength: Int,
-) {
   val measureStyle = if (autoSize != null) style.copy(fontSize = autoSizeMinFontSize) else style
   val prefixes =
     remember(text, measureStyle, maxLines, overflow, textMeasurer) {
@@ -197,12 +146,14 @@ private fun RcCutText(
       }
     }
   SubcomposeLayout(
-    RcWholeTextIntrinsicsElement(
-      text = text,
-      style = style,
-      overflow = overflow,
-      maxLines = maxLines,
-      textMeasurer = textMeasurer,
+    modifier.then(
+      RcWholeTextIntrinsicsElement(
+        text = text,
+        style = style,
+        overflow = overflow,
+        maxLines = maxLines,
+        textMeasurer = textMeasurer,
+      ),
     ),
   ) { constraints ->
     val showsEveryLine =

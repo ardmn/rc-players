@@ -163,13 +163,16 @@ class RcNativeSnapshotHostValueTest {
         RcTextStylePropertyIds.P_LINE_HEIGHT_ADD,
         RcTextStylePropertyIds.P_LINE_HEIGHT_MULTIPLIER,
       )
-    for (property in spacingProperties) {
+    val spacingWrites = spacingProperties.flatMap { property ->
+      NON_FINITE_FLOATS.map { property to it }
+    }
+    for ((property, hostValue) in spacingWrites) {
       val session = hostValueSession(coreTextWithHost(property), RC_CONTAINER_END)
 
-      val update = session.setFloat(HOST_NAME, Float.NaN)
+      val update = session.setFloat(HOST_NAME, hostValue)
 
       val drawnStyle = update.snapshot.root.allDrawCommands().single { it.text != null }.textStyle
-      assertTrue(update.accepted, "property $property")
+      assertTrue(update.accepted, "property $property at $hostValue")
       assertEquals(
         listOf(
           unsetSpacing.letterSpacing,
@@ -181,7 +184,7 @@ class RcNativeSnapshotHostValueTest {
           drawnStyle?.lineHeightAdd,
           drawnStyle?.lineHeightMultiplier,
         ),
-        "property $property",
+        "property $property at $hostValue",
       )
     }
   }
