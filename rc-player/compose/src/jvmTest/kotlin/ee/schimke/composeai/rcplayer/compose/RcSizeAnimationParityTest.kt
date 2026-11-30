@@ -112,10 +112,7 @@ class RcSizeAnimationParityTest {
 
     // The move starts on the first frame with a time, so it runs that many frames late.
     val framesLate = NUMERIC_CLOCK_FRAME - ROW_SHIFT_MOVE_START_FRAME
-    val late =
-      oracle.expectedBounds.indices.map {
-        oracle.expectedBounds[(it - framesLate).coerceAtLeast(0)]
-      }
+    val late = oracle.delayedFrom(frame = 1, frames = framesLate)
     assertEquals(emptyList(), sizeAnimationMismatches(late, laidOut))
   }
 
@@ -145,7 +142,7 @@ class RcSizeAnimationParityTest {
   }
 
   @Test
-  fun aHostClockRemovedMidAnimationLandsTheMove() {
+  fun aHostClockRemovedMidAnimationCarriesTheMoveOnOnFrames() {
     val oracle = RcSizeAnimationOracle.load("row-shift-step100")
 
     val laidOut =
@@ -156,31 +153,22 @@ class RcSizeAnimationParityTest {
         },
       )
 
-    // The clock is read once more on the frame it goes, at the time the host last set: no move.
-    val heldThenLanded =
-      oracle.landedFrom(CLOCK_SWAP_FRAME + 1).toMutableList().apply {
-        this[CLOCK_SWAP_FRAME - 1] = oracle.expectedBounds[CLOCK_SWAP_FRAME - 2]
-      }
-    assertEquals(emptyList(), sizeAnimationMismatches(heldThenLanded, laidOut))
+    // The clock is read once more on the frame it goes, at the time the host last set: that frame
+    // holds, and frames carry the move on from there.
+    assertEquals(
+      emptyList(),
+      sizeAnimationMismatches(oracle.delayedFrom(frame = CLOCK_SWAP_FRAME, frames = 1), laidOut),
+    )
   }
 
   @Test
-  fun aHostClockProvidedMidAnimationLandsTheMove() {
-    val oracle = RcSizeAnimationOracle.load("row-shift-step100")
-
-    val laidOut =
-      playSizeAnimationOracle(
-        oracle,
-        hostClock = { frame, clockMillis ->
-          if (frame < CLOCK_SWAP_FRAME) null else clockMillis - HOST_CLOCK_LEAD_MILLIS
-        },
-      )
-
-    assertEquals(
-      emptyList(),
-      sizeAnimationMismatches(oracle.landedFrom(CLOCK_SWAP_FRAME + 1), laidOut),
+  fun aHostClockProvidedMidAnimationCarriesTheMoveOnOnIt() =
+    assertMatchesOracle(
+      "row-shift-step100",
+      hostClock = { frame, clockMillis ->
+        if (frame < CLOCK_SWAP_FRAME) null else clockMillis - HOST_CLOCK_LEAD_MILLIS
+      },
     )
-  }
 
   @Test
   fun anAnticipatingCurveNeverMakesASizeNegative() {
@@ -236,10 +224,10 @@ class RcSizeAnimationParityTest {
     )
   }
 
-  /** The oracle's frames, with every one from [frame] on at the bounds its run ends with. */
-  private fun RcSizeAnimationOracle.landedFrom(frame: Int) =
-    expectedBounds.mapIndexed { index, bounds ->
-      if (index + 1 < frame) bounds else expectedBounds.last()
+  /** The oracle's frames, with every one from [frame] on shown [frames] frames late. */
+  private fun RcSizeAnimationOracle.delayedFrom(frame: Int, frames: Int) =
+    expectedBounds.indices.map { index ->
+      expectedBounds[if (index + 1 < frame) index else (index - frames).coerceAtLeast(0)]
     }
 
   private fun Map<Int, Rect>.widths() = values.map { it.width }
@@ -250,7 +238,7 @@ class RcSizeAnimationParityTest {
 
     /**
      * In `row-shift-step100` the sibling moves from frame 3 to 6. A frame's callbacks run before it
-     * composes the swap, so the move lands on the frame after.
+     * composes the swap, so the other clock times the move from the frame after.
      */
     const val CLOCK_SWAP_FRAME = 4
 

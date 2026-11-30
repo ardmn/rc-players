@@ -308,10 +308,30 @@ class RcAnimateBoundsTest {
       assertEquals(landed, widths.filterKeys { it in landed })
     }
 
+  @Test
+  fun aHostClockOutsideSnapshotStateResumesAHeldMoveWhenItMoves() {
+    var clockMillis = 0L
+    AnimatedBox(hostClock = { clockMillis.milliseconds.toDouble(DurationUnit.SECONDS).toFloat() })
+      .use { box ->
+        box.renderFrame()
+        box.width = MOVED_WIDTH
+        box.renderFramesFor(LINEAR_SPEC_MILLIS)
+
+        repeat(times = (LINEAR_SPEC_MILLIS / FRAME_MILLIS).toInt() + 1) {
+          clockMillis += FRAME_MILLIS
+          box.renderFrame()
+        }
+
+        assertEquals(MOVED_WIDTH, box.laidOutWidth)
+        assertTrue(box.activity.isIdle, "the move is still running")
+      }
+  }
+
   /** A box whose bounds animate in a lookahead scope, on frames [FRAME_MILLIS] apart. */
   private class AnimatedBox(
     spec: RcAnimationSpec = linearSpec(LINEAR_SPEC_MILLIS),
     context: CoroutineContext = EmptyCoroutineContext,
+    hostClock: RcAnimationClock? = null,
   ) : AutoCloseable {
     var width by mutableFloatStateOf(0f)
     var lead by mutableFloatStateOf(0f)
@@ -337,7 +357,10 @@ class RcAnimateBoundsTest {
         // ImageComposeScene's own default dispatcher, plus what the test adds.
         coroutineContext = Dispatchers.Unconfined + context,
       ) {
-        CompositionLocalProvider(LocalRcLayoutAnimationActivity provides activity) {
+        CompositionLocalProvider(
+          LocalRcLayoutAnimationActivity provides activity,
+          LocalRcAnimationClock provides hostClock,
+        ) {
           LookaheadScope {
             val box = remember {
               movableContentOf {

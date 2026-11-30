@@ -11,7 +11,7 @@ import androidx.compose.ui.platform.InfiniteAnimationPolicy
  * clocks — normally counts from the document's first frame. A preview, a screenshot test that
  * renders a document "at 2.5 s", or a conformance run replaying a timeline needs that value
  * exactly, which a frame clock stepping in whole frames cannot give. Bounds moves follow it and
- * hold while it stands still, until a snapshot-state clock moves; other transitions run on frames.
+ * hold while it stands still, until it moves; other transitions run on frames.
  */
 public fun interface RcAnimationClock {
   /** The animation time the next frame reads, in seconds. */

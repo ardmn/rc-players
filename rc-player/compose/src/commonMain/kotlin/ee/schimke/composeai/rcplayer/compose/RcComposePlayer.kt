@@ -834,7 +834,7 @@ internal fun RcComposePlayerResolved(
       var frames = 0
       var quiet = 0
       while (frames < LOOKAHEAD_SETTLE_MIN_FRAMES || quiet < LOOKAHEAD_SETTLE_QUIET_FRAMES) {
-        // A move held by a stopped host clock asks for no frames: wait until it resumes or ends.
+        // A move held by a stopped host clock changes nothing: wait until it resumes or ends.
         if (layoutAnimationActivity.isHeld) {
           snapshotFlow { layoutAnimationActivity.isHeld }.first { !it }
         }
@@ -919,7 +919,7 @@ internal fun RcComposePlayerResolved(
         state.forgetRecentClockReads()
         var quietFrames = 0
         while (true) {
-          withInfiniteFrameNanos(recordFrame)
+          withInfiniteFrameNanos(onFrame = recordFrame)
           // A host that drives the clock keeps every frame; see `needsContinuousFrames`.
           if (animationClock != null || !documentReadsContinuousClock) continue
           // Between two frame callbacks the player composed, laid out and drew a whole frame.
@@ -999,7 +999,7 @@ internal fun RcComposePlayerResolved(
             break
           }
           // A tick a second, forever: infinite too.
-          withInfiniteFrameNanos(recordFrame)
+          withInfiniteFrameNanos(onFrame = recordFrame)
           invalidationVersion += 1
         }
       }
@@ -8690,9 +8690,12 @@ private const val QUIET_TICKS_BEFORE_IDLE = 2
  * clock advances on its own). That refusal is not the loop's own cancellation, and treating it as
  * one would end the loop for good, leaving the document frozen even once the policy allows frames
  * again. So a refused frame is asked for again a little later, and only a real cancellation of the
- * calling coroutine ends the loop.
+ * calling coroutine ends the loop; [onRefused] hears of each refusal.
  */
-private suspend fun withInfiniteFrameNanos(onFrame: (Long) -> Unit) {
+internal suspend fun withInfiniteFrameNanos(
+  onRefused: () -> Unit = {},
+  onFrame: (Long) -> Unit,
+) {
   while (true) {
     val policy =
       currentCoroutineContext()[InfiniteAnimationPolicy] ?: return withFrameNanos(onFrame)
@@ -8700,6 +8703,7 @@ private suspend fun withInfiniteFrameNanos(onFrame: (Long) -> Unit) {
       return policy.onInfiniteOperation { withFrameNanos(onFrame) }
     } catch (refused: CancellationException) {
       currentCoroutineContext().ensureActive()
+      onRefused()
       delay(REFUSED_FRAME_RETRY_MILLIS)
     }
   }
