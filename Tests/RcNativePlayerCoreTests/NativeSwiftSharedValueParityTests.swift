@@ -12,6 +12,9 @@ import Testing
   private static let kotlinTextSizing =
     "rc-player/compose/src/commonMain/kotlin/ee/schimke/composeai/rcplayer/compose/"
     + "RcTextSizing.kt"
+  private static let kotlinFontWeight =
+    "rc-player/runtime/src/commonMain/kotlin/ee/schimke/composeai/rcplayer/runtime/"
+    + "RcFontWeight.kt"
   private static let kotlinLoopBudget =
     "rc-player/runtime/src/commonMain/kotlin/ee/schimke/composeai/rcplayer/runtime/"
     + "RcLoopBudget.kt"
@@ -85,14 +88,14 @@ import Testing
   }
 
   @Test func theNormalWeightMatchesTheKotlinPlayer() throws {
-    let kotlin = try Self.kotlinConstant("RC_NORMAL_TEXT_WEIGHT", in: Self.kotlinTextSizing)
+    let kotlin = try Self.kotlinConstant("RC_NORMAL_TEXT_WEIGHT", in: Self.kotlinFontWeight)
     #expect(kotlin == Double(NativeSwiftTextSnapshot.normalWeight))
   }
 
   @Test func theFontWeightRangeMatchesTheKotlinPlayer() throws {
-    let lightest = try Self.kotlinConstant("RC_MIN_FONT_WEIGHT", in: Self.kotlinTextSizing)
+    let lightest = try Self.kotlinConstant("RC_MIN_FONT_WEIGHT", in: Self.kotlinFontWeight)
     #expect(lightest == Double(NativeSwiftTextSnapshot.weightRange.lowerBound))
-    let heaviest = try Self.kotlinConstant("RC_MAX_FONT_WEIGHT", in: Self.kotlinTextSizing)
+    let heaviest = try Self.kotlinConstant("RC_MAX_FONT_WEIGHT", in: Self.kotlinFontWeight)
     #expect(heaviest == Double(NativeSwiftTextSnapshot.weightRange.upperBound))
   }
 

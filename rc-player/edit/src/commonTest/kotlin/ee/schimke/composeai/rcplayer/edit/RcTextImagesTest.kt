@@ -164,8 +164,25 @@ class RcTextImagesTest {
     assertEquals(listOf(200f, 256f * 2f), asked.map { it.maxWidth })
   }
 
+  /**
+   * AndroidX lays a fractional weight out truncated: `(int) mFontWeightValue` (CoreText.java:517).
+   */
+  @Test
+  fun aFractionalWeightIsBakedTruncatedAsThePlayerDrawsIt() {
+    val weighted = screen(text = text(FloatValue(12, f(0.1f)), FloatValue(FONT_WEIGHT, f(450.7f))))
+
+    weighted.coreTextAsImages(WearWithoutCoreText, rasterizer, RcDisplay(2f))
+
+    assertEquals(450, asked.single().fontWeight)
+  }
+
   @Test
   fun aTargetWithCoreTextKeepsIt() {
     assertEquals(spaced, spaced.coreTextAsImages(RcTargetProfiles.ANDROIDX, rasterizer).document)
+  }
+
+  private companion object {
+    /** `CoreText`'s font weight property id, `P_FONT_WEIGHT`. */
+    const val FONT_WEIGHT = 7
   }
 }
