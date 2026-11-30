@@ -241,7 +241,7 @@ private class RcAnimateBoundsNode(var lookaheadScope: LookaheadScope, spec: RcAn
     frameLoop = coroutineScope.launch {
       var keepGoing = true
       while (keepGoing) {
-        val durationScale = coroutineContext.usableDurationScale()
+        val durationScale = coroutineContext.durationScaleOrDefault()
         withFrameNanos { frameNanos -> keepGoing = advanceMove(frameNanos, durationScale) }
       }
       setHeld(move != null)
@@ -348,7 +348,7 @@ private fun RcAnimationClock.millis(): Double = seconds().toDouble() * MILLIS_PE
  * The context's [MotionDurationScale], as Compose's animations read it; one that is not a number or
  * below 0, which Compose refuses, times moves as the default does.
  */
-private fun CoroutineContext.usableDurationScale(): Float {
+private fun CoroutineContext.durationScaleOrDefault(): Float {
   val scaleFactor = this[MotionDurationScale]?.scaleFactor ?: return DEFAULT_DURATION_SCALE
   return if (scaleFactor >= 0f) scaleFactor else DEFAULT_DURATION_SCALE
 }

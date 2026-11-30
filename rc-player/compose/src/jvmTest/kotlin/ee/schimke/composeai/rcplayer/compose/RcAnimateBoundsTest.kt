@@ -226,13 +226,13 @@ class RcAnimateBoundsTest {
 
   @Test
   fun aNegativeDurationScaleTimesAMoveAsTheDefaultScale() =
-    unusableDurationScaleTimesAMoveAsTheDefault(NEGATIVE_DURATION_SCALE)
+    negativeOrNaNDurationScaleTimesAMoveAsTheDefault(NEGATIVE_DURATION_SCALE)
 
   @Test
   fun aDurationScaleThatIsNotANumberTimesAMoveAsTheDefaultScale() =
-    unusableDurationScaleTimesAMoveAsTheDefault(Float.NaN)
+    negativeOrNaNDurationScaleTimesAMoveAsTheDefault(Float.NaN)
 
-  private fun unusableDurationScaleTimesAMoveAsTheDefault(scaleFactor: Float) =
+  private fun negativeOrNaNDurationScaleTimesAMoveAsTheDefault(scaleFactor: Float) =
     AnimatedBox(context = motionDurationScale(scaleFactor)).use { box ->
       box.renderFrame()
       box.width = MOVED_WIDTH

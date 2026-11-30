@@ -10,10 +10,8 @@ import androidx.compose.ui.platform.InfiniteAnimationPolicy
  * A document's `ANIMATION_TIME` — and everything computed from it: expressions, marquees, particle
  * clocks — normally counts from the document's first frame. A preview, a screenshot test that
  * renders a document "at 2.5 s", or a conformance run replaying a timeline needs that value
- * exactly, which a frame clock stepping in whole frames cannot give. Size and position changes
- * follow it too, and hold while it stands still: keep it in snapshot state, so a held change
- * resumes when it moves. Visibility transitions, morphs, eased layer values and click ripples
- * always run on frames.
+ * exactly, which a frame clock stepping in whole frames cannot give. Bounds moves follow it and
+ * hold while it stands still, until a snapshot-state clock moves; other transitions run on frames.
  */
 public fun interface RcAnimationClock {
   /** The animation time the next frame reads, in seconds. */
