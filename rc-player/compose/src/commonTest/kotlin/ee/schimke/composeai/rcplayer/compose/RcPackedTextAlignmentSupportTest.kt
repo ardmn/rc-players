@@ -45,7 +45,7 @@ class RcPackedTextAlignmentSupportTest {
       operations =
         listOf(
           RcTextData(id = TEXT_ID, text = TEXT),
-          RcRootLayout(componentId = ROOT_COMPONENT_ID),
+          RcRootLayout(componentId = RcPackedTextAlignmentTest.ROOT_COMPONENT_ID),
           RcCoreText(
             textId = TEXT_ID,
             properties =
@@ -70,7 +70,5 @@ class RcPackedTextAlignmentSupportTest {
     const val UNDEFINED_ALIGNMENT = RcTextLayout.ALIGN_END + 1
     const val TEXT_ID = 1
     const val TEXT = "centred"
-    /** Any root id the document's other components do not use. */
-    const val ROOT_COMPONENT_ID = -2
   }
 }

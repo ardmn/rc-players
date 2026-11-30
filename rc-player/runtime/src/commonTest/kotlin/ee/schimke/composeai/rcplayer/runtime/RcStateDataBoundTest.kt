@@ -2,6 +2,7 @@ package ee.schimke.composeai.rcplayer.runtime
 
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
 import ee.schimke.composeai.rcplayer.protocol.RcFloatConstant
+import ee.schimke.composeai.rcplayer.protocol.RcFloatList
 import ee.schimke.composeai.rcplayer.protocol.RcFloatWord
 import ee.schimke.composeai.rcplayer.protocol.RcHeader
 import ee.schimke.composeai.rcplayer.protocol.RcNamedVariable
@@ -64,9 +65,9 @@ class RcStateDataBoundTest {
   }
 
   /**
-   * The rule a host answers with before it writes: what `setNamedValue` applies. AndroidX drops a
-   * float past the bound (`overrideFloat`, RemoteComposeState.java:314) and keeps a colour at any
-   * id (`overrideColor`, :439).
+   * The rule a host answers with before it writes: what `setNamedValue` applies, which ignores a
+   * float array no float list holds. AndroidX drops a float past the bound (`overrideFloat`,
+   * RemoteComposeState.java:314) and keeps a colour at any id (`overrideColor`, :439).
    */
   @Test
   fun aHostValueIsAcceptedOnlyWhereSetNamedValueAppliesIt() {
@@ -78,6 +79,7 @@ class RcStateDataBoundTest {
       )
     val floatPastTheBound = lastFloatInBound.copy(id = FIRST_ID_PAST_THE_BOUND)
     val colorPastTheBound = floatPastTheBound.copy(type = RcNamedVariable.COLOR_TYPE)
+    val seriesInBound = lastFloatInBound.copy(type = RcNamedVariable.FLOAT_ARRAY_TYPE)
     val float = RcNamedValue.FloatValue(WRITTEN_FLOAT)
 
     val accepted =
@@ -93,9 +95,13 @@ class RcStateDataBoundTest {
           variable = colorPastTheBound,
           value = RcNamedValue.Color(argb = 0),
         ),
+        RcStateData.acceptsHostValue(
+          variable = seriesInBound,
+          value = RcNamedValue.FloatArrayValue(List(RcFloatList.MAX_VALUES + 1) { WRITTEN_FLOAT }),
+        ),
       )
 
-    assertEquals(listOf(false, false, true, false, true), accepted)
+    assertEquals(listOf(false, false, true, false, true, false), accepted)
   }
 
   private fun document(vararg operations: RcOperation) =

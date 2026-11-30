@@ -1,5 +1,6 @@
 package ee.schimke.composeai.rcplayer.runtime
 
+import ee.schimke.composeai.rcplayer.protocol.RcFloatList
 import ee.schimke.composeai.rcplayer.protocol.RcNamedVariable
 
 /**
@@ -26,9 +27,13 @@ public object RcStateData {
 
   /**
    * Whether a host's [value] for [variable] is applied: the variable is declared (non-null), its
-   * type takes the value, and [keepsHostOverride] keeps it. What `RcPlayerState.setNamedValue`
-   * applies, for a host that must answer before it writes.
+   * type takes the value, a float list can hold it ([RcFloatList.canHold]), and [keepsHostOverride]
+   * keeps it. What `RcPlayerState.setNamedValue` applies, for a host that must answer before it
+   * writes.
    */
   public fun acceptsHostValue(variable: RcNamedVariable?, value: RcNamedValue): Boolean =
-    variable != null && value.fitsWireType(variable.type) && keepsHostOverride(variable)
+    variable != null &&
+      value.fitsWireType(variable.type) &&
+      (value !is RcNamedValue.FloatArrayValue || RcFloatList.canHold(value.values)) &&
+      keepsHostOverride(variable)
 }

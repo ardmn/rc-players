@@ -83,7 +83,7 @@ class RcPackedTextAlignmentTest {
     return snapshot.root.allDrawCommands().mapNotNull { it.textStyle }.single().alignment
   }
 
-  private companion object {
+  internal companion object {
     /** The alignment is a word's low 16 bits (CoreText.java:173 at 66ea9cc4); flags sit above. */
     const val FIRST_BIT_ABOVE_ALIGNMENT = 16
 
