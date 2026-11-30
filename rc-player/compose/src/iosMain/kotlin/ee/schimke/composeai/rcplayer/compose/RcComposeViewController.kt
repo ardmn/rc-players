@@ -7,6 +7,7 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.window.ComposeUIViewController
 import ee.schimke.composeai.rcplayer.protocol.RcFloatList
+import ee.schimke.composeai.rcplayer.protocol.RcNamedVariable
 import ee.schimke.composeai.rcplayer.protocol.RcOperationProfiles
 import ee.schimke.composeai.rcplayer.runtime.RcDocumentCapabilities
 import ee.schimke.composeai.rcplayer.runtime.RcNamedValue
@@ -135,7 +136,7 @@ public class RcComposePlayerController {
     val resolved =
       when {
         ':' in name -> name
-        "USER:$name" in types -> "USER:$name"
+        "${RcNamedVariable.USER_DOMAIN}:$name" in types -> "${RcNamedVariable.USER_DOMAIN}:$name"
         else -> name
       }
     return resolved.takeIf { it in types }

@@ -1714,28 +1714,6 @@ private val SUPPORTED_HEIGHT_TYPES =
     RcDimensionType.FILL_PARENT_MAX_HEIGHT,
   )
 
-private const val PAINT_TEXT_SIZE = 1
-private const val PAINT_COLOR = 4
-private const val PAINT_STROKE_WIDTH = 5
-private const val PAINT_STROKE_CAP = 7
-private const val PAINT_STYLE = 8
-private const val PAINT_SHADER = 9
-private const val PAINT_IMAGE_FILTER_QUALITY = 10
-private const val PAINT_GRADIENT = 11
-private const val PAINT_ALPHA = 12
-private const val PAINT_COLOR_FILTER = 13
-private const val PAINT_ANTI_ALIAS = 14
-private const val PAINT_STROKE_JOIN = 15
-private const val PAINT_FILTER_BITMAP = 17
-private const val PAINT_BLEND_MODE = 18
-private const val PAINT_COLOR_ID = 19
-private const val PAINT_COLOR_FILTER_ID = 20
-private const val PAINT_TYPEFACE = 16
-private const val PAINT_CLEAR_COLOR_FILTER = 21
-private const val PAINT_SHADER_MATRIX = 22
-private const val PAINT_FONT_AXIS = 23
-private const val PAINT_TEXTURE = 24
-
 private fun particleCompareWork(operation: RcParticleCompare, particleCount: Int): Long {
   fun literalIndex(word: RcFloatWord, fallback: Int): Int =
     word

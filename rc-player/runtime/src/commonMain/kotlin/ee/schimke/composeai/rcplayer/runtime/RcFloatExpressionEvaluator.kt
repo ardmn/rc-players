@@ -120,7 +120,7 @@ public class RcFloatExpressionEvaluator(private val arrays: (Int) -> FloatArray?
       14 -> stack[sp] = floor(stack[sp])
       15 -> stack[sp] = log10(stack[sp])
       16 -> stack[sp] = ln(stack[sp])
-      17 -> stack[sp] = stack[sp].javaRoundToInt().toFloat()
+      17 -> stack[sp] = stack[sp].roundHalfUpToInt().toFloat()
       18 -> stack[sp] = sin(stack[sp])
       19 -> stack[sp] = cos(stack[sp])
       20 -> stack[sp] = tan(stack[sp])

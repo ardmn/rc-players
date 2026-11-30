@@ -3402,6 +3402,8 @@ final class ee.schimke.composeai.rcplayer.protocol/RcNamedVariable : ee.schimke.
             final fun <get-LONG_TYPE>(): kotlin/Int // ee.schimke.composeai.rcplayer.protocol/RcNamedVariable.Companion.LONG_TYPE.<get-LONG_TYPE>|<get-LONG_TYPE>(){}[0]
         final const val STRING_TYPE // ee.schimke.composeai.rcplayer.protocol/RcNamedVariable.Companion.STRING_TYPE|{}STRING_TYPE[0]
             final fun <get-STRING_TYPE>(): kotlin/Int // ee.schimke.composeai.rcplayer.protocol/RcNamedVariable.Companion.STRING_TYPE.<get-STRING_TYPE>|<get-STRING_TYPE>(){}[0]
+        final const val USER_DOMAIN // ee.schimke.composeai.rcplayer.protocol/RcNamedVariable.Companion.USER_DOMAIN|{}USER_DOMAIN[0]
+            final fun <get-USER_DOMAIN>(): kotlin/String // ee.schimke.composeai.rcplayer.protocol/RcNamedVariable.Companion.USER_DOMAIN.<get-USER_DOMAIN>|<get-USER_DOMAIN>(){}[0]
     }
 }
 

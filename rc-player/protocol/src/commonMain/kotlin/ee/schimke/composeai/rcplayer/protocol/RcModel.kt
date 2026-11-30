@@ -552,6 +552,12 @@ public data class RcNamedVariable(val id: Int, val type: Int, val name: String) 
     public const val INT_TYPE: Int = 4
     public const val LONG_TYPE: Int = 5
     public const val FLOAT_ARRAY_TYPE: Int = 6
+
+    /**
+     * The domain a host's unqualified name is looked up in first: AndroidX's player prefixes
+     * `"USER:"` to it (RemoteComposePlayer.java:816).
+     */
+    public const val USER_DOMAIN: String = "USER"
   }
 }
 

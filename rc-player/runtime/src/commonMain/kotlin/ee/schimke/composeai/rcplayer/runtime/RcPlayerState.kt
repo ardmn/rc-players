@@ -74,12 +74,9 @@ import ee.schimke.composeai.rcplayer.trace.RcTraceCategory
 import ee.schimke.composeai.rcplayer.trace.rcTrace
 
 /**
- * The loop operations a frame may run in all ([RcPlayerState.forEachLoopValue]): AndroidX
- * `Limits.MAX_OP_COUNT` (Limits.java:24, androidx-main 4cd983e99fe). AndroidX counts every pass and
- * every body operation at every depth (LoopOperation.java:126-140), from zero each paint
- * (CoreDocument.java:2357), and throws past it; here the loop stops. AndroidX also counts a frame's
- * other operations; only loops count here. The Swift player's twin is
- * `NativeSwiftDocumentDecoder.maximumLoopOperationsPerDocument`, spent once per document at decode.
+ * The loop operations a frame may run in all: AndroidX `Limits.MAX_OP_COUNT` (Limits.java:24),
+ * where AndroidX throws and this player stops the loop. Swift twin:
+ * `NativeSwiftDocumentDecoder.maximumLoopOperationsPerDocument`.
  */
 private const val MAX_LOOP_OPERATIONS_PER_FRAME = 20_000
 
@@ -976,15 +973,13 @@ private constructor(
   }
 
   /**
-   * Runs AndroidX's loop, `for (i = from; i < until; i += step)`, within the frame's
-   * [MAX_LOOP_OPERATIONS_PER_FRAME]; a pass costs one plus its [bodyOperations].
+   * Runs AndroidX's loop, `for (i = from; i < until; i += step)`, while the frame's
+   * [MAX_LOOP_OPERATIONS_PER_FRAME] lasts; a pass costs one plus its [bodyOperations] and runs only
+   * if it fits whole (LoopOperation.java:126-140).
    *
-   * A host's NaN bound runs what Java's loop runs, and a loop that never ends stops when the budget
-   * is spent. Compose redraws only what changed, so each outermost document loop starts with what
-   * the loops before it in document order last left. A pass runs only if it fits whole; a loop
-   * outside the document has the whole budget. Known limitation: a loop that stops running (false
-   * conditional, GONE) keeps its last count, where AndroidX counts per paint. Cost: O(L) per
-   * outermost loop for L document loops.
+   * Compose redraws only what changed, so an outermost loop gets the budget the loops before it in
+   * document order left when they last ran; a loop that stops running (false conditional, GONE)
+   * keeps its last count, where AndroidX recounts each paint. Cost: O(L) per outermost loop.
    */
   public fun forEachLoopValue(
     operation: RcLoopOperation,
@@ -1623,8 +1618,7 @@ private constructor(
 
   public fun applyFloatExpression(operation: RcFloatExpression) {
     // Only a document action pins the id; a host write does not yet, unlike AndroidX's
-    // overrideFloat
-    // and the Swift player (a known limitation).
+    // overrideFloat and the Swift player (a known limitation).
     if (operation.id in overriddenFloats) return
     // Inputs unchanged since its last evaluation: its value stands, as Compose's `derivedStateOf`
     // keeps a value whose dependencies did not move. The inputs are read through the observed maps,
@@ -1777,7 +1771,8 @@ private constructor(
   private fun resolveName(name: String): String =
     when {
       ':' in name -> name
-      "$USER_PREFIX:$name" in variableNames -> "$USER_PREFIX:$name"
+      "${RcNamedVariable.USER_DOMAIN}:$name" in variableNames ->
+        "${RcNamedVariable.USER_DOMAIN}:$name"
       else -> name
     }
 
@@ -2433,12 +2428,9 @@ private constructor(
    * every document declares every name; throwing made each host filter its map against the
    * document's `RcNamedVariable`s before handing it over. A declared name written with an
    * incompatible type is still an error — that is a host bug, not a document that happens not to
-   * use the value. Any value AndroidX's `setNamed*Override` takes is taken here: a float may be NaN
-   * or infinite, and a string any length. A float array no float list could hold
-   * ([RcFloatList.canHold]: more than [RcFloatList.MAX_VALUES] values) is ignored instead, and the
-   * variable keeps its value: such an array is data, a long series, not a host bug, and it reaches
-   * here from inside composition, where a throw crashes the app. A host that needs to know checks
-   * [RcFloatList.canHold] first, as the iOS controller's `setFloatArray` does to answer `false`.
+   * use the value. Any value AndroidX's `setNamed*Override` takes is taken here (a NaN or infinite
+   * float, a string of any length), except a float array no float list holds
+   * ([RcFloatList.canHold]), which is ignored: a throw inside composition would crash the app.
    */
   public fun setNamedValue(hostName: String, value: RcNamedValue) {
     val name = resolveName(hostName)
@@ -2465,9 +2457,6 @@ private constructor(
       // AndroidX's `setNamedBooleanOverride` is an integer override of 1 or 0.
       is RcNamedValue.BooleanValue ->
         setNamedValue(name, RcNamedValue.Integer(if (value.value) 1 else 0))
-      // An array longer than a float list holds is ignored, not thrown: a host's map reaches here
-      // from inside composition, where a throw crashes the app. The iOS controller and the native
-      // Swift player refuse the same arrays.
       is RcNamedValue.FloatArrayValue ->
         if (RcFloatList.canHold(value.values)) {
           floatArrayOverrides[variable.id] = value.values.toFloatArray()
@@ -2595,9 +2584,6 @@ private const val DRAW_ID_MASK = 0xffff
 
 /** `PaintOperation.PTR_DEREFERENCE`. */
 private const val DRAW_ID_DEREFERENCE = 0x40000000
-
-/** The namespace AndroidX's `RcPlayerState` resolves an unqualified host name into first. */
-private const val USER_PREFIX = "USER"
 
 /**
  * A set of non-negative ids: one bit each below [DENSE_LIMIT], where a document's ids live, and a

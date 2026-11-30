@@ -48,7 +48,7 @@ public object RcTextFormatter {
     if (after == 0) return (if (negative) "-" else "") + integer
     var fraction = value % 1f
     repeat(after) { fraction *= 10f }
-    fraction = fraction.javaRoundToInt().toFloat()
+    fraction = fraction.roundHalfUpToInt().toFloat()
     repeat(after) { fraction *= .1f }
     var text = fraction.toString()
     text = text.substring(2, min(text.length, after + 2)).trimEnd('0')
@@ -95,7 +95,7 @@ public object RcTextFormatter {
     if (after == 0) return sign(integer, negative, parentheses)
     var fraction = value % 1f
     repeat(trimAfter) { fraction *= 10f }
-    fraction = fraction.javaRoundToInt().toFloat()
+    fraction = fraction.roundHalfUpToInt().toFloat()
     repeat(trimAfter) { fraction *= .1f }
     var text = fraction.toString()
     text = text.substring(2, min(text.length, after + 2))

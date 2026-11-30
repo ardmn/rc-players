@@ -1,3 +1,23 @@
+/*
+ * Copyright 2019 The Android Open Source Project
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+// Adapted from Compose foundation-layout `SizeNode`:
+// https://cs.android.com/androidx/platform/frameworks/support/+/androidx-main:compose/foundation/foundation-layout/src/commonMain/kotlin/androidx/compose/foundation/layout/Size.kt
+// Changed: Constraints are built by rcConstraints, and a min past Int fills (see RcSizeBounds).
+
 package ee.schimke.composeai.rcplayer.compose
 
 import androidx.compose.ui.Modifier
@@ -15,12 +35,8 @@ import androidx.compose.ui.unit.isSpecified
 
 /**
  * Compose's `width`, `height`, `widthIn`, `heightIn` and their `required` forms, for any size a
- * host may write.
- *
- * Compose's `SizeNode` (foundation-layout `Size.kt`) builds a `Constraints` before constraining it
- * and throws "Can't represent a width" past 262,142 px, where AndroidX takes an exact size up to
- * the space it has (LegacyMeasurePolicy.java:45). This is `SizeNode` with every `Constraints` built
- * by [rcConstraints].
+ * host may write: Compose's own throw "Can't represent a width" past 262,142 px, where AndroidX
+ * takes an exact size up to the space it has (LegacyMeasurePolicy.java:45).
  */
 internal fun Modifier.rcSize(
   minWidth: Dp = Dp.Unspecified,
@@ -30,9 +46,11 @@ internal fun Modifier.rcSize(
   enforceIncoming: Boolean = true,
 ): Modifier = this.then(RcSizeElement(minWidth, maxWidth, minHeight, maxHeight, enforceIncoming))
 
-internal fun Modifier.rcWidth(width: Dp): Modifier = rcSize(minWidth = width, maxWidth = width)
+/** Compose's `width(width)`: an exact width of any size. */
+internal fun Modifier.rcExactWidth(width: Dp): Modifier = rcSize(minWidth = width, maxWidth = width)
 
-internal fun Modifier.rcHeight(height: Dp): Modifier =
+/** Compose's `height(height)`: an exact height of any size. */
+internal fun Modifier.rcExactHeight(height: Dp): Modifier =
   rcSize(minHeight = height, maxHeight = height)
 
 /**

@@ -2605,6 +2605,7 @@ public final class ee/schimke/composeai/rcplayer/protocol/RcNamedVariable : ee/s
 	public static final field INT_TYPE I
 	public static final field LONG_TYPE I
 	public static final field STRING_TYPE I
+	public static final field USER_DOMAIN Ljava/lang/String;
 	public fun <init> (IILjava/lang/String;)V
 	public final fun component1 ()I
 	public final fun component2 ()I

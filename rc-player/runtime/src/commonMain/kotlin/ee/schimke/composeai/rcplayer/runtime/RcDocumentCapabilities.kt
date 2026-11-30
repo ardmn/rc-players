@@ -84,7 +84,7 @@ public data class RcDocumentCapabilities(
    * explicitly namespaced name is matched exactly.
    */
   public fun namedValueType(name: String): Int? =
-    namedValues[if (name.contains(':')) name else "USER:" + name]
+    namedValues[if (name.contains(':')) name else "${RcNamedVariable.USER_DOMAIN}:$name"]
 
   /**
    * Whether the document **declares** [name] — not whether a seed for it currently drives anything.
@@ -136,6 +136,6 @@ public data class RcDocumentCapabilities(
 
     /** Put a bare name in the `USER:` domain; leave an explicitly namespaced one alone. */
     private fun userQualified(name: String): String =
-      if (name.contains(':')) name else "USER:" + name
+      if (name.contains(':')) name else "${RcNamedVariable.USER_DOMAIN}:$name"
   }
 }

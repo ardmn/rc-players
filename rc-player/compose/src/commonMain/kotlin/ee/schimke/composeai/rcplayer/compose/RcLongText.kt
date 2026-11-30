@@ -27,15 +27,12 @@ import androidx.compose.ui.unit.isSpecified
 import kotlin.math.ceil
 
 /**
- * A text component's [BasicText] that lays out only the visible part of a very long text.
+ * [BasicText] that lays out only the visible prefix ([rcVisibleTextPrefix]) of a text longer than
+ * [longTextLength]: Skia breaks a word too long for a line in quadratic time, so a host's
+ * megabyte-long word took minutes per frame. Size, overflow and semantics stay the whole text's.
  *
- * Skia's line breaker is quadratic in a word too long for a line, so a host's megabyte-long word
- * took minutes per frame. A text longer than [longTextLength] is laid out as [rcVisibleTextPrefix];
- * what is drawn, the size, the overflow and the semantics' text stay the whole text's, while
- * `onTextLayout` and `LastBaseline` see the prefix's lines. Crossing the length swaps the subtree,
- * which holds no state. The text is not cut where lines can show past the box
- * ([TextOverflow.Visible], unbounded height), where [cuttable] is false (the Ahem model sizes the
- * whole text), or where the line breaker looks past a line ([rcTextBreaksLinesGreedily]).
+ * The text is not cut where lines can show past the box ([TextOverflow.Visible], unbounded height),
+ * where [cuttable] is false, or where lines are not broken greedily ([rcTextBreaksLinesGreedily]).
  *
  * @param autoSizeMinFontSize the smallest size [autoSize] may choose; the prefix is measured at it.
  */
@@ -102,14 +99,12 @@ internal fun RcBasicText(
 }
 
 /**
- * The first prefix of [text], each try four times longer, that lays out in [constraints] all of
- * [text] that can be seen; [text] itself when none is found.
+ * The shortest prefix of [text] that lays out in [constraints] all of [text] that can be seen, or
+ * [text] itself when none is found. Tries grow by [RC_TEXT_PREFIX_GROWTH].
  *
- * Skia breaks lines greedily, so a prefix lays out as the whole text does but for its last
- * [RC_UNSETTLED_PREFIX_LINES] lines; once the others pass the box's height or [maxLines], it clips
- * and overflows as the whole does. A prefix is taken only if it is at least as wide as the box,
- * [text] has no right-to-left character (bidi levels may depend on what follows the cut), and it
- * holds the text's first letter (the paragraph's direction).
+ * Greedy line breaking lays a prefix out as the whole text but for its last
+ * [RC_UNSETTLED_PREFIX_LINES] lines, so once the others fill the box or [maxLines], the prefix
+ * looks as the whole does. Right-to-left text is never cut: its bidi levels depend on what follows.
  */
 internal fun rcVisibleTextPrefix(
   text: String,
@@ -146,7 +141,7 @@ internal fun rcVisibleTextPrefix(
         return text.substring(0, cut)
       }
     }
-    length *= 4
+    length *= RC_TEXT_PREFIX_GROWTH
   }
   return text
 }
@@ -165,13 +160,13 @@ private fun longTextHead(text: String): String {
 /** Right-to-left letters, Arabic digits and the bidi controls. */
 private fun isRightToLeft(char: Char): Boolean =
   when (char.code) {
-    in 0x0590..0x08FF,
-    in 0xFB1D..0xFDFF,
-    in 0xFE70..0xFEFF,
-    0x061C,
-    0x200F,
-    in 0x202A..0x202E,
-    in 0x2066..0x2069 -> true
+    in 0x0590..0x08FF, // Hebrew, Arabic, Syriac, Thaana, NKo, Samaritan, Mandaic
+    in 0xFB1D..0xFDFF, // Hebrew and Arabic presentation forms A
+    in 0xFE70..0xFEFF, // Arabic presentation forms B
+    0x061C, // Arabic letter mark
+    0x200F, // right-to-left mark
+    in 0x202A..0x202E, // embeddings and overrides
+    in 0x2066..0x2069 -> true // isolates
     // The supplementary right-to-left blocks, U+10800..U+10FFF and U+1E800..U+1EFFF.
     in 0xD802..0xD803,
     0xD83A,
@@ -187,6 +182,12 @@ internal const val RC_LONG_TEXT_LENGTH: Int = 16_384
 
 /** The first prefix [rcVisibleTextPrefix] tries. */
 internal const val RC_FIRST_TEXT_PREFIX_LENGTH: Int = 1024
+
+/**
+ * How much longer each prefix [rcVisibleTextPrefix] tries is: a geometric search lays out at most
+ * log4(n) prefixes, and their total length stays under 4/3 of the last one.
+ */
+internal const val RC_TEXT_PREFIX_GROWTH: Int = 4
 
 /** The prefix's last lines, which the word it cuts may break differently than the whole text. */
 internal const val RC_UNSETTLED_PREFIX_LINES: Int = 2

@@ -56,7 +56,7 @@ public class RcTouchExpressionRuntime(
           val step = (notchMaximum - minimum) / count
           if (step == 0f) minimum
           else {
-            var snapped = minimum + ((currentValue - minimum) / step).javaRoundToInt() * step
+            var snapped = minimum + ((currentValue - minimum) / step).roundHalfUpToInt() * step
             if (operation.stopMode == RcTouchExpression.STOP_NOTCHES_SINGLE_EVEN) {
               snapped = snapped.coerceIn(valueAtDown - step, valueAtDown + step)
             }

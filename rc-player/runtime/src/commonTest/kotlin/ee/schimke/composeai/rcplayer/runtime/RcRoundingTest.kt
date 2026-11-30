@@ -5,23 +5,23 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 
 /**
- * Java's `Math.round(float)`, which AndroidX rounds with (`OP_ROUND`,
- * AnimatedFloatExpression.java:928; StringUtils.java:91): the closest int, ties up, computed
- * exactly (Java 7 and later), NaN 0, past `Int` saturated.
+ * [roundHalfUpToInt] against `Math.round(float)`, which AndroidX rounds with (`OP_ROUND`,
+ * AnimatedFloatExpression.java:928; StringUtils.java:91).
  */
-class RcJavaRoundingTest {
+class RcRoundingTest {
   @Test
-  fun javaRoundToIntRoundsAsJavasMathRound() {
-    for ((value, expected) in JAVA_ROUNDED) {
-      assertEquals(expected, value.javaRoundToInt(), "$value")
+  fun roundHalfUpToIntRoundsAsMathRoundFloat() {
+    for ((value, expected) in MATH_ROUND_RESULTS) {
+      assertEquals(expected, value.roundHalfUpToInt(), "$value")
     }
   }
 
   @Test
-  fun theExpressionRoundOperatorRoundsAsJavasMathRound() {
+  fun theExpressionRoundOperatorRoundsAsMathRoundFloat() {
     val evaluator = RcFloatExpressionEvaluator()
-    for ((value, expected) in JAVA_ROUNDED) {
+    for ((value, expected) in MATH_ROUND_RESULTS) {
       val rounded = evaluator.evaluate(listOf(RcFloatWord.literal(value), ROUND))
+
       assertEquals(expected.toFloat(), rounded, "$value")
     }
   }
@@ -31,10 +31,11 @@ class RcJavaRoundingTest {
     val ROUND = RcFloatExpressionEvaluator.operatorWord(RcFloatExpressionEvaluator.OFFSET + 17)
 
     /**
-     * Each value and Java's `Math.round` of it. `0.49999997f + 0.5f` rounds to 1f in float, and
-     * `8388609f + 0.5f` to 8388610f: only an exact sum gives Java's 0 and 8388609.
+     * Each value and `Math.round(float)` of it (Java SE docs): ties go up (2.5 -> 3, -2.5 -> -2),
+     * NaN is 0, and past `Int` saturates. 0.49999997f and 8388609f are the inputs where a float sum
+     * (`+ 0.5f`) would round wrongly to 1 and 8388610.
      */
-    val JAVA_ROUNDED =
+    val MATH_ROUND_RESULTS =
       listOf(
         0.49999997f to 0,
         8_388_609f to 8_388_609,
