@@ -55,7 +55,8 @@ public struct RemoteComposeNativeExecutionLimits: Equatable, Sendable {
   public static let hostStringPlacementWork = 4 * 1024
 
   /// A resolved layout float (padding, spacing, offset, constraint, z-index) as UIKit can take it:
-  /// NaN reads 0, as AndroidX's `(int)` cast reads it; the rest is held to the coordinate limit.
+  /// NaN reads 0, as Java's `(int)` cast in AndroidX reads it; the rest is held to the coordinate
+  /// limit.
   func layoutCoordinate(_ resolved: Float) -> CGFloat {
     resolved.isNaN ? 0 : Self.clamped(CGFloat(resolved), to: maximumCoordinateMagnitude)
   }

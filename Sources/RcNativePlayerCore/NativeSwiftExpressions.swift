@@ -373,7 +373,8 @@ enum NativeSwiftFloatExpression {
     return stack.last ?? 0
   }
 
-  /// The smaller operand, NaN if either is NaN, and -0 below 0 (AndroidX's `Math.min(float, float)`).
+  /// The smaller operand, NaN if either is NaN, and -0 below 0: Java's `Math.min(float, float)`,
+  /// which AndroidX calls.
   /// Swift's `min` and `Float.minimum` both return the other operand for a quiet NaN.
   static func nanPropagatingMin(_ first: Float, _ second: Float) -> Float {
     if first.isNaN || second.isNaN { return .nan }
@@ -381,7 +382,8 @@ enum NativeSwiftFloatExpression {
     return first <= second ? first : second
   }
 
-  /// The larger operand, NaN if either is NaN, and 0 above -0 (AndroidX's `Math.max(float, float)`).
+  /// The larger operand, NaN if either is NaN, and 0 above -0: Java's `Math.max(float, float)`,
+  /// which AndroidX calls.
   static func nanPropagatingMax(_ first: Float, _ second: Float) -> Float {
     if first.isNaN || second.isNaN { return .nan }
     if first == 0, second == 0 { return first.sign == .minus ? second : first }

@@ -499,8 +499,8 @@ enum NativeCanvasCommands {
   ) -> Effect {
     let values = command.values
     switch command.kind {
-    // Skia rejects every draw under a non-finite matrix (`SkCanvas::quickReject`) until its restore;
-    // a NaN pivot x is "no pivot" (AndroidPaintContext.java:1473, :1495), not an operand.
+    // Skia rejects every draw under a non-finite matrix (`SkCanvas::quickReject`) until its
+    // restore; a NaN pivot x is "no pivot" (AndroidPaintContext.java:1473, :1495), not an operand.
     case NativeSwiftDrawKind.matrixTranslate, NativeSwiftDrawKind.matrixSkew,
       NativeSwiftDrawKind.matrixFromPath:
       return values.allSatisfy(\.isFinite) ? .draws : .suppressesScope

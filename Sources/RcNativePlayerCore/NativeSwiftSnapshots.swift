@@ -248,8 +248,9 @@ public enum NativeSwiftTextFormatter {
       decimalExponent -= 1
     }
     while digits.count > 1, digits.last == "0" { digits.removeLast() }
-    // AndroidX's `Float.toString` prints at least two significant digits ("1.4E-45" for
-    // `MIN_VALUE`, not "1e-45"); only a subnormal's two-digit decimal can differ from `d.0`.
+    // Java's `Float.toString`, which AndroidX calls, prints at least two significant digits
+    // ("1.4E-45" for `MIN_VALUE`, not "1e-45"); only a subnormal's two-digit decimal can differ
+    // from `d.0`.
     if digits.count == 1, value.isSubnormal {
       let twoDigits = String(format: "%.1e", Double(value.magnitude))
       if Float(twoDigits) == value.magnitude, let marker = twoDigits.firstIndex(of: "e"),

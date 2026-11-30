@@ -25,7 +25,8 @@ func nativeSwiftSaturated(_ value: Float) -> Float {
 }
 
 /// Rounds half up: `floor(value + 0.5)` taken in Double so 0.49999997 rounds to 0, NaN as 0, and
-/// saturated to `Int32`. AndroidX's `Math.round(float)`; Kotlin's `roundHalfUpToInt`.
+/// saturated to `Int32`. Java's `Math.round(float)`, which AndroidX calls; Kotlin's
+/// `roundHalfUpToInt`.
 func nativeSwiftRoundHalfUp(_ value: Float) -> Int32 {
   guard !value.isNaN else { return 0 }
   let rounded = (Double(value) + 0.5).rounded(.down)

@@ -114,8 +114,8 @@ import Testing
     maximumCanvasDimension: Double(canvasLimit),
     maximumCoordinateMagnitude: Double(coordinateLimit))
 
-  /// A resolved layout float and the coordinate it lays out at: NaN reads 0, as AndroidX's `(int)`
-  /// cast reads it, and the rest is held to ±``coordinateLimit``.
+  /// A resolved layout float and the coordinate it lays out at: NaN reads 0, as Java's `(int)` cast
+  /// in AndroidX reads it, and the rest is held to ±``coordinateLimit``.
   static let layoutCoordinates: [(resolved: Float, laidOut: CGFloat)] = [
     (.nan, 0), (.infinity, coordinateLimit), (-.infinity, -coordinateLimit), (-3, -3),
     (1e9, coordinateLimit), (-Float(coordinateLimit) - 1, -coordinateLimit),

@@ -10,10 +10,13 @@ final class NativeSwiftLoopExpansion {
   let until: Float
   /// What one pass costs: itself and each operation directly in its body.
   let passCost: Int
-  /// The index's value for the next pass, and the one the last pass ran with.
+  /// The index's value for the next pass.
   var nextIndexValue: Float
+  /// The index's value the last unrolled pass ran with; NaN before the first.
   var lastIndexValue: Float = .nan
+  /// The passes started so far, each charged to the budget.
   var passesRun = 0
+  /// Whether `finish()` has ended the loop, so it unrolls no more passes.
   var isFinished = false
   var hasIndex: Bool { indexID != 0 }
 
@@ -26,7 +29,7 @@ final class NativeSwiftLoopExpansion {
     self.passCost = passCost
   }
 
-  /// Starts the next pass, charging `budget`, unless the loop is done or the budget cannot cover it.
+  /// Starts the next pass, charging `budget`, unless the loop is done or the budget can't cover it.
   func startPass(budget: inout Int) -> Bool {
     // AndroidX's `for (i = from; i < until; i += step)` (LoopOperation.java:125); a loop that
     // never ends (an infinite bound, a step that does not move the index up) stops at the budget.
