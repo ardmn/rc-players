@@ -83,6 +83,10 @@ struct NativeLayoutNode: Equatable {
   /// reference's `mHasCanvasLayoutContent`, which makes `CanvasLayout` fill every child to its
   /// content size instead of laying them out as a `BoxLayout`.
   var hasCanvasContent: Bool = false
+  /// The component's `AnimationSpec`, which its size and position changes animate over; nil
+  /// `animationSpec` is the default spec.
+  var animationSpecID: Int? = nil
+  var animationSpec: NativeSwiftAnimationSpec? = nil
 }
 
 extension NativeLayoutNode {
@@ -124,6 +128,8 @@ extension NativeLayoutNode {
     let isEnabled = snapshot.accessibility?.isEnabled ?? true
     acceptsPointerAction = hasSemantics && isEnabled && !snapshot.supportedGestures.isEmpty
     layoutComputes = snapshot.layoutComputes
+    animationSpecID = snapshot.animationSpecID
+    animationSpec = snapshot.animationSpec
     hasCanvasContent =
       snapshot.kind == .canvas
       && snapshot.children.contains { child in

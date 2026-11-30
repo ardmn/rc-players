@@ -328,16 +328,31 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     staticSnapshotCache = nil
   }
 
-  /// The bounds to show for a frame the host laid out from the snapshot it resolved at
-  /// `timeSeconds`, in `components`' order: each change animates over its component's
-  /// `AnimationSpec`, one frame after layout first sees it; see `NativeSwiftBoundsAnimator`.
-  public func animateLayout(
-    _ components: [NativeSwiftLaidOutComponent], timeSeconds: TimeInterval
-  ) -> (bounds: [NativeSwiftComponentBounds], needsNextFrame: Bool) {
+  /// Whether a layout change animates the component's size and position — the reference's
+  /// `isAnimationEnabled` for layout. On by default. Turning it off starts and retargets nothing;
+  /// an animation already running plays to its end, and later changes land one frame after layout.
+  public func setLayoutAnimationsEnabled(_ enabled: Bool) {
     stateLock.lock()
     defer { stateLock.unlock() }
-    let bounds = boundsAnimator.advance(components, timeSeconds: timeSeconds)
-    return (bounds, boundsAnimator.needsNextFrame)
+    boundsAnimator.animationsEnabled = enabled
+  }
+
+  /// The bounds to show for frame `frameNumber`, which the host laid out from the snapshot it
+  /// resolved at `timeSeconds`, in `components`' order: each change animates over its component's
+  /// `AnimationSpec`, one frame after layout first sees it; see `NativeSwiftBoundsAnimator`.
+  ///
+  /// `frameNumber` counts the snapshots the host shows. Laying one out again (another layout pass, a
+  /// refinement of the same frame) passes the same number and does not advance the animations.
+  public func animateLayout(
+    _ components: [NativeSwiftLaidOutComponent], timeSeconds: TimeInterval, frameNumber: UInt64
+  ) -> NativeSwiftAnimatedLayout {
+    stateLock.lock()
+    defer { stateLock.unlock() }
+    let bounds = boundsAnimator.advance(
+      components, timeSeconds: timeSeconds, frameNumber: frameNumber)
+    return NativeSwiftAnimatedLayout(
+      bounds: bounds, hasPendingChange: boundsAnimator.hasPendingChange,
+      hasRunningAnimation: boundsAnimator.hasRunningAnimation)
   }
 
   /// The theme the host is showing: `NativeSwiftTheme.dark`, `.light` or `.unspecified`.

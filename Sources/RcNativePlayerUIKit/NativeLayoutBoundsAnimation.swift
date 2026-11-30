@@ -6,34 +6,60 @@ import Foundation
 #endif
 
 /// A whole-tree layout pass with the session's size and position animations applied.
-struct NativeAnimatedFrameTree {
+struct NativeAnimatedFrameTree<Item: NativeLayoutItem> {
+  /// The frames to show, in pre-order.
   let tree: NativeLayoutFrameTree
-  /// Whether the next frame would show something else even with nothing new written: an animation
-  /// is running, or a layout change has yet to reach the screen.
-  let needsNextFrame: Bool
+  /// The items `tree` lays out, in the same order.
+  let items: [Item]
+  /// See `NativeSwiftAnimatedLayout`.
+  let hasPendingChange: Bool
+  let hasRunningAnimation: Bool
+  var needsNextFrame: Bool { hasPendingChange || hasRunningAnimation }
+}
+
+/// A host view that shows the frames of the animated pass rather than its container's layout.
+protocol NativeAnimatedLayoutItem: NativeLayoutItem {
+  /// Where the session's bounds animations show this component in its parent, as of the document
+  /// view's last animated pass; the parent's layout writes this instead of the laid-out frame.
+  var animatedFrame: CGRect? { get set }
+  /// Moves the view to `frame` now, whether or not its parent lays out again in this pass.
+  func show(at frame: CGRect)
+}
+
+extension NativeAnimatedFrameTree where Item: NativeAnimatedLayoutItem {
+  /// Puts every component under the root where this pass shows it. The root is the document
+  /// view's to place.
+  func show() {
+    for (item, frame) in zip(items, tree.frames).dropFirst()
+    where item.animatedFrame != frame.frame {
+      item.animatedFrame = frame.frame
+      item.show(at: frame.frame)
+    }
+  }
 }
 
 extension NativeLayoutEngine {
-  /// `frameTree(root:size:measurer:)` with `session`'s bounds animations applied at `timeSeconds`,
-  /// the snapshot's document time. Offsets are not animated: the reference applies them in paint.
-  func animatedFrameTree(
-    root: NativeSwiftNodeSnapshot, size: CGSize, measurer: any NativeLayoutContentMeasuring,
-    session: NativeSwiftDocumentSession, timeSeconds: TimeInterval
-  ) -> NativeAnimatedFrameTree {
-    let rootItem = NativeLayoutSnapshotItem(snapshot: root, measurer: measurer)
-    let laidOut = frameTree(root: rootItem, size: size)
+  /// `frameTree(root:size:)` with `session`'s bounds animations applied for frame `frameNumber`,
+  /// whose snapshot was resolved at `timeSeconds`; see `NativeSwiftDocumentSession.animateLayout`.
+  /// Offsets are not animated: the reference applies them in paint.
+  func animatedFrameTree<Item: NativeLayoutItem>(
+    root: Item, size: CGSize, session: NativeSwiftDocumentSession, timeSeconds: TimeInterval,
+    frameNumber: UInt64
+  ) -> NativeAnimatedFrameTree<Item> {
+    let laidOut = frameTree(root: root, size: size)
     // `frameTree` lists frames in pre-order over the same items, so the two line up one to one.
-    let items = Self.preorder(rootItem)
+    let items = Self.preorder(root)
     let offsets = items.map { placementOffset(of: $0.layoutNode) }
     let components = zip(items, zip(laidOut.frames, offsets)).map { item, placed in
       let (frame, offset) = placed
       return NativeSwiftLaidOutComponent(
         componentID: frame.componentID,
         bounds: NativeSwiftComponentBounds(frame.frame.offsetBy(dx: -offset.dx, dy: -offset.dy)),
-        isHidden: frame.isHidden, animationSpecID: item.snapshot.animationSpecID,
-        animationSpec: item.snapshot.animationSpec)
+        isHidden: frame.isHidden, animationSpecID: item.layoutNode.animationSpecID,
+        animationSpec: item.layoutNode.animationSpec)
     }
-    let animated = session.animateLayout(components, timeSeconds: timeSeconds)
+    let animated = session.animateLayout(
+      components, timeSeconds: timeSeconds, frameNumber: frameNumber)
     let frames = laidOut.frames.indices.map { index in
       let shown = animated.bounds[index]
       // Unmoved frames are kept as laid out, rather than rounded through the animator's floats.
@@ -42,12 +68,24 @@ extension NativeLayoutEngine {
       return laidOut.frames[index].moved(to: CGRect(shown).offsetBy(dx: offset.dx, dy: offset.dy))
     }
     return NativeAnimatedFrameTree(
-      tree: NativeLayoutFrameTree(frames: frames), needsNextFrame: animated.needsNextFrame)
+      tree: NativeLayoutFrameTree(frames: frames), items: items,
+      hasPendingChange: animated.hasPendingChange,
+      hasRunningAnimation: animated.hasRunningAnimation)
+  }
+
+  /// The animated pass over a core snapshot tree, measuring through `measurer`.
+  func animatedFrameTree(
+    root: NativeSwiftNodeSnapshot, size: CGSize, measurer: any NativeLayoutContentMeasuring,
+    session: NativeSwiftDocumentSession, timeSeconds: TimeInterval, frameNumber: UInt64
+  ) -> NativeAnimatedFrameTree<NativeLayoutSnapshotItem> {
+    animatedFrameTree(
+      root: NativeLayoutSnapshotItem(snapshot: root, measurer: measurer), size: size,
+      session: session, timeSeconds: timeSeconds, frameNumber: frameNumber)
   }
 
   /// `root` and every item under it, parents before children.
-  private static func preorder(_ root: NativeLayoutSnapshotItem) -> [NativeLayoutSnapshotItem] {
-    var items: [NativeLayoutSnapshotItem] = []
+  private static func preorder<Item: NativeLayoutItem>(_ root: Item) -> [Item] {
+    var items: [Item] = []
     var pending = [root]
     while let item = pending.popLast() {
       items.append(item)

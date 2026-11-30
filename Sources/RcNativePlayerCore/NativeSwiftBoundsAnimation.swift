@@ -52,6 +52,21 @@ public struct NativeSwiftLaidOutComponent: Equatable, Sendable {
   }
 }
 
+/// What a frame's layout shows once the session's bounds animations are applied.
+public struct NativeSwiftAnimatedLayout: Equatable, Sendable {
+  /// The bounds to show, in the order the components were laid out.
+  public let bounds: [NativeSwiftComponentBounds]
+  /// Whether a layout change has yet to reach the screen: the next frame shows it, whatever its
+  /// document time.
+  public let hasPendingChange: Bool
+  /// Whether an animation is running, which only a later document time moves on; a host whose
+  /// clock is paused need not ask for frames for it.
+  public let hasRunningAnimation: Bool
+
+  /// Whether the next frame would show something else with nothing new written.
+  public var needsNextFrame: Bool { hasPendingChange || hasRunningAnimation }
+}
+
 /// The size and position animations one document session is playing, by component id.
 ///
 /// A layout change shows one frame late, as the reference lays out before updating variables, then
@@ -86,26 +101,46 @@ struct NativeSwiftBoundsAnimator {
     var motion: Motion?
   }
 
+  /// The tracks after the last frame laid out.
   private(set) var tracks: [Int: Track] = [:]
+  /// The tracks before it, which a repeat of that frame starts from again.
+  private var tracksBeforeFrame: [Int: Track] = [:]
+  /// The host's number for the last frame laid out.
+  private var frameNumber: UInt64?
+  /// Whether a layout change may start or retarget an animation: the reference's
+  /// `isAnimationEnabled`. A running animation plays to its end either way.
+  var animationsEnabled = true
 
-  /// Whether another frame would change what is shown: an animation is running, or a layout change
-  /// is waiting out its one-frame lag.
-  var needsNextFrame: Bool {
-    tracks.values.contains { $0.motion != nil || $0.laidOutBounds != $0.shownBounds }
+  /// Whether a layout change is waiting out its one-frame lag.
+  var hasPendingChange: Bool {
+    tracks.values.contains { $0.motion == nil && $0.laidOutBounds != $0.shownBounds }
   }
 
-  /// Advances every component to `timeSeconds` and returns the bounds to show, in order.
+  /// Whether an animation is running, which only a later document time moves on.
+  var hasRunningAnimation: Bool { tracks.values.contains { $0.motion != nil } }
+
+  /// Whether another frame would change what is shown.
+  var needsNextFrame: Bool { hasPendingChange || hasRunningAnimation }
+
+  /// Advances every component to frame `frameNumber` at `timeSeconds` and returns the bounds to
+  /// show, in order. A host lays one frame out again (a second layout pass, a refinement) under the
+  /// same number, and gets the result of that frame alone, as if laid out once with these inputs.
   /// Duplicate ids pass through as laid out; a component missing from the frame is forgotten.
   mutating func advance(
-    _ components: [NativeSwiftLaidOutComponent], timeSeconds: TimeInterval
+    _ components: [NativeSwiftLaidOutComponent], timeSeconds: TimeInterval, frameNumber: UInt64
   ) -> [NativeSwiftComponentBounds] {
+    if frameNumber != self.frameNumber {
+      tracksBeforeFrame = tracks
+      self.frameNumber = frameNumber
+    }
     var occurrences: [Int: Int] = [:]
     for component in components { occurrences[component.componentID, default: 0] += 1 }
     var advanced: [Int: Track] = [:]
     let shown = components.map { component -> NativeSwiftComponentBounds in
       guard occurrences[component.componentID] == 1 else { return component.bounds }
       let track = Self.nextTrack(
-        after: tracks[component.componentID], laidOut: component, timeSeconds: timeSeconds)
+        after: tracksBeforeFrame[component.componentID], laidOut: component,
+        timeSeconds: timeSeconds, animationsEnabled: animationsEnabled)
       advanced[component.componentID] = track
       return track.shownBounds
     }
@@ -116,7 +151,7 @@ struct NativeSwiftBoundsAnimator {
   /// One component's track after a frame that laid it out as `component` at `timeSeconds`.
   static func nextTrack(
     after previous: Track?, laidOut component: NativeSwiftLaidOutComponent,
-    timeSeconds: TimeInterval
+    timeSeconds: TimeInterval, animationsEnabled: Bool
   ) -> Track {
     let laidOut = component.bounds
     guard var track = previous else {
@@ -135,14 +170,14 @@ struct NativeSwiftBoundsAnimator {
       && component.animationSpecID != NativeSwiftAnimationSpec.disabledID
     if var motion = track.motion, animates {
       let progress = motion.progress(at: timeSeconds)
-      if target != motion.target {
+      if target != motion.target, animationsEnabled {
         // A retarget: from where the component is now, on the first animation's schedule.
         motion.origin = .interpolated(from: motion.origin, to: motion.target, progress: progress)
         motion.target = target
       }
       track.motion = progress < 1 ? motion : nil
-      track.shownBounds = .interpolated(from: motion.origin, to: target, progress: progress)
-    } else if target != track.shownBounds, animates {
+      track.shownBounds = .interpolated(from: motion.origin, to: motion.target, progress: progress)
+    } else if target != track.shownBounds, animates, animationsEnabled {
       let motion = Motion(
         origin: track.shownBounds, target: target, startSeconds: timeSeconds,
         spec: component.animationSpec ?? .default)

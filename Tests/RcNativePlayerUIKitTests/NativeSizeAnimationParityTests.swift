@@ -53,12 +53,56 @@ import Testing
     try expectMatchesOracle("density-mid-step100")
   }
 
+  @Test func turningAnimationsOffMidAnimationLetsItFinishAndTheNextChangeLandsAfterTheLag() throws {
+    try expectMatchesOracle(
+      "anim-off-mid-step100",
+      hostSteps: NativeSizeAnimationHostSteps(layoutAnimationsOffFromFrame: Self.hostChangeFrame))
+  }
+
+  @Test(arguments: ["width", "height", "row-shift", "width-disabled", "width-retarget"])
+  func withAnimationsOffEveryChangeLandsAfterTheLag(document: String) throws {
+    try expectMatchesOracle("\(document)-step100-contextAnimOff")
+  }
+
+  @Test func aNewDocumentMidAnimationStartsWithNoAnimation() throws {
+    try expectMatchesOracle(
+      "new-doc-mid-step100",
+      hostSteps: NativeSizeAnimationHostSteps(
+        documentSwap: (Self.hostChangeFrame, "new-doc-mid-next")))
+  }
+
+  @Test func reopeningTheDocumentMidAnimationStartsFromItsOwnValues() throws {
+    try expectMatchesOracle(
+      "reopen-mid-step100",
+      hostSteps: NativeSizeAnimationHostSteps(documentSwap: (Self.hostChangeFrame, "reopen-mid")))
+  }
+
+  @Test func layingEveryFrameOutTwiceDoesNotChangeTheAnimation() throws {
+    try expectMatchesOracle(
+      "width-step100", hostSteps: NativeSizeAnimationHostSteps(layoutPassesPerFrame: 2))
+  }
+
+  @Test func anUnrelatedFrameMidAnimationDoesNotRestartIt() throws {
+    try expectMatchesOracle(
+      "width-step100",
+      hostSteps: NativeSizeAnimationHostSteps(unrelatedFrameBefore: Self.unrelatedUpdateFrame))
+  }
+
+  /// The frame before which the reference runs of `anim-off-mid`, `new-doc-mid` and `reopen-mid`
+  /// change the host: the width animation started on frame 3 is then running.
+  private static let hostChangeFrame = 4
+  /// The unrelated frame comes at frame 4's time, inside the animation that started at frame 3's:
+  /// at the start time itself a restarted animation would look the same as the running one.
+  private static let unrelatedUpdateFrame = 5
+
   private func expectMatchesOracle(
-    _ oracleName: String, sourceLocation: SourceLocation = #_sourceLocation
+    _ oracleName: String,
+    hostSteps: NativeSizeAnimationHostSteps = NativeSizeAnimationHostSteps(),
+    sourceLocation: SourceLocation = #_sourceLocation
   ) throws {
     let oracle = try NativeSizeAnimationOracle.load(oracleName)
 
-    let laidOut = try playSizeAnimationOracle(oracle)
+    let laidOut = try playSizeAnimationOracle(oracle, hostSteps: hostSteps)
 
     #expect(
       sizeAnimationMismatches(expected: oracle.expectedBounds, actual: laidOut) == [],
