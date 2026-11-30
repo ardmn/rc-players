@@ -533,8 +533,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   {
     stateLock.lock()
     defer { stateLock.unlock() }
-    let values = try resolvedFloats(
-      timeSeconds: timeSeconds, wallClock: nil, measuredComponents: [:])
+    let values = try resolvedFloats(timeSeconds: timeSeconds, wallClock: nil, measuredComponents: [:])
     advanceParticles(values: values, timeSeconds: timeSeconds)
     return particleSystems[id]?.snapshot
   }
@@ -547,8 +546,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   {
     stateLock.lock()
     defer { stateLock.unlock() }
-    let values = try resolvedFloats(
-      timeSeconds: timeSeconds, wallClock: nil, measuredComponents: [:])
+    let values = try resolvedFloats(timeSeconds: timeSeconds, wallClock: nil, measuredComponents: [:])
     advanceParticles(values: values, timeSeconds: timeSeconds)
     return document.particleDefinitions.compactMap { particleSystems[$0.id]?.snapshot }
   }
@@ -570,9 +568,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   }
 
   /// Dispatches every legacy document-space click area containing the point, in wire order.
-  public func clickAreas(x: Float, y: Float, timeSeconds: TimeInterval) throws
-    -> [NativeSwiftEvent]?
-  {
+  public func clickAreas(x: Float, y: Float, timeSeconds: TimeInterval) throws -> [NativeSwiftEvent]? {
     stateLock.lock()
     defer { stateLock.unlock() }
     guard x.isFinite, y.isFinite, !document.clickAreas.isEmpty else { return nil }
@@ -735,8 +731,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
           switch sound {
           case .data(let data): events.append(.playSound(id: id, data: data))
           case .expression(let parameters):
-            if let data = NativeSwiftToneSynthesizer.synthesize(
-              parameters: parameters, values: values)
+            if let data = NativeSwiftToneSynthesizer.synthesize(parameters: parameters, values: values)
             {
               events.append(.playSound(id: id, data: data))
             }
@@ -811,8 +806,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   ) throws -> [Float]? {
     stateLock.lock()
     defer { stateLock.unlock() }
-    let values = try resolvedFloats(
-      timeSeconds: timeSeconds, wallClock: nil, measuredComponents: [:])
+    let values = try resolvedFloats(timeSeconds: timeSeconds, wallClock: nil, measuredComponents: [:])
     return floatList(id: id, staticFirst: !dynamic, values: values)
   }
 
@@ -827,8 +821,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
         NativeSwiftFloatExpression.resolve($0, values: values)
       }) {
         for update in document.floatListUpdates[id] ?? [] {
-          let index = nativeSwiftClampedInt(
-            NativeSwiftFloatExpression.resolve(update.index, values: values))
+          let index = nativeSwiftClampedInt(NativeSwiftFloatExpression.resolve(update.index, values: values))
           if result.indices.contains(index) {
             result[index] = NativeSwiftFloatExpression.resolve(update.value, values: values)
           }
@@ -839,15 +832,13 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
       // form when no literal DataListFloat with this id exists.
     }
     guard let list = document.dynamicFloatLists[id] else { return nil }
-    let length = nativeSwiftClampedInt(
-      NativeSwiftFloatExpression.resolve(list.lengthWord, values: values))
+    let length = nativeSwiftClampedInt(NativeSwiftFloatExpression.resolve(list.lengthWord, values: values))
     guard (0...NativeSwiftDocumentDecoder.maximumFloatListValues).contains(length) else {
       return nil
     }
     var result = Array(repeating: Float(0), count: length)
     for update in list.updates {
-      let index = nativeSwiftClampedInt(
-        NativeSwiftFloatExpression.resolve(update.index, values: values))
+      let index = nativeSwiftClampedInt(NativeSwiftFloatExpression.resolve(update.index, values: values))
       if result.indices.contains(index) {
         result[index] = NativeSwiftFloatExpression.resolve(update.value, values: values)
       }
@@ -861,8 +852,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   public func probeMatrix(id: Int, timeSeconds: TimeInterval) throws -> [Float]? {
     stateLock.lock()
     defer { stateLock.unlock() }
-    let values = try resolvedFloats(
-      timeSeconds: timeSeconds, wallClock: nil, measuredComponents: [:])
+    let values = try resolvedFloats(timeSeconds: timeSeconds, wallClock: nil, measuredComponents: [:])
     if let constant = document.matrixConstants[id] { return constant.values }
     return document.matrixExpressions[id].flatMap {
       NativeSwiftMatrixExpression.evaluate4x4($0, values: values)
@@ -1299,12 +1289,10 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
             ?? 0,
           transformOriginY: node.graphicsLayer[NativeSwiftGraphicsLayerAttribute.transformOriginY]
             ?? 0,
-          compositingStrategy: node.graphicsLayer[
-            NativeSwiftGraphicsLayerAttribute.compositingStrategy
-          ]
-          .map { value in
-            value.isFinite ? nativeSwiftClampedInt(value) : NativeSwiftCompositingStrategy.auto
-          } ?? NativeSwiftCompositingStrategy.auto),
+          compositingStrategy: node.graphicsLayer[NativeSwiftGraphicsLayerAttribute.compositingStrategy]
+            .map { value in
+              value.isFinite ? nativeSwiftClampedInt(value) : NativeSwiftCompositingStrategy.auto
+            } ?? NativeSwiftCompositingStrategy.auto),
       // Saturated like a padding: the Kotlin player rounds an offset half up (`roundHalfUpToInt`),
       // which reads NaN as 0 and holds an infinity at its bound.
       offsetX: node.offsetXWord.map {
@@ -1466,8 +1454,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     // A state layout's own index decides which of *its* branches is shown, and the branches are
     // usually wrapped in the same bare content node every other container uses.
     if let indexID = node.stateIndexID, !node.children.isEmpty {
-      let wrapper =
-        node.children.count == 1 && node.children[0].kind == .content
+      let wrapper = node.children.count == 1 && node.children[0].kind == .content
         ? node.children[0] : nil
       let branches = stateBranches(of: node)
       guard !branches.isEmpty else {
@@ -1623,16 +1610,14 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     switch attribute.type {
     case TimeType.fromNowSeconds, TimeType.fromNowMinutes, TimeType.fromNowHours:
       guard let now = wallClock?.epochMillis else { return nil }
-      let unit: Double =
-        attribute.type == TimeType.fromNowSeconds
+      let unit: Double = attribute.type == TimeType.fromNowSeconds
         ? 1 : attribute.type == TimeType.fromNowMinutes ? 60 : 3600
       return interval(since: now, unit: unit)
     case TimeType.fromArgumentSeconds, TimeType.fromArgumentMinutes, TimeType.fromArgumentHours:
       guard let argumentID = attribute.argumentIDs.first,
         let argument = long(argumentID) ?? wallClock?.epochMillis
       else { return nil }
-      let unit: Double =
-        attribute.type == TimeType.fromArgumentSeconds
+      let unit: Double = attribute.type == TimeType.fromArgumentSeconds
         ? 1 : attribute.type == TimeType.fromArgumentMinutes ? 60 : 3600
       return interval(since: argument, unit: unit)
     case TimeType.second: return Float(fields.second)
@@ -1959,9 +1944,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     }
     for operation in document.matrixVectorMath {
       guard let matrix = resolvedMatrix(operation.matrixID, values: result) else { continue }
-      let input = operation.inputWords.map {
-        NativeSwiftFloatExpression.resolve($0, values: result)
-      }
+      let input = operation.inputWords.map { NativeSwiftFloatExpression.resolve($0, values: result) }
       var output = [Float](repeating: 0, count: operation.outputIDs.count)
       if operation.type == NativeSwiftMatrixVectorMathType.multiply {
         for row in output.indices {
@@ -2015,8 +1998,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     }
     lastParticleFrameTime = timeSeconds
     for definition in document.particleDefinitions where particleSystems[definition.id] == nil {
-      particleSystems[definition.id] = NativeSwiftParticleSystemRuntime(
-        definition: definition, values: values)
+      particleSystems[definition.id] = NativeSwiftParticleSystemRuntime(definition: definition, values: values)
     }
     particleCompareFired = false
     // Loops and comparisons run in wire order, each seeing what the ones before it left.
@@ -2076,18 +2058,14 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
       case .lookup(let lookup):
         guard let ids = document.idLists[lookup.listID], !ids.isEmpty else { continue }
         let index = min(
-          max(
-            nativeSwiftClampedInt(NativeSwiftFloatExpression.resolve(lookup.index, values: values)),
-            0), ids.count - 1)
+          max(nativeSwiftClampedInt(NativeSwiftFloatExpression.resolve(lookup.index, values: values)), 0), ids.count - 1)
         texts[lookup.outputID] = texts[ids[index]] ?? ""
       case .transform(let transform):
         resolveTextTransform(transform, values: values)
       case .subtext(let subtext):
         let units = Array((texts[subtext.textID] ?? "").utf16)
         let start = min(
-          max(
-            nativeSwiftClampedInt(
-              NativeSwiftFloatExpression.resolve(subtext.start, values: values)), 0),
+          max(nativeSwiftClampedInt(NativeSwiftFloatExpression.resolve(subtext.start, values: values)), 0),
           units.count)
         let length = nativeSwiftClampedInt(
           NativeSwiftFloatExpression.resolve(subtext.length, values: values))
@@ -2104,19 +2082,15 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   private func resolveTextTransform(_ transform: ParsedTextTransform, values: [Int: Float]) {
     let source = texts[transform.textID] ?? ""
     let units = Array(source.utf16)
-    let start = max(
-      0, nativeSwiftClampedInt(NativeSwiftFloatExpression.resolve(transform.start, values: values)))
-    let requestedLength = nativeSwiftClampedInt(
-      NativeSwiftFloatExpression.resolve(transform.length, values: values))
+    let start = max(0, nativeSwiftClampedInt(NativeSwiftFloatExpression.resolve(transform.start, values: values)))
+    let requestedLength = nativeSwiftClampedInt(NativeSwiftFloatExpression.resolve(transform.length, values: values))
     let startOffset = min(start, units.count)
     let remaining = units.count - startOffset
     let length = requestedLength <= 0 ? remaining : min(requestedLength, remaining)
     let selected = String(decoding: units[startOffset..<(startOffset + length)], as: UTF16.self)
     switch transform.operation {
-    case NativeSwiftTextTransformOperation.lowercase:
-      texts[transform.outputID] = selected.lowercased()
-    case NativeSwiftTextTransformOperation.uppercase:
-      texts[transform.outputID] = selected.uppercased()
+    case NativeSwiftTextTransformOperation.lowercase: texts[transform.outputID] = selected.lowercased()
+    case NativeSwiftTextTransformOperation.uppercase: texts[transform.outputID] = selected.uppercased()
     case NativeSwiftTextTransformOperation.trim:
       texts[transform.outputID] = selected.trimmingCharacters(in: .whitespacesAndNewlines)
     case NativeSwiftTextTransformOperation.capitalizeWords:
@@ -2161,8 +2135,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
       if value & NativeSwiftVisibility.overrideGone == NativeSwiftVisibility.overrideGone {
         return NativeSwiftVisibility.gone
       }
-      if value & NativeSwiftVisibility.overrideInvisible == NativeSwiftVisibility.overrideInvisible
-      {
+      if value & NativeSwiftVisibility.overrideInvisible == NativeSwiftVisibility.overrideInvisible {
         return NativeSwiftVisibility.invisible
       }
       return NativeSwiftVisibility.gone
@@ -2185,15 +2158,10 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     switch type {
     case NativeSwiftColorAttributeType.hue:
       let sector: Float
-      if maximum == minimum {
-        sector = 0
-      } else if maximum == red {
-        sector = (green - blue) / delta
-      } else if maximum == green {
-        sector = (blue - red) / delta + 2
-      } else {
-        sector = (red - green) / delta + 4
-      }
+      if maximum == minimum { sector = 0 }
+      else if maximum == red { sector = (green - blue) / delta }
+      else if maximum == green { sector = (blue - red) / delta + 2 }
+      else { sector = (red - green) / delta + 4 }
       var hue = (sector * 60).truncatingRemainder(dividingBy: 360)
       if hue < 0 { hue += 360 }
       return hue / 360
@@ -2221,16 +2189,13 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     for expression in document.colorExpressions where !hostSetColors.contains(expression.outputID) {
       let mode = expression.modeAndAlpha & 0xff
       switch mode {
-      case NativeSwiftColorExpressionMode
-        .colorColorInterpolate...NativeSwiftColorExpressionMode.idIDInterpolate:
+      case NativeSwiftColorExpressionMode.colorColorInterpolate...NativeSwiftColorExpressionMode.idIDInterpolate:
         // The interpolation modes are two bits: `idColorInterpolate` marks the first colour an id,
         // `colorIDInterpolate` the second, and `idIDInterpolate` both.
         typealias Mode = NativeSwiftColorExpressionMode
-        let first =
-          mode & Mode.idColorInterpolate != 0
+        let first = mode & Mode.idColorInterpolate != 0
           ? result[expression.first] ?? 0 : UInt32(bitPattern: Int32(expression.first))
-        let second =
-          mode & Mode.colorIDInterpolate != 0
+        let second = mode & Mode.colorIDInterpolate != 0
           ? result[expression.second] ?? 0 : UInt32(bitPattern: Int32(expression.second))
         let tween = NativeSwiftFloatExpression.resolve(
           UInt32(bitPattern: Int32(expression.third)), values: values)
@@ -2241,7 +2206,8 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
           alpha = Float(expression.alphaField) / 255
         } else if mode == NativeSwiftColorExpressionMode.argb {
           alpha = Float(expression.alphaField) / 1024
-        } else {
+        }
+        else {
           alpha = NativeSwiftFloatExpression.resolve(
             0x7fc0_0000 | expression.alphaField, values: values)
         }
@@ -2272,15 +2238,10 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
       guard encoded.isFinite else { return value > 0 ? 255 : 0 }
       return UInt32((min(max(encoded, 0), 1) * 255).rounded())
     }
-    let alpha =
-      Float((first >> 24) & 0xff) + tween
-      * Float(Int((second >> 24) & 0xff) - Int((first >> 24) & 0xff))
-    let red =
-      channel(first, shift: 16) + tween * (channel(second, shift: 16) - channel(first, shift: 16))
-    let green =
-      channel(first, shift: 8) + tween * (channel(second, shift: 8) - channel(first, shift: 8))
-    let blue =
-      channel(first, shift: 0) + tween * (channel(second, shift: 0) - channel(first, shift: 0))
+    let alpha = Float((first >> 24) & 0xff) + tween * Float(Int((second >> 24) & 0xff) - Int((first >> 24) & 0xff))
+    let red = channel(first, shift: 16) + tween * (channel(second, shift: 16) - channel(first, shift: 16))
+    let green = channel(first, shift: 8) + tween * (channel(second, shift: 8) - channel(first, shift: 8))
+    let blue = channel(first, shift: 0) + tween * (channel(second, shift: 0) - channel(first, shift: 0))
     let clampedAlpha = min(max(alpha, 0), 255)
     return UInt32(clampedAlpha.isFinite ? clampedAlpha.rounded() : 0) << 24
       | encoded(red) << 16 | encoded(green) << 8 | encoded(blue)
@@ -2352,14 +2313,10 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
       let value = NativeSwiftFloatExpression.resolve(word, values: values)
       return value.isFinite ? value : 0
     }
-    let dimensionType =
-      type == NativeSwiftComponentValueType.width ? node.widthType : node.heightType
-    let dimensionWord =
-      type == NativeSwiftComponentValueType.width ? node.widthWord : node.heightWord
+    let dimensionType = type == NativeSwiftComponentValueType.width ? node.widthType : node.heightType
+    let dimensionWord = type == NativeSwiftComponentValueType.width ? node.widthWord : node.heightWord
     let dimensionValue = float(dimensionWord)
-    if dimensionType == NativeSwiftDimensionType.exact
-      || dimensionType == NativeSwiftDimensionType.exactDp
-    {
+    if dimensionType == NativeSwiftDimensionType.exact || dimensionType == NativeSwiftDimensionType.exactDp {
       return max(dimensionValue, 0)
     }
     if NativeSwiftDimensionType.isFill(dimensionType) {
@@ -2430,9 +2387,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
         type == NativeSwiftComponentValueType.width ? candidate.widthType : candidate.heightType
       let dimensionValue = float(
         type == NativeSwiftComponentValueType.width ? candidate.widthWord : candidate.heightWord)
-      if dimensionType == NativeSwiftDimensionType.exact
-        || dimensionType == NativeSwiftDimensionType.exactDp
-      {
+      if dimensionType == NativeSwiftDimensionType.exact || dimensionType == NativeSwiftDimensionType.exactDp {
         return max(dimensionValue, 0)
       }
       if !NativeSwiftDimensionType.isFill(dimensionType) {
@@ -2447,6 +2402,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     return available
   }
 
+
   /// Flattens a bare content wrapper into its parent for measurement.
   ///
   /// The padding test runs on resolved values, not on words: a wrapper whose padding is computed
@@ -2458,8 +2414,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
       NativeSwiftFloatExpression.resolve(word, values: values) == 0
     }
     return node.children.flatMap { child in
-      if child.kind == .content, child.widthType == NativeSwiftDimensionType.wrap,
-        child.heightType == NativeSwiftDimensionType.wrap,
+      if child.kind == .content, child.widthType == NativeSwiftDimensionType.wrap, child.heightType == NativeSwiftDimensionType.wrap,
         isZero(child.paddingWords.left), isZero(child.paddingWords.top),
         isZero(child.paddingWords.right), isZero(child.paddingWords.bottom)
       {
