@@ -42,14 +42,14 @@ class RcNativeSnapshotTextValuesTest {
         TextValueCase(literal(FINITE_SIZE), literal(BOLD_WEIGHT), FINITE_SIZE, BOLD_WEIGHT),
       )
 
-    for (case in cases) {
-      for ((kind, text) in textComponents(case.size, case.weight)) {
+    for (textValueCase in cases) {
+      for ((kind, text) in textComponents(textValueCase.size, textValueCase.weight)) {
         val command = textCommand(text)
 
         assertEquals(
-          case.expectedSize to case.expectedWeight,
+          textValueCase.expectedSize to textValueCase.expectedWeight,
           command.textSize to command.textWeight,
-          "$kind with $case",
+          "$kind with $textValueCase",
         )
       }
     }

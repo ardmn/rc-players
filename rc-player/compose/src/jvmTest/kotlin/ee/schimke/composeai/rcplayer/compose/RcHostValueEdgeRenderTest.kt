@@ -157,8 +157,9 @@ class RcHostValueEdgeRenderTest {
 
   private fun floatRuns(consumers: List<ConsumerDocument>, values: List<Float>) =
     consumers.flatMap { consumer ->
-      values.map { value ->
-        HostValueRun(consumer, "$value", HostValue(FLOAT_NAME, RcNamedValue.FloatValue(value)))
+      values.map { hostFloat ->
+        val hostValue = HostValue(FLOAT_NAME, RcNamedValue.FloatValue(hostFloat))
+        HostValueRun(consumer, "$hostFloat", hostValue)
       }
     }
 
@@ -549,11 +550,8 @@ class RcHostValueEdgeRenderTest {
     private val MULTIPLY =
       RcFloatExpressionEvaluator.operatorWord(RcFloatExpressionEvaluator.OFFSET + 3)
 
-    /** Past `Int.MAX_VALUE`, which `roundToPx` and `toInt` cannot hold. */
-    private const val PAST_INT = 3e9f
-
     /** The non-finite values, a negative zero, and a value past `Int`'s range. */
-    private val EDGE_FLOATS = NON_FINITE_FLOATS + listOf(-0f, PAST_INT)
+    private val EDGE_FLOATS = NON_FINITE_FLOATS + listOf(-0f, PAST_INT_FLOAT)
 
     /** Past the values the Swift fixtures are rendered with: far past any size, and below zero. */
     private val HUGE_AND_NEGATIVE_FLOATS = listOf(1e30f, -1e30f, -5f, Float.MAX_VALUE)
@@ -563,8 +561,13 @@ class RcHostValueEdgeRenderTest {
      * first it cannot, 2^20, 2^24 past which floats skip integers, up to past `Int`.
      */
     private val CONSTRAINT_LIMIT_FLOATS =
-      (listOf((1 shl 18) - 2, (1 shl 18) - 1, 1 shl 20, 1 shl 24).map { it.toFloat() } +
-          listOf(1e9f, PAST_INT))
+      (listOf(
+            (1 shl CONSTRAINTS_SIZE_BITS) - 2,
+            (1 shl CONSTRAINTS_SIZE_BITS) - 1,
+            1 shl (CONSTRAINTS_SIZE_BITS + 2),
+            1 shl FLOAT_SIGNIFICAND_BITS,
+          )
+          .map { it.toFloat() } + listOf(1e9f, PAST_INT_FLOAT))
         .let { sizes -> sizes + sizes.map { -it } }
 
     /** AndroidX `Limits.MAX_STRING_SIZE` (Limits.java:42), the longest string a document holds. */

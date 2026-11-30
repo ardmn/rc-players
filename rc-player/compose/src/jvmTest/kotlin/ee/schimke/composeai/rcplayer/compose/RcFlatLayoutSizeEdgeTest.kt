@@ -97,7 +97,7 @@ class RcFlatLayoutSizeEdgeTest {
   fun anExactWidthPastIntOrInfiniteTakesTheSpaceThereIs() {
     val expectedRedByWidth =
       mapOf(
-        PAST_INT_PX to SCENE_WIDTH,
+        PAST_INT_FLOAT to SCENE_WIDTH,
         Float.POSITIVE_INFINITY to SCENE_WIDTH,
         Float.NEGATIVE_INFINITY to 0,
       )
@@ -146,7 +146,7 @@ class RcFlatLayoutSizeEdgeTest {
    */
   @Test
   fun aRequiredMinimumWidthPastIntOrInfiniteTakesTheSpaceThereIs() {
-    for (minimum in listOf(PAST_INT_PX, Float.POSITIVE_INFINITY)) {
+    for (minimum in listOf(PAST_INT_FLOAT, Float.POSITIVE_INFINITY)) {
       val required =
         RcDimensionConstraintsModifier(
           RcDimensionConstraintsModifier.REQUIRED_HORIZONTAL,
@@ -275,14 +275,17 @@ class RcFlatLayoutSizeEdgeTest {
     const val UNSET = -1f
     const val NEGATIVE_MAXIMUM = -5f
 
-    /** Past `Int.MAX_VALUE` px, which `roundToPx` cannot return. */
-    const val PAST_INT_PX = 3e9f
-
     /**
      * 2^18 - 1, the first size a Compose `Constraints` cannot hold on either axis; 2^20; and 2^24,
      * past which a float skips integers.
      */
-    val SIZES_PAST_CONSTRAINTS = listOf((1 shl 18) - 1, 1 shl 20, 1 shl 24).map { it.toFloat() }
+    val SIZES_PAST_CONSTRAINTS =
+      listOf(
+          (1 shl CONSTRAINTS_SIZE_BITS) - 1,
+          1 shl (CONSTRAINTS_SIZE_BITS + 2),
+          1 shl FLOAT_SIGNIFICAND_BITS,
+        )
+        .map { it.toFloat() }
 
     fun literal(value: Float) = RcFloatWord.literal(value)
   }

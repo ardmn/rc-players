@@ -73,7 +73,7 @@ class RcMarqueeRenderTest {
         VelocityCase("host NaN", HOST_VELOCITY, sweeps = false),
       )
 
-    for (case in cases) {
+    for (velocityCase in cases) {
       runMarqueeTest {
         val hostValues =
           mutableStateMapOf<String, RcNamedValue>(
@@ -81,7 +81,7 @@ class RcMarqueeRenderTest {
           )
         setContent {
           RcComposePlayer(
-            marqueeDocument(case.velocity),
+            marqueeDocument(velocityCase.velocity),
             Modifier.fillMaxSize(),
             namedValues = hostValues,
           )
@@ -91,8 +91,8 @@ class RcMarqueeRenderTest {
         mainClock.advanceTimeBy(SCROLL_MILLIS)
         val later = probeColours()
 
-        assertEquals(RED, atRest.inside, case.label)
-        assertEquals(if (case.sweeps) BLUE else RED, later.inside, case.label)
+        assertEquals(RED, atRest.inside, velocityCase.label)
+        assertEquals(if (velocityCase.sweeps) BLUE else RED, later.inside, velocityCase.label)
       }
     }
   }

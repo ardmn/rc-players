@@ -23,6 +23,9 @@ internal const val LAYOUT_START: Int = 1
 /** AndroidX `RowLayout.TOP` (RowLayout.java:53); ColumnLayout and BoxLayout use the same. */
 internal const val LAYOUT_TOP: Int = 4
 
+/** `PaintBundle` reads a paint command's type from its tag's high half: `cmd >> 16` (java:496). */
+internal const val PAINT_TYPE_SHIFT: Int = 16
+
 /** `Shader.TileMode.CLAMP`'s ordinal, the tile mode a gradient's last word holds. */
 internal const val GRADIENT_TILE_CLAMP: Int = 0
 
@@ -34,6 +37,15 @@ internal const val ANDROID_DEFAULT_TEXT_SIZE_PX: Float = 12f
 
 /** The players' documented text-size cap: a glyph a million pixels tall is past any screen. */
 internal const val TEXT_SIZE_CAP_PX: Float = 1_000_000f
+
+/** The bits a Compose `Constraints` packs a size of either axis into when both are bounded. */
+internal const val CONSTRAINTS_SIZE_BITS: Int = 18
+
+/** A float's significand bits: past 2^24 it no longer holds every integer. */
+internal const val FLOAT_SIGNIFICAND_BITS: Int = 24
+
+/** Past `Int.MAX_VALUE`, which `roundToPx` and `toInt` cannot return. */
+internal const val PAST_INT_FLOAT: Float = 3e9f
 
 /** NaN and the infinities: the floats a host may write that no size or position allows. */
 internal val NON_FINITE_FLOATS: List<Float> =
@@ -78,7 +90,7 @@ internal fun linearGradientPaint(
   end: Pair<RcFloatWord, RcFloatWord>,
   leading: List<Int> = emptyList(),
 ): RcPaintData {
-  val tag = PAINT_GRADIENT or (PAINT_LINEAR_GRADIENT_TYPE shl 16)
+  val tag = PAINT_GRADIENT or (PAINT_LINEAR_GRADIENT_TYPE shl PAINT_TYPE_SHIFT)
   val points = listOf(start.first, start.second, end.first, end.second).map { it.bits }
   return RcPaintData(
     leading +

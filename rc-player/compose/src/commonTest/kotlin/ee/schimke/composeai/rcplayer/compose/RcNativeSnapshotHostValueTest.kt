@@ -54,9 +54,10 @@ class RcNativeSnapshotHostValueTest {
       hostValueSession(
         RcDrawBitmap(
           imageId = BITMAP_ID,
-          left = HOST,
+          left = literal(0f),
           top = literal(0f),
-          right = literal(SIDE),
+          // The right edge: at +inf the rect still has area, so only finiteness drops it.
+          right = HOST,
           bottom = literal(SIDE),
           contentDescriptionId = 0,
         ),
