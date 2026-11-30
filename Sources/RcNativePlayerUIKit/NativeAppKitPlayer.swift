@@ -437,7 +437,7 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
     // Density stays at the player's own 1.0 (points are dp); only the text multiplier moves.
     session.setHostDensity(1, fontScale: fontScale)
     // A Dictionary's order changes per process; when two names reach one variable (`count` and
-    // `USER:count`), name order keeps the winner fixed. O(n log n) in host values, once per capture.
+    // `USER:count`), name order keeps the winner fixed. O(n log n) in host values, per capture.
     for (name, namedValue) in namedValues.sorted(by: { $0.key < $1.key }) {  // lint-ok: cost
       _ = session.setNamedValue(namedValue.coreValue, for: name)
     }
@@ -2546,14 +2546,20 @@ final class NativeMacInputView: NSStackView, NSTextFieldDelegate, NSTextViewDele
     let submitLabel = text(NativeSwiftInput.submitLabel)
     send.title = submitLabel.isEmpty ? "Send" : submitLabel
     send.isHidden = !writable || text(NativeSwiftInput.submit).isEmpty
-    if !NativeRedrawEquality.same(field.stringValue, value) && field.currentEditor() == nil { field.stringValue = value }
-    if !NativeRedrawEquality.same(multiline.string, value) && !multiline.hasMarkedText() { multiline.string = value }
+    if !NativeRedrawEquality.same(field.stringValue, value) && field.currentEditor() == nil {
+      field.stringValue = value
+    }
+    if !NativeRedrawEquality.same(multiline.string, value) && !multiline.hasMarkedText() {
+      multiline.string = value
+    }
     let options = text(NativeSwiftInput.options).split(separator: "\n").map(String.init)
     if choice.itemTitles != options { choice.removeAllItems(); choice.addItems(withTitles: options) }
     choice.selectItem(withTitle: value)
     if writable && !NativeRedrawEquality.same(text(NativeSwiftInput.value), value) {
       DispatchQueue.main.async { [weak self] in
-        guard let self, self.writable, !NativeRedrawEquality.same(self.text(NativeSwiftInput.value), value) else { return }
+        guard let self, self.writable,
+          !NativeRedrawEquality.same(self.text(NativeSwiftInput.value), value)
+        else { return }
         _ = self.owner?.returnInput(value, componentID: self.componentID)
       }
     }

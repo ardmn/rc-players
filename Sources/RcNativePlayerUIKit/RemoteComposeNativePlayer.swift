@@ -881,9 +881,7 @@
         namedValueSeed?() ?? [], by: declarations, hostWriteCounts: hostWriteCounts)
       // A reopen that supersedes this open before it presents starts from the same values.
       let startingValues = Task {
-        let carriedAsWritten = await carried?.value ?? .none
-        let carried = declarations.map { carriedAsWritten.keyed(by: $0) } ?? carriedAsWritten
-        return carried.seeded(with: seed)
+        await (carried?.value ?? .none).reopened(keyedBy: declarations, seed: seed)
       }
       carriedNamedValues = startingValues
       // Reduce Motion stops the frames a visibility animation needs, so it lands at once instead.

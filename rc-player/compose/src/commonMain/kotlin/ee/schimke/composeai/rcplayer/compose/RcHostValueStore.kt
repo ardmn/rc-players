@@ -47,8 +47,11 @@ internal class RcHostValueStore(val valuesByDeclaredName: MutableMap<String, RcN
         }
       }
     }
-    valuesByDeclaredName.clear()
-    valuesByDeclaredName.putAll(from = reKeyed)
+    // Readers observe the map: an attach that re-keys nothing leaves it unwritten.
+    if (reKeyed != valuesByDeclaredName) {
+      valuesByDeclaredName.clear()
+      valuesByDeclaredName.putAll(from = reKeyed)
+    }
   }
 }
 

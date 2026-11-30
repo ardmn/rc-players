@@ -1727,7 +1727,8 @@ private constructor(
   public fun namedVariable(name: String): RcNamedVariable? = variableNames[resolveName(name)]
 
   /** [RcHostNames.resolve] over this document's declarations. */
-  private fun resolveName(name: String): String = RcHostNames.resolve(name, variableNames.keys)
+  private fun resolveName(name: String): String =
+    RcHostNames.resolve(name = name, declaredNames = variableNames.keys)
 
   public fun executeClick(block: RcClickActionBlock) {
     executeActions(

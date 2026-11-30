@@ -77,23 +77,62 @@ class RcHostValueStoreTest {
   }
 
   // The native backend's attach, which re-keys in name order: the later name's value wins.
+  // "count" sorts after "USER:count" by code units, so the bare name's value is kept.
   @Test
   fun attachKeepsTheLaterNamesValueWhenTwoStoredNamesReachOneVariable() {
+    val bareNameValue = RcNamedValue.Integer(value = 1)
     val store =
       RcHostValueStore(
         valuesByDeclaredName =
-          mutableMapOf(
-            COUNT to RcNamedValue.Integer(value = 1),
-            USER_COUNT to RcNamedValue.Text(value = TITLE),
-          ),
+          mutableMapOf(COUNT to bareNameValue, USER_COUNT to RcNamedValue.Integer(value = 2)),
       )
 
     store.attach(declaredTypes = mapOf(USER_COUNT to RcNamedVariable.INT_TYPE))
 
     assertEquals(
-      expected = mapOf<String, RcNamedValue>(USER_COUNT to RcNamedValue.Integer(value = 1)),
+      expected = mapOf<String, RcNamedValue>(USER_COUNT to bareNameValue),
       actual = store.valuesByDeclaredName,
     )
+  }
+
+  // The player observes the map, so an attach that re-keys nothing must not write it.
+  @Test
+  fun attachLeavesTheMapUnwrittenWhenNoStoredNameChanges() {
+    val observedValues = WriteCountingMap()
+    val store = RcHostValueStore(valuesByDeclaredName = observedValues)
+    store.attach(declaredTypes = mapOf(USER_COUNT to RcNamedVariable.INT_TYPE))
+    store.set(name = COUNT, value = RcNamedValue.Integer(value = 1))
+    val writesBeforeAttach = observedValues.writes
+
+    store.attach(declaredTypes = mapOf(USER_COUNT to RcNamedVariable.INT_TYPE))
+
+    assertEquals(expected = writesBeforeAttach, actual = observedValues.writes)
+  }
+
+  /** A map that counts the writes a reader of it would observe. */
+  private class WriteCountingMap : HashMap<String, RcNamedValue>() {
+    var writes = 0
+      private set
+
+    override fun put(key: String, value: RcNamedValue): RcNamedValue? {
+      writes++
+      return super.put(key, value)
+    }
+
+    override fun putAll(from: Map<out String, RcNamedValue>) {
+      writes++
+      super.putAll(from)
+    }
+
+    override fun remove(key: String): RcNamedValue? {
+      writes++
+      return super.remove(key)
+    }
+
+    override fun clear() {
+      writes++
+      super.clear()
+    }
   }
 
   // The iOS controller's `setFloatArray` contract: a non-finite value fails `RcFloatList.canHold`.

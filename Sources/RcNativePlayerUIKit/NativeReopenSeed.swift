@@ -70,6 +70,15 @@ struct NativeCarriedValues {
       takenHostWrites: keyedHostWrites)
   }
 
+  /// What a reopen over the same bytes starts from: these values, keyed by `declarations` once a
+  /// session has read them, merged with the host's `seed` (`seeded(with:)`).
+  func reopened(
+    keyedBy declarations: NativeSwiftNamedVariableDeclarations?,
+    seed: [(name: String, seedWrite: NativeHostValue)]
+  ) -> NativeCarriedValues {
+    (declarations.map { keyed(by: $0) } ?? self).seeded(with: seed)
+  }
+
   /// What a reopened session starts from: these values, then each `seed` entry the sessions so far
   /// did not take — a value set last, a clear dropping the carried one. Linear in both lists.
   func seeded(with seed: [(name: String, seedWrite: NativeHostValue)]) -> NativeCarriedValues {

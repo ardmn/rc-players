@@ -120,7 +120,7 @@ internal class DifferentialKotlinPlayer(documentBytes: ByteArray) {
   }
 
   /** The float array [name] holds; the document declares it as one, so any other type is a bug. */
-  private fun floatArrayOf(name: String): List<Float> =
+  private fun floatArrayNamed(name: String): List<Float> =
     when (val namedValue = state.namedValue(name)) {
       is RcNamedValue.FloatArrayValue -> namedValue.values
       else -> error("$name holds $namedValue, not a float array")
