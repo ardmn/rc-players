@@ -24,8 +24,9 @@ import Testing
       height: CGFloat(Float(laidOut.height)))
     let box = NativeSizeAnimatingText(laidOutContent: laidOut, shownContent: movedThroughFloats)
 
-    let clip = box.clip("MMMM", style: Self.style(), ascent: Self.textAscent, pointsPerTextUnit: 1)
-    { Self.wideWidth }
+    let clip = box.clip(
+      "MMMM", style: Self.style(), ascent: Self.textAscent, pointsPerDocumentUnit: 1
+    ) { Self.wideWidth }
 
     #expect(movedThroughFloats.width != laidOut.width, "the width does not survive a Float")
     #expect(clip == nil)
@@ -60,17 +61,18 @@ import Testing
     #expect(label == laidOut)
   }
 
-  /// AndroidX adds the ascent as `Math.round` of the negative ascent in text-size units
+  /// AndroidX adds the ascent as `Math.round` of the negative ascent in document units
   /// (AndroidPaintContext.java:647), so half a unit rounds towards the baseline: a run whose
   /// width plus that rounded ascent just fits stays one run, at any points per unit.
-  @Test func anAscentOfHalfATextUnitRoundsTowardsTheBaseline() {
-    let pointsPerTextUnit: CGFloat = 2
-    let ascentInTextUnits: CGFloat = 10.5
-    let roundedAscentInTextUnits: CGFloat = 10
+  @Test func anAscentOfHalfADocumentUnitRoundsTowardsTheBaseline() {
+    let pointsPerDocumentUnit: CGFloat = 2
+    let ascentInDocumentUnits: CGFloat = 10.5
+    let roundedAscentInDocumentUnits: CGFloat = 10
     let run = NativeTextRun(
       text: "MMMM", maximumLines: Self.severalLines,
-      ascent: ascentInTextUnits * pointsPerTextUnit, pointsPerTextUnit: pointsPerTextUnit)
-    let runWidth = Self.wideWidth - roundedAscentInTextUnits * pointsPerTextUnit
+      ascent: ascentInDocumentUnits * pointsPerDocumentUnit,
+      pointsPerDocumentUnit: pointsPerDocumentUnit)
+    let runWidth = Self.wideWidth - roundedAscentInDocumentUnits * pointsPerDocumentUnit
 
     let paintsAsOneRun = run.paintsAsOneRun(widerThan: Self.narrowWidth, laidOutIn: Self.wideWidth)
     { runWidth }
@@ -84,8 +86,9 @@ import Testing
     let box = change.box(padding: Self.padding)
 
     let label = box.aligned(box.laidOutContent, style: Self.style(alignment: .right))
-    let clip = box.clip("MMMM", style: Self.style(), ascent: Self.textAscent, pointsPerTextUnit: 1)
-    { Self.wideWidth }
+    let clip = box.clip(
+      "MMMM", style: Self.style(), ascent: Self.textAscent, pointsPerDocumentUnit: 1
+    ) { Self.wideWidth }
 
     #expect(label.maxX == box.shownContent.maxX)
     #expect(clip == box.shownContent)
@@ -99,8 +102,9 @@ import Testing
     let shown = CGRect(x: 0, y: 0, width: Self.wideWidth, height: Self.boxHeight / 2)
     let box = NativeSizeAnimatingText(laidOutContent: laidOut, shownContent: shown)
 
-    let clip = box.clip("MMMM", style: Self.style(), ascent: Self.textAscent, pointsPerTextUnit: 1)
-    { Self.wideWidth }
+    let clip = box.clip(
+      "MMMM", style: Self.style(), ascent: Self.textAscent, pointsPerDocumentUnit: 1
+    ) { Self.wideWidth }
 
     #expect(clip == shown)
   }
@@ -110,7 +114,7 @@ import Testing
   @Test(arguments: ["MMMM\nMMMM", "MMMM\tMMMM"])
   func aRunWithALineOrTabBreakIsNotPaintedAsOneRun(text: String) {
     let run = NativeTextRun(
-      text: text, maximumLines: 1, ascent: Self.textAscent, pointsPerTextUnit: 1)
+      text: text, maximumLines: 1, ascent: Self.textAscent, pointsPerDocumentUnit: 1)
     var measurements = 0
 
     let paintsAsOneRun = run.paintsAsOneRun(widerThan: Self.narrowWidth, laidOutIn: Self.wideWidth)
@@ -129,9 +133,10 @@ import Testing
   @Test func aRunWhoseWidthPlusAscentPassesTheBoxWrapsOnlyWhenAllowedSeveralLines() {
     let widthLeavingLessThanTheAscent = Self.wideWidth - Self.textAscent / 2
     let severalLines = NativeTextRun(
-      text: "MMMM", maximumLines: Self.severalLines, ascent: Self.textAscent, pointsPerTextUnit: 1)
+      text: "MMMM", maximumLines: Self.severalLines, ascent: Self.textAscent,
+      pointsPerDocumentUnit: 1)
     let oneLine = NativeTextRun(
-      text: "MMMM", maximumLines: 1, ascent: Self.textAscent, pointsPerTextUnit: 1)
+      text: "MMMM", maximumLines: 1, ascent: Self.textAscent, pointsPerDocumentUnit: 1)
 
     func paintsAsOneRun(_ run: NativeTextRun, widerThan shownWidth: CGFloat) -> Bool {
       run.paintsAsOneRun(widerThan: shownWidth, laidOutIn: Self.wideWidth) {
@@ -148,7 +153,8 @@ import Testing
   /// text laid out at no width stays one run.
   @Test func aRunLaidOutAtNoWidthIsPaintedAsOneRun() {
     let run = NativeTextRun(
-      text: "MMMM", maximumLines: Self.severalLines, ascent: Self.textAscent, pointsPerTextUnit: 1)
+      text: "MMMM", maximumLines: Self.severalLines, ascent: Self.textAscent,
+      pointsPerDocumentUnit: 1)
 
     let paintsAsOneRun = run.paintsAsOneRun(widerThan: Self.narrowWidth, laidOutIn: 0) {
       Self.wideWidth

@@ -2140,7 +2140,7 @@
         style: paintStyle)
       let clip = box.clip(
         text ?? "", style: paintStyle, ascent: font.ascender,
-        pointsPerTextUnit: configuredTextScales?.fontSize ?? 1
+        pointsPerDocumentUnit: documentScale
       ) {
         preferredSize(maximumWidth: .greatestFiniteMagnitude).width
       }

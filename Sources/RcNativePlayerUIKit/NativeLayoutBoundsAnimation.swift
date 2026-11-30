@@ -346,16 +346,16 @@ struct NativeSizeAnimatingText {
   ///
   /// - Parameters:
   ///   - ascent: the font's ascent in points, a positive distance.
-  ///   - pointsPerTextUnit: the points one unit of the document's text size takes.
+  ///   - pointsPerDocumentUnit: the points one document unit, the reference's canvas unit, takes.
   ///   - oneLineWidth: measures the width `text` takes on one line; called only when the
   ///     choice between one run and lines depends on it.
   func clip(
     _ text: String, style: NativeSizeAnimatingTextStyle, ascent: CGFloat,
-    pointsPerTextUnit: CGFloat, oneLineWidth: () -> CGFloat
+    pointsPerDocumentUnit: CGFloat, oneLineWidth: () -> CGFloat
   ) -> CGRect? {
     let run = NativeTextRun(
       text: text, maximumLines: style.maximumLines, ascent: ascent,
-      pointsPerTextUnit: pointsPerTextUnit)
+      pointsPerDocumentUnit: pointsPerDocumentUnit)
     let clips =
       isResizing
       && (style.overflow != NativeSwiftTextOverflow.visible
@@ -395,8 +395,8 @@ struct NativeTextRun {
   var maximumLines: Int
   /// The font's ascent in points, a positive distance.
   var ascent: CGFloat
-  /// The points one unit of the document's text size takes: the reference measures in those units.
-  var pointsPerTextUnit: CGFloat
+  /// The points one document unit takes: the reference measures text in those canvas units.
+  var pointsPerDocumentUnit: CGFloat
 
   /// Whether the reference paints the text as one run wider than `shownWidth`: no line or tab
   /// break, and one line allowed or its width plus ascent within `laidOutWidth`.
@@ -419,13 +419,13 @@ struct NativeTextRun {
     return !wraps && width > shownWidth
   }
 
-  /// The ascent as the reference reports it: `Math.round` of the negative ascent in text units
-  /// (AndroidPaintContext.java:647), so half a unit rounds towards the baseline.
+  /// The ascent as the reference reports it: `Math.round` of the negative ascent in document
+  /// units (AndroidPaintContext.java:647), so half a unit rounds towards the baseline.
   private var roundedAscent: CGFloat {
-    guard pointsPerTextUnit > 0 else { return ascent }
+    guard pointsPerDocumentUnit > 0 else { return ascent }
 
-    let negativeAscentInTextUnits = -ascent / pointsPerTextUnit
-    return -(negativeAscentInTextUnits + 0.5).rounded(.down) * pointsPerTextUnit
+    let negativeAscentInDocumentUnits = -ascent / pointsPerDocumentUnit
+    return -(negativeAscentInDocumentUnits + 0.5).rounded(.down) * pointsPerDocumentUnit
   }
 }
 
