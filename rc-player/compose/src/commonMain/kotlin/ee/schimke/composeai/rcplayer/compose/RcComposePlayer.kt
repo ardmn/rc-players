@@ -1276,12 +1276,10 @@ internal fun RcComposePlayerResolved(
           viewportHeight = size.height,
           behavior = state.rootContentBehavior,
         )
-      withTransform(
-        {
-          translate(rootTransform.translateX, rootTransform.translateY)
-          scale(rootTransform.scaleX, rootTransform.scaleY, Offset.Zero)
-        },
-      ) {
+      withTransform({
+        translate(rootTransform.translateX, rootTransform.translateY)
+        scale(rootTransform.scaleX, rootTransform.scaleY, Offset.Zero)
+      }) {
         state.beginFrame(
           animationClock?.seconds() ?: (frameNanos / 1_000_000_000f),
           frameEpochMillis[0],
@@ -6977,12 +6975,10 @@ private fun DrawScope.drawBitmap(
   val width = state.resolve(operation.right) - left
   val height = state.resolve(operation.bottom) - top
   if (width == 0f || height == 0f) return
-  withTransform(
-    {
-      translate(left, top)
-      scale(width / image.width, height / image.height, Offset.Zero)
-    },
-  ) {
+  withTransform({
+    translate(left, top)
+    scale(width / image.width, height / image.height, Offset.Zero)
+  }) {
     // The rect overload: it is the one that takes a sampling quality.
     drawImage(
       image = image,
