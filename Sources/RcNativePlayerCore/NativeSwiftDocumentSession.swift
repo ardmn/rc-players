@@ -105,6 +105,8 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   private var staticSnapshotCache: StaticSnapshotCache?
   /// The custom visibility animations playing, by component.
   private var visibilityTracker = NativeSwiftVisibilityTracker()
+  /// The size and position animations playing, by component.
+  private var boundsAnimator = NativeSwiftBoundsAnimator()
 
   private init(document: ParsedDocument) {
     self.document = document
@@ -254,6 +256,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     firstPaintSeconds = other.firstPaintSeconds
     staticSnapshotCache = other.staticSnapshotCache
     visibilityTracker = other.visibilityTracker
+    boundsAnimator = other.boundsAnimator
   }
 
   /// A session with this one's state, sharing nothing mutable.
@@ -323,6 +326,18 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     guard visibilityTracker.animationsEnabled != enabled else { return }
     visibilityTracker.animationsEnabled = enabled
     staticSnapshotCache = nil
+  }
+
+  /// The bounds to show for a frame the host laid out from the snapshot it resolved at
+  /// `timeSeconds`, in `components`' order: each change animates over its component's
+  /// `AnimationSpec`, one frame after layout first sees it; see `NativeSwiftBoundsAnimator`.
+  public func animateLayout(
+    _ components: [NativeSwiftLaidOutComponent], timeSeconds: TimeInterval
+  ) -> (bounds: [NativeSwiftComponentBounds], needsNextFrame: Bool) {
+    stateLock.lock()
+    defer { stateLock.unlock() }
+    let bounds = boundsAnimator.advance(components, timeSeconds: timeSeconds)
+    return (bounds, boundsAnimator.needsNextFrame)
   }
 
   /// The theme the host is showing: `NativeSwiftTheme.dark`, `.light` or `.unspecified`.

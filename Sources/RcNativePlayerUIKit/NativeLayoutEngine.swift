@@ -338,9 +338,14 @@ struct NativeLayoutEngine {
   }
 
   private func offsetFrame(_ node: NativeLayoutNode, _ frame: CGRect) -> CGRect {
-    frame.offsetBy(
-      dx: node.offset.x * context.documentScale,
-      dy: node.offset.y * context.documentScale)
+    let offset = placementOffset(of: node)
+    return frame.offsetBy(dx: offset.dx, dy: offset.dy)
+  }
+
+  /// How far `node`'s offset modifier moves it from where its container placed it.
+  func placementOffset(of node: NativeLayoutNode) -> CGVector {
+    CGVector(
+      dx: node.offset.x * context.documentScale, dy: node.offset.y * context.documentScale)
   }
 
   private func alignedFrame(size: CGSize, in rect: CGRect, container: NativeLayoutNode) -> CGRect {

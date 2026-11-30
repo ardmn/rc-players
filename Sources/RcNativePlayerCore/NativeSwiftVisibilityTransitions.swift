@@ -266,7 +266,7 @@ struct NativeSwiftVisibilityTracker {
       let from = track.target
       track.target = visibility
       track.timeline = nil
-      if animationsEnabled, specID != 0, let spec,
+      if animationsEnabled, specID != NativeSwiftAnimationSpec.disabledID, let spec,
         NativeSwiftVisibilityTimeline.isTransition(from: from, to: visibility)
       {
         let timeline = NativeSwiftVisibilityTimeline(spec: spec, from: from, to: visibility)
