@@ -142,10 +142,8 @@ internal fun RcScrollModifier.variableIds(): Set<Int> =
   setOfNotNull(position.referencedId, max.referencedId, notchMax.referencedId)
 
 /**
- * Which of [ids] this operation's encoding could name: the 2-, 3- and 4-byte big-endian value at
- * every offset, and the id every 4-byte NaN box carries. Wider than the ids it really reads, which
- * only makes its callers more cautious; null when the operation does not encode. A text's bytes
- * name nothing, so a text names only its own id.
+ * Which of [ids] any 2-, 3- or 4-byte window or NaN box of this operation's encoding names (wider
+ * than its reads, so callers stay cautious); null when it does not encode.
  */
 private fun RcOperation.mentionedAmong(ids: Set<Int>): Set<Int>? {
   if (this is RcTextData) return if (id in ids) setOf(id) else emptySet()
