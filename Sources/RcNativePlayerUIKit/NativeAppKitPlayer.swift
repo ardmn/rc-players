@@ -1505,6 +1505,8 @@ private struct MacInsets: Equatable {
 }
 
 private final class NativeMacDocumentView: NSView, NativeMacDocumentFrames {
+  /// This view's layout density: AppKit points are the document's dp.
+  private static let layoutDensityScale: CGFloat = 1
   private(set) var inputConfiguration: NativeSwiftInputConfiguration
   func returnInput(_ value: String, componentID: Int) -> Bool {
     guard inputConfiguration.editable,
@@ -1525,8 +1527,9 @@ private final class NativeMacDocumentView: NSView, NativeMacDocumentFrames {
   /// How long the document has been on screen, which a marquee's component reads during layout.
   var marqueeElapsedSeconds: TimeInterval { snapshot.marqueeElapsedSeconds }
 
-  /// A marquee started or stopped overflowing, or the size animations their frames. Re-decided
-  /// after the layout pass that noticed, so the frame driver is not rebuilt from inside it.
+  /// A marquee started or stopped overflowing, or the size animations started or stopped needing
+  /// frames. Re-decided after the layout pass that noticed, so the frame driver is not rebuilt
+  /// from inside it.
   func frameDemandChanged() {
     DispatchQueue.main.async { [weak self] in self?.updateFrameDriver() }
   }
@@ -2016,7 +2019,7 @@ private final class NativeMacDocumentView: NSView, NativeMacDocumentFrames {
     super.layout()
     component.frame = bounds
     component.layoutAnimations = layoutAnimations
-    layoutAnimations?.hostLaidOutRoot(size: bounds.size, densityScale: 1)
+    layoutAnimations?.hostLaidOutRoot(size: bounds.size, densityScale: Self.layoutDensityScale)
     // A measured size or a scroll's extents exist only once the subtree is arranged in this pass.
     if !snapshot.boundComponents.isEmpty { component.layoutSubtreeIfNeeded() }
     refineBoundGeometry()

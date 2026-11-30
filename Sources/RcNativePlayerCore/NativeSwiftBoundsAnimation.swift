@@ -176,7 +176,7 @@ public struct NativeSwiftBoundsAnimator: Sendable {
   /// The components laid out in the last or current frame that a later frame moves, with the frame
   /// that laid them out.
   private var movingComponentFrames: [Int: UInt64] = [:]
-  /// The layout item that placed each component in the current frame, to find ids that two
+  /// The host view that showed each component in the current frame, to find ids that two
   /// components share.
   private var placingOwners: [Int: ObjectIdentifier] = [:]
   /// Components shown at their laid-out bounds at once in the current frame (first laid out, shown
@@ -236,9 +236,9 @@ public struct NativeSwiftBoundsAnimator: Sendable {
     componentsShownAtOnce.contains(componentID)
   }
 
-  /// The bounds to show for `component` in the current frame. `owner` is the layout item that
-  /// placed it, in a container that `isShownAtOnce` or not; laying the same frame out again
-  /// recomputes from the state before the frame.
+  /// The bounds to show for `component` in the current frame. `owner` identifies the host view
+  /// that shows it (two views with one id cannot be animated apart); laying the same frame out
+  /// again recomputes from the state before the frame.
   public mutating func layOut(
     _ component: NativeSwiftLaidOutComponent, placedBy owner: ObjectIdentifier,
     inContainerShownAtOnce containerShownAtOnce: Bool = false
