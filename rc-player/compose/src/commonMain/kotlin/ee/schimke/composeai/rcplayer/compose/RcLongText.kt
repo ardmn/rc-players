@@ -14,6 +14,8 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.AlignmentLine
 import androidx.compose.ui.layout.FirstBaseline
 import androidx.compose.ui.layout.IntrinsicMeasurable
 import androidx.compose.ui.layout.IntrinsicMeasureScope
@@ -39,12 +41,10 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.isSpecified
 import kotlin.math.ceil
+import kotlin.math.roundToInt
 
-// AndroidX counterpart: none. AndroidX lays the whole text out (a multi-line `CoreText` in a
-// `StaticLayout`, AndroidPaintContext.java:701; the embedded Compose player in a `BasicText`) and
-// hangs for over 120 s on a 1 MB word. Skia breaks a word longer than a line in quadratic time
-// (TextWrapper::lookAhead walks to the word's end on every line; fixed upstream in Skia f49060a27f,
-// not yet in skiko), so a long text is laid out here only as far as it can be seen.
+// Our own code: AndroidX lays the whole text out and hangs on a 1 MB word. Skia breaks a long word
+// in quadratic time (fixed in Skia f49060a27f, not yet in skiko: CMP-11202).
 
 /** A layout of a text, of which the lines in [shownLines] are on screen. */
 internal class RcShownTextLayout(val layout: TextLayoutResult, val shownLines: IntRange)
@@ -134,7 +134,14 @@ internal fun RcBasicText(
     remember(text, chunks) {
       {
         Spacer(
-          Modifier.semantics { this.text = AnnotatedString(text) }.drawBehind { chunks.draw(this) },
+          Modifier.layout { measurable, constraints ->
+              val placeable = measurable.measure(constraints)
+              layout(placeable.width, chunks.height, chunks.baselines()) { placeable.place(0, 0) }
+            }
+            .semantics { this.text = AnnotatedString(text) }
+            // Its own layer: a sibling's redraw replays the runs instead of drawing each again.
+            .graphicsLayer()
+            .drawBehind { chunks.draw(this) },
         )
       }
     }
@@ -163,7 +170,13 @@ internal fun RcBasicText(
         subcompose(slotId = RcTextSlot.CHUNKS, content = chunkedContent)
           .single()
           .measure(Constraints.fixedWidth(constraints.maxWidth))
-      layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+      layout(
+        placeable.width,
+        placeable.height,
+        mapOf(FirstBaseline to placeable[FirstBaseline], LastBaseline to placeable[LastBaseline]),
+      ) {
+        placeable.place(0, 0)
+      }
     } else {
       val shown = prefixes.at(constraints)
       val placeable =
@@ -323,6 +336,9 @@ private class RcTextChunk(
       if (isLast) layout.getLineBottom(shown.shownLines.last)
       else layout.getLineTop(shown.shownLines.last + 1)
 
+  /** Where [line] of this run's layout has its baseline in the whole text, px. */
+  fun baseline(line: Int): Float = top - firstTop + layout.getLineBaseline(line)
+
   /**
    * Draws the shown lines; ink past the text's first or last line is drawn as the whole draws it.
    */
@@ -337,8 +353,8 @@ private class RcTextChunk(
 }
 
 /**
- * The whole text cut into [RcTextChunk]s at one width, kept until the width or the fonts change. A
- * text whose lines all end at a line break is null: Skia lays it out in linear time whole.
+ * The whole text cut into [RcTextChunk]s at one width, kept until the width or the fonts change;
+ * null for a text that never wraps, which Skia lays out whole in linear time.
  */
 private class RcTextChunks(
   private val text: String,
@@ -347,7 +363,7 @@ private class RcTextChunks(
   private val chunkLength: Int,
 ) {
   private var lastWidth: IntRange? = null
-  private var lastChunks: List<RcTextChunk>? = null
+  private var lastChunks: RcChunkedText? = null
   private var shownChunks by mutableStateOf<List<RcTextChunk>>(emptyList())
 
   /** The height the shown chunks take within their constraints, px. */
@@ -356,7 +372,7 @@ private class RcTextChunks(
   fun at(constraints: Constraints): List<RcTextChunk>? {
     val width = constraints.minWidth..constraints.maxWidth
     val fontsChanged =
-      lastChunks?.firstOrNull()?.shown?.layout?.multiParagraph?.intrinsics?.hasStaleResolvedFonts ==
+      lastChunks?.runs?.first()?.shown?.layout?.multiParagraph?.intrinsics?.hasStaleResolvedFonts ==
         true
     if (width != lastWidth || fontsChanged) {
       lastWidth = width
@@ -369,7 +385,17 @@ private class RcTextChunks(
           chunkLength = chunkLength,
         )
     }
-    return lastChunks?.also { shownChunks = it }
+    return lastChunks?.takeIf { it.wraps }?.runs?.also { shownChunks = it }
+  }
+
+  /** The first run's first baseline and the last run's last, px from the first run's top. */
+  fun baselines(): Map<AlignmentLine, Int> {
+    val first = shownChunks.firstOrNull() ?: return emptyMap()
+    val last = shownChunks.last()
+    return mapOf(
+      FirstBaseline to first.baseline(first.shown.shownLines.first).roundToInt(),
+      LastBaseline to last.baseline(last.shown.shownLines.last).roundToInt(),
+    )
   }
 
   fun draw(scope: DrawScope) = shownChunks.forEach { it.draw(scope) }
@@ -377,9 +403,9 @@ private class RcTextChunks(
 
 /**
  * [text] at [width] in runs of whole lines, each laid out from at most [chunkLength] chars past its
- * first line, and from [RC_CONTEXT_LINES] lines before it; null when no line wraps. Each run drops
- * its last [RC_UNSETTLED_PREFIX_LINES] lines, which the chars after it may break otherwise, so the
- * whole costs O(text length x [chunkLength] / chars per line).
+ * first line, and from [RC_CONTEXT_LINES] lines before it. Each run drops its last
+ * [RC_UNSETTLED_PREFIX_LINES] lines, which the chars after it may break otherwise, so the whole
+ * costs O(text length x [chunkLength] / chars per line).
  */
 private fun rcTextChunks(
   text: String,
@@ -387,7 +413,7 @@ private fun rcTextChunks(
   width: IntRange,
   textMeasurer: TextMeasurer,
   chunkLength: Int,
-): List<RcTextChunk>? {
+): RcChunkedText {
   val chunks = mutableListOf<RcTextChunk>()
   var wraps = false
   var lineStarts = listOf(0)
@@ -420,8 +446,11 @@ private fun rcTextChunks(
     lineStarts = (firstShown..endShown).map { laidOut.start + layout.getLineStart(it) }
     length = chunkLength
   }
-  return if (wraps) chunks else null
+  return RcChunkedText(runs = chunks, wraps = wraps)
 }
+
+/** A text's runs of lines, and whether any line wraps: a text that never wraps is shown whole. */
+private class RcChunkedText(val runs: List<RcTextChunk>, val wraps: Boolean)
 
 /** A run's layout, from [start] in the whole text, whose line [firstShownLine] starts the run. */
 private class RcContextLayout(val layout: TextLayoutResult, val start: Int, val firstShownLine: Int)

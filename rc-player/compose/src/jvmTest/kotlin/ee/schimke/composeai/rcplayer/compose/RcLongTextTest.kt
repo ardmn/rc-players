@@ -24,6 +24,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.layout.FirstBaseline
+import androidx.compose.ui.layout.LastBaseline
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -43,6 +46,7 @@ import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.measureTime
 import org.jetbrains.skia.Bitmap
@@ -324,6 +328,61 @@ class RcLongTextTest {
     }
 
     assertTrue(slow.isEmpty(), slow.joinToString("\n"))
+  }
+
+  /**
+   * A text whose every line shows, laid out in runs, takes the whole text's height and baselines,
+   * so a scroll or a column places it as [BasicText].
+   */
+  @Test
+  fun aTextThatShowsEveryLineTakesTheWholeTextsHeightAndBaselines() {
+    for ((name, style) in listOf(STYLES.first(), STYLES.last())) {
+      for (unit in listOf("x", "word ")) {
+        val text = unit.repeat(STACKED_RUN_TEXT_CHARS / unit.length)
+
+        val reference = measuredUnbounded { modifier ->
+          BasicText(text = text, modifier = modifier, style = style)
+        }
+        val inRuns = measuredUnbounded { modifier ->
+          RcBasicText(
+            text = text,
+            modifier = modifier,
+            onTextLayout = {},
+            style = style,
+            overflow = TextOverflow.Clip,
+            maxLines = Int.MAX_VALUE,
+            textMeasurer = rememberTextMeasurer(),
+            longTextLength = 0,
+            chunkLength = TEST_CHUNK_LENGTH,
+          )
+        }
+
+        assertEquals(reference, inRuns, "$name, ${unit.trim()}")
+      }
+    }
+  }
+
+  /** A text's height and first and last baselines, px, below an unbounded height. */
+  private data class TextBox(val height: Int, val firstBaseline: Int, val lastBaseline: Int)
+
+  private fun measuredUnbounded(content: @Composable (Modifier) -> Unit): TextBox {
+    var measured: TextBox? = null
+    render(width = PREFIX_BOX_WIDTH, height = SMALL_BOX) {
+      Layout(content = { content(Modifier) }) { measurables, constraints ->
+        val placeable =
+          measurables
+            .single()
+            .measure(constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity))
+        measured =
+          TextBox(
+            height = placeable.height,
+            firstBaseline = placeable[FirstBaseline],
+            lastBaseline = placeable[LastBaseline],
+          )
+        layout(width = constraints.maxWidth, height = constraints.maxHeight) {}
+      }
+    }
+    return checkNotNull(measured)
   }
 
   /** One text shown whole: below an unbounded height, or [visibleOverflow] past a short box. */
@@ -740,7 +799,7 @@ class RcLongTextTest {
     val EVERY_LINE_FRAME_BUDGET = 5.seconds
 
     /** A megabyte word in a box, below an unbounded height and past its box, each with a budget. */
-    val MEGABYTE_CASES: List<Triple<String, kotlin.time.Duration, @Composable () -> Unit>> =
+    val MEGABYTE_CASES: List<Triple<String, Duration, @Composable () -> Unit>> =
       listOf("x", "\u0628", "\u05d0").flatMap { unit ->
         val text = megabyteOf(unit)
         @Composable

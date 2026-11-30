@@ -5080,7 +5080,8 @@ private fun Modifier.reportComponentCoordinates(
  * Reports a text component's layout and content box to a host listener, each time it is placed;
  * nothing when there is none. Only from placement, which follows every re-layout of a text that is
  * shown, so a report always describes where the text is. A text its collapsible parent dropped is
- * not placed, and reports nothing, however often it re-lays out.
+ * not placed, and reports nothing, however often it re-lays out. A long text laid out in runs of
+ * lines reports its first run.
  */
 private fun Modifier.reportTextLayout(
   componentId: Int?,
