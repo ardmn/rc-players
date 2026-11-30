@@ -2151,7 +2151,12 @@ private final class NativeMacDocumentView: NSView, NativeMacDocumentFrames {
         fallbackFrameTimer?.invalidate()
         fallbackFrameTimer = nil
         if displayLinkDriver == nil {
-          displayLinkDriver = NativeMacDisplayLinkDriver(view: self, owner: self)
+          displayLinkDriver = NativeMacDisplayLinkDriver(view: self) { [weak self] timestamp in
+            guard let self else { return false }
+
+            self.displayLinkDidFire(targetTimestamp: timestamp)
+            return true
+          }
         }
       } else {
         displayLinkDriver = nil
@@ -2267,37 +2272,6 @@ private final class NativeMacDocumentView: NSView, NativeMacDocumentFrames {
 
   private static var now: TimeInterval { ProcessInfo.processInfo.systemUptime }
 
-}
-
-/// The display link's target. Main-actor isolated: it is created by the document view and its link
-/// is scheduled on the main run loop, so every callback lands where the view's state lives.
-@available(macOS 14.0, *)
-@MainActor
-private final class NativeMacDisplayLinkDriver: NSObject {
-  private weak var owner: NativeMacDocumentView?
-  private var link: CADisplayLink!
-
-  init(view: NSView, owner: NativeMacDocumentView) {
-    self.owner = owner
-    super.init()
-    link = view.displayLink(target: self, selector: #selector(fire(_:)))
-    link.add(to: .main, forMode: .common)
-  }
-
-  func invalidate() {
-    link?.invalidate()
-    link = nil
-  }
-
-  @objc private func fire(_ link: CADisplayLink) {
-    // The link retains this target, not the view. A view released without stopping it (off the
-    // main thread, where its `deinit` cannot) is noticed here, and the link stops itself.
-    guard let owner else {
-      invalidate()
-      return
-    }
-    owner.displayLinkDidFire(targetTimestamp: link.targetTimestamp)
-  }
 }
 
 private typealias NativeMacNode = NativeSwiftNodeSnapshot

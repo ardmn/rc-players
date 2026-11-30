@@ -197,3 +197,52 @@ struct NativeAnimationTimeline: Equatable, Sendable {
     }
   }
 #endif
+
+#if canImport(UIKit)
+  import UIKit
+
+  /// The UIKit player's display-link target. `onFrame` returns false once its player is gone, and
+  /// the link then stops itself: the link retains this target, not the player.
+  @MainActor
+  final class NativeDisplayLinkTarget: NSObject {
+    weak var displayLink: CADisplayLink?
+    private let onFrame: @MainActor () -> Bool
+
+    init(onFrame: @escaping @MainActor () -> Bool) {
+      self.onFrame = onFrame
+    }
+
+    @objc func fire() {
+      if !onFrame() { displayLink?.invalidate() }
+    }
+  }
+#endif
+
+#if canImport(AppKit) && !targetEnvironment(macCatalyst)
+  /// The AppKit document view's display link, scheduled on the main run loop. `onFrame` gets the
+  /// target timestamp and returns false once its view is gone, which stops the link: the link
+  /// retains this driver, not the view, and a view released off the main thread cannot stop it.
+  @available(macOS 14.0, *)
+  @MainActor
+  final class NativeMacDisplayLinkDriver: NSObject {
+    private let onFrame: @MainActor (_ targetTimestamp: TimeInterval) -> Bool
+    private var link: CADisplayLink?
+
+    init(view: NSView, onFrame: @escaping @MainActor (_ targetTimestamp: TimeInterval) -> Bool) {
+      self.onFrame = onFrame
+      super.init()
+      let link = view.displayLink(target: self, selector: #selector(fire(_:)))
+      link.add(to: .main, forMode: .common)
+      self.link = link
+    }
+
+    func invalidate() {
+      link?.invalidate()
+      link = nil
+    }
+
+    @objc private func fire(_ link: CADisplayLink) {
+      if !onFrame(link.targetTimestamp) { invalidate() }
+    }
+  }
+#endif

@@ -8,24 +8,6 @@
   #endif
   import UIKit
 
-  @MainActor
-  private final class NativeDisplayLinkTarget: NSObject {
-    weak var owner: RemoteComposeNativePlayerView?
-    weak var displayLink: CADisplayLink?
-
-    init(owner: RemoteComposeNativePlayerView) {
-      self.owner = owner
-    }
-
-    @objc func fire() {
-      guard let owner else {
-        displayLink?.invalidate()
-        return
-      }
-      owner.displayLinkDidFire()
-    }
-  }
-
   extension RemoteComposeNativePlayerBackground {
     /// The background a player has when the host does not choose one: `.opaque` on iOS, and
     /// `.transparent` on visionOS, where an opaque system background paints over the window's
@@ -592,7 +574,12 @@
     var reducesMotion: @MainActor () -> Bool = NativeLayoutAnimations.systemReducesMotion {
       didSet { reduceMotionStatusDidChange() }
     }
-    private lazy var displayLinkTarget = NativeDisplayLinkTarget(owner: self)
+    private lazy var displayLinkTarget = NativeDisplayLinkTarget { [weak self] in
+      guard let self else { return false }
+
+      self.displayLinkDidFire()
+      return true
+    }
     private var delayedWakeTask: Task<Void, Never>?
     private var wakeCountdown = NativeWakeCountdown()
     private var resourceCache: NativeImageCache
