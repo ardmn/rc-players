@@ -26,6 +26,31 @@ import Testing
   /// Layout passes past which a label that keeps laying its runs out again never settles.
   static let passCap = 6
 
+  /// How a label's layout settled: the passes it ran and the exact sizes it heard of.
+  struct SettledLayout {
+    var passes = 0
+    var settles = 0
+  }
+
+  /// Measures `label` at each of `widths` per layout pass, unbounded, and runs another pass
+  /// after any exact size arrives, as its owner does, until one hears of none or the cap.
+  static func settle(
+    _ label: Probe.Label, _ snapshot: NativeSwiftTextSnapshot, measuredAt widths: [CGFloat]
+  ) async -> SettledLayout {
+    var layout = SettledLayout()
+    label.onTextSizeSettled = { layout.settles += 1 }
+    var settlesBeforePass: Int?
+    while layout.settles != settlesBeforePass, layout.passes < passCap {
+      settlesBeforePass = layout.settles
+      layout.passes += 1
+      for width in widths {
+        _ = Probe.measuredSize(of: label, snapshot, in: CGSize(width: width, height: .infinity))
+      }
+      for runs in label.textRuns.keptRuns { await runs.completion() }
+    }
+    return layout
+  }
+
   /// A Row measures a weighted text at the row's width, then at its share; each width's exact
   /// size arrives once, and a pass that follows lays nothing out again. Kotlin lays every run
   /// out within the pass (`RcLongText.kt` `rcTextChunks`), so it has no such callback to loop on.
@@ -35,28 +60,31 @@ import Testing
     let snapshot = Corpus.snapshot(Self.longText)
     let label = Probe.makeLabel(snapshot, longTextLength: Self.productionLongTextLength)
     let rowWidths = [Runs.widths[2], Runs.widths[1]]
-    var settles = 0
-    label.onTextSizeSettled = { settles += 1 }
 
-    var passes = 0
-    var settlesBeforePass: Int?
-    while settles != settlesBeforePass, passes < Self.passCap {
-      settlesBeforePass = settles
-      passes += 1
-      for width in rowWidths {
-        _ = Probe.measuredSize(of: label, snapshot, in: CGSize(width: width, height: .infinity))
-      }
-      for runs in label.textRuns.keptRuns { await runs.completion() }
-    }
+    let layout = await Self.settle(label, snapshot, measuredAt: rowWidths)
+
     let heights = rowWidths.map {
       Probe.measuredSize(of: label, snapshot, in: CGSize(width: $0, height: .infinity)).height
     }
-
     let attributed = Probe.attributedText(of: snapshot)
-    #expect(passes < Self.passCap)
-    #expect(settles == rowWidths.count)
+    #expect(layout.passes < Self.passCap)
+    #expect(layout.settles == rowWidths.count)
     #expect(
       heights == rowWidths.map { Runs.wholeTextRun(attributed, width: $0).bottom.rounded(.up) })
+  }
+
+  /// A layout that measures the text at more widths than its runs are kept for lays them out
+  /// again each pass, but hears of each width's size once, so it still settles.
+  @Test(.timeLimit(.minutes(10)))
+  func aLongTextMeasuredAtMoreWidthsThanItKeepsStillSettles() async {
+    let snapshot = Corpus.snapshot(Self.longText)
+    let label = Probe.makeLabel(snapshot, longTextLength: Self.productionLongTextLength)
+    let oneWidthTooMany = Runs.widths + [Runs.widths[1] + Runs.widths[2]]
+
+    let layout = await Self.settle(label, snapshot, measuredAt: oneWidthTooMany)
+
+    #expect(oneWidthTooMany.count > NativeTextRunsByWidth.widthCapacity)
+    #expect(layout.passes < Self.passCap)
   }
 
   /// Kotlin: aCutTextThatComesToShowEveryLineDrawsAsOneComposedThatWay. A cut text whose box

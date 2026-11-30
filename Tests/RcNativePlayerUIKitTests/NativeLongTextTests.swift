@@ -172,12 +172,18 @@ import Testing
   /// A paragraph takes its direction from its first letter, so a prefix of digits alone would
   /// draw left to right what the whole Arabic paragraph draws right to left.
   @Test func aCutTextTakesItsParagraphsFirstLetter() {
-    let digits = "123 "
-    // As long as the first prefix: a cut there would hold no letter.
+    // Numbers of three lengths, which a right-to-left paragraph lays out in the other order.
+    let numbers = "1 22 333 "
+    let arabicWord = "كتاب "
+    // Past the first prefix, so a cut there would hold no letter.
+    let numbersFirst = String(
+      repeating: numbers,
+      count: NativeVisibleTextPrefix.firstPrefixLength / numbers.utf16.count + 1)
+    // Shaped whole, so the whole text draws right to left.
+    let arabicUnits = NativeVisibleTextPrefix.stringDrawingShapedLength - numbersFirst.utf16.count
     let digitsThenArabic =
-      String(
-        repeating: digits, count: NativeVisibleTextPrefix.firstPrefixLength / digits.utf16.count)
-      + Corpus.longText("كتاب ")
+      numbersFirst
+      + String(repeating: arabicWord, count: arabicUnits / arabicWord.utf16.count)
 
     let comparison = Self.drawsTheWhole(digitsThenArabic, in: Self.smallBox)
 
