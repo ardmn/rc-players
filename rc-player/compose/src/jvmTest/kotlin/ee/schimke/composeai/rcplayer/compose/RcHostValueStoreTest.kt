@@ -81,10 +81,10 @@ class RcHostValueStoreTest {
   @Test
   fun attachKeepsTheLaterNamesValueWhenTwoStoredNamesReachOneVariable() {
     val bareNameValue = RcNamedValue.Integer(value = 1)
+    val userNameValue = RcNamedValue.Integer(value = 2)
     val store =
       RcHostValueStore(
-        valuesByDeclaredName =
-          mutableMapOf(COUNT to bareNameValue, USER_COUNT to RcNamedValue.Integer(value = 2)),
+        valuesByDeclaredName = mutableMapOf(COUNT to bareNameValue, USER_COUNT to userNameValue),
       )
 
     store.attach(declaredTypes = mapOf(USER_COUNT to RcNamedVariable.INT_TYPE))

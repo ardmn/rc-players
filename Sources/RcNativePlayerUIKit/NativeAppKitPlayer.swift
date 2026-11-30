@@ -3438,7 +3438,9 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     _ label: NSTextField, text: NativeSwiftTextSnapshot, fontNames: [Int: String],
     conformanceFontName: String?
   ) {
-    if !NativeRedrawEquality.same(label.stringValue, text.value) { label.stringValue = text.value }
+    if !NativeRedrawEquality.same(label.stringValue, text.value) {
+      label.stringValue = text.value
+    }
     // A dp-typed size (`sizeIsDensityTyped`) needs no scaling here: AppKit points are this
     // player's dp, so dp-typed values resolve at density 1, as its padding does.
     let size = max(CGFloat(text.size), 1)

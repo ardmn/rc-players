@@ -95,7 +95,7 @@ internal class DifferentialKotlinPlayer(documentBytes: ByteArray) {
         RcNamedVariable.COLOR_TYPE -> DifferentialSpelling.color(state.color(variableId))
         RcNamedVariable.LONG_TYPE -> DifferentialSpelling.long(state.long(variableId))
         RcNamedVariable.FLOAT_ARRAY_TYPE ->
-          DifferentialSpelling.floatArray(floatArrayOf(variable.name))
+          DifferentialSpelling.floatArray(floatArrayNamed(name = variable.name))
         else -> error("No spelling for ${variable.name}'s type ${variable.wireType}")
       }
     }

@@ -145,7 +145,7 @@ final class NativeDifferentialPlayer {
   }
 
   /// The native player's reopen: the old session's written values, merged with the controller's
-  /// seed (`namedValueSeed`) by the player's own `seedWrites` and `reopened`, restored into
+  /// seed (`namedValueSeed`) by the player's own `seedWrites` and `seeded(with:)`, restored into
   /// a new session over the same document. A refused restore fails the replay.
   private func reopen() throws {
     let declarations = session.namedVariableDeclarations
@@ -156,7 +156,9 @@ final class NativeDifferentialPlayer {
       NativeStartingValue(name: $0.name, namedValue: $0.value)
     }
     let carried = NativeCarriedValues(values: writtenValues, takenHostWrites: takenHostWrites)
-    let startingValues = carried.reopened(keyedBy: declarations, seed: seed)
+    // Not `reopened`: its `keyed(by:)` moves a document's bare `count` onto `USER:count` (tracked
+    // separately); the session's written names are already declared names.
+    let startingValues = carried.seeded(with: seed)
     takenHostWrites = startingValues.takenHostWrites
     session = NativeSwiftDocumentSession.open(prepared: preparedDocument)
     let refusedNames = session.restoreNamedValues(
