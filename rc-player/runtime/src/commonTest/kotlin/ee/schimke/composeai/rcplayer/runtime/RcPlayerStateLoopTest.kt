@@ -241,16 +241,8 @@ class RcPlayerStateLoopTest {
     RcDocument(RcHeader(RcVersion(1, 0, 0)), operations.toList())
 }
 
-/**
- * AndroidX `Limits.MAX_OP_COUNT` (Limits.java:24 at 66ea9cc4): the loop operations a frame may run.
- */
-private const val ANDROIDX_MAX_OP_COUNT = 20_000
-
 /** A pass and its one body operation (LoopOperation.java:126-140 at 66ea9cc4). */
 private const val PASS_AND_ONE_DRAW = 2
-
-/** A loop index id of 0 writes no index (LoopOperation.java:124 at 66ea9cc4). */
-private const val NO_INDEX_VARIABLE = 0
 
 /** `LoopOperationTest.testLoopIndex`'s body: two float expressions and a circle. */
 private const val LOOP_INDEX_BODY_OPERATIONS = 3
