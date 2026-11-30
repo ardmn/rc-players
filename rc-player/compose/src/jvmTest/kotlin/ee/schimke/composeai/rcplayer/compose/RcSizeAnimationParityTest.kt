@@ -114,6 +114,10 @@ class RcSizeAnimationParityTest {
     )
   }
 
+  /**
+   * Pins a player-defined rule, as AndroidX's clock is always a number: a host clock that is not a
+   * number has no time yet, so a move starts on the first frame whose clock is one.
+   */
   @Test
   fun aHostClockThatIsNotANumberHoldsAChangeUntilItIsOne() {
     val oracle = RcSizeAnimationOracle.load("row-shift-step100")
@@ -169,6 +173,10 @@ class RcSizeAnimationParityTest {
     )
   }
 
+  /**
+   * Pins a player-defined rule, as AndroidX has no clock swap: a swap carries the elapsed time
+   * over, and the frame that composes the swap moves nothing.
+   */
   @Test
   fun aHostClockRemovedMidAnimationCarriesTheMoveOnOnFrames() {
     val oracle = RcSizeAnimationOracle.load("row-shift-step100")
@@ -193,6 +201,11 @@ class RcSizeAnimationParityTest {
     )
   }
 
+  /**
+   * Pins a player-defined rule, as AndroidX has no clock swap: a swap carries the elapsed time
+   * over, so a host clock read from the swap's frame on times the rest of the move as the oracle's
+   * does.
+   */
   @Test
   fun aHostClockProvidedMidAnimationCarriesTheMoveOnOnIt() =
     assertMatchesOracle(

@@ -395,6 +395,10 @@ class RcAnimateBoundsTest {
       }
   }
 
+  /**
+   * Pins a player-defined rule, as AndroidX has no clock swap: a swap carries the elapsed time
+   * over, and the frame that composes the swap moves nothing.
+   */
   @Test
   fun aHostClockRemovedWhileFramesAreRefusedCarriesTheMoveOnFromWhereItWasHeld() =
     AnimatedBox(context = RefusedInfiniteAnimations, hostClock = { RC_FROZEN_HOST_CLOCK_SECONDS })
