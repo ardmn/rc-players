@@ -18,16 +18,6 @@ struct ScrollReadout: Decodable, Equatable {
   let contentLength: Float
 }
 
-extension ScrollReadout {
-  /// What a scroll at rest reads once its layout loads `measured`: the session loads
-  /// ``NativeSwiftScrollMeasurement/maximumOffset`` into AndroidX's `max` and the content dimension
-  /// into its `notchMax`, as `ScrollModifierOperation.layout` does.
-  init(atRestAfter measured: NativeSwiftScrollMeasurement) {
-    self.init(
-      offset: 0, maximumOffset: measured.maximumOffset, contentLength: measured.contentDimension)
-  }
-}
-
 /// The scroll-metrics fixtures (`renders/swift-creation/ScrollMetrics.swift.txt`) and the readouts
 /// the Kotlin player shows for them at rest, recorded by `RcScrollMetricsReferenceTest`.
 enum ScrollMetricsDocument: String, CaseIterable {
@@ -123,11 +113,11 @@ func firstScroll(in node: NativeSwiftNodeSnapshot) -> NativeSwiftNodeSnapshot? {
           in: try NativeSwiftDocumentSession.open(data: document.encodedBytes).snapshot().root))
       let positionID = try #require(scroll.scrollPositionID)
       let maximumID = try #require(scroll.scrollMaxID)
-      let contentLengthID = try #require(scroll.scrollNotchMaxID)
+      let notchMaxID = try #require(scroll.scrollNotchMaxID)
       let frame = try NativeAppKitWindowController.renderFrame(
         data: document.encodedBytes, timeSeconds: timeSeconds, viewport: viewport,
         values: NativeMacValueRequest(
-          floats: [positionID, maximumID, contentLengthID].map(String.init)),
+          floats: [positionID, maximumID, notchMaxID].map(String.init)),
         steps: try JSONDecoder().decode(
           [NativeMacInputStep].self, from: JSONSerialization.data(withJSONObject: steps)))
       let floats = try #require(frame.values?["floats"] as? [String: Any])
@@ -137,7 +127,7 @@ func firstScroll(in node: NativeSwiftNodeSnapshot) -> NativeSwiftNodeSnapshot? {
       }
       return ScrollReadout(
         offset: try pointsAt(positionID), maximumOffset: try pointsAt(maximumID),
-        contentLength: try pointsAt(contentLengthID))
+        contentLength: try pointsAt(notchMaxID))
     }
 
     /// A replay step that lifts a finger at `point` in a window of `viewport`.

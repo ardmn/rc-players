@@ -1,14 +1,14 @@
 import Foundation
 
-/// A scroll's dimensions along its axis, in document units, as AndroidX
-/// `ScrollModifierOperation.setVerticalScrollDimension` stores them (<https://android.googlesource.com/platform/frameworks/support/+/66ea9cc404a424fed77dbc050d7e6d3143ec8a6f/compose/remote/remote-core/src/main/java/androidx/compose/remote/core/operations/layout/modifiers/ScrollModifierOperation.java#446>).
+/// A scroll's dimensions along its axis, in document units, as AndroidX `ScrollModifierOperation`'s
+/// `setVerticalScrollDimension`/`setHorizontalScrollDimension` store them (<https://android.googlesource.com/platform/frameworks/support/+/66ea9cc404a424fed77dbc050d7e6d3143ec8a6f/compose/remote/remote-core/src/main/java/androidx/compose/remote/core/operations/layout/modifiers/ScrollModifierOperation.java#434>).
 public struct NativeSwiftScrollMeasurement: Sendable, Equatable {
   /// The scroll's length within its padding (AndroidX `mHostDimension`).
   public let hostDimension: Float
   /// The length of what it scrolls (AndroidX `mContentDimension`).
   public let contentDimension: Float
-  /// Where the last child starts when a touch expression drags the scroll, else nil (no cap): what
-  /// AndroidX `getMaxScrollPosition` returns.
+  /// The cap AndroidX takes from `getMaxScrollPosition` (where the last child starts) when a touch
+  /// expression drags the scroll; nil where nothing caps (no touch expression, a GONE last child).
   public let maxScrollPosition: Float?
 
   public init(hostDimension: Float, contentDimension: Float, maxScrollPosition: Float?) {

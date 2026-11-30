@@ -144,7 +144,7 @@ import Testing
         == content - viewport)
     #expect(reader.session.setFloat(hostMaximum, forID: try #require(reader.node.scrollMaxID)))
     // A shorter viewport changes only the maximum, which the host's write now owns.
-    let shorterLayout = reader.scroll(viewport: shorterViewport, content: content)
+    let shorterLayout = reader.scroll(hostDimension: shorterViewport, contentDimension: content)
     #expect(!reader.session.publishScrollLayout([reader.node.componentID: shorterLayout]))
     #expect(
       try reader.maximum(after: reader.layout(viewport: shorterViewport, content: content))
@@ -189,7 +189,7 @@ import Testing
           reader.session.publishScrollLayout(
             [
               reader.node.componentID: reader.scroll(
-                viewport: viewport, content: viewport + overflow)
+                hostDimension: viewport, contentDimension: viewport + overflow)
             ])
           return nil
         }
@@ -202,7 +202,10 @@ import Testing
     #expect(maximumsSeen.allSatisfy { $0.map(published.contains) ?? false })
     let finalContent: Float = 300
     reader.session.publishScrollLayout(
-      [reader.node.componentID: reader.scroll(viewport: viewport, content: finalContent)])
+      [
+        reader.node.componentID: reader.scroll(
+          hostDimension: viewport, contentDimension: finalContent)
+      ])
     #expect(try reader.maximum() == finalContent - viewport)
   }
 
@@ -294,9 +297,9 @@ import Testing
       get throws { try session.snapshot().boundComponents.contains(node.componentID) }
     }
 
-    func scroll(viewport: Float, content: Float) -> NativeSwiftScrollMeasurement {
+    func scroll(hostDimension: Float, contentDimension: Float) -> NativeSwiftScrollMeasurement {
       NativeSwiftScrollMeasurement(
-        hostDimension: viewport, contentDimension: content, maxScrollPosition: nil)
+        hostDimension: hostDimension, contentDimension: contentDimension, maxScrollPosition: nil)
     }
 
     /// A host's layout that measured this scroll, filling the document, and nothing else.
@@ -304,7 +307,7 @@ import Testing
       [
         node.componentID: NativeSwiftMeasuredSize(
           width: Float(opened.width), height: Float(opened.height),
-          scroll: scroll(viewport: viewport, content: content))
+          scroll: scroll(hostDimension: viewport, contentDimension: content))
       ]
     }
 

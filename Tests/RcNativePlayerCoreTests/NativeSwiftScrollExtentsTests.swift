@@ -30,9 +30,9 @@ import Testing
     #expect(tapReadsTheClock.boundComponents.isEmpty)
   }
 
-  /// AndroidX caps the travel only at a positive limit, so a negative one (a last child that starts
-  /// before the content does) caps nothing and the measurement still loads.
-  @Test func aNegativeTravelLimitCapsNothing() {
+  /// AndroidX caps the travel only at a positive maximum scroll position, so a negative one (a last
+  /// child that starts before the content does) caps nothing and the measurement still loads.
+  @Test func aNegativeMaxScrollPositionCapsNothing() {
     let viewport: Float = 100
     let content = 4 * viewport
 
