@@ -1,0 +1,130 @@
+import CoreGraphics
+import Foundation
+import RcNativePlayerCore
+import Testing
+
+@testable import RcNativePlayerUIKit
+
+/// A text label that lays out only the visible prefix of a long text (`NativeVisibleTextPrefix`)
+/// draws what the same label draws with the whole text, the reference here. Ports Kotlin's
+/// `RcLongTextTest`; every text may be cut, as there, by a cut threshold of 0.
+@MainActor @Suite(.serialized) struct NativeLongTextTests {
+  typealias Corpus = NativeLongTextCorpus
+  typealias Probe = NativeTextLabelProbe
+
+  /// Every text may be cut, however short.
+  static let cutsEveryText = 0
+  /// No text is cut: the label lays out the whole text, as before the cut existed.
+  static let cutsNoText = Int.max
+
+  /// Whether a cut label drew a case as the whole text draws, and whether it cut the text.
+  struct CutTextComparison {
+    let drawsTheSame: Bool
+    let wasCut: Bool
+  }
+
+  static func drawsTheWhole(
+    _ value: String, style: Corpus.Style = Corpus.defaultStyle,
+    limit: Corpus.LineLimit = Corpus.unlimited, in box: CGSize
+  ) -> CutTextComparison {
+    let reference = Probe.draw(
+      Corpus.snapshot(Probe.exactlyDrawnHead(of: value), style: style, limit: limit), in: box,
+      longTextLength: cutsNoText)
+    let candidate = Probe.draw(
+      Corpus.snapshot(value, style: style, limit: limit), in: box, longTextLength: cutsEveryText)
+    return CutTextComparison(
+      drawsTheSame: candidate.pixels == reference.pixels,
+      wasCut: candidate.shownUnits < value.utf16.count)
+  }
+
+  // Kotlin: aCutTextDrawsWhatTheWholeTextDraws.
+  @Test(.timeLimit(.minutes(10)))
+  func aCutTextDrawsWhatTheWholeTextDraws() {
+    let comparisons = Corpus.cases.map {
+      ($0.label, Self.drawsTheWhole($0.value, style: $0.style, limit: $0.limit, in: $0.box))
+    }
+
+    let differing = comparisons.filter { !$0.1.drawsTheSame }.map(\.0)
+    let cutCount = comparisons.filter { $0.1.wasCut }.count
+    #expect(
+      differing.isEmpty,
+      "\(differing.count) of \(comparisons.count) differ:\n\(differing.joined(separator: "\n"))")
+    // Most are cut: a check that only ever compared the whole text with itself would pass too.
+    #expect(cutCount > comparisons.count / 2, "only \(cutCount) of \(comparisons.count) were cut")
+  }
+
+  /// The width of the box the first prefix is laid out in.
+  static let prefixBoxWidth: CGFloat = 200
+  /// Short words before a long one, so the prefix's last line breaks inside the long word.
+  static let shortWords = 500
+  /// Far enough into a line for an `x`'s ink to show.
+  static let glyphTop: CGFloat = 10
+
+  /// Kotlin: aPrefixWhoseLastLinesShowIsNotTaken. A prefix whose unsettled last lines show in
+  /// the box is not taken: they break where the prefix ends, not where the whole text does.
+  @Test func aPrefixWhoseLastLinesShowIsNotTaken() {
+    let texts = [
+      Corpus.longText("x"),
+      String(repeating: "w ", count: Self.shortWords) + Corpus.longText("y"),
+    ]
+    for text in texts {
+      let firstPrefix = String(
+        decoding: Array(text.utf16.prefix(NativeVisibleTextPrefix.firstPrefixLength)),
+        as: UTF16.self)
+      let prefixLineTops = Probe.lineTops(
+        of: Corpus.snapshot(firstPrefix), width: Self.prefixBoxWidth)
+
+      for shown in 1...NativeVisibleTextPrefix.unsettledLines {
+        let boxHeight = prefixLineTops[prefixLineTops.count - shown] + Self.glyphTop
+        let box = CGSize(width: Self.prefixBoxWidth, height: boxHeight)
+        let comparison = Self.drawsTheWhole(text, in: box)
+
+        #expect(
+          comparison.drawsTheSame,
+          "\(text.prefix(4)): the box shows the prefix's line \(-shown), drawn otherwise")
+      }
+    }
+  }
+
+  nonisolated static let smallBox = CGSize(width: 100, height: 100)
+  /// As wide as ``smallBox``, tall enough to show more lines than it.
+  nonisolated static let tallBox = CGSize(width: 100, height: 4_000)
+
+  /// Kotlin: theSemanticsHoldTheWholeText. VoiceOver reads the whole text, not the part laid out.
+  @Test func accessibilityHoldsTheWholeText() {
+    let text = Corpus.longText("word ")
+
+    let drawn = Probe.draw(
+      Corpus.snapshot(text), in: Self.smallBox, longTextLength: Self.cutsEveryText)
+
+    #expect(drawn.shownUnits < text.utf16.count)
+    #expect(drawn.accessibilityText == text)
+  }
+
+  /// Kotlin: anIntrinsicParentGetsTheWholeTextsSize. A cut text measures as the whole text does,
+  /// up to the box: a parent sizes it as it would the whole text.
+  @Test(arguments: [Self.smallBox, Self.tallBox])
+  func aCutTextMeasuresAsTheWholeTextInTheBox(_ box: CGSize) {
+    let text = Corpus.snapshot(Corpus.longText("word "))
+
+    let reference = Probe.measuredSize(text, in: box, longTextLength: Self.cutsNoText)
+    let candidate = Probe.measuredSize(text, in: box, longTextLength: Self.cutsEveryText)
+
+    #expect(candidate.width == reference.width)
+    #expect(min(candidate.height, box.height) == min(reference.height, box.height))
+  }
+
+  /// Kotlin: aCutTextInAResizedBoxDrawsWhatTheWholeTextDraws.
+  @Test func aCutTextInAResizedBoxDrawsWhatTheWholeTextDraws() {
+    let text = Corpus.longText("word ")
+
+    let reference = Probe.draw(
+      Corpus.snapshot(Probe.exactlyDrawnHead(of: text)), in: Self.tallBox,
+      longTextLength: Self.cutsNoText)
+    let candidate = Probe.draw(
+      Corpus.snapshot(text), in: Self.tallBox, longTextLength: Self.cutsEveryText,
+      earlierBoxes: [Self.smallBox])
+
+    #expect(candidate.pixels == reference.pixels)
+  }
+}

@@ -1,0 +1,211 @@
+#if canImport(AppKit) && !targetEnvironment(macCatalyst)
+  import AppKit
+  import CoreText
+  #if canImport(RcNativePlayerCore)
+    import RcNativePlayerCore
+  #endif
+  #if canImport(RcPlayerAppleFonts)
+    import RcPlayerAppleFonts
+  #endif
+
+  /// A text component's `NSTextField`: its font, colour and line settings from the text snapshot,
+  /// its TextKit measurement, and a draw of only the prefix its box shows
+  /// (`NativeVisibleTextPrefix`) while VoiceOver reads the whole text.
+  final class NativeMacTextLabel: NSTextField {
+    /// The component's whole text; `stringValue` may hold only its visible prefix.
+    var wholeText = "" {
+      didSet {
+        guard wholeText != oldValue else { return }
+        shownLength = nil
+        stringValue = wholeText
+      }
+    }
+
+    /// The UTF-16 length of `wholeText` the field shows, nil for all of it.
+    private var shownLength: Int?
+
+    /// The length a text must pass before a box may cut it (`NativeVisibleTextPrefix`).
+    var longTextLength = NativeVisibleTextPrefix.longTextLength
+
+    /// Draws the first `length` UTF-16 units of the whole text.
+    func show(length: Int) {
+      let whole = wholeText as NSString
+      let shown = length < whole.length ? length : nil
+      guard shown != shownLength else { return }
+      shownLength = shown
+      stringValue = shown.map { whole.substring(to: $0) } ?? wholeText
+    }
+
+    override func accessibilityValue() -> String? { wholeText }
+
+    /// The horizontal padding an `NSTextField` label's cell draws its text inside, on each side. A
+    /// label asked to fit `core_text_simple`'s 228-point line answered 232.
+    static let cellInset: CGFloat = 2
+
+    /// The size a `CoreText` component's text takes within `maxWidth`, laid out by TextKit as the
+    /// UIKit renderer measures it: no line-fragment padding, the policy's line count, and a
+    /// truncating last line under an ellipsis. The field's own fitting size is not used — it adds
+    /// its cell padding (`core_text_simple`'s 228-point line answered 232) — and a truncating
+    /// line-break mode there makes it one line, where TextKit truncates only the last it keeps.
+    /// Line breaking is TextKit's own: where it wraps differently from Android, that is an accepted
+    /// difference, not something this host imitates.
+    func measured(_ text: NativeSwiftTextSnapshot, maxWidth: CGFloat, maxHeight: CGFloat)
+      -> CGSize
+    {
+      laidOut(text, maxWidth: maxWidth, maxHeight: maxHeight)?.size ?? .zero
+    }
+
+    /// `measured`'s size, and the UTF-16 length of the text it laid out for that box.
+    private func laidOut(_ text: NativeSwiftTextSnapshot, maxWidth: CGFloat, maxHeight: CGFloat)
+      -> (size: CGSize, prefixLength: Int)?
+    {
+      guard let font else { return nil }
+      let laidOut = Self.textLayoutSize(
+        text, font: font, maxWidth: maxWidth, maxHeight: maxHeight,
+        maximumLines: NativeTextPolicy.numberOfLines(
+          overflow: text.overflow, maximum: text.maximumLines),
+        longTextLength: longTextLength)
+      return (
+        size: CGSize(
+          width: laidOut.size.width.rounded(.up), height: laidOut.size.height.rounded(.up)),
+        prefixLength: laidOut.prefixLength
+      )
+    }
+
+    /// Frames the field in `content`, its component's content box, at the height `text` takes
+    /// there, showing only the prefix of `text` that the box shows.
+    func place(_ text: NativeSwiftTextSnapshot?, in content: CGRect) {
+      let measured = text.flatMap {
+        laidOut($0, maxWidth: content.width, maxHeight: content.height)
+      }
+      if let measured { show(length: measured.prefixLength) }
+      // The cell draws its text inset by its padding, so the field is that much wider either side
+      // and the glyphs start where the measured box does.
+      frame = NSRect(
+        x: content.minX - Self.cellInset, y: content.minY,
+        width: content.width + Self.cellInset * 2,
+        height: min(measured?.size.height ?? intrinsicContentSize.height, content.height))
+    }
+
+    /// The block TextKit lays `text` out in at `font`, within `maxWidth` and at most `maximumLines`
+    /// lines (0 for no cap), and the UTF-16 length of `text` it laid out: a long text only up to
+    /// what a `maxWidth` x `maxHeight` box shows (`NativeVisibleTextPrefix`).
+    static func textLayoutSize(
+      _ text: NativeSwiftTextSnapshot, font: NSFont, maxWidth: CGFloat, maxHeight: CGFloat,
+      maximumLines: Int, longTextLength: Int
+    ) -> (size: CGSize, prefixLength: Int) {
+      guard maxWidth > 0 else { return (size: .zero, prefixLength: 0) }
+      let whole = NSAttributedString(string: text.value, attributes: [.font: font])
+      let container = NSTextContainer(
+        size: CGSize(width: maxWidth, height: .greatestFiniteMagnitude))
+      container.lineFragmentPadding = 0
+      container.maximumNumberOfLines = maximumLines
+      container.lineBreakMode = lineBreakMode(overflow: text.overflow, maximumLines: 1)
+      if maximumLines != 1, NativeTextPolicy.lineBreak(overflow: text.overflow) == .clip {
+        container.lineBreakMode = .byWordWrapping
+      }
+      let clipsHeight = text.overflow != NativeSwiftTextOverflow.visible
+      let prefixLength = NativeVisibleTextPrefix.length(
+        of: whole, width: maxWidth, height: clipsHeight ? maxHeight : .infinity,
+        maximumLines: maximumLines, lineBreakMode: container.lineBreakMode,
+        longTextLength: longTextLength)
+      let storage = NSTextStorage(
+        attributedString: prefixLength < whole.length
+          ? whole.attributedSubstring(from: NSRange(location: 0, length: prefixLength)) : whole)
+      let manager = NSLayoutManager()
+      manager.addTextContainer(container)
+      storage.addLayoutManager(manager)
+      manager.ensureLayout(for: container)
+      let used = manager.usedRect(for: container)
+      return (
+        size: CGSize(width: min(used.width, maxWidth), height: used.height),
+        prefixLength: prefixLength
+      )
+    }
+
+    /// Everything a label takes from its text snapshot, for a new label and an updated one alike.
+    /// Each property is written only when it differs, so an unchanged label is not redisplayed.
+    func configure(
+      _ text: NativeSwiftTextSnapshot, fontNames: [Int: String], conformanceFontName: String?,
+      textColor: NSColor
+    ) {
+      wholeText = text.value
+      // A dp-typed size (`sizeIsDensityTyped`) needs no scaling here: AppKit points are this
+      // player's dp, so dp-typed values resolve at density 1, as its padding does.
+      let size = max(CGFloat(text.size), 1)
+      let weight = NSFont.Weight(rawValue: min(max(CGFloat(text.weight - 400) / 500, -1), 1))
+      var font = NSFont.systemFont(ofSize: size, weight: weight)
+      if let name = conformanceFontName ?? fontNames[text.familyID],
+        let downloaded = NSFont(name: name, size: size)
+      {
+        font = downloaded
+      }
+      if text.style == NativeSwiftFontStyle.italic,
+        let italic = NSFontManager.shared.convert(font, toHaveTrait: .italicFontMask) as NSFont?
+      {
+        font = italic
+      }
+      // Last, so a `wght` the document sets overrides the run's weight on a variable face.
+      if !text.fontSettings.isEmpty {
+        let applied = RemoteComposeFontSettings.descriptor(
+          font.fontDescriptor as CTFontDescriptor,
+          applyingAxes: NativeSwiftFontSettings.axes(text.fontSettings).map {
+            (tag: $0.tag, value: CGFloat($0.value))
+          },
+          features: NativeSwiftFontSettings.features(text.fontSettings).map {
+            (tag: $0.tag, value: $0.value)
+          })
+        font = NSFont(descriptor: applied as NSFontDescriptor, size: size) ?? font
+      }
+      if self.font != font { self.font = font }
+      if self.textColor != textColor { self.textColor = textColor }
+      // The same line count the component is measured with (`measured`), so the field paints
+      // every line it was given room for: a multi-line clip or visible layout is not capped.
+      let maximumLines = NativeTextPolicy.numberOfLines(
+        overflow: text.overflow, maximum: text.maximumLines)
+      if maximumNumberOfLines != maximumLines { maximumNumberOfLines = maximumLines }
+      let lineBreakMode = Self.lineBreakMode(
+        overflow: text.overflow, maximumLines: text.maximumLines)
+      if self.lineBreakMode != lineBreakMode { self.lineBreakMode = lineBreakMode }
+      // A truncating mode makes the field one line; several lines with an ellipsis wrap instead and
+      // truncate only the last one they show.
+      let truncatesLast =
+        text.maximumLines > 1 && NativeTextPolicy.lineBreak(overflow: text.overflow) != .clip
+        && NativeTextPolicy.lineBreak(overflow: text.overflow) != .wordWrap
+      if cell?.truncatesLastVisibleLine != truncatesLast {
+        cell?.truncatesLastVisibleLine = truncatesLast
+      }
+      let alignment = Self.alignment(text.alignment, direction: userInterfaceLayoutDirection)
+      if self.alignment != alignment { self.alignment = alignment }
+    }
+
+    /// The shared `NativeTextPolicy` alignment, so AppKit and UIKit resolve start/end, RTL and the
+    /// explicit values identically.
+    private static func alignment(
+      _ value: NativeSwiftTextAlignment, direction: NSUserInterfaceLayoutDirection
+    ) -> NSTextAlignment {
+      switch NativeTextPolicy.alignment(
+        value: value, justified: false,
+        direction: direction == .rightToLeft ? .rightToLeft : .leftToRight
+      ) {
+      case .left: return .left
+      case .right: return .right
+      case .center: return .center
+      case .justified: return .justified
+      }
+    }
+
+    /// The shared `NativeTextPolicy` line break. An `NSTextField` only wraps under a wrapping mode,
+    /// so a multi-line clipped label wraps and is clipped by its frame rather than being cut to one
+    /// line by `.byClipping`.
+    static func lineBreakMode(overflow: Int, maximumLines: Int) -> NSLineBreakMode {
+      switch NativeTextPolicy.lineBreak(overflow: overflow) {
+      case .clip: return maximumLines > 1 ? .byWordWrapping : .byClipping
+      case .wordWrap: return .byWordWrapping
+      case .tail: return maximumLines > 1 ? .byWordWrapping : .byTruncatingTail
+      case .head: return maximumLines > 1 ? .byWordWrapping : .byTruncatingHead
+      case .middle: return maximumLines > 1 ? .byWordWrapping : .byTruncatingMiddle
+      }
+    }
+  }
+#endif

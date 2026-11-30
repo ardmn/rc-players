@@ -98,7 +98,8 @@
             let name = String(family.dropFirst("google:".count)).trimmingCharacters(
               in: .whitespacesAndNewlines)
             if !name.isEmpty {
-              downloadableByID[text.familyID] = NativeDownloadableFont(id: text.familyID, family: name)
+              downloadableByID[text.familyID] = NativeDownloadableFont(
+                id: text.familyID, family: name)
             }
           }
         }
@@ -165,7 +166,8 @@
         if let custom = node.custom, !availableCustomComponents.contains(custom.config) {
           issues.append(
             RemoteComposeNativePlayerDiagnostic(
-              severity: .unsupported, opcode: NativeSwiftWireOpcode.layoutCustom, operationName: "Custom",
+              severity: .unsupported, opcode: NativeSwiftWireOpcode.layoutCustom,
+              operationName: "Custom",
               componentID: node.componentID,
               reason: "Host custom component '\(custom.config)' is not registered"))
         }
@@ -1052,7 +1054,8 @@
     private func installGestureRecognizers() {
       var doubleTapRecognizer: UITapGestureRecognizer?
       if node.gestureTypes.contains(.doubleTap) {
-        let recognizer = UITapGestureRecognizer(target: self, action: #selector(handleDoubleTap(_:)))
+        let recognizer = UITapGestureRecognizer(
+          target: self, action: #selector(handleDoubleTap(_:)))
         recognizer.numberOfTapsRequired = 2
         recognizer.delegate = self
         addGestureRecognizer(recognizer)
@@ -1318,7 +1321,8 @@
         rotationAngle: CGFloat(graphicsLayer.rotationZ) * .pi / 180
       ).scaledBy(x: CGFloat(graphicsLayer.scaleX), y: CGFloat(graphicsLayer.scaleY))
       let origin = Self.graphicsLayerTransformOrigin(of: graphicsLayer, in: bounds.size)
-      let dx = origin.x - anchor.x, dy = origin.y - anchor.y
+      let dx = origin.x - anchor.x
+      let dy = origin.y - anchor.y
       let originX = dx - (linear.a * dx + linear.c * dy)
       let originY = dy - (linear.b * dx + linear.d * dy)
       layer.transform = CATransform3DMakeAffineTransform(
@@ -1612,7 +1616,8 @@
         // Measuring only reads the label, so the scale it is measured at is applied first.
         guard let label = textLabels.first else { return .zero }
         label.apply(documentScale: documentScale, layoutDensityScale: layoutDensityScale)
-        return label.preferredSize(maximumWidth: available.width)
+        return label.preferredSize(
+          maximumWidth: available.width, maximumHeight: available.height)
       case .image:
         return imageViews.first?.image?.size ?? .zero
       case .custom:
@@ -1968,13 +1973,21 @@
     }
     // Text labels are measured while determining their parent's natural size and again after row
     // and flow layouts assign their final width. Keep the TextKit result only for an identical
-    // width and drop every entry whenever the attributed string or its line limits change, so the
-    // width is the whole key. Bounded: a label measured at many widths starts over, not grows.
-    private var measurementCache: [CGFloat: CGSize] = [:]
+    // box and drop every entry whenever the attributed string or its line limits change, so the
+    // box is the whole key. Bounded: a label measured in many boxes starts over, not grows.
+    private var measurementCache: [MeasuredBox: TextMeasurement] = [:]
     private static let measurementCacheLimit = 16
-    /// The TextKit stack the current text is measured with, built at the first measurement after
-    /// the text changes and reused for every width until it changes again.
-    private var textLayout: NativeTextKitLayout?
+    /// The TextKit stack the current text's shown prefix is measured with, and that prefix's
+    /// UTF-16 length, reused for every box that shows the same prefix until the text changes.
+    private var textLayout: (prefixLength: Int, layout: NativeTextKitLayout)?
+    /// The whole attributed string; the label's `attributedText` may hold only its visible prefix.
+    private var wholeText: NSAttributedString?
+    /// The UTF-16 length of `wholeText` the label shows, nil until a layout chose it.
+    private var shownLength: Int?
+    /// The length a text must pass before a box may cut it (`NativeVisibleTextPrefix`).
+    var longTextLength = NativeVisibleTextPrefix.longTextLength {
+      didSet { discardMeasurements() }
+    }
     /// The document scale and font-size scale the font and attributed string were built at.
     private var configuredTextScales: (document: CGFloat, fontSize: CGFloat)?
     private var configuredInterfaceDirection: UIUserInterfaceLayoutDirection?
@@ -2032,27 +2045,75 @@
     /// The size the label's configured text takes within `maximumWidth`, laid out by TextKit 1
     /// with no line-fragment padding, the label's line cap and its line-break mode.
     ///
+    /// A long text is laid out only up to what a `maximumWidth` x `maximumHeight` box shows
+    /// (`NativeVisibleTextPrefix`), so a cut text's height is its prefix's, already past the box.
+    ///
     /// Reads the label and changes nothing a caller can observe: it does not configure the font
     /// or the attributed string (see `apply(documentScale:layoutDensityScale:)`), and only fills
     /// its own cache.
-    func preferredSize(maximumWidth: CGFloat) -> CGSize {
-      guard let attributedText, maximumWidth > 0 else { return .zero }
-      if let cached = measurementCache[maximumWidth] { return cached }
-      let layout =
-        textLayout
-        ?? NativeTextKitLayout(
-          text: attributedText, maximumNumberOfLines: numberOfLines,
-          lineBreakMode: lineBreakMode)
-      textLayout = layout
-      let measured = layout.usedRect(width: maximumWidth)
-      let size = CGSize(
-        width: min(ceil(measured.width), maximumWidth),
-        height: ceil(measured.height))
+    func preferredSize(maximumWidth: CGFloat, maximumHeight: CGFloat = .infinity) -> CGSize {
+      measurement(in: MeasuredBox(width: maximumWidth, height: maximumHeight))?.size ?? .zero
+    }
+
+    /// The label's text measured in `box`, nil for no text or no width.
+    private func measurement(in box: MeasuredBox) -> TextMeasurement? {
+      guard wholeText != nil, box.width > 0 else { return nil }
+      if let cached = measurementCache[box] { return cached }
+      let prefixLength = visibleLength(in: box)
+      let measured = prefixLayout(length: prefixLength).usedRect(width: box.width)
+      let result = TextMeasurement(
+        size: CGSize(width: min(ceil(measured.width), box.width), height: ceil(measured.height)),
+        prefixLength: prefixLength)
       if measurementCache.count >= Self.measurementCacheLimit {
         measurementCache.removeAll(keepingCapacity: true)
       }
-      measurementCache[maximumWidth] = size
-      return size
+      measurementCache[box] = result
+      return result
+    }
+
+    /// The size a box gives the text, and the UTF-16 length of the text laid out for it.
+    private struct TextMeasurement {
+      var size: CGSize
+      var prefixLength: Int
+    }
+
+    /// A label's measuring box, the key of its measurements.
+    private struct MeasuredBox: Hashable {
+      var width: CGFloat
+      var height: CGFloat
+    }
+
+    /// The UTF-16 length of the whole text that a label in `box` shows.
+    private func visibleLength(in box: MeasuredBox) -> Int {
+      guard let wholeText else { return 0 }
+      let clipsHeight = command.textStyle.overflow != NativeSwiftTextOverflow.visible
+      return NativeVisibleTextPrefix.length(
+        of: wholeText, width: box.width, height: clipsHeight ? box.height : .infinity,
+        maximumLines: numberOfLines, lineBreakMode: lineBreakMode,
+        longTextLength: longTextLength)
+    }
+
+    /// The TextKit stack for the whole text's first `length` UTF-16 units.
+    private func prefixLayout(length: Int) -> NativeTextKitLayout {
+      if let textLayout, textLayout.prefixLength == length { return textLayout.layout }
+      let layout = NativeTextKitLayout(
+        text: prefix(length: length), maximumNumberOfLines: numberOfLines,
+        lineBreakMode: lineBreakMode)
+      textLayout = (prefixLength: length, layout: layout)
+      return layout
+    }
+
+    private func prefix(length: Int) -> NSAttributedString {
+      guard let wholeText, length < wholeText.length else { return wholeText ?? .init() }
+      return wholeText.attributedSubstring(from: NSRange(location: 0, length: length))
+    }
+
+    /// Draws the first `length` UTF-16 units of the whole text, which VoiceOver still reads whole.
+    private func show(length: Int) {
+      guard length != shownLength, let wholeText else { return }
+      shownLength = length
+      attributedText = prefix(length: length)
+      accessibilityLabel = length < wholeText.length ? command.text : nil
     }
 
     func layoutInComponent(
@@ -2061,10 +2122,12 @@
     ) {
       configureParagraph(layoutDirection: layoutDirection)
       apply(documentScale: documentScale, layoutDensityScale: layoutDensityScale)
-      let preferred = preferredSize(maximumWidth: bounds.width)
+      let measured = measurement(in: MeasuredBox(width: bounds.width, height: bounds.height))
+      if let measured { show(length: measured.prefixLength) }
       frame = CGRect(
         origin: .zero,
-        size: CGSize(width: bounds.width, height: min(preferred.height, bounds.height)))
+        size: CGSize(
+          width: bounds.width, height: min(measured?.size.height ?? 0, bounds.height)))
     }
 
     private func configureFont() {
@@ -2083,9 +2146,13 @@
       font = NativeTextAttributes.font(
         for: command, scale: fontSizeScale, fontNames: fontNames, scalesForDynamicType: true,
         fontCompatibility: fontCompatibility)
-      attributedText = NativeTextAttributes.string(
+      let whole = NativeTextAttributes.string(
         for: command, font: font, scale: documentScale,
         layoutDirection: interfaceDirection)
+      wholeText = whole
+      shownLength = nil
+      attributedText = whole
+      accessibilityLabel = nil
       configuredTextScales = (document: documentScale, fontSize: fontSizeScale)
       configuredInterfaceDirection = interfaceDirection
       discardMeasurements()
@@ -2113,8 +2180,9 @@
 
     override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
       super.traitCollectionDidChange(previousTraitCollection)
-      guard traitCollection.preferredContentSizeCategory
-        != previousTraitCollection?.preferredContentSizeCategory
+      guard
+        traitCollection.preferredContentSizeCategory
+          != previousTraitCollection?.preferredContentSizeCategory
       else { return }
       invalidateTextLayout()
       setNeedsLayout()
