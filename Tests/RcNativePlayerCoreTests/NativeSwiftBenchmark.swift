@@ -74,8 +74,9 @@ import Testing
     let medianFrameMilliseconds: Double
   }
 
-  /// A text table large enough that a per-frame copy of it shows against one text step.
-  private static let textResetTextCount = 1000
+  /// Text-table sizes a factor of 10 apart, so a per-frame copy of the table shows as growth
+  /// while the tracked reset stays flat.
+  private static let textResetTextCounts = [100, 1000]
   /// What the host writes over the first text; any value other than the document's.
   private static let textResetHostText = "host"
 
@@ -92,7 +93,7 @@ import Testing
     let hostValueBurst: HostValueUpdateReport
     let staticWallClockReuse: StaticWallClockReport
     let resolutionCost: [ResolutionCostReport]
-    let textReset: TextResetCostReport
+    let textReset: [TextResetCostReport]
   }
 
   private struct Budgets: Codable {
@@ -222,10 +223,11 @@ import Testing
           format: "resolution %@ n=%d: %.4fms/frame", cost.shape.rawValue, cost.size,
           cost.medianFrameMilliseconds))
     }
-    print(
-      String(
-        format: "text reset n=%d: %.4fms/frame", scenarios.textReset.textCount,
-        scenarios.textReset.medianFrameMilliseconds))
+    for cost in scenarios.textReset {
+      print(
+        String(
+          format: "text reset n=%d: %.4fms/frame", cost.textCount, cost.medianFrameMilliseconds))
+    }
     #expect(
       report.passed,
       "native Swift core benchmark over budget:\n  \(overBudget.joined(separator: "\n  "))")
@@ -369,17 +371,18 @@ import Testing
     }
   }
 
-  /// `textResetTextCount` texts with a host write to one: `frames` snapshots, the median after the
-  /// warm-up. O(frames x the texts written per frame) with the tracked reset.
-  private static func measureTextReset() throws -> TextResetCostReport {
-    let session = try NativeSwiftDocumentSession.open(
-      data: NativeSwiftResolutionCostDocument.makeTexts(count: textResetTextCount))
-    try #require(
-      session.setString(textResetHostText, for: NativeSwiftResolutionCostDocument.hostTextName))
-    let timed = Array(try frameMilliseconds(session).dropFirst(resolutionWarmUpFrames))
-    return TextResetCostReport(
-      textCount: textResetTextCount, sampledFrames: timed.count,
-      medianFrameMilliseconds: median(timed))
+  /// Each of `textResetTextCounts` texts with a host write to one: `frames` snapshots, the median
+  /// after the warm-up. O(frames x the texts written per frame) with the tracked reset.
+  private static func measureTextReset() throws -> [TextResetCostReport] {
+    try textResetTextCounts.map { textCount in
+      let session = try NativeSwiftDocumentSession.open(
+        data: NativeSwiftResolutionCostDocument.makeTexts(count: textCount))
+      try #require(
+        session.setString(textResetHostText, for: NativeSwiftResolutionCostDocument.hostTextName))
+      let timed = Array(try frameMilliseconds(session).dropFirst(resolutionWarmUpFrames))
+      return TextResetCostReport(
+        textCount: textCount, sampledFrames: timed.count, medianFrameMilliseconds: median(timed))
+    }
   }
 
   /// How long each of `frames` consecutive 60 fps snapshots of `session` takes, in milliseconds.

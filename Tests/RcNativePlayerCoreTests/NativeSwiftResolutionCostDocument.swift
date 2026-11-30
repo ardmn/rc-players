@@ -28,10 +28,11 @@ enum NativeSwiftResolutionCostDocument {
     static let firstExpression = 30_000
     /// The integer expression of `integerOverStatic` and `integerOverMoving`.
     static let integerExpression = 60
-    /// `makeTexts`' text step output: the moving float, formatted.
-    static let formattedText = 39_000
+    /// `makeTexts`' text step output: the moving float, formatted. Past `interleavedChain`'s last
+    /// id at n = 5000, `firstExpression + 10_000`.
+    static let formattedText = 45_000
     /// The first of `makeTexts`' text constants, the one a host may write by name.
-    static let firstText = 40_000
+    static let firstText = 50_000
   }
 
   /// The name `makeTexts` gives its first text constant.
