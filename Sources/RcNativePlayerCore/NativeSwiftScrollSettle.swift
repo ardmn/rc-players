@@ -22,7 +22,8 @@ struct NativeSwiftScrollStop: Sendable, Equatable {
   /// minimum that names id 0), which a scroll does not use.
   var settlesOnEvenNotches: Bool {
     mode == NativeSwiftTouchStopMode.notchesEven
-      && NativeSwiftFloatExpression.referenceID(minimumWord) != NativeSwiftTouchStopMode.wrapMinimumID
+      && NativeSwiftFloatExpression.referenceID(minimumWord)
+        != NativeSwiftTouchStopMode.wrapMinimumID
   }
 
   /// The settle a release starts (`TouchExpression.touchUp`), with every word resolved against
@@ -30,7 +31,9 @@ struct NativeSwiftScrollStop: Sendable, Equatable {
   func settle(
     releasedWith sample: NativeSwiftPointerSample, values: [Int: Float], at time: TimeInterval
   ) throws -> NativeSwiftScrollSettle? {
-    func resolve(_ word: UInt32) -> Float { NativeSwiftFloatExpression.resolve(word, values: values) }
+    func resolve(_ word: UInt32) -> Float {
+      NativeSwiftFloatExpression.resolve(word, values: values)
+    }
     let position = values[positionID] ?? 0
     let maximum = resolve(maximumWord)
     let spec = specWords.map(resolve)

@@ -12,8 +12,9 @@ import Testing
 
     try pager.release(.first, at: 0.6 * OpenedPagers.page)
 
-    #expect(try pager.offset(.first, atSecondsAfterRelease: OpenedPagers.afterTheLongestSettle)
-      == OpenedPagers.page)
+    #expect(
+      try pager.offset(.first, atSecondsAfterRelease: OpenedPagers.afterTheLongestSettle)
+        == OpenedPagers.page)
   }
 
   @Test func aReleaseAtRestShortOfHalfAPageSettlesBack() throws {
@@ -21,7 +22,8 @@ import Testing
 
     try pager.release(.first, at: 0.4 * OpenedPagers.page)
 
-    #expect(try pager.offset(.first, atSecondsAfterRelease: OpenedPagers.afterTheLongestSettle) == 0)
+    #expect(
+      try pager.offset(.first, atSecondsAfterRelease: OpenedPagers.afterTheLongestSettle) == 0)
   }
 
   /// `getStopPosition` carries a fling half its slope further: a tenth of a page flung on at a page
@@ -33,8 +35,9 @@ import Testing
 
     try pager.release(.first, at: 0.1 * OpenedPagers.page, fingerVelocity: towardsTheEnd)
 
-    #expect(try pager.offset(.first, atSecondsAfterRelease: OpenedPagers.afterTheLongestSettle)
-      == OpenedPagers.page)
+    #expect(
+      try pager.offset(.first, atSecondsAfterRelease: OpenedPagers.afterTheLongestSettle)
+        == OpenedPagers.page)
   }
 
   /// The settle is AndroidX's curve: partway through it, the position is between the release and
@@ -62,8 +65,9 @@ import Testing
     try pager.write(hostOffset, to: .first)
 
     #expect(!ended.needsContinuousFrames)
-    #expect(try pager.offset(.first, atSecondsAfterRelease: 2 * OpenedPagers.afterTheLongestSettle)
-      == hostOffset)
+    #expect(
+      try pager.offset(.first, atSecondsAfterRelease: 2 * OpenedPagers.afterTheLongestSettle)
+        == hostOffset)
   }
 
   /// A write to the position during the settle is adopted, as `apply` adopts an override: the
@@ -108,8 +112,9 @@ import Testing
     let draggedPartOfAPage: Float = 0.2
     try pager.write(draggedPartOfAPage * OpenedPagers.page, to: .second)
 
-    #expect(try pager.offset(.first, atSecondsAfterRelease: OpenedPagers.afterTheLongestSettle)
-      == OpenedPagers.page)
+    #expect(
+      try pager.offset(.first, atSecondsAfterRelease: OpenedPagers.afterTheLongestSettle)
+        == OpenedPagers.page)
   }
 
   /// Two pagers released together settle independently, each onto its own page.
@@ -147,8 +152,9 @@ import Testing
     let copy = try pager.copied()
     let reopened = try OpenedPagers()
 
-    #expect(try copy.offset(.first, atSecondsAfterRelease: OpenedPagers.afterTheLongestSettle)
-      == OpenedPagers.page)
+    #expect(
+      try copy.offset(.first, atSecondsAfterRelease: OpenedPagers.afterTheLongestSettle)
+        == OpenedPagers.page)
     let atRest = try reopened.frame(atSecondsAfterRelease: OpenedPagers.afterTheLongestSettle)
     #expect(try reopened.offset(.first, in: atRest) == 0)
     #expect(!atRest.needsContinuousFrames)

@@ -89,12 +89,15 @@ import Testing
   @Test func aReleaseAtRestSettlesOnTheNearestNotch() {
     let (count, range, spacing) = (Self.notchCount, Self.range, Self.spacing)
 
-    #expect(destination(from: 1.25 * spacing, count: count, notchMaximum: range, maximum: range)
-      == spacing)
-    #expect(destination(from: 1.75 * spacing, count: count, notchMaximum: range, maximum: range)
-      == 2 * spacing)
-    #expect(destination(from: 0.4 * spacing, count: count, notchMaximum: range, maximum: range)
-      == 0)
+    #expect(
+      destination(from: 1.25 * spacing, count: count, notchMaximum: range, maximum: range)
+        == spacing)
+    #expect(
+      destination(from: 1.75 * spacing, count: count, notchMaximum: range, maximum: range)
+        == 2 * spacing)
+    #expect(
+      destination(from: 0.4 * spacing, count: count, notchMaximum: range, maximum: range)
+        == 0)
   }
 
   /// `getStopPosition` aims half the slope further and clamps the aim to the range first: an aim
@@ -105,13 +108,16 @@ import Testing
     let released = 0.4 * spacing
 
     #expect(
-      destination(from: released, slope: 2 * range, count: count, notchMaximum: range,
+      destination(
+        from: released, slope: 2 * range, count: count, notchMaximum: range,
         maximum: range) == range)
     #expect(
-      destination(from: released, slope: 1.5 * spacing, count: count, notchMaximum: range,
+      destination(
+        from: released, slope: 1.5 * spacing, count: count, notchMaximum: range,
         maximum: range) == spacing)
     #expect(
-      destination(from: range - released, slope: -2 * range, count: count, notchMaximum: range,
+      destination(
+        from: range - released, slope: -2 * range, count: count, notchMaximum: range,
         maximum: range) == 0)
   }
 
@@ -126,10 +132,12 @@ import Testing
     let flingFarPastTheEnd = 2 * content
 
     #expect(
-      destination(from: onTheLastPage, count: Self.notchCount, notchMaximum: content,
+      destination(
+        from: onTheLastPage, count: Self.notchCount, notchMaximum: content,
         maximum: travel) == travel)
     #expect(
-      destination(from: onTheLastPage, slope: flingFarPastTheEnd, count: Self.notchCount,
+      destination(
+        from: onTheLastPage, slope: flingFarPastTheEnd, count: Self.notchCount,
         notchMaximum: content, maximum: travel) == travel)
   }
 
@@ -137,7 +145,8 @@ import Testing
   @Test func aCountThatTruncatesToZeroDoesNotSettle() {
     for count: Float in [0, 0.5, -0.5, .nan] {
       #expect(
-        destination(from: Self.spacing, count: count, notchMaximum: Self.range,
+        destination(
+          from: Self.spacing, count: count, notchMaximum: Self.range,
           maximum: Self.range) == nil)
     }
   }
@@ -149,7 +158,8 @@ import Testing
     let released = 0.9 * Self.range
 
     #expect(
-      destination(from: released, count: backwardsCount, notchMaximum: Self.range,
+      destination(
+        from: released, count: backwardsCount, notchMaximum: Self.range,
         maximum: Self.range) == Self.range / 2)
   }
 

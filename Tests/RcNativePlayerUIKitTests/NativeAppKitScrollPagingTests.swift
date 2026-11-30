@@ -98,7 +98,8 @@
       struct Reference: Decodable { let cases: [AndroidXRelease] }
       // The core suite owns the fixture; this macOS-only suite reads it from the source tree.
       let fixture = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-        .appendingPathComponent("../RcNativePlayerCoreTests/Fixtures/velocity-easing.reference.json")
+        .appendingPathComponent(
+          "../RcNativePlayerCoreTests/Fixtures/velocity-easing.reference.json")
       let reference = try JSONDecoder().decode(Reference.self, from: Data(contentsOf: fixture))
       return try #require(reference.cases.first { $0.name == "releaseAtRestForward" })
     }
