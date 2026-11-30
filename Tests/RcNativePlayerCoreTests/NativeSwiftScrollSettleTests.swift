@@ -35,7 +35,8 @@ import Testing
             maximumAcceleration: maximumAcceleration, maximumVelocity: maximumVelocity)
         } else {
           NativeSwiftVelocityEasing(
-            from: releasePosition, to: destination, velocity: slope, limits: .androidXDefault)
+            from: releasePosition, to: destination, velocity: slope,
+            limits: .touchExpressionDefaults)
         }
       }
     }
@@ -77,26 +78,35 @@ import Testing
     }
   }
 
-  /// Four notches over a 160-long range, 40 apart.
+  /// Four notches over a 160-long range, 40 apart: round numbers, any count and range would do.
   private static let notchCount: Float = 4
   private static let range: Float = 160
   private static let spacing = range / notchCount
   /// A 480-pixel page: 240 points at display scale 2.
   private static let page: Float = 480
+  /// Short of half a notch, so rounding to the nearest notch goes back.
+  private static let shortOfHalfANotch = 0.4 * spacing
+  /// A quarter of a notch: rounding to the nearest notch goes back from a quarter past one and on
+  /// from a quarter short of the next.
+  private static let quarterOfANotch = spacing / 4
 
   /// `getStopPosition`: a release at rest rounds to the nearest notch,
   /// `(int)(0.5 + position / spacing)` notches along.
   @Test func aReleaseAtRestSettlesOnTheNearestNotch() {
     let (count, range, spacing) = (Self.notchCount, Self.range, Self.spacing)
+    let quarterPastTheFirstNotch = spacing + Self.quarterOfANotch
+    let quarterShortOfTheSecondNotch = 2 * spacing - Self.quarterOfANotch
 
     #expect(
-      stopPosition(from: 1.25 * spacing, count: count, notchMaximum: range, maximum: range)
+      stopPosition(
+        from: quarterPastTheFirstNotch, count: count, notchMaximum: range, maximum: range)
         == spacing)
     #expect(
-      stopPosition(from: 1.75 * spacing, count: count, notchMaximum: range, maximum: range)
+      stopPosition(
+        from: quarterShortOfTheSecondNotch, count: count, notchMaximum: range, maximum: range)
         == 2 * spacing)
     #expect(
-      stopPosition(from: 0.4 * spacing, count: count, notchMaximum: range, maximum: range)
+      stopPosition(from: Self.shortOfHalfANotch, count: count, notchMaximum: range, maximum: range)
         == 0)
   }
 
@@ -105,19 +115,23 @@ import Testing
   /// start settles on the start.
   @Test func aFlingAimsHalfItsSlopeFurther() {
     let (count, range, spacing) = (Self.notchCount, Self.range, Self.spacing)
-    let released = 0.4 * spacing
+    let released = Self.shortOfHalfANotch
+    // Half of each slope: past the whole range, and three quarters of a notch, which carries the
+    // release past half the first notch.
+    let flingPastTheRange = 2 * range
+    let flingPastHalfTheFirstNotch = 2 * (3 * Self.quarterOfANotch)
 
     #expect(
       stopPosition(
-        from: released, slope: 2 * range, count: count, notchMaximum: range,
+        from: released, slope: flingPastTheRange, count: count, notchMaximum: range,
         maximum: range) == range)
     #expect(
       stopPosition(
-        from: released, slope: 1.5 * spacing, count: count, notchMaximum: range,
+        from: released, slope: flingPastHalfTheFirstNotch, count: count, notchMaximum: range,
         maximum: range) == spacing)
     #expect(
       stopPosition(
-        from: range - released, slope: -2 * range, count: count, notchMaximum: range,
+        from: range - released, slope: -flingPastTheRange, count: count, notchMaximum: range,
         maximum: range) == 0)
   }
 
@@ -155,7 +169,7 @@ import Testing
   /// step by `-range / 2`, and `(int)(0.5 + released / step)` is -1, so the notch is `range / 2`.
   @Test func aNegativeStepRoundsAsAndroidXDoes() {
     let backwardsCount: Float = -2
-    let released = 0.9 * Self.range
+    let released = Self.range - Self.quarterOfANotch
 
     #expect(
       stopPosition(
@@ -163,21 +177,27 @@ import Testing
         maximum: Self.range) == Self.range / 2)
   }
 
-  /// A slope whose step overflows a float is refused, where AndroidX would ease to an infinity:
-  /// `touchX · 3e38` stepped by two pixels a second moves further than a float holds per second.
+  /// A slope that overflows a float is refused, where AndroidX would ease to an infinity: both
+  /// positions of `touchX · steepFactor` are finite, but their difference over the slope's step
+  /// is not.
   @Test func aReleaseWhoseSlopeOverflowsDoesNotSettle() {
+    // Under the largest float (about 3.4e38) at the finger's position, and over it per second.
     let steepFactor: Float = 3e38
+    let fingerX: Float = 0.5
+    let fingerVelocity: Float = 2
     let expression = [
       NativeSwiftFloatExpression.referenceWord(NativeSwiftSystemVariables.touchX),
       steepFactor.bitPattern, NativeSwiftFloatExpression.operatorWord(NativeSwiftFloatOperator.mul),
     ]
-    let stop = NativeSwiftScrollStop(
-      positionID: 0, stopMode: NativeSwiftTouchStopMode.notchesEven, expressionWords: expression,
-      minimumWord: Float(0).bitPattern, maximumWord: Self.range.bitPattern,
-      stopSpecWords: [Self.notchCount.bitPattern], limits: .androidXDefault)
-    let release = NativeSwiftPointerSample(x: 0.5, y: 0, velocityX: 2, velocityY: 0)
+    let touchExpression = NativeSwiftScrollTouchExpression(
+      positionID: 0, stopMode: NativeSwiftTouchStopMode.notchesEven,
+      unresolvedExpression: expression, unresolvedMinimum: Float(0).bitPattern,
+      unresolvedMaximum: Self.range.bitPattern, unresolvedStopSpec: [Self.notchCount.bitPattern],
+      limits: .touchExpressionDefaults)
+    let release = NativeSwiftPointerSample(
+      x: fingerX, y: 0, velocityX: fingerVelocity, velocityY: 0)
 
-    #expect(stop.settle(releasedWith: release, values: [:], at: 0) == nil)
+    #expect(touchExpression.settle(releasedWith: release, values: [:], at: 0) == nil)
   }
 
   /// Only `STOP_NOTCHES_EVEN` settles here, even when another mode carries a notch spec.
@@ -189,19 +209,21 @@ import Testing
       NativeSwiftTouchStopMode.notchesSingleEven,
     ]
 
-    #expect(Self.stop(stopMode: NativeSwiftTouchStopMode.notchesEven).settlesOnEvenNotches)
+    #expect(
+      Self.touchExpression(stopMode: NativeSwiftTouchStopMode.notchesEven).settlesOnEvenNotches)
     for mode in otherModes {
-      #expect(!Self.stop(stopMode: mode).settlesOnEvenNotches, "mode \(mode)")
+      #expect(!Self.touchExpression(stopMode: mode).settlesOnEvenNotches, "mode \(mode)")
     }
   }
 
   /// A count past 32 bits saturates as Java's `(int)` cast does, rather than trapping, which
   /// leaves notches so fine the release settles where it is.
   @Test func anEnormousCountSettlesWhereTheReleaseIs() throws {
-    let released = 1.25 * Self.spacing
+    let released = Self.spacing + Self.quarterOfANotch
     let oneNotch: Float = 1
+    let pastInt32 = Float(Int32.max) * 2
 
-    for count: Float in [1e30, .infinity] {
+    for count: Float in [pastInt32, .infinity] {
       let settled = try #require(
         stopPosition(from: released, count: count, notchMaximum: Self.range, maximum: Self.range))
       #expect(abs(settled - released) < oneNotch, "count \(count)")
@@ -249,14 +271,15 @@ import Testing
     let (seconds, androidXPosition) = try #require(
       back.samples.first { $0[1] > 0 && $0[1] < back.releasePosition }
         .map { (TimeInterval($0[0]), $0[1]) })
-    let range = NativeSwiftScrollSettle.Bounds(
-      minimumWord: Float(0).bitPattern, maximumWord: Float(0).bitPattern,
+    let range = NativeSwiftScrollSettle.PositionRange(
+      unresolvedMinimum: Float(0).bitPattern, unresolvedMaximum: Float(0).bitPattern,
       minimumAtRelease: (androidXPosition + back.releasePosition) / 2,
       maximumAtRelease: back.releasePosition)
     let settle = NativeSwiftScrollSettle(easing: back.easing, touchUpTime: 0, range: range)
 
     let unknownToTheSession = settle.position(at: seconds) { _ in nil }
     let keptByTheSession = settle.position(at: seconds) { _ in androidXPosition }
+
 
     #expect(unknownToTheSession == range.minimumAtRelease)
     #expect(keptByTheSession == androidXPosition)
@@ -277,25 +300,29 @@ import Testing
   /// `TouchExpression`'s constructor reads the easing spec's limits only behind a zero tag and
   /// with at least four values.
   @Test func theEasingSpecSetsTheLimitsOnlyBehindAZeroTag() {
-    let limits = NativeSwiftSettleLimits(
-      maximumTime: 2, maximumAcceleration: 9, maximumVelocity: 11)
+    let defaults = NativeSwiftSettleLimits.touchExpressionDefaults
+    // Twice each default, so a limit read from the wrong place shows.
+    let doubled = NativeSwiftSettleLimits(
+      maximumTime: 2 * defaults.maximumTime,
+      maximumAcceleration: 2 * defaults.maximumAcceleration,
+      maximumVelocity: 2 * defaults.maximumVelocity)
+    let withoutTheLastLimit = Array(Self.easingSpec(tag: 0, doubled).dropLast())
 
-    #expect(NativeSwiftSettleLimits(easingSpec: Self.easingSpec(tag: 0, limits)) == limits)
-    #expect(
-      NativeSwiftSettleLimits(easingSpec: Self.easingSpec(tag: 1, limits)) == .androidXDefault)
-    #expect(
-      NativeSwiftSettleLimits(easingSpec: Array(Self.easingSpec(tag: 0, limits).prefix(2)))
-        == .androidXDefault)
+    #expect(NativeSwiftSettleLimits(easingSpec: Self.easingSpec(tag: 0, doubled)) == doubled)
+    #expect(NativeSwiftSettleLimits(easingSpec: Self.easingSpec(tag: 1, doubled)) == defaults)
+    #expect(NativeSwiftSettleLimits(easingSpec: withoutTheLastLimit) == defaults)
   }
 
   /// Limits that would ease backwards or to a NaN are not taken: the defaults stand.
   @Test func limitsThatAreNotFinitePositiveNumbersAreNotTaken() {
-    for maximumVelocity: Float in [0, -7, .nan, .infinity] {
+    let defaults = NativeSwiftSettleLimits.touchExpressionDefaults
+    for maximumVelocity: Float in [0, -defaults.maximumVelocity, .nan, .infinity] {
       let limits = NativeSwiftSettleLimits(
-        maximumTime: 1, maximumAcceleration: 5, maximumVelocity: maximumVelocity)
+        maximumTime: defaults.maximumTime, maximumAcceleration: defaults.maximumAcceleration,
+        maximumVelocity: maximumVelocity)
 
       #expect(
-        NativeSwiftSettleLimits(easingSpec: Self.easingSpec(tag: 0, limits)) == .androidXDefault,
+        NativeSwiftSettleLimits(easingSpec: Self.easingSpec(tag: 0, limits)) == defaults,
         "maximum velocity \(maximumVelocity)")
     }
   }
@@ -305,12 +332,13 @@ import Testing
     [tag, limits.maximumTime, limits.maximumAcceleration, limits.maximumVelocity].map(\.bitPattern)
   }
 
-  /// A stop over `[0, range]` with `notchCount` notches, in `mode`.
-  private static func stop(stopMode: Int) -> NativeSwiftScrollStop {
-    NativeSwiftScrollStop(
-      positionID: 0, stopMode: stopMode, expressionWords: [], minimumWord: Float(0).bitPattern,
-      maximumWord: range.bitPattern, stopSpecWords: [notchCount.bitPattern, range.bitPattern],
-      limits: .androidXDefault)
+  /// A touch expression over `[0, range]` with `notchCount` notches, in `stopMode`.
+  private static func touchExpression(stopMode: Int) -> NativeSwiftScrollTouchExpression {
+    NativeSwiftScrollTouchExpression(
+      positionID: 0, stopMode: stopMode, unresolvedExpression: [],
+      unresolvedMinimum: Float(0).bitPattern, unresolvedMaximum: range.bitPattern,
+      unresolvedStopSpec: [notchCount.bitPattern, range.bitPattern],
+      limits: .touchExpressionDefaults)
   }
 
   /// A settle along `easing`, released at zero, inside `[0, maximum]`.
@@ -319,8 +347,8 @@ import Testing
   {
     NativeSwiftScrollSettle(
       easing: easing, touchUpTime: 0,
-      range: NativeSwiftScrollSettle.Bounds(
-        minimumWord: Float(0).bitPattern, maximumWord: maximum.bitPattern, minimumAtRelease: 0,
-        maximumAtRelease: maximum))
+      range: NativeSwiftScrollSettle.PositionRange(
+        unresolvedMinimum: Float(0).bitPattern, unresolvedMaximum: maximum.bitPattern,
+        minimumAtRelease: 0, maximumAtRelease: maximum))
   }
 }

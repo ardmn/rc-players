@@ -2218,48 +2218,18 @@ enum NativeSwiftDocumentDecoder {
           owner.animationSpec = spec
         }
       case NativeSwiftWireOpcode.touchExpression:  // Touch expression
-        // An id, four float words (start value, minimum, maximum, velocity id), the touch effects,
-        // then three length-prefixed float arrays: the expression, the stops, the easing spec.
-        let outputID = try input.int("touch expression id")
-        _ = try input.word("touch expression start value")
-        let minimumWord = try input.word("touch expression minimum")
-        let maximumWord = try input.word("touch expression maximum")
-        _ = try input.word("touch expression velocity id")
-        _ = try input.int("touch expression effects")
-        // Only a scroll's touch expression is kept; any other is read past without its words.
         let scrollOwner = modifierContainers.last?.scrollOwner
-        // AndroidX masks the expression's and the stops' length headers, not the easing spec's.
-        func lengthPrefixedWords(_ name: String, masked: Bool = true) throws
-          -> (header: Int, words: [UInt32])
-        {
-          let header = try input.int("touch expression \(name) length")
-          let length = masked ? header & NativeSwiftTouchExpressionHeader.lengthMask : header
-          guard length >= 0 else { throw input.malformed("Touch expression \(name) is negative") }
-          guard length <= NativeSwiftTouchExpressionHeader.maximumLength else {
-            throw input.malformed("Touch expression \(name) is too long")
-          }
-          var words: [UInt32] = []
-          for _ in 0..<length {
-            let valueWord = try input.word("touch expression \(name) value")
-            if scrollOwner != nil { words.append(valueWord) }
-          }
-          return (header, words)
-        }
-        let expression = try lengthPrefixedWords("expression")
-        let stops = try lengthPrefixedWords("stops")
-        let easing = try lengthPrefixedWords("easing", masked: false)
+        let touchExpression = try NativeSwiftScrollTouchExpression.read(
+          from: &input, keepingWords: scrollOwner != nil)
         // Inside a scroll modifier this is the scroll's drag (AndroidX's
         // `ScrollModifierOperation.inflate` adopts it), which stops at the last child.
         scrollOwner?.scrollHasTouchExpression = true
-        // Only one that writes the scroll's own position settles it, as the drag writes there.
+        // Only one that writes the scroll's own position settles it.
         if let scrollOwner,
-          scrollOwner.scrollPositionWord.flatMap(NativeSwiftFloatExpression.referenceID) == outputID
+          scrollOwner.scrollPositionWord.flatMap(NativeSwiftFloatExpression.referenceID)
+            == touchExpression.positionID
         {
-          scrollOwner.scrollStop = NativeSwiftScrollStop(
-            positionID: outputID,
-            stopMode: NativeSwiftTouchExpressionHeader.stopMode(ofStopsHeader: stops.header),
-            expressionWords: expression.words, minimumWord: minimumWord, maximumWord: maximumWord,
-            stopSpecWords: stops.words, limits: NativeSwiftSettleLimits(easingSpec: easing.words))
+          scrollOwner.scrollTouchExpression = touchExpression
         }
       case NativeSwiftWireOpcode.particleDefine:  // Particle define
         // From AndroidX's ParticlesCreate.read: an id, the particle count, then a variable count and
@@ -3528,7 +3498,7 @@ final class ParsedNode {
   /// Set when a touch expression drags this scroll; its travel stops where the last child starts.
   fileprivate(set) var scrollHasTouchExpression = false
   /// The touch expression dragging this scroll, which decides how a release settles.
-  fileprivate(set) var scrollStop: NativeSwiftScrollStop?
+  fileprivate(set) var scrollTouchExpression: NativeSwiftScrollTouchExpression?
   /// Set by the marquee modifier (228). The float fields stay words so a variable resolves with the
   /// frame's values; `marqueeVelocityWord` being set is what marks the node as a marquee.
   fileprivate(set) var marqueeIterations = 0

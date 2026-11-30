@@ -31,10 +31,10 @@ import Testing
   /// moving towards the start moves the position towards the end.
   @Test func aFlingCarriesHalfItsSlopeBeforeSnapping() throws {
     let pager = try Pagers()
-    let aTenthOfAPage = Pagers.page / 10
     let towardsTheEndAtAPagePerSecond = -Pagers.page
 
-    try pager.release(.first, at: aTenthOfAPage, fingerVelocity: towardsTheEndAtAPagePerSecond)
+    try pager.release(
+      .first, at: Pagers.aTenthOfAPage, fingerVelocity: towardsTheEndAtAPagePerSecond)
 
     #expect(
       try pager.offset(.first, atSecondsAfterRelease: Pagers.afterTheLongestSettle) == Pagers.page)
@@ -181,6 +181,29 @@ import Testing
     #expect(try !plain.releaseIsSettled(.first, at: Pagers.pastHalfAPage))
   }
 
+  /// The session keeps its settles under the lock that guards all its state, so releases,
+  /// touches, writes, frames and copies from many threads neither crash nor corrupt a settle.
+  @Test func settlesStayConsistentUnderConcurrentCalls() throws {
+    let pager = try Pagers()
+    let failures = ConcurrentFailures()
+
+    DispatchQueue.concurrentPerform(iterations: Pagers.concurrentCalls) { callIndex in
+      do {
+        try pager.callFromAnyThread(callIndex)
+      } catch {
+        failures.append("call \(callIndex): \(error)")
+      }
+    }
+    try pager.release(.first, at: Pagers.pastHalfAPage)
+    try pager.release(.second, at: Pagers.page + Pagers.shortOfHalfAPage)
+
+    #expect(failures.messages.isEmpty, "\(failures.messages)")
+    let settled = try pager.frame(atSecondsAfterRelease: Pagers.afterTheLongestSettle)
+    #expect(try pager.offset(.first, in: settled) == Pagers.page)
+    #expect(try pager.offset(.second, in: settled) == Pagers.page)
+    #expect(!settled.needsContinuousFrames)
+  }
+
   /// The player reads the stop modes RcCreation writes: one value per AndroidX `STOP_*`.
   @Test func theWritersStopModesAreThePlayers() {
     typealias Written = RemoteWriter.TouchStopMode
@@ -229,6 +252,10 @@ private struct OpenedPagers {
   static let page: Float = 480
   static let pastHalfAPage = 0.6 * page
   static let shortOfHalfAPage = 0.4 * page
+  /// Carried on by half a page-per-second fling's slope, it passes half a page.
+  static let aTenthOfAPage = page / 10
+  /// As many calls as `NativeSwiftCoreTests`' concurrent session test makes.
+  static let concurrentCalls = 1_000
   static let pageCount = 4
   /// AndroidX's settles last at most two seconds (`touchUp`'s `Math.min(2, …)`).
   static let afterTheLongestSettle: TimeInterval = 2.5
@@ -282,10 +309,14 @@ private struct OpenedPagers {
       componentID: scrolls[pager.rawValue].componentID,
       sample: NativeSwiftPointerSample(
         x: fingerAt, y: fingerAt, velocityX: fingerVelocity, velocityY: 0),
-      measurement: NativeSwiftScrollMeasurement(
-        hostDimension: Self.page, contentDimension: Float(Self.pageCount) * Self.page,
-        maxScrollPosition: nil),
-      timeSeconds: Self.releasedAt)
+      measurement: measurement, timeSeconds: Self.releasedAt)
+  }
+
+  /// The host's layout of either pager: one page wide, `pageCount` pages long.
+  private var measurement: NativeSwiftScrollMeasurement {
+    NativeSwiftScrollMeasurement(
+      hostDimension: Self.page, contentDimension: Float(Self.pageCount) * Self.page,
+      maxScrollPosition: nil)
   }
 
   /// A touch down on `pager`, `seconds` after the release.
@@ -299,6 +330,34 @@ private struct OpenedPagers {
     let positionID = try #require(scrolls[pager.rawValue].scrollPositionID)
     try #require(session.setFloat(offset, forID: positionID))
   }
+
+  /// The session's entry points a host may call from any thread.
+  enum SessionCall: CaseIterable { case release, touch, frame, write, copy }
+
+  /// The entry point, pager and time picked by `callIndex`, called as a host thread would: without
+  /// `#require`, since a worker thread has no test to report to.
+  func callFromAnyThread(_ callIndex: Int) throws {
+    let call = SessionCall.allCases[callIndex % SessionCall.allCases.count]
+    let scroll = scrolls[callIndex % scrolls.count]
+    let progress = Double(callIndex) / Double(Self.concurrentCalls)
+    let seconds = Self.releasedAt + progress * Self.afterTheLongestSettle
+    guard let positionID = scroll.scrollPositionID else { throw PagerError.noPositionVariable }
+
+    switch call {
+    case .release:
+      _ = session.setFloat(Self.pastHalfAPage, forID: positionID)
+      _ = try session.releaseScroll(
+        componentID: scroll.componentID,
+        sample: NativeSwiftPointerSample(x: 0, y: 0, velocityX: 0, velocityY: 0),
+        measurement: measurement, timeSeconds: seconds)
+    case .touch: session.catchScroll(componentID: scroll.componentID, timeSeconds: seconds)
+    case .frame: _ = try session.snapshot(timeSeconds: seconds)
+    case .write: _ = session.setFloat(Self.shortOfHalfAPage, forID: positionID)
+    case .copy: _ = try session.detachedCopy().snapshot(timeSeconds: seconds)
+    }
+  }
+
+  enum PagerError: Error { case noPositionVariable }
 
   func frame(atSecondsAfterRelease seconds: TimeInterval) throws -> NativeSwiftDocumentSnapshot {
     try session.snapshot(timeSeconds: Self.releasedAt + seconds)
@@ -315,6 +374,20 @@ private struct OpenedPagers {
 
   private static func scrolls(in node: NativeSwiftNodeSnapshot) -> [NativeSwiftNodeSnapshot] {
     (node.scrollDirection != nil ? [node] : []) + node.children.flatMap(scrolls)
+  }
+}
+
+/// Failures from worker threads, which have no test context, reported by the test afterwards.
+private final class ConcurrentFailures: @unchecked Sendable {
+  private let lock = NSLock()
+  private var recorded: [String] = []
+
+  var messages: [String] {
+    lock.withLock { recorded }
+  }
+
+  func append(_ message: String) {
+    lock.withLock { recorded.append(message) }
   }
 }
 
