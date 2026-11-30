@@ -49,8 +49,8 @@ enum NativeTextOnCircle {
   }
 
   /// A canvas's typeset circle strings, keyed by the whole attributed string so any attribute change
-  /// retypesets; one not drawn for a whole pass is dropped. Main thread only, as its canvas.
-  final class TypesetStringCache {
+  /// retypesets; one not drawn for a whole pass is dropped. Main-actor isolated, as its canvas.
+  @MainActor final class TypesetStringCache {
     private var drawnThisPass: [NSAttributedString: TypesetString] = [:]
     private var drawnLastPass: [NSAttributedString: TypesetString] = [:]
     /// How many strings were typeset rather than reused, for tests and measurement.
@@ -64,12 +64,9 @@ enum NativeTextOnCircle {
 
     /// `string` typeset, reused from this or the last pass when an equal string was typeset there.
     func typeset(_ string: NSAttributedString) -> TypesetString {
-      if let typeset = drawnThisPass[string] ?? drawnLastPass[string] {
-        drawnThisPass[string] = typeset
-        return typeset
-      }
-      typesetCount += 1
-      let typeset = TypesetString(string)
+      let reused = drawnThisPass[string] ?? drawnLastPass[string]
+      if reused == nil { typesetCount += 1 }
+      let typeset = reused ?? TypesetString(string)
       drawnThisPass[string] = typeset
       return typeset
     }

@@ -12,11 +12,15 @@ import Testing
 
 /// A canvas typesets a circle's string once and reuses it while the string, font, size and paint
 /// are unchanged, so an animated circle does not typeset on every redraw.
-@Suite struct NativeTextOnCircleTypesetCacheTests {
+@MainActor @Suite struct NativeTextOnCircleTypesetCacheTests {
   private typealias Cache = NativeTextOnCircle.TypesetStringCache
 
+  /// Any label size; `largerLabelSize` differs from it only to change the string's font.
+  private static let labelSize: CGFloat = 18
+  private static let largerLabelSize = labelSize + 1
+
   /// A label as a canvas would build it: `text` in the system font at `size` points.
-  private static func label(_ text: String, size: CGFloat = 18) -> NSAttributedString {
+  private static func label(_ text: String, size: CGFloat = labelSize) -> NSAttributedString {
     NSAttributedString(
       string: text,
       attributes: [.font: CTFontCreateUIFontForLanguage(.system, size, nil) as Any])
@@ -47,15 +51,17 @@ import Testing
     rightToLeft.addAttribute(
       .paragraphStyle, value: paragraph, range: NSRange(location: 0, length: rightToLeft.length))
 
-    for string in [
-      Self.label("REMOTE COMPOSE"), Self.label("REMOTE COMPOSE", size: 24), Self.label("12:45"),
-      recoloured, rightToLeft,
-    ] {
+    let differentStrings = [
+      Self.label("REMOTE COMPOSE"), Self.label("REMOTE COMPOSE", size: Self.largerLabelSize),
+      Self.label("12:45"), recoloured, rightToLeft,
+    ]
+
+    for string in differentStrings {
       cache.beginPass()
       _ = cache.typeset(string)
     }
 
-    #expect(cache.typesetCount == 5)
+    #expect(cache.typesetCount == differentStrings.count)
   }
 
   /// Two circles on one canvas each keep their string; one left out of a whole pass is dropped.

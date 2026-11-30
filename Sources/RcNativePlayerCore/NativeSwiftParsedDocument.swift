@@ -447,9 +447,8 @@ struct ParsedDrawCommand {
   ) throws
     -> NativeSwiftDrawCommandSnapshot
   {
-    // On the circle a directly referenced unwritten document variable is NaN, as Kotlin's
-    // `RcPlayerState.resolve` leaves it, so the circle draws nothing rather than round the origin.
-    // Float expressions are evaluated once for every command and still read it as 0.
+    // An unwritten document variable is NaN on the circle, as Kotlin's `RcPlayerState.resolve`
+    // leaves it, so the circle draws nothing rather than round the origin.
     let unwrittenDocumentVariable: Float = kind == NativeSwiftDrawKind.textOnCircle ? .nan : 0
     let resolvedValues =
       staticValues
