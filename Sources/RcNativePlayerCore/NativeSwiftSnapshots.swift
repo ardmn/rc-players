@@ -997,7 +997,7 @@ public struct NativeSwiftTextSnapshot: Sendable {
   /// The weights Compose's `FontWeight` accepts, which the Kotlin player's `rcFontWeight` holds to.
   static let weightRange: ClosedRange<Float> = 1...1_000
   public let style: Int
-  /// The font weight, 1...1000; NaN is the normal 400.
+  /// The font weight, a whole number in 1...1000; NaN is the normal 400.
   public let weight: Float
   public let familyID: Int
   public let familyName: String?
@@ -1026,10 +1026,12 @@ public struct NativeSwiftTextSnapshot: Sendable {
     self.size = Self.cappedTextSize(size, unset: Self.androidDefaultSize)
     self.sizeIsDensityTyped = takesSize && sizeIsDensityTyped
     self.style = style
+    // AndroidX truncates a weight toward zero (RcPlayerTextLayout.kt:354, CoreText.java:517).
     self.weight =
       weight.isNaN
       ? Self.normalWeight
       : min(max(weight, Self.weightRange.lowerBound), Self.weightRange.upperBound)
+        .rounded(.towardZero)
     self.familyID = familyID
     self.familyName = familyName
     self.alignment = alignment

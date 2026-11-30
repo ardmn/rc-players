@@ -236,6 +236,32 @@ import Testing
     }
   }
 
+  /// A fractional weight is truncated toward zero, as both AndroidX players take it:
+  /// `weight.toInt()` (RcPlayerTextLayout.kt:354) and `(int) mFontWeightValue` (CoreText.java:517).
+  @Test func aFractionalTextWeightIsTruncated() throws {
+    // Above a half, and exactly a half: rounding half up would carry them to 451 and 700.
+    let aboveAHalf: Float = 450.7
+    let atAHalf: Float = 699.5
+    // Below the lightest weight and past the heaviest by a fraction: the clamp still holds.
+    let belowTheLightest: Float = 0.5
+    let pastTheHeaviest: Float = 1_000.9
+    let cases: [(weight: Float, expected: Float)] = [
+      (aboveAHalf, 450), (atAHalf, 699), (belowTheLightest, Spec.lightestWeight),
+      (pastTheHeaviest, Spec.heaviestWeight),
+    ]
+
+    for (weight, expected) in cases {
+      let session = try NativeSwiftDocumentSession.open(
+        data: Documents.textWeightedByHostFloat(), writing: weight)
+      let text = NativeSwiftTextSnapshot(
+        value: "a", colorARGB: Documents.opaqueBlackARGB, size: 1, style: 0, weight: weight,
+        familyID: -1, alignment: .start, overflow: 1, maximumLines: 1)
+
+      #expect(try Self.firstText(session).weight == expected, "\(weight)")
+      #expect(text.weight == expected, "\(weight)")
+    }
+  }
+
   /// A canvas paint's text size, as the AppKit player draws it, follows Android's rule with the
   /// paint's default for a size Android ignores: Kotlin's `rcTextSizePixels`.
   @Test func aPaintTextSizeTakesAndroidsRule() {
