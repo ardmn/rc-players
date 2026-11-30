@@ -28,6 +28,38 @@ enum NativeSwiftResolutionCostDocument {
     static let firstExpression = 30_000
     /// The integer expression of `integerOverStatic` and `integerOverMoving`.
     static let integerExpression = 60
+    /// `makeTexts`' text step output: the moving float, formatted.
+    static let formattedText = 39_000
+    /// The first of `makeTexts`' text constants, the one a host may write by name.
+    static let firstText = 40_000
+  }
+
+  /// The name `makeTexts` gives its first text constant.
+  static let hostTextName = "USER:benchmarkText"
+
+  /// The text constant `makeTexts` declares at `firstText + index`.
+  static func textConstant(at index: Int) -> String { "text \(index)" }
+
+  /// `textCount` text constants, the first named so a host can write it, and one text step
+  /// formatting the moving float, so every frame writes exactly one text.
+  static func makeTexts(count textCount: Int) -> Data {
+    let writer = Writer()
+    writer.header(width: documentSide, height: documentSide)
+    writeFloat(
+      writer, at: ValueID.moving,
+      tokens: [
+        Writer.nanReference(NativeSwiftSystemVariables.animationTime), Writer.literal(movingRate),
+        multiply,
+      ])
+    for index in 0..<textCount {
+      writer.text(id: ValueID.firstText + index, textConstant(at: index))
+    }
+    writer.namedVariable(
+      id: ValueID.firstText, type: NativeSwiftNamedVariableType.string, name: hostTextName)
+    writer.textFromFloat(ValueID.formattedText, .variable(ValueID.moving))
+    writer.u8(NativeSwiftWireOpcode.layoutRoot).int(rootComponentID)
+      .u8(NativeSwiftWireOpcode.containerEnd)
+    return writer.data
   }
 
   /// How fast the moving float moves, per second of animation time, so each 60 fps frame

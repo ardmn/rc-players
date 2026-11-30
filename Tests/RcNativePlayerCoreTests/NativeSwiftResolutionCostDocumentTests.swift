@@ -65,6 +65,22 @@ import Testing
     #expect(lastFloat == Self.movingValue + Float(Self.size) + Document.chainFloatStep)
   }
 
+  /// Every text constant holds its value, the host's write replaces the named one, and the text
+  /// step formats the moving float.
+  @Test func theTextsDocumentHoldsItsTextsTakesAHostWriteAndFormatsTheMovingFloat() throws {
+    let hostText = "written by the host"
+    let session = try NativeSwiftDocumentSession.open(data: Document.makeTexts(count: Self.size))
+    #expect(session.setString(hostText, for: Document.hostTextName))
+
+    let values = try session.probeValues(timeSeconds: Self.frameTime)
+
+    let unwrittenIndices = 1..<Self.size
+    let unwritten = unwrittenIndices.map { values.texts[ValueID.firstText + $0] }
+    #expect(unwritten == unwrittenIndices.map(Document.textConstant(at:)))
+    #expect(values.texts[ValueID.firstText] == hostText)
+    #expect(values.texts[ValueID.formattedText] == "\(Int(Self.movingValue))")
+  }
+
   @Test(arguments: NativeSwiftResolutionCostDocument.Shape.allCases)
   func everyShapeMovesWithTheClock(shape: NativeSwiftResolutionCostDocument.Shape) throws {
     let first = try Self.values(shape).floats[ValueID.moving]
