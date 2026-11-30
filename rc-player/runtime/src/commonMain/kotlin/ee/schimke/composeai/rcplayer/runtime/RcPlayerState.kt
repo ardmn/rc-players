@@ -922,7 +922,7 @@ private constructor(
         15 -> selected.dayOfYear.toFloat()
         else -> return
       }
-    updateFloat(operation.outId, value)
+    updateFloat(id = operation.outId, value = value)
   }
 
   /** A time attribute that measures from now reads the clock, and so needs a frame as it moves. */
@@ -991,7 +991,7 @@ private constructor(
     loopBudget.run(operation, passCost) { takePass ->
       while (index < until && takePass()) {
         if (operation.indexVariableId != 0) {
-          updateFloat(operation.indexVariableId, index)
+          updateFloat(id = operation.indexVariableId, value = index)
           loopDependents(operation.indexVariableId).forEach(::applyFloatExpression)
         }
         block(index)
@@ -1072,7 +1072,10 @@ private constructor(
         if (value.length <= RcTextMerge.MAX_LENGTH) texts[operation.outId] = value
       }
       is RcTextLength ->
-        updateFloat(operation.outId, texts[operation.textId].orEmpty().length.toFloat())
+        updateFloat(
+          id = operation.outId,
+          value = texts[operation.textId].orEmpty().length.toFloat(),
+        )
       is RcTextSubtext -> {
         val value = texts[operation.textId].orEmpty()
         // Clamped to the text, as AndroidX's substring is: a range past a shorter value than the
@@ -1149,7 +1152,10 @@ private constructor(
           RcIdMap.TYPE_FLOAT ->
             if (operation.outId !in overriddenFloats) {
               computedFloatIds.add(operation.outId)
-              storeFloat(operation.outId, requireNotNull(floats[entry.id.also(::noteValueRead)]))
+              storeFloat(
+                id = operation.outId,
+                value = requireNotNull(floats[entry.id.also(::noteValueRead)]),
+              )
               expressionReservedReads[entry.id]?.let {
                 expressionReservedReads[operation.outId] = it
               }
@@ -1197,12 +1203,13 @@ private constructor(
       requireNotNull(bitmaps[operation.imageId]) { "Missing bitmap ${operation.imageId}" }
     val loaded = loadedImageSizes[operation.imageId]?.takeIf { bitmap.hasPlaceholderSize() }
     updateFloat(
-      operation.outId,
-      when (operation.type) {
-        RcImageAttribute.IMAGE_WIDTH -> (loaded?.ushr(32)?.toInt() ?: bitmap.width).toFloat()
-        RcImageAttribute.IMAGE_HEIGHT -> (loaded?.toInt() ?: bitmap.height).toFloat()
-        else -> error("Unknown AndroidX image attribute ${operation.type}")
-      },
+      id = operation.outId,
+      value =
+        when (operation.type) {
+          RcImageAttribute.IMAGE_WIDTH -> (loaded?.ushr(32)?.toInt() ?: bitmap.width).toFloat()
+          RcImageAttribute.IMAGE_HEIGHT -> (loaded?.toInt() ?: bitmap.height).toFloat()
+          else -> error("Unknown AndroidX image attribute ${operation.type}")
+        },
     )
   }
 
@@ -1234,28 +1241,29 @@ private constructor(
     val minimum = minOf(red, green, blue)
     val delta = maximum - minimum
     updateFloat(
-      operation.outId,
-      when (operation.type) {
-        RcColorAttribute.COLOR_HUE -> {
-          var sector =
-            when {
-              maximum == minimum -> 0f
-              maximum == red -> ((green - blue) / delta) % 6f
-              maximum == green -> (blue - red) / delta + 2f
-              else -> (red - green) / delta + 4f
-            }
-          var hue = (sector * 60f) % 360f
-          if (hue < 0f) hue += 360f
-          hue / 360f
-        }
-        RcColorAttribute.COLOR_SATURATION -> if (maximum == minimum) 0f else delta / maximum
-        RcColorAttribute.COLOR_BRIGHTNESS -> maximum
-        RcColorAttribute.COLOR_RED -> red
-        RcColorAttribute.COLOR_GREEN -> green
-        RcColorAttribute.COLOR_BLUE -> blue
-        RcColorAttribute.COLOR_ALPHA -> ((color shr 24) and 0xff) / 255f
-        else -> error("Unknown AndroidX color attribute ${operation.type}")
-      },
+      id = operation.outId,
+      value =
+        when (operation.type) {
+          RcColorAttribute.COLOR_HUE -> {
+            var sector =
+              when {
+                maximum == minimum -> 0f
+                maximum == red -> ((green - blue) / delta) % 6f
+                maximum == green -> (blue - red) / delta + 2f
+                else -> (red - green) / delta + 4f
+              }
+            var hue = (sector * 60f) % 360f
+            if (hue < 0f) hue += 360f
+            hue / 360f
+          }
+          RcColorAttribute.COLOR_SATURATION -> if (maximum == minimum) 0f else delta / maximum
+          RcColorAttribute.COLOR_BRIGHTNESS -> maximum
+          RcColorAttribute.COLOR_RED -> red
+          RcColorAttribute.COLOR_GREEN -> green
+          RcColorAttribute.COLOR_BLUE -> blue
+          RcColorAttribute.COLOR_ALPHA -> ((color shr 24) and 0xff) / 255f
+          else -> error("Unknown AndroidX color attribute ${operation.type}")
+        },
     )
   }
 
@@ -1639,7 +1647,7 @@ private constructor(
         recentReservedIdsRead = if (nested) recentBefore or read else recentBefore
       }
     if (!nested) recordExpressionInputs(operation.id)
-    updateFloat(operation.id, value)
+    updateFloat(id = operation.id, value = value)
     if (memo != null) {
       memo.inputs = inputs
       memo.output = value.toRawBits()
@@ -1704,7 +1712,7 @@ private constructor(
       }
       output.indices.forEach { output[it] = output4[it] / output4[3] }
     }
-    operation.outputs.forEachIndexed { index, id -> updateFloat(id, output[index]) }
+    operation.outputs.forEachIndexed { index, id -> updateFloat(id = id, value = output[index]) }
   }
 
   public fun applyMatrixExpression(operation: RcMatrixExpression) {
@@ -2303,7 +2311,7 @@ private constructor(
     overriddenFloats += id
     // The host's value reads no clock, so readers of the id stop redrawing with it.
     expressionReservedReads.remove(id)
-    setFloat(id, value)
+    setFloat(id = id, value = value)
   }
 
   /**
@@ -2399,8 +2407,9 @@ private constructor(
         when {
           variable.id in RcSystemVariables.ALL && variable.id !in documentClaimedSystemIds ->
             claimedSystemIds.remove(variable.id)
-          documentValue is RcNamedValue.FloatValue -> setFloat(variable.id, documentValue.value)
-          documentValue != null -> setNamedValue(name, documentValue)
+          documentValue is RcNamedValue.FloatValue ->
+            setFloat(id = variable.id, value = documentValue.value)
+          documentValue != null -> setNamedValue(hostName = name, value = documentValue)
         }
       }
       else -> documentNamedValues[name]?.let { setNamedValue(name, it) }
@@ -2462,7 +2471,7 @@ private constructor(
       is RcNamedValue.Text -> setText(variable.id, value.value)
       // A different value pins the id and claims a named system variable, so neither the document
       // nor the clock replaces it; an equal one is no write.
-      is RcNamedValue.FloatValue -> overrideFloat(variable.id, value.value)
+      is RcNamedValue.FloatValue -> overrideFloat(id = variable.id, value = value.value)
       is RcNamedValue.Color -> {
         colorOverrides.add(variable.id)
         colors[variable.id] = value.argb

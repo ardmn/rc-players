@@ -29,32 +29,36 @@ class RcNativeHostFloatOverrideTest {
   fun aRefusedWriteToAnExpressionsIdLeavesTheExpressionDrivingIt() {
     val session = RcNativeSnapshotSession(RcDocumentCodec.encode(document()))
 
-    assertFailsWith<IllegalArgumentException> { session.setFloat(SHOWN_NAME, MISSING_BITMAP_ID) }
-    val update = session.setFloat(CHOSEN_NAME, SECOND_BITMAP_ID.toFloat())
+    assertFailsWith<IllegalArgumentException> {
+      session.setFloat(name = SHOWN_NAME, value = MISSING_BITMAP_ID)
+    }
+    val update = session.setFloat(name = CHOSEN_NAME, value = SECOND_BITMAP_ID.toFloat())
 
-    assertEquals(listOf(SECOND_BITMAP_ID), update.snapshot.root.drawnImageIds())
+    assertEquals(expected = listOf(SECOND_BITMAP_ID), actual = update.snapshot.root.drawnImageIds())
   }
 
   @Test
   fun aRefusedWriteToAnIdTheHostPinnedLeavesItPinned() {
     val session = RcNativeSnapshotSession(RcDocumentCodec.encode(document()))
-    session.setFloat(SHOWN_NAME, SECOND_BITMAP_ID.toFloat())
+    session.setFloat(name = SHOWN_NAME, value = SECOND_BITMAP_ID.toFloat())
 
-    assertFailsWith<IllegalArgumentException> { session.setFloat(SHOWN_NAME, MISSING_BITMAP_ID) }
-    val update = session.setFloat(CHOSEN_NAME, FIRST_BITMAP_ID.toFloat())
+    assertFailsWith<IllegalArgumentException> {
+      session.setFloat(name = SHOWN_NAME, value = MISSING_BITMAP_ID)
+    }
+    val update = session.setFloat(name = CHOSEN_NAME, value = FIRST_BITMAP_ID.toFloat())
 
-    assertEquals(listOf(SECOND_BITMAP_ID), update.snapshot.root.drawnImageIds())
+    assertEquals(expected = listOf(SECOND_BITMAP_ID), actual = update.snapshot.root.drawnImageIds())
   }
 
   @Test
   fun clearingTheHostsValueLetsTheExpressionDriveTheIdAgain() {
     val session = RcNativeSnapshotSession(RcDocumentCodec.encode(document()))
-    session.setFloat(SHOWN_NAME, SECOND_BITMAP_ID.toFloat())
+    session.setFloat(name = SHOWN_NAME, value = SECOND_BITMAP_ID.toFloat())
 
     val update = session.clearNamedValue(SHOWN_NAME)
 
     assertTrue(update.accepted)
-    assertEquals(listOf(FIRST_BITMAP_ID), update.snapshot.root.drawnImageIds())
+    assertEquals(expected = listOf(FIRST_BITMAP_ID), actual = update.snapshot.root.drawnImageIds())
   }
 
   /** No host can set an image name, so none can clear one either (Swift returns false too). */
@@ -73,26 +77,43 @@ class RcNativeHostFloatOverrideTest {
   /** Draws the bitmap whose id `shown` holds; `shown` is the expression `chosen + 0`. */
   private fun document() =
     RcDocument(
-      HEADER,
-      listOf(
-        bitmap(FIRST_BITMAP_ID),
-        bitmap(SECOND_BITMAP_ID),
-        RcFloatConstant(CHOSEN_ID, RcFloatWord.literal(FIRST_BITMAP_ID.toFloat())),
-        RcNamedVariable(CHOSEN_ID, RcNamedVariable.FLOAT_TYPE, rcUserName(CHOSEN_NAME)),
-        RcFloatExpression(SHOWN_ID, listOf(rcFloatReference(CHOSEN_ID)), animation = null),
-        RcNamedVariable(SHOWN_ID, RcNamedVariable.FLOAT_TYPE, rcUserName(SHOWN_NAME)),
-        RcNamedVariable(FIRST_BITMAP_ID, RcNamedVariable.IMAGE_TYPE, rcUserName(IMAGE_NAME)),
-        RcRootLayout(ROOT_COMPONENT_ID),
-        RcDrawBitmap(
-          imageId = SHOWN_ID or DRAW_ID_DEREFERENCE,
-          left = RcFloatWord.literal(0f),
-          top = RcFloatWord.literal(0f),
-          right = RcFloatWord.literal(SIDE),
-          bottom = RcFloatWord.literal(SIDE),
-          contentDescriptionId = 0,
+      header = HEADER,
+      operations =
+        listOf(
+          bitmap(FIRST_BITMAP_ID),
+          bitmap(SECOND_BITMAP_ID),
+          RcFloatConstant(id = CHOSEN_ID, value = RcFloatWord.literal(FIRST_BITMAP_ID.toFloat())),
+          RcNamedVariable(
+            id = CHOSEN_ID,
+            type = RcNamedVariable.FLOAT_TYPE,
+            name = rcUserName(CHOSEN_NAME),
+          ),
+          RcFloatExpression(
+            id = SHOWN_ID,
+            expression = listOf(rcFloatReference(CHOSEN_ID)),
+            animation = null,
+          ),
+          RcNamedVariable(
+            id = SHOWN_ID,
+            type = RcNamedVariable.FLOAT_TYPE,
+            name = rcUserName(SHOWN_NAME),
+          ),
+          RcNamedVariable(
+            id = FIRST_BITMAP_ID,
+            type = RcNamedVariable.IMAGE_TYPE,
+            name = rcUserName(IMAGE_NAME),
+          ),
+          RcRootLayout(ROOT_COMPONENT_ID),
+          RcDrawBitmap(
+            imageId = SHOWN_ID or DRAW_ID_DEREFERENCE,
+            left = RcFloatWord.literal(0f),
+            top = RcFloatWord.literal(0f),
+            right = RcFloatWord.literal(SIDE),
+            bottom = RcFloatWord.literal(SIDE),
+            contentDescriptionId = 0,
+          ),
+          END,
         ),
-        END,
-      ),
     )
 
   private fun bitmap(id: Int) =
@@ -111,7 +132,7 @@ class RcNativeHostFloatOverrideTest {
     const val DOCUMENT_HEIGHT = 40
     val HEADER =
       RcHeader(
-        RcVersion(major = 1, minor = 0, patch = 0),
+        version = RcVersion(major = 1, minor = 0, patch = 0),
         legacyWidth = DOCUMENT_WIDTH,
         legacyHeight = DOCUMENT_HEIGHT,
         modern = false,

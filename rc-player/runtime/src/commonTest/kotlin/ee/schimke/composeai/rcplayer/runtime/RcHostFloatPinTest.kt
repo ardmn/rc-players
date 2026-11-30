@@ -33,10 +33,13 @@ class RcHostFloatPinTest {
   fun aDifferentHostWriteKeepsTheHostsValueWhenTheExpressionsInputChanges() {
     val state = CopiedInput.state()
 
-    state.setNamedValue(CopiedInput.OUTPUT_NAME, RcNamedValue.FloatValue(HOST_VALUE))
+    state.setNamedValue(
+      hostName = CopiedInput.OUTPUT_NAME,
+      value = RcNamedValue.FloatValue(HOST_VALUE),
+    )
     state.writeInputAndEvaluate(CopiedInput.INPUT_DEFAULT + 1f)
 
-    assertEquals(HOST_VALUE, state.float(CopiedInput.OUTPUT_ID))
+    assertEquals(expected = HOST_VALUE, actual = state.float(CopiedInput.OUTPUT_ID))
   }
 
   @Test
@@ -45,24 +48,27 @@ class RcHostFloatPinTest {
     val nextInput = CopiedInput.INPUT_DEFAULT + 1f
 
     state.setNamedValue(
-      CopiedInput.OUTPUT_NAME,
-      RcNamedValue.FloatValue(CopiedInput.OUTPUT_DEFAULT),
+      hostName = CopiedInput.OUTPUT_NAME,
+      value = RcNamedValue.FloatValue(CopiedInput.OUTPUT_DEFAULT),
     )
     state.writeInputAndEvaluate(nextInput)
 
-    assertEquals(nextInput, state.float(CopiedInput.OUTPUT_ID))
+    assertEquals(expected = nextInput, actual = state.float(CopiedInput.OUTPUT_ID))
   }
 
   @Test
   fun clearingTheHostsValueLetsTheExpressionDriveTheIdAgain() {
     val state = CopiedInput.state()
     val nextInput = CopiedInput.INPUT_DEFAULT + 1f
-    state.setNamedValue(CopiedInput.OUTPUT_NAME, RcNamedValue.FloatValue(HOST_VALUE))
+    state.setNamedValue(
+      hostName = CopiedInput.OUTPUT_NAME,
+      value = RcNamedValue.FloatValue(HOST_VALUE),
+    )
 
     state.clearNamedValue(CopiedInput.OUTPUT_NAME)
     state.writeInputAndEvaluate(nextInput)
 
-    assertEquals(nextInput, state.float(CopiedInput.OUTPUT_ID))
+    assertEquals(expected = nextInput, actual = state.float(CopiedInput.OUTPUT_ID))
     assertFalse(state.isFloatOverridden(CopiedInput.OUTPUT_ID))
   }
 
@@ -70,13 +76,13 @@ class RcHostFloatPinTest {
   fun aHostValueSeededAtConstructionPinsTheIdAsALaterWriteDoes() {
     val state =
       RcPlayerState(
-        CopiedInput.document(),
-        mapOf(CopiedInput.OUTPUT_NAME to RcNamedValue.FloatValue(HOST_VALUE)),
+        document = CopiedInput.document(),
+        namedValues = mapOf(CopiedInput.OUTPUT_NAME to RcNamedValue.FloatValue(HOST_VALUE)),
       )
 
     state.writeInputAndEvaluate(CopiedInput.INPUT_DEFAULT + 1f)
 
-    assertEquals(HOST_VALUE, state.float(CopiedInput.OUTPUT_ID))
+    assertEquals(expected = HOST_VALUE, actual = state.float(CopiedInput.OUTPUT_ID))
   }
 
   /** Seeded before any frame computed the id, the host's value pins even where it matches 0. */
@@ -85,13 +91,13 @@ class RcHostFloatPinTest {
     val unsetValue = 0f
     val state =
       RcPlayerState(
-        CopiedInput.document(),
-        mapOf(CopiedInput.OUTPUT_NAME to RcNamedValue.FloatValue(unsetValue)),
+        document = CopiedInput.document(),
+        namedValues = mapOf(CopiedInput.OUTPUT_NAME to RcNamedValue.FloatValue(unsetValue)),
       )
 
     state.applyFloatExpression(CopiedInput.expression)
 
-    assertEquals(unsetValue, state.float(CopiedInput.OUTPUT_ID))
+    assertEquals(expected = unsetValue, actual = state.float(CopiedInput.OUTPUT_ID))
   }
 
   /** The constructor's 0 placeholder for a component value is not a computed value to match. */
@@ -100,23 +106,29 @@ class RcHostFloatPinTest {
     val placeholder = 0f
     val state =
       RcPlayerState(
-        ComponentWidth.document(),
-        mapOf(ComponentWidth.WIDTH_NAME to RcNamedValue.FloatValue(placeholder)),
+        document = ComponentWidth.document(),
+        namedValues = mapOf(ComponentWidth.WIDTH_NAME to RcNamedValue.FloatValue(placeholder)),
       )
 
-    state.publishComponentGeometry(ComponentWidth.COMPONENT_ID, ComponentWidth.laidOut)
+    state.publishComponentGeometry(
+      componentId = ComponentWidth.COMPONENT_ID,
+      geometry = ComponentWidth.laidOut,
+    )
 
-    assertEquals(placeholder, state.float(ComponentWidth.WIDTH_ID))
+    assertEquals(expected = placeholder, actual = state.float(ComponentWidth.WIDTH_ID))
   }
 
   @Test
   fun aPinnedDataMapLookupKeepsTheHostsValue() {
     val state = MapLookup.state()
 
-    state.setNamedValue(MapLookup.OUTPUT_NAME, RcNamedValue.FloatValue(HOST_VALUE))
+    state.setNamedValue(
+      hostName = MapLookup.OUTPUT_NAME,
+      value = RcNamedValue.FloatValue(HOST_VALUE),
+    )
     state.applyDataOperation(MapLookup.lookup)
 
-    assertEquals(HOST_VALUE, state.float(MapLookup.OUTPUT_ID))
+    assertEquals(expected = HOST_VALUE, actual = state.float(MapLookup.OUTPUT_ID))
   }
 
   /** The host's value is not the clock, so a draw reading it no longer redraws with the clock. */
@@ -126,13 +138,16 @@ class RcHostFloatPinTest {
     state.beginFrame(timeSeconds = NamedClock.FIRST_FRAME_SECONDS)
     state.applyFloatExpression(ClockCopy.expression)
 
-    state.setNamedValue(ClockCopy.OUTPUT_NAME, RcNamedValue.FloatValue(HOST_VALUE))
+    state.setNamedValue(
+      hostName = ClockCopy.OUTPUT_NAME,
+      value = RcNamedValue.FloatValue(HOST_VALUE),
+    )
     state.forgetRecentClockReads()
     state.beginFrame(timeSeconds = NamedClock.SECOND_FRAME_SECONDS)
     state.applyFloatExpression(ClockCopy.expression)
     val drawn = state.resolve(variableReference(ClockCopy.OUTPUT_ID))
 
-    assertEquals(HOST_VALUE, drawn)
+    assertEquals(expected = HOST_VALUE, actual = drawn)
     assertFalse(state.readContinuousClockRecently)
   }
 
@@ -140,11 +155,17 @@ class RcHostFloatPinTest {
   fun aDifferentHostWriteToAColourAttributeKeepsTheHostsValue() {
     val state = ColourBrightness.state()
 
-    state.setNamedValue(ColourBrightness.OUTPUT_NAME, RcNamedValue.FloatValue(HOST_VALUE))
-    state.setNamedValue(ColourBrightness.COLOUR_NAME, RcNamedValue.Color(ColourBrightness.BLACK))
+    state.setNamedValue(
+      hostName = ColourBrightness.OUTPUT_NAME,
+      value = RcNamedValue.FloatValue(HOST_VALUE),
+    )
+    state.setNamedValue(
+      hostName = ColourBrightness.COLOUR_NAME,
+      value = RcNamedValue.Color(ColourBrightness.BLACK),
+    )
     state.applyColorAttribute(ColourBrightness.brightness)
 
-    assertEquals(HOST_VALUE, state.float(ColourBrightness.OUTPUT_ID))
+    assertEquals(expected = HOST_VALUE, actual = state.float(ColourBrightness.OUTPUT_ID))
   }
 
   /** A loop writes its index through `loadFloat` (LoopOperation.java:134), which a pin stops. */
@@ -153,22 +174,31 @@ class RcHostFloatPinTest {
     val state = CountingLoop.state()
     val indicesSeen = mutableListOf<Float?>()
 
-    state.setNamedValue(CountingLoop.INDEX_NAME, RcNamedValue.FloatValue(HOST_VALUE))
-    state.forEachLoopValue(CountingLoop.loop, bodyOperations = 0) {
+    state.setNamedValue(
+      hostName = CountingLoop.INDEX_NAME,
+      value = RcNamedValue.FloatValue(HOST_VALUE),
+    )
+    state.forEachLoopValue(operation = CountingLoop.loop, bodyOperations = 0) {
       indicesSeen += state.float(CountingLoop.INDEX_ID)
     }
 
-    assertEquals(List<Float?>(CountingLoop.PASSES) { HOST_VALUE }, indicesSeen)
+    assertEquals(expected = List<Float?>(CountingLoop.PASSES) { HOST_VALUE }, actual = indicesSeen)
   }
 
   @Test
   fun aPinnedComponentValueIgnoresTheComponentsNewGeometry() {
     val state = ComponentWidth.state()
 
-    state.setNamedValue(ComponentWidth.WIDTH_NAME, RcNamedValue.FloatValue(HOST_VALUE))
-    state.publishComponentGeometry(ComponentWidth.COMPONENT_ID, ComponentWidth.laidOut)
+    state.setNamedValue(
+      hostName = ComponentWidth.WIDTH_NAME,
+      value = RcNamedValue.FloatValue(HOST_VALUE),
+    )
+    state.publishComponentGeometry(
+      componentId = ComponentWidth.COMPONENT_ID,
+      geometry = ComponentWidth.laidOut,
+    )
 
-    assertEquals(HOST_VALUE, state.float(ComponentWidth.WIDTH_ID))
+    assertEquals(expected = HOST_VALUE, actual = state.float(ComponentWidth.WIDTH_ID))
   }
 
   /** AndroidX `updateInteger` checks only the integer pin, so an integer write still lands. */
@@ -178,10 +208,13 @@ class RcHostFloatPinTest {
     // Unlike the host value's integer view, so the write is not skipped as unchanged.
     val integerWritten = HOST_VALUE.toInt() - 1
 
-    state.setNamedValue(CopiedInput.OUTPUT_NAME, RcNamedValue.FloatValue(HOST_VALUE))
-    state.setInteger(CopiedInput.OUTPUT_ID, integerWritten)
+    state.setNamedValue(
+      hostName = CopiedInput.OUTPUT_NAME,
+      value = RcNamedValue.FloatValue(HOST_VALUE),
+    )
+    state.setInteger(id = CopiedInput.OUTPUT_ID, value = integerWritten)
 
-    assertEquals(integerWritten.toFloat(), state.float(CopiedInput.OUTPUT_ID))
+    assertEquals(expected = integerWritten.toFloat(), actual = state.float(CopiedInput.OUTPUT_ID))
   }
 
   /** A pin covers the document's other writers too: here a `TextLength`. */
@@ -190,10 +223,13 @@ class RcHostFloatPinTest {
     val state = TextLengthOfText.state()
     val hostLength = TextLengthOfText.INITIAL_TEXT.length - 1f
 
-    state.setNamedValue(TextLengthOfText.LENGTH_NAME, RcNamedValue.FloatValue(hostLength))
+    state.setNamedValue(
+      hostName = TextLengthOfText.LENGTH_NAME,
+      value = RcNamedValue.FloatValue(hostLength),
+    )
     state.writeTextAndMeasure(TextLengthOfText.LONGER_TEXT)
 
-    assertEquals(hostLength, state.float(TextLengthOfText.LENGTH_ID))
+    assertEquals(expected = hostLength, actual = state.float(TextLengthOfText.LENGTH_ID))
   }
 
   @Test
@@ -201,12 +237,15 @@ class RcHostFloatPinTest {
     val state = TextLengthOfText.state()
     val initialLength = TextLengthOfText.INITIAL_TEXT.length.toFloat()
 
-    state.setNamedValue(TextLengthOfText.LENGTH_NAME, RcNamedValue.FloatValue(initialLength))
+    state.setNamedValue(
+      hostName = TextLengthOfText.LENGTH_NAME,
+      value = RcNamedValue.FloatValue(initialLength),
+    )
     state.writeTextAndMeasure(TextLengthOfText.LONGER_TEXT)
 
     assertEquals(
-      TextLengthOfText.LONGER_TEXT.length.toFloat(),
-      state.float(TextLengthOfText.LENGTH_ID),
+      expected = TextLengthOfText.LONGER_TEXT.length.toFloat(),
+      actual = state.float(TextLengthOfText.LENGTH_ID),
     )
   }
 
@@ -216,12 +255,21 @@ class RcHostFloatPinTest {
     val state = SpringToInput.state()
     state.beginFrame(timeSeconds = 0f)
     state.applyFloatExpression(SpringToInput.spring)
-    state.setNamedValue(SpringToInput.INPUT_NAME, RcNamedValue.FloatValue(SpringToInput.FAR_TARGET))
+    state.setNamedValue(
+      hostName = SpringToInput.INPUT_NAME,
+      value = RcNamedValue.FloatValue(SpringToInput.FAR_TARGET),
+    )
     state.beginFrame(timeSeconds = SpringToInput.MID_FLIGHT_SECONDS)
     state.applyFloatExpression(SpringToInput.spring)
-    assertTrue(state.hasActiveFloatAnimations, "the spring is in flight before the host pins it")
+    assertTrue(
+      actual = state.hasActiveFloatAnimations,
+      message = "the spring is in flight before the host pins it",
+    )
 
-    state.setNamedValue(SpringToInput.OUTPUT_NAME, RcNamedValue.FloatValue(HOST_VALUE))
+    state.setNamedValue(
+      hostName = SpringToInput.OUTPUT_NAME,
+      value = RcNamedValue.FloatValue(HOST_VALUE),
+    )
 
     assertFalse(state.hasActiveFloatAnimations)
   }
@@ -233,10 +281,16 @@ class RcHostFloatPinTest {
     state.beginFrame(timeSeconds = NamedClock.FIRST_FRAME_SECONDS)
     val clockNow = requireNotNull(state.float(NamedClock.SECONDS_ID))
 
-    state.setNamedValue(NamedClock.SECONDS_NAME, RcNamedValue.FloatValue(clockNow))
+    state.setNamedValue(
+      hostName = NamedClock.SECONDS_NAME,
+      value = RcNamedValue.FloatValue(clockNow),
+    )
     state.beginFrame(timeSeconds = NamedClock.SECOND_FRAME_SECONDS)
 
-    assertEquals(NamedClock.SECOND_FRAME_SECONDS, state.float(NamedClock.SECONDS_ID))
+    assertEquals(
+      expected = NamedClock.SECOND_FRAME_SECONDS,
+      actual = state.float(NamedClock.SECONDS_ID),
+    )
   }
 
   @Test
@@ -244,15 +298,21 @@ class RcHostFloatPinTest {
     val state = NamedClock.state()
     state.beginFrame(timeSeconds = NamedClock.FIRST_FRAME_SECONDS)
 
-    state.setNamedValue(NamedClock.SECONDS_NAME, RcNamedValue.FloatValue(HOST_VALUE))
+    state.setNamedValue(
+      hostName = NamedClock.SECONDS_NAME,
+      value = RcNamedValue.FloatValue(HOST_VALUE),
+    )
     state.beginFrame(timeSeconds = NamedClock.SECOND_FRAME_SECONDS)
     val whilePinned = state.float(NamedClock.SECONDS_ID)
     state.clearNamedValue(NamedClock.SECONDS_NAME)
     state.beginFrame(timeSeconds = NamedClock.THIRD_FRAME_SECONDS)
 
-    assertEquals(HOST_VALUE, whilePinned)
+    assertEquals(expected = HOST_VALUE, actual = whilePinned)
     assertFalse(state.isFloatOverridden(NamedClock.SECONDS_ID))
-    assertEquals(NamedClock.THIRD_FRAME_SECONDS, state.float(NamedClock.SECONDS_ID))
+    assertEquals(
+      expected = NamedClock.THIRD_FRAME_SECONDS,
+      actual = state.float(NamedClock.SECONDS_ID),
+    )
   }
 
   /** Ported from AndroidX RemoteComposeStateTest.testBoundsChecking (java:31-37). */
@@ -260,9 +320,9 @@ class RcHostFloatPinTest {
   fun aHostWriteToAnUndeclaredNameChangesNothing() {
     val state = CopiedInput.state()
 
-    state.setNamedValue(UNDECLARED_NAME, RcNamedValue.FloatValue(HOST_VALUE))
+    state.setNamedValue(hostName = UNDECLARED_NAME, value = RcNamedValue.FloatValue(HOST_VALUE))
 
-    assertEquals(CopiedInput.OUTPUT_DEFAULT, state.float(CopiedInput.OUTPUT_ID))
+    assertEquals(expected = CopiedInput.OUTPUT_DEFAULT, actual = state.float(CopiedInput.OUTPUT_ID))
     assertFalse(state.isFloatOverridden(CopiedInput.OUTPUT_ID))
   }
 
@@ -274,18 +334,18 @@ class RcHostFloatPinTest {
     state.clearFloatOverride(CopiedInput.OUTPUT_ID)
     state.clearFloatOverride(NEGATIVE_ID)
 
-    assertEquals(CopiedInput.OUTPUT_DEFAULT, state.float(CopiedInput.OUTPUT_ID))
+    assertEquals(expected = CopiedInput.OUTPUT_DEFAULT, actual = state.float(CopiedInput.OUTPUT_ID))
     assertFalse(state.isFloatOverridden(CopiedInput.OUTPUT_ID))
     assertFalse(state.isFloatOverridden(NEGATIVE_ID))
   }
 
   private fun RcPlayerState.writeInputAndEvaluate(input: Float) {
-    setNamedValue(CopiedInput.INPUT_NAME, RcNamedValue.FloatValue(input))
+    setNamedValue(hostName = CopiedInput.INPUT_NAME, value = RcNamedValue.FloatValue(input))
     applyFloatExpression(CopiedInput.expression)
   }
 
   private fun RcPlayerState.writeTextAndMeasure(text: String) {
-    setNamedValue(TextLengthOfText.TEXT_NAME, RcNamedValue.Text(text))
+    setNamedValue(hostName = TextLengthOfText.TEXT_NAME, value = RcNamedValue.Text(text))
     applyTextOperation(TextLengthOfText.length)
   }
 
@@ -314,17 +374,26 @@ class RcHostFloatPinTest {
       const val OUTPUT_DEFAULT = INPUT_DEFAULT
 
       val expression =
-        RcFloatExpression(OUTPUT_ID, listOf(variableReference(INPUT_ID)), animation = null)
+        RcFloatExpression(
+          id = OUTPUT_ID,
+          expression = listOf(variableReference(INPUT_ID)),
+          animation = null,
+        )
 
       fun document() =
         RcDocument(
-          header(),
-          listOf(
-            RcFloatConstant(INPUT_ID, RcFloatWord.literal(INPUT_DEFAULT)),
-            RcNamedVariable(INPUT_ID, RcNamedVariable.FLOAT_TYPE, INPUT_NAME),
-            expression,
-            RcNamedVariable(OUTPUT_ID, RcNamedVariable.FLOAT_TYPE, OUTPUT_NAME),
-          ),
+          header = header(),
+          operations =
+            listOf(
+              RcFloatConstant(id = INPUT_ID, value = RcFloatWord.literal(INPUT_DEFAULT)),
+              RcNamedVariable(id = INPUT_ID, type = RcNamedVariable.FLOAT_TYPE, name = INPUT_NAME),
+              expression,
+              RcNamedVariable(
+                id = OUTPUT_ID,
+                type = RcNamedVariable.FLOAT_TYPE,
+                name = OUTPUT_NAME,
+              ),
+            ),
         )
 
       /** A state whose first frame has computed [OUTPUT_DEFAULT], as a host sees it. */
@@ -345,13 +414,22 @@ class RcHostFloatPinTest {
       fun state() =
         RcPlayerState(
             RcDocument(
-              header(),
-              listOf(
-                RcTextData(TEXT_ID, INITIAL_TEXT),
-                RcNamedVariable(TEXT_ID, RcNamedVariable.STRING_TYPE, TEXT_NAME),
-                length,
-                RcNamedVariable(LENGTH_ID, RcNamedVariable.FLOAT_TYPE, LENGTH_NAME),
-              ),
+              header = header(),
+              operations =
+                listOf(
+                  RcTextData(id = TEXT_ID, text = INITIAL_TEXT),
+                  RcNamedVariable(
+                    id = TEXT_ID,
+                    type = RcNamedVariable.STRING_TYPE,
+                    name = TEXT_NAME,
+                  ),
+                  length,
+                  RcNamedVariable(
+                    id = LENGTH_ID,
+                    type = RcNamedVariable.FLOAT_TYPE,
+                    name = LENGTH_NAME,
+                  ),
+                ),
             ),
           )
           .also { it.applyTextOperation(length) }
@@ -383,18 +461,32 @@ class RcHostFloatPinTest {
         listOf(SPRING_TYPE, STIFFNESS, CRITICAL_DAMPING, STOP_THRESHOLD, NO_BOUNDARY)
           .map(RcFloatWord::literal)
 
-      val spring = RcFloatExpression(OUTPUT_ID, listOf(variableReference(INPUT_ID)), SPRING_WORDS)
+      val spring =
+        RcFloatExpression(
+          id = OUTPUT_ID,
+          expression = listOf(variableReference(INPUT_ID)),
+          animation = SPRING_WORDS,
+        )
 
       fun state() =
         RcPlayerState(
           RcDocument(
-            header(),
-            listOf(
-              RcFloatConstant(INPUT_ID, RcFloatWord.literal(0f)),
-              RcNamedVariable(INPUT_ID, RcNamedVariable.FLOAT_TYPE, INPUT_NAME),
-              spring,
-              RcNamedVariable(OUTPUT_ID, RcNamedVariable.FLOAT_TYPE, OUTPUT_NAME),
-            ),
+            header = header(),
+            operations =
+              listOf(
+                RcFloatConstant(id = INPUT_ID, value = RcFloatWord.literal(0f)),
+                RcNamedVariable(
+                  id = INPUT_ID,
+                  type = RcNamedVariable.FLOAT_TYPE,
+                  name = INPUT_NAME,
+                ),
+                spring,
+                RcNamedVariable(
+                  id = OUTPUT_ID,
+                  type = RcNamedVariable.FLOAT_TYPE,
+                  name = OUTPUT_NAME,
+                ),
+              ),
           ),
         )
     }
@@ -406,16 +498,24 @@ class RcHostFloatPinTest {
 
       val expression =
         RcFloatExpression(
-          OUTPUT_ID,
-          listOf(variableReference(RcSystemVariables.ANIMATION_TIME)),
+          id = OUTPUT_ID,
+          expression = listOf(variableReference(RcSystemVariables.ANIMATION_TIME)),
           animation = null,
         )
 
       fun state() =
         RcPlayerState(
           RcDocument(
-            header(),
-            listOf(expression, RcNamedVariable(OUTPUT_ID, RcNamedVariable.FLOAT_TYPE, OUTPUT_NAME)),
+            header = header(),
+            operations =
+              listOf(
+                expression,
+                RcNamedVariable(
+                  id = OUTPUT_ID,
+                  type = RcNamedVariable.FLOAT_TYPE,
+                  name = OUTPUT_NAME,
+                ),
+              ),
           ),
         )
     }
@@ -439,13 +539,22 @@ class RcHostFloatPinTest {
       fun state() =
         RcPlayerState(
             RcDocument(
-              header(),
-              listOf(
-                RcColorConstant(COLOUR_ID, WHITE),
-                RcNamedVariable(COLOUR_ID, RcNamedVariable.COLOR_TYPE, COLOUR_NAME),
-                brightness,
-                RcNamedVariable(OUTPUT_ID, RcNamedVariable.FLOAT_TYPE, OUTPUT_NAME),
-              ),
+              header = header(),
+              operations =
+                listOf(
+                  RcColorConstant(id = COLOUR_ID, argb = WHITE),
+                  RcNamedVariable(
+                    id = COLOUR_ID,
+                    type = RcNamedVariable.COLOR_TYPE,
+                    name = COLOUR_NAME,
+                  ),
+                  brightness,
+                  RcNamedVariable(
+                    id = OUTPUT_ID,
+                    type = RcNamedVariable.FLOAT_TYPE,
+                    name = OUTPUT_NAME,
+                  ),
+                ),
             ),
           )
           .also { it.applyColorAttribute(brightness) }
@@ -468,12 +577,17 @@ class RcHostFloatPinTest {
       fun state() =
         RcPlayerState(
           RcDocument(
-            header(),
-            listOf(
-              RcFloatConstant(INDEX_ID, RcFloatWord.literal(0f)),
-              RcNamedVariable(INDEX_ID, RcNamedVariable.FLOAT_TYPE, INDEX_NAME),
-              loop,
-            ),
+            header = header(),
+            operations =
+              listOf(
+                RcFloatConstant(id = INDEX_ID, value = RcFloatWord.literal(0f)),
+                RcNamedVariable(
+                  id = INDEX_ID,
+                  type = RcNamedVariable.FLOAT_TYPE,
+                  name = INDEX_NAME,
+                ),
+                loop,
+              ),
           ),
         )
     }
@@ -497,15 +611,16 @@ class RcHostFloatPinTest {
 
       fun document() =
         RcDocument(
-          header(),
-          listOf(
-            RcComponentValue(
-              type = RcComponentValue.WIDTH,
-              componentId = COMPONENT_ID,
-              valueId = WIDTH_ID,
+          header = header(),
+          operations =
+            listOf(
+              RcComponentValue(
+                type = RcComponentValue.WIDTH,
+                componentId = COMPONENT_ID,
+                valueId = WIDTH_ID,
+              ),
+              RcNamedVariable(id = WIDTH_ID, type = RcNamedVariable.FLOAT_TYPE, name = WIDTH_NAME),
             ),
-            RcNamedVariable(WIDTH_ID, RcNamedVariable.FLOAT_TYPE, WIDTH_NAME),
-          ),
         )
 
       fun state() = RcPlayerState(document())
@@ -526,18 +641,23 @@ class RcHostFloatPinTest {
       fun state() =
         RcPlayerState(
             RcDocument(
-              header(),
-              listOf(
-                RcFloatConstant(ENTRY_ID, RcFloatWord.literal(ENTRY_VALUE)),
-                RcTextData(KEY_TEXT_ID, KEY),
-                RcIdMap(
-                  id = MAP_ID,
-                  entries =
-                    listOf(RcDataMapEntry(name = KEY, type = RcIdMap.TYPE_FLOAT, id = ENTRY_ID)),
+              header = header(),
+              operations =
+                listOf(
+                  RcFloatConstant(id = ENTRY_ID, value = RcFloatWord.literal(ENTRY_VALUE)),
+                  RcTextData(id = KEY_TEXT_ID, text = KEY),
+                  RcIdMap(
+                    id = MAP_ID,
+                    entries =
+                      listOf(RcDataMapEntry(name = KEY, type = RcIdMap.TYPE_FLOAT, id = ENTRY_ID)),
+                  ),
+                  lookup,
+                  RcNamedVariable(
+                    id = OUTPUT_ID,
+                    type = RcNamedVariable.FLOAT_TYPE,
+                    name = OUTPUT_NAME,
+                  ),
                 ),
-                lookup,
-                RcNamedVariable(OUTPUT_ID, RcNamedVariable.FLOAT_TYPE, OUTPUT_NAME),
-              ),
             ),
           )
           .also { it.applyDataOperation(lookup) }
@@ -556,10 +676,15 @@ class RcHostFloatPinTest {
       fun state() =
         RcPlayerState(
           RcDocument(
-            header(),
-            listOf(
-              RcNamedVariable(SECONDS_ID, RcNamedVariable.FLOAT_TYPE, SECONDS_NAME),
-            ),
+            header = header(),
+            operations =
+              listOf(
+                RcNamedVariable(
+                  id = SECONDS_ID,
+                  type = RcNamedVariable.FLOAT_TYPE,
+                  name = SECONDS_NAME,
+                ),
+              ),
           ),
         )
     }

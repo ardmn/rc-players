@@ -490,7 +490,7 @@ public constructor(bytes: ByteArray) {
       updateResult(accepted = false, timeSeconds = timeSeconds)
     } else {
       updateOrRollBack(name = qualifiedName, variableId = variable.id, timeSeconds = timeSeconds) {
-        state.setNamedValue(qualifiedName, value)
+        state.setNamedValue(hostName = qualifiedName, value = value)
       }
     }
   }
@@ -511,7 +511,7 @@ public constructor(bytes: ByteArray) {
     return try {
       updateResult(accepted = true, timeSeconds = timeSeconds)
     } catch (error: IllegalArgumentException) {
-      state.setNamedValue(name, previousValue)
+      state.setNamedValue(hostName = name, value = previousValue)
       if (!wasPinned) state.clearFloatOverride(variableId)
       pendingEvents.clear()
       throw error

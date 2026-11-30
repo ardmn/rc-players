@@ -7678,7 +7678,7 @@ private fun DrawScope.measureTextOperation(
       descent = lineBottom - baseline,
     )
   selectTextMeasurement(type, left, top, right, bottom, text.length, supportsLength)?.let { value ->
-    state.updateFloat(outId, value)
+    state.updateFloat(id = outId, value = value)
   }
 }
 
