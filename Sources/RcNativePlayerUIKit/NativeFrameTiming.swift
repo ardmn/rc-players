@@ -160,3 +160,40 @@ struct NativeAnimationTimeline: Equatable, Sendable {
     lastPausedTime = nil
   }
 }
+
+#if canImport(AppKit) && !targetEnvironment(macCatalyst)
+  import AppKit
+
+  /// What the AppKit host reads from the system when it decides on frames; tests supply their own.
+  struct NativeMacHostConditions {
+    var reducesMotion: @MainActor () -> Bool
+    var isAppActive: @MainActor () -> Bool
+
+    @MainActor static var system: NativeMacHostConditions {
+      NativeMacHostConditions(
+        reducesMotion: NativeLayoutAnimations.systemReducesMotion,
+        isAppActive: { NSApplication.shared.isActive })
+    }
+  }
+
+  /// How the AppKit host drives its next frames.
+  enum NativeMacFrameDriverMode: Equatable {
+    case idle
+    case displayLink
+    case wake(after: TimeInterval)
+
+    static func resolve(
+      needsContinuousFrames: Bool,
+      requestsNextFrame: Bool,
+      wakeAfter: TimeInterval?,
+      isActive: Bool,
+      isVisible: Bool,
+      reduceMotion: Bool
+    ) -> NativeMacFrameDriverMode {
+      guard isActive, isVisible else { return .idle }
+      if requestsNextFrame || (needsContinuousFrames && !reduceMotion) { return .displayLink }
+      if let wakeAfter { return wakeAfter <= 0 ? .displayLink : .wake(after: wakeAfter) }
+      return .idle
+    }
+  }
+#endif

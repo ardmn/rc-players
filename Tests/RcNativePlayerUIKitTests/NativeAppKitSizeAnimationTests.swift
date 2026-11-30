@@ -1,0 +1,454 @@
+#if canImport(AppKit) && !targetEnvironment(macCatalyst)
+  import AppKit
+  import Foundation
+  import RcNativePlayerTestDocuments
+  import Testing
+
+  @testable import RcNativePlayerCore
+  @testable import RcNativePlayerUIKit
+
+  /// The AppKit host animates bounds on its views frame for frame as AndroidX does, asking for frames
+  /// until a change lands; a resize and a capture show the layout at once (read via the tree probe).
+  @MainActor @Suite struct NativeAppKitSizeAnimationTests {
+    @Test func aWidthChangeAnimatesOnTheAppKitViews() throws {
+      let oracle = try NativeSizeAnimationOracle.load(sizeAnimationWidthOracle)
+
+      let run = try playOnAppKit(oracle)
+
+      #expect(sizeAnimationMismatches(expected: oracle.expectedBounds, actual: run.bounds) == [])
+    }
+
+    @Test func theAppKitHostAsksForFramesUntilTheChangeHasLanded() throws {
+      let oracle = try NativeSizeAnimationOracle.load(sizeAnimationWidthOracle)
+
+      let run = try playOnAppKit(oracle)
+
+      // `requestsFrames` is indexed from 0, frames from 1: the write's own frame is at `write - 1`.
+      let write = try #require(oracle.hostValueWrites.keys.min())
+      try #require(write >= 2, "the oracle has a frame before the write")
+      #expect(!run.requestsFrames[write - 2], "nothing changed before the write")
+      #expect(run.requestsFrames[write - 1], "the write waits out its one-frame lag")
+      #expect(run.requestsFrames[write], "the animation runs")
+      #expect(run.requestsFrames.last == false, "the last write has landed")
+    }
+
+    @Test func layingEveryFrameOutAgainDoesNotChangeTheAnimation() throws {
+      let oracle = try NativeSizeAnimationOracle.load(sizeAnimationWidthOracle)
+
+      let run = try playOnAppKit(oracle, layoutPassesPerFrame: 2)
+
+      #expect(sizeAnimationMismatches(expected: oracle.expectedBounds, actual: run.bounds) == [])
+    }
+
+    @Test func aCaptureAfterAClickAtAnotherSizeShowsTheCaptureSize() throws {
+      let click = try NativeMacInputStep.click(at: Self.clickX, viewport: sizeAnimationDocumentSize)
+
+      let frame = try NativeAppKitWindowController.renderFrame(
+        data: NativeTestDocuments.fillingBox(), viewport: sizeAnimationResizedViewport,
+        steps: [click])
+
+      let tree = NativeSizeAnimationTree(frame.tree)
+      #expect(
+        try tree.bounds(of: NativeTestDocuments.boxID)
+          == CGRect(origin: .zero, size: sizeAnimationResizedViewport))
+    }
+
+    @Test func aCaptureShowsTheSizeAClickSetWithoutAnimating() throws {
+      let click = try NativeMacInputStep.click(at: Self.clickX, viewport: sizeAnimationDocumentSize)
+
+      let frame = try NativeAppKitWindowController.renderFrame(
+        data: NativeSizeAnimationTestDocuments.boxAsWideAsTheTouch(), steps: [click])
+
+      let tree = NativeSizeAnimationTree(frame.tree)
+      #expect(try tree.bounds(of: NativeTestDocuments.boxID).width == Self.clickX)
+    }
+
+    /// A capture attaches no size animations, so it measures a bound size as it did before them:
+    /// the edge button's label row at the width the capture lane measured at b7227bfe.
+    @Test func aCaptureMeasuresABoundSizeAsBeforeSizeAnimations() throws {
+      let edgeButton = try Data(contentsOf: Self.catalogCorpusDocument(Self.edgeButtonDocumentName))
+
+      let frame = try NativeAppKitWindowController.renderFrame(data: edgeButton, timeSeconds: 0)
+
+      let labelRow = try NativeSizeAnimationTree(frame.tree).bounds(of: Self.edgeButtonLabelRowID)
+      #expect(labelRow.width == Self.edgeButtonLabelRowCapturedWidth)
+    }
+
+    @Test func aWindowResizeLandsAtOnceOnTheAppKitViews() throws {
+      let resized = sizeAnimationResizedViewport
+      let session = try NativeSwiftDocumentSession.open(data: NativeTestDocuments.fillingBox())
+      let view = try Self.liveView(session)
+      let window = Self.window(showing: view)
+      defer { Self.close(window) }
+      // Laid out on a frame before the resize's: a first layout shows at once anyway.
+      view.layoutSubtreeIfNeeded()
+      try view.refresh(timeSeconds: 0, wallClock: .capture)
+
+      view.frame = NSRect(origin: .zero, size: resized)
+      view.layoutSubtreeIfNeeded()
+
+      let tree = NativeSizeAnimationTree(view.layoutTree())
+      #expect(
+        try tree.bounds(of: NativeTestDocuments.boxID) == CGRect(origin: .zero, size: resized))
+      #expect(!view.requestsLayoutAnimationFrames)
+    }
+
+    /// A visibility change shows on the frame it happens on this player: a box shown again at
+    /// another width shows that width at once, and a hidden box keeps the frame it had.
+    @Test func aBoxShownAgainAtAnotherWidthShowsItAtOnce() throws {
+      let session = try NativeSwiftDocumentSession.open(
+        data: Documents.boxWithAHostWidthAndVisibility())
+      let view = try Self.liveView(session)
+      let window = Self.window(showing: view)
+      defer { Self.close(window) }
+      view.layoutSubtreeIfNeeded()
+      let shown = try boxFrame(in: view)
+
+      let hidden = try showBox(
+        NativeSwiftVisibility.gone, session: session, view: view, atFrame: 1)
+      #expect(session.setFloat(Self.writtenWidth, for: Documents.measuredBoxWidthName))
+      let shownAgain = try showBox(
+        NativeSwiftVisibility.visible, session: session, view: view, atFrame: 2)
+
+      #expect(hidden == shown)
+      #expect(shownAgain.width == CGFloat(Self.writtenWidth))
+      #expect(!view.requestsLayoutAnimationFrames)
+    }
+
+    /// With no window the frame driver is idle, so a write shows at once instead of waiting for
+    /// frames that never come (the UIKit player does the same).
+    @Test func aWriteToAViewWithoutAWindowShowsAtOnce() throws {
+      let session = try NativeSwiftDocumentSession.open(
+        data: Documents.boxWithAHostWidthAndVisibility())
+      let view = try Self.liveView(session)
+      view.frame = NSRect(origin: .zero, size: sizeAnimationDocumentSize)
+      view.layoutSubtreeIfNeeded()
+
+      let shown = try write(Self.writtenWidth, to: session, view: view, atFrame: 1)
+
+      #expect(shown.width == CGFloat(Self.writtenWidth))
+      #expect(!view.requestsLayoutAnimationFrames)
+    }
+
+    /// An inactive app's frame driver is idle too, so a write shows at once there as well.
+    @Test func aWriteWhileTheAppIsInactiveShowsAtOnce() throws {
+      let session = try NativeSwiftDocumentSession.open(
+        data: Documents.boxWithAHostWidthAndVisibility())
+      let inactiveApp = NativeMacHostConditions(reducesMotion: { false }, isAppActive: { false })
+      let view = try Self.liveView(session, hostConditions: inactiveApp)
+      let window = Self.window(showing: view)
+      defer { Self.close(window) }
+      view.layoutSubtreeIfNeeded()
+
+      let shown = try write(Self.writtenWidth, to: session, view: view, atFrame: 1)
+
+      #expect(shown.width == CGFloat(Self.writtenWidth))
+      #expect(!view.requestsLayoutAnimationFrames)
+    }
+
+    /// Under Reduce Motion a write shows after the reference's one-frame lag, without animating,
+    /// as AndroidX with animations off (the `contextAnimOff` oracles).
+    @Test func underReduceMotionAWriteLandsAfterTheLagWithoutAnimating() throws {
+      let session = try NativeSwiftDocumentSession.open(
+        data: Documents.boxWithAHostWidthAndVisibility())
+      let reduceMotion = NativeMacHostConditions(reducesMotion: { true }, isAppActive: { true })
+      let view = try Self.liveView(session, hostConditions: reduceMotion)
+      let window = Self.window(showing: view)
+      defer { Self.close(window) }
+      view.layoutSubtreeIfNeeded()
+
+      let lagFrame = try write(Self.writtenWidth, to: session, view: view, atFrame: 1)
+      try view.refresh(timeSeconds: Self.frameSeconds(2), wallClock: .capture)
+
+      #expect(lagFrame.width == CGFloat(Documents.initialMeasuredBoxWidth))
+      #expect(try boxFrame(in: view).width == CGFloat(Self.writtenWidth))
+      #expect(!view.requestsLayoutAnimationFrames)
+    }
+
+    /// The AppKit document clock pauses under Reduce Motion, which could never finish a running
+    /// animation, so turning Reduce Motion on lands it on the next frame.
+    @Test func turningReduceMotionOnMidAnimationLandsIt() throws {
+      let session = try NativeSwiftDocumentSession.open(
+        data: Documents.boxWithAHostWidthAndVisibility())
+      let reduceMotion = NativeTestSwitch()
+      let conditions = NativeMacHostConditions(
+        reducesMotion: { reduceMotion.isOn }, isAppActive: { true })
+      let view = try Self.liveView(session, hostConditions: conditions)
+      let window = Self.window(showing: view)
+      defer { Self.close(window) }
+      view.layoutSubtreeIfNeeded()
+      _ = try write(Self.writtenWidth, to: session, view: view, atFrame: 1)
+      try view.refresh(timeSeconds: Self.frameSeconds(2), wallClock: .capture)
+      let midAnimation = try boxFrame(in: view).width
+
+      reduceMotion.isOn = true
+      NSWorkspace.shared.notificationCenter.post(
+        name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil)
+      try view.refresh(timeSeconds: Self.frameSeconds(3), wallClock: .capture)
+
+      #expect(midAnimation != CGFloat(Self.writtenWidth), "the animation was running")
+      #expect(try boxFrame(in: view).width == CGFloat(Self.writtenWidth))
+      #expect(!view.requestsLayoutAnimationFrames)
+    }
+
+    /// AndroidX reads a measured size from layout's target, not the animated bounds it paints
+    /// (Component.layout then `updateComponentValues`), so a box bound to another box's width
+    /// animates with it frame for frame instead of chasing it.
+    @Test func aBoxBoundToAnotherBoxsWidthAnimatesWithIt() throws {
+      let session = try NativeSwiftDocumentSession.open(
+        data: Documents.boxFollowingAMeasuredWidth())
+      let view = try Self.liveView(session)
+      let window = Self.window(showing: view)
+      defer { Self.close(window) }
+      view.layoutSubtreeIfNeeded()
+      let oracle = try NativeSizeAnimationOracle.load(sizeAnimationWidthOracle)
+      let writeFrame = try #require(oracle.hostValueWrites.keys.min())
+
+      var widths: [(box: CGFloat, following: CGFloat)] = []
+      for (index, clockSeconds) in oracle.documentClockSeconds.enumerated() {
+        if index + 1 == writeFrame {
+          let written = try #require(oracle.hostValueWrites[writeFrame])
+          #expect(session.setFloat(written, for: Documents.measuredBoxWidthName))
+        }
+        try view.refresh(timeSeconds: clockSeconds, wallClock: .capture)
+        let tree = NativeSizeAnimationTree(view.layoutTree())
+        widths.append(
+          (
+            try tree.bounds(of: NativeTestDocuments.boxID).width,
+            try tree.bounds(of: Documents.followingBoxID).width
+          ))
+      }
+
+      #expect(widths.allSatisfy { $0.box == $0.following }, "\(widths)")
+      #expect(widths.contains { $0.box != widths[0].box && $0.box != widths.last?.box })
+    }
+
+    /// A measured binding is refined inside the frame that measured it, so a document opens at its
+    /// measured geometry with no animation from the estimate.
+    @Test func aBoxBoundToAMeasuredWidthOpensAtThatWidth() throws {
+      let session = try NativeSwiftDocumentSession.open(
+        data: Documents.boxFollowingAMeasuredWidth())
+      let view = try Self.liveView(session)
+      let window = Self.window(showing: view)
+      defer { Self.close(window) }
+
+      view.layoutSubtreeIfNeeded()
+
+      let tree = NativeSizeAnimationTree(view.layoutTree())
+      #expect(
+        try tree.bounds(of: Documents.followingBoxID).width
+          == CGFloat(Documents.initialMeasuredBoxWidth))
+      #expect(!view.requestsLayoutAnimationFrames)
+    }
+
+    /// A StateLayout branch switch rebuilds the AppKit view tree; an unrelated box animating
+    /// meanwhile keeps animating, as it does on AndroidX, whose components are not rebuilt.
+    @Test func aStateLayoutSwitchMidAnimationLeavesAnotherBoxAnimating() throws {
+      let oracle = try NativeSizeAnimationOracle.load(sizeAnimationWidthOracle)
+      let initialWidth = try #require(oracle.expectedBounds.first?[NativeTestDocuments.boxID]).width
+      let session = try NativeSwiftDocumentSession.open(
+        data: Documents.boxBesideAStateLayout(initialWidth: Float(initialWidth)))
+      let view = try Self.liveView(session)
+      let window = Self.window(showing: view)
+      defer { Self.close(window) }
+      view.layoutSubtreeIfNeeded()
+      let switchFrame =
+        try #require(oracle.hostValueWrites.keys.min()) + Self.framesIntoTheAnimation
+
+      var widths: [CGFloat] = []
+      for (index, clockSeconds) in oracle.documentClockSeconds.enumerated() {
+        if let written = oracle.hostValueWrites[index + 1] {
+          #expect(session.setFloat(written, for: sizeAnimationHostValueName))
+        }
+        if index + 1 == switchFrame {
+          #expect(session.setInteger(1, for: Documents.stateIndexName))
+        }
+        try view.refresh(timeSeconds: clockSeconds, wallClock: .capture)
+        widths.append(
+          try NativeSizeAnimationTree(view.layoutTree()).bounds(of: NativeTestDocuments.boxID).width
+        )
+      }
+
+      let expected = oracle.expectedBounds.compactMap { $0[NativeTestDocuments.boxID]?.width }
+      #expect(
+        zip(expected, widths).allSatisfy { abs($0 - $1) <= sizeAnimationBoundsTolerance },
+        "expected \(expected), shown \(widths)")
+    }
+
+    /// How many frames after the first write the StateLayout switches: mid-animation.
+    private static let framesIntoTheAnimation = 2
+
+    typealias Documents = NativeSizeAnimationTestDocuments
+
+    /// A 60 Hz display's frame rate, which the oracles were recorded at.
+    private static let framesPerSecond: TimeInterval = 60
+
+    /// The width the tests write: any other than `Documents.initialMeasuredBoxWidth`.
+    private static let writtenWidth: Float = 40
+
+    /// The document time of 60 Hz frame `frame`, inside the default spec's 300 ms for frame < 18.
+    private static func frameSeconds(_ frame: Int) -> TimeInterval {
+      TimeInterval(frame) / framesPerSecond
+    }
+
+    /// Writes `visibility` to the integer named `NativeTestDocuments.shownName`, resolves frame
+    /// `frame` and returns the box's frame in the view.
+    private func showBox(
+      _ visibility: Int, session: NativeSwiftDocumentSession, view: any NativeMacDocumentFrames,
+      atFrame frame: Int
+    ) throws -> CGRect {
+      #expect(session.setInteger(visibility, for: NativeTestDocuments.shownName))
+      try view.refresh(timeSeconds: Self.frameSeconds(frame), wallClock: .capture)
+      return try boxFrame(in: view)
+    }
+
+    /// Writes `width` to the float named `Documents.measuredBoxWidthName`, resolves frame `frame`
+    /// and returns the box's frame in the view.
+    private func write(
+      _ width: Float, to session: NativeSwiftDocumentSession, view: any NativeMacDocumentFrames,
+      atFrame frame: Int
+    ) throws -> CGRect {
+      #expect(session.setFloat(width, for: Documents.measuredBoxWidthName))
+      try view.refresh(timeSeconds: Self.frameSeconds(frame), wallClock: .capture)
+      return try boxFrame(in: view)
+    }
+
+    /// A frame after any default-spec animation started on frame 1 has ended.
+    private static let framesAfterAnyAnimation = Int(framesPerSecond)
+
+    /// `NativeTestDocuments.boxID`'s frame in the view's tree probe.
+    private func boxFrame(in view: any NativeMacDocumentFrames) throws -> CGRect {
+      try NativeSizeAnimationTree(view.layoutTree()).bounds(of: NativeTestDocuments.boxID)
+    }
+
+    /// A catalog-corpus edge button whose label row's width is measured (a bound size).
+    private static let edgeButtonDocumentName = "edgebutton__ideal__default__compact.rc"
+    /// The label row the edge button sizes from its measured label, by its generated id.
+    private static let edgeButtonLabelRowID = -9
+    /// The label row's width in that document's capture before size animations (b7227bfe).
+    private static let edgeButtonLabelRowCapturedWidth: CGFloat = 77
+
+    /// `name` in the repository's catalog corpus (`scripts/rc-catalog-corpus/corpus`).
+    private static func catalogCorpusDocument(_ name: String) -> URL {
+      URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+        .deletingLastPathComponent().appendingPathComponent("scripts/rc-catalog-corpus/corpus")
+        .appendingPathComponent(name)
+    }
+
+    /// Where the tests click, inside the oracle documents' 100 x 100.
+    private static let clickX: CGFloat = 60
+
+    /// A live view over `session` in an active app with Reduce Motion off, whatever this
+    /// machine's state (a test runner is never the active app).
+    private static func liveView(
+      _ session: NativeSwiftDocumentSession,
+      hostConditions: NativeMacHostConditions = Self.activeAppWithMotion
+    ) throws -> any NativeMacDocumentFrames {
+      try NativeAppKitWindowController.makeView(
+        session: session, wallClock: .capture, hostConditions: hostConditions)
+    }
+
+    private static let activeAppWithMotion = NativeMacHostConditions(
+      reducesMotion: { false }, isAppActive: { true })
+
+    /// What one AppKit run showed: each oracle component's bounds on each frame, and whether the
+    /// view asked for another frame after it.
+    private struct AppKitRun {
+      var bounds: [[Int: CGRect]] = []
+      var requestsFrames: [Bool] = []
+    }
+
+    /// Plays `oracle` on an AppKit document view over a session the test owns, as a host that
+    /// writes named values does: each write goes to the session, then the view resolves and lays
+    /// out the frame at the oracle's clock, `layoutPassesPerFrame` times.
+    private func playOnAppKit(
+      _ oracle: NativeSizeAnimationOracle, layoutPassesPerFrame: Int = 1
+    ) throws -> AppKitRun {
+      let session = try NativeSwiftDocumentSession.open(data: oracle.documentData())
+      let view = try Self.liveView(session)
+      let window = Self.window(showing: view)
+      defer { Self.close(window) }
+      var run = AppKitRun()
+      for (index, clockSeconds) in oracle.documentClockSeconds.enumerated() {
+        if let written = oracle.hostValueWrites[index + 1] {
+          #expect(session.setFloat(written, for: sizeAnimationHostValueName))
+        }
+        try view.refresh(timeSeconds: clockSeconds, wallClock: .capture)
+        for _ in 1..<layoutPassesPerFrame { Self.layOutEveryViewAgain(view) }
+        run.bounds.append(try shownBounds(of: oracle.expectedBounds[index].keys, in: view))
+        run.requestsFrames.append(view.requestsLayoutAnimationFrames)
+      }
+      return run
+    }
+
+    /// `componentIDs`' bounds in the view's tree probe.
+    private func shownBounds(
+      of componentIDs: some Collection<Int>, in view: any NativeMacDocumentFrames
+    ) throws -> [Int: CGRect] {
+      let tree = NativeSizeAnimationTree(view.layoutTree())
+      return try componentIDs.reduce(into: [:]) { bounds, componentID in
+        bounds[componentID] = try tree.bounds(of: componentID)
+      }
+    }
+
+    /// Lays out every view under `view` again, as a pass that relayouts the whole tree does.
+    private static func layOutEveryViewAgain(_ view: NSView) {
+      var pending = [view]
+      while let next = pending.popLast() {
+        next.needsLayout = true
+        pending.append(contentsOf: next.subviews)
+      }
+      view.layoutSubtreeIfNeeded()
+    }
+
+    /// A borderless window showing `view` at the oracle documents' size.
+    private static func window(showing view: NSView) -> NSWindow {
+      let window = NSWindow(
+        contentRect: NSRect(origin: .zero, size: sizeAnimationDocumentSize),
+        styleMask: .borderless, backing: .buffered, defer: false)
+      window.isReleasedWhenClosed = false
+      window.contentView = view
+      view.frame = NSRect(origin: .zero, size: sizeAnimationDocumentSize)
+      return window
+    }
+
+    private static func close(_ window: NSWindow) {
+      window.contentView = nil
+      window.close()
+    }
+  }
+
+  /// A host setting a test turns on mid-test, read on the main actor.
+  @MainActor private final class NativeTestSwitch {
+    var isOn = false
+  }
+
+  extension NativeMacInputStep {
+    /// A conformance click step at (`coordinate`, `coordinate`) with the host at `viewport`, in
+    /// the corpus's JSON form, which is the only way the lane builds a step.
+    static func click(at coordinate: CGFloat, viewport: CGSize) throws -> NativeMacInputStep {
+      let step: [String: Any] = [
+        "kind": "click", "x": coordinate, "y": coordinate, "width": viewport.width,
+        "height": viewport.height,
+      ]
+      return try JSONDecoder().decode(
+        NativeMacInputStep.self, from: JSONSerialization.data(withJSONObject: step))
+    }
+  }
+
+  /// The conformance `tree` probe's nodes, by component id.
+  private struct NativeSizeAnimationTree {
+    let nodes: [[String: Any]]
+
+    init(_ nodes: [[String: Any]]) { self.nodes = nodes }
+
+    /// The bounds the probe reports for `componentID`.
+    func bounds(of componentID: Int) throws -> CGRect {
+      let node = try #require(nodes.first { $0["id"] as? Int == componentID })
+      return CGRect(
+        x: try #require(node["x"] as? Double), y: try #require(node["y"] as? Double),
+        width: try #require(node["width"] as? Double),
+        height: try #require(node["height"] as? Double))
+    }
+  }
+#endif

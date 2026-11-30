@@ -627,6 +627,10 @@
     private let customComponents: RemoteComposeNativeCustomComponentRegistry
     private let customComponentsRevision: UInt
     private let componentView: NativeComponentView
+    /// The open document's size and position animations; nil shows each layout as it is.
+    var layoutAnimations: NativeLayoutAnimations? {
+      didSet { componentView.layoutAnimations = layoutAnimations }
+    }
     /// The document's `DrawToBitmap` targets, shared by every canvas in the component tree so a
     /// bitmap id is one target for the whole document, as the core's resource budget counts it.
     private let offscreenTargets: NativeOffscreenTargets
@@ -719,6 +723,11 @@
       publishAccessibilityElements()
       setNeedsLayout()
       return true
+    }
+
+    override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
+      super.traitCollectionDidChange(previousTraitCollection)
+      layoutAnimations?.traitsChanged(from: previousTraitCollection, to: traitCollection)
     }
 
     @objc private func handleClickArea(_ recognizer: UITapGestureRecognizer) {
@@ -851,6 +860,9 @@
         componentView.layoutDirection =
           effectiveUserInterfaceLayoutDirection == .rightToLeft ? .rightToLeft : .leftToRight
       }
+      layoutAnimations?.hostLaidOutRoot(
+        size: componentView.bounds.size, densityScale: componentView.layoutDensityScale,
+        heightFollowsDocument: contentSizing == .wrapContent)
       // A scroll's extents exist only once its children are arranged in this pass.
       if document.measuresScrolls { componentView.layoutIfNeeded() }
       refineBoundGeometry()
@@ -932,7 +944,7 @@
   /// of Box, Row, and Column. Structural content wrappers remain visible in the UIKit hierarchy but
   /// are transparent to layout.
   final class NativeComponentView: UIView, UIGestureRecognizerDelegate,
-    @preconcurrency NativeLayoutItem
+    @preconcurrency NativeAnimatedLayoutItem
   {
     private var node: NativeNode
     private var canvasView: NativeCanvasView?
@@ -1389,7 +1401,9 @@
     /// structural or not: distrusting them cost twelve exact matches when tried, because plenty of
     /// structural views are sized perfectly well and only the unsized ones need an ancestor's size.
     private var laidOutSize: CGSize? {
-      bounds.isEmpty ? nil : bounds.size
+      // The target size, not the one a size animation shows: the reference measures the target.
+      let laidOut = CGRect(origin: .zero, size: laidOutFrame?.size ?? bounds.size)
+      return laidOut.isEmpty ? nil : laidOut.size
     }
 
     /// Prints this subtree's laid-out geometry, for comparing against the reference player's.
@@ -1468,7 +1482,7 @@
       // Rows, columns, flows, boxes, FitBoxes and the root: the shared engine decides, this view
       // only writes the result onto its children.
       default:
-        apply(layoutEngine.arrange(self, in: bounds))
+        apply(layoutEngine.arrange(self, in: arrangedBounds))
         placeUnplacedExits()
       }
       semanticElement?.frameInOwner = bounds
@@ -1489,9 +1503,10 @@
       guard !exits.isEmpty else { return }
       for child in exits { child.arrangesAsVisible = true }
       defer { for child in exits { child.arrangesAsVisible = false } }
-      let visible = layoutEngine.arrange(self, in: bounds)
+      let visible = layoutEngine.arrange(self, in: arrangedBounds)
       for placement in visible.placements where exits.contains(where: { $0 === placement.item }) {
         placement.item.frame = placement.frame
+        placement.item.laidOutFrame = placement.frame
       }
     }
 
@@ -1639,6 +1654,8 @@
     }
 
     var layoutChildren: [NativeComponentView] { componentChildren }
+    var laidOutFrame: CGRect?
+    var layoutAnimations: NativeLayoutAnimations?
 
     /// What this view draws itself, for the engine's text, image and custom measurements.
     func layoutContentSize(fitting available: CGSize) -> CGSize {
@@ -1724,7 +1741,7 @@
         isHidden = containerIsHidden
         containerChanged = true
       }
-      for placement in arrangement.placements { placement.item.frame = placement.frame }
+      place(arrangement, engine: layoutEngine)
       guard !changedItems.isEmpty || containerChanged else { return }
       // An arranged item can sit below a structural wrapper, whose own element also resolves from
       // it, so the path from each changed item up to this container is refreshed too.

@@ -13,6 +13,10 @@
     private typealias Op = NativeSwiftWireOpcode
     private static let boxID = 10
     private static let visibilityID = 550
+    /// The side of the square box in `document`.
+    private static let boxSide: CGFloat = 50
+    /// Halfway through `document`'s 300 ms exit.
+    private static let midExit: TimeInterval = 0.15
 
     private struct Bytes {
       var data = Data()
@@ -112,12 +116,16 @@
       return bytes.data
     }
 
-    private func makeView(_ snapshot: NativeSwiftDocumentSnapshot) -> NativeComponentView {
+    /// A view of `snapshot`, placing its children through `layoutAnimations` when given.
+    private func makeView(
+      _ snapshot: NativeSwiftDocumentSnapshot, layoutAnimations: NativeLayoutAnimations? = nil
+    ) -> NativeComponentView {
       let view = NativeComponentView(
         node: NativeNode(swiftSnapshot: snapshot.root, densityBehavior: snapshot.densityBehavior),
         images: [:], fontNames: [:], offscreenTargets: NativeOffscreenTargets(),
         customComponents: RemoteComposeNativeCustomComponentRegistry(),
         onGesture: { _, _, _ in }, onCustomReturn: { _, _, _ in })
+      view.layoutAnimations = layoutAnimations
       view.frame = CGRect(x: 0, y: 0, width: 200, height: 200)
       view.layoutIfNeeded()
       return view
@@ -211,6 +219,19 @@
       view.layoutIfNeeded()
       #expect(overlay(in: view) == nil)
       #expect(box.isHidden)
+    }
+
+    /// An exiting box that layout never placed (a tree built mid-exit) is laid out in the slot it
+    /// had while visible, so its size animation and its own children start from that slot.
+    @Test func anExitLayoutNeverPlacedIsLaidOutWhereItsSpaceWas() throws {
+      let (_, snapshot) = try transition(to: NativeSwiftVisibility.gone, elapsed: Self.midExit)
+
+      let view = makeView(
+        snapshot, layoutAnimations: NativeLayoutAnimations(reducesMotion: { false }))
+
+      let box = try #require(view.descendant(withID: Self.boxID))
+      #expect(box.frame.size == CGSize(width: Self.boxSide, height: Self.boxSide))
+      #expect(box.laidOutFrame == box.frame)
     }
 
     @Test func anUndefinedFunctionDrawsTheComponentAsItIs() throws {

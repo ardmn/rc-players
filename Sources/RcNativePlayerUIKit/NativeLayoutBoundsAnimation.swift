@@ -164,6 +164,28 @@ final class NativeLayoutAnimations {
   }
 }
 
+#if canImport(UIKit)
+  extension NativeLayoutAnimations {
+    /// Lands this frame at once when the host's traits changed in a way that moves the layout.
+    func traitsChanged(from previous: UITraitCollection?, to current: UITraitCollection) {
+      if Self.changesLayout(from: previous, to: current) { hostChangedLayout() }
+    }
+
+    /// Whether a trait change moves the layout (text size, display scale, direction), as opposed
+    /// to one that only repaints, such as Dark Mode.
+    static func changesLayout(from previous: UITraitCollection?, to current: UITraitCollection)
+      -> Bool
+    {
+      guard let previous else { return true }
+
+      return previous.preferredContentSizeCategory != current.preferredContentSizeCategory
+        || previous.displayScale != current.displayScale
+        || previous.layoutDirection != current.layoutDirection
+        || previous.legibilityWeight != current.legibilityWeight
+    }
+  }
+#endif
+
 /// A host view that its container places through the document's bounds animations.
 @MainActor
 protocol NativeAnimatedLayoutItem: NativeLayoutItem {
@@ -227,3 +249,16 @@ extension CGRect {
       height: CGFloat(bounds.height))
   }
 }
+
+#if canImport(AppKit) && !targetEnvironment(macCatalyst)
+  /// What a caller that owns the session drives on an AppKit document view.
+  @MainActor
+  protocol NativeMacDocumentFrames: NSView {
+    /// Resolves the frame at `timeSeconds` and lays it out.
+    func refresh(timeSeconds: TimeInterval, wallClock: NativeSwiftWallClock) throws
+    /// The laid-out component tree, as the conformance `tree` probe reads it.
+    func layoutTree() -> [[String: Any]]
+    /// Whether the size and position animations need a later frame.
+    var requestsLayoutAnimationFrames: Bool { get }
+  }
+#endif

@@ -1,0 +1,447 @@
+#if canImport(UIKit)
+  import Foundation
+  import RcNativePlayerCore
+  import RcNativePlayerTestDocuments
+  import Testing
+  import UIKit
+
+  @testable import RcNativePlayerUIKit
+
+  /// The UIKit player plays the session's bounds animations through its frame pump. Its write
+  /// produces the lag frame itself, so oracle frames 3-6 are the frames after the write here. A
+  /// host resize lands at once.
+  @MainActor @Suite struct NativeUIKitSizeAnimationTests {
+    @Test func aHostWriteAnimatesOnTheUIKitViewsAndAsksForFramesUntilItLands() async throws {
+      let oracle = try NativeSizeAnimationOracle.load(Self.oracleName)
+      let player = try await openedPlayer(oracle.documentData())
+
+      try await write(Self.firstWrittenWidth(oracle), to: player)
+      let lagFrameRequestsMore = await requestsNextFrame(player)
+      let widths = try await frameWidths(player, count: Self.animationFrames.count)
+
+      #expect(lagFrameRequestsMore)
+      expectWidths(widths, match: oracle, frames: Self.animationFrames)
+      #expect(await !requestsNextFrame(player), "the write has landed")
+    }
+
+    @Test func reloadingTheSameBytesMidAnimationDoesNotRestartIt() async throws {
+      let oracle = try NativeSizeAnimationOracle.load(Self.oracleName)
+      let documentBytes = try oracle.documentData()
+      let player = try await openedPlayer(documentBytes)
+      try await write(Self.firstWrittenWidth(oracle), to: player)
+      let started = try await frameWidths(player, count: Self.framesBeforeUpdate)
+
+      // What SwiftUI's `updateUIView` does on any update of the enclosing view.
+      player.load(documentBytes)
+      player.setNeedsLayout()
+      player.layoutIfNeeded()
+      let rest = try await frameWidths(
+        player, count: Self.animationFrames.count - Self.framesBeforeUpdate,
+        from: Self.framesBeforeUpdate)
+
+      expectWidths(started + rest, match: oracle, frames: Self.animationFrames)
+    }
+
+    @Test func anotherDocumentMidAnimationIsShownWithoutAnimating() async throws {
+      let oracle = try NativeSizeAnimationOracle.load(Self.oracleName)
+      let player = try await openedPlayer(oracle.documentData())
+      try await write(Self.firstWrittenWidth(oracle), to: player)
+      _ = try await frameWidths(player, count: Self.framesBeforeUpdate)
+
+      player.load(try NativeSizeAnimationOracle.documentData(named: sizeAnimationNextDocumentName))
+      try await waitUntil("the new document opens") { !player.isBusy }
+      player.layoutIfNeeded()
+
+      let newDocument = try NativeSizeAnimationOracle.load(sizeAnimationNewDocumentOracle)
+      let shown = try #require(shownWidth(in: player))
+      let expected = try #require(
+        newDocument.expectedBounds[sizeAnimationHostChangeFrame - 1][Self.componentID])
+      #expect(abs(shown - expected.width) <= sizeAnimationBoundsTolerance)
+      #expect(await !requestsNextFrame(player))
+    }
+
+    @Test func aResizeOfAWrappingPlayerLandsAtOnce() async throws {
+      let resized = sizeAnimationResizedViewport
+      let player = try await openedPlayer(NativeTestDocuments.fillingBox())
+      player.contentSizing = .wrapContent
+      player.layoutIfNeeded()
+
+      player.frame = CGRect(origin: .zero, size: resized)
+      player.layoutIfNeeded()
+
+      #expect(componentView(NativeTestDocuments.boxID, in: player)?.frame.size == resized)
+      #expect(await !requestsNextFrame(player))
+    }
+
+    /// A wrapping player's height follows its document, so a host that resizes it to a new content
+    /// height mid-animation has not changed the layout itself: the animation goes on.
+    @Test func aWrappingPlayerResizedToItsNewHeightKeepsAnimating() async throws {
+      let oracle = try NativeSizeAnimationOracle.load(Self.oracleName)
+      let player = try await openedPlayer(oracle.documentData())
+      player.contentSizing = .wrapContent
+      player.layoutIfNeeded()
+      try await write(Self.firstWrittenWidth(oracle), to: player)
+      _ = try await frameWidths(player, count: 1)
+
+      // Any change of the height: the content's own, not the host's.
+      let contentHeightChange: CGFloat = 20
+      player.frame.size.height += contentHeightChange
+      player.layoutIfNeeded()
+
+      #expect(await requestsNextFrame(player), "the animation is still running")
+    }
+
+    /// Off screen nothing drives frames, so unless the host renders them a write shows at once, as
+    /// it did before size animations.
+    @Test func aWriteToAPlayerWithoutAWindowOrRenderedFramesShowsAtOnce() async throws {
+      let oracle = try NativeSizeAnimationOracle.load(Self.oracleName)
+      let player = try await openedPlayer(oracle.documentData(), rendersFrames: false)
+      let written = try Self.firstWrittenWidth(oracle)
+
+      try await write(written, to: player)
+
+      let shown = try #require(shownWidth(in: player))
+      #expect(abs(shown - CGFloat(written)) <= sizeAnimationBoundsTolerance)
+      #expect(await !requestsNextFrame(player))
+    }
+
+    /// A host that renders frames still drives them after it loads another document, so a write
+    /// to that document animates over its frames before it renders the next one.
+    @Test func aHostThatRendersFramesStillAnimatesAWriteAfterLoadingAnotherDocument()
+      async throws
+    {
+      typealias Documents = NativeSizeAnimationTestDocuments
+      let player = try await openedPlayer(Documents.textWithAHostWidth(alignment: .left))
+      player.load(Documents.textWithAHostWidth(alignment: .center))
+      try await waitUntil("the other document opens") {
+        !player.isOpeningDocument && !player.isBusy
+      }
+      player.layoutIfNeeded()
+
+      try await write(Self.otherWrittenWidth, to: player, name: Documents.measuredBoxWidthName)
+
+      #expect(await requestsNextFrame(player), "the write waits for the host's frames")
+    }
+
+    /// The player's own display-link frames do not make it host-driven: once it leaves its
+    /// window, the next write shows at once, as for a player that never had one.
+    @Test func aPlayerThatAnimatedInAWindowShowsAWriteAtOnceAfterLeavingIt() async throws {
+      let oracle = try NativeSizeAnimationOracle.load(Self.oracleName)
+      let player = try await openedPlayer(oracle.documentData(), rendersFrames: false)
+      let window = UIWindow(frame: CGRect(origin: .zero, size: sizeAnimationDocumentSize))
+      window.addSubview(player)
+      window.isHidden = false
+      try await write(Self.firstWrittenWidth(oracle), to: player)
+      try await waitUntil("the display link plays the animation out") {
+        !player.frameSchedule.requestsNextFrame && !player.isBusy
+      }
+      player.removeFromSuperview()
+      window.isHidden = true
+
+      try await write(Self.otherWrittenWidth, to: player)
+
+      let shown = try #require(shownWidth(in: player))
+      #expect(abs(shown - CGFloat(Self.otherWrittenWidth)) <= sizeAnimationBoundsTolerance)
+    }
+
+    /// Dark Mode only repaints; text size, display scale, direction and bold text move the layout,
+    /// and so does the first trait collection.
+    @Test func onlyATraitThatMovesTheLayoutCountsAsAHostLayoutChange() {
+      let light = UITraitCollection(userInterfaceStyle: .light)
+      let layoutTraits = [
+        UITraitCollection(preferredContentSizeCategory: .extraExtraLarge),
+        UITraitCollection(displayScale: Self.otherDisplayScale),
+        UITraitCollection(layoutDirection: .rightToLeft),
+        UITraitCollection(legibilityWeight: .bold),
+      ]
+
+      #expect(!NativeLayoutAnimations.changesLayout(from: light, to: Self.darkMode))
+      for trait in layoutTraits {
+        #expect(NativeLayoutAnimations.changesLayout(from: light, to: trait), "\(trait)")
+      }
+      #expect(NativeLayoutAnimations.changesLayout(from: nil, to: light))
+    }
+
+    /// A trait change that moves the layout lands a running animation on the next frame.
+    @Test func aTextSizeChangeMidAnimationLandsIt() async throws {
+      let oracle = try NativeSizeAnimationOracle.load(Self.oracleName)
+      let player = try await openedPlayer(oracle.documentData())
+      let written = try Self.firstWrittenWidth(oracle)
+      try await write(written, to: player)
+      _ = try await frameWidths(player, count: 1)
+      let documentView = try shownDocumentView(player)
+
+      documentView.traitCollectionDidChange(
+        UITraitCollection(preferredContentSizeCategory: .extraExtraLarge))
+      let nextFrame = try await frameWidths(player, count: 1, from: 1)
+
+      let shown = try #require(nextFrame.first)
+      #expect(abs(shown - CGFloat(written)) <= sizeAnimationBoundsTolerance)
+    }
+
+    /// AndroidX reads a measured size from layout's target, so a box bound to another box's width
+    /// animates with it frame for frame on UIKit as on AppKit.
+    @Test func aBoxBoundToAnotherBoxsWidthAnimatesWithIt() async throws {
+      typealias Documents = NativeSizeAnimationTestDocuments
+      let player = try await openedPlayer(Documents.boxFollowingAMeasuredWidth())
+
+      #expect(await player.setFloat(Self.otherWrittenWidth, for: Documents.measuredBoxWidthName))
+      try await waitUntil("the write's frame is installed") { !player.isBusy }
+      player.layoutIfNeeded()
+      var widths: [(box: CGFloat, following: CGFloat)] = []
+      for frame in Self.animationFrames {
+        player.renderFrame(at: TimeInterval(frame) / Self.framesPerSecond)
+        try await waitUntil("frame \(frame) is installed") { !player.isBusy }
+        player.layoutIfNeeded()
+        let box = try #require(componentView(NativeTestDocuments.boxID, in: player)?.frame.width)
+        let following = try #require(
+          componentView(Documents.followingBoxID, in: player)?.frame.width)
+        widths.append((box, following))
+      }
+
+      #expect(widths.allSatisfy { $0.box == $0.following }, "\(widths)")
+      #expect(widths.contains { $0.box != CGFloat(Self.otherWrittenWidth) }, "it animated")
+    }
+
+    /// Another session over reused views hands its animations to every view, a view no layout
+    /// placed in it (a gone box) included, so none keeps the closed session's.
+    @Test func aSessionOverReusedViewsGivesEveryViewItsAnimations() async throws {
+      let player = try await openedPlayer(NativeTestDocuments.shownBox())
+      #expect(
+        await player.setInteger(NativeSwiftVisibility.visible, for: NativeTestDocuments.shownName))
+      try await renderFrame(1, on: player)
+      let box = try #require(componentView(NativeTestDocuments.boxID, in: player))
+      let closedSessions = try #require(box.layoutAnimations, "the placed box has animations")
+
+      player.load(NativeTestDocuments.shownBox(variableName: Self.otherVariableName))
+      try await waitUntil("the other session opens") {
+        !player.isOpeningDocument && !player.isBusy
+      }
+      player.layoutIfNeeded()
+
+      let reused = try #require(componentView(NativeTestDocuments.boxID, in: player))
+      try #require(reused === box, "the views are reused")
+      #expect(box.isHidden, "the new session's box is gone, so no layout places it")
+      let sessions = try #require(shownDocumentView(player).layoutAnimations)
+      #expect(sessions !== closedSessions)
+      #expect(box.layoutAnimations === sessions)
+    }
+
+    /// The injected Reduce Motion reader turns animations off as the system setting does: a write
+    /// waits out its lag and then lands (AndroidX with animations off, contextAnimOff oracles).
+    @Test func underReduceMotionAWriteLandsAfterTheLagWithoutAnimating() async throws {
+      let oracle = try NativeSizeAnimationOracle.load(Self.oracleName)
+      let player = try await openedPlayer(oracle.documentData())
+      player.reducesMotion = { true }
+      let before = try #require(shownWidth(in: player))
+      let written = try Self.firstWrittenWidth(oracle)
+
+      try await write(written, to: player)
+      let lag = try #require(shownWidth(in: player))
+      let next = try await frameWidths(player, count: 1)
+
+      #expect(lag == before, "the write waits out its one-frame lag")
+      #expect(next.map { abs($0 - CGFloat(written)) <= sizeAnimationBoundsTolerance } == [true])
+      #expect(await !requestsNextFrame(player))
+    }
+
+    /// UIKit keeps its functional clock under Reduce Motion (as before size animations), so an
+    /// animation already running when it turns on plays out, frame for frame as the oracle.
+    @Test func turningReduceMotionOnMidAnimationPlaysItOut() async throws {
+      let oracle = try NativeSizeAnimationOracle.load(Self.oracleName)
+      let player = try await openedPlayer(oracle.documentData())
+      try await write(Self.firstWrittenWidth(oracle), to: player)
+      let started = try await frameWidths(player, count: Self.framesBeforeUpdate)
+
+      player.reducesMotion = { true }
+      let rest = try await frameWidths(
+        player, count: Self.animationFrames.count - Self.framesBeforeUpdate,
+        from: Self.framesBeforeUpdate)
+
+      expectWidths(started + rest, match: oracle, frames: Self.animationFrames)
+    }
+
+    /// Leaving the window mid-animation releases the display link, paused or not; back in a
+    /// window, a new one plays the animation out.
+    @Test func aDetachedPlayerReleasesItsDisplayLinkAndWakesOnReattach() async throws {
+      let oracle = try NativeSizeAnimationOracle.load(Self.oracleName)
+      let player = try await openedPlayer(oracle.documentData(), rendersFrames: false)
+      let window = UIWindow(frame: CGRect(origin: .zero, size: sizeAnimationDocumentSize))
+      window.isHidden = false
+      defer { window.isHidden = true }
+      window.addSubview(player)
+      let written = try Self.firstWrittenWidth(oracle)
+      try await write(written, to: player)
+      await drainMainQueue()
+      weak let animatingLink = player.displayLink
+      try #require(animatingLink != nil, "the write asks the display link for frames")
+
+      player.removeFromSuperview()
+      await drainMainQueue()
+      let releasedWhileDetached = animatingLink == nil && player.displayLink == nil
+      window.addSubview(player)
+      try await waitUntil("the display link plays the animation out") {
+        !player.frameSchedule.requestsNextFrame && !player.isBusy
+      }
+
+      #expect(releasedWhileDetached)
+      let shown = try #require(shownWidth(in: player))
+      #expect(abs(shown - CGFloat(written)) <= sizeAnimationBoundsTolerance)
+    }
+
+    /// A FitBox in which nothing fits hides itself in its own layout; shown again, it appears at
+    /// its new width at once rather than animating from where it hid.
+    @Test func aFitBoxThatHidItselfShowsAgainAtItsNewWidthAtOnce() async throws {
+      typealias Documents = NativeSizeAnimationTestDocuments
+      let player = try await openedPlayer(Documents.fitBoxWithAHostWidth())
+      try await write(
+        Documents.fitBoxContentWidth / 2, to: player, name: Documents.measuredBoxWidthName)
+      try await renderFrame(Self.settledFrame, on: player)
+      let fitBox = try #require(componentView(Documents.fitBoxID, in: player))
+      try #require(fitBox.isHidden, "nothing fits, so the FitBox hides itself")
+
+      try await write(Self.fitBoxWidthAfterHiding, to: player, name: Documents.measuredBoxWidthName)
+      try await renderFrame(Self.settledFrame + 1, on: player)
+
+      #expect(!fitBox.isHidden)
+      let expectedWidth = CGFloat(Self.fitBoxWidthAfterHiding)
+      #expect(abs(fitBox.frame.width - expectedWidth) <= sizeAnimationBoundsTolerance)
+    }
+
+    /// A FitBox width its content fits in, other than the one it opened at, inside the document.
+    private static let fitBoxWidthAfterHiding: Float = 90
+    /// A width other than the oracle's writes, for a second write.
+    private static let otherWrittenWidth: Float = 40
+    /// A display scale other than the simulator's.
+    private static let otherDisplayScale: CGFloat = 7
+    private static let darkMode = UITraitCollection(userInterfaceStyle: .dark)
+    private static let framesPerSecond: TimeInterval = 60
+
+    /// Whether the player asks for another frame once the layout pass's demand change (re-decided
+    /// on the main queue after the pass) has been applied.
+    private func requestsNextFrame(_ player: RemoteComposeNativePlayerView) async -> Bool {
+      await drainMainQueue()
+      return player.frameSchedule.requestsNextFrame
+    }
+
+    private static let oracleName = sizeAnimationWidthOracle
+    /// The box the oracle documents resize, as `NativeTestDocuments` numbers it too.
+    private static let componentID = NativeTestDocuments.boxID
+    /// The oracle frames from the start of the first animation to its end.
+    private static let animationFrames = 3...6
+    /// How many animation frames play before the mid-animation update.
+    private static let framesBeforeUpdate = 2
+
+    private static func firstWrittenWidth(_ oracle: NativeSizeAnimationOracle) throws -> Float {
+      let frame = try #require(oracle.hostValueWrites.keys.min())
+      return try #require(oracle.hostValueWrites[frame])
+    }
+
+    /// A window-less player showing `documentBytes`; when `rendersFrames`, its host drives frames
+    /// with `renderFrame(at:)`, starting with one at time 0, so its size animations play.
+    private func openedPlayer(_ documentBytes: Data, rendersFrames: Bool = true) async throws
+      -> RemoteComposeNativePlayerView
+    {
+      var errors: [RemoteComposeNativePlayerError] = []
+      let player = RemoteComposeNativePlayerView(
+        data: documentBytes, resourceResolver: nil, onError: { errors.append($0) })
+      player.frame = CGRect(origin: .zero, size: sizeAnimationDocumentSize)
+      try await waitUntil("the document opens") { !player.isOpeningDocument && !player.isBusy }
+      player.layoutIfNeeded()
+      if rendersFrames {
+        player.renderFrame(at: 0)
+        try await waitUntil("the first rendered frame is installed") { !player.isBusy }
+        player.layoutIfNeeded()
+      }
+      try #require(errors.isEmpty, "\(errors)")
+      return player
+    }
+
+    /// Writes the host value `name` and lays out the frame the write produces: the lag frame.
+    private func write(
+      _ value: Float, to player: RemoteComposeNativePlayerView,
+      name: String = sizeAnimationHostValueName
+    ) async throws {
+      #expect(await player.setFloat(value, for: name))
+      try await waitUntil("the write's frame is installed") { !player.isBusy }
+      player.layoutIfNeeded()
+    }
+
+    /// Renders `count` frames at the oracle's clock, the first at oracle frame `firstStep + 3`
+    /// (the write's own frame is oracle frame 2), and returns the box's width on each.
+    private func frameWidths(
+      _ player: RemoteComposeNativePlayerView, count: Int, from firstStep: Int = 0
+    ) async throws -> [CGFloat] {
+      let clockSeconds = try NativeSizeAnimationOracle.load(Self.oracleName).documentClockSeconds
+      var widths: [CGFloat] = []
+      for step in firstStep..<(firstStep + count) {
+        player.renderFrame(at: clockSeconds[step + Self.firstFrameAfterWriteIndex])
+        try await waitUntil("frame \(step + 1) is installed") { !player.isBusy }
+        player.layoutIfNeeded()
+        widths.append(try #require(shownWidth(in: player)))
+      }
+      return widths
+    }
+
+    /// Renders and lays out 60 Hz frame `frame`.
+    private func renderFrame(_ frame: Int, on player: RemoteComposeNativePlayerView) async throws {
+      player.renderFrame(at: TimeInterval(frame) / Self.framesPerSecond)
+      try await waitUntil("frame \(frame) is installed") { !player.isBusy }
+      player.layoutIfNeeded()
+    }
+
+    /// A frame inside a default-spec animation that started on frame 1, and one after any has
+    /// ended.
+    private static let midAnimationFrame = 3
+    private static let settledFrame = Int(framesPerSecond)
+    /// A variable name other than `NativeTestDocuments.shownName`: other bytes, the same views.
+    private static let otherVariableName = "other"
+
+    /// The document view `player` shows.
+    private func shownDocumentView(_ player: RemoteComposeNativePlayerView) throws
+      -> NativeDocumentView
+    {
+      try #require(player.subviews.lazy.compactMap { $0 as? NativeDocumentView }.first)
+    }
+
+    /// Returns once the main queue has run everything queued before this call.
+    private func drainMainQueue() async {
+      await withCheckedContinuation { continuation in
+        DispatchQueue.main.async { continuation.resume() }
+      }
+    }
+
+    /// The oracle's index of the first frame after the write's: the write lands before frame 2.
+    private static let firstFrameAfterWriteIndex = 2
+
+    /// The box's width as the views show it.
+    private func shownWidth(in player: RemoteComposeNativePlayerView) -> CGFloat? {
+      componentView(Self.componentID, in: player)?.frame.width
+    }
+
+    /// The view showing component `componentID`.
+    private func componentView(_ componentID: Int, in player: UIView) -> NativeComponentView? {
+      var pending: [UIView] = [player]
+      while let view = pending.popLast() {
+        if let component = view as? NativeComponentView,
+          component.layoutNode.componentID == componentID
+        {
+          return component
+        }
+        pending.append(contentsOf: view.subviews)
+      }
+      return nil
+    }
+
+    private func expectWidths(
+      _ widths: [CGFloat], match oracle: NativeSizeAnimationOracle, frames: ClosedRange<Int>,
+      sourceLocation: SourceLocation = #_sourceLocation
+    ) {
+      let expected = frames.compactMap { oracle.expectedBounds[$0 - 1][Self.componentID]?.width }
+      let differs = zip(expected, widths).contains { abs($0 - $1) > sizeAnimationBoundsTolerance }
+      #expect(
+        widths.count == expected.count && !differs, "expected \(expected), shown \(widths)",
+        sourceLocation: sourceLocation)
+    }
+  }
+#endif
