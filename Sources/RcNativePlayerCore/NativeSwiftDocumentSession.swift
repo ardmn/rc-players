@@ -937,7 +937,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
       writtenIntegerAndTextIDs.insert(id)
       if let float {
         // A carried value restores both views exactly as the previous session left them.
-        scrollSettles.end(of: id)
+        endSettleOnFloatOverride(of: id, value: float)
         integers[id] = value
         floatOverrides[id] = float
       } else {
@@ -1018,12 +1018,13 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
       // Both views, as the Kotlin clear writes the recorded value back through `setFloat` or
       // `setInteger`: a float write published the integer view (`storeFloat`), and an integer
       // write replaced the float view (`storeInteger`), so each goes back to the recorded one.
+      if variable.type == NativeSwiftNamedVariableType.float {
+        endSettleOnFloatOverride(of: id, value: recordedFloats[id])
+      }
       floatOverrides[id] = nil
       floats[id] = recordedFloats[id]
       integers[id] = recordedIntegers[id]
       writtenIntegerAndTextIDs.remove(id)
-      // Only `setFloat`'s write back ends a settle, as in `storeFloat` and `storeInteger`.
-      if variable.type == NativeSwiftNamedVariableType.float { scrollSettles.end(of: id) }
     case NativeSwiftNamedVariableType.string:
       texts[id] = document.texts[id]
       writtenIntegerAndTextIDs.remove(id)
@@ -1574,11 +1575,13 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   ///   - measurement: the host's current layout of the scroll, so the notches span the current
   ///     content; nil keeps the loaded extents. It is loaded for any scroll on even notches.
   ///   - timeSeconds: the release instant on the frame clock, where the settle starts.
+  ///   - wallClock: the clock the host's frames resolve with, for an expression that reads it.
   /// - Returns: whether the scroll settles; false leaves the release to the caller.
   /// - Throws: ``NativeSwiftCoreError`` when the document's frame cannot be resolved.
   public func releaseScroll(
     componentID: Int, sample: NativeSwiftPointerSample,
-    measurement: NativeSwiftScrollMeasurement?, timeSeconds: TimeInterval
+    measurement: NativeSwiftScrollMeasurement?, timeSeconds: TimeInterval,
+    wallClock: NativeSwiftWallClock? = nil
   ) throws -> Bool {
     stateLock.lock()
     defer { stateLock.unlock() }
@@ -1586,10 +1589,13 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
       touchExpression.settlesOnEvenNotches, timeSeconds.isFinite
     else { return false }
 
+    // A release ends the scroll's earlier settle even when it starts none, as `touchDown` would.
+    scrollSettles.end(of: touchExpression.positionID)
     let layoutWrites = scrollExtentWrites { $0 == componentID ? measurement : nil }
     if loadLayoutFloats(layoutWrites) { staticSnapshotCache = nil }
     // The release reads variables, not animations: advancing those here would run them twice.
-    let values = try resolvedFloats(timeSeconds: timeSeconds, resolveAnimatedValues: false)
+    let values = try resolvedFloats(
+      timeSeconds: timeSeconds, wallClock: wallClock, resolveAnimatedValues: false)
     guard
       let settle = touchExpression.settle(releasedWith: sample, values: values, at: timeSeconds)
     else { return false }
@@ -1612,7 +1618,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   }
 
   /// An unresolved float's value from the session's variables alone: a constant, or the variable
-  /// it names; nil for a variable only a frame computes, such as an expression's output.
+  /// it names; nil for an expression's output. Other frame-computed ids read their loaded value.
   private func valueWithoutFrame(of unresolved: UInt32) -> Float? {
     switch NativeSwiftFloatExpression.referenceID(unresolved) {
     case .some(let variableID) where floatOverrides[variableID] != nil: floatOverrides[variableID]
@@ -1627,8 +1633,14 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   /// `RemoteComposeState.updateFloat` / `overrideFloat` publish both. Integer expressions, a state
   /// layout's index and visibility read the integer view. It ends the variable's settle.
   private func storeFloat(_ id: Int, _ value: Float) {
-    scrollSettles.end(of: id)
+    endSettleOnFloatOverride(of: id, value: value)
     writeFloatViews(variableID: id, value: value)
+  }
+
+  /// Ends the settle of `id` for a float write of `value`, which AndroidX's `overrideFloat` makes an
+  /// override, and `apply` adopts, only when it changes the value the id holds.
+  private func endSettleOnFloatOverride(of id: Int, value: Float?) {
+    if value != floatOverrides[id] ?? floats[id] { scrollSettles.end(of: id) }
   }
 
   /// Both numeric views of a float write, without ending a settle: the settle's own writes.

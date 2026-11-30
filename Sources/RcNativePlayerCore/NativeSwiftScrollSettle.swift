@@ -91,7 +91,7 @@ struct NativeSwiftScrollTouchExpression: Sendable, Equatable {
   }
 
   /// How fast the position moves with the finger at release (`touchUp`'s slope): the expression
-  /// at the release point and one step further along the finger's velocity.
+  /// at the release point and one step on. Copies `values` twice, once per gesture.
   private func releaseSlope(for sample: NativeSwiftPointerSample, values: [Int: Float]) throws
     -> Float
   {
@@ -179,8 +179,8 @@ struct NativeSwiftSettlingScrolls: Sendable {
       at: time, resolveRangeBound: resolveRangeBound)
   }
 
-  /// Each settling position at `time`, ending the settles that are over. O(settles), a handful,
-  /// with no allocation per frame once the caller drops the previous frame's positions.
+  /// Each settling position at `time`, ending the settles that are over. O(settles), a handful;
+  /// it allocates only on the frame after the caller kept the positions or copied the session.
   mutating func advance(to time: TimeInterval, resolveRangeBound: (UInt32) -> Float?)
     -> [Int: Float]
   {

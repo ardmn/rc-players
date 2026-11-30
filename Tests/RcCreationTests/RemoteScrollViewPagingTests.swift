@@ -137,6 +137,51 @@ import Testing
         == OpenedPagers.page)
   }
 
+  /// `overrideFloat` makes no override of the value an id already holds, so `apply` eases on: a
+  /// write of where the settle is now does not end it.
+  @Test func aWriteOfTheSettlesOwnPositionLeavesItRunning() throws {
+    let pagers = try OpenedPagers()
+    try pagers.release(pager: .first, at: OpenedPagers.pastHalfAPage)
+    let midway = try pagers.offset(
+      of: .first, atSecondsAfterRelease: OpenedPagers.partwayThroughTheSettle)
+
+    try pagers.write(offset: midway, to: .first)
+
+    #expect(
+      try pagers.offset(of: .first, atSecondsAfterRelease: OpenedPagers.afterTheLongestSettle)
+        == OpenedPagers.page)
+  }
+
+  /// A release that starts no settle still ends the scroll's earlier one, as its touch down would.
+  @Test func aRefusedReleaseEndsTheEarlierSettle() throws {
+    let pagers = try OpenedPagers()
+    try pagers.release(pager: .first, at: OpenedPagers.pastHalfAPage)
+
+    let settles = try pagers.session.releaseScroll(
+      componentID: try pagers.componentID(of: .first),
+      sample: NativeSwiftPointerSample(x: 0, y: 0, velocityX: .nan, velocityY: 0),
+      measurement: nil, timeSeconds: OpenedPagers.releasedAt)
+
+    let later = try pagers.frame(atSecondsAfterRelease: OpenedPagers.partwayThroughTheSettle)
+    #expect(!settles)
+    #expect(!later.needsContinuousFrames)
+  }
+
+  /// The release resolves the document with the host's wall clock, as its frames do: a document
+  /// that divides by the year settles rather than failing on a zero year.
+  @Test func aReleaseReadsTheHostsWallClock() throws {
+    let pagers = try OpenedPagers(alsoDividingByTheYear: true)
+    let scroll = try pagers.componentID(of: .first)
+    pagers.touch(pager: .first)
+    try pagers.write(offset: OpenedPagers.pastHalfAPage, to: .first)
+
+    let settles = try pagers.session.releaseScroll(
+      componentID: scroll, sample: NativeSwiftPointerSample(x: 0, y: 0, velocityX: 0, velocityY: 0),
+      measurement: nil, timeSeconds: OpenedPagers.releasedAt, wallClock: OpenedPagers.wallClock)
+
+    #expect(settles)
+  }
+
   /// Each touch expression keeps its own settle: touching and dragging the second pager leaves the
   /// first one settling onto its page.
   @Test func touchingAnotherScrollLeavesTheSettleRunning() throws {
@@ -371,11 +416,15 @@ private struct OpenedPagers {
   let session: NativeSwiftDocumentSession
   private let scrolls: [NativeSwiftNodeSnapshot]
 
-  init(pageCount: Int? = Self.pageCount) throws {
+  init(pageCount: Int? = Self.pageCount, alsoDividingByTheYear: Bool = false) throws {
     try self.init(
       session: NativeSwiftDocumentSession.open(
-        data: Self.document(pageCount: pageCount).encodedData()))
+        data: Self.document(pageCount: pageCount, dividingByTheYear: alsoDividingByTheYear)
+          .encodedData()))
   }
+
+  /// Any instant: a host's frames read the year from it.
+  static let wallClock = NativeSwiftWallClock(epochMillis: 0)
 
   /// The name a host writes the first pager's position by, when the document declares one.
   static let positionName = userNamespace + "pagerPosition"
@@ -393,12 +442,14 @@ private struct OpenedPagers {
     try self.init(session: NativeSwiftDocumentSession.open(data: Data(wire.save())))
   }
 
-  private static func document(pageCount: Int?) -> RemoteDocument {
+  private static func document(pageCount: Int?, dividingByTheYear: Bool = false) -> RemoteDocument {
+    let year = RemoteFloat(node: .declared(Int32(NativeSwiftSystemVariables.year)))
     // The pages' own sizes do not matter: the host's measurement of each scroll is handed in.
-    RemoteDocument(width: Double(Self.page), height: Double(Self.page)) {
+    return RemoteDocument(width: Double(Self.page), height: Double(Self.page)) {
       RemoteVStack {
         RemoteScrollView(.horizontal, pageCount: pageCount) { Self.pages() }
         RemoteScrollView(.horizontal, pageCount: pageCount) { Self.pages() }
+        if dividingByTheYear { RemoteText("\(RemoteInt(truncating: 1 / year))") }
       }
     }
   }
@@ -409,7 +460,7 @@ private struct OpenedPagers {
 
   private init(session: NativeSwiftDocumentSession) throws {
     self.session = session
-    scrolls = Self.scrolls(in: try session.snapshot(timeSeconds: 0).root)
+    scrolls = Self.scrolls(in: try session.snapshot(timeSeconds: 0, wallClock: Self.wallClock).root)
     try #require(scrolls.count == Pager.allCases.count)
   }
 
@@ -489,7 +540,7 @@ private struct OpenedPagers {
   enum PagerError: Error { case noPositionVariable }
 
   func frame(atSecondsAfterRelease seconds: TimeInterval) throws -> NativeSwiftDocumentSnapshot {
-    try session.snapshot(timeSeconds: Self.releasedAt + seconds)
+    try session.snapshot(timeSeconds: Self.releasedAt + seconds, wallClock: Self.wallClock)
   }
 
   func offset(of pager: Pager, atSecondsAfterRelease seconds: TimeInterval) throws -> Float {

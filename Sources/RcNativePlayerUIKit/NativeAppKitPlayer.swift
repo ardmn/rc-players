@@ -230,7 +230,7 @@ private struct NativeMacInputReplay {
   /// live view's own gesture path hands them to the host.
   mutating func consume(
     _ step: NativeMacInputStep, session: NativeSwiftDocumentSession, view: NativeMacDocumentView,
-    onEvent: (NativeSwiftEvent) -> Void
+    wallClock: NativeSwiftWallClock, onEvent: (NativeSwiftEvent) -> Void
   ) throws -> Bool {
     func publishPointer() {
       _ = session.setFloat(Float(step.point.x), forID: NativeSwiftSystemVariables.touchX)
@@ -289,7 +289,7 @@ private struct NativeMacInputReplay {
             velocityY: Float(step.velocity.dy)),
           // The layout as it stands at the release: a resize during the drag moved the notches.
           measurement: view.scrollMeasurement(ofComponent: activeDrag.componentID),
-          timeSeconds: step.at)
+          timeSeconds: step.at, wallClock: wallClock)
         if !settlesInTheSession, fingerVelocity != 0 {
           scroll = .flinging(
             NativeMacScrollFling(
@@ -586,7 +586,7 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
       }
       // A replayed gesture's events reach the host-action record the live view's would.
       inputHandled = try replay.consume(
-        step, session: session, view: player,
+        step, session: session, view: player, wallClock: wallClock,
         onEvent: { hostActionSummaries.append(nativeEventSummary($0)) })
       // A later input must hit-test the state left by the one before it. This matters when a click
       // switches a StateLayout before the next gesture, and also keeps the scroll tree current while
