@@ -554,6 +554,23 @@ public data class RcNamedVariable(val id: Int, val type: Int, val name: String) 
     public const val INT_TYPE: Int = 4
     public const val LONG_TYPE: Int = 5
     public const val FLOAT_ARRAY_TYPE: Int = 6
+
+    /** The namespace of the variables a document's author declares (`USER:count`). */
+    public const val USER_NAMESPACE: String = "USER"
+
+    /**
+     * The declared name a host's [name] addresses, as AndroidX's `RcPlayerState` resolves it: a
+     * name with a namespace as written, otherwise `USER:name` when [declaredNames] has it, then
+     * [name]. The result may still be undeclared.
+     */
+    public fun resolveHostName(name: String, declaredNames: Set<String>): String {
+      val userName = "$USER_NAMESPACE:$name"
+      return when {
+        ':' in name -> name
+        userName in declaredNames -> userName
+        else -> name
+      }
+    }
   }
 }
 

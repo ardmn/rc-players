@@ -1,6 +1,7 @@
 import Foundation
 
 @testable import RcComposePlayerSwiftUI
+@testable import RcNativePlayerUIKit
 @_spi(Conformance) @_spi(RemoteComposeController) @testable import RcNativePlayerCore
 
 /// The native fallback's controller and session. Each accepted write reaches the session at once;
@@ -100,24 +101,17 @@ final class NativeDifferentialPlayer {
     }
   }
 
-  /// Hands the session a write or a clear (nil) the controller accepted, as `NativePlayerEngine`
-  /// does, and records a write the session refuses.
+  /// Hands the session a write or a clear (nil) the controller accepted through the entry
+  /// `NativePlayerEngine.apply` uses, and records a write the session refuses.
   private func deliver(_ written: ControllerNamedValue?, for name: String) {
     guard let written else {
       session.clearNamedValue(name)
       return
     }
 
-    let sessionAccepted =
-      switch written.nativeValue {
-      case .float(let float): session.setFloat(float, for: name)
-      case .text(let text): session.setString(text, for: name)
-      case .color(let argb): session.setColor(argb, for: name)
-      case .integer(let integer): session.setInteger(integer, for: name)
-      case .long(let milliseconds): session.setLong(milliseconds, for: name)
-      case .floatArray(let values): session.setFloatArray(values, for: name)
-      }
-    if !sessionAccepted { sessionRefusedNames.append(name) }
+    if !session.setNamedValue(written.nativeValue.coreValue, for: name) {
+      sessionRefusedNames.append(name)
+    }
   }
 
   /// A click the core does not dispatch would compare nothing, so it fails the replay.
@@ -126,14 +120,15 @@ final class NativeDifferentialPlayer {
     else { throw ReplayFailure(reason: "click(\(component)) was not dispatched") }
   }
 
-  /// A model of the native player's reopen: a new session over the same document with the old one's
-  /// written values; the host's seed merge (`namedValueSeed`) is not run. A refused restore fails.
+  /// The native player's reopen at the session level: a new session over the same document starts
+  /// from the old one's written values, as `NativePlayerEngine.open` restores them; the host's
+  /// seed merge (`namedValueSeed`) is not run. A refused restore fails the replay.
   private func reopen() throws {
     let carriedValues = session.writtenNamedValues()
     session = NativeSwiftDocumentSession.open(prepared: preparedDocument)
-    for (name, value) in carriedValues
-    where !session.restoreNamedValue(value, forDeclaredName: name) {
-      throw ReplayFailure(reason: "reopen did not restore \(name)")
+    let refusedNames = session.restoreNamedValues(carriedValues)
+    guard refusedNames.isEmpty else {
+      throw ReplayFailure(reason: "reopen did not restore \(refusedNames)")
     }
   }
 }

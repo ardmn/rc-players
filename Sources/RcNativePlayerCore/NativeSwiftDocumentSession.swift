@@ -909,6 +909,16 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     return write(value, to: variable)
   }
 
+  /// Restores each of `values` in order (`restoreNamedValue`), as a reopened session starts from
+  /// the one it replaces; returns the names it could not restore.
+  @_spi(RemoteComposeController)
+  @discardableResult
+  public func restoreNamedValues(_ values: [(name: String, value: NativeSwiftNamedValue)])
+    -> [String]
+  {
+    values.filter { !restoreNamedValue($0.value, forDeclaredName: $0.name) }.map(\.name)
+  }
+
   /// Writes a host's or a carried value into `variable`, once the declarations accept it.
   private func write(_ value: NativeSwiftNamedValue, to variable: ParsedNamedVariable) -> Bool {
     guard NativeSwiftNamedVariableDeclarations.accepts(value, by: variable) else { return false }
@@ -959,32 +969,32 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   }
 
   public func setFloat(_ value: Float, for name: String) -> Bool {
-    set(.float(value), for: name)
+    setNamedValue(.float(value), for: name)
   }
 
   public func setString(_ value: String, for name: String) -> Bool {
-    set(.text(value), for: name)
+    setNamedValue(.text(value), for: name)
   }
 
   public func setColor(_ value: UInt32, for name: String) -> Bool {
-    set(.color(value), for: name)
+    setNamedValue(.color(value), for: name)
   }
 
   /// Updates a named RemoteInt. RemoteBoolean uses this same wire type, with `0` and `1` standing
   /// for false and true respectively.
   public func setInteger(_ value: Int, for name: String) -> Bool {
-    set(.integer(value), for: name)
+    setNamedValue(.integer(value), for: name)
   }
 
   /// Updates a named long — an instant in epoch milliseconds, which a time attribute reads.
   public func setLong(_ value: Int64, for name: String) -> Bool {
-    set(.long(value), for: name)
+    setNamedValue(.long(value), for: name)
   }
 
   /// Replaces the list a named float array holds. The values must be finite, and no more than a
   /// document's float list may hold.
   public func setFloatArray(_ values: [Float], for name: String) -> Bool {
-    set(.floatArray(values), for: name)
+    setNamedValue(.floatArray(values), for: name)
   }
 
   /// Restores the named variable `name` to the value the document recorded, discarding the
@@ -1029,7 +1039,8 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   }
 
   /// A host write by the name a host addresses it with; see `namedVariable(for:)`.
-  private func set(_ value: NativeSwiftNamedValue, for name: String) -> Bool {
+  @_spi(RemoteComposeController)
+  public func setNamedValue(_ value: NativeSwiftNamedValue, for name: String) -> Bool {
     stateLock.lock()
     defer { stateLock.unlock() }
     guard let variable = namedVariable(for: name) else { return false }

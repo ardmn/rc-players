@@ -10,7 +10,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
 /** The Apple controller's host-name rule, resolved as `RcPlayerState.namedVariable` resolves. */
-class RcHostNamedValueRuleTest {
+class RcHostValueStoreTest {
   @Test
   fun aBareNameResolvesToItsUserDeclaration() {
     assertEquals(USER_COUNT, DECLARED_TYPES.declaredHostName(COUNT))
@@ -28,7 +28,7 @@ class RcHostNamedValueRuleTest {
 
   @Test
   fun aNamespacedNameIsNotTriedBare() {
-    assertNull(DECLARED_TYPES.declaredHostName("USER:$TITLE"))
+    assertNull(DECLARED_TYPES.declaredHostName(DifferentialNames.user(TITLE)))
   }
 
   @Test
@@ -58,7 +58,7 @@ class RcHostNamedValueRuleTest {
 
   private companion object {
     const val COUNT = "count"
-    const val USER_COUNT = "USER:$COUNT"
+    val USER_COUNT = DifferentialNames.user(COUNT)
     const val TITLE = "title"
     const val SYSTEM_SCALE = "SYSTEM:scale"
     const val UNDECLARED = "missing"

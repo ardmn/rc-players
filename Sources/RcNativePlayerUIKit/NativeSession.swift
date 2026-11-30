@@ -159,7 +159,7 @@
         let session = NativeSwiftDocumentSession.open(prepared: prepared)
         session.setHostDensity(hostDensity, fontScale: hostFontScale)
         session.setVisibilityAnimationsEnabled(visibilityAnimations)
-        for (name, value) in namedValues { session.restoreNamedValue(value, forDeclaredName: name) }
+        session.restoreNamedValues(namedValues)
         let frame = Frame(
           session: session,
           snapshot: try session.snapshot(wallClock: wallClock), wallClock: wallClock)
@@ -219,18 +219,9 @@
     func apply(_ input: Input) throws -> Update {
       let time = frameTime
       switch input {
-      case .setNamed(let name, .float(let value)):
-        return try setFloat(value, for: name, at: time)
-      case .setNamed(let name, .text(let value)):
-        return try setString(value, for: name, at: time)
-      case .setNamed(let name, .color(let argb)):
-        return try setColor(argb, for: name, at: time)
-      case .setNamed(let name, .integer(let value)):
-        return try setInteger(value, for: name, at: time)
-      case .setNamed(let name, .long(let value)):
-        return try update(accepted: session.setLong(value, for: name), timeSeconds: time)
-      case .setNamed(let name, .floatArray(let values)):
-        return try update(accepted: session.setFloatArray(values, for: name), timeSeconds: time)
+      case .setNamed(let name, let value):
+        return try update(
+          accepted: session.setNamedValue(value.coreValue, for: name), timeSeconds: time)
       case .clearNamed(let name):
         return try update(accepted: session.clearNamedValue(name), timeSeconds: time)
       case .gesture(let kind, let componentID, let sample):
@@ -285,27 +276,6 @@
         frame: frame,
         events: events + frame.effects,
         timeSeconds: timeSeconds)
-    }
-
-    func setFloat(_ value: Float, for name: String, at timeSeconds: TimeInterval) throws -> Update {
-      return try update(
-        accepted: session.setFloat(value, for: name), timeSeconds: timeSeconds)
-    }
-
-    func setString(_ value: String, for name: String, at timeSeconds: TimeInterval) throws -> Update
-    {
-      return try update(
-        accepted: session.setString(value, for: name), timeSeconds: timeSeconds)
-    }
-
-    func setColor(_ argb: UInt32, for name: String, at timeSeconds: TimeInterval) throws -> Update {
-      return try update(
-        accepted: session.setColor(argb, for: name), timeSeconds: timeSeconds)
-    }
-
-    func setInteger(_ value: Int, for name: String, at timeSeconds: TimeInterval) throws -> Update {
-      return try update(
-        accepted: session.setInteger(value, for: name), timeSeconds: timeSeconds)
     }
 
     func returnCustomFloat(

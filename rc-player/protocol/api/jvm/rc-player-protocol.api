@@ -2605,6 +2605,7 @@ public final class ee/schimke/composeai/rcplayer/protocol/RcNamedVariable : ee/s
 	public static final field INT_TYPE I
 	public static final field LONG_TYPE I
 	public static final field STRING_TYPE I
+	public static final field USER_NAMESPACE Ljava/lang/String;
 	public fun <init> (IILjava/lang/String;)V
 	public final fun component1 ()I
 	public final fun component2 ()I
@@ -2621,6 +2622,7 @@ public final class ee/schimke/composeai/rcplayer/protocol/RcNamedVariable : ee/s
 }
 
 public final class ee/schimke/composeai/rcplayer/protocol/RcNamedVariable$Companion {
+	public final fun resolveHostName (Ljava/lang/String;Ljava/util/Set;)Ljava/lang/String;
 }
 
 public final class ee/schimke/composeai/rcplayer/protocol/RcNoArg : ee/schimke/composeai/rcplayer/protocol/RcOperation {

@@ -32,11 +32,11 @@ public class RcComposePlayerController {
   }
 
   internal val values = mutableStateMapOf<String, RcNamedValue>()
-  private var types: Map<String, Int> = emptyMap()
+  private val store = RcHostValueStore(values)
 
   /** Names declared by the document currently attached to the player. */
   public val names: List<String>
-    get() = types.keys.sorted()
+    get() = store.declaredTypes.keys.sorted()
 
   /** Sets a float variable, returning false when [name] is absent or has a different type. */
   public fun setFloat(name: String, value: Float): Boolean =
@@ -94,37 +94,14 @@ public class RcComposePlayerController {
    * document recorded (`RcPlayerState.clearNamedValue`). Returns false when the attached document
    * does not declare [name]; clearing a name with no value set changes nothing.
    */
-  public fun clear(name: String): Boolean {
-    val declaredName = types.declaredHostName(name) ?: return false
-    values.remove(declaredName)
-    return true
-  }
+  public fun clear(name: String): Boolean = store.clear(name)
 
-  /**
-   * Attaches a new document's declarations. Each stored value is re-keyed under the name the new
-   * document resolves its key to — the resolution `RcPlayerState` will apply — and dropped when
-   * that variable is undeclared or of another type. Checking the key as written instead let a bare
-   * `count` stored for one document reach a new document's `USER:count` of another type, which
-   * `RcPlayerState` rejects by throwing.
-   */
+  /** Attaches a new document's declarations; see [RcHostValueStore.attach]. */
   internal fun attach(capabilities: RcDocumentCapabilities) {
-    types = capabilities.namedValues
-    for ((key, value) in values.toMap()) {
-      val resolved = types.acceptedHostName(key, value)
-      if (resolved == null) {
-        values.remove(key)
-      } else if (resolved != key) {
-        values.remove(key)
-        values[resolved] = value
-      }
-    }
+    store.attach(capabilities.namedValues)
   }
 
-  private fun set(name: String, value: RcNamedValue): Boolean {
-    val declaredName = types.acceptedHostName(name, value) ?: return false
-    values[declaredName] = value
-    return true
-  }
+  private fun set(name: String, value: RcNamedValue): Boolean = store.set(name, value)
 }
 
 private var didWarnAboutHighRefreshRatePlist = false

@@ -1730,11 +1730,7 @@ private constructor(
    * with a `:` is used exactly; otherwise `USER:name` if the document declares it, then `name`.
    */
   private fun resolveName(name: String): String =
-    when {
-      ':' in name -> name
-      "$USER_PREFIX:$name" in variableNames -> "$USER_PREFIX:$name"
-      else -> name
-    }
+    RcNamedVariable.resolveHostName(name, variableNames.keys)
 
   public fun executeClick(block: RcClickActionBlock) {
     executeActions(
@@ -2547,9 +2543,6 @@ private const val DRAW_ID_MASK = 0xffff
 
 /** `PaintOperation.PTR_DEREFERENCE`. */
 private const val DRAW_ID_DEREFERENCE = 0x40000000
-
-/** The namespace AndroidX's `RcPlayerState` resolves an unqualified host name into first. */
-private const val USER_PREFIX = "USER"
 
 /**
  * A set of non-negative ids: one bit each below [DENSE_LIMIT], where a document's ids live, and a

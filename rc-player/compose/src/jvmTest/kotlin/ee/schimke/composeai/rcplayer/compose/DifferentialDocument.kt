@@ -62,12 +62,10 @@ internal class DifferentialVariable(
 
 /**
  * The names the document declares and a host writes. `count` is declared both bare and under
- * [USER_NAMESPACE], so a host's `count` reaches `USER:count` and only a click the bare one.
+ * [RcNamedVariable.USER_NAMESPACE], so a host's `count` reaches `USER:count` and only a click the
+ * bare one.
  */
 internal object DifferentialNames {
-  /** The namespace a host name resolves into first when the document declares it there. */
-  const val USER_NAMESPACE = "USER:"
-
   const val COUNT = "count"
   const val FLAG = "flag"
   const val STEPS = "steps"
@@ -78,10 +76,10 @@ internal object DifferentialNames {
   const val ACCENT = "accent"
   const val TINT = "tint"
 
-  /** A name no variable answers to, bare or under [USER_NAMESPACE]. */
+  /** A name no variable answers to, bare or under [RcNamedVariable.USER_NAMESPACE]. */
   const val MISSING = "missing"
 
-  fun user(name: String): String = "$USER_NAMESPACE$name"
+  fun user(name: String): String = "${RcNamedVariable.USER_NAMESPACE}:$name"
 }
 
 /**

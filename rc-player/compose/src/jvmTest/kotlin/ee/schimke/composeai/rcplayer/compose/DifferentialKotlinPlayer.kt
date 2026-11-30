@@ -15,14 +15,13 @@ import java.time.Instant
 import java.time.ZoneOffset
 
 /**
- * The Kotlin player as the host drives it: the Apple controller's rule ([acceptedHostName]), then
+ * The Kotlin player as the host drives it: the Apple controller's store ([RcHostValueStore]), then
  * the player's own [applyHostValueChanges]. A reopen (the native scene coming back) is a no-op: the
  * Kotlin player keeps its state then.
  */
 internal class DifferentialKotlinPlayer(documentBytes: ByteArray) {
   private val document = RcDocumentCodec.decode(documentBytes)
   private val state = RcPlayerState(document, timeSource = DifferentialClock)
-  private val declaredTypes = RcDocumentCapabilities.of(document).namedValues
   private val clickActionsByComponent: Map<Int, List<RcClickActionBlock>> = buildMap {
     fun visit(node: RcLayoutNode) {
       if (node.modifiers.clicks.isNotEmpty()) put(node.componentId, node.modifiers.clicks)
@@ -37,7 +36,10 @@ internal class DifferentialKotlinPlayer(documentBytes: ByteArray) {
   }
 
   /** What the controller holds, by declared name. */
-  private val controllerValues = mutableMapOf<String, RcNamedValue>()
+  private val controllerStore =
+    RcHostValueStore(mutableMapOf()).apply {
+      attach(RcDocumentCapabilities.of(document).namedValues)
+    }
 
   /** What the player last applied to the state. */
   private var appliedValues = emptyMap<String, RcNamedValue>()
@@ -81,15 +83,14 @@ internal class DifferentialKotlinPlayer(documentBytes: ByteArray) {
       }
     }
 
-  /** Stores an accepted write as the controller does, then lets the player apply the change. */
+  /** Stores the write in the controller's store, then lets the player apply what changed. */
   private fun set(name: String, value: RcNamedValue): Boolean {
-    val declaredName = declaredTypes.acceptedHostName(name, value)
-    if (declaredName != null) {
-      controllerValues[declaredName] = value
-      state.applyHostValueChanges(appliedValues, controllerValues)
-      appliedValues = controllerValues.toMap()
+    val accepted = controllerStore.set(name, value)
+    if (accepted) {
+      state.applyHostValueChanges(appliedValues, controllerStore.values)
+      appliedValues = controllerStore.values.toMap()
     }
-    return declaredName != null
+    return accepted
   }
 
   private companion object {
