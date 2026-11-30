@@ -31,9 +31,9 @@ import Testing
   private nonisolated static let radius = Documents.textOnCircleRadius
   /// Ink this far from the ring is nowhere near it: the string is 18 pt, so even a glyph's far edge
   /// sits well inside this band.
-  private nonisolated static let farFromRingDistance: Float = 24
+  private nonisolated static let farFromRingPoints: Float = 24
   /// The band `Ink.pixelsOnRing` counts in.
-  private nonisolated static let nearRingDistance: Float = 16
+  private nonisolated static let nearRingPoints: Float = 16
   /// `Ink.ringSignature`'s buckets around the ring, as the Kotlin test's.
   private nonisolated static let ringBuckets = 36
   private nonisolated static let degreesPerRadian = 180 / Double.pi
@@ -48,10 +48,10 @@ import Testing
 
     #expect(ink.pixelsOnRing > 0, "nothing drew on the ring the operation names")
     #expect(
-      ink.count { $0 < Self.radius - Self.farFromRingDistance } == 0,
+      ink.count { $0 < Self.radius - Self.farFromRingPoints } == 0,
       "ink landed well inside the ring")
     #expect(
-      ink.count { $0 > Self.radius + Self.farFromRingDistance } == 0,
+      ink.count { $0 > Self.radius + Self.farFromRingPoints } == 0,
       "ink landed well outside the ring")
   }
 
@@ -65,8 +65,8 @@ import Testing
     #expect(
       start.ringSignature != end.ringSignature,
       "START and END put the string in the same place; the alignment offset is not applied")
-    #expect(start.count { $0 < Self.radius - Self.farFromRingDistance } == 0)
-    #expect(end.count { $0 < Self.radius - Self.farFromRingDistance } == 0)
+    #expect(start.count { $0 < Self.radius - Self.farFromRingPoints } == 0)
+    #expect(end.count { $0 < Self.radius - Self.farFromRingPoints } == 0)
   }
 
   /// Deliberately not CENTER: a centred string straddles the start angle whichever way it travels,
@@ -105,11 +105,11 @@ import Testing
 
   /// A variable nothing has written yet is not a number, as in the Kotlin player (`resolve` falls
   /// back to the word itself): the draw is skipped rather than made at the origin.
-  @Test func aCentreNeverWrittenDrawsNothingRatherThanThrowing() throws {
-    let data = Documents.textOnCircle(
+  @Test func anUnresolvedCentreDrawsNothingRatherThanThrowing() throws {
+    let document = Documents.textOnCircle(
       center: .variable(Self.centerID), startAngle: .literal(Self.angleInFrameFromTheOrigin))
 
-    #expect(try render(data).pixels.isEmpty)
+    #expect(try render(document).pixels.isEmpty)
   }
 
   /// A circle that cannot be drawn keeps its command in the frame, so the canvas keeps its view,
@@ -122,7 +122,7 @@ import Testing
     throws
   {
     let commands = try Self.circleCommands(
-      in: NativeSwiftDocumentSession.open(data: document.data))
+      in: NativeSwiftDocumentSession.open(data: document.bytes))
 
     #expect(commands.count == 1)
     #expect(commands.allSatisfy { NativeSwiftTextOnCircle(drawing: $0) == nil })
@@ -194,9 +194,9 @@ import Testing
   /// The circle's text size must be finite, as a text component's is: an infinite one refuses
   /// the frame rather than reaching the font.
   @Test func anInfiniteCircleTextSizeRefusesTheFrame() throws {
-    let data = Documents.textOnCircle(textSize: .infinity)
+    let document = Documents.textOnCircle(textSize: .infinity)
 
-    #expect(throws: RemoteComposeNativeLimitError.self) { try hostFrame(data) }
+    #expect(throws: RemoteComposeNativeLimitError.self) { try hostFrame(document) }
   }
 
   /// The circle's string is typeset every frame, so it spends the frame's text budget as a text
@@ -204,11 +204,11 @@ import Testing
   @Test func theCircleStringSpendsTheFrameTextBudget() throws {
     #if canImport(UIKit)
       let text = Documents.textOnCircleText
-      let data = Documents.textOnCircle(text: text)
+      let document = Documents.textOnCircle(text: text)
 
-      try hostFrame(data, textBudget: text.utf8.count)
+      try hostFrame(document, textBudget: text.utf8.count)
       #expect(throws: RemoteComposeNativeLimitError.self) {
-        try hostFrame(data, textBudget: text.utf8.count - 1)
+        try hostFrame(document, textBudget: text.utf8.count - 1)
       }
     #elseif canImport(AppKit)
       // The AppKit policy has the default limits and the decoder caps one text below them, so
@@ -277,21 +277,21 @@ import Testing
   /// A document whose circle cannot be drawn, and why.
   struct DocumentWhoseCircleCannotBeDrawn: Sendable, CustomTestStringConvertible {
     let testDescription: String
-    let data: Data
+    let bytes: Data
 
     /// The centre is a variable the document never writes.
     static let centreNeverWritten = Self(
       testDescription: "centre never written",
-      data: Documents.textOnCircle(center: .variable(centerID)))
+      bytes: Documents.textOnCircle(center: .variable(centerID)))
     /// The radius and its warp are both 0.
     static let zeroRadius = Self(
       testDescription: "zero radius",
-      data: Documents.textOnCircle(radius: .literal(0), warp: .literal(0)))
+      bytes: Documents.textOnCircle(radius: .literal(0), warp: .literal(0)))
     /// An operator word where a number belongs reads no written value, as in Kotlin. The radius
     /// is a variable so the command resolves per frame rather than as literals.
     static let operatorWordAsCentre = Self(
       testDescription: "operator word as centre",
-      data: Documents.textOnCircle(
+      bytes: Documents.textOnCircle(
         radius: .variable(radiusID),
         center: .raw(NativeSwiftFloatExpression.operatorWord(NativeSwiftFloatOperator.add)),
         definitions: [(radiusID, radius - Documents.textOnCircleWarp)]))
@@ -388,10 +388,10 @@ import Testing
     /// Dark pixels at a distance from the centre that `accept` takes.
     func count(where accept: (Float) -> Bool) -> Int { pixels.count { accept($0.distance) } }
 
-    /// Dark pixels within a few points of the ring's own radius.
+    /// Dark pixels within `nearRingPoints` of the ring's own radius.
     var pixelsOnRing: Int {
       typealias Tests = NativeTextOnCircleRenderTests
-      return count { abs($0 - Tests.radius) <= Tests.nearRingDistance }
+      return count { abs($0 - Tests.radius) <= Tests.nearRingPoints }
     }
 
     /// Where the ink sits around the ring, as `ringBuckets` equal buckets.

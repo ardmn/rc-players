@@ -30,9 +30,10 @@ import Testing
 
   /// A variable word the test documents write is one the core reads back as that variable.
   @Test func aVariableWordIsTheCoresReference() {
-    for id in [1, 50, 1000] {
-      let word = UInt32(truncatingIfNeeded: NativeTestDocuments.FloatWord.variable(id).bits)
-      #expect(NativeSwiftFloatExpression.referenceID(word) == id)
+    for floatID in [1, 50, 1000] {
+      let referenceWord = UInt32(
+        truncatingIfNeeded: NativeTestDocuments.FloatWord.variable(floatID).bits)
+      #expect(NativeSwiftFloatExpression.referenceID(referenceWord) == floatID)
     }
   }
 }

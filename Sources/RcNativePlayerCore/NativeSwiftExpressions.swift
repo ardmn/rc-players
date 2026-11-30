@@ -154,9 +154,10 @@ enum NativeSwiftFloatExpression {
     -> Float
   {
     guard isEncoded(word) else { return Float(bitPattern: word) }
-    let id = Int(word & referenceMask)
-    if let value = values[id] { return value }
-    return id >= NativeSwiftSystemVariables.firstDocumentID ? unwrittenDocumentVariable : 0
+    let referencedID = Int(word & referenceMask)
+    if let writtenValue = values[referencedID] { return writtenValue }
+    return referencedID >= NativeSwiftSystemVariables.firstDocumentID
+      ? unwrittenDocumentVariable : 0
   }
 
   /// The exact word AndroidX writes for an operator, `asNan(OFFSET + operation)`: a negative NaN.

@@ -199,10 +199,10 @@ public enum NativeTestDocuments {
 
     public var bits: Int {
       switch self {
-      case .literal(let value): Int(Int32(bitPattern: value.bitPattern))
-      case .raw(let word): Int(Int32(bitPattern: word))
-      case .variable(let id):
-        Int(Int32(bitPattern: NativeTestWire.floatReferencePrefix | UInt32(id)))
+      case .literal(let literalValue): Int(Int32(bitPattern: literalValue.bitPattern))
+      case .raw(let rawWord): Int(Int32(bitPattern: rawWord))
+      case .variable(let floatID):
+        Int(Int32(bitPattern: NativeTestWire.floatReferencePrefix | UInt32(floatID)))
       }
     }
   }
@@ -219,10 +219,9 @@ public enum NativeTestDocuments {
 
   /// The documents of the Kotlin player's `RcTextOnCircleRenderTest`, byte for byte.
   ///
-  /// One `DrawTextOnCircle` of `text` at `textSize` pt in a ``textOnCircleSize`` square canvas, as
-  /// `scene` says; the plain label is drawn `drawCount` times. Every float field may be a variable;
-  /// `definitions` are float constants `(id, value)` written first, and `names` declares some of
-  /// them as named floats a host can write.
+  /// A ``textOnCircleSize`` square canvas drawing `scene`, `text` at `textSize` pt (`drawCount`
+  /// times for `.label`). `definitions` are float constants written first; `names` makes some of
+  /// them floats a host can write.
   public static func textOnCircle(
     _ scene: TextOnCircleScene = .label,
     text: String = textOnCircleText,
@@ -253,13 +252,15 @@ public enum NativeTestDocuments {
       wire.u8(opcode).int(NativeSwiftDimensionType.exact).float(Float(textOnCircleSize))
     }
     wire.u8(Op.canvasOperations)
-    func paint(_ words: [Int]) {
-      wire.u8(Op.paintValues).int(words.count)
-      for word in words { wire.int(word) }
+    func paint(_ paintWords: [Int]) {
+      wire.u8(Op.paintValues).int(paintWords.count)
+      for paintWord in paintWords { wire.int(paintWord) }
     }
     func drawTextOnCircle() {
       wire.u8(Op.drawTextOnCircle).int(textOnCircleTextID)
-      for word in [center, center, radius, startAngle, warp] { wire.int(word.bits) }
+      for geometryWord in [center, center, radius, startAngle, warp] {
+        wire.int(geometryWord.bits)
+      }
       wire.u8(alignment).u8(placement)
     }
     let textSizeWord = FloatWord.literal(textSize).bits
@@ -273,8 +274,8 @@ public enum NativeTestDocuments {
         FloatWord.literal(dialStrokeWidth).bits, Key.color, dialRingColor,
       ])
       wire.u8(Op.drawCircle)
-      for value in [textOnCircleCenter, textOnCircleCenter, textOnCircleRadius] {
-        wire.float(value)
+      for ringGeometry in [textOnCircleCenter, textOnCircleCenter, textOnCircleRadius] {
+        wire.float(ringGeometry)
       }
       if scene == .labelledDial {
         paint([

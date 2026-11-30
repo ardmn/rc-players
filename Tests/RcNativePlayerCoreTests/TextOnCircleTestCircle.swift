@@ -81,8 +81,8 @@ enum TextOnCircleTestCircle {
     (startDegrees, placement == Placement.inside ? -sweepDegrees : sweepDegrees)
   }
 
-  /// Whether `actual` and `expected` place the same glyphs within `glyphTolerance`, rotations compared
-  /// in degrees.
+  /// Whether `actual` and `expected` place the same glyphs within `glyphTolerance`, rotations
+  /// compared in degrees.
   static func isClose(_ actual: [NativeSwiftCircleGlyph], _ expected: [NativeSwiftCircleGlyph])
     -> Bool
   {

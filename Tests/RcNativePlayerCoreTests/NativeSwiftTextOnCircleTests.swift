@@ -100,11 +100,12 @@ import Testing
     throws
   {
     let startOutsideCircle = try #require(TestCircle.circle())
-    let unknownBytesValues = TestCircle.values(alignment: alignment, placement: placement)
-    let unknownBytesCircle = try #require(NativeSwiftTextOnCircle(values: unknownBytesValues))
+    let unknownAlignmentValues = TestCircle.values(alignment: alignment, placement: placement)
+    let unknownAlignmentCircle = try #require(
+      NativeSwiftTextOnCircle(values: unknownAlignmentValues))
 
     #expect(
-      unknownBytesCircle.arc(textWidth: TestCircle.textWidth)
+      unknownAlignmentCircle.arc(textWidth: TestCircle.textWidth)
         == startOutsideCircle.arc(textWidth: TestCircle.textWidth))
   }
 
@@ -114,8 +115,8 @@ import Testing
     let values: [Float]
   }
 
-  /// A circle with no area (radius plus warp at or below zero), a non-finite centre or angle, or
-  /// values without the alignment and placement bytes.
+  /// A radius plus warp that is not positive and finite, a non-finite centre or angle, or values
+  /// without the alignment and placement bytes.
   static let circleValuesThatCannotBeDrawn: [CircleValuesThatCannotBeDrawn] = [
     .init(testDescription: "zero radius", values: TestCircle.values(radius: 0, warp: 0)),
     .init(
@@ -126,6 +127,7 @@ import Testing
     .init(testDescription: "infinite centre y", values: TestCircle.values(centerY: .infinity)),
     .init(testDescription: "NaN start angle", values: TestCircle.values(startAngle: .nan)),
     .init(testDescription: "NaN radius", values: TestCircle.values(radius: .nan)),
+    .init(testDescription: "infinite radius", values: TestCircle.values(radius: .infinity)),
     .init(
       testDescription: "no alignment and placement bytes",
       values: TestCircle.geometryOnlyValues),
