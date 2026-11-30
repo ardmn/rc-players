@@ -102,6 +102,9 @@ import Testing
     let steadyFrameMilliseconds: Double
     let replacementMilliseconds: Double
     let retainedFrameResidentByteGrowth: Int64
+    /// The most the text reset's frame may cost at the largest of `textResetTextCounts` over the
+    /// smallest: the tracked reset is flat, while a whole-table copy per frame measured ~3.4x.
+    let textResetGrowth: Double
   }
 
   private struct Report: Codable {
@@ -128,7 +131,8 @@ import Testing
     // 8ms keeps a 120-frame second inside half a frame budget on a 60Hz host before any drawing.
     steadyFrameMilliseconds: 8,
     replacementMilliseconds: 100,
-    retainedFrameResidentByteGrowth: 16 * 1024 * 1024)
+    retainedFrameResidentByteGrowth: 16 * 1024 * 1024,
+    textResetGrowth: 3)
 
   static let outputPath =
     ProcessInfo.processInfo.environment["RC_NATIVE_CORE_BENCHMARK_OUTPUT"]
@@ -182,9 +186,19 @@ import Testing
       }
     }
 
+    if let smallest = scenarios.textReset.first, let largest = scenarios.textReset.last {
+      let growth = largest.medianFrameMilliseconds / smallest.medianFrameMilliseconds
+      if growth > Self.budgets.textResetGrowth {
+        overBudget.append(
+          "textReset n=\(largest.textCount) / n=\(smallest.textCount)=\(growth) "
+            + "> \(Self.budgets.textResetGrowth)")
+      }
+    }
+
     let report = Report(
       // 2: `scenarios.resolutionCost` added. 3: `scenarios.textReset` added.
-      schemaVersion: 3,
+      // 4: `budgets.textResetGrowth` added.
+      schemaVersion: 4,
       sourceRevision: ProcessInfo.processInfo.environment["RC_SOURCE_REVISION"] ?? "unknown",
       iterations: Self.iterations,
       frames: Self.frames,
