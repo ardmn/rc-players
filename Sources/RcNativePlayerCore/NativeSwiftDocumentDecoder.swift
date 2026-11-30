@@ -3497,7 +3497,8 @@ final class ParsedNode {
   fileprivate(set) var scrollNotchMaxID: Int?
   /// Set when a touch expression drags this scroll; its travel stops where the last child starts.
   fileprivate(set) var scrollHasTouchExpression = false
-  /// The touch expression dragging this scroll, which decides how a release settles.
+  /// The touch expression dragging this scroll, which decides how a release settles. Decoding sets
+  /// it; it is read-only afterwards.
   fileprivate(set) var scrollTouchExpression: NativeSwiftScrollTouchExpression?
   /// Set by the marquee modifier (228). The float fields stay words so a variable resolves with the
   /// frame's values; `marqueeVelocityWord` being set is what marks the node as a marquee.

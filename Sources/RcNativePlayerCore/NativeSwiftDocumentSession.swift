@@ -83,7 +83,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   /// The custom visibility animations playing, by component.
   private var visibilityTracker = NativeSwiftVisibilityTracker()
   /// The scrolls settling after a release; under `stateLock`, like all the session's state.
-  private var scrollSettles = NativeSwiftScrollSettles()
+  private var scrollSettles = NativeSwiftSettlingScrolls()
 
   private init(document: ParsedDocument) {
     self.document = document
@@ -1018,12 +1018,12 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
       // Both views, as the Kotlin clear writes the recorded value back through `setFloat` or
       // `setInteger`: a float write published the integer view (`storeFloat`), and an integer
       // write replaced the float view (`storeInteger`), so each goes back to the recorded one.
-      // Only the float write back ends a settle, as `storeFloat` and `storeInteger` do.
-      if variable.type == NativeSwiftNamedVariableType.float { scrollSettles.end(of: id) }
       floatOverrides[id] = nil
       floats[id] = recordedFloats[id]
       integers[id] = recordedIntegers[id]
       writtenIntegerAndTextIDs.remove(id)
+      // Only `setFloat`'s write back ends a settle, as in `storeFloat` and `storeInteger`.
+      if variable.type == NativeSwiftNamedVariableType.float { scrollSettles.end(of: id) }
     case NativeSwiftNamedVariableType.string:
       texts[id] = document.texts[id]
       writtenIntegerAndTextIDs.remove(id)
@@ -1594,7 +1594,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
       let settle = touchExpression.settle(releasedWith: sample, values: values, at: timeSeconds)
     else { return false }
 
-    scrollSettles.start(settle, of: touchExpression.positionID)
+    scrollSettles.start(settle: settle, of: touchExpression.positionID)
     staticSnapshotCache = nil
     return true
   }
@@ -1642,8 +1642,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   /// A float override is dropped and a document float at the id takes the integer, so the float
   /// view is the integer without marking the id written (`writtenNamedValues` reads overrides);
   /// with no document float the view is the integer's projection. Returns whether the id changed.
-  /// A settle keeps running and writes over it next frame: AndroidX's `updateInteger` sets no float
-  /// override, the only write `TouchExpression.apply` adopts.
+  /// A settle runs on, as AndroidX's `updateInteger` sets no float override for `apply` to adopt.
   @discardableResult
   private func storeInteger(_ id: Int, _ value: Int) -> Bool {
     guard integers[id] != value else { return false }

@@ -5,8 +5,7 @@
 import Foundation
 
 /// A value moving at some velocity, brought to rest at a destination in one to three stages of
-/// linearly changing velocity: AndroidX `VelocityEasing` without an end easing, as `TouchExpression`
-/// uses it.
+/// linearly changing velocity: AndroidX `VelocityEasing` as `TouchExpression` uses it.
 struct NativeSwiftVelocityEasing: Sendable, Equatable {
   /// A stretch of time over which the velocity changes linearly (`VelocityEasing.Stage`).
   private struct Stage: Sendable, Equatable {
@@ -33,7 +32,7 @@ struct NativeSwiftVelocityEasing: Sendable, Equatable {
   /// `rampUpCruseRampDown` gives the ramp up, the cruise and the ramp down a third of the time each
   /// (VelocityEasing.java:269).
   private static let equalStageCount: Float = 3
-  /// Braking linearly to rest takes this many times as long as cruising the same distance.
+  /// Braking linearly to rest takes twice as long as cruising the distance (VelocityEasing.java:168).
   private static let brakeTimePerCruiseTime: Float = 2
   /// `rampUpRampDown` re-plans ramps that end within this share of the time limit as two equal
   /// halves (VelocityEasing.java:233).
@@ -196,7 +195,7 @@ struct NativeSwiftVelocityEasing: Sendable, Equatable {
     let stageTime = maximumTime / equalStageCount
     let rampUpEndTime = stageTime
     let cruiseEndTime = rampUpEndTime + stageTime
-    let cruiseTime = cruiseEndTime - rampUpEndTime
+    let cruiseTime = cruiseEndTime - rampUpEndTime  // AndroidX's `dt2`, kept for its float order
     let rampDownTime = maximumTime - cruiseEndTime
     // Solves d = (v + c)·t₁/2 + c·t₂ + c·t₃/2 for the cruise velocity c.
     let cruiseVelocity =

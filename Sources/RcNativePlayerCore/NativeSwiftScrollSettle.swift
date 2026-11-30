@@ -22,7 +22,7 @@ enum NativeSwiftTouchExpressionHeader {
   /// The stops header's high half carries the stop mode.
   static let stopModeShift = 16
   /// This reader's own cap, so a malformed length cannot read the rest of the document.
-  static let maximumLength = 4096
+  static let maximumArrayLength = 4096
 
   static func stopMode(ofStopsHeader header: Int) -> Int {
     Int(Int32(truncatingIfNeeded: header)) >> stopModeShift
@@ -95,7 +95,7 @@ struct NativeSwiftScrollTouchExpression: Sendable, Equatable {
   private func releaseSlope(for sample: NativeSwiftPointerSample, values: [Int: Float]) throws
     -> Float
   {
-    let interval = NativeSwiftScrollSettle.slopeIntervalSeconds
+    let slopeInterval = NativeSwiftScrollSettle.slopeIntervalSeconds
     func positionWithFinger(atX x: Float, y: Float) throws -> Float {
       var fingerValues = values
       fingerValues[NativeSwiftSystemVariables.touchX] = x
@@ -106,8 +106,9 @@ struct NativeSwiftScrollTouchExpression: Sendable, Equatable {
     }
     let atRelease = try positionWithFinger(atX: sample.x, y: sample.y)
     let moved = try positionWithFinger(
-      atX: sample.x + sample.velocityX * interval, y: sample.y + sample.velocityY * interval)
-    return (moved - atRelease) / interval
+      atX: sample.x + sample.velocityX * slopeInterval,
+      y: sample.y + sample.velocityY * slopeInterval)
+    return (moved - atRelease) / slopeInterval
   }
 
   /// Reads a `TouchExpression` operation past its opcode (`TouchExpression.read`). Its words are
@@ -127,7 +128,7 @@ struct NativeSwiftScrollTouchExpression: Sendable, Equatable {
       let header = try input.int("touch expression \(arrayName) length")
       let length = masked ? header & NativeSwiftTouchExpressionHeader.lengthMask : header
       guard length >= 0 else { throw input.malformed("Touch expression \(arrayName) is negative") }
-      guard length <= NativeSwiftTouchExpressionHeader.maximumLength else {
+      guard length <= NativeSwiftTouchExpressionHeader.maximumArrayLength else {
         throw input.malformed("Touch expression \(arrayName) is too long")
       }
 
@@ -153,14 +154,14 @@ struct NativeSwiftScrollTouchExpression: Sendable, Equatable {
 
 /// The scrolls settling after a release, by position variable: each `TouchExpression` keeps its
 /// own `mEasingToStop`.
-struct NativeSwiftScrollSettles: Sendable {
+struct NativeSwiftSettlingScrolls: Sendable {
   private var settlesByPositionID: [Int: NativeSwiftScrollSettle] = [:]
   /// The last `advance`'s positions, kept so each frame refills the same storage.
   private var advancedPositions: [Int: Float] = [:]
 
   var isSettling: Bool { !settlesByPositionID.isEmpty }
 
-  mutating func start(_ settle: NativeSwiftScrollSettle, of positionID: Int) {
+  mutating func start(settle: NativeSwiftScrollSettle, of positionID: Int) {
     settlesByPositionID[positionID] = settle
   }
 
@@ -266,9 +267,8 @@ enum NativeSwiftEvenNotches {
   /// (TouchExpression.java:291).
   private static let nearestNotchBias: Float = 0.5
 
-  /// The position carried on by the fling and clamped to the range, rounded to the nearest of
-  /// `count` equal steps over `[minimum, notchMaximum]` and clamped again. Nil when the count
-  /// truncates to zero, where AndroidX divides by zero.
+  /// The fling's aim rounded to the nearest of `count` steps over `[minimum, notchMaximum]`, inside
+  /// the range; nil for a count that truncates to zero, where AndroidX divides by zero.
   static func stopPosition(
     from position: Float, slope: Float, minimum: Float, maximum: Float, count: Float,
     notchMaximum: Float
@@ -277,10 +277,13 @@ enum NativeSwiftEvenNotches {
     guard wholeCount != 0 else { return nil }
 
     // Clamped to the maximum first, as `getStopPosition` clamps: a minimum above it wins.
-    let target = max(min(position + slope * flingCarryShare, maximum), minimum)
+    let aim = position + slope * flingCarryShare
+    let target = max(min(aim, maximum), minimum)
     let step = (notchMaximum - minimum) / wholeCount
-    let notchIndex = Float(nativeSwiftIntegerView(nearestNotchBias + (target - minimum) / step))
-    return max(min(minimum + step * notchIndex, maximum), minimum)
+    let stepsToTarget = (target - minimum) / step
+    let notchIndex = Float(nativeSwiftIntegerView(nearestNotchBias + stepsToTarget))
+    let notch = minimum + step * notchIndex
+    return max(min(notch, maximum), minimum)
   }
 }
 

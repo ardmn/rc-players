@@ -68,6 +68,11 @@ enum ScrollMetricsDocument: String, CaseIterable {
     get throws { try kotlinRecording().paged }
   }
 
+  /// The drag the Kotlin reference test replays on the paged document.
+  static var kotlinPagedDrag: KotlinRecording.PagedDrag {
+    get throws { try kotlinRecording().pagedDrag }
+  }
+
   private static func kotlinRecording() throws -> KotlinRecording {
     try JSONDecoder().decode(
       KotlinRecording.self, from: NativeTestFixtures.data("scroll-metrics.expected.json"))
@@ -82,6 +87,14 @@ enum ScrollMetricsDocument: String, CaseIterable {
       let releasedPastHalfAPage: ScrollReadout
       let releasedShortOfHalfAPage: ScrollReadout
     }
+    /// The drag's start in document pixels, and its release points as shares of a page.
+    struct PagedDrag: Decodable {
+      let startX: CGFloat
+      let y: CGFloat
+      let pastHalfAPage: CGFloat
+      let shortOfHalfAPage: CGFloat
+    }
+    let pagedDrag: PagedDrag
     let paged: PagedStates
     let list: States
   }
@@ -123,9 +136,8 @@ func firstScroll(in node: NativeSwiftNodeSnapshot) -> NativeSwiftNodeSnapshot? {
         timeSeconds: 0.1, viewport: changed)
     }
 
-    /// Where a drag across the paged scroll starts, in document pixels: near its trailing edge, so a
-    /// drag of most of a page stays inside it. Any such start settles alike; it is Kotlin's
-    /// `PAGED_DRAG_*` (`RcScrollMetricsReferenceTest`) so both players replay one gesture.
+    /// Where a drag across the paged scroll starts, in document pixels: near its trailing edge, so
+    /// a drag of most of a page stays inside it. The Kotlin test's `pagedDrag`, checked for drift.
     static let dragStart = CGPoint(x: 460, y: 100)
     /// When a replayed drag moves and lets go, in seconds: any two instants after the touch down.
     static let draggedAt: TimeInterval = 0.1

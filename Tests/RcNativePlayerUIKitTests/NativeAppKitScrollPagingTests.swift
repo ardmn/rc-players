@@ -13,13 +13,28 @@
         CGFloat(try ScrollMetricsDocument.pageWidth * ScrollMetricsDocument.pixelsPerPoint)
       }
     }
-    /// AndroidX's settles last at most two seconds (`TouchExpression.touchUp`).
-    private static let afterTheLongestSettle: TimeInterval = 2.5
-    /// A quarter of a settle that lasts the full two seconds.
-    private static let partwayThroughTheSettle: TimeInterval = 0.5
-    /// Drags past and short of half a page, which settle on the next page and back.
-    private static var pastHalfAPage: CGFloat { get throws { 0.6 * (try page) } }
-    private static var shortOfHalfAPage: CGFloat { get throws { 0.4 * (try page) } }
+    /// AndroidX's settles last at most two seconds (`touchUp`'s `Math.min(2, …)`).
+    private static let longestSettle: TimeInterval = 2
+    /// A quarter of the longest settle, and one of the fixture's sample times.
+    private static let partwayThroughTheSettle = longestSettle / 4
+    /// Past every settle, by a quarter of the longest one.
+    private static let afterTheLongestSettle = longestSettle + partwayThroughTheSettle
+    /// Release points either side of half a page, as shares of it: the Kotlin test's.
+    private static let pastHalfAPageShare: CGFloat = 0.6
+    private static let shortOfHalfAPageShare: CGFloat = 0.4
+    private static var pastHalfAPage: CGFloat { get throws { pastHalfAPageShare * (try page) } }
+    private static var shortOfHalfAPage: CGFloat {
+      get throws { shortOfHalfAPageShare * (try page) }
+    }
+
+    /// The replayed drag is the one the Kotlin reference test recorded its readouts with.
+    @Test func theReplayedDragIsKotlins() throws {
+      let kotlin = try ScrollMetricsDocument.kotlinPagedDrag
+
+      #expect(AppKitScrollProbe.dragStart == CGPoint(x: kotlin.startX, y: kotlin.y))
+      #expect(Self.pastHalfAPageShare == kotlin.pastHalfAPage)
+      #expect(Self.shortOfHalfAPageShare == kotlin.shortOfHalfAPage)
+    }
 
     @Test func aReleasePastHalfAPageSettlesOnTheNextPageAsKotlinDoes() throws {
       let settled = try AppKitScrollProbe.readout(
@@ -51,7 +66,7 @@
 
     /// A tap outside the scroll during the settle leaves the settle running onto the page.
     @Test func aTapElsewhereLeavesTheSettleRunning() throws {
-      // The pager's viewport is the document's top 200 pixels; this is halfway down the next 200.
+      // The pager is the paged document's top 200 pixels; this is halfway down the next 200.
       let pagerViewportHeight: CGFloat = 200
       let belowTheScroll = pagerViewportHeight + pagerViewportHeight / 2
       let tapAt = AppKitScrollProbe.releasedAt + Self.partwayThroughTheSettle

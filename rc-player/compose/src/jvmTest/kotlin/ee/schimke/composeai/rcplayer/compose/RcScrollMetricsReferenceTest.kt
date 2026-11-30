@@ -48,12 +48,15 @@ class RcScrollMetricsReferenceTest {
 
   @Test
   fun aPagedScrollReleasedAtRestPastHalfAPageSettlesOnTheNextPage() =
-    assertPagedRelease(distance = PAST_HALF_A_PAGE * PAGE_PX, state = RELEASED_PAST_HALF_A_PAGE)
+    assertPagedRelease(
+      distance = pagedDrag(key = PAST_HALF_A_PAGE) * PAGE_PX,
+      state = RELEASED_PAST_HALF_A_PAGE,
+    )
 
   @Test
   fun aPagedScrollReleasedAtRestShortOfHalfAPageSettlesBack() =
     assertPagedRelease(
-      distance = SHORT_OF_HALF_A_PAGE * PAGE_PX,
+      distance = pagedDrag(key = SHORT_OF_HALF_A_PAGE) * PAGE_PX,
       state = RELEASED_SHORT_OF_HALF_A_PAGE,
     )
 
@@ -65,15 +68,14 @@ class RcScrollMetricsReferenceTest {
     var playerState: RcPlayerState? = null
     runDocument(path = PAGED_PATH, onStateChanged = { playerState = it }) {
       drag(
-        start = Offset(x = PAGED_DRAG_START_X, y = PAGED_DRAG_Y),
-        towardsTheEnd = Offset(x = -1f, y = 0f),
+        start = Offset(x = pagedDrag(key = DRAG_START_X), y = pagedDrag(key = DRAG_Y)),
+        towardsTheEnd = TOWARDS_THE_PAGED_END,
         distance = distance,
       )
       val positionId = scrollPositionId(path = PAGED_PATH)
+      val settledState = requireNotNull(playerState)
       val offsetPx =
-        requireNotNull(requireNotNull(playerState).float(id = positionId)) {
-          "the drag wrote the pager's position"
-        }
+        requireNotNull(settledState.float(id = positionId)) { "the drag wrote the position" }
 
       assertEquals(
         expected = expectedReadout(document = PAGED, state = state, readout = OFFSET),
@@ -103,7 +105,7 @@ class RcScrollMetricsReferenceTest {
       val beforeScroll = stateReports
       drag(
         start = Offset(x = LIST_DRAG_X, y = LIST_DRAG_START_Y),
-        towardsTheEnd = Offset(x = 0f, y = -1f),
+        towardsTheEnd = TOWARDS_THE_LIST_END,
         distance = LIST_DRAG_PX,
       )
       // The offset readout is re-evaluated only on an invalidation, so the scroll is read from
@@ -158,9 +160,8 @@ class RcScrollMetricsReferenceTest {
     )
 
   /**
-   * Drags [distance] px from [start] towards the scroll's end along [towardsTheEnd], a unit offset,
-   * releasing at rest. The pointer travels the touch slop further, since the scroll only starts
-   * consuming once it is crossed.
+   * Drags [distance] px from [start] along the unit [towardsTheEnd], releasing at rest; the pointer
+   * travels the touch slop further, which the scroll does not consume.
    */
   private fun SkikoComposeUiTest.drag(start: Offset, towardsTheEnd: Offset, distance: Float) {
     onRoot().performTouchInput {
@@ -189,6 +190,10 @@ class RcScrollMetricsReferenceTest {
       shown.single().removePrefix(prefix).toFloat()
     }
   }
+
+  /** The paged drag's [key] value, shared with the Swift replay's drift check. */
+  private fun pagedDrag(key: String): Float =
+    expected.getValue(PAGED_DRAG).jsonObject.getValue(key).jsonPrimitive.float
 
   private fun expectedReadout(document: String, state: String, readout: String): Float =
     expected
@@ -230,9 +235,12 @@ class RcScrollMetricsReferenceTest {
     const val RELEASED_PAST_HALF_A_PAGE = "releasedPastHalfAPage"
     const val RELEASED_SHORT_OF_HALF_A_PAGE = "releasedShortOfHalfAPage"
 
-    /** Release points either side of half a page, which settle on the next page and back. */
-    const val PAST_HALF_A_PAGE = 0.6f
-    const val SHORT_OF_HALF_A_PAGE = 0.4f
+    /** The paged drag: its start, and release points either side of half a page. */
+    const val PAGED_DRAG = "pagedDrag"
+    const val DRAG_START_X = "startX"
+    const val DRAG_Y = "y"
+    const val PAST_HALF_A_PAGE = "pastHalfAPage"
+    const val SHORT_OF_HALF_A_PAGE = "shortOfHalfAPage"
     const val OFFSET = "offset"
 
     /** The readout names, as each text's prefix and as the expected file's keys. */
@@ -245,11 +253,9 @@ class RcScrollMetricsReferenceTest {
     const val PAGE_PT = 240f
     const val PAGE_PX = PAGE_PT * PIXELS_PER_POINT
 
-    /**
-     * The pager's viewport is the top 200 px; the drag runs across its middle from near its end.
-     */
-    const val PAGED_DRAG_Y = 100f
-    const val PAGED_DRAG_START_X = 460f
+    /** Unit directions towards each scroll's end: the pager's content moves left, the list's up. */
+    val TOWARDS_THE_PAGED_END = Offset(x = -1f, y = 0f)
+    val TOWARDS_THE_LIST_END = Offset(x = 0f, y = -1f)
 
     /** The list scrolls below its readouts; the drag runs up its middle, within its travel. */
     const val LIST_DRAG_X = 200f

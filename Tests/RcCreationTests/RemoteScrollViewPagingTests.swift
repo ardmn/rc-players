@@ -11,18 +11,20 @@ import Testing
   @Test func aReleaseAtRestPastHalfAPageSettlesOnTheNextPage() throws {
     let pagers = try OpenedPagers()
 
-    try pagers.release(.first, at: OpenedPagers.pastHalfAPage)
+    try pagers.release(pager: .first, at: OpenedPagers.pastHalfAPage)
 
     #expect(
-      try pagers.offset(.first, atSecondsAfterRelease: OpenedPagers.afterTheLongestSettle) == OpenedPagers.page)
+      try pagers.offset(of: .first, atSecondsAfterRelease: OpenedPagers.afterTheLongestSettle)
+        == OpenedPagers.page)
   }
 
   @Test func aReleaseAtRestShortOfHalfAPageSettlesBack() throws {
     let pagers = try OpenedPagers()
 
-    try pagers.release(.first, at: OpenedPagers.shortOfHalfAPage)
+    try pagers.release(pager: .first, at: OpenedPagers.shortOfHalfAPage)
 
-    #expect(try pagers.offset(.first, atSecondsAfterRelease: OpenedPagers.afterTheLongestSettle) == 0)
+    #expect(
+      try pagers.offset(of: .first, atSecondsAfterRelease: OpenedPagers.afterTheLongestSettle) == 0)
   }
 
   /// `getStopPosition` aims half the slope further: a tenth of a page flung on at a page per
@@ -33,30 +35,33 @@ import Testing
     let towardsTheEndAtAPagePerSecond = -OpenedPagers.page
 
     try pagers.release(
-      .first, at: OpenedPagers.flungFrom, fingerVelocity: towardsTheEndAtAPagePerSecond)
+      pager: .first, at: OpenedPagers.flungFrom, fingerVelocity: towardsTheEndAtAPagePerSecond)
 
     #expect(
-      try pagers.offset(.first, atSecondsAfterRelease: OpenedPagers.afterTheLongestSettle) == OpenedPagers.page)
+      try pagers.offset(of: .first, atSecondsAfterRelease: OpenedPagers.afterTheLongestSettle)
+        == OpenedPagers.page)
   }
 
   /// A release whose slope is not a number does not settle, where AndroidX would ease to a NaN.
   @Test func aReleaseWithoutAFiniteVelocityIsNotSettled() throws {
     let pagers = try OpenedPagers()
 
-    #expect(try !pagers.settlesOnRelease(.first, at: OpenedPagers.pastHalfAPage, fingerVelocity: .nan))
+    #expect(
+      try !pagers.settlesOnRelease(
+        pager: .first, at: OpenedPagers.pastHalfAPage, fingerVelocity: .nan))
   }
 
   /// Partway through, the position is AndroidX's `VelocityEasing` for this release, and the
   /// document keeps asking for frames.
   @Test func theSettleFollowsAndroidXsCurveOverFrames() throws {
     let pagers = try OpenedPagers()
-    let referenceCurve = try ReferenceSettleCurve.releaseAtRestForward()
+    let referenceCurve = try AndroidXRelease.releaseAtRestForward()
 
-    try pagers.release(.first, at: OpenedPagers.pastHalfAPage)
+    try pagers.release(pager: .first, at: OpenedPagers.pastHalfAPage)
 
     let midway = try pagers.frame(atSecondsAfterRelease: OpenedPagers.partwayThroughTheSettle)
     let expected = try referenceCurve.position(atSeconds: OpenedPagers.partwayThroughTheSettle)
-    #expect(try pagers.offset(.first, in: midway) == expected)
+    #expect(try pagers.offset(of: .first, in: midway) == expected)
     #expect(midway.needsContinuousFrames)
   }
 
@@ -65,11 +70,12 @@ import Testing
   @Test func theSettleEndsAndLeavesLaterWritesAlone() throws {
     let pagers = try OpenedPagers()
     let hostOffset = OpenedPagers.shortOfHalfAPage
-    try pagers.release(.first, at: OpenedPagers.pastHalfAPage)
+    try pagers.release(pager: .first, at: OpenedPagers.pastHalfAPage)
 
     let ended = try pagers.frame(atSecondsAfterRelease: OpenedPagers.afterTheLongestSettle)
-    try pagers.write(hostOffset, to: .first)
-    let later = try pagers.offset(.first, atSecondsAfterRelease: 2 * OpenedPagers.afterTheLongestSettle)
+    try pagers.write(offset: hostOffset, to: .first)
+    let later = try pagers.offset(
+      of: .first, atSecondsAfterRelease: OpenedPagers.afterASettleStartedLast)
 
     #expect(!ended.needsContinuousFrames)
     #expect(later == hostOffset)
@@ -88,30 +94,32 @@ import Testing
       OpenedPagers.partwayThroughTheSettle + TimeInterval($0) * frameInterval
     }
     let pagers = try OpenedPagers()
-    try pagers.release(.first, at: OpenedPagers.pastHalfAPage)
+    try pagers.release(pager: .first, at: OpenedPagers.pastHalfAPage)
     _ = try pagers.frame(atSecondsAfterRelease: OpenedPagers.partwayThroughTheSettle)
 
-    try pagers.write(writtenValue, to: .first)
+    try pagers.write(offset: writtenValue, to: .first)
 
     for seconds in frameTimes {
       let frame = try pagers.frame(atSecondsAfterRelease: seconds)
-      #expect(try pagers.offset(.first, in: frame) == writtenValue)
+      #expect(try pagers.offset(of: .first, in: frame) == writtenValue)
       #expect(!frame.needsContinuousFrames)
     }
     #expect(
-      try pagers.offset(.first, atSecondsAfterRelease: OpenedPagers.afterTheLongestSettle) == writtenValue)
+      try pagers.offset(of: .first, atSecondsAfterRelease: OpenedPagers.afterTheLongestSettle)
+        == writtenValue)
   }
 
   /// `touchDown` on the settling scroll stops its settle where its `VelocityEasing` curve is at the
   /// touch, even with no frame drawn since the release. AndroidX holds the last painted frame.
   @Test func aTouchOnTheSettlingScrollCatchesIt() throws {
     let pagers = try OpenedPagers()
-    let referenceCurve = try ReferenceSettleCurve.releaseAtRestForward()
-    try pagers.release(.first, at: OpenedPagers.pastHalfAPage)
+    let referenceCurve = try AndroidXRelease.releaseAtRestForward()
+    try pagers.release(pager: .first, at: OpenedPagers.pastHalfAPage)
 
-    pagers.touch(.first, atSecondsAfterRelease: OpenedPagers.partwayThroughTheSettle)
+    pagers.touch(pager: .first, atSecondsAfterRelease: OpenedPagers.partwayThroughTheSettle)
 
-    let later = try pagers.offset(.first, atSecondsAfterRelease: OpenedPagers.afterTheLongestSettle)
+    let later = try pagers.offset(
+      of: .first, atSecondsAfterRelease: OpenedPagers.afterTheLongestSettle)
     let atTheTouch = try referenceCurve.position(atSeconds: OpenedPagers.partwayThroughTheSettle)
     #expect(later == atTheTouch)
   }
@@ -120,26 +128,27 @@ import Testing
   /// first one settling onto its page.
   @Test func touchingAnotherScrollLeavesTheSettleRunning() throws {
     let pagers = try OpenedPagers()
-    try pagers.release(.first, at: OpenedPagers.pastHalfAPage)
+    try pagers.release(pager: .first, at: OpenedPagers.pastHalfAPage)
     _ = try pagers.frame(atSecondsAfterRelease: OpenedPagers.partwayThroughTheSettle)
 
-    pagers.touch(.second, atSecondsAfterRelease: OpenedPagers.partwayThroughTheSettle)
-    try pagers.write(OpenedPagers.shortOfHalfAPage, to: .second)
+    pagers.touch(pager: .second, atSecondsAfterRelease: OpenedPagers.partwayThroughTheSettle)
+    try pagers.write(offset: OpenedPagers.shortOfHalfAPage, to: .second)
 
     #expect(
-      try pagers.offset(.first, atSecondsAfterRelease: OpenedPagers.afterTheLongestSettle) == OpenedPagers.page)
+      try pagers.offset(of: .first, atSecondsAfterRelease: OpenedPagers.afterTheLongestSettle)
+        == OpenedPagers.page)
   }
 
   /// Two pagers released together settle independently, each onto its own nearest page.
   @Test func twoReleasedScrollsSettleIndependently() throws {
     let pagers = try OpenedPagers()
 
-    try pagers.release(.first, at: OpenedPagers.pastHalfAPage)
-    try pagers.release(.second, at: OpenedPagers.page + OpenedPagers.shortOfHalfAPage)
+    try pagers.release(pager: .first, at: OpenedPagers.pastHalfAPage)
+    try pagers.release(pager: .second, at: OpenedPagers.page + OpenedPagers.shortOfHalfAPage)
 
     let settled = try pagers.frame(atSecondsAfterRelease: OpenedPagers.afterTheLongestSettle)
-    #expect(try pagers.offset(.first, in: settled) == OpenedPagers.page)
-    #expect(try pagers.offset(.second, in: settled) == OpenedPagers.page)
+    #expect(try pagers.offset(of: .first, in: settled) == OpenedPagers.page)
+    #expect(try pagers.offset(of: .second, in: settled) == OpenedPagers.page)
   }
 
   /// A host that stops drawing (the app in the background) and draws again ten minutes later gets
@@ -148,10 +157,10 @@ import Testing
     let pagers = try OpenedPagers()
     let tenMinutes: TimeInterval = 600
 
-    try pagers.release(.first, at: OpenedPagers.pastHalfAPage)
+    try pagers.release(pager: .first, at: OpenedPagers.pastHalfAPage)
 
     let back = try pagers.frame(atSecondsAfterRelease: tenMinutes)
-    #expect(try pagers.offset(.first, in: back) == OpenedPagers.page)
+    #expect(try pagers.offset(of: .first, in: back) == OpenedPagers.page)
     #expect(!back.needsContinuousFrames)
   }
 
@@ -159,7 +168,7 @@ import Testing
   /// opened again from the document starts at rest.
   @Test func aCopyCarriesTheSettleAndAReopenStartsAtRest() throws {
     let pagers = try OpenedPagers()
-    try pagers.release(.first, at: OpenedPagers.pastHalfAPage)
+    try pagers.release(pager: .first, at: OpenedPagers.pastHalfAPage)
     _ = try pagers.frame(atSecondsAfterRelease: OpenedPagers.partwayThroughTheSettle)
 
     let copy = try pagers.copied()
@@ -167,8 +176,8 @@ import Testing
     let copyLater = try copy.frame(atSecondsAfterRelease: OpenedPagers.afterTheLongestSettle)
     let atRest = try reopened.frame(atSecondsAfterRelease: OpenedPagers.afterTheLongestSettle)
 
-    #expect(try copy.offset(.first, in: copyLater) == OpenedPagers.page)
-    #expect(try reopened.offset(.first, in: atRest) == 0)
+    #expect(try copy.offset(of: .first, in: copyLater) == OpenedPagers.page)
+    #expect(try reopened.offset(of: .first, in: atRest) == 0)
     #expect(!atRest.needsContinuousFrames)
   }
 
@@ -176,7 +185,7 @@ import Testing
   @Test func aScrollWithoutPagesIsNotSettled() throws {
     let plain = try OpenedPagers(pageCount: nil)
 
-    #expect(try !plain.settlesOnRelease(.first, at: OpenedPagers.pastHalfAPage))
+    #expect(try !plain.settlesOnRelease(pager: .first, at: OpenedPagers.pastHalfAPage))
   }
 
   /// The session keeps its settles under the lock that guards all its state, so releases,
@@ -195,20 +204,22 @@ import Testing
     // Every concurrent call is within `afterTheLongestSettle` of the release, so a frame that long
     // after the last one has every settle over and each pager inside its travel.
     let afterTheConcurrentCalls = try pagers.frame(
-      atSecondsAfterRelease: 2 * OpenedPagers.afterTheLongestSettle)
+      atSecondsAfterRelease: OpenedPagers.afterASettleStartedLast)
     let travel = OpenedPagers.page * Float(OpenedPagers.pageCount - 1)
-    let offsetsLeft = try [OpenedPagers.Pager.first, .second].map {
-      try pagers.offset($0, in: afterTheConcurrentCalls)
+    let offsetsLeft = try OpenedPagers.Pager.allCases.map {
+      try pagers.offset(of: $0, in: afterTheConcurrentCalls)
     }
-    try pagers.release(.first, at: OpenedPagers.pastHalfAPage)
-    try pagers.release(.second, at: OpenedPagers.page + OpenedPagers.shortOfHalfAPage)
-    let settled = try pagers.frame(atSecondsAfterRelease: 3 * OpenedPagers.afterTheLongestSettle)
+    try pagers.release(pager: .first, at: OpenedPagers.pastHalfAPage)
+    try pagers.release(pager: .second, at: OpenedPagers.page + OpenedPagers.shortOfHalfAPage)
+    let settled = try pagers.frame(
+      atSecondsAfterRelease: OpenedPagers.afterASettleStartedLast
+        + OpenedPagers.afterTheLongestSettle)
 
     #expect(failures.messages.isEmpty, "\(failures.messages)")
     #expect(!afterTheConcurrentCalls.needsContinuousFrames)
     #expect(offsetsLeft.allSatisfy { (0...travel).contains($0) }, "\(offsetsLeft)")
-    #expect(try pagers.offset(.first, in: settled) == OpenedPagers.page)
-    #expect(try pagers.offset(.second, in: settled) == OpenedPagers.page)
+    #expect(try pagers.offset(of: .first, in: settled) == OpenedPagers.page)
+    #expect(try pagers.offset(of: .second, in: settled) == OpenedPagers.page)
     #expect(!settled.needsContinuousFrames)
   }
 
@@ -217,12 +228,12 @@ import Testing
   @Test func aWriteByNameEndsTheSettle() throws {
     let pagers = try OpenedPagers(namingTheFirstPosition: NamedVariable.float)
     let hostOffset = OpenedPagers.shortOfHalfAPage
-    try pagers.release(.first, at: OpenedPagers.pastHalfAPage)
+    try pagers.release(pager: .first, at: OpenedPagers.pastHalfAPage)
 
     #expect(pagers.session.setFloat(hostOffset, for: OpenedPagers.positionName))
 
     #expect(
-      try pagers.offset(.first, atSecondsAfterRelease: OpenedPagers.afterTheLongestSettle)
+      try pagers.offset(of: .first, atSecondsAfterRelease: OpenedPagers.afterTheLongestSettle)
         == hostOffset)
   }
 
@@ -230,13 +241,13 @@ import Testing
   /// clear), which ends the settle there.
   @Test func clearingAFloatPositionEndsTheSettle() throws {
     let pagers = try OpenedPagers(namingTheFirstPosition: NamedVariable.float)
-    let recorded = try pagers.offset(.first, atSecondsAfterRelease: 0)
-    try pagers.release(.first, at: OpenedPagers.pastHalfAPage)
+    let recorded = try pagers.offset(of: .first, atSecondsAfterRelease: 0)
+    try pagers.release(pager: .first, at: OpenedPagers.pastHalfAPage)
 
     #expect(pagers.session.clearNamedValue(OpenedPagers.positionName))
 
     #expect(
-      try pagers.offset(.first, atSecondsAfterRelease: OpenedPagers.afterTheLongestSettle)
+      try pagers.offset(of: .first, atSecondsAfterRelease: OpenedPagers.afterTheLongestSettle)
         == recorded)
   }
 
@@ -246,15 +257,15 @@ import Testing
     let written = try OpenedPagers(namingTheFirstPosition: NamedVariable.int)
     let cleared = try OpenedPagers(namingTheFirstPosition: NamedVariable.int)
     let hostPage = 1
-    try written.release(.first, at: OpenedPagers.pastHalfAPage)
-    try cleared.release(.first, at: OpenedPagers.pastHalfAPage)
+    try written.release(pager: .first, at: OpenedPagers.pastHalfAPage)
+    try cleared.release(pager: .first, at: OpenedPagers.pastHalfAPage)
 
     #expect(written.session.setInteger(hostPage, for: OpenedPagers.positionName))
     #expect(cleared.session.clearNamedValue(OpenedPagers.positionName))
 
     for pagers in [written, cleared] {
       #expect(
-        try pagers.offset(.first, atSecondsAfterRelease: OpenedPagers.afterTheLongestSettle)
+        try pagers.offset(of: .first, atSecondsAfterRelease: OpenedPagers.afterTheLongestSettle)
           == OpenedPagers.page)
     }
   }
@@ -265,12 +276,12 @@ import Testing
     let pagers = try OpenedPagers(namingTheFirstPosition: NamedVariable.int)
     let carriedOffset = OpenedPagers.shortOfHalfAPage
     let carried = NativeSwiftNamedValue.integer(Int(carriedOffset), float: carriedOffset)
-    try pagers.release(.first, at: OpenedPagers.pastHalfAPage)
+    try pagers.release(pager: .first, at: OpenedPagers.pastHalfAPage)
 
     #expect(pagers.session.restoreNamedValue(carried, forDeclaredName: OpenedPagers.positionName))
 
     #expect(
-      try pagers.offset(.first, atSecondsAfterRelease: OpenedPagers.afterTheLongestSettle)
+      try pagers.offset(of: .first, atSecondsAfterRelease: OpenedPagers.afterTheLongestSettle)
         == carriedOffset)
   }
 
@@ -292,7 +303,7 @@ import Testing
 
 /// AndroidX's own `VelocityEasing` for `pastHalfAPage` released at rest, recorded on the JVM in
 /// the core suite's fixture.
-private struct ReferenceSettleCurve: Decodable {
+private struct AndroidXRelease: Decodable {
   let name: String
   let samples: [Sample]
 
@@ -305,8 +316,8 @@ private struct ReferenceSettleCurve: Decodable {
   /// The fixture's case for this release.
   private static let caseName = "releaseAtRestForward"
 
-  static func releaseAtRestForward() throws -> ReferenceSettleCurve {
-    struct Reference: Decodable { let cases: [ReferenceSettleCurve] }
+  static func releaseAtRestForward() throws -> AndroidXRelease {
+    struct Reference: Decodable { let cases: [AndroidXRelease] }
     let fixture = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
       .appendingPathComponent("../RcNativePlayerCoreTests/Fixtures/velocity-easing.reference.json")
     let reference = try JSONDecoder().decode(Reference.self, from: Data(contentsOf: fixture))
@@ -321,7 +332,7 @@ private struct ReferenceSettleCurve: Decodable {
 /// Two horizontal pagers of four pages each, one viewport wide, opened in a session, and what a
 /// host's layout and touches hand it.
 private struct OpenedPagers {
-  enum Pager: Int { case first, second }
+  enum Pager: Int, CaseIterable { case first, second }
 
   /// One page: the viewport's width, in document pixels; AndroidX's fixture releases 0.6 of it.
   static let page: Float = 480
@@ -334,9 +345,13 @@ private struct OpenedPagers {
   /// Four pages, as the AppKit suite's paged fixture has.
   static let pageCount = 4
   /// AndroidX's settles last at most two seconds (`touchUp`'s `Math.min(2, …)`).
-  static let afterTheLongestSettle: TimeInterval = 2.5
-  /// A quarter of the two-second settle, and one of the fixture's sample times.
-  static let partwayThroughTheSettle: TimeInterval = 0.5
+  static let longestSettle: TimeInterval = 2
+  /// A quarter of the longest settle, and one of the fixture's sample times.
+  static let partwayThroughTheSettle = longestSettle / 4
+  /// Past every settle, by a quarter of the longest one.
+  static let afterTheLongestSettle = longestSettle + partwayThroughTheSettle
+  /// Later than `afterTheLongestSettle` by as much again: past a settle started at its end.
+  static let afterASettleStartedLast = 2 * afterTheLongestSettle
   /// When the tests let go, on the session's clock.
   static let releasedAt: TimeInterval = 1
 
@@ -345,11 +360,14 @@ private struct OpenedPagers {
 
   init(pageCount: Int? = Self.pageCount) throws {
     try self.init(
-      session: NativeSwiftDocumentSession.open(data: Self.document(pageCount: pageCount).encodedData()))
+      session: NativeSwiftDocumentSession.open(
+        data: Self.document(pageCount: pageCount).encodedData()))
   }
 
   /// The name a host writes the first pager's position by, when the document declares one.
-  static let positionName = "USER:pagerPosition"
+  static let positionName = userNamespace + "pagerPosition"
+  /// AndroidX's namespace for the named values a host writes.
+  static let userNamespace = "USER:"
 
   /// The pagers with the first one's position also declared as the named variable
   /// `positionName` of `variableType` (a `NamedVariable` type), which RcCreation never writes but
@@ -380,7 +398,7 @@ private struct OpenedPagers {
   private init(session: NativeSwiftDocumentSession) throws {
     self.session = session
     scrolls = Self.scrolls(in: try session.snapshot(timeSeconds: 0).root)
-    try #require(scrolls.count == 2)
+    try #require(scrolls.count == Pager.allCases.count)
   }
 
   func copied() throws -> OpenedPagers {
@@ -389,15 +407,15 @@ private struct OpenedPagers {
 
   /// A drag that left `pager` at `offset`, then a release with the finger at `fingerVelocity`
   /// pixels per second along the scroll.
-  func release(_ pager: Pager, at offset: Float, fingerVelocity: Float = 0) throws {
-    try #require(try settlesOnRelease(pager, at: offset, fingerVelocity: fingerVelocity))
+  func release(pager: Pager, at offset: Float, fingerVelocity: Float = 0) throws {
+    try #require(try settlesOnRelease(pager: pager, at: offset, fingerVelocity: fingerVelocity))
   }
 
-  func settlesOnRelease(_ pager: Pager, at offset: Float, fingerVelocity: Float = 0) throws
+  func settlesOnRelease(pager: Pager, at offset: Float, fingerVelocity: Float = 0) throws
     -> Bool
   {
-    touch(pager)
-    try write(offset, to: pager)
+    touch(pager: pager)
+    try write(offset: offset, to: pager)
     // Inside the scroll; the touch expression reads only the finger's movement.
     let fingerAt = Self.page / 2
     return try session.releaseScroll(
@@ -415,13 +433,13 @@ private struct OpenedPagers {
   }
 
   /// A touch down on `pager`, `seconds` after the release.
-  func touch(_ pager: Pager, atSecondsAfterRelease seconds: TimeInterval = 0) {
+  func touch(pager: Pager, atSecondsAfterRelease seconds: TimeInterval = 0) {
     session.catchScroll(
       componentID: scrolls[pager.rawValue].componentID, timeSeconds: Self.releasedAt + seconds)
   }
 
   /// A write by id, as a drag or a host writes the position.
-  func write(_ offset: Float, to pager: Pager) throws {
+  func write(offset: Float, to pager: Pager) throws {
     let positionID = try #require(scrolls[pager.rawValue].scrollPositionID)
     try #require(session.setFloat(offset, forID: positionID))
   }
@@ -458,11 +476,11 @@ private struct OpenedPagers {
     try session.snapshot(timeSeconds: Self.releasedAt + seconds)
   }
 
-  func offset(_ pager: Pager, atSecondsAfterRelease seconds: TimeInterval) throws -> Float {
-    try offset(pager, in: frame(atSecondsAfterRelease: seconds))
+  func offset(of pager: Pager, atSecondsAfterRelease seconds: TimeInterval) throws -> Float {
+    try offset(of: pager, in: frame(atSecondsAfterRelease: seconds))
   }
 
-  func offset(_ pager: Pager, in frame: NativeSwiftDocumentSnapshot) throws -> Float {
+  func offset(of pager: Pager, in frame: NativeSwiftDocumentSnapshot) throws -> Float {
     let scroll = try #require(Self.scrolls(in: frame.root)[safe: pager.rawValue])
     return scroll.scrollOffset
   }
