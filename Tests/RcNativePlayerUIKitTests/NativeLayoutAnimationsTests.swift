@@ -115,6 +115,25 @@ import Testing
     #expect(arranged == item.bounds)
   }
 
+  /// Mid-animation a scaled view still arranges its children in its laid-out size, in its own
+  /// bounds' units, not the size it animates through, as the reference lays out in the target.
+  @Test func aScaledViewMidAnimationArrangesItsChildrenInItsLaidOutSize() {
+    let laidOut = CGRect(origin: .zero, size: CGSize(width: Self.wideWidth, height: Self.boxHeight))
+    let item = NativeSizeAnimationLayoutItem(
+      node: NativeLayoutNode(kind: .box, componentID: Self.scaledBoxID))
+    item.transformScale = Self.graphicsLayerScale
+    item.frame = CGRect(
+      origin: .zero, size: CGSize(width: Self.wideWidth / 2, height: Self.boxHeight))
+    item.laidOutFrame = laidOut
+
+    let arranged = item.arrangedBounds
+
+    let laidOutInBounds = CGSize(
+      width: laidOut.width / Self.graphicsLayerScale,
+      height: laidOut.height / Self.graphicsLayerScale)
+    #expect(arranged == CGRect(origin: .zero, size: laidOutInBounds))
+  }
+
   /// A scale a graphics layer applies in the tests.
   private static let graphicsLayerScale: CGFloat = 0.5
   /// The id of a box with nothing else in its document.

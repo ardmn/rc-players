@@ -254,12 +254,20 @@ protocol NativeAnimatedLayoutItem: NativeLayoutItem {
 }
 
 extension NativeAnimatedLayoutItem {
-  /// The bounds this container arranges its children in: its laid-out size, or its own bounds
-  /// under a transform (a graphics layer), where its frame is not its size.
+  /// The bounds this container arranges its children in: its laid-out size, mapped into its own
+  /// bounds under a transform (a graphics layer's scale), where its frame is not its size.
   var arrangedBounds: CGRect {
-    guard let laidOutFrame, frame.size == bounds.size else { return bounds }
+    // A settled view's bounds are its laid-out size under any transform, a rotation included.
+    guard let laidOutFrame, laidOutFrame.size != frame.size, frame.width > 0, frame.height > 0
+    else { return bounds }
 
-    return CGRect(origin: .zero, size: laidOutFrame.size)
+    let boundsPerFramePoint = CGSize(
+      width: bounds.width / frame.width, height: bounds.height / frame.height)
+    return CGRect(
+      origin: .zero,
+      size: CGSize(
+        width: laidOutFrame.width * boundsPerFramePoint.width,
+        height: laidOutFrame.height * boundsPerFramePoint.height))
   }
 
   /// Writes `arrangement`'s placements onto its items: through the bounds animations when this

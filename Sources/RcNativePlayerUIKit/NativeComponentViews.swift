@@ -824,6 +824,12 @@
       }
     }
 
+    /// Marks every component view of the shown tree for layout.
+    func setSubtreeNeedsLayout() {
+      setNeedsLayout()
+      componentView.setSubtreeNeedsLayout()
+    }
+
     override func layoutSubviews() {
       super.layoutSubviews()
       guard document.size.width > 0, document.size.height > 0 else {
@@ -1451,6 +1457,12 @@
       for child in componentChildren {
         child.collectMeasuredSizes(of: wanted, into: &result, inherited: forChildren)
       }
+    }
+
+    /// Marks this view and every component view below it for layout.
+    func setSubtreeNeedsLayout() {
+      setNeedsLayout()
+      for child in componentChildren { child.setSubtreeNeedsLayout() }
     }
 
     override func layoutSubviews() {
