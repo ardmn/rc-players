@@ -30,6 +30,29 @@ import Testing
       await shown.writtenNamedValues().map(\.value) == [.integer(NativeSwiftVisibility.gone)])
   }
 
+  /// What a host's live layout measured of a scroll reaches the session, whose frames then read
+  /// the extents AndroidX's layout would load; the same layout again changes nothing.
+  @Test func aScrollLayoutReachesTheSession() async throws {
+    let (engine, opened) = try await NativePlayerEngine.open(
+      data: ScrollMetricsDocument.paged.encodedBytes,
+      maximumDocumentBytes: ScrollMetricsDocument.maximumDocumentBytes)
+    let pager = try #require(firstScroll(in: opened.snapshot.root))
+    #expect(pager.scrollMaximum == 0)
+    // Four pages in a viewport one page wide travel three pages; the last page starts there too.
+    let pageWidth = ScrollMetricsDocument.pageWidth * ScrollMetricsDocument.pixelsPerPoint
+    let threePages = Float(ScrollMetricsDocument.pageCount - 1) * pageWidth
+    let layout = [
+      pager.componentID: NativeSwiftScrollMeasurement(
+        hostDimension: pageWidth,
+        contentDimension: Float(ScrollMetricsDocument.pageCount) * pageWidth,
+        maxScrollPosition: threePages)
+    ]
+    let update = try await engine.apply(.scrollLayout(layout))
+    #expect(update.accepted)
+    #expect(firstScroll(in: update.frame.snapshot.root)?.scrollMaximum == threePages)
+    #expect(try await !engine.apply(.scrollLayout(layout)).accepted)
+  }
+
   /// `signalOne` releases the longest waiter only, skipping one that was cancelled; a later
   /// `signal` releases the rest.
   @MainActor @Test func inputAvailabilityWakesOneWaiterInArrivalOrder() async throws {
