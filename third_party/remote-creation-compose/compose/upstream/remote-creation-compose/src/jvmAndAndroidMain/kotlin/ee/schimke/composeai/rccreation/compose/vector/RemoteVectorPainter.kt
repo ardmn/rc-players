@@ -72,12 +72,10 @@ internal class RemoteVectorPainter : RemotePainter() {
         with(vector) {
             val shouldMirror = autoMirror && layoutDirection == RemoteLayoutDirection.Rtl
             if (shouldMirror) {
-                withTransform(
-                    {
-                        translate(size.width, 0f.rf)
-                        scale(-1f.rf, 1f.rf, RemoteOffset.Zero)
-                    },
-                ) {
+                withTransform({
+                    translate(size.width, 0f.rf)
+                    scale(-1f.rf, 1f.rf, RemoteOffset.Zero)
+                }) {
                     draw(null)
                 }
             } else {
