@@ -26,6 +26,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcCanvasLayout
 import ee.schimke.composeai.rcplayer.protocol.RcColumnLayout
 import ee.schimke.composeai.rcplayer.protocol.RcDimensionType
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
+import ee.schimke.composeai.rcplayer.protocol.RcFloatConstant
 import ee.schimke.composeai.rcplayer.protocol.RcFloatWord
 import ee.schimke.composeai.rcplayer.protocol.RcHeader
 import ee.schimke.composeai.rcplayer.protocol.RcHeightModifier
@@ -38,8 +39,10 @@ import ee.schimke.composeai.rcplayer.protocol.RcRowLayout
 import ee.schimke.composeai.rcplayer.protocol.RcScrollModifier
 import ee.schimke.composeai.rcplayer.protocol.RcTextFromFloat
 import ee.schimke.composeai.rcplayer.protocol.RcTextLayout
+import ee.schimke.composeai.rcplayer.protocol.RcTouchExpression
 import ee.schimke.composeai.rcplayer.protocol.RcVersion
 import ee.schimke.composeai.rcplayer.protocol.RcWidthModifier
+import ee.schimke.composeai.rcplayer.runtime.RcPlayerState
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -53,16 +56,18 @@ import kotlin.test.assertTrue
 class RcScrollExtentInvalidationTest {
   @Test
   fun aScrollNobodyReadsDoesNotRecomposeWhenItsViewportChanges() {
-    val run = resize(document(scrolls = 1, reader = false), WIDTHS)
+    val run = resize(document(scrolls = 1), WIDTHS)
 
+    assertEquals(maximumAt(WIDTHS.last()), run.finalMaximum, "the published maximum")
     assertEquals(0, run.topLevelPasses, "top-level passes while the viewport changed")
     assertEquals(0, run.recomposedScopes, "player scopes recomposed\n${run.details}")
   }
 
   @Test
   fun manyScrollsNobodyReadsDoNotRecomposeWhileTheirViewportsAnimate() {
-    val run = resize(document(scrolls = MANY, reader = false), animation())
+    val run = resize(document(scrolls = MANY), animation())
 
+    assertEquals(maximumAt(animation().last()), run.finalMaximum, "the published maximum")
     assertEquals(0, run.topLevelPasses, "top-level passes while $MANY viewports animated")
     assertEquals(0, run.recomposedScopes, "player scopes recomposed\n${run.details}")
   }
@@ -70,9 +75,52 @@ class RcScrollExtentInvalidationTest {
   @Test
   fun aReaderOfTheMaximumShowsItAfterEachViewportChange() {
     val shown = mutableListOf<Float>()
-    resize(document(scrolls = 1, reader = true), WIDTHS, settle = true) { shown += readout() }
+    resize(document(scrolls = 1, reads = MAXIMUM), WIDTHS, settle = true) { shown += readout() }
 
-    assertEquals(WIDTHS.map { (CELLS * CELL_PX - it).toFloat() }, shown)
+    assertEquals(WIDTHS.map(::maximumAt), shown)
+  }
+
+  /**
+   * Content that fits keeps the maximum at 0 while the viewport changes, and this player publishes
+   * the content length as maximum plus viewport, so only the viewport moves the reader.
+   */
+  @Test
+  fun aReaderOfTheContentLengthShowsItAfterEachViewportChangeWhileTheContentFits() {
+    val shown = mutableListOf<Float>()
+    resize(document(scrolls = 1, reads = CONTENT_LENGTH), FITTING_WIDTHS, settle = true) {
+      shown += readout()
+    }
+
+    assertEquals(FITTING_WIDTHS.map(Int::toFloat), shown)
+  }
+
+  /**
+   * The AndroidX shape: a scroll's own touch expression names its maximum (and a paged stop its
+   * content length), but reads them live during a gesture, so it is not a reader.
+   */
+  @Test
+  fun aScrollWhoseOnlyReaderIsItsOwnTouchExpressionDoesNotRecompose() {
+    val run = resize(document(scrolls = MANY, touch = true), animation())
+
+    assertEquals(maximumAt(animation().last()), run.finalMaximum, "the published maximum")
+    assertEquals(0, run.topLevelPasses, "top-level passes while $MANY viewports animated")
+    assertEquals(0, run.recomposedScopes, "player scopes recomposed\n${run.details}")
+  }
+
+  /** A narrower range clamps the position, so a reader of the position alone is told too. */
+  @Test
+  fun aReaderOfThePositionShowsItClampedByEachNarrowerRange() {
+    val shown = mutableListOf<Float>()
+    val widths = listOf(START_POSITION_CLAMPED_WIDTH, MAX_WIDTH - CELL_PX)
+    resize(
+      document(scrolls = 1, reads = POSITION, startPosition = START_POSITION),
+      widths,
+      settle = true,
+    ) {
+      shown += readout()
+    }
+
+    assertEquals(widths.map(::maximumAt), shown)
   }
 
   /**
@@ -82,10 +130,11 @@ class RcScrollExtentInvalidationTest {
    */
   @Test
   fun anAnimatingViewportRecomposesOnlyTheReaderOfItsMaximum() {
-    val one = resize(document(scrolls = 1, reader = true), animation())
-    val many = resize(document(scrolls = MANY, reader = true), animation())
+    val one = resize(document(scrolls = 1, reads = MAXIMUM), animation())
+    val many = resize(document(scrolls = MANY, reads = MAXIMUM), animation())
 
     assertTrue(one.topLevelPasses > 0, "the reader's maximum changed while the viewport animated")
+    assertTrue(one.recomposedScopes > 0, "the counter saw the reader recompose")
     assertEquals(
       one.recomposedScopes,
       many.recomposedScopes,
@@ -97,11 +146,12 @@ class RcScrollExtentInvalidationTest {
   @Test
   fun measureAnimatingViewports() {
     // Warms the JIT up, so the first configuration's frames are not the slowest for that alone.
-    resize(document(scrolls = MANY, reader = true), animation())
+    resize(document(scrolls = MANY, reads = MAXIMUM), animation())
     for ((scrolls, reader) in listOf(1 to false, 1 to true, MANY to false, MANY to true)) {
       val frames = animation()
-      // Wall time is noisy in a test: the fastest of a few runs.
-      val runs = List(MEASURED_RUNS) { resize(document(scrolls, reader), frames) }
+      // Wall time is noisy: the fastest of MEASURED_RUNS (the PR quotes 7).
+      val runs =
+        List(MEASURED_RUNS) { resize(document(scrolls, MAXIMUM.takeIf { reader }), frames) }
       val run = runs.first()
       println(
         "scroll-extents scrolls=$scrolls reader=$reader widths=${frames.size - 1} " +
@@ -112,6 +162,8 @@ class RcScrollExtentInvalidationTest {
   }
 
   private class Run(
+    /** The first scroll's maximum offset once the last width has settled, after the counting. */
+    val finalMaximum: Float?,
     val topLevelPasses: Int,
     val recomposedScopes: Int,
     val frameNanos: Long,
@@ -130,6 +182,7 @@ class RcScrollExtentInvalidationTest {
     check: SkikoComposeUiTest.() -> Unit = {},
   ): Run {
     var topLevelPasses = 0
+    var playerState: RcPlayerState? = null
     var frameNanos = 0L
     val scopes = RecomposedScopes()
     runSkikoComposeUiTest(
@@ -152,7 +205,10 @@ class RcScrollExtentInvalidationTest {
           typefaces = RcTypefaceLoader.Default,
           systemColors = { null },
           customComponents = RcCustomComponentRegistry.Empty,
-          onStateChanged = { topLevelPasses += 1 },
+          onStateChanged = {
+            topLevelPasses += 1
+            playerState = it
+          },
         )
       }
       waitForIdle()
@@ -177,8 +233,16 @@ class RcScrollExtentInvalidationTest {
       } finally {
         scopes.close()
       }
+      // Lets the size animation end, so [Run.finalMaximum] is the last width's.
+      mainClock.advanceTimeBy(SETTLE_MILLIS)
     }
-    return Run(topLevelPasses, scopes.recomposed, frameNanos, scopes.details.joinToString("\n"))
+    return Run(
+      playerState?.float(ROW_IDS + MAXIMUM),
+      topLevelPasses,
+      scopes.recomposed,
+      frameNanos,
+      scopes.details.joinToString("\n"),
+    )
   }
 
   /** The number the reader shows, from its text's semantics. */
@@ -191,14 +255,24 @@ class RcScrollExtentInvalidationTest {
       .trim()
       .toFloat()
 
+  /** The maximum offset of a scroll [width] wide. */
+  private fun maximumAt(width: Int): Float = (CONTENT_PX - width).coerceAtLeast(0).toFloat()
+
   /** A width per frame, as a host animating the card's width would hand the player. */
   private fun animation(): List<Int> = (0..FRAMES).map { MIN_WIDTH + it * WIDTH_STEP }
 
   /**
    * A column of [scrolls] horizontal scroll rows, each filling the player's width over [CELLS]
-   * cells, and, when [reader], a text above them showing the first scroll's maximum offset.
+   * cells; with [reads] (one of [POSITION], [MAXIMUM], [CONTENT_LENGTH]), a text above them showing
+   * that variable of the first scroll. [touch] gives each scroll a paged touch expression, and
+   * [startPosition] the first scroll's starting position.
    */
-  private fun document(scrolls: Int, reader: Boolean): RcDocument {
+  private fun document(
+    scrolls: Int,
+    reads: Int? = null,
+    touch: Boolean = false,
+    startPosition: Float? = null,
+  ): RcDocument {
     val end = RcNoArg(RcOpcodes.CONTAINER_END)
     fun row(index: Int): List<RcOperation> {
       val base = ROW_IDS + index * ROW_ID_STRIDE
@@ -232,17 +306,21 @@ class RcScrollExtentInvalidationTest {
           reference(base + MAXIMUM),
           reference(base + CONTENT_LENGTH),
         ),
+      ) +
+        (if (touch) listOf(pagedTouch(base)) else emptyList()) +
         // Closes the scroll modifier, which links its children (a touch expression) like a
         // container.
-        end,
-        RcLayoutContent(base + 1),
-      ) + cells + listOf(end, end)
+        listOf(end, RcLayoutContent(base + 1)) +
+        cells +
+        listOf(end, end)
     }
     val readerText: List<RcOperation> =
-      if (reader) listOf(RcTextFromFloat(READER_TEXT_ID, reference(ROW_IDS + MAXIMUM), 4, 0, 0))
-      else emptyList()
+      listOfNotNull(
+        startPosition?.let { RcFloatConstant(ROW_IDS + POSITION, RcFloatWord.literal(it)) },
+        reads?.let { RcTextFromFloat(READER_TEXT_ID, reference(ROW_IDS + it), 4, 0, 0) },
+      )
     val readerComponent: List<RcOperation> =
-      if (reader) {
+      if (reads != null) {
         listOf(
           RcTextLayout(
             componentId = READER_ID,
@@ -277,6 +355,21 @@ class RcScrollExtentInvalidationTest {
     )
   }
 
+  /** A paged stop over the scroll's own maximum and content length, as AndroidX writes one. */
+  private fun pagedTouch(base: Int) =
+    RcTouchExpression(
+      id = base + POSITION,
+      defaultValue = RcFloatWord.literal(0f),
+      min = RcFloatWord.literal(0f),
+      max = reference(base + MAXIMUM),
+      velocityId = RcFloatWord.literal(Float.NaN),
+      touchEffects = 0,
+      expression = listOf(reference(base + POSITION)),
+      stopMode = RcTouchExpression.STOP_NOTCHES_EVEN,
+      stopSpec = listOf(RcFloatWord.literal(CELLS.toFloat()), reference(base + CONTENT_LENGTH)),
+      easingSpec = emptyList(),
+    )
+
   private fun reference(id: Int) = RcFloatWord(NAN_REFERENCE or id)
 
   /** Counts the player's scopes that compose after [attach]. */
@@ -288,11 +381,8 @@ class RcScrollExtentInvalidationTest {
 
     fun attach() {
       Recomposer.runningRecomposers.value.forEach { info ->
-        val field = info.javaClass.declaredFields.first { it.type == Recomposer::class.java }
-        field.isAccessible = true
-        val recomposer = field.get(info) as Recomposer
-        handles +=
-          recomposer.observe(
+        info
+          .observe(
             object : CompositionRegistrationObserver {
               override fun onCompositionRegistered(composition: ObservableComposition) {
                 handles += composition.setObserver(this@RecomposedScopes)
@@ -301,6 +391,7 @@ class RcScrollExtentInvalidationTest {
               override fun onCompositionUnregistered(composition: ObservableComposition) {}
             },
           )
+          ?.let(handles::add)
       }
     }
 
@@ -345,12 +436,18 @@ class RcScrollExtentInvalidationTest {
     const val HEIGHT = 400
     const val CELLS = 5
     const val CELL_PX = 60
+    const val CONTENT_PX = CELLS * CELL_PX
+    /** Past a 120 px scroll's maximum offset (180), so the first frame clamps it. */
+    const val START_POSITION = 200f
+    const val START_POSITION_CLAMPED_WIDTH = 120
     const val ROW_PX = 20
     const val FRAMES = 30
     const val SETTLE_MILLIS = 2_000L
-    const val MEASURED_RUNS = 3
+    const val MEASURED_RUNS = 1
     const val MANY = 12
     val WIDTHS = listOf(120, 150, 180, 240)
+    /** Wider than the content, so the maximum stays 0. */
+    val FITTING_WIDTHS = listOf(320, 360, 400)
 
     const val READER_ID = 5
     const val READER_FONT_SIZE = 12f

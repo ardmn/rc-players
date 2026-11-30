@@ -1,6 +1,7 @@
 package ee.schimke.composeai.rcplayer.compose
 
 import ee.schimke.composeai.rcplayer.protocol.RcBackgroundModifier
+import ee.schimke.composeai.rcplayer.protocol.RcBinaryData
 import ee.schimke.composeai.rcplayer.protocol.RcBitmapData
 import ee.schimke.composeai.rcplayer.protocol.RcBorderModifier
 import ee.schimke.composeai.rcplayer.protocol.RcComponentValue
@@ -18,6 +19,8 @@ import ee.schimke.composeai.rcplayer.protocol.RcImpulseStart
 import ee.schimke.composeai.rcplayer.protocol.RcIntegerExpression
 import ee.schimke.composeai.rcplayer.protocol.RcLoopOperation
 import ee.schimke.composeai.rcplayer.protocol.RcMarqueeModifier
+import ee.schimke.composeai.rcplayer.protocol.RcNoArg
+import ee.schimke.composeai.rcplayer.protocol.RcOpcodes
 import ee.schimke.composeai.rcplayer.protocol.RcOperation
 import ee.schimke.composeai.rcplayer.protocol.RcParticleDefine
 import ee.schimke.composeai.rcplayer.protocol.RcRoundedClipRectModifier
@@ -92,38 +95,75 @@ internal fun rcGeometryReachesLayout(operations: List<RcOperation>): Boolean {
 }
 
 /**
- * The scroll extents (`max`, `notchMax`) an operation other than their own scroll names, by
- * [mentionedIds]: conservative, and O(operations x encoded bytes) once per prepared document.
+ * Scroll variables (`position`, `max`, `notchMax`) that something other than their own scroll
+ * reads, by [mentionedAmong]: at least one of each scroll that has a reader, which is all a player
+ * asks. Conservative; O(encoded bytes) once per prepared document with a scroll, stopping once
+ * every scroll has one. A scroll's own touch expression is not a reader: it takes them live,
+ * mid-gesture.
  */
-internal fun rcReadScrollExtents(operations: List<RcOperation>): Set<Int> {
-  val scrolls = operations.filterIsInstance<RcScrollModifier>()
-  val extents = scrolls.flatMapTo(mutableSetOf()) { it.extentIds() }
-  if (extents.isEmpty()) return emptySet()
+internal fun rcReadScrollVariables(operations: List<RcOperation>): Set<Int> {
+  val scrolls = operations.filterIsInstance<RcScrollModifier>().map { it.variableIds() }
+  val variables = scrolls.flatMapTo(mutableSetOf()) { it }
+  if (variables.isEmpty()) return emptySet()
   val read = mutableSetOf<Int>()
+  // The variables of the scroll whose linked children (up to its container end) are being read.
+  var enclosingScroll = emptySet<Int>()
   for (operation in operations) {
-    when (operation) {
-      is RcBitmapData,
-      is RcFontData -> continue
-      else -> Unit
-    }
-    // A scroll names its own extents to write them, not to read them.
-    val written = (operation as? RcScrollModifier)?.extentIds().orEmpty()
-    val mentioned = operation.mentionedIds() ?: return extents
-    extents.filterTo(read) { it in mentioned && it !in written }
-    if (read.size == extents.size) break
+    val written =
+      when (operation) {
+        // Payloads: an image, a font, or an embedded document's own namespace.
+        is RcBitmapData,
+        is RcFontData,
+        is RcBinaryData -> continue
+        is RcScrollModifier -> operation.variableIds().also { enclosingScroll = it }
+        is RcTouchExpression -> enclosingScroll
+        else -> {
+          if (operation is RcNoArg && operation.opcode == RcOpcodes.CONTAINER_END) {
+            enclosingScroll = emptySet()
+          }
+          emptySet()
+        }
+      }
+    val mentioned = operation.mentionedAmong(variables) ?: return variables
+    mentioned.filterTo(read) { it !in written }
+    if (scrolls.all { ids -> ids.any(read::contains) }) break
   }
   return read
 }
 
-/** The variables a scroll's layout fills: its maximum offset and its content length. */
-private fun RcScrollModifier.extentIds(): Set<Int> =
-  setOfNotNull(max.referencedId, notchMax.referencedId)
+/** The variables a scroll writes: its position, maximum offset and content length. */
+internal fun RcScrollModifier.variableIds(): Set<Int> =
+  setOfNotNull(position.referencedId, max.referencedId, notchMax.referencedId)
+
+/**
+ * Which of [ids] this operation's encoding could name, as [mentionedIds] finds them, without
+ * collecting every window; null when the operation does not encode.
+ */
+private fun RcOperation.mentionedAmong(ids: Set<Int>): Set<Int>? {
+  if (this is RcTextData) return if (id in ids) setOf(id) else emptySet()
+  val bytes =
+    runCatching { RcWireWriter().also { RcDocumentCodec.encodeOperation(it, this) }.toByteArray() }
+      .getOrNull() ?: return null
+  val found = mutableSetOf<Int>()
+  var word = 0
+  for (offset in bytes.indices) {
+    // The last four bytes, big-endian; the 2- and 3-byte windows ending here are its low bits.
+    word = (word shl 8) or (bytes[offset].toInt() and 0xff)
+    if (offset >= 1 && (word and 0xffff) in ids) found += word and 0xffff
+    if (offset >= 2 && (word and 0xffffff) in ids) found += word and 0xffffff
+    if (offset >= 3) {
+      if (word in ids) found += word
+      RcFloatWord(word).referencedId?.takeIf { it in ids }?.let(found::add)
+    }
+  }
+  return found
+}
 
 /**
  * Every id this operation's encoding could name: the 2-, 3- and 4-byte big-endian value at every
  * offset, and the id every 4-byte NaN box carries. Wider than the ids it really reads, which only
- * makes [rcGeometryReachesLayout] more cautious; null when the operation does not encode. A text's
- * bytes name nothing, so a text reports only its own id.
+ * makes [rcGeometryReachesLayout] (and [rcReadScrollVariables]) more cautious; null when the
+ * operation does not encode. A text's bytes name nothing, so a text reports only its own id.
  */
 private fun RcOperation.mentionedIds(): Set<Int>? {
   if (this is RcTextData) return setOf(id)
