@@ -1061,8 +1061,8 @@ public enum NativeSwiftComponentOffscreenBuffer {
 /// `third_party/rc-embedded-player` `RcPlayerTextLayout.kt` and
 /// `third_party/remote-compose-player`'s `CoreText.ts` read them. `justify` aligns to the start
 /// (justification is `CoreText`'s separate `justificationMode`), and the reference aligns any
-/// other value to the start too, which `init(wireValue:)` applies. `TextLayout` refuses a value
-/// outside 1...6 before it gets here.
+/// other value to the start too, which `init(wireValue:)` applies to the word's low half.
+/// `TextLayout` refuses a low half outside 1...6 before it gets here.
 public enum NativeSwiftTextAlignment: Int, Sendable, Equatable {
   case left = 1
   case right = 2
@@ -1071,11 +1071,15 @@ public enum NativeSwiftTextAlignment: Int, Sendable, Equatable {
   case start = 5
   case end = 6
 
+  /// The bits of an alignment word that hold the alignment; flags sit above them.
+  static let alignmentMask = 0xffff
+
   /// The alignment in an alignment word that may carry flags above it: its low 16 bits, as
   /// AndroidX reads `TextLayout`'s and `CoreText`'s (`mTextAlign & 0xFFFF`, CoreText.java:173).
-  static func alignmentValue(_ alignmentAndFlags: Int) -> Int { alignmentAndFlags & 0xffff }
+  static func alignmentValue(_ alignmentAndFlags: Int) -> Int { alignmentAndFlags & alignmentMask }
 
-  /// The alignment a wire value lays out with: its own case, or `start` for a value outside 1...6.
+  /// The alignment a wire word lays out with: the case of its low 16 bits, or `start` for a low
+  /// half outside 1...6.
   public init(wireValue: Int) {
     self = NativeSwiftTextAlignment(rawValue: Self.alignmentValue(wireValue)) ?? .start
   }
