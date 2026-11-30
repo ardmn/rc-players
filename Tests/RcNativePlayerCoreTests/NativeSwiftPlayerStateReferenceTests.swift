@@ -140,7 +140,7 @@ import Testing
     static let listID = 0x20_0070
     static let length: Float = 3
     static let index: Float = 1
-    static let value: Float = 12
+    static let updatedEntryValue: Float = 12
     /// An index past the end of the list, whose update is dropped.
     static let pastTheEndIndex: Float = 99
     static let pastTheEndValue: Float = 100
@@ -149,7 +149,7 @@ import Testing
       ResolutionTestDocument.data { document in
         document.floatConstant(lengthID, length)
         document.floatConstant(indexID, index)
-        document.floatConstant(valueID, value)
+        document.floatConstant(valueID, updatedEntryValue)
         document.dynamicFloatList(listID, length: .variable(lengthID))
         document.updateDynamicFloatList(
           listID, index: .variable(indexID), value: .variable(valueID))
@@ -174,7 +174,7 @@ import Testing
     let listed = try session.probeFloatList(
       id: DynamicList.listID, dynamic: true, timeSeconds: 0)
 
-    #expect(listed == [0, DynamicList.value, 0], "\(listed as Any)")
+    #expect(listed == [0, DynamicList.updatedEntryValue, 0], "\(listed as Any)")
   }
 
   /// The same Kotlin test's resize to 2: every read replays the list and both updates, so the
@@ -190,7 +190,7 @@ import Testing
     let resized = try session.probeFloatList(
       id: DynamicList.listID, dynamic: true, timeSeconds: 0)
 
-    #expect(resized == [0, DynamicList.value], "\(resized as Any)")
+    #expect(resized == [0, DynamicList.updatedEntryValue], "\(resized as Any)")
   }
 
   /// The same Kotlin test: F10 = A_DEREF of the list at 1 is 12.
@@ -202,7 +202,7 @@ import Testing
 
     try withKnownIssue("A_DEREF outside a LayoutCompute body refuses the document") {
       let fromList = try dereferenced.get().floats[DynamicList.dereferenceID]
-      #expect(fromList == DynamicList.value, "\(fromList as Any)")
+      #expect(fromList == DynamicList.updatedEntryValue, "\(fromList as Any)")
     } matching: {
       ResolutionTestDocument.isRefusal($0, "float expression operator")
     }
