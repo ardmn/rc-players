@@ -18,7 +18,6 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.runSkikoComposeUiTest
@@ -193,7 +192,8 @@ internal fun interface RcOracleHostClock {
  * shows.
  *
  * @param hostValueWrites the host's writes of the document's named float, by frame.
- * @param hostRecompositionFrame the frame before which the host recomposes the player, unchanged.
+ * @param hostRecompositionFrame the frame before which the host recomposes every component the
+ *   player shows, by handing it a new listener that records the same way.
  * @param coroutineContext added to the scene's, e.g. a [MotionDurationScale].
  */
 internal fun playSizeAnimationOracle(
@@ -215,9 +215,8 @@ internal fun playSizeAnimationOracle(
   // moves.
   var hostClockMillis by mutableDoubleStateOf(0.0)
   var hostProvidesClock by mutableStateOf(false)
-  var hostTag by mutableStateOf(INITIAL_HOST_TAG)
   val boundsByComponent = HashMap<Int, Rect>()
-  val listener = RcComponentCoordinatesListener { componentId, coordinates ->
+  fun boundsRecorder() = RcComponentCoordinatesListener { componentId, coordinates ->
     val size = coordinates.size
     boundsByComponent[componentId] =
       Rect(
@@ -225,6 +224,8 @@ internal fun playSizeAnimationOracle(
         size = Size(width = size.width.toFloat(), height = size.height.toFloat()),
       )
   }
+  // A static local: a new value recomposes every component that reads it.
+  var listener by mutableStateOf(boundsRecorder())
   // Plain division: a Duration can't hold NaN or a huge time, which a test hands the player as is.
   val documentClock = RcAnimationClock { (hostClockMillis / MILLIS_PER_SECOND).toFloat() }
   val scene =
@@ -245,7 +246,7 @@ internal fun playSizeAnimationOracle(
         val sizeDp = (documentSizePx / density).dp
         RcComposePlayer(
           bytes = documentBytes,
-          modifier = Modifier.size(sizeDp).testTag(hostTag),
+          modifier = Modifier.size(sizeDp),
           namedValues = namedValues,
         )
       }
@@ -255,7 +256,7 @@ internal fun playSizeAnimationOracle(
       val frame = index + 1
       oracle.densityChanges[frame]?.let { hostDensity = it }
       hostValueWrites[frame]?.let { namedValues[hostValueName] = RcNamedValue.FloatValue(it) }
-      if (frame == hostRecompositionFrame) hostTag = RECOMPOSED_HOST_TAG
+      if (frame == hostRecompositionFrame) listener = boundsRecorder()
       val hostClockMillisNow = hostClock.millisAt(frame = frame, oracleClockMillis = clockMillis)
       // A frame's callbacks run before it composes: a clock removed now is still read once.
       hostClockMillisNow?.let { hostClockMillis = it }
@@ -303,8 +304,6 @@ internal const val RC_ORACLE_PLACEMENT_TOLERANCE_PX = 0.5f
 internal const val RC_ORACLE_FRAME_INTERVAL_MILLIS = 100L
 
 private const val DEFAULT_DENSITY = 1f
-private const val INITIAL_HOST_TAG = "player"
-private const val RECOMPOSED_HOST_TAG = "player-recomposed"
 
 /** Runs [block] in a Compose UI test whose window is [oracle]'s document, at 1 px per dp. */
 @OptIn(ExperimentalTestApi::class)

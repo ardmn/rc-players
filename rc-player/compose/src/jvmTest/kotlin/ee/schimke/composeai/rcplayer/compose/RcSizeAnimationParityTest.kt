@@ -62,6 +62,9 @@ class RcSizeAnimationParityTest {
   fun aDensityChangeMidAnimationRetargetsAndKeepsTheStartTime() =
     assertMatchesOracle(oracleName = "density-mid-step100")
 
+  /**
+   * A host recomposition rebuilds the animated component's modifiers; the move goes on as it was.
+   */
   @Test
   fun aHostRecompositionMidAnimationDoesNotRestartIt() {
     val oracle = RcSizeAnimationOracle.load("width-step100")
