@@ -345,22 +345,48 @@ enum NativeTextRunsLayoutBudget: Sendable {
   /// drawing.
   static let halfFrame = Self.time(seconds: 0.008)
 
-  /// Another batch while the time spent so far, and the next batch's share of it, fit in it.
+  /// Another batch while the time this turn's texts spent, and the next batch's predicted share,
+  /// fit in it.
   case time(seconds: TimeInterval)
   /// Only the first screen on the main actor.
   case firstScreen
   /// Every run on the main actor.
   case wholeText
 
-  /// Whether another batch of `NativeTextRuns.batchExtent` may be laid out on the main actor,
-  /// predicted from the `elapsedSeconds` the runs `laidOutHeight` tall took.
-  func allowsAnotherBatch(elapsedSeconds: TimeInterval, laidOutHeight: CGFloat) -> Bool {
+  /// Whether another batch of `NativeTextRuns.batchExtent` may be laid out on the main actor:
+  /// the `elapsedSeconds` this text's runs `laidOutHeight` tall took predict the batch's, and
+  /// `spentBeforeSeconds` is what other texts spent this run-loop turn.
+  func allowsAnotherBatch(
+    elapsedSeconds: TimeInterval, laidOutHeight: CGFloat, spentBeforeSeconds: TimeInterval
+  ) -> Bool {
     switch self {
     case .firstScreen: false
     case .wholeText: true
     case .time(let budgetSeconds):
       laidOutHeight > 0
-        && elapsedSeconds * (1 + NativeTextRuns.batchExtent / laidOutHeight) <= budgetSeconds
+        && spentBeforeSeconds + elapsedSeconds * (1 + NativeTextRuns.batchExtent / laidOutHeight)
+          <= budgetSeconds
+    }
+  }
+}
+
+/// The main actor's time spent laying out long texts' runs in this run-loop turn, so the texts of
+/// one layout pass (several labels, several widths each) share one budget.
+@MainActor enum NativeTextRunsLayoutTime {
+  /// Seconds spent since the turn began.
+  private(set) static var spentSeconds: TimeInterval = 0
+  private static var resetIsQueued = false
+
+  /// Adds `seconds` to this turn's time; the next turn starts from zero.
+  static func record(_ seconds: TimeInterval) {
+    spentSeconds += seconds
+    guard !resetIsQueued else { return }
+    resetIsQueued = true
+    DispatchQueue.main.async {
+      MainActor.assumeIsolated {
+        spentSeconds = 0
+        resetIsQueued = false
+      }
     }
   }
 }
@@ -419,15 +445,17 @@ enum NativeTextRunsHeightStrategy: Sendable {
       of: input, from: .textStart(of: input), until: Self.synchronousExtent)
     append(first)
     var next = first.next
+    let spentBeforeSeconds = NativeTextRunsLayoutTime.spentSeconds
     while let position = next,
       budget.allowsAnotherBatch(
-        elapsedSeconds: ProcessInfo.processInfo.systemUptime - started, laidOutHeight: laidOutHeight
-      )
+        elapsedSeconds: ProcessInfo.processInfo.systemUptime - started,
+        laidOutHeight: laidOutHeight, spentBeforeSeconds: spentBeforeSeconds)
     {
       let batch = Self.batch(of: input, from: position)
       append(batch)
       next = batch.next
     }
+    NativeTextRunsLayoutTime.record(ProcessInfo.processInfo.systemUptime - started)
     heightStrategy = isComplete ? .exact : .estimatedThenRefined
     height = isComplete ? laidOutHeight : estimatedHeight(wholeLength: input.text.length)
     guard let next else { return }
