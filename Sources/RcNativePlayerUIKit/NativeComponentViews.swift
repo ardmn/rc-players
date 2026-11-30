@@ -2411,6 +2411,8 @@
     private var fontNames: [Int: String]
     /// What the view last drew: `setNeedsDisplay()` runs only when the next update differs.
     private var rendered: NativeCanvasRenderKey
+    /// The circle strings this canvas typeset, reused while they are unchanged.
+    let typesetStrings = NativeTextOnCircle.TypesetStringCache()
     /// The bitmaps `DrawToBitmap` commands draw into: the document view's pool, shared by every
     /// canvas in its tree and kept between draws.
     private let offscreenTargets: NativeOffscreenTargets
@@ -2497,6 +2499,7 @@
     override func draw(_ rect: CGRect) {
       guard let context = UIGraphicsGetCurrentContext() else { return }
       context.scaleBy(x: documentScale, y: documentScale)
+      typesetStrings.beginPass()
       if drawsAnimatingComponentAsItIs {
         // The reference paints the component itself, at its bounds in the parent.
         if let component = animatingComponent {
@@ -2806,7 +2809,7 @@
         for: command, scale: 1, fontNames: fontNames, fontCompatibility: fontCompatibility)
       let string = NativeTextAttributes.circleString(
         for: command, font: font, layoutDirection: effectiveUserInterfaceLayoutDirection)
-      NativeTextOnCircle.draw(CTLineCreateWithAttributedString(string), along: circle, in: context)
+      NativeTextOnCircle.draw(typesetStrings.typeset(string), along: circle, in: context)
     }
 
     /// The command's string typeset with the canvas's fonts.

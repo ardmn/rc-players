@@ -1,5 +1,6 @@
 import CoreGraphics
 import CoreText
+import Foundation
 
 #if canImport(RcNativePlayerCore)
   import RcNativePlayerCore
@@ -10,39 +11,86 @@ import CoreText
 /// Each host typesets the string itself; `NativeSwiftTextOnCircle.glyphs(advances:)` places it.
 enum NativeTextOnCircle {
   /// One glyph of a typeset line: its run, its index in the run, its x on the line, its advance.
-  private struct LineGlyph {
+  struct LineGlyph {
     let run: CTRun
     let index: CFIndex
     let lineX: CGFloat
     let advance: CGFloat
   }
 
-  /// Draws a line's glyphs along a circle, each centred on its place with its baseline on the arc.
+  /// A string typeset once: its line, kept so its runs stay valid, its glyphs in visual order,
+  /// and their advances as the core takes them.
+  struct TypesetString {
+    let line: CTLine
+    let glyphs: [LineGlyph]
+    let advances: [Float]
+
+    /// Typesets `string` with shaped advances, kerning included, as Android's
+    /// `Paint.measureText` measures them. O(n) in the glyphs.
+    init(_ string: NSAttributedString) {
+      line = CTLineCreateWithAttributedString(string)
+      var glyphs: [LineGlyph] = []
+      for run in CTLineGetGlyphRuns(line) as? [CTRun] ?? [] {
+        let count = CTRunGetGlyphCount(run)
+        guard count > 0 else { continue }
+        var positions = [CGPoint](repeating: .zero, count: count)
+        var advances = [CGSize](repeating: .zero, count: count)
+        CTRunGetPositions(run, CFRange(location: 0, length: count), &positions)
+        CTRunGetAdvances(run, CFRange(location: 0, length: count), &advances)
+        for index in 0..<count {
+          glyphs.append(
+            LineGlyph(
+              run: run, index: index, lineX: positions[index].x, advance: advances[index].width))
+        }
+      }
+      self.glyphs = glyphs
+      advances = glyphs.map { Float($0.advance) }
+    }
+  }
+
+  /// The strings a canvas typeset, kept between redraws so an animated circle typesets its string
+  /// only when the string, font, size or paint changes.
   ///
-  /// O(n) in the glyphs.
+  /// Keyed by the attributed string itself, so every attribute the line depends on is in the key.
+  /// A string not drawn in a whole pass is dropped, so the cache holds at most the strings of the
+  /// last two passes. Main thread only, as the canvas that owns it.
+  final class TypesetStringCache {
+    private var drawnThisPass: [NSAttributedString: TypesetString] = [:]
+    private var drawnLastPass: [NSAttributedString: TypesetString] = [:]
+    /// How many strings were typeset rather than reused, for tests and measurement.
+    private(set) var typesetCount = 0
+
+    /// Starts a draw pass: strings the previous pass drew stay available to this one.
+    func beginPass() {
+      drawnLastPass = drawnThisPass
+      drawnThisPass = [:]
+    }
+
+    /// `string` typeset, reused from this or the last pass when an equal string was typeset there.
+    func typeset(_ string: NSAttributedString) -> TypesetString {
+      if let typeset = drawnThisPass[string] ?? drawnLastPass[string] {
+        drawnThisPass[string] = typeset
+        return typeset
+      }
+      typesetCount += 1
+      let typeset = TypesetString(string)
+      drawnThisPass[string] = typeset
+      return typeset
+    }
+  }
+
+  /// Draws a typeset string's glyphs along a circle, each centred on its place with its baseline
+  /// on the arc. O(n) in the glyphs.
   ///
   /// - Parameters:
-  ///   - line: The typeset string, drawn in its visual order.
+  ///   - string: The typeset string, drawn in its visual order.
   ///   - circle: The circle the core resolved.
   ///   - context: A y-down context.
-  static func draw(_ line: CTLine, along circle: NativeSwiftTextOnCircle, in context: CGContext) {
-    // Shaped advances, kerning included, as Android's `Paint.measureText` measures them.
-    var glyphs: [LineGlyph] = []
-    for run in CTLineGetGlyphRuns(line) as? [CTRun] ?? [] {
-      let count = CTRunGetGlyphCount(run)
-      guard count > 0 else { continue }
-      var positions = [CGPoint](repeating: .zero, count: count)
-      var advances = [CGSize](repeating: .zero, count: count)
-      CTRunGetPositions(run, CFRange(location: 0, length: count), &positions)
-      CTRunGetAdvances(run, CFRange(location: 0, length: count), &advances)
-      for index in 0..<count {
-        glyphs.append(
-          LineGlyph(
-            run: run, index: index, lineX: positions[index].x, advance: advances[index].width))
-      }
-    }
-    let placements = circle.glyphs(advances: glyphs.map { Float($0.advance) })
-    for (glyph, placement) in zip(glyphs, placements) {
+  static func draw(
+    _ string: TypesetString, along circle: NativeSwiftTextOnCircle, in context: CGContext
+  ) {
+    let placements = circle.glyphs(advances: string.advances)
+    for (glyph, placement) in zip(string.glyphs, placements) {
       context.saveGState()
       context.translateBy(x: CGFloat(placement.x), y: CGFloat(placement.y))
       context.rotate(by: CGFloat(placement.rotationRadians))

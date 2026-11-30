@@ -3587,6 +3587,8 @@ private final class NativeMacCanvasView: NSView {
   /// The bitmaps `DrawToBitmap` commands draw into: the document view's pool, shared by every
   /// canvas in its tree and kept between draws.
   private let offscreenTargets: NativeOffscreenTargets
+  /// The circle strings this canvas typeset, reused while they are unchanged.
+  let typesetStrings = NativeTextOnCircle.TypesetStringCache()
   override var isFlipped: Bool { true }
   init(
     commands: [NativeMacDrawCommand], images: [Int: NSImage], conformanceFontName: String?,
@@ -3621,6 +3623,7 @@ private final class NativeMacCanvasView: NSView {
 
   override func draw(_ dirtyRect: NSRect) {
     guard let context = NSGraphicsContext.current?.cgContext else { return }
+    typesetStrings.beginPass()
     // A `DrawToBitmap` sends the commands after it to an offscreen bitmap until the next one;
     // drawing returns to this canvas at the end of the node's commands, as the CMP player's
     // draw-target scope does. The target becomes AppKit's current context, flipped as this view
@@ -3943,13 +3946,18 @@ private final class NativeMacCanvasView: NSView {
 
   /// Draws a `DrawTextOnCircle`: the string typeset as `drawText` does, laid on its circle.
   private func drawTextOnCircle(_ command: NativeMacDrawCommand, _ context: CGContext) {
-    guard let circle = NativeSwiftTextOnCircle(drawing: command), let line = textLine(command)
+    guard let circle = NativeSwiftTextOnCircle(drawing: command), let string = textString(command)
     else { return }
-    NativeTextOnCircle.draw(line, along: circle, in: context)
+    NativeTextOnCircle.draw(typesetStrings.typeset(string), along: circle, in: context)
   }
 
   /// The command's string typeset in its font and colour; nil when it has no text.
   private func textLine(_ command: NativeMacDrawCommand) -> CTLine? {
+    textString(command).map(CTLineCreateWithAttributedString)
+  }
+
+  /// The command's string in its font and colour; nil when it has no text.
+  private func textString(_ command: NativeMacDrawCommand) -> NSAttributedString? {
     guard let text = command.text, !text.isEmpty else { return nil }
     let size = max(CGFloat(command.textSize), 1)
     let font =
@@ -3959,7 +3967,7 @@ private final class NativeMacCanvasView: NSView {
     if command.textFlags & NativeSwiftDrawTextAnchoredFlag.textRTL != 0 {
       paragraph.baseWritingDirection = .rightToLeft
     }
-    let string = NSAttributedString(
+    return NSAttributedString(
       string: text,
       attributes: [
         .font: font,
@@ -3967,7 +3975,6 @@ private final class NativeMacCanvasView: NSView {
         .foregroundColor: NativeMacComponentView.color(command.color),
         .paragraphStyle: paragraph,
       ])
-    return CTLineCreateWithAttributedString(string)
   }
 }
 
