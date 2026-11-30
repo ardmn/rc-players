@@ -52,7 +52,7 @@ enum DifferentialReplay {
       // on neither player.
       let differingByThisStep = variablesDiffering(
         target: target, targetSetOutright: setsTargetOutright,
-        targetLeftAlone: step.op.isHostWrite && !setsTargetOutright, before: before,
+        targetLeftAlone: step.op.kind.isHostWrite && !setsTargetOutright, before: before,
         after: current)
       if swiftAccepted != step.kotlinAccepted || !differingByThisStep.isEmpty {
         let context = DifferentialStepContext(
@@ -99,7 +99,8 @@ enum DifferentialReplay {
     let stillDiffering = after.differing.filter { previouslyDiffering.contains($0) }
     let reportedAgain = stillDiffering.filter { variable in
       let moved = before.moved(variable, to: after)
-      return variable == target ? targetSetOutright || (targetLeftAlone && moved) : moved
+      let targetDiffersAgain = targetSetOutright || (targetLeftAlone && moved)
+      return variable == target ? targetDiffersAgain : moved
     }
     return newlyDiffering + reportedAgain
   }

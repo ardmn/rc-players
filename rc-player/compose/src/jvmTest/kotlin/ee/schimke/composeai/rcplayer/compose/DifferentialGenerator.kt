@@ -246,7 +246,7 @@ internal object DifferentialGenerator {
 internal sealed interface DifferentialReach {
   data class Write(val name: String, val kind: DifferentialStepKind) : DifferentialReach
 
-  data class Clicked(val component: Int) : DifferentialReach
+  data class Clicked(val componentId: Int) : DifferentialReach
 
   /**
    * A step on the variable at [variableIndex] after [previousKind] on it, whether it repeats the
@@ -286,27 +286,29 @@ internal sealed interface DifferentialReach {
       for (op in ops) {
         when (op) {
           is HostWrite -> reached += Write(op.name, op.kind)
-          is Click -> reached += Clicked(op.component)
+          is Click -> reached += Clicked(op.componentId)
           Reopen,
           Frame -> Unit
         }
         val variableIndex =
           when (op) {
             is HostWrite -> variableIndexOf(op.name)
-            is Click -> DifferentialDocument.variableIndexWrittenBy(op.component)
+            is Click -> DifferentialDocument.variableIndexWrittenBy(op.componentId)
             Reopen,
             Frame -> null
           }
+        val passesEveryVariable = op == Reopen || op == Frame
         if (variableIndex == null) {
           lastKindByVariable.forEach { (variable, previous) ->
             reached += UntargetedStep(variable, previous, op.kind)
           }
-          // So the next step on each variable is reached as one after this step.
-          if (op !is HostWrite) {
-            lastKindByVariable.replaceAll { _, _ -> op.kind }
-            lastUntargetedKind = op.kind
-          }
-        } else {
+        }
+        // So the next step on each variable is reached as one after this reopen or frame.
+        if (passesEveryVariable) {
+          lastKindByVariable.replaceAll { _, _ -> op.kind }
+          lastUntargetedKind = op.kind
+        }
+        if (variableIndex != null) {
           val lastWrite = lastWriteByVariable[variableIndex]
           val repeats =
             op is HostWrite && lastWrite?.kind == op.kind && lastWrite.hostValue == op.hostValue

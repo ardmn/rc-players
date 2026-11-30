@@ -13,6 +13,13 @@ enum DifferentialStepKind: String, CaseIterable, Decodable {
   case click = "K"
   case reopen = "R"
   case frame = "P"
+
+  var isHostWrite: Bool {
+    switch self {
+    case .setFloat, .setInteger, .setBoolean, .setString, .setColor: true
+    case .click, .reopen, .frame: false
+    }
+  }
 }
 
 /// What a click action writes, as the fixture spells it (Kotlin's `DifferentialClickKind`).
@@ -70,8 +77,6 @@ enum DifferentialOp: CustomStringConvertible, Decodable {
     }
     try row.expectEnd()
   }
-
-  var isHostWrite: Bool { comparableWrittenValue != nil }
 
   /// The written value as the controllers compare it (a float by its bits, every NaN alike); nil
   /// for a step that writes nothing.
@@ -205,7 +210,7 @@ struct DifferentialFixture: Decodable {
     }
   }
 
-  /// The fixture's field names (the Kotlin side's `DifferentialFixtureWriter.Key`).
+  /// The fixture's field names (the Kotlin side's `DifferentialFixtureWriter.FixtureFieldName`).
   private enum CodingKeys: String, CodingKey {
     case format, stringLimitBytes, document, variables, clicks, strings, initial, sequences
   }

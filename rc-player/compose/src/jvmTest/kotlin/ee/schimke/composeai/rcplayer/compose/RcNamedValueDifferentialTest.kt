@@ -90,7 +90,7 @@ class RcNamedValueDifferentialTest {
     requireNotNull(System.getProperty(name)) { "$name is unset; run this test through Gradle" }
 
   private companion object {
-    /** Set on every run by `rc-player/compose/build.gradle.kts`. */
+    /** Set on every run by `rc-player/compose/build.gradle.kts` under the same names. */
     const val FIXTURE_PROPERTY = "rc.namedValueDifferential.fixture"
     const val UPDATE_PROPERTY = "rc.namedValueDifferential.update"
 

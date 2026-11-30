@@ -219,9 +219,9 @@
     func apply(_ input: Input) throws -> Update {
       let time = frameTime
       switch input {
-      case .setNamed(let name, let value):
+      case .setNamed(let name, let namedValue):
         return try update(
-          accepted: session.setNamedValue(value.coreValue, for: name), timeSeconds: time)
+          accepted: session.setNamedValue(namedValue.coreValue, for: name), timeSeconds: time)
       case .clearNamed(let name):
         return try update(accepted: session.clearNamedValue(name), timeSeconds: time)
       case .gesture(let kind, let componentID, let sample):

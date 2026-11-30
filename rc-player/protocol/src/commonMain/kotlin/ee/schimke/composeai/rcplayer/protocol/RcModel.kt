@@ -559,18 +559,11 @@ public data class RcNamedVariable(val id: Int, val type: Int, val name: String) 
     public const val USER_NAMESPACE: String = "USER"
 
     /**
-     * The declared name a host's [name] addresses, as AndroidX's `RcPlayerState` resolves it: a
-     * name with a namespace as written, otherwise `USER:name` when [declaredNames] has it, then
-     * [name]. The result may still be undeclared.
+     * The declared name a host's [name] addresses: a name with a namespace as written, otherwise
+     * `USER:name` when [declaredNames] has it, then [name]. The result may still be undeclared.
      */
-    public fun resolveHostName(name: String, declaredNames: Set<String>): String {
-      val userName = "$USER_NAMESPACE:$name"
-      return when {
-        ':' in name -> name
-        userName in declaredNames -> userName
-        else -> name
-      }
-    }
+    public fun resolveHostName(name: String, declaredNames: Set<String>): String =
+      if (':' in name) name else "$USER_NAMESPACE:$name".takeIf { it in declaredNames } ?: name
   }
 }
 

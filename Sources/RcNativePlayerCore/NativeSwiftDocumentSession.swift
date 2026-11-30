@@ -916,7 +916,11 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   public func restoreNamedValues(_ values: [(name: String, value: NativeSwiftNamedValue)])
     -> [String]
   {
-    values.filter { !restoreNamedValue($0.value, forDeclaredName: $0.name) }.map(\.name)
+    var refusedNames: [String] = []
+    for (name, value) in values where !restoreNamedValue(value, forDeclaredName: name) {
+      refusedNames.append(name)
+    }
+    return refusedNames
   }
 
   /// Writes a host's or a carried value into `variable`, once the declarations accept it.

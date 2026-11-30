@@ -28,9 +28,8 @@ internal class RcHostValueStore(val values: MutableMap<String, RcNamedValue>) {
   }
 
   /**
-   * Attaches a new document's [declaredTypes]. Each stored value is re-keyed under the name the new
-   * document resolves its key to, and dropped when that variable is undeclared or of another type:
-   * checking the key as written let a bare `count` reach a new `USER:count` of another type.
+   * Attaches a new document's [declaredTypes]: each stored value is re-keyed under the name the new
+   * document resolves its key to, and dropped when that variable is undeclared or of another type.
    */
   fun attach(declaredTypes: Map<String, Int>) {
     this.declaredTypes = declaredTypes

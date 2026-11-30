@@ -101,9 +101,8 @@
     /// turn: Kotlin's map diff compares code units, sees a change, and sets the new form.
     @Test func aClearThenACanonicallyEquivalentWriteInOneTurnIsDelivered() async throws {
       let player = try await player()
-      // U+00E9, and U+0065 U+0301: one text by canonical equivalence, different code units.
-      let composedEAcute = "\u{E9}"
-      let decomposedEAcute = "e\u{301}"
+      let composedEAcute = UnicodeTestStrings.composedEAcute
+      let decomposedEAcute = UnicodeTestStrings.decomposedEAcute
       #expect(player.controller.setString(composedEAcute, for: "label"))
       try await settle(player)
 

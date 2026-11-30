@@ -149,7 +149,7 @@ internal object DifferentialFixtureWriter {
         is DifferentialOp.SetString ->
           listOf(jsonString(op.name), "${DifferentialStrings.indexOf(op.hostValue)}")
         is DifferentialOp.SetColor -> listOf(jsonString(op.name), "${op.hostValue.toUInt()}")
-        is DifferentialOp.Click -> listOf("${op.component}")
+        is DifferentialOp.Click -> listOf("${op.componentId}")
         DifferentialOp.Reopen,
         DifferentialOp.Frame -> emptyList()
       }

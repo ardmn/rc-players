@@ -283,6 +283,7 @@ abstract class NamedValueDifferentialTestArguments : CommandLineArgumentProvider
       "-D$UPDATE_PROPERTY=${regenerate.get()}",
     )
 
+  // Read by RcNamedValueDifferentialTest under the same names; a drift fails it as unset.
   companion object {
     const val FIXTURE_PROPERTY = "rc.namedValueDifferential.fixture"
     const val UPDATE_PROPERTY = "rc.namedValueDifferential.update"

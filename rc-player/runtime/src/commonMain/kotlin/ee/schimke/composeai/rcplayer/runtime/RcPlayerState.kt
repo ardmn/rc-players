@@ -1725,10 +1725,7 @@ private constructor(
 
   public fun namedVariable(name: String): RcNamedVariable? = variableNames[resolveName(name)]
 
-  /**
-   * The declared name a host's [name] refers to, as AndroidX's `RcPlayerState` resolves it: a name
-   * with a `:` is used exactly; otherwise `USER:name` if the document declares it, then `name`.
-   */
+  /** [RcNamedVariable.resolveHostName] over this document's declarations. */
   private fun resolveName(name: String): String =
     RcNamedVariable.resolveHostName(name, variableNames.keys)
 

@@ -33,10 +33,12 @@ public class RcComposePlayerController {
 
   internal val values = mutableStateMapOf<String, RcNamedValue>()
   private val store = RcHostValueStore(values)
+  private val types: Map<String, Int>
+    get() = store.declaredTypes
 
   /** Names declared by the document currently attached to the player. */
   public val names: List<String>
-    get() = store.declaredTypes.keys.sorted()
+    get() = types.keys.sorted()
 
   /** Sets a float variable, returning false when [name] is absent or has a different type. */
   public fun setFloat(name: String, value: Float): Boolean =

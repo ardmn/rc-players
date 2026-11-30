@@ -79,7 +79,7 @@ internal sealed class DifferentialOp(val kind: DifferentialStepKind) {
   class SetColor(name: String, override val hostValue: Int) :
     HostWrite(name, DifferentialStepKind.SET_COLOR)
 
-  class Click(val component: Int) : DifferentialOp(DifferentialStepKind.CLICK)
+  class Click(val componentId: Int) : DifferentialOp(DifferentialStepKind.CLICK)
 
   data object Reopen : DifferentialOp(DifferentialStepKind.REOPEN)
 

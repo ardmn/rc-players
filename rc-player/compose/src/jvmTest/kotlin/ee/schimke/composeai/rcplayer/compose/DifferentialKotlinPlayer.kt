@@ -59,7 +59,7 @@ internal class DifferentialKotlinPlayer(documentBytes: ByteArray) {
       is DifferentialOp.SetString -> set(op.name, RcNamedValue.Text(op.hostValue))
       is DifferentialOp.SetColor -> set(op.name, RcNamedValue.Color(op.hostValue))
       is DifferentialOp.Click -> {
-        clickActionsByComponent.getValue(op.component).forEach(state::executeClick)
+        clickActionsByComponent.getValue(op.componentId).forEach(state::executeClick)
         null
       }
       DifferentialOp.Reopen -> null
