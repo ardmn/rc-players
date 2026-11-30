@@ -56,14 +56,8 @@ extension NativeSwiftDocumentSession {
   /// A text write that every resolution re-applies (`RcPlayerState.setText`).
   func setText(_ id: Int, _ value: String) {
     textOverrides[id] = value
-    writeText(id, value)
+    writeText(textID: id, text: value)
     writtenIntegerAndTextIDs.insert(id)
-  }
-
-  /// Every write to `texts`: records `id` so `beginFrame` restores it; nil removes the text.
-  func writeText(_ id: Int, _ value: String?) {
-    texts[id] = value
-    textIDsWrittenSinceFrameStart.insert(id)
   }
 
   /// A document colour write, skipped where a host set the colour (`RcPlayerState.setColor`).

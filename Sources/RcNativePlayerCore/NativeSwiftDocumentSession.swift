@@ -17,12 +17,12 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   /// What a host may write by name. Immutable, like `document`, so it needs no lock.
   public let namedVariableDeclarations: NativeSwiftNamedVariableDeclarations
   /// Current text by id; each resolution resets it to the document's plus `textOverrides`
-  /// (`RcPlayerState.beginFrame`).
-  var texts: [Int: String]
+  /// (`RcPlayerState.beginFrame`). Written only through `writeText(textID:text:)`.
+  private(set) var texts: [Int: String]
   /// Texts set by a write, re-applied on every resolution (`RcPlayerState.textOverrides`).
   var textOverrides: [Int: String] = [:]
   /// Ids `writeText` changed since the last `beginFrame`, the only ones it must restore.
-  var textIDsWrittenSinceFrameStart: Set<Int> = []
+  private var textIDsWrittenSinceFrameStart: Set<Int> = []
   /// Current float value by id (`RcPlayerState.floats`), written through `storeFloat`/`setInteger`
   /// and directly by the open seed, `loadSystem`, a named write and a time attribute's clear.
   // Exclusivity checks off (the lock serialises access; they cost ~10%): never pass it `inout`.
@@ -483,6 +483,24 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     try resolveUnlessResolved(at: timeSeconds)
     advanceParticles(timeSeconds: timeSeconds)
     return document.particleDefinitions.compactMap { particleSystems[$0.id]?.snapshot }
+  }
+}
+
+extension NativeSwiftDocumentSession {
+  /// Every write to `texts`: records `textID` so `beginFrame` restores it; nil removes the text.
+  func writeText(textID: Int, text: String?) {
+    texts[textID] = text
+    textIDsWrittenSinceFrameStart.insert(textID)
+  }
+
+  /// `beginFrame`'s text reset: each id written since the last frame gets back its override, else
+  /// the document's text. Touches only those ids, though the first write to a table still shared
+  /// with a detached copy copies it.
+  func restoreTextsWrittenSinceFrameStart() {
+    for writtenTextID in textIDsWrittenSinceFrameStart {
+      texts[writtenTextID] = textOverrides[writtenTextID] ?? document.texts[writtenTextID]
+    }
+    textIDsWrittenSinceFrameStart.removeAll(keepingCapacity: true)
   }
 }
 
