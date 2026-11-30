@@ -10,6 +10,8 @@
     /// How much wider a wrap-content pager is laid out again: enough that its overflow drops below
     /// the last page's start, which capped it, so its maximum offset changes.
     private static let pagerWidening: CGFloat = 300
+    /// Where the tests click: any click is an input that moves the live session on.
+    private static let origin: Float = 0
 
     /// The frame the handed layout produces lays out to the same extents, which are not sent again.
     @Test func theLiveSessionIsHandedTheScrollLayoutOnce() async throws {
@@ -56,17 +58,17 @@
     /// A frame of a document that reads a scroll extent, laid out to the extents the session
     /// already holds, costs its own resolve and no refinement. The frame shown before it is copied
     /// once, as the frame changes the session, so a resize can still refine it.
-    @Test func aFrameWithNoExtentChangeCostsOneResolveAndOneCopy() async throws {
+    @Test func eachFrameWithNoExtentChangeCostsOneResolveAndOneCopy() async throws {
       let player = try UIKitScrollLayoutRecorder(.paged)
       try await player.layOutTwice()
+      let frameTimes: [TimeInterval] = [1, 2]
       let before = try player.work
 
-      try await player.renderAFrame(at: 1)
-      try await player.renderAFrame(at: 2)
+      for frameTime in frameTimes { try await player.renderAFrame(at: frameTime) }
 
       let after = try player.work
-      #expect(after.resolves - before.resolves == 2)
-      #expect(after.copies - before.copies == 2)
+      #expect(after.resolves - before.resolves == frameTimes.count)
+      #expect(after.copies - before.copies == frameTimes.count)
     }
 
     /// Frames that arrive faster than layout are each copied once, when the next one is resolved,
@@ -208,7 +210,7 @@
     {
       let player = try await EngineDrivenDocumentView(settling: .paged)
       switch change {
-      case .input: _ = try await player.engine.apply(.clickAreas(x: 0, y: 0))
+      case .input: _ = try await player.engine.apply(.clickAreas(x: Self.origin, y: Self.origin))
       case .nextFrame: _ = try await player.engine.frame(at: 1, wallClock: nil)
       }
       let readoutBeforeResize = player.shownTexts
