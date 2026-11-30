@@ -453,11 +453,9 @@ public constructor(bytes: ByteArray) {
   ): RcNativeSessionUpdate = setNamedValue(name, RcNamedValue.Color(argb), timeSeconds)
 
   /**
-   * Drops the host's value for a declared named value, as `RcPlayerState.clearNamedValue` does: the
-   * document drives it again. [name] resolves as `RcPlayerState` resolves it (`USER:` first, then
-   * the bare name), unlike the setters, which take only `USER:`. Not accepted for an undeclared
-   * name or one no host can set (an image); throws, with the host's value restored, when the
-   * snapshot after the clear is refused.
+   * Hands [name] back to the document as `RcPlayerState.clearNamedValue` does, resolving it the
+   * same way; refused for an undeclared or image name, and throws, value restored, on a refused
+   * snapshot.
    */
   @Throws(IllegalArgumentException::class)
   public fun clearNamedValue(
