@@ -252,7 +252,9 @@ private class RcAnimateBoundsNode(var lookaheadScope: LookaheadScope, spec: RcAn
         currentValueOf(LocalRcInfiniteAnimationPolicy) ?: EmptyCoroutineContext
       while (move != null) {
         val durationScale = coroutineContext.durationScaleOrDefault()
-        val onFrame = { frameNanos: Long -> advanceMove(frameNanos, durationScale) }
+        val onFrame = { frameNanos: Long ->
+          advanceMove(frameNanos = frameNanos, durationScale = durationScale)
+        }
         if (isHeld) {
           withContext(infiniteAnimationPolicy) {
             withInfiniteFrameNanos(onRefused = { lastFrameMillis = Double.NaN }, onFrame = onFrame)
@@ -273,7 +275,12 @@ private class RcAnimateBoundsNode(var lookaheadScope: LookaheadScope, spec: RcAn
     val hostClock = currentValueOf(LocalRcAnimationClock)
     val movedOn =
       if (hostClock == null) {
-        move.advance(frameMillis, onHostClock = false, durationScale, sinceLastFrameMillis)
+        move.advance(
+          nowMillis = frameMillis,
+          onHostClock = false,
+          durationScale = durationScale,
+          sinceLastFrameMillis = sinceLastFrameMillis,
+        )
       } else {
         move.advance(
           nowMillis = hostClock.millis(),
