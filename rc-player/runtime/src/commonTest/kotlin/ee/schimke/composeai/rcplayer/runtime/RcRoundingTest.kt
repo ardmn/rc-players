@@ -29,7 +29,7 @@ class RcRoundingTest {
   /**
    * Ported from AndroidX remote-core `AnimatedFloatExpressionTest` (`allOperatorsTest`, line 99,
    * and `testAdvanceOperators`, line 379, in
-   * remote-core/src/test/java/androidx/compose/remote/core/ AnimatedFloatExpressionTest.java):
+   * remote-core/src/test/java/androidx/compose/remote/core/AnimatedFloatExpressionTest.java):
    * `round(4.45)` is `Math.round(4.45f)`, 4, and `1.2 ROUND` is `Math.round(1.2f)`, 1.
    */
   @Test
