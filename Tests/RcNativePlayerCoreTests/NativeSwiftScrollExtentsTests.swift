@@ -22,6 +22,16 @@ import Testing
     #expect(nothingReads.measuredScrolls.isEmpty)
   }
 
+  /// An impulse whose start reads a scroll's content length reads that extent, so the host
+  /// measures the scroll.
+  @Test func aScrollWhoseContentLengthAnImpulseReadsIsMeasured() throws {
+    let impulseReadsContentLength = try NativeSwiftDocumentSession.open(
+      data: Self.scrolledRowDocument(tapCopies: nil, impulseStartsAt: Self.scrollNotchMaxID)
+    ).snapshot()
+
+    #expect(impulseReadsContentLength.measuredScrolls == [Self.rowComponentID])
+  }
+
   /// A document that binds a component's size but reads no scroll extent measures no scroll, so
   /// its host keeps laying it out once per pass.
   @Test func aBoundComponentSizeMeasuresNoScroll() throws {
@@ -75,13 +85,21 @@ import Testing
   private static let documentHeight = 100
 
   /// A root holding one horizontally scrolled row whose scroll keeps its extents in variables,
-  /// and whose tap, given `tapCopies`, copies that variable into `tapCopyID`.
-  private static func scrolledRowDocument(tapCopies copiedID: Int?) -> Data {
+  /// and whose tap, given `tapCopies`, copies that variable into `tapCopyID`; given
+  /// `impulseStartsAt`, an impulse starts at that variable.
+  private static func scrolledRowDocument(
+    tapCopies copiedID: Int?, impulseStartsAt impulseStartID: Int? = nil
+  ) -> Data {
     typealias Op = NativeSwiftWireOpcode
     let output = Writer()
     output.header(width: documentWidth, height: documentHeight)
     for variableID in [scrollPositionID, scrollMaxID, scrollNotchMaxID, tapCopyID] {
       output.u8(Op.dataFloat).int(variableID).float(0)
+    }
+    if let impulseStartID {
+      // An impulse a second long, drawing nothing, that starts when the variable says.
+      output.u8(Op.impulseStart).float(1).int(Writer.nanReference(impulseStartID))
+      output.u8(Op.containerEnd)
     }
     output.u8(Op.layoutRoot).int(rootComponentID)
     output.u8(Op.layoutRow).int(rowComponentID).int(0)
