@@ -83,12 +83,16 @@ import Foundation
       guard hasDuration else { return true }
 
       return elapsedSeconds(at: timeSeconds) * Self.millisecondsPerSecond
-        >= TimeInterval(spec.motionDuration)
+        >= TimeInterval(durationMillis)
     }
 
-    /// Whether the spec's motion lasts a finite, positive time; any other lands at once, as the
-    /// Kotlin player's `rcMotionDurationMillis` makes it 0.
-    private var hasDuration: Bool { spec.motionDuration.isFinite && spec.motionDuration > 0 }
+    /// The motion's duration in whole ms, 0 unless finite and positive: the Kotlin player's
+    /// `rcMotionDurationMillis`.
+    private var durationMillis: Float {
+      spec.motionDuration.isFinite ? max(spec.motionDuration.rounded(), 0) : 0
+    }
+
+    private var hasDuration: Bool { durationMillis > 0 }
 
     /// The eased motion progress at `timeSeconds`: 0 before the start (a clock that went back
     /// replays from the origin), and 1 for a zero duration, as the Kotlin player.
@@ -96,7 +100,7 @@ import Foundation
       guard hasDuration else { return 1 }
       let elapsedMillis = Float(elapsedSeconds(at: timeSeconds) * Self.millisecondsPerSecond)
       return NativeSwiftFloatAnimationRuntime.easedFraction(
-        min(max(elapsedMillis / spec.motionDuration, 0), 1), easingType: spec.motionEasingType)
+        min(max(elapsedMillis / durationMillis, 0), 1), easingType: spec.motionEasingType)
     }
 
     /// The bounds shown at `timeSeconds`. A curve that leaves 0...1 (anticipate, overshoot) moves
@@ -223,6 +227,7 @@ import Foundation
     let laidOut = states.values[index].current.track.laidOutBounds
     states.values[index].current.track = Track(
       shownBounds: laidOut, laidOutBounds: laidOut, isHidden: true, motion: nil)
+    states.values[index].isShownAtOnce = true
     movingComponentFrames[componentID] = nil
   }
 
@@ -273,7 +278,15 @@ import Foundation
     }
     guard component.bounds.isFinite, !isShared(componentID) else {
       if let stateIndex {
-        if states.values[stateIndex].current.track.isMoving {
+        // A view that placed this id earlier in the frame may show other bounds: one more frame
+        // shows both as laid out.
+        let current = states.values[stateIndex].current
+        let earlierOwnerIsOff =
+          current.frameNumber == frameNumber
+          && current.track.shownBounds != current.track.laidOutBounds
+        if earlierOwnerIsOff {
+          movingComponentFrames[componentID] = frameNumber
+        } else if current.track.isMoving {
           movingComponentFrames[componentID] = nil
         }
         states.remove(at: stateIndex)
@@ -281,6 +294,7 @@ import Foundation
       return component.bounds
     }
     guard let stateIndex else {
+      if !movingComponentFrames.isEmpty { movingComponentFrames[componentID] = nil }
       states[componentID] = ComponentState(
         current: LaidOutTrack(track: Track(settledAt: component), frameNumber: frameNumber),
         beforeFrame: nil, owner: owner, isShownAtOnce: true)
