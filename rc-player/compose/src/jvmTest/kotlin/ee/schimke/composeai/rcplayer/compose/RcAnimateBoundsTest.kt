@@ -36,6 +36,7 @@ import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.math.roundToInt
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -163,6 +164,29 @@ class RcAnimateBoundsTest {
       box.renderFrame()
       assertEquals(MOVED_WIDTH, box.laidOutWidth)
       assertEquals(MOVED_LEAD, box.laidOutX)
+    }
+
+  /** A pass that measures the box but doesn't place it still lets the next change re-base it. */
+  @Test
+  fun aChangeAfterAPassThatMeasuredWithoutPlacingReBasesTheMove() =
+    AnimatedBox().use { box ->
+      box.renderFrame()
+      box.placed = false
+      box.width = MOVED_WIDTH
+      box.renderFrame() // measures the change, places nothing
+      box.renderFrame() // the move's first frame
+      box.renderFrame() // one frame in
+
+      box.width = 0f
+      box.placed = true
+      box.renderFrame() // two frames in: the change re-bases the move there
+      val widthWhenReBased = lerp(0f, MOVED_WIDTH, progressAfterFrames(2))
+
+      assertEquals(
+        lerp(widthWhenReBased, 0f, progressAfterFrames(2)),
+        box.laidOutWidth,
+        PLACEMENT_TOLERANCE_PX,
+      )
     }
 
   /**
@@ -346,6 +370,29 @@ class RcAnimateBoundsTest {
       )
     }
 
+  /** A player waiting while every animation is held hears another one start beside them. */
+  @Test
+  fun aWatcherOfAHeldActivityHearsAnotherAnimationStart() {
+    val activity = RcLayoutAnimationActivity()
+    var secondRunning = false
+    activity.add { true }
+    activity.add { secondRunning }
+    RcLayoutAnimationHold(activity).set(held = true)
+    val statesRead = mutableSetOf<Any>()
+    val heldBefore = Snapshot.observe(readObserver = { statesRead += it }) { activity.isHeld }
+    var statesChanged = emptySet<Any>()
+    val applyObserver = Snapshot.registerApplyObserver { changed, _ -> statesChanged = changed }
+
+    secondRunning = true
+    activity.onAnimationStarted()
+    Snapshot.sendApplyNotifications()
+    applyObserver.dispose()
+
+    assertTrue(heldBefore, "the first animation is not held")
+    assertTrue(statesChanged.any { it in statesRead }, "the watcher of isHeld is not told")
+    assertFalse(activity.isHeld, "a running animation is counted as held")
+  }
+
   /** A box whose bounds animate in a lookahead scope, on frames [FRAME_MILLIS] apart. */
   private class AnimatedBox(
     spec: RcAnimationSpec = linearSpec(LINEAR_SPEC_MILLIS),
@@ -358,6 +405,8 @@ class RcAnimateBoundsTest {
     var spec by mutableStateOf(spec)
     /** Whether the parent still measures and places the box. */
     var layOut by mutableStateOf(true)
+    /** Whether the parent places the box it measured. */
+    var placed by mutableStateOf(true)
     /** Whether the box's content is active, as a lazy list's reused slot is. */
     var active by mutableStateOf(true)
     /** The key of the content the box shows: a new one reuses the box for other content. */
@@ -409,7 +458,7 @@ class RcAnimateBoundsTest {
             ) { measurables, constraints ->
               val placeables = if (layOut) measurables.map { it.measure(constraints) } else listOf()
               layout(constraints.maxWidth, constraints.maxHeight) {
-                placeables.forEach { it.place(0, 0) }
+                if (placed) placeables.forEach { it.place(x = 0, y = 0) }
               }
             }
           }

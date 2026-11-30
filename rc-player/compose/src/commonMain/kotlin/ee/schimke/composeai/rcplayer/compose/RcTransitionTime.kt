@@ -54,7 +54,7 @@ internal class RcTransitionTime {
           sinceLastFrameMillis = sinceLastFrameMillis,
         )
       } else {
-        advanceToHostClock(
+        advanceOnHostClock(
           hostMillis = hostClock.millis(),
           durationScale = durationScale,
           sinceLastFrameMillis = sinceLastFrameMillis,
@@ -65,10 +65,17 @@ internal class RcTransitionTime {
   }
 
   /** Moves on to [hostMillis], a host clock's time read outside a frame (in layout). */
-  fun advanceToHostClock(
+  fun advanceToHostClock(hostMillis: Double, durationScale: Float): Boolean =
+    advanceOnHostClock(
+      hostMillis = hostMillis,
+      durationScale = durationScale,
+      sinceLastFrameMillis = 0.0,
+    )
+
+  private fun advanceOnHostClock(
     hostMillis: Double,
     durationScale: Float,
-    sinceLastFrameMillis: Double = 0.0,
+    sinceLastFrameMillis: Double,
   ): Boolean =
     advance(
       nowMillis = hostMillis,

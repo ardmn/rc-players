@@ -7,12 +7,18 @@ import androidx.compose.animation.core.TransitionState
 import androidx.compose.animation.core.rememberTransition
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.time.Duration.Companion.milliseconds
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
@@ -21,7 +27,7 @@ import kotlinx.coroutines.launch
 /**
  * The [Transition] for a visibility change or an alternative switch, on its bounds' clock: frames,
  * or a host's [LocalRcAnimationClock], which seeks it so both hold and play in step (AndroidX
- * `AnimateMeasure.update`). [durationMillis] is the spec's length; Compose's total can come later.
+ * `AnimateMeasure.update`). [durationMillis] is the spec's length, known before Compose's own.
  */
 @Composable
 internal fun <S> rememberRcLayoutTransition(
@@ -31,26 +37,40 @@ internal fun <S> rememberRcLayoutTransition(
 ): Transition<S> {
   val hostClock = rememberUpdatedState(LocalRcAnimationClock.current)
   val specDurationMillis = rememberUpdatedState(durationMillis)
-  val state = remember { RcLayoutTransitionState(targetState) }
+  val layoutTransition = remember { RcLayoutTransitionState(targetState) }
+  val targetStartScope = rememberCoroutineScope()
   val transitionState =
-    state.transitionStateFor(targetState = targetState, onHostClock = hostClock.value != null)
+    layoutTransition.transitionStateFor(
+      targetState = targetState,
+      onHostClock = hostClock.value != null,
+    )
+  // Before the Transition reads it, so the target's content composes in this frame.
+  layoutTransition.startHostClockTarget(
+    targetState = targetState,
+    scope = targetStartScope,
+    instant =
+      durationMillis == 0 || targetStartScope.coroutineContext.durationScaleOrDefault() == 0f,
+  )
   val transition = rememberTransition(transitionState = transitionState, label = label)
   val activity = LocalRcLayoutAnimationActivity.current
-  RegisterLayoutAnimation(state) { !state.isIdle }
+  RegisterLayoutAnimation(layoutTransition) { !layoutTransition.isIdle }
+  if (layoutTransition.isIdle) return transition
   @OptIn(ExperimentalRcPlayerApi::class)
   val infiniteAnimationPolicy = LocalRcInfiniteAnimationPolicy.current ?: EmptyCoroutineContext
-  LaunchedEffect(state, transitionState, targetState) {
+  LaunchedEffect(layoutTransition, transitionState, targetState) {
+    val hold = RcLayoutAnimationHold(activity)
+    activity?.onAnimationStarted()
     try {
-      state.play(
+      layoutTransition.play(
         transition = transition,
         targetState = targetState,
         specDurationMillis = { specDurationMillis.value },
         hostClock = { hostClock.value },
         infiniteAnimationPolicy = infiniteAnimationPolicy,
-        activity = activity,
+        hold = hold,
       )
     } finally {
-      state.setHeld(held = false, activity = activity)
+      hold.set(held = false)
     }
   }
   return transition
@@ -58,51 +78,68 @@ internal fun <S> rememberRcLayoutTransition(
 
 /**
  * A [MutableTransitionState] played by Compose on frames, or under a host clock a
- * [SeekableTransitionState], kept until the clock is gone and its transition has ended.
+ * [SeekableTransitionState], kept until the clock is gone and its transition has ended. Composition
+ * and frames use it on the main thread; its state is snapshot state, so a composition that is
+ * abandoned leaves it as it was.
  */
 private class RcLayoutTransitionState<S>(initialState: S) {
-  private var onFrames = MutableTransitionState(initialState)
-  private var seekable: SeekableTransitionState<S>? = null
+  private var frameClockState by mutableStateOf(MutableTransitionState(initialState))
+  private var hostClockState by mutableStateOf<SeekableTransitionState<S>?>(null)
+
+  /** Whether [hostClockState] was composed before this composition, so it can be seeked. */
+  private var hostClockStateAttached = false
 
   /** The state the latest composition asked for. */
-  private var requestedState = initialState
+  private var requestedState by mutableStateOf(initialState)
 
-  /** The transition being timed, and the state it goes to; a new target starts a new one. */
-  private var time = RcTransitionTime()
+  /** The time of the transition to [timedState]; a new target starts a new one. */
+  private var transitionTime = RcTransitionTime()
   private var timedState = initialState
-
-  /** Whether the transition waits for a stopped host clock, counted as held by the activity. */
-  private var isHeld = false
 
   val isIdle: Boolean
     get() =
-      seekable?.let { it.currentState == requestedState && it.targetState == requestedState }
-        ?: onFrames.isIdle
+      hostClockState?.let { it.currentState == requestedState && it.targetState == requestedState }
+        ?: frameClockState.isIdle
 
-  /** The state to compose for [targetState]; swaps between clocks as the class says. */
+  /**
+   * The state to compose for [targetState]: a host clock's arrival swaps in a seekable state at the
+   * frames transition's current state, and its removal swaps back once the transition is idle.
+   */
   fun transitionStateFor(targetState: S, onHostClock: Boolean): TransitionState<S> {
     requestedState = targetState
-    val current = seekable
+    val seekable = hostClockState
+    hostClockStateAttached = seekable != null
     when {
-      onHostClock && current == null -> seekable = SeekableTransitionState(onFrames.currentState)
-      !onHostClock && current != null && isIdle -> {
-        onFrames = MutableTransitionState(targetState)
-        seekable = null
+      onHostClock && seekable == null ->
+        hostClockState = SeekableTransitionState(frameClockState.currentState)
+      !onHostClock && seekable != null && isIdle -> {
+        frameClockState = MutableTransitionState(targetState)
+        hostClockState = null
+        hostClockStateAttached = false
       }
     }
-    if (seekable == null) onFrames.targetState = targetState
-    return seekable ?: onFrames
-  }
-
-  fun setHeld(held: Boolean, activity: RcLayoutAnimationActivity?) {
-    if (held == isHeld) return
-    isHeld = held
-    activity?.run { if (held) hold() else release() }
+    if (hostClockState == null) frameClockState.targetState = targetState
+    return hostClockState ?: frameClockState
   }
 
   /**
-   * Times the transition to [targetState] until it ends: on frames only for a host clock that may
-   * arrive mid-way, else seeking [transition] to the time on each frame that moves it on.
+   * Starts [targetState] on an attached seekable in this composition, as Compose's own
+   * `rememberTransition` does for a [MutableTransitionState] (`Transition.animateTo`); an [instant]
+   * one lands there. The seek takes the idle seekable's lock without suspending; if it can't,
+   * [play] starts it a frame later.
+   */
+  fun startHostClockTarget(targetState: S, scope: CoroutineScope, instant: Boolean) {
+    val seekable = hostClockState ?: return
+    if (!hostClockStateAttached || seekable.targetState == targetState) return
+    scope.launch(start = CoroutineStart.UNDISPATCHED) {
+      if (instant) seekable.snapTo(targetState) else seekable.restartTowards(targetState)
+    }
+  }
+
+  /**
+   * Times the transition to [targetState] until it ends: on frames only its first frame, from which
+   * a host clock arriving mid-way carries it on; on a host clock, seeking [transition] to the time
+   * on each frame that moves it on.
    */
   suspend fun play(
     transition: Transition<S>,
@@ -110,13 +147,13 @@ private class RcLayoutTransitionState<S>(initialState: S) {
     specDurationMillis: () -> Int,
     hostClock: () -> RcAnimationClock?,
     infiniteAnimationPolicy: CoroutineContext,
-    activity: RcLayoutAnimationActivity?,
+    hold: RcLayoutAnimationHold,
   ) = coroutineScope {
     if (targetState != timedState) {
-      time = RcTransitionTime()
+      transitionTime = RcTransitionTime()
       timedState = targetState
     }
-    val time = time
+    val time = transitionTime
     val durationScale = coroutineContext.durationScaleOrDefault()
     var movedOn = false
     val onFrame = { frameNanos: Long ->
@@ -127,9 +164,9 @@ private class RcLayoutTransitionState<S>(initialState: S) {
           durationScale = durationScale,
         )
     }
-    val seekable = seekable
+    val seekable = hostClockState
     if (seekable == null) {
-      while (!onFrames.isIdle) {
+      if (!time.hasStarted) {
         time.awaitFrame(
           held = false,
           infiniteAnimationPolicy = infiniteAnimationPolicy,
@@ -156,35 +193,21 @@ private class RcLayoutTransitionState<S>(initialState: S) {
             onFrame = onFrame,
           )
         }
-    if (seekable.targetState != targetState) {
-      // AndroidX restarts a changed visibility from the former target (`updateTarget`), and
-      // seeking from mid-way would ease the old values back on frames rather than on this clock.
-      seekable.snapTo(seekable.targetState)
-      seekable.seekTo(fraction = 0f, targetState = targetState)
-    }
+    if (seekable.targetState != targetState) seekable.restartTowards(targetState)
     firstFrame?.join()
     movedOn = time.hasStarted
-    var held = false
     while (seekable.currentState != targetState) {
-      if (movedOn) {
-        val specNanos = specDurationMillis().milliseconds.inWholeNanoseconds
-        val totalNanos = maxOf(specNanos, transition.totalDurationNanos)
-        val playNanos = time.elapsedMillis.toDouble().milliseconds.inWholeNanoseconds
-        if (playNanos >= totalNanos) {
-          seekable.snapTo(targetState)
-        } else {
-          seekable.seekTo(fraction = (playNanos.toDouble() / totalNanos).toFloat())
-        }
-      }
+      if (movedOn) seekable.seekToTime(time = time, transition = transition, specDurationMillis())
       if (seekable.currentState == targetState) break
-      held =
+      val held =
         awaitFrameOrClockMove(
-          held = held,
+          time = time,
+          held = hold.isHeld,
           hostClock = hostClock(),
           infiniteAnimationPolicy = infiniteAnimationPolicy,
           onFrame = onFrame,
         )
-      setHeld(held = held, activity = activity)
+      hold.set(held = held)
     }
   }
 
@@ -194,6 +217,7 @@ private class RcLayoutTransitionState<S>(initialState: S) {
    * returns whether the transition is still held.
    */
   private suspend fun awaitFrameOrClockMove(
+    time: RcTransitionTime,
     held: Boolean,
     hostClock: RcAnimationClock?,
     infiniteAnimationPolicy: CoroutineContext,
@@ -225,5 +249,36 @@ private class RcLayoutTransitionState<S>(initialState: S) {
       clockWatch.cancel()
     }
     return !clockMoved && time.isHeld
+  }
+}
+
+/**
+ * Restarts the transition towards [targetState] from the former target, as AndroidX restarts a
+ * changed visibility (`AnimateMeasure.updateTarget`); seeking from mid-way would ease the old
+ * values back on frames rather than on the host clock.
+ */
+private suspend fun <S> SeekableTransitionState<S>.restartTowards(targetState: S) {
+  if (currentState != this.targetState) snapTo(this.targetState)
+  seekTo(fraction = 0f, targetState = targetState)
+}
+
+/**
+ * Seeks to [time]'s share of the transition: the longer of the spec and Compose's total, as Compose
+ * registers some animations only at their first draw. A clock gone back before the start shows the
+ * start; a time past the end ends it.
+ */
+private suspend fun <S> SeekableTransitionState<S>.seekToTime(
+  time: RcTransitionTime,
+  transition: Transition<S>,
+  specDurationMillis: Int,
+) {
+  val specNanos = specDurationMillis.milliseconds.inWholeNanoseconds
+  val totalNanos = maxOf(specNanos, transition.totalDurationNanos)
+  val playNanos = time.elapsedMillis.toDouble().milliseconds.inWholeNanoseconds
+  if (playNanos >= totalNanos) {
+    snapTo(targetState)
+  } else {
+    val playedFraction = (playNanos.toDouble() / totalNanos).toFloat()
+    seekTo(fraction = playedFraction.coerceIn(minimumValue = 0f, maximumValue = 1f))
   }
 }

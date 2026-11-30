@@ -83,12 +83,13 @@ internal fun RcVisibilityTransition(
   val enterDelay = if (animate) resolved.rcVisibilityDelayMillis(entering = true) else 0
   val exitDelay = if (animate) resolved.rcVisibilityDelayMillis(entering = false) else 0
   val visible = visibility != 0
+  val delayMillis = if (visible) enterDelay else exitDelay
   // Above the gone branch: a host clock seeks it, which needs it composed to start an enter.
   val visibleTransition =
     rememberRcLayoutTransition(
       targetState = visible,
       label = VISIBILITY_TRANSITION_LABEL,
-      durationMillis = if (!animate) 0 else durationMillis + if (visible) enterDelay else exitDelay,
+      durationMillis = if (animate) durationMillis + delayMillis else 0,
     )
   // What the component was last shown as: an invisible component that turns GONE exits unpainted,
   // rather than being painted for the length of its exit.

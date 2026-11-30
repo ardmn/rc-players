@@ -153,6 +153,24 @@ class RcLayoutTransitionClockTest {
         assertTrue(held.center().alpha > 0f, "the exit holds: ${held.center()}")
       }
 
+  /** The first frame on a host clock that arrives mid-exit shows the exit where it was. */
+  @Test
+  fun aHostClockAddedMidExitShowsNoFrameOfTheExitsStart() =
+    Scene(hostClock = null) { ShownComponent() }
+      .use { scene ->
+        scene.renderFrame()
+        visibility = GONE
+        val exiting = scene.renderFramesFor(FRAME_MILLIS * 2)
+
+        scene.hostClock = RcAnimationClock { FROZEN_CLOCK_SECONDS }
+        val firstOnTheHostClock = scene.renderFrame()
+
+        assertTrue(
+          firstOnTheHostClock.center().alpha <= exiting.center().alpha,
+          "back towards the start: ${exiting.center()} -> ${firstOnTheHostClock.center()}",
+        )
+      }
+
   /** A host clock added as an enter ends on frames carries it past its end: it lands shown. */
   @Test
   fun aHostClockAddedAtTheEndOfAnEnterLandsItShown() =
@@ -183,6 +201,52 @@ class RcLayoutTransitionClockTest {
 
         assertEquals(1, contentStatesCreated)
       }
+
+  /** AndroidX lays a newly shown component out in the frame that shows it (conformance golds). */
+  @Test
+  fun aComponentShownOnAFrozenHostClockComposesInTheFrameThatShowsIt() =
+    Scene(hostClock = RcAnimationClock { FROZEN_CLOCK_SECONDS }) { ShownComponent() }
+      .use { scene ->
+        visibility = GONE
+        scene.renderFrame()
+
+        visibility = VISIBLE
+        scene.renderFrame()
+
+        assertEquals(1, contentStatesCreated, "the shown component is not composed yet")
+      }
+
+  @Test
+  fun anAlternativeSwitchedToOnAFrozenHostClockComposesInTheFrameThatSwitches() =
+    Scene(hostClock = RcAnimationClock { FROZEN_CLOCK_SECONDS }) {
+        Alternatives(sharesElements = false)
+      }
+      .use { scene ->
+        scene.renderFrame()
+
+        target = SECOND_ALTERNATIVE
+        scene.renderFrame()
+
+        assertEquals(2, contentStatesCreated, "the second alternative is not composed yet")
+      }
+
+  /** A host clock gone back before a switch's start shows its start, as the bounds do. */
+  @Test
+  fun aHostClockGoneBackBeforeASwitchStartedShowsItsStart() {
+    var clockSeconds by mutableFloatStateOf(FROZEN_CLOCK_SECONDS)
+    Scene(hostClock = RcAnimationClock { clockSeconds }) { Alternatives(sharesElements = false) }
+      .use { scene ->
+        scene.renderFrame()
+        target = SECOND_ALTERNATIVE
+        scene.renderFramesFor(FRAME_MILLIS * 2)
+
+        clockSeconds -= SPEC_SECONDS
+        val wentBack = scene.renderFramesFor(FRAME_MILLIS * 2)
+
+        assertEquals(FIRST_COLOR, wentBack.center(), "the switch is not at its start")
+        assertTrue(scene.activity.isHeld, "a clock that stopped before the start holds the switch")
+      }
+  }
 
   /** The state the scene's content reads; [contentStatesCreated] counts its `remember`s run. */
   private var target by mutableIntStateOf(0)
