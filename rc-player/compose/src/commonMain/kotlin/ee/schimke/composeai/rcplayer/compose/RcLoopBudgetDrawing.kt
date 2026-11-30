@@ -23,16 +23,23 @@ internal val LocalRcPainted = compositionLocalOf { true }
 
 /**
  * [content], given the modifier that hides it when [invisible]; its loops then spend no budget. The
- * one provider stays either way, so [content] keeps its state when the visibility changes.
+ * one provider stays either way, so [content] keeps its state when the visibility changes; a
+ * component that [canTurnInvisible] never (fixed for its node) gets none, as a provider costs each
+ * recomposition.
  */
 @Composable
 internal fun RcUnpaintedWhenInvisible(
   invisible: Boolean,
+  canTurnInvisible: Boolean = true,
   content: @Composable (hidden: Modifier) -> Unit,
 ) {
-  val painted = LocalRcPainted.current && !invisible
-  CompositionLocalProvider(LocalRcPainted provides painted) {
-    content(if (invisible) Modifier.alpha(0f) else Modifier)
+  if (canTurnInvisible) {
+    val painted = LocalRcPainted.current && !invisible
+    CompositionLocalProvider(LocalRcPainted provides painted) {
+      content(if (invisible) Modifier.alpha(0f) else Modifier)
+    }
+  } else {
+    content(Modifier)
   }
 }
 

@@ -1,5 +1,7 @@
 package ee.schimke.composeai.rcplayer.compose
 
+import androidx.compose.runtime.CompositionLocalContext
+import androidx.compose.runtime.currentCompositionLocalContext
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -187,6 +189,40 @@ class RcLoopBudgetRenderTest {
       assertEquals(expected = 0, actual = beforeDrop, message = "the first loop spends it")
       assertEquals(expected = 0, actual = afterDrop, message = "the dropped child still holds it")
     }
+  }
+
+  /**
+   * A component that cannot turn INVISIBLE (no visibility modifier) adds no provider: its content
+   * sees the composition locals around it, an INVISIBLE ancestor's included.
+   */
+  @Test
+  fun aComponentThatCannotTurnInvisibleProvidesNothing() {
+    var outside: CompositionLocalContext? = null
+    var inside: CompositionLocalContext? = null
+    var paintedInside: Boolean? = null
+    val scene =
+      ImageComposeScene(
+        width = SCENE_WIDTH_PX,
+        height = SCENE_HEIGHT_PX,
+        density = Density(density = 1f),
+      ) {
+        RcUnpaintedWhenInvisible(invisible = true) {
+          outside = currentCompositionLocalContext
+          RcUnpaintedWhenInvisible(invisible = false, canTurnInvisible = false) {
+            inside = currentCompositionLocalContext
+            paintedInside = LocalRcPainted.current
+          }
+        }
+      }
+
+    try {
+      scene.render()
+    } finally {
+      scene.close()
+    }
+
+    assertEquals(expected = outside, actual = inside)
+    assertEquals(expected = false, actual = paintedInside)
   }
 
   /** Turning INVISIBLE and back keeps the subtree: its remembered state survives. */

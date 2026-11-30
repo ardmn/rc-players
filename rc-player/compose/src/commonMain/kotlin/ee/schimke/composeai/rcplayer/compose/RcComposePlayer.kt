@@ -2672,7 +2672,10 @@ private fun RenderLayoutNodeContent(
               else
                 subcompose(RcFitBoxSlot.Content) {
                     val invisible = contentVisibility == RC_VISIBILITY_INVISIBLE
-                    RcUnpaintedWhenInvisible(invisible = invisible) { hidden ->
+                    RcUnpaintedWhenInvisible(
+                      invisible = invisible,
+                      canTurnInvisible = node.content.modifiers.visibility != null,
+                    ) { hidden ->
                       if (invisible) Box(hidden) { alternatives(chosen) } else alternatives(chosen)
                     }
                   }
@@ -2708,18 +2711,26 @@ private fun RenderLayoutNodeContent(
   val visibilityFixed =
     forceGone || ignoreOwnVisibility || node.modifiers.visibility == null || lookaheadScope == null
   val invisible = visibility == RC_VISIBILITY_INVISIBLE
+  val canTurnInvisible = node.modifiers.visibility != null
   if (node is RcLayoutNode.Content) {
     if (visibility == RC_VISIBILITY_GONE) goneReport()
-    else RcUnpaintedWhenInvisible(invisible = invisible) { hidden -> body(modifier.then(hidden)) }
+    else
+      RcUnpaintedWhenInvisible(
+        invisible = invisible,
+        canTurnInvisible = canTurnInvisible,
+        content = { hidden -> body(modifier.then(hidden)) },
+      )
   } else {
     if (visibilityFixed) {
       // No wrapper: the component itself is the child its parent orders, and it already carries
       // its own `zIndex` from its modifier chain. Adding it here as well would sum the two.
       if (visibility == RC_VISIBILITY_GONE) goneReport()
       else
-        RcUnpaintedWhenInvisible(invisible = invisible) { hidden ->
-          body(boundsModifier.then(hidden))
-        }
+        RcUnpaintedWhenInvisible(
+          invisible = invisible,
+          canTurnInvisible = canTurnInvisible,
+          content = { hidden -> body(boundsModifier.then(hidden)) },
+        )
     } else {
       RcVisibilityTransition(
         visibility = visibility,
