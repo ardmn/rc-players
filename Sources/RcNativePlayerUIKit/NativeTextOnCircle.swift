@@ -48,12 +48,8 @@ enum NativeTextOnCircle {
     }
   }
 
-  /// The strings a canvas typeset, kept between redraws so an animated circle typesets its string
-  /// only when the string, font, size or paint changes.
-  ///
-  /// Keyed by the attributed string itself, so every attribute the line depends on is in the key.
-  /// A string not drawn in a whole pass is dropped, so the cache holds at most the strings of the
-  /// last two passes. Main thread only, as the canvas that owns it.
+  /// A canvas's typeset circle strings, keyed by the whole attributed string so any attribute change
+  /// retypesets; one not drawn for a whole pass is dropped. Main thread only, as its canvas.
   final class TypesetStringCache {
     private var drawnThisPass: [NSAttributedString: TypesetString] = [:]
     private var drawnLastPass: [NSAttributedString: TypesetString] = [:]

@@ -4,6 +4,12 @@ import Testing
 
 @testable import RcNativePlayerUIKit
 
+#if canImport(UIKit)
+  import UIKit
+#elseif canImport(AppKit)
+  import AppKit
+#endif
+
 /// A canvas typesets a circle's string once and reuses it while the string, font, size and paint
 /// are unchanged, so an animated circle does not typeset on every redraw.
 @Suite struct NativeTextOnCircleTypesetCacheTests {
@@ -27,17 +33,29 @@ import Testing
     #expect(cache.typesetCount == 1)
   }
 
-  @Test func aChangedStringOrSizeIsTypesetAgain() {
+  @Test func aChangedStringSizeColourOrDirectionIsTypesetAgain() {
     let cache = Cache()
+    let recoloured = NSMutableAttributedString(attributedString: Self.label("REMOTE COMPOSE"))
+    recoloured.addAttribute(
+      NSAttributedString.Key(kCTForegroundColorAttributeName as String),
+      value: CGColor(red: 1, green: 0, blue: 0, alpha: 1),
+      range: NSRange(location: 0, length: recoloured.length))
 
-    cache.beginPass()
-    _ = cache.typeset(Self.label("REMOTE COMPOSE"))
-    cache.beginPass()
-    _ = cache.typeset(Self.label("REMOTE COMPOSE", size: 24))
-    cache.beginPass()
-    _ = cache.typeset(Self.label("12:45"))
+    let rightToLeft = NSMutableAttributedString(attributedString: Self.label("REMOTE COMPOSE"))
+    let paragraph = NSMutableParagraphStyle()
+    paragraph.baseWritingDirection = .rightToLeft
+    rightToLeft.addAttribute(
+      .paragraphStyle, value: paragraph, range: NSRange(location: 0, length: rightToLeft.length))
 
-    #expect(cache.typesetCount == 3)
+    for string in [
+      Self.label("REMOTE COMPOSE"), Self.label("REMOTE COMPOSE", size: 24), Self.label("12:45"),
+      recoloured, rightToLeft,
+    ] {
+      cache.beginPass()
+      _ = cache.typeset(string)
+    }
+
+    #expect(cache.typesetCount == 5)
   }
 
   /// Two circles on one canvas each keep their string; one left out of a whole pass is dropped.

@@ -175,6 +175,38 @@ import Testing
   }
 
   #if canImport(UIKit)
+    /// A canvas typesets its circle string once while it redraws unchanged, again when the string
+    /// changes, and drops a string a whole redraw did not draw.
+    @Test func aRedrawnCanvasTypesetsItsCircleStringOnlyWhenItChanges() throws {
+      let label = try Self.circleCommands(in: Documents.textOnCircle(text: "REMOTE COMPOSE"))
+      let clock = try Self.circleCommands(in: Documents.textOnCircle(text: "12:45"))
+      let canvas = NativeCanvasView(
+        commands: label, images: [:], fontNames: [:], offscreenTargets: NativeOffscreenTargets())
+      canvas.frame = CGRect(x: 0, y: 0, width: Self.size, height: Self.size)
+      let typesetCount = { canvas.typesetCircleStrings.typesetCount }
+
+      Self.redraw(canvas, times: 3)
+      #expect(typesetCount() == 1, "an unchanged string was typeset again")
+      canvas.update(commands: clock, images: [:], fontNames: [:])
+      Self.redraw(canvas, times: 2)
+      #expect(typesetCount() == 2)
+      canvas.update(commands: label, images: [:], fontNames: [:])
+      Self.redraw(canvas, times: 1)
+      #expect(typesetCount() == 3, "a string no redraw drew was kept")
+    }
+
+    /// Draws `canvas` into an offscreen image `times` times, as its layer would.
+    private static func redraw(_ canvas: NativeCanvasView, times: Int) {
+      let renderer = UIGraphicsImageRenderer(bounds: canvas.bounds)
+      for _ in 0..<times { _ = renderer.image { _ in canvas.draw(canvas.bounds) } }
+    }
+
+    /// The canvas commands of `document`'s `textOnCircle` draws.
+    private static func circleCommands(in document: Data) throws -> [NativeDrawCommand] {
+      try circleCommands(in: NativeSwiftDocumentSession.open(data: document))
+        .map(NativeDrawCommand.init)
+    }
+
     /// A stroked circle string keeps its colour's own alpha (0x80) in the outline as in the fill:
     /// the canvas has already put the paint alpha (0.25) on the context.
     @Test func aStrokedCircleStringAppliesThePaintAlphaOnce() throws {

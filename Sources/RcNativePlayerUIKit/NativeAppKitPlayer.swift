@@ -3588,7 +3588,7 @@ private final class NativeMacCanvasView: NSView {
   /// canvas in its tree and kept between draws.
   private let offscreenTargets: NativeOffscreenTargets
   /// The circle strings this canvas typeset, reused while they are unchanged.
-  let typesetStrings = NativeTextOnCircle.TypesetStringCache()
+  private let typesetCircleStrings = NativeTextOnCircle.TypesetStringCache()
   override var isFlipped: Bool { true }
   init(
     commands: [NativeMacDrawCommand], images: [Int: NSImage], conformanceFontName: String?,
@@ -3623,7 +3623,7 @@ private final class NativeMacCanvasView: NSView {
 
   override func draw(_ dirtyRect: NSRect) {
     guard let context = NSGraphicsContext.current?.cgContext else { return }
-    typesetStrings.beginPass()
+    typesetCircleStrings.beginPass()
     // A `DrawToBitmap` sends the commands after it to an offscreen bitmap until the next one;
     // drawing returns to this canvas at the end of the node's commands, as the CMP player's
     // draw-target scope does. The target becomes AppKit's current context, flipped as this view
@@ -3948,7 +3948,7 @@ private final class NativeMacCanvasView: NSView {
   private func drawTextOnCircle(_ command: NativeMacDrawCommand, _ context: CGContext) {
     guard let circle = NativeSwiftTextOnCircle(drawing: command), let string = textString(command)
     else { return }
-    NativeTextOnCircle.draw(typesetStrings.typeset(string), along: circle, in: context)
+    NativeTextOnCircle.draw(typesetCircleStrings.typeset(string), along: circle, in: context)
   }
 
   /// The command's string typeset in its font and colour; nil when it has no text.
