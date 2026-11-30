@@ -12,12 +12,18 @@ import Testing
   private static let kotlinTextSizing =
     "rc-player/compose/src/commonMain/kotlin/ee/schimke/composeai/rcplayer/compose/"
     + "RcTextSizing.kt"
+  private static let kotlinFontWeight =
+    "rc-player/runtime/src/commonMain/kotlin/ee/schimke/composeai/rcplayer/runtime/"
+    + "RcFontWeight.kt"
   private static let kotlinLoopBudget =
     "rc-player/runtime/src/commonMain/kotlin/ee/schimke/composeai/rcplayer/runtime/"
     + "RcLoopBudget.kt"
   private static let kotlinFloatAnimation =
     "rc-player/runtime/src/commonMain/kotlin/ee/schimke/composeai/rcplayer/runtime/"
     + "RcFloatAnimation.kt"
+  private static let kotlinStateData =
+    "rc-player/runtime/src/commonMain/kotlin/ee/schimke/composeai/rcplayer/runtime/"
+    + "RcStateData.kt"
   private static let kotlinModel =
     "rc-player/protocol/src/commonMain/kotlin/ee/schimke/composeai/rcplayer/protocol/RcModel.kt"
   /// A Kotlin number literal: digits, `_` separators and a point, with an optional `f` suffix.
@@ -62,6 +68,11 @@ import Testing
     #expect(kotlin == Double(NativeSwiftDocumentDecoder.maxOpCount))
   }
 
+  @Test func theStateDataBoundMatchesTheKotlinPlayer() throws {
+    let kotlin = try Self.kotlinConstant("MAX_STATE_DATA", in: Self.kotlinStateData)
+    #expect(kotlin == Double(NativeSwiftStateData.maxStateData))
+  }
+
   @Test func theTextSizeBoundsMatchTheKotlinPlayer() throws {
     let unset = try Self.kotlinConstant("RC_DEFAULT_TEXT_SIZE_PX", in: Self.kotlinTextSizing)
     #expect(unset == Double(NativeSwiftTextSnapshot.androidDefaultSize))
@@ -77,14 +88,14 @@ import Testing
   }
 
   @Test func theNormalWeightMatchesTheKotlinPlayer() throws {
-    let kotlin = try Self.kotlinConstant("RC_NORMAL_TEXT_WEIGHT", in: Self.kotlinTextSizing)
+    let kotlin = try Self.kotlinConstant("RC_NORMAL_TEXT_WEIGHT", in: Self.kotlinFontWeight)
     #expect(kotlin == Double(NativeSwiftTextSnapshot.normalWeight))
   }
 
   @Test func theFontWeightRangeMatchesTheKotlinPlayer() throws {
-    let lightest = try Self.kotlinConstant("RC_MIN_FONT_WEIGHT", in: Self.kotlinTextSizing)
+    let lightest = try Self.kotlinConstant("RC_MIN_FONT_WEIGHT", in: Self.kotlinFontWeight)
     #expect(lightest == Double(NativeSwiftTextSnapshot.weightRange.lowerBound))
-    let heaviest = try Self.kotlinConstant("RC_MAX_FONT_WEIGHT", in: Self.kotlinTextSizing)
+    let heaviest = try Self.kotlinConstant("RC_MAX_FONT_WEIGHT", in: Self.kotlinFontWeight)
     #expect(heaviest == Double(NativeSwiftTextSnapshot.weightRange.upperBound))
   }
 

@@ -19,6 +19,10 @@ import Testing
   static let longest = Limits.longestDocumentTextBytes
   static let placementWork = Limits.hostStringPlacementWork
 
+  /// A display's refresh rate, and a quarter of its frame: the most the text budget may take.
+  static let displayFramesPerSecond = 60
+  static let textBudgetTimePerFrame = Duration.seconds(1) / displayFramesPerSecond / 4
+
   /// The places a host string shown by more of them than this exceeds the default frame work.
   static let placesPastTheFrameWork = Limits.default.maximumFrameWork / placementWork + 1
 
@@ -125,6 +129,42 @@ import Testing
     }
   }
 
+  /// Finding a host string at a place reads its storage, not its contents: a frame showing a
+  /// non-ASCII megabyte at every place the work allows stays far under one 60 Hz frame (hashing it
+  /// at each place, as the budget once did, took 4.5 to 10 s).
+  @Test func findingAHostStringAtAPlaceDoesNotReadItsContents() throws {
+    let hostString = NativeHostStrings.megabyte(of: "\u{E9}")
+    let mostPlaces = Self.placesPastTheFrameWork - 1
+    var budget = NativeFrameBudget(hostStrings: [hostString])
+
+    let elapsed = try ContinuousClock().measure {
+      for _ in 0..<mostPlaces { try budget.recordStrings([hostString], limits: .default) }
+    }
+
+    #expect(budget.textBytes == Self.longest)
+    #expect(elapsed < Self.textBudgetTimePerFrame, "\(elapsed)")
+  }
+
+  /// A frame lists the host's strings without reading them (hashing a non-ASCII megabyte into a
+  /// set, as the snapshot once did, took about 10 ms a frame).
+  @Test func aFrameListsTheHostsStringsWithoutReadingThem() throws {
+    let session = try NativeSwiftDocumentSession.open(data: Documents.hostStringTexts(count: 1))
+    let hostString = NativeHostStrings.megabyte(of: "\u{E9}")
+    let frames = 10
+    #expect(session.setString(hostString, for: Documents.hostStringName))
+
+    let elapsed = try ContinuousClock().measure {
+      for frame in 0..<frames {
+        // A new measured size each frame, as a relayout reports, so no frame is a cached one.
+        let measured = NativeSwiftMeasuredSize(width: Float(frame), height: 1)
+        _ = try session.snapshot(
+          timeSeconds: 0, measuredComponents: [Documents.firstTextComponentID: measured])
+      }
+    }
+
+    #expect(elapsed < Self.textBudgetTimePerFrame * frames, "\(elapsed)")
+  }
+
   #if canImport(AppKit) && !canImport(UIKit)
     @Test func manyTextsShowingAMegabyteHostStringFailTheAppKitFrame() throws {
       let document = Documents.hostStringTexts(count: Self.placesPastTheFrameWork)
@@ -147,6 +187,30 @@ import Testing
     #expect(throws: RemoteComposeNativeLimitError.self) { try Self.evaluateFrame(of: session) }
   }
 
+  /// A chart's 20-byte label, drawn more times than the frame's work holds at one command plus
+  /// the label's bytes per draw: AndroidX and the Kotlin player draw it every time.
+  static let chartLabel = String(repeating: "l", count: 20)
+  static let drawsPastAPerDrawCharge =
+    Limits.default.maximumFrameWork / (1 + chartLabel.utf8.count) + 1
+
+  @Test func aCanvasDrawingADocumentLabelThousandsOfTimesRenders() throws {
+    let document = Documents.documentLabelCanvasDraws(
+      Self.chartLabel, count: Self.drawsPastAPerDrawCharge)
+    let session = try NativeSwiftDocumentSession.open(data: document)
+
+    #expect(throws: Never.self) { try Self.evaluateFrame(of: session) }
+  }
+
+  @Test func aDocumentStringACanvasDrawsCountsItsBytesOncePerFrame() throws {
+    let draws = 3
+    var budget = NativeFrameBudget()
+
+    for _ in 0..<draws { try budget.recordCanvasText(Self.chartLabel, limits: .default) }
+
+    #expect(budget.textBytes == Self.chartLabel.utf8.count)
+    #expect(budget.work == Self.chartLabel.utf8.count)
+  }
+
   /// The corpus's headphone card shows its title and detail in several places; a megabyte in
   /// either or both renders, as on Kotlin.
   @Test(arguments: [["USER:title"], ["USER:detail"], ["USER:title", "USER:detail"]])
@@ -154,7 +218,7 @@ import Testing
     let card = Self.repositoryRoot.appendingPathComponent(
       "rc-player/edit/src/jvmTest/fixtures/cadence-headphone-fixed.rc")
     let session = try NativeSwiftDocumentSession.open(data: try Data(contentsOf: card))
-    let fillers: [String: Character] = ["USER:title": "t", "USER:detail": "d"]
+    let fillers: [String: String] = ["USER:title": "t", "USER:detail": "d"]
 
     for name in hostNames {
       let filler = try #require(fillers[name])
@@ -182,7 +246,7 @@ import Testing
     }
 
     let snapshot = try session.snapshot(timeSeconds: 0)
-    #expect(snapshot.hostStrings == Set(hostStrings.values))
+    #expect(Set(snapshot.hostStrings) == Set(hostStrings.values))
     #if canImport(AppKit) && !canImport(UIKit)
       #expect(throws: Never.self) { try Self.evaluateFrame(of: session) }
     #endif

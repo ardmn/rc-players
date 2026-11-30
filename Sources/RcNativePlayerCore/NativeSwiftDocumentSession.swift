@@ -19,6 +19,9 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   /// Every float as the last resolution left it, expressions' outputs included: AndroidX's
   /// `mFloatMap` after a paint, which `overrideFloat` compares a host's value against.
   private var heldFloats: [Int: Float] = [:]
+  /// AndroidX's `mFloatMap` at each float `DataMapLookup`'s output, for `overrideFloat`: what the
+  /// lookup last loaded while not overridden, else the host's last write.
+  private var dataMapLookupFloats: [Int: Float] = [:]
   /// The longs a host has set by name, over the document's `LongConstant`s.
   private var longOverrides: [Int: Int64] = [:]
   /// The float arrays a host has set by name, over the lists the document keeps at those ids.
@@ -241,6 +244,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     floats = other.floats
     floatOverrides = other.floatOverrides
     heldFloats = other.heldFloats
+    dataMapLookupFloats = other.dataMapLookupFloats
     longOverrides = other.longOverrides
     floatArrayOverrides = other.floatArrayOverrides
     colors = other.colors
@@ -356,7 +360,8 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   /// - Parameter measuredComponents: what the host laid each bound component out at, once it knows.
   ///   A component named here resolves its width and height bindings from the measurement; one that
   ///   is absent falls back to this core's own estimate, which is what every caller got before this
-  ///   parameter existed. Pass nothing on the first pass -- there is nothing to measure yet.
+  ///   parameter existed. Pass nothing on the first pass -- there is nothing to measure yet. A
+  ///   measurement's `scroll` is loaded into the session and stays, as a layout's values do.
   /// - Parameter wallClock: the host's absolute time, for a document that reads a calendar or
   ///   time-of-day variable. Omitted, those variables are left unset and the elapsed clock is the
   ///   only one a document can animate off.
@@ -366,6 +371,9 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   ) throws -> NativeSwiftDocumentSnapshot {
     stateLock.lock()
     defer { stateLock.unlock() }
+    if loadLayoutFloats(scrollExtentWrites { measuredComponents[$0]?.scroll }) {
+      staticSnapshotCache = nil
+    }
     if canReuseStaticSnapshot(timeSeconds: timeSeconds, wallClock: wallClock),
       let cached = staticSnapshotCache, cached.measuredComponents == measuredComponents
     {
@@ -399,21 +407,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     // Data-map lookup is an operation, not a decode-time constant. Its key can be created by a
     // preceding TextFromFloat/TextLookup/TextMerge, so resolve it only after those text producers
     // have run for this frame.
-    for lookup in document.dataMapLookups {
-      guard let key = texts[lookup.keyTextID], let entry = document.dataMaps[lookup.mapID]?[key]
-      else { continue }
-      switch entry.type {
-      case NativeSwiftDataMapType.string:
-        if let value = texts[entry.valueID] { texts[lookup.outputID] = value }
-      case NativeSwiftDataMapType.int, NativeSwiftDataMapType.long, NativeSwiftDataMapType.boolean:
-        storeInteger(lookup.outputID, dataMapInteger(type: entry.type, valueID: entry.valueID))
-      case NativeSwiftDataMapType.float:
-        values[lookup.outputID] = values[entry.valueID] ?? floats[entry.valueID] ?? 0
-      default:
-        throw NativeSwiftCoreError.malformed(
-          offset: lookup.offset, reason: "Unknown data-map type")
-      }
-    }
+    try loadDataMapLookups(into: &values)
     let resolvedColors = resolveColors(values: values)
     if lastFrameEffectsTime != timeSeconds, !document.frameEffects.isEmpty {
       lastFrameEffectsTime = timeSeconds
@@ -450,6 +444,8 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
         },
       needsWallClockRefresh: document.needsWallClockRefresh || measuresFromNowForAMissingArgument,
       boundComponents: document.boundComponentIDs,
+      sizeBoundComponents: document.sizeBoundComponentIDs,
+      measuredScrolls: document.measuredScrollIDs,
       animationSpecs: document.animationSpecs,
       accessibilityRecords: document.accessibilityRecords.map {
         NativeSwiftAccessibilitySnapshot(
@@ -470,7 +466,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
       conformancePathIDs: document.pathIDs, conformancePathTweenIDs: document.pathTweenIDs,
       conformanceShaderUniformNames: document.shaderUniformNames,
       conformanceConditionalTraces: document.conditionalTraces,
-      hostStrings: Set(hostTextIDs.compactMap { texts[$0] }))
+      hostStrings: hostTextIDs.compactMap { texts[$0] })
     if canReuseStaticSnapshot(timeSeconds: timeSeconds, wallClock: wallClock) {
       staticSnapshotCache = StaticSnapshotCache(
         measuredComponents: measuredComponents, snapshot: snapshot)
@@ -773,21 +769,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
       values = try resolvedFloats(timeSeconds: timeSeconds, wallClock: wallClock)
     }
     resolveTextOperations(values: values)
-    for lookup in document.dataMapLookups {
-      guard let key = texts[lookup.keyTextID], let entry = document.dataMaps[lookup.mapID]?[key]
-      else { continue }
-      switch entry.type {
-      case NativeSwiftDataMapType.string:
-        if let value = texts[entry.valueID] { texts[lookup.outputID] = value }
-      case NativeSwiftDataMapType.int, NativeSwiftDataMapType.long, NativeSwiftDataMapType.boolean:
-        storeInteger(lookup.outputID, dataMapInteger(type: entry.type, valueID: entry.valueID))
-      case NativeSwiftDataMapType.float:
-        values[lookup.outputID] = values[entry.valueID] ?? floats[entry.valueID] ?? 0
-      default:
-        throw NativeSwiftCoreError.malformed(
-          offset: lookup.offset, reason: "Unknown data-map type")
-      }
-    }
+    try loadDataMapLookups(into: &values)
     // Text operations and lookups update retained state, so a previously cached static frame is
     // no longer a valid result for a later snapshot.
     staticSnapshotCache = nil
@@ -916,7 +898,8 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   /// Writes `value` into the named variable the document declares as exactly `name` — no
   /// `USER:` resolution, so a value read by ``writtenNamedValues()`` lands in the variable it came
   /// from even where the document declares both `foo` and `USER:foo`. The value must fit the
-  /// variable as a host write must; returns whether it was written.
+  /// variable's type; unlike a host write it is kept at any id, since this session's own value is
+  /// not a host override. Returns whether it was written.
   @_spi(RemoteComposeController)
   @discardableResult
   public func restoreNamedValue(_ value: NativeSwiftNamedValue, forDeclaredName name: String)
@@ -928,6 +911,14 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     return write(value, to: variable)
   }
 
+  /// `value` in native UTF-8 storage, so the frame budget reads its length and finds it in O(1)
+  /// (`NativeOnceChargedStrings`); a bridged `NSString` is copied once here instead.
+  private static func nativeHostString(_ value: String) -> String {
+    var native = value
+    native.makeContiguousUTF8()
+    return native
+  }
+
   /// Writes a host's or a carried value into `variable`, once the declarations accept it.
   private func write(_ value: NativeSwiftNamedValue, to variable: ParsedNamedVariable) -> Bool {
     guard NativeSwiftNamedVariableDeclarations.accepts(value, by: variable) else { return false }
@@ -936,7 +927,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     case .float(let value):
       overrideFloat(id, value)
     case .text(let value):
-      texts[id] = value
+      texts[id] = Self.nativeHostString(value)
       writtenIntegerAndTextIDs.insert(id)
       hostTextIDs.insert(id)
     case .color(let argb):
@@ -1014,12 +1005,15 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   /// action's earlier write to the variable is discarded with the override.
   ///
   /// Returns whether `name` is a variable a host can write; a name the document does not declare
-  /// (or declares as an image) is ignored, and clearing twice changes nothing.
+  /// (or declares as an image) is ignored, as is one at an id `NativeSwiftStateData` refuses a
+  /// host, and clearing twice changes nothing.
   @discardableResult
   public func clearNamedValue(_ name: String) -> Bool {
     stateLock.lock()
     defer { stateLock.unlock() }
-    guard let variable = namedVariable(for: name) else { return false }
+    guard let variable = namedVariable(for: name),
+      NativeSwiftStateData.keepsHostOverride(of: variable)
+    else { return false }
     let id = variable.id
     switch variable.type {
     case NativeSwiftNamedVariableType.float, NativeSwiftNamedVariableType.int:
@@ -1049,11 +1043,14 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     return true
   }
 
-  /// A host write by the name a host addresses it with; see `namedVariable(for:)`.
+  /// A host write by the name a host addresses it with; see `namedVariable(for:)`. Dropped at an
+  /// id `NativeSwiftStateData` refuses a host.
   private func set(_ value: NativeSwiftNamedValue, for name: String) -> Bool {
     stateLock.lock()
     defer { stateLock.unlock() }
-    guard let variable = namedVariable(for: name) else { return false }
+    guard let variable = namedVariable(for: name),
+      NativeSwiftStateData.keepsHostOverride(of: variable)
+    else { return false }
     return write(value, to: variable)
   }
 
@@ -1066,7 +1063,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
         $0.type == propertyID && $0.dataType == NativeSwiftCustomPropertyType.textReturn
       })
     else { return false }
-    texts[property.valueBits] = value
+    texts[property.valueBits] = Self.nativeHostString(value)
     writtenIntegerAndTextIDs.insert(property.valueBits)
     hostTextIDs.insert(property.valueBits)
     staticSnapshotCache = nil
@@ -1329,6 +1326,9 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
       scrollMaximum: node.scrollMaximumWord.map {
         NativeSwiftFloatExpression.resolve($0, values: values)
       } ?? 0,
+      scrollMaxID: node.scrollMaxID,
+      scrollNotchMaxID: node.scrollNotchMaxID,
+      scrollHasTouchExpression: node.scrollHasTouchExpression,
       // A NaN, zero or negative velocity holds the content still rather than failing the frame
       // (`NativeSwiftMarqueeSnapshot.offset`, Kotlin's `androidXMarqueeOffset`).
       marquee: node.marqueeVelocityWord.map {
@@ -1493,6 +1493,36 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     return settings
   }
 
+  /// The variables a layout's scroll measurements change: `NativeSwiftScrollExtents.writes`.
+  private func scrollExtentWrites(
+    _ measurement: (_ componentID: Int) -> NativeSwiftScrollMeasurement?
+  ) -> [Int: Float] {
+    NativeSwiftScrollExtents.writes(
+      of: document.scrollsWithExtents, measurement: measurement, currentFloats: floats,
+      overrides: floatOverrides)
+  }
+
+  /// A layout's `updateFloat` of each variable: both numeric views, not a host write, so a host
+  /// override still wins. Returns whether anything was loaded.
+  private func loadLayoutFloats(_ valuesByVariable: [Int: Float]) -> Bool {
+    for (variableID, value) in valuesByVariable {
+      floats[variableID] = value
+      integers[variableID] = nativeSwiftIntegerView(value)
+    }
+    return !valuesByVariable.isEmpty
+  }
+
+  /// Loads what a host's layout measured of its scrolls, for a host that refines frames on a copy
+  /// of this session. Returns whether a value changed.
+  @discardableResult
+  public func publishScrollLayout(_ measured: [Int: NativeSwiftScrollMeasurement]) -> Bool {
+    stateLock.lock()
+    defer { stateLock.unlock() }
+    guard loadLayoutFloats(scrollExtentWrites { measured[$0] }) else { return false }
+    staticSnapshotCache = nil
+    return true
+  }
+
   /// A float write: the float view, and the integer view under the same id, truncated toward zero
   /// and clamped to 32 bits — `RcPlayerState.storeFloat`, as AndroidX
   /// `RemoteComposeState.updateFloat` / `overrideFloat` publish both. Integer expressions, a state
@@ -1512,8 +1542,12 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   private func overrideFloat(_ id: Int, _ value: Float) {
     let isComputed =
       floatOverrides[id] == nil && (computedFloatIDs.contains(id) || floats[id] == nil)
-    let leavesComputedValue = isComputed && value == heldFloats[id]
-    if !leavesComputedValue { storeFloat(id, value) }
+    let leavesComputedValue = isComputed && value == (dataMapLookupFloats[id] ?? heldFloats[id])
+    guard !leavesComputedValue else { return }
+
+    storeFloat(id, value)
+    // AndroidX's `overrideFloat` puts the host's value in `mFloatMap`, where it stays after a clear.
+    if dataMapLookupFloats[id] != nil { dataMapLookupFloats[id] = value }
   }
 
   /// An integer write — `RcPlayerState.setInteger`, as AndroidX `RemoteComposeState.updateInteger`:
@@ -1960,6 +1994,31 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     }
     heldFloats = result
     return result
+  }
+
+  /// Floats load into `values` and `dataMapLookupFloats` (DataMapLookup.java:142). `heldFloats`
+  /// shares `values`' storage, so it is emptied first and a lookup does not copy every float.
+  private func loadDataMapLookups(into values: inout [Int: Float]) throws {
+    heldFloats = [:]
+    defer { heldFloats = values }
+    for lookup in document.dataMapLookups {
+      guard let key = texts[lookup.keyTextID], let entry = document.dataMaps[lookup.mapID]?[key]
+      else { continue }
+      switch entry.type {
+      case NativeSwiftDataMapType.string:
+        if let mappedText = texts[entry.valueID] { texts[lookup.outputID] = mappedText }
+      case NativeSwiftDataMapType.int, NativeSwiftDataMapType.long, NativeSwiftDataMapType.boolean:
+        storeInteger(lookup.outputID, dataMapInteger(type: entry.type, valueID: entry.valueID))
+      case NativeSwiftDataMapType.float:
+        let loaded = values[entry.valueID] ?? floats[entry.valueID] ?? 0
+        values[lookup.outputID] = loaded
+        // `updateFloat` leaves an overridden id alone (RemoteComposeState.java:294-306).
+        if floatOverrides[lookup.outputID] == nil { dataMapLookupFloats[lookup.outputID] = loaded }
+      default:
+        throw NativeSwiftCoreError.malformed(
+          offset: lookup.offset, reason: "Unknown data-map type")
+      }
+    }
   }
 
   private func resolvedMatrix(_ id: Int, values: [Int: Float]) -> [Float]? {

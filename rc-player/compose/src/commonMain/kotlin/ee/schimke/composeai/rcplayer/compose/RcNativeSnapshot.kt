@@ -70,6 +70,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcWidthInModifier
 import ee.schimke.composeai.rcplayer.protocol.RcWidthModifier
 import ee.schimke.composeai.rcplayer.protocol.RcZIndexModifier
 import ee.schimke.composeai.rcplayer.protocol.referencesMovingSystemVariable
+import ee.schimke.composeai.rcplayer.runtime.RC_NORMAL_TEXT_WEIGHT
 import ee.schimke.composeai.rcplayer.runtime.RcClickActionBlock
 import ee.schimke.composeai.rcplayer.runtime.RcClickActionType
 import ee.schimke.composeai.rcplayer.runtime.RcComponentGeometry
@@ -82,7 +83,8 @@ import ee.schimke.composeai.rcplayer.runtime.RcNamedValue
 import ee.schimke.composeai.rcplayer.runtime.RcPlayerEffect
 import ee.schimke.composeai.rcplayer.runtime.RcPlayerEvent
 import ee.schimke.composeai.rcplayer.runtime.RcPlayerState
-import ee.schimke.composeai.rcplayer.runtime.fitsWireType
+import ee.schimke.composeai.rcplayer.runtime.RcStateData
+import ee.schimke.composeai.rcplayer.runtime.RcTimeSource
 
 /**
  * Static, renderer-neutral snapshot used by the experimental native Apple player.
@@ -366,8 +368,16 @@ public data class RcNativeSessionUpdate(
 
 /** Retained native render session. Decode/link state survives immutable frame snapshots. */
 public class RcNativeSnapshotSession
-@Throws(IllegalArgumentException::class)
-public constructor(bytes: ByteArray) {
+internal constructor(
+  bytes: ByteArray,
+  /**
+   * The wall clock the document's time variables read; the public constructor uses the system's.
+   */
+  timeSource: RcTimeSource,
+) {
+  @Throws(IllegalArgumentException::class)
+  public constructor(bytes: ByteArray) : this(bytes = bytes, timeSource = RcTimeSource.System)
+
   private val document: RcDocument = RcDocumentCodec.decode(bytes)
   private val linked: RcLinkedDocument = RcDocumentLinker.link(document)
   private val pendingEvents = mutableListOf<RcPlayerEvent>()
@@ -382,6 +392,7 @@ public constructor(bytes: ByteArray) {
       document,
       eventSink = pendingEvents::add,
       effectSink = ::recordEffect,
+      timeSource = timeSource,
     )
   private val clickActions: Map<Int, List<RcClickActionBlock>> = nativeClickActions(linked)
   private val customComponents: Map<Int, RcCustomLayout> =
@@ -491,12 +502,12 @@ public constructor(bytes: ByteArray) {
     pendingEvents.clear()
     beginScheduledWork()
     val qualifiedName = if (':' in name) name else "${RcNamedVariable.USER_DOMAIN}:$name"
-    val variableOfValueType =
-      state.namedVariable(qualifiedName)?.takeIf { value.fitsWireType(it.type) }
-    return if (variableOfValueType != null) {
+    val acceptingVariable =
+      state.namedVariable(qualifiedName)?.takeIf { RcStateData.acceptsHostValue(it, value) }
+    return if (acceptingVariable != null) {
       updateOrRollBack(
         name = qualifiedName,
-        variableId = variableOfValueType.id,
+        variableId = acceptingVariable.id,
         timeSeconds = timeSeconds,
       ) {
         state.setNamedValue(hostName = qualifiedName, value = value)
@@ -1380,50 +1391,51 @@ public object RcNativeSnapshotBridge {
         val fontStyle = intProperty(RcTextStylePropertyIds.P_FONT_STYLE, 0)
         val fontFamilyId = intProperty(RcTextStylePropertyIds.P_FONT_FAMILY, -1)
         val familyName = state.text(fontFamilyId)
-        val alignment = intProperty(RcTextStylePropertyIds.P_TEXT_ALIGN, RcTextLayout.ALIGN_LEFT)
+        val alignment =
+          RcTextLayout.alignmentOf(
+            intProperty(RcTextStylePropertyIds.P_TEXT_ALIGN, RcTextLayout.ALIGN_LEFT),
+          )
         val overflow = intProperty(RcTextStylePropertyIds.P_OVERFLOW, RcTextLayout.OVERFLOW_CLIP)
         val maxLines = intProperty(RcTextStylePropertyIds.P_MAX_LINES, Int.MAX_VALUE)
-        val letterSpacing = floatProperty(RcTextStylePropertyIds.P_LETTER_SPACING, 0f)
-        val lineHeightAdd = floatProperty(RcTextStylePropertyIds.P_LINE_HEIGHT_ADD, 0f)
+        // A non-finite spacing reads as unset, as the Compose renderer and AndroidX's embedded
+        // player read it (androidx-main `300a543b2`).
+        val letterSpacing = floatProperty(RcTextStylePropertyIds.P_LETTER_SPACING, 0f).finiteOr(0f)
+        val lineHeightAdd = floatProperty(RcTextStylePropertyIds.P_LINE_HEIGHT_ADD, 0f).finiteOr(0f)
         val lineHeightMultiplier =
-          floatProperty(RcTextStylePropertyIds.P_LINE_HEIGHT_MULTIPLIER, 1f)
+          floatProperty(RcTextStylePropertyIds.P_LINE_HEIGHT_MULTIPLIER, 1f).finiteOr(1f)
         require(alignment in 1..6) { "CoreText alignment $alignment is invalid" }
         require(overflow in 1..5) { "CoreText overflow $overflow is invalid" }
         require(maxLines >= 1) { "CoreText maxLines must be positive" }
         require(fontStyle and 3 == fontStyle) { "CoreText font style $fontStyle is invalid" }
-        // Android lays out no line for a non-finite spacing; a negative multiplier is 0 in UIKit.
-        val spacingIsDrawable =
-          letterSpacing.isFinite() && lineHeightAdd.isFinite() && lineHeightMultiplier.isFinite()
-        if (spacingIsDrawable) {
-          commands +=
-            NativePaint(
-                color = if (colorId == -1) literalColor else state.color(colorId),
-                textSize = size,
-              )
-              .command(
-                RcNativeDrawCommand.TEXT,
-                values = listOf(0f, size, -1f, -1f),
-                text = state.text(operation.textId).orEmpty(),
-                textWeight = weight,
-                textStyle =
-                  RcNativeTextStyle(
-                    fontStyle = fontStyle,
-                    fontFamilyId = fontFamilyId,
-                    fontFamilyName = familyName,
-                    alignment = alignment,
-                    overflow = overflow,
-                    maxLines = maxLines,
-                    letterSpacing = letterSpacing,
-                    lineHeightAdd = lineHeightAdd,
-                    lineHeightMultiplier = lineHeightMultiplier.coerceAtLeast(0f),
-                    breakStrategy = intProperty(RcTextStylePropertyIds.P_BREAK_STRATEGY, 0),
-                    hyphenation = intProperty(RcTextStylePropertyIds.P_HYPHENATION_FREQUENCY, 0),
-                    justified = intProperty(RcTextStylePropertyIds.P_JUSTIFICATION_MODE, 0) == 1,
-                    underline = booleanProperty(RcTextStylePropertyIds.P_UNDERLINE),
-                    strikeThrough = booleanProperty(RcTextStylePropertyIds.P_STRIKETHROUGH),
-                  ),
-              )
-        }
+        // A negative multiplier is 0, as UIKit reads it.
+        commands +=
+          NativePaint(
+              color = if (colorId == -1) literalColor else state.color(colorId),
+              textSize = size,
+            )
+            .command(
+              RcNativeDrawCommand.TEXT,
+              values = listOf(0f, size, -1f, -1f),
+              text = state.text(operation.textId).orEmpty(),
+              textWeight = weight,
+              textStyle =
+                RcNativeTextStyle(
+                  fontStyle = fontStyle,
+                  fontFamilyId = fontFamilyId,
+                  fontFamilyName = familyName,
+                  alignment = alignment,
+                  overflow = overflow,
+                  maxLines = maxLines,
+                  letterSpacing = letterSpacing,
+                  lineHeightAdd = lineHeightAdd,
+                  lineHeightMultiplier = lineHeightMultiplier.coerceAtLeast(0f),
+                  breakStrategy = intProperty(RcTextStylePropertyIds.P_BREAK_STRATEGY, 0),
+                  hyphenation = intProperty(RcTextStylePropertyIds.P_HYPHENATION_FREQUENCY, 0),
+                  justified = intProperty(RcTextStylePropertyIds.P_JUSTIFICATION_MODE, 0) == 1,
+                  underline = booleanProperty(RcTextStylePropertyIds.P_UNDERLINE),
+                  strikeThrough = booleanProperty(RcTextStylePropertyIds.P_STRIKETHROUGH),
+                ),
+            )
         if (booleanProperty(RcTextStylePropertyIds.P_AUTOSIZE)) {
           diagnostics.unsupportedLimitation(
             operation,

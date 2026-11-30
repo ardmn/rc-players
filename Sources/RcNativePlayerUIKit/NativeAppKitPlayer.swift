@@ -2027,11 +2027,14 @@ private final class NativeMacDocumentView: NSView {
   override func layout() {
     super.layout()
     component.frame = bounds
+    // A scroll's extents exist only once its children are arranged in this pass.
+    if !snapshot.measuredScrolls.isEmpty { component.layoutSubtreeIfNeeded() }
     refineBoundGeometry()
   }
 
-  /// Re-resolves bindings that reference a component's measured size after AppKit has assigned
-  /// real frames. This mirrors the UIKit host's two-pass layout without retaining a second session.
+  /// Re-resolves bindings that reference a component's measured size, and loads measured scroll
+  /// extents, after AppKit has assigned real frames: the UIKit host's two-pass layout, without a
+  /// second session.
   private func refineBoundGeometry() {
     guard !isRefiningBoundGeometry, !snapshot.boundComponents.isEmpty else { return }
     var measured: [Int: NativeSwiftMeasuredSize] = [:]
@@ -2650,7 +2653,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   private(set) var componentChildren: [NativeMacComponentView]
   private var inputView: NativeMacInputView?
   private let canvas: NativeMacCanvasView?
-  private let labels: [NSTextField]
+  private let labels: [NativeMacTextLabel]
   private let imageViews: [NSImageView]
   /// This component's VoiceOver identity, when the node has semantics of its own. It is not a
   /// view: the document view publishes it, and this view only supplies its frame and activation.
@@ -2670,6 +2673,18 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   let layoutCache = NativeLayoutSizeCache()
 
   override var isFlipped: Bool { true }
+
+  /// Lays the document out again after this view's own content changed size by itself (a long
+  /// text's exact height arriving): every ancestor's cached measurement may hold the old size.
+  private func contentSizeChanged() {
+    var view: NSView? = self
+    while let current = view {
+      (current as? NativeMacComponentView)?.layoutCache.removeAll()
+      current.needsLayout = true
+      if current is NativeMacDocumentView { return }
+      view = current.superview
+    }
+  }
 
   init(
     node: NativeMacNode,
@@ -2716,6 +2731,9 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     }
     if let canvas { addSubview(canvas) }
     labels.forEach(addSubview)
+    for label in labels {
+      label.onTextSizeSettled = { [weak self] in self?.contentSizeChanged() }
+    }
     imageViews.forEach(addSubview)
     componentChildren.forEach(addSubview)
     installGestureRecognizers()
@@ -2770,8 +2788,9 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     inputView?.update(next.custom)
     canvas?.update(commands: Self.canvasCommands(for: next))
     for (label, text) in zip(labels, Self.labelTexts(for: next)) {
-      Self.configure(
-        label, text: text, fontNames: fontNames, conformanceFontName: conformanceFontName)
+      label.configure(
+        text, fontNames: fontNames, conformanceFontName: conformanceFontName,
+        textColor: Self.color(Int32(bitPattern: text.colorARGB)))
     }
     for (view, item) in zip(imageViews, Self.imageItems(for: next, images: images)) {
       Self.configure(view, image: item.image, draw: item.draw, alpha: item.alpha)
@@ -2861,55 +2880,10 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     label.attributedStringValue.size().width.rounded(.up)
   }
 
-  /// The horizontal padding an `NSTextField` label's cell draws its text inside, on each side. A
-  /// label asked to fit `core_text_simple`'s 228-point line answered 232.
-  private static let labelInset: CGFloat = 2
-
   /// The height of one line of the label's font, as TextKit sets it.
   private static func lineHeight(of label: NSTextField) -> CGFloat {
     guard let font = label.font else { return label.intrinsicContentSize.height }
     return NSLayoutManager().defaultLineHeight(for: font).rounded(.up)
-  }
-
-  /// The size a `CoreText` component's text takes within `maxWidth`, laid out by TextKit as the
-  /// UIKit renderer measures it: no line-fragment padding, the policy's line count, and a
-  /// truncating last line under an ellipsis. The field's own fitting size is not used — it adds
-  /// its cell padding (`core_text_simple`'s 228-point line answered 232) — and a truncating
-  /// line-break mode there makes it one line, where TextKit truncates only the last it keeps.
-  /// Line breaking is TextKit's own: where it wraps differently from Android, that is an accepted
-  /// difference, not something this host imitates.
-  private static func measuredText(
-    _ label: NSTextField, text: NativeSwiftTextSnapshot, maxWidth: CGFloat
-  ) -> CGSize {
-    guard let font = label.font else { return .zero }
-    let size = textLayoutSize(
-      text, font: font, maxWidth: maxWidth,
-      maximumLines: NativeTextPolicy.numberOfLines(
-        overflow: text.overflow, maximum: text.maximumLines))
-    return CGSize(width: size.width.rounded(.up), height: size.height.rounded(.up))
-  }
-
-  /// The block TextKit lays `text` out in at `font`, within `maxWidth` and at most `maximumLines`
-  /// lines (0 for no cap).
-  private static func textLayoutSize(
-    _ text: NativeSwiftTextSnapshot, font: NSFont, maxWidth: CGFloat, maximumLines: Int
-  ) -> CGSize {
-    guard maxWidth > 0 else { return .zero }
-    let storage = NSTextStorage(string: text.value, attributes: [.font: font])
-    let manager = NSLayoutManager()
-    let container = NSTextContainer(
-      size: CGSize(width: maxWidth, height: .greatestFiniteMagnitude))
-    container.lineFragmentPadding = 0
-    container.maximumNumberOfLines = maximumLines
-    container.lineBreakMode = lineBreakMode(overflow: text.overflow, maximumLines: 1)
-    if maximumLines != 1, NativeTextPolicy.lineBreak(overflow: text.overflow) == .clip {
-      container.lineBreakMode = .byWordWrapping
-    }
-    manager.addTextContainer(container)
-    storage.addLayoutManager(manager)
-    manager.ensureLayout(for: container)
-    let used = manager.usedRect(for: container)
-    return CGSize(width: min(used.width, maxWidth), height: used.height)
   }
 
   /// `font` at another point size, the rest of its description kept.
@@ -2925,15 +2899,17 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   /// rounded: a half-point font lays out a half-point block, as `core_text_autosize_height_driven`
   /// records (23.5 in a 24-point box).
   private static func autosizedText(
-    _ label: NSTextField, text: NativeSwiftTextSnapshot, autosize: NativeSwiftTextAutosize,
-    available: CGSize
+    _ label: NativeMacTextLabel, text: NativeSwiftTextSnapshot,
+    autosize: NativeSwiftTextAutosize, available: CGSize
   ) -> MacAutosizedText? {
     guard let font = label.font else { return nil }
     let lineCap = text.maximumLines == Int.max ? 0 : text.maximumLines
     func block(_ size: Float) -> CGSize {
-      textLayoutSize(
-        text, font: resized(font, to: CGFloat(size)), maxWidth: available.width,
-        maximumLines: lineCap)
+      NativeMacTextLabel.textLayoutSize(
+        text, utf16: label.wholeUTF16, font: resized(font, to: CGFloat(size)), maxWidth: available.width,
+        maxHeight: available.height, maximumLines: lineCap,
+        longTextLength: label.longTextLength
+      ).size
     }
     let fontSize = autosize.fontSize { block($0).height < available.height }
     return MacAutosizedText(fontSize: CGFloat(fontSize), size: block(fontSize))
@@ -3013,7 +2989,8 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     let measurable = bounds.size == .zero ? inherited : bounds.size
     if wanted.contains(node.componentID), let measurable {
       result[node.componentID] = NativeSwiftMeasuredSize(
-        width: Float(measurable.width), height: Float(measurable.height))
+        width: Float(measurable.width), height: Float(measurable.height),
+        scroll: scrollMeasurement)
     }
     for child in componentChildren {
       child.collectMeasuredSizes(of: wanted, into: &result, inherited: measurable)
@@ -3243,20 +3220,11 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     guard let positionID = node.scrollPositionID, let direction = node.scrollDirection else {
       return nil
     }
-    // The modifier's maximum is an output slot the reference player fills from measurement; a fresh
-    // document therefore resolves it to zero. Derive the same travel from the laid-out content so a
-    // first drag can move, while still respecting a non-zero maximum the document already holds.
-    let contentEnd = flattenedLayoutItems.reduce(CGFloat.zero) { result, child in
-      let frame = child.convert(child.bounds, to: self)
-      return max(result, direction == .horizontal ? frame.maxX : frame.maxY)
-    }
-    // `contentEnd` and the trailing edge are in this component's coordinates. Subtracting only the
-    // content size would count leading padding as overflow and let exactly-fitting content scroll.
-    let viewportEnd = direction == .horizontal ? contentRect.maxX : contentRect.maxY
-    let measuredMaximum = Float(max(contentEnd - viewportEnd, 0))
+    // This layout's own measurement lets a drag move before the maximum is published, or when
+    // nothing reads it; a larger value the document holds still wins.
     return NativeMacScrollTarget(
       positionID: positionID, direction: direction, offset: node.scrollOffset,
-      maximum: max(node.scrollMaximum, measuredMaximum))
+      maximum: max(node.scrollMaximum, scrollMeasurement?.maximumOffset ?? 0))
   }
 
   override func layout() {
@@ -3291,12 +3259,15 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
       for label in labels {
         // The field draws its text inset by its cell's padding, so it is widened by that much
         // either side and the glyphs start where the measured box does.
-        let inset = Self.labelInset
-        let height = min(
-          node.text.map { Self.measuredText(label, text: $0, maxWidth: content.width).height }
-            ?? label.intrinsicContentSize.height,
-          content.height)
+        let inset = NativeMacTextLabel.cellInset
         if let marquee = node.marquee {
+          let height = min(
+            node.text.map {
+              label.measured($0, maxWidth: content.width, maxHeight: content.height).height
+            } ?? label.intrinsicContentSize.height,
+            content.height)
+          // A marquee slides its whole line through the box, so it shows all of it.
+          label.show(length: .max)
           // A marquee measures its content unbounded along x and slides it under the component's
           // clip, by the distance the content and its spacing overrun the box
           // (`applyAndroidXMarquee`). AppKit points are the document's dp, so density is 1.
@@ -3313,9 +3284,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
             width: max(content.width, natural) + inset * 2, height: height)
         } else {
           setMarquee(offset: 0, moves: false)
-          label.frame = NSRect(
-            x: content.minX - inset, y: content.minY, width: content.width + inset * 2,
-            height: height)
+          label.place(node.text, in: content)
         }
       }
     }
@@ -3389,7 +3358,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
         autosizedTexts[MacAvailableSpace(available)] = chosen
         return chosen.size
       }
-      return Self.measuredText(label, text: text, maxWidth: available.width)
+      return label.measured(text, maxWidth: available.width, maxHeight: available.height)
     case .image:
       return imageViews.first?.image?.size ?? .zero
     default:
@@ -3399,6 +3368,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
 
   /// Writes an arrangement the engine produced for this container onto its children.
   private func apply(_ arrangement: NativeLayoutArrangement<NativeMacComponentView>) {
+    scrollMeasurement = arrangement.scrollMeasurement
     for change in arrangement.visibilityChanges {
       change.item.isHidden = change.isHidden
       if change.resetsAlpha, change.item.alphaValue != 1 { change.item.alphaValue = 1 }
@@ -3425,6 +3395,8 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   private var isStructural: Bool {
     NativeLayoutEngine.isStructural(layoutNode)
   }
+  /// What the last layout measured of this scroll; nil for a component that does not scroll.
+  private var scrollMeasurement: NativeSwiftScrollMeasurement?
   private var flattenedLayoutItems: [NativeMacComponentView] {
     NativeLayoutEngine.flattenedLayoutItems(of: self)
   }
@@ -3451,101 +3423,10 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
 
   private static func makeLabel(
     _ text: NativeSwiftTextSnapshot, fontNames: [Int: String], conformanceFontName: String?
-  ) -> NSTextField {
-    let label = NSTextField(labelWithString: text.value)
-    label.drawsBackground = false
-    label.isSelectable = false
-    configure(label, text: text, fontNames: fontNames, conformanceFontName: conformanceFontName)
-    return label
-  }
-
-  /// Everything a label takes from its text snapshot, for a new label and an updated one alike.
-  /// Each property is written only when it differs, so an unchanged label is not redisplayed.
-  private static func configure(
-    _ label: NSTextField, text: NativeSwiftTextSnapshot, fontNames: [Int: String],
-    conformanceFontName: String?
-  ) {
-    if label.stringValue != text.value { label.stringValue = text.value }
-    // A dp-typed size (`sizeIsDensityTyped`) needs no scaling here: AppKit points are this
-    // player's dp, so dp-typed values resolve at density 1, as its padding does.
-    let size = max(CGFloat(text.size), 1)
-    let weight = NSFont.Weight(rawValue: min(max(CGFloat(text.weight - 400) / 500, -1), 1))
-    var font = NSFont.systemFont(ofSize: size, weight: weight)
-    if let name = conformanceFontName ?? fontNames[text.familyID],
-      let downloaded = NSFont(name: name, size: size)
-    {
-      font = downloaded
-    }
-    if text.style == NativeSwiftFontStyle.italic,
-      let italic = NSFontManager.shared.convert(font, toHaveTrait: .italicFontMask) as NSFont?
-    {
-      font = italic
-    }
-    // Last, so a `wght` the document sets overrides the run's weight on a variable face.
-    if !text.fontSettings.isEmpty {
-      let applied = RemoteComposeFontSettings.descriptor(
-        font.fontDescriptor as CTFontDescriptor,
-        applyingAxes: NativeSwiftFontSettings.axes(text.fontSettings).map {
-          (tag: $0.tag, value: CGFloat($0.value))
-        },
-        features: NativeSwiftFontSettings.features(text.fontSettings).map {
-          (tag: $0.tag, value: $0.value)
-        })
-      font = NSFont(descriptor: applied as NSFontDescriptor, size: size) ?? font
-    }
-    if label.font != font { label.font = font }
-    let textColor = color(Int32(bitPattern: text.colorARGB))
-    if label.textColor != textColor { label.textColor = textColor }
-    // The same line count the component is measured with (`measuredText`), so the field paints
-    // every line it was given room for: a multi-line clip or visible layout is not capped.
-    let maximumLines = NativeTextPolicy.numberOfLines(
-      overflow: text.overflow, maximum: text.maximumLines)
-    if label.maximumNumberOfLines != maximumLines {
-      label.maximumNumberOfLines = maximumLines
-    }
-    let lineBreakMode = Self.lineBreakMode(
-      overflow: text.overflow, maximumLines: text.maximumLines)
-    if label.lineBreakMode != lineBreakMode { label.lineBreakMode = lineBreakMode }
-    // A truncating mode makes the field one line; several lines with an ellipsis wrap instead and
-    // truncate only the last one they show.
-    let truncatesLast =
-      text.maximumLines > 1 && NativeTextPolicy.lineBreak(overflow: text.overflow) != .clip
-      && NativeTextPolicy.lineBreak(overflow: text.overflow) != .wordWrap
-    if label.cell?.truncatesLastVisibleLine != truncatesLast {
-      label.cell?.truncatesLastVisibleLine = truncatesLast
-    }
-    let alignment = Self.alignment(
-      text.alignment, direction: label.userInterfaceLayoutDirection)
-    if label.alignment != alignment { label.alignment = alignment }
-  }
-
-  /// The shared `NativeTextPolicy` alignment, so AppKit and UIKit resolve start/end, RTL and the
-  /// explicit values identically.
-  private static func alignment(
-    _ value: NativeSwiftTextAlignment, direction: NSUserInterfaceLayoutDirection
-  ) -> NSTextAlignment {
-    switch NativeTextPolicy.alignment(
-      value: value, justified: false,
-      direction: direction == .rightToLeft ? .rightToLeft : .leftToRight
-    ) {
-    case .left: return .left
-    case .right: return .right
-    case .center: return .center
-    case .justified: return .justified
-    }
-  }
-
-  /// The shared `NativeTextPolicy` line break. An `NSTextField` only wraps under a wrapping mode,
-  /// so a multi-line clipped label wraps and is clipped by its frame rather than being cut to one
-  /// line by `.byClipping`.
-  private static func lineBreakMode(overflow: Int, maximumLines: Int) -> NSLineBreakMode {
-    switch NativeTextPolicy.lineBreak(overflow: overflow) {
-    case .clip: return maximumLines > 1 ? .byWordWrapping : .byClipping
-    case .wordWrap: return .byWordWrapping
-    case .tail: return maximumLines > 1 ? .byWordWrapping : .byTruncatingTail
-    case .head: return maximumLines > 1 ? .byWordWrapping : .byTruncatingHead
-    case .middle: return maximumLines > 1 ? .byWordWrapping : .byTruncatingMiddle
-    }
+  ) -> NativeMacTextLabel {
+    NativeMacTextLabel.make(
+      text, fontNames: fontNames, conformanceFontName: conformanceFontName,
+      textColor: color(Int32(bitPattern: text.colorARGB)))
   }
 
   private static func makeImageView(
@@ -3601,8 +3482,8 @@ private struct MacAutosizedText {
   let size: CGSize
 }
 
-private final class NativeMacCanvasView: NSView {
-  private(set) var commands: [NativeMacDrawCommand]
+final class NativeMacCanvasView: NSView {
+  private(set) var commands: [NativeSwiftDrawCommandSnapshot]
   let images: [Int: NSImage]
   /// The face every label uses under the conformance lane (Ahem), so canvas text measures the same.
   ///
@@ -3613,9 +3494,11 @@ private final class NativeMacCanvasView: NSView {
   /// The bitmaps `DrawToBitmap` commands draw into: the document view's pool, shared by every
   /// canvas in its tree and kept between draws.
   private let offscreenTargets: NativeOffscreenTargets
+  /// The circle strings this canvas typeset, reused while they are unchanged.
+  let typesetCircleStrings = NativeTextOnCircle.TypesetStringCache()
   override var isFlipped: Bool { true }
   init(
-    commands: [NativeMacDrawCommand], images: [Int: NSImage], conformanceFontName: String?,
+    commands: [NativeSwiftDrawCommandSnapshot], images: [Int: NSImage], conformanceFontName: String?,
     offscreenTargets: NativeOffscreenTargets
   ) {
     self.commands = commands
@@ -3630,7 +3513,7 @@ private final class NativeMacCanvasView: NSView {
   /// are unchanged (including NaN sentinels such as `DrawTextAnchored`'s unset `panY`), unless the
   /// canvas writes or reads a shared offscreen target whose pixels another component may have
   /// updated.
-  func update(commands: [NativeMacDrawCommand]) {
+  func update(commands: [NativeSwiftDrawCommandSnapshot]) {
     let usesOffscreenTarget =
       offscreenTargets.hasAnyTarget
       && commands.contains { command in
@@ -3647,6 +3530,7 @@ private final class NativeMacCanvasView: NSView {
 
   override func draw(_ dirtyRect: NSRect) {
     guard let context = NSGraphicsContext.current?.cgContext else { return }
+    typesetCircleStrings.beginPass()
     // A `DrawToBitmap` sends the commands after it to an offscreen bitmap until the next one;
     // drawing returns to this canvas at the end of the node's commands, as the CMP player's
     // draw-target scope does. The target becomes AppKit's current context, flipped as this view
@@ -3760,6 +3644,7 @@ private final class NativeMacCanvasView: NSView {
       if command.kind == NativeSwiftDrawKind.sector { path.closeSubpath() }
       paint(path, command, context)
     case NativeSwiftDrawKind.text: drawText(command, context)
+    case NativeSwiftDrawKind.textOnCircle: drawTextOnCircle(command, context)
     case NativeSwiftDrawKind.path, NativeSwiftDrawKind.tweenPath:
       paint(path(command.path), command, context)
     case NativeSwiftDrawKind.bitmap: drawImage(command, context)
@@ -3899,30 +3784,7 @@ private final class NativeMacCanvasView: NSView {
   }
 
   private func drawText(_ command: NativeMacDrawCommand, _ context: CGContext) {
-    guard let text = command.text else { return }
-    // A command carries only its own size, so a NaN or negative one falls back to the paint's
-    // default rather than, as in the Kotlin player, the size the paint held before.
-    let paintSize = NativeSwiftTextSnapshot.cappedTextSize(
-      command.textSize, unset: NativeSwiftTextSnapshot.paintDefaultSize)
-    let size = max(CGFloat(paintSize), 1)
-    let font =
-      conformanceFontName.flatMap { NSFont(name: $0, size: size) }
-      ?? NSFont.systemFont(ofSize: size)
-    let paragraph = NSMutableParagraphStyle()
-    if command.textFlags & NativeSwiftDrawTextAnchoredFlag.textRTL != 0 {
-      paragraph.baseWritingDirection = .rightToLeft
-    }
-    let string = NSAttributedString(
-      string: text,
-      attributes: [
-        .font: font,
-        // The colour keeps its own alpha; the paint alpha is already the context's alpha (`draw`
-        // sets it), so replacing the colour's alpha with it both dropped the colour's alpha and
-        // applied the paint alpha twice.
-        .foregroundColor: NativeMacComponentView.color(command.color),
-        .paragraphStyle: paragraph,
-      ])
-    let line = CTLineCreateWithAttributedString(string)
+    guard let line = textLine(command) else { return }
     var ascent: CGFloat = 0
     var descent: CGFloat = 0
     var leading: CGFloat = 0
@@ -3944,6 +3806,50 @@ private final class NativeMacCanvasView: NSView {
     context.textPosition = CGPoint(x: x, y: baseline)
     CTLineDraw(line, context)
     context.restoreGState()
+  }
+
+  /// Draws a `DrawTextOnCircle`: the string typeset as `drawText` does, laid on its circle.
+  private func drawTextOnCircle(_ command: NativeMacDrawCommand, _ context: CGContext) {
+    guard let circle = NativeSwiftTextOnCircle(drawing: command),
+      let string = textString(command, outlinesStroke: true)
+    else { return }
+    NativeTextOnCircle.draw(typesetCircleStrings.typeset(string), along: circle, in: context)
+  }
+
+  /// The command's string typeset in its font and colour; nil when it has no text.
+  private func textLine(_ command: NativeMacDrawCommand) -> CTLine? {
+    textString(command).map(CTLineCreateWithAttributedString)
+  }
+
+  /// The command's string in its font and colour, outlined for a stroke paint when
+  /// `outlinesStroke`; nil when it has no text.
+  func textString(_ command: NativeSwiftDrawCommandSnapshot, outlinesStroke: Bool = false)
+    -> NSAttributedString?
+  {
+    guard let text = command.text, !text.isEmpty else { return nil }
+    // A command carries only its own size, so a NaN or negative one falls back to the paint's
+    // default rather than, as in the Kotlin player, the size the paint held before.
+    let paintSize = NativeSwiftTextSnapshot.cappedTextSize(
+      command.textSize, unset: NativeSwiftTextSnapshot.paintDefaultSize)
+    let size = max(CGFloat(paintSize), 1)
+    let font =
+      conformanceFontName.flatMap { NSFont(name: $0, size: size) }
+      ?? NSFont.systemFont(ofSize: size)
+    let paragraph = NSMutableParagraphStyle()
+    if command.textFlags & NativeSwiftDrawTextAnchoredFlag.textRTL != 0 {
+      paragraph.baseWritingDirection = .rightToLeft
+    }
+    // Keeps the colour's alpha: `draw` already put the paint alpha on the context.
+    let color = NativeMacComponentView.color(command.color)
+    var attributes: [NSAttributedString.Key: Any] = [
+      .font: font, .foregroundColor: color, .paragraphStyle: paragraph,
+    ]
+    if outlinesStroke && command.isStroke {
+      attributes[.strokeColor] = color
+      attributes[.strokeWidth] = NativeTextOnCircle.outlineStrokeWidth(
+        strokeWidth: CGFloat(command.strokeWidth), pointSize: size)
+    }
+    return NSAttributedString(string: text, attributes: attributes)
   }
 }
 

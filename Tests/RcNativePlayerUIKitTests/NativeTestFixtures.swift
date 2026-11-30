@@ -97,6 +97,39 @@ extension NativeTestWire {
     end(2)
   }
 
+  /// A top-start `BoxLayout` `id` with no animation; its modifiers and content follow.
+  func beginBox(id: Int) {
+    u8(Op.layoutBox).int(id).int(Self.noAnimationID).int(NativeSwiftPositioning.start)
+      .int(NativeSwiftPositioning.top)
+  }
+
+  /// A `LayoutContent` `id`, which holds a component's children until its container end.
+  func beginContent(id: Int) { u8(Op.layoutContent).int(id) }
+
+  func width(_ type: Int, _ value: Float) { u8(Op.modifierWidth).int(type).float(value) }
+
+  func height(_ type: Int, _ value: Float) { u8(Op.modifierHeight).int(type).float(value) }
+
+  /// AndroidX `RecordingModifier.width(width).height(height)`: an exact size.
+  func exactSize(width: Float, height: Float) {
+    self.width(NativeSwiftDimensionType.exact, width)
+    self.height(NativeSwiftDimensionType.exact, height)
+  }
+
+  func widthIn(minimum: Float, maximum: Float) {
+    u8(Op.modifierWidthIn).float(minimum).float(maximum)
+  }
+
+  func heightIn(minimum: Float, maximum: Float) {
+    u8(Op.modifierHeightIn).float(minimum).float(maximum)
+  }
+
+  func offset(x: Float, y: Float) { u8(Op.modifierOffset).float(x).float(y) }
+
+  func padding(left: Float, top: Float, right: Float, bottom: Float) {
+    u8(Op.modifierPadding).float(left).float(top).float(right).float(bottom)
+  }
+
   /// An inline `BitmapData` `id` of `png`, a `width`×`height` PNG.
   func inlinePNG(id: Int, _ png: Data, width: Int, height: Int) {
     let typeAndWidth = NativeSwiftBitmapType.pngARGB8888 << Self.highHalfShift | width
@@ -243,10 +276,21 @@ enum NativeHostValueDocuments {
   /// A ``documentSide`` square whose canvas draws the host string ``hostStringName`` `count`
   /// times, on one baseline 10 pixels down.
   static func hostStringCanvasDraws(count: Int) -> Data {
+    canvasTextDraws(of: "short", hostName: hostStringName, count: count)
+  }
+
+  /// A ``documentSide`` square whose canvas draws the document's own `label` `count` times.
+  static func documentLabelCanvasDraws(_ label: String, count: Int) -> Data {
+    canvasTextDraws(of: label, hostName: nil, count: count)
+  }
+
+  /// A canvas drawing text ``hostStringTextID``, which holds `text` and is named `hostName` when
+  /// given, `count` times on one baseline 10 pixels down.
+  private static func canvasTextDraws(of text: String, hostName: String?, count: Int) -> Data {
     let baseline: Float = 10
     let wire = NativeTestWire()
     wire.header(width: documentSide, height: documentSide)
-    wire.textData(id: hostStringTextID, "short", hostName: hostStringName)
+    wire.textData(id: hostStringTextID, text, hostName: hostName)
     wire.beginRoot()
     wire.beginCanvas(id: canvasID)
     for _ in 0..<count {
@@ -405,8 +449,9 @@ enum NativeHostStrings {
   /// own text, so only the frame's work budget bounds where it is shown.
   static let megabyteLength = 1_000_000
 
-  static func megabyte(of character: Character) -> String {
-    String(repeating: character, count: megabyteLength)
+  /// `unit` repeated to a megabyte of UTF-16 units.
+  static func megabyte(of unit: String) -> String {
+    String(repeating: unit, count: megabyteLength / unit.utf16.count)
   }
 }
 

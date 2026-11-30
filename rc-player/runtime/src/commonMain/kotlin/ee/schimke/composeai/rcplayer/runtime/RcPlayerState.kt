@@ -466,8 +466,9 @@ private constructor(
    * Called instead of the invalidation callback when published geometry changed values something
    * laid out reads (when only drawing reads them, [onRepaint] is enough), by a host that tracks
    * each value's readers ([valueReadObserver]): it evaluates the document's derived values again
-   * and tells only what read one that moved, as for any other changed input. Null, the default,
-   * keeps the invalidation callback.
+   * and tells only what read one that moved, as for any other changed input. A player also calls it
+   * after writing values itself, such as a scroll's range. Null, the default, keeps the
+   * invalidation callback.
    */
   public var onValuesChanged: (() -> Unit)? = null
 
@@ -2117,7 +2118,7 @@ private constructor(
   // AndroidX writes only a value `!=` the one it holds (RemoteComposeState.java:300; unset is 0),
   // so a zero over a zero keeps its sign; NaN is never equal to itself and is always written.
   private fun storeFloat(id: Int, value: Float) {
-    val previous = floats[id] ?: 0f
+    val previous = floats.peek(id) ?: 0f
     floats[id] = if (value == previous) previous else value
     integers[id] = value.toInt()
   }
@@ -2374,11 +2375,14 @@ private constructor(
    * instead, and a long with no `LongConstant` to nothing.
    *
    * A name the document does not declare is a no-op, as it is for [setNamedValue]: there is no
-   * override to remove.
+   * override to remove. So is a variable at an id [RcStateData.keepsHostOverride] refuses, as
+   * AndroidX's `clear*Override` returns early there.
    */
   public fun clearNamedValue(hostName: String) {
     val name = resolveName(hostName)
     val variable = variableNames[name] ?: return
+    if (!RcStateData.keepsHostOverride(variable)) return
+
     when (variable.type) {
       // The override sits on top of whatever list the document keeps; removing it is the restore.
       RcNamedVariable.FLOAT_ARRAY_TYPE -> floatArrayOverrides.remove(variable.id)
@@ -2469,7 +2473,9 @@ private constructor(
    * incompatible type is still an error — that is a host bug, not a document that happens not to
    * use the value. Any value AndroidX's `setNamed*Override` takes is taken here (a NaN or infinite
    * float, a string of any length), except a float array no float list holds
-   * ([RcFloatList.canHold]), which is ignored: a throw inside composition would crash the app.
+   * ([RcFloatList.canHold]), which is ignored: a throw inside composition would crash the app. A
+   * variable at an id [RcStateData.keepsHostOverride] refuses is ignored, as AndroidX's bounded
+   * `override*` ignores it (a float array excepted: our extension).
    */
   public fun setNamedValue(hostName: String, value: RcNamedValue) {
     val name = resolveName(hostName)
@@ -2479,6 +2485,7 @@ private constructor(
         "Named variable '$name' has AndroidX type ${variable.type}, incompatible with ${value::class.simpleName}",
       )
     }
+    if (!RcStateData.keepsHostOverride(variable)) return
     when (value) {
       is RcNamedValue.Text -> setText(variable.id, value.value)
       // A different value pins the id and claims a named system variable, so neither the document

@@ -2,6 +2,7 @@
 
 package ee.schimke.composeai.rcplayer.compat
 
+import androidx.compose.remote.core.Limits
 import androidx.compose.remote.core.RemoteComposeState
 import androidx.compose.remote.core.RemoteContext
 import androidx.compose.remote.core.VariableSupport
@@ -37,6 +38,7 @@ import java.io.File
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import org.junit.Test
 
@@ -63,6 +65,58 @@ class AndroidxHostValueParityTest {
         "float $hostFloat",
       )
       assertEquals(androidxState.getInteger(ID), player.integer(ID), "integer view of $hostFloat")
+    }
+  }
+
+  // Ported from
+  // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-core/src/test/java/androidx/compose/remote/core/RemoteComposeStateTest.java (testBoundsChecking).
+  @Test
+  fun aHostFloatOutsideTheStateDataIdsIsDropped() {
+    for (variableId in OUTSIDE_STATE_DATA) {
+      val androidxState = RemoteComposeState()
+      val player = RcPlayerState(namedOnlyDocument(variableId, RcNamedVariable.FLOAT_TYPE))
+
+      androidxState.overrideFloat(variableId, 1f)
+      androidxState.updateFloat(variableId, 1f)
+      player.setNamedValue(BOUNDS_NAME, RcNamedValue.FloatValue(1f))
+
+      assertEquals(0f, androidxState.getFloat(variableId), "AndroidX, id $variableId")
+      assertEquals(0f, player.float(variableId) ?: 0f, "player, id $variableId")
+    }
+  }
+
+  // Ported from
+  // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-core/src/test/java/androidx/compose/remote/core/RemoteComposeStateTest.java (testBoundsChecking).
+  @Test
+  fun aHostIntegerOutsideTheStateDataIdsIsDropped() {
+    for (variableId in OUTSIDE_STATE_DATA) {
+      val androidxState = RemoteComposeState()
+      val player = RcPlayerState(namedOnlyDocument(variableId, RcNamedVariable.INT_TYPE))
+
+      androidxState.overrideInteger(variableId, 1)
+      androidxState.updateInteger(variableId, 1)
+      player.setNamedValue(BOUNDS_NAME, RcNamedValue.Integer(1))
+
+      assertEquals(0, androidxState.getInteger(variableId), "AndroidX, id $variableId")
+      assertEquals(0, player.integer(variableId) ?: 0, "player, id $variableId")
+      assertEquals(0f, player.float(variableId) ?: 0f, "player's float view, id $variableId")
+    }
+  }
+
+  // Ported from
+  // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-core/src/test/java/androidx/compose/remote/core/RemoteComposeStateTest.java (testBoundsChecking).
+  @Test
+  fun aHostTextOutsideTheStateDataIdsIsDropped() {
+    for (variableId in OUTSIDE_STATE_DATA) {
+      val androidxState = RemoteComposeState()
+      val player = RcPlayerState(namedOnlyDocument(variableId, RcNamedVariable.STRING_TYPE))
+
+      androidxState.overrideData(variableId, BOUNDS_TEXT)
+      androidxState.updateData(variableId, BOUNDS_TEXT)
+      player.setNamedValue(BOUNDS_NAME, RcNamedValue.Text(BOUNDS_TEXT))
+
+      assertNull(androidxState.getFromId(variableId), "AndroidX, id $variableId")
+      assertNull(player.text(variableId), "player, id $variableId")
     }
   }
 
@@ -380,6 +434,10 @@ class AndroidxHostValueParityTest {
       RcNamedVariable(LIST, RcNamedVariable.FLOAT_ARRAY_TYPE, HOST_SERIES),
     )
 
+  /** A document declaring only the name [BOUNDS_NAME], of [type], at [id]: no value of its own. */
+  private fun namedOnlyDocument(id: Int, type: Int) =
+    document(RcNamedVariable(id = id, type = type, name = BOUNDS_NAME))
+
   private fun document(vararg operations: RcOperation) =
     RcDocument(RcHeader(RcVersion(0, 1, 0)), operations.toList())
 
@@ -418,6 +476,15 @@ class AndroidxHostValueParityTest {
     private const val HOST_FLOAT = "${RcNamedVariable.USER_DOMAIN}:x"
     private const val HOST_TEXT = "${RcNamedVariable.USER_DOMAIN}:s"
     private const val HOST_SERIES = "${RcNamedVariable.USER_DOMAIN}:series"
+
+    /** The ids `testBoundsChecking` writes: the first past `Limits.MAX_STATE_DATA`, and -1. */
+    private val OUTSIDE_STATE_DATA = listOf(Limits.MAX_STATE_DATA, -1)
+
+    /** The host name of the one variable a bounds test's document declares. */
+    private const val BOUNDS_NAME = "${RcNamedVariable.USER_DOMAIN}:bounds"
+
+    /** The text `testBoundsChecking` writes. */
+    private const val BOUNDS_TEXT = "test"
 
     /** A NaN's sign and exponent bits; the low bits carry a variable or operator id. */
     private const val NAN_SIGN = 0xff800000.toInt()

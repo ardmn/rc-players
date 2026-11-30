@@ -15,7 +15,7 @@
  */
 
 // Ported from Compose's LayoutTest and SizeTest helpers (androidx-main 66ea9cc404a4).
-// https://cs.android.com/androidx/platform/frameworks/support/+/androidx-main:compose/foundation/foundation-layout/src/androidDeviceTest/kotlin/androidx/compose/foundation/layout/LayoutTest.kt
+// https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/foundation/foundation-layout/src/androidDeviceTest/kotlin/androidx/compose/foundation/layout/LayoutTest.kt
 
 package ee.schimke.composeai.rcplayer.compose
 
@@ -46,7 +46,11 @@ abstract class RcSizeLayoutTest {
    */
   protected val density = Density(PHONE_DPI / ANDROID_BASELINE_DPI)
 
-  /** SizeTest.kt:1392 `assertConstraints`: the constraints [modifier] hands its content. */
+  /**
+   * Ported from
+   * https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/foundation/foundation-layout/src/androidDeviceTest/kotlin/androidx/compose/foundation/layout/SizeTest.kt#L1392
+   * (`assertConstraints`): the constraints [modifier] hands its content.
+   */
   protected fun assertConstraints(
     incomingConstraints: Constraints,
     modifier: Modifier,
@@ -54,13 +58,14 @@ abstract class RcSizeLayoutTest {
   ) {
     var actualConstraints: Constraints? = null
     show {
-      Layout({ BoxWithConstraints(modifier) { actualConstraints = constraints } }) { measurables, _
-        ->
+      Layout(content = { BoxWithConstraints(modifier) { actualConstraints = constraints } }) {
+        measurables,
+        _ ->
         measurables[0].measure(incomingConstraints)
-        layout(0, 0) {}
+        layout(width = 0, height = 0) {}
       }
     }
-    assertEquals(expectedConstraints, actualConstraints)
+    assertEquals(expected = expectedConstraints, actual = actualConstraints)
   }
 
   /**
@@ -82,28 +87,35 @@ abstract class RcSizeLayoutTest {
           { w -> measurable.maxIntrinsicHeight(w) },
         )
         tested = true
-        layout(0, 0) {}
+        layout(width = 0, height = 0) {}
       }
     }
-    assertTrue(tested, "the intrinsics were queried")
+    assertTrue(actual = tested, message = "the intrinsics were queried")
   }
 
   /**
-   * SizeTest.kt:1381 `calculateSizeFor`: the size of a box with [modifier] in a box with
-   * [parentModifier].
+   * Ported from
+   * https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/foundation/foundation-layout/src/androidDeviceTest/kotlin/androidx/compose/foundation/layout/SizeTest.kt#L1381
+   * (`calculateSizeFor`): the size of a box with [modifier] in a box with [parentModifier].
    */
   protected fun calculateSizeFor(parentModifier: Modifier, modifier: Modifier): IntSize {
     val size = Recorded<IntSize>()
     val position = Recorded<Offset>()
-    show { Box(parentModifier) { Box(modifier.saveLayoutInfo(size, position)) } }
+    show { Box(parentModifier) { Box(modifier.saveLayoutInfo(size = size, position = position)) } }
     return assertNotNull(size.recorded)
   }
 
   /** One frame of [content]; a measure or layout failure throws from here. */
   protected fun show(content: @Composable () -> Unit) {
-    val scene = ImageComposeScene(SCENE_SIZE, SCENE_SIZE, density, content = content)
+    val scene =
+      ImageComposeScene(
+        width = SCENE_SIZE,
+        height = SCENE_SIZE,
+        density = density,
+        content = content,
+      )
     try {
-      scene.render(0L)
+      scene.render(nanoTime = 0L)
     } finally {
       scene.close()
     }
@@ -136,7 +148,7 @@ abstract class RcSizeLayoutTest {
     height: Dp? = null,
     content: @Composable () -> Unit = {},
   ) {
-    Layout(content, modifier) { measurables, incomingConstraints ->
+    Layout(content = content, modifier = modifier) { measurables, incomingConstraints ->
       val containerConstraints =
         incomingConstraints.constrain(
           Constraints(
@@ -154,7 +166,7 @@ abstract class RcSizeLayoutTest {
         ) {
           containerConstraints.maxWidth
         } else {
-          max(placeable?.width ?: 0, containerConstraints.minWidth)
+          max(a = placeable?.width ?: 0, b = containerConstraints.minWidth)
         }
       val containerHeight =
         if (
@@ -162,17 +174,17 @@ abstract class RcSizeLayoutTest {
         ) {
           containerConstraints.maxHeight
         } else {
-          max(placeable?.height ?: 0, containerConstraints.minHeight)
+          max(a = placeable?.height ?: 0, b = containerConstraints.minHeight)
         }
-      layout(containerWidth, containerHeight) {
+      layout(width = containerWidth, height = containerHeight) {
         placeable?.let {
           val position =
             Alignment.Center.align(
-              IntSize(it.width, it.height),
-              IntSize(containerWidth, containerHeight),
-              layoutDirection,
+              size = IntSize(width = it.width, height = it.height),
+              space = IntSize(width = containerWidth, height = containerHeight),
+              layoutDirection = layoutDirection,
             )
-          it.place(position.x, position.y)
+          it.place(x = position.x, y = position.y)
         }
       }
     }
@@ -201,8 +213,12 @@ internal fun Modifier.rcHeightIn(min: Dp = Dp.Unspecified, max: Dp = Dp.Unspecif
   rcSize(minHeight = min, maxHeight = max)
 
 /** `sizeIn(minWidth, minHeight, maxWidth, maxHeight)`, in Compose's argument order. */
-internal fun Modifier.rcSizeIn(minWidth: Dp, minHeight: Dp, maxWidth: Dp, maxHeight: Dp) =
-  rcSize(minWidth = minWidth, maxWidth = maxWidth, minHeight = minHeight, maxHeight = maxHeight)
+internal fun Modifier.rcSizeIn(
+  minWidth: Dp = Dp.Unspecified,
+  minHeight: Dp = Dp.Unspecified,
+  maxWidth: Dp = Dp.Unspecified,
+  maxHeight: Dp = Dp.Unspecified,
+) = rcSize(minWidth = minWidth, maxWidth = maxWidth, minHeight = minHeight, maxHeight = maxHeight)
 
 /** `requiredWidth(width)`. */
 internal fun Modifier.rcRequiredWidth(width: Dp) =
@@ -223,15 +239,20 @@ internal fun Modifier.rcRequiredSize(width: Dp, height: Dp = width) =
   )
 
 /** `requiredWidthIn(min, max)`. */
-internal fun Modifier.rcRequiredWidthIn(min: Dp, max: Dp) =
+internal fun Modifier.rcRequiredWidthIn(min: Dp = Dp.Unspecified, max: Dp = Dp.Unspecified) =
   rcSize(minWidth = min, maxWidth = max, enforceIncoming = false)
 
 /** `requiredHeightIn(min, max)`. */
-internal fun Modifier.rcRequiredHeightIn(min: Dp, max: Dp) =
+internal fun Modifier.rcRequiredHeightIn(min: Dp = Dp.Unspecified, max: Dp = Dp.Unspecified) =
   rcSize(minHeight = min, maxHeight = max, enforceIncoming = false)
 
 /** `requiredSizeIn(minWidth, minHeight, maxWidth, maxHeight)`, in Compose's argument order. */
-internal fun Modifier.rcRequiredSizeIn(minWidth: Dp, minHeight: Dp, maxWidth: Dp, maxHeight: Dp) =
+internal fun Modifier.rcRequiredSizeIn(
+  minWidth: Dp = Dp.Unspecified,
+  minHeight: Dp = Dp.Unspecified,
+  maxWidth: Dp = Dp.Unspecified,
+  maxHeight: Dp = Dp.Unspecified,
+) =
   rcSize(
     minWidth = minWidth,
     maxWidth = maxWidth,

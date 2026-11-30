@@ -3614,6 +3614,7 @@ public final class ee/schimke/composeai/rcplayer/protocol/RcTextLayout : ee/schi
 }
 
 public final class ee/schimke/composeai/rcplayer/protocol/RcTextLayout$Companion {
+	public final fun alignmentOf (I)I
 }
 
 public final class ee/schimke/composeai/rcplayer/protocol/RcTextLength : ee/schimke/composeai/rcplayer/protocol/RcOperation {

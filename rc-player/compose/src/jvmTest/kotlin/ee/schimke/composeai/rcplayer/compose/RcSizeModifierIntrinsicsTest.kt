@@ -15,7 +15,7 @@
  */
 
 // Ported from Compose's SizeTest (androidx-main 66ea9cc404a4); expected values are Compose's.
-// https://cs.android.com/androidx/platform/frameworks/support/+/androidx-main:compose/foundation/foundation-layout/src/androidDeviceTest/kotlin/androidx/compose/foundation/layout/SizeTest.kt
+// https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/foundation/foundation-layout/src/androidDeviceTest/kotlin/androidx/compose/foundation/layout/SizeTest.kt
 
 package ee.schimke.composeai.rcplayer.compose
 
@@ -52,353 +52,399 @@ import kotlin.test.assertNotNull
 /** Compose's `SizeTest` intrinsic measurements, run against [rcSize]. */
 class RcSizeModifierIntrinsicsTest : RcSizeLayoutTest() {
 
-  /** SizeTest.kt:698 `testMinWidthModifier_hasCorrectIntrinsicMeasurements`. */
+  // Ported from
+  // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/foundation/foundation-layout/src/androidDeviceTest/kotlin/androidx/compose/foundation/layout/SizeTest.kt#L698 (testMinWidthModifier_hasCorrectIntrinsicMeasurements).
   @Test
   fun testMinWidthModifier_hasCorrectIntrinsicMeasurements() =
     with(density) {
-      testIntrinsics({
-        Container(Modifier.rcWidthIn(min = 10.toDp())) { Container(Modifier.aspectRatio(1f)) }
-      }) { minIntrinsicWidth, minIntrinsicHeight, maxIntrinsicWidth, maxIntrinsicHeight ->
+      testIntrinsics(
+        layout = {
+          Container(Modifier.rcWidthIn(min = 10.toDp())) {
+            Container(Modifier.aspectRatio(ratio = 1f))
+          }
+        },
+      ) { minIntrinsicWidth, minIntrinsicHeight, maxIntrinsicWidth, maxIntrinsicHeight ->
         // Min width.
-        assertEquals(10, minIntrinsicWidth(0))
-        assertEquals(10, minIntrinsicWidth(5))
-        assertEquals(50, minIntrinsicWidth(50))
-        assertEquals(10, minIntrinsicWidth(Constraints.Infinity))
+        assertEquals(expected = 10, actual = minIntrinsicWidth(0))
+        assertEquals(expected = 10, actual = minIntrinsicWidth(5))
+        assertEquals(expected = 50, actual = minIntrinsicWidth(50))
+        assertEquals(expected = 10, actual = minIntrinsicWidth(Constraints.Infinity))
         // Min height.
-        assertEquals(0, minIntrinsicHeight(0))
-        assertEquals(35, minIntrinsicHeight(35))
-        assertEquals(50, minIntrinsicHeight(50))
-        assertEquals(0, minIntrinsicHeight(Constraints.Infinity))
+        assertEquals(expected = 0, actual = minIntrinsicHeight(0))
+        assertEquals(expected = 35, actual = minIntrinsicHeight(35))
+        assertEquals(expected = 50, actual = minIntrinsicHeight(50))
+        assertEquals(expected = 0, actual = minIntrinsicHeight(Constraints.Infinity))
         // Max width.
-        assertEquals(10, maxIntrinsicWidth(0))
-        assertEquals(10, maxIntrinsicWidth(5))
-        assertEquals(50, maxIntrinsicWidth(50))
-        assertEquals(10, maxIntrinsicWidth(Constraints.Infinity))
+        assertEquals(expected = 10, actual = maxIntrinsicWidth(0))
+        assertEquals(expected = 10, actual = maxIntrinsicWidth(5))
+        assertEquals(expected = 50, actual = maxIntrinsicWidth(50))
+        assertEquals(expected = 10, actual = maxIntrinsicWidth(Constraints.Infinity))
         // Max height.
-        assertEquals(0, maxIntrinsicHeight(0))
-        assertEquals(35, maxIntrinsicHeight(35))
-        assertEquals(50, maxIntrinsicHeight(50))
-        assertEquals(0, maxIntrinsicHeight(Constraints.Infinity))
+        assertEquals(expected = 0, actual = maxIntrinsicHeight(0))
+        assertEquals(expected = 35, actual = maxIntrinsicHeight(35))
+        assertEquals(expected = 50, actual = maxIntrinsicHeight(50))
+        assertEquals(expected = 0, actual = maxIntrinsicHeight(Constraints.Infinity))
       }
     }
 
-  /** SizeTest.kt:731 `testMaxWidthModifier_hasCorrectIntrinsicMeasurements`. */
+  // Ported from
+  // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/foundation/foundation-layout/src/androidDeviceTest/kotlin/androidx/compose/foundation/layout/SizeTest.kt#L731 (testMaxWidthModifier_hasCorrectIntrinsicMeasurements).
   @Test
   fun testMaxWidthModifier_hasCorrectIntrinsicMeasurements() =
     with(density) {
-      testIntrinsics({
-        Container(Modifier.rcWidthIn(max = 20.toDp())) { Container(Modifier.aspectRatio(1f)) }
-      }) { minIntrinsicWidth, minIntrinsicHeight, maxIntrinsicWidth, maxIntrinsicHeight ->
+      testIntrinsics(
+        layout = {
+          Container(Modifier.rcWidthIn(max = 20.toDp())) {
+            Container(Modifier.aspectRatio(ratio = 1f))
+          }
+        },
+      ) { minIntrinsicWidth, minIntrinsicHeight, maxIntrinsicWidth, maxIntrinsicHeight ->
         // Min width.
-        assertEquals(0, minIntrinsicWidth(0))
-        assertEquals(15, minIntrinsicWidth(15))
-        assertEquals(20, minIntrinsicWidth(50))
-        assertEquals(0, minIntrinsicWidth(Constraints.Infinity))
+        assertEquals(expected = 0, actual = minIntrinsicWidth(0))
+        assertEquals(expected = 15, actual = minIntrinsicWidth(15))
+        assertEquals(expected = 20, actual = minIntrinsicWidth(50))
+        assertEquals(expected = 0, actual = minIntrinsicWidth(Constraints.Infinity))
         // Min height.
-        assertEquals(0, minIntrinsicHeight(0))
-        assertEquals(15, minIntrinsicHeight(15))
-        assertEquals(50, minIntrinsicHeight(50))
-        assertEquals(0, minIntrinsicHeight(Constraints.Infinity))
+        assertEquals(expected = 0, actual = minIntrinsicHeight(0))
+        assertEquals(expected = 15, actual = minIntrinsicHeight(15))
+        assertEquals(expected = 50, actual = minIntrinsicHeight(50))
+        assertEquals(expected = 0, actual = minIntrinsicHeight(Constraints.Infinity))
         // Max width.
-        assertEquals(0, maxIntrinsicWidth(0))
-        assertEquals(15, maxIntrinsicWidth(15))
-        assertEquals(20, maxIntrinsicWidth(50))
-        assertEquals(0, maxIntrinsicWidth(Constraints.Infinity))
+        assertEquals(expected = 0, actual = maxIntrinsicWidth(0))
+        assertEquals(expected = 15, actual = maxIntrinsicWidth(15))
+        assertEquals(expected = 20, actual = maxIntrinsicWidth(50))
+        assertEquals(expected = 0, actual = maxIntrinsicWidth(Constraints.Infinity))
         // Max height.
-        assertEquals(0, maxIntrinsicHeight(0))
-        assertEquals(15, maxIntrinsicHeight(15))
-        assertEquals(50, maxIntrinsicHeight(50))
-        assertEquals(0, maxIntrinsicHeight(Constraints.Infinity))
+        assertEquals(expected = 0, actual = maxIntrinsicHeight(0))
+        assertEquals(expected = 15, actual = maxIntrinsicHeight(15))
+        assertEquals(expected = 50, actual = maxIntrinsicHeight(50))
+        assertEquals(expected = 0, actual = maxIntrinsicHeight(Constraints.Infinity))
       }
     }
 
-  /** SizeTest.kt:764 `testMinHeightModifier_hasCorrectIntrinsicMeasurements`. */
+  // Ported from
+  // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/foundation/foundation-layout/src/androidDeviceTest/kotlin/androidx/compose/foundation/layout/SizeTest.kt#L764 (testMinHeightModifier_hasCorrectIntrinsicMeasurements).
   @Test
   fun testMinHeightModifier_hasCorrectIntrinsicMeasurements() =
     with(density) {
-      testIntrinsics({
-        Container(Modifier.rcHeightIn(min = 30.toDp())) { Container(Modifier.aspectRatio(1f)) }
-      }) { minIntrinsicWidth, minIntrinsicHeight, maxIntrinsicWidth, maxIntrinsicHeight ->
+      testIntrinsics(
+        layout = {
+          Container(Modifier.rcHeightIn(min = 30.toDp())) {
+            Container(Modifier.aspectRatio(ratio = 1f))
+          }
+        },
+      ) { minIntrinsicWidth, minIntrinsicHeight, maxIntrinsicWidth, maxIntrinsicHeight ->
         // Min width.
-        assertEquals(0, minIntrinsicWidth(0))
-        assertEquals(15, minIntrinsicWidth(15))
-        assertEquals(50, minIntrinsicWidth(50))
-        assertEquals(0, minIntrinsicWidth(Constraints.Infinity))
+        assertEquals(expected = 0, actual = minIntrinsicWidth(0))
+        assertEquals(expected = 15, actual = minIntrinsicWidth(15))
+        assertEquals(expected = 50, actual = minIntrinsicWidth(50))
+        assertEquals(expected = 0, actual = minIntrinsicWidth(Constraints.Infinity))
         // Min height.
-        assertEquals(30, minIntrinsicHeight(0))
-        assertEquals(30, minIntrinsicHeight(15))
-        assertEquals(50, minIntrinsicHeight(50))
-        assertEquals(30, minIntrinsicHeight(Constraints.Infinity))
+        assertEquals(expected = 30, actual = minIntrinsicHeight(0))
+        assertEquals(expected = 30, actual = minIntrinsicHeight(15))
+        assertEquals(expected = 50, actual = minIntrinsicHeight(50))
+        assertEquals(expected = 30, actual = minIntrinsicHeight(Constraints.Infinity))
         // Max width.
-        assertEquals(0, maxIntrinsicWidth(0))
-        assertEquals(15, maxIntrinsicWidth(15))
-        assertEquals(50, maxIntrinsicWidth(50))
-        assertEquals(0, maxIntrinsicWidth(Constraints.Infinity))
+        assertEquals(expected = 0, actual = maxIntrinsicWidth(0))
+        assertEquals(expected = 15, actual = maxIntrinsicWidth(15))
+        assertEquals(expected = 50, actual = maxIntrinsicWidth(50))
+        assertEquals(expected = 0, actual = maxIntrinsicWidth(Constraints.Infinity))
         // Max height.
-        assertEquals(30, maxIntrinsicHeight(0))
-        assertEquals(30, maxIntrinsicHeight(15))
-        assertEquals(50, maxIntrinsicHeight(50))
-        assertEquals(30, maxIntrinsicHeight(Constraints.Infinity))
+        assertEquals(expected = 30, actual = maxIntrinsicHeight(0))
+        assertEquals(expected = 30, actual = maxIntrinsicHeight(15))
+        assertEquals(expected = 50, actual = maxIntrinsicHeight(50))
+        assertEquals(expected = 30, actual = maxIntrinsicHeight(Constraints.Infinity))
       }
     }
 
-  /** SizeTest.kt:797 `testMaxHeightModifier_hasCorrectIntrinsicMeasurements`. */
+  // Ported from
+  // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/foundation/foundation-layout/src/androidDeviceTest/kotlin/androidx/compose/foundation/layout/SizeTest.kt#L797 (testMaxHeightModifier_hasCorrectIntrinsicMeasurements).
   @Test
   fun testMaxHeightModifier_hasCorrectIntrinsicMeasurements() =
     with(density) {
-      testIntrinsics({
-        Container(Modifier.rcHeightIn(max = 40.toDp())) { Container(Modifier.aspectRatio(1f)) }
-      }) { minIntrinsicWidth, minIntrinsicHeight, maxIntrinsicWidth, maxIntrinsicHeight ->
+      testIntrinsics(
+        layout = {
+          Container(Modifier.rcHeightIn(max = 40.toDp())) {
+            Container(Modifier.aspectRatio(ratio = 1f))
+          }
+        },
+      ) { minIntrinsicWidth, minIntrinsicHeight, maxIntrinsicWidth, maxIntrinsicHeight ->
         // Min width.
-        assertEquals(0, minIntrinsicWidth(0))
-        assertEquals(15, minIntrinsicWidth(15))
-        assertEquals(50, minIntrinsicWidth(50))
-        assertEquals(0, minIntrinsicWidth(Constraints.Infinity))
+        assertEquals(expected = 0, actual = minIntrinsicWidth(0))
+        assertEquals(expected = 15, actual = minIntrinsicWidth(15))
+        assertEquals(expected = 50, actual = minIntrinsicWidth(50))
+        assertEquals(expected = 0, actual = minIntrinsicWidth(Constraints.Infinity))
         // Min height.
-        assertEquals(0, minIntrinsicHeight(0))
-        assertEquals(15, minIntrinsicHeight(15))
-        assertEquals(40, minIntrinsicHeight(50))
-        assertEquals(0, minIntrinsicHeight(Constraints.Infinity))
+        assertEquals(expected = 0, actual = minIntrinsicHeight(0))
+        assertEquals(expected = 15, actual = minIntrinsicHeight(15))
+        assertEquals(expected = 40, actual = minIntrinsicHeight(50))
+        assertEquals(expected = 0, actual = minIntrinsicHeight(Constraints.Infinity))
         // Max width.
-        assertEquals(0, maxIntrinsicWidth(0))
-        assertEquals(15, maxIntrinsicWidth(15))
-        assertEquals(50, maxIntrinsicWidth(50))
-        assertEquals(0, maxIntrinsicWidth(Constraints.Infinity))
+        assertEquals(expected = 0, actual = maxIntrinsicWidth(0))
+        assertEquals(expected = 15, actual = maxIntrinsicWidth(15))
+        assertEquals(expected = 50, actual = maxIntrinsicWidth(50))
+        assertEquals(expected = 0, actual = maxIntrinsicWidth(Constraints.Infinity))
         // Max height.
-        assertEquals(0, maxIntrinsicHeight(0))
-        assertEquals(15, maxIntrinsicHeight(15))
-        assertEquals(40, maxIntrinsicHeight(50))
-        assertEquals(0, maxIntrinsicHeight(Constraints.Infinity))
+        assertEquals(expected = 0, actual = maxIntrinsicHeight(0))
+        assertEquals(expected = 15, actual = maxIntrinsicHeight(15))
+        assertEquals(expected = 40, actual = maxIntrinsicHeight(50))
+        assertEquals(expected = 0, actual = maxIntrinsicHeight(Constraints.Infinity))
       }
     }
 
-  /** SizeTest.kt:830 `testWidthModifier_hasCorrectIntrinsicMeasurements`. */
+  // Ported from
+  // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/foundation/foundation-layout/src/androidDeviceTest/kotlin/androidx/compose/foundation/layout/SizeTest.kt#L830 (testWidthModifier_hasCorrectIntrinsicMeasurements).
   @Test
   fun testWidthModifier_hasCorrectIntrinsicMeasurements() =
     with(density) {
-      testIntrinsics({
-        Container(Modifier.rcExactWidth(10.toDp())) { Container(Modifier.aspectRatio(1f)) }
-      }) { minIntrinsicWidth, minIntrinsicHeight, maxIntrinsicWidth, maxIntrinsicHeight ->
+      testIntrinsics(
+        layout = {
+          Container(Modifier.rcExactWidth(10.toDp())) {
+            Container(Modifier.aspectRatio(ratio = 1f))
+          }
+        },
+      ) { minIntrinsicWidth, minIntrinsicHeight, maxIntrinsicWidth, maxIntrinsicHeight ->
         // Min width.
-        assertEquals(10, minIntrinsicWidth(0))
-        assertEquals(10, minIntrinsicWidth(10))
-        assertEquals(10, minIntrinsicWidth(75))
-        assertEquals(10, minIntrinsicWidth(Constraints.Infinity))
+        assertEquals(expected = 10, actual = minIntrinsicWidth(0))
+        assertEquals(expected = 10, actual = minIntrinsicWidth(10))
+        assertEquals(expected = 10, actual = minIntrinsicWidth(75))
+        assertEquals(expected = 10, actual = minIntrinsicWidth(Constraints.Infinity))
         // Min height.
-        assertEquals(0, minIntrinsicHeight(0))
-        assertEquals(35, minIntrinsicHeight(35))
-        assertEquals(70, minIntrinsicHeight(70))
-        assertEquals(0, minIntrinsicHeight(Constraints.Infinity))
+        assertEquals(expected = 0, actual = minIntrinsicHeight(0))
+        assertEquals(expected = 35, actual = minIntrinsicHeight(35))
+        assertEquals(expected = 70, actual = minIntrinsicHeight(70))
+        assertEquals(expected = 0, actual = minIntrinsicHeight(Constraints.Infinity))
         // Max width.
-        assertEquals(10, maxIntrinsicWidth(0))
-        assertEquals(10, maxIntrinsicWidth(15))
-        assertEquals(10, maxIntrinsicWidth(75))
-        assertEquals(10, maxIntrinsicWidth(Constraints.Infinity))
+        assertEquals(expected = 10, actual = maxIntrinsicWidth(0))
+        assertEquals(expected = 10, actual = maxIntrinsicWidth(15))
+        assertEquals(expected = 10, actual = maxIntrinsicWidth(75))
+        assertEquals(expected = 10, actual = maxIntrinsicWidth(Constraints.Infinity))
         // Max height.
-        assertEquals(0, maxIntrinsicHeight(0))
-        assertEquals(35, maxIntrinsicHeight(35))
-        assertEquals(70, maxIntrinsicHeight(70))
-        assertEquals(0, maxIntrinsicHeight(Constraints.Infinity))
+        assertEquals(expected = 0, actual = maxIntrinsicHeight(0))
+        assertEquals(expected = 35, actual = maxIntrinsicHeight(35))
+        assertEquals(expected = 70, actual = maxIntrinsicHeight(70))
+        assertEquals(expected = 0, actual = maxIntrinsicHeight(Constraints.Infinity))
       }
     }
 
-  /** SizeTest.kt:861 `testHeightModifier_hasCorrectIntrinsicMeasurements`. */
+  // Ported from
+  // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/foundation/foundation-layout/src/androidDeviceTest/kotlin/androidx/compose/foundation/layout/SizeTest.kt#L861 (testHeightModifier_hasCorrectIntrinsicMeasurements).
   @Test
   fun testHeightModifier_hasCorrectIntrinsicMeasurements() =
     with(density) {
-      testIntrinsics({
-        Container(Modifier.rcExactHeight(10.toDp())) { Container(Modifier.aspectRatio(1f)) }
-      }) { minIntrinsicWidth, minIntrinsicHeight, maxIntrinsicWidth, maxIntrinsicHeight ->
+      testIntrinsics(
+        layout = {
+          Container(Modifier.rcExactHeight(10.toDp())) {
+            Container(Modifier.aspectRatio(ratio = 1f))
+          }
+        },
+      ) { minIntrinsicWidth, minIntrinsicHeight, maxIntrinsicWidth, maxIntrinsicHeight ->
         // Min width.
-        assertEquals(0, minIntrinsicWidth(0))
-        assertEquals(15, minIntrinsicWidth(15))
-        assertEquals(75, minIntrinsicWidth(75))
-        assertEquals(0, minIntrinsicWidth(Constraints.Infinity))
+        assertEquals(expected = 0, actual = minIntrinsicWidth(0))
+        assertEquals(expected = 15, actual = minIntrinsicWidth(15))
+        assertEquals(expected = 75, actual = minIntrinsicWidth(75))
+        assertEquals(expected = 0, actual = minIntrinsicWidth(Constraints.Infinity))
         // Min height.
-        assertEquals(10, minIntrinsicHeight(0))
-        assertEquals(10, minIntrinsicHeight(35))
-        assertEquals(10, minIntrinsicHeight(70))
-        assertEquals(10, minIntrinsicHeight(Constraints.Infinity))
+        assertEquals(expected = 10, actual = minIntrinsicHeight(0))
+        assertEquals(expected = 10, actual = minIntrinsicHeight(35))
+        assertEquals(expected = 10, actual = minIntrinsicHeight(70))
+        assertEquals(expected = 10, actual = minIntrinsicHeight(Constraints.Infinity))
         // Max width.
-        assertEquals(0, maxIntrinsicWidth(0))
-        assertEquals(15, maxIntrinsicWidth(15))
-        assertEquals(75, maxIntrinsicWidth(75))
-        assertEquals(0, maxIntrinsicWidth(Constraints.Infinity))
+        assertEquals(expected = 0, actual = maxIntrinsicWidth(0))
+        assertEquals(expected = 15, actual = maxIntrinsicWidth(15))
+        assertEquals(expected = 75, actual = maxIntrinsicWidth(75))
+        assertEquals(expected = 0, actual = maxIntrinsicWidth(Constraints.Infinity))
         // Max height.
-        assertEquals(10, maxIntrinsicHeight(0))
-        assertEquals(10, maxIntrinsicHeight(35))
-        assertEquals(10, maxIntrinsicHeight(70))
-        assertEquals(10, maxIntrinsicHeight(Constraints.Infinity))
+        assertEquals(expected = 10, actual = maxIntrinsicHeight(0))
+        assertEquals(expected = 10, actual = maxIntrinsicHeight(35))
+        assertEquals(expected = 10, actual = maxIntrinsicHeight(70))
+        assertEquals(expected = 10, actual = maxIntrinsicHeight(Constraints.Infinity))
       }
     }
 
-  /** SizeTest.kt:892 `testWidthHeightModifiers_hasCorrectIntrinsicMeasurements`. */
+  // Ported from
+  // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/foundation/foundation-layout/src/androidDeviceTest/kotlin/androidx/compose/foundation/layout/SizeTest.kt#L892 (testWidthHeightModifiers_hasCorrectIntrinsicMeasurements).
   @Test
   fun testWidthHeightModifiers_hasCorrectIntrinsicMeasurements() =
     with(density) {
-      testIntrinsics({
-        Container(
-          Modifier.rcSize(
-            minWidth = 10.toDp(),
-            maxWidth = 20.toDp(),
-            minHeight = 30.toDp(),
-            maxHeight = 40.toDp(),
-          ),
-        ) {
-          Container(Modifier.aspectRatio(1f))
-        }
-      }) { minIntrinsicWidth, minIntrinsicHeight, maxIntrinsicWidth, maxIntrinsicHeight ->
+      testIntrinsics(
+        layout = {
+          Container(
+            Modifier.rcSize(
+              minWidth = 10.toDp(),
+              maxWidth = 20.toDp(),
+              minHeight = 30.toDp(),
+              maxHeight = 40.toDp(),
+            ),
+          ) {
+            Container(Modifier.aspectRatio(ratio = 1f))
+          }
+        },
+      ) { minIntrinsicWidth, minIntrinsicHeight, maxIntrinsicWidth, maxIntrinsicHeight ->
         // Min width.
-        assertEquals(10, minIntrinsicWidth(0))
-        assertEquals(15, minIntrinsicWidth(15))
-        assertEquals(20, minIntrinsicWidth(50))
-        assertEquals(10, minIntrinsicWidth(Constraints.Infinity))
+        assertEquals(expected = 10, actual = minIntrinsicWidth(0))
+        assertEquals(expected = 15, actual = minIntrinsicWidth(15))
+        assertEquals(expected = 20, actual = minIntrinsicWidth(50))
+        assertEquals(expected = 10, actual = minIntrinsicWidth(Constraints.Infinity))
         // Min height.
-        assertEquals(30, minIntrinsicHeight(0))
-        assertEquals(35, minIntrinsicHeight(35))
-        assertEquals(40, minIntrinsicHeight(50))
-        assertEquals(30, minIntrinsicHeight(Constraints.Infinity))
+        assertEquals(expected = 30, actual = minIntrinsicHeight(0))
+        assertEquals(expected = 35, actual = minIntrinsicHeight(35))
+        assertEquals(expected = 40, actual = minIntrinsicHeight(50))
+        assertEquals(expected = 30, actual = minIntrinsicHeight(Constraints.Infinity))
         // Max width.
-        assertEquals(10, maxIntrinsicWidth(0))
-        assertEquals(15, maxIntrinsicWidth(15))
-        assertEquals(20, maxIntrinsicWidth(50))
-        assertEquals(10, maxIntrinsicWidth(Constraints.Infinity))
+        assertEquals(expected = 10, actual = maxIntrinsicWidth(0))
+        assertEquals(expected = 15, actual = maxIntrinsicWidth(15))
+        assertEquals(expected = 20, actual = maxIntrinsicWidth(50))
+        assertEquals(expected = 10, actual = maxIntrinsicWidth(Constraints.Infinity))
         // Max height.
-        assertEquals(30, maxIntrinsicHeight(0))
-        assertEquals(35, maxIntrinsicHeight(35))
-        assertEquals(40, maxIntrinsicHeight(50))
-        assertEquals(30, maxIntrinsicHeight(Constraints.Infinity))
+        assertEquals(expected = 30, actual = maxIntrinsicHeight(0))
+        assertEquals(expected = 35, actual = maxIntrinsicHeight(35))
+        assertEquals(expected = 40, actual = maxIntrinsicHeight(50))
+        assertEquals(expected = 30, actual = maxIntrinsicHeight(Constraints.Infinity))
       }
     }
 
-  /** SizeTest.kt:932 `testMinSizeModifier_hasCorrectIntrinsicMeasurements`. */
+  // Ported from
+  // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/foundation/foundation-layout/src/androidDeviceTest/kotlin/androidx/compose/foundation/layout/SizeTest.kt#L932 (testMinSizeModifier_hasCorrectIntrinsicMeasurements).
   @Test
   fun testMinSizeModifier_hasCorrectIntrinsicMeasurements() =
     with(density) {
-      testIntrinsics({
-        Container(Modifier.rcSize(minWidth = 20.toDp(), minHeight = 30.toDp())) {
-          Container(Modifier.aspectRatio(1f))
-        }
-      }) { minIntrinsicWidth, minIntrinsicHeight, maxIntrinsicWidth, maxIntrinsicHeight ->
+      testIntrinsics(
+        layout = {
+          Container(Modifier.rcSize(minWidth = 20.toDp(), minHeight = 30.toDp())) {
+            Container(Modifier.aspectRatio(ratio = 1f))
+          }
+        },
+      ) { minIntrinsicWidth, minIntrinsicHeight, maxIntrinsicWidth, maxIntrinsicHeight ->
         // Min width.
-        assertEquals(20, minIntrinsicWidth(0))
-        assertEquals(20, minIntrinsicWidth(10))
-        assertEquals(50, minIntrinsicWidth(50))
-        assertEquals(20, minIntrinsicWidth(Constraints.Infinity))
+        assertEquals(expected = 20, actual = minIntrinsicWidth(0))
+        assertEquals(expected = 20, actual = minIntrinsicWidth(10))
+        assertEquals(expected = 50, actual = minIntrinsicWidth(50))
+        assertEquals(expected = 20, actual = minIntrinsicWidth(Constraints.Infinity))
         // Min height.
-        assertEquals(30, minIntrinsicHeight(0))
-        assertEquals(30, minIntrinsicHeight(10))
-        assertEquals(50, minIntrinsicHeight(50))
-        assertEquals(30, minIntrinsicHeight(Constraints.Infinity))
+        assertEquals(expected = 30, actual = minIntrinsicHeight(0))
+        assertEquals(expected = 30, actual = minIntrinsicHeight(10))
+        assertEquals(expected = 50, actual = minIntrinsicHeight(50))
+        assertEquals(expected = 30, actual = minIntrinsicHeight(Constraints.Infinity))
         // Max width.
-        assertEquals(20, maxIntrinsicWidth(0))
-        assertEquals(20, maxIntrinsicWidth(10))
-        assertEquals(50, maxIntrinsicWidth(50))
-        assertEquals(20, maxIntrinsicWidth(Constraints.Infinity))
+        assertEquals(expected = 20, actual = maxIntrinsicWidth(0))
+        assertEquals(expected = 20, actual = maxIntrinsicWidth(10))
+        assertEquals(expected = 50, actual = maxIntrinsicWidth(50))
+        assertEquals(expected = 20, actual = maxIntrinsicWidth(Constraints.Infinity))
         // Max height.
-        assertEquals(30, maxIntrinsicHeight(0))
-        assertEquals(30, maxIntrinsicHeight(10))
-        assertEquals(50, maxIntrinsicHeight(50))
-        assertEquals(30, maxIntrinsicHeight(Constraints.Infinity))
+        assertEquals(expected = 30, actual = maxIntrinsicHeight(0))
+        assertEquals(expected = 30, actual = maxIntrinsicHeight(10))
+        assertEquals(expected = 50, actual = maxIntrinsicHeight(50))
+        assertEquals(expected = 30, actual = maxIntrinsicHeight(Constraints.Infinity))
       }
     }
 
-  /** SizeTest.kt:965 `testMaxSizeModifier_hasCorrectIntrinsicMeasurements`. */
+  // Ported from
+  // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/foundation/foundation-layout/src/androidDeviceTest/kotlin/androidx/compose/foundation/layout/SizeTest.kt#L965 (testMaxSizeModifier_hasCorrectIntrinsicMeasurements).
   @Test
   fun testMaxSizeModifier_hasCorrectIntrinsicMeasurements() =
     with(density) {
-      testIntrinsics({
-        Container(Modifier.rcSize(maxWidth = 40.toDp(), maxHeight = 50.toDp())) {
-          Container(Modifier.aspectRatio(1f))
-        }
-      }) { minIntrinsicWidth, minIntrinsicHeight, maxIntrinsicWidth, maxIntrinsicHeight ->
+      testIntrinsics(
+        layout = {
+          Container(Modifier.rcSize(maxWidth = 40.toDp(), maxHeight = 50.toDp())) {
+            Container(Modifier.aspectRatio(ratio = 1f))
+          }
+        },
+      ) { minIntrinsicWidth, minIntrinsicHeight, maxIntrinsicWidth, maxIntrinsicHeight ->
         // Min width.
-        assertEquals(0, minIntrinsicWidth(0))
-        assertEquals(15, minIntrinsicWidth(15))
-        assertEquals(40, minIntrinsicWidth(50))
-        assertEquals(0, minIntrinsicWidth(Constraints.Infinity))
+        assertEquals(expected = 0, actual = minIntrinsicWidth(0))
+        assertEquals(expected = 15, actual = minIntrinsicWidth(15))
+        assertEquals(expected = 40, actual = minIntrinsicWidth(50))
+        assertEquals(expected = 0, actual = minIntrinsicWidth(Constraints.Infinity))
         // Min height.
-        assertEquals(0, minIntrinsicHeight(0))
-        assertEquals(15, minIntrinsicHeight(15))
-        assertEquals(50, minIntrinsicHeight(75))
-        assertEquals(0, minIntrinsicHeight(Constraints.Infinity))
+        assertEquals(expected = 0, actual = minIntrinsicHeight(0))
+        assertEquals(expected = 15, actual = minIntrinsicHeight(15))
+        assertEquals(expected = 50, actual = minIntrinsicHeight(75))
+        assertEquals(expected = 0, actual = minIntrinsicHeight(Constraints.Infinity))
         // Max width.
-        assertEquals(0, maxIntrinsicWidth(0))
-        assertEquals(15, maxIntrinsicWidth(15))
-        assertEquals(40, maxIntrinsicWidth(50))
-        assertEquals(0, maxIntrinsicWidth(Constraints.Infinity))
+        assertEquals(expected = 0, actual = maxIntrinsicWidth(0))
+        assertEquals(expected = 15, actual = maxIntrinsicWidth(15))
+        assertEquals(expected = 40, actual = maxIntrinsicWidth(50))
+        assertEquals(expected = 0, actual = maxIntrinsicWidth(Constraints.Infinity))
         // Max height.
-        assertEquals(0, maxIntrinsicHeight(0))
-        assertEquals(15, maxIntrinsicHeight(15))
-        assertEquals(50, maxIntrinsicHeight(75))
-        assertEquals(0, maxIntrinsicHeight(Constraints.Infinity))
+        assertEquals(expected = 0, actual = maxIntrinsicHeight(0))
+        assertEquals(expected = 15, actual = maxIntrinsicHeight(15))
+        assertEquals(expected = 50, actual = maxIntrinsicHeight(75))
+        assertEquals(expected = 0, actual = maxIntrinsicHeight(Constraints.Infinity))
       }
     }
 
-  /** SizeTest.kt:998 `testPreferredSizeModifier_hasCorrectIntrinsicMeasurements`. */
+  // Ported from
+  // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/foundation/foundation-layout/src/androidDeviceTest/kotlin/androidx/compose/foundation/layout/SizeTest.kt#L998 (testPreferredSizeModifier_hasCorrectIntrinsicMeasurements).
   @Test
   fun testPreferredSizeModifier_hasCorrectIntrinsicMeasurements() =
     with(density) {
-      testIntrinsics({
-        Container(Modifier.rcSizeOf(40.toDp(), 50.toDp())) { Container(Modifier.aspectRatio(1f)) }
-      }) { minIntrinsicWidth, minIntrinsicHeight, maxIntrinsicWidth, maxIntrinsicHeight ->
+      testIntrinsics(
+        layout = {
+          Container(Modifier.rcSizeOf(width = 40.toDp(), height = 50.toDp())) {
+            Container(Modifier.aspectRatio(ratio = 1f))
+          }
+        },
+      ) { minIntrinsicWidth, minIntrinsicHeight, maxIntrinsicWidth, maxIntrinsicHeight ->
         // Min width.
-        assertEquals(40, minIntrinsicWidth(0))
-        assertEquals(40, minIntrinsicWidth(35))
-        assertEquals(40, minIntrinsicWidth(75))
-        assertEquals(40, minIntrinsicWidth(Constraints.Infinity))
+        assertEquals(expected = 40, actual = minIntrinsicWidth(0))
+        assertEquals(expected = 40, actual = minIntrinsicWidth(35))
+        assertEquals(expected = 40, actual = minIntrinsicWidth(75))
+        assertEquals(expected = 40, actual = minIntrinsicWidth(Constraints.Infinity))
         // Min height.
-        assertEquals(50, minIntrinsicHeight(0))
-        assertEquals(50, minIntrinsicHeight(35))
-        assertEquals(50, minIntrinsicHeight(70))
-        assertEquals(50, minIntrinsicHeight(Constraints.Infinity))
+        assertEquals(expected = 50, actual = minIntrinsicHeight(0))
+        assertEquals(expected = 50, actual = minIntrinsicHeight(35))
+        assertEquals(expected = 50, actual = minIntrinsicHeight(70))
+        assertEquals(expected = 50, actual = minIntrinsicHeight(Constraints.Infinity))
         // Max width.
-        assertEquals(40, maxIntrinsicWidth(0))
-        assertEquals(40, maxIntrinsicWidth(35))
-        assertEquals(40, maxIntrinsicWidth(75))
-        assertEquals(40, maxIntrinsicWidth(Constraints.Infinity))
+        assertEquals(expected = 40, actual = maxIntrinsicWidth(0))
+        assertEquals(expected = 40, actual = maxIntrinsicWidth(35))
+        assertEquals(expected = 40, actual = maxIntrinsicWidth(75))
+        assertEquals(expected = 40, actual = maxIntrinsicWidth(Constraints.Infinity))
         // Max height.
-        assertEquals(50, maxIntrinsicHeight(0))
-        assertEquals(50, maxIntrinsicHeight(35))
-        assertEquals(50, maxIntrinsicHeight(70))
-        assertEquals(50, maxIntrinsicHeight(Constraints.Infinity))
+        assertEquals(expected = 50, actual = maxIntrinsicHeight(0))
+        assertEquals(expected = 50, actual = maxIntrinsicHeight(35))
+        assertEquals(expected = 50, actual = maxIntrinsicHeight(70))
+        assertEquals(expected = 50, actual = maxIntrinsicHeight(Constraints.Infinity))
       }
     }
 
-  /** SizeTest.kt:1934 `testIntrinsicMeasurements_notQueriedWhenConstraintsAreFixed`. */
+  // Ported from
+  // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/foundation/foundation-layout/src/androidDeviceTest/kotlin/androidx/compose/foundation/layout/SizeTest.kt#L1934 (testIntrinsicMeasurements_notQueriedWhenConstraintsAreFixed).
   @Test
   fun testIntrinsicMeasurements_notQueriedWhenConstraintsAreFixed() {
     @Composable
     fun ErrorIntrinsicsLayout(modifier: Modifier) {
       Layout(
-        {},
-        modifier,
-        object : MeasurePolicy {
-          override fun MeasureScope.measure(
-            measurables: List<Measurable>,
-            constraints: Constraints,
-          ): MeasureResult = layout(0, 0) {}
+        content = {},
+        modifier = modifier,
+        measurePolicy =
+          object : MeasurePolicy {
+            override fun MeasureScope.measure(
+              measurables: List<Measurable>,
+              constraints: Constraints,
+            ): MeasureResult = layout(width = 0, height = 0) {}
 
-          override fun IntrinsicMeasureScope.minIntrinsicWidth(
-            measurables: List<IntrinsicMeasurable>,
-            height: Int,
-          ) = error("Error intrinsic")
+            override fun IntrinsicMeasureScope.minIntrinsicWidth(
+              measurables: List<IntrinsicMeasurable>,
+              height: Int,
+            ) = error("Error intrinsic")
 
-          override fun IntrinsicMeasureScope.minIntrinsicHeight(
-            measurables: List<IntrinsicMeasurable>,
-            width: Int,
-          ) = error("Error intrinsic")
+            override fun IntrinsicMeasureScope.minIntrinsicHeight(
+              measurables: List<IntrinsicMeasurable>,
+              width: Int,
+            ) = error("Error intrinsic")
 
-          override fun IntrinsicMeasureScope.maxIntrinsicWidth(
-            measurables: List<IntrinsicMeasurable>,
-            height: Int,
-          ) = error("Error intrinsic")
+            override fun IntrinsicMeasureScope.maxIntrinsicWidth(
+              measurables: List<IntrinsicMeasurable>,
+              height: Int,
+            ) = error("Error intrinsic")
 
-          override fun IntrinsicMeasureScope.maxIntrinsicHeight(
-            measurables: List<IntrinsicMeasurable>,
-            width: Int,
-          ) = error("Error intrinsic")
-        },
+            override fun IntrinsicMeasureScope.maxIntrinsicHeight(
+              measurables: List<IntrinsicMeasurable>,
+              width: Int,
+            ) = error("Error intrinsic")
+          },
       )
     }
 
@@ -427,39 +473,55 @@ class RcSizeModifierIntrinsicsTest : RcSizeLayoutTest() {
     }
   }
 
-  /** SizeTest.kt:2032 `requiredWidthChangesMinIntrinsicHeight`. */
+  // Ported from
+  // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/foundation/foundation-layout/src/androidDeviceTest/kotlin/androidx/compose/foundation/layout/SizeTest.kt#L2032 (requiredWidthChangesMinIntrinsicHeight).
   @Test
   fun requiredWidthChangesMinIntrinsicHeight() {
     assertEquals(
-      IntSize(10, 10),
-      sizeInIntrinsicParent(Modifier.height(IntrinsicSize.Min)) { rcRequiredWidth(it) },
+      expected = IntSize(width = 10, height = 10),
+      actual =
+        sizeInIntrinsicParent(intrinsicParent = Modifier.height(IntrinsicSize.Min)) {
+          rcRequiredWidth(it)
+        },
     )
   }
 
-  /** SizeTest.kt:2060 `requiredWidthChangesMaxIntrinsicHeight`. */
+  // Ported from
+  // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/foundation/foundation-layout/src/androidDeviceTest/kotlin/androidx/compose/foundation/layout/SizeTest.kt#L2060 (requiredWidthChangesMaxIntrinsicHeight).
   @Test
   fun requiredWidthChangesMaxIntrinsicHeight() {
     assertEquals(
-      IntSize(10, 10),
-      sizeInIntrinsicParent(Modifier.height(IntrinsicSize.Max)) { rcRequiredWidth(it) },
+      expected = IntSize(width = 10, height = 10),
+      actual =
+        sizeInIntrinsicParent(intrinsicParent = Modifier.height(IntrinsicSize.Max)) {
+          rcRequiredWidth(it)
+        },
     )
   }
 
-  /** SizeTest.kt:2088 `requiredHeightChangesMinIntrinsicWidth`. */
+  // Ported from
+  // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/foundation/foundation-layout/src/androidDeviceTest/kotlin/androidx/compose/foundation/layout/SizeTest.kt#L2088 (requiredHeightChangesMinIntrinsicWidth).
   @Test
   fun requiredHeightChangesMinIntrinsicWidth() {
     assertEquals(
-      IntSize(10, 10),
-      sizeInIntrinsicParent(Modifier.width(IntrinsicSize.Min)) { rcRequiredHeight(it) },
+      expected = IntSize(width = 10, height = 10),
+      actual =
+        sizeInIntrinsicParent(intrinsicParent = Modifier.width(IntrinsicSize.Min)) {
+          rcRequiredHeight(it)
+        },
     )
   }
 
-  /** SizeTest.kt:2116 `requiredHeightChangesMaxIntrinsicWidth`. */
+  // Ported from
+  // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/foundation/foundation-layout/src/androidDeviceTest/kotlin/androidx/compose/foundation/layout/SizeTest.kt#L2116 (requiredHeightChangesMaxIntrinsicWidth).
   @Test
   fun requiredHeightChangesMaxIntrinsicWidth() {
     assertEquals(
-      IntSize(10, 10),
-      sizeInIntrinsicParent(Modifier.width(IntrinsicSize.Max)) { rcRequiredHeight(it) },
+      expected = IntSize(width = 10, height = 10),
+      actual =
+        sizeInIntrinsicParent(intrinsicParent = Modifier.width(IntrinsicSize.Max)) {
+          rcRequiredHeight(it)
+        },
     )
   }
 
@@ -484,7 +546,7 @@ class RcSizeModifierIntrinsicsTest : RcSizeLayoutTest() {
 
   /** A painter with a 400x400 intrinsic size, as in SizeTest.kt:2032-2140. */
   private object SquarePainter : Painter() {
-    override val intrinsicSize: Size = Size(400f, 400f)
+    override val intrinsicSize: Size = Size(width = 400f, height = 400f)
 
     override fun DrawScope.onDraw() {}
   }

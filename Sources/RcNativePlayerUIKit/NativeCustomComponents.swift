@@ -294,7 +294,7 @@
       }
 
       @available(*, unavailable)
-      required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+      required init?(coder: NSCoder) { fatalError(NativeViewDecoding.unsupportedMessage) }
 
       func update(rootView: AnyView) {
         hostingController.rootView = rootView
@@ -359,7 +359,7 @@
     }
 
     @available(*, unavailable)
-    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+    required init?(coder: NSCoder) { fatalError(NativeViewDecoding.unsupportedMessage) }
 
     func update(_ snapshot: NativeCustomComponent) {
       component.update(properties: snapshot.properties)

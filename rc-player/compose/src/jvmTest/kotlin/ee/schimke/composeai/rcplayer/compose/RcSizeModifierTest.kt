@@ -15,17 +15,13 @@
  */
 
 // Ported from Compose's SizeTest (androidx-main 66ea9cc404a4); expected values are Compose's.
-// https://cs.android.com/androidx/platform/frameworks/support/+/androidx-main:compose/foundation/foundation-layout/src/androidDeviceTest/kotlin/androidx/compose/foundation/layout/SizeTest.kt
+// https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/foundation/foundation-layout/src/androidDeviceTest/kotlin/androidx/compose/foundation/layout/SizeTest.kt
 
 package ee.schimke.composeai.rcplayer.compose
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -53,7 +49,8 @@ import kotlin.test.assertTrue
 /** Compose's `SizeTest` size and constraint cases, run against [rcSize]. */
 class RcSizeModifierTest : RcSizeLayoutTest() {
 
-  /** SizeTest.kt:89 `testPreferredSize_withWidthSizeModifiers`. */
+  // Ported from
+  // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/foundation/foundation-layout/src/androidDeviceTest/kotlin/androidx/compose/foundation/layout/SizeTest.kt#L89 (testPreferredSize_withWidthSizeModifiers).
   @Test
   fun testPreferredSize_withWidthSizeModifiers() =
     with(density) {
@@ -67,55 +64,73 @@ class RcSizeModifierTest : RcSizeLayoutTest() {
             Container(
               Modifier.rcWidthIn(min = sizeDp, max = sizeDp * 2)
                 .rcExactHeight(sizeDp)
-                .saveLayoutInfo(size[0], position[0]),
+                .saveLayoutInfo(size = size[0], position = position[0]),
             )
             Container(
               Modifier.rcWidthIn(max = sizeDp * 2)
                 .rcExactHeight(sizeDp)
-                .saveLayoutInfo(size[1], position[1]),
+                .saveLayoutInfo(size = size[1], position = position[1]),
             )
             Container(
               Modifier.rcWidthIn(min = sizeDp)
                 .rcExactHeight(sizeDp)
-                .saveLayoutInfo(size[2], position[2]),
+                .saveLayoutInfo(size = size[2], position = position[2]),
             )
             Container(
               Modifier.rcWidthIn(max = sizeDp)
                 .rcWidthIn(min = sizeDp * 2)
                 .rcExactHeight(sizeDp)
-                .saveLayoutInfo(size[3], position[3]),
+                .saveLayoutInfo(size = size[3], position = position[3]),
             )
             Container(
               Modifier.rcWidthIn(min = sizeDp * 2)
                 .rcWidthIn(max = sizeDp)
                 .rcExactHeight(sizeDp)
-                .saveLayoutInfo(size[4], position[4]),
+                .saveLayoutInfo(size = size[4], position = position[4]),
             )
-            Container(Modifier.rcSizeOf(sizeDp).saveLayoutInfo(size[5], position[5]))
+            Container(
+              Modifier.rcSizeOf(sizeDp).saveLayoutInfo(size = size[5], position = position[5]),
+            )
           }
         }
       }
 
-      assertEquals(IntSize(sizeIpx, sizeIpx), size[0].recorded)
-      assertEquals(Offset.Zero, position[0].recorded)
+      assertEquals(expected = IntSize(width = sizeIpx, height = sizeIpx), actual = size[0].recorded)
+      assertEquals(expected = Offset.Zero, actual = position[0].recorded)
 
-      assertEquals(IntSize(0, sizeIpx), size[1].recorded)
-      assertEquals(Offset(0f, sizeIpx.toFloat()), position[1].recorded)
+      assertEquals(expected = IntSize(width = 0, height = sizeIpx), actual = size[1].recorded)
+      assertEquals(expected = Offset(x = 0f, y = sizeIpx.toFloat()), actual = position[1].recorded)
 
-      assertEquals(IntSize(sizeIpx, sizeIpx), size[2].recorded)
-      assertEquals(Offset(0f, (sizeIpx * 2).toFloat()), position[2].recorded)
+      assertEquals(expected = IntSize(width = sizeIpx, height = sizeIpx), actual = size[2].recorded)
+      assertEquals(
+        expected = Offset(x = 0f, y = (sizeIpx * 2).toFloat()),
+        actual = position[2].recorded,
+      )
 
-      assertEquals(IntSize(sizeIpx, sizeIpx), size[3].recorded)
-      assertEquals(Offset(0f, (sizeIpx * 3).toFloat()), position[3].recorded)
+      assertEquals(expected = IntSize(width = sizeIpx, height = sizeIpx), actual = size[3].recorded)
+      assertEquals(
+        expected = Offset(x = 0f, y = (sizeIpx * 3).toFloat()),
+        actual = position[3].recorded,
+      )
 
-      assertEquals(IntSize((sizeDp * 2).roundToPx(), sizeIpx), size[4].recorded)
-      assertEquals(Offset(0f, (sizeIpx * 4).toFloat()), position[4].recorded)
+      assertEquals(
+        expected = IntSize(width = (sizeDp * 2).roundToPx(), height = sizeIpx),
+        actual = size[4].recorded,
+      )
+      assertEquals(
+        expected = Offset(x = 0f, y = (sizeIpx * 4).toFloat()),
+        actual = position[4].recorded,
+      )
 
-      assertEquals(IntSize(sizeIpx, sizeIpx), size[5].recorded)
-      assertEquals(Offset(0f, (sizeIpx * 5).toFloat()), position[5].recorded)
+      assertEquals(expected = IntSize(width = sizeIpx, height = sizeIpx), actual = size[5].recorded)
+      assertEquals(
+        expected = Offset(x = 0f, y = (sizeIpx * 5).toFloat()),
+        actual = position[5].recorded,
+      )
     }
 
-  /** SizeTest.kt:156 `testPreferredSize_withHeightSizeModifiers`. */
+  // Ported from
+  // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/foundation/foundation-layout/src/androidDeviceTest/kotlin/androidx/compose/foundation/layout/SizeTest.kt#L156 (testPreferredSize_withHeightSizeModifiers).
   @Test
   fun testPreferredSize_withHeightSizeModifiers() =
     with(density) {
@@ -129,59 +144,75 @@ class RcSizeModifierTest : RcSizeLayoutTest() {
             Container(
               Modifier.rcHeightIn(min = sizeDp, max = sizeDp * 2)
                 .rcExactWidth(sizeDp)
-                .saveLayoutInfo(size[0], position[0]),
+                .saveLayoutInfo(size = size[0], position = position[0]),
             )
             Container(
               Modifier.rcHeightIn(max = sizeDp * 2)
                 .rcExactWidth(sizeDp)
-                .saveLayoutInfo(size[1], position[1]),
+                .saveLayoutInfo(size = size[1], position = position[1]),
             )
             Container(
               Modifier.rcHeightIn(min = sizeDp)
                 .rcExactWidth(sizeDp)
-                .saveLayoutInfo(size[2], position[2]),
+                .saveLayoutInfo(size = size[2], position = position[2]),
             )
             Container(
               Modifier.rcHeightIn(max = sizeDp)
                 .rcHeightIn(min = sizeDp * 2)
                 .rcExactWidth(sizeDp)
-                .saveLayoutInfo(size[3], position[3]),
+                .saveLayoutInfo(size = size[3], position = position[3]),
             )
             Container(
               Modifier.rcHeightIn(min = sizeDp * 2)
                 .rcHeightIn(max = sizeDp)
                 .rcExactWidth(sizeDp)
-                .saveLayoutInfo(size[4], position[4]),
+                .saveLayoutInfo(size = size[4], position = position[4]),
             )
             Container(
               Modifier.rcExactHeight(sizeDp)
                 .then(Modifier.rcExactWidth(sizeDp))
-                .then(Modifier.saveLayoutInfo(size[5], position[5])),
+                .then(Modifier.saveLayoutInfo(size = size[5], position = position[5])),
             )
           }
         }
       }
 
-      assertEquals(IntSize(sizeIpx, sizeIpx), size[0].recorded)
-      assertEquals(Offset.Zero, position[0].recorded)
+      assertEquals(expected = IntSize(width = sizeIpx, height = sizeIpx), actual = size[0].recorded)
+      assertEquals(expected = Offset.Zero, actual = position[0].recorded)
 
-      assertEquals(IntSize(sizeIpx, 0), size[1].recorded)
-      assertEquals(Offset(sizeIpx.toFloat(), 0f), position[1].recorded)
+      assertEquals(expected = IntSize(width = sizeIpx, height = 0), actual = size[1].recorded)
+      assertEquals(expected = Offset(x = sizeIpx.toFloat(), y = 0f), actual = position[1].recorded)
 
-      assertEquals(IntSize(sizeIpx, sizeIpx), size[2].recorded)
-      assertEquals(Offset((sizeIpx * 2).toFloat(), 0f), position[2].recorded)
+      assertEquals(expected = IntSize(width = sizeIpx, height = sizeIpx), actual = size[2].recorded)
+      assertEquals(
+        expected = Offset(x = (sizeIpx * 2).toFloat(), y = 0f),
+        actual = position[2].recorded,
+      )
 
-      assertEquals(IntSize(sizeIpx, sizeIpx), size[3].recorded)
-      assertEquals(Offset((sizeIpx * 3).toFloat(), 0f), position[3].recorded)
+      assertEquals(expected = IntSize(width = sizeIpx, height = sizeIpx), actual = size[3].recorded)
+      assertEquals(
+        expected = Offset(x = (sizeIpx * 3).toFloat(), y = 0f),
+        actual = position[3].recorded,
+      )
 
-      assertEquals(IntSize(sizeIpx, (sizeDp * 2).roundToPx()), size[4].recorded)
-      assertEquals(Offset((sizeIpx * 4).toFloat(), 0f), position[4].recorded)
+      assertEquals(
+        expected = IntSize(width = sizeIpx, height = (sizeDp * 2).roundToPx()),
+        actual = size[4].recorded,
+      )
+      assertEquals(
+        expected = Offset(x = (sizeIpx * 4).toFloat(), y = 0f),
+        actual = position[4].recorded,
+      )
 
-      assertEquals(IntSize(sizeIpx, sizeIpx), size[5].recorded)
-      assertEquals(Offset((sizeIpx * 5).toFloat(), 0f), position[5].recorded)
+      assertEquals(expected = IntSize(width = sizeIpx, height = sizeIpx), actual = size[5].recorded)
+      assertEquals(
+        expected = Offset(x = (sizeIpx * 5).toFloat(), y = 0f),
+        actual = position[5].recorded,
+      )
     }
 
-  /** SizeTest.kt:226 `testPreferredSize_withSizeModifiers`. */
+  // Ported from
+  // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/foundation/foundation-layout/src/androidDeviceTest/kotlin/androidx/compose/foundation/layout/SizeTest.kt#L226 (testPreferredSize_withSizeModifiers).
   @Test
   fun testPreferredSize_withSizeModifiers() =
     with(density) {
@@ -196,47 +227,62 @@ class RcSizeModifierTest : RcSizeLayoutTest() {
             Container(
               Modifier.rcSize(maxWidth = maxSize, maxHeight = maxSize)
                 .rcSize(minWidth = sizeDp, minHeight = sizeDp)
-                .saveLayoutInfo(size[0], position[0]),
+                .saveLayoutInfo(size = size[0], position = position[0]),
             )
             Container(
               Modifier.rcSize(maxWidth = sizeDp, maxHeight = sizeDp)
                 .rcSize(minWidth = sizeDp * 2, minHeight = sizeDp)
-                .saveLayoutInfo(size[1], position[1]),
+                .saveLayoutInfo(size = size[1], position = position[1]),
             )
             val maxSize1 = sizeDp * 2
             Container(
               Modifier.rcSize(minWidth = sizeDp, minHeight = sizeDp)
                 .rcSize(maxWidth = maxSize1, maxHeight = maxSize1)
-                .saveLayoutInfo(size[2], position[2]),
+                .saveLayoutInfo(size = size[2], position = position[2]),
             )
             val minSize = sizeDp * 2
             Container(
               Modifier.rcSize(minWidth = minSize, minHeight = minSize)
                 .rcSize(maxWidth = sizeDp, maxHeight = sizeDp)
-                .saveLayoutInfo(size[3], position[3]),
+                .saveLayoutInfo(size = size[3], position = position[3]),
             )
-            Container(Modifier.rcSizeOf(sizeDp).saveLayoutInfo(size[4], position[4]))
+            Container(
+              Modifier.rcSizeOf(sizeDp).saveLayoutInfo(size = size[4], position = position[4]),
+            )
           }
         }
       }
 
-      assertEquals(IntSize(sizeIpx, sizeIpx), size[0].recorded)
-      assertEquals(Offset.Zero, position[0].recorded)
+      assertEquals(expected = IntSize(width = sizeIpx, height = sizeIpx), actual = size[0].recorded)
+      assertEquals(expected = Offset.Zero, actual = position[0].recorded)
 
-      assertEquals(IntSize(sizeIpx, sizeIpx), size[1].recorded)
-      assertEquals(Offset(sizeIpx.toFloat(), 0f), position[1].recorded)
+      assertEquals(expected = IntSize(width = sizeIpx, height = sizeIpx), actual = size[1].recorded)
+      assertEquals(expected = Offset(x = sizeIpx.toFloat(), y = 0f), actual = position[1].recorded)
 
-      assertEquals(IntSize(sizeIpx, sizeIpx), size[2].recorded)
-      assertEquals(Offset((sizeIpx * 2).toFloat(), 0f), position[2].recorded)
+      assertEquals(expected = IntSize(width = sizeIpx, height = sizeIpx), actual = size[2].recorded)
+      assertEquals(
+        expected = Offset(x = (sizeIpx * 2).toFloat(), y = 0f),
+        actual = position[2].recorded,
+      )
 
-      assertEquals(IntSize(sizeIpx * 2, sizeIpx * 2), size[3].recorded)
-      assertEquals(Offset((sizeIpx * 3).toFloat(), 0f), position[3].recorded)
+      assertEquals(
+        expected = IntSize(width = sizeIpx * 2, height = sizeIpx * 2),
+        actual = size[3].recorded,
+      )
+      assertEquals(
+        expected = Offset(x = (sizeIpx * 3).toFloat(), y = 0f),
+        actual = position[3].recorded,
+      )
 
-      assertEquals(IntSize(sizeIpx, sizeIpx), size[4].recorded)
-      assertEquals(Offset((sizeIpx * 5).toFloat(), 0f), position[4].recorded)
+      assertEquals(expected = IntSize(width = sizeIpx, height = sizeIpx), actual = size[4].recorded)
+      assertEquals(
+        expected = Offset(x = (sizeIpx * 5).toFloat(), y = 0f),
+        actual = position[4].recorded,
+      )
     }
 
-  /** SizeTest.kt:286 `testPreferredSizeModifiers_respectMaxConstraint`. */
+  // Ported from
+  // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/foundation/foundation-layout/src/androidDeviceTest/kotlin/androidx/compose/foundation/layout/SizeTest.kt#L286 (testPreferredSizeModifiers_respectMaxConstraint).
   @Test
   fun testPreferredSizeModifiers_respectMaxConstraint() =
     with(density) {
@@ -256,19 +302,23 @@ class RcSizeModifierTest : RcSizeLayoutTest() {
             ) {
               Container(
                 expanded = true,
-                modifier = Modifier.saveLayoutInfo(childSize, childPosition),
+                modifier = Modifier.saveLayoutInfo(size = childSize, position = childPosition),
               )
             }
           }
         }
       }
 
-      assertEquals(IntSize(size, size), constrainedBoxSize.recorded)
-      assertEquals(IntSize(size, size), childSize.recorded)
-      assertEquals(Offset.Zero, childPosition.recorded)
+      assertEquals(
+        expected = IntSize(width = size, height = size),
+        actual = constrainedBoxSize.recorded,
+      )
+      assertEquals(expected = IntSize(width = size, height = size), actual = childSize.recorded)
+      assertEquals(expected = Offset.Zero, actual = childPosition.recorded)
     }
 
-  /** SizeTest.kt:326 `testMaxModifiers_withInfiniteValue`. */
+  // Ported from
+  // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/foundation/foundation-layout/src/androidDeviceTest/kotlin/androidx/compose/foundation/layout/SizeTest.kt#L326 (testMaxModifiers_withInfiniteValue).
   @Test
   fun testMaxModifiers_withInfiniteValue() =
     with(density) {
@@ -283,14 +333,14 @@ class RcSizeModifierTest : RcSizeLayoutTest() {
               Container(
                 width = sizeDp,
                 height = sizeDp,
-                modifier = Modifier.saveLayoutInfo(size[0], position[0]),
+                modifier = Modifier.saveLayoutInfo(size = size[0], position = position[0]),
               )
             }
             Container(Modifier.rcHeightIn(max = Dp.Infinity)) {
               Container(
                 width = sizeDp,
                 height = sizeDp,
-                modifier = Modifier.saveLayoutInfo(size[1], position[1]),
+                modifier = Modifier.saveLayoutInfo(size = size[1], position = position[1]),
               )
             }
             Container(
@@ -298,26 +348,27 @@ class RcSizeModifierTest : RcSizeLayoutTest() {
                 .rcExactHeight(sizeDp)
                 .rcWidthIn(max = Dp.Infinity)
                 .rcHeightIn(max = Dp.Infinity)
-                .saveLayoutInfo(size[2], position[2]),
+                .saveLayoutInfo(size = size[2], position = position[2]),
             )
             Container(Modifier.rcSize(maxWidth = Dp.Infinity, maxHeight = Dp.Infinity)) {
               Container(
                 width = sizeDp,
                 height = sizeDp,
-                modifier = Modifier.saveLayoutInfo(size[3], position[3]),
+                modifier = Modifier.saveLayoutInfo(size = size[3], position = position[3]),
               )
             }
           }
         }
       }
 
-      assertEquals(IntSize(sizeIpx, sizeIpx), size[0].recorded)
-      assertEquals(IntSize(sizeIpx, sizeIpx), size[1].recorded)
-      assertEquals(IntSize(sizeIpx, sizeIpx), size[2].recorded)
-      assertEquals(IntSize(sizeIpx, sizeIpx), size[3].recorded)
+      assertEquals(expected = IntSize(width = sizeIpx, height = sizeIpx), actual = size[0].recorded)
+      assertEquals(expected = IntSize(width = sizeIpx, height = sizeIpx), actual = size[1].recorded)
+      assertEquals(expected = IntSize(width = sizeIpx, height = sizeIpx), actual = size[2].recorded)
+      assertEquals(expected = IntSize(width = sizeIpx, height = sizeIpx), actual = size[3].recorded)
     }
 
-  /** SizeTest.kt:382 `testSize_smallerInLarger`. */
+  // Ported from
+  // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/foundation/foundation-layout/src/androidDeviceTest/kotlin/androidx/compose/foundation/layout/SizeTest.kt#L382 (testSize_smallerInLarger).
   @Test
   fun testSize_smallerInLarger() =
     with(density) {
@@ -327,18 +378,22 @@ class RcSizeModifierTest : RcSizeLayoutTest() {
       val boxPosition = Recorded<Offset>()
       show {
         Box(
-          Modifier.wrapContentSize(Alignment.TopStart)
+          Modifier.wrapContentSize(align = Alignment.TopStart)
             .rcRequiredSize(sizeDp * 2)
             .rcRequiredSize(sizeDp)
-            .saveLayoutInfo(boxSize, boxPosition),
+            .saveLayoutInfo(size = boxSize, position = boxPosition),
         )
       }
 
-      assertEquals(IntSize(sizeIpx, sizeIpx), boxSize.recorded)
-      assertEquals(Offset((sizeIpx / 2).toFloat(), (sizeIpx / 2).toFloat()), boxPosition.recorded)
+      assertEquals(expected = IntSize(width = sizeIpx, height = sizeIpx), actual = boxSize.recorded)
+      assertEquals(
+        expected = Offset(x = (sizeIpx / 2).toFloat(), y = (sizeIpx / 2).toFloat()),
+        actual = boxPosition.recorded,
+      )
     }
 
-  /** SizeTest.kt:408 `testSize_smallerBoxInLargerBox`. */
+  // Ported from
+  // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/foundation/foundation-layout/src/androidDeviceTest/kotlin/androidx/compose/foundation/layout/SizeTest.kt#L408 (testSize_smallerBoxInLargerBox).
   @Test
   fun testSize_smallerBoxInLargerBox() =
     with(density) {
@@ -348,18 +403,25 @@ class RcSizeModifierTest : RcSizeLayoutTest() {
       val boxPosition = Recorded<Offset>()
       show {
         Box(
-          Modifier.wrapContentSize(Alignment.TopStart).rcRequiredSize(sizeDp * 2),
+          modifier =
+            Modifier.wrapContentSize(align = Alignment.TopStart).rcRequiredSize(sizeDp * 2),
           propagateMinConstraints = true,
         ) {
-          Box(Modifier.rcRequiredSize(sizeDp).saveLayoutInfo(boxSize, boxPosition))
+          Box(
+            Modifier.rcRequiredSize(sizeDp).saveLayoutInfo(size = boxSize, position = boxPosition),
+          )
         }
       }
 
-      assertEquals(IntSize(sizeIpx, sizeIpx), boxSize.recorded)
-      assertEquals(Offset((sizeIpx / 2).toFloat(), (sizeIpx / 2).toFloat()), boxPosition.recorded)
+      assertEquals(expected = IntSize(width = sizeIpx, height = sizeIpx), actual = boxSize.recorded)
+      assertEquals(
+        expected = Offset(x = (sizeIpx / 2).toFloat(), y = (sizeIpx / 2).toFloat()),
+        actual = boxPosition.recorded,
+      )
     }
 
-  /** SizeTest.kt:440 `testSize_largerInSmaller`. */
+  // Ported from
+  // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/foundation/foundation-layout/src/androidDeviceTest/kotlin/androidx/compose/foundation/layout/SizeTest.kt#L440 (testSize_largerInSmaller).
   @Test
   fun testSize_largerInSmaller() =
     with(density) {
@@ -369,176 +431,273 @@ class RcSizeModifierTest : RcSizeLayoutTest() {
       val boxPosition = Recorded<Offset>()
       show {
         Box(
-          Modifier.wrapContentSize(Alignment.TopStart)
+          Modifier.wrapContentSize(align = Alignment.TopStart)
             .rcRequiredSize(sizeDp)
             .rcRequiredSize(sizeDp * 2)
-            .saveLayoutInfo(boxSize, boxPosition),
+            .saveLayoutInfo(size = boxSize, position = boxPosition),
         )
       }
 
-      assertEquals(IntSize(sizeIpx * 2, sizeIpx * 2), boxSize.recorded)
-      assertEquals(Offset((-sizeIpx / 2).toFloat(), (-sizeIpx / 2).toFloat()), boxPosition.recorded)
+      assertEquals(
+        expected = IntSize(width = sizeIpx * 2, height = sizeIpx * 2),
+        actual = boxSize.recorded,
+      )
+      assertEquals(
+        expected = Offset(x = (-sizeIpx / 2).toFloat(), y = (-sizeIpx / 2).toFloat()),
+        actual = boxPosition.recorded,
+      )
     }
 
-  /** SizeTest.kt:466 `testMeasurementConstraints_preferredSatisfiable`. */
+  // Ported from
+  // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/foundation/foundation-layout/src/androidDeviceTest/kotlin/androidx/compose/foundation/layout/SizeTest.kt#L466 (testMeasurementConstraints_preferredSatisfiable).
   @Test
   fun testMeasurementConstraints_preferredSatisfiable() =
     with(density) {
       assertConstraints(
-        Constraints(10, 30, 15, 35),
-        Modifier.rcExactWidth(20.toDp()),
-        Constraints(20, 20, 15, 35),
+        incomingConstraints =
+          Constraints(minWidth = 10, maxWidth = 30, minHeight = 15, maxHeight = 35),
+        modifier = Modifier.rcExactWidth(20.toDp()),
+        expectedConstraints =
+          Constraints(minWidth = 20, maxWidth = 20, minHeight = 15, maxHeight = 35),
       )
       assertConstraints(
-        Constraints(10, 30, 15, 35),
-        Modifier.rcExactHeight(20.toDp()),
-        Constraints(10, 30, 20, 20),
+        incomingConstraints =
+          Constraints(minWidth = 10, maxWidth = 30, minHeight = 15, maxHeight = 35),
+        modifier = Modifier.rcExactHeight(20.toDp()),
+        expectedConstraints =
+          Constraints(minWidth = 10, maxWidth = 30, minHeight = 20, maxHeight = 20),
       )
       assertConstraints(
-        Constraints(10, 30, 15, 35),
-        Modifier.rcSizeOf(20.toDp()),
-        Constraints(20, 20, 20, 20),
+        incomingConstraints =
+          Constraints(minWidth = 10, maxWidth = 30, minHeight = 15, maxHeight = 35),
+        modifier = Modifier.rcSizeOf(20.toDp()),
+        expectedConstraints =
+          Constraints(minWidth = 20, maxWidth = 20, minHeight = 20, maxHeight = 20),
       )
       assertConstraints(
-        Constraints(10, 30, 15, 35),
-        Modifier.rcWidthIn(20.toDp(), 25.toDp()),
-        Constraints(20, 25, 15, 35),
+        incomingConstraints =
+          Constraints(minWidth = 10, maxWidth = 30, minHeight = 15, maxHeight = 35),
+        modifier = Modifier.rcWidthIn(min = 20.toDp(), max = 25.toDp()),
+        expectedConstraints =
+          Constraints(minWidth = 20, maxWidth = 25, minHeight = 15, maxHeight = 35),
       )
       assertConstraints(
-        Constraints(10, 30, 15, 35),
-        Modifier.rcHeightIn(20.toDp(), 25.toDp()),
-        Constraints(10, 30, 20, 25),
+        incomingConstraints =
+          Constraints(minWidth = 10, maxWidth = 30, minHeight = 15, maxHeight = 35),
+        modifier = Modifier.rcHeightIn(min = 20.toDp(), max = 25.toDp()),
+        expectedConstraints =
+          Constraints(minWidth = 10, maxWidth = 30, minHeight = 20, maxHeight = 25),
       )
       assertConstraints(
-        Constraints(10, 30, 15, 35),
-        Modifier.rcSizeIn(20.toDp(), 20.toDp(), 25.toDp(), 25.toDp()),
-        Constraints(20, 25, 20, 25),
+        incomingConstraints =
+          Constraints(minWidth = 10, maxWidth = 30, minHeight = 15, maxHeight = 35),
+        modifier =
+          Modifier.rcSizeIn(
+            minWidth = 20.toDp(),
+            minHeight = 20.toDp(),
+            maxWidth = 25.toDp(),
+            maxHeight = 25.toDp(),
+          ),
+        expectedConstraints =
+          Constraints(minWidth = 20, maxWidth = 25, minHeight = 20, maxHeight = 25),
       )
     }
 
-  /** SizeTest.kt:501 `testMeasurementConstraints_preferredUnsatisfiable`. */
+  // Ported from
+  // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/foundation/foundation-layout/src/androidDeviceTest/kotlin/androidx/compose/foundation/layout/SizeTest.kt#L501 (testMeasurementConstraints_preferredUnsatisfiable).
   @Test
   fun testMeasurementConstraints_preferredUnsatisfiable() =
     with(density) {
       assertConstraints(
-        Constraints(20, 40, 15, 35),
-        Modifier.rcExactWidth(15.toDp()),
-        Constraints(20, 20, 15, 35),
+        incomingConstraints =
+          Constraints(minWidth = 20, maxWidth = 40, minHeight = 15, maxHeight = 35),
+        modifier = Modifier.rcExactWidth(15.toDp()),
+        expectedConstraints =
+          Constraints(minWidth = 20, maxWidth = 20, minHeight = 15, maxHeight = 35),
       )
       assertConstraints(
-        Constraints(10, 30, 15, 35),
-        Modifier.rcExactHeight(10.toDp()),
-        Constraints(10, 30, 15, 15),
+        incomingConstraints =
+          Constraints(minWidth = 10, maxWidth = 30, minHeight = 15, maxHeight = 35),
+        modifier = Modifier.rcExactHeight(10.toDp()),
+        expectedConstraints =
+          Constraints(minWidth = 10, maxWidth = 30, minHeight = 15, maxHeight = 15),
       )
       assertConstraints(
-        Constraints(10, 30, 15, 35),
-        Modifier.rcSizeOf(40.toDp()),
-        Constraints(30, 30, 35, 35),
+        incomingConstraints =
+          Constraints(minWidth = 10, maxWidth = 30, minHeight = 15, maxHeight = 35),
+        modifier = Modifier.rcSizeOf(40.toDp()),
+        expectedConstraints =
+          Constraints(minWidth = 30, maxWidth = 30, minHeight = 35, maxHeight = 35),
       )
       assertConstraints(
-        Constraints(20, 30, 15, 35),
-        Modifier.rcWidthIn(10.toDp(), 15.toDp()),
-        Constraints(20, 20, 15, 35),
+        incomingConstraints =
+          Constraints(minWidth = 20, maxWidth = 30, minHeight = 15, maxHeight = 35),
+        modifier = Modifier.rcWidthIn(min = 10.toDp(), max = 15.toDp()),
+        expectedConstraints =
+          Constraints(minWidth = 20, maxWidth = 20, minHeight = 15, maxHeight = 35),
       )
       assertConstraints(
-        Constraints(10, 30, 15, 35),
-        Modifier.rcHeightIn(5.toDp(), 10.toDp()),
-        Constraints(10, 30, 15, 15),
+        incomingConstraints =
+          Constraints(minWidth = 10, maxWidth = 30, minHeight = 15, maxHeight = 35),
+        modifier = Modifier.rcHeightIn(min = 5.toDp(), max = 10.toDp()),
+        expectedConstraints =
+          Constraints(minWidth = 10, maxWidth = 30, minHeight = 15, maxHeight = 15),
       )
       assertConstraints(
-        Constraints(10, 30, 15, 35),
-        Modifier.rcSizeIn(40.toDp(), 50.toDp(), 45.toDp(), 55.toDp()),
-        Constraints(30, 30, 35, 35),
+        incomingConstraints =
+          Constraints(minWidth = 10, maxWidth = 30, minHeight = 15, maxHeight = 35),
+        modifier =
+          Modifier.rcSizeIn(
+            minWidth = 40.toDp(),
+            minHeight = 50.toDp(),
+            maxWidth = 45.toDp(),
+            maxHeight = 55.toDp(),
+          ),
+        expectedConstraints =
+          Constraints(minWidth = 30, maxWidth = 30, minHeight = 35, maxHeight = 35),
       )
     }
 
-  /** SizeTest.kt:536 `testMeasurementConstraints_compulsorySatisfiable`. */
+  // Ported from
+  // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/foundation/foundation-layout/src/androidDeviceTest/kotlin/androidx/compose/foundation/layout/SizeTest.kt#L536 (testMeasurementConstraints_compulsorySatisfiable).
   @Test
   fun testMeasurementConstraints_compulsorySatisfiable() =
     with(density) {
       assertConstraints(
-        Constraints(10, 30, 15, 35),
-        Modifier.rcRequiredWidth(20.toDp()),
-        Constraints(20, 20, 15, 35),
+        incomingConstraints =
+          Constraints(minWidth = 10, maxWidth = 30, minHeight = 15, maxHeight = 35),
+        modifier = Modifier.rcRequiredWidth(20.toDp()),
+        expectedConstraints =
+          Constraints(minWidth = 20, maxWidth = 20, minHeight = 15, maxHeight = 35),
       )
       assertConstraints(
-        Constraints(10, 30, 15, 35),
-        Modifier.rcRequiredHeight(20.toDp()),
-        Constraints(10, 30, 20, 20),
+        incomingConstraints =
+          Constraints(minWidth = 10, maxWidth = 30, minHeight = 15, maxHeight = 35),
+        modifier = Modifier.rcRequiredHeight(20.toDp()),
+        expectedConstraints =
+          Constraints(minWidth = 10, maxWidth = 30, minHeight = 20, maxHeight = 20),
       )
       assertConstraints(
-        Constraints(10, 30, 15, 35),
-        Modifier.rcRequiredSize(20.toDp()),
-        Constraints(20, 20, 20, 20),
+        incomingConstraints =
+          Constraints(minWidth = 10, maxWidth = 30, minHeight = 15, maxHeight = 35),
+        modifier = Modifier.rcRequiredSize(20.toDp()),
+        expectedConstraints =
+          Constraints(minWidth = 20, maxWidth = 20, minHeight = 20, maxHeight = 20),
       )
       assertConstraints(
-        Constraints(10, 30, 15, 35),
-        Modifier.rcRequiredWidthIn(20.toDp(), 25.toDp()),
-        Constraints(20, 25, 15, 35),
+        incomingConstraints =
+          Constraints(minWidth = 10, maxWidth = 30, minHeight = 15, maxHeight = 35),
+        modifier = Modifier.rcRequiredWidthIn(min = 20.toDp(), max = 25.toDp()),
+        expectedConstraints =
+          Constraints(minWidth = 20, maxWidth = 25, minHeight = 15, maxHeight = 35),
       )
       assertConstraints(
-        Constraints(10, 30, 15, 35),
-        Modifier.rcRequiredHeightIn(20.toDp(), 25.toDp()),
-        Constraints(10, 30, 20, 25),
+        incomingConstraints =
+          Constraints(minWidth = 10, maxWidth = 30, minHeight = 15, maxHeight = 35),
+        modifier = Modifier.rcRequiredHeightIn(min = 20.toDp(), max = 25.toDp()),
+        expectedConstraints =
+          Constraints(minWidth = 10, maxWidth = 30, minHeight = 20, maxHeight = 25),
       )
       assertConstraints(
-        Constraints(10, 30, 15, 35),
-        Modifier.rcRequiredSizeIn(20.toDp(), 20.toDp(), 25.toDp(), 25.toDp()),
-        Constraints(20, 25, 20, 25),
+        incomingConstraints =
+          Constraints(minWidth = 10, maxWidth = 30, minHeight = 15, maxHeight = 35),
+        modifier =
+          Modifier.rcRequiredSizeIn(
+            minWidth = 20.toDp(),
+            minHeight = 20.toDp(),
+            maxWidth = 25.toDp(),
+            maxHeight = 25.toDp(),
+          ),
+        expectedConstraints =
+          Constraints(minWidth = 20, maxWidth = 25, minHeight = 20, maxHeight = 25),
       )
     }
 
-  /** SizeTest.kt:571 `testMeasurementConstraints_compulsoryUnsatisfiable`. */
+  // Ported from
+  // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/foundation/foundation-layout/src/androidDeviceTest/kotlin/androidx/compose/foundation/layout/SizeTest.kt#L571 (testMeasurementConstraints_compulsoryUnsatisfiable).
   @Test
   fun testMeasurementConstraints_compulsoryUnsatisfiable() =
     with(density) {
       assertConstraints(
-        Constraints(20, 40, 15, 35),
-        Modifier.rcRequiredWidth(15.toDp()),
-        Constraints(15, 15, 15, 35),
+        incomingConstraints =
+          Constraints(minWidth = 20, maxWidth = 40, minHeight = 15, maxHeight = 35),
+        modifier = Modifier.rcRequiredWidth(15.toDp()),
+        expectedConstraints =
+          Constraints(minWidth = 15, maxWidth = 15, minHeight = 15, maxHeight = 35),
       )
       assertConstraints(
-        Constraints(10, 30, 15, 35),
-        Modifier.rcRequiredHeight(10.toDp()),
-        Constraints(10, 30, 10, 10),
+        incomingConstraints =
+          Constraints(minWidth = 10, maxWidth = 30, minHeight = 15, maxHeight = 35),
+        modifier = Modifier.rcRequiredHeight(10.toDp()),
+        expectedConstraints =
+          Constraints(minWidth = 10, maxWidth = 30, minHeight = 10, maxHeight = 10),
       )
       assertConstraints(
-        Constraints(10, 30, 15, 35),
-        Modifier.rcRequiredSize(40.toDp()),
-        Constraints(40, 40, 40, 40),
+        incomingConstraints =
+          Constraints(minWidth = 10, maxWidth = 30, minHeight = 15, maxHeight = 35),
+        modifier = Modifier.rcRequiredSize(40.toDp()),
+        expectedConstraints =
+          Constraints(minWidth = 40, maxWidth = 40, minHeight = 40, maxHeight = 40),
       )
       assertConstraints(
-        Constraints(20, 30, 15, 35),
-        Modifier.rcRequiredWidthIn(10.toDp(), 15.toDp()),
-        Constraints(10, 15, 15, 35),
+        incomingConstraints =
+          Constraints(minWidth = 20, maxWidth = 30, minHeight = 15, maxHeight = 35),
+        modifier = Modifier.rcRequiredWidthIn(min = 10.toDp(), max = 15.toDp()),
+        expectedConstraints =
+          Constraints(minWidth = 10, maxWidth = 15, minHeight = 15, maxHeight = 35),
       )
       assertConstraints(
-        Constraints(10, 30, 15, 35),
-        Modifier.rcRequiredHeightIn(5.toDp(), 10.toDp()),
-        Constraints(10, 30, 5, 10),
+        incomingConstraints =
+          Constraints(minWidth = 10, maxWidth = 30, minHeight = 15, maxHeight = 35),
+        modifier = Modifier.rcRequiredHeightIn(min = 5.toDp(), max = 10.toDp()),
+        expectedConstraints =
+          Constraints(minWidth = 10, maxWidth = 30, minHeight = 5, maxHeight = 10),
       )
       assertConstraints(
-        Constraints(10, 30, 15, 35),
-        Modifier.rcRequiredSizeIn(40.toDp(), 50.toDp(), 45.toDp(), 55.toDp()),
-        Constraints(40, 45, 50, 55),
+        incomingConstraints =
+          Constraints(minWidth = 10, maxWidth = 30, minHeight = 15, maxHeight = 35),
+        modifier =
+          Modifier.rcRequiredSizeIn(
+            minWidth = 40.toDp(),
+            minHeight = 50.toDp(),
+            maxWidth = 45.toDp(),
+            maxHeight = 55.toDp(),
+          ),
+        expectedConstraints =
+          Constraints(minWidth = 40, maxWidth = 45, minHeight = 50, maxHeight = 55),
       )
       // When one dimension is unspecified and the other contradicts the incoming constraint.
       assertConstraints(
-        Constraints(10, 10, 10, 10),
-        Modifier.rcRequiredSizeIn(20.toDp(), 30.toDp(), Dp.Unspecified, Dp.Unspecified),
-        Constraints(20, 20, 30, 30),
+        incomingConstraints =
+          Constraints(minWidth = 10, maxWidth = 10, minHeight = 10, maxHeight = 10),
+        modifier =
+          Modifier.rcRequiredSizeIn(
+            minWidth = 20.toDp(),
+            minHeight = 30.toDp(),
+            maxWidth = Dp.Unspecified,
+            maxHeight = Dp.Unspecified,
+          ),
+        expectedConstraints =
+          Constraints(minWidth = 20, maxWidth = 20, minHeight = 30, maxHeight = 30),
       )
       assertConstraints(
-        Constraints(40, 40, 40, 40),
-        Modifier.rcRequiredSizeIn(Dp.Unspecified, Dp.Unspecified, 20.toDp(), 30.toDp()),
-        Constraints(20, 20, 30, 30),
+        incomingConstraints =
+          Constraints(minWidth = 40, maxWidth = 40, minHeight = 40, maxHeight = 40),
+        modifier =
+          Modifier.rcRequiredSizeIn(
+            minWidth = Dp.Unspecified,
+            minHeight = Dp.Unspecified,
+            maxWidth = 20.toDp(),
+            maxHeight = 30.toDp(),
+          ),
+        expectedConstraints =
+          Constraints(minWidth = 20, maxWidth = 20, minHeight = 30, maxHeight = 30),
       )
     }
 
-  /**
-   * SizeTest.kt:1864 `testModifiers_doNotCauseUnnecessaryRemeasure`, for the `size` and
-   * `requiredSize` forms.
-   */
+  // Ported from
+  // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/foundation/foundation-layout/src/androidDeviceTest/kotlin/androidx/compose/foundation/layout/SizeTest.kt#L1864 (testModifiers_doNotCauseUnnecessaryRemeasure),
+  // for the `size` and `requiredSize` forms.
   @Test
   fun testModifiers_doNotCauseUnnecessaryRemeasure() {
     var first by mutableStateOf(true)
@@ -555,7 +714,7 @@ class RcSizeModifierTest : RcSizeLayoutTest() {
           remember {
             { _, _ ->
               ++totalMeasures
-              layout(0, 0) {}
+              layout(width = 0, height = 0) {}
             }
           },
       )
@@ -569,31 +728,44 @@ class RcSizeModifierTest : RcSizeLayoutTest() {
         }
       }
     try {
-      scene.render(0L)
-      assertEquals(2, totalMeasures)
+      scene.render(nanoTime = 0L)
+      assertEquals(expected = 2, actual = totalMeasures)
       first = false
-      scene.render(oneFrameNanos)
-      assertTrue(secondBranchComposed, "the state change recomposed the box")
-      assertEquals(2, totalMeasures)
+      scene.render(nanoTime = oneFrameNanos)
+      assertTrue(actual = secondBranchComposed, message = "the state change recomposed the box")
+      assertEquals(expected = 2, actual = totalMeasures)
     } finally {
       scene.close()
     }
   }
 
-  /** SizeTest.kt:1910 `testModifiers_equals`, for the `size` and `requiredSize` forms. */
+  // Ported from
+  // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/foundation/foundation-layout/src/androidDeviceTest/kotlin/androidx/compose/foundation/layout/SizeTest.kt#L1910 (testModifiers_equals),
+  // for the `size` and `requiredSize` forms.
   @Test
   fun testModifiers_equals() {
-    assertEquals(Modifier.rcSizeOf(10.dp, 20.dp), Modifier.rcSizeOf(10.dp, 20.dp))
-    assertEquals(Modifier.rcRequiredSize(10.dp, 20.dp), Modifier.rcRequiredSize(10.dp, 20.dp))
+    assertEquals(
+      expected = Modifier.rcSizeOf(width = 10.dp, height = 20.dp),
+      actual = Modifier.rcSizeOf(width = 10.dp, height = 20.dp),
+    )
+    assertEquals(
+      expected = Modifier.rcRequiredSize(width = 10.dp, height = 20.dp),
+      actual = Modifier.rcRequiredSize(width = 10.dp, height = 20.dp),
+    )
 
-    assertNotEquals(Modifier.rcSizeOf(10.dp, 20.dp), Modifier.rcSizeOf(20.dp, 10.dp))
-    assertNotEquals(Modifier.rcRequiredSize(10.dp, 20.dp), Modifier.rcRequiredSize(20.dp, 10.dp))
+    assertNotEquals(
+      illegal = Modifier.rcSizeOf(width = 10.dp, height = 20.dp),
+      actual = Modifier.rcSizeOf(width = 20.dp, height = 10.dp),
+    )
+    assertNotEquals(
+      illegal = Modifier.rcRequiredSize(width = 10.dp, height = 20.dp),
+      actual = Modifier.rcRequiredSize(width = 20.dp, height = 10.dp),
+    )
   }
 
-  /**
-   * SizeTest.kt:2011 `sizeModifiers_doNotCauseCrashesWhenCreatingConstraints`. Unlike Compose, an
-   * infinite min fills rather than being dropped (RcSizeBounds); this case only asserts no crash.
-   */
+  // Ported from
+  // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/foundation/foundation-layout/src/androidDeviceTest/kotlin/androidx/compose/foundation/layout/SizeTest.kt#L2011 (sizeModifiers_doNotCauseCrashesWhenCreatingConstraints),
+  // less its `defaultMinSize(-1.dp, -1.dp)` box (no `rcSize` form); it asserts only no crash.
   @Test
   fun sizeModifiers_doNotCauseCrashesWhenCreatingConstraints() {
     show {
@@ -611,219 +783,4 @@ class RcSizeModifierTest : RcSizeLayoutTest() {
       )
     }
   }
-
-  /**
-   * SizeTest.kt:616 `testDefaultMinSize`: the required forms bound Compose's `defaultMinSize`, or
-   * pass its constraints through.
-   */
-  @Test
-  fun testDefaultMinSize() =
-    with(density) {
-      var laidOut = 0
-      show {
-        // Constraints are applied.
-        Layout(
-          {},
-          Modifier.wrapContentSize()
-            .rcRequiredSizeIn(
-              minWidth = Dp.Unspecified,
-              minHeight = Dp.Unspecified,
-              maxWidth = 30.toDp(),
-              maxHeight = 40.toDp(),
-            )
-            .defaultMinSize(minWidth = 10.toDp(), minHeight = 20.toDp()),
-        ) { _, constraints ->
-          assertEquals(10, constraints.minWidth)
-          assertEquals(20, constraints.minHeight)
-          assertEquals(30, constraints.maxWidth)
-          assertEquals(40, constraints.maxHeight)
-          laidOut++
-          layout(0, 0) {}
-        }
-        // Constraints are not applied.
-        Layout(
-          {},
-          Modifier.rcRequiredSizeIn(
-              minWidth = 10.toDp(),
-              minHeight = 20.toDp(),
-              maxWidth = 100.toDp(),
-              maxHeight = 110.toDp(),
-            )
-            .defaultMinSize(minWidth = 50.toDp(), minHeight = 50.toDp()),
-        ) { _, constraints ->
-          assertEquals(10, constraints.minWidth)
-          assertEquals(20, constraints.minHeight)
-          assertEquals(100, constraints.maxWidth)
-          assertEquals(110, constraints.maxHeight)
-          laidOut++
-          layout(0, 0) {}
-        }
-        // Defaults values are not changing.
-        Layout(
-          {},
-          Modifier.rcRequiredSizeIn(
-              minWidth = 10.toDp(),
-              minHeight = 20.toDp(),
-              maxWidth = 100.toDp(),
-              maxHeight = 110.toDp(),
-            )
-            .defaultMinSize(),
-        ) { _, constraints ->
-          assertEquals(10, constraints.minWidth)
-          assertEquals(20, constraints.minHeight)
-          assertEquals(100, constraints.maxWidth)
-          assertEquals(110, constraints.maxHeight)
-          laidOut++
-          layout(0, 0) {}
-        }
-      }
-
-      assertEquals(3, laidOut)
-    }
-
-  /** SizeTest.kt:676 `testDefaultMinSize_withCoercingMaxConstraints`. */
-  @Test
-  fun testDefaultMinSize_withCoercingMaxConstraints() =
-    with(density) {
-      var laidOut = false
-      show {
-        Layout(
-          {},
-          Modifier.wrapContentSize()
-            .rcRequiredSizeIn(
-              minWidth = Dp.Unspecified,
-              minHeight = Dp.Unspecified,
-              maxWidth = 30.toDp(),
-              maxHeight = 40.toDp(),
-            )
-            .defaultMinSize(minWidth = 70.toDp(), minHeight = 80.toDp()),
-        ) { _, constraints ->
-          assertEquals(30, constraints.minWidth)
-          assertEquals(40, constraints.minHeight)
-          assertEquals(30, constraints.maxWidth)
-          assertEquals(40, constraints.maxHeight)
-          laidOut = true
-          layout(0, 0) {}
-        }
-      }
-
-      assertTrue(laidOut)
-    }
-
-  /** SizeTest.kt:1031 `testFillModifier_correctSize`. */
-  @Test
-  fun testFillModifier_correctSize() =
-    with(density) {
-      val parentWidth = 100
-      val parentHeight = 80
-      val parentModifier = Modifier.rcRequiredSize(parentWidth.toDp(), parentHeight.toDp())
-      val childWidth = 40
-      val childHeight = 30
-      val childModifier = Modifier.rcSizeOf(childWidth.toDp(), childHeight.toDp())
-
-      assertEquals(
-        IntSize(childWidth, childHeight),
-        calculateSizeFor(parentModifier, childModifier),
-      )
-      assertEquals(
-        IntSize(parentWidth, childHeight),
-        calculateSizeFor(parentModifier, Modifier.fillMaxWidth().then(childModifier)),
-      )
-      assertEquals(
-        IntSize(childWidth, parentHeight),
-        calculateSizeFor(parentModifier, Modifier.fillMaxHeight().then(childModifier)),
-      )
-      assertEquals(
-        IntSize(parentWidth, parentHeight),
-        calculateSizeFor(parentModifier, Modifier.fillMaxSize().then(childModifier)),
-      )
-    }
-
-  /** SizeTest.kt:1088 `testFractionalFillModifier_correctSize_whenSmallerChild`. */
-  @Test
-  fun testFractionalFillModifier_correctSize_whenSmallerChild() =
-    with(density) {
-      val parentWidth = 100
-      val parentHeight = 80
-      val parentModifier = Modifier.rcRequiredSize(parentWidth.toDp(), parentHeight.toDp())
-      val childWidth = 40
-      val childHeight = 30
-      val childModifier = Modifier.rcSizeOf(childWidth.toDp(), childHeight.toDp())
-
-      assertEquals(
-        IntSize(childWidth, childHeight),
-        calculateSizeFor(parentModifier, childModifier),
-      )
-      assertEquals(
-        IntSize(parentWidth / 2, childHeight),
-        calculateSizeFor(parentModifier, Modifier.fillMaxWidth(0.5f).then(childModifier)),
-      )
-      assertEquals(
-        IntSize(childWidth, parentHeight / 2),
-        calculateSizeFor(parentModifier, Modifier.fillMaxHeight(0.5f).then(childModifier)),
-      )
-      assertEquals(
-        IntSize(parentWidth / 2, parentHeight / 2),
-        calculateSizeFor(parentModifier, Modifier.fillMaxSize(0.5f).then(childModifier)),
-      )
-    }
-
-  /** SizeTest.kt:1116 `testFractionalFillModifier_correctSize_whenLargerChild`. */
-  @Test
-  fun testFractionalFillModifier_correctSize_whenLargerChild() =
-    with(density) {
-      val parentWidth = 100
-      val parentHeight = 80
-      val parentModifier = Modifier.rcRequiredSize(parentWidth.toDp(), parentHeight.toDp())
-      val childWidth = 70
-      val childHeight = 50
-      val childModifier = Modifier.rcSizeOf(childWidth.toDp(), childHeight.toDp())
-
-      assertEquals(
-        IntSize(childWidth, childHeight),
-        calculateSizeFor(parentModifier, childModifier),
-      )
-      assertEquals(
-        IntSize(parentWidth / 2, childHeight),
-        calculateSizeFor(parentModifier, Modifier.fillMaxWidth(0.5f).then(childModifier)),
-      )
-      assertEquals(
-        IntSize(childWidth, parentHeight / 2),
-        calculateSizeFor(parentModifier, Modifier.fillMaxHeight(0.5f).then(childModifier)),
-      )
-      assertEquals(
-        IntSize(parentWidth / 2, parentHeight / 2),
-        calculateSizeFor(parentModifier, Modifier.fillMaxSize(0.5f).then(childModifier)),
-      )
-    }
-
-  /** SizeTest.kt:1144 `testFractionalFillModifier_coerced`. */
-  @Test
-  fun testFractionalFillModifier_coerced() =
-    with(density) {
-      val childMinWidth = 40
-      val childMinHeight = 30
-      val childMaxWidth = 60
-      val childMaxHeight = 50
-      val childModifier =
-        Modifier.rcRequiredSizeIn(
-          childMinWidth.toDp(),
-          childMinHeight.toDp(),
-          childMaxWidth.toDp(),
-          childMaxHeight.toDp(),
-        )
-
-      assertEquals(
-        IntSize(childMinWidth, childMinHeight),
-        calculateSizeFor(Modifier, childModifier.then(Modifier.fillMaxSize(-0.1f))),
-      )
-      assertEquals(
-        IntSize(childMinWidth, childMinHeight),
-        calculateSizeFor(Modifier, childModifier.then(Modifier.fillMaxSize(0.1f))),
-      )
-      assertEquals(
-        IntSize(childMaxWidth, childMaxHeight),
-        calculateSizeFor(Modifier, childModifier.then(Modifier.fillMaxSize(1.2f))),
-      )
-    }
 }

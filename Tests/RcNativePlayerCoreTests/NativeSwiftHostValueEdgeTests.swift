@@ -113,6 +113,51 @@ import Testing
     #expect(outputAfterWrites == nextInput)
   }
 
+  /// The same for an id a float `DataMapLookup` loads: AndroidX loads it into the map
+  /// `overrideFloat` compares with (DataMapLookup.java:142), so the write is not the host's.
+  @Test func aHostWriteEqualToADataMapLookupIsNotTheHosts() throws {
+    typealias Lookup = Documents.FloatFromDataMap
+    let session = try NativeSwiftDocumentSession.open(data: Lookup.document())
+    _ = try session.snapshot(timeSeconds: 0)
+
+    try #require(session.setFloat(Lookup.lookedUpValue, for: Lookup.outputName))
+    let written = session.writtenNamedValues().map(\.name)
+
+    #expect(!written.contains(Lookup.outputName), "\(written)")
+  }
+
+  /// The same after another call resolves the floats between the frame and the write: AndroidX
+  /// keeps a lookup's value until the next paint loads it again.
+  @Test func aHostWriteEqualToADataMapLookupAfterAProbeIsNotTheHosts() throws {
+    typealias Lookup = Documents.FloatFromDataMap
+    let session = try NativeSwiftDocumentSession.open(data: Lookup.document())
+    let matrixTheDocumentDoesNotHave = 999
+    _ = try session.snapshot(timeSeconds: 0)
+    _ = try session.probeMatrix(id: matrixTheDocumentDoesNotHave, timeSeconds: 0)
+
+    try #require(session.setFloat(Lookup.lookedUpValue, for: Lookup.outputName))
+    let written = session.writtenNamedValues().map(\.name)
+
+    #expect(!written.contains(Lookup.outputName), "\(written)")
+  }
+
+  /// After the host overrides a lookup's id and clears it, AndroidX's map holds the host's value
+  /// (`updateFloat` skips an overridden id), so a write of the lookup's value is the host's.
+  @Test func aHostWriteOfTheLookupsValueAfterAClearedOverrideIsTheHosts() throws {
+    typealias Lookup = Documents.FloatFromDataMap
+    let session = try NativeSwiftDocumentSession.open(data: Lookup.document())
+    let hostValue = Lookup.lookedUpValue + 1
+    _ = try session.snapshot(timeSeconds: 0)
+    try #require(session.setFloat(hostValue, for: Lookup.outputName))
+    _ = try session.snapshot(timeSeconds: 0)
+    try #require(session.clearNamedValue(Lookup.outputName))
+
+    try #require(session.setFloat(Lookup.lookedUpValue, for: Lookup.outputName))
+    let written = session.writtenNamedValues().map(\.name)
+
+    #expect(written.contains(Lookup.outputName), "\(written)")
+  }
+
   /// The same for an id a `TextLength` computes; a different value is the host's, as AndroidX marks
   /// it overridden.
   @Test func aHostWriteEqualToATextLengthLeavesItDriven() throws {
@@ -233,6 +278,32 @@ import Testing
       #expect(text.size == entry.expectedSize, "\(entry)")
       #expect(text.weight == entry.expectedWeight, "\(entry)")
       #expect(text.sizeIsDensityTyped == (entry.size >= 0), "\(entry)")
+    }
+  }
+
+  /// A fractional weight is truncated toward zero, as both AndroidX players take it:
+  /// `weight.toInt()` (RcPlayerTextLayout.kt:354) and `(int) mFontWeightValue` (CoreText.java:517).
+  @Test func aFractionalTextWeightIsTruncated() throws {
+    // Above a half, and exactly a half: rounding half up would carry them to 451 and 700.
+    let aboveAHalf: Float = 450.7
+    let atAHalf: Float = 699.5
+    // Below the lightest weight and past the heaviest by a fraction: the clamp still holds.
+    let belowTheLightest: Float = 0.5
+    let pastTheHeaviest: Float = 1_000.9
+    let cases: [(weight: Float, expected: Float)] = [
+      (aboveAHalf, 450), (atAHalf, 699), (belowTheLightest, Spec.lightestWeight),
+      (pastTheHeaviest, Spec.heaviestWeight),
+    ]
+
+    for (weight, expected) in cases {
+      let session = try NativeSwiftDocumentSession.open(
+        data: Documents.textWeightedByHostFloat(), writing: weight)
+      let text = NativeSwiftTextSnapshot(
+        value: "a", colorARGB: Documents.opaqueBlackARGB, size: 1, style: 0, weight: weight,
+        familyID: -1, alignment: .start, overflow: 1, maximumLines: 1)
+
+      #expect(try Self.firstText(session).weight == expected, "\(weight)")
+      #expect(text.weight == expected, "\(weight)")
     }
   }
 
@@ -401,7 +472,7 @@ import Testing
     ]
 
     for (from, until, step, passes) in cases {
-      let document = Documents.Loop.squares(from: from, until: until, step: step)
+      let document = Documents.Loop.squares(from: from, step: step, until: until)
 
       let draws = try NativeSwiftDocumentSession.open(data: document).snapshot().root.commands
 

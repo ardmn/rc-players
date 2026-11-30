@@ -21,9 +21,11 @@ import ee.schimke.composeai.rcplayer.protocol.RcPaintData
 import ee.schimke.composeai.rcplayer.protocol.RcSystemVariables
 import ee.schimke.composeai.rcplayer.protocol.RcTextStyleProperty
 import ee.schimke.composeai.rcplayer.protocol.RcWidthModifier
+import ee.schimke.composeai.rcplayer.runtime.RC_NORMAL_TEXT_WEIGHT
 import ee.schimke.composeai.rcplayer.runtime.RcFloatExpressionEvaluator
 import ee.schimke.composeai.rcplayer.runtime.RcStyledText
 import ee.schimke.composeai.rcplayer.runtime.RcTextRasterizer
+import ee.schimke.composeai.rcplayer.runtime.rcFontWeight
 
 /** A `CoreText` [coreTextAsImages] drew to an image, and the styling the image kept. */
 public data class RcTextImage(
@@ -248,7 +250,7 @@ private fun styledText(
     if (colorId == -1) int(P_COLOR, 0xff000000.toInt())
     else values.color(colorId, at) ?: if (tintable) WHITE else return null
   val fontStyle = int(P_FONT_STYLE, 0)
-  val weight = (float(P_FONT_WEIGHT, 400f) ?: return null).let { kotlin.math.round(it).toInt() }
+  val weight = rcFontWeight(float(P_FONT_WEIGHT, RC_NORMAL_TEXT_WEIGHT.toFloat()) ?: return null)
   val familyId = int(P_FONT_FAMILY, -1)
   val family = if (familyId == -1) null else values.text(familyId, at)
   val fontData = fonts[familyId]?.data
@@ -268,7 +270,7 @@ private fun styledText(
     density = display.density,
     fontSize = float(P_FONT_SIZE, 36f) ?: return null,
     color = color,
-    fontWeight = if (fontStyle and 1 != 0) 700 else weight.coerceIn(1, 1000),
+    fontWeight = if (fontStyle and 1 != 0) 700 else weight,
     italic = fontStyle and 2 != 0,
     fontFamily = family,
     fontData = fontData,
