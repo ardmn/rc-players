@@ -155,51 +155,43 @@ import Testing
 
   // MARK: - Scroll measurement
 
-  /// A vertically scrolled column of three children, 50, 50 and 300 points tall, in a 100-point
-  /// viewport.
-  private func scrolledColumn(
+  /// What the layout measures of a vertically scrolled column of `children` in a viewport 100
+  /// points wide and `viewportHeight` tall. By default: children 50, 50 and 300 tall, viewport 100.
+  private func scrolledColumnMeasurement(
+    children: [Item]? = nil, viewportHeight: CGFloat = 100,
     _ configure: (inout NativeLayoutNode) -> Void = { _ in }
   ) -> NativeSwiftScrollMeasurement? {
-    let root = item(
-      .column, id: 1,
-      children: [
-        fixed(2, width: 10, height: 50), fixed(3, width: 10, height: 50),
-        fixed(4, width: 10, height: 300),
-      ]
-    ) {
+    let defaultChildren = [
+      fixed(2, width: 10, height: 50), fixed(3, width: 10, height: 50),
+      fixed(4, width: 10, height: 300),
+    ]
+    let column = item(.column, id: 1, children: children ?? defaultChildren) {
       $0.scrollDirection = .vertical
       configure(&$0)
     }
-    return NativeLayoutEngine().arrange(root, in: CGRect(x: 0, y: 0, width: 100, height: 100))
-      .scrollMeasurement
+    return NativeLayoutEngine().arrange(
+      column, in: CGRect(x: 0, y: 0, width: 100, height: viewportHeight)
+    ).scrollMeasurement
   }
 
   /// AndroidX `ScrollModifierOperation.layout` caps the travel at the last child only when the
   /// modifier holds a touch expression; otherwise it is the whole overflow.
   @Test func onlyATouchExpressionCapsTheTravelAtTheLastChild() throws {
-    let plain = try #require(scrolledColumn())
+    let plain = try #require(scrolledColumnMeasurement())
     #expect(plain.content == 400)
     #expect(plain.maximumOffset == 300)
-    let touched = try #require(scrolledColumn { $0.scrollHasTouchExpression = true })
-    #expect(touched.maximumOffset == 100)
+    let dragged = try #require(scrolledColumnMeasurement { $0.scrollHasTouchExpression = true })
+    #expect(dragged.maximumOffset == 100)
   }
 
   /// AndroidX caps at its last child component whatever its visibility, and its column leaves a
   /// GONE child where the visible ones end, past any overflow: a GONE last child caps nothing.
   @Test func aGoneLastChildDoesNotCapTheTravel() throws {
-    let root = item(
-      .column, id: 1,
-      children: [
-        fixed(2, width: 10, height: 50), fixed(3, width: 10, height: 300),
-        fixed(4, width: 10, height: 50) { $0.visibility = NativeSwiftVisibility.gone },
-      ]
-    ) {
-      $0.scrollDirection = .vertical
-      $0.scrollHasTouchExpression = true
-    }
+    let goneLast = fixed(4, width: 10, height: 50) { $0.visibility = NativeSwiftVisibility.gone }
     let measured = try #require(
-      NativeLayoutEngine().arrange(root, in: CGRect(x: 0, y: 0, width: 100, height: 100))
-        .scrollMeasurement)
+      scrolledColumnMeasurement(
+        children: [fixed(2, width: 10, height: 50), fixed(3, width: 10, height: 300), goneLast]
+      ) { $0.scrollHasTouchExpression = true })
     #expect(measured.content == 350)
     #expect(measured.maximumOffset == 250)
   }
@@ -208,7 +200,9 @@ import Testing
   /// children's: 400 points of children in 100 less 20 of padding travel 320.
   @Test func aScrollsPaddingShortensItsViewportNotItsContent() throws {
     let padded = try #require(
-      scrolledColumn { $0.padding = NativeLayoutInsets(top: 15, left: 0, bottom: 5, right: 0) })
+      scrolledColumnMeasurement {
+        $0.padding = NativeLayoutInsets(top: 15, left: 0, bottom: 5, right: 0)
+      })
     #expect(padded.viewport == 80)
     #expect(padded.content == 400)
     #expect(padded.maximumOffset == 320)
@@ -216,15 +210,10 @@ import Testing
 
   /// An offset modifier moves a child's paint, not its layout, so the content keeps its length.
   @Test func anOffsetChildDoesNotLengthenTheContent() throws {
-    let root = item(
-      .column, id: 1,
-      children: [
-        fixed(2, width: 10, height: 50), fixed(3, width: 10, height: 50) { $0.offset.y = 30 },
-      ]
-    ) { $0.scrollDirection = .vertical }
+    let movedDown = fixed(3, width: 10, height: 50) { $0.offset.y = 30 }
     let measured = try #require(
-      NativeLayoutEngine().arrange(root, in: CGRect(x: 0, y: 0, width: 100, height: 60))
-        .scrollMeasurement)
+      scrolledColumnMeasurement(
+        children: [fixed(2, width: 10, height: 50), movedDown], viewportHeight: 60))
     #expect(measured.content == 100)
   }
 

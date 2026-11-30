@@ -11,14 +11,23 @@ func readout(_ position: RemoteScrollPosition) -> some RemoteView {
   .padding(4).frame(maxWidth: .infinity).background(.white)
 }
 
+// Material Design 600 shades, fixed rather than the adaptive system colours so the fixture's
+// bytes do not depend on the theme.
+let materialRed = RemoteColor.hex(0xE53935)
+let materialBlue = RemoteColor.hex(0x1E88E5)
+let materialGreen = RemoteColor.hex(0x43A047)
+let materialYellow = RemoteColor.hex(0xFDD835)
+let lightBlue = RemoteColor.hex(0xE3F2FD)
+
+let pageColors = [materialRed, materialBlue, materialGreen, materialYellow]
 let pages = RemoteScrollPosition()
 let paged = RemoteDocument(width: 240, height: 180, displayScale: 2) {
   RemoteVStack {
-    RemoteScrollView(.horizontal, position: pages, pageCount: 4) {
-      RemoteForEach(Array([0xE53935, 0x1E88E5, 0x43A047, 0xFDD835].enumerated())) { i, c in
-        RemoteZStack { RemoteText("Page \(i + 1)").foregroundStyle(.white) }
+    RemoteScrollView(.horizontal, position: pages, pageCount: pageColors.count) {
+      RemoteForEach(Array(pageColors.indices)) { pageIndex in
+        RemoteZStack { RemoteText("Page \(pageIndex + 1)").foregroundStyle(.white) }
           .frame(width: 240, height: 100)
-          .background(.hex(UInt32(c)))
+          .background(pageColors[pageIndex])
       }
     }
     .frame(height: 100)
@@ -32,9 +41,9 @@ let list = RemoteDocument(width: 200, height: 240, displayScale: 2) {
   RemoteVStack {
     readout(rows)
     RemoteScrollView(position: rows) {
-      RemoteForEach(Array(1...12)) { i in
-        RemoteText("Row \(i)").padding(12).frame(maxWidth: .infinity)
-          .background(i % 2 == 0 ? .hex(0xE3F2FD) : .white)
+      RemoteForEach(Array(1...12)) { rowNumber in
+        RemoteText("Row \(rowNumber)").padding(12).frame(maxWidth: .infinity)
+          .background(rowNumber.isMultiple(of: 2) ? lightBlue : .white)
       }
     }
   }
