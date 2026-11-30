@@ -646,6 +646,8 @@
 
     /// A frame after any default-spec animation started on frame 1 has ended.
     private static let settledFrame = Int(framesPerSecond)
+    /// A 60 Hz frame two frames into a default-spec motion started on frame 1, as on AppKit.
+    private static let midAnimationFrame = 3
     /// A variable name other than `NativeTestDocuments.shownName`: other bytes, the same views.
     private static let otherVariableName = "other"
 
