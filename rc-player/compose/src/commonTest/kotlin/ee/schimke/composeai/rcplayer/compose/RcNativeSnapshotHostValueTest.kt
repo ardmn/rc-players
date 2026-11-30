@@ -235,8 +235,8 @@ class RcNativeSnapshotHostValueTest {
     assertEquals(atDefault, atNaN)
   }
 
-  // Ports RemoteComposeStateTest.testBoundsChecking:
-  // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-core/src/test/java/androidx/compose/remote/core/RemoteComposeStateTest.java
+  // Ported from
+  // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-core/src/test/java/androidx/compose/remote/core/RemoteComposeStateTest.java (testBoundsChecking).
   @Test
   fun aHostFloatOutsideTheStateDataIdsIsRefused() {
     for (variableId in IDS_OUTSIDE_STATE_DATA) {

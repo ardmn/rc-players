@@ -8,6 +8,7 @@ import androidx.compose.ui.test.runSkikoComposeUiTest
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.size
 import ee.schimke.composeai.rcplayer.compose.RcDescribedBoxDocuments.box
 import ee.schimke.composeai.rcplayer.compose.RcDescribedBoxDocuments.column
 import ee.schimke.composeai.rcplayer.compose.RcDescribedBoxDocuments.describedAs
@@ -26,19 +27,20 @@ import kotlin.test.assertEquals
 
 /**
  * AndroidX's `DimensionConstraintsTest`, ported: a required width or height range overrides the
- * box's own size, and a `widthIn` or required range sizes a wrapping box to its minimum. Source:
- * https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-creation/src/jvmTest/java/androidx/compose/remote/core/DimensionConstraintsTest.kt
+ * box's own size, and a `widthIn` or required range sizes a wrapping box to its minimum. Each test
+ * names its source.
  */
 @OptIn(ExperimentalTestApi::class)
 class RcDimensionConstraintsTest {
-  // Ports DimensionConstraintsTest.testRequiredWidthIn.
+  // Ported from
+  // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-creation/src/jvmTest/java/androidx/compose/remote/core/DimensionConstraintsTest.kt (testRequiredWidthIn).
   @Test
   fun testRequiredWidthIn() {
     val requiredWidthIn =
       RcDimensionConstraintsModifier(
-        RcDimensionConstraintsModifier.REQUIRED_HORIZONTAL,
-        literal(RANGE_MINIMUM),
-        literal(RANGE_MAXIMUM),
+        type = RcDimensionConstraintsModifier.REQUIRED_HORIZONTAL,
+        minimum = literal(RANGE_MINIMUM),
+        maximum = literal(RANGE_MAXIMUM),
       )
     val document =
       describedBoxes(
@@ -68,14 +70,15 @@ class RcDimensionConstraintsTest {
     )
   }
 
-  // Ports DimensionConstraintsTest.testRequiredHeightIn.
+  // Ported from
+  // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-creation/src/jvmTest/java/androidx/compose/remote/core/DimensionConstraintsTest.kt (testRequiredHeightIn).
   @Test
   fun testRequiredHeightIn() {
     val requiredHeightIn =
       RcDimensionConstraintsModifier(
-        RcDimensionConstraintsModifier.REQUIRED_VERTICAL,
-        literal(RANGE_MINIMUM),
-        literal(RANGE_MAXIMUM),
+        type = RcDimensionConstraintsModifier.REQUIRED_VERTICAL,
+        minimum = literal(RANGE_MINIMUM),
+        maximum = literal(RANGE_MAXIMUM),
       )
     val document =
       describedBoxes(
@@ -105,15 +108,17 @@ class RcDimensionConstraintsTest {
     )
   }
 
-  // Ports DimensionConstraintsTest.testWidthInAndRequiredHeightIn.
+  // Ported from
+  // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-creation/src/jvmTest/java/androidx/compose/remote/core/DimensionConstraintsTest.kt (testWidthInAndRequiredHeightIn).
   @Test
   fun testWidthInAndRequiredHeightIn() {
-    val widthIn = RcWidthInModifier(literal(WIDTH_IN_MINIMUM), literal(WIDTH_IN_MAXIMUM))
+    val widthIn =
+      RcWidthInModifier(minimum = literal(WIDTH_IN_MINIMUM), maximum = literal(WIDTH_IN_MAXIMUM))
     val requiredHeightIn =
       RcDimensionConstraintsModifier(
-        RcDimensionConstraintsModifier.REQUIRED_VERTICAL,
-        literal(RANGE_MINIMUM),
-        literal(RANGE_MAXIMUM),
+        type = RcDimensionConstraintsModifier.REQUIRED_VERTICAL,
+        minimum = literal(RANGE_MINIMUM),
+        maximum = literal(RANGE_MAXIMUM),
       )
     val document =
       describedBoxes(
@@ -148,9 +153,9 @@ class RcDimensionConstraintsTest {
     var sizes: List<DpSize>? = null
     val side = PLAYER_SIDE.toFloat()
     runSkikoComposeUiTest(size = Size(side, side), density = Density(1f)) {
-      setContent { RcComposePlayer(document, Modifier.size(side.dp)) }
+      setContent { RcComposePlayer(document, modifier = Modifier.size(side.dp)) }
 
-      sizes = descriptions.map { boundsOf(it).run { DpSize(right - left, bottom - top) } }
+      sizes = descriptions.map { boundsOf(it).size }
     }
     return requireNotNull(sizes)
   }

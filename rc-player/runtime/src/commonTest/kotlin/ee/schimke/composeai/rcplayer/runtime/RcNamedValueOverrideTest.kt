@@ -286,11 +286,15 @@ class RcNamedValueOverrideTest {
     const val SERIES_ID = 51
     const val SERIES_NAME = "${RcNamedVariable.USER_DOMAIN}:series"
 
+    /** `NanMap.ID_REGION_ARRAY` and `START_VARIABLE_ID` (NanMap.java:101, 109 at 66ea9cc4). */
+    const val NAN_MAP_ID_REGION_ARRAY = 0x200000
+    const val NAN_MAP_START_VARIABLE_ID = 42
+
     /**
      * The first id AndroidX's writer gives a float list, `NanMap.START_ARRAY`:
      * https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-core/src/main/java/androidx/compose/remote/core/operations/utilities/NanMap.java#L103
      */
-    const val NAN_MAP_START_ARRAY = (2 shl 20) + 42
+    const val NAN_MAP_START_ARRAY = NAN_MAP_ID_REGION_ARRAY + NAN_MAP_START_VARIABLE_ID
 
     /** The first id past `Limits.MAX_STATE_DATA`, and the last id below it. */
     const val FIRST_ID_PAST_STATE_DATA = RcStateData.MAX_STATE_DATA

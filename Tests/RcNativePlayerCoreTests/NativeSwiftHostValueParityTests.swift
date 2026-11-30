@@ -25,7 +25,9 @@ import Testing
   static let lastStateDataID = NativeSwiftStateData.maxStateData - 1
   /// The first id AndroidX's writer gives a float list, `NanMap.START_ARRAY`:
   /// https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-core/src/main/java/androidx/compose/remote/core/operations/utilities/NanMap.java#L103
-  static let nanMapStartArray = (2 << 20) + 42
+  static let nanMapStartArray = NativeSwiftIDRegion.array + nanMapStartVariableID
+  /// `NanMap.START_VARIABLE_ID` (NanMap.java:101 at 66ea9cc4): the first id in a region.
+  static let nanMapStartVariableID = 42
 
   /// The fixture's operators this player refuses over three operands, so a document using one
   /// fails to open rather than draw a value unlike AndroidX's.
@@ -58,8 +60,7 @@ import Testing
     NativeSwiftFloatOperator.arrayLerp: "A_LERP",
   ]
 
-  // Ports RemoteComposeStateTest.testBoundsChecking:
-  // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-core/src/test/java/androidx/compose/remote/core/RemoteComposeStateTest.java
+  /// Ported from https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-core/src/test/java/androidx/compose/remote/core/RemoteComposeStateTest.java (testBoundsChecking).
   @Test(arguments: HostValueSpec.idsOutsideStateData)
   func aHostFloatOutsideTheStateDataIdsIsDropped(_ id: Int) throws {
     let session = try Self.boundsSession(id: id, type: NativeSwiftNamedVariableType.float)
@@ -70,7 +71,7 @@ import Testing
     #expect((try session.probeValues(timeSeconds: 0).floats[id] ?? 0) == 0)
   }
 
-  // Ports RemoteComposeStateTest.testBoundsChecking (link above).
+  /// Ported from https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-core/src/test/java/androidx/compose/remote/core/RemoteComposeStateTest.java (testBoundsChecking).
   @Test(arguments: HostValueSpec.idsOutsideStateData)
   func aHostIntegerOutsideTheStateDataIdsIsDropped(_ id: Int) throws {
     let session = try Self.boundsSession(id: id, type: NativeSwiftNamedVariableType.int)
@@ -83,7 +84,7 @@ import Testing
     #expect((values.floats[id] ?? 0) == 0)
   }
 
-  // Ports RemoteComposeStateTest.testBoundsChecking (link above).
+  /// Ported from https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-core/src/test/java/androidx/compose/remote/core/RemoteComposeStateTest.java (testBoundsChecking).
   @Test(arguments: HostValueSpec.idsOutsideStateData)
   func aHostTextOutsideTheStateDataIdsIsDropped(_ id: Int) throws {
     let session = try Self.boundsSession(id: id, type: NativeSwiftNamedVariableType.string)
@@ -97,14 +98,14 @@ import Testing
   /// AndroidX bounds only float, integer and data overrides (RemoteComposeState.java:267, 315, 367
   /// at 66ea9cc4); `overrideColor` (:439) keeps a colour at any id.
   @Test func aHostColourPastTheStateDataIdsIsKept() throws {
-    let id = Self.firstIDPastStateData
+    let variableID = Self.firstIDPastStateData
     let hostColor: UInt32 = 0xff00_00ff
-    let session = try Self.boundsSession(id: id, type: NativeSwiftNamedVariableType.color)
+    let session = try Self.boundsSession(id: variableID, type: NativeSwiftNamedVariableType.color)
 
     let accepted = session.setColor(hostColor, for: Self.boundsName)
 
     #expect(accepted)
-    #expect(try session.probeValues(timeSeconds: 0).colors[id] == hostColor)
+    #expect(try session.probeValues(timeSeconds: 0).colors[variableID] == hostColor)
   }
 
   /// AndroidX's `RemoteContext.setNamedLong` (RemoteContext.java:402 at 66ea9cc4) has no id bound.
@@ -122,27 +123,29 @@ import Testing
   /// `RemoteComposeState.overrideFloat` keeps an id below `Limits.MAX_STATE_DATA`
   /// (RemoteComposeState.java:315 at 66ea9cc4): the last one too.
   @Test func aHostFloatAtTheLastStateDataIdIsKept() throws {
-    let id = Self.lastStateDataID
+    let variableID = Self.lastStateDataID
     let hostFloat: Float = 2
-    let session = try Self.boundsSession(id: id, type: NativeSwiftNamedVariableType.float)
+    let session = try Self.boundsSession(id: variableID, type: NativeSwiftNamedVariableType.float)
 
     let accepted = session.setFloat(hostFloat, for: Self.boundsName)
 
     #expect(accepted)
-    #expect(try session.probeValues(timeSeconds: 0).floats[id] == hostFloat)
+    #expect(try session.probeValues(timeSeconds: 0).floats[variableID] == hostFloat)
   }
 
   /// A float array's id is in `NanMap`'s array region, past the bound; this player keeps a host's
   /// array there, as the Kotlin player's `aFloatArrayOverrideInTheArrayRegionPastTheStateDataIdsIsKept`.
   @Test func aHostFloatArrayInTheArrayRegionIsKept() throws {
-    let id = Self.nanMapStartArray
+    let variableID = Self.nanMapStartArray
     let hostValues: [Float] = [5, 6]
-    let session = try Self.boundsSession(id: id, type: NativeSwiftNamedVariableType.floatArray)
+    let session = try Self.boundsSession(
+      id: variableID, type: NativeSwiftNamedVariableType.floatArray)
 
     let accepted = session.setFloatArray(hostValues, for: Self.boundsName)
 
     #expect(accepted)
-    #expect(try session.probeFloatList(id: id, dynamic: false, timeSeconds: 0) == hostValues)
+    #expect(
+      try session.probeFloatList(id: variableID, dynamic: false, timeSeconds: 0) == hostValues)
   }
 
   @Test func everyOperatorTreatsNonFiniteOperandsAsAndroidXDoes() throws {

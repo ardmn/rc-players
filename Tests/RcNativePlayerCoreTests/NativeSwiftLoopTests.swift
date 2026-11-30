@@ -3,16 +3,9 @@ import Testing
 
 @testable @_spi(Conformance) @_spi(RemoteComposeController) import RcNativePlayerCore
 
-/// AndroidX's loop and op-count tests on the Swift core; each test names its source.
-/// Kotlin twins: `RcPlayerStateLoopTest` and `RcLoopRenderTest`.
-///
-/// Not ported, because this core refuses a text, font, sound or float constant in a loop body
-/// ("LOOM macro body operation is not yet structurally migrated") and spends the budget at decode,
-/// not per frame: `RcPlayerLoopTest`'s five `setup_*` tests and `RcPlayerOpCountTest`'s
-/// `applyOperationsWithoutBitmaps_…` and `initializePlayerRemoteContext_…`. Nor are
-/// `loop_withBoundsRunningAwayFromUntil`'s (0, -1, 5) and (0, 0, 5): they never end under
-/// `i < until`; AndroidX throws past the budget and this core stops there, as
-/// `NativeSwiftHostValueEdgeTests.aLoopStopsAtTheDocumentsOperationBudget` checks.
+/// AndroidX's loop tests on the Swift core (Kotlin: `RcPlayerStateLoopTest`, `RcLoopRenderTest`).
+/// Not ported: `RcPlayerLoopTest.setup_*`, `RcPlayerOpCountTest`'s setup pair (a loop body's text,
+/// font, sound or float constant is refused); never-ending (0, -1, 5), (0, 0, 5): see `aLoopStopsAtTheDocumentsOperationBudget`.
 @Suite(.timeLimit(.minutes(1))) struct NativeSwiftLoopTests {
   private typealias Documents = HostValueEdgeDocuments
   private typealias Kind = NativeSwiftDrawKind
@@ -184,10 +177,14 @@ import Testing
     return try draws(writer.data).map { Draw(kind: $0.kind, values: $0.values) }
   }
 
-  /// `LoopOperationTest.testLoopIndex`'s loop, from 10 by 10 until 100, drawing a circle whose
-  /// radius is the index.
+  /// `LoopOperationTest.testLoopIndex`'s loop bounds.
+  private static let androidXIndexLoopFrom: Float = 10
+  private static let androidXIndexLoopStep: Float = 10
+  private static let androidXIndexLoopUntil: Float = 100
+
+  /// `LoopOperationTest.testLoopIndex`'s loop, drawing a circle whose radius is the index.
   private static func indexedCircleLoop() -> Data {
-    let (from, step, until): (Float, Float, Float) = (10, 10, 100)
+    let (from, step, until) = (androidXIndexLoopFrom, androidXIndexLoopStep, androidXIndexLoopUntil)
     let indexID = Documents.Loop.indexID
     let writer = document()
     writer.u8(NativeSwiftWireOpcode.dataFloat).int(indexID).float(0)

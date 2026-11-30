@@ -32,7 +32,7 @@ class RcMarqueeMotionTest {
       mainClock.autoAdvance = false
       val document =
         RcDescribedBoxDocuments.document(marqueeOverRedThenBlue(), side = WINDOW_SIDE.toInt())
-      setContent { RcComposePlayer(document, Modifier.size(WINDOW_SIDE.dp)) }
+      setContent { RcComposePlayer(document, modifier = Modifier.size(WINDOW_SIDE.dp)) }
       mainClock.advanceTimeByFrame()
 
       val before = band()

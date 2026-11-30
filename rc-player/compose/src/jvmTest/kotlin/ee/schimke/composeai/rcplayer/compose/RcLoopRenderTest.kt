@@ -36,14 +36,9 @@ import kotlin.test.assertTrue
 import org.jetbrains.skia.Bitmap
 import org.jetbrains.skia.Color
 
-/**
- * AndroidX's `RcPlayerLoopTest` on the Compose player; each test names its source. The countdown
- * cases follow remote-core's `LoopOperation.paint`, not the embedded player.
- *
- * Not ported: `loop_withBoundsRunningAwayFromUntil_drawsNothing`'s (0, -1, 5) and (0, 0, 5), which
- * never end under `i < until`. AndroidX throws past the frame budget and this player stops there,
- * as `RcPlayerStateEdgeValueTest.aLoopThatNeverEndsInJavaStopsAtTheFrameBudget` checks.
- */
+// AndroidX's `RcPlayerLoopTest` on the Compose player; countdowns follow `LoopOperation.paint`.
+// Not ported: `loop_withBoundsRunningAwayFromUntil`'s never-ending (0, -1, 5) and (0, 0, 5), see
+// `RcPlayerStateEdgeValueTest.aLoopThatNeverEndsInJavaStopsAtTheFrameBudget`.
 class RcLoopRenderTest {
   // Ported from
   // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-player-compose/src/test/java/androidx/compose/remote/player/compose/embedded/RcPlayerLoopTest.kt (setup_registersTextDataInDocumentLevelLoop).
@@ -167,10 +162,8 @@ class RcLoopRenderTest {
 
   // Replaces
   // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-player-compose/src/test/java/androidx/compose/remote/player/compose/embedded/RcPlayerLoopTest.kt (countdownLoop_*):
-  // these follow remote-core and the View player, whose `LoopOperation.paint` runs no pass under
-  // `i < until`
-  // (https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-core/src/main/java/androidx/compose/remote/core/operations/layout/LoopOperation.java#L125),
-  // not the embedded player.
+  // as remote-core's `LoopOperation.paint`, not the embedded player, no pass runs under `i < until`
+  // (https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-core/src/main/java/androidx/compose/remote/core/operations/layout/LoopOperation.java#L125).
   @Test
   fun aLoopSteppingDownFromAboveItsEndDrawsNothing() {
     val countdowns =

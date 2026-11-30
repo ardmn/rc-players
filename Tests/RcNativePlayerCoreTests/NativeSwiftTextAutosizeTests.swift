@@ -2,8 +2,9 @@ import Testing
 
 @testable import RcNativePlayerCore
 
-/// AndroidX's `CoreTextAutosizeTest` cases that reach the autosize search the Swift player ports
-/// from `CoreText.computeWrapSize`.
+/// AndroidX's `CoreTextAutosizeTest` cases this player's autosize search can take. Not ported:
+/// `…DoesNotMutateBaseFontSize…`, which reads `CoreText`'s mutable fields, and the two
+/// `…_calculatesCorrectPxAndTranslates`, whose translation the platform text engine does here.
 @Suite struct NativeSwiftTextAutosizeTests {
   /// The search over a host's layout. Here, Ahem: each character one em, lines broken wherever
   /// they fill the width, each line one em tall.
@@ -14,7 +15,7 @@ import Testing
     }
   }
 
-  // androidx-main 66ea9cc404a4 CoreTextAutosizeTest.kt testAutosizeMeasuresLayoutWithComputedFontSize
+  /// Ported from https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-core/src/test/java/androidx/compose/remote/core/operations/layout/managers/CoreTextAutosizeTest.kt (testAutosizeMeasuresLayoutWithComputedFontSize).
   @Test func anAutosizedTextGrowsPastItsBaseSizeInARoomyBox() {
     let text = "Autosize Paint Test"
     let baseFontSize: Float = 14
@@ -28,10 +29,11 @@ import Testing
   }
 
   /// The source test's alignment word: `(1 shl 16) or CoreText.TEXT_ALIGN_CENTER`.
-  static let packedCenter = 1 << 16 | NativeSwiftTextAlignment.center.rawValue
+  static let packedCenter = 1 << firstBitAboveAlignment | NativeSwiftTextAlignment.center.rawValue
+  /// The alignment is a word's low 16 bits (CoreText.java:173 at 66ea9cc4); flags sit above.
+  static let firstBitAboveAlignment = 16
 
-  // Ports CoreTextAutosizeTest.testCoreTextAndTextLayout_withPackedFlags_passesMaskedAlignmentToLayoutComplexText:
-  // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-core/src/test/java/androidx/compose/remote/core/operations/layout/managers/CoreTextAutosizeTest.kt
+  /// Ported from https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-core/src/test/java/androidx/compose/remote/core/operations/layout/managers/CoreTextAutosizeTest.kt (testCoreTextAndTextLayout_withPackedFlags_passesMaskedAlignmentToLayoutComplexText).
   @Test func aCoreTextLaysOutWithItsAlignmentBelowThePackedFlags() throws {
     let packed: [TextStyleDocuments.Value] = [
       .integer(NativeSwiftTextProperty.textAlign, Self.packedCenter)
@@ -46,7 +48,7 @@ import Testing
     #expect(text.alignment == .center)
   }
 
-  // Ports the same test's TextLayout half (link above).
+  /// Ported from https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-core/src/test/java/androidx/compose/remote/core/operations/layout/managers/CoreTextAutosizeTest.kt (testCoreTextAndTextLayout_withPackedFlags_passesMaskedAlignmentToLayoutComplexText), its TextLayout half.
   @Test func aTextLayoutLaysOutWithItsAlignmentBelowThePackedFlags() throws {
     let writer = Writer()
     writer.header(width: TextStyleDocuments.documentSide, height: TextStyleDocuments.documentSide)

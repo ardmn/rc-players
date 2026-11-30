@@ -15,7 +15,7 @@
  */
 
 // Ported from Compose's LayoutTest and SizeTest helpers (androidx-main 66ea9cc404a4).
-// https://cs.android.com/androidx/platform/frameworks/support/+/androidx-main:compose/foundation/foundation-layout/src/androidDeviceTest/kotlin/androidx/compose/foundation/layout/LayoutTest.kt
+// https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/foundation/foundation-layout/src/androidDeviceTest/kotlin/androidx/compose/foundation/layout/LayoutTest.kt
 
 package ee.schimke.composeai.rcplayer.compose
 
@@ -46,7 +46,11 @@ abstract class RcSizeLayoutTest {
    */
   protected val density = Density(PHONE_DPI / ANDROID_BASELINE_DPI)
 
-  /** SizeTest.kt:1392 `assertConstraints`: the constraints [modifier] hands its content. */
+  /**
+   * Ported from
+   * https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/foundation/foundation-layout/src/androidDeviceTest/kotlin/androidx/compose/foundation/layout/SizeTest.kt#L1392
+   * (`assertConstraints`): the constraints [modifier] hands its content.
+   */
   protected fun assertConstraints(
     incomingConstraints: Constraints,
     modifier: Modifier,
@@ -89,8 +93,9 @@ abstract class RcSizeLayoutTest {
   }
 
   /**
-   * SizeTest.kt:1381 `calculateSizeFor`: the size of a box with [modifier] in a box with
-   * [parentModifier].
+   * Ported from
+   * https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/foundation/foundation-layout/src/androidDeviceTest/kotlin/androidx/compose/foundation/layout/SizeTest.kt#L1381
+   * (`calculateSizeFor`): the size of a box with [modifier] in a box with [parentModifier].
    */
   protected fun calculateSizeFor(parentModifier: Modifier, modifier: Modifier): IntSize {
     val size = Recorded<IntSize>()
@@ -101,7 +106,13 @@ abstract class RcSizeLayoutTest {
 
   /** One frame of [content]; a measure or layout failure throws from here. */
   protected fun show(content: @Composable () -> Unit) {
-    val scene = ImageComposeScene(SCENE_SIZE, SCENE_SIZE, density, content = content)
+    val scene =
+      ImageComposeScene(
+        width = SCENE_SIZE,
+        height = SCENE_SIZE,
+        density = density,
+        content = content,
+      )
     try {
       scene.render(0L)
     } finally {
@@ -201,8 +212,12 @@ internal fun Modifier.rcHeightIn(min: Dp = Dp.Unspecified, max: Dp = Dp.Unspecif
   rcSize(minHeight = min, maxHeight = max)
 
 /** `sizeIn(minWidth, minHeight, maxWidth, maxHeight)`, in Compose's argument order. */
-internal fun Modifier.rcSizeIn(minWidth: Dp, minHeight: Dp, maxWidth: Dp, maxHeight: Dp) =
-  rcSize(minWidth = minWidth, maxWidth = maxWidth, minHeight = minHeight, maxHeight = maxHeight)
+internal fun Modifier.rcSizeIn(
+  minWidth: Dp = Dp.Unspecified,
+  minHeight: Dp = Dp.Unspecified,
+  maxWidth: Dp = Dp.Unspecified,
+  maxHeight: Dp = Dp.Unspecified,
+) = rcSize(minWidth = minWidth, maxWidth = maxWidth, minHeight = minHeight, maxHeight = maxHeight)
 
 /** `requiredWidth(width)`. */
 internal fun Modifier.rcRequiredWidth(width: Dp) =
@@ -223,15 +238,20 @@ internal fun Modifier.rcRequiredSize(width: Dp, height: Dp = width) =
   )
 
 /** `requiredWidthIn(min, max)`. */
-internal fun Modifier.rcRequiredWidthIn(min: Dp, max: Dp) =
+internal fun Modifier.rcRequiredWidthIn(min: Dp = Dp.Unspecified, max: Dp = Dp.Unspecified) =
   rcSize(minWidth = min, maxWidth = max, enforceIncoming = false)
 
 /** `requiredHeightIn(min, max)`. */
-internal fun Modifier.rcRequiredHeightIn(min: Dp, max: Dp) =
+internal fun Modifier.rcRequiredHeightIn(min: Dp = Dp.Unspecified, max: Dp = Dp.Unspecified) =
   rcSize(minHeight = min, maxHeight = max, enforceIncoming = false)
 
 /** `requiredSizeIn(minWidth, minHeight, maxWidth, maxHeight)`, in Compose's argument order. */
-internal fun Modifier.rcRequiredSizeIn(minWidth: Dp, minHeight: Dp, maxWidth: Dp, maxHeight: Dp) =
+internal fun Modifier.rcRequiredSizeIn(
+  minWidth: Dp = Dp.Unspecified,
+  minHeight: Dp = Dp.Unspecified,
+  maxWidth: Dp = Dp.Unspecified,
+  maxHeight: Dp = Dp.Unspecified,
+) =
   rcSize(
     minWidth = minWidth,
     maxWidth = maxWidth,

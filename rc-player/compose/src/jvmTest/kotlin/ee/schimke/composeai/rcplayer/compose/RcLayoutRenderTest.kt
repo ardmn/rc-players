@@ -1325,7 +1325,7 @@ class RcLayoutRenderTest {
           RcStateLayout(3, 30, 0, 0, 0),
           RcWidthModifier(RcDimensionType.FILL, RcFloatWord.literal(1f)),
           RcHeightModifier(RcDimensionType.FILL, RcFloatWord.literal(1f)),
-          rcSolidBackground(0.11764706f, 0.16078432f, 0.23137255f),
+          rcSolidBackground(SLATE),
           RcPaddingModifier(
             RcFloatWord.literal(20f),
             RcFloatWord.literal(20f),
@@ -2442,6 +2442,7 @@ class RcLayoutRenderTest {
 
   private companion object {
     const val PURPLE = 0xff3b3444.toInt()
+    const val SLATE = 0xff1e293b.toInt()
     const val GRAY = 0xff808080.toInt()
     const val RED = 0xffff0000.toInt()
     const val GREEN = 0xff00ff00.toInt()

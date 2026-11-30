@@ -20,9 +20,8 @@ import kotlin.test.assertEquals
  * the low half alone (`mTextAlignValue = (short) (mTextAlign & 0xFFFF)`, CoreText.java:173).
  */
 class RcPackedTextAlignmentTest {
-  // Ports
-  // CoreTextAutosizeTest.testCoreTextAndTextLayout_withPackedFlags_passesMaskedAlignmentToLayoutComplexText:
-  // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-core/src/test/java/androidx/compose/remote/core/operations/layout/managers/CoreTextAutosizeTest.kt
+  // Ported from
+  // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-core/src/test/java/androidx/compose/remote/core/operations/layout/managers/CoreTextAutosizeTest.kt (testCoreTextAndTextLayout_withPackedFlags_passesMaskedAlignmentToLayoutComplexText).
   @Test
   fun aCoreTextLaysOutWithItsAlignmentBelowThePackedFlags() {
     val coreText =
@@ -43,7 +42,8 @@ class RcPackedTextAlignmentTest {
     assertEquals(TextAlign.Center, androidXTextAlign(PACKED_CENTER))
   }
 
-  // Ports the same test's TextLayout half (link above).
+  // Ported from
+  // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-core/src/test/java/androidx/compose/remote/core/operations/layout/managers/CoreTextAutosizeTest.kt (testCoreTextAndTextLayout_withPackedFlags_passesMaskedAlignmentToLayoutComplexText), its TextLayout half.
   @Test
   fun aTextLayoutLaysOutWithItsAlignmentBelowThePackedFlags() {
     val textLayout =
@@ -84,8 +84,11 @@ class RcPackedTextAlignmentTest {
   }
 
   private companion object {
+    /** The alignment is a word's low 16 bits (CoreText.java:173 at 66ea9cc4); flags sit above. */
+    const val FIRST_BIT_ABOVE_ALIGNMENT = 16
+
     /** The source test's alignment word: `(1 shl 16) or CoreText.TEXT_ALIGN_CENTER`. */
-    const val PACKED_CENTER = (1 shl 16) or RcTextLayout.ALIGN_CENTER
+    const val PACKED_CENTER = (1 shl FIRST_BIT_ABOVE_ALIGNMENT) or RcTextLayout.ALIGN_CENTER
     const val TEXT_ID = 1
     const val TEXT = "Line 1\nLine 2"
     const val TEXT_COMPONENT_ID = 105

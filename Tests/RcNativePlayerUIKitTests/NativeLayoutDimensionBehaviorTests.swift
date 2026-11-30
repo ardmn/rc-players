@@ -6,12 +6,13 @@ import Testing
 @testable import RcNativePlayerCore
 @testable import RcNativePlayerUIKit
 
-/// AndroidX's `LayoutDimensionBehaviorTest` on the decoded snapshot and shared layout engine.
-/// Source: https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-player-compose/src/test/java/androidx/compose/remote/player/compose/embedded/LayoutDimensionBehaviorTest.kt
+/// AndroidX's `LayoutDimensionBehaviorTest` on the decoded snapshot and shared layout engine. Not
+/// ported, as this decoder does not read `DimensionConstraints` (opcode 243): the two `required…`
+/// cases and `DimensionConstraintsTest` (the Kotlin `RcDimensionConstraintsTest` ports them).
 @Suite struct NativeLayoutDimensionBehaviorTests {
   typealias Dimension = NativeSwiftDimensionType
 
-  // Ports LayoutDimensionBehaviorTest.fillParentMaxWidthUsesTheAvailableWidth.
+  /// Ported from https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-player-compose/src/test/java/androidx/compose/remote/player/compose/embedded/LayoutDimensionBehaviorTest.kt (fillParentMaxWidthUsesTheAvailableWidth).
   @Test func fillParentMaxWidthUsesTheAvailableWidth() throws {
     let frame = try Self.targetFrame(in: Self.wideParent) {
       $0.width(Dimension.fillParentMaxWidth, 1)
@@ -20,7 +21,7 @@ import Testing
     #expect(frame.width == Self.longSide)
   }
 
-  // Ports LayoutDimensionBehaviorTest.fillMaxWidthPreservesItsFraction.
+  /// Ported from https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-player-compose/src/test/java/androidx/compose/remote/player/compose/embedded/LayoutDimensionBehaviorTest.kt (fillMaxWidthPreservesItsFraction).
   @Test func fillMaxWidthPreservesItsFraction() throws {
     let frame = try Self.targetFrame(in: Self.wideParent) {
       $0.width(Dimension.fill, Float(Self.half))
@@ -29,7 +30,7 @@ import Testing
     #expect(frame.width == Self.longSide * Self.half)
   }
 
-  // Ports LayoutDimensionBehaviorTest.fillParentMaxHeightUsesTheAvailableHeight.
+  /// Ported from https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-player-compose/src/test/java/androidx/compose/remote/player/compose/embedded/LayoutDimensionBehaviorTest.kt (fillParentMaxHeightUsesTheAvailableHeight).
   @Test func fillParentMaxHeightUsesTheAvailableHeight() throws {
     let frame = try Self.targetFrame(in: Self.tallParent) {
       $0.height(Dimension.fillParentMaxHeight, 1)
@@ -38,7 +39,7 @@ import Testing
     #expect(frame.height == Self.longSide)
   }
 
-  // Ports LayoutDimensionBehaviorTest.fillMaxHeightPreservesItsFraction.
+  /// Ported from https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-player-compose/src/test/java/androidx/compose/remote/player/compose/embedded/LayoutDimensionBehaviorTest.kt (fillMaxHeightPreservesItsFraction).
   @Test func fillMaxHeightPreservesItsFraction() throws {
     let frame = try Self.targetFrame(in: Self.tallParent) {
       $0.height(Dimension.fill, Float(Self.half))
@@ -47,7 +48,7 @@ import Testing
     #expect(frame.height == Self.longSide * Self.half)
   }
 
-  // Ports LayoutDimensionBehaviorTest.dynamicWidthInRespondsToVariableUpdates.
+  /// Ported from https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-player-compose/src/test/java/androidx/compose/remote/player/compose/embedded/LayoutDimensionBehaviorTest.kt (dynamicWidthInRespondsToVariableUpdates).
   @Test func dynamicWidthInRespondsToVariableUpdates() throws {
     let document = Self.hostDrivenTarget(initial: Self.widthInInitialMaximum) {
       $0.widthIn(minimum: 0, maximum: NativeTestWire.reading(Self.hostFloatID))
@@ -61,7 +62,7 @@ import Testing
     #expect(widths == [CGFloat(Self.widthInInitialMaximum), CGFloat(Self.widthInWrittenMaximum)])
   }
 
-  // Ports LayoutDimensionBehaviorTest.dynamicHeightInRespondsToVariableUpdates.
+  /// Ported from https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-player-compose/src/test/java/androidx/compose/remote/player/compose/embedded/LayoutDimensionBehaviorTest.kt (dynamicHeightInRespondsToVariableUpdates).
   @Test func dynamicHeightInRespondsToVariableUpdates() throws {
     let document = Self.hostDrivenTarget(initial: Self.heightInInitialMaximum) {
       $0.heightIn(minimum: 0, maximum: NativeTestWire.reading(Self.hostFloatID))
@@ -76,7 +77,7 @@ import Testing
       heights == [CGFloat(Self.heightInInitialMaximum), CGFloat(Self.heightInWrittenMaximum)])
   }
 
-  // Ports LayoutDimensionBehaviorTest.dynamicOffsetRespondsToVariableUpdates.
+  /// Ported from https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-player-compose/src/test/java/androidx/compose/remote/player/compose/embedded/LayoutDimensionBehaviorTest.kt (dynamicOffsetRespondsToVariableUpdates).
   @Test func dynamicOffsetRespondsToVariableUpdates() throws {
     let document = Self.hostDrivenTarget(initial: Self.offsetInitial) {
       $0.offset(x: NativeTestWire.reading(Self.hostFloatID), y: 0)
@@ -90,7 +91,7 @@ import Testing
     #expect(lefts == [CGFloat(Self.offsetInitial), CGFloat(Self.offsetWritten)])
   }
 
-  // Ports LayoutDimensionBehaviorTest.dynamicPaddingRespondsToVariableUpdates.
+  /// Ported from https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-player-compose/src/test/java/androidx/compose/remote/player/compose/embedded/LayoutDimensionBehaviorTest.kt (dynamicPaddingRespondsToVariableUpdates).
   @Test func dynamicPaddingRespondsToVariableUpdates() throws {
     let wire = NativeTestWire()
     wire.header(width: Self.documentSide, height: Self.documentSide)
