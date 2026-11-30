@@ -592,11 +592,10 @@
     private var document: NativeDocument
     private var resources: NativeResourceStore
     private let onClickArea: (Float, Float) -> Void
-    /// Hands the live session what layout measured of the scrolls, since refinement runs on a copy;
-    /// returns whether the player took it. One it refused (a background scene, a full queue) is
-    /// offered again on the next layout pass.
+    /// Hands the scroll measurements to the live session (refinement runs on a copy). Returns
+    /// whether the player took them; refused ones are offered again on the next layout.
     private let onScrollLayout: ([Int: NativeSwiftScrollMeasurement]) -> Bool
-    /// What `onScrollLayout` last took, kept across documents so a settled layout sends once.
+    /// What `onScrollLayout` last took, so a settled layout is sent once.
     private var sentScrollLayout: [Int: NativeSwiftScrollMeasurement] = [:]
     /// The measurements the current tree was refined from, so a settled layout stops re-resolving.
     private var appliedMeasurements: [Int: NativeSwiftMeasuredSize] = [:]
@@ -652,8 +651,7 @@
       fatalError("init(coder:) is not supported")
     }
 
-    /// `sessionChanged`: the document comes from a newly opened session, which has been handed
-    /// no scroll layout yet.
+    /// `sessionChanged`: the document comes from a new session, which has no scroll layout yet.
     func update(
       document: NativeDocument,
       resources: NativeResourceStore,
@@ -765,8 +763,7 @@
       componentView.documentScale = 1
       componentView.layoutDirection =
         effectiveUserInterfaceLayoutDirection == .rightToLeft ? .rightToLeft : .leftToRight
-      // Measure what this pass lays out, not the previous pass: a scroll's extents exist only once
-      // its own children are arranged.
+      // A scroll's extents exist only once its children are arranged in this pass.
       componentView.layoutIfNeeded()
       refineBoundGeometry()
       if var path = Self.dumpTreePath {
@@ -1296,8 +1293,7 @@
       for child in componentChildren { child.dumpTree(depth: depth + 1, into: &lines) }
     }
 
-    /// What the last layout measured of this scroll, reported back to the session with the other
-    /// measured components; nil when the component does not scroll or has not been laid out.
+    /// What the last layout measured of this scroll; nil for a component that does not scroll.
     private var scrollMeasurement: NativeSwiftScrollMeasurement?
 
     func collectMeasuredSizes(

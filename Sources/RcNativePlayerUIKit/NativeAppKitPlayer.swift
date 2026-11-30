@@ -2007,8 +2007,7 @@ private final class NativeMacDocumentView: NSView {
   override func layout() {
     super.layout()
     component.frame = bounds
-    // Measure what this pass lays out, not the previous pass: a scroll's extents exist only once
-    // its own children are arranged.
+    // A scroll's extents exist only once its children are arranged in this pass.
     component.layoutSubtreeIfNeeded()
     refineBoundGeometry()
   }
@@ -3221,9 +3220,8 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     guard let positionID = node.scrollPositionID, let direction = node.scrollDirection else {
       return nil
     }
-    // The slot holds what a layout published, or a host's override; a scroll nothing reads keeps
-    // 0 there. A drag reads this layout's measurement too, so it moves before anything publishes,
-    // and still honours a larger value the document already holds.
+    // This layout's own measurement lets a drag move before the maximum is published, or when
+    // nothing reads it; a larger value the document holds still wins.
     return NativeMacScrollTarget(
       positionID: positionID, direction: direction, offset: node.scrollOffset,
       maximum: max(node.scrollMaximum, scrollMeasurement?.maximumOffset ?? 0))
@@ -3396,8 +3394,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   private var isStructural: Bool {
     NativeLayoutEngine.isStructural(layoutNode)
   }
-  /// What the last layout measured of this scroll, reported back to the session with the other
-  /// measured components; nil when the component does not scroll or has not been laid out.
+  /// What the last layout measured of this scroll; nil for a component that does not scroll.
   private var scrollMeasurement: NativeSwiftScrollMeasurement?
   private var flattenedLayoutItems: [NativeMacComponentView] {
     NativeLayoutEngine.flattenedLayoutItems(of: self)

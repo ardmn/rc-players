@@ -218,8 +218,7 @@ struct NativeLayoutArrangement<Item: AnyObject> {
   var placements: [Placement] = []
   /// The content extent a scrolled container arranged against, along its scroll axis.
   var scrollExtent: CGFloat? = nil
-  /// What a scroll's layout publishes as its maximum offset and content length; nil when the
-  /// container does not scroll.
+  /// What the layout measured of a scroll; nil when the container does not scroll.
   var scrollMeasurement: NativeSwiftScrollMeasurement? = nil
 }
 
@@ -701,21 +700,17 @@ struct NativeLayoutEngine {
   {
     var result = arrangeChildren(item, in: bounds)
     if let direction = item.layoutNode.scrollDirection {
+      let lastChildVisibility = Self.lastLayoutChild(of: item)?.layoutNode.visibility
       result.scrollMeasurement = scrollMeasurement(
         of: result.placements, in: bounds, direction: direction, container: item.layoutNode,
-        lastChildIsGone: Self.lastLayoutChild(of: item)?.layoutNode.visibility
-          == NativeSwiftVisibility.gone)
+        lastChildIsGone: lastChildVisibility == NativeSwiftVisibility.gone)
     }
     return result
   }
 
-  /// A scroll's measurement, as AndroidX's measure policy reports it: the host is the scroll's
-  /// length within its padding (`BaseModernMeasurePolicy`'s inset maximum), the content is its
-  /// children's span from the content edge, laid out before any offset modifier moves them.
-  ///
-  /// `ScrollModifierOperation.getMaxScrollPosition` caps at the last child component whatever its
-  /// visibility. AndroidX's row and column leave a GONE child where the visible ones end, which is
-  /// past any overflow, so a GONE last child caps nothing.
+  /// A scroll's measurement as AndroidX's measure policy reports it: the viewport within the
+  /// padding, and the children's span before any offset modifier moves them. AndroidX leaves a
+  /// GONE last child past the overflow, so it caps nothing.
   private func scrollMeasurement<Item: NativeLayoutItem>(
     of placements: [NativeLayoutArrangement<Item>.Placement], in bounds: CGRect,
     direction: NativeSwiftScrollDirection, container: NativeLayoutNode, lastChildIsGone: Bool
@@ -726,11 +721,12 @@ struct NativeLayoutEngine {
     let frames = placements.map { removingOffset($0.item.layoutNode, from: $0.frame) }
     let childEnd = frames.map { horizontal ? $0.maxX : $0.maxY }.max()
     let lastChildStart = frames.last.map { horizontal ? $0.minX : $0.minY }
+    let capsTravel = container.scrollHasTouchExpression && !lastChildIsGone
+    let travelLimit = capsTravel ? lastChildStart.map { Float($0 - contentStart) } : nil
     return NativeSwiftScrollMeasurement(
       viewport: Float(horizontal ? content.width : content.height),
       content: Float(max((childEnd ?? contentStart) - contentStart, 0)),
-      travelLimit: container.scrollHasTouchExpression && !lastChildIsGone
-        ? lastChildStart.map { Float($0 - contentStart) } : nil)
+      travelLimit: travelLimit)
   }
 
   /// The last component `item` lays out in document order, GONE or not, looking through the

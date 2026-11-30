@@ -106,6 +106,9 @@ struct ParsedDocument {
   /// The components `componentValues` bind, and the scrolls whose published extents the document
   /// reads, as `NativeSwiftDocumentSnapshot.boundComponents`.
   let boundComponentIDs: Set<Int>
+  /// The scrolls whose maximum or content length the document reads, in document order: a host
+  /// measures them, and a later one wins a variable two of them name.
+  let measuredScrolls: [ParsedNode]
   /// Whether the tolerant first expression pass can change what the authoritative pass computes:
   /// a component-value binding reads between them, or an expression reads an id that the same or
   /// a later expression writes. See `resolvedFloats`.
@@ -571,27 +574,16 @@ struct ParsedInsetWords {
 // `ParsedNode` itself is declared in NativeSwiftDocumentDecoder.swift, beside the only code that
 // may build it; see the ownership note there. What reads a node lives here.
 extension ParsedNode {
-  /// The slots a scroll's layout fills: its maximum offset and content length. Empty for a
-  /// component that does not scroll.
-  var scrollExtentIDs: Set<Int> {
-    guard scrollDirection != nil else { return [] }
-    return Set(
-      [scrollMaximumWord, scrollContentLengthWord].compactMap {
-        $0.flatMap(NativeSwiftFloatExpression.referenceID)
-      })
-  }
-
-  /// Whether any word in this subtree references one of `ids`.
+  /// Whether any word in this subtree reads one of the variables `variableIDs` names.
   ///
   /// A player that publishes a value the document reads has to refresh it: a frame that resolves a
   /// calendar field once and then idles shows a frozen clock. This is the scan that decides it, and
   /// it covers every word a node can carry — geometry, padding, spacing, corner radii, text, and
   /// each draw command's own words, path, gradient and image fields. Without
-  /// `countingScrollExtents` it leaves out each scroll's maximum and content-length slots, which
-  /// its layout writes rather than reads.
-  func references(anyOf ids: Set<Int>, countingScrollExtents: Bool = true) -> Bool {
+  /// `countingScrollExtents` it skips a scroll's maximum and content length, which layout writes.
+  func references(anyOf variableIDs: Set<Int>, countingScrollExtents: Bool = true) -> Bool {
     func matches(_ word: UInt32) -> Bool {
-      NativeSwiftFloatExpression.referenceID(word).map(ids.contains) ?? false
+      NativeSwiftFloatExpression.referenceID(word).map(variableIDs.contains) ?? false
     }
     if matches(widthWord) || matches(heightWord) || matches(spacingWord)
       || matches(borderWidthWord)
@@ -612,11 +604,12 @@ extension ParsedNode {
     if let offsetXWord, matches(offsetXWord) { return true }
     if let offsetYWord, matches(offsetYWord) { return true }
     if let zIndexWord, matches(zIndexWord) { return true }
-    if let visibilityID, ids.contains(visibilityID) { return true }
-    if let stateIndexID, ids.contains(stateIndexID) { return true }
+    if let visibilityID, variableIDs.contains(visibilityID) { return true }
+    if let stateIndexID, variableIDs.contains(stateIndexID) { return true }
     if let scrollPositionWord, matches(scrollPositionWord) { return true }
     if countingScrollExtents, let scrollMaximumWord, matches(scrollMaximumWord) { return true }
-    if countingScrollExtents, let scrollContentLengthWord, matches(scrollContentLengthWord) {
+    if countingScrollExtents, let scrollContentLengthID, variableIDs.contains(scrollContentLengthID)
+    {
       return true
     }
     if matches(marqueeRepeatDelayWord) || matches(marqueeInitialDelayWord)
@@ -640,7 +633,7 @@ extension ParsedNode {
         case NativeSwiftCustomPropertyType.floatProperty, NativeSwiftCustomPropertyType.floatReturn:
           return matches(UInt32(bitPattern: Int32(truncatingIfNeeded: property.valueBits)))
         case NativeSwiftCustomPropertyType.intIDProperty, NativeSwiftCustomPropertyType.intReturn:
-          return ids.contains(property.valueBits)
+          return variableIDs.contains(property.valueBits)
         default:
           return false
         }
@@ -651,12 +644,12 @@ extension ParsedNode {
     // A layout computation reads its values each time the component is laid out, so one that
     // reads the clock moves the layout with it.
     let computeReads = layoutComputes.contains { compute in
-      compute.steps.contains { $0.referencedIDs.contains(where: ids.contains) }
+      compute.steps.contains { $0.referencedIDs.contains(where: variableIDs.contains) }
     }
     if computeReads { return true }
     for command in commands {
       if command.words.contains(where: matches) { return true }
-      if let path = command.path, path.references(anyOf: ids) { return true }
+      if let path = command.path, path.references(anyOf: variableIDs) { return true }
       if let gradient = command.paint.gradient {
         if gradient.coordinateWords.contains(where: matches) { return true }
         if gradient.stopWords.contains(where: matches) { return true }
@@ -673,7 +666,7 @@ extension ParsedNode {
       if let alphaWord = command.alphaWord, matches(alphaWord) { return true }
     }
     return children.contains {
-      $0.references(anyOf: ids, countingScrollExtents: countingScrollExtents)
+      $0.references(anyOf: variableIDs, countingScrollExtents: countingScrollExtents)
     }
   }
 }

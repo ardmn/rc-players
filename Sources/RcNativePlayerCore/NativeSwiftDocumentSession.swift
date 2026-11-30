@@ -352,7 +352,9 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   ) throws -> NativeSwiftDocumentSnapshot {
     stateLock.lock()
     defer { stateLock.unlock() }
-    publishScrollMeasurements(measuredComponents.compactMapValues(\.scroll))
+    if loadLayoutFloats(scrollExtentWrites { measuredComponents[$0]?.scroll }) {
+      staticSnapshotCache = nil
+    }
     if canReuseStaticSnapshot(timeSeconds: timeSeconds, wallClock: wallClock),
       let cached = staticSnapshotCache, cached.measuredComponents == measuredComponents
     {
@@ -1319,9 +1321,8 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
       scrollMaximum: node.scrollMaximumWord.map {
         NativeSwiftFloatExpression.resolve($0, values: values)
       } ?? 0,
-      scrollMaximumID: node.scrollMaximumWord.flatMap(NativeSwiftFloatExpression.referenceID),
-      scrollContentLengthID: node.scrollContentLengthWord.flatMap(
-        NativeSwiftFloatExpression.referenceID),
+      scrollMaximumID: node.scrollMaximumID,
+      scrollContentLengthID: node.scrollContentLengthID,
       scrollHasTouchExpression: node.scrollHasTouchExpression,
       // Refused as the Kotlin player's support check refuses it: every float finite and the
       // velocity positive. A zero velocity would hold the content still while the document kept
@@ -1505,42 +1506,45 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     return value
   }
 
-  /// AndroidX `ScrollModifierOperation.layout`: each measured scroll loads its maximum offset and
-  /// content length (the notch maximum) through `updateFloat`, which is not a host write and leaves
-  /// an id the host overrode alone. In component order, so two scrolls naming one slot leave the
-  /// same value every pass; O(m log m) for the m measured components, a handful.
-  @discardableResult
-  private func publishScrollMeasurements(_ measured: [Int: NativeSwiftScrollMeasurement]) -> Bool {
-    var changed = false
-    for componentID in measured.keys.sorted() {
-      guard let scroll = measured[componentID], let node = document.nodes[componentID] else {
-        continue
-      }
-      let slotValues = [
-        (node.scrollMaximumWord, scroll.maximumOffset),
-        (node.scrollContentLengthWord, scroll.content),
-      ]
-      for case (let word?, let value) in slotValues {
-        guard let id = NativeSwiftFloatExpression.referenceID(word), value.isFinite,
-          floatOverrides[id] == nil, floats[id] != value
-        else { continue }
-        floats[id] = value
-        integers[id] = nativeSwiftIntegerView(value)
-        changed = true
-      }
+  /// The variables a layout's scroll measurements load, as AndroidX's scroll layout loads `max` and
+  /// `notchMax`, less those already holding the value or overridden by the host. A later scroll
+  /// wins a variable two of them name. O(s) for the s scrolls the document measures, usually one;
+  /// allocates nothing when nothing changed, the case of every settled frame.
+  private func scrollExtentWrites(
+    _ measurement: (_ componentID: Int) -> NativeSwiftScrollMeasurement?
+  ) -> [Int: Float] {
+    var changedValues: [Int: Float] = [:]
+    func load(_ variableID: Int?, _ value: Float) {
+      guard let variableID, value.isFinite, floatOverrides[variableID] == nil else { return }
+      changedValues[variableID] = floats[variableID] == value ? nil : value
     }
-    if changed { staticSnapshotCache = nil }
-    return changed
+    for scroll in document.measuredScrolls {
+      guard let measured = measurement(scroll.componentID) else { continue }
+      load(scroll.scrollMaximumID, measured.maximumOffset)
+      load(scroll.scrollContentLengthID, measured.content)
+    }
+    return changedValues
   }
 
-  /// Loads what a host's own layout measured of its scrolls into the extents they publish, as
-  /// ``snapshot(timeSeconds:wallClock:measuredComponents:)`` does, for a host that refines on a
-  /// copy of this session. Returns whether a slot changed.
+  /// A layout's `updateFloat` of each variable: both numeric views, not a host write, so a host
+  /// override still wins. Returns whether anything was loaded.
+  private func loadLayoutFloats(_ valuesByVariable: [Int: Float]) -> Bool {
+    for (variableID, value) in valuesByVariable {
+      floats[variableID] = value
+      integers[variableID] = nativeSwiftIntegerView(value)
+    }
+    return !valuesByVariable.isEmpty
+  }
+
+  /// Loads what a host's layout measured of its scrolls, for a host that refines frames on a copy
+  /// of this session. Returns whether a value changed.
   @discardableResult
   public func publishScrollLayout(_ measured: [Int: NativeSwiftScrollMeasurement]) -> Bool {
     stateLock.lock()
     defer { stateLock.unlock() }
-    return publishScrollMeasurements(measured)
+    guard loadLayoutFloats(scrollExtentWrites { measured[$0] }) else { return false }
+    staticSnapshotCache = nil
+    return true
   }
 
   /// A float write: the float view, and the integer view under the same id, truncated toward zero

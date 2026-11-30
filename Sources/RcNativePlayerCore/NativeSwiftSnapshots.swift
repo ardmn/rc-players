@@ -505,12 +505,11 @@ public struct NativeSwiftNodeSnapshot: Sendable {
   /// How far the scroll may travel, from the modifier's own maximum. Zero until a host's layout
   /// publishes it (``NativeSwiftScrollMeasurement``).
   public let scrollMaximum: Float
-  /// The slot the maximum lives in, which the host's layout fills.
+  /// The variable a host's layout loads ``scrollMaximum`` into.
   public let scrollMaximumID: Int?
-  /// The slot the content's length along the scroll lives in: AndroidX's notch maximum.
+  /// The variable a host's layout loads the content's length into: AndroidX's notch maximum.
   public let scrollContentLengthID: Int?
-  /// Whether the scroll modifier holds a touch expression, which caps the travel its layout
-  /// publishes at the last child.
+  /// Set when a touch expression drags this scroll; its travel stops where the last child starts.
   public let scrollHasTouchExpression: Bool
   /// The marquee modifier this component carries, or nil. A marquee is a scroll the clock drives:
   /// like a scroll it moves the paint, not the layout, and the corpus reads its offset as `scroll_x`.
@@ -594,8 +593,7 @@ public struct NativeSwiftGraphicsLayerSnapshot: Sendable, Equatable {
 public struct NativeSwiftMeasuredSize: Sendable, Equatable {
   public let width: Float
   public let height: Float
-  /// Set for a scroll: what its layout measured along its axis, which publishes the scroll's
-  /// maximum offset and content length.
+  /// Set for a scroll: what its layout measured along its axis.
   public let scroll: NativeSwiftScrollMeasurement?
 
   public init(width: Float, height: Float, scroll: NativeSwiftScrollMeasurement? = nil) {
@@ -605,16 +603,13 @@ public struct NativeSwiftMeasuredSize: Sendable, Equatable {
   }
 }
 
-/// What a host's layout measured of a scroll, along its axis, in document units: what AndroidX's
-/// measure policy hands `ScrollModifierOperation.setVertical/HorizontalScrollDimension`, plus where
-/// `ScrollModifierOperation.layout` caps the travel.
+/// What a host's layout measured of a scroll along its axis, in document units.
 public struct NativeSwiftScrollMeasurement: Sendable, Equatable {
-  /// The scroll's own length within its padding: AndroidX's host dimension.
+  /// The scroll's length within its padding.
   public let viewport: Float
-  /// The length of what it scrolls: AndroidX's content dimension.
+  /// The length of what it scrolls.
   public let content: Float
-  /// Where the last child starts, for a scroll whose modifier holds a touch expression; nil for
-  /// any other scroll or one without children, whose travel AndroidX does not cap.
+  /// Where the last child starts when a touch expression drags the scroll, else nil (no cap).
   public let travelLimit: Float?
 
   public init(viewport: Float, content: Float, travelLimit: Float?) {
@@ -623,8 +618,7 @@ public struct NativeSwiftScrollMeasurement: Sendable, Equatable {
     self.travelLimit = travelLimit
   }
 
-  /// How far the scroll may travel: `ScrollModifierOperation.layout`'s `max`, the overflow capped at
-  /// ``travelLimit`` when that is positive.
+  /// How far the scroll may travel: the overflow, capped at a positive ``travelLimit``.
   public var maximumOffset: Float {
     let overflow = max(0, content - viewport)
     guard let travelLimit, travelLimit > 0 else { return overflow }
