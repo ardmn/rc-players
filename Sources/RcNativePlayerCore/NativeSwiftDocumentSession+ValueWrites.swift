@@ -2,19 +2,17 @@ import Foundation
 
 // The write rules of the live value store, as `RcPlayerState` writes.
 extension NativeSwiftDocumentSession {
-  // MARK: - Writes (`RcPlayerState.storeFloat`, `setFloat`, `setInteger`, the overrides)
+  // MARK: - Writes
 
-  /// A float write: the float view, and the integer view under the same id, truncated toward zero
-  /// and clamped to 32 bits — `RcPlayerState.storeFloat`, as AndroidX
-  /// `RemoteComposeState.updateFloat` publishes both. Integer expressions, a state layout's index
-  /// and visibility read the integer view.
+  /// Writes the float and its truncated integer, as AndroidX `RemoteComposeState.updateFloat`
+  /// publishes both (`RcPlayerState.storeFloat`).
   func storeFloat(_ id: Int, _ value: Float) {
     floats[id] = value
     integers[id] = nativeSwiftIntegerView(value)
   }
 
-  /// `RcPlayerState.setFloat`: a float write that also claims a system id, so the player's clock
-  /// no longer replaces what was written there.
+  /// A float write that claims a system id so the clock stops overwriting it
+  /// (`RcPlayerState.setFloat`).
   func setFloat(_ id: Int, _ value: Float) {
     claimIfSystem(id)
     storeFloat(id, value)
@@ -24,9 +22,8 @@ extension NativeSwiftDocumentSession {
     if NativeSwiftSystemVariables.isSystem(id) { claimedSystemIDs.insert(id) }
   }
 
-  /// An integer write — `RcPlayerState.setInteger`, as AndroidX `RemoteComposeState.updateInteger`:
-  /// nothing for the integer the id already holds, else both views, the float being the integer.
-  /// Returns whether the id changed.
+  /// Writes the integer and its float unless the id already holds it; returns whether it changed
+  /// (`RcPlayerState.setInteger`, AndroidX `RemoteComposeState.updateInteger`).
   @discardableResult
   func setInteger(_ id: Int, _ value: Int) -> Bool {
     guard integers[id] != value else { return false }
@@ -35,17 +32,16 @@ extension NativeSwiftDocumentSession {
     return true
   }
 
-  /// A document action's float write (`RcPlayerState.overrideFloat`): it sticks, as a float
-  /// expression at the id no longer runs.
+  /// An action's float write; the id's float expression stops running
+  /// (`RcPlayerState.overrideFloat`).
   func overrideFloat(_ id: Int, _ value: Float) {
     overriddenFloats.insert(id)
     setFloat(id, value)
     writtenFloatIDs.insert(id)
   }
 
-  /// A document action's integer write (`RcPlayerState.overrideInteger`): it sticks, as an integer
-  /// expression at the id no longer runs. A float variable at a document float carries it as its
-  /// float (`writtenNamedValues`).
+  /// An action's integer write; the id's integer expression stops running
+  /// (`RcPlayerState.overrideInteger`).
   func overrideInteger(_ id: Int, _ value: Int) {
     overriddenIntegers.insert(id)
     writtenIntegerAndTextIDs.insert(id)
@@ -57,23 +53,21 @@ extension NativeSwiftDocumentSession {
     }
   }
 
-  /// `RcPlayerState.setText`: a write that outlives the frame, put back over the document's text by
-  /// every resolution.
+  /// A text write that every resolution re-applies (`RcPlayerState.setText`).
   func setText(_ id: Int, _ value: String) {
     textOverrides[id] = value
     texts[id] = value
     writtenIntegerAndTextIDs.insert(id)
   }
 
-  /// `RcPlayerState.setColor`: a document write, ignored where a host set the colour by name.
+  /// A document colour write, skipped where a host set the colour (`RcPlayerState.setColor`).
   func setColor(_ id: Int, _ argb: UInt32) {
     guard !hostSetColors.contains(id) else { return }
     colors[id] = argb
   }
 
-  /// An integer expression's variable (`RcPlayerState.integerVariable`): the integer view, else an
-  /// unclaimed system id's float truncated — the clock and the density are loaded as floats only —
-  /// else 0.
+  /// An integer expression's input: the integer, else an unclaimed system id's truncated float
+  /// (system values load as floats only), else 0 (`RcPlayerState.integerVariable`).
   func integerVariable(_ id: Int) -> Int {
     if let value = integers[id] { return value }
     guard NativeSwiftSystemVariables.isSystem(id), !claimedSystemIDs.contains(id),

@@ -54,13 +54,10 @@ enum ParsedTextOperation {
     }
   }
 
-  /// The text operations an action can run again (`RcPlayerState.textProducers`): the sole writer
-  /// of its text, not reading its own output, from texts that are constant or qualify themselves.
-  /// O(operations + inputs), with an explicit stack because a text chain can be as deep as the
-  /// document.
+  /// Operations an action can rerun (`RcPlayerState.textProducers`): a text's sole writer whose
+  /// inputs are constant or rerunnable. O(operations + inputs), iterative for deep chains.
   ///
-  /// - Parameter scopedOutputs: texts a producer writes inside a container that does not run every
-  ///   frame (a conditional, a function body, an impulse), which never qualify.
+  /// - Parameter scopedOutputs: texts written in a body that may skip frames; never rerunnable.
   static func producers(
     of operations: [ParsedTextOperation], idLists: [Int: [Int]], excluding scopedOutputs: Set<Int>
   ) -> [Int: ParsedTextOperation] {
@@ -70,8 +67,7 @@ enum ParsedTextOperation {
     }
     var isReplayable: [Int: Bool] = [:]
     for root in writersByOutput.keys where isReplayable[root] == nil {
-      // Each frame is an id and whether its inputs have been pushed; reaching an id already on the
-      // path is a cycle, which rules that id out, and with it every id that reads it.
+      // An id met again on the path is a cycle: it and every id reading it are ruled out.
       var stack: [(id: Int, expanded: Bool)] = [(root, false)]
       var onPath: Set<Int> = []
       while let (id, expanded) = stack.popLast() {

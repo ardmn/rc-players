@@ -149,7 +149,7 @@ enum NativeSwiftDocumentDecoder {
     var resolutionSteps: [ParsedResolutionStep] = []
     var namedVariables: [String: ParsedNamedVariable] = [:]
     var expressions: [ParsedFloatExpression] = []
-    /// The last of `expressions` declared at each id, for a click action's existence check.
+    /// The last expression at each id, for a click action's existence check.
     var floatExpressions: [Int: ParsedFloatExpression] = [:]
     var componentValues: [ParsedComponentValue] = []
     var longConstants: [Int: Int64] = [:]
@@ -169,7 +169,7 @@ enum NativeSwiftDocumentDecoder {
     /// target a host allocates, so both are bounded as the CMP player's `RcOffscreenTargetLimits`.
     var offscreenTargetIDs: Set<Int> = []
     var offscreenTargetPixels = 0
-    /// Every text operation in wire order; filled by `appendTextOperation`.
+    /// Text operations in wire order.
     var textOperations: [ParsedTextOperation] = []
     var idLists: [Int: [Int]] = [:]
     var floatLists: [Int: [UInt32]] = [:]
@@ -642,8 +642,7 @@ enum NativeSwiftDocumentDecoder {
       for _ in 0..<argumentCount { _ = try input.int(NativeSwiftWireField.nestedMacroArgument) }
     }
 
-    /// Texts written in a body that may not run every frame (a conditional, a function or an
-    /// impulse); an action sends these as the last frame left them.
+    /// Texts a conditional, function or impulse body writes; an action sends them as last written.
     var scopedTextOutputs: Set<Int> = []
     func appendTextOperation(_ operation: ParsedTextOperation) {
       textOperations.append(operation)
@@ -3098,8 +3097,7 @@ enum NativeSwiftDocumentDecoder {
     func references(_ ids: Set<Int>) -> Bool {
       if root.references(anyOf: ids) { return true }
       if expressions.contains(where: { references(ids, in: $0.words) }) { return true }
-      // Every integer expression runs as its own step, a shadowed one at a reused id included, so
-      // the steps are scanned rather than `integerExpressions`, which keeps the last at each id.
+      // Steps, not `integerExpressions` (last per id): a shadowed expression at a reused id runs.
       if resolutionSteps.contains(where: { step in
         guard case .integerExpression(_, let expression) = step else { return false }
         return NativeSwiftIntegerExpression.references(

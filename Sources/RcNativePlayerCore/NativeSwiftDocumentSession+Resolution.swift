@@ -1,17 +1,10 @@
 import Foundation
 
-// One resolution: the system variables, then every resolution step in wire order.
 extension NativeSwiftDocumentSession {
   // MARK: - Resolution (`RcPlayerState.beginFrame` + `applyLayoutContentStateOperations`)
 
-  /// One resolution at `timeSeconds`: `beginFrame`, every step once in wire order against the live
-  /// store, then the measured component values. No fixed point: a step that reads a later step's
-  /// number or colour reads the previous resolution's value, as in Kotlin; a text reads the
-  /// document's or a written one.
-  ///
-  /// Cost: O(steps + the expression words they evaluate), plus the component-value estimates; the
-  /// steps run once more when a component value moved or a step failed waiting for a component
-  /// value or a later step's output.
+  /// Every step once in wire order, as Kotlin: a step reading a later step's output sees the last
+  /// resolution's value. O(steps + expression words); rerun once when a component value moved.
   private func resolveFrame(
     timeSeconds: TimeInterval, wallClock: NativeSwiftWallClock?,
     measuredComponents: [Int: NativeSwiftMeasuredSize]
@@ -21,8 +14,8 @@ extension NativeSwiftDocumentSession {
     // Only a resolution that finished counts for `resolveUnlessResolved`.
     resolvedFrameTime = nil
     beginFrame(timeSeconds: timeSeconds, wallClock: wallClock)
-    // A step that reads a not-yet-measured component value or a later step's output can fail on a
-    // zero divisor; it keeps its previous value and the second pass throws if it still fails.
+    // A step reading an unmeasured component or a later step's output can divide by zero; it
+    // keeps its last value, and the rerun throws if it still fails.
     let bindsComponentValues = !document.componentValues.isEmpty
     let mayWait = bindsComponentValues || document.floatExpressionsReadForward
     var stepFailedWaiting = false
@@ -34,21 +27,14 @@ extension NativeSwiftDocumentSession {
         stepFailedWaiting = true
       }
     }
-    if bindsComponentValues {
-      // Kotlin's settle pass (`RcSettledLayout`) applies the operations again before drawing; here
-      // it runs at once, and only when a measurement moved or a step failed waiting.
-      if publishComponentValues(measuredComponents) || stepFailedWaiting {
-        try reapplyResolutionSteps()
-      }
-    } else if stepFailedWaiting {
-      try reapplyResolutionSteps()
-    }
+    // Kotlin's settle pass (`RcSettledLayout`), run at once and only when something moved.
+    let componentValueMoved = bindsComponentValues && publishComponentValues(measuredComponents)
+    if componentValueMoved || stepFailedWaiting { try reapplyResolutionSteps() }
     resolvedFrameTime = timeSeconds
   }
 
-  /// One resolution against the last measurements, then the `RUN_ACTION` bodies and particles,
-  /// each followed by the steps once more so derived values are this frame's. With particles that
-  /// is twice the steps' cost every frame, three times with run actions too.
+  /// Resolves, then runs `RUN_ACTION` bodies and particles, each followed by a step rerun so
+  /// derived values are this frame's: up to three times the steps' cost per frame.
   func resolveFrameAndRunDocument(
     timeSeconds: TimeInterval, wallClock: NativeSwiftWallClock?
   ) throws {
@@ -58,21 +44,19 @@ extension NativeSwiftDocumentSession {
     if advanceParticles(timeSeconds: timeSeconds) { try reapplyResolutionSteps() }
   }
 
-  /// Every step once more at the same instant, without a new `beginFrame`, as Kotlin's settle and
-  /// draw passes apply the operations again after an input moved.
+  /// Every step again at the same instant, without `beginFrame`, as Kotlin's settle pass does.
   func reapplyResolutionSteps() throws {
     for step in document.resolutionSteps { try applyStep(step) }
   }
 
-  /// After a write the steps read (a host or action write, a theme, the density): the cached
-  /// static frame is stale, and so is the last resolution for `resolveUnlessResolved`.
+  /// Called after any write the steps read (host, action, theme, density): both caches are stale.
   func invalidateResolution() {
     staticSnapshotCache = nil
     resolvedFrameTime = nil
   }
 
-  /// Resolves at `timeSeconds` for a conformance read unless the last finished resolution ran
-  /// there, reusing the last wall clock and measurements so the read does not disturb the document.
+  /// For a conformance read: reuses the last wall clock and measurements so the read does not
+  /// disturb the document.
   func resolveUnlessResolved(at timeSeconds: TimeInterval) throws {
     guard resolvedFrameTime != timeSeconds else { return }
     try resolveFrame(
@@ -81,20 +65,15 @@ extension NativeSwiftDocumentSession {
     staticSnapshotCache = nil
   }
 
-  /// `RcPlayerState.beginFrame`: texts reset to the document's plus the written ones, and the
-  /// player's variables loaded. The first text write copies the table: O(the document's texts).
+  /// `RcPlayerState.beginFrame`. The first text write copies the table: O(the document's texts).
   func beginFrame(timeSeconds: TimeInterval, wallClock: NativeSwiftWallClock?) {
     texts = document.texts
     if !textOverrides.isEmpty { texts.merge(textOverrides) { _, written in written } }
     loadSystemVariables(timeSeconds: timeSeconds, wallClock: wallClock)
   }
 
-  /// `RcPlayerState.loadSystemVariables`: each unclaimed system value as a float only, except
-  /// `EPOCH_SECOND`, which a wall clock sets in both views.
-  ///
-  /// The animation clock is the host's logical timeline, which a capture can hold still. Without a
-  /// wall clock the calendar is unset and `CONTINUOUS_SEC` falls back to the animation clock, so a
-  /// document that animates off it still moves.
+  /// `RcPlayerState.loadSystemVariables`. Without a wall clock the calendar is unset and
+  /// `CONTINUOUS_SEC` falls back to the animation clock, so documents animating off it still move.
   private func loadSystemVariables(timeSeconds: TimeInterval, wallClock: NativeSwiftWallClock?) {
     typealias System = NativeSwiftSystemVariables
     let animationTime = Float(timeSeconds)
@@ -125,25 +104,23 @@ extension NativeSwiftDocumentSession {
     }
   }
 
-  /// `RcPlayerState.loadHostDensity`: the density and font size, which the player owes because an
-  /// unset one reads 0 and a `RemoteDensity.Host` capture's `([33] 14.0 / [27] / 15.0 *)` would
-  /// divide by zero.
+  /// `RcPlayerState.loadHostDensity`: always set, as an unset density reads 0 and a
+  /// `RemoteDensity.Host` document divides by it.
   func loadHostDensity() {
     typealias System = NativeSwiftSystemVariables
     loadSystem(System.density, hostDensity)
     loadSystem(System.fontSize, System.defaultFontSizeSp * hostFontScale * hostDensity)
   }
 
-  /// `RcPlayerState.loadSystem`: a float only, its integer view removed, unless the id is claimed.
+  /// `RcPlayerState.loadSystem`: a float only; a claimed id is left alone.
   private func loadSystem(_ id: Int, _ value: Float?) {
     guard !claimedSystemIDs.contains(id) else { return }
     floats[id] = value
     integers.removeValue(forKey: id)
   }
 
-  /// One step, as `RcPlayerState.applyContentStateOperation` applies it, except that a lookup with
-  /// a missing list, index, map or key keeps its output and a text lookup clamps its index (Kotlin
-  /// refuses the document), and `THEME` markers scope nothing (see `setRequestedTheme`).
+  /// `RcPlayerState.applyContentStateOperation`, except that a missing lookup target keeps the
+  /// output and a text index clamps (Kotlin refuses both), and `THEME` markers scope nothing.
   private func applyStep(_ step: ParsedResolutionStep) throws {
     switch step {
     case .floatExpression(let expression):
@@ -154,16 +131,15 @@ extension NativeSwiftDocumentSession {
     case .colorExpression(let expression):
       if let color = color(of: expression) { setColor(expression.outputID, color) }
     case .colorTheme(let id, let light, let dark):
-      // Light unless dark is asked for. Kotlin's `applyColorTheme` picks dark for anything but
-      // light; this core keeps an unspecified theme light, a decision `setRequestedTheme` records.
+      // Kotlin's `applyColorTheme` picks dark for anything but light; an unspecified theme stays
+      // light here (see `setRequestedTheme`).
       setColor(id, requestedTheme == NativeSwiftTheme.dark ? dark : light)
     case .colorAttribute(let attribute):
-      setFloat(
-        attribute.outputID, NativeSwiftColorMath.colorAttribute(attribute.type, of: colors[attribute.colorID] ?? 0))
+      let color = colors[attribute.colorID] ?? 0
+      setFloat(attribute.outputID, NativeSwiftColorMath.colorAttribute(attribute.type, of: color))
     case .imageSize(let id, let value):
       setFloat(id, value)
     case .idLookup(let lookup):
-      // A list that does not exist, or an index outside it, leaves the slot as it was.
       guard let ids = document.idLists[lookup.listID] else { return }
       let position = NativeSwiftFloatExpression.resolve(lookup.index, values: floats)
       let index = nativeSwiftClampedInt(position)
@@ -173,7 +149,7 @@ extension NativeSwiftDocumentSession {
     case .text(let operation):
       applyTextOperation(operation)
     case .textLength(let length):
-      // A text nothing produced reads as empty, as the reference's text operations read it.
+      // An unproduced text reads as empty, as in Kotlin.
       setFloat(length.outputID, Float(texts[length.textID]?.utf16.count ?? 0))
     case .timeAttribute(let attribute):
       applyTimeAttribute(attribute)
@@ -182,9 +158,8 @@ extension NativeSwiftDocumentSession {
     }
   }
 
-  /// A `TIME_ATTRIBUTE` step, never inlined into `applyStep`: the wall clock holds a `TimeZone`,
-  /// whose size Apple's Foundation only knows at run time, so inlined it would make every step's
-  /// stack frame dynamically sized.
+  /// Kept out of `applyStep`: the wall clock's `TimeZone` has a run-time size, so inlining would
+  /// make every step's stack frame dynamically sized.
   @inline(never)
   private func applyTimeAttribute(_ attribute: ParsedTimeAttribute) {
     if let value = timeAttribute(
@@ -192,21 +167,19 @@ extension NativeSwiftDocumentSession {
     {
       setFloat(attribute.outputID, value)
     } else if frameWallClock == nil {
-      // Nothing to measure from without a wall clock: unset, as the calendar is then.
+      // No wall clock: unset, like the calendar.
       floats[attribute.outputID] = nil
       integers[attribute.outputID] = nil
     }
   }
 
-  /// `RcPlayerState.applyFloatExpression`: an id a document action wrote is left as written;
-  /// otherwise the expression, eased by its animation when it has one, is the id's value.
+  /// `RcPlayerState.applyFloatExpression`: an id a document action wrote is left as written.
   private func applyFloatExpression(_ expression: ParsedFloatExpression) throws {
     guard !overriddenFloats.contains(expression.id) else { return }
     setFloat(expression.id, try evaluatedFloat(expression))
   }
 
-  /// The value `expression` gives now: its words over the live floats, eased by its animation at
-  /// the resolution's instant when it has one.
+  /// The value `expression` gives now, eased by its animation when it has one.
   func evaluatedFloat(_ expression: ParsedFloatExpression) throws -> Float {
     let target = try NativeSwiftFloatExpression.evaluate(
       expression.words, values: floats, opcode: expression.opcode, offset: expression.offset)
@@ -215,8 +188,8 @@ extension NativeSwiftDocumentSession {
       target: target, at: Float(frameTimeSeconds))
   }
 
-  /// `RcPlayerState.applyDataOperation` for a data-map lookup: the entry the key text names, in its
-  /// own type. A key or map that is missing leaves the output as it was.
+  /// `RcPlayerState.applyDataOperation` for a data-map lookup; a missing key or map keeps the
+  /// output.
   private func applyDataMapLookup(_ lookup: ParsedDataMapLookup) throws {
     guard let key = texts[lookup.keyTextID], let entry = document.dataMaps[lookup.mapID]?[key]
     else { return }
@@ -232,8 +205,8 @@ extension NativeSwiftDocumentSession {
     }
   }
 
-  /// `RcPlayerState.applyMatrixVectorMath`. A perspective divide by zero leaves the outputs as
-  /// they were. Four small arrays per step and resolution, at most four values each.
+  /// `RcPlayerState.applyMatrixVectorMath`; a perspective divide by zero keeps the outputs.
+  /// Allocates four arrays of at most four floats per step.
   private func applyMatrixVectorMath(_ operation: ParsedMatrixVectorMath) {
     guard let matrix = resolvedMatrix(operation.matrixID, values: floats) else { return }
     // `matrix` is a row-major 4x4.
@@ -260,43 +233,37 @@ extension NativeSwiftDocumentSession {
     for (outputID, value) in zip(operation.outputIDs, output) { setFloat(outputID, value) }
   }
 
-  /// Publishes each component value from the host's measurement, or this core's own estimate of
-  /// the component when there is none, as `RcPlayerState.publishComponentValues` does: stored only
-  /// when it moved. Returns whether any moved.
+  /// `RcPlayerState.publishComponentValues`: the host's measurement, else this core's estimate,
+  /// stored only when it moved. Returns whether any moved.
   private func publishComponentValues(
     _ measuredComponents: [Int: NativeSwiftMeasuredSize]
   ) -> Bool {
     var changed = false
-    // Subtree estimates are pure in (node, dimension) for one `floats` table, so they are shared
-    // across bindings -- a parent and child both bound, or a width and height binding on one node,
-    // walk the same subtree. A binding writes `floats`, though, so when any layout word reads a
-    // bound value the table is dropped before each binding's estimate instead.
+    // Estimates are shared across bindings for one `floats` table; when a layout word reads a bound
+    // value, each binding's write invalidates them: O(bindings x subtree) on an unmeasured frame.
     var estimates: [NativeSwiftEstimateKey: Float] = [:]
     for binding in document.componentValues {
-      // Width and height are the only two types the decoder accepts, and the two a host reports.
+      // The decoder accepts only width and height.
       let isWidth = binding.type == NativeSwiftComponentValueType.width
       let documentSize = Float(isWidth ? document.width : document.height)
-      let value: Float
+      let componentSize: Float
       let measuredSize = measuredComponents[binding.componentID].map {
         isWidth ? $0.width : $0.height
       }
       if let measuredSize, measuredSize.isFinite, measuredSize >= 0 {
-        // A real measurement wins over any estimate; a non-finite or negative one would stick in
-        // the live store, so it is ignored.
-        value = measuredSize
+        // A non-finite or negative measurement would stick in the live store, so it is ignored.
+        componentSize = measuredSize
       } else if let node = document.nodes[binding.componentID] {
         if document.layoutReadsComponentValues { estimates.removeAll(keepingCapacity: true) }
-        value = estimatedDimension(
+        componentSize = estimatedDimension(
           of: node.parent ?? node, type: binding.type, available: documentSize, values: floats,
           estimates: &estimates)
       } else {
-        // Matching the reference player: a binding to a component this document does not describe
-        // resolves to the document's own size, rather than leaving the id unset and taking every
-        // expression built on it down with it.
-        value = documentSize
+        // As in Kotlin: an unknown component resolves to the document's size, not unset.
+        componentSize = documentSize
       }
-      guard floats[binding.valueID]?.bitPattern != value.bitPattern else { continue }
-      storeFloat(binding.valueID, value)
+      guard floats[binding.valueID]?.bitPattern != componentSize.bitPattern else { continue }
+      storeFloat(binding.valueID, componentSize)
       changed = true
     }
     return changed
@@ -337,9 +304,8 @@ extension NativeSwiftDocumentSession {
         definition: definition, values: floats)
     }
     particleCompareFired = false
-    // Loops and comparisons run in wire order, each seeing what the ones before it left. A
-    // particle register is published through `setFloat`, as the reference's runtime does: both
-    // numeric views, over whatever an earlier write left there.
+    // Wire order, each seeing what the ones before it left; registers go through `setFloat`, as in
+    // the reference runtime.
     for operation in document.particleOperations {
       switch operation {
       case .loop(let loop):
@@ -371,8 +337,7 @@ extension NativeSwiftDocumentSession {
   /// A `TextSubtext` length that takes the rest of the text (`TextSubtext.java:141`).
   private static let subtextToEnd = -1
 
-  /// `RcPlayerState.applyTextOperation`: one text producer against the live store. A text not
-  /// (yet) produced reads as empty.
+  /// `RcPlayerState.applyTextOperation`; a text not yet produced reads as empty.
   func applyTextOperation(_ operation: ParsedTextOperation) {
     switch operation {
     case .fromFloat(let conversion):
@@ -394,7 +359,7 @@ extension NativeSwiftDocumentSession {
     case .transform(let transform):
       resolveTextTransform(transform, values: floats)
     case .subtext(let subtext):
-      // O(the text's length) per resolution, as the text itself is rebuilt each one.
+      // O(text length) per resolution.
       let units = Array((texts[subtext.textID] ?? "").utf16)
       let startPosition = NativeSwiftFloatExpression.resolve(subtext.start, values: floats)
       let start = nativeSwiftClampedInt(startPosition).clamped(to: 0...units.count)
@@ -447,8 +412,7 @@ extension NativeSwiftDocumentSession {
     }
   }
 
-  /// `RcPlayerState.applyColorExpression`: the colour an expression computes from the live
-  /// colours and floats, or nil for a mode the decoder would have refused.
+  /// `RcPlayerState.applyColorExpression`; nil for a mode the decoder would have refused.
   private func color(of expression: ParsedColorExpression) -> UInt32? {
     typealias Mode = NativeSwiftColorExpressionMode
     let mode = expression.modeAndAlpha & 0xff
@@ -459,7 +423,6 @@ extension NativeSwiftDocumentSession {
     case Mode.colorColorInterpolate...Mode.idIDInterpolate:
       // The interpolation modes are two bits: `idColorInterpolate` marks the first colour an id,
       // `colorIDInterpolate` the second, and `idIDInterpolate` both.
-      /// The live colour at `word` when `isID`, else `word` as a literal ARGB colour.
       func colorOperand(_ word: Int, isID: Bool) -> UInt32 {
         isID ? colors[word] ?? 0 : UInt32(bitPattern: Int32(word))
       }

@@ -5,7 +5,6 @@ enum ParsedNumericConstant {
   case float(id: Int, value: Float)
   case integer(id: Int, value: Int)
 
-  /// The id the constant is declared at.
   var id: Int {
     switch self {
     case .float(let id, _), .integer(let id, _): id
@@ -13,16 +12,13 @@ enum ParsedNumericConstant {
   }
 }
 
-/// One value operation a resolution runs, as `RcPlayerState.applyContentStateOperation` applies it
-/// (a time attribute or matrix-vector math: as the canvas draw pass does). In wire order, a step
-/// reads earlier steps' values from this pass and later steps' numbers and colours from the last
-/// one; texts restart from the document's each pass.
+/// One value operation a resolution runs (`RcPlayerState.applyContentStateOperation`). A step
+/// reads later steps' numbers and colours from the last resolution; texts restart each one.
 enum ParsedResolutionStep {
   case floatExpression(ParsedFloatExpression)
   case integerExpression(id: Int, ParsedIntegerExpression)
   case colorExpression(ParsedColorExpression)
-  /// `ColorTheme`: the fallback for the requested theme (light unless dark is requested, where
-  /// Kotlin picks dark for anything but light).
+  /// `ColorTheme`: light unless dark is requested (Kotlin picks dark for anything but light).
   case colorTheme(id: Int, light: UInt32, dark: UInt32)
   case colorAttribute(ParsedColorAttribute)
   /// `ImageAttribute`: a bitmap's declared width or height.
@@ -35,8 +31,7 @@ enum ParsedResolutionStep {
   case timeAttribute(ParsedTimeAttribute)
   case matrixVectorMath(ParsedMatrixVectorMath)
 
-  /// Calls `body` with each numeric id the step writes; a visitor, so the decode-time scan of every
-  /// step allocates no array.
+  /// A visitor over the numeric ids the step writes, so the decode-time scan allocates nothing.
   func forEachNumericOutputID(_ body: (Int) -> Void) {
     switch self {
     case .floatExpression(let expression): body(expression.id)
@@ -51,9 +46,8 @@ enum ParsedResolutionStep {
     }
   }
 
-  /// Whether a float expression reads an id that it, or a later step, writes last: the first pass
-  /// then reads a value that same pass replaces. O(steps + the float expressions' words), once
-  /// per decode.
+  /// Whether a float expression reads an id that it or a later step writes last.
+  /// O(steps + float expression words), once per decode.
   static func floatExpressionsReadForward(_ steps: [ParsedResolutionStep]) -> Bool {
     var lastWriterIndex: [Int: Int] = [:]
     for (index, step) in steps.enumerated() {
@@ -81,9 +75,8 @@ struct ParsedDocument {
   let floats: [Int: Float]
   let colors: [Int: UInt32]
   let integers: [Int: Int]
-  /// Every literal `FloatConstant` and `IntegerConstant`, in wire order. A float and an integer
-  /// written at one id share it: the reference loads them in order (`RcSeedValues.load`), each
-  /// publishing both numeric views, which the two maps above cannot say.
+  /// Literal `FloatConstant`s and `IntegerConstant`s in wire order: one id may hold both, loaded
+  /// in order as `RcSeedValues.load` does, which the two maps above cannot express.
   let numericConstants: [ParsedNumericConstant]
   /// What a resolution runs, in wire order; see `ParsedResolutionStep`.
   let resolutionSteps: [ParsedResolutionStep]
@@ -103,8 +96,7 @@ struct ParsedDocument {
   let sounds: [Int: ParsedSound]
   let clickAreas: [ParsedClickArea]
   let frameEffects: [ParsedFrameEffect]
-  /// The one text operation that computes each text an action can compute again, by its output
-  /// (`ParsedTextOperation.producers`); see `NativeSwiftDocumentSession.currentText`.
+  /// For each text an action can recompute, the one operation that produces it (`producers`).
   let textProducers: [Int: ParsedTextOperation]
   let idLists: [Int: [Int]]
   let floatLists: [Int: [UInt32]]
@@ -157,12 +149,11 @@ struct ParsedDocument {
   let imageSnapshots: [NativeSwiftImageResourceSnapshot]
   /// The components `componentValues` bind, as `NativeSwiftDocumentSnapshot.boundComponents`.
   let boundComponentIDs: Set<Int>
-  /// Whether a float expression reads a number that it or a later step writes: on the first
-  /// resolution that number is not there yet, so the expression may fail until the steps run
-  /// again. See `NativeSwiftDocumentSession.resolveFrame`.
+  /// Whether a float expression reads a number it or a later step writes, so the first resolution
+  /// may fail until the steps rerun (see `resolveFrame`).
   let floatExpressionsReadForward: Bool
-  /// Whether any layout word reads a component-value binding's output, which invalidates a
-  /// subtree estimate once that binding is written. See `publishComponentValues`.
+  /// Whether a layout word reads a component-value output, so writing one invalidates subtree
+  /// estimates (see `publishComponentValues`).
   let layoutReadsComponentValues: Bool
 }
 

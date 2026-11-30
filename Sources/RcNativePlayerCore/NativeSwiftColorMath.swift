@@ -11,11 +11,13 @@ enum NativeSwiftColorMath {
     let delta = maximum - minimum
     switch type {
     case NativeSwiftColorAttributeType.hue:
-      let sector: Float
-      if maximum == minimum { sector = 0 }
-      else if maximum == red { sector = (green - blue) / delta }
-      else if maximum == green { sector = (blue - red) / delta + 2 }
-      else { sector = (red - green) / delta + 4 }
+      let sector: Float =
+        switch maximum {
+        case minimum: 0
+        case red: (green - blue) / delta
+        case green: (blue - red) / delta + 2
+        default: (red - green) / delta + 4
+        }
       var hue = (sector * 60).truncatingRemainder(dividingBy: 360)
       if hue < 0 { hue += 360 }
       return hue / 360
@@ -28,9 +30,8 @@ enum NativeSwiftColorMath {
     }
   }
 
-  /// AndroidX `Utils.interpolateColor`, as the Kotlin player's `RcColorEvaluator.interpolate`
-  /// computes it: each colour channel mixed in linear light (gamma 2.2, in Double), alpha mixed
-  /// straight, and every result truncated to a byte, not rounded.
+  /// AndroidX `Utils.interpolateColor` (Kotlin `RcColorEvaluator.interpolate`): channels mixed in
+  /// linear light in Double, alpha straight, each result truncated to a byte, not rounded.
   static func interpolateColor(_ first: UInt32, _ second: UInt32, tween: Float) -> UInt32 {
     if tween.isNaN || tween == 0 { return first }
     if tween == 1 { return second }
@@ -43,7 +44,6 @@ enum NativeSwiftColorMath {
       guard !value.isNaN else { return 0 }
       return UInt32(value.clamped(to: 0...AndroidXColorMath.maximum))
     }
-    /// `from` moved `tween` of the way to `to`.
     func mix(_ from: Float, _ to: Float) -> Float { from + tween * (to - from) }
     func mixedChannel(_ shift: UInt32) -> UInt32 {
       let mixed = mix(linearChannel(first, shift: shift), linearChannel(second, shift: shift))
@@ -99,11 +99,10 @@ enum NativeSwiftColorMath {
 
 /// The colour arithmetic constants AndroidX's `Utils` and `ColorExpression` use.
 enum AndroidXColorMath {
-  /// A channel's largest byte, which a normalised channel is scaled by (`Utils.java:253`).
+  /// A channel's largest byte value (`Utils.java:253`).
   static let maximum: Float = 255
-  /// The display gamma an interpolation mixes in linear light under (`Utils.java:253`).
+  /// The gamma an interpolation linearises channels with (`Utils.java:253`).
   static let gamma = 2.2
-  /// The fixed-point scale of `ARGB` mode's alpha, in the mode word's high half
-  /// (`ColorExpression.java:464`).
+  /// The fixed-point scale of `ARGB` mode's alpha (`ColorExpression.java:464`).
   static let argbAlphaScale: Float = 1024
 }

@@ -13,39 +13,29 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   let document: ParsedDocument
   /// What a host may write by name. Immutable, like `document`, so it needs no lock.
   public let namedVariableDeclarations: NativeSwiftNamedVariableDeclarations
-  /// Every text, live: the document's, then what the frame's text operations computed and what a
-  /// write set. Each resolution starts it again from the document's and `textOverrides`
+  /// Current text by id; each resolution resets it to the document's plus `textOverrides`
   /// (`RcPlayerState.beginFrame`).
   var texts: [Int: String]
-  /// The texts a write set — a host's, a document action's, a custom component's — which every
-  /// resolution puts back over the document's (`RcPlayerState.textOverrides`).
+  /// Texts set by a write, re-applied on every resolution (`RcPlayerState.textOverrides`).
   var textOverrides: [Int: String] = [:]
-  /// The float view of every numeric value, live (`RcPlayerState.floats`). Value writes go through
-  /// `storeFloat`, `setFloat` or `setInteger` so the integer view moves with it; after
-  /// construction only a system load, a carried value and a time attribute's clear write the views.
-  ///
-  /// Exclusivity checks are off for this and `integers`: `stateLock` already serialises access, and
-  /// the check cost about a tenth of a resolution at 5000 values (`scenarios.resolutionCost`). So
-  /// never pass either `inout` across a call that reads it.
+  /// Current float value by id (`RcPlayerState.floats`); write through `storeFloat`, `setFloat` or
+  /// `setInteger` so `integers` stays in step.
+  // Exclusivity checks off: `stateLock` serialises access and the check cost ~10% of a resolution.
+  // So never pass `floats` or `integers` `inout` across a call that reads them.
   @exclusivity(unchecked) var floats: [Int: Float]
-  /// The integer view of every numeric value, live (`RcPlayerState.integers`).
+  /// Current integer value by id (`RcPlayerState.integers`).
   @exclusivity(unchecked) var integers: [Int: Int]
-  /// The ids a document action wrote a float to (`RcPlayerState.overriddenFloats`): a float
-  /// expression at one of them no longer runs, so the action's value stays.
+  /// Ids whose float expression stops running after an action write (`overriddenFloats`).
   var overriddenFloats: Set<Int> = []
-  /// The ids a document action wrote an integer to (`RcPlayerState.overriddenIntegers`): an integer
-  /// expression at one of them no longer runs.
+  /// Ids whose integer expression stops running after an action write (`overriddenIntegers`).
   var overriddenIntegers: Set<Int> = []
-  /// The system ids (`NativeSwiftSystemVariables.allIDs`) the player no longer loads: the ones the
-  /// document declares a value at, and any a float write or a host's named write reached
-  /// (`RcPlayerState.claimedSystemIds`).
+  /// System ids the player no longer loads (`RcPlayerState.claimedSystemIds`).
   var claimedSystemIDs: Set<Int>
-  /// The claims the document made itself, which clearing a host's named value leaves standing.
+  /// System ids the document itself claims; clearing a named value keeps these claimed.
   let documentClaimedSystemIDs: Set<Int>
-  /// The ids whose float a host or a document action wrote, so `writtenNamedValues` can carry it.
+  /// Ids whose float a host or an action wrote, reported by `writtenNamedValues`.
   var writtenFloatIDs: Set<Int> = []
-  /// The ids whose float the document declares as a `FloatConstant`: an action's integer write
-  /// there is carried as the float variable's value (`writtenNamedValues`).
+  /// Ids the document declares as a `FloatConstant`.
   let floatConstantIDs: Set<Int>
   /// The longs a host has set by name, over the document's `LongConstant`s.
   var longOverrides: [Int: Int64] = [:]
@@ -54,30 +44,22 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   var hostDensity: Float = 1
   var hostFontScale: Float = 1
   var requestedTheme = NativeSwiftTheme.unspecified
-  /// Every colour, live (`RcPlayerState.colors`): the document's constants, then what its colour
-  /// expressions and themed colours wrote, and a host's named writes.
+  /// Current colour by id (`RcPlayerState.colors`).
   var colors: [Int: UInt32]
-  /// Both numeric views as the document loaded them when it opened (`seededNumericViews`): what
-  /// `clearNamedValue` restores a float or integer variable to.
+  /// Numeric values as the document opened; `clearNamedValue` restores them.
   let recordedFloats: [Int: Float]
   let recordedIntegers: [Int: Int]
-  /// The colours a host has set by name, which the document's own writes leave alone
-  /// (`RcPlayerState.colorOverrides`).
+  /// Colour ids a host set by name; document writes skip them (`RcPlayerState.colorOverrides`).
   var hostSetColors: Set<Int> = []
-  /// The integer and text slots a write has reached since the session opened — the host's, or one
-  /// of the document's own actions — as opposed to ones only the document's computations fill (a
-  /// text operation's output, an integer expression). A float write is in `writtenFloatIDs`.
+  /// Integer and text ids a host or action wrote, as opposed to ones only computations fill.
   var writtenIntegerAndTextIDs: Set<Int> = []
-  /// The wall clock the last resolution ran at, which a float expression's animation (an action's
-  /// included) and a time attribute read.
+  /// Wall clock of the last resolution, read by animations and time attributes.
   var frameWallClock: NativeSwiftWallClock?
-  /// The instant the last resolution ran at, which an animation and a time attribute read.
+  /// Time of the last resolution, read by animations and time attributes.
   var frameTimeSeconds: TimeInterval = 0
-  /// The instant the last resolution that finished ran at, nil before one has (or while one runs);
-  /// see `resolveUnlessResolved`.
+  /// Time of the last finished resolution; nil before the first or while one runs.
   var resolvedFrameTime: TimeInterval?
-  /// What the host last measured its bound components at, which a probe resolves against rather
-  /// than this core's estimate.
+  /// The host's last measured sizes of bound components, used by probes over the estimate.
   var lastMeasuredComponents: [Int: NativeSwiftMeasuredSize] = [:]
   var floatAnimationRuntimes: [Int: NativeSwiftFloatAnimationRuntime] = [:]
   var particleSystems: [Int: NativeSwiftParticleSystemRuntime] = [:]
@@ -121,12 +103,11 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
       })
     let claimed = Self.systemIDsClaimed(by: document)
     (claimedSystemIDs, documentClaimedSystemIDs) = (claimed, claimed)
-    // As `RcPlayerState`'s init: input before the first frame reads the clock and density, not 0.
+    // As `RcPlayerState`'s init: input before the first frame must see the clock and density.
     beginFrame(timeSeconds: 0, wallClock: nil)
   }
 
-  /// Both numeric views as the session opens: the seeded constants, room for every id a
-  /// resolution writes, and 0 at each component value nothing declared (`RcPlayerState`'s init).
+  /// Seeded numeric values plus 0 for undeclared component values (`RcPlayerState`'s init).
   private static func initialNumericViews(of document: ParsedDocument) -> ([Int: Float], [Int: Int])
   {
     var (floats, integers) = seededNumericViews(of: document)
@@ -142,13 +123,13 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     return (floats, integers)
   }
 
-  /// The system ids the document declares a value at, which the player then never loads
-  /// (`rcClaimedSystemIdsOf`). One pass over the declarations, hashing only the system ids.
+  /// System ids the document declares a value at, so the player never loads them
+  /// (`rcClaimedSystemIdsOf`).
   private static func systemIDsClaimed(by document: ParsedDocument) -> Set<Int> {
     let isSystem = NativeSwiftSystemVariables.isSystem
     let constantIDs = document.numericConstants.lazy.map(\.id)
     let componentValueIDs = document.componentValues.lazy.map(\.valueID)
-    // A `FloatConstant` that names another value, which the decoder runs as an expression.
+    // The decoder turns a `FloatConstant` that references another value into an expression.
     let referencingConstantIDs = document.expressions.lazy
       .filter { $0.opcode == NativeSwiftWireOpcode.dataFloat }.map(\.id)
     return Set(constantIDs.filter(isSystem))
@@ -156,10 +137,8 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
       .union(referencingConstantIDs.filter(isSystem))
   }
 
-  /// The document's own floats and integers, loaded as `RcSeedValues.load` loads them: constants in
-  /// wire order, a float publishing both views (the integer truncated), an integer replacing both
-  /// unless the id already holds that integer. What an expression, lookup or image attribute
-  /// computes is not here: the first resolution writes it.
+  /// The document's numeric constants in wire order, as `RcSeedValues.load` loads them;
+  /// computed values come from the first resolution.
   private static func seededNumericViews(of document: ParsedDocument) -> ([Int: Float], [Int: Int])
   {
     var floats: [Int: Float] = [:]
@@ -298,8 +277,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     defer { stateLock.unlock() }
     if density.isFinite, density > 0 { hostDensity = density }
     if fontScale.isFinite, fontScale > 0 { hostFontScale = fontScale }
-    // Published now, not at the next resolution, as `RcPlayerState.setHostDensity` does: input that
-    // arrives before the next frame reads the density the host just reported.
+    // Published now (`RcPlayerState.setHostDensity`) so input before the next frame sees it.
     loadHostDensity()
     invalidateResolution()
   }
@@ -337,11 +315,8 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
 
   /// The theme the host is showing: `NativeSwiftTheme.dark`, `.light` or `.unspecified`.
   ///
-  /// A `ColorTheme` resolves to its dark fallback under a dark theme and to its light one
-  /// otherwise. Unspecified stays light rather than following the TypeScript reference's dark,
-  /// because light is what the reference JVM lane renders for a player with no theme (see the
-  /// `ColorTheme` decode). Operations a `THEME` marker scopes are not filtered by it yet. It
-  /// lands at the next resolution, whose `ColorTheme` steps write the chosen fallbacks.
+  /// Unspecified resolves `ColorTheme` as light, matching the reference JVM lane. `THEME`-scoped
+  /// operations are not filtered yet. Takes effect at the next resolution.
   public func setRequestedTheme(_ theme: Int) {
     stateLock.lock()
     defer { stateLock.unlock() }
@@ -513,14 +488,14 @@ struct NativeSwiftEstimateKey: Hashable {
 }
 
 extension Comparable {
-  /// The value, or the nearer end of `range` when it lies outside.
+  /// The value limited to `range`.
   func clamped(to range: ClosedRange<Self>) -> Self {
     min(max(self, range.lowerBound), range.upperBound)
   }
 }
 
 extension Int {
-  /// The index nearest to the value within non-empty `indices`.
+  /// The nearest index in non-empty `indices`.
   func clamped(to indices: Range<Int>) -> Int {
     precondition(!indices.isEmpty, "no index to clamp to")
     return clamped(to: indices.lowerBound...(indices.upperBound - 1))

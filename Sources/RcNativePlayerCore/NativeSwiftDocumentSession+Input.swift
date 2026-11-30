@@ -19,10 +19,10 @@ extension NativeSwiftDocumentSession {
     return events
   }
 
-  /// Dispatches every legacy document-space click area containing the point, in wire order, with
-  /// the bounds the last resolution left (`RcPlayerState.executeClickAreasAt`).
+  /// Fires every legacy click area containing the point, in wire order
+  /// (`RcPlayerState.executeClickAreasAt`).
   ///
-  /// - Parameter timeSeconds: Unused; input acts on the values the last resolution left.
+  /// - Parameter timeSeconds: Unused; input acts on the last resolved values.
   public func clickAreas(x: Float, y: Float, timeSeconds: TimeInterval) throws -> [NativeSwiftEvent]? {
     stateLock.lock()
     defer { stateLock.unlock() }
@@ -40,11 +40,10 @@ extension NativeSwiftDocumentSession {
     return events.isEmpty ? nil : events
   }
 
-  /// Runs the component's actions for `kind` against the values the last resolution left, without
-  /// resolving again (`RcPlayerState.executeClick`): a value derived from an earlier action's write
-  /// reads as the last frame left it.
+  /// Runs the component's actions for `kind` on the last resolved values, without resolving again
+  /// (`RcPlayerState.executeClick`).
   ///
-  /// - Parameter timeSeconds: Unused; input acts on the values the last resolution left.
+  /// - Parameter timeSeconds: Unused; input acts on the last resolved values.
   public func gesture(
     _ kind: NativeSwiftGestureKind, componentID: Int,
     sample: NativeSwiftPointerSample? = nil, timeSeconds: TimeInterval
@@ -59,12 +58,10 @@ extension NativeSwiftDocumentSession {
 
   /// Delivers a host event to the document's `EVENT_ACTION` handlers.
   ///
-  /// AndroidX leaves routing to the host: a handler is registered with whatever router the host
-  /// installed for its event type, and the core ships none. This is the plain router: every handler
-  /// for `type`, in document order. A handler takes the event when its filter equals `metadata`: it
+  /// AndroidX leaves routing to the host; this is the plain router: every handler for `type`, in
+  /// document order. A handler takes the event when its filter equals `metadata`: it
   /// writes `data` into its data ids, slot by slot (a zero id skips a slot), then, unless its
-  /// condition evaluates to zero, runs its actions and reports its flags. After a handler writes
-  /// its data the steps run again, so the condition and actions read the values derived from it.
+  /// condition evaluates to zero, runs its actions and reports its flags.
   public func dispatchEvent(
     type: Int, metadata: Int, data: [Float] = [], timeSeconds: TimeInterval
   ) throws -> NativeSwiftEventDispatch {
@@ -79,7 +76,7 @@ extension NativeSwiftDocumentSession {
         overrideFloat(id, value)
         wroteData = true
       }
-      // The values derived from the event's data are worked out before its condition reads them.
+      // Re-derive dependent values so the condition reads them.
       if wroteData { try reapplyResolutionSteps() }
       if let condition = handler.condition {
         let result = try NativeSwiftFloatExpression.evaluate(
@@ -93,26 +90,24 @@ extension NativeSwiftDocumentSession {
     return NativeSwiftEventDispatch(handledFlags: handledFlags, events: events)
   }
 
-  /// Runs every `RUN_ACTION` body that follows a component, once per frame instant, as the
-  /// reference does each time it paints the document. Returns whether any action ran, so the caller
-  /// can apply the steps again (`reapplyResolutionSteps`) and draw the derived values this frame.
+  /// Runs each `RUN_ACTION` body that follows a component, once per frame time. Returns whether
+  /// any ran, so the caller can `reapplyResolutionSteps`.
   func runFrameActions(timeSeconds: TimeInterval) throws -> Bool {
     guard !document.runActions.isEmpty, lastRunActionFrameTime != timeSeconds else { return false }
     lastRunActionFrameTime = timeSeconds
     pendingFrameEffects.removeAll()
-    var ran = false
+    var anyActionRan = false
     for runAction in document.runActions where runAction.followsComponent {
       guard !runAction.actions.isEmpty else { continue }
       // A RUN_ACTION holds no host action (the decoder drops them), so nothing reaches the host.
       pendingFrameEffects += try execute(runAction.actions)
-      ran = true
+      anyActionRan = true
     }
-    return ran
+    return anyActionRan
   }
 
-  /// Runs a gesture's, handler's or frame's actions in order against the live store, as the
-  /// reference's `executeActionsUnchecked` does: each write is visible to the actions after it, and
-  /// a value write is an override the document's own expression at that id then leaves alone.
+  /// Runs actions in order, each seeing earlier writes; a value write overrides the document's
+  /// expression at that id (`executeActionsUnchecked`).
   func execute(_ actions: [ParsedAction]) throws -> [NativeSwiftEvent] {
     // A sequence can mutate state before a later expression fails. Invalidate before executing the
     // first action so an error cannot leave a stale static snapshot cached over that mutation.
@@ -127,8 +122,8 @@ extension NativeSwiftDocumentSession {
           overrideInteger(targetID, value)
         }
       case .floatExpression(let targetID, let expressionID):
-        // The last expression declared at the id, eased by its animation at the last resolution's
-        // instant, as Kotlin's `floatExpressions` map and runtime give it.
+        // The id's last declared expression, animated at the last resolution's time
+        // (Kotlin's `floatExpressions`).
         guard let expression = document.floatExpressions[expressionID] else { continue }
         overrideFloat(targetID, try evaluatedFloat(expression))
       case .integerValue(let targetID, let value):
@@ -173,30 +168,35 @@ extension NativeSwiftDocumentSession {
   }
 
   /// Text `id` as it stands now, for an action that sends or stores it
-  /// (`RcPlayerState.currentText`).
-  ///
-  /// An unwritten text with a producer is recomputed, inputs first, because its inputs may have
-  /// moved since the last frame; any other text is sent as it stands. O(the texts `id` depends on).
+  /// (`RcPlayerState.currentText`). A text that a text operation computes is computed again first,
+  /// with the texts it reads, as earlier actions may have changed them; any other is returned as is.
   private func currentText(_ id: Int) -> String? {
-    guard textOverrides[id] == nil, document.textProducers[id] != nil else { return texts[id] }
+    for operation in textOperationsInDependencyOrder(computing: id) {
+      applyTextOperation(operation)
+    }
+    return texts[id]
+  }
+
+  /// The text operation that computes `textID`, preceded by the ones computing each text it reads,
+  /// so each runs after its inputs. A written text has none: the write replaces the computation.
+  /// An iterative post-order walk, O(the texts `textID` depends on).
+  private func textOperationsInDependencyOrder(computing textID: Int) -> [ParsedTextOperation] {
+    func producer(of id: Int) -> ParsedTextOperation? {
+      textOverrides[id] == nil ? document.textProducers[id] : nil
+    }
     var order: [ParsedTextOperation] = []
     var visited: Set<Int> = []
-    var stack: [(id: Int, expanded: Bool)] = [(id, false)]
-    while let (next, expanded) = stack.popLast() {
-      guard textOverrides[next] == nil, let producer = document.textProducers[next] else {
-        continue
-      }
-      if expanded {
-        order.append(producer)
-        continue
-      }
-      guard visited.insert(next).inserted else { continue }
-      stack.append((next, true))
-      for input in producer.textInputs(idLists: document.idLists) where !visited.contains(input) {
-        stack.append((input, false))
+    var pending: [(textID: Int, inputsQueued: Bool)] = [(textID, false)]
+    while let (pendingID, inputsQueued) = pending.popLast() {
+      guard let operation = producer(of: pendingID) else { continue }
+      if inputsQueued {
+        order.append(operation)
+      } else if visited.insert(pendingID).inserted {
+        pending.append((pendingID, true))
+        let inputs = operation.textInputs(idLists: document.idLists)
+        pending += inputs.filter { !visited.contains($0) }.map { ($0, false) }
       }
     }
-    for producer in order { applyTextOperation(producer) }
-    return texts[id]
+    return order
   }
 }
