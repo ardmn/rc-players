@@ -3,7 +3,10 @@ package ee.schimke.composeai.rcplayer.compose
 import ee.schimke.composeai.rcplayer.compose.DifferentialDocument.COUNT_INTEGER
 import ee.schimke.composeai.rcplayer.compose.DifferentialDocument.HALF_ALPHA_RED_ARGB
 import ee.schimke.composeai.rcplayer.compose.DifferentialDocument.INITIAL_ACCENT_ARGB
+import ee.schimke.composeai.rcplayer.compose.DifferentialDocument.INITIAL_LEVEL
 import ee.schimke.composeai.rcplayer.compose.DifferentialDocument.INITIAL_TINT_ARGB
+import ee.schimke.composeai.rcplayer.compose.DifferentialDocument.INITIAL_USER_COUNT
+import ee.schimke.composeai.rcplayer.compose.DifferentialDocument.RATIO_MINUS_ZERO
 import ee.schimke.composeai.rcplayer.compose.DifferentialDocument.STEPS_INTEGER
 import ee.schimke.composeai.rcplayer.compose.DifferentialDocument.USER_COUNT_FRACTION
 import ee.schimke.composeai.rcplayer.compose.DifferentialDocument.USER_COUNT_FRACTION_INTEGER_VIEW
@@ -58,32 +61,46 @@ internal object DifferentialGenerator {
   /** 2^31, which `Int.MAX_VALUE` rounds up to as a float. */
   private val FIRST_FLOAT_PAST_INT_MAX = Int.MAX_VALUE.toFloat()
 
+  private const val NEGATIVE_FRACTION = -1.5f
+
+  /** Far past any integer, yet finite. */
+  private const val HUGE_FLOAT = 1e30f
+
   /** Signed zeros, fractions, huge and tiny values, and the first float past `Int.MAX_VALUE`. */
   private val FINITE_EDGE_FLOATS =
     listOf(
       0f,
-      -0f,
+      RATIO_MINUS_ZERO,
       1f,
-      0.5f,
+      INITIAL_LEVEL,
       USER_COUNT_FRACTION,
       USER_COUNT_LARGER_FRACTION,
-      -1.5f,
-      7f,
-      1e30f,
-      -1e30f,
+      NEGATIVE_FRACTION,
+      STEPS_INTEGER.toFloat(),
+      HUGE_FLOAT,
+      -HUGE_FLOAT,
       Float.MIN_VALUE,
       Float.MAX_VALUE,
       FIRST_FLOAT_PAST_INT_MAX,
     )
 
-  /** Common values and what clicks write, entered again so equal writes happen. */
+  /** Common values, the document's own and what clicks write, again so equal writes happen. */
   private val CLICK_FLOATS =
-    listOf(0f, 1f, USER_COUNT_FRACTION, USER_COUNT_LARGER_FRACTION, USER_LEVEL_VALUE, 3f, -0f)
+    listOf(
+      0f,
+      1f,
+      USER_COUNT_FRACTION,
+      USER_COUNT_LARGER_FRACTION,
+      USER_LEVEL_VALUE,
+      INITIAL_USER_COUNT.toFloat(),
+      RATIO_MINUS_ZERO,
+    )
 
   /** Entered once against many finite ones, because the native player refuses them. */
   private val NON_FINITE_FLOATS = listOf(Float.NaN, Float.POSITIVE_INFINITY)
 
   private val EDGE_FLOATS = FINITE_EDGE_FLOATS + CLICK_FLOATS + NON_FINITE_FLOATS
+
   /** Small values, what clicks write, and the extremes. */
   private val EDGE_INTEGERS =
     listOf(
@@ -91,7 +108,7 @@ internal object DifferentialGenerator {
       1,
       -1,
       USER_COUNT_FRACTION_INTEGER_VIEW,
-      3,
+      INITIAL_USER_COUNT,
       STEPS_INTEGER,
       USER_COUNT_INTEGER,
       COUNT_INTEGER,
@@ -117,14 +134,15 @@ internal object DifferentialGenerator {
     }
 
   /**
-   * The candidates, in order, that reach a [DifferentialReach] no earlier kept one reached: the
-   * same reach as all of them, in about three quarters of their steps.
+   * The candidates, in order, that reach a [DifferentialReach] no earlier kept one reached, so the
+   * kept ones reach what all of them reach.
    */
   fun keepNewCoverage(
     candidates: List<DifferentialOpSequence>,
     variableIndexOf: (String) -> Int?,
   ): List<DifferentialOpSequence> {
     val reached = mutableSetOf<DifferentialReach>()
+    // `addAll` answers whether the candidate reached anything new.
     return candidates.filter { reached.addAll(DifferentialReach.of(it.ops, variableIndexOf)) }
   }
 

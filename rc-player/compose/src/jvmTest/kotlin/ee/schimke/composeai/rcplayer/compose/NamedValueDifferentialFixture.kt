@@ -30,17 +30,28 @@ internal enum class DifferentialClickKind(val label: String) {
   INT_EXPRESSION("intExpression"),
   FLOAT("float"),
   FLOAT_EXPRESSION("floatExpression"),
-  TEXT("text");
+  TEXT("text"),
+}
 
+/** What a click action writes: its kind and the id of the variable it targets. */
+internal class DifferentialClickWrite(val kind: DifferentialClickKind, val targetId: Int) {
   companion object {
-    fun of(action: RcOperation): DifferentialClickKind =
+    fun of(action: RcOperation): DifferentialClickWrite =
       when (action) {
-        is RcValueIntegerChangeAction -> INT
-        is RcValueIntegerExpressionChangeAction -> INT_EXPRESSION
-        is RcValueFloatChangeAction -> FLOAT
-        is RcValueFloatExpressionChangeAction -> FLOAT_EXPRESSION
-        is RcValueStringChangeAction -> TEXT
-        else -> error("No click kind for $action")
+        is RcValueIntegerChangeAction ->
+          DifferentialClickWrite(DifferentialClickKind.INT, action.targetValueId)
+        is RcValueIntegerExpressionChangeAction ->
+          DifferentialClickWrite(
+            DifferentialClickKind.INT_EXPRESSION,
+            action.targetValueId.toInt(),
+          )
+        is RcValueFloatChangeAction ->
+          DifferentialClickWrite(DifferentialClickKind.FLOAT, action.targetValueId)
+        is RcValueFloatExpressionChangeAction ->
+          DifferentialClickWrite(DifferentialClickKind.FLOAT_EXPRESSION, action.targetValueId)
+        is RcValueStringChangeAction ->
+          DifferentialClickWrite(DifferentialClickKind.TEXT, action.targetValueId)
+        else -> error("No click write for $action")
       }
   }
 }
@@ -143,7 +154,7 @@ internal object DifferentialFixtureWriter {
 
   /** `[component, kind, target variable index]`. */
   private fun clickJson(component: Int): String {
-    val kind = DifferentialClickKind.of(DifferentialDocument.CLICKS.getValue(component))
+    val kind = DifferentialClickWrite.of(DifferentialDocument.CLICKS.getValue(component)).kind
     return "[$component, ${json(kind.label)}, ${DifferentialDocument.variableIndexWrittenBy(component)}]"
   }
 

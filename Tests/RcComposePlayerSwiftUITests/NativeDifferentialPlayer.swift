@@ -9,6 +9,8 @@ import Foundation
 final class NativeDifferentialPlayer {
   /// The animation time of every click, frame and probe, as the Kotlin side's frames.
   private static let fixedTimeSeconds: TimeInterval = 0
+  /// What Kotlin's `RcPlayerState.color` answers for a colour it does not hold.
+  private static let unsetColor: UInt32 = 0
 
   private let preparedDocument: NativeSwiftPreparedDocument
   private let fixture: DifferentialFixture
@@ -87,7 +89,7 @@ final class NativeDifferentialPlayer {
       case .string:
         DifferentialSpelling.string(probe.texts[variable.variableID], in: fixture.strings)
       case .color:
-        DifferentialSpelling.color(probe.colors[variable.variableID] ?? 0)
+        DifferentialSpelling.color(probe.colors[variable.variableID] ?? Self.unsetColor)
       }
     }
   }

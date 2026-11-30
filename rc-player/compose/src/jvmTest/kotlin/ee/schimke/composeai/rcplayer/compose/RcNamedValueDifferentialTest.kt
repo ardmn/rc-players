@@ -3,6 +3,7 @@ package ee.schimke.composeai.rcplayer.compose
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import kotlin.test.fail
 
 /**
@@ -15,11 +16,17 @@ class RcNamedValueDifferentialTest {
   fun theCommittedFixtureIsWhatTheKotlinPlayerProduces() {
     val generated = generatedFixture()
     val fixtureFile = File(requiredProperty(FIXTURE_PROPERTY))
-    assertEquals(FIXTURE_PATH, fixtureFile.invariantSeparatorsPath.takeLast(FIXTURE_PATH.length))
+    assertEquals(
+      FIXTURE_PATH,
+      fixtureFile.invariantSeparatorsPath.takeLast(FIXTURE_PATH.length),
+      "Gradle passes a different fixture than the Swift suite reads",
+    )
     if (requiredProperty(UPDATE_PROPERTY).toBooleanStrict()) fixtureFile.writeText(generated)
 
-    if (!fixtureFile.isFile)
-      fail("$fixtureFile is missing; regenerate it as this class's KDoc says")
+    assertTrue(
+      fixtureFile.isFile,
+      "$fixtureFile is missing; regenerate it as this class's KDoc says",
+    )
     val committed = fixtureFile.readText().replace("\r\n", "\n")
     assertSameLines(committed = committed, generated = generated)
   }
@@ -75,7 +82,7 @@ class RcNamedValueDifferentialTest {
     const val FIXTURE_PATH =
       "Tests/RcComposePlayerSwiftUITests/Fixtures/named-value-differential.json"
 
-    /** Enough of a step's line to see what changed; a 4,000-byte string would bury it. */
+    /** Enough of a step's line to see what changed; a string at the limit would bury it. */
     const val REPORTED_CHARACTERS = 200
 
     val DOCUMENT = DifferentialDocument.encode()
@@ -83,7 +90,7 @@ class RcNamedValueDifferentialTest {
     /** Name resolution by the Kotlin player itself, so the coverage rule cannot drift from it. */
     val variableIndexOf = DifferentialKotlinPlayer(DOCUMENT)::variableIndexOf
 
-    /** Selected once for every test: 500 candidates and their coverage. */
+    /** Selected once for every test from [DifferentialGenerator.candidates]. */
     val SEEDED_SEQUENCES =
       DifferentialGenerator.keepNewCoverage(DifferentialGenerator.candidates(), variableIndexOf)
   }

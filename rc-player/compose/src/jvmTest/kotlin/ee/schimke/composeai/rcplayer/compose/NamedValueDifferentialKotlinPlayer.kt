@@ -11,6 +11,8 @@ import ee.schimke.composeai.rcplayer.runtime.RcPlayerState
 import ee.schimke.composeai.rcplayer.runtime.RcTimeSnapshot
 import ee.schimke.composeai.rcplayer.runtime.RcTimeSource
 import ee.schimke.composeai.rcplayer.runtime.fitsWireType
+import java.time.Instant
+import java.time.ZoneOffset
 
 /**
  * The Kotlin player as the host drives it: `RcComposePlayerController.set`'s rule (iosMain, so
@@ -126,23 +128,24 @@ internal object DifferentialSpelling {
   fun color(argb: Int): String = argb.toUInt().toString(HEX_RADIX)
 }
 
-/** A clock stopped at 2026-01-01T00:00Z, a Thursday, so a frame reads the same time every run. */
+/** A clock stopped at 2026-01-01T00:00Z, so a frame reads the same time every run. */
 internal object DifferentialClock : RcTimeSource {
   const val EPOCH_MILLIS = 1_767_225_600_000L
-  private const val THURSDAY = 4
 
   override fun currentTimeMillis(): Long = EPOCH_MILLIS
 
-  override fun snapshot(epochMillis: Long): RcTimeSnapshot =
-    RcTimeSnapshot(
+  override fun snapshot(epochMillis: Long): RcTimeSnapshot {
+    val utc = Instant.ofEpochMilli(epochMillis).atZone(ZoneOffset.UTC)
+    return RcTimeSnapshot(
       epochMillis = epochMillis,
-      year = 2026,
-      month = 1,
-      dayOfMonth = 1,
-      dayOfYear = 1,
-      hour = 0,
-      minute = 0,
-      second = 0,
-      isoDayOfWeek = THURSDAY,
+      year = utc.year,
+      month = utc.monthValue,
+      dayOfMonth = utc.dayOfMonth,
+      dayOfYear = utc.dayOfYear,
+      hour = utc.hour,
+      minute = utc.minute,
+      second = utc.second,
+      isoDayOfWeek = utc.dayOfWeek.value,
     )
+  }
 }

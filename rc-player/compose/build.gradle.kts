@@ -244,17 +244,17 @@ tasks
 
 // RcNamedValueDifferentialTest's fixture, outside the test resources, is a tracked input so a
 // hand edit reruns the check; a file collection so a missing fixture still runs (and fails) it.
-abstract class NamedValueDifferentialFixture : CommandLineArgumentProvider {
+abstract class NamedValueDifferentialTestArguments : CommandLineArgumentProvider {
   @get:InputFiles
   @get:PathSensitive(PathSensitivity.NONE)
   abstract val fixture: ConfigurableFileCollection
 
-  @get:Input abstract val update: Property<Boolean>
+  @get:Input abstract val regenerate: Property<Boolean>
 
   override fun asArguments(): List<String> =
     listOf(
       "-D$FIXTURE_PROPERTY=${fixture.singleFile.absolutePath}",
-      "-D$UPDATE_PROPERTY=${update.get()}",
+      "-D$UPDATE_PROPERTY=${regenerate.get()}",
     )
 
   companion object {
@@ -264,20 +264,20 @@ abstract class NamedValueDifferentialFixture : CommandLineArgumentProvider {
 }
 
 tasks.named<Test>("jvmTest") {
-  val updateFixture =
-    providers.gradleProperty(NamedValueDifferentialFixture.UPDATE_PROPERTY).orNull == "true"
+  val regenerateFixture =
+    providers.gradleProperty(NamedValueDifferentialTestArguments.UPDATE_PROPERTY).orNull == "true"
   jvmArgumentProviders.add(
-    objects.newInstance<NamedValueDifferentialFixture>().apply {
+    objects.newInstance<NamedValueDifferentialTestArguments>().apply {
       fixture.from(
         rootProject.layout.projectDirectory.file(
           "Tests/RcComposePlayerSwiftUITests/Fixtures/named-value-differential.json",
         ),
       )
-      update.set(updateFixture)
+      regenerate.set(regenerateFixture)
     },
   )
   // The update run writes its own input, so it is never up to date or taken from the cache.
-  if (updateFixture) doNotTrackState("rewrites the named-value differential fixture")
+  if (regenerateFixture) doNotTrackState("rewrites the named-value differential fixture")
 }
 
 tasks.withType<Test>().configureEach {

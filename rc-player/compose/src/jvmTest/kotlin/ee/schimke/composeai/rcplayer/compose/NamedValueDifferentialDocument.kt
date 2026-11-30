@@ -102,6 +102,7 @@ internal object DifferentialStrings {
  * names, and one clickable box per entry of [CLICKS].
  */
 internal object DifferentialDocument {
+  // Arbitrary distinct ids, grouped by type: integers, floats, strings, colours.
   const val USER_COUNT_ID = 60
   const val COUNT_ID = 61
   const val USER_FLAG_ID = 62
@@ -113,16 +114,17 @@ internal object DifferentialDocument {
   const val USER_ACCENT_ID = 90
   const val TINT_ID = 91
 
+  // Arbitrary ids for the expressions and texts the clicks read.
   private const val TEXT_FROM_DOCUMENT_ID = 300
   private const val TEXT_EMPTY_ID = 301
   private const val LEVEL_PLUS_ONE_ID = 200
   private const val COUNT_PLUS_ONE_ID = 201
 
-  // Arbitrary initial values, each different from what any click writes to that variable.
-  private const val INITIAL_USER_COUNT = 3
+  // Arbitrary initial values. `steps` and `USER:flag` start at what a click writes, so that click
+  // is an equal write.
+  const val INITIAL_USER_COUNT = 3
   private const val INITIAL_COUNT = 100
-  private const val INITIAL_STEPS = 7
-  private const val INITIAL_LEVEL = 0.5f
+  const val INITIAL_LEVEL = 0.5f
   private const val INITIAL_RATIO = 1.25f
 
   /** Opaque, with distinct channels. */
@@ -168,6 +170,7 @@ internal object DifferentialDocument {
   const val RATIO_INTEGER = 4
   const val STEPS_FRACTION = 7.5f
   const val STEPS_INTEGER = 7
+  private const val INITIAL_STEPS = STEPS_INTEGER
   private const val EXPRESSION_INCREMENT = 1
 
   // Clickable components, each named for the one write a click on it performs.
@@ -215,15 +218,7 @@ internal object DifferentialDocument {
 
   /** The index into [VARIABLES] of the variable a click on [component] writes. */
   fun variableIndexWrittenBy(component: Int): Int {
-    val targetId =
-      when (val action = CLICKS.getValue(component)) {
-        is RcValueIntegerChangeAction -> action.targetValueId
-        is RcValueIntegerExpressionChangeAction -> action.targetValueId.toInt()
-        is RcValueFloatChangeAction -> action.targetValueId
-        is RcValueFloatExpressionChangeAction -> action.targetValueId
-        is RcValueStringChangeAction -> action.targetValueId
-        else -> error("No click target for $action")
-      }
+    val targetId = DifferentialClickWrite.of(CLICKS.getValue(component)).targetId
     return VARIABLES.indexOfFirst { it.variableId == targetId }.also { check(it >= 0) }
   }
 
