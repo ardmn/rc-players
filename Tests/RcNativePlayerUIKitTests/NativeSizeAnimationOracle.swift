@@ -27,6 +27,13 @@ struct NativeSizeAnimationOracle {
   /// The bounds AndroidX laid out on each frame, by component id.
   let expectedBounds: [[Int: CGRect]]
 
+  /// What this player shows on each frame when every write lands on its own frame and the oracle's
+  /// clock steps evenly: AndroidX's frame after it, since AndroidX lays out a write made while
+  /// nothing animates a frame late. The last frame is past every move, as the oracle's last.
+  var expectedBoundsWithWritesOnTheirOwnFrame: [[Int: CGRect]] {
+    expectedBounds.indices.map { frame in expectedBounds[min(frame + 1, expectedBounds.count - 1)] }
+  }
+
   /// Reads `androidx-main-core-<oracleName>.tsv`, e.g. `width-step100`.
   static func load(_ oracleName: String) throws -> NativeSizeAnimationOracle {
     let text = try String(
