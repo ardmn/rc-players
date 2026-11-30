@@ -10,8 +10,9 @@ import androidx.compose.ui.platform.InfiniteAnimationPolicy
  * A document's `ANIMATION_TIME` — and everything computed from it: expressions, marquees, particle
  * clocks — normally counts from the document's first frame. A preview, a screenshot test that
  * renders a document "at 2.5 s", or a conformance run replaying a timeline needs that value
- * exactly, which a frame clock stepping in whole frames cannot give. Layout transitions still run
- * on the composition's own frame clock; this sets only the time the document reads.
+ * exactly, which a frame clock stepping in whole frames cannot give. Components' size and position
+ * changes animate on this time too, as AndroidX's do on its document clock; visibility transitions
+ * still run on the composition's own frame clock.
  */
 public fun interface RcAnimationClock {
   /** The animation time the next frame reads, in seconds. */

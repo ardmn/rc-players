@@ -1,17 +1,15 @@
 package ee.schimke.composeai.rcplayer.compose
 
-import androidx.compose.animation.core.AnimationVector
-import androidx.compose.animation.core.DeferredTargetAnimation
 import androidx.compose.animation.core.Easing
-import androidx.compose.animation.core.FiniteAnimationSpec
-import androidx.compose.animation.core.TwoWayConverter
-import androidx.compose.animation.core.VectorConverter
-import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.lerp
 import androidx.compose.ui.layout.ApproachLayoutModifierNode
 import androidx.compose.ui.layout.ApproachMeasureScope
 import androidx.compose.ui.layout.LayoutCoordinates
@@ -27,10 +25,14 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.round
+import androidx.compose.ui.unit.roundToIntSize
+import androidx.compose.ui.unit.toOffset
+import androidx.compose.ui.unit.toSize
 import ee.schimke.composeai.rcplayer.protocol.RcAnimationSpec
 import ee.schimke.composeai.rcplayer.runtime.RcAnimationTimeline
 import kotlin.math.roundToInt
-import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 
 /**
  * The layout animations a player has running: its components' bounds animations and visibility
@@ -95,12 +97,37 @@ private data class RcAnimateBoundsElement(
   }
 }
 
-private class RcAnimateBoundsNode(var lookaheadScope: LookaheadScope, var spec: RcAnimationSpec) :
+/**
+ * Moves a component's size and its position in its parent to the lookahead's, as AndroidX
+ * `AnimateMeasure` does: on the document clock ([LocalRcAnimationClock]) when the host sets one,
+ * else on the frame clock.
+ *
+ * A move starts on the first frame after its target changed: this player lays out a host's change
+ * on the frame it lands, AndroidX a frame later and starts the move there. Its state is confined to
+ * the UI thread, where both layout and frame callbacks run.
+ */
+private class RcAnimateBoundsNode(var lookaheadScope: LookaheadScope, spec: RcAnimationSpec) :
   ApproachLayoutModifierNode, CompositionLocalConsumerModifierNode, Modifier.Node() {
-  private val sizeAnimation = RcBoundsTarget(IntSize.VectorConverter)
-  private val offsetAnimation = RcBoundsTarget(IntOffset.VectorConverter)
-  private val running: () -> Boolean = { !sizeAnimation.isIdle || !offsetAnimation.isIdle }
+  var spec: RcAnimationSpec = spec
+    set(value) {
+      if (field != value) curve = RcMotionCurve(value)
+      field = value
+    }
+
+  private var curve = RcMotionCurve(spec)
+  private val sizeMotion = RcBoundsMotion<Size>(::lerp)
+  private val offsetMotion = RcBoundsMotion<Offset>(::lerp)
+  private val running: () -> Boolean = { sizeMotion.isMoving || offsetMotion.isMoving }
   private var activity: RcLayoutAnimationActivity? = null
+
+  /**
+   * The animation clock's time on the latest frame, in ms, written each frame while a bound moves:
+   * measure and placement read it, so each frame lays the component out again. NaN while idle.
+   */
+  private val frameMillis = mutableDoubleStateOf(Double.NaN)
+  // Held, so a layout doesn't allocate a lambda per component; read only while a bound moves.
+  private val readFrameMillis: () -> Double = { frameMillis.doubleValue }
+  private var frames: Job? = null
 
   override fun onAttach() {
     activity = currentValueOf(LocalRcLayoutAnimationActivity)?.also { it.add(running) }
@@ -109,28 +136,58 @@ private class RcAnimateBoundsNode(var lookaheadScope: LookaheadScope, var spec: 
   override fun onDetach() {
     activity?.remove(running)
     activity = null
+    // The node's coroutine scope is cancelled on detach, and the loop with it.
+    frames = null
   }
 
-  // Held, so a frame's approach doesn't allocate a function reference per component.
-  private val sizeSpecOf: () -> FiniteAnimationSpec<IntSize> = { sizeSpec() }
-  private val offsetSpecOf: () -> FiniteAnimationSpec<IntOffset> = { offsetSpec() }
+  /** The animation clock at the frame [frameNanos]: the document clock, else the frame time. */
+  private fun clockMillis(frameNanos: Long): Double {
+    val documentClock = currentValueOf(LocalRcAnimationClock)
+    return documentClock?.let { it.seconds() * MILLIS_PER_SECOND } ?: (frameNanos / NANOS_PER_MILLI)
+  }
 
-  private fun updateSize(target: IntSize): IntSize =
-    sizeAnimation.update(target, coroutineScope, sizeSpecOf)
+  private fun updateSize(target: IntSize): IntSize {
+    val size = sizeMotion.update(target.toSize(), curve, readFrameMillis)
+    requestFrames()
+    return size.roundToIntSize()
+  }
 
-  private fun updateOffset(target: IntOffset): IntOffset =
-    offsetAnimation.update(target, coroutineScope, offsetSpecOf)
+  private fun updateOffset(target: IntOffset): IntOffset {
+    val offset = offsetMotion.update(target.toOffset(), curve, readFrameMillis)
+    requestFrames()
+    return offset.round()
+  }
+
+  /** Lays the component out on every frame until both bounds have arrived. */
+  private fun requestFrames() {
+    if (!running() || frames?.isActive == true) return
+    frames = coroutineScope.launch {
+      try {
+        while (running()) {
+          withFrameNanos { nanos ->
+            val millis = clockMillis(nanos)
+            sizeMotion.startIfWaiting(millis)
+            offsetMotion.startIfWaiting(millis)
+            frameMillis.doubleValue = millis
+          }
+        }
+      } finally {
+        // A later move must not read this stale time.
+        frameMillis.doubleValue = Double.NaN
+      }
+    }
+  }
 
   override fun isMeasurementApproachInProgress(lookaheadSize: IntSize): Boolean {
     updateSize(lookaheadSize)
-    return !sizeAnimation.isIdle
+    return sizeMotion.isMoving
   }
 
   override fun Placeable.PlacementScope.isPlacementApproachInProgress(
     lookaheadCoordinates: LayoutCoordinates,
   ): Boolean {
     updateOffset(targetInParent(lookaheadCoordinates))
-    return !offsetAnimation.isIdle
+    return offsetMotion.isMoving
   }
 
   /**
@@ -170,66 +227,73 @@ private class RcAnimateBoundsNode(var lookaheadScope: LookaheadScope, var spec: 
       }
     }
   }
+}
 
-  // Built once per spec rather than on every measure and placement of every animating node.
-  private var cachedFor: RcAnimationSpec? = null
-  private var cachedSize: FiniteAnimationSpec<IntSize>? = null
-  private var cachedOffset: FiniteAnimationSpec<IntOffset>? = null
+/** A spec's motion duration and curve, built once per spec rather than per frame. */
+private class RcMotionCurve(spec: RcAnimationSpec) {
+  val durationMillis: Float = spec.rcMotionDurationMillis().toFloat()
+  private val easing = spec.rcMotionEasing()
 
-  private fun ensureSpecs() {
-    if (cachedFor == spec) return
-    val duration = spec.rcMotionDurationMillis()
-    val easing = spec.rcMotionEasing()
-    cachedSize = tween(duration, easing = easing)
-    cachedOffset = tween(duration, easing = easing)
-    cachedFor = spec
-  }
-
-  private fun sizeSpec(): FiniteAnimationSpec<IntSize> {
-    ensureSpecs()
-    return cachedSize!!
-  }
-
-  private fun offsetSpec(): FiniteAnimationSpec<IntOffset> {
-    ensureSpecs()
-    return cachedOffset!!
-  }
+  /** AndroidX `AnimateMeasure.update`: the eased share of the way at [elapsedMillis], 0 to 1. */
+  fun progress(elapsedMillis: Float): Float =
+    if (durationMillis <= 0f) 1f
+    else easing.transform((elapsedMillis / durationMillis).coerceIn(0f, 1f))
 }
 
 /**
- * One of a component's bounds — its size or its offset — animating toward the lookahead's target
- * like AndroidX AnimateMeasure, with the animation made only once the target first changes.
- *
- * A component's first layout has nothing to animate from: AndroidX places it at its target. A
- * [DeferredTargetAnimation] made up front still writes its pending target and launches a coroutine
- * for that first target, twice per component (size and offset), so every card scrolling on screen
- * paid a state write and a launch per component on the frame it appeared. Most components never
- * move after that, and now never make an animation at all.
- *
- * A settled component is also asked about its approach on every frame its host moves it, and
- * `updateTarget` writes and launches on each call, so an idle animation handed the target it
- * already holds is skipped too.
+ * One of a component's bounds, its size or its position, moving from an origin to a target like
+ * AndroidX `AnimateMeasure`: progress = easing(clamp(elapsed / duration, 0, 1)) from the time the
+ * target first changed, so a frozen clock holds, a clock set back replays from the origin, and one
+ * set past the end lands. Values stay floats; the caller rounds once, to place them.
  */
-private class RcBoundsTarget<T, V : AnimationVector>(private val converter: TwoWayConverter<T, V>) {
-  /** The target last handed over; null before the first layout. */
+private class RcBoundsMotion<T : Any>(private val lerp: (T, T, Float) -> T) {
+  /** Where the bound is going; null before the first layout, which has nothing to move from. */
   private var target: T? = null
-  private var animation: DeferredTargetAnimation<T, V>? = null
+  private var origin: T? = null
 
-  val isIdle: Boolean
-    get() = animation?.isIdle ?: true
+  /** When the move started, in ms on the animation's clock; NaN while waiting for a frame time. */
+  private var startMillis = Double.NaN
 
-  fun update(next: T, scope: CoroutineScope, spec: () -> FiniteAnimationSpec<T>): T {
+  /** Whether the bound has not reached its target yet. */
+  var isMoving: Boolean = false
+    private set
+
+  /**
+   * Sets the target to [next] and returns the bound at [nowMillis] (NaN while idle), ending the
+   * move once its duration has passed.
+   *
+   * A new target on a settled bound moves from where it is, from the next frame ([startIfWaiting]).
+   * A new target mid-move keeps the start time and moves on from the current value, as AndroidX
+   * `AnimateMeasure.updateTarget` does, so the move still ends on its first schedule.
+   */
+  fun update(next: T, curve: RcMotionCurve, nowMillis: () -> Double): T {
     val current = target ?: return next.also { target = it }
-    if (next == current && isIdle) return next
-    // The first change: the animation starts settled where the component was.
-    val animation =
-      animation
-        ?: DeferredTargetAnimation(converter).also {
-          it.updateTarget(current, scope, spec())
-          animation = it
-        }
-    target = next
-    return animation.updateTarget(next, scope, spec())
+    if (next != current) {
+      origin = if (isMoving) valueAt(nowMillis(), curve) else current
+      if (!isMoving) startMillis = Double.NaN
+      target = next
+      isMoving = true
+    }
+    if (!isMoving) return next
+    val now = nowMillis()
+    isMoving = elapsedMillis(now) < curve.durationMillis
+    return if (isMoving) valueAt(now, curve) else next
+  }
+
+  /** Starts, at [frameMillis], a move that is waiting for its first frame. */
+  fun startIfWaiting(frameMillis: Double) {
+    if (isMoving && startMillis.isNaN()) startMillis = frameMillis
+  }
+
+  /** Time since the move started; 0 while it waits for its first frame. */
+  private fun elapsedMillis(nowMillis: Double): Float =
+    if (startMillis.isNaN() || nowMillis.isNaN()) 0f else (nowMillis - startMillis).toFloat()
+
+  /** The bound on the way from origin to target at [nowMillis]. */
+  private fun valueAt(nowMillis: Double, curve: RcMotionCurve): T {
+    val to = requireNotNull(target)
+    val from = origin ?: return to
+    return lerp(from, to, curve.progress(elapsedMillis(nowMillis)))
   }
 }
 
@@ -247,3 +311,6 @@ internal fun RcAnimationSpec.rcMotionEasing(): Easing {
   val timeline = RcAnimationTimeline(this)
   return Easing { fraction -> timeline.progress(fraction * duration).motion }
 }
+
+private const val MILLIS_PER_SECOND = 1_000.0
+private const val NANOS_PER_MILLI = 1_000_000.0

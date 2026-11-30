@@ -100,13 +100,10 @@ internal class RcSizeAnimationOracle(
 }
 
 /**
- * Plays [oracle] on [RcComposePlayer] and returns the bounds of each oracle component on each
- * frame, in px from the player's origin.
+ * Plays [oracle] and returns each oracle component's bounds per frame, in px. The document clock
+ * follows the oracle while the frame clock always steps, so following the wrong one shows.
  *
- * The document clock ([LocalRcAnimationClock]) follows the oracle; the scene's frame clock always
- * steps [RC_ORACLE_FRAME_INTERVAL_MILLIS], so a bounds animation that follows the frame clock
- * instead of the document clock shows wherever the two differ. Before [hostRecompositionFrame], if
- * set, the host recomposes the player with a modifier that changes nothing it lays out.
+ * @param hostRecompositionFrame the frame before which the host recomposes the player, unchanged.
  */
 internal fun playSizeAnimationOracle(
   oracle: RcSizeAnimationOracle,
