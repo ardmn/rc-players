@@ -45,12 +45,12 @@
     /// pass, I60 = 1 and F70 = 2.
     @Test(arguments: [0.0, 0.5])
     func aCaptureReportsTheValuesOfTheFrameItPainted(timeSeconds: TimeInterval) throws {
-      let data = Self.liveCycleDocument()
-      let session = try NativeSwiftDocumentSession.open(data: data)
+      let cycleDocument = Self.liveCycleDocument()
+      let session = try NativeSwiftDocumentSession.open(data: cycleDocument)
       // A static document would reuse its snapshot and hide a second resolution.
       try #require(try session.snapshot(timeSeconds: 0).needsContinuousFrames)
       let frame = try NativeAppKitWindowController.renderFrame(
-        data: data, timeSeconds: timeSeconds,
+        data: cycleDocument, timeSeconds: timeSeconds,
         values: NativeMacValueRequest(
           floats: [String(Self.cycleFloatID)], integers: [String(Self.cycleIntegerID)]))
       let floats = frame.values?["floats"] as? [String: Double]

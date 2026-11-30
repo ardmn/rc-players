@@ -118,7 +118,7 @@ extension Writer {
   /// A float expression at `valueID` over RPN `words`.
   func floatExpression(_ valueID: Int, _ words: [FloatWord]) {
     u8(NativeSwiftWireOpcode.animatedFloat).int(valueID).int(words.count)
-    for word in words { int(word.wireWord) }
+    for expressionToken in words { int(expressionToken.wireWord) }
   }
 
   /// An integer expression at `valueID` over RPN `words`, its mask derived from them.
@@ -127,7 +127,7 @@ extension Writer {
       token.element.isMarked ? mask | (1 << token.offset) : mask
     }
     u8(NativeSwiftWireOpcode.integerExpression).int(valueID).int(mask).int(words.count)
-    for word in words { int(word.wireWord) }
+    for expressionToken in words { int(expressionToken.wireWord) }
   }
 
   func floatConstant(_ valueID: Int, _ number: Float) {

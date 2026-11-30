@@ -41,7 +41,8 @@ import Testing
         }
       }
 
-      let snapshot = try NativeSwiftDocumentSession.open(data: documentBytes).snapshot(wallClock: wallClock)
+      let snapshot = try NativeSwiftDocumentSession.open(data: documentBytes).snapshot(
+        wallClock: wallClock)
       #expect(snapshot.drawnTexts == [expected], "layoutContent=\(inLayoutContent)")
       #expect(snapshot.needsWallClockRefresh, "layoutContent=\(inLayoutContent)")
     }
@@ -173,15 +174,15 @@ extension Writer {
     let (particleCount, variableCount) = (1, 1)
     u8(NativeSwiftWireOpcode.particleDefine).int(systemID).int(particleCount).int(variableCount)
       .int(variableID).int(initially.count)
-    for word in initially { int(word.wireWord) }
+    for expressionToken in initially { int(expressionToken.wireWord) }
   }
 
   /// `ParticlesLoop` over `systemID`: its `restart` expression, then one variable's `update`.
   fileprivate func particleLoop(_ systemID: Int, restart: [FloatWord], update: [FloatWord]) {
     let updatedVariables = 1
     u8(NativeSwiftWireOpcode.particleLoop).int(systemID).int(restart.count)
-    for word in restart { int(word.wireWord) }
+    for expressionToken in restart { int(expressionToken.wireWord) }
     int(updatedVariables).int(update.count)
-    for word in update { int(word.wireWord) }
+    for expressionToken in update { int(expressionToken.wireWord) }
   }
 }

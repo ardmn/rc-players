@@ -250,7 +250,7 @@ extension Writer {
       header.int(dataIDs.count)
       for dataID in dataIDs { header.int(dataID) }
       header.int(condition.count)
-      for word in condition { header.int(word.wireWord) }
+      for expressionToken in condition { header.int(expressionToken.wireWord) }
     }
   }
 }

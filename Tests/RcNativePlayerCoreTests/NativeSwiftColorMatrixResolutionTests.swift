@@ -209,7 +209,7 @@ extension Writer {
       x.wireWord, y.wireWord, Writer.matrixOperator(NativeSwiftMatrixOperator.translate2),
     ]
     u8(NativeSwiftWireOpcode.matrixExpression).int(matrixID).int(matrixType).int(words.count)
-    for word in words { int(word) }
+    for channelWord in words { int(channelWord) }
   }
 
   /// `MatrixVectorMath` multiply: type, matrix, the outputs, then the inputs, each counted
