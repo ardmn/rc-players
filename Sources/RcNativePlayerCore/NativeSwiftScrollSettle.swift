@@ -1,7 +1,5 @@
-// The settle after a scroll's release follows AndroidX's TouchExpression (touchUp, getStopPosition,
-// apply) and VelocityEasing, androidx-main 66ea9cc4, compose/remote/remote-core/.../operations/
-// TouchExpression.java and .../utilities/touch/VelocityEasing.java (Apache 2.0, The Android Open
-// Source Project). Ported so a paged scroll comes to rest where and when the reference player's does.
+// Ported from AndroidX (Apache 2.0) androidx-main 66ea9cc4, remote-core TouchExpression.java and
+// utilities/touch/VelocityEasing.java, so a paged scroll comes to rest as the reference player's does.
 
 import Foundation
 
@@ -25,6 +23,82 @@ struct NativeSwiftScrollStop: Sendable, Equatable {
   var settlesOnEvenNotches: Bool {
     mode == NativeSwiftTouchStopMode.notchesEven
       && NativeSwiftFloatExpression.referenceID(minimumWord) != NativeSwiftTouchStopMode.wrapMinimumID
+  }
+
+  /// The settle a release starts (`TouchExpression.touchUp`), with every word resolved against
+  /// the frame's `values`; nil when the stop does not settle.
+  func settle(
+    releasedWith sample: NativeSwiftPointerSample, values: [Int: Float], at time: TimeInterval
+  ) throws -> NativeSwiftScrollSettle? {
+    func resolve(_ word: UInt32) -> Float { NativeSwiftFloatExpression.resolve(word, values: values) }
+    let position = values[positionID] ?? 0
+    let maximum = resolve(maximumWord)
+    let spec = specWords.map(resolve)
+    let slope = try releaseSlope(sample, values: values)
+    guard settlesOnEvenNotches, let count = spec.first,
+      let destination = NativeSwiftEvenNotches.destination(
+        from: position, slope: slope, minimum: resolve(minimumWord), maximum: maximum,
+        count: count, notchMaximum: spec.count > 1 ? spec[1] : maximum)
+    else { return nil }
+
+    return NativeSwiftScrollSettle(
+      easing: NativeSwiftVelocityEasing(
+        from: position, to: destination, velocity: slope, limits: limits),
+      releasedAt: time, minimumWord: minimumWord, maximumWord: maximumWord)
+  }
+
+  /// How fast the position moves with the finger at release: the expression at the release point
+  /// and `slopeIntervalSeconds` further along the finger's velocity (`touchUp`'s slope).
+  private func releaseSlope(_ sample: NativeSwiftPointerSample, values: [Int: Float]) throws
+    -> Float
+  {
+    let interval = NativeSwiftScrollSettle.slopeIntervalSeconds
+    func positionWithFinger(at x: Float, _ y: Float) throws -> Float {
+      var fingerValues = values
+      fingerValues[NativeSwiftSystemVariables.touchX] = x
+      fingerValues[NativeSwiftSystemVariables.touchY] = y
+      return try NativeSwiftFloatExpression.evaluate(
+        expressionWords, values: fingerValues, opcode: NativeSwiftWireOpcode.touchExpression,
+        offset: 0)
+    }
+    let atRelease = try positionWithFinger(at: sample.x, sample.y)
+    let moved = try positionWithFinger(
+      at: sample.x + sample.velocityX * interval, sample.y + sample.velocityY * interval)
+    return (moved - atRelease) / interval
+  }
+}
+
+/// The scrolls settling after a release, one per position slot, as each `TouchExpression` keeps its
+/// own `mEasingToStop`.
+struct NativeSwiftScrollSettles: Sendable {
+  private var settlesByPositionID: [Int: NativeSwiftScrollSettle] = [:]
+
+  var isEmpty: Bool { settlesByPositionID.isEmpty }
+
+  mutating func start(_ settle: NativeSwiftScrollSettle, of positionID: Int) {
+    settlesByPositionID[positionID] = settle
+  }
+
+  /// Ends the settle of `positionID`, if any: a write that is not the settle's own keeps its value,
+  /// as `TouchExpression.apply` adopts an override.
+  mutating func end(of positionID: Int) {
+    settlesByPositionID[positionID] = nil
+  }
+
+  /// Ends the settle of `positionID` and returns where it has the scroll at `time`, or nil when
+  /// it was not settling. `range` reads a minimum or maximum word's current value.
+  mutating func stop(
+    _ positionID: Int, at time: TimeInterval, range: (UInt32) -> Float
+  ) -> Float? {
+    settlesByPositionID.removeValue(forKey: positionID)?.position(at: time, range: range)
+  }
+
+  /// Each settling slot's position at `time`, ending every settle whose curve is over. O(s) in
+  /// the settles, a handful.
+  mutating func advance(to time: TimeInterval, range: (UInt32) -> Float) -> [Int: Float] {
+    let positions = settlesByPositionID.mapValues { $0.position(at: time, range: range) }
+    settlesByPositionID = settlesByPositionID.filter { !$0.value.isFinished(at: time) }
+    return positions
   }
 }
 
@@ -102,6 +176,11 @@ struct NativeSwiftScrollSettle: Sendable, Equatable {
   /// The position at `time`, held inside `[minimum, maximum]` as `apply` holds it.
   func position(at time: TimeInterval, minimum: Float, maximum: Float) -> Float {
     min(max(easing.position(at: elapsed(at: time)), minimum), maximum)
+  }
+
+  /// The position at `time`, inside the range its words name now, as `range` reads them.
+  func position(at time: TimeInterval, range: (UInt32) -> Float) -> Float {
+    position(at: time, minimum: range(minimumWord), maximum: range(maximumWord))
   }
 
   /// Whether the frame at `time` is past the curve: `apply` ends the settle once

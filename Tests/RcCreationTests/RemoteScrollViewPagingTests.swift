@@ -105,7 +105,8 @@ import Testing
     _ = try pager.frame(atSecondsAfterRelease: OpenedPagers.partwayThroughTheSettle)
 
     pager.touch(.second, atSecondsAfterRelease: OpenedPagers.partwayThroughTheSettle)
-    try pager.write(0.2 * OpenedPagers.page, to: .second)
+    let draggedPartOfAPage: Float = 0.2
+    try pager.write(draggedPartOfAPage * OpenedPagers.page, to: .second)
 
     #expect(try pager.offset(.first, atSecondsAfterRelease: OpenedPagers.afterTheLongestSettle)
       == OpenedPagers.page)

@@ -12,10 +12,14 @@
       CGFloat(ScrollMetricsDocument.pageWidth * ScrollMetricsDocument.pixelsPerPoint)
     /// AndroidX's settles last at most two seconds (`TouchExpression.touchUp`).
     private static let afterTheLongestSettle: TimeInterval = 2.5
+    /// A quarter of a settle that lasts the full two seconds.
+    private static let partwayThroughTheSettle: TimeInterval = 0.5
+    /// A drag past half a page, which settles on the next page.
+    private static let pastHalfAPage = 0.6 * page
 
     @Test func aReleasePastHalfAPageSettlesOnTheNextPageAsKotlinDoes() throws {
       let settled = try AppKitScrollProbe.readout(
-        ofPagedAfterDragging: 0.6 * Self.page, observedAfter: Self.afterTheLongestSettle)
+        ofPagedAfterDragging: Self.pastHalfAPage, observedAfter: Self.afterTheLongestSettle)
 
       #expect(settled == (try ScrollMetricsDocument.kotlinPagedReleases.releasedPastHalfAPage))
     }
@@ -34,49 +38,58 @@
       let (seconds, androidXPixels) = try #require(reference.samples.first { $0[0] > 0 }).pair
 
       let midway = try AppKitScrollProbe.readout(
-        ofPagedAfterDragging: CGFloat(reference.value), observedAfter: TimeInterval(seconds))
+        ofPagedAfterDragging: CGFloat(reference.releasedAt), observedAfter: TimeInterval(seconds))
 
       #expect(abs(midway.offset - points(androidXPixels)) <= AndroidXRelease.tolerance)
     }
 
     /// A tap outside the scroll during the settle leaves the settle running onto the page.
     @Test func aTapElsewhereLeavesTheSettleRunning() throws {
-      let outsideTheScroll: CGFloat = 10
-      let tapAt = AppKitScrollProbe.releasedAt + 0.25
+      let belowTheScroll: CGFloat = 300
+      let tapAt = AppKitScrollProbe.releasedAt + Self.partwayThroughTheSettle
       let tapElsewhere = [
-        AppKitScrollProbe.touchStep("touch_down", x: outsideTheScroll, at: tapAt),
-        AppKitScrollProbe.touchStep("touch_up", x: outsideTheScroll, at: tapAt),
-      ].map { $0.merging(["y": 300]) { $1 } }
+        AppKitScrollProbe.touchStep("touch_down", x: AppKitScrollProbe.dragStart.x, at: tapAt),
+        AppKitScrollProbe.touchStep("touch_up", x: AppKitScrollProbe.dragStart.x, at: tapAt),
+      ].map { $0.merging(["y": belowTheScroll]) { $1 } }
 
       let settled = try AppKitScrollProbe.readout(
-        ofPagedAfterDragging: 0.6 * Self.page, observedAfter: Self.afterTheLongestSettle,
+        ofPagedAfterDragging: Self.pastHalfAPage, observedAfter: Self.afterTheLongestSettle,
         later: tapElsewhere)
 
       #expect(settled == (try ScrollMetricsDocument.kotlinPagedReleases.releasedPastHalfAPage))
     }
 
-    /// A touch on the scroll partway through catches it: it stays short of the page.
+    /// A touch on the scroll partway through catches it where the settle has it, and a drag that
+    /// does not move holds it there, short of the page.
     @Test func aTouchOnTheScrollCatchesTheSettle() throws {
-      let touchAt = AppKitScrollProbe.releasedAt + 0.25
+      let touchAt = AppKitScrollProbe.releasedAt + Self.partwayThroughTheSettle
       let touchTheScroll = [
-        AppKitScrollProbe.touchStep("touch_down", x: AppKitScrollProbe.dragStart.x, at: touchAt)
+        AppKitScrollProbe.touchStep("touch_down", x: AppKitScrollProbe.dragStart.x, at: touchAt),
+        AppKitScrollProbe.touchStep("touch_drag", x: AppKitScrollProbe.dragStart.x, at: touchAt),
       ]
 
       let caught = try AppKitScrollProbe.readout(
-        ofPagedAfterDragging: 0.6 * Self.page, observedAfter: Self.afterTheLongestSettle,
+        ofPagedAfterDragging: Self.pastHalfAPage, observedAfter: Self.afterTheLongestSettle,
         later: touchTheScroll)
 
       let nextPage = try ScrollMetricsDocument.kotlinPagedReleases.releasedPastHalfAPage.offset
-      #expect(caught.offset > points(0.6 * Self.page) && caught.offset < nextPage)
+      #expect(caught.offset > points(Self.pastHalfAPage))
+      #expect(caught.offset < nextPage)
     }
   }
 
   /// AndroidX's `releaseAtRestForward` settle, recorded by the core suite's JVM harness.
   private struct AndroidXRelease: Decodable {
     let name: String
-    let value: Float
+    /// Where the release let go, in pixels.
+    let releasedAt: Float
     /// Pairs of seconds after the release and AndroidX's position then, in pixels.
     let samples: [[Float]]
+
+    private enum CodingKeys: String, CodingKey {
+      case name, samples
+      case releasedAt = "value"
+    }
 
     /// Half a pixel at the fixtures' scale: the JVM's float arithmetic runs in another order.
     static let tolerance: Float = 0.25
