@@ -357,7 +357,6 @@
     /// The width the tests write: any other than `Documents.initialMeasuredBoxWidth`.
     private static let writtenWidth: Float = 40
 
-    /// The document time of 60 Hz frame `frame`, inside the default spec's 300 ms for frame < 18.
     /// An app that is active and does not reduce motion, whatever the test runner's state.
     private static let activeHost = NativeMacHostConditions(
       reducesMotion: { false }, isAppActive: { true })
@@ -371,6 +370,7 @@
       }
     }
 
+    /// The document time of 60 Hz frame `frame`, inside the default spec's 300 ms for frame < 18.
     private static func frameSeconds(_ frame: Int) -> TimeInterval {
       TimeInterval(frame) / framesPerSecond
     }
