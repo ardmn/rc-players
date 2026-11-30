@@ -27,16 +27,25 @@ internal class RcLoopBudget(private val documentLoops: List<RcLoopOperation>) {
   /** The operations each of [documentLoops] used, with every loop in it, when it last ran. */
   private val operationsUsedByLoop = IntArray(documentLoops.size)
 
+  /** `operationsUsedByEarlierLoops[i]`: the sum of [operationsUsedByLoop] below `i`. */
+  private val operationsUsedByEarlierLoops = IntArray(documentLoops.size + 1)
+
+  /**
+   * How many of [operationsUsedByEarlierLoops] past the first are current: loops run in document
+   * order, so each outermost loop extends them by one.
+   */
+  private var validPrefixSums = 0
+
+  /** The ordinal of the outermost loop that ran last: the next one is usually the one after it. */
+  private var lastOrdinal = -1
+
   /**
    * Runs [loop], whose `takePass` spends [passCost] and says whether the pass fits whole. Cost:
-   * O(L) per outermost loop for L document loops.
+   * amortised O(1) per outermost loop when loops run in document order, O(L) otherwise.
    */
   fun run(operation: RcLoopOperation, passCost: Int, loop: (takePass: () -> Boolean) -> Unit) {
-    val ordinal = if (depth == 0) documentLoops.indexOfFirst { it === operation } else -1
-    if (depth == 0) {
-      val usedByEarlierLoops = (0 until ordinal).sumOf { operationsUsedByLoop[it] }
-      operationsLeft = MAX_OP_COUNT - usedByEarlierLoops
-    }
+    val ordinal = if (depth == 0) ordinalOf(operation) else -1
+    if (depth == 0) operationsLeft = MAX_OP_COUNT - operationsUsedBefore(ordinal)
     val operationsAtStart = operationsLeft
     depth++
     try {
@@ -47,7 +56,34 @@ internal class RcLoopBudget(private val documentLoops: List<RcLoopOperation>) {
       }
     } finally {
       depth--
-      if (ordinal >= 0) operationsUsedByLoop[ordinal] = operationsAtStart - operationsLeft
+      if (ordinal >= 0) {
+        operationsUsedByLoop[ordinal] = operationsAtStart - operationsLeft
+        validPrefixSums = minOf(validPrefixSums, ordinal)
+        lastOrdinal = ordinal
+      }
     }
+  }
+
+  /**
+   * [operation]'s place in [documentLoops], or -1 for a loop outside the document: O(1) for the
+   * loop after the last one or the frame's first, a scan otherwise.
+   */
+  private fun ordinalOf(operation: RcLoopOperation): Int {
+    val next = lastOrdinal + 1
+    return when {
+      next < documentLoops.size && documentLoops[next] === operation -> next
+      documentLoops.isNotEmpty() && documentLoops[0] === operation -> 0
+      else -> documentLoops.indexOfFirst { it === operation }
+    }
+  }
+
+  /** The operations the loops before [ordinal] used; none before a loop outside the document. */
+  private fun operationsUsedBefore(ordinal: Int): Int {
+    while (validPrefixSums < ordinal) {
+      operationsUsedByEarlierLoops[validPrefixSums + 1] =
+        operationsUsedByEarlierLoops[validPrefixSums] + operationsUsedByLoop[validPrefixSums]
+      validPrefixSums++
+    }
+    return if (ordinal < 0) 0 else operationsUsedByEarlierLoops[ordinal]
   }
 }
