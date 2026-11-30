@@ -123,7 +123,8 @@ import Testing
   @Test func aLoadedMaximumOutlivesASnapshotWithoutMeasurements() throws {
     let session = try Self.sessionReadingDoubledMaximum()
     _ = try session.snapshot(
-      timeSeconds: Self.firstInstant, measuredComponents: [Self.onlyRow.componentID: Self.measuredRow])
+      timeSeconds: Self.firstInstant,
+      measuredComponents: [Self.onlyRow.componentID: Self.measuredRow])
 
     _ = try session.snapshot(timeSeconds: Self.laterInstant)
 
