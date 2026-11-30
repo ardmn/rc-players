@@ -3233,7 +3233,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
 
   override func layout() {
     super.layout()
-    inputView?.frame = contentRect
+    inputView?.frame = contentRect(in: bounds)
     inputView?.refresh()
     canvas?.frame = bounds
     imageViews.forEach { $0.frame = bounds }
@@ -3322,7 +3322,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     // The engine laid the children out unbounded along x (`NativeLayoutNode.contentAxis`), so
     // their frames already reach as far as the content does; this is how far that, plus the
     // spacing, runs past the box.
-    let content = contentRect
+    let content = contentRect(in: bounds)
     let reach = componentChildren.filter { !$0.isHidden }.map(\.frame.maxX).max() ?? content.minX
     let natural = reach - content.minX
     let overflow = Float(natural + CGFloat(marquee.spacing) - content.width)
@@ -3434,8 +3434,6 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
       top: CGFloat(node.paddingTop), left: CGFloat(node.paddingLeft),
       bottom: CGFloat(node.paddingBottom), right: CGFloat(node.paddingRight))
   }
-  private var contentRect: CGRect { contentRect(in: bounds) }
-
   /// `box` inside this component's padding.
   private func contentRect(in box: CGRect) -> CGRect {
     CGRect(
