@@ -34,16 +34,10 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import org.jetbrains.skia.Bitmap
 
-/**
- * AndroidX's embedded-player loop tests, ported to the Compose player:
- * https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-player-compose/src/test/java/androidx/compose/remote/player/compose/embedded/RcPlayerLoopTest.kt
- *
- * Its `countdownLoop_*` cases are not ported as countdowns: `LoopOperation.paint`
- * (LoopOperation.java:122-141) runs `for (i = from; i < until; i += step)`, so a loop stepping down
- * from above its end draws nothing, as AndroidX's View player does.
- */
+// AndroidX's embedded-player loop tests on the Compose player; each test names its source.
 class RcLoopRenderTest {
-  /** Ported from `RcPlayerLoopTest.setup_registersTextDataInDocumentLevelLoop`. */
+  // Ported from
+  // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-player-compose/src/test/java/androidx/compose/remote/player/compose/embedded/RcPlayerLoopTest.kt (setup_registersTextDataInDocumentLevelLoop).
   @Test
   fun aTextDeclaredInADocumentLevelLoopIsRegisteredAndDrawn() {
     val document = document(redTextPaint(), *textLoop())
@@ -55,7 +49,8 @@ class RcLoopRenderTest {
     assertTrue(ink > MIN_TEXT_INK, "red text pixels drawn by the loop: $ink")
   }
 
-  /** Ported from `RcPlayerLoopTest.setup_registersTextDataInCanvasStreamLoop`. */
+  // Ported from
+  // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-player-compose/src/test/java/androidx/compose/remote/player/compose/embedded/RcPlayerLoopTest.kt (setup_registersTextDataInCanvasStreamLoop).
   @Test
   fun aTextDeclaredInACanvasStreamLoopIsRegisteredAndDrawn() {
     val document = canvasDocument(redTextPaint(), *textLoop())
@@ -67,10 +62,8 @@ class RcLoopRenderTest {
     assertTrue(ink > MIN_TEXT_INK, "red text pixels drawn by the loop: $ink")
   }
 
-  /**
-   * Ported from `RcPlayerLoopTest.setup_registersFontAndBitmapFontInLoops`: the bitmap font is seen
-   * registered by a text run after the loop drawing its red glyph.
-   */
+  // Ported from
+  // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-player-compose/src/test/java/androidx/compose/remote/player/compose/embedded/RcPlayerLoopTest.kt (setup_registersFontAndBitmapFontInLoops).
   @Test
   fun aFontAndABitmapFontDeclaredInALoopAreRegistered() {
     val document =
@@ -98,7 +91,8 @@ class RcLoopRenderTest {
     assertTrue(glyphInk > 0, "bitmap font registered from a loop body")
   }
 
-  /** Ported from `RcPlayerLoopTest.setup_loadsSoundInLoopOnce_notPerIterationOrFrame`. */
+  // Ported from
+  // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-player-compose/src/test/java/androidx/compose/remote/player/compose/embedded/RcPlayerLoopTest.kt (setup_loadsSoundInLoopOnce_notPerIterationOrFrame).
   @Test
   fun aSoundInALoopLoadsOnceNotPerPassOrFrame() {
     val document =
@@ -128,7 +122,8 @@ class RcLoopRenderTest {
     assertEquals(RED, lastFrame.getColor(INSIDE_SQUARE, INSIDE_SQUARE))
   }
 
-  /** Ported from `RcPlayerLoopTest.staticLoopDocument_noPerFrameStateWrites`. */
+  // Ported from
+  // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-player-compose/src/test/java/androidx/compose/remote/player/compose/embedded/RcPlayerLoopTest.kt (staticLoopDocument_noPerFrameStateWrites).
   @Test
   fun aStaticLoopDocumentAsksForNoFrames() {
     val document =
@@ -161,10 +156,9 @@ class RcLoopRenderTest {
     }
   }
 
-  /**
-   * Replaces `RcPlayerLoopTest.countdownLoop_drawsEveryIteration`, `_inCanvasStream_`,
-   * `_fractionalStep` and `_stuckIndex_stopsAtIterationCap`: under `i < until` each runs no pass.
-   */
+  // Replaces
+  // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-player-compose/src/test/java/androidx/compose/remote/player/compose/embedded/RcPlayerLoopTest.kt (countdownLoop_*): LoopOperation.paint's
+  // `i < until` (LoopOperation.java:125) runs no pass for any of them.
   @Test
   fun aLoopSteppingDownFromAboveItsEndDrawsNothing() {
     val countdowns =
@@ -182,10 +176,8 @@ class RcLoopRenderTest {
     }
   }
 
-  /**
-   * Ported from `RcPlayerLoopTest.loop_withBoundsRunningAwayFromUntil_drawsNothing`, its case that
-   * counts up from above `until`; bounds read from variables skip `LoopOperation.read`'s checks.
-   */
+  // Ported from
+  // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-player-compose/src/test/java/androidx/compose/remote/player/compose/embedded/RcPlayerLoopTest.kt (loop_withBoundsRunningAwayFromUntil_drawsNothing), its (5, 1, 0) case.
   @Test
   fun aLoopCountingUpFromAboveItsEndDrawsNothing() {
     val document =

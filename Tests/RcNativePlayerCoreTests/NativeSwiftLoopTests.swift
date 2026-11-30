@@ -3,11 +3,7 @@ import Testing
 
 @testable @_spi(Conformance) @_spi(RemoteComposeController) import RcNativePlayerCore
 
-/// AndroidX's own loop and operation-count tests, ported to the Swift core:
-/// https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-player-view/src/androidTest/java/androidx/compose/remote/player/view/LoopOperationTest.java
-/// https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-player-compose/src/test/java/androidx/compose/remote/player/compose/embedded/RcPlayerOpCountTest.kt
-/// https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-player-compose/src/test/java/androidx/compose/remote/player/compose/embedded/RcPlayerLoopTest.kt
-///
+/// AndroidX's loop and op-count tests on the Swift core; each test names its source.
 /// Kotlin twins: `RcPlayerStateLoopTest` and `RcLoopRenderTest`.
 @Suite(.timeLimit(.minutes(1))) struct NativeSwiftLoopTests {
   private typealias Documents = HostValueEdgeDocuments
@@ -17,50 +13,51 @@ import Testing
   private static let circle: [Float] = [10, 20, 30]
   private static let line: [Float] = [0, 0, 100, 100]
 
-  /// Ported from `LoopOperationTest.testLoop`: from 0 by 1 until 3 draws its body three times.
+  /// Ported from https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-player-view/src/androidTest/java/androidx/compose/remote/player/view/LoopOperationTest.java (testLoop).
   @Test func aLoopFromZeroByOneUntilThreeDrawsItsBodyThreeTimes() throws {
     let draws = try Self.circleAndLineDraws(from: 0, step: 1, until: 3)
 
     #expect(draws == Array(repeating: Self.circleAndLine, count: 3).flatMap { $0 })
   }
 
-  /// Ported from `LoopOperationTest.testLoopFrom`: from 1 by 1 until 3 draws its body twice.
+  /// Ported from https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-player-view/src/androidTest/java/androidx/compose/remote/player/view/LoopOperationTest.java (testLoopFrom).
   @Test func aLoopFromOneByOneUntilThreeDrawsItsBodyTwice() throws {
     let draws = try Self.circleAndLineDraws(from: 1, step: 1, until: 3)
 
     #expect(draws == Array(repeating: Self.circleAndLine, count: 2).flatMap { $0 })
   }
 
-  /// Ported from `LoopOperationTest.testLoopStep`: from 1 by 2 until 3 draws its body once.
+  /// Ported from https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-player-view/src/androidTest/java/androidx/compose/remote/player/view/LoopOperationTest.java (testLoopStep).
   @Test func aLoopFromOneByTwoUntilThreeDrawsItsBodyOnce() throws {
     let draws = try Self.circleAndLineDraws(from: 1, step: 2, until: 3)
 
     #expect(draws == Self.circleAndLine)
   }
 
-  /// Ported from `LoopOperationTest.testLoopIndex`: a loop from 10 by 10 until 100 draws a circle
-  /// of radius `index`. Its `index * 2`, `index * 3` centre is not: this core refuses a float
-  /// expression inside a loop body.
+  /// Ported from https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-player-view/src/androidTest/java/androidx/compose/remote/player/view/LoopOperationTest.java (testLoopIndex), its radius only:
+  /// this core refuses the centre's float expressions in a loop body.
   @Test func aLoopsIndexReachesTheCircleItsBodyDraws() throws {
     let indexID = Documents.Loop.indexID
     let writer = Self.document()
     writer.u8(NativeSwiftWireOpcode.dataFloat).int(indexID).float(0)
-    writer.loop(indexID: indexID, from: 10, step: 10, until: 100) { body in
+    // `LoopOperationTest.testLoopIndex`'s bounds.
+    let (from, step, until): (Float, Float, Float) = (10, 10, 100)
+    writer.loop(indexID: indexID, from: from, step: step, until: until) { body in
       let index = Writer.nanReference(indexID)
       body.u8(NativeSwiftWireOpcode.drawCircle).float(0).float(0).int(index)
     }
 
     let radii = try Self.draws(writer.data).map { $0.values[2] }
 
-    // The radii `LoopOperationTest.testLoopIndex` expects.
-    #expect(radii == [10, 20, 30, 40, 50, 60, 70, 80, 90])
+    // `LoopOperationTest.testLoopIndex` expects a circle of radius 10, 20, ... 90.
+    #expect(radii == Array(stride(from: from, to: until, by: step)))
   }
 
-  /// Ported from `RcPlayerOpCountTest.multiFrameCanvasExecution_resetsOpCountPerFrame_...`: a loop
-  /// that fits the budget once, but not ten times, draws whole on every frame of every session.
+  /// Ported from https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-player-compose/src/test/java/androidx/compose/remote/player/compose/embedded/RcPlayerOpCountTest.kt (multiFrameCanvasExecution_resetsOpCountPerFrame_andDoesNotAccumulateBeyondMaxOpCount).
   @Test func aLoopFittingTheBudgetDrawsWholeEveryFrame() throws {
     let frames = 10
-    let frameSeconds = 1.0 / 60
+    let framesPerSecond = 60.0
+    let frameSeconds = 1 / framesPerSecond
     // A pass and its square: 2/5 of the budget, so ten frames would spend four budgets.
     let passes = HostValueSpec.loopOperationBudget / 5
     let document = Documents.Loop.squares(from: 0, until: Float(passes), step: 1)
@@ -77,8 +74,8 @@ import Testing
     }
   }
 
-  /// The part of `RcPlayerOpCountTest.singleFrameExceedingMaxOpCount_...` that applies: AndroidX
-  /// throws where the budget runs out, here the loop stops there, and the next frame draws the same.
+  /// Ported in part from https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-player-compose/src/test/java/androidx/compose/remote/player/compose/embedded/RcPlayerOpCountTest.kt (singleFrameExceedingMaxOpCount_throwsTooManyOperationsExecuted_andResetsCountInFinally):
+  /// AndroidX throws where the budget runs out; here the loop stops there.
   @Test func aLoopOverTheBudgetDrawsTheSamePassesEveryFrame() throws {
     let squaresPerPass = 2
     let budget = HostValueSpec.loopOperationBudget
@@ -94,8 +91,8 @@ import Testing
     #expect(nextFrame == firstFrame)
   }
 
-  /// Ported from `RcPlayerLoopTest.staticLoopDocument_noPerFrameStateWrites`, with only its square:
-  /// this core refuses the text its body also draws.
+  /// Ported from https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-player-compose/src/test/java/androidx/compose/remote/player/compose/embedded/RcPlayerLoopTest.kt (staticLoopDocument_noPerFrameStateWrites),
+  /// its square only: this core refuses the text its body also draws.
   @Test func aStaticLoopDocumentAsksForNoFrames() throws {
     let document = Documents.Loop.squares(from: 0, until: 20, step: 1)
 
@@ -105,14 +102,16 @@ import Testing
     #expect(!snapshot.root.commands.isEmpty)
   }
 
-  /// Replaces `RcPlayerLoopTest.countdownLoop_drawsEveryIteration`, `_inCanvasStream_`,
-  /// `_fractionalStep` and `_stuckIndex_stopsAtIterationCap`: `LoopOperation.paint`
-  /// (LoopOperation.java:122-141) runs `i < until` only, so none of them runs a pass.
+  /// Replaces https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-player-compose/src/test/java/androidx/compose/remote/player/compose/embedded/RcPlayerLoopTest.kt (countdownLoop_*): LoopOperation.paint's
+  /// `i < until` (LoopOperation.java:125) runs no pass for any of them.
   @Test func aLoopSteppingDownFromAboveItsEndDrawsNothing() throws {
     // `1e9 - 1 == 1e9` in float: the countdown whose index never moves.
     let stuckStart: Float = 1e9
+    // `RcPlayerLoopTest`'s countdown from 5 and its quarter step from 1.
+    let countdownStart: Float = 5
+    let quarterStep: Float = -0.25
     let countdowns: [(from: Float, step: Float, until: Float)] = [
-      (5, -1, 0), (1, -0.25, 0), (stuckStart, -1, 0),
+      (countdownStart, -1, 0), (1, quarterStep, 0), (stuckStart, -1, 0),
     ]
 
     for (from, step, until) in countdowns {
@@ -125,10 +124,12 @@ import Testing
     }
   }
 
-  /// Ported from `RcPlayerLoopTest.loop_withBoundsRunningAwayFromUntil_drawsNothing`, its case that
-  /// counts up from above `until`; bounds read from variables skip `LoopOperation.read`'s checks.
+  /// Ported from https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-player-compose/src/test/java/androidx/compose/remote/player/compose/embedded/RcPlayerLoopTest.kt (loop_withBoundsRunningAwayFromUntil_drawsNothing), its (5, 1, 0) case.
   @Test func aLoopCountingUpFromAboveItsEndDrawsNothing() throws {
-    let (fromID, stepID, untilID) = (50, 51, 52)
+    // Float ids clear of the system variables (0..35).
+    let fromID = 50
+    let stepID = fromID + 1
+    let untilID = fromID + 2
     // `RcPlayerLoopTest`'s start above the end of 0.
     let aboveEnd: Float = 5
     let writer = Self.document()
@@ -172,9 +173,9 @@ import Testing
     let writer = document()
     writer.loop(from: from, step: step, until: until) { body in
       body.u8(NativeSwiftWireOpcode.drawCircle)
-      for value in circle { body.float(value) }
+      for coordinate in circle { body.float(coordinate) }
       body.u8(NativeSwiftWireOpcode.drawLine)
-      for value in line { body.float(value) }
+      for coordinate in line { body.float(coordinate) }
     }
     return try draws(writer.data).map { Draw(kind: $0.kind, values: $0.values) }
   }

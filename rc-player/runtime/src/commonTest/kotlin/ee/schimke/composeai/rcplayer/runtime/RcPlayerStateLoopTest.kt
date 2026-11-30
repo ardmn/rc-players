@@ -21,13 +21,10 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
 
-/**
- * AndroidX's own loop and operation-count tests, ported to the player state's loop:
- * https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-player-view/src/androidTest/java/androidx/compose/remote/player/view/LoopOperationTest.java
- * https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-player-compose/src/test/java/androidx/compose/remote/player/compose/embedded/RcPlayerOpCountTest.kt
- */
+// AndroidX's loop and op-count tests on the player state's loop; each test names its source.
 class RcPlayerStateLoopTest {
-  /** Ported from `LoopOperationTest.testLoop`: from 0 by 1 until 3 draws its body three times. */
+  // Ported from
+  // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-player-view/src/androidTest/java/androidx/compose/remote/player/view/LoopOperationTest.java (testLoop).
   @Test
   fun aLoopFromZeroByOneUntilThreeRunsThreePasses() {
     val passes = emptyState().loopIndices(from = 0f, step = 1f, until = 3f)
@@ -35,7 +32,8 @@ class RcPlayerStateLoopTest {
     assertEquals(listOf(0f, 1f, 2f), passes)
   }
 
-  /** Ported from `LoopOperationTest.testLoopFrom`: from 1 by 1 until 3 draws its body twice. */
+  // Ported from
+  // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-player-view/src/androidTest/java/androidx/compose/remote/player/view/LoopOperationTest.java (testLoopFrom).
   @Test
   fun aLoopFromOneByOneUntilThreeRunsTwoPasses() {
     val passes = emptyState().loopIndices(from = 1f, step = 1f, until = 3f)
@@ -43,7 +41,8 @@ class RcPlayerStateLoopTest {
     assertEquals(listOf(1f, 2f), passes)
   }
 
-  /** Ported from `LoopOperationTest.testLoopStep`: from 1 by 2 until 3 draws its body once. */
+  // Ported from
+  // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-player-view/src/androidTest/java/androidx/compose/remote/player/view/LoopOperationTest.java (testLoopStep).
   @Test
   fun aLoopFromOneByTwoUntilThreeRunsOnePass() {
     val passes = emptyState().loopIndices(from = 1f, step = 2f, until = 3f)
@@ -51,10 +50,8 @@ class RcPlayerStateLoopTest {
     assertEquals(listOf(1f), passes)
   }
 
-  /**
-   * Ported from `LoopOperationTest.testLoopIndex`: a loop from 10 by 10 until 100 draws
-   * `drawCircle(index * 2, index * 3, index)` each pass, the expressions reading the index.
-   */
+  // Ported from
+  // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-player-view/src/androidTest/java/androidx/compose/remote/player/view/LoopOperationTest.java (testLoopIndex).
   @Test
   fun aLoopsIndexFeedsTheExpressionsItsBodyDraws() {
     val state =
@@ -82,12 +79,9 @@ class RcPlayerStateLoopTest {
     assertEquals(ANDROIDX_INDEXED_CIRCLES, circles)
   }
 
-  /**
-   * Ported from
-   * `RcPlayerOpCountTest.applyOperationsWithoutBitmaps_doesNotRecurseIntoFunctionDefineOrLoopOperation`:
-   * setup registers a top-level constant and a function's bitmap, and runs no function body. Its
-   * loop-body half fails here: setup applies a `FloatConstant` inside a loop (parity finding).
-   */
+  // Ported from
+  // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-player-compose/src/test/java/androidx/compose/remote/player/compose/embedded/RcPlayerOpCountTest.kt (applyOperationsWithoutBitmaps_doesNotRecurseIntoFunctionDefineOrLoopOperation).
+  // Its loop-body half fails here: setup applies a `FloatConstant` inside a loop.
   @Test
   fun setupRunsNoFunctionBody() {
     val state =
@@ -114,10 +108,8 @@ class RcPlayerStateLoopTest {
     assertNotEquals(FUNCTION_BODY_VALUE, state.float(FUNCTION_OUT_ID))
   }
 
-  /**
-   * Ported from `RcPlayerOpCountTest.initializePlayerRemoteContext_resetsOpCountAfterSetup`: setup
-   * spends none of the budget, so the first frame's loop runs to the whole of it.
-   */
+  // Ported from
+  // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-player-compose/src/test/java/androidx/compose/remote/player/compose/embedded/RcPlayerOpCountTest.kt (initializePlayerRemoteContext_resetsOpCountAfterSetup).
   @Test
   fun theFirstFrameAfterSetupHasTheWholeBudget() {
     val loop = loopUntil(Float.POSITIVE_INFINITY)
@@ -128,11 +120,8 @@ class RcPlayerStateLoopTest {
     assertEquals(ANDROIDX_MAX_OP_COUNT / PASS_AND_ONE_DRAW, passes)
   }
 
-  /**
-   * Ported from
-   * `RcPlayerOpCountTest.multiFrameCanvasExecution_resetsOpCountPerFrame_andDoesNotAccumulateBeyondMaxOpCount`:
-   * a loop that fits one frame's budget, but not ten frames' together, runs whole every frame.
-   */
+  // Ported from
+  // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-player-compose/src/test/java/androidx/compose/remote/player/compose/embedded/RcPlayerOpCountTest.kt (multiFrameCanvasExecution_resetsOpCountPerFrame_andDoesNotAccumulateBeyondMaxOpCount).
   @Test
   fun everyFrameHasTheWholeBudgetAgain() {
     val loop = loopUntil(PASSES_FITTING_ONE_FRAME.toFloat())
@@ -143,12 +132,9 @@ class RcPlayerStateLoopTest {
     assertEquals(List(FRAMES) { PASSES_FITTING_ONE_FRAME }, passesPerFrame)
   }
 
-  /**
-   * The part of
-   * `RcPlayerOpCountTest.singleFrameExceedingMaxOpCount_throwsTooManyOperationsExecuted_andResetsCountInFinally`
-   * that applies: AndroidX throws where the budget runs out, here the loop stops there, and the
-   * next frame has the whole budget again.
-   */
+  // Ported in part from
+  // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-player-compose/src/test/java/androidx/compose/remote/player/compose/embedded/RcPlayerOpCountTest.kt (singleFrameExceedingMaxOpCount_throwsTooManyOperationsExecuted_andResetsCountInFinally):
+  // AndroidX throws where the budget runs out; here the loop stops there.
   @Test
   fun aFrameOverTheBudgetLeavesTheNextFrameTheWholeBudget() {
     val loop = loopUntil(ANDROIDX_MAX_OP_COUNT.toFloat())
@@ -160,12 +146,8 @@ class RcPlayerStateLoopTest {
     assertEquals(listOf(passesInBudget, passesInBudget), passesPerFrame)
   }
 
-  /**
-   * Ported from `RcPlayerLoopTest.setup_registersLoopResourcesWithoutIterating`
-   * (https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-player-compose/src/test/java/androidx/compose/remote/player/compose/embedded/RcPlayerLoopTest.kt):
-   * setup registers the text a long loop's body declares, at the document level and in a canvas,
-   * and spends none of the budget doing it.
-   */
+  // Ported from
+  // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-player-compose/src/test/java/androidx/compose/remote/player/compose/embedded/RcPlayerLoopTest.kt (setup_registersLoopResourcesWithoutIterating).
   @Test
   fun setupRegistersALoopsTextsWithoutRunningIt() {
     val documentLoop = loopUntil(LONG_LOOP_PASSES)
