@@ -172,7 +172,7 @@ internal object DifferentialGenerator {
   /** Every candidate seed's ops, before [keepNewCoverage] picks among them. */
   fun candidates(): List<DifferentialOpSequence> =
     (FIRST_SEED until FIRST_SEED + CANDIDATE_SEQUENCES).map { seed ->
-      DifferentialOpSequence(seed, generate(Random(seed)))
+      DifferentialOpSequence(sequenceNumber = seed, ops = generate(Random(seed)))
     }
 
   /**
@@ -186,7 +186,8 @@ internal object DifferentialGenerator {
     val reached = mutableSetOf<DifferentialReach>()
     val kept = mutableListOf<DifferentialOpSequence>()
     for (candidate in candidates) {
-      val reachesSomethingNew = reached.addAll(DifferentialReach.of(candidate.ops, variableIndexOf))
+      val reachesSomethingNew =
+        reached.addAll(DifferentialReach.of(ops = candidate.ops, variableIndexOf = variableIndexOf))
       if (reachesSomethingNew) kept += candidate
     }
     return kept
@@ -213,7 +214,7 @@ internal object DifferentialGenerator {
 
   private fun generate(random: Random): List<DifferentialOp> = buildList {
     var lastWrite: HostWrite? = null
-    repeat(random.nextIntFrom(MIN_STEPS, until = MAX_STEPS + 1)) {
+    repeat(random.nextIntFrom(from = MIN_STEPS, until = MAX_STEPS + 1)) {
       val roll = random.nextInt(PERCENT)
       val op =
         when {
@@ -236,15 +237,20 @@ internal object DifferentialGenerator {
       else DifferentialHostNames.ALL_WRITES.pick(random)
     return when (kind) {
       DifferentialStepKind.SET_FLOAT ->
-        SetFloat(name, random.edgeOr(EDGE_FLOATS) { ordinaryFloat() })
+        SetFloat(name = name, hostValue = random.edgeOr(EDGE_FLOATS) { ordinaryFloat() })
       DifferentialStepKind.SET_INTEGER ->
-        SetInteger(name, random.edgeOr(EDGE_INTEGERS) { ordinaryInteger() })
-      DifferentialStepKind.SET_BOOLEAN -> SetBoolean(name, random.nextBoolean())
-      DifferentialStepKind.SET_STRING -> SetString(name, randomString(random))
-      DifferentialStepKind.SET_COLOR -> SetColor(name, random.edgeOr(EDGE_COLORS) { nextInt() })
-      DifferentialStepKind.SET_LONG -> SetLong(name, random.edgeOr(EDGE_LONGS) { ordinaryLong() })
+        SetInteger(name = name, hostValue = random.edgeOr(EDGE_INTEGERS) { ordinaryInteger() })
+      DifferentialStepKind.SET_BOOLEAN -> SetBoolean(name = name, hostValue = random.nextBoolean())
+      DifferentialStepKind.SET_STRING -> SetString(name = name, hostValue = randomString(random))
+      DifferentialStepKind.SET_COLOR ->
+        SetColor(name = name, hostValue = random.edgeOr(EDGE_COLORS) { nextInt() })
+      DifferentialStepKind.SET_LONG ->
+        SetLong(name = name, hostValue = random.edgeOr(EDGE_LONGS) { ordinaryLong() })
       DifferentialStepKind.SET_FLOAT_ARRAY ->
-        SetFloatArray(name, random.edgeOr(EDGE_FLOAT_ARRAYS) { ordinaryFloatArray() })
+        SetFloatArray(
+          name = name,
+          hostValue = random.edgeOr(EDGE_FLOAT_ARRAYS) { ordinaryFloatArray() },
+        )
       DifferentialStepKind.CLEAR,
       DifferentialStepKind.CLICK,
       DifferentialStepKind.REOPEN,
@@ -253,11 +259,11 @@ internal object DifferentialGenerator {
   }
 
   private fun Random.ordinaryFloat(): Float =
-    nextIntFrom(-ORDINARY_FLOAT_RANGE * EIGHTHS, until = ORDINARY_FLOAT_RANGE * EIGHTHS) /
+    nextIntFrom(from = -ORDINARY_FLOAT_RANGE * EIGHTHS, until = ORDINARY_FLOAT_RANGE * EIGHTHS) /
       EIGHTHS.toFloat()
 
   private fun Random.ordinaryInteger(): Int =
-    nextIntFrom(-ORDINARY_INTEGER_RANGE, until = ORDINARY_INTEGER_RANGE)
+    nextIntFrom(from = -ORDINARY_INTEGER_RANGE, until = ORDINARY_INTEGER_RANGE)
 
   private fun Random.ordinaryLong(): Long = ordinaryInteger().toLong()
 
@@ -325,8 +331,8 @@ internal sealed interface DifferentialReach {
       val lastWriteByVariable = mutableMapOf<Int, HostWrite>()
       for (op in ops) {
         when (op) {
-          is HostWrite -> reached += Write(op.name, op.kind)
-          is Clear -> reached += Write(op.name, op.kind)
+          is HostWrite -> reached += Write(name = op.name, kind = op.kind)
+          is Clear -> reached += Write(name = op.name, kind = op.kind)
           is Click -> reached += Clicked(op.componentId)
           Reopen,
           Frame -> Unit
@@ -342,7 +348,8 @@ internal sealed interface DifferentialReach {
         val passesEveryVariable = op == Reopen || op == Frame
         if (variableIndex == null) {
           lastKindByVariable.forEach { (variable, previous) ->
-            reached += UntargetedStep(variable, previous, op.kind)
+            reached +=
+              UntargetedStep(variableIndex = variable, previousKind = previous, kind = op.kind)
           }
         }
         // So the next step on each variable is reached as one after this reopen or frame.
@@ -357,11 +364,11 @@ internal sealed interface DifferentialReach {
           val edgeValue = DifferentialGenerator.edgeValueOf(op)
           reached +=
             OnVariable(
-              variableIndex,
-              lastKindByVariable[variableIndex] ?: lastUntargetedKind,
-              op.kind,
-              repeats,
-              edgeValue,
+              variableIndex = variableIndex,
+              previousKind = lastKindByVariable[variableIndex] ?: lastUntargetedKind,
+              kind = op.kind,
+              repeatsLastWrite = repeats,
+              edgeValue = edgeValue,
             )
           lastKindByVariable[variableIndex] = op.kind
           if (op is HostWrite && op.fitsItsVariable()) lastWriteByVariable[variableIndex] = op

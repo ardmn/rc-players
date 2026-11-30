@@ -383,11 +383,8 @@
     }
   }
 
-  /// `==` decides whether a `NativeCanvasView` redraws, so it is written out rather than
-  /// synthesised: every float member compares NaN-stably and `text` by code units
-  /// (`NativeRedrawEquality`), since `values` carries the anchored-text `panY` NaN sentinel and
-  /// IEEE `==` would call an unchanged command different every frame. Every other member uses its
-  /// own `==`, `UIColor`'s being `isEqual`. A new stored property must be added to `==`; `NativeCanvasRedrawTests` counts them.
+  /// `==` decides whether a `NativeCanvasView` redraws (`NativeRedrawEquality`: NaN-stable floats,
+  /// text by code units); a new stored property joins it, as `NativeCanvasRedrawTests` counts.
   struct NativeDrawCommand: Equatable {
     let kind: Int
     let values: [CGFloat]

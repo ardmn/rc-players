@@ -9,29 +9,38 @@
   /// The UIKit input view's editors follow the document's value by code units, as Kotlin's
   /// `String.equals` compares it.
   @MainActor @Suite struct NativeInputUnicodeFormTests {
+    /// Any id and key: the view reads only the value.
+    private static let inputComponentID = 1
+    private static let inputKey = "message"
+
+    private func stringProperty(_ id: Int, _ text: String) -> RemoteComposeNativeCustomProperty {
+      .init(
+        id: id, dataType: NativeSwiftCustomPropertyType.stringProperty, floatValue: 0,
+        integerValue: 0, textValue: text)
+    }
+
     /// A writable single-line text input whose value is `value`.
     private func textInput(value: String) -> RemoteComposeNativeCustomComponent {
-      func string(_ id: Int, _ text: String) -> RemoteComposeNativeCustomProperty {
-        .init(
-          id: id, dataType: NativeSwiftCustomPropertyType.stringProperty, floatValue: 0,
-          integerValue: 0, textValue: text)
-      }
-      return RemoteComposeNativeCustomComponent(
-        config: NativeSwiftInput.text, componentID: 1,
-        properties: [string(NativeSwiftInput.key, "message"), string(NativeSwiftInput.value, value)],
+      RemoteComposeNativeCustomComponent(
+        config: NativeSwiftInput.text, componentID: Self.inputComponentID,
+        properties: [
+          stringProperty(NativeSwiftInput.key, Self.inputKey),
+          stringProperty(NativeSwiftInput.value, value),
+        ],
         returnValue: { _, _ in })
     }
 
     /// A component's view is updated only when its properties compare unequal.
     @Test func aPropertyWhoseTextChangesOnlyItsUnicodeFormIsAChange() {
-      func text(_ value: String) -> RemoteComposeNativeCustomProperty {
-        .init(
-          id: NativeSwiftInput.value, dataType: NativeSwiftCustomPropertyType.stringProperty,
-          floatValue: 0, integerValue: 0, textValue: value)
+      func valueProperty(_ text: String) -> RemoteComposeNativeCustomProperty {
+        stringProperty(NativeSwiftInput.value, text)
       }
 
-      #expect(text(UnicodeTestStrings.composedEAcute) != text(UnicodeTestStrings.decomposedEAcute))
-      #expect(text(UnicodeTestStrings.decomposedEAcute) == text(UnicodeTestStrings.decomposedEAcute))
+      let composed = valueProperty(UnicodeTestStrings.composedEAcute)
+      let decomposed = valueProperty(UnicodeTestStrings.decomposedEAcute)
+
+      #expect(composed != decomposed)
+      #expect(decomposed == valueProperty(UnicodeTestStrings.decomposedEAcute))
     }
 
     @Test func aValueInAnotherUnicodeFormReplacesTheShownText() throws {

@@ -58,12 +58,48 @@ internal class DifferentialVariable(
   companion object {
     fun of(name: String, declaration: RcOperation): DifferentialVariable =
       when (declaration) {
-        is RcIntegerConstant -> DifferentialVariable(name, declaration.id, INT_TYPE, declaration)
-        is RcFloatConstant -> DifferentialVariable(name, declaration.id, FLOAT_TYPE, declaration)
-        is RcTextData -> DifferentialVariable(name, declaration.id, STRING_TYPE, declaration)
-        is RcColorConstant -> DifferentialVariable(name, declaration.id, COLOR_TYPE, declaration)
-        is RcLongConstant -> DifferentialVariable(name, declaration.id, LONG_TYPE, declaration)
-        is RcFloatList -> DifferentialVariable(name, declaration.id, FLOAT_ARRAY_TYPE, declaration)
+        is RcIntegerConstant ->
+          DifferentialVariable(
+            name = name,
+            variableId = declaration.id,
+            wireType = INT_TYPE,
+            declaration = declaration,
+          )
+        is RcFloatConstant ->
+          DifferentialVariable(
+            name = name,
+            variableId = declaration.id,
+            wireType = FLOAT_TYPE,
+            declaration = declaration,
+          )
+        is RcTextData ->
+          DifferentialVariable(
+            name = name,
+            variableId = declaration.id,
+            wireType = STRING_TYPE,
+            declaration = declaration,
+          )
+        is RcColorConstant ->
+          DifferentialVariable(
+            name = name,
+            variableId = declaration.id,
+            wireType = COLOR_TYPE,
+            declaration = declaration,
+          )
+        is RcLongConstant ->
+          DifferentialVariable(
+            name = name,
+            variableId = declaration.id,
+            wireType = LONG_TYPE,
+            declaration = declaration,
+          )
+        is RcFloatList ->
+          DifferentialVariable(
+            name = name,
+            variableId = declaration.id,
+            wireType = FLOAT_ARRAY_TYPE,
+            declaration = declaration,
+          )
         else -> error("No named-variable type for $declaration")
       }
   }
@@ -227,27 +263,52 @@ internal object DifferentialDocument {
 
   val CLICKS: Map<Int, RcOperation> =
     linkedMapOf(
-      SET_USER_COUNT_INTEGER to RcValueIntegerChangeAction(USER_COUNT_ID, USER_COUNT_INTEGER),
+      SET_USER_COUNT_INTEGER to
+        RcValueIntegerChangeAction(targetValueId = USER_COUNT_ID, value = USER_COUNT_INTEGER),
       SET_USER_COUNT_FRACTION to
-        RcValueFloatChangeAction(USER_COUNT_ID, literal(USER_COUNT_FRACTION)),
+        RcValueFloatChangeAction(
+          targetValueId = USER_COUNT_ID,
+          value = literal(USER_COUNT_FRACTION),
+        ),
       SET_USER_COUNT_LARGER_FRACTION to
-        RcValueFloatChangeAction(USER_COUNT_ID, literal(USER_COUNT_LARGER_FRACTION)),
-      SET_USER_LEVEL to RcValueFloatChangeAction(USER_LEVEL_ID, literal(USER_LEVEL_VALUE)),
-      ADD_ONE_TO_USER_LEVEL to RcValueFloatExpressionChangeAction(USER_LEVEL_ID, LEVEL_PLUS_ONE_ID),
+        RcValueFloatChangeAction(
+          targetValueId = USER_COUNT_ID,
+          value = literal(USER_COUNT_LARGER_FRACTION),
+        ),
+      SET_USER_LEVEL to
+        RcValueFloatChangeAction(targetValueId = USER_LEVEL_ID, value = literal(USER_LEVEL_VALUE)),
+      ADD_ONE_TO_USER_LEVEL to
+        RcValueFloatExpressionChangeAction(
+          targetValueId = USER_LEVEL_ID,
+          expressionId = LEVEL_PLUS_ONE_ID,
+        ),
       ADD_ONE_TO_USER_COUNT to
-        RcValueIntegerExpressionChangeAction(USER_COUNT_ID.toLong(), COUNT_PLUS_ONE_ID.toLong()),
+        RcValueIntegerExpressionChangeAction(
+          targetValueId = USER_COUNT_ID.toLong(),
+          expressionId = COUNT_PLUS_ONE_ID.toLong(),
+        ),
       SET_USER_TITLE_FROM_DOCUMENT to
-        RcValueStringChangeAction(USER_TITLE_ID, TEXT_FROM_DOCUMENT_ID),
-      SET_COUNT_INTEGER to RcValueIntegerChangeAction(COUNT_ID, COUNT_INTEGER),
-      SET_USER_FLAG_ON to RcValueIntegerChangeAction(USER_FLAG_ID, FLAG_ON),
-      SET_RATIO_MINUS_ZERO to RcValueFloatChangeAction(RATIO_ID, literal(RATIO_MINUS_ZERO)),
+        RcValueStringChangeAction(targetValueId = USER_TITLE_ID, valueId = TEXT_FROM_DOCUMENT_ID),
+      SET_COUNT_INTEGER to
+        RcValueIntegerChangeAction(targetValueId = COUNT_ID, value = COUNT_INTEGER),
+      SET_USER_FLAG_ON to RcValueIntegerChangeAction(targetValueId = USER_FLAG_ID, value = FLAG_ON),
+      SET_RATIO_MINUS_ZERO to
+        RcValueFloatChangeAction(targetValueId = RATIO_ID, value = literal(RATIO_MINUS_ZERO)),
       SET_USER_COUNT_FRACTION_INTEGER_VIEW to
-        RcValueIntegerChangeAction(USER_COUNT_ID, USER_COUNT_FRACTION_INTEGER_VIEW),
-      SET_LABEL_EMPTY to RcValueStringChangeAction(LABEL_ID, TEXT_EMPTY_ID),
-      SET_RATIO_INTEGER to RcValueIntegerChangeAction(RATIO_ID, RATIO_INTEGER),
-      SET_STEPS_FRACTION to RcValueFloatChangeAction(STEPS_ID, literal(STEPS_FRACTION)),
-      SET_STEPS_INTEGER to RcValueIntegerChangeAction(STEPS_ID, STEPS_INTEGER),
-      SET_USER_FLAG_OFF to RcValueIntegerChangeAction(USER_FLAG_ID, FLAG_OFF),
+        RcValueIntegerChangeAction(
+          targetValueId = USER_COUNT_ID,
+          value = USER_COUNT_FRACTION_INTEGER_VIEW,
+        ),
+      SET_LABEL_EMPTY to
+        RcValueStringChangeAction(targetValueId = LABEL_ID, valueId = TEXT_EMPTY_ID),
+      SET_RATIO_INTEGER to
+        RcValueIntegerChangeAction(targetValueId = RATIO_ID, value = RATIO_INTEGER),
+      SET_STEPS_FRACTION to
+        RcValueFloatChangeAction(targetValueId = STEPS_ID, value = literal(STEPS_FRACTION)),
+      SET_STEPS_INTEGER to
+        RcValueIntegerChangeAction(targetValueId = STEPS_ID, value = STEPS_INTEGER),
+      SET_USER_FLAG_OFF to
+        RcValueIntegerChangeAction(targetValueId = USER_FLAG_ID, value = FLAG_OFF),
     )
 
   /** The index into [VARIABLES] of the variable a click on [component] writes. */
@@ -261,47 +322,68 @@ internal object DifferentialDocument {
   private fun document(): RcDocument {
     val expressions =
       listOf(
-        RcTextData(TEXT_FROM_DOCUMENT_ID, DifferentialStrings.FROM_DOCUMENT),
-        RcTextData(TEXT_EMPTY_ID, DifferentialStrings.EMPTY),
+        RcTextData(id = TEXT_FROM_DOCUMENT_ID, text = DifferentialStrings.FROM_DOCUMENT),
+        RcTextData(id = TEXT_EMPTY_ID, text = DifferentialStrings.EMPTY),
         RcFloatExpression(
-          LEVEL_PLUS_ONE_ID,
-          listOf(
-            reference(USER_LEVEL_ID),
-            literal(EXPRESSION_INCREMENT.toFloat()),
-            operator(FLOAT_ADD),
-          ),
+          id = LEVEL_PLUS_ONE_ID,
+          expression =
+            listOf(
+              reference(USER_LEVEL_ID),
+              literal(EXPRESSION_INCREMENT.toFloat()),
+              operator(FLOAT_ADD),
+            ),
           animation = null,
         ),
         RcIntegerExpression(
-          COUNT_PLUS_ONE_ID,
-          COUNT_PLUS_ONE_REFERENCES,
-          listOf(USER_COUNT_ID, EXPRESSION_INCREMENT, RcIntegerExpression.ADD),
+          outId = COUNT_PLUS_ONE_ID,
+          mask = COUNT_PLUS_ONE_REFERENCES,
+          values = listOf(USER_COUNT_ID, EXPRESSION_INCREMENT, RcIntegerExpression.ADD),
         ),
       )
-    val names = VARIABLES.map { RcNamedVariable(it.variableId, it.wireType, it.name) }
-    val boxes = CLICKS.flatMap { (component, action) -> clickableBox(component, action) }
+    val names = VARIABLES.map {
+      RcNamedVariable(id = it.variableId, type = it.wireType, name = it.name)
+    }
+    val boxes = CLICKS.flatMap { (component, action) ->
+      clickableBox(component = component, action = action)
+    }
     val header =
-      RcHeader(VERSION, legacyWidth = DOCUMENT_SIDE, legacyHeight = DOCUMENT_SIDE, modern = false)
+      RcHeader(
+        version = VERSION,
+        legacyWidth = DOCUMENT_SIDE,
+        legacyHeight = DOCUMENT_SIDE,
+        modern = false,
+      )
     return RcDocument(
-      header,
-      VARIABLES.map { it.declaration } +
-        expressions +
-        names +
-        listOf(
-          RcRootLayout(ROOT_ID),
-          RcLayoutContent(ROOT_CONTENT_ID),
-          RcBoxLayout(OUTER_BOX_ID, NO_ANIMATION, START, START),
-          RcLayoutContent(OUTER_BOX_CONTENT_ID),
-        ) +
-        boxes +
-        List(OUTER_CONTAINERS) { CONTAINER_END },
+      header = header,
+      operations =
+        VARIABLES.map { it.declaration } +
+          expressions +
+          names +
+          listOf(
+            RcRootLayout(ROOT_ID),
+            RcLayoutContent(ROOT_CONTENT_ID),
+            RcBoxLayout(
+              componentId = OUTER_BOX_ID,
+              animationId = NO_ANIMATION,
+              horizontalPositioning = START,
+              verticalPositioning = START,
+            ),
+            RcLayoutContent(OUTER_BOX_CONTENT_ID),
+          ) +
+          boxes +
+          List(OUTER_CONTAINERS) { CONTAINER_END },
     )
   }
 
   /** A box that runs [action] on a click: its modifiers, then an empty content. */
   private fun clickableBox(component: Int, action: RcOperation): List<RcOperation> =
     listOf(
-      RcBoxLayout(component, NO_ANIMATION, START, START),
+      RcBoxLayout(
+        componentId = component,
+        animationId = NO_ANIMATION,
+        horizontalPositioning = START,
+        verticalPositioning = START,
+      ),
       RcClickModifier,
       action,
       CONTAINER_END,
@@ -311,22 +393,28 @@ internal object DifferentialDocument {
     )
 
   private fun integer(name: String, id: Int, initial: Int) =
-    DifferentialVariable.of(name, RcIntegerConstant(id, initial))
+    DifferentialVariable.of(name = name, declaration = RcIntegerConstant(id = id, value = initial))
 
   private fun float(name: String, id: Int, initial: Float) =
-    DifferentialVariable.of(name, RcFloatConstant(id, literal(initial)))
+    DifferentialVariable.of(
+      name = name,
+      declaration = RcFloatConstant(id = id, value = literal(initial)),
+    )
 
   private fun text(name: String, id: Int, initial: String) =
-    DifferentialVariable.of(name, RcTextData(id, initial))
+    DifferentialVariable.of(name = name, declaration = RcTextData(id = id, text = initial))
 
   private fun color(name: String, id: Int, initialArgb: Int) =
-    DifferentialVariable.of(name, RcColorConstant(id, initialArgb))
+    DifferentialVariable.of(name = name, declaration = RcColorConstant(id = id, argb = initialArgb))
 
   private fun long(name: String, id: Int, initial: Long) =
-    DifferentialVariable.of(name, RcLongConstant(id = id, value = initial))
+    DifferentialVariable.of(name = name, declaration = RcLongConstant(id = id, value = initial))
 
   private fun floatArray(name: String, id: Int, initial: List<Float>) =
-    DifferentialVariable.of(name, RcFloatList(id = id, values = initial.map(::literal)))
+    DifferentialVariable.of(
+      name = name,
+      declaration = RcFloatList(id = id, values = initial.map(::literal)),
+    )
 
   private fun literal(value: Float) = RcFloatWord.literal(value)
 
@@ -355,7 +443,7 @@ internal object DifferentialDocument {
   private const val CONTENT_ID_OFFSET = 1000
 
   /** The legacy header the document is written with: version 1.1.0, a square of any size. */
-  private val VERSION = RcVersion(1, 1, 0)
+  private val VERSION = RcVersion(major = 1, minor = 1, patch = 0)
   private const val DOCUMENT_SIDE = 100
 
   /** `androidx.compose.remote.core.operations.layout.managers.BoxLayout.START`. */

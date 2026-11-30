@@ -21,10 +21,11 @@ import java.time.ZoneOffset
  */
 internal class DifferentialKotlinPlayer(documentBytes: ByteArray) {
   private val document = RcDocumentCodec.decode(documentBytes)
-  private val state = RcPlayerState(document, timeSource = DifferentialClock)
+  private val state = RcPlayerState(document = document, timeSource = DifferentialClock)
   private val clickActionsByComponent: Map<Int, List<RcClickActionBlock>> = buildMap {
     fun visit(node: RcLayoutNode) {
-      if (node.modifiers.clicks.isNotEmpty()) put(node.componentId, node.modifiers.clicks)
+      if (node.modifiers.clicks.isNotEmpty())
+        put(key = node.componentId, value = node.modifiers.clicks)
       when (node) {
         is RcLayoutNode.Root -> node.children.forEach(::visit)
         is RcLayoutNode.Content -> node.children.forEach(::visit)
@@ -53,13 +54,17 @@ internal class DifferentialKotlinPlayer(documentBytes: ByteArray) {
   /** Runs [op]; the controller's answer for a host write, null for any other step. */
   fun perform(op: DifferentialOp): Boolean? =
     when (op) {
-      is DifferentialOp.SetFloat -> set(op.name, RcNamedValue.FloatValue(op.hostValue))
-      is DifferentialOp.SetInteger -> set(op.name, RcNamedValue.Integer(op.hostValue))
-      is DifferentialOp.SetBoolean -> set(op.name, RcNamedValue.BooleanValue(op.hostValue))
-      is DifferentialOp.SetString -> set(op.name, RcNamedValue.Text(op.hostValue))
-      is DifferentialOp.SetColor -> set(op.name, RcNamedValue.Color(op.hostValue))
-      is DifferentialOp.SetLong -> set(op.name, RcNamedValue.LongValue(op.hostValue))
-      is DifferentialOp.SetFloatArray -> set(op.name, RcNamedValue.FloatArrayValue(op.hostValue))
+      is DifferentialOp.SetFloat ->
+        set(name = op.name, value = RcNamedValue.FloatValue(op.hostValue))
+      is DifferentialOp.SetInteger ->
+        set(name = op.name, value = RcNamedValue.Integer(op.hostValue))
+      is DifferentialOp.SetBoolean ->
+        set(name = op.name, value = RcNamedValue.BooleanValue(op.hostValue))
+      is DifferentialOp.SetString -> set(name = op.name, value = RcNamedValue.Text(op.hostValue))
+      is DifferentialOp.SetColor -> set(name = op.name, value = RcNamedValue.Color(op.hostValue))
+      is DifferentialOp.SetLong -> set(name = op.name, value = RcNamedValue.LongValue(op.hostValue))
+      is DifferentialOp.SetFloatArray ->
+        set(name = op.name, value = RcNamedValue.FloatArrayValue(op.hostValue))
       is DifferentialOp.Clear -> clear(op.name)
       is DifferentialOp.Click -> {
         clickActionsByComponent.getValue(op.componentId).forEach(state::executeClick)
@@ -67,7 +72,10 @@ internal class DifferentialKotlinPlayer(documentBytes: ByteArray) {
       }
       DifferentialOp.Reopen -> null
       DifferentialOp.Frame -> {
-        state.beginFrame(FRAME_TIME_SECONDS, DifferentialClock.EPOCH_MILLIS)
+        state.beginFrame(
+          timeSeconds = FRAME_TIME_SECONDS,
+          epochMillis = DifferentialClock.EPOCH_MILLIS,
+        )
         null
       }
     }
@@ -78,7 +86,10 @@ internal class DifferentialKotlinPlayer(documentBytes: ByteArray) {
       val variableId = variable.variableId
       when (variable.wireType) {
         RcNamedVariable.INT_TYPE ->
-          DifferentialSpelling.integer(state.integer(variableId), state.float(variableId))
+          DifferentialSpelling.integer(
+            observed = state.integer(variableId),
+            floatView = state.float(variableId),
+          )
         RcNamedVariable.FLOAT_TYPE -> DifferentialSpelling.float(state.float(variableId))
         RcNamedVariable.STRING_TYPE -> DifferentialSpelling.string(state.text(variableId))
         RcNamedVariable.COLOR_TYPE -> DifferentialSpelling.color(state.color(variableId))
@@ -91,7 +102,7 @@ internal class DifferentialKotlinPlayer(documentBytes: ByteArray) {
 
   /** Stores the write in the controller's store, then lets the player apply what changed. */
   private fun set(name: String, value: RcNamedValue): Boolean =
-    applyIfAccepted(controllerStore.set(name, value))
+    applyIfAccepted(controllerStore.set(name = name, value = value))
 
   /** Removes the value from the controller's store, then lets the player apply what changed. */
   private fun clear(name: String): Boolean = applyIfAccepted(controllerStore.clear(name))

@@ -24,6 +24,21 @@ struct NativeHostValue: Equatable {
   let writeNumber: UInt64
 }
 
+extension NativeHostValue {
+  /// A host's reopen seed keyed by `declarations`, each entry numbered by `hostWriteCounts`.
+  static func seedWrites(
+    _ seed: [(name: String, value: RemoteComposeNativeNamedValue?)],
+    by declarations: NativeSwiftNamedVariableDeclarations?, hostWriteCounts: [String: UInt64]
+  ) -> [(name: String, seedWrite: NativeHostValue)] {
+    seed.map { entry in
+      let name = NativeHostNameKey.key(entry.name, by: declarations)
+      let seedWrite = NativeHostValue(
+        writtenValue: entry.value?.coreValue, writeNumber: hostWriteCounts[name] ?? 0)
+      return (name: name, seedWrite: seedWrite)
+    }
+  }
+}
+
 /// What a session over the same bytes starts from.
 struct NativeCarriedValues {
   static let none = NativeCarriedValues(values: [], takenHostWrites: [:])

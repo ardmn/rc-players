@@ -39,18 +39,24 @@ internal class DifferentialClickWrite(val kind: DifferentialClickKind, val targe
     fun of(action: RcOperation): DifferentialClickWrite =
       when (action) {
         is RcValueIntegerChangeAction ->
-          DifferentialClickWrite(DifferentialClickKind.INT, action.targetValueId)
+          DifferentialClickWrite(kind = DifferentialClickKind.INT, targetId = action.targetValueId)
         is RcValueIntegerExpressionChangeAction ->
           DifferentialClickWrite(
-            DifferentialClickKind.INT_EXPRESSION,
-            action.targetValueId.toInt(),
+            kind = DifferentialClickKind.INT_EXPRESSION,
+            targetId = action.targetValueId.toInt(),
           )
         is RcValueFloatChangeAction ->
-          DifferentialClickWrite(DifferentialClickKind.FLOAT, action.targetValueId)
+          DifferentialClickWrite(
+            kind = DifferentialClickKind.FLOAT,
+            targetId = action.targetValueId,
+          )
         is RcValueFloatExpressionChangeAction ->
-          DifferentialClickWrite(DifferentialClickKind.FLOAT_EXPRESSION, action.targetValueId)
+          DifferentialClickWrite(
+            kind = DifferentialClickKind.FLOAT_EXPRESSION,
+            targetId = action.targetValueId,
+          )
         is RcValueStringChangeAction ->
-          DifferentialClickWrite(DifferentialClickKind.TEXT, action.targetValueId)
+          DifferentialClickWrite(kind = DifferentialClickKind.TEXT, targetId = action.targetValueId)
         else -> error("No click write for $action")
       }
   }
@@ -81,24 +87,37 @@ internal object DifferentialFixtureWriter {
   /** Every sequence through a fresh Kotlin player, and the fixture that records them. */
   fun write(document: ByteArray, sequences: List<DifferentialOpSequence>): String = buildString {
     appendLine("{")
-    appendField(FixtureFieldName.FORMAT, "$FORMAT_VERSION")
-    appendField(FixtureFieldName.STRING_LIMIT_BYTES, "${DifferentialStrings.STRING_LIMIT_BYTES}")
-    appendField(FixtureFieldName.DOCUMENT, jsonString(Base64.getEncoder().encodeToString(document)))
+    appendField(key = FixtureFieldName.FORMAT, value = "$FORMAT_VERSION")
     appendField(
-      FixtureFieldName.VARIABLES,
-      jsonList(DifferentialDocument.VARIABLES) { variableJson(it) },
+      key = FixtureFieldName.STRING_LIMIT_BYTES,
+      value = "${DifferentialStrings.STRING_LIMIT_BYTES}",
     )
     appendField(
-      FixtureFieldName.CLICKS,
-      jsonList(DifferentialDocument.CLICKS.keys) { clickJson(it) },
+      key = FixtureFieldName.DOCUMENT,
+      value = jsonString(Base64.getEncoder().encodeToString(document)),
     )
-    appendField(FixtureFieldName.STRINGS, jsonList(DifferentialStrings.ALL) { jsonString(it) })
     appendField(
-      FixtureFieldName.INITIAL_VALUES,
-      jsonList(DifferentialKotlinPlayer(document).observedValues()) { jsonString(it) },
+      key = FixtureFieldName.VARIABLES,
+      value = jsonList(DifferentialDocument.VARIABLES) { variableJson(it) },
+    )
+    appendField(
+      key = FixtureFieldName.CLICKS,
+      value = jsonList(DifferentialDocument.CLICKS.keys) { clickJson(it) },
+    )
+    appendField(
+      key = FixtureFieldName.STRINGS,
+      value = jsonList(DifferentialStrings.ALL) { jsonString(it) },
+    )
+    appendField(
+      key = FixtureFieldName.INITIAL_VALUES,
+      value = jsonList(DifferentialKotlinPlayer(document).observedValues()) { jsonString(it) },
     )
     appendLine("  ${jsonString(FixtureFieldName.SEQUENCES)}: [")
-    appendLine(sequences.map { replay(document, it) }.joinToString(",\n") { sequenceJson(it) })
+    appendLine(
+      sequences
+        .map { replay(document = document, sequence = it) }
+        .joinToString(",\n") { sequenceJson(it) },
+    )
     appendLine("  ]")
     appendLine("}")
   }
@@ -112,15 +131,19 @@ internal object DifferentialFixtureWriter {
     val steps =
       sequence.ops.indices.map { index ->
         val (accepted, after) = answers[index]
-        DifferentialStep(sequence.ops[index], accepted, changes(valuesBeforeEachStep[index], after))
+        DifferentialStep(
+          op = sequence.ops[index],
+          kotlinAccepted = accepted,
+          changes = changes(before = valuesBeforeEachStep[index], after = after),
+        )
       }
-    return DifferentialSequence(sequence.sequenceNumber, steps)
+    return DifferentialSequence(sequenceNumber = sequence.sequenceNumber, steps = steps)
   }
 
   private fun changes(before: List<String>, after: List<String>): List<DifferentialVariableChange> =
     after.indices
       .filter { after[it] != before[it] }
-      .map { DifferentialVariableChange(it, after[it]) }
+      .map { DifferentialVariableChange(variableIndex = it, newValue = after[it]) }
 
   private fun StringBuilder.appendField(key: String, value: String) {
     appendLine("  ${jsonString(key)}: $value,")
@@ -175,7 +198,7 @@ internal object DifferentialFixtureWriter {
   }
 
   private fun <T> jsonList(items: Iterable<T>, element: (T) -> String): String =
-    items.joinToString(", ", "[", "]", transform = element)
+    items.joinToString(separator = ", ", prefix = "[", postfix = "]", transform = element)
 
   /** A JSON string, ASCII only, so any decoder reads the same text. */
   private fun jsonString(text: String): String = buildString {

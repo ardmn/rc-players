@@ -1,21 +1,26 @@
 /// Equality as Kotlin's `equals` decides it, for every "unchanged?" check that must agree with the
 /// Kotlin player: a host value, a reopen's seed, a redraw.
+@_spi(RemoteComposeController)
 public enum NativeSwiftKotlinEquality {
   /// `String.equals`, unlike Swift's `==`, which equates "é" with "e" + U+0301. Per drawn text on
   /// the main thread: O(n) in its UTF-8 bytes (tens), O(1) for native strings of unequal length.
   public static func sameCodeUnits(_ lhs: String, _ rhs: String) -> Bool {
     guard lhs.utf8.count == rhs.utf8.count else { return false }
-    // Nil when either string is a bridged `NSString` without contiguous UTF-8.
-    let contiguousBytesEqual: Bool? =
-      lhs.utf8.withContiguousStorageIfAvailable { lhsBytes in
-        rhs.utf8.withContiguousStorageIfAvailable { rhsBytes in lhsBytes.elementsEqual(rhsBytes) }
-      } ?? nil
-    return contiguousBytesEqual ?? lhs.utf8.elementsEqual(rhs.utf8)
+
+    let contiguousBytesEqual = lhs.utf8.withContiguousStorageIfAvailable { lhsBytes in
+      rhs.utf8.withContiguousStorageIfAvailable { rhsBytes in lhsBytes.elementsEqual(rhsBytes) }
+    }
+    // Either string is a bridged `NSString` without contiguous UTF-8 when an answer is missing.
+    switch contiguousBytesEqual {
+    case .some(.some(let bytesEqual)): return bytesEqual
+    case .some(.none), .none: return lhs.utf8.elementsEqual(rhs.utf8)
+    }
   }
 
   /// `sameCodeUnits`, with nil equal only to nil.
   public static func sameCodeUnits(_ lhs: String?, _ rhs: String?) -> Bool {
     guard let lhs, let rhs else { return lhs == nil && rhs == nil }
+
     return sameCodeUnits(lhs, rhs)
   }
 
@@ -28,6 +33,7 @@ public enum NativeSwiftKotlinEquality {
   /// `sameBitsOrBothNaN`, with nil equal only to nil.
   public static func sameBitsOrBothNaN(_ lhs: Float?, _ rhs: Float?) -> Bool {
     guard let lhs, let rhs else { return lhs == nil && rhs == nil }
+
     return sameBitsOrBothNaN(lhs, rhs)
   }
 

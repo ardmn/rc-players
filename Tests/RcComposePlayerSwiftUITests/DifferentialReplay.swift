@@ -48,11 +48,12 @@ enum DifferentialReplay {
 
       let setsTargetOutright = step.setsTargetOutright(
         clicks: fixture.clicks, kotlinLastStoredWrite: targetWrites.kotlinLastStoredWrite)
-      // A host write that does not set its target (refused, or equal to Kotlin's last) changes it
-      // on neither player.
+      // A host write or clear that does not set its target (refused, equal to Kotlin's last, or a
+      // clear of nothing) changes it on neither player.
+      let isHostCall = step.op.kind.isHostWrite || step.op.kind == .clear
       let differingByThisStep = variablesDiffering(
         target: target, targetSetOutright: setsTargetOutright,
-        targetLeftAlone: step.op.kind.isHostWrite && !setsTargetOutright, before: before,
+        targetLeftAlone: isHostCall && !setsTargetOutright, before: before,
         after: current)
       if swiftAccepted != step.kotlinAccepted || !differingByThisStep.isEmpty {
         let context = DifferentialStepContext(

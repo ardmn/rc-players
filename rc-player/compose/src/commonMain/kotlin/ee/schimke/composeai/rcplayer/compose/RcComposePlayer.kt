@@ -728,7 +728,7 @@ internal fun RcComposePlayerResolved(
   val applyHostValues: (Map<String, RcNamedValue>) -> Unit =
     remember(state) {
       { current ->
-        state.applyHostValueChanges(appliedNamedValues, current)
+        state.applyHostValueChanges(applied = appliedNamedValues, current = current)
         appliedNamedValues.clear()
         appliedNamedValues.putAll(current)
       }

@@ -137,7 +137,7 @@ final class NativeInputView: UIStackView, UITextFieldDelegate, UITextViewDelegat
       }
     })
     }
-    if writable && pendingChanges == 0 && !NativeSwiftKotlinEquality.sameCodeUnits(value, documentValue) {
+    if writable && pendingChanges == 0 && !NativeRedrawEquality.same(value, documentValue) {
       component.send(value, to: .init(NativeSwiftInput.valueReturn))
     }
   }

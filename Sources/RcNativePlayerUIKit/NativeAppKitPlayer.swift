@@ -2548,9 +2548,9 @@ final class NativeMacInputView: NSStackView, NSTextFieldDelegate, NSTextViewDele
     let options = text(NativeSwiftInput.options).split(separator: "\n").map(String.init)
     if choice.itemTitles != options { choice.removeAllItems(); choice.addItems(withTitles: options) }
     choice.selectItem(withTitle: value)
-    if writable && !NativeSwiftKotlinEquality.sameCodeUnits(text(NativeSwiftInput.value), value) {
+    if writable && !NativeRedrawEquality.same(text(NativeSwiftInput.value), value) {
       DispatchQueue.main.async { [weak self] in
-        guard let self, self.writable, !NativeSwiftKotlinEquality.sameCodeUnits(self.text(NativeSwiftInput.value), value) else { return }
+        guard let self, self.writable, !NativeRedrawEquality.same(self.text(NativeSwiftInput.value), value) else { return }
         _ = self.owner?.returnInput(value, componentID: self.componentID)
       }
     }

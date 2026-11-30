@@ -78,8 +78,9 @@ enum DifferentialRule: String, CaseIterable, CustomStringConvertible {
       let bothAccepted = context.step.kotlinAccepted == true && context.swiftAccepted == true
       let kotlinShowsDocumentValue = DifferentialSpelling.same(
         kotlinSpelling, context.fixture.initialValues[target])
-      return context.targetWrites.nativeRefusedAKotlinStoredWrite && bothAccepted
-        && kotlinShowsDocumentValue && swiftUnchanged(context, target: target)
+      let nativeHoldsNoValue = context.targetWrites.nativeLastAcceptedWrite == nil
+      return context.targetWrites.nativeRefusedAKotlinStoredWrite && nativeHoldsNoValue
+        && bothAccepted && kotlinShowsDocumentValue && swiftUnchanged(context, target: target)
     default:
       return false
     }

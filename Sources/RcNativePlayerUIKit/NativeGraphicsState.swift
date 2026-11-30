@@ -1,10 +1,10 @@
 import CoreGraphics
 #if canImport(RcNativePlayerCore)
-  import RcNativePlayerCore
+  @_spi(RemoteComposeController) import RcNativePlayerCore
 #endif
 
-/// Equality for deciding whether a view must redraw: floats by `==` except that NaN equals NaN,
-/// text by code units.
+/// Equality for deciding whether a view must redraw or a shown value changed: floats by `==`
+/// except that NaN equals NaN, text by code units.
 ///
 /// A draw value can legitimately be NaN — `DrawTextAnchored`'s `panY` sentinel, see
 /// `NativeSwiftDrawCommandSnapshot.unsetValueIndices` — and IEEE `==` never holds for NaN, so a

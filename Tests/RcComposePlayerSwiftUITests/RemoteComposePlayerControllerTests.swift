@@ -3,7 +3,7 @@ import RcNativePlayerTestDocuments
 import Testing
 
 @testable import RcComposePlayerSwiftUI
-@testable import RcNativePlayerCore
+@_spi(RemoteComposeController) @testable import RcNativePlayerCore
 @_spi(RemoteComposeController) @testable import RcNativePlayerUIKit
 
 /// The controller's native fallback must answer every write the way the Kotlin controller does:

@@ -869,12 +869,8 @@
       // Every name below is keyed by one rule (`NativeHostNameKey`): by the declarations a session
       // over these bytes read, when one has, and re-keyed by the prepared document's below.
       let declarations = documentDeclarations
-      let seed = (namedValueSeed?() ?? []).map { entry in
-        let name = NativeHostNameKey.key(entry.name, by: declarations)
-        let seedWrite = NativeHostValue(
-          writtenValue: entry.value?.coreValue, writeNumber: hostWriteCounts[name] ?? 0)
-        return (name: name, seedWrite: seedWrite)
-      }
+      let seed = NativeHostValue.seedWrites(
+        namedValueSeed?() ?? [], by: declarations, hostWriteCounts: hostWriteCounts)
       // A reopen that supersedes this open before it presents starts from the same values.
       let startingValues = Task {
         let carriedAsWritten = await carried?.value ?? .none

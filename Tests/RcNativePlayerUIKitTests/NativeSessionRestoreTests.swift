@@ -9,18 +9,19 @@ import Testing
 @Suite struct NativeSessionRestoreTests {
   private static let floatName = "USER:level"
   private static let undeclaredName = "undeclared"
-  /// Any id: the document declares nothing else.
+  /// Any ids and size: the test reads only the named float.
   private static let floatID = 51
+  private static let rootID = 1
+  private static let documentSide = 10
 
   /// A session over a document declaring one float, `floatName`.
   private static func openDocument() throws -> NativeSwiftDocumentSession {
-    // Any distinct ids and size: the test reads only the named float.
-    let (rootID, documentSide) = (1, 10)
     let wire = NativeTestWire()
-    wire.header(width: documentSide, height: documentSide)
+    wire.header(width: Self.documentSide, height: Self.documentSide)
     wire.u8(NativeSwiftWireOpcode.dataFloat).int(Self.floatID).float(0)
     wire.named(Self.floatID, NativeTestWire.NamedType.float, floatName)
-    wire.u8(NativeSwiftWireOpcode.layoutRoot).int(rootID).u8(NativeSwiftWireOpcode.containerEnd)
+    wire.u8(NativeSwiftWireOpcode.layoutRoot).int(Self.rootID)
+    wire.u8(NativeSwiftWireOpcode.containerEnd)
     return NativeSwiftDocumentSession.open(
       prepared: try NativeSwiftPreparedDocument.decode(data: wire.data))
   }

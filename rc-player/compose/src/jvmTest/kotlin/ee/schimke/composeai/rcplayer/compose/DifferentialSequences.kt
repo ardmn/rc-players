@@ -48,19 +48,19 @@ import ee.schimke.composeai.rcplayer.compose.DifferentialStrings.READY
  * `DifferentialStepKind` reads the same letters.
  */
 internal enum class DifferentialStepKind(val letter: String, val isHostWrite: Boolean) {
-  SET_FLOAT("F", isHostWrite = true),
-  SET_INTEGER("I", isHostWrite = true),
-  SET_BOOLEAN("B", isHostWrite = true),
-  SET_STRING("S", isHostWrite = true),
-  SET_COLOR("C", isHostWrite = true),
-  SET_LONG("L", isHostWrite = true),
-  SET_FLOAT_ARRAY("A", isHostWrite = true),
+  SET_FLOAT(letter = "F", isHostWrite = true),
+  SET_INTEGER(letter = "I", isHostWrite = true),
+  SET_BOOLEAN(letter = "B", isHostWrite = true),
+  SET_STRING(letter = "S", isHostWrite = true),
+  SET_COLOR(letter = "C", isHostWrite = true),
+  SET_LONG(letter = "L", isHostWrite = true),
+  SET_FLOAT_ARRAY(letter = "A", isHostWrite = true),
   /** "X" for a host's clear: answered by the controller, but no write of a value. */
-  CLEAR("X", isHostWrite = false),
-  CLICK("K", isHostWrite = false),
-  REOPEN("R", isHostWrite = false),
+  CLEAR(letter = "X", isHostWrite = false),
+  CLICK(letter = "K", isHostWrite = false),
+  REOPEN(letter = "R", isHostWrite = false),
   /** "P" for a painted frame. */
-  FRAME("P", isHostWrite = false),
+  FRAME(letter = "P", isHostWrite = false),
 }
 
 /** One step of a sequence: a host write or clear, a click, a reopen or a frame. */
@@ -71,27 +71,27 @@ internal sealed class DifferentialOp(val kind: DifferentialStepKind) {
   }
 
   class SetFloat(name: String, override val hostValue: Float) :
-    HostWrite(name, DifferentialStepKind.SET_FLOAT)
+    HostWrite(name = name, kind = DifferentialStepKind.SET_FLOAT)
 
   class SetInteger(name: String, override val hostValue: Int) :
-    HostWrite(name, DifferentialStepKind.SET_INTEGER)
+    HostWrite(name = name, kind = DifferentialStepKind.SET_INTEGER)
 
   class SetBoolean(name: String, override val hostValue: Boolean) :
-    HostWrite(name, DifferentialStepKind.SET_BOOLEAN)
+    HostWrite(name = name, kind = DifferentialStepKind.SET_BOOLEAN)
 
   /** One of [DifferentialStrings.ALL], which the fixture records by index. */
   class SetString(name: String, override val hostValue: String) :
-    HostWrite(name, DifferentialStepKind.SET_STRING)
+    HostWrite(name = name, kind = DifferentialStepKind.SET_STRING)
 
   class SetColor(name: String, override val hostValue: Int) :
-    HostWrite(name, DifferentialStepKind.SET_COLOR)
+    HostWrite(name = name, kind = DifferentialStepKind.SET_COLOR)
 
   class SetLong(name: String, override val hostValue: Long) :
-    HostWrite(name, DifferentialStepKind.SET_LONG)
+    HostWrite(name = name, kind = DifferentialStepKind.SET_LONG)
 
   /** A list, so `equals` compares the floats as [SetFloat] does. */
   class SetFloatArray(name: String, override val hostValue: List<Float>) :
-    HostWrite(name, DifferentialStepKind.SET_FLOAT_ARRAY)
+    HostWrite(name = name, kind = DifferentialStepKind.SET_FLOAT_ARRAY)
 
   /** The host clears [name]: its variable goes back to the document's value. */
   class Clear(val name: String) : DifferentialOp(DifferentialStepKind.CLEAR)
@@ -123,9 +123,15 @@ internal val DIRECTED_SEQUENCES: List<DifferentialOpSequence> =
   listOf(
       // A fraction onto an integer, then a host integer: the stale float view
       // (yschimke/rc-players#974).
-      listOf(Click(SET_USER_COUNT_FRACTION), SetInteger(COUNT, COUNT_OTHER_THAN_FRACTION_VIEW)),
+      listOf(
+        Click(SET_USER_COUNT_FRACTION),
+        SetInteger(name = COUNT, hostValue = COUNT_OTHER_THAN_FRACTION_VIEW),
+      ),
       // The same with the integer view the fraction left, which AndroidX skips as no change.
-      listOf(Click(SET_USER_COUNT_FRACTION), SetInteger(COUNT, USER_COUNT_FRACTION_INTEGER_VIEW)),
+      listOf(
+        Click(SET_USER_COUNT_FRACTION),
+        SetInteger(name = COUNT, hostValue = USER_COUNT_FRACTION_INTEGER_VIEW),
+      ),
       // Fractions and the document's own integer writes alternating on one integer.
       listOf(
         Click(SET_USER_COUNT_LARGER_FRACTION),
@@ -134,11 +140,11 @@ internal val DIRECTED_SEQUENCES: List<DifferentialOpSequence> =
         Click(ADD_ONE_TO_USER_COUNT),
       ),
       // The document's `count + 1` on the largest integer wraps, as Kotlin's Int does.
-      listOf(SetInteger(COUNT, Int.MAX_VALUE), Click(ADD_ONE_TO_USER_COUNT)),
+      listOf(SetInteger(name = COUNT, hostValue = Int.MAX_VALUE), Click(ADD_ONE_TO_USER_COUNT)),
       // A host boolean between a click's fraction and the click's integer on the same variable.
       listOf(
         Click(SET_STEPS_FRACTION),
-        SetBoolean(STEPS, true),
+        SetBoolean(name = STEPS, hostValue = true),
         Click(SET_STEPS_FRACTION),
         Click(SET_STEPS_INTEGER),
       ),
@@ -146,82 +152,98 @@ internal val DIRECTED_SEQUENCES: List<DifferentialOpSequence> =
       listOf(
         Click(SET_USER_COUNT_FRACTION),
         Reopen,
-        SetInteger(COUNT, COUNT_OTHER_THAN_FRACTION_VIEW),
+        SetInteger(name = COUNT, hostValue = COUNT_OTHER_THAN_FRACTION_VIEW),
         Reopen,
       ),
       // An equal host write after a click: no change, the click's value stands.
       listOf(
-        SetInteger(COUNT, HOST_COUNT),
+        SetInteger(name = COUNT, hostValue = HOST_COUNT),
         Click(SET_USER_COUNT_INTEGER),
-        SetInteger(COUNT, HOST_COUNT),
+        SetInteger(name = COUNT, hostValue = HOST_COUNT),
       ),
       // The same for a string, written once bare and once under USER:.
       listOf(
-        SetString(TITLE, READY),
+        SetString(name = TITLE, hostValue = READY),
         Click(SET_USER_TITLE_FROM_DOCUMENT),
-        SetString(user(TITLE), READY),
+        SetString(name = user(TITLE), hostValue = READY),
       ),
       // -0.0 after 0.0 is a change: the controllers compare floats by their bits.
-      listOf(SetFloat(LEVEL, 0f), Click(SET_USER_LEVEL), SetFloat(LEVEL, -0f)),
+      listOf(
+        SetFloat(name = LEVEL, hostValue = 0f),
+        Click(SET_USER_LEVEL),
+        SetFloat(name = LEVEL, hostValue = -0f),
+      ),
       // A boolean and the integer it stands for are different host values.
-      listOf(SetBoolean(FLAG, true), Click(SET_USER_FLAG_OFF), SetInteger(FLAG, FLAG_ON)),
+      listOf(
+        SetBoolean(name = FLAG, hostValue = true),
+        Click(SET_USER_FLAG_OFF),
+        SetInteger(name = FLAG, hostValue = FLAG_ON),
+      ),
       // An integer written onto a float, carried across a reopen.
       listOf(Click(SET_RATIO_INTEGER), Reopen),
       // Host and document values of every type across reopens and a frame.
       listOf(
-        SetColor(ACCENT, HALF_ALPHA_RED_ARGB),
+        SetColor(name = ACCENT, hostValue = HALF_ALPHA_RED_ARGB),
         Click(SET_COUNT_INTEGER),
         Click(SET_LABEL_EMPTY),
         Reopen,
         Frame,
-        SetString(LABEL, EMOJI),
+        SetString(name = LABEL, hostValue = EMOJI),
         Reopen,
       ),
       // Refused natively and stored by Kotlin, a click, then the native last value again.
       listOf(
-        SetFloat(LEVEL, LEVEL_BEFORE_REFUSAL),
-        SetFloat(LEVEL, Float.NaN),
+        SetFloat(name = LEVEL, hostValue = LEVEL_BEFORE_REFUSAL),
+        SetFloat(name = LEVEL, hostValue = Float.NaN),
         Click(SET_USER_LEVEL),
-        SetFloat(LEVEL, LEVEL_BEFORE_REFUSAL),
+        SetFloat(name = LEVEL, hostValue = LEVEL_BEFORE_REFUSAL),
       ),
       // After the refusal, a value other than the native last one must land on both players.
       listOf(
-        SetFloat(LEVEL, LEVEL_BEFORE_REFUSAL),
-        SetFloat(LEVEL, Float.NaN),
+        SetFloat(name = LEVEL, hostValue = LEVEL_BEFORE_REFUSAL),
+        SetFloat(name = LEVEL, hostValue = Float.NaN),
         Click(SET_USER_LEVEL),
-        SetFloat(LEVEL, LEVEL_AFTER_REFUSAL),
+        SetFloat(name = LEVEL, hostValue = LEVEL_AFTER_REFUSAL),
       ),
       // The same for a string past the limit.
       listOf(
-        SetString(TITLE, READY),
-        SetString(TITLE, PAST_LIMIT),
+        SetString(name = TITLE, hostValue = READY),
+        SetString(name = TITLE, hostValue = PAST_LIMIT),
         Click(SET_USER_TITLE_FROM_DOCUMENT),
-        SetString(TITLE, READY),
+        SetString(name = TITLE, hostValue = READY),
       ),
       // Then that write again: no change on either controller, so the skip's difference stays.
       listOf(
-        SetString(TITLE, READY),
-        SetString(TITLE, PAST_LIMIT),
+        SetString(name = TITLE, hostValue = READY),
+        SetString(name = TITLE, hostValue = PAST_LIMIT),
         Click(SET_USER_TITLE_FROM_DOCUMENT),
-        SetString(TITLE, READY),
-        SetString(TITLE, READY),
+        SetString(name = TITLE, hostValue = READY),
+        SetString(name = TITLE, hostValue = READY),
       ),
       // A reopen after the refusal must carry the native value though the players already differ.
-      listOf(SetFloat(LEVEL, LEVEL_BEFORE_REFUSAL), SetFloat(LEVEL, Float.NaN), Reopen),
+      listOf(
+        SetFloat(name = LEVEL, hostValue = LEVEL_BEFORE_REFUSAL),
+        SetFloat(name = LEVEL, hostValue = Float.NaN),
+        Reopen,
+      ),
       // A decomposed string after the composed one is a change: the controllers compare code units.
       listOf(
-        SetString(TITLE, COMPOSED_E_ACUTE),
+        SetString(name = TITLE, hostValue = COMPOSED_E_ACUTE),
         Click(SET_USER_TITLE_FROM_DOCUMENT),
-        SetString(TITLE, DECOMPOSED_E_ACUTE),
+        SetString(name = TITLE, hostValue = DECOMPOSED_E_ACUTE),
       ),
       // A clear restores the document's value, and the same write after it is a change again.
-      listOf(SetInteger(COUNT, HOST_COUNT), Clear(COUNT), SetInteger(COUNT, HOST_COUNT)),
+      listOf(
+        SetInteger(name = COUNT, hostValue = HOST_COUNT),
+        Clear(COUNT),
+        SetInteger(name = COUNT, hostValue = HOST_COUNT),
+      ),
       // A clear of a name the host never wrote leaves the click's value: there is no override.
       listOf(Click(SET_USER_COUNT_INTEGER), Clear(COUNT)),
       // A clear after a natively refused write, then a reopen, which the seed merge carries.
-      listOf(SetFloat(LEVEL, Float.NaN), Clear(LEVEL), Reopen),
+      listOf(SetFloat(name = LEVEL, hostValue = Float.NaN), Clear(LEVEL), Reopen),
     )
-    .mapIndexed { index, ops -> DifferentialOpSequence(sequenceNumber = -(index + 1L), ops) }
+    .mapIndexed { index, ops -> DifferentialOpSequence(sequenceNumber = -(index + 1L), ops = ops) }
 
 /**
  * The names a host writes: declared ones (some also under `USER:`) and ones no variable answers to.

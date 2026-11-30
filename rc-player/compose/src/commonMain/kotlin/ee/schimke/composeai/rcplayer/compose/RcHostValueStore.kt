@@ -20,7 +20,7 @@ internal class RcHostValueStore(val valuesByDeclaredName: MutableMap<String, RcN
    */
   fun set(name: String, value: RcNamedValue): Boolean {
     if (value is RcNamedValue.FloatArrayValue && !RcFloatList.canHold(value.values)) return false
-    val declaredName = declaredTypes.acceptedHostName(name, value) ?: return false
+    val declaredName = declaredTypes.acceptedHostName(name = name, value = value) ?: return false
     valuesByDeclaredName[declaredName] = value
     return true
   }
@@ -38,23 +38,23 @@ internal class RcHostValueStore(val valuesByDeclaredName: MutableMap<String, RcN
    */
   fun attach(declaredTypes: Map<String, Int>) {
     this.declaredTypes = declaredTypes
-    // A copy, as the loop re-keys the map it walks.
-    for ((key, value) in valuesByDeclaredName.toMap()) {
-      when (val resolved = declaredTypes.acceptedHostName(key, value)) {
-        key -> Unit
-        null -> valuesByDeclaredName.remove(key)
-        else -> {
-          valuesByDeclaredName.remove(key)
-          valuesByDeclaredName[resolved] = value
+    // Built afresh in name order, as the native backend re-keys, so when two stored names reach one
+    // variable the later name wins on both. O(n log n) in stored values, once per attach.
+    val reKeyed = buildMap {
+      for ((key, value) in valuesByDeclaredName.entries.sortedBy { it.key }) { // lint-ok: cost
+        declaredTypes.acceptedHostName(name = key, value = value)?.let {
+          put(key = it, value = value)
         }
       }
     }
+    valuesByDeclaredName.clear()
+    valuesByDeclaredName.putAll(from = reKeyed)
   }
 }
 
 /** The declared name a host [name] addresses in these declared types; null when undeclared. */
 internal fun Map<String, Int>.declaredHostName(name: String): String? =
-  RcHostNames.declaredName(name, keys)
+  RcHostNames.declaredName(name = name, declaredNames = keys)
 
 /** The declared name a host write of [value] to [name] is stored under; null when it is refused. */
 internal fun Map<String, Int>.acceptedHostName(name: String, value: RcNamedValue): String? =

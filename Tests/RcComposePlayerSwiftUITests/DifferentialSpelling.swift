@@ -1,4 +1,4 @@
-import RcNativePlayerCore
+@_spi(RemoteComposeController) import RcNativePlayerCore
 
 /// How both suites spell an observed value; the Kotlin side's `DifferentialSpelling` must agree.
 enum DifferentialSpelling {

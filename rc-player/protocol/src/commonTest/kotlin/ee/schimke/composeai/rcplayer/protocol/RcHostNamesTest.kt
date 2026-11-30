@@ -9,26 +9,38 @@ class RcHostNamesTest {
   fun aNamespacedNameIsTakenAsWrittenEvenWhenItsUserFormIsDeclared() {
     val declared = setOf(RcHostNames.userName(SYSTEM_SCALE))
 
-    assertEquals(SYSTEM_SCALE, RcHostNames.resolve(SYSTEM_SCALE, declared))
+    assertEquals(
+      expected = SYSTEM_SCALE,
+      actual = RcHostNames.resolve(name = SYSTEM_SCALE, declaredNames = declared),
+    )
   }
 
   @Test
   fun aBareNameResolvesToItsUserDeclarationFirst() {
     val declared = setOf(COUNT, RcHostNames.userName(COUNT))
 
-    assertEquals(RcHostNames.userName(COUNT), RcHostNames.resolve(COUNT, declared))
+    assertEquals(
+      expected = RcHostNames.userName(COUNT),
+      actual = RcHostNames.resolve(name = COUNT, declaredNames = declared),
+    )
   }
 
   @Test
   fun aBareNameWithoutAUserDeclarationStaysBare() {
-    assertEquals(COUNT, RcHostNames.resolve(COUNT, setOf(COUNT)))
-    assertEquals(COUNT, RcHostNames.resolve(COUNT, emptySet()))
+    assertEquals(
+      expected = COUNT,
+      actual = RcHostNames.resolve(name = COUNT, declaredNames = setOf(COUNT)),
+    )
+    assertEquals(
+      expected = COUNT,
+      actual = RcHostNames.resolve(name = COUNT, declaredNames = emptySet()),
+    )
   }
 
   @Test
   fun qualifiedPutsOnlyABareNameInTheUserNamespace() {
-    assertEquals(USER_COUNT, RcHostNames.qualified(COUNT))
-    assertEquals(SYSTEM_SCALE, RcHostNames.qualified(SYSTEM_SCALE))
+    assertEquals(expected = USER_COUNT, actual = RcHostNames.qualified(COUNT))
+    assertEquals(expected = SYSTEM_SCALE, actual = RcHostNames.qualified(SYSTEM_SCALE))
   }
 
   private companion object {

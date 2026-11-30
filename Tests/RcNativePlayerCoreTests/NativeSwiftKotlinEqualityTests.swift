@@ -1,7 +1,7 @@
 import Foundation
 import Testing
 
-@testable import RcNativePlayerCore
+@_spi(RemoteComposeController) @testable import RcNativePlayerCore
 
 /// One text in two Unicode forms: equal by canonical equivalence (Swift's `==`), different by code
 /// units (Kotlin's `String.equals`). The UIKit and overlay suites read the same pair from
@@ -26,14 +26,16 @@ enum UnicodeForms {
     #expect(!Equality.sameCodeUnits("ab", "ac"))
   }
 
-  @Test func bridgedTextComparesByCodeUnitsToo() {
-    let bridgedComposed = NSString(string: UnicodeForms.composedEAcute) as String
-    let bridgedDecomposed = NSString(string: UnicodeForms.decomposedEAcute) as String
+  #if canImport(ObjectiveC)
+    @Test func bridgedTextComparesByCodeUnitsToo() {
+      let bridgedComposed = NSString(string: UnicodeForms.composedEAcute) as String
+      let bridgedDecomposed = NSString(string: UnicodeForms.decomposedEAcute) as String
 
-    #expect(!Equality.sameCodeUnits(bridgedComposed, UnicodeForms.decomposedEAcute))
-    #expect(!Equality.sameCodeUnits(bridgedComposed, bridgedDecomposed))
-    #expect(Equality.sameCodeUnits(bridgedDecomposed, UnicodeForms.decomposedEAcute))
-  }
+      #expect(!Equality.sameCodeUnits(bridgedComposed, UnicodeForms.decomposedEAcute))
+      #expect(!Equality.sameCodeUnits(bridgedComposed, bridgedDecomposed))
+      #expect(Equality.sameCodeUnits(bridgedDecomposed, UnicodeForms.decomposedEAcute))
+    }
+  #endif
 
   @Test func absentTextEqualsOnlyAbsentText() {
     #expect(Equality.sameCodeUnits(nil as String?, nil))

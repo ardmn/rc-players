@@ -13,17 +13,17 @@ import kotlin.test.assertTrue
 class RcHostValueStoreTest {
   @Test
   fun aBareNameResolvesToItsUserDeclaration() {
-    assertEquals(USER_COUNT, DECLARED_TYPES.declaredHostName(COUNT))
+    assertEquals(expected = USER_COUNT, actual = DECLARED_TYPES.declaredHostName(COUNT))
   }
 
   @Test
   fun aBareNameDeclaredBareStaysBare() {
-    assertEquals(TITLE, DECLARED_TYPES.declaredHostName(TITLE))
+    assertEquals(expected = TITLE, actual = DECLARED_TYPES.declaredHostName(TITLE))
   }
 
   @Test
   fun aNamespacedNameIsTakenAsWritten() {
-    assertEquals(SYSTEM_SCALE, DECLARED_TYPES.declaredHostName(SYSTEM_SCALE))
+    assertEquals(expected = SYSTEM_SCALE, actual = DECLARED_TYPES.declaredHostName(SYSTEM_SCALE))
   }
 
   @Test
@@ -40,8 +40,11 @@ class RcHostValueStoreTest {
   fun aWriteIsStoredUnderTheResolvedNameOnlyWhenItFitsTheType() {
     val integer = RcNamedValue.Integer(1)
 
-    assertEquals(USER_COUNT, DECLARED_TYPES.acceptedHostName(COUNT, integer))
-    assertNull(DECLARED_TYPES.acceptedHostName(TITLE, integer))
+    assertEquals(
+      expected = USER_COUNT,
+      actual = DECLARED_TYPES.acceptedHostName(name = COUNT, value = integer),
+    )
+    assertNull(DECLARED_TYPES.acceptedHostName(name = TITLE, value = integer))
   }
 
   // Ported from
@@ -51,11 +54,11 @@ class RcHostValueStoreTest {
   fun attachDropsAStoredValueTheNewDocumentDeclaresWithAnotherType() {
     val store = RcHostValueStore(mutableMapOf())
     store.attach(mapOf(COUNT to RcNamedVariable.INT_TYPE))
-    store.set(COUNT, RcNamedValue.Integer(1))
+    store.set(name = COUNT, value = RcNamedValue.Integer(1))
 
     store.attach(mapOf(COUNT to RcNamedVariable.INT_TYPE, USER_COUNT to RcNamedVariable.FLOAT_TYPE))
 
-    assertEquals(emptySet<String>(), store.valuesByDeclaredName.keys)
+    assertEquals(expected = emptySet<String>(), actual = store.valuesByDeclaredName.keys)
   }
 
   // Ported from the same test: a value is carried under the name the new document resolves.
@@ -63,13 +66,33 @@ class RcHostValueStoreTest {
   fun attachReKeysAStoredValueUnderTheNewDocumentsResolvedName() {
     val store = RcHostValueStore(mutableMapOf())
     store.attach(mapOf(COUNT to RcNamedVariable.INT_TYPE))
-    store.set(COUNT, RcNamedValue.Integer(2))
+    store.set(name = COUNT, value = RcNamedValue.Integer(2))
 
     store.attach(mapOf(USER_COUNT to RcNamedVariable.INT_TYPE))
 
     assertEquals(
-      mapOf<String, RcNamedValue>(USER_COUNT to RcNamedValue.Integer(2)),
-      store.valuesByDeclaredName,
+      expected = mapOf<String, RcNamedValue>(USER_COUNT to RcNamedValue.Integer(2)),
+      actual = store.valuesByDeclaredName,
+    )
+  }
+
+  // The native backend's attach, which re-keys in name order: the later name's value wins.
+  @Test
+  fun attachKeepsTheLaterNamesValueWhenTwoStoredNamesReachOneVariable() {
+    val store =
+      RcHostValueStore(
+        valuesByDeclaredName =
+          mutableMapOf(
+            COUNT to RcNamedValue.Integer(value = 1),
+            USER_COUNT to RcNamedValue.Text(value = TITLE),
+          ),
+      )
+
+    store.attach(declaredTypes = mapOf(USER_COUNT to RcNamedVariable.INT_TYPE))
+
+    assertEquals(
+      expected = mapOf<String, RcNamedValue>(USER_COUNT to RcNamedValue.Integer(value = 1)),
+      actual = store.valuesByDeclaredName,
     )
   }
 
@@ -79,8 +102,10 @@ class RcHostValueStoreTest {
     val store = RcHostValueStore(mutableMapOf())
     store.attach(mapOf(SAMPLES to RcNamedVariable.FLOAT_ARRAY_TYPE))
 
-    assertFalse(store.set(SAMPLES, RcNamedValue.FloatArrayValue(listOf(1f, Float.NaN))))
-    assertTrue(store.set(SAMPLES, RcNamedValue.FloatArrayValue(listOf(1f, 2f))))
+    assertFalse(
+      store.set(name = SAMPLES, value = RcNamedValue.FloatArrayValue(listOf(1f, Float.NaN))),
+    )
+    assertTrue(store.set(name = SAMPLES, value = RcNamedValue.FloatArrayValue(listOf(1f, 2f))))
   }
 
   private companion object {

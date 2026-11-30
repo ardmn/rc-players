@@ -334,7 +334,7 @@ import Testing
 
   /// A host's integer write carries no float view; only a restore does (`restoreNamedValue`).
   @Test func aHostIntegerWriteWithAFloatViewIsRefused() throws {
-    let countID = 51
+    let countID = 51  // Any id: the document declares nothing else.
     let declaredName = "USER:count"
     let document = Writer()
     document.header(width: 100, height: 100)

@@ -125,12 +125,12 @@ final class NativeDifferentialPlayer {
     let writeNumber = (hostWriteCounts[key] ?? 0) + 1
     hostWriteCounts[key] = writeNumber
     let coreValue = written?.nativeValue.coreValue
-    let taken: Bool
-    if let coreValue {
-      taken = session.setNamedValue(coreValue, for: name)
-    } else {
-      taken = session.clearNamedValue(name)
-    }
+    let taken =
+      if let coreValue {
+        session.setNamedValue(coreValue, for: name)
+      } else {
+        session.clearNamedValue(name)
+      }
     if taken {
       takenHostWrites[key] = NativeHostValue(writtenValue: coreValue, writeNumber: writeNumber)
     } else {
@@ -145,16 +145,13 @@ final class NativeDifferentialPlayer {
   }
 
   /// The native player's reopen: the old session's written values, merged with the controller's
-  /// seed (`namedValueSeed`) by the player's own `NativeCarriedValues.seeded(with:)`, restored into
+  /// seed (`namedValueSeed`) by the player's own `seedWrites` and `seeded(with:)`, restored into
   /// a new session over the same document. A refused restore fails the replay.
   private func reopen() throws {
     let declarations = session.namedVariableDeclarations
-    let seed = controller.backend.seedValues(for: ObjectIdentifier(self)).map { entry in
-      let name = NativeHostNameKey.key(entry.name, by: declarations)
-      let seedWrite = NativeHostValue(
-        writtenValue: entry.value?.coreValue, writeNumber: hostWriteCounts[name] ?? 0)
-      return (name: name, seedWrite: seedWrite)
-    }
+    let seed = NativeHostValue.seedWrites(
+      controller.backend.seedValues(for: ObjectIdentifier(self)), by: declarations,
+      hostWriteCounts: hostWriteCounts)
     let writtenValues = session.writtenNamedValues().map {
       NativeStartingValue(name: $0.name, namedValue: $0.value)
     }

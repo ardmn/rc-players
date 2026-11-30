@@ -16,13 +16,18 @@ class RcNamedValueDifferentialTest {
   fun theCommittedFixtureIsWhatTheKotlinPlayerProduces() {
     val fixtureFile = fixtureFileFromGradle()
     val generated = generatedFixture()
-    if (requiredProperty(UPDATE_PROPERTY).toBooleanStrict()) rewrite(fixtureFile, generated)
+    if (requiredProperty(UPDATE_PROPERTY).toBooleanStrict()) {
+      rewrite(fixtureFile = fixtureFile, generated = generated)
+    }
 
     assertTrue(
-      fixtureFile.isFile,
-      "$fixtureFile is missing; regenerate it as this class's KDoc says",
+      actual = fixtureFile.isFile,
+      message = "$fixtureFile is missing; regenerate it as this class's KDoc says",
     )
-    assertSameLines(committed = fixtureFile.readText().replace("\r\n", "\n"), generated = generated)
+    assertSameLines(
+      committed = fixtureFile.readText().replace(oldValue = "\r\n", newValue = "\n"),
+      generated = generated,
+    )
   }
 
   @Test
@@ -30,36 +35,46 @@ class RcNamedValueDifferentialTest {
     val everyHostCall = DifferentialHostNames.ALL_WRITES + DifferentialStepKind.CLEAR
     val everyWrite =
       DifferentialHostNames.WRITES_BY_NAME.map { it.first }
-        .flatMap { name -> everyHostCall.map { DifferentialReach.Write(name, it) } }
+        .flatMap { name -> everyHostCall.map { DifferentialReach.Write(name = name, kind = it) } }
 
-    val reached = SEEDED_SEQUENCES.flatMap { DifferentialReach.of(it.ops, variableIndexOf) }
+    val reached = SEEDED_SEQUENCES.flatMap {
+      DifferentialReach.of(ops = it.ops, variableIndexOf = variableIndexOf)
+    }
 
-    assertEquals(everyWrite.toSet(), reached.filterIsInstance<DifferentialReach.Write>().toSet())
+    assertEquals(
+      expected = everyWrite.toSet(),
+      actual = reached.filterIsInstance<DifferentialReach.Write>().toSet(),
+    )
   }
 
   @Test
   fun theSeededSequencesClickEveryComponent() {
     val everyClick = DifferentialDocument.CLICKS.keys.map { DifferentialReach.Clicked(it) }
 
-    val reached = SEEDED_SEQUENCES.flatMap { DifferentialReach.of(it.ops, variableIndexOf) }
+    val reached = SEEDED_SEQUENCES.flatMap {
+      DifferentialReach.of(ops = it.ops, variableIndexOf = variableIndexOf)
+    }
 
-    assertEquals(everyClick.toSet(), reached.filterIsInstance<DifferentialReach.Clicked>().toSet())
+    assertEquals(
+      expected = everyClick.toSet(),
+      actual = reached.filterIsInstance<DifferentialReach.Clicked>().toSet(),
+    )
   }
 
   @Test
   fun theSeededSequencesContainEveryKindOfStep() {
     val kinds = SEEDED_SEQUENCES.flatMap { it.ops }.map { it.kind }.toSet()
 
-    assertEquals(DifferentialStepKind.entries.toSet(), kinds)
+    assertEquals(expected = DifferentialStepKind.entries.toSet(), actual = kinds)
   }
 
   /** The fixture file Gradle passes, checked to be the one the Swift suite reads. */
   private fun fixtureFileFromGradle(): File {
     val fixtureFile = File(requiredProperty(FIXTURE_PROPERTY))
     assertEquals(
-      FIXTURE_PATH,
-      fixtureFile.invariantSeparatorsPath.takeLast(FIXTURE_PATH.length),
-      "Gradle passes a different fixture than the Swift suite reads",
+      expected = FIXTURE_PATH,
+      actual = fixtureFile.invariantSeparatorsPath.takeLast(FIXTURE_PATH.length),
+      message = "Gradle passes a different fixture than the Swift suite reads",
     )
     return fixtureFile
   }
@@ -70,7 +85,10 @@ class RcNamedValueDifferentialTest {
   }
 
   private fun generatedFixture(): String =
-    DifferentialFixtureWriter.write(DOCUMENT, DIRECTED_SEQUENCES + SEEDED_SEQUENCES)
+    DifferentialFixtureWriter.write(
+      document = DOCUMENT,
+      sequences = DIRECTED_SEQUENCES + SEEDED_SEQUENCES,
+    )
 
   /** Fails with the first line that differs, so a stale fixture names the step that changed. */
   private fun assertSameLines(committed: String, generated: String) {
@@ -114,6 +132,9 @@ class RcNamedValueDifferentialTest {
 
     /** Selected once for every test from [DifferentialGenerator.candidates]. */
     val SEEDED_SEQUENCES =
-      DifferentialGenerator.keepNewCoverage(DifferentialGenerator.candidates(), variableIndexOf)
+      DifferentialGenerator.keepNewCoverage(
+        candidates = DifferentialGenerator.candidates(),
+        variableIndexOf = variableIndexOf,
+      )
   }
 }

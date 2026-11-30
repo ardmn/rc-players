@@ -87,7 +87,7 @@ public class RcComposePlayerController {
     // Counted before it is copied: a host's array can be far larger than a float list holds. The
     // store checks the copy against `RcFloatList.canHold`.
     if (values.size > RcFloatList.MAX_VALUES) return false
-    return set(name, RcNamedValue.FloatArrayValue(values.toList()))
+    return set(name = name, value = RcNamedValue.FloatArrayValue(values.toList()))
   }
 
   /**
@@ -102,7 +102,8 @@ public class RcComposePlayerController {
     store.attach(capabilities.namedValues)
   }
 
-  private fun set(name: String, value: RcNamedValue): Boolean = store.set(name, value)
+  private fun set(name: String, value: RcNamedValue): Boolean =
+    store.set(name = name, value = value)
 }
 
 private var didWarnAboutHighRefreshRatePlist = false

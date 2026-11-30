@@ -25,16 +25,10 @@ public object RcHostNames {
    * The declared name a host's [name] addresses: a name with a namespace as written, otherwise
    * `USER:name` when [declaredNames] has it, then [name]. The result may still be undeclared.
    */
-  public fun resolve(name: String, declaredNames: Set<String>): String {
-    val userName = userName(name)
-    return when {
-      isNamespaced(name) -> name
-      userName in declaredNames -> userName
-      else -> name
-    }
-  }
+  public fun resolve(name: String, declaredNames: Set<String>): String =
+    if (isNamespaced(name)) name else userName(name).takeIf { it in declaredNames } ?: name
 
   /** [resolve]'s answer when [declaredNames] declares it; null otherwise. */
   public fun declaredName(name: String, declaredNames: Set<String>): String? =
-    resolve(name, declaredNames).takeIf { it in declaredNames }
+    resolve(name = name, declaredNames = declaredNames).takeIf { it in declaredNames }
 }

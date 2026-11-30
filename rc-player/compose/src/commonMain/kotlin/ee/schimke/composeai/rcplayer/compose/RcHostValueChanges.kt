@@ -12,5 +12,7 @@ internal fun RcPlayerState.applyHostValueChanges(
   current: Map<String, RcNamedValue>,
 ) {
   (applied.keys - current.keys).forEach(::clearNamedValue)
-  current.forEach { (name, value) -> if (applied[name] != value) setNamedValue(name, value) }
+  current.forEach { (name, value) ->
+    if (applied[name] != value) setNamedValue(hostName = name, value = value)
+  }
 }

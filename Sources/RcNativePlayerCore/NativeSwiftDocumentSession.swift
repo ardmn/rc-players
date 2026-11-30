@@ -1043,6 +1043,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     defer { stateLock.unlock() }
     if case .integer(_, .some) = value { return false }
     guard let variable = namedVariable(for: name) else { return false }
+
     return write(value, to: variable)
   }
 
