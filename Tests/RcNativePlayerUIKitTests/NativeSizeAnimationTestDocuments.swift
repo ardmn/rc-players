@@ -1,7 +1,11 @@
+import CoreGraphics
 import Foundation
 import RcNativePlayerTestDocuments
 
 @testable import RcNativePlayerCore
+
+/// A host size other than `sizeAnimationDocumentSize` in both dimensions, for resizes and captures.
+let sizeAnimationResizedViewport = CGSize(width: 200, height: 150)
 
 /// Documents the size-animation host tests build beyond the AndroidX oracle fixtures, all
 /// `sizeAnimationDocumentSize` large.

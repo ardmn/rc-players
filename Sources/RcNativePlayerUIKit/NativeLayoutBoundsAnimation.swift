@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import QuartzCore
 
 #if canImport(UIKit)
   import UIKit
@@ -16,15 +17,22 @@ import Foundation
 @MainActor
 final class NativeLayoutAnimations {
   private var animator = NativeSwiftBoundsAnimator()
+  private var motionClock = NativeLayoutMotionClock()
   /// The host size and density the root was last laid out in.
   private var hostLayout: (rootSize: CGSize, densityScale: CGFloat)?
 
   /// Reads Reduce Motion: the system setting unless a test supplies another.
   private let reducesMotion: @MainActor () -> Bool
+  /// Monotonic seconds that always move, unlike a host or test clock: the system's unless a test
+  /// supplies another.
+  private let systemSeconds: @MainActor () -> TimeInterval
 
-  init(reducesMotion: @escaping @MainActor () -> Bool = NativeLayoutAnimations.systemReducesMotion)
-  {
+  init(
+    reducesMotion: @escaping @MainActor () -> Bool = NativeLayoutAnimations.systemReducesMotion,
+    systemSeconds: @escaping @MainActor () -> TimeInterval = CACurrentMediaTime
+  ) {
     self.reducesMotion = reducesMotion
+    self.systemSeconds = systemSeconds
   }
 
   /// Told whether a later frame is needed, each time that changes; set by `start`.
@@ -69,7 +77,9 @@ final class NativeLayoutAnimations {
   /// frame does not start another. Unless `framesFollow`, the frame shows its layout at once: no
   /// later frame would finish an animation.
   func beginFrame(at timeSeconds: TimeInterval, framesFollow: Bool = true) {
-    updatingDemand { $0.beginFrame(at: timeSeconds) }
+    let motionSeconds = motionClock.motionSeconds(
+      documentSeconds: timeSeconds, systemSeconds: systemSeconds())
+    updatingDemand { $0.beginFrame(at: motionSeconds) }
     if !framesFollow { hostChangedLayout() }
   }
 
@@ -184,6 +194,34 @@ final class NativeLayoutAnimations {
     }
   }
 #endif
+
+/// The time size animations run on: the document's, plus the system time that passed while the
+/// document's clock stood still (frozen, or not a number). AndroidX times them on the system clock
+/// (RemoteComposeView.java:1351), so a host clock that stops never holds a motion forever.
+struct NativeLayoutMotionClock {
+  private var lastDocumentSeconds: TimeInterval?
+  private var lastSystemSeconds: TimeInterval?
+  /// System seconds counted while the document's clock stood still.
+  private var stillSeconds: TimeInterval = 0
+
+  /// The motion time of a frame at `documentSeconds`, read at `systemSeconds`.
+  mutating func motionSeconds(documentSeconds: TimeInterval, systemSeconds: TimeInterval)
+    -> TimeInterval
+  {
+    let documentClockMoved =
+      documentSeconds.isFinite && documentSeconds != lastDocumentSeconds
+    if !documentClockMoved, let lastSystemSeconds {
+      stillSeconds += max(systemSeconds - lastSystemSeconds, 0)
+    }
+    if documentSeconds.isFinite { lastDocumentSeconds = documentSeconds }
+    lastSystemSeconds = systemSeconds
+    guard let lastDocumentSeconds else {
+      // No finite document time yet: only the system time that passed can start a motion.
+      return stillSeconds > 0 ? stillSeconds : documentSeconds
+    }
+    return lastDocumentSeconds + stillSeconds
+  }
+}
 
 /// A host view that its container places through the document's bounds animations.
 @MainActor

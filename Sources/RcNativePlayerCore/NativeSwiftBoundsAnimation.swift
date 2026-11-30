@@ -115,16 +115,18 @@ import Foundation
       return shown
     }
 
-    /// A new motion to `target` from the bounds this one shows at `timeSeconds`, so the component
-    /// never jumps: CL 4474075's fix of AndroidX bug D42, which kept the old start time.
-    /// `startSeconds` is the new start: nil on a frame with no finite time.
+    /// A new motion to `target` from the bounds shown now, so the component never jumps: CL
+    /// 4474075's fix of AndroidX bug D42, which kept the old start time. `shownBounds` is what the
+    /// last frame showed, the origin when the clock went back before this motion's start.
     func restarted(
       towards target: NativeSwiftComponentBounds, at timeSeconds: TimeInterval,
-      startingAt startSeconds: TimeInterval?, spec newSpec: NativeSwiftAnimationSpec?
+      shownBounds: NativeSwiftComponentBounds, startingAt startSeconds: TimeInterval?,
+      spec newSpec: NativeSwiftAnimationSpec?
     ) -> Motion {
-      Motion(
-        origin: bounds(at: timeSeconds), target: target, startSeconds: startSeconds,
-        spec: newSpec ?? .default)
+      let clockWentBack = self.startSeconds.map { timeSeconds < $0 } ?? false
+      return Motion(
+        origin: clockWentBack ? shownBounds : bounds(at: timeSeconds), target: target,
+        startSeconds: startSeconds, spec: newSpec ?? .default)
     }
 
     private static let millisecondsPerSecond: TimeInterval = 1_000
@@ -162,6 +164,9 @@ import Foundation
   }
 
   private var states: [Int: ComponentState] = [:]
+  /// How many components the current frame laid out or hid: while `states` holds no more, no
+  /// track is stale and none is dropped.
+  private var componentsInCurrentFrame = 0
   /// The frame being laid out, counted by `beginFrame(at:)`.
   private var frameNumber: UInt64 = 0
   /// The current frame's document time; the last finite one when a host passed another.
@@ -192,7 +197,8 @@ import Foundation
 
   public init() {}
 
-  /// Starts the next frame, resolved at document time `timeSeconds`.
+  /// Starts the next frame, resolved at document time `timeSeconds`. Every container placed on a
+  /// frame is laid out again on the next one: a component missing from a frame counts as hidden.
   public mutating func beginFrame(at timeSeconds: TimeInterval) {
     frameTimeIsFinite = timeSeconds.isFinite
     if frameTimeIsFinite { frameTimeSeconds = timeSeconds }
@@ -205,10 +211,14 @@ import Foundation
     hasLandedCurrentFrame = false
     sharedComponentIDs.removeAll(keepingCapacity: true)
     // A component the last frame did not lay out (removed, or under a hidden ancestor) no longer
-    // asks for frames.
+    // asks for frames, and its track is dropped once it is no longer read.
     if movingComponentFrames.values.contains(where: { $0 != previousFrame }) {
       movingComponentFrames = movingComponentFrames.filter { $0.value == previousFrame }
     }
+    if states.count > componentsInCurrentFrame {
+      states = states.filter { $0.value.current.frameNumber == previousFrame }
+    }
+    componentsInCurrentFrame = 0
   }
 
   /// Shows every component laid out from now until the next frame at its laid-out bounds, without
@@ -242,6 +252,7 @@ import Foundation
       return
     }
 
+    componentsInCurrentFrame += 1
     var hidden = state.current.track
     hidden.isHidden = true
     hidden.motion = nil
@@ -262,7 +273,7 @@ import Foundation
 
   /// The bounds to show for `component` in the current frame. `owner` identifies the host view
   /// that shows it (two views with one id cannot be animated apart); laying the same frame out
-  /// again recomputes from the state before the frame. One dictionary lookup on the usual path.
+  /// again recomputes from the state before the frame.
   public mutating func layOut(
     _ component: NativeSwiftLaidOutComponent, placedBy owner: ObjectIdentifier,
     inContainerShownAtOnce containerShownAtOnce: Bool = false
@@ -294,11 +305,15 @@ import Foundation
       return component.bounds
     }
     guard let stateIndex else {
+      componentsInCurrentFrame += 1
       if !movingComponentFrames.isEmpty { movingComponentFrames[componentID] = nil }
       states[componentID] = ComponentState(
         current: LaidOutTrack(track: Track(settledAt: component), frameNumber: frameNumber),
         beforeFrame: nil, owner: owner, isShownAtOnce: true)
       return component.bounds
+    }
+    if states.values[stateIndex].current.frameNumber != frameNumber {
+      componentsInCurrentFrame += 1
     }
     let wasMoving = states.values[stateIndex].current.track.isMoving
     let track = states.values[stateIndex].layOut(
@@ -353,8 +368,8 @@ import Foundation
       break
     case .some(let running) where mayAnimate:
       motion = running.restarted(
-        towards: laidOut, at: timeSeconds, startingAt: motionStartSeconds,
-        spec: component.animationSpec)
+        towards: laidOut, at: timeSeconds, shownBounds: track.shownBounds,
+        startingAt: motionStartSeconds, spec: component.animationSpec)
     case .none where mayAnimate && laidOut != track.shownBounds:
       motion = Motion(
         origin: track.shownBounds, target: laidOut, startSeconds: motionStartSeconds,

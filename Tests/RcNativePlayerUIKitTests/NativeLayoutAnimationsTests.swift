@@ -64,6 +64,46 @@ import Testing
     #expect(!tree.layoutAnimations.needsNextFrame)
   }
 
+  /// A host clock that stops (frozen, or not a number) does not hold a motion: it runs on the
+  /// system clock meanwhile, as AndroidX times motions (RemoteComposeView.java:1351).
+  @Test(arguments: [0, TimeInterval.nan])
+  func aMotionUnderAStoppedHostClockEndsOnTheSystemClock(stoppedSeconds: TimeInterval) {
+    let tree = FillingChildTree()
+    tree.layOut(at: 0)
+    tree.container.layoutNode.widthValue = Self.wideWidth
+    tree.layOut(at: stoppedSeconds)
+
+    tree.systemSeconds = Self.defaultMotionSeconds / 2
+    tree.layOut(at: stoppedSeconds)
+    let midMotionWidth = tree.container.frame.width
+    tree.systemSeconds = Self.defaultMotionSeconds
+    tree.layOut(at: stoppedSeconds)
+
+    #expect(midMotionWidth > Self.narrowWidth && midMotionWidth < Self.wideWidth)
+    #expect(tree.container.frame.width == Self.wideWidth)
+    #expect(!tree.layoutAnimations.needsNextFrame)
+  }
+
+  /// While the document's clock moves, it alone times motions: the system time between frames is
+  /// not counted twice.
+  @Test func aMovingDocumentClockAloneTimesMotions() {
+    var clock = NativeLayoutMotionClock()
+    let documentStepSeconds = Self.defaultMotionSeconds / 2
+    let systemStepSeconds = Self.defaultMotionSeconds
+
+    let first = clock.motionSeconds(documentSeconds: 0, systemSeconds: 0)
+    let second = clock.motionSeconds(
+      documentSeconds: documentStepSeconds, systemSeconds: systemStepSeconds)
+
+    #expect(first == 0)
+    #expect(second == documentStepSeconds)
+  }
+
+  /// The default spec's motion duration (`AnimationSpec.java`), in seconds.
+  private static let defaultMotionSeconds =
+    TimeInterval(NativeSwiftAnimationSpec.default.motionDuration) / millisecondsPerSecond
+  private static let millisecondsPerSecond: TimeInterval = 1_000
+
   /// The width oracle's clock: frames 100 ms apart over the default spec and past it.
   private static func oracleClockSeconds() throws -> [TimeInterval] {
     try NativeSizeAnimationOracle.load(sizeAnimationWidthOracle).documentClockSeconds
@@ -72,7 +112,11 @@ import Testing
   /// A root (a box here) holding a fixed-height box whose child fills it, directly or through a
   /// structural content wrapper.
   @MainActor private final class FillingChildTree {
-    let layoutAnimations = NativeLayoutAnimations()
+    /// The system clock's seconds, which tests move by hand.
+    var systemSeconds: TimeInterval = 0
+    lazy var layoutAnimations = NativeLayoutAnimations(systemSeconds: { [unowned self] in
+      self.systemSeconds
+    })
     let child: NativeSizeAnimationLayoutItem
     let container: NativeSizeAnimationLayoutItem
     let root: NativeSizeAnimationLayoutItem
