@@ -301,7 +301,7 @@ private constructor(
    * write equal to that value leaves it driven. Any other id (a placeholder) is pinned, as on
    * Swift.
    */
-  private val computedFloats = RcIdSet()
+  private val computedFloatIds = RcIdSet()
   private val overriddenIntegers = mutableSetOf<Int>()
   private val floatExpressions: Map<Int, RcFloatExpression> =
     seed?.floatExpressions
@@ -1148,7 +1148,7 @@ private constructor(
           // A copy, so `storeFloat`: it claims no system id, unlike `updateFloat`.
           RcIdMap.TYPE_FLOAT ->
             if (operation.outId !in overriddenFloats) {
-              computedFloats.add(operation.outId)
+              computedFloatIds.add(operation.outId)
               storeFloat(operation.outId, requireNotNull(floats[entry.id.also(::noteValueRead)]))
               expressionReservedReads[entry.id]?.let {
                 expressionReservedReads[operation.outId] = it
@@ -2243,7 +2243,7 @@ private constructor(
       val heldBits = floats[binding.valueId]?.toRawBits()
       if (binding.valueId !in overriddenFloats && heldBits != value.toRawBits()) {
         storeFloat(binding.valueId, value)
-        computedFloats.add(binding.valueId)
+        computedFloatIds.add(binding.valueId)
         if (changedCount == changedIds.size) changedIds = changedIds.copyOf(changedCount * 2)
         changedIds[changedCount++] = binding.valueId
         changed = true
@@ -2297,8 +2297,8 @@ private constructor(
     // Only a value the document computed, or the clock loaded, can be "equal": a placeholder (an
     // id no frame has computed yet) is pinned, as Swift pins an id it holds no value for.
     val drivenValue =
-      if (id in computedFloats || id in RcSystemVariables.ALL) floats.peek(id) else null
-    if (drivenValue != null && value == drivenValue) return
+      if (id in computedFloatIds || id in RcSystemVariables.ALL) floats.peek(id) else null
+    if (value == drivenValue) return
 
     overriddenFloats += id
     // The host's value reads no clock, so readers of the id stop redrawing with it.
@@ -2313,7 +2313,7 @@ private constructor(
   public fun updateFloat(id: Int, value: Float) {
     if (id in overriddenFloats) return
 
-    computedFloats.add(id)
+    computedFloatIds.add(id)
     setFloat(id, value)
   }
 
@@ -2395,12 +2395,12 @@ private constructor(
         if (variable.type == RcNamedVariable.FLOAT_TYPE) clearFloatOverride(variable.id)
         // A named system variable: the value to go back to is the clock's, which the next frame
         // loads once the host's claim is gone. Writing a remembered value back would re-claim it.
-        val recorded = documentNamedValues[name]
+        val documentValue = documentNamedValues[name]
         when {
           variable.id in RcSystemVariables.ALL && variable.id !in documentClaimedSystemIds ->
             claimedSystemIds.remove(variable.id)
-          recorded is RcNamedValue.FloatValue -> setFloat(variable.id, recorded.value)
-          recorded != null -> setNamedValue(name, recorded)
+          documentValue is RcNamedValue.FloatValue -> setFloat(variable.id, documentValue.value)
+          documentValue != null -> setNamedValue(name, documentValue)
         }
       }
       else -> documentNamedValues[name]?.let { setNamedValue(name, it) }

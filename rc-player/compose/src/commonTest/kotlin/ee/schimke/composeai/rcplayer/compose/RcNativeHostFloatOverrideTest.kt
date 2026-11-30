@@ -29,7 +29,7 @@ class RcNativeHostFloatOverrideTest {
   fun aRefusedWriteToAnExpressionsIdLeavesTheExpressionDrivingIt() {
     val session = RcNativeSnapshotSession(RcDocumentCodec.encode(document()))
 
-    assertFailsWith<IllegalArgumentException> { session.setFloat(SHOWN_NAME, MISSING_BITMAP) }
+    assertFailsWith<IllegalArgumentException> { session.setFloat(SHOWN_NAME, MISSING_BITMAP_ID) }
     val update = session.setFloat(CHOSEN_NAME, SECOND_BITMAP_ID.toFloat())
 
     assertEquals(listOf(SECOND_BITMAP_ID), update.snapshot.root.drawnImageIds())
@@ -40,7 +40,7 @@ class RcNativeHostFloatOverrideTest {
     val session = RcNativeSnapshotSession(RcDocumentCodec.encode(document()))
     session.setFloat(SHOWN_NAME, SECOND_BITMAP_ID.toFloat())
 
-    assertFailsWith<IllegalArgumentException> { session.setFloat(SHOWN_NAME, MISSING_BITMAP) }
+    assertFailsWith<IllegalArgumentException> { session.setFloat(SHOWN_NAME, MISSING_BITMAP_ID) }
     val update = session.setFloat(CHOSEN_NAME, FIRST_BITMAP_ID.toFloat())
 
     assertEquals(listOf(SECOND_BITMAP_ID), update.snapshot.root.drawnImageIds())
@@ -98,8 +98,8 @@ class RcNativeHostFloatOverrideTest {
   private fun bitmap(id: Int) =
     RcBitmapData(
       imageId = id,
-      width = 1,
-      height = 1,
+      width = PIXEL_SIDE,
+      height = PIXEL_SIDE,
       type = RcBitmapData.TYPE_RAW8888,
       encoding = RcBitmapData.ENCODING_INLINE,
       data = OPAQUE_RED_PIXEL,
@@ -111,12 +111,13 @@ class RcNativeHostFloatOverrideTest {
     const val DOCUMENT_HEIGHT = 40
     val HEADER =
       RcHeader(
-        RcVersion(1, 0, 0),
+        RcVersion(major = 1, minor = 0, patch = 0),
         legacyWidth = DOCUMENT_WIDTH,
         legacyHeight = DOCUMENT_HEIGHT,
         modern = false,
       )
     val END = RcNoArg(RcOpcodes.CONTAINER_END)
+
     /** The root layout's component id, negative as AndroidX's generated ids are. */
     const val ROOT_COMPONENT_ID = -2
 
@@ -134,10 +135,13 @@ class RcNativeHostFloatOverrideTest {
     const val SECOND_BITMAP_ID = FIRST_DOCUMENT_ID + 3
 
     /** An id no bitmap has, so drawing it is refused ("Missing bitmap"). */
-    const val MISSING_BITMAP = (FIRST_DOCUMENT_ID + 4).toFloat()
+    const val MISSING_BITMAP_ID = (FIRST_DOCUMENT_ID + 4).toFloat()
 
     /** A side that fits the document. */
     const val SIDE = 20f
+
+    /** A bitmap of one pixel, [OPAQUE_RED_PIXEL]. */
+    const val PIXEL_SIDE = 1
 
     /** One RGBA8888 pixel: red, opaque. */
     val OPAQUE_RED_PIXEL = byteArrayOf(-1, 0, 0, -1)

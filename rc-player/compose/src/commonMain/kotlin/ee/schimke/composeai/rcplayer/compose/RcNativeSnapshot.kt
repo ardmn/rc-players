@@ -465,10 +465,15 @@ public constructor(bytes: ByteArray) {
     pendingEvents.clear()
     beginScheduledWork()
     val variable = state.namedVariable(name)
-    val clearable =
+    val hostSuppliable =
       variable != null && RcHostValueType.ofWire(variable.type)?.hostSuppliable == true
-    if (variable == null || !clearable) return updateResult(false, timeSeconds)
-    return updateOrRollBack(name, variable.id, timeSeconds) { state.clearNamedValue(name) }
+    return if (variable == null || !hostSuppliable) {
+      updateResult(accepted = false, timeSeconds = timeSeconds)
+    } else {
+      updateOrRollBack(name = name, variableId = variable.id, timeSeconds = timeSeconds) {
+        state.clearNamedValue(name)
+      }
+    }
   }
 
   private fun setNamedValue(
@@ -481,11 +486,12 @@ public constructor(bytes: ByteArray) {
     beginScheduledWork()
     val qualifiedName = if (':' in name) name else "${RcNamedVariable.USER_DOMAIN}:$name"
     val variable = state.namedVariable(qualifiedName)
-    if (variable == null || !value.fitsWireType(variable.type)) {
-      return updateResult(false, timeSeconds)
-    }
-    return updateOrRollBack(qualifiedName, variable.id, timeSeconds) {
-      state.setNamedValue(qualifiedName, value)
+    return if (variable == null || !value.fitsWireType(variable.type)) {
+      updateResult(accepted = false, timeSeconds = timeSeconds)
+    } else {
+      updateOrRollBack(name = qualifiedName, variableId = variable.id, timeSeconds = timeSeconds) {
+        state.setNamedValue(qualifiedName, value)
+      }
     }
   }
 
@@ -503,7 +509,7 @@ public constructor(bytes: ByteArray) {
     val wasPinned = state.isFloatOverridden(variableId)
     change()
     return try {
-      updateResult(true, timeSeconds)
+      updateResult(accepted = true, timeSeconds = timeSeconds)
     } catch (error: IllegalArgumentException) {
       state.setNamedValue(name, previousValue)
       if (!wasPinned) state.clearFloatOverride(variableId)
