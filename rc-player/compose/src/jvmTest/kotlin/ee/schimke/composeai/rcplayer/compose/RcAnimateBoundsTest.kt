@@ -106,15 +106,18 @@ class RcAnimateBoundsTest {
   fun theMoveAfterASpecChangeUsesTheNewSpec() {
     val box = AnimatedBox()
     box.renderFrame()
-    box.spec = linearSpec(SLOW_SPEC_MILLIS)
     box.width = MOVED_WIDTH
+    // A whole move on the first spec: its layout frame, its first frame, then its duration.
+    box.renderFramesFor(LINEAR_SPEC_MILLIS + FRAME_MILLIS * 2)
+    box.spec = linearSpec(SLOW_SPEC_MILLIS)
+    box.width = 0f
     box.renderFrame() // lays the change out
     box.renderFrame() // the move's first frame
 
     box.renderFramesFor(LINEAR_SPEC_MILLIS)
 
-    // Linear over the slow spec: as far as its share of the time.
-    val expected = MOVED_WIDTH * LINEAR_SPEC_MILLIS / SLOW_SPEC_MILLIS
+    // Linear over the slow spec: back from the moved width by its share of the time.
+    val expected = MOVED_WIDTH * (1 - LINEAR_SPEC_MILLIS.toFloat() / SLOW_SPEC_MILLIS)
     assertEquals(expected, box.laidOutWidth, PLACEMENT_TOLERANCE_PX)
     box.close()
   }

@@ -105,16 +105,24 @@ class RcSizeAnimationParityTest {
   }
 
   @Test
-  fun aHostClockThatIsNotANumberHoldsEveryChangeLikeAFrozenClock() {
-    val frozen = RcSizeAnimationOracle.load("width-step0")
+  fun aHostClockThatIsNotANumberHoldsAChangeUntilItIsOne() {
+    val oracle = RcSizeAnimationOracle.load("row-shift-step100")
 
     val laidOut =
       playSizeAnimationOracle(
-        RcSizeAnimationOracle.load("width-step100"),
-        hostClock = { _, _ -> Double.NaN },
+        oracle,
+        hostClock = { frame, clockMillis ->
+          if (frame < NUMERIC_CLOCK_FRAME) Double.NaN else clockMillis.toDouble()
+        },
       )
 
-    assertEquals(emptyList(), sizeAnimationMismatches(frozen.expectedBounds, laidOut))
+    // The move starts on the first frame with a time, so it runs that many frames late.
+    val framesLate = NUMERIC_CLOCK_FRAME - ROW_SHIFT_MOVE_START_FRAME
+    val late =
+      oracle.expectedBounds.indices.map {
+        oracle.expectedBounds[(it - framesLate).coerceAtLeast(0)]
+      }
+    assertEquals(emptyList(), sizeAnimationMismatches(late, laidOut))
   }
 
   @Test
@@ -226,6 +234,12 @@ class RcSizeAnimationParityTest {
      * composes the swap, so the move lands on the frame after.
      */
     const val CLOCK_SWAP_FRAME = 4
+
+    /** In `row-shift-step100` the move starts on frame 3, the frame after the host's write. */
+    const val ROW_SHIFT_MOVE_START_FRAME = 3
+
+    /** Mid-way through `row-shift-step100`'s move: the first frame the host clock is a number. */
+    const val NUMERIC_CLOCK_FRAME = 5
 
     /** Far from the frame clock, so a move timed across the two clocks shows. */
     const val HOST_CLOCK_LEAD_MILLIS = 10_000.0
