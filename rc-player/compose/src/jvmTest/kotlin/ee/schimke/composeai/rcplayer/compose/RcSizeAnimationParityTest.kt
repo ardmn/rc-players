@@ -1,5 +1,8 @@
 package ee.schimke.composeai.rcplayer.compose
 
+import androidx.compose.ui.geometry.Rect
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -19,14 +22,19 @@ class RcSizeAnimationParityTest {
   fun aChangeMidAnimationRetargetsFromTheCurrentBoundsAndKeepsTheStartTime() =
     assertMatchesOracle("width-retarget-step100")
 
+  // `width-disabled-step0` needs the one-frame lag for a component that never animates, which this
+  // player does not have yet.
+  @Test fun aFrozenDocumentClockHoldsAWidthChangeAtItsOrigin() = assertMatchesOracle("width-step0")
+
   @Test
-  fun aFrozenDocumentClockHoldsEveryChangeAtItsOrigin() {
-    // `width-disabled-step0` needs the one-frame lag for a component that never animates, which
-    // this player does not have yet.
-    for (oracle in listOf("width", "height", "row-shift", "width-retarget")) {
-      assertMatchesOracle("$oracle-step0")
-    }
-  }
+  fun aFrozenDocumentClockHoldsAHeightChangeAtItsOrigin() = assertMatchesOracle("height-step0")
+
+  @Test
+  fun aFrozenDocumentClockHoldsAMovedSiblingAtItsOrigin() = assertMatchesOracle("row-shift-step0")
+
+  @Test
+  fun aFrozenDocumentClockHoldsARetargetedChangeAtItsOrigin() =
+    assertMatchesOracle("width-retarget-step0")
 
   @Test
   fun theClockGoingBackMidAnimationSnapsToTheOriginAndReplays() =
@@ -59,10 +67,26 @@ class RcSizeAnimationParityTest {
     assertEquals(emptyList(), sizeAnimationMismatches(oracle.expectedBounds, laidOut))
   }
 
-  private fun assertMatchesOracle(oracleName: String) {
+  @Test
+  fun withoutAHostClockAChangeAnimatesOnTheFrameClock() =
+    // The scene's frames are the oracle's 100 ms apart, so the frame clock reads its clock.
+    assertMatchesOracle("width-step100", hostClock = RcOracleHostClock.None)
+
+  private fun assertMatchesOracle(
+    oracleName: String,
+    hostClock: RcOracleHostClock = RcOracleHostClock.Oracle,
+    frameIntervalMillis: Long = RC_ORACLE_FRAME_INTERVAL_MILLIS,
+    coroutineContext: CoroutineContext = EmptyCoroutineContext,
+  ) {
     val oracle = RcSizeAnimationOracle.load(oracleName)
 
-    val laidOut = playSizeAnimationOracle(oracle)
+    val laidOut =
+      playSizeAnimationOracle(
+        oracle,
+        hostClock = hostClock,
+        frameIntervalMillis = frameIntervalMillis,
+        coroutineContext = coroutineContext,
+      )
 
     assertEquals(
       emptyList(),
@@ -71,8 +95,34 @@ class RcSizeAnimationParityTest {
     )
   }
 
+  /** The oracle's frames, with every one from [frame] on at the bounds its run ends with. */
+  private fun RcSizeAnimationOracle.landedFrom(frame: Int) =
+    expectedBounds.mapIndexed { index, bounds ->
+      if (index + 1 < frame) bounds else expectedBounds.last()
+    }
+
+  private fun Map<Int, Rect>.widths() = values.map { it.width }
+
   private companion object {
     /** In `width-step100` the box is between 0 and 16 px wide on frame 5. */
     const val MID_ANIMATION_FRAME = 5
+
+    /**
+     * In `row-shift-step100` the sibling moves from frame 3 to 6. A frame's callbacks run before it
+     * composes the swap, so the move lands on the frame after.
+     */
+    const val CLOCK_SWAP_FRAME = 4
+
+    /** Far from the frame clock, so a move timed across the two clocks shows. */
+    const val HOST_CLOCK_LEAD_MILLIS = 10_000.0
+
+    /** Android's "animator duration scale" 2x. */
+    const val SLOWED_DURATION_SCALE = 2f
+
+    /** AndroidX remote-core `Easing.CUBIC_ANTICIPATE`: dips below its start first. */
+    const val ANDROIDX_EASING_CUBIC_ANTICIPATE = 5
+
+    /** AndroidX remote-core `Easing.CUBIC_OVERSHOOT`: passes its end, then comes back. */
+    const val ANDROIDX_EASING_CUBIC_OVERSHOOT = 6
   }
 }

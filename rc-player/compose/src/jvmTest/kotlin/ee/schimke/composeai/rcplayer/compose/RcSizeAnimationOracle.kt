@@ -10,6 +10,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
@@ -18,9 +19,18 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import ee.schimke.composeai.rcplayer.protocol.RcDocument
+import ee.schimke.composeai.rcplayer.protocol.RcDocumentCodec
+import ee.schimke.composeai.rcplayer.protocol.RcLayoutContent
+import ee.schimke.composeai.rcplayer.protocol.RcNamedVariable
 import ee.schimke.composeai.rcplayer.runtime.RcNamedValue
 import java.io.File
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.math.abs
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.DurationUnit
+import kotlinx.coroutines.Dispatchers
 
 /**
  * One AndroidX remote-core run of a size-animation document: the host's inputs before each frame
@@ -30,7 +40,9 @@ import kotlin.math.abs
 internal class RcSizeAnimationOracle(
   /** The fixture document, `<documentName>.rc`. */
   val documentName: String,
-  /** The host's `USER:v` write before each frame that has one, by 1-based frame number. */
+  /** Whether AndroidX ran with animations on (the `-contextAnimOff` oracles run with them off). */
+  val animationEnabled: Boolean,
+  /** The host's write of the document's named float before each frame that has one, by frame. */
   val hostValueWrites: Map<Int, Float>,
   /** The host density set before each frame that changes it; 1 until the first. */
   val densityChanges: Map<Int, Float>,
@@ -43,13 +55,15 @@ internal class RcSizeAnimationOracle(
     /** Reads `androidx-main-core-[oracleName].tsv`, e.g. `width-step100`. */
     fun load(oracleName: String): RcSizeAnimationOracle {
       val lines = File(fixtureDirectory, "$ORACLE_PREFIX$oracleName.tsv").readLines()
-      val header = lines[0]
-      val columns = lines[1].split(COLUMN_SEPARATOR)
+      val header = lines[HEADER_LINE]
       val componentIds =
-        columns.drop(FIRST_BOUNDS_COLUMN).map { it.substringBefore(' ').removePrefix("c").toInt() }
-      val rows = lines.drop(2).map { it.split(COLUMN_SEPARATOR) }
+        lines[COLUMN_NAMES_LINE].split(COLUMN_SEPARATOR).drop(FIRST_BOUNDS_COLUMN).map {
+          it.substringBefore(' ').removePrefix(COMPONENT_COLUMN_PREFIX).toInt()
+        }
+      val rows = lines.drop(FIRST_FRAME_LINE).map { it.split(COLUMN_SEPARATOR) }
       return RcSizeAnimationOracle(
-        documentName = header.split(' ')[2],
+        documentName = header.split(' ')[HEADER_CASE_WORD],
+        animationEnabled = header.headerField("animationEnabled").toBooleanStrict(),
         hostValueWrites = header.frameMap("writes"),
         densityChanges = header.frameMap("density"),
         documentClockMillis = rows.map { it[CLOCK_COLUMN].toLong() },
@@ -70,6 +84,10 @@ internal class RcSizeAnimationOracle(
           },
         )
 
+    /** `name=value` in the header. */
+    private fun String.headerField(name: String): String =
+      split(' ').single { it.startsWith("$name=") }.substringAfter('=')
+
     /** `name={2=16.0, 8=100.0}` in the header as frame -> value; empty when absent. */
     private fun String.frameMap(name: String): Map<Int, Float> {
       val entries = substringAfter("$name={", missingDelimiterValue = "").substringBefore('}')
@@ -89,29 +107,88 @@ internal class RcSizeAnimationOracle(
     private const val FIXTURE_PROPERTY = "rc.sizeAnimation.fixtures"
     private const val ORACLE_PREFIX = "androidx-main-core-"
     private const val COLUMN_SEPARATOR = "\t"
+
+    /** `# androidx-main-core <case> step=… animationEnabled=… writes={…} [density={…}]`. */
+    private const val HEADER_LINE = 0
+    /** `#`, the oracle's source, then the case: the fixture document's name. */
+    private const val HEADER_CASE_WORD = 2
+    /** `frame`, `clockMs`, `paints`, then `c<component id> x,y,w,h` per component. */
+    private const val COLUMN_NAMES_LINE = 1
+    private const val FIRST_FRAME_LINE = 2
+    private const val COMPONENT_COLUMN_PREFIX = "c"
     private const val CLOCK_COLUMN = 1
-    /** `frame`, `clockMs`, `paints`, then one `x,y,w,h` column per component. */
     private const val FIRST_BOUNDS_COLUMN = 3
   }
 
   /** The fixture document's bytes. */
   val documentBytes: ByteArray
     get() = File(fixtureDirectory, "$documentName.rc").readBytes()
+
+  private val document: RcDocument by lazy { RcDocumentCodec.decode(documentBytes) }
+
+  /** The document's width and height, in px: the oracle documents are square. */
+  val documentSizePx: Int
+    get() = document.header.width
+
+  /** The named float the host writes, which the document lays its box out from. */
+  val hostValueName: String
+    get() =
+      document.operations
+        .filterIsInstance<RcNamedVariable>()
+        .single { it.type == RcNamedVariable.FLOAT_TYPE }
+        .name
+
+  /** The fixture document with every component's motion on AndroidX easing [easingType]. */
+  fun documentBytesWithMotionEasing(easingType: Int): ByteArray {
+    // A spec among a component's modifiers, before its content, is that component's.
+    val spec = DefaultRcAnimationSpec.copy(motionEasingType = easingType)
+    val operations =
+      document.operations.flatMap {
+        if (it is RcLayoutContent) listOf(spec, it) else listOf(it)
+      }
+    return RcDocumentCodec.encode(document.copy(operations = operations))
+  }
+}
+
+/** What the host's [LocalRcAnimationClock] reads on a frame, in ms; null provides no clock. */
+internal fun interface RcOracleHostClock {
+  fun millisAt(frame: Int, oracleClockMillis: Long): Double?
+
+  companion object {
+    /** The oracle's document clock. */
+    val Oracle = RcOracleHostClock { _, oracleClockMillis -> oracleClockMillis.toDouble() }
+
+    /** No host clock: the player runs on its frame clock. */
+    val None = RcOracleHostClock { _, _ -> null }
+  }
 }
 
 /**
- * Plays [oracle] and returns each oracle component's bounds per frame, in px. The document clock
- * follows the oracle while the frame clock always steps, so following the wrong one shows.
+ * Plays [oracle] and returns each oracle component's bounds per frame, in px. The scene's frame
+ * clock steps [frameIntervalMillis] a frame whatever [hostClock] reads, so following the wrong one
+ * shows.
  *
+ * @param hostValueWrites the host's writes of the document's named float, by frame.
  * @param hostRecompositionFrame the frame before which the host recomposes the player, unchanged.
+ * @param coroutineContext added to the scene's, e.g. a [MotionDurationScale].
  */
 internal fun playSizeAnimationOracle(
   oracle: RcSizeAnimationOracle,
+  documentBytes: ByteArray = oracle.documentBytes,
+  hostValueWrites: Map<Int, Float> = oracle.hostValueWrites,
+  hostClock: RcOracleHostClock = RcOracleHostClock.Oracle,
+  frameIntervalMillis: Long = RC_ORACLE_FRAME_INTERVAL_MILLIS,
+  coroutineContext: CoroutineContext = EmptyCoroutineContext,
   hostRecompositionFrame: Int? = null,
 ): List<Map<Int, Rect>> {
+  check(oracle.animationEnabled) { "the player plays with animations on" }
+  val documentSizePx = oracle.documentSizePx
+  val hostValueName = oracle.hostValueName
   val namedValues = mutableStateMapOf<String, RcNamedValue>()
   var hostDensity by mutableFloatStateOf(DEFAULT_DENSITY)
-  var documentClockMillis = oracle.documentClockMillis.first()
+  // Read by the clock on each frame, not by composition: only providing the clock or not composes.
+  var hostClockMillis = 0.0
+  var hostProvidesClock by mutableStateOf(false)
   var hostTag by mutableStateOf(INITIAL_HOST_TAG)
   val boundsByComponent = HashMap<Int, Rect>()
   val listener = RcComponentCoordinatesListener { componentId, coordinates ->
@@ -119,37 +196,47 @@ internal fun playSizeAnimationOracle(
     boundsByComponent[componentId] =
       Rect(coordinates.positionInRoot(), Size(size.width.toFloat(), size.height.toFloat()))
   }
-  val documentClock = RcAnimationClock { documentClockMillis / MILLIS_PER_SECOND }
-  val bytes = oracle.documentBytes
+  val documentClock = RcAnimationClock {
+    // A Duration can't hold NaN, which a test hands the player as is.
+    if (hostClockMillis.isNaN()) Float.NaN
+    else hostClockMillis.milliseconds.toDouble(DurationUnit.SECONDS).toFloat()
+  }
   val scene =
     ImageComposeScene(
-      width = ORACLE_DOCUMENT_SIZE_PX,
-      height = ORACLE_DOCUMENT_SIZE_PX,
+      width = documentSizePx,
+      height = documentSizePx,
       density = Density(DEFAULT_DENSITY),
+      // ImageComposeScene's own default dispatcher, plus what the test adds.
+      coroutineContext = Dispatchers.Unconfined + coroutineContext,
     ) {
       val density = hostDensity
       CompositionLocalProvider(
         LocalRcComponentCoordinates provides listener,
         LocalDensity provides Density(density),
-        LocalRcAnimationClock provides documentClock,
+        LocalRcAnimationClock provides documentClock.takeIf { hostProvidesClock },
       ) {
         // The player stays the document's size in px whatever the density.
-        val sizeDp = (ORACLE_DOCUMENT_SIZE_PX / density).dp
-        RcComposePlayer(bytes, Modifier.size(sizeDp).testTag(hostTag), namedValues = namedValues)
+        val sizeDp = (documentSizePx / density).dp
+        RcComposePlayer(
+          documentBytes,
+          Modifier.size(sizeDp).testTag(hostTag),
+          namedValues = namedValues,
+        )
       }
     }
   try {
     return oracle.documentClockMillis.mapIndexed { index, clockMillis ->
       val frame = index + 1
       oracle.densityChanges[frame]?.let { hostDensity = it }
-      oracle.hostValueWrites[frame]?.let {
-        namedValues[HOST_VALUE_NAME] = RcNamedValue.FloatValue(it)
-      }
+      hostValueWrites[frame]?.let { namedValues[hostValueName] = RcNamedValue.FloatValue(it) }
       if (frame == hostRecompositionFrame) hostTag = RECOMPOSED_HOST_TAG
+      val hostClockMillisNow = hostClock.millisAt(frame, clockMillis)
+      // A frame's callbacks run before it composes: a clock removed now is still read once.
+      hostClockMillisNow?.let { hostClockMillis = it }
+      hostProvidesClock = hostClockMillisNow != null
       // Written outside composition: deliver it now, or the next frame may not see it.
       Snapshot.sendApplyNotifications()
-      documentClockMillis = clockMillis
-      scene.render(index * RC_ORACLE_FRAME_INTERVAL_MILLIS * NANOS_PER_MILLI)
+      scene.render((index * frameIntervalMillis).milliseconds.inWholeNanoseconds)
       oracle.expectedBounds[index].keys.associateWith { requireNotNull(boundsByComponent[it]) }
     }
   } finally {
@@ -180,23 +267,21 @@ internal fun sizeAnimationMismatches(
     if (differs) "frame ${index + 1}: expected $expectedFrame, laid out $actualFrame" else null
   }
 
+/** A [MotionDurationScale] of [scaleFactor], as Android's animator duration setting sets one. */
+internal fun motionDurationScale(scaleFactor: Float): MotionDurationScale =
+  object : MotionDurationScale {
+    override val scaleFactor: Float = scaleFactor
+  }
+
 /**
  * Compose places layouts on whole pixels (`Placeable.place` takes `Int`), while AndroidX keeps
  * float bounds: a correct frame can differ from the oracle by up to half a pixel.
  */
 internal const val RC_ORACLE_PLACEMENT_TOLERANCE_PX = 0.5f
 
-/** The oracles' 100 ms frame step, which the scene's frame clock always takes. */
+/** The oracles' 100 ms frame step, which the scene's frame clock takes by default. */
 internal const val RC_ORACLE_FRAME_INTERVAL_MILLIS = 100L
 
-/** The oracle documents are 100 x 100. */
-private const val ORACLE_DOCUMENT_SIZE_PX = 100
-
-/** The named float every oracle document lays its box out from. */
-private const val HOST_VALUE_NAME = "USER:v"
-
 private const val DEFAULT_DENSITY = 1f
-private const val MILLIS_PER_SECOND = 1_000f
-private const val NANOS_PER_MILLI = 1_000_000L
 private const val INITIAL_HOST_TAG = "player"
 private const val RECOMPOSED_HOST_TAG = "player-recomposed"
