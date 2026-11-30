@@ -309,6 +309,14 @@
     }
 
     var hasOutstandingInput: Bool { activity == .input || !inputs.isEmpty }
+    /// Whether a move to the background must reopen the bytes: input other than a scroll layout is
+    /// queued or applying. The document view offers a dropped scroll layout again on activation.
+    var needsReopenAfterBackground: Bool {
+      (activity == .input && !isApplyingScrollLayout)
+        || inputs.contains { !$0.input.isScrollLayout }
+    }
+    /// Whether the input being applied is a scroll layout.
+    var isApplyingScrollLayout = false
 
     var isBusy: Bool { activity != .idle || !inputs.isEmpty || pendingFrame != nil }
 
@@ -718,8 +726,8 @@
     /// tests use it to move the scene to the background while an input is in flight.
     var isApplyingInput: Bool { openPresentation?.activity == .input }
 
-    /// Whether the open session has input in flight or queued — what makes a move to the background
-    /// reopen the bytes on activation. A test hook, like ``isApplyingInput``.
+    /// Whether the open session has input in flight or queued. A test hook, like
+    /// ``isApplyingInput``.
     var hasOutstandingInput: Bool { openPresentation?.hasOutstandingInput ?? false }
 
     /// The named values the open session holds from a write (see `writtenNamedValues` on the
@@ -1283,22 +1291,25 @@
     /// Queue `input` behind the open session's pending work. `reply` is called exactly once:
     /// `.deferred` while the document is opening, the scene is in the background or the queue is
     /// full, and `.refused` when no document will open.
+    /// Returns whether the input was queued.
+    @discardableResult
     private func enqueue(
       _ input: NativePlayerEngine.Input, hostWrite: UInt64? = nil,
       reply: ((RemoteComposeNativeInputAdmission) -> Void)?
-    ) {
+    ) -> Bool {
       guard let presentation = openPresentation else {
         reply?(isOpeningDocument ? .deferred : .refused)
-        return
+        return false
       }
       guard isSceneActive,
         presentation.inputs.append(
           NativePendingInput(input: input, reply: reply, hostWrite: hostWrite))
       else {
         reply?(.deferred)
-        return
+        return false
       }
       startPump(for: presentation)
+      return true
     }
 
     private func startPump(for presentation: NativePlayerPresentation) {
@@ -1324,6 +1335,7 @@
           if scheduledFramePending { requestScheduledFrame() }
         } else if let pending = presentation.inputs.popFirst() {
           presentation.activity = .input
+          presentation.isApplyingScrollLayout = pending.input.isScrollLayout
           // The queue has room for one more input: wake one write waiting for it, not every one,
           // or `n` waiting writes would cost about `n²/2` offers. Once it is empty, wake them all,
           // so a woken write that gave up instead cannot leave the others waiting.
@@ -1603,13 +1615,14 @@
     ) throws {
       try presentation.resources.activateFonts(replacing: installedResources)
       installedResources = presentation.resources
+      let sessionChanged = openPresentation !== presentation
       // Before the view update, so a callback it raises already finds this session.
       state = .presenting(presentation)
       // The session renders again with every value it holds, so none of them still fails it.
       presentation.failedWrites = [:]
       if documentView?.update(
-        document: model, resources: presentation.resources, customComponents: customComponents)
-        != true
+        document: model, resources: presentation.resources, customComponents: customComponents,
+        sessionChanged: sessionChanged) != true
       {
         let nextView = NativeDocumentView(
           document: model,
@@ -1630,6 +1643,9 @@
             }
             self.performCustomReturn(
               componentID: componentID, propertyID: propertyID, value: value)
+          },
+          onScrollLayout: { [weak self] measured in
+            self?.enqueue(.scrollLayout(measured), reply: nil) ?? false
           })
         replaceDocumentView(with: nextView)
       }
@@ -1895,8 +1911,8 @@
       let reopen: Bool
       switch state {
       case .loading, .awaitingForeground: reopen = true
-      case .presenting(let presentation): reopen = presentation.hasOutstandingInput
-      case .failed(let presentation): reopen = presentation?.hasOutstandingInput ?? false
+      case .presenting(let presentation): reopen = presentation.needsReopenAfterBackground
+      case .failed(let presentation): reopen = presentation?.needsReopenAfterBackground ?? false
       case .idle: reopen = false
       }
       animationTimeline.pause(at: clock.now())
@@ -1920,7 +1936,9 @@
       } else {
         updateFrameDriver()
       }
-      // Input refused for the background may be taken now, or deferred to the reopen.
+      // Input refused for the background may be taken now, or deferred to the reopen; a scroll
+      // layout refused or dropped with the background's work is offered again.
+      documentView?.offerScrollLayoutAgain()
       inputAvailability.signal()
     }
   }

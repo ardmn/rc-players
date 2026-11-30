@@ -342,7 +342,8 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   /// - Parameter measuredComponents: what the host laid each bound component out at, once it knows.
   ///   A component named here resolves its width and height bindings from the measurement; one that
   ///   is absent falls back to this core's own estimate, which is what every caller got before this
-  ///   parameter existed. Pass nothing on the first pass -- there is nothing to measure yet.
+  ///   parameter existed. Pass nothing on the first pass -- there is nothing to measure yet. A
+  ///   measurement's `scroll` is loaded into the session and stays, as a layout's values do.
   /// - Parameter wallClock: the host's absolute time, for a document that reads a calendar or
   ///   time-of-day variable. Omitted, those variables are left unset and the elapsed clock is the
   ///   only one a document can animate off.
@@ -352,6 +353,9 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   ) throws -> NativeSwiftDocumentSnapshot {
     stateLock.lock()
     defer { stateLock.unlock() }
+    if loadLayoutFloats(scrollExtentWrites { measuredComponents[$0]?.scroll }) {
+      staticSnapshotCache = nil
+    }
     if canReuseStaticSnapshot(timeSeconds: timeSeconds, wallClock: wallClock),
       let cached = staticSnapshotCache, cached.measuredComponents == measuredComponents
     {
@@ -436,6 +440,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
         },
       needsWallClockRefresh: document.needsWallClockRefresh || measuresFromNowForAMissingArgument,
       boundComponents: document.boundComponentIDs,
+      measuredScrolls: document.measuredScrollIDs,
       animationSpecs: document.animationSpecs,
       accessibilityRecords: document.accessibilityRecords.map {
         NativeSwiftAccessibilitySnapshot(
@@ -1329,6 +1334,9 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
       scrollMaximum: node.scrollMaximumWord.map {
         NativeSwiftFloatExpression.resolve($0, values: values)
       } ?? 0,
+      scrollMaxID: node.scrollMaxID,
+      scrollNotchMaxID: node.scrollNotchMaxID,
+      scrollHasTouchExpression: node.scrollHasTouchExpression,
       // Refused as the Kotlin player's support check refuses it: every float finite and the
       // velocity positive. A zero velocity would hold the content still while the document kept
       // asking for frames.
@@ -1509,6 +1517,36 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
         offset: 0, reason: "\(field) resolved to \(value), which is not positive")
     }
     return value
+  }
+
+  /// The variables a layout's scroll measurements change: `NativeSwiftScrollExtents.writes`.
+  private func scrollExtentWrites(
+    _ measurement: (_ componentID: Int) -> NativeSwiftScrollMeasurement?
+  ) -> [Int: Float] {
+    NativeSwiftScrollExtents.writes(
+      of: document.scrollsWithExtents, measurement: measurement, currentFloats: floats,
+      overrides: floatOverrides)
+  }
+
+  /// A layout's `updateFloat` of each variable: both numeric views, not a host write, so a host
+  /// override still wins. Returns whether anything was loaded.
+  private func loadLayoutFloats(_ valuesByVariable: [Int: Float]) -> Bool {
+    for (variableID, value) in valuesByVariable {
+      floats[variableID] = value
+      integers[variableID] = nativeSwiftIntegerView(value)
+    }
+    return !valuesByVariable.isEmpty
+  }
+
+  /// Loads what a host's layout measured of its scrolls, for a host that refines frames on a copy
+  /// of this session. Returns whether a value changed.
+  @discardableResult
+  public func publishScrollLayout(_ measured: [Int: NativeSwiftScrollMeasurement]) -> Bool {
+    stateLock.lock()
+    defer { stateLock.unlock() }
+    guard loadLayoutFloats(scrollExtentWrites { measured[$0] }) else { return false }
+    staticSnapshotCache = nil
+    return true
   }
 
   /// A float write: the float view, and the integer view under the same id, truncated toward zero
