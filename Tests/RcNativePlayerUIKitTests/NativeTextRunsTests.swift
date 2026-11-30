@@ -30,16 +30,6 @@ import Testing
   /// The height of the band a scrolled viewport shows.
   static let viewportHeight: CGFloat = 200
 
-  /// The whole text as one run: TextKit's layout of all of it, the reference.
-  static func wholeTextRun(_ text: NSAttributedString, width: CGFloat) -> NativeTextRun {
-    let stack = NativeTextRunStack(text: text, width: width)
-    let used = stack.manager.usedRect(for: stack.container)
-    return NativeTextRun(
-      laidOutText: text, shownCharacters: NSRange(location: 0, length: text.length),
-      laidOutTop: 0, top: 0, bottom: used.maxY, tallestLine: used.height,
-      widestLine: used.width, wraps: false, end: text.length)
-  }
-
   /// The viewports at the text's top, a third of the way down, and its end: none mirrors
   /// another, so a band read upside down cannot match.
   static func scrolledViewports(textHeight: CGFloat, width: CGFloat) -> [CGRect] {
@@ -60,19 +50,19 @@ import Testing
         for width in Self.widths {
           let runs = NativeTextRuns(text: attributed, width: width)
           await runs.completion()
-          let whole = Self.wholeTextRun(attributed, width: width)
+          let whole = NativeWholeTextReference(attributed, width: width)
           cases += 1
           if runs.runs.count > 1 { laidOutInRuns += 1 }
 
           let label = "\(text.name), \(style.name), \(width) wide"
           // In whole points, as a label reports it: summing fractional emoji lines run by run
           // drifts from the whole layout's sum in the eighth decimal on iOS.
-          if runs.height.rounded(.up) != whole.bottom.rounded(.up) {
-            differing.append("\(label): height \(runs.height), whole \(whole.bottom)")
+          if runs.height.rounded(.up) != whole.height.rounded(.up) {
+            differing.append("\(label): height \(runs.height), whole \(whole.height)")
           }
-          for viewport in Self.scrolledViewports(textHeight: whole.bottom, width: width)
-          where Probe.pixels(of: runs.runs, width: width, textHeight: whole.bottom, in: viewport)
-            != Probe.pixels(of: [whole], width: width, textHeight: whole.bottom, in: viewport)
+          for viewport in Self.scrolledViewports(textHeight: whole.height, width: width)
+          where Probe.pixels(of: runs.runs, width: width, textHeight: whole.height, in: viewport)
+            != Probe.pixels(of: whole, in: viewport)
           {
             differing.append("\(label): scrolled to \(viewport.minY)")
           }
@@ -99,14 +89,14 @@ import Testing
     let width = Self.widths[1]
     let runs = NativeTextRuns(text: attributed, width: width)
     await runs.completion()
-    let whole = Self.wholeTextRun(attributed, width: width)
+    let whole = NativeWholeTextReference(attributed, width: width)
     let secondRunTop = runs.runs.dropFirst().first?.top ?? 0
     let viewport = CGRect(
       x: 0, y: secondRunTop + Self.pointsBelowARunsTop, width: width, height: Self.viewportHeight)
 
     #expect(
-      Probe.pixels(of: runs.runs, width: width, textHeight: whole.bottom, in: viewport)
-        == Probe.pixels(of: [whole], width: width, textHeight: whole.bottom, in: viewport))
+      Probe.pixels(of: runs.runs, width: width, textHeight: whole.height, in: viewport)
+        == Probe.pixels(of: whole, in: viewport))
   }
 
   /// Short lines, then words: the first runs are taller per UTF-16 unit than the rest.
@@ -118,7 +108,7 @@ import Testing
   func aTextThatShowsEveryLineIsEstimatedFromItsFirstRuns() {
     let attributed = Probe.attributedText(of: Corpus.snapshot(Self.shortLinesThenWords))
     let width = Self.widths[1]
-    let whole = Self.wholeTextRun(attributed, width: width)
+    let whole = NativeWholeTextReference(attributed, width: width)
 
     let runs = NativeTextRuns(text: attributed, width: width)
     let estimated = runs.height
@@ -126,7 +116,7 @@ import Testing
     runs.cancel()
 
     #expect((firstRuns.last?.end ?? 0) < attributed.length)
-    #expect(estimated > whole.bottom)
+    #expect(estimated > whole.height)
   }
 
   /// Once its last run is laid out the text takes the whole text's height, and the owner hears
@@ -135,14 +125,14 @@ import Testing
   func aTextThatShowsEveryLineTakesTheWholeTextsHeightOnceLaidOut() async {
     let attributed = Probe.attributedText(of: Corpus.snapshot(Self.shortLinesThenWords))
     let width = Self.widths[1]
-    let whole = Self.wholeTextRun(attributed, width: width)
+    let whole = NativeWholeTextReference(attributed, width: width)
     let runs = NativeTextRuns(text: attributed, width: width)
     var completions = 0
     runs.onComplete = { completions += 1 }
 
     await runs.completion()
 
-    #expect(runs.size.height == whole.bottom.rounded(.up))
+    #expect(runs.size.height == whole.height.rounded(.up))
     #expect(runs.runs.last?.end == attributed.length)
     #expect(completions == 1)
   }
@@ -241,7 +231,7 @@ import Testing
     let snapshot = Corpus.snapshot(Corpus.longText("word "))
     let width = Self.widths[1]
     let label = Probe.makeLabel(snapshot, longTextLength: NativeVisibleTextPrefix.longTextLength)
-    let whole = Self.wholeTextRun(Probe.attributedText(of: snapshot), width: width)
+    let whole = NativeWholeTextReference(Probe.attributedText(of: snapshot), width: width)
     let unbounded = CGSize(width: width, height: .infinity)
     _ = Probe.measuredSize(of: label, snapshot, in: unbounded)
 
@@ -253,15 +243,15 @@ import Testing
     let measured = Probe.measuredSize(of: label, snapshot, in: unbounded)
     Probe.place(label, snapshot, in: CGRect(origin: .zero, size: measured))
 
-    #expect(measured.height == whole.bottom.rounded(.up))
+    #expect(measured.height == whole.height.rounded(.up))
     #expect(Probe.shownUnits(of: label) == 0)
     #expect(Probe.accessibilityText(of: label) == snapshot.value)
     let runsLayer = label.runsLayer
     #expect(runsLayer?.frame.height == measured.height)
-    for viewport in Self.scrolledViewports(textHeight: whole.bottom, width: width) {
+    for viewport in Self.scrolledViewports(textHeight: whole.height, width: width) {
       #expect(
         runsLayer.map { Probe.pixels(of: $0, in: viewport) }
-          == Probe.pixels(of: [whole], width: width, textHeight: whole.bottom, in: viewport),
+          == Probe.pixels(of: whole, in: viewport),
         "scrolled to \(viewport.minY)")
     }
   }

@@ -64,7 +64,8 @@ import Testing
     #expect(layout.passes < Self.passCap)
     #expect(layout.settles == rowWidths.count)
     #expect(
-      heights == rowWidths.map { Runs.wholeTextRun(attributed, width: $0).bottom.rounded(.up) })
+      heights
+        == rowWidths.map { NativeWholeTextReference(attributed, width: $0).height.rounded(.up) })
   }
 
   /// A layout that measures the text at more widths than its runs are kept for lays them out
@@ -142,14 +143,13 @@ import Testing
 
     Probe.place(label, snapshot, in: CGRect(origin: .zero, size: measured))
 
-    let whole = Runs.wholeTextRun(Probe.attributedText(of: snapshot), width: measured.width)
+    let whole = NativeWholeTextReference(Probe.attributedText(of: snapshot), width: measured.width)
     #expect(measured.width < rowBox.width)
     #expect(label.runsLayer?.bounds.width == measured.width)
-    for viewport in Runs.scrolledViewports(textHeight: whole.bottom, width: measured.width) {
+    for viewport in Runs.scrolledViewports(textHeight: whole.height, width: measured.width) {
       #expect(
         label.runsLayer.map { Probe.pixels(of: $0, in: viewport) }
-          == Probe.pixels(
-            of: [whole], width: measured.width, textHeight: whole.bottom, in: viewport),
+          == Probe.pixels(of: whole, in: viewport),
         "scrolled to \(viewport.minY)")
     }
   }
