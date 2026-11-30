@@ -29,4 +29,8 @@ enum DifferentialSpelling {
   }
 
   static func color(_ argb: UInt32) -> String { String(argb, radix: hexRadix) }
+
+  /// Two spellings compared as Kotlin compares strings, by code units: Swift's `==` equates
+  /// canonically equivalent text.
+  static func same(_ lhs: String, _ rhs: String) -> Bool { lhs.utf8.elementsEqual(rhs.utf8) }
 }

@@ -74,11 +74,15 @@ class RcNamedValueDifferentialTest {
       (0 until maxOf(committedLines.size, generatedLines.size)).firstOrNull {
         committedLines.getOrNull(it) != generatedLines.getOrNull(it)
       } ?: return
+    val committedLine = committedLines.getOrElse(firstDifference) { "" }
+    val generatedLine = generatedLines.getOrElse(firstDifference) { "" }
+    // From where the lines part, so a long line (the document, the strings) shows the change.
+    val from = committedLine.commonPrefixWith(generatedLine).length
     val stale = "$FIXTURE_PATH is stale; regenerate it as this class's KDoc says."
     fail(
-      "$stale Line ${firstDifference + 1}:\n" +
-        "  committed: ${committedLines.getOrNull(firstDifference)?.take(REPORTED_CHARACTERS)}\n" +
-        "  generated: ${generatedLines.getOrNull(firstDifference)?.take(REPORTED_CHARACTERS)}",
+      "$stale Line ${firstDifference + 1}, from character ${from + 1}:\n" +
+        "  committed: ${committedLine.drop(from).take(REPORTED_CHARACTERS)}\n" +
+        "  generated: ${generatedLine.drop(from).take(REPORTED_CHARACTERS)}",
     )
   }
 

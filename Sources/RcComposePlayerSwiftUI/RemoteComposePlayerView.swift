@@ -499,8 +499,8 @@
           self.unstartedNativeClears.remove(name)
           self.nativeAppliedValues[name] =
             value == nil ? nil : self.playerController.backend.storedValues[name]
-          // A reopened session holds what it was seeded with, so a write and its clear in one turn
-          // are no change to it, as Kotlin's `applyHostValueChanges` never sees either.
+          // The reopened session holds what it was seeded with (a seeded clear: the document's
+          // value), so a write and its clear in one turn are no change to it, as in Kotlin's diff.
           if value != nil {
             self.nativeHeldNames.insert(name)
           } else {
@@ -539,8 +539,8 @@
         self.playerController.backend.installUpdateHandler(
           { [weak self, weak native] name, value in
             guard let self else { return }
-            // Kotlin's `applyHostValueChanges` sees a clear and an equal write in one pass as no
-            // change, so cancel the clear and drop the write: the variable keeps its value.
+            // The Kotlin player diffs the host's map once per pass, so a clear and an equal write
+            // in one turn are no change: cancel the clear and drop the write.
             if let value, self.unstartedNativeClears.contains(name),
               self.nativeAppliedValues[name] == value
             {

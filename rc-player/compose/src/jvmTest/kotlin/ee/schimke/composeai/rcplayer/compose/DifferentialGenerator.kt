@@ -280,6 +280,8 @@ internal sealed interface DifferentialReach {
     fun of(ops: List<DifferentialOp>, variableIndexOf: (String) -> Int?): Set<DifferentialReach> {
       val reached = mutableSetOf<DifferentialReach>()
       val lastKindByVariable = mutableMapOf<Int, DifferentialStepKind>()
+      // A variable's first step after a reopen or frame counts as one after it, too.
+      var lastUntargetedKind: DifferentialStepKind? = null
       val lastWriteByVariable = mutableMapOf<Int, HostWrite>()
       for (op in ops) {
         when (op) {
@@ -300,7 +302,10 @@ internal sealed interface DifferentialReach {
             reached += UntargetedStep(variable, previous, op.kind)
           }
           // So the next step on each variable is reached as one after this step.
-          if (op !is HostWrite) lastKindByVariable.replaceAll { _, _ -> op.kind }
+          if (op !is HostWrite) {
+            lastKindByVariable.replaceAll { _, _ -> op.kind }
+            lastUntargetedKind = op.kind
+          }
         } else {
           val lastWrite = lastWriteByVariable[variableIndex]
           val repeats =
@@ -309,7 +314,7 @@ internal sealed interface DifferentialReach {
           reached +=
             OnVariable(
               variableIndex,
-              lastKindByVariable[variableIndex],
+              lastKindByVariable[variableIndex] ?: lastUntargetedKind,
               op.kind,
               repeats,
               edgeValue,

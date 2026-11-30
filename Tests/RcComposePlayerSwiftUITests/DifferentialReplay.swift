@@ -116,16 +116,15 @@ struct DifferentialValues {
   init(kotlinValues: [String], swiftValues: [String]) {
     self.kotlinValues = kotlinValues
     self.swiftValues = swiftValues
-    // By code units, as Kotlin compares: Swift's `==` equates canonically equivalent text.
     differing = kotlinValues.indices.filter {
-      !kotlinValues[$0].utf8.elementsEqual(swiftValues[$0].utf8)
+      !DifferentialSpelling.same(kotlinValues[$0], swiftValues[$0])
     }
   }
 
   /// Whether either player shows `variable` differently in `later`.
   func moved(_ variable: Int, to later: DifferentialValues) -> Bool {
-    !kotlinValues[variable].utf8.elementsEqual(later.kotlinValues[variable].utf8)
-      || !swiftValues[variable].utf8.elementsEqual(later.swiftValues[variable].utf8)
+    !DifferentialSpelling.same(kotlinValues[variable], later.kotlinValues[variable])
+      || !DifferentialSpelling.same(swiftValues[variable], later.swiftValues[variable])
   }
 
   /// The Kotlin values once each change the Kotlin player recorded for a step is applied.
@@ -142,8 +141,8 @@ struct DifferentialValues {
   }
 }
 
-/// Per variable, whether its last host write was stored by Kotlin and refused natively, and the
-/// last write each controller stored, which its equal-write check compares against.
+/// Per variable, whether Kotlin stored a host write the native controller refused since its last
+/// accepted one, and the last write each controller stored, which its equal-write check reads.
 private struct DifferentialWriteTracker {
   private var nativeRefusedKotlinStoredIndices: Set<Int> = []
   private var nativeLastAcceptedWriteByIndex: [Int: String] = [:]
@@ -154,7 +153,7 @@ private struct DifferentialWriteTracker {
     guard let variableIndex else { return DifferentialWriteHistory() }
 
     return DifferentialWriteHistory(
-      lastWriteNativeRefusedKotlinStored: nativeRefusedKotlinStoredIndices.contains(variableIndex),
+      nativeRefusedAKotlinStoredWrite: nativeRefusedKotlinStoredIndices.contains(variableIndex),
       nativeLastAcceptedWrite: nativeLastAcceptedWriteByIndex[variableIndex],
       kotlinLastStoredWrite: kotlinLastStoredWriteByIndex[variableIndex])
   }
@@ -181,8 +180,8 @@ private struct DifferentialWriteTracker {
 
 /// One variable's host writes so far, as a rule reads them.
 struct DifferentialWriteHistory {
-  /// Whether its last host write was stored by the Kotlin controller and refused natively.
-  var lastWriteNativeRefusedKotlinStored = false
+  /// Whether, since the native controller last accepted a write, Kotlin stored one it refused.
+  var nativeRefusedAKotlinStoredWrite = false
   /// The last write the native controller accepted, as `comparableWrittenValue` spells it.
   var nativeLastAcceptedWrite: String?
   /// The last write the Kotlin controller stored, which its equal-write check compares against.

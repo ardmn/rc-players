@@ -122,8 +122,8 @@ struct DifferentialStep: Decodable {
   /// The variables the step changed on the Kotlin player.
   let changes: [Change]
 
-  /// Whether the step sets its target whatever it held: a host write Kotlin accepted and did not
-  /// skip as equal to its last stored one, or a click that writes a literal, not an expression.
+  /// Whether the step sets its target to a value of its own: a host write Kotlin accepted and did
+  /// not skip as equal to its last stored one, or a click that writes a literal, not an expression.
   func setsTargetOutright(
     clicks: [Int: DifferentialFixture.Click], kotlinLastStoredWrite: String?
   ) -> Bool {
