@@ -145,7 +145,8 @@
     @Test func aWriteWhileTheAppIsInactiveShowsAtOnce() throws {
       let session = try NativeSwiftDocumentSession.open(
         data: Documents.boxWithAHostWidthAndVisibility())
-      let inactiveApp = NativeMacHostConditions(reducesMotion: { false }, isAppActive: { false })
+      let inactiveApp = NativeMacHostConditions(
+        reducesMotion: { false }, isAppActive: { false }, systemSeconds: Self.stillSystemClock)
       let view = try Self.liveView(session, hostConditions: inactiveApp)
       let window = Self.window(showing: view)
       defer { Self.close(window) }
@@ -162,7 +163,8 @@
     @Test func underReduceMotionAWriteShowsOnItsOwnFrame() throws {
       let session = try NativeSwiftDocumentSession.open(
         data: Documents.boxWithAHostWidthAndVisibility())
-      let reduceMotion = NativeMacHostConditions(reducesMotion: { true }, isAppActive: { true })
+      let reduceMotion = NativeMacHostConditions(
+        reducesMotion: { true }, isAppActive: { true }, systemSeconds: Self.stillSystemClock)
       let view = try Self.liveView(session, hostConditions: reduceMotion)
       let window = Self.window(showing: view)
       defer { Self.close(window) }
@@ -181,7 +183,8 @@
         data: Documents.boxWithAHostWidthAndVisibility())
       let reduceMotion = NativeTestSwitch()
       let conditions = NativeMacHostConditions(
-        reducesMotion: { reduceMotion.isOn }, isAppActive: { true })
+        reducesMotion: { reduceMotion.isOn }, isAppActive: { true },
+        systemSeconds: Self.stillSystemClock)
       let view = try Self.liveView(session, hostConditions: conditions)
       let window = Self.window(showing: view)
       defer { Self.close(window) }
@@ -207,7 +210,8 @@
         data: Documents.boxWithAHostWidthAndVisibility())
       let appIsInactive = NativeTestSwitch()
       let conditions = NativeMacHostConditions(
-        reducesMotion: { false }, isAppActive: { !appIsInactive.isOn })
+        reducesMotion: { false }, isAppActive: { !appIsInactive.isOn },
+        systemSeconds: Self.stillSystemClock)
       let view = try Self.liveView(session, hostConditions: conditions)
       let window = Self.window(showing: view)
       defer { Self.close(window) }
@@ -251,14 +255,40 @@
       let window = Self.window(showing: view)
       defer { Self.close(window) }
       view.layoutSubtreeIfNeeded()
+      let writeSeconds = Self.secondsTheViewsOwnClockDoesNotReach
 
-      _ = try write(Self.writtenWidth, to: session, view: view, atFrame: 1)
+      #expect(session.setFloat(Self.writtenWidth, for: Documents.measuredBoxWidthName))
+      try view.refresh(timeSeconds: writeSeconds, wallClock: .capture)
       await Self.drainMainQueue()
       let modeWhileAnimating = view.frameDriverMode
-      try view.refresh(timeSeconds: Self.frameSeconds(Self.settledFrame), wallClock: .capture)
+      try view.refresh(
+        timeSeconds: writeSeconds + Self.frameSeconds(Self.settledFrame), wallClock: .capture)
 
       #expect(modeWhileAnimating == .displayLink)
       #expect(view.frameDriverMode == .idle, "the frame the change lands on asks for no other")
+    }
+
+    /// A host that resolves every frame at one document time does not hold a motion: it ends on
+    /// the system clock, as AndroidX times motions (RemoteComposeView.java:1351,
+    /// RemoteComposePlayer.kt:232).
+    @Test func aHostRenderingAtOneTimeStillEndsAMotion() throws {
+      let session = try NativeSwiftDocumentSession.open(
+        data: Documents.boxWithAHostWidthAndVisibility())
+      let systemClock = NativeTestSystemClock()
+      let conditions = NativeMacHostConditions(
+        reducesMotion: { false }, isAppActive: { true }, systemSeconds: { systemClock.seconds })
+      let view = try Self.liveView(session, hostConditions: conditions)
+      let window = Self.window(showing: view)
+      defer { Self.close(window) }
+      view.layoutSubtreeIfNeeded()
+      let writeFrame = 1
+      _ = try write(Self.writtenWidth, to: session, view: view, atFrame: writeFrame)
+
+      systemClock.seconds += Self.defaultMotionSeconds
+      try view.refresh(timeSeconds: Self.frameSeconds(writeFrame), wallClock: .capture)
+
+      #expect(try boxFrame(in: view).width == CGFloat(Self.writtenWidth))
+      #expect(!view.requestsLayoutAnimationFrames)
     }
 
     /// AndroidX reads a measured size from layout's target, not the animated bounds it paints
@@ -360,9 +390,18 @@
 
     /// An app that is active and does not reduce motion, whatever the test runner's state.
     private static let activeHost = NativeMacHostConditions(
-      reducesMotion: { false }, isAppActive: { true })
+      reducesMotion: { false }, isAppActive: { true }, systemSeconds: stillSystemClock)
     /// A 60 Hz frame one second in, after any default-spec animation has ended.
     private static let settledFrame = Int(framesPerSecond)
+    /// The default spec's motion duration (`AnimationSpec.java`), in seconds.
+    private static let defaultMotionSeconds =
+      TimeInterval(NativeSwiftAnimationSpec.default.motionDuration) / millisecondsPerSecond
+    private static let millisecondsPerSecond: TimeInterval = 1_000
+    /// A system clock that never moves, so motions run on the document time the test sets alone.
+    private static let stillSystemClock: @MainActor () -> TimeInterval = { 0 }
+    /// A document time an hour in, which the view's own clock, read by its display-link frames,
+    /// does not reach during a test: such a frame goes back in time and cannot land a motion.
+    private static let secondsTheViewsOwnClockDoesNotReach: TimeInterval = 3_600
 
     /// Returns once the main queue has run everything queued before this call.
     private static func drainMainQueue() async {
@@ -434,7 +473,7 @@
     }
 
     private static let activeAppWithMotion = NativeMacHostConditions(
-      reducesMotion: { false }, isAppActive: { true })
+      reducesMotion: { false }, isAppActive: { true }, systemSeconds: stillSystemClock)
 
     /// What one AppKit run showed: each oracle component's bounds on each frame, and whether the
     /// view asked for another frame after it.
@@ -506,6 +545,11 @@
   /// A host setting a test turns on mid-test, read on the main actor.
   @MainActor private final class NativeTestSwitch {
     var isOn = false
+  }
+
+  /// A system clock that moves only when a test moves it.
+  @MainActor private final class NativeTestSystemClock {
+    var seconds: TimeInterval = 0
   }
 
   extension NativeMacInputStep {

@@ -475,8 +475,8 @@
     /// Whether the window scene showing this view is in the foreground. A view that has not yet
     /// been in a scene counts as active, so it loads eagerly as it always has.
     private var isSceneActive = true
-    /// Whether the host calls the public `renderFrame(at:)`: it drives the frames of every document
-    /// it shows, so without a window their size changes animate over those frames.
+    /// Whether the host called the public `renderFrame(at:)` for the shown document: it drives that
+    /// document's frames, so without a window its size changes animate over them.
     private var hostRendersFrames = false
     /// The window scene whose lifecycle notifications drive `isSceneActive`. Weak: a scene outlives
     /// its windows, not the other way round, and a view keeps following its last scene while it is
@@ -677,6 +677,7 @@
         pendingInitialNamedValues = []
         hostWriteCounts = [:]
         documentDeclarations = nil
+        hostRendersFrames = false
         soundPlayer.stopAll()
         animationTimeline.reset(
           at: clock.now(),
@@ -1272,8 +1273,8 @@
     /// Resolve another immutable frame from the retained runtime without decoding the document.
     ///
     /// Ignored while a frame is already on its way; deferred until queued input has been applied.
-    /// A host that calls it drives the frames of every document it shows: without a window, a size
-    /// change then animates over the frames it renders instead of showing at once.
+    /// A host that calls it drives the shown document's frames: without a window, a size change
+    /// then animates over the frames it renders instead of showing at once.
     public func renderFrame(at timeSeconds: TimeInterval) {
       if resolvesFrames { hostRendersFrames = true }
       requestFrame(at: timeSeconds)
@@ -1876,7 +1877,8 @@
       super.didMoveToWindow()
       followWindowScene()
       if window == nil {
-        landLayoutAnimations()
+        // The host's own frames, if it renders them, still finish a running animation.
+        if !hostRendersFrames { landLayoutAnimations() }
         animationTimeline.pause(at: clock.now())
       } else if isSceneActive {
         if reducesMotion() {
