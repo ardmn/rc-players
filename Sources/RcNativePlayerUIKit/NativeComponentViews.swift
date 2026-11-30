@@ -1748,7 +1748,7 @@
           component.invalidatePreferredSizes()
         }
         current.setNeedsLayout()
-        if let player = current as? RemoteComposeNativePlayer {
+        if let player = current as? RemoteComposeNativePlayerView {
           player.invalidateIntrinsicContentSize()
           return
         }
