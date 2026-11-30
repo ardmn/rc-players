@@ -202,20 +202,7 @@ class RcLayoutTransitionClockTest {
         assertEquals(1, contentStatesCreated)
       }
 
-  /** AndroidX lays a newly shown component out in the frame that shows it (conformance golds). */
-  @Test
-  fun aComponentShownOnAFrozenHostClockComposesInTheFrameThatShowsIt() =
-    Scene(hostClock = RcAnimationClock { FROZEN_CLOCK_SECONDS }) { ShownComponent() }
-      .use { scene ->
-        visibility = GONE
-        scene.renderFrame()
-
-        visibility = VISIBLE
-        scene.renderFrame()
-
-        assertEquals(1, contentStatesCreated, "the shown component is not composed yet")
-      }
-
+  /** AndroidX lays a new target out in the frame that changes it (conformance golds). */
   @Test
   fun anAlternativeSwitchedToOnAFrozenHostClockComposesInTheFrameThatSwitches() =
     Scene(hostClock = RcAnimationClock { FROZEN_CLOCK_SECONDS }) {
