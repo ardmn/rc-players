@@ -391,6 +391,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
         },
       needsWallClockRefresh: document.needsWallClockRefresh || measuresFromNowForAMissingArgument,
       boundComponents: document.boundComponentIDs,
+      sizeBoundComponents: document.sizeBoundComponentIDs,
       measuredScrolls: document.measuredScrollIDs,
       animationSpecs: document.animationSpecs,
       accessibilityRecords: document.accessibilityRecords.map {

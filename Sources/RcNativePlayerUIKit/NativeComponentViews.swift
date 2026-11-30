@@ -30,8 +30,14 @@
     let boundComponents: Set<Int>
     /// Whether a scroll in `boundComponents` is measured, so a layout pass arranges it first.
     let measuresScrolls: Bool
+    /// Whether the document binds a component's measured size, which a frame only estimates, so
+    /// every frame is refined; one that only reads scroll extents is refined when they change.
+    let bindsComponentSizes: Bool
     /// Set only when `boundComponents` is not empty. See `refined(measuredComponents:)`.
-    private(set) var refiner: NativeSwiftDocumentSession?
+    private(set) var sessionCopy: NativeFrameSessionCopy?
+    /// The scroll layout this document was resolved with: its frame's session's, or the one a
+    /// refinement loaded.
+    private(set) var heldScrollLayout: [Int: NativeSwiftScrollMeasurement] = [:]
     /// The frame time this document was resolved at.
     ///
     /// A refinement re-resolves the session against real geometry, and it must do so at the same
@@ -52,7 +58,15 @@
       try self.init(
         swiftSnapshot: frame.snapshot, timeSeconds: timeSeconds, wallClock: frame.wallClock,
         limits: limits, androidCompatibility: androidCompatibility)
-      refiner = frame.refiner
+      sessionCopy = frame.sessionCopy
+      heldScrollLayout = frame.heldScrollLayout
+    }
+
+    /// Whether refining against `measuredComponents` would change nothing: no size binding, and the
+    /// same scroll layout this was resolved with (never the empty one an unarranged pass measures).
+    func isResolved(from measuredComponents: [Int: NativeSwiftMeasuredSize]) -> Bool {
+      !bindsComponentSizes && !heldScrollLayout.isEmpty
+        && measuredComponents.compactMapValues(\.scroll) == heldScrollLayout
     }
 
     /// This document re-resolved against what the host actually laid its components out at.
@@ -61,15 +75,16 @@
     /// check the first one passed — a refinement is an improvement, never a reason to fail a
     /// document that already rendered.
     func refined(measuredComponents: [Int: NativeSwiftMeasuredSize]) -> NativeDocument? {
-      guard let refiner, !measuredComponents.isEmpty else { return nil }
+      guard let sessionCopy, !measuredComponents.isEmpty else { return nil }
       guard
-        let snapshot = try? refiner.snapshot(
+        let snapshot = try? sessionCopy.refinedSnapshot(
           timeSeconds: timeSeconds, wallClock: wallClock, measuredComponents: measuredComponents),
         var document = try? NativeDocument(
           swiftSnapshot: snapshot, timeSeconds: timeSeconds, wallClock: wallClock, limits: limits,
           androidCompatibility: androidCompatibility)
       else { return nil }
-      document.refiner = refiner
+      document.sessionCopy = sessionCopy
+      document.heldScrollLayout = measuredComponents.compactMapValues(\.scroll)
       return document
     }
 
@@ -133,6 +148,7 @@
       executionBudget = budget
       boundComponents = swiftSnapshot.boundComponents
       measuresScrolls = !swiftSnapshot.measuredScrolls.isEmpty
+      bindsComponentSizes = !swiftSnapshot.sizeBoundComponents.isEmpty
       self.limits = limits
       density = CGFloat(swiftSnapshot.density)
       guard density.isFinite, density > 0 else {
@@ -598,6 +614,9 @@
     private let scrollLayoutHandOver: NativeScrollLayoutHandOver
     /// The measurements the current tree was refined from, so a settled layout stops re-resolving.
     private var appliedMeasurements: [Int: NativeSwiftMeasuredSize] = [:]
+    /// Whether the current tree shows `appliedMeasurements`: false when their refinement was
+    /// refused.
+    private var appliedMeasurementsAreShown = true
     private let customComponents: RemoteComposeNativeCustomComponentRegistry
     private let customComponentsRevision: UInt
     private let componentView: NativeComponentView
@@ -630,7 +649,7 @@
       onGesture: @escaping (Int, NativeSwiftGestureKind, NativeSwiftPointerSample?) -> Void,
       onClickArea: @escaping (Float, Float) -> Void,
       onCustomReturn: @escaping (Int, Int, NativeCustomReturnValue) -> Void,
-      onScrollLayout: @escaping ([Int: NativeSwiftScrollMeasurement]) -> Bool
+      onScrollLayout: @escaping (NativeScrollLayoutHandOff) -> Bool
     ) {
       self.document = document
       self.resources = resources
@@ -688,6 +707,7 @@
       self.document = document
       self.resources = resources
       appliedMeasurements = [:]
+      appliedMeasurementsAreShown = true
       if sessionChanged { scrollLayoutHandOver.forget() }
       publishAccessibilityElements()
       setNeedsLayout()
@@ -845,10 +865,10 @@
       }
     }
 
-    /// Offers the scroll layout again on the next pass: one the player queued may have been
-    /// dropped with the session's pending work.
+    /// Offers the scroll layout again on the next pass, asking for a frame: a layout or frame the
+    /// player had queued may have been dropped with the session's pending work.
     func offerScrollLayoutAgain() {
-      scrollLayoutHandOver.forget()
+      scrollLayoutHandOver.forget(askingForAFrame: true)
       setNeedsLayout()
     }
 
@@ -864,13 +884,20 @@
     /// that is the point — so this would otherwise oscillate; comparing against the sizes the
     /// current tree was built from is what terminates it.
     private func refineBoundGeometry() {
-      guard !document.boundComponents.isEmpty, document.refiner != nil else { return }
+      guard !document.boundComponents.isEmpty, document.sessionCopy != nil else { return }
       var measured: [Int: NativeSwiftMeasuredSize] = [:]
       componentView.collectMeasuredSizes(of: document.boundComponents, into: &measured)
       // Only a settled layout is handed over: an unrefined pass measures the estimate's extents,
       // and handing those over too would make the live session alternate between the two.
       guard measured != appliedMeasurements else {
-        scrollLayoutHandOver.offer(measured)
+        scrollLayoutHandOver.offer(measured, isShown: appliedMeasurementsAreShown)
+        return
+      }
+      // A frame laid out to the extents its session held is settled as it is: no refinement.
+      guard !document.isResolved(from: measured) else {
+        appliedMeasurements = measured
+        appliedMeasurementsAreShown = true
+        scrollLayoutHandOver.offer(measured, isShown: true)
         return
       }
       guard let refined = document.refined(measuredComponents: measured),
@@ -878,12 +905,15 @@
           with: refined.root, images: resources.images, fontNames: resources.fontNames)
       else {
         // Remember what was measured even when the refinement is refused, so a document whose
-        // refinement cannot be applied is not re-measured on every single layout pass.
+        // refinement cannot be applied is not re-measured on every single layout pass. The live
+        // session then sends a frame with the extents, since this one cannot show them.
         appliedMeasurements = measured
-        scrollLayoutHandOver.offer(measured)
+        appliedMeasurementsAreShown = false
+        scrollLayoutHandOver.offer(measured, isShown: false)
         return
       }
       appliedMeasurements = measured
+      appliedMeasurementsAreShown = true
       document = refined
       componentView.update(
         node: refined.root, images: resources.images, fontNames: resources.fontNames)
