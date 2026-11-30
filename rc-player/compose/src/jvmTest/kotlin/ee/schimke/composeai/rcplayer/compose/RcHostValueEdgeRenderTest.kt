@@ -51,27 +51,20 @@ import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.measureTimedValue
 import org.jetbrains.skia.Bitmap
 
 /**
  * Every value AndroidX's `setNamed*Override` takes (NaN, the infinities, strings past
  * `Limits.MAX_STRING_SIZE`) reaches each float and text consumer without a crash or a hung frame.
- *
- * The documents are the fixtures of the Swift player's `NativeSwiftHostValueEdgeTests`, in
- * `Tests/RcNativePlayerCoreTests/Fixtures/host-value-edges/`; `-Prc.hostValueEdges.update=true`
- * rewrites them.
+ * The float and text documents are the Swift `NativeSwiftHostValueEdgeTests` fixtures.
  */
 class RcHostValueEdgeRenderTest {
 
   @Test(timeout = 120_000)
   fun everyFloatConsumerTakesNonFiniteHostValues() =
-    assertRenders(
-      floatCases.flatMap { case ->
-        EDGE_FLOATS.map { value -> Triple(case, "$value", RcNamedValue.FloatValue(value)) }
-      },
-    ) {
-      FLOAT_NAME
-    }
+    assertRenders(floatRuns(floatConsumers, EDGE_FLOATS))
 
   /**
    * The consumers the Swift fixtures lack (a text's and a paint's font size, a loop nest bounded by
@@ -79,15 +72,7 @@ class RcHostValueEdgeRenderTest {
    */
   @Test(timeout = 120_000)
   fun everyFontSizeAndLoopTakesNonFiniteHugeAndNegativeHostValues() =
-    assertRenders(
-      playerOnlyCases.flatMap { case ->
-        (EDGE_FLOATS + HUGE_AND_NEGATIVE_FLOATS).map { value ->
-          Triple(case, "$value", RcNamedValue.FloatValue(value))
-        }
-      },
-    ) {
-      FLOAT_NAME
-    }
+    assertRenders(floatRuns(playerOnlyConsumers, EDGE_FLOATS + HUGE_AND_NEGATIVE_FLOATS))
 
   /**
    * Every float consumer takes sizes past what a Compose `Constraints` holds, and their negatives,
@@ -97,67 +82,31 @@ class RcHostValueEdgeRenderTest {
   @Test(timeout = 120_000)
   fun everyFloatConsumerTakesSizesPastComposeConstraints() =
     assertRenders(
-      (floatCases + playerOnlyCases + bothAxes).flatMap { case ->
-        CONSTRAINT_LIMIT_FLOATS.map { value ->
-          Triple(case, "$value", RcNamedValue.FloatValue(value))
-        }
-      },
-    ) {
-      FLOAT_NAME
-    }
+      floatRuns(floatConsumers + playerOnlyConsumers + bothAxes, CONSTRAINT_LIMIT_FLOATS),
+    )
 
   @Test(timeout = 120_000)
   fun everyTextConsumerTakesAStringFarOverADocumentString() =
     assertRenders(
-      textCases.flatMap { case ->
-        LONG_TEXTS.map { text -> Triple(case, "${text.length} chars", RcNamedValue.Text(text)) }
+      textConsumers.flatMap { consumer ->
+        LONG_TEXTS.map { text -> HostValueRun(consumer, "${text.length} chars", textValue(text)) }
       },
-    ) {
-      TEXT_NAME
-    }
+    )
 
   /**
    * A megabyte of one word renders in time in a `TextLayout`, a merge and a `CoreText`: Skia's line
    * breaking is quadratic in a word too long for a line.
    */
   @Test(timeout = 120_000)
-  fun aMegabyteWordLaysOutInTime() =
-    assertRenders(
-      (textCases.filter { it.name != "long-text-length-as-width" } +
-          Case("core-text", coreTextDocument(fontSize = literal(12f))) +
-          Case("text-in-fit-box", fitBoxTextDocument()))
-        .map { case -> Triple(case, "1 MB", RcNamedValue.Text(MEGABYTE_WORD)) },
-    ) {
-      TEXT_NAME
-    }
+  fun aMegabyteWordLaysOutInTime() {
+    val consumers =
+      textConsumers.filter { it.name != "long-text-length-as-width" } +
+        ConsumerDocument("core-text", coreTextDocument(fontSize = literal(TEXT_SIZE))) +
+        ConsumerDocument("text-in-fit-box", fitBoxTextDocument())
 
-  /**
-   * Renders every case with its value, and fails with every one that threw or took longer than
-   * [MAX_RENDER_MILLIS] for its frames, not only the first.
-   */
-  private fun assertRenders(
-    runs: List<Triple<Case, String, RcNamedValue>>,
-    name: () -> String,
-  ) {
-    val failures = runs.mapNotNull { (case, label, value) ->
-      val start = System.nanoTime()
-      runCatching { render(case.document, mapOf(name() to value)) }
-        .fold(
-          onSuccess = { bitmap ->
-            val millis = (System.nanoTime() - start) / 1_000_000
-            when {
-              bitmap.width != WIDTH -> "${case.name} with $label drew ${bitmap.width} wide"
-              millis > MAX_RENDER_MILLIS -> "${case.name} with $label took $millis ms"
-              else -> null
-            }
-          },
-          onFailure = { error ->
-            val at = error.stackTrace.firstOrNull { "rcplayer" in it.className }
-            "${case.name} with $label: $error at $at"
-          },
-        )
-    }
-    assertTrue(failures.isEmpty(), failures.joinToString("\n"))
+    assertRenders(
+      consumers.map { consumer -> HostValueRun(consumer, "1 MB", textValue(MEGABYTE_WORD)) },
+    )
   }
 
   /** The documents the Swift test renders are the ones rendered here. */
@@ -166,9 +115,12 @@ class RcHostValueEdgeRenderTest {
     val directory =
       File(requireNotNull(System.getProperty(FIXTURE_PROPERTY)) { "$FIXTURE_PROPERTY not set" })
     val expected =
-      (floatCases + textCases).associate { "${it.name}.rc" to RcDocumentCodec.encode(it.document) }
+      (floatConsumers + textConsumers).associate {
+        "${it.name}.rc" to RcDocumentCodec.encode(it.document)
+      }
     val index =
-      (floatCases.map { "${it.name}\t$FLOAT_KIND" } + textCases.map { "${it.name}\t$TEXT_KIND" })
+      (floatConsumers.map { "${it.name}\t$FLOAT_KIND" } +
+          textConsumers.map { "${it.name}\t$TEXT_KIND" })
         .joinToString("\n", postfix = "\n")
     if (System.getProperty(UPDATE_PROPERTY) == "true") {
       directory.deleteRecursively()
@@ -176,6 +128,7 @@ class RcHostValueEdgeRenderTest {
       expected.forEach { (name, bytes) -> File(directory, name).writeBytes(bytes) }
       File(directory, INDEX).writeText(index)
     }
+
     assertEquals(
       index,
       File(directory, INDEX).readText(),
@@ -189,22 +142,73 @@ class RcHostValueEdgeRenderTest {
     }
   }
 
-  private class Case(val name: String, val document: RcDocument)
+  /** A document whose consumer named [name] reads the host's float or text. */
+  private class ConsumerDocument(val name: String, val document: RcDocument)
+
+  /** One render: [consumer] with the host's value set to [hostValue], described as [label]. */
+  private class HostValueRun(
+    val consumer: ConsumerDocument,
+    val label: String,
+    val hostValue: HostValue,
+  )
+
+  /** A value written under the host's float or text name. */
+  private class HostValue(val name: String, val value: RcNamedValue)
+
+  private fun floatRuns(consumers: List<ConsumerDocument>, values: List<Float>) =
+    consumers.flatMap { consumer ->
+      values.map { value ->
+        HostValueRun(consumer, "$value", HostValue(FLOAT_NAME, RcNamedValue.FloatValue(value)))
+      }
+    }
+
+  private fun textValue(text: String) = HostValue(TEXT_NAME, RcNamedValue.Text(text))
+
+  /**
+   * Renders every run, and fails with every one that threw, drew at another width or took longer
+   * than [MAX_RENDER_TIME] for its frames, not only the first.
+   */
+  private fun assertRenders(runs: List<HostValueRun>) {
+    val failures = runs.mapNotNull { run ->
+      val label = "${run.consumer.name} with ${run.label}"
+      val (result, elapsed) =
+        measureTimedValue {
+          runCatching {
+            render(run.consumer.document, mapOf(run.hostValue.name to run.hostValue.value))
+          }
+        }
+      result.fold(
+        onSuccess = { bitmap ->
+          when {
+            bitmap.width != WIDTH -> "$label drew ${bitmap.width} wide"
+            elapsed > MAX_RENDER_TIME -> "$label took $elapsed"
+            else -> null
+          }
+        },
+        onFailure = { error ->
+          val at = error.stackTrace.firstOrNull { "rcplayer" in it.className }
+          "$label: $error at $at"
+        },
+      )
+    }
+
+    assertTrue(failures.isEmpty(), failures.joinToString("\n"))
+  }
 
   /** A canvas box drawing a rect, with [modifiers] and [data] declared before the layout. */
   private fun canvas(
     name: String,
     modifiers: List<RcOperation> = emptyList(),
     data: List<RcOperation> = emptyList(),
-    draws: List<RcOperation> = listOf(rect(literal(0f), literal(0f), literal(40f), literal(40f))),
+    draws: List<RcOperation> = listOf(canvasSquare()),
   ) =
-    Case(
+    ConsumerDocument(
       name,
       document(
         data +
           listOf(RcRootLayout(1), RcLayoutContent(2), RcCanvasLayout(3, 30)) +
           modifiers +
-          listOf(RcNoArg(RcOpcodes.CANVAS_OPERATIONS), RcPaintData(listOf(4, PURPLE))) +
+          listOf(RcNoArg(RcOpcodes.CANVAS_OPERATIONS), RcPaintData(listOf(PAINT_COLOR, PURPLE))) +
           draws +
           List(4) { END },
       ),
@@ -215,9 +219,9 @@ class RcHostValueEdgeRenderTest {
     name: String,
     textId: Int,
     data: List<RcOperation> = emptyList(),
-    fontSize: RcFloatWord = literal(12f),
+    fontSize: RcFloatWord = literal(TEXT_SIZE),
   ) =
-    Case(
+    ConsumerDocument(
       name,
       document(
         data +
@@ -225,26 +229,29 @@ class RcHostValueEdgeRenderTest {
             RcRootLayout(1),
             RcBoxLayout(3, 30, 1, 1),
             RcLayoutContent(4),
-            RcTextLayout(
-              componentId = 5,
-              animationId = 50,
-              textId = textId,
-              color = INK,
-              fontSize = fontSize,
-              fontStyle = 0,
-              fontWeight = literal(400f),
-              fontFamilyId = -1,
-              textAlignAndFlags = RcTextLayout.ALIGN_LEFT,
-              overflow = RcTextLayout.OVERFLOW_CLIP,
-              maxLines = Int.MAX_VALUE,
-            ),
+            textLayout(textId, fontSize),
             RcLayoutContent(6),
           ) +
           List(5) { END },
       ),
     )
 
-  private val floatCases: List<Case> =
+  private fun textLayout(textId: Int, fontSize: RcFloatWord) =
+    RcTextLayout(
+      componentId = TEXT_COMPONENT_ID,
+      animationId = TEXT_ANIMATION_ID,
+      textId = textId,
+      color = INK,
+      fontSize = fontSize,
+      fontStyle = 0,
+      fontWeight = literal(NORMAL_WEIGHT),
+      fontFamilyId = -1,
+      textAlignAndFlags = RcTextLayout.ALIGN_LEFT,
+      overflow = RcTextLayout.OVERFLOW_CLIP,
+      maxLines = Int.MAX_VALUE,
+    )
+
+  private val floatConsumers: List<ConsumerDocument> =
     listOf(
       canvas("width", listOf(RcWidthModifier(RcDimensionType.EXACT, HOST))),
       canvas("height", listOf(RcHeightModifier(RcDimensionType.EXACT, HOST))),
@@ -269,21 +276,17 @@ class RcHostValueEdgeRenderTest {
               HOST.bits,
             ),
           ),
-        draws =
-          listOf(
-            RcPaintData(listOf(PAINT_COLOR_ID, COLOR_OUT)),
-            rect(literal(0f), literal(0f), literal(40f), literal(40f)),
-          ),
+        draws = listOf(RcPaintData(listOf(PAINT_COLOR_ID, COLOR_OUT)), canvasSquare()),
       ),
       canvas(
         "animated-expression",
-        listOf(RcWidthModifier(RcDimensionType.EXACT, reference(ANIMATED))),
+        listOf(RcWidthModifier(RcDimensionType.EXACT, rcFloatReference(ANIMATED))),
         data =
           listOf(
             RcFloatExpression(
               ANIMATED,
-              listOf(HOST, literal(2f), operator(3)),
-              listOf(literal(0.5f)),
+              listOf(HOST, literal(2f), MULTIPLY),
+              listOf(literal(ANIMATION_SECONDS)),
             ),
           ),
       ),
@@ -291,32 +294,40 @@ class RcHostValueEdgeRenderTest {
         "conditional",
         draws =
           listOf(
-            RcConditionalOperations(RcConditionalOperations.LESS_THAN, HOST, literal(10f)),
-            rect(literal(0f), literal(0f), literal(40f), literal(40f)),
+            RcConditionalOperations(
+              RcConditionalOperations.LESS_THAN,
+              HOST,
+              literal(CONDITION_BOUND),
+            ),
+            canvasSquare(),
             END,
           ),
       ),
       canvas("visibility", listOf(RcVisibilityModifier(HOST_ID))),
-      Case("weight", weightDocument()),
-      canvas(
-        "dynamic-list-length",
-        data = listOf(RcDynamicFloatList(LIST, HOST)),
-      ),
+      ConsumerDocument("weight", weightDocument()),
+      canvas("dynamic-list-length", data = listOf(RcDynamicFloatList(LIST, HOST))),
       canvas("canvas-geometry", draws = listOf(rect(HOST, HOST, HOST, HOST))),
-      text("text-from-float", FORMATTED, listOf(RcTextFromFloat(FORMATTED, HOST, 2, 2, 0))),
+      text(
+        "text-from-float",
+        FORMATTED,
+        listOf(RcTextFromFloat(FORMATTED, HOST, FORMAT_DIGITS, FORMAT_DIGITS, 0)),
+      ),
     )
 
   /** Rendered here only: the Swift fixtures above do not include them yet. */
-  private val playerOnlyCases: List<Case> =
+  private val playerOnlyConsumers: List<ConsumerDocument> =
     listOf(
       text("text-size", HOST_TEXT_ID, fontSize = HOST),
-      Case("core-text-size", coreTextDocument(fontSize = HOST)),
+      ConsumerDocument("core-text-size", coreTextDocument(fontSize = HOST)),
       // AndroidX's autosize search never ends on an infinite bound (CoreText.java:720-739).
-      Case(
+      ConsumerDocument(
         "core-text-autosize-max",
-        coreTextDocument(literal(12f), autosize(maximum = HOST, minimum = literal(-1f))),
+        coreTextDocument(literal(TEXT_SIZE), autosize(maximum = HOST, minimum = literal(UNSET))),
       ),
-      Case("core-text-autosize-bounds", coreTextDocument(literal(12f), autosize(HOST, HOST))),
+      ConsumerDocument(
+        "core-text-autosize-bounds",
+        coreTextDocument(literal(TEXT_SIZE), autosize(maximum = HOST, minimum = HOST)),
+      ),
       canvas(
         "paint-text-size",
         draws =
@@ -324,8 +335,8 @@ class RcHostValueEdgeRenderTest {
             RcPaintData(listOf(PAINT_TEXT_SIZE, HOST.bits)),
             RcDrawTextAnchored(
               HOST_TEXT_ID,
-              literal(10f),
-              literal(30f),
+              literal(TEXT_X),
+              literal(TEXT_BASELINE),
               literal(0f),
               literal(0f),
               0,
@@ -345,7 +356,7 @@ class RcHostValueEdgeRenderTest {
       ),
     )
 
-  private val bothAxes: Case =
+  private val bothAxes: ConsumerDocument =
     canvas(
       "width-and-height",
       listOf(
@@ -354,20 +365,20 @@ class RcHostValueEdgeRenderTest {
       ),
     )
 
-  private val textCases: List<Case> =
+  private val textConsumers: List<ConsumerDocument> =
     listOf(
       text("long-text", HOST_TEXT_ID),
       text("long-text-merge", MERGED, listOf(RcTextMerge(MERGED, HOST_TEXT_ID, HOST_TEXT_ID))),
       canvas(
         "long-text-length-as-width",
-        listOf(RcWidthModifier(RcDimensionType.EXACT, reference(LENGTH))),
+        listOf(RcWidthModifier(RcDimensionType.EXACT, rcFloatReference(LENGTH))),
         data = listOf(RcTextLength(LENGTH, HOST_TEXT_ID)),
       ),
     )
 
   /**
-   * The host's text in a 60 px box in a `FitBox`, which asks its child's intrinsic height at the
-   * box's width (the width fits, so the height is asked).
+   * The host's text in a box in a `FitBox`, which asks its child's intrinsic height at the box's
+   * width (the width fits, so the height is asked).
    */
   private fun fitBoxTextDocument(): RcDocument =
     document(
@@ -376,31 +387,18 @@ class RcHostValueEdgeRenderTest {
         RcFitBoxLayout(3, 30, 1, 1),
         RcLayoutContent(4),
         RcBoxLayout(7, 70, 1, 1),
-        RcWidthModifier(RcDimensionType.EXACT, literal(60f)),
+        RcWidthModifier(RcDimensionType.EXACT, literal(FIT_BOX_CHILD_WIDTH)),
         RcLayoutContent(8),
-        RcTextLayout(
-          componentId = 5,
-          animationId = 50,
-          textId = HOST_TEXT_ID,
-          color = INK,
-          fontSize = literal(12f),
-          fontStyle = 0,
-          fontWeight = literal(400f),
-          fontFamilyId = -1,
-          textAlignAndFlags = RcTextLayout.ALIGN_LEFT,
-          overflow = RcTextLayout.OVERFLOW_CLIP,
-          maxLines = Int.MAX_VALUE,
-        ),
+        textLayout(HOST_TEXT_ID, literal(TEXT_SIZE)),
         RcLayoutContent(6),
       ) + List(7) { END },
     )
 
-  /** TextStyle.java's autosize flag (22) and its min (25) and max (26) font sizes. */
   private fun autosize(maximum: RcFloatWord, minimum: RcFloatWord) =
     listOf(
-      RcTextStyleProperty.BooleanValue(22, true),
-      RcTextStyleProperty.FloatValue(25, minimum),
-      RcTextStyleProperty.FloatValue(26, maximum),
+      RcTextStyleProperty.BooleanValue(TEXT_STYLE_AUTOSIZE, true),
+      RcTextStyleProperty.FloatValue(TEXT_STYLE_MIN_FONT_SIZE, minimum),
+      RcTextStyleProperty.FloatValue(TEXT_STYLE_MAX_FONT_SIZE, maximum),
     )
 
   /** A `CoreText` showing the host's text at [fontSize], in a box. */
@@ -418,17 +416,17 @@ class RcHostValueEdgeRenderTest {
           textId = HOST_TEXT_ID,
           properties =
             listOf(
-              RcTextStyleProperty.IntValue(1, 5),
-              RcTextStyleProperty.IntValue(2, 50),
-              RcTextStyleProperty.IntValue(3, INK),
-              RcTextStyleProperty.FloatValue(5, fontSize),
+              RcTextStyleProperty.IntValue(TEXT_STYLE_COMPONENT_ID, TEXT_COMPONENT_ID),
+              RcTextStyleProperty.IntValue(TEXT_STYLE_ANIMATION_ID, TEXT_ANIMATION_ID),
+              RcTextStyleProperty.IntValue(TEXT_STYLE_COLOR, INK),
+              RcTextStyleProperty.FloatValue(TEXT_STYLE_FONT_SIZE, fontSize),
             ) + extra,
         ),
         END,
       ) + List(4) { END },
     )
 
-  /** A row of a 30px box and a box weighted by the host's float. */
+  /** A row of a fixed box and a box weighted by the host's float. */
   private fun weightDocument(): RcDocument =
     document(
       listOf(
@@ -438,7 +436,7 @@ class RcHostValueEdgeRenderTest {
         RcWidthModifier(RcDimensionType.EXACT, literal(WIDTH.toFloat())),
         RcLayoutContent(4),
         RcBoxLayout(5, 50, 1, 1),
-        RcWidthModifier(RcDimensionType.EXACT, literal(30f)),
+        RcWidthModifier(RcDimensionType.EXACT, literal(FIXED_BOX_WIDTH)),
         RcLayoutContent(51),
         END,
         END,
@@ -478,11 +476,14 @@ class RcHostValueEdgeRenderTest {
     }
   }
 
+  private fun canvasSquare() =
+    rect(literal(0f), literal(0f), literal(CANVAS_SQUARE_SIDE), literal(CANVAS_SQUARE_SIDE))
+
   private fun rect(left: RcFloatWord, top: RcFloatWord, right: RcFloatWord, bottom: RcFloatWord) =
     RcDraw4(RcOpcodes.DRAW_RECT, left, top, right, bottom)
 
-  private fun layer(index: Int) =
-    RcGraphicsLayerModifier(listOf(RcGraphicsLayerAttribute.FloatValue(index, HOST)))
+  private fun layer(attribute: Int) =
+    RcGraphicsLayerModifier(listOf(RcGraphicsLayerAttribute.FloatValue(attribute, HOST)))
 
   companion object {
     const val FIXTURE_PROPERTY: String = "rc.hostValueEdges.fixtures"
@@ -492,8 +493,8 @@ class RcHostValueEdgeRenderTest {
     private const val TEXT_KIND = "text"
 
     /** The host's names: the Swift test writes its values under the same ones. */
-    private const val FLOAT_NAME = "USER:v"
-    private const val TEXT_NAME = "USER:s"
+    private val FLOAT_NAME = rcUserName("v")
+    private val TEXT_NAME = rcUserName("s")
 
     private const val WIDTH = 100
     private const val HEIGHT = 60
@@ -501,11 +502,10 @@ class RcHostValueEdgeRenderTest {
     private const val FRAME_NANOS = 16_000_000L
 
     /**
-     * The time limit for a case's frames, composition included. A loop nest the host could run
-     * forever stops at AndroidX's `Limits.MAX_OP_COUNT` operations a frame, a few milliseconds of
-     * rects.
+     * A case's frames, composition included. A loop nest the host could run forever stops at
+     * AndroidX's `Limits.MAX_OP_COUNT` operations a frame, a few milliseconds of rects.
      */
-    private const val MAX_RENDER_MILLIS = 3_000L
+    private val MAX_RENDER_TIME = 3.seconds
 
     private const val HOST_ID = 100
     private const val HOST_TEXT_ID = 101
@@ -517,47 +517,70 @@ class RcHostValueEdgeRenderTest {
     private const val FORMATTED = 140
     private const val LENGTH = 141
     private const val MERGED = 142
+    private const val TEXT_COMPONENT_ID = 5
+    private const val TEXT_ANIMATION_ID = 50
 
-    /** AndroidX `PaintBundle.TEXT_SIZE` (PaintBundle.java:808): the float that follows. */
-    private const val PAINT_TEXT_SIZE = 1
+    /** The document sizes the Swift fixtures were written with; any in-bounds size would do. */
+    private const val CANVAS_SQUARE_SIDE = 40f
+    private const val FIXED_BOX_WIDTH = 30f
+    private const val FIT_BOX_CHILD_WIDTH = 60f
+    private const val TEXT_SIZE = 12f
+    private const val TEXT_X = 10f
+    private const val TEXT_BASELINE = 30f
+    private const val CONDITION_BOUND = 10f
+    private const val ANIMATION_SECONDS = 0.5f
+    private const val FORMAT_DIGITS = 2
 
-    /** AndroidX `PaintBundle.COLOR_ID` (PaintBundle.java:825): the colour id that follows. */
-    private const val PAINT_COLOR_ID = 19
+    /** CSS and Android's normal font weight. */
+    private const val NORMAL_WEIGHT = 400f
+
+    /** AndroidX's "no bound" for an autosize limit. */
+    private const val UNSET = -1f
+
     private const val PURPLE = 0xff6750a4.toInt()
     private const val INK = 0xff101828.toInt()
     private const val RED = 0xffff0000.toInt()
     private const val BLUE = 0xff0000ff.toInt()
 
     private val END = RcNoArg(RcOpcodes.CONTAINER_END)
-    private val HOST = reference(HOST_ID)
+    private val HOST = rcFloatReference(HOST_ID)
+
+    /** AndroidX `AnimatedFloatExpression.MUL` (AnimatedFloatExpression.java:44). */
+    private val MULTIPLY =
+      RcFloatExpressionEvaluator.operatorWord(RcFloatExpressionEvaluator.OFFSET + 3)
+
+    /** Past `Int.MAX_VALUE`, which `roundToPx` and `toInt` cannot hold. */
+    private const val PAST_INT = 3e9f
 
     /** The non-finite values, a negative zero, and a value past `Int`'s range. */
-    private val EDGE_FLOATS =
-      floatArrayOf(Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY, -0f, 3e9f)
+    private val EDGE_FLOATS = NON_FINITE_FLOATS + listOf(-0f, PAST_INT)
 
-    /** Past the values the Swift fixtures are rendered with. */
-    private val HUGE_AND_NEGATIVE_FLOATS = floatArrayOf(1e30f, -1e30f, -5f, Float.MAX_VALUE)
+    /** Past the values the Swift fixtures are rendered with: far past any size, and below zero. */
+    private val HUGE_AND_NEGATIVE_FLOATS = listOf(1e30f, -1e30f, -5f, Float.MAX_VALUE)
 
     /**
-     * Around the sizes a Compose `Constraints` can hold: 262,142 px on one axis, 262,143 the first
-     * it cannot, up to the first float `roundToPx` takes as unbounded.
+     * Around the sizes a Compose `Constraints` can hold: 2^18 - 2 px on one axis, 2^18 - 1 the
+     * first it cannot, 2^20, 2^24 past which floats skip integers, up to past `Int`.
      */
     private val CONSTRAINT_LIMIT_FLOATS =
-      floatArrayOf(262_142f, 262_143f, 1_048_576f, 16_777_216f, 1e9f, 3e9f).let { sizes ->
-        sizes + sizes.map { -it }
-      }
+      (listOf((1 shl 18) - 2, (1 shl 18) - 1, 1 shl 20, 1 shl 24).map { it.toFloat() } +
+          listOf(1e9f, PAST_INT))
+        .let { sizes -> sizes + sizes.map { -it } }
 
-    /** Past `Limits.MAX_STRING_SIZE` (Limits.java:42), 4000: one word, words and emoji. */
-    private val LONG_TEXTS = listOf("x".repeat(4_001), "word ".repeat(20_000), "😀".repeat(50_000))
+    /** AndroidX `Limits.MAX_STRING_SIZE` (Limits.java:42), the longest string a document holds. */
+    private const val ANDROIDX_MAX_STRING_SIZE = 4_000
 
-    /** A megabyte of one word: Skia's line breaker walks it once per line it fills. */
-    private val MEGABYTE_WORD = "x".repeat(1 shl 20)
+    /** Far past the document limit, in UTF-16 chars. */
+    private const val FAR_PAST_LIMIT_CHARS = 25 * ANDROIDX_MAX_STRING_SIZE
+
+    /** One word just past the limit, then words and emoji far past it. */
+    private val LONG_TEXTS =
+      listOf(
+        "x".repeat(ANDROIDX_MAX_STRING_SIZE + 1),
+        "word ".repeat(FAR_PAST_LIMIT_CHARS / "word ".length),
+        "😀".repeat(FAR_PAST_LIMIT_CHARS / "😀".length),
+      )
 
     private fun literal(value: Float) = RcFloatWord.literal(value)
-
-    private fun reference(id: Int) = RcFloatWord(0xff800000.toInt() or id)
-
-    private fun operator(id: Int) =
-      RcFloatExpressionEvaluator.operatorWord(RcFloatExpressionEvaluator.OFFSET + id)
   }
 }

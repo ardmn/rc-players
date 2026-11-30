@@ -11,6 +11,9 @@ internal const val RC_NAN_BOXED_ID_BITS: Int = -0x800000
 /** AndroidX `TextStyle.P_ID` (TextStyle.java:48): the component id of a `CoreText`. */
 internal const val TEXT_STYLE_COMPONENT_ID: Int = 1
 
+/** AndroidX `TextStyle.P_ANIMATION_ID` (TextStyle.java:49): the animation id of a `CoreText`. */
+internal const val TEXT_STYLE_ANIMATION_ID: Int = 2
+
 /** AndroidX `PaintBundle.LINEAR_GRADIENT` (PaintBundle.java:879), in the tag's high half. */
 internal const val PAINT_LINEAR_GRADIENT_TYPE: Int = 0
 

@@ -304,19 +304,6 @@ class RcComposeViewControllerTest {
       controller.values["USER:series"],
       "a refused array replaced the stored one",
     )
-    // Any value is taken, as AndroidX writes any float into a list: NaN and the infinities too,
-    // anywhere in the array.
-    val full = FloatArray(RcFloatList.MAX_VALUES) { it.toFloat() }
-    for (index in intArrayOf(0, 1, RcFloatList.MAX_VALUES / 2, RcFloatList.MAX_VALUES - 1)) {
-      for (edge in floatArrayOf(Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY)) {
-        val values = full.copyOf().also { it[index] = edge }
-        assertTrue(controller.setFloatArray("series", values), "$edge at index $index")
-      }
-    }
-    // A float is taken whatever its value, as AndroidX's `setNamedFloatOverride` takes it.
-    for (edge in floatArrayOf(Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY)) {
-      assertTrue(controller.setFloat("progress", edge), "$edge")
-    }
     assertTrue(controller.setFloatArray("series", FloatArray(RcFloatList.MAX_VALUES)))
     assertTrue(controller.setFloatArray("series", floatArrayOf(5f, 6f, 7f)))
 
@@ -324,6 +311,56 @@ class RcComposeViewControllerTest {
     assertEquals(1_700_000_000_000L, state.long(52))
     assertEquals(listOf(5f, 6f, 7f), state.floatValues(51)?.toList())
   }
+
+  /**
+   * AndroidX writes any float into a list, so a full array takes NaN and the infinities anywhere.
+   */
+  @Test
+  fun aFloatArrayTakesNonFiniteValuesAtAnyIndex() {
+    val controller = attachedHostValueController()
+    // The first, second, middle and last index: every element is taken, not only the first.
+    val positions = listOf(0, 1, RcFloatList.MAX_VALUES / 2, RcFloatList.MAX_VALUES - 1)
+
+    val refused =
+      NON_FINITE_FLOATS.flatMap { edge -> positions.map { index -> edge to index } }
+        .filterNot { (edge, index) ->
+          controller.setFloatArray(SERIES_NAME, fullFloatListWith(edge, at = index))
+        }
+
+    assertEquals(emptyList(), refused, "(value, index) pairs refused")
+  }
+
+  /** A float is taken whatever its value, as AndroidX's `setNamedFloatOverride` takes it. */
+  @Test
+  fun aFloatTakesNonFiniteValues() {
+    val controller = attachedHostValueController()
+
+    val refused = NON_FINITE_FLOATS.filterNot { controller.setFloat(PROGRESS_NAME, it) }
+
+    assertEquals(emptyList(), refused)
+  }
+
+  /**
+   * A controller attached to a document with a float list [SERIES_NAME] and a float
+   * [PROGRESS_NAME].
+   */
+  private fun attachedHostValueController(): RcComposePlayerController {
+    val document =
+      RcDocument(
+        RcHeader(RcVersion(1, 0, 0)),
+        listOf(
+          RcFloatList(SERIES_ID, listOf(RcFloatWord.literal(1f))),
+          RcNamedVariable(SERIES_ID, RcNamedVariable.FLOAT_ARRAY_TYPE, rcUserName(SERIES_NAME)),
+          RcFloatConstant(PROGRESS_ID, RcFloatWord.literal(0f)),
+          RcNamedVariable(PROGRESS_ID, RcNamedVariable.FLOAT_TYPE, rcUserName(PROGRESS_NAME)),
+        ),
+      )
+    return RcComposePlayerController().apply { attach(RcDocumentCapabilities.of(document)) }
+  }
+
+  /** A float list as long as one holds, its values their indices, with [edge] at index [at]. */
+  private fun fullFloatListWith(edge: Float, at: Int): FloatArray =
+    FloatArray(RcFloatList.MAX_VALUES) { index -> if (index == at) edge else index.toFloat() }
 
   /**
    * `clear` removes the stored value, which `RcComposePlayer` hands to `RcPlayerState`'s
@@ -482,5 +519,12 @@ class RcComposeViewControllerTest {
     controller.attach(RcDocumentCapabilities.of(retyped))
     assertEquals(setOf("USER:count"), controller.values.keys.toSet())
     assertEquals(2, RcPlayerState(retyped, namedValues = controller.values).integer(3))
+  }
+
+  private companion object {
+    const val SERIES_NAME = "series"
+    const val SERIES_ID = 51
+    const val PROGRESS_NAME = "progress"
+    const val PROGRESS_ID = 53
   }
 }
