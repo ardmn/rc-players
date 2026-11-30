@@ -76,20 +76,29 @@ import Testing
     #expect(later == hostOffset)
   }
 
-  /// A write to the position during the settle is adopted, as `apply` adopts an override: the
-  /// settle stops and the written value stays (AndroidX `TouchExpressionOperationTest`'s
-  /// `valueSetByAction_keepsValueAcrossFrames`, during a settle).
-  @Test func aWriteDuringTheSettleStopsItWhereItWrote() throws {
+  /// Port of AndroidX `TouchExpressionOperationTest.valueSetByAction_keepsValueAcrossFrames`, during
+  /// a settle (<https://android.googlesource.com/platform/frameworks/support/+/66ea9cc404a424fed77dbc050d7e6d3143ec8a6f/compose/remote/remote-player-view/src/test/java/androidx/compose/remote/core/operations/TouchExpressionOperationTest.kt#466>).
+  @Test func portOfValueSetByActionKeepsValueAcrossFrames() throws {
+    // The source's `ValueFloatChange(valueId, 60f)`, then three `drawFrame`s. RcCreation has no
+    // action that writes a scroll's position, so the write comes by id, as an action's would.
+    let setByAction: Float = 60
+    let repeatedFrames = 3
+    // Any interval: the frames fall inside what the settle would have taken.
+    let frameInterval: TimeInterval = 0.1
+    let framesDrawn = (1...repeatedFrames).map {
+      Pagers.partwayThroughTheSettle + TimeInterval($0) * frameInterval
+    }
     let pager = try Pagers()
-    let hostOffset = Pagers.shortOfHalfAPage
     try pager.release(.first, at: Pagers.pastHalfAPage)
     _ = try pager.frame(atSecondsAfterRelease: Pagers.partwayThroughTheSettle)
 
-    try pager.write(hostOffset, to: .first)
+    try pager.write(setByAction, to: .first)
 
-    let later = try pager.frame(atSecondsAfterRelease: Pagers.afterTheLongestSettle)
-    #expect(try pager.offset(.first, in: later) == hostOffset)
-    #expect(!later.needsContinuousFrames)
+    for seconds in framesDrawn {
+      #expect(try pager.offset(.first, atSecondsAfterRelease: seconds) == setByAction)
+    }
+    #expect(
+      try !pager.frame(atSecondsAfterRelease: Pagers.afterTheLongestSettle).needsContinuousFrames)
   }
 
   /// `touchDown` on the settling scroll stops its settle, here where AndroidX's curve has it at
