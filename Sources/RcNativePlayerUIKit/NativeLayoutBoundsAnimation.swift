@@ -22,7 +22,8 @@ final class NativeLayoutAnimations {
   /// Reads Reduce Motion: the system setting unless a test supplies another.
   private let reducesMotion: @MainActor () -> Bool
 
-  init(reducesMotion: @escaping @MainActor () -> Bool = NativeLayoutAnimations.systemReducesMotion) {
+  init(reducesMotion: @escaping @MainActor () -> Bool = NativeLayoutAnimations.systemReducesMotion)
+  {
     self.reducesMotion = reducesMotion
   }
 

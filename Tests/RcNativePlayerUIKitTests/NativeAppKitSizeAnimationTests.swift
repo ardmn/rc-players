@@ -44,7 +44,8 @@
       let click = try NativeMacInputStep.click(at: Self.clickX, viewport: sizeAnimationDocumentSize)
 
       let frame = try NativeAppKitWindowController.renderFrame(
-        data: NativeTestDocuments.fillingBox(), viewport: sizeAnimationResizedViewport, steps: [click])
+        data: NativeTestDocuments.fillingBox(), viewport: sizeAnimationResizedViewport,
+        steps: [click])
 
       let tree = NativeSizeAnimationTree(frame.tree)
       #expect(
@@ -194,7 +195,8 @@
     /// (Component.layout then `updateComponentValues`), so a box bound to another box's width
     /// animates with it frame for frame instead of chasing it.
     @Test func aBoxBoundToAnotherBoxsWidthAnimatesWithIt() throws {
-      let session = try NativeSwiftDocumentSession.open(data: Documents.boxFollowingAMeasuredWidth())
+      let session = try NativeSwiftDocumentSession.open(
+        data: Documents.boxFollowingAMeasuredWidth())
       let view = try Self.liveView(session)
       let window = Self.window(showing: view)
       defer { Self.close(window) }
@@ -224,7 +226,8 @@
     /// A measured binding is refined inside the frame that measured it, so a document opens at its
     /// measured geometry with no animation from the estimate.
     @Test func aBoxBoundToAMeasuredWidthOpensAtThatWidth() throws {
-      let session = try NativeSwiftDocumentSession.open(data: Documents.boxFollowingAMeasuredWidth())
+      let session = try NativeSwiftDocumentSession.open(
+        data: Documents.boxFollowingAMeasuredWidth())
       let view = try Self.liveView(session)
       let window = Self.window(showing: view)
       defer { Self.close(window) }
@@ -249,7 +252,8 @@
       let window = Self.window(showing: view)
       defer { Self.close(window) }
       view.layoutSubtreeIfNeeded()
-      let switchFrame = try #require(oracle.hostValueWrites.keys.min()) + Self.framesIntoTheAnimation
+      let switchFrame =
+        try #require(oracle.hostValueWrites.keys.min()) + Self.framesIntoTheAnimation
 
       var widths: [CGFloat] = []
       for (index, clockSeconds) in oracle.documentClockSeconds.enumerated() {
@@ -261,7 +265,8 @@
         }
         try view.refresh(timeSeconds: clockSeconds, wallClock: .capture)
         widths.append(
-          try NativeSizeAnimationTree(view.layoutTree()).bounds(of: NativeTestDocuments.boxID).width)
+          try NativeSizeAnimationTree(view.layoutTree()).bounds(of: NativeTestDocuments.boxID).width
+        )
       }
 
       let expected = oracle.expectedBounds.compactMap { $0[NativeTestDocuments.boxID]?.width }

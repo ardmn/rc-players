@@ -151,7 +151,8 @@
       let written = try Self.firstWrittenWidth(oracle)
       try await write(written, to: player)
       _ = try await frameWidths(player, count: 1)
-      let documentView = try #require(player.subviews.compactMap { $0 as? NativeDocumentView }.first)
+      let documentView = try #require(
+        player.subviews.compactMap { $0 as? NativeDocumentView }.first)
 
       documentView.traitCollectionDidChange(
         UITraitCollection(preferredContentSizeCategory: .extraExtraLarge))
