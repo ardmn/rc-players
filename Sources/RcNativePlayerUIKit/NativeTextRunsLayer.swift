@@ -54,12 +54,12 @@ final class NativeTextRunsLayer: CATiledLayer, @unchecked Sendable {
 
     #if canImport(UIKit)
       UIGraphicsPushContext(context)
-      drawn.forEach { NativeTextRunStack.draw($0, width: shown.width) }
+      for run in drawn { NativeTextRunStack.draw(run, width: shown.width) }
       UIGraphicsPopContext()
     #else
       NSGraphicsContext.saveGraphicsState()
       NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: true)
-      drawn.forEach { NativeTextRunStack.draw($0, width: shown.width) }
+      for run in drawn { NativeTextRunStack.draw(run, width: shown.width) }
       NSGraphicsContext.restoreGraphicsState()
     #endif
   }
