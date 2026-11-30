@@ -17,7 +17,8 @@ import Testing
 
 /// `DrawTextOnCircle` (op 57) end to end on the native hosts (AppKit under `swift test`, UIKit on
 /// the iOS simulator): one test for each case of the Kotlin player's `RcTextOnCircleRenderTest`,
-/// on the same documents, byte for byte, unless a test's doc says why it differs.
+/// on the same documents, byte for byte, unless a test's doc says why it differs; and the AndroidX
+/// `RcPlayerDrawTextOnCircleTest` ports under their own mark.
 ///
 /// As there, the assertions are geometric rather than golden-image: a sweep from the wrong radius,
 /// an alignment with the wrong sign or an arc built from the unwarped radius all still draw glyphs,
@@ -259,21 +260,23 @@ import Testing
   /// As `RemoteTimeText` does: the geometry is float expressions over the canvas size.
   @Test func expressionGeometryDrawsTextAlongTopOfCircle() throws {
     let document = Self.androidXTextOnCircle(
-      center: Self.canvasSize(.width, NativeSwiftFloatOperator.div, 2),
-      centerY: Self.canvasSize(.height, NativeSwiftFloatOperator.div, 2),
-      radius: Self.canvasSize(.width, NativeSwiftFloatOperator.div, 4))
+      center: Self.canvasSideExpression(.width, NativeSwiftFloatOperator.div, 2),
+      centerY: Self.canvasSideExpression(.height, NativeSwiftFloatOperator.div, 2),
+      radius: Self.canvasSideExpression(.width, NativeSwiftFloatOperator.div, 4))
 
     #expect(try redPixelsAboveTopOfCircle(document) > Self.androidXMinimumRedPixels)
   }
 
-  /// An empty circle (`width * 0`) draws nothing rather than dividing by zero.
+  /// An empty circle (`width * 0`) draws nothing rather than dividing by zero. The source checks
+  /// only its band, which a tiny circle's text misses; the whole frame is checked as well.
   @Test func zeroRadiusDrawsNothing() throws {
     let document = Self.androidXTextOnCircle(
-      center: Self.canvasSize(.width, NativeSwiftFloatOperator.div, 2),
-      centerY: Self.canvasSize(.height, NativeSwiftFloatOperator.div, 2),
-      radius: Self.canvasSize(.width, NativeSwiftFloatOperator.mul, 0))
+      center: Self.canvasSideExpression(.width, NativeSwiftFloatOperator.div, 2),
+      centerY: Self.canvasSideExpression(.height, NativeSwiftFloatOperator.div, 2),
+      radius: Self.canvasSideExpression(.width, NativeSwiftFloatOperator.mul, 0))
 
     #expect(try redPixelsAboveTopOfCircle(document) == 0)
+    #expect(try redPixels(document, rows: 0..<Self.size, columns: 0..<Self.size) == 0)
   }
 
   // MARK: - Documents and commands
@@ -354,8 +357,8 @@ import Testing
 
   /// `side operation operand` as AndroidX writes `width / 2f.rf`: a float expression the
   /// document defines, referenced by a word. Collected by `androidXTextOnCircle`.
-  private static func canvasSize(_ side: CanvasSide, _ operation: Int, _ operand: Float)
-    -> CanvasExpression
+  private static func canvasSideExpression(_ side: CanvasSide, _ operation: Int, _ operand: Float)
+    -> GeometryField
   {
     let sideID = side == .width ? canvasWidthID : canvasHeightID
     return .expression(
@@ -366,7 +369,7 @@ import Testing
   }
 
   /// A geometry field: a literal, or a float expression over the canvas size.
-  enum CanvasExpression {
+  enum GeometryField {
     case literal(Float)
     case expression(words: [NativeTestDocuments.FloatWord])
   }
@@ -374,10 +377,10 @@ import Testing
   /// The source's `renderTextOnCircle`: "WWWWW" in red at side / 6 pt, outside the circle and
   /// centred on its top. Each expression field gets its own id from `firstExpressionID` on.
   private static func androidXTextOnCircle(
-    center: CanvasExpression, centerY: CanvasExpression? = nil, radius: CanvasExpression
+    center: GeometryField, centerY: GeometryField? = nil, radius: GeometryField
   ) -> Data {
     var expressions: [(id: Int, words: [Documents.FloatWord])] = []
-    func word(_ field: CanvasExpression) -> Documents.FloatWord {
+    func word(_ field: GeometryField) -> Documents.FloatWord {
       switch field {
       case .literal(let literalValue): return .literal(literalValue)
       case .expression(let words):
@@ -547,10 +550,16 @@ import Testing
   /// fifths.
   private func redPixelsAboveTopOfCircle(_ document: Data) throws -> Int {
     let size = Self.size
+    return try redPixels(document, rows: 0..<(size / 4), columns: (size / 5)..<(size * 4 / 5))
+  }
+
+  /// Pixels in `rows` × `columns` of `document`'s frame that pass the source's red test.
+  private func redPixels(_ document: Data, rows: Range<Int>, columns: Range<Int>) throws -> Int {
+    let size = Self.size
     let pixelBytes = try rgbaPixels(document)
     var redCount = 0
-    for y in 0..<(size / 4) {
-      for x in (size / 5)..<(size * 4 / 5) {
+    for y in rows {
+      for x in columns {
         let offset = (y * size + x) * 4
         let isRed =
           pixelBytes[offset] > Self.androidXRedMinimum

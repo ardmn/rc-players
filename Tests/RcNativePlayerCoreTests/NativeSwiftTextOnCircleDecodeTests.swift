@@ -48,7 +48,8 @@ import Testing
       return writer.data
     }
 
-    /// The source documents' size: AndroidX's `Header.apply(buffer, 100, 100, ...)`.
+    /// The document's size, as AndroidX's `Header.apply(buffer, 100, 100, ...)` in the compat
+    /// source; the codec source's header has none, and nothing here reads it.
     static let documentSide = 100
   }
 
@@ -117,5 +118,20 @@ import Testing
     #expect(
       NativeSwiftFloatExpression.referenceID(command.words[ValueIndex.radius])
         == Self.androidXRadiusID)
+  }
+
+  /// Not ported: both sources write CENTER (1) and INSIDE (1), so a decoder that swapped the two
+  /// bytes would pass them. END (2) and OUTSIDE (0) tell the bytes apart.
+  @Test func theAlignmentAndPlacementBytesKeepTheirOrder() throws {
+    let distinctOrdinals = WireTextOnCircle(
+      textID: Self.androidXCase.textID, centerX: Self.androidXCase.centerX,
+      centerY: Self.androidXCase.centerY, radius: Self.androidXCase.radius,
+      startAngle: Self.androidXCase.startAngle,
+      warpRadiusOffset: Self.androidXCase.warpRadiusOffset, alignment: Alignment.end,
+      placement: Placement.outside)
+
+    let (command, span) = try Self.decodeSingleOperation(distinctOrdinals)
+
+    Self.expectDecodedAsWritten(distinctOrdinals, command, span)
   }
 }
