@@ -87,7 +87,7 @@ internal fun RcVisibilityTransition(
   val visibleTransition =
     rememberRcLayoutTransition(
       targetState = visible,
-      label = "RcVisibility",
+      label = VISIBILITY_TRANSITION_LABEL,
       durationMillis = if (!animate) 0 else durationMillis + if (visible) enterDelay else exitDelay,
     )
   // What the component was last shown as: an invisible component that turns GONE exits unpainted,
@@ -303,6 +303,9 @@ internal fun RcAnimationSpec.rcVisibilityDelayMillis(entering: Boolean): Int {
   val sequence = if (entering) enterAnimation.sequence else exitAnimation.sequence
   return if (sequence == RcAnimationSequence.After) rcMotionDurationMillis() else 0
 }
+
+/** Compose's own `AnimatedVisibility` label, which tooling showed for it before. */
+private const val VISIBILITY_TRANSITION_LABEL = "AnimatedVisibility"
 
 /** Plain holder, not state: it is written and read in the same composition. */
 private class RcShownVisibility(var value: Int)

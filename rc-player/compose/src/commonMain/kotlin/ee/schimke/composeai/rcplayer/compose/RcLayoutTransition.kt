@@ -19,15 +19,9 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
- * The [Transition] of a layout transition Compose animates (a component's visibility, a switch
- * between a `StateLayout`'s alternatives), on the clock its bounds moves run on: Compose plays it
- * on frames, and under a host's [LocalRcAnimationClock] it is sought to the host's time, so a still
- * clock holds it with the bounds and a moving one plays both in step, as AndroidX times them from
- * one start (`AnimateMeasure.update`). The time follows [RcTransitionTime]'s rule.
- *
- * [durationMillis] is how long the spec plays the transition to [targetState]; it ends then, or
- * when Compose's own animations of it end, whichever is later. Compose learns of some of them only
- * as they first draw, so its total alone would end a transition before it has begun.
+ * The [Transition] for a visibility change or an alternative switch, on its bounds' clock: frames,
+ * or a host's [LocalRcAnimationClock], which seeks it so both hold and play in step (AndroidX
+ * `AnimateMeasure.update`). [durationMillis] is the spec's length; Compose's total can come later.
  */
 @Composable
 internal fun <S> rememberRcLayoutTransition(
@@ -63,12 +57,8 @@ internal fun <S> rememberRcLayoutTransition(
 }
 
 /**
- * Which [TransitionState] a layout transition runs on, and its time on the animation clock.
- *
- * Without a host clock it is a [MutableTransitionState] that Compose plays on frames, as Compose's
- * own `AnimatedVisibility` and `AnimatedContent` do. A host clock swaps in a
- * [SeekableTransitionState], which stays until the clock is gone and the transition it was playing
- * has ended. The swap keeps the content's composition: the Transition is new, its groups are not.
+ * A [MutableTransitionState] played by Compose on frames, or under a host clock a
+ * [SeekableTransitionState], kept until the clock is gone and its transition has ended.
  */
 private class RcLayoutTransitionState<S>(initialState: S) {
   private var onFrames = MutableTransitionState(initialState)

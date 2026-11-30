@@ -248,7 +248,7 @@ class RcCustomVisibilityAnimationRenderTest {
    */
   @Test
   fun aFrozenHostClockHoldsAnExitAfterTheLayoutTogetherWithItsSpace() =
-    runSkikoComposeUiTest(size = Size(60f, 20f), density = Density(1f)) {
+    runSkikoComposeUiTest(size = ROW_WITH_SIBLING, density = Density(1f)) {
       var clockSeconds by mutableFloatStateOf(FROZEN_CLOCK_SECONDS)
       start(
         exitDocument(
@@ -266,19 +266,22 @@ class RcCustomVisibilityAnimationRenderTest {
       clockSeconds += SPEC_SECONDS
       val done = sample(FRAME_MILLIS)
 
-      assertTrue(held.isBlue(45) && held.isRed(20), "nothing moved: ${held.row()}")
-      assertTrue(held.color(12).alpha > OPAQUE, "unfaded: ${held.color(12)}")
-      assertTrue(halfway.isBlue(30) && !halfway.isBlue(50), "half way: ${halfway.row()}")
-      assertTrue(halfway.color(12).alpha > OPAQUE, "the fade waits: ${halfway.color(12)}")
-      assertTrue(fading.isBlue(15), "its space has closed: ${fading.row()}")
-      assertTrue(fading.color(35).alpha in HALF_FADED, "half faded: ${fading.color(35)}")
-      assertTrue(done.isClear(35), "gone: ${done.row()}")
+      assertTrue(
+        held.siblingHasNotMoved() && held.componentKeepsItsWidth(),
+        "nothing moved: ${held.row()}",
+      )
+      assertTrue(held.componentAlpha() > OPAQUE, "unfaded: ${held.row()}")
+      assertTrue(halfway.siblingIsHalfWay(), "half way: ${halfway.row()}")
+      assertTrue(halfway.componentAlpha() > OPAQUE, "the fade waits: ${halfway.row()}")
+      assertTrue(fading.siblingHasClosedTheSpace(), "its space has closed: ${fading.row()}")
+      assertTrue(fading.uncoveredComponentAlpha() in HALF_FADED, "half faded: ${fading.row()}")
+      assertTrue(done.isClear(COMPONENT_RIGHT_X), "gone: ${done.row()}")
     }
 
   /** A still host clock holds an enter at nothing, with the space it opens. */
   @Test
   fun aFrozenHostClockHoldsAnEnterTogetherWithItsSpace() =
-    runSkikoComposeUiTest(size = Size(60f, 20f), density = Density(1f)) {
+    runSkikoComposeUiTest(size = ROW_WITH_SIBLING, density = Density(1f)) {
       var clockSeconds by mutableFloatStateOf(FROZEN_CLOCK_SECONDS)
       start(
         exitDocument(initiallyVisible = false, sibling = true),
@@ -289,9 +292,12 @@ class RcCustomVisibilityAnimationRenderTest {
       clockSeconds += HALF_A_SPEC_SECONDS
       val halfway = sample(FRAME_MILLIS)
 
-      assertTrue(held.isBlue(15) && held.isClear(35), "nothing moved: ${held.row()}")
-      assertTrue(halfway.isBlue(30) && !halfway.isBlue(50), "half way: ${halfway.row()}")
-      assertTrue(halfway.color(12).alpha in HALF_FADED, "half faded in: ${halfway.color(12)}")
+      assertTrue(
+        held.siblingHasClosedTheSpace() && held.isClear(COMPONENT_RIGHT_X),
+        "nothing moved: ${held.row()}",
+      )
+      assertTrue(halfway.siblingIsHalfWay(), "half way: ${halfway.row()}")
+      assertTrue(halfway.componentAlpha() in HALF_FADED, "half faded in: ${halfway.row()}")
     }
 
   /**
@@ -300,7 +306,7 @@ class RcCustomVisibilityAnimationRenderTest {
    */
   @Test
   fun aMovingHostClockPlaysAnExitAndItsSpaceOnTheHostsTime() =
-    runSkikoComposeUiTest(size = Size(60f, 20f), density = Density(1f)) {
+    runSkikoComposeUiTest(size = ROW_WITH_SIBLING, density = Density(1f)) {
       start(
         exitDocument(
           exit = RcLayoutAnimation.FadeOut.sequenced(RcAnimationSequence.After),
@@ -312,15 +318,15 @@ class RcCustomVisibilityAnimationRenderTest {
       val moved = sample(SPEC_MILLIS * 2)
       val fading = sample(SPEC_MILLIS)
 
-      assertTrue(moved.isBlue(15), "its space has closed: ${moved.row()}")
-      assertTrue(moved.color(35).alpha > OPAQUE, "the fade has not begun: ${moved.color(35)}")
-      assertTrue(fading.color(35).alpha in HALF_FADED, "half faded: ${fading.color(35)}")
+      assertTrue(moved.siblingHasClosedTheSpace(), "its space has closed: ${moved.row()}")
+      assertTrue(moved.uncoveredComponentAlpha() > OPAQUE, "the fade has not begun: ${moved.row()}")
+      assertTrue(fading.uncoveredComponentAlpha() in HALF_FADED, "half faded: ${fading.row()}")
     }
 
   /** A host clock removed mid-exit leaves the exit to frames from where the host's time had it. */
   @Test
   fun aHostClockRemovedMidExitCarriesItOnOnFrames() =
-    runSkikoComposeUiTest(size = Size(60f, 20f), density = Density(1f)) {
+    runSkikoComposeUiTest(size = ROW_WITH_SIBLING, density = Density(1f)) {
       var hostClock: RcAnimationClock? by mutableStateOf(halfRateClock())
       start(
         exitDocument(exit = RcLayoutAnimation.FadeOut, sibling = true),
@@ -331,14 +337,14 @@ class RcCustomVisibilityAnimationRenderTest {
       hostClock = null
       val carried = sample(QUARTER_SPEC_MILLIS)
 
-      assertTrue(halfway.color(12).alpha in HALF_FADED, "half faded: ${halfway.color(12)}")
-      assertTrue(carried.color(12).alpha in QUARTER_LEFT, "carried on: ${carried.color(12)}")
+      assertTrue(halfway.componentAlpha() in HALF_FADED, "half faded: ${halfway.row()}")
+      assertTrue(carried.componentAlpha() in QUARTER_LEFT, "carried on: ${carried.row()}")
     }
 
   /** A host clock that stops mid-exit, added while frames played it, holds it where it was. */
   @Test
   fun aFrozenHostClockAddedMidExitHoldsItWhereItWas() =
-    runSkikoComposeUiTest(size = Size(60f, 20f), density = Density(1f)) {
+    runSkikoComposeUiTest(size = ROW_WITH_SIBLING, density = Density(1f)) {
       var hostClock: RcAnimationClock? by mutableStateOf(null)
       start(
         exitDocument(exit = RcLayoutAnimation.FadeOut, sibling = true),
@@ -349,9 +355,28 @@ class RcCustomVisibilityAnimationRenderTest {
       hostClock = RcAnimationClock { FROZEN_CLOCK_SECONDS }
       val held = sample(HELD_FOR_MILLIS)
 
-      assertTrue(held.color(12).alpha in HALF_FADED, "held half faded: ${held.color(12)}")
-      assertTrue(held.isBlue(30) && !held.isBlue(50), "held half way: ${held.row()}")
+      assertTrue(held.componentAlpha() in HALF_FADED, "held half faded: ${held.row()}")
+      assertTrue(held.siblingIsHalfWay(), "held half way: ${held.row()}")
     }
+
+  /** Whether the sibling is where it was before the component's space changed (40 to 60 px). */
+  private fun PixelMap.siblingHasNotMoved() = isBlue(SIBLING_BEFORE_MOVE_X)
+
+  /** Whether the sibling is half way between its two places (25 to 45 px). */
+  private fun PixelMap.siblingIsHalfWay() =
+    isBlue(SIBLING_HALF_WAY_X) && !isBlue(PAST_THE_HALF_WAY_SIBLING_X)
+
+  /** Whether the sibling has taken the component's space (10 to 30 px). */
+  private fun PixelMap.siblingHasClosedTheSpace() = isBlue(SIBLING_AFTER_MOVE_X)
+
+  /** Whether the component is painted across its own width. */
+  private fun PixelMap.componentKeepsItsWidth() = isRed(COMPONENT_MIDDLE_X)
+
+  /** The component's alpha at its left, which the sibling does not reach before it is half way. */
+  private fun PixelMap.componentAlpha() = color(COMPONENT_LEFT_X).alpha
+
+  /** The component's alpha at its right, past the sibling once that has closed the space. */
+  private fun PixelMap.uncoveredComponentAlpha() = color(COMPONENT_RIGHT_X).alpha
 
   /** The test's frame clock at half speed, as a host clock that runs slower than frames. */
   private fun ComposeUiTest.halfRateClock() = RcAnimationClock {
@@ -756,6 +781,16 @@ class RcCustomVisibilityAnimationRenderTest {
     const val FROZEN_CLOCK_SECONDS = 2.5f
     /** A host clock at half the frame clock's speed. */
     const val HALF_RATE = 0.5
+    /** The row: a 10 px spacer, the 30 px component, the 20 px sibling; 20 px tall. */
+    val ROW_WITH_SIBLING = Size(60f, 20f)
+    // x positions in that row (the component spans 10 to 40 px).
+    const val COMPONENT_LEFT_X = 12
+    const val COMPONENT_MIDDLE_X = 20
+    const val COMPONENT_RIGHT_X = 35
+    const val SIBLING_BEFORE_MOVE_X = 45
+    const val SIBLING_HALF_WAY_X = 30
+    const val PAST_THE_HALF_WAY_SIBLING_X = 50
+    const val SIBLING_AFTER_MOVE_X = 15
     /** Alpha of a component not yet fading. */
     const val OPAQUE = .95f
     /** Alpha half way through a linear fade, give or take the frame it starts on. */

@@ -8,16 +8,8 @@ import kotlin.time.DurationUnit
 import kotlinx.coroutines.withContext
 
 /**
- * How long one layout transition (a bounds move, a visibility change, a switch between
- * alternatives) has run, on the document's animation clock: a host's [LocalRcAnimationClock] when
- * it sets one, else frames. AndroidX times them all from one start (`AnimateMeasure.update`), so
- * they share this rule:
- * - the transition starts on the first frame after its change, at that frame's clock time;
- * - a host clock that is not a number, or stands still, holds it ([isHeld]);
- * - the two clocks share no time, so a transition that changes clock carries its elapsed time over,
- *   plus the frame interval since its previous frame;
- * - on frames it is scaled by [MotionDurationScale]; on a host clock it is exact, except that a
- *   scale of 0 (animations off) ends it at once.
+ * How long a layout transition has run on the animation clock (a host's [LocalRcAnimationClock],
+ * else frames), by one rule for bounds, visibility and switches as AndroidX `AnimateMeasure` has.
  */
 internal class RcTransitionTime {
   /** When the transition started, in ms on the clock it runs on; NaN until its first frame. */
