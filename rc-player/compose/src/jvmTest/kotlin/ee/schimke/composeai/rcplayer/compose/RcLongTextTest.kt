@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
@@ -20,15 +21,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
@@ -248,6 +253,65 @@ class RcLongTextTest {
     assertTrue(
       chunkedCount > comparisons.size / 2,
       "only $chunkedCount of ${comparisons.size} were laid out in runs",
+    )
+  }
+
+  /**
+   * The runs of a text whose every line shows draw each line where the whole text stands it: the
+   * reference draws every line of the whole text by itself on that line's baseline.
+   */
+  @Test(timeout = 300_000)
+  fun theRunsOfATextThatShowsEveryLineDrawItsLinesAtTheWholeTextsTops() {
+    val differing = STACKED_RUN_CASES.filterNot { (_, text, style) ->
+      val whole = layOut(text = text, width = PREFIX_BOX_WIDTH, style = style)
+      val height = whole.size.height
+      val lineByLine =
+        render(width = PREFIX_BOX_WIDTH, height = height) {
+          LinesDrawnOneByOne(whole = whole, style = style)
+        }
+      var runCount = 0
+      val inRuns =
+        render(width = PREFIX_BOX_WIDTH, height = height) {
+          Box(Modifier.wrapContentHeight(align = Alignment.Top, unbounded = true)) {
+            RcBasicText(
+              text = text,
+              modifier = Modifier,
+              onTextLayout = { runCount = it.size },
+              style = style,
+              overflow = TextOverflow.Clip,
+              maxLines = Int.MAX_VALUE,
+              textMeasurer = rememberTextMeasurer(),
+              longTextLength = 0,
+              chunkLength = TEST_CHUNK_LENGTH,
+            )
+          }
+        }
+
+      runCount > 1 && lineByLine.contentEquals(inRuns)
+    }
+
+    assertTrue(differing.isEmpty(), differing.joinToString("\n") { it.first })
+  }
+
+  /** Each line of [whole] laid out by itself and drawn on the baseline [whole] gives that line. */
+  @Composable
+  private fun LinesDrawnOneByOne(whole: TextLayoutResult, style: TextStyle) {
+    val textMeasurer = rememberTextMeasurer()
+    val text = whole.layoutInput.text.text
+    Spacer(
+      Modifier.fillMaxWidth().drawBehind {
+        for (line in 0 until whole.lineCount) {
+          val lineAlone =
+            textMeasurer.measure(
+              text = text.substring(whole.getLineStart(line), whole.getLineEnd(line)),
+              style = style,
+              constraints = Constraints(maxWidth = size.width.toInt()),
+            )
+          translate(top = whole.getLineBaseline(line) - lineAlone.getLineBaseline(0)) {
+            drawText(lineAlone)
+          }
+        }
+      },
     )
   }
 
@@ -645,6 +709,22 @@ class RcLongTextTest {
         }
       }
     }
+
+    /** Chars of each text whose runs are compared pixel for pixel: several runs, one image. */
+    const val STACKED_RUN_TEXT_CHARS = 1_500
+
+    /**
+     * Texts whose lines draw alone as in the whole text (start-aligned, left to right): at 14 sp a
+     * line's bottom stands below the next line's top, with a line height it does not.
+     */
+    val STACKED_RUN_CASES: List<Triple<String, String, TextStyle>> =
+      listOf("one word" to "x", "words" to "word ").flatMap { (name, unit) ->
+        val text = unit.repeat(STACKED_RUN_TEXT_CHARS / unit.length)
+        listOf(
+          Triple("$name, 14 sp", text, STYLE),
+          Triple("$name, line height 2", text, STYLE.copy(fontSize = 12.sp, lineHeight = 24.sp)),
+        )
+      }
 
     /** A megabyte of one char. */
     fun megabyteOf(unit: String): String = unit.repeat(MEGABYTE_CHARS)
