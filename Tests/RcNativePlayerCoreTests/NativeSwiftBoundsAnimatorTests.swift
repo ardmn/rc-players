@@ -18,6 +18,12 @@ import Testing
   private static let overshootSeconds: TimeInterval = 0.2
   /// The default spec's duration from a start at 0: the animation is done.
   private static let endSeconds: TimeInterval = 0.3
+  /// A motion long enough that `CUBIC_OVERSHOOT` passes 1 well before it ends.
+  private static let longMotionMillis: Float = 1_000
+  /// A visibility duration that ends long before `longMotionMillis`.
+  private static let shortVisibilityMillis: Float = 100
+  /// 70 % of `longMotionMillis`, where `CUBIC_OVERSHOOT` (0.34, 1.56, 0.64, 1) is past 1.
+  private static let overshootOfLongMotionSeconds: TimeInterval = 0.7
   /// Frames 100 ms apart, as the oracles' clock, over the default spec's 300 ms and one more.
   private static let frameTimesSeconds: [TimeInterval] = [0, 0.1, 0.2, 0.3, 0.4]
 
@@ -108,7 +114,7 @@ import Testing
   }
 
   @Test func aZeroDurationSpecLandsWithoutAnimating() {
-    var host = AnimatingHost(spec: .motion(durationMillis: 0))
+    var host = AnimatingHost(spec: .motion(durationMillis: 0, visibilityDurationMillis: 0))
     host.frame(at: 0, Self.narrow)
     host.frame(at: 0, Self.wide)
 
@@ -216,6 +222,45 @@ import Testing
     #expect(!host.animator.needsNextFrame)
   }
 
+  /// A change laid out on the frame a running animation ends: AndroidX ends the done
+  /// `AnimateMeasure` and lays the change out again in that frame (CoreDocument.java:2446-2451),
+  /// so a new animation starts there from the old target instead of landing.
+  @Test func aChangeOnTheFrameAnAnimationEndsStartsANewOneFromItsTarget() {
+    var host = AnimatingHost()
+    host.startAnimation(from: Self.narrow, to: Self.wide)
+    host.frame(at: Self.midAnimationSeconds, Self.wide)
+    let changeSeconds = Self.endSeconds + Self.midAnimationSeconds
+
+    let changeFrame = host.frame(at: changeSeconds, Self.wider)
+    let nextFrame = host.frame(at: changeSeconds + Self.midAnimationSeconds, Self.wider)
+
+    #expect(changeFrame == Self.wide, "the new animation starts on this frame, at its origin")
+    #expect(nextFrame.width > Self.wide.width && nextFrame.width < Self.wider.width)
+    #expect(host.animator.needsNextFrame)
+  }
+
+  /// AndroidX `isDone` needs both the eased motion and the eased visibility progress at 1
+  /// (AnimateMeasure.java:538-545): a curve that passes 1 early ends there once the visibility
+  /// has, and a longer visibility duration keeps the animation running after the motion.
+  @Test func anAnimationEndsWhenItsMotionAndVisibilityProgressBothReachOne() {
+    var overshooting = AnimatingHost(
+      spec: .motion(
+        durationMillis: Self.longMotionMillis, easing: .cubicOvershoot,
+        visibilityDurationMillis: Self.shortVisibilityMillis))
+    var longVisibility = AnimatingHost(
+      spec: .motion(visibilityDurationMillis: Self.longMotionMillis))
+    overshooting.startAnimation(from: Self.narrow, to: Self.wide)
+    longVisibility.startAnimation(from: Self.narrow, to: Self.wide)
+
+    let pastTheTarget = overshooting.frame(at: Self.overshootOfLongMotionSeconds, Self.wide)
+    let afterTheMotion = longVisibility.frame(at: Self.endSeconds, Self.wide)
+
+    #expect(pastTheTarget == Self.wide)
+    #expect(!overshooting.animator.needsNextFrame)
+    #expect(afterTheMotion == Self.wide)
+    #expect(longVisibility.animator.needsNextFrame)
+  }
+
   @Test func aComponentNoLongerLaidOutStopsAskingForFrames() {
     var host = AnimatingHost()
     host.startAnimation(from: Self.narrow, to: Self.wide)
@@ -281,15 +326,16 @@ private struct AnimatingHost {
 }
 
 extension NativeSwiftAnimationSpec {
-  /// The default spec with another motion duration or curve.
+  /// The default spec with another motion duration or curve, or visibility duration.
   fileprivate static func motion(
     durationMillis: Float = NativeSwiftAnimationSpec.default.motionDuration,
-    easing: NativeSwiftFloatEasingType? = nil
+    easing: NativeSwiftFloatEasingType? = nil,
+    visibilityDurationMillis: Float = NativeSwiftAnimationSpec.default.visibilityDuration
   ) -> NativeSwiftAnimationSpec {
     NativeSwiftAnimationSpec(
       motionDuration: durationMillis,
       motionEasingType: easing.map { Int($0.rawValue) } ?? Self.default.motionEasingType,
-      visibilityDuration: Self.default.visibilityDuration,
+      visibilityDuration: visibilityDurationMillis,
       visibilityEasingType: Self.default.visibilityEasingType,
       enterAnimation: Self.default.enterAnimation, exitAnimation: Self.default.exitAnimation)
   }

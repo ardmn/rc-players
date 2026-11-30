@@ -71,29 +71,63 @@ public struct NativeSwiftBoundsAnimator: Sendable {
     let startSeconds: TimeInterval
     let spec: NativeSwiftAnimationSpec
 
-    /// How much of the duration has passed at `timeSeconds`, in 0...1: 0 before the start (a
-    /// clock that went back replays from the origin), and 1 for a zero duration.
-    func timeFraction(at timeSeconds: TimeInterval) -> Float {
-      guard spec.motionDuration > 0 else { return 1 }
-      let elapsedMillis = Float((timeSeconds - startSeconds) * Self.millisecondsPerSecond)
-      return min(max(elapsedMillis / spec.motionDuration, 0), 1)
+    /// The reference's `isDone` (AnimateMeasure.java:538-545): the eased motion and visibility
+    /// progress both reached 1. `paint` then shows `mTarget` exactly.
+    func isDone(at timeSeconds: TimeInterval) -> Bool {
+      easedProgress(at: timeSeconds) >= 1
+        && Self.easedProgress(
+          elapsedSeconds: timeSeconds - startSeconds, durationMillis: spec.visibilityDuration,
+          easingType: spec.visibilityEasingType) >= 1
     }
 
-    /// Whether the duration has passed: the reference's `isDone`, which then shows `mTarget`
-    /// exactly (AnimateMeasure.java `paint`), whatever an overshooting curve last showed.
-    func isDone(at timeSeconds: TimeInterval) -> Bool { timeFraction(at: timeSeconds) >= 1 }
+    /// The eased motion progress at `timeSeconds`.
+    private func easedProgress(at timeSeconds: TimeInterval) -> Float {
+      Self.easedProgress(
+        elapsedSeconds: timeSeconds - startSeconds, durationMillis: spec.motionDuration,
+        easingType: spec.motionEasingType)
+    }
+
+    /// A curve's eased value `elapsedSeconds` into `durationMillis`: 0 before the start (a clock
+    /// that went back replays from the origin), and 1 for a zero duration, as the Kotlin player.
+    private static func easedProgress(
+      elapsedSeconds: TimeInterval, durationMillis: Float, easingType: Int
+    ) -> Float {
+      guard durationMillis > 0 else { return 1 }
+      let elapsedMillis = Float(elapsedSeconds * millisecondsPerSecond)
+      return NativeSwiftFloatAnimationRuntime.easedFraction(
+        min(max(elapsedMillis / durationMillis, 0), 1), easingType: easingType)
+    }
 
     /// The bounds shown at `timeSeconds`. A curve that leaves 0...1 (anticipate, overshoot) moves
     /// past either end, but never to a negative size, as on the Kotlin player.
     func bounds(at timeSeconds: TimeInterval) -> NativeSwiftComponentBounds {
       guard !isDone(at: timeSeconds) else { return target }
-      let progress = NativeSwiftFloatAnimationRuntime.easedFraction(
-        timeFraction(at: timeSeconds), easingType: spec.motionEasingType)
+      let progress = easedProgress(at: timeSeconds)
       var shown = NativeSwiftComponentBounds.interpolated(
         from: origin, to: target, progress: progress)
       shown.width = max(shown.width, 0)
       shown.height = max(shown.height, 0)
       return shown
+    }
+
+    /// This motion moving on to `target` at `timeSeconds`: from where it is now, on its own
+    /// schedule (`AnimateMeasure.updateTarget`). A motion already done there is ended first, as the
+    /// reference's same-frame `animatingBounds` does before laying the change out again
+    /// (CoreDocument.java:2446-2451, Component.java:842-852), so a new one starts from its target.
+    func retargeted(
+      to target: NativeSwiftComponentBounds, at timeSeconds: TimeInterval,
+      spec newSpec: NativeSwiftAnimationSpec?
+    ) -> Motion {
+      guard !isDone(at: timeSeconds) else {
+        return Motion(
+          origin: self.target, target: target, startSeconds: timeSeconds,
+          spec: newSpec ?? .default)
+      }
+
+      var retargeted = self
+      retargeted.origin = bounds(at: timeSeconds)
+      retargeted.target = target
+      return retargeted
     }
 
     private static let millisecondsPerSecond: TimeInterval = 1_000
@@ -250,11 +284,8 @@ public struct NativeSwiftBoundsAnimator: Sendable {
       startsMotion && component.allowsAnimation
       && component.animationSpecID != NativeSwiftAnimationSpec.disabledID
     var motion = track.motion
-    if var running = motion, mayAnimate, target != running.target {
-      // A retarget: from where the component is now, on the first animation's schedule.
-      running.origin = running.bounds(at: timeSeconds)
-      running.target = target
-      motion = running
+    if let running = motion, mayAnimate, target != running.target {
+      motion = running.retargeted(to: target, at: timeSeconds, spec: component.animationSpec)
     } else if motion == nil, mayAnimate, target != track.shownBounds {
       motion = Motion(
         origin: track.shownBounds, target: target, startSeconds: timeSeconds,
