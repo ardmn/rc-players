@@ -3320,8 +3320,12 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
             alignment: Self.resolvedAlignment(
               node.text?.alignment ?? .start, direction: label.userInterfaceLayoutDirection))
         }
-        let clipsText = node.text?.overflow != NativeSwiftTextOverflow.visible
-        let clip = clipsText ? sizeAnimating.clip.map { label.convert($0, from: self) } : nil
+        let overflowIsVisible = node.text?.overflow == NativeSwiftTextOverflow.visible
+        let clip = sizeAnimating.clip(overflowIsVisible: overflowIsVisible) {
+          NativeTextRun(
+            text: label.stringValue, maximumLines: node.text?.maximumLines ?? 1,
+            width: Self.unboundedWidth(of: label), ascent: label.font?.ascender ?? 0)
+        }.map { label.convert($0, from: self) }
         if clip != nil { label.wantsLayer = true }
         label.layer?.mask(to: clip)
       }

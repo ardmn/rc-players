@@ -107,9 +107,13 @@ enum NativeSizeAnimationTestDocuments {
   static let textStringID = 574
   static let wrappingText = "MMMM MMMM MMMM MMMM"
 
-  /// Text `textID` (`NativeTestWire.text`'s style), aligned as `alignment` says, as wide as the
-  /// float named `measuredBoxWidthName` and `textBoxHeight` tall.
-  static func textWithAHostWidth(alignment: NativeSwiftTextAlignment = .left) -> Data {
+  /// Text `textID` (`NativeTestWire.text`'s style), aligned as `alignment` says, overflowing as
+  /// `overflow` says on at most `maximumLines` lines, as wide as the float named
+  /// `measuredBoxWidthName` and `textBoxHeight` tall.
+  static func textWithAHostWidth(
+    alignment: NativeSwiftTextAlignment = .left, overflow: Int = NativeSwiftTextOverflow.clip,
+    maximumLines: Int = wrappingTextLines
+  ) -> Data {
     typealias Op = NativeSwiftWireOpcode
     let wire = documentWire()
     wire.u8(Op.dataFloat).int(hostWidthVariableID).float(initialMeasuredBoxWidth)
@@ -119,7 +123,7 @@ enum NativeSizeAnimationTestDocuments {
     wire.u8(Op.layoutText).int(textID).int(noLayoutAnimation).int(textStringID)
       .int(NativeTestDocuments.opaqueBlack)
     wire.float(textSize).int(textStyle).float(textWeight).int(noFontFamily).int(alignment.rawValue)
-      .int(NativeSwiftTextOverflow.clip).int(wrappingTextLines)
+      .int(overflow).int(maximumLines)
     wire.u8(Op.modifierWidth).int(NativeSwiftDimensionType.exact).float(
       reading(hostWidthVariableID))
     wire.u8(Op.modifierHeight).int(NativeSwiftDimensionType.exact).float(textBoxHeight)
@@ -134,7 +138,7 @@ enum NativeSizeAnimationTestDocuments {
   private static let textWeight: Float = 400
   private static let noFontFamily = -1
   /// The lines `wrappingText` may take: one per word.
-  private static let wrappingTextLines = 4
+  static let wrappingTextLines = 4
   /// Tall enough for `wrappingText` on `wrappingTextLines` lines at `textSize`.
   private static let textBoxHeight: Float = 80
 

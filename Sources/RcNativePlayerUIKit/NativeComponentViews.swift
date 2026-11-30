@@ -2089,7 +2089,12 @@
         alignment: NativeTextPolicy.alignment(
           value: command.textStyle.alignment, justified: command.textStyle.isJustified,
           direction: layoutDirection == .rightToLeft ? .rightToLeft : .leftToRight))
-      let clip = clipsToBounds ? text.clip : nil
+      let clip = text.clip(overflowIsVisible: !clipsToBounds) {
+        NativeTextRun(
+          text: self.text ?? "", maximumLines: command.textStyle.maxLines,
+          width: preferredSize(maximumWidth: .greatestFiniteMagnitude).width,
+          ascent: font.ascender)
+      }
       layer.mask(to: clip.map { superview?.convert($0, to: self) ?? $0 })
     }
 

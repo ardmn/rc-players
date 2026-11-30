@@ -306,6 +306,39 @@
       #expect(settled.clip == nil, "settled text clips to its label only")
     }
 
+    /// AndroidX clips a text it paints as one run wider than its animated box even when its
+    /// overflow is visible (TextLayout.java:368-378, CoreText.java:562-572).
+    @Test func aSizeAnimatingVisibleOverflowTextClipsItsOneRunToItsAnimatedBox() async throws {
+      typealias Documents = NativeSizeAnimationTestDocuments
+      let player = try await openedPlayer(
+        Documents.textWithAHostWidth(overflow: NativeSwiftTextOverflow.visible, maximumLines: 1))
+
+      try await write(Self.otherWrittenWidth, to: player, name: Documents.measuredBoxWidthName)
+      try await renderFrame(1, on: player)
+      let midAnimation = try await textAndLabel(in: player, atFrame: Self.midAnimationFrame)
+      let settled = try await textAndLabel(in: player, atFrame: Self.settledFrame)
+
+      let clip = try #require(midAnimation.clip, "the run clips to the animated box")
+      #expect(clip.minX == 0 && clip.width == midAnimation.text.width)
+      #expect(settled.clip == nil, "a settled visible overflow stays unclipped")
+    }
+
+    /// AndroidX leaves a visible-overflow text it lays out as wrapping lines unclipped while its
+    /// box animates (TextLayout.java:355-366, CoreText.java:549-560).
+    @Test func aSizeAnimatingVisibleOverflowTextKeepsItsWrappedLinesUnclipped() async throws {
+      typealias Documents = NativeSizeAnimationTestDocuments
+      let player = try await openedPlayer(
+        Documents.textWithAHostWidth(overflow: NativeSwiftTextOverflow.visible))
+
+      try await write(Self.otherWrittenWidth, to: player, name: Documents.measuredBoxWidthName)
+      try await renderFrame(1, on: player)
+      let midAnimation = try await textAndLabel(in: player, atFrame: Self.midAnimationFrame)
+      let settled = try await textAndLabel(in: player, atFrame: Self.settledFrame)
+
+      #expect(midAnimation.text.width > settled.text.width, "the text's box still animates")
+      #expect(midAnimation.clip == nil)
+    }
+
     /// A FitBox in which nothing fits hides itself in its own layout; shown again, it appears at
     /// its new width at once rather than animating from where it hid.
     @Test func aFitBoxThatHidItselfShowsAgainAtItsNewWidthAtOnce() async throws {

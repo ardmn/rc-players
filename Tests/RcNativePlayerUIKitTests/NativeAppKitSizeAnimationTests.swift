@@ -159,6 +159,48 @@
       #expect(settled.clip == nil, "settled text clips to its label only")
     }
 
+    /// AndroidX clips a text it paints as one run wider than its animated box even when its
+    /// overflow is visible (TextLayout.java:368-378, CoreText.java:562-572).
+    @Test func aSizeAnimatingVisibleOverflowTextClipsItsOneRunToItsAnimatedBox() throws {
+      let session = try NativeSwiftDocumentSession.open(
+        data: Documents.textWithAHostWidth(
+          overflow: NativeSwiftTextOverflow.visible, maximumLines: 1))
+      let view = try Self.liveView(session)
+      let window = Self.window(showing: view)
+      defer { Self.close(window) }
+      view.layoutSubtreeIfNeeded()
+
+      #expect(session.setFloat(Self.writtenWidth, for: Documents.measuredBoxWidthName))
+      try view.refresh(timeSeconds: Self.frameSeconds(1), wallClock: .capture)
+      let midAnimation = try textAndLabelFrames(
+        in: view, atFrame: 1 + Self.framesIntoTheAnimation)
+      let settled = try textAndLabelFrames(in: view, atFrame: Self.framesAfterAnyAnimation)
+
+      let clip = try #require(midAnimation.clip, "the run clips to the animated box")
+      #expect(clip.minX == 0 && clip.width == midAnimation.text.width)
+      #expect(settled.clip == nil, "a settled visible overflow stays unclipped")
+    }
+
+    /// AndroidX leaves a visible-overflow text it lays out as wrapping lines unclipped while its
+    /// box animates (TextLayout.java:355-366, CoreText.java:549-560).
+    @Test func aSizeAnimatingVisibleOverflowTextKeepsItsWrappedLinesUnclipped() throws {
+      let session = try NativeSwiftDocumentSession.open(
+        data: Documents.textWithAHostWidth(overflow: NativeSwiftTextOverflow.visible))
+      let view = try Self.liveView(session)
+      let window = Self.window(showing: view)
+      defer { Self.close(window) }
+      view.layoutSubtreeIfNeeded()
+
+      #expect(session.setFloat(Self.writtenWidth, for: Documents.measuredBoxWidthName))
+      try view.refresh(timeSeconds: Self.frameSeconds(1), wallClock: .capture)
+      let midAnimation = try textAndLabelFrames(
+        in: view, atFrame: 1 + Self.framesIntoTheAnimation)
+      let settled = try textAndLabelFrames(in: view, atFrame: Self.framesAfterAnyAnimation)
+
+      #expect(midAnimation.text.width > settled.text.width, "the text's box still animates")
+      #expect(midAnimation.clip == nil)
+    }
+
     /// With no window the frame driver is idle, so a write shows at once instead of waiting for
     /// frames that never come (the UIKit player does the same).
     @Test func aWriteToAViewWithoutAWindowShowsAtOnce() throws {

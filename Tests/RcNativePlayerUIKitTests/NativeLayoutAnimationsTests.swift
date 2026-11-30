@@ -48,6 +48,37 @@ import Testing
     #expect(!tree.layoutAnimations.needsNextFrame)
   }
 
+  /// AndroidX lays a text with a line or tab break out as lines (TextLayout.java:519-527), which
+  /// a visible overflow leaves unclipped however wide its run is.
+  @Test func aRunWithALineBreakIsNotPaintedAsOneRun() {
+    let run = NativeTextRun(
+      text: "MMMM\nMMMM", maximumLines: 1, width: Self.wideWidth, ascent: Self.textAscent)
+
+    #expect(!run.paintsAsOneRun(widerThan: Self.narrowWidth, laidOutIn: Self.wideWidth))
+  }
+
+  /// AndroidX wraps a text allowed several lines when its run's right edge less its top, its
+  /// width plus ascent, passes the laid-out width (TextLayout.java:532), so a run that fits by
+  /// width alone still lays out as lines; one allowed a single line stays one run.
+  @Test func aRunWhoseWidthPlusAscentPassesTheBoxWrapsOnlyWhenAllowedSeveralLines() {
+    let widthLeavingLessThanTheAscent = Self.wideWidth - Self.textAscent / 2
+    func run(maximumLines: Int) -> NativeTextRun {
+      NativeTextRun(
+        text: "MMMM", maximumLines: maximumLines, width: widthLeavingLessThanTheAscent,
+        ascent: Self.textAscent)
+    }
+
+    let severalLines = run(maximumLines: 2)
+    let oneLine = run(maximumLines: 1)
+
+    #expect(!severalLines.paintsAsOneRun(widerThan: Self.narrowWidth, laidOutIn: Self.wideWidth))
+    #expect(oneLine.paintsAsOneRun(widerThan: Self.narrowWidth, laidOutIn: Self.wideWidth))
+    #expect(!oneLine.paintsAsOneRun(widerThan: Self.wideWidth, laidOutIn: Self.wideWidth))
+  }
+
+  /// Any font ascent smaller than `wideWidth`.
+  private static let textAscent: CGFloat = 12
+
   /// The width oracle's clock: frames 100 ms apart over the default spec and past it.
   private static func oracleClockSeconds() throws -> [TimeInterval] {
     try NativeSizeAnimationOracle.load(sizeAnimationWidthOracle).documentClockSeconds
