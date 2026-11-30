@@ -698,7 +698,22 @@
 
     override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
       super.traitCollectionDidChange(previousTraitCollection)
-      layoutAnimations?.hostChangedLayout()
+      if Self.changesLayout(from: previousTraitCollection, to: traitCollection) {
+        layoutAnimations?.hostChangedLayout()
+      }
+    }
+
+    /// Whether a trait change moves the layout (text size, display scale, direction), as opposed
+    /// to one that only repaints, such as Dark Mode.
+    static func changesLayout(from previous: UITraitCollection?, to current: UITraitCollection)
+      -> Bool
+    {
+      guard let previous else { return true }
+
+      return previous.preferredContentSizeCategory != current.preferredContentSizeCategory
+        || previous.displayScale != current.displayScale
+        || previous.layoutDirection != current.layoutDirection
+        || previous.legibilityWeight != current.legibilityWeight
     }
 
     @objc private func handleClickArea(_ recognizer: UITapGestureRecognizer) {
