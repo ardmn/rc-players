@@ -8,6 +8,11 @@
   #endif
   import UIKit
 
+  /// The player builds its views in code, so none of them can be decoded from a storyboard.
+  enum NativeViewDecoding {
+    static let unsupportedMessage = "init(coder:) is not supported"
+  }
+
   @MainActor
   private final class NativeDisplayLinkTarget: NSObject {
     weak var owner: RemoteComposeNativePlayerView?
@@ -125,7 +130,7 @@
 
     @available(*, unavailable)
     required init?(coder: NSCoder) {
-      fatalError("init(coder:) is not supported")
+      fatalError(NativeViewDecoding.unsupportedMessage)
     }
 
     public override func loadView() {
@@ -682,7 +687,7 @@
 
     @available(*, unavailable)
     required init?(coder: NSCoder) {
-      fatalError("init(coder:) is not supported")
+      fatalError(NativeViewDecoding.unsupportedMessage)
     }
 
     deinit {

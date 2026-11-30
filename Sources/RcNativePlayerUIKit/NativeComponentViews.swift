@@ -664,7 +664,7 @@
 
     @available(*, unavailable)
     required init?(coder: NSCoder) {
-      fatalError("init(coder:) is not supported")
+      fatalError(NativeViewDecoding.unsupportedMessage)
     }
 
     /// `sessionChanged`: the document comes from a new session, which has no scroll layout yet.
@@ -1046,7 +1046,7 @@
 
     @available(*, unavailable)
     required init?(coder: NSCoder) {
-      fatalError("init(coder:) is not supported")
+      fatalError(NativeViewDecoding.unsupportedMessage)
     }
 
     private func installGestureRecognizers() {
@@ -1911,7 +1911,7 @@
 
     @available(*, unavailable)
     required init?(coder: NSCoder) {
-      fatalError("init(coder:) is not supported")
+      fatalError(NativeViewDecoding.unsupportedMessage)
     }
 
     func update(
@@ -2248,7 +2248,7 @@
 
     @available(*, unavailable)
     required init?(coder: NSCoder) {
-      fatalError("init(coder:) is not supported")
+      fatalError(NativeViewDecoding.unsupportedMessage)
     }
 
     func update(
