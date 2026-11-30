@@ -167,6 +167,24 @@ import Testing
     #expect(!animator.needsNextFrame)
   }
 
+  /// A component that shows as laid out because its id is shared is shown at once, so the
+  /// children it holds land with it rather than move inside a box that jumped.
+  @Test func componentsSharingAnIDAreShownAtOnce() {
+    var animator = NativeSwiftBoundsAnimator()
+    let first = LayoutOwner()
+    let second = LayoutOwner()
+    animator.beginFrame(at: 0)
+    _ = animator.layOut(Self.component(Self.narrow), placedBy: ObjectIdentifier(first))
+    _ = animator.layOut(Self.component(Self.narrow), placedBy: ObjectIdentifier(second))
+    animator.beginFrame(at: Self.midAnimationSeconds)
+
+    for owner in [first, second] {
+      _ = animator.layOut(Self.component(Self.wide), placedBy: ObjectIdentifier(owner))
+    }
+
+    #expect(animator.isShownAtOnce(componentID: AnimatingHost.componentID))
+  }
+
   @Test func layingTheLagFrameOutAgainDoesNotStartTheAnimationEarly() {
     var host = AnimatingHost()
     host.frame(at: 0, Self.narrow)

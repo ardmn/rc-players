@@ -260,9 +260,10 @@ import Foundation
     movingComponentFrames[componentID] = nil
   }
 
-  /// Whether `componentID` showed its laid-out bounds at once in the current frame.
+  /// Whether `componentID` showed its laid-out bounds at once in the current frame; a shared id
+  /// always does.
   public func isShownAtOnce(componentID: Int) -> Bool {
-    guard let state = states[componentID] else { return false }
+    guard let state = states[componentID] else { return isShared(componentID) }
 
     return state.current.frameNumber == frameNumber && state.isShownAtOnce
   }
