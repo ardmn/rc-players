@@ -39,6 +39,12 @@
     /// The host's absolute time at that instant, for the same reason: a calendar field must not
     /// jump when the refinement re-resolves.
     let wallClock: NativeSwiftWallClock?
+    /// The open session, which plays this document's bounds animations; see
+    /// `NativePlayerEngine.Frame.animatingSession`.
+    private(set) var animatingSession: NativeSwiftDocumentSession?
+    /// The frame this document shows, for the session's bounds animations: the player numbers each
+    /// one it installs, and a refinement keeps the number of the frame it refines.
+    var layoutFrameNumber: UInt64 = 0
     private let limits: RemoteComposeNativeExecutionLimits
 
     init(
@@ -50,6 +56,7 @@
         swiftSnapshot: frame.snapshot, timeSeconds: timeSeconds, wallClock: frame.wallClock,
         limits: limits, androidCompatibility: androidCompatibility)
       refiner = frame.refiner
+      animatingSession = frame.animatingSession
     }
 
     /// This document re-resolved against what the host actually laid its components out at.
@@ -67,6 +74,8 @@
           androidCompatibility: androidCompatibility)
       else { return nil }
       document.refiner = refiner
+      document.animatingSession = animatingSession
+      document.layoutFrameNumber = layoutFrameNumber
       return document
     }
 
@@ -591,6 +600,8 @@
     private var document: NativeDocument
     private var resources: NativeResourceStore
     private let onClickArea: (Float, Float) -> Void
+    /// Told after each layout pass whether the bounds animations need another frame.
+    private let onLayoutAnimationDemand: (Bool) -> Void
     /// The measurements the current tree was refined from, so a settled layout stops re-resolving.
     private var appliedMeasurements: [Int: NativeSwiftMeasuredSize] = [:]
     private let customComponents: RemoteComposeNativeCustomComponentRegistry
@@ -624,10 +635,12 @@
       fontCompatibility: RemoteComposeAppleFontCompatibility = .standard,
       onGesture: @escaping (Int, NativeSwiftGestureKind, NativeSwiftPointerSample?) -> Void,
       onClickArea: @escaping (Float, Float) -> Void,
-      onCustomReturn: @escaping (Int, Int, NativeCustomReturnValue) -> Void
+      onCustomReturn: @escaping (Int, Int, NativeCustomReturnValue) -> Void,
+      onLayoutAnimationDemand: @escaping (Bool) -> Void = { _ in }
     ) {
       self.document = document
       self.resources = resources
+      self.onLayoutAnimationDemand = onLayoutAnimationDemand
       self.customComponents = customComponents
       self.contentSizing = contentSizing
       self.fontCompatibility = fontCompatibility
@@ -815,6 +828,7 @@
           effectiveUserInterfaceLayoutDirection == .rightToLeft ? .rightToLeft : .leftToRight
       }
       refineBoundGeometry()
+      showLayoutAnimations()
       if var path = Self.dumpTreePath {
         if !path.hasPrefix("/") {
           let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)
@@ -831,6 +845,18 @@
           try? text.write(toFile: path, atomically: true, encoding: .utf8)
         }
       }
+    }
+
+    /// Lays the whole tree out through the session's bounds animations and moves each component to
+    /// where they show it, before the containers below lay out. A second pass over the same frame
+    /// shows the same frame.
+    private func showLayoutAnimations() {
+      guard let session = document.animatingSession else { return }
+      let animated = componentView.layoutEngine.animatedFrameTree(
+        root: componentView, size: componentView.bounds.size, session: session,
+        timeSeconds: document.timeSeconds, frameNumber: document.layoutFrameNumber)
+      animated.show()
+      onLayoutAnimationDemand(animated.needsNextFrame)
     }
 
     /// Re-resolves the document against the geometry its components were just laid out at.
@@ -870,7 +896,7 @@
   /// of Box, Row, and Column. Structural content wrappers remain visible in the UIKit hierarchy but
   /// are transparent to layout.
   final class NativeComponentView: UIView, UIGestureRecognizerDelegate,
-    @preconcurrency NativeLayoutItem
+    @preconcurrency NativeAnimatedLayoutItem
   {
     private var node: NativeNode
     private var canvasView: NativeCanvasView?
@@ -1574,6 +1600,12 @@
 
     var layoutChildren: [NativeComponentView] { componentChildren }
 
+    // MARK: NativeAnimatedLayoutItem
+
+    var animatedFrame: CGRect?
+
+    func show(at frame: CGRect) { self.frame = frame }
+
     /// What this view draws itself, for the engine's text, image and custom measurements.
     func layoutContentSize(fitting available: CGSize) -> CGSize {
       switch node.kind {
@@ -1623,7 +1655,7 @@
     }
 
     /// The shared layout engine, at this view's scales and direction.
-    private var layoutEngine: NativeLayoutEngine {
+    var layoutEngine: NativeLayoutEngine {
       NativeLayoutEngine(
         context: NativeLayoutContext(
           documentScale: documentScale,
@@ -1657,7 +1689,9 @@
         isHidden = containerIsHidden
         containerChanged = true
       }
-      for placement in arrangement.placements { placement.item.frame = placement.frame }
+      for placement in arrangement.placements {
+        placement.item.frame = placement.item.animatedFrame ?? placement.frame
+      }
       guard !changedItems.isEmpty || containerChanged else { return }
       // An arranged item can sit below a structural wrapper, whose own element also resolves from
       // it, so the path from each changed item up to this container is refreshed too.

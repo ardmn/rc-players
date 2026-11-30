@@ -497,8 +497,25 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
     onError: @escaping (String) -> Void = { _ in }
   ) throws -> NSView {
     try NativeMacPolicy.validateDocument(data)
-    let session = try NativeSwiftDocumentSession.open(data: data)
-    let wallClock = nativeSystemWallClock()
+    return try makeView(
+      session: NativeSwiftDocumentSession.open(data: data), wallClock: nativeSystemWallClock(),
+      compatibility: compatibility, soundPlayer: soundPlayer, hapticHandler: hapticHandler,
+      inputs: inputs, onEvent: onEvent, onDiagnostics: onDiagnostics, onError: onError)
+  }
+
+  /// A document view over `session`, which the caller may go on writing to, showing its first
+  /// frame at document time 0.
+  static func makeView(
+    session: NativeSwiftDocumentSession,
+    wallClock: NativeSwiftWallClock?,
+    compatibility: NativeMacCompatibility = .compatible,
+    soundPlayer: any RemoteComposeNativeSoundPlaying = RemoteComposeNativeAVSoundPlayer(),
+    hapticHandler: ((Int) -> Void)? = nil,
+    inputs: NativeSwiftInputConfiguration? = nil,
+    onEvent: @escaping (RemoteComposeNativePlayerEvent) -> Void = { _ in },
+    onDiagnostics: @escaping (RemoteComposeNativePlayerDiagnostics) -> Void = { _ in },
+    onError: @escaping (String) -> Void = { _ in }
+  ) throws -> any NativeMacDocumentFrames {
     let snapshot = try session.snapshot(timeSeconds: 0, wallClock: wallClock)
     let report = try NativeMacPolicy.evaluate(snapshot, compatibility: compatibility)
     let fonts = try NativeMacFontRegistry.register(snapshot: snapshot, downloadedFonts: [:])
@@ -1506,7 +1523,18 @@ private struct MacInsets: Equatable {
   static let zero = MacInsets(top: 0, left: 0, bottom: 0, right: 0)
 }
 
-private final class NativeMacDocumentView: NSView {
+/// What a caller that owns the session drives on an AppKit document view.
+@MainActor
+protocol NativeMacDocumentFrames: NSView {
+  /// Resolves the frame at `timeSeconds` and lays it out.
+  func refresh(timeSeconds: TimeInterval, wallClock: NativeSwiftWallClock) throws
+  /// The laid-out component tree, as the conformance `tree` probe reads it.
+  func layoutTree() -> [[String: Any]]
+  /// Whether the last layout pass asked for more frames for the session's bounds animations.
+  var requestsLayoutAnimationFrames: Bool { get }
+}
+
+private final class NativeMacDocumentView: NSView, NativeMacDocumentFrames {
   private(set) var inputConfiguration: NativeSwiftInputConfiguration
   func returnInput(_ value: String, componentID: Int) -> Bool {
     guard inputConfiguration.editable,
@@ -1555,6 +1583,16 @@ private final class NativeMacDocumentView: NSView {
   /// clock, with whatever the process clock says.
   private var snapshotTimeSeconds: TimeInterval
   private var snapshotWallClock: NativeSwiftWallClock?
+  /// How many frames this view has resolved: each new snapshot's number for the session's bounds
+  /// animations, which a refinement or another layout pass of it repeats.
+  private var resolvedFrameCount: UInt64 = 0
+  /// What the bounds animations asked for after the last layout pass: the next frame to land a
+  /// change, and frames while an animation runs, which the paused clock of Reduce Motion holds.
+  private var layoutAnimationHasPendingChange = false
+  private var layoutAnimationIsRunning = false
+  var requestsLayoutAnimationFrames: Bool {
+    layoutAnimationHasPendingChange || layoutAnimationIsRunning
+  }
 
   /// The active document component tree, for the conformance corpus's `tree` probe.
   ///
@@ -1797,9 +1835,13 @@ private final class NativeMacDocumentView: NSView {
   private func resolveAndInstall(
     timeSeconds: TimeInterval, wallClock: NativeSwiftWallClock?, events: [NativeSwiftEvent] = []
   ) throws {
+    // Reduce Motion starts no size or position animation; one already running plays to its end.
+    session.setLayoutAnimationsEnabled(
+      !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
     let next = try session.snapshot(
       timeSeconds: timeSeconds, wallClock: wallClock, measuredComponents: appliedMeasurements)
     let effects = session.takeFrameEffects()
+    resolvedFrameCount += 1
     snapshotTimeSeconds = timeSeconds
     snapshotWallClock = wallClock
     try install(next, events: events + effects, usesMeasurements: !appliedMeasurements.isEmpty)
@@ -2009,6 +2051,25 @@ private final class NativeMacDocumentView: NSView {
     super.layout()
     component.frame = bounds
     refineBoundGeometry()
+    showLayoutAnimations()
+  }
+
+  /// Lays the whole tree out through the session's bounds animations and moves each component to
+  /// where they show it, before the containers below lay out. A second pass over the same frame
+  /// shows the same frame.
+  private func showLayoutAnimations() {
+    let animated = NativeLayoutEngine().animatedFrameTree(
+      root: component, size: component.bounds.size, session: session,
+      timeSeconds: snapshotTimeSeconds, frameNumber: resolvedFrameCount)
+    animated.show()
+    guard
+      animated.hasPendingChange != layoutAnimationHasPendingChange
+        || animated.hasRunningAnimation != layoutAnimationIsRunning
+    else { return }
+    layoutAnimationHasPendingChange = animated.hasPendingChange
+    layoutAnimationIsRunning = animated.hasRunningAnimation
+    // After this layout pass, as for a marquee: the frame driver is not rebuilt from inside it.
+    DispatchQueue.main.async { [weak self] in self?.updateFrameDriver() }
   }
 
   /// Re-resolves bindings that reference a component's measured size after AppKit has assigned
@@ -2113,8 +2174,8 @@ private final class NativeMacDocumentView: NSView {
     delayedWakeTimer = nil
     let mode = NativeMacFrameDriverMode.resolve(
       needsContinuousFrames: snapshot.needsContinuousFrames
-        || component?.hasMovingMarquee == true,
-      requestsNextFrame: false,
+        || component?.hasMovingMarquee == true || layoutAnimationIsRunning,
+      requestsNextFrame: layoutAnimationHasPendingChange,
       wakeAfter: remainingWake,
       isActive: NSApplication.shared.isActive,
       isVisible: window != nil,
@@ -2604,7 +2665,7 @@ private final class NativeMacInputView: NSStackView, NSTextFieldDelegate, NSText
 }
 
 private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
-  @preconcurrency NativeLayoutItem
+  @preconcurrency NativeAnimatedLayoutItem
 {
   /// The resolved component this view draws. Read by the document view's tree dump, which the
   /// conformance corpus's `tree` probe reads.
@@ -3343,6 +3404,16 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
 
   var layoutChildren: [NativeMacComponentView] { componentChildren }
 
+  // MARK: NativeAnimatedLayoutItem
+
+  var animatedFrame: CGRect?
+
+  func show(at frame: CGRect) {
+    let resized = frame.size != self.frame.size
+    self.frame = frame
+    if resized { needsLayout = true }
+  }
+
   /// What this view draws itself, for the engine's text and image measurements. This renderer has
   /// no host custom views, so a custom component measures as nothing.
   func layoutContentSize(fitting available: CGSize) -> CGSize {
@@ -3380,7 +3451,9 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
       if change.isFitBoxAlternative { change.item.ignoresOwnVisibility = true }
     }
     if let containerIsHidden = arrangement.containerIsHidden { isHidden = containerIsHidden }
-    for placement in arrangement.placements { placement.item.frame = placement.frame }
+    for placement in arrangement.placements {
+      placement.item.frame = placement.item.animatedFrame ?? placement.frame
+    }
     if arrangement.visibilityChanges.contains(where: \.isFitBoxAlternative) {
       refreshSemanticElements()
     }

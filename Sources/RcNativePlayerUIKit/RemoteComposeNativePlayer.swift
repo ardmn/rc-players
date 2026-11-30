@@ -568,7 +568,10 @@
       []
     private let clock: any RemoteComposeNativePlayerClock
     private var animationTimeline = NativeAnimationTimeline()
-    private var frameSchedule = NativeFrameSchedule.idle
+    private(set) var frameSchedule = NativeFrameSchedule.idle
+    /// How many frames this player has installed: each new snapshot's number for the session's
+    /// bounds animations, which a refinement or another layout pass of it repeats.
+    private var installedFrameCount: UInt64 = 0
     private var displayLink: CADisplayLink?
     private lazy var displayLinkTarget = NativeDisplayLinkTarget(owner: self)
     private var delayedWakeTask: Task<Void, Never>?
@@ -969,8 +972,9 @@
           takenHostWrites: takenHostWrites)
       }
       carriedNamedValues = startingValues
-      // Reduce Motion stops the frames a visibility animation needs, so it lands at once instead.
-      let visibilityAnimations = !UIAccessibility.isReduceMotionEnabled
+      // Under Reduce Motion a visibility change lands at once (the frames its animation needs
+      // stop), and a size or position change lands without animating.
+      let animatesMotion = !UIAccessibility.isReduceMotionEnabled
       let task = Task { [weak self] in
         do {
           let startingValues = await startingValues.value
@@ -1020,7 +1024,8 @@
           ) async throws -> NativeOpenedFirstFrame {
             let (engine, frame) = try await NativePlayerEngine.open(
               prepared: prepared, hostDensity: hostDensity, hostFontScale: hostFontScale,
-              wallClock: wallClock, visibilityAnimations: visibilityAnimations,
+              wallClock: wallClock, visibilityAnimations: animatesMotion,
+              layoutAnimations: animatesMotion,
               namedValues: namedValues.map { (name: $0.name, value: $0.value) })
             try Task.checkCancellation()
             onFirstFrameModelBuilt?()
@@ -1447,7 +1452,8 @@
       do {
         let frame = try await presentation.engine.frame(
           at: request.time, wallClock: request.wallClock,
-          visibilityAnimations: !UIAccessibility.isReduceMotionEnabled)
+          visibilityAnimations: !UIAccessibility.isReduceMotionEnabled,
+          layoutAnimations: !UIAccessibility.isReduceMotionEnabled)
         guard generation == self.generation else { return }
         let model = try NativeDocument(
           frame: frame, timeSeconds: request.time, limits: executionLimits,
@@ -1692,6 +1698,9 @@
     private func install(
       _ model: NativeDocument, for presentation: NativePlayerPresentation
     ) throws {
+      installedFrameCount += 1
+      var model = model
+      model.layoutFrameNumber = installedFrameCount
       try presentation.resources.activateFonts(replacing: installedResources)
       installedResources = presentation.resources
       // Before the view update, so a callback it raises already finds this session.
@@ -1721,6 +1730,9 @@
             }
             self.performCustomReturn(
               componentID: componentID, propertyID: propertyID, value: value)
+          },
+          onLayoutAnimationDemand: { [weak self] needsNextFrame in
+            self?.layoutAnimationDemandChanged(needsNextFrame: needsNextFrame)
           })
         replaceDocumentView(with: nextView)
       }
@@ -1887,6 +1899,15 @@
           self.requestScheduledFrame()
         }
       }
+    }
+
+    /// The document view's bounds animations need another frame, or no longer do. One frame at a
+    /// time, whatever Reduce Motion says: a running animation still plays to its end, on the
+    /// functional clock (`requestScheduledFrame`).
+    private func layoutAnimationDemandChanged(needsNextFrame: Bool) {
+      guard frameSchedule.requestsNextFrame != needsNextFrame else { return }
+      frameSchedule.requestsNextFrame = needsNextFrame
+      updateFrameDriver()
     }
 
     private func stopFrameDriver() {

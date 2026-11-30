@@ -70,6 +70,9 @@
       /// document's state moves — a gesture, a set value, the clock. Nil when the document binds no
       /// component geometry, which is almost all of them, so the copy is not paid for unnecessarily.
       let refiner: NativeSwiftDocumentSession?
+      /// The open session, whose bounds animations the views run as they lay this frame out.
+      /// `animateLayout` takes the session's lock, so it is safe off the engine's actor.
+      let animatingSession: NativeSwiftDocumentSession
 
       init(
         session: NativeSwiftDocumentSession, snapshot: NativeSwiftDocumentSnapshot,
@@ -79,6 +82,7 @@
         effects = session.takeFrameEffects().map(remoteComposeNativeEvent)
         self.wallClock = wallClock
         refiner = snapshot.boundComponents.isEmpty ? nil : session.detachedCopy()
+        animatingSession = session
       }
     }
 
@@ -128,12 +132,14 @@
     static func open(
       data: Data, maximumDocumentBytes: Int, hostDensity: Float = 1, hostFontScale: Float = 1,
       wallClock: NativeSwiftWallClock? = nil, visibilityAnimations: Bool = true,
+      layoutAnimations: Bool = true,
       namedValues: [(name: String, value: NativeSwiftNamedValue)] = []
     ) async throws -> (NativePlayerEngine, Frame) {
       try await open(
         prepared: await prepare(data: data, maximumDocumentBytes: maximumDocumentBytes),
         hostDensity: hostDensity, hostFontScale: hostFontScale, wallClock: wallClock,
-        visibilityAnimations: visibilityAnimations, namedValues: namedValues)
+        visibilityAnimations: visibilityAnimations, layoutAnimations: layoutAnimations,
+        namedValues: namedValues)
     }
 
     /// - Parameters:
@@ -144,6 +150,8 @@
     ///   - wallClock: the host's absolute time, for the first frame. See `NativeSwiftWallClock`.
     ///   - visibilityAnimations: whether custom visibility animations play; see
     ///     `NativeSwiftDocumentSession.setVisibilityAnimationsEnabled`.
+    ///   - layoutAnimations: whether size and position changes animate; see
+    ///     `NativeSwiftDocumentSession.setLayoutAnimationsEnabled`.
     ///   - namedValues: named values applied, in order, before the first frame is resolved, so
     ///     that frame already shows them, each to the variable the document declares under exactly
     ///     that name (`restoreNamedValue`). One the document does not declare, or that does not
@@ -152,6 +160,7 @@
     static func open(
       prepared: NativeSwiftPreparedDocument, hostDensity: Float = 1, hostFontScale: Float = 1,
       wallClock: NativeSwiftWallClock? = nil, visibilityAnimations: Bool = true,
+      layoutAnimations: Bool = true,
       namedValues: [(name: String, value: NativeSwiftNamedValue)] = []
     ) async throws -> (NativePlayerEngine, Frame) {
       do {
@@ -159,6 +168,7 @@
         let session = NativeSwiftDocumentSession.open(prepared: prepared)
         session.setHostDensity(hostDensity, fontScale: hostFontScale)
         session.setVisibilityAnimationsEnabled(visibilityAnimations)
+        session.setLayoutAnimationsEnabled(layoutAnimations)
         for (name, value) in namedValues { session.restoreNamedValue(value, forDeclaredName: name) }
         let frame = Frame(
           session: session,
@@ -192,15 +202,19 @@
       session.setHostDensity(density, fontScale: fontScale)
     }
 
-    /// - Parameter visibilityAnimations: whether custom visibility animations play from this frame
-    ///   on: a host stops them when it stops advancing frames for Reduce Motion.
+    /// - Parameters:
+    ///   - visibilityAnimations: whether custom visibility animations play from this frame on: a
+    ///     host stops them when it stops advancing frames for Reduce Motion.
+    ///   - layoutAnimations: whether size and position changes start animating from this frame on;
+    ///     one already running plays to its end.
     func frame(
       at timeSeconds: TimeInterval, wallClock: NativeSwiftWallClock?,
-      visibilityAnimations: Bool = true
+      visibilityAnimations: Bool = true, layoutAnimations: Bool = true
     ) async throws -> Frame {
       do {
         self.wallClock = wallClock
         session.setVisibilityAnimationsEnabled(visibilityAnimations)
+        session.setLayoutAnimationsEnabled(layoutAnimations)
         return Frame(
           session: session,
           snapshot: try session.snapshot(timeSeconds: timeSeconds, wallClock: wallClock),
