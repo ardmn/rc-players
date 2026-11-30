@@ -171,6 +171,19 @@ class RcSizeAnimationParityTest {
     )
 
   @Test
+  fun aDurationScaleOfZeroLandsEveryChangeOnAHostClockToo() {
+    val animationsOff = RcSizeAnimationOracle.load("width-step100-contextAnimOff")
+
+    val laidOut =
+      playSizeAnimationOracle(
+        RcSizeAnimationOracle.load("width-step100"),
+        coroutineContext = motionDurationScale(0f),
+      )
+
+    assertEquals(emptyList(), sizeAnimationMismatches(animationsOff.expectedBounds, laidOut))
+  }
+
+  @Test
   fun anAnticipatingCurveNeverMakesASizeNegative() {
     val oracle = RcSizeAnimationOracle.load("width-step100")
     val growing = oracle.documentBytesWithMotionEasing(RcAndroidxEasing.CUBIC_ANTICIPATE)

@@ -278,7 +278,7 @@ private class RcAnimateBoundsNode(var lookaheadScope: LookaheadScope, spec: RcAn
         move.advance(
           nowMillis = hostClock.millis(),
           onHostClock = true,
-          durationScale = 1f,
+          durationScale = durationScale.onHostClock(),
           sinceLastFrameMillis = sinceLastFrameMillis,
         )
       }
@@ -302,7 +302,7 @@ private class RcAnimateBoundsNode(var lookaheadScope: LookaheadScope, spec: RcAn
       move.advance(
         nowMillis = hostMillis,
         onHostClock = true,
-        durationScale = 1f,
+        durationScale = coroutineScope.coroutineContext.durationScaleOrDefault().onHostClock(),
       ) -> if (move.hasEnded) land() else requestFrames()
     }
   }
@@ -379,6 +379,9 @@ private fun CoroutineContext.durationScaleOrDefault(): Float {
 }
 
 private const val DEFAULT_DURATION_SCALE = 1f
+
+/** A host clock's time is exact, except that a scale of 0 (animations off) lands a move at once. */
+private fun Float.onHostClock(): Float = if (this == 0f) 0f else DEFAULT_DURATION_SCALE
 
 /**
  * AndroidX `AnimateMeasure.update` and `isDone` for a move without a visibility change: motion and
