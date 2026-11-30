@@ -8,11 +8,8 @@ import Foundation
 /// A scroll's layout: what the engine measures of it, and how a document view hands that to the
 /// live session, which refines frames on a copy and so never sees the view's layout.
 extension NativeLayoutEngine {
-  /// A scroll's measurement as AndroidX's measure policy reports it to
-  /// `ScrollModifierOperation.setVerticalScrollDimension`/`setHorizontalScrollDimension`: the host
-  /// dimension within the padding, and the children's span before any offset modifier moves them.
-  /// The cap is AndroidX `getMaxScrollPosition`, where the last child starts. AndroidX leaves a GONE
-  /// last child past the overflow, so it caps nothing.
+  /// The dimensions AndroidX's measure policy hands `setVerticalScrollDimension`, and the
+  /// `getMaxScrollPosition` cap; a GONE last child sits past the overflow, so it caps nothing.
   func scrollMeasurement<Item: NativeLayoutItem>(
     of placements: [NativeLayoutArrangement<Item>.Placement], in bounds: CGRect,
     direction: NativeSwiftScrollDirection, container: NativeLayoutNode, lastChildIsGone: Bool

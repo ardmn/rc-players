@@ -1,9 +1,7 @@
 import Foundation
 
-/// What a host's layout measured of a scroll along its axis, in document units: the dimensions
-/// AndroidX `ScrollModifierOperation.setVerticalScrollDimension`/`setHorizontalScrollDimension`
-/// store, at androidx-main 66ea9cc404a4
-/// (https://android.googlesource.com/platform/frameworks/support/+/66ea9cc404a424fed77dbc050d7e6d3143ec8a6f/compose/remote/remote-core/src/main/java/androidx/compose/remote/core/operations/layout/modifiers/ScrollModifierOperation.java#446).
+/// A scroll's dimensions along its axis, in document units, as AndroidX
+/// `ScrollModifierOperation.setVerticalScrollDimension` stores them (<https://android.googlesource.com/platform/frameworks/support/+/66ea9cc404a424fed77dbc050d7e6d3143ec8a6f/compose/remote/remote-core/src/main/java/androidx/compose/remote/core/operations/layout/modifiers/ScrollModifierOperation.java#446>).
 public struct NativeSwiftScrollMeasurement: Sendable, Equatable {
   /// The scroll's length within its padding (AndroidX `mHostDimension`).
   public let hostDimension: Float
@@ -36,10 +34,8 @@ public struct NativeSwiftScrollMeasurement: Sendable, Equatable {
   }
 }
 
-/// The scrolls whose layout fills variables (AndroidX's `max` and `notchMax`), and what a layout
-/// loads into them: the loads of AndroidX `ScrollModifierOperation.layout`, at androidx-main
-/// 66ea9cc404a4 (https://android.googlesource.com/platform/frameworks/support/+/66ea9cc404a424fed77dbc050d7e6d3143ec8a6f/compose/remote/remote-core/src/main/java/androidx/compose/remote/core/operations/layout/modifiers/ScrollModifierOperation.java#268).
-/// AndroidX loads in each modifier's `layout`; the session loads every measured scroll in one pass.
+/// The loads of AndroidX `ScrollModifierOperation.layout` (<https://android.googlesource.com/platform/frameworks/support/+/66ea9cc404a424fed77dbc050d7e6d3143ec8a6f/compose/remote/remote-core/src/main/java/androidx/compose/remote/core/operations/layout/modifiers/ScrollModifierOperation.java#268>), batched per document:
+/// which scrolls fill their `max` and `notchMax` variables, and with what.
 enum NativeSwiftScrollExtents {
   /// The variables `scroll`'s layout fills: its maximum offset and its content length.
   static func variableIDs(of scroll: ParsedNode) -> Set<Int> {
