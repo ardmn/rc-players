@@ -183,7 +183,12 @@
       configureParagraph(layoutDirection: layoutDirection)
       apply(documentScale: documentScale, layoutDensityScale: layoutDensityScale)
       let measured = measurement(in: MeasuredBox(width: bounds.width, height: bounds.height))
-      if let measured { show(length: measured.prefixLength) }
+      if let measured {
+        // A new attributed text takes its paragraph's line-break mode; the label draws with its own.
+        let labelLineBreak = lineBreakMode
+        show(length: measured.prefixLength)
+        lineBreakMode = labelLineBreak
+      }
       frame = CGRect(
         origin: .zero,
         size: CGSize(
