@@ -183,6 +183,21 @@ func firstScroll(in node: NativeSwiftNodeSnapshot) -> NativeSwiftNodeSnapshot? {
     func layOutTwice() async throws {
       view.frame = CGRect(origin: .zero, size: document.size)
       try await waitUntil("the document opens", within: 60) { !view.isOpeningDocument }
+      try await layOutUntilSettled()
+    }
+
+    /// Opens the document, sizes the view as wrap-content sizing measures it at the declared width
+    /// with no height limit, and lays it out until its scroll layout reaches the session.
+    func layOutWrappingContent() async throws {
+      view.contentSizing = .wrapContent
+      view.frame = CGRect(origin: .zero, size: document.size)
+      try await waitUntil("the document opens", within: 60) { !view.isOpeningDocument }
+      let unboundedHeight = CGSize(width: document.size.width, height: .greatestFiniteMagnitude)
+      view.frame = CGRect(origin: .zero, size: view.sizeThatFits(unboundedHeight))
+      try await layOutUntilSettled()
+    }
+
+    private func layOutUntilSettled() async throws {
       view.layoutIfNeeded()
       try await waitUntil("the layout reaches the session", within: 60) { !handedLayouts.isEmpty }
       try await waitUntil("the player settles", within: 60) { !view.isBusy }

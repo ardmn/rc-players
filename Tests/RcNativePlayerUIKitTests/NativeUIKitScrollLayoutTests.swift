@@ -18,6 +18,17 @@
       #expect(points(handed.content) == kotlinReadout.contentLength)
     }
 
+    /// Wrap-content sizing lays the root out at its content height instead of scaling the declared
+    /// size, and the pager's horizontal extents it hands over are still the Kotlin player's.
+    @Test func wrapContentSizingHandsOverTheSameScrollLayout() async throws {
+      let player = try UIKitScrollLayoutRecorder(.paged)
+      try await player.layOutWrappingContent()
+      let handed = try #require(player.handedLayouts.last?.values.first)
+      let kotlinReadout = try ScrollMetricsDocument.paged.kotlinReadout
+      #expect(points(handed.maximumOffset) == kotlinReadout.maximumOffset)
+      #expect(points(handed.content) == kotlinReadout.contentLength)
+    }
+
     /// A scroll layout still queued when the scene goes to the background does not make the player
     /// reopen the document from its bytes; the layout is offered again once it is active.
     @Test func aQueuedScrollLayoutDoesNotReopenTheDocumentOnBackground() async throws {
