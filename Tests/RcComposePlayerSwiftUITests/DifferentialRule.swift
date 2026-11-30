@@ -77,15 +77,14 @@ enum DifferentialRule: String, CaseIterable, CustomStringConvertible {
     }
   }
 
-  /// Kotlin stored a write the native side refused: either nothing differs yet, or Kotlin shows
-  /// the written value while the native value did not move.
+  /// Kotlin stored a write the native side refused, the native value did not move, and either
+  /// nothing newly differs or Kotlin shows the written value.
   private func refusalExplains(
     _ context: DifferentialStepContext, _ target: Int, kotlinShows written: String
   ) -> Bool {
     let nativeRefusedKotlinStored = context.step.accepted == true && context.swiftAccepted == false
-    let kotlinShowsWrittenValue =
-      context.after.kotlinValues[target] == written && swiftUnchanged(context, target)
-    return nativeRefusedKotlinStored
+    let kotlinShowsWrittenValue = context.after.kotlinValues[target] == written
+    return nativeRefusedKotlinStored && swiftUnchanged(context, target)
       && (context.newlyDiffering.isEmpty || kotlinShowsWrittenValue)
   }
 

@@ -543,9 +543,9 @@
             guard let self else { return }
             // A write equal to the value a clear in this same turn replaced: Kotlin's pass sees the
             // value it last applied again and changes nothing (`applyHostValueChanges`: a key
-            // removed and put back is not in `applied.keys - current.keys`, and an equal
-            // value is not set), so the clear is cancelled and the write is not delivered — the
-            // variable keeps whatever the document has made of it.
+            // removed and put back is not in `applied.keys - current.keys`, and an equal value is
+            // not set), so the clear is cancelled and the write is not delivered — the variable
+            // keeps whatever the document has made of it.
             if let value, self.unstartedNativeClears.contains(name),
               self.nativeAppliedValues[name] == value
             {

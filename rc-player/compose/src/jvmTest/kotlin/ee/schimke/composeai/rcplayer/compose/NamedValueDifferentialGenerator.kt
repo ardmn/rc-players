@@ -234,8 +234,8 @@ internal sealed interface DifferentialReach {
 
   /**
    * A step on the variable at [variableIndex] after [previousKind] on it, whether it repeats the
-   * last host write to it, and its [edgeValue], so every edge value reaches every variable after
-   * every kind of step.
+   * last host write to it, and its [edgeValue], so each edge value a candidate writes to a variable
+   * after a kind of step is kept.
    */
   data class OnVariable(
     val variableIndex: Int,

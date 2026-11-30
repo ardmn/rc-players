@@ -24,6 +24,7 @@ import Testing
 
     let usedRules = Set(divergences.compactMap(\.rule))
 
-    #expect(Set(DifferentialRule.allCases).subtracting(usedRules).isEmpty)
+    let unusedRules = Set(DifferentialRule.allCases).subtracting(usedRules)
+    #expect(unusedRules.isEmpty, "rules no divergence needs any more: \(unusedRules)")
   }
 }

@@ -21,7 +21,10 @@ class RcNamedValueDifferentialTest {
       fixtureFile.invariantSeparatorsPath.takeLast(FIXTURE_PATH.length),
       "Gradle passes a different fixture than the Swift suite reads",
     )
-    if (requiredProperty(UPDATE_PROPERTY).toBooleanStrict()) fixtureFile.writeText(generated)
+    if (requiredProperty(UPDATE_PROPERTY).toBooleanStrict()) {
+      fixtureFile.parentFile.mkdirs()
+      fixtureFile.writeText(generated)
+    }
 
     assertTrue(
       fixtureFile.isFile,

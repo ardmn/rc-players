@@ -7,6 +7,12 @@ import Foundation
 /// the real host's per-turn batching is not modelled.
 @MainActor
 final class NativeDifferentialPlayer {
+  /// The native side did something the replay cannot compare.
+  struct ReplayFailure: Error, CustomStringConvertible {
+    let reason: String
+    var description: String { "named-value differential replay: \(reason)" }
+  }
+
   /// The animation time of every click, frame and probe, as the Kotlin side's frames.
   private static let fixedTimeSeconds: TimeInterval = 0
   /// What Kotlin's `RcPlayerState.color` answers for a colour it does not hold.
@@ -34,8 +40,8 @@ final class NativeDifferentialPlayer {
   func apply(_ op: DifferentialOp) throws -> Bool? {
     let answer = try run(op)
     guard sessionRefusedNames.isEmpty else {
-      throw DifferentialFixture.Malformed(
-        reason: "\(op): the session refused a write the controller accepted")
+      throw ReplayFailure(
+        reason: "\(op): the session refused \(sessionRefusedNames), which the controller accepted")
     }
 
     return answer
@@ -117,7 +123,7 @@ final class NativeDifferentialPlayer {
   /// A click the core does not dispatch would compare nothing, so it fails the replay.
   private func click(_ component: Int) throws {
     guard try session.click(componentID: component, timeSeconds: Self.fixedTimeSeconds) != nil
-    else { throw DifferentialFixture.Malformed(reason: "click(\(component)) was not dispatched") }
+    else { throw ReplayFailure(reason: "click(\(component)) was not dispatched") }
   }
 
   /// A new session over the same document, carrying the written values, as the native player does
@@ -127,7 +133,7 @@ final class NativeDifferentialPlayer {
     session = NativeSwiftDocumentSession.open(prepared: preparedDocument)
     for (name, value) in carriedValues
     where !session.restoreNamedValue(value, forDeclaredName: name) {
-      throw DifferentialFixture.Malformed(reason: "reopen did not restore \(name)")
+      throw ReplayFailure(reason: "reopen did not restore \(name)")
     }
   }
 }

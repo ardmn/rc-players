@@ -242,6 +242,32 @@ tasks
     }
   }
 
+tasks.withType<Test>().configureEach {
+  (project.findProperty("rc.textOnCircle.out") as String?)?.let {
+    systemProperty("rc.textOnCircle.out", it)
+  }
+  for (name in
+    listOf(
+      "rc.cmp.input",
+      "rc.cmp.output",
+      "rc.cmp.fonts",
+      "rc.cmpandroid.input",
+      "rc.cmpandroid.output",
+      "rc.cmpandroid.fonts",
+      "rc.bitmapFilter.out",
+      "rc.imageLoader.out",
+      "rc.conic.out",
+      "rc.loop.out",
+      "rc.android.out",
+      "rc.android.settleFrames",
+      "rc.textImages.out",
+      "rc.bitmapFonts.out",
+      "rc.canvasPathText.out",
+    )) {
+    (project.findProperty(name) as String?)?.let { systemProperty(name, it) }
+  }
+}
+
 // RcNamedValueDifferentialTest's fixture, outside the test resources, is a tracked input so a
 // hand edit reruns the check; a file collection so a missing fixture still runs (and fails) it.
 abstract class NamedValueDifferentialTestArguments : CommandLineArgumentProvider {
@@ -278,32 +304,6 @@ tasks.named<Test>("jvmTest") {
   )
   // The update run writes its own input, so it is never up to date or taken from the cache.
   if (regenerateFixture) doNotTrackState("rewrites the named-value differential fixture")
-}
-
-tasks.withType<Test>().configureEach {
-  (project.findProperty("rc.textOnCircle.out") as String?)?.let {
-    systemProperty("rc.textOnCircle.out", it)
-  }
-  for (name in
-    listOf(
-      "rc.cmp.input",
-      "rc.cmp.output",
-      "rc.cmp.fonts",
-      "rc.cmpandroid.input",
-      "rc.cmpandroid.output",
-      "rc.cmpandroid.fonts",
-      "rc.bitmapFilter.out",
-      "rc.imageLoader.out",
-      "rc.conic.out",
-      "rc.loop.out",
-      "rc.android.out",
-      "rc.android.settleFrames",
-      "rc.textImages.out",
-      "rc.bitmapFonts.out",
-      "rc.canvasPathText.out",
-    )) {
-    (project.findProperty(name) as String?)?.let { systemProperty(name, it) }
-  }
 }
 
 val rcPlayerXcframeworkZip =
