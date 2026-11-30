@@ -454,8 +454,10 @@ public constructor(bytes: ByteArray) {
 
   /**
    * Drops the host's value for a declared named value, as `RcPlayerState.clearNamedValue` does: the
-   * document drives it again. Not accepted for an undeclared name or one no host can set (an
-   * image); throws, with the host's value restored, when the snapshot after the clear is refused.
+   * document drives it again. [name] resolves as `RcPlayerState` resolves it (`USER:` first, then
+   * the bare name), unlike the setters, which take only `USER:`. Not accepted for an undeclared
+   * name or one no host can set (an image); throws, with the host's value restored, when the
+   * snapshot after the clear is refused.
    */
   @Throws(IllegalArgumentException::class)
   public fun clearNamedValue(
@@ -465,18 +467,17 @@ public constructor(bytes: ByteArray) {
     requireValidNativeTime(timeSeconds)
     pendingEvents.clear()
     beginScheduledWork()
-    val qualifiedName = qualifiedHostName(name)
-    val clearableVariable =
-      state.namedVariable(qualifiedName)?.takeIf {
+    val hostSuppliableVariable =
+      state.namedVariable(name)?.takeIf {
         RcHostValueType.ofWire(it.type)?.hostSuppliable == true
       }
-    return if (clearableVariable != null) {
+    return if (hostSuppliableVariable != null) {
       updateOrRollBack(
-        name = qualifiedName,
-        variableId = clearableVariable.id,
+        name = name,
+        variableId = hostSuppliableVariable.id,
         timeSeconds = timeSeconds,
       ) {
-        state.clearNamedValue(qualifiedName)
+        state.clearNamedValue(name)
       }
     } else {
       updateResult(accepted = false, timeSeconds = timeSeconds)
@@ -491,13 +492,13 @@ public constructor(bytes: ByteArray) {
     requireValidNativeTime(timeSeconds)
     pendingEvents.clear()
     beginScheduledWork()
-    val qualifiedName = qualifiedHostName(name)
-    val writableVariable =
+    val qualifiedName = if (':' in name) name else "${RcNamedVariable.USER_DOMAIN}:$name"
+    val variableOfValueType =
       state.namedVariable(qualifiedName)?.takeIf { value.fitsWireType(it.type) }
-    return if (writableVariable != null) {
+    return if (variableOfValueType != null) {
       updateOrRollBack(
         name = qualifiedName,
-        variableId = writableVariable.id,
+        variableId = variableOfValueType.id,
         timeSeconds = timeSeconds,
       ) {
         state.setNamedValue(hostName = qualifiedName, value = value)
@@ -686,10 +687,6 @@ private fun nativeTextSize(
   state: RcPlayerState,
   document: RcDocument,
 ): Float = rcTextSizePixels(state.resolve(operation.fontSize)) / document.header.density
-
-/** A host's unqualified name is a user variable's, as the setters and the clear resolve it. */
-private fun qualifiedHostName(name: String): String =
-  if (':' in name) name else "${RcNamedVariable.USER_DOMAIN}:$name"
 
 private fun requireValidNativeTime(timeSeconds: Float) {
   require(timeSeconds.isFinite() && timeSeconds >= 0f) {

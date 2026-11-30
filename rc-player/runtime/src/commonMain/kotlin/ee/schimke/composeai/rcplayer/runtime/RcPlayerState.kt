@@ -1148,9 +1148,8 @@ private constructor(
           RcIdMap.TYPE_STRING -> texts[operation.outId] = requireNotNull(texts[entry.id])
           RcIdMap.TYPE_INT ->
             setInteger(operation.outId, requireNotNull(integers[entry.id.also(::noteValueRead)]))
-          // A copy, so `storeFloat`: it claims no system id, unlike `updateFloat`.
           RcIdMap.TYPE_FLOAT ->
-            if (operation.outId !in overriddenFloats) {
+            if (documentMayWriteFloat(operation.outId)) {
               storeComputedFloat(
                 id = operation.outId,
                 value = requireNotNull(floats[entry.id.also(::noteValueRead)]),
@@ -2110,7 +2109,7 @@ private constructor(
     // A write to a system id claims it — see [claimedSystemIds]: a host overriding a named system
     // variable ([overrideFloat]), or a hand-built document writing the reserved range.
     if (id in RcSystemVariables.ALL) claimedSystemIds.add(id)
-    storeFloat(id, value)
+    storeFloat(id = id, value = value)
   }
 
   // AndroidX RemoteComposeState.updateFloat publishes both numeric views. Integer expressions
@@ -2247,7 +2246,7 @@ private constructor(
           RcComponentValue.CONTENT_HEIGHT -> componentContentHeights[componentId] ?: geometry.height
           else -> error("Unknown ComponentValue type ${binding.type}")
         }
-      if (binding.valueId !in overriddenFloats) {
+      if (documentMayWriteFloat(binding.valueId)) {
         // Computed even when equal to the placeholder, so a host write of that value stays equal.
         markComputed(binding.valueId)
         if (floats[binding.valueId]?.toRawBits() != value.toRawBits()) {
@@ -2298,13 +2297,11 @@ private constructor(
   }
 
   /**
-   * A host's or a document action's float write, AndroidX `RemoteComposeState.overrideFloat`
-   * (remote-core RemoteComposeState.java:314-324): a value `!=` the one held is written and pins
-   * [id] against the document's own writes ([updateFloat]); an equal one is no write and pins
-   * nothing. Only a value the document computed or the clock loaded counts as held: a placeholder
-   * is pinned.
+   * A host's or a document action's float write (AndroidX `overrideFloat`, java:314-324): a value
+   * unlike the computed or clock value pins [id]; an equal one, or an id below 0, is ignored.
    */
   private fun overrideFloat(id: Int, value: Float) {
+    if (id < 0) return
     val documentDrivenValue =
       if (id in computedFloatIds || id in RcSystemVariables.ALL) floats.peek(id) else null
     if (value == documentDrivenValue) return
@@ -2321,12 +2318,14 @@ private constructor(
    * Unlike the copies [storeComputedFloat] makes, it claims a system id, as [setFloat] does.
    */
   public fun updateFloat(id: Int, value: Float) {
-    // AndroidX ignores an id below 0 (RemoteComposeState.java:295).
-    if (id < 0 || id in overriddenFloats) return
+    if (!documentMayWriteFloat(id)) return
 
     markComputed(id)
     setFloat(id = id, value = value)
   }
+
+  /** A document write lands on an id at or above 0 that no host or action pinned (java:295-297). */
+  private fun documentMayWriteFloat(id: Int): Boolean = id >= 0 && id !in overriddenFloats
 
   /** A document operation's copy of a float it read: no system id is claimed ([storeFloat]). */
   private fun storeComputedFloat(id: Int, value: Float) {
@@ -2334,9 +2333,8 @@ private constructor(
     storeFloat(id = id, value = value)
   }
 
-  /** Records [id] as document-computed; [computedFloatIds] holds non-negative ids only. */
   private fun markComputed(id: Int) {
-    if (id >= 0) computedFloatIds.add(id)
+    computedFloatIds.add(id)
   }
 
   /** Whether [id] holds a pinned float, as AndroidX `RemoteComposeState.isFloatOverridden`. */

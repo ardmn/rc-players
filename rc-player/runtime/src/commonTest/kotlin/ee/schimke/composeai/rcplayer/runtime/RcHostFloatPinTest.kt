@@ -259,7 +259,7 @@ class RcHostFloatPinTest {
       hostName = SpringToInput.INPUT_NAME,
       value = RcNamedValue.FloatValue(SpringToInput.FAR_TARGET),
     )
-    state.beginFrame(timeSeconds = SpringToInput.MID_FLIGHT_SECONDS)
+    state.beginFrame(timeSeconds = FIRST_FRAME_SECONDS + SpringToInput.EARLY_FLIGHT_SECONDS)
     state.applyFloatExpression(SpringToInput.springExpression)
 
     assertTrue(
@@ -346,7 +346,10 @@ class RcHostFloatPinTest {
     assertFalse(state.isFloatOverridden(NEGATIVE_ID))
   }
 
-  /** Ported from AndroidX RemoteComposeStateTest.testBoundsChecking (java:56-57). */
+  /**
+   * Ported from AndroidX RemoteComposeStateTest.testBoundsChecking (java:56-57); its
+   * `MAX_STATE_DATA` case (java:53-54) has no counterpart, as ids here are not bounded.
+   */
   @Test
   fun aDocumentWriteToANegativeIdIsIgnored() {
     val state = CopiedInput.state()
@@ -354,6 +357,31 @@ class RcHostFloatPinTest {
     state.updateFloat(id = NEGATIVE_ID, value = HOST_VALUE)
 
     assertEquals(expected = null, actual = state.float(NEGATIVE_ID))
+  }
+
+  /** Ported from AndroidX RemoteComposeStateTest.testBoundsChecking (java:36-37). */
+  @Test
+  fun aHostWriteToANegativeIdIsIgnored() {
+    val state =
+      RcPlayerState(
+        document =
+          RcDocument(
+            header = header(),
+            operations =
+              listOf(
+                RcNamedVariable(
+                  id = NEGATIVE_ID,
+                  type = RcNamedVariable.FLOAT_TYPE,
+                  name = NEGATIVE_ID_NAME,
+                ),
+              ),
+          ),
+      )
+
+    state.setNamedValue(hostName = NEGATIVE_ID_NAME, value = RcNamedValue.FloatValue(HOST_VALUE))
+
+    assertEquals(expected = null, actual = state.float(NEGATIVE_ID))
+    assertFalse(state.isFloatOverridden(NEGATIVE_ID))
   }
 
   /** A component laid out at the placeholder's 0 has computed 0, so a host write of 0 is equal. */
@@ -405,7 +433,10 @@ class RcHostFloatPinTest {
     /** Below every id, as AndroidX's bounds test writes -1. */
     const val NEGATIVE_ID = -1
 
-    fun header() = RcHeader(RcVersion(major = 1, minor = 0, patch = 0))
+    /** A name a document declares for [NEGATIVE_ID]. */
+    const val NEGATIVE_ID_NAME = "${RcNamedVariable.USER_DOMAIN}:negative"
+
+    fun header() = RcHeader(version = RcVersion(major = 1, minor = 0, patch = 0))
 
     /** An expression copying `input` to `output`, both named so the host can write either. */
     object CopiedInput {
@@ -443,7 +474,8 @@ class RcHostFloatPinTest {
         )
 
       /** A state whose first frame has computed [OUTPUT_DEFAULT], as a host sees it. */
-      fun state() = RcPlayerState(document()).also { it.applyFloatExpression(copyExpression) }
+      fun state() =
+        RcPlayerState(document = document()).also { it.applyFloatExpression(copyExpression) }
     }
 
     /** A `TextLength` of a host-writable text, its output named. */
@@ -459,24 +491,25 @@ class RcHostFloatPinTest {
 
       fun state() =
         RcPlayerState(
-            RcDocument(
-              header = header(),
-              operations =
-                listOf(
-                  RcTextData(id = TEXT_ID, text = INITIAL_TEXT),
-                  RcNamedVariable(
-                    id = TEXT_ID,
-                    type = RcNamedVariable.STRING_TYPE,
-                    name = TEXT_NAME,
+            document =
+              RcDocument(
+                header = header(),
+                operations =
+                  listOf(
+                    RcTextData(id = TEXT_ID, text = INITIAL_TEXT),
+                    RcNamedVariable(
+                      id = TEXT_ID,
+                      type = RcNamedVariable.STRING_TYPE,
+                      name = TEXT_NAME,
+                    ),
+                    lengthOperation,
+                    RcNamedVariable(
+                      id = LENGTH_ID,
+                      type = RcNamedVariable.FLOAT_TYPE,
+                      name = LENGTH_NAME,
+                    ),
                   ),
-                  lengthOperation,
-                  RcNamedVariable(
-                    id = LENGTH_ID,
-                    type = RcNamedVariable.FLOAT_TYPE,
-                    name = LENGTH_NAME,
-                  ),
-                ),
-            ),
+              ),
           )
           .also { it.applyTextOperation(lengthOperation) }
     }
@@ -490,7 +523,7 @@ class RcHostFloatPinTest {
       const val FAR_TARGET = 100f
 
       /** Early in a spring that settles in about a quarter of a second. */
-      const val MID_FLIGHT_SECONDS = 0.02f
+      const val EARLY_FLIGHT_SECONDS = 0.02f
 
       /** `remote-m3`'s selection spring: stiff, critically damped, stopping within 0.001. */
       private const val STIFFNESS = 1400f
@@ -516,24 +549,25 @@ class RcHostFloatPinTest {
 
       fun state() =
         RcPlayerState(
-          RcDocument(
-            header = header(),
-            operations =
-              listOf(
-                RcFloatConstant(id = INPUT_ID, value = RcFloatWord.literal(0f)),
-                RcNamedVariable(
-                  id = INPUT_ID,
-                  type = RcNamedVariable.FLOAT_TYPE,
-                  name = INPUT_NAME,
+          document =
+            RcDocument(
+              header = header(),
+              operations =
+                listOf(
+                  RcFloatConstant(id = INPUT_ID, value = RcFloatWord.literal(0f)),
+                  RcNamedVariable(
+                    id = INPUT_ID,
+                    type = RcNamedVariable.FLOAT_TYPE,
+                    name = INPUT_NAME,
+                  ),
+                  springExpression,
+                  RcNamedVariable(
+                    id = OUTPUT_ID,
+                    type = RcNamedVariable.FLOAT_TYPE,
+                    name = OUTPUT_NAME,
+                  ),
                 ),
-                springExpression,
-                RcNamedVariable(
-                  id = OUTPUT_ID,
-                  type = RcNamedVariable.FLOAT_TYPE,
-                  name = OUTPUT_NAME,
-                ),
-              ),
-          ),
+            ),
         )
     }
 
@@ -551,18 +585,19 @@ class RcHostFloatPinTest {
 
       fun state() =
         RcPlayerState(
-          RcDocument(
-            header = header(),
-            operations =
-              listOf(
-                copyExpression,
-                RcNamedVariable(
-                  id = OUTPUT_ID,
-                  type = RcNamedVariable.FLOAT_TYPE,
-                  name = OUTPUT_NAME,
+          document =
+            RcDocument(
+              header = header(),
+              operations =
+                listOf(
+                  copyExpression,
+                  RcNamedVariable(
+                    id = OUTPUT_ID,
+                    type = RcNamedVariable.FLOAT_TYPE,
+                    name = OUTPUT_NAME,
+                  ),
                 ),
-              ),
-          ),
+            ),
         )
     }
 
@@ -584,24 +619,25 @@ class RcHostFloatPinTest {
 
       fun state() =
         RcPlayerState(
-            RcDocument(
-              header = header(),
-              operations =
-                listOf(
-                  RcColorConstant(id = COLOUR_ID, argb = WHITE),
-                  RcNamedVariable(
-                    id = COLOUR_ID,
-                    type = RcNamedVariable.COLOR_TYPE,
-                    name = COLOUR_NAME,
+            document =
+              RcDocument(
+                header = header(),
+                operations =
+                  listOf(
+                    RcColorConstant(id = COLOUR_ID, argb = WHITE),
+                    RcNamedVariable(
+                      id = COLOUR_ID,
+                      type = RcNamedVariable.COLOR_TYPE,
+                      name = COLOUR_NAME,
+                    ),
+                    brightnessAttribute,
+                    RcNamedVariable(
+                      id = OUTPUT_ID,
+                      type = RcNamedVariable.FLOAT_TYPE,
+                      name = OUTPUT_NAME,
+                    ),
                   ),
-                  brightnessAttribute,
-                  RcNamedVariable(
-                    id = OUTPUT_ID,
-                    type = RcNamedVariable.FLOAT_TYPE,
-                    name = OUTPUT_NAME,
-                  ),
-                ),
-            ),
+              ),
           )
           .also { it.applyColorAttribute(brightnessAttribute) }
     }
@@ -622,19 +658,20 @@ class RcHostFloatPinTest {
 
       fun state() =
         RcPlayerState(
-          RcDocument(
-            header = header(),
-            operations =
-              listOf(
-                RcFloatConstant(id = INDEX_ID, value = RcFloatWord.literal(0f)),
-                RcNamedVariable(
-                  id = INDEX_ID,
-                  type = RcNamedVariable.FLOAT_TYPE,
-                  name = INDEX_NAME,
+          document =
+            RcDocument(
+              header = header(),
+              operations =
+                listOf(
+                  RcFloatConstant(id = INDEX_ID, value = RcFloatWord.literal(0f)),
+                  RcNamedVariable(
+                    id = INDEX_ID,
+                    type = RcNamedVariable.FLOAT_TYPE,
+                    name = INDEX_NAME,
+                  ),
+                  countingLoop,
                 ),
-                countingLoop,
-              ),
-          ),
+            ),
         )
     }
 
@@ -680,7 +717,7 @@ class RcHostFloatPinTest {
             ),
         )
 
-      fun state() = RcPlayerState(document())
+      fun state() = RcPlayerState(document = document())
     }
 
     /** A data map lookup copying one float entry to a named output. */
@@ -698,25 +735,28 @@ class RcHostFloatPinTest {
 
       fun state() =
         RcPlayerState(
-            RcDocument(
-              header = header(),
-              operations =
-                listOf(
-                  RcFloatConstant(id = ENTRY_ID, value = RcFloatWord.literal(ENTRY_VALUE)),
-                  RcTextData(id = KEY_TEXT_ID, text = KEY),
-                  RcIdMap(
-                    id = MAP_ID,
-                    entries =
-                      listOf(RcDataMapEntry(name = KEY, type = RcIdMap.TYPE_FLOAT, id = ENTRY_ID)),
+            document =
+              RcDocument(
+                header = header(),
+                operations =
+                  listOf(
+                    RcFloatConstant(id = ENTRY_ID, value = RcFloatWord.literal(ENTRY_VALUE)),
+                    RcTextData(id = KEY_TEXT_ID, text = KEY),
+                    RcIdMap(
+                      id = MAP_ID,
+                      entries =
+                        listOf(
+                          RcDataMapEntry(name = KEY, type = RcIdMap.TYPE_FLOAT, id = ENTRY_ID),
+                        ),
+                    ),
+                    lookupOperation,
+                    RcNamedVariable(
+                      id = OUTPUT_ID,
+                      type = RcNamedVariable.FLOAT_TYPE,
+                      name = OUTPUT_NAME,
+                    ),
                   ),
-                  lookupOperation,
-                  RcNamedVariable(
-                    id = OUTPUT_ID,
-                    type = RcNamedVariable.FLOAT_TYPE,
-                    name = OUTPUT_NAME,
-                  ),
-                ),
-            ),
+              ),
           )
           .also { it.applyDataOperation(lookupOperation) }
     }
@@ -728,17 +768,18 @@ class RcHostFloatPinTest {
 
       fun state() =
         RcPlayerState(
-          RcDocument(
-            header = header(),
-            operations =
-              listOf(
-                RcNamedVariable(
-                  id = SECONDS_ID,
-                  type = RcNamedVariable.FLOAT_TYPE,
-                  name = SECONDS_NAME,
+          document =
+            RcDocument(
+              header = header(),
+              operations =
+                listOf(
+                  RcNamedVariable(
+                    id = SECONDS_ID,
+                    type = RcNamedVariable.FLOAT_TYPE,
+                    name = SECONDS_NAME,
+                  ),
                 ),
-              ),
-          ),
+            ),
         )
     }
   }
