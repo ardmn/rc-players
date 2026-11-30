@@ -360,6 +360,18 @@ import Testing
     #expect(NativeSwiftSettleLimits(easingSpec: withoutTheLastLimit) == defaults)
   }
 
+  /// Limits near the float maximum make `touchUp`'s time `∞/∞`, a NaN that AndroidX's
+  /// `Math.min(2, …)` passes on; this player settles within the longest settle instead.
+  @Test func aTimeLimitThatIsNotANumberIsTheLongestSettle() {
+    let huge = Float.greatestFiniteMagnitude
+    let limits = NativeSwiftSettleLimits(
+      maximumTime: huge, maximumAcceleration: huge, maximumVelocity: huge)
+    // AndroidX's `touchUp` caps every settle at two seconds (TouchExpression.java:571).
+    let longestSettle: Float = 2
+
+    #expect(limits.touchUpTimeLimit(forDistance: huge) == longestSettle)
+  }
+
   /// Limits that would ease backwards or to a NaN are not taken: the defaults stand.
   @Test func limitsThatAreNotFinitePositiveNumbersAreNotTaken() {
     let defaults = NativeSwiftSettleLimits.touchExpressionDefaults

@@ -124,6 +124,20 @@ import Testing
     #expect(later == atTheTouch)
   }
 
+  /// A touch at a time that is not a number is refused, as a release at one is: the settle runs on.
+  @Test func aTouchAtATimeThatIsNotANumberLeavesTheSettleRunning() throws {
+    let pagers = try OpenedPagers()
+    let scroll = try pagers.componentID(of: .first)
+    try pagers.release(pager: .first, at: OpenedPagers.pastHalfAPage)
+
+    let caught = pagers.session.catchScroll(componentID: scroll, timeSeconds: .nan)
+
+    #expect(caught == nil)
+    #expect(
+      try pagers.offset(of: .first, atSecondsAfterRelease: OpenedPagers.afterTheLongestSettle)
+        == OpenedPagers.page)
+  }
+
   /// Each touch expression keeps its own settle: touching and dragging the second pager leaves the
   /// first one settling onto its page.
   @Test func touchingAnotherScrollLeavesTheSettleRunning() throws {
@@ -430,6 +444,10 @@ private struct OpenedPagers {
     NativeSwiftScrollMeasurement(
       hostDimension: Self.page, contentDimension: Float(Self.pageCount) * Self.page,
       maxScrollPosition: nil)
+  }
+
+  func componentID(of pager: Pager) throws -> Int {
+    try #require(scrolls[safe: pager.rawValue]).componentID
   }
 
   /// A touch down on `pager`, `seconds` after the release.
