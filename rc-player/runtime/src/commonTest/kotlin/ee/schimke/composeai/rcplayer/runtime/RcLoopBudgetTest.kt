@@ -16,7 +16,10 @@ import kotlin.test.assertFailsWith
 class RcLoopBudgetTest {
   private val state =
     RcPlayerState(
-      RcDocument(RcHeader(RcVersion(major = 1, minor = 0, patch = 0)), operations = emptyList()),
+      RcDocument(
+        header = RcHeader(RcVersion(major = 1, minor = 0, patch = 0)),
+        operations = emptyList(),
+      ),
     )
   private var repaints = 0
 
@@ -33,9 +36,12 @@ class RcLoopBudgetTest {
    */
   @Test
   fun aDrawingCountsItsLoopsFromZeroInEveryPass() {
-    state.drawPass(first, ENDLESS)
+    state.drawPass(drawingKey = first, ENDLESS)
 
-    assertEquals(listOf(PASSES_IN_BUDGET), state.drawPass(first, ENDLESS))
+    assertEquals(
+      expected = listOf(PASSES_IN_BUDGET),
+      actual = state.drawPass(drawingKey = first, ENDLESS),
+    )
   }
 
   /**
@@ -45,27 +51,38 @@ class RcLoopBudgetTest {
    */
   @Test
   fun aDrawingRedrawnFrameAfterFrameNeverAccumulatesItsCount() {
-    val frames = List(REDRAWN_FRAMES) { state.drawPass(first, PASSES_IN_BUDGET.toFloat()) }
+    val frames =
+      List(REDRAWN_FRAMES) { state.drawPass(drawingKey = first, PASSES_IN_BUDGET.toFloat()) }
 
-    assertEquals(List(REDRAWN_FRAMES) { listOf(PASSES_IN_BUDGET) }, frames)
+    assertEquals(expected = List(REDRAWN_FRAMES) { listOf(PASSES_IN_BUDGET) }, actual = frames)
   }
 
   @Test
   fun aDrawingHasWhatTheOtherDrawingsLastPassLeft() {
-    state.drawPass(first, FEW_PASSES)
+    state.drawPass(drawingKey = first, FEW_PASSES)
 
-    assertEquals(listOf(PASSES_IN_BUDGET - FEW_PASSES.toInt()), state.drawPass(second, ENDLESS))
+    assertEquals(
+      expected = listOf(PASSES_IN_BUDGET - FEW_PASSES.toInt()),
+      actual = state.drawPass(drawingKey = second, ENDLESS),
+    )
   }
 
   @Test
   fun aDrawingThatStopsItsLoopLeavesTheBudgetAndAsksARepaint() {
-    state.drawPass(first, ENDLESS)
-    assertEquals(listOf(0), state.drawPass(second, ENDLESS), "cut short")
+    state.drawPass(drawingKey = first, ENDLESS)
+    assertEquals(
+      expected = listOf(0),
+      actual = state.drawPass(drawingKey = second, ENDLESS),
+      message = "cut short",
+    )
 
-    state.drawPass(first, NO_PASSES)
+    state.drawPass(drawingKey = first, NO_PASSES)
 
-    assertEquals(1, repaints)
-    assertEquals(listOf(PASSES_IN_BUDGET), state.drawPass(second, ENDLESS))
+    assertEquals(expected = 1, actual = repaints)
+    assertEquals(
+      expected = listOf(PASSES_IN_BUDGET),
+      actual = state.drawPass(drawingKey = second, ENDLESS),
+    )
   }
 
   /** A function called with two loop sizes: its drawing's total is the same every pass. */
@@ -73,11 +90,16 @@ class RcLoopBudgetTest {
   fun aStaticDrawingRunningOneLoopAtTwoSizesAsksNoRepaint() {
     val frames =
       List(STATIC_FRAMES) {
-        state.drawPass(first, FEW_PASSES, FEWER_PASSES).also { state.drawPass(second, ENDLESS) }
+        state.drawPass(drawingKey = first, FEW_PASSES, FEWER_PASSES).also {
+          state.drawPass(drawingKey = second, ENDLESS)
+        }
       }
 
-    assertEquals(0, repaints)
-    assertEquals(List(STATIC_FRAMES) { listOf(FEW_PASSES.toInt(), FEWER_PASSES.toInt()) }, frames)
+    assertEquals(expected = 0, actual = repaints)
+    assertEquals(
+      expected = List(STATIC_FRAMES) { listOf(FEW_PASSES.toInt(), FEWER_PASSES.toInt()) },
+      actual = frames,
+    )
   }
 
   /**
@@ -90,9 +112,9 @@ class RcLoopBudgetTest {
     val child = second
     fun drawParent(childPasses: Float): Int {
       var passesOfChild = 0
-      state.inDrawingPass(parent, painted = true) {
+      state.inDrawingPass(drawingKey = parent, painted = true) {
         state.runLoop(FEW_PASSES)
-        passesOfChild = state.drawPass(child, childPasses).single()
+        passesOfChild = state.drawPass(drawingKey = child, childPasses).single()
         state.runLoop(FEWER_PASSES)
       }
       return passesOfChild
@@ -100,10 +122,10 @@ class RcLoopBudgetTest {
     drawParent(FEW_PASSES)
 
     val inside = drawParent(ENDLESS)
-    val alone = state.drawPass(child, ENDLESS).single()
+    val alone = state.drawPass(drawingKey = child, ENDLESS).single()
 
-    assertEquals(inside, alone)
-    assertEquals(inside, drawParent(ENDLESS), "drawn inside again")
+    assertEquals(expected = inside, actual = alone)
+    assertEquals(expected = inside, actual = drawParent(ENDLESS), message = "drawn inside again")
   }
 
   /**
@@ -115,57 +137,70 @@ class RcLoopBudgetTest {
     val parent = first
     val child = second
     fun drawFrame(parentPasses: Float, childPasses: Float) =
-      state.inDrawingPass(parent, painted = true) {
+      state.inDrawingPass(drawingKey = parent, painted = true) {
         state.runLoop(parentPasses)
-        state.drawPass(child, childPasses).single()
+        state.drawPass(drawingKey = child, childPasses).single()
       }
     drawFrame(parentPasses = ENDLESS, childPasses = NO_PASSES)
 
     val childPasses = drawFrame(parentPasses = FEW_PASSES, childPasses = ENDLESS)
 
-    assertEquals(0, childPasses, "cut short by the parent's last pass")
-    assertEquals(1, repaints)
     assertEquals(
-      PASSES_IN_BUDGET - FEW_PASSES.toInt(),
-      drawFrame(parentPasses = FEW_PASSES, childPasses = ENDLESS),
+      expected = 0,
+      actual = childPasses,
+      message = "cut short by the parent's last pass",
+    )
+    assertEquals(expected = 1, actual = repaints)
+    assertEquals(
+      expected = PASSES_IN_BUDGET - FEW_PASSES.toInt(),
+      actual = drawFrame(parentPasses = FEW_PASSES, childPasses = ENDLESS),
     )
   }
 
   /** AndroidX does not paint an INVISIBLE component: its loops run no pass and record nothing. */
   @Test
   fun anUnpaintedDrawingLeavesTheBudgetAndRunsNoLoop() {
-    state.drawPass(first, ENDLESS)
-    state.drawPass(second, ENDLESS)
+    state.drawPass(drawingKey = first, ENDLESS)
+    state.drawPass(drawingKey = second, ENDLESS)
 
-    val unpainted = state.drawPass(first, ENDLESS, painted = false)
+    val unpainted = state.drawPass(drawingKey = first, ENDLESS, painted = false)
 
-    assertEquals(listOf(0), unpainted)
-    assertEquals(1, repaints)
-    assertEquals(listOf(PASSES_IN_BUDGET), state.drawPass(second, ENDLESS))
-    state.drawPass(first, ENDLESS, painted = false)
-    assertEquals(listOf(PASSES_IN_BUDGET), state.drawPass(second, ENDLESS))
+    assertEquals(expected = listOf(0), actual = unpainted)
+    assertEquals(expected = 1, actual = repaints)
+    assertEquals(
+      expected = listOf(PASSES_IN_BUDGET),
+      actual = state.drawPass(drawingKey = second, ENDLESS),
+    )
+    state.drawPass(drawingKey = first, ENDLESS, painted = false)
+    assertEquals(
+      expected = listOf(PASSES_IN_BUDGET),
+      actual = state.drawPass(drawingKey = second, ENDLESS),
+    )
   }
 
   @Test
   fun aReleasedDrawingLeavesTheBudgetAndAsksARepaint() {
-    state.drawPass(first, ENDLESS)
-    state.drawPass(second, ENDLESS)
+    state.drawPass(drawingKey = first, ENDLESS)
+    state.drawPass(drawingKey = second, ENDLESS)
 
     state.releaseDrawing(first)
 
-    assertEquals(1, repaints)
-    assertEquals(listOf(PASSES_IN_BUDGET), state.drawPass(second, ENDLESS))
+    assertEquals(expected = 1, actual = repaints)
+    assertEquals(
+      expected = listOf(PASSES_IN_BUDGET),
+      actual = state.drawPass(drawingKey = second, ENDLESS),
+    )
   }
 
   @Test
   fun freeingBudgetNoDrawingWasCutShortOfAsksNoRepaint() {
-    state.drawPass(first, FEW_PASSES)
-    state.drawPass(second, FEW_PASSES)
+    state.drawPass(drawingKey = first, FEW_PASSES)
+    state.drawPass(drawingKey = second, FEW_PASSES)
 
-    state.drawPass(first, NO_PASSES)
+    state.drawPass(drawingKey = first, NO_PASSES)
     state.releaseDrawing(second)
 
-    assertEquals(0, repaints)
+    assertEquals(expected = 0, actual = repaints)
   }
 
   /**
@@ -174,11 +209,19 @@ class RcLoopBudgetTest {
    */
   @Test
   fun aLoopOutsideAnyDrawingHasTheWholeBudgetAndRecordsNothing() {
-    state.drawPass(first, ENDLESS)
+    state.drawPass(drawingKey = first, ENDLESS)
 
-    assertEquals(PASSES_IN_BUDGET, state.runLoop(ENDLESS))
-    assertEquals(PASSES_IN_BUDGET, state.runLoop(ENDLESS), "the next one too")
-    assertEquals(listOf(0), state.drawPass(second, ENDLESS), "the drawing still holds it")
+    assertEquals(expected = PASSES_IN_BUDGET, actual = state.runLoop(ENDLESS))
+    assertEquals(
+      expected = PASSES_IN_BUDGET,
+      actual = state.runLoop(ENDLESS),
+      message = "the next one too",
+    )
+    assertEquals(
+      expected = listOf(0),
+      actual = state.drawPass(drawingKey = second, ENDLESS),
+      message = "the drawing still holds it",
+    )
   }
 
   /**
@@ -192,21 +235,21 @@ class RcLoopBudgetTest {
     val other = Any()
     fun drawFrame(): Int {
       var passesOfChild = 0
-      state.inDrawingPass(parent, painted = true) {
+      state.inDrawingPass(drawingKey = parent, painted = true) {
         for (passes in listOf(FEW_PASSES, FEWER_PASSES, NO_PASSES)) {
-          passesOfChild += state.drawPass(child, passes).single()
+          passesOfChild += state.drawPass(drawingKey = child, passes).single()
         }
       }
-      return passesOfChild + state.drawPass(other, ENDLESS).single()
+      return passesOfChild + state.drawPass(drawingKey = other, ENDLESS).single()
     }
 
     val frames = List(STATIC_FRAMES) { drawFrame() }
 
-    assertEquals(0, repaints)
+    assertEquals(expected = 0, actual = repaints)
     assertEquals(
-      List(STATIC_FRAMES) { PASSES_IN_BUDGET },
-      frames,
-      "child and other share one budget",
+      expected = List(STATIC_FRAMES) { PASSES_IN_BUDGET },
+      actual = frames,
+      message = "child and other share one budget",
     )
   }
 
@@ -215,12 +258,16 @@ class RcLoopBudgetTest {
    */
   @Test
   fun aDrawingDrawnAgainOrReleasedDuringItsOwnPassStaysConsistent() {
-    state.inDrawingPass(first, painted = true) {
-      state.drawPass(first, FEW_PASSES)
+    state.inDrawingPass(drawingKey = first, painted = true) {
+      state.drawPass(drawingKey = first, FEW_PASSES)
       state.releaseDrawing(first)
     }
 
-    assertEquals(listOf(PASSES_IN_BUDGET), state.drawPass(second, ENDLESS), "nothing leaked")
+    assertEquals(
+      expected = listOf(PASSES_IN_BUDGET),
+      actual = state.drawPass(drawingKey = second, ENDLESS),
+      message = "nothing leaked",
+    )
   }
 
   /** A loop outside any drawing that draws a drawing in each pass spends one budget in all. */
@@ -229,22 +276,27 @@ class RcLoopBudgetTest {
     var drawingPasses = 0
 
     val loopPasses =
-      state.runLoop(ENDLESS) { drawingPasses += state.drawPass(first, ENDLESS).single() }
+      state.runLoop(ENDLESS) {
+        drawingPasses += state.drawPass(drawingKey = first, ENDLESS).single()
+      }
 
-    assertEquals(PASSES_IN_BUDGET, loopPasses + drawingPasses)
+    assertEquals(expected = PASSES_IN_BUDGET, actual = loopPasses + drawingPasses)
   }
 
   /** A pass that throws still ends: what it spent stands, and nothing more. */
   @Test
   fun aDrawingPassThatThrowsKeepsWhatItSpent() {
     assertFailsWith<IllegalStateException> {
-      state.inDrawingPass(first, painted = true) {
+      state.inDrawingPass(drawingKey = first, painted = true) {
         state.runLoop(FEW_PASSES)
         error("drawing failed")
       }
     }
 
-    assertEquals(listOf(PASSES_IN_BUDGET - FEW_PASSES.toInt()), state.drawPass(second, ENDLESS))
+    assertEquals(
+      expected = listOf(PASSES_IN_BUDGET - FEW_PASSES.toInt()),
+      actual = state.drawPass(drawingKey = second, ENDLESS),
+    )
   }
 
   /**
@@ -255,16 +307,17 @@ class RcLoopBudgetTest {
     drawingKey: Any,
     vararg loopPasses: Float,
     painted: Boolean = true,
-  ): List<Int> = inDrawingPass(drawingKey, painted) { loopPasses.map { runLoop(it) } }
+  ): List<Int> =
+    inDrawingPass(drawingKey = drawingKey, painted = painted) { loopPasses.map { runLoop(it) } }
 
   /**
    * Runs [loop] up to [passes] passes, each with one body operation, [body] in each; the passes it
    * ran.
    */
   private fun RcPlayerState.runLoop(passes: Float, body: () -> Unit = {}): Int {
-    setFloat(UNTIL_ID, passes)
+    setFloat(id = UNTIL_ID, value = passes)
     var ran = 0
-    forEachLoopValue(loop, bodyOperations = 1) {
+    forEachLoopValue(operation = loop, bodyOperations = 1) {
       ran++
       body()
     }

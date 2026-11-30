@@ -41,8 +41,8 @@ internal class RcLoopBudgetDrawing(val key: Any, val painted: Boolean)
 @Composable
 internal fun rememberLoopBudgetDrawing(state: RcPlayerState): RcLoopBudgetDrawing {
   val key = remember(state) { Any() }
-  DisposableEffect(state, key) { onDispose { state.releaseDrawing(key) } }
-  return RcLoopBudgetDrawing(key, painted = LocalRcPainted.current)
+  DisposableEffect(key1 = state, key2 = key) { onDispose { state.releaseDrawing(key) } }
+  return RcLoopBudgetDrawing(key = key, painted = LocalRcPainted.current)
 }
 
 /** Runs [block] as one pass of [drawing], or plainly for a stream that is not a top-level one. */

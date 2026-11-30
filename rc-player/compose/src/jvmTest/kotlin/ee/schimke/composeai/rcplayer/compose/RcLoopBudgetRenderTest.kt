@@ -50,17 +50,25 @@ class RcLoopBudgetRenderTest {
           right = literal(VISIBLE),
         ),
       ) + endlessLoop() + END
-    val player = TwoCanvasPlayer(canvas(FIRST_CANVAS_ID, spender))
+    val player = TwoCanvasPlayer(first = canvas(id = FIRST_CANVAS_ID, draws = spender))
 
     player.use {
-      assertEquals(0, it.squarePixels(), "the first loop spends the budget")
+      assertEquals(
+        expected = 0,
+        actual = it.squarePixels(),
+        message = "the first loop spends the budget",
+      )
       it.setHost(GONE)
-      assertEquals(SQUARE_PIXELS, it.squarePixels(), "the second loop draws once the first stops")
+      assertEquals(
+        expected = SQUARE_PIXELS,
+        actual = it.squarePixels(),
+        message = "the second loop draws once the first stops",
+      )
       it.setHost(VISIBLE)
       assertEquals(
-        SQUARE_PIXELS,
-        it.squarePixels(),
-        "the holder keeps its share; AndroidX throws past the cap",
+        expected = SQUARE_PIXELS,
+        actual = it.squarePixels(),
+        message = "the holder keeps its share; AndroidX throws past the cap",
       )
     }
   }
@@ -68,17 +76,32 @@ class RcLoopBudgetRenderTest {
   @Test
   fun aLoopWhoseComponentWentGoneLeavesTheBudgetToALaterLoop() {
     val player =
-      TwoCanvasPlayer(canvas(FIRST_CANVAS_ID, endlessLoop(), RcVisibilityModifier(HOST_VALUE_ID)))
+      TwoCanvasPlayer(
+        first =
+          canvas(
+            id = FIRST_CANVAS_ID,
+            draws = endlessLoop(),
+            visibility = RcVisibilityModifier(HOST_VALUE_ID),
+          ),
+      )
 
     player.use {
-      assertEquals(0, it.squarePixels(), "the first loop spends the budget")
+      assertEquals(
+        expected = 0,
+        actual = it.squarePixels(),
+        message = "the first loop spends the budget",
+      )
       it.setHost(GONE)
-      assertEquals(SQUARE_PIXELS, it.squarePixels(), "the second loop draws once the first is gone")
+      assertEquals(
+        expected = SQUARE_PIXELS,
+        actual = it.squarePixels(),
+        message = "the second loop draws once the first is gone",
+      )
       it.setHost(VISIBLE)
       assertEquals(
-        SQUARE_PIXELS,
-        it.squarePixels(),
-        "the holder keeps its share; AndroidX throws past the cap",
+        expected = SQUARE_PIXELS,
+        actual = it.squarePixels(),
+        message = "the holder keeps its share; AndroidX throws past the cap",
       )
     }
   }
@@ -86,26 +109,47 @@ class RcLoopBudgetRenderTest {
   @Test
   fun aLoopWhoseComponentTurnedInvisibleLeavesTheBudgetToALaterLoop() {
     val player =
-      TwoCanvasPlayer(canvas(FIRST_CANVAS_ID, endlessLoop(), RcVisibilityModifier(HOST_VALUE_ID)))
+      TwoCanvasPlayer(
+        first =
+          canvas(
+            id = FIRST_CANVAS_ID,
+            draws = endlessLoop(),
+            visibility = RcVisibilityModifier(HOST_VALUE_ID),
+          ),
+      )
 
     player.use {
-      assertEquals(0, it.squarePixels(), "the first loop spends the budget")
+      assertEquals(
+        expected = 0,
+        actual = it.squarePixels(),
+        message = "the first loop spends the budget",
+      )
       it.setHost(INVISIBLE)
-      assertEquals(SQUARE_PIXELS, it.squarePixels(), "an INVISIBLE component paints no loop")
+      assertEquals(
+        expected = SQUARE_PIXELS,
+        actual = it.squarePixels(),
+        message = "an INVISIBLE component paints no loop",
+      )
     }
   }
 
   /** A component INVISIBLE from the start never spends the budget. */
   @Test
   fun aLoopOfAComponentInvisibleFromTheStartSpendsNothing() {
-    val invisibleFromTheStart = RcFloatConstant(CONSTANT_VISIBILITY_ID, literal(INVISIBLE))
+    val invisibleFromTheStart =
+      RcFloatConstant(id = CONSTANT_VISIBILITY_ID, value = literal(INVISIBLE))
     val player =
       TwoCanvasPlayer(
-        canvas(FIRST_CANVAS_ID, endlessLoop(), RcVisibilityModifier(CONSTANT_VISIBILITY_ID)),
+        first =
+          canvas(
+            id = FIRST_CANVAS_ID,
+            draws = endlessLoop(),
+            visibility = RcVisibilityModifier(CONSTANT_VISIBILITY_ID),
+          ),
         constants = listOf(invisibleFromTheStart),
       )
 
-    player.use { assertEquals(SQUARE_PIXELS, it.squarePixels()) }
+    player.use { assertEquals(expected = SQUARE_PIXELS, actual = it.squarePixels()) }
   }
 
   /** The canvases redraw together, so the second counts what the first used in this very pass. */
@@ -119,12 +163,16 @@ class RcLoopBudgetRenderTest {
           right = literal(VISIBLE),
         ),
       ) + endlessLoop() + END
-    val player = TwoCanvasPlayer(canvas(FIRST_CANVAS_ID, spender))
+    val player = TwoCanvasPlayer(first = canvas(id = FIRST_CANVAS_ID, draws = spender))
 
     player.use {
-      assertEquals(0, it.squarePixels())
+      assertEquals(expected = 0, actual = it.squarePixels())
       it.setHost(GONE)
-      assertEquals(SQUARE_PIXELS, it.squarePixels(frames = 1), "drawn on the first frame")
+      assertEquals(
+        expected = SQUARE_PIXELS,
+        actual = it.squarePixels(frames = 1),
+        message = "drawn on the first frame",
+      )
     }
   }
 
@@ -133,7 +181,7 @@ class RcLoopBudgetRenderTest {
   fun aLoopACollapsibleRowNeverDrawsSpendsNothing() {
     val player = TwoCanvasPlayer(collapsibleRow(width = NARROW_ROW, child = narrowSpender()))
 
-    player.use { assertEquals(SQUARE_PIXELS, it.squarePixels()) }
+    player.use { assertEquals(expected = SQUARE_PIXELS, actual = it.squarePixels()) }
   }
 
   /**
@@ -145,14 +193,22 @@ class RcLoopBudgetRenderTest {
   fun aLoopWhoseComponentACollapsibleRowDropsStillHoldsTheBudget() {
     val player =
       TwoCanvasPlayer(
-        collapsibleRow(width = HOST_REFERENCE, child = narrowSpender()),
+        first = collapsibleRow(width = HOST_REFERENCE, child = narrowSpender()),
         host = WIDE_ROW,
       )
 
     player.use {
-      assertEquals(0, it.squarePixels(), "the first loop spends the budget")
+      assertEquals(
+        expected = 0,
+        actual = it.squarePixels(),
+        message = "the first loop spends the budget",
+      )
       it.setHost(NARROW_ROW)
-      assertEquals(0, it.squarePixels(), "the dropped child still holds the budget")
+      assertEquals(
+        expected = 0,
+        actual = it.squarePixels(),
+        message = "the dropped child still holds the budget",
+      )
     }
   }
 
@@ -163,7 +219,7 @@ class RcLoopBudgetRenderTest {
     val remembered = mutableListOf<Any>()
     val painted = mutableListOf<Boolean>()
     val scene =
-      ImageComposeScene(width = WIDTH, height = HEIGHT, density = Density(1f)) {
+      ImageComposeScene(width = WIDTH, height = HEIGHT, density = Density(density = 1f)) {
         RcPaintedUnless(invisible = invisible) {
           remembered += remember { Any() }
           painted += LocalRcPainted.current
@@ -180,8 +236,12 @@ class RcLoopBudgetRenderTest {
       scene.close()
     }
 
-    assertEquals(listOf(true, false, true), painted)
-    assertEquals(1, remembered.distinct().size, "the subtree was composed anew")
+    assertEquals(expected = listOf(true, false, true), actual = painted)
+    assertEquals(
+      expected = 1,
+      actual = remembered.distinct().size,
+      message = "the subtree was composed anew",
+    )
   }
 
   /** A player of a column holding [first], then the second canvas, with the host value [host]. */
@@ -193,8 +253,11 @@ class RcLoopBudgetRenderTest {
     private val values =
       mutableStateMapOf<String, RcNamedValue>(HOST_NAME to RcNamedValue.FloatValue(host))
     private val scene =
-      ImageComposeScene(width = WIDTH, height = HEIGHT, density = Density(1f)) {
-        RcComposePlayer(twoCanvasDocument(first, host, constants), namedValues = values)
+      ImageComposeScene(width = WIDTH, height = HEIGHT, density = Density(density = 1f)) {
+        RcComposePlayer(
+          document = twoCanvasDocument(first = first, host = host, constants = constants),
+          namedValues = values,
+        )
       }
     private var time = 0L
 
@@ -204,14 +267,16 @@ class RcLoopBudgetRenderTest {
 
     /** The second canvas's red pixels after [frames] frames. */
     fun squarePixels(frames: Int = SETTLE_FRAMES): Int {
-      val bitmap = Bitmap().apply { allocN32Pixels(WIDTH, HEIGHT) }
+      val bitmap = Bitmap().apply { allocN32Pixels(width = WIDTH, height = HEIGHT) }
       repeat(frames - 1) {
         scene.render(time)
         time += FRAME_NANOS
       }
       check(scene.render(time).readPixels(bitmap))
       time += FRAME_NANOS
-      return (0 until WIDTH * HEIGHT).count { bitmap.getColor(it % WIDTH, it / WIDTH) == RED }
+      return (0 until WIDTH * HEIGHT).count {
+        bitmap.getColor(x = it % WIDTH, y = it / WIDTH) == RED
+      }
     }
 
     override fun close() = scene.close()
@@ -287,42 +352,48 @@ class RcLoopBudgetRenderTest {
             until = literal(1f),
           ),
           RcDraw4(
-            RcOpcodes.DRAW_RECT,
-            literal(0f),
-            literal(0f),
-            literal(SQUARE_SIZE),
-            literal(SQUARE_SIZE),
+            opcode = RcOpcodes.DRAW_RECT,
+            first = literal(0f),
+            second = literal(0f),
+            third = literal(SQUARE_SIZE),
+            fourth = literal(SQUARE_SIZE),
           ),
           END,
         )
       return RcDocument(
-        RcHeader(
-          RcVersion(major = 1, minor = 0, patch = 0),
-          legacyWidth = WIDTH,
-          legacyHeight = HEIGHT,
-          modern = false,
-        ),
-        listOf(
-          RcFloatConstant(HOST_VALUE_ID, literal(host)),
-          RcNamedVariable(HOST_VALUE_ID, RcNamedVariable.FLOAT_TYPE, HOST_NAME),
-          RcFloatConstant(ENDLESS_ID, literal(Float.POSITIVE_INFINITY)),
-        ) +
-          constants +
+        header =
+          RcHeader(
+            version = RcVersion(major = 1, minor = 0, patch = 0),
+            legacyWidth = WIDTH,
+            legacyHeight = HEIGHT,
+            modern = false,
+          ),
+        operations =
           listOf(
-            RcRootLayout(ROOT_ID),
-            RcLayoutContent(ROOT_CONTENT_ID),
-            RcColumnLayout(
-              componentId = COLUMN_ID,
-              animationId = NO_ANIMATION,
-              horizontalPositioning = LAYOUT_START,
-              verticalPositioning = LAYOUT_START,
-              spacedBy = literal(0f),
+            RcFloatConstant(id = HOST_VALUE_ID, value = literal(host)),
+            RcNamedVariable(
+              id = HOST_VALUE_ID,
+              type = RcNamedVariable.FLOAT_TYPE,
+              name = HOST_NAME,
             ),
-            RcLayoutContent(COLUMN_CONTENT_ID),
+            RcFloatConstant(id = ENDLESS_ID, value = literal(Float.POSITIVE_INFINITY)),
           ) +
-          first +
-          canvas(SECOND_CANVAS_ID, oneSquare) +
-          List(ROOT_AND_COLUMN_CONTAINERS) { END },
+            constants +
+            listOf(
+              RcRootLayout(ROOT_ID),
+              RcLayoutContent(ROOT_CONTENT_ID),
+              RcColumnLayout(
+                componentId = COLUMN_ID,
+                animationId = NO_ANIMATION,
+                horizontalPositioning = LAYOUT_START,
+                verticalPositioning = LAYOUT_START,
+                spacedBy = literal(0f),
+              ),
+              RcLayoutContent(COLUMN_CONTENT_ID),
+            ) +
+            first +
+            canvas(id = SECOND_CANVAS_ID, draws = oneSquare) +
+            List(ROOT_AND_COLUMN_CONTAINERS) { END },
       )
     }
 
@@ -334,16 +405,16 @@ class RcLoopBudgetRenderTest {
       width: Float = WIDTH.toFloat(),
     ): List<RcOperation> =
       listOfNotNull(
-        RcCanvasLayout(id, NO_ANIMATION),
-        RcWidthModifier(RcDimensionType.EXACT, literal(width)),
-        RcHeightModifier(RcDimensionType.EXACT, literal(CANVAS_HEIGHT)),
+        RcCanvasLayout(componentId = id, animationId = NO_ANIMATION),
+        RcWidthModifier(type = RcDimensionType.EXACT, value = literal(width)),
+        RcHeightModifier(type = RcDimensionType.EXACT, value = literal(CANVAS_HEIGHT)),
         visibility,
         RcNoArg(RcOpcodes.CANVAS_OPERATIONS),
         RcPaintData(listOf(PAINT_COLOR, RED)),
       ) + draws + listOf(END, END)
 
     /** A canvas [SPENDER_WIDTH] wide whose loop spends the budget. */
-    fun narrowSpender() = canvas(FIRST_CANVAS_ID, endlessLoop(), width = SPENDER_WIDTH)
+    fun narrowSpender() = canvas(id = FIRST_CANVAS_ID, draws = endlessLoop(), width = SPENDER_WIDTH)
 
     /** A collapsible row [width] wide holding [child]. */
     fun collapsibleRow(width: RcFloatWord, child: List<RcOperation>): List<RcOperation> =
@@ -355,13 +426,13 @@ class RcLoopBudgetRenderTest {
           verticalPositioning = LAYOUT_START,
           spacedBy = literal(0f),
         ),
-        RcWidthModifier(RcDimensionType.EXACT, width),
-        RcHeightModifier(RcDimensionType.EXACT, literal(CANVAS_HEIGHT)),
+        RcWidthModifier(type = RcDimensionType.EXACT, value = width),
+        RcHeightModifier(type = RcDimensionType.EXACT, value = literal(CANVAS_HEIGHT)),
         RcLayoutContent(ROW_CONTENT_ID),
       ) + child + listOf(END, END)
 
     fun collapsibleRow(width: Float, child: List<RcOperation>) =
-      collapsibleRow(literal(width), child)
+      collapsibleRow(width = literal(width), child = child)
 
     /** A loop the document never ends, an empty rect each pass: it spends the whole budget. */
     fun endlessLoop(): List<RcOperation> =
@@ -372,7 +443,13 @@ class RcLoopBudgetRenderTest {
           step = literal(1f),
           until = ENDLESS_REFERENCE,
         ),
-        RcDraw4(RcOpcodes.DRAW_RECT, literal(0f), literal(0f), literal(0f), literal(0f)),
+        RcDraw4(
+          opcode = RcOpcodes.DRAW_RECT,
+          first = literal(0f),
+          second = literal(0f),
+          third = literal(0f),
+          fourth = literal(0f),
+        ),
         END,
       )
   }

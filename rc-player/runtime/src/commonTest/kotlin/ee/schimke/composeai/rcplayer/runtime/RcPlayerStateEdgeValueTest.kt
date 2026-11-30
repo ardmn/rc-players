@@ -120,7 +120,10 @@ class RcPlayerStateEdgeValueTest {
     // A pass and its one body operation: two of the budget.
     val passesInBudget = ANDROIDX_MAX_OP_COUNT / 2
 
-    assertEquals(listOf(passesInBudget, passesInBudget), listOf(first, second).map(::passes))
+    assertEquals(
+      expected = listOf(passesInBudget, passesInBudget),
+      actual = listOf(first, second).map(::passes),
+    )
   }
 
   /** v4.1.0 published `forEachLoopValue(operation, block)`; it still runs, a pass costing one. */

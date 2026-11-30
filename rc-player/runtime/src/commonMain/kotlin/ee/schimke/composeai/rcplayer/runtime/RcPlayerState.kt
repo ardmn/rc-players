@@ -1008,7 +1008,7 @@ private constructor(
    * loop.
    */
   public fun <T> inDrawingPass(drawingKey: Any, painted: Boolean, block: () -> T): T =
-    loopBudget.inPass(drawingKey, painted, block)
+    loopBudget.inPass(drawingKey = drawingKey, painted = painted, block = block)
 
   /**
    * Releases the loop budget of the drawing keyed [drawingKey], once it will not draw again (it

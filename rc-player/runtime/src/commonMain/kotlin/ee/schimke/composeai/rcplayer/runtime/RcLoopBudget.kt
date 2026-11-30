@@ -124,7 +124,7 @@ internal class RcLoopBudget(private val requestRepaint: () -> Unit) {
   fun run(passCost: Int, loop: (takePass: () -> Boolean) -> Unit) {
     val drawingPasses = passesInProgress.lastOrNull()
     val unpainted = passesInProgress.isNotEmpty() && drawingPasses == null
-    inNest { loop { !unpainted && spend(drawingPasses, passCost) } }
+    inNest { loop { !unpainted && spend(drawingPasses = drawingPasses, passCost = passCost) } }
   }
 
   private inline fun <T> inNest(block: () -> T): T {
