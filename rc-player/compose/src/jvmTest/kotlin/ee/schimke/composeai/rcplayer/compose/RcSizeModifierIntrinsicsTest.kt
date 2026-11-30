@@ -15,7 +15,7 @@
  */
 
 // Ported from Compose's SizeTest (androidx-main 66ea9cc404a4); expected values are Compose's.
-// https://cs.android.com/androidx/platform/frameworks/support/+/androidx-main:compose/foundation/foundation-layout/src/androidDeviceTest/kotlin/androidx/compose/foundation/layout/SizeTest.kt
+// https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/foundation/foundation-layout/src/androidDeviceTest/kotlin/androidx/compose/foundation/layout/SizeTest.kt
 
 package ee.schimke.composeai.rcplayer.compose
 
@@ -52,7 +52,8 @@ import kotlin.test.assertNotNull
 /** Compose's `SizeTest` intrinsic measurements, run against [rcSize]. */
 class RcSizeModifierIntrinsicsTest : RcSizeLayoutTest() {
 
-  /** SizeTest.kt:698 `testMinWidthModifier_hasCorrectIntrinsicMeasurements`. */
+  // Ported from
+  // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/foundation/foundation-layout/src/androidDeviceTest/kotlin/androidx/compose/foundation/layout/SizeTest.kt#L698 (testMinWidthModifier_hasCorrectIntrinsicMeasurements).
   @Test
   fun testMinWidthModifier_hasCorrectIntrinsicMeasurements() =
     with(density) {
@@ -86,7 +87,8 @@ class RcSizeModifierIntrinsicsTest : RcSizeLayoutTest() {
       }
     }
 
-  /** SizeTest.kt:731 `testMaxWidthModifier_hasCorrectIntrinsicMeasurements`. */
+  // Ported from
+  // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/foundation/foundation-layout/src/androidDeviceTest/kotlin/androidx/compose/foundation/layout/SizeTest.kt#L731 (testMaxWidthModifier_hasCorrectIntrinsicMeasurements).
   @Test
   fun testMaxWidthModifier_hasCorrectIntrinsicMeasurements() =
     with(density) {
@@ -120,7 +122,8 @@ class RcSizeModifierIntrinsicsTest : RcSizeLayoutTest() {
       }
     }
 
-  /** SizeTest.kt:764 `testMinHeightModifier_hasCorrectIntrinsicMeasurements`. */
+  // Ported from
+  // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/foundation/foundation-layout/src/androidDeviceTest/kotlin/androidx/compose/foundation/layout/SizeTest.kt#L764 (testMinHeightModifier_hasCorrectIntrinsicMeasurements).
   @Test
   fun testMinHeightModifier_hasCorrectIntrinsicMeasurements() =
     with(density) {
@@ -154,7 +157,8 @@ class RcSizeModifierIntrinsicsTest : RcSizeLayoutTest() {
       }
     }
 
-  /** SizeTest.kt:797 `testMaxHeightModifier_hasCorrectIntrinsicMeasurements`. */
+  // Ported from
+  // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/foundation/foundation-layout/src/androidDeviceTest/kotlin/androidx/compose/foundation/layout/SizeTest.kt#L797 (testMaxHeightModifier_hasCorrectIntrinsicMeasurements).
   @Test
   fun testMaxHeightModifier_hasCorrectIntrinsicMeasurements() =
     with(density) {
@@ -188,7 +192,8 @@ class RcSizeModifierIntrinsicsTest : RcSizeLayoutTest() {
       }
     }
 
-  /** SizeTest.kt:830 `testWidthModifier_hasCorrectIntrinsicMeasurements`. */
+  // Ported from
+  // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/foundation/foundation-layout/src/androidDeviceTest/kotlin/androidx/compose/foundation/layout/SizeTest.kt#L830 (testWidthModifier_hasCorrectIntrinsicMeasurements).
   @Test
   fun testWidthModifier_hasCorrectIntrinsicMeasurements() =
     with(density) {
@@ -222,7 +227,8 @@ class RcSizeModifierIntrinsicsTest : RcSizeLayoutTest() {
       }
     }
 
-  /** SizeTest.kt:861 `testHeightModifier_hasCorrectIntrinsicMeasurements`. */
+  // Ported from
+  // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/foundation/foundation-layout/src/androidDeviceTest/kotlin/androidx/compose/foundation/layout/SizeTest.kt#L861 (testHeightModifier_hasCorrectIntrinsicMeasurements).
   @Test
   fun testHeightModifier_hasCorrectIntrinsicMeasurements() =
     with(density) {
@@ -256,7 +262,8 @@ class RcSizeModifierIntrinsicsTest : RcSizeLayoutTest() {
       }
     }
 
-  /** SizeTest.kt:892 `testWidthHeightModifiers_hasCorrectIntrinsicMeasurements`. */
+  // Ported from
+  // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/foundation/foundation-layout/src/androidDeviceTest/kotlin/androidx/compose/foundation/layout/SizeTest.kt#L892 (testWidthHeightModifiers_hasCorrectIntrinsicMeasurements).
   @Test
   fun testWidthHeightModifiers_hasCorrectIntrinsicMeasurements() =
     with(density) {
@@ -297,7 +304,8 @@ class RcSizeModifierIntrinsicsTest : RcSizeLayoutTest() {
       }
     }
 
-  /** SizeTest.kt:932 `testMinSizeModifier_hasCorrectIntrinsicMeasurements`. */
+  // Ported from
+  // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/foundation/foundation-layout/src/androidDeviceTest/kotlin/androidx/compose/foundation/layout/SizeTest.kt#L932 (testMinSizeModifier_hasCorrectIntrinsicMeasurements).
   @Test
   fun testMinSizeModifier_hasCorrectIntrinsicMeasurements() =
     with(density) {
@@ -331,7 +339,8 @@ class RcSizeModifierIntrinsicsTest : RcSizeLayoutTest() {
       }
     }
 
-  /** SizeTest.kt:965 `testMaxSizeModifier_hasCorrectIntrinsicMeasurements`. */
+  // Ported from
+  // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/foundation/foundation-layout/src/androidDeviceTest/kotlin/androidx/compose/foundation/layout/SizeTest.kt#L965 (testMaxSizeModifier_hasCorrectIntrinsicMeasurements).
   @Test
   fun testMaxSizeModifier_hasCorrectIntrinsicMeasurements() =
     with(density) {
@@ -365,7 +374,8 @@ class RcSizeModifierIntrinsicsTest : RcSizeLayoutTest() {
       }
     }
 
-  /** SizeTest.kt:998 `testPreferredSizeModifier_hasCorrectIntrinsicMeasurements`. */
+  // Ported from
+  // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/foundation/foundation-layout/src/androidDeviceTest/kotlin/androidx/compose/foundation/layout/SizeTest.kt#L998 (testPreferredSizeModifier_hasCorrectIntrinsicMeasurements).
   @Test
   fun testPreferredSizeModifier_hasCorrectIntrinsicMeasurements() =
     with(density) {
@@ -399,7 +409,8 @@ class RcSizeModifierIntrinsicsTest : RcSizeLayoutTest() {
       }
     }
 
-  /** SizeTest.kt:1934 `testIntrinsicMeasurements_notQueriedWhenConstraintsAreFixed`. */
+  // Ported from
+  // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/foundation/foundation-layout/src/androidDeviceTest/kotlin/androidx/compose/foundation/layout/SizeTest.kt#L1934 (testIntrinsicMeasurements_notQueriedWhenConstraintsAreFixed).
   @Test
   fun testIntrinsicMeasurements_notQueriedWhenConstraintsAreFixed() {
     @Composable
@@ -462,7 +473,8 @@ class RcSizeModifierIntrinsicsTest : RcSizeLayoutTest() {
     }
   }
 
-  /** SizeTest.kt:2032 `requiredWidthChangesMinIntrinsicHeight`. */
+  // Ported from
+  // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/foundation/foundation-layout/src/androidDeviceTest/kotlin/androidx/compose/foundation/layout/SizeTest.kt#L2032 (requiredWidthChangesMinIntrinsicHeight).
   @Test
   fun requiredWidthChangesMinIntrinsicHeight() {
     assertEquals(
@@ -474,7 +486,8 @@ class RcSizeModifierIntrinsicsTest : RcSizeLayoutTest() {
     )
   }
 
-  /** SizeTest.kt:2060 `requiredWidthChangesMaxIntrinsicHeight`. */
+  // Ported from
+  // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/foundation/foundation-layout/src/androidDeviceTest/kotlin/androidx/compose/foundation/layout/SizeTest.kt#L2060 (requiredWidthChangesMaxIntrinsicHeight).
   @Test
   fun requiredWidthChangesMaxIntrinsicHeight() {
     assertEquals(
@@ -486,7 +499,8 @@ class RcSizeModifierIntrinsicsTest : RcSizeLayoutTest() {
     )
   }
 
-  /** SizeTest.kt:2088 `requiredHeightChangesMinIntrinsicWidth`. */
+  // Ported from
+  // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/foundation/foundation-layout/src/androidDeviceTest/kotlin/androidx/compose/foundation/layout/SizeTest.kt#L2088 (requiredHeightChangesMinIntrinsicWidth).
   @Test
   fun requiredHeightChangesMinIntrinsicWidth() {
     assertEquals(
@@ -498,7 +512,8 @@ class RcSizeModifierIntrinsicsTest : RcSizeLayoutTest() {
     )
   }
 
-  /** SizeTest.kt:2116 `requiredHeightChangesMaxIntrinsicWidth`. */
+  // Ported from
+  // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/foundation/foundation-layout/src/androidDeviceTest/kotlin/androidx/compose/foundation/layout/SizeTest.kt#L2116 (requiredHeightChangesMaxIntrinsicWidth).
   @Test
   fun requiredHeightChangesMaxIntrinsicWidth() {
     assertEquals(

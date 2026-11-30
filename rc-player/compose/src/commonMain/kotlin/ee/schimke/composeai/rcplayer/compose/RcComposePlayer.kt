@@ -315,6 +315,9 @@ import ee.schimke.composeai.rcplayer.protocol.RcWakeIn
 import ee.schimke.composeai.rcplayer.protocol.RcWidthInModifier
 import ee.schimke.composeai.rcplayer.protocol.RcWidthModifier
 import ee.schimke.composeai.rcplayer.protocol.RcZIndexModifier
+import ee.schimke.composeai.rcplayer.runtime.RC_MAX_FONT_WEIGHT
+import ee.schimke.composeai.rcplayer.runtime.RC_MIN_FONT_WEIGHT
+import ee.schimke.composeai.rcplayer.runtime.RC_NORMAL_TEXT_WEIGHT
 import ee.schimke.composeai.rcplayer.runtime.RcClickActionBlock
 import ee.schimke.composeai.rcplayer.runtime.RcClickActionType
 import ee.schimke.composeai.rcplayer.runtime.RcComponentGeometry
@@ -330,6 +333,7 @@ import ee.schimke.composeai.rcplayer.runtime.RcScrollBlock
 import ee.schimke.composeai.rcplayer.runtime.RcTouchActionBlock
 import ee.schimke.composeai.rcplayer.runtime.RcTouchActionType
 import ee.schimke.composeai.rcplayer.runtime.RcTouchExpressionRuntime
+import ee.schimke.composeai.rcplayer.runtime.rcFontWeight
 import ee.schimke.composeai.rcplayer.runtime.roundHalfUpToInt
 import ee.schimke.composeai.rcplayer.trace.RcTraceCategory
 import ee.schimke.composeai.rcplayer.trace.rcTrace
@@ -1201,6 +1205,7 @@ internal fun RcComposePlayerResolved(
           LocalRcTypefaces provides typefaces,
           LocalRcCustomComponents provides customComponents,
           LocalRcInvalidate provides invalidate,
+          LocalRcReadScrollVariables provides prepared.readScrollVariables,
           LocalRcOffscreenTargets provides offscreenTargets,
           LocalRcTouchExpressions provides touchExpressions,
           LocalRcVisibilityFunctions provides visibilityFunctions,
@@ -2292,7 +2297,7 @@ private fun RenderLayoutNodeContent(
                   nodeModulateAlphaLayer,
                 )
                 .reportTextLayout(node.componentId, componentCoordinates, lines),
-            onTextLayout = { lines.result = it },
+            onTextLayout = { lines.shown = it },
             style =
               TextStyle(
                 color =
@@ -2443,7 +2448,7 @@ private fun RenderLayoutNodeContent(
                 )
                 .fitToLines(lines, truncatedBlock)
                 .reportTextLayout(node.componentId, componentCoordinates, lines),
-            onTextLayout = { lines.result = it },
+            onTextLayout = { lines.shown = it },
             style =
               TextStyle(
                 color =
@@ -2863,6 +2868,12 @@ private val LocalRcFonts = staticCompositionLocalOf { RcDocumentFonts.Empty }
 private val LocalRcTypefaces = staticCompositionLocalOf<RcTypefaceLoader> { RcTypefaceLoader.Empty }
 private val LocalRcCustomComponents = staticCompositionLocalOf { RcCustomComponentRegistry.Empty }
 private val LocalRcInvalidate = staticCompositionLocalOf<() -> Unit> { {} }
+
+/**
+ * Scroll variables the document reads, at least one per read scroll
+ * ([RcPreparedDocument.readScrollVariables]). Null, outside a prepared player, counts all as read.
+ */
+private val LocalRcReadScrollVariables = staticCompositionLocalOf<Set<Int>?> { null }
 private val LocalRcOffscreenTargets =
   staticCompositionLocalOf<RcOffscreenTargetPool> {
     error("No document-scoped offscreen target pool")
@@ -3212,8 +3223,8 @@ internal fun selectCollapsibleChildren(
 
 private fun RcTextLayout.composeTextAlign(): TextAlign = androidXTextAlign(textAlign)
 
-internal fun androidXTextAlign(value: Int): TextAlign =
-  when (value) {
+internal fun androidXTextAlign(alignmentAndFlags: Int): TextAlign =
+  when (val alignment = RcTextLayout.alignmentOf(alignmentAndFlags)) {
     RcTextLayout.ALIGN_LEFT -> TextAlign.Left
     RcTextLayout.ALIGN_RIGHT -> TextAlign.Right
     RcTextLayout.ALIGN_CENTER -> TextAlign.Center
@@ -3222,7 +3233,7 @@ internal fun androidXTextAlign(value: Int): TextAlign =
     RcTextLayout.ALIGN_JUSTIFY -> TextAlign.Start
     RcTextLayout.ALIGN_START -> TextAlign.Start
     RcTextLayout.ALIGN_END -> TextAlign.End
-    else -> error("Unknown AndroidX text alignment $value")
+    else -> error("Unknown AndroidX text alignment $alignment")
   }
 
 private fun RcTextLayout.composeTextOverflow(): TextOverflow = androidXTextOverflow(overflow)
@@ -4577,13 +4588,23 @@ private fun Modifier.applyAndroidXScroll(
     state.resolve(operation.position).takeIf(Float::isFinite)?.roundHalfUpToInt() ?: 0
   val scrollState = rememberScrollState(initialPosition.coerceAtLeast(0))
   val touchRuntime = touch?.let { remember(it) { RcTouchExpressionRuntime(it) } }
+  val invalidate = LocalRcInvalidate.current
+  val readScrollVariables = LocalRcReadScrollVariables.current
+  // Whether anything reads what a range change moves (the range, and the position it clamps).
+  val variablesRead =
+    remember(operation, readScrollVariables) {
+      readScrollVariables == null || operation.variableIds().any { it in readScrollVariables }
+    }
 
-  LaunchedEffect(scrollState, operation, state) {
+  LaunchedEffect(scrollState, operation, state, variablesRead) {
     // The first position is where the scroll starts, not a move across a stop; and a change to
     // the range alone (a layout change, the position unmoved) is not a move either.
     var lastPosition: Int? = null
-    snapshotFlow { scrollState.value to scrollState.maxValue }
-      .collect { (position, maximum) ->
+    // The range and viewport last published, so only a change to them re-evaluates their readers.
+    var publishedExtents: Pair<Int, Int>? = null
+    // The viewport is watched too: content that fits can change it with the range unmoved.
+    snapshotFlow { Triple(scrollState.value, scrollState.maxValue, scrollState.viewportSize) }
+      .collect { (position, maximum, viewport) ->
         operation.position.referencedId?.let { state.setFloat(it, position.toFloat()) }
         operation.max.referencedId?.let { state.setFloat(it, maximum.toFloat()) }
         // The scroll's touch expression asks for a haptic as the position crosses its stops.
@@ -4601,16 +4622,21 @@ private fun Modifier.applyAndroidXScroll(
             )
             ?.takeIf { moved }
             ?.let { state.performHapticFeedback(RcHapticFeedback(it)) }
-        operation.notchMax.referencedId?.let {
-          state.setFloat(it, (maximum + scrollState.viewportSize).toFloat())
-        }
-        val contentExtent = (maximum + scrollState.viewportSize).toFloat()
+        operation.notchMax.referencedId?.let { state.setFloat(it, (maximum + viewport).toFloat()) }
+        val contentExtent = (maximum + viewport).toFloat()
         geometryComponentIds.forEach { componentId ->
           if (operation.direction == RcScrollModifier.VERTICAL) {
             state.publishComponentContentSize(componentId, height = contentExtent)
           } else {
             state.publishComponentContentSize(componentId, width = contentExtent)
           }
+        }
+        // Per value, as a host write: only readers of a moved id update (AndroidX marks only an
+        // id's listeners dirty); the whole player only with per-value invalidation off.
+        val extents = maximum to viewport
+        if (variablesRead && extents != publishedExtents) {
+          publishedExtents = extents
+          (state.onValuesChanged ?: invalidate)()
         }
       }
   }
@@ -4884,9 +4910,9 @@ internal fun RcLayoutModifiers.removingOrdered(
 /**
  * Greedy word wrap on character counts — the closed-form Ahem model (`CONFORMANCE_FORMAT.md` §2.3).
  */
-/** The latest text layout of one text component, written during its own measure pass. */
+/** The latest layouts of one text component, written during its own measure pass. */
 private class RcTextLines {
-  var result: TextLayoutResult? = null
+  var shown: List<RcShownTextLayout> = emptyList()
 }
 
 /**
@@ -4908,10 +4934,12 @@ private fun Modifier.fitToLines(
   truncatedBlock: ((maxWidth: Float, fontSize: Float) -> Size)? = null,
 ): Modifier = layout { measurable, constraints ->
   val placeable = measurable.measure(constraints)
-  val result = lines.result
-  if (result != null && result.hasVisualOverflow && truncatedBlock != null) {
+  val shown = lines.shown
+  val hasVisualOverflow = shown.any { it.layout.hasVisualOverflow }
+  val first = shown.firstOrNull()?.layout
+  if (first != null && hasVisualOverflow && truncatedBlock != null) {
     // The size the paragraph was laid out at, which autosize chose.
-    val laidOutFontSize = with(this) { result.layoutInput.style.fontSize.toPx() }
+    val laidOutFontSize = with(this) { first.layoutInput.style.fontSize.toPx() }
     val block = truncatedBlock(placeable.width.toFloat(), laidOutFontSize)
     val width =
       constraints
@@ -4923,14 +4951,16 @@ private fun Modifier.fitToLines(
         .coerceAtMost(placeable.height)
     return@layout layout(width, height) { placeable.place(0, 0) }
   }
-  if (result == null || result.lineCount == 0 || result.hasVisualOverflow) {
+  if (shown.all { it.shownLines.isEmpty() } || hasVisualOverflow) {
     return@layout layout(placeable.width, placeable.height) { placeable.place(0, 0) }
   }
   var left = Float.MAX_VALUE
   var right = 0f
-  for (line in 0 until result.lineCount) {
-    left = minOf(left, result.getLineLeft(line))
-    right = maxOf(right, result.getLineRight(line))
+  for (laidOut in shown) {
+    for (line in laidOut.shownLines) {
+      left = minOf(left, laidOut.layout.getLineLeft(line))
+      right = maxOf(right, laidOut.layout.getLineRight(line))
+    }
   }
   // A line's extent is a float sum of advances, so a run of whole-pixel glyphs can land a hair
   // above an integer; rounding that hair up reported 229 for a 228 px line.
@@ -5073,7 +5103,8 @@ private fun Modifier.reportComponentCoordinates(
  * Reports a text component's layout and content box to a host listener, each time it is placed;
  * nothing when there is none. Only from placement, which follows every re-layout of a text that is
  * shown, so a report always describes where the text is. A text its collapsible parent dropped is
- * not placed, and reports nothing, however often it re-lays out.
+ * not placed, and reports nothing, however often it re-lays out. A long text laid out in runs of
+ * lines reports its first run.
  */
 private fun Modifier.reportTextLayout(
   componentId: Int?,
@@ -5083,7 +5114,7 @@ private fun Modifier.reportTextLayout(
   if (listener == null || componentId == null) this
   else
     onGloballyPositioned { coordinates ->
-      lines.result?.let { listener.onTextLaidOut(componentId, coordinates, it) }
+      lines.shown.firstOrNull()?.let { listener.onTextLaidOut(componentId, coordinates, it.layout) }
     }
 
 /**
@@ -5747,7 +5778,8 @@ private fun rcChildWeight(type: Int?, value: RcFloatWord?, state: RcPlayerState)
   return if (weight.isNaN()) null else weight.coerceAtLeast(Float.MIN_VALUE)
 }
 
-private fun Float.finiteOr(default: Float): Float = if (isFinite()) this else default
+/** This float, or [default] where it is NaN or infinite. */
+internal fun Float.finiteOr(default: Float): Float = if (isFinite()) this else default
 
 /** A row child's `alignBy` anchor, as AndroidX's RowLayout resolves it. */
 private sealed interface RcRowAnchor {
@@ -8442,7 +8474,9 @@ private fun applyPaint(
               RcFloatWord(operation.words[index++]),
             )
           // The face is instanced at every axis below; wght/ital/slnt also pick the face when the
-          // family is not a variable host face, as a static family's weights and styles do.
+          // family is not a variable host face, as a static family's weights and styles do. The
+          // weight is truncated, as AndroidX's embedded paint writes an axis value
+          // (RcPlayerFontResolution.kt:65 `toInt()`, androidx-main 66ea9cc4).
           when (tag) {
             "wght" -> state.fontWeight = FontWeight(rcFontWeight(value))
             "ital" -> state.fontStyle = if (value >= 0.5f) FontStyle.Italic else FontStyle.Normal

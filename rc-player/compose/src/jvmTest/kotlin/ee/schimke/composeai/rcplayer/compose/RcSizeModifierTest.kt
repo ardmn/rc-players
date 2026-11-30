@@ -15,7 +15,7 @@
  */
 
 // Ported from Compose's SizeTest (androidx-main 66ea9cc404a4); expected values are Compose's.
-// https://cs.android.com/androidx/platform/frameworks/support/+/androidx-main:compose/foundation/foundation-layout/src/androidDeviceTest/kotlin/androidx/compose/foundation/layout/SizeTest.kt
+// https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/foundation/foundation-layout/src/androidDeviceTest/kotlin/androidx/compose/foundation/layout/SizeTest.kt
 
 package ee.schimke.composeai.rcplayer.compose
 
@@ -49,7 +49,8 @@ import kotlin.test.assertTrue
 /** Compose's `SizeTest` size and constraint cases, run against [rcSize]. */
 class RcSizeModifierTest : RcSizeLayoutTest() {
 
-  /** SizeTest.kt:89 `testPreferredSize_withWidthSizeModifiers`. */
+  // Ported from
+  // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/foundation/foundation-layout/src/androidDeviceTest/kotlin/androidx/compose/foundation/layout/SizeTest.kt#L89 (testPreferredSize_withWidthSizeModifiers).
   @Test
   fun testPreferredSize_withWidthSizeModifiers() =
     with(density) {
@@ -128,7 +129,8 @@ class RcSizeModifierTest : RcSizeLayoutTest() {
       )
     }
 
-  /** SizeTest.kt:156 `testPreferredSize_withHeightSizeModifiers`. */
+  // Ported from
+  // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/foundation/foundation-layout/src/androidDeviceTest/kotlin/androidx/compose/foundation/layout/SizeTest.kt#L156 (testPreferredSize_withHeightSizeModifiers).
   @Test
   fun testPreferredSize_withHeightSizeModifiers() =
     with(density) {
@@ -209,7 +211,8 @@ class RcSizeModifierTest : RcSizeLayoutTest() {
       )
     }
 
-  /** SizeTest.kt:226 `testPreferredSize_withSizeModifiers`. */
+  // Ported from
+  // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/foundation/foundation-layout/src/androidDeviceTest/kotlin/androidx/compose/foundation/layout/SizeTest.kt#L226 (testPreferredSize_withSizeModifiers).
   @Test
   fun testPreferredSize_withSizeModifiers() =
     with(density) {
@@ -278,7 +281,8 @@ class RcSizeModifierTest : RcSizeLayoutTest() {
       )
     }
 
-  /** SizeTest.kt:286 `testPreferredSizeModifiers_respectMaxConstraint`. */
+  // Ported from
+  // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/foundation/foundation-layout/src/androidDeviceTest/kotlin/androidx/compose/foundation/layout/SizeTest.kt#L286 (testPreferredSizeModifiers_respectMaxConstraint).
   @Test
   fun testPreferredSizeModifiers_respectMaxConstraint() =
     with(density) {
@@ -313,7 +317,8 @@ class RcSizeModifierTest : RcSizeLayoutTest() {
       assertEquals(expected = Offset.Zero, actual = childPosition.recorded)
     }
 
-  /** SizeTest.kt:326 `testMaxModifiers_withInfiniteValue`. */
+  // Ported from
+  // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/foundation/foundation-layout/src/androidDeviceTest/kotlin/androidx/compose/foundation/layout/SizeTest.kt#L326 (testMaxModifiers_withInfiniteValue).
   @Test
   fun testMaxModifiers_withInfiniteValue() =
     with(density) {
@@ -362,7 +367,8 @@ class RcSizeModifierTest : RcSizeLayoutTest() {
       assertEquals(expected = IntSize(width = sizeIpx, height = sizeIpx), actual = size[3].recorded)
     }
 
-  /** SizeTest.kt:382 `testSize_smallerInLarger`. */
+  // Ported from
+  // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/foundation/foundation-layout/src/androidDeviceTest/kotlin/androidx/compose/foundation/layout/SizeTest.kt#L382 (testSize_smallerInLarger).
   @Test
   fun testSize_smallerInLarger() =
     with(density) {
@@ -386,7 +392,8 @@ class RcSizeModifierTest : RcSizeLayoutTest() {
       )
     }
 
-  /** SizeTest.kt:408 `testSize_smallerBoxInLargerBox`. */
+  // Ported from
+  // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/foundation/foundation-layout/src/androidDeviceTest/kotlin/androidx/compose/foundation/layout/SizeTest.kt#L408 (testSize_smallerBoxInLargerBox).
   @Test
   fun testSize_smallerBoxInLargerBox() =
     with(density) {
@@ -413,7 +420,8 @@ class RcSizeModifierTest : RcSizeLayoutTest() {
       )
     }
 
-  /** SizeTest.kt:440 `testSize_largerInSmaller`. */
+  // Ported from
+  // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/foundation/foundation-layout/src/androidDeviceTest/kotlin/androidx/compose/foundation/layout/SizeTest.kt#L440 (testSize_largerInSmaller).
   @Test
   fun testSize_largerInSmaller() =
     with(density) {
@@ -440,7 +448,8 @@ class RcSizeModifierTest : RcSizeLayoutTest() {
       )
     }
 
-  /** SizeTest.kt:466 `testMeasurementConstraints_preferredSatisfiable`. */
+  // Ported from
+  // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/foundation/foundation-layout/src/androidDeviceTest/kotlin/androidx/compose/foundation/layout/SizeTest.kt#L466 (testMeasurementConstraints_preferredSatisfiable).
   @Test
   fun testMeasurementConstraints_preferredSatisfiable() =
     with(density) {
@@ -494,7 +503,8 @@ class RcSizeModifierTest : RcSizeLayoutTest() {
       )
     }
 
-  /** SizeTest.kt:501 `testMeasurementConstraints_preferredUnsatisfiable`. */
+  // Ported from
+  // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/foundation/foundation-layout/src/androidDeviceTest/kotlin/androidx/compose/foundation/layout/SizeTest.kt#L501 (testMeasurementConstraints_preferredUnsatisfiable).
   @Test
   fun testMeasurementConstraints_preferredUnsatisfiable() =
     with(density) {
@@ -548,7 +558,8 @@ class RcSizeModifierTest : RcSizeLayoutTest() {
       )
     }
 
-  /** SizeTest.kt:536 `testMeasurementConstraints_compulsorySatisfiable`. */
+  // Ported from
+  // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/foundation/foundation-layout/src/androidDeviceTest/kotlin/androidx/compose/foundation/layout/SizeTest.kt#L536 (testMeasurementConstraints_compulsorySatisfiable).
   @Test
   fun testMeasurementConstraints_compulsorySatisfiable() =
     with(density) {
@@ -602,7 +613,8 @@ class RcSizeModifierTest : RcSizeLayoutTest() {
       )
     }
 
-  /** SizeTest.kt:571 `testMeasurementConstraints_compulsoryUnsatisfiable`. */
+  // Ported from
+  // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/foundation/foundation-layout/src/androidDeviceTest/kotlin/androidx/compose/foundation/layout/SizeTest.kt#L571 (testMeasurementConstraints_compulsoryUnsatisfiable).
   @Test
   fun testMeasurementConstraints_compulsoryUnsatisfiable() =
     with(density) {
@@ -683,10 +695,9 @@ class RcSizeModifierTest : RcSizeLayoutTest() {
       )
     }
 
-  /**
-   * SizeTest.kt:1864 `testModifiers_doNotCauseUnnecessaryRemeasure`, for the `size` and
-   * `requiredSize` forms.
-   */
+  // Ported from
+  // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/foundation/foundation-layout/src/androidDeviceTest/kotlin/androidx/compose/foundation/layout/SizeTest.kt#L1864 (testModifiers_doNotCauseUnnecessaryRemeasure),
+  // for the `size` and `requiredSize` forms.
   @Test
   fun testModifiers_doNotCauseUnnecessaryRemeasure() {
     var first by mutableStateOf(true)
@@ -728,7 +739,9 @@ class RcSizeModifierTest : RcSizeLayoutTest() {
     }
   }
 
-  /** SizeTest.kt:1910 `testModifiers_equals`, for the `size` and `requiredSize` forms. */
+  // Ported from
+  // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/foundation/foundation-layout/src/androidDeviceTest/kotlin/androidx/compose/foundation/layout/SizeTest.kt#L1910 (testModifiers_equals),
+  // for the `size` and `requiredSize` forms.
   @Test
   fun testModifiers_equals() {
     assertEquals(
@@ -750,10 +763,9 @@ class RcSizeModifierTest : RcSizeLayoutTest() {
     )
   }
 
-  /**
-   * SizeTest.kt:2011 `sizeModifiers_doNotCauseCrashesWhenCreatingConstraints`. Unlike Compose, an
-   * infinite min fills rather than being dropped (RcSizeBounds); this case only asserts no crash.
-   */
+  // Ported from
+  // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/foundation/foundation-layout/src/androidDeviceTest/kotlin/androidx/compose/foundation/layout/SizeTest.kt#L2011 (sizeModifiers_doNotCauseCrashesWhenCreatingConstraints),
+  // less its `defaultMinSize(-1.dp, -1.dp)` box (no `rcSize` form); it asserts only no crash.
   @Test
   fun sizeModifiers_doNotCauseCrashesWhenCreatingConstraints() {
     show {

@@ -13,10 +13,10 @@ import ee.schimke.composeai.rcplayer.protocol.RcTextData
 import ee.schimke.composeai.rcplayer.protocol.RcTextStyle
 import ee.schimke.composeai.rcplayer.protocol.RcTextStyleProperty
 import ee.schimke.composeai.rcplayer.protocol.RcVersion
-import ee.schimke.composeai.rcplayer.runtime.RcDocumentCapabilities
 import ee.schimke.composeai.rcplayer.runtime.RcNamedValue
 import ee.schimke.composeai.rcplayer.runtime.RcPlayerEvent
 import ee.schimke.composeai.rcplayer.runtime.RcPlayerState
+import ee.schimke.composeai.rcplayer.runtime.RcStateData
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -171,14 +171,10 @@ class RcComposeViewControllerTest {
   fun appleControllerPublishesNamesAndTypeChecksLiveValues() {
     val controller = RcComposePlayerController()
     controller.attach(
-      RcDocumentCapabilities(
-        namedValues =
-          mapOf(
-            "USER:progress" to RcNamedVariable.FLOAT_TYPE,
-            "USER:title" to RcNamedVariable.STRING_TYPE,
-            "theme:accent" to RcNamedVariable.COLOR_TYPE,
-          ),
-        colorThemeGroups = emptySet(),
+      declaring(
+        RcNamedVariable(id = 1, type = RcNamedVariable.FLOAT_TYPE, name = "USER:progress"),
+        RcNamedVariable(id = 2, type = RcNamedVariable.STRING_TYPE, name = "USER:title"),
+        RcNamedVariable(id = 3, type = RcNamedVariable.COLOR_TYPE, name = "theme:accent"),
       ),
     )
 
@@ -193,13 +189,9 @@ class RcComposeViewControllerTest {
     assertEquals(RcNamedValue.Color(0xff336699.toInt()), controller.values["theme:accent"])
 
     controller.attach(
-      RcDocumentCapabilities(
-        namedValues =
-          mapOf(
-            "USER:progress" to RcNamedVariable.STRING_TYPE,
-            "USER:title" to RcNamedVariable.STRING_TYPE,
-          ),
-        colorThemeGroups = emptySet(),
+      declaring(
+        RcNamedVariable(id = 1, type = RcNamedVariable.STRING_TYPE, name = "USER:progress"),
+        RcNamedVariable(id = 2, type = RcNamedVariable.STRING_TYPE, name = "USER:title"),
       ),
     )
 
@@ -222,7 +214,7 @@ class RcComposeViewControllerTest {
         ),
       )
     val controller = RcComposePlayerController()
-    controller.attach(RcDocumentCapabilities.of(document))
+    controller.attach(document)
 
     assertTrue(controller.setInteger("count", 7))
     assertTrue(controller.setBoolean("USER:enabled", true))
@@ -249,13 +241,9 @@ class RcComposeViewControllerTest {
     assertEquals(0, RcPlayerState(document, namedValues = controller.values).integer(51))
 
     controller.attach(
-      RcDocumentCapabilities(
-        namedValues =
-          mapOf(
-            "USER:count" to RcNamedVariable.FLOAT_TYPE,
-            "USER:enabled" to RcNamedVariable.INT_TYPE,
-          ),
-        colorThemeGroups = emptySet(),
+      declaring(
+        RcNamedVariable(id = 50, type = RcNamedVariable.FLOAT_TYPE, name = "USER:count"),
+        RcNamedVariable(id = 51, type = RcNamedVariable.INT_TYPE, name = "USER:enabled"),
       ),
     )
 
@@ -279,7 +267,7 @@ class RcComposeViewControllerTest {
       )
     val controller = RcComposePlayerController()
     assertFalse(controller.setLong("epoch", 9L), "before a document is attached")
-    controller.attach(RcDocumentCapabilities.of(document))
+    controller.attach(document)
 
     assertTrue(controller.setLong("epoch", 1_700_000_000_000L))
     assertTrue(controller.setFloatArray("USER:series", floatArrayOf(5f, 6f, 7f)))
@@ -355,7 +343,7 @@ class RcComposeViewControllerTest {
           RcNamedVariable(PROGRESS_ID, RcNamedVariable.FLOAT_TYPE, rcUserName(PROGRESS_NAME)),
         ),
       )
-    return RcComposePlayerController().apply { attach(RcDocumentCapabilities.of(document)) }
+    return RcComposePlayerController().apply { attach(document) }
   }
 
   /** A float list as long as one holds, its values their indices, with [edge] at index [at]. */
@@ -382,7 +370,7 @@ class RcComposeViewControllerTest {
       )
     val controller = RcComposePlayerController()
     assertFalse(controller.clear("progress"), "before a document is attached")
-    controller.attach(RcDocumentCapabilities.of(document))
+    controller.attach(document)
     assertTrue(controller.setFloat("progress", 0.5f))
     assertTrue(controller.setFloatArray("series", floatArrayOf(9f)))
     assertTrue(controller.setBoolean("light.is_on", true))
@@ -405,7 +393,7 @@ class RcComposeViewControllerTest {
     assertEquals(RcNamedValue.FloatValue(0.5f), controller.values["USER:progress"])
 
     // Another document that no longer declares the name refuses the clear.
-    controller.attach(RcDocumentCapabilities(emptyMap(), emptySet()))
+    controller.attach(null)
     assertFalse(controller.clear("progress"))
   }
 
@@ -452,7 +440,7 @@ class RcComposeViewControllerTest {
       val expected = landedOn(runtime)
 
       val controller = RcComposePlayerController()
-      controller.attach(RcDocumentCapabilities.of(document))
+      controller.attach(document)
       val accepted = controller.setInteger(name, sentinel)
       val actual = landedOn(RcPlayerState(document, namedValues = controller.values))
 
@@ -494,9 +482,7 @@ class RcComposeViewControllerTest {
       RcDocument(RcHeader(RcVersion(1, 0, 0)), variables.toList())
 
     val controller = RcComposePlayerController()
-    controller.attach(
-      RcDocumentCapabilities.of(document(RcNamedVariable(1, RcNamedVariable.INT_TYPE, "count"))),
-    )
+    controller.attach(document(RcNamedVariable(1, RcNamedVariable.INT_TYPE, "count")))
     assertTrue(controller.setInteger("count", 1))
     assertEquals(setOf("count"), controller.values.keys.toSet())
 
@@ -505,23 +491,58 @@ class RcComposeViewControllerTest {
         RcNamedVariable(1, RcNamedVariable.INT_TYPE, "count"),
         RcNamedVariable(2, RcNamedVariable.FLOAT_TYPE, "USER:count"),
       )
-    controller.attach(RcDocumentCapabilities.of(conflicting))
+    controller.attach(conflicting)
     assertEquals(emptySet(), controller.values.keys.toSet())
     // Built exactly as the player builds its state; this threw before the fix.
     RcPlayerState(conflicting, namedValues = controller.values)
 
     // The value is carried over, under the resolved name, when the types agree.
-    controller.attach(
-      RcDocumentCapabilities.of(document(RcNamedVariable(1, RcNamedVariable.INT_TYPE, "count"))),
-    )
+    controller.attach(document(RcNamedVariable(1, RcNamedVariable.INT_TYPE, "count")))
     assertTrue(controller.setInteger("count", 2))
     val retyped = document(RcNamedVariable(3, RcNamedVariable.INT_TYPE, "USER:count"))
-    controller.attach(RcDocumentCapabilities.of(retyped))
+    controller.attach(retyped)
     assertEquals(setOf("USER:count"), controller.values.keys.toSet())
     assertEquals(2, RcPlayerState(retyped, namedValues = controller.values).integer(3))
   }
 
+  /**
+   * A host value for a variable at an id AndroidX would not override is refused, as the player
+   * would drop it (`RemoteComposeState.overrideFloat`, RemoteComposeState.java:314 at androidx-main
+   * 66ea9cc4); a colour has no such bound (`overrideColor`).
+   */
+  @Test
+  fun appleControllerRefusesAValueThePlayerWouldDropAtItsId() {
+    val controller = RcComposePlayerController()
+    controller.attach(
+      declaring(
+        RcNamedVariable(
+          id = RcStateData.MAX_STATE_DATA,
+          type = RcNamedVariable.FLOAT_TYPE,
+          name = "USER:pastTheBound",
+        ),
+        RcNamedVariable(
+          id = RcStateData.MAX_STATE_DATA + 1,
+          type = RcNamedVariable.COLOR_TYPE,
+          name = "USER:accent",
+        ),
+      ),
+    )
+
+    val floatAccepted = controller.setFloat("pastTheBound", 1f)
+    val colorAccepted = controller.setColor("accent", OPAQUE_BLACK)
+
+    assertFalse(floatAccepted)
+    assertFalse(controller.clear("pastTheBound"))
+    assertTrue(colorAccepted)
+    assertEquals(setOf("USER:accent"), controller.values.keys.toSet())
+  }
+
+  /** A document with no operations but [variables]. */
+  private fun declaring(vararg variables: RcNamedVariable): RcDocument =
+    RcDocument(header = RcHeader(version = RcVersion(1, 0, 0)), operations = variables.toList())
+
   private companion object {
+    const val OPAQUE_BLACK = 0xff000000.toInt()
     const val SERIES_NAME = "series"
     const val SERIES_ID = 51
     const val PROGRESS_NAME = "progress"

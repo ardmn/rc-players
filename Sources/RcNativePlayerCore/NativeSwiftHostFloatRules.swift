@@ -25,3 +25,23 @@ extension NativeSwiftDocumentSession {
     return isUnbounded ? NativeSwiftNodeSnapshot.noMaximum : saturated
   }
 }
+
+/// The ids a host may override a named value at: AndroidX `RemoteComposeState.override*`
+/// (RemoteComposeState.java:267, 315, 367 at androidx-main 66ea9cc4), plus our float-array
+/// extension. Kotlin twin: `RcStateData`.
+enum NativeSwiftStateData {
+  /// AndroidX `Limits.MAX_STATE_DATA` (Limits.java:39 at androidx-main 66ea9cc4).
+  static let maxStateData = 10_000
+
+  /// Whether a host's override of `variable` is kept: colours and longs at any id, as in AndroidX;
+  /// float arrays at any id too, our extension for `NativeSwiftIDRegion.array` (AndroidX drops
+  /// them); any other type only in `0..<maxStateData`.
+  static func keepsHostOverride(of variable: ParsedNamedVariable) -> Bool {
+    switch variable.type {
+    case NativeSwiftNamedVariableType.color, NativeSwiftNamedVariableType.long,
+      NativeSwiftNamedVariableType.floatArray:
+      true
+    default: (0..<maxStateData).contains(variable.id)
+    }
+  }
+}

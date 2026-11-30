@@ -1,7 +1,11 @@
 package ee.schimke.composeai.rcplayer.compose
 
+import androidx.compose.ui.graphics.Color
+import ee.schimke.composeai.rcplayer.protocol.RcBackgroundModifier
 import ee.schimke.composeai.rcplayer.protocol.RcFloatWord
 import ee.schimke.composeai.rcplayer.protocol.RcNamedVariable
+import ee.schimke.composeai.rcplayer.protocol.RcNoArg
+import ee.schimke.composeai.rcplayer.protocol.RcOpcodes
 import ee.schimke.composeai.rcplayer.protocol.RcPaintData
 import ee.schimke.composeai.rcplayer.runtime.RcFloatExpressionEvaluator
 
@@ -22,6 +26,38 @@ internal const val OPAQUE_RED: Int = 0xffff0000.toInt()
 
 /** AndroidX `RowLayout.TOP` (RowLayout.java:53); ColumnLayout and BoxLayout use the same. */
 internal const val LAYOUT_TOP: Int = 4
+
+/** The end of a container, a layout's content or a loop body: AndroidX `ContainerEnd`. */
+internal val RC_CONTAINER_END: RcNoArg = RcNoArg(RcOpcodes.CONTAINER_END)
+
+/**
+ * A layout's animation id when it has no enter or exit animation, as AndroidX's
+ * `RemoteComposeWriter.startBox` writes it (RemoteComposeWriter.java:4094 at 66ea9cc4).
+ */
+internal const val RC_NO_ANIMATION_ID: Int = -1
+
+/** Opaque red, ARGB. */
+internal const val RC_RED_ARGB: Int = 0xffff0000.toInt()
+
+/** A solid [argb] background, as AndroidX's `RemoteModifier.background(Color)` writes it. */
+internal fun rcSolidBackground(argb: Int): RcBackgroundModifier {
+  val color = Color(argb)
+  return rcSolidBackground(red = color.red, green = color.green, blue = color.blue)
+}
+
+/** An opaque solid background of [red], [green] and [blue] channels, each 0 to 1. */
+internal fun rcSolidBackground(red: Float, green: Float, blue: Float): RcBackgroundModifier =
+  RcBackgroundModifier(
+    flags = 0,
+    colorId = 0,
+    reserved1 = 0,
+    reserved2 = 0,
+    red = RcFloatWord.literal(red),
+    green = RcFloatWord.literal(green),
+    blue = RcFloatWord.literal(blue),
+    alpha = RcFloatWord.literal(1f),
+    shapeType = RcBackgroundModifier.SHAPE_RECTANGLE,
+  )
 
 /** `PaintBundle` reads a paint command's type from its tag's high half: `cmd >> 16` (java:496). */
 internal const val PAINT_TYPE_SHIFT: Int = 16

@@ -5,11 +5,12 @@ import ee.schimke.composeai.rcplayer.protocol.RcFloatWord
 import ee.schimke.composeai.rcplayer.protocol.RcHeader
 import ee.schimke.composeai.rcplayer.protocol.RcMarqueeModifier
 import ee.schimke.composeai.rcplayer.protocol.RcVersion
+import ee.schimke.composeai.rcplayer.runtime.rcFontWeight
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-/** Text sizes and marquee timings a host may write, taken as Android takes them. */
+/** Text sizes, font weights and marquee timings a host may write, taken as AndroidX takes them. */
 class RcHostValueSupportTest {
   /** Android's `Paint.setTextSize` ignores a NaN or negative size (Paint.cpp:1001). */
   @Test
@@ -46,6 +47,39 @@ class RcHostValueSupportTest {
     val pixels = rcTextFontSizePixels(variable, Float.NaN, DENSITY, RcHeader.DENSITY_BEHAVIOR_DP)
 
     assertEquals(ANDROID_DEFAULT_TEXT_SIZE_PX, pixels)
+  }
+
+  /**
+   * AndroidX truncates a fractional weight toward zero on both players: `weight.toInt()` in
+   * RcPlayerTextLayout.kt:354 and `(int) mFontWeightValue` in CoreText.java:517.
+   */
+  @Test
+  fun aFractionalFontWeightIsTruncated() {
+    val truncatedWeights = mapOf(WEIGHT_ABOVE_A_HALF to 450, WEIGHT_AT_A_HALF to 699)
+
+    for ((weight, expected) in truncatedWeights) {
+      assertEquals(expected, rcFontWeight(weight), "$weight")
+      assertEquals(expected.toFloat(), rcTextWeight(weight), "$weight")
+    }
+  }
+
+  /** NaN is `FontWeight.Normal` and other weights are held to `FontWeight`'s 1..1000. */
+  @Test
+  fun aFontWeightOutsideFontWeightsRangeIsClamped() {
+    val clampedWeights =
+      mapOf(
+        Float.NaN to FONT_WEIGHT_NORMAL,
+        Float.NEGATIVE_INFINITY to FONT_WEIGHT_LIGHTEST,
+        -1f to FONT_WEIGHT_LIGHTEST,
+        WEIGHT_BELOW_THE_LIGHTEST to FONT_WEIGHT_LIGHTEST,
+        WEIGHT_PAST_THE_HEAVIEST to FONT_WEIGHT_HEAVIEST,
+        Float.POSITIVE_INFINITY to FONT_WEIGHT_HEAVIEST,
+      )
+
+    for ((weight, expected) in clampedWeights) {
+      assertEquals(expected, rcFontWeight(weight), "$weight")
+      assertEquals(expected.toFloat(), rcTextWeight(weight), "$weight")
+    }
   }
 
   /**
@@ -89,5 +123,19 @@ class RcHostValueSupportTest {
     /** Far past the cap but finite. */
     const val HUGE_SIZE = 1e30f
     const val NEGATIVE_VELOCITY = -40f
+
+    /** A fraction above .5, which rounding half up would carry to 451. */
+    const val WEIGHT_ABOVE_A_HALF = 450.7f
+    /** Exactly a half, which rounding half up would carry to 700. */
+    const val WEIGHT_AT_A_HALF = 699.5f
+    /** Below 1, where truncation gives 0 and the clamp then 1. */
+    const val WEIGHT_BELOW_THE_LIGHTEST = 0.5f
+    /** Past 1000 by less than one: the heaviest weight either way. */
+    const val WEIGHT_PAST_THE_HEAVIEST = 1000.9f
+
+    /** Compose's `FontWeight.Normal` and the ends of the range `FontWeight` accepts. */
+    const val FONT_WEIGHT_NORMAL = 400
+    const val FONT_WEIGHT_LIGHTEST = 1
+    const val FONT_WEIGHT_HEAVIEST = 1000
   }
 }

@@ -126,6 +126,13 @@ public final class ee/schimke/composeai/rcplayer/runtime/RcFloatExpressionEvalua
 	public final fun operatorWord-TypcxcU (I)I
 }
 
+public final class ee/schimke/composeai/rcplayer/runtime/RcFontWeightKt {
+	public static final field RC_MAX_FONT_WEIGHT I
+	public static final field RC_MIN_FONT_WEIGHT I
+	public static final field RC_NORMAL_TEXT_WEIGHT I
+	public static final fun rcFontWeight (F)I
+}
+
 public final class ee/schimke/composeai/rcplayer/runtime/RcGraphicsLayerAnimator {
 	public fun <init> ()V
 	public final fun evaluate (Lee/schimke/composeai/rcplayer/protocol/RcGraphicsLayerModifier;Lee/schimke/composeai/rcplayer/runtime/RcPlayerState;F)Lee/schimke/composeai/rcplayer/runtime/RcGraphicsLayerValues;
@@ -1095,6 +1102,13 @@ public final class ee/schimke/composeai/rcplayer/runtime/RcSoundEffect$Play : ee
 	public final fun getSoundId ()I
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class ee/schimke/composeai/rcplayer/runtime/RcStateData {
+	public static final field INSTANCE Lee/schimke/composeai/rcplayer/runtime/RcStateData;
+	public static final field MAX_STATE_DATA I
+	public final fun acceptsHostValue (Lee/schimke/composeai/rcplayer/protocol/RcNamedVariable;Lee/schimke/composeai/rcplayer/runtime/RcNamedValue;)Z
+	public final fun keepsHostOverride (Lee/schimke/composeai/rcplayer/protocol/RcNamedVariable;)Z
 }
 
 public final class ee/schimke/composeai/rcplayer/runtime/RcStyledText {

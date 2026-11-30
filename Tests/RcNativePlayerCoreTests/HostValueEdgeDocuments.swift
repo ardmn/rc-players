@@ -23,6 +23,9 @@ enum HostValueSpec {
   static let heaviestWeight: Float = 1_000
   /// The loop operations AndroidX runs in one frame, `MAX_OP_COUNT` (Limits.java:24).
   static let loopOperationBudget = 20_000
+  /// The ids `RemoteComposeStateTest.testBoundsChecking` writes: the first past
+  /// `Limits.MAX_STATE_DATA` (Limits.java:39 at 66ea9cc4), and -1.
+  static let idsOutsideStateData = [NativeSwiftStateData.maxStateData, -1]
 }
 
 /// Documents with one host-written variable feeding one consumer, built in code where the
@@ -55,6 +58,17 @@ enum HostValueEdgeDocuments {
     writer.header(width: documentSide, height: documentSide)
     writer.declareFloat(id: hostFloatID, value: value, name: HostValueEdgeFixtures.floatName)
     return writer
+  }
+
+  /// A document declaring only the host variable `name`, of `type`, at `id`: no value of its own,
+  /// and an empty root.
+  static func namedOnly(id: Int, type: Int, name: String) -> Data {
+    let writer = Writer()
+    writer.header(width: documentSide, height: documentSide)
+    writer.namedVariable(id: id, type: type, name: name)
+    writer.u8(Op.layoutRoot).int(1)
+    writer.u8(Op.containerEnd)
+    return writer.data
   }
 
   // MARK: - Marquee
@@ -277,7 +291,7 @@ enum HostValueEdgeDocuments {
 
     /// A loop of `squaresPerPass` unit squares a pass, then one square after it.
     static func squares(
-      from: Float, until: Float, step: Float, squaresPerPass: Int = 1
+      from: Float, step: Float, until: Float, squaresPerPass: Int = 1
     ) -> Data {
       let writer = Writer()
       writer.header(width: documentSide, height: documentSide)
@@ -326,11 +340,20 @@ extension Writer {
       .int(NativeSwiftSpringBoundaryMode.none.rawValue)
   }
 
-  /// A `LoopStart` whose body is `body`, closed. An `indexID` of 0 sets no index.
+  /// A `LoopStart` of literal bounds whose body is `body`, closed. An `indexID` of 0 sets no index.
   func loop(
     indexID: Int = 0, from: Float, step: Float, until: Float, body: (Writer) -> Void
   ) {
-    u8(NativeSwiftWireOpcode.loopStart).int(indexID).float(from).float(step).float(until)
+    loop(
+      indexID: indexID, fromWord: Writer.literal(from), stepWord: Writer.literal(step),
+      untilWord: Writer.literal(until), body: body)
+  }
+
+  /// A `LoopStart` whose bounds are float words (a literal or a variable reference), closed.
+  func loop(
+    indexID: Int = 0, fromWord: Int, stepWord: Int, untilWord: Int, body: (Writer) -> Void
+  ) {
+    u8(NativeSwiftWireOpcode.loopStart).int(indexID).int(fromWord).int(stepWord).int(untilWord)
     body(self)
     u8(NativeSwiftWireOpcode.containerEnd)
   }

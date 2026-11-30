@@ -170,7 +170,7 @@ class RcMarqueeRenderTest {
           velocity = velocity,
         ),
         RcLayoutContent(4),
-      ) + filledCanvas(5, RED) + filledCanvas(6, BLUE) + List(4) { END },
+      ) + filledCanvas(5, RED) + filledCanvas(6, BLUE) + List(4) { RC_CONTAINER_END },
     )
 
   /** A canvas as wide as the marquee row, filled with [color]. */
@@ -188,8 +188,8 @@ class RcMarqueeRenderTest {
         literal(MARQUEE_WIDTH.toFloat()),
         literal(ROW_HEIGHT.toFloat()),
       ),
-      END,
-      END,
+      RC_CONTAINER_END,
+      RC_CONTAINER_END,
     )
 
   private fun exactWidth(px: Int) = RcWidthModifier(RcDimensionType.EXACT, literal(px.toFloat()))
@@ -227,7 +227,6 @@ class RcMarqueeRenderTest {
 
     const val RED = 0xffff0000.toInt()
     const val BLUE = 0xff0000ff.toInt()
-    val END = RcNoArg(RcOpcodes.CONTAINER_END)
 
     fun literal(value: Float) = RcFloatWord.literal(value)
   }
