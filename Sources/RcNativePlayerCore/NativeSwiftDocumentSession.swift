@@ -112,38 +112,48 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
       variables: document.namedVariables)
     texts = document.texts
     colors = document.colors
-    var (floats, integers) = Self.seededNumericViews(of: document)
-    // Room for every value a resolution writes, so the first frame does not grow the tables step
-    // by step: each step writes about one id, a component value one, the system variables theirs.
-    let capacity =
-      floats.count + document.resolutionSteps.count + document.componentValues.count
-      + NativeSwiftSystemVariables.allIDs.count
-    floats.reserveCapacity(capacity)
-    integers.reserveCapacity(capacity)
-    // `RcPlayerState`'s init: a component value nothing declared reads 0 until it is measured.
-    for binding in document.componentValues where floats[binding.valueID] == nil {
-      floats[binding.valueID] = 0
-      integers[binding.valueID] = 0
-    }
+    let (floats, integers) = Self.initialNumericViews(of: document)
     (self.floats, self.integers) = (floats, integers)
     (recordedFloats, recordedIntegers) = (floats, integers)
     floatConstantIDs = Set(
       document.numericConstants.compactMap {
         if case .float(let id, _) = $0 { id } else { nil }
       })
-    // `rcClaimedSystemIdsOf`: the system ids the document declares a constant or a component
-    // value at.
-    // A `FloatConstant` that names another value is one too, though the decoder runs it as an
-    // expression.
-    var claimed = Set(document.numericConstants.map(\.id))
-    claimed.formUnion(document.componentValues.map(\.valueID))
-    claimed.formUnion(
-      document.expressions.filter { $0.opcode == NativeSwiftWireOpcode.dataFloat }.map(\.id))
-    claimed = claimed.filter(NativeSwiftSystemVariables.isSystem)
+    let claimed = Self.systemIDsClaimed(by: document)
     (claimedSystemIDs, documentClaimedSystemIDs) = (claimed, claimed)
-    // `RcPlayerState`'s init ends with `beginFrame()`: the system variables and the density are
-    // loaded before any frame, so input that arrives first reads them rather than 0.
+    // As `RcPlayerState`'s init: input before the first frame reads the clock and density, not 0.
     beginFrame(timeSeconds: 0, wallClock: nil)
+  }
+
+  /// Both numeric views as the session opens: the seeded constants, room for every id a
+  /// resolution writes, and 0 at each component value nothing declared (`RcPlayerState`'s init).
+  private static func initialNumericViews(of document: ParsedDocument) -> ([Int: Float], [Int: Int])
+  {
+    var (floats, integers) = seededNumericViews(of: document)
+    let capacity =
+      floats.count + document.resolutionSteps.count + document.componentValues.count
+      + NativeSwiftSystemVariables.allIDs.count
+    floats.reserveCapacity(capacity)
+    integers.reserveCapacity(capacity)
+    for binding in document.componentValues where floats[binding.valueID] == nil {
+      floats[binding.valueID] = 0
+      integers[binding.valueID] = 0
+    }
+    return (floats, integers)
+  }
+
+  /// The system ids the document declares a value at, which the player then never loads
+  /// (`rcClaimedSystemIdsOf`). One pass over the declarations, hashing only the system ids.
+  private static func systemIDsClaimed(by document: ParsedDocument) -> Set<Int> {
+    let isSystem = NativeSwiftSystemVariables.isSystem
+    let constantIDs = document.numericConstants.lazy.map(\.id)
+    let componentValueIDs = document.componentValues.lazy.map(\.valueID)
+    // A `FloatConstant` that names another value, which the decoder runs as an expression.
+    let referencingConstantIDs = document.expressions.lazy
+      .filter { $0.opcode == NativeSwiftWireOpcode.dataFloat }.map(\.id)
+    return Set(constantIDs.filter(isSystem))
+      .union(componentValueIDs.filter(isSystem))
+      .union(referencingConstantIDs.filter(isSystem))
   }
 
   /// The document's own floats and integers, loaded as `RcSeedValues.load` loads them: constants in
