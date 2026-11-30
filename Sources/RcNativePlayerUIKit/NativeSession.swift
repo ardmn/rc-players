@@ -47,6 +47,10 @@
   actor NativePlayerEngine {
     /// One unit of host input, applied at the engine's presented frame time.
     enum Input: Sendable {
+      var isScrollLayout: Bool {
+        if case .scrollLayout = self { true } else { false }
+      }
+
       /// A host's write of a named variable.
       case setNamed(String, value: RemoteComposeNativeNamedValue)
       /// A host's clear of a named variable: back to the document's value.
@@ -55,6 +59,8 @@
       case clickAreas(x: Float, y: Float)
       case customFloat(Float, componentID: Int, propertyID: Int)
       case customText(String, componentID: Int, propertyID: Int)
+      /// What the host's layout measured of the scrolls whose extents the document reads.
+      case scrollLayout([Int: NativeSwiftScrollMeasurement])
     }
 
     struct Frame: Sendable {
@@ -68,7 +74,8 @@
       ///
       /// Carried per frame rather than held once because its state is frozen when taken, and a
       /// document's state moves — a gesture, a set value, the clock. Nil when the document binds no
-      /// component geometry, which is almost all of them, so the copy is not paid for unnecessarily.
+      /// component geometry and reads no scroll extent, which is almost all of them, so the copy is
+      /// not paid for unnecessarily.
       let refiner: NativeSwiftDocumentSession?
 
       init(
@@ -243,6 +250,8 @@
       case .customText(let value, let componentID, let propertyID):
         return try returnCustomText(
           value, componentID: componentID, propertyID: propertyID, at: time)
+      case .scrollLayout(let measured):
+        return try update(accepted: session.publishScrollLayout(measured), timeSeconds: time)
       }
     }
 
@@ -378,6 +387,10 @@
 
     var count: Int { storage.count - head }
     var isEmpty: Bool { count == 0 }
+
+    func contains(where predicate: (Element) -> Bool) -> Bool {
+      storage[head...].contains(where: predicate)
+    }
 
     /// Appends `element`, or returns false and leaves the queue unchanged when it is full.
     @discardableResult
