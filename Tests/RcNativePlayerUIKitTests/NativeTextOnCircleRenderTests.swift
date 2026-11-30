@@ -15,14 +15,9 @@ import Testing
   import RcNativePlayerUIKit
 #endif
 
-/// `DrawTextOnCircle` (op 57) end to end on the native hosts (AppKit under `swift test`, UIKit on
-/// the iOS simulator): one test for each case of the Kotlin player's `RcTextOnCircleRenderTest`,
-/// on the same documents, byte for byte, unless a test's doc says why it differs; and the AndroidX
-/// `RcPlayerDrawTextOnCircleTest` ports under their own mark.
-///
-/// As there, the assertions are geometric rather than golden-image: a sweep from the wrong radius,
-/// an alignment with the wrong sign or an arc built from the unwarped radius all still draw glyphs,
-/// just in the wrong place, and a "did anything draw?" check would pass for every one of them.
+/// `DrawTextOnCircle` (op 57) end to end on AppKit (`swift test`) and UIKit (iOS simulator): each
+/// case of the Kotlin `RcTextOnCircleRenderTest` on its documents, and the AndroidX
+/// `RcPlayerDrawTextOnCircleTest` ports. Assertions are geometric: a wrong arc still draws glyphs.
 @MainActor @Suite struct NativeTextOnCircleRenderTests {
   private typealias Documents = NativeTestDocuments
   private typealias Alignment = NativeSwiftTextOnCircleAlignment
@@ -255,10 +250,8 @@ import Testing
     #endif
   }
 
-  /// Opt-in: writes the before/after evidence when `RC_TEXT_ON_CIRCLE_OUT` names a directory, and
-  /// passes without writing otherwise — the Kotlin evidence strip's dial without and with its
-  /// curved label, rendered by this host, and the labelled dial's document, for rendering on a base
-  /// build.
+  /// Opt-in: when `RC_TEXT_ON_CIRCLE_OUT` names a directory, writes this host's render of the
+  /// Kotlin evidence dial without and with its label, and the labelled dial's document.
   @Test func writesTheEvidencePair() throws {
     guard let out = ProcessInfo.processInfo.environment["RC_TEXT_ON_CIRCLE_OUT"] else { return }
     let directory = URL(fileURLWithPath: out, isDirectory: true)
@@ -555,6 +548,14 @@ import Testing
     return pixelBytes
   }
 
+  /// Rec. 601 luma weights and the mid-grey ink threshold, as the Kotlin test's `isInk` uses them.
+  private enum Luma {
+    static let red = 0.299
+    static let green = 0.587
+    static let blue = 0.114
+    static let inkThreshold = 128.0
+  }
+
   private func render(_ document: Data) throws -> Ink {
     let size = Self.size
     let pixelBytes = try rgbaPixels(document)
@@ -563,9 +564,9 @@ import Testing
       for x in 0..<size {
         let offset = (y * size + x) * 4
         let luminance =
-          Double(pixelBytes[offset]) * 0.299 + Double(pixelBytes[offset + 1]) * 0.587
-          + Double(pixelBytes[offset + 2]) * 0.114
-        guard luminance < 128 else { continue }
+          Double(pixelBytes[offset]) * Luma.red + Double(pixelBytes[offset + 1]) * Luma.green
+          + Double(pixelBytes[offset + 2]) * Luma.blue
+        guard luminance < Luma.inkThreshold else { continue }
         // The bitmap's rows run top down, as the frame's do.
         let dx = Float(x) - Self.center
         let dy = Float(y) - Self.center

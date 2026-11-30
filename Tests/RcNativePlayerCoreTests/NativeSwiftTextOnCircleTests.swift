@@ -11,34 +11,6 @@ import Testing
   private typealias Alignment = NativeSwiftTextOnCircleAlignment
   private typealias Placement = NativeSwiftTextOnCirclePlacement
 
-  /// One alignment and placement, and the angle of each glyph's centre on the circle.
-  struct PlacementCase: Sendable, CustomTestStringConvertible {
-    let alignment: Int
-    let placement: Int
-    let centerDegrees: [Float]
-    var testDescription: String { "alignment \(alignment), placement \(placement)" }
-  }
-
-  /// Derived by hand from `arcForCircleText` and the glyph walk. The arc starts at `startAngle`
-  /// (-60°), moved back along the direction of travel by 0, half (30°) or all (60°) of the
-  /// sweep for START, CENTER and END. A glyph's centre is the arc start plus the glyphs before it
-  /// plus half its own `glyphDegrees`, clockwise (+) OUTSIDE and counter-clockwise (-) INSIDE.
-  /// For OUTSIDE START: -60 + 10 = -50, -60 + 20 + 15 = -25, -60 + 50 + 5 = -5.
-  static let placementCases: [PlacementCase] = [
-    PlacementCase(
-      alignment: Alignment.start, placement: Placement.outside, centerDegrees: [-50, -25, -5]),
-    PlacementCase(
-      alignment: Alignment.center, placement: Placement.outside, centerDegrees: [-80, -55, -35]),
-    PlacementCase(
-      alignment: Alignment.end, placement: Placement.outside, centerDegrees: [-110, -85, -65]),
-    PlacementCase(
-      alignment: Alignment.start, placement: Placement.inside, centerDegrees: [-70, -95, -115]),
-    PlacementCase(
-      alignment: Alignment.center, placement: Placement.inside, centerDegrees: [-40, -65, -85]),
-    PlacementCase(
-      alignment: Alignment.end, placement: Placement.inside, centerDegrees: [-10, -35, -55]),
-  ]
-
   /// One alignment and placement, and where the spec starts the arc: `startAngle` moved back
   /// along the direction of travel by 0, half or all of the 60° sweep.
   struct ArcCase: Sendable, CustomTestStringConvertible {
@@ -57,15 +29,27 @@ import Testing
     ArcCase(alignment: Alignment.end, placement: Placement.inside, startDegrees: 0),
   ]
 
+  /// The spec's centre angle of each glyph: the arc start plus the glyphs before it plus half its
+  /// own arc, clockwise OUTSIDE and counter-clockwise INSIDE.
+  static func glyphCenterDegrees(arcStartDegrees: Float, placement: Int) -> [Float] {
+    let direction: Float = placement == Placement.inside ? -1 : 1
+    let degreesBeforeEachGlyph = TestCircle.glyphDegrees.indices.map {
+      TestCircle.glyphDegrees.prefix($0).reduce(0, +)
+    }
+    return zip(degreesBeforeEachGlyph, TestCircle.glyphDegrees).map { before, glyph in
+      arcStartDegrees + direction * (before + glyph / 2)
+    }
+  }
+
   /// Each glyph sits on the circle at its centre angle, turned to the tangent along the direction
   /// of travel.
-  @Test(arguments: placementCases)
-  func eachGlyphSitsAtItsCentreAngleTurnedToTheTangent(placementCase: PlacementCase) throws {
+  @Test(arguments: arcCases)
+  func eachGlyphSitsAtItsCentreAngleTurnedToTheTangent(arcCase: ArcCase) throws {
     let circle = try #require(
-      TestCircle.circle(alignment: placementCase.alignment, placement: placementCase.placement))
-    let expected = placementCase.centerDegrees.map {
-      TestCircle.glyph(atDegrees: $0, placement: placementCase.placement)
-    }
+      TestCircle.circle(alignment: arcCase.alignment, placement: arcCase.placement))
+    let expected = Self.glyphCenterDegrees(
+      arcStartDegrees: arcCase.startDegrees, placement: arcCase.placement
+    ).map { TestCircle.glyph(atDegrees: $0, placement: arcCase.placement) }
 
     let glyphs = circle.glyphs(advances: TestCircle.advances)
 
@@ -156,13 +140,11 @@ import Testing
   @Test func aCircleTooSmallForFiniteAnglesPlacesNothing() throws {
     let circle = try #require(TestCircle.circle(radius: .leastNonzeroMagnitude))
 
-    #expect(circle.glyphs(advances: [-1, 10]).isEmpty)
+    #expect(circle.glyphs(advances: [-1, 2]).isEmpty)
   }
 
-  /// A string longer than the circle fills one full turn and drops the glyphs whose centre falls
-  /// past it, as the path walker drops glyphs that run off its path. This is the one case that
-  /// does not match the Kotlin player: Compose builds a sweep over 360° as an arc short of a full
-  /// turn (3.40 of 6.28 here, placing 2 glyphs), where Android's `Path.addArc` can draw the oval.
+  /// A string longer than the circle fills one full turn and drops glyphs past it, as Android's
+  /// path walker does. The Kotlin player differs: Compose cuts a sweep over 360° short of a turn.
   @Test func glyphsPastAFullTurnAreDropped() throws {
     // Circumference 2π ≈ 6.28: centres at 1, 3, 5 fit; 7 and 9 do not.
     let circle = try #require(TestCircle.circle(radius: 1))

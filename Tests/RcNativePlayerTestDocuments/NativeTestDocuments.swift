@@ -181,6 +181,8 @@ public enum NativeTestDocuments {
   public static let textOnCircleStartAngle: Float = -90
   /// The `textOnCircle` canvas's component id, which `canvasSizeIDs` bindings name.
   public static let textOnCircleCanvasID = 3
+  /// The canvas's animation id, as the Kotlin test's `RcCanvasLayout(3, 30)` writes it.
+  public static let textOnCircleCanvasAnimationID = 30
   /// Its string, its text id and its size.
   public static let textOnCircleText = "REMOTE COMPOSE"
   public static let textOnCircleTextID = 7
@@ -222,8 +224,8 @@ public enum NativeTestDocuments {
   /// The documents of the Kotlin player's `RcTextOnCircleRenderTest`, byte for byte.
   ///
   /// A ``textOnCircleSize`` canvas drawing `scene`: `text` at `textSize` pt, `drawCount` times in
-  /// `labelColor` for `.label`; `centerY` defaults to `center`. `definitions`/`names` are float constants and host-writable names;
-  /// `canvasSizeIDs` binds the canvas size, and `expressions` read it, as AndroidX writes them.
+  /// `labelColor`; `centerY` defaults to `center`. `definitions`/`names` add float constants and
+  /// host names; `canvasSizeIDs` binds the canvas size for `expressions`, as AndroidX writes them.
   public static func textOnCircle(
     _ scene: TextOnCircleScene = .label,
     text: String = textOnCircleText,
@@ -253,7 +255,7 @@ public enum NativeTestDocuments {
     wire.u8(Op.dataText).int(textOnCircleTextID).utf8(text)
     wire.u8(Op.layoutRoot).int(1)
     wire.u8(Op.layoutContent).int(2)
-    wire.u8(Op.layoutCanvas).int(textOnCircleCanvasID).int(30)
+    wire.u8(Op.layoutCanvas).int(textOnCircleCanvasID).int(textOnCircleCanvasAnimationID)
     for opcode in [Op.modifierWidth, Op.modifierHeight] {
       wire.u8(opcode).int(NativeSwiftDimensionType.exact).float(Float(textOnCircleSize))
     }
@@ -330,8 +332,11 @@ public final class NativeTestWire {
     public static let height = 1
   }
 
+  /// The bits below a paint command word's value: the key fills the low half of the 32-bit word.
+  public static let paintKeyBits = 16
+
   /// A style command word: the key in the low half, the style in the high half.
-  public static func styleWord(_ style: Int) -> Int { PaintKey.style | (style << 16) }
+  public static func styleWord(_ style: Int) -> Int { PaintKey.style | (style << paintKeyBits) }
 
   /// The high bits of a NaN-boxed reference to a float variable, as the Kotlin codec writes it;
   /// the id goes in the low bits.

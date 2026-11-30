@@ -2,8 +2,7 @@ import Foundation
 
 /// Which point of the string `DrawTextOnCircle` pins at its `startAngle`.
 ///
-/// The ordinals of AndroidX `DrawTextOnCircle.Alignment`; any other byte aligns as ``start``, as
-/// `Alignment.fromInt` maps it. Spec:
+/// The ordinals of AndroidX `DrawTextOnCircle.Alignment`; any other byte aligns as ``start``. Spec:
 /// [`DrawTextOnCircle.java`](https://github.com/androidx/androidx/blob/66ea9cc404a424fed77dbc050d7e6d3143ec8a6f/compose/remote/remote-core/src/main/java/androidx/compose/remote/core/operations/DrawTextOnCircle.java)
 public enum NativeSwiftTextOnCircleAlignment {
   /// The string begins at `startAngle` and runs away from it.
@@ -39,8 +38,7 @@ public struct NativeSwiftCircleGlyph: Sendable, Equatable {
 /// The resolved circle of one `DrawTextOnCircle`, and the layout of a string along it.
 ///
 /// Mirrors the Kotlin player's `arcForCircleText` and glyph walk (`RcComposePlayer.kt`), which
-/// follow AndroidX `AndroidPaintContext.drawTextOnCircle`. Hosts measure and draw the glyphs;
-/// every angle is decided here.
+/// follow AndroidX `AndroidPaintContext.drawTextOnCircle`. Hosts draw; angles are decided here.
 public struct NativeSwiftTextOnCircle: Sendable, Equatable {
   /// The x of the circle's centre.
   public let centerX: Float
@@ -84,10 +82,9 @@ public struct NativeSwiftTextOnCircle: Sendable, Equatable {
 
   /// Creates the circle a `textOnCircle` command's resolved values describe.
   ///
-  /// Fails for a circle that cannot be drawn: the wrong number of values, a non-finite centre or
-  /// start angle (an unresolved variable), or a radius plus warp that is not positive and finite.
-  /// The operation then draws nothing, as in AndroidX. An alignment or placement that is not a
-  /// whole number falls back to START or OUTSIDE.
+  /// Fails, so nothing is drawn as in AndroidX, for the wrong number of values, a non-finite centre
+  /// or start angle, or a radius plus warp that is not positive and finite. An alignment or
+  /// placement that is not a whole number falls back to START or OUTSIDE.
   ///
   /// - Parameter values: The command's values in wire order: centerX, centerY, radius,
   ///   startAngle, warpRadiusOffset, alignment, placement.
@@ -138,10 +135,9 @@ public struct NativeSwiftTextOnCircle: Sendable, Equatable {
 
   /// The position and rotation of each glyph laid along ``arc(textWidth:)``.
   ///
-  /// The arc is the advances' sum, so it is as long as the walk. A glyph whose centre falls past
-  /// one full turn is dropped with every glyph after it, as the path walker drops glyphs that run
-  /// off its path; so is every glyph of a circle too small to give finite angles. O(n) in the
-  /// glyphs, once per draw.
+  /// The arc is the advances' sum, so it is as long as the walk. Glyphs whose centre falls past one
+  /// full turn are dropped, as the path walker drops glyphs off its path, and so are all glyphs of
+  /// a circle too small for finite angles. O(n) in the glyphs.
   ///
   /// - Parameter advances: The glyph advances in drawing order, in points.
   /// - Returns: One placement per glyph that fits, in the same order.
