@@ -313,21 +313,91 @@ func firstScroll(in node: NativeSwiftNodeSnapshot) -> NativeSwiftNodeSnapshot? {
     }
   }
 
+  /// A wrap-content document view driven by its engine directly, frame by frame, so a test decides
+  /// when the live session changes and when the view lays out.
+  @MainActor final class EngineDrivenDocumentView {
+    let engine: NativePlayerEngine
+    let view: NativeDocumentView
+    private let handOffLog: HandOffLog
+    /// The view's registry; an update with another one rebuilds the view.
+    private let customComponents: RemoteComposeNativeCustomComponentRegistry
+    /// Every layout the view handed to the session, oldest first.
+    var handOffs: [NativeScrollLayoutHandOff] { handOffLog.handOffs }
+
+    /// Shared with the view's hand-off callback, which exists before `self` does.
+    private final class HandOffLog {
+      var handOffs: [NativeScrollLayoutHandOff] = []
+    }
+
+    /// Opens `document`, lays it out at its declared width, and shows the frame its first layout
+    /// brings, so the shown frame is settled.
+    init(settling document: ScrollMetricsDocument) async throws {
+      let handOffLog = HandOffLog()
+      let customComponents = RemoteComposeNativeCustomComponentRegistry()
+      self.handOffLog = handOffLog
+      self.customComponents = customComponents
+      let opened: NativePlayerEngine.Frame
+      (engine, opened) = try await NativePlayerEngine.open(
+        data: document.encodedBytes,
+        maximumDocumentBytes: ScrollMetricsDocument.maximumDocumentBytes)
+      view = try documentView(
+        of: opened, sizedAs: document, contentSizing: .wrapContent,
+        customComponents: customComponents
+      ) { [handOffLog] handOff in
+        handOffLog.handOffs.append(handOff)
+        return true
+      }
+      try await showTheFrameOfTheLatestLayout()
+    }
+
+    /// The texts the view shows, depth first.
+    var shownTexts: [String] { Self.texts(in: view) }
+
+    /// Widens the view by `points` and lays it out once, as a rotation does.
+    func widen(by points: CGFloat) {
+      view.frame.size.width += points
+      view.layoutIfNeeded()
+    }
+
+    /// Hands the view's latest layout to the session and shows the frame it brings.
+    func showTheFrameOfTheLatestLayout() async throws {
+      view.layoutIfNeeded()
+      let latest = try #require(handOffs.last)
+      let frame = try #require(try await engine.apply(.scrollLayout(latest)).frame)
+      let model = try NativeDocument(frame: frame, timeSeconds: 0, limits: .default)
+      try #require(
+        view.update(
+          document: model, resources: try resourceStore(of: model),
+          customComponents: customComponents))
+      view.layoutIfNeeded()
+    }
+
+    private static func texts(in view: UIView) -> [String] {
+      ((view as? UILabel)?.text.map { [$0] } ?? []) + view.subviews.flatMap(texts)
+    }
+  }
+
   /// A document view of `frame`'s document, sized to `document`, that hands its scroll layouts to
   /// `onScrollLayout`.
   @MainActor func documentView(
     of frame: NativePlayerEngine.Frame, sizedAs document: ScrollMetricsDocument,
+    contentSizing: RemoteComposeNativePlayerContentSizing = .fitDocument,
+    customComponents: RemoteComposeNativeCustomComponentRegistry = .init(),
     onScrollLayout: @escaping (NativeScrollLayoutHandOff) -> Bool
   ) throws -> NativeDocumentView {
     let model = try NativeDocument(frame: frame, timeSeconds: 0, limits: .default)
-    let resources = try NativeResourceStore(
-      resources: model.images, fonts: model.fonts, limits: .default,
-      cache: NativeImageCache(countLimit: 1, totalCostLimit: 1))
     let view = NativeDocumentView(
-      document: model, resources: resources, customComponents: .init(),
-      onGesture: { _, _, _ in }, onClickArea: { _, _ in }, onCustomReturn: { _, _, _ in },
-      onScrollLayout: onScrollLayout)
+      document: model, resources: try resourceStore(of: model), customComponents: customComponents,
+      contentSizing: contentSizing, onGesture: { _, _, _ in }, onClickArea: { _, _ in },
+      onCustomReturn: { _, _, _ in }, onScrollLayout: onScrollLayout)
     view.frame = CGRect(origin: .zero, size: try document.size)
     return view
+  }
+
+  /// A resource store holding `model`'s own images and fonts.
+  @MainActor func resourceStore(of model: NativeDocument) throws -> NativeResourceStore {
+    try NativeResourceStore(
+      resources: model.images, fonts: model.fonts, limits: .default,
+      cache: NativeImageCache(countLimit: 1, totalCostLimit: 1))
   }
 #endif

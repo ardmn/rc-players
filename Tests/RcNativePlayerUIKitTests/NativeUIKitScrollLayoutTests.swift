@@ -195,6 +195,35 @@
       #expect(try await engine.apply(.scrollLayout(handOff)).frame != nil)
     }
 
+    /// What moves the live session on while the view still shows the frame before it.
+    enum SessionChange: CaseIterable, Sendable {
+      /// An input is applied; its frame is not installed yet.
+      case input
+      /// The next frame is resolved; it is not installed yet.
+      case nextFrame
+    }
+
+    /// A rotation after the live session moved on, before the frame that moved it is shown, still
+    /// refines the shown frame: the new extents show at once, as in the frame the new layout brings.
+    @Test(arguments: SessionChange.allCases)
+    func aResizeAfterTheSessionMovesOnShowsTheNewExtentsAtOnce(_ change: SessionChange)
+      async throws
+    {
+      let player = try await EngineDrivenDocumentView(settling: .paged)
+      switch change {
+      case .input: _ = try await player.engine.apply(.clickAreas(x: 0, y: 0))
+      case .nextFrame: _ = try await player.engine.frame(at: 1, wallClock: nil)
+      }
+      let readoutBeforeResize = player.shownTexts
+
+      player.widen(by: Self.pagerWidening)
+      let readoutAtOnce = player.shownTexts
+      try await player.showTheFrameOfTheLatestLayout()
+
+      #expect(readoutAtOnce != readoutBeforeResize)
+      #expect(readoutAtOnce == player.shownTexts)
+    }
+
     /// The paged fixture's width widened by ``pagerWidening``.
     private func widerPagerWidth() throws -> CGFloat {
       try ScrollMetricsDocument.paged.size.width + Self.pagerWidening
