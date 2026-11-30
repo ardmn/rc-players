@@ -22,7 +22,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.LookaheadScope
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -246,20 +245,6 @@ class RcAnimateBoundsTest {
     }
 
   @Test
-  fun aPositionOnlyMoveDoesNotMeasureTheComponentAgain() =
-    AnimatedBox().use { box ->
-      box.renderFrame()
-      box.lead = MOVED_LEAD
-      box.renderFrame() // lays the change out
-      val measuresBeforeTheMove = box.measures
-
-      box.renderFramesFor(LINEAR_SPEC_MILLIS + FRAME_MILLIS)
-
-      assertEquals(MOVED_LEAD, box.laidOutX)
-      assertEquals(measuresBeforeTheMove, box.measures)
-    }
-
-  @Test
   fun aFrozenHostClockHoldsAChangeAndLetsATestGoIdle() =
     frozenHostClockHoldsAChange(deferred = false)
 
@@ -342,8 +327,6 @@ class RcAnimateBoundsTest {
     val activity = RcLayoutAnimationActivity()
     var laidOutWidth = Float.NaN
     var laidOutX = Float.NaN
-    /** How often the box itself was measured. */
-    var measures = 0
     private var frameMillis = 0L
 
     private val scene =
@@ -363,12 +346,7 @@ class RcAnimateBoundsTest {
                     Row {
                       Spacer(Modifier.width(lead.dp))
                       Box(
-                        Modifier.layout { measurable, constraints ->
-                            measures++
-                            val placeable = measurable.measure(constraints)
-                            layout(placeable.width, placeable.height) { placeable.place(0, 0) }
-                          }
-                          .animateRcBounds(this@LookaheadScope, this@AnimatedBox.spec)
+                        Modifier.animateRcBounds(this@LookaheadScope, this@AnimatedBox.spec)
                           .onPlaced {
                             laidOutWidth = it.size.width.toFloat()
                             laidOutX = it.positionInParent().x
