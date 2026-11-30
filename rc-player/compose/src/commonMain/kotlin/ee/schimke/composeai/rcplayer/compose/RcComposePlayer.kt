@@ -816,6 +816,9 @@ internal fun RcComposePlayerResolved(
       pendingDeferredNamedValues = null
     }
   }
+  val animationClock = LocalRcAnimationClock.current
+  val infiniteAnimationPolicy = LocalRcInfiniteAnimationPolicy.current
+  val infiniteAnimationContext = infiniteAnimationPolicy ?: EmptyCoroutineContext
   if (defersLookahead) {
     // Restarted by every change, so the pass stays on until the last one's animations have run:
     // watched rather than predicted, since one component's visibility can hold another's motion
@@ -832,7 +835,10 @@ internal fun RcComposePlayerResolved(
       var frames = 0
       var quiet = 0
       while (frames < LOOKAHEAD_SETTLE_MIN_FRAMES || quiet < LOOKAHEAD_SETTLE_QUIET_FRAMES) {
-        withFrameNanos {}
+        // On a host's clock an animation ends only when that clock moves on, maybe never: these
+        // frames are then infinite, and a held preview or a test may refuse them.
+        if (animationClock == null) withFrameNanos {}
+        else withContext(infiniteAnimationContext) { withInfiniteFrameNanos {} }
         frames++
         quiet = if (layoutAnimationActivity.isIdle) quiet + 1 else 0
       }
@@ -873,7 +879,6 @@ internal fun RcComposePlayerResolved(
   // document
   // that declares any animation keeps redrawing for it as before: the player cannot tell from its
   // own state when such a host will next move the clock.
-  val animationClock = LocalRcAnimationClock.current
   val needsContinuousFrames =
     documentReadsContinuousClock || (animationClock != null && documentDeclaresFloatAnimation)
   var frameNanos by remember { mutableLongStateOf(0L) }
@@ -905,8 +910,6 @@ internal fun RcComposePlayerResolved(
   // document lets the test go idle instead of keeping `setContent`'s wait for idle busy forever.
   // A host can scope that policy to this player (`LocalRcInfiniteAnimationPolicy`): a preview held
   // at a fixed time pauses these loops, and idles on its first frame.
-  val infiniteAnimationPolicy = LocalRcInfiniteAnimationPolicy.current
-  val infiniteAnimationContext = infiniteAnimationPolicy ?: EmptyCoroutineContext
   LaunchedEffect(needsContinuousFrames, infiniteAnimationPolicy) {
     if (needsContinuousFrames) {
       withContext(infiniteAnimationContext) {

@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.toOffset
 import androidx.compose.ui.unit.toSize
 import ee.schimke.composeai.rcplayer.protocol.RcAnimationSpec
 import ee.schimke.composeai.rcplayer.runtime.RcAnimationTimeline
+import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -156,21 +157,27 @@ private class RcAnimateBoundsNode(var lookaheadScope: LookaheadScope, spec: RcAn
   /** Lays the component out on every frame until both bounds have arrived. */
   private fun requestFrames() {
     if (!running() || frames?.isActive == true) return
-    frames = coroutineScope.launch {
-      try {
-        while (running()) {
-          withFrameNanos { nanos ->
-            val millis = clockMillis(nanos)
-            sizeMotion.startIfWaiting(millis)
-            offsetMotion.startIfWaiting(millis)
-            frameMillis.doubleValue = millis
-          }
+    // On a host clock a move ends only when that clock moves on, maybe never (a preview held at
+    // one time): those frames are an infinite animation, under the player's policy.
+    val policy = currentValueOf(LocalRcInfiniteAnimationPolicy) ?: EmptyCoroutineContext
+    frames =
+      coroutineScope.launch(policy) {
+        val onFrame: (Long) -> Unit = { nanos ->
+          val millis = clockMillis(nanos)
+          sizeMotion.startIfWaiting(millis)
+          offsetMotion.startIfWaiting(millis)
+          frameMillis.doubleValue = millis
         }
-      } finally {
-        // A later move must not read this stale time.
-        frameMillis.doubleValue = Double.NaN
+        try {
+          while (running()) {
+            if (currentValueOf(LocalRcAnimationClock) == null) withFrameNanos(onFrame)
+            else withInfiniteFrameNanos(onFrame)
+          }
+        } finally {
+          // A later move must not read this stale time.
+          frameMillis.doubleValue = Double.NaN
+        }
       }
-    }
   }
 
   override fun isMeasurementApproachInProgress(lookaheadSize: IntSize): Boolean {
