@@ -153,7 +153,8 @@ private class RcLayoutTransitionState<S>(initialState: S) {
     val seekable = hostClockState ?: return
     if (!hostClockStateAttached || seekable.targetState == targetState) return
     scope.launch(start = CoroutineStart.UNDISPATCHED) {
-      if (instant) seekable.snapTo(targetState) else seekable.restartTowards(targetState)
+      if (instant) land(seekable = seekable, targetState = targetState)
+      else seekable.restartTowards(targetState)
     }
   }
 
@@ -173,7 +174,7 @@ private class RcLayoutTransitionState<S>(initialState: S) {
     val carried = isTiming(targetState)
     scope.launch(start = CoroutineStart.UNDISPATCHED) {
       when {
-        instant -> seekable.snapTo(targetState)
+        instant -> land(seekable = seekable, targetState = targetState)
         carried ->
           seekable.seekToTime(
             time = transitionTime,
@@ -184,6 +185,18 @@ private class RcLayoutTransitionState<S>(initialState: S) {
         else -> seekable.restartTowards(targetState)
       }
     }
+  }
+
+  /** Times a new transition, to [targetState], from its first frame. */
+  private fun restartTiming(targetState: S) {
+    transitionTime = RcTransitionTime()
+    timedState = targetState
+  }
+
+  /** Ends at [targetState] at once; a later change times itself from its own start. */
+  private suspend fun land(seekable: SeekableTransitionState<S>, targetState: S) {
+    seekable.snapTo(targetState)
+    restartTiming(targetState)
   }
 
   /**
@@ -199,10 +212,7 @@ private class RcLayoutTransitionState<S>(initialState: S) {
     infiniteAnimationPolicy: CoroutineContext,
     hold: RcLayoutAnimationHold,
   ) = coroutineScope {
-    if (targetState != timedState) {
-      transitionTime = RcTransitionTime()
-      timedState = targetState
-    }
+    if (targetState != timedState) restartTiming(targetState)
     val time = transitionTime
     val durationScale = coroutineContext.durationScaleOrDefault()
     var movedOn = false
@@ -229,7 +239,7 @@ private class RcLayoutTransitionState<S>(initialState: S) {
       // Animations off, or nothing to play: straight to the target, as on frames. Seeking first
       // and ending before the target's first draw leaves the animations Compose creates in draw
       // at their start.
-      seekable.snapTo(targetState)
+      land(seekable = seekable, targetState = targetState)
       return@coroutineScope
     }
     // Started on the first frame after the change, as the bounds are, while the target composes.

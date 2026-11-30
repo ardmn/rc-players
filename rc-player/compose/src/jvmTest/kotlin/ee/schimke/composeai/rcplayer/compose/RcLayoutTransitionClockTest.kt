@@ -7,6 +7,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -153,6 +154,41 @@ class RcLayoutTransitionClockTest {
           expected = 1,
           actual = contentStatesCreated,
           message = "the content was composed again",
+        )
+      }
+  }
+
+  /** An exit after an instant enter starts at its own start, not where the exit before ended. */
+  @Test
+  fun anExitAfterAnInstantEnterOnAHostClockStartsFromItsStart() {
+    var clockSeconds by mutableFloatStateOf(RC_FROZEN_HOST_CLOCK_SECONDS)
+    RcLayoutAnimationScene(sizePx = SCENE_SIZE_PX, hostClock = RcAnimationClock { clockSeconds }) {
+        ShownComponent()
+      }
+      .use { scene ->
+        scene.renderFrame()
+        visibility = RcAndroidxVisibility.GONE
+        scene.renderFramesFor(RC_SCENE_FRAME_MILLIS * 2)
+        clockSeconds += RC_LINEAR_SPEC_SECONDS
+        val exited = scene.renderFramesFor(RC_SCENE_FRAME_MILLIS * 2)
+        visibilitySpec = linearRcAnimationSpec(visibilityMillis = 0)
+        visibility = RcAndroidxVisibility.VISIBLE
+        val shownAtOnce = scene.renderFramesFor(RC_SCENE_FRAME_MILLIS * 2)
+
+        visibilitySpec = linearRcAnimationSpec()
+        visibility = RcAndroidxVisibility.GONE
+        val exitOnAStillClock = scene.renderFramesFor(RC_HELD_FOR_MILLIS)
+
+        assertEquals(
+          expected = 0f,
+          actual = exited.center().alpha,
+          message = "the first exit ended",
+        )
+        assertEquals(expected = 1f, actual = shownAtOnce.center().alpha, message = "shown at once")
+        assertEquals(
+          expected = 1f,
+          actual = exitOnAStillClock.center().alpha,
+          message = "the exit holds at its start",
         )
       }
   }
@@ -419,6 +455,8 @@ class RcLayoutTransitionClockTest {
   /** The state the scene's content reads; [contentStatesCreated] counts its `remember`s run. */
   private var target by mutableIntStateOf(0)
   private var visibility by mutableIntStateOf(RcAndroidxVisibility.VISIBLE)
+  /** The spec [ShownComponent] animates its visibility with; a 0 ms one shows a change at once. */
+  private var visibilitySpec by mutableStateOf(linearRcAnimationSpec())
   private var contentStatesCreated = 0
 
   /** A `StateLayout`'s two alternatives, each a square filling the scene. */
@@ -441,7 +479,7 @@ class RcLayoutTransitionClockTest {
   private fun ShownComponent() {
     RcVisibilityTransition(
       visibility = visibility,
-      spec = linearRcAnimationSpec(),
+      spec = visibilitySpec,
       componentId = SHOWN_COMPONENT_ID,
       enabled = true,
       modifier = Modifier,
