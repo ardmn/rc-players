@@ -115,10 +115,8 @@ import Foundation
       return shown
     }
 
-    /// A new motion to `target` from the bounds shown now, so the component never jumps: CL
-    /// 4474075's fix of AndroidX bug D42, which kept the old start time. `shownBounds` is what the
-    /// last frame showed, the origin when the clock went back since that frame or before this
-    /// motion's start.
+    /// A new motion to `target` from the bounds shown now (`shownBounds`, or the origin after the
+    /// clock went back), as CL 4474075 fixes AndroidX bug D42, which kept the old start time.
     func restarted(
       towards target: NativeSwiftComponentBounds, at timeSeconds: TimeInterval,
       shownBounds: NativeSwiftComponentBounds, clockWentBackSinceShown: Bool,
