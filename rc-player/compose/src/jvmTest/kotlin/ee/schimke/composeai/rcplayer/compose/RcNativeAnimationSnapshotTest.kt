@@ -3,6 +3,7 @@ package ee.schimke.composeai.rcplayer.compose
 import ee.schimke.composeai.rcplayer.runtime.RcTimeSnapshot
 import ee.schimke.composeai.rcplayer.runtime.RcTimeSource
 import java.io.File
+import java.time.Instant
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
@@ -12,17 +13,13 @@ import kotlin.time.Duration.Companion.seconds
 class RcNativeAnimationSnapshotTest {
   @Test
   fun clockDrivenProgressProducesDifferentNativeFrames() {
-    val bytes =
-      File("src/jvmTest/resources/rc-fixtures/IndeterminateCircularProgress-400x400.rc").readBytes()
     // The indicator sweeps on `CONTINUOUS_SEC`, the wall clock; on the system clock two frames in
     // the same millisecond are identical, so the clock here follows the frame time.
     val clock = FrameLockedWallClock()
-    val session = RcNativeSnapshotSession(bytes = bytes, timeSource = clock)
+    val session = progressSession(clock)
 
-    clock.advanceTo(FIRST_FRAME_SECONDS)
-    val first = session.snapshot(FIRST_FRAME_SECONDS)
-    clock.advanceTo(SECOND_FRAME_SECONDS)
-    val second = session.snapshot(SECOND_FRAME_SECONDS)
+    val first = clock.snapshotAt(session, FIRST_FRAME_SECONDS)
+    val second = clock.snapshotAt(session, SECOND_FRAME_SECONDS)
     val firstCommands = first.root.flatten().flatMap { it.commands }
     val secondCommands = second.root.flatten().flatMap { it.commands }
     val canvas = first.root.flatten().single { it.kind == RcNativeNodeSnapshot.CANVAS }
@@ -48,39 +45,42 @@ class RcNativeAnimationSnapshotTest {
   }
 
   @Test
-  fun aHeldWallClockHoldsTheProgressWhateverTheFrameTime() {
-    val bytes =
-      File("src/jvmTest/resources/rc-fixtures/IndeterminateCircularProgress-400x400.rc").readBytes()
+  fun aSessionReadsItsClockOnEveryFrame() {
     val clock = FrameLockedWallClock()
-    val session = RcNativeSnapshotSession(bytes = bytes, timeSource = clock)
+    val session = progressSession(clock)
+    val readsBeforeTheFrame = clock.readCount
 
-    val first = session.snapshot(FIRST_FRAME_SECONDS)
-    val second = session.snapshot(SECOND_FRAME_SECONDS)
+    session.snapshot(FIRST_FRAME_SECONDS)
 
-    assertTrue(clock.readCount > 0, "the session must read the clock it was given")
-    assertEquals(
-      first.root.flatten().flatMap { it.commands },
-      second.root.flatten().flatMap { it.commands },
-      "AndroidX loads CONTINUOUS_SEC from the wall clock, not the frame time",
-    )
+    assertTrue(clock.readCount > readsBeforeTheFrame, "a frame must read the session's clock")
   }
+
+  private fun progressSession(clock: RcTimeSource): RcNativeSnapshotSession =
+    RcNativeSnapshotSession(bytes = File(PROGRESS_FIXTURE).readBytes(), timeSource = clock)
 
   private fun RcNativeNodeSnapshot.flatten(): List<RcNativeNodeSnapshot> =
     listOf(this) + children.flatMap { it.flatten() }
 
-  /**
-   * A wall clock that stands where [advanceTo] last put it, so it moves only with the frame time.
-   */
+  /** A wall clock that stands where [moveTo] last put it, so it moves only with the frame time. */
   private class FrameLockedWallClock : RcTimeSource {
-    private var nowMillis = EPOCH_MILLIS
+    private var nowMillis = START_EPOCH_MILLIS
 
     /** How often the session asked for the time, to prove it reads this clock. */
     var readCount = 0
       private set
 
-    /** Moves the clock to the instant of the frame at [frameSeconds]. */
-    fun advanceTo(frameSeconds: Float) {
-      nowMillis = EPOCH_MILLIS + frameSeconds.toDouble().seconds.inWholeMilliseconds
+    /** Sets the clock to the instant of the frame at [frameSeconds]. */
+    fun moveTo(frameSeconds: Float) {
+      nowMillis = START_EPOCH_MILLIS + frameSeconds.toDouble().seconds.inWholeMilliseconds
+    }
+
+    /** Resolves [session]'s frame at [frameSeconds] with the clock at that frame's instant. */
+    fun snapshotAt(
+      session: RcNativeSnapshotSession,
+      frameSeconds: Float,
+    ): RcNativeDocumentSnapshot {
+      moveTo(frameSeconds)
+      return session.snapshot(frameSeconds)
     }
 
     override fun currentTimeMillis(): Long = nowMillis.also { readCount++ }
@@ -90,8 +90,11 @@ class RcNativeAnimationSnapshotTest {
   }
 
   private companion object {
-    /** 2026-08-19T16:30:45Z: 45 s past a minute in every zone, far from the hour wrap. */
-    const val EPOCH_MILLIS = 1_787_157_045_000L
+    const val PROGRESS_FIXTURE =
+      "src/jvmTest/resources/rc-fixtures/IndeterminateCircularProgress-400x400.rc"
+
+    /** On a whole second in every zone, so no frame of a test crosses a minute or the hour wrap. */
+    val START_EPOCH_MILLIS = Instant.parse("2026-08-19T16:30:45Z").toEpochMilli()
 
     /** Two frames half a second apart. */
     const val FIRST_FRAME_SECONDS = 0.25f

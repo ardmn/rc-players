@@ -2,15 +2,16 @@ package ee.schimke.composeai.rcplayer.threed
 
 import ee.schimke.composeai.rcplayer.runtime.RcTimeSnapshot
 import ee.schimke.composeai.rcplayer.runtime.RcTimeSource
+import java.time.Instant
 import kotlin.time.Duration.Companion.nanoseconds
 
-/** A wall clock that stands where [advanceTo] last put it, so it moves only with the frame time. */
+/** A wall clock that stands where [moveTo] last put it, so it moves only with the frame time. */
 internal class FrameLockedWallClock : RcTimeSource {
-  private var nowMillis = EPOCH_MILLIS
+  private var nowMillis = START_EPOCH_MILLIS
 
-  /** Moves the clock to the instant of the frame at [frameNanos]. */
-  fun advanceTo(frameNanos: Long) {
-    nowMillis = EPOCH_MILLIS + frameNanos.nanoseconds.inWholeMilliseconds
+  /** Sets the clock to the instant of the frame at [frameNanos]. */
+  fun moveTo(frameNanos: Long) {
+    nowMillis = START_EPOCH_MILLIS + frameNanos.nanoseconds.inWholeMilliseconds
   }
 
   override fun currentTimeMillis(): Long = nowMillis
@@ -19,7 +20,7 @@ internal class FrameLockedWallClock : RcTimeSource {
     RcTimeSource.System.snapshot(epochMillis)
 
   private companion object {
-    /** 2026-08-19T16:30:45Z: 45 s past a minute in every zone, far from the hour wrap. */
-    const val EPOCH_MILLIS = 1_787_157_045_000L
+    /** On a whole second in every zone, so no frame of a test crosses a minute or the hour wrap. */
+    val START_EPOCH_MILLIS = Instant.parse("2026-08-19T16:30:45Z").toEpochMilli()
   }
 }

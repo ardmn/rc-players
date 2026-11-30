@@ -32,6 +32,7 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 import org.jetbrains.skia.Bitmap
+import org.jetbrains.skia.Image
 
 /**
  * End to end: documents written with the draft 3D operations, encoded, decoded with the extension
@@ -558,17 +559,16 @@ class Rc3DRenderTest {
             )
           }
         }
+      fun renderAt(frameNanos: Long): Image {
+        clock.moveTo(frameNanos)
+        return scene.render(frameNanos)
+      }
       try {
         return nanos.map { time ->
           // Prime with the frame before, as the player's frame loop re-arms after each frame.
-          if (time > 0) {
-            val previousFrameNanos = time - ONE_FRAME_NANOS
-            clock.advanceTo(previousFrameNanos)
-            scene.render(previousFrameNanos)
-          }
+          if (time > 0) renderAt(time - ONE_FRAME_NANOS)
           val bitmap = Bitmap().apply { allocN32Pixels(size, size) }
-          clock.advanceTo(time)
-          check(scene.render(time).readPixels(bitmap))
+          check(renderAt(time).readPixels(bitmap))
           IntArray(size * size) { bitmap.getColor(it % size, it / size) }
         }
       } finally {
