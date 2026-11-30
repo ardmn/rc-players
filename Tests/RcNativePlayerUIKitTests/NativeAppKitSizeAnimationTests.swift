@@ -23,10 +23,12 @@
 
       let run = try playOnAppKit(oracle)
 
-      let firstWrite = try #require(oracle.hostValueWrites.keys.min())
-      #expect(!run.requestsFrames[firstWrite - 2], "nothing changed before the write")
-      #expect(run.requestsFrames[firstWrite - 1], "the write waits out its one-frame lag")
-      #expect(run.requestsFrames[firstWrite], "the animation runs")
+      // `requestsFrames` is indexed from 0, frames from 1: the write's own frame is at `write - 1`.
+      let write = try #require(oracle.hostValueWrites.keys.min())
+      try #require(write >= 2, "the oracle has a frame before the write")
+      #expect(!run.requestsFrames[write - 2], "nothing changed before the write")
+      #expect(run.requestsFrames[write - 1], "the write waits out its one-frame lag")
+      #expect(run.requestsFrames[write], "the animation runs")
       #expect(run.requestsFrames.last == false, "the last write has landed")
     }
 
@@ -39,15 +41,15 @@
     }
 
     @Test func aCaptureAfterAClickAtAnotherSizeShowsTheCaptureSize() throws {
-      let captureSize = CGSize(width: 200, height: 150)
       let click = try NativeMacInputStep.click(at: Self.clickX, viewport: sizeAnimationDocumentSize)
 
       let frame = try NativeAppKitWindowController.renderFrame(
-        data: NativeTestDocuments.fillingBox(), viewport: captureSize, steps: [click])
+        data: NativeTestDocuments.fillingBox(), viewport: sizeAnimationResizedViewport, steps: [click])
 
       let tree = NativeSizeAnimationTree(frame.tree)
       #expect(
-        try tree.bounds(of: NativeTestDocuments.boxID) == CGRect(origin: .zero, size: captureSize))
+        try tree.bounds(of: NativeTestDocuments.boxID)
+          == CGRect(origin: .zero, size: sizeAnimationResizedViewport))
     }
 
     @Test func aCaptureShowsTheSizeAClickSetWithoutAnimating() throws {
@@ -61,7 +63,7 @@
     }
 
     @Test func aWindowResizeLandsAtOnceOnTheAppKitViews() throws {
-      let resized = CGSize(width: 200, height: 150)
+      let resized = sizeAnimationResizedViewport
       let session = try NativeSwiftDocumentSession.open(data: NativeTestDocuments.fillingBox())
       let view = try Self.liveView(session)
       let window = Self.window(showing: view)
@@ -87,12 +89,17 @@
       let window = Self.window(showing: view)
       defer { Self.close(window) }
 
+      // The `shownBox` document's box (`NativeTestDocuments.shownBox`), 50 x 50.
+      let shownBoxSize = CGSize(width: 50, height: 50)
+      // A frame after the first, inside the default spec's 300 ms.
+      let secondFrameSeconds: TimeInterval = 0.1
+
       let shown = try showBox(NativeSwiftVisibility.visible, session: session, view: view, at: 0)
       let shownAsksForFrames = view.requestsLayoutAnimationFrames
       let hidden = try showBox(
-        NativeSwiftVisibility.gone, session: session, view: view, at: Self.secondFrameSeconds)
+        NativeSwiftVisibility.gone, session: session, view: view, at: secondFrameSeconds)
 
-      #expect(shown == CGRect(origin: .zero, size: Self.shownBoxSize))
+      #expect(shown == CGRect(origin: .zero, size: shownBoxSize))
       #expect(!shownAsksForFrames)
       #expect(hidden == shown)
       #expect(!view.requestsLayoutAnimationFrames)
@@ -184,11 +191,6 @@
     /// How many frames after the first write the StateLayout switches: mid-animation.
     private static let framesIntoTheAnimation = 2
 
-    /// The `shownBox` document's box, 50 x 50 (`NativeTestDocuments.box`).
-    private static let shownBoxSize = CGSize(width: 50, height: 50)
-    /// A frame after the first, inside the default spec's 300 ms.
-    private static let secondFrameSeconds: TimeInterval = 0.1
-
     /// Writes `visibility` to the `shownBox` document, resolves the frame at `timeSeconds` and
     /// returns the box's frame in the view.
     private func showBox(
@@ -234,10 +236,7 @@
           #expect(session.setFloat(written, for: sizeAnimationHostValueName))
         }
         try view.refresh(timeSeconds: clockSeconds, wallClock: .capture)
-        for _ in 1..<layoutPassesPerFrame {
-          view.needsLayout = true
-          view.layoutSubtreeIfNeeded()
-        }
+        for _ in 1..<layoutPassesPerFrame { Self.layOutEveryViewAgain(view) }
         run.bounds.append(try shownBounds(of: oracle.expectedBounds[index].keys, in: view))
         run.requestsFrames.append(view.requestsLayoutAnimationFrames)
       }
@@ -252,6 +251,16 @@
       return try componentIDs.reduce(into: [:]) { bounds, componentID in
         bounds[componentID] = try tree.bounds(of: componentID)
       }
+    }
+
+    /// Lays out every view under `view` again, as a pass that relayouts the whole tree does.
+    private static func layOutEveryViewAgain(_ view: NSView) {
+      var pending = [view]
+      while let next = pending.popLast() {
+        next.needsLayout = true
+        pending.append(contentsOf: next.subviews)
+      }
+      view.layoutSubtreeIfNeeded()
     }
 
     /// A borderless window showing `view` at the oracle documents' size.

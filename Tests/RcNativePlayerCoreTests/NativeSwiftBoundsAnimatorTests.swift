@@ -13,9 +13,6 @@ import Testing
   private static let empty = NativeSwiftComponentBounds(x: 0, y: 0, width: 0, height: 5)
   /// A time inside the default spec's 300 ms, so an animation started at 0 is still running.
   private static let midAnimationSeconds: TimeInterval = 0.1
-  /// Two thirds of the default spec's 300 ms, where `CUBIC_OVERSHOOT` (0.34, 1.56, 0.64, 1) is
-  /// past 1.
-  private static let overshootSeconds: TimeInterval = 0.2
   /// The default spec's duration from a start at 0: the animation is done.
   private static let endSeconds: TimeInterval = 0.3
   /// A motion long enough that `CUBIC_OVERSHOOT` passes 1 well before it ends.
@@ -46,14 +43,17 @@ import Testing
     #expect(!host.animator.needsNextFrame)
   }
 
-  /// AndroidX `isDone` waits for the whole duration and `paint` then shows `mTarget` exactly
-  /// (AnimateMeasure.java:529-545), so an overshooting curve goes past its target, then neither
-  /// stays there nor starts a second animation back to it.
+  /// AndroidX `paint` shows `mTarget` exactly once `isDone` (AnimateMeasure.java:529-545); with the
+  /// default visibility duration that is the end of the 300 ms, so an overshooting curve goes past
+  /// its target, then neither stays there nor starts a second animation back to it.
   @Test func anOvershootingCurveEndsExactlyOnItsTarget() {
     var host = AnimatingHost(spec: .motion(easing: .cubicOvershoot))
     host.startAnimation(from: Self.narrow, to: Self.wide)
 
-    let pastTheTarget = host.frame(at: Self.overshootSeconds, Self.wide)
+    // Two thirds of the default spec's 300 ms, where `CUBIC_OVERSHOOT` (0.34, 1.56, 0.64, 1) is
+    // past 1.
+    let overshootSeconds: TimeInterval = 0.2
+    let pastTheTarget = host.frame(at: overshootSeconds, Self.wide)
     let atTheEnd = host.frame(at: Self.endSeconds, Self.wide)
     let afterTheEnd = host.frame(at: Self.endSeconds + Self.midAnimationSeconds, Self.wide)
 

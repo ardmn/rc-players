@@ -48,20 +48,20 @@
       try await write(Self.firstWrittenWidth(oracle), to: player)
       _ = try await frameWidths(player, count: Self.framesBeforeUpdate)
 
-      player.load(try NativeSizeAnimationOracle.documentData(named: Self.nextDocumentName))
+      player.load(try NativeSizeAnimationOracle.documentData(named: sizeAnimationNextDocumentName))
       try await waitUntil("the new document opens") { !player.isBusy }
       player.layoutIfNeeded()
 
-      let newDocument = try NativeSizeAnimationOracle.load(Self.newDocumentOracleName)
+      let newDocument = try NativeSizeAnimationOracle.load(sizeAnimationNewDocumentOracle)
       let shown = try #require(shownWidth(in: player))
       let expected = try #require(
-        newDocument.expectedBounds[Self.newDocumentFirstFrame - 1][Self.componentID])
+        newDocument.expectedBounds[sizeAnimationHostChangeFrame - 1][Self.componentID])
       #expect(abs(shown - expected.width) <= sizeAnimationBoundsTolerance)
       #expect(!player.frameSchedule.requestsNextFrame)
     }
 
     @Test func aResizeOfAWrappingPlayerLandsAtOnce() async throws {
-      let resized = CGSize(width: 200, height: 150)
+      let resized = sizeAnimationResizedViewport
       let player = try await openedPlayer(NativeTestDocuments.fillingBox())
       player.contentSizing = .wrapContent
       player.layoutIfNeeded()
@@ -83,7 +83,9 @@
       try await write(Self.firstWrittenWidth(oracle), to: player)
       _ = try await frameWidths(player, count: 1)
 
-      player.frame.size.height += Self.contentHeightChange
+      // Any change of the height: the content's own, not the host's.
+      let contentHeightChange: CGFloat = 20
+      player.frame.size.height += contentHeightChange
       player.layoutIfNeeded()
 
       #expect(player.frameSchedule.requestsNextFrame, "the animation is still running")
@@ -112,14 +114,7 @@
       #expect(NativeDocumentView.changesLayout(from: light, to: largerText))
     }
 
-    /// Any change of the wrapping player's height: the content's own, not the host's.
-    private static let contentHeightChange: CGFloat = 20
     private static let oracleName = sizeAnimationWidthOracle
-    /// `new-doc-mid-step100` shows `new-doc-mid-next`'s own width from the frame it opens on.
-    private static let newDocumentOracleName = "new-doc-mid-step100"
-    private static let nextDocumentName = "new-doc-mid-next"
-    /// The frame before which the reference run of `new-doc-mid` opens the next document.
-    private static let newDocumentFirstFrame = 4
     /// The box the oracle documents resize, as `NativeTestDocuments` numbers it too.
     private static let componentID = NativeTestDocuments.boxID
     /// The oracle frames from the start of the first animation to its end.

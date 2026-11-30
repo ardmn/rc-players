@@ -4,10 +4,11 @@ import Testing
 @testable import RcNativePlayerUIKit
 
 /// Each test plays one AndroidX `AnimateMeasure` oracle and compares every frame. Names match the
-/// Kotlin `RcSizeAnimationParityTest`, which plays the same fixture bytes, where it has the test.
+/// Kotlin player's `RcSizeAnimationParityTest`, added with its size animation, which plays the same
+/// fixture bytes.
 @MainActor @Suite struct NativeSizeAnimationParityTests {
   @Test func aWidthChangeAnimatesOverTheDefaultSpec() throws {
-    try expectMatchesOracle("width-step100")
+    try expectMatchesOracle(sizeAnimationWidthOracle)
   }
 
   @Test func aHeightChangeAnimates() throws {
@@ -72,6 +73,9 @@ import Testing
     try expectMatchesOracle("clock-jump-idle-clock")
   }
 
+  /// The density tests drive the animator through `setHostDensity` on a live session; a Swift
+  /// host whose density changes reopens the session instead, so on the hosts it lands (see
+  /// the harness).
   @Test func aDensityChangeBetweenFramesAnimatesToTheNewSize() throws {
     try expectMatchesOracle("density-between-step100")
   }
@@ -83,25 +87,52 @@ import Testing
   @Test func turningAnimationsOffMidAnimationLetsItFinishAndTheNextChangeLandsAfterTheLag() throws {
     try expectMatchesOracle(
       "anim-off-mid-step100",
-      hostSteps: NativeSizeAnimationHostSteps(layoutAnimationsOffFromFrame: Self.hostChangeFrame))
+      hostSteps: NativeSizeAnimationHostSteps(layoutAnimationsOffFromFrame: sizeAnimationHostChangeFrame))
   }
 
-  @Test(arguments: ["width", "height", "row-shift", "width-disabled", "width-retarget"])
-  func withAnimationsOffEveryChangeLandsAfterTheLag(document: String) throws {
-    try expectMatchesOracle("\(document)-step100-contextAnimOff")
+  @Test(arguments: [
+    "width-step100", "height-step100", "row-shift-step100", "width-disabled-step100",
+    "width-retarget-step100", "clock-back-mid-clock", "clock-back-after-end-clock",
+    "clock-jump-mid-clock", "clock-jump-idle-clock", "density-between-step100",
+    "density-mid-step100",
+  ])
+  func withAnimationsOffEveryChangeLandsAfterTheLag(oracleName: String) throws {
+    try expectMatchesOracle(oracleName + Self.animationsOffSuffix)
   }
+
+  @Test func withAnimationsOffTurningThemOffAgainChangesNothing() throws {
+    try expectMatchesOracle(
+      "anim-off-mid-step100" + Self.animationsOffSuffix,
+      hostSteps: NativeSizeAnimationHostSteps(layoutAnimationsOffFromFrame: sizeAnimationHostChangeFrame))
+  }
+
+  @Test func withAnimationsOffANewDocumentShowsItsOwnValues() throws {
+    try expectMatchesOracle(
+      sizeAnimationNewDocumentOracle + Self.animationsOffSuffix,
+      hostSteps: NativeSizeAnimationHostSteps(
+        documentSwap: (sizeAnimationHostChangeFrame, sizeAnimationNextDocumentName)))
+  }
+
+  @Test func withAnimationsOffReopeningTheDocumentShowsItsOwnValues() throws {
+    try expectMatchesOracle(
+      "reopen-mid-step100" + Self.animationsOffSuffix,
+      hostSteps: NativeSizeAnimationHostSteps(documentSwap: (sizeAnimationHostChangeFrame, "reopen-mid")))
+  }
+
+  /// The oracle variant run with the host's animations off for the whole run.
+  private static let animationsOffSuffix = "-contextAnimOff"
 
   @Test func aNewDocumentMidAnimationStartsWithNoAnimation() throws {
     try expectMatchesOracle(
-      "new-doc-mid-step100",
+      sizeAnimationNewDocumentOracle,
       hostSteps: NativeSizeAnimationHostSteps(
-        documentSwap: (Self.hostChangeFrame, "new-doc-mid-next")))
+        documentSwap: (sizeAnimationHostChangeFrame, sizeAnimationNextDocumentName)))
   }
 
   @Test func reopeningTheDocumentMidAnimationStartsFromItsOwnValues() throws {
     try expectMatchesOracle(
       "reopen-mid-step100",
-      hostSteps: NativeSizeAnimationHostSteps(documentSwap: (Self.hostChangeFrame, "reopen-mid")))
+      hostSteps: NativeSizeAnimationHostSteps(documentSwap: (sizeAnimationHostChangeFrame, "reopen-mid")))
   }
 
   /// AndroidX lays out only when measure was invalidated (CoreDocument.java:2433-2455): painting the
@@ -116,63 +147,54 @@ import Testing
   /// frame's time with nothing new; AndroidX does not lay out for it (as above), so the
   /// animation keeps its start and origin.
   @Test func aHostRecompositionMidAnimationDoesNotRestartIt() throws {
+    // At frame 4's time, inside the animation that started at frame 3's: at the start time itself
+    // a restarted animation would look the same as the running one.
+    let unrelatedUpdateFrame = 5
+
     try expectMatchesOracle(
       sizeAnimationWidthOracle,
-      hostSteps: NativeSizeAnimationHostSteps(unrelatedFrameBefore: Self.unrelatedUpdateFrame))
+      hostSteps: NativeSizeAnimationHostSteps(unrelatedFrameBefore: unrelatedUpdateFrame))
   }
 
   /// Only `BoxLayout` applies a child's LayoutComputes: measure ones, then position ones, each only
   /// with its bounds array; `animateChanges` comes from the last one applied
   /// (LayoutComputeOperation.java:226-274, read at Component.java:779).
   @Test func theLayoutComputeABoxAppliesLastDecidesWhetherBoundsAnimate() {
-    let box = Self.container(kind: Self.boxLayoutKind)
-    let row = Self.container(kind: Self.rowLayoutKind)
-    let positionHolds = Self.layoutCompute(.position, animatesChanges: false)
-    let measureAnimates = Self.layoutCompute(.measure, animatesChanges: true)
-    let measureWithoutArray = Self.layoutCompute(
+    enum ComputeType { case measure, position }
+    /// A LayoutCompute whose bounds array exists (a dynamic list the box is seeded into) unless
+    /// `hasBoundsArray` is false.
+    func layoutCompute(
+      _ type: ComputeType, animatesChanges: Bool, hasBoundsArray: Bool = true
+    ) -> NativeSwiftLayoutComputeSnapshot {
+      let boundsListID = 1
+      return NativeSwiftLayoutComputeSnapshot(
+        type: type == .measure
+          ? NativeSwiftLayoutComputeType.measure : NativeSwiftLayoutComputeType.position,
+        boundsID: boundsListID, animateChanges: animatesChanges, steps: [],
+        dynamicListIDs: hasBoundsArray ? [boundsListID] : [], lists: [:], values: [:])
+    }
+    /// A container laid out by the reference's `layoutManager` (a `componentKind` name).
+    func container(_ layoutManager: String) -> NativeLayoutNode {
+      var node = NativeLayoutNode(kind: .box)
+      node.componentKind = layoutManager
+      return node
+    }
+    let box = container("BoxLayout")
+    let row = container("RowLayout")
+    let positionHolds = layoutCompute(.position, animatesChanges: false)
+    let measureAnimates = layoutCompute(.measure, animatesChanges: true)
+    let measureWithoutArray = layoutCompute(
       .measure, animatesChanges: true, hasBoundsArray: false)
 
     let positionLast = NativeLayoutNode(kind: .box, layoutComputes: [positionHolds, measureAnimates])
     let arrayMissing = NativeLayoutNode(
-      kind: .box, layoutComputes: [Self.layoutCompute(.measure, animatesChanges: false), measureWithoutArray])
+      kind: .box, layoutComputes: [layoutCompute(.measure, animatesChanges: false), measureWithoutArray])
 
     #expect(!positionLast.allowsBoundsAnimation(inContainer: box))
     #expect(positionLast.allowsBoundsAnimation(inContainer: row))
     #expect(!arrayMissing.allowsBoundsAnimation(inContainer: box))
     #expect(NativeLayoutNode(kind: .box).allowsBoundsAnimation(inContainer: box))
   }
-
-  /// The reference's layout managers, as `NativeSwiftNodeSnapshot.componentKind` names them.
-  private static let boxLayoutKind = "BoxLayout"
-  private static let rowLayoutKind = "RowLayout"
-
-  private static func container(kind: String) -> NativeLayoutNode {
-    var node = NativeLayoutNode(kind: .box)
-    node.componentKind = kind
-    return node
-  }
-
-  private enum ComputeType { case measure, position }
-
-  /// A LayoutCompute whose bounds array exists (a dynamic list the box is seeded into) unless
-  /// `hasBoundsArray` is false.
-  private static func layoutCompute(
-    _ type: ComputeType, animatesChanges: Bool, hasBoundsArray: Bool = true
-  ) -> NativeSwiftLayoutComputeSnapshot {
-    let boundsListID = 1
-    return NativeSwiftLayoutComputeSnapshot(
-      type: type == .measure
-        ? NativeSwiftLayoutComputeType.measure : NativeSwiftLayoutComputeType.position,
-      boundsID: boundsListID, animateChanges: animatesChanges, steps: [],
-      dynamicListIDs: hasBoundsArray ? [boundsListID] : [], lists: [:], values: [:])
-  }
-
-  /// The frame before which the reference runs of `anim-off-mid`, `new-doc-mid` and `reopen-mid`
-  /// change the host: the width animation started on frame 3 is then running.
-  private static let hostChangeFrame = 4
-  /// The unrelated frame comes at frame 4's time, inside the animation that started at frame 3's:
-  /// at the start time itself a restarted animation would look the same as the running one.
-  private static let unrelatedUpdateFrame = 5
 
   private func expectMatchesOracle(
     _ oracleName: String,

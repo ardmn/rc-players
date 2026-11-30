@@ -8,7 +8,8 @@ import Testing
 /// How a host's containers place their children through the size animations, beyond the AndroidX
 /// oracles' single box: what a container arranges its children in, and what is never animated.
 @MainActor @Suite struct NativeLayoutAnimationsTests {
-  /// Frames 100 ms apart over the default spec's 300 ms, as the oracles' clock.
+  /// The oracles' first five frame times: the first layout and the lag frame at 0, then frames
+  /// 100 ms apart over the default spec's 300 ms.
   private static let frameTimesSeconds: [TimeInterval] = [0, 0, 0.1, 0.2, 0.3]
   private static let narrowWidth: CGFloat = 50
   private static let wideWidth: CGFloat = 100

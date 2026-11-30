@@ -270,9 +270,17 @@ let sizeAnimationBoundsTolerance: CGFloat = 0.01
 
 /// The oracle of one width change animating over the default spec, frames 100 ms apart.
 let sizeAnimationWidthOracle = "width-step100"
+/// The frame before which the reference runs of `anim-off-mid`, `new-doc-mid` and `reopen-mid`
+/// change the host: the width animation started on frame 3 is then running.
+let sizeAnimationHostChangeFrame = 4
+/// The oracle whose host opens `sizeAnimationNextDocumentName` mid-animation.
+let sizeAnimationNewDocumentOracle = "new-doc-mid-step100"
+let sizeAnimationNextDocumentName = "new-doc-mid-next"
 
 /// The oracle documents are 100 x 100.
 let sizeAnimationDocumentSize = CGSize(width: 100, height: 100)
+/// A host size other than `sizeAnimationDocumentSize` in both dimensions, for resizes and captures.
+let sizeAnimationResizedViewport = CGSize(width: 200, height: 150)
 
 /// The named float every oracle document lays its box out from.
 let sizeAnimationHostValueName = "USER:v"
