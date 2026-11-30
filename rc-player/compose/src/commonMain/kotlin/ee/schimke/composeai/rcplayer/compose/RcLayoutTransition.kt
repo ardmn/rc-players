@@ -77,10 +77,9 @@ internal fun <S> rememberRcLayoutTransition(
 }
 
 /**
- * A [MutableTransitionState] played by Compose on frames, or under a host clock a
- * [SeekableTransitionState], kept until the clock is gone and its transition has ended. Composition
- * and frames use it on the main thread; its state is snapshot state, so a composition that is
- * abandoned leaves it as it was.
+ * Frames' [MutableTransitionState], or a host clock's [SeekableTransitionState] until its
+ * transition ends; main thread only, in snapshot state so an abandoned composition leaves it as it
+ * was.
  */
 private class RcLayoutTransitionState<S>(initialState: S) {
   private var frameClockState by mutableStateOf(MutableTransitionState(initialState))
@@ -123,10 +122,8 @@ private class RcLayoutTransitionState<S>(initialState: S) {
   }
 
   /**
-   * Starts [targetState] on an attached seekable in this composition, as Compose's own
-   * `rememberTransition` does for a [MutableTransitionState] (`Transition.animateTo`); an [instant]
-   * one lands there. The seek takes the idle seekable's lock without suspending; if it can't,
-   * [play] starts it a frame later.
+   * Starts [targetState] in this composition, as `Transition.animateTo` does for a
+   * [MutableTransitionState]; an [instant] one lands. If the seek must wait, [play] starts it.
    */
   fun startHostClockTarget(targetState: S, scope: CoroutineScope, instant: Boolean) {
     val seekable = hostClockState ?: return
