@@ -212,6 +212,25 @@ import Testing
         == maximum)
   }
 
+  /// A range word the session keeps is read each frame; one only a frame computes (an
+  /// expression's output) holds the value it had at the release rather than clamping to zero.
+  @Test func theRangeHoldsTheReleasesValueForAWordTheSessionDoesNotKeep() throws {
+    let overshoot = try #require(
+      try easingReference().cases.first { $0.name == "overshootPastTheMaximum" })
+    let maximumAtRelease = overshoot.releasedAt
+    let settle = Self.settle(overshoot.easing, maximum: maximumAtRelease)
+    let laidOutLater = maximumAtRelease / 2
+    let seconds = TimeInterval(try #require(overshoot.samples.first { $0[0] > 0 })[0])
+
+    let unknownToTheSession = settle.position(at: seconds) { _ in nil }
+    let keptByTheSession = settle.position(at: seconds) { word in
+      word == settle.range.maximumWord ? laidOutLater : 0
+    }
+
+    #expect(unknownToTheSession == maximumAtRelease)
+    #expect(keptByTheSession == laidOutLater)
+  }
+
   /// `apply` ends the settle on the first frame past its duration, not on the frame at it.
   @Test func theSettleEndsOnlyPastItsDuration() throws {
     let forward = try #require(
