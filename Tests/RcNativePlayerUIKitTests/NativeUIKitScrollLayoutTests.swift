@@ -54,9 +54,9 @@
     }
 
     /// A frame of a document that reads a scroll extent, laid out to the extents the session
-    /// already holds, costs its own resolve and nothing else: no refinement, and no session copy,
-    /// neither for the view nor when the next frame changes the session.
-    @Test func aFrameWithNoExtentChangeCostsOneResolveAndNoCopy() async throws {
+    /// already holds, costs its own resolve and no refinement. The frame shown before it is copied
+    /// once, as the frame changes the session, so a resize can still refine it.
+    @Test func aFrameWithNoExtentChangeCostsOneResolveAndOneCopy() async throws {
       let player = try UIKitScrollLayoutRecorder(.paged)
       try await player.layOutTwice()
       let before = try player.work
@@ -66,11 +66,11 @@
 
       let after = try player.work
       #expect(after.resolves - before.resolves == 2)
-      #expect(after.copies - before.copies == 0)
+      #expect(after.copies - before.copies == 2)
     }
 
-    /// Frames that arrive faster than layout are each copied once, when the next one is resolved:
-    /// a refinement of a frame not laid out yet still has its session.
+    /// Frames that arrive faster than layout are each copied once, when the next one is resolved,
+    /// as is the frame shown before them: a refinement of a frame not laid out yet has its session.
     @Test func framesFasterThanLayoutAreCopiedOnceEach() async throws {
       let player = try UIKitScrollLayoutRecorder(.paged)
       try await player.layOutTwice()
@@ -80,7 +80,7 @@
       try await player.renderFramesWithoutLayout(frameCount, from: 1)
 
       let after = try player.work
-      #expect(after.copies - before.copies == frameCount - 1)
+      #expect(after.copies - before.copies == frameCount)
     }
 
     /// A layout that changes the extents costs two resolves: the refinement that shows them at
@@ -172,9 +172,9 @@
       #expect(player.installedFrames - installedBefore == 1)
     }
 
-    /// A frame whose session moved on before the view refined it, with no copy kept, cannot be
-    /// refined: the view hands its layout over as not shown, so the session sends a frame with it.
-    @Test func aFrameThatCannotBeRefinedHandsItsLayoutOverUnshown() async throws {
+    /// A frame whose session moved on before the view laid it out is refined on the copy taken
+    /// for it, so the view shows its layout at once and hands it over as shown.
+    @Test func aFrameWhoseSessionMovedOnIsStillRefined() async throws {
       let document = ScrollMetricsDocument.paged
       let (engine, frame) = try await NativePlayerEngine.open(
         data: document.encodedBytes,
@@ -184,15 +184,12 @@
         handOffs.append(handOff)
         return true
       }
-      try #require(frame.sessionCopy).waive()
       _ = try await engine.frame(at: 1, wallClock: nil)
 
       view.layoutIfNeeded()
 
-      #expect(engine.workCount.copies == 0)
-      #expect(handOffs.map(\.isShown) == [false])
-      let handOff = try #require(handOffs.first)
-      #expect(try await engine.apply(.scrollLayout(handOff)).frame != nil)
+      #expect(engine.workCount.copies == 1)
+      #expect(handOffs.map(\.isShown) == [true])
     }
 
     /// What moves the live session on while the view still shows the frame before it.

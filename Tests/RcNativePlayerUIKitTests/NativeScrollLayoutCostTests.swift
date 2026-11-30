@@ -22,20 +22,18 @@ import Testing
     #expect(engine.workCount.resolves == before)
   }
 
-  /// A layout the session already holds leaves the session untouched, so the latest frame can
-  /// still be refined on a copy of it.
-  @Test func anUnchangedShownScrollLayoutLeavesTheLatestFrameRefinable() async throws {
+  /// A layout the session already holds leaves the session untouched, so the latest frame is not
+  /// copied for it.
+  @Test func anUnchangedShownScrollLayoutCopiesNothing() async throws {
     let (engine, pager) = try await openPaged()
     let layout = try pagedLayout(pager, viewportPages: 1)
     let shownLayout = handOff(layout, isShown: true)
-    let latest = try #require(try await engine.apply(.scrollLayout(shownLayout)).frame)
-    try #require(latest.sessionCopy).waive()
+    _ = try await engine.apply(.scrollLayout(shownLayout))
+    let copiesBefore = engine.workCount.copies
 
     _ = try await engine.apply(.scrollLayout(shownLayout))
 
-    let copy = try #require(latest.sessionCopy)
-    #expect(
-      try copy.refinedSnapshot(timeSeconds: 0, wallClock: nil, measuredComponents: [:]) != nil)
+    #expect(engine.workCount.copies == copiesBefore)
   }
 
   /// A layout the view could not show gets a frame even when the session already holds it.
@@ -149,12 +147,11 @@ import Testing
 
     let frame = try #require(tapped.frame)
     let copy = try #require(frame.sessionCopy)
-    let refined = try #require(
-      try copy.refinedSnapshot(
-        timeSeconds: 0, wallClock: nil,
-        measuredComponents: layout.mapValues {
-          NativeSwiftMeasuredSize(width: 0, height: 0, scroll: $0)
-        }))
+    let refined = try copy.refinedSnapshot(
+      timeSeconds: 0, wallClock: nil,
+      measuredComponents: layout.mapValues {
+        NativeSwiftMeasuredSize(width: 0, height: 0, scroll: $0)
+      })
     let frameMaximum = firstScroll(in: frame.snapshot.root)?.scrollMaximum
     let refinedMaximum = firstScroll(in: refined.root)?.scrollMaximum
     #expect(frameMaximum == actionMaximum)
@@ -176,46 +173,37 @@ import Testing
     #expect(try #require(update.frame).heldScrollLayout == pagerOnly)
   }
 
-  /// A frame its view laid out without refining is not copied when the session moves on; one the
-  /// view has not settled is copied then, once, and its refinement runs on that copy.
-  @Test func aFrameIsCopiedOnlyForARefinement() async throws {
+  /// A frame is copied once, just before the session next changes, and every refinement of it
+  /// runs on that copy.
+  @Test func aFrameIsCopiedOnceWhenTheSessionChanges() async throws {
     let (engine, opened) = try await NativePlayerEngine.open(
       data: ScrollMetricsDocument.paged.encodedBytes,
       maximumDocumentBytes: ScrollMetricsDocument.maximumDocumentBytes)
-    let openedCopy = try #require(opened.sessionCopy)
-    openedCopy.waive()
-
-    let unsettled = try await engine.frame(at: 0, wallClock: nil)
     #expect(engine.workCount.copies == 0)
-    _ = try await engine.frame(at: 0, wallClock: nil)
-    #expect(engine.workCount.copies == 1)
 
+    _ = try await engine.frame(at: 0, wallClock: nil)
     let resolvesBefore = engine.workCount.resolves
-    let copy = try #require(unsettled.sessionCopy)
+    let copy = try #require(opened.sessionCopy)
     for _ in 0..<2 {
-      #expect(
-        try copy.refinedSnapshot(timeSeconds: 0, wallClock: nil, measuredComponents: [:]) != nil)
+      _ = try copy.refinedSnapshot(timeSeconds: 0, wallClock: nil, measuredComponents: [:])
     }
+
     #expect(engine.workCount.copies == 1)
     #expect(engine.workCount.resolves - resolvesBefore == 2)
-    // The waived first frame's session has changed since, so it has nothing left to refine on.
-    #expect(
-      try openedCopy.refinedSnapshot(timeSeconds: 0, wallClock: nil, measuredComponents: [:])
-        == nil)
   }
 
-  /// A waived frame refined while the session is unchanged is copied then, from the live session.
-  @Test func aWaivedFrameIsCopiedWhenItIsRefinedBeforeTheSessionChanges() async throws {
+  /// A frame refined while the session is unchanged is copied then, and not again when the session
+  /// changes.
+  @Test func aFrameRefinedBeforeTheSessionChangesIsCopiedThen() async throws {
     let (engine, opened) = try await NativePlayerEngine.open(
       data: ScrollMetricsDocument.paged.encodedBytes,
       maximumDocumentBytes: ScrollMetricsDocument.maximumDocumentBytes)
     let copy = try #require(opened.sessionCopy)
-    copy.waive()
 
-    #expect(
-      try copy.refinedSnapshot(timeSeconds: 0, wallClock: nil, measuredComponents: [:]) != nil)
+    _ = try copy.refinedSnapshot(timeSeconds: 0, wallClock: nil, measuredComponents: [:])
     #expect(engine.workCount.copies == 1)
     _ = try await engine.frame(at: 0, wallClock: nil)
+
     #expect(engine.workCount.copies == 1)
   }
 

@@ -80,7 +80,7 @@
       let wallClock: NativeSwiftWallClock?
 
       /// The session as this frame left it, for re-resolving the frame once the host knows its
-      /// real geometry; copied only when a refinement runs (see `NativeFrameSessionCopy`).
+      /// real geometry; copied lazily (see `NativeFrameSessionCopy`).
       ///
       /// Carried per frame rather than held once because its state is frozen at the frame, and a
       /// document's state moves — a gesture, a set value, the clock. Nil when the document binds no
@@ -392,8 +392,8 @@
       return try update(accepted: loadedNewExtents, timeSeconds: timeSeconds)
     }
 
-    /// The live session, for a call that may change it. The latest frame's copy is taken first
-    /// unless its view laid the frame out without one, so a refinement still sees that frame.
+    /// The live session, for a call that may change it. The latest frame's copy is taken first, so
+    /// a resize before the next frame is shown can still refine the shown one.
     private func changingSession() -> NativeSwiftDocumentSession {
       latestFrameCopy?.liveSessionWillChange()
       latestFrameCopy = nil
@@ -479,61 +479,56 @@
     }
   }
 
-  /// The live session as one frame left it, copied only when a refinement of that frame needs it.
-  ///
-  /// The view copies it when it first refines; otherwise the engine copies it just before it next
-  /// changes the session, unless the view waived it. Most frames need no refinement, so no copy.
+  /// The live session as one frame left it, copied when the view first refines the frame or just
+  /// before the engine next changes the session, whichever comes first. A copy is copy-on-write and
+  /// costs about a microsecond; an idle document's frames are never copied.
   final class NativeFrameSessionCopy: @unchecked Sendable {
+    private enum Source {
+      /// The live session, while it still holds this frame's state.
+      case liveSession(NativeSwiftDocumentSession)
+      /// This frame's own copy of the session.
+      case copy(NativeSwiftDocumentSession)
+    }
+
     private let lock = NSLock()
-    /// The live session while it still holds this frame's state; nil once the engine changed it.
-    private var unchangedLiveSession: NativeSwiftDocumentSession?
-    /// The copy, once made.
-    private var copy: NativeSwiftDocumentSession?
-    /// Whether the view laid the frame out without refining it, so the engine need not copy it.
-    private var isWaived = false
+    private var source: Source
     private let workCount: NativeSessionWorkCount
 
     /// - Parameter copiesNow: make the copy at once, on the caller's thread.
     init(
       of session: NativeSwiftDocumentSession, workCount: NativeSessionWorkCount, copiesNow: Bool
     ) {
-      unchangedLiveSession = session
+      source = .liveSession(session)
       self.workCount = workCount
-      if copiesNow { _ = makeCopy() }
+      if copiesNow { _ = copiedSession() }
     }
 
-    /// The frame re-resolved against `measuredComponents` at its own instant, or nil when the
-    /// session changed before the view asked and after it waived the copy. The view refines on the
-    /// main actor only, so the copy is never resolved concurrently.
+    /// The frame re-resolved against `measuredComponents` at its own instant. The view refines on
+    /// the main actor only, so the copy is never resolved concurrently.
     func refinedSnapshot(
       timeSeconds: TimeInterval, wallClock: NativeSwiftWallClock?,
       measuredComponents: [Int: NativeSwiftMeasuredSize]
-    ) throws -> NativeSwiftDocumentSnapshot? {
-      guard let session = locked({ copy ?? makeCopy() }) else { return nil }
+    ) throws -> NativeSwiftDocumentSnapshot {
+      let session = locked { copiedSession() }
       workCount.recordResolve()
       return try session.snapshot(
         timeSeconds: timeSeconds, wallClock: wallClock, measuredComponents: measuredComponents)
     }
 
-    /// The view laid the frame out without refining it: the engine changes the session without
-    /// copying it first. A later refinement still gets a copy while the session is unchanged.
-    func waive() { locked { isWaived = true } }
+    /// The engine is about to change the live session: the copy is made now if it was not yet.
+    func liveSessionWillChange() { locked { _ = copiedSession() } }
 
-    /// The engine is about to change the live session: the copy is made now unless it was waived.
-    func liveSessionWillChange() {
-      locked {
-        if copy == nil, !isWaived { _ = makeCopy() }
-        unchangedLiveSession = nil
+    /// This frame's copy, made from the live session the first time. Called with the lock held.
+    private func copiedSession() -> NativeSwiftDocumentSession {
+      switch source {
+      case .copy(let session):
+        return session
+      case .liveSession(let liveSession):
+        let made = liveSession.detachedCopy()
+        workCount.recordCopy()
+        source = .copy(made)
+        return made
       }
-    }
-
-    /// A copy of the unchanged live session, kept; nil once it changed. Called with the lock held.
-    private func makeCopy() -> NativeSwiftDocumentSession? {
-      guard let unchangedLiveSession else { return nil }
-      let made = unchangedLiveSession.detachedCopy()
-      workCount.recordCopy()
-      copy = made
-      return made
     }
 
     private func locked<Result>(_ body: () -> Result) -> Result {

@@ -1625,8 +1625,7 @@
         let supersededByQueuedInput = presentation.queuesInputThatInstallsAFrame
         guard let frame = update.frame, !supersededByQueuedInput || Self.isNamedWrite(input) else {
           // No frame (a scroll layout the screen already shows), or a queued input will install
-          // its own: deliver the events without building or copying for this frame.
-          update.frame?.sessionCopy?.waive()
+          // its own: deliver the events without building this frame.
           var budget = NativeFrameBudget()
           try validateEvents(update.events, budget: &budget)
           dispatch(update.events, generation: generation)
@@ -1642,9 +1641,7 @@
         try validate(model)
         guard generation == self.generation else { return outcome }
         // Checked again: `validate` calls the host's diagnostics handler, which may queue input.
-        if presentation.queuesInputThatInstallsAFrame {
-          frame.sessionCopy?.waive()
-        } else {
+        if !presentation.queuesInputThatInstallsAFrame {
           try install(model, for: presentation)
         }
         dispatch(update.events, generation: generation)

@@ -77,7 +77,6 @@
     func refined(measuredComponents: [Int: NativeSwiftMeasuredSize]) -> NativeDocument? {
       guard let sessionCopy, !measuredComponents.isEmpty else { return nil }
       guard
-        // Nil also when the session moved on before the view asked for its copy.
         let snapshot = try? sessionCopy.refinedSnapshot(
           timeSeconds: timeSeconds, wallClock: wallClock, measuredComponents: measuredComponents),
         var document = try? NativeDocument(
@@ -894,12 +893,10 @@
         scrollLayoutHandOver.offer(measured, isShown: appliedMeasurementsAreShown)
         return
       }
-      // A frame laid out to the extents its session held is settled as it is: no refinement, and
-      // no copy of the session for one.
+      // A frame laid out to the extents its session held is settled as it is: no refinement.
       guard !document.isResolved(from: measured) else {
         appliedMeasurements = measured
         appliedMeasurementsAreShown = true
-        document.sessionCopy?.waive()
         scrollLayoutHandOver.offer(measured, isShown: true)
         return
       }
