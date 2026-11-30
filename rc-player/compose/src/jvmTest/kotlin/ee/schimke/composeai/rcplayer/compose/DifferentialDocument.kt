@@ -328,7 +328,9 @@ internal object DifferentialDocument {
   private val VERSION = RcVersion(1, 1, 0)
   private const val DOCUMENT_SIDE = 100
 
-  /** AndroidX `BoxLayout.START`, and no animation id. */
+  /** `androidx.compose.remote.core.operations.layout.managers.BoxLayout.START`. */
   private const val START = 1
+
+  /** The animation id of a layout that is not animated. */
   private const val NO_ANIMATION = -1
 }

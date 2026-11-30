@@ -16,11 +16,11 @@ struct DifferentialStepContext {
   let targetRefusals: DifferentialRefusalState
   let fixture: DifferentialFixture
 
-  /// The seed, the steps up to this one, both answers and the variables that newly differ.
-  func report(seed: Int, stepsSoFar: ArraySlice<DifferentialStep>) -> String {
+  /// The sequence number, the steps up to this one, both answers and the variables that newly differ.
+  func report(sequenceNumber: Int, stepsSoFar: ArraySlice<DifferentialStep>) -> String {
     let steps = stepsSoFar.enumerated().map { "  \($0.offset): \($0.element.op)" }
     return """
-      seed \(seed), step \(stepsSoFar.count - 1): \(step.op)
+      sequence \(sequenceNumber), step \(stepsSoFar.count - 1): \(step.op)
       steps up to it:
       \(steps.joined(separator: "\n"))
       answer: Kotlin \(spelled(step.kotlinAccepted)), Swift \(spelled(swiftAccepted))

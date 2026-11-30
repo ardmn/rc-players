@@ -30,10 +30,7 @@ import java.util.Random
  * those that reach something no earlier sequence reached are kept ([keepNewCoverage]).
  */
 internal object DifferentialGenerator {
-  /**
-   * A size budget, not a saturation point: the kept set still grows past it (536 of 1,000), so 500
-   * keeps the fixture near 200 KB.
-   */
+  /** A fixture size budget, not a saturation point: more candidates still add coverage. */
   const val CANDIDATE_SEQUENCES = 500
   const val FIRST_SEED = 1L
 
@@ -58,6 +55,8 @@ internal object DifferentialGenerator {
 
   /** One string write in this many is past the string limit: rare, so most string writes land. */
   private const val PAST_LIMIT_ODDS = 40
+
+  private val STRINGS_WITHIN_LIMIT = DifferentialStrings.ALL - DifferentialStrings.PAST_LIMIT
 
   /**
    * Ordinary values: floats are eighths (exact in binary). The ranges are small enough that an
@@ -227,12 +226,10 @@ internal object DifferentialGenerator {
   private fun Random.ordinaryInteger(): Int =
     nextIntFrom(-ORDINARY_INTEGER_RANGE, until = ORDINARY_INTEGER_RANGE)
 
-  /** Any string but the one past the limit, which comes one time in [PAST_LIMIT_ODDS]. */
-  private fun randomString(random: Random): String {
-    val strings = DifferentialStrings.ALL
-    return if (random.nextInt(PAST_LIMIT_ODDS) == 0) strings.last()
-    else strings[random.nextInt(strings.lastIndex)]
-  }
+  /** A string within the limit, or one time in [PAST_LIMIT_ODDS] the one past it. */
+  private fun randomString(random: Random): String =
+    if (random.nextInt(PAST_LIMIT_ODDS) == 0) DifferentialStrings.PAST_LIMIT
+    else STRINGS_WITHIN_LIMIT.pick(random)
 
   /** An edge value half the time, otherwise an ordinary one. */
   private fun <T> Random.edgeOr(edges: List<T>, ordinary: Random.() -> T): T =

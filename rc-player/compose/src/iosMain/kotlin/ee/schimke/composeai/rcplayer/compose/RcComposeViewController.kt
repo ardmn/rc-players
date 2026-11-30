@@ -11,7 +11,6 @@ import ee.schimke.composeai.rcplayer.protocol.RcOperationProfiles
 import ee.schimke.composeai.rcplayer.runtime.RcDocumentCapabilities
 import ee.schimke.composeai.rcplayer.runtime.RcNamedValue
 import ee.schimke.composeai.rcplayer.runtime.RcPlayerEvent
-import ee.schimke.composeai.rcplayer.runtime.fitsWireType
 import platform.Foundation.NSBundle
 import platform.Foundation.NSLog
 import platform.Foundation.NSNumber
@@ -96,7 +95,7 @@ public class RcComposePlayerController {
    * does not declare [name]; clearing a name with no value set changes nothing.
    */
   public fun clear(name: String): Boolean {
-    val declaredName = declaredName(name) ?: return false
+    val declaredName = types.declaredHostName(name) ?: return false
     values.remove(declaredName)
     return true
   }
@@ -111,8 +110,8 @@ public class RcComposePlayerController {
   internal fun attach(capabilities: RcDocumentCapabilities) {
     types = capabilities.namedValues
     for ((key, value) in values.toMap()) {
-      val resolved = declaredName(key)
-      if (resolved == null || !value.fitsWireType(types[resolved])) {
+      val resolved = types.acceptedHostName(key, value)
+      if (resolved == null) {
         values.remove(key)
       } else if (resolved != key) {
         values.remove(key)
@@ -122,25 +121,9 @@ public class RcComposePlayerController {
   }
 
   private fun set(name: String, value: RcNamedValue): Boolean {
-    val declaredName = declaredName(name) ?: return false
-    if (!value.fitsWireType(types[declaredName])) return false
+    val declaredName = types.acceptedHostName(name, value) ?: return false
     values[declaredName] = value
     return true
-  }
-
-  /**
-   * The declared name [name] addresses, resolved as `RcPlayerState` resolves a host name: a name
-   * with a namespace as written, otherwise the same name in `USER:` when the document declares it
-   * there, otherwise the bare name. Null when the document declares none of them.
-   */
-  private fun declaredName(name: String): String? {
-    val resolved =
-      when {
-        ':' in name -> name
-        "USER:$name" in types -> "USER:$name"
-        else -> name
-      }
-    return resolved.takeIf { it in types }
   }
 }
 

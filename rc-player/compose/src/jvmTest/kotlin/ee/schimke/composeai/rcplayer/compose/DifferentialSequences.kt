@@ -84,8 +84,8 @@ internal sealed class DifferentialOp(val kind: DifferentialStepKind) {
   data object Frame : DifferentialOp(DifferentialStepKind.FRAME)
 }
 
-/** A sequence's ops, and the seed it is reported by: negative for a directed case. */
-internal class DifferentialOpSequence(val seed: Long, val ops: List<DifferentialOp>)
+/** A sequence's ops and its number: the seed of a seeded one, negative for a directed case. */
+internal class DifferentialOpSequence(val sequenceNumber: Long, val ops: List<DifferentialOp>)
 
 /** Any integer but the view a fraction leaves on `count`. */
 private const val COUNT_OTHER_THAN_FRACTION_VIEW = 7
@@ -180,7 +180,7 @@ internal val DIRECTED_SEQUENCES: List<DifferentialOpSequence> =
         SetString(TITLE, READY),
       ),
     )
-    .mapIndexed { index, ops -> DifferentialOpSequence(seed = -(index + 1L), ops) }
+    .mapIndexed { index, ops -> DifferentialOpSequence(sequenceNumber = -(index + 1L), ops) }
 
 /**
  * The names a host writes: declared ones (some also under `USER:`) and ones no variable answers to.

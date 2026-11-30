@@ -156,7 +156,7 @@ struct DifferentialStep: Decodable {
 
 struct DifferentialSequence: Decodable {
   /// Negative for a directed case, positive for a seeded one.
-  let seed: Int
+  let sequenceNumber: Int
   let steps: [DifferentialStep]
 }
 
@@ -208,7 +208,7 @@ struct DifferentialFixture: Decodable {
   }
 
   /// The layout this suite reads; the Kotlin side's `DifferentialFixtureWriter.FORMAT_VERSION`.
-  static let formatVersion = 4
+  static let formatVersion = 5
   /// From `Tests/`; the Kotlin test's `FIXTURE_PATH`.
   static let path = "RcComposePlayerSwiftUITests/Fixtures/named-value-differential.json"
 
@@ -285,13 +285,13 @@ struct DifferentialFixture: Decodable {
   private func validate(_ sequence: DifferentialSequence) throws {
     for step in sequence.steps {
       if let change = step.changes.first(where: { !variables.indices.contains($0.variableIndex) }) {
-        throw Malformed(reason: "seed \(sequence.seed) changes variable \(change.variableIndex)")
+        throw Malformed(reason: "sequence \(sequence.sequenceNumber) changes variable \(change.variableIndex)")
       }
       switch step.op {
       case .setString(_, let index) where !strings.indices.contains(index):
-        throw Malformed(reason: "seed \(sequence.seed) writes string \(index)")
+        throw Malformed(reason: "sequence \(sequence.sequenceNumber) writes string \(index)")
       case .click(let component) where clicks[component] == nil:
-        throw Malformed(reason: "seed \(sequence.seed) clicks unknown component \(component)")
+        throw Malformed(reason: "sequence \(sequence.sequenceNumber) clicks unknown component \(component)")
       default:
         break
       }

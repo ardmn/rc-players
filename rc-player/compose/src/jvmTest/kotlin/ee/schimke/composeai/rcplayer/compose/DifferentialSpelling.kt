@@ -9,21 +9,21 @@ internal object DifferentialSpelling {
   private const val HEX_RADIX = 16
 
   /** Its bits in hex, `nan` for any NaN. */
-  fun float(value: Float?): String =
+  fun float(observed: Float?): String =
     when {
-      value == null -> NONE
-      value.isNaN() -> NAN
-      else -> value.toRawBits().toUInt().toString(HEX_RADIX)
+      observed == null -> NONE
+      observed.isNaN() -> NAN
+      else -> observed.toRawBits().toUInt().toString(HEX_RADIX)
     }
 
-  fun integer(value: Int?, floatView: Float?): String = "${value ?: NONE}/${float(floatView)}"
+  fun integer(observed: Int?, floatView: Float?): String = "${observed ?: NONE}/${float(floatView)}"
 
   /** Its index into [DifferentialStrings.ALL]. */
-  fun text(value: String?): String {
-    if (value == null) return NONE
+  fun text(observed: String?): String {
+    if (observed == null) return NONE
 
-    val index = DifferentialStrings.ALL.indexOf(value)
-    return if (index >= 0) "$STRING_INDEX_PREFIX$index" else "$UNKNOWN_STRING_PREFIX$value"
+    val index = DifferentialStrings.ALL.indexOf(observed)
+    return if (index >= 0) "$STRING_INDEX_PREFIX$index" else "$UNKNOWN_STRING_PREFIX$observed"
   }
 
   /** Unsigned hex. */

@@ -19,7 +19,7 @@ internal class DifferentialStep(
 )
 
 /** One sequence's steps, as the fixture records them. */
-internal class DifferentialSequence(val seed: Long, val steps: List<DifferentialStep>)
+internal class DifferentialSequence(val sequenceNumber: Long, val steps: List<DifferentialStep>)
 
 /**
  * What a click action writes, as the fixture spells it; the Swift suite's `DifferentialClickKind`
@@ -62,7 +62,7 @@ internal class DifferentialClickWrite(val kind: DifferentialClickKind, val targe
  */
 internal object DifferentialFixtureWriter {
   /** The fixture's layout; the Swift suite's `DifferentialFixture.formatVersion` must match. */
-  const val FORMAT_VERSION = 4
+  const val FORMAT_VERSION = 5
 
   /** The fixture's field names; the Swift suite's `DifferentialFixture.CodingKeys`. */
   private object Key {
@@ -74,7 +74,7 @@ internal object DifferentialFixtureWriter {
     const val STRINGS = "strings"
     const val INITIAL = "initial"
     const val SEQUENCES = "sequences"
-    const val SEED = "seed"
+    const val SEQUENCE_NUMBER = "sequenceNumber"
     const val STEPS = "steps"
   }
 
@@ -83,15 +83,15 @@ internal object DifferentialFixtureWriter {
     appendLine("{")
     appendField(Key.FORMAT, "$FORMAT_VERSION")
     appendField(Key.STRING_LIMIT_BYTES, "${DifferentialStrings.STRING_LIMIT_BYTES}")
-    appendField(Key.DOCUMENT, json(Base64.getEncoder().encodeToString(document)))
+    appendField(Key.DOCUMENT, jsonString(Base64.getEncoder().encodeToString(document)))
     appendField(Key.VARIABLES, jsonList(DifferentialDocument.VARIABLES) { variableJson(it) })
     appendField(Key.CLICKS, jsonList(DifferentialDocument.CLICKS.keys) { clickJson(it) })
-    appendField(Key.STRINGS, jsonList(DifferentialStrings.ALL) { json(it) })
+    appendField(Key.STRINGS, jsonList(DifferentialStrings.ALL) { jsonString(it) })
     appendField(
       Key.INITIAL,
-      jsonList(DifferentialKotlinPlayer(document).observedValues()) { json(it) },
+      jsonList(DifferentialKotlinPlayer(document).observedValues()) { jsonString(it) },
     )
-    appendLine("  ${json(Key.SEQUENCES)}: [")
+    appendLine("  ${jsonString(Key.SEQUENCES)}: [")
     appendLine(sequences.map { replay(document, it) }.joinToString(",\n") { sequenceJson(it) })
     appendLine("  ]")
     appendLine("}")
@@ -108,7 +108,7 @@ internal object DifferentialFixtureWriter {
         val (accepted, after) = answers[index]
         DifferentialStep(sequence.ops[index], accepted, changes(valuesBeforeEachStep[index], after))
       }
-    return DifferentialSequence(sequence.seed, steps)
+    return DifferentialSequence(sequence.sequenceNumber, steps)
   }
 
   private fun changes(before: List<String>, after: List<String>): List<DifferentialVariableChange> =
@@ -117,17 +117,17 @@ internal object DifferentialFixtureWriter {
       .map { DifferentialVariableChange(it, after[it]) }
 
   private fun StringBuilder.appendField(key: String, value: String) {
-    appendLine("  ${json(key)}: $value,")
+    appendLine("  ${jsonString(key)}: $value,")
   }
 
   private fun sequenceJson(sequence: DifferentialSequence): String {
     val steps = sequence.steps.joinToString(",\n") { "      ${stepJson(it)}" }
-    return "    {${json(Key.SEED)}: ${sequence.seed}, ${json(Key.STEPS)}: [\n$steps\n    ]}"
+    return "    {${jsonString(Key.SEQUENCE_NUMBER)}: ${sequence.sequenceNumber}, ${jsonString(Key.STEPS)}: [\n$steps\n    ]}"
   }
 
   /** `[op, accepted or null, [[variable index, new value], ...]]`. */
   private fun stepJson(step: DifferentialStep): String {
-    val changes = jsonList(step.changes) { "[${it.variableIndex}, ${json(it.newValue)}]" }
+    val changes = jsonList(step.changes) { "[${it.variableIndex}, ${jsonString(it.newValue)}]" }
     return "[${opJson(step.op)}, ${step.kotlinAccepted ?: "null"}, $changes]"
   }
 
@@ -135,36 +135,37 @@ internal object DifferentialFixtureWriter {
   private fun opJson(op: DifferentialOp): String {
     val arguments =
       when (op) {
-        is DifferentialOp.SetFloat -> listOf(json(op.name), "${op.hostValue.toRawBits().toUInt()}")
-        is DifferentialOp.SetInteger -> listOf(json(op.name), "${op.hostValue}")
-        is DifferentialOp.SetBoolean -> listOf(json(op.name), "${op.hostValue}")
+        is DifferentialOp.SetFloat ->
+          listOf(jsonString(op.name), "${op.hostValue.toRawBits().toUInt()}")
+        is DifferentialOp.SetInteger -> listOf(jsonString(op.name), "${op.hostValue}")
+        is DifferentialOp.SetBoolean -> listOf(jsonString(op.name), "${op.hostValue}")
         is DifferentialOp.SetString ->
-          listOf(json(op.name), "${DifferentialStrings.indexOf(op.hostValue)}")
-        is DifferentialOp.SetColor -> listOf(json(op.name), "${op.hostValue.toUInt()}")
+          listOf(jsonString(op.name), "${DifferentialStrings.indexOf(op.hostValue)}")
+        is DifferentialOp.SetColor -> listOf(jsonString(op.name), "${op.hostValue.toUInt()}")
         is DifferentialOp.Click -> listOf("${op.component}")
         DifferentialOp.Reopen,
         DifferentialOp.Frame -> emptyList()
       }
-    return jsonList(listOf(json(op.kind.letter)) + arguments) { it }
+    return jsonList(listOf(jsonString(op.kind.letter)) + arguments) { it }
   }
 
   /** `[name, id, wireType]`. */
   private fun variableJson(variable: DifferentialVariable): String =
-    "[${json(variable.name)}, ${variable.variableId}, ${variable.wireType}]"
+    "[${jsonString(variable.name)}, ${variable.variableId}, ${variable.wireType}]"
 
   /** `[component, kind, target variable index]`. */
   private fun clickJson(component: Int): String {
     val kind = DifferentialClickWrite.of(DifferentialDocument.CLICKS.getValue(component)).kind
-    return "[$component, ${json(kind.label)}, ${DifferentialDocument.variableIndexWrittenBy(component)}]"
+    return "[$component, ${jsonString(kind.label)}, ${DifferentialDocument.variableIndexWrittenBy(component)}]"
   }
 
   private fun <T> jsonList(items: Iterable<T>, element: (T) -> String): String =
     items.joinToString(", ", "[", "]", transform = element)
 
   /** A JSON string, ASCII only, so any decoder reads the same text. */
-  private fun json(value: String): String = buildString {
+  private fun jsonString(text: String): String = buildString {
     append('"')
-    for (char in value) {
+    for (char in text) {
       when (char) {
         '"' -> append("\\\"")
         '\\' -> append("\\\\")

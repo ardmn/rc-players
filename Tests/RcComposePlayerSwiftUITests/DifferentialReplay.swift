@@ -34,7 +34,7 @@ enum DifferentialReplay {
       kotlinValues: fixture.initial, swiftValues: try player.observedValues())
     var divergences: [Divergence] = []
     if !current.differing.isEmpty {
-      let report = "seed \(sequence.seed): the opened document already differs\n"
+      let report = "sequence \(sequence.sequenceNumber): the opened document already differs\n"
       divergences.append(Divergence(report: report + current.describe(fixture), rule: nil))
     }
     var refusals = DifferentialRefusalTracker()
@@ -55,7 +55,7 @@ enum DifferentialReplay {
           targetRefusals: refusals.state(of: target), fixture: fixture)
         divergences.append(
           Divergence(
-            report: context.report(seed: sequence.seed, stepsSoFar: sequence.steps[...index]),
+            report: context.report(sequenceNumber: sequence.sequenceNumber, stepsSoFar: sequence.steps[...index]),
             rule: DifferentialRule.allCases.first { $0.explains(context) }))
       }
       refusals.record(
@@ -65,7 +65,7 @@ enum DifferentialReplay {
     return divergences
   }
 
-  /// The native controller's answer to the step, with the seed and step on a replay failure.
+  /// The native controller's answer to the step, with the sequence number and step on a replay failure.
   private static func apply(
     _ step: DifferentialStep, at index: Int, of sequence: DifferentialSequence,
     to player: NativeDifferentialPlayer
@@ -74,7 +74,7 @@ enum DifferentialReplay {
       return try player.apply(step.op)
     } catch let failure as NativeDifferentialPlayer.ReplayFailure {
       throw NativeDifferentialPlayer.ReplayFailure(
-        reason: "seed \(sequence.seed), step \(index): \(failure.reason)")
+        reason: "sequence \(sequence.sequenceNumber), step \(index): \(failure.reason)")
     }
   }
 

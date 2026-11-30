@@ -3,6 +3,7 @@ package ee.schimke.composeai.rcplayer.compose
 import ee.schimke.composeai.rcplayer.protocol.RcDocumentCodec
 import ee.schimke.composeai.rcplayer.protocol.RcNamedVariable
 import ee.schimke.composeai.rcplayer.runtime.RcClickActionBlock
+import ee.schimke.composeai.rcplayer.runtime.RcDocumentCapabilities
 import ee.schimke.composeai.rcplayer.runtime.RcDocumentLinker
 import ee.schimke.composeai.rcplayer.runtime.RcLayoutNode
 import ee.schimke.composeai.rcplayer.runtime.RcLayoutTree
@@ -10,18 +11,18 @@ import ee.schimke.composeai.rcplayer.runtime.RcNamedValue
 import ee.schimke.composeai.rcplayer.runtime.RcPlayerState
 import ee.schimke.composeai.rcplayer.runtime.RcTimeSnapshot
 import ee.schimke.composeai.rcplayer.runtime.RcTimeSource
-import ee.schimke.composeai.rcplayer.runtime.fitsWireType
 import java.time.Instant
 import java.time.ZoneOffset
 
 /**
- * The Kotlin player as the host drives it: `RcComposePlayerController.set`'s rule (iosMain, so
- * restated in [set]), then the player's own [applyHostValueChanges]. A reopen (the native scene
- * coming back) is a no-op: the Kotlin player keeps its state then.
+ * The Kotlin player as the host drives it: the Apple controller's rule ([acceptedHostName]), then
+ * the player's own [applyHostValueChanges]. A reopen (the native scene coming back) is a no-op: the
+ * Kotlin player keeps its state then.
  */
 internal class DifferentialKotlinPlayer(documentBytes: ByteArray) {
   private val document = RcDocumentCodec.decode(documentBytes)
   private val state = RcPlayerState(document, timeSource = DifferentialClock)
+  private val declaredTypes = RcDocumentCapabilities.of(document).namedValues
   private val clickActionsByComponent: Map<Int, List<RcClickActionBlock>> = buildMap {
     fun visit(node: RcLayoutNode) {
       if (node.modifiers.clicks.isNotEmpty()) put(node.componentId, node.modifiers.clicks)
@@ -80,16 +81,15 @@ internal class DifferentialKotlinPlayer(documentBytes: ByteArray) {
       }
     }
 
-  /** Accepted when the resolved name is declared and the value fits its type. */
+  /** Stores an accepted write as the controller does, then lets the player apply the change. */
   private fun set(name: String, value: RcNamedValue): Boolean {
-    val variable = state.namedVariable(name)
-    val accepted = variable != null && value.fitsWireType(variable.type)
-    if (accepted) {
-      controllerValues[variable.name] = value
+    val declaredName = declaredTypes.acceptedHostName(name, value)
+    if (declaredName != null) {
+      controllerValues[declaredName] = value
       state.applyHostValueChanges(appliedValues, controllerValues)
       appliedValues = controllerValues.toMap()
     }
-    return accepted
+    return declaredName != null
   }
 
   private companion object {
