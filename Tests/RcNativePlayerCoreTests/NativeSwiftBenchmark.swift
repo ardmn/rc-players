@@ -65,7 +65,8 @@ import Testing
     let medianFrameMilliseconds: Double
   }
 
-  /// A decade apart, so a cost that grows faster than n shows; 5000 keeps the run near 0.25 s.
+  /// 100 to 5000, a factor of 50, so a cost that grows faster than n shows; 5000 keeps the run
+  /// near 0.25 s.
   private static let resolutionCostSizes = [100, 1000, 5000]
   /// Frames each resolution-cost session renders before timing: the first frames fill the
   /// session's value tables and per-document caches.

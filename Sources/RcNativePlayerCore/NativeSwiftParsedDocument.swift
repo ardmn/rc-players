@@ -49,7 +49,13 @@ enum ParsedResolutionStep {
   /// Whether a float expression reads an id that it or a later step writes last.
   /// O(steps + float expression words), once per decode.
   static func floatExpressionsReadForward(_ steps: [ParsedResolutionStep]) -> Bool {
+    // Most documents have no float expression: skip building the writer table for them.
+    let hasFloatExpression = steps.contains {
+      if case .floatExpression = $0 { true } else { false }
+    }
+    guard hasFloatExpression else { return false }
     var lastWriterIndex: [Int: Int] = [:]
+    lastWriterIndex.reserveCapacity(steps.count)
     for (index, step) in steps.enumerated() {
       step.forEachNumericOutputID { lastWriterIndex[$0] = index }
     }

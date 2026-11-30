@@ -84,6 +84,7 @@ import Testing
 
   /// float 80 = [81]; int 81 = [TIME_IN_HR]. One Kotlin pass in wire order: 80 reads 81 before
   /// 81 has read the clock, so 80 is 0 on the first pass and the hour on the next.
+  /// Expected: `RcSystemVariableTest.anIntegerExpressionOverTheClockReadsItTruncated`.
   @Test func aFloatBeforeAnIntegerOverTheClockSeesItOnTheNextPass() throws {
     let document = Writer()
     document.header(width: 100, height: 100)
@@ -197,6 +198,7 @@ import Testing
 
   /// int 60 = [TIME_IN_SEC]; animated float 51 = [60] over 1 s. Kotlin: target = seconds into the
   /// hour from the first frame, never animating (first target sets the initial value too).
+  /// Expected: `RcSystemVariableTest.anIntegerExpressionOverTheClockReadsItTruncated`.
   @Test func animatedFloatOverAClockIntegerShowsTheClock() throws {
     let document = Writer()
     document.header(width: 100, height: 100)
@@ -238,6 +240,7 @@ import Testing
 
   /// Click: ValueIntegerChange(60 := 9) where 60 is an integer expression ([52] + 0). Kotlin
   /// `overrideInteger` adds 60 to `overriddenIntegers`, and `applyIntegerExpression` skips it.
+  /// Expected: `RcPlayerStateTest.anActionWriteSurvivesTheDeclarationsThatReplayEveryFrame`.
   @Test func actionIntegerWriteOntoAnIntegerExpressionSticks() throws {
     let document = Writer()
     document.header(width: 100, height: 100)
@@ -374,6 +377,7 @@ import Testing
 
   /// DATA_FLOAT 80 = 1, an 8x4 bitmap, then ATTRIBUTE_IMAGE writing its width into 80. Kotlin
   /// `applyImageAttribute` -> `setFloat(80, 8)` every pass.
+  /// Expected: `RcPlayerStateTest.imageAttributesUseAuthoritativeDeclaredDimensions`.
   @Test func imageAttributeAfterAFloatConstantAtOneId() throws {
     let document = Writer()
     document.header(width: 100, height: 100)
@@ -395,6 +399,7 @@ import Testing
 
   /// Data-map float lookup (2.75) read by float expression 75 = [73] * 2. Kotlin `storeFloat`:
   /// 75 = 5.5; an integer expression over 73 reads 2 on the first resolution.
+  /// Expected: `RcPlayerStateTest.evaluatesAndroidXCollectionLookupsIntoTypedStores`.
   @Test func dataMapFloatOutputKeepsItsFloatForExpressions() throws {
     let document = Writer()
     document.header(width: 100, height: 100)
@@ -424,6 +429,7 @@ import Testing
 
   /// int 60 = DENSITY, int 61 = [60]; click: ValueIntegerChange(71 := 5), then
   /// ValueIntegerExpressionChange(70 := expr 61). Kotlin: 70 = 3 at density 3.
+  /// Expected: `RcSystemVariableTest.anIntegerExpressionOverTheClockReadsItTruncated`.
   @Test func aLaterActionReadsADensityIntegerAfterAnEarlierAction() throws {
     let document = Writer()
     document.header(width: 100, height: 100)

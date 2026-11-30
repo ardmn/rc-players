@@ -40,7 +40,8 @@ import Testing
       }
     }
 
-    let leftEdges = try NativeSwiftDocumentSession.open(data: documentBytes).snapshot().drawnLeftEdges
+    let leftEdges = try NativeSwiftDocumentSession.open(data: documentBytes).snapshot()
+      .drawnLeftEdges
     let expected = (0..<passes).map { Float($0) * firstFactor * secondFactor }
     withKnownIssue("an expression outside a loop is not evaluated again for each pass") {
       #expect(leftEdges == expected, "Kotlin \(expected); Swift \(leftEdges)")

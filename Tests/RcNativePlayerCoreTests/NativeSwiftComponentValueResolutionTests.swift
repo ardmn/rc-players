@@ -25,7 +25,8 @@ import Testing
   /// a host write to a component value's id is replaced by the measured width.
   @Test func aComponentValueReplacesAHostWriteToItsID() throws {
     let (widthName, boxSide, hostWrite): (String, Float, Float) = ("compWidth", 100, 999)
-    let documentBytes = ResolutionTestDocument.data(side: ResolutionTestDocument.largeSide) { document in
+    let documentBytes = ResolutionTestDocument.data(side: ResolutionTestDocument.largeSide) {
+      document in
       document.componentWidth(of: Self.measuredBoxID, into: Self.boxWidthID)
       document.namedVariable(
         id: Self.boxWidthID, type: NativeSwiftNamedVariableType.float, name: widthName)
@@ -51,7 +52,8 @@ import Testing
     let doubledID = 91
     let anyHeight: Float = 10
     let measuredWidthPerFrame: [(time: Double, width: Float)] = [(0, 40), (1, 40), (2, 60)]
-    let documentBytes = ResolutionTestDocument.data(side: ResolutionTestDocument.largeSide) { document in
+    let documentBytes = ResolutionTestDocument.data(side: ResolutionTestDocument.largeSide) {
+      document in
       document.componentWidth(of: Self.measuredBoxID, into: Self.boxWidthID)
       document.floatExpression(doubledID, [.variable(Self.boxWidthID), .literal(2), .multiply])
       document.root { root in
@@ -74,7 +76,8 @@ import Testing
   @Test func aTextOverAMeasuredWidthDrawsTheMeasurementInItsFrame() throws {
     let formattedID = 91
     let (measuredWidth, anyHeight): (Float, Float) = (40, 10)
-    let documentBytes = ResolutionTestDocument.data(side: ResolutionTestDocument.largeSide) { document in
+    let documentBytes = ResolutionTestDocument.data(side: ResolutionTestDocument.largeSide) {
+      document in
       document.componentWidth(of: Self.measuredBoxID, into: Self.boxWidthID)
       document.textFromFloat(
         formattedID, .variable(Self.boxWidthID), digits: textDigits(before: 2, after: 0), flags: 0)
@@ -101,7 +104,6 @@ import Testing
     let (rootID, outerContentID, rowID, rowContentID) = (-2, -3, -4, -5)
     let (readingCanvasID, readingContentID, laterCanvasID) = (-6, -7, -8)
     let laterWidthID = 42
-    let noAnimation = 0
     return ResolutionTestDocument.data(width: rowWidth, height: rowHeight) { document in
       document.root(componentID: rootID) { root in
         root.content(componentID: outerContentID) { content in
@@ -109,13 +111,13 @@ import Testing
             row.width(.literal(Float(rowWidth)))
             row.height(.literal(Float(rowHeight)))
             row.content(componentID: rowContentID) { rowContent in
-              rowContent.canvas(componentID: readingCanvasID, animationID: noAnimation) { canvas in
+              rowContent.canvas(componentID: readingCanvasID) { canvas in
                 canvas.content(componentID: readingContentID) { reading in
                   reading.componentWidth(of: laterCanvasID, into: laterWidthID)
                   reading.drawRect(widthFrom: laterWidthID)
                 }
               }
-              rowContent.canvas(componentID: laterCanvasID, animationID: noAnimation, width)
+              rowContent.canvas(componentID: laterCanvasID, width)
             }
           }
         }
@@ -173,24 +175,17 @@ import Testing
     let (secondBranchWidth, secondBranchHeight): (Float, Float) = (200, 150)
     /// Any wall clock: its weekday is at least 1, past the first branch.
     let anyEpochMillis: Int64 = 1_780_000_000_000
-    let noAnimation = 0
     let documentBytes = ResolutionTestDocument.data(width: documentWidth, height: documentHeight) {
       document in
       document.root(componentID: rootID) { root in
         root.stateLayout(componentID: stateID, indexID: NativeSwiftSystemVariables.weekDay) {
           state in
           state.height(.literal(stateHeight), type: Dimension.exactDp)
-          state.box(
-            componentID: firstBranchID, animationID: noAnimation,
-            vertical: NativeSwiftPositioning.top
-          ) { branch in
+          state.box(componentID: firstBranchID) { branch in
             branch.width(.literal(firstBranchWidth), type: Dimension.exactDp)
             branch.height(.literal(firstBranchHeight), type: Dimension.exactDp)
           }
-          state.box(
-            componentID: secondBranchID, animationID: noAnimation,
-            vertical: NativeSwiftPositioning.top
-          ) { branch in
+          state.box(componentID: secondBranchID) { branch in
             branch.width(.literal(secondBranchWidth), type: Dimension.exactDp)
             branch.height(.literal(secondBranchHeight), type: Dimension.exactDp)
           }
@@ -210,18 +205,19 @@ import Testing
 extension Writer {
   /// A row with no layout animation at the top start, no spacing between its children.
   fileprivate func row(componentID: Int, _ body: (Writer) -> Void) {
-    let (noAnimation, spacing): (Int, Float) = (0, 0)
+    let spacing: Float = 0
     container(body) {
-      $0.u8(NativeSwiftWireOpcode.layoutRow).int(componentID).int(noAnimation)
+      $0.u8(NativeSwiftWireOpcode.layoutRow).int(componentID)
+        .int(ResolutionTestDocument.noLayoutAnimation)
         .int(NativeSwiftPositioning.start).int(NativeSwiftPositioning.top).float(spacing)
     }
   }
 
   /// A state layout at the top start showing the child that `[indexID]` names.
   fileprivate func stateLayout(componentID: Int, indexID: Int, _ body: (Writer) -> Void) {
-    let noAnimation = 0
     container(body) {
-      $0.u8(NativeSwiftWireOpcode.layoutState).int(componentID).int(noAnimation)
+      $0.u8(NativeSwiftWireOpcode.layoutState).int(componentID)
+        .int(ResolutionTestDocument.noLayoutAnimation)
         .int(NativeSwiftPositioning.start).int(NativeSwiftPositioning.top).int(indexID)
     }
   }

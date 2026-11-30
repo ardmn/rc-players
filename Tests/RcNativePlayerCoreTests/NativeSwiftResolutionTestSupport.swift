@@ -12,6 +12,8 @@ enum ResolutionTestDocument {
   static let largeSide = 400
   /// The root layout's component id.
   static let rootComponentID = 1
+  /// A layout's animation id that no `AnimationSpec` declares, so the layout does not animate.
+  static let noLayoutAnimation = -1
   /// The box `Writer.clickableBox` writes when a test names no other.
   static let clickBoxID = 3
 
@@ -103,7 +105,10 @@ enum IntegerWord {
 }
 
 /// `TextFromFloat`'s digits word: digits before the point in the high half, after it in the low.
-func textDigits(before: Int, after: Int) -> Int { (before << 16) | after }
+func textDigits(before: Int, after: Int) -> Int {
+  let halfWordBits = 16
+  return (before << halfWordBits) | after
+}
 
 /// Kotlin's `RcTextFromFloat(4, [2], 255, 0, 517)` digits and flags: 50 is written as "50".
 enum PlainTextDigits {
@@ -166,14 +171,12 @@ extension Writer {
     container(body) { $0.u8(NativeSwiftWireOpcode.layoutContent).int(componentID) }
   }
 
-  /// A box with no layout animation, at `horizontal` and `vertical` (`NativeSwiftPositioning`).
-  func box(
-    componentID: Int, animationID: Int = -1, horizontal: Int = NativeSwiftPositioning.start,
-    vertical: Int = NativeSwiftPositioning.start, _ body: (Writer) -> Void = { _ in }
-  ) {
+  /// A box with no layout animation at the top start.
+  func box(componentID: Int, _ body: (Writer) -> Void = { _ in }) {
     container(body) {
-      $0.u8(NativeSwiftWireOpcode.layoutBox).int(componentID).int(animationID).int(horizontal)
-        .int(vertical)
+      $0.u8(NativeSwiftWireOpcode.layoutBox).int(componentID)
+        .int(ResolutionTestDocument.noLayoutAnimation)
+        .int(NativeSwiftPositioning.start).int(NativeSwiftPositioning.top)
     }
   }
 
@@ -181,14 +184,17 @@ extension Writer {
   func clickableBox(
     componentID: Int = ResolutionTestDocument.clickBoxID, _ actions: (Writer) -> Void
   ) {
-    box(componentID: componentID, vertical: NativeSwiftPositioning.top) { box in
+    box(componentID: componentID) { box in
       box.container(actions) { $0.u8(NativeSwiftWireOpcode.modifierClick) }
     }
   }
 
   /// A canvas with no layout animation.
-  func canvas(componentID: Int, animationID: Int = -1, _ body: (Writer) -> Void) {
-    container(body) { $0.u8(NativeSwiftWireOpcode.layoutCanvas).int(componentID).int(animationID) }
+  func canvas(componentID: Int, _ body: (Writer) -> Void) {
+    container(body) {
+      $0.u8(NativeSwiftWireOpcode.layoutCanvas).int(componentID)
+        .int(ResolutionTestDocument.noLayoutAnimation)
+    }
   }
 
   /// A `CanvasOperations` block.

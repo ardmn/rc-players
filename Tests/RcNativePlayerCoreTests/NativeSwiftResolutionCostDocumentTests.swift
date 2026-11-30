@@ -50,7 +50,7 @@ import Testing
     #expect(values.integers[ValueID.integerExpression] == Int(Self.movingValue))
   }
 
-  @Test func onlyTheIntegerShapesDeclareAnIntegerExpression() throws {
+  @Test func theFloatsShapeDeclaresNoIntegerExpression() throws {
     let values = try Self.values(.floats)
 
     #expect(values.integers[ValueID.integerExpression] == nil)

@@ -52,7 +52,9 @@ import kotlin.test.fail
  * steps, with every observed view after each step, recorded for
  * `NativeSwiftValueResolutionDifferentialTests`.
  *
- * Regenerate after a deliberate change with `-Prc.valueResolutionDifferential.update=true`.
+ * Regenerate after a deliberate change with `scripts/agent-gradle.sh :rc-player-runtime:jvmTest
+ * --tests '*RcValueResolutionDifferentialTest*' -Prc.valueResolutionDifferential.update=true`, then
+ * rerun the Swift suite.
  */
 class RcValueResolutionDifferentialTest {
   @Test

@@ -12,6 +12,7 @@ import Testing
   private static let kotlinClock = NativeSwiftWallClock(epochMillis: KotlinReference.epochMillis)
   /// Kotlin's unscaled FONT_SIZE (`RcSystemVariableTest.kt:661`).
   private static let unscaledFontSize: Float = 14
+  private static let millisecondsPerSecond = 1000
 
   /// A conversion of `TIME_IN_SEC` is drawn and asks for a wall-clock refresh, at the root and in
   /// layout content: both the resolution steps and the clock scan must see it.
@@ -19,9 +20,9 @@ import Testing
     let (formattedID, contentID) = (4, 2)
     let epochSeconds = 1_789_821_296
     let millisecondsPastTheSecond = 789
-    let (secondsPerHour, millisecondsPerSecond) = (3600, 1000)
+    let secondsPerHour = 3600
     let wallClock = NativeSwiftWallClock(
-      epochMillis: Int64(epochSeconds * millisecondsPerSecond + millisecondsPastTheSecond),
+      epochMillis: Int64(epochSeconds * Self.millisecondsPerSecond + millisecondsPastTheSecond),
       offsetSeconds: 0)
     /// `TIME_IN_SEC` is the second of the hour.
     let expected = "\(epochSeconds % secondsPerHour)"
@@ -60,8 +61,8 @@ import Testing
 
     let values = try session.probeValues(timeSeconds: 0, wallClock: Self.kotlinClock)
     #expect(
-      values.floats[System.dayOfMonth] == Float(Self.kotlinClock.fields.dayOfMonth)
-        && values.floats[System.year] == Float(Self.kotlinClock.fields.year),
+      values.floats[System.dayOfMonth] == Float(KotlinReference.epochUTCDayOfMonth)
+        && values.floats[System.year] == Float(KotlinReference.epochUTCYear),
       "\(values.floats[System.dayOfMonth] as Any) \(values.floats[System.year] as Any)")
   }
 
@@ -69,7 +70,8 @@ import Testing
   /// into the hour and 3691.5 half a second on.
   @Test func anExpressionOverTheContinuousClockMovesBetweenFrames() throws {
     let doubledID = 100
-    let (halfSecond, millisecondsPerSecond): (Float, Float) = (0.5, 1000)
+    let halfSecond: Float = 0.5
+    let halfSecondMillis = Int64(halfSecond * Float(Self.millisecondsPerSecond))
     let session = try ResolutionTestDocument.sessionWithEmptyRoot { document in
       document.floatExpression(
         doubledID, [.variable(System.continuousSeconds), .literal(2), .multiply])
@@ -79,7 +81,7 @@ import Testing
     let halfASecondOn = try session.probeValues(
       timeSeconds: 1,
       wallClock: NativeSwiftWallClock(
-        epochMillis: KotlinReference.epochMillis + Int64(halfSecond * millisecondsPerSecond)))
+        epochMillis: KotlinReference.epochMillis + halfSecondMillis))
     #expect(
       first.floats[doubledID] == Self.kotlinSecondsIntoTheHour * 2,
       "\(first.floats[doubledID] as Any)")

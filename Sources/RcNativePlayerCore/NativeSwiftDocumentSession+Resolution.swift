@@ -4,7 +4,8 @@ extension NativeSwiftDocumentSession {
   // MARK: - Resolution (`RcPlayerState.beginFrame` + `applyLayoutContentStateOperations`)
 
   /// Every step once in wire order, as Kotlin: a step reading a later step's output sees the last
-  /// resolution's value. O(steps + expression words); rerun once when a component value moved.
+  /// resolution's value. O(steps + expression words); rerun once when a component value moved or
+  /// a step failed waiting on one or on a later step.
   private func resolveFrame(
     timeSeconds: TimeInterval, wallClock: NativeSwiftWallClock?,
     measuredComponents: [Int: NativeSwiftMeasuredSize]
@@ -34,7 +35,7 @@ extension NativeSwiftDocumentSession {
   }
 
   /// Resolves, then runs `RUN_ACTION` bodies and particles, each followed by a step rerun so
-  /// derived values are this frame's: up to three times the steps' cost per frame.
+  /// derived values are this frame's: up to four times the steps' cost per frame.
   func resolveFrameAndRunDocument(
     timeSeconds: TimeInterval, wallClock: NativeSwiftWallClock?
   ) throws {
@@ -79,11 +80,12 @@ extension NativeSwiftDocumentSession {
     let animationTime = Float(timeSeconds)
     let fields = wallClock?.fields
     let secondsWithinHour = fields.map {
-      Float($0.secondOfHour) + Float($0.millisOfSecond) * 0.001
+      Float($0.secondOfHour) + Float($0.millisOfSecond) * Float(Self.secondsPerMillisecond)
     }
     loadSystem(System.continuousSeconds, secondsWithinHour ?? animationTime)
     loadSystem(System.timeInSeconds, fields.map { Float($0.secondOfHour) })
-    loadSystem(System.timeInMinutes, fields.map { Float($0.hour * 60 + $0.minute) })
+    loadSystem(
+      System.timeInMinutes, fields.map { Float($0.hour * Self.minutesPerHour + $0.minute) })
     loadSystem(System.timeInHours, fields.map { Float($0.hour) })
     loadSystem(System.calendarMonth, fields.map { Float($0.month) })
     loadSystem(System.offsetToUTC, wallClock.map { Float($0.offsetSeconds) })
@@ -96,8 +98,9 @@ extension NativeSwiftDocumentSession {
     // An integer the player owns, so both views; unset without a wall clock, like the calendar.
     if let wallClock {
       if !claimedSystemIDs.contains(System.epochSecond) {
-        setInteger(
-          System.epochSecond, Int(NativeSwiftWallClock.floorDiv(wallClock.epochMillis, Self.millisecondsPerSecond)))
+        let epochSeconds = NativeSwiftWallClock.floorDiv(
+          wallClock.epochMillis, Self.millisecondsPerSecond)
+        setInteger(System.epochSecond, Int(epochSeconds))
       }
     } else {
       loadSystem(System.epochSecond, nil)
@@ -379,15 +382,19 @@ extension NativeSwiftDocumentSession {
   private func resolveTextTransform(_ transform: ParsedTextTransform, values: [Int: Float]) {
     let source = texts[transform.textID] ?? ""
     let units = Array(source.utf16)
-    let start = max(0, nativeSwiftClampedInt(NativeSwiftFloatExpression.resolve(transform.start, values: values)))
-    let requestedLength = nativeSwiftClampedInt(NativeSwiftFloatExpression.resolve(transform.length, values: values))
+    let start = max(
+      0, nativeSwiftClampedInt(NativeSwiftFloatExpression.resolve(transform.start, values: values)))
+    let requestedLength = nativeSwiftClampedInt(
+      NativeSwiftFloatExpression.resolve(transform.length, values: values))
     let startOffset = min(start, units.count)
     let remaining = units.count - startOffset
     let length = requestedLength <= 0 ? remaining : min(requestedLength, remaining)
     let selected = String(decoding: units[startOffset..<(startOffset + length)], as: UTF16.self)
     switch transform.operation {
-    case NativeSwiftTextTransformOperation.lowercase: texts[transform.outputID] = selected.lowercased()
-    case NativeSwiftTextTransformOperation.uppercase: texts[transform.outputID] = selected.uppercased()
+    case NativeSwiftTextTransformOperation.lowercase:
+      texts[transform.outputID] = selected.lowercased()
+    case NativeSwiftTextTransformOperation.uppercase:
+      texts[transform.outputID] = selected.uppercased()
     case NativeSwiftTextTransformOperation.trim:
       texts[transform.outputID] = selected.trimmingCharacters(in: .whitespacesAndNewlines)
     case NativeSwiftTextTransformOperation.capitalizeWords:
@@ -439,7 +446,8 @@ extension NativeSwiftDocumentSession {
       let (first, second, third) =
         (float(expression.first), float(expression.second), float(expression.third))
       return mode == Mode.hsv
-        ? NativeSwiftColorMath.hsvColor(alpha: alpha, hue: first, saturation: second, brightness: third)
+        ? NativeSwiftColorMath.hsvColor(
+          alpha: alpha, hue: first, saturation: second, brightness: third)
         : NativeSwiftColorMath.argbColor(alpha: alpha, red: first, green: second, blue: third)
     default: return nil
     }

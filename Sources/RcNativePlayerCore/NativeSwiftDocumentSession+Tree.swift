@@ -212,10 +212,12 @@ extension NativeSwiftDocumentSession {
             ?? 0,
           transformOriginY: node.graphicsLayer[NativeSwiftGraphicsLayerAttribute.transformOriginY]
             ?? 0,
-          compositingStrategy: node.graphicsLayer[NativeSwiftGraphicsLayerAttribute.compositingStrategy]
-            .map { value in
-              value.isFinite ? nativeSwiftClampedInt(value) : NativeSwiftCompositingStrategy.auto
-            } ?? NativeSwiftCompositingStrategy.auto),
+          compositingStrategy: node.graphicsLayer[
+            NativeSwiftGraphicsLayerAttribute.compositingStrategy
+          ]
+          .map { value in
+            value.isFinite ? nativeSwiftClampedInt(value) : NativeSwiftCompositingStrategy.auto
+          } ?? NativeSwiftCompositingStrategy.auto),
       offsetX: node.offsetXWord.map { NativeSwiftFloatExpression.resolve($0, values: values) } ?? 0,
       offsetY: node.offsetYWord.map { NativeSwiftFloatExpression.resolve($0, values: values) } ?? 0,
       zIndex: node.zIndexWord.map { NativeSwiftFloatExpression.resolve($0, values: values) } ?? 0,
@@ -370,7 +372,8 @@ extension NativeSwiftDocumentSession {
     // A state layout's own index decides which of *its* branches is shown, and the branches are
     // usually wrapped in the same bare content node every other container uses.
     if let indexID = node.stateIndexID, !node.children.isEmpty {
-      let wrapper = node.children.count == 1 && node.children[0].kind == .content
+      let wrapper =
+        node.children.count == 1 && node.children[0].kind == .content
         ? node.children[0] : nil
       let branches = stateBranches(of: node)
       guard !branches.isEmpty else {
@@ -456,7 +459,8 @@ extension NativeSwiftDocumentSession {
       if value & NativeSwiftVisibility.overrideGone == NativeSwiftVisibility.overrideGone {
         return NativeSwiftVisibility.gone
       }
-      if value & NativeSwiftVisibility.overrideInvisible == NativeSwiftVisibility.overrideInvisible {
+      if value & NativeSwiftVisibility.overrideInvisible == NativeSwiftVisibility.overrideInvisible
+      {
         return NativeSwiftVisibility.invisible
       }
       return NativeSwiftVisibility.gone
@@ -495,10 +499,14 @@ extension NativeSwiftDocumentSession {
       let value = NativeSwiftFloatExpression.resolve(word, values: values)
       return value.isFinite ? value : 0
     }
-    let dimensionType = type == NativeSwiftComponentValueType.width ? node.widthType : node.heightType
-    let dimensionWord = type == NativeSwiftComponentValueType.width ? node.widthWord : node.heightWord
+    let dimensionType =
+      type == NativeSwiftComponentValueType.width ? node.widthType : node.heightType
+    let dimensionWord =
+      type == NativeSwiftComponentValueType.width ? node.widthWord : node.heightWord
     let dimensionValue = float(dimensionWord)
-    if dimensionType == NativeSwiftDimensionType.exact || dimensionType == NativeSwiftDimensionType.exactDp {
+    if dimensionType == NativeSwiftDimensionType.exact
+      || dimensionType == NativeSwiftDimensionType.exactDp
+    {
       return max(dimensionValue, 0)
     }
     if NativeSwiftDimensionType.isFill(dimensionType) {
@@ -569,7 +577,9 @@ extension NativeSwiftDocumentSession {
         type == NativeSwiftComponentValueType.width ? candidate.widthType : candidate.heightType
       let dimensionValue = float(
         type == NativeSwiftComponentValueType.width ? candidate.widthWord : candidate.heightWord)
-      if dimensionType == NativeSwiftDimensionType.exact || dimensionType == NativeSwiftDimensionType.exactDp {
+      if dimensionType == NativeSwiftDimensionType.exact
+        || dimensionType == NativeSwiftDimensionType.exactDp
+      {
         return max(dimensionValue, 0)
       }
       if !NativeSwiftDimensionType.isFill(dimensionType) {
@@ -595,7 +605,8 @@ extension NativeSwiftDocumentSession {
       NativeSwiftFloatExpression.resolve(word, values: values) == 0
     }
     return node.children.flatMap { child in
-      if child.kind == .content, child.widthType == NativeSwiftDimensionType.wrap, child.heightType == NativeSwiftDimensionType.wrap,
+      if child.kind == .content, child.widthType == NativeSwiftDimensionType.wrap,
+        child.heightType == NativeSwiftDimensionType.wrap,
         isZero(child.paddingWords.left), isZero(child.paddingWords.top),
         isZero(child.paddingWords.right), isZero(child.paddingWords.bottom)
       {

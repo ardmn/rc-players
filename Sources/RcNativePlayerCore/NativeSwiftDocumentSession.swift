@@ -1,6 +1,9 @@
 import Foundation
 
 /// Retained document state with synchronous, internally serialized access across tasks.
+///
+/// The `NativeSwiftDocumentSession+*.swift` extensions read members that are internal only because
+/// `private` stops at the file; every access to them holds `stateLock` (public entry points).
 public final class NativeSwiftDocumentSession: @unchecked Sendable {
   struct StaticSnapshotCache {
     let measuredComponents: [Int: NativeSwiftMeasuredSize]
@@ -18,7 +21,9 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   var texts: [Int: String]
   /// Texts set by a write, re-applied on every resolution (`RcPlayerState.textOverrides`).
   var textOverrides: [Int: String] = [:]
-  /// Current float value by id (`RcPlayerState.floats`); written through `storeFloat`/`setInteger`.
+  /// Current float value by id (`RcPlayerState.floats`); written through `storeFloat`/`setInteger`,
+  /// and directly by the seed at open, `loadSystem`, a named write's carried float and a time
+  /// attribute's clear.
   // Exclusivity checks off (the lock serialises access; they cost ~10%): never pass it `inout`.
   @exclusivity(unchecked) var floats: [Int: Float]
   /// Current integer value by id (`RcPlayerState.integers`).
@@ -493,7 +498,7 @@ extension Comparable {
 }
 
 extension Int {
-  /// The nearest index in non-empty `indices`.
+  /// The nearest index in `indices`; traps when empty, so callers check `isEmpty` first.
   func clamped(to indices: Range<Int>) -> Int {
     precondition(!indices.isEmpty, "no index to clamp to")
     return clamped(to: indices.lowerBound...(indices.upperBound - 1))

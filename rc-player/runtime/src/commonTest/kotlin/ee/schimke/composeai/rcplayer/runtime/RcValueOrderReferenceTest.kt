@@ -252,12 +252,15 @@ class RcValueOrderReferenceTest {
       )
     val click = clickRunning(RcValueFloatExpressionChangeAction(TARGET_ID, INCREMENT_ID))
 
-    repeat(CLICKS) {
+    repeat(FLOAT_ACTION_CLICKS) {
       state.runPass(increment)
       state.executeClick(click)
     }
 
-    assertEquals(ACTION_FLOAT_START + CLICKS * ACTION_FLOAT_STEP, state.float(TARGET_ID))
+    assertEquals(
+      ACTION_FLOAT_START + FLOAT_ACTION_CLICKS * ACTION_FLOAT_STEP,
+      state.float(TARGET_ID),
+    )
   }
 
   /** AndroidX `ValueIntegerExpressionChangeActionOperationTest.testIncrementMultipleTimes`. */
@@ -271,13 +274,13 @@ class RcValueOrderReferenceTest {
       )
 
     val targetAfterEachClick =
-      List(CLICKS) {
+      List(INTEGER_ACTION_CLICKS) {
         state.runPass(increment)
         state.executeClick(click)
         state.integer(TARGET_ID)
       }
 
-    assertEquals((1..CLICKS).toList(), targetAfterEachClick)
+    assertEquals((1..INTEGER_ACTION_CLICKS).toList(), targetAfterEachClick)
   }
 
   /** AndroidX `RcPlayerDerivedDataTest.textLookupFollowsItsIndex`. */
@@ -530,7 +533,12 @@ class RcValueOrderReferenceTest {
 
     const val ACTION_FLOAT_START = 4f
     const val ACTION_FLOAT_STEP = 2.5f
-    const val CLICKS = 3
+
+    /** AndroidX clicks twice: 4 + 2 * 2.5 = 9; the Swift twin uses the same count. */
+    const val FLOAT_ACTION_CLICKS = 2
+
+    /** AndroidX `testIncrementMultipleTimes` clicks three times. */
+    const val INTEGER_ACTION_CLICKS = 3
 
     /** Texts of distinct lengths, so the length shows which one the lookup picked. */
     val LOOKUP_TEXTS = listOf("a", "bb", "ccc")

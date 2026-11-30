@@ -43,7 +43,8 @@ extension NativeSwiftDocumentSession {
         NativeSwiftFloatExpression.resolve($0, values: values)
       }) {
         for update in document.floatListUpdates[id] ?? [] {
-          let index = nativeSwiftClampedInt(NativeSwiftFloatExpression.resolve(update.index, values: values))
+          let index = nativeSwiftClampedInt(
+            NativeSwiftFloatExpression.resolve(update.index, values: values))
           if result.indices.contains(index) {
             result[index] = NativeSwiftFloatExpression.resolve(update.value, values: values)
           }
@@ -54,13 +55,15 @@ extension NativeSwiftDocumentSession {
       // form when no literal DataListFloat with this id exists.
     }
     guard let list = document.dynamicFloatLists[id] else { return nil }
-    let length = nativeSwiftClampedInt(NativeSwiftFloatExpression.resolve(list.lengthWord, values: values))
+    let length = nativeSwiftClampedInt(
+      NativeSwiftFloatExpression.resolve(list.lengthWord, values: values))
     guard (0...NativeSwiftDocumentDecoder.maximumFloatListValues).contains(length) else {
       return nil
     }
     var result = Array(repeating: Float(0), count: length)
     for update in list.updates {
-      let index = nativeSwiftClampedInt(NativeSwiftFloatExpression.resolve(update.index, values: values))
+      let index = nativeSwiftClampedInt(
+        NativeSwiftFloatExpression.resolve(update.index, values: values))
       if result.indices.contains(index) {
         result[index] = NativeSwiftFloatExpression.resolve(update.value, values: values)
       }
