@@ -178,9 +178,11 @@ Android's algorithms into the renderer. In particular:
   frame sampling (`RC_CONFORMANCE_PUSHBACK.md` §11) and easing differences are not reproduced; a
   native transition must still reach the documented state and remain a valid real-time animation.
 - **Layout changes at the instant of input.** AndroidX animates a component's bounds by default, so
-  a tree read at the instant of a click or touch still shows the layout from before it. The native
-  players apply the new layout at once; only a `StateLayout` switch is a Core Animation
-  cross-fade. `interaction_click_button`, `interaction_click_toggle_visibility`,
+  a tree read at the instant of a click or touch still shows the layout from before it. The live
+  native players (UIKit, AppKit) do the same: a change shows a frame late and animates over the
+  component's spec. The conformance capture lane (`renderFrame`) attaches no size animations and
+  applies the new layout at once; only a `StateLayout` switch is a Core Animation cross-fade.
+  `interaction_click_button`, `interaction_click_toggle_visibility`,
   `interaction_touch_down_up_press` and `state_layout_state_switch` bind to that instant and stay
   failing on native-appkit; their settled frames match.
 
