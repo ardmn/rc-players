@@ -1,8 +1,8 @@
 import Foundation
 
 @testable import RcComposePlayerSwiftUI
-@testable import RcNativePlayerUIKit
 @_spi(Conformance) @_spi(RemoteComposeController) @testable import RcNativePlayerCore
+@testable import RcNativePlayerUIKit
 
 /// The native fallback's controller and session. Each accepted write reaches the session at once;
 /// the real host's per-turn batching is not modelled.
