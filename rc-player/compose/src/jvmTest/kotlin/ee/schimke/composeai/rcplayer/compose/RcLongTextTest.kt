@@ -27,6 +27,7 @@ import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.layout.FirstBaseline
 import androidx.compose.ui.layout.LastBaseline
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -234,6 +235,43 @@ class RcLongTextTest {
       }
 
     assertContentEquals(reference, candidate)
+  }
+
+  /**
+   * A text crossing its long-text length either way keeps its modifier's nodes, and so a marquee's
+   * position or the focus they hold.
+   */
+  @Test
+  fun aTextCrossingTheLongTextLengthKeepsItsModifiersNodes() {
+    val short = "word ".repeat(WORDS_UP_TO_THE_LONG_TEXT_LENGTH)
+    val long = short + "word "
+    for ((before, after) in listOf(short to long, long to short)) {
+      var text by mutableStateOf(before)
+      val createdNodes = mutableListOf<Modifier.Node>()
+
+      renderAfterChange(width = SMALL_BOX, height = SMALL_BOX, change = { text = after }) {
+        RcBasicText(
+          text = text,
+          modifier = RecordedNodeElement(createdNodes),
+          onTextLayout = {},
+          style = STYLE,
+          overflow = TextOverflow.Clip,
+          maxLines = Int.MAX_VALUE,
+          textMeasurer = rememberTextMeasurer(),
+          longTextLength = short.length,
+        )
+      }
+
+      assertEquals(1, createdNodes.size, "${before.length} to ${after.length} chars")
+    }
+  }
+
+  /** A modifier whose every node is added to [createdNodes] when made. */
+  private data class RecordedNodeElement(val createdNodes: MutableList<Modifier.Node>) :
+    ModifierNodeElement<Modifier.Node>() {
+    override fun create(): Modifier.Node = object : Modifier.Node() {}.also { createdNodes += it }
+
+    override fun update(node: Modifier.Node) {}
   }
 
   private fun isRightToLeft(char: Char): Boolean =
@@ -673,6 +711,9 @@ class RcLongTextTest {
      * run every step it takes before reaching the whole text.
      */
     const val LONG_TEXT_CHARS = 20_000
+
+    /** The words of a text exactly as long as the long-text length one test gives it. */
+    const val WORDS_UP_TO_THE_LONG_TEXT_LENGTH = 40
 
     /** [unit] repeated to about [LONG_TEXT_CHARS]. */
     fun longText(unit: String): String = unit.repeat(LONG_TEXT_CHARS / unit.length)
