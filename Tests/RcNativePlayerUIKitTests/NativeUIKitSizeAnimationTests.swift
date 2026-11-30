@@ -64,6 +64,9 @@
       let resized = CGSize(width: 200, height: 150)
       let player = try await openedPlayer(NativeTestDocuments.fillingBox())
       player.contentSizing = .wrapContent
+      // Laid out on a frame before the resize's: a first layout shows at once anyway.
+      player.renderFrame(at: 0)
+      try await waitUntil("the second frame is installed") { !player.isBusy }
       player.layoutIfNeeded()
 
       player.frame = CGRect(origin: .zero, size: resized)
@@ -73,7 +76,7 @@
       #expect(!player.frameSchedule.requestsNextFrame)
     }
 
-    private static let oracleName = "width-step100"
+    private static let oracleName = sizeAnimationWidthOracle
     /// `new-doc-mid-step100` shows `new-doc-mid-next`'s own width from the frame it opens on.
     private static let newDocumentOracleName = "new-doc-mid-step100"
     private static let nextDocumentName = "new-doc-mid-next"

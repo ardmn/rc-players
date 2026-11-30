@@ -52,7 +52,7 @@ import Testing
     let frozen = try NativeSizeAnimationOracle.load("width-step0")
 
     let laidOut = try playSizeAnimationOracle(
-      NativeSizeAnimationOracle.load("width-step100"),
+      NativeSizeAnimationOracle.load(sizeAnimationWidthOracle),
       hostSteps: NativeSizeAnimationHostSteps(clockIsNotANumber: true))
 
     #expect(sizeAnimationMismatches(expected: frozen.expectedBounds, actual: laidOut) == [])
@@ -110,7 +110,8 @@ import Testing
   /// same frame again re-evaluates running animations at the same time, so nothing moves.
   @Test func layingEveryFrameOutTwiceDoesNotChangeTheAnimation() throws {
     try expectMatchesOracle(
-      "width-step100", hostSteps: NativeSizeAnimationHostSteps(layoutPassesPerFrame: 2))
+      sizeAnimationWidthOracle,
+      hostSteps: NativeSizeAnimationHostSteps(layoutPassesPerFrame: 2))
   }
 
   /// The Kotlin test's host recomposition is, on this player, one more frame at the previous
@@ -118,7 +119,7 @@ import Testing
   /// animation keeps its start and origin.
   @Test func aHostRecompositionMidAnimationDoesNotRestartIt() throws {
     try expectMatchesOracle(
-      "width-step100",
+      sizeAnimationWidthOracle,
       hostSteps: NativeSizeAnimationHostSteps(unrelatedFrameBefore: Self.unrelatedUpdateFrame))
   }
 

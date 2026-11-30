@@ -268,6 +268,9 @@ func sizeAnimationMismatches(
 /// too, so a correct frame differs from the oracle by its rounding: at most 0.005 px.
 let sizeAnimationBoundsTolerance: CGFloat = 0.01
 
+/// The oracle of one width change animating over the default spec, frames 100 ms apart.
+let sizeAnimationWidthOracle = "width-step100"
+
 /// The oracle documents are 100 x 100.
 let sizeAnimationDocumentSize = CGSize(width: 100, height: 100)
 
