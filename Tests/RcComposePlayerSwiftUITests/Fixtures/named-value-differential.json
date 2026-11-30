@@ -88,6 +88,13 @@
       [["K", 1007], null, [[6, "#3"]]],
       [["S", "title", 4], true, [[6, "#4"]]]
     ]},
+    {"sequenceNumber": -16, "steps": [
+      [["S", "title", 4], true, [[6, "#4"]]],
+      [["S", "title", 8], true, [[6, "#8"]]],
+      [["K", 1007], null, [[6, "#3"]]],
+      [["S", "title", 4], true, [[6, "#4"]]],
+      [["S", "title", 4], true, []]
+    ]},
     {"sequenceNumber": 1, "steps": [
       [["R"], null, []],
       [["C", "USER:missing", 2829813213], false, []],

@@ -179,6 +179,14 @@ internal val DIRECTED_SEQUENCES: List<DifferentialOpSequence> =
         Click(SET_USER_TITLE_FROM_DOCUMENT),
         SetString(TITLE, READY),
       ),
+      // Then that write again: no change on either controller, so the skip's difference stays.
+      listOf(
+        SetString(TITLE, READY),
+        SetString(TITLE, PAST_LIMIT),
+        Click(SET_USER_TITLE_FROM_DOCUMENT),
+        SetString(TITLE, READY),
+        SetString(TITLE, READY),
+      ),
     )
     .mapIndexed { index, ops -> DifferentialOpSequence(sequenceNumber = -(index + 1L), ops) }
 

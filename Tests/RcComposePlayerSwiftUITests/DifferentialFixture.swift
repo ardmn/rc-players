@@ -116,12 +116,14 @@ struct DifferentialStep: Decodable {
   /// The variables the step changed on the Kotlin player.
   let changes: [Change]
 
-  /// Whether the step sets its target whatever it held: a host write Kotlin accepted, or a click
-  /// that writes a literal rather than an expression of the old value.
-  func setsTargetOutright(clicks: [Int: DifferentialFixture.Click]) -> Bool {
+  /// Whether the step sets its target whatever it held: a host write Kotlin accepted and did not
+  /// skip as equal to its last stored one, or a click that writes a literal, not an expression.
+  func setsTargetOutright(
+    clicks: [Int: DifferentialFixture.Click], kotlinLastStoredWrite: String?
+  ) -> Bool {
     switch op {
     case .setFloat, .setInteger, .setBoolean, .setString, .setColor:
-      kotlinAccepted == true
+      kotlinAccepted == true && op.comparableWrittenValue != kotlinLastStoredWrite
     case .click(let component):
       switch clicks[component]?.kind {
       case .integer, .float, .text: true
@@ -285,13 +287,15 @@ struct DifferentialFixture: Decodable {
   private func validate(_ sequence: DifferentialSequence) throws {
     for step in sequence.steps {
       if let change = step.changes.first(where: { !variables.indices.contains($0.variableIndex) }) {
-        throw Malformed(reason: "sequence \(sequence.sequenceNumber) changes variable \(change.variableIndex)")
+        throw Malformed(
+          reason: "sequence \(sequence.sequenceNumber) changes variable \(change.variableIndex)")
       }
       switch step.op {
       case .setString(_, let index) where !strings.indices.contains(index):
         throw Malformed(reason: "sequence \(sequence.sequenceNumber) writes string \(index)")
       case .click(let component) where clicks[component] == nil:
-        throw Malformed(reason: "sequence \(sequence.sequenceNumber) clicks unknown component \(component)")
+        throw Malformed(
+          reason: "sequence \(sequence.sequenceNumber) clicks unknown component \(component)")
       default:
         break
       }

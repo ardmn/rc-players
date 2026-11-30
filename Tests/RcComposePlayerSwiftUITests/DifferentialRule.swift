@@ -13,7 +13,7 @@ struct DifferentialStepContext {
   /// Both players' values before and after the step.
   let before: DifferentialValues
   let after: DifferentialValues
-  let targetRefusals: DifferentialRefusalState
+  let targetWrites: DifferentialWriteHistory
   let fixture: DifferentialFixture
 
   /// The sequence number, the steps up to this one, both answers and the variables that newly differ.
@@ -92,8 +92,8 @@ enum DifferentialRule: String, CaseIterable, CustomStringConvertible {
   private func equalWriteSkipped(_ context: DifferentialStepContext, _ target: Int) -> Bool {
     let bothAccepted = context.step.kotlinAccepted == true && context.swiftAccepted == true
     let equalsNativeLastWrite =
-      context.step.op.comparableWrittenValue == context.targetRefusals.nativeLastAcceptedWrite
-    return context.targetRefusals.lastWriteNativeRefusedKotlinStored && bothAccepted
+      context.step.op.comparableWrittenValue == context.targetWrites.nativeLastAcceptedWrite
+    return context.targetWrites.lastWriteNativeRefusedKotlinStored && bothAccepted
       && equalsNativeLastWrite
       && !context.differingByThisStep.isEmpty && swiftUnchanged(context, target)
   }

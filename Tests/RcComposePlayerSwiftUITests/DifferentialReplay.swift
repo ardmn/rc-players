@@ -37,28 +37,32 @@ enum DifferentialReplay {
       let report = "sequence \(sequence.sequenceNumber): the opened document already differs\n"
       divergences.append(Divergence(report: report + current.describe(fixture), rule: nil))
     }
-    var refusals = DifferentialRefusalTracker()
+    var writes = DifferentialWriteTracker()
     for (index, step) in sequence.steps.enumerated() {
       let before = current
       let target = player.targetVariableIndex(of: step.op)
+      let targetWrites = writes.history(of: target)
       let swiftAccepted = try apply(step, at: index, of: sequence, to: player)
       current = DifferentialValues(
         kotlinValues: before.kotlinValues(after: step.changes),
         swiftValues: try player.observedValues())
 
+      let setsTargetOutright = step.setsTargetOutright(
+        clicks: fixture.clicks, kotlinLastStoredWrite: targetWrites.kotlinLastStoredWrite)
       let differingByThisStep = variablesDiffering(
-        by: step, target: target, before: before, after: current, clicks: fixture.clicks)
+        target: target, setOutright: setsTargetOutright, before: before, after: current)
       if swiftAccepted != step.kotlinAccepted || !differingByThisStep.isEmpty {
         let context = DifferentialStepContext(
           step: step, swiftAccepted: swiftAccepted, targetVariableIndex: target,
           differingByThisStep: differingByThisStep, before: before, after: current,
-          targetRefusals: refusals.state(of: target), fixture: fixture)
+          targetWrites: targetWrites, fixture: fixture)
         divergences.append(
           Divergence(
-            report: context.report(sequenceNumber: sequence.sequenceNumber, stepsSoFar: sequence.steps[...index]),
+            report: context.report(
+              sequenceNumber: sequence.sequenceNumber, stepsSoFar: sequence.steps[...index]),
             rule: DifferentialRule.allCases.first { $0.explains(context) }))
       }
-      refusals.record(
+      writes.record(
         step.op, variableIndex: target, kotlinAccepted: step.kotlinAccepted,
         swiftAccepted: swiftAccepted)
     }
@@ -81,13 +85,12 @@ enum DifferentialReplay {
   /// The variables that differ after the step and did not before, plus the step's target when the
   /// step set it outright and the players still differ on it.
   private static func variablesDiffering(
-    by step: DifferentialStep, target: Int?, before: DifferentialValues,
-    after: DifferentialValues, clicks: [Int: DifferentialFixture.Click]
+    target: Int?, setOutright: Bool, before: DifferentialValues, after: DifferentialValues
   ) -> [Int] {
     let previouslyDiffering = Set(before.differing)
     var differing = after.differing.filter { !previouslyDiffering.contains($0) }
-    if let target, previouslyDiffering.contains(target), after.differing.contains(target),
-      step.setsTargetOutright(clicks: clicks)
+    if let target, setOutright, previouslyDiffering.contains(target),
+      after.differing.contains(target)
     {
       differing.append(target)
     }
@@ -124,18 +127,20 @@ struct DifferentialValues {
 }
 
 /// Per variable, whether its last host write was stored by Kotlin and refused natively, and the
-/// last write the native controller accepted, which its equal-write check compares against.
-private struct DifferentialRefusalTracker {
+/// last write each controller stored, which its equal-write check compares against.
+private struct DifferentialWriteTracker {
   private var nativeRefusedKotlinStoredIndices: Set<Int> = []
   private var nativeLastAcceptedWriteByIndex: [Int: String] = [:]
+  private var kotlinLastStoredWriteByIndex: [Int: String] = [:]
 
   /// What the tracker knows about `variableIndex`; nothing for a step without a target.
-  func state(of variableIndex: Int?) -> DifferentialRefusalState {
-    guard let variableIndex else { return DifferentialRefusalState() }
+  func history(of variableIndex: Int?) -> DifferentialWriteHistory {
+    guard let variableIndex else { return DifferentialWriteHistory() }
 
-    return DifferentialRefusalState(
+    return DifferentialWriteHistory(
       lastWriteNativeRefusedKotlinStored: nativeRefusedKotlinStoredIndices.contains(variableIndex),
-      nativeLastAcceptedWrite: nativeLastAcceptedWriteByIndex[variableIndex])
+      nativeLastAcceptedWrite: nativeLastAcceptedWriteByIndex[variableIndex],
+      kotlinLastStoredWrite: kotlinLastStoredWriteByIndex[variableIndex])
   }
 
   mutating func record(
@@ -143,6 +148,9 @@ private struct DifferentialRefusalTracker {
   ) {
     guard let variableIndex, let swiftAccepted else { return }
 
+    if kotlinAccepted == true {
+      kotlinLastStoredWriteByIndex[variableIndex] = op.comparableWrittenValue
+    }
     switch (kotlinAccepted, swiftAccepted) {
     case (true, false):
       nativeRefusedKotlinStoredIndices.insert(variableIndex)
@@ -155,10 +163,12 @@ private struct DifferentialRefusalTracker {
   }
 }
 
-/// One variable's refusal history, as a rule reads it.
-struct DifferentialRefusalState {
+/// One variable's host writes so far, as a rule reads them.
+struct DifferentialWriteHistory {
   /// Whether its last host write was stored by the Kotlin controller and refused natively.
   var lastWriteNativeRefusedKotlinStored = false
   /// The last write the native controller accepted, as `comparableWrittenValue` spells it.
   var nativeLastAcceptedWrite: String?
+  /// The last write the Kotlin controller stored, which its equal-write check compares against.
+  var kotlinLastStoredWrite: String?
 }
