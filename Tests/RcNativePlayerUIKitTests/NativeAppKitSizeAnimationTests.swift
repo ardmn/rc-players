@@ -98,6 +98,56 @@
       #expect(!view.requestsLayoutAnimationFrames)
     }
 
+    /// AndroidX reads a measured size from layout's target, not the animated bounds it paints
+    /// (Component.layout then `updateComponentValues`), so a box bound to another box's width
+    /// animates with it frame for frame instead of chasing it.
+    @Test func aBoxBoundToAnotherBoxsWidthAnimatesWithIt() throws {
+      typealias Documents = NativeSizeAnimationTestDocuments
+      let session = try NativeSwiftDocumentSession.open(data: Documents.boxFollowingAMeasuredWidth())
+      let view = try Self.liveView(session)
+      let window = Self.window(showing: view)
+      defer { Self.close(window) }
+      view.layoutSubtreeIfNeeded()
+      let oracle = try NativeSizeAnimationOracle.load(sizeAnimationWidthOracle)
+      let writeFrame = try #require(oracle.hostValueWrites.keys.min())
+
+      var widths: [(box: CGFloat, following: CGFloat)] = []
+      for (index, clockSeconds) in oracle.documentClockSeconds.enumerated() {
+        if index + 1 == writeFrame {
+          let written = try #require(oracle.hostValueWrites[writeFrame])
+          #expect(session.setFloat(written, for: Documents.measuredBoxWidthName))
+        }
+        try view.refresh(timeSeconds: clockSeconds, wallClock: .capture)
+        let tree = NativeSizeAnimationTree(view.layoutTree())
+        widths.append(
+          (
+            try tree.bounds(of: NativeTestDocuments.boxID).width,
+            try tree.bounds(of: Documents.followingBoxID).width
+          ))
+      }
+
+      #expect(widths.allSatisfy { $0.box == $0.following }, "\(widths)")
+      #expect(widths.contains { $0.box != widths[0].box && $0.box != widths.last?.box })
+    }
+
+    /// A measured binding is refined inside the frame that measured it, so a document opens at its
+    /// measured geometry with no animation from the estimate.
+    @Test func aBoxBoundToAMeasuredWidthOpensAtThatWidth() throws {
+      typealias Documents = NativeSizeAnimationTestDocuments
+      let session = try NativeSwiftDocumentSession.open(data: Documents.boxFollowingAMeasuredWidth())
+      let view = try Self.liveView(session)
+      let window = Self.window(showing: view)
+      defer { Self.close(window) }
+
+      view.layoutSubtreeIfNeeded()
+
+      let tree = NativeSizeAnimationTree(view.layoutTree())
+      #expect(
+        try tree.bounds(of: Documents.followingBoxID).width
+          == CGFloat(Documents.initialMeasuredBoxWidth))
+      #expect(!view.requestsLayoutAnimationFrames)
+    }
+
     /// The `shownBox` document's box, 50 x 50 (`NativeTestDocuments.box`).
     private static let shownBoxSize = CGSize(width: 50, height: 50)
     /// A frame after the first, inside the default spec's 300 ms.

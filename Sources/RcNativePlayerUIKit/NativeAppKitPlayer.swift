@@ -2015,8 +2015,8 @@ private final class NativeMacDocumentView: NSView, NativeMacDocumentFrames {
     component.frame = bounds
     component.layoutAnimations = layoutAnimations
     layoutAnimations?.hostLaidOutRoot(size: bounds.size, densityScale: 1)
-    // A scroll's extents exist only once its children are arranged in this pass.
-    if !snapshot.measuredScrolls.isEmpty { component.layoutSubtreeIfNeeded() }
+    // A measured size or a scroll's extents exist only once the subtree is arranged in this pass.
+    if !snapshot.boundComponents.isEmpty { component.layoutSubtreeIfNeeded() }
     refineBoundGeometry()
   }
 
@@ -2998,7 +2998,9 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     of wanted: Set<Int>, into result: inout [Int: NativeSwiftMeasuredSize],
     inherited: CGSize? = nil
   ) {
-    let measurable = bounds.size == .zero ? inherited : bounds.size
+    // The target size, not the one a size animation shows: the reference measures the target.
+    let laidOut = laidOutFrame?.size ?? bounds.size
+    let measurable = laidOut == .zero ? inherited : laidOut
     if wanted.contains(node.componentID), let measurable {
       result[node.componentID] = NativeSwiftMeasuredSize(
         width: Float(measurable.width), height: Float(measurable.height),
