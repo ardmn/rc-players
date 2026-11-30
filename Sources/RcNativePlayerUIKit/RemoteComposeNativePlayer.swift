@@ -475,9 +475,9 @@
     /// Whether the window scene showing this view is in the foreground. A view that has not yet
     /// been in a scene counts as active, so it loads eagerly as it always has.
     private var isSceneActive = true
-    /// Whether the host called the public `renderFrame(at:)` for the shown document: it drives that
-    /// document's frames, so without a window its size changes animate over them.
-    private var hostRendersFrames = false
+    /// Whether the host's `renderFrame(at:)` drove the shown document's last frame, rather than the
+    /// player's own: without a window its size changes then animate over the host's frames.
+    private(set) var hostRendersFrames = false
     /// The window scene whose lifecycle notifications drive `isSceneActive`. Weak: a scene outlives
     /// its windows, not the other way round, and a view keeps following its last scene while it is
     /// out of any window.
@@ -1273,8 +1273,8 @@
     /// Resolve another immutable frame from the retained runtime without decoding the document.
     ///
     /// Ignored while a frame is already on its way; deferred until queued input has been applied.
-    /// A host that calls it drives the shown document's frames: without a window, a size change
-    /// then animates over the frames it renders instead of showing at once.
+    /// A host that calls it drives the shown document's frames until the player's own take over:
+    /// without a window, a size change then animates over its frames instead of showing at once.
     public func renderFrame(at timeSeconds: TimeInterval) {
       if resolvesFrames { hostRendersFrames = true }
       requestFrame(at: timeSeconds)
@@ -1982,7 +1982,7 @@
 
       presentation.layoutAnimations.followReduceMotion()
       presentation.layoutAnimations.hostChangedLayout()
-      documentView?.setNeedsLayout()
+      documentView?.setSubtreeNeedsLayout()
     }
 
     /// One frame at a time, even under Reduce Motion: a running animation plays to its end on the
@@ -2019,6 +2019,8 @@
         return
       }
       scheduledFramePending = false
+      // The player's own frames drive the document now, so leaving the window lands a motion.
+      hostRendersFrames = false
       let now = clock.now()
       let time: TimeInterval
       if reducesMotion() {

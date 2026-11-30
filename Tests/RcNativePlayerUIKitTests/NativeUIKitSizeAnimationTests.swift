@@ -132,8 +132,8 @@
       #expect(writeAfterTheHostsFrameWaits, "a write after the host's frame waits for the next")
     }
 
-    /// A host that renders frames finishes a running animation over them after the player leaves
-    /// its window, as `renderFrame(at:)` promises.
+    /// A host whose frame was the last one the document took finishes a running animation over
+    /// its frames after the player leaves its window, as `renderFrame(at:)` promises.
     @Test func aHostThatRendersFramesKeepsAnimatingAfterThePlayerLeavesItsWindow() async throws {
       let oracle = try NativeSizeAnimationOracle.load(Self.oracleName)
       let clock = NativeManualPlayerClock()
@@ -143,12 +143,33 @@
       let written = try Self.firstWrittenWidth(oracle)
       try await write(written, to: player)
 
+      // No suspension between the two, so no display-link frame comes in between.
+      player.renderFrame(at: Self.oracleStepSeconds)
       player.removeFromSuperview()
+      try await waitUntil("the host's frame is installed") { !player.isBusy }
       player.layoutIfNeeded()
 
       let shown = try #require(shownWidth(in: player))
       #expect(abs(shown - CGFloat(written)) > sizeAnimationBoundsTolerance, "still animating")
       #expect(await requestsNextFrame(player))
+    }
+
+    /// A host that rendered one frame and then left the frames to the player's display link does
+    /// not drive them: leaving the window lands a running animation.
+    @Test func aPlayerWhoseDisplayLinkTookOverLandsAnAnimationOnLeavingItsWindow() async throws {
+      let oracle = try NativeSizeAnimationOracle.load(Self.oracleName)
+      let player = try await openedPlayer(oracle.documentData())
+      let window = Self.window(showing: player)
+      defer { window.isHidden = true }
+      let written = try Self.firstWrittenWidth(oracle)
+      try await write(written, to: player)
+      try await waitUntil("a display-link frame is taken") { !player.hostRendersFrames }
+
+      player.removeFromSuperview()
+      player.layoutIfNeeded()
+
+      let shown = try #require(shownWidth(in: player))
+      #expect(abs(shown - CGFloat(written)) <= sizeAnimationBoundsTolerance)
     }
 
     /// The player's own display-link frames do not make it host-driven: once it leaves its
@@ -360,6 +381,26 @@
       player.layoutIfNeeded()
 
       let shown = try #require(shownWidth(in: player))
+      #expect(abs(shown - CGFloat(written)) <= sizeAnimationBoundsTolerance)
+    }
+
+    /// Leaving the window lands a running animation on the next layout pass, without waiting for a
+    /// frame.
+    @Test func leavingTheWindowMidAnimationLandsItWithoutAFrame() async throws {
+      let oracle = try NativeSizeAnimationOracle.load(Self.oracleName)
+      let clock = NativeManualPlayerClock()
+      let player = try await openedPlayer(oracle.documentData(), rendersFrames: false, clock: clock)
+      let window = Self.window(showing: player)
+      defer { window.isHidden = true }
+      let written = try Self.firstWrittenWidth(oracle)
+      try await write(written, to: player)
+      let midAnimation = try #require(shownWidth(in: player))
+
+      player.removeFromSuperview()
+      player.layoutIfNeeded()
+
+      let shown = try #require(shownWidth(in: player))
+      #expect(abs(midAnimation - CGFloat(written)) > sizeAnimationBoundsTolerance)
       #expect(abs(shown - CGFloat(written)) <= sizeAnimationBoundsTolerance)
     }
 
