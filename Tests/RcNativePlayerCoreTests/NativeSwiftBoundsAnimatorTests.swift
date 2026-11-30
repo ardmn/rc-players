@@ -11,18 +11,25 @@ import Testing
   private static let wide = NativeSwiftComponentBounds(x: 0, y: 0, width: 50, height: 5)
   private static let wider = NativeSwiftComponentBounds(x: 0, y: 0, width: 100, height: 5)
   private static let empty = NativeSwiftComponentBounds(x: 0, y: 0, width: 0, height: 5)
-  /// A time inside the default spec's 300 ms, so an animation started at 0 is still running.
-  private static let midAnimationSeconds: TimeInterval = 0.1
-  /// The default spec's duration from a start at 0: the animation is done.
-  private static let endSeconds: TimeInterval = 0.3
+  /// The default spec's motion, from a start at 0: the animation is done at this time.
+  private static let endSeconds =
+    TimeInterval(NativeSwiftAnimationSpec.default.motionDuration) / millisecondsPerSecond
+  /// The oracles' 100 ms clock step, a third of the default motion: an animation is running.
+  private static let midAnimationSeconds = endSeconds / TimeInterval(stepsPerDefaultMotion)
+  private static let stepsPerDefaultMotion = 3
+  private static let millisecondsPerSecond: TimeInterval = 1_000
   /// A motion long enough that `CUBIC_OVERSHOOT` passes 1 well before it ends.
   private static let longMotionMillis: Float = 1_000
   /// A visibility duration that ends long before `longMotionMillis`.
   private static let shortVisibilityMillis: Float = 100
-  /// 70 % of `longMotionMillis`, where `CUBIC_OVERSHOOT` (0.34, 1.56, 0.64, 1) is past 1.
-  private static let overshootOfLongMotionSeconds: TimeInterval = 0.7
-  /// Frames 100 ms apart, as the oracles' clock, over the default spec's 300 ms and one more.
-  private static let frameTimesSeconds: [TimeInterval] = [0, 0.1, 0.2, 0.3, 0.4]
+  /// A fraction of a motion where `CUBIC_OVERSHOOT` (0.34, 1.56, 0.64, 1) is past 1.
+  private static let overshootingFraction: TimeInterval = 0.7
+  private static let overshootOfLongMotionSeconds =
+    TimeInterval(longMotionMillis) * overshootingFraction / millisecondsPerSecond
+  /// Frames a step apart, as the oracles' clock, over the default motion and one step more.
+  private static let frameTimesSeconds = (0...stepsPerDefaultMotion + 1).map { step in
+    TimeInterval(step) * midAnimationSeconds
+  }
   /// AndroidX's `width-step100` oracle (Fixtures/size-animation, frames 4 and 6): over the default
   /// spec, a 0 -> 16 width change is 7.32 wide 100 ms after it starts.
   private static let oracleMoveTarget = NativeSwiftComponentBounds(x: 0, y: 0, width: 16, height: 5)
@@ -56,9 +63,8 @@ import Testing
     var host = AnimatingHost(spec: .motion(easing: .cubicOvershoot))
     host.startAnimation(from: Self.narrow, to: Self.wide)
 
-    // Two thirds of the default spec's 300 ms, where `CUBIC_OVERSHOOT` (0.34, 1.56, 0.64, 1) is
-    // past 1.
-    let overshootSeconds: TimeInterval = 0.2
+    // Two thirds of the default motion, where `CUBIC_OVERSHOOT` (0.34, 1.56, 0.64, 1) is past 1.
+    let overshootSeconds = 2 * Self.midAnimationSeconds
     let pastTheTarget = host.frame(at: overshootSeconds, Self.wide)
     let atTheEnd = host.frame(at: Self.endSeconds, Self.wide)
     let afterTheEnd = host.frame(at: Self.endSeconds + Self.midAnimationSeconds, Self.wide)

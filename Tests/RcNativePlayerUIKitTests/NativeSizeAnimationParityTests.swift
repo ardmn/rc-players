@@ -13,43 +13,43 @@ import Testing
   }
 
   @Test func aHeightChangeAnimates() throws {
-    try expectMatchesOracle("height-step100")
+    try expectMatchesOracle(OracleName.heightChange)
   }
 
   @Test func aSiblingMovedByTheChangeAnimatesItsPosition() throws {
-    try expectMatchesOracle("row-shift-step100")
+    try expectMatchesOracle(OracleName.rowShift)
   }
 
   @Test func aDisabledSpecLandsOnTheNextFrameWithoutAnimating() throws {
-    try expectMatchesOracle("width-disabled-step100")
+    try expectMatchesOracle(OracleName.disabledSpec)
   }
 
   @Test func aChangeMidAnimationRetargetsFromTheCurrentBoundsAndKeepsTheStartTime() throws {
-    try expectMatchesOracle("width-retarget-step100")
+    try expectMatchesOracle(OracleName.retarget)
   }
 
   @Test func aFrozenDocumentClockHoldsAWidthChangeAtItsOrigin() throws {
-    try expectMatchesOracle("width-step0")
+    try expectMatchesOracle(OracleName.frozenWidthChange)
   }
 
   @Test func aFrozenDocumentClockHoldsAHeightChangeAtItsOrigin() throws {
-    try expectMatchesOracle("height-step0")
+    try expectMatchesOracle(OracleName.frozenHeightChange)
   }
 
   @Test func aFrozenDocumentClockHoldsAMovedSiblingAtItsOrigin() throws {
-    try expectMatchesOracle("row-shift-step0")
+    try expectMatchesOracle(OracleName.frozenRowShift)
   }
 
   @Test func aFrozenDocumentClockHoldsARetargetedChangeAtItsOrigin() throws {
-    try expectMatchesOracle("width-retarget-step0")
+    try expectMatchesOracle(OracleName.frozenRetarget)
   }
 
   @Test func aFrozenDocumentClockHoldsADisabledChangeAtItsOrigin() throws {
-    try expectMatchesOracle("width-disabled-step0")
+    try expectMatchesOracle(OracleName.frozenDisabledSpec)
   }
 
   @Test func aHostClockThatIsNotANumberHoldsEveryChangeLikeAFrozenClock() throws {
-    let frozen = try NativeSizeAnimationOracle.load("width-step0")
+    let frozen = try NativeSizeAnimationOracle.load(OracleName.frozenWidthChange)
 
     let laidOut = try playSizeAnimationOracle(
       NativeSizeAnimationOracle.load(sizeAnimationWidthOracle),
@@ -59,7 +59,7 @@ import Testing
   }
 
   @Test func aHostClockThatIsNotANumberHoldsAChangeUntilItIsOne() throws {
-    let oracle = try NativeSizeAnimationOracle.load("row-shift-step100")
+    let oracle = try NativeSizeAnimationOracle.load(OracleName.rowShift)
 
     let laidOut = try playSizeAnimationOracle(
       oracle,
@@ -74,7 +74,7 @@ import Testing
   }
 
   @Test func theLargestHostClockHoldsAChangeAsAnyFrozenClockDoes() throws {
-    let frozenClock = try NativeSizeAnimationOracle.load("width-step0")
+    let frozenClock = try NativeSizeAnimationOracle.load(OracleName.frozenWidthChange)
 
     let laidOut = try playSizeAnimationOracle(
       frozenClock,
@@ -84,7 +84,7 @@ import Testing
   }
 
   @Test func theLargestHostClockMidAnimationLandsInOneFrame() throws {
-    let oracle = try NativeSizeAnimationOracle.load("clock-jump-mid-clock")
+    let oracle = try NativeSizeAnimationOracle.load(OracleName.clockJumpMidAnimation)
 
     let laidOut = try playSizeAnimationOracle(
       oracle,
@@ -106,43 +106,43 @@ import Testing
   private static let largestHostClockSeconds = TimeInterval(Float.greatestFiniteMagnitude)
 
   @Test func theClockGoingBackMidAnimationSnapsToTheOriginAndReplays() throws {
-    try expectMatchesOracle("clock-back-mid-clock")
+    try expectMatchesOracle(OracleName.clockBackMidAnimation)
   }
 
   @Test func aChangeAfterTheClockWentBackAnimatesOnTheNewClock() throws {
-    try expectMatchesOracle("clock-back-after-end-clock")
+    try expectMatchesOracle(OracleName.clockBackAfterTheEnd)
   }
 
   @Test func theClockJumpingPastTheEndMidAnimationLandsInOneFrame() throws {
-    try expectMatchesOracle("clock-jump-mid-clock")
+    try expectMatchesOracle(OracleName.clockJumpMidAnimation)
   }
 
   @Test func theClockJumpingWhileIdleChangesNothing() throws {
-    try expectMatchesOracle("clock-jump-idle-clock")
+    try expectMatchesOracle(OracleName.clockJumpWhileIdle)
   }
 
   /// The density tests drive the animator through `setHostDensity` on a live session; a Swift
   /// host whose density changes reopens the session instead, so on the hosts it lands (see
   /// the harness).
   @Test func aDensityChangeBetweenFramesAnimatesToTheNewSize() throws {
-    try expectMatchesOracle("density-between-step100")
+    try expectMatchesOracle(OracleName.densityBetweenFrames)
   }
 
   @Test func aDensityChangeMidAnimationRetargetsAndKeepsTheStartTime() throws {
-    try expectMatchesOracle("density-mid-step100")
+    try expectMatchesOracle(OracleName.densityMidAnimation)
   }
 
   @Test func turningAnimationsOffMidAnimationLetsItFinishAndTheNextChangeLandsAfterTheLag() throws {
     try expectMatchesOracle(
-      "anim-off-mid-step100",
+      OracleName.animationsOffMidAnimation,
       hostSteps: NativeSizeAnimationHostSteps(layoutAnimationsOffFromFrame: sizeAnimationHostChangeFrame))
   }
 
   @Test(arguments: [
-    "width-step100", "height-step100", "row-shift-step100", "width-disabled-step100",
-    "width-retarget-step100", "clock-back-mid-clock", "clock-back-after-end-clock",
-    "clock-jump-mid-clock", "clock-jump-idle-clock", "density-between-step100",
-    "density-mid-step100",
+    sizeAnimationWidthOracle, OracleName.heightChange, OracleName.rowShift, OracleName.disabledSpec,
+    OracleName.retarget, OracleName.clockBackMidAnimation, OracleName.clockBackAfterTheEnd,
+    OracleName.clockJumpMidAnimation, OracleName.clockJumpWhileIdle, OracleName.densityBetweenFrames,
+    OracleName.densityMidAnimation,
   ])
   func withAnimationsOffEveryChangeLandsAfterTheLag(oracleName: String) throws {
     try expectMatchesOracle(oracleName + Self.animationsOffSuffix)
@@ -150,7 +150,7 @@ import Testing
 
   @Test func withAnimationsOffTurningThemOffAgainChangesNothing() throws {
     try expectMatchesOracle(
-      "anim-off-mid-step100" + Self.animationsOffSuffix,
+      OracleName.animationsOffMidAnimation + Self.animationsOffSuffix,
       hostSteps: NativeSizeAnimationHostSteps(layoutAnimationsOffFromFrame: sizeAnimationHostChangeFrame))
   }
 
@@ -163,8 +163,8 @@ import Testing
 
   @Test func withAnimationsOffReopeningTheDocumentShowsItsOwnValues() throws {
     try expectMatchesOracle(
-      "reopen-mid-step100" + Self.animationsOffSuffix,
-      hostSteps: NativeSizeAnimationHostSteps(documentSwap: (sizeAnimationHostChangeFrame, "reopen-mid")))
+      OracleName.reopenMidAnimation + Self.animationsOffSuffix,
+      hostSteps: NativeSizeAnimationHostSteps(documentSwap: (sizeAnimationHostChangeFrame, reopenedDocumentName)))
   }
 
   /// The oracle variant run with the host's animations off for the whole run.
@@ -179,8 +179,8 @@ import Testing
 
   @Test func reopeningTheDocumentMidAnimationStartsFromItsOwnValues() throws {
     try expectMatchesOracle(
-      "reopen-mid-step100",
-      hostSteps: NativeSizeAnimationHostSteps(documentSwap: (sizeAnimationHostChangeFrame, "reopen-mid")))
+      OracleName.reopenMidAnimation,
+      hostSteps: NativeSizeAnimationHostSteps(documentSwap: (sizeAnimationHostChangeFrame, reopenedDocumentName)))
   }
 
   /// AndroidX lays out only when measure was invalidated (CoreDocument.java:2433-2455): painting the
@@ -258,3 +258,27 @@ import Testing
       "\(oracleName)", sourceLocation: sourceLocation)
   }
 }
+
+/// The AndroidX oracles these tests play, by the `<name>` of `androidx-main-core-<name>.tsv`.
+private enum OracleName {
+  static let heightChange = "height-step100"
+  static let rowShift = "row-shift-step100"
+  static let disabledSpec = "width-disabled-step100"
+  static let retarget = "width-retarget-step100"
+  static let frozenWidthChange = "width-step0"
+  static let frozenHeightChange = "height-step0"
+  static let frozenRowShift = "row-shift-step0"
+  static let frozenRetarget = "width-retarget-step0"
+  static let frozenDisabledSpec = "width-disabled-step0"
+  static let clockJumpMidAnimation = "clock-jump-mid-clock"
+  static let clockBackMidAnimation = "clock-back-mid-clock"
+  static let clockBackAfterTheEnd = "clock-back-after-end-clock"
+  static let clockJumpWhileIdle = "clock-jump-idle-clock"
+  static let densityBetweenFrames = "density-between-step100"
+  static let densityMidAnimation = "density-mid-step100"
+  static let animationsOffMidAnimation = "anim-off-mid-step100"
+  static let reopenMidAnimation = "reopen-mid-step100"
+}
+
+/// The fixture document `reopenMidAnimation`'s host reopens before frame 4.
+private let reopenedDocumentName = "reopen-mid"

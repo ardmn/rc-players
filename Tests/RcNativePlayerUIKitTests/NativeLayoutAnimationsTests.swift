@@ -8,9 +8,6 @@ import Testing
 /// How a host's containers place their children through the size animations, beyond the AndroidX
 /// oracles' single box: what a container arranges its children in, and what is never animated.
 @MainActor @Suite struct NativeLayoutAnimationsTests {
-  /// The oracles' first five frame times: the first layout and the lag frame at 0, then frames
-  /// 100 ms apart over the default spec's 300 ms.
-  private static let frameTimesSeconds: [TimeInterval] = [0, 0, 0.1, 0.2, 0.3]
   private static let narrowWidth: CGFloat = 50
   private static let wideWidth: CGFloat = 100
   private static let boxHeight: CGFloat = 10
@@ -18,12 +15,13 @@ import Testing
   /// AndroidX measures a component's children in its target size and only moves and paints it at
   /// its animated bounds (Component.layout, RootLayoutComponent.layout), so a child that fills an
   /// animating box animates with it, frame for frame, instead of trailing it.
-  @Test func aChildThatFillsAnAnimatingBoxAnimatesWithIt() {
+  @Test func aChildThatFillsAnAnimatingBoxAnimatesWithIt() throws {
     let tree = FillingChildTree()
+    let clockSeconds = try Self.oracleClockSeconds()
 
-    let widths = Self.frameTimesSeconds.indices.map { frame in
+    let widths = clockSeconds.indices.map { frame in
       tree.container.layoutNode.widthValue = frame == 0 ? Self.narrowWidth : Self.wideWidth
-      tree.layOut(at: Self.frameTimesSeconds[frame])
+      tree.layOut(at: clockSeconds[frame])
       return (container: tree.container.frame.width, child: tree.child.frame.width)
     }
 
@@ -33,8 +31,9 @@ import Testing
 
   /// A GONE child is not placed; shown again, it appears where it is laid out on that frame, as
   /// its visibility does.
-  @Test func aChildShownAgainAtAnotherSizeLandsAtOnce() {
+  @Test func aChildShownAgainAtAnotherSizeLandsAtOnce() throws {
     let tree = FillingChildTree()
+    let laterSeconds = try #require(Self.oracleClockSeconds().dropFirst().first)
     tree.layOut(at: 0)
     tree.container.layoutNode.visibility = NativeSwiftVisibility.gone
     tree.container.isHidden = true
@@ -43,10 +42,15 @@ import Testing
     tree.container.layoutNode.widthValue = Self.wideWidth
     tree.container.layoutNode.visibility = NativeSwiftVisibility.visible
     tree.container.isHidden = false
-    tree.layOut(at: Self.frameTimesSeconds[2])
+    tree.layOut(at: laterSeconds)
 
     #expect(tree.container.frame.width == Self.wideWidth)
     #expect(!tree.layoutAnimations.needsNextFrame)
+  }
+
+  /// The width oracle's clock: frames 100 ms apart over the default spec and past it.
+  private static func oracleClockSeconds() throws -> [TimeInterval] {
+    try NativeSizeAnimationOracle.load(sizeAnimationWidthOracle).documentClockSeconds
   }
 
   /// A root (a box here) holding a fixed-height box whose child fills it.
@@ -56,13 +60,17 @@ import Testing
     let container: NativeSizeAnimationLayoutItem
     let root: NativeSizeAnimationLayoutItem
 
+    private static let rootID = 1
+    private static let containerID = 2
+    private static let childID = 3
+
     init() {
-      var childNode = NativeLayoutNode(kind: .box, componentID: 3)
+      var childNode = NativeLayoutNode(kind: .box, componentID: Self.childID)
       childNode.widthType = NativeSwiftDimensionType.fill
       childNode.widthValue = 1
       childNode.heightType = NativeSwiftDimensionType.fill
       childNode.heightValue = 1
-      var containerNode = NativeLayoutNode(kind: .box, componentID: 2)
+      var containerNode = NativeLayoutNode(kind: .box, componentID: Self.containerID)
       containerNode.widthType = NativeSwiftDimensionType.exact
       containerNode.widthValue = NativeLayoutAnimationsTests.narrowWidth
       containerNode.heightType = NativeSwiftDimensionType.exact
@@ -70,7 +78,7 @@ import Testing
       child = NativeSizeAnimationLayoutItem(node: childNode)
       container = NativeSizeAnimationLayoutItem(node: containerNode, children: [child])
       root = NativeSizeAnimationLayoutItem(
-        node: NativeLayoutNode(kind: .box, componentID: 1), children: [container])
+        node: NativeLayoutNode(kind: .box, componentID: Self.rootID), children: [container])
     }
 
     /// Starts a frame at `timeSeconds` and lays the tree out in the oracle documents' size.
