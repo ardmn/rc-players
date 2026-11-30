@@ -255,6 +255,11 @@ internal sealed interface DifferentialReach {
   ) : DifferentialReach
 
   companion object {
+    private val WRITES_BY_NAME = DifferentialHostNames.WRITES_BY_NAME.toMap()
+
+    /** Whether the name's variable takes this kind of write, so the controllers store it. */
+    private fun HostWrite.fitsItsVariable(): Boolean = kind in WRITES_BY_NAME.getValue(name)
+
     /** Linear in the steps, times the variables a step that writes none passes. */
     fun of(ops: List<DifferentialOp>, variableIndexOf: (String) -> Int?): Set<DifferentialReach> {
       val reached = mutableSetOf<DifferentialReach>()
@@ -289,7 +294,7 @@ internal sealed interface DifferentialReach {
               edgeValue,
             )
           lastKindByVariable[variableIndex] = op.kind
-          if (op is HostWrite) lastWriteByVariable[variableIndex] = op
+          if (op is HostWrite && op.fitsItsVariable()) lastWriteByVariable[variableIndex] = op
         }
       }
       return reached

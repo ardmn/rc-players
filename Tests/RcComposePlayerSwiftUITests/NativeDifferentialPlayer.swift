@@ -159,7 +159,7 @@ enum DifferentialSpelling {
 
   static func string(index: Int) -> String { "\(stringIndexPrefix)\(index)" }
 
-  /// By UTF-8 bytes, as Kotlin's `indexOf` compares: Swift's `==` equates composed and decomposed
+  /// By code units, as Kotlin's `indexOf` compares: Swift's `==` equates composed and decomposed
   /// forms.
   static func string(_ text: String?, in strings: [String]) -> String {
     guard let text else { return none }

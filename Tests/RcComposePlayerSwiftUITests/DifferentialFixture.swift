@@ -110,6 +110,22 @@ enum DifferentialOp: CustomStringConvertible, Decodable {
 
 /// `[op, accepted or null, [[variable, value], ...]]`.
 struct DifferentialStep: Decodable {
+  /// Whether the step sets its target whatever it held: a host write Kotlin accepted, or a click
+  /// that writes a literal rather than an expression of the old value.
+  func setsTargetOutright(clicks: [Int: DifferentialFixture.Click]) -> Bool {
+    switch op {
+    case .setFloat, .setInteger, .setBoolean, .setString, .setColor:
+      accepted == true
+    case .click(let component):
+      switch clicks[component]?.kind {
+      case .integer, .float, .text: true
+      case .integerExpression, .floatExpression, nil: false
+      }
+    case .reopen, .frame:
+      false
+    }
+  }
+
   /// `[variable index, new value]`.
   struct Change: Decodable {
     let variableIndex: Int

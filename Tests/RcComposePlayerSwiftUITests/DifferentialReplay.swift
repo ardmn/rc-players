@@ -24,8 +24,8 @@ enum DifferentialReplay {
     return try fixture.sequences.flatMap { try replay($0, fixture: fixture) }
   }
 
-  /// One divergence per step where the native fallback answers differently or a variable newly
-  /// differs. A variable that already differs carries the earlier divergence on, uncounted.
+  /// One divergence per step where the native fallback answers differently, a variable newly
+  /// differs, or the step sets its target outright and the players still differ on it.
   private static func replay(_ sequence: DifferentialSequence, fixture: DifferentialFixture)
     throws -> [Divergence]
   {
@@ -41,17 +41,29 @@ enum DifferentialReplay {
     for (index, step) in sequence.steps.enumerated() {
       let before = current
       let targetVariableIndex = player.targetVariableIndex(of: step.op)
-      let swiftAccepted = try player.apply(step.op)
+      let swiftAccepted: Bool?
+      do {
+        swiftAccepted = try player.apply(step.op)
+      } catch let failure as NativeDifferentialPlayer.ReplayFailure {
+        throw NativeDifferentialPlayer.ReplayFailure(
+          reason: "seed \(sequence.seed), step \(index): \(failure.reason)")
+      }
       current = DifferentialValues(
         kotlinValues: before.kotlinValues.applying(step.changes),
         swiftValues: try player.observedValues())
       let previouslyDiffering = Set(before.differing)
-      let newlyDiffering = current.differing.filter { !previouslyDiffering.contains($0) }
-      let diverged = swiftAccepted != step.accepted || !newlyDiffering.isEmpty
+      let resetTargetStillDiffering = targetVariableIndex.flatMap { target in
+        previouslyDiffering.contains(target) && current.differing.contains(target)
+          && step.setsTargetOutright(clicks: fixture.clicks) ? target : nil
+      }
+      let differingByThisStep =
+        current.differing.filter { !previouslyDiffering.contains($0) }
+        + (resetTargetStillDiffering.map { [$0] } ?? [])
+      let diverged = swiftAccepted != step.accepted || !differingByThisStep.isEmpty
       if diverged {
         let context = DifferentialStepContext(
           step: step, swiftAccepted: swiftAccepted, targetVariableIndex: targetVariableIndex,
-          newlyDiffering: newlyDiffering, before: before, after: current,
+          differingByThisStep: differingByThisStep, before: before, after: current,
           targetLastWriteNativeRefusedKotlinStored: targetVariableIndex.map(
             refusals.nativeRefusedKotlinStored) ?? false,
           targetNativeLastAcceptedWrite: targetVariableIndex.flatMap(
