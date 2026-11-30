@@ -25,7 +25,6 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.round
-import androidx.compose.ui.unit.roundToIntSize
 import androidx.compose.ui.unit.toOffset
 import androidx.compose.ui.unit.toSize
 import ee.schimke.composeai.rcplayer.protocol.RcAnimationSpec
@@ -145,7 +144,7 @@ private class RcAnimateBoundsNode(var lookaheadScope: LookaheadScope, spec: RcAn
   private fun updateSize(target: IntSize): IntSize {
     val size = sizeMotion.update(target.toSize(), curve, readFrameMillis)
     requestFrames()
-    return size.roundToIntSize()
+    return size.roundToNonNegativeIntSize()
   }
 
   private fun updateOffset(target: IntOffset): IntOffset {
@@ -287,6 +286,13 @@ private class RcBoundsMotion<T : Any>(private val lerp: (T, T, Float) -> T) {
     return lerp(from, to, curve.progress(elapsedMillis(nowMillis)))
   }
 }
+
+/**
+ * Rounds to whole pixels; an overshooting curve may take a size below zero, which can't be laid
+ * out.
+ */
+private fun Size.roundToNonNegativeIntSize(): IntSize =
+  IntSize(width.roundToInt().coerceAtLeast(0), height.roundToInt().coerceAtLeast(0))
 
 /** The spec's motion duration in whole milliseconds, or 0 when it is unset or not a finite time. */
 internal fun RcAnimationSpec.rcMotionDurationMillis(): Int =

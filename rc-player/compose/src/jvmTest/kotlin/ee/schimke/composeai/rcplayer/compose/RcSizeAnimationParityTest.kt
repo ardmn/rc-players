@@ -5,6 +5,7 @@ import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 /**
  * A component's size and position animate frame for frame as AndroidX remote-core animates them
@@ -71,6 +72,37 @@ class RcSizeAnimationParityTest {
   fun withoutAHostClockAChangeAnimatesOnTheFrameClock() =
     // The scene's frames are the oracle's 100 ms apart, so the frame clock reads its clock.
     assertMatchesOracle("width-step100", hostClock = RcOracleHostClock.None)
+
+  @Test
+  fun anAnticipatingCurveNeverMakesASizeNegative() {
+    val oracle = RcSizeAnimationOracle.load("width-step100")
+    val growing = oracle.documentBytesWithMotionEasing(ANDROIDX_EASING_CUBIC_ANTICIPATE)
+
+    val widths = playSizeAnimationOracle(oracle, documentBytes = growing).map { it.widths() }
+
+    assertTrue(widths.flatten().all { it >= 0f }, "$widths")
+    assertEquals(oracle.expectedBounds.last().widths(), widths.last())
+  }
+
+  @Test
+  fun anOvershootingCurveNeverMakesASizeNegative() {
+    val oracle = RcSizeAnimationOracle.load("width-step100")
+    val shrinking = oracle.documentBytesWithMotionEasing(ANDROIDX_EASING_CUBIC_OVERSHOOT)
+
+    val widths =
+      playSizeAnimationOracle(
+          oracle,
+          documentBytes = shrinking,
+          hostValueWrites =
+            oracle.hostValueWrites.mapValues { (frame, width) ->
+              if (frame == oracle.hostValueWrites.keys.max()) 0f else width
+            },
+        )
+        .map { it.widths() }
+
+    assertTrue(widths.flatten().all { it >= 0f }, "$widths")
+    assertEquals(listOf(0f), widths.last())
+  }
 
   private fun assertMatchesOracle(
     oracleName: String,
