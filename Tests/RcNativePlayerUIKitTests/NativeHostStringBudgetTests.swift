@@ -19,6 +19,10 @@ import Testing
   static let longest = Limits.longestDocumentTextBytes
   static let placementWork = Limits.hostStringPlacementWork
 
+  /// One frame at 60 Hz, and the most of it the text budget's bookkeeping may take.
+  static let aSixtyHertzFrame = Duration.milliseconds(16)
+  static let frameShareForTheTextBudget = 4
+
   /// The places a host string shown by more of them than this exceeds the default frame work.
   static let placesPastTheFrameWork = Limits.default.maximumFrameWork / placementWork + 1
 
@@ -125,6 +129,43 @@ import Testing
     }
   }
 
+  /// Finding a host string at a place reads its storage, not its contents: a frame showing a
+  /// non-ASCII megabyte at every place the work allows stays far under one 60 Hz frame. Hashing it
+  /// at each place took 4.5 to 10 s for the 48 places.
+  @Test func findingAHostStringAtAPlaceDoesNotReadItsContents() throws {
+    let hostString = NativeHostStrings.megabyte(of: "\u{E9}")
+    let mostPlaces = Self.placesPastTheFrameWork - 1
+    var budget = NativeFrameBudget(hostStrings: [hostString])
+
+    let elapsed = try ContinuousClock().measure {
+      for _ in 0..<mostPlaces { try budget.recordStrings([hostString], limits: .default) }
+    }
+
+    #expect(budget.textBytes == Self.longest)
+    #expect(elapsed < Self.aSixtyHertzFrame / Self.frameShareForTheTextBudget, "\(elapsed)")
+  }
+
+  /// A frame lists the host's strings without reading them. Hashing a non-ASCII megabyte into a
+  /// set took about 10 ms a frame.
+  @Test func aFrameListsTheHostsStringsWithoutReadingThem() throws {
+    let session = try NativeSwiftDocumentSession.open(data: Documents.hostStringTexts(count: 1))
+    let hostString = NativeHostStrings.megabyte(of: "\u{E9}")
+    let frames = 10
+    #expect(session.setString(hostString, for: Documents.hostStringName))
+
+    let elapsed = try ContinuousClock().measure {
+      for frame in 0..<frames {
+        // A new measured size each frame, as a relayout reports, so no frame is a cached one.
+        let measured = NativeSwiftMeasuredSize(width: Float(frame), height: 1)
+        _ = try session.snapshot(
+          timeSeconds: 0, measuredComponents: [Documents.firstTextComponentID: measured])
+      }
+    }
+
+    #expect(
+      elapsed < Self.aSixtyHertzFrame * frames / Self.frameShareForTheTextBudget, "\(elapsed)")
+  }
+
   #if canImport(AppKit) && !canImport(UIKit)
     @Test func manyTextsShowingAMegabyteHostStringFailTheAppKitFrame() throws {
       let document = Documents.hostStringTexts(count: Self.placesPastTheFrameWork)
@@ -182,7 +223,7 @@ import Testing
     }
 
     let snapshot = try session.snapshot(timeSeconds: 0)
-    #expect(snapshot.hostStrings == Set(hostStrings.values))
+    #expect(Set(snapshot.hostStrings) == Set(hostStrings.values))
     #if canImport(AppKit) && !canImport(UIKit)
       #expect(throws: Never.self) { try Self.evaluateFrame(of: session) }
     #endif

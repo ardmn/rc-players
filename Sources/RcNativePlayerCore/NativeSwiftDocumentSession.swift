@@ -470,7 +470,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
       conformancePathIDs: document.pathIDs, conformancePathTweenIDs: document.pathTweenIDs,
       conformanceShaderUniformNames: document.shaderUniformNames,
       conformanceConditionalTraces: document.conditionalTraces,
-      hostStrings: Set(hostTextIDs.compactMap { texts[$0] }))
+      hostStrings: hostTextIDs.sorted().compactMap { texts[$0] })
     if canReuseStaticSnapshot(timeSeconds: timeSeconds, wallClock: wallClock) {
       staticSnapshotCache = StaticSnapshotCache(
         measuredComponents: measuredComponents, snapshot: snapshot)
@@ -928,6 +928,14 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     return write(value, to: variable)
   }
 
+  /// `value` in native UTF-8 storage, so the frame budget reads its length and finds it in O(1)
+  /// (`NativeOnceChargedStrings`); a bridged `NSString` is copied once here instead.
+  private static func nativeHostString(_ value: String) -> String {
+    var native = value
+    native.makeContiguousUTF8()
+    return native
+  }
+
   /// Writes a host's or a carried value into `variable`, once the declarations accept it.
   private func write(_ value: NativeSwiftNamedValue, to variable: ParsedNamedVariable) -> Bool {
     guard NativeSwiftNamedVariableDeclarations.accepts(value, by: variable) else { return false }
@@ -936,7 +944,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     case .float(let value):
       overrideFloat(id, value)
     case .text(let value):
-      texts[id] = value
+      texts[id] = Self.nativeHostString(value)
       writtenIntegerAndTextIDs.insert(id)
       hostTextIDs.insert(id)
     case .color(let argb):
@@ -1066,7 +1074,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
         $0.type == propertyID && $0.dataType == NativeSwiftCustomPropertyType.textReturn
       })
     else { return false }
-    texts[property.valueBits] = value
+    texts[property.valueBits] = Self.nativeHostString(value)
     writtenIntegerAndTextIDs.insert(property.valueBits)
     hostTextIDs.insert(property.valueBits)
     staticSnapshotCache = nil
