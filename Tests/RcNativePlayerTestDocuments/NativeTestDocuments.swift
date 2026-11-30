@@ -220,14 +220,14 @@ public enum NativeTestDocuments {
   /// The documents of the Kotlin player's `RcTextOnCircleRenderTest`, byte for byte.
   ///
   /// One `DrawTextOnCircle` of `text` at `textSize` pt in a ``textOnCircleSize``
-  /// square canvas, as `scene` says; the plain label is drawn `draws` times. Every float field may
+  /// square canvas, as `scene` says; the plain label is drawn `drawCount` times. Every float field may
   /// be a variable; `definitions` are float constants `(id, value)` written first, and `names`
   /// declares some of them as named floats a host can write.
   public static func textOnCircle(
     _ scene: TextOnCircleScene = .label,
     text: String = textOnCircleText,
     textSize: Float = textOnCircleTextSize,
-    draws: Int = 1,
+    drawCount: Int = 1,
     alignment: Int = NativeSwiftTextOnCircleAlignment.center,
     placement: Int = NativeSwiftTextOnCirclePlacement.outside,
     radius: FloatWord = .literal(textOnCircleRadius - textOnCircleWarp),
@@ -266,7 +266,7 @@ public enum NativeTestDocuments {
     switch scene {
     case .label:
       paint([Key.textSize, textSizeWord, Key.color, opaqueBlack])
-      for _ in 0..<draws { drawTextOnCircle() }
+      for _ in 0..<drawCount { drawTextOnCircle() }
     case .dial, .labelledDial:
       paint([
         NativeTestWire.styleWord(NativeTestWire.PaintStyle.stroke), Key.strokeWidth,

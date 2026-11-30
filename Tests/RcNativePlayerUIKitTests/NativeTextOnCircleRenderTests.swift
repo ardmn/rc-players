@@ -110,19 +110,24 @@ import Testing
     #expect(try render(data).pixels.isEmpty)
   }
 
-  /// An unusable circle keeps its command, so the canvas keeps its view, but with finite values
-  /// that describe no circle: neither the hosts' finite-geometry budget nor their draw sees a NaN.
-  @Test(arguments: unusableCircles)
-  func anUnusableCircleKeepsItsCommandAndDrawsNothing(unusable: UnusableCircle) throws {
-    let kept = try Self.circleCommands(in: NativeSwiftDocumentSession.open(data: unusable.data))
+  /// A circle that cannot be drawn keeps its command in the frame, so the canvas keeps its view,
+  /// but with finite values that describe no circle: neither the hosts' finite-geometry budget
+  /// nor their draw sees a NaN.
+  @Test(arguments: CircleThatCannotBeDrawn.allCases)
+  func aCircleThatCannotBeDrawnStaysInTheFrameAndDrawsNothing(circle: CircleThatCannotBeDrawn)
+    throws
+  {
+    let commands = try Self.circleCommands(
+      in: NativeSwiftDocumentSession.open(data: circle.document))
 
-    #expect(kept.count == 1)
-    #expect(kept.allSatisfy { NativeSwiftTextOnCircle(drawing: $0) == nil })
-    #expect(kept.allSatisfy { $0.values.allSatisfy(\.isFinite) })
+    #expect(commands.count == 1)
+    #expect(commands.allSatisfy { NativeSwiftTextOnCircle(drawing: $0) == nil })
+    #expect(commands.allSatisfy { $0.values.allSatisfy(\.isFinite) })
   }
 
-  /// A usable circle's command carries its circle, string and text size to the host.
-  @Test func aUsableCircleCarriesItsCircleAndString() throws {
+  /// The command of a circle that can be drawn carries its circle, string and text size to the
+  /// host.
+  @Test func aCircleThatCanBeDrawnCarriesItsCircleAndString() throws {
     let session = try NativeSwiftDocumentSession.open(
       data: Documents.textOnCircle(alignment: Alignment.end))
 
@@ -205,11 +210,12 @@ import Testing
       // The AppKit policy has the default limits and the decoder caps one text below them, so
       // the longest string the decoder takes is drawn until the frame no longer fits.
       let text = String(repeating: "x", count: nativeSwiftMaximumStringBytes)
-      let fits = RemoteComposeNativeExecutionLimits.default.maximumTextBytes / text.utf8.count
+      let drawsThatFit =
+        RemoteComposeNativeExecutionLimits.default.maximumTextBytes / text.utf8.count
 
-      try hostFrame(Documents.textOnCircle(text: text, draws: fits))
+      try hostFrame(Documents.textOnCircle(text: text, drawCount: drawsThatFit))
       #expect(throws: RemoteComposeNativeLimitError.self) {
-        try hostFrame(Documents.textOnCircle(text: text, draws: fits + 1))
+        try hostFrame(Documents.textOnCircle(text: text, drawCount: drawsThatFit + 1))
       }
     #endif
   }
@@ -265,27 +271,29 @@ import Testing
   }
 
   /// A document whose circle cannot be drawn, and why.
-  struct UnusableCircle: Sendable, CustomTestStringConvertible {
+  struct CircleThatCannotBeDrawn: Sendable, CustomTestStringConvertible {
     let testDescription: String
-    let data: Data
-  }
+    let document: Data
 
-  nonisolated static let unusableCircles = [
-    UnusableCircle(
-      testDescription: "unwritten centre variable",
-      data: Documents.textOnCircle(center: .variable(centerID))),
-    UnusableCircle(
+    /// The centre is a variable the document never writes.
+    static let centreNeverWritten = Self(
+      testDescription: "centre never written",
+      document: Documents.textOnCircle(center: .variable(centerID)))
+    /// The radius and its warp are both 0.
+    static let zeroRadius = Self(
       testDescription: "zero radius",
-      data: Documents.textOnCircle(radius: .literal(0), warp: .literal(0))),
-    // An operator word where a number belongs reads no written value, as in Kotlin. The radius
-    // is a variable so the command resolves per frame rather than as literals.
-    UnusableCircle(
+      document: Documents.textOnCircle(radius: .literal(0), warp: .literal(0)))
+    /// An operator word where a number belongs reads no written value, as in Kotlin. The radius
+    /// is a variable so the command resolves per frame rather than as literals.
+    static let operatorWordAsCentre = Self(
       testDescription: "operator word as centre",
-      data: Documents.textOnCircle(
+      document: Documents.textOnCircle(
         radius: .variable(radiusID),
         center: .raw(NativeSwiftFloatExpression.operatorWord(NativeSwiftFloatOperator.add)),
-        definitions: [(radiusID, radius - Documents.textOnCircleWarp)])),
-  ]
+        definitions: [(radiusID, radius - Documents.textOnCircleWarp)]))
+
+    static let allCases = [centreNeverWritten, zeroRadius, operatorWordAsCentre]
+  }
 
   /// The `textOnCircle` commands of the session's frame at time 0, with no host wall clock.
   private static func circleCommands(in session: NativeSwiftDocumentSession) throws

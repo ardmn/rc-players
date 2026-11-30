@@ -76,16 +76,17 @@ public struct NativeSwiftTextOnCircle: Sendable, Equatable {
 
   /// `values` when they describe a circle, otherwise finite values that draw nothing.
   ///
-  /// An unusable circle keeps its command, so a canvas keeps its view while a radius animates
-  /// through zero, and a host's finite-geometry check never sees its NaN.
+  /// A circle that cannot be drawn keeps its command, so a canvas keeps its view while a radius
+  /// animates through zero, and a host's finite-geometry check never sees its NaN.
   static func drawableValues(_ values: [Float]) -> [Float] {
     Self(values: values) == nil ? noCircleValues : values
   }
 
   /// Creates the circle a `textOnCircle` command's resolved values describe.
   ///
-  /// Fails for a non-finite centre or start angle (an unresolved variable) or a radius plus warp
-  /// that is not positive: the operation then draws nothing, as in AndroidX. An alignment or
+  /// Fails for a circle that cannot be drawn: a non-finite centre or start angle (an unresolved
+  /// variable) or a radius plus warp that is not positive. The operation then draws nothing, as in
+  /// AndroidX. An alignment or
   /// placement that is not a whole number falls back to START or OUTSIDE.
   ///
   /// - Parameter values: The command's values in wire order: centerX, centerY, radius,

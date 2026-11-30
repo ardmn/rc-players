@@ -7,7 +7,7 @@ import Testing
 /// walker (`RcComposePlayer.kt`), which mirror AndroidX `AndroidPaintContext.drawTextOnCircle`.
 /// The circle, the string and the spec's placements are in `TextOnCircleTestCircle`.
 @Suite struct NativeSwiftTextOnCircleTests {
-  private typealias Fixture = TextOnCircleTestCircle
+  private typealias TestCircle = TextOnCircleTestCircle
   private typealias Alignment = NativeSwiftTextOnCircleAlignment
   private typealias Placement = NativeSwiftTextOnCirclePlacement
 
@@ -60,35 +60,35 @@ import Testing
   /// Each glyph sits on the circle at its centre angle, turned to the tangent along the direction
   /// of travel.
   @Test(arguments: placementCases)
-  func eachGlyphSitsAtItsCentreAngleTurnedToTheTangent(reference: PlacementCase) throws {
+  func eachGlyphSitsAtItsCentreAngleTurnedToTheTangent(placementCase: PlacementCase) throws {
     let circle = try #require(
-      Fixture.circle(alignment: reference.alignment, placement: reference.placement))
-    let expected = reference.centerDegrees.map {
-      Fixture.glyph(atDegrees: $0, placement: reference.placement)
+      TestCircle.circle(alignment: placementCase.alignment, placement: placementCase.placement))
+    let expected = placementCase.centerDegrees.map {
+      TestCircle.glyph(atDegrees: $0, placement: placementCase.placement)
     }
 
-    let glyphs = circle.glyphs(advances: Fixture.advances)
+    let glyphs = circle.glyphs(advances: TestCircle.advances)
 
-    #expect(Fixture.isClose(glyphs, expected), "\(glyphs)")
+    #expect(TestCircle.isClose(glyphs, expected), "\(glyphs)")
   }
 
   /// The circle's radius is the operation's radius plus its warp offset.
   @Test func theRadiusIncludesTheWarpOffset() throws {
-    #expect(try #require(Fixture.circle()).radius == Fixture.effectiveRadius)
+    #expect(try #require(TestCircle.circle()).radius == TestCircle.effectiveRadius)
   }
 
   /// The arc is exactly as long as the string at the warped radius, and `startAngle` pins the end
   /// of the string `alignment` names; INSIDE sweeps the other way.
   @Test(arguments: arcCases)
-  func theArcIsAsLongAsTheTextAndPinnedByTheAlignment(reference: ArcCase) throws {
+  func theArcIsAsLongAsTheTextAndPinnedByTheAlignment(arcCase: ArcCase) throws {
     let circle = try #require(
-      Fixture.circle(alignment: reference.alignment, placement: reference.placement))
+      TestCircle.circle(alignment: arcCase.alignment, placement: arcCase.placement))
 
-    let arc = circle.arc(textWidth: Fixture.textWidth)
+    let arc = circle.arc(textWidth: TestCircle.textWidth)
 
     #expect(
-      Fixture.isClose(
-        arc, Fixture.arc(startDegrees: reference.startDegrees, placement: reference.placement)),
+      TestCircle.isClose(
+        arc, TestCircle.arc(startDegrees: arcCase.startDegrees, placement: arcCase.placement)),
       "\(arc)")
   }
 
@@ -99,24 +99,43 @@ import Testing
   func unknownAlignmentAndPlacementFallBackToStartAndOutside(alignment: Float, placement: Float)
     throws
   {
-    let startOutside = try #require(Fixture.circle())
-    let unknown = try #require(
-      NativeSwiftTextOnCircle(values: Fixture.values(alignment: alignment, placement: placement)))
+    let startOutsideCircle = try #require(TestCircle.circle())
+    let unknownBytesCircle = try #require(
+      NativeSwiftTextOnCircle(values: TestCircle.values(alignment: alignment, placement: placement)))
 
     #expect(
-      unknown.arc(textWidth: Fixture.textWidth) == startOutside.arc(textWidth: Fixture.textWidth))
+      unknownBytesCircle.arc(textWidth: TestCircle.textWidth)
+        == startOutsideCircle.arc(textWidth: TestCircle.textWidth))
   }
 
-  /// A circle with no area (radius plus warp at or below zero) or a non-finite centre or angle is
-  /// not a circle: the operation draws nothing, as AndroidX's and the Kotlin player's do.
-  @Test(arguments: [
-    Fixture.values(radius: 0, warp: 0), Fixture.values(radius: 10, warp: -10),
-    Fixture.values(radius: -5, warp: 0), Fixture.values(centerX: .nan),
-    Fixture.values(centerY: .infinity), Fixture.values(startAngle: .nan),
-    Fixture.values(radius: .nan), Fixture.geometryOnlyValues,
-  ])
-  func anUnusableCircleIsNotOne(values: [Float]) {
-    #expect(NativeSwiftTextOnCircle(values: values) == nil)
+  /// A command's values that describe a circle that cannot be drawn, and why.
+  struct ValuesOfACircleThatCannotBeDrawn: Sendable, CustomTestStringConvertible {
+    let testDescription: String
+    let values: [Float]
+  }
+
+  /// A circle with no area (radius plus warp at or below zero), a non-finite centre or angle, or
+  /// values without the alignment and placement bytes.
+  static let circlesThatCannotBeDrawn: [ValuesOfACircleThatCannotBeDrawn] = [
+    .init(testDescription: "zero radius", values: TestCircle.values(radius: 0, warp: 0)),
+    .init(
+      testDescription: "warp cancels the radius",
+      values: TestCircle.values(radius: 10, warp: -10)),
+    .init(testDescription: "negative radius", values: TestCircle.values(radius: -5, warp: 0)),
+    .init(testDescription: "NaN centre x", values: TestCircle.values(centerX: .nan)),
+    .init(testDescription: "infinite centre y", values: TestCircle.values(centerY: .infinity)),
+    .init(testDescription: "NaN start angle", values: TestCircle.values(startAngle: .nan)),
+    .init(testDescription: "NaN radius", values: TestCircle.values(radius: .nan)),
+    .init(
+      testDescription: "no alignment and placement bytes",
+      values: TestCircle.geometryOnlyValues),
+  ]
+
+  /// Values that describe a circle that cannot be drawn make no circle: the operation draws
+  /// nothing, as AndroidX's and the Kotlin player's do.
+  @Test(arguments: circlesThatCannotBeDrawn)
+  func aCircleThatCannotBeDrawnMakesNoCircle(circle: ValuesOfACircleThatCannotBeDrawn) {
+    #expect(NativeSwiftTextOnCircle(values: circle.values) == nil)
   }
 
   /// A trailing zero-advance glyph (a combining mark) sits at the end of the arc and is drawn at
@@ -124,7 +143,7 @@ import Testing
   @Test(arguments: Array(stride(from: Float(40), through: 120, by: 0.25)))
   func aTrailingZeroAdvanceMarkIsNeverDropped(radius: Float) throws {
     let advancesEndingInAMark: [Float] = [11.3, 9.7, 0]
-    let circle = try #require(Fixture.circle(radius: radius))
+    let circle = try #require(TestCircle.circle(radius: radius))
 
     #expect(circle.glyphs(advances: advancesEndingInAMark).count == advancesEndingInAMark.count)
   }
@@ -132,7 +151,7 @@ import Testing
   /// A circle too small to give finite angles places nothing rather than NaN positions, even for
   /// a leading negative-advance glyph whose centre falls before the arc's start.
   @Test func aCircleTooSmallForFiniteAnglesPlacesNothing() throws {
-    let circle = try #require(Fixture.circle(radius: .leastNonzeroMagnitude))
+    let circle = try #require(TestCircle.circle(radius: .leastNonzeroMagnitude))
 
     #expect(circle.glyphs(advances: [-1, 10]).isEmpty)
   }
@@ -143,7 +162,7 @@ import Testing
   /// turn (3.40 of 6.28 here, placing 2 glyphs), where Android's `Path.addArc` can draw the oval.
   @Test func glyphsPastAFullTurnAreDropped() throws {
     // Circumference 2π ≈ 6.28: centres at 1, 3, 5 fit; 7 and 9 do not.
-    let circle = try #require(Fixture.circle(radius: 1))
+    let circle = try #require(TestCircle.circle(radius: 1))
 
     #expect(circle.glyphs(advances: [2, 2, 2, 2, 2]).count == 3)
   }
@@ -151,7 +170,7 @@ import Testing
   /// An empty or zero-width string places nothing.
   @Test(arguments: [[], [0, 0]] as [[Float]])
   func aStringWithNoWidthPlacesNothing(advances: [Float]) throws {
-    #expect(try #require(Fixture.circle(radius: 1)).glyphs(advances: advances).isEmpty)
+    #expect(try #require(TestCircle.circle(radius: 1)).glyphs(advances: advances).isEmpty)
   }
 
   /// The alignment and placement bytes are the Kotlin player's `RcDrawTextOnCircle` constants
@@ -163,6 +182,6 @@ import Testing
     ("PLACEMENT_INSIDE", Placement.inside),
   ])
   func alignmentAndPlacementMatchTheKotlinPlayer(kotlinName: String, swiftValue: Int) throws {
-    #expect(try Fixture.kotlinConstant(kotlinName) == swiftValue)
+    #expect(try TestCircle.kotlinConstant(kotlinName) == swiftValue)
   }
 }
