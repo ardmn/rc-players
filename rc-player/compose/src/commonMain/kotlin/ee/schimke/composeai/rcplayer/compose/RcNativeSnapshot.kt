@@ -80,6 +80,7 @@ import ee.schimke.composeai.rcplayer.runtime.RcNamedValue
 import ee.schimke.composeai.rcplayer.runtime.RcPlayerEffect
 import ee.schimke.composeai.rcplayer.runtime.RcPlayerEvent
 import ee.schimke.composeai.rcplayer.runtime.RcPlayerState
+import ee.schimke.composeai.rcplayer.runtime.RcTimeSource
 import ee.schimke.composeai.rcplayer.runtime.fitsWireType
 
 /**
@@ -364,8 +365,16 @@ public data class RcNativeSessionUpdate(
 
 /** Retained native render session. Decode/link state survives immutable frame snapshots. */
 public class RcNativeSnapshotSession
-@Throws(IllegalArgumentException::class)
-public constructor(bytes: ByteArray) {
+internal constructor(
+  bytes: ByteArray,
+  /**
+   * The wall clock the document's time variables read; the public constructor uses the system's.
+   */
+  timeSource: RcTimeSource,
+) {
+  @Throws(IllegalArgumentException::class)
+  public constructor(bytes: ByteArray) : this(bytes = bytes, timeSource = RcTimeSource.System)
+
   private val document: RcDocument = RcDocumentCodec.decode(bytes)
   private val linked: RcLinkedDocument = RcDocumentLinker.link(document)
   private val pendingEvents = mutableListOf<RcPlayerEvent>()
@@ -380,6 +389,7 @@ public constructor(bytes: ByteArray) {
       document,
       eventSink = pendingEvents::add,
       effectSink = ::recordEffect,
+      timeSource = timeSource,
     )
   private val clickActions: Map<Int, List<RcClickActionBlock>> = nativeClickActions(linked)
   private val customComponents: Map<Int, RcCustomLayout> =
