@@ -5,24 +5,20 @@ enum ParsedNumericConstant {
   case float(id: Int, value: Float)
   case integer(id: Int, value: Int)
 
-  /// The id the constant is declared at.
   var id: Int {
     switch self {
-    case .float(let id, _), .integer(let id, _): id
+    case .float(let constantID, _), .integer(let constantID, _): constantID
     }
   }
 }
 
-/// One value operation a resolution runs, as `RcPlayerState.applyContentStateOperation` applies it
-/// (a time attribute or matrix-vector math: as the canvas draw pass does). In wire order, a step
-/// reads earlier steps' values from this pass and later steps' numbers and colours from the last
-/// one; texts restart from the document's each pass.
+/// One value operation a resolution runs (`RcPlayerState.applyContentStateOperation`). A step
+/// reads later steps' numbers and colours from the last resolution; texts restart each one.
 enum ParsedResolutionStep {
   case floatExpression(ParsedFloatExpression)
   case integerExpression(id: Int, ParsedIntegerExpression)
   case colorExpression(ParsedColorExpression)
-  /// `ColorTheme`: the fallback for the requested theme (light unless dark is requested, where
-  /// Kotlin picks dark for anything but light).
+  /// `ColorTheme`: light unless dark is requested (Kotlin picks dark for anything but light).
   case colorTheme(id: Int, light: UInt32, dark: UInt32)
   case colorAttribute(ParsedColorAttribute)
   /// `ImageAttribute`: a bitmap's declared width or height.
@@ -35,12 +31,11 @@ enum ParsedResolutionStep {
   case timeAttribute(ParsedTimeAttribute)
   case matrixVectorMath(ParsedMatrixVectorMath)
 
-  /// Calls `body` with each numeric id the step writes; a visitor, so the decode-time scan of every
-  /// step allocates no array.
+  /// A visitor over the numeric ids the step writes, so the decode-time scan allocates nothing.
   func forEachNumericOutputID(_ body: (Int) -> Void) {
     switch self {
     case .floatExpression(let expression): body(expression.id)
-    case .integerExpression(let id, _), .imageSize(let id, _): body(id)
+    case .integerExpression(let outputID, _), .imageSize(let outputID, _): body(outputID)
     case .colorAttribute(let attribute): body(attribute.outputID)
     case .idLookup(let lookup): body(lookup.outputID)
     case .dataMapLookup(let lookup): body(lookup.outputID)
@@ -48,6 +43,29 @@ enum ParsedResolutionStep {
     case .timeAttribute(let attribute): body(attribute.outputID)
     case .matrixVectorMath(let operation): operation.outputIDs.forEach(body)
     case .colorExpression, .colorTheme, .text: break
+    }
+  }
+
+  /// Whether a float expression reads an id that it or a later step writes last.
+  /// O(steps + float expression words), once per decode.
+  static func floatExpressionsReadForward(_ steps: [ParsedResolutionStep]) -> Bool {
+    // A document without float expressions needs no writer table.
+    let hasFloatExpression = steps.contains {
+      if case .floatExpression = $0 { true } else { false }
+    }
+    guard hasFloatExpression else { return false }
+    var lastWriterIndex: [Int: Int] = [:]
+    lastWriterIndex.reserveCapacity(steps.count)
+    for (index, step) in steps.enumerated() {
+      step.forEachNumericOutputID { lastWriterIndex[$0] = index }
+    }
+    let floatExpressions = steps.enumerated().lazy.compactMap { index, step in
+      if case .floatExpression(let expression) = step { (index, expression) } else { nil }
+    }
+    return floatExpressions.contains { index, expression in
+      expression.words.lazy.compactMap(NativeSwiftFloatExpression.referenceID).contains { id in
+        lastWriterIndex[id].map { $0 >= index } ?? false
+      }
     }
   }
 }
@@ -63,9 +81,8 @@ struct ParsedDocument {
   let floats: [Int: Float]
   let colors: [Int: UInt32]
   let integers: [Int: Int]
-  /// Every literal `FloatConstant` and `IntegerConstant`, in wire order. A float and an integer
-  /// written at one id share it: the reference loads them in order (`RcSeedValues.load`), each
-  /// publishing both numeric views, which the two maps above cannot say.
+  /// Literal `FloatConstant`s and `IntegerConstant`s in wire order: one id may hold both, loaded
+  /// in order as `RcSeedValues.load` does, which the two maps above cannot express.
   let numericConstants: [ParsedNumericConstant]
   /// What a resolution runs, in wire order; see `ParsedResolutionStep`.
   let resolutionSteps: [ParsedResolutionStep]
@@ -85,8 +102,7 @@ struct ParsedDocument {
   let sounds: [Int: ParsedSound]
   let clickAreas: [ParsedClickArea]
   let frameEffects: [ParsedFrameEffect]
-  /// The one text operation that computes each text an action can compute again, by its output
-  /// (`ParsedTextOperation.producers`); see `NativeSwiftDocumentSession.currentText`.
+  /// For each text an action can recompute, the one operation that produces it (`producers`).
   let textProducers: [Int: ParsedTextOperation]
   let idLists: [Int: [Int]]
   let floatLists: [Int: [UInt32]]
@@ -137,14 +153,19 @@ struct ParsedDocument {
 
   /// `images` as snapshots in id order, shared by every frame's snapshot.
   let imageSnapshots: [NativeSwiftImageResourceSnapshot]
-  /// The components `componentValues` bind, as `NativeSwiftDocumentSnapshot.boundComponents`.
+  /// The components `componentValues` bind, and the scrolls whose published extents the document
+  /// reads, as `NativeSwiftDocumentSnapshot.boundComponents`.
   let boundComponentIDs: Set<Int>
-  /// Whether a float expression reads a number that it or a later step writes: on the first
-  /// resolution that number is not there yet, so the expression may fail until the steps run
-  /// again. See `NativeSwiftDocumentSession.resolveFrame`.
+  /// The scrolls in `boundComponentIDs`, as `NativeSwiftDocumentSnapshot.measuredScrolls`.
+  let measuredScrollIDs: Set<Int>
+  /// The scrolls whose layout loads a maximum or content length, in document order, so a later
+  /// one wins a variable two name. Only those the document reads are in `boundComponentIDs`.
+  let scrollsWithExtents: [ParsedNode]
+  /// Whether a float expression reads a number it or a later step writes, so the first resolution
+  /// may fail until the steps rerun (see `resolveFrame`).
   let floatExpressionsReadForward: Bool
-  /// Whether any layout word reads a component-value binding's output, which invalidates a
-  /// subtree estimate once that binding is written. See `publishComponentValues`.
+  /// Whether a layout word reads a component-value output, so writing one invalidates subtree
+  /// estimates (see `publishComponentValues`).
   let layoutReadsComponentValues: Bool
 }
 
@@ -270,6 +291,21 @@ enum ParsedAction {
   case playSound(id: Int)
 }
 
+extension ParsedAction {
+  /// Whether running this action reads one of `variableIDs`. An expression action's expression is
+  /// scanned with the document's other expressions.
+  func reads(anyOf variableIDs: Set<Int>) -> Bool {
+    switch self {
+    case .floatValue(_, let newValueWord):
+      NativeSwiftFloatExpression.referenceID(newValueWord).map(variableIDs.contains) ?? false
+    case .named(let action): variableIDs.contains(action.valueID)
+    case .integerExpression, .floatExpression, .integerValue, .textValue, .hostAction,
+      .hostMetadataAction, .haptic, .playSound:
+      false
+    }
+  }
+}
+
 enum ParsedSound {
   case data(Data)
   case expression([UInt32])
@@ -293,6 +329,8 @@ struct ParsedModifierContainer {
   var actionSink: ParsedActionSink?
   /// Set when the container is a `FloatFunctionDefine` body, whose end completes the function.
   var isFunctionBody = false
+  /// Set when the container is a scroll modifier: the component its touch expression scrolls.
+  var scrollOwner: ParsedNode?
 }
 
 /// AndroidX `FloatFunctionDefine`: a body of operations that runs only when called, with its
@@ -604,15 +642,20 @@ struct ParsedInsetWords {
 // `ParsedNode` itself is declared in NativeSwiftDocumentDecoder.swift, beside the only code that
 // may build it; see the ownership note there. What reads a node lives here.
 extension ParsedNode {
-  /// Whether any word in this subtree references one of `ids`.
+  /// Whether any word in this subtree reads one of the variables `variableIDs` names.
   ///
   /// A player that publishes a value the document reads has to refresh it: a frame that resolves a
   /// calendar field once and then idles shows a frozen clock. This is the scan that decides it, and
   /// it covers every word a node can carry — geometry, padding, spacing, corner radii, text, and
-  /// each draw command's own words, path, gradient and image fields.
-  func references(anyOf ids: Set<Int>) -> Bool {
+  /// each draw command's own words, path, gradient and image fields. Without
+  /// `countingScrollExtents` it skips a scroll's maximum and content length, which layout writes;
+  /// `includingReadsWhenRun` adds what the node's actions read when a tap runs them.
+  func references(
+    anyOf variableIDs: Set<Int>, includingReadsWhenRun: Bool = false,
+    countingScrollExtents: Bool = true
+  ) -> Bool {
     func matches(_ word: UInt32) -> Bool {
-      NativeSwiftFloatExpression.referenceID(word).map(ids.contains) ?? false
+      NativeSwiftFloatExpression.referenceID(word).map(variableIDs.contains) ?? false
     }
     if matches(widthWord) || matches(heightWord) || matches(spacingWord)
       || matches(borderWidthWord)
@@ -633,16 +676,24 @@ extension ParsedNode {
     if let offsetXWord, matches(offsetXWord) { return true }
     if let offsetYWord, matches(offsetYWord) { return true }
     if let zIndexWord, matches(zIndexWord) { return true }
-    if let visibilityID, ids.contains(visibilityID) { return true }
-    if let stateIndexID, ids.contains(stateIndexID) { return true }
+    if let visibilityID, variableIDs.contains(visibilityID) { return true }
+    if let stateIndexID, variableIDs.contains(stateIndexID) { return true }
     if let scrollPositionWord, matches(scrollPositionWord) { return true }
-    if let scrollMaximumWord, matches(scrollMaximumWord) { return true }
+    if countingScrollExtents, let scrollMaximumWord, matches(scrollMaximumWord) { return true }
+    if countingScrollExtents, let scrollNotchMaxID, variableIDs.contains(scrollNotchMaxID) {
+      return true
+    }
     if matches(marqueeRepeatDelayWord) || matches(marqueeInitialDelayWord)
       || matches(marqueeSpacingWord)
     {
       return true
     }
     if let marqueeVelocityWord, matches(marqueeVelocityWord) { return true }
+    if includingReadsWhenRun,
+      actions.values.joined().contains(where: { $0.reads(anyOf: variableIDs) })
+    {
+      return true
+    }
     if let collapsiblePriorityWord, matches(collapsiblePriorityWord) { return true }
     if let text,
       matches(text.sizeWord) || matches(text.weightWord)
@@ -658,7 +709,7 @@ extension ParsedNode {
         case NativeSwiftCustomPropertyType.floatProperty, NativeSwiftCustomPropertyType.floatReturn:
           return matches(UInt32(bitPattern: Int32(truncatingIfNeeded: property.valueBits)))
         case NativeSwiftCustomPropertyType.intIDProperty, NativeSwiftCustomPropertyType.intReturn:
-          return ids.contains(property.valueBits)
+          return variableIDs.contains(property.valueBits)
         default:
           return false
         }
@@ -669,12 +720,12 @@ extension ParsedNode {
     // A layout computation reads its values each time the component is laid out, so one that
     // reads the clock moves the layout with it.
     let computeReads = layoutComputes.contains { compute in
-      compute.steps.contains { $0.referencedIDs.contains(where: ids.contains) }
+      compute.steps.contains { $0.referencedIDs.contains(where: variableIDs.contains) }
     }
     if computeReads { return true }
     for command in commands {
       if command.words.contains(where: matches) { return true }
-      if let path = command.path, path.references(anyOf: ids) { return true }
+      if let path = command.path, path.references(anyOf: variableIDs) { return true }
       if let gradient = command.paint.gradient {
         if gradient.coordinateWords.contains(where: matches) { return true }
         if gradient.stopWords.contains(where: matches) { return true }
@@ -690,7 +741,11 @@ extension ParsedNode {
       if matches(command.paint.textSize) { return true }
       if let alphaWord = command.alphaWord, matches(alphaWord) { return true }
     }
-    return children.contains { $0.references(anyOf: ids) }
+    return children.contains {
+      $0.references(
+        anyOf: variableIDs, includingReadsWhenRun: includingReadsWhenRun,
+        countingScrollExtents: countingScrollExtents)
+    }
   }
 }
 

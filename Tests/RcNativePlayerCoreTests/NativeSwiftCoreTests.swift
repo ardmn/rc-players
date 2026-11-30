@@ -1897,7 +1897,7 @@ import Testing
     #expect(
       unclocked.floats[28] == nil && unclocked.floats[24] == 2023,
       "an unclocked time attribute resolved to \(String(describing: unclocked.floats[28]))")
-    // A session that resolved with a clock before leaves 28 unset again, as it leaves the calendar.
+    // A clocked resolution before does not leave 28 set, as it does not leave the calendar.
     let reused = try timedSession.probeValues(timeSeconds: 0)
     #expect(reused.floats[28] == nil, "\(String(describing: reused.floats[28]))")
     let timedSnapshot = try timedSession.snapshot()
@@ -3367,9 +3367,8 @@ import Testing
     return output.data
   }
 
-  /// A custom component whose float property and float return channel are both F70, a constant:
-  /// a return onto an expression's output would be replaced by its next evaluation, as Kotlin's
-  /// `setFloat` is.
+  /// A custom component whose float property and return channel are both the constant F70; an
+  /// expression's output would be replaced by its next evaluation (Kotlin's `setFloat`).
   private func dynamicCustomFloatDocument() -> Data {
     let output = Writer()
     output.header(width: 100, height: 100)
@@ -3869,9 +3868,8 @@ private final class FailureLog: @unchecked Sendable {
     #expect(snap2.root.children.first?.text?.value.trimmingCharacters(in: .whitespaces) == "1006")
   }
 
-  /// Writing an integer (through `setInteger` or an integer action) replaces an earlier float write
-  /// on the same id — `setInteger` writes both views — so float expressions and
-  /// `writtenNamedValues()` see the new integer rather than the older float.
+  /// Kotlin's `setInteger` writes both views, so an integer write replaces an earlier float write
+  /// on the same id.
   @Test func anIntegerWriteReplacesAnEarlierFloatWrite() throws {
     let writer = Writer()
     writer.header(width: 100, height: 100)
@@ -3889,12 +3887,12 @@ private final class FailureLog: @unchecked Sendable {
     #expect(session.setFloat(2.75, forID: 60))
     #expect(try session.probeValues(timeSeconds: 0).floats[60] == 2.75)
 
-    // Host `setInteger` replaces the float write.
+    // Host `setInteger`.
     #expect(session.setInteger(7, for: "count"))
     #expect(try session.probeValues(timeSeconds: 0).floats[60] == 7)
     #expect(session.writtenNamedValues().map(\.value) == [.integer(7, float: nil)])
 
-    // A document integer action (`overrideInteger`) replaces it too.
+    // A document integer action (`overrideInteger`).
     #expect(session.setFloat(4.5, forID: 60))
     #expect(try session.probeValues(timeSeconds: 0).floats[60] == 4.5)
     _ = try session.click(componentID: 3, timeSeconds: 0)

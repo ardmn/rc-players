@@ -417,8 +417,8 @@ import Testing
   }
 
 
-  /// A host float write onto an integer expression's output is replaced when the expression next
-  /// runs, and a float expression after it in wire order reads the integer in the same resolution.
+  /// A host float write onto an integer expression's output is replaced when it runs, before a
+  /// later float expression reads it in the same resolution.
   @Test func aHostFloatWriteOntoAnIntegerExpressionIsReplacedInOneResolution() throws {
     let document = Writer()
     document.header(width: 100, height: 100)

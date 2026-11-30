@@ -25,6 +25,7 @@
 		100000000000000000000010 /* NativeCompatibility.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000012 /* NativeCompatibility.swift */; };
 		100000000000000000000011 /* NativeLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000013 /* NativeLayout.swift */; };
 		10000000000000000000004E /* NativeLayoutEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20000000000000000000004E /* NativeLayoutEngine.swift */; };
+		100000000000000000000102 /* NativeScrollLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000102 /* NativeScrollLayout.swift */; };
 		100000000000000000000012 /* NativeGraphicsState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000014 /* NativeGraphicsState.swift */; };
 		100000000000000000000013 /* NativePath.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000015 /* NativePath.swift */; };
 		100000000000000000000014 /* NativeTextPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000016 /* NativeTextPolicy.swift */; };
@@ -48,10 +49,18 @@
 		1000000000000000000000A2 /* NativeSwiftInput.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2000000000000000000000A2 /* NativeSwiftInput.swift */; };
 		1000000000000000000000A1 /* NativeSwiftNamedVariableDeclarations.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2000000000000000000000A1 /* NativeSwiftNamedVariableDeclarations.swift */; };
 		100000000000000000000041 /* NativeSwiftSnapshots.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000041 /* NativeSwiftSnapshots.swift */; };
+		100000000000000000000101 /* NativeSwiftScrollExtents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000101 /* NativeSwiftScrollExtents.swift */; };
 		100000000000000000000042 /* NativeSwiftCoreError.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000042 /* NativeSwiftCoreError.swift */; };
 		100000000000000000000043 /* NativeSwiftSystemVariables.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000043 /* NativeSwiftSystemVariables.swift */; };
 		100000000000000000000044 /* NativeSwiftLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000044 /* NativeSwiftLayout.swift */; };
 		100000000000000000000045 /* NativeSwiftDocumentSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000045 /* NativeSwiftDocumentSession.swift */; };
+		1000000000000000000000F4 /* NativeSwiftColorMath.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2000000000000000000000F4 /* NativeSwiftColorMath.swift */; };
+		1000000000000000000000F5 /* NativeSwiftDocumentSession+Input.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2000000000000000000000F5 /* NativeSwiftDocumentSession+Input.swift */; };
+		1000000000000000000000F6 /* NativeSwiftDocumentSession+NamedValues.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2000000000000000000000F6 /* NativeSwiftDocumentSession+NamedValues.swift */; };
+		1000000000000000000000F7 /* NativeSwiftDocumentSession+Probes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2000000000000000000000F7 /* NativeSwiftDocumentSession+Probes.swift */; };
+		1000000000000000000000F8 /* NativeSwiftDocumentSession+Resolution.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2000000000000000000000F8 /* NativeSwiftDocumentSession+Resolution.swift */; };
+		1000000000000000000000F9 /* NativeSwiftDocumentSession+Tree.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2000000000000000000000F9 /* NativeSwiftDocumentSession+Tree.swift */; };
+		1000000000000000000000FA /* NativeSwiftDocumentSession+ValueWrites.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2000000000000000000000FA /* NativeSwiftDocumentSession+ValueWrites.swift */; };
 		1000000000000000000000F3 /* NativeSwiftVisibilityTransitions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2000000000000000000000F3 /* NativeSwiftVisibilityTransitions.swift */; };
 		1000000000000000000000F1 /* NativeSwiftToneSynthesizer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2000000000000000000000F1 /* NativeSwiftToneSynthesizer.swift */; };
 		1000000000000000000000F0 /* NativeSwiftImageLoader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2000000000000000000000F0 /* NativeSwiftImageLoader.swift */; };
@@ -116,6 +125,7 @@
 		200000000000000000000061 /* NativeGradientTiling.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = NativeGradientTiling.swift; path = "../../Sources/RcNativePlayerUIKit/NativeGradientTiling.swift"; sourceTree = "<group>"; };
 		200000000000000000000013 /* NativeLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = NativeLayout.swift; path = "../../Sources/RcNativePlayerUIKit/NativeLayout.swift"; sourceTree = "<group>"; };
 		20000000000000000000004E /* NativeLayoutEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = NativeLayoutEngine.swift; path = "../../Sources/RcNativePlayerUIKit/NativeLayoutEngine.swift"; sourceTree = "<group>"; };
+		200000000000000000000102 /* NativeScrollLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = NativeScrollLayout.swift; path = "../../Sources/RcNativePlayerUIKit/NativeScrollLayout.swift"; sourceTree = "<group>"; };
 		200000000000000000000014 /* NativeGraphicsState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = NativeGraphicsState.swift; path = "../../Sources/RcNativePlayerUIKit/NativeGraphicsState.swift"; sourceTree = "<group>"; };
 		200000000000000000000015 /* NativePath.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = NativePath.swift; path = "../../Sources/RcNativePlayerUIKit/NativePath.swift"; sourceTree = "<group>"; };
 		200000000000000000000016 /* NativeTextPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = NativeTextPolicy.swift; path = "../../Sources/RcNativePlayerUIKit/NativeTextPolicy.swift"; sourceTree = "<group>"; };
@@ -140,10 +150,18 @@
 		2000000000000000000000A2 /* NativeSwiftInput.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = NativeSwiftInput.swift; path = "../../Sources/RcNativePlayerCore/NativeSwiftInput.swift"; sourceTree = "<group>"; };
 		2000000000000000000000A1 /* NativeSwiftNamedVariableDeclarations.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = NativeSwiftNamedVariableDeclarations.swift; path = "../../Sources/RcNativePlayerCore/NativeSwiftNamedVariableDeclarations.swift"; sourceTree = "<group>"; };
 		200000000000000000000041 /* NativeSwiftSnapshots.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = NativeSwiftSnapshots.swift; path = "../../Sources/RcNativePlayerCore/NativeSwiftSnapshots.swift"; sourceTree = "<group>"; };
+		200000000000000000000101 /* NativeSwiftScrollExtents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = NativeSwiftScrollExtents.swift; path = "../../Sources/RcNativePlayerCore/NativeSwiftScrollExtents.swift"; sourceTree = "<group>"; };
 		200000000000000000000042 /* NativeSwiftCoreError.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = NativeSwiftCoreError.swift; path = "../../Sources/RcNativePlayerCore/NativeSwiftCoreError.swift"; sourceTree = "<group>"; };
 		200000000000000000000043 /* NativeSwiftSystemVariables.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = NativeSwiftSystemVariables.swift; path = "../../Sources/RcNativePlayerCore/NativeSwiftSystemVariables.swift"; sourceTree = "<group>"; };
 		200000000000000000000044 /* NativeSwiftLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = NativeSwiftLayout.swift; path = "../../Sources/RcNativePlayerCore/NativeSwiftLayout.swift"; sourceTree = "<group>"; };
 		200000000000000000000045 /* NativeSwiftDocumentSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = NativeSwiftDocumentSession.swift; path = "../../Sources/RcNativePlayerCore/NativeSwiftDocumentSession.swift"; sourceTree = "<group>"; };
+		2000000000000000000000F4 /* NativeSwiftColorMath.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "NativeSwiftColorMath.swift"; path = "../../Sources/RcNativePlayerCore/NativeSwiftColorMath.swift"; sourceTree = "<group>"; };
+		2000000000000000000000F5 /* NativeSwiftDocumentSession+Input.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "NativeSwiftDocumentSession+Input.swift"; path = "../../Sources/RcNativePlayerCore/NativeSwiftDocumentSession+Input.swift"; sourceTree = "<group>"; };
+		2000000000000000000000F6 /* NativeSwiftDocumentSession+NamedValues.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "NativeSwiftDocumentSession+NamedValues.swift"; path = "../../Sources/RcNativePlayerCore/NativeSwiftDocumentSession+NamedValues.swift"; sourceTree = "<group>"; };
+		2000000000000000000000F7 /* NativeSwiftDocumentSession+Probes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "NativeSwiftDocumentSession+Probes.swift"; path = "../../Sources/RcNativePlayerCore/NativeSwiftDocumentSession+Probes.swift"; sourceTree = "<group>"; };
+		2000000000000000000000F8 /* NativeSwiftDocumentSession+Resolution.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "NativeSwiftDocumentSession+Resolution.swift"; path = "../../Sources/RcNativePlayerCore/NativeSwiftDocumentSession+Resolution.swift"; sourceTree = "<group>"; };
+		2000000000000000000000F9 /* NativeSwiftDocumentSession+Tree.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "NativeSwiftDocumentSession+Tree.swift"; path = "../../Sources/RcNativePlayerCore/NativeSwiftDocumentSession+Tree.swift"; sourceTree = "<group>"; };
+		2000000000000000000000FA /* NativeSwiftDocumentSession+ValueWrites.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "NativeSwiftDocumentSession+ValueWrites.swift"; path = "../../Sources/RcNativePlayerCore/NativeSwiftDocumentSession+ValueWrites.swift"; sourceTree = "<group>"; };
 		2000000000000000000000F3 /* NativeSwiftVisibilityTransitions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = NativeSwiftVisibilityTransitions.swift; path = "../../Sources/RcNativePlayerCore/NativeSwiftVisibilityTransitions.swift"; sourceTree = "<group>"; };
 		2000000000000000000000F1 /* NativeSwiftToneSynthesizer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = NativeSwiftToneSynthesizer.swift; path = "../../Sources/RcNativePlayerCore/NativeSwiftToneSynthesizer.swift"; sourceTree = "<group>"; };
 		2000000000000000000000F0 /* NativeSwiftImageLoader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = NativeSwiftImageLoader.swift; path = "../../Sources/RcNativePlayerCore/NativeSwiftImageLoader.swift"; sourceTree = "<group>"; };
@@ -262,6 +280,7 @@
 				200000000000000000000061 /* NativeGradientTiling.swift */,
 				200000000000000000000013 /* NativeLayout.swift */,
 				20000000000000000000004E /* NativeLayoutEngine.swift */,
+				200000000000000000000102 /* NativeScrollLayout.swift */,
 				200000000000000000000014 /* NativeGraphicsState.swift */,
 				200000000000000000000015 /* NativePath.swift */,
 				200000000000000000000016 /* NativeTextPolicy.swift */,
@@ -275,10 +294,18 @@
 				2000000000000000000000A2 /* NativeSwiftInput.swift */,
 				2000000000000000000000A1 /* NativeSwiftNamedVariableDeclarations.swift */,
 				200000000000000000000041 /* NativeSwiftSnapshots.swift */,
+				200000000000000000000101 /* NativeSwiftScrollExtents.swift */,
 				200000000000000000000042 /* NativeSwiftCoreError.swift */,
 				200000000000000000000043 /* NativeSwiftSystemVariables.swift */,
 				200000000000000000000044 /* NativeSwiftLayout.swift */,
 				200000000000000000000045 /* NativeSwiftDocumentSession.swift */,
+				2000000000000000000000F4 /* NativeSwiftColorMath.swift */,
+				2000000000000000000000F5 /* NativeSwiftDocumentSession+Input.swift */,
+				2000000000000000000000F6 /* NativeSwiftDocumentSession+NamedValues.swift */,
+				2000000000000000000000F7 /* NativeSwiftDocumentSession+Probes.swift */,
+				2000000000000000000000F8 /* NativeSwiftDocumentSession+Resolution.swift */,
+				2000000000000000000000F9 /* NativeSwiftDocumentSession+Tree.swift */,
+				2000000000000000000000FA /* NativeSwiftDocumentSession+ValueWrites.swift */,
 				2000000000000000000000F3 /* NativeSwiftVisibilityTransitions.swift */,
 				2000000000000000000000F1 /* NativeSwiftToneSynthesizer.swift */,
 				2000000000000000000000F0 /* NativeSwiftImageLoader.swift */,
@@ -419,6 +446,7 @@
 				100000000000000000000061 /* NativeGradientTiling.swift in Sources */,
 				100000000000000000000011 /* NativeLayout.swift in Sources */,
 				10000000000000000000004E /* NativeLayoutEngine.swift in Sources */,
+				100000000000000000000102 /* NativeScrollLayout.swift in Sources */,
 				100000000000000000000012 /* NativeGraphicsState.swift in Sources */,
 				100000000000000000000013 /* NativePath.swift in Sources */,
 				100000000000000000000014 /* NativeTextPolicy.swift in Sources */,
@@ -432,10 +460,18 @@
 				1000000000000000000000A2 /* NativeSwiftInput.swift in Sources */,
 				1000000000000000000000A1 /* NativeSwiftNamedVariableDeclarations.swift in Sources */,
 				100000000000000000000041 /* NativeSwiftSnapshots.swift in Sources */,
+				100000000000000000000101 /* NativeSwiftScrollExtents.swift in Sources */,
 				100000000000000000000042 /* NativeSwiftCoreError.swift in Sources */,
 				100000000000000000000043 /* NativeSwiftSystemVariables.swift in Sources */,
 				100000000000000000000044 /* NativeSwiftLayout.swift in Sources */,
 				100000000000000000000045 /* NativeSwiftDocumentSession.swift in Sources */,
+				1000000000000000000000F4 /* NativeSwiftColorMath.swift in Sources */,
+				1000000000000000000000F5 /* NativeSwiftDocumentSession+Input.swift in Sources */,
+				1000000000000000000000F6 /* NativeSwiftDocumentSession+NamedValues.swift in Sources */,
+				1000000000000000000000F7 /* NativeSwiftDocumentSession+Probes.swift in Sources */,
+				1000000000000000000000F8 /* NativeSwiftDocumentSession+Resolution.swift in Sources */,
+				1000000000000000000000F9 /* NativeSwiftDocumentSession+Tree.swift in Sources */,
+				1000000000000000000000FA /* NativeSwiftDocumentSession+ValueWrites.swift in Sources */,
 				1000000000000000000000F3 /* NativeSwiftVisibilityTransitions.swift in Sources */,
 				1000000000000000000000F1 /* NativeSwiftToneSynthesizer.swift in Sources */,
 				1000000000000000000000F0 /* NativeSwiftImageLoader.swift in Sources */,

@@ -222,8 +222,7 @@ import Testing
   @Test func customFloatReturnIsAlsoItsIntegerView() throws {
     let output = Writer()
     output.header(width: 100, height: 100)
-    // A constant, not an expression: the next evaluation of an expression at 70 would replace
-    // the return, as Kotlin's `setFloat` is replaced.
+    // A constant: an expression's next evaluation would replace the return (Kotlin's `setFloat`).
     output.u8(Op.dataFloat).int(70).float(0.4)
     output.u8(Op.integerExpression).int(71).int(1).int(1).int(70)
     output.text(id: 40, "demo:SwiftControls")
@@ -576,16 +575,14 @@ import Testing
     #expect(values.integers[51] == 6 && values.integers[53] == 6, "\(values.integers[53] as Any)")
   }
 
-  /// A computed float keeps its float view across resolutions: an integer expression over it reads
-  /// its integer view and never writes back over the float.
+  /// An integer expression over a computed float reads its integer view and never writes back.
   @Test func aComputedFloatKeepsItsFloatViewAcrossResolutions() throws {
     let document = Writer()
     document.header(width: 100, height: 100)
     document.u8(Op.colorConstant).int(60).int(Int(Int32(bitPattern: 0xFF80_8080)))
-    // 80 = the red channel of 60, 128 / 255.
+    // F80 = red of C60 = 128 / 255.
     document.u8(Op.attributeColor).int(80).int(60).u16(NativeSwiftColorAttributeType.red)
     document.u8(Op.integerExpression).int(81).int(1).int(1).int(80)
-    // 82 reads 81, the expression before it in wire order.
     document.u8(Op.animatedFloat).int(82).int(1).int(Writer.nanReference(81))
     let session = try NativeSwiftDocumentSession.open(
       data: document.data, toleratingRootlessData: true)
@@ -600,8 +597,8 @@ import Testing
 
   // MARK: - Integer writes a float expression reads
 
-  /// A host integer write to a variable the document declares with no value of its own: a float
-  /// expression reads the float view `setInteger` writes with it, on every resolution.
+  /// `setInteger` writes the float view too, so a float expression reads a host integer with no
+  /// document value.
   @Test func aHostIntegerWithNoDocumentValueIsReadByAFloatExpression() throws {
     let document = Writer()
     document.header(width: 100, height: 100)
@@ -616,8 +613,7 @@ import Testing
     }
   }
 
-  /// An `ID_LOOKUP` output is an integer write: a float expression reads it on every resolution,
-  /// not only on the one where the lookup moved.
+  /// An `ID_LOOKUP` output is an integer write, read by a float expression on every resolution.
   @Test func anIdLookupOutputIsReadByAFloatExpression() throws {
     let document = Writer()
     document.header(width: 100, height: 100)

@@ -2013,11 +2013,14 @@ private final class NativeMacDocumentView: NSView, NativeMacDocumentFrames {
     component.frame = bounds
     component.layoutAnimations = layoutAnimations
     layoutAnimations?.hostLaidOutRoot(size: bounds.size, densityScale: 1)
+    // A scroll's extents exist only once its children are arranged in this pass.
+    if !snapshot.measuredScrolls.isEmpty { component.layoutSubtreeIfNeeded() }
     refineBoundGeometry()
   }
 
-  /// Re-resolves bindings that reference a component's measured size after AppKit has assigned
-  /// real frames. This mirrors the UIKit host's two-pass layout without retaining a second session.
+  /// Re-resolves bindings that reference a component's measured size, and loads measured scroll
+  /// extents, after AppKit has assigned real frames: the UIKit host's two-pass layout, without a
+  /// second session.
   private func refineBoundGeometry() {
     guard !isRefiningBoundGeometry, !snapshot.boundComponents.isEmpty else { return }
     var measured: [Int: NativeSwiftMeasuredSize] = [:]
@@ -2995,7 +2998,8 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     let measurable = bounds.size == .zero ? inherited : bounds.size
     if wanted.contains(node.componentID), let measurable {
       result[node.componentID] = NativeSwiftMeasuredSize(
-        width: Float(measurable.width), height: Float(measurable.height))
+        width: Float(measurable.width), height: Float(measurable.height),
+        scroll: scrollMeasurement)
     }
     for child in componentChildren {
       child.collectMeasuredSizes(of: wanted, into: &result, inherited: measurable)
@@ -3225,20 +3229,11 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     guard let positionID = node.scrollPositionID, let direction = node.scrollDirection else {
       return nil
     }
-    // The modifier's maximum is an output slot the reference player fills from measurement; a fresh
-    // document therefore resolves it to zero. Derive the same travel from the laid-out content so a
-    // first drag can move, while still respecting a non-zero maximum the document already holds.
-    let contentEnd = flattenedLayoutItems.reduce(CGFloat.zero) { result, child in
-      let frame = child.convert(child.bounds, to: self)
-      return max(result, direction == .horizontal ? frame.maxX : frame.maxY)
-    }
-    // `contentEnd` and the trailing edge are in this component's coordinates. Subtracting only the
-    // content size would count leading padding as overflow and let exactly-fitting content scroll.
-    let viewportEnd = direction == .horizontal ? contentRect.maxX : contentRect.maxY
-    let measuredMaximum = Float(max(contentEnd - viewportEnd, 0))
+    // This layout's own measurement lets a drag move before the maximum is published, or when
+    // nothing reads it; a larger value the document holds still wins.
     return NativeMacScrollTarget(
       positionID: positionID, direction: direction, offset: node.scrollOffset,
-      maximum: max(node.scrollMaximum, measuredMaximum))
+      maximum: max(node.scrollMaximum, scrollMeasurement?.maximumOffset ?? 0))
   }
 
   override func layout() {
@@ -3384,6 +3379,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
 
   /// Writes an arrangement the engine produced for this container onto its children.
   private func apply(_ arrangement: NativeLayoutArrangement<NativeMacComponentView>) {
+    scrollMeasurement = arrangement.scrollMeasurement
     for change in arrangement.visibilityChanges {
       change.item.isHidden = change.isHidden
       if change.resetsAlpha, change.item.alphaValue != 1 { change.item.alphaValue = 1 }
@@ -3410,6 +3406,8 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   private var isStructural: Bool {
     NativeLayoutEngine.isStructural(layoutNode)
   }
+  /// What the last layout measured of this scroll; nil for a component that does not scroll.
+  private var scrollMeasurement: NativeSwiftScrollMeasurement?
   private var flattenedLayoutItems: [NativeMacComponentView] {
     NativeLayoutEngine.flattenedLayoutItems(of: self)
   }

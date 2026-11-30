@@ -2,12 +2,8 @@ import Foundation
 
 /// The ids AndroidX's `RemoteContext` reserves for values the player supplies, not the document.
 ///
-/// Only the ones this core actually loads are public, matching the upstream `RcSystemVariables`
-/// contract. A reference to an id the player does not load resolves to 0 and poisons the arithmetic
-/// downstream, so naming one here without loading it would be worse than leaving it out.
-///
-/// `WINDOW_WIDTH`, `WINDOW_HEIGHT` and `ANIMATION_DELTA_TIME` are deliberately not loaded (this
-/// core supplies no window size or frame delta); they are named internally, for `unsuppliedIDs`.
+/// Only ids this core loads are public, as in upstream `RcSystemVariables`: an unloaded id reads 0
+/// and poisons the arithmetic downstream.
 public enum NativeSwiftSystemVariables {
   /// Device pixels per dp, as the player is playing the document.
   public static let density = 27
@@ -60,10 +56,8 @@ public enum NativeSwiftSystemVariables {
   /// Calendar year.
   public static let year = 35
 
-  /// Every id this player loads at the start of a resolution, unless a float write, a host write
-  /// or a declaration claimed it (`RcPlayerState.claimedSystemIds`). Kotlin's
-  /// `RcSystemVariables.ALL` is this plus `unsuppliedIDs`;
-  /// `NativeSwiftValueResolutionDifferentialTests` fails when the two drift.
+  /// Ids loaded each resolution unless claimed (`RcPlayerState.claimedSystemIds`); with
+  /// `unsuppliedIDs`, Kotlin's `RcSystemVariables.ALL`, kept in sync by a differential test.
   static let allIDs = [
     continuousSeconds, timeInSeconds, timeInMinutes, timeInHours, calendarMonth, offsetToUTC,
     weekDay, dayOfMonth, density, animationTime, epochSecond, fontSize, dayOfYear, year,
@@ -76,11 +70,11 @@ public enum NativeSwiftSystemVariables {
   /// `ID_ANIMATION_DELTA_TIME` (`RemoteContext.java:999`).
   static let animationDeltaTime = 31
 
-  /// The reference's ids this core does not load.
+  /// The reference's ids this core does not load: it supplies no window size or frame delta.
   static let unsuppliedIDs: Set<Int> = [windowWidth, windowHeight, animationDeltaTime]
 
-  /// `allIDs` as bits (a test holds every id below `maskWidth`): `isSystem` runs on every write a
-  /// resolution makes, so it is a shift rather than a hash.
+  /// `allIDs` as bits: `isSystem` runs on every resolution write, so a shift, not a hash. A test
+  /// keeps every id below `maskWidth`.
   private static let allMask: UInt64 = allIDs.reduce(0) { $0 | (1 << UInt64($1)) }
 
   /// How many ids `allMask` can hold.

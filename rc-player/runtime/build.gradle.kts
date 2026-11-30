@@ -62,9 +62,8 @@ kotlin {
   }
 }
 
-// The fixture RcValueResolutionDifferentialTest checks and the Swift
-// NativeSwiftValueResolutionDifferentialTests replays. A tracked input file keeps the cache key
-// relocatable; an update run rewrites the fixture, so it is never up to date or cached.
+// The value-resolution differential fixture. An update run rewrites it, so that run is never up to
+// date or cached; a tracked input keeps the cache key relocatable.
 abstract class ValueResolutionDifferentialFixture : CommandLineArgumentProvider {
   @get:InputFiles @get:PathSensitive(PathSensitivity.NONE) abstract val fixture: RegularFileProperty
 
