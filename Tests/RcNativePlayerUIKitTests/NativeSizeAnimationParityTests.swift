@@ -3,10 +3,8 @@ import Testing
 @testable import RcNativePlayerCore
 @testable import RcNativePlayerUIKit
 
-/// A component's size and position animate frame for frame as AndroidX remote-core animates them
-/// (`AnimateMeasure`), on the document clock: each test plays one AndroidX oracle and compares every
-/// frame. Names match the Kotlin player's `RcSizeAnimationParityTest`, which plays byte-identical
-/// fixtures; tests it does not have yet are named in the same style.
+/// Each test plays one AndroidX `AnimateMeasure` oracle and compares every frame. Names match the
+/// Kotlin `RcSizeAnimationParityTest`, which plays the same fixture bytes, where it has the test.
 @MainActor @Suite struct NativeSizeAnimationParityTests {
   @Test func aWidthChangeAnimatesOverTheDefaultSpec() throws {
     try expectMatchesOracle("width-step100")

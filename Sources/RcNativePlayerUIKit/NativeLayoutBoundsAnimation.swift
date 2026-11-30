@@ -11,11 +11,8 @@ import Foundation
   import RcNativePlayerCore
 #endif
 
-/// The size and position animations of one open document, as its host's containers place their
-/// children. One per document session: a new document starts with none running.
-///
-/// Main-actor isolated, as the views that lay out through it are. Captures and other hosts that
-/// show a frame's layout as it is attach none.
+/// The size and position animations of one document session, as its host's containers place their
+/// children; main-actor isolated, as those views are. Captures attach none and show each layout.
 @MainActor
 final class NativeLayoutAnimations {
   private var animator = NativeSwiftBoundsAnimator()

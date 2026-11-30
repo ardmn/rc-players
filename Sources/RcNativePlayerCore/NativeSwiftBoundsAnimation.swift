@@ -60,12 +60,9 @@ public struct NativeSwiftLaidOutComponent: Equatable, Sendable {
   }
 }
 
-/// The size and position animations of one document's components, by component id.
-///
-/// A host calls `beginFrame(at:)` once per resolved frame, then `layOut(_:placedBy:)` for each
-/// component its containers place. A layout change shows one frame late, as the reference lays out
-/// before it updates variables, then animates over the component's `AnimationSpec`; an animating
-/// component retargets at once. A value type with no isolation of its own: its owner provides it.
+/// The size and position animations of one document's components, by component id: a change shows
+/// a frame late (the reference lays out before it updates variables), then animates over its spec.
+/// A host calls `beginFrame(at:)` per frame, then `layOut` per placed component, on one isolation.
 public struct NativeSwiftBoundsAnimator: Sendable {
   /// A running animation: `origin` to `target` over `spec`'s motion, from `startSeconds`.
   struct Motion: Equatable, Sendable {

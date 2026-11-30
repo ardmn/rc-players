@@ -7,10 +7,8 @@
   @testable import RcNativePlayerCore
   @testable import RcNativePlayerUIKit
 
-  /// The AppKit host plays the session's bounds animations on its own views: each frame it
-  /// resolves is laid out through them, frame for frame as AndroidX remote-core does, and it keeps
-  /// asking for frames until the change has landed. A host resize and a capture show the layout at
-  /// once, as before size animations. Read through the conformance `tree` probe.
+  /// The AppKit host animates bounds on its views frame for frame as AndroidX does, asking for frames
+  /// until a change lands; a resize and a capture show the layout at once (read via the tree probe).
   @MainActor @Suite struct NativeAppKitSizeAnimationTests {
     @Test func aWidthChangeAnimatesOnTheAppKitViews() throws {
       let oracle = try NativeSizeAnimationOracle.load(sizeAnimationWidthOracle)
@@ -116,6 +114,8 @@
       return try NativeSizeAnimationTree(view.layoutTree()).bounds(of: NativeTestDocuments.boxID)
     }
 
+    /// The height of `boxAsWideAsTheTouch()`'s box: any height that shows it.
+    private static let touchedBoxHeight: Float = 10
     /// Where the tests click, inside the oracle documents' 100 x 100.
     private static let clickX: CGFloat = 60
 
@@ -139,11 +139,8 @@
       wire.header(
         width: Int(sizeAnimationDocumentSize.width), height: Int(sizeAnimationDocumentSize.height))
       wire.u8(Op.layoutRoot).int(1)
-      wire.u8(Op.layoutBox).int(NativeTestDocuments.boxID).int(-1).int(1).int(1)
-      wire.u8(Op.modifierWidth).int(NativeSwiftDimensionType.exact).float(touchX)
-      wire.u8(Op.modifierHeight).int(NativeSwiftDimensionType.exact).float(10)
-      wire.u8(Op.layoutContent).int(NativeTestDocuments.boxID + 100)
-      for _ in 0..<3 { wire.u8(Op.containerEnd) }
+      wire.box(id: NativeTestDocuments.boxID, size: touchX, height: touchedBoxHeight)
+      wire.u8(Op.containerEnd)
       return wire.data
     }
 

@@ -64,13 +64,7 @@ public enum NativeTestDocuments {
     let wire = NativeTestWire()
     wire.header(width: size, height: size)
     wire.u8(Op.layoutRoot).int(1)
-    wire.u8(Op.layoutBox).int(boxID).int(-1).int(1).int(1)
-    for opcode in [Op.modifierWidth, Op.modifierHeight] {
-      wire.u8(opcode).int(NativeSwiftDimensionType.fill).float(1)
-    }
-    wire.u8(Op.layoutContent).int(boxID + 100)
-    wire.u8(Op.containerEnd)
-    wire.u8(Op.containerEnd)
+    wire.box(id: boxID, size: 1, sizeType: NativeSwiftDimensionType.fill)
     wire.u8(Op.containerEnd)
     return wire.data
   }
@@ -253,14 +247,17 @@ public final class NativeTestWire {
     u8(NativeSwiftWireOpcode.containerEnd)
   }
 
-  /// A `size`×`size` box with empty content (component `content`, `id + 100` by default), its
-  /// visibility read from the integer `visibility` when given.
-  public func box(id: Int, size: Float, visibility: Int? = nil, content: Int? = nil) {
+  /// A `size`×`size` box (`height` tall when given) of dimension type `sizeType`, with empty
+  /// content (component `content`, `id + 100` by default), its visibility read from the integer
+  /// `visibility` when given.
+  public func box(
+    id: Int, size: Float, visibility: Int? = nil, content: Int? = nil,
+    sizeType: Int = NativeSwiftDimensionType.exact, height: Float? = nil
+  ) {
     typealias Op = NativeSwiftWireOpcode
     u8(Op.layoutBox).int(id).int(-1).int(1).int(1)
-    for opcode in [Op.modifierWidth, Op.modifierHeight] {
-      u8(opcode).int(NativeSwiftDimensionType.exact).float(size)
-    }
+    u8(Op.modifierWidth).int(sizeType).float(size)
+    u8(Op.modifierHeight).int(sizeType).float(height ?? size)
     if let visibility { u8(Op.modifierVisibility).int(visibility) }
     u8(Op.layoutContent).int(content ?? id + 100)
     u8(Op.containerEnd)
