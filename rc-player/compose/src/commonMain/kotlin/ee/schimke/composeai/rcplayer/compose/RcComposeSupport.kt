@@ -1583,11 +1583,11 @@ private fun paintIssue(
   while (index < paint.words.size) {
     val command = paint.words[index++]
     val type = command and 0xffff
-    if (type == PAINT_FONT_AXIS && command ushr 16 !in 0..8) {
+    if (type == RcPaintBundleTags.FONT_AXIS && command ushr 16 !in 0..8) {
       return "font axis count ${command ushr 16} is invalid"
     }
     val gradientWords =
-      if (type == PAINT_GRADIENT) {
+      if (type == RcPaintBundleTags.GRADIENT) {
         if (command ushr 16 !in 0..2) return "gradient type ${command ushr 16} is not implemented"
         if (index >= paint.words.size) return "paint command $type is truncated"
         val colorCount = paint.words[index] and 0xff
@@ -1614,42 +1614,45 @@ private fun paintIssue(
     val argumentWords =
       gradientWords
         ?: when (type) {
-          PAINT_TEXT_SIZE,
-          PAINT_COLOR,
-          PAINT_STROKE_WIDTH,
-          PAINT_ALPHA,
-          PAINT_COLOR_ID,
-          PAINT_TYPEFACE,
-          PAINT_SHADER,
-          PAINT_COLOR_FILTER,
-          PAINT_COLOR_FILTER_ID -> 1
-          PAINT_STROKE_CAP,
-          PAINT_STYLE,
-          PAINT_STROKE_JOIN,
-          PAINT_BLEND_MODE,
-          PAINT_CLEAR_COLOR_FILTER,
+          RcPaintBundleTags.TEXT_SIZE,
+          RcPaintBundleTags.COLOR,
+          RcPaintBundleTags.STROKE_WIDTH,
+          RcPaintBundleTags.ALPHA,
+          RcPaintBundleTags.COLOR_ID,
+          RcPaintBundleTags.TYPEFACE,
+          RcPaintBundleTags.SHADER,
+          RcPaintBundleTags.COLOR_FILTER,
+          RcPaintBundleTags.COLOR_FILTER_ID -> 1
+          RcPaintBundleTags.STROKE_CAP,
+          RcPaintBundleTags.STYLE,
+          RcPaintBundleTags.STROKE_JOIN,
+          RcPaintBundleTags.BLEND_MODE,
+          RcPaintBundleTags.CLEAR_COLOR_FILTER,
           // Sampling hints, value packed in the command's high bits, no operand word. Compose's
           // DrawScope owns anti-aliasing and bitmap filtering, so these are consumed and ignored --
           // the same treatment the embedded player gives them.
-          PAINT_IMAGE_FILTER_QUALITY,
-          PAINT_ANTI_ALIAS,
-          PAINT_FILTER_BITMAP -> 0
-          PAINT_SHADER_MATRIX -> 1
-          PAINT_TEXTURE -> 3
-          PAINT_FONT_AXIS -> (command ushr 16) * 2
+          RcPaintBundleTags.IMAGE_FILTER_QUALITY,
+          RcPaintBundleTags.ANTI_ALIAS,
+          RcPaintBundleTags.FILTER_BITMAP -> 0
+          RcPaintBundleTags.SHADER_MATRIX -> 1
+          RcPaintBundleTags.TEXTURE -> 3
+          RcPaintBundleTags.FONT_AXIS -> (command ushr 16) * 2
           else -> return "paint command $type is not implemented"
         }
     if (index + argumentWords > paint.words.size) return "paint command $type is truncated"
-    if (type == PAINT_STYLE && command ushr 16 !in 0..1) {
+    if (type == RcPaintBundleTags.STYLE && command ushr 16 !in 0..1) {
       return "paint style ${command ushr 16} is not implemented"
     }
-    if (type == PAINT_BLEND_MODE && command ushr 16 !in 0..28) {
+    if (type == RcPaintBundleTags.BLEND_MODE && command ushr 16 !in 0..28) {
       return "blend mode ${command ushr 16} is not implemented"
     }
-    if (type in setOf(PAINT_COLOR_FILTER, PAINT_COLOR_FILTER_ID) && command ushr 16 !in 0..28) {
+    if (
+      type in setOf(RcPaintBundleTags.COLOR_FILTER, RcPaintBundleTags.COLOR_FILTER_ID) &&
+        command ushr 16 !in 0..28
+    ) {
       return "color filter mode ${command ushr 16} is not implemented"
     }
-    if (type == PAINT_TYPEFACE) {
+    if (type == RcPaintBundleTags.TYPEFACE) {
       val fontType = paint.words[index]
       val fontData = (command ushr 16) and PAINT_TYPEFACE_FONT_DATA != 0
       val namedFamily = fontType > PAINT_MAX_GENERIC_FONT_TYPE && !fontData
@@ -1664,11 +1667,11 @@ private fun paintIssue(
           }
       }
     }
-    if (type == PAINT_SHADER && paint.words[index] != 0) {
+    if (type == RcPaintBundleTags.SHADER && paint.words[index] != 0) {
       if (paint.words[index] !in shaderIds) return "shader id ${paint.words[index]} is not declared"
       referenced?.add(paint.words[index])
     }
-    if (type == PAINT_FONT_AXIS && axisTagIssue != null) {
+    if (type == RcPaintBundleTags.FONT_AXIS && axisTagIssue != null) {
       // Any axis is applied — the face is instanced at it — so only a malformed tag is a fault.
       for (axisIndex in 0 until (command ushr 16)) {
         axisTagIssue(paint.words[index + axisIndex * 2])?.let {

@@ -138,7 +138,7 @@ class RcNativeSnapshotHostValueTest {
           stops = emptyList(),
           start = HOST to literal(0f),
           end = literal(SIDE) to literal(0f),
-          leading = listOf(PAINT_COLOR, PLAIN_COLOUR),
+          leading = listOf(RcPaintBundleTags.COLOR, PLAIN_COLOUR),
         ),
         rect(),
       )
@@ -156,9 +156,9 @@ class RcNativeSnapshotHostValueTest {
   fun aNonFiniteHostCoreTextSpacingDropsTheText() {
     val spacingProperties =
       listOf(
-        TEXT_STYLE_LETTER_SPACING,
-        TEXT_STYLE_LINE_HEIGHT_ADD,
-        TEXT_STYLE_LINE_HEIGHT_MULTIPLIER,
+        RcTextStylePropertyIds.P_LETTER_SPACING,
+        RcTextStylePropertyIds.P_LINE_HEIGHT_ADD,
+        RcTextStylePropertyIds.P_LINE_HEIGHT_MULTIPLIER,
       )
     for (property in spacingProperties) {
       val session = hostValueSession(coreTextWithHost(property), END)
@@ -199,7 +199,8 @@ class RcNativeSnapshotHostValueTest {
   /** A negative line-height multiplier spaces lines as 0 does, as the UIKit renderer reads it. */
   @Test
   fun aNegativeHostLineHeightMultiplierIsZero() {
-    val session = hostValueSession(coreTextWithHost(TEXT_STYLE_LINE_HEIGHT_MULTIPLIER), END)
+    val session =
+      hostValueSession(coreTextWithHost(RcTextStylePropertyIds.P_LINE_HEIGHT_MULTIPLIER), END)
 
     val update = session.setFloat(HOST_NAME, -1f)
 
@@ -259,8 +260,8 @@ class RcNativeSnapshotHostValueTest {
     RcCoreText(
       TITLE_ID,
       listOf(
-        RcTextStyleProperty.IntValue(TEXT_STYLE_COMPONENT_ID, CHILD_COMPONENT_ID),
-        RcTextStyleProperty.FloatValue(TEXT_STYLE_FONT_SIZE, literal(TEXT_SIZE)),
+        RcTextStyleProperty.IntValue(RcTextStylePropertyIds.P_ID, CHILD_COMPONENT_ID),
+        RcTextStyleProperty.FloatValue(RcTextStylePropertyIds.P_FONT_SIZE, literal(TEXT_SIZE)),
         RcTextStyleProperty.FloatValue(property, HOST),
       ),
     )

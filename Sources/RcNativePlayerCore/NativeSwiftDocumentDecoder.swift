@@ -18,7 +18,7 @@ enum NativeSwiftDocumentDecoder {
   /// The loop operations a document may unroll: AndroidX's `MAX_OP_COUNT` (Limits.java:24). Unlike
   /// AndroidX, it is spent once per document, not per paint (a GONE component's loop spends too);
   /// only loops count; and a pass that would not fit stops its loop instead of failing the frame.
-  static let maximumLoopOperationsPerDocument = 20_000
+  static let maxOpCount = 20_000
   /// The refusal when a for-each or a loop needs more generated ids than the macro range holds.
   private static let macroIDsExhausted = "LOOM macro generated-id range is exhausted"
   /// The largest id a macro may generate: the id bits a NaN reference holds (Utils.java:46).
@@ -273,8 +273,8 @@ enum NativeSwiftDocumentDecoder {
       /// The loop whose passes run above this frame, one at a time, when this is where it resumes.
       var loop: NativeSwiftLoopExpansion? = nil
     }
-    /// The loop operations the document may still unroll; see `maximumLoopOperationsPerDocument`.
-    var loopOperationsLeft = maximumLoopOperationsPerDocument
+    /// The loop operations the document may still unroll; see `maxOpCount`.
+    var loopOperationsLeft = maxOpCount
     /// The operations directly in the body `captureMacroBody` last captured, outside any container.
     var capturedBodyTopLevelOperations = 0
     var macroDefinitions: [Int: MacroDefinition] = [:]

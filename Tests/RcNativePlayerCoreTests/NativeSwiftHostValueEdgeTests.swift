@@ -429,14 +429,14 @@ import Testing
       }
     }
 
-    #expect(NativeSwiftDocumentDecoder.maximumLoopOperationsPerDocument == budget)
+    #expect(NativeSwiftDocumentDecoder.maxOpCount == budget)
     #expect(squaresInOneLoop == budget / operationsPerPass * squaresPerPass)
     #expect(squaresInTwoLoops == Documents.Loop.cappedSquarePasses)
   }
 
   /// The budget is spent once per document, when the loops are unrolled at decode: a loop in a GONE
   /// component still uses its share. AndroidX counts per paint (RemoteContext.java:1146) and paints
-  /// no GONE component; a known divergence (`maximumLoopOperationsPerDocument`).
+  /// no GONE component; a known divergence (`maxOpCount`).
   @Test func aLoopInAGoneCanvasStillUsesItsShareOfTheBudget() throws {
     let goneCanvasID = 2
     let shownCanvasID = 3

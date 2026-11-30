@@ -2,6 +2,9 @@ import Foundation
 
 /// How a session reads a float a host may have made NaN or infinite, as AndroidX's
 /// `RemoteComposeState` and the Kotlin player treat host values.
+///
+/// AndroidX counterpart: `RemoteComposeState.updateFloat` / `overrideFloat` and their `(int) value`
+/// view (remote-core androidx/compose/remote/core/RemoteComposeState.java:294-326).
 extension NativeSwiftDocumentSession {
   /// A `widthIn` / `heightIn` maximum above this is no bound, as the wire's -1 is: far past any
   /// screen, so a saturated infinity lands here.

@@ -180,7 +180,7 @@ class RcMarqueeRenderTest {
       exactWidth(MARQUEE_WIDTH),
       exactHeight(ROW_HEIGHT),
       RcNoArg(RcOpcodes.CANVAS_OPERATIONS),
-      RcPaintData(listOf(PAINT_COLOR, color)),
+      RcPaintData(listOf(RcPaintBundleTags.COLOR, color)),
       RcDraw4(
         RcOpcodes.DRAW_RECT,
         literal(0f),

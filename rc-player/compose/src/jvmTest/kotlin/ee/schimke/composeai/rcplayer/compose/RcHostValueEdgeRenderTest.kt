@@ -209,7 +209,10 @@ class RcHostValueEdgeRenderTest {
         data +
           listOf(RcRootLayout(1), RcLayoutContent(2), RcCanvasLayout(3, 30)) +
           modifiers +
-          listOf(RcNoArg(RcOpcodes.CANVAS_OPERATIONS), RcPaintData(listOf(PAINT_COLOR, PURPLE))) +
+          listOf(
+            RcNoArg(RcOpcodes.CANVAS_OPERATIONS),
+            RcPaintData(listOf(RcPaintBundleTags.COLOR, PURPLE)),
+          ) +
           draws +
           List(4) { END },
       ),
@@ -277,7 +280,7 @@ class RcHostValueEdgeRenderTest {
               HOST.bits,
             ),
           ),
-        draws = listOf(RcPaintData(listOf(PAINT_COLOR_ID, COLOR_OUT)), canvasSquare()),
+        draws = listOf(RcPaintData(listOf(RcPaintBundleTags.COLOR_ID, COLOR_OUT)), canvasSquare()),
       ),
       canvas(
         "animated-expression",
@@ -333,7 +336,7 @@ class RcHostValueEdgeRenderTest {
         "paint-text-size",
         draws =
           listOf(
-            RcPaintData(listOf(PAINT_TEXT_SIZE, HOST.bits)),
+            RcPaintData(listOf(RcPaintBundleTags.TEXT_SIZE, HOST.bits)),
             RcDrawTextAnchored(
               HOST_TEXT_ID,
               literal(TEXT_X),
@@ -397,9 +400,9 @@ class RcHostValueEdgeRenderTest {
 
   private fun autosize(maximum: RcFloatWord, minimum: RcFloatWord) =
     listOf(
-      RcTextStyleProperty.BooleanValue(TEXT_STYLE_AUTOSIZE, true),
-      RcTextStyleProperty.FloatValue(TEXT_STYLE_MIN_FONT_SIZE, minimum),
-      RcTextStyleProperty.FloatValue(TEXT_STYLE_MAX_FONT_SIZE, maximum),
+      RcTextStyleProperty.BooleanValue(RcTextStylePropertyIds.P_AUTOSIZE, true),
+      RcTextStyleProperty.FloatValue(RcTextStylePropertyIds.P_MIN_FONT_SIZE, minimum),
+      RcTextStyleProperty.FloatValue(RcTextStylePropertyIds.P_MAX_FONT_SIZE, maximum),
     )
 
   /** A `CoreText` showing the host's text at [fontSize], in a box. */
@@ -417,10 +420,13 @@ class RcHostValueEdgeRenderTest {
           textId = HOST_TEXT_ID,
           properties =
             listOf(
-              RcTextStyleProperty.IntValue(TEXT_STYLE_COMPONENT_ID, TEXT_COMPONENT_ID),
-              RcTextStyleProperty.IntValue(TEXT_STYLE_ANIMATION_ID, TEXT_ANIMATION_ID),
-              RcTextStyleProperty.IntValue(TEXT_STYLE_COLOR, INK),
-              RcTextStyleProperty.FloatValue(TEXT_STYLE_FONT_SIZE, fontSize),
+              RcTextStyleProperty.IntValue(RcTextStylePropertyIds.P_ID, TEXT_COMPONENT_ID),
+              RcTextStyleProperty.IntValue(
+                RcTextStylePropertyIds.P_ANIMATION_ID,
+                TEXT_ANIMATION_ID,
+              ),
+              RcTextStyleProperty.IntValue(RcTextStylePropertyIds.P_COLOR, INK),
+              RcTextStyleProperty.FloatValue(RcTextStylePropertyIds.P_FONT_SIZE, fontSize),
             ) + extra,
         ),
         END,

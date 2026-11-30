@@ -582,15 +582,24 @@ public constructor(bytes: ByteArray) {
  */
 private const val SCALE_TYPE_FIXED_SCALE = 7
 
-private const val GRADIENT_TRUNCATED = "Paint command $PAINT_GRADIENT is truncated"
+private const val GRADIENT_TRUNCATED = "Paint command ${RcPaintBundleTags.GRADIENT} is truncated"
 
 /** A style's own ids, its animation, flags and parent: not inherited by what uses the style. */
 private val STYLE_ONLY_PROPERTIES =
-  setOf(TEXT_STYLE_ID, TEXT_STYLE_ANIMATION_ID, TEXT_STYLE_FLAGS, TEXT_STYLE_PARENT_ID)
+  setOf(
+    RcTextStylePropertyIds.P_ID,
+    RcTextStylePropertyIds.P_ANIMATION_ID,
+    RcTextStylePropertyIds.P_FLAGS,
+    RcTextStylePropertyIds.P_PARENT_ID,
+  )
 
 /** A text's own ids and its style's parent: the text's style properties are merged without them. */
 private val TEXT_IDENTITY_PROPERTIES =
-  setOf(TEXT_STYLE_ID, TEXT_STYLE_ANIMATION_ID, TEXT_STYLE_PARENT_ID)
+  setOf(
+    RcTextStylePropertyIds.P_ID,
+    RcTextStylePropertyIds.P_ANIMATION_ID,
+    RcTextStylePropertyIds.P_PARENT_ID,
+  )
 
 /** A radial gradient's coordinates are centre x, centre y and this radius. */
 private const val RADIAL_GRADIENT_RADIUS = 2
@@ -1274,7 +1283,7 @@ public object RcNativeSnapshotBridge {
         val size =
           properties
             .filterIsInstance<RcTextStyleProperty.FloatValue>()
-            .lastOrNull { it.id == TEXT_STYLE_FONT_SIZE }
+            .lastOrNull { it.id == RcTextStylePropertyIds.P_FONT_SIZE }
             ?.value
             ?.let(state::resolve)
             ?.let(::rcTextSizePixels)
@@ -1282,7 +1291,7 @@ public object RcNativeSnapshotBridge {
         val weight =
           properties
             .filterIsInstance<RcTextStyleProperty.FloatValue>()
-            .lastOrNull { it.id == TEXT_STYLE_FONT_WEIGHT }
+            .lastOrNull { it.id == RcTextStylePropertyIds.P_FONT_WEIGHT }
             ?.value
             ?.let(state::resolve)
             ?.let(::rcTextWeight) ?: RC_NORMAL_TEXT_WEIGHT.toFloat()
@@ -1305,22 +1314,23 @@ public object RcNativeSnapshotBridge {
         val literalColor =
           properties
             .filterIsInstance<RcTextStyleProperty.IntValue>()
-            .lastOrNull { it.id == TEXT_STYLE_COLOR }
+            .lastOrNull { it.id == RcTextStylePropertyIds.P_COLOR }
             ?.value ?: 0xff000000.toInt()
         val colorId =
           properties
             .filterIsInstance<RcTextStyleProperty.IntValue>()
-            .lastOrNull { it.id == TEXT_STYLE_COLOR_ID }
+            .lastOrNull { it.id == RcTextStylePropertyIds.P_COLOR_ID }
             ?.value ?: -1
-        val fontStyle = intProperty(TEXT_STYLE_FONT_STYLE, 0)
-        val fontFamilyId = intProperty(TEXT_STYLE_FONT_FAMILY, -1)
+        val fontStyle = intProperty(RcTextStylePropertyIds.P_FONT_STYLE, 0)
+        val fontFamilyId = intProperty(RcTextStylePropertyIds.P_FONT_FAMILY, -1)
         val familyName = state.text(fontFamilyId)
-        val alignment = intProperty(TEXT_STYLE_TEXT_ALIGN, RcTextLayout.ALIGN_LEFT)
-        val overflow = intProperty(TEXT_STYLE_OVERFLOW, RcTextLayout.OVERFLOW_CLIP)
-        val maxLines = intProperty(TEXT_STYLE_MAX_LINES, Int.MAX_VALUE)
-        val letterSpacing = floatProperty(TEXT_STYLE_LETTER_SPACING, 0f)
-        val lineHeightAdd = floatProperty(TEXT_STYLE_LINE_HEIGHT_ADD, 0f)
-        val lineHeightMultiplier = floatProperty(TEXT_STYLE_LINE_HEIGHT_MULTIPLIER, 1f)
+        val alignment = intProperty(RcTextStylePropertyIds.P_TEXT_ALIGN, RcTextLayout.ALIGN_LEFT)
+        val overflow = intProperty(RcTextStylePropertyIds.P_OVERFLOW, RcTextLayout.OVERFLOW_CLIP)
+        val maxLines = intProperty(RcTextStylePropertyIds.P_MAX_LINES, Int.MAX_VALUE)
+        val letterSpacing = floatProperty(RcTextStylePropertyIds.P_LETTER_SPACING, 0f)
+        val lineHeightAdd = floatProperty(RcTextStylePropertyIds.P_LINE_HEIGHT_ADD, 0f)
+        val lineHeightMultiplier =
+          floatProperty(RcTextStylePropertyIds.P_LINE_HEIGHT_MULTIPLIER, 1f)
         require(alignment in 1..6) { "CoreText alignment $alignment is invalid" }
         require(overflow in 1..5) { "CoreText overflow $overflow is invalid" }
         require(maxLines >= 1) { "CoreText maxLines must be positive" }
@@ -1350,15 +1360,15 @@ public object RcNativeSnapshotBridge {
                     letterSpacing = letterSpacing,
                     lineHeightAdd = lineHeightAdd,
                     lineHeightMultiplier = lineHeightMultiplier.coerceAtLeast(0f),
-                    breakStrategy = intProperty(TEXT_STYLE_BREAK_STRATEGY, 0),
-                    hyphenation = intProperty(TEXT_STYLE_HYPHENATION_FREQUENCY, 0),
-                    justified = intProperty(TEXT_STYLE_JUSTIFICATION_MODE, 0) == 1,
-                    underline = booleanProperty(TEXT_STYLE_UNDERLINE),
-                    strikeThrough = booleanProperty(TEXT_STYLE_STRIKETHROUGH),
+                    breakStrategy = intProperty(RcTextStylePropertyIds.P_BREAK_STRATEGY, 0),
+                    hyphenation = intProperty(RcTextStylePropertyIds.P_HYPHENATION_FREQUENCY, 0),
+                    justified = intProperty(RcTextStylePropertyIds.P_JUSTIFICATION_MODE, 0) == 1,
+                    underline = booleanProperty(RcTextStylePropertyIds.P_UNDERLINE),
+                    strikeThrough = booleanProperty(RcTextStylePropertyIds.P_STRIKETHROUGH),
                   ),
               )
         }
-        if (booleanProperty(TEXT_STYLE_AUTOSIZE)) {
+        if (booleanProperty(RcTextStylePropertyIds.P_AUTOSIZE)) {
           diagnostics.unsupportedLimitation(
             operation,
             componentId,
@@ -1367,10 +1377,10 @@ public object RcNativeSnapshotBridge {
         }
         if (
           properties.filterIsInstance<RcTextStyleProperty.IntArrayValue>().any {
-            it.id == TEXT_STYLE_FONT_AXIS
+            it.id == RcTextStylePropertyIds.P_FONT_AXIS
           } ||
             properties.filterIsInstance<RcTextStyleProperty.FloatArrayValue>().any {
-              it.id == TEXT_STYLE_FONT_AXIS_VALUES
+              it.id == RcTextStylePropertyIds.P_FONT_AXIS_VALUES
             }
         ) {
           diagnostics.unsupportedLimitation(
@@ -1379,7 +1389,7 @@ public object RcNativeSnapshotBridge {
             "CoreText font variation axes are not represented by the native player",
           )
         }
-        if (intProperty(TEXT_STYLE_BREAK_STRATEGY, 0) != 0) {
+        if (intProperty(RcTextStylePropertyIds.P_BREAK_STRATEGY, 0) != 0) {
           diagnostics.warning(
             operation,
             componentId,
@@ -2192,7 +2202,7 @@ public object RcNativeSnapshotBridge {
     while (index < operation.words.size) {
       val command = operation.words[index++]
       val type = command and 0xffff
-      if (type == PAINT_GRADIENT) {
+      if (type == RcPaintBundleTags.GRADIENT) {
         val gradientType = command ushr 16
         require(gradientType in 0..2) { "Gradient type $gradientType is invalid" }
         require(index < operation.words.size) { GRADIENT_TRUNCATED }
@@ -2261,26 +2271,26 @@ public object RcNativeSnapshotBridge {
       }
       val argumentCount =
         when (type) {
-          PAINT_TEXT_SIZE,
-          PAINT_COLOR,
-          PAINT_STROKE_WIDTH,
-          PAINT_SHADER,
-          PAINT_ALPHA,
-          PAINT_COLOR_FILTER,
-          PAINT_TYPEFACE,
-          PAINT_COLOR_ID,
-          PAINT_COLOR_FILTER_ID,
-          PAINT_SHADER_MATRIX -> 1
-          PAINT_TEXTURE -> 3
-          PAINT_STROKE_CAP,
-          PAINT_STYLE,
-          PAINT_IMAGE_FILTER_QUALITY,
-          PAINT_ANTI_ALIAS,
-          PAINT_STROKE_JOIN,
-          PAINT_FILTER_BITMAP,
-          PAINT_BLEND_MODE,
-          PAINT_CLEAR_COLOR_FILTER -> 0
-          PAINT_FONT_AXIS -> (command ushr 16) * 2
+          RcPaintBundleTags.TEXT_SIZE,
+          RcPaintBundleTags.COLOR,
+          RcPaintBundleTags.STROKE_WIDTH,
+          RcPaintBundleTags.SHADER,
+          RcPaintBundleTags.ALPHA,
+          RcPaintBundleTags.COLOR_FILTER,
+          RcPaintBundleTags.TYPEFACE,
+          RcPaintBundleTags.COLOR_ID,
+          RcPaintBundleTags.COLOR_FILTER_ID,
+          RcPaintBundleTags.SHADER_MATRIX -> 1
+          RcPaintBundleTags.TEXTURE -> 3
+          RcPaintBundleTags.STROKE_CAP,
+          RcPaintBundleTags.STYLE,
+          RcPaintBundleTags.IMAGE_FILTER_QUALITY,
+          RcPaintBundleTags.ANTI_ALIAS,
+          RcPaintBundleTags.STROKE_JOIN,
+          RcPaintBundleTags.FILTER_BITMAP,
+          RcPaintBundleTags.BLEND_MODE,
+          RcPaintBundleTags.CLEAR_COLOR_FILTER -> 0
+          RcPaintBundleTags.FONT_AXIS -> (command ushr 16) * 2
           else -> {
             diagnostics.unsupportedLimitation(
               operation,
@@ -2292,13 +2302,15 @@ public object RcNativeSnapshotBridge {
         }
       require(index + argumentCount <= operation.words.size) { "Paint command $type is truncated" }
       when (type) {
-        PAINT_TEXT_SIZE -> paint.textSize = state.resolveWord(operation.words[index++])
-        PAINT_COLOR -> paint.color = operation.words[index++]
-        PAINT_STROKE_WIDTH -> paint.strokeWidth = state.resolveWord(operation.words[index++])
-        PAINT_STYLE -> paint.stroke = command ushr 16 == 1
-        PAINT_ALPHA -> paint.alpha = rcAlphaFraction(state.resolveWord(operation.words[index++]))
-        PAINT_COLOR_ID -> paint.color = state.color(operation.words[index++])
-        PAINT_TEXTURE -> {
+        RcPaintBundleTags.TEXT_SIZE -> paint.textSize = state.resolveWord(operation.words[index++])
+        RcPaintBundleTags.COLOR -> paint.color = operation.words[index++]
+        RcPaintBundleTags.STROKE_WIDTH ->
+          paint.strokeWidth = state.resolveWord(operation.words[index++])
+        RcPaintBundleTags.STYLE -> paint.stroke = command ushr 16 == 1
+        RcPaintBundleTags.ALPHA ->
+          paint.alpha = rcAlphaFraction(state.resolveWord(operation.words[index++]))
+        RcPaintBundleTags.COLOR_ID -> paint.color = state.color(operation.words[index++])
+        RcPaintBundleTags.TEXTURE -> {
           val bitmapId = operation.words[index++]
           require(bitmapId in bitmaps) { "Missing bitmap $bitmapId" }
           val tileModes = operation.words[index++]
@@ -2318,7 +2330,7 @@ public object RcNativeSnapshotBridge {
           paint.textureTileModeX = tileX
           paint.textureTileModeY = tileY
         }
-        PAINT_SHADER -> {
+        RcPaintBundleTags.SHADER -> {
           val shaderId = operation.words[index++]
           if (shaderId == 0) {
             paint.gradient = null
@@ -2330,11 +2342,11 @@ public object RcNativeSnapshotBridge {
               "Shader id $shaderId is not represented by the native player",
             )
         }
-        PAINT_IMAGE_FILTER_QUALITY,
-        PAINT_ANTI_ALIAS,
-        PAINT_FILTER_BITMAP,
-        PAINT_CLEAR_COLOR_FILTER -> Unit
-        PAINT_SHADER_MATRIX -> {
+        RcPaintBundleTags.IMAGE_FILTER_QUALITY,
+        RcPaintBundleTags.ANTI_ALIAS,
+        RcPaintBundleTags.FILTER_BITMAP,
+        RcPaintBundleTags.CLEAR_COLOR_FILTER -> Unit
+        RcPaintBundleTags.SHADER_MATRIX -> {
           index++
           diagnostics.unsupportedLimitation(
             operation,
@@ -2342,7 +2354,7 @@ public object RcNativeSnapshotBridge {
             "Texture shader matrices are not represented by the native POC",
           )
         }
-        PAINT_STROKE_CAP -> {
+        RcPaintBundleTags.STROKE_CAP -> {
           val cap = command ushr 16
           if (cap in 0..2) paint.strokeCap = cap
           else
@@ -2352,7 +2364,7 @@ public object RcNativeSnapshotBridge {
               "Stroke cap $cap is invalid",
             )
         }
-        PAINT_STROKE_JOIN -> {
+        RcPaintBundleTags.STROKE_JOIN -> {
           val join = command ushr 16
           if (join in 0..2) paint.strokeJoin = join
           else
@@ -2362,7 +2374,7 @@ public object RcNativeSnapshotBridge {
               "Stroke join $join is invalid",
             )
         }
-        PAINT_BLEND_MODE -> {
+        RcPaintBundleTags.BLEND_MODE -> {
           val blendMode = command ushr 16
           if (blendMode in 0..28) paint.blendMode = blendMode
           else
@@ -2372,13 +2384,13 @@ public object RcNativeSnapshotBridge {
               "Blend mode $blendMode is invalid",
             )
         }
-        PAINT_TYPEFACE -> {
+        RcPaintBundleTags.TYPEFACE -> {
           val style = command ushr 16
           paint.textWeight = (style and 0x3ff).takeIf { it > 0 }?.toFloat() ?: 400f
           paint.fontStyle = if (style shr 10 > 0) 2 else 0
           paint.fontType = operation.words[index++]
         }
-        PAINT_FONT_AXIS -> {
+        RcPaintBundleTags.FONT_AXIS -> {
           if (argumentCount > 0) {
             diagnostics.unsupportedLimitation(
               operation,
