@@ -1552,11 +1552,11 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     stateLock.lock()
     defer { stateLock.unlock() }
     guard let positionID = document.nodes[componentID]?.scrollTouchExpression?.positionID,
-      let caughtPosition = scrollSettles.stopSettle(
+      let caughtPosition = scrollSettles.catchSettle(
         of: positionID, at: timeSeconds, resolveRangeBound: resolveWithoutFrame)
     else { return nil }
 
-    writeFloatViews(positionID, caughtPosition)
+    writeFloatViews(variableID: positionID, value: caughtPosition)
     staticSnapshotCache = nil
     return caughtPosition
   }
@@ -1600,7 +1600,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
 
     let positions = scrollSettles.advance(to: timeSeconds, resolveRangeBound: resolveWithoutFrame)
     for (positionID, position) in positions {
-      writeFloatViews(positionID, position)
+      writeFloatViews(variableID: positionID, value: position)
     }
     staticSnapshotCache = nil
   }
@@ -1620,11 +1620,11 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   /// layout's index and visibility read the integer view.
   private func storeFloat(_ id: Int, _ value: Float) {
     scrollSettles.end(of: id)
-    writeFloatViews(id, value)
+    writeFloatViews(variableID: id, value: value)
   }
 
   /// Both numeric views of a float write that keeps the variable's settle: the settle's own.
-  private func writeFloatViews(_ variableID: Int, _ value: Float) {
+  private func writeFloatViews(variableID: Int, value: Float) {
     floatOverrides[variableID] = value
     integers[variableID] = nativeSwiftIntegerView(value)
   }

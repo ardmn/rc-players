@@ -75,7 +75,7 @@ struct NativeSwiftScrollTouchExpression: Sendable, Equatable {
       stopSpec.count > Self.notchMaximumIndex
       ? stopSpec[Self.notchMaximumIndex] : range.maximumAtRelease
     // A finite slope whose step overflows is refused like a non-finite one.
-    guard let slope = try? releaseSlope(sample, values: values), slope.isFinite,
+    guard let slope = try? releaseSlope(for: sample, values: values), slope.isFinite,
       let notchCount = stopSpec.first,
       let destination = NativeSwiftEvenNotches.stopPosition(
         from: position, slope: slope, minimum: range.minimumAtRelease,
@@ -90,7 +90,7 @@ struct NativeSwiftScrollTouchExpression: Sendable, Equatable {
 
   /// How fast the position moves with the finger at release (`touchUp`'s slope): the expression
   /// at the release point and one step further along the finger's velocity.
-  private func releaseSlope(_ sample: NativeSwiftPointerSample, values: [Int: Float]) throws
+  private func releaseSlope(for sample: NativeSwiftPointerSample, values: [Int: Float]) throws
     -> Float
   {
     let interval = NativeSwiftScrollSettle.slopeIntervalSeconds
@@ -119,7 +119,7 @@ struct NativeSwiftScrollTouchExpression: Sendable, Equatable {
     let unresolvedMaximum = try input.word("touch expression maximum")
     _ = try input.word("touch expression velocity id")
     _ = try input.int("touch expression effects")
-    func lengthPrefixedWords(_ arrayName: String, masked: Bool) throws
+    func lengthPrefixedWords(named arrayName: String, masked: Bool) throws
       -> (header: Int, words: [UInt32])
     {
       let header = try input.int("touch expression \(arrayName) length")
@@ -137,9 +137,9 @@ struct NativeSwiftScrollTouchExpression: Sendable, Equatable {
       return (header, words)
     }
     // AndroidX masks the expression's and the stops' length headers, not the easing spec's.
-    let expression = try lengthPrefixedWords("expression", masked: true)
-    let stops = try lengthPrefixedWords("stops", masked: true)
-    let easingSpec = try lengthPrefixedWords("easing", masked: false)
+    let expression = try lengthPrefixedWords(named: "expression", masked: true)
+    let stops = try lengthPrefixedWords(named: "stops", masked: true)
+    let easingSpec = try lengthPrefixedWords(named: "easing", masked: false)
     return NativeSwiftScrollTouchExpression(
       positionID: positionID,
       stopMode: NativeSwiftTouchExpressionHeader.stopMode(ofStopsHeader: stops.header),
@@ -167,7 +167,7 @@ struct NativeSwiftScrollSettles: Sendable {
 
   /// Ends the settle of `positionID` (`touchDown`) and returns its position at `time`, or nil when
   /// it was not settling.
-  mutating func stopSettle(
+  mutating func catchSettle(
     of positionID: Int, at time: TimeInterval, resolveRangeBound: (UInt32) -> Float?
   ) -> Float? {
     settlesByPositionID.removeValue(forKey: positionID)?.position(

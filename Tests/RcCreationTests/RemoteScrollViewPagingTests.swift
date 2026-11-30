@@ -189,7 +189,7 @@ import Testing
 
     DispatchQueue.concurrentPerform(iterations: Pagers.concurrentCalls) { callIndex in
       do {
-        try pager.callFromAnyThread(callIndex)
+        try pager.callFromAnyThread(numbered: callIndex)
       } catch {
         failures.append("call \(callIndex): \(error)")
       }
@@ -336,7 +336,7 @@ private struct OpenedPagers {
 
   /// The entry point, pager and time picked by `callIndex`, called as a host thread would: without
   /// `#require`, since a worker thread has no test to report to.
-  func callFromAnyThread(_ callIndex: Int) throws {
+  func callFromAnyThread(numbered callIndex: Int) throws {
     let call = SessionCall.allCases[callIndex % SessionCall.allCases.count]
     let scroll = scrolls[callIndex % scrolls.count]
     let progress = Double(callIndex) / Double(Self.concurrentCalls)

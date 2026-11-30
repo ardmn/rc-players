@@ -220,13 +220,13 @@ import Testing
   /// leaves notches so fine the release settles where it is.
   @Test func anEnormousCountSettlesWhereTheReleaseIs() throws {
     let released = Self.spacing + Self.quarterOfANotch
-    let oneNotch: Float = 1
+    let withinAPixel: Float = 1
     let pastInt32 = Float(Int32.max) * 2
 
     for count: Float in [pastInt32, .infinity] {
       let settled = try #require(
         stopPosition(from: released, count: count, notchMaximum: Self.range, maximum: Self.range))
-      #expect(abs(settled - released) < oneNotch, "count \(count)")
+      #expect(abs(settled - released) < withinAPixel, "count \(count)")
     }
   }
 
