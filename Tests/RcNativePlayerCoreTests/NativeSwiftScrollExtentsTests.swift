@@ -25,15 +25,28 @@ import Testing
   /// Each scroll is measured on its own: of three scrolled rows, only the two whose extents a tap
   /// reads are measured, whichever extent it reads.
   @Test func onlyTheScrollsWhoseExtentsAreReadAreMeasured() throws {
+    let rowCount = 3
     let firstRow = ScrolledRow(index: 0)
-    let lastRow = ScrolledRow(index: 2)
+    let lastRow = ScrolledRow(index: rowCount - 1)
 
     let tapReadsFirstAndLast = try NativeSwiftDocumentSession.open(
       data: Self.scrolledRowDocument(
-        rowCount: 3, tapCopies: [firstRow.notchMaxID, lastRow.maxID])
+        rowCount: rowCount, tapCopies: [firstRow.notchMaxID, lastRow.maxID])
     ).snapshot()
 
     #expect(tapReadsFirstAndLast.measuredScrolls == [firstRow.componentID, lastRow.componentID])
+  }
+
+  /// When every extent of every scroll is read, every scroll is measured.
+  @Test func everyScrollIsMeasuredWhenEveryExtentIsRead() throws {
+    let rows = [ScrolledRow(index: 0), ScrolledRow(index: 1)]
+
+    let tapReadsEveryExtent = try NativeSwiftDocumentSession.open(
+      data: Self.scrolledRowDocument(
+        rowCount: rows.count, tapCopies: rows.flatMap { [$0.maxID, $0.notchMaxID] })
+    ).snapshot()
+
+    #expect(tapReadsEveryExtent.measuredScrolls == Set(rows.map(\.componentID)))
   }
 
   /// An impulse whose start reads a scroll's content length reads that extent, so the host
@@ -166,7 +179,7 @@ import Testing
       output.u8(Op.layoutBox).int(row.boxComponentID).int(0)
         .int(NativeSwiftPositioning.center).int(NativeSwiftPositioning.center)
       // Closes the box, the content and the row.
-      for _ in 0..<3 { output.u8(Op.containerEnd) }
+      for _ in 0..<ScrolledRow.componentsPerRow { output.u8(Op.containerEnd) }
     }
     // Closes the root.
     output.u8(Op.containerEnd)

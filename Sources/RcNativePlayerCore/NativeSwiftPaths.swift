@@ -118,8 +118,8 @@ struct ParsedPath {
     return false
   }
 
-  /// Whether the geometry `source` generates reads one of `ids`: an expression's operands, or a
-  /// tween's fraction, its trim, and the two paths it reads. `isTarget` accepts the ids sought.
+  /// Whether the geometry `source` generates reads an id `isTarget` accepts: an expression's
+  /// operands, or a tween's fraction, its trim, and the two paths it reads.
   func sourceReferences(where isTarget: (Int) -> Bool) -> Bool {
     switch source {
     case .words: return false

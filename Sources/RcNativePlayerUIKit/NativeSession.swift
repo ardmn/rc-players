@@ -480,8 +480,8 @@
   }
 
   /// The live session as one frame left it, copied when the view first refines the frame or just
-  /// before the engine next changes the session, whichever comes first. A copy is copy-on-write and
-  /// costs about a microsecond; an idle document's frames are never copied.
+  /// before the engine next changes the session, whichever comes first. The copy shares storage
+  /// until either side writes; taking one every frame adds no measurable time to a frame.
   final class NativeFrameSessionCopy: @unchecked Sendable {
     private enum Source {
       /// The live session, while it still holds this frame's state.
