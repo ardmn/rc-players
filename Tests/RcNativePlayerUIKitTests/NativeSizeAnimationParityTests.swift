@@ -208,17 +208,14 @@ import Testing
   /// with its bounds array; `animateChanges` comes from the last one applied
   /// (LayoutComputeOperation.java:226-274, read at Component.java:779).
   @Test func theLayoutComputeABoxAppliesLastDecidesWhetherBoundsAnimate() {
-    enum ComputeType { case measure, position }
-    /// A LayoutCompute whose bounds array exists (a dynamic list the box is seeded into) unless
-    /// `hasBoundsArray` is false.
+    /// A LayoutCompute of `computeType` (a `NativeSwiftLayoutComputeType`) whose bounds array
+    /// exists (a dynamic list the box is seeded into) unless `hasBoundsArray` is false.
     func layoutCompute(
-      _ type: ComputeType, animatesChanges: Bool, hasBoundsArray: Bool = true
+      _ computeType: Int, animatesChanges: Bool, hasBoundsArray: Bool = true
     ) -> NativeSwiftLayoutComputeSnapshot {
       let boundsListID = 1
       return NativeSwiftLayoutComputeSnapshot(
-        type: type == .measure
-          ? NativeSwiftLayoutComputeType.measure : NativeSwiftLayoutComputeType.position,
-        boundsID: boundsListID, animateChanges: animatesChanges, steps: [],
+        type: computeType, boundsID: boundsListID, animateChanges: animatesChanges, steps: [],
         dynamicListIDs: hasBoundsArray ? [boundsListID] : [], lists: [:], values: [:])
     }
     /// A container laid out by the reference's `layoutManager` (a `componentKind` name).
@@ -227,21 +224,21 @@ import Testing
       node.componentKind = layoutManager
       return node
     }
-    let box = container("BoxLayout")
-    let row = container("RowLayout")
-    let positionHolds = layoutCompute(.position, animatesChanges: false)
-    let measureAnimates = layoutCompute(.measure, animatesChanges: true)
+    let boxLayout = container("BoxLayout")
+    let rowLayout = container("RowLayout")
+    let positionHolds = layoutCompute(NativeSwiftLayoutComputeType.position, animatesChanges: false)
+    let measureAnimates = layoutCompute(NativeSwiftLayoutComputeType.measure, animatesChanges: true)
     let measureWithoutArray = layoutCompute(
-      .measure, animatesChanges: true, hasBoundsArray: false)
+      NativeSwiftLayoutComputeType.measure, animatesChanges: true, hasBoundsArray: false)
 
-    let positionLast = NativeLayoutNode(kind: .box, layoutComputes: [positionHolds, measureAnimates])
-    let arrayMissing = NativeLayoutNode(
-      kind: .box, layoutComputes: [layoutCompute(.measure, animatesChanges: false), measureWithoutArray])
+    let positionComputeLast = NativeLayoutNode(kind: .box, layoutComputes: [positionHolds, measureAnimates])
+    let boundsArrayMissing = NativeLayoutNode(
+      kind: .box, layoutComputes: [layoutCompute(NativeSwiftLayoutComputeType.measure, animatesChanges: false), measureWithoutArray])
 
-    #expect(!positionLast.allowsBoundsAnimation(inContainer: box))
-    #expect(positionLast.allowsBoundsAnimation(inContainer: row))
-    #expect(!arrayMissing.allowsBoundsAnimation(inContainer: box))
-    #expect(NativeLayoutNode(kind: .box).allowsBoundsAnimation(inContainer: box))
+    #expect(!positionComputeLast.allowsBoundsAnimation(inContainer: boxLayout))
+    #expect(positionComputeLast.allowsBoundsAnimation(inContainer: rowLayout))
+    #expect(!boundsArrayMissing.allowsBoundsAnimation(inContainer: boxLayout))
+    #expect(NativeLayoutNode(kind: .box).allowsBoundsAnimation(inContainer: boxLayout))
   }
 
   private func expectMatchesOracle(

@@ -10,7 +10,7 @@ import Testing
   private static let narrow = NativeSwiftComponentBounds(x: 0, y: 0, width: 10, height: 5)
   private static let wide = NativeSwiftComponentBounds(x: 0, y: 0, width: 50, height: 5)
   private static let wider = NativeSwiftComponentBounds(x: 0, y: 0, width: 100, height: 5)
-  private static let empty = NativeSwiftComponentBounds(x: 0, y: 0, width: 0, height: 5)
+  private static let zeroWidth = NativeSwiftComponentBounds(x: 0, y: 0, width: 0, height: 5)
   /// The default spec's motion, from a start at 0: the animation is done at this time.
   private static let endSeconds =
     TimeInterval(NativeSwiftAnimationSpec.default.motionDuration) / millisecondsPerSecond
@@ -78,7 +78,7 @@ import Testing
   /// Mirrors the Kotlin player's `anAnticipatingCurveNeverMakesASizeNegative`.
   @Test func anAnticipatingCurveNeverMakesASizeNegative() {
     var host = AnimatingHost(spec: .motion(easing: .cubicAnticipate))
-    host.startAnimation(from: Self.empty, to: Self.wide)
+    host.startAnimation(from: Self.zeroWidth, to: Self.wide)
 
     let widths = Self.frameTimesSeconds.map { host.frame(at: $0, Self.wide).width }
 
@@ -89,12 +89,12 @@ import Testing
   /// Mirrors the Kotlin player's `anOvershootingCurveNeverMakesASizeNegative`.
   @Test func anOvershootingCurveNeverMakesASizeNegative() {
     var host = AnimatingHost(spec: .motion(easing: .cubicOvershoot))
-    host.startAnimation(from: Self.wide, to: Self.empty)
+    host.startAnimation(from: Self.wide, to: Self.zeroWidth)
 
-    let widths = Self.frameTimesSeconds.map { host.frame(at: $0, Self.empty).width }
+    let widths = Self.frameTimesSeconds.map { host.frame(at: $0, Self.zeroWidth).width }
 
     #expect(widths.allSatisfy { $0 >= 0 }, "\(widths)")
-    #expect(widths.last == Self.empty.width)
+    #expect(widths.last == Self.zeroWidth.width)
   }
 
   /// A clock that is not a number holds the last finite time, like a frozen clock (the Kotlin
@@ -117,11 +117,11 @@ import Testing
     var host = AnimatingHost()
     host.frame(at: 0, Self.narrow)
 
-    let shown = host.frame(at: 0, notFinite)
-    let next = host.frame(at: Self.midAnimationSeconds, notFinite)
+    let changeFrame = host.frame(at: 0, notFinite)
+    let nextFrame = host.frame(at: Self.midAnimationSeconds, notFinite)
 
-    #expect(shown.height == notFinite.height)
-    #expect(next.height == notFinite.height)
+    #expect(changeFrame.height == notFinite.height)
+    #expect(nextFrame.height == notFinite.height)
     #expect(!host.animator.needsNextFrame)
   }
 
@@ -194,7 +194,7 @@ import Testing
   /// Component.java:777), but a running `AnimateMeasure` keeps applying to its old target.
   @Test func withAnimationsOffARunningAnimationKeepsItsTargetAndTheChangeLandsAfterIt() {
     var host = AnimatingHost()
-    host.startAnimation(from: Self.empty, to: Self.oracleMoveTarget)
+    host.startAnimation(from: Self.zeroWidth, to: Self.oracleMoveTarget)
     host.animator.animationsEnabled = false
 
     let midAnimation = host.frame(at: Self.midAnimationSeconds, Self.wider)
@@ -237,7 +237,7 @@ import Testing
   /// only a frame a layout pass used counts, so the component is not taken for hidden.
   @Test func framesStartedWithoutALayoutPassDoNotLandARunningAnimation() {
     var host = AnimatingHost()
-    host.startAnimation(from: Self.empty, to: Self.oracleMoveTarget)
+    host.startAnimation(from: Self.zeroWidth, to: Self.oracleMoveTarget)
 
     host.animator.beginFrame(at: Self.midAnimationSeconds)
     let shown = host.frame(at: Self.midAnimationSeconds, Self.oracleMoveTarget)
