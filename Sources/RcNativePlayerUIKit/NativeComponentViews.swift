@@ -847,8 +847,12 @@
           effectiveUserInterfaceLayoutDirection == .rightToLeft ? .rightToLeft : .leftToRight
       }
       componentView.layoutAnimations = layoutAnimations
+      // A wrapping player's height follows the document, so only its width is the host's.
+      let hostGivenSize =
+        contentSizing == .wrapContent
+        ? CGSize(width: componentView.bounds.width, height: 0) : componentView.bounds.size
       layoutAnimations?.hostLaidOutRoot(
-        size: componentView.bounds.size, densityScale: componentView.layoutDensityScale)
+        size: hostGivenSize, densityScale: componentView.layoutDensityScale)
       // A scroll's extents exist only once its children are arranged in this pass.
       if document.measuresScrolls { componentView.layoutIfNeeded() }
       refineBoundGeometry()
