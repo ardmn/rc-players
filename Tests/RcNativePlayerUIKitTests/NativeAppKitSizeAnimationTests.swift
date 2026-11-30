@@ -278,6 +278,92 @@
         "expected \(expected), shown \(widths)")
     }
 
+    /// AndroidX lays a text's lines out in its target size (TextLayout.java:520-540) and animates
+    /// only the box painted around them, so its lines do not reflow mid-animation.
+    @Test func aSizeAnimatingTextBreaksItsLinesAtTheTargetWidth() throws {
+      let session = try NativeSwiftDocumentSession.open(data: Documents.textWithAHostWidth())
+      let view = try Self.liveView(session)
+      let window = Self.window(showing: view)
+      defer { Self.close(window) }
+      view.layoutSubtreeIfNeeded()
+
+      #expect(session.setFloat(Self.writtenWidth, for: Documents.measuredBoxWidthName))
+      try view.refresh(timeSeconds: Self.frameSeconds(1), wallClock: .capture)
+      let midAnimation = try textAndLabelFrames(
+        in: view, atFrame: 1 + Self.framesIntoTheAnimation)
+      let settled = try textAndLabelFrames(in: view, atFrame: Self.framesAfterAnyAnimation)
+
+      #expect(midAnimation.text.width > settled.text.width, "the text's box still animates")
+      #expect(midAnimation.label.width == settled.label.width)
+    }
+
+    /// AndroidX aligns a size-animating text's lines in the box it is animating through and clips
+    /// them to it (TextLayout.java:339-367, CoreText.java:533-567).
+    @Test func aSizeAnimatingTextIsAlignedAndClippedInItsAnimatedBox() throws {
+      let session = try NativeSwiftDocumentSession.open(
+        data: Documents.textWithAHostWidth(alignment: .center))
+      let view = try Self.liveView(session)
+      let window = Self.window(showing: view)
+      defer { Self.close(window) }
+      view.layoutSubtreeIfNeeded()
+
+      #expect(session.setFloat(Self.writtenWidth, for: Documents.measuredBoxWidthName))
+      try view.refresh(timeSeconds: Self.frameSeconds(1), wallClock: .capture)
+      let midAnimation = try textAndLabelFrames(
+        in: view, atFrame: 1 + Self.framesIntoTheAnimation)
+      let settled = try textAndLabelFrames(in: view, atFrame: Self.framesAfterAnyAnimation)
+
+      // TextLayout centres the block by half the content width it does not fill.
+      let centringShift = (midAnimation.text.width - settled.text.width) / 2
+      let shift = midAnimation.label.minX - settled.label.minX
+      #expect(abs(shift - centringShift) <= sizeAnimationBoundsTolerance, "shift \(shift)")
+      let clip = try #require(midAnimation.clip, "the text clips to its animated box")
+      #expect(clip.minX == 0 && clip.width == midAnimation.text.width)
+      #expect(settled.clip == nil, "settled text clips to its label only")
+    }
+
+    /// AndroidX clips a text it paints as one run wider than its animated box even when its
+    /// overflow is visible (TextLayout.java:368-378, CoreText.java:562-572).
+    @Test func aSizeAnimatingVisibleOverflowTextClipsItsOneRunToItsAnimatedBox() throws {
+      let session = try NativeSwiftDocumentSession.open(
+        data: Documents.textWithAHostWidth(
+          overflow: NativeSwiftTextOverflow.visible, maximumLines: 1))
+      let view = try Self.liveView(session)
+      let window = Self.window(showing: view)
+      defer { Self.close(window) }
+      view.layoutSubtreeIfNeeded()
+
+      #expect(session.setFloat(Self.writtenWidth, for: Documents.measuredBoxWidthName))
+      try view.refresh(timeSeconds: Self.frameSeconds(1), wallClock: .capture)
+      let midAnimation = try textAndLabelFrames(
+        in: view, atFrame: 1 + Self.framesIntoTheAnimation)
+      let settled = try textAndLabelFrames(in: view, atFrame: Self.framesAfterAnyAnimation)
+
+      let clip = try #require(midAnimation.clip, "the run clips to the animated box")
+      #expect(clip.minX == 0 && clip.width == midAnimation.text.width)
+      #expect(settled.clip == nil, "a settled visible overflow stays unclipped")
+    }
+
+    /// AndroidX leaves a visible-overflow text it lays out as wrapping lines unclipped while its
+    /// box animates (TextLayout.java:355-366, CoreText.java:549-560).
+    @Test func aSizeAnimatingVisibleOverflowTextKeepsItsWrappedLinesUnclipped() throws {
+      let session = try NativeSwiftDocumentSession.open(
+        data: Documents.textWithAHostWidth(overflow: NativeSwiftTextOverflow.visible))
+      let view = try Self.liveView(session)
+      let window = Self.window(showing: view)
+      defer { Self.close(window) }
+      view.layoutSubtreeIfNeeded()
+
+      #expect(session.setFloat(Self.writtenWidth, for: Documents.measuredBoxWidthName))
+      try view.refresh(timeSeconds: Self.frameSeconds(1), wallClock: .capture)
+      let midAnimation = try textAndLabelFrames(
+        in: view, atFrame: 1 + Self.framesIntoTheAnimation)
+      let settled = try textAndLabelFrames(in: view, atFrame: Self.framesAfterAnyAnimation)
+
+      #expect(midAnimation.text.width > settled.text.width, "the text's box still animates")
+      #expect(midAnimation.clip == nil)
+    }
+
     /// How many frames after the first write the StateLayout switches: mid-animation.
     private static let framesIntoTheAnimation = 2
 
@@ -318,6 +404,29 @@
 
     /// A frame after any default-spec animation started on frame 1 has ended.
     private static let framesAfterAnyAnimation = Int(framesPerSecond)
+
+    /// Resolves frame `frame` and returns `Documents.textID`'s frame in the tree probe, the frame
+    /// of the label showing `Documents.wrappingText`, and that label's clip beyond its own bounds
+    /// in the text's coordinates.
+    private func textAndLabelFrames(
+      in view: any NativeMacDocumentFrames, atFrame frame: Int
+    ) throws -> (text: CGRect, label: CGRect, clip: CGRect?) {
+      try view.refresh(timeSeconds: Self.frameSeconds(frame), wallClock: .capture)
+      var pending: [NSView] = [view]
+      var label: NSTextField?
+      while label == nil, let next = pending.popLast() {
+        label = (next as? NSTextField).flatMap {
+          $0.stringValue == Documents.wrappingText ? $0 : nil
+        }
+        pending.append(contentsOf: next.subviews)
+      }
+      let text = try NativeSizeAnimationTree(view.layoutTree()).bounds(of: Documents.textID)
+      let shownLabel = try #require(label)
+      let clip = shownLabel.layer?.mask.map {
+        shownLabel.convert($0.frame, to: shownLabel.superview)
+      }
+      return (text, shownLabel.frame, clip)
+    }
 
     /// `NativeTestDocuments.boxID`'s frame in the view's tree probe.
     private func boxFrame(in view: any NativeMacDocumentFrames) throws -> CGRect {

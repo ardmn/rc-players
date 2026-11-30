@@ -3241,8 +3241,10 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     if isStructural { return }
     if node.kind == .text {
       // `preferredSize` measures the label in the content box and adds the padding back, so the
-      // label is placed in that same box rather than at the bounds' origin.
-      let content = contentRect
+      // label is placed in that same box; lines break at the laid-out width, as the reference's.
+      let content = contentRect(in: arrangedBounds)
+      let sizeAnimating = NativeSizeAnimatingText(
+        laidOutContent: content, shownContent: contentRect(in: bounds))
       if node.text?.autosize != nil, let label = labels.first, let font = label.font {
         // The size chosen for the space whose block fills this content box; searching afresh with
         // the box itself only when none was measured.
@@ -3285,10 +3287,21 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
             width: max(content.width, natural) + inset * 2, height: height)
         } else {
           setMarquee(offset: 0, moves: false)
-          label.frame = NSRect(
-            x: content.minX - inset, y: content.minY, width: content.width + inset * 2,
-            height: height)
+          label.frame = sizeAnimating.aligned(
+            NSRect(
+              x: content.minX - inset, y: content.minY, width: content.width + inset * 2,
+              height: height),
+            alignment: Self.resolvedAlignment(
+              node.text?.alignment ?? .start, direction: label.userInterfaceLayoutDirection))
         }
+        let overflowIsVisible = node.text?.overflow == NativeSwiftTextOverflow.visible
+        let clip = sizeAnimating.clip(overflowIsVisible: overflowIsVisible) {
+          NativeTextRun(
+            text: label.stringValue, maximumLines: node.text?.maximumLines ?? 1,
+            width: Self.unboundedWidth(of: label), ascent: label.font?.ascender ?? 0)
+        }.map { label.convert($0, from: self) }
+        if clip != nil { label.wantsLayer = true }
+        label.layer?.mask(to: clip)
       }
     }
     // Rows, columns, flows, boxes, FitBoxes and the root: the shared engine decides, in document
@@ -3421,10 +3434,13 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
       top: CGFloat(node.paddingTop), left: CGFloat(node.paddingLeft),
       bottom: CGFloat(node.paddingBottom), right: CGFloat(node.paddingRight))
   }
-  private var contentRect: CGRect {
+  private var contentRect: CGRect { contentRect(in: bounds) }
+
+  /// `box` inside this component's padding.
+  private func contentRect(in box: CGRect) -> CGRect {
     CGRect(
-      x: insets.left, y: insets.top, width: max(bounds.width - insets.left - insets.right, 0),
-      height: max(bounds.height - insets.top - insets.bottom, 0))
+      x: insets.left, y: insets.top, width: max(box.width - insets.left - insets.right, 0),
+      height: max(box.height - insets.top - insets.bottom, 0))
   }
 
   private static func makeLabel(
@@ -3502,15 +3518,20 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   private static func alignment(
     _ value: NativeSwiftTextAlignment, direction: NSUserInterfaceLayoutDirection
   ) -> NSTextAlignment {
-    switch NativeTextPolicy.alignment(
-      value: value, justified: false,
-      direction: direction == .rightToLeft ? .rightToLeft : .leftToRight
-    ) {
+    switch resolvedAlignment(value, direction: direction) {
     case .left: return .left
     case .right: return .right
     case .center: return .center
     case .justified: return .justified
     }
+  }
+
+  private static func resolvedAlignment(
+    _ value: NativeSwiftTextAlignment, direction: NSUserInterfaceLayoutDirection
+  ) -> NativeResolvedTextAlignment {
+    NativeTextPolicy.alignment(
+      value: value, justified: false,
+      direction: direction == .rightToLeft ? .rightToLeft : .leftToRight)
   }
 
   /// The shared `NativeTextPolicy` line break. An `NSTextField` only wraps under a wrapping mode,

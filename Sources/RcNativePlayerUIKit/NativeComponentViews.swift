@@ -1472,10 +1472,13 @@
 
       switch node.kind {
       case .text:
+        // Lines break at the laid-out width, as the reference's text measures in its target size.
+        let sizeAnimating = NativeSizeAnimatingText(
+          laidOutContent: arrangedBounds, shownContent: bounds)
         textLabels.forEach {
           $0.layoutInComponent(
-            bounds: bounds, documentScale: documentScale,
-            layoutDensityScale: layoutDensityScale, layoutDirection: layoutDirection)
+            sizeAnimating, documentScale: documentScale, layoutDensityScale: layoutDensityScale,
+            layoutDirection: layoutDirection)
         }
       case .image: imageViews.forEach { $0.frame = bounds }
       case .custom: customView?.frame = bounds
@@ -2107,16 +2110,29 @@
       return size
     }
 
+    /// Lays the text out in `text`'s laid-out content box and shows it in its shown one.
     func layoutInComponent(
-      bounds: CGRect, documentScale: CGFloat, layoutDensityScale: CGFloat,
+      _ text: NativeSizeAnimatingText, documentScale: CGFloat, layoutDensityScale: CGFloat,
       layoutDirection: NativeLayoutDirection
     ) {
       configureParagraph(layoutDirection: layoutDirection)
       apply(documentScale: documentScale, layoutDensityScale: layoutDensityScale)
+      let bounds = text.laidOutContent
       let preferred = preferredSize(maximumWidth: bounds.width)
-      frame = CGRect(
-        origin: .zero,
-        size: CGSize(width: bounds.width, height: min(preferred.height, bounds.height)))
+      frame = text.aligned(
+        CGRect(
+          origin: bounds.origin,
+          size: CGSize(width: bounds.width, height: min(preferred.height, bounds.height))),
+        alignment: NativeTextPolicy.alignment(
+          value: command.textStyle.alignment, justified: command.textStyle.isJustified,
+          direction: layoutDirection == .rightToLeft ? .rightToLeft : .leftToRight))
+      let clip = text.clip(overflowIsVisible: !clipsToBounds) {
+        NativeTextRun(
+          text: self.text ?? "", maximumLines: command.textStyle.maxLines,
+          width: preferredSize(maximumWidth: .greatestFiniteMagnitude).width,
+          ascent: font.ascender)
+      }
+      layer.mask(to: clip.map { superview?.convert($0, to: self) ?? $0 })
     }
 
     private func configureFont() {

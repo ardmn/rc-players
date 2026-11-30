@@ -309,6 +309,74 @@
       #expect(abs(fitBox.frame.width - expectedWidth) <= sizeAnimationBoundsTolerance)
     }
 
+    /// AndroidX lays a text's lines out in its target size (TextLayout.java:520-540) and animates
+    /// only the box painted around them, so its lines do not reflow mid-animation.
+    @Test func aSizeAnimatingTextBreaksItsLinesAtTheTargetWidth() async throws {
+      typealias Documents = NativeSizeAnimationTestDocuments
+      let player = try await openedPlayer(Documents.textWithAHostWidth())
+
+      try await write(Self.otherWrittenWidth, to: player, name: Documents.measuredBoxWidthName)
+      try await renderFrame(1, on: player)
+      let midAnimation = try await textAndLabel(in: player, atFrame: Self.midAnimationFrame)
+      let settled = try await textAndLabel(in: player, atFrame: Self.settledFrame)
+
+      #expect(midAnimation.text.width > settled.text.width, "the text's box still animates")
+      #expect(midAnimation.label.width == settled.label.width)
+    }
+
+    /// AndroidX aligns a size-animating text's lines in the box it is animating through and clips
+    /// them to it (TextLayout.java:339-367, CoreText.java:533-567).
+    @Test func aSizeAnimatingTextIsAlignedAndClippedInItsAnimatedBox() async throws {
+      typealias Documents = NativeSizeAnimationTestDocuments
+      let player = try await openedPlayer(Documents.textWithAHostWidth(alignment: .center))
+
+      try await write(Self.otherWrittenWidth, to: player, name: Documents.measuredBoxWidthName)
+      try await renderFrame(1, on: player)
+      let midAnimation = try await textAndLabel(in: player, atFrame: Self.midAnimationFrame)
+      let settled = try await textAndLabel(in: player, atFrame: Self.settledFrame)
+
+      // TextLayout centres the block by half the content width it does not fill.
+      let centringShift = (midAnimation.text.width - settled.text.width) / 2
+      let shift = midAnimation.label.minX - settled.label.minX
+      #expect(abs(shift - centringShift) <= sizeAnimationBoundsTolerance, "shift \(shift)")
+      let clip = try #require(midAnimation.clip, "the text clips to its animated box")
+      #expect(clip.minX == 0 && clip.width == midAnimation.text.width)
+      #expect(settled.clip == nil, "settled text clips to its label only")
+    }
+
+    /// AndroidX clips a text it paints as one run wider than its animated box even when its
+    /// overflow is visible (TextLayout.java:368-378, CoreText.java:562-572).
+    @Test func aSizeAnimatingVisibleOverflowTextClipsItsOneRunToItsAnimatedBox() async throws {
+      typealias Documents = NativeSizeAnimationTestDocuments
+      let player = try await openedPlayer(
+        Documents.textWithAHostWidth(overflow: NativeSwiftTextOverflow.visible, maximumLines: 1))
+
+      try await write(Self.otherWrittenWidth, to: player, name: Documents.measuredBoxWidthName)
+      try await renderFrame(1, on: player)
+      let midAnimation = try await textAndLabel(in: player, atFrame: Self.midAnimationFrame)
+      let settled = try await textAndLabel(in: player, atFrame: Self.settledFrame)
+
+      let clip = try #require(midAnimation.clip, "the run clips to the animated box")
+      #expect(clip.minX == 0 && clip.width == midAnimation.text.width)
+      #expect(settled.clip == nil, "a settled visible overflow stays unclipped")
+    }
+
+    /// AndroidX leaves a visible-overflow text it lays out as wrapping lines unclipped while its
+    /// box animates (TextLayout.java:355-366, CoreText.java:549-560).
+    @Test func aSizeAnimatingVisibleOverflowTextKeepsItsWrappedLinesUnclipped() async throws {
+      typealias Documents = NativeSizeAnimationTestDocuments
+      let player = try await openedPlayer(
+        Documents.textWithAHostWidth(overflow: NativeSwiftTextOverflow.visible))
+
+      try await write(Self.otherWrittenWidth, to: player, name: Documents.measuredBoxWidthName)
+      try await renderFrame(1, on: player)
+      let midAnimation = try await textAndLabel(in: player, atFrame: Self.midAnimationFrame)
+      let settled = try await textAndLabel(in: player, atFrame: Self.settledFrame)
+
+      #expect(midAnimation.text.width > settled.text.width, "the text's box still animates")
+      #expect(midAnimation.clip == nil)
+    }
+
     /// A FitBox width its content fits in, other than the one it opened at, inside the document.
     private static let fitBoxWidthAfterHiding: Float = 90
     /// A width other than the oracle's writes, for a second write.
@@ -399,6 +467,18 @@
     private static let settledFrame = Int(framesPerSecond)
     /// A variable name other than `NativeTestDocuments.shownName`: other bytes, the same views.
     private static let otherVariableName = "other"
+
+    /// Renders frame `frame` and returns `NativeSizeAnimationTestDocuments.textID`'s frame, its
+    /// label's frame, and the label's clip beyond its own bounds in the text's coordinates.
+    private func textAndLabel(
+      in player: RemoteComposeNativePlayerView, atFrame frame: Int
+    ) async throws -> (text: CGRect, label: CGRect, clip: CGRect?) {
+      try await renderFrame(frame, on: player)
+      let text = try #require(componentView(NativeSizeAnimationTestDocuments.textID, in: player))
+      let label = try #require(text.subviews.lazy.compactMap { $0 as? NativeTextLabel }.first)
+      let clip = label.layer.mask.map { label.convert($0.frame, to: text) }
+      return (text.frame, label.frame, clip)
+    }
 
     /// The document view `player` shows.
     private func shownDocumentView(_ player: RemoteComposeNativePlayerView) throws

@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import QuartzCore
 
 #if canImport(UIKit)
   import UIKit
@@ -244,6 +245,83 @@ extension NativeLayoutNode {
       lastApplied(NativeSwiftLayoutComputeType.position)
       ?? lastApplied(NativeSwiftLayoutComputeType.measure)
     return applied?.animateChanges ?? true
+  }
+}
+
+/// How a text whose box animates paints: its lines keep the width it was laid out at, and the
+/// block is aligned in, and clipped to, the content box it is animating through, as AndroidX
+/// TextLayout and CoreText paint it (TextLayout.java:339-367, CoreText.java:533-567).
+struct NativeSizeAnimatingText {
+  /// The text's content box as laid out, which its lines are broken in.
+  var laidOutContent: CGRect
+  /// The text's content box this frame.
+  var shownContent: CGRect
+
+  /// A label placed in `laidOutContent`, moved by `alignment`'s share of the width the shown box
+  /// differs by: the reference aligns the block in the shown width.
+  func aligned(_ label: CGRect, alignment: NativeResolvedTextAlignment) -> CGRect {
+    label.offsetBy(dx: alignment.shareOfExtraWidth * widthDifference, dy: 0)
+  }
+
+  /// The shown content box the text clips to while it differs from the laid-out one; a visible
+  /// overflow clips only one run wider than it (TextLayout.java:355-378, CoreText.java:549-572).
+  ///
+  /// - Parameter run: the text's run, measured only for a visible overflow mid-animation.
+  func clip(overflowIsVisible: Bool, run: () -> NativeTextRun) -> CGRect? {
+    let isAnimating = shownContent.size != laidOutContent.size
+    let clips =
+      isAnimating
+      && (!overflowIsVisible
+        || run().paintsAsOneRun(widerThan: shownContent.width, laidOutIn: laidOutContent.width))
+    return clips ? shownContent : nil
+  }
+
+  private var widthDifference: CGFloat { shownContent.width - laidOutContent.width }
+}
+
+/// A text as the reference measures it to choose between painting it as one run and laying it
+/// out as lines (TextLayout.java:509-560, CoreText.java:800-882).
+struct NativeTextRun {
+  /// The characters the text shows.
+  var text: String
+  /// The most lines the document lets the text take.
+  var maximumLines: Int
+  /// The width the whole text takes on one line.
+  var width: CGFloat
+  /// The font's ascent, a positive distance.
+  var ascent: CGFloat
+
+  /// Whether the reference paints the text as one run wider than `shownWidth`: no line or tab
+  /// break, and one line allowed or its width plus ascent within `laidOutWidth`.
+  func paintsAsOneRun(widerThan shownWidth: CGFloat, laidOutIn laidOutWidth: CGFloat) -> Bool {
+    let breaksLines = text.unicodeScalars.contains { $0 == "\n" || $0 == "\t" }
+    let wraps = maximumLines > 1 && laidOutWidth > 0 && width + ascent.rounded() > laidOutWidth
+    return !breaksLines && !wraps && width > shownWidth
+  }
+}
+
+extension CALayer {
+  /// Masks this layer to `frame`, in its own coordinates, or unmasks it when `frame` is nil.
+  func mask(to frame: CGRect?) {
+    guard mask?.frame != frame else { return }
+
+    mask = frame.map { frame in
+      let mask = CALayer()
+      mask.backgroundColor = CGColor(gray: 0, alpha: 1)
+      mask.frame = frame
+      return mask
+    }
+  }
+}
+
+extension NativeResolvedTextAlignment {
+  /// The part of a box's extra width that goes before a block aligned this way.
+  fileprivate var shareOfExtraWidth: CGFloat {
+    switch self {
+    case .left, .justified: 0
+    case .center: 0.5
+    case .right: 1
+    }
   }
 }
 
