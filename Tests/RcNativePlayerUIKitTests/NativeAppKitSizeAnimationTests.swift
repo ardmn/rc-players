@@ -62,6 +62,17 @@
       #expect(try tree.bounds(of: NativeTestDocuments.boxID).width == Self.clickX)
     }
 
+    /// A capture attaches no size animations, so it measures a bound size as it did before them:
+    /// the edge button's label row at the width the capture lane measured at b7227bfe.
+    @Test func aCaptureMeasuresABoundSizeAsBeforeSizeAnimations() throws {
+      let edgeButton = try Data(contentsOf: Self.catalogCorpusDocument(Self.edgeButtonDocumentName))
+
+      let frame = try NativeAppKitWindowController.renderFrame(data: edgeButton, timeSeconds: 0)
+
+      let labelRow = try NativeSizeAnimationTree(frame.tree).bounds(of: Self.edgeButtonLabelRowID)
+      #expect(labelRow.width == Self.edgeButtonLabelRowCapturedWidth)
+    }
+
     @Test func aWindowResizeLandsAtOnceOnTheAppKitViews() throws {
       let resized = sizeAnimationResizedViewport
       let session = try NativeSwiftDocumentSession.open(data: NativeTestDocuments.fillingBox())
@@ -200,6 +211,20 @@
       #expect(session.setInteger(visibility, for: NativeTestDocuments.shownName))
       try view.refresh(timeSeconds: timeSeconds, wallClock: .capture)
       return try NativeSizeAnimationTree(view.layoutTree()).bounds(of: NativeTestDocuments.boxID)
+    }
+
+    /// A catalog-corpus edge button whose label row's width is measured (a bound size).
+    private static let edgeButtonDocumentName = "edgebutton__ideal__default__compact.rc"
+    /// The label row the edge button sizes from its measured label, by its generated id.
+    private static let edgeButtonLabelRowID = -9
+    /// The label row's width in that document's capture before size animations (b7227bfe).
+    private static let edgeButtonLabelRowCapturedWidth: CGFloat = 77
+
+    /// `name` in the repository's catalog corpus (`scripts/rc-catalog-corpus/corpus`).
+    private static func catalogCorpusDocument(_ name: String) -> URL {
+      URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+        .deletingLastPathComponent().appendingPathComponent("scripts/rc-catalog-corpus/corpus")
+        .appendingPathComponent(name)
     }
 
     /// Where the tests click, inside the oracle documents' 100 x 100.

@@ -2020,8 +2020,11 @@ private final class NativeMacDocumentView: NSView, NativeMacDocumentFrames {
     component.frame = bounds
     component.layoutAnimations = layoutAnimations
     layoutAnimations?.hostLaidOutRoot(size: bounds.size, densityScale: Self.layoutDensityScale)
-    // A measured size or a scroll's extents exist only once the subtree is arranged in this pass.
-    if !snapshot.boundComponents.isEmpty { component.layoutSubtreeIfNeeded() }
+    // A scroll's extents exist only once the subtree is arranged in this pass; with size animations
+    // a measured size does too, so a refinement never animates from an estimate.
+    let componentsMeasuredInThisPass =
+      layoutAnimations == nil ? snapshot.measuredScrolls : snapshot.boundComponents
+    if !componentsMeasuredInThisPass.isEmpty { component.layoutSubtreeIfNeeded() }
     refineBoundGeometry()
   }
 
