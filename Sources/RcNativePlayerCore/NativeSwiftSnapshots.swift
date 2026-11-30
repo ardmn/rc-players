@@ -307,7 +307,9 @@ public struct NativeSwiftDocumentSnapshot: Sendable {
   /// measured from now (its long argument has no value, e.g. after the host cleared it) also
   /// sets it, so this can change from one snapshot to the next.
   public let needsWallClockRefresh: Bool
-  /// Components whose measured geometry a document binds to a float.
+  /// Components whose measured geometry a document binds to a float, and the scrolls whose
+  /// published maximum offset or content length the document reads; a host measures a scroll in
+  /// `NativeSwiftMeasuredSize.scroll`.
   ///
   /// Empty for almost every document, and that is the point: a host only has to measure and feed
   /// back what is named here, so the refinement costs nothing where nothing depends on it.
@@ -501,9 +503,15 @@ public struct NativeSwiftNodeSnapshot: Sendable {
   /// The scroll offset, resolved from the document's float at snapshot time. Zero until the document
   /// or a gesture moves it.
   public let scrollOffset: Float
-  /// How far the scroll may travel, from the modifier's own maximum. Zero means the document
-  /// has not had its measured travel written yet; a renderer can derive it from content measurement.
+  /// How far the scroll may travel, from the modifier's own maximum. Zero until a host's layout
+  /// publishes it (``NativeSwiftScrollMeasurement``), which hosts do only when something reads it.
   public let scrollMaximum: Float
+  /// The variable a host's layout loads ``scrollMaximum`` into.
+  public let scrollMaxID: Int?
+  /// The variable a host's layout loads the content's length into: AndroidX's notch maximum.
+  public let scrollNotchMaxID: Int?
+  /// Set when a touch expression drags this scroll; its travel stops where the last child starts.
+  public let scrollHasTouchExpression: Bool
   /// The marquee modifier this component carries, or nil. A marquee is a scroll the clock drives:
   /// like a scroll it moves the paint, not the layout, and the corpus reads its offset as `scroll_x`.
   public let marquee: NativeSwiftMarqueeSnapshot?
@@ -586,10 +594,13 @@ public struct NativeSwiftGraphicsLayerSnapshot: Sendable, Equatable {
 public struct NativeSwiftMeasuredSize: Sendable, Equatable {
   public let width: Float
   public let height: Float
+  /// Set for a scroll: what its layout measured along its axis.
+  public let scroll: NativeSwiftScrollMeasurement?
 
-  public init(width: Float, height: Float) {
+  public init(width: Float, height: Float, scroll: NativeSwiftScrollMeasurement? = nil) {
     self.width = width
     self.height = height
+    self.scroll = scroll
   }
 }
 
