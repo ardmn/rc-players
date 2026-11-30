@@ -288,7 +288,8 @@ extension Writer {
   {
     typealias Metadata = NativeSwiftFloatAnimationMetadata
     let expressionWords = 1
-    let lengths = Metadata.springDescriptorWordCount << Metadata.parameterCountShift | expressionWords
+    let lengths =
+      Metadata.springDescriptorWordCount << Metadata.parameterCountShift | expressionWords
     u8(NativeSwiftWireOpcode.animatedFloat).int(id).int(lengths).int(target)
       .float(Metadata.springMarker).float(stiffness).float(damping).float(stopThreshold)
       .int(NativeSwiftSpringBoundaryMode.none.rawValue)

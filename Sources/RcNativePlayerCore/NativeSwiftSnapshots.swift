@@ -219,7 +219,6 @@ public enum NativeSwiftTextFormatter {
     return integerText + "." + String(digits)
   }
 
-
   private static func javaLong(_ value: Float) -> Int64 {
     guard !value.isNaN else { return 0 }
     if value >= Float(Int64.max) { return Int64.max }

@@ -82,7 +82,8 @@ import Testing
       let actual = NativeSwiftTextFormatter.format(
         row.input, digitsBefore: row.before, digitsAfter: row.after, flags: row.flags)
       guard actual != row.text else { return nil }
-      return "\(row.input) \(row.before).\(row.after) \(row.flags): '\(actual)', AndroidX '\(row.text)'"
+      return
+        "\(row.input) \(row.before).\(row.after) \(row.flags): '\(actual)', AndroidX '\(row.text)'"
     }
 
     #expect(fixture.texts.count > Self.minimumTextRows)
@@ -115,7 +116,9 @@ import Testing
         (NativeSwiftFloatOperator.arrayMax, expectedMax),
         (NativeSwiftFloatOperator.arrayMin, expectedMin),
       ] {
-        let words = [Self.referenceWord(arrayID), NativeSwiftFloatExpression.operatorWord(operation)]
+        let words = [
+          Self.referenceWord(arrayID), NativeSwiftFloatExpression.operatorWord(operation),
+        ]
 
         let actual = try NativeSwiftFloatExpression.evaluate(
           words, values: [:], arrays: [arrayID: list], opcode: 0, offset: 0)
@@ -166,7 +169,8 @@ import Testing
           } else if HostValueParityFixture.same(actual, expected) {
             matched += 1
           } else {
-            mismatches.append("operator \(operation) over \(operands): \(actual), AndroidX \(expected)")
+            mismatches.append(
+              "operator \(operation) over \(operands): \(actual), AndroidX \(expected)")
           }
         } catch is NativeSwiftCoreError where isUnimplemented {
           continue
@@ -183,7 +187,8 @@ import Testing
     let operandID = 51
     let resultID = 60
     let writer = Writer()
-    writer.header(width: HostValueEdgeDocuments.documentSide, height: HostValueEdgeDocuments.documentSide)
+    writer.header(
+      width: HostValueEdgeDocuments.documentSide, height: HostValueEdgeDocuments.documentSide)
     writer.u8(Op.dataFloat).int(operandID).float(1.5)
     let operand = Writer.nanReference(operandID)
     writer.floatExpression(
