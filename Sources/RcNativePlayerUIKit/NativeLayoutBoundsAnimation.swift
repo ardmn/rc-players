@@ -90,10 +90,9 @@ final class NativeLayoutAnimations {
     animator.landUntilNextFrame()
   }
 
-  /// Writes `arrangement`'s placements onto its items, each where the bounds animations show it,
-  /// once `container` has applied the arrangement's visibility changes, and hands these
-  /// animations to every item it covers. A hidden item that is not placed keeps its frame.
-  /// O(covered items).
+  /// Writes `arrangement`'s placements where the bounds animations show them, once `container`
+  /// applied its visibility changes, and hands these animations to every item it covers, in
+  /// O(covered items). A hidden item that is not placed keeps its frame.
   func place<Item: NativeAnimatedLayoutItem>(
     _ arrangement: NativeLayoutArrangement<Item>, in container: Item, engine: NativeLayoutEngine
   ) {
@@ -190,6 +189,20 @@ extension NativeAnimatedLayoutItem {
       return
     }
     layoutAnimations.place(arrangement, in: self, engine: engine)
+  }
+}
+
+extension NativeLayoutEngine {
+  /// Every item a container's layout covers, placed or not: its children, and the children of the
+  /// structural wrappers and FitBox content it looks through, with those wrappers themselves.
+  static func coveredLayoutItems<Item: NativeLayoutItem>(of item: Item) -> [Item] {
+    let looksThroughFitBoxContent = isFitBox(item.layoutNode)
+    return item.layoutChildren.flatMap { child in
+      let looksThrough =
+        isStructural(child.layoutNode)
+        || (looksThroughFitBoxContent && isFitBoxContent(child.layoutNode))
+      return looksThrough ? [child] + coveredLayoutItems(of: child) : [child]
+    }
   }
 }
 

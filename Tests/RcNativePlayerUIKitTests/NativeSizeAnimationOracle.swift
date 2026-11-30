@@ -133,10 +133,9 @@ struct NativeSizeAnimationHostSteps {
   /// The time the host's clock reads on each frame, given the frame (from 1) and the oracle's
   /// clock; nil reads the oracle's clock, as the Kotlin test's `hostClock`.
   var hostClock: ((_ frame: Int, _ oracleClockSeconds: TimeInterval) -> TimeInterval)?
-  /// Whether a write or density change made while nothing animates is handed over a frame later,
-  /// as AndroidX's layout first sees it: its paint lays out before it applies variables
-  /// (`UPDATE_VARIABLES_BEFORE_LAYOUT = false`, CoreDocument.java:103, 2433-2486). This player
-  /// shows a change on its own frame, so only then do the oracle's frames line up with it.
+  /// Whether a write or density change made while nothing animates is handed over a frame late, as
+  /// AndroidX lays it out (`UPDATE_VARIABLES_BEFORE_LAYOUT = false`, CoreDocument.java:103): only
+  /// then do the oracle's frames line up with this player, which shows it on its own frame.
   var writesWhileIdleLandAFrameLate = true
 }
 
