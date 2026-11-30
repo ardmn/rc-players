@@ -17,6 +17,8 @@ enum NativeSwiftDocumentDecoder {
   private static let maximumNestingDepth = 256
   /// AndroidX's own bound on one loop's passes.
   private static let maximumLoopPasses = 10_000
+  /// Why a loop of more than `maximumLoopPasses` passes is refused.
+  static let loopPassLimitReason = "Loop exceeds \(maximumLoopPasses) passes"
   /// The bytes every LOOM loop and for-each expansion in one document may unroll to, together.
   /// Their bodies are small drawing and structural operations, so this is far above anything a real
   /// template produces; it exists because an unrolled body is held in memory before it runs, and a
@@ -1164,7 +1166,7 @@ enum NativeSwiftDocumentDecoder {
           while value < until {
             passes += 1
             guard passes <= maximumLoopPasses else {
-              throw input.malformed("Loop exceeds \(maximumLoopPasses) passes")
+              throw input.malformed(loopPassLimitReason)
             }
             let passStart = expanded.count
             if indexID == 0 {

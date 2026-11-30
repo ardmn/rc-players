@@ -8,6 +8,8 @@ import Testing
 enum KotlinReference {
   /// `RcSystemVariableTest.EPOCH_MILLIS`: 2026-08-20T16:30:45.250Z, 30:45 into the hour.
   static let epochMillis: Int64 = 1_787_243_445_250
+  /// `RcSystemVariableTest`'s CONTINUOUS_SEC at `epochMillis`: 30:45.250 into the hour.
+  static let continuousSeconds: Float = 1845.25
   /// `RcNamedValueOverrideTest`'s `red` and `blue`.
   static let red: UInt32 = 0xFFFF_0000
   static let blue: UInt32 = 0xFF00_00FF
@@ -73,6 +75,10 @@ extension NativeSwiftDocumentSession {
       Int64(clock[range.upperBound...].prefix { $0 != "L" }.filter { $0 != "_" })
     }
     #expect(declared == KotlinReference.epochMillis, "\(declared as Any)")
+    let continuousSeconds =
+      "assertEquals(\(KotlinReference.continuousSeconds)f, "
+      + "state.system(RcSystemVariables.CONTINUOUS_SEC))"
+    #expect(clock.contains(continuousSeconds), "\(KotlinReference.continuousSeconds)")
     let overrides = try String(
       contentsOf: tests.appendingPathComponent("RcNamedValueOverrideTest.kt"), encoding: .utf8)
     let state = try String(

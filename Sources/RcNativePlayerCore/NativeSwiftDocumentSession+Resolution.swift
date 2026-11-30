@@ -199,7 +199,9 @@ extension NativeSwiftDocumentSession {
     else { return }
     switch entry.type {
     case NativeSwiftDataMapType.string:
-      if let mappedText = texts[entry.valueID] { writeText(textID: lookup.outputID, text: mappedText) }
+      if let mappedText = texts[entry.valueID] {
+        writeText(textID: lookup.outputID, text: mappedText)
+      }
     case NativeSwiftDataMapType.int, NativeSwiftDataMapType.long, NativeSwiftDataMapType.boolean:
       setInteger(lookup.outputID, dataMapInteger(type: entry.type, valueID: entry.valueID))
     case NativeSwiftDataMapType.float:
@@ -351,7 +353,8 @@ extension NativeSwiftDocumentSession {
         flags: conversion.flags)
       writeText(textID: conversion.outputID, text: formatted)
     case .merge(let merge):
-      writeText(textID: merge.outputID, text: (texts[merge.leftID] ?? "") + (texts[merge.rightID] ?? ""))
+      writeText(
+        textID: merge.outputID, text: (texts[merge.leftID] ?? "") + (texts[merge.rightID] ?? ""))
     case .lookupInt(let lookup):
       guard let textIDs = document.idLists[lookup.listID], !textIDs.isEmpty else { return }
       let index = (integers[lookup.indexID] ?? 0).clamped(to: textIDs.indices)
@@ -374,7 +377,8 @@ extension NativeSwiftDocumentSession {
       let end =
         length == Self.subtextToEnd
         ? units.count : start + length.clamped(to: 0...(units.count - start))
-      writeText(textID: subtext.outputID, text: String(decoding: units[start..<end], as: UTF16.self))
+      writeText(
+        textID: subtext.outputID, text: String(decoding: units[start..<end], as: UTF16.self))
     }
   }
 
@@ -398,7 +402,8 @@ extension NativeSwiftDocumentSession {
     case NativeSwiftTextTransformOperation.uppercase:
       writeText(textID: transform.outputID, text: selected.uppercased())
     case NativeSwiftTextTransformOperation.trim:
-      writeText(textID: transform.outputID, text: selected.trimmingCharacters(in: .whitespacesAndNewlines))
+      writeText(
+        textID: transform.outputID, text: selected.trimmingCharacters(in: .whitespacesAndNewlines))
     case NativeSwiftTextTransformOperation.capitalizeWords:
       var startsWord = true
       let capitalized = selected.reduce(into: "") { result, character in

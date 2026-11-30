@@ -277,7 +277,7 @@ extension Writer {
   }
 
   /// `ValueStringChangeAction`: writes the text at `textID` to `targetID`.
-  func setText(_ targetID: Int, toTextAt textID: Int) {
+  func setText(into targetID: Int, fromTextAt textID: Int) {
     u8(NativeSwiftWireOpcode.valueStringChangeAction).int(targetID).int(textID)
   }
 
@@ -323,12 +323,12 @@ extension Writer {
   // MARK: Texts, maps and colours
 
   /// `TextMerge`: `outputID` is `firstID` followed by `secondID`.
-  func textMerge(_ outputID: Int, _ firstID: Int, _ secondID: Int) {
+  func textMerge(into outputID: Int, _ firstID: Int, _ secondID: Int) {
     u8(NativeSwiftWireOpcode.textMerge).int(outputID).int(firstID).int(secondID)
   }
 
   /// A data map of one float entry, `key` to `[valueID]`.
-  func floatMap(_ mapID: Int, key: String, valueID: Int) {
+  func floatMap(into mapID: Int, key: String, valueID: Int) {
     let keyBytes = Array(key.utf8)
     let entryCount = 1
     u8(NativeSwiftWireOpcode.idMap).int(mapID).int(entryCount).int(keyBytes.count)
@@ -336,12 +336,12 @@ extension Writer {
   }
 
   /// `DataMapLookup`: the map's entry under the text at `keyTextID`.
-  func dataMapLookup(_ outputID: Int, map mapID: Int, keyTextID: Int) {
+  func dataMapLookup(into outputID: Int, map mapID: Int, keyTextID: Int) {
     u8(NativeSwiftWireOpcode.dataMapLookup).int(outputID).int(mapID).int(keyTextID)
   }
 
   /// `ColorExpression` `idIDInterpolate`: the colours at two ids blended `at` a fraction.
-  func colorInterpolation(_ outputID: Int, from: Int, to: Int, at fraction: Float) {
+  func colorInterpolation(into outputID: Int, from: Int, to: Int, at fraction: Float) {
     u8(NativeSwiftWireOpcode.colorExpressions).int(outputID)
       .int(NativeSwiftColorExpressionMode.idIDInterpolate).int(from).int(to).float(fraction)
   }

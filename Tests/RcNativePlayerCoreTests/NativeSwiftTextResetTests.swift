@@ -4,8 +4,8 @@ import Testing
 @testable @_spi(Conformance) @_spi(RemoteComposeController) import RcNativePlayerCore
 
 /// Every resolution starts from the document's texts with the written ones applied
-/// (`RcPlayerState.beginFrame`), whatever wrote them. Kotlin twin:
-/// `RcValueOrderReferenceTest.aMergeOntoItsOwnOutputAppendsOncePerFrame`.
+/// (`RcPlayerState.beginFrame`), whatever wrote them. The unwritten case, Kotlin's
+/// `aMergeOntoItsOwnOutputAppendsOncePerFrame`, is in `NativeSwiftTextResolutionTests`.
 @Suite struct NativeSwiftTextResetTests {
   /// The text every merge appends.
   private static let suffixID = 3
@@ -98,10 +98,10 @@ import Testing
       document.text(id: mergedID, documentPrefix)
       document.namedVariable(
         id: mergedID, type: NativeSwiftNamedVariableType.string, name: mergedName)
-      document.textMerge(readerID, mergedID, suffixID)
-      document.textMerge(mergedID, mergedID, suffixID)
+      document.textMerge(into: readerID, mergedID, suffixID)
+      document.textMerge(into: mergedID, mergedID, suffixID)
       document.root { root in
-        root.clickableBox { $0.setText(mergedID, toTextAt: clickSourceID) }
+        root.clickableBox { $0.setText(into: mergedID, fromTextAt: clickSourceID) }
       }
     }
   }

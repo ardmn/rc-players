@@ -19,7 +19,7 @@ import Testing
       document.floatConstant(tickCountID, initialTicks)
       document.text(id: prefixID, "ticks=")
       document.textFromFloat(formattedID, .variable(tickCountID))
-      document.textMerge(sentTextID, prefixID, formattedID)
+      document.textMerge(into: sentTextID, prefixID, formattedID)
       document.root { root in
         root.clickableBox { $0.sendText(sentTextID, asActionNamed: Self.actionNameID) }
       }
@@ -42,7 +42,7 @@ import Testing
     let (startPastTheEnd, lengthPastTheEnd, toTheEnd): (Float, Float, Float) = (5, 10, -1)
     let values = try ResolutionTestDocument.dataOnlySession { document in
       document.text(id: sourceID, "abc")
-      document.textMerge(mergedID, sourceID, unproducedID)
+      document.textMerge(into: mergedID, sourceID, unproducedID)
       document.textLength(lengthID, of: unproducedID)
       document.textSubtext(unproducedRangeID, of: unproducedID, start: 0, length: 2)
       document.textSubtext(overlongRangeID, of: sourceID, start: 1, length: lengthPastTheEnd)
@@ -56,6 +56,7 @@ import Testing
     #expect(values.texts[lateStartID] == "", "\(values.texts[lateStartID] as Any)")
   }
 
+  /// `RcValueOrderReferenceTest.aMergeOntoItsOwnOutputAppendsOncePerFrame` and
   /// `RcPlayerStateTest.anActionLeavesATextAnOpAppendsToAsTheLastFrameLeftIt`: `beginFrame`
   /// resets derived text, so T5 = T5 + T3 draws and sends "ab" every frame.
   @Test func aMergeOntoItsOwnOutputAppendsOncePerFrame() throws {
@@ -94,7 +95,7 @@ import Testing
       document.text(id: actionNameID, actionName)
       document.text(id: appendedID, "b")
       document.text(id: mergedID, "a")
-      document.textMerge(mergedID, mergedID, appendedID)
+      document.textMerge(into: mergedID, mergedID, appendedID)
       document.root { root in
         root.drawText(mergedID)
         root.clickableBox { $0.sendText(mergedID, asActionNamed: actionNameID) }
@@ -112,7 +113,7 @@ import Testing
     let values = try ResolutionTestDocument.dataOnlySession { document in
       document.text(id: headID, head)
       document.text(id: tailSourceID, " \(expectedTail)")
-      document.textMerge(mergedID, headID, tailSourceID)
+      document.textMerge(into: mergedID, headID, tailSourceID)
       document.textSubtext(tailID, of: mergedID, start: tailStart, length: toTheEnd)
       document.textLength(tailLengthID, of: tailID)
       document.textUppercase(upperID, of: mergedID)
@@ -183,11 +184,11 @@ import Testing
       document.integerConstant(indexID, 1)
       document.floatConstant(temperatureID, temperature)
       document.idList(listID, [zeroID, oneID])
-      document.floatMap(mapID, key: "temperature", valueID: temperatureID)
+      document.floatMap(into: mapID, key: "temperature", valueID: temperatureID)
       document.textLookup(byLiteralID, list: listID, index: 1)
       document.textLookupInt(byIntegerID, list: listID, indexID: indexID)
       document.idLookup(byIDLookupID, list: listID, index: 0)
-      document.dataMapLookup(byMapID, map: mapID, keyTextID: keyID)
+      document.dataMapLookup(into: byMapID, map: mapID, keyTextID: keyID)
     }.probeValues(timeSeconds: 0)
 
     #expect(values.texts[byLiteralID] == "one", "\(values.texts[byLiteralID] as Any)")
@@ -257,5 +258,4 @@ extension Writer {
   fileprivate func idLookup(_ outputID: Int, list listID: Int, index: Float) {
     u8(NativeSwiftWireOpcode.idLookup).int(outputID).int(listID).float(index)
   }
-
 }

@@ -7,8 +7,7 @@ import Testing
 @Suite struct NativeSwiftSystemVariableResolutionTests {
   private typealias System = NativeSwiftSystemVariables
 
-  /// CONTINUOUS_SEC at `KotlinReference.epochMillis`: 30:45.250 into the hour.
-  private static let kotlinSecondsIntoTheHour: Float = 30 * 60 + 45.25
+  private static let kotlinSecondsIntoTheHour = KotlinReference.continuousSeconds
   /// `EPOCH_MILLIS` read in UTC (the 20th), unlike Kotlin's fake fields (the 19th at +02:00).
   private static let kotlinEpochUTCClock = NativeSwiftWallClock(
     epochMillis: KotlinReference.epochMillis)
@@ -104,7 +103,8 @@ import Testing
     }
 
     #expect(session.setFloat(hostOffset, forID: System.offsetToUTC))
-    let widths = try session.snapshot(timeSeconds: 0, wallClock: Self.kotlinEpochUTCClock).drawnWidths
+    let widths = try session.snapshot(timeSeconds: 0, wallClock: Self.kotlinEpochUTCClock)
+      .drawnWidths
     #expect(widths == [hostOffset, Self.kotlinSecondsIntoTheHour], "\(widths)")
   }
 

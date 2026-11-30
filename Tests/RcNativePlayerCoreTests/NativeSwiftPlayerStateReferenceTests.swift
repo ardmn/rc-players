@@ -44,7 +44,8 @@ import Testing
     let documentBytes = ResolutionTestDocument.data { document in
       document.root { root in
         root.loop(
-          indexID: Self.unreadIndexID, from: .literal(0), step: .literal(tinyStep), until: .literal(1)
+          indexID: Self.unreadIndexID, from: .literal(0), step: .literal(tinyStep),
+          until: .literal(1)
         ) { $0.drawRect(left: .literal(0), top: .literal(0), right: .literal(Self.anyWidth)) }
       }
     }
@@ -53,10 +54,11 @@ import Testing
       try NativeSwiftDocumentSession.open(data: documentBytes)
     }
 
-    guard case .malformed = refusal else {
+    guard case .malformed(_, let reason) = refusal else {
       Issue.record("expected a malformed-document refusal, got \(refusal as Any)")
       return
     }
+    #expect(reason.contains(NativeSwiftDocumentDecoder.loopPassLimitReason), "\(reason)")
   }
 
   /// The same Kotlin test: 3 by -1 until 0 runs no pass.
@@ -65,7 +67,8 @@ import Testing
     let session = try ResolutionTestDocument.session { document in
       document.root { root in
         root.loop(
-          indexID: Self.unreadIndexID, from: .literal(from), step: .literal(step), until: .literal(0)
+          indexID: Self.unreadIndexID, from: .literal(from), step: .literal(step),
+          until: .literal(0)
         ) { $0.drawRect(left: .literal(0), top: .literal(0), right: .literal(Self.anyWidth)) }
       }
     }
@@ -96,7 +99,7 @@ import Testing
       document.text(id: leftID, "a")
       document.text(id: rightID, "b")
       document.text(id: mergedID, initial)
-      let merge: (Writer) -> Void = { $0.textMerge(mergedID, leftID, rightID) }
+      let merge: (Writer) -> Void = { $0.textMerge(into: mergedID, leftID, rightID) }
       switch scope {
       case .falseConditional:
         document.conditional(NativeSwiftConditionalType.equal, .literal(0), .literal(1), merge)
@@ -129,10 +132,18 @@ import Testing
   /// `dynamicFloatListsResolveReferencesUpdateAndResetWhenResized`'s list: an id in the array
   /// region, as Kotlin's 0x200070, of length [7] = 3 with [[8] = 1] = [9] = 12, then 99 = 100.
   private enum DynamicList {
-    static let (lengthID, indexID, valueID, dereferenceID) = (7, 8, 9, 10)
+    static let lengthID = 7
+    static let indexID = 8
+    static let valueID = 9
+    /// F10 = A_DEREF of the list at `index`.
+    static let dereferenceID = 10
     static let listID = 0x20_0070
-    static let (length, index, value, resizedLength): (Float, Float, Float, Float) = (3, 1, 12, 2)
-    static let (pastTheEndIndex, pastTheEndValue): (Float, Float) = (99, 100)
+    static let length: Float = 3
+    static let index: Float = 1
+    static let value: Float = 12
+    /// An index past the end of the list, whose update is dropped.
+    static let pastTheEndIndex: Float = 99
+    static let pastTheEndValue: Float = 100
 
     static func document(dereference: Bool) -> Data {
       ResolutionTestDocument.data { document in
@@ -140,7 +151,8 @@ import Testing
         document.floatConstant(indexID, index)
         document.floatConstant(valueID, value)
         document.dynamicFloatList(listID, length: .variable(lengthID))
-        document.updateDynamicFloatList(listID, index: .variable(indexID), value: .variable(valueID))
+        document.updateDynamicFloatList(
+          listID, index: .variable(indexID), value: .variable(valueID))
         document.updateDynamicFloatList(
           listID, index: .literal(pastTheEndIndex), value: .literal(pastTheEndValue))
         if dereference {
@@ -156,7 +168,8 @@ import Testing
   /// `RcPlayerStateTest.dynamicFloatListsResolveReferencesUpdateAndResetWhenResized`: the list is
   /// [0, 12, 0]; the update past the end is dropped.
   @Test func aDynamicFloatListResolvesItsReferencedUpdates() throws {
-    let session = try NativeSwiftDocumentSession.open(data: DynamicList.document(dereference: false))
+    let session = try NativeSwiftDocumentSession.open(
+      data: DynamicList.document(dereference: false))
 
     let listed = try session.probeFloatList(
       id: DynamicList.listID, dynamic: true, timeSeconds: 0)
@@ -164,25 +177,20 @@ import Testing
     #expect(listed == [0, DynamicList.value, 0], "\(listed as Any)")
   }
 
-  /// The same Kotlin test: resized to 2 and only the `RcDynamicFloatList` op reapplied, the list is
-  /// [0, 0].
-  @Test func aResizedDynamicFloatListIsZeroFilled() throws {
-    let session = try NativeSwiftDocumentSession.open(data: DynamicList.document(dereference: false))
+  /// The same Kotlin test's resize to 2: every read replays the list and both updates, so the
+  /// list takes the new length and holds [0, 12] (the update at 99 is still dropped). Kotlin's
+  /// [0, 0] is not portable: it reapplies only the `RcDynamicFloatList` op, which Swift cannot.
+  @Test func aResizedDynamicFloatListTakesTheNewLength() throws {
+    let resizedLength: Float = 2
+    let session = try NativeSwiftDocumentSession.open(
+      data: DynamicList.document(dereference: false))
     _ = try session.probeFloatList(id: DynamicList.listID, dynamic: true, timeSeconds: 0)
 
-    #expect(session.setFloat(DynamicList.resizedLength, forID: DynamicList.lengthID))
+    #expect(session.setFloat(resizedLength, forID: DynamicList.lengthID))
     let resized = try session.probeFloatList(
       id: DynamicList.listID, dynamic: true, timeSeconds: 0)
 
-    #expect(resized?.count == Int(DynamicList.resizedLength), "\(resized as Any)")
-    withKnownIssue(
-      """
-      Swift cannot reapply only the RcDynamicFloatList op, as Kotlin's test does: every read \
-      replays the list and both updates, so this is not Kotlin's input
-      """
-    ) {
-      #expect(resized == [0, 0], "Kotlin [0, 0]; Swift \(resized as Any)")
-    }
+    #expect(resized == [0, DynamicList.value], "\(resized as Any)")
   }
 
   /// The same Kotlin test: F10 = A_DEREF of the list at 1 is 12.
@@ -230,7 +238,7 @@ import Testing
       document.colorConstant(whiteID, white)
       document.root { root in
         root.box(componentID: boxID) { box in
-          box.colorInterpolation(blendID, from: blackID, to: whiteID, at: fraction)
+          box.colorInterpolation(into: blendID, from: blackID, to: whiteID, at: fraction)
         }
       }
     }
@@ -245,16 +253,20 @@ import Testing
   // MARK: - Component geometry
 
   /// `componentGeometryPublishesAllEightKindsAndConverges`' document: component 7 bound to
-  /// F100 + kind, F200 = [100] / 2, measured 40 x 30, then 41 wide. `settlePassProbeID` merges a
-  /// suffix onto itself, so it shows how many passes a frame ran: one suffix per pass.
+  /// F100 + kind, F200 = [100] / 2, measured 40 x 30. Not Kotlin's: T300, a text that merges
+  /// T301 onto itself, shows how many passes a frame ran, one suffix per pass.
   private enum Geometry {
     typealias Kind = NativeSwiftComponentValueType
     static let componentID = 7
-    static let (firstValueID, halfWidthID) = (100, 200)
-    static let (settlePassProbeID, suffixID) = (300, 301)
-    static let (probeStart, suffix) = ("a", "b")
-    static let (width, height, widerWidth): (Float, Float, Float) = (40, 30, 41)
-    static let (kotlinHalfWidth, kotlinWiderHalfWidth): (Float, Float) = (20, 20.5)
+    /// F100 + kind holds the component's value of that kind.
+    static let firstValueID = 100
+    static let halfWidthID = 200
+    static let settlePassProbeID = 300
+    static let suffixID = 301
+    static let probeStart = "a"
+    static let suffix = "b"
+    static let width: Float = 40
+    static let height: Float = 30
     static let sizeKinds = [Kind.width, Kind.height]
 
     static func document(kinds: [Int]) -> Data {
@@ -265,7 +277,7 @@ import Testing
         document.floatExpression(halfWidthID, [.variable(firstValueID), .literal(2), .divide])
         document.text(id: settlePassProbeID, probeStart)
         document.text(id: suffixID, suffix)
-        document.textMerge(settlePassProbeID, settlePassProbeID, suffixID)
+        document.textMerge(into: settlePassProbeID, settlePassProbeID, suffixID)
         document.root { $0.box(componentID: componentID) }
       }
     }
@@ -273,61 +285,68 @@ import Testing
     static func measured(width: Float) -> [Int: NativeSwiftMeasuredSize] {
       [componentID: NativeSwiftMeasuredSize(width: width, height: height)]
     }
-
-    /// The probe after a frame of `passes` passes.
-    static func probe(afterPasses passes: Int) -> String {
-      probeStart + String(repeating: suffix, count: passes)
-    }
   }
 
   /// `RcPlayerStateTest.componentGeometryPublishesAllEightKindsAndConverges`: the measured size
   /// is published, and F200 = [100] / 2 reads it.
   @Test func componentGeometryPublishesTheMeasuredSize() throws {
+    let kotlinHalfWidth: Float = 20
     let session = try NativeSwiftDocumentSession.open(
       data: Geometry.document(kinds: Geometry.sizeKinds))
 
-    _ = try session.snapshot(timeSeconds: 0, measuredComponents: Geometry.measured(width: Geometry.width))
+    _ = try session.snapshot(
+      timeSeconds: 0, measuredComponents: Geometry.measured(width: Geometry.width))
     let values = session.currentValues().floats
 
     let sizes = Geometry.sizeKinds.map { values[Geometry.firstValueID + $0] }
     #expect(sizes == [Geometry.width, Geometry.height], "\(sizes)")
-    #expect(values[Geometry.halfWidthID] == Geometry.kotlinHalfWidth, "\(values)")
+    #expect(values[Geometry.halfWidthID] == kotlinHalfWidth, "\(values)")
   }
 
   /// The same Kotlin test: stable geometry schedules no second measure pass. Here, a frame whose
-  /// measurement did not move runs its steps once, where a moved one reruns them.
+  /// measurement did not move runs its steps once, where a moved one reruns them: the first
+  /// snapshot moves it from unset, and `probeValues` then runs a frame at the same measurement.
   @Test func stableComponentGeometryRunsNoSettlePass() throws {
+    func probe(afterPasses passes: Int) -> String {
+      Geometry.probeStart + String(repeating: Geometry.suffix, count: passes)
+    }
     let session = try NativeSwiftDocumentSession.open(
       data: Geometry.document(kinds: Geometry.sizeKinds))
 
-    _ = try session.snapshot(timeSeconds: 0, measuredComponents: Geometry.measured(width: Geometry.width))
+    _ = try session.snapshot(
+      timeSeconds: 0, measuredComponents: Geometry.measured(width: Geometry.width))
     let moved = session.currentValues().texts[Geometry.settlePassProbeID]
     let stable = try session.probeValues(timeSeconds: 0).texts[Geometry.settlePassProbeID]
 
-    #expect(moved == Geometry.probe(afterPasses: 2), "\(moved as Any)")
-    #expect(stable == Geometry.probe(afterPasses: 1), "\(stable as Any)")
+    #expect(moved == probe(afterPasses: 2), "\(moved as Any)")
+    #expect(stable == probe(afterPasses: 1), "\(stable as Any)")
   }
 
   /// The same Kotlin test: a wider measurement republishes the width and F200 follows, 20.5.
   @Test func aWiderComponentRepublishesItsWidth() throws {
+    let widerWidth: Float = 41
+    let kotlinWiderHalfWidth: Float = 20.5
     let session = try NativeSwiftDocumentSession.open(
       data: Geometry.document(kinds: Geometry.sizeKinds))
-    _ = try session.snapshot(timeSeconds: 0, measuredComponents: Geometry.measured(width: Geometry.width))
+    _ = try session.snapshot(
+      timeSeconds: 0, measuredComponents: Geometry.measured(width: Geometry.width))
 
     _ = try session.snapshot(
-      timeSeconds: 0, measuredComponents: Geometry.measured(width: Geometry.widerWidth))
+      timeSeconds: 0, measuredComponents: Geometry.measured(width: widerWidth))
     let wider = session.currentValues().floats
 
-    #expect(wider[Geometry.firstValueID] == Geometry.widerWidth, "\(wider)")
-    #expect(wider[Geometry.halfWidthID] == Geometry.kotlinWiderHalfWidth, "\(wider)")
+    #expect(wider[Geometry.firstValueID] == widerWidth, "\(wider)")
+    #expect(wider[Geometry.halfWidthID] == kotlinWiderHalfWidth, "\(wider)")
   }
 
   /// The same Kotlin test: all eight kinds of `RcComponentGeometry(40, 30, 2, 3, 12, 13)` read
-  /// [40, 30, 2, 3, 12, 13, 40, 30], and a content size of 75 x 80 moves the last two.
+  /// [40, 30, 2, 3, 12, 13, 40, 30]. Its later content size, 75 x 80, is not ported.
   @Test func componentGeometryPublishesEveryKind() throws {
     typealias Kind = NativeSwiftComponentValueType
-    let (localX, localY, rootX, rootY): (Float, Float, Float, Float) = (2, 3, 12, 13)
-    let (kotlinContentWidth, kotlinContentHeight): (Float, Float) = (75, 80)
+    let localX: Float = 2
+    let localY: Float = 3
+    let rootX: Float = 12
+    let rootY: Float = 13
     let kotlinEveryKind = [
       Geometry.width, Geometry.height, localX, localY, rootX, rootY, Geometry.width,
       Geometry.height,
@@ -340,9 +359,8 @@ import Testing
 
     try withKnownIssue(
       """
-      only width and height component values are decoded, and a host measurement has no \
-      position or content size (Kotlin publishes \(kotlinContentWidth) x \(kotlinContentHeight) \
-      as the content size)
+      the open refuses every component value kind but width and height, and a host \
+      measurement carries no local or root position
       """
     ) {
       let opened = try session.get()
@@ -371,33 +389,33 @@ import Testing
         document.text(id: keyID, key)
         document.floatConstant(constantID, constant)
         document.floatExpression(pulseID, [.variable(System.continuousSeconds)])
-        document.floatMap(pulseMapID, key: key, valueID: pulseID)
-        document.floatMap(constantMapID, key: key, valueID: constantID)
-        document.dataMapLookup(outputID, map: mapID, keyTextID: keyID)
+        document.floatMap(into: pulseMapID, key: key, valueID: pulseID)
+        document.floatMap(into: constantMapID, key: key, valueID: constantID)
+        document.dataMapLookup(into: outputID, map: mapID, keyTextID: keyID)
         document.root { $0.drawRect(widthFrom: outputID) }
       }
     }
   }
 
-  /// The same Kotlin test: F23 looked up in the pulse's map reads the clock, so it moves with it.
-  /// CONTINUOUS_SEC at `EPOCH_MILLIS` and half a second later (`RcSystemVariableTest`).
+  /// The same Kotlin test: F23 looked up in the pulse's map reads the clock, so the frame asks
+  /// for continuous frames and draws CONTINUOUS_SEC at `EPOCH_MILLIS` and half a second later.
   @Test func aLookupOfTheClockMovesWithTheClock() throws {
-    let halfSecondMillis: Int64 = 500
-    let kotlinContinuousSeconds: Float = 1845.25
     let halfSecond: Float = 0.5
+    let halfSecondMillis = Int64(
+      halfSecond * Float(NativeSwiftDocumentSession.millisecondsPerSecond))
     let session = try NativeSwiftDocumentSession.open(
       data: ClockLookup.document(lookingUpIn: ClockLookup.pulseMapID))
 
     let first = try session.snapshot(
-      timeSeconds: 0, wallClock: NativeSwiftWallClock(epochMillis: KotlinReference.epochMillis)
-    ).drawnWidths
+      timeSeconds: 0, wallClock: NativeSwiftWallClock(epochMillis: KotlinReference.epochMillis))
     let later = try session.snapshot(
       timeSeconds: Double(halfSecond),
       wallClock: NativeSwiftWallClock(epochMillis: KotlinReference.epochMillis + halfSecondMillis)
     ).drawnWidths
 
-    #expect(first == [kotlinContinuousSeconds], "\(first)")
-    #expect(later == [kotlinContinuousSeconds + halfSecond], "\(later)")
+    #expect(first.needsContinuousFrames, "the copy of the pulse did not read the clock")
+    #expect(first.drawnWidths == [KotlinReference.continuousSeconds], "\(first.drawnWidths)")
+    #expect(later == [KotlinReference.continuousSeconds + halfSecond], "\(later)")
   }
 
   /// The same Kotlin test: F23 looked up in the constant's map draws 21.5 and reads no clock.

@@ -39,7 +39,8 @@ import Testing
       document.colorConstant(Self.fromColorID, Self.opaqueBlack)
       document.colorConstant(Self.toColorID, Self.opaqueWhite)
       document.floatConstant(alphaID, quarterAlpha)
-      document.colorInterpolation(blendID, from: Self.fromColorID, to: Self.toColorID, at: 0.5)
+      document.colorInterpolation(
+        into: blendID, from: Self.fromColorID, to: Self.toColorID, at: 0.5)
       document.colorFromChannels(
         hsvID, mode: Mode.hsv, alphaField: halfHSVAlpha, hue, saturation, brightness)
       document.colorFromChannels(
@@ -62,7 +63,8 @@ import Testing
     let colors = try ResolutionTestDocument.dataOnlySession { document in
       document.colorConstant(Self.fromColorID, halfAlphaBlack)
       document.colorConstant(Self.toColorID, Self.opaqueWhite)
-      document.colorInterpolation(blendID, from: Self.fromColorID, to: Self.toColorID, at: 0.25)
+      document.colorInterpolation(
+        into: blendID, from: Self.fromColorID, to: Self.toColorID, at: 0.25)
     }.probeValues(timeSeconds: 0).colors
 
     #expect(colors[blendID] == truncatedBlend, "\(Self.hex(colors[blendID]))")
@@ -108,7 +110,8 @@ import Testing
     let values = try ResolutionTestDocument.dataOnlySession { document in
       document.colorConstant(Self.fromColorID, Self.opaqueBlack)
       document.colorConstant(Self.toColorID, Self.opaqueWhite)
-      document.colorInterpolation(blendID, from: Self.fromColorID, to: Self.toColorID, at: 0.5)
+      document.colorInterpolation(
+        into: blendID, from: Self.fromColorID, to: Self.toColorID, at: 0.5)
       document.colorAttribute(brightnessID, of: blendID, Channel.brightness)
     }.probeValues(timeSeconds: 0)
 

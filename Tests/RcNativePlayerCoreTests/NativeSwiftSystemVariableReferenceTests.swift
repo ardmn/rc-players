@@ -11,7 +11,7 @@ import Testing
   /// `RcSystemVariableTest`'s fake clock fields and the values its first test expects from them.
   private enum KotlinFakeFields {
     static let offsetSeconds = 7_200
-    static let continuousSeconds: Float = 1845.25
+    static let continuousSeconds = KotlinReference.continuousSeconds
     static let timeInSeconds: Float = 1845
     static let timeInMinutes: Float = 990
     static let timeInHours: Float = 16
@@ -22,7 +22,7 @@ import Testing
     static let year: Float = 2026
   }
 
-  private static let millisecondsPerSecond: Int64 = 1000
+  private static let millisecondsPerSecond = NativeSwiftDocumentSession.millisecondsPerSecond
   private static let millisecondsPerDay: Int64 = 86_400_000
   /// A clock whose own fields are Kotlin's fake ones, 2026-08-19T16:30:45.250+02:00: a day and two
   /// hours before `EPOCH_MILLIS`, as Kotlin's fake clock returns those fields for any instant.
@@ -59,8 +59,12 @@ import Testing
     let values = try session.probeValues(
       timeSeconds: 0, wallClock: NativeSwiftWallClock(epochMillis: KotlinReference.epochMillis))
 
-    let expected = Int(KotlinReference.epochMillis / Self.millisecondsPerSecond)
-    #expect(values.integers[System.epochSecond] == expected, "\(values.integers[System.epochSecond] as Any)")
+    /// The spec under test, so not the session's own constant: Kotlin's `EPOCH_MILLIS / 1000`.
+    let kotlinMillisecondsPerSecond: Int64 = 1000
+    let expected = Int(KotlinReference.epochMillis / kotlinMillisecondsPerSecond)
+    #expect(
+      values.integers[System.epochSecond] == expected,
+      "\(values.integers[System.epochSecond] as Any)")
   }
 
   /// `RcSystemVariableTest.aDocumentsOwnDeclarationOutranksTheSystemVariableAtTheSameId`: a
@@ -115,12 +119,11 @@ import Testing
       timeSeconds: 0, wallClock: NativeSwiftWallClock(epochMillis: clockEpochMillis)
     ).root
 
+    let unwrittenBox = try #require(unclocked.node(withComponentID: unwrittenBoxID))
+    let clockBox = try #require(clocked.node(withComponentID: clockBoxID))
     withKnownIssue("an unset integer id below 42 reads 0, not itself") {
-      #expect(
-        unclocked.node(withComponentID: unwrittenBoxID)?.visibility == NativeSwiftVisibility.visible
-      )
-      #expect(
-        clocked.node(withComponentID: clockBoxID)?.visibility == NativeSwiftVisibility.visible)
+      #expect(unwrittenBox.visibility == NativeSwiftVisibility.visible)
+      #expect(clockBox.visibility == NativeSwiftVisibility.visible)
     }
   }
 
