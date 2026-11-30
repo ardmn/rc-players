@@ -107,6 +107,29 @@ class RcScrollExtentInvalidationTest {
     assertEquals(0, run.recomposedScopes, "player scopes recomposed\n${run.details}")
   }
 
+  /** The declaration of a scroll's starting position writes it; it is not a reader. */
+  @Test
+  fun aScrollWithAStartingPositionNobodyReadsDoesNotRecompose() {
+    val run = resize(document(scrolls = 1, startPosition = START_POSITION), WIDTHS)
+
+    assertEquals(maximumAt(WIDTHS.last()), run.finalMaximum, "the published maximum")
+    assertEquals(0, run.topLevelPasses, "top-level passes while the viewport changed")
+  }
+
+  /** With per-value invalidation off, a reader is still told, through the whole player. */
+  @Test
+  fun aReaderOfTheMaximumShowsItWithPerValueInvalidationOff() {
+    val shown = mutableListOf<Float>()
+    RcValueVersions.enabled = false
+    try {
+      resize(document(scrolls = 1, reads = MAXIMUM), WIDTHS, settle = true) { shown += readout() }
+    } finally {
+      RcValueVersions.enabled = true
+    }
+
+    assertEquals(WIDTHS.map(::maximumAt), shown)
+  }
+
   /** A narrower range clamps the position, so a reader of the position alone is told too. */
   @Test
   fun aReaderOfThePositionShowsItClampedByEachNarrowerRange() {
@@ -129,7 +152,7 @@ class RcScrollExtentInvalidationTest {
    * recomposes are as many beside [MANY] scrolls as beside one.
    */
   @Test
-  fun anAnimatingViewportRecomposesOnlyTheReaderOfItsMaximum() {
+  fun anAnimatingViewportRecomposesAsManyScopesBesideManyScrollsAsBesideOne() {
     val one = resize(document(scrolls = 1, reads = MAXIMUM), animation())
     val many = resize(document(scrolls = MANY, reads = MAXIMUM), animation())
 
@@ -142,31 +165,11 @@ class RcScrollExtentInvalidationTest {
     )
   }
 
-  /** The cost the tests above pin, printed for the PR: passes, scopes and wall time per width. */
-  @Test
-  fun measureAnimatingViewports() {
-    // Warms the JIT up, so the first configuration's frames are not the slowest for that alone.
-    resize(document(scrolls = MANY, reads = MAXIMUM), animation())
-    for ((scrolls, reader) in listOf(1 to false, 1 to true, MANY to false, MANY to true)) {
-      val frames = animation()
-      // Wall time is noisy: the fastest of MEASURED_RUNS (the PR quotes 7).
-      val runs =
-        List(MEASURED_RUNS) { resize(document(scrolls, MAXIMUM.takeIf { reader }), frames) }
-      val run = runs.first()
-      println(
-        "scroll-extents scrolls=$scrolls reader=$reader widths=${frames.size - 1} " +
-          "topLevelPasses=${run.topLevelPasses} recomposedScopes=${run.recomposedScopes} " +
-          "microsPerWidth=${runs.minOf { it.frameNanos } / (frames.size - 1) / 1_000}",
-      )
-    }
-  }
-
   private class Run(
-    /** The first scroll's maximum offset once the last width has settled, after the counting. */
+    /** The first scroll's maximum offset once the last width has settled. */
     val finalMaximum: Float?,
     val topLevelPasses: Int,
     val recomposedScopes: Int,
-    val frameNanos: Long,
     val details: String,
   )
 
@@ -183,7 +186,6 @@ class RcScrollExtentInvalidationTest {
   ): Run {
     var topLevelPasses = 0
     var playerState: RcPlayerState? = null
-    var frameNanos = 0L
     val scopes = RecomposedScopes()
     runSkikoComposeUiTest(
       size = Size(MAX_WIDTH.toFloat(), HEIGHT.toFloat()),
@@ -219,7 +221,6 @@ class RcScrollExtentInvalidationTest {
       try {
         for (next in widths.drop(1)) {
           width.intValue = next
-          val start = System.nanoTime()
           // Two frames: the one that lays the new width out, and the one after it that the extent
           // the layout published can schedule.
           if (settle) mainClock.advanceTimeBy(SETTLE_MILLIS)
@@ -227,20 +228,18 @@ class RcScrollExtentInvalidationTest {
             mainClock.advanceTimeByFrame()
             mainClock.advanceTimeByFrame()
           }
-          frameNanos += System.nanoTime() - start
           check()
         }
+        // Counted through the end of the size animation, so a late pass or scope is seen too.
+        mainClock.advanceTimeBy(SETTLE_MILLIS)
       } finally {
         scopes.close()
       }
-      // Lets the size animation end, so [Run.finalMaximum] is the last width's.
-      mainClock.advanceTimeBy(SETTLE_MILLIS)
     }
     return Run(
       playerState?.float(ROW_IDS + MAXIMUM),
       topLevelPasses,
       scopes.recomposed,
-      frameNanos,
       scopes.details.joinToString("\n"),
     )
   }
@@ -438,7 +437,6 @@ class RcScrollExtentInvalidationTest {
     const val ROW_PX = 20
     const val FRAMES = 30
     const val SETTLE_MILLIS = 2_000L
-    const val MEASURED_RUNS = 1
     const val MANY = 12
     val WIDTHS = listOf(120, 150, 180, 240)
     /** Wider than the content, so the maximum stays 0. */

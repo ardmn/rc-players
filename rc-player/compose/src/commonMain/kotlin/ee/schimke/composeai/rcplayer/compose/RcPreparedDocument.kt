@@ -63,8 +63,8 @@ public class RcPreparedDocument(public val document: RcDocument) {
   internal val settlesFirstLayout: Boolean = rcGeometryReachesLayout(document.operations)
 
   /**
-   * The scroll variables the document reads ([rcReadScrollVariables]): only a scroll that has one
-   * tells the document, per value, when its range or viewport changes.
+   * Scroll variables the document reads, at least one per read scroll ([rcReadScrollVariables]):
+   * only a scroll with one tells the document, per value, when its range or viewport changes.
    */
   internal val readScrollVariables: Set<Int> = rcReadScrollVariables(document.operations)
 

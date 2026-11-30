@@ -2796,8 +2796,8 @@ private val LocalRcCustomComponents = staticCompositionLocalOf { RcCustomCompone
 private val LocalRcInvalidate = staticCompositionLocalOf<() -> Unit> { {} }
 
 /**
- * The scroll variables the document reads ([RcPreparedDocument.readScrollVariables]). Null, outside
- * a player that prepared its document, counts every one as read.
+ * Scroll variables the document reads, at least one per read scroll
+ * ([RcPreparedDocument.readScrollVariables]). Null, outside a prepared player, counts all as read.
  */
 private val LocalRcReadScrollVariables = staticCompositionLocalOf<Set<Int>?> { null }
 private val LocalRcOffscreenTargets =
