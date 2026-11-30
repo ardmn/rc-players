@@ -322,6 +322,30 @@
       #expect(settled.clip == nil, "settled text clips to its label only")
     }
 
+    /// AndroidX keeps a right-aligned text's block at the right edge of a box growing around it
+    /// and clips it to that box (TextLayout.java:339-361).
+    @Test func aGrowingRightAlignedTextKeepsToTheRightEdgeOfItsAnimatedBox() throws {
+      let session = try NativeSwiftDocumentSession.open(
+        data: Documents.textWithAHostWidth(alignment: .right))
+      let view = try Self.liveView(session)
+      let window = Self.window(showing: view)
+      defer { Self.close(window) }
+      view.layoutSubtreeIfNeeded()
+
+      #expect(session.setFloat(Self.grownWidth, for: Documents.measuredBoxWidthName))
+      try view.refresh(timeSeconds: Self.frameSeconds(1), wallClock: .capture)
+      let midAnimation = try textAndLabelFrames(
+        in: view, atFrame: 1 + Self.framesIntoTheAnimation)
+      let settled = try textAndLabelFrames(in: view, atFrame: Self.framesAfterAnyAnimation)
+
+      #expect(midAnimation.text.width < settled.text.width, "the text's box still grows")
+      let shift = midAnimation.label.maxX - settled.label.maxX
+      let shownWidthShortfall = midAnimation.text.width - settled.text.width
+      #expect(abs(shift - shownWidthShortfall) <= sizeAnimationBoundsTolerance, "shift \(shift)")
+      let clip = try #require(midAnimation.clip, "the text clips to its animated box")
+      #expect(clip.minX == 0 && clip.width == midAnimation.text.width)
+    }
+
     /// AndroidX clips a text it paints as one run wider than its animated box even when its
     /// overflow is visible (TextLayout.java:368-378, CoreText.java:562-572).
     @Test func aSizeAnimatingVisibleOverflowTextClipsItsOneRunToItsAnimatedBox() throws {
@@ -374,6 +398,8 @@
 
     /// The width the tests write: any other than `Documents.initialMeasuredBoxWidth`.
     private static let writtenWidth: Float = 40
+    /// A width wider than `Documents.initialMeasuredBoxWidth` that the document still holds.
+    private static let grownWidth = Float(sizeAnimationDocumentSize.width)
 
     /// The document time of 60 Hz frame `frame`, inside the default spec's 300 ms for frame < 18.
     private static func frameSeconds(_ frame: Int) -> TimeInterval {

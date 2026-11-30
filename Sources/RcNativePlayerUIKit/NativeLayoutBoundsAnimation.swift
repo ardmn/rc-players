@@ -261,26 +261,58 @@ struct NativeSizeAnimatingText {
   /// The text's content box this frame.
   var shownContent: CGRect
 
-  /// A label placed in `laidOutContent`, moved by `alignment`'s share of the width the shown box
-  /// differs by: the reference aligns the block in the shown width.
-  func aligned(_ label: CGRect, alignment: NativeResolvedTextAlignment) -> CGRect {
-    label.offsetBy(dx: alignment.shareOfExtraWidth * widthDifference, dy: 0)
+  /// Above the error of a size stored in the bounds animator's `Float`s (under 0.001 pt below
+  /// 16384 pt) and far below a pixel, so a box that only moves does not read as resizing.
+  static let sizeTolerance: CGFloat = 1.0 / 256
+
+  /// `label`, placed in `laidOutContent`, moved by its alignment's share of the width the shown
+  /// box differs by: the reference aligns the block in the shown width.
+  func aligned(_ label: CGRect, style: NativeSizeAnimatingTextStyle) -> CGRect {
+    let alignment = NativeTextPolicy.alignment(
+      value: style.alignment, justified: style.isJustified, direction: style.direction)
+    return label.offsetBy(dx: alignment.shareOfExtraWidth * widthDifference, dy: 0)
   }
 
-  /// The shown content box the text clips to while it differs from the laid-out one; a visible
+  /// The shown content box `text` clips to while it differs from the laid-out one; a visible
   /// overflow clips only one run wider than it (TextLayout.java:355-378, CoreText.java:549-572).
   ///
-  /// - Parameter run: the text's run, measured only for a visible overflow mid-animation.
-  func clip(overflowIsVisible: Bool, run: () -> NativeTextRun) -> CGRect? {
-    let isAnimating = shownContent.size != laidOutContent.size
+  /// - Parameters:
+  ///   - ascent: the font's ascent, a positive distance.
+  ///   - oneLineWidth: measures the width `text` takes on one line; called only when the
+  ///     choice between one run and lines depends on it.
+  func clip(
+    _ text: String, style: NativeSizeAnimatingTextStyle, ascent: CGFloat,
+    oneLineWidth: () -> CGFloat
+  ) -> CGRect? {
+    let run = NativeTextRun(text: text, maximumLines: style.maximumLines, ascent: ascent)
     let clips =
-      isAnimating
-      && (!overflowIsVisible
-        || run().paintsAsOneRun(widerThan: shownContent.width, laidOutIn: laidOutContent.width))
+      isResizing
+      && (style.overflow != NativeSwiftTextOverflow.visible
+        || run.paintsAsOneRun(
+          widerThan: shownContent.width, laidOutIn: laidOutContent.width,
+          oneLineWidth: oneLineWidth))
     return clips ? shownContent : nil
   }
 
   private var widthDifference: CGFloat { shownContent.width - laidOutContent.width }
+
+  private var isResizing: Bool {
+    abs(widthDifference) > Self.sizeTolerance
+      || abs(shownContent.height - laidOutContent.height) > Self.sizeTolerance
+  }
+}
+
+/// The parts of a text's style that decide how it paints while its box animates, read the same
+/// way by the UIKit and AppKit players.
+struct NativeSizeAnimatingTextStyle {
+  var alignment: NativeSwiftTextAlignment
+  var isJustified: Bool
+  /// The direction a start or end alignment resolves in.
+  var direction: NativeTextDirection
+  /// A `NativeSwiftTextOverflow` value.
+  var overflow: Int
+  /// The most lines the document lets the text take.
+  var maximumLines: Int
 }
 
 /// A text as the reference measures it to choose between painting it as one run and laying it
@@ -290,31 +322,54 @@ struct NativeTextRun {
   var text: String
   /// The most lines the document lets the text take.
   var maximumLines: Int
-  /// The width the whole text takes on one line.
-  var width: CGFloat
   /// The font's ascent, a positive distance.
   var ascent: CGFloat
 
   /// Whether the reference paints the text as one run wider than `shownWidth`: no line or tab
   /// break, and one line allowed or its width plus ascent within `laidOutWidth`.
-  func paintsAsOneRun(widerThan shownWidth: CGFloat, laidOutIn laidOutWidth: CGFloat) -> Bool {
+  ///
+  /// - Parameter oneLineWidth: measures the width the whole text takes on one line; not called
+  ///   for a text with a line or tab break.
+  func paintsAsOneRun(
+    widerThan shownWidth: CGFloat, laidOutIn laidOutWidth: CGFloat, oneLineWidth: () -> CGFloat
+  ) -> Bool {
     let breaksLines = text.unicodeScalars.contains { $0 == "\n" || $0 == "\t" }
+    return !breaksLines
+      && isOneRun(ofWidth: oneLineWidth(), widerThan: shownWidth, laidOutIn: laidOutWidth)
+  }
+
+  /// Whether a run `width` wide with no line break paints as one run wider than `shownWidth`.
+  private func isOneRun(
+    ofWidth width: CGFloat, widerThan shownWidth: CGFloat, laidOutIn laidOutWidth: CGFloat
+  ) -> Bool {
+    // `Paint.getTextBounds` reports the font's ascent rounded to whole pixels.
     let wraps = maximumLines > 1 && laidOutWidth > 0 && width + ascent.rounded() > laidOutWidth
-    return !breaksLines && !wraps && width > shownWidth
+    return !wraps && width > shownWidth
   }
 }
 
 extension CALayer {
-  /// Masks this layer to `frame`, in its own coordinates, or unmasks it when `frame` is nil.
+  /// Masks this layer to `frame`, in its own coordinates, reusing its mask, or unmasks it when
+  /// `frame` is nil.
   func mask(to frame: CGRect?) {
-    guard mask?.frame != frame else { return }
-
-    mask = frame.map { frame in
-      let mask = CALayer()
-      mask.backgroundColor = CGColor(gray: 0, alpha: 1)
-      mask.frame = frame
-      return mask
+    guard let frame else {
+      mask = nil
+      return
     }
+
+    let shownMask = mask ?? Self.opaqueMask()
+    // The mask follows the animation frame by frame, so its own implicit animation is disabled.
+    CATransaction.begin()
+    CATransaction.setDisableActions(true)
+    shownMask.frame = frame
+    CATransaction.commit()
+    mask = shownMask
+  }
+
+  private static func opaqueMask() -> CALayer {
+    let mask = CALayer()
+    mask.backgroundColor = CGColor(gray: 0, alpha: 1)
+    return mask
   }
 }
 

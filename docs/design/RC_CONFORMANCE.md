@@ -186,12 +186,13 @@ Android's algorithms into the renderer. In particular:
   (`NativeAppKitWindowController.renderFrame`) attaches no size animations and applies the new
   layout at once; only a `StateLayout` switch is a Core Animation cross-fade. Two components that
   share an id cannot be told apart, so they show as laid out; on the frame a duplicate first
-  appears, the first of the two may still animate from that id's earlier bounds. While a text's
-  size animates, its lines break at the target width and are aligned in, and clipped to, the box
-  it is animating through, as AndroidX `TextLayout` and `CoreText` paint them.
+  appears, the first of the two may still animate from that id's earlier bounds.
   `interaction_click_button`, `interaction_click_toggle_visibility`,
   `interaction_touch_down_up_press` and `state_layout_state_switch` bind to that instant and stay
-  failing on native-appkit; their settled frames match.
+  failing on native-appkit; their settled frames match. While a text's size animates, as in
+  AndroidX `TextLayout` and `CoreText`, its lines break at the target width and are aligned in,
+  and clipped to, the box it is animating through; a visible overflow clips only a text painted
+  as a single run wider than that box.
 
 This is not an exemption for semantics. What a document *asks for* is still the player's job, and
 a regression there is a bug: component geometry that is not down to line breaking (a host's own

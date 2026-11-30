@@ -3241,7 +3241,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     if isStructural { return }
     if node.kind == .text {
       // `preferredSize` measures the label in the content box and adds the padding back, so the
-      // label is placed in that same box; lines break at the laid-out width, as the reference's.
+      // label is placed in that same box; lines break at the laid-out width, as the reference does.
       let content = contentRect(in: arrangedBounds)
       let sizeAnimating = NativeSizeAnimatingText(
         laidOutContent: content, shownContent: contentRect(in: bounds))
@@ -3262,14 +3262,17 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
           label.font = Self.resized(font, to: chosen.fontSize)
         }
       }
-      for label in labels {
+      for (label, text) in zip(labels, Self.labelTexts(for: node)) {
         // The field draws its text inset by its cell's padding, so it is widened by that much
         // either side and the glyphs start where the measured box does.
         let inset = Self.labelInset
         let height = min(
-          node.text.map { Self.measuredText(label, text: $0, maxWidth: content.width).height }
-            ?? label.intrinsicContentSize.height,
-          content.height)
+          Self.measuredText(label, text: text, maxWidth: content.width).height, content.height)
+        let paintStyle = NativeSizeAnimatingTextStyle(
+          alignment: text.alignment, isJustified: false,
+          direction: label.userInterfaceLayoutDirection == .rightToLeft
+            ? .rightToLeft : .leftToRight,
+          overflow: text.overflow, maximumLines: text.maximumLines)
         if let marquee = node.marquee {
           // A marquee measures its content unbounded along x and slides it under the component's
           // clip, by the distance the content and its spacing overrun the box
@@ -3291,17 +3294,14 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
             NSRect(
               x: content.minX - inset, y: content.minY, width: content.width + inset * 2,
               height: height),
-            alignment: Self.resolvedAlignment(
-              node.text?.alignment ?? .start, direction: label.userInterfaceLayoutDirection))
+            style: paintStyle)
         }
-        let overflowIsVisible = node.text?.overflow == NativeSwiftTextOverflow.visible
-        let clip = sizeAnimating.clip(overflowIsVisible: overflowIsVisible) {
-          NativeTextRun(
-            text: label.stringValue, maximumLines: node.text?.maximumLines ?? 1,
-            width: Self.unboundedWidth(of: label), ascent: label.font?.ascender ?? 0)
-        }.map { label.convert($0, from: self) }
+        let clip = sizeAnimating.clip(
+          label.stringValue, style: paintStyle, ascent: label.font?.ascender ?? 0
+        ) { Self.unboundedWidth(of: label) }
+        // A subview of a layer-backed view gets its own layer only once asked for one.
         if clip != nil { label.wantsLayer = true }
-        label.layer?.mask(to: clip)
+        label.layer?.mask(to: clip.map { label.convert($0, from: self) })
       }
     }
     // Rows, columns, flows, boxes, FitBoxes and the root: the shared engine decides, in document
@@ -3516,20 +3516,15 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   private static func alignment(
     _ value: NativeSwiftTextAlignment, direction: NSUserInterfaceLayoutDirection
   ) -> NSTextAlignment {
-    switch resolvedAlignment(value, direction: direction) {
+    switch NativeTextPolicy.alignment(
+      value: value, justified: false,
+      direction: direction == .rightToLeft ? .rightToLeft : .leftToRight
+    ) {
     case .left: return .left
     case .right: return .right
     case .center: return .center
     case .justified: return .justified
     }
-  }
-
-  private static func resolvedAlignment(
-    _ value: NativeSwiftTextAlignment, direction: NSUserInterfaceLayoutDirection
-  ) -> NativeResolvedTextAlignment {
-    NativeTextPolicy.alignment(
-      value: value, justified: false,
-      direction: direction == .rightToLeft ? .rightToLeft : .leftToRight)
   }
 
   /// The shared `NativeTextPolicy` line break. An `NSTextField` only wraps under a wrapping mode,

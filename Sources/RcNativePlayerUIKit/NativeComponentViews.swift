@@ -2110,29 +2110,29 @@
       return size
     }
 
-    /// Lays the text out in `text`'s laid-out content box and shows it in its shown one.
+    /// Lays the text out in `box`'s laid-out content box and shows it in its shown one.
     func layoutInComponent(
-      _ text: NativeSizeAnimatingText, documentScale: CGFloat, layoutDensityScale: CGFloat,
+      _ box: NativeSizeAnimatingText, documentScale: CGFloat, layoutDensityScale: CGFloat,
       layoutDirection: NativeLayoutDirection
     ) {
       configureParagraph(layoutDirection: layoutDirection)
       apply(documentScale: documentScale, layoutDensityScale: layoutDensityScale)
-      let bounds = text.laidOutContent
-      let preferred = preferredSize(maximumWidth: bounds.width)
-      frame = text.aligned(
+      let style = command.textStyle
+      let paintStyle = NativeSizeAnimatingTextStyle(
+        alignment: style.alignment, isJustified: style.isJustified,
+        direction: layoutDirection == .rightToLeft ? .rightToLeft : .leftToRight,
+        overflow: style.overflow, maximumLines: style.maxLines)
+      let laidOut = box.laidOutContent
+      let preferred = preferredSize(maximumWidth: laidOut.width)
+      frame = box.aligned(
         CGRect(
-          origin: bounds.origin,
-          size: CGSize(width: bounds.width, height: min(preferred.height, bounds.height))),
-        alignment: NativeTextPolicy.alignment(
-          value: command.textStyle.alignment, justified: command.textStyle.isJustified,
-          direction: layoutDirection == .rightToLeft ? .rightToLeft : .leftToRight))
-      let clip = text.clip(overflowIsVisible: !clipsToBounds) {
-        NativeTextRun(
-          text: self.text ?? "", maximumLines: command.textStyle.maxLines,
-          width: preferredSize(maximumWidth: .greatestFiniteMagnitude).width,
-          ascent: font.ascender)
+          origin: laidOut.origin,
+          size: CGSize(width: laidOut.width, height: min(preferred.height, laidOut.height))),
+        style: paintStyle)
+      let clip = box.clip(text ?? "", style: paintStyle, ascent: font.ascender) {
+        preferredSize(maximumWidth: .greatestFiniteMagnitude).width
       }
-      layer.mask(to: clip.map { superview?.convert($0, to: self) ?? $0 })
+      layer.mask(to: clip.map { convert($0, from: superview) })
     }
 
     private func configureFont() {

@@ -344,6 +344,25 @@
       #expect(settled.clip == nil, "settled text clips to its label only")
     }
 
+    /// AndroidX keeps a right-aligned text's block at the right edge of a box growing around it
+    /// and clips it to that box (TextLayout.java:339-361).
+    @Test func aGrowingRightAlignedTextKeepsToTheRightEdgeOfItsAnimatedBox() async throws {
+      typealias Documents = NativeSizeAnimationTestDocuments
+      let player = try await openedPlayer(Documents.textWithAHostWidth(alignment: .right))
+
+      try await write(Self.grownWidth, to: player, name: Documents.measuredBoxWidthName)
+      try await renderFrame(1, on: player)
+      let midAnimation = try await textAndLabel(in: player, atFrame: Self.midAnimationFrame)
+      let settled = try await textAndLabel(in: player, atFrame: Self.settledFrame)
+
+      #expect(midAnimation.text.width < settled.text.width, "the text's box still grows")
+      let shift = midAnimation.label.maxX - settled.label.maxX
+      let shownWidthShortfall = midAnimation.text.width - settled.text.width
+      #expect(abs(shift - shownWidthShortfall) <= sizeAnimationBoundsTolerance, "shift \(shift)")
+      let clip = try #require(midAnimation.clip, "the text clips to its animated box")
+      #expect(clip.minX == 0 && clip.width == midAnimation.text.width)
+    }
+
     /// AndroidX clips a text it paints as one run wider than its animated box even when its
     /// overflow is visible (TextLayout.java:368-378, CoreText.java:562-572).
     @Test func aSizeAnimatingVisibleOverflowTextClipsItsOneRunToItsAnimatedBox() async throws {
@@ -381,6 +400,9 @@
     private static let fitBoxWidthAfterHiding: Float = 90
     /// A width other than the oracle's writes, for a second write.
     private static let otherWrittenWidth: Float = 40
+    /// A width wider than `NativeSizeAnimationTestDocuments.initialMeasuredBoxWidth` that the
+    /// document still holds.
+    private static let grownWidth = Float(sizeAnimationDocumentSize.width)
     /// A display scale other than the simulator's.
     private static let otherDisplayScale: CGFloat = 7
     private static let darkMode = UITraitCollection(userInterfaceStyle: .dark)
