@@ -92,15 +92,8 @@ internal fun rcGeometryReachesLayout(operations: List<RcOperation>): Boolean {
 }
 
 /**
- * The scroll extents (a scroll's `max` and `notchMax` variables) something in the document reads:
- * every one that an operation other than the scroll that writes it names, by [mentionedIds]. A
- * scroll publishes the rest without telling anything, as AndroidX's
- * `RemoteComposeState.updateFloat` marks only the listeners an id has, so a document that reads
- * none costs no work when its scrolls resize.
- *
- * Conservative, as [rcGeometryReachesLayout] is: an operation that does not encode reads them all,
- * and a float expression over one reads it whether or not its own value is used. Once per prepared
- * document, and only for one with an extent: O(operations x encoded bytes).
+ * The scroll extents (`max`, `notchMax`) an operation other than their own scroll names, by
+ * [mentionedIds]: conservative, and O(operations x encoded bytes) once per prepared document.
  */
 internal fun rcReadScrollExtents(operations: List<RcOperation>): Set<Int> {
   val scrolls = operations.filterIsInstance<RcScrollModifier>()

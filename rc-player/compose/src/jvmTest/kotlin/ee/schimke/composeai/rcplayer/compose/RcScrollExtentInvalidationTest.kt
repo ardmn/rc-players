@@ -45,14 +45,9 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * A scroll's published extents (its maximum offset and its content length) reach only what reads
- * them, as AndroidX's `RemoteComposeState.updateFloat` marks only an id's listeners dirty: a
- * document that reads neither does no work when they change, and one that reads them recomposes its
- * readers, never the whole tree.
- *
- * The scrolls are horizontal rows that fill the player's width over [CELLS] cells, so resizing the
- * player moves each scroll's viewport and maximum offset on every frame, as a host animating the
- * card's width would.
+ * A scroll's extents reach only their readers: none means no work, one means no whole-tree
+ * recomposition. Resizing the player moves every scroll's viewport, as an animated card width
+ * would.
  */
 @OptIn(ExperimentalTestApi::class, ExperimentalComposeRuntimeApi::class)
 class RcScrollExtentInvalidationTest {
@@ -254,9 +249,9 @@ class RcScrollExtentInvalidationTest {
             animationId = -1,
             textId = READER_TEXT_ID,
             color = 0xff000000.toInt(),
-            fontSize = RcFloatWord.literal(12f),
+            fontSize = RcFloatWord.literal(READER_FONT_SIZE),
             fontStyle = 0,
-            fontWeight = RcFloatWord.literal(400f),
+            fontWeight = RcFloatWord.literal(READER_FONT_WEIGHT),
             fontFamilyId = -1,
             textAlignAndFlags = RcTextLayout.ALIGN_LEFT,
             overflow = RcTextLayout.OVERFLOW_CLIP,
@@ -282,7 +277,7 @@ class RcScrollExtentInvalidationTest {
     )
   }
 
-  private fun reference(id: Int) = RcFloatWord(0x7fc00000 or id)
+  private fun reference(id: Int) = RcFloatWord(NAN_REFERENCE or id)
 
   /** Counts the player's scopes that compose after [attach]. */
   private class RecomposedScopes : CompositionObserver {
@@ -358,6 +353,11 @@ class RcScrollExtentInvalidationTest {
     val WIDTHS = listOf(120, 150, 180, 240)
 
     const val READER_ID = 5
+    const val READER_FONT_SIZE = 12f
+    /** A regular weight. */
+    const val READER_FONT_WEIGHT = 400f
+    /** The quiet NaN whose payload names a variable, as AndroidX `Utils.asNan` boxes it. */
+    const val NAN_REFERENCE = 0x7fc00000
     const val READER_TEXT_ID = 60
     const val ROW_IDS = 100
     const val ROW_ID_STRIDE = 100

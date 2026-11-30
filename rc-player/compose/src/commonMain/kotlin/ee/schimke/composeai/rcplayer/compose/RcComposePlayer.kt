@@ -4546,10 +4546,8 @@ private fun Modifier.applyAndroidXScroll(
             state.publishComponentContentSize(componentId, width = contentExtent)
           }
         }
-        // A changed range reaches what reads it as a host value does: the top level evaluates the
-        // derived values again and only their readers update (`onValuesChanged`, per value), as
-        // AndroidX marks only an id's listeners dirty. Nothing is told when nothing reads it, nor
-        // for a frame that only moves the position.
+        // Per value, as a host write: only readers of a moved id update (AndroidX marks only an
+        // id's listeners dirty). Nothing is told when nothing reads the range.
         val extents = maximum to viewport
         if (extentsRead && extents != publishedExtents) {
           publishedExtents = extents
