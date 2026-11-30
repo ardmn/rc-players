@@ -24,6 +24,7 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.LookaheadScope
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.platform.InfiniteAnimationPolicy
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -40,6 +41,7 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.DurationUnit
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 
 /** A component's bounds animation (`animateRcBounds`) through the transitions no oracle covers. */
@@ -327,6 +329,25 @@ class RcAnimateBoundsTest {
       }
   }
 
+  @Test
+  fun aHostClockRemovedWhileFramesAreRefusedCarriesTheMoveOnFromWhereItWasHeld() =
+    AnimatedBox(context = RefusedInfiniteAnimations, hostClock = { FROZEN_CLOCK_SECONDS }).use { box
+      ->
+      box.renderFrame()
+      box.width = MOVED_WIDTH
+      box.renderFramesFor(SLOW_SPEC_MILLIS)
+
+      box.hostClock = null
+      // The frame that composes the removal and the first frame on frames move nothing.
+      box.renderFramesFor(FRAME_MILLIS * 3)
+
+      assertEquals(
+        lerp(0f, MOVED_WIDTH, progressAfterFrames(1)),
+        box.laidOutWidth,
+        PLACEMENT_TOLERANCE_PX,
+      )
+    }
+
   /** A box whose bounds animate in a lookahead scope, on frames [FRAME_MILLIS] apart. */
   private class AnimatedBox(
     spec: RcAnimationSpec = linearSpec(LINEAR_SPEC_MILLIS),
@@ -334,6 +355,7 @@ class RcAnimateBoundsTest {
     hostClock: RcAnimationClock? = null,
   ) : AutoCloseable {
     var width by mutableFloatStateOf(0f)
+    var hostClock by mutableStateOf(hostClock)
     var lead by mutableFloatStateOf(0f)
     var spec by mutableStateOf(spec)
     /** Whether the parent still measures and places the box. */
@@ -359,7 +381,7 @@ class RcAnimateBoundsTest {
       ) {
         CompositionLocalProvider(
           LocalRcLayoutAnimationActivity provides activity,
-          LocalRcAnimationClock provides hostClock,
+          LocalRcAnimationClock provides this@AnimatedBox.hostClock,
         ) {
           LookaheadScope {
             val box = remember {
@@ -430,6 +452,13 @@ class RcAnimateBoundsTest {
     const val FROZEN_CLOCK_SECONDS = 2.5f
     /** Past the default spec's 300 ms motion and visibility. */
     const val CLOCK_PAST_A_MOVE_SECONDS = 1f
+
+    /** A host policy that refuses every infinite animation's frame, as a paused preview does. */
+    val RefusedInfiniteAnimations =
+      object : InfiniteAnimationPolicy {
+        override suspend fun <R> onInfiniteOperation(block: suspend () -> R): R =
+          throw CancellationException("infinite animations are paused")
+      }
 
     /** Long enough for a few hundred frames, short enough to fail a hang quickly. */
     val IDLE_TEST_TIMEOUT = 20.seconds
