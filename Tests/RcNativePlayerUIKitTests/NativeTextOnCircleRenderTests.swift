@@ -217,7 +217,7 @@ import Testing
     /// The canvas commands of `document`'s `textOnCircle` draws.
     private static func circleCommands(in document: Data) throws -> [NativeDrawCommand] {
       try circleCommands(in: NativeSwiftDocumentSession.open(data: document))
-        .map(NativeDrawCommand.init)
+        .map { NativeDrawCommand($0) }
     }
 
   #elseif canImport(AppKit)
