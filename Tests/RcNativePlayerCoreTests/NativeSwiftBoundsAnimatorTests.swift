@@ -223,6 +223,21 @@ import Testing
     #expect(retargetFrame == shownBeforeClockWentBack)
   }
 
+  /// A retarget after the clock went back to a time still inside the motion restarts from the
+  /// bounds the last frame showed, not from where the motion was at that earlier time.
+  @Test func aRetargetAfterTheClockWentBackInsideTheMotionRestartsFromTheShownBounds() {
+    var host = AnimatingHost()
+    host.frame(at: Self.motionStartSeconds, Self.zeroWidth)
+    host.frame(at: Self.motionStartSeconds, Self.oracleMoveTarget)
+    let shownBeforeClockWentBack = host.frame(
+      at: Self.motionStartSeconds + Self.midAnimationSeconds, Self.oracleMoveTarget)
+
+    let retargetFrame = host.frame(
+      at: Self.motionStartSeconds + Self.midAnimationSeconds / 2, Self.wider)
+
+    #expect(retargetFrame == shownBeforeClockWentBack)
+  }
+
   @Test func boundsThatAreNotFiniteShowAsLaidOutAndAskForNoFrame() {
     let notFinite = NativeSwiftComponentBounds(x: 0, y: 0, width: .nan, height: .infinity)
     var host = AnimatingHost()

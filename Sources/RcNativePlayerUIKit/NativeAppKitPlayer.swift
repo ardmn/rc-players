@@ -3020,7 +3020,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     inherited: CGSize? = nil
   ) {
     // The target size, not the one a size animation shows: the reference measures the target.
-    let laidOut = laidOutFrame?.size ?? bounds.size
+    let laidOut = arrangedBounds.size
     let measurable = laidOut == .zero ? inherited : laidOut
     if wanted.contains(node.componentID), let measurable {
       result[node.componentID] = NativeSwiftMeasuredSize(
