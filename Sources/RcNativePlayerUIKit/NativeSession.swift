@@ -454,12 +454,8 @@
 
   /// The live session as one frame left it, copied only when a refinement of that frame needs it.
   ///
-  /// A refinement re-resolves a frame synchronously, in the host's layout pass, on a session frozen
-  /// at that frame, since the live one moves on with the next frame or input. Most frames of a
-  /// document that only reads scroll extents lay out to the extents their session already held and
-  /// need no refinement, so the copy is not made with the frame: the view makes it when it first
-  /// refines, or the engine makes it just before it next changes the live session, unless the view
-  /// waived it by then. Either way a refinement runs on the session as the frame left it.
+  /// The view copies it when it first refines; otherwise the engine copies it just before it next
+  /// changes the session, unless the view waived it. Most frames need no refinement, so no copy.
   final class NativeFrameSessionCopy: @unchecked Sendable {
     private let lock = NSLock()
     /// The live session while it still holds this frame's state; nil once the engine changed it.

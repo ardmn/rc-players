@@ -7,6 +7,10 @@
   /// The UIKit player refines a frame on a copy of its session, so the scroll extents its layout
   /// measures reach the live session as an input of their own.
   @MainActor @Suite(.serialized) struct NativeUIKitScrollLayoutTests {
+    /// How much wider a wrap-content pager is laid out again: enough that its overflow drops below
+    /// the last page's start, which capped it, so its maximum offset changes.
+    private static let pagerWidening: CGFloat = 300
+
     /// The frame the handed layout produces lays out to the same extents, which are not sent again.
     @Test func theLiveSessionIsHandedTheScrollLayoutOnce() async throws {
       let player = try UIKitScrollLayoutRecorder(.paged)
@@ -74,9 +78,7 @@
       let before = try player.work
       let handedBefore = player.handedLayouts.count
       let maximumBefore = player.handedLayouts.last?.values.first?.maximumOffset
-      // A pager over twice as wide shows more of its four pages, so it has less far to travel:
-      // its overflow drops below the last page's start, which capped it.
-      try await player.resize(toWidth: try ScrollMetricsDocument.paged.size.width + 300)
+      try await player.resize(toWidth: try ScrollMetricsDocument.paged.size.width + Self.pagerWidening)
       let after = try player.work
       #expect(player.handedLayouts.count > handedBefore)
       #expect(player.handedLayouts.last?.values.first?.maximumOffset != maximumBefore)
@@ -90,7 +92,7 @@
       let player = try UIKitScrollLayoutRecorder(.paged)
       try await player.openAndQueueTheScrollLayout(wrappingContent: true)
       #expect(player.queuedInputCount == 1)
-      player.layOutAgain(atWidth: try ScrollMetricsDocument.paged.size.width + 300)
+      player.layOutAgain(atWidth: try ScrollMetricsDocument.paged.size.width + Self.pagerWidening)
       #expect(player.queuedInputCount == 1)
 
       try await player.waitForTheScrollLayout()

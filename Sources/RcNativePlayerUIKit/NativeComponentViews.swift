@@ -62,10 +62,8 @@
       heldScrollLayout = frame.heldScrollLayout
     }
 
-    /// Whether this document already shows what refining it against `measuredComponents` would:
-    /// it binds no component size, and they measure the scroll layout it was resolved with. Never
-    /// before a layout was loaded: a pass that has not arranged its scrolls yet measures none, as
-    /// a session that holds no layout, and it is refined as before.
+    /// Whether refining against `measuredComponents` would change nothing: no size binding, and the
+    /// same scroll layout this was resolved with (never the empty one an unarranged pass measures).
     func isResolved(from measuredComponents: [Int: NativeSwiftMeasuredSize]) -> Bool {
       !bindsComponentSizes && !heldScrollLayout.isEmpty
         && measuredComponents.compactMapValues(\.scroll) == heldScrollLayout
