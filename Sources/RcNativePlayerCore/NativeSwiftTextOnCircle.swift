@@ -86,8 +86,7 @@ public struct NativeSwiftTextOnCircle: Sendable, Equatable {
   ///
   /// Fails for a circle that cannot be drawn: a non-finite centre or start angle (an unresolved
   /// variable) or a radius plus warp that is not positive. The operation then draws nothing, as in
-  /// AndroidX. An alignment or
-  /// placement that is not a whole number falls back to START or OUTSIDE.
+  /// AndroidX. An alignment or placement that is not a whole number falls back to START or OUTSIDE.
   ///
   /// - Parameter values: The command's values in wire order: centerX, centerY, radius,
   ///   startAngle, warpRadiusOffset, alignment, placement.
@@ -124,15 +123,15 @@ public struct NativeSwiftTextOnCircle: Sendable, Equatable {
   /// - Parameter textWidth: The string's width, in points.
   /// - Returns: The arc's start and sweep in degrees, as `Path.addArc` takes them.
   public func arc(textWidth: Float) -> (startDegrees: Float, sweepDegrees: Float) {
-    let magnitude = textWidth / radius / Self.radiansPerDegree
-    let offset: Float =
+    let sweepDegrees = textWidth / radius / Self.radiansPerDegree
+    let offsetDegrees: Float =
       switch alignment {
-      case NativeSwiftTextOnCircleAlignment.center: magnitude / 2
-      case NativeSwiftTextOnCircleAlignment.end: magnitude
+      case NativeSwiftTextOnCircleAlignment.center: sweepDegrees / 2
+      case NativeSwiftTextOnCircleAlignment.end: sweepDegrees
       default: 0
       }
     return clockwise
-      ? (startAngle - offset, magnitude) : (startAngle + offset, -magnitude)
+      ? (startAngle - offsetDegrees, sweepDegrees) : (startAngle + offsetDegrees, -sweepDegrees)
   }
 
   /// The position and rotation of each glyph laid along ``arc(textWidth:)``.
@@ -155,9 +154,9 @@ public struct NativeSwiftTextOnCircle: Sendable, Equatable {
     let direction: Float = clockwise ? 1 : -1
     var placed: [NativeSwiftCircleGlyph] = []
     placed.reserveCapacity(advances.count)
-    var walked: Float = 0
+    var walkedDistance: Float = 0
     for advance in advances {
-      let glyphCentreDistance = walked + advance / 2
+      let glyphCentreDistance = walkedDistance + advance / 2
       guard glyphCentreDistance <= arcLength else { break }
       let angle = startRadians + direction * glyphCentreDistance / radius
       placed.append(
@@ -165,7 +164,7 @@ public struct NativeSwiftTextOnCircle: Sendable, Equatable {
           x: centerX + radius * cos(angle), y: centerY + radius * sin(angle),
           // The tangent: a quarter turn on from the radius, along the direction of travel.
           rotationRadians: angle + direction * .pi / 2))
-      walked += advance
+      walkedDistance += advance
     }
     return placed
   }

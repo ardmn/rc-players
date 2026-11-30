@@ -100,8 +100,8 @@ import Testing
     throws
   {
     let startOutsideCircle = try #require(TestCircle.circle())
-    let unknownBytesCircle = try #require(
-      NativeSwiftTextOnCircle(values: TestCircle.values(alignment: alignment, placement: placement)))
+    let unknownBytesValues = TestCircle.values(alignment: alignment, placement: placement)
+    let unknownBytesCircle = try #require(NativeSwiftTextOnCircle(values: unknownBytesValues))
 
     #expect(
       unknownBytesCircle.arc(textWidth: TestCircle.textWidth)
@@ -109,14 +109,14 @@ import Testing
   }
 
   /// A command's values that describe a circle that cannot be drawn, and why.
-  struct ValuesOfACircleThatCannotBeDrawn: Sendable, CustomTestStringConvertible {
+  struct CircleValuesThatCannotBeDrawn: Sendable, CustomTestStringConvertible {
     let testDescription: String
     let values: [Float]
   }
 
   /// A circle with no area (radius plus warp at or below zero), a non-finite centre or angle, or
   /// values without the alignment and placement bytes.
-  static let circlesThatCannotBeDrawn: [ValuesOfACircleThatCannotBeDrawn] = [
+  static let circleValuesThatCannotBeDrawn: [CircleValuesThatCannotBeDrawn] = [
     .init(testDescription: "zero radius", values: TestCircle.values(radius: 0, warp: 0)),
     .init(
       testDescription: "warp cancels the radius",
@@ -133,9 +133,9 @@ import Testing
 
   /// Values that describe a circle that cannot be drawn make no circle: the operation draws
   /// nothing, as AndroidX's and the Kotlin player's do.
-  @Test(arguments: circlesThatCannotBeDrawn)
-  func aCircleThatCannotBeDrawnMakesNoCircle(circle: ValuesOfACircleThatCannotBeDrawn) {
-    #expect(NativeSwiftTextOnCircle(values: circle.values) == nil)
+  @Test(arguments: circleValuesThatCannotBeDrawn)
+  func aCircleThatCannotBeDrawnMakesNoCircle(circleValues: CircleValuesThatCannotBeDrawn) {
+    #expect(NativeSwiftTextOnCircle(values: circleValues.values) == nil)
   }
 
   /// A trailing zero-advance glyph (a combining mark) sits at the end of the arc and is drawn at

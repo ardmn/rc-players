@@ -31,9 +31,9 @@ import Testing
   private nonisolated static let radius = Documents.textOnCircleRadius
   /// Ink this far from the ring is nowhere near it: the string is 18 pt, so even a glyph's far edge
   /// sits well inside this band.
-  private nonisolated static let farFromRing: Float = 24
-  /// The band `Ink.onRing` counts in.
-  private nonisolated static let nearRing: Float = 16
+  private nonisolated static let farFromRingDistance: Float = 24
+  /// The band `Ink.pixelsOnRing` counts in.
+  private nonisolated static let nearRingDistance: Float = 16
   /// `Ink.ringSignature`'s buckets around the ring, as the Kotlin test's.
   private nonisolated static let ringBuckets = 36
   private nonisolated static let degreesPerRadian = 180 / Double.pi
@@ -46,11 +46,13 @@ import Testing
   @Test func glyphsLandOnTheNamedRingAndNowhereElse() throws {
     let ink = try render(Documents.textOnCircle(alignment: Alignment.center))
 
-    #expect(ink.onRing > 0, "nothing drew on the ring the operation names")
+    #expect(ink.pixelsOnRing > 0, "nothing drew on the ring the operation names")
     #expect(
-      ink.count { $0 < Self.radius - Self.farFromRing } == 0, "ink landed well inside the ring")
+      ink.count { $0 < Self.radius - Self.farFromRingDistance } == 0,
+      "ink landed well inside the ring")
     #expect(
-      ink.count { $0 > Self.radius + Self.farFromRing } == 0, "ink landed well outside the ring")
+      ink.count { $0 > Self.radius + Self.farFromRingDistance } == 0,
+      "ink landed well outside the ring")
   }
 
   /// START pins the string's leading edge at the start angle and END its trailing edge, so the
@@ -59,12 +61,12 @@ import Testing
     let start = try render(Documents.textOnCircle(alignment: Alignment.start))
     let end = try render(Documents.textOnCircle(alignment: Alignment.end))
 
-    #expect(start.onRing > 0 && end.onRing > 0)
+    #expect(start.pixelsOnRing > 0 && end.pixelsOnRing > 0)
     #expect(
       start.ringSignature != end.ringSignature,
       "START and END put the string in the same place; the alignment offset is not applied")
-    #expect(start.count { $0 < Self.radius - Self.farFromRing } == 0)
-    #expect(end.count { $0 < Self.radius - Self.farFromRing } == 0)
+    #expect(start.count { $0 < Self.radius - Self.farFromRingDistance } == 0)
+    #expect(end.count { $0 < Self.radius - Self.farFromRingDistance } == 0)
   }
 
   /// Deliberately not CENTER: a centred string straddles the start angle whichever way it travels,
@@ -76,7 +78,7 @@ import Testing
     let inside = try render(
       Documents.textOnCircle(alignment: Alignment.start, placement: Placement.inside))
 
-    #expect(outside.onRing > 0 && inside.onRing > 0)
+    #expect(outside.pixelsOnRing > 0 && inside.pixelsOnRing > 0)
     #expect(
       outside.ringSignature != inside.ringSignature,
       "OUTSIDE and INSIDE drew identically; the sweep is not being negated")
@@ -96,14 +98,14 @@ import Testing
     let literal = try render(Documents.textOnCircle())
     let variable = try render(Self.everyGeometryFieldAsAVariable())
 
-    #expect(literal.onRing > 0)
+    #expect(literal.pixelsOnRing > 0)
     #expect(literal.ringSignature == variable.ringSignature)
     #expect(literal.pixels.count == variable.pixels.count)
   }
 
   /// A variable nothing has written yet is not a number, as in the Kotlin player (`resolve` falls
   /// back to the word itself): the draw is skipped rather than made at the origin.
-  @Test func anUnresolvedCentreDrawsNothingRatherThanThrowing() throws {
+  @Test func aCentreNeverWrittenDrawsNothingRatherThanThrowing() throws {
     let data = Documents.textOnCircle(
       center: .variable(Self.centerID), startAngle: .literal(Self.angleInFrameFromTheOrigin))
 
@@ -113,12 +115,14 @@ import Testing
   /// A circle that cannot be drawn keeps its command in the frame, so the canvas keeps its view,
   /// but with finite values that describe no circle: neither the hosts' finite-geometry budget
   /// nor their draw sees a NaN.
-  @Test(arguments: CircleThatCannotBeDrawn.allCases)
-  func aCircleThatCannotBeDrawnStaysInTheFrameAndDrawsNothing(circle: CircleThatCannotBeDrawn)
+  @Test(arguments: documentsWhoseCircleCannotBeDrawn)
+  func aCircleThatCannotBeDrawnStaysInTheFrameAndDrawsNothing(
+    document: DocumentWhoseCircleCannotBeDrawn
+  )
     throws
   {
     let commands = try Self.circleCommands(
-      in: NativeSwiftDocumentSession.open(data: circle.document))
+      in: NativeSwiftDocumentSession.open(data: document.data))
 
     #expect(commands.count == 1)
     #expect(commands.allSatisfy { NativeSwiftTextOnCircle(drawing: $0) == nil })
@@ -220,9 +224,9 @@ import Testing
     #endif
   }
 
-  /// Opt-in: writes the before/after evidence when `RC_TEXT_ON_CIRCLE_OUT` names a directory, and passes
-  /// without writing otherwise — the Kotlin evidence strip's dial without and with its curved
-  /// label, rendered by this host, and the labelled dial's document, for rendering on a base
+  /// Opt-in: writes the before/after evidence when `RC_TEXT_ON_CIRCLE_OUT` names a directory, and
+  /// passes without writing otherwise — the Kotlin evidence strip's dial without and with its
+  /// curved label, rendered by this host, and the labelled dial's document, for rendering on a base
   /// build.
   @Test func writesTheEvidencePair() throws {
     guard let out = ProcessInfo.processInfo.environment["RC_TEXT_ON_CIRCLE_OUT"] else { return }
@@ -271,29 +275,32 @@ import Testing
   }
 
   /// A document whose circle cannot be drawn, and why.
-  struct CircleThatCannotBeDrawn: Sendable, CustomTestStringConvertible {
+  struct DocumentWhoseCircleCannotBeDrawn: Sendable, CustomTestStringConvertible {
     let testDescription: String
-    let document: Data
+    let data: Data
 
     /// The centre is a variable the document never writes.
     static let centreNeverWritten = Self(
       testDescription: "centre never written",
-      document: Documents.textOnCircle(center: .variable(centerID)))
+      data: Documents.textOnCircle(center: .variable(centerID)))
     /// The radius and its warp are both 0.
     static let zeroRadius = Self(
       testDescription: "zero radius",
-      document: Documents.textOnCircle(radius: .literal(0), warp: .literal(0)))
+      data: Documents.textOnCircle(radius: .literal(0), warp: .literal(0)))
     /// An operator word where a number belongs reads no written value, as in Kotlin. The radius
     /// is a variable so the command resolves per frame rather than as literals.
     static let operatorWordAsCentre = Self(
       testDescription: "operator word as centre",
-      document: Documents.textOnCircle(
+      data: Documents.textOnCircle(
         radius: .variable(radiusID),
         center: .raw(NativeSwiftFloatExpression.operatorWord(NativeSwiftFloatOperator.add)),
         definitions: [(radiusID, radius - Documents.textOnCircleWarp)]))
-
-    static let allCases = [centreNeverWritten, zeroRadius, operatorWordAsCentre]
   }
+
+  /// Every document whose circle cannot be drawn that the suite checks.
+  nonisolated static let documentsWhoseCircleCannotBeDrawn: [DocumentWhoseCircleCannotBeDrawn] = [
+    .centreNeverWritten, .zeroRadius, .operatorWordAsCentre,
+  ]
 
   /// The `textOnCircle` commands of the session's frame at time 0, with no host wall clock.
   private static func circleCommands(in session: NativeSwiftDocumentSession) throws
@@ -382,9 +389,9 @@ import Testing
     func count(where accept: (Float) -> Bool) -> Int { pixels.count { accept($0.distance) } }
 
     /// Dark pixels within a few points of the ring's own radius.
-    var onRing: Int {
+    var pixelsOnRing: Int {
       typealias Tests = NativeTextOnCircleRenderTests
-      return count { abs($0 - Tests.radius) <= Tests.nearRing }
+      return count { abs($0 - Tests.radius) <= Tests.nearRingDistance }
     }
 
     /// Where the ink sits around the ring, as `ringBuckets` equal buckets.
