@@ -194,7 +194,7 @@ import Testing
     let plain = try #require(scrolledColumnMeasurement())
     let dragged = try #require(scrolledColumnMeasurement { $0.scrollHasTouchExpression = true })
 
-    #expect(plain.content == Float(content))
+    #expect(plain.contentDimension == Float(content))
     #expect(plain.maximumOffset == Float(content - Self.viewportHeight))
     #expect(dragged.maximumOffset == Float(lastRowStart))
   }
@@ -212,7 +212,7 @@ import Testing
         children: [row(2), row(3, height: Self.lastRowHeight), goneLast]
       ) { $0.scrollHasTouchExpression = true })
 
-    #expect(measured.content == Float(visibleContent))
+    #expect(measured.contentDimension == Float(visibleContent))
     #expect(measured.maximumOffset == Float(visibleContent - Self.viewportHeight))
   }
 
@@ -225,8 +225,8 @@ import Testing
 
     let padded = try #require(scrolledColumnMeasurement { $0.padding = padding })
 
-    #expect(padded.viewport == Float(viewport))
-    #expect(padded.content == Float(content))
+    #expect(padded.hostDimension == Float(viewport))
+    #expect(padded.contentDimension == Float(content))
     #expect(padded.maximumOffset == Float(content - viewport))
   }
 
@@ -239,7 +239,7 @@ import Testing
       scrolledColumnMeasurement(
         children: [row(2), movedDown], viewportHeight: Self.shortRowHeight))
 
-    #expect(measured.content == Float(2 * Self.shortRowHeight))
+    #expect(measured.contentDimension == Float(2 * Self.shortRowHeight))
   }
 
   /// Right to left, a pager starts at its right edge, so a dragged pager still stops where its
@@ -260,7 +260,7 @@ import Testing
         pager, in: CGRect(x: 0, y: 0, width: viewportWidth, height: Self.rowWidth)
       ).scrollMeasurement)
 
-    #expect(measured.content == Float(CGFloat(pageCount) * pageWidth))
+    #expect(measured.contentDimension == Float(CGFloat(pageCount) * pageWidth))
     #expect(measured.maximumOffset == Float(lastPageStart))
   }
 
@@ -279,8 +279,147 @@ import Testing
         scrolledRow, in: CGRect(x: 0, y: 0, width: viewportWidth, height: Self.rowWidth)
       ).scrollMeasurement)
 
-    #expect(measured.content == Float(2 * childWidth))
+    #expect(measured.contentDimension == Float(2 * childWidth))
     #expect(measured.maximumOffset == 0)
+  }
+
+  // MARK: - Scroll measurement: ported source tests (R37)
+
+  // Ports of the AndroidX and Kotlin tests that pin what `ScrollModifierOperation.layout` loads.
+  // Each takes its document and expected values from the source test it cites, at AndroidX
+  // androidx-main 66ea9cc404a4. Every AndroidX scroll in these documents carries a touch expression
+  // (`RemoteComposeWriter.addModifierScroll`), so each port sets `scrollHasTouchExpression`.
+
+  /// What the layout measures of a column (vertical) or row (horizontal) of `children` that fills
+  /// `viewport` and scrolls with a touch expression, as AndroidX's
+  /// `RecordingModifier().size(...).verticalScroll(position)` writes it.
+  private func draggedScroll(
+    _ direction: NativeSwiftScrollDirection, viewport: CGSize, children: [Item]
+  ) throws -> NativeSwiftScrollMeasurement {
+    let container = item(direction == .vertical ? .column : .row, id: 1, children: children) {
+      $0.scrollDirection = direction
+      $0.scrollHasTouchExpression = true
+    }
+    return try #require(
+      NativeLayoutEngine().arrange(container, in: CGRect(origin: .zero, size: viewport))
+        .scrollMeasurement)
+  }
+
+  /// Port of AndroidX `ScrollModifierOperationTest.dragBeyondEndOfContent_stopsAtMaxScrollPosition`
+  /// (https://android.googlesource.com/platform/frameworks/support/+/66ea9cc404a424fed77dbc050d7e6d3143ec8a6f/compose/remote/remote-player-view/src/test/java/androidx/compose/remote/core/operations/layout/modifiers/ScrollModifierOperationTest.kt#168):
+  /// "500px of content in a 200px container" stops a drag at 300. The native views do not drag, so
+  /// the port checks the maximum the drag is clamped to.
+  @Test func portOfDragBeyondEndOfContentStopsAtMaxScrollPosition() throws {
+    let boxes = (0..<5).map { fixed(2 + $0, width: 200, height: 100) }
+
+    let measured = try draggedScroll(
+      .vertical, viewport: CGSize(width: 200, height: 200), children: boxes)
+
+    #expect(
+      ScrollReadout(atRestAfter: measured)
+        == ScrollReadout(offset: 0, maximumOffset: 300, contentLength: 500))
+  }
+
+  /// Port of AndroidX `RcPlayerScrollSnapAndGraphicsLayerTest.verticalScroll_withNotches_snapsForwardBackwardAndSettlesFlingOnExactNotch`
+  /// (https://android.googlesource.com/platform/frameworks/support/+/66ea9cc404a424fed77dbc050d7e6d3143ec8a6f/compose/remote/remote-player-compose/src/test/java/androidx/compose/remote/player/compose/embedded/RcPlayerScrollSnapAndGraphicsLayerTest.kt#186):
+  /// six pages `pageHeightDp` (100) tall in a one-page viewport. The travel is five pages, and the
+  /// `notchMax` core `layout` loads is the content dimension (six pages). That test's snapping is
+  /// the embedded player's own (`maxValue / notches`), not core `TouchExpression`'s.
+  @Test func portOfVerticalScrollWithNotchesTravelsToTheLastPage() throws {
+    let pageHeight: CGFloat = 100
+    let pageCount = 6
+    let pages = (0..<pageCount).map { fixed(2 + $0, width: pageHeight, height: pageHeight) }
+
+    let measured = try draggedScroll(
+      .vertical, viewport: CGSize(width: pageHeight, height: pageHeight), children: pages)
+
+    #expect(measured.maximumOffset == Float(CGFloat(pageCount - 1) * pageHeight))
+    #expect(measured.contentDimension == Float(CGFloat(pageCount) * pageHeight))
+  }
+
+  /// A scroll filling a 1000-point square, whose first child fills the viewport along the scroll's
+  /// axis and whose second is 1000 points long, as AndroidX `LayoutScrollTest` writes it.
+  private func viewportFillerScroll(_ direction: NativeSwiftScrollDirection) throws -> (
+    measured: NativeSwiftScrollMeasurement, fillerFrame: CGRect?
+  ) {
+    let side: CGFloat = 1000
+    let vertical = direction == .vertical
+    let filler = item(.box, id: 2) {
+      if vertical {
+        $0.heightType = NativeSwiftDimensionType.fillParentMaxHeight
+        $0.heightValue = 1
+        $0.fillWidth()
+      } else {
+        $0.widthType = NativeSwiftDimensionType.fillParentMaxWidth
+        $0.widthValue = 1
+        $0.fillHeight()
+      }
+    }
+    // `box(Modifier.width(600).height(1000))` vertically, `width(1000).height(600)` across.
+    let longBox = fixed(3, width: vertical ? 600 : side, height: vertical ? side : 600)
+    let container = item(vertical ? .column : .row, id: 1, children: [filler, longBox]) {
+      $0.scrollDirection = direction
+      $0.scrollHasTouchExpression = true
+    }
+    let engine = NativeLayoutEngine()
+    let size = CGSize(width: side, height: side)
+    let measured = try #require(
+      engine.arrange(container, in: CGRect(origin: .zero, size: size)).scrollMeasurement)
+    let fillerFrame = engine.frameTree(root: container, size: size).frame(ofComponent: 2)?.frame
+    return (measured, fillerFrame)
+  }
+
+  /// Port of AndroidX `LayoutScrollTest.testFillParentViewport`
+  /// (https://android.googlesource.com/platform/frameworks/support/+/66ea9cc404a424fed77dbc050d7e6d3143ec8a6f/compose/remote/remote-creation/src/jvmTest/java/androidx/compose/remote/core/LayoutScrollTest.kt#230),
+  /// expected values from its golden `testFillParentViewport.layout`: the filler is the viewport's
+  /// 1000 tall, `hostDimension` 1000, `contentDimension` 2000, `maxScrollValue` 1000.
+  @Test func portOfFillParentViewport() throws {
+    let (measured, fillerFrame) = try viewportFillerScroll(.vertical)
+
+    #expect(fillerFrame?.height == 1000)
+    #expect(measured.hostDimension == 1000)
+    #expect(measured.contentDimension == 2000)
+    #expect(measured.maximumOffset == 1000)
+  }
+
+  /// Port of AndroidX `LayoutScrollTest.testFillParentMaxWidthHorizontal`
+  /// (https://android.googlesource.com/platform/frameworks/support/+/66ea9cc404a424fed77dbc050d7e6d3143ec8a6f/compose/remote/remote-creation/src/jvmTest/java/androidx/compose/remote/core/LayoutScrollTest.kt#256),
+  /// expected values from its golden `testFillParentMaxWidthHorizontal.layout`: the same along x.
+  @Test func portOfFillParentMaxWidthHorizontal() throws {
+    let (measured, fillerFrame) = try viewportFillerScroll(.horizontal)
+
+    #expect(fillerFrame?.width == 1000)
+    #expect(measured.hostDimension == 1000)
+    #expect(measured.contentDimension == 2000)
+    #expect(measured.maximumOffset == 1000)
+  }
+
+  /// Port of rc-players `RcScrollBoundaryTest.contentThatFitsPassesScrollToTheHost`: the Kotlin
+  /// player lets a scroll keep its remainder only while its maximum is at least 1
+  /// (`RcScrollBoundaryConnection`'s `canScroll`), so content that fits has a maximum of 0. The
+  /// native views have no nested scroll to hand the remainder to; the port checks the maximum.
+  @Test func portOfContentThatFitsHasNoTravel() throws {
+    let measured = try #require(
+      scrolledColumnMeasurement(
+        children: [row(2), row(3)], viewportHeight: 3 * Self.shortRowHeight))
+
+    #expect(measured.maximumOffset == 0)
+  }
+
+  /// Port of rc-players `RcScrollBoundaryTest.onlyTheScrollableAxisKeepsRemainderAndFling`: of an
+  /// `available` (7, 11), a vertical scroll keeps 11 and a horizontal one 7. Here a 7 by 11 child:
+  /// each scroll measures only its own axis.
+  @Test func portOfOnlyTheScrollableAxisIsMeasured() throws {
+    let child = fixed(2, width: 7, height: 11)
+    let viewport = CGSize(width: 5, height: 5)
+
+    let vertical = try draggedScroll(.vertical, viewport: viewport, children: [child])
+    let horizontal = try draggedScroll(.horizontal, viewport: viewport, children: [child])
+
+    #expect(vertical.contentDimension == 11)
+    #expect(vertical.maximumOffset == 11 - 5)
+    #expect(horizontal.contentDimension == 7)
+    #expect(horizontal.maximumOffset == 7 - 5)
   }
 
   // MARK: - Collapsible

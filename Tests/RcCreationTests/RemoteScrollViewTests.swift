@@ -142,7 +142,7 @@ import Testing
     #expect(
       try reader.maximum(after: reader.layout(viewport: viewport, content: content))
         == content - viewport)
-    #expect(reader.session.setFloat(hostMaximum, forID: try #require(reader.node.scrollMaximumID)))
+    #expect(reader.session.setFloat(hostMaximum, forID: try #require(reader.node.scrollMaxID)))
     // A shorter viewport changes only the maximum, which the host's write now owns.
     let shorterLayout = reader.scroll(viewport: shorterViewport, content: content)
     #expect(!reader.session.publishScrollLayout([reader.node.componentID: shorterLayout]))
@@ -295,7 +295,8 @@ import Testing
     }
 
     func scroll(viewport: Float, content: Float) -> NativeSwiftScrollMeasurement {
-      NativeSwiftScrollMeasurement(viewport: viewport, content: content, travelLimit: nil)
+      NativeSwiftScrollMeasurement(
+        hostDimension: viewport, contentDimension: content, maxScrollPosition: nil)
     }
 
     /// A host's layout that measured this scroll, filling the document, and nothing else.

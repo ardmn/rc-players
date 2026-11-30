@@ -2464,9 +2464,9 @@ enum NativeSwiftDocumentDecoder {
         node.scrollDirection = direction
         node.scrollPositionWord = try input.word("scroll position")
         node.scrollMaximumWord = try input.word("scroll maximum")
-        node.scrollMaximumID = node.scrollMaximumWord.flatMap(
+        node.scrollMaxID = node.scrollMaximumWord.flatMap(
           NativeSwiftFloatExpression.referenceID)
-        node.scrollContentLengthID = NativeSwiftFloatExpression.referenceID(
+        node.scrollNotchMaxID = NativeSwiftFloatExpression.referenceID(
           try input.word("scroll notch maximum"))
         modifierContainers.append(
           ParsedModifierContainer(node: nil, gesture: nil, scrollOwner: node))
@@ -3499,8 +3499,8 @@ final class ParsedNode {
   fileprivate(set) var scrollMaximumWord: UInt32?
   /// The variables a host's layout fills: how far the scroll may travel, and the content's length
   /// (AndroidX's notch maximum).
-  fileprivate(set) var scrollMaximumID: Int?
-  fileprivate(set) var scrollContentLengthID: Int?
+  fileprivate(set) var scrollMaxID: Int?
+  fileprivate(set) var scrollNotchMaxID: Int?
   /// Set when a touch expression drags this scroll; its travel stops where the last child starts.
   fileprivate(set) var scrollHasTouchExpression = false
   /// Set by the marquee modifier (228). The float fields stay words so a variable resolves with the

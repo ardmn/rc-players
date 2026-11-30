@@ -43,8 +43,9 @@ import Testing
     let threePages = Float(ScrollMetricsDocument.pageCount - 1) * pageWidth
     let layout = [
       pager.componentID: NativeSwiftScrollMeasurement(
-        viewport: pageWidth, content: Float(ScrollMetricsDocument.pageCount) * pageWidth,
-        travelLimit: threePages)
+        hostDimension: pageWidth,
+        contentDimension: Float(ScrollMetricsDocument.pageCount) * pageWidth,
+        maxScrollPosition: threePages)
     ]
     let update = try await engine.apply(.scrollLayout(layout))
     #expect(update.accepted)

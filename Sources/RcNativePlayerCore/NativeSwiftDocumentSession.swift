@@ -1322,8 +1322,8 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
       scrollMaximum: node.scrollMaximumWord.map {
         NativeSwiftFloatExpression.resolve($0, values: values)
       } ?? 0,
-      scrollMaximumID: node.scrollMaximumID,
-      scrollContentLengthID: node.scrollContentLengthID,
+      scrollMaxID: node.scrollMaxID,
+      scrollNotchMaxID: node.scrollNotchMaxID,
       scrollHasTouchExpression: node.scrollHasTouchExpression,
       // Refused as the Kotlin player's support check refuses it: every float finite and the
       // velocity positive. A zero velocity would hold the content still while the document kept
