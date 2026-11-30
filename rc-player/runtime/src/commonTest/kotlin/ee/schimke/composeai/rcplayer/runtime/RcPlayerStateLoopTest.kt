@@ -290,18 +290,20 @@ private const val CANVAS_LOOP_TEXT = "canvas loop text"
 /** An RGBA pixel. */
 private const val BYTES_PER_RAW8888_PIXEL = 4
 
-// Ids from `RcPlayerOpCountTest` where it names them; all above RcSystemVariables' ids (0..35).
-private const val FUNCTION_ID = 10
-private const val FUNCTION_ARGUMENT_ID = 11
-private const val FUNCTION_OUT_ID = 12
-private const val INDEX_ID = 20
-private const val TOP_LEVEL_ID = 30
-private const val NESTED_BITMAP_ID = 40
-private const val BITMAP_WIDTH_ID = 41
-private const val CIRCLE_X_ID = 50
-private const val CIRCLE_Y_ID = 51
-private const val DOCUMENT_TEXT_ID = 60
-private const val CANVAS_TEXT_ID = 61
+// Value ids above RcSystemVariables' (0..35), which `RcPlayerOpCountTest`'s 10..40 overlap.
+private const val FUNCTION_ID = 110
+private const val FUNCTION_ARGUMENT_ID = 111
+private const val FUNCTION_OUT_ID = 112
+private const val INDEX_ID = 120
+private const val TOP_LEVEL_ID = 130
+private const val NESTED_BITMAP_ID = 140
+private const val BITMAP_WIDTH_ID = 141
+private const val CIRCLE_X_ID = 150
+private const val CIRCLE_Y_ID = 151
+private const val DOCUMENT_TEXT_ID = 160
+private const val CANVAS_TEXT_ID = 161
+
+// Component ids.
 private const val ROOT_ID = 1
 private const val CONTENT_ID = 2
 private const val CANVAS_ID = 3

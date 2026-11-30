@@ -65,7 +65,8 @@ import Testing
     let passes = HostValueSpec.loopOperationBudget / 5
     let document = Documents.Loop.squares(from: 0, until: Float(passes), step: 1)
 
-    for _ in 0..<2 {
+    // Three sessions: one budget for all of them would run out in the third.
+    for _ in 0..<3 {
       let session = try NativeSwiftDocumentSession.open(data: document)
       let drawsPerFrame = try (0..<frames).map { frame in
         try session.snapshot(timeSeconds: Double(frame) * frameSeconds).root.commands.count
