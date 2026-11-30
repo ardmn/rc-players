@@ -8,6 +8,7 @@ import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Density
 import ee.schimke.composeai.rcplayer.compose.LocalRcPlayerExtensions
+import ee.schimke.composeai.rcplayer.compose.LocalRcTimeSource
 import ee.schimke.composeai.rcplayer.compose.RcComposePlayer
 import ee.schimke.composeai.rcplayer.compose.RcPlayerExtensions
 import ee.schimke.composeai.rcplayer.protocol.RcBitmapData
@@ -31,6 +32,7 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 import org.jetbrains.skia.Bitmap
+import org.jetbrains.skia.Image
 
 /**
  * End to end: documents written with the draft 3D operations, encoded, decoded with the extension
@@ -287,8 +289,8 @@ class Rc3DRenderTest {
     assertTrue(frames.map { it.draws.single().model.toList() }.distinct().size > 1)
 
     // A torus whose tube radius follows the clock is rebuilt whenever the clock has moved: its
-    // version rises, the signal to leave a deforming mesh to the player. A repaint at the same
-    // clock time, which a loaded machine sometimes adds, rebuilds nothing and keeps the version.
+    // version rises, the signal to leave a deforming mesh to the player. The first primed redraw
+    // runs before the player's frame loop does, at frame 0's clock, so it keeps the version.
     frames.clear()
     renderFrames(Rc3DDocuments.breathingTorus().encode(), times, options)
     val versions = frames.map { it.draws.single().meshVersion }
@@ -518,6 +520,9 @@ class Rc3DRenderTest {
   internal companion object {
     const val SIZE = 128
 
+    /** About one 60 Hz frame. */
+    private const val ONE_FRAME_NANOS = 16_000_000L
+
     fun render(
       bytes: ByteArray,
       options: Rc3DOptions = Rc3DOptions(),
@@ -538,9 +543,15 @@ class Rc3DRenderTest {
     ): List<IntArray> {
       val extensions = RcPlayerExtensions(Rc3DExtension(options))
       val values = mutableStateMapOf<String, RcNamedValue>().apply { putAll(namedValues) }
+      // The documents move on `CONTINUOUS_SEC`, the wall clock; on the system clock two frames in
+      // the same millisecond are identical, so the clock here follows the frame time.
+      val clock = FrameLockedWallClock()
       val scene =
         ImageComposeScene(width = size, height = size, density = Density(1f)) {
-          CompositionLocalProvider(LocalRcPlayerExtensions provides extensions) {
+          CompositionLocalProvider(
+            LocalRcPlayerExtensions provides extensions,
+            LocalRcTimeSource provides clock,
+          ) {
             RcComposePlayer(
               bytes,
               if (fill) Modifier.fillMaxSize() else Modifier,
@@ -548,12 +559,16 @@ class Rc3DRenderTest {
             )
           }
         }
+      fun renderAt(frameNanos: Long): Image {
+        clock.moveTo(frameNanos)
+        return scene.render(frameNanos)
+      }
       try {
         return nanos.map { time ->
           // Prime with the frame before, as the player's frame loop re-arms after each frame.
-          if (time > 0) scene.render(time - 16_000_000L)
+          if (time > 0) renderAt(time - ONE_FRAME_NANOS)
           val bitmap = Bitmap().apply { allocN32Pixels(size, size) }
-          check(scene.render(time).readPixels(bitmap))
+          check(renderAt(time).readPixels(bitmap))
           IntArray(size * size) { bitmap.getColor(it % size, it / size) }
         }
       } finally {
