@@ -295,7 +295,8 @@ import Testing
   }
 
   /// The circle's string is typeset every frame, so it spends the frame's text budget as a text
-  /// component's string does; a string over the budget refuses the frame.
+  /// component's string does: a document's string once a frame however often it is drawn, and on
+  /// UIKit, whose limits a test sets, a string over the budget refuses the frame.
   @Test func theCircleStringSpendsTheFrameTextBudget() throws {
     #if canImport(UIKit)
       let text = Documents.textOnCircleText
@@ -312,7 +313,12 @@ import Testing
       let drawsPastTheBudgetIfEachCounted =
         RemoteComposeNativeExecutionLimits.default.maximumTextBytes / text.utf8.count + 1
 
-      try hostFrame(Documents.textOnCircle(text: text, drawCount: drawsPastTheBudgetIfEachCounted))
+      let document = Documents.textOnCircle(text: text, drawCount: drawsPastTheBudgetIfEachCounted)
+      let snapshot = try NativeSwiftDocumentSession.open(data: document).snapshot()
+
+      let report = try NativeMacPolicy.evaluate(snapshot, compatibility: .compatible)
+
+      #expect(report.budget.textBytes == text.utf8.count)
     #endif
   }
 

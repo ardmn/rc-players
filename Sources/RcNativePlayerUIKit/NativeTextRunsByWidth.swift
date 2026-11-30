@@ -119,17 +119,27 @@ import Foundation
       guard let self, let runs else { return }
       self.settle(runs)
     }
+    if runs.heightStrategy == .exact {
+      keepExactSize(of: runs)
+    }
     keptRuns.append(runs)
     return runs
   }
 
   /// Keeps the exact size of `runs`' width, and tells the owner if it was not known.
   private func settle(_ runs: NativeTextRuns) {
-    guard exactSizes[runs.width] == nil else { return }
+    if keepExactSize(of: runs) {
+      onSizeSettled?()
+    }
+  }
+
+  /// Keeps the exact size of `runs`' width; returns whether it was not known.
+  @discardableResult private func keepExactSize(of runs: NativeTextRuns) -> Bool {
+    guard exactSizes[runs.width] == nil else { return false }
     if exactSizes.count >= Self.exactSizeLimit {
       exactSizes.removeAll(keepingCapacity: true)
     }
     exactSizes[runs.width] = runs.size
-    onSizeSettled?()
+    return true
   }
 }

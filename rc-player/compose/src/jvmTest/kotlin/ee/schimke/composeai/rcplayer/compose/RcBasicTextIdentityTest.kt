@@ -2,6 +2,8 @@ package ee.schimke.composeai.rcplayer.compose
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -155,6 +157,46 @@ class RcBasicTextIdentityTest {
     assertEquals(listOf(SHORT_TEXT), layouts.map { it.layoutInput.text.text })
   }
 
+  /**
+   * A long text drawn whole in a box, then in runs at another width, gives accessibility the layout
+   * at the width it is drawn at, not the box's.
+   */
+  @Test
+  fun aLongTextGivesAccessibilityTheLayoutOfTheWidthItIsDrawnAt() {
+    val layoutWidths = runTextTest {
+      var showsEveryLine by mutableStateOf(false)
+      setContent {
+        val box =
+          if (showsEveryLine) {
+            Modifier.width(NARROW_WIDTH.dp).wrapContentHeight(unbounded = true)
+          } else {
+            Modifier.size(BOX_SIDE.dp)
+          }
+        Box(box) {
+          RcBasicText(
+            text = LONG_TEXT,
+            modifier = Modifier,
+            onTextLayout = {},
+            style = STYLE,
+            overflow = TextOverflow.Clip,
+            maxLines = Int.MAX_VALUE,
+            textMeasurer = rememberTextMeasurer(),
+            longTextLength = LONG_TEXT_LENGTH,
+          )
+        }
+      }
+      waitForIdle()
+      showsEveryLine = true
+      waitForIdle()
+      buildList<TextLayoutResult> {
+          onNode(HAS_TEXT).performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(this) }
+        }
+        .map { it.layoutInput.constraints.maxWidth }
+    }
+
+    assertEquals(listOf(NARROW_WIDTH), layoutWidths)
+  }
+
   @Composable
   private fun RcText(text: String, modifier: Modifier = Modifier) =
     Box(Modifier.size(BOX_SIDE.dp)) {
@@ -221,6 +263,9 @@ class RcBasicTextIdentityTest {
   private companion object {
     val STYLE = TextStyle(color = Color.Black, fontSize = 14.sp)
     const val BOX_SIDE = 100
+
+    /** Narrower than [BOX_SIDE], so a layout at the box's width is told apart. */
+    const val NARROW_WIDTH = 80
 
     /** The long-text length these tests give: a short text is one word below it. */
     const val WORDS_UP_TO_THE_LONG_TEXT_LENGTH = 40

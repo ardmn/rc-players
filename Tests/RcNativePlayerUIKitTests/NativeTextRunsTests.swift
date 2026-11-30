@@ -206,9 +206,39 @@ import Testing
     let screenSecondsThatFit = halfFrameSeconds / (1 + batchesPerScreen)
     let budget = NativeTextRunsLayoutBudget.halfFrame
 
-    #expect(budget.allowsAnotherBatch(elapsedSeconds: screenSecondsThatFit, laidOutHeight: screen))
     #expect(
-      !budget.allowsAnotherBatch(elapsedSeconds: screenSecondsThatFit * 2, laidOutHeight: screen))
+      budget.allowsAnotherBatch(
+        elapsedSeconds: screenSecondsThatFit, laidOutHeight: screen, spentBeforeSeconds: 0))
+    #expect(
+      !budget.allowsAnotherBatch(
+        elapsedSeconds: screenSecondsThatFit * 2, laidOutHeight: screen, spentBeforeSeconds: 0))
+  }
+
+  /// The texts of one run-loop turn share the half frame: a batch that would fit alone does not
+  /// once other texts spent the time it needs.
+  @Test func theHalfFrameIsSharedByTheTextsOfOneTurn() {
+    let screen = NativeTextRuns.synchronousExtent
+    let batchesPerScreen = NativeTextRuns.batchExtent / screen
+    let halfFrameSeconds: TimeInterval = 0.008
+    let screenSecondsThatFit = halfFrameSeconds / (1 + batchesPerScreen)
+    let spentByOtherTexts = halfFrameSeconds / 2
+
+    #expect(
+      !NativeTextRunsLayoutBudget.halfFrame.allowsAnotherBatch(
+        elapsedSeconds: screenSecondsThatFit, laidOutHeight: screen,
+        spentBeforeSeconds: spentByOtherTexts))
+  }
+
+  /// The time a turn's texts spent counts toward that turn only: the next starts from zero.
+  @Test func theTimeTextsSpentStartsAgainInTheNextTurn() async {
+    let spentSeconds: TimeInterval = 1
+
+    NativeTextRunsLayoutTime.record(spentSeconds)
+    let spentThisTurn = NativeTextRunsLayoutTime.spentSeconds
+    await withCheckedContinuation { nextTurn in DispatchQueue.main.async { nextTurn.resume() } }
+
+    #expect(spentThisTurn >= spentSeconds)
+    #expect(NativeTextRunsLayoutTime.spentSeconds == 0)
   }
 
   /// A megabyte, then a quarter of it: the first frame's runs must not grow with the text.

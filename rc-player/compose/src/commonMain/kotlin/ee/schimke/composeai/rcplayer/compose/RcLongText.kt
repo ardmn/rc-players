@@ -90,11 +90,17 @@ internal fun RcBasicText(
       cuttable &&
       shownText.length > longTextLength &&
       (autoSize == null || autoSizeMinFontSize.isSpecified)
-  val onWholeTextLayout: (TextLayoutResult) -> Unit =
+  val onShownLayouts: (List<RcShownTextLayout>) -> Unit =
     remember(onTextLayout, semantics) {
+      { shown ->
+        semantics.shownLayouts = shown
+        onTextLayout(shown)
+      }
+    }
+  val onWholeTextLayout: (TextLayoutResult) -> Unit =
+    remember(onShownLayouts) {
       { layout ->
-        semantics.wholeTextLayout = layout
-        onTextLayout(
+        onShownLayouts(
           listOf(RcShownTextLayout(layout = layout, shownLines = 0 until layout.lineCount)),
         )
       }
@@ -106,7 +112,7 @@ internal fun RcBasicText(
       if (mayCut) {
         RcCutText(
           text = shownText,
-          onTextLayout = onTextLayout,
+          onTextLayout = onShownLayouts,
           onWholeTextLayout = onWholeTextLayout,
           style = style,
           overflow = overflow,
@@ -264,8 +270,8 @@ private class RcTextSemantics(private val text: String) {
   private var substitution by mutableStateOf<String?>(null)
   private var showsSubstitution by mutableStateOf(false)
 
-  /** The last layout of a whole text drawn, the substitution's when it shows. */
-  var wholeTextLayout: TextLayoutResult? = null
+  /** The layouts last drawn, each with the lines it shows. */
+  var shownLayouts: List<RcShownTextLayout> = emptyList()
 
   /** The text drawn: [substitution] while it shows, else [text]. */
   val displayedText: String
@@ -291,9 +297,10 @@ private class RcTextSemantics(private val text: String) {
       showsSubstitution = false
       true
     }
-    // A cut text has no layout of all its chars to give.
+    // A cut text, or one drawn in several runs, has no layout of all its chars to give.
     getTextLayoutResult { layouts ->
-      val whole = wholeTextLayout?.takeIf { it.layoutInput.text.text == displayedText }
+      val whole =
+        shownLayouts.singleOrNull()?.layout?.takeIf { it.layoutInput.text.text == displayedText }
       whole?.let(layouts::add)
       whole != null
     }

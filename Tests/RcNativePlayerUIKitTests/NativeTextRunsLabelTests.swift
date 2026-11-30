@@ -181,6 +181,40 @@ import Testing
       isAutosized: isAutosized, clipsHeight: true)
   }
 
+  /// A width whose text was laid out within the budget keeps its exact size once its runs are
+  /// dropped for other widths: runs laid out there again report it at once, and the owner hears
+  /// of no change.
+  @Test(.timeLimit(.minutes(1)))
+  func aWidthLaidOutWithinTheBudgetKeepsItsExactSizeOnceItsRunsAreDropped() throws {
+    // Short lines first: an estimate from the first screen is taller than the whole text.
+    let text = Corpus.longText("ab\n") + Self.longText
+    let attributed = Probe.attributedText(of: Corpus.snapshot(text))
+    let whole = NativeWholeTextReference(attributed, width: Self.width)
+    let runsByWidth = NativeTextRunsByWidth()
+    var settles = 0
+    runsByWidth.onSizeSettled = { settles += 1 }
+    let otherWidths = (1...NativeTextRunsByWidth.widthCapacity).map { Self.width + CGFloat($0) }
+    runsByWidth.layoutBudget = .wholeText
+    let request = NativeTextRunsByWidth.Request(
+      length: attributed.length, longTextLength: Self.productionLongTextLength, maximumLines: 0,
+      isAutosized: false, clipsHeight: true)
+    for width in [Self.width] + otherWidths {
+      _ = runsByWidth.runsShowingEveryLine(
+        request, in: CGSize(width: width, height: .infinity), text: { attributed })
+    }
+    runsByWidth.layoutBudget = .firstScreen
+
+    let again = try #require(
+      runsByWidth.runsShowingEveryLine(request, in: Self.unboundedBox, text: { attributed }))
+    let estimate = again.size.height
+    let size = runsByWidth.size(of: again)
+    again.cancel()
+
+    #expect(estimate != whole.height.rounded(.up))
+    #expect(size.height == whole.height.rounded(.up))
+    #expect(settles == 0)
+  }
+
   /// A text that changes while its runs are laid out in the background drops them: they never
   /// complete, and the owner hears of no size for the old text.
   @Test(.timeLimit(.minutes(1)))
