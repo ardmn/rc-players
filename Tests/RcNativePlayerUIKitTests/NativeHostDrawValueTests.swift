@@ -44,6 +44,9 @@ import Testing
     return NativeCanvasCommands.drawable(commands)
   }
 
+  /// The side of the squares and lines the stroke-width tests draw; any size inside the canvas.
+  static let shapeSide: Float = 10
+
   /// The anchor of the anchored text draws; any point inside the canvas.
   static let anchorX: Float = 10
   static let anchorY: Float = 20
@@ -91,9 +94,9 @@ import Testing
   @Test func aHostStrokeWidthStopsOnlyTheStrokesSkiaStops() throws {
     let document = Self.canvas { wire in
       wire.paint(strokeWidth: Self.hostFloat, style: Style.stroke)
-      wire.drawRect(0, 0, 10, 10)
+      wire.drawRect(0, 0, Self.shapeSide, Self.shapeSide)
       wire.paint(style: Style.fill)
-      wire.drawRect(20, 0, 30, 10)
+      wire.drawRect(2 * Self.shapeSide, 0, 3 * Self.shapeSide, Self.shapeSide)
     }
 
     for (hostWidth, strokedWidths) in Self.strokeWidthsSkiaDraws {
@@ -109,7 +112,7 @@ import Testing
   @Test func aLineReadsTheStrokeWidthOfAFillPaint() throws {
     let document = Self.canvas { wire in
       wire.paint(strokeWidth: Self.hostFloat, style: Style.fill)
-      wire.drawLine(0, 0, 10, 10)
+      wire.drawLine(0, 0, Self.shapeSide, Self.shapeSide)
     }
 
     let infiniteWidthLines = try Self.drawsLeft(document, hostValue: .infinity)

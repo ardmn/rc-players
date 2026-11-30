@@ -354,8 +354,11 @@ import Testing
   /// player's `aNegativeWidthInMaximumLeavesNoWidth` checks; only the wire's unset -1 is no bound.
   static let sizeInMaximums: [(maximum: Float, bound: CGFloat?)] = [
     (-.infinity, 0), (-5, 0), (NativeSwiftNodeSnapshot.noMaximum, nil), (.infinity, nil),
-    (50, 50),
+    (maximumInsideTheDocument, CGFloat(maximumInsideTheDocument)),
   ]
+
+  /// A positive maximum below the 100-pixel document's side, so it bounds the canvas as it is.
+  static let maximumInsideTheDocument: Float = 50
 
   @Test(arguments: [NativeSwiftWireOpcode.modifierWidthIn, NativeSwiftWireOpcode.modifierHeightIn])
   func aNegativeSizeInMaximumLeavesNoSize(_ sizeInModifier: Int) throws {

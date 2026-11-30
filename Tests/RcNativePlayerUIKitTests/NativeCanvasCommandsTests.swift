@@ -128,7 +128,7 @@ import Testing
 
   /// `SkCanvas::clipRect` returns without clipping for a non-finite rectangle.
   @Test func aNonFiniteClipRectIsIgnored() {
-    let clip = Self.clipRect(0, .nan, 10, 10)
+    let clip = Self.clipRect(0, .nan, Self.markerSide, Self.markerSide)
 
     let drawn = Self.drawn([Self.save, clip, Self.marker(1), Self.restore])
 

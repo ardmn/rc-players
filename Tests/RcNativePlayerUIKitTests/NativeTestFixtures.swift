@@ -48,6 +48,9 @@ extension NativeTestWire {
   /// The sign and exponent bits of AndroidX `Utils.asNan`: a float word with these bits and a
   /// payload reads the variable the payload names.
   static let variableReferenceBits: UInt32 = 0xff80_0000
+  /// Where a packed wire word's high half starts: `BitmapData`'s type and encoding, a paint
+  /// entry's value.
+  static let highHalfShift = 16
 
   /// The float word that reads float variable `variableID` where a literal would stand.
   static func reading(_ variableID: Int) -> Float {
@@ -96,8 +99,8 @@ extension NativeTestWire {
 
   /// An inline `BitmapData` `id` of `png`, a `width`×`height` PNG.
   func inlinePNG(id: Int, _ png: Data, width: Int, height: Int) {
-    let typeAndWidth = NativeSwiftBitmapType.pngARGB8888 << 16 | width
-    let encodingAndHeight = NativeSwiftBitmapEncoding.inline << 16 | height
+    let typeAndWidth = NativeSwiftBitmapType.pngARGB8888 << Self.highHalfShift | width
+    let encodingAndHeight = NativeSwiftBitmapEncoding.inline << Self.highHalfShift | height
     u8(Op.dataBitmap).int(id).int(typeAndWidth).int(encodingAndHeight).int(png.count)
     for byte in png { u8(Int(byte)) }
   }
@@ -145,7 +148,7 @@ extension NativeTestWire {
 
   /// A paint style entry: the command in the low half, the style in the high half.
   private static func paintStyleEntry(_ style: Int) -> Int {
-    NativeSwiftPaintCommand.style | style << 16
+    NativeSwiftPaintCommand.style | style << highHalfShift
   }
 
   func drawRect(_ left: Float, _ top: Float, _ right: Float, _ bottom: Float) {
@@ -166,6 +169,8 @@ enum NativeHostValueDocuments {
 
   /// The id of the box in ``fillBox(fraction:)``.
   static let fillBoxID = 10
+  /// The id of the fill box's content component; any id the document does not use.
+  static let fillBoxContentID = 110
   /// The fill box's height; any exact height lets its width be read on its own.
   static let fillBoxHeight: Float = 10
 
@@ -175,7 +180,7 @@ enum NativeHostValueDocuments {
     wire.header(width: documentSide, height: documentSide)
     wire.beginRoot()
     wire.fillWidthBox(
-      id: fillBoxID, fraction: fraction, height: fillBoxHeight, contentID: fillBoxID + 100)
+      id: fillBoxID, fraction: fraction, height: fillBoxHeight, contentID: fillBoxContentID)
     wire.end()
     return wire.data
   }

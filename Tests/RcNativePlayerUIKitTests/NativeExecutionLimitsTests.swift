@@ -118,7 +118,7 @@ import Testing
   /// cast reads it, and the rest is held to ±``coordinateLimit``.
   static let layoutCoordinates: [(resolved: Float, laidOut: CGFloat)] = [
     (.nan, 0), (.infinity, coordinateLimit), (-.infinity, -coordinateLimit), (-3, -3),
-    (1e9, coordinateLimit), (-11, -coordinateLimit),
+    (1e9, coordinateLimit), (-Float(coordinateLimit) - 1, -coordinateLimit),
   ]
 
   @Test func aLayoutCoordinateReadsNaNAsZeroAndIsHeldToTheLimit() {
@@ -136,7 +136,8 @@ import Testing
 
     #expect(Self.limits.layoutDimension(1e9, type: exact) == Self.canvasLimit)
     #expect(Self.limits.layoutDimension(-.infinity, type: exact) == -Self.canvasLimit)
-    #expect(Self.limits.layoutDimension(50, type: exact) == 50)
+    let withinTheCanvas = Self.canvasLimit / 2
+    #expect(Self.limits.layoutDimension(Float(withinTheCanvas), type: exact) == withinTheCanvas)
     #expect(Self.limits.layoutDimension(.nan, type: NativeSwiftDimensionType.exactDp) == 0)
   }
 
