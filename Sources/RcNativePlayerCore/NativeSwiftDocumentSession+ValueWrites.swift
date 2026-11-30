@@ -135,9 +135,8 @@ extension NativeSwiftDocumentSession {
     // Float (`delta * 1E-3f`), minutes and hours in Double, as the Kotlin player does too.
     func interval(since start: Int64, unit: Double) -> Float {
       let delta = selectedMillis &- start
-      let perMillisecond = Self.secondsPerMillisecond
-      return unit == 1
-        ? Float(delta) * Float(perMillisecond) : Float(Double(delta) * perMillisecond / unit)
+      if unit == 1 { return Float(delta) * Self.floatSecondsPerMillisecond }
+      return Float(Double(delta) * Self.secondsPerMillisecond / unit)
     }
     switch attribute.type {
     case TimeType.fromNowSeconds, TimeType.fromNowMinutes, TimeType.fromNowHours:
@@ -165,8 +164,8 @@ extension NativeSwiftDocumentSession {
       guard let now = wallClock?.epochMillis else { return nil }
       // In Double too: `Int64(_:)` traps on a non-finite or out-of-range elapsed time.
       let loadMillis = Double(now) - (timeSeconds * Double(Self.millisecondsPerSecond)).rounded()
-      // Float seconds, as `delta * 1E-3f` (`TimeAttribute.java:314`).
-      return Float(Double(selectedMillis) - loadMillis) * Float(Self.secondsPerMillisecond)
+      // A Float product, as `delta * 1E-3f` (`TimeAttribute.java:314`); the delta stays Double.
+      return Float(Double(selectedMillis) - loadMillis) * Self.floatSecondsPerMillisecond
     case TimeType.dayOfYear: return Float(fields.dayOfYear)
     default: return nil
     }
@@ -175,6 +174,8 @@ extension NativeSwiftDocumentSession {
   static let millisecondsPerSecond: Int64 = 1000
   /// A multiplier, not `/ 1000`: the reference's `* 1E-3f` rounds differently from a division.
   static let secondsPerMillisecond = 0.001
+  /// The reference's `1E-3f`, bit-identical to `Float(secondsPerMillisecond)`.
+  static let floatSecondsPerMillisecond = Float(secondsPerMillisecond)
   static let minutesPerHour = 60
   private static let secondsPerMinute: Double = 60
   private static let secondsPerHour = secondsPerMinute * Double(minutesPerHour)

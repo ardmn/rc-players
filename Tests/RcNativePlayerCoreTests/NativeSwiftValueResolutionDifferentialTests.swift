@@ -4,8 +4,8 @@ import Testing
 @testable @_spi(Conformance) import RcNativePlayerCore
 
 /// Replays Kotlin's `RcValueResolutionDifferentialTest` recording; every view must match, no
-/// allow-list. Its generator avoids known non-order differences (see its `generate`): unset reads,
-/// two float expressions at one id, stacks past 128 and text ranges past a text's end.
+/// allow-list. Its generator stays out of the known non-order differences its comments name
+/// (unset reads, missing keys, two float expressions at one id, text-transform ranges).
 @Suite struct NativeSwiftValueResolutionDifferentialTests {
   /// The recording, as the Kotlin test writes it; `format` must be the one this suite reads.
   private struct KotlinRecording: Decodable {
@@ -84,7 +84,8 @@ import Testing
   }
 
   private static let recordingFormat = 2
-  private static let millisecondsPerSecond = 1000.0
+  private static let millisecondsPerSecond = Double(
+    NativeSwiftDocumentSession.millisecondsPerSecond)
   /// How many differing slots a mismatch report shows per document, and how many documents.
   private static let (shownDifferencesPerDocument, shownDocuments) = (4, 20)
 

@@ -28,7 +28,8 @@ extension NativeSwiftDocumentSession {
         stepFailedWaiting = true
       }
     }
-    // Kotlin's settle pass (`RcSettledLayout`): only when a value moved or a step failed waiting.
+    // A settle pass, as Kotlin's `RcSettledLayout` runs on first layout, on any frame where a
+    // component value moved or a step failed waiting.
     let componentValueMoved = bindsComponentValues && publishComponentValues(measuredComponents)
     if componentValueMoved || stepFailedWaiting { try reapplyResolutionSteps() }
     resolvedFrameTime = timeSeconds
@@ -80,7 +81,7 @@ extension NativeSwiftDocumentSession {
     let animationTime = Float(timeSeconds)
     let fields = wallClock?.fields
     let secondsWithinHour = fields.map {
-      Float($0.secondOfHour) + Float($0.millisOfSecond) * Float(Self.secondsPerMillisecond)
+      Float($0.secondOfHour) + Float($0.millisOfSecond) * Self.floatSecondsPerMillisecond
     }
     loadSystem(System.continuousSeconds, secondsWithinHour ?? animationTime)
     loadSystem(System.timeInSeconds, fields.map { Float($0.secondOfHour) })

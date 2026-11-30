@@ -433,8 +433,9 @@ import Testing
 
   /// int 60 = DENSITY, int 61 = [60]; click: ValueIntegerChange(71 := 5), then
   /// ValueIntegerExpressionChange(70 := expr 61). Kotlin: 70 = 3 at density 3.
-  /// Kotlin pins the integer's truncated clock read in
-  /// `RcSystemVariableTest.anIntegerExpressionOverTheClockReadsItTruncated`.
+  /// Kotlin pins the loaded density in
+  /// `RcSystemVariableTest.theDensityBuiltInsAreLoadedAndDefaultToAnUnscaledHost`; the actions
+  /// then run in order over one wire-order pass.
   @Test func aLaterActionReadsADensityIntegerAfterAnEarlierAction() throws {
     let document = Writer()
     document.header(width: 100, height: 100)

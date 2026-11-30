@@ -13,6 +13,7 @@ import Testing
   /// Kotlin's unscaled FONT_SIZE (`RcSystemVariableTest.kt:661`).
   private static let unscaledFontSize: Float = 14
   private static let millisecondsPerSecond = NativeSwiftDocumentSession.millisecondsPerSecond
+  private static let secondsPerMillisecond = NativeSwiftDocumentSession.floatSecondsPerMillisecond
 
   /// A conversion of `TIME_IN_SEC` is drawn and asks for a wall-clock refresh, at the root and in
   /// layout content: both the resolution steps and the clock scan must see it.
@@ -170,47 +171,50 @@ import Testing
     #expect(widths == [Float(firstFrameSeconds)], "\(widths)")
   }
 
-  /// `TIME_FROM_LOAD_SEC` multiplies in Float (`delta * 1E-3f`, `TimeAttribute.java:314`): 15 ms
-  /// is `Float(15) * 0.001`, one ulp above the Double product rounded to Float.
+  /// `TIME_FROM_LOAD_SEC` multiplies in Float (`delta * 1E-3f`, `TimeAttribute.java:314`). Kotlin's
+  /// case, 1,000,000 ms after load, where the Float and Double products differ:
+  /// `RcPlayerStateTest.evaluatesEveryAndroidXTimeAttributeAgainstAnInjectedFrameClock`.
   @Test func aFromLoadIntervalRoundsAsAFloatProduct() throws {
-    typealias TimeType = NativeSwiftTimeAttributeType
-    let (instantID, intervalID) = (1, 60)
-    let millisecondsAfterLoad: Int64 = 15
-    let now = KotlinReference.epochMillis
-    let document = Writer()
-    document.header(width: 100, height: 100)
-    document.u8(NativeSwiftWireOpcode.dataLong).int(instantID).int64(now + millisecondsAfterLoad)
-    document.u8(NativeSwiftWireOpcode.attributeTime).int(intervalID).int(instantID)
-      .u16(TimeType.fromLoadSeconds).u16(0)
+    let millisecondsAfterLoad: Int64 = 1_000_000
+    let floatProduct = Float(millisecondsAfterLoad) * Self.secondsPerMillisecond
+    try #require(
+      floatProduct
+        != Float(Double(millisecondsAfterLoad) * NativeSwiftDocumentSession.secondsPerMillisecond))
 
-    let values = try NativeSwiftDocumentSession.open(
-      data: document.data, toleratingRootlessData: true
-    ).probeValues(timeSeconds: 0, wallClock: NativeSwiftWallClock(epochMillis: now))
+    let interval = try Self.fromLoadInterval(
+      instantAfterNow: millisecondsAfterLoad, elapsedSeconds: 0)
 
-    let floatProduct = Float(millisecondsAfterLoad) * Float(0.001)
-    #expect(values.floats[intervalID] == floatProduct, "\(values.floats[intervalID] as Any)")
+    #expect(interval == floatProduct, "\(interval as Any)")
   }
 
-  /// `TIME_FROM_LOAD_SEC` (`TimeAttribute.java:314`): seconds from the document's load to the
-  /// stated instant. The document loaded `elapsedSeconds` before the wall clock's instant, so an
-  /// instant equal to that clock reads `elapsedSeconds`.
+  /// The document loaded `elapsedSeconds` before the wall clock's instant, so that instant reads
+  /// the elapsed time.
   @Test func aFromLoadIntervalIsTheTimeSinceTheDocumentLoaded() throws {
-    typealias TimeType = NativeSwiftTimeAttributeType
-    let (instantID, intervalID) = (1, 60)
-    let now = KotlinReference.epochMillis
     let elapsedSeconds = 2.5
-    let document = Writer()
-    document.header(width: 100, height: 100)
-    document.u8(NativeSwiftWireOpcode.dataLong).int(instantID).int64(now)
-    document.u8(NativeSwiftWireOpcode.attributeTime).int(intervalID).int(instantID)
-      .u16(TimeType.fromLoadSeconds).u16(0)
+    let elapsedMilliseconds = Int64(elapsedSeconds * Double(Self.millisecondsPerSecond))
 
+    let interval = try Self.fromLoadInterval(instantAfterNow: 0, elapsedSeconds: elapsedSeconds)
+
+    #expect(
+      interval == Float(elapsedMilliseconds) * Self.secondsPerMillisecond, "\(interval as Any)")
+  }
+
+  /// A from-load time attribute over an instant `instantAfterNow` ms after the wall clock, read
+  /// `elapsedSeconds` after the document loaded.
+  private static func fromLoadInterval(instantAfterNow: Int64, elapsedSeconds: Double) throws
+    -> Float?
+  {
+    let (instantID, intervalID) = (1, 2)
+    let now = KotlinReference.epochMillis
+    let document = Writer()
+    document.header(width: ResolutionTestDocument.side, height: ResolutionTestDocument.side)
+    document.u8(NativeSwiftWireOpcode.dataLong).int(instantID).int64(now + instantAfterNow)
+    document.u8(NativeSwiftWireOpcode.attributeTime).int(intervalID).int(instantID)
+      .u16(NativeSwiftTimeAttributeType.fromLoadSeconds).u16(0)
     let values = try NativeSwiftDocumentSession.open(
       data: document.data, toleratingRootlessData: true
     ).probeValues(timeSeconds: elapsedSeconds, wallClock: NativeSwiftWallClock(epochMillis: now))
-
-    #expect(
-      values.floats[intervalID] == Float(elapsedSeconds), "\(values.floats[intervalID] as Any)")
+    return values.floats[intervalID]
   }
 }
 
