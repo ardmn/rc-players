@@ -778,8 +778,11 @@ class RcCustomVisibilityAnimationRenderTest {
     /** Half the visibility animation. */
     const val HALF_EXIT_MILLIS = (VISIBILITY_DURATION_MILLIS / 2).toLong()
 
-    /** Past the animation's end, with a few frames for the repaint its release asks. */
-    const val PAST_EXIT_MILLIS = VISIBILITY_DURATION_MILLIS.toLong() + 100L
+    /** A few frames for the repaint a released loop budget asks. */
+    const val RELEASE_REPAINT_MILLIS = 100L
+
+    /** Past the animation's end and the repaint its release asks. */
+    const val PAST_EXIT_MILLIS = VISIBILITY_DURATION_MILLIS.toLong() + RELEASE_REPAINT_MILLIS
     const val FONT_ID = 43
     const val FONT_TEXT = 44
     const val VARIABLE_FACE_PATH = "../../rc-player/wasm/dist-assets/fonts/RobotoFlex.ttf"

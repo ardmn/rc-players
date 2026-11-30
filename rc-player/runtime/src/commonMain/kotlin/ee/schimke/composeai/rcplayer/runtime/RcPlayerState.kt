@@ -1402,9 +1402,8 @@ private constructor(
             // unset. Only that shape is replayed here (see [isThemedColorLoop]): colours that come
             // out the same however often the loop runs. Any other
             // loop is the draw pass's alone, so nothing stateful in it runs twice. Whatever its
-            // bounds, a loop here runs under the loop budget's cap outside drawing
-            // ([forEachLoopValue]), and one under the other theme's marker does not run, as the
-            // draw pass skips it.
+            // bounds, a loop here runs within the budget outside drawing; one under the other
+            // theme's marker does not run, as the draw pass skips it.
             val theme = currentTheme
             val visible =
               requestedTheme == RcTheme.UNSPECIFIED ||

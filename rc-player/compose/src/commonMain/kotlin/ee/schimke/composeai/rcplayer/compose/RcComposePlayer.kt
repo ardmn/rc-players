@@ -2710,27 +2710,20 @@ private fun RenderLayoutNodeContent(
   // differently: the tree is just one `AnimatedVisibility` per conditional component lighter.
   val visibilityFixed =
     forceGone || ignoreOwnVisibility || node.modifiers.visibility == null || lookaheadScope == null
-  val invisible = visibility == RC_VISIBILITY_INVISIBLE
-  val canTurnInvisible = node.modifiers.visibility != null
+  val paintedBody: @Composable (Modifier) -> Unit = { bodyModifier ->
+    RcUnpaintedWhenInvisible(
+      invisible = visibility == RC_VISIBILITY_INVISIBLE,
+      canTurnInvisible = node.modifiers.visibility != null,
+      content = { hidden -> body(bodyModifier.then(hidden)) },
+    )
+  }
   if (node is RcLayoutNode.Content) {
-    if (visibility == RC_VISIBILITY_GONE) goneReport()
-    else
-      RcUnpaintedWhenInvisible(
-        invisible = invisible,
-        canTurnInvisible = canTurnInvisible,
-        content = { hidden -> body(modifier.then(hidden)) },
-      )
+    if (visibility == RC_VISIBILITY_GONE) goneReport() else paintedBody(modifier)
   } else {
     if (visibilityFixed) {
       // No wrapper: the component itself is the child its parent orders, and it already carries
       // its own `zIndex` from its modifier chain. Adding it here as well would sum the two.
-      if (visibility == RC_VISIBILITY_GONE) goneReport()
-      else
-        RcUnpaintedWhenInvisible(
-          invisible = invisible,
-          canTurnInvisible = canTurnInvisible,
-          content = { hidden -> body(boundsModifier.then(hidden)) },
-        )
+      if (visibility == RC_VISIBILITY_GONE) goneReport() else paintedBody(boundsModifier)
     } else {
       RcVisibilityTransition(
         visibility = visibility,

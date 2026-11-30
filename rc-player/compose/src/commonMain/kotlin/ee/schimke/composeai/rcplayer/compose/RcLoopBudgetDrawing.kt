@@ -22,10 +22,8 @@ import ee.schimke.composeai.rcplayer.runtime.runsLoops
 internal val LocalRcPainted = compositionLocalOf { true }
 
 /**
- * [content], given the modifier that hides it when [invisible]; its loops then spend no budget. The
- * one provider stays either way, so [content] keeps its state when the visibility changes; a
- * component that [canTurnInvisible] never (fixed for its node) gets none, as a provider costs each
- * recomposition.
+ * [content], given the modifier that hides it (and its loops) when [invisible]. One provider either
+ * way keeps its state; a component that [canTurnInvisible] never (fixed per node) skips its cost.
  */
 @Composable
 internal fun RcUnpaintedWhenInvisible(
