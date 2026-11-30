@@ -99,6 +99,26 @@ import Testing
     #expect(second == documentStepSeconds)
   }
 
+  /// A view under a transform (a graphics layer's scale) arranges its children in its own
+  /// bounds, as before size animations: its frame is not its size there.
+  @Test func aScaledViewArrangesItsChildrenInItsOwnBounds() {
+    let laidOut = CGRect(origin: .zero, size: CGSize(width: Self.wideWidth, height: Self.boxHeight))
+    let item = NativeSizeAnimationLayoutItem(
+      node: NativeLayoutNode(kind: .box, componentID: Self.scaledBoxID))
+    item.transformScale = Self.graphicsLayerScale
+    item.frame = laidOut
+    item.laidOutFrame = laidOut
+
+    let arranged = item.arrangedBounds
+
+    #expect(arranged == item.bounds)
+  }
+
+  /// A scale a graphics layer applies in the tests.
+  private static let graphicsLayerScale: CGFloat = 0.5
+  /// The id of a box with nothing else in its document.
+  private static let scaledBoxID = 1
+
   /// A frame that repeats the document time (an input between two display-link frames) moves
   /// motions on the system clock, and the next document step does not count that time again.
   @Test func aRepeatedDocumentTimeIsNotCountedTwice() {

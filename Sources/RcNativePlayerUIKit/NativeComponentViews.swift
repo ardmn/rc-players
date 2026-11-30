@@ -1400,8 +1400,7 @@
     /// A sized structural view is trusted too: only the unsized ones need an ancestor's size.
     private var laidOutSize: CGSize? {
       // The target size, not the one a size animation shows: the reference measures the target.
-      let laidOut = CGRect(origin: .zero, size: laidOutFrame?.size ?? bounds.size)
-      return laidOut.isEmpty ? nil : laidOut.size
+      arrangedBounds.isEmpty ? nil : arrangedBounds.size
     }
 
     /// Prints this subtree's laid-out geometry, for comparing against the reference player's.

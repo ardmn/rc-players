@@ -220,7 +220,14 @@ final class NativeSizeAnimationLayoutItem: @preconcurrency NativeAnimatedLayoutI
   let layoutChildren: [NativeSizeAnimationLayoutItem]
   let layoutCache = NativeLayoutSizeCache()
   var frame: CGRect = .zero
-  var bounds: CGRect { CGRect(origin: .zero, size: frame.size) }
+  /// The scale a graphics layer applies, as a UIKit layer transform does: its frame is the scaled
+  /// bounds.
+  var transformScale: CGFloat = 1
+  var bounds: CGRect {
+    CGRect(
+      origin: .zero,
+      size: CGSize(width: frame.width / transformScale, height: frame.height / transformScale))
+  }
   var isHidden = false
   var laidOutFrame: CGRect?
   var layoutAnimations: NativeLayoutAnimations?
