@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 import Testing
 
@@ -69,8 +70,9 @@ import Testing
 
     // The move starts on the first frame with a time, so it runs that many frames late.
     let framesLate = Self.numericClockFrame - Self.rowShiftMoveStartFrame
-    let late = oracle.expectedBounds.indices.map { oracle.expectedBounds[max($0 - framesLate, 0)] }
-    #expect(sizeAnimationMismatches(expected: late, actual: laidOut) == [])
+    let expected = Self.delayed(oracle.expectedBounds, byFrames: framesLate)
+
+    #expect(sizeAnimationMismatches(expected: expected, actual: laidOut) == [])
   }
 
   @Test func theLargestHostClockHoldsAChangeAsAnyFrozenClockDoes() throws {
@@ -93,6 +95,12 @@ import Testing
       }))
 
     #expect(sizeAnimationMismatches(expected: oracle.expectedBounds, actual: laidOut) == [])
+  }
+
+  /// `frames` shown `frameCount` frames late: the first frame holds until the rest catch up.
+  private static func delayed(_ frames: [[Int: CGRect]], byFrames frameCount: Int) -> [[Int: CGRect]]
+  {
+    frames.indices.map { frame in frames[max(frame - frameCount, frames.startIndex)] }
   }
 
   /// The frame `row-shift-step100`'s move starts on: its write's frame plus the one-frame lag.
