@@ -2,6 +2,9 @@ import Foundation
 
 /// AndroidX's `MarqueeModifierOperation`, with its float fields resolved for the frame. Only the
 /// host can measure an overflow, so it asks for frames while `moves` holds.
+///
+/// AndroidX counterpart: remote-core
+/// androidx/compose/remote/core/operations/layout/modifiers/MarqueeModifierOperation.java:42.
 public struct NativeSwiftMarqueeSnapshot: Equatable, Sendable {
   /// How many sweeps to run; -1 repeats forever. The reference's sinusoidal timeline ignores it.
   public let iterations: Int

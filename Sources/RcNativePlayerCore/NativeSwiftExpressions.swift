@@ -262,7 +262,7 @@ enum NativeSwiftFloatExpression {
         case NativeSwiftFloatOperator.floor: stack.append(floorf(value))
         case NativeSwiftFloatOperator.log: stack.append(log10f(value))
         case NativeSwiftFloatOperator.ln: stack.append(logf(value))
-        // AnimatedFloatExpression.java:936, `(float) Math.round(float)`.
+        // AnimatedFloatExpression.java:928, `(float) Math.round(float)`.
         case NativeSwiftFloatOperator.round: stack.append(Float(nativeSwiftRoundHalfUp(value)))
         case NativeSwiftFloatOperator.sin: stack.append(sinf(value))
         case NativeSwiftFloatOperator.cos: stack.append(cosf(value))

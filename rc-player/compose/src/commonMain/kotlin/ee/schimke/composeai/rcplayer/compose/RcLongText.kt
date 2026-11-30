@@ -26,6 +26,9 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.isSpecified
 import kotlin.math.ceil
 
+// AndroidX counterpart: none. AndroidX lays the whole text out (a multi-line `CoreText` in a
+// `StaticLayout`, AndroidPaintContext.java:701; the embedded Compose player in a `BasicText`).
+
 /**
  * [BasicText] that lays out only the visible prefix of a text longer than [longTextLength], since
  * Skia breaks a too-long word in quadratic time; size, overflow and semantics stay the whole

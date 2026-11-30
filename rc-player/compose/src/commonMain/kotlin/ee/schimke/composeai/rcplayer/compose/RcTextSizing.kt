@@ -1,3 +1,6 @@
+// AndroidX counterpart: `setTextSize` of `AndroidPaintContext`'s `PaintChanges` (remote-player-core
+// androidx/compose/remote/player/core/platform/AndroidPaintContext.java:1036) passes the size to
+// Android's `Paint`; the size rules here are `Paint`'s, and the autosize defaults `CoreText`'s.
 package ee.schimke.composeai.rcplayer.compose
 
 import ee.schimke.composeai.rcplayer.runtime.roundHalfUpToInt

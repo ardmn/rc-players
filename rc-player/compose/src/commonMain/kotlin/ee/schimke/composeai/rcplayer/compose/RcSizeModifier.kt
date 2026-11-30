@@ -14,8 +14,13 @@
  * limitations under the License.
  */
 
-// Adapted from Compose foundation-layout `SizeNode`:
-// https://cs.android.com/androidx/platform/frameworks/support/+/androidx-main:compose/foundation/foundation-layout/src/commonMain/kotlin/androidx/compose/foundation/layout/Size.kt
+// Adapted from Compose foundation-layout `SizeNode`, at androidx-main 1bfc7665b7c6:
+// https://cs.android.com/androidx/platform/frameworks/support/+/1bfc7665b7c6:compose/foundation/foundation-layout/src/commonMain/kotlin/androidx/compose/foundation/layout/Size.kt
+// Copied because Compose's own forms throw on a size `Constraints` cannot hold, where a host's
+// size must lay out.
+// Remote Compose counterpart: remote-core
+// androidx/compose/remote/core/operations/layout/managers/policies/LegacyMeasurePolicy.java:45,
+// over the `WidthModifierOperation` / `WidthInModifierOperation` sizes it reads.
 // Changed: Constraints are built by rcConstraints, and a min past Int fills (see RcSizeBounds).
 
 package ee.schimke.composeai.rcplayer.compose
@@ -35,8 +40,9 @@ import androidx.compose.ui.unit.isSpecified
 
 /**
  * Compose's `width`, `height`, `widthIn`, `heightIn` and their `required` forms, for any size a
- * host may write. Compose's own forms throw "Can't represent a width" past 262,142 px; AndroidX
- * takes an exact size up to the space it has (LegacyMeasurePolicy.java:45), and so does this one.
+ * host may write. Compose's own forms throw "Can't represent a width" on a size `Constraints`
+ * cannot hold (past 262,142 px on one axis, less when the other is large); AndroidX takes an exact
+ * size up to the space it has (LegacyMeasurePolicy.java:45), and so does this one.
  */
 internal fun Modifier.rcSize(
   minWidth: Dp = Dp.Unspecified,

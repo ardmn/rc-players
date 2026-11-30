@@ -33,7 +33,8 @@ class RcRoundingTest {
     /**
      * Each value and `Math.round(float)` of it (Java SE docs): ties go up (2.5 -> 3, -2.5 -> -2),
      * NaN is 0, and past `Int` saturates. 0.49999997f and 8388609f are the inputs where a float sum
-     * (`+ 0.5f`) would round wrongly to 1 and 8388610.
+     * (`+ 0.5f`) would round wrongly to 1 and 8388610. 4.45f and 1.2f are AndroidX's own cases,
+     * from remote-core `AnimatedFloatExpressionTest` (`allOperatorsTest`, `testAdvanceOperators`).
      */
     val MATH_ROUND_RESULTS =
       listOf(
@@ -48,6 +49,8 @@ class RcRoundingTest {
         Float.NEGATIVE_INFINITY to Int.MIN_VALUE,
         3e9f to Int.MAX_VALUE,
         -3e9f to Int.MIN_VALUE,
+        4.45f to 4,
+        1.2f to 1,
       )
   }
 }

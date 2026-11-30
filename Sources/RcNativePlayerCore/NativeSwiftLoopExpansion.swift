@@ -2,6 +2,9 @@ import Foundation
 
 /// A loop unrolled one pass at a time, once the previous pass and its nested loops ran, so the
 /// passes are charged to the document's loop budget in AndroidX's order.
+///
+/// AndroidX counterpart: `LoopOperation.paint`, remote-core
+/// androidx/compose/remote/core/operations/layout/LoopOperation.java:122.
 final class NativeSwiftLoopExpansion {
   /// The variable each pass sets to its index, or 0 for a loop that names none.
   let indexID: Int
