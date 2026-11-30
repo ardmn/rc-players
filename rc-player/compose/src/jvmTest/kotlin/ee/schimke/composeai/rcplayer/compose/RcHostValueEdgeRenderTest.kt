@@ -153,7 +153,7 @@ class RcHostValueEdgeRenderTest {
   )
 
   /** A value written under the host's float or text name. */
-  private class HostValue(val name: String, val value: RcNamedValue)
+  private class HostValue(val name: String, val namedValue: RcNamedValue)
 
   private fun floatRuns(consumers: List<ConsumerDocument>, values: List<Float>) =
     consumers.flatMap { consumer ->
@@ -175,7 +175,7 @@ class RcHostValueEdgeRenderTest {
       val (result, elapsed) =
         measureTimedValue {
           runCatching {
-            render(run.consumer.document, mapOf(run.hostValue.name to run.hostValue.value))
+            render(run.consumer.document, mapOf(run.hostValue.name to run.hostValue.namedValue))
           }
         }
       result.fold(
