@@ -324,10 +324,8 @@ struct NativeFrameBudget: Equatable, Sendable {
   }
 }
 
-/// Strings found by `==`, which returns without reading the contents when both sides are copies
-/// of one string (`texts[id]` handed to every place), so finding a host's megabyte is O(1).
-/// Grouped by UTF-8 length, O(1) for a native string, so a lookup compares only equal lengths;
-/// equal contents in separate storage still compare in full, which is no more than hashing them.
+/// Found by `==`, O(1) for copies of one string (`texts[id]` at every place), and grouped by
+/// UTF-8 length so only equal lengths compare; equal text in separate storage costs a hash's read.
 struct NativeOnceChargedStrings: Equatable, Sendable {
   struct Position: Hashable, Sendable {
     let utf8Length: Int

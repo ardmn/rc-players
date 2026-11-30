@@ -140,22 +140,22 @@ enum HostValueEdgeDocuments {
     }
   }
 
-  /// A float `DataMapLookup` into `outputID` (named `outputName`): the key text `key` looks up
-  /// `value`.
+  /// A float `DataMapLookup` into `outputID` (named `outputName`): the key text `lookupKey` looks
+  /// up `lookedUpValue`.
   enum FloatFromDataMap {
     static let mapID = 70
     static let valueID = 71
     static let outputID = 73
     static let outputName = "USER:looked-up"
-    static let key = "key"
-    static let value: Float = 2.75
+    static let lookupKey = "key"
+    static let lookedUpValue: Float = 2.75
 
     static func document() -> Data {
       let writer = Writer()
       writer.header(width: documentSide, height: documentSide)
-      writer.text(id: textID, key)
-      writer.u8(Op.dataFloat).int(valueID).float(value)
-      let keyBytes = Array(key.utf8)
+      writer.text(id: textID, lookupKey)
+      writer.u8(Op.dataFloat).int(valueID).float(lookedUpValue)
+      let keyBytes = Array(lookupKey.utf8)
       let entryCount = 1
       writer.u8(Op.idMap).int(mapID).int(entryCount).int(keyBytes.count).raw(Data(keyBytes))
         .u8(NativeSwiftDataMapType.float).int(valueID)

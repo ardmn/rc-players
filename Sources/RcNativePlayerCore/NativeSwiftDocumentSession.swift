@@ -456,7 +456,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
       conformancePathIDs: document.pathIDs, conformancePathTweenIDs: document.pathTweenIDs,
       conformanceShaderUniformNames: document.shaderUniformNames,
       conformanceConditionalTraces: document.conditionalTraces,
-      hostStrings: hostTextIDs.sorted().compactMap { texts[$0] })
+      hostStrings: hostTextIDs.compactMap { texts[$0] })
     if canReuseStaticSnapshot(timeSeconds: timeSeconds, wallClock: wallClock) {
       staticSnapshotCache = StaticSnapshotCache(
         measuredComponents: measuredComponents, snapshot: snapshot)
@@ -1942,10 +1942,8 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     return result
   }
 
-  /// Runs the document's data-map lookups. A float lookup loads into `values`, which `heldFloats`
-  /// then holds, as AndroidX's `DataMapLookup` loads into the map `overrideFloat` compares with
-  /// (DataMapLookup.java:142). `heldFloats` lets go of the storage it shares with `values` first,
-  /// so a lookup writes in place rather than copying every float.
+  /// Floats load into `values`, then `heldFloats`, as AndroidX loads them into the map
+  /// `overrideFloat` compares with (DataMapLookup.java:142); emptied first so `values` is not copied.
   private func loadDataMapLookups(into values: inout [Int: Float]) throws {
     heldFloats = [:]
     defer { heldFloats = values }
@@ -1954,7 +1952,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
       else { continue }
       switch entry.type {
       case NativeSwiftDataMapType.string:
-        if let value = texts[entry.valueID] { texts[lookup.outputID] = value }
+        if let mappedText = texts[entry.valueID] { texts[lookup.outputID] = mappedText }
       case NativeSwiftDataMapType.int, NativeSwiftDataMapType.long, NativeSwiftDataMapType.boolean:
         storeInteger(lookup.outputID, dataMapInteger(type: entry.type, valueID: entry.valueID))
       case NativeSwiftDataMapType.float:

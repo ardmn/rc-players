@@ -120,7 +120,7 @@ import Testing
     let session = try NativeSwiftDocumentSession.open(data: Lookup.document())
     _ = try session.snapshot(timeSeconds: 0)
 
-    try #require(session.setFloat(Lookup.value, for: Lookup.outputName))
+    try #require(session.setFloat(Lookup.lookedUpValue, for: Lookup.outputName))
     let written = session.writtenNamedValues().map(\.name)
 
     #expect(!written.contains(Lookup.outputName), "\(written)")

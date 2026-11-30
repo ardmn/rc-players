@@ -20,7 +20,7 @@ import Testing
   static let placementWork = Limits.hostStringPlacementWork
 
   /// One frame at 60 Hz, and the most of it the text budget's bookkeeping may take.
-  static let aSixtyHertzFrame = Duration.milliseconds(16)
+  static let aSixtyHertzFrame = Duration.seconds(1) / 60
   static let frameShareForTheTextBudget = 4
 
   /// The places a host string shown by more of them than this exceeds the default frame work.

@@ -356,7 +356,7 @@ public struct NativeSwiftDocumentSnapshot: Sendable {
 
   /// The host-written strings the frame holds. A host counts each once against its text budget,
   /// however many texts, descriptions or events show it.
-  /// In text id order; an array, since hashing a long string costs its length.
+  /// An array, since hashing a long string costs its length.
   public let hostStrings: [String]
 
   /// The wake a host should schedule: the document's own request, or the once-a-second refresh a
