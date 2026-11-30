@@ -72,10 +72,14 @@ internal class RcLoopBudget(
     var heldByEarlierDrawings = NOT_COUNTED
   }
 
-  /**
-   * Whether the document holds a loop; macros and functions expand only what it holds. O(N) once.
-   */
-  val documentHasLoops: Boolean by lazy { documentOperations.any { it is RcLoopOperation } }
+  /** The document positions of its loops, in order. O(N) once. */
+  private val documentLoopPositions: List<Int> by lazy {
+    documentOperations.indices.filter { documentOperations[it] is RcLoopOperation }
+  }
+
+  /** Whether the document holds a loop; macros and functions expand only what it holds. */
+  val documentHasLoops: Boolean
+    get() = documentLoopPositions.isNotEmpty()
 
   /** Bumped whenever a drawing's last total changes or a drawing is forgotten. */
   private var lastTotalsVersion = 0
@@ -247,11 +251,9 @@ internal class RcLoopBudget(
 
   /** Finds a loop run outside any drawing among the document's loops, which it scans alone. */
   private val loopPositions by lazy {
-    val positionsOfLoops =
-      documentOperations.indices.filter { documentOperations[it] is RcLoopOperation }
     DocumentPositionsByIdentity(
-      operations = positionsOfLoops.map(documentOperations::get),
-      documentPositions = positionsOfLoops,
+      operations = documentLoopPositions.map(documentOperations::get),
+      documentPositions = documentLoopPositions,
     )
   }
 
@@ -396,23 +398,55 @@ internal class RcLoopBudget(
   }
 
   /**
-   * Document positions found by identity, searched outward from the last one found, as drawings and
-   * loops come in paint order: O(d) for an operation d places away, O(n) for one the document does
-   * not hold (a macro expansion's). No hashing: operations are data classes, hashed deeply.
+   * The positions of [operations] by identity, searched outward from the last one found since
+   * drawings come in paint order: O(d) for one d places away, hashing none (data classes hash
+   * deeply). The last [RECENTLY_FOUND] are kept; after a miss (a macro expansion's operation) its
+   * opcode is mapped once. An instance held at several places ranks at one of them.
    */
   private class DocumentPositionsByIdentity(
     private val operations: List<RcOperation>,
+    /** Each of [operations]' document position; null when [operations] is the whole document. */
     private val documentPositions: List<Int>? = null,
   ) {
     /** Where the last search found its operation: the next one is usually near it. */
     private var lastFoundIndex = 0
 
+    /** The operations found last, most recent first, and their indices. */
+    private val recentlyFound = ArrayDeque<Pair<RcOperation, Int>>()
+
+    /** Per opcode that missed once, the indices of its operations, equal ones under one key. */
+    private val indicesOfEqualOperationsByOpcode = HashMap<Int, Map<RcOperation, List<Int>>>()
+
     fun positionOf(operation: RcOperation): Int {
-      val foundIndex = indexNearestLastFound(operation = operation) ?: return UNRANKED
-      lastFoundIndex = foundIndex
-      return documentPositions?.get(foundIndex) ?: foundIndex
+      val foundIndex =
+        recentlyFound.firstOrNull { it.first === operation }?.second ?: indexOf(operation)
+      if (foundIndex != null) remember(operation = operation, index = foundIndex)
+      return when {
+        foundIndex == null -> UNRANKED
+        documentPositions == null -> foundIndex
+        else -> documentPositions[foundIndex]
+      }
     }
 
+    private fun indexOf(operation: RcOperation): Int? {
+      val indicesOfEqualOperations = indicesOfEqualOperationsByOpcode[operation.opcode]
+      return if (indicesOfEqualOperations != null) {
+        indicesOfEqualOperations[operation]?.firstOrNull { operations[it] === operation }
+      } else {
+        indexNearestLastFound(operation = operation).also {
+          if (it == null) indexEqualOperations(opcode = operation.opcode)
+        }
+      }
+    }
+
+    private fun remember(operation: RcOperation, index: Int) {
+      lastFoundIndex = index
+      recentlyFound.removeAll { it.first === operation }
+      recentlyFound.addFirst(operation to index)
+      if (recentlyFound.size > RECENTLY_FOUND) recentlyFound.removeLast()
+    }
+
+    /** The index of [operation] nearest [lastFoundIndex]; for one held twice, the nearer place. */
     private fun indexNearestLastFound(operation: RcOperation): Int? {
       val farthestDistance = max(lastFoundIndex, operations.lastIndex - lastFoundIndex)
       for (distance in 0..farthestDistance) {
@@ -423,6 +457,15 @@ internal class RcLoopBudget(
       }
       return null
     }
+
+    private fun indexEqualOperations(opcode: Int) {
+      indicesOfEqualOperationsByOpcode[opcode] =
+        HashMap<RcOperation, MutableList<Int>>().apply {
+          operations.forEachIndexed { index, operation ->
+            if (operation.opcode == opcode) getOrPut(operation) { ArrayList(1) } += index
+          }
+        }
+    }
   }
 
   /** The key of an outermost loop run outside any drawing, at its [documentPosition]. */
@@ -431,6 +474,9 @@ internal class RcLoopBudget(
   private companion object {
     /** [PassEntry.heldByEarlierDrawings] before it is counted. */
     const val NOT_COUNTED = -1
+
+    /** Drawings toggled or redrawn anew together, say an animated row: found again in O(1). */
+    const val RECENTLY_FOUND = 16
   }
 }
 

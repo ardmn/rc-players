@@ -738,9 +738,6 @@ class RcLoopBudgetTest {
     /** AndroidX RcPlayerOpCountTest redraws ten frames to show the count does not accumulate. */
     const val REDRAWN_FRAMES = 10
 
-    /** The bound variable of the document's loops: an id above RcSystemVariables' (0..35). */
-    const val LOOP_BOUND_ID = 100
-
     // Two themed colours' ids and their colour; an id never set reads 0.
     const val FIRST_COLOUR_ID = 101
     const val SECOND_COLOUR_ID = 102

@@ -10,6 +10,9 @@ import ee.schimke.composeai.rcplayer.protocol.RcVersion
 /** AndroidX `Limits.MAX_OP_COUNT` (Limits.java:24): the loop operations a paint may run. */
 internal const val ANDROIDX_MAX_OP_COUNT = 20_000
 
+/** The bound variable of the test loops: an id above RcSystemVariables' (0..35). */
+internal const val LOOP_BOUND_ID = 100
+
 /** A loop with no index variable: id 0 (LoopOperation.java:123). */
 internal const val NO_INDEX_VARIABLE = 0
 
