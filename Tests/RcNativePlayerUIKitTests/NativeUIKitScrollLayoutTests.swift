@@ -43,10 +43,41 @@
     /// next pass, and once taken it is not resent. The first pass refines the estimate and offers
     /// nothing; the second is refused, the third taken, the fourth sends nothing.
     @Test func aRefusedScrollLayoutIsOfferedAgain() async throws {
-      let offers = try await scrollLayoutOffers(
+      let offersPerPass = try await scrollLayoutOffersPerPass(
         of: .paged, layoutPasses: 4, playerAnswers: [false, true])
 
-      #expect(offers == 2)
+      #expect(offersPerPass == [0, 1, 1, 0])
+    }
+
+    /// How many times a document view of `document` offers its scroll layout on each of
+    /// `layoutPasses` passes when the player answers the first offers with `playerAnswers` and
+    /// accepts the rest.
+    private func scrollLayoutOffersPerPass(
+      of document: ScrollMetricsDocument, layoutPasses: Int, playerAnswers: [Bool]
+    ) async throws -> [Int] {
+      let (_, frame) = try await NativePlayerEngine.open(
+        data: document.encodedBytes,
+        maximumDocumentBytes: ScrollMetricsDocument.maximumDocumentBytes)
+      let model = try NativeDocument(frame: frame, timeSeconds: 0, limits: .default)
+      let resources = try NativeResourceStore(
+        resources: model.images, fonts: model.fonts, limits: .default,
+        cache: NativeImageCache(countLimit: 1, totalCostLimit: 1))
+      var answers = playerAnswers
+      var offers = 0
+      let view = NativeDocumentView(
+        document: model, resources: resources, customComponents: .init(),
+        onGesture: { _, _, _ in }, onClickArea: { _, _ in }, onCustomReturn: { _, _, _ in },
+        onScrollLayout: { _ in
+          offers += 1
+          return answers.isEmpty ? true : answers.removeFirst()
+        })
+      view.frame = CGRect(origin: .zero, size: try document.size)
+      return (0..<layoutPasses).map { _ in
+        let offersBefore = offers
+        view.setNeedsLayout()
+        view.layoutIfNeeded()
+        return offers - offersBefore
+      }
     }
   }
 #endif

@@ -26,20 +26,22 @@ enum ScrollMetricsDocument: String, CaseIterable {
   /// Twelve rows in a vertical list below its readouts.
   case list = "scroll-metrics-list"
 
-  /// The paged fixture's pages: each as wide as its viewport.
+  /// The paged fixture's pages: each as wide as its viewport, which is the document's width.
   static let pageCount = 4
-  static let pageWidth: Float = 240
+  static var pageWidth: Float {
+    get throws { Float(try paged.size.width) }
+  }
 
   /// The fixtures are written at `displayScale: 2`, so a variable holds two pixels per point.
   static let pixelsPerPoint: Float = 2
   /// One MiB: a size limit far above every fixture's, for opening one directly in an engine.
   static let maximumDocumentBytes = 1_048_576
 
-  /// The size the document declares, in points.
+  /// The size the document declares, in points, read from its header.
   var size: CGSize {
-    switch self {
-    case .paged: CGSize(width: 240, height: 180)
-    case .list: CGSize(width: 200, height: 240)
+    get throws {
+      let opened = try NativeSwiftDocumentSession.open(data: encodedBytes).snapshot()
+      return CGSize(width: CGFloat(opened.width), height: CGFloat(opened.height))
     }
   }
 
@@ -170,7 +172,7 @@ func firstScroll(in node: NativeSwiftNodeSnapshot) -> NativeSwiftNodeSnapshot? {
     /// without giving the player a turn to apply it: a first pass refines the estimate, and the
     /// settled second pass hands the layout over.
     func openAndQueueTheScrollLayout() async throws {
-      view.frame = CGRect(origin: .zero, size: document.size)
+      view.frame = CGRect(origin: .zero, size: try document.size)
       try await waitUntil("the document opens", within: Self.patience) { !view.isOpeningDocument }
       view.layoutIfNeeded()
       layOutTheDocumentAgain()
@@ -201,7 +203,7 @@ func firstScroll(in node: NativeSwiftNodeSnapshot) -> NativeSwiftNodeSnapshot? {
     /// Opens the document at its declared size, lays it out until its scroll layout reaches the
     /// session and the player settles, then lays out the resulting frame once more.
     func layOutTwice() async throws {
-      view.frame = CGRect(origin: .zero, size: document.size)
+      view.frame = CGRect(origin: .zero, size: try document.size)
       try await waitUntil("the document opens", within: Self.patience) { !view.isOpeningDocument }
       try await layOutUntilSettled()
     }
@@ -210,9 +212,9 @@ func firstScroll(in node: NativeSwiftNodeSnapshot) -> NativeSwiftNodeSnapshot? {
     /// with no height limit, and lays it out until its scroll layout reaches the session.
     func layOutWrappingContent() async throws {
       view.contentSizing = .wrapContent
-      view.frame = CGRect(origin: .zero, size: document.size)
+      view.frame = CGRect(origin: .zero, size: try document.size)
       try await waitUntil("the document opens", within: Self.patience) { !view.isOpeningDocument }
-      let unboundedHeight = CGSize(width: document.size.width, height: .greatestFiniteMagnitude)
+      let unboundedHeight = CGSize(width: try document.size.width, height: .greatestFiniteMagnitude)
       view.frame = CGRect(origin: .zero, size: view.sizeThatFits(unboundedHeight))
       try await layOutUntilSettled()
     }
@@ -227,33 +229,5 @@ func firstScroll(in node: NativeSwiftNodeSnapshot) -> NativeSwiftNodeSnapshot? {
       try await waitUntil("the player settles again", within: Self.patience) { !view.isBusy }
       try #require(errors.isEmpty, "\(errors)")
     }
-  }
-
-  /// How many times a document view of `document` offers its scroll layout over `layoutPasses`
-  /// passes when the player answers the first offers with `playerAnswers` and accepts the rest.
-  @MainActor func scrollLayoutOffers(
-    of document: ScrollMetricsDocument, layoutPasses: Int, playerAnswers: [Bool]
-  ) async throws -> Int {
-    let (_, frame) = try await NativePlayerEngine.open(
-      data: document.encodedBytes, maximumDocumentBytes: ScrollMetricsDocument.maximumDocumentBytes)
-    let model = try NativeDocument(frame: frame, timeSeconds: 0, limits: .default)
-    let resources = try NativeResourceStore(
-      resources: model.images, fonts: model.fonts, limits: .default,
-      cache: NativeImageCache(countLimit: 1, totalCostLimit: 1))
-    var answers = playerAnswers
-    var offers = 0
-    let view = NativeDocumentView(
-      document: model, resources: resources, customComponents: .init(),
-      onGesture: { _, _, _ in }, onClickArea: { _, _ in }, onCustomReturn: { _, _, _ in },
-      onScrollLayout: { _ in
-        offers += 1
-        return answers.isEmpty ? true : answers.removeFirst()
-      })
-    view.frame = CGRect(origin: .zero, size: document.size)
-    for _ in 0..<layoutPasses {
-      view.setNeedsLayout()
-      view.layoutIfNeeded()
-    }
-    return offers
   }
 #endif
