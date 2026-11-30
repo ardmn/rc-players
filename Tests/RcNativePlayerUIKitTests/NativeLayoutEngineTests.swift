@@ -285,55 +285,55 @@ import Testing
 
   // MARK: - Scroll measurement: ports of the AndroidX tests that pin it
 
-  // Each port takes its document and expected values from its source at androidx-main
-  // 66ea9cc404a4. Every scroll in them has a touch expression, and none caps below its overflow.
+  // Ports at androidx-main 66ea9cc404a4; values from each source's assertion or `.layout` golden
+  // (<https://android.googlesource.com/platform/frameworks/support/+/66ea9cc404a424fed77dbc050d7e6d3143ec8a6f/compose/remote/remote-creation/tests/>).
 
   /// What the layout measures of a column (vertical) or row (horizontal) of `children` filling
   /// `viewport`; AndroidX's `verticalScroll()` always writes a touch expression.
   private func draggedScroll(
     _ direction: NativeSwiftScrollDirection, viewport: CGSize, children: [Item]
   ) throws -> NativeSwiftScrollMeasurement {
-    let container = item(direction == .vertical ? .column : .row, id: 1, children: children) {
+    try #require(
+      NativeLayoutEngine().arrange(
+        scrolledContainer(direction, id: 1, children: children),
+        in: CGRect(origin: .zero, size: viewport)
+      ).scrollMeasurement)
+  }
+
+  /// A column (vertical) or row (horizontal) scrolled with a touch expression.
+  private func scrolledContainer(
+    _ direction: NativeSwiftScrollDirection, id: Int, children: [Item]
+  ) -> Item {
+    item(direction == .vertical ? .column : .row, id: id, children: children) {
       $0.scrollDirection = direction
       $0.scrollHasTouchExpression = true
     }
-    return try #require(
-      NativeLayoutEngine().arrange(container, in: CGRect(origin: .zero, size: viewport))
-        .scrollMeasurement)
   }
 
-  /// A golden's `ScrollModifierOperation` line: `hostDimension`, `contentDimension` and
-  /// `maxScrollValue`, which is the `max` layout loads when no cap binds.
-  private struct GoldenScroll: Equatable {
+  /// A golden's `ScrollModifierOperation` line. Its `maxScrollValue` is the uncapped overflow,
+  /// which is the loaded `max` in every port: no last child starts before the overflow.
+  fileprivate struct GoldenScroll: Equatable {
     let hostDimension: Float
     let contentDimension: Float
     let maxScrollValue: Float
-
-    init(hostDimension: Float, contentDimension: Float, maxScrollValue: Float) {
-      self.hostDimension = hostDimension
-      self.contentDimension = contentDimension
-      self.maxScrollValue = maxScrollValue
-    }
-
-    init(_ measured: NativeSwiftScrollMeasurement) {
-      self.init(
-        hostDimension: measured.hostDimension, contentDimension: measured.contentDimension,
-        maxScrollValue: measured.maximumOffset)
-    }
   }
 
-  /// `count` squares `side` long, as the goldens' `box(Modifier.size(side))` loops write them.
-  private func squares(_ count: Int, side: CGFloat, firstID: Int = 2) -> [Item] {
+  /// `count` squares `side` long from component `firstID`, as the goldens' `box(size(side))` loops.
+  private func squares(_ count: Int, side: CGFloat, firstID: Int) -> [Item] {
     (0..<count).map { fixed(firstID + $0, width: side, height: side) }
   }
 
   /// The `LayoutScrollTest` goldens' document size (`width: 1000`, `height: 1000`).
   private static let goldenSide: CGFloat = 1000
   private static let goldenViewport = CGSize(width: goldenSide, height: goldenSide)
+  /// `for (i in 0 until 10) { box(Modifier.size(200)) }` in the click, nested goldens.
+  private static let squareCount = 10
+  private static let squareSide: CGFloat = 200
 
-  /// Port of `ScrollModifierOperationTest.dragBeyondEndOfContent_stopsAtMaxScrollPosition`
+  /// Port of `ScrollModifierOperationTest.dragBeyondEndOfContent_stopsAtMaxScrollPosition`: the
+  /// `max` its drag is clamped to; the last box's start (400) does not cap it
   /// (<https://android.googlesource.com/platform/frameworks/support/+/66ea9cc404a424fed77dbc050d7e6d3143ec8a6f/compose/remote/remote-player-view/src/test/java/androidx/compose/remote/core/operations/layout/modifiers/ScrollModifierOperationTest.kt#168>).
-  @Test func portOfDragBeyondEndOfContentStopsAtMaxScrollPosition() throws {
+  @Test func aDragStopsAtTheColumnsOverflow() throws {
     // "500px of content in a 200px container": five 200 by 100 boxes in a 200 by 200 column.
     let container: CGFloat = 200
     let boxHeight: CGFloat = 100
@@ -347,41 +347,61 @@ import Testing
     #expect(measured.maximumOffset == stoppedAt)
   }
 
-  /// Port of `LayoutScrollTest.testVerticalScrollClick` and its golden
+  /// Port of `LayoutScrollTest.testVerticalScrollClick`
   /// (<https://android.googlesource.com/platform/frameworks/support/+/66ea9cc404a424fed77dbc050d7e6d3143ec8a6f/compose/remote/remote-creation/src/jvmTest/java/androidx/compose/remote/core/LayoutScrollTest.kt#41>).
-  @Test func portOfVerticalScrollClick() throws {
+  @Test func aScrolledColumnMeasuresItsChildrensHeights() throws {
     let measured = try draggedScroll(
-      .vertical, viewport: Self.goldenViewport, children: squares(10, side: 200))
+      .vertical, viewport: Self.goldenViewport,
+      children: squares(Self.squareCount, side: Self.squareSide, firstID: 2))
 
     #expect(
       GoldenScroll(measured)
         == GoldenScroll(hostDimension: 1000, contentDimension: 2000, maxScrollValue: 1000))
   }
 
-  /// Port of `LayoutScrollTest.testHorizontalScrollClick` and its golden
+  /// Port of `LayoutScrollTest.testHorizontalScrollClick`
   /// (<https://android.googlesource.com/platform/frameworks/support/+/66ea9cc404a424fed77dbc050d7e6d3143ec8a6f/compose/remote/remote-creation/src/jvmTest/java/androidx/compose/remote/core/LayoutScrollTest.kt#86>).
-  @Test func portOfHorizontalScrollClick() throws {
+  @Test func aScrolledRowMeasuresItsChildrensWidths() throws {
     let measured = try draggedScroll(
-      .horizontal, viewport: Self.goldenViewport, children: squares(10, side: 200))
+      .horizontal, viewport: Self.goldenViewport,
+      children: squares(Self.squareCount, side: Self.squareSide, firstID: 2))
 
     #expect(
       GoldenScroll(measured)
         == GoldenScroll(hostDimension: 1000, contentDimension: 2000, maxScrollValue: 1000))
   }
 
-  /// Port of `LayoutScrollTest.testNestedScrolling` and its golden: the outer column and, laid out
-  /// in its own 600 by 200 frame, the row it scrolls
+  /// Port of `LayoutScrollTest.testNestedScrolling`: a 600 by 200 scrolled row between two 600
+  /// squares in a scrolled column, each measured in the frame the layout gives it
   /// (<https://android.googlesource.com/platform/frameworks/support/+/66ea9cc404a424fed77dbc050d7e6d3143ec8a6f/compose/remote/remote-creation/src/jvmTest/java/androidx/compose/remote/core/LayoutScrollTest.kt#131>).
-  @Test func portOfNestedScrolling() throws {
-    let rowFrame = CGSize(width: 600, height: 200)
-    let outerChildren = [
-      fixed(2, width: 600, height: 600), fixed(3, width: rowFrame.width, height: rowFrame.height),
-      fixed(4, width: 600, height: 600),
-    ]
+  @Test func aNestedScrollMeasuresWithinItsOwnFrame() throws {
+    let outerSquare: CGFloat = 600
+    let rowID = 3
+    let row = item(
+      .row, id: rowID,
+      children: squares(Self.squareCount, side: Self.squareSide, firstID: rowID + 2)
+    ) {
+      $0.scrollDirection = .horizontal
+      $0.scrollHasTouchExpression = true
+      $0.widthType = NativeSwiftDimensionType.exact
+      $0.widthValue = outerSquare
+      $0.heightType = NativeSwiftDimensionType.exact
+      $0.heightValue = Self.squareSide
+    }
+    let column = scrolledContainer(
+      .vertical, id: 1,
+      children: [
+        fixed(2, width: outerSquare, height: outerSquare), row,
+        fixed(rowID + 1, width: outerSquare, height: outerSquare),
+      ])
+    let engine = NativeLayoutEngine()
 
-    let outer = try draggedScroll(.vertical, viewport: Self.goldenViewport, children: outerChildren)
-    let inner = try draggedScroll(
-      .horizontal, viewport: rowFrame, children: squares(10, side: 200, firstID: 5))
+    let outer = try #require(
+      engine.arrange(column, in: CGRect(origin: .zero, size: Self.goldenViewport))
+        .scrollMeasurement)
+    let rowFrame = try #require(
+      engine.frameTree(root: column, size: Self.goldenViewport).frame(ofComponent: rowID)?.frame)
+    let inner = try #require(engine.arrange(row, in: rowFrame).scrollMeasurement)
 
     #expect(
       GoldenScroll(outer)
@@ -391,10 +411,10 @@ import Testing
         == GoldenScroll(hostDimension: 600, contentDimension: 2000, maxScrollValue: 1400))
   }
 
-  /// Port of `LayoutScrollTest.testFlingScroll` and its golden. Its only child starts at 0, so
-  /// `getMaxScrollPosition` is 0 and caps nothing
+  /// Port of `LayoutScrollTest.testFlingScroll`: its only child starts at 0, where
+  /// `getMaxScrollPosition` caps nothing
   /// (<https://android.googlesource.com/platform/frameworks/support/+/66ea9cc404a424fed77dbc050d7e6d3143ec8a6f/compose/remote/remote-creation/src/jvmTest/java/androidx/compose/remote/core/LayoutScrollTest.kt#196>).
-  @Test func portOfFlingScroll() throws {
+  @Test func aLastChildAtTheStartCapsNothing() throws {
     let tallBox = fixed(2, width: 600, height: 2000)
 
     let measured = try draggedScroll(.vertical, viewport: Self.goldenViewport, children: [tallBox])
@@ -404,13 +424,15 @@ import Testing
         == GoldenScroll(hostDimension: 1000, contentDimension: 2000, maxScrollValue: 1000))
   }
 
+  private static let fillerID = 2
+
   /// The `LayoutScrollTest` fill-parent document along `direction`: a filler of `fraction` of the
   /// viewport, then a box 1000 long and 600 across; the filler's frame and the measurement.
   private func viewportFillerScroll(_ direction: NativeSwiftScrollDirection, fraction: CGFloat = 1)
     throws -> (measured: NativeSwiftScrollMeasurement, fillerFrame: CGRect?)
   {
     let vertical = direction == .vertical
-    let filler = item(.box, id: 2) {
+    let filler = item(.box, id: Self.fillerID) {
       if vertical {
         $0.heightType = NativeSwiftDimensionType.fillParentMaxHeight
         $0.heightValue = fraction
@@ -421,69 +443,73 @@ import Testing
         $0.fillHeight()
       }
     }
-    let longBox = fixed(3, width: vertical ? 600 : 1000, height: vertical ? 1000 : 600)
-    let container = item(vertical ? .column : .row, id: 1, children: [filler, longBox]) {
-      $0.scrollDirection = direction
-      $0.scrollHasTouchExpression = true
-    }
+    let longBox = fixed(
+      Self.fillerID + 1, width: vertical ? 600 : 1000, height: vertical ? 1000 : 600)
+    let container = scrolledContainer(direction, id: 1, children: [filler, longBox])
     let engine = NativeLayoutEngine()
     let measured = try #require(
       engine.arrange(container, in: CGRect(origin: .zero, size: Self.goldenViewport))
         .scrollMeasurement)
     let fillerFrame = engine.frameTree(root: container, size: Self.goldenViewport)
-      .frame(ofComponent: 2)?.frame
+      .frame(ofComponent: Self.fillerID)?.frame
     return (measured, fillerFrame)
   }
 
-  /// Port of `LayoutScrollTest.testFillParentViewport` and its golden
+  /// Port of `LayoutScrollTest.testFillParentViewport`
   /// (<https://android.googlesource.com/platform/frameworks/support/+/66ea9cc404a424fed77dbc050d7e6d3143ec8a6f/compose/remote/remote-creation/src/jvmTest/java/androidx/compose/remote/core/LayoutScrollTest.kt#230>).
-  @Test func portOfFillParentViewport() throws {
+  @Test func aFillParentHeightChildIsTheViewportTall() throws {
     let (measured, fillerFrame) = try viewportFillerScroll(.vertical)
 
-    #expect(fillerFrame?.height == 1000)
+    #expect(fillerFrame?.height == Self.goldenSide)
     #expect(
       GoldenScroll(measured)
         == GoldenScroll(hostDimension: 1000, contentDimension: 2000, maxScrollValue: 1000))
   }
 
-  /// Port of `LayoutScrollTest.testFillParentMaxWidthHorizontal` and its golden
+  /// Port of `LayoutScrollTest.testFillParentMaxWidthHorizontal`
   /// (<https://android.googlesource.com/platform/frameworks/support/+/66ea9cc404a424fed77dbc050d7e6d3143ec8a6f/compose/remote/remote-creation/src/jvmTest/java/androidx/compose/remote/core/LayoutScrollTest.kt#256>).
-  @Test func portOfFillParentMaxWidthHorizontal() throws {
+  @Test func aFillParentWidthChildIsTheViewportWide() throws {
     let (measured, fillerFrame) = try viewportFillerScroll(.horizontal)
 
-    #expect(fillerFrame?.width == 1000)
+    #expect(fillerFrame?.width == Self.goldenSide)
     #expect(
       GoldenScroll(measured)
         == GoldenScroll(hostDimension: 1000, contentDimension: 2000, maxScrollValue: 1000))
   }
 
-  /// Port of `LayoutScrollTest.testFillParentMaxFraction` and its golden. The engine applies a
-  /// main-axis fill fraction twice (0.5 of 0.5), which predates the scroll metrics
+  /// Port of `LayoutScrollTest.testFillParentMaxFraction`. The engine applies a main-axis fill
+  /// fraction twice (0.5 of 0.5), which only the filler and the content show
   /// (<https://android.googlesource.com/platform/frameworks/support/+/66ea9cc404a424fed77dbc050d7e6d3143ec8a6f/compose/remote/remote-creation/src/jvmTest/java/androidx/compose/remote/core/LayoutScrollTest.kt#306>).
-  @Test func portOfFillParentMaxFraction() throws {
-    let (measured, fillerFrame) = try viewportFillerScroll(.vertical, fraction: 0.5)
+  @Test func aFillParentFractionIsThatFractionOfTheViewport() throws {
+    let half: CGFloat = 0.5
+    let golden = GoldenScroll(hostDimension: 1000, contentDimension: 1500, maxScrollValue: 500)
 
+    let (measured, fillerFrame) = try viewportFillerScroll(.vertical, fraction: half)
+
+    #expect(measured.hostDimension == golden.hostDimension)
     withKnownIssue("a main-axis fill fraction is applied twice") {
-      #expect(fillerFrame?.height == 500)
-      #expect(
-        GoldenScroll(measured)
-          == GoldenScroll(hostDimension: 1000, contentDimension: 1500, maxScrollValue: 500))
+      #expect(fillerFrame?.height == Self.goldenSide * half)
+      #expect(GoldenScroll(measured) == golden)
     }
   }
 
-  /// The `LayoutTest.testComponentsValues` document: eleven 100 squares and a 10 square, whose
-  /// `computePosition` moves only its paint, in a 300 by 200 scroll.
+  /// The `LayoutTest.testComponentsValues` document: eleven 100 squares and a 10 square in a 300 by
+  /// 200 scroll. The square's `computePosition` runs only in a box, never in a column or row.
   private func componentsValuesScroll(_ direction: NativeSwiftScrollDirection) throws
     -> NativeSwiftScrollMeasurement
   {
-    let children = squares(11, side: 100) + [fixed(13, width: 10, height: 10)]
+    let squareCount = 11
+    let firstID = 2
+    let children =
+      squares(squareCount, side: 100, firstID: firstID)
+      + [fixed(firstID + squareCount, width: 10, height: 10)]
     return try draggedScroll(
       direction, viewport: CGSize(width: 300, height: 200), children: children)
   }
 
-  /// Port of `LayoutTest.testComponentsValues3` and its golden
+  /// Port of `LayoutTest.testComponentsValues3`
   /// (<https://android.googlesource.com/platform/frameworks/support/+/66ea9cc404a424fed77dbc050d7e6d3143ec8a6f/compose/remote/remote-creation/src/jvmTest/java/androidx/compose/remote/core/LayoutTest.kt#595>).
-  @Test func portOfComponentsValues3() throws {
+  @Test func aShortColumnScrollsOverAllItsChildren() throws {
     let measured = try componentsValuesScroll(.vertical)
 
     #expect(
@@ -491,9 +517,9 @@ import Testing
         == GoldenScroll(hostDimension: 200, contentDimension: 1110, maxScrollValue: 910))
   }
 
-  /// Port of `LayoutTest.testComponentsValues4` and its golden
+  /// Port of `LayoutTest.testComponentsValues4`
   /// (<https://android.googlesource.com/platform/frameworks/support/+/66ea9cc404a424fed77dbc050d7e6d3143ec8a6f/compose/remote/remote-creation/src/jvmTest/java/androidx/compose/remote/core/LayoutTest.kt#633>).
-  @Test func portOfComponentsValues4() throws {
+  @Test func aNarrowRowScrollsOverAllItsChildren() throws {
     let measured = try componentsValuesScroll(.horizontal)
 
     #expect(
@@ -854,5 +880,14 @@ extension NativeLayoutNode {
   fileprivate mutating func fillHeight(fraction: CGFloat = 1) {
     heightType = NativeSwiftDimensionType.fill
     heightValue = fraction
+  }
+}
+
+extension NativeLayoutEngineTests.GoldenScroll {
+  /// What the layout measured, in a golden's terms.
+  fileprivate init(_ measured: NativeSwiftScrollMeasurement) {
+    self.init(
+      hostDimension: measured.hostDimension, contentDimension: measured.contentDimension,
+      maxScrollValue: measured.maximumOffset)
   }
 }
