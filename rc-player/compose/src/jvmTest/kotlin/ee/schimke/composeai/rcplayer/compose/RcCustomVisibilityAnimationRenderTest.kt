@@ -443,11 +443,14 @@ class RcCustomVisibilityAnimationRenderTest {
         canvas(
           id = RESTORE,
           width = RESTORE_WIDTH,
-          color = 0xffffffff.toInt(),
+          color = WHITE,
           modifiers =
             listOf(
               RcClickModifier,
-              RcValueIntegerChangeAction(VISIBILITY, if (initiallyVisible) 1 else 0),
+              RcValueIntegerChangeAction(
+                targetValueId = VISIBILITY,
+                value = if (initiallyVisible) VISIBLE else RC_VISIBILITY_GONE,
+              ),
               END,
             ),
         )
@@ -786,6 +789,9 @@ class RcCustomVisibilityAnimationRenderTest {
     const val FONT_ID = 43
     const val FONT_TEXT = 44
     const val VARIABLE_FACE_PATH = "../../rc-player/wasm/dist-assets/fonts/RobotoFlex.ttf"
+    /** AndroidX `Component.Visibility.VISIBLE` (Component.java:548). */
+    const val VISIBLE = 1
+    const val WHITE = 0xffffffff.toInt()
     const val RED = 0xffff0000.toInt()
     const val GREEN = 0xff00c000.toInt()
     const val BLUE = 0xff0000ff.toInt()
