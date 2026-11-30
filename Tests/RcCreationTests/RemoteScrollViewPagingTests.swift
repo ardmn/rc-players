@@ -34,7 +34,7 @@ import Testing
     let towardsTheEndAtAPagePerSecond = -Pagers.page
 
     try pager.release(
-      .first, at: Pagers.aTenthOfAPage, fingerVelocity: towardsTheEndAtAPagePerSecond)
+      .first, at: Pagers.flungFrom, fingerVelocity: towardsTheEndAtAPagePerSecond)
 
     #expect(
       try pager.offset(.first, atSecondsAfterRelease: Pagers.afterTheLongestSettle) == Pagers.page)
@@ -252,8 +252,8 @@ private struct OpenedPagers {
   static let page: Float = 480
   static let pastHalfAPage = 0.6 * page
   static let shortOfHalfAPage = 0.4 * page
-  /// Carried on by half a page-per-second fling's slope, it passes half a page.
-  static let aTenthOfAPage = page / 10
+  /// Where a page-per-second fling starts: half its slope carries it on to `pastHalfAPage`.
+  static let flungFrom = pastHalfAPage - page / 2
   /// As many calls as `NativeSwiftCoreTests`' concurrent session test makes.
   static let concurrentCalls = 1_000
   static let pageCount = 4
