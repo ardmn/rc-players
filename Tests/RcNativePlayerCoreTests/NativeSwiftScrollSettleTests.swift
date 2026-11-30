@@ -115,13 +115,14 @@ import Testing
         maximum: range) == 0)
   }
 
-  /// The notches span the content while the travel stops at the maximum offset: four 480-pixel
-  /// pages are 1920 long, a 480 viewport travels 1440, and no notch lies past that.
+  /// The notches span the content while the travel stops at the maximum offset: four pages travel
+  /// three, and a release short of the last page's start, nearer the fourth notch, stops at it.
   @Test func notchesOverTheContentStopAtTheMaximumOffset() {
     let content = Self.notchCount * Self.page
     let travel = content - Self.page
+    let shortOfTheLastPage = Self.page / 4
 
-    let onTheLastPage = travel - 0.3 * Self.page
+    let onTheLastPage = travel - shortOfTheLastPage
     let flingFarPastTheEnd = 2 * content
 
     #expect(
