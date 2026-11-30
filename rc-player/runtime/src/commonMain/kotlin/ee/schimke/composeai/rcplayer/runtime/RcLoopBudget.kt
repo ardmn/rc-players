@@ -241,21 +241,30 @@ internal class RcLoopBudget(
     return passEntry?.let { drawingPassesInProgress(passEntry = it, drawingKey = drawingKey) }
   }
 
-  /** The positions of each document operation, equal operations under one key. Built once, O(N). */
-  private val positionsOfEqualOperations by lazy {
-    HashMap<RcOperation, MutableList<Int>>().apply {
-      documentOperations.forEachIndexed { position, operation ->
-        getOrPut(operation) { ArrayList(1) } += position
-      }
-    }
-  }
+  /**
+   * The document positions of the operations with one opcode, equal operations under one key, by
+   * opcode: each built at the first drawing painted at that opcode, O(N) compares and hashing only
+   * that opcode's operations.
+   */
+  private val positionsOfEqualOperationsByOpcode = HashMap<Int, Map<RcOperation, List<Int>>>()
 
   /**
    * The document position of [paintedAt], found by identity: equal operations in two components
    * paint at two places. [UNRANKED] for one the document does not hold.
    */
   private fun paintRankOf(paintedAt: RcOperation?): Int {
-    val positionsOfEqual = paintedAt?.let(positionsOfEqualOperations::get).orEmpty()
+    if (paintedAt == null) return UNRANKED
+
+    val positionsOfEqualOperations =
+      positionsOfEqualOperationsByOpcode.getOrPut(paintedAt.opcode) {
+        HashMap<RcOperation, MutableList<Int>>().apply {
+          documentOperations.forEachIndexed { position, operation ->
+            if (operation.opcode == paintedAt.opcode)
+              getOrPut(operation) { ArrayList(1) } += position
+          }
+        }
+      }
+    val positionsOfEqual = positionsOfEqualOperations[paintedAt].orEmpty()
     return positionsOfEqual.firstOrNull { documentOperations[it] === paintedAt } ?: UNRANKED
   }
 
