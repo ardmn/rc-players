@@ -1,5 +1,6 @@
 package ee.schimke.composeai.rcplayer.runtime
 
+import ee.schimke.composeai.rcplayer.protocol.RcLoopOperation
 import ee.schimke.composeai.rcplayer.protocol.RcOperation
 import kotlin.math.max
 import kotlin.math.min
@@ -65,11 +66,13 @@ internal class RcLoopBudget(
     var heldByEarlierDrawings = NOT_COUNTED
   }
 
+  /**
+   * Whether the document holds a loop; macros and functions expand only what it holds. O(N) once.
+   */
+  val documentHasLoops: Boolean by lazy { documentOperations.any { it is RcLoopOperation } }
+
   /** Each live drawing that ran a loop, by the key its host gave it. */
   private val drawings = HashMap<Any, DrawingPasses>()
-
-  /** The sum of every live drawing's [DrawingPasses.heldOperations]. */
-  private var operationsHeldByDrawings = 0
 
   /**
    * Live drawings whose last pass stopped a loop for want of budget: they draw more once it frees.
@@ -133,7 +136,7 @@ internal class RcLoopBudget(
    * the drawing goes when that pass ends.
    */
   fun release(drawingKey: Any) {
-    val drawingPasses = drawings[drawingKey] ?: return
+    val drawingPasses = drawings[drawingKey] ?: drawingPassesStartedBy(drawingKey) ?: return
     if (drawingPasses.inProgress) {
       drawingPasses.releaseWhenPassEnds = true
     } else {
@@ -202,6 +205,18 @@ internal class RcLoopBudget(
     return drawingPasses
   }
 
+  /**
+   * The drawing keyed [drawingKey] if a pass of it is in progress before its first loop: recorded
+   * now, so a release reaches it. O(pass depth).
+   */
+  private fun drawingPassesStartedBy(drawingKey: Any): DrawingPasses? {
+    val passEntry =
+      (passDepth - 1 downTo 0).firstNotNullOfOrNull { depth ->
+        passEntries[depth].takeIf { it.drawingKey == drawingKey }
+      }
+    return passEntry?.let { drawingPassesInProgress(passEntry = it, drawingKey = drawingKey) }
+  }
+
   /** The positions of each document operation, equal operations under one key. Built once, O(N). */
   private val positionsOfEqualOperations by lazy {
     HashMap<RcOperation, MutableList<Int>>().apply {
@@ -240,9 +255,7 @@ internal class RcLoopBudget(
     val fits = min(leftInNest, leftInDrawing) >= passCost
     if (fits) {
       operationsSpentInNest += passCost
-      val heldBefore = drawingPasses.heldOperations
       drawingPasses.currentPassOperations += passCost
-      operationsHeldByDrawings += drawingPasses.heldOperations - heldBefore
     } else {
       drawingPasses.currentPassCutShort = true
     }
@@ -262,17 +275,23 @@ internal class RcLoopBudget(
    */
   private fun endNest() {
     passesStartedInNest.forEach(::endPass)
+    // Forgotten first, so what a released drawing held neither counts nor gets repainted.
     for (drawingPasses in passesStartedInNest) {
-      val lastPassOperations = drawingPasses.lastPassOperations
-      when {
-        lastPassOperations < drawingPasses.previousPassOperations ->
-          noteCutShortDrawingsPaintedFrom(drawingPasses)
-        lastPassOperations > drawingPasses.previousPassOperations &&
-          operationsHeldByDrawings > MAX_OP_COUNT -> noteHoldersPaintedAfter(drawingPasses)
+      if (drawingPasses.releaseWhenPassEnds) {
+        val heldBeforeNest =
+          max(drawingPasses.previousPassOperations, drawingPasses.lastPassOperations)
+        forget(drawingPasses = drawingPasses, heldOperations = heldBeforeNest)
       }
     }
     for (drawingPasses in passesStartedInNest) {
-      if (drawingPasses.releaseWhenPassEnds) forget(drawingPasses)
+      val lastPassOperations = drawingPasses.lastPassOperations
+      when {
+        drawingPasses.releaseWhenPassEnds -> Unit
+        lastPassOperations < drawingPasses.previousPassOperations ->
+          noteCutShortDrawingsPaintedFrom(drawingPasses)
+        lastPassOperations > drawingPasses.previousPassOperations &&
+          operationsHeldByDrawings() > MAX_OP_COUNT -> noteHoldersPaintedAfter(drawingPasses)
+      }
     }
     passesStartedInNest.clear()
     requestRepaintOfDrawingsToRedraw()
@@ -280,7 +299,6 @@ internal class RcLoopBudget(
 
   /** Stores [drawingPasses]' pass in progress as its last. */
   private fun endPass(drawingPasses: DrawingPasses) {
-    operationsHeldByDrawings += drawingPasses.currentPassOperations - drawingPasses.heldOperations
     drawingPasses.inProgress = false
     drawingPasses.previousPassOperations = drawingPasses.lastPassOperations
     drawingPasses.lastPassOperations = drawingPasses.currentPassOperations
@@ -291,12 +309,16 @@ internal class RcLoopBudget(
     }
   }
 
-  /** Drops [drawingPasses], noting the drawings cut short that can use what it held. */
-  private fun forget(drawingPasses: DrawingPasses) {
+  /**
+   * Drops [drawingPasses], noting the drawings cut short that can use the [heldOperations] it held.
+   */
+  private fun forget(
+    drawingPasses: DrawingPasses,
+    heldOperations: Int = drawingPasses.heldOperations,
+  ) {
     drawings.remove(drawingPasses.drawingKey)
     cutShortDrawings -= drawingPasses
-    operationsHeldByDrawings -= drawingPasses.heldOperations
-    if (drawingPasses.heldOperations > 0) noteCutShortDrawingsPaintedFrom(drawingPasses)
+    if (heldOperations > 0) noteCutShortDrawingsPaintedFrom(drawingPasses)
   }
 
   /** Notes the drawings other than [drawingPasses], painted at or after it, that were cut short. */
@@ -307,6 +329,9 @@ internal class RcLoopBudget(
       }
     }
   }
+
+  /** What every live drawing holds: O(k), only after a pass that grew. */
+  private fun operationsHeldByDrawings(): Int = drawings.values.sumOf { it.heldOperations }
 
   /** Notes the drawings painted after [drawingPasses] that hold budget. */
   private fun noteHoldersPaintedAfter(drawingPasses: DrawingPasses) {
@@ -355,6 +380,10 @@ public fun <T> RcPlayerState.inDrawingPass(
 public fun RcPlayerState.releaseDrawing(drawingKey: Any) {
   loopBudget.release(drawingKey)
 }
+
+/** Whether the document holds a loop: without one, a drawing needs no [inDrawingPass]. */
+public val RcPlayerState.runsLoops: Boolean
+  get() = loopBudget.documentHasLoops
 
 /** Runs [block], whose loops outside any drawing share one loop budget. */
 internal fun <T> RcPlayerState.inOneLoopBudget(block: () -> T): T = loopBudget.inOneNest(block)

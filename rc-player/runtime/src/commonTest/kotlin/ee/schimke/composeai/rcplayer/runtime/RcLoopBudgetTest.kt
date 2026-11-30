@@ -394,6 +394,45 @@ class RcLoopBudgetTest {
     )
   }
 
+  /** Released during a pass that took the budget, a drawing asks no repaint for what it let go. */
+  @Test
+  fun aDrawingReleasedDuringAPassThatGrewPastTheBudgetAsksNoRepaint() {
+    state.drawPass(drawingKey = laterDrawingKey, FEW_PASSES, paintedAt = laterComponentLoop)
+
+    state.inDrawingPass(
+      drawingKey = earlierDrawingKey,
+      paintedAt = earlierComponentLoop,
+      painted = true,
+    ) {
+      state.runLoop(passes = ENDLESS)
+      state.releaseDrawing(drawingKey = earlierDrawingKey)
+    }
+
+    assertEquals(expected = 0, actual = repaints)
+  }
+
+  /** Released in its own pass before its first loop, a drawing still goes when the pass ends. */
+  @Test
+  fun aDrawingReleasedBeforeItsFirstLoopGoesWhenItsPassEnds() {
+    state.inDrawingPass(drawingKey = earlierDrawingKey, paintedAt = functionLoop, painted = true) {
+      state.releaseDrawing(drawingKey = earlierDrawingKey)
+      state.runLoop(passes = ENDLESS)
+    }
+
+    val laterPass = state.drawPass(drawingKey = laterDrawingKey, ENDLESS)
+
+    assertEquals(expected = listOf(PASSES_IN_BUDGET), actual = laterPass)
+  }
+
+  /** Only a document that holds a loop has a loop budget to draw in. */
+  @Test
+  fun aDocumentRunsLoopsOnlyWhenItHoldsOne() {
+    val loopFreeState = RcPlayerState(testDocument(RcNoArg(RcOpcodes.CONTAINER_END)))
+
+    assertEquals(expected = false, actual = loopFreeState.runsLoops)
+    assertEquals(expected = true, actual = state.runsLoops)
+  }
+
   /** Drawn again inside its own pass, a drawing adds to that pass. */
   @Test
   fun aDrawingDrawnAgainDuringItsOwnPassAddsToThatPass() {
