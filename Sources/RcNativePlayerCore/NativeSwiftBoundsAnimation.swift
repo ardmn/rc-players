@@ -117,13 +117,15 @@ import Foundation
 
     /// A new motion to `target` from the bounds shown now, so the component never jumps: CL
     /// 4474075's fix of AndroidX bug D42, which kept the old start time. `shownBounds` is what the
-    /// last frame showed, the origin when the clock went back before this motion's start.
+    /// last frame showed, the origin when the clock went back since that frame or before this
+    /// motion's start.
     func restarted(
       towards target: NativeSwiftComponentBounds, at timeSeconds: TimeInterval,
-      shownBounds: NativeSwiftComponentBounds, startingAt startSeconds: TimeInterval?,
-      spec newSpec: NativeSwiftAnimationSpec?
+      shownBounds: NativeSwiftComponentBounds, clockWentBackSinceShown: Bool,
+      startingAt startSeconds: TimeInterval?, spec newSpec: NativeSwiftAnimationSpec?
     ) -> Motion {
-      let clockWentBack = self.startSeconds.map { timeSeconds < $0 } ?? false
+      let clockWentBack =
+        clockWentBackSinceShown || (self.startSeconds.map { timeSeconds < $0 } ?? false)
       return Motion(
         origin: clockWentBack ? shownBounds : bounds(at: timeSeconds), target: target,
         startSeconds: startSeconds, spec: newSpec ?? .default)
@@ -173,6 +175,8 @@ import Foundation
   private var frameTimeSeconds: TimeInterval = 0
   /// Whether the current frame's time is finite: only then can a motion start on it.
   private var frameTimeIsFinite = true
+  /// The time of the last frame a layout pass used, before the current one.
+  private var shownFrameTimeSeconds: TimeInterval?
   /// Set by `landUntilNextFrame()`: the host changed the layout itself (a resize), so every
   /// component shows its new bounds at once until a frame after a layout pass that did so.
   private var landsAtOnce = false
@@ -200,6 +204,7 @@ import Foundation
   /// Starts the next frame, resolved at document time `timeSeconds`. Every container placed on a
   /// frame is laid out again on the next one: a component missing from a frame counts as hidden.
   public mutating func beginFrame(at timeSeconds: TimeInterval) {
+    if hasLaidOutCurrentFrame { shownFrameTimeSeconds = frameTimeSeconds }
     frameTimeIsFinite = timeSeconds.isFinite
     if frameTimeIsFinite { frameTimeSeconds = timeSeconds }
     guard hasLaidOutCurrentFrame else { return }
@@ -319,6 +324,7 @@ import Foundation
     let track = states.values[stateIndex].layOut(
       component, inFrame: frameNumber, placedBy: owner,
       landsAtOnce: landsAtOnce || containerShownAtOnce, timeSeconds: frameTimeSeconds,
+      clockWentBack: shownFrameTimeSeconds.map { frameTimeSeconds < $0 } ?? false,
       motionStartSeconds: frameTimeIsFinite ? frameTimeSeconds : nil,
       startsMotion: animationsEnabled)
     if track.isMoving {
@@ -343,12 +349,13 @@ import Foundation
     return landsAtOnce || component.isHidden || previous.isHidden
   }
 
-  /// One component's track after a frame that laid it out as `component` at `timeSeconds`; a new
-  /// motion starts at `motionStartSeconds` (nil: no finite time yet), only when `startsMotion`.
+  /// One component's track after a frame that laid it out as `component` at `timeSeconds`
+  /// (`clockWentBack`: earlier than the last frame); a new motion starts at `motionStartSeconds`
+  /// (nil: no finite time yet), only when `startsMotion`.
   static func nextTrack(
     after previous: Track?, laidOut component: NativeSwiftLaidOutComponent,
-    timeSeconds: TimeInterval, motionStartSeconds: TimeInterval?, startsMotion: Bool,
-    landsAtOnce: Bool
+    timeSeconds: TimeInterval, clockWentBack: Bool, motionStartSeconds: TimeInterval?,
+    startsMotion: Bool, landsAtOnce: Bool
   ) -> Track {
     let laidOut = component.bounds
     guard var track = previous,
@@ -369,7 +376,8 @@ import Foundation
     case .some(let running) where mayAnimate:
       motion = running.restarted(
         towards: laidOut, at: timeSeconds, shownBounds: track.shownBounds,
-        startingAt: motionStartSeconds, spec: component.animationSpec)
+        clockWentBackSinceShown: clockWentBack, startingAt: motionStartSeconds,
+        spec: component.animationSpec)
     case .none where mayAnimate && laidOut != track.shownBounds:
       motion = Motion(
         origin: track.shownBounds, target: laidOut, startSeconds: motionStartSeconds,
@@ -404,7 +412,7 @@ extension NativeSwiftBoundsAnimator.ComponentState {
   mutating func layOut(
     _ component: NativeSwiftLaidOutComponent, inFrame frameNumber: UInt64,
     placedBy owner: ObjectIdentifier, landsAtOnce: Bool, timeSeconds: TimeInterval,
-    motionStartSeconds: TimeInterval?, startsMotion: Bool
+    clockWentBack: Bool, motionStartSeconds: TimeInterval?, startsMotion: Bool
   ) -> NativeSwiftBoundsAnimator.Track {
     if current.frameNumber != frameNumber { beforeFrame = current }
     var previousTrack = beforeFrame?.track
@@ -415,7 +423,8 @@ extension NativeSwiftBoundsAnimator.ComponentState {
     }
     let track = NativeSwiftBoundsAnimator.nextTrack(
       after: previousTrack, laidOut: component, timeSeconds: timeSeconds,
-      motionStartSeconds: motionStartSeconds, startsMotion: startsMotion, landsAtOnce: landsAtOnce)
+      clockWentBack: clockWentBack, motionStartSeconds: motionStartSeconds,
+      startsMotion: startsMotion, landsAtOnce: landsAtOnce)
     isShownAtOnce = NativeSwiftBoundsAnimator.showsAtOnce(
       after: previousTrack, laidOut: component, landsAtOnce: landsAtOnce)
     current = .init(track: track, frameNumber: frameNumber)

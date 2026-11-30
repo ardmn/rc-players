@@ -99,6 +99,43 @@ import Testing
     #expect(second == documentStepSeconds)
   }
 
+  /// A frame that repeats the document time (an input between two display-link frames) moves
+  /// motions on the system clock, and the next document step does not count that time again.
+  @Test func aRepeatedDocumentTimeIsNotCountedTwice() {
+    var clock = NativeLayoutMotionClock()
+    let frameSeconds = Self.defaultMotionSeconds / 2
+    let inputSeconds = frameSeconds / 2
+
+    _ = clock.motionSeconds(documentSeconds: 0, systemSeconds: 0)
+    _ = clock.motionSeconds(documentSeconds: 0, systemSeconds: inputSeconds)
+    let nextFrame = clock.motionSeconds(documentSeconds: frameSeconds, systemSeconds: frameSeconds)
+
+    #expect(nextFrame == frameSeconds)
+  }
+
+  /// A document clock that starts as not a number and then turns finite carries on from the
+  /// motion time it handed out, rather than jumping to the document's time.
+  @Test func aClockThatTurnsFiniteAfterNotANumberCarriesOn() {
+    var clock = NativeLayoutMotionClock()
+    let systemStepSeconds = Self.defaultMotionSeconds / 3
+    let laterDocumentSeconds = 10 * Self.defaultMotionSeconds
+
+    _ = clock.motionSeconds(documentSeconds: .nan, systemSeconds: 0)
+    let notANumber = clock.motionSeconds(documentSeconds: .nan, systemSeconds: systemStepSeconds)
+    let firstFinite = clock.motionSeconds(
+      documentSeconds: laterDocumentSeconds, systemSeconds: 2 * systemStepSeconds)
+    let next = clock.motionSeconds(
+      documentSeconds: laterDocumentSeconds + systemStepSeconds,
+      systemSeconds: 3 * systemStepSeconds)
+
+    #expect(notANumber == systemStepSeconds)
+    #expect(abs(firstFinite - 2 * systemStepSeconds) < Self.clockRounding)
+    #expect(abs(next - 3 * systemStepSeconds) < Self.clockRounding)
+  }
+
+  /// Rounding of sums of seconds in Doubles.
+  private static let clockRounding: TimeInterval = 1e-9
+
   /// The default spec's motion duration (`AnimationSpec.java`), in seconds.
   private static let defaultMotionSeconds =
     TimeInterval(NativeSwiftAnimationSpec.default.motionDuration) / millisecondsPerSecond
