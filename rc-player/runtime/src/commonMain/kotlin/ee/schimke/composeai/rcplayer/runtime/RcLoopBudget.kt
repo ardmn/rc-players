@@ -155,10 +155,8 @@ internal class RcLoopBudget(
   }
 
   /**
-   * Runs [operation] as [loop], whose `takePass` spends [passCost] and says whether the pass fits
-   * whole. A loop in a nest outside any drawing (a themed colour's replay) is not painted: it does
-   * not count what drawings hold, and records nothing. An outermost loop outside any drawing and
-   * nest (a host that never calls [inPass]) is a drawing painted where the document holds it.
+   * Runs [operation] as [loop], whose `takePass` spends [passCost]. In a nest outside drawings (a
+   * replay) it records nothing; alone (a host without [inPass]) it is a drawing at its position.
    */
   fun runLoop(operation: RcOperation, passCost: Int, loop: (takePass: () -> Boolean) -> Unit) {
     val passEntry = passEntries.getOrNull(passDepth - 1)
@@ -242,9 +240,8 @@ internal class RcLoopBudget(
   }
 
   /**
-   * The document positions of the operations with one opcode, equal operations under one key, by
-   * opcode: each built at the first drawing painted at that opcode, O(N) compares and hashing only
-   * that opcode's operations.
+   * Per opcode, the positions of its operations, equal ones under one key: built at the first
+   * drawing painted at that opcode, O(N) compares and hashing that opcode's operations only.
    */
   private val positionsOfEqualOperationsByOpcode = HashMap<Int, Map<RcOperation, List<Int>>>()
 
