@@ -179,13 +179,14 @@ struct NativeFrameBudget: Equatable, Sendable {
   private(set) var pathElements = 0
   private(set) var textBytes = 0
   private(set) var work = 0
-  /// The frame's host strings (`NativeSwiftDocumentSnapshot.hostStrings`).
-  let hostStrings: Set<String>
-  /// The host strings, and strings longer than a document can make, counted in `textBytes` so far.
-  private var countedHostStrings: Set<String> = []
+  /// The frame's host strings (`NativeSwiftDocumentSnapshot.hostStrings`), then each string longer
+  /// than a document can make, as the frame meets it: each is charged once in `textBytes`.
+  private var onceChargedStrings: NativeOnceChargedStrings
+  /// The `onceChargedStrings` counted in `textBytes` so far.
+  private var countedOnceChargedStrings: Set<NativeOnceChargedStrings.Position> = []
 
-  init(hostStrings: Set<String> = []) {
-    self.hostStrings = hostStrings
+  init(hostStrings: [String] = []) {
+    onceChargedStrings = NativeOnceChargedStrings(hostStrings)
   }
 
   static func validate(_ limits: RemoteComposeNativeExecutionLimits) throws {
@@ -246,14 +247,18 @@ struct NativeFrameBudget: Equatable, Sendable {
     var addedBytes = 0
     var addedWork = 0
     // The strings of one place (a node's text and the accessibility copies of it) lay out once.
-    var hostStringsChargedAtThisPlace: Set<String> = []
+    var onceChargedAtThisPlace: Set<NativeOnceChargedStrings.Position> = []
     for string in strings.compactMap({ $0 }) {
       let bytes = string.utf8.count
-      // A host's string counts once in the text and bounded work per place; hashing it for the
-      // set lookups is O(length).
-      if bytes > longest || hostStrings.contains(string) {
-        if countedHostStrings.insert(string).inserted { addedBytes += min(bytes, longest) }
-        if hostStringsChargedAtThisPlace.insert(string).inserted {
+      let onceChargedPosition =
+        onceChargedStrings.position(of: string)
+        ?? (bytes > longest ? onceChargedStrings.insert(string) : nil)
+      // A host's string counts once in the text and bounded work per place.
+      if let onceChargedPosition {
+        if countedOnceChargedStrings.insert(onceChargedPosition).inserted {
+          addedBytes += min(bytes, longest)
+        }
+        if onceChargedAtThisPlace.insert(onceChargedPosition).inserted {
           addedWork += min(bytes, RemoteComposeNativeExecutionLimits.hostStringPlacementWork)
         }
       } else {
@@ -316,5 +321,35 @@ struct NativeFrameBudget: Equatable, Sendable {
       throw RemoteComposeNativeLimitError.frameWorkExceeded(
         actual: work, maximum: limits.maximumFrameWork)
     }
+  }
+}
+
+/// Strings a frame charges once, found without hashing: `==` (O(1) for copies of one string) on
+/// equal UTF-8 lengths only, so `é` and `e` + U+0301 never match and separate copies read in full.
+struct NativeOnceChargedStrings: Equatable, Sendable {
+  struct Position: Hashable, Sendable {
+    let utf8Length: Int
+    let index: Int
+  }
+
+  private var stringsByUTF8Length: [Int: [String]] = [:]
+
+  init(_ strings: [String]) {
+    for string in strings { insert(string) }
+  }
+
+  func position(of string: String) -> Position? {
+    let utf8Length = string.utf8.count
+    return stringsByUTF8Length[utf8Length]?.firstIndex(of: string).map {
+      Position(utf8Length: utf8Length, index: $0)
+    }
+  }
+
+  @discardableResult
+  mutating func insert(_ string: String) -> Position {
+    let utf8Length = string.utf8.count
+    let index = stringsByUTF8Length[utf8Length, default: []].count
+    stringsByUTF8Length[utf8Length, default: []].append(string)
+    return Position(utf8Length: utf8Length, index: index)
   }
 }
