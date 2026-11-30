@@ -357,16 +357,30 @@ import Testing
     #expect(NativeSwiftSettleLimits(easingSpec: withoutTheLastLimit) == defaults)
   }
 
-  /// Limits near the float maximum make `touchUp`'s time `∞/∞`, a NaN that AndroidX's
-  /// `Math.min(2, …)` passes on; this player settles within the longest settle instead.
-  @Test func aTimeLimitThatIsNotANumberIsTheLongestSettle() {
+  /// A NaN time limit (a NaN limit, or limits near the float maximum making it `∞/∞`) stays NaN,
+  /// as `Math.min(2, …)` passes it on; every AndroidX stage then ends at once, so `getPos` returns
+  /// the stop from the release on.
+  @Test func aTimeLimitThatIsNotANumberSnapsToTheStop() {
     let huge = Float.greatestFiniteMagnitude
-    let limits = NativeSwiftSettleLimits(
+    let limitsNearTheMaximum = NativeSwiftSettleLimits(
       maximumTime: huge, maximumAcceleration: huge, maximumVelocity: huge)
-    // AndroidX's `touchUp` caps every settle at two seconds (TouchExpression.java:571).
-    let longestSettle: Float = 2
 
-    #expect(limits.touchUpTimeLimit(forDistance: huge) == longestSettle)
+    let easing = NativeSwiftVelocityEasing(
+      from: Self.shortOfHalfANotch, to: 0, velocity: 0,
+      limits: Self.limits(maximumVelocity: .nan))
+
+    #expect(limitsNearTheMaximum.touchUpTimeLimit(forDistance: huge).isNaN)
+    #expect(easing.position(at: 0) == 0)
+  }
+
+  /// A zero acceleration makes AndroidX's ramp duration a NaN, which its `>` test accepts, so
+  /// `getPos` returns the stop from the release on.
+  @Test func aZeroAccelerationSnapsToTheStop() {
+    let easing = NativeSwiftVelocityEasing(
+      from: Self.shortOfHalfANotch, to: 0, velocity: 0,
+      limits: Self.limits(maximumAcceleration: 0))
+
+    #expect(easing.position(at: 0) == 0)
   }
 
   /// AndroidX takes a tagged easing spec's limits as they are, whatever their values
@@ -410,34 +424,28 @@ import Testing
 
   /// An infinite time limit is capped at `touchUp`'s longest settle, as `Math.min` caps it.
   @Test func anInfiniteTimeLimitIsCappedAtTheLongestSettle() {
-    // AndroidX's `touchUp` caps every settle at two seconds (TouchExpression.java:571).
-    let longestSettle: Float = 2
-
     let easing = NativeSwiftVelocityEasing(
       from: Self.shortOfHalfANotch, to: 0, velocity: 0,
       limits: Self.limits(maximumTime: .infinity))
 
-    #expect(easing.duration == longestSettle)
+    #expect(easing.duration == Self.longestSettle)
   }
 
   /// A subnormal time limit makes AndroidX's cruise velocity overflow, so its curve writes a NaN
   /// at the release; this player snaps to the stop instead.
   @Test func limitsThatGiveNoFiniteCurveSnapToTheStop() {
-    let limitsWithoutAFiniteCurve = [Self.limits(maximumTime: .leastNonzeroMagnitude)]
+    let subnormalTimeLimit = NativeSwiftSettleLimits(
+      easingSpec: Self.easingSpec(
+        tag: Self.limitsTag, limits: Self.limits(maximumTime: .leastNonzeroMagnitude)))
 
-    for limits in limitsWithoutAFiniteCurve {
-      let taken = NativeSwiftSettleLimits(
-        easingSpec: Self.easingSpec(tag: Self.limitsTag, limits: limits))
+    let easing = NativeSwiftVelocityEasing(
+      from: Self.shortOfHalfANotch, to: 0, velocity: 0, limits: subnormalTimeLimit)
 
-      let easing = NativeSwiftVelocityEasing(
-        from: Self.shortOfHalfANotch, to: 0, velocity: 0, limits: taken)
-
-      #expect(easing.position(at: 0) == 0, "\(limits)")
-      #expect(easing.duration == 0, "\(limits)")
-    }
+    #expect(easing.position(at: 0) == 0)
+    #expect(easing.duration == 0)
   }
 
-  /// A scroll stored at an infinite position does not settle, where AndroidX eases from it.
+  /// A scroll stored at an infinite position does not settle, where AndroidX writes a NaN.
   @Test func aReleaseFromAnInfinitePositionDoesNotSettle() {
     let followsTouchX = [
       NativeSwiftFloatExpression.referenceWord(forVariable: NativeSwiftSystemVariables.touchX)
@@ -464,6 +472,8 @@ import Testing
       maximumVelocity: maximumVelocity)
   }
 
+  /// AndroidX's `touchUp` caps every settle at two seconds (TouchExpression.java:571).
+  private static let longestSettle: Float = 2
   /// The tag of an easing spec that carries limits (TouchExpression.java:169).
   private static let limitsTag: Float = 0
   /// Any position variable: these touch expressions are not in a document.

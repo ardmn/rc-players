@@ -116,12 +116,13 @@ struct NativeSwiftVelocityEasing: Sendable, Equatable {
     (startVelocity + endVelocity) * time / 2
   }
 
-  /// The sign `VelocityEasing` steers by, zero for zero: Swift's `sign` has no zero.
+  /// Java's `Math.signum`, which `VelocityEasing` steers by: ±1, or a zero or NaN unchanged, so a
+  /// negative zero keeps its sign. Swift's `sign` has no zero.
   private static func signum(_ value: Float) -> Float {
     switch value {
     case ..<0: -1
-    case 0: 0
-    default: 1
+    case let positive where positive > 0: 1
+    default: value
     }
   }
 
@@ -182,7 +183,8 @@ struct NativeSwiftVelocityEasing: Sendable, Equatable {
       rampUpTime: (peakVelocity - velocity) / acceleration,
       rampDownTime: peakVelocity / acceleration)
     let fastestDuration = duration(of: atMaximumAcceleration)
-    guard fastestDuration <= maximumTime else { return nil }
+    // AndroidX rejects only a longer duration, so a NaN one passes (VelocityEasing.java:230).
+    guard !(fastestDuration > maximumTime) else { return nil }
 
     // Two equal halves keep the duration, so the time limit still holds.
     let halfTime = fastestDuration / 2

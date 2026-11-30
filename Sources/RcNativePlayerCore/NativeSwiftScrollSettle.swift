@@ -74,8 +74,8 @@ struct NativeSwiftScrollTouchExpression: Sendable, Equatable {
     let notchMaximum =
       stopSpec.count > Self.notchMaximumIndex
       ? stopSpec[Self.notchMaximumIndex] : range.maximumAtRelease
-    // A slope or a stop that is not a finite number is refused, where AndroidX eases to a NaN;
-    // `evaluate` reports a non-finite position as an error, hence `try?`.
+    // A position, slope or stop that is not a finite number is refused, where AndroidX eases to a
+    // NaN; `evaluate` reports a non-finite position as an error, hence `try?`.
     guard position.isFinite,
       let slope = try? releaseSlope(for: sample, values: values), slope.isFinite,
       let notchCount = stopSpec.first,
@@ -217,11 +217,12 @@ struct NativeSwiftSettleLimits: Sendable, Equatable {
   private static let touchUpVelocityMultiple: Float = 2
 
   /// How long `touchUp` lets the settle over `distance` take, in seconds. A NaN (a NaN limit, or
-  /// `∞/∞`) takes the longest settle, where AndroidX's `Math.min` passes it on and never ends.
+  /// `∞/∞`) stays NaN, as Java's `Math.min` passes it on where Swift's `min` would drop it.
   func touchUpTimeLimit(forDistance distance: Float) -> Float {
-    min(
-      Self.longestSettleSeconds,
-      maximumTime * abs(distance) / (Self.touchUpVelocityMultiple * maximumVelocity))
+    let timeAtTheseRates =
+      maximumTime * abs(distance) / (Self.touchUpVelocityMultiple * maximumVelocity)
+    return timeAtTheseRates.isNaN
+      ? timeAtTheseRates : min(Self.longestSettleSeconds, timeAtTheseRates)
   }
 }
 
