@@ -53,11 +53,47 @@ import Testing
     let medianFrameMilliseconds: Double
   }
 
+  /// Steady per-frame cost of value resolution alone, against the number of float expressions: the
+  /// base line a change to the session's value resolution is measured against.
+  private struct ResolutionCostReport: Codable {
+    let shape: NativeSwiftResolutionCostDocument.Shape
+    /// n: float expressions for the `floats`-based shapes, integer-float pairs for
+    /// `interleavedChain`.
+    let size: Int
+    /// The frames the median is taken over, after the warm-up.
+    let sampledFrames: Int
+    let medianFrameMilliseconds: Double
+  }
+
+  /// Steady per-frame cost of a document with many texts, one written by a host and one written by
+  /// a text step every frame: what `beginFrame`'s text reset costs.
+  private struct TextResetCostReport: Codable {
+    let textCount: Int
+    /// The frames the median is taken over, after the warm-up.
+    let sampledFrames: Int
+    let medianFrameMilliseconds: Double
+  }
+
+  /// Text-table sizes a factor of 10 apart, so a per-frame copy of the table shows as growth
+  /// while the tracked reset stays flat.
+  private static let textResetTextCounts = [100, 1000]
+  /// What the host writes over the first text; any value other than the document's.
+  private static let textResetHostText = "host"
+
+  /// 100 to 5000, a factor of 50, so a cost that grows faster than n shows; 5000 keeps the run
+  /// near 0.25 s.
+  private static let resolutionCostSizes = [100, 1000, 5000]
+  /// Frames each resolution-cost session renders before timing: the first frames fill the
+  /// session's value tables and per-document caches.
+  private static let resolutionWarmUpFrames = 20
+
   private struct Scenarios: Codable {
     let feedArrival: FeedArrivalReport
     let hostValueSingle: HostValueUpdateReport
     let hostValueBurst: HostValueUpdateReport
     let staticWallClockReuse: StaticWallClockReport
+    let resolutionCost: [ResolutionCostReport]
+    let textReset: [TextResetCostReport]
   }
 
   private struct Budgets: Codable {
@@ -65,6 +101,9 @@ import Testing
     let firstFrameMilliseconds: Double
     let steadyFrameMilliseconds: Double
     let replacementMilliseconds: Double
+    /// The most the text reset's frame may cost at the largest of `textResetTextCounts` over the
+    /// smallest: the tracked reset measured 1.0x and a whole-table copy per frame 2.7x (M-series).
+    let textResetGrowth: Double
     let retainedFrameResidentByteGrowth: Int64
   }
 
@@ -83,6 +122,8 @@ import Testing
 
   private static let iterations = 9
   private static let frames = 120
+  /// The display rate the benchmarks step their animation clock at.
+  private static let framesPerSecond: TimeInterval = 60
   private static let feedCardCount = 20
   private static let budgets = Budgets(
     decodeMilliseconds: 50,
@@ -90,6 +131,7 @@ import Testing
     // 8ms keeps a 120-frame second inside half a frame budget on a 60Hz host before any drawing.
     steadyFrameMilliseconds: 8,
     replacementMilliseconds: 100,
+    textResetGrowth: 2,
     retainedFrameResidentByteGrowth: 16 * 1024 * 1024)
 
   static let outputPath =
@@ -123,7 +165,9 @@ import Testing
       hostValueBurst: try Self.measureHostValueUpdates(
         id: "synthetic-dense-feed-card", data: denseCardData, mutationsPerUpdate: 10),
       staticWallClockReuse: try Self.measureStaticWallClockReuse(
-        id: "synthetic-dense-feed-card", data: denseCardData))
+        id: "synthetic-dense-feed-card", data: denseCardData),
+      resolutionCost: try Self.measureResolutionCost(),
+      textReset: try Self.measureTextReset())
 
     var overBudget: [String] = []
     for fixture in fixtures + syntheticFixtures {
@@ -142,8 +186,19 @@ import Testing
       }
     }
 
+    if let smallest = scenarios.textReset.first, let largest = scenarios.textReset.last {
+      let growth = largest.medianFrameMilliseconds / smallest.medianFrameMilliseconds
+      if growth > Self.budgets.textResetGrowth {
+        overBudget.append(
+          "textReset n=\(largest.textCount) / n=\(smallest.textCount)=\(growth) "
+            + "> \(Self.budgets.textResetGrowth)")
+      }
+    }
+
     let report = Report(
-      schemaVersion: 1,
+      // 2: `scenarios.resolutionCost` added. 3: `scenarios.textReset` added.
+      // 4: `budgets.textResetGrowth` added.
+      schemaVersion: 4,
       sourceRevision: ProcessInfo.processInfo.environment["RC_SOURCE_REVISION"] ?? "unknown",
       iterations: Self.iterations,
       frames: Self.frames,
@@ -176,6 +231,17 @@ import Testing
         scenarios.hostValueSingle.medianMilliseconds,
         scenarios.hostValueBurst.medianMilliseconds,
         scenarios.staticWallClockReuse.medianFrameMilliseconds))
+    for cost in scenarios.resolutionCost {
+      print(
+        String(
+          format: "resolution %@ n=%d: %.4fms/frame", cost.shape.rawValue, cost.size,
+          cost.medianFrameMilliseconds))
+    }
+    for cost in scenarios.textReset {
+      print(
+        String(
+          format: "text reset n=%d: %.4fms/frame", cost.textCount, cost.medianFrameMilliseconds))
+    }
     #expect(
       report.passed,
       "native Swift core benchmark over budget:\n  \(overBudget.joined(separator: "\n  "))")
@@ -210,7 +276,7 @@ import Testing
     let residentBefore = residentBytes()
     for frame in 0..<frames {
       let started = ProcessInfo.processInfo.systemUptime
-      _ = try session.snapshot(timeSeconds: TimeInterval(frame) / 60)
+      _ = try session.snapshot(timeSeconds: TimeInterval(frame) / Self.framesPerSecond)
       steadySamples.append(milliseconds(since: started))
     }
     let residentAfter = residentBytes()
@@ -272,7 +338,7 @@ import Testing
           _ = session.setFloat(Float((step + slot) % 100), for: "USER:metric_\(index)")
         }
       }
-      _ = try session.snapshot(timeSeconds: TimeInterval(step) / 60)
+      _ = try session.snapshot(timeSeconds: TimeInterval(step) / Self.framesPerSecond)
       samples.append(milliseconds(since: started))
     }
     return HostValueUpdateReport(
@@ -293,13 +359,53 @@ import Testing
     let sampleFrames = 60
     for frame in 0..<sampleFrames {
       let started = ProcessInfo.processInfo.systemUptime
-      _ = try session.snapshot(timeSeconds: TimeInterval(frame) / 60, wallClock: wallClock)
+      _ = try session.snapshot(
+        timeSeconds: TimeInterval(frame) / Self.framesPerSecond, wallClock: wallClock)
       samples.append(milliseconds(since: started))
     }
     return StaticWallClockReport(
       fixture: id,
       frames: sampleFrames,
       medianFrameMilliseconds: median(samples))
+  }
+
+  /// Each shape at each size: one session, `frames` snapshots, the median after the warm-up.
+  /// O(shapes x sizes x frames x n) resolution work, about 0.25 s in release.
+  private static func measureResolutionCost() throws -> [ResolutionCostReport] {
+    let cases = NativeSwiftResolutionCostDocument.Shape.allCases.flatMap { shape in
+      resolutionCostSizes.map { size in (shape, size) }
+    }
+    return try cases.map { shape, size in
+      let session = try NativeSwiftDocumentSession.open(
+        data: NativeSwiftResolutionCostDocument.make(shape: shape, size: size))
+      let timed = Array(try frameMilliseconds(session).dropFirst(resolutionWarmUpFrames))
+      return ResolutionCostReport(
+        shape: shape, size: size, sampledFrames: timed.count,
+        medianFrameMilliseconds: median(timed))
+    }
+  }
+
+  /// Each of `textResetTextCounts` texts with a host write to one: `frames` snapshots, the median
+  /// after the warm-up. O(frames x the texts written per frame) with the tracked reset.
+  private static func measureTextReset() throws -> [TextResetCostReport] {
+    try textResetTextCounts.map { textCount in
+      let session = try NativeSwiftDocumentSession.open(
+        data: NativeSwiftResolutionCostDocument.makeTexts(count: textCount))
+      try #require(
+        session.setString(textResetHostText, for: NativeSwiftResolutionCostDocument.hostTextName))
+      let timed = Array(try frameMilliseconds(session).dropFirst(resolutionWarmUpFrames))
+      return TextResetCostReport(
+        textCount: textCount, sampledFrames: timed.count, medianFrameMilliseconds: median(timed))
+    }
+  }
+
+  /// How long each of `frames` consecutive 60 fps snapshots of `session` takes, in milliseconds.
+  private static func frameMilliseconds(_ session: NativeSwiftDocumentSession) throws -> [Double] {
+    try (0..<frames).map { frame in
+      let started = ProcessInfo.processInfo.systemUptime
+      _ = try session.snapshot(timeSeconds: TimeInterval(frame) / Self.framesPerSecond)
+      return milliseconds(since: started)
+    }
   }
 
   /// A realistic ~65-node feed card with 5 named strings, 5 named floats, float expressions,
