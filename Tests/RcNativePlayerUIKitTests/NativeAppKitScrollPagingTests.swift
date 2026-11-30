@@ -8,26 +8,29 @@
   /// Kotlin player does at rest and along AndroidX's `VelocityEasing` curve.
   @MainActor @Suite struct NativeAppKitScrollPagingTests {
     /// One page of the paged fixture, in document pixels.
-    private static let page =
-      CGFloat(ScrollMetricsDocument.pageWidth * ScrollMetricsDocument.pixelsPerPoint)
+    private static var page: CGFloat {
+      get throws {
+        CGFloat(try ScrollMetricsDocument.pageWidth * ScrollMetricsDocument.pixelsPerPoint)
+      }
+    }
     /// AndroidX's settles last at most two seconds (`TouchExpression.touchUp`).
     private static let afterTheLongestSettle: TimeInterval = 2.5
     /// A quarter of a settle that lasts the full two seconds.
     private static let partwayThroughTheSettle: TimeInterval = 0.5
     /// Drags past and short of half a page, which settle on the next page and back.
-    private static let pastHalfAPage = 0.6 * page
-    private static let shortOfHalfAPage = 0.4 * page
+    private static var pastHalfAPage: CGFloat { get throws { 0.6 * (try page) } }
+    private static var shortOfHalfAPage: CGFloat { get throws { 0.4 * (try page) } }
 
     @Test func aReleasePastHalfAPageSettlesOnTheNextPageAsKotlinDoes() throws {
       let settled = try AppKitScrollProbe.readout(
-        ofPagedAfterDragging: Self.pastHalfAPage, observedAfter: Self.afterTheLongestSettle)
+        ofPagedAfterDragging: try Self.pastHalfAPage, observedAfter: Self.afterTheLongestSettle)
 
       #expect(settled == (try ScrollMetricsDocument.kotlinPagedReleases.releasedPastHalfAPage))
     }
 
     @Test func aReleaseShortOfHalfAPageSettlesBackAsKotlinDoes() throws {
       let settled = try AppKitScrollProbe.readout(
-        ofPagedAfterDragging: Self.shortOfHalfAPage, observedAfter: Self.afterTheLongestSettle)
+        ofPagedAfterDragging: try Self.shortOfHalfAPage, observedAfter: Self.afterTheLongestSettle)
 
       #expect(settled == (try ScrollMetricsDocument.kotlinPagedReleases.releasedShortOfHalfAPage))
     }
@@ -59,7 +62,7 @@
       ]
 
       let settled = try AppKitScrollProbe.readout(
-        ofPagedAfterDragging: Self.pastHalfAPage, observedAfter: Self.afterTheLongestSettle,
+        ofPagedAfterDragging: try Self.pastHalfAPage, observedAfter: Self.afterTheLongestSettle,
         later: tapElsewhere)
 
       #expect(settled == (try ScrollMetricsDocument.kotlinPagedReleases.releasedPastHalfAPage))
