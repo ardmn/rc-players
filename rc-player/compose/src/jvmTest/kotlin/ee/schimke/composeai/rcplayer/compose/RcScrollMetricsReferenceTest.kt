@@ -58,9 +58,8 @@ class RcScrollMetricsReferenceTest {
     )
 
   /**
-   * Drags the pager [distance] px and releases it at rest, then compares the settled offset and the
-   * readouts with [state]. The offset readout is re-evaluated only on an invalidation, so the
-   * offset is read from the player's state, in pixels.
+   * Drags the pager [distance] px, releases it at rest, and compares the settled offset (read from
+   * the player's state, in pixels) and the other readouts with [state].
    */
   private fun assertPagedRelease(distance: Float, state: String) {
     var playerState: RcPlayerState? = null
@@ -242,8 +241,9 @@ class RcScrollMetricsReferenceTest {
     /** The fixtures are written at display scale 2. */
     const val PIXELS_PER_POINT = 2f
 
-    /** One page of the paged scroll: 240 pt at display scale 2. */
-    const val PAGE_PX = 480f
+    /** One page of the paged scroll, in points: the pager's width. */
+    const val PAGE_PT = 240f
+    const val PAGE_PX = PAGE_PT * PIXELS_PER_POINT
 
     /**
      * The pager's viewport is the top 200 px; the drag runs across its middle from near its end.

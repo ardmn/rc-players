@@ -1,5 +1,6 @@
 import Foundation
-import RcNativePlayerCore
+@_spi(RemoteComposeController) import RcNativePlayerCore
+import RcWireOperations
 import Testing
 
 @testable import RcCreation
@@ -55,7 +56,7 @@ import Testing
 
     let midway = try pagers.frame(atSecondsAfterRelease: OpenedPagers.partwayThroughTheSettle)
     let expected = try referenceCurve.position(atSeconds: OpenedPagers.partwayThroughTheSettle)
-    #expect(abs(try pagers.offset(.first, in: midway) - expected) <= ReferenceSettleCurve.tolerance)
+    #expect(try pagers.offset(.first, in: midway) == expected)
     #expect(midway.needsContinuousFrames)
   }
 
@@ -101,8 +102,8 @@ import Testing
       try pagers.offset(.first, atSecondsAfterRelease: OpenedPagers.afterTheLongestSettle) == writtenValue)
   }
 
-  /// `touchDown` on the settling scroll stops its settle, here where AndroidX's curve has it at
-  /// the touch, even with no frame drawn between the release and the touch.
+  /// `touchDown` on the settling scroll stops its settle where its `VelocityEasing` curve is at the
+  /// touch, even with no frame drawn since the release. AndroidX holds the last painted frame.
   @Test func aTouchOnTheSettlingScrollCatchesIt() throws {
     let pagers = try OpenedPagers()
     let referenceCurve = try ReferenceSettleCurve.releaseAtRestForward()
@@ -112,7 +113,7 @@ import Testing
 
     let later = try pagers.offset(.first, atSecondsAfterRelease: OpenedPagers.afterTheLongestSettle)
     let atTheTouch = try referenceCurve.position(atSeconds: OpenedPagers.partwayThroughTheSettle)
-    #expect(abs(later - atTheTouch) <= ReferenceSettleCurve.tolerance)
+    #expect(later == atTheTouch)
   }
 
   /// Each touch expression keeps its own settle: touching and dragging the second pager leaves the
@@ -191,14 +192,86 @@ import Testing
         failures.append("call \(callIndex): \(error)")
       }
     }
+    // Every concurrent call is within `afterTheLongestSettle` of the release, so a frame that long
+    // after the last one has every settle over and each pager inside its travel.
+    let afterTheConcurrentCalls = try pagers.frame(
+      atSecondsAfterRelease: 2 * OpenedPagers.afterTheLongestSettle)
+    let travel = OpenedPagers.page * Float(OpenedPagers.pageCount - 1)
+    let offsetsLeft = try [OpenedPagers.Pager.first, .second].map {
+      try pagers.offset($0, in: afterTheConcurrentCalls)
+    }
     try pagers.release(.first, at: OpenedPagers.pastHalfAPage)
     try pagers.release(.second, at: OpenedPagers.page + OpenedPagers.shortOfHalfAPage)
-    let settled = try pagers.frame(atSecondsAfterRelease: OpenedPagers.afterTheLongestSettle)
+    let settled = try pagers.frame(atSecondsAfterRelease: 3 * OpenedPagers.afterTheLongestSettle)
 
     #expect(failures.messages.isEmpty, "\(failures.messages)")
+    #expect(!afterTheConcurrentCalls.needsContinuousFrames)
+    #expect(offsetsLeft.allSatisfy { (0...travel).contains($0) }, "\(offsetsLeft)")
     #expect(try pagers.offset(.first, in: settled) == OpenedPagers.page)
     #expect(try pagers.offset(.second, in: settled) == OpenedPagers.page)
     #expect(!settled.needsContinuousFrames)
+  }
+
+  /// AndroidX `apply` adopts a float override as the position and ends the easing: a host's write
+  /// by name lands, as a write by id does.
+  @Test func aWriteByNameEndsTheSettle() throws {
+    let pagers = try OpenedPagers(namingTheFirstPosition: NamedVariable.float)
+    let hostOffset = OpenedPagers.shortOfHalfAPage
+    try pagers.release(.first, at: OpenedPagers.pastHalfAPage)
+
+    #expect(pagers.session.setFloat(hostOffset, for: OpenedPagers.positionName))
+
+    #expect(
+      try pagers.offset(.first, atSecondsAfterRelease: OpenedPagers.afterTheLongestSettle)
+        == hostOffset)
+  }
+
+  /// Clearing a float position writes the document's value back through `setFloat` (Kotlin's
+  /// clear), which ends the settle there.
+  @Test func clearingAFloatPositionEndsTheSettle() throws {
+    let pagers = try OpenedPagers(namingTheFirstPosition: NamedVariable.float)
+    let recorded = try pagers.offset(.first, atSecondsAfterRelease: 0)
+    try pagers.release(.first, at: OpenedPagers.pastHalfAPage)
+
+    #expect(pagers.session.clearNamedValue(OpenedPagers.positionName))
+
+    #expect(
+      try pagers.offset(.first, atSecondsAfterRelease: OpenedPagers.afterTheLongestSettle)
+        == recorded)
+  }
+
+  /// AndroidX's `updateInteger` sets no float override, so `apply` keeps easing over an integer
+  /// write, and so does clearing an integer position, which Kotlin writes back with `setInteger`.
+  @Test func anIntegerWriteOrClearLeavesTheSettleRunning() throws {
+    let written = try OpenedPagers(namingTheFirstPosition: NamedVariable.int)
+    let cleared = try OpenedPagers(namingTheFirstPosition: NamedVariable.int)
+    let hostPage = 1
+    try written.release(.first, at: OpenedPagers.pastHalfAPage)
+    try cleared.release(.first, at: OpenedPagers.pastHalfAPage)
+
+    #expect(written.session.setInteger(hostPage, for: OpenedPagers.positionName))
+    #expect(cleared.session.clearNamedValue(OpenedPagers.positionName))
+
+    for pagers in [written, cleared] {
+      #expect(
+        try pagers.offset(.first, atSecondsAfterRelease: OpenedPagers.afterTheLongestSettle)
+          == OpenedPagers.page)
+    }
+  }
+
+  /// A value carried from a previous session restores the float view as an override, which ends
+  /// the settle as any float override does.
+  @Test func aCarriedValueEndsTheSettle() throws {
+    let pagers = try OpenedPagers(namingTheFirstPosition: NamedVariable.int)
+    let carriedOffset = OpenedPagers.shortOfHalfAPage
+    let carried = NativeSwiftNamedValue.integer(Int(carriedOffset), float: carriedOffset)
+    try pagers.release(.first, at: OpenedPagers.pastHalfAPage)
+
+    #expect(pagers.session.restoreNamedValue(carried, forDeclaredName: OpenedPagers.positionName))
+
+    #expect(
+      try pagers.offset(.first, atSecondsAfterRelease: OpenedPagers.afterTheLongestSettle)
+        == carriedOffset)
   }
 
   /// The player reads the stop modes RcCreation writes: one value per AndroidX `STOP_*`.
@@ -221,22 +294,27 @@ import Testing
 /// the core suite's fixture.
 private struct ReferenceSettleCurve: Decodable {
   let name: String
-  /// Pairs of seconds after the release and AndroidX's position then.
-  let samples: [[Float]]
+  let samples: [Sample]
 
-  /// The fixture's single-precision positions against this player's, a hundredth of a pixel.
-  static let tolerance: Float = 0.01
+  /// AndroidX's position `seconds` after the release.
+  struct Sample: Decodable {
+    let seconds: Float
+    let position: Float
+  }
+
+  /// The fixture's case for this release.
+  private static let caseName = "releaseAtRestForward"
 
   static func releaseAtRestForward() throws -> ReferenceSettleCurve {
     struct Reference: Decodable { let cases: [ReferenceSettleCurve] }
     let fixture = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
       .appendingPathComponent("../RcNativePlayerCoreTests/Fixtures/velocity-easing.reference.json")
     let reference = try JSONDecoder().decode(Reference.self, from: Data(contentsOf: fixture))
-    return try #require(reference.cases.first { $0.name == "releaseAtRestForward" })
+    return try #require(reference.cases.first { $0.name == caseName })
   }
 
   func position(atSeconds seconds: TimeInterval) throws -> Float {
-    try #require(samples.first { TimeInterval($0[0]) == seconds })[1]
+    try #require(samples.first { TimeInterval($0.seconds) == seconds }).position
   }
 }
 
@@ -266,14 +344,33 @@ private struct OpenedPagers {
   private let scrolls: [NativeSwiftNodeSnapshot]
 
   init(pageCount: Int? = Self.pageCount) throws {
+    try self.init(
+      session: NativeSwiftDocumentSession.open(data: Self.document(pageCount: pageCount).encodedData()))
+  }
+
+  /// The name a host writes the first pager's position by, when the document declares one.
+  static let positionName = "USER:pagerPosition"
+
+  /// The pagers with the first one's position also declared as the named variable
+  /// `positionName` of `variableType` (a `NamedVariable` type), which RcCreation never writes but
+  /// another writer may.
+  init(namingTheFirstPosition variableType: Int32) throws {
+    let positionID = try #require(try OpenedPagers().scrolls[Pager.first.rawValue].scrollPositionID)
+    var wire = try WireDocument.load(from: Self.document(pageCount: Self.pageCount).encode())
+    wire.operations.append(
+      .namedVariable(
+        NamedVariable(varId: Int32(positionID), varType: variableType, name: Self.positionName)))
+    try self.init(session: NativeSwiftDocumentSession.open(data: Data(wire.save())))
+  }
+
+  private static func document(pageCount: Int?) -> RemoteDocument {
     // The pages' own sizes do not matter: the host's measurement of each scroll is handed in.
-    let document = RemoteDocument(width: Double(Self.page), height: Double(Self.page)) {
+    RemoteDocument(width: Double(Self.page), height: Double(Self.page)) {
       RemoteVStack {
         RemoteScrollView(.horizontal, pageCount: pageCount) { Self.pages() }
         RemoteScrollView(.horizontal, pageCount: pageCount) { Self.pages() }
       }
     }
-    try self.init(session: NativeSwiftDocumentSession.open(data: document.encodedData()))
   }
 
   private static func pages() -> some RemoteView {

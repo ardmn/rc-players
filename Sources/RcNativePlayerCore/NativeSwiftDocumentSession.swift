@@ -1018,7 +1018,8 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
       // Both views, as the Kotlin clear writes the recorded value back through `setFloat` or
       // `setInteger`: a float write published the integer view (`storeFloat`), and an integer
       // write replaced the float view (`storeInteger`), so each goes back to the recorded one.
-      scrollSettles.end(of: id)
+      // Only the float write back ends a settle, as `storeFloat` and `storeInteger` do.
+      if variable.type == NativeSwiftNamedVariableType.float { scrollSettles.end(of: id) }
       floatOverrides[id] = nil
       floats[id] = recordedFloats[id]
       integers[id] = recordedIntegers[id]
@@ -1641,10 +1642,10 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   /// A float override is dropped and a document float at the id takes the integer, so the float
   /// view is the integer without marking the id written (`writtenNamedValues` reads overrides);
   /// with no document float the view is the integer's projection. Returns whether the id changed.
-  /// Any write, even of the value it holds, ends the variable's settle.
+  /// A settle keeps running and writes over it next frame: AndroidX's `updateInteger` sets no float
+  /// override, the only write `TouchExpression.apply` adopts.
   @discardableResult
   private func storeInteger(_ id: Int, _ value: Int) -> Bool {
-    scrollSettles.end(of: id)
     guard integers[id] != value else { return false }
     integers[id] = value
     floatOverrides.removeValue(forKey: id)

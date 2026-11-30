@@ -74,7 +74,8 @@ struct NativeSwiftScrollTouchExpression: Sendable, Equatable {
     let notchMaximum =
       stopSpec.count > Self.notchMaximumIndex
       ? stopSpec[Self.notchMaximumIndex] : range.maximumAtRelease
-    // A slope or a stop that is not a finite number is refused, where AndroidX eases to a NaN.
+    // A slope or a stop that is not a finite number is refused, where AndroidX eases to a NaN;
+    // `evaluate` reports a non-finite position as an error, hence `try?`.
     guard let slope = try? releaseSlope(for: sample, values: values), slope.isFinite,
       let notchCount = stopSpec.first,
       let destination = NativeSwiftEvenNotches.stopPosition(
@@ -154,6 +155,8 @@ struct NativeSwiftScrollTouchExpression: Sendable, Equatable {
 /// own `mEasingToStop`.
 struct NativeSwiftScrollSettles: Sendable {
   private var settlesByPositionID: [Int: NativeSwiftScrollSettle] = [:]
+  /// The last `advance`'s positions, kept so each frame refills the same storage.
+  private var advancedPositions: [Int: Float] = [:]
 
   var isSettling: Bool { !settlesByPositionID.isEmpty }
 
@@ -175,15 +178,23 @@ struct NativeSwiftScrollSettles: Sendable {
       at: time, resolveRangeBound: resolveRangeBound)
   }
 
-  /// Each settling position at `time`, ending the settles that are over. O(settles), a handful.
+  /// Each settling position at `time`, ending the settles that are over. O(settles), a handful,
+  /// with no allocation per frame once the caller drops the previous frame's positions.
   mutating func advance(to time: TimeInterval, resolveRangeBound: (UInt32) -> Float?)
     -> [Int: Float]
   {
-    let positions = settlesByPositionID.mapValues {
-      $0.position(at: time, resolveRangeBound: resolveRangeBound)
+    advancedPositions.removeAll(keepingCapacity: true)
+    var anySettleFinished = false
+    for (positionID, settle) in settlesByPositionID {
+      advancedPositions[positionID] = settle.position(
+        at: time, resolveRangeBound: resolveRangeBound)
+      anySettleFinished = anySettleFinished || settle.isFinished(at: time)
     }
-    settlesByPositionID = settlesByPositionID.filter { !$0.value.isFinished(at: time) }
-    return positions
+    // Only the frame a settle ends on rebuilds the table.
+    if anySettleFinished {
+      settlesByPositionID = settlesByPositionID.filter { !$0.value.isFinished(at: time) }
+    }
+    return advancedPositions
   }
 }
 

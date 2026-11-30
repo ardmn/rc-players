@@ -45,7 +45,7 @@
         observedAfter: Self.partwayThroughTheSettle)
 
       let expected = try androidX.pixels(atSeconds: Self.partwayThroughTheSettle)
-      #expect(abs(midway.offset - points(expected)) <= AndroidXRelease.tolerance)
+      #expect(midway.offset == points(expected))
       #expect(midway.offset > points(androidX.releasePosition))
     }
 
@@ -68,8 +68,8 @@
       #expect(settled == (try ScrollMetricsDocument.kotlinPagedReleases.releasedPastHalfAPage))
     }
 
-    /// A touch on the scroll partway through catches it where AndroidX's curve has it then, and a
-    /// drag that does not move holds it there.
+    /// A touch on the scroll partway through catches it where its `VelocityEasing` curve is then
+    /// (AndroidX holds the last painted frame), and a drag that does not move holds it there.
     @Test func aTouchOnTheScrollCatchesTheSettle() throws {
       let androidX = try AndroidXRelease.atRestForward()
       let touchAt = AppKitScrollProbe.releasedAt + Self.partwayThroughTheSettle
@@ -83,7 +83,7 @@
         observedAfter: Self.afterTheLongestSettle, later: touchTheScroll)
 
       let atTheTouch = try androidX.pixels(atSeconds: Self.partwayThroughTheSettle)
-      #expect(abs(caught.offset - points(atTheTouch)) <= AndroidXRelease.tolerance)
+      #expect(caught.offset == points(atTheTouch))
     }
   }
 
@@ -92,14 +92,19 @@
     let name: String
     /// Where the release let go, in pixels.
     let releasePosition: Float
-    /// Pairs of seconds after the release and AndroidX's position then, in pixels.
-    let samples: [[Float]]
+    let samples: [Sample]
 
-    /// Half a pixel at the fixtures' scale: the JVM's float arithmetic runs in another order.
-    static let tolerance: Float = 0.25
+    /// AndroidX's position `seconds` after the release.
+    struct Sample: Decodable {
+      let seconds: Float
+      let position: Float
+    }
+
+    /// The fixture's case for this release.
+    private static let caseName = "releaseAtRestForward"
 
     func pixels(atSeconds seconds: TimeInterval) throws -> Float {
-      try #require(samples.first { TimeInterval($0[0]) == seconds })[1]
+      try #require(samples.first { TimeInterval($0.seconds) == seconds }).position
     }
 
     static func atRestForward() throws -> AndroidXRelease {
@@ -109,7 +114,7 @@
         .appendingPathComponent(
           "../RcNativePlayerCoreTests/Fixtures/velocity-easing.reference.json")
       let reference = try JSONDecoder().decode(Reference.self, from: Data(contentsOf: fixture))
-      return try #require(reference.cases.first { $0.name == "releaseAtRestForward" })
+      return try #require(reference.cases.first { $0.name == caseName })
     }
   }
 #endif
