@@ -2600,7 +2600,8 @@ enum NativeSwiftDocumentDecoder {
         // `size` is no longer checked here: it may be a reference, and `resolvedFloat` applies the
         // same `> 0` rule once there is a number to apply it to.
         guard (0...3).contains(style),
-          let alignment = NativeSwiftTextAlignment(rawValue: alignmentAndFlags & 0xffff),
+          let alignment = NativeSwiftTextAlignment(
+            rawValue: NativeSwiftTextAlignment.alignmentValue(alignmentAndFlags)),
           maximumLines > 0
         else { throw input.malformed("Invalid text layout values") }
         let colorID = usesColorID ? Int(Int32(bitPattern: color)) : nil

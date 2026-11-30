@@ -1329,7 +1329,10 @@ public object RcNativeSnapshotBridge {
         val fontStyle = intProperty(RcTextStylePropertyIds.P_FONT_STYLE, 0)
         val fontFamilyId = intProperty(RcTextStylePropertyIds.P_FONT_FAMILY, -1)
         val familyName = state.text(fontFamilyId)
-        val alignment = intProperty(RcTextStylePropertyIds.P_TEXT_ALIGN, RcTextLayout.ALIGN_LEFT)
+        val alignment =
+          RcTextLayout.alignmentOf(
+            intProperty(RcTextStylePropertyIds.P_TEXT_ALIGN, RcTextLayout.ALIGN_LEFT),
+          )
         val overflow = intProperty(RcTextStylePropertyIds.P_OVERFLOW, RcTextLayout.OVERFLOW_CLIP)
         val maxLines = intProperty(RcTextStylePropertyIds.P_MAX_LINES, Int.MAX_VALUE)
         val letterSpacing = floatProperty(RcTextStylePropertyIds.P_LETTER_SPACING, 0f)

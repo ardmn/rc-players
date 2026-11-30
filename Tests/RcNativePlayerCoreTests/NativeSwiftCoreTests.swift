@@ -3999,10 +3999,11 @@ final class Writer {
 
   /// A `TextLayout` whose size is any word: a literal, or a NaN-boxed reference.
   func textLayout(
-    id: Int, textID: Int, color: UInt32, sizeWord: Int, familyID: Int = -1
+    id: Int, textID: Int, color: UInt32, sizeWord: Int, familyID: Int = -1,
+    alignmentAndFlags: Int = NativeSwiftTextAlignment.left.rawValue
   ) {
     u8(208).int(id).int(0).int(textID).int(Int(Int32(bitPattern: color)))
-      .int(sizeWord).int(0).float(400).int(familyID).int(1).int(1).int(1)
+      .int(sizeWord).int(0).float(400).int(familyID).int(alignmentAndFlags).int(1).int(1)
     u8(214)
   }
 }
