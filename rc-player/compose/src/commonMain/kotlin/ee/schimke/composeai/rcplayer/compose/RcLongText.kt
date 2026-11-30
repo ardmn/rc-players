@@ -20,15 +20,24 @@ import androidx.compose.ui.layout.FirstBaseline
 import androidx.compose.ui.layout.IntrinsicMeasurable
 import androidx.compose.ui.layout.IntrinsicMeasureScope
 import androidx.compose.ui.layout.LastBaseline
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.Measurable
+import androidx.compose.ui.layout.MeasurePolicy
 import androidx.compose.ui.layout.MeasureResult
 import androidx.compose.ui.layout.MeasureScope
 import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.node.LayoutModifierNode
 import androidx.compose.ui.node.ModifierNodeElement
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.SemanticsPropertyReceiver
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.clearTextSubstitution
+import androidx.compose.ui.semantics.getTextLayoutResult
+import androidx.compose.ui.semantics.isShowingTextSubstitution
+import androidx.compose.ui.semantics.setTextSubstitution
+import androidx.compose.ui.semantics.showTextSubstitution
 import androidx.compose.ui.semantics.text
+import androidx.compose.ui.semantics.textSubstitution
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.MultiParagraphIntrinsics
 import androidx.compose.ui.text.TextLayoutResult
@@ -74,27 +83,83 @@ internal fun RcBasicText(
   longTextLength: Int = RC_LONG_TEXT_LENGTH,
   chunkLength: Int = RC_TEXT_CHUNK_LENGTH,
 ) {
+  val semantics = remember(text) { RcTextSemantics(text) }
+  val shownText = semantics.displayedText
   val mayCut =
     rcTextBreaksLinesGreedily &&
       cuttable &&
-      text.length > longTextLength &&
+      shownText.length > longTextLength &&
       (autoSize == null || autoSizeMinFontSize.isSpecified)
   val onWholeTextLayout: (TextLayoutResult) -> Unit =
-    remember(onTextLayout) {
-      { onTextLayout(listOf(RcShownTextLayout(layout = it, shownLines = 0 until it.lineCount))) }
+    remember(onTextLayout, semantics) {
+      { layout ->
+        semantics.wholeTextLayout = layout
+        onTextLayout(
+          listOf(RcShownTextLayout(layout = layout, shownLines = 0 until layout.lineCount)),
+        )
+      }
     }
-  if (!mayCut) {
-    BasicText(
-      text = text,
-      modifier = modifier,
-      style = style,
-      onTextLayout = onWholeTextLayout,
-      overflow = overflow,
-      maxLines = maxLines,
-      autoSize = autoSize,
-    )
-    return
+  // One node holds the modifier and the text's semantics on both sides of the long-text length,
+  // so its marquee, focus and press state survive, and a screen reader stops on it once.
+  Layout(
+    content = {
+      if (mayCut) {
+        RcCutText(
+          text = shownText,
+          onTextLayout = onTextLayout,
+          onWholeTextLayout = onWholeTextLayout,
+          style = style,
+          overflow = overflow,
+          maxLines = maxLines,
+          textMeasurer = textMeasurer,
+          autoSize = autoSize,
+          autoSizeMinFontSize = autoSizeMinFontSize,
+          chunkLength = chunkLength,
+        )
+      } else {
+        BasicText(
+          text = shownText,
+          modifier = Modifier.clearAndSetSemantics {},
+          style = style,
+          onTextLayout = onWholeTextLayout,
+          overflow = overflow,
+          maxLines = maxLines,
+          autoSize = autoSize,
+        )
+      }
+    },
+    modifier = modifier.clearAndSetSemantics { with(semantics) { describe() } },
+    measurePolicy = RcTextHostMeasurePolicy,
+  )
+}
+
+/** Measures and places the text a [RcBasicText] shows as its own size and baselines. */
+private val RcTextHostMeasurePolicy = MeasurePolicy { measurables, constraints ->
+  val placeable = measurables.single().measure(constraints)
+  layout(
+    width = placeable.width,
+    height = placeable.height,
+    alignmentLines =
+      mapOf(FirstBaseline to placeable[FirstBaseline], LastBaseline to placeable[LastBaseline]),
+  ) {
+    placeable.place(x = 0, y = 0)
   }
+}
+
+/** [RcBasicText]'s text past its long-text length: a prefix, or runs of every line. */
+@Composable
+private fun RcCutText(
+  text: String,
+  onTextLayout: (List<RcShownTextLayout>) -> Unit,
+  onWholeTextLayout: (TextLayoutResult) -> Unit,
+  style: TextStyle,
+  overflow: TextOverflow,
+  maxLines: Int,
+  textMeasurer: TextMeasurer,
+  autoSize: TextAutoSize?,
+  autoSizeMinFontSize: TextUnit,
+  chunkLength: Int,
+) {
   val measureStyle = if (autoSize != null) style.copy(fontSize = autoSizeMinFontSize) else style
   val prefixes =
     remember(text, measureStyle, maxLines, overflow, textMeasurer) {
@@ -120,8 +185,7 @@ internal fun RcBasicText(
       RcShownTextContent { shown ->
         BasicText(
           text = shown,
-          // The outermost value of a key wins on a node: the whole text, not the prefix.
-          modifier = Modifier.semantics { this.text = AnnotatedString(text) },
+          modifier = Modifier.clearAndSetSemantics {},
           style = style,
           onTextLayout = onWholeTextLayout,
           overflow = overflow,
@@ -138,7 +202,6 @@ internal fun RcBasicText(
               val placeable = measurable.measure(constraints)
               layout(placeable.width, chunks.height, chunks.baselines()) { placeable.place(0, 0) }
             }
-            .semantics { this.text = AnnotatedString(text) }
             // Its own layer: a sibling's redraw replays the runs instead of drawing each again.
             .graphicsLayer()
             .drawBehind { chunks.draw(this) },
@@ -146,14 +209,12 @@ internal fun RcBasicText(
       }
     }
   SubcomposeLayout(
-    modifier.then(
-      RcWholeTextIntrinsicsElement(
-        text = text,
-        style = style,
-        overflow = overflow,
-        maxLines = maxLines,
-        textMeasurer = textMeasurer,
-      ),
+    RcWholeTextIntrinsicsElement(
+      text = text,
+      style = style,
+      overflow = overflow,
+      maxLines = maxLines,
+      textMeasurer = textMeasurer,
     ),
   ) { constraints ->
     val showsEveryLine =
@@ -190,6 +251,51 @@ internal fun RcBasicText(
       ) {
         placeable.place(0, 0)
       }
+    }
+  }
+}
+
+/**
+ * The semantics [BasicText] gives a text, for the node that holds [RcBasicText]'s modifier: the
+ * whole text, its layout, and a translation shown in its place.
+ */
+private class RcTextSemantics(private val text: String) {
+  /** A translation set by the platform, null for none. */
+  private var substitution by mutableStateOf<String?>(null)
+  private var showsSubstitution by mutableStateOf(false)
+
+  /** The last layout of a whole text drawn, the substitution's when it shows. */
+  var wholeTextLayout: TextLayoutResult? = null
+
+  /** The text drawn: [substitution] while it shows, else [text]. */
+  val displayedText: String
+    get() = substitution?.takeIf { showsSubstitution } ?: text
+
+  fun SemanticsPropertyReceiver.describe() {
+    this.text = AnnotatedString(this@RcTextSemantics.text)
+    substitution?.let {
+      textSubstitution = AnnotatedString(it)
+      isShowingTextSubstitution = showsSubstitution
+    }
+    setTextSubstitution { translated ->
+      substitution = translated.text
+      true
+    }
+    showTextSubstitution { shows ->
+      val canShow = substitution != null
+      if (canShow) showsSubstitution = shows
+      canShow
+    }
+    clearTextSubstitution {
+      substitution = null
+      showsSubstitution = false
+      true
+    }
+    // A cut text has no layout of all its chars to give.
+    getTextLayoutResult { layouts ->
+      val whole = wholeTextLayout?.takeIf { it.layoutInput.text.text == displayedText }
+      whole?.let(layouts::add)
+      whole != null
     }
   }
 }
