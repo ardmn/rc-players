@@ -40,7 +40,7 @@
 
     @Test func aCaptureAfterAClickAtAnotherSizeShowsTheCaptureSize() throws {
       let captureSize = CGSize(width: 200, height: 150)
-      let click = try Self.click(atX: Self.clickX, viewport: sizeAnimationDocumentSize)
+      let click = try NativeMacInputStep.click(at: Self.clickX, viewport: sizeAnimationDocumentSize)
 
       let frame = try NativeAppKitWindowController.renderFrame(
         data: NativeTestDocuments.fillingBox(), viewport: captureSize, steps: [click])
@@ -51,10 +51,10 @@
     }
 
     @Test func aCaptureShowsTheSizeAClickSetWithoutAnimating() throws {
-      let click = try Self.click(atX: Self.clickX, viewport: sizeAnimationDocumentSize)
+      let click = try NativeMacInputStep.click(at: Self.clickX, viewport: sizeAnimationDocumentSize)
 
       let frame = try NativeAppKitWindowController.renderFrame(
-        data: Self.boxAsWideAsTheTouch(), steps: [click])
+        data: NativeSizeAnimationTestDocuments.boxAsWideAsTheTouch(), steps: [click])
 
       let tree = NativeSizeAnimationTree(frame.tree)
       #expect(try tree.bounds(of: NativeTestDocuments.boxID).width == Self.clickX)
@@ -63,7 +63,7 @@
     @Test func aWindowResizeLandsAtOnceOnTheAppKitViews() throws {
       let resized = CGSize(width: 200, height: 150)
       let session = try NativeSwiftDocumentSession.open(data: NativeTestDocuments.fillingBox())
-      let view = try NativeAppKitWindowController.makeView(session: session, wallClock: .capture)
+      let view = try Self.liveView(session)
       let window = Self.window(showing: view)
       defer { Self.close(window) }
       // Laid out on a frame before the resize's: a first layout shows at once anyway.
@@ -83,7 +83,7 @@
     /// its bounds at once, and a hidden one keeps the frame it had.
     @Test func aBoxShownAndHiddenAgainKeepsItsFrameWithoutAnimating() throws {
       let session = try NativeSwiftDocumentSession.open(data: NativeTestDocuments.shownBox())
-      let view = try NativeAppKitWindowController.makeView(session: session, wallClock: .capture)
+      let view = try Self.liveView(session)
       let window = Self.window(showing: view)
       defer { Self.close(window) }
 
@@ -114,34 +114,15 @@
       return try NativeSizeAnimationTree(view.layoutTree()).bounds(of: NativeTestDocuments.boxID)
     }
 
-    /// The height of `boxAsWideAsTheTouch()`'s box: any height that shows it.
-    private static let touchedBoxHeight: Float = 10
     /// Where the tests click, inside the oracle documents' 100 x 100.
     private static let clickX: CGFloat = 60
 
-    /// A conformance click step at (`x`, `x`) with the host at `viewport`.
-    private static func click(atX x: CGFloat, viewport: CGSize) throws -> NativeMacInputStep {
-      let step: [String: Any] = [
-        "kind": "click", "x": x, "y": x, "width": viewport.width, "height": viewport.height,
-      ]
-      return try JSONDecoder().decode(
-        NativeMacInputStep.self, from: JSONSerialization.data(withJSONObject: step))
-    }
-
-    /// A 100 x 100 document whose box (`NativeTestDocuments.boxID`) is as wide as the last
-    /// touch's x and 10 tall.
-    private static func boxAsWideAsTheTouch() -> Data {
-      typealias Op = NativeSwiftWireOpcode
-      let touchX = Float(
-        bitPattern: NativeSwiftFloatExpression.referenceWord(
-          UInt32(NativeSwiftSystemVariables.touchX)))
-      let wire = NativeTestWire()
-      wire.header(
-        width: Int(sizeAnimationDocumentSize.width), height: Int(sizeAnimationDocumentSize.height))
-      wire.u8(Op.layoutRoot).int(1)
-      wire.box(id: NativeTestDocuments.boxID, size: touchX, height: touchedBoxHeight)
-      wire.u8(Op.containerEnd)
-      return wire.data
+    /// A live view over `session` with Reduce Motion off, whatever this machine's setting.
+    private static func liveView(_ session: NativeSwiftDocumentSession) throws
+      -> any NativeMacDocumentFrames
+    {
+      try NativeAppKitWindowController.makeView(
+        session: session, wallClock: .capture, reducesMotion: { false })
     }
 
     /// What one AppKit run showed: each oracle component's bounds on each frame, and whether the
@@ -158,7 +139,7 @@
       _ oracle: NativeSizeAnimationOracle, layoutPassesPerFrame: Int = 1
     ) throws -> AppKitRun {
       let session = try NativeSwiftDocumentSession.open(data: oracle.documentData())
-      let view = try NativeAppKitWindowController.makeView(session: session, wallClock: .capture)
+      let view = try Self.liveView(session)
       let window = Self.window(showing: view)
       defer { Self.close(window) }
       var run = AppKitRun()
@@ -201,6 +182,19 @@
     private static func close(_ window: NSWindow) {
       window.contentView = nil
       window.close()
+    }
+  }
+
+  extension NativeMacInputStep {
+    /// A conformance click step at (`coordinate`, `coordinate`) with the host at `viewport`, in
+    /// the corpus's JSON form, which is the only way the lane builds a step.
+    static func click(at coordinate: CGFloat, viewport: CGSize) throws -> NativeMacInputStep {
+      let step: [String: Any] = [
+        "kind": "click", "x": coordinate, "y": coordinate, "width": viewport.width,
+        "height": viewport.height,
+      ]
+      return try JSONDecoder().decode(
+        NativeMacInputStep.self, from: JSONSerialization.data(withJSONObject: step))
     }
   }
 

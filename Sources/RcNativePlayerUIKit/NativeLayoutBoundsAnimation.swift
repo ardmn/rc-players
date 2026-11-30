@@ -19,6 +19,13 @@ final class NativeLayoutAnimations {
   /// The host size and density the root was last laid out in.
   private var hostLayout: (rootSize: CGSize, densityScale: CGFloat)?
 
+  /// Reads Reduce Motion: the system setting unless a test supplies another.
+  private let reducesMotion: @MainActor () -> Bool
+
+  init(reducesMotion: @escaping @MainActor () -> Bool = NativeLayoutAnimations.systemReducesMotion) {
+    self.reducesMotion = reducesMotion
+  }
+
   /// Told whether a later frame is needed, each time that changes.
   var onFrameDemandChange: @MainActor (Bool) -> Void = { _ in }
 
@@ -42,12 +49,17 @@ final class NativeLayoutAnimations {
     beginFrame(at: timeSeconds)
   }
 
-  /// Turns animations off while the system's Reduce Motion is on.
+  /// Turns animations off while Reduce Motion is on.
   func followReduceMotion() {
+    animationsEnabled = !reducesMotion()
+  }
+
+  /// Whether the system's Reduce Motion is on.
+  static func systemReducesMotion() -> Bool {
     #if canImport(UIKit)
-      animationsEnabled = !UIAccessibility.isReduceMotionEnabled
+      UIAccessibility.isReduceMotionEnabled
     #elseif canImport(AppKit)
-      animationsEnabled = !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+      NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
     #endif
   }
 

@@ -492,18 +492,20 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
       }, onDiagnostics: onDiagnostics, onError: onError)
   }
 
-  /// A live document view over `session`, which the caller goes on writing to.
-  static func makeView(session: NativeSwiftDocumentSession, wallClock: NativeSwiftWallClock)
-    throws -> any NativeMacDocumentFrames
-  {
+  /// A live document view over `session`, which the caller goes on writing to; `reducesMotion`
+  /// reads Reduce Motion for its size animations.
+  static func makeView(
+    session: NativeSwiftDocumentSession, wallClock: NativeSwiftWallClock,
+    reducesMotion: @escaping @MainActor () -> Bool = NativeLayoutAnimations.systemReducesMotion
+  ) throws -> any NativeMacDocumentFrames {
     let snapshot = try session.snapshot(timeSeconds: 0, wallClock: wallClock)
     return try NativeMacDocumentView(
       snapshot: snapshot, resolvedAt: 0, wallClock: wallClock, session: session,
       compatibility: .compatible,
       report: NativeMacPolicy.evaluate(snapshot, compatibility: .compatible),
       fonts: NativeMacFontRegistry.register(snapshot: snapshot, downloadedFonts: [:]),
-      layoutAnimations: NativeLayoutAnimations(), onEvent: { _ in }, onDiagnostics: { _ in },
-      onError: { _ in })
+      layoutAnimations: NativeLayoutAnimations(reducesMotion: reducesMotion), onEvent: { _ in },
+      onDiagnostics: { _ in }, onError: { _ in })
   }
 
   /// One captured frame and the tree it was laid out as.
@@ -2206,10 +2208,9 @@ private final class NativeMacDocumentView: NSView, NativeMacDocumentFrames {
   /// A display-link frame samples at its future `targetTimestamp`; a later sample at an earlier
   /// `now` must neither move time backwards nor rewind the anchor, or the gap is counted twice.
   /// `NativeAnimationTimeline.sample` keeps `max(now, lastActiveTime)` as the anchor. While paused,
-  /// time advances only under Reduce Motion — and sampling must not quietly resume it.
+  /// time does not advance — and sampling must not quietly resume it.
   private func sampleTime(at now: TimeInterval) -> TimeInterval {
-    timeline.sampleHostFrame(
-      at: now, reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
+    timeline.isRunning ? timeline.sample(at: now) : timeline.elapsed
   }
 
   private func pauseTimeline() {
@@ -2239,6 +2240,8 @@ private final class NativeMacDocumentView: NSView, NativeMacDocumentFrames {
   @objc private func accessibilityDisplayOptionsDidChange() {
     layoutAnimations?.followReduceMotion()
     if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+      // The paused clock cannot finish a running size animation: it lands on the next frame.
+      layoutAnimations?.hostChangedLayout()
       pauseTimeline()
     } else if NSApplication.shared.isActive, window != nil {
       resumeTimeline()
