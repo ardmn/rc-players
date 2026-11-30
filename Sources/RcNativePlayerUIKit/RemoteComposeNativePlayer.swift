@@ -1973,10 +1973,8 @@
       return max(frameSeconds, animationTimeline.sample(at: clock.now()))
     }
 
-    /// Shows every running size animation at its end from the next layout pass on: the clock that
-    /// would finish it stopped (Reduce Motion, the background, leaving the window), while
-    /// AndroidX's system clock would have finished it (RemoteComposeView.java:1351,
-    /// RemoteComposePlayer.kt:232).
+    /// Shows every running size animation at its end from the next layout pass on, as AndroidX's
+    /// system clock (RemoteComposeView.java:1351) would have finished it once ours stopped.
     private func landLayoutAnimations() {
       guard case .presenting(let presentation) = state else { return }
 
