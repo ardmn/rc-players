@@ -3,28 +3,40 @@ import Testing
 
 @_spi(Conformance) @testable import RcNativePlayerCore
 
-/// How the core decodes op 57, `DrawTextOnCircle`: five NaN-boxable geometry words, then the
-/// alignment and placement as single ordinal bytes. Reading either byte any wider would
-/// desynchronise every operation after it.
+/// Op 57 decodes as AndroidX `DrawTextOnCircle.apply` writes it (Apache 2.0, revision 66ea9cc4):
+/// https://github.com/androidx/androidx/blob/66ea9cc404a424fed77dbc050d7e6d3143ec8a6f/compose/remote/remote-core/src/main/java/androidx/compose/remote/core/operations/DrawTextOnCircle.java
 @Suite struct NativeSwiftTextOnCircleDecodeTests {
   private typealias Alignment = NativeSwiftTextOnCircleAlignment
   private typealias Placement = NativeSwiftTextOnCirclePlacement
   private typealias ValueIndex = NativeSwiftTextOnCircle.ValueIndex
 
+  /// A geometry field's word: a float literal, or a NaN-boxed reference written with `reference`.
+  struct GeometryWord: ExpressibleByFloatLiteral, ExpressibleByIntegerLiteral {
+    let bits: Int
+
+    init(floatLiteral literalValue: Float) { bits = Writer.literal(literalValue) }
+    init(integerLiteral literalValue: Int) { bits = Writer.literal(Float(literalValue)) }
+    private init(bits: Int) { self.bits = bits }
+
+    static func reference(_ referenceWord: Int) -> Self { Self(bits: referenceWord) }
+  }
+
   /// One `DrawTextOnCircle` as AndroidX `DrawTextOnCircle.apply` writes it: the text id, five
   /// geometry words, then the alignment and placement bytes.
   struct WireTextOnCircle {
     let textID: Int
-    let centerX: Int
-    let centerY: Int
-    let radius: Int
-    let startAngle: Int
-    let warpRadiusOffset: Int
+    let centerX: GeometryWord
+    let centerY: GeometryWord
+    let radius: GeometryWord
+    let startAngle: GeometryWord
+    let warpRadiusOffset: GeometryWord
     let alignment: Int
     let placement: Int
 
     /// The geometry words in wire order.
-    var geometryWords: [Int] { [centerX, centerY, radius, startAngle, warpRadiusOffset] }
+    var geometryWords: [Int] {
+      [centerX, centerY, radius, startAngle, warpRadiusOffset].map(\.bits)
+    }
 
     /// A document holding only this operation, after a header.
     var document: Data {
@@ -61,29 +73,25 @@ import Testing
   private static func expectDecodedAsWritten(
     _ wire: WireTextOnCircle, _ command: ParsedDrawCommand, _ span: NativeSwiftOperationSpan
   ) {
+    let writtenGeometry = wire.geometryWords.map { UInt32(truncatingIfNeeded: $0) }
     #expect(command.textID == wire.textID)
-    #expect(
-      command.words.prefix(ValueIndex.geometryCount)
-        == wire.geometryWords.map { UInt32(truncatingIfNeeded: $0) }[...])
+    #expect(Array(command.words.prefix(ValueIndex.geometryCount)) == writtenGeometry)
     #expect(command.words[ValueIndex.alignment] == Float(wire.alignment).bitPattern)
     #expect(command.words[ValueIndex.placement] == Float(wire.placement).bitPattern)
     #expect(span.endOffset - span.offset == textOnCircleWireBytes)
   }
 
-  // Ported from rc-players `RcDocumentCodecTest.drawTextOnCircleRoundTripsIncludingItsNanEncodedGeometry`
-  // (rc-player/protocol/src/commonTest/kotlin/ee/schimke/composeai/rcplayer/protocol/RcDocumentCodecTest.kt):
-  // the same field values, read by the Swift decoder rather than round-tripped by the Kotlin codec.
-
   /// The Kotlin codec's reference form: a quiet NaN whose low bits are the float id.
   private static let kotlinCodecReferencePrefix: UInt32 = 0x7fc0_0000
   /// The source's start angle, `RcFloatWord(0x7fc0002a)`: a reference to float id 42.
   private static let codecStartAngleID = 42
+  /// Ported: the fields of `drawTextOnCircleRoundTripsIncludingItsNanEncodedGeometry` in
+  /// rc-player/protocol/src/commonTest/kotlin/ee/schimke/composeai/rcplayer/protocol/RcDocumentCodecTest.kt
   private static let kotlinCodecCase = WireTextOnCircle(
-    textID: 7, centerX: Writer.literal(120), centerY: Writer.literal(120),
-    radius: Writer.literal(96),
-    startAngle: Int(Int32(bitPattern: kotlinCodecReferencePrefix | UInt32(codecStartAngleID))),
-    warpRadiusOffset: Writer.literal(-4), alignment: Alignment.center,
-    placement: Placement.inside)
+    textID: 7, centerX: 120, centerY: 120, radius: 96,
+    startAngle: .reference(
+      Int(Int32(bitPattern: kotlinCodecReferencePrefix | UInt32(codecStartAngleID)))),
+    warpRadiusOffset: -4, alignment: Alignment.center, placement: Placement.inside)
 
   @Test func aStartAngleVariableAndTheTwoOrdinalBytesDecodeAsTheKotlinCodecWritesThem() throws {
     let (command, span) = try Self.decodeSingleOperation(Self.kotlinCodecCase)
@@ -94,19 +102,13 @@ import Testing
         == Self.codecStartAngleID)
   }
 
-  // Ported from rc-players `AndroidxWireCompatibilityTest.androidXTextOnCircleWireRoundTripsExactly`
-  // (rc-player/compat-tests/src/test/kotlin/ee/schimke/composeai/rcplayer/compat/AndroidxWireCompatibilityTest.kt):
-  // the fields AndroidX `DrawTextOnCircle.apply` writes there, in its layout, decoded by the Swift
-  // core. Writer (Apache 2.0), revision 66ea9cc4:
-  // https://github.com/androidx/androidx/blob/66ea9cc404a424fed77dbc050d7e6d3143ec8a6f/compose/remote/remote-core/src/main/java/androidx/compose/remote/core/operations/DrawTextOnCircle.java
-
   /// The source's radius, `Utils.asNan(9)`: a reference to float id 9 in AndroidX's form.
   private static let androidXRadiusID = 9
+  /// Ported: the operation AndroidX writes in `androidXTextOnCircleWireRoundTripsExactly` in
+  /// rc-player/compat-tests/src/test/kotlin/ee/schimke/composeai/rcplayer/compat/AndroidxWireCompatibilityTest.kt
   private static let androidXCase = WireTextOnCircle(
-    textID: 7, centerX: Writer.literal(50), centerY: Writer.literal(60),
-    radius: Writer.nanReference(androidXRadiusID), startAngle: Writer.literal(-30),
-    warpRadiusOffset: Writer.literal(2), alignment: Alignment.center,
-    placement: Placement.inside)
+    textID: 7, centerX: 50, centerY: 60, radius: .reference(Writer.nanReference(androidXRadiusID)),
+    startAngle: -30, warpRadiusOffset: 2, alignment: Alignment.center, placement: Placement.inside)
 
   @Test func theOperationAndroidXWritesDecodesFieldForField() throws {
     let (command, span) = try Self.decodeSingleOperation(Self.androidXCase)

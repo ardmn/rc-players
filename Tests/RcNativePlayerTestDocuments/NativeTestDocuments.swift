@@ -221,11 +221,9 @@ public enum NativeTestDocuments {
 
   /// The documents of the Kotlin player's `RcTextOnCircleRenderTest`, byte for byte.
   ///
-  /// A ``textOnCircleSize`` square canvas drawing `scene`; its string is `text` at `textSize` pt,
-  /// drawn `drawCount` times for `.label` in `labelColor`. `definitions` are float constants written
-  /// first; `names` makes some of them floats a host can write. `canvasSizeIDs` binds the canvas's
-  /// width and height to float ids, and `expressions` are float expressions over them, written in
-  /// the canvas's operations as AndroidX's `RemoteCanvas` writes them.
+  /// A ``textOnCircleSize`` canvas drawing `scene`: `text` at `textSize` pt, `drawCount` times in
+  /// `labelColor` for `.label`. `definitions`/`names` are float constants and host-writable names;
+  /// `canvasSizeIDs` binds the canvas size, and `expressions` read it, as AndroidX writes them.
   public static func textOnCircle(
     _ scene: TextOnCircleScene = .label,
     text: String = textOnCircleText,
