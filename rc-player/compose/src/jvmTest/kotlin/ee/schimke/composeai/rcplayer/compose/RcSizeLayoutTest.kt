@@ -54,8 +54,9 @@ abstract class RcSizeLayoutTest {
   ) {
     var actualConstraints: Constraints? = null
     show {
-      Layout({ BoxWithConstraints(modifier) { actualConstraints = constraints } }) { measurables, _
-        ->
+      Layout(content = { BoxWithConstraints(modifier) { actualConstraints = constraints } }) {
+        measurables,
+        _ ->
         measurables[0].measure(incomingConstraints)
         layout(width = 0, height = 0) {}
       }

@@ -56,11 +56,13 @@ class RcSizeModifierIntrinsicsTest : RcSizeLayoutTest() {
   @Test
   fun testMinWidthModifier_hasCorrectIntrinsicMeasurements() =
     with(density) {
-      testIntrinsics({
-        Container(Modifier.rcWidthIn(min = 10.toDp())) {
-          Container(Modifier.aspectRatio(ratio = 1f))
-        }
-      }) { minIntrinsicWidth, minIntrinsicHeight, maxIntrinsicWidth, maxIntrinsicHeight ->
+      testIntrinsics(
+        layout = {
+          Container(Modifier.rcWidthIn(min = 10.toDp())) {
+            Container(Modifier.aspectRatio(ratio = 1f))
+          }
+        },
+      ) { minIntrinsicWidth, minIntrinsicHeight, maxIntrinsicWidth, maxIntrinsicHeight ->
         // Min width.
         assertEquals(expected = 10, actual = minIntrinsicWidth(0))
         assertEquals(expected = 10, actual = minIntrinsicWidth(5))
@@ -88,11 +90,13 @@ class RcSizeModifierIntrinsicsTest : RcSizeLayoutTest() {
   @Test
   fun testMaxWidthModifier_hasCorrectIntrinsicMeasurements() =
     with(density) {
-      testIntrinsics({
-        Container(Modifier.rcWidthIn(max = 20.toDp())) {
-          Container(Modifier.aspectRatio(ratio = 1f))
-        }
-      }) { minIntrinsicWidth, minIntrinsicHeight, maxIntrinsicWidth, maxIntrinsicHeight ->
+      testIntrinsics(
+        layout = {
+          Container(Modifier.rcWidthIn(max = 20.toDp())) {
+            Container(Modifier.aspectRatio(ratio = 1f))
+          }
+        },
+      ) { minIntrinsicWidth, minIntrinsicHeight, maxIntrinsicWidth, maxIntrinsicHeight ->
         // Min width.
         assertEquals(expected = 0, actual = minIntrinsicWidth(0))
         assertEquals(expected = 15, actual = minIntrinsicWidth(15))
@@ -120,11 +124,13 @@ class RcSizeModifierIntrinsicsTest : RcSizeLayoutTest() {
   @Test
   fun testMinHeightModifier_hasCorrectIntrinsicMeasurements() =
     with(density) {
-      testIntrinsics({
-        Container(Modifier.rcHeightIn(min = 30.toDp())) {
-          Container(Modifier.aspectRatio(ratio = 1f))
-        }
-      }) { minIntrinsicWidth, minIntrinsicHeight, maxIntrinsicWidth, maxIntrinsicHeight ->
+      testIntrinsics(
+        layout = {
+          Container(Modifier.rcHeightIn(min = 30.toDp())) {
+            Container(Modifier.aspectRatio(ratio = 1f))
+          }
+        },
+      ) { minIntrinsicWidth, minIntrinsicHeight, maxIntrinsicWidth, maxIntrinsicHeight ->
         // Min width.
         assertEquals(expected = 0, actual = minIntrinsicWidth(0))
         assertEquals(expected = 15, actual = minIntrinsicWidth(15))
@@ -152,11 +158,13 @@ class RcSizeModifierIntrinsicsTest : RcSizeLayoutTest() {
   @Test
   fun testMaxHeightModifier_hasCorrectIntrinsicMeasurements() =
     with(density) {
-      testIntrinsics({
-        Container(Modifier.rcHeightIn(max = 40.toDp())) {
-          Container(Modifier.aspectRatio(ratio = 1f))
-        }
-      }) { minIntrinsicWidth, minIntrinsicHeight, maxIntrinsicWidth, maxIntrinsicHeight ->
+      testIntrinsics(
+        layout = {
+          Container(Modifier.rcHeightIn(max = 40.toDp())) {
+            Container(Modifier.aspectRatio(ratio = 1f))
+          }
+        },
+      ) { minIntrinsicWidth, minIntrinsicHeight, maxIntrinsicWidth, maxIntrinsicHeight ->
         // Min width.
         assertEquals(expected = 0, actual = minIntrinsicWidth(0))
         assertEquals(expected = 15, actual = minIntrinsicWidth(15))
@@ -184,9 +192,13 @@ class RcSizeModifierIntrinsicsTest : RcSizeLayoutTest() {
   @Test
   fun testWidthModifier_hasCorrectIntrinsicMeasurements() =
     with(density) {
-      testIntrinsics({
-        Container(Modifier.rcExactWidth(10.toDp())) { Container(Modifier.aspectRatio(ratio = 1f)) }
-      }) { minIntrinsicWidth, minIntrinsicHeight, maxIntrinsicWidth, maxIntrinsicHeight ->
+      testIntrinsics(
+        layout = {
+          Container(Modifier.rcExactWidth(10.toDp())) {
+            Container(Modifier.aspectRatio(ratio = 1f))
+          }
+        },
+      ) { minIntrinsicWidth, minIntrinsicHeight, maxIntrinsicWidth, maxIntrinsicHeight ->
         // Min width.
         assertEquals(expected = 10, actual = minIntrinsicWidth(0))
         assertEquals(expected = 10, actual = minIntrinsicWidth(10))
@@ -214,9 +226,13 @@ class RcSizeModifierIntrinsicsTest : RcSizeLayoutTest() {
   @Test
   fun testHeightModifier_hasCorrectIntrinsicMeasurements() =
     with(density) {
-      testIntrinsics({
-        Container(Modifier.rcExactHeight(10.toDp())) { Container(Modifier.aspectRatio(ratio = 1f)) }
-      }) { minIntrinsicWidth, minIntrinsicHeight, maxIntrinsicWidth, maxIntrinsicHeight ->
+      testIntrinsics(
+        layout = {
+          Container(Modifier.rcExactHeight(10.toDp())) {
+            Container(Modifier.aspectRatio(ratio = 1f))
+          }
+        },
+      ) { minIntrinsicWidth, minIntrinsicHeight, maxIntrinsicWidth, maxIntrinsicHeight ->
         // Min width.
         assertEquals(expected = 0, actual = minIntrinsicWidth(0))
         assertEquals(expected = 15, actual = minIntrinsicWidth(15))
@@ -244,18 +260,20 @@ class RcSizeModifierIntrinsicsTest : RcSizeLayoutTest() {
   @Test
   fun testWidthHeightModifiers_hasCorrectIntrinsicMeasurements() =
     with(density) {
-      testIntrinsics({
-        Container(
-          Modifier.rcSize(
-            minWidth = 10.toDp(),
-            maxWidth = 20.toDp(),
-            minHeight = 30.toDp(),
-            maxHeight = 40.toDp(),
-          ),
-        ) {
-          Container(Modifier.aspectRatio(ratio = 1f))
-        }
-      }) { minIntrinsicWidth, minIntrinsicHeight, maxIntrinsicWidth, maxIntrinsicHeight ->
+      testIntrinsics(
+        layout = {
+          Container(
+            Modifier.rcSize(
+              minWidth = 10.toDp(),
+              maxWidth = 20.toDp(),
+              minHeight = 30.toDp(),
+              maxHeight = 40.toDp(),
+            ),
+          ) {
+            Container(Modifier.aspectRatio(ratio = 1f))
+          }
+        },
+      ) { minIntrinsicWidth, minIntrinsicHeight, maxIntrinsicWidth, maxIntrinsicHeight ->
         // Min width.
         assertEquals(expected = 10, actual = minIntrinsicWidth(0))
         assertEquals(expected = 15, actual = minIntrinsicWidth(15))
@@ -283,11 +301,13 @@ class RcSizeModifierIntrinsicsTest : RcSizeLayoutTest() {
   @Test
   fun testMinSizeModifier_hasCorrectIntrinsicMeasurements() =
     with(density) {
-      testIntrinsics({
-        Container(Modifier.rcSize(minWidth = 20.toDp(), minHeight = 30.toDp())) {
-          Container(Modifier.aspectRatio(ratio = 1f))
-        }
-      }) { minIntrinsicWidth, minIntrinsicHeight, maxIntrinsicWidth, maxIntrinsicHeight ->
+      testIntrinsics(
+        layout = {
+          Container(Modifier.rcSize(minWidth = 20.toDp(), minHeight = 30.toDp())) {
+            Container(Modifier.aspectRatio(ratio = 1f))
+          }
+        },
+      ) { minIntrinsicWidth, minIntrinsicHeight, maxIntrinsicWidth, maxIntrinsicHeight ->
         // Min width.
         assertEquals(expected = 20, actual = minIntrinsicWidth(0))
         assertEquals(expected = 20, actual = minIntrinsicWidth(10))
@@ -315,11 +335,13 @@ class RcSizeModifierIntrinsicsTest : RcSizeLayoutTest() {
   @Test
   fun testMaxSizeModifier_hasCorrectIntrinsicMeasurements() =
     with(density) {
-      testIntrinsics({
-        Container(Modifier.rcSize(maxWidth = 40.toDp(), maxHeight = 50.toDp())) {
-          Container(Modifier.aspectRatio(ratio = 1f))
-        }
-      }) { minIntrinsicWidth, minIntrinsicHeight, maxIntrinsicWidth, maxIntrinsicHeight ->
+      testIntrinsics(
+        layout = {
+          Container(Modifier.rcSize(maxWidth = 40.toDp(), maxHeight = 50.toDp())) {
+            Container(Modifier.aspectRatio(ratio = 1f))
+          }
+        },
+      ) { minIntrinsicWidth, minIntrinsicHeight, maxIntrinsicWidth, maxIntrinsicHeight ->
         // Min width.
         assertEquals(expected = 0, actual = minIntrinsicWidth(0))
         assertEquals(expected = 15, actual = minIntrinsicWidth(15))
@@ -347,11 +369,13 @@ class RcSizeModifierIntrinsicsTest : RcSizeLayoutTest() {
   @Test
   fun testPreferredSizeModifier_hasCorrectIntrinsicMeasurements() =
     with(density) {
-      testIntrinsics({
-        Container(Modifier.rcSizeOf(width = 40.toDp(), height = 50.toDp())) {
-          Container(Modifier.aspectRatio(ratio = 1f))
-        }
-      }) { minIntrinsicWidth, minIntrinsicHeight, maxIntrinsicWidth, maxIntrinsicHeight ->
+      testIntrinsics(
+        layout = {
+          Container(Modifier.rcSizeOf(width = 40.toDp(), height = 50.toDp())) {
+            Container(Modifier.aspectRatio(ratio = 1f))
+          }
+        },
+      ) { minIntrinsicWidth, minIntrinsicHeight, maxIntrinsicWidth, maxIntrinsicHeight ->
         // Min width.
         assertEquals(expected = 40, actual = minIntrinsicWidth(0))
         assertEquals(expected = 40, actual = minIntrinsicWidth(35))
@@ -443,7 +467,10 @@ class RcSizeModifierIntrinsicsTest : RcSizeLayoutTest() {
   fun requiredWidthChangesMinIntrinsicHeight() {
     assertEquals(
       expected = IntSize(width = 10, height = 10),
-      actual = sizeInIntrinsicParent(Modifier.height(IntrinsicSize.Min)) { rcRequiredWidth(it) },
+      actual =
+        sizeInIntrinsicParent(intrinsicParent = Modifier.height(IntrinsicSize.Min)) {
+          rcRequiredWidth(it)
+        },
     )
   }
 
@@ -452,7 +479,10 @@ class RcSizeModifierIntrinsicsTest : RcSizeLayoutTest() {
   fun requiredWidthChangesMaxIntrinsicHeight() {
     assertEquals(
       expected = IntSize(width = 10, height = 10),
-      actual = sizeInIntrinsicParent(Modifier.height(IntrinsicSize.Max)) { rcRequiredWidth(it) },
+      actual =
+        sizeInIntrinsicParent(intrinsicParent = Modifier.height(IntrinsicSize.Max)) {
+          rcRequiredWidth(it)
+        },
     )
   }
 
@@ -461,7 +491,10 @@ class RcSizeModifierIntrinsicsTest : RcSizeLayoutTest() {
   fun requiredHeightChangesMinIntrinsicWidth() {
     assertEquals(
       expected = IntSize(width = 10, height = 10),
-      actual = sizeInIntrinsicParent(Modifier.width(IntrinsicSize.Min)) { rcRequiredHeight(it) },
+      actual =
+        sizeInIntrinsicParent(intrinsicParent = Modifier.width(IntrinsicSize.Min)) {
+          rcRequiredHeight(it)
+        },
     )
   }
 
@@ -470,7 +503,10 @@ class RcSizeModifierIntrinsicsTest : RcSizeLayoutTest() {
   fun requiredHeightChangesMaxIntrinsicWidth() {
     assertEquals(
       expected = IntSize(width = 10, height = 10),
-      actual = sizeInIntrinsicParent(Modifier.width(IntrinsicSize.Max)) { rcRequiredHeight(it) },
+      actual =
+        sizeInIntrinsicParent(intrinsicParent = Modifier.width(IntrinsicSize.Max)) {
+          rcRequiredHeight(it)
+        },
     )
   }
 
