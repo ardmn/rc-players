@@ -297,9 +297,9 @@ private constructor(
   private val overriddenFloats = mutableSetOf<Int>()
 
   /**
-   * Ids a document operation has computed a float for ([storeComputedFloat]): a host write equal to
-   * that value leaves it driven, and one to any other id (a placeholder) pins it. Like the rest of
-   * this state, confined to the thread that composes and draws.
+   * Ids a document operation has computed a float for ([markComputed]): a host write equal to that
+   * value leaves it driven, and one to any other id (a placeholder) pins it. Like the rest of this
+   * state, confined to the thread that composes and draws.
    */
   private val computedFloatIds = RcIdSet()
   private val overriddenIntegers = mutableSetOf<Int>()
@@ -2247,12 +2247,15 @@ private constructor(
           RcComponentValue.CONTENT_HEIGHT -> componentContentHeights[componentId] ?: geometry.height
           else -> error("Unknown ComponentValue type ${binding.type}")
         }
-      val heldBits = floats[binding.valueId]?.toRawBits()
-      if (binding.valueId !in overriddenFloats && heldBits != value.toRawBits()) {
-        storeComputedFloat(id = binding.valueId, value = value)
-        if (changedCount == changedIds.size) changedIds = changedIds.copyOf(changedCount * 2)
-        changedIds[changedCount++] = binding.valueId
-        changed = true
+      if (binding.valueId !in overriddenFloats) {
+        // Computed even when equal to the placeholder, so a host write of that value stays equal.
+        markComputed(binding.valueId)
+        if (floats[binding.valueId]?.toRawBits() != value.toRawBits()) {
+          storeFloat(id = binding.valueId, value = value)
+          if (changedCount == changedIds.size) changedIds = changedIds.copyOf(changedCount * 2)
+          changedIds[changedCount++] = binding.valueId
+          changed = true
+        }
       }
     }
     if (changed && refreshExpressions) {
@@ -2318,16 +2321,22 @@ private constructor(
    * Unlike the copies [storeComputedFloat] makes, it claims a system id, as [setFloat] does.
    */
   public fun updateFloat(id: Int, value: Float) {
-    if (id in overriddenFloats) return
+    // AndroidX ignores an id below 0 (RemoteComposeState.java:295).
+    if (id < 0 || id in overriddenFloats) return
 
-    computedFloatIds.add(id)
+    markComputed(id)
     setFloat(id = id, value = value)
   }
 
   /** A document operation's copy of a float it read: no system id is claimed ([storeFloat]). */
   private fun storeComputedFloat(id: Int, value: Float) {
-    computedFloatIds.add(id)
+    markComputed(id)
     storeFloat(id = id, value = value)
+  }
+
+  /** Records [id] as document-computed; [computedFloatIds] holds non-negative ids only. */
+  private fun markComputed(id: Int) {
+    if (id >= 0) computedFloatIds.add(id)
   }
 
   /** Whether [id] holds a pinned float, as AndroidX `RemoteComposeState.isFloatOverridden`. */

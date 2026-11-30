@@ -346,6 +346,37 @@ class RcHostFloatPinTest {
     assertFalse(state.isFloatOverridden(NEGATIVE_ID))
   }
 
+  /** Ported from AndroidX RemoteComposeStateTest.testBoundsChecking (java:56-57). */
+  @Test
+  fun aDocumentWriteToANegativeIdIsIgnored() {
+    val state = CopiedInput.state()
+
+    state.updateFloat(id = NEGATIVE_ID, value = HOST_VALUE)
+
+    assertEquals(expected = null, actual = state.float(NEGATIVE_ID))
+  }
+
+  /** A component laid out at the placeholder's 0 has computed 0, so a host write of 0 is equal. */
+  @Test
+  fun aHostWriteEqualToAComponentValueOfZeroLeavesItDriven() {
+    val state = ComponentWidth.state()
+    state.publishComponentGeometry(
+      componentId = ComponentWidth.COMPONENT_ID,
+      geometry = ComponentWidth.collapsed,
+    )
+
+    state.setNamedValue(hostName = ComponentWidth.WIDTH_NAME, value = RcNamedValue.FloatValue(0f))
+    state.publishComponentGeometry(
+      componentId = ComponentWidth.COMPONENT_ID,
+      geometry = ComponentWidth.laidOut,
+    )
+
+    assertEquals(
+      expected = ComponentWidth.LAID_OUT_WIDTH,
+      actual = state.float(ComponentWidth.WIDTH_ID),
+    )
+  }
+
   private fun RcPlayerState.writeInputAndEvaluate(input: Float) {
     setNamedValue(hostName = CopiedInput.INPUT_NAME, value = RcNamedValue.FloatValue(input))
     applyFloatExpression(CopiedInput.copyExpression)
@@ -360,10 +391,10 @@ class RcHostFloatPinTest {
     /** A host value no fixture's document computes. */
     const val HOST_VALUE = 7.5f
 
-    /** Frame times a second apart, none of them [HOST_VALUE]. */
-    const val FIRST_FRAME_SECONDS = 0f
-    const val SECOND_FRAME_SECONDS = 1f
-    const val THIRD_FRAME_SECONDS = 2f
+    /** Frame times a second apart, none of them [HOST_VALUE] or an unset id's 0. */
+    const val FIRST_FRAME_SECONDS = 1f
+    const val SECOND_FRAME_SECONDS = 2f
+    const val THIRD_FRAME_SECONDS = 3f
 
     /** Past the ids the player reserves (AndroidX `RemoteComposeState.START_ID` is 42). */
     const val FIRST_DOCUMENT_ID = 60
@@ -618,6 +649,17 @@ class RcHostFloatPinTest {
         RcComponentGeometry(
           width = LAID_OUT_WIDTH,
           height = LAID_OUT_WIDTH,
+          localX = 0f,
+          localY = 0f,
+          rootX = 0f,
+          rootY = 0f,
+        )
+
+      /** Laid out with no size: its width is the placeholder's 0. */
+      val collapsed =
+        RcComponentGeometry(
+          width = 0f,
+          height = 0f,
           localX = 0f,
           localY = 0f,
           rootX = 0f,

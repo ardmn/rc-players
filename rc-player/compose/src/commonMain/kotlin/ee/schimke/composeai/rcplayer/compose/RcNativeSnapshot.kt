@@ -465,13 +465,18 @@ public constructor(bytes: ByteArray) {
     requireValidNativeTime(timeSeconds)
     pendingEvents.clear()
     beginScheduledWork()
+    val qualifiedName = qualifiedHostName(name)
     val clearableVariable =
-      state.namedVariable(name)?.takeIf {
+      state.namedVariable(qualifiedName)?.takeIf {
         RcHostValueType.ofWire(it.type)?.hostSuppliable == true
       }
     return if (clearableVariable != null) {
-      updateOrRollBack(name = name, variableId = clearableVariable.id, timeSeconds = timeSeconds) {
-        state.clearNamedValue(name)
+      updateOrRollBack(
+        name = qualifiedName,
+        variableId = clearableVariable.id,
+        timeSeconds = timeSeconds,
+      ) {
+        state.clearNamedValue(qualifiedName)
       }
     } else {
       updateResult(accepted = false, timeSeconds = timeSeconds)
@@ -486,7 +491,7 @@ public constructor(bytes: ByteArray) {
     requireValidNativeTime(timeSeconds)
     pendingEvents.clear()
     beginScheduledWork()
-    val qualifiedName = if (':' in name) name else "${RcNamedVariable.USER_DOMAIN}:$name"
+    val qualifiedName = qualifiedHostName(name)
     val writableVariable =
       state.namedVariable(qualifiedName)?.takeIf { value.fitsWireType(it.type) }
     return if (writableVariable != null) {
@@ -681,6 +686,10 @@ private fun nativeTextSize(
   state: RcPlayerState,
   document: RcDocument,
 ): Float = rcTextSizePixels(state.resolve(operation.fontSize)) / document.header.density
+
+/** A host's unqualified name is a user variable's, as the setters and the clear resolve it. */
+private fun qualifiedHostName(name: String): String =
+  if (':' in name) name else "${RcNamedVariable.USER_DOMAIN}:$name"
 
 private fun requireValidNativeTime(timeSeconds: Float) {
   require(timeSeconds.isFinite() && timeSeconds >= 0f) {
