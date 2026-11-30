@@ -1507,22 +1507,13 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     return value
   }
 
-  /// The variables a layout's scroll measurements change (AndroidX loads `max` and `notchMax`),
-  /// skipping host overrides; a later scroll wins a shared one. O(s), no allocation when settled.
+  /// The variables a layout's scroll measurements change: `NativeSwiftScrollExtents.writes`.
   private func scrollExtentWrites(
     _ measurement: (_ componentID: Int) -> NativeSwiftScrollMeasurement?
   ) -> [Int: Float] {
-    var changedValues: [Int: Float] = [:]
-    func load(_ variableID: Int?, _ layoutValue: Float) {
-      guard let variableID, floatOverrides[variableID] == nil else { return }
-      changedValues[variableID] = floats[variableID] == layoutValue ? nil : layoutValue
-    }
-    for scroll in document.scrollsWithExtents {
-      guard let measured = measurement(scroll.componentID), measured.isValid else { continue }
-      load(scroll.scrollMaximumID, measured.maximumOffset)
-      load(scroll.scrollContentLengthID, measured.content)
-    }
-    return changedValues
+    NativeSwiftScrollExtents.writes(
+      of: document.scrollsWithExtents, measurement: measurement, currentFloats: floats,
+      overrides: floatOverrides)
   }
 
   /// A layout's `updateFloat` of each variable: both numeric views, not a host write, so a host

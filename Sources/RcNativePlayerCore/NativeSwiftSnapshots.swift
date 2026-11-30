@@ -604,34 +604,6 @@ public struct NativeSwiftMeasuredSize: Sendable, Equatable {
   }
 }
 
-/// What a host's layout measured of a scroll along its axis, in document units.
-public struct NativeSwiftScrollMeasurement: Sendable, Equatable {
-  /// The scroll's length within its padding.
-  public let viewport: Float
-  /// The length of what it scrolls.
-  public let content: Float
-  /// Where the last child starts when a touch expression drags the scroll, else nil (no cap).
-  public let travelLimit: Float?
-
-  public init(viewport: Float, content: Float, travelLimit: Float?) {
-    self.viewport = viewport
-    self.content = content
-    self.travelLimit = travelLimit
-  }
-
-  /// Whether every length is finite and not negative; the session ignores any other measurement.
-  public var isValid: Bool {
-    [viewport, content, travelLimit ?? 0].allSatisfy { $0.isFinite && $0 >= 0 }
-  }
-
-  /// How far the scroll may travel: the overflow, capped at a positive ``travelLimit``.
-  public var maximumOffset: Float {
-    let overflow = max(0, content - viewport)
-    guard let travelLimit, travelLimit > 0 else { return overflow }
-    return min(travelLimit, overflow)
-  }
-}
-
 /// One operation's byte extent in a decoded document, as the decoder itself walked it.
 ///
 /// Exposed so a mutation fuzzer can edit the operation stream as a structure — perturbing operands,

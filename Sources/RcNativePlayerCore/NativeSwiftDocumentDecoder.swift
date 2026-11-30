@@ -3223,20 +3223,10 @@ enum NativeSwiftDocumentDecoder {
         return writer >= index
       }
     }
-    // Measuring a scroll costs its host a second resolve each frame, so only scrolls whose extents
-    // something reads are measured: one document scan when none is read, else one per scroll.
-    func extentIDs(_ scroll: ParsedNode) -> Set<Int> {
-      Set([scroll.scrollMaximumID, scroll.scrollContentLengthID].compactMap { $0 })
+    let scrolls = NativeSwiftScrollExtents.scrolls(in: root)
+    let measuredScrolls = NativeSwiftScrollExtents.measured(scrolls) {
+      references($0, countingScrollExtents: false)
     }
-    func scrollsInDocumentOrder(_ node: ParsedNode) -> [ParsedNode] {
-      (extentIDs(node).isEmpty ? [] : [node]) + node.children.flatMap(scrollsInDocumentOrder)
-    }
-    let scrolls = scrollsInDocumentOrder(root)
-    let anyExtentRead = references(
-      Set(scrolls.flatMap(extentIDs)), countingScrollExtents: false)
-    let measuredScrolls =
-      anyExtentRead
-      ? scrolls.filter { references(extentIDs($0), countingScrollExtents: false) } : []
     return ParsedDocument(
       width: width, height: height, density: density, densityBehavior: densityBehavior,
       root: root, nodes: nodes, texts: texts, floats: floats,

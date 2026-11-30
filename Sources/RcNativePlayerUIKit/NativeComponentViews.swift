@@ -592,11 +592,7 @@
     private var document: NativeDocument
     private var resources: NativeResourceStore
     private let onClickArea: (Float, Float) -> Void
-    /// Hands the scroll measurements to the live session (refinement runs on a copy). Returns
-    /// whether the player took them; refused ones are offered again on the next layout.
-    private let onScrollLayout: ([Int: NativeSwiftScrollMeasurement]) -> Bool
-    /// What `onScrollLayout` last took, so a settled layout is sent once.
-    private var sentScrollLayout: [Int: NativeSwiftScrollMeasurement] = [:]
+    private let scrollLayoutHandOver: NativeScrollLayoutHandOver
     /// The measurements the current tree was refined from, so a settled layout stops re-resolving.
     private var appliedMeasurements: [Int: NativeSwiftMeasuredSize] = [:]
     private let customComponents: RemoteComposeNativeCustomComponentRegistry
@@ -639,7 +635,7 @@
       self.contentSizing = contentSizing
       self.fontCompatibility = fontCompatibility
       self.onClickArea = onClickArea
-      self.onScrollLayout = onScrollLayout
+      scrollLayoutHandOver = NativeScrollLayoutHandOver(deliver: onScrollLayout)
       customComponentsRevision = customComponents.revision
       let offscreenTargets = NativeOffscreenTargets()
       self.offscreenTargets = offscreenTargets
@@ -689,7 +685,7 @@
       self.document = document
       self.resources = resources
       appliedMeasurements = [:]
-      if sessionChanged { sentScrollLayout = [:] }
+      if sessionChanged { scrollLayoutHandOver.forget() }
       publishAccessibilityElements()
       setNeedsLayout()
       return true
@@ -846,6 +842,13 @@
       }
     }
 
+    /// Offers the scroll layout again on the next pass: one the player queued may have been
+    /// dropped with the session's pending work.
+    func offerScrollLayoutAgain() {
+      scrollLayoutHandOver.forget()
+      setNeedsLayout()
+    }
+
     /// Re-resolves the document against the geometry its components were just laid out at.
     ///
     /// A document may bind a component's measured size to a float and derive geometry from it — an
@@ -857,20 +860,6 @@
     /// Once per layout, and only while the sizes keep changing. A refinement can change a size —
     /// that is the point — so this would otherwise oscillate; comparing against the sizes the
     /// current tree was built from is what terminates it.
-    private func offerScrollLayout(_ measured: [Int: NativeSwiftMeasuredSize]) {
-      let scrollLayout = measured.compactMapValues(\.scroll)
-      if scrollLayout != sentScrollLayout, onScrollLayout(scrollLayout) {
-        sentScrollLayout = scrollLayout
-      }
-    }
-
-    /// Offers the scroll layout again on the next pass: one the player queued may have been
-    /// dropped with the session's pending work.
-    func offerScrollLayoutAgain() {
-      sentScrollLayout = [:]
-      setNeedsLayout()
-    }
-
     private func refineBoundGeometry() {
       guard !document.boundComponents.isEmpty, document.refiner != nil else { return }
       var measured: [Int: NativeSwiftMeasuredSize] = [:]
@@ -878,7 +867,7 @@
       // Only a settled layout is handed over: an unrefined pass measures the estimate's extents,
       // and handing those over too would make the live session alternate between the two.
       guard measured != appliedMeasurements else {
-        offerScrollLayout(measured)
+        scrollLayoutHandOver.offer(measured)
         return
       }
       guard let refined = document.refined(measuredComponents: measured),
@@ -888,7 +877,7 @@
         // Remember what was measured even when the refinement is refused, so a document whose
         // refinement cannot be applied is not re-measured on every single layout pass.
         appliedMeasurements = measured
-        offerScrollLayout(measured)
+        scrollLayoutHandOver.offer(measured)
         return
       }
       appliedMeasurements = measured

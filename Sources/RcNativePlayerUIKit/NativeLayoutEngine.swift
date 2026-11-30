@@ -348,13 +348,6 @@ struct NativeLayoutEngine {
       dy: node.offset.y * context.documentScale)
   }
 
-  /// Where `offsetFrame` placed `frame` from.
-  private func removingOffset(_ node: NativeLayoutNode, from frame: CGRect) -> CGRect {
-    frame.offsetBy(
-      dx: -node.offset.x * context.documentScale,
-      dy: -node.offset.y * context.documentScale)
-  }
-
   private func alignedFrame(size: CGSize, in rect: CGRect, container: NativeLayoutNode) -> CGRect {
     let x = horizontalOrigin(for: size.width, in: rect, container: container)
     let y: CGFloat
@@ -706,36 +699,6 @@ struct NativeLayoutEngine {
         lastChildIsGone: lastChildVisibility == NativeSwiftVisibility.gone)
     }
     return result
-  }
-
-  /// A scroll's measurement as AndroidX's measure policy reports it: the viewport within the
-  /// padding, and the children's span before any offset modifier moves them. AndroidX leaves a
-  /// GONE last child past the overflow, so it caps nothing.
-  private func scrollMeasurement<Item: NativeLayoutItem>(
-    of placements: [NativeLayoutArrangement<Item>.Placement], in bounds: CGRect,
-    direction: NativeSwiftScrollDirection, container: NativeLayoutNode, lastChildIsGone: Bool
-  ) -> NativeSwiftScrollMeasurement {
-    let content = contentRect(of: container, in: bounds)
-    let horizontal = direction == .horizontal
-    let contentStart = horizontal ? content.minX : content.minY
-    let frames = placements.map { removingOffset($0.item.layoutNode, from: $0.frame) }
-    let childEnd = frames.map { horizontal ? $0.maxX : $0.maxY }.max()
-    let lastChildStart = frames.last.map { horizontal ? $0.minX : $0.minY }
-    let capsTravel = container.scrollHasTouchExpression && !lastChildIsGone
-    let travelLimit = capsTravel ? lastChildStart.map { Float($0 - contentStart) } : nil
-    return NativeSwiftScrollMeasurement(
-      viewport: Float(horizontal ? content.width : content.height),
-      content: Float(max((childEnd ?? contentStart) - contentStart, 0)),
-      travelLimit: travelLimit)
-  }
-
-  /// The last component `item` lays out in document order, GONE or not, looking through the
-  /// structural wrappers ``flattenedLayoutItems(of:)`` flattens.
-  static func lastLayoutChild<Item: NativeLayoutItem>(of item: Item) -> Item? {
-    guard let last = item.layoutChildren.last else { return nil }
-    let looksThrough =
-      last.layoutNode.visibility != NativeSwiftVisibility.gone && isStructural(last.layoutNode)
-    return looksThrough ? lastLayoutChild(of: last) ?? last : last
   }
 
   private func arrangeChildren<Item: NativeLayoutItem>(_ item: Item, in bounds: CGRect)

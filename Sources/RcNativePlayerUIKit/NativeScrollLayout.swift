@@ -1,0 +1,68 @@
+import CoreGraphics
+import Foundation
+
+#if canImport(RcNativePlayerCore)
+  import RcNativePlayerCore
+#endif
+
+/// A scroll's layout: what the engine measures of it, and how a document view hands that to the
+/// live session, which refines frames on a copy and so never sees the view's layout.
+extension NativeLayoutEngine {
+  /// A scroll's measurement as AndroidX's measure policy reports it: the viewport within the
+  /// padding, and the children's span before any offset modifier moves them. AndroidX leaves a
+  /// GONE last child past the overflow, so it caps nothing.
+  func scrollMeasurement<Item: NativeLayoutItem>(
+    of placements: [NativeLayoutArrangement<Item>.Placement], in bounds: CGRect,
+    direction: NativeSwiftScrollDirection, container: NativeLayoutNode, lastChildIsGone: Bool
+  ) -> NativeSwiftScrollMeasurement {
+    let content = contentRect(of: container, in: bounds)
+    let horizontal = direction == .horizontal
+    let contentStart = horizontal ? content.minX : content.minY
+    let frames = placements.map { removingOffset($0.item.layoutNode, from: $0.frame) }
+    let childEnd = frames.map { horizontal ? $0.maxX : $0.maxY }.max()
+    let lastChildStart = frames.last.map { horizontal ? $0.minX : $0.minY }
+    let capsTravel = container.scrollHasTouchExpression && !lastChildIsGone
+    let travelLimit = capsTravel ? lastChildStart.map { Float($0 - contentStart) } : nil
+    return NativeSwiftScrollMeasurement(
+      viewport: Float(horizontal ? content.width : content.height),
+      content: Float(max((childEnd ?? contentStart) - contentStart, 0)),
+      travelLimit: travelLimit)
+  }
+
+  /// The last component `item` lays out in document order, GONE or not, looking through the
+  /// structural wrappers ``flattenedLayoutItems(of:)`` flattens.
+  static func lastLayoutChild<Item: NativeLayoutItem>(of item: Item) -> Item? {
+    guard let last = item.layoutChildren.last else { return nil }
+    let looksThrough =
+      last.layoutNode.visibility != NativeSwiftVisibility.gone && isStructural(last.layoutNode)
+    return looksThrough ? lastLayoutChild(of: last) ?? last : last
+  }
+
+  /// Where `offsetFrame` placed `frame` from.
+  private func removingOffset(_ node: NativeLayoutNode, from frame: CGRect) -> CGRect {
+    frame.offsetBy(
+      dx: -node.offset.x * context.documentScale,
+      dy: -node.offset.y * context.documentScale)
+  }
+}
+
+/// Hands a document view's settled scroll layout to the live session once.
+@MainActor final class NativeScrollLayoutHandOver {
+  /// Returns whether the player took the layout; a refused one is offered again on the next pass.
+  private let deliver: ([Int: NativeSwiftScrollMeasurement]) -> Bool
+  /// What `deliver` last took, so a settled layout is sent once.
+  private var sentLayout: [Int: NativeSwiftScrollMeasurement] = [:]
+
+  init(deliver: @escaping ([Int: NativeSwiftScrollMeasurement]) -> Bool) {
+    self.deliver = deliver
+  }
+
+  /// Hands over the scroll extents of `measured` unless the session already holds them.
+  func offer(_ measured: [Int: NativeSwiftMeasuredSize]) {
+    let layout = measured.compactMapValues(\.scroll)
+    if layout != sentLayout, deliver(layout) { sentLayout = layout }
+  }
+
+  /// Forgets what was sent, for a new session or one whose queued layout may have been dropped.
+  func forget() { sentLayout = [:] }
+}
