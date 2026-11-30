@@ -240,7 +240,7 @@ enum TextStyleDocuments {
   }
 
   /// The text snapshot of a document declaring `styles` and one `CoreText` using `styleID`, with
-  /// `own` as the text's non-default values.
+  /// `own` as the text's non-default properties.
   static func text(styles: [[Value]], styleID: Int, own: [Value] = []) throws
     -> NativeSwiftTextSnapshot
   {
@@ -262,13 +262,13 @@ enum TextStyleDocuments {
     return try #require(firstText(snapshot.root))
   }
 
-  private static func write(_ values: [Value], to writer: Writer) {
-    writer.u16(values.count)
-    for value in values {
-      switch value {
-      case .integer(let id, let integer): writer.u8(id).int(integer)
-      case .float(let id, let float): writer.u8(id).float(float)
-      case .boolean(let id, let boolean): writer.u8(id).u8(boolean ? 1 : 0)
+  private static func write(_ properties: [Value], to writer: Writer) {
+    writer.u16(properties.count)
+    for property in properties {
+      switch property {
+      case .integer(let propertyID, let integer): writer.u8(propertyID).int(integer)
+      case .float(let propertyID, let float): writer.u8(propertyID).float(float)
+      case .boolean(let propertyID, let boolean): writer.u8(propertyID).u8(boolean ? 1 : 0)
       }
     }
   }
