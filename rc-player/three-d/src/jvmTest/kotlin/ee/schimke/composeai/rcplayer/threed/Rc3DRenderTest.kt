@@ -8,6 +8,7 @@ import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Density
 import ee.schimke.composeai.rcplayer.compose.LocalRcPlayerExtensions
+import ee.schimke.composeai.rcplayer.compose.LocalRcTimeSource
 import ee.schimke.composeai.rcplayer.compose.RcComposePlayer
 import ee.schimke.composeai.rcplayer.compose.RcPlayerExtensions
 import ee.schimke.composeai.rcplayer.protocol.RcBitmapData
@@ -23,7 +24,11 @@ import ee.schimke.composeai.rcplayer.protocol.RcOpcodes
 import ee.schimke.composeai.rcplayer.protocol.RcRootContentBehavior
 import ee.schimke.composeai.rcplayer.protocol.RcWireException
 import ee.schimke.composeai.rcplayer.runtime.RcNamedValue
+import ee.schimke.composeai.rcplayer.runtime.RcTimeSnapshot
+import ee.schimke.composeai.rcplayer.runtime.RcTimeSource
 import ee.schimke.composeai.rcplayer.threed.engine.RcPrimitive3D
+import java.time.Instant
+import java.time.ZoneOffset
 import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -288,7 +293,7 @@ class Rc3DRenderTest {
 
     // A torus whose tube radius follows the clock is rebuilt whenever the clock has moved: its
     // version rises, the signal to leave a deforming mesh to the player. A repaint at the same
-    // clock time, which a loaded machine sometimes adds, rebuilds nothing and keeps the version.
+    // clock time rebuilds nothing and keeps the version.
     frames.clear()
     renderFrames(Rc3DDocuments.breathingTorus().encode(), times, options)
     val versions = frames.map { it.draws.single().meshVersion }
@@ -538,9 +543,17 @@ class Rc3DRenderTest {
     ): List<IntArray> {
       val extensions = RcPlayerExtensions(Rc3DExtension(options))
       val values = mutableStateMapOf<String, RcNamedValue>().apply { putAll(namedValues) }
+      // The documents move on `CONTINUOUS_SEC`, which the player reads from the wall clock when a
+      // frame is granted, not from the frame time `render` passes. On the system clock two frames
+      // rendered within the same millisecond show the same scene, so the wall clock here follows
+      // the frame time: every frame sees the instant it was rendered for, on any machine.
+      val clock = SceneClock()
       val scene =
         ImageComposeScene(width = size, height = size, density = Density(1f)) {
-          CompositionLocalProvider(LocalRcPlayerExtensions provides extensions) {
+          CompositionLocalProvider(
+            LocalRcPlayerExtensions provides extensions,
+            LocalRcTimeSource provides clock,
+          ) {
             RcComposePlayer(
               bytes,
               if (fill) Modifier.fillMaxSize() else Modifier,
@@ -551,13 +564,44 @@ class Rc3DRenderTest {
       try {
         return nanos.map { time ->
           // Prime with the frame before, as the player's frame loop re-arms after each frame.
-          if (time > 0) scene.render(time - 16_000_000L)
+          if (time > 0) scene.render(clock.at(time - 16_000_000L))
           val bitmap = Bitmap().apply { allocN32Pixels(size, size) }
-          check(scene.render(time).readPixels(bitmap))
+          check(scene.render(clock.at(time)).readPixels(bitmap))
           IntArray(size * size) { bitmap.getColor(it % size, it / size) }
         }
       } finally {
         scene.close()
+      }
+    }
+
+    /** 2026-08-19T16:30:45Z, a whole second, so the frames of one test share a second. */
+    private const val EPOCH_MILLIS = 1_787_157_045_000L
+
+    /** A wall clock, read in UTC, that stands at the frame time the scene last rendered. */
+    private class SceneClock : RcTimeSource {
+      private var nowMillis = EPOCH_MILLIS
+
+      /** Moves the clock to the frame at [frameNanos] and returns it, for `render`. */
+      fun at(frameNanos: Long): Long {
+        nowMillis = EPOCH_MILLIS + frameNanos / 1_000_000L
+        return frameNanos
+      }
+
+      override fun currentTimeMillis(): Long = nowMillis
+
+      override fun snapshot(epochMillis: Long): RcTimeSnapshot {
+        val utc = Instant.ofEpochMilli(epochMillis).atZone(ZoneOffset.UTC)
+        return RcTimeSnapshot(
+          epochMillis = epochMillis,
+          year = utc.year,
+          month = utc.monthValue,
+          dayOfMonth = utc.dayOfMonth,
+          dayOfYear = utc.dayOfYear,
+          hour = utc.hour,
+          minute = utc.minute,
+          second = utc.second,
+          isoDayOfWeek = utc.dayOfWeek.value,
+        )
       }
     }
   }
