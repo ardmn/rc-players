@@ -76,7 +76,8 @@ struct NativeSwiftScrollTouchExpression: Sendable, Equatable {
       ? stopSpec[Self.notchMaximumIndex] : range.maximumAtRelease
     // A slope or a stop that is not a finite number is refused, where AndroidX eases to a NaN;
     // `evaluate` reports a non-finite position as an error, hence `try?`.
-    guard let slope = try? releaseSlope(for: sample, values: values), slope.isFinite,
+    guard position.isFinite,
+      let slope = try? releaseSlope(for: sample, values: values), slope.isFinite,
       let notchCount = stopSpec.first,
       let destination = NativeSwiftEvenNotches.stopPosition(
         from: position, slope: slope, minimum: range.minimumAtRelease,
@@ -215,7 +216,8 @@ struct NativeSwiftSettleLimits: Sendable, Equatable {
   /// (TouchExpression.java:571).
   private static let touchUpVelocityMultiple: Float = 2
 
-  /// How long `touchUp` lets the settle over `distance` take, in seconds.
+  /// How long `touchUp` lets the settle over `distance` take, in seconds. A NaN (a NaN limit, or
+  /// `∞/∞`) takes the longest settle, where AndroidX's `Math.min` passes it on and never ends.
   func touchUpTimeLimit(forDistance distance: Float) -> Float {
     min(
       Self.longestSettleSeconds,
@@ -234,8 +236,8 @@ extension NativeSwiftSettleLimits {
   /// The tag that marks an easing spec as carrying limits (TouchExpression.java:169).
   private static let limitsTag: UInt32 = 0
 
-  /// The limits an easing spec carries, else the defaults. A negative or non-finite time, or a rate
-  /// that is not finite and positive, also gives the defaults, where AndroidX eases to a NaN.
+  /// The limits a tagged easing spec carries, taken as they are, as AndroidX takes them; else the
+  /// defaults. ``NativeSwiftVelocityEasing`` handles limits that give no finite curve.
   init(easingSpec: [UInt32]) {
     self = Self.limits(inEasingSpec: easingSpec) ?? .touchExpressionDefaults
   }
@@ -246,15 +248,10 @@ extension NativeSwiftSettleLimits {
     else { return nil }
 
     func limit(at index: Int) -> Float { Float(bitPattern: easingSpec[index]) }
-    let limits = NativeSwiftSettleLimits(
+    return NativeSwiftSettleLimits(
       maximumTime: limit(at: EasingSpecIndex.maximumTime),
       maximumAcceleration: limit(at: EasingSpecIndex.maximumAcceleration),
       maximumVelocity: limit(at: EasingSpecIndex.maximumVelocity))
-    // A zero time is AndroidX's instant snap: every stage ends at once (VelocityEasing.getPos).
-    let timeIsUsable = limits.maximumTime.isFinite && limits.maximumTime >= 0
-    let ratesAreUsable = [limits.maximumAcceleration, limits.maximumVelocity]
-      .allSatisfy { $0.isFinite && $0 > 0 }
-    return timeIsUsable && ratesAreUsable ? limits : nil
   }
 }
 

@@ -45,13 +45,35 @@ struct NativeSwiftVelocityEasing: Sendable, Equatable {
   let duration: Float
 
   /// `TouchExpression.touchUp`'s configuration, within the time its limits allow for the distance.
+  /// Limits whose curve is not finite snap to the destination, where AndroidX's settle would write
+  /// a NaN or never end.
   init(
     from position: Float, to destination: Float, velocity: Float, limits: NativeSwiftSettleLimits
   ) {
     let timeLimit = limits.touchUpTimeLimit(forDistance: destination - position)
-    self.init(
+    let configured = Self(
       from: position, to: destination, velocity: velocity, maximumTime: timeLimit,
       maximumAcceleration: limits.maximumAcceleration, maximumVelocity: limits.maximumVelocity)
+    self = configured.isFinite ? configured : Self(snappingTo: destination)
+  }
+
+  /// Already at `destination`, and over at once.
+  private init(snappingTo destination: Float) {
+    stages = []
+    self.destination = destination
+    duration = 0
+  }
+
+  /// Whether every stage and the duration are finite numbers, so no frame reads a NaN.
+  private var isFinite: Bool {
+    duration.isFinite
+      && stages.allSatisfy { stage in
+        [
+          stage.startVelocity, stage.endVelocity, stage.startPosition, stage.startTime,
+          stage.endTime,
+        ]
+        .allSatisfy(\.isFinite)
+      }
   }
 
   /// `VelocityEasing.config`: the first plan that fits the time limit, in AndroidX's order.
