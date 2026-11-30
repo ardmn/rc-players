@@ -65,15 +65,16 @@ enum NativeSwiftScrollExtents {
     return scrolls.filter { isRead(variableIDs(of: $0)) }
   }
 
-  /// The variables a layout's measurements change, skipping host overrides; a later scroll wins a
-  /// shared one. O(s) in the scrolls, no allocation when the layout is settled.
+  /// The variables a layout's measurements change, skipping `overriddenIDs` (the ones a host or
+  /// action wrote); a later scroll wins a shared one. O(s) in the scrolls, no allocation when the
+  /// layout is settled.
   static func writes(
     of scrolls: [ParsedNode], measurement: (_ componentID: Int) -> NativeSwiftScrollMeasurement?,
-    currentFloats: [Int: Float], overrides: [Int: Float]
+    currentFloats: [Int: Float], overriddenIDs: Set<Int>
   ) -> [Int: Float] {
     var changedValues: [Int: Float] = [:]
     func load(_ variableID: Int?, _ layoutValue: Float) {
-      guard let variableID, overrides[variableID] == nil else { return }
+      guard let variableID, !overriddenIDs.contains(variableID) else { return }
       changedValues[variableID] = currentFloats[variableID] == layoutValue ? nil : layoutValue
     }
     for scroll in scrolls {
