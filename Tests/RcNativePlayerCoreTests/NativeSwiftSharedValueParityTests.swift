@@ -55,8 +55,8 @@ import Testing
     try kotlinLiteral(name, in: path, literalPattern: kotlinStringLiteral)
   }
 
-  /// The same number; AndroidX spends it per paint, Kotlin per drawing pass, and Swift per
-  /// document: known divergences.
+  /// The loop budget, the same number on both players; AndroidX spends it per paint, Kotlin per
+  /// drawing pass, and Swift per document: known divergences.
   @Test func theLoopBudgetMatchesTheKotlinPlayer() throws {
     let kotlin = try Self.kotlinConstant("MAX_OP_COUNT", in: Self.kotlinLoopBudget)
     #expect(kotlin == Double(NativeSwiftDocumentDecoder.maxOpCount))

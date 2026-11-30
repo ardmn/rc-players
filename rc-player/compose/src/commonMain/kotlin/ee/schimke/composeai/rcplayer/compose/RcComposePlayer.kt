@@ -1725,7 +1725,8 @@ private fun RenderLayoutNodeContent(
               )
             }
           }
-          if (visibility == 2) Box(effectiveModifier) { content() } else content()
+          if (visibility == RC_VISIBILITY_INVISIBLE) Box(effectiveModifier) { content() }
+          else content()
         }
         is RcLayoutNode.Canvas ->
           Box(
@@ -2666,16 +2667,12 @@ private fun RenderLayoutNodeContent(
             // wrap-content one has to keep measuring at the winner's size.
             val loose = constraints.copy(minWidth = 0, minHeight = 0)
             val placeables =
-              if (chosen == null || contentVisibility == 0) emptyList()
+              if (chosen == null || contentVisibility == RC_VISIBILITY_GONE) emptyList()
               else
                 subcompose(RcFitBoxSlot.Content) {
                     val invisible = contentVisibility == RC_VISIBILITY_INVISIBLE
-                    RcPaintedUnless(invisible = invisible) {
-                      if (invisible) {
-                        Box(Modifier.alpha(0f)) { alternatives(chosen) }
-                      } else {
-                        alternatives(chosen)
-                      }
+                    RcUnpaintedWhenInvisible(invisible = invisible) { hidden ->
+                      if (invisible) Box(hidden) { alternatives(chosen) } else alternatives(chosen)
                     }
                   }
                   .map { it.measure(loose) }
@@ -2710,21 +2707,17 @@ private fun RenderLayoutNodeContent(
   val visibilityFixed =
     forceGone || ignoreOwnVisibility || node.modifiers.visibility == null || lookaheadScope == null
   val invisible = visibility == RC_VISIBILITY_INVISIBLE
-  val canTurnInvisible = node.modifiers.visibility != null
   if (node is RcLayoutNode.Content) {
-    if (visibility == 0) goneReport()
-    else
-      RcPaintedUnless(invisible = invisible, canTurnInvisible = canTurnInvisible) {
-        body(if (invisible) modifier.alpha(0f) else modifier)
-      }
+    if (visibility == RC_VISIBILITY_GONE) goneReport()
+    else RcUnpaintedWhenInvisible(invisible = invisible) { hidden -> body(modifier.then(hidden)) }
   } else {
     if (visibilityFixed) {
       // No wrapper: the component itself is the child its parent orders, and it already carries
       // its own `zIndex` from its modifier chain. Adding it here as well would sum the two.
-      if (visibility == 0) goneReport()
+      if (visibility == RC_VISIBILITY_GONE) goneReport()
       else
-        RcPaintedUnless(invisible = invisible, canTurnInvisible = canTurnInvisible) {
-          body(if (invisible) boundsModifier.alpha(0f) else boundsModifier)
+        RcUnpaintedWhenInvisible(invisible = invisible) { hidden ->
+          body(boundsModifier.then(hidden))
         }
     } else {
       RcVisibilityTransition(
@@ -6083,7 +6076,7 @@ private class RcFloatFunctionRuntime(
  */
 internal class RcVisibilityFunctions(
   private val operations: List<RcLinkedNode>,
-  private val state: RcPlayerState,
+  val state: RcPlayerState,
   private val textMeasurer: TextMeasurer,
   private val images: MutableMap<Int, ImageBitmap>,
   private val theme: Int,
@@ -6115,7 +6108,7 @@ internal class RcVisibilityFunctions(
   /**
    * Draws [scope]'s component through function [functionId] at [progress], or returns false — and
    * draws nothing — when the document defines no such function, so the caller paints the component
-   * as it is, as core does.
+   * as it is, as core does. Its loops run as a pass of [loopBudgetDrawing].
    */
   fun draw(
     scope: ContentDrawScope,
@@ -6123,6 +6116,7 @@ internal class RcVisibilityFunctions(
     progress: Float,
     position: Offset,
     componentId: Int,
+    loopBudgetDrawing: RcLoopBudgetDrawing?,
   ): Boolean {
     val definition = definitions[functionId] ?: return false
     val parameters = (definition.operation as RcFloatFunctionDefine).parameterIds
@@ -6184,6 +6178,7 @@ internal class RcVisibilityFunctions(
         active = RcActiveComponent(componentId, scope.size, drawSelf = { scope.drawContent() }),
         captures = captures,
         inFunction = true,
+        loopBudgetDrawing = loopBudgetDrawing,
       )
     } finally {
       offscreenTargets.popScope(images)

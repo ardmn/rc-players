@@ -26,6 +26,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcDimensionType
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
 import ee.schimke.composeai.rcplayer.protocol.RcDraw4
 import ee.schimke.composeai.rcplayer.protocol.RcDrawText
+import ee.schimke.composeai.rcplayer.protocol.RcFloatConstant
 import ee.schimke.composeai.rcplayer.protocol.RcFloatExpression
 import ee.schimke.composeai.rcplayer.protocol.RcFloatFunctionDefine
 import ee.schimke.composeai.rcplayer.protocol.RcFloatWord
@@ -35,6 +36,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcHeightModifier
 import ee.schimke.composeai.rcplayer.protocol.RcIntegerConstant
 import ee.schimke.composeai.rcplayer.protocol.RcLayoutAnimation
 import ee.schimke.composeai.rcplayer.protocol.RcLayoutContent
+import ee.schimke.composeai.rcplayer.protocol.RcLoopOperation
 import ee.schimke.composeai.rcplayer.protocol.RcNoArg
 import ee.schimke.composeai.rcplayer.protocol.RcOpcodes
 import ee.schimke.composeai.rcplayer.protocol.RcOperation
@@ -108,6 +110,31 @@ class RcCustomVisibilityAnimationRenderTest {
       val ink =
         (10 until 40).count { halfway.color(it, 12).let { c -> c.alpha > .5f && c.red < .3f } }
       assertTrue(ink > 0, "the function's text drew: ${halfway.row(12)}")
+    }
+
+  /**
+   * A custom function paints, so its loop spends the loop budget as a drawing painted before the
+   * sibling, until the component is gone.
+   */
+  @Test
+  fun aCustomExitFunctionsLoopSpendsTheBudgetWhileItPaints() =
+    runSkikoComposeUiTest(size = Size(60f, 20f), density = Density(1f)) {
+      start(
+        exitDocument(
+          exit = RcLayoutAnimation.Custom,
+          exitFunctionId = ENDLESS_LOOP_EXIT,
+          sibling = true,
+          siblingDraws = oneBlueSquareInALoop(),
+          prelude = endlessLoopExit(ENDLESS_LOOP_EXIT),
+        ),
+      )
+
+      val halfway = sample(150)
+      val done = sample(250)
+
+      assertTrue(!halfway.isBlue(50), "the exit's loop holds the budget: ${halfway.row()}")
+      // Gone, the component leaves its space to the sibling, now 10 px from the left.
+      assertTrue(done.isBlue(15), "released once the component is gone: ${done.row()}")
     }
 
   @Test
@@ -305,6 +332,7 @@ class RcCustomVisibilityAnimationRenderTest {
     enterFunctionId: Int = -1,
     exitFunctionId: Int = -1,
     sibling: Boolean = false,
+    siblingDraws: List<RcOperation>? = null,
     prelude: List<RcOperation> = emptyList(),
   ): RcDocument {
     val operations = mutableListOf<RcOperation>()
@@ -337,7 +365,9 @@ class RcCustomVisibilityAnimationRenderTest {
           RcVisibilityModifier(VISIBILITY),
         ),
       )
-    if (sibling) operations += canvas(SIBLING, 20f, BLUE, listOf(spec(duration = 300f)))
+    if (sibling) {
+      operations += canvas(SIBLING, 20f, BLUE, listOf(spec(duration = 300f)), draws = siblingDraws)
+    }
     repeat(4) { operations += END }
     return RcDocument(
       RcHeader(RcVersion(1, 0, 0), legacyWidth = 60, legacyHeight = 20, modern = false),
@@ -507,6 +537,7 @@ class RcCustomVisibilityAnimationRenderTest {
     color: Int,
     modifiers: List<RcOperation>,
     height: Float = 20f,
+    draws: List<RcOperation>? = null,
   ): List<RcOperation> =
     listOf(
       RcCanvasLayout(id, -1),
@@ -514,13 +545,32 @@ class RcCustomVisibilityAnimationRenderTest {
       RcHeightModifier(RcDimensionType.EXACT, RcFloatWord.literal(height)),
     ) +
       modifiers +
-      listOf(
-        RcNoArg(RcOpcodes.CANVAS_OPERATIONS),
-        RcPaintData(listOf(4, color)),
-        rect(0f, 0f, width, height),
-        END,
-        END,
-      )
+      listOf(RcNoArg(RcOpcodes.CANVAS_OPERATIONS), RcPaintData(listOf(4, color))) +
+      (draws ?: listOf(rect(0f, 0f, width, height))) +
+      listOf(END, END)
+
+  /** A function whose loop never ends, an empty rect each pass: it spends the whole budget. */
+  private fun endlessLoopExit(id: Int): List<RcOperation> =
+    listOf(
+      RcFloatConstant(id = ENDLESS_BOUND, value = RcFloatWord.literal(Float.POSITIVE_INFINITY)),
+      RcFloatFunctionDefine(id, (1..6).map { id + it }),
+      loop(until = ref(ENDLESS_BOUND)),
+      rect(0f, 0f, 0f, 0f),
+      END,
+      END,
+    )
+
+  /** The sibling's 20 px square, drawn in a one-pass loop so it needs the loop budget. */
+  private fun oneBlueSquareInALoop(): List<RcOperation> =
+    listOf(loop(until = RcFloatWord.literal(1f)), rect(0f, 0f, 20f, 20f), END)
+
+  private fun loop(until: RcFloatWord) =
+    RcLoopOperation(
+      indexVariableId = LOOP_NO_INDEX_VARIABLE,
+      from = RcFloatWord.literal(0f),
+      step = RcFloatWord.literal(1f),
+      until = until,
+    )
 
   private fun spec(
     enter: RcLayoutAnimation = RcLayoutAnimation.FadeIn,
@@ -598,6 +648,8 @@ class RcCustomVisibilityAnimationRenderTest {
     const val WIPE = 500
     const val WIPE_IN = 600
     const val FONT_EXIT = 700
+    const val ENDLESS_LOOP_EXIT = 800
+    const val ENDLESS_BOUND = 900
     const val FONT_ID = 43
     const val FONT_TEXT = 44
     const val VARIABLE_FACE_PATH = "../../rc-player/wasm/dist-assets/fonts/RobotoFlex.ttf"

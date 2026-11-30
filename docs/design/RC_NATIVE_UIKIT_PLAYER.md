@@ -832,8 +832,8 @@ Loops (`LoopStart`) are unrolled once, at decode, within one budget for the whol
 loop operations, AndroidX's per-frame `MAX_OP_COUNT`. This is a known divergence: AndroidX counts
 from zero on every paint and only the loops that paint, so there a loop in a GONE component or under
 a false conditional leaves the budget to the others; here it still spends its share. The Kotlin
-player counts each drawing's loops anew on every pass, so it frees a share once a loop stops,
-except in a child that stays composed but is no longer drawn.
+player counts each drawing's loops anew on every pass, after the drawings painted before it, so it
+frees a share once a loop stops, except in a child that stays composed but is no longer drawn.
 
 ## Evolution plan
 

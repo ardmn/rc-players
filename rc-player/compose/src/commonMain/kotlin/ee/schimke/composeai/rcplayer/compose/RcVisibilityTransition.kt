@@ -26,7 +26,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
@@ -105,31 +104,37 @@ internal fun RcVisibilityTransition(
       if (animate) resolved.rcExitTransition(durationMillis, easing, exitDelay)
       else ExitTransition.None,
   ) {
-    val drawn =
-      if (animate) {
-        layout.follow(transition, resolved)
-        rcVisibilityDraw(
-          resolved,
-          durationMillis,
-          easing,
-          enterDelay,
-          exitDelay,
-          componentId,
-          layout::position,
-        )
-      } else Modifier
-    val rotation =
-      if (animate && resolved.enterAnimation.androidXValue == RcLayoutAnimation.Rotate.wireValue) {
-        rcEnterRotation(durationMillis, easing, enterDelay)
-      } else Modifier
-    val inner = drawn.then(rotation)
-    // Outside the custom draw, so an invisible component's function paints nothing either.
-    val invisible = shown.value == RC_VISIBILITY_INVISIBLE
-    RcPaintedUnless(invisible = invisible) {
-      content(if (invisible) Modifier.alpha(0f).then(inner) else inner)
+    // Around the custom draw too, so an invisible component's function neither paints nor loops.
+    RcUnpaintedWhenInvisible(invisible = shown.value == RC_VISIBILITY_INVISIBLE) { hidden ->
+      val drawn =
+        if (animate) {
+          layout.follow(transition, resolved)
+          rcVisibilityDraw(
+            resolved,
+            durationMillis,
+            easing,
+            enterDelay,
+            exitDelay,
+            componentId,
+            layout::position,
+          )
+        } else Modifier
+      val rotation =
+        if (
+          animate && resolved.enterAnimation.androidXValue == RcLayoutAnimation.Rotate.wireValue
+        ) {
+          rcEnterRotation(durationMillis, easing, enterDelay)
+        } else Modifier
+      content(hidden.then(drawn).then(rotation))
     }
   }
 }
+
+/** AndroidX `Component.Visibility` (Component.java:548-550): GONE takes no space. */
+internal const val RC_VISIBILITY_GONE = 0
+
+/** AndroidX `Component.Visibility.INVISIBLE`: laid out, not painted (Component.java:1760). */
+internal const val RC_VISIBILITY_INVISIBLE = 2
 
 /**
  * The space an animating component takes in its parent's lookahead, and the size it is measured at,
@@ -238,6 +243,10 @@ internal fun AnimatedVisibilityScope.rcVisibilityDraw(
   val exitCustom = spec.exitAnimation.androidXValue == RcLayoutAnimation.Custom.wireValue
   if (enterDelay <= 0 && exitDelay <= 0 && !enterCustom && !exitCustom) return Modifier
   val functions = LocalRcVisibilityFunctions.current
+  // A custom function paints, so its loops spend the budget as a drawing of their own.
+  val loopBudgetDrawing =
+    if (functions != null && (enterCustom || exitCustom)) rememberLoopBudgetDrawing(functions.state)
+    else null
   val transition = transition
   // 1 while shown, 0 once gone, flipping when the side's delay is over: an entering component's
   // animation has begun once it reads 1, an exiting one's once it reads 0.
@@ -278,7 +287,16 @@ internal fun AnimatedVisibilityScope.rcVisibilityDraw(
       }
     if (functionId != null && shown != null && functions != null) {
       val progress = if (entering) shown.value else 1f - shown.value
-      if (functions.draw(this, functionId, progress.coerceIn(0f, 1f), position(), componentId)) {
+      if (
+        functions.draw(
+          scope = this,
+          functionId = functionId,
+          progress = progress.coerceIn(0f, 1f),
+          position = position(),
+          componentId = componentId,
+          loopBudgetDrawing = loopBudgetDrawing,
+        )
+      ) {
         return@drawWithContent
       }
     }

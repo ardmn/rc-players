@@ -139,6 +139,18 @@ class RcLoopBudgetTest {
     )
   }
 
+  /** A drawing whose loop no longer runs at all (a conditional turned false) holds nothing. */
+  @Test
+  fun aDrawingThatNoLongerRunsItsLoopLeavesTheBudget() {
+    state.drawPass(drawingKey = earlierDrawingKey, ENDLESS, loop = EARLIER_LOOP_BOUND_ID)
+
+    state.drawPass(drawingKey = earlierDrawingKey)
+    val laterPass =
+      state.drawPass(drawingKey = laterDrawingKey, ENDLESS, loop = LATER_LOOP_BOUND_ID)
+
+    assertEquals(expected = listOf(PASSES_IN_BUDGET), actual = laterPass)
+  }
+
   /** The repaint goes to the drawing that can use the budget, not to every drawing. */
   @Test
   fun aRepaintRedrawsOnlyTheDrawingsCutShortAfterTheOneThatFell() {

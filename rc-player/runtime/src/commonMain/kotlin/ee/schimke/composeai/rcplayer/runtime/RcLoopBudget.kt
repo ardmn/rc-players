@@ -38,7 +38,13 @@ internal class RcLoopBudget(
   private val requestRepaint: (drawingKeys: List<Any>) -> Unit,
 ) {
   /** A top-level drawing's passes: what they ran, and whether one is in progress. */
-  private class DrawingPasses(val drawingKey: Any, var paintRank: Int) {
+  private class DrawingPasses(val drawingKey: Any) {
+    /** Where it paints: the document position of its pass's first loop ([loopPaintRanks]). */
+    var paintRank = UNRANKED
+
+    /** Whether its pass in progress has run a loop, which gave it its [paintRank]. */
+    var rankedThisPass = false
+
     /** What its last complete pass ran. */
     var lastPassOperations = 0
 
@@ -128,7 +134,8 @@ internal class RcLoopBudget(
     return inNest {
       val passEntry = passEntries.getOrNull(passDepth) ?: PassEntry().also(passEntries::add)
       passEntry.drawingKey = drawingKey.takeIf { painted }
-      passEntry.drawingPasses = null
+      // A drawing that ran loops before starts a pass even if it runs none now: it then holds none.
+      passEntry.drawingPasses = if (painted) drawings[drawingKey]?.also(::startPass) else null
       passEntry.heldByEarlierDrawings = NOT_COUNTED
       passDepth++
       try {
@@ -176,10 +183,7 @@ internal class RcLoopBudget(
         drawingKey == null -> loop { false }
         else -> {
           val drawingPasses =
-            passEntry.drawingPasses
-              ?: drawingPassesFrom(drawingKey = drawingKey, firstLoop = operation).also {
-                passEntry.drawingPasses = it
-              }
+            drawingPassesOf(passEntry = passEntry, drawingKey = drawingKey, loop = operation)
           loop { spend(passEntry = passEntry, drawingPasses = drawingPasses, passCost = passCost) }
         }
       }
@@ -200,19 +204,33 @@ internal class RcLoopBudget(
     }
   }
 
-  /** The drawing keyed [drawingKey], its pass started at [firstLoop] when none is in progress. */
-  private fun drawingPassesFrom(drawingKey: Any, firstLoop: RcLoopOperation): DrawingPasses {
-    val paintRank = loopPaintRanks[firstLoop] ?: UNRANKED
+  /** Starts a pass of [drawingPasses] unless one is in progress. */
+  private fun startPass(drawingPasses: DrawingPasses) {
+    if (drawingPasses.inProgress) return
+    drawingPasses.inProgress = true
+    drawingPasses.rankedThisPass = false
+    drawingPasses.currentPassOperations = 0
+    drawingPasses.currentPassCutShort = false
+    passesStartedInNest += drawingPasses
+  }
+
+  /** [passEntry]'s drawing keyed [drawingKey], in a pass ranked by its first loop, [loop]. */
+  private fun drawingPassesOf(
+    passEntry: PassEntry,
+    drawingKey: Any,
+    loop: RcLoopOperation,
+  ): DrawingPasses {
     val drawingPasses =
-      drawings.getOrPut(drawingKey) {
-        DrawingPasses(drawingKey = drawingKey, paintRank = paintRank)
-      }
-    if (!drawingPasses.inProgress) {
-      drawingPasses.inProgress = true
-      drawingPasses.paintRank = paintRank
-      drawingPasses.currentPassOperations = 0
-      drawingPasses.currentPassCutShort = false
-      passesStartedInNest += drawingPasses
+      passEntry.drawingPasses
+        ?: drawings
+          .getOrPut(drawingKey) { DrawingPasses(drawingKey) }
+          .also {
+            startPass(it)
+            passEntry.drawingPasses = it
+          }
+    if (!drawingPasses.rankedThisPass) {
+      drawingPasses.rankedThisPass = true
+      drawingPasses.paintRank = loopPaintRanks[loop] ?: UNRANKED
     }
     return drawingPasses
   }

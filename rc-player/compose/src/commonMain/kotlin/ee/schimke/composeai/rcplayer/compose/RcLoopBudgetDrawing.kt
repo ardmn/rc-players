@@ -4,11 +4,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import ee.schimke.composeai.rcplayer.runtime.RcPlayerState
-
-/** AndroidX `Component.Visibility.INVISIBLE` (Component.java:550): laid out, not painted. */
-internal const val RC_VISIBILITY_INVISIBLE = 2
 
 /**
  * Whether the components below are painted: false under an INVISIBLE one, which AndroidX lays out
@@ -17,38 +17,64 @@ internal const val RC_VISIBILITY_INVISIBLE = 2
 internal val LocalRcPainted = compositionLocalOf { true }
 
 /**
- * [content], unpainted when [invisible]: one provider either way, so [content] keeps its state, and
- * none for a component that cannot turn INVISIBLE ([canTurnInvisible] false, fixed for its node).
+ * [content], given the modifier that hides it when [invisible]; its loops then spend no budget. The
+ * one provider stays either way, so [content] keeps its state when the visibility changes.
  */
 @Composable
-internal fun RcPaintedUnless(
+internal fun RcUnpaintedWhenInvisible(
   invisible: Boolean,
-  canTurnInvisible: Boolean = true,
-  content: @Composable () -> Unit,
+  content: @Composable (hidden: Modifier) -> Unit,
 ) {
-  if (canTurnInvisible) {
-    val painted = LocalRcPainted.current && !invisible
-    CompositionLocalProvider(LocalRcPainted provides painted, content = content)
-  } else {
-    content()
+  val painted = LocalRcPainted.current && !invisible
+  CompositionLocalProvider(LocalRcPainted provides painted) {
+    content(if (invisible) Modifier.alpha(0f) else Modifier)
   }
 }
 
-/** A top-level drawing's key in the loop budget, and whether it is painted (not INVISIBLE). */
-internal class RcLoopBudgetDrawing(val key: Any, val painted: Boolean)
-
-/** This composition's drawing, its key released when it leaves the composition. */
-@Composable
-internal fun rememberLoopBudgetDrawing(state: RcPlayerState): RcLoopBudgetDrawing {
-  val key = remember(state) { Any() }
-  DisposableEffect(key1 = state, key2 = key) { onDispose { state.releaseDrawing(key) } }
-  return RcLoopBudgetDrawing(key = key, painted = LocalRcPainted.current)
+/**
+ * The key of a top-level drawing in the loop budget. [redraws] is read where it draws, so a loop
+ * budget repaint ([RcPlayerState.onLoopBudgetRepaint]) redraws that drawing alone.
+ */
+internal class RcLoopBudgetDrawingKey {
+  val redraws = mutableIntStateOf(0)
 }
 
-/** Runs [block] as one pass of [drawing], or plainly for a stream that is not a top-level one. */
+/** A top-level drawing's key, and whether it is painted (not INVISIBLE). */
+internal class RcLoopBudgetDrawing(val drawingKey: RcLoopBudgetDrawingKey, val painted: Boolean)
+
+/**
+ * This composition's drawing. Its budget is released when it leaves the composition or turns
+ * unpainted: an INVISIBLE parent may never draw it again to release it.
+ */
+@Composable
+internal fun rememberLoopBudgetDrawing(state: RcPlayerState): RcLoopBudgetDrawing {
+  val drawingKey =
+    remember(state) {
+      state.onLoopBudgetRepaint = ::redrawLoopBudgetDrawing
+      RcLoopBudgetDrawingKey()
+    }
+  val painted = LocalRcPainted.current
+  DisposableEffect(state, drawingKey, painted) {
+    onDispose { state.releaseDrawing(drawingKey = drawingKey) }
+  }
+  return RcLoopBudgetDrawing(drawingKey = drawingKey, painted = painted)
+}
+
+private fun redrawLoopBudgetDrawing(drawingKey: Any) {
+  if (drawingKey is RcLoopBudgetDrawingKey) drawingKey.redraws.intValue += 1
+}
+
+/**
+ * Runs [block] as one pass of [drawing]; with none (a nested stream), as part of the pass around
+ * it.
+ */
 internal inline fun <T> RcPlayerState.inLoopBudgetPass(
   drawing: RcLoopBudgetDrawing?,
   crossinline block: () -> T,
 ): T =
-  if (drawing == null) block()
-  else inDrawingPass(drawingKey = drawing.key, painted = drawing.painted) { block() }
+  if (drawing == null) {
+    block()
+  } else {
+    drawing.drawingKey.redraws.intValue // Read in the draw scope: a repaint redraws this drawing.
+    inDrawingPass(drawingKey = drawing.drawingKey, painted = drawing.painted) { block() }
+  }
