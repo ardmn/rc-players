@@ -70,16 +70,16 @@ struct ParsedPath {
     origins.last { $0.firstWord <= index } ?? origins[0]
   }
 
-  /// Whether any of this path's *argument* words references one of `ids`.
+  /// Whether any of this path's *argument* words references an id `isTarget` accepts.
   ///
   /// The walk is structural on purpose. A path's command tokens are NaN-boxed ids 10...16, which
   /// collide with the system-variable ids in that range, so a flat scan over the words would report
   /// `OFFSET_TO_UTC` (10) on any document that draws a path at all.
-  func references(anyOf ids: Set<Int>) -> Bool {
+  func references(where isTarget: (Int) -> Bool) -> Bool {
     func matches(_ word: UInt32) -> Bool {
-      NativeSwiftFloatExpression.referenceID(word).map(ids.contains) ?? false
+      NativeSwiftFloatExpression.referenceID(word).map(isTarget) ?? false
     }
-    if sourceReferences(anyOf: ids) { return true }
+    if sourceReferences(where: isTarget) { return true }
     var index = 0
     while index < words.count {
       guard let command = NativeSwiftFloatExpression.referenceID(words[index]) else { return false }
@@ -119,14 +119,14 @@ struct ParsedPath {
   }
 
   /// Whether the geometry `source` generates reads one of `ids`: an expression's operands, or a
-  /// tween's fraction, its trim, and the two paths it reads.
-  func sourceReferences(anyOf ids: Set<Int>) -> Bool {
+  /// tween's fraction, its trim, and the two paths it reads. `isTarget` accepts the ids sought.
+  func sourceReferences(where isTarget: (Int) -> Bool) -> Bool {
     switch source {
     case .words: return false
-    case .expression(let expression): return expression.references(anyOf: ids)
-    case .tween(let tween): return tween.references(anyOf: ids)
+    case .expression(let expression): return expression.references(where: isTarget)
+    case .tween(let tween): return tween.references(where: isTarget)
     case .dereferenced(let dereference):
-      return dereference.candidates.values.contains { $0.references(anyOf: ids) }
+      return dereference.candidates.values.contains { $0.references(where: isTarget) }
     }
   }
 
@@ -181,7 +181,7 @@ struct ParsedPath {
     }
   }
 
-  /// `words` as `data(values:)` returns them. The walk is structural, as `references(anyOf:)`'s
+  /// `words` as `data(values:)` returns them. The walk is structural, as `references(where:)`'s
   /// is, so an argument that names a variable in the command tokens' id range is still resolved.
   private func wordData(values: [Int: Float]) throws -> [Float] {
     var data: [Float] = []
@@ -339,9 +339,9 @@ struct ParsedPathExpression {
         >> NativeSwiftPathExpressionFlag.windingShift)
   }
 
-  func references(anyOf ids: Set<Int>) -> Bool {
+  func references(where isTarget: (Int) -> Bool) -> Bool {
     ([minimum, maximum, count] + expressionX + expressionY).contains { word in
-      NativeSwiftFloatExpression.referenceID(word).map(ids.contains) ?? false
+      NativeSwiftFloatExpression.referenceID(word).map(isTarget) ?? false
     }
   }
 
@@ -604,11 +604,11 @@ struct ParsedPathTween {
   let opcode: Int
   let offset: Int
 
-  func references(anyOf ids: Set<Int>) -> Bool {
+  func references(where isTarget: (Int) -> Bool) -> Bool {
     let ownWords = [fraction, start, stop].contains { word in
-      NativeSwiftFloatExpression.referenceID(word).map(ids.contains) ?? false
+      NativeSwiftFloatExpression.referenceID(word).map(isTarget) ?? false
     }
-    return ownWords || first.references(anyOf: ids) || second.references(anyOf: ids)
+    return ownWords || first.references(where: isTarget) || second.references(where: isTarget)
   }
 
   /// The interpolated path data. At exactly 0 or 1 it is one side's data as it stands; otherwise
