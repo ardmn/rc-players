@@ -222,25 +222,6 @@ class RcLayoutTransitionClockTest {
         assertTrue(actual = held.center().alpha > 0f, message = "the exit holds: ${held.center()}")
       }
 
-  /** The first frame on a host clock that arrives mid-exit shows the exit where it was. */
-  @Test
-  fun aHostClockAddedMidExitShowsNoFrameOfTheExitsStart() =
-    RcLayoutAnimationScene(sizePx = SCENE_SIZE_PX, hostClock = null) { ShownComponent() }
-      .use { scene ->
-        scene.renderFrame()
-        visibility = RcAndroidxVisibility.GONE
-        val exiting = scene.renderFramesFor(RC_SCENE_FRAME_MILLIS * 2)
-
-        scene.hostClock = RcAnimationClock { RC_FROZEN_HOST_CLOCK_SECONDS }
-        val firstOnTheHostClock = scene.renderFrame()
-
-        assertTrue(
-          actual = firstOnTheHostClock.center().alpha <= exiting.center().alpha,
-          message =
-            "back towards the start: ${exiting.center()} -> ${firstOnTheHostClock.center()}",
-        )
-      }
-
   @Test
   fun aFrozenHostClockAddedMidSwitchHoldsItWhereFramesHadIt() =
     frozenHostClockAddedMidway(

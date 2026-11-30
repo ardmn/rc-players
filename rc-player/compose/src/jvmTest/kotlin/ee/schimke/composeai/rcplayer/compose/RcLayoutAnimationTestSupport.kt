@@ -104,7 +104,10 @@ internal const val RC_HELD_FOR_MILLIS = 1_000L
 internal const val RC_ONE_DISPLAY_FRAME_TOLERANCE =
   RC_DISPLAY_FRAME_MILLIS.toFloat() / RC_LINEAR_SPEC_MILLIS + RC_PIXEL_CHANNEL_STEP
 
-/** The display frames after a clock swap that could still show its transition elsewhere. */
+/**
+ * The frames after a clock swap checked one by one: a swap that restarts shows its start on two,
+ * then runs ahead.
+ */
 internal const val RC_FRAMES_A_CLOCK_SWAP_SETTLES_IN = 3
 
 /**

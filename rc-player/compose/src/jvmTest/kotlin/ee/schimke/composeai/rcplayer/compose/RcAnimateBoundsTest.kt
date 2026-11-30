@@ -194,6 +194,54 @@ class RcAnimateBoundsTest {
       )
     }
 
+  /** On a host clock too, a visibility change restarts the move from where the clock had it. */
+  @Test
+  fun aVisibilityChangeMidMoveOnAHostClockRestartsTheMoveFromWhereItIs() {
+    var clockSeconds by mutableFloatStateOf(RC_FROZEN_HOST_CLOCK_SECONDS)
+    AnimatedBox(hostClock = { clockSeconds }).use { box ->
+      box.renderFrame()
+      box.startMove(toWidth = MOVED_WIDTH)
+      clockSeconds += HALF_A_SPEC_SECONDS
+      box.renderFrame()
+      val widthWhenRestarted = box.laidOutWidth
+      box.visibility = RcAndroidxVisibility.INVISIBLE
+      box.renderFrame() // lays the change out
+      box.renderFrame() // the restarted move's first frame, at its start
+
+      clockSeconds += HALF_A_SPEC_SECONDS
+      box.renderFrame()
+
+      assertEquals(
+        expected = MOVED_WIDTH / 2,
+        actual = widthWhenRestarted,
+        absoluteTolerance = PLACEMENT_TOLERANCE_PX,
+        message = "half way when the visibility changes",
+      )
+      assertEquals(
+        expected =
+          lerp(
+            start = widthWhenRestarted,
+            stop = MOVED_WIDTH,
+            fraction = HALF_A_SPEC_SECONDS / RC_LINEAR_SPEC_SECONDS,
+          ),
+        actual = box.laidOutWidth,
+        absoluteTolerance = PLACEMENT_TOLERANCE_PX,
+        message = "half way through the restarted move",
+      )
+    }
+  }
+
+  @Test
+  fun aVisibilityChangeWithNoMoveRunningStartsNothing() =
+    AnimatedBox().use { box ->
+      box.renderFrame()
+
+      box.visibility = RcAndroidxVisibility.INVISIBLE
+      box.renderFrame()
+
+      assertTrue(actual = box.activity.isIdle, message = "a move started")
+    }
+
   /** A pass that measures the box but doesn't place it still lets the next change re-base it. */
   @Test
   fun aChangeAfterAPassThatMeasuredWithoutPlacingReBasesTheMove() =
@@ -567,6 +615,7 @@ class RcAnimateBoundsTest {
     /** A spec over ten frames: mid-way when [RC_LINEAR_SPEC_MILLIS] is up. */
     const val SLOW_SPEC_MILLIS = 1_000L
     const val MOVED_WIDTH = 100f
+    const val HALF_A_SPEC_SECONDS = RC_LINEAR_SPEC_SECONDS / 2
     const val MOVED_LEAD = 40f
     const val BOX_HEIGHT = 10
     const val SCENE_SIZE_PX = 200

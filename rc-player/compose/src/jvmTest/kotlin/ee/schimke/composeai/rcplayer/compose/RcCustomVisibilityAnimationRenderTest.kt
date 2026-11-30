@@ -539,7 +539,7 @@ class RcCustomVisibilityAnimationRenderTest {
         30f,
         RED,
         listOf(
-          spec(enter, exit, enterFunctionId, exitFunctionId, LINEAR),
+          spec(enter, exit, enterFunctionId, exitFunctionId, RcAndroidxEasing.CUBIC_LINEAR),
           RcVisibilityModifier(VISIBILITY),
         ),
       )
@@ -734,7 +734,7 @@ class RcCustomVisibilityAnimationRenderTest {
     exit: RcLayoutAnimation = RcLayoutAnimation.FadeOut,
     enterFunctionId: Int = -1,
     exitFunctionId: Int = -1,
-    easing: Int = LINEAR,
+    easing: Int = RcAndroidxEasing.CUBIC_LINEAR,
     duration: Float = SPEC_MILLIS.toFloat(),
   ) =
     RcAnimationSpec(
@@ -797,7 +797,6 @@ class RcCustomVisibilityAnimationRenderTest {
     val SUB = RcFloatWord(0xffb10002.toInt())
     val MUL = RcFloatWord(0xffb10003.toInt())
     val DIV = RcFloatWord(0xffb10004.toInt())
-    const val LINEAR = 4
     const val VISIBILITY = 50
     const val SPACER = 14
     const val COMPONENT = 15
