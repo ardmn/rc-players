@@ -30,7 +30,7 @@ import ee.schimke.composeai.rcplayer.runtime.RcFloatExpressionEvaluator
 /** A variable the differential document declares under [name], with its declaring operation. */
 internal class DifferentialVariable(
   val name: String,
-  val id: Int,
+  val variableId: Int,
   val wireType: Int,
   val declaration: RcOperation,
 ) {
@@ -101,16 +101,19 @@ internal object DifferentialDocument {
    */
   val VARIABLES =
     listOf(
-      DifferentialVariable.of("USER:count", RcIntegerConstant(USER_COUNT_ID, 3)),
-      DifferentialVariable.of("count", RcIntegerConstant(COUNT_ID, 100)),
-      DifferentialVariable.of("USER:flag", RcIntegerConstant(USER_FLAG_ID, 0)),
-      DifferentialVariable.of("steps", RcIntegerConstant(STEPS_ID, 7)),
-      DifferentialVariable.of("USER:level", RcFloatConstant(USER_LEVEL_ID, literal(0.5f))),
-      DifferentialVariable.of("ratio", RcFloatConstant(RATIO_ID, literal(1.25f))),
+      DifferentialVariable.of("USER:count", RcIntegerConstant(USER_COUNT_ID, value = 3)),
+      DifferentialVariable.of("count", RcIntegerConstant(COUNT_ID, value = 100)),
+      DifferentialVariable.of("USER:flag", RcIntegerConstant(USER_FLAG_ID, value = 0)),
+      DifferentialVariable.of("steps", RcIntegerConstant(STEPS_ID, value = 7)),
+      DifferentialVariable.of("USER:level", RcFloatConstant(USER_LEVEL_ID, value = literal(0.5f))),
+      DifferentialVariable.of("ratio", RcFloatConstant(RATIO_ID, value = literal(1.25f))),
       DifferentialVariable.of("USER:title", RcTextData(USER_TITLE_ID, DifferentialStrings.HELLO)),
       DifferentialVariable.of("label", RcTextData(LABEL_ID, DifferentialStrings.PLAIN)),
-      DifferentialVariable.of("USER:accent", RcColorConstant(USER_ACCENT_ID, 0xFF112233.toInt())),
-      DifferentialVariable.of("tint", RcColorConstant(TINT_ID, 0xFF00FF00.toInt())),
+      DifferentialVariable.of(
+        "USER:accent",
+        RcColorConstant(USER_ACCENT_ID, argb = 0xFF112233.toInt()),
+      ),
+      DifferentialVariable.of("tint", RcColorConstant(TINT_ID, argb = 0xFF00FF00.toInt())),
     )
 
   // Clickable components, each named for the one write a click on it performs.
@@ -167,7 +170,7 @@ internal object DifferentialDocument {
         is RcValueStringChangeAction -> action.targetValueId
         else -> error("No click target for $action")
       }
-    return VARIABLES.indexOfFirst { it.id == targetId }.also { check(it >= 0) }
+    return VARIABLES.indexOfFirst { it.variableId == targetId }.also { check(it >= 0) }
   }
 
   fun encode(): ByteArray = RcDocumentCodec.encode(document())
@@ -188,7 +191,7 @@ internal object DifferentialDocument {
           listOf(USER_COUNT_ID, 1, RcIntegerExpression.ADD),
         ),
       )
-    val names = VARIABLES.map { RcNamedVariable(it.id, it.wireType, it.name) }
+    val names = VARIABLES.map { RcNamedVariable(it.variableId, it.wireType, it.name) }
     val boxes = CLICKS.flatMap { (component, action) -> clickableBox(component, action) }
     return RcDocument(
       RcHeader(RcVersion(1, 1, 0), legacyWidth = SIZE, legacyHeight = SIZE, modern = false),

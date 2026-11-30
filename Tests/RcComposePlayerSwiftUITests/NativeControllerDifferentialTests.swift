@@ -1,12 +1,8 @@
 import Foundation
 import Testing
 
-/// The native fallback against the Kotlin player, on the same named-value inputs.
-///
-/// `RcNamedValueDifferentialTest` (`:rc-player-compose` JVM tests) generates the fixture; its doc
-/// says how. Each sequence is replayed through the real controller and native session, and each
-/// step's answer and variables must match the Kotlin player's, unless a `DifferentialRule`
-/// explains the difference.
+/// The native fallback replays the Kotlin player's named-value sequences (written by
+/// `RcNamedValueDifferentialTest`) and must match every step, unless a `DifferentialRule` explains it.
 @MainActor
 @Suite struct NativeControllerDifferentialTests {
   @Test func theNativeFallbackMatchesTheKotlinPlayer() throws {
@@ -48,7 +44,8 @@ import Testing
     throws -> [Divergence]
   {
     let player = try NativeDifferentialPlayer(fixture: fixture)
-    var current = DifferentialValues(kotlin: fixture.initial, swift: try player.observedValues())
+    var current = DifferentialValues(
+      kotlinValues: fixture.initial, swiftValues: try player.observedValues())
     var divergences: [Divergence] = []
     if !current.differing.isEmpty {
       let report = "seed \(sequence.seed): the opened document already differs\n"
@@ -60,7 +57,8 @@ import Testing
       let target = player.targetVariable(of: step.op)
       let swiftAccepted = try player.apply(step.op)
       current = DifferentialValues(
-        kotlin: before.kotlin.applying(step.changes), swift: try player.observedValues())
+        kotlinValues: before.kotlinValues.applying(step.changes),
+        swiftValues: try player.observedValues())
       let newlyDiffering = current.differing.filter { !before.differing.contains($0) }
       defer {
         refusalTracker.record(
@@ -84,15 +82,15 @@ import Testing
 
 /// Both players' observed variables at one instant, in the fixture's order.
 struct DifferentialValues {
-  let kotlin: [String]
-  let swift: [String]
+  let kotlinValues: [String]
+  let swiftValues: [String]
 
   /// The indices of the variables the two players spell differently.
-  var differing: [Int] { kotlin.indices.filter { kotlin[$0] != swift[$0] } }
+  var differing: [Int] { kotlinValues.indices.filter { kotlinValues[$0] != swiftValues[$0] } }
 
   func describe(_ fixture: DifferentialFixture, variables: [Int]? = nil) -> String {
     (variables ?? differing).map {
-      "  \(fixture.variables[$0].name): Kotlin \(kotlin[$0]), Swift \(swift[$0])"
+      "  \(fixture.variables[$0].name): Kotlin \(kotlinValues[$0]), Swift \(swiftValues[$0])"
     }.joined(separator: "\n")
   }
 }
@@ -101,7 +99,7 @@ extension Array where Element == String {
   /// These values with each change the Kotlin player recorded for a step.
   fileprivate func applying(_ changes: [DifferentialStep.Change]) -> [String] {
     var values = self
-    for change in changes { values[change.variable] = change.value }
+    for change in changes { values[change.variable] = change.newValue }
     return values
   }
 }

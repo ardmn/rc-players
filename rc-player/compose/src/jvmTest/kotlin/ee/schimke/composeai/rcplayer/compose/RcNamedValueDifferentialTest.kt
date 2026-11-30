@@ -6,16 +6,9 @@ import kotlin.test.assertEquals
 import kotlin.test.fail
 
 /**
- * The Kotlin player as the oracle for the native Swift player's named values. It runs the directed
- * and seeded sequences and writes every answer and changed variable to [FIXTURE_PATH], which the
- * Swift suite `NativeControllerDifferentialTests` replays.
- *
- * The fixture is generated, never edited. After a deliberate change to the document, the sequences
- * or the Kotlin player, regenerate it (the same run then passes), then run the Swift suite:
- * ```
- * scripts/agent-gradle.sh :rc-player-compose:jvmTest --tests '*RcNamedValueDifferentialTest*' -Prc.namedValueDifferential.update=true
- * RC_COMPOSE_PLAYER_NATIVE_ONLY=1 swift test --filter NativeControllerDifferentialTests
- * ```
+ * The Kotlin player as the oracle for the native Swift player's named values. After a deliberate
+ * change, run this test with `-Prc.namedValueDifferential.update=true` to regenerate
+ * [FIXTURE_PATH], then run the Swift suite `NativeControllerDifferentialTests`.
  */
 class RcNamedValueDifferentialTest {
   @Test

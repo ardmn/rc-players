@@ -82,10 +82,10 @@ enum DifferentialOp: CustomStringConvertible, Decodable {
 
   var description: String {
     switch self {
-    case .setFloat(let name, let value):
-      "setFloat(\(value) [bits \(DifferentialSpelling.float(value))], \"\(name)\")"
-    case .setInteger(let name, let value): "setInteger(\(value), \"\(name)\")"
-    case .setBoolean(let name, let value): "setBoolean(\(value), \"\(name)\")"
+    case .setFloat(let name, let float):
+      "setFloat(\(float) [bits \(DifferentialSpelling.float(float))], \"\(name)\")"
+    case .setInteger(let name, let integer): "setInteger(\(integer), \"\(name)\")"
+    case .setBoolean(let name, let boolean): "setBoolean(\(boolean), \"\(name)\")"
     case .setString(let name, let index): "setString(strings[\(index)], \"\(name)\")"
     case .setColor(let name, let argb): "setColor(\(DifferentialSpelling.color(argb)), \"\(name)\")"
     case .click(let component): "click(\(component))"
@@ -100,12 +100,12 @@ struct DifferentialStep: Decodable {
   /// `[variable index, new value]`.
   struct Change: Decodable {
     let variable: Int
-    let value: String
+    let newValue: String
 
     init(from decoder: Decoder) throws {
       var row = try decoder.unkeyedContainer()
       variable = try row.decode(Int.self)
-      value = try row.decode(String.self)
+      newValue = try row.decode(String.self)
       try row.expectEnd()
     }
   }
@@ -141,13 +141,13 @@ struct DifferentialFixture: Decodable {
   /// `[name, id, wireType]`.
   struct Variable: Decodable {
     let name: String
-    let id: Int
+    let variableID: Int
     let type: DifferentialVariableType
 
     init(from decoder: Decoder) throws {
       var row = try decoder.unkeyedContainer()
       name = try row.decode(String.self)
-      id = try row.decode(Int.self)
+      variableID = try row.decode(Int.self)
       type = try DifferentialVariableType(wireType: try row.decode(Int.self))
       try row.expectEnd()
     }
@@ -212,13 +212,13 @@ struct DifferentialFixture: Decodable {
   static func load() throws -> DifferentialFixture {
     let testsDirectory = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
       .deletingLastPathComponent()
-    let data = try Data(contentsOf: testsDirectory.appendingPathComponent(path))
-    let foundFormat = try JSONDecoder().decode(FormatProbe.self, from: data).format
+    let fixtureJSON = try Data(contentsOf: testsDirectory.appendingPathComponent(path))
+    let foundFormat = try JSONDecoder().decode(FormatProbe.self, from: fixtureJSON).format
     guard foundFormat == format else {
       throw Malformed(reason: "format \(foundFormat) is not \(format)")
     }
 
-    let fixture = try JSONDecoder().decode(DifferentialFixture.self, from: data)
+    let fixture = try JSONDecoder().decode(DifferentialFixture.self, from: fixtureJSON)
     try fixture.validate()
     return fixture
   }

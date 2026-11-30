@@ -48,11 +48,11 @@ internal class DifferentialKotlinPlayer(bytes: ByteArray) {
   /** Runs [op]; the controller's answer for a host write, null for any other step. */
   fun apply(op: DifferentialOp): Boolean? =
     when (op) {
-      is DifferentialOp.SetFloat -> set(op.name, RcNamedValue.FloatValue(op.value))
-      is DifferentialOp.SetInteger -> set(op.name, RcNamedValue.Integer(op.value))
-      is DifferentialOp.SetBoolean -> set(op.name, RcNamedValue.BooleanValue(op.value))
-      is DifferentialOp.SetString -> set(op.name, RcNamedValue.Text(op.value))
-      is DifferentialOp.SetColor -> set(op.name, RcNamedValue.Color(op.value))
+      is DifferentialOp.SetFloat -> set(op.name, RcNamedValue.FloatValue(op.hostValue))
+      is DifferentialOp.SetInteger -> set(op.name, RcNamedValue.Integer(op.hostValue))
+      is DifferentialOp.SetBoolean -> set(op.name, RcNamedValue.BooleanValue(op.hostValue))
+      is DifferentialOp.SetString -> set(op.name, RcNamedValue.Text(op.hostValue))
+      is DifferentialOp.SetColor -> set(op.name, RcNamedValue.Color(op.hostValue))
       is DifferentialOp.Click -> {
         clickActionsByComponent.getValue(op.component).forEach(state::executeClick)
         null
@@ -67,12 +67,13 @@ internal class DifferentialKotlinPlayer(bytes: ByteArray) {
   /** Each variable of [DifferentialDocument.VARIABLES], as [DifferentialSpelling] writes it. */
   fun observedValues(): List<String> =
     DifferentialDocument.VARIABLES.map { variable ->
-      val id = variable.id
+      val variableId = variable.variableId
       when (variable.wireType) {
-        RcNamedVariable.INT_TYPE -> DifferentialSpelling.integer(state.integer(id), state.float(id))
-        RcNamedVariable.FLOAT_TYPE -> DifferentialSpelling.float(state.float(id))
-        RcNamedVariable.STRING_TYPE -> DifferentialSpelling.text(state.text(id))
-        RcNamedVariable.COLOR_TYPE -> DifferentialSpelling.color(state.color(id))
+        RcNamedVariable.INT_TYPE ->
+          DifferentialSpelling.integer(state.integer(variableId), state.float(variableId))
+        RcNamedVariable.FLOAT_TYPE -> DifferentialSpelling.float(state.float(variableId))
+        RcNamedVariable.STRING_TYPE -> DifferentialSpelling.text(state.text(variableId))
+        RcNamedVariable.COLOR_TYPE -> DifferentialSpelling.color(state.color(variableId))
         else -> error("No spelling for ${variable.name}'s type ${variable.wireType}")
       }
     }
@@ -89,12 +90,7 @@ internal class DifferentialKotlinPlayer(bytes: ByteArray) {
   }
 }
 
-/**
- * How both suites spell an observed value, so a fixture line compares as text: a float as its bits
- * in hex (`nan` for any NaN), an integer as `value/floatView`, a string by its index into
- * [DifferentialStrings.ALL], a colour as unsigned hex, and `-` for none. The Swift suite's
- * `DifferentialSpelling` must agree.
- */
+/** How both suites spell an observed value as text; the Swift `DifferentialSpelling` agrees. */
 internal object DifferentialSpelling {
   const val NONE = "-"
   const val NAN = "nan"
@@ -102,6 +98,7 @@ internal object DifferentialSpelling {
   const val UNKNOWN_STRING_PREFIX = "?"
   private const val HEX = 16
 
+  /** Its bits in hex, `nan` for any NaN. */
   fun float(value: Float?): String =
     when {
       value == null -> NONE
@@ -111,6 +108,7 @@ internal object DifferentialSpelling {
 
   fun integer(value: Int?, floatView: Float?): String = "${value ?: NONE}/${float(floatView)}"
 
+  /** Its index into [DifferentialStrings.ALL]. */
   fun text(value: String?): String {
     if (value == null) return NONE
 
@@ -118,6 +116,7 @@ internal object DifferentialSpelling {
     return if (index >= 0) "$STRING_INDEX_PREFIX$index" else "$UNKNOWN_STRING_PREFIX$value"
   }
 
+  /** Unsigned hex. */
   fun color(argb: Int): String = argb.toUInt().toString(HEX)
 }
 

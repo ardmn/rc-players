@@ -117,12 +117,12 @@ internal object DifferentialFixtureWriter {
   private fun opJson(op: DifferentialOp): String {
     val arguments =
       when (op) {
-        is DifferentialOp.SetFloat -> listOf(json(op.name), "${op.value.toRawBits().toUInt()}")
-        is DifferentialOp.SetInteger -> listOf(json(op.name), "${op.value}")
-        is DifferentialOp.SetBoolean -> listOf(json(op.name), "${op.value}")
+        is DifferentialOp.SetFloat -> listOf(json(op.name), "${op.hostValue.toRawBits().toUInt()}")
+        is DifferentialOp.SetInteger -> listOf(json(op.name), "${op.hostValue}")
+        is DifferentialOp.SetBoolean -> listOf(json(op.name), "${op.hostValue}")
         is DifferentialOp.SetString ->
-          listOf(json(op.name), "${DifferentialStrings.indexOf(op.value)}")
-        is DifferentialOp.SetColor -> listOf(json(op.name), "${op.value.toUInt()}")
+          listOf(json(op.name), "${DifferentialStrings.indexOf(op.hostValue)}")
+        is DifferentialOp.SetColor -> listOf(json(op.name), "${op.hostValue.toUInt()}")
         is DifferentialOp.Click -> listOf("${op.component}")
         DifferentialOp.Reopen,
         DifferentialOp.Frame -> emptyList()
@@ -132,7 +132,7 @@ internal object DifferentialFixtureWriter {
 
   /** `[name, id, wireType]`. */
   private fun variableJson(variable: DifferentialVariable): String =
-    "[${json(variable.name)}, ${variable.id}, ${variable.wireType}]"
+    "[${json(variable.name)}, ${variable.variableId}, ${variable.wireType}]"
 
   /** `[component, kind, target variable index]`. */
   private fun clickJson(component: Int): String {

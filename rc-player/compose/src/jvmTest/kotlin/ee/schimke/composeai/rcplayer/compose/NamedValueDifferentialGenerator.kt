@@ -43,9 +43,10 @@ internal object DifferentialGenerator {
   private const val ORDINARY_FLOAT_RANGE = 500
   private const val ORDINARY_INTEGER_RANGE = 50
 
-  /**
-   * Signed zeros, halves and quarters, huge and tiny values, and 2^31, just past `Int.MAX_VALUE`.
-   */
+  /** 2^31, which `Int.MAX_VALUE` rounds up to as a float. */
+  private val FIRST_FLOAT_PAST_INT_MAX = Int.MAX_VALUE.toFloat()
+
+  /** Signed zeros, fractions, huge and tiny values, and the first float past `Int.MAX_VALUE`. */
   private val FINITE_EDGE_FLOATS =
     listOf(
       0f,
@@ -60,10 +61,10 @@ internal object DifferentialGenerator {
       -1e30f,
       Float.MIN_VALUE,
       Float.MAX_VALUE,
-      2147483648f,
+      FIRST_FLOAT_PAST_INT_MAX,
     )
 
-  /** Values the clicks also write, entered again so an equal write is likely. */
+  /** Common values, several of them what a click writes, entered again so equal writes happen. */
   private val CLICK_FLOATS = listOf(0f, 1f, 2.5f, 9.75f, 0.25f, 3f, -0f)
 
   /** Entered once against many finite ones, because the native player refuses them. */
@@ -205,7 +206,8 @@ internal sealed interface DifferentialReach {
           continue
         }
         val lastWrite = lastWriteByTarget[target]
-        val repeats = op is HostWrite && lastWrite?.kind == op.kind && lastWrite.value == op.value
+        val repeats =
+          op is HostWrite && lastWrite?.kind == op.kind && lastWrite.hostValue == op.hostValue
         reached +=
           OnTarget(target, lastKindByTarget[target], op.kind, repeats, op.isOutsideDocumentLimits())
         lastKindByTarget[target] = op.kind
@@ -216,8 +218,8 @@ internal sealed interface DifferentialReach {
 
     private fun DifferentialOp.isOutsideDocumentLimits(): Boolean =
       when (this) {
-        is SetFloat -> !value.isFinite()
-        is SetString -> value.encodeToByteArray().size > DifferentialStrings.STRING_LIMIT_BYTES
+        is SetFloat -> !hostValue.isFinite()
+        is SetString -> hostValue.encodeToByteArray().size > DifferentialStrings.STRING_LIMIT_BYTES
         else -> false
       }
   }
@@ -234,9 +236,9 @@ internal class SplitMix64(seed: Long) {
   private fun next(): Long {
     state += GOLDEN_GAMMA
     var mixed = state
-    mixed = (mixed xor (mixed ushr 30)) * MIX_MULTIPLIER_1
-    mixed = (mixed xor (mixed ushr 27)) * MIX_MULTIPLIER_2
-    return mixed xor (mixed ushr 31)
+    mixed = (mixed xor (mixed ushr SHIFT_1)) * MIX_MULTIPLIER_1
+    mixed = (mixed xor (mixed ushr SHIFT_2)) * MIX_MULTIPLIER_2
+    return mixed xor (mixed ushr SHIFT_3)
   }
 
   /** Uniform in `0 until bound`, by rejection. */
@@ -257,9 +259,12 @@ internal class SplitMix64(seed: Long) {
   fun nextBoolean(): Boolean = next() < 0
 
   private companion object {
-    // The paper's constants: 0x9e3779b97f4a7c15, 0xbf58476d1ce4e5b9 and 0x94d049bb133111eb.
+    // The paper's constants (0x9e3779b97f4a7c15, 0xbf58476d1ce4e5b9, 0x94d049bb133111eb, as Longs).
     const val GOLDEN_GAMMA = -0x61c8864680b583ebL
     const val MIX_MULTIPLIER_1 = -0x40a7b892e31b1a47L
     const val MIX_MULTIPLIER_2 = -0x6b2fb644ecceee15L
+    const val SHIFT_1 = 30
+    const val SHIFT_2 = 27
+    const val SHIFT_3 = 31
   }
 }

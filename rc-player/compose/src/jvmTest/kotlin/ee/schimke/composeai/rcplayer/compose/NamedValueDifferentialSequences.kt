@@ -43,23 +43,23 @@ internal enum class DifferentialStepKind(val letter: String, val isHostWrite: Bo
 internal sealed class DifferentialOp(val kind: DifferentialStepKind) {
   sealed class HostWrite(val name: String, kind: DifferentialStepKind) : DifferentialOp(kind) {
     /** The written value, compared with `equals`: by bits for a float, so -0 is not 0. */
-    abstract val value: Any
+    abstract val hostValue: Any
   }
 
-  class SetFloat(name: String, override val value: Float) :
+  class SetFloat(name: String, override val hostValue: Float) :
     HostWrite(name, DifferentialStepKind.SET_FLOAT)
 
-  class SetInteger(name: String, override val value: Int) :
+  class SetInteger(name: String, override val hostValue: Int) :
     HostWrite(name, DifferentialStepKind.SET_INTEGER)
 
-  class SetBoolean(name: String, override val value: Boolean) :
+  class SetBoolean(name: String, override val hostValue: Boolean) :
     HostWrite(name, DifferentialStepKind.SET_BOOLEAN)
 
   /** One of [DifferentialStrings.ALL], which the fixture records by index. */
-  class SetString(name: String, override val value: String) :
+  class SetString(name: String, override val hostValue: String) :
     HostWrite(name, DifferentialStepKind.SET_STRING)
 
-  class SetColor(name: String, override val value: Int) :
+  class SetColor(name: String, override val hostValue: Int) :
     HostWrite(name, DifferentialStepKind.SET_COLOR)
 
   class Click(val component: Int) : DifferentialOp(DifferentialStepKind.CLICK)

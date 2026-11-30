@@ -52,24 +52,24 @@ enum DifferentialRule: String, CaseIterable, CustomStringConvertible {
       context.newlyDiffering.allSatisfy({ $0 == target })
     else { return false }
 
-    let kotlinValue = context.after.kotlin[target]
-    let swiftUnchanged = context.after.swift[target] == context.before.swift[target]
+    let kotlinValue = context.after.kotlinValues[target]
+    let swiftUnchanged = context.after.swiftValues[target] == context.before.swiftValues[target]
     let refusedHereStoredOnKotlin =
       context.step.accepted == true && context.swiftAccepted == false
     switch (self, context.step.op) {
-    case (.nativeRefusesNonFiniteFloat, .setFloat(_, let value)):
-      return !value.isFinite && refusedHereStoredOnKotlin
+    case (.nativeRefusesNonFiniteFloat, .setFloat(_, let float)):
+      return !float.isFinite && refusedHereStoredOnKotlin
         && (context.newlyDiffering.isEmpty
-          || (kotlinValue == DifferentialSpelling.float(value) && swiftUnchanged))
+          || (kotlinValue == DifferentialSpelling.float(float) && swiftUnchanged))
     case (.nativeRefusesOverLongString, .setString(_, let index)):
       let overLong =
         context.fixture.strings[index].utf8.count > NativeSwiftDocumentDecoder.maximumStringBytes
       return overLong && refusedHereStoredOnKotlin
         && (context.newlyDiffering.isEmpty
           || (kotlinValue == DifferentialSpelling.string(index: index) && swiftUnchanged))
-    case (.nativeSkipsAnEqualWriteAfterARefusal, .setFloat(_, let value)):
+    case (.nativeSkipsAnEqualWriteAfterARefusal, .setFloat(_, let float)):
       return equalWriteSkipped(context, swiftUnchanged: swiftUnchanged)
-        && kotlinValue == DifferentialSpelling.float(value)
+        && kotlinValue == DifferentialSpelling.float(float)
     case (.nativeSkipsAnEqualWriteAfterARefusal, .setString(_, let index)):
       return equalWriteSkipped(context, swiftUnchanged: swiftUnchanged)
         && kotlinValue == DifferentialSpelling.string(index: index)

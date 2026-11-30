@@ -20,17 +20,17 @@ final class NativeDifferentialPlayer {
     session = NativeSwiftDocumentSession.open(prepared: preparedDocument)
     controller.backend.attach(session.namedVariableDeclarations)
     // `unowned`: this player owns the controller, so the handler never outlives it.
-    controller.backend.installUpdateHandler { [unowned self] name, value in
-      self.deliver(value, for: name)
+    controller.backend.installUpdateHandler { [unowned self] name, written in
+      self.deliver(written, for: name)
     }
   }
 
   /// Runs `op`; the controller's answer for a host write, nil for any other step.
   func apply(_ op: DifferentialOp) throws -> Bool? {
     switch op {
-    case .setFloat(let name, let value): return controller.setFloat(value, for: name)
-    case .setInteger(let name, let value): return controller.setInteger(Int(value), for: name)
-    case .setBoolean(let name, let value): return controller.setBoolean(value, for: name)
+    case .setFloat(let name, let float): return controller.setFloat(float, for: name)
+    case .setInteger(let name, let integer): return controller.setInteger(Int(integer), for: name)
+    case .setBoolean(let name, let boolean): return controller.setBoolean(boolean, for: name)
     case .setString(let name, let index):
       return controller.setString(fixture.strings[index], for: name)
     case .setColor(let name, let argb): return controller.setColor(argb, for: name)
@@ -68,30 +68,30 @@ final class NativeDifferentialPlayer {
       switch variable.type {
       case .integer:
         DifferentialSpelling.integer(
-          probe.integers[variable.id], floatView: probe.floats[variable.id])
+          probe.integers[variable.variableID], floatView: probe.floats[variable.variableID])
       case .float:
-        DifferentialSpelling.float(probe.floats[variable.id])
+        DifferentialSpelling.float(probe.floats[variable.variableID])
       case .string:
-        DifferentialSpelling.string(probe.texts[variable.id], in: fixture.strings)
+        DifferentialSpelling.string(probe.texts[variable.variableID], in: fixture.strings)
       case .color:
-        DifferentialSpelling.color(probe.colors[variable.id] ?? 0)
+        DifferentialSpelling.color(probe.colors[variable.variableID] ?? 0)
       }
     }
   }
 
   /// What the native player hands its session for a write or a clear (nil) the controller
   /// accepted, as `NativePlayerEngine` does.
-  private func deliver(_ value: ControllerNamedValue?, for name: String) {
-    guard let value else {
+  private func deliver(_ written: ControllerNamedValue?, for name: String) {
+    guard let written else {
       session.clearNamedValue(name)
       return
     }
-    switch value.nativeValue {
-    case .float(let value): _ = session.setFloat(value, for: name)
-    case .text(let value): _ = session.setString(value, for: name)
+    switch written.nativeValue {
+    case .float(let float): _ = session.setFloat(float, for: name)
+    case .text(let text): _ = session.setString(text, for: name)
     case .color(let argb): _ = session.setColor(argb, for: name)
-    case .integer(let value): _ = session.setInteger(value, for: name)
-    case .long(let value): _ = session.setLong(value, for: name)
+    case .integer(let integer): _ = session.setInteger(integer, for: name)
+    case .long(let milliseconds): _ = session.setLong(milliseconds, for: name)
     case .floatArray(let values): _ = session.setFloatArray(values, for: name)
     }
   }
@@ -119,14 +119,14 @@ enum DifferentialSpelling {
   private static let hex = 16
 
   /// Its bits in hex, `nan` for any NaN.
-  static func float(_ value: Float?) -> String {
-    guard let value else { return none }
+  static func float(_ float: Float?) -> String {
+    guard let float else { return none }
 
-    return value.isNaN ? nan : String(value.bitPattern, radix: hex)
+    return float.isNaN ? nan : String(float.bitPattern, radix: hex)
   }
 
-  static func integer(_ value: Int?, floatView: Float?) -> String {
-    "\(value.map(String.init) ?? none)/\(float(floatView))"
+  static func integer(_ integer: Int?, floatView: Float?) -> String {
+    "\(integer.map(String.init) ?? none)/\(float(floatView))"
   }
 
   static func string(index: Int) -> String { "\(stringIndexPrefix)\(index)" }
