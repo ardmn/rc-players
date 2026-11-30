@@ -58,25 +58,21 @@ internal class RcLoopBudgetDrawing(
  * composition or turns unpainted: an INVISIBLE parent may never draw it again to release it.
  */
 @Composable
-internal fun rememberLoopBudgetDrawing(
-  state: RcPlayerState,
-  paintedAt: RcOperation?,
-): RcLoopBudgetDrawing {
-  val drawingKey = remember(state) { RcLoopBudgetDrawingKey() }
+internal fun RcPlayerState.rememberLoopBudgetDrawing(paintedAt: RcOperation?): RcLoopBudgetDrawing {
+  val drawingKey = remember(this) { RcLoopBudgetDrawingKey() }
   val painted = LocalRcPainted.current
-  DisposableEffect(state, drawingKey, painted) {
-    onDispose { state.releaseDrawing(drawingKey = drawingKey) }
+  DisposableEffect(this, drawingKey, painted) {
+    onDispose { releaseDrawing(drawingKey = drawingKey) }
   }
   return RcLoopBudgetDrawing(drawingKey = drawingKey, paintedAt = paintedAt, painted = painted)
 }
 
 /** [rememberLoopBudgetDrawing] for a drawing of [operations], painted at the first of them. */
 @Composable
-internal fun rememberLoopBudgetDrawing(
-  state: RcPlayerState,
+internal fun RcPlayerState.rememberLoopBudgetDrawing(
   operations: List<RcLinkedNode>?,
 ): RcLoopBudgetDrawing =
-  rememberLoopBudgetDrawing(state = state, paintedAt = operations?.firstOrNull()?.operation())
+  rememberLoopBudgetDrawing(paintedAt = operations?.firstOrNull()?.operation())
 
 /**
  * Has a loop budget repaint redraw this player's drawings alone. A drawing the host keyed goes to

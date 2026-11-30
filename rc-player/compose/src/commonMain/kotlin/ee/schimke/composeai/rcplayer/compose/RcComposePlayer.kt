@@ -1262,8 +1262,7 @@ internal fun RcComposePlayerResolved(
     if (latestOnStateChanged != null) {
       SideEffect { latestOnStateChanged?.invoke(state) }
     }
-    val loopBudgetDrawing =
-      rememberLoopBudgetDrawing(state = state, operations = linkedDocument.operations)
+    val loopBudgetDrawing = state.rememberLoopBudgetDrawing(operations = linkedDocument.operations)
     Canvas(redrawModifier.defaultMinSize(documentSize.width, documentSize.height)) {
       val width = document.header.width.coerceAtLeast(1)
       val height = document.header.height.coerceAtLeast(1)
@@ -1749,8 +1748,7 @@ private fun RenderLayoutNodeContent(
               ?.operations
               ?.takeIf { it.isNotEmpty() }
               ?.let { operations ->
-                val loopBudgetDrawing =
-                  rememberLoopBudgetDrawing(state = state, operations = operations)
+                val loopBudgetDrawing = state.rememberLoopBudgetDrawing(operations = operations)
                 val clockGate = RcClockDrawGate(LocalRcGateClockDraws.current)
                 Canvas(Modifier.fillMaxSize()) {
                   clockGate.follow(frameTime) // Redraw with the clock; see [RcClockDrawGate].
@@ -1798,8 +1796,7 @@ private fun RenderLayoutNodeContent(
           // `ComponentValue` to the canvas content's own id (the AndroidX `RemoteCanvas` writer
           // does) reads its width and height back, and drawing with `Modifier.fillMaxSize()` alone
           // never published them, so every coordinate derived from them collapsed to the origin.
-          val loopBudgetDrawing =
-            rememberLoopBudgetDrawing(state = state, operations = node.operations)
+          val loopBudgetDrawing = state.rememberLoopBudgetDrawing(operations = node.operations)
           val clockGate = RcClockDrawGate(LocalRcGateClockDraws.current)
           Canvas(effectiveModifier.fillMaxSize()) {
             clockGate.follow(frameTime) // Redraw with the clock; see [RcClockDrawGate].
@@ -3486,9 +3483,7 @@ private fun Modifier.applyComponentModifiers(
   val extensionSessions = LocalRcExtensionSessions.current
   val frameTime = LocalRcFrameTime.current
   val paintVersion = LocalRcPaintVersion.current
-  val loopBudgetDrawing = canvasOperations?.let {
-    rememberLoopBudgetDrawing(state = state, operations = it)
-  }
+  val loopBudgetDrawing = canvasOperations?.let { state.rememberLoopBudgetDrawing(operations = it) }
   // A `RippleModifier` is an `Indication` at its wire position, driven by the presses of the
   // component's clickable through this shared source (see `applyAndroidXRipple`).
   val rippleInteractions =

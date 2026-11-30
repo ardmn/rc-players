@@ -15,10 +15,8 @@ private const val MAX_OP_COUNT = 20_000
 private const val UNRANKED = Int.MAX_VALUE
 
 /**
- * The loop budget: a drawing pass counts its loops after what drawings painted before it hold, as
- * AndroidX counts a paint (RemoteContext.java:1144), on the thread that composes and draws. Cost:
- * O(1) a loop pass; O(k) a pass entry, for k drawings with loops; O(N) once a drawing, N
- * operations.
+ * A drawing pass counts its loops after what earlier-painted drawings hold, as AndroidX counts a
+ * paint (RemoteContext.java:1144). Composing thread; O(1) a loop pass, O(k drawings) a pass entry.
  */
 internal class RcLoopBudget(
   private val documentOperations: List<RcOperation>,
@@ -206,7 +204,7 @@ internal class RcLoopBudget(
 
   /**
    * The document position of [paintedAt], found by identity: equal operations in two components
-   * paint at two places. [UNRANKED] for one the document does not hold.
+   * paint at two places. [UNRANKED] for one the document does not hold. O(N), once a drawing.
    */
   private fun paintRankOf(paintedAt: RcOperation?): Int =
     documentOperations.indexOfFirst { it === paintedAt }.takeIf { it >= 0 } ?: UNRANKED

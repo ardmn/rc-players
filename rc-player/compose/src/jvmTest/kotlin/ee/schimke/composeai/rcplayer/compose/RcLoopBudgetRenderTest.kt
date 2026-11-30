@@ -240,7 +240,7 @@ class RcLoopBudgetRenderTest {
         density = Density(density = 1f),
       ) {
         RcUnpaintedWhenInvisible(invisible = invisible) {
-          drawing = rememberLoopBudgetDrawing(state = state, paintedAt = null)
+          drawing = state.rememberLoopBudgetDrawing(paintedAt = null)
         }
       }
     fun passesOf(loopBudgetDrawing: RcLoopBudgetDrawing?): Int {

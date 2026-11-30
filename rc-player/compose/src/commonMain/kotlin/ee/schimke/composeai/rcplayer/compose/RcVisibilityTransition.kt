@@ -247,7 +247,7 @@ internal fun AnimatedVisibilityScope.rcVisibilityDraw(
   // A custom function paints at its component, so its loops spend the budget as a drawing there.
   val loopBudgetDrawing =
     if (functions != null && (enterCustom || exitCustom)) {
-      rememberLoopBudgetDrawing(state = functions.state, paintedAt = spec)
+      functions.state.rememberLoopBudgetDrawing(paintedAt = spec)
     } else null
   val transition = transition
   // 1 while shown, 0 once gone, flipping when the side's delay is over: an entering component's
