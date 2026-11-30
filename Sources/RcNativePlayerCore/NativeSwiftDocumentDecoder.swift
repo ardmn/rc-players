@@ -149,8 +149,7 @@ enum NativeSwiftDocumentDecoder {
     var resolutionSteps: [ParsedResolutionStep] = []
     var namedVariables: [String: ParsedNamedVariable] = [:]
     var expressions: [ParsedFloatExpression] = []
-    // The last of `expressions` declared at each id, built as they are declared: a click action's
-    // existence check is a lookup rather than a scan, and the document needs no second pass.
+    /// The last of `expressions` declared at each id, for a click action's existence check.
     var floatExpressions: [Int: ParsedFloatExpression] = [:]
     var componentValues: [ParsedComponentValue] = []
     var longConstants: [Int: Int64] = [:]
@@ -170,9 +169,7 @@ enum NativeSwiftDocumentDecoder {
     /// target a host allocates, so both are bounded as the CMP player's `RcOffscreenTargetLimits`.
     var offscreenTargetIDs: Set<Int> = []
     var offscreenTargetPixels = 0
-    /// Every text operation in wire order, read by the action text producers
-    /// (`ParsedTextOperation.producers`) and the clock scan; `appendTextOperation` keeps it in step
-    /// with `resolutionSteps`.
+    /// Every text operation in wire order; filled by `appendTextOperation`.
     var textOperations: [ParsedTextOperation] = []
     var idLists: [Int: [Int]] = [:]
     var floatLists: [Int: [UInt32]] = [:]
@@ -645,17 +642,15 @@ enum NativeSwiftDocumentDecoder {
       for _ in 0..<argumentCount { _ = try input.int(NativeSwiftWireField.nestedMacroArgument) }
     }
 
-    /// Texts written inside a conditional, a function body or an impulse, which may not run every
-    /// frame, so an action sends them as the last frame left them (`RcPlayerState.textProducers`).
+    /// Texts written in a body that may not run every frame (a conditional, a function or an
+    /// impulse); an action sends these as the last frame left them.
     var scopedTextOutputs: Set<Int> = []
-    /// A text operation: a resolution step in wire order, and a candidate producer for
-    /// `ParsedTextOperation.producers`.
     func appendTextOperation(_ operation: ParsedTextOperation) {
       textOperations.append(operation)
       resolutionSteps.append(.text(operation))
-      if !conditionalScopes.isEmpty || functionScope != nil || !impulseScopes.isEmpty {
-        scopedTextOutputs.insert(operation.outputID)
-      }
+      let runsEveryFrame =
+        conditionalScopes.isEmpty && impulseScopes.isEmpty && functionScope == nil
+      if !runsEveryFrame { scopedTextOutputs.insert(operation.outputID) }
     }
 
     /// Reads past one captured operation's payload, returning whether it opens a container. The
@@ -3188,25 +3183,8 @@ enum NativeSwiftDocumentDecoder {
         pending.append(contentsOf: node.children)
       }
     }
-    // Whether a float expression reads an id that it, or a later step, writes last: the first pass
-    // then reads a value that pass itself replaces.
-    var floatExpressionsReadForward = false
-    if !expressions.isEmpty {
-      var lastWriter: [Int: Int] = [:]
-      lastWriter.reserveCapacity(resolutionSteps.count)
-      for (index, step) in resolutionSteps.enumerated() {
-        step.forEachNumericOutputID { lastWriter[$0] = index }
-      }
-      floatExpressionsReadForward = resolutionSteps.enumerated().contains { index, step in
-        guard case .floatExpression(let expression) = step else { return false }
-        return expression.words.contains { word in
-          guard let id = NativeSwiftFloatExpression.referenceID(word),
-            let writerIndex = lastWriter[id]
-          else { return false }
-          return writerIndex >= index
-        }
-      }
-    }
+    let floatExpressionsReadForward = ParsedResolutionStep.floatExpressionsReadForward(
+      resolutionSteps)
     return ParsedDocument(
       width: width, height: height, density: density, densityBehavior: densityBehavior,
       root: root, nodes: nodes, texts: texts, floats: floats,

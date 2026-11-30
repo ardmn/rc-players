@@ -50,6 +50,24 @@ enum ParsedResolutionStep {
     case .colorExpression, .colorTheme, .text: break
     }
   }
+
+  /// Whether a float expression reads an id that it, or a later step, writes last: the first pass
+  /// then reads a value that same pass replaces. O(steps + the float expressions' words), once
+  /// per decode.
+  static func floatExpressionsReadForward(_ steps: [ParsedResolutionStep]) -> Bool {
+    var lastWriterIndex: [Int: Int] = [:]
+    for (index, step) in steps.enumerated() {
+      step.forEachNumericOutputID { lastWriterIndex[$0] = index }
+    }
+    let floatExpressions = steps.enumerated().lazy.compactMap { index, step in
+      if case .floatExpression(let expression) = step { (index, expression) } else { nil }
+    }
+    return floatExpressions.contains { index, expression in
+      expression.words.lazy.compactMap(NativeSwiftFloatExpression.referenceID).contains { id in
+        lastWriterIndex[id].map { $0 >= index } ?? false
+      }
+    }
+  }
 }
 
 struct ParsedDocument {
