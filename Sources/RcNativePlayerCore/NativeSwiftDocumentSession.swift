@@ -17,10 +17,11 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   /// What a host may write by name. Immutable, like `document`, so it needs no lock.
   public let namedVariableDeclarations: NativeSwiftNamedVariableDeclarations
   /// Current text by id; each resolution resets it to the document's plus `textOverrides`
-  /// (`RcPlayerState.beginFrame`). Written only through `writeText(textID:text:)`.
+  /// (`RcPlayerState.beginFrame`). Written only in this file: the initialisers and `writeText`.
   private(set) var texts: [Int: String]
   /// Texts set by a write, re-applied on every resolution (`RcPlayerState.textOverrides`).
-  var textOverrides: [Int: String] = [:]
+  /// Written only through `overrideText(textID:text:)`.
+  private(set) var textOverrides: [Int: String] = [:]
   /// Ids `writeText` changed since the last `beginFrame`, the only ones it must restore.
   private var textIDsWrittenSinceFrameStart: Set<Int> = []
   /// Current float value by id (`RcPlayerState.floats`), written through `storeFloat`/`setInteger`
@@ -493,9 +494,16 @@ extension NativeSwiftDocumentSession {
     textIDsWrittenSinceFrameStart.insert(textID)
   }
 
+  /// Every write to `textOverrides`: `text` is re-applied on every resolution; nil drops the
+  /// override and gives back the document's text.
+  func overrideText(textID: Int, text: String?) {
+    textOverrides[textID] = text
+    writeText(textID: textID, text: text ?? document.texts[textID])
+  }
+
   /// `beginFrame`'s text reset: each id written since the last frame gets back its override, else
-  /// the document's text. Touches only those ids, though the first write to a table still shared
-  /// with a detached copy copies it.
+  /// the document's text. The first write copies the whole table while a detached copy, retained
+  /// probe values or a snapshot's `NativeSwiftVisibilityFunction.texts` still shares it.
   func restoreTextsWrittenSinceFrameStart() {
     for writtenTextID in textIDsWrittenSinceFrameStart {
       texts[writtenTextID] = textOverrides[writtenTextID] ?? document.texts[writtenTextID]

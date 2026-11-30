@@ -176,8 +176,7 @@ extension NativeSwiftDocumentSession {
       writtenIntegerAndTextIDs.remove(variableID)
     case NativeSwiftNamedVariableType.string:
       // Drop the override instead of writing the text back, so the document can change it again.
-      textOverrides[variableID] = nil
-      writeText(textID: variableID, text: document.texts[variableID])
+      overrideText(textID: variableID, text: nil)
       writtenIntegerAndTextIDs.remove(variableID)
     case NativeSwiftNamedVariableType.color:
       // No longer the host's, so the document's dark palette applies to it again.

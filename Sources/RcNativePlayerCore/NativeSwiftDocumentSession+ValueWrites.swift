@@ -55,8 +55,7 @@ extension NativeSwiftDocumentSession {
 
   /// A text write that every resolution re-applies (`RcPlayerState.setText`).
   func setText(_ id: Int, _ value: String) {
-    textOverrides[id] = value
-    writeText(textID: id, text: value)
+    overrideText(textID: id, text: value)
     writtenIntegerAndTextIDs.insert(id)
   }
 
