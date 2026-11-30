@@ -36,9 +36,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 
 /**
- * AndroidX's `LayoutDimensionBehaviorTest`, ported: a size modifier, written before an exact size,
- * and a host-driven size, offset or padding lay a box out as AndroidX's embedded player does.
- * Source:
+ * AndroidX's `LayoutDimensionBehaviorTest`, ported with its expected values. Source:
  * https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-player-compose/src/test/java/androidx/compose/remote/player/compose/embedded/LayoutDimensionBehaviorTest.kt
  */
 @OptIn(ExperimentalTestApi::class)

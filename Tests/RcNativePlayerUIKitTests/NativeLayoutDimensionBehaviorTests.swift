@@ -6,11 +6,8 @@ import Testing
 @testable import RcNativePlayerCore
 @testable import RcNativePlayerUIKit
 
-/// AndroidX's `LayoutDimensionBehaviorTest`, ported: a fill written before an exact size, and a
-/// host-driven `widthIn`, `heightIn`, offset or padding lay a box out as AndroidX's embedded
-/// player does. Each document is decoded, snapshotted and laid out by the shared layout engine.
-/// Source:
-/// https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-player-compose/src/test/java/androidx/compose/remote/player/compose/embedded/LayoutDimensionBehaviorTest.kt
+/// AndroidX's `LayoutDimensionBehaviorTest` on the decoded snapshot and shared layout engine.
+/// Source: https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-player-compose/src/test/java/androidx/compose/remote/player/compose/embedded/LayoutDimensionBehaviorTest.kt
 @Suite struct NativeLayoutDimensionBehaviorTests {
   typealias Dimension = NativeSwiftDimensionType
 
