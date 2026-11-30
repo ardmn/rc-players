@@ -8,39 +8,50 @@ import kotlin.test.assertNull
 
 /** The Apple controller's host-name rule, resolved as `RcPlayerState.namedVariable` resolves. */
 class RcHostNamedValueRuleTest {
-  private val declaredTypes =
-    mapOf(
-      "USER:count" to RcNamedVariable.INT_TYPE,
-      "title" to RcNamedVariable.STRING_TYPE,
-      "SYSTEM:scale" to RcNamedVariable.FLOAT_TYPE,
-    )
-
   @Test
   fun aBareNameResolvesToItsUserDeclaration() {
-    assertEquals("USER:count", declaredTypes.declaredHostName("count"))
+    assertEquals(USER_COUNT, DECLARED_TYPES.declaredHostName(COUNT))
   }
 
   @Test
   fun aBareNameDeclaredBareStaysBare() {
-    assertEquals("title", declaredTypes.declaredHostName("title"))
+    assertEquals(TITLE, DECLARED_TYPES.declaredHostName(TITLE))
   }
 
   @Test
   fun aNamespacedNameIsTakenAsWritten() {
-    assertEquals("SYSTEM:scale", declaredTypes.declaredHostName("SYSTEM:scale"))
-    assertNull(declaredTypes.declaredHostName("USER:title"))
+    assertEquals(SYSTEM_SCALE, DECLARED_TYPES.declaredHostName(SYSTEM_SCALE))
+  }
+
+  @Test
+  fun aNamespacedNameIsNotTriedBare() {
+    assertNull(DECLARED_TYPES.declaredHostName("USER:$TITLE"))
   }
 
   @Test
   fun anUndeclaredNameIsRefused() {
-    assertNull(declaredTypes.declaredHostName("missing"))
+    assertNull(DECLARED_TYPES.declaredHostName(UNDECLARED))
   }
 
   @Test
   fun aWriteIsStoredUnderTheResolvedNameOnlyWhenItFitsTheType() {
     val integer = RcNamedValue.Integer(1)
 
-    assertEquals("USER:count", declaredTypes.acceptedHostName("count", integer))
-    assertNull(declaredTypes.acceptedHostName("title", integer))
+    assertEquals(USER_COUNT, DECLARED_TYPES.acceptedHostName(COUNT, integer))
+    assertNull(DECLARED_TYPES.acceptedHostName(TITLE, integer))
+  }
+
+  private companion object {
+    const val COUNT = "count"
+    const val USER_COUNT = "USER:$COUNT"
+    const val TITLE = "title"
+    const val SYSTEM_SCALE = "SYSTEM:scale"
+    const val UNDECLARED = "missing"
+    val DECLARED_TYPES =
+      mapOf(
+        USER_COUNT to RcNamedVariable.INT_TYPE,
+        TITLE to RcNamedVariable.STRING_TYPE,
+        SYSTEM_SCALE to RcNamedVariable.FLOAT_TYPE,
+      )
   }
 }

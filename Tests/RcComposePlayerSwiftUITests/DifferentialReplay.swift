@@ -75,7 +75,7 @@ enum DifferentialReplay {
     to player: NativeDifferentialPlayer
   ) throws -> (answer: Bool?, values: [String]) {
     do {
-      return (try player.apply(step.op), try player.observedValues())
+      return (try player.perform(step.op), try player.observedValues())
     } catch {
       let reason = (error as? NativeDifferentialPlayer.ReplayFailure)?.reason ?? "\(error)"
       throw NativeDifferentialPlayer.ReplayFailure(

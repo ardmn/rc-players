@@ -19,7 +19,7 @@ internal object DifferentialSpelling {
   fun integer(observed: Int?, floatView: Float?): String = "${observed ?: NONE}/${float(floatView)}"
 
   /** Its index into [DifferentialStrings.ALL]. */
-  fun text(observed: String?): String {
+  fun string(observed: String?): String {
     if (observed == null) return NONE
 
     val index = DifferentialStrings.ALL.indexOf(observed)

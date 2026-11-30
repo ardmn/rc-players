@@ -49,7 +49,7 @@ internal class DifferentialKotlinPlayer(documentBytes: ByteArray) {
     }
 
   /** Runs [op]; the controller's answer for a host write, null for any other step. */
-  fun apply(op: DifferentialOp): Boolean? =
+  fun perform(op: DifferentialOp): Boolean? =
     when (op) {
       is DifferentialOp.SetFloat -> set(op.name, RcNamedValue.FloatValue(op.hostValue))
       is DifferentialOp.SetInteger -> set(op.name, RcNamedValue.Integer(op.hostValue))
@@ -75,7 +75,7 @@ internal class DifferentialKotlinPlayer(documentBytes: ByteArray) {
         RcNamedVariable.INT_TYPE ->
           DifferentialSpelling.integer(state.integer(variableId), state.float(variableId))
         RcNamedVariable.FLOAT_TYPE -> DifferentialSpelling.float(state.float(variableId))
-        RcNamedVariable.STRING_TYPE -> DifferentialSpelling.text(state.text(variableId))
+        RcNamedVariable.STRING_TYPE -> DifferentialSpelling.string(state.text(variableId))
         RcNamedVariable.COLOR_TYPE -> DifferentialSpelling.color(state.color(variableId))
         else -> error("No spelling for ${variable.name}'s type ${variable.wireType}")
       }
@@ -100,7 +100,9 @@ internal class DifferentialKotlinPlayer(documentBytes: ByteArray) {
 
 /** A clock stopped at one instant, so a frame reads the same time every run. */
 internal object DifferentialClock : RcTimeSource {
-  val EPOCH_MILLIS = Instant.parse("2026-01-01T00:00:00Z").toEpochMilli()
+  /** Any instant would do; the document reads no time today. */
+  private const val FIXED_INSTANT = "2026-01-01T00:00:00Z"
+  val EPOCH_MILLIS = Instant.parse(FIXED_INSTANT).toEpochMilli()
 
   override fun currentTimeMillis(): Long = EPOCH_MILLIS
 

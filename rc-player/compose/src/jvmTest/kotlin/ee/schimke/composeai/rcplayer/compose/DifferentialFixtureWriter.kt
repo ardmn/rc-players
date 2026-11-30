@@ -101,7 +101,7 @@ internal object DifferentialFixtureWriter {
   private fun replay(document: ByteArray, sequence: DifferentialOpSequence): DifferentialSequence {
     val player = DifferentialKotlinPlayer(document)
     val initialValues = player.observedValues()
-    val answers = sequence.ops.map { op -> player.apply(op) to player.observedValues() }
+    val answers = sequence.ops.map { op -> player.perform(op) to player.observedValues() }
     val valuesBeforeEachStep = listOf(initialValues) + answers.map { (_, values) -> values }
     val steps =
       sequence.ops.indices.map { index ->
@@ -122,7 +122,8 @@ internal object DifferentialFixtureWriter {
 
   private fun sequenceJson(sequence: DifferentialSequence): String {
     val steps = sequence.steps.joinToString(",\n") { "      ${stepJson(it)}" }
-    return "    {${jsonString(Key.SEQUENCE_NUMBER)}: ${sequence.sequenceNumber}, ${jsonString(Key.STEPS)}: [\n$steps\n    ]}"
+    val number = "${jsonString(Key.SEQUENCE_NUMBER)}: ${sequence.sequenceNumber}"
+    return "    {$number, ${jsonString(Key.STEPS)}: [\n$steps\n    ]}"
   }
 
   /** `[op, accepted or null, [[variable index, new value], ...]]`. */
@@ -156,7 +157,8 @@ internal object DifferentialFixtureWriter {
   /** `[component, kind, target variable index]`. */
   private fun clickJson(component: Int): String {
     val kind = DifferentialClickWrite.of(DifferentialDocument.CLICKS.getValue(component)).kind
-    return "[$component, ${jsonString(kind.label)}, ${DifferentialDocument.variableIndexWrittenBy(component)}]"
+    val target = DifferentialDocument.variableIndexWrittenBy(component)
+    return "[$component, ${jsonString(kind.label)}, $target]"
   }
 
   private fun <T> jsonList(items: Iterable<T>, element: (T) -> String): String =

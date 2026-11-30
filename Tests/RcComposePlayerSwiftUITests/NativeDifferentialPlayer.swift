@@ -37,7 +37,7 @@ final class NativeDifferentialPlayer {
   }
 
   /// Runs `op`; the controller's answer for a host write, nil for any other step.
-  func apply(_ op: DifferentialOp) throws -> Bool? {
+  func perform(_ op: DifferentialOp) throws -> Bool? {
     let answer = try run(op)
     guard sessionRefusedNames.isEmpty else {
       throw ReplayFailure(

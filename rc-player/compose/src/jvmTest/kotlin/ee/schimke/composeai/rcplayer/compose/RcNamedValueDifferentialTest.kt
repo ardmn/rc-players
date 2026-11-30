@@ -74,8 +74,9 @@ class RcNamedValueDifferentialTest {
       (0 until maxOf(committedLines.size, generatedLines.size)).firstOrNull {
         committedLines.getOrNull(it) != generatedLines.getOrNull(it)
       } ?: return
+    val stale = "$FIXTURE_PATH is stale; regenerate it as this class's KDoc says."
     fail(
-      "$FIXTURE_PATH is stale; regenerate it as this class's KDoc says. Line ${firstDifference + 1}:\n" +
+      "$stale Line ${firstDifference + 1}:\n" +
         "  committed: ${committedLines.getOrNull(firstDifference)?.take(REPORTED_CHARACTERS)}\n" +
         "  generated: ${generatedLines.getOrNull(firstDifference)?.take(REPORTED_CHARACTERS)}",
     )
