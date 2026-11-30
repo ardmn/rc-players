@@ -5,6 +5,7 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -21,6 +22,7 @@ import androidx.compose.ui.layout.Measurable
 import androidx.compose.ui.layout.MeasureResult
 import androidx.compose.ui.layout.MeasureScope
 import androidx.compose.ui.layout.SubcomposeLayout
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.node.LayoutModifierNode
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.semantics.semantics
@@ -155,11 +157,12 @@ internal fun RcBasicText(
     val runs = if (showsEveryLine) chunks.at(constraints) else null
     if (runs != null) {
       onTextLayout(runs.map { it.shown })
-      val height = constraints.constrainHeight(ceil(runs.last().bottom).toInt())
+      chunks.height = constraints.constrainHeight(ceil(runs.last().bottom).toInt())
+      // Not `Constraints.fixed`: a megabyte's lines are taller than a `Constraints` can hold.
       val placeable =
         subcompose(slotId = RcTextSlot.CHUNKS, content = chunkedContent)
           .single()
-          .measure(Constraints.fixed(width = constraints.maxWidth, height = height))
+          .measure(Constraints.fixedWidth(constraints.maxWidth))
       layout(placeable.width, placeable.height) { placeable.place(0, 0) }
     } else {
       val shown = prefixes.at(constraints)
@@ -302,15 +305,32 @@ private fun surrogateSafeEnd(text: String, end: Int): Int =
  * A run of the whole text's lines: [shown]'s layout starts up to a few lines earlier, for the
  * shaping context, and its shown lines are drawn from [top] to [bottom] of the whole text.
  */
-private class RcTextChunk(val shown: RcShownTextLayout, val top: Float) {
+private class RcTextChunk(
+  val shown: RcShownTextLayout,
+  val top: Float,
+  private val isFirst: Boolean,
+  private val isLast: Boolean,
+) {
   private val layout = shown.layout
   private val firstTop = layout.getLineTop(shown.shownLines.first)
 
-  val bottom: Float = top + layout.getLineBottom(shown.shownLines.last) - firstTop
+  /**
+   * Where the next run's first line stands; for the last run, its last line's bottom. Lines overlap
+   * by their leading, so a line's bottom is below the next line's top.
+   */
+  val bottom: Float =
+    top - firstTop +
+      if (isLast) layout.getLineBottom(shown.shownLines.last)
+      else layout.getLineTop(shown.shownLines.last + 1)
 
+  /**
+   * Draws the shown lines; ink past the text's first or last line is drawn as the whole draws it.
+   */
   fun draw(scope: DrawScope) =
     with(scope) {
-      clipRect(left = -size.width, top = top, right = 2 * size.width, bottom = bottom) {
+      val clipTop = if (isFirst) top - size.height else top
+      val clipBottom = if (isLast) bottom + size.height else bottom
+      clipRect(left = -size.width, top = clipTop, right = 2 * size.width, bottom = clipBottom) {
         translate(top = top - firstTop) { drawText(layout) }
       }
     }
@@ -329,6 +349,9 @@ private class RcTextChunks(
   private var lastWidth: IntRange? = null
   private var lastChunks: List<RcTextChunk>? = null
   private var shownChunks by mutableStateOf<List<RcTextChunk>>(emptyList())
+
+  /** The height the shown chunks take within their constraints, px. */
+  var height by mutableIntStateOf(0)
 
   fun at(constraints: Constraints): List<RcTextChunk>? {
     val width = constraints.minWidth..constraints.maxWidth
@@ -368,7 +391,8 @@ private fun rcTextChunks(
   val chunks = mutableListOf<RcTextChunk>()
   var wraps = false
   var lineStarts = listOf(0)
-  var top = 0f
+  // The first line keeps its own top, which a negative ascent can put above 0.
+  var top: Float? = null
   var length = chunkLength
   while (true) {
     val shownStart = lineStarts.last()
@@ -383,7 +407,13 @@ private fun rcTextChunks(
       continue
     }
     wraps = wraps || (firstShown until endShown).any { line -> !endsAtLineBreak(layout, line) }
-    val chunk = RcTextChunk(RcShownTextLayout(layout, firstShown until endShown), top)
+    val chunk =
+      RcTextChunk(
+        shown = RcShownTextLayout(layout = layout, shownLines = firstShown until endShown),
+        top = top ?: layout.getLineTop(firstShown),
+        isFirst = top == null,
+        isLast = isLast,
+      )
     chunks += chunk
     if (isLast) break
     top = chunk.bottom
@@ -435,9 +465,10 @@ private fun rcLaidOutAfterContext(
 
 /** Whether [line] of [layout] ends at a line break or the text's end, not where it wrapped. */
 private fun endsAtLineBreak(layout: TextLayoutResult, line: Int): Boolean {
+  // A line's end leaves its line break out.
   val end = layout.getLineEnd(line)
   val laidOutText = layout.layoutInput.text
-  return end == laidOutText.length || laidOutText[end - 1] == '\n'
+  return end == laidOutText.length || laidOutText[end] == '\n'
 }
 
 /** [text]'s first [RC_LONG_TEXT_LENGTH] chars, never between the halves of a surrogate pair. */

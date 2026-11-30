@@ -9,12 +9,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
@@ -31,10 +33,13 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.measureTime
 import org.jetbrains.skia.Bitmap
 import org.jetbrains.skia.Image
 
@@ -50,12 +55,18 @@ class RcLongTextTest {
 
     val differing = comparisons.filterValues { !it.drawsTheSame }.keys
     val cutCount = comparisons.values.count { it.wasCut }
+    val rightToLeft = CUT_TEXT_CASES.filter { case -> case.text.any(::isRightToLeft) }
+    val rightToLeftCutCount = rightToLeft.count { case -> comparisons.getValue(case.label).wasCut }
     assertTrue(
       differing.isEmpty(),
       "${differing.size} of ${comparisons.size} differ:\n" + differing.joinToString("\n"),
     )
     // Most are cut: a check that only ever compared the whole text with itself would pass too.
     assertTrue(cutCount > comparisons.size / 2, "only $cutCount of ${comparisons.size} were cut")
+    assertTrue(
+      rightToLeftCutCount > rightToLeft.size / 2,
+      "only $rightToLeftCutCount of ${rightToLeft.size} right-to-left texts were cut",
+    )
   }
 
   /**
@@ -218,6 +229,131 @@ class RcLongTextTest {
 
   private fun isRightToLeft(char: Char): Boolean =
     Character.getDirectionality(char) in RIGHT_TO_LEFT_DIRECTIONALITIES
+
+  /**
+   * A text whose every line shows, below an unbounded height or past its box, is laid out in runs
+   * of lines that break, stack and align as the whole text's lines. Pixels are not compared: Skia
+   * draws a glyph deep in a long run on another subpixel than the same glyph near its start.
+   */
+  @Test(timeout = 300_000)
+  fun aTextThatShowsEveryLineBreaksItsLinesAsTheWholeText() {
+    val comparisons = EVERY_LINE_CASES.associate { case -> case.label to linesOfTheWhole(case) }
+
+    val differing = comparisons.filterValues { !it.drawsTheSame }.keys
+    val chunkedCount = comparisons.values.count { it.wasCut }
+    assertTrue(
+      differing.isEmpty(),
+      "${differing.size} of ${comparisons.size} differ:\n" + differing.joinToString("\n"),
+    )
+    assertTrue(
+      chunkedCount > comparisons.size / 2,
+      "only $chunkedCount of ${comparisons.size} were laid out in runs",
+    )
+  }
+
+  /** A megabyte of one word draws its first frame within a budget wherever it is shown. */
+  @Test(timeout = 300_000)
+  fun aMegabyteWordDrawsItsFirstFrameInTime() {
+    val slow = MEGABYTE_CASES.mapNotNull { (label, budget, content) ->
+      val elapsed = measureTime { render(SMALL_BOX * 2, SMALL_BOX * 2, content) }
+      "$label: $elapsed, budget $budget".takeIf { elapsed > budget }
+    }
+
+    assertTrue(slow.isEmpty(), slow.joinToString("\n"))
+  }
+
+  /** One text shown whole: below an unbounded height, or [visibleOverflow] past a short box. */
+  private class EveryLineCase(
+    val label: String,
+    val text: String,
+    val width: Int,
+    val style: TextStyle,
+    val visibleOverflow: Boolean,
+  )
+
+  /** Where a line of a text starts, and its box in the whole text's coordinates, px. */
+  private data class LineGeometry(
+    val start: Int,
+    val top: Float,
+    val bottom: Float,
+    val left: Float,
+    val right: Float,
+  ) {
+    fun matches(other: LineGeometry): Boolean =
+      start == other.start &&
+        abs(top - other.top) <= WHOLE_TEXT_VERTICAL_DRIFT &&
+        abs(bottom - other.bottom) <= WHOLE_TEXT_VERTICAL_DRIFT &&
+        abs(left - other.left) <= WHOLE_TEXT_HORIZONTAL_DRIFT &&
+        abs(right - other.right) <= WHOLE_TEXT_HORIZONTAL_DRIFT
+  }
+
+  private fun linesOfTheWhole(case: EveryLineCase): CutTextComparison {
+    val overflow = if (case.visibleOverflow) TextOverflow.Visible else TextOverflow.Clip
+    val whole = layOut(case.text, case.width, case.style)
+    var runs: List<RcShownTextLayout> = emptyList()
+    render(case.width, whole.size.height) {
+      Box(
+        if (case.visibleOverflow) Modifier.height(SMALL_BOX.dp)
+        else Modifier.wrapContentHeight(align = Alignment.Top, unbounded = true),
+      ) {
+        RcBasicText(
+          text = case.text,
+          modifier = Modifier,
+          onTextLayout = { runs = it },
+          style = case.style,
+          overflow = overflow,
+          maxLines = Int.MAX_VALUE,
+          textMeasurer = rememberTextMeasurer(),
+          longTextLength = 0,
+          chunkLength = TEST_CHUNK_LENGTH,
+        )
+      }
+    }
+
+    val expected =
+      (0 until whole.lineCount).map { line ->
+        LineGeometry(
+          start = whole.getLineStart(line),
+          top = whole.getLineTop(line),
+          bottom = whole.getLineBottom(line),
+          left = whole.getLineLeft(line),
+          right = whole.getLineRight(line),
+        )
+      }
+    val shown = shownLineGeometry(runs)
+    return CutTextComparison(
+      drawsTheSame =
+        shown.size == expected.size && shown.zip(expected).all { (a, b) -> a.matches(b) },
+      wasCut = runs.size > 1,
+    )
+  }
+
+  /**
+   * The shown lines of [runs], placed in the whole text: each next line starts and stands where the
+   * run's own next line does, measured from the first run's first line.
+   */
+  private fun shownLineGeometry(runs: List<RcShownTextLayout>): List<LineGeometry> {
+    var textOffset = 0
+    var top = runs.firstOrNull()?.let { it.layout.getLineTop(it.shownLines.first) } ?: 0f
+    return runs.flatMap { run ->
+      val layout = run.layout
+      run.shownLines.map { line ->
+        val geometry =
+          LineGeometry(
+            start = textOffset,
+            top = top,
+            bottom = top + layout.getLineBottom(line) - layout.getLineTop(line),
+            left = layout.getLineLeft(line),
+            right = layout.getLineRight(line),
+          )
+        if (line + 1 < layout.lineCount) {
+          textOffset += layout.getLineStart(line + 1) - layout.getLineStart(line)
+          top += layout.getLineTop(line + 1) - layout.getLineTop(line)
+        }
+        geometry
+      }
+    }
+  }
 
   /** One text in one box, style and line limit. */
   private class CutTextCase(
@@ -458,6 +594,100 @@ class RcLongTextTest {
         LineLimit(TextOverflow.Clip, 3),
         LineLimit(TextOverflow.Ellipsis, 2),
       )
+
+    /**
+     * How far the whole text's own line edges drift from exact: deep in a long run Skia's glyph
+     * coordinates are coarse (a centred 9 sp word's line 83 starts at 0.906 px, its line 0 at
+     * 0.886).
+     */
+    const val WHOLE_TEXT_HORIZONTAL_DRIFT = 0.05f
+
+    /** The same for line tops, rounded from float sums: line 630 of 24 px lines stands 1 px off. */
+    const val WHOLE_TEXT_VERTICAL_DRIFT = 1f
+
+    /** Chars of each text shown whole: tall enough for many runs, short enough to render. */
+    const val EVERY_LINE_TEXT_CHARS = 4_000
+
+    /** Runs this long put several run boundaries in every text shown whole. */
+    const val TEST_CHUNK_LENGTH = 256
+
+    val EVERY_LINE_TEXTS =
+      listOf(
+        "one word" to "x",
+        "words" to "word ",
+        "mixed" to "Abc 123, d\u00e9f-ghi; ",
+        "lines" to "line\n",
+        "cjk" to "\u6f22\u5b57\u304b\u306a",
+        "emoji" to "\ud83d\ude00\ud83d\udc4d\ud83c\udffd",
+        "combining" to "e\u0301",
+        "arabic word" to "\u0628",
+        "hebrew words" to "\u05e9\u05dc\u05d5\u05dd ",
+      )
+
+    /** Narrower than a word, and wide: px. */
+    val EVERY_LINE_WIDTHS = listOf(37, 200)
+
+    /** Every text at every width and style, below an unbounded height and past a short box. */
+    val EVERY_LINE_CASES: List<EveryLineCase> = EVERY_LINE_TEXTS.flatMap { (textName, unit) ->
+      val text = unit.repeat(EVERY_LINE_TEXT_CHARS / unit.length)
+      EVERY_LINE_WIDTHS.flatMap { width ->
+        STYLES.flatMap { (styleName, style) ->
+          listOf(false, true).map { visibleOverflow ->
+            val shown = if (visibleOverflow) "past a short box" else "unbounded"
+            EveryLineCase(
+              "$textName at $width, $styleName, $shown",
+              text,
+              width,
+              style,
+              visibleOverflow,
+            )
+          }
+        }
+      }
+    }
+
+    /** A megabyte of one char. */
+    fun megabyteOf(unit: String): String = unit.repeat(MEGABYTE_CHARS)
+
+    const val MEGABYTE_CHARS = 1 shl 20
+
+    /**
+     * A frame for a box: 50 x the 19 ms one 16K-char word took per Skia layout on a desktop JVM.
+     */
+    val BOX_FRAME_BUDGET = 1.seconds
+
+    /** A frame that shows every line: the time to shape a megabyte of Arabic, 1.2 s, x 4. */
+    val EVERY_LINE_FRAME_BUDGET = 5.seconds
+
+    /** A megabyte word in a box, below an unbounded height and past its box, each with a budget. */
+    val MEGABYTE_CASES: List<Triple<String, kotlin.time.Duration, @Composable () -> Unit>> =
+      listOf("x", "\u0628", "\u05d0").flatMap { unit ->
+        val text = megabyteOf(unit)
+        @Composable
+        fun player(overflow: TextOverflow, modifier: Modifier) =
+          RcBasicText(
+            text = text,
+            modifier = modifier,
+            onTextLayout = {},
+            style = STYLE,
+            overflow = overflow,
+            maxLines = Int.MAX_VALUE,
+            textMeasurer = rememberTextMeasurer(),
+          )
+        listOf(
+          Triple("U+${unit[0].code.toString(16)} in a box", BOX_FRAME_BUDGET) {
+            player(TextOverflow.Clip, Modifier)
+          },
+          Triple("U+${unit[0].code.toString(16)} unbounded", EVERY_LINE_FRAME_BUDGET) {
+            Box(Modifier.wrapContentHeight(align = Alignment.Top, unbounded = true)) {
+              player(TextOverflow.Clip, Modifier)
+            }
+          },
+          Triple("U+${unit[0].code.toString(16)} past its box", EVERY_LINE_FRAME_BUDGET) {
+            player(TextOverflow.Visible, Modifier)
+          },
+        )
+      }
 
     /** Every text in every box, style and line limit: 14 x 3 x 5 x 4 cases. */
     val CUT_TEXT_CASES: List<CutTextCase> = TEXTS.flatMap { (textName, text) ->
