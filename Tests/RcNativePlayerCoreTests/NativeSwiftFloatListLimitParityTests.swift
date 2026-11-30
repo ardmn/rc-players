@@ -10,19 +10,9 @@ import Testing
 /// is not vendored) and fails when either drifts from the Swift constant — as
 /// `scripts/check-native-uikit-profile.sh` reads Kotlin sources for the other limits.
 @Suite struct NativeSwiftFloatListLimitParityTests {
-  private static let repositoryRoot = URL(fileURLWithPath: #filePath)
-    .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-
   /// The integer literal `pattern`'s single capture group matches in the file at `path`.
   private static func integer(in path: String, matching pattern: String) throws -> Int? {
-    let source = try String(
-      contentsOf: repositoryRoot.appendingPathComponent(path), encoding: .utf8)
-    let regex = try NSRegularExpression(pattern: pattern)
-    let range = NSRange(source.startIndex..., in: source)
-    guard let match = regex.firstMatch(in: source, range: range),
-      let literal = Range(match.range(at: 1), in: source)
-    else { return nil }
-    return Int(source[literal].replacingOccurrences(of: "_", with: ""))
+    try RepositorySource.integer(in: RepositorySource.text(path), matching: pattern)
   }
 
   @Test func theFloatListLimitMatchesTheKotlinPlayer() throws {

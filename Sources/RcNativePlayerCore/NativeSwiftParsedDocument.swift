@@ -500,21 +500,31 @@ struct ParsedDrawCommand {
   ) throws
     -> NativeSwiftDrawCommandSnapshot
   {
+    // An unwritten document variable is NaN on the circle, as Kotlin's `RcPlayerState.resolve`
+    // leaves it, so the circle draws nothing rather than round the origin.
+    let unwrittenDocumentVariable: Float = kind == NativeSwiftDrawKind.textOnCircle ? .nan : 0
     let resolvedValues =
       staticValues
       ?? words.enumerated().map { index, word in
         nanSentinelIndices.contains(index)
-          ? .nan : NativeSwiftFloatExpression.resolve(word, values: values)
+          ? .nan
+          : NativeSwiftFloatExpression.resolve(
+            word, values: values, unwrittenDocumentVariable: unwrittenDocumentVariable)
       }
     let resolvedPath = try path?.resolve(values: values, integers: integers) ?? []
-    // MATRIX_FROM_PATH draws as the matrix measured off its path, not as the path itself.
+    let commandValues: [Float] =
+      switch kind {
+      // MATRIX_FROM_PATH draws as the matrix measured off its path, not as the path itself.
+      case NativeSwiftDrawKind.matrixFromPath:
+        NativeSwiftPathMeasure(resolvedPath).matrix(
+          fraction: resolvedValues.first ?? 0, flags: matrixFlags)
+      case NativeSwiftDrawKind.textOnCircle: NativeSwiftTextOnCircle.drawableValues(resolvedValues)
+      default: resolvedValues
+      }
     let isPathMatrix = kind == NativeSwiftDrawKind.matrixFromPath
     return NativeSwiftDrawCommandSnapshot(
       kind: kind,
-      values: isPathMatrix
-        ? NativeSwiftPathMeasure(resolvedPath).matrix(
-          fraction: resolvedValues.first ?? 0, flags: matrixFlags)
-        : resolvedValues,
+      values: commandValues,
       colorARGB: try resolvePaintColor(colors: colors),
       alpha: alphaWord.map { NativeSwiftFloatExpression.resolve($0, values: values) }
         ?? min(max(NativeSwiftFloatExpression.resolve(paint.alpha, values: values), 0), 1),
@@ -550,8 +560,11 @@ struct ParsedDrawCommand {
             NativeSwiftFloatExpression.resolve($0, values: values)
           },
           tileMode: gradient.tileMode)
-      }, text: textID.flatMap { id in
-        guard let text = texts[id], let start = textStart, let end = textEnd else { return texts[id] }
+      },
+      text: textID.flatMap { id in
+        guard let text = texts[id], let start = textStart, let end = textEnd else {
+          return texts[id]
+        }
         // DrawTextRun offsets are UTF-16 code units, as in Android's String. As in the AndroidX
         // player, an end of -1 or past the text runs to its end; every other bound is clamped so
         // a malformed run selects an empty or shorter slice instead of trapping.
