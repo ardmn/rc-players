@@ -160,6 +160,23 @@ class RcLoopBudgetTest {
     assertEquals(expected = 0, actual = repaints, message = "no whole-document repaint")
   }
 
+  /** A drawing painted before the one that fell was not charged for it: it is not redrawn. */
+  @Test
+  fun aRepaintSkipsADrawingCutShortBeforeTheOneThatFell() {
+    val redrawnDrawingKeys = mutableListOf<Any>()
+    state.onLoopBudgetRepaint = { redrawnDrawingKeys += it }
+    state.runLoop(passes = ENDLESS) { passIndex ->
+      if (passIndex == PASSES_IN_BUDGET) {
+        state.drawPass(drawingKey = earlierDrawingKey, ENDLESS, loop = EARLIER_LOOP_BOUND_ID)
+      }
+    }
+    state.drawPass(drawingKey = laterDrawingKey, FEW_PASSES, loop = LATER_LOOP_BOUND_ID)
+
+    state.drawPass(drawingKey = laterDrawingKey, NO_PASSES, loop = LATER_LOOP_BOUND_ID)
+
+    assertEquals(expected = emptyList(), actual = redrawnDrawingKeys)
+  }
+
   /** A function called with two loop sizes: its drawing's total is the same every pass. */
   @Test
   fun aStaticDrawingRunningOneLoopAtTwoSizesAsksNoRepaint() {
