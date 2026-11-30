@@ -237,6 +237,39 @@ extension NativeLayoutNode {
   }
 }
 
+/// How a text whose box animates paints: its lines keep the width it was laid out at, and the
+/// block is aligned in, and clipped to, the content box it is animating through, as AndroidX
+/// TextLayout and CoreText paint it (TextLayout.java:339-367, CoreText.java:533-567).
+struct NativeSizeAnimatingText {
+  /// The text's content box as laid out, which its lines are broken in.
+  var laidOutContent: CGRect
+  /// The text's content box this frame.
+  var shownContent: CGRect
+
+  /// A label placed in `laidOutContent`, moved by `alignment`'s share of the width the shown box
+  /// differs by: the reference aligns the block in the shown width.
+  func aligned(_ label: CGRect, alignment: NativeResolvedTextAlignment) -> CGRect {
+    label.offsetBy(dx: alignment.shareOfExtraWidth * widthDifference, dy: 0)
+  }
+
+  /// The box the text clips to beyond its label's bounds, in the text's coordinates: the shown
+  /// content box while it differs from the laid-out one, nil once they match.
+  var clip: CGRect? { shownContent.size == laidOutContent.size ? nil : shownContent }
+
+  private var widthDifference: CGFloat { shownContent.width - laidOutContent.width }
+}
+
+extension NativeResolvedTextAlignment {
+  /// The part of a box's extra width that goes before a block aligned this way.
+  fileprivate var shareOfExtraWidth: CGFloat {
+    switch self {
+    case .left, .justified: 0
+    case .center: 0.5
+    case .right: 1
+    }
+  }
+}
+
 extension NativeSwiftComponentBounds {
   fileprivate init(_ rect: CGRect) {
     self.init(

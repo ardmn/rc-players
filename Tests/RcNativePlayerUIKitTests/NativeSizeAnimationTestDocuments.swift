@@ -107,9 +107,9 @@ enum NativeSizeAnimationTestDocuments {
   static let textStringID = 574
   static let wrappingText = "MMMM MMMM MMMM MMMM"
 
-  /// Text `textID` (`NativeTestWire.text`'s style), as wide as the float named
-  /// `measuredBoxWidthName` and `textBoxHeight` tall.
-  static func textWithAHostWidth() -> Data {
+  /// Text `textID` (`NativeTestWire.text`'s style), aligned as `alignment` says, as wide as the
+  /// float named `measuredBoxWidthName` and `textBoxHeight` tall.
+  static func textWithAHostWidth(alignment: NativeSwiftTextAlignment = .left) -> Data {
     typealias Op = NativeSwiftWireOpcode
     let wire = documentWire()
     wire.u8(Op.dataFloat).int(hostWidthVariableID).float(initialMeasuredBoxWidth)
@@ -118,7 +118,8 @@ enum NativeSizeAnimationTestDocuments {
     wire.u8(Op.layoutRoot).int(1)
     wire.u8(Op.layoutText).int(textID).int(noLayoutAnimation).int(textStringID)
       .int(NativeTestDocuments.opaqueBlack)
-    wire.float(textSize).int(0).float(textWeight).int(-1).int(1).int(1).int(1)
+    wire.float(textSize).int(textStyle).float(textWeight).int(noFontFamily).int(alignment.rawValue)
+      .int(NativeSwiftTextOverflow.clip).int(wrappingTextLines)
     wire.u8(Op.modifierWidth).int(NativeSwiftDimensionType.exact).float(
       reading(hostWidthVariableID))
     wire.u8(Op.modifierHeight).int(NativeSwiftDimensionType.exact).float(textBoxHeight)
@@ -127,10 +128,14 @@ enum NativeSizeAnimationTestDocuments {
     return wire.data
   }
 
-  /// `NativeTestWire.text`'s size and weight.
+  /// `NativeTestWire.text`'s size, style (normal), weight and font family (none).
   private static let textSize: Float = 16
+  private static let textStyle = 0
   private static let textWeight: Float = 400
-  /// Tall enough for `wrappingText` on four lines at `textSize`.
+  private static let noFontFamily = -1
+  /// The lines `wrappingText` may take: one per word.
+  private static let wrappingTextLines = 4
+  /// Tall enough for `wrappingText` on `wrappingTextLines` lines at `textSize`.
   private static let textBoxHeight: Float = 80
 
   /// A wire that starts with the header of a `sizeAnimationDocumentSize` document.

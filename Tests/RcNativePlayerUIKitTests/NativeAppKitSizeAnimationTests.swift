@@ -134,6 +134,31 @@
       #expect(midAnimation.label.width == settled.label.width)
     }
 
+    /// AndroidX aligns a size-animating text's lines in the box it is animating through and clips
+    /// them to it (TextLayout.java:339-367, CoreText.java:533-567).
+    @Test func aSizeAnimatingTextIsAlignedAndClippedInItsAnimatedBox() throws {
+      let session = try NativeSwiftDocumentSession.open(
+        data: Documents.textWithAHostWidth(alignment: .center))
+      let view = try Self.liveView(session)
+      let window = Self.window(showing: view)
+      defer { Self.close(window) }
+      view.layoutSubtreeIfNeeded()
+
+      #expect(session.setFloat(Self.writtenWidth, for: Documents.measuredBoxWidthName))
+      try view.refresh(timeSeconds: Self.frameSeconds(1), wallClock: .capture)
+      let midAnimation = try textAndLabelFrames(
+        in: view, atFrame: 1 + Self.framesIntoTheAnimation)
+      let settled = try textAndLabelFrames(in: view, atFrame: Self.framesAfterAnyAnimation)
+
+      // TextLayout centres the block by half the content width it does not fill.
+      let centringShift = (midAnimation.text.width - settled.text.width) / 2
+      let shift = midAnimation.label.minX - settled.label.minX
+      #expect(abs(shift - centringShift) <= sizeAnimationBoundsTolerance, "shift \(shift)")
+      let clip = try #require(midAnimation.clip, "the text clips to its animated box")
+      #expect(clip.minX == 0 && clip.width == midAnimation.text.width)
+      #expect(settled.clip == nil, "settled text clips to its label only")
+    }
+
     /// With no window the frame driver is idle, so a write shows at once instead of waiting for
     /// frames that never come (the UIKit player does the same).
     @Test func aWriteToAViewWithoutAWindowShowsAtOnce() throws {
@@ -335,11 +360,12 @@
     /// A frame after any default-spec animation started on frame 1 has ended.
     private static let framesAfterAnyAnimation = Int(framesPerSecond)
 
-    /// Resolves frame `frame` and returns `Documents.textID`'s frame in the tree probe and the
-    /// frame of the label showing `Documents.wrappingText`.
+    /// Resolves frame `frame` and returns `Documents.textID`'s frame in the tree probe, the frame
+    /// of the label showing `Documents.wrappingText`, and that label's clip beyond its own bounds
+    /// in the text's coordinates.
     private func textAndLabelFrames(
       in view: any NativeMacDocumentFrames, atFrame frame: Int
-    ) throws -> (text: CGRect, label: CGRect) {
+    ) throws -> (text: CGRect, label: CGRect, clip: CGRect?) {
       try view.refresh(timeSeconds: Self.frameSeconds(frame), wallClock: .capture)
       var pending: [NSView] = [view]
       var label: NSTextField?
@@ -350,7 +376,11 @@
         pending.append(contentsOf: next.subviews)
       }
       let text = try NativeSizeAnimationTree(view.layoutTree()).bounds(of: Documents.textID)
-      return (text, try #require(label).frame)
+      let shownLabel = try #require(label)
+      let clip = shownLabel.layer?.mask.map {
+        shownLabel.convert($0.frame, to: shownLabel.superview)
+      }
+      return (text, shownLabel.frame, clip)
     }
 
     /// `NativeTestDocuments.boxID`'s frame in the view's tree probe.

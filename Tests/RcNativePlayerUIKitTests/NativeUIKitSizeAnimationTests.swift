@@ -186,6 +186,41 @@
       #expect(widths.contains { $0.box != CGFloat(Self.otherWrittenWidth) }, "it animated")
     }
 
+    /// AndroidX lays a text's lines out in its target size (TextLayout.java:520-540) and animates
+    /// only the box painted around them, so its lines do not reflow mid-animation.
+    @Test func aSizeAnimatingTextBreaksItsLinesAtTheTargetWidth() async throws {
+      typealias Documents = NativeSizeAnimationTestDocuments
+      let player = try await openedPlayer(Documents.textWithAHostWidth())
+
+      try await write(Self.otherWrittenWidth, to: player, name: Documents.measuredBoxWidthName)
+      try await renderFrame(1, on: player)
+      let midAnimation = try await textAndLabel(in: player, atFrame: Self.midAnimationFrame)
+      let settled = try await textAndLabel(in: player, atFrame: Self.settledFrame)
+
+      #expect(midAnimation.text.width > settled.text.width, "the text's box still animates")
+      #expect(midAnimation.label.width == settled.label.width)
+    }
+
+    /// AndroidX aligns a size-animating text's lines in the box it is animating through and clips
+    /// them to it (TextLayout.java:339-367, CoreText.java:533-567).
+    @Test func aSizeAnimatingTextIsAlignedAndClippedInItsAnimatedBox() async throws {
+      typealias Documents = NativeSizeAnimationTestDocuments
+      let player = try await openedPlayer(Documents.textWithAHostWidth(alignment: .center))
+
+      try await write(Self.otherWrittenWidth, to: player, name: Documents.measuredBoxWidthName)
+      try await renderFrame(1, on: player)
+      let midAnimation = try await textAndLabel(in: player, atFrame: Self.midAnimationFrame)
+      let settled = try await textAndLabel(in: player, atFrame: Self.settledFrame)
+
+      // TextLayout centres the block by half the content width it does not fill.
+      let centringShift = (midAnimation.text.width - settled.text.width) / 2
+      let shift = midAnimation.label.minX - settled.label.minX
+      #expect(abs(shift - centringShift) <= sizeAnimationBoundsTolerance, "shift \(shift)")
+      let clip = try #require(midAnimation.clip, "the text clips to its animated box")
+      #expect(clip.minX == 0 && clip.width == midAnimation.text.width)
+      #expect(settled.clip == nil, "settled text clips to its label only")
+    }
+
     /// A width other than the oracle's writes, for a second write.
     private static let otherWrittenWidth: Float = 40
     /// A display scale other than the simulator's.
@@ -235,9 +270,12 @@
       return player
     }
 
-    /// Writes the host value and lays out the frame the write produces: the lag frame.
-    private func write(_ value: Float, to player: RemoteComposeNativePlayerView) async throws {
-      #expect(await player.setFloat(value, for: sizeAnimationHostValueName))
+    /// Writes the host value `name` and lays out the frame the write produces: the lag frame.
+    private func write(
+      _ value: Float, to player: RemoteComposeNativePlayerView,
+      name: String = sizeAnimationHostValueName
+    ) async throws {
+      #expect(await player.setFloat(value, for: name))
       try await waitUntil("the write's frame is installed") { !player.isBusy }
       player.layoutIfNeeded()
     }
@@ -256,6 +294,30 @@
         widths.append(try #require(shownWidth(in: player)))
       }
       return widths
+    }
+
+    /// Renders and lays out 60 Hz frame `frame`.
+    private func renderFrame(_ frame: Int, on player: RemoteComposeNativePlayerView) async throws {
+      player.renderFrame(at: TimeInterval(frame) / Self.framesPerSecond)
+      try await waitUntil("frame \(frame) is installed") { !player.isBusy }
+      player.layoutIfNeeded()
+    }
+
+    /// A frame inside a default-spec animation that started on frame 1, and one after any has
+    /// ended.
+    private static let midAnimationFrame = 3
+    private static let settledFrame = Int(framesPerSecond)
+
+    /// Renders frame `frame` and returns `NativeSizeAnimationTestDocuments.textID`'s frame, its
+    /// label's frame, and the label's clip beyond its own bounds in the text's coordinates.
+    private func textAndLabel(
+      in player: RemoteComposeNativePlayerView, atFrame frame: Int
+    ) async throws -> (text: CGRect, label: CGRect, clip: CGRect?) {
+      try await renderFrame(frame, on: player)
+      let text = try #require(componentView(NativeSizeAnimationTestDocuments.textID, in: player))
+      let label = try #require(text.subviews.lazy.compactMap { $0 as? NativeTextLabel }.first)
+      let clip = label.layer.mask.map { label.convert($0.frame, to: text) }
+      return (text.frame, label.frame, clip)
     }
 
     /// The oracle's index of the first frame after the write's: the write lands before frame 2.

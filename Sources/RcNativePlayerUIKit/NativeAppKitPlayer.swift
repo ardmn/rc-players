@@ -3269,6 +3269,8 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
       // `preferredSize` measures the label in the content box and adds the padding back, so the
       // label is placed in that same box; lines break at the laid-out width, as the reference's.
       let content = contentRect(in: arrangedBounds)
+      let sizeAnimating = NativeSizeAnimatingText(
+        laidOutContent: content, shownContent: contentRect(in: bounds))
       if node.text?.autosize != nil, let label = labels.first, let font = label.font {
         // The size chosen for the space whose block fills this content box; searching afresh with
         // the box itself only when none was measured.
@@ -3311,10 +3313,15 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
             width: max(content.width, natural) + inset * 2, height: height)
         } else {
           setMarquee(offset: 0, moves: false)
-          label.frame = NSRect(
-            x: content.minX - inset, y: content.minY, width: content.width + inset * 2,
-            height: height)
+          label.frame = sizeAnimating.aligned(
+            NSRect(
+              x: content.minX - inset, y: content.minY, width: content.width + inset * 2,
+              height: height),
+            alignment: Self.resolvedAlignment(
+              node.text?.alignment ?? .start, direction: label.userInterfaceLayoutDirection))
         }
+        let clipsText = node.text?.overflow != NativeSwiftTextOverflow.visible
+        clip(label, to: clipsText ? sizeAnimating.clip : nil)
       }
     }
     // Rows, columns, flows, boxes, FitBoxes and the root: the shared engine decides, in document
@@ -3531,14 +3538,32 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   private static func alignment(
     _ value: NativeSwiftTextAlignment, direction: NSUserInterfaceLayoutDirection
   ) -> NSTextAlignment {
-    switch NativeTextPolicy.alignment(
-      value: value, justified: false,
-      direction: direction == .rightToLeft ? .rightToLeft : .leftToRight
-    ) {
+    switch resolvedAlignment(value, direction: direction) {
     case .left: return .left
     case .right: return .right
     case .center: return .center
     case .justified: return .justified
+    }
+  }
+
+  private static func resolvedAlignment(
+    _ value: NativeSwiftTextAlignment, direction: NSUserInterfaceLayoutDirection
+  ) -> NativeResolvedTextAlignment {
+    NativeTextPolicy.alignment(
+      value: value, justified: false,
+      direction: direction == .rightToLeft ? .rightToLeft : .leftToRight)
+  }
+
+  /// Masks `label` to `box` (in this view's coordinates), or unmasks it when `box` is nil.
+  private func clip(_ label: NSTextField, to box: CGRect?) {
+    let maskFrame = box.map { label.convert($0, from: self) }
+    guard label.layer?.mask?.frame != maskFrame else { return }
+    if maskFrame != nil { label.wantsLayer = true }
+    label.layer?.mask = maskFrame.map { maskFrame in
+      let mask = CALayer()
+      mask.backgroundColor = CGColor(gray: 0, alpha: 1)
+      mask.frame = maskFrame
+      return mask
     }
   }
 

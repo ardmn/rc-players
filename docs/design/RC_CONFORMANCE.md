@@ -187,8 +187,8 @@ Android's algorithms into the renderer. In particular:
   layout at once; only a `StateLayout` switch is a Core Animation cross-fade. Two components that
   share an id cannot be told apart, so they show as laid out; on the frame a duplicate first
   appears, the first of the two may still animate from that id's earlier bounds. While a text's
-  size animates, its lines break at the target width (as AndroidX), but it is aligned and clipped
-  in its target box, where AndroidX aligns and clips in the animated one.
+  size animates, its lines break at the target width and are aligned in, and clipped to, the box
+  it is animating through, as AndroidX `TextLayout` and `CoreText` paint them.
   `interaction_click_button`, `interaction_click_toggle_visibility`,
   `interaction_touch_down_up_press` and `state_layout_state_switch` bind to that instant and stay
   failing on native-appkit; their settled frames match.
