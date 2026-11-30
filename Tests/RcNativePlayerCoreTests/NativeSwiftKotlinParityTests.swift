@@ -331,4 +331,15 @@ import Testing
     #expect(values.floats[20] == 40, "the host write reset what the document's action set")
     #expect(values.floats[21] == 7)
   }
+
+  /// Equal as Kotlin's `RcNamedValue` data classes are, which the native player's reopen seed
+  /// compares by: a float by `Float.equals`, text by code units (U+00E9 vs U+0065 U+0301).
+  @Test func namedValuesCompareAsKotlinDoes() {
+    #expect(NativeSwiftNamedValue.float(0) != .float(-0.0))
+    #expect(NativeSwiftNamedValue.float(.nan) == .float(.nan))
+    #expect(NativeSwiftNamedValue.text("\u{E9}") != .text("e\u{301}"))
+    #expect(NativeSwiftNamedValue.integer(1, float: -0.0) != .integer(1, float: 0))
+    #expect(NativeSwiftNamedValue.floatArray([.nan, 0]) == .floatArray([.nan, 0]))
+    #expect(NativeSwiftNamedValue.floatArray([0]) != .floatArray([-0.0]))
+  }
 }
