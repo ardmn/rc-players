@@ -458,7 +458,8 @@ private constructor(
   /**
    * Called with each drawing (an [inDrawingPass] key) that would draw differently now: one cut
    * short that can draw more, or one past the budget that must be cut. It is called while drawing,
-   * as a pass ends, and from [releaseDrawing]. Null, the default, calls [onRepaint] once instead.
+   * as a pass ends, and from [releaseDrawing]. Null, the default, calls [onRepaint] (or, without
+   * it, the invalidation callback) once instead.
    */
   public var onLoopBudgetRepaint: ((drawingKey: Any) -> Unit)? = null
 

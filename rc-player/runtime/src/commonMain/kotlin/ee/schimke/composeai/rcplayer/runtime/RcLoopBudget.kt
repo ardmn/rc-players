@@ -16,7 +16,7 @@ private const val UNRANKED = Int.MAX_VALUE
 
 /**
  * A drawing pass counts its loops after what earlier-painted drawings hold, as AndroidX counts a
- * paint (RemoteContext.java:1144). Composing thread; O(1) a loop pass, O(k drawings) a pass entry.
+ * paint (RemoteContext.java:1144). Composing thread; O(k drawings) a pass entry and nested pass.
  */
 internal class RcLoopBudget(
   private val documentOperations: List<RcOperation>,
