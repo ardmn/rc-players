@@ -67,10 +67,13 @@ extension NativeSwiftDocumentSession {
     staticSnapshotCache = nil
   }
 
-  /// `RcPlayerState.beginFrame`. The first text write copies the table: O(the document's texts).
+  /// `RcPlayerState.beginFrame`: `texts` becomes the document's with `textOverrides` applied, by
+  /// restoring only the ids written since the last frame: O(those ids), not O(the texts).
   func beginFrame(timeSeconds: TimeInterval, wallClock: NativeSwiftWallClock?) {
-    texts = document.texts
-    if !textOverrides.isEmpty { texts.merge(textOverrides) { _, written in written } }
+    for id in textIDsWrittenSinceFrameStart {
+      texts[id] = textOverrides[id] ?? document.texts[id]
+    }
+    textIDsWrittenSinceFrameStart.removeAll(keepingCapacity: true)
     loadSystemVariables(timeSeconds: timeSeconds, wallClock: wallClock)
   }
 
@@ -199,7 +202,7 @@ extension NativeSwiftDocumentSession {
     else { return }
     switch entry.type {
     case NativeSwiftDataMapType.string:
-      if let value = texts[entry.valueID] { texts[lookup.outputID] = value }
+      if let value = texts[entry.valueID] { writeText(lookup.outputID, value) }
     case NativeSwiftDataMapType.int, NativeSwiftDataMapType.long, NativeSwiftDataMapType.boolean:
       setInteger(lookup.outputID, dataMapInteger(type: entry.type, valueID: entry.valueID))
     case NativeSwiftDataMapType.float:
@@ -346,20 +349,21 @@ extension NativeSwiftDocumentSession {
     switch operation {
     case .fromFloat(let conversion):
       let number = NativeSwiftFloatExpression.resolve(conversion.value, values: floats)
-      texts[conversion.outputID] = NativeSwiftTextFormatter.format(
+      let formatted = NativeSwiftTextFormatter.format(
         number, digitsBefore: conversion.digitsBefore, digitsAfter: conversion.digitsAfter,
         flags: conversion.flags)
+      writeText(conversion.outputID, formatted)
     case .merge(let merge):
-      texts[merge.outputID] = (texts[merge.leftID] ?? "") + (texts[merge.rightID] ?? "")
+      writeText(merge.outputID, (texts[merge.leftID] ?? "") + (texts[merge.rightID] ?? ""))
     case .lookupInt(let lookup):
       guard let textIDs = document.idLists[lookup.listID], !textIDs.isEmpty else { return }
       let index = (integers[lookup.indexID] ?? 0).clamped(to: textIDs.indices)
-      texts[lookup.outputID] = texts[textIDs[index]] ?? ""
+      writeText(lookup.outputID, texts[textIDs[index]] ?? "")
     case .lookup(let lookup):
       guard let textIDs = document.idLists[lookup.listID], !textIDs.isEmpty else { return }
       let position = NativeSwiftFloatExpression.resolve(lookup.index, values: floats)
       let index = nativeSwiftClampedInt(position).clamped(to: textIDs.indices)
-      texts[lookup.outputID] = texts[textIDs[index]] ?? ""
+      writeText(lookup.outputID, texts[textIDs[index]] ?? "")
     case .transform(let transform):
       resolveTextTransform(transform, values: floats)
     case .subtext(let subtext):
@@ -373,7 +377,7 @@ extension NativeSwiftDocumentSession {
       let end =
         length == Self.subtextToEnd
         ? units.count : start + length.clamped(to: 0...(units.count - start))
-      texts[subtext.outputID] = String(decoding: units[start..<end], as: UTF16.self)
+      writeText(subtext.outputID, String(decoding: units[start..<end], as: UTF16.self))
     }
   }
 
@@ -393,17 +397,18 @@ extension NativeSwiftDocumentSession {
     let selected = String(decoding: units[startOffset..<(startOffset + length)], as: UTF16.self)
     switch transform.operation {
     case NativeSwiftTextTransformOperation.lowercase:
-      texts[transform.outputID] = selected.lowercased()
+      writeText(transform.outputID, selected.lowercased())
     case NativeSwiftTextTransformOperation.uppercase:
-      texts[transform.outputID] = selected.uppercased()
+      writeText(transform.outputID, selected.uppercased())
     case NativeSwiftTextTransformOperation.trim:
-      texts[transform.outputID] = selected.trimmingCharacters(in: .whitespacesAndNewlines)
+      writeText(transform.outputID, selected.trimmingCharacters(in: .whitespacesAndNewlines))
     case NativeSwiftTextTransformOperation.capitalizeWords:
       var startsWord = true
-      texts[transform.outputID] = selected.reduce(into: "") { result, character in
+      let capitalized = selected.reduce(into: "") { result, character in
         result += startsWord ? String(character).uppercased() : String(character)
         startsWord = character.isWhitespace
       }
+      writeText(transform.outputID, capitalized)
     case NativeSwiftTextTransformOperation.capitalizeFirst:
       var result = ""
       var capitalized = false
@@ -415,8 +420,8 @@ extension NativeSwiftDocumentSession {
           result.append(character)
         }
       }
-      texts[transform.outputID] = result
-    default: texts[transform.outputID] = selected
+      writeText(transform.outputID, result)
+    default: writeText(transform.outputID, selected)
     }
   }
 

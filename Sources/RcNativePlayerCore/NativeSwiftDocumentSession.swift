@@ -21,6 +21,8 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   var texts: [Int: String]
   /// Texts set by a write, re-applied on every resolution (`RcPlayerState.textOverrides`).
   var textOverrides: [Int: String] = [:]
+  /// Ids `writeText` changed since the last `beginFrame`, the only ones it must restore.
+  var textIDsWrittenSinceFrameStart: Set<Int> = []
   /// Current float value by id (`RcPlayerState.floats`), written through `storeFloat`/`setInteger`
   /// and directly by the open seed, `loadSystem`, a named write and a time attribute's clear.
   // Exclusivity checks off (the lock serialises access; they cost ~10%): never pass it `inout`.
@@ -211,6 +213,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     namedVariableDeclarations = other.namedVariableDeclarations
     texts = other.texts
     textOverrides = other.textOverrides
+    textIDsWrittenSinceFrameStart = other.textIDsWrittenSinceFrameStart
     floats = other.floats
     integers = other.integers
     overriddenFloats = other.overriddenFloats
