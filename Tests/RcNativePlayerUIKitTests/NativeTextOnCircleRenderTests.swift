@@ -40,8 +40,8 @@ import Testing
   /// The float ids the variable-geometry documents define.
   private nonisolated static let centerID = 50
   private nonisolated static let radiusID = 51
-  private static let angleID = 52
-  private static let warpID = 53
+  private nonisolated static let angleID = 52
+  private nonisolated static let warpID = 53
 
   @Test func glyphsLandOnTheNamedRingAndNowhereElse() throws {
     let ink = try render(Documents.textOnCircle(alignment: Alignment.center))
@@ -104,7 +104,10 @@ import Testing
   /// A variable nothing has written yet is not a number, as in the Kotlin player (`resolve` falls
   /// back to the word itself): the draw is skipped rather than made at the origin.
   @Test func anUnresolvedCentreDrawsNothingRatherThanThrowing() throws {
-    #expect(try render(Documents.textOnCircle(center: .variable(Self.centerID))).pixels.isEmpty)
+    let data = Documents.textOnCircle(
+      center: .variable(Self.centerID), startAngle: .literal(Self.angleInFrameFromTheOrigin))
+
+    #expect(try render(data).pixels.isEmpty)
   }
 
   /// An unusable circle keeps its command, so the canvas keeps its view, but with finite values
@@ -232,6 +235,10 @@ import Testing
 
   // MARK: - Documents and commands
 
+  /// A start angle whose string, on a ring round the origin, lands inside the frame: a centre
+  /// resolved as 0 instead of NaN would draw there.
+  private static let angleInFrameFromTheOrigin: Float = 45
+
   /// The name `sessionWithANamedRadius` declares its radius under.
   private static let radiusName = "radius"
   /// Colour components come back as CGFloat from an 8-bit alpha, so they agree to this.
@@ -301,26 +308,30 @@ import Testing
     private static func strokedCircleCommand(colorARGB: UInt32, paintAlpha: Float)
       -> NativeDrawCommand
     {
-      NativeDrawCommand(
+      typealias ValueIndex = NativeSwiftTextOnCircle.ValueIndex
+      var values = [Float](repeating: 0, count: ValueIndex.count)
+      values[ValueIndex.centerX] = center
+      values[ValueIndex.centerY] = center
+      values[ValueIndex.radius] = radius
+      values[ValueIndex.startAngle] = Documents.textOnCircleStartAngle
+      return NativeDrawCommand(
         NativeSwiftDrawCommandSnapshot(
-          kind: NativeSwiftDrawKind.textOnCircle,
-          values: [center, center, radius, Documents.textOnCircleStartAngle, 0, 0, 0],
-          colorARGB: colorARGB, alpha: paintAlpha, strokeWidth: 2, isStroke: true,
-          strokeCap: .butt, strokeJoin: .miter, blendMode: .sourceOver, path: [],
-          pathWinding: .nonZero, image: nil, textureImageID: nil, textureTileModeX: 0,
-          textureTileModeY: 0, shaderMatrix: nil, filterQuality: nil,
-          usesComponentGeometry: false, gradient: nil, text: Documents.textOnCircleText,
-          textSize: Documents.textOnCircleTextSize, textFlags: 0, unsetValueIndices: [],
-          offscreenTarget: nil))
+          kind: NativeSwiftDrawKind.textOnCircle, values: values, colorARGB: colorARGB,
+          alpha: paintAlpha, strokeWidth: 2, isStroke: true, strokeCap: .butt,
+          strokeJoin: .miter, blendMode: .sourceOver, path: [], pathWinding: .nonZero, image: nil,
+          textureImageID: nil, textureTileModeX: 0, textureTileModeY: 0, shaderMatrix: nil,
+          filterQuality: nil, usesComponentGeometry: false, gradient: nil,
+          text: Documents.textOnCircleText, textSize: Documents.textOnCircleTextSize,
+          textFlags: 0, unsetValueIndices: [], offscreenTarget: nil))
     }
 
-    /// The attributes the canvas typesets `command`'s string with, keeping the colour's alpha.
+    /// The attributes the canvas typesets `command`'s circle string with.
     private static func textAttributes(of command: NativeDrawCommand)
       -> [NSAttributedString.Key: Any]
     {
-      NativeTextAttributes.string(
+      NativeTextAttributes.circleString(
         for: command, font: .systemFont(ofSize: CGFloat(Documents.textOnCircleTextSize)),
-        scale: 1, layoutDirection: .leftToRight, keepingColorAlpha: true
+        layoutDirection: .leftToRight
       ).attributes(at: 0, effectiveRange: nil)
     }
 

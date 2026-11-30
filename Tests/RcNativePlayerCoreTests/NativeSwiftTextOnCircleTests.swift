@@ -93,9 +93,12 @@ import Testing
   }
 
   /// An alignment or placement outside the wire's values (another byte, or not a whole number)
-  /// falls back as the Kotlin player's does: alignment to START, placement to OUTSIDE.
+  /// falls back to START and OUTSIDE, as AndroidX's `fromInt` and the Kotlin player's lenient
+  /// path do; this player has no strict mode that refuses them.
   @Test(arguments: [(7, 9), (.nan, .nan), (.infinity, -.infinity), (1.5, 0.5)] as [(Float, Float)])
-  func unknownAlignmentAndPlacementFallBackAsKotlinDoes(alignment: Float, placement: Float) throws {
+  func unknownAlignmentAndPlacementFallBackToStartAndOutside(alignment: Float, placement: Float)
+    throws
+  {
     let startOutside = try #require(Fixture.circle())
     let unknown = try #require(
       NativeSwiftTextOnCircle(values: Fixture.values(alignment: alignment, placement: placement)))
@@ -129,8 +132,7 @@ import Testing
   /// A circle too small to give finite angles places nothing rather than NaN positions, even for
   /// a leading negative-advance glyph whose centre falls before the arc's start.
   @Test func aCircleTooSmallForFiniteAnglesPlacesNothing() throws {
-    let circle = try #require(
-      Fixture.circle(radius: .leastNonzeroMagnitude, alignment: Alignment.end))
+    let circle = try #require(Fixture.circle(radius: .leastNonzeroMagnitude))
 
     #expect(circle.glyphs(advances: [-1, 10]).isEmpty)
   }

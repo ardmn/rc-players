@@ -2209,6 +2209,16 @@
       return NSAttributedString(string: command.text ?? "", attributes: attributes)
     }
 
+    /// A canvas `DrawTextOnCircle`'s string. It keeps the colour's own alpha: the canvas has
+    /// already put the paint alpha on the context.
+    static func circleString(
+      for command: NativeDrawCommand, font: UIFont, layoutDirection: UIUserInterfaceLayoutDirection
+    ) -> NSAttributedString {
+      string(
+        for: command, font: font, scale: 1, layoutDirection: layoutDirection,
+        keepingColorAlpha: true)
+    }
+
     private static func alignment(
       _ style: NativeTextStyle, layoutDirection: UIUserInterfaceLayoutDirection
     ) -> NSTextAlignment {
@@ -2669,19 +2679,19 @@
       guard command.blendMode != NativeSwiftPaintBlendMode.destination,
         let circle = command.textOnCircle, let text = command.text, !text.isEmpty
       else { return }
-      // `draw` already put the paint alpha on the context.
-      NativeTextOnCircle.draw(
-        textLine(command, keepingColorAlpha: true), along: circle, in: context)
+      let font = NativeTextAttributes.font(for: command, scale: 1, fontNames: fontNames)
+      let string = NativeTextAttributes.circleString(
+        for: command, font: font, layoutDirection: effectiveUserInterfaceLayoutDirection)
+      NativeTextOnCircle.draw(CTLineCreateWithAttributedString(string), along: circle, in: context)
     }
 
     /// The command's string typeset with the canvas's fonts.
-    private func textLine(_ command: NativeDrawCommand, keepingColorAlpha: Bool = false) -> CTLine {
+    private func textLine(_ command: NativeDrawCommand) -> CTLine {
       let font = NativeTextAttributes.font(for: command, scale: 1, fontNames: fontNames)
       return CTLineCreateWithAttributedString(
         NativeTextAttributes.string(
           for: command, font: font, scale: 1,
-          layoutDirection: effectiveUserInterfaceLayoutDirection,
-          keepingColorAlpha: keepingColorAlpha))
+          layoutDirection: effectiveUserInterfaceLayoutDirection))
     }
 
     private func drawImage(_ command: NativeDrawCommand, _ context: CGContext) {

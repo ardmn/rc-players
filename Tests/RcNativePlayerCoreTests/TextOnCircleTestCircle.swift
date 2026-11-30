@@ -16,8 +16,10 @@ enum TextOnCircleTestCircle {
   static let effectiveRadius: Float = 80
   static let startAngle: Float = -60
   static let degreesPerRadian: Float = 180 / .pi
-  /// Angles and positions are float arithmetic on values near 100, so they agree to this.
-  static let tolerance: Float = 1e-3
+  /// Glyph positions and rotations go through cos/sin of values near 100, so they agree to this.
+  static let glyphTolerance: Float = 1e-3
+  /// An arc is one division and a subtraction in degrees, so it agrees more tightly.
+  static let arcTolerance: Float = 1e-4
 
   /// The arc each of three glyphs covers on that circle, in degrees: uneven, so a walk that
   /// spaced glyphs evenly or measured from the wrong edge lands elsewhere.
@@ -57,8 +59,8 @@ enum TextOnCircleTestCircle {
   }
 
   /// A circle round the test centre of exactly `radius`, with no warp.
-  static func circle(radius: Float, alignment: Int = Alignment.start) -> NativeSwiftTextOnCircle? {
-    NativeSwiftTextOnCircle(values: values(radius: radius, warp: 0, alignment: Float(alignment)))
+  static func circle(radius: Float) -> NativeSwiftTextOnCircle? {
+    NativeSwiftTextOnCircle(values: values(radius: radius, warp: 0))
   }
 
   /// The glyph the spec places with its centre at `degrees` on the test circle: on the circle,
@@ -79,26 +81,26 @@ enum TextOnCircleTestCircle {
     (startDegrees, placement == Placement.inside ? -sweepDegrees : sweepDegrees)
   }
 
-  /// Whether `actual` and `expected` place the same glyphs within `tolerance`, rotations compared
+  /// Whether `actual` and `expected` place the same glyphs within `glyphTolerance`, rotations compared
   /// in degrees.
   static func isClose(_ actual: [NativeSwiftCircleGlyph], _ expected: [NativeSwiftCircleGlyph])
     -> Bool
   {
     actual.count == expected.count
       && zip(actual, expected).allSatisfy { actual, expected in
-        abs(actual.x - expected.x) < tolerance && abs(actual.y - expected.y) < tolerance
+        abs(actual.x - expected.x) < glyphTolerance && abs(actual.y - expected.y) < glyphTolerance
           && abs((actual.rotationRadians - expected.rotationRadians) * degreesPerRadian)
-            < tolerance
+            < glyphTolerance
       }
   }
 
-  /// Whether two arcs agree within `tolerance` degrees.
+  /// Whether two arcs agree within `arcTolerance` degrees.
   static func isClose(
     _ actual: (startDegrees: Float, sweepDegrees: Float),
     _ expected: (startDegrees: Float, sweepDegrees: Float)
   ) -> Bool {
-    abs(actual.startDegrees - expected.startDegrees) < tolerance
-      && abs(actual.sweepDegrees - expected.sweepDegrees) < tolerance
+    abs(actual.startDegrees - expected.startDegrees) < arcTolerance
+      && abs(actual.sweepDegrees - expected.sweepDegrees) < arcTolerance
   }
 
   /// The `const val name: Int` of the Kotlin player's `RcDrawTextOnCircle`, read from its source.
