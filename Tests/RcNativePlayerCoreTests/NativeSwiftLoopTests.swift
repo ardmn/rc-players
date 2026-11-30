@@ -40,8 +40,10 @@ import Testing
     let indexID = Documents.Loop.indexID
     let writer = Self.document()
     writer.u8(NativeSwiftWireOpcode.dataFloat).int(indexID).float(0)
-    // `LoopOperationTest.testLoopIndex`'s bounds.
-    let (from, step, until): (Float, Float, Float) = (10, 10, 100)
+    // `LoopOperationTest.testLoopIndex`'s bounds: from 10 by 10 until 100.
+    let from: Float = 10
+    let step: Float = 10
+    let until: Float = 100
     writer.loop(indexID: indexID, from: from, step: step, until: until) { body in
       let index = Writer.nanReference(indexID)
       body.u8(NativeSwiftWireOpcode.drawCircle).float(0).float(0).int(index)
