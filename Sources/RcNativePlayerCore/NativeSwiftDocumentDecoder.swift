@@ -2226,13 +2226,19 @@ enum NativeSwiftDocumentDecoder {
         let maximumWord = try input.word("touch expression maximum")
         _ = try input.word("touch expression velocity id")
         _ = try input.int("touch expression effects")
+        // Only a scroll's touch expression is kept; any other is read past without its words.
+        let scrolled = modifierContainers.last?.scrollOwner
         func lengthPrefixedWords(_ name: String) throws -> (header: Int, words: [UInt32]) {
           let header = try input.int("touch expression \(name) length")
           let length = header & NativeSwiftTouchExpressionHeader.lengthMask
           guard length <= NativeSwiftTouchExpressionHeader.maximumLength else {
             throw input.malformed("Touch expression \(name) is too long")
           }
-          let words = try (0..<length).map { _ in try input.word("touch expression \(name) value") }
+          var words: [UInt32] = []
+          for _ in 0..<length {
+            let word = try input.word("touch expression \(name) value")
+            if scrolled != nil { words.append(word) }
+          }
           return (header, words)
         }
         let expression = try lengthPrefixedWords("expression")
@@ -2240,12 +2246,11 @@ enum NativeSwiftDocumentDecoder {
         let easing = try lengthPrefixedWords("easing")
         // Inside a scroll modifier this is the scroll's drag (AndroidX's
         // `ScrollModifierOperation.inflate` adopts it), which stops at the last child.
-        if let scrolled = modifierContainers.last?.scrollOwner {
+        if let scrolled {
           scrolled.scrollHasTouchExpression = true
           scrolled.scrollStop = NativeSwiftScrollStop(
             positionID: outputID,
-            mode: Int(Int32(truncatingIfNeeded: stops.header))
-              >> NativeSwiftTouchExpressionHeader.stopModeShift,
+            mode: NativeSwiftTouchExpressionHeader.stopMode(ofStopsHeader: stops.header),
             expressionWords: expression.words, minimumWord: minimumWord, maximumWord: maximumWord,
             specWords: stops.words, limits: NativeSwiftSettleLimits(easingSpec: easing.words))
         }

@@ -59,9 +59,10 @@
       #expect(settled == (try ScrollMetricsDocument.kotlinPagedReleases.releasedPastHalfAPage))
     }
 
-    /// A touch on the scroll partway through catches it where the settle has it, and a drag that
-    /// does not move holds it there, short of the page.
+    /// A touch on the scroll partway through catches it where AndroidX's curve has it then, and a
+    /// drag that does not move holds it there.
     @Test func aTouchOnTheScrollCatchesTheSettle() throws {
+      let androidX = try AndroidXRelease.atRestForward()
       let touchAt = AppKitScrollProbe.releasedAt + Self.partwayThroughTheSettle
       let touchTheScroll = [
         AppKitScrollProbe.touchStep("touch_down", x: AppKitScrollProbe.dragStart.x, at: touchAt),
@@ -69,12 +70,11 @@
       ]
 
       let caught = try AppKitScrollProbe.readout(
-        ofPagedAfterDragging: Self.pastHalfAPage, observedAfter: Self.afterTheLongestSettle,
-        later: touchTheScroll)
+        ofPagedAfterDragging: CGFloat(androidX.releasedAt),
+        observedAfter: Self.afterTheLongestSettle, later: touchTheScroll)
 
-      let nextPage = try ScrollMetricsDocument.kotlinPagedReleases.releasedPastHalfAPage.offset
-      #expect(caught.offset > points(Self.pastHalfAPage))
-      #expect(caught.offset < nextPage)
+      let atTheTouch = try androidX.pixels(atSeconds: Self.partwayThroughTheSettle)
+      #expect(abs(caught.offset - points(atTheTouch)) <= AndroidXRelease.tolerance)
     }
   }
 
@@ -93,6 +93,10 @@
 
     /// Half a pixel at the fixtures' scale: the JVM's float arithmetic runs in another order.
     static let tolerance: Float = 0.25
+
+    func pixels(atSeconds seconds: TimeInterval) throws -> Float {
+      try #require(samples.first { TimeInterval($0[0]) == seconds })[1]
+    }
 
     static func atRestForward() throws -> AndroidXRelease {
       struct Reference: Decodable { let cases: [AndroidXRelease] }

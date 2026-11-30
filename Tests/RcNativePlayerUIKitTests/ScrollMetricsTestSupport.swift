@@ -125,9 +125,9 @@ func firstScroll(in node: NativeSwiftNodeSnapshot) -> NativeSwiftNodeSnapshot? {
         timeSeconds: 0.1, viewport: changed)
     }
 
-    /// Where a drag across the paged scroll starts: inside it, near its trailing edge, in document
-    /// pixels.
-    static let dragStart = CGPoint(x: 470, y: 100)
+    /// Where a drag across the paged scroll starts, in document pixels: where the Kotlin reference
+    /// test's starts (`RcScrollMetricsReferenceTest`), inside the scroll near its trailing edge.
+    static let dragStart = CGPoint(x: 460, y: 100)
     /// When a replayed drag moves and lets go, in seconds.
     static let draggedAt: TimeInterval = 0.1
     static let releasedAt: TimeInterval = 0.2

@@ -171,16 +171,10 @@ import Testing
       NativeSwiftTouchStopMode.notchesAbsolute, NativeSwiftTouchStopMode.absolutePosition,
       NativeSwiftTouchStopMode.notchesSingleEven,
     ]
-    func stop(_ mode: Int) -> NativeSwiftScrollStop {
-      NativeSwiftScrollStop(
-        positionID: 0, mode: mode, expressionWords: [], minimumWord: Float(0).bitPattern,
-        maximumWord: Self.range.bitPattern,
-        specWords: [Self.notchCount.bitPattern, Self.range.bitPattern], limits: .androidXDefault)
-    }
 
-    #expect(stop(NativeSwiftTouchStopMode.notchesEven).settlesOnEvenNotches)
+    #expect(Self.stop(mode: NativeSwiftTouchStopMode.notchesEven).settlesOnEvenNotches)
     for mode in otherModes {
-      #expect(!stop(mode).settlesOnEvenNotches, "mode \(mode)")
+      #expect(!Self.stop(mode: mode).settlesOnEvenNotches, "mode \(mode)")
     }
   }
 
@@ -210,8 +204,7 @@ import Testing
       try easingReference().cases.first { $0.name == "overshootPastTheMaximum" })
     let justPastTheRelease: Float = 5
     let maximum = overshoot.releasedAt + justPastTheRelease
-    let settle = NativeSwiftScrollSettle(
-      easing: overshoot.easing, releasedAt: 0, minimumWord: 0, maximumWord: maximum.bitPattern)
+    let settle = Self.settle(overshoot.easing, maximum: maximum)
     let pastTheMaximum = try #require(overshoot.samples.first { $0[1] > maximum })
 
     #expect(
@@ -223,8 +216,7 @@ import Testing
   @Test func theSettleEndsOnlyPastItsDuration() throws {
     let forward = try #require(
       try easingReference().cases.first { $0.name == "releaseAtRestForward" })
-    let settle = NativeSwiftScrollSettle(
-      easing: forward.easing, releasedAt: 0, minimumWord: 0, maximumWord: 0)
+    let settle = Self.settle(forward.easing, maximum: forward.destination)
     // The next float past the duration: the session's clock is read in single precision.
     let justPast = TimeInterval(forward.duration.nextUp)
 
@@ -235,15 +227,50 @@ import Testing
   /// `TouchExpression`'s constructor reads the easing spec's limits only behind a zero tag and
   /// with at least four values.
   @Test func theEasingSpecSetsTheLimitsOnlyBehindAZeroTag() {
-    let limits: [Float] = [2, 9, 11]
-    let zeroTag: Float = 0
-    let otherTag: Float = 1
-    func spec(_ values: [Float]) -> [UInt32] { values.map(\.bitPattern) }
+    let limits = NativeSwiftSettleLimits(
+      maximumTime: 2, maximumAcceleration: 9, maximumVelocity: 11)
 
+    #expect(NativeSwiftSettleLimits(easingSpec: Self.easingSpec(tag: 0, limits)) == limits)
     #expect(
-      NativeSwiftSettleLimits(easingSpec: spec([zeroTag] + limits))
-        == NativeSwiftSettleLimits(maximumTime: 2, maximumAcceleration: 9, maximumVelocity: 11))
-    #expect(NativeSwiftSettleLimits(easingSpec: spec([otherTag] + limits)) == .androidXDefault)
-    #expect(NativeSwiftSettleLimits(easingSpec: spec([zeroTag, 2])) == .androidXDefault)
+      NativeSwiftSettleLimits(easingSpec: Self.easingSpec(tag: 1, limits)) == .androidXDefault)
+    #expect(
+      NativeSwiftSettleLimits(easingSpec: Array(Self.easingSpec(tag: 0, limits).prefix(2)))
+        == .androidXDefault)
+  }
+
+  /// Limits that would ease backwards or to a NaN are not taken: the defaults stand.
+  @Test func limitsThatAreNotFinitePositiveNumbersAreNotTaken() {
+    for maximumVelocity: Float in [0, -7, .nan, .infinity] {
+      let limits = NativeSwiftSettleLimits(
+        maximumTime: 1, maximumAcceleration: 5, maximumVelocity: maximumVelocity)
+
+      #expect(
+        NativeSwiftSettleLimits(easingSpec: Self.easingSpec(tag: 0, limits)) == .androidXDefault,
+        "maximum velocity \(maximumVelocity)")
+    }
+  }
+
+  /// An easing spec as the wire carries it: a tag, then the three limits.
+  private static func easingSpec(tag: Float, _ limits: NativeSwiftSettleLimits) -> [UInt32] {
+    [tag, limits.maximumTime, limits.maximumAcceleration, limits.maximumVelocity].map(\.bitPattern)
+  }
+
+  /// A stop over `[0, range]` with `notchCount` notches, in `mode`.
+  private static func stop(mode: Int) -> NativeSwiftScrollStop {
+    NativeSwiftScrollStop(
+      positionID: 0, mode: mode, expressionWords: [], minimumWord: Float(0).bitPattern,
+      maximumWord: range.bitPattern, specWords: [notchCount.bitPattern, range.bitPattern],
+      limits: .androidXDefault)
+  }
+
+  /// A settle along `easing`, released at zero, inside `[0, maximum]`.
+  private static func settle(_ easing: NativeSwiftVelocityEasing, maximum: Float)
+    -> NativeSwiftScrollSettle
+  {
+    NativeSwiftScrollSettle(
+      easing: easing, releasedAt: 0,
+      range: NativeSwiftScrollSettle.Range(
+        minimumWord: Float(0).bitPattern, maximumWord: maximum.bitPattern, minimumAtRelease: 0,
+        maximumAtRelease: maximum))
   }
 }

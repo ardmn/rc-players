@@ -42,6 +42,11 @@ public enum NativeSwiftTouchStopMode {
 enum NativeSwiftTouchExpressionHeader {
   static let lengthMask = 0xffff
   static let stopModeShift = 16
+
+  /// The stop mode a stop spec's header carries: `stopLogic >> 16`.
+  static func stopMode(ofStopsHeader header: Int) -> Int {
+    Int(Int32(truncatingIfNeeded: header)) >> stopModeShift
+  }
   /// AndroidX's `Limits.MAX_EXPRESSION_SIZE`, `MAX_TOUCH_STOPS` and `MAX_EASING_LEN` are smaller;
   /// this reader's own cap only stops a malformed length from reading the document's remainder.
   static let maximumLength = 4096

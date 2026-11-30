@@ -1,5 +1,9 @@
-// Ported from AndroidX (Apache 2.0) androidx-main 66ea9cc4, remote-core TouchExpression.java and
-// utilities/touch/VelocityEasing.java, so a paged scroll comes to rest as the reference player's does.
+// Copyright 2025 The Android Open Source Project. Licensed under the Apache License, Version 2.0.
+// Ported from AndroidX androidx-main 66ea9cc4 (unchanged since eea2499), compose/remote/remote-core/
+// src/main/java/androidx/compose/remote/core/operations/TouchExpression.java and
+// operations/utilities/touch/VelocityEasing.java, https://android.googlesource.com/platform/
+// frameworks/support/+/66ea9cc4/compose/remote/remote-core/ — so a paged scroll comes to rest
+// where and when the reference player's does.
 
 import Foundation
 
@@ -10,8 +14,10 @@ struct NativeSwiftScrollStop: Sendable, Equatable {
   let positionID: Int
   /// One of ``NativeSwiftTouchStopMode``.
   let mode: Int
-  /// The expression mapping the touch point to the position, as float words.
+  /// The expression mapping the touch point to the position. Each float word is a constant, or a
+  /// NaN naming the slot it reads, as on the wire.
   let expressionWords: [UInt32]
+  /// The position's range, as float words.
   let minimumWord: UInt32
   let maximumWord: UInt32
   /// The stop spec as float words: for even notches, the count and an optional notch maximum.
@@ -27,27 +33,33 @@ struct NativeSwiftScrollStop: Sendable, Equatable {
   }
 
   /// The settle a release starts (`TouchExpression.touchUp`), with every word resolved against
-  /// the frame's `values`; nil when the stop does not settle.
+  /// the frame's `values`; nil when the stop does not settle, or the release's slope is not a
+  /// finite number (AndroidX would ease to a NaN).
   func settle(
     releasedWith sample: NativeSwiftPointerSample, values: [Int: Float], at time: TimeInterval
-  ) throws -> NativeSwiftScrollSettle? {
+  ) -> NativeSwiftScrollSettle? {
+    guard settlesOnEvenNotches else { return nil }
+
     func resolve(_ word: UInt32) -> Float {
       NativeSwiftFloatExpression.resolve(word, values: values)
     }
     let position = values[positionID] ?? 0
-    let maximum = resolve(maximumWord)
+    let range = NativeSwiftScrollSettle.Range(
+      minimumWord: minimumWord, maximumWord: maximumWord, minimumAtRelease: resolve(minimumWord),
+      maximumAtRelease: resolve(maximumWord))
     let spec = specWords.map(resolve)
-    let slope = try releaseSlope(sample, values: values)
-    guard settlesOnEvenNotches, let count = spec.first,
+    let notchMaximum = spec.count > 1 ? spec[1] : range.maximumAtRelease
+    guard let slope = try? releaseSlope(sample, values: values), slope.isFinite,
+      let count = spec.first,
       let destination = NativeSwiftEvenNotches.destination(
-        from: position, slope: slope, minimum: resolve(minimumWord), maximum: maximum,
-        count: count, notchMaximum: spec.count > 1 ? spec[1] : maximum)
+        from: position, slope: slope, minimum: range.minimumAtRelease,
+        maximum: range.maximumAtRelease, count: count, notchMaximum: notchMaximum)
     else { return nil }
 
     return NativeSwiftScrollSettle(
       easing: NativeSwiftVelocityEasing(
         from: position, to: destination, velocity: slope, limits: limits),
-      releasedAt: time, minimumWord: minimumWord, maximumWord: maximumWord)
+      releasedAt: time, range: range)
   }
 
   /// How fast the position moves with the finger at release: the expression at the release point
@@ -56,7 +68,7 @@ struct NativeSwiftScrollStop: Sendable, Equatable {
     -> Float
   {
     let interval = NativeSwiftScrollSettle.slopeIntervalSeconds
-    func positionWithFinger(at x: Float, _ y: Float) throws -> Float {
+    func positionWithFinger(atX x: Float, y: Float) throws -> Float {
       var fingerValues = values
       fingerValues[NativeSwiftSystemVariables.touchX] = x
       fingerValues[NativeSwiftSystemVariables.touchY] = y
@@ -64,9 +76,9 @@ struct NativeSwiftScrollStop: Sendable, Equatable {
         expressionWords, values: fingerValues, opcode: NativeSwiftWireOpcode.touchExpression,
         offset: 0)
     }
-    let atRelease = try positionWithFinger(at: sample.x, sample.y)
+    let atRelease = try positionWithFinger(atX: sample.x, y: sample.y)
     let moved = try positionWithFinger(
-      at: sample.x + sample.velocityX * interval, sample.y + sample.velocityY * interval)
+      atX: sample.x + sample.velocityX * interval, y: sample.y + sample.velocityY * interval)
     return (moved - atRelease) / interval
   }
 }
@@ -89,17 +101,20 @@ struct NativeSwiftScrollSettles: Sendable {
   }
 
   /// Ends the settle of `positionID` and returns where it has the scroll at `time`, or nil when
-  /// it was not settling. `range` reads a minimum or maximum word's current value.
+  /// it was not settling. `storedValue` reads the session's value of a range word.
   mutating func stop(
-    _ positionID: Int, at time: TimeInterval, range: (UInt32) -> Float
+    _ positionID: Int, at time: TimeInterval, storedValue: (UInt32) -> Float?
   ) -> Float? {
-    settlesByPositionID.removeValue(forKey: positionID)?.position(at: time, range: range)
+    settlesByPositionID.removeValue(forKey: positionID)?.position(
+      at: time, storedValue: storedValue)
   }
 
   /// Each settling slot's position at `time`, ending every settle whose curve is over. O(s) in
   /// the settles, a handful.
-  mutating func advance(to time: TimeInterval, range: (UInt32) -> Float) -> [Int: Float] {
-    let positions = settlesByPositionID.mapValues { $0.position(at: time, range: range) }
+  mutating func advance(to time: TimeInterval, storedValue: (UInt32) -> Float?) -> [Int: Float] {
+    let positions = settlesByPositionID.mapValues {
+      $0.position(at: time, storedValue: storedValue)
+    }
     settlesByPositionID = settlesByPositionID.filter { !$0.value.isFinished(at: time) }
     return positions
   }
@@ -127,14 +142,17 @@ struct NativeSwiftSettleLimits: Sendable, Equatable {
   }
 
   /// The limits an easing spec sets, as `TouchExpression`'s constructor reads them, else the
-  /// defaults.
+  /// defaults. Limits that are not all finite and positive also fall back to the defaults, where
+  /// AndroidX would ease backwards or to a NaN.
   init(easingSpec: [UInt32]) {
     let carriesLimits = easingSpec.count >= Self.limitsSpecLength && easingSpec[0] == 0
-    let values = easingSpec.map(Float.init(bitPattern:))
+    let limits = easingSpec.dropFirst().prefix(Self.limitsSpecLength - 1).map(
+      Float.init(bitPattern:))
+    let usable = carriesLimits && limits.allSatisfy { $0.isFinite && $0 > 0 }
     self =
-      carriesLimits
+      usable
       ? NativeSwiftSettleLimits(
-        maximumTime: values[1], maximumAcceleration: values[2], maximumVelocity: values[3])
+        maximumTime: limits[0], maximumAcceleration: limits[1], maximumVelocity: limits[2])
       : .androidXDefault
   }
 }
@@ -148,20 +166,13 @@ enum NativeSwiftEvenNotches {
     from position: Float, slope: Float, minimum: Float, maximum: Float, count: Float,
     notchMaximum: Float
   ) -> Float? {
-    let wholeCount = truncatedToInt32(count)
+    let wholeCount = Float(nativeSwiftIntegerView(count))
     guard wholeCount != 0 else { return nil }
 
     let target = min(max(position + slope / 2, minimum), maximum)
     let step = (notchMaximum - minimum) / wholeCount
-    let notchIndex = truncatedToInt32(0.5 + (target - minimum) / step)
+    let notchIndex = Float(nativeSwiftIntegerView(0.5 + (target - minimum) / step))
     return min(max(minimum + step * notchIndex, minimum), maximum)
-  }
-
-  /// `value` truncated toward zero and saturated to 32 bits, NaN as zero: what a Java `(int)` cast
-  /// leaves of a float.
-  static func truncatedToInt32(_ value: Float) -> Float {
-    guard !value.isNaN else { return 0 }
-    return min(max(value, Float(Int32.min)), Float(Int32.max)).rounded(.towardZero)
   }
 }
 
@@ -170,20 +181,32 @@ struct NativeSwiftScrollSettle: Sendable, Equatable {
   /// The step `touchUp` measures the release's slope over, in seconds (its `dt`).
   static let slopeIntervalSeconds: Float = 0.0001
 
+  /// The range `apply` holds the position in: AndroidX's `mOutMin` and `mOutMax`.
+  struct Range: Sendable, Equatable {
+    let minimumWord: UInt32
+    let maximumWord: UInt32
+    /// The range resolved at the release, for a word naming a value the session keeps only per
+    /// frame (an expression's output).
+    let minimumAtRelease: Float
+    let maximumAtRelease: Float
+  }
+
   let easing: NativeSwiftVelocityEasing
   /// When the finger let go, on the session's frame clock: `mTouchUpTime`.
   let releasedAt: TimeInterval
-  let minimumWord: UInt32
-  let maximumWord: UInt32
+  let range: Range
 
   /// The position at `time`, held inside `[minimum, maximum]` as `apply` holds it.
   func position(at time: TimeInterval, minimum: Float, maximum: Float) -> Float {
     min(max(easing.position(at: elapsed(at: time)), minimum), maximum)
   }
 
-  /// The position at `time`, inside the range its words name now, as `range` reads them.
-  func position(at time: TimeInterval, range: (UInt32) -> Float) -> Float {
-    position(at: time, minimum: range(minimumWord), maximum: range(maximumWord))
+  /// The position at `time`, inside the range its words name now: `storedValue` reads a word the
+  /// session keeps (a constant, a layout's or a host's value), else the release's value stands.
+  func position(at time: TimeInterval, storedValue: (UInt32) -> Float?) -> Float {
+    position(
+      at: time, minimum: storedValue(range.minimumWord) ?? range.minimumAtRelease,
+      maximum: storedValue(range.maximumWord) ?? range.maximumAtRelease)
   }
 
   /// Whether the frame at `time` is past the curve: `apply` ends the settle once
