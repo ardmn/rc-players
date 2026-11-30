@@ -439,6 +439,48 @@ class RcLoopBudgetTest {
     assertEquals(expected = true, actual = state.runsLoops)
   }
 
+  /**
+   * A child drawn inside its parent is charged for what the parent's pass has run so far, on top of
+   * what the drawings painted before both hold.
+   */
+  @Test
+  fun aChildIsChargedForItsParentsPassInProgress() {
+    val parentDrawingKey = Any()
+    state.drawPass(drawingKey = earlierDrawingKey, FEW_PASSES, paintedAt = functionLoop)
+
+    val childPasses =
+      state.inDrawingPass(
+        drawingKey = parentDrawingKey,
+        paintedAt = earlierComponentLoop,
+        painted = true,
+      ) {
+        state.runLoop(passes = FEW_PASSES)
+        state.drawPass(drawingKey = laterDrawingKey, ENDLESS, paintedAt = laterComponentLoop)
+      }
+
+    assertEquals(expected = listOf(PASSES_IN_BUDGET - 2 * FEW_PASSES), actual = childPasses)
+  }
+
+  /** A drawing released during another's pass no longer counts once that pass is charged again. */
+  @Test
+  fun aDrawingReleasedDuringAnothersPassNoLongerCountsAfterANestedPass() {
+    state.drawPass(drawingKey = earlierDrawingKey, ENDLESS, paintedAt = earlierComponentLoop)
+
+    val laterPasses =
+      state.inDrawingPass(
+        drawingKey = laterDrawingKey,
+        paintedAt = laterComponentLoop,
+        painted = true,
+      ) {
+        val beforeRelease = state.runLoop(passes = ENDLESS)
+        state.releaseDrawing(drawingKey = earlierDrawingKey)
+        state.drawPass(drawingKey = Any(), NO_PASSES)
+        listOf(beforeRelease, state.runLoop(passes = ENDLESS))
+      }
+
+    assertEquals(expected = listOf(0, PASSES_IN_BUDGET), actual = laterPasses)
+  }
+
   /** Drawn again inside its own pass, a drawing adds to that pass. */
   @Test
   fun aDrawingDrawnAgainDuringItsOwnPassAddsToThatPass() {
