@@ -3259,7 +3259,7 @@ enum NativeSwiftDocumentDecoder {
         .sorted { $0.id < $1.id }.map(\.snapshot),
       boundComponentIDs: Set(componentValues.map(\.componentID))
         .union(measuredScrolls.map(\.componentID)),
-      measuredScrolls: measuredScrolls,
+      scrollsWithExtents: scrolls,
       needsTolerantExpressionPass: !componentValues.isEmpty || expressionsReadForward,
       layoutReadsComponentValues: !componentValueIDs.isEmpty
         && root.references(anyOf: componentValueIDs))

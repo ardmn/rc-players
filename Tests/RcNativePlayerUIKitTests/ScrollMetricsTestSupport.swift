@@ -20,7 +20,7 @@ struct ScrollReadout: Decodable, Equatable {
 
 /// The scroll-metrics fixtures (`renders/swift-creation/ScrollMetrics.swift.txt`) and the readouts
 /// the Kotlin player shows for them at rest, recorded by `RcScrollMetricsReferenceTest`.
-enum ScrollMetricsFixture: String, CaseIterable {
+enum ScrollMetricsDocument: String, CaseIterable {
   /// Four 240-point pages in a 240-point horizontal pager.
   case paged = "scroll-metrics-paged"
   /// Twelve rows in a vertical list below its readouts.
@@ -29,7 +29,7 @@ enum ScrollMetricsFixture: String, CaseIterable {
   /// The fixtures are written at `displayScale: 2`, so a variable holds two pixels per point.
   static let pixelsPerPoint: Float = 2
 
-  /// The size the fixture declares, in points.
+  /// The size the document declares, in points.
   var size: CGSize {
     switch self {
     case .paged: CGSize(width: 240, height: 180)
@@ -41,7 +41,7 @@ enum ScrollMetricsFixture: String, CaseIterable {
     get throws { try NativeTestFixtures.data("\(rawValue).rc") }
   }
 
-  /// The Kotlin player's readout of this fixture at rest.
+  /// The Kotlin player's readout of this document at rest.
   var kotlinReadout: ScrollReadout {
     get throws {
       let recorded = try JSONDecoder().decode(
@@ -53,7 +53,7 @@ enum ScrollMetricsFixture: String, CaseIterable {
     }
   }
 
-  /// `scroll-metrics.expected.json`: each fixture's readouts by state.
+  /// `scroll-metrics.expected.json`: each document's readouts by state.
   private struct KotlinRecording: Decodable {
     struct States: Decodable { let rest: ScrollReadout }
     let paged: States
@@ -61,8 +61,8 @@ enum ScrollMetricsFixture: String, CaseIterable {
   }
 }
 
-/// `pixels` of a fixture's variable in points.
-func points(_ pixels: Float) -> Float { pixels / ScrollMetricsFixture.pixelsPerPoint }
+/// `pixels` of a document's variable in points.
+func points(_ pixels: Float) -> Float { pixels / ScrollMetricsDocument.pixelsPerPoint }
 func points(_ pixels: CGFloat) -> Float { points(Float(pixels)) }
 
 /// The first component in `node`'s subtree that scrolls, depth first.
@@ -71,25 +71,25 @@ func firstScroll(in node: NativeSwiftNodeSnapshot) -> NativeSwiftNodeSnapshot? {
 }
 
 #if canImport(AppKit) && !targetEnvironment(macCatalyst)
-  /// Renders a fixture through the AppKit player offscreen and reads its scroll's variables.
+  /// Renders a document through the AppKit player offscreen and reads its scroll's variables.
   @MainActor enum AppKitScrollProbe {
-    /// The readout after the fixture is laid out at the size it declares.
-    static func readout(of fixture: ScrollMetricsFixture) throws -> ScrollReadout {
-      try readout(of: fixture, steps: [], timeSeconds: 0, viewport: nil)
+    /// The readout after the document is laid out at the size it declares.
+    static func readout(of document: ScrollMetricsDocument) throws -> ScrollReadout {
+      try readout(of: document, steps: [], timeSeconds: 0, viewport: nil)
     }
 
-    /// The readout after the fixture is laid out at the size it declares and then, in the same
+    /// The readout after the document is laid out at the size it declares and then, in the same
     /// session, `pixels` wider (narrower when negative).
     static func readout(
-      of fixture: ScrollMetricsFixture, relaidOutWiderBy pixels: CGFloat
+      of document: ScrollMetricsDocument, relaidOutWiderBy pixels: CGFloat
     ) throws -> ScrollReadout {
-      let opened = try NativeSwiftDocumentSession.open(data: fixture.data).snapshot()
+      let opened = try NativeSwiftDocumentSession.open(data: document.data).snapshot()
       let declared = CGSize(width: CGFloat(opened.width), height: CGFloat(opened.height))
       let changed = CGSize(width: declared.width + pixels, height: declared.height)
       // A tap below the scroll does nothing but carry the viewport it is dispatched in.
       let belowTheScroll = CGPoint(x: 100, y: 300)
       return try readout(
-        of: fixture,
+        of: document,
         steps: [
           viewportStep(at: belowTheScroll, seconds: 0, viewport: declared),
           viewportStep(at: belowTheScroll, seconds: 0.1, viewport: changed),
@@ -98,16 +98,16 @@ func firstScroll(in node: NativeSwiftNodeSnapshot) -> NativeSwiftNodeSnapshot? {
     }
 
     private static func readout(
-      of fixture: ScrollMetricsFixture, steps: [[String: Any]], timeSeconds: TimeInterval,
+      of document: ScrollMetricsDocument, steps: [[String: Any]], timeSeconds: TimeInterval,
       viewport: CGSize?
     ) throws -> ScrollReadout {
       let scroll = try #require(
-        firstScroll(in: try NativeSwiftDocumentSession.open(data: fixture.data).snapshot().root))
+        firstScroll(in: try NativeSwiftDocumentSession.open(data: document.data).snapshot().root))
       let positionID = try #require(scroll.scrollPositionID)
       let maximumID = try #require(scroll.scrollMaximumID)
       let contentLengthID = try #require(scroll.scrollContentLengthID)
       let frame = try NativeAppKitWindowController.renderFrame(
-        data: fixture.data, timeSeconds: timeSeconds, viewport: viewport,
+        data: document.data, timeSeconds: timeSeconds, viewport: viewport,
         values: NativeMacValueRequest(
           floats: [positionID, maximumID, contentLengthID].map(String.init)),
         steps: try JSONDecoder().decode(
@@ -135,18 +135,18 @@ func firstScroll(in node: NativeSwiftNodeSnapshot) -> NativeSwiftNodeSnapshot? {
 #endif
 
 #if canImport(UIKit)
-  /// A UIKit player view of a fixture that records every scroll layout it hands its live session.
+  /// A UIKit player view of a document that records every scroll layout it hands its live session.
   @MainActor final class UIKitScrollLayoutRecorder {
     private(set) var handedLayouts: [[Int: NativeSwiftScrollMeasurement]] = []
     private var errors: [RemoteComposeNativePlayerError] = []
     private let view: RemoteComposeNativePlayerView
 
-    private let fixture: ScrollMetricsFixture
+    private let document: ScrollMetricsDocument
 
-    init(_ fixture: ScrollMetricsFixture) throws {
-      self.fixture = fixture
+    init(_ document: ScrollMetricsDocument) throws {
+      self.document = document
       view = RemoteComposeNativePlayerView(
-        data: try fixture.data, resourceResolver: nil, onError: { _ in })
+        data: try document.data, resourceResolver: nil, onError: { _ in })
       view.onError = { [weak self] in self?.errors.append($0) }
       view.onInputApplied = { [weak self] input in
         if case .scrollLayout(let measured) = input { self?.handedLayouts.append(measured) }
@@ -156,7 +156,7 @@ func firstScroll(in node: NativeSwiftNodeSnapshot) -> NativeSwiftNodeSnapshot? {
     /// Opens the document at its declared size, lays it out until its scroll layout reaches the
     /// session and the player settles, then lays out the resulting frame once more.
     func layOutTwice() async throws {
-      view.frame = CGRect(origin: .zero, size: fixture.size)
+      view.frame = CGRect(origin: .zero, size: document.size)
       try await waitUntil("the document opens", within: 60) { !view.isOpeningDocument }
       view.layoutIfNeeded()
       try await waitUntil("the layout reaches the session", within: 60) { !handedLayouts.isEmpty }
@@ -167,13 +167,13 @@ func firstScroll(in node: NativeSwiftNodeSnapshot) -> NativeSwiftNodeSnapshot? {
     }
   }
 
-  /// How many times a document view of `fixture` offers its scroll layout over `layoutPasses`
+  /// How many times a document view of `document` offers its scroll layout over `layoutPasses`
   /// passes when the player answers the first offers with `playerAnswers` and accepts the rest.
   @MainActor func scrollLayoutOffers(
-    of fixture: ScrollMetricsFixture, layoutPasses: Int, playerAnswers: [Bool]
+    of document: ScrollMetricsDocument, layoutPasses: Int, playerAnswers: [Bool]
   ) async throws -> Int {
     let (_, frame) = try await NativePlayerEngine.open(
-      data: fixture.data, maximumDocumentBytes: 1 << 20)
+      data: document.data, maximumDocumentBytes: 1 << 20)
     let model = try NativeDocument(frame: frame, timeSeconds: 0, limits: .default)
     let resources = try NativeResourceStore(
       resources: model.images, fonts: model.fonts, limits: .default,
@@ -187,7 +187,7 @@ func firstScroll(in node: NativeSwiftNodeSnapshot) -> NativeSwiftNodeSnapshot? {
         offers += 1
         return answers.isEmpty ? true : answers.removeFirst()
       })
-    view.frame = CGRect(origin: .zero, size: fixture.size)
+    view.frame = CGRect(origin: .zero, size: document.size)
     for _ in 0..<layoutPasses {
       view.setNeedsLayout()
       view.layoutIfNeeded()

@@ -13,7 +13,7 @@
       try await player.layOutTwice()
       #expect(player.handedLayouts.count == 1)
       let handed = try #require(player.handedLayouts.first?.values.first)
-      let kotlin = try ScrollMetricsFixture.paged.kotlinReadout
+      let kotlin = try ScrollMetricsDocument.paged.kotlinReadout
       #expect(points(handed.maximumOffset) == kotlin.maximumOffset)
       #expect(points(handed.content) == kotlin.contentLength)
     }

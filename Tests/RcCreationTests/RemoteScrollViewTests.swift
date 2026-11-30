@@ -141,6 +141,13 @@ import Testing
     #expect(try reader.maximum(after: reader.layout(viewport: 50, content: 700)) == 123)
   }
 
+  /// AndroidX's layout loads every scroll's extents, so a host's measurement of a scroll nothing
+  /// reads is still loaded.
+  @Test func aMeasurementOfAnUnreadScrollIsStillLoaded() throws {
+    let pager = try OpenedScroll(unreadPager())
+    #expect(try pager.maximum(after: pager.layout(viewport: 200, content: 800)) == 600)
+  }
+
   /// A host measures a scroll only for what reads its layout's extents, such as a readout. A plain
   /// scroll or a pager nothing reads costs no measurement.
   @Test func onlyAScrollWhoseExtentsAreReadIsMeasured() throws {

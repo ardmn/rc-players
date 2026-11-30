@@ -1508,7 +1508,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
 
   /// The variables a layout's scroll measurements load, as AndroidX's scroll layout loads `max` and
   /// `notchMax`, less those already holding the value or overridden by the host. A later scroll
-  /// wins a variable two of them name. O(s) for the s scrolls the document measures, usually one;
+  /// wins a variable two of them name. O(s) for the s scrolls in the document, usually one;
   /// allocates nothing when nothing changed, the case of every settled frame.
   private func scrollExtentWrites(
     _ measurement: (_ componentID: Int) -> NativeSwiftScrollMeasurement?
@@ -1518,7 +1518,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
       guard let variableID, value.isFinite, floatOverrides[variableID] == nil else { return }
       changedValues[variableID] = floats[variableID] == value ? nil : value
     }
-    for scroll in document.measuredScrolls {
+    for scroll in document.scrollsWithExtents {
       guard let measured = measurement(scroll.componentID) else { continue }
       load(scroll.scrollMaximumID, measured.maximumOffset)
       load(scroll.scrollContentLengthID, measured.content)

@@ -106,9 +106,9 @@ struct ParsedDocument {
   /// The components `componentValues` bind, and the scrolls whose published extents the document
   /// reads, as `NativeSwiftDocumentSnapshot.boundComponents`.
   let boundComponentIDs: Set<Int>
-  /// The scrolls whose maximum or content length the document reads, in document order: a host
-  /// measures them, and a later one wins a variable two of them name.
-  let measuredScrolls: [ParsedNode]
+  /// The scrolls whose layout loads a maximum or content length, in document order, so a later
+  /// one wins a variable two name. Only those the document reads are in `boundComponentIDs`.
+  let scrollsWithExtents: [ParsedNode]
   /// Whether the tolerant first expression pass can change what the authoritative pass computes:
   /// a component-value binding reads between them, or an expression reads an id that the same or
   /// a later expression writes. See `resolvedFloats`.

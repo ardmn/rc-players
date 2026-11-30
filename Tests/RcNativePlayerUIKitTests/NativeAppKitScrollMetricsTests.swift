@@ -9,12 +9,12 @@
   @MainActor @Suite struct NativeAppKitScrollMetricsTests {
     @Test func aPagedScrollPublishesItsTravelAndContentLengthAfterLayout() throws {
       let published = try AppKitScrollProbe.readout(of: .paged)
-      #expect(published == (try ScrollMetricsFixture.paged.kotlinReadout))
+      #expect(published == (try ScrollMetricsDocument.paged.kotlinReadout))
     }
 
     @Test func aListPublishesItsTravelAndContentLengthAfterLayout() throws {
       let published = try AppKitScrollProbe.readout(of: .list)
-      let kotlin = try ScrollMetricsFixture.list.kotlinReadout
+      let kotlin = try ScrollMetricsDocument.list.kotlinReadout
       #expect(published.offset == kotlin.offset)
       #expect(published.contentLength == kotlin.contentLength)
       withKnownIssue(
@@ -27,7 +27,7 @@
     /// A wider viewport is a new layout: the travel shrinks by what the viewport gained (AndroidX
     /// `setHorizontalScrollDimension`: content less host), and the content is unchanged.
     @Test func aWiderScrollRepublishesAShorterTravel() throws {
-      let atRest = try ScrollMetricsFixture.paged.kotlinReadout
+      let atRest = try ScrollMetricsDocument.paged.kotlinReadout
       let widening: CGFloat = 80
       let wider = try AppKitScrollProbe.readout(of: .paged, relaidOutWiderBy: widening)
       #expect(wider.contentLength == atRest.contentLength)
@@ -37,7 +37,7 @@
     /// AndroidX `ScrollModifierOperation.layout` caps the travel where the last child starts, so a
     /// narrower viewport scrolls no further than the last page's start.
     @Test func aNarrowerScrollStopsWhereTheLastPageStarts() throws {
-      let atRest = try ScrollMetricsFixture.paged.kotlinReadout
+      let atRest = try ScrollMetricsDocument.paged.kotlinReadout
       let narrower = try AppKitScrollProbe.readout(of: .paged, relaidOutWiderBy: -80)
       #expect(narrower.contentLength == atRest.contentLength)
       #expect(narrower.maximumOffset == atRest.maximumOffset)
