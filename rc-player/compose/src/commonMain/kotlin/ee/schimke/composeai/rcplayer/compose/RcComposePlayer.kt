@@ -162,6 +162,7 @@ import androidx.compose.ui.node.SemanticsModifierNode
 import androidx.compose.ui.node.currentValueOf
 import androidx.compose.ui.node.invalidatePlacement
 import androidx.compose.ui.node.invalidateSemantics
+import androidx.compose.ui.platform.InfiniteAnimationPolicy
 import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -339,8 +340,12 @@ import kotlin.math.atan2
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.sign
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -816,9 +821,6 @@ internal fun RcComposePlayerResolved(
       pendingDeferredNamedValues = null
     }
   }
-  val animationClock = LocalRcAnimationClock.current
-  val infiniteAnimationPolicy = LocalRcInfiniteAnimationPolicy.current
-  val infiniteAnimationContext = infiniteAnimationPolicy ?: EmptyCoroutineContext
   if (defersLookahead) {
     // Restarted by every change, so the pass stays on until the last one's animations have run:
     // watched rather than predicted, since one component's visibility can hold another's motion
@@ -826,19 +828,17 @@ internal fun RcComposePlayerResolved(
     LaunchedEffect(state, hostChanges) {
       if (!lookahead) return@LaunchedEffect
       // A document its host keeps changing is live (a chart, a score, a poll's numbers): it keeps
-      // the
-      // pass from its second change on. Dropping it again rebuilt the tree twice for every change —
-      // composed with the pass's wrappers as the change landed, without them once it settled —
-      // which
-      // costs a live card more than the pass does on the frames between its changes.
+      // the pass from its second change on. Dropping it again rebuilt the tree twice for every
+      // change, which costs a live card more than the pass does on the frames between changes.
       if (hostChanges >= LOOKAHEAD_LIVE_HOST_CHANGES) return@LaunchedEffect
       var frames = 0
       var quiet = 0
       while (frames < LOOKAHEAD_SETTLE_MIN_FRAMES || quiet < LOOKAHEAD_SETTLE_QUIET_FRAMES) {
-        // On a host's clock an animation ends only when that clock moves on, maybe never: these
-        // frames are then infinite, and a held preview or a test may refuse them.
-        if (animationClock == null) withFrameNanos {}
-        else withContext(infiniteAnimationContext) { withInfiniteFrameNanos {} }
+        // A move held by a stopped host clock asks for no frames: wait until it resumes or ends.
+        if (layoutAnimationActivity.isHeld) {
+          snapshotFlow { layoutAnimationActivity.isHeld }.first { !it }
+        }
+        withFrameNanos {}
         frames++
         quiet = if (layoutAnimationActivity.isIdle) quiet + 1 else 0
       }
@@ -879,6 +879,7 @@ internal fun RcComposePlayerResolved(
   // document
   // that declares any animation keeps redrawing for it as before: the player cannot tell from its
   // own state when such a host will next move the clock.
+  val animationClock = LocalRcAnimationClock.current
   val needsContinuousFrames =
     documentReadsContinuousClock || (animationClock != null && documentDeclaresFloatAnimation)
   var frameNanos by remember { mutableLongStateOf(0L) }
@@ -910,6 +911,8 @@ internal fun RcComposePlayerResolved(
   // document lets the test go idle instead of keeping `setContent`'s wait for idle busy forever.
   // A host can scope that policy to this player (`LocalRcInfiniteAnimationPolicy`): a preview held
   // at a fixed time pauses these loops, and idles on its first frame.
+  val infiniteAnimationPolicy = LocalRcInfiniteAnimationPolicy.current
+  val infiniteAnimationContext = infiniteAnimationPolicy ?: EmptyCoroutineContext
   LaunchedEffect(needsContinuousFrames, infiniteAnimationPolicy) {
     if (needsContinuousFrames) {
       withContext(infiniteAnimationContext) {
@@ -8661,13 +8664,40 @@ private fun blendMode(value: Int): BlendMode =
     else -> BlendMode.SrcOver
   }
 
-private const val MILLIS_PER_SECOND = 1_000L
+internal const val MILLIS_PER_SECOND = 1_000L
 
 /** Frames without a continuous clock read before a document stops asking for every frame. */
 private const val QUIET_FRAMES_BEFORE_IDLE = 3
 
 /** Ticks without a clock read before a document stops asking for one a second. */
 private const val QUIET_TICKS_BEFORE_IDLE = 2
+
+/**
+ * A frame for one of the player's never-ending loops, asked for as an infinite animation: through
+ * the context's `InfiniteAnimationPolicy` when there is one, as `withInfiniteAnimationFrameNanos`
+ * does.
+ *
+ * A policy may refuse a frame by throwing `CancellationException` (a Compose UI test does while its
+ * clock advances on its own). That refusal is not the loop's own cancellation, and treating it as
+ * one would end the loop for good, leaving the document frozen even once the policy allows frames
+ * again. So a refused frame is asked for again a little later, and only a real cancellation of the
+ * calling coroutine ends the loop.
+ */
+private suspend fun withInfiniteFrameNanos(onFrame: (Long) -> Unit) {
+  while (true) {
+    val policy =
+      currentCoroutineContext()[InfiniteAnimationPolicy] ?: return withFrameNanos(onFrame)
+    try {
+      return policy.onInfiniteOperation { withFrameNanos(onFrame) }
+    } catch (refused: CancellationException) {
+      currentCoroutineContext().ensureActive()
+      delay(REFUSED_FRAME_RETRY_MILLIS)
+    }
+  }
+}
+
+/** How long a refused infinite-animation frame waits before it is asked for again. */
+private const val REFUSED_FRAME_RETRY_MILLIS = 100L
 
 /**
  * The wire's text font style (`TextLayout.fontStyle`, `CoreText` style property 6) for italic.

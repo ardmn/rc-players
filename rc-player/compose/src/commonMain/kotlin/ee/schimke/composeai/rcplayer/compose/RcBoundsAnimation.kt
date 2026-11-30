@@ -3,7 +3,9 @@ package ee.schimke.composeai.rcplayer.compose
 import androidx.compose.animation.core.Easing
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
@@ -26,14 +28,15 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.round
+import androidx.compose.ui.unit.roundToIntSize
 import androidx.compose.ui.unit.toOffset
 import androidx.compose.ui.unit.toSize
 import ee.schimke.composeai.rcplayer.protocol.RcAnimationSpec
+import ee.schimke.composeai.rcplayer.runtime.RcAnimationProgress
 import ee.schimke.composeai.rcplayer.runtime.RcAnimationTimeline
-import kotlin.coroutines.EmptyCoroutineContext
+import kotlin.coroutines.CoroutineContext
 import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.nanoseconds
-import kotlin.time.Duration.Companion.seconds
 import kotlin.time.DurationUnit
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -48,6 +51,9 @@ import kotlinx.coroutines.launch
 internal class RcLayoutAnimationActivity {
   private val sources = ArrayList<() -> Boolean>()
 
+  /** Running bounds moves held by a host clock that stopped: they ask for no frames. */
+  private var heldMoves by mutableIntStateOf(0)
+
   fun add(running: () -> Boolean) {
     sources += running
   }
@@ -56,9 +62,21 @@ internal class RcLayoutAnimationActivity {
     sources -= running
   }
 
+  fun hold() {
+    heldMoves += 1
+  }
+
+  fun release() {
+    heldMoves -= 1
+  }
+
   /** Whether nothing is moving. */
   val isIdle: Boolean
     get() = sources.none { it() }
+
+  /** Whether everything still running is a held move, so nothing changes until a clock moves. */
+  val isHeld: Boolean
+    get() = heldMoves > 0 && sources.count { it() } == heldMoves
 }
 
 internal val LocalRcLayoutAnimationActivity =
@@ -110,13 +128,13 @@ private class RcAnimateBoundsNode(var lookaheadScope: LookaheadScope, spec: RcAn
   ApproachLayoutModifierNode, CompositionLocalConsumerModifierNode, Modifier.Node() {
   var spec: RcAnimationSpec = spec
     set(value) {
-      // The next move uses it; a move under way keeps its curve, as AndroidX's does.
-      if (field != value) specCurve = null
+      // The next move uses it; a move under way keeps its timeline, as AndroidX's does.
+      if (field != value) specTimeline = null
       field = value
     }
 
-  /** [spec]'s curve, built when the first move needs it: most components never move. */
-  private var specCurve: RcMotionCurve? = null
+  /** [spec]'s timeline, built when the first move needs it: most components never move. */
+  private var specTimeline: RcMoveTimeline? = null
   private val sizeMotion = RcBoundsMotion<Size>(::lerp)
   private val offsetMotion = RcBoundsMotion<Offset>(::lerp)
 
@@ -125,7 +143,13 @@ private class RcAnimateBoundsNode(var lookaheadScope: LookaheadScope, spec: RcAn
   private val running: () -> Boolean = { move != null }
   private var activity: RcLayoutAnimationActivity? = null
 
-  /** Counts the frames of a move: layout reads it, so each frame lays the component out again. */
+  /** Whether [move] waits for a stopped host clock, counted as held by [activity]. */
+  private var isHeld = false
+
+  /** Whether this layout pass changed a target: measure and placement re-base the move once. */
+  private var targetChangedThisPass = false
+
+  /** Counts the frames that moved the move on: layout reads it, so each lays the component out. */
   private val moveFrames = mutableIntStateOf(0)
   private var frameLoop: Job? = null
 
@@ -134,44 +158,62 @@ private class RcAnimateBoundsNode(var lookaheadScope: LookaheadScope, spec: RcAn
   }
 
   override fun onDetach() {
-    activity?.remove(running)
-    activity = null
     // The loop is cancelled with the node's scope; a node attached again shows its target rather
     // than a move with no frames.
     frameLoop = null
     land()
+    activity?.remove(running)
+    activity = null
   }
 
   override fun onReset() {
     // Reused for other content: its first layout has nothing to move from.
+    land()
     sizeMotion.forget()
     offsetMotion.forget()
   }
 
-  /** The eased share of the move made by the latest frame; 0 while nothing moves. */
+  /** The eased share of the way the move has made; 0 while nothing moves. */
   private fun moveProgress(): Float {
     val move = move ?: return 0f
     moveFrames.intValue
-    return move.progress()
+    return move.motionProgress
   }
 
   private fun updateSize(target: IntSize): IntSize {
-    val progress = moveProgress()
-    if (sizeMotion.retarget(target.toSize(), progress)) startMove()
+    retarget(sizeMotion, target.toSize())
+    // Read only while the size moves: a position-only move places the component again unmeasured.
+    if (!sizeMotion.isMoving) return target
+    followHostClock()
     return sizeMotion.valueAt(moveProgress()).roundToNonNegativeIntSize()
   }
 
   private fun updateOffset(target: IntOffset): IntOffset {
-    val progress = moveProgress()
-    if (offsetMotion.retarget(target.toOffset(), progress)) startMove()
+    retarget(offsetMotion, target.toOffset())
+    followHostClock()
     return offsetMotion.valueAt(moveProgress()).round()
   }
 
-  private fun startMove() {
-    if (move != null) return
-    // It starts on its next frame: AndroidX lays a host change out a frame later.
-    val curve = specCurve ?: RcMotionCurve(spec).also { specCurve = it }
-    move = RcBoundsMove(curve)
+  /**
+   * Sets [motion]'s target to [next]. As AndroidX `AnimateMeasure.updateTarget`, a change re-bases
+   * every bound on where it is now and keeps the move's start; the first layout only sets it.
+   */
+  private fun <T : Any> retarget(motion: RcBoundsMotion<T>, next: T) {
+    val previous = motion.target
+    if (previous == next) return
+    if (previous != null && !targetChangedThisPass) {
+      val progress = moveProgress()
+      sizeMotion.rebase(progress)
+      offsetMotion.rebase(progress)
+    }
+    motion.target = next
+    if (previous == null) return
+    targetChangedThisPass = true
+    if (move == null) {
+      // It starts on its next frame: AndroidX lays a host change out a frame later.
+      val timeline = specTimeline ?: RcMoveTimeline(spec).also { specTimeline = it }
+      move = RcBoundsMove(timeline)
+    }
     requestFrames()
   }
 
@@ -179,53 +221,70 @@ private class RcAnimateBoundsNode(var lookaheadScope: LookaheadScope, spec: RcAn
     move = null
     sizeMotion.land()
     offsetMotion.land()
+    targetChangedThisPass = false
+    setHeld(false)
+  }
+
+  private fun setHeld(held: Boolean) {
+    if (held == isHeld) return
+    isHeld = held
+    activity?.run { if (held) hold() else release() }
   }
 
   /**
-   * Lays the component out on every frame until the move ends. On a host clock the move ends only
-   * when that clock moves on, maybe never (a preview held at one time), so those frames are an
-   * infinite animation, asked for under the player's [LocalRcInfiniteAnimationPolicy].
+   * Lays the component out on each frame that moves the move on. A host clock that stood still for
+   * a frame stops the loop: the move holds, asking for nothing, until [followHostClock] resumes it.
    */
   private fun requestFrames() {
+    setHeld(false)
     if (frameLoop?.isActive == true) return
-    val policy = currentValueOf(LocalRcInfiniteAnimationPolicy) ?: EmptyCoroutineContext
-    frameLoop =
-      coroutineScope.launch(policy) {
-        val durationScale = coroutineContext[MotionDurationScale]?.scaleFactor ?: 1f
-        val onFrame: (Long) -> Unit = { frameNanos -> advanceMove(frameNanos, durationScale) }
-        while (move != null) {
-          if (currentValueOf(LocalRcAnimationClock) == null) withFrameNanos(onFrame)
-          else withInfiniteFrameNanos(onFrame)
-        }
+    frameLoop = coroutineScope.launch {
+      var keepGoing = true
+      while (keepGoing) {
+        val durationScale = coroutineContext.usableDurationScale()
+        withFrameNanos { frameNanos -> keepGoing = advanceMove(frameNanos, durationScale) }
       }
+      setHeld(move != null)
+    }
+  }
+
+  /** Moves the move on to the frame at [frameNanos]; returns whether to ask for another frame. */
+  private fun advanceMove(frameNanos: Long, durationScale: Float): Boolean {
+    val move = move ?: return false
+    val hostClock = currentValueOf(LocalRcAnimationClock)
+    val movedOn =
+      if (hostClock == null) {
+        val frameMillis = frameNanos.nanoseconds.toDouble(DurationUnit.MILLISECONDS)
+        move.advance(frameMillis, onHostClock = false, durationScale)
+      } else {
+        move.advance(hostClock.millis(), onHostClock = true, durationScale = 1f)
+      }
+    if (move.hasEnded) land()
+    if (movedOn) moveFrames.intValue += 1
+    return this.move != null && (movedOn || hostClock == null)
   }
 
   /**
-   * Moves the move on to the frame at [frameNanos], and lands it once its time is up, whether or
-   * not the component is still laid out. The frame clock's time is stretched by [durationScale] as
-   * Compose's own animations are (0 lands at once); a host's clock is followed exactly.
+   * Moves the move on to the host clock's time, read in layout: a clock in snapshot state lays the
+   * component out again when it moves, which resumes a held move. A clock swap lands on a frame.
    */
-  private fun advanceMove(frameNanos: Long, durationScale: Float) {
+  private fun followHostClock() {
     val move = move ?: return
-    val hostClock = currentValueOf(LocalRcAnimationClock)
-    val hostSeconds = hostClock?.seconds()
-    // A host time that is not a number holds the move where it is.
-    if (hostSeconds?.isFinite() == false) return
-    val nowMillis =
-      if (hostSeconds == null) frameNanos.nanoseconds.toDouble(DurationUnit.MILLISECONDS)
-      else hostSeconds.toDouble().seconds.toDouble(DurationUnit.MILLISECONDS)
-    move.advance(
-      nowMillis,
-      onHostClock = hostSeconds != null,
-      durationScale = if (hostSeconds == null) durationScale else 1f,
-    )
-    if (move.hasEnded) land()
-    moveFrames.intValue += 1
+    // Read first, whatever happens next: the read is what lays the component out when it changes.
+    val hostMillis = currentValueOf(LocalRcAnimationClock)?.millis()
+    when {
+      hostMillis == null -> if (isHeld) requestFrames()
+      // A move laid out first on this pass starts on its next frame.
+      !move.hasStarted && targetChangedThisPass -> Unit
+      move.hasStarted && !move.startedOnHostClock -> Unit
+      move.advance(hostMillis, onHostClock = true, durationScale = 1f) ->
+        if (move.hasEnded) land() else requestFrames()
+    }
   }
 
   override fun isMeasurementApproachInProgress(lookaheadSize: IntSize): Boolean {
     updateSize(lookaheadSize)
-    return move != null
+    return move != null && sizeMotion.isMoving
   }
 
   override fun Placeable.PlacementScope.isPlacementApproachInProgress(
@@ -270,57 +329,95 @@ private class RcAnimateBoundsNode(var lookaheadScope: LookaheadScope, spec: RcAn
         val delta = animatedOffset - placementOffset
         placeable.place(delta.x, delta.y)
       }
+      targetChangedThisPass = false
     }
   }
 }
 
-/** A spec's motion duration and curve, built once per spec rather than per frame. */
-private class RcMotionCurve(spec: RcAnimationSpec) {
-  val durationMillis: Float = spec.rcMotionDurationMillis().toFloat()
-  private val easing = spec.rcMotionEasing()
+/**
+ * Whole pixels, NaN-safe; an overshooting curve may take a size below zero, which can't be laid
+ * out.
+ */
+private fun Size.roundToNonNegativeIntSize(): IntSize =
+  roundToIntSize().let { IntSize(it.width.coerceAtLeast(0), it.height.coerceAtLeast(0)) }
 
-  /** AndroidX `AnimateMeasure.update`: the eased share of the way at [elapsedMillis]. */
-  fun progress(elapsedMillis: Float): Float =
-    if (durationMillis <= 0f) 1f
-    // Clamped here too: a custom spline curve extrapolates past its ends.
-    else easing.transform((elapsedMillis / durationMillis).coerceIn(0f, 1f))
-}
+/** A host clock's time in ms: plain arithmetic, as a `Duration` turns a huge time into infinity. */
+private fun RcAnimationClock.millis(): Double = seconds().toDouble() * MILLIS_PER_SECOND
 
 /**
- * One move of a component's bounds: AndroidX keeps one start time and one curve for x, y, width and
- * height, and progress = easing(clamp(elapsed / duration, 0, 1)).
+ * The context's [MotionDurationScale], as Compose's animations read it; one that is not a number or
+ * below 0, which Compose refuses, times moves as the default does.
  */
+private fun CoroutineContext.usableDurationScale(): Float {
+  val scaleFactor = this[MotionDurationScale]?.scaleFactor ?: return DEFAULT_DURATION_SCALE
+  return if (scaleFactor >= 0f) scaleFactor else DEFAULT_DURATION_SCALE
+}
+
+private const val DEFAULT_DURATION_SCALE = 1f
+
+/**
+ * AndroidX `AnimateMeasure.update` and `isDone` for a move without a visibility change: motion and
+ * visibility progress at an elapsed time, where a zero duration is done at once.
+ */
+private class RcMoveTimeline(spec: RcAnimationSpec) {
+  private val timeline = RcAnimationTimeline(spec)
+  private val motionIsInstant = spec.rcMotionDurationMillis() == 0
+  private val visibilityIsInstant = !(spec.visibilityDurationMillis.value > 0f)
+
+  fun progressAt(elapsedMillis: Float): RcAnimationProgress {
+    val progress = timeline.progress(elapsedMillis)
+    return RcAnimationProgress(
+      motion = if (motionIsInstant) 1f else progress.motion,
+      visibility = if (visibilityIsInstant) 1f else progress.visibility,
+    )
+  }
+}
+
+/** One move of a component's bounds: AndroidX keeps one start time for x, y, width and height. */
 private class RcBoundsMove(
-  /** The curve of the spec the move started with. */
-  private val curve: RcMotionCurve,
+  /** The timeline of the spec the move started with. */
+  private val timeline: RcMoveTimeline,
 ) {
   /** When the move started, in ms on the clock it runs on; NaN until its first frame. */
   private var startMillis = Double.NaN
   /** Whether [startMillis] was read from a host's clock rather than the frame clock. */
-  private var startedOnHostClock = false
+  var startedOnHostClock = false
+    private set
+
   /** Animation time since the start as of the latest frame, in ms; 0 until the first frame. */
   private var elapsedMillis = 0f
+  private var progress = timeline.progressAt(elapsedMillis)
+
+  val hasStarted: Boolean
+    get() = !startMillis.isNaN()
 
   val hasEnded: Boolean
-    get() = elapsedMillis >= curve.durationMillis
+    get() = progress.isDone
 
-  fun progress(): Float = curve.progress(elapsedMillis)
+  /** The eased share of the way the bounds have moved. */
+  val motionProgress: Float
+    get() = progress.motion
 
   /**
-   * Moves on to the frame at [nowMillis]; the first frame starts the move. A move whose start was
-   * read on the other kind of clock (a host started or stopped setting one) lands: no time on this
-   * clock says how far it got.
+   * Moves on to [nowMillis], the first time starting the move; returns whether it started or moved.
+   * A time that is not a number holds it; a move started on the other kind of clock lands.
    */
-  fun advance(nowMillis: Double, onHostClock: Boolean, durationScale: Float) {
-    if (startMillis.isNaN()) {
+  fun advance(nowMillis: Double, onHostClock: Boolean, durationScale: Float): Boolean {
+    if (!nowMillis.isFinite()) return false
+    val starts = !hasStarted
+    if (starts) {
       startMillis = nowMillis
       startedOnHostClock = onHostClock
     }
-    elapsedMillis =
+    val elapsed =
       when {
         onHostClock != startedOnHostClock || durationScale == 0f -> Float.POSITIVE_INFINITY
         else -> ((nowMillis - startMillis) / durationScale).toFloat()
       }
+    if (!starts && elapsed == elapsedMillis) return false
+    elapsedMillis = elapsed
+    progress = timeline.progressAt(elapsed)
+    return true
   }
 }
 
@@ -330,11 +427,13 @@ private class RcBoundsMove(
  */
 private class RcBoundsMotion<T : Any>(private val lerp: (T, T, Float) -> T) {
   /** Where the bound is going; null before the first layout, which has nothing to move from. */
-  private var target: T? = null
-  /**
-   * Where the bound was when its target last changed during a move; null while it is not moving.
-   */
+  var target: T? = null
+  /** Where the bound was when the move last re-based; null while it is not moving. */
   private var origin: T? = null
+
+  /** Whether the bound is on its way from somewhere else to its target. */
+  val isMoving: Boolean
+    get() = origin != null && origin != target
 
   /** The bound [progress] of the way from its origin to its target. */
   fun valueAt(progress: Float): T {
@@ -342,17 +441,9 @@ private class RcBoundsMotion<T : Any>(private val lerp: (T, T, Float) -> T) {
     return origin?.let { lerp(it, to, progress) } ?: to
   }
 
-  /**
-   * Sets the target to [next], from where the bound is at [progress], as AndroidX
-   * `AnimateMeasure.updateTarget` does; returns whether the target changed. The first layout only
-   * sets it.
-   */
-  fun retarget(next: T, progress: Float): Boolean {
-    val current = target
-    if (current == next) return false
-    origin = current?.let { valueAt(progress) }
-    target = next
-    return current != null
+  /** Moves from where the bound is at [progress] from now on. */
+  fun rebase(progress: Float) {
+    if (target != null) origin = valueAt(progress)
   }
 
   /** Ends the move at the target. */
@@ -366,13 +457,6 @@ private class RcBoundsMotion<T : Any>(private val lerp: (T, T, Float) -> T) {
     origin = null
   }
 }
-
-/**
- * Rounds to whole pixels; an overshooting curve may take a size below zero, which can't be laid
- * out.
- */
-private fun Size.roundToNonNegativeIntSize(): IntSize =
-  IntSize(width.roundToInt().coerceAtLeast(0), height.roundToInt().coerceAtLeast(0))
 
 /** The spec's motion duration in whole milliseconds, or 0 when it is unset or not a finite time. */
 internal fun RcAnimationSpec.rcMotionDurationMillis(): Int =
