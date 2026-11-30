@@ -52,7 +52,7 @@ import Testing
     let measured = NativeSwiftScrollMeasurement(
       hostDimension: viewport, contentDimension: content, maxScrollPosition: -viewport)
 
-    #expect(measured.isValid)
+    #expect(measured.hasFiniteNonNegativeLengths)
     #expect(measured.maximumOffset == content - viewport)
   }
 
