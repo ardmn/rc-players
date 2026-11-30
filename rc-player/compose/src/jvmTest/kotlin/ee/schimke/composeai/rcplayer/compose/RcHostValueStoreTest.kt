@@ -5,7 +5,9 @@ import ee.schimke.composeai.rcplayer.protocol.RcNamedVariable
 import ee.schimke.composeai.rcplayer.runtime.RcNamedValue
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /** The Apple controller's host-name rule, resolved as `RcPlayerState.namedVariable` resolves. */
 class RcHostValueStoreTest {
@@ -71,12 +73,23 @@ class RcHostValueStoreTest {
     )
   }
 
+  // The iOS controller's `setFloatArray` contract: a non-finite value fails `RcFloatList.canHold`.
+  @Test
+  fun aFloatArrayWithANonFiniteValueIsRefused() {
+    val store = RcHostValueStore(mutableMapOf())
+    store.attach(mapOf(SAMPLES to RcNamedVariable.FLOAT_ARRAY_TYPE))
+
+    assertFalse(store.set(SAMPLES, RcNamedValue.FloatArrayValue(listOf(1f, Float.NaN))))
+    assertTrue(store.set(SAMPLES, RcNamedValue.FloatArrayValue(listOf(1f, 2f))))
+  }
+
   private companion object {
     const val COUNT = "count"
     val USER_COUNT = RcHostNames.userName(COUNT)
     const val TITLE = "title"
     const val SYSTEM_SCALE = "SYSTEM:scale"
     const val UNDECLARED = "missing"
+    const val SAMPLES = "samples"
 
     val DECLARED_TYPES =
       mapOf(
