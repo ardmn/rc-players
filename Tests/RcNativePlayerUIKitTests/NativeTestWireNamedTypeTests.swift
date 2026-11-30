@@ -17,4 +17,31 @@ import Testing
     #expect(Copy.long == Core.long)
     #expect(Copy.floatArray == Core.floatArray)
   }
+
+  @Test func everyPaintKeyAndStyleIsTheCoresValue() {
+    typealias Key = NativeTestWire.PaintKey
+    #expect(Key.textSize == NativeSwiftPaintCommand.textSize)
+    #expect(Key.color == NativeSwiftPaintCommand.color)
+    #expect(Key.strokeWidth == NativeSwiftPaintCommand.strokeWidth)
+    #expect(Key.style == NativeSwiftPaintCommand.style)
+    #expect(NativeTestWire.PaintStyle.fill == NativeSwiftPaintStyle.fill)
+    #expect(NativeTestWire.PaintStyle.stroke == NativeSwiftPaintStyle.stroke)
+  }
+
+  @Test func everyComponentValueTypeIsTheCoresValue() {
+    typealias Copy = NativeTestWire.ComponentValueType
+    #expect(Copy.width == NativeSwiftComponentValueType.width)
+    #expect(Copy.height == NativeSwiftComponentValueType.height)
+  }
+
+  /// A variable word the test documents write is one the core reads back as that variable: a
+  /// player id, the first document id, and an id wider than 16 bits.
+  @Test func aVariableWordIsTheCoresReference() {
+    let idPastSixteenBits = Int(UInt16.max) + 1
+    for floatID in [1, NativeSwiftSystemVariables.firstDocumentID, idPastSixteenBits] {
+      let referenceWord = UInt32(
+        truncatingIfNeeded: NativeTestDocuments.FloatWord.variable(floatID).bits)
+      #expect(NativeSwiftFloatExpression.referenceID(referenceWord) == floatID)
+    }
+  }
 }

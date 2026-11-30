@@ -33,12 +33,12 @@ struct ParsedMatrixVectorMath {
 }
 
 enum NativeSwiftIntegerExpression {
-  /// Returns true when any variable-marked token references one of `ids`.
-  static func references(anyOf ids: Set<Int>, mask: Int, tokens: [Int]) -> Bool {
+  /// Returns true when any variable-marked token references an id `isTarget` accepts.
+  static func references(where isTarget: (Int) -> Bool, mask: Int, tokens: [Int]) -> Bool {
     let maskBits = UInt32(bitPattern: Int32(mask))
     for (index, token) in tokens.enumerated() {
       let marked = maskBits & (UInt32(1) << UInt32(index & 31)) != 0
-      if marked, token < NativeSwiftIntegerOperator.offset, ids.contains(token) {
+      if marked, token < NativeSwiftIntegerOperator.offset, isTarget(token) {
         return true
       }
     }
@@ -152,9 +152,19 @@ enum NativeSwiftFloatExpression {
   private static let referenceMask: UInt32 = 0x003f_ffff
   private static let operatorOffset = 0x0031_0000
 
-  static func resolve(_ word: UInt32, values: [Int: Float]) -> Float {
+  /// The value `word` holds: the literal itself, or the value of the id it references.
+  ///
+  /// - Parameter unwrittenDocumentVariable: What a document variable (an id from
+  ///   `NativeSwiftSystemVariables.firstDocumentID` on) that `values` lacks reads as. An unloaded
+  ///   player id always reads as 0.
+  static func resolve(_ word: UInt32, values: [Int: Float], unwrittenDocumentVariable: Float = 0)
+    -> Float
+  {
     guard isEncoded(word) else { return Float(bitPattern: word) }
-    return values[Int(word & referenceMask)] ?? 0
+    let referencedID = Int(word & referenceMask)
+    let unwrittenValue: Float =
+      referencedID >= NativeSwiftSystemVariables.firstDocumentID ? unwrittenDocumentVariable : 0
+    return values[referencedID] ?? unwrittenValue
   }
 
   /// A reference to float `id`: the id in a quiet NaN's payload. AndroidX's `Utils.asNan` writes a

@@ -156,6 +156,8 @@ struct ParsedDocument {
   /// The components `componentValues` bind, and the scrolls whose published extents the document
   /// reads, as `NativeSwiftDocumentSnapshot.boundComponents`.
   let boundComponentIDs: Set<Int>
+  /// The components `componentValues` bind, as `NativeSwiftDocumentSnapshot.sizeBoundComponents`.
+  let sizeBoundComponentIDs: Set<Int>
   /// The scrolls in `boundComponentIDs`, as `NativeSwiftDocumentSnapshot.measuredScrolls`.
   let measuredScrollIDs: Set<Int>
   /// The scrolls whose layout loads a maximum or content length, in document order, so a later
@@ -292,13 +294,13 @@ enum ParsedAction {
 }
 
 extension ParsedAction {
-  /// Whether running this action reads one of `variableIDs`. An expression action's expression is
-  /// scanned with the document's other expressions.
-  func reads(anyOf variableIDs: Set<Int>) -> Bool {
+  /// Whether running this action reads a variable `isTarget` accepts. An expression action's
+  /// expression is scanned with the document's other expressions.
+  func reads(where isTarget: (Int) -> Bool) -> Bool {
     switch self {
     case .floatValue(_, let newValueWord):
-      NativeSwiftFloatExpression.referenceID(newValueWord).map(variableIDs.contains) ?? false
-    case .named(let action): variableIDs.contains(action.valueID)
+      NativeSwiftFloatExpression.referenceID(newValueWord).map(isTarget) ?? false
+    case .named(let action): isTarget(action.valueID)
     case .integerExpression, .floatExpression, .integerValue, .textValue, .hostAction,
       .hostMetadataAction, .haptic, .playSound:
       false
@@ -489,7 +491,7 @@ struct ParsedDrawCommand {
     usesComponentGeometry =
       reads(words) || reads(path?.words ?? []) || reads(image?.destination ?? [])
       || reads(paint.gradient?.coordinateWords ?? [])
-      || (path?.sourceReferences(anyOf: componentValueIDs) ?? false)
+      || (path?.sourceReferences(where: componentValueIDs.contains) ?? false)
   }
 
   func resolve(
@@ -498,21 +500,31 @@ struct ParsedDrawCommand {
   ) throws
     -> NativeSwiftDrawCommandSnapshot
   {
+    // An unwritten document variable is NaN on the circle, as Kotlin's `RcPlayerState.resolve`
+    // leaves it, so the circle draws nothing rather than round the origin.
+    let unwrittenDocumentVariable: Float = kind == NativeSwiftDrawKind.textOnCircle ? .nan : 0
     let resolvedValues =
       staticValues
       ?? words.enumerated().map { index, word in
         nanSentinelIndices.contains(index)
-          ? .nan : NativeSwiftFloatExpression.resolve(word, values: values)
+          ? .nan
+          : NativeSwiftFloatExpression.resolve(
+            word, values: values, unwrittenDocumentVariable: unwrittenDocumentVariable)
       }
     let resolvedPath = try path?.resolve(values: values, integers: integers) ?? []
-    // MATRIX_FROM_PATH draws as the matrix measured off its path, not as the path itself.
+    let commandValues: [Float] =
+      switch kind {
+      // MATRIX_FROM_PATH draws as the matrix measured off its path, not as the path itself.
+      case NativeSwiftDrawKind.matrixFromPath:
+        NativeSwiftPathMeasure(resolvedPath).matrix(
+          fraction: resolvedValues.first ?? 0, flags: matrixFlags)
+      case NativeSwiftDrawKind.textOnCircle: NativeSwiftTextOnCircle.drawableValues(resolvedValues)
+      default: resolvedValues
+      }
     let isPathMatrix = kind == NativeSwiftDrawKind.matrixFromPath
     return NativeSwiftDrawCommandSnapshot(
       kind: kind,
-      values: isPathMatrix
-        ? NativeSwiftPathMeasure(resolvedPath).matrix(
-          fraction: resolvedValues.first ?? 0, flags: matrixFlags)
-        : resolvedValues,
+      values: commandValues,
       colorARGB: try resolvePaintColor(colors: colors),
       alpha: alphaWord.map { NativeSwiftFloatExpression.resolve($0, values: values) }
         ?? min(max(NativeSwiftFloatExpression.resolve(paint.alpha, values: values), 0), 1),
@@ -548,8 +560,11 @@ struct ParsedDrawCommand {
             NativeSwiftFloatExpression.resolve($0, values: values)
           },
           tileMode: gradient.tileMode)
-      }, text: textID.flatMap { id in
-        guard let text = texts[id], let start = textStart, let end = textEnd else { return texts[id] }
+      },
+      text: textID.flatMap { id in
+        guard let text = texts[id], let start = textStart, let end = textEnd else {
+          return texts[id]
+        }
         // DrawTextRun offsets are UTF-16 code units, as in Android's String. As in the AndroidX
         // player, an end of -1 or past the text runs to its end; every other bound is clamped so
         // a malformed run selects an empty or shorter slice instead of trapping.
@@ -642,7 +657,7 @@ struct ParsedInsetWords {
 // `ParsedNode` itself is declared in NativeSwiftDocumentDecoder.swift, beside the only code that
 // may build it; see the ownership note there. What reads a node lives here.
 extension ParsedNode {
-  /// Whether any word in this subtree reads one of the variables `variableIDs` names.
+  /// Whether any word in this subtree reads a variable `isTarget` accepts.
   ///
   /// A player that publishes a value the document reads has to refresh it: a frame that resolves a
   /// calendar field once and then idles shows a frozen clock. This is the scan that decides it, and
@@ -651,11 +666,11 @@ extension ParsedNode {
   /// `countingScrollExtents` it skips a scroll's maximum and content length, which layout writes;
   /// `includingReadsWhenRun` adds what the node's actions read when a tap runs them.
   func references(
-    anyOf variableIDs: Set<Int>, includingReadsWhenRun: Bool = false,
+    where isTarget: (Int) -> Bool, includingReadsWhenRun: Bool = false,
     countingScrollExtents: Bool = true
   ) -> Bool {
     func matches(_ word: UInt32) -> Bool {
-      NativeSwiftFloatExpression.referenceID(word).map(variableIDs.contains) ?? false
+      NativeSwiftFloatExpression.referenceID(word).map(isTarget) ?? false
     }
     if matches(widthWord) || matches(heightWord) || matches(spacingWord)
       || matches(borderWidthWord)
@@ -676,11 +691,11 @@ extension ParsedNode {
     if let offsetXWord, matches(offsetXWord) { return true }
     if let offsetYWord, matches(offsetYWord) { return true }
     if let zIndexWord, matches(zIndexWord) { return true }
-    if let visibilityID, variableIDs.contains(visibilityID) { return true }
-    if let stateIndexID, variableIDs.contains(stateIndexID) { return true }
+    if let visibilityID, isTarget(visibilityID) { return true }
+    if let stateIndexID, isTarget(stateIndexID) { return true }
     if let scrollPositionWord, matches(scrollPositionWord) { return true }
     if countingScrollExtents, let scrollMaximumWord, matches(scrollMaximumWord) { return true }
-    if countingScrollExtents, let scrollNotchMaxID, variableIDs.contains(scrollNotchMaxID) {
+    if countingScrollExtents, let scrollNotchMaxID, isTarget(scrollNotchMaxID) {
       return true
     }
     if matches(marqueeRepeatDelayWord) || matches(marqueeInitialDelayWord)
@@ -690,7 +705,7 @@ extension ParsedNode {
     }
     if let marqueeVelocityWord, matches(marqueeVelocityWord) { return true }
     if includingReadsWhenRun,
-      actions.values.joined().contains(where: { $0.reads(anyOf: variableIDs) })
+      actions.values.joined().contains(where: { $0.reads(where: isTarget) })
     {
       return true
     }
@@ -709,7 +724,7 @@ extension ParsedNode {
         case NativeSwiftCustomPropertyType.floatProperty, NativeSwiftCustomPropertyType.floatReturn:
           return matches(UInt32(bitPattern: Int32(truncatingIfNeeded: property.valueBits)))
         case NativeSwiftCustomPropertyType.intIDProperty, NativeSwiftCustomPropertyType.intReturn:
-          return variableIDs.contains(property.valueBits)
+          return isTarget(property.valueBits)
         default:
           return false
         }
@@ -720,12 +735,12 @@ extension ParsedNode {
     // A layout computation reads its values each time the component is laid out, so one that
     // reads the clock moves the layout with it.
     let computeReads = layoutComputes.contains { compute in
-      compute.steps.contains { $0.referencedIDs.contains(where: variableIDs.contains) }
+      compute.steps.contains { $0.referencedIDs.contains(where: isTarget) }
     }
     if computeReads { return true }
     for command in commands {
       if command.words.contains(where: matches) { return true }
-      if let path = command.path, path.references(anyOf: variableIDs) { return true }
+      if let path = command.path, path.references(where: isTarget) { return true }
       if let gradient = command.paint.gradient {
         if gradient.coordinateWords.contains(where: matches) { return true }
         if gradient.stopWords.contains(where: matches) { return true }
@@ -743,7 +758,7 @@ extension ParsedNode {
     }
     return children.contains {
       $0.references(
-        anyOf: variableIDs, includingReadsWhenRun: includingReadsWhenRun,
+        where: isTarget, includingReadsWhenRun: includingReadsWhenRun,
         countingScrollExtents: countingScrollExtents)
     }
   }

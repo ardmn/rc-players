@@ -57,6 +57,48 @@ public enum NativeTestDocuments {
     return wire.data
   }
 
+  /// The scrolled row's component id in ``scrolledRow(maximumName:)``.
+  public static let scrolledRowID = 30
+  /// The row's content component: any id distinct from the document's others.
+  public static let scrolledRowContentID = 31
+  /// The variable ``scrolledRow(maximumName:)``'s scroll loads its maximum offset into.
+  public static let scrollMaximumID = 571
+
+  /// A 200×100 document holding one horizontally scrolled row whose maximum offset is the float
+  /// named `maximumName`; a tap on the row copies it, so the host measures the scroll, and then,
+  /// given `tapWritesMaximum`, writes that value into it.
+  public static func scrolledRow(maximumName: String, tapWritesMaximum: Float? = nil) -> Data {
+    typealias Op = NativeSwiftWireOpcode
+    let positionID = scrollMaximumID - 1
+    let contentLengthID = scrollMaximumID + 1
+    let tapCopyID = scrollMaximumID + 2
+    let wire = NativeTestWire()
+    wire.header(width: 200, height: 100)
+    for variableID in [positionID, scrollMaximumID, contentLengthID, tapCopyID] {
+      wire.u8(Op.dataFloat).int(variableID).float(0)
+    }
+    wire.named(scrollMaximumID, NativeTestWire.NamedType.float, maximumName)
+    wire.u8(Op.layoutRoot).int(1)
+    wire.u8(Op.layoutRow).int(scrolledRowID).int(0)
+      .int(NativeSwiftPositioning.start).int(NativeSwiftPositioning.top).float(0)
+    wire.u8(Op.modifierScroll).int(NativeSwiftScrollDirection.horizontal.rawValue)
+      .int(NativeTestWire.reference(positionID)).int(NativeTestWire.reference(scrollMaximumID))
+      .int(NativeTestWire.reference(contentLengthID))
+    wire.u8(Op.containerEnd)
+    wire.u8(Op.modifierClick)
+    wire.u8(Op.valueFloatChangeAction).int(tapCopyID)
+      .int(NativeTestWire.reference(scrollMaximumID))
+    if let tapWritesMaximum {
+      wire.u8(Op.valueFloatChangeAction).int(scrollMaximumID).float(tapWritesMaximum)
+    }
+    wire.u8(Op.containerEnd)
+    wire.u8(Op.layoutContent).int(scrolledRowContentID)
+    wire.box(id: boxID, size: 50)
+    // Closes the content, the row and the root.
+    for _ in 0..<3 { wire.u8(Op.containerEnd) }
+    return wire.data
+  }
+
   /// The id of the text in ``label()``.
   public static let labelID = 20
 
@@ -168,10 +210,195 @@ public enum NativeTestDocuments {
     wire.u8(Op.containerEnd)
     return wire.data
   }
+
+  /// The side of the `textOnCircle` documents.
+  public static let textOnCircleSize = 240
+  /// The centre of that document's circle, on both axes.
+  public static let textOnCircleCenter: Float = 120
+  /// The radius its glyphs sit on: the operation's radius plus its warp offset.
+  public static let textOnCircleRadius: Float = 90
+  /// Its warp offset: non-zero, so a renderer that ignored it would draw on the wrong ring.
+  public static let textOnCircleWarp: Float = 10
+  /// The angle its string is pinned at, in degrees: the top of the circle.
+  public static let textOnCircleStartAngle: Float = -90
+  /// The `textOnCircle` canvas's component id, which `canvasSizeIDs` bindings name.
+  public static let textOnCircleCanvasID = 3
+  /// The canvas's animation id, as the Kotlin test's `RcCanvasLayout(3, 30)` writes it.
+  public static let textOnCircleCanvasAnimationID = 30
+  /// Its string, its text id and its size.
+  public static let textOnCircleText = "REMOTE COMPOSE"
+  public static let textOnCircleTextID = 7
+  public static let textOnCircleTextSize: Float = 18
+  /// The dial scenes' paints, as `RcTextOnCircleRenderTest.dial` writes them: the grey ring's
+  /// stroke width and colour, and the blue of the label on it.
+  static let dialStrokeWidth: Float = 2
+  static let dialRingColor = Int(Int32(bitPattern: 0xff9a_a0a6))
+  static let dialLabelColor = Int(Int32(bitPattern: 0xff1a_73e8))
+
+  /// A float word: a literal, a reference to a float id in the form the Kotlin codec writes, or
+  /// any other word.
+  public enum FloatWord {
+    case literal(Float)
+    case variable(Int)
+    /// Any other word, as written.
+    case raw(UInt32)
+
+    public var bits: Int {
+      switch self {
+      case .literal(let literalValue): Int(Int32(bitPattern: literalValue.bitPattern))
+      case .raw(let rawWord): Int(Int32(bitPattern: rawWord))
+      case .variable(let floatID):
+        Int(Int32(bitPattern: NativeTestWire.floatReferencePrefix | UInt32(floatID)))
+      }
+    }
+  }
+
+  /// What a `textOnCircle` document draws.
+  public enum TextOnCircleScene {
+    /// `RcTextOnCircleRenderTest.document(...)`: the string alone, opaque black.
+    case label
+    /// `RcTextOnCircleRenderTest.dial(withCurvedText = false)`: a grey stroked circle and no text.
+    case dial
+    /// `dial(withCurvedText = true)`: the dial with the string in blue on it.
+    case labelledDial
+  }
+
+  /// The documents of the Kotlin player's `RcTextOnCircleRenderTest`, byte for byte.
+  ///
+  /// A ``textOnCircleSize`` canvas drawing `scene`: `text` at `textSize` pt, `drawCount` times in
+  /// `labelColor`.
+  ///
+  /// - Parameters:
+  ///   - centerY: The centre's y; `center` when nil.
+  ///   - labelStrokeWidth: Outlines `.label` with a stroke paint this wide; filled when nil.
+  ///   - definitions: Float constants written before the canvas.
+  ///   - names: Host-writable names of float variables.
+  ///   - canvasSizeIDs: Ids bound to the canvas's width and height, which `expressions` read, as
+  ///     AndroidX writes them.
+  public static func textOnCircle(
+    _ scene: TextOnCircleScene = .label,
+    text: String = textOnCircleText,
+    textSize: Float = textOnCircleTextSize,
+    drawCount: Int = 1,
+    alignment: Int = NativeSwiftTextOnCircleAlignment.center,
+    placement: Int = NativeSwiftTextOnCirclePlacement.outside,
+    radius: FloatWord = .literal(textOnCircleRadius - textOnCircleWarp),
+    warp: FloatWord = .literal(textOnCircleWarp),
+    center: FloatWord = .literal(textOnCircleCenter),
+    centerY: FloatWord? = nil,
+    startAngle: FloatWord = .literal(textOnCircleStartAngle),
+    labelColor: Int = opaqueBlack,
+    labelStrokeWidth: Float? = nil,
+    definitions: [(id: Int, value: Float)] = [],
+    names: [(id: Int, name: String)] = [],
+    canvasSizeIDs: (width: Int, height: Int)? = nil,
+    expressions: [(id: Int, words: [FloatWord])] = []
+  ) -> Data {
+    typealias Op = NativeSwiftWireOpcode
+    typealias Key = NativeTestWire.PaintKey
+    let wire = NativeTestWire()
+    wire.header(width: textOnCircleSize, height: textOnCircleSize)
+    for definition in definitions {
+      wire.u8(Op.dataFloat).int(definition.id).float(definition.value)
+    }
+    for (floatID, name) in names { wire.named(floatID, NativeTestWire.NamedType.float, name) }
+    wire.u8(Op.dataText).int(textOnCircleTextID).utf8(text)
+    wire.u8(Op.layoutRoot).int(1)
+    wire.u8(Op.layoutContent).int(2)
+    wire.u8(Op.layoutCanvas).int(textOnCircleCanvasID).int(textOnCircleCanvasAnimationID)
+    for opcode in [Op.modifierWidth, Op.modifierHeight] {
+      wire.u8(opcode).int(NativeSwiftDimensionType.exact).float(Float(textOnCircleSize))
+    }
+    wire.u8(Op.canvasOperations)
+    if let canvasSizeIDs {
+      wire.u8(Op.componentValue).int(NativeTestWire.ComponentValueType.width)
+        .int(textOnCircleCanvasID).int(canvasSizeIDs.width)
+      wire.u8(Op.componentValue).int(NativeTestWire.ComponentValueType.height)
+        .int(textOnCircleCanvasID).int(canvasSizeIDs.height)
+    }
+    for expression in expressions {
+      wire.u8(Op.animatedFloat).int(expression.id).int(expression.words.count)
+      for expressionWord in expression.words { wire.int(expressionWord.bits) }
+    }
+    func paint(_ paintWords: [Int]) {
+      wire.u8(Op.paintValues).int(paintWords.count)
+      for paintWord in paintWords { wire.int(paintWord) }
+    }
+    func drawTextOnCircle() {
+      wire.u8(Op.drawTextOnCircle).int(textOnCircleTextID)
+      for geometryWord in [center, centerY ?? center, radius, startAngle, warp] {
+        wire.int(geometryWord.bits)
+      }
+      wire.u8(alignment).u8(placement)
+    }
+    let textSizeWord = FloatWord.literal(textSize).bits
+    switch scene {
+    case .label:
+      let strokeWords =
+        labelStrokeWidth.map {
+          [
+            NativeTestWire.styleWord(NativeTestWire.PaintStyle.stroke), Key.strokeWidth,
+            FloatWord.literal($0).bits,
+          ]
+        } ?? []
+      paint([Key.textSize, textSizeWord, Key.color, labelColor] + strokeWords)
+      for _ in 0..<drawCount { drawTextOnCircle() }
+    case .dial, .labelledDial:
+      paint([
+        NativeTestWire.styleWord(NativeTestWire.PaintStyle.stroke), Key.strokeWidth,
+        FloatWord.literal(dialStrokeWidth).bits, Key.color, dialRingColor,
+      ])
+      wire.u8(Op.drawCircle)
+      for ringGeometry in [textOnCircleCenter, textOnCircleCenter, textOnCircleRadius] {
+        wire.float(ringGeometry)
+      }
+      if scene == .labelledDial {
+        paint([
+          NativeTestWire.styleWord(NativeTestWire.PaintStyle.fill), Key.textSize, textSizeWord,
+          Key.color, dialLabelColor,
+        ])
+        drawTextOnCircle()
+      }
+    }
+    // Four opens above (root, content, the canvas layout and its operation block), so four ends.
+    for _ in 0..<4 { wire.u8(Op.containerEnd) }
+    return wire.data
+  }
 }
 
 /// Writes `.rc` wire operations, big-endian, for the test documents.
 public final class NativeTestWire {
+  /// `PAINT_DATA` command keys the test documents write: values of the core's internal
+  /// `NativeSwiftPaintCommand`. `NativeTestWireNamedTypeTests` keeps the copy equal to the core.
+  public enum PaintKey {
+    public static let textSize = 1
+    public static let color = 4
+    public static let strokeWidth = 5
+    public static let style = 8
+  }
+
+  /// Paint styles: values of the core's internal `NativeSwiftPaintStyle`.
+  public enum PaintStyle {
+    public static let fill = 0
+    public static let stroke = 1
+  }
+
+  /// `ComponentValue` types: values of the core's internal `NativeSwiftComponentValueType`.
+  public enum ComponentValueType {
+    public static let width = 0
+    public static let height = 1
+  }
+
+  /// The bits below a paint command word's value: the key fills the low half of the 32-bit word.
+  public static let paintKeyBits = 16
+
+  /// A style command word: the key in the low half, the style in the high half.
+  public static func styleWord(_ style: Int) -> Int { PaintKey.style | (style << paintKeyBits) }
+
+  /// The high bits of a NaN-boxed reference to a float variable, as the Kotlin codec writes it;
+  /// the id goes in the low bits.
+  public static let floatReferencePrefix: UInt32 = 0x7fc0_0000
+
   /// A named variable's wire type: every value of the core's `NativeSwiftNamedVariableType`,
   /// which is internal. `NativeTestWireNamedTypeTests` keeps the two equal.
   public enum NamedType {
@@ -211,6 +438,12 @@ public final class NativeTestWire {
     int(bytes.count)
     data.append(contentsOf: bytes)
     return self
+  }
+
+  /// A float word that reads variable `id`: a NaN whose payload is the id, as
+  /// `NativeSwiftFloatExpression` encodes a reference.
+  public static func reference(_ id: Int) -> Int {
+    Int(Int32(bitPattern: 0xff80_0000 | UInt32(id)))
   }
 
   /// The version-1 header for a `width`×`height` document.

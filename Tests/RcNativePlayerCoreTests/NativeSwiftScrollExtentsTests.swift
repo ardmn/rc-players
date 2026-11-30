@@ -10,16 +10,64 @@ import Testing
   /// maximum, which reads it only when tapped; the host must still measure that scroll.
   @Test func aScrollWhoseMaximumAnActionReadsIsMeasured() throws {
     let tapReadsMaximum = try NativeSwiftDocumentSession.open(
-      data: Self.scrolledRowDocument(tapCopies: Self.scrollMaxID)
+      data: Self.scrolledRowDocument(tapCopies: [Self.onlyRow.maxID])
     ).snapshot()
     let nothingReads = try NativeSwiftDocumentSession.open(
-      data: Self.scrolledRowDocument(tapCopies: nil)
+      data: Self.scrolledRowDocument(tapCopies: [])
     ).snapshot()
 
-    #expect(tapReadsMaximum.boundComponents == [Self.rowComponentID])
-    #expect(tapReadsMaximum.measuredScrolls == [Self.rowComponentID])
+    #expect(tapReadsMaximum.boundComponents == [Self.onlyRow.componentID])
+    #expect(tapReadsMaximum.measuredScrolls == [Self.onlyRow.componentID])
+    #expect(tapReadsMaximum.sizeBoundComponents.isEmpty)
     #expect(nothingReads.boundComponents.isEmpty)
     #expect(nothingReads.measuredScrolls.isEmpty)
+  }
+
+  /// Each scroll is measured on its own: of three scrolled rows, only the two whose extents a tap
+  /// reads are measured, whichever extent it reads.
+  @Test func onlyTheScrollsWhoseExtentsAreReadAreMeasured() throws {
+    let rowCount = 3
+    let firstRow = ScrolledRow(index: 0)
+    let lastRow = ScrolledRow(index: rowCount - 1)
+
+    let tapReadsFirstAndLast = try NativeSwiftDocumentSession.open(
+      data: Self.scrolledRowDocument(
+        rowCount: rowCount, tapCopies: [firstRow.notchMaxID, lastRow.maxID])
+    ).snapshot()
+
+    #expect(tapReadsFirstAndLast.measuredScrolls == [firstRow.componentID, lastRow.componentID])
+  }
+
+  /// When every extent of every scroll is read, every scroll is measured.
+  @Test func everyScrollIsMeasuredWhenEveryExtentIsRead() throws {
+    let rows = [ScrolledRow(index: 0), ScrolledRow(index: 1)]
+
+    let tapReadsEveryExtent = try NativeSwiftDocumentSession.open(
+      data: Self.scrolledRowDocument(
+        rowCount: rows.count, tapCopies: rows.flatMap { [$0.maxID, $0.notchMaxID] })
+    ).snapshot()
+
+    #expect(tapReadsEveryExtent.measuredScrolls == Set(rows.map(\.componentID)))
+  }
+
+  /// An impulse whose start reads a scroll's content length reads that extent, so the host
+  /// measures the scroll.
+  @Test func aScrollWhoseContentLengthAnImpulseReadsIsMeasured() throws {
+    let impulseReadsContentLength = try NativeSwiftDocumentSession.open(
+      data: Self.scrolledRowDocument(tapCopies: [], impulseStartsAt: Self.onlyRow.notchMaxID)
+    ).snapshot()
+
+    #expect(impulseReadsContentLength.measuredScrolls == [Self.onlyRow.componentID])
+  }
+
+  /// A particle whose initial value reads a scroll's content length reads that extent, so the
+  /// host measures the scroll.
+  @Test func aScrollWhoseContentLengthAParticleReadsIsMeasured() throws {
+    let particleReadsContentLength = try NativeSwiftDocumentSession.open(
+      data: Self.scrolledRowDocument(tapCopies: [], particleStartsAt: Self.onlyRow.notchMaxID)
+    ).snapshot()
+
+    #expect(particleReadsContentLength.measuredScrolls == [Self.onlyRow.componentID])
   }
 
   /// A document that binds a component's size but reads no scroll extent measures no scroll, so
@@ -31,13 +79,14 @@ import Testing
 
     #expect(!bindsCanvasSize.boundComponents.isEmpty)
     #expect(bindsCanvasSize.measuredScrolls.isEmpty)
+    #expect(bindsCanvasSize.sizeBoundComponents == bindsCanvasSize.boundComponents)
   }
 
   /// A tap reads the clock only when it runs, so the clock it copies asks for no frames, as before
   /// taps were scanned for extent reads.
   @Test func aClockOnlyATapReadsAsksForNoFrames() throws {
     let tapReadsTheClock = try NativeSwiftDocumentSession.open(
-      data: Self.scrolledRowDocument(tapCopies: NativeSwiftSystemVariables.continuousSeconds)
+      data: Self.scrolledRowDocument(tapCopies: [NativeSwiftSystemVariables.continuousSeconds])
     ).snapshot()
 
     #expect(!tapReadsTheClock.needsContinuousFrames)
@@ -63,7 +112,7 @@ import Testing
     let session = try Self.sessionReadingDoubledMaximum()
     _ = try session.snapshot(timeSeconds: Self.firstInstant)
 
-    #expect(session.publishScrollLayout([Self.rowComponentID: Self.overflowingLayout]))
+    #expect(session.publishScrollLayout([Self.onlyRow.componentID: Self.overflowingLayout]))
 
     let readAtTheSameInstant = try Self.doubledMaximum(in: session, at: Self.firstInstant)
     #expect(readAtTheSameInstant == Self.loadedDoubledMaximum)
@@ -74,7 +123,8 @@ import Testing
   @Test func aLoadedMaximumOutlivesASnapshotWithoutMeasurements() throws {
     let session = try Self.sessionReadingDoubledMaximum()
     _ = try session.snapshot(
-      timeSeconds: Self.firstInstant, measuredComponents: [Self.rowComponentID: Self.measuredRow])
+      timeSeconds: Self.firstInstant,
+      measuredComponents: [Self.onlyRow.componentID: Self.measuredRow])
 
     _ = try session.snapshot(timeSeconds: Self.laterInstant)
 
@@ -86,7 +136,7 @@ import Testing
   /// and clearing it lets the next load apply.
   @Test func aHostWriteToTheMaximumHoldsOverLayoutsUntilCleared() throws {
     let session = try Self.sessionReadingDoubledMaximum()
-    let layout = [Self.rowComponentID: Self.overflowingLayout]
+    let layout = [Self.onlyRow.componentID: Self.overflowingLayout]
     #expect(session.setFloat(Self.hostMaximum, for: Self.scrollMaxName))
 
     session.publishScrollLayout(layout)
@@ -102,13 +152,9 @@ import Testing
   // Component ids are negative, as AndroidX assigns ones the author did not name; any distinct
   // values do.
   private static let rootComponentID = -2
-  private static let rowComponentID = -3
-  private static let contentComponentID = -4
-  private static let boxComponentID = -5
-  /// The variables the row's scroll keeps its position, maximum and content length in.
-  private static let scrollPositionID = 40
-  private static let scrollMaxID = 41
-  private static let scrollNotchMaxID = 42
+  /// The particle system and its one variable in a document a particle reads.
+  private static let particleSystemID = 70
+  private static let particleVariableID = 71
   /// The variable the tap copies into.
   private static let tapCopyID = 60
   /// The name a host writes the row's maximum by.
@@ -134,16 +180,18 @@ import Testing
   /// Any non-empty declared size: nothing here is laid out.
   private static let documentWidth = 200
   private static let documentHeight = 100
+  /// The row the single-row documents scroll.
+  private static let onlyRow = ScrolledRow(index: 0)
 
   /// A session over the scrolled row whose maximum, named `scrollMaxName`, an expression doubles
   /// into a list a conformance probe reads.
   private static func sessionReadingDoubledMaximum() throws -> NativeSwiftDocumentSession {
     try NativeSwiftDocumentSession.open(
-      data: scrolledRowDocument(tapCopies: nil) { document in
+      data: scrolledRowDocument(tapCopies: []) { document in
         document.namedVariable(
-          id: scrollMaxID, type: NativeSwiftNamedVariableType.float, name: scrollMaxName)
+          id: onlyRow.maxID, type: NativeSwiftNamedVariableType.float, name: scrollMaxName)
         document.floatExpression(
-          doubledMaximumID, [.variable(scrollMaxID), .literal(maximumMultiplier), .multiply])
+          doubledMaximumID, [.variable(onlyRow.maxID), .literal(maximumMultiplier), .multiply])
         document.floatList(doubledMaximumListID, [.variable(doubledMaximumID)])
       })
   }
@@ -157,36 +205,72 @@ import Testing
       .first
   }
 
-  /// A root holding one horizontally scrolled row whose scroll keeps its extents in variables,
-  /// and whose tap, given `tapCopies`, copies that variable into `tapCopyID`; `declarations` are
-  /// written after the variables, before the root.
+  /// The ids of the `index`th scrolled row: its row, content and box components, and the variables
+  /// its scroll keeps its position, maximum and content length in. No two rows share an id.
+  private struct ScrolledRow {
+    static let firstRowComponentID = -3
+    static let componentsPerRow = 3
+    static let firstPositionID = 100
+    static let variablesPerScroll = 3
+
+    let index: Int
+    var componentID: Int { Self.firstRowComponentID - Self.componentsPerRow * index }
+    var contentComponentID: Int { componentID - 1 }
+    var boxComponentID: Int { componentID - 2 }
+    var positionID: Int { Self.firstPositionID + Self.variablesPerScroll * index }
+    var maxID: Int { positionID + 1 }
+    var notchMaxID: Int { positionID + 2 }
+  }
+
+  /// `rowCount` scrolled rows keeping their extents in variables. The last row's tap copies each
+  /// of `tapCopies`; an impulse or a particle starts at the variable given for it; `declarations`
+  /// are written after the variables, before the root.
   private static func scrolledRowDocument(
-    tapCopies copiedID: Int?, declarations: (Writer) -> Void = { _ in }
+    rowCount: Int = 1, tapCopies copiedIDs: [Int], impulseStartsAt impulseStartID: Int? = nil,
+    particleStartsAt particleStartID: Int? = nil, declarations: (Writer) -> Void = { _ in }
   ) -> Data {
     typealias Op = NativeSwiftWireOpcode
+    let rows = (0..<rowCount).map { ScrolledRow(index: $0) }
     let output = Writer()
     output.header(width: documentWidth, height: documentHeight)
-    for variableID in [scrollPositionID, scrollMaxID, scrollNotchMaxID, tapCopyID] {
+    let rowVariableIDs = rows.flatMap { [$0.positionID, $0.maxID, $0.notchMaxID] }
+    for variableID in rowVariableIDs + [tapCopyID] {
       output.u8(Op.dataFloat).int(variableID).float(0)
     }
     declarations(output)
-    output.u8(Op.layoutRoot).int(rootComponentID)
-    output.u8(Op.layoutRow).int(rowComponentID).int(0)
-      .int(NativeSwiftPositioning.start).int(NativeSwiftPositioning.top).float(0)
-    output.u8(Op.modifierScroll).int(NativeSwiftScrollDirection.horizontal.rawValue)
-      .int(Writer.nanReference(scrollPositionID)).int(Writer.nanReference(scrollMaxID))
-      .int(Writer.nanReference(scrollNotchMaxID))
-    output.u8(Op.containerEnd)
-    if let copiedID {
-      output.u8(Op.modifierClick)
-      output.u8(Op.valueFloatChangeAction).int(tapCopyID).int(Writer.nanReference(copiedID))
+    if let impulseStartID {
+      // An impulse a second long, drawing nothing, that starts when the variable says.
+      output.u8(Op.impulseStart).float(1).int(Writer.nanReference(impulseStartID))
       output.u8(Op.containerEnd)
     }
-    output.u8(Op.layoutContent).int(contentComponentID)
-    output.u8(Op.layoutBox).int(boxComponentID).int(0)
-      .int(NativeSwiftPositioning.center).int(NativeSwiftPositioning.center)
-    // Closes the box, the content, the row and the root.
-    for _ in 0..<4 { output.u8(Op.containerEnd) }
+    if let particleStartID {
+      // One particle with one variable, initialised to what the variable says.
+      output.u8(Op.particleDefine).int(particleSystemID).int(1).int(1).int(particleVariableID)
+        .int(1).int(Writer.nanReference(particleStartID))
+    }
+    output.u8(Op.layoutRoot).int(rootComponentID)
+    for row in rows {
+      output.u8(Op.layoutRow).int(row.componentID).int(0)
+        .int(NativeSwiftPositioning.start).int(NativeSwiftPositioning.top).float(0)
+      output.u8(Op.modifierScroll).int(NativeSwiftScrollDirection.horizontal.rawValue)
+        .int(Writer.nanReference(row.positionID)).int(Writer.nanReference(row.maxID))
+        .int(Writer.nanReference(row.notchMaxID))
+      output.u8(Op.containerEnd)
+      if row.index == rowCount - 1, !copiedIDs.isEmpty {
+        output.u8(Op.modifierClick)
+        for copiedID in copiedIDs {
+          output.u8(Op.valueFloatChangeAction).int(tapCopyID).int(Writer.nanReference(copiedID))
+        }
+        output.u8(Op.containerEnd)
+      }
+      output.u8(Op.layoutContent).int(row.contentComponentID)
+      output.u8(Op.layoutBox).int(row.boxComponentID).int(0)
+        .int(NativeSwiftPositioning.center).int(NativeSwiftPositioning.center)
+      // Closes the box, the content and the row.
+      for _ in 0..<ScrolledRow.componentsPerRow { output.u8(Op.containerEnd) }
+    }
+    // Closes the root.
+    output.u8(Op.containerEnd)
     return output.data
   }
 }

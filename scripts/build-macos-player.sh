@@ -68,6 +68,7 @@ xcrun swiftc \
   "$repo_root/Sources/RcNativePlayerUIKit/NativeAccessibilityPolicy.swift" \
   "$repo_root/Sources/RcNativePlayerUIKit/NativeAppleEffects.swift" \
   "$repo_root/Sources/RcNativePlayerUIKit/NativeSharedTypes.swift" \
+  "$repo_root/Sources/RcNativePlayerUIKit/NativeTextOnCircle.swift" \
   "$repo_root/Sources/RcNativePlayerUIKit/NativeAppKitPlayer.swift" \
   -o "$app/Contents/MacOS/RemoteComposePlayer"
 

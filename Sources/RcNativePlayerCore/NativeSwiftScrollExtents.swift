@@ -57,12 +57,20 @@ enum NativeSwiftScrollExtents {
     return found
   }
 
-  /// The `scrolls` whose extents `isRead` finds a reader of. Measuring a scroll costs its host a
-  /// second resolve each frame, so only those are measured: one scan when none is read, else one
-  /// per scroll.
-  static func measured(_ scrolls: [ParsedNode], isRead: (Set<Int>) -> Bool) -> [ParsedNode] {
-    guard isRead(Set(scrolls.flatMap(variableIDs(of:)))) else { return [] }
-    return scrolls.filter { isRead(variableIDs(of: $0)) }
+  /// The `scrolls` whose extents something reads; measuring a scroll costs its host a second
+  /// resolve each frame. `scanReaders` walks the document once, asking its argument about every id
+  /// read until it answers true, which it does once each extent has a reader: O(document).
+  static func measured(
+    _ scrolls: [ParsedNode], scanReaders: (_ isTarget: (Int) -> Bool) -> Bool
+  ) -> [ParsedNode] {
+    let extentIDs = Set(scrolls.flatMap(variableIDs(of:)))
+    guard !extentIDs.isEmpty else { return [] }
+    var readExtentIDs: Set<Int> = []
+    _ = scanReaders { readID in
+      if extentIDs.contains(readID) { readExtentIDs.insert(readID) }
+      return readExtentIDs.count == extentIDs.count
+    }
+    return scrolls.filter { !variableIDs(of: $0).isDisjoint(with: readExtentIDs) }
   }
 
   /// The variables a layout's measurements change, skipping `overriddenIDs` (the ones a host or
