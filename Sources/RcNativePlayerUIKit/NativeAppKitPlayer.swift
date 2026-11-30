@@ -2292,7 +2292,7 @@ private final class NativeMacDocumentView: NSView, NativeMacDocumentFrames {
 
   /// Shows every running size animation at its end now: the clock that would finish it stopped
   /// (Reduce Motion, the app going inactive, leaving the window), while AndroidX's system clock
-  /// would have finished it (RemoteComposeView.java:1351).
+  /// would have finished it (RemoteComposeView.java:1351, RemoteComposePlayer.kt:232).
   private func landLayoutAnimations() {
     guard let layoutAnimations, layoutAnimations.needsNextFrame else { return }
 

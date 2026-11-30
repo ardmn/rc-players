@@ -1973,7 +1973,8 @@
 
     /// Shows every running size animation at its end from the next layout pass on: the clock that
     /// would finish it stopped (Reduce Motion, the background, leaving the window), while
-    /// AndroidX's system clock would have finished it (RemoteComposeView.java:1351).
+    /// AndroidX's system clock would have finished it (RemoteComposeView.java:1351,
+    /// RemoteComposePlayer.kt:232).
     private func landLayoutAnimations() {
       guard case .presenting(let presentation) = state else { return }
 
