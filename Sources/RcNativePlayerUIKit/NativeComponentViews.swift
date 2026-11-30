@@ -30,8 +30,14 @@
     let boundComponents: Set<Int>
     /// Whether a scroll in `boundComponents` is measured, so a layout pass arranges it first.
     let measuresScrolls: Bool
+    /// Whether the document binds a component's measured size, which a frame only estimates, so
+    /// every frame is refined; one that only reads scroll extents is refined when they change.
+    let bindsComponentSizes: Bool
     /// Set only when `boundComponents` is not empty. See `refined(measuredComponents:)`.
-    private(set) var refiner: NativeSwiftDocumentSession?
+    private(set) var sessionCopy: NativeFrameSessionCopy?
+    /// The scroll layout this document was resolved with: its frame's session's, or the one a
+    /// refinement loaded.
+    private(set) var heldScrollLayout: [Int: NativeSwiftScrollMeasurement] = [:]
     /// The frame time this document was resolved at.
     ///
     /// A refinement re-resolves the session against real geometry, and it must do so at the same
@@ -52,7 +58,15 @@
       try self.init(
         swiftSnapshot: frame.snapshot, timeSeconds: timeSeconds, wallClock: frame.wallClock,
         limits: limits, androidCompatibility: androidCompatibility)
-      refiner = frame.refiner
+      sessionCopy = frame.sessionCopy
+      heldScrollLayout = frame.heldScrollLayout
+    }
+
+    /// Whether refining against `measuredComponents` would change nothing: no size binding, and the
+    /// same scroll layout this was resolved with (never the empty one an unarranged pass measures).
+    func isResolved(from measuredComponents: [Int: NativeSwiftMeasuredSize]) -> Bool {
+      !bindsComponentSizes && !heldScrollLayout.isEmpty
+        && measuredComponents.compactMapValues(\.scroll) == heldScrollLayout
     }
 
     /// This document re-resolved against what the host actually laid its components out at.
@@ -61,15 +75,16 @@
     /// check the first one passed — a refinement is an improvement, never a reason to fail a
     /// document that already rendered.
     func refined(measuredComponents: [Int: NativeSwiftMeasuredSize]) -> NativeDocument? {
-      guard let refiner, !measuredComponents.isEmpty else { return nil }
+      guard let sessionCopy, !measuredComponents.isEmpty else { return nil }
       guard
-        let snapshot = try? refiner.snapshot(
+        let snapshot = try? sessionCopy.refinedSnapshot(
           timeSeconds: timeSeconds, wallClock: wallClock, measuredComponents: measuredComponents),
         var document = try? NativeDocument(
           swiftSnapshot: snapshot, timeSeconds: timeSeconds, wallClock: wallClock, limits: limits,
           androidCompatibility: androidCompatibility)
       else { return nil }
-      document.refiner = refiner
+      document.sessionCopy = sessionCopy
+      document.heldScrollLayout = measuredComponents.compactMapValues(\.scroll)
       return document
     }
 
@@ -98,7 +113,8 @@
             let name = String(family.dropFirst("google:".count)).trimmingCharacters(
               in: .whitespacesAndNewlines)
             if !name.isEmpty {
-              downloadableByID[text.familyID] = NativeDownloadableFont(id: text.familyID, family: name)
+              downloadableByID[text.familyID] = NativeDownloadableFont(
+                id: text.familyID, family: name)
             }
           }
         }
@@ -118,6 +134,7 @@
       executionBudget = budget
       boundComponents = swiftSnapshot.boundComponents
       measuresScrolls = !swiftSnapshot.measuredScrolls.isEmpty
+      bindsComponentSizes = !swiftSnapshot.sizeBoundComponents.isEmpty
       self.limits = limits
       density = CGFloat(swiftSnapshot.density)
       guard density.isFinite, density > 0 else {
@@ -165,7 +182,8 @@
         if let custom = node.custom, !availableCustomComponents.contains(custom.config) {
           issues.append(
             RemoteComposeNativePlayerDiagnostic(
-              severity: .unsupported, opcode: NativeSwiftWireOpcode.layoutCustom, operationName: "Custom",
+              severity: .unsupported, opcode: NativeSwiftWireOpcode.layoutCustom,
+              operationName: "Custom",
               componentID: node.componentID,
               reason: "Host custom component '\(custom.config)' is not registered"))
         }
@@ -414,6 +432,8 @@
     let filterQuality: Int?
     let usesComponentGeometry: Bool
     let offscreenTarget: NativeSwiftOffscreenTargetSnapshot?
+    /// The circle a `DrawTextOnCircle` draws on, resolved once per snapshot; nil for other kinds.
+    let textOnCircle: NativeSwiftTextOnCircle?
 
     /// A command with its coordinates, stroke and path held within the coordinate limit; one with
     /// a non-finite operand was already dropped by `NativeCanvasCommands.drawable`.
@@ -430,10 +450,16 @@
       strokeCap = snapshot.strokeCap
       strokeJoin = snapshot.strokeJoin
       blendMode = snapshot.blendMode
-      textSize = CGFloat(NativeSwiftTextSnapshot.paintDefaultSize)
+      // Only the circle draws its string here; canvas `DrawText` carries none.
+      textOnCircle = NativeSwiftTextOnCircle(drawing: snapshot)
+      textSize = CGFloat(
+        textOnCircle == nil
+          ? NativeSwiftTextSnapshot.paintDefaultSize
+          : NativeSwiftTextSnapshot.cappedTextSize(
+            snapshot.textSize, unset: NativeSwiftTextSnapshot.paintDefaultSize))
       textSizeIsDensityTyped = false
       textWeight = 400
-      text = nil
+      text = textOnCircle == nil ? nil : snapshot.text
       path = snapshot.path.map {
         NativePathElement(kind: $0.kind, values: $0.values.map(limits.drawCoordinate))
       }
@@ -496,6 +522,7 @@
       filterQuality = nil
       usesComponentGeometry = false
       offscreenTarget = nil
+      textOnCircle = nil
     }
 
     static func == (lhs: Self, rhs: Self) -> Bool {
@@ -515,7 +542,7 @@
         && Floats.same(lhs.shaderMatrix, rhs.shaderMatrix)
         && lhs.filterQuality == rhs.filterQuality
         && lhs.usesComponentGeometry == rhs.usesComponentGeometry
-        && lhs.offscreenTarget == rhs.offscreenTarget
+        && lhs.offscreenTarget == rhs.offscreenTarget && lhs.textOnCircle == rhs.textOnCircle
     }
 
     /// The shader's local matrix as a Core Graphics affine transform, or identity when the paint
@@ -597,6 +624,9 @@
     private let scrollLayoutHandOver: NativeScrollLayoutHandOver
     /// The measurements the current tree was refined from, so a settled layout stops re-resolving.
     private var appliedMeasurements: [Int: NativeSwiftMeasuredSize] = [:]
+    /// Whether the current tree shows `appliedMeasurements`: false when their refinement was
+    /// refused.
+    private var appliedMeasurementsAreShown = true
     private let customComponents: RemoteComposeNativeCustomComponentRegistry
     private let customComponentsRevision: UInt
     private let componentView: NativeComponentView
@@ -629,7 +659,7 @@
       onGesture: @escaping (Int, NativeSwiftGestureKind, NativeSwiftPointerSample?) -> Void,
       onClickArea: @escaping (Float, Float) -> Void,
       onCustomReturn: @escaping (Int, Int, NativeCustomReturnValue) -> Void,
-      onScrollLayout: @escaping ([Int: NativeSwiftScrollMeasurement]) -> Bool
+      onScrollLayout: @escaping (NativeScrollLayoutHandOff) -> Bool
     ) {
       self.document = document
       self.resources = resources
@@ -687,6 +717,7 @@
       self.document = document
       self.resources = resources
       appliedMeasurements = [:]
+      appliedMeasurementsAreShown = true
       if sessionChanged { scrollLayoutHandOver.forget() }
       publishAccessibilityElements()
       setNeedsLayout()
@@ -844,10 +875,10 @@
       }
     }
 
-    /// Offers the scroll layout again on the next pass: one the player queued may have been
-    /// dropped with the session's pending work.
+    /// Offers the scroll layout again on the next pass, asking for a frame: a layout or frame the
+    /// player had queued may have been dropped with the session's pending work.
     func offerScrollLayoutAgain() {
-      scrollLayoutHandOver.forget()
+      scrollLayoutHandOver.forget(askingForAFrame: true)
       setNeedsLayout()
     }
 
@@ -863,13 +894,20 @@
     /// that is the point — so this would otherwise oscillate; comparing against the sizes the
     /// current tree was built from is what terminates it.
     private func refineBoundGeometry() {
-      guard !document.boundComponents.isEmpty, document.refiner != nil else { return }
+      guard !document.boundComponents.isEmpty, document.sessionCopy != nil else { return }
       var measured: [Int: NativeSwiftMeasuredSize] = [:]
       componentView.collectMeasuredSizes(of: document.boundComponents, into: &measured)
       // Only a settled layout is handed over: an unrefined pass measures the estimate's extents,
       // and handing those over too would make the live session alternate between the two.
       guard measured != appliedMeasurements else {
-        scrollLayoutHandOver.offer(measured)
+        scrollLayoutHandOver.offer(measured, isShown: appliedMeasurementsAreShown)
+        return
+      }
+      // A frame laid out to the extents its session held is settled as it is: no refinement.
+      guard !document.isResolved(from: measured) else {
+        appliedMeasurements = measured
+        appliedMeasurementsAreShown = true
+        scrollLayoutHandOver.offer(measured, isShown: true)
         return
       }
       guard let refined = document.refined(measuredComponents: measured),
@@ -877,12 +915,15 @@
           with: refined.root, images: resources.images, fontNames: resources.fontNames)
       else {
         // Remember what was measured even when the refinement is refused, so a document whose
-        // refinement cannot be applied is not re-measured on every single layout pass.
+        // refinement cannot be applied is not re-measured on every single layout pass. The live
+        // session then sends a frame with the extents, since this one cannot show them.
         appliedMeasurements = measured
-        scrollLayoutHandOver.offer(measured)
+        appliedMeasurementsAreShown = false
+        scrollLayoutHandOver.offer(measured, isShown: false)
         return
       }
       appliedMeasurements = measured
+      appliedMeasurementsAreShown = true
       document = refined
       componentView.update(
         node: refined.root, images: resources.images, fontNames: resources.fontNames)
@@ -1055,7 +1096,8 @@
     private func installGestureRecognizers() {
       var doubleTapRecognizer: UITapGestureRecognizer?
       if node.gestureTypes.contains(.doubleTap) {
-        let recognizer = UITapGestureRecognizer(target: self, action: #selector(handleDoubleTap(_:)))
+        let recognizer = UITapGestureRecognizer(
+          target: self, action: #selector(handleDoubleTap(_:)))
         recognizer.numberOfTapsRequired = 2
         recognizer.delegate = self
         addGestureRecognizer(recognizer)
@@ -1321,7 +1363,8 @@
         rotationAngle: CGFloat(graphicsLayer.rotationZ) * .pi / 180
       ).scaledBy(x: CGFloat(graphicsLayer.scaleX), y: CGFloat(graphicsLayer.scaleY))
       let origin = Self.graphicsLayerTransformOrigin(of: graphicsLayer, in: bounds.size)
-      let dx = origin.x - anchor.x, dy = origin.y - anchor.y
+      let dx = origin.x - anchor.x
+      let dy = origin.y - anchor.y
       let originX = dx - (linear.a * dx + linear.c * dy)
       let originY = dy - (linear.b * dx + linear.d * dy)
       layer.transform = CATransform3DMakeAffineTransform(
@@ -2122,7 +2165,8 @@
       for command: NativeDrawCommand,
       font: UIFont,
       scale: CGFloat,
-      layoutDirection: UIUserInterfaceLayoutDirection
+      layoutDirection: UIUserInterfaceLayoutDirection,
+      keepingColorAlpha: Bool = false
     ) -> NSAttributedString {
       let paragraph = NSMutableParagraphStyle()
       paragraph.alignment = alignment(
@@ -2136,9 +2180,12 @@
       paragraph.lineBreakMode =
         command.textStyle.maxLines > 1
         ? .byWordWrapping : lineBreakMode(command.textStyle.overflow)
+      // The paint alpha replaces the colour's unless the context already carries it.
+      let color =
+        keepingColorAlpha ? command.color : command.color.withAlphaComponent(command.alpha)
       var attributes: [NSAttributedString.Key: Any] = [
         .font: font,
-        .foregroundColor: command.color.withAlphaComponent(command.alpha),
+        .foregroundColor: color,
         .paragraphStyle: paragraph,
         .kern: command.textStyle.letterSpacing * font.pointSize,
       ]
@@ -2149,8 +2196,9 @@
         attributes[.strikethroughStyle] = NSUnderlineStyle.single.rawValue
       }
       if command.isStroke {
-        attributes[.strokeColor] = command.color.withAlphaComponent(command.alpha)
-        attributes[.strokeWidth] = max(command.strokeWidth / font.pointSize * 100, 0.1)
+        attributes[.strokeColor] = color
+        attributes[.strokeWidth] = NativeTextOnCircle.outlineStrokeWidth(
+          strokeWidth: command.strokeWidth, pointSize: font.pointSize)
       }
       return NSAttributedString(string: command.text ?? "", attributes: attributes)
     }
@@ -2227,6 +2275,8 @@
     private var fontNames: [Int: String]
     /// What the view last drew: `setNeedsDisplay()` runs only when the next update differs.
     private var rendered: NativeCanvasRenderKey
+    /// The circle strings this canvas typeset, reused while they are unchanged.
+    let typesetCircleStrings = NativeTextOnCircle.TypesetStringCache()
     /// The bitmaps `DrawToBitmap` commands draw into: the document view's pool, shared by every
     /// canvas in its tree and kept between draws.
     private let offscreenTargets: NativeOffscreenTargets
@@ -2313,6 +2363,7 @@
     override func draw(_ rect: CGRect) {
       guard let context = UIGraphicsGetCurrentContext() else { return }
       context.scaleBy(x: documentScale, y: documentScale)
+      typesetCircleStrings.beginPass()
       if drawsAnimatingComponentAsItIs {
         // The reference paints the component itself, at its bounds in the parent.
         if let component = animatingComponent {
@@ -2490,6 +2541,7 @@
         paint(path.cgPath, command, context)
       case NativeSwiftDrawKind.arc, NativeSwiftDrawKind.sector: drawArc(command, context)
       case NativeSwiftDrawKind.text: drawText(command)
+      case NativeSwiftDrawKind.textOnCircle: drawTextOnCircle(command, context)
       case NativeSwiftDrawKind.path, NativeSwiftDrawKind.tweenPath:
         paint(
           NativePathBuilder.make(command.path), command, context,
@@ -2617,6 +2669,18 @@
       context.textPosition = CGPoint(x: x, y: baseline)
       CTLineDraw(line, context)
       context.restoreGState()
+    }
+
+    /// Draws a `DrawTextOnCircle`: the string typeset as `drawText` does, laid on its circle.
+    private func drawTextOnCircle(_ command: NativeDrawCommand, _ context: CGContext) {
+      guard command.blendMode != NativeSwiftPaintBlendMode.destination,
+        let circle = command.textOnCircle, let text = command.text, !text.isEmpty
+      else { return }
+      let font = NativeTextAttributes.font(
+        for: command, scale: 1, fontNames: fontNames, fontCompatibility: fontCompatibility)
+      let string = NativeTextAttributes.circleString(
+        for: command, font: font, layoutDirection: effectiveUserInterfaceLayoutDirection)
+      NativeTextOnCircle.draw(typesetCircleStrings.typeset(string), along: circle, in: context)
     }
 
     private func drawImage(_ command: NativeDrawCommand, _ context: CGContext) {

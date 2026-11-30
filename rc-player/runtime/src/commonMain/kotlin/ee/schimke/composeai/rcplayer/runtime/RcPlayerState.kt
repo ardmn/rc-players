@@ -458,8 +458,9 @@ private constructor(
    * Called instead of the invalidation callback when published geometry changed values something
    * laid out reads (when only drawing reads them, [onRepaint] is enough), by a host that tracks
    * each value's readers ([valueReadObserver]): it evaluates the document's derived values again
-   * and tells only what read one that moved, as for any other changed input. Null, the default,
-   * keeps the invalidation callback.
+   * and tells only what read one that moved, as for any other changed input. A player also calls it
+   * after writing values itself, such as a scroll's range. Null, the default, keeps the
+   * invalidation callback.
    */
   public var onValuesChanged: (() -> Unit)? = null
 

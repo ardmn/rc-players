@@ -318,6 +318,10 @@ public struct NativeSwiftDocumentSnapshot: Sendable {
   /// Empty for almost every document, and that is the point: a host only has to measure and feed
   /// back what is named here, so the refinement costs nothing where nothing depends on it.
   public let boundComponents: Set<Int>
+  /// The components in ``boundComponents`` whose measured width or height the document binds. A
+  /// frame resolved before layout estimates those, so a host refines it whenever this is not
+  /// empty; a document that only reads scroll extents needs no refinement while they hold.
+  public let sizeBoundComponents: Set<Int>
   /// The scrolls in ``boundComponents``: a host lays these out before measuring, so their extents
   /// come from the current pass.
   public let measuredScrolls: Set<Int>

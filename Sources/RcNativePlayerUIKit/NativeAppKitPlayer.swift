@@ -3482,8 +3482,8 @@ private struct MacAutosizedText {
   let size: CGSize
 }
 
-private final class NativeMacCanvasView: NSView {
-  private(set) var commands: [NativeMacDrawCommand]
+final class NativeMacCanvasView: NSView {
+  private(set) var commands: [NativeSwiftDrawCommandSnapshot]
   let images: [Int: NSImage]
   /// The face every label uses under the conformance lane (Ahem), so canvas text measures the same.
   ///
@@ -3494,9 +3494,11 @@ private final class NativeMacCanvasView: NSView {
   /// The bitmaps `DrawToBitmap` commands draw into: the document view's pool, shared by every
   /// canvas in its tree and kept between draws.
   private let offscreenTargets: NativeOffscreenTargets
+  /// The circle strings this canvas typeset, reused while they are unchanged.
+  let typesetCircleStrings = NativeTextOnCircle.TypesetStringCache()
   override var isFlipped: Bool { true }
   init(
-    commands: [NativeMacDrawCommand], images: [Int: NSImage], conformanceFontName: String?,
+    commands: [NativeSwiftDrawCommandSnapshot], images: [Int: NSImage], conformanceFontName: String?,
     offscreenTargets: NativeOffscreenTargets
   ) {
     self.commands = commands
@@ -3511,7 +3513,7 @@ private final class NativeMacCanvasView: NSView {
   /// are unchanged (including NaN sentinels such as `DrawTextAnchored`'s unset `panY`), unless the
   /// canvas writes or reads a shared offscreen target whose pixels another component may have
   /// updated.
-  func update(commands: [NativeMacDrawCommand]) {
+  func update(commands: [NativeSwiftDrawCommandSnapshot]) {
     let usesOffscreenTarget =
       offscreenTargets.hasAnyTarget
       && commands.contains { command in
@@ -3528,6 +3530,7 @@ private final class NativeMacCanvasView: NSView {
 
   override func draw(_ dirtyRect: NSRect) {
     guard let context = NSGraphicsContext.current?.cgContext else { return }
+    typesetCircleStrings.beginPass()
     // A `DrawToBitmap` sends the commands after it to an offscreen bitmap until the next one;
     // drawing returns to this canvas at the end of the node's commands, as the CMP player's
     // draw-target scope does. The target becomes AppKit's current context, flipped as this view
@@ -3641,6 +3644,7 @@ private final class NativeMacCanvasView: NSView {
       if command.kind == NativeSwiftDrawKind.sector { path.closeSubpath() }
       paint(path, command, context)
     case NativeSwiftDrawKind.text: drawText(command, context)
+    case NativeSwiftDrawKind.textOnCircle: drawTextOnCircle(command, context)
     case NativeSwiftDrawKind.path, NativeSwiftDrawKind.tweenPath:
       paint(path(command.path), command, context)
     case NativeSwiftDrawKind.bitmap: drawImage(command, context)
@@ -3780,30 +3784,7 @@ private final class NativeMacCanvasView: NSView {
   }
 
   private func drawText(_ command: NativeMacDrawCommand, _ context: CGContext) {
-    guard let text = command.text else { return }
-    // A command carries only its own size, so a NaN or negative one falls back to the paint's
-    // default rather than, as in the Kotlin player, the size the paint held before.
-    let paintSize = NativeSwiftTextSnapshot.cappedTextSize(
-      command.textSize, unset: NativeSwiftTextSnapshot.paintDefaultSize)
-    let size = max(CGFloat(paintSize), 1)
-    let font =
-      conformanceFontName.flatMap { NSFont(name: $0, size: size) }
-      ?? NSFont.systemFont(ofSize: size)
-    let paragraph = NSMutableParagraphStyle()
-    if command.textFlags & NativeSwiftDrawTextAnchoredFlag.textRTL != 0 {
-      paragraph.baseWritingDirection = .rightToLeft
-    }
-    let string = NSAttributedString(
-      string: text,
-      attributes: [
-        .font: font,
-        // The colour keeps its own alpha; the paint alpha is already the context's alpha (`draw`
-        // sets it), so replacing the colour's alpha with it both dropped the colour's alpha and
-        // applied the paint alpha twice.
-        .foregroundColor: NativeMacComponentView.color(command.color),
-        .paragraphStyle: paragraph,
-      ])
-    let line = CTLineCreateWithAttributedString(string)
+    guard let line = textLine(command) else { return }
     var ascent: CGFloat = 0
     var descent: CGFloat = 0
     var leading: CGFloat = 0
@@ -3825,6 +3806,50 @@ private final class NativeMacCanvasView: NSView {
     context.textPosition = CGPoint(x: x, y: baseline)
     CTLineDraw(line, context)
     context.restoreGState()
+  }
+
+  /// Draws a `DrawTextOnCircle`: the string typeset as `drawText` does, laid on its circle.
+  private func drawTextOnCircle(_ command: NativeMacDrawCommand, _ context: CGContext) {
+    guard let circle = NativeSwiftTextOnCircle(drawing: command),
+      let string = textString(command, outlinesStroke: true)
+    else { return }
+    NativeTextOnCircle.draw(typesetCircleStrings.typeset(string), along: circle, in: context)
+  }
+
+  /// The command's string typeset in its font and colour; nil when it has no text.
+  private func textLine(_ command: NativeMacDrawCommand) -> CTLine? {
+    textString(command).map(CTLineCreateWithAttributedString)
+  }
+
+  /// The command's string in its font and colour, outlined for a stroke paint when
+  /// `outlinesStroke`; nil when it has no text.
+  func textString(_ command: NativeSwiftDrawCommandSnapshot, outlinesStroke: Bool = false)
+    -> NSAttributedString?
+  {
+    guard let text = command.text, !text.isEmpty else { return nil }
+    // A command carries only its own size, so a NaN or negative one falls back to the paint's
+    // default rather than, as in the Kotlin player, the size the paint held before.
+    let paintSize = NativeSwiftTextSnapshot.cappedTextSize(
+      command.textSize, unset: NativeSwiftTextSnapshot.paintDefaultSize)
+    let size = max(CGFloat(paintSize), 1)
+    let font =
+      conformanceFontName.flatMap { NSFont(name: $0, size: size) }
+      ?? NSFont.systemFont(ofSize: size)
+    let paragraph = NSMutableParagraphStyle()
+    if command.textFlags & NativeSwiftDrawTextAnchoredFlag.textRTL != 0 {
+      paragraph.baseWritingDirection = .rightToLeft
+    }
+    // Keeps the colour's alpha: `draw` already put the paint alpha on the context.
+    let color = NativeMacComponentView.color(command.color)
+    var attributes: [NSAttributedString.Key: Any] = [
+      .font: font, .foregroundColor: color, .paragraphStyle: paragraph,
+    ]
+    if outlinesStroke && command.isStroke {
+      attributes[.strokeColor] = color
+      attributes[.strokeWidth] = NativeTextOnCircle.outlineStrokeWidth(
+        strokeWidth: CGFloat(command.strokeWidth), pointSize: size)
+    }
+    return NSAttributedString(string: text, attributes: attributes)
   }
 }
 
