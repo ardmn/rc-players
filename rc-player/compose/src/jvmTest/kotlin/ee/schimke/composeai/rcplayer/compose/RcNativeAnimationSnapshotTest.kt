@@ -16,11 +16,13 @@ class RcNativeAnimationSnapshotTest {
       File("src/jvmTest/resources/rc-fixtures/IndeterminateCircularProgress-400x400.rc").readBytes()
     // The indicator sweeps on `CONTINUOUS_SEC`, the wall clock; on the system clock two frames in
     // the same millisecond are identical, so the clock here follows the frame time.
-    val clock = FrameClock()
+    val clock = FrameLockedWallClock()
     val session = RcNativeSnapshotSession(bytes, clock)
 
-    val first = session.snapshot(clock.at(FIRST_FRAME_SECONDS))
-    val second = session.snapshot(clock.at(SECOND_FRAME_SECONDS))
+    clock.advanceTo(FIRST_FRAME_SECONDS)
+    val first = session.snapshot(FIRST_FRAME_SECONDS)
+    clock.advanceTo(SECOND_FRAME_SECONDS)
+    val second = session.snapshot(SECOND_FRAME_SECONDS)
     val firstCommands = first.root.flatten().flatMap { it.commands }
     val secondCommands = second.root.flatten().flatMap { it.commands }
     val canvas = first.root.flatten().single { it.kind == RcNativeNodeSnapshot.CANVAS }
@@ -48,13 +50,15 @@ class RcNativeAnimationSnapshotTest {
   private fun RcNativeNodeSnapshot.flatten(): List<RcNativeNodeSnapshot> =
     listOf(this) + children.flatMap { it.flatten() }
 
-  /** A wall clock that stands at the frame time last passed to [at], like AndroidX's FakeClock. */
-  private class FrameClock : RcTimeSource {
+  /**
+   * A wall clock that stands where [advanceTo] last put it, so it moves only with the frame time.
+   */
+  private class FrameLockedWallClock : RcTimeSource {
     private var nowMillis = EPOCH_MILLIS
 
-    fun at(frameSeconds: Float): Float {
+    /** Moves the clock to the instant of the frame at [frameSeconds]. */
+    fun advanceTo(frameSeconds: Float) {
       nowMillis = EPOCH_MILLIS + frameSeconds.toDouble().seconds.inWholeMilliseconds
-      return frameSeconds
     }
 
     override fun currentTimeMillis(): Long = nowMillis
@@ -64,10 +68,10 @@ class RcNativeAnimationSnapshotTest {
   }
 
   private companion object {
-    /** A whole second, so both frames fall within one second of the clock. */
+    /** 45 s past a minute in every zone: frames stay in one second, far from the hour wrap. */
     const val EPOCH_MILLIS = 1_787_157_045_000L
 
-    /** Two frames half a second apart, both inside the clock's first second. */
+    /** Two frames half a second apart. */
     const val FIRST_FRAME_SECONDS = 0.25f
     const val SECOND_FRAME_SECONDS = 0.75f
   }

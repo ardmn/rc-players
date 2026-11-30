@@ -288,8 +288,7 @@ class Rc3DRenderTest {
     assertTrue(frames.map { it.draws.single().model.toList() }.distinct().size > 1)
 
     // A torus whose tube radius follows the clock is rebuilt whenever the clock has moved: its
-    // version rises, the signal to leave a deforming mesh to the player. A repaint at the same
-    // clock time rebuilds nothing and keeps the version.
+    // version rises, the signal to leave a deforming mesh to the player.
     frames.clear()
     renderFrames(Rc3DDocuments.breathingTorus().encode(), times, options)
     val versions = frames.map { it.draws.single().meshVersion }
@@ -541,7 +540,7 @@ class Rc3DRenderTest {
       val values = mutableStateMapOf<String, RcNamedValue>().apply { putAll(namedValues) }
       // The documents move on `CONTINUOUS_SEC`, the wall clock; on the system clock two frames in
       // the same millisecond are identical, so the clock here follows the frame time.
-      val clock = FrameClock()
+      val clock = FrameLockedWallClock()
       val scene =
         ImageComposeScene(width = size, height = size, density = Density(1f)) {
           CompositionLocalProvider(
@@ -558,9 +557,13 @@ class Rc3DRenderTest {
       try {
         return nanos.map { time ->
           // Prime with the frame before, as the player's frame loop re-arms after each frame.
-          if (time > 0) scene.render(clock.at(time - ONE_FRAME_NANOS))
+          if (time > 0) {
+            clock.advanceTo(time - ONE_FRAME_NANOS)
+            scene.render(time - ONE_FRAME_NANOS)
+          }
           val bitmap = Bitmap().apply { allocN32Pixels(size, size) }
-          check(scene.render(clock.at(time)).readPixels(bitmap))
+          clock.advanceTo(time)
+          check(scene.render(time).readPixels(bitmap))
           IntArray(size * size) { bitmap.getColor(it % size, it / size) }
         }
       } finally {
@@ -568,7 +571,7 @@ class Rc3DRenderTest {
       }
     }
 
-    /** A 60 Hz frame. */
+    /** About one 60 Hz frame. */
     private const val ONE_FRAME_NANOS = 16_000_000L
   }
 }
