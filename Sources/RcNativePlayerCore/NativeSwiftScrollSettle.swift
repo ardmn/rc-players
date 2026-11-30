@@ -74,12 +74,13 @@ struct NativeSwiftScrollTouchExpression: Sendable, Equatable {
     let notchMaximum =
       stopSpec.count > Self.notchMaximumIndex
       ? stopSpec[Self.notchMaximumIndex] : range.maximumAtRelease
-    // A finite slope whose step overflows is refused like a non-finite one.
+    // A slope or a stop that is not a finite number is refused, where AndroidX eases to a NaN.
     guard let slope = try? releaseSlope(for: sample, values: values), slope.isFinite,
       let notchCount = stopSpec.first,
       let destination = NativeSwiftEvenNotches.stopPosition(
         from: position, slope: slope, minimum: range.minimumAtRelease,
-        maximum: range.maximumAtRelease, count: notchCount, notchMaximum: notchMaximum)
+        maximum: range.maximumAtRelease, count: notchCount, notchMaximum: notchMaximum),
+      destination.isFinite
     else { return nil }
 
     return NativeSwiftScrollSettle(
@@ -154,7 +155,7 @@ struct NativeSwiftScrollTouchExpression: Sendable, Equatable {
 struct NativeSwiftScrollSettles: Sendable {
   private var settlesByPositionID: [Int: NativeSwiftScrollSettle] = [:]
 
-  var isEmpty: Bool { settlesByPositionID.isEmpty }
+  var isSettling: Bool { !settlesByPositionID.isEmpty }
 
   mutating func start(_ settle: NativeSwiftScrollSettle, of positionID: Int) {
     settlesByPositionID[positionID] = settle
@@ -198,7 +199,19 @@ struct NativeSwiftSettleLimits: Sendable, Equatable {
     maximumTime: 1, maximumAcceleration: 5, maximumVelocity: 7)
   /// The longest settle `touchUp` asks for, in seconds (TouchExpression.java:571).
   static let longestSettleSeconds: Float = 2
+  /// `touchUp` times a distance as if covered at this many times `mMaxVelocity` per `mMaxTime`
+  /// (TouchExpression.java:571).
+  private static let touchUpVelocityMultiple: Float = 2
 
+  /// How long `touchUp` lets the settle over `distance` take, in seconds.
+  func touchUpTimeLimit(forDistance distance: Float) -> Float {
+    min(
+      Self.longestSettleSeconds,
+      maximumTime * abs(distance) / (Self.touchUpVelocityMultiple * maximumVelocity))
+  }
+}
+
+extension NativeSwiftSettleLimits {
   /// Where an easing spec keeps its tag and limits (TouchExpression.java:168-172).
   private enum EasingSpecIndex {
     static let tag = 0
@@ -206,14 +219,8 @@ struct NativeSwiftSettleLimits: Sendable, Equatable {
     static let maximumAcceleration = 2
     static let maximumVelocity = 3
   }
-  /// The tag that marks an easing spec as carrying limits.
+  /// The tag that marks an easing spec as carrying limits (TouchExpression.java:169).
   private static let limitsTag: UInt32 = 0
-
-  init(maximumTime: Float, maximumAcceleration: Float, maximumVelocity: Float) {
-    self.maximumTime = maximumTime
-    self.maximumAcceleration = maximumAcceleration
-    self.maximumVelocity = maximumVelocity
-  }
 
   /// The limits an easing spec carries, else the defaults. Limits that are not all finite and
   /// positive also give the defaults, where AndroidX would ease backwards or to a NaN.

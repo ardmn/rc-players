@@ -78,12 +78,6 @@ enum ScrollMetricsDocument: String, CaseIterable {
       /// Released at rest 0.6 and 0.4 of a page along.
       let releasedPastHalfAPage: ScrollReadout
       let releasedShortOfHalfAPage: ScrollReadout
-
-      private enum CodingKeys: String, CodingKey {
-        case rest
-        case releasedPastHalfAPage = "releaseAfter0.6Page"
-        case releasedShortOfHalfAPage = "releaseAfter0.4Page"
-      }
     }
     let paged: PagedStates
     let list: States
@@ -129,32 +123,33 @@ func firstScroll(in node: NativeSwiftNodeSnapshot) -> NativeSwiftNodeSnapshot? {
     /// Where a drag across the paged scroll starts, in document pixels: where the Kotlin reference
     /// test's starts (`RcScrollMetricsReferenceTest`), inside the scroll near its trailing edge.
     static let dragStart = CGPoint(x: 460, y: 100)
-    /// When a replayed drag moves and lets go, in seconds.
+    /// When a replayed drag moves and lets go, in seconds: any two instants after the touch down.
     static let draggedAt: TimeInterval = 0.1
     static let releasedAt: TimeInterval = 0.2
 
     /// The paged document's readout `observedAfter` seconds after a drag `pixels` towards its end,
-    /// released with the finger at `fingerVelocity` pixels per second, followed by `later` steps.
+    /// released at rest, followed by `later` steps.
     static func readout(
-      ofPagedAfterDragging pixels: CGFloat, fingerVelocity: CGFloat = 0,
-      observedAfter seconds: TimeInterval, later: [[String: Any]] = []
+      ofPagedAfterDragging pixels: CGFloat, observedAfter seconds: TimeInterval,
+      later: [[String: Any]] = []
     ) throws -> ScrollReadout {
-      let end = dragStart.x - pixels
+      let releaseX = dragStart.x - pixels
       let steps =
         [
           touchStep(.touchDown, x: dragStart.x, at: 0),
-          touchStep(.touchDrag, x: end, at: draggedAt),
-          touchStep(.touchUp, x: end, velocityX: fingerVelocity, at: releasedAt),
+          touchStep(.touchDrag, x: releaseX, at: draggedAt),
+          touchStep(.touchUp, x: releaseX, at: releasedAt),
         ] + later
       return try readout(
         of: .paged, steps: steps, timeSeconds: releasedAt + seconds, viewport: nil)
     }
 
-    /// A replay step of `kind` at `x` along the drag's line.
+    /// A replay step of `kind` at rest at (`x`, `y`), by default on the drag's line.
     static func touchStep(
-      _ kind: NativeMacInputStep.Kind, x: CGFloat, velocityX: CGFloat = 0, at seconds: TimeInterval
+      _ kind: NativeMacInputStep.Kind, x: CGFloat, y: CGFloat = dragStart.y,
+      at seconds: TimeInterval
     ) -> [String: Any] {
-      ["kind": kind.rawValue, "x": x, "y": dragStart.y, "dx": velocityX, "at": seconds]
+      ["kind": kind.rawValue, "x": x, "y": y, "at": seconds]
     }
 
     private static func readout(

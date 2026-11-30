@@ -2,8 +2,8 @@
   "_source": "RcScrollMetricsReferenceTest (Kotlin player): the readouts, in points, of renders/swift-creation/scroll-metrics-paged.rc and scroll-metrics-list.rc",
   "paged": {
     "rest": { "offset": 0, "maximumOffset": 720, "contentLength": 960 },
-    "releaseAfter0.6Page": { "offset": 240, "maximumOffset": 720, "contentLength": 960 },
-    "releaseAfter0.4Page": { "offset": 0, "maximumOffset": 720, "contentLength": 960 }
+    "releasedPastHalfAPage": { "offset": 240, "maximumOffset": 720, "contentLength": 960 },
+    "releasedShortOfHalfAPage": { "offset": 0, "maximumOffset": 720, "contentLength": 960 }
   },
   "list": {
     "rest": { "offset": 0, "maximumOffset": 356, "contentLength": 528 }

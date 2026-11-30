@@ -20,7 +20,8 @@ struct NativeSwiftVelocityEasing: Sendable, Equatable {
       let elapsed = time - startTime
       let progress = elapsed / (endTime - startTime)
       let velocity = startVelocity + (endVelocity - startVelocity) * progress
-      return elapsed * NativeSwiftVelocityEasing.meanVelocity(startVelocity, velocity) + startPosition
+      return NativeSwiftVelocityEasing.distance(from: startVelocity, to: velocity, over: elapsed)
+        + startPosition
     }
   }
 
@@ -29,16 +30,14 @@ struct NativeSwiftVelocityEasing: Sendable, Equatable {
   private static let startNudgeOffTheDestination: Float = 1
   /// The velocity `config` gives a release at rest, towards the destination (VelocityEasing.java:150).
   private static let releaseAtRestVelocity: Float = 0.0001
-  /// `rampUpCruseRampDown` gives the ramp up, the cruise and the ramp down a third of the time each.
+  /// `rampUpCruseRampDown` gives the ramp up, the cruise and the ramp down a third of the time each
+  /// (VelocityEasing.java:269).
   private static let equalStageCount: Float = 3
-  /// A linear ramp between rest and a velocity covers this share of the distance cruising at that
-  /// velocity would.
-  private static let rampShareOfCruiseDistance: Float = 0.5
+  /// Braking linearly to rest takes this many times as long as cruising the same distance.
+  private static let brakeTimePerCruiseTime: Float = 2
   /// `rampUpRampDown` re-plans ramps that end within this share of the time limit as two equal
   /// halves (VelocityEasing.java:233).
   private static let evenRampsTimeLimitShare: Float = 0.5
-  /// `touchUp` allows `mMaxTime` for each `2 · mMaxVelocity` of distance (TouchExpression.java:571).
-  private static let maximumVelocitiesPerMaximumTime: Float = 2
 
   private let stages: [Stage]
   /// Where the value comes to rest.
@@ -46,17 +45,13 @@ struct NativeSwiftVelocityEasing: Sendable, Equatable {
   /// How long the settle takes, in seconds.
   let duration: Float
 
-  /// `TouchExpression.touchUp`'s configuration: the time its limits allow for the distance, at
-  /// most ``NativeSwiftSettleLimits/longestSettleSeconds``.
+  /// `TouchExpression.touchUp`'s configuration, within the time its limits allow for the distance.
   init(
     from position: Float, to destination: Float, velocity: Float, limits: NativeSwiftSettleLimits
   ) {
-    let time = min(
-      NativeSwiftSettleLimits.longestSettleSeconds,
-      limits.maximumTime * abs(destination - position)
-        / (Self.maximumVelocitiesPerMaximumTime * limits.maximumVelocity))
+    let timeLimit = limits.touchUpTimeLimit(forDistance: destination - position)
     self.init(
-      from: position, to: destination, velocity: velocity, maximumTime: time,
+      from: position, to: destination, velocity: velocity, maximumTime: timeLimit,
       maximumAcceleration: limits.maximumAcceleration, maximumVelocity: limits.maximumVelocity)
   }
 
@@ -92,9 +87,12 @@ struct NativeSwiftVelocityEasing: Sendable, Equatable {
     stages.first { $0.endTime > time }?.position(at: time) ?? destination
   }
 
-  /// The mean of a linearly changing velocity: times the stage's time, the distance it covers.
-  private static func meanVelocity(_ start: Float, _ end: Float) -> Float {
-    (start + end) / 2
+  /// The distance covered while the velocity changes linearly: the trapezoid under the velocity,
+  /// in AndroidX's operation order so it overflows where AndroidX does.
+  private static func distance(from startVelocity: Float, to endVelocity: Float, over time: Float)
+    -> Float
+  {
+    (startVelocity + endVelocity) * time / 2
   }
 
   /// The sign `VelocityEasing` steers by, zero for zero: Swift's `sign` has no zero.
@@ -114,7 +112,7 @@ struct NativeSwiftVelocityEasing: Sendable, Equatable {
   private static func rampDown(
     from position: Float, to destination: Float, velocity: Float, maximumTime: Float
   ) -> [Stage]? {
-    let timeToDestination = (destination - position) / meanVelocity(velocity, 0)
+    let timeToDestination = brakeTimePerCruiseTime * ((destination - position) / velocity)
     guard timeToDestination > 0, timeToDestination <= maximumTime else { return nil }
 
     return [
@@ -130,7 +128,7 @@ struct NativeSwiftVelocityEasing: Sendable, Equatable {
     acceleration: Float
   ) -> [Stage]? {
     let timeToBrake = velocity / acceleration
-    let brakeDistance = meanVelocity(velocity, 0) * timeToBrake
+    let brakeDistance = distance(from: velocity, to: 0, over: timeToBrake)
     let cruiseDistance = destination - position - brakeDistance
     let cruiseTime = cruiseDistance / velocity
     let totalTime = cruiseTime + timeToBrake
@@ -155,31 +153,30 @@ struct NativeSwiftVelocityEasing: Sendable, Equatable {
     let distance = destination - position
     // peak² = a·d + v²/2: the ramp up and the ramp down together cover the distance.
     let peakVelocity =
-      signum(acceleration)
-      * (acceleration * distance + velocity * velocity * rampShareOfCruiseDistance).squareRoot()
+      signum(acceleration) * (acceleration * distance + velocity * velocity / 2).squareRoot()
     guard maximumVelocity / peakVelocity > 1 else { return nil }
 
-    let fastest = rampUpAndDown(
-      from: position, velocity: velocity, peakVelocity: peakVelocity, to: destination,
+    let atMaximumAcceleration = rampUpAndDown(
+      from: position, velocity: velocity, peakVelocity: peakVelocity,
       rampUpTime: (peakVelocity - velocity) / acceleration,
       rampDownTime: peakVelocity / acceleration)
-    let fastestDuration = duration(of: fastest)
+    let fastestDuration = duration(of: atMaximumAcceleration)
     guard fastestDuration <= maximumTime else { return nil }
 
+    // Two equal halves keep the duration, so the time limit still holds.
     let halfTime = fastestDuration / 2
-    let planned =
-      fastestDuration < maximumTime * evenRampsTimeLimitShare
-      ? rampUpAndDown(
-        from: position, velocity: velocity,
-        peakVelocity: distance / halfTime - meanVelocity(velocity, 0), to: destination,
-        rampUpTime: halfTime, rampDownTime: halfTime)
-      : fastest
-    return duration(of: planned) <= maximumTime ? planned : nil
+    // Solves d = (v + peak)·t/2 + peak·t/2 for the peak.
+    let evenPeakVelocity = (2 * distance / halfTime - velocity) / 2
+    let inEqualHalves = rampUpAndDown(
+      from: position, velocity: velocity, peakVelocity: evenPeakVelocity, rampUpTime: halfTime,
+      rampDownTime: halfTime)
+    return fastestDuration < maximumTime * evenRampsTimeLimitShare
+      ? inEqualHalves : atMaximumAcceleration
   }
 
   private static func rampUpAndDown(
-    from position: Float, velocity: Float, peakVelocity: Float, to destination: Float,
-    rampUpTime: Float, rampDownTime: Float
+    from position: Float, velocity: Float, peakVelocity: Float, rampUpTime: Float,
+    rampDownTime: Float
   ) -> [Stage] {
     [
       Stage(
@@ -187,7 +184,7 @@ struct NativeSwiftVelocityEasing: Sendable, Equatable {
         endTime: rampUpTime),
       Stage(
         startVelocity: peakVelocity, endVelocity: 0,
-        startPosition: meanVelocity(velocity, peakVelocity) * rampUpTime + position,
+        startPosition: distance(from: velocity, to: peakVelocity, over: rampUpTime) + position,
         startTime: rampUpTime, endTime: rampDownTime + rampUpTime),
     ]
   }
@@ -201,15 +198,12 @@ struct NativeSwiftVelocityEasing: Sendable, Equatable {
     let cruiseEndTime = rampUpEndTime + stageTime
     let cruiseTime = cruiseEndTime - rampUpEndTime
     let rampDownTime = maximumTime - cruiseEndTime
-    // The distance is the start velocity's share of the ramp up plus the cruise velocity times the
-    // stages' cruise-equivalent time; solved for the cruise velocity.
-    let startVelocityDistance = meanVelocity(velocity, 0) * rampUpEndTime
-    let cruiseEquivalentTime =
-      rampUpEndTime * rampShareOfCruiseDistance + cruiseTime
-      + rampDownTime * rampShareOfCruiseDistance
-    let cruiseVelocity = (destination - position - startVelocityDistance) / cruiseEquivalentTime
-    let rampUpDistance = meanVelocity(velocity, cruiseVelocity) * rampUpEndTime
-    let cruiseDistance = cruiseVelocity * cruiseTime
+    // Solves d = (v + c)·t₁/2 + c·t₂ + c·t₃/2 for the cruise velocity c.
+    let cruiseVelocity =
+      (2 * (destination - position) - velocity * rampUpEndTime)
+      / (rampUpEndTime + 2 * cruiseTime + rampDownTime)
+    let rampUpDistance = distance(from: velocity, to: cruiseVelocity, over: rampUpEndTime)
+    let cruiseDistance = distance(from: cruiseVelocity, to: cruiseVelocity, over: cruiseTime)
     return [
       Stage(
         startVelocity: velocity, endVelocity: cruiseVelocity, startPosition: position,

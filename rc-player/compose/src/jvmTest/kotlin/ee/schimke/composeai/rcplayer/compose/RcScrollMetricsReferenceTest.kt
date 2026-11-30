@@ -48,11 +48,14 @@ class RcScrollMetricsReferenceTest {
 
   @Test
   fun aPagedScrollReleasedAtRestPastHalfAPageSettlesOnTheNextPage() =
-    assertPagedRelease(distance = PAST_HALF_A_PAGE * PAGE_PX, state = RELEASE_AFTER_0_6_PAGE)
+    assertPagedRelease(distance = PAST_HALF_A_PAGE * PAGE_PX, state = RELEASED_PAST_HALF_A_PAGE)
 
   @Test
   fun aPagedScrollReleasedAtRestShortOfHalfAPageSettlesBack() =
-    assertPagedRelease(distance = SHORT_OF_HALF_A_PAGE * PAGE_PX, state = RELEASE_AFTER_0_4_PAGE)
+    assertPagedRelease(
+      distance = SHORT_OF_HALF_A_PAGE * PAGE_PX,
+      state = RELEASED_SHORT_OF_HALF_A_PAGE,
+    )
 
   /**
    * Drags the pager [distance] px and releases it at rest, then compares the settled offset and the
@@ -62,7 +65,11 @@ class RcScrollMetricsReferenceTest {
   private fun assertPagedRelease(distance: Float, state: String) {
     var playerState: RcPlayerState? = null
     runDocument(path = PAGED_PATH, onStateChanged = { playerState = it }) {
-      dragPages(distance = distance)
+      drag(
+        start = Offset(x = PAGED_DRAG_START_X, y = PAGED_DRAG_Y),
+        towardsTheEnd = Offset(x = -1f, y = 0f),
+        distance = distance,
+      )
       val positionId = scrollPositionId(path = PAGED_PATH)
       val offsetPx =
         requireNotNull(requireNotNull(playerState).float(id = positionId)) {
@@ -95,7 +102,11 @@ class RcScrollMetricsReferenceTest {
       },
     ) {
       val beforeScroll = stateReports
-      dragList(distance = LIST_DRAG_PX)
+      drag(
+        start = Offset(x = LIST_DRAG_X, y = LIST_DRAG_START_Y),
+        towardsTheEnd = Offset(x = 0f, y = -1f),
+        distance = LIST_DRAG_PX,
+      )
       // The offset readout is re-evaluated only on an invalidation, so the scroll is read from
       // state.
       val offset = requireNotNull(playerState).float(scrollPositionId(LIST_PATH))
@@ -148,30 +159,16 @@ class RcScrollMetricsReferenceTest {
     )
 
   /**
-   * Scrolls the pages [distance] px towards their end from inside the pager, releasing at rest. The
-   * pointer travels the touch slop further, since the scroll only starts consuming once it is
-   * crossed.
+   * Drags [distance] px from [start] towards the scroll's end along [towardsTheEnd], a unit offset,
+   * releasing at rest. The pointer travels the touch slop further, since the scroll only starts
+   * consuming once it is crossed.
    */
-  private fun SkikoComposeUiTest.dragPages(distance: Float) {
+  private fun SkikoComposeUiTest.drag(start: Offset, towardsTheEnd: Offset, distance: Float) {
     onRoot().performTouchInput {
       val travel = distance + viewConfiguration.touchSlop
       swipeWithVelocity(
-        start = Offset(x = PAGED_DRAG_START_X, y = PAGED_DRAG_Y),
-        end = Offset(x = PAGED_DRAG_START_X - travel, y = PAGED_DRAG_Y),
-        endVelocity = 0f,
-        durationMillis = DRAG_MILLIS,
-      )
-    }
-    waitForIdle()
-  }
-
-  /** Scrolls the list [distance] px towards its end from inside it, releasing at rest. */
-  private fun SkikoComposeUiTest.dragList(distance: Float) {
-    onRoot().performTouchInput {
-      val travel = distance + viewConfiguration.touchSlop
-      swipeWithVelocity(
-        start = Offset(LIST_DRAG_X, LIST_DRAG_START_Y),
-        end = Offset(LIST_DRAG_X, LIST_DRAG_START_Y - travel),
+        start = start,
+        end = start + towardsTheEnd * travel,
         endVelocity = 0f,
         durationMillis = DRAG_MILLIS,
       )
@@ -231,8 +228,8 @@ class RcScrollMetricsReferenceTest {
     const val PAGED = "paged"
     const val LIST = "list"
     const val REST = "rest"
-    const val RELEASE_AFTER_0_6_PAGE = "releaseAfter0.6Page"
-    const val RELEASE_AFTER_0_4_PAGE = "releaseAfter0.4Page"
+    const val RELEASED_PAST_HALF_A_PAGE = "releasedPastHalfAPage"
+    const val RELEASED_SHORT_OF_HALF_A_PAGE = "releasedShortOfHalfAPage"
 
     /** Release points either side of half a page, which settle on the next page and back. */
     const val PAST_HALF_A_PAGE = 0.6f

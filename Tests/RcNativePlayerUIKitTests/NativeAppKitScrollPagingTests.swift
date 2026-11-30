@@ -48,13 +48,15 @@
 
     /// A tap outside the scroll during the settle leaves the settle running onto the page.
     @Test func aTapElsewhereLeavesTheSettleRunning() throws {
-      // The pager's viewport is the document's top 200 pixels.
-      let belowTheScroll: CGFloat = 300
+      // The pager's viewport is the document's top 200 pixels; this is halfway down the next 200.
+      let pagerViewportHeight: CGFloat = 200
+      let belowTheScroll = pagerViewportHeight + pagerViewportHeight / 2
       let tapAt = AppKitScrollProbe.releasedAt + Self.partwayThroughTheSettle
+      let tapX = AppKitScrollProbe.dragStart.x
       let tapElsewhere = [
-        AppKitScrollProbe.touchStep(.touchDown, x: AppKitScrollProbe.dragStart.x, at: tapAt),
-        AppKitScrollProbe.touchStep(.touchUp, x: AppKitScrollProbe.dragStart.x, at: tapAt),
-      ].map { $0.merging(["y": belowTheScroll]) { $1 } }
+        AppKitScrollProbe.touchStep(.touchDown, x: tapX, y: belowTheScroll, at: tapAt),
+        AppKitScrollProbe.touchStep(.touchUp, x: tapX, y: belowTheScroll, at: tapAt),
+      ]
 
       let settled = try AppKitScrollProbe.readout(
         ofPagedAfterDragging: Self.pastHalfAPage, observedAfter: Self.afterTheLongestSettle,
@@ -89,11 +91,6 @@
     let releasePosition: Float
     /// Pairs of seconds after the release and AndroidX's position then, in pixels.
     let samples: [[Float]]
-
-    private enum CodingKeys: String, CodingKey {
-      case name, samples
-      case releasePosition = "value"
-    }
 
     /// Half a pixel at the fixtures' scale: the JVM's float arithmetic runs in another order.
     static let tolerance: Float = 0.25

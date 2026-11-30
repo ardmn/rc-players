@@ -2225,10 +2225,9 @@ enum NativeSwiftDocumentDecoder {
         // `ScrollModifierOperation.inflate` adopts it), which stops at the last child.
         scrollOwner?.scrollHasTouchExpression = true
         // Only one that writes the scroll's own position settles it.
-        if let scrollOwner,
-          scrollOwner.scrollPositionWord.flatMap(NativeSwiftFloatExpression.referenceID)
-            == touchExpression.positionID
-        {
+        let scrollPositionID = scrollOwner?.scrollPositionWord.flatMap(
+          NativeSwiftFloatExpression.referenceID)
+        if let scrollOwner, scrollPositionID == touchExpression.positionID {
           scrollOwner.scrollTouchExpression = touchExpression
         }
       case NativeSwiftWireOpcode.particleDefine:  // Particle define

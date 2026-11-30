@@ -156,11 +156,11 @@ enum NativeSwiftFloatExpression {
   }
 
   /// The word AndroidX writes for a variable reference, `Utils.asNan(id)`.
-  static func referenceWord(_ variableID: Int) -> UInt32 {
+  static func referenceWord(forVariable variableID: Int) -> UInt32 {
     nanBoxBits | UInt32(variableID)
   }
 
-  /// `Utils.asNan`'s `-0x800000`: the sign and exponent bits, so any payload makes a NaN.
+  /// `Utils.asNan`'s `-0x800000`: the sign and exponent bits, so a nonzero payload makes a NaN.
   private static let nanBoxBits: UInt32 = 0xff80_0000
 
   static func referenceID(_ word: UInt32) -> Int? {
