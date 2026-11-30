@@ -14,7 +14,7 @@ internal class DifferentialVariableChange(val variableIndex: Int, val newValue: 
 /** One step as the Kotlin player ran it: its answer, and each variable it changed. */
 internal class DifferentialStep(
   val op: DifferentialOp,
-  val accepted: Boolean?,
+  val kotlinAccepted: Boolean?,
   val changes: List<DifferentialVariableChange>,
 )
 
@@ -61,8 +61,8 @@ internal class DifferentialClickWrite(val kind: DifferentialClickKind, val targe
  * each step is one line, and a stale fixture reports the first step that changed.
  */
 internal object DifferentialFixtureWriter {
-  /** The fixture's layout; the Swift suite's `DifferentialFixture.format` must be the same. */
-  const val FORMAT = 4
+  /** The fixture's layout; the Swift suite's `DifferentialFixture.formatVersion` must match. */
+  const val FORMAT_VERSION = 4
 
   /** The fixture's field names; the Swift suite's `DifferentialFixture.CodingKeys`. */
   private object Key {
@@ -81,7 +81,7 @@ internal object DifferentialFixtureWriter {
   /** Every sequence through a fresh Kotlin player, and the fixture that records them. */
   fun write(document: ByteArray, sequences: List<DifferentialOpSequence>): String = buildString {
     appendLine("{")
-    appendField(Key.FORMAT, "$FORMAT")
+    appendField(Key.FORMAT, "$FORMAT_VERSION")
     appendField(Key.STRING_LIMIT_BYTES, "${DifferentialStrings.STRING_LIMIT_BYTES}")
     appendField(Key.DOCUMENT, json(Base64.getEncoder().encodeToString(document)))
     appendField(Key.VARIABLES, jsonList(DifferentialDocument.VARIABLES) { variableJson(it) })
@@ -128,7 +128,7 @@ internal object DifferentialFixtureWriter {
   /** `[op, accepted or null, [[variable index, new value], ...]]`. */
   private fun stepJson(step: DifferentialStep): String {
     val changes = jsonList(step.changes) { "[${it.variableIndex}, ${json(it.newValue)}]" }
-    return "[${opJson(step.op)}, ${step.accepted ?: "null"}, $changes]"
+    return "[${opJson(step.op)}, ${step.kotlinAccepted ?: "null"}, $changes]"
   }
 
   /** `[letter, arguments...]`: a float as its bits so NaN and -0 survive, a colour unsigned. */

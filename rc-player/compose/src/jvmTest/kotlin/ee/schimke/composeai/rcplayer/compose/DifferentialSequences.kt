@@ -50,6 +50,7 @@ internal enum class DifferentialStepKind(val letter: String, val isHostWrite: Bo
   SET_COLOR("C", isHostWrite = true),
   CLICK("K", isHostWrite = false),
   REOPEN("R", isHostWrite = false),
+  /** "P" for a painted frame. */
   FRAME("P", isHostWrite = false),
 }
 
@@ -86,10 +87,13 @@ internal sealed class DifferentialOp(val kind: DifferentialStepKind) {
 /** A sequence's ops, and the seed it is reported by: negative for a directed case. */
 internal class DifferentialOpSequence(val seed: Long, val ops: List<DifferentialOp>)
 
-// Host values the directed cases write: any integer but the view a fraction leaves, any other
-// integer, and two different floats the native player accepts around the NaN it refuses.
+/** Any integer but the view a fraction leaves on `count`. */
 private const val COUNT_OTHER_THAN_FRACTION_VIEW = 7
+
+/** A host value for `count` that no click writes. */
 private const val HOST_COUNT = 5
+
+/** Two floats the native player accepts, written before and after the NaN it refuses. */
 private const val LEVEL_BEFORE_REFUSAL = 1f
 private const val LEVEL_AFTER_REFUSAL = 3f
 

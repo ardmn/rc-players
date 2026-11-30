@@ -1,5 +1,15 @@
 package ee.schimke.composeai.rcplayer.compose
 
+import ee.schimke.composeai.rcplayer.compose.DifferentialNames.ACCENT
+import ee.schimke.composeai.rcplayer.compose.DifferentialNames.COUNT
+import ee.schimke.composeai.rcplayer.compose.DifferentialNames.FLAG
+import ee.schimke.composeai.rcplayer.compose.DifferentialNames.LABEL
+import ee.schimke.composeai.rcplayer.compose.DifferentialNames.LEVEL
+import ee.schimke.composeai.rcplayer.compose.DifferentialNames.RATIO
+import ee.schimke.composeai.rcplayer.compose.DifferentialNames.STEPS
+import ee.schimke.composeai.rcplayer.compose.DifferentialNames.TINT
+import ee.schimke.composeai.rcplayer.compose.DifferentialNames.TITLE
+import ee.schimke.composeai.rcplayer.compose.DifferentialNames.user
 import ee.schimke.composeai.rcplayer.protocol.RcBoxLayout
 import ee.schimke.composeai.rcplayer.protocol.RcClickModifier
 import ee.schimke.composeai.rcplayer.protocol.RcColorConstant
@@ -52,11 +62,11 @@ internal class DifferentialVariable(
 
 /**
  * The names the document declares and a host writes. `count` is declared both bare and under
- * [USER], so a host's `count` reaches `USER:count` and only a click the bare one.
+ * [USER_NAMESPACE], so a host's `count` reaches `USER:count` and only a click the bare one.
  */
 internal object DifferentialNames {
   /** The namespace a host name resolves into first when the document declares it there. */
-  const val USER = "USER:"
+  const val USER_NAMESPACE = "USER:"
 
   const val COUNT = "count"
   const val FLAG = "flag"
@@ -68,10 +78,10 @@ internal object DifferentialNames {
   const val ACCENT = "accent"
   const val TINT = "tint"
 
-  /** A name no variable answers to, bare or under [USER]. */
+  /** A name no variable answers to, bare or under [USER_NAMESPACE]. */
   const val MISSING = "missing"
 
-  fun user(name: String): String = "$USER$name"
+  fun user(name: String): String = "$USER_NAMESPACE$name"
 }
 
 /**
@@ -138,20 +148,20 @@ internal object DifferentialDocument {
 
   val VARIABLES =
     listOf(
-      integer(DifferentialNames.user(DifferentialNames.COUNT), USER_COUNT_ID, INITIAL_USER_COUNT),
-      integer(DifferentialNames.COUNT, COUNT_ID, INITIAL_COUNT),
-      integer(DifferentialNames.user(DifferentialNames.FLAG), USER_FLAG_ID, FLAG_OFF),
-      integer(DifferentialNames.STEPS, STEPS_ID, INITIAL_STEPS),
-      float(DifferentialNames.user(DifferentialNames.LEVEL), USER_LEVEL_ID, INITIAL_LEVEL),
-      float(DifferentialNames.RATIO, RATIO_ID, INITIAL_RATIO),
+      integer(user(COUNT), USER_COUNT_ID, INITIAL_USER_COUNT),
+      integer(COUNT, COUNT_ID, INITIAL_COUNT),
+      integer(user(FLAG), USER_FLAG_ID, FLAG_OFF),
+      integer(STEPS, STEPS_ID, INITIAL_STEPS),
+      float(user(LEVEL), USER_LEVEL_ID, INITIAL_LEVEL),
+      float(RATIO, RATIO_ID, INITIAL_RATIO),
       text(
-        DifferentialNames.user(DifferentialNames.TITLE),
+        user(TITLE),
         USER_TITLE_ID,
         DifferentialStrings.HELLO,
       ),
-      text(DifferentialNames.LABEL, LABEL_ID, DifferentialStrings.PLAIN),
-      color(DifferentialNames.user(DifferentialNames.ACCENT), USER_ACCENT_ID, INITIAL_ACCENT_ARGB),
-      color(DifferentialNames.TINT, TINT_ID, INITIAL_TINT_ARGB),
+      text(LABEL, LABEL_ID, DifferentialStrings.PLAIN),
+      color(user(ACCENT), USER_ACCENT_ID, INITIAL_ACCENT_ARGB),
+      color(TINT, TINT_ID, INITIAL_TINT_ARGB),
     )
 
   // What the clicks write. A fraction onto an integer and an integer onto a float cross the two

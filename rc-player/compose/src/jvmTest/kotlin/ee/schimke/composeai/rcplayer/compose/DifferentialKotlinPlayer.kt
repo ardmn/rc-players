@@ -98,39 +98,9 @@ internal class DifferentialKotlinPlayer(documentBytes: ByteArray) {
   }
 }
 
-/** How both suites spell an observed value as text; the Swift `DifferentialSpelling` agrees. */
-internal object DifferentialSpelling {
-  const val NONE = "-"
-  const val NAN = "nan"
-  const val STRING_INDEX_PREFIX = "#"
-  const val UNKNOWN_STRING_PREFIX = "?"
-  private const val HEX_RADIX = 16
-
-  /** Its bits in hex, `nan` for any NaN. */
-  fun float(value: Float?): String =
-    when {
-      value == null -> NONE
-      value.isNaN() -> NAN
-      else -> value.toRawBits().toUInt().toString(HEX_RADIX)
-    }
-
-  fun integer(value: Int?, floatView: Float?): String = "${value ?: NONE}/${float(floatView)}"
-
-  /** Its index into [DifferentialStrings.ALL]. */
-  fun text(value: String?): String {
-    if (value == null) return NONE
-
-    val index = DifferentialStrings.ALL.indexOf(value)
-    return if (index >= 0) "$STRING_INDEX_PREFIX$index" else "$UNKNOWN_STRING_PREFIX$value"
-  }
-
-  /** Unsigned hex. */
-  fun color(argb: Int): String = argb.toUInt().toString(HEX_RADIX)
-}
-
-/** A clock stopped at 2026-01-01T00:00Z, so a frame reads the same time every run. */
+/** A clock stopped at one instant, so a frame reads the same time every run. */
 internal object DifferentialClock : RcTimeSource {
-  const val EPOCH_MILLIS = 1_767_225_600_000L
+  val EPOCH_MILLIS = Instant.parse("2026-01-01T00:00:00Z").toEpochMilli()
 
   override fun currentTimeMillis(): Long = EPOCH_MILLIS
 

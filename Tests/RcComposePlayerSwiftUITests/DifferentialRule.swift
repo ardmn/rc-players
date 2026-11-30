@@ -13,10 +13,7 @@ struct DifferentialStepContext {
   /// Both players' values before and after the step.
   let before: DifferentialValues
   let after: DifferentialValues
-  /// Whether the target's last host write was stored by the Kotlin controller and refused natively.
-  let targetLastWriteNativeRefusedKotlinStored: Bool
-  /// The last write to the target the native controller accepted, as `writtenValueKey` spells it.
-  let targetNativeLastAcceptedWrite: String?
+  let targetRefusals: DifferentialRefusalState
   let fixture: DifferentialFixture
 
   /// The seed, the steps up to this one, both answers and the variables that newly differ.
@@ -26,7 +23,7 @@ struct DifferentialStepContext {
       seed \(seed), step \(stepsSoFar.count - 1): \(step.op)
       steps up to it:
       \(steps.joined(separator: "\n"))
-      answer: Kotlin \(spelled(step.accepted)), Swift \(spelled(swiftAccepted))
+      answer: Kotlin \(spelled(step.kotlinAccepted)), Swift \(spelled(swiftAccepted))
       \(after.describe(fixture, variableIndices: differingByThisStep))
       """
   }
@@ -83,7 +80,8 @@ enum DifferentialRule: String, CaseIterable, CustomStringConvertible {
   private func refusalExplains(
     _ context: DifferentialStepContext, _ target: Int, kotlinShows written: String
   ) -> Bool {
-    let nativeRefusedKotlinStored = context.step.accepted == true && context.swiftAccepted == false
+    let nativeRefusedKotlinStored =
+      context.step.kotlinAccepted == true && context.swiftAccepted == false
     let kotlinShowsWrittenValue = context.after.kotlinValues[target] == written
     return nativeRefusedKotlinStored && swiftUnchanged(context, target)
       && (context.differingByThisStep.isEmpty || kotlinShowsWrittenValue)
@@ -92,10 +90,11 @@ enum DifferentialRule: String, CaseIterable, CustomStringConvertible {
   /// Both controllers accepted a write equal to the native controller's last accepted one, to a
   /// target whose last write only Kotlin stored, and the native value did not move.
   private func equalWriteSkipped(_ context: DifferentialStepContext, _ target: Int) -> Bool {
-    let bothAccepted = context.step.accepted == true && context.swiftAccepted == true
+    let bothAccepted = context.step.kotlinAccepted == true && context.swiftAccepted == true
     let equalsNativeLastWrite =
-      context.step.op.writtenValueKey == context.targetNativeLastAcceptedWrite
-    return context.targetLastWriteNativeRefusedKotlinStored && bothAccepted && equalsNativeLastWrite
+      context.step.op.comparableWrittenValue == context.targetRefusals.nativeLastAcceptedWrite
+    return context.targetRefusals.lastWriteNativeRefusedKotlinStored && bothAccepted
+      && equalsNativeLastWrite
       && !context.differingByThisStep.isEmpty && swiftUnchanged(context, target)
   }
 

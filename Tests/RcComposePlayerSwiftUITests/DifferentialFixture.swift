@@ -69,7 +69,7 @@ enum DifferentialOp: CustomStringConvertible, Decodable {
 
   /// The written value as the controllers compare it (a float by its bits, every NaN alike); nil
   /// for a step that writes nothing.
-  var writtenValueKey: String? {
+  var comparableWrittenValue: String? {
     switch self {
     case .setFloat(_, let float): "\(kind.rawValue)\(DifferentialSpelling.float(float))"
     case .setInteger(_, let integer): "\(kind.rawValue)\(integer)"
@@ -110,12 +110,18 @@ enum DifferentialOp: CustomStringConvertible, Decodable {
 
 /// `[op, accepted or null, [[variable, value], ...]]`.
 struct DifferentialStep: Decodable {
+  let op: DifferentialOp
+  /// The Kotlin player's answer to a host write; nil for any other step.
+  let kotlinAccepted: Bool?
+  /// The variables the step changed on the Kotlin player.
+  let changes: [Change]
+
   /// Whether the step sets its target whatever it held: a host write Kotlin accepted, or a click
   /// that writes a literal rather than an expression of the old value.
   func setsTargetOutright(clicks: [Int: DifferentialFixture.Click]) -> Bool {
     switch op {
     case .setFloat, .setInteger, .setBoolean, .setString, .setColor:
-      accepted == true
+      kotlinAccepted == true
     case .click(let component):
       switch clicks[component]?.kind {
       case .integer, .float, .text: true
@@ -139,16 +145,10 @@ struct DifferentialStep: Decodable {
     }
   }
 
-  let op: DifferentialOp
-  /// The Kotlin player's answer to a host write; nil for any other step.
-  let accepted: Bool?
-  /// The variables the step changed on the Kotlin player.
-  let changes: [Change]
-
   init(from decoder: Decoder) throws {
     var row = try decoder.unkeyedContainer()
     op = try row.decode(DifferentialOp.self)
-    accepted = try row.decodeNil() ? nil : try row.decode(Bool.self)
+    kotlinAccepted = try row.decodeNil() ? nil : try row.decode(Bool.self)
     changes = try row.decode([Change].self)
     try row.expectEnd()
   }
@@ -207,8 +207,8 @@ struct DifferentialFixture: Decodable {
     let format: Int
   }
 
-  /// The layout this suite reads; the Kotlin side's `DifferentialFixtureWriter.FORMAT`.
-  static let format = 4
+  /// The layout this suite reads; the Kotlin side's `DifferentialFixtureWriter.FORMAT_VERSION`.
+  static let formatVersion = 4
   /// From `Tests/`; the Kotlin test's `FIXTURE_PATH`.
   static let path = "RcComposePlayerSwiftUITests/Fixtures/named-value-differential.json"
 
@@ -243,8 +243,8 @@ struct DifferentialFixture: Decodable {
       .deletingLastPathComponent()
     let fixtureJSON = try Data(contentsOf: testsDirectory.appendingPathComponent(path))
     let foundFormat = try JSONDecoder().decode(FormatProbe.self, from: fixtureJSON).format
-    guard foundFormat == format else {
-      throw Malformed(reason: "format \(foundFormat) is not \(format)")
+    guard foundFormat == formatVersion else {
+      throw Malformed(reason: "format \(foundFormat) is not \(formatVersion)")
     }
 
     let fixture = try JSONDecoder().decode(DifferentialFixture.self, from: fixtureJSON)

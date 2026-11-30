@@ -1,5 +1,4 @@
 import Foundation
-
 #if canImport(RcComposePlayer)
   import RcComposePlayer
 #endif
@@ -47,10 +46,8 @@ enum ControllerNamedValue: Equatable {
   /// A float array, which replaces the list the document keeps at that name.
   case floatArray([Float])
 
-  /// Equal as the Kotlin controller's values are: `RcNamedValue.FloatValue` and
-  /// `FloatArrayValue` are data classes (`RcNamedValue` in RcPlayerState.kt), so a float compares as
-  /// `Float.equals` does — -0.0 differs from 0.0 and every NaN equals every NaN — where Swift's
-  /// `==` says the opposite of both. The backend's skip of an equal write then matches Kotlin's.
+  /// Equal as Kotlin's `RcNamedValue` data classes are: a float by `Float.equals`, so -0.0 differs
+  /// from 0.0 and every NaN equals every NaN, and the equal-write skip matches Kotlin's.
   static func == (lhs: Self, rhs: Self) -> Bool {
     switch (lhs, rhs) {
     case (.float(let lhs), .float(let rhs)): sameKotlinFloat(lhs, rhs)

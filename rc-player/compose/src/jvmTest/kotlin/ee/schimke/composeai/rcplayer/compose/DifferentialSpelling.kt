@@ -1,0 +1,31 @@
+package ee.schimke.composeai.rcplayer.compose
+
+/** How both suites spell an observed value as text; the Swift `DifferentialSpelling` agrees. */
+internal object DifferentialSpelling {
+  const val NONE = "-"
+  const val NAN = "nan"
+  const val STRING_INDEX_PREFIX = "#"
+  const val UNKNOWN_STRING_PREFIX = "?"
+  private const val HEX_RADIX = 16
+
+  /** Its bits in hex, `nan` for any NaN. */
+  fun float(value: Float?): String =
+    when {
+      value == null -> NONE
+      value.isNaN() -> NAN
+      else -> value.toRawBits().toUInt().toString(HEX_RADIX)
+    }
+
+  fun integer(value: Int?, floatView: Float?): String = "${value ?: NONE}/${float(floatView)}"
+
+  /** Its index into [DifferentialStrings.ALL]. */
+  fun text(value: String?): String {
+    if (value == null) return NONE
+
+    val index = DifferentialStrings.ALL.indexOf(value)
+    return if (index >= 0) "$STRING_INDEX_PREFIX$index" else "$UNKNOWN_STRING_PREFIX$value"
+  }
+
+  /** Unsigned hex. */
+  fun color(argb: Int): String = argb.toUInt().toString(HEX_RADIX)
+}

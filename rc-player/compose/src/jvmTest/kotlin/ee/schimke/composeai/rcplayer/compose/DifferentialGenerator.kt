@@ -30,10 +30,16 @@ import java.util.Random
  * those that reach something no earlier sequence reached are kept ([keepNewCoverage]).
  */
 internal object DifferentialGenerator {
+  /**
+   * A size budget, not a saturation point: the kept set still grows past it (536 of 1,000), so 500
+   * keeps the fixture near 200 KB.
+   */
   const val CANDIDATE_SEQUENCES = 500
   const val FIRST_SEED = 1L
 
-  /** Sequence lengths, inclusive. */
+  /**
+   * At least a write and a step after it; at most room for write, click, reopen, rewrite chains.
+   */
   private const val MIN_STEPS = 4
   private const val MAX_STEPS = 16
 
@@ -53,7 +59,10 @@ internal object DifferentialGenerator {
   /** One string write in this many is past the string limit: rare, so most string writes land. */
   private const val PAST_LIMIT_ODDS = 40
 
-  /** Ordinary floats are eighths, exact in binary, in `±ORDINARY_FLOAT_RANGE`. */
+  /**
+   * Ordinary values: floats are eighths (exact in binary). The ranges are small enough that an
+   * ordinary value now and then equals an edge value or a click's write, so equal writes happen.
+   */
   private const val EIGHTHS = 8
   private const val ORDINARY_FLOAT_RANGE = 500
   private const val ORDINARY_INTEGER_RANGE = 50
@@ -117,9 +126,17 @@ internal object DifferentialGenerator {
       Int.MIN_VALUE,
     )
 
-  /** Transparent, opaque white (all bits set), and the document's own colours. */
+  private const val TRANSPARENT_ARGB = 0
+  private const val OPAQUE_WHITE_ARGB = -1
+
   private val EDGE_COLORS =
-    listOf(0, -1, INITIAL_ACCENT_ARGB, HALF_ALPHA_RED_ARGB, INITIAL_TINT_ARGB)
+    listOf(
+      TRANSPARENT_ARGB,
+      OPAQUE_WHITE_ARGB,
+      INITIAL_ACCENT_ARGB,
+      HALF_ALPHA_RED_ARGB,
+      INITIAL_TINT_ARGB,
+    )
 
   // Sets for membership; `equals` keeps -0 apart from 0 and every NaN together.
   private val EDGE_FLOAT_SET = EDGE_FLOATS.toSet()
@@ -143,8 +160,12 @@ internal object DifferentialGenerator {
     variableIndexOf: (String) -> Int?,
   ): List<DifferentialOpSequence> {
     val reached = mutableSetOf<DifferentialReach>()
-    // `addAll` answers whether the candidate reached anything new.
-    return candidates.filter { reached.addAll(DifferentialReach.of(it.ops, variableIndexOf)) }
+    val kept = mutableListOf<DifferentialOpSequence>()
+    for (candidate in candidates) {
+      val reachesSomethingNew = reached.addAll(DifferentialReach.of(candidate.ops, variableIndexOf))
+      if (reachesSomethingNew) kept += candidate
+    }
+    return kept
   }
 
   /**
@@ -266,13 +287,16 @@ internal sealed interface DifferentialReach {
       val lastKindByVariable = mutableMapOf<Int, DifferentialStepKind>()
       val lastWriteByVariable = mutableMapOf<Int, HostWrite>()
       for (op in ops) {
+        when (op) {
+          is HostWrite -> reached += Write(op.name, op.kind)
+          is Click -> reached += Clicked(op.component)
+          Reopen,
+          Frame -> Unit
+        }
         val variableIndex =
           when (op) {
-            is HostWrite -> variableIndexOf(op.name).also { reached += Write(op.name, op.kind) }
-            is Click ->
-              DifferentialDocument.variableIndexWrittenBy(op.component).also {
-                reached += Clicked(op.component)
-              }
+            is HostWrite -> variableIndexOf(op.name)
+            is Click -> DifferentialDocument.variableIndexWrittenBy(op.component)
             Reopen,
             Frame -> null
           }

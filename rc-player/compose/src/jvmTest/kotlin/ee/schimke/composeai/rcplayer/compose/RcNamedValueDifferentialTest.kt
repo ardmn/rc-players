@@ -14,32 +14,24 @@ import kotlin.test.fail
 class RcNamedValueDifferentialTest {
   @Test
   fun theCommittedFixtureIsWhatTheKotlinPlayerProduces() {
+    val fixtureFile = fixtureFileFromGradle()
     val generated = generatedFixture()
-    val fixtureFile = File(requiredProperty(FIXTURE_PROPERTY))
-    assertEquals(
-      FIXTURE_PATH,
-      fixtureFile.invariantSeparatorsPath.takeLast(FIXTURE_PATH.length),
-      "Gradle passes a different fixture than the Swift suite reads",
-    )
-    if (requiredProperty(UPDATE_PROPERTY).toBooleanStrict()) {
-      fixtureFile.parentFile.mkdirs()
-      fixtureFile.writeText(generated)
-    }
+    if (requiredProperty(UPDATE_PROPERTY).toBooleanStrict()) rewrite(fixtureFile, generated)
 
     assertTrue(
       fixtureFile.isFile,
       "$fixtureFile is missing; regenerate it as this class's KDoc says",
     )
-    val committed = fixtureFile.readText().replace("\r\n", "\n")
-    assertSameLines(committed = committed, generated = generated)
+    assertSameLines(committed = fixtureFile.readText().replace("\r\n", "\n"), generated = generated)
   }
 
   @Test
   fun theSeededSequencesWriteEveryNameWithEverySetterAndClickEveryComponent() {
     val everyWrite =
-      DifferentialHostNames.WRITES_BY_NAME.flatMap { (name, _) ->
-        DifferentialHostNames.ALL_WRITES.map { DifferentialReach.Write(name, it) }
-      }
+      DifferentialHostNames.WRITES_BY_NAME.map { it.first }
+        .flatMap { name ->
+          DifferentialHostNames.ALL_WRITES.map { DifferentialReach.Write(name, it) }
+        }
     val everyClick = DifferentialDocument.CLICKS.keys.map { DifferentialReach.Clicked(it) }
 
     val reached = SEEDED_SEQUENCES.flatMap { DifferentialReach.of(it.ops, variableIndexOf) }.toSet()
@@ -53,6 +45,22 @@ class RcNamedValueDifferentialTest {
     val kinds = SEEDED_SEQUENCES.flatMap { it.ops }.map { it.kind }.toSet()
 
     assertEquals(DifferentialStepKind.entries.toSet(), kinds)
+  }
+
+  /** The fixture file Gradle passes, checked to be the one the Swift suite reads. */
+  private fun fixtureFileFromGradle(): File {
+    val fixtureFile = File(requiredProperty(FIXTURE_PROPERTY))
+    assertEquals(
+      FIXTURE_PATH,
+      fixtureFile.invariantSeparatorsPath.takeLast(FIXTURE_PATH.length),
+      "Gradle passes a different fixture than the Swift suite reads",
+    )
+    return fixtureFile
+  }
+
+  private fun rewrite(fixtureFile: File, generated: String) {
+    fixtureFile.parentFile.mkdirs()
+    fixtureFile.writeText(generated)
   }
 
   private fun generatedFixture(): String =
