@@ -103,7 +103,7 @@ import Testing
     let replacementMilliseconds: Double
     let retainedFrameResidentByteGrowth: Int64
     /// The most the text reset's frame may cost at the largest of `textResetTextCounts` over the
-    /// smallest: the tracked reset is flat, while a whole-table copy per frame measured ~3.4x.
+    /// smallest: the tracked reset measured 1.0x and a whole-table copy per frame 2.7x (M-series).
     let textResetGrowth: Double
   }
 
@@ -132,7 +132,7 @@ import Testing
     steadyFrameMilliseconds: 8,
     replacementMilliseconds: 100,
     retainedFrameResidentByteGrowth: 16 * 1024 * 1024,
-    textResetGrowth: 3)
+    textResetGrowth: 2)
 
   static let outputPath =
     ProcessInfo.processInfo.environment["RC_NATIVE_CORE_BENCHMARK_OUTPUT"]
