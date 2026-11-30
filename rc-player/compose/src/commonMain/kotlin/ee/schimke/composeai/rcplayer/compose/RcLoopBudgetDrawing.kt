@@ -9,6 +9,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import ee.schimke.composeai.rcplayer.protocol.RcOperation
+import ee.schimke.composeai.rcplayer.runtime.RcLayoutNode
 import ee.schimke.composeai.rcplayer.runtime.RcLinkedNode
 import ee.schimke.composeai.rcplayer.runtime.RcPlayerState
 import ee.schimke.composeai.rcplayer.runtime.inDrawingPass
@@ -40,6 +41,21 @@ internal fun RcUnpaintedWhenInvisible(
     content(Modifier)
   }
 }
+
+/**
+ * [RcUnpaintedWhenInvisible] for [node] at [visibility]: only a visibility modifier can hide it.
+ */
+@Composable
+internal fun RcUnpaintedWhenInvisible(
+  node: RcLayoutNode,
+  visibility: Int,
+  content: @Composable (hidden: Modifier) -> Unit,
+) =
+  RcUnpaintedWhenInvisible(
+    invisible = visibility == RC_VISIBILITY_INVISIBLE,
+    canTurnInvisible = node.modifiers.visibility != null,
+    content = content,
+  )
 
 /**
  * The key of a top-level drawing in the loop budget. [redraws] is read where it draws, so a loop

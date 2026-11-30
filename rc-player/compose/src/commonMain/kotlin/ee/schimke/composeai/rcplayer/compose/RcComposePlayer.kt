@@ -2672,11 +2672,8 @@ private fun RenderLayoutNodeContent(
               else
                 subcompose(RcFitBoxSlot.Content) {
                     val invisible = contentVisibility == RC_VISIBILITY_INVISIBLE
-                    RcUnpaintedWhenInvisible(
-                      invisible = invisible,
-                      canTurnInvisible = node.content.modifiers.visibility != null,
-                    ) { hidden ->
-                      if (invisible) Box(hidden) { alternatives(chosen) } else alternatives(chosen)
+                    RcUnpaintedWhenInvisible(node = node.content, visibility = contentVisibility) {
+                      if (invisible) Box(it) { alternatives(chosen) } else alternatives(chosen)
                     }
                   }
                   .map { it.measure(loose) }
@@ -2711,11 +2708,7 @@ private fun RenderLayoutNodeContent(
   val visibilityFixed =
     forceGone || ignoreOwnVisibility || node.modifiers.visibility == null || lookaheadScope == null
   val paintedBody: @Composable (Modifier) -> Unit = { bodyModifier ->
-    RcUnpaintedWhenInvisible(
-      invisible = visibility == RC_VISIBILITY_INVISIBLE,
-      canTurnInvisible = node.modifiers.visibility != null,
-      content = { hidden -> body(bodyModifier.then(hidden)) },
-    )
+    RcUnpaintedWhenInvisible(node = node, visibility = visibility) { body(bodyModifier.then(it)) }
   }
   if (node is RcLayoutNode.Content) {
     if (visibility == RC_VISIBILITY_GONE) goneReport() else paintedBody(modifier)
