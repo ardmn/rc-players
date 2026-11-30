@@ -285,6 +285,29 @@ tasks.withType<Test>().configureEach {
   }
 }
 
+// The AndroidX oracles `RcSizeAnimationParityTest` compares with, shared with the Swift tests. A
+// tracked input directory keeps the cache key relocatable.
+abstract class SizeAnimationFixtures : CommandLineArgumentProvider {
+  @get:InputDirectory
+  @get:PathSensitive(PathSensitivity.RELATIVE)
+  abstract val directory: DirectoryProperty
+
+  override fun asArguments(): List<String> =
+    listOf("-Drc.sizeAnimation.fixtures=${directory.get().asFile.absolutePath}")
+}
+
+tasks.named<Test>("jvmTest") {
+  jvmArgumentProviders.add(
+    objects.newInstance<SizeAnimationFixtures>().apply {
+      directory.set(
+        rootProject.layout.projectDirectory.dir(
+          "Tests/RcNativePlayerCoreTests/Fixtures/size-animation",
+        ),
+      )
+    },
+  )
+}
+
 val rcPlayerXcframeworkZip =
   tasks.register<Zip>("rcPlayerXcframeworkZip") {
     description = "Package the Apple XCFramework as a Swift Package Manager binary target."
