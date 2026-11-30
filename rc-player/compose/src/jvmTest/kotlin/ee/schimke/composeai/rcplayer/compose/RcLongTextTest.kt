@@ -38,29 +38,16 @@ import org.jetbrains.skia.Bitmap
 class RcLongTextTest {
   @Test(timeout = 300_000)
   fun aCutTextDrawsWhatTheWholeTextDraws() {
-    val failures = mutableListOf<String>()
-    var cut = 0
-    var cases = 0
-    for ((name, text) in TEXTS) {
-      for ((width, height) in BOXES) {
-        for (style in STYLES) {
-          for ((overflow, maxLines) in LIMITS) {
-            cases++
-            val label = "$name in ${width}x$height, ${style.first}, $overflow, $maxLines lines"
-            val (same, wasCut) =
-              drawsTheWhole(text, width, height, style.second, overflow, maxLines)
-            if (wasCut) cut++
-            if (!same) failures += label
-          }
-        }
-      }
-    }
+    val comparisons = CUT_TEXT_CASES.associate { it.label to drawsTheWhole(it) }
+
+    val differing = comparisons.filterValues { !it.drawsTheSame }.keys
+    val cutCount = comparisons.values.count { it.wasCut }
     assertTrue(
-      failures.isEmpty(),
-      "${failures.size} of $cases differ:\n" + failures.joinToString("\n"),
+      differing.isEmpty(),
+      "${differing.size} of ${comparisons.size} differ:\n" + differing.joinToString("\n"),
     )
     // Most are cut: a check that only ever compared the whole text with itself would pass too.
-    assertTrue(cut > cases / 2, "only $cut of $cases texts were cut")
+    assertTrue(cutCount > comparisons.size / 2, "only $cutCount of ${comparisons.size} were cut")
   }
 
   /**
@@ -69,73 +56,37 @@ class RcLongTextTest {
    */
   @Test
   fun aPrefixWhoseLastLinesShowIsNotTaken() {
-    for (text in listOf("x".repeat(12_000), "w ".repeat(500) + "y".repeat(12_000))) {
-      var prefix: TextLayoutResult? = null
-      render(WIDTH, 4_000) {
-        BasicText(
-          text.substring(0, RC_FIRST_TEXT_PREFIX_LENGTH),
-          Modifier,
-          STYLE,
-          onTextLayout = { prefix = it },
-        )
-      }
-      val laidOut = checkNotNull(prefix)
+    for (text in listOf(longText("x"), "w ".repeat(SHORT_WORDS) + longText("y"))) {
+      val prefix = layOut(text.take(RC_FIRST_TEXT_PREFIX_LENGTH), PREFIX_BOX_WIDTH)
+
       for (shown in 1..RC_UNSETTLED_PREFIX_LINES) {
-        val height = laidOut.getLineTop(laidOut.lineCount - shown).toInt() + GLYPH_TOP
-        val (same, _) = drawsTheWhole(text, WIDTH, height, STYLE, TextOverflow.Clip, Int.MAX_VALUE)
+        val boxHeight = prefix.getLineTop(prefix.lineCount - shown).toInt() + GLYPH_TOP
+        val comparison =
+          drawsTheWhole(
+            CutTextCase("line ${-shown}", text, PREFIX_BOX_WIDTH, boxHeight, STYLE, UNLIMITED),
+          )
+
         assertTrue(
-          same,
+          comparison.drawsTheSame,
           "${text.take(4)}: the box shows the prefix's line ${-shown}, drawn otherwise",
         )
       }
     }
   }
 
-  /** Whether [RcBasicText] draws [text] as [BasicText] does, and whether it cut it to do so. */
-  private fun drawsTheWhole(
-    text: String,
-    width: Int,
-    height: Int,
-    style: TextStyle,
-    overflow: TextOverflow,
-    maxLines: Int,
-  ): Pair<Boolean, Boolean> {
-    val reference =
-      render(width, height) {
-        BasicText(
-          text,
-          Modifier,
-          style,
-          onTextLayout = {},
-          overflow = overflow,
-          maxLines = maxLines,
-        )
-      }
-    var shownLength = -1
-    val candidate =
-      render(width, height) {
-        RcBasicText(
-          text = text,
-          modifier = Modifier,
-          onTextLayout = { shownLength = it.layoutInput.text.length },
-          style = style,
-          overflow = overflow,
-          maxLines = maxLines,
-          textMeasurer = rememberTextMeasurer(),
-          longTextLength = 0,
-        )
-      }
-    return reference.contentEquals(candidate) to (shownLength in 0 until text.length)
-  }
-
   @Test
   fun anAutoSizedCutTextDrawsWhatTheWholeTextDraws() {
-    val text = "x".repeat(40_000)
+    val text = longText("x")
     val style = TextStyle(color = Color.Black)
     val autoSize =
-      TextAutoSize.StepBased(minFontSize = 6.sp, maxFontSize = 40.sp, stepSize = 0.5.sp)
+      TextAutoSize.StepBased(
+        minFontSize = AUTO_SIZE_MIN,
+        maxFontSize = AUTO_SIZE_MAX,
+        stepSize = AUTO_SIZE_STEP,
+      )
+
     val reference =
-      render(120, 90) {
+      render(AUTO_SIZE_BOX_WIDTH, AUTO_SIZE_BOX_HEIGHT) {
         BasicText(
           text,
           Modifier,
@@ -147,7 +98,7 @@ class RcLongTextTest {
       }
     var shownLength = -1
     val candidate =
-      render(120, 90) {
+      render(AUTO_SIZE_BOX_WIDTH, AUTO_SIZE_BOX_HEIGHT) {
         RcBasicText(
           text = text,
           modifier = Modifier,
@@ -157,10 +108,11 @@ class RcLongTextTest {
           maxLines = Int.MAX_VALUE,
           textMeasurer = rememberTextMeasurer(),
           autoSize = autoSize,
-          autoSizeMinFontSize = 6.sp,
+          autoSizeMinFontSize = AUTO_SIZE_MIN,
           longTextLength = 0,
         )
       }
+
     assertTrue(shownLength in 0 until text.length, "the text was not cut")
     assertContentEquals(reference, candidate)
   }
@@ -169,24 +121,11 @@ class RcLongTextTest {
   @OptIn(ExperimentalComposeUiApi::class)
   @Test
   fun theSemanticsHoldTheWholeText() {
-    val text = "word ".repeat(8_000)
-    val scene =
-      ImageComposeScene(width = 100, height = 100, density = Density(1f)) {
-        Box(Modifier.size(100.dp)) { cutText(text) }
-      }
-    try {
-      scene.render(0L)
-      val texts = buildList {
-        fun walk(node: SemanticsNode) {
-          node.config.getOrNull(SemanticsProperties.Text)?.forEach { add(it.text) }
-          node.children.forEach(::walk)
-        }
-        scene.semanticsOwners.firstOrNull()?.unmergedRootSemanticsNode?.let(::walk)
-      }
-      assertEquals(listOf(text), texts)
-    } finally {
-      scene.close()
-    }
+    val text = longText("word ")
+
+    val texts = semanticsTexts(SMALL_BOX) { cutText(text) }
+
+    assertEquals(listOf(text), texts)
   }
 
   /**
@@ -195,12 +134,63 @@ class RcLongTextTest {
    */
   @Test
   fun anIntrinsicParentGetsTheWholeTextsSize() {
-    val text = "word ".repeat(8_000)
-    fun size(content: @Composable () -> Unit): IntArray =
-      render(100, 4_000) { Row(Modifier.height(IntrinsicSize.Min)) { content() } }
-    val reference = size { BasicText(text, Modifier, STYLE, onTextLayout = {}) }
-    val candidate = size { cutText(text) }
+    val text = longText("word ")
+    fun intrinsicRow(content: @Composable () -> Unit): IntArray =
+      render(SMALL_BOX, TALL_BOX) { Row(Modifier.height(IntrinsicSize.Min)) { content() } }
+
+    val reference = intrinsicRow { BasicText(text, Modifier, STYLE, onTextLayout = {}) }
+    val candidate = intrinsicRow { cutText(text) }
+
     assertContentEquals(reference, candidate)
+  }
+
+  /** One text in one box, style and line limit. */
+  private class CutTextCase(
+    val label: String,
+    val text: String,
+    val width: Int,
+    val height: Int,
+    val style: TextStyle,
+    val limit: LineLimit,
+  )
+
+  private data class LineLimit(val overflow: TextOverflow, val maxLines: Int)
+
+  /**
+   * Whether [RcBasicText] drew a case as [BasicText] does, and whether it cut the text to do so.
+   */
+  private class CutTextComparison(val drawsTheSame: Boolean, val wasCut: Boolean)
+
+  private fun drawsTheWhole(case: CutTextCase): CutTextComparison {
+    val reference =
+      render(case.width, case.height) {
+        BasicText(
+          case.text,
+          Modifier,
+          case.style,
+          onTextLayout = {},
+          overflow = case.limit.overflow,
+          maxLines = case.limit.maxLines,
+        )
+      }
+    var shownLength = -1
+    val candidate =
+      render(case.width, case.height) {
+        RcBasicText(
+          text = case.text,
+          modifier = Modifier,
+          onTextLayout = { shownLength = it.layoutInput.text.length },
+          style = case.style,
+          overflow = case.limit.overflow,
+          maxLines = case.limit.maxLines,
+          textMeasurer = rememberTextMeasurer(),
+          longTextLength = 0,
+        )
+      }
+    return CutTextComparison(
+      drawsTheSame = reference.contentEquals(candidate),
+      wasCut = shownLength in 0 until case.text.length,
+    )
   }
 
   @Composable
@@ -215,6 +205,34 @@ class RcLongTextTest {
       textMeasurer = rememberTextMeasurer(),
       longTextLength = 0,
     )
+
+  /** [text] laid out by [BasicText] at [width], in a box tall enough for all its lines. */
+  private fun layOut(text: String, width: Int): TextLayoutResult {
+    var layout: TextLayoutResult? = null
+    render(width, TALL_BOX) { BasicText(text, Modifier, STYLE, onTextLayout = { layout = it }) }
+    return checkNotNull(layout)
+  }
+
+  /** The `Text` semantics of [content] in a [side] px square, in tree order. */
+  @OptIn(ExperimentalComposeUiApi::class)
+  private fun semanticsTexts(side: Int, content: @Composable () -> Unit): List<String> {
+    val scene =
+      ImageComposeScene(width = side, height = side, density = Density(1f)) {
+        Box(Modifier.size(side.dp)) { content() }
+      }
+    try {
+      scene.render(0L)
+      return buildList {
+        fun walk(node: SemanticsNode) {
+          node.config.getOrNull(SemanticsProperties.Text)?.forEach { add(it.text) }
+          node.children.forEach(::walk)
+        }
+        scene.semanticsOwners.firstOrNull()?.unmergedRootSemanticsNode?.let(::walk)
+      }
+    } finally {
+      scene.close()
+    }
+  }
 
   private fun render(width: Int, height: Int, content: @Composable () -> Unit): IntArray {
     val scene =
@@ -232,25 +250,54 @@ class RcLongTextTest {
 
   private companion object {
     val STYLE = TextStyle(color = Color.Black, fontSize = 14.sp)
-    const val WIDTH = 200
+
+    /**
+     * A text's length: many times the first prefix and more than any box here shows, so each text
+     * is cut and the prefix search grows past its first try.
+     */
+    const val LONG_TEXT_CHARS = 12_000
+
+    /** [unit] repeated to about [LONG_TEXT_CHARS]. */
+    fun longText(unit: String): String = unit.repeat(LONG_TEXT_CHARS / unit.length)
+
+    /** Short words before a long one, so the prefix's last line breaks inside the long word. */
+    const val SHORT_WORDS = 500
+
+    /** Words of a last line wider than the widest box at the smallest style. */
+    const val LONG_LINE_WORDS = 400
+
+    const val PREFIX_BOX_WIDTH = 200
 
     /** Far enough into a line for an `x`'s ink to show. */
     const val GLYPH_TOP = 10
 
+    /** Taller than every line of the first prefix and of the whole texts the boxes hold. */
+    const val TALL_BOX = 4_000
+    const val SMALL_BOX = 100
+
+    const val AUTO_SIZE_BOX_WIDTH = 120
+    const val AUTO_SIZE_BOX_HEIGHT = 90
+    val AUTO_SIZE_MIN = 6.sp
+    val AUTO_SIZE_MAX = 40.sp
+    val AUTO_SIZE_STEP = 0.5.sp
+
+    val UNLIMITED = LineLimit(TextOverflow.Clip, Int.MAX_VALUE)
+
     val TEXTS =
       listOf(
-        "one word" to "x".repeat(12_000),
-        "words" to "word ".repeat(4_000),
-        "mixed" to "Abc 123, déf-ghi; ".repeat(1_200),
-        "lines" to "line\n".repeat(3_000),
-        "cjk" to "漢字かな".repeat(3_000),
-        "emoji" to "😀👍🏽".repeat(3_000),
-        "combining" to "é".repeat(6_000),
-        "digits" to "1234567890".repeat(2_000),
+        "one word" to longText("x"),
+        "words" to longText("word "),
+        "mixed" to longText("Abc 123, déf-ghi; "),
+        "lines" to longText("line\n"),
+        "cjk" to longText("漢字かな"),
+        "emoji" to longText("😀👍🏽"),
+        "combining" to longText("é"),
+        "digits" to longText("1234567890"),
         // A prefix of the short lines is narrower than the box, the whole text is not.
-        "short lines, then a long one" to "ab\n".repeat(3_000) + "x ".repeat(400),
+        "short lines, then a long one" to longText("ab\n") + "x ".repeat(LONG_LINE_WORDS),
       )
 
+    /** Narrower than a word, square, and wider than tall: width x height in px. */
     val BOXES = listOf(37 to 300, 200 to 200, 400 to 50)
 
     val STYLES =
@@ -263,12 +310,25 @@ class RcLongTextTest {
         "unspecified size" to STYLE.copy(fontSize = TextUnit.Unspecified),
       )
 
+    /** Unlimited and limited lines, each clipped and ellipsized. */
     val LIMITS =
       listOf(
-        TextOverflow.Clip to Int.MAX_VALUE,
-        TextOverflow.Ellipsis to Int.MAX_VALUE,
-        TextOverflow.Clip to 3,
-        TextOverflow.Ellipsis to 2,
+        UNLIMITED,
+        LineLimit(TextOverflow.Ellipsis, Int.MAX_VALUE),
+        LineLimit(TextOverflow.Clip, 3),
+        LineLimit(TextOverflow.Ellipsis, 2),
       )
+
+    /** Every text in every box, style and line limit: 9 x 3 x 5 x 4 cases. */
+    val CUT_TEXT_CASES: List<CutTextCase> = TEXTS.flatMap { (textName, text) ->
+      BOXES.flatMap { (width, height) ->
+        STYLES.flatMap { (styleName, style) ->
+          LIMITS.map { limit ->
+            val label = "$textName in ${width}x$height, $styleName, $limit"
+            CutTextCase(label, text, width, height, style, limit)
+          }
+        }
+      }
+    }
   }
 }

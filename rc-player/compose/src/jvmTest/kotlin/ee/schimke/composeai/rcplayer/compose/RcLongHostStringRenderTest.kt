@@ -9,11 +9,13 @@ import ee.schimke.composeai.rcplayer.protocol.RcNamedVariable
 import ee.schimke.composeai.rcplayer.runtime.RcNamedValue
 import kotlin.test.Test
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.measureTime
 import org.jetbrains.skia.Bitmap
 
 /**
  * A megabyte host string of one word, which AndroidX's `setNamedStringOverride` takes, renders each
- * document's first frames in [MAX_RENDER_MILLIS], in one string variable or in all of them.
+ * document's first frames in [MAX_RENDER_TIME], in one string variable or in all of them.
  */
 class RcLongHostStringRenderTest {
   @Test(timeout = 300_000)
@@ -21,25 +23,30 @@ class RcLongHostStringRenderTest {
     val failures = mutableListOf<String>()
     for (fixture in FIXTURES) {
       val document = RcDocumentCodec.decode(fixtureBytes(fixture))
-      val names =
+      val stringNames =
         document.operations
           .filterIsInstance<RcNamedVariable>()
           .filter { it.type == RcNamedVariable.STRING_TYPE }
           .map { it.name }
-      assertTrue(names.isNotEmpty(), "$fixture has no host string")
-      val runs =
-        listOf("every string" to names) +
-          if (names.size > 1) names.map { it to listOf(it) } else emptyList()
-      for ((label, written) in runs) {
-        val start = System.nanoTime()
-        val error = runCatching {
-          render(document, written.associateWith { RcNamedValue.Text(LONG) })
+      assertTrue(stringNames.isNotEmpty(), "$fixture has no host string")
+      val eachAlone =
+        if (stringNames.size > 1) stringNames.map { it to listOf(it) } else emptyList()
+      val runs = listOf("every string" to stringNames) + eachAlone
+
+      for ((label, writtenNames) in runs) {
+        var error: Throwable? = null
+        val elapsed = measureTime {
+          error =
+            runCatching {
+              render(document, writtenNames.associateWith { RcNamedValue.Text(MEGABYTE_WORD) })
+            }
+              .exceptionOrNull()
         }
-        val millis = (System.nanoTime() - start) / 1_000_000
-        error.exceptionOrNull()?.let { failures += "$fixture, $label: $it" }
-        if (millis > MAX_RENDER_MILLIS) failures += "$fixture, $label: $millis ms"
+        error?.let { failures += "$fixture, $label: $it" }
+        if (elapsed > MAX_RENDER_TIME) failures += "$fixture, $label: $elapsed"
       }
     }
+
     assertTrue(failures.isEmpty(), failures.joinToString("\n"))
   }
 
@@ -70,12 +77,15 @@ class RcLongHostStringRenderTest {
         "host-string-quantity-stepper.rc",
         "host-string-button-namedlabel.rc",
       )
-    val LONG = "x".repeat(1 shl 20)
+
+    /** The scene's side in px: the fixtures lay out at any size. */
     const val SIZE = 200
+
+    /** A few frames, so a deferred layout pass runs after the first. */
     const val FRAMES = 3
     const val FRAME_NANOS = 16_000_000L
 
     /** The frames of one run, composition included. */
-    const val MAX_RENDER_MILLIS = 2_000L
+    val MAX_RENDER_TIME = 2.seconds
   }
 }

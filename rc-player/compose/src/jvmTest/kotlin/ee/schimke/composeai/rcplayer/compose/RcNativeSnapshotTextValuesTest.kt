@@ -18,65 +18,83 @@ import ee.schimke.composeai.rcplayer.protocol.RcTextData
 import ee.schimke.composeai.rcplayer.protocol.RcTextLayout
 import ee.schimke.composeai.rcplayer.protocol.RcTextStyleProperty
 import ee.schimke.composeai.rcplayer.protocol.RcVersion
-import ee.schimke.composeai.rcplayer.runtime.RcFloatExpressionEvaluator
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
 /**
  * The native snapshot's text takes a computed font size and weight as the Compose player does: a
  * NaN weight is the normal 400, a NaN or negative size Android's default 12 px, and an infinite one
- * [RC_MAX_TEXT_SIZE_PX].
+ * the players' cap.
  */
 class RcNativeSnapshotTextValuesTest {
   @Test
   fun aComputedNaNOrInfiniteSizeAndWeightAreNormalised() {
     val cases =
       listOf(
-        Triple(NAN, NAN, 12f to 400f),
-        Triple(INFINITY, literal(-5f), RC_MAX_TEXT_SIZE_PX to 1f),
-        Triple(literal(-5f), INFINITY, 12f to 1000f),
-        Triple(literal(20f), literal(700f), 20f to 700f),
+        TextValueCase(COMPUTED_NAN, COMPUTED_NAN, ANDROID_DEFAULT_TEXT_SIZE_PX, NORMAL_WEIGHT),
+        TextValueCase(COMPUTED_INFINITY, literal(NEGATIVE), TEXT_SIZE_CAP_PX, MIN_WEIGHT),
+        TextValueCase(
+          literal(NEGATIVE),
+          COMPUTED_INFINITY,
+          ANDROID_DEFAULT_TEXT_SIZE_PX,
+          MAX_WEIGHT,
+        ),
+        TextValueCase(literal(FINITE_SIZE), literal(BOLD_WEIGHT), FINITE_SIZE, BOLD_WEIGHT),
       )
-    for ((size, weight, expected) in cases) {
-      for ((kind, text) in
-        listOf("TextLayout" to textLayout(size, weight), "CoreText" to coreText(size, weight))) {
+
+    for (case in cases) {
+      for ((kind, text) in textComponents(case.size, case.weight)) {
         val command = textCommand(text)
+
         assertEquals(
-          expected,
+          case.expectedSize to case.expectedWeight,
           command.textSize to command.textWeight,
-          "$kind with size ${size.bits.toString(16)}, weight ${weight.bits.toString(16)}",
+          "$kind with $case",
         )
       }
     }
   }
 
   /**
-   * Android's default and cap are in pixels (Paint.cpp:1001), so at density 3 a NaN size is 12 px,
-   * 4 points, and a size past the cap is [RC_MAX_TEXT_SIZE_PX] px.
+   * Android's default and cap are in pixels (Paint.cpp:1001), so at [DENSITY] a NaN size is 12 px,
+   * 4 points, and a size past the cap is the cap in px.
    */
   @Test
   fun aNaNOrHugeSizeIsNormalisedInPixelsBeforeTheDensity() {
-    val cases =
+    val expectedPointsBySize =
       listOf(
-        NAN to 12f / DENSITY,
-        literal(3e6f) to RC_MAX_TEXT_SIZE_PX / DENSITY,
-        literal(60f) to 20f,
+        COMPUTED_NAN to ANDROID_DEFAULT_TEXT_SIZE_PX / DENSITY,
+        literal(TEXT_SIZE_CAP_PX * DENSITY) to TEXT_SIZE_CAP_PX / DENSITY,
+        literal(FINITE_SIZE * DENSITY) to FINITE_SIZE,
       )
-    for ((size, expected) in cases) {
-      for ((kind, text) in
-        listOf(
-          "TextLayout" to textLayout(size, literal(400f)),
-          "CoreText" to coreText(size, literal(400f)),
-        )) {
-        assertEquals(
-          expected,
-          textCommand(text, DENSITY).textSize,
-          "$kind with size ${size.bits.toString(16)}",
-        )
+
+    for ((size, expectedPoints) in expectedPointsBySize) {
+      for ((kind, text) in textComponents(size, literal(NORMAL_WEIGHT))) {
+        val points = textCommand(text, DENSITY).textSize
+
+        assertEquals(expectedPoints, points, "$kind with size ${size.describe()}")
       }
     }
   }
 
+  /** A text of [size] and [weight], and the expected size and weight its command draws with. */
+  private class TextValueCase(
+    val size: RcFloatWord,
+    val weight: RcFloatWord,
+    val expectedSize: Float,
+    val expectedWeight: Float,
+  ) {
+    override fun toString() = "size ${size.describe()}, weight ${weight.describe()}"
+  }
+
+  /** The same text as a `TextLayout` and as a `CoreText`, by kind. */
+  private fun textComponents(
+    size: RcFloatWord,
+    weight: RcFloatWord,
+  ): List<Pair<String, RcOperation>> =
+    listOf("TextLayout" to textLayout(size, weight), "CoreText" to coreText(size, weight))
+
+  /** The draw command of [text], alone in a box, in a document generated at [density]. */
   private fun textCommand(text: RcOperation, density: Float = 1f): RcNativeDrawCommand {
     val document =
       RcDocument(
@@ -84,8 +102,8 @@ class RcNativeSnapshotTextValuesTest {
           RcVersion(1, 0, 0),
           properties =
             listOf(
-              RcHeaderProperty(RcHeader.DOC_WIDTH, RcHeaderValue.IntValue(100)),
-              RcHeaderProperty(RcHeader.DOC_HEIGHT, RcHeaderValue.IntValue(60)),
+              RcHeaderProperty(RcHeader.DOC_WIDTH, RcHeaderValue.IntValue(DOCUMENT_WIDTH)),
+              RcHeaderProperty(RcHeader.DOC_HEIGHT, RcHeaderValue.IntValue(DOCUMENT_HEIGHT)),
               RcHeaderProperty(
                 RcHeader.DOC_DENSITY_AT_GENERATION,
                 RcHeaderValue.FloatValue(literal(density)),
@@ -93,8 +111,8 @@ class RcNativeSnapshotTextValuesTest {
             ),
         ),
         listOf(
-          RcFloatExpression(NAN_ID, listOf(literal(0f), literal(0f), DIVIDE), null),
-          RcFloatExpression(INFINITY_ID, listOf(literal(1f), literal(0f), DIVIDE), null),
+          RcFloatExpression(NAN_ID, RC_NAN_EXPRESSION, null),
+          RcFloatExpression(INFINITY_ID, RC_INFINITY_EXPRESSION, null),
           RcTextData(TEXT_ID, "hello"),
           RcRootLayout(1),
           RcBoxLayout(3, 30, 1, 1),
@@ -104,25 +122,15 @@ class RcNativeSnapshotTextValuesTest {
         ) + List(5) { RcNoArg(RcOpcodes.CONTAINER_END) },
       )
     val snapshot = RcNativeSnapshotSession(RcDocumentCodec.encode(document)).snapshot()
-    val pending = ArrayDeque(listOf(snapshot.root))
-    while (pending.isNotEmpty()) {
-      val node = pending.removeFirst()
-      node.commands
-        .firstOrNull { it.text != null }
-        ?.let {
-          return it
-        }
-      pending.addAll(node.children)
-    }
-    error("no text command")
+    return snapshot.root.allDrawCommands().first { it.text != null }
   }
 
   private fun textLayout(size: RcFloatWord, weight: RcFloatWord) =
     RcTextLayout(
-      componentId = 5,
-      animationId = 50,
+      componentId = TEXT_COMPONENT_ID,
+      animationId = TEXT_ANIMATION_ID,
       textId = TEXT_ID,
-      color = 0xff000000.toInt(),
+      color = INK,
       fontSize = size,
       fontStyle = 0,
       fontWeight = weight,
@@ -136,26 +144,50 @@ class RcNativeSnapshotTextValuesTest {
     RcCoreText(
       textId = TEXT_ID,
       properties =
-        // TextStyle.java:48,52,54: 1 component id, 5 font size, 7 font weight.
         listOf(
-          RcTextStyleProperty.IntValue(1, 5),
-          RcTextStyleProperty.FloatValue(5, size),
-          RcTextStyleProperty.FloatValue(7, weight),
+          RcTextStyleProperty.IntValue(TEXT_STYLE_COMPONENT_ID, TEXT_COMPONENT_ID),
+          RcTextStyleProperty.FloatValue(TEXT_STYLE_FONT_SIZE, size),
+          RcTextStyleProperty.FloatValue(TEXT_STYLE_FONT_WEIGHT, weight),
         ),
     )
 
   private companion object {
     const val DENSITY = 3f
+    const val DOCUMENT_WIDTH = 100
+    const val DOCUMENT_HEIGHT = 60
     const val NAN_ID = 200
     const val INFINITY_ID = 201
     const val TEXT_ID = 101
-    val NAN = reference(NAN_ID)
-    val INFINITY = reference(INFINITY_ID)
-    /** AndroidX `DIV` (AnimatedFloatExpression.java:47). */
-    val DIVIDE = RcFloatExpressionEvaluator.operatorWord(RcFloatExpressionEvaluator.OFFSET + 4)
+    const val TEXT_COMPONENT_ID = 5
+    const val TEXT_ANIMATION_ID = 50
+    const val INK = 0xff000000.toInt()
+
+    /** CSS and Android's normal weight (`FontStyle.FONT_WEIGHT_NORMAL`). */
+    const val NORMAL_WEIGHT = 400f
+
+    /** `FontStyle.FONT_WEIGHT_BOLD`: a finite weight, taken as written. */
+    const val BOLD_WEIGHT = 700f
+
+    /** Android's weight range, `FontStyle.FONT_WEIGHT_MIN` to `FONT_WEIGHT_MAX`. */
+    const val MIN_WEIGHT = 1f
+    const val MAX_WEIGHT = 1000f
+
+    /** A finite size, taken as written. */
+    const val FINITE_SIZE = 20f
+
+    /** Below every size and weight Android takes. */
+    const val NEGATIVE = -5f
+
+    val COMPUTED_NAN = rcFloatReference(NAN_ID)
+    val COMPUTED_INFINITY = rcFloatReference(INFINITY_ID)
 
     fun literal(value: Float) = RcFloatWord.literal(value)
 
-    fun reference(id: Int) = RcFloatWord(0xff800000.toInt() or id)
+    fun RcFloatWord.describe(): String =
+      when (referencedId) {
+        NAN_ID -> "0 / 0"
+        INFINITY_ID -> "1 / 0"
+        else -> "$value"
+      }
   }
 }

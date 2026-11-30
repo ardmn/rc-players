@@ -36,6 +36,12 @@ internal const val TEXT_SIZE_CAP_PX: Float = 1_000_000f
 internal val NON_FINITE_FLOATS: List<Float> =
   listOf(Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY)
 
+/** One megabyte of chars, the size of the long host strings the players must render in time. */
+internal const val MEGABYTE_CHARS: Int = 1 shl 20
+
+/** A megabyte of one word: Skia's line breaker walks a word too long for a line once per line. */
+internal val MEGABYTE_WORD: String = "x".repeat(MEGABYTE_CHARS)
+
 /** A float word that reads variable [id], boxed as AndroidX's `Utils.asNan(id)` boxes it. */
 internal fun rcFloatReference(id: Int): RcFloatWord = RcFloatWord(RC_NAN_BOXED_ID_BITS or id)
 
