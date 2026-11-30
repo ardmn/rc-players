@@ -6,222 +6,384 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.ReusableContent
 import androidx.compose.runtime.ReusableContentHost
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.LookaheadScope
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.test.ExperimentalTestApi
-import androidx.compose.ui.test.runSkikoComposeUiTest
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.util.lerp
 import ee.schimke.composeai.rcplayer.protocol.RcAnimationSpec
 import ee.schimke.composeai.rcplayer.protocol.RcFloatWord
 import ee.schimke.composeai.rcplayer.runtime.RcNamedValue
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
+import kotlin.math.roundToInt
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.DurationUnit
+import kotlinx.coroutines.Dispatchers
 
-/**
- * A component's bounds animation (`animateRcBounds`) through the transitions a document's oracles
- * don't cover: a component no longer laid out, detached and attached again or reused, a spec
- * change, a position change during a size move, and a host clock that never moves.
- */
+/** A component's bounds animation (`animateRcBounds`) through the transitions no oracle covers. */
+@OptIn(ExperimentalTestApi::class)
 class RcAnimateBoundsTest {
   @Test
-  fun aMoveEndsOnTimeWhenTheComponentIsNoLongerLaidOut() {
-    val box = AnimatedBox()
-    box.renderFrame()
-    box.width = MOVED_WIDTH
-    box.renderFrame()
+  fun aMoveEndsOnTimeWhenTheComponentIsNoLongerLaidOut() =
+    AnimatedBox().use { box ->
+      box.renderFrame()
+      box.width = MOVED_WIDTH
+      box.renderFrame()
 
-    box.layOut = false
-    box.renderFramesFor(LINEAR_SPEC_MILLIS * 2)
+      box.layOut = false
+      box.renderFramesFor(LINEAR_SPEC_MILLIS * 2)
 
-    assertTrue(box.activity.isIdle, "the move is still running")
-    box.close()
-  }
-
-  @Test
-  fun aComponentAttachedAgainMidMoveShowsItsTargetAndIsIdle() {
-    val box = AnimatedBox()
-    box.renderFrame()
-    box.width = MOVED_WIDTH
-    box.renderFrame() // lays the change out
-    box.renderFrame() // the move's first frame
-
-    box.active = false
-    box.renderFrame()
-    box.active = true
-    box.renderFrame()
-
-    assertEquals(MOVED_WIDTH, box.laidOutWidth)
-    assertTrue(box.activity.isIdle, "a move with no frames is still registered")
-    box.close()
-  }
+      assertTrue(box.activity.isIdle, "the move is still running")
+    }
 
   @Test
-  fun aReusedComponentStartsAtItsNewSizeWithoutAMove() {
-    val box = AnimatedBox()
-    box.renderFrame()
-    box.active = false
-    box.renderFrame()
+  fun aComponentMovedToAnotherParentMidMoveShowsItsTargetAndIsIdle() =
+    AnimatedBox().use { box ->
+      box.renderFrame()
+      box.width = MOVED_WIDTH
+      box.renderFrame() // lays the change out
+      box.renderFrame() // the move's first frame
 
-    box.width = MOVED_WIDTH
-    box.active = true
-    box.renderFrame()
+      box.inSecondParent = true
+      box.renderFrame()
 
-    assertEquals(MOVED_WIDTH, box.laidOutWidth)
-    assertTrue(box.activity.isIdle, "the reused component moves from its old size")
-    box.close()
-  }
-
-  @Test
-  fun aSpecChangeMidMoveKeepsTheCurveTheMoveStartedWith() {
-    val box = AnimatedBox()
-    box.renderFrame()
-    box.width = MOVED_WIDTH
-    box.renderFrame() // lays the change out
-    box.renderFrame() // the move's first frame
-
-    box.spec = linearSpec(SLOW_SPEC_MILLIS)
-    box.renderFramesFor(LINEAR_SPEC_MILLIS)
-
-    assertEquals(MOVED_WIDTH, box.laidOutWidth, "the move did not end on its own spec's time")
-    box.close()
-  }
+      assertEquals(MOVED_WIDTH, box.laidOutWidth)
+      assertTrue(box.activity.isIdle, "a move with no frames is still registered")
+    }
 
   @Test
-  fun theMoveAfterASpecChangeUsesTheNewSpec() {
-    val box = AnimatedBox()
-    box.renderFrame()
-    box.width = MOVED_WIDTH
-    // A whole move on the first spec: its layout frame, its first frame, then its duration.
-    box.renderFramesFor(LINEAR_SPEC_MILLIS + FRAME_MILLIS * 2)
-    box.spec = linearSpec(SLOW_SPEC_MILLIS)
-    box.width = 0f
-    box.renderFrame() // lays the change out
-    box.renderFrame() // the move's first frame
+  fun aReusedComponentStartsAtItsNewSizeWithoutAMove() =
+    AnimatedBox().use { box ->
+      box.renderFrame()
+      box.active = false
+      box.renderFrame()
 
-    box.renderFramesFor(LINEAR_SPEC_MILLIS)
+      box.width = MOVED_WIDTH
+      box.active = true
+      box.renderFrame()
 
-    // Linear over the slow spec: back from the moved width by its share of the time.
-    val expected = MOVED_WIDTH * (1 - LINEAR_SPEC_MILLIS.toFloat() / SLOW_SPEC_MILLIS)
-    assertEquals(expected, box.laidOutWidth, PLACEMENT_TOLERANCE_PX)
-    box.close()
-  }
+      assertEquals(MOVED_WIDTH, box.laidOutWidth)
+      assertTrue(box.activity.isIdle, "the reused component moves from its old size")
+    }
 
   @Test
-  fun aPositionChangeDuringASizeMoveEndsWithIt() {
-    // AndroidX keeps one start for x, y, width and height.
-    val box = AnimatedBox()
-    box.renderFrame()
-    box.width = MOVED_WIDTH
-    box.renderFrame() // lays the change out
-    box.renderFrame() // the move's first frame
-    box.lead = MOVED_LEAD
-    box.renderFrame()
+  fun aComponentReusedForOtherContentMidMoveStopsTheMove() =
+    AnimatedBox().use { box ->
+      box.renderFrame()
+      box.width = MOVED_WIDTH
+      box.renderFrame() // lays the change out
+      box.renderFrame() // the move's first frame
 
-    // The move started a frame before the lead changed.
-    box.renderFramesFor(LINEAR_SPEC_MILLIS - FRAME_MILLIS)
+      box.reuseKey += 1
+      box.renderFrame()
 
-    assertEquals(MOVED_WIDTH, box.laidOutWidth)
-    assertEquals(MOVED_LEAD, box.laidOutX)
-    box.close()
-  }
+      assertEquals(MOVED_WIDTH, box.laidOutWidth)
+      assertTrue(box.activity.isIdle, "the old content's move is still running")
+    }
 
-  @OptIn(ExperimentalTestApi::class)
   @Test
-  fun aFrozenHostClockHoldsAChangeAndLetsATestGoIdle() = frozenHostClockGoesIdle(deferred = false)
+  fun aSpecChangeMidMoveKeepsTheCurveTheMoveStartedWith() =
+    AnimatedBox().use { box ->
+      box.renderFrame()
+      box.width = MOVED_WIDTH
+      box.renderFrame() // lays the change out
+      box.renderFrame() // the move's first frame
 
-  @OptIn(ExperimentalTestApi::class)
+      box.spec = linearSpec(SLOW_SPEC_MILLIS)
+      box.renderFramesFor(LINEAR_SPEC_MILLIS)
+
+      assertEquals(MOVED_WIDTH, box.laidOutWidth, "the move did not end on its own spec's time")
+    }
+
   @Test
-  fun aFrozenHostClockLetsADeferringPlayerGoIdle() = frozenHostClockGoesIdle(deferred = true)
+  fun theMoveAfterASpecChangeUsesTheNewSpec() =
+    AnimatedBox().use { box ->
+      box.renderFrame()
+      box.width = MOVED_WIDTH
+      // A whole move on the first spec: its layout frame, its first frame, then its duration.
+      box.renderFramesFor(LINEAR_SPEC_MILLIS + FRAME_MILLIS * 2)
+      box.spec = linearSpec(SLOW_SPEC_MILLIS)
+      box.width = 0f
+      box.renderFrame() // lays the change out
+      box.renderFrame() // the move's first frame
+
+      box.renderFramesFor(LINEAR_SPEC_MILLIS)
+
+      // Linear over the slow spec: back from the moved width by its share of the time.
+      val expected = MOVED_WIDTH * (1 - LINEAR_SPEC_MILLIS.toFloat() / SLOW_SPEC_MILLIS)
+      assertEquals(expected, box.laidOutWidth, PLACEMENT_TOLERANCE_PX)
+    }
+
+  /**
+   * AndroidX `AnimateMeasure.updateTarget`: on any target change every bound (x, y, width, height)
+   * restarts from where it is, and the move keeps its start, so its progress p carries on.
+   */
+  @Test
+  fun aPositionChangeDuringASizeMoveReBasesEveryBoundAndKeepsTheProgress() =
+    AnimatedBox().use { box ->
+      box.renderFrame()
+      box.width = MOVED_WIDTH
+      box.renderFrame() // lays the change out
+      box.renderFrame() // the move's first frame
+      box.lead = MOVED_LEAD
+      box.renderFrame() // one frame in: the lead's change re-bases the move
+      val widthWhenReBased = lerp(0f, MOVED_WIDTH, progressAfterFrames(1))
+
+      box.renderFrame()
+
+      val progress = progressAfterFrames(2)
+      assertEquals(
+        lerp(widthWhenReBased, MOVED_WIDTH, progress),
+        box.laidOutWidth,
+        PLACEMENT_TOLERANCE_PX,
+      )
+      assertEquals(lerp(0f, MOVED_LEAD, progress), box.laidOutX, PLACEMENT_TOLERANCE_PX)
+      box.renderFrame()
+      assertEquals(MOVED_WIDTH, box.laidOutWidth)
+      assertEquals(MOVED_LEAD, box.laidOutX)
+    }
+
+  /**
+   * AndroidX `AnimateMeasure.isDone` waits for the visibility time too, and a change before then
+   * keeps the move's start: its motion is already at 1, so the box lands on the new width at once.
+   */
+  @Test
+  fun aChangeAfterTheMotionButBeforeTheVisibilityTimeEndsLandsAtOnce() =
+    AnimatedBox(linearSpec(SHORT_SPEC_MILLIS, visibilityMillis = LINEAR_SPEC_MILLIS * 2)).use { box
+      ->
+      box.renderFrame()
+      box.width = MOVED_WIDTH
+      box.renderFrame() // lays the change out
+      box.renderFrame() // the move's first frame
+      box.renderFramesFor(SHORT_SPEC_MILLIS)
+
+      box.width = 0f
+      box.renderFrame()
+
+      assertEquals(0f, box.laidOutWidth)
+      box.renderFramesFor(LINEAR_SPEC_MILLIS * 2)
+      assertTrue(box.activity.isIdle, "the move outlived its visibility time")
+    }
+
+  /** AndroidX lands a move on the first frame whose motion progress reaches 1 (`isDone`). */
+  @Test
+  fun anOvershootingCurveLandsOnTheFirstFrameItReachesTheTarget() =
+    AnimatedBox(
+        linearSpec(SLOW_SPEC_MILLIS, visibilityMillis = FRAME_MILLIS)
+          .copy(motionEasingType = RcAndroidxEasing.CUBIC_OVERSHOOT),
+      )
+      .use { box ->
+        box.renderFrame()
+        box.width = MOVED_WIDTH
+        box.renderFrame() // lays the change out
+
+        val widths =
+          List((SLOW_SPEC_MILLIS / FRAME_MILLIS).toInt()) {
+            box.renderFrame()
+            box.laidOutWidth
+          }
+
+        assertTrue(widths.all { it <= MOVED_WIDTH }, "$widths")
+        assertEquals(MOVED_WIDTH, widths.last())
+      }
+
+  /** AndroidX's `stateLayout_instantTransition_whenDurationIsZero`: a zero spec snaps. */
+  @Test
+  fun aZeroDurationSpecLandsAChangeOnItsLayout() =
+    AnimatedBox(linearSpec(durationMillis = 0, visibilityMillis = 0)).use { box ->
+      box.renderFrame()
+      box.width = MOVED_WIDTH
+
+      box.renderFrame()
+
+      assertEquals(MOVED_WIDTH, box.laidOutWidth)
+      box.renderFrame()
+      assertTrue(box.activity.isIdle, "a zero-length move is still running")
+    }
+
+  @Test
+  fun aNegativeDurationScaleTimesAMoveAsTheDefaultScale() =
+    unusableDurationScaleTimesAMoveAsTheDefault(NEGATIVE_DURATION_SCALE)
+
+  @Test
+  fun aDurationScaleThatIsNotANumberTimesAMoveAsTheDefaultScale() =
+    unusableDurationScaleTimesAMoveAsTheDefault(Float.NaN)
+
+  private fun unusableDurationScaleTimesAMoveAsTheDefault(scaleFactor: Float) =
+    AnimatedBox(context = motionDurationScale(scaleFactor)).use { box ->
+      box.renderFrame()
+      box.width = MOVED_WIDTH
+      box.renderFrame() // lays the change out
+      box.renderFrame() // the move's first frame
+
+      box.renderFramesFor(LINEAR_SPEC_MILLIS)
+
+      assertEquals(MOVED_WIDTH, box.laidOutWidth)
+      assertTrue(box.activity.isIdle, "the move is still running")
+    }
+
+  @Test
+  fun aPositionOnlyMoveDoesNotMeasureTheComponentAgain() =
+    AnimatedBox().use { box ->
+      box.renderFrame()
+      box.lead = MOVED_LEAD
+      box.renderFrame() // lays the change out
+      val measuresBeforeTheMove = box.measures
+
+      box.renderFramesFor(LINEAR_SPEC_MILLIS + FRAME_MILLIS)
+
+      assertEquals(MOVED_LEAD, box.laidOutX)
+      assertEquals(measuresBeforeTheMove, box.measures)
+    }
+
+  @Test
+  fun aFrozenHostClockHoldsAChangeAndLetsATestGoIdle() =
+    frozenHostClockHoldsAChange(deferred = false)
+
+  @Test
+  fun aFrozenHostClockHoldsAChangeInADeferringPlayer() =
+    frozenHostClockHoldsAChange(deferred = true)
 
   /**
    * A host holds the document clock (a preview at one time) and changes a value: the change holds
-   * at its origin, as AndroidX holds it, and a test with `autoAdvance` still goes idle.
+   * at its origin as AndroidX holds it, the test goes idle, and moving the clock lands it.
    */
-  @OptIn(ExperimentalTestApi::class)
-  private fun frozenHostClockGoesIdle(deferred: Boolean) =
-    runSkikoComposeUiTest(
-      size = Size(ORACLE.documentSizePx.toFloat(), ORACLE.documentSizePx.toFloat()),
-      density = Density(1f),
-      testTimeout = IDLE_TEST_TIMEOUT,
-    ) {
-      val oracle = ORACLE
+  private fun frozenHostClockHoldsAChange(deferred: Boolean) =
+    runOracleComposeUiTest(FROZEN_CLOCK_WIDTH_ORACLE, IDLE_TEST_TIMEOUT) {
+      val oracle = FROZEN_CLOCK_WIDTH_ORACLE
       val values = mutableStateMapOf<String, RcNamedValue>()
       val widths = HashMap<Int, Int>()
-      setContent {
-        CompositionLocalProvider(
-          LocalRcAnimationClock provides RcAnimationClock { FROZEN_CLOCK_SECONDS },
-          LocalRcDeferLayoutAnimations provides deferred,
-          LocalRcComponentCoordinates provides
-            RcComponentCoordinatesListener { id, coordinates ->
-              widths[id] = coordinates.size.width
-            },
-        ) {
-          RcComposePlayer(
-            oracle.documentBytes,
-            Modifier.size(oracle.documentSizePx.dp),
-            namedValues = values,
-          )
-        }
-      }
-      waitForIdle()
-      val firstWrite = oracle.hostValueWrites.values.first()
-
-      values[oracle.hostValueName] = RcNamedValue.FloatValue(firstWrite)
+      var clockSeconds by mutableFloatStateOf(FROZEN_CLOCK_SECONDS)
+      setOracleContent(oracle, values, RcAnimationClock { clockSeconds }, deferred, widths)
       waitForIdle()
 
-      val held = oracle.expectedBounds.last().mapValues { it.value.width.toInt() }
+      values[oracle.hostValueName] = RcNamedValue.FloatValue(oracle.hostValueWrites.values.first())
+      waitForIdle()
+      val held = oracle.expectedBounds.last().widthsPx()
       assertEquals(held, widths.filterKeys { it in held })
+      clockSeconds += CLOCK_PAST_A_MOVE_SECONDS
+      waitForIdle()
+
+      val landed = MOVING_CLOCK_WIDTH_ORACLE.firstWriteLanded()
+      assertEquals(landed, widths.filterKeys { it in landed })
+    }
+
+  @Test
+  fun aMovingHostClockMovesAChangeWhenInfiniteFramesAreRefused() =
+    movingHostClockLandsAChange(deferred = false)
+
+  @Test
+  fun aMovingHostClockMovesAChangeInADeferringPlayerWhenInfiniteFramesAreRefused() =
+    movingHostClockLandsAChange(deferred = true)
+
+  /**
+   * The host's clock is the test's own, which a Compose UI test moves on every frame; its
+   * `autoAdvance` refuses infinite animations' frames, which a finite move must not need.
+   */
+  private fun movingHostClockLandsAChange(deferred: Boolean) =
+    runOracleComposeUiTest(MOVING_CLOCK_WIDTH_ORACLE, IDLE_TEST_TIMEOUT) {
+      val oracle = MOVING_CLOCK_WIDTH_ORACLE
+      val values = mutableStateMapOf<String, RcNamedValue>()
+      val widths = HashMap<Int, Int>()
+      val testClock = RcAnimationClock {
+        mainClock.currentTime.milliseconds.toDouble(DurationUnit.SECONDS).toFloat()
+      }
+      setOracleContent(oracle, values, testClock, deferred, widths)
+      waitForIdle()
+
+      values[oracle.hostValueName] = RcNamedValue.FloatValue(oracle.hostValueWrites.values.first())
+      waitForIdle()
+      mainClock.advanceTimeBy(CLOCK_PAST_A_MOVE_SECONDS.toDouble().seconds.inWholeMilliseconds)
+      waitForIdle()
+
+      val landed = oracle.firstWriteLanded()
+      assertEquals(landed, widths.filterKeys { it in landed })
     }
 
   /** A box whose bounds animate in a lookahead scope, on frames [FRAME_MILLIS] apart. */
-  private class AnimatedBox {
+  private class AnimatedBox(
+    spec: RcAnimationSpec = linearSpec(LINEAR_SPEC_MILLIS),
+    context: CoroutineContext = EmptyCoroutineContext,
+  ) : AutoCloseable {
     var width by mutableFloatStateOf(0f)
     var lead by mutableFloatStateOf(0f)
-    var spec by mutableStateOf(linearSpec(LINEAR_SPEC_MILLIS))
+    var spec by mutableStateOf(spec)
     /** Whether the parent still measures and places the box. */
     var layOut by mutableStateOf(true)
     /** Whether the box's content is active, as a lazy list's reused slot is. */
     var active by mutableStateOf(true)
+    /** The key of the content the box shows: a new one reuses the box for other content. */
+    var reuseKey by mutableIntStateOf(0)
+    /** Which of two parents holds the box: moving it detaches it and attaches it again. */
+    var inSecondParent by mutableStateOf(false)
     val activity = RcLayoutAnimationActivity()
     var laidOutWidth = Float.NaN
     var laidOutX = Float.NaN
+    /** How often the box itself was measured. */
+    var measures = 0
     private var frameMillis = 0L
 
     private val scene =
-      ImageComposeScene(width = SCENE_SIZE_PX, height = SCENE_SIZE_PX, density = Density(1f)) {
+      ImageComposeScene(
+        width = SCENE_SIZE_PX,
+        height = SCENE_SIZE_PX,
+        density = Density(1f),
+        // ImageComposeScene's own default dispatcher, plus what the test adds.
+        coroutineContext = Dispatchers.Unconfined + context,
+      ) {
         CompositionLocalProvider(LocalRcLayoutAnimationActivity provides activity) {
           LookaheadScope {
-            Layout(
-              content = {
+            val box = remember {
+              movableContentOf {
                 ReusableContentHost(active) {
-                  Row {
-                    Spacer(Modifier.width(lead.dp))
-                    Box(
-                      Modifier.animateRcBounds(this@LookaheadScope, spec)
-                        .onPlaced {
-                          laidOutWidth = it.size.width.toFloat()
-                          laidOutX = it.positionInParent().x
-                        }
-                        .size(width.dp, BOX_HEIGHT.dp),
-                    )
+                  ReusableContent(reuseKey) {
+                    Row {
+                      Spacer(Modifier.width(lead.dp))
+                      Box(
+                        Modifier.layout { measurable, constraints ->
+                            measures++
+                            val placeable = measurable.measure(constraints)
+                            layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+                          }
+                          .animateRcBounds(this@LookaheadScope, this@AnimatedBox.spec)
+                          .onPlaced {
+                            laidOutWidth = it.size.width.toFloat()
+                            laidOutX = it.positionInParent().x
+                          }
+                          .size(width.dp, BOX_HEIGHT.dp),
+                      )
+                    }
                   }
                 }
+              }
+            }
+            Layout(
+              content = {
+                Box { if (!inSecondParent) box() }
+                Box { if (inSecondParent) box() }
               },
             ) { measurables, constraints ->
               val placeables = if (layOut) measurables.map { it.measure(constraints) } else listOf()
@@ -241,34 +403,54 @@ class RcAnimateBoundsTest {
 
     fun renderFramesFor(millis: Long) = repeat((millis / FRAME_MILLIS).toInt()) { renderFrame() }
 
-    fun close() = scene.close()
+    override fun close() = scene.close()
   }
 
   private companion object {
     const val FRAME_MILLIS = 100L
     /** A linear spec's duration, three frames long. */
     const val LINEAR_SPEC_MILLIS = 300L
+    /** A spec over two frames. */
+    const val SHORT_SPEC_MILLIS = 200L
     /** A spec over ten frames: mid-way when [LINEAR_SPEC_MILLIS] is up. */
     const val SLOW_SPEC_MILLIS = 1_000L
     const val MOVED_WIDTH = 100f
     const val MOVED_LEAD = 40f
     const val BOX_HEIGHT = 10
     const val SCENE_SIZE_PX = 200
-    /** A width change on a frozen clock: AndroidX holds it at its origin on every frame. */
-    val ORACLE by lazy { RcSizeAnimationOracle.load("width-step0") }
-    const val FROZEN_CLOCK_SECONDS = 2.5f
     const val PLACEMENT_TOLERANCE_PX = RC_ORACLE_PLACEMENT_TOLERANCE_PX
+    /** Compose's `MotionDurationScale` must not be negative. */
+    const val NEGATIVE_DURATION_SCALE = -1f
 
-    /** AndroidX remote-core `Easing.LINEAR`. */
-    const val ANDROIDX_EASING_LINEAR = 4
+    /** A width change on a frozen clock: AndroidX holds it at its origin on every frame. */
+    val FROZEN_CLOCK_WIDTH_ORACLE by lazy { RcSizeAnimationOracle.load("width-step0") }
+    /** The same width change on a clock 100 ms a frame: AndroidX lands it in 300 ms. */
+    val MOVING_CLOCK_WIDTH_ORACLE by lazy { RcSizeAnimationOracle.load("width-step100") }
+    const val FROZEN_CLOCK_SECONDS = 2.5f
+    /** Past the default spec's 300 ms motion and visibility. */
+    const val CLOCK_PAST_A_MOVE_SECONDS = 1f
 
     /** Long enough for a few hundred frames, short enough to fail a hang quickly. */
     val IDLE_TEST_TIMEOUT = 20.seconds
 
-    fun linearSpec(durationMillis: Long): RcAnimationSpec =
+    fun linearSpec(
+      durationMillis: Long,
+      visibilityMillis: Long = durationMillis,
+    ): RcAnimationSpec =
       DefaultRcAnimationSpec.copy(
         motionDurationMillis = RcFloatWord.literal(durationMillis.toFloat()),
-        motionEasingType = ANDROIDX_EASING_LINEAR,
+        motionEasingType = RcAndroidxEasing.CUBIC_LINEAR,
+        visibilityDurationMillis = RcFloatWord.literal(visibilityMillis.toFloat()),
       )
+
+    /** A linear [LINEAR_SPEC_MILLIS] move's progress after [frames] frames from its start. */
+    fun progressAfterFrames(frames: Int): Float =
+      frames * FRAME_MILLIS.toFloat() / LINEAR_SPEC_MILLIS
+
+    fun Map<Int, Rect>.widthsPx(): Map<Int, Int> = mapValues { it.value.width.roundToInt() }
+
+    /** The widths AndroidX lands the first write on: the last frame before the second write. */
+    fun RcSizeAnimationOracle.firstWriteLanded(): Map<Int, Int> =
+      boundsOnFrame(hostValueWrites.keys.elementAt(1) - 1).widthsPx()
   }
 }

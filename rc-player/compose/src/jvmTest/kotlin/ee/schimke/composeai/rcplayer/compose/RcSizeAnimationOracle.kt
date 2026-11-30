@@ -3,11 +3,13 @@ package ee.schimke.composeai.rcplayer.compose
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.runtime.snapshots.SnapshotStateMap
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
@@ -17,6 +19,9 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.ComposeUiTest
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.runSkikoComposeUiTest
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
@@ -28,14 +33,12 @@ import java.io.File
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.math.abs
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
-import kotlin.time.DurationUnit
 import kotlinx.coroutines.Dispatchers
 
 /**
- * One AndroidX remote-core run of a size-animation document: the host's inputs before each frame
- * and the component bounds AndroidX laid out on it, read from `androidx-main-core-*.tsv` in the
- * fixture directory shared with the Swift tests.
+ * One AndroidX remote-core run of a size-animation document, read from `androidx-main-core-*.tsv`.
  */
 internal class RcSizeAnimationOracle(
   /** The fixture document, `<documentName>.rc`. */
@@ -58,14 +61,14 @@ internal class RcSizeAnimationOracle(
       val header = lines[HEADER_LINE]
       val componentIds =
         lines[COLUMN_NAMES_LINE].split(COLUMN_SEPARATOR).drop(FIRST_BOUNDS_COLUMN).map {
-          it.substringBefore(' ').removePrefix(COMPONENT_COLUMN_PREFIX).toInt()
+          it.substringBefore(HEADER_WORD_SEPARATOR).removePrefix(COMPONENT_COLUMN_PREFIX).toInt()
         }
       val rows = lines.drop(FIRST_FRAME_LINE).map { it.split(COLUMN_SEPARATOR) }
       return RcSizeAnimationOracle(
-        documentName = header.split(' ')[HEADER_CASE_WORD],
-        animationEnabled = header.headerField("animationEnabled").toBooleanStrict(),
-        hostValueWrites = header.frameMap("writes"),
-        densityChanges = header.frameMap("density"),
+        documentName = header.split(HEADER_WORD_SEPARATOR)[HEADER_CASE_WORD],
+        animationEnabled = header.headerField(ANIMATION_ENABLED_FIELD).toBooleanStrict(),
+        hostValueWrites = header.frameMap(WRITES_FIELD),
+        densityChanges = header.frameMap(DENSITY_FIELD),
         documentClockMillis = rows.map { it[CLOCK_COLUMN].toLong() },
         expectedBounds =
           rows.map { row ->
@@ -86,21 +89,26 @@ internal class RcSizeAnimationOracle(
 
     /** `name=value` in the header. */
     private fun String.headerField(name: String): String =
-      split(' ').single { it.startsWith("$name=") }.substringAfter('=')
+      split(HEADER_WORD_SEPARATOR)
+        .single { it.startsWith("$name$FIELD_VALUE_SEPARATOR") }
+        .substringAfter(FIELD_VALUE_SEPARATOR)
 
     /** `name={2=16.0, 8=100.0}` in the header as frame -> value; empty when absent. */
     private fun String.frameMap(name: String): Map<Int, Float> {
-      val entries = substringAfter("$name={", missingDelimiterValue = "").substringBefore('}')
+      val entries =
+        substringAfter("$name$FIELD_VALUE_SEPARATOR$FRAME_MAP_START", missingDelimiterValue = "")
+          .substringBefore(FRAME_MAP_END)
       return entries
-        .split(", ")
+        .split(FRAME_MAP_ENTRY_SEPARATOR)
         .filter { it.isNotEmpty() }
         .associate { entry ->
-          entry.substringBefore('=').toInt() to entry.substringAfter('=').toFloat()
+          entry.substringBefore(FIELD_VALUE_SEPARATOR).toInt() to
+            entry.substringAfter(FIELD_VALUE_SEPARATOR).toFloat()
         }
     }
 
     private fun String.toRect(): Rect {
-      val (x, y, width, height) = split(',').map { it.toFloat() }
+      val (x, y, width, height) = split(BOUNDS_SEPARATOR).map { it.toFloat() }
       return Rect(Offset(x, y), Size(width, height))
     }
 
@@ -108,8 +116,19 @@ internal class RcSizeAnimationOracle(
     private const val ORACLE_PREFIX = "androidx-main-core-"
     private const val COLUMN_SEPARATOR = "\t"
 
-    /** `# androidx-main-core <case> step=… animationEnabled=… writes={…} [density={…}]`. */
+    /**
+     * `# androidx-main-core <case> step=… animationEnabled=… writes={…}`; the clock oracles have
+     * `clockMs=[…]` for `step=` and a `density={…}`.
+     */
     private const val HEADER_LINE = 0
+    private const val HEADER_WORD_SEPARATOR = ' '
+    private const val FIELD_VALUE_SEPARATOR = '='
+    private const val FRAME_MAP_START = '{'
+    private const val FRAME_MAP_END = '}'
+    private const val FRAME_MAP_ENTRY_SEPARATOR = ", "
+    private const val ANIMATION_ENABLED_FIELD = "animationEnabled"
+    private const val WRITES_FIELD = "writes"
+    private const val DENSITY_FIELD = "density"
     /** `#`, the oracle's source, then the case: the fixture document's name. */
     private const val HEADER_CASE_WORD = 2
     /** `frame`, `clockMs`, `paints`, then `c<component id> x,y,w,h` per component. */
@@ -118,7 +137,12 @@ internal class RcSizeAnimationOracle(
     private const val COMPONENT_COLUMN_PREFIX = "c"
     private const val CLOCK_COLUMN = 1
     private const val FIRST_BOUNDS_COLUMN = 3
+    /** `x,y,w,h` in a component's column. */
+    private const val BOUNDS_SEPARATOR = ','
   }
+
+  /** The bounds AndroidX laid out on [frame], counted from 1 as the oracle counts. */
+  fun boundsOnFrame(frame: Int): Map<Int, Rect> = expectedBounds[frame - 1]
 
   /** The fixture document's bytes. */
   val documentBytes: ByteArray
@@ -182,12 +206,14 @@ internal fun playSizeAnimationOracle(
   hostRecompositionFrame: Int? = null,
 ): List<Map<Int, Rect>> {
   check(oracle.animationEnabled) { "the player plays with animations on" }
+
   val documentSizePx = oracle.documentSizePx
   val hostValueName = oracle.hostValueName
   val namedValues = mutableStateMapOf<String, RcNamedValue>()
   var hostDensity by mutableFloatStateOf(DEFAULT_DENSITY)
-  // Read by the clock on each frame, not by composition: only providing the clock or not composes.
-  var hostClockMillis = 0.0
+  // Snapshot state, as a host's clock usually is: a move held on a stopped clock resumes when it
+  // moves.
+  var hostClockMillis by mutableDoubleStateOf(0.0)
   var hostProvidesClock by mutableStateOf(false)
   var hostTag by mutableStateOf(INITIAL_HOST_TAG)
   val boundsByComponent = HashMap<Int, Rect>()
@@ -196,11 +222,8 @@ internal fun playSizeAnimationOracle(
     boundsByComponent[componentId] =
       Rect(coordinates.positionInRoot(), Size(size.width.toFloat(), size.height.toFloat()))
   }
-  val documentClock = RcAnimationClock {
-    // A Duration can't hold NaN, which a test hands the player as is.
-    if (hostClockMillis.isNaN()) Float.NaN
-    else hostClockMillis.milliseconds.toDouble(DurationUnit.SECONDS).toFloat()
-  }
+  // Plain division: a Duration can't hold NaN or a huge time, which a test hands the player as is.
+  val documentClock = RcAnimationClock { (hostClockMillis / MILLIS_PER_SECOND).toFloat() }
   val scene =
     ImageComposeScene(
       width = documentSizePx,
@@ -285,3 +308,55 @@ internal const val RC_ORACLE_FRAME_INTERVAL_MILLIS = 100L
 private const val DEFAULT_DENSITY = 1f
 private const val INITIAL_HOST_TAG = "player"
 private const val RECOMPOSED_HOST_TAG = "player-recomposed"
+
+/** Runs [block] in a Compose UI test whose window is [oracle]'s document, at 1 px per dp. */
+@OptIn(ExperimentalTestApi::class)
+internal fun runOracleComposeUiTest(
+  oracle: RcSizeAnimationOracle,
+  testTimeout: Duration,
+  block: ComposeUiTest.() -> Unit,
+) =
+  runSkikoComposeUiTest(
+    size = Size(oracle.documentSizePx.toFloat(), oracle.documentSizePx.toFloat()),
+    density = Density(DEFAULT_DENSITY),
+    testTimeout = testTimeout,
+  ) {
+    block()
+  }
+
+/**
+ * Shows [oracle]'s document in a player on the host's [clock], and records each component's
+ * laid-out width in [widths].
+ */
+@OptIn(ExperimentalTestApi::class)
+internal fun ComposeUiTest.setOracleContent(
+  oracle: RcSizeAnimationOracle,
+  namedValues: SnapshotStateMap<String, RcNamedValue>,
+  clock: RcAnimationClock,
+  deferLayoutAnimations: Boolean,
+  widths: MutableMap<Int, Int>,
+) = setContent {
+  CompositionLocalProvider(
+    LocalRcAnimationClock provides clock,
+    LocalRcDeferLayoutAnimations provides deferLayoutAnimations,
+    LocalRcComponentCoordinates provides
+      RcComponentCoordinatesListener { componentId, coordinates ->
+        widths[componentId] = coordinates.size.width
+      },
+  ) {
+    RcComposePlayer(
+      oracle.documentBytes,
+      Modifier.size(oracle.documentSizePx.dp),
+      namedValues = namedValues,
+    )
+  }
+}
+
+/** The ids AndroidX remote-core `Easing` gives the curves these tests use. */
+internal object RcAndroidxEasing {
+  const val CUBIC_LINEAR = 4
+  /** Dips below its start first. */
+  const val CUBIC_ANTICIPATE = 5
+  /** Passes its end, then comes back. */
+  const val CUBIC_OVERSHOOT = 6
+}

@@ -7,11 +7,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-/**
- * A component's size and position animate frame for frame as AndroidX remote-core animates them
- * (`AnimateMeasure`), on the document clock: each test plays one AndroidX oracle and compares every
- * frame.
- */
+/** Component bounds animate frame for frame as AndroidX remote-core's `AnimateMeasure` does. */
 class RcSizeAnimationParityTest {
   @Test fun aWidthChangeAnimatesOverTheDefaultSpec() = assertMatchesOracle("width-step100")
 
@@ -23,8 +19,6 @@ class RcSizeAnimationParityTest {
   fun aChangeMidAnimationRetargetsFromTheCurrentBoundsAndKeepsTheStartTime() =
     assertMatchesOracle("width-retarget-step100")
 
-  // `width-disabled-step0` needs the one-frame lag for a component that never animates, which this
-  // player does not have yet.
   @Test fun aFrozenDocumentClockHoldsAWidthChangeAtItsOrigin() = assertMatchesOracle("width-step0")
 
   @Test
@@ -126,6 +120,16 @@ class RcSizeAnimationParityTest {
   }
 
   @Test
+  fun theLargestHostClockHoldsAChangeAsAnyFrozenClockDoes() {
+    val frozenClock = RcSizeAnimationOracle.load("width-step0")
+
+    val laidOut =
+      playSizeAnimationOracle(frozenClock, hostClock = { _, _ -> LARGEST_HOST_CLOCK_MILLIS })
+
+    assertEquals(emptyList(), sizeAnimationMismatches(frozenClock.expectedBounds, laidOut))
+  }
+
+  @Test
   fun aHostClockRemovedMidAnimationLandsTheMove() {
     val oracle = RcSizeAnimationOracle.load("row-shift-step100")
 
@@ -166,7 +170,7 @@ class RcSizeAnimationParityTest {
   @Test
   fun anAnticipatingCurveNeverMakesASizeNegative() {
     val oracle = RcSizeAnimationOracle.load("width-step100")
-    val growing = oracle.documentBytesWithMotionEasing(ANDROIDX_EASING_CUBIC_ANTICIPATE)
+    val growing = oracle.documentBytesWithMotionEasing(RcAndroidxEasing.CUBIC_ANTICIPATE)
 
     val widths = playSizeAnimationOracle(oracle, documentBytes = growing).map { it.widths() }
 
@@ -177,7 +181,7 @@ class RcSizeAnimationParityTest {
   @Test
   fun anOvershootingCurveNeverMakesASizeNegative() {
     val oracle = RcSizeAnimationOracle.load("width-step100")
-    val shrinking = oracle.documentBytesWithMotionEasing(ANDROIDX_EASING_CUBIC_OVERSHOOT)
+    val shrinking = oracle.documentBytesWithMotionEasing(RcAndroidxEasing.CUBIC_OVERSHOOT)
 
     val widths =
       playSizeAnimationOracle(
@@ -247,10 +251,7 @@ class RcSizeAnimationParityTest {
     /** Android's "animator duration scale" 2x. */
     const val SLOWED_DURATION_SCALE = 2f
 
-    /** AndroidX remote-core `Easing.CUBIC_ANTICIPATE`: dips below its start first. */
-    const val ANDROIDX_EASING_CUBIC_ANTICIPATE = 5
-
-    /** AndroidX remote-core `Easing.CUBIC_OVERSHOOT`: passes its end, then comes back. */
-    const val ANDROIDX_EASING_CUBIC_OVERSHOOT = 6
+    /** The largest time a host clock can read: `Float.MAX_VALUE` seconds. */
+    const val LARGEST_HOST_CLOCK_MILLIS = Float.MAX_VALUE.toDouble() * MILLIS_PER_SECOND
   }
 }
