@@ -6,11 +6,10 @@ import kotlin.test.assertEquals
 /** How a host name resolves: `RcPlayerState.namedVariable` and the Apple controller both use it. */
 class RcHostNamesTest {
   @Test
-  fun aNamespacedNameIsTakenAsWritten() {
-    assertEquals(
-      SYSTEM_SCALE,
-      RcHostNames.resolve(SYSTEM_SCALE, setOf(RcHostNames.userName(SCALE))),
-    )
+  fun aNamespacedNameIsTakenAsWrittenEvenWhenItsUserFormIsDeclared() {
+    val declared = setOf(RcHostNames.userName(SYSTEM_SCALE))
+
+    assertEquals(SYSTEM_SCALE, RcHostNames.resolve(SYSTEM_SCALE, declared))
   }
 
   @Test
@@ -28,13 +27,15 @@ class RcHostNamesTest {
 
   @Test
   fun qualifiedPutsOnlyABareNameInTheUserNamespace() {
-    assertEquals("USER:$COUNT", RcHostNames.qualified(COUNT))
+    assertEquals(USER_COUNT, RcHostNames.qualified(COUNT))
     assertEquals(SYSTEM_SCALE, RcHostNames.qualified(SYSTEM_SCALE))
   }
 
   private companion object {
     const val COUNT = "count"
-    const val SCALE = "scale"
-    const val SYSTEM_SCALE = "SYSTEM:$SCALE"
+
+    /** As a document declares it: the user namespace, `:`, the name. */
+    const val USER_COUNT = "USER:count"
+    const val SYSTEM_SCALE = "SYSTEM:scale"
   }
 }

@@ -337,7 +337,9 @@ import Testing
   @Test func namedValuesCompareAsKotlinDoes() {
     #expect(NativeSwiftNamedValue.float(0) != .float(-0.0))
     #expect(NativeSwiftNamedValue.float(.nan) == .float(.nan))
-    #expect(NativeSwiftNamedValue.text("\u{E9}") != .text("e\u{301}"))
+    let composedEAcute = "\u{E9}"  // U+00E9
+    let decomposedEAcute = "e\u{301}"  // U+0065 U+0301
+    #expect(NativeSwiftNamedValue.text(composedEAcute) != .text(decomposedEAcute))
     #expect(NativeSwiftNamedValue.integer(1, float: -0.0) != .integer(1, float: 0))
     #expect(NativeSwiftNamedValue.floatArray([.nan, 0]) == .floatArray([.nan, 0]))
     #expect(NativeSwiftNamedValue.floatArray([0]) != .floatArray([-0.0]))

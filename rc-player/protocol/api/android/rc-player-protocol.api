@@ -1948,6 +1948,7 @@ public final class ee/schimke/composeai/rcplayer/protocol/RcHostNames {
 	public static final field INSTANCE Lee/schimke/composeai/rcplayer/protocol/RcHostNames;
 	public static final field NAMESPACE_SEPARATOR C
 	public static final field USER_NAMESPACE Ljava/lang/String;
+	public final fun declaredName (Ljava/lang/String;Ljava/util/Set;)Ljava/lang/String;
 	public final fun isNamespaced (Ljava/lang/String;)Z
 	public final fun qualified (Ljava/lang/String;)Ljava/lang/String;
 	public final fun resolve (Ljava/lang/String;Ljava/util/Set;)Ljava/lang/String;

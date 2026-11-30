@@ -194,7 +194,7 @@ public fun RcDocument.hardcodeUnboundNamedValues(bound: Set<String> = emptySet()
  */
 private fun RcDocument.declaredName(key: String): String? {
   val names = namedVariables.mapTo(mutableSetOf()) { it.name }
-  return RcHostNames.resolve(key, names).takeIf { it in names }
+  return RcHostNames.declaredName(key, names)
 }
 
 /**

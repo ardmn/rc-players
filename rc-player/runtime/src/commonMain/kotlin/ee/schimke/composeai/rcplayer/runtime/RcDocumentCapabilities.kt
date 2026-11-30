@@ -63,7 +63,9 @@ public data class RcDocumentCapabilities(
   public val colorNamedValues: Set<String>
     get() =
       namedValues
-        .filter { (name, type) -> name.contains(':') && type == RcNamedVariable.COLOR_TYPE }
+        .filter { (name, type) ->
+          RcHostNames.isNamespaced(name) && type == RcNamedVariable.COLOR_TYPE
+        }
         .keys
 
   /**

@@ -27,4 +27,8 @@ public object RcHostNames {
     val userName = userName(name)
     return if (userName in declaredNames) userName else name
   }
+
+  /** [resolve]'s answer when [declaredNames] declares it; null otherwise. */
+  public fun declaredName(name: String, declaredNames: Set<String>): String? =
+    resolve(name, declaredNames).takeIf { it in declaredNames }
 }

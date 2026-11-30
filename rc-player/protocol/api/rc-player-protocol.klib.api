@@ -5211,6 +5211,7 @@ final object ee.schimke.composeai.rcplayer.protocol/RcHostNames { // ee.schimke.
     final const val USER_NAMESPACE // ee.schimke.composeai.rcplayer.protocol/RcHostNames.USER_NAMESPACE|{}USER_NAMESPACE[0]
         final fun <get-USER_NAMESPACE>(): kotlin/String // ee.schimke.composeai.rcplayer.protocol/RcHostNames.USER_NAMESPACE.<get-USER_NAMESPACE>|<get-USER_NAMESPACE>(){}[0]
 
+    final fun declaredName(kotlin/String, kotlin.collections/Set<kotlin/String>): kotlin/String? // ee.schimke.composeai.rcplayer.protocol/RcHostNames.declaredName|declaredName(kotlin.String;kotlin.collections.Set<kotlin.String>){}[0]
     final fun isNamespaced(kotlin/String): kotlin/Boolean // ee.schimke.composeai.rcplayer.protocol/RcHostNames.isNamespaced|isNamespaced(kotlin.String){}[0]
     final fun qualified(kotlin/String): kotlin/String // ee.schimke.composeai.rcplayer.protocol/RcHostNames.qualified|qualified(kotlin.String){}[0]
     final fun resolve(kotlin/String, kotlin.collections/Set<kotlin/String>): kotlin/String // ee.schimke.composeai.rcplayer.protocol/RcHostNames.resolve|resolve(kotlin.String;kotlin.collections.Set<kotlin.String>){}[0]

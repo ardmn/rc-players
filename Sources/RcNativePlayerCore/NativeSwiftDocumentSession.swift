@@ -1028,7 +1028,8 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     return true
   }
 
-  /// A host write by the name a host addresses it with; see `namedVariable(for:)`.
+  /// A host write by the name a host addresses it with; see `namedVariable(for:)`. A host passes an
+  /// `.integer` without a float view; only a restore carries one (`restoreNamedValue`).
   @_spi(RemoteComposeController)
   public func setNamedValue(_ value: NativeSwiftNamedValue, for name: String) -> Bool {
     stateLock.lock()
