@@ -1423,9 +1423,9 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     // An exact size the Kotlin player hands Compose as `Dp`: NaN is `Dp.Unspecified`, which sizes
     // the component by its content, and an infinity is constrained to what the parent allows.
     if NativeSwiftDimensionType.isExact(type) {
-      let value = NativeSwiftFloatExpression.resolve(word, values: values)
-      if value.isNaN { return (NativeSwiftDimensionType.wrap, 0) }
-      if value == .infinity { return (NativeSwiftDimensionType.fill, 1) }
+      let exactSize = NativeSwiftFloatExpression.resolve(word, values: values)
+      if exactSize.isNaN { return (NativeSwiftDimensionType.wrap, 0) }
+      if exactSize == .infinity { return (NativeSwiftDimensionType.fill, 1) }
     }
     return (type, Self.resolvedFloat(word, values: values))
   }
@@ -1507,12 +1507,8 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     integers[id] = nativeSwiftIntegerView(value)
   }
 
-  /// A host's float write, AndroidX's `RemoteComposeState.overrideFloat`
-  /// (RemoteComposeState.java:318-324): nothing for the value a computed id (`computedFloatIDs`, or
-  /// one no document float seeds, as a clock) holds now, so it stays computed; otherwise
-  /// `storeFloat`. An equal write to a document's plain
-  /// float is still stored, which only records it for a reopened session (`writtenNamedValues`).
-  /// NaN is never equal to itself and is always written.
+  /// A host's float write, AndroidX's `overrideFloat` (RemoteComposeState.java:318-324): a value
+  /// equal to what a computed id holds leaves it computed; anything else (NaN included) is stored.
   private func overrideFloat(_ id: Int, _ value: Float) {
     let isComputed =
       floatOverrides[id] == nil && (computedFloatIDs.contains(id) || floats[id] == nil)
@@ -1779,11 +1775,8 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     // first pass gives the measurement something better than zero to read, the second lets an
     // expression that reads a measured value see it. Evaluation is pure, so repeating it is safe.
     //
-    // This first pass is deliberately tolerant. An expression that reads a binding the measurement
-    // below has not produced yet resolves that reference to zero; a NaN or an infinity from that is
-    // a value like any other, but an expression that fails (a list read past its end) is dropped
-    // here, which leaves the id unset, exactly as it was before this pass existed. The
-    // authoritative pass after the measurement evaluates it for real and throws if it still fails.
+    // This first pass is tolerant: an expression that fails (a list read past its end) is dropped,
+    // leaving its id unset; the pass after the measurement throws if it still fails.
     //
     // The first pass only changes what the second computes when something sits between them to
     // read it -- a component-value binding -- or when an expression reads an id that the same or a

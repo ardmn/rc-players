@@ -16,13 +16,10 @@ enum NativeSwiftDocumentDecoder {
   private static let maximumNodes = 20_000
   private static let maximumNestingDepth = 256
   /// The loop operations one document may unroll, all loops together: AndroidX's per-frame
-  /// `MAX_OP_COUNT` (Limits.java:24). Past it AndroidX fails the frame (RemoteContext.java:1146);
-  /// here the next pass stops instead. AndroidX also counts a frame's other operations; only loops
-  /// count here.
+  /// `MAX_OP_COUNT` (Limits.java:24), where the next pass stops instead of failing the frame.
   ///
-  /// Known divergence: AndroidX counts from zero on every paint, only the loops that paint. Loops
-  /// are unrolled once at decode here, so a loop that does not paint (a GONE component's, a false
-  /// conditional's) still spends its share; the Kotlin player keeps each loop's last count.
+  /// Known divergence: AndroidX counts per paint, only loops that paint; this counts once at decode,
+  /// so a GONE component's loop still spends its share.
   static let maximumLoopOperationsPerDocument = 20_000
   /// The refusal when a for-each or a loop needs more generated ids than the macro range holds.
   private static let macroIDsExhausted = "LOOM macro generated-id range is exhausted"
@@ -276,33 +273,7 @@ enum NativeSwiftDocumentDecoder {
       let input: WireReader
       let blocks: [Int: Data]
       /// The loop whose passes run above this frame, one at a time, when this is where it resumes.
-      var loop: LoopExpansion? = nil
-    }
-    /// A loop unrolled one pass at a time, once the previous pass and its nested loops ran, so the
-    /// passes are charged to `loopOperationsLeft` in AndroidX's order.
-    final class LoopExpansion {
-      /// The variable each pass sets to its index, or 0 for a loop that names none.
-      let indexID: Int
-      let body: Data
-      let step: Float
-      let until: Float
-      /// What one pass costs: itself and each operation directly in its body.
-      let passCost: Int
-      /// The index's value for the next pass, and the one the last pass ran with.
-      var nextIndexValue: Float
-      var lastIndexValue: Float = .nan
-      var passesRun = 0
-      var isFinished = false
-      var hasIndex: Bool { indexID != 0 }
-
-      init(indexID: Int, body: Data, from: Float, step: Float, until: Float, passCost: Int) {
-        self.indexID = indexID
-        self.body = body
-        self.nextIndexValue = from
-        self.step = step
-        self.until = until
-        self.passCost = passCost
-      }
+      var loop: NativeSwiftLoopExpansion? = nil
     }
     /// The loop operations the document may still unroll; see `maximumLoopOperationsPerDocument`.
     var loopOperationsLeft = maximumLoopOperationsPerDocument
@@ -1024,23 +995,16 @@ enum NativeSwiftDocumentDecoder {
     /// Unrolls the loop's next pass.
     /// - Returns: The pass; once the loop ends, the constant setting its index to its last value;
     ///   then nil.
-    func nextLoopInput(_ loop: LoopExpansion) throws -> Data? {
+    func nextLoopInput(_ loop: NativeSwiftLoopExpansion) throws -> Data? {
       guard !loop.isFinished else { return nil }
-      /// A `DataFloat` operation setting `id` to `value`, in the wire's big-endian words.
-      func floatConstantOperation(id: Int, value: Float) -> Data {
-        var operation = Data([UInt8(NativeSwiftWireOpcode.dataFloat)])
-        for word in [UInt32(bitPattern: Int32(id)), value.bitPattern] {
-          withUnsafeBytes(of: word.bigEndian) { operation.append(contentsOf: $0) }
-        }
-        return operation
-      }
       // AndroidX's `for (i = from; i < until; i += step)` (LoopOperation.java:125); a loop that
       // never ends (an infinite bound, a step that does not move the index up) stops at the budget.
       guard loop.nextIndexValue < loop.until, loop.passCost <= loopOperationsLeft else {
         loop.isFinished = true
         // After the loop its index holds the last value it was given.
         guard loop.hasIndex, loop.passesRun > 0 else { return nil }
-        return floatConstantOperation(id: loop.indexID, value: loop.lastIndexValue)
+        return NativeSwiftLoopExpansion.floatConstantOperation(
+          id: loop.indexID, value: loop.lastIndexValue)
       }
       loopOperationsLeft -= loop.passCost
       loop.passesRun += 1
@@ -1052,7 +1016,8 @@ enum NativeSwiftDocumentDecoder {
         }
         let passID = nextMacroGeneratedID
         nextMacroGeneratedID += 1
-        let indexConstant = floatConstantOperation(id: passID, value: loop.nextIndexValue)
+        let indexConstant = NativeSwiftLoopExpansion.floatConstantOperation(
+          id: passID, value: loop.nextIndexValue)
         let remappedBody = try remappedMacroBody(loop.body, mappings: [loop.indexID: passID])
         pass = indexConstant + remappedBody
       } else {
@@ -1244,7 +1209,7 @@ enum NativeSwiftDocumentDecoder {
         }
         // AndroidX counts a pass and each operation directly in its body. A loop nested in the
         // body is refused: `skipOperationPayload` has no LoopStart case.
-        let loop = LoopExpansion(
+        let loop = NativeSwiftLoopExpansion(
           indexID: indexID, body: body, from: from, step: step, until: until,
           passCost: 1 + capturedBodyTopLevelOperations)
         suspendedInputs.append(MacroExpansionFrame(input: input, blocks: macroBlocks, loop: loop))
