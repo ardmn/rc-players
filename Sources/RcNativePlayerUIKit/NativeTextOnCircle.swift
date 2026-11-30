@@ -110,3 +110,19 @@ extension NativeSwiftDrawCommandSnapshot {
   /// kind.
   var typesetTextSizes: [Float] { kind == NativeSwiftDrawKind.textOnCircle ? [textSize] : [] }
 }
+
+#if canImport(UIKit)
+  import UIKit
+
+  extension NativeTextAttributes {
+    /// A canvas `DrawTextOnCircle`'s string. It keeps the colour's own alpha: the canvas has
+    /// already put the paint alpha on the context.
+    static func circleString(
+      for command: NativeDrawCommand, font: UIFont, layoutDirection: UIUserInterfaceLayoutDirection
+    ) -> NSAttributedString {
+      string(
+        for: command, font: font, scale: 1, layoutDirection: layoutDirection,
+        keepingColorAlpha: true)
+    }
+  }
+#endif

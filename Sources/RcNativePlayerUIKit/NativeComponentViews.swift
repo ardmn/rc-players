@@ -2339,7 +2339,8 @@
         command.textStyle.maxLines > 1
         ? .byWordWrapping : lineBreakMode(command.textStyle.overflow)
       // The paint alpha replaces the colour's unless the context already carries it.
-      let color = keepingColorAlpha ? command.color : command.color.withAlphaComponent(command.alpha)
+      let color =
+        keepingColorAlpha ? command.color : command.color.withAlphaComponent(command.alpha)
       var attributes: [NSAttributedString.Key: Any] = [
         .font: font,
         .foregroundColor: color,
@@ -2357,16 +2358,6 @@
         attributes[.strokeWidth] = max(command.strokeWidth / font.pointSize * 100, 0.1)
       }
       return NSAttributedString(string: command.text ?? "", attributes: attributes)
-    }
-
-    /// A canvas `DrawTextOnCircle`'s string. It keeps the colour's own alpha: the canvas has
-    /// already put the paint alpha on the context.
-    static func circleString(
-      for command: NativeDrawCommand, font: UIFont, layoutDirection: UIUserInterfaceLayoutDirection
-    ) -> NSAttributedString {
-      string(
-        for: command, font: font, scale: 1, layoutDirection: layoutDirection,
-        keepingColorAlpha: true)
     }
 
     private static func alignment(
@@ -2808,7 +2799,12 @@
     private func drawText(_ command: NativeDrawCommand) {
       guard command.blendMode != NativeSwiftPaintBlendMode.destination else { return }
       guard command.text != nil, let context = UIGraphicsGetCurrentContext() else { return }
-      let line = textLine(command)
+      let font = NativeTextAttributes.font(
+        for: command, scale: 1, fontNames: fontNames, fontCompatibility: fontCompatibility)
+      let attributed = NativeTextAttributes.string(
+        for: command, font: font, scale: 1,
+        layoutDirection: effectiveUserInterfaceLayoutDirection)
+      let line = CTLineCreateWithAttributedString(attributed)
       var ascent: CGFloat = 0
       var descent: CGFloat = 0
       var leading: CGFloat = 0
@@ -2840,16 +2836,6 @@
       let string = NativeTextAttributes.circleString(
         for: command, font: font, layoutDirection: effectiveUserInterfaceLayoutDirection)
       NativeTextOnCircle.draw(typesetCircleStrings.typeset(string), along: circle, in: context)
-    }
-
-    /// The command's string typeset with the canvas's fonts.
-    private func textLine(_ command: NativeDrawCommand) -> CTLine {
-      let font = NativeTextAttributes.font(
-        for: command, scale: 1, fontNames: fontNames, fontCompatibility: fontCompatibility)
-      return CTLineCreateWithAttributedString(
-        NativeTextAttributes.string(
-          for: command, font: font, scale: 1,
-          layoutDirection: effectiveUserInterfaceLayoutDirection))
     }
 
     private func drawImage(_ command: NativeDrawCommand, _ context: CGContext) {
