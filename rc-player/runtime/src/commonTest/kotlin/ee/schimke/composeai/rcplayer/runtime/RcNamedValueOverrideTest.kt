@@ -25,8 +25,8 @@ class RcNamedValueOverrideTest {
       RcHeader(RcVersion(0, 1, 0)),
       listOf(
         RcNamedVariable(50, RcNamedVariable.INT_TYPE, "USER:enabled"),
-        RcFloatList(51, listOf(RcFloatWord.literal(1f), RcFloatWord.literal(2f))),
-        RcNamedVariable(51, RcNamedVariable.FLOAT_ARRAY_TYPE, "USER:series"),
+        RcFloatList(SERIES_ID, listOf(RcFloatWord.literal(1f), RcFloatWord.literal(2f))),
+        RcNamedVariable(SERIES_ID, RcNamedVariable.FLOAT_ARRAY_TYPE, SERIES_NAME),
         RcFloatConstant(52, RcFloatWord.literal(3f)),
         RcNamedVariable(52, RcNamedVariable.FLOAT_TYPE, "plain"),
         RcFloatConstant(53, RcFloatWord.literal(4f)),
@@ -48,46 +48,43 @@ class RcNamedValueOverrideTest {
   @Test
   fun aFloatArrayOverrideReplacesTheListAndClearingRestoresTheAuthoredOne() {
     val state = RcPlayerState(document())
-    assertEquals(RcNamedValue.FloatArrayValue(listOf(1f, 2f)), state.namedValue("USER:series"))
+    assertEquals(RcNamedValue.FloatArrayValue(listOf(1f, 2f)), state.namedValue(SERIES_NAME))
 
-    state.setNamedValue("USER:series", RcNamedValue.FloatArrayValue(listOf(5f, 6f, 7f)))
-    assertEquals(listOf(5f, 6f, 7f), state.floatValues(51)?.toList())
+    state.setNamedValue(SERIES_NAME, RcNamedValue.FloatArrayValue(listOf(5f, 6f, 7f)))
+    assertEquals(listOf(5f, 6f, 7f), state.floatValues(SERIES_ID)?.toList())
 
-    state.clearNamedValue("USER:series")
-    assertEquals(listOf(1f, 2f), state.floatValues(51)?.toList())
+    state.clearNamedValue(SERIES_NAME)
+    assertEquals(listOf(1f, 2f), state.floatValues(SERIES_ID)?.toList())
   }
 
   /**
-   * A float array no float list could hold — more values than [RcFloatList.MAX_VALUES] — is
-   * ignored, and the list stays as it was: the native Swift player and the iOS controller refuse
-   * the same arrays. It must not throw, because a host's map reaches here from inside composition
-   * (`RcComposePlayer`'s `applyHostValues`), where a throw crashes the app; AndroidX holds every
-   * float list to the same size (DataListFloat.java:115).
+   * An array past AndroidX's float-list cap (DataListFloat.java:115) is ignored, not thrown: a
+   * host's map reaches here from inside composition, where a throw crashes the app.
    */
   @Test
   fun aFloatArrayNoFloatListCouldHoldIsIgnored() {
     val state = RcPlayerState(document())
-    for (values in invalidFloatArrays) {
-      state.setNamedValue("USER:series", RcNamedValue.FloatArrayValue(values))
-      assertEquals(listOf(1f, 2f), state.floatValues(51)?.toList())
+    for (values in floatArraysPastTheListCap) {
+      state.setNamedValue(SERIES_NAME, RcNamedValue.FloatArrayValue(values))
+      assertEquals(listOf(1f, 2f), state.floatValues(SERIES_ID)?.toList())
     }
     state.setNamedValue(
-      "USER:series",
+      SERIES_NAME,
       RcNamedValue.FloatArrayValue(List(RcFloatList.MAX_VALUES) { 1f }),
     )
-    assertEquals(RcFloatList.MAX_VALUES, state.floatValues(51)?.size)
+    assertEquals(RcFloatList.MAX_VALUES, state.floatValues(SERIES_ID)?.size)
   }
 
   /** A host's map seeded at construction is read the same way: an invalid array is ignored. */
   @Test
   fun anInvalidFloatArrayInTheSeededMapIsIgnored() {
-    for (values in invalidFloatArrays) {
+    for (values in floatArraysPastTheListCap) {
       val state =
         RcPlayerState(
           document(),
-          namedValues = mapOf("USER:series" to RcNamedValue.FloatArrayValue(values)),
+          namedValues = mapOf(SERIES_NAME to RcNamedValue.FloatArrayValue(values)),
         )
-      assertEquals(listOf(1f, 2f), state.floatValues(51)?.toList())
+      assertEquals(listOf(1f, 2f), state.floatValues(SERIES_ID)?.toList())
     }
   }
 
@@ -96,11 +93,11 @@ class RcNamedValueOverrideTest {
   fun aValueOfAnotherTypeStillThrows() {
     val state = RcPlayerState(document())
     assertFailsWith<IllegalArgumentException> {
-      state.setNamedValue("USER:series", RcNamedValue.FloatValue(1f))
+      state.setNamedValue(SERIES_NAME, RcNamedValue.FloatValue(1f))
     }
   }
 
-  private val invalidFloatArrays = listOf(List(RcFloatList.MAX_VALUES + 1) { 1f })
+  private val floatArraysPastTheListCap = listOf(List(RcFloatList.MAX_VALUES + 1) { 1f })
 
   /**
    * Any value is one a float list holds: AndroidX's `UpdateDynamicFloatList` writes NaN or an
@@ -110,8 +107,10 @@ class RcNamedValueOverrideTest {
   fun aFloatArrayOfNonFiniteValuesReplacesTheList() {
     val state = RcPlayerState(document())
     val values = listOf(Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY, -0f)
-    state.setNamedValue("USER:series", RcNamedValue.FloatArrayValue(values))
-    assertEquals(values.map(Float::toRawBits), state.floatValues(51)?.map(Float::toRawBits))
+
+    state.setNamedValue(SERIES_NAME, RcNamedValue.FloatArrayValue(values))
+
+    assertEquals(values.map(Float::toRawBits), state.floatValues(SERIES_ID)?.map(Float::toRawBits))
   }
 
   @Test
@@ -122,7 +121,7 @@ class RcNamedValueOverrideTest {
     state.setNamedValue("series", RcNamedValue.FloatArrayValue(listOf(9f)))
 
     assertEquals(1, state.integer(50))
-    assertEquals(listOf(9f), state.floatValues(51)?.toList())
+    assertEquals(listOf(9f), state.floatValues(SERIES_ID)?.toList())
     assertEquals(RcNamedValue.Integer(1), state.namedValue("enabled"))
   }
 
@@ -197,5 +196,11 @@ class RcNamedValueOverrideTest {
     state.clearNamedValue("USER:accent")
     state.applyColorExpression(expression)
     assertEquals(red, state.color(61))
+  }
+
+  private companion object {
+    /** The document's float-array variable: its id and its host name. */
+    const val SERIES_ID = 51
+    const val SERIES_NAME = "${RcNamedVariable.USER_DOMAIN}:series"
   }
 }

@@ -42,8 +42,14 @@ class RcTouchExpressionRuntimeTest {
    */
   @Test
   fun aNaNValueSnapsToTheFirstNotch() {
-    val even = RcTouchExpressionRuntime(touch(RcTouchExpression.STOP_NOTCHES_EVEN, listOf(4f)))
-    assertEquals(0f, even.stopTarget(Float.NaN, 0f, 100f, ::resolve))
+    val notchCount = 4f
+    val minimum = 0f
+    val evenNotches =
+      RcTouchExpressionRuntime(touch(RcTouchExpression.STOP_NOTCHES_EVEN, listOf(notchCount)))
+
+    val target = evenNotches.stopTarget(Float.NaN, minimum, maximum = 100f, ::resolve)
+
+    assertEquals(minimum, target)
   }
 
   @Test

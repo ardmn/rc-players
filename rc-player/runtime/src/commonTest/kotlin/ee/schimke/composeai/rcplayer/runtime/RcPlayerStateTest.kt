@@ -39,6 +39,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcMatrixVectorMath
 import ee.schimke.composeai.rcplayer.protocol.RcNamedVariable
 import ee.schimke.composeai.rcplayer.protocol.RcNoArg
 import ee.schimke.composeai.rcplayer.protocol.RcOpcodes
+import ee.schimke.composeai.rcplayer.protocol.RcOperation
 import ee.schimke.composeai.rcplayer.protocol.RcPathExpression
 import ee.schimke.composeai.rcplayer.protocol.RcRootContentBehavior
 import ee.schimke.composeai.rcplayer.protocol.RcRootContentDescription
@@ -334,53 +335,60 @@ class RcPlayerStateTest {
     }
 
     assertEquals(listOf(1f, 3f, 5f), values)
-    // Java's `for (float i = from; i < until; i += step)` (LoopOperation.java:125), stopped by the
-    // frame's operation budget. Bounds are variables, as a host's are: a NaN literal is an id.
-    fun passes(from: Float, until: Float, step: Float): List<Float> {
-      state.setFloat(30, from)
-      state.setFloat(31, step)
-      state.setFloat(32, until)
-      val seen = mutableListOf<Float>()
-      state.forEachLoopValue(
-        RcLoopOperation(
-          0,
-          RcFloatWord(0x7fc00000 or 30),
-          RcFloatWord(0x7fc00000 or 31),
-          RcFloatWord(0x7fc00000 or 32),
-        ),
-        bodyOperations = 0,
-        seen::add,
+  }
+
+  /**
+   * Java's `for (float i = from; i < until; i += step)` (LoopOperation.java:125) never ends for
+   * these bounds; the frame's operation budget stops it, a pass with no body costing one.
+   */
+  @Test
+  fun aLoopThatNeverEndsInJavaStopsAtTheFrameBudget() {
+    val state = emptyState()
+    val neverEnding =
+      listOf(
+        LoopBounds(from = 0f, until = Float.POSITIVE_INFINITY, step = 1f),
+        LoopBounds(from = 0f, until = 1f, step = 0f),
+        LoopBounds(from = Float.NEGATIVE_INFINITY, until = 0f, step = 1f),
+        LoopBounds(from = 0f, until = 1f, step = -1f),
+        // 1e9 + 1 rounds back to 1e9 in float: the index never advances.
+        LoopBounds(from = 1e9f, until = 2e9f, step = 1f),
       )
-      return seen
+
+    for (bounds in neverEnding) {
+      assertEquals(ANDROIDX_MAX_OP_COUNT, state.loopPasses(bounds).size, "$bounds")
     }
-    // 100 000 passes in Java: the budget stops the loop, a pass with no body costing one.
-    val capped = passes(0f, 1f, 0.00001f)
-    assertEquals(ANDROIDX_MAX_OP_COUNT, capped.size)
-    assertEquals(0f, capped.first())
-    assertEquals(ANDROIDX_MAX_OP_COUNT, passes(0f, Float.POSITIVE_INFINITY, 1f).size)
-    assertEquals(ANDROIDX_MAX_OP_COUNT, passes(0f, 1f, 0f).size)
-    // 1e9 + 1 rounds back to 1e9: the index never advances.
-    assertEquals(ANDROIDX_MAX_OP_COUNT, passes(1e9f, 2e9f, 1f).size)
-    assertEquals(ANDROIDX_MAX_OP_COUNT, passes(Float.NEGATIVE_INFINITY, 0f, 1f).size)
-    // A NaN bound fails `i < until` at once; a NaN step runs the first pass, then the index is NaN.
-    assertTrue(passes(Float.NaN, 1f, 1f).isEmpty())
-    assertTrue(passes(0f, Float.NaN, 1f).isEmpty())
-    assertEquals(listOf(0f), passes(0f, 1f, Float.NaN))
-    assertTrue(passes(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY, 1f).isEmpty())
-    // A negative step with from < until runs until the cap, as Java's loop would never end.
-    assertEquals(ANDROIDX_MAX_OP_COUNT, passes(0f, 1f, -1f).size)
-    val zeroIterations = mutableListOf<Float>()
-    state.forEachLoopValue(
-      RcLoopOperation(
-        0,
-        RcFloatWord.literal(3f),
-        RcFloatWord.literal(-1f),
-        RcFloatWord.literal(0f),
+  }
+
+  /** A finite loop longer than the budget (100,000 passes in Java) runs its first passes only. */
+  @Test
+  fun aLoopLongerThanTheBudgetRunsItsFirstPasses() {
+    val passes = emptyState().loopPasses(LoopBounds(from = 0f, until = 1f, step = 0.00001f))
+
+    assertEquals(ANDROIDX_MAX_OP_COUNT, passes.size)
+    assertEquals(0f, passes.first())
+  }
+
+  /** A NaN bound fails `i < until` at once; a NaN step runs one pass, then the index is NaN. */
+  @Test
+  fun aNaNBoundRunsWhatJavasLoopRuns() {
+    val state = emptyState()
+
+    assertEquals(emptyList(), state.loopPasses(LoopBounds(from = Float.NaN, until = 1f, step = 1f)))
+    assertEquals(emptyList(), state.loopPasses(LoopBounds(from = 0f, until = Float.NaN, step = 1f)))
+    assertEquals(listOf(0f), state.loopPasses(LoopBounds(from = 0f, until = 1f, step = Float.NaN)))
+    assertEquals(
+      emptyList(),
+      state.loopPasses(
+        LoopBounds(from = Float.POSITIVE_INFINITY, until = Float.POSITIVE_INFINITY, step = 1f),
       ),
-      bodyOperations = 0,
-      zeroIterations::add,
     )
-    assertTrue(zeroIterations.isEmpty())
+  }
+
+  @Test
+  fun aLoopWhoseStartIsPastItsEndRunsNoPass() {
+    val passes = emptyState().loopPasses(LoopBounds(from = 3f, until = 0f, step = -1f))
+
+    assertEquals(emptyList(), passes)
   }
 
   /**
@@ -389,25 +397,31 @@ class RcPlayerStateTest {
    */
   @Test
   fun aLoopNestSpendsOneBudgetAsAndroidXCountsIt() {
-    val state = RcPlayerState(RcDocument(RcHeader(RcVersion(1, 0, 0)), emptyList()))
-    state.setFloat(30, Float.POSITIVE_INFINITY)
-    state.setFloat(31, 3f)
+    val state = emptyState()
+    state.setFloat(UNTIL_ID, Float.POSITIVE_INFINITY)
+    var outerPasses = 0
+    var innerPasses = 0
 
-    var outer = 0
-    var inner = 0
-    state.forEachLoopValue(loop(30), bodyOperations = 1) {
-      outer++
-      state.forEachLoopValue(loop(30), bodyOperations = 0) { inner++ }
+    state.forEachLoopValue(loopUntil(UNTIL_ID), bodyOperations = 1) {
+      outerPasses++
+      state.forEachLoopValue(loopUntil(UNTIL_ID), bodyOperations = 0) { innerPasses++ }
     }
-    assertEquals(1, outer)
-    assertEquals(ANDROIDX_MAX_OP_COUNT - 2, inner)
 
-    // A finite nest runs every pass, as AndroidX does.
+    assertEquals(1, outerPasses)
+    assertEquals(ANDROIDX_MAX_OP_COUNT - OUTER_PASS_COST, innerPasses)
+  }
+
+  @Test
+  fun aFiniteLoopNestRunsEveryPass() {
+    val state = emptyState()
+    state.setFloat(UNTIL_ID, NEST_SIZE.toFloat())
     var cells = 0
-    state.forEachLoopValue(loop(31), bodyOperations = 1) {
-      state.forEachLoopValue(loop(31), bodyOperations = 1) { cells++ }
+
+    state.forEachLoopValue(loopUntil(UNTIL_ID), bodyOperations = 1) {
+      state.forEachLoopValue(loopUntil(UNTIL_ID), bodyOperations = 1) { cells++ }
     }
-    assertEquals(9, cells)
+
+    assertEquals(NEST_SIZE * NEST_SIZE, cells)
   }
 
   /**
@@ -416,17 +430,11 @@ class RcPlayerStateTest {
    */
   @Test
   fun aDocumentsLoopsShareOneBudgetInDocumentOrder() {
-    val first = loop(30)
-    val second = loop(30)
-    val third = loop(30)
-    val state =
-      RcPlayerState(
-        RcDocument(
-          RcHeader(RcVersion(1, 0, 0)),
-          listOf(RcFloatConstant(30, RcFloatWord.literal(Float.POSITIVE_INFINITY)), first) +
-            listOf(second, third),
-        ),
-      )
+    val first = loopUntil(UNTIL_ID)
+    val second = loopUntil(UNTIL_ID)
+    val third = loopUntil(UNTIL_ID)
+    val infiniteBound = RcFloatConstant(UNTIL_ID, RcFloatWord.literal(Float.POSITIVE_INFINITY))
+    val state = RcPlayerState(document(infiniteBound, first, second, third))
     fun passes(loop: RcLoopOperation): Int {
       var count = 0
       state.forEachLoopValue(loop, bodyOperations = 1) { count++ }
@@ -441,11 +449,10 @@ class RcPlayerStateTest {
     assertEquals(0, passes(second))
     assertEquals(passesInBudget, passes(first))
 
-    // The first loop now ends after 100 passes: the second has the rest.
-    state.setFloat(30, 100f)
-    assertEquals(100, passes(first))
-    state.setFloat(30, Float.POSITIVE_INFINITY)
-    assertEquals(passesInBudget - 100, passes(second))
+    state.setFloat(UNTIL_ID, FIRST_LOOP_PASSES.toFloat())
+    assertEquals(FIRST_LOOP_PASSES, passes(first))
+    state.setFloat(UNTIL_ID, Float.POSITIVE_INFINITY)
+    assertEquals(passesInBudget - FIRST_LOOP_PASSES, passes(second))
     assertEquals(0, passes(third))
   }
 
@@ -453,58 +460,94 @@ class RcPlayerStateTest {
   @Suppress("DEPRECATION")
   @Test
   fun theV410LoopOverloadStillRuns() {
-    val state = RcPlayerState(RcDocument(RcHeader(RcVersion(1, 0, 0)), emptyList()))
-    state.setFloat(30, Float.POSITIVE_INFINITY)
+    val state = emptyState()
+    state.setFloat(UNTIL_ID, Float.POSITIVE_INFINITY)
     var passes = 0
-    state.forEachLoopValue(loop(30)) { passes++ }
+
+    state.forEachLoopValue(loopUntil(UNTIL_ID)) { passes++ }
+
     assertEquals(ANDROIDX_MAX_OP_COUNT, passes)
   }
 
-  private fun loop(until: Int) =
-    RcLoopOperation(
-      0,
-      RcFloatWord.literal(0f),
-      RcFloatWord.literal(1f),
-      RcFloatWord(0x7fc00000 or until),
-    )
+  /** `for (i = from; i < until; i += step)`, each bound a variable as a host's would be. */
+  private data class LoopBounds(val from: Float, val until: Float, val step: Float)
+
+  /** The indices [forEachLoopValue] runs for [bounds], each pass with no body operation. */
+  private fun RcPlayerState.loopPasses(bounds: LoopBounds): List<Float> {
+    setFloat(FROM_ID, bounds.from)
+    setFloat(STEP_ID, bounds.step)
+    setFloat(UNTIL_ID, bounds.until)
+    val indices = mutableListOf<Float>()
+    val loop =
+      RcLoopOperation(
+        0,
+        variableReference(FROM_ID),
+        variableReference(STEP_ID),
+        variableReference(UNTIL_ID),
+      )
+    forEachLoopValue(loop, bodyOperations = 0, indices::add)
+    return indices
+  }
+
+  /** A loop from 0 in steps of 1 up to the float variable [untilId]. */
+  private fun loopUntil(untilId: Int) =
+    RcLoopOperation(0, RcFloatWord.literal(0f), RcFloatWord.literal(1f), variableReference(untilId))
+
+  private fun emptyState() = RcPlayerState(document())
+
+  private fun document(vararg operations: RcOperation) =
+    RcDocument(RcHeader(RcVersion(1, 0, 0)), operations.toList())
 
   /** AndroidX throws past `TextMerge.MAX_TEXT_LENGTH` (TextMerge.java:139); the text stays. */
   @Test
   fun aMergeLongerThanAndroidXsLimitLeavesTheTextUnchanged() {
-    val state = RcPlayerState(RcDocument(RcHeader(RcVersion(1, 0, 0)), emptyList()))
-    state.setText(1, "a".repeat(RcTextMerge.MAX_LENGTH - 1))
-    state.setText(2, "b")
-    state.setText(3, "before")
+    val state = emptyState()
+    state.setText(FIRST_TEXT_ID, "a".repeat(ANDROIDX_MAX_MERGE_LENGTH - 1))
+    state.setText(SECOND_TEXT_ID, "b")
+    state.setText(MERGED_TEXT_ID, "before")
 
-    state.applyTextOperation(RcTextMerge(3, 1, 2))
-    assertEquals(RcTextMerge.MAX_LENGTH, state.text(3)?.length)
+    state.applyTextOperation(RcTextMerge(MERGED_TEXT_ID, FIRST_TEXT_ID, SECOND_TEXT_ID))
 
-    state.setText(2, "bb")
-    state.applyTextOperation(RcTextMerge(3, 1, 2))
-    assertEquals(RcTextMerge.MAX_LENGTH, state.text(3)?.length)
-    assertEquals('b', state.text(3)?.last())
+    assertEquals(ANDROIDX_MAX_MERGE_LENGTH, state.text(MERGED_TEXT_ID)?.length)
+
+    state.setText(SECOND_TEXT_ID, "bb")
+    state.applyTextOperation(RcTextMerge(MERGED_TEXT_ID, FIRST_TEXT_ID, SECOND_TEXT_ID))
+
+    assertEquals(ANDROIDX_MAX_MERGE_LENGTH, state.text(MERGED_TEXT_ID)?.length, "unchanged")
+    assertEquals('b', state.text(MERGED_TEXT_ID)?.last())
   }
 
   /** AndroidX throws on a length outside 0..2000 (DataDynamicListFloat.java:74); here no list. */
   @Test
   fun aDynamicListLengthOutsideAndroidXsRangeHoldsNoList() {
-    val state = RcPlayerState(RcDocument(RcHeader(RcVersion(1, 0, 0)), emptyList()))
-    fun declare(length: Float) {
-      state.setFloat(30, length)
-      state.applyDataOperation(RcDynamicFloatList(60, RcFloatWord(0x7fc00000 or 30)))
+    val state = emptyState()
+    fun declareList(length: Float) {
+      state.setFloat(LENGTH_ID, length)
+      state.applyDataOperation(RcDynamicFloatList(LIST_ID, variableReference(LENGTH_ID)))
     }
+    val outOfRange = listOf(ANDROIDX_MAX_LIST_LENGTH + 1f, -1f, Float.POSITIVE_INFINITY)
 
-    declare(RcFloatList.MAX_VALUES.toFloat())
-    assertEquals(RcFloatList.MAX_VALUES, state.floatValues(60)?.size)
-    for (length in listOf(RcFloatList.MAX_VALUES + 1f, -1f, Float.POSITIVE_INFINITY)) {
-      declare(3f)
-      assertEquals(3, state.floatValues(60)?.size)
-      declare(length)
-      assertNull(state.floatValues(60), "$length")
+    declareList(ANDROIDX_MAX_LIST_LENGTH.toFloat())
+    assertEquals(ANDROIDX_MAX_LIST_LENGTH, state.floatValues(LIST_ID)?.size)
+
+    for (length in outOfRange) {
+      declareList(SMALL_LIST_LENGTH.toFloat())
+      assertEquals(SMALL_LIST_LENGTH, state.floatValues(LIST_ID)?.size)
+
+      declareList(length)
+      assertNull(state.floatValues(LIST_ID), "$length")
     }
-    // NaN truncates to 0, as Java's `(int)` does: an empty list.
-    declare(Float.NaN)
-    assertEquals(0, state.floatValues(60)?.size)
+  }
+
+  /** NaN truncates to 0, as Java's `(int)` does: an empty list. */
+  @Test
+  fun aDynamicListOfNaNLengthIsEmpty() {
+    val state = emptyState()
+    state.setFloat(LENGTH_ID, Float.NaN)
+
+    state.applyDataOperation(RcDynamicFloatList(LIST_ID, variableReference(LENGTH_ID)))
+
+    assertEquals(0, state.floatValues(LIST_ID)?.size)
   }
 
   /**
@@ -513,16 +556,19 @@ class RcPlayerStateTest {
    */
   @Test
   fun aZeroWrittenOverAZeroKeepsTheSignAlreadyThere() {
-    val state = RcPlayerState(RcDocument(RcHeader(RcVersion(1, 0, 0)), emptyList()))
-    state.setFloat(30, -0f)
-    assertEquals(0f.toRawBits(), state.float(30)?.toRawBits())
-    state.setFloat(31, 1f)
-    state.setFloat(31, -0f)
-    assertEquals((-0f).toRawBits(), state.float(31)?.toRawBits())
-    state.setFloat(31, 0f)
-    assertEquals((-0f).toRawBits(), state.float(31)?.toRawBits())
-    state.setFloat(31, Float.NaN)
-    assertTrue(state.float(31)!!.isNaN())
+    val state = emptyState()
+
+    state.setFloat(UNSET_ID, -0f)
+    state.setFloat(SIGNED_ID, 1f)
+    state.setFloat(SIGNED_ID, -0f)
+    state.setFloat(SIGNED_ID, 0f)
+
+    assertEquals(0f.toRawBits(), state.float(UNSET_ID)?.toRawBits(), "-0 over unset 0")
+    assertEquals((-0f).toRawBits(), state.float(SIGNED_ID)?.toRawBits(), "0 over -0")
+
+    state.setFloat(SIGNED_ID, Float.NaN)
+
+    assertEquals(true, state.float(SIGNED_ID)?.isNaN())
   }
 
   @Test
@@ -1722,3 +1768,31 @@ class RcPlayerStateTest {
 
 /** AndroidX `Limits.MAX_OP_COUNT` (Limits.java:24): the loop operations a frame may run. */
 private const val ANDROIDX_MAX_OP_COUNT = 20_000
+
+/** An outer pass and the inner loop it runs: two operations (LoopOperation.java:126-140). */
+private const val OUTER_PASS_COST = 2
+
+/** AndroidX `TextMerge.MAX_TEXT_LENGTH` (TextMerge.java:41). */
+private const val ANDROIDX_MAX_MERGE_LENGTH = 16 * 1024
+
+/** AndroidX's float-list cap (DataDynamicListFloat.java:74). */
+private const val ANDROIDX_MAX_LIST_LENGTH = 2000
+
+// Ids the loop, merge and list tests use: distinct, and above RcSystemVariables' ids (0..35).
+private const val FROM_ID = 100
+private const val STEP_ID = 101
+private const val UNTIL_ID = 102
+private const val LENGTH_ID = 103
+private const val UNSET_ID = 104
+private const val SIGNED_ID = 105
+private const val LIST_ID = 60
+private const val FIRST_TEXT_ID = 106
+private const val SECOND_TEXT_ID = 107
+private const val MERGED_TEXT_ID = 108
+
+/** A nest small enough to finish: 3 x 3 cells. */
+private const val NEST_SIZE = 3
+/** A list length inside the cap, to show the next declaration replaces it. */
+private const val SMALL_LIST_LENGTH = 3
+/** A pass count far inside the budget. */
+private const val FIRST_LOOP_PASSES = 100

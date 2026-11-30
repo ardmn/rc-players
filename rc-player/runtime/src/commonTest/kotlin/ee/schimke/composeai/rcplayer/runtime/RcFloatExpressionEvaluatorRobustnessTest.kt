@@ -42,6 +42,7 @@ class RcFloatExpressionEvaluatorRobustnessTest {
     assertEquals(200f, evaluator.evaluate(expression))
   }
 
+  /** A word reading the float list at [LIST_ID]: the id in a negative NaN's payload. */
   private val list = RcFloatWord(0xff800000.toInt() or LIST_ID)
 
   /**
@@ -50,25 +51,26 @@ class RcFloatExpressionEvaluatorRobustnessTest {
    */
   @Test
   fun aSumPastTheIterationLimitReadsZero() {
-    val evaluator = RcFloatExpressionEvaluator { id ->
-      if (id == LIST_ID) floatArrayOf(1f, 2f) else null
-    }
-    assertEquals(3f, evaluator.evaluate(listOf(list, word(1f), op(A_SUM_TILL))))
-    assertEquals(
-      0f,
-      evaluator.evaluate(listOf(list, word(Float.POSITIVE_INFINITY), op(A_SUM_TILL))),
-    )
+    val values = floatArrayOf(1f, 2f)
+    val evaluator = RcFloatExpressionEvaluator { id -> if (id == LIST_ID) values else null }
+
+    val sumToLastIndex = evaluator.evaluate(listOf(list, word(1f), op(A_SUM_TILL)))
+    val sumToInfinity =
+      evaluator.evaluate(listOf(list, word(Float.POSITIVE_INFINITY), op(A_SUM_TILL)))
+
+    assertEquals(values.sum(), sumToLastIndex)
+    assertEquals(0f, sumToInfinity)
   }
 
   /** Only the sum's own limit reads 0: a failure in the caller's resolver still reaches it. */
   @Test
   fun aFailureOutsideTheSumsLimitIsNotSwallowed() {
     val failure = IllegalArgumentException("resolver")
-    val variable = RcFloatWord(0x7fc00000 or 12)
+    val expression = listOf(variableReference(VARIABLE_ID), word(1f), op(ADD))
+
     val thrown =
-      assertFailsWith<IllegalArgumentException> {
-        evaluator.evaluate(listOf(variable, word(1f), op(1))) { throw failure }
-      }
+      assertFailsWith<IllegalArgumentException> { evaluator.evaluate(expression) { throw failure } }
+
     assertSame(failure, thrown)
   }
 
@@ -76,13 +78,23 @@ class RcFloatExpressionEvaluatorRobustnessTest {
   @Test
   fun aLerpOverAnEmptyListReadsZero() {
     val evaluator = RcFloatExpressionEvaluator { id -> if (id == LIST_ID) FloatArray(0) else null }
-    assertEquals(0f, evaluator.evaluate(listOf(list, word(0.5f), op(A_LERP))))
-    assertEquals(0f, evaluator.evaluate(listOf(list, word(2f), op(A_LERP))))
+
+    val inside = evaluator.evaluate(listOf(list, word(0.5f), op(A_LERP)))
+    val pastTheEnd = evaluator.evaluate(listOf(list, word(2f), op(A_LERP)))
+
+    assertEquals(0f, inside)
+    assertEquals(0f, pastTheEnd)
   }
 
   private companion object {
-    /** The float list the expressions read. */
+    /** The float list the expressions read: any id in the data range. */
     const val LIST_ID = 0x200005
+
+    /** A float variable the resolver is asked for: any id above the system variables. */
+    const val VARIABLE_ID = 100
+
+    /** AndroidX `OP_ADD` less `OFFSET`. */
+    const val ADD = 1
 
     /** AndroidX `OP_A_SUM_TILL` less `OFFSET` (AnimatedFloatExpression.java:862). */
     const val A_SUM_TILL = 76

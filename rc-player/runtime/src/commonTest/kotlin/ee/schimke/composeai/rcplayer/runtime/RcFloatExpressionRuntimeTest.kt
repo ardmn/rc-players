@@ -91,38 +91,81 @@ class RcFloatExpressionRuntimeTest {
    * the stop threshold; the next finite target starts at rest, not with AndroidX's NaN velocity.
    */
   @Test
-  fun aNonFiniteTargetSettlesAndTheNextFiniteOneStartsAtRest() {
-    for (edge in listOf(Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY)) {
+  fun aNonFiniteTargetSettlesTheSpring() {
+    for (nonFinite in NON_FINITE_TARGETS) {
       for (midFlight in listOf(false, true)) {
-        val case = "target $edge, mid-flight $midFlight"
-        val spring = springRuntime()
-        var target = 1f
-        fun at(seconds: Float) =
-          spring.evaluate(seconds) { word ->
-            if (word.bits == SOURCE_REFERENCE) target else word.value
-          }
-        at(0f)
-        if (midFlight) {
-          target = 0f
-          at(0.016f)
-          assertTrue(spring.isAnimating(0.016f), "$case: the spring did not start")
-        }
-        target = edge
-        at(0.032f)
-        at(0.048f)
-        assertFalse(spring.isAnimating(0.048f), "$case: the spring still asks for frames")
-        target = 0.5f
-        assertEquals(0.5f, at(0.064f), "$case: the finite target is not where it rests")
-        assertFalse(spring.isAnimating(0.064f), "$case: the spring moves off its target")
-        assertEquals(0.5f, at(0.5f), "$case: the spring kept a velocity")
-        // And springs from rest there to the next target, rather than snapping to it.
-        target = 0f
-        at(0.516f)
-        val moving = at(0.532f)
-        assertTrue(moving > 0f && moving < 0.5f, "$case: the spring did not spring: $moving")
-        assertTrue(spring.isAnimating(0.532f), "$case: the spring is not animating")
+        val label = "target $nonFinite, mid-flight $midFlight"
+        val spring = SpringDriver(startTarget = 1f)
+        if (midFlight) spring.retarget(0f)
+
+        spring.retarget(nonFinite)
+        spring.frame()
+
+        assertFalse(spring.isAnimating(), "$label: the spring still asks for frames")
       }
     }
+  }
+
+  @Test
+  fun aFiniteTargetAfterANonFiniteOneStartsAtRest() {
+    for (nonFinite in NON_FINITE_TARGETS) {
+      val spring = SpringDriver(startTarget = 1f)
+      spring.retarget(0f)
+      spring.retarget(nonFinite)
+      spring.frame()
+
+      val restingValue = spring.retarget(RESTING_TARGET)
+
+      assertEquals(RESTING_TARGET, restingValue, "target $nonFinite: not where it rests")
+      assertFalse(spring.isAnimating(), "target $nonFinite: the spring moves off its target")
+      assertEquals(RESTING_TARGET, spring.after(seconds = 0.5f), "target $nonFinite: a velocity")
+    }
+  }
+
+  @Test
+  fun aSpringRestartedAfterANonFiniteTargetSpringsRatherThanSnaps() {
+    for (nonFinite in NON_FINITE_TARGETS) {
+      val spring = SpringDriver(startTarget = 1f)
+      spring.retarget(nonFinite)
+      spring.frame()
+      spring.retarget(RESTING_TARGET)
+
+      spring.retarget(0f)
+      val moving = spring.frame()
+
+      assertTrue(moving > 0f && moving < RESTING_TARGET, "target $nonFinite: snapped to $moving")
+      assertTrue(spring.isAnimating(), "target $nonFinite: the spring is not animating")
+    }
+  }
+
+  /** A spring runtime driven frame by frame, its target written as a host writes the source. */
+  private inner class SpringDriver(startTarget: Float) {
+    private val spring = springRuntime()
+    private var target = startTarget
+    private var seconds = 0f
+
+    init {
+      evaluate()
+    }
+
+    /** Writes [newTarget] and evaluates one frame later. */
+    fun retarget(newTarget: Float): Float {
+      target = newTarget
+      return frame()
+    }
+
+    /** Evaluates one [FRAME_SECONDS] frame later. */
+    fun frame(): Float = after(FRAME_SECONDS)
+
+    fun after(seconds: Float): Float {
+      this.seconds += seconds
+      return evaluate()
+    }
+
+    fun isAnimating(): Boolean = spring.isAnimating(seconds)
+
+    private fun evaluate() =
+      spring.evaluate(seconds) { word -> if (word.bits == SOURCE_REFERENCE) target else word.value }
   }
 
   private fun springRuntime() =
@@ -136,7 +179,10 @@ class RcFloatExpressionRuntimeTest {
     )
 
   private companion object {
-    /** Spring parameters: 0, stiffness, damping, stop threshold, boundary mode. */
+    /**
+     * The captured document's spring: 0, stiffness, damping (critical for this stiffness: 2 *
+     * sqrt(1400)), stop threshold, boundary mode.
+     */
     val SPRING =
       listOf(
         RcFloatWord.literal(0f),
@@ -145,6 +191,14 @@ class RcFloatExpressionRuntimeTest {
         RcFloatWord.literal(0.001f),
         RcFloatWord(0),
       )
+
+    /** A 60 Hz frame. */
+    const val FRAME_SECONDS = 0.016f
+
+    val NON_FINITE_TARGETS = listOf(Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY)
+
+    /** A finite target between the others, so a snap and a spring tell apart. */
+    const val RESTING_TARGET = 0.5f
 
     /** A NaN-boxed reference to id 58, the integer `checked` flag in the captured document. */
     const val SOURCE_REFERENCE: Int = 0xff80003a.toInt()

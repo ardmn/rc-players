@@ -144,19 +144,22 @@ class RcMesh2DGeneratorTest {
   @Test
   fun aNaNPositionSamplesTheFirstVertexOfANearestVertexMesh() {
     // One row: too few for the grid's bilinear sample, so the nearest vertex is taken.
+    val firstVertex = 10f to 20f
     val row =
       RcMesh2DGeometry(
         layout = 0,
         uCount = 3,
         vCount = 1,
-        positions = floatArrayOf(10f, 20f, 50f, 20f, 90f, 20f),
+        positions = floatArrayOf(firstVertex.first, firstVertex.second, 50f, 20f, 90f, 20f),
         uv = FloatArray(6),
         colors = IntArray(0),
         indices = IntArray(0),
       )
-    val origin = row.frameMatrix(Float.NaN, 0f, RcMatrixFromMesh2D.FLAG_ORIGIN)!!
-    assertEquals(10f, origin[4])
-    assertEquals(20f, origin[5])
+
+    val frame = requireNotNull(row.frameMatrix(Float.NaN, 0f, RcMatrixFromMesh2D.FLAG_ORIGIN))
+
+    // The frame is `[duX, duY, dvX, dvY, originX, originY]`.
+    assertEquals(firstVertex, frame[4] to frame[5])
   }
 
   private fun assertNear(expected: FloatArray, actual: FloatArray) {

@@ -23,6 +23,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcFloatList
 import ee.schimke.composeai.rcplayer.protocol.RcFloatWord
 import ee.schimke.composeai.rcplayer.protocol.RcHeader
 import ee.schimke.composeai.rcplayer.protocol.RcNamedVariable
+import ee.schimke.composeai.rcplayer.protocol.RcOperation
 import ee.schimke.composeai.rcplayer.protocol.RcTextData
 import ee.schimke.composeai.rcplayer.protocol.RcTextFromFloat
 import ee.schimke.composeai.rcplayer.protocol.RcTextLength
@@ -52,11 +53,14 @@ class AndroidxHostValueParityTest {
   @Test
   fun aHostFloatIsStoredWithJavasIntegerView() {
     for (value in EDGE_FLOATS) {
-      val androidx = RemoteComposeState().apply { overrideFloat(ID, value) }
-      val kotlin = RcPlayerState(floatDocument())
-      kotlin.setNamedValue("USER:x", RcNamedValue.FloatValue(value))
-      assertSameFloat(androidx.getFloat(ID), kotlin.float(ID)!!, "float $value")
-      assertEquals(androidx.getInteger(ID), kotlin.integer(ID), "integer view of $value")
+      val androidxState = RemoteComposeState()
+      val player = RcPlayerState(floatDocument())
+
+      androidxState.overrideFloat(ID, value)
+      player.setNamedValue(HOST_FLOAT, RcNamedValue.FloatValue(value))
+
+      assertSameFloat(androidxState.getFloat(ID), requireNotNull(player.float(ID)), "float $value")
+      assertEquals(androidxState.getInteger(ID), player.integer(ID), "integer view of $value")
     }
   }
 
@@ -70,12 +74,16 @@ class AndroidxHostValueParityTest {
     state.setContext(StateContext(state))
     var notified = 0
     state.listenToVar(ID, CountingListener { notified += 1 })
+
     state.overrideFloat(ID, Float.NaN)
     state.overrideFloat(ID, Float.NaN)
-    assertEquals(2, notified)
+
+    assertEquals(2, notified, "one notification per NaN write")
+
     state.overrideFloat(ID, 0f)
     notified = 0
     state.overrideFloat(ID, -0f)
+
     assertEquals(0, notified)
     assertEquals(0f.toRawBits(), state.getFloat(ID).toRawBits())
   }
@@ -85,47 +93,53 @@ class AndroidxHostValueParityTest {
   fun androidxTakesAVariablesNaNForAnOperator() {
     val state = RemoteComposeState().apply { overrideFloat(ID, Float.NaN) }
     val context = StateContext(state)
-    val expression =
+    val androidxExpression =
       FloatExpression(OUT, floatArrayOf(Utils.asNan(ID), 1f, AnimatedFloatExpression.ADD), null)
-    expression.registerListening(context)
-    expression.updateVariables(context)
-    assertFailsWith<RuntimeException> { expression.apply(context) }
-    // Kotlin: the value it is.
-    val words = listOf(reference(1), RcFloatWord.literal(1f), operator(1))
-    assertTrue(RcFloatExpressionEvaluator().evaluate(words) { Float.NaN }.isNaN())
+    androidxExpression.registerListening(context)
+    androidxExpression.updateVariables(context)
+    val playerWords = listOf(reference(ID), RcFloatWord.literal(1f), operator(ADD))
+
+    assertFailsWith<RuntimeException> { androidxExpression.apply(context) }
+    assertTrue(RcFloatExpressionEvaluator().evaluate(playerWords) { Float.NaN }.isNaN())
   }
 
   /**
    * Every operator over every triple of edge operands: AndroidX computes each on its stack (`0 0 /`
-   * for NaN), Kotlin reads each from a variable, as a host value reaches it. Where AndroidX throws,
-   * Kotlin reads 0.
+   * for NaN), the player reads each from a variable, as a host value reaches it. Where AndroidX
+   * throws, the player reads 0.
    */
   @Test
   fun everyOperatorTreatsNonFiniteOperandsAsAndroidXDoes() {
-    val table = operatorTable()
     var compared = 0
-    for ((operator, results) in table) {
+
+    for ((operator, androidxResults) in operatorTable()) {
       for ((index, operands) in OPERAND_TRIPLES.withIndex()) {
-        val kotlin = evaluateInKotlin(operator, operands)
-        val androidx = results[index] ?: continue
-        assertSameFloat(androidx, kotlin, "operator $operator over ${operands.toList()}")
+        val androidxResult = androidxResults[index] ?: continue
+        val playerResult = evaluateInPlayer(operator, operands)
+        assertSameFloat(
+          androidxResult,
+          playerResult,
+          "operator $operator over ${operands.toList()}",
+        )
         compared += 1
       }
     }
-    // A floor under operators x 216 triples, so a table that silently emptied fails.
-    assertTrue(compared > 10_000, "compared $compared")
+
+    assertTrue(compared >= MIN_COMPARED_RESULTS, "compared $compared")
   }
 
   @Test
   fun textFromFloatFormatsNonFiniteValuesAsAndroidXDoes() {
     for (row in textFromFloatTable()) {
-      val kotlin = RcPlayerState(floatDocument())
-      kotlin.setNamedValue("USER:x", RcNamedValue.FloatValue(row.value))
-      kotlin.applyTextOperation(
+      val player = RcPlayerState(floatDocument())
+      player.setNamedValue(HOST_FLOAT, RcNamedValue.FloatValue(row.value))
+
+      player.applyTextOperation(
         RcTextFromFloat(OUT, reference(ID), row.before, row.after, row.flags),
       )
+
       val label = "format ${row.value} ${row.before}.${row.after} ${row.flags}"
-      assertEquals(row.text, kotlin.text(OUT), label)
+      assertEquals(row.text, player.text(OUT), label)
     }
   }
 
@@ -133,61 +147,59 @@ class AndroidxHostValueParityTest {
   @Test
   fun textLengthOfALongHostStringIsItsUtf16Length() {
     for (text in LONG_TEXTS) {
-      val state = RemoteComposeState()
-      val context = StateContext(state)
-      context.loadText(ID, text)
-      TextLength(OUT, ID).apply(context)
-      val kotlin = RcPlayerState(textDocument())
-      kotlin.setNamedValue("USER:s", RcNamedValue.Text(text))
-      kotlin.applyTextOperation(RcTextLength(OUT, ID))
-      assertEquals(state.getFloat(OUT), kotlin.float(OUT), "length of ${text.length}")
+      val androidxState = RemoteComposeState()
+      StateContext(androidxState).loadText(ID, text)
+      val player = RcPlayerState(textDocument())
+      player.setNamedValue(HOST_TEXT, RcNamedValue.Text(text))
+
+      TextLength(OUT, ID).apply(StateContext(androidxState))
+      player.applyTextOperation(RcTextLength(OUT, ID))
+
+      assertEquals(androidxState.getFloat(OUT), player.float(OUT), "length of ${text.length}")
     }
   }
 
   /**
    * A merge within `TextMerge.MAX_TEXT_LENGTH` (TextMerge.java:41) concatenates on both; a longer
-   * one throws in AndroidX and leaves the merged text as it was in the Kotlin player.
+   * one throws in AndroidX and leaves the merged text as it was in the player.
    */
   @Test
   fun aMergeOverAndroidXsLimitThrowsThereAndChangesNothingHere() {
     for (text in LONG_TEXTS) {
-      val state = RemoteComposeState()
-      val context = StateContext(state)
+      val context = StateContext(RemoteComposeState())
       context.loadText(ID, text)
-      context.loadText(ID + 1, "!")
-      val merge = TextMerge(OUT, ID, ID + 1)
-      val kotlin = RcPlayerState(textDocument())
-      kotlin.setNamedValue("USER:s", RcNamedValue.Text(text))
-      kotlin.applyTextOperation(RcTextMerge(OUT, ID, ID + 1))
-      if (text.length + 1 <= RcTextMerge.MAX_LENGTH) {
-        merge.apply(context)
-        assertEquals(context.getText(OUT), kotlin.text(OUT))
+      context.loadText(SUFFIX_ID, SUFFIX)
+      val androidxMerge = TextMerge(OUT, ID, SUFFIX_ID)
+      val player = RcPlayerState(textDocument())
+      player.setNamedValue(HOST_TEXT, RcNamedValue.Text(text))
+
+      player.applyTextOperation(RcTextMerge(OUT, ID, SUFFIX_ID))
+
+      if (text.length + SUFFIX.length <= ANDROIDX_MAX_MERGE_LENGTH) {
+        androidxMerge.apply(context)
+        assertEquals(context.getText(OUT), player.text(OUT))
       } else {
-        assertFailsWith<RuntimeException> { merge.apply(context) }
-        assertEquals(TEXT_BEFORE_MERGE, kotlin.text(OUT))
+        assertFailsWith<RuntimeException> { androidxMerge.apply(context) }
+        assertEquals(TEXT_BEFORE_MERGE, player.text(OUT))
       }
     }
   }
 
   /**
    * A NaN length is an empty list (`(int) NaN`); one outside 0..2000 throws in AndroidX
-   * (DataDynamicListFloat.java:74) and leaves the Kotlin player with no list at that id.
+   * (DataDynamicListFloat.java:74) and leaves the player with no list at that id.
    */
   @Test
   fun aDynamicListSizedByANonFiniteHostFloat() {
     for (length in EDGE_FLOATS) {
-      val state = RemoteComposeState().apply { overrideFloat(ID, length) }
-      val context = StateContext(state)
-      val list = DataDynamicListFloat(LIST, Utils.asNan(ID))
-      val androidx = runCatching {
-        list.registerListening(context)
-        list.updateVariables(context)
-        state.getDynamicFloats(LIST)!!.size
-      }
-      val kotlin = RcPlayerState(dynamicListDocument())
-      kotlin.setNamedValue("USER:x", RcNamedValue.FloatValue(length))
-      kotlin.applyDataOperation(RcDynamicFloatList(LIST, reference(ID)))
-      assertEquals(androidx.getOrNull(), kotlin.floatValues(LIST)?.size, "length $length")
+      val androidxState = RemoteComposeState().apply { overrideFloat(ID, length) }
+      val player = RcPlayerState(floatDocument())
+      player.setNamedValue(HOST_FLOAT, RcNamedValue.FloatValue(length))
+
+      val androidxSize = runCatching { androidxDynamicList(androidxState, Utils.asNan(ID)).size }
+      player.applyDataOperation(RcDynamicFloatList(LIST, reference(ID)))
+
+      assertEquals(androidxSize.getOrNull(), player.floatValues(LIST)?.size, "length $length")
     }
   }
 
@@ -195,25 +207,25 @@ class AndroidxHostValueParityTest {
   @Test
   fun aDynamicListElementTakesANonFiniteHostFloat() {
     for (value in EDGE_FLOATS) {
-      val state = RemoteComposeState().apply { overrideFloat(ID, value) }
-      val context = StateContext(state)
-      DataDynamicListFloat(LIST, 2f).apply {
-        registerListening(context)
-        updateVariables(context)
-      }
-      UpdateDynamicFloatList(LIST, 1f, Utils.asNan(ID)).apply {
-        updateVariables(context)
-        apply(context)
-      }
-      val kotlin = RcPlayerState(dynamicListDocument())
-      kotlin.setNamedValue("USER:x", RcNamedValue.FloatValue(value))
-      kotlin.applyDataOperation(RcDynamicFloatList(LIST, RcFloatWord.literal(2f)))
-      kotlin.applyDataOperation(
-        RcUpdateDynamicFloatList(LIST, RcFloatWord.literal(1f), reference(ID)),
+      val androidxState = RemoteComposeState().apply { overrideFloat(ID, value) }
+      val player = RcPlayerState(floatDocument())
+      player.setNamedValue(HOST_FLOAT, RcNamedValue.FloatValue(value))
+
+      val androidxList =
+        androidxDynamicList(androidxState, LIST_SIZE) { context ->
+          UpdateDynamicFloatList(LIST, WRITTEN_INDEX, Utils.asNan(ID)).apply {
+            updateVariables(context)
+            apply(context)
+          }
+        }
+      player.applyDataOperation(RcDynamicFloatList(LIST, RcFloatWord.literal(LIST_SIZE)))
+      player.applyDataOperation(
+        RcUpdateDynamicFloatList(LIST, RcFloatWord.literal(WRITTEN_INDEX), reference(ID)),
       )
+
       assertContentEquals(
-        state.getDynamicFloats(LIST)!!.map(Float::toRawBits),
-        kotlin.floatValues(LIST)!!.map(Float::toRawBits),
+        androidxList.map(Float::toRawBits),
+        requireNotNull(player.floatValues(LIST)).map(Float::toRawBits),
         "element $value",
       )
     }
@@ -222,25 +234,26 @@ class AndroidxHostValueParityTest {
   /** A host float array may hold any float, up to the 2000 every float list is capped at. */
   @Test
   fun aHostFloatArrayHoldsNonFiniteValuesUpToTheListCap() {
-    val state = RcPlayerState(floatArrayDocument())
-    val values = EDGE_FLOATS.toList()
-    state.setNamedValue("USER:series", RcNamedValue.FloatArrayValue(values))
-    assertContentEquals(
-      values.map(Float::toRawBits),
-      state.floatValues(LIST)!!.map(Float::toRawBits),
-    )
-    state.setNamedValue(
-      "USER:series",
-      RcNamedValue.FloatArrayValue(List(RcFloatList.MAX_VALUES + 1) { 1f }),
-    )
-    assertEquals(values.size, state.floatValues(LIST)!!.size)
+    val player = RcPlayerState(floatArrayDocument())
+    val edgeValues = EDGE_FLOATS.toList()
+    val tooManyValues = List(RcFloatList.MAX_VALUES + 1) { 1f }
+
+    player.setNamedValue(HOST_SERIES, RcNamedValue.FloatArrayValue(edgeValues))
+    val afterEdgeValues = requireNotNull(player.floatValues(LIST)).map(Float::toRawBits)
+    player.setNamedValue(HOST_SERIES, RcNamedValue.FloatArrayValue(tooManyValues))
+    val afterTooMany = requireNotNull(player.floatValues(LIST)).map(Float::toRawBits)
+
+    assertContentEquals(edgeValues.map(Float::toRawBits), afterEdgeValues)
+    assertContentEquals(afterEdgeValues, afterTooMany, "an array past the cap is ignored")
   }
 
   @Test
   fun theSwiftFixtureMatchesWhatAndroidXComputes() {
     val path = File(requireNotNull(System.getProperty(FIXTURE_PROPERTY)) { FIXTURE_PROPERTY })
     val expected = fixture()
+
     if (System.getProperty(UPDATE_PROPERTY) == "true") path.writeText(expected)
+
     assertEquals(expected, path.readText(), "regenerate with -P$UPDATE_PROPERTY=true")
   }
 
@@ -249,34 +262,30 @@ class AndroidxHostValueParityTest {
   /** Each operator's AndroidX result for each of [OPERAND_TRIPLES]; null where AndroidX threw. */
   private fun operatorTable(): List<Pair<Int, List<Float?>>> =
     (RcFloatExpressionEvaluator.OFFSET + 1..RcFloatExpressionEvaluator.LAST_OP).mapNotNull { id ->
-      val operator = Float.fromBits(id or NAN_SIGN)
-      val results = OPERAND_TRIPLES.map { operands ->
-        val words = operands.flatMap(::produce) + operator
-        runCatching { evaluateOnStack(words) }.getOrNull()
-      }
+      val results = androidxResults(id)
       // Random operators are not a function of their operands; nothing to compare.
-      val again = OPERAND_TRIPLES.map { operands ->
-        runCatching { evaluateOnStack(operands.flatMap(::produce) + operator) }.getOrNull()
-      }
       val deterministic =
-        results.zip(again).all { (a, b) ->
-          a?.toRawBits() == b?.toRawBits() || (a!!.isNaN() && b!!.isNaN())
+        results.zip(androidxResults(id)).all { (first, second) ->
+          first.sameFloatAs(second)
         }
       if (deterministic) id to results else null
     }
 
-  /** [operator] over [operands], each read from a variable as a host value reaches it. */
-  private fun evaluateInKotlin(operator: Int, operands: FloatArray): Float =
-    RcFloatExpressionEvaluator().evaluate(
-      listOf(reference(1), reference(2), reference(3), operator(operator)),
-    ) {
-      operands[(it.bits and 0xffff) - 1]
-    }
-
-  private fun evaluateOnStack(words: List<Float>): Float {
-    val state = RemoteComposeState()
-    return AnimatedFloatExpression().eval(state, words.toFloatArray(), words.size)
+  private fun androidxResults(operator: Int): List<Float?> = OPERAND_TRIPLES.map { operands ->
+    val words = operands.flatMap(::produce) + Float.fromBits(operator or NAN_SIGN)
+    runCatching { evaluateOnStack(words) }.getOrNull()
   }
+
+  /** [operator] over [operands], each read from a variable as a host value reaches it. */
+  private fun evaluateInPlayer(operator: Int, operands: FloatArray): Float {
+    val words = OPERAND_IDS.map(::reference) + operator(operator)
+    return RcFloatExpressionEvaluator().evaluate(words) { word ->
+      operands[OPERAND_IDS.indexOf(word.bits and ID_MASK)]
+    }
+  }
+
+  private fun evaluateOnStack(words: List<Float>): Float =
+    AnimatedFloatExpression().eval(RemoteComposeState(), words.toFloatArray(), words.size)
 
   /** The words that leave [value] on AndroidX's stack as a value, not an operator. */
   private fun produce(value: Float): List<Float> =
@@ -286,6 +295,21 @@ class AndroidxHostValueParityTest {
       value == Float.NEGATIVE_INFINITY -> listOf(-1f, 0f, AnimatedFloatExpression.DIV)
       else -> listOf(value)
     }
+
+  /** An AndroidX dynamic list at [LIST] sized by [length], after [then] ran on its context. */
+  private fun androidxDynamicList(
+    state: RemoteComposeState,
+    length: Float,
+    then: (RemoteContext) -> Unit = {},
+  ): FloatArray {
+    val context = StateContext(state)
+    DataDynamicListFloat(LIST, length).apply {
+      registerListening(context)
+      updateVariables(context)
+    }
+    then(context)
+    return requireNotNull(state.getDynamicFloats(LIST))
+  }
 
   /** [value] is what the host wrote; [stored] what AndroidX's state then holds and formats. */
   private data class TextRow(
@@ -318,12 +342,12 @@ class AndroidxHostValueParityTest {
     appendLine("format\t$FIXTURE_FORMAT")
     appendLine("mergeLimit\t${RcTextMerge.MAX_LENGTH}")
     appendLine("operands\t" + EDGE_OPERANDS.joinToString("\t") { hex(it) })
-    // Each result is AndroidX's; where AndroidX throws, the Kotlin player's, marked `k`.
+    // Each result is AndroidX's; where AndroidX throws, the player's, marked `k`.
     for ((operator, results) in operatorTable()) {
       append("operator\t").append(operator - RcFloatExpressionEvaluator.OFFSET)
       results.forEachIndexed { index, result ->
         append('\t')
-        append(result?.let(::hex) ?: "k" + hex(evaluateInKotlin(operator, OPERAND_TRIPLES[index])))
+        append(result?.let(::hex) ?: "k" + hex(evaluateInPlayer(operator, OPERAND_TRIPLES[index])))
       }
       appendLine()
     }
@@ -332,40 +356,43 @@ class AndroidxHostValueParityTest {
     }
   }
 
-  // --- Kotlin documents ---
+  // --- Player documents ---
 
   private fun floatDocument() =
     document(
       RcFloatConstant(ID, RcFloatWord.literal(0f)),
-      RcNamedVariable(ID, RcNamedVariable.FLOAT_TYPE, "USER:x"),
+      RcNamedVariable(ID, RcNamedVariable.FLOAT_TYPE, HOST_FLOAT),
     )
-
-  private fun dynamicListDocument() = floatDocument()
 
   private fun textDocument() =
     document(
       RcTextData(ID, ""),
-      RcNamedVariable(ID, RcNamedVariable.STRING_TYPE, "USER:s"),
-      RcTextData(ID + 1, "!"),
+      RcNamedVariable(ID, RcNamedVariable.STRING_TYPE, HOST_TEXT),
+      RcTextData(SUFFIX_ID, SUFFIX),
       RcTextData(OUT, TEXT_BEFORE_MERGE),
     )
 
   private fun floatArrayDocument() =
     document(
       RcFloatList(LIST, listOf(RcFloatWord.literal(1f))),
-      RcNamedVariable(LIST, RcNamedVariable.FLOAT_ARRAY_TYPE, "USER:series"),
+      RcNamedVariable(LIST, RcNamedVariable.FLOAT_ARRAY_TYPE, HOST_SERIES),
     )
 
-  private fun document(vararg operations: ee.schimke.composeai.rcplayer.protocol.RcOperation) =
+  private fun document(vararg operations: RcOperation) =
     RcDocument(RcHeader(RcVersion(0, 1, 0)), operations.toList())
 
   private fun assertSameFloat(expected: Float, actual: Float, message: String) {
-    if (expected.isNaN()) assertTrue(actual.isNaN(), "$message: expected NaN, got $actual")
-    else assertEquals(expected.toRawBits(), actual.toRawBits(), "$message: $expected vs $actual")
+    assertTrue(expected.sameFloatAs(actual), "$message: expected $expected, got $actual")
   }
 
+  /** The same bits, or both NaN (whose payloads AndroidX does not preserve). */
+  private fun Float?.sameFloatAs(other: Float?): Boolean =
+    this?.toRawBits() == other?.toRawBits() || (this?.isNaN() == true && other?.isNaN() == true)
+
+  /** A word reading float variable [id]: the id in a NaN's payload (`Utils.asNan`). */
   private fun reference(id: Int) = RcFloatWord(id or NAN_SIGN)
 
+  /** An operator word: its id in a NaN's payload, as AndroidX encodes both. */
   private fun operator(id: Int) = RcFloatWord(id or NAN_SIGN)
 
   private fun interface CountingListener : VariableSupport {
@@ -379,16 +406,45 @@ class AndroidxHostValueParityTest {
   }
 
   companion object {
+    // Document ids: any distinct ids above the system variables.
     private const val ID = 42
+    private const val SUFFIX_ID = 43
     private const val OUT = 60
     private const val LIST = 70
+
+    /** The host names of the variables at [ID] and [LIST], in the domain host names resolve to. */
+    private const val HOST_FLOAT = "${RcNamedVariable.USER_DOMAIN}:x"
+    private const val HOST_TEXT = "${RcNamedVariable.USER_DOMAIN}:s"
+    private const val HOST_SERIES = "${RcNamedVariable.USER_DOMAIN}:series"
+
+    /** A NaN's sign and exponent bits; the low bits carry a variable or operator id. */
     private const val NAN_SIGN = 0xff800000.toInt()
+    private const val ID_MASK = 0xffff
+
+    /** `AnimatedFloatExpression.ADD`'s operator id. */
+    private const val ADD = RcFloatExpressionEvaluator.OFFSET + 1
+
+    /** The variables an operator's three operands are read from. */
+    private val OPERAND_IDS = listOf(1, 2, 3)
+
     private const val FIXTURE_FORMAT = "host-value-parity-v1"
     const val FIXTURE_PROPERTY: String = "rc.hostValueParity.fixture"
     const val UPDATE_PROPERTY: String = "rc.hostValueParity.update"
 
     private const val TEXT_BEFORE_MERGE = "before"
+    private const val SUFFIX = "!"
 
+    /** AndroidX `TextMerge.MAX_TEXT_LENGTH` (TextMerge.java:41). */
+    private const val ANDROIDX_MAX_MERGE_LENGTH = 16 * 1024
+
+    /** A dynamic list's size and the index written into it: any index inside the list. */
+    private const val LIST_SIZE = 2f
+    private const val WRITTEN_INDEX = 1f
+
+    /**
+     * NaN, the infinities and -0, beside finite values with a fraction of each sign, values past
+     * `Int` (3e9) and the float extremes.
+     */
     private val EDGE_FLOATS =
       floatArrayOf(
         Float.NaN,
@@ -403,12 +459,21 @@ class AndroidxHostValueParityTest {
         Float.MIN_VALUE,
       )
 
+    /** The non-finite values and both zeros, beside one finite value with a fraction. */
     private val EDGE_OPERANDS =
       floatArrayOf(Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY, 0f, -0f, 1.5f)
 
-    private val OPERAND_TRIPLES: List<FloatArray> = EDGE_OPERANDS.flatMap { a ->
-      EDGE_OPERANDS.flatMap { b -> EDGE_OPERANDS.map { c -> floatArrayOf(a, b, c) } }
+    private val OPERAND_TRIPLES: List<FloatArray> = EDGE_OPERANDS.flatMap { first ->
+      EDGE_OPERANDS.flatMap { second ->
+        EDGE_OPERANDS.map { third -> floatArrayOf(first, second, third) }
+      }
     }
+
+    /**
+     * A floor on the operator results compared (measured: 15,084), so a table that silently emptied
+     * fails.
+     */
+    private const val MIN_COMPARED_RESULTS = 10_000
 
     private const val NO_PADDING = TextFromFloat.PAD_AFTER_NONE or TextFromFloat.PAD_PRE_NONE
 
@@ -425,21 +490,30 @@ class AndroidxHostValueParityTest {
         TextFromFloat.FULL_FORMAT,
       )
 
+    /**
+     * Digits before and after the point: 2.2 cuts 3e9's integer digits and 1.75's fraction pads,
+     * 6.3 keeps every fraction digit of the edge values.
+     */
+    private val DIGIT_COUNTS = listOf(2 to 2, 6 to 3)
+
     private val TEXT_FORMATS: List<Triple<Int, Int, Int>> = TEXT_FLAGS.flatMap { flags ->
-      listOf(Triple(2, 2, flags), Triple(6, 3, flags))
+      DIGIT_COUNTS.map { (before, after) -> Triple(before, after, flags) }
     }
 
+    /** Strings around each length limit, and far past them. */
     private val LONG_TEXTS: List<String> =
       listOf(
         // One past `Limits.MAX_STRING_SIZE` (Limits.java:42), a document string's limit.
         "x".repeat(4_001),
-        "x".repeat(RcTextMerge.MAX_LENGTH - 1),
-        "x".repeat(RcTextMerge.MAX_LENGTH),
+        "x".repeat(ANDROIDX_MAX_MERGE_LENGTH - SUFFIX.length),
+        "x".repeat(ANDROIDX_MAX_MERGE_LENGTH),
+        // A megabyte.
         "x".repeat(1_000_000),
-        // Four bytes of UTF-8 and two UTF-16 units each.
+        // Four bytes of UTF-8 and two UTF-16 units each: 20,000 units, past the merge limit.
         "😀".repeat(10_000),
       )
 
+    /** A float's 32 bits as 8 hex digits, every NaN as the canonical one. */
     private fun hex(value: Float): String =
       (if (value.isNaN()) Float.NaN else value).toRawBits().toUInt().toString(16).padStart(8, '0')
   }

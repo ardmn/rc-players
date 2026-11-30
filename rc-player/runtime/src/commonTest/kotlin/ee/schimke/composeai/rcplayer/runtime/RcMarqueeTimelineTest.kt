@@ -32,24 +32,49 @@ class RcMarqueeTimelineTest {
     assertEquals(-35.15f, at(14f), .01f)
   }
 
+  /**
+   * MarqueeModifierOperation.java:180-184: a negative duration flips the phase's sign, and the
+   * cosine is even, so AndroidX scrolls the same way at -v as at v.
+   */
   @Test
   fun aNegativeVelocitySweepsAsItsMagnitude() {
-    // MarqueeModifierOperation.java:180-184: a negative duration flips the phase's sign, and the
-    // cosine is even, so AndroidX scrolls the same way at -v as at v.
-    for (seconds in listOf(1.25f, 1.6f, 2f, 7.3f)) {
+    // Times across the one-second cycle that starts at 0.5 s, and a later cycle.
+    val sampleSeconds = listOf(1.25f, 1.6f, 2f, 7.3f)
+
+    for (seconds in sampleSeconds) {
       assertEquals(
-        androidXMarqueeOffset(100f, 1f, 100f, 500f, seconds),
-        androidXMarqueeOffset(100f, 1f, -100f, 500f, seconds),
-        .001f,
+        offsetAt(seconds, velocity = ONE_SECOND_CYCLE_VELOCITY),
+        offsetAt(seconds, velocity = -ONE_SECOND_CYCLE_VELOCITY),
+        TOLERANCE_PX,
+        "at $seconds s",
       )
     }
-    assertEquals(-50f, androidXMarqueeOffset(100f, 1f, -100f, 500f, 1.25f), .001f)
+    // A quarter of the cycle in: half the overflow.
+    assertEquals(-50f, offsetAt(1.25f, velocity = -ONE_SECOND_CYCLE_VELOCITY), TOLERANCE_PX)
   }
 
   @Test
   fun aVelocityThatGivesNoFiniteDurationStandsStill() {
-    for (velocity in listOf(Float.NaN, 0f, Float.NEGATIVE_INFINITY, Float.POSITIVE_INFINITY)) {
-      assertEquals(0f, androidXMarqueeOffset(100f, 1f, velocity, 500f, 1.25f), "$velocity")
+    val velocities = listOf(Float.NaN, 0f, Float.NEGATIVE_INFINITY, Float.POSITIVE_INFINITY)
+
+    for (velocity in velocities) {
+      assertEquals(0f, offsetAt(seconds = 1.25f, velocity = velocity), "$velocity")
     }
+  }
+
+  /** The offset of a 100 px overflow at density 1 with a 500 ms delay. */
+  private fun offsetAt(seconds: Float, velocity: Float): Float =
+    androidXMarqueeOffset(
+      overflowDistance = 100f,
+      density = 1f,
+      velocity = velocity,
+      initialDelayMillis = 500f,
+      timeSeconds = seconds,
+    )
+
+  private companion object {
+    /** 100 px/s over the 100 px overflow: a one-second cycle. */
+    const val ONE_SECOND_CYCLE_VELOCITY = 100f
+    const val TOLERANCE_PX = .001f
   }
 }
