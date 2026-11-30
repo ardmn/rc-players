@@ -1075,7 +1075,8 @@ public enum NativeSwiftTextAlignment: Int, Sendable, Equatable {
   static let alignmentMask = 0xffff
 
   /// The alignment in an alignment word that may carry flags above it: its low 16 bits, as
-  /// AndroidX reads `TextLayout`'s and `CoreText`'s (`mTextAlign & 0xFFFF`, CoreText.java:173).
+  /// AndroidX reads `TextLayout`'s and `CoreText`'s (`mTextAlign & 0xFFFF`, CoreText.java:173 at
+  /// androidx-main 66ea9cc4).
   static func alignmentValue(_ alignmentAndFlags: Int) -> Int { alignmentAndFlags & alignmentMask }
 
   /// The alignment a wire word lays out with: the case of its low 16 bits, or `start` for a low

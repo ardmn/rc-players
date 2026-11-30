@@ -2310,8 +2310,8 @@ private constructor(
    * instead, and a long with no `LongConstant` to nothing.
    *
    * A name the document does not declare is a no-op, as it is for [setNamedValue]: there is no
-   * override to remove. So is a variable at an id AndroidX would not override
-   * ([RcStateData.keepsHostOverride]), as AndroidX's `clear*Override` returns early there.
+   * override to remove. So is a variable at an id [RcStateData.keepsHostOverride] refuses, as
+   * AndroidX's `clear*Override` returns early there.
    */
   public fun clearNamedValue(hostName: String) {
     val name = resolveName(hostName)
@@ -2403,7 +2403,8 @@ private constructor(
    * use the value. Any value AndroidX's `setNamed*Override` takes is taken here (a NaN or infinite
    * float, a string of any length), except a float array no float list holds
    * ([RcFloatList.canHold]), which is ignored: a throw inside composition would crash the app. A
-   * variable AndroidX would not override at its id ([RcStateData.keepsHostOverride]) is ignored.
+   * variable at an id [RcStateData.keepsHostOverride] refuses is ignored, as AndroidX's bounded
+   * `override*` ignores it (a float array excepted: our extension).
    */
   public fun setNamedValue(hostName: String, value: RcNamedValue) {
     val name = resolveName(hostName)

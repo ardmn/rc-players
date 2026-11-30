@@ -1026,7 +1026,8 @@ public struct NativeSwiftTextSnapshot: Sendable {
     self.size = Self.cappedTextSize(size, unset: Self.androidDefaultSize)
     self.sizeIsDensityTyped = takesSize && sizeIsDensityTyped
     self.style = style
-    // AndroidX truncates a weight toward zero (RcPlayerTextLayout.kt:354, CoreText.java:517).
+    // AndroidX truncates a weight toward zero (RcPlayerTextLayout.kt:354, CoreText.java:517 at
+    // androidx-main 66ea9cc4).
     self.weight =
       weight.isNaN
       ? Self.normalWeight

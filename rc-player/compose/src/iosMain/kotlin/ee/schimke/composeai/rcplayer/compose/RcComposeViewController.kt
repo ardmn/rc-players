@@ -20,8 +20,7 @@ import platform.UIKit.UIViewController
 
 /**
  * Live named-variable state owned by an Apple host. Each `set*` also returns false for a variable
- * at an id AndroidX would not override ([RcStateData.keepsHostOverride]), which the player would
- * drop.
+ * at an id [RcStateData.keepsHostOverride] refuses, which the player would drop.
  */
 public class RcComposePlayerController {
   private val inputDrafts = ee.schimke.composeai.rcplayer.runtime.RcInputDrafts()
@@ -98,8 +97,8 @@ public class RcComposePlayerController {
   /**
    * Stops overriding [name]: the value set for it is removed, and the player restores the value the
    * document recorded (`RcPlayerState.clearNamedValue`). Returns false when the attached document
-   * does not declare [name], or declares it at an id AndroidX would not override
-   * ([RcStateData.keepsHostOverride]); clearing a name with no value set changes nothing.
+   * does not declare [name], or declares it at an id [RcStateData.keepsHostOverride] refuses;
+   * clearing a name with no value set changes nothing.
    */
   public fun clear(name: String): Boolean {
     val declaredName = declaredName(name) ?: return false

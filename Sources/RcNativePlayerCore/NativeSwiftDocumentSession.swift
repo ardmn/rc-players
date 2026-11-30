@@ -1025,8 +1025,8 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   /// action's earlier write to the variable is discarded with the override.
   ///
   /// Returns whether `name` is a variable a host can write; a name the document does not declare
-  /// (or declares as an image) is ignored, as is one at an id AndroidX would not override
-  /// (`NativeSwiftStateData`), and clearing twice changes nothing.
+  /// (or declares as an image) is ignored, as is one at an id `NativeSwiftStateData` refuses a
+  /// host, and clearing twice changes nothing.
   @discardableResult
   public func clearNamedValue(_ name: String) -> Bool {
     stateLock.lock()
@@ -1064,7 +1064,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   }
 
   /// A host write by the name a host addresses it with; see `namedVariable(for:)`. Dropped at an
-  /// id AndroidX would not override (`NativeSwiftStateData`).
+  /// id `NativeSwiftStateData` refuses a host.
   private func set(_ value: NativeSwiftNamedValue, for name: String) -> Bool {
     stateLock.lock()
     defer { stateLock.unlock() }

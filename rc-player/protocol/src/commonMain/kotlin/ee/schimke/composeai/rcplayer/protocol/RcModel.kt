@@ -1440,7 +1440,8 @@ public data class RcTextLayout(
   public companion object {
     /**
      * The alignment in an alignment word that may carry flags above it: its low 16 bits, as
-     * AndroidX reads `TextLayout`'s and `CoreText`'s (`mTextAlign & 0xFFFF`, CoreText.java:173).
+     * AndroidX reads `TextLayout`'s and `CoreText`'s (`mTextAlign & 0xFFFF`, CoreText.java:173 at
+     * androidx-main 66ea9cc4).
      */
     public fun alignmentOf(alignmentAndFlags: Int): Int = alignmentAndFlags and ALIGNMENT_MASK
 
