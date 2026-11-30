@@ -72,7 +72,8 @@
       errorHandler = onError
 
       guard
-        data != documentData || configuration != self.configuration || controller !== playerController
+        data != documentData || configuration != self.configuration
+          || controller !== playerController
           || !sameResolver(downloadableFontResolver, self.downloadableFontResolver)
       else { return }
       documentData = data
@@ -365,7 +366,8 @@
       controller: RemoteComposePlayerController? = nil,
       configuration: RemoteComposePlayerConfiguration = .init(),
       downloadableFontResolver: (any RemoteComposeDownloadableFontResolving)? = nil,
-      resourceResolver: (any RemoteComposeNativeResourceResolving)? = RemoteComposeNativeURLSessionResourceResolver.shared,
+      resourceResolver: (any RemoteComposeNativeResourceResolving)? =
+        RemoteComposeNativeURLSessionResourceResolver.shared,
       onEvent: @escaping (RemoteComposePlayerEvent) -> Void = { _ in },
       onError: @escaping (RemoteComposePlayerError) -> Void = { _ in }
     ) {
@@ -540,7 +542,7 @@
           { [weak self, weak native] name, value in
             guard let self else { return }
             // Kotlin's `applyHostValueChanges` sees a clear and an equal write in one pass as no
-            // change, so cancel the clear and drop the write: the document's value stands.
+            // change, so cancel the clear and drop the write: the variable keeps its current value.
             if let value, self.unstartedNativeClears.contains(name),
               self.nativeAppliedValues[name] == value
             {
@@ -626,7 +628,9 @@
 
   @MainActor
   public struct RemoteComposePlayerView: UIViewControllerRepresentable {
-    @MainActor public final class Coordinator { fileprivate let defaultController = RemoteComposePlayerController() }
+    @MainActor public final class Coordinator {
+      fileprivate let defaultController = RemoteComposePlayerController()
+    }
     public let data: Data
     public let controller: RemoteComposePlayerController?
     public var configuration: RemoteComposePlayerConfiguration
@@ -635,25 +639,38 @@
     public var onEvent: (RemoteComposePlayerEvent) -> Void
     public var onError: (RemoteComposePlayerError) -> Void
 
-    public init(data: Data, controller: RemoteComposePlayerController? = nil,
-                configuration: RemoteComposePlayerConfiguration = .init(),
-                downloadableFontResolver: (any RemoteComposeDownloadableFontResolving)? = nil,
-      resourceResolver: (any RemoteComposeNativeResourceResolving)? = RemoteComposeNativeURLSessionResourceResolver.shared,
-                onEvent: @escaping (RemoteComposePlayerEvent) -> Void = { _ in },
-                onError: @escaping (RemoteComposePlayerError) -> Void = { _ in }) {
-      self.data = data; self.controller = controller; self.configuration = configuration
+    public init(
+      data: Data, controller: RemoteComposePlayerController? = nil,
+      configuration: RemoteComposePlayerConfiguration = .init(),
+      downloadableFontResolver: (any RemoteComposeDownloadableFontResolving)? = nil,
+      resourceResolver: (any RemoteComposeNativeResourceResolving)? =
+        RemoteComposeNativeURLSessionResourceResolver.shared,
+      onEvent: @escaping (RemoteComposePlayerEvent) -> Void = { _ in },
+      onError: @escaping (RemoteComposePlayerError) -> Void = { _ in }
+    ) {
+      self.data = data
+      self.controller = controller
+      self.configuration = configuration
       self.resourceResolver = resourceResolver
-      self.downloadableFontResolver = downloadableFontResolver; self.onEvent = onEvent; self.onError = onError
+      self.downloadableFontResolver = downloadableFontResolver
+      self.onEvent = onEvent
+      self.onError = onError
     }
 
     public func makeUIViewController(context: Context) -> RemoteComposePlayerViewController {
-      RemoteComposePlayerViewController(data: data, controller: controller ?? context.coordinator.defaultController,
-        configuration: configuration, downloadableFontResolver: downloadableFontResolver, resourceResolver: resourceResolver, onEvent: onEvent, onError: onError)
+      RemoteComposePlayerViewController(
+        data: data, controller: controller ?? context.coordinator.defaultController,
+        configuration: configuration, downloadableFontResolver: downloadableFontResolver,
+        resourceResolver: resourceResolver, onEvent: onEvent, onError: onError)
     }
     public func makeCoordinator() -> Coordinator { Coordinator() }
-    public func updateUIViewController(_ controller: RemoteComposePlayerViewController, context: Context) {
-      controller.update(data: data, controller: self.controller ?? context.coordinator.defaultController,
-        configuration: configuration, downloadableFontResolver: downloadableFontResolver, resourceResolver: resourceResolver, onEvent: onEvent, onError: onError)
+    public func updateUIViewController(
+      _ controller: RemoteComposePlayerViewController, context: Context
+    ) {
+      controller.update(
+        data: data, controller: self.controller ?? context.coordinator.defaultController,
+        configuration: configuration, downloadableFontResolver: downloadableFontResolver,
+        resourceResolver: resourceResolver, onEvent: onEvent, onError: onError)
     }
   }
 
@@ -671,30 +688,34 @@
     var inputAvailability: RemoteComposeNativeInputAvailability { playerView.inputAvailability }
   }
 
-  private extension RemoteComposePlayerBackground {
-    var nativeValue: RemoteComposeNativePlayerBackground { isOpaque ? .opaque : .transparent }
+  extension RemoteComposePlayerBackground {
+    fileprivate var nativeValue: RemoteComposeNativePlayerBackground {
+      isOpaque ? .opaque : .transparent
+    }
   }
-  private extension RemoteComposePlayerConfiguration {
+  extension RemoteComposePlayerConfiguration {
     /// The native player renders the document's own colours and has no dark palette to switch to,
     /// so only an explicit `.dark` request is refused. `.system` resolves to the document's theme
     /// whatever the host appearance: refusing it under a dark trait collection left visionOS,
     /// which is always dark, with nothing but an error.
-    var nativeFallbackSupportsTheme: Bool { theme != .dark }
+    fileprivate var nativeFallbackSupportsTheme: Bool { theme != .dark }
 
     /// visionOS presents apps on glass, so a `.system` player draws on a clear background there
     /// rather than an opaque slab. Every other platform keeps the configured background.
-    var nativeFallbackBackground: RemoteComposeNativePlayerBackground {
+    fileprivate var nativeFallbackBackground: RemoteComposeNativePlayerBackground {
       #if os(visionOS)
         if theme == .system { return .transparent }
       #endif
       return background.nativeValue
     }
   }
-  private extension RemoteComposePlayerCompatibility {
-    var nativeValue: RemoteComposeNativePlayerCompatibilityPolicy { isLenient ? .compatible : .strict }
+  extension RemoteComposePlayerCompatibility {
+    fileprivate var nativeValue: RemoteComposeNativePlayerCompatibilityPolicy {
+      isLenient ? .compatible : .strict
+    }
   }
-  private extension RemoteComposePlayerActionValue {
-    init(nativeValue: RemoteComposeNativePlayerActionValue) {
+  extension RemoteComposePlayerActionValue {
+    fileprivate init(nativeValue: RemoteComposeNativePlayerActionValue) {
       switch nativeValue {
       case .none: self = .none
       case .float(let value): self = .float(value)
@@ -704,15 +725,18 @@
       }
     }
   }
-  private extension RemoteComposePlayerEvent {
-    init(nativeEvent: RemoteComposeNativePlayerEvent) {
+  extension RemoteComposePlayerEvent {
+    fileprivate init(nativeEvent: RemoteComposeNativePlayerEvent) {
       switch nativeEvent {
       case .action(let id): self = .action(id: id)
-      case .actionWithMetadata(let id, let metadata): self = .actionWithMetadata(id: id, metadata: metadata)
-      case .namedAction(let name, let value): self = .namedAction(name: name, value: .init(nativeValue: value))
+      case .actionWithMetadata(let id, let metadata):
+        self = .actionWithMetadata(id: id, metadata: metadata)
+      case .namedAction(let name, let value):
+        self = .namedAction(name: name, value: .init(nativeValue: value))
       case .haptic(let type): self = .haptic(type: type)
       case .playSound(let id, _): self = .playSound(id: id)
-      case .debug(let message, let value, let flags): self = .debug(message: message, value: value, flags: flags)
+      case .debug(let message, let value, let flags):
+        self = .debug(message: message, value: value, flags: flags)
       }
     }
   }

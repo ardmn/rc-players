@@ -56,6 +56,24 @@ import Testing
     #expect(Value.floatArray([1]) != Value.floatArray([1, 1]))
   }
 
+  /// Kotlin's `String.equals` compares code units, so a decomposed "é" is a change from the
+  /// composed one, which Swift's `==` calls equal (canonical equivalence).
+  @Test func aDecomposedStringIsAChangeFromTheComposedOne() {
+    let controller = RemoteComposePlayerController()
+    controller.backend.attach(Self.declarations)
+    var handedOver: [Value?] = []
+    controller.backend.installUpdateHandler { handedOver.append($1) }
+
+    #expect(controller.setString(Self.composedEAcute, for: "title"))
+    #expect(controller.setString(Self.decomposedEAcute, for: "title"))
+
+    #expect(handedOver == [.text(Self.composedEAcute), .text(Self.decomposedEAcute)])
+  }
+
+  /// U+00E9, and U+0065 U+0301: the same text by Unicode canonical equivalence, different code units.
+  private static let composedEAcute = "\u{E9}"
+  private static let decomposedEAcute = "e\u{301}"
+
   @Test func refusesEveryWriteBeforeADocumentIsAttached() {
     let controller = RemoteComposePlayerController()
     #expect(controller.names.isEmpty)

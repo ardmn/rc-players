@@ -1,4 +1,5 @@
 import Foundation
+
 #if canImport(RcComposePlayer)
   import RcComposePlayer
 #endif
@@ -46,14 +47,14 @@ enum ControllerNamedValue: Equatable {
   /// A float array, which replaces the list the document keeps at that name.
   case floatArray([Float])
 
-  /// Equal as Kotlin's `RcNamedValue` data classes are: a float by `Float.equals`, so -0.0 differs
-  /// from 0.0 and every NaN equals every NaN, and the equal-write skip matches Kotlin's.
+  /// Equal as Kotlin's `RcNamedValue` data classes are, so the equal-write skip matches Kotlin's: a
+  /// float by `Float.equals` (-0.0 differs from 0.0, NaN equals NaN), a string by its code units.
   static func == (lhs: Self, rhs: Self) -> Bool {
     switch (lhs, rhs) {
     case (.float(let lhs), .float(let rhs)): sameKotlinFloat(lhs, rhs)
     case (.floatArray(let lhs), .floatArray(let rhs)):
       lhs.count == rhs.count && zip(lhs, rhs).allSatisfy(sameKotlinFloat)
-    case (.text(let lhs), .text(let rhs)): lhs == rhs
+    case (.text(let lhs), .text(let rhs)): lhs.utf8.elementsEqual(rhs.utf8)
     case (.color(let lhs), .color(let rhs)): lhs == rhs
     case (.integer(let lhs), .integer(let rhs)): lhs == rhs
     case (.boolean(let lhs), .boolean(let rhs)): lhs == rhs
