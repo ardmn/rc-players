@@ -397,12 +397,7 @@ internal class RcLoopBudget(
     requestRepaint(drawingKeys)
   }
 
-  /**
-   * The positions of [operations] by identity, searched outward from the last one found since
-   * drawings come in paint order: O(d) for one d places away, hashing none (data classes hash
-   * deeply). The last [RECENTLY_FOUND] are kept; after a miss (a macro expansion's operation) its
-   * opcode is mapped once. An instance held at several places ranks at one of them.
-   */
+  /** The positions of [operations] by identity, hashing none (data classes hash deeply). */
   private class DocumentPositionsByIdentity(
     private val operations: List<RcOperation>,
     /** Each of [operations]' document position; null when [operations] is the whole document. */
@@ -414,9 +409,10 @@ internal class RcLoopBudget(
     /** The operations found last, most recent first, and their indices. */
     private val recentlyFound = ArrayDeque<Pair<RcOperation, Int>>()
 
-    /** Per opcode that missed once, the indices of its operations, equal ones under one key. */
+    /** Per opcode that missed once (a macro expansion's), its operations' indices, by equality. */
     private val indicesOfEqualOperationsByOpcode = HashMap<Int, Map<RcOperation, List<Int>>>()
 
+    /** [operation]'s document position; for an instance held at several places, one of them. */
     fun positionOf(operation: RcOperation): Int {
       val foundIndex =
         recentlyFound.firstOrNull { it.first === operation }?.second ?: indexOf(operation)
@@ -446,7 +442,7 @@ internal class RcLoopBudget(
       if (recentlyFound.size > RECENTLY_FOUND) recentlyFound.removeLast()
     }
 
-    /** The index of [operation] nearest [lastFoundIndex]; for one held twice, the nearer place. */
+    /** The index of [operation] nearest [lastFoundIndex]: O(d), as drawings come in paint order. */
     private fun indexNearestLastFound(operation: RcOperation): Int? {
       val farthestDistance = max(lastFoundIndex, operations.lastIndex - lastFoundIndex)
       for (distance in 0..farthestDistance) {
