@@ -44,6 +44,8 @@ import Testing
   private static let continuousWriteSeconds = 2
   /// How far each frame's write moves the width.
   private static let widthWrittenPerFrame: Float = 1
+  /// A motion that rounds to 0 whole milliseconds.
+  private static let underHalfAMillisecond: Float = 0.4
   /// The oracles print widths to two decimals.
   private static let oracleRounding: Float = 0.005
 
@@ -261,6 +263,50 @@ import Testing
 
     #expect(shown == [Self.wide, Self.wide])
     #expect(!animator.needsNextFrame)
+  }
+
+  /// A second view placing an id mid-change leaves the first showing the start of its motion: one
+  /// more frame shows both as laid out.
+  @Test func anIDSharedMidChangeAsksForTheFrameThatShowsBothAsLaidOut() {
+    var animator = NativeSwiftBoundsAnimator()
+    let first = LayoutOwner()
+    let second = LayoutOwner()
+    animator.beginFrame(at: 0)
+    _ = animator.layOut(Self.component(Self.narrow), placedBy: ObjectIdentifier(first))
+    animator.beginFrame(at: Self.midAnimationSeconds)
+    _ = animator.layOut(Self.component(Self.wide), placedBy: ObjectIdentifier(first))
+    _ = animator.layOut(Self.component(Self.wide), placedBy: ObjectIdentifier(second))
+    let askedForAFrame = animator.needsNextFrame
+    animator.beginFrame(at: 2 * Self.midAnimationSeconds)
+
+    let shown = [first, second].map { owner in
+      animator.layOut(Self.component(Self.wide), placedBy: ObjectIdentifier(owner))
+    }
+
+    #expect(askedForAFrame)
+    #expect(shown == [Self.wide, Self.wide])
+    #expect(!animator.needsNextFrame)
+  }
+
+  /// The Kotlin player rounds a motion to whole milliseconds (`rcMotionDurationMillis`).
+  @Test func aMotionUnderHalfAMillisecondLandsWithoutAnimating() {
+    var host = AnimatingHost(spec: .motion(durationMillis: Self.underHalfAMillisecond))
+    host.frame(at: 0, Self.narrow)
+
+    let shown = host.frame(at: Self.midAnimationSeconds, Self.wide)
+
+    #expect(shown == Self.wide)
+    #expect(!host.animator.needsNextFrame)
+  }
+
+  @Test func aContainerThatHidItselfIsShownAtOnce() {
+    var host = AnimatingHost()
+    host.frame(at: 0, Self.narrow)
+    host.frame(at: Self.midAnimationSeconds, Self.wide)
+
+    host.animator.hideInCurrentFrame(componentID: AnimatingHost.componentID)
+
+    #expect(host.animator.isShownAtOnce(componentID: AnimatingHost.componentID))
   }
 
   /// A component that shows as laid out because its id is shared is shown at once, so the

@@ -112,7 +112,7 @@ final class NativeLayoutAnimations {
           containerRunsLayoutComputes: containerRunsLayoutComputes, animator: &animator,
           engine: engine)
       }
-      for item in NativeLayoutEngine.coveredLayoutItems(of: container) {
+      NativeLayoutEngine.forEachCoveredLayoutItem(of: container) { item in
         // Placed or not, so a reused view never keeps a closed session's animations.
         if item.layoutAnimations !== self { item.layoutAnimations = self }
         // A gone item is not placed; it still has to show again at once.
@@ -195,13 +195,17 @@ extension NativeAnimatedLayoutItem {
 extension NativeLayoutEngine {
   /// Every item a container's layout covers, placed or not: its children, and the children of the
   /// structural wrappers and FitBox content it looks through, with those wrappers themselves.
-  static func coveredLayoutItems<Item: NativeLayoutItem>(of item: Item) -> [Item] {
+  /// Calls `body` on each, without allocating: it runs on every layout pass of an animation.
+  static func forEachCoveredLayoutItem<Item: NativeLayoutItem>(
+    of item: Item, _ body: (Item) -> Void
+  ) {
     let looksThroughFitBoxContent = isFitBox(item.layoutNode)
-    return item.layoutChildren.flatMap { child in
+    for child in item.layoutChildren {
+      body(child)
       let looksThrough =
         isStructural(child.layoutNode)
         || (looksThroughFitBoxContent && isFitBoxContent(child.layoutNode))
-      return looksThrough ? [child] + coveredLayoutItems(of: child) : [child]
+      if looksThrough { forEachCoveredLayoutItem(of: child, body) }
     }
   }
 }

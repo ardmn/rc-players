@@ -5,9 +5,8 @@ import Testing
 @_spi(LayoutAnimation) @testable import RcNativePlayerCore
 @testable import RcNativePlayerUIKit
 
-/// Each test plays one AndroidX `AnimateMeasure` oracle and compares every frame. Names match the
-/// Kotlin player's `RcSizeAnimationParityTest`, added with its size animation, which plays the same
-/// fixture bytes.
+/// Each test plays one AndroidX `AnimateMeasure` oracle and compares every frame; the fixtures are
+/// shared with the Kotlin player's tests.
 @MainActor @Suite struct NativeSizeAnimationParityTests {
   @Test func aWidthChangeAnimatesOverTheDefaultSpec() throws {
     try expectMatchesOracle(sizeAnimationWidthOracle)
@@ -35,6 +34,17 @@ import Testing
   /// With animations off a write shows on its own frame, one frame ahead of AndroidX.
   @Test func withAnimationsOffAHostWriteShowsOnItsOwnFrame() throws {
     try expectRunsOneFrameAheadOfTheOracle(sizeAnimationWidthOracle + Self.animationsOffSuffix)
+  }
+
+  /// Every oracle whose writes and density changes all come while nothing animates, on an even
+  /// clock, played with each on its own frame: this player then runs one frame ahead of AndroidX.
+  @Test(arguments: [
+    sizeAnimationWidthOracle, OracleName.heightChange, OracleName.rowShift, OracleName.disabledSpec,
+    OracleName.densityBetweenFrames,
+  ])
+  func everyIdleChangeStartsOnItsOwnFrame(oracleName: String) throws {
+    try expectRunsOneFrameAheadOfTheOracle(oracleName)
+    try expectRunsOneFrameAheadOfTheOracle(oracleName + Self.animationsOffSuffix)
   }
 
   /// A write mid-animation restarts from the width shown then, over the whole default motion: CL
@@ -180,8 +190,8 @@ import Testing
     try expectMatchesOracle(OracleName.clockJumpWhileIdle)
   }
 
-  // The two density tests check the animator's rule against the oracle via `setHostDensity`, not
-  // a host: both shipped hosts land a density change at once.
+  // The density tests check the animator alone through `setHostDensity`: both shipped hosts land
+  // their own density change at once.
   @Test func aDensityChangeBetweenFramesAnimatesToTheNewSize() throws {
     try expectMatchesOracle(OracleName.densityBetweenFrames)
   }

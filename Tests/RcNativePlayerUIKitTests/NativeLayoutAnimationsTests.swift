@@ -64,8 +64,6 @@ import Testing
     #expect(!tree.layoutAnimations.needsNextFrame)
   }
 
-  /// AndroidX lays a text with a line or tab break out as lines (TextLayout.java:519-527), which
-  /// a visible overflow leaves unclipped however wide its run is.
   /// The width oracle's clock: frames 100 ms apart over the default spec and past it.
   private static func oracleClockSeconds() throws -> [TimeInterval] {
     try NativeSizeAnimationOracle.load(sizeAnimationWidthOracle).documentClockSeconds
