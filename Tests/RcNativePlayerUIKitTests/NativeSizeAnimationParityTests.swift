@@ -314,7 +314,7 @@ import Testing
   }
 
   /// Plays `oracleName` with every write on its own frame and expects each frame to show what the
-  /// oracle shows a frame later; the last frame is past every move, as the oracle's last.
+  /// oracle shows a frame later.
   private func expectRunsOneFrameAheadOfTheOracle(
     _ oracleName: String, sourceLocation: SourceLocation = #_sourceLocation
   ) throws {
@@ -323,12 +323,10 @@ import Testing
     let laidOut = try playSizeAnimationOracle(
       oracle, hostSteps: NativeSizeAnimationHostSteps(writesWhileIdleLandAFrameLate: false))
 
-    let oneFrameAhead = oracle.expectedBounds.indices.map { frame in
-      oracle.expectedBounds[min(frame + 1, oracle.expectedBounds.count - 1)]
-    }
     #expect(
-      sizeAnimationMismatches(expected: oneFrameAhead, actual: laidOut) == [], "\(oracleName)",
-      sourceLocation: sourceLocation)
+      sizeAnimationMismatches(
+        expected: oracle.expectedBoundsWithWritesOnTheirOwnFrame, actual: laidOut) == [],
+      "\(oracleName)", sourceLocation: sourceLocation)
   }
 
   /// Plays `oracleName` and expects the oracle's frames before `restartFrame`, then the oracle
