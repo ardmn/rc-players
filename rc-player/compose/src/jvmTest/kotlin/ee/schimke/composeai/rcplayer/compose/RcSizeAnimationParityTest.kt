@@ -74,6 +74,88 @@ class RcSizeAnimationParityTest {
     assertMatchesOracle("width-step100", hostClock = RcOracleHostClock.None)
 
   @Test
+  fun theDurationScaleStretchesAChangeOnTheFrameClock() =
+    // Twice as slow, on frames twice as far apart: the oracle's bounds on every frame.
+    assertMatchesOracle(
+      "width-step100",
+      hostClock = RcOracleHostClock.None,
+      frameIntervalMillis = RC_ORACLE_FRAME_INTERVAL_MILLIS * SLOWED_DURATION_SCALE.toLong(),
+      coroutineContext = motionDurationScale(SLOWED_DURATION_SCALE),
+    )
+
+  @Test
+  fun theDurationScaleLeavesAHostClockAlone() =
+    assertMatchesOracle(
+      "width-step100",
+      coroutineContext = motionDurationScale(SLOWED_DURATION_SCALE),
+    )
+
+  @Test
+  fun aDurationScaleOfZeroLandsEveryChangeAsAndroidXWithAnimationsOff() {
+    val animationsOff = RcSizeAnimationOracle.load("width-step100-contextAnimOff")
+
+    val laidOut =
+      playSizeAnimationOracle(
+        RcSizeAnimationOracle.load("width-step100"),
+        hostClock = RcOracleHostClock.None,
+        coroutineContext = motionDurationScale(0f),
+      )
+
+    assertEquals(emptyList(), sizeAnimationMismatches(animationsOff.expectedBounds, laidOut))
+  }
+
+  @Test
+  fun aHostClockThatIsNotANumberHoldsEveryChangeLikeAFrozenClock() {
+    val frozen = RcSizeAnimationOracle.load("width-step0")
+
+    val laidOut =
+      playSizeAnimationOracle(
+        RcSizeAnimationOracle.load("width-step100"),
+        hostClock = { _, _ -> Double.NaN },
+      )
+
+    assertEquals(emptyList(), sizeAnimationMismatches(frozen.expectedBounds, laidOut))
+  }
+
+  @Test
+  fun aHostClockRemovedMidAnimationLandsTheMove() {
+    val oracle = RcSizeAnimationOracle.load("row-shift-step100")
+
+    val laidOut =
+      playSizeAnimationOracle(
+        oracle,
+        hostClock = { frame, clockMillis ->
+          if (frame < CLOCK_SWAP_FRAME) clockMillis + HOST_CLOCK_LEAD_MILLIS else null
+        },
+      )
+
+    // The clock is read once more on the frame it goes, at the time the host last set: no move.
+    val heldThenLanded =
+      oracle.landedFrom(CLOCK_SWAP_FRAME + 1).toMutableList().apply {
+        this[CLOCK_SWAP_FRAME - 1] = oracle.expectedBounds[CLOCK_SWAP_FRAME - 2]
+      }
+    assertEquals(emptyList(), sizeAnimationMismatches(heldThenLanded, laidOut))
+  }
+
+  @Test
+  fun aHostClockProvidedMidAnimationLandsTheMove() {
+    val oracle = RcSizeAnimationOracle.load("row-shift-step100")
+
+    val laidOut =
+      playSizeAnimationOracle(
+        oracle,
+        hostClock = { frame, clockMillis ->
+          if (frame < CLOCK_SWAP_FRAME) null else clockMillis - HOST_CLOCK_LEAD_MILLIS
+        },
+      )
+
+    assertEquals(
+      emptyList(),
+      sizeAnimationMismatches(oracle.landedFrom(CLOCK_SWAP_FRAME + 1), laidOut),
+    )
+  }
+
+  @Test
   fun anAnticipatingCurveNeverMakesASizeNegative() {
     val oracle = RcSizeAnimationOracle.load("width-step100")
     val growing = oracle.documentBytesWithMotionEasing(ANDROIDX_EASING_CUBIC_ANTICIPATE)

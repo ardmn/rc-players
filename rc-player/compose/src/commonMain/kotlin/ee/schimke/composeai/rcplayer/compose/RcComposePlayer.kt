@@ -822,7 +822,7 @@ internal fun RcComposePlayerResolved(
   if (defersLookahead) {
     // Restarted by every change, so the pass stays on until the last one's animations have run:
     // watched rather than predicted, since one component's visibility can hold another's motion
-    // back, and the platform's animation duration scale stretches them all.
+    // back, and the platform's animation duration scale stretches those on the frame clock.
     LaunchedEffect(state, hostChanges) {
       if (!lookahead) return@LaunchedEffect
       // A document its host keeps changing is live (a chart, a score, a poll's numbers): it keeps
