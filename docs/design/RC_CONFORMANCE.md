@@ -180,8 +180,8 @@ Android's algorithms into the renderer. In particular:
 - **Layout changes at the instant of input.** AndroidX animates a component's bounds by default, so
   a tree read at the instant of a click or touch still shows the layout from before it. The live
   native players (UIKit, AppKit) do the same while they have frames to come: a change shows a frame
-  late and animates over the component's spec. Without a window (or, on AppKit, while the app is
-  inactive) a change shows at once, unless a UIKit host drives frames itself with
+  late and animates over the component's spec. Without a window, or while the AppKit app or the
+  UIKit scene is inactive, a change shows at once, unless a UIKit host drives frames itself with
   `renderFrame(at:)`. The AppKit conformance capture lane
   (`NativeAppKitWindowController.renderFrame`) attaches no size animations and applies the new
   layout at once; only a `StateLayout` switch is a Core Animation cross-fade. Two components that
