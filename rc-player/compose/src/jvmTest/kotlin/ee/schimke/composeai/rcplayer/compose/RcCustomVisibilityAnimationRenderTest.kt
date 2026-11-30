@@ -494,7 +494,8 @@ class RcCustomVisibilityAnimationRenderTest {
           RcVisibilityModifier(VISIBILITY),
         ),
       )
-    if (sibling) operations += canvas(SIBLING, 20f, BLUE, listOf(spec()))
+    if (sibling)
+      operations += canvas(SIBLING, width = 20f, color = BLUE, modifiers = listOf(spec()))
     repeat(4) { operations += END }
     return RcDocument(
       RcHeader(RcVersion(1, 0, 0), legacyWidth = 60, legacyHeight = 20, modern = false),
@@ -782,7 +783,7 @@ class RcCustomVisibilityAnimationRenderTest {
     /** A host clock at half the frame clock's speed. */
     const val HALF_RATE = 0.5
     /** The row: a 10 px spacer, the 30 px component, the 20 px sibling; 20 px tall. */
-    val ROW_WITH_SIBLING = Size(60f, 20f)
+    val ROW_WITH_SIBLING = Size(width = 60f, height = 20f)
     // x positions in that row (the component spans 10 to 40 px).
     const val COMPONENT_LEFT_X = 12
     const val COMPONENT_MIDDLE_X = 20
