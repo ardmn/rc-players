@@ -205,8 +205,9 @@ import Testing
   }
 }
 
-/// A megabyte host string costs one label what its box shows, not a megabyte of TextKit layout.
-@MainActor @Suite(.serialized) struct NativeLongTextTimeTests {
+/// A megabyte host string costs one label what its box shows, not a megabyte of TextKit layout:
+/// the units it lays out and draws are bounded whatever the text's length, unlike a wall clock.
+@MainActor @Suite(.serialized) struct NativeLongTextWorkTests {
   /// One word, words, a precomposed accent, and Arabic and Hebrew letters, each a megabyte.
   nonisolated static let megabyteUnits = ["m", "word ", "\u{E9}", "ب", "א"]
 
@@ -216,13 +217,9 @@ import Testing
   /// A box as wide whose height is unbounded, as in a scroll.
   static let unboundedBox = CGSize(width: box.width, height: .infinity)
 
-  /// A few 60 Hz frames per place, so a loaded CI host does not fail a layout that takes a few
-  /// milliseconds, while a megabyte of TextKit layout (0.4 s and more) still fails.
-  static let budgetPerPlaceMilliseconds = 50
-
-  /// Runs per text, the fastest of which counts: a run a busy host preempts says nothing of the
-  /// layout's cost.
-  static let runs = 3
+  /// The most a label lays out for ``box``: it shows under a thousand units, so the first or
+  /// second prefix tried fills it, and Apple string drawing shapes 10,240 units at most.
+  static let mostUnitsLaidOut = NativeVisibleTextPrefix.longTextLength
 
   /// Where a label shows the text: a box, or first a box of unbounded height that stops the text
   /// at its line cap and then the box.
@@ -231,8 +228,9 @@ import Testing
     case unboundedHeightWithALineCap
   }
 
-  @Test(arguments: megabyteUnits, Site.allCases)
-  func aMegabyteHostStringMeasuresAndDrawsInTime(_ unit: String, _ site: Site) throws {
+  /// Ten minutes, as the suites that share the main actor allow: a whole megabyte takes longer.
+  @Test(.timeLimit(.minutes(10)), arguments: megabyteUnits, Site.allCases)
+  func aMegabyteHostStringLaysOutOnlyWhatItsBoxShows(_ unit: String, _ site: Site) {
     let megabyte = String(repeating: unit, count: NativeHostStrings.megabyteLength / unit.count)
     let text =
       switch site {
@@ -241,19 +239,62 @@ import Testing
         NativeLongTextCorpus.snapshot(megabyte, limit: NativeLongTextCorpus.ellipsizedAtTwoLines)
       }
     let earlierBoxes = site == .box ? [] : [Self.unboundedBox]
-    let production = NativeVisibleTextPrefix.longTextLength
-    // AppKit's first text field costs tens of milliseconds once per process.
-    _ = NativeTextLabelProbe.draw(
-      NativeLongTextCorpus.snapshot(unit), in: Self.box, longTextLength: production)
 
-    let fastest = (0..<Self.runs).map { _ in
-      ContinuousClock().measure {
-        _ = NativeTextLabelProbe.draw(
-          text, in: Self.box, longTextLength: production, earlierBoxes: earlierBoxes)
-      }
-    }.min()
+    let drawn = NativeTextLabelProbe.draw(
+      text, in: Self.box, longTextLength: NativeVisibleTextPrefix.longTextLength,
+      earlierBoxes: earlierBoxes)
 
-    let fastestRun = try #require(fastest)
-    #expect(fastestRun < .milliseconds(Self.budgetPerPlaceMilliseconds), "\(unit): \(fastestRun)")
+    #expect(drawn.shownUnits <= Self.mostUnitsLaidOut, "\(unit): \(drawn.shownUnits)")
   }
 }
+
+#if canImport(AppKit) && !canImport(UIKit)
+  /// The AppKit label keeps each box's measurement, as the UIKit label does, until its text, font
+  /// or line limit changes.
+  @MainActor @Suite struct NativeMacTextMeasurementCacheTests {
+    typealias Corpus = NativeLongTextCorpus
+    typealias Probe = NativeTextLabelProbe
+
+    static let box = CGSize(width: 100, height: 100)
+    /// Ellipsized with no line cap: a clipped text ignores its cap, as on AndroidX.
+    nonisolated static let ellipsized = Corpus.limits[1]
+    nonisolated static let sentence = "The quick brown fox jumps over the lazy dog"
+    nonisolated static let words = Corpus.snapshot(sentence, limit: ellipsized)
+    nonisolated static let fewerWords = Corpus.snapshot("The quick brown fox", limit: ellipsized)
+    nonisolated static let biggerWords = Corpus.snapshot(
+      sentence, style: Corpus.styles[2], limit: ellipsized)
+    /// ``words`` cut at two of the lines they take in ``box``.
+    nonisolated static let wordsOnTwoLines = Corpus.snapshot(
+      sentence, limit: Corpus.ellipsizedAtTwoLines)
+
+    static func measured(_ text: NativeSwiftTextSnapshot, by label: Probe.Label) -> CGSize {
+      label.measured(text, maxWidth: box.width, maxHeight: box.height)
+    }
+
+    @Test func aLabelMeasuredTwiceInOneBoxLaysItsTextOutOnce() {
+      let label = Probe.makeLabel(
+        Self.words, longTextLength: NativeVisibleTextPrefix.longTextLength)
+
+      let first = Self.measured(Self.words, by: label)
+      let second = Self.measured(Self.words, by: label)
+
+      #expect(first == second)
+      #expect(label.prefixLayoutCount == 1)
+    }
+
+    /// A new text, a new font or a new line limit measures as a fresh label does.
+    @Test(arguments: [fewerWords, biggerWords, wordsOnTwoLines])
+    func aChangedTextMeasuresAsAFreshLabel(_ changed: NativeSwiftTextSnapshot) {
+      let production = NativeVisibleTextPrefix.longTextLength
+      let label = Probe.makeLabel(Self.words, longTextLength: production)
+      let before = Self.measured(Self.words, by: label)
+
+      label.configure(changed, fontNames: [:], conformanceFontName: nil, textColor: .black)
+      let after = Self.measured(changed, by: label)
+      let fresh = Self.measured(changed, by: Probe.makeLabel(changed, longTextLength: production))
+
+      #expect(after == fresh)
+      #expect(after != before)
+    }
+  }
+#endif

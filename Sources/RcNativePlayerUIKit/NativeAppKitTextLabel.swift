@@ -22,6 +22,7 @@
         shownLength = 0
         show(length: longTextLength)
         textRuns.discardAll()
+        prefixMeasurements.removeAll(keepingCapacity: true)
       }
     }
 
@@ -43,7 +44,9 @@
     /// Every font change, the autosize the layout picks included, lays the runs out anew.
     override var font: NSFont? {
       didSet {
-        if font != oldValue { textRuns.discardAll() }
+        guard font != oldValue else { return }
+        textRuns.discardAll()
+        prefixMeasurements.removeAll(keepingCapacity: true)
       }
     }
 
@@ -97,6 +100,21 @@
       laidOut(text, maxWidth: maxWidth, maxHeight: maxHeight)?.size ?? .zero
     }
 
+    /// What decides a prefix measurement besides the text and font, which drop them all.
+    private struct PrefixMeasurementKey: Hashable {
+      var maxWidth: CGFloat
+      var maxHeight: CGFloat
+      var maximumLines: Int
+      var overflow: Int
+      var longTextLength: Int
+    }
+
+    /// Text measured outside runs, per box: a remeasure costs a copy of the whole text.
+    private var prefixMeasurements: [PrefixMeasurementKey: (size: CGSize, prefixLength: Int)] = [:]
+    private static let prefixMeasurementLimit = 16
+    /// How many times `textLayoutSize` laid the text out for this label.
+    private(set) var prefixLayoutCount = 0
+
     /// `measured`'s size, and the UTF-16 length of the text it laid out for that box.
     private func laidOut(_ text: NativeSwiftTextSnapshot, maxWidth: CGFloat, maxHeight: CGFloat)
       -> (size: CGSize, prefixLength: Int, runs: NativeTextRuns?)?
@@ -113,16 +131,36 @@
       {
         return (size: textRuns.size(of: runs), prefixLength: wholeUTF16.length, runs: runs)
       }
+      let measured = prefixMeasurement(
+        text, font: font, maxWidth: maxWidth, maxHeight: maxHeight,
+        maximumLines: request.maximumLines)
+      return (size: measured.size, prefixLength: measured.prefixLength, runs: nil)
+    }
+
+    /// `textLayoutSize` rounded up to whole points, from `prefixMeasurements` when measured before.
+    private func prefixMeasurement(
+      _ text: NativeSwiftTextSnapshot, font: NSFont, maxWidth: CGFloat, maxHeight: CGFloat,
+      maximumLines: Int
+    ) -> (size: CGSize, prefixLength: Int) {
+      let key = PrefixMeasurementKey(
+        maxWidth: maxWidth, maxHeight: maxHeight, maximumLines: maximumLines,
+        overflow: text.overflow, longTextLength: longTextLength)
+      if let measured = prefixMeasurements[key] { return measured }
+
+      prefixLayoutCount += 1
       let laidOut = Self.textLayoutSize(
         text, utf16: wholeUTF16, font: font, maxWidth: maxWidth, maxHeight: maxHeight,
-        maximumLines: NativeTextPolicy.numberOfLines(
-          overflow: text.overflow, maximum: text.maximumLines),
-        longTextLength: longTextLength)
-      return (
+        maximumLines: maximumLines, longTextLength: longTextLength)
+      let measured = (
         size: CGSize(
           width: laidOut.size.width.rounded(.up), height: laidOut.size.height.rounded(.up)),
-        prefixLength: laidOut.prefixLength, runs: nil
+        prefixLength: laidOut.prefixLength
       )
+      if prefixMeasurements.count >= Self.prefixMeasurementLimit {
+        prefixMeasurements.removeAll(keepingCapacity: true)
+      }
+      prefixMeasurements[key] = measured
+      return measured
     }
 
     /// The whole text with the field's font, colour and alignment, as the runs draw it.
