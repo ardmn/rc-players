@@ -100,12 +100,13 @@ import Testing
     throws
   {
     let startOutsideCircle = try #require(TestCircle.circle())
-    let unknownAlignmentValues = TestCircle.values(alignment: alignment, placement: placement)
-    let unknownAlignmentCircle = try #require(
-      NativeSwiftTextOnCircle(values: unknownAlignmentValues))
+    let unknownAlignmentAndPlacementValues = TestCircle.values(
+      alignment: alignment, placement: placement)
+    let unknownAlignmentAndPlacementCircle = try #require(
+      NativeSwiftTextOnCircle(values: unknownAlignmentAndPlacementValues))
 
     #expect(
-      unknownAlignmentCircle.arc(textWidth: TestCircle.textWidth)
+      unknownAlignmentAndPlacementCircle.arc(textWidth: TestCircle.textWidth)
         == startOutsideCircle.arc(textWidth: TestCircle.textWidth))
   }
 

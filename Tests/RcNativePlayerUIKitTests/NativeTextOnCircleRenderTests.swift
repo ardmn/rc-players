@@ -17,7 +17,7 @@ import Testing
 
 /// `DrawTextOnCircle` (op 57) end to end on the native hosts (AppKit under `swift test`, UIKit on
 /// the iOS simulator): one test for each case of the Kotlin player's `RcTextOnCircleRenderTest`,
-/// on the same documents, byte for byte.
+/// on the same documents, byte for byte, unless a test's doc says why it differs.
 ///
 /// As there, the assertions are geometric rather than golden-image: a sweep from the wrong radius,
 /// an alignment with the wrong sign or an arc built from the unwarped radius all still draw glyphs,
@@ -117,12 +117,10 @@ import Testing
   /// nor their draw sees a NaN.
   @Test(arguments: documentsWhoseCircleCannotBeDrawn)
   func aCircleThatCannotBeDrawnStaysInTheFrameAndDrawsNothing(
-    document: DocumentWhoseCircleCannotBeDrawn
-  )
-    throws
-  {
+    documentWithNoCircle: DocumentWhoseCircleCannotBeDrawn
+  ) throws {
     let commands = try Self.circleCommands(
-      in: NativeSwiftDocumentSession.open(data: document.bytes))
+      in: NativeSwiftDocumentSession.open(data: documentWithNoCircle.wireBytes))
 
     #expect(commands.count == 1)
     #expect(commands.allSatisfy { NativeSwiftTextOnCircle(drawing: $0) == nil })
@@ -277,21 +275,21 @@ import Testing
   /// A document whose circle cannot be drawn, and why.
   struct DocumentWhoseCircleCannotBeDrawn: Sendable, CustomTestStringConvertible {
     let testDescription: String
-    let bytes: Data
+    let wireBytes: Data
 
     /// The centre is a variable the document never writes.
     static let centreNeverWritten = Self(
       testDescription: "centre never written",
-      bytes: Documents.textOnCircle(center: .variable(centerID)))
+      wireBytes: Documents.textOnCircle(center: .variable(centerID)))
     /// The radius and its warp are both 0.
     static let zeroRadius = Self(
       testDescription: "zero radius",
-      bytes: Documents.textOnCircle(radius: .literal(0), warp: .literal(0)))
+      wireBytes: Documents.textOnCircle(radius: .literal(0), warp: .literal(0)))
     /// An operator word where a number belongs reads no written value, as in Kotlin. The radius
     /// is a variable so the command resolves per frame rather than as literals.
     static let operatorWordAsCentre = Self(
       testDescription: "operator word as centre",
-      bytes: Documents.textOnCircle(
+      wireBytes: Documents.textOnCircle(
         radius: .variable(radiusID),
         center: .raw(NativeSwiftFloatExpression.operatorWord(NativeSwiftFloatOperator.add)),
         definitions: [(radiusID, radius - Documents.textOnCircleWarp)]))
@@ -350,13 +348,13 @@ import Testing
       ).attributes(at: 0, effectiveRange: nil)
     }
 
-    /// Builds the host's frame of `data` under the default limits with `textBudget` text bytes,
+    /// Builds the host's frame of `document` under the default limits with `textBudget` text bytes,
     /// throwing as the host does when the frame does not fit.
     private func hostFrame(
-      _ data: Data,
+      _ document: Data,
       textBudget: Int = RemoteComposeNativeExecutionLimits.default.maximumTextBytes
     ) throws {
-      let session = try NativeSwiftDocumentSession.open(data: data)
+      let session = try NativeSwiftDocumentSession.open(data: document)
       var limits = RemoteComposeNativeExecutionLimits.default
       limits.maximumTextBytes = textBudget
       _ = try NativeDocument(
@@ -366,8 +364,8 @@ import Testing
   #elseif canImport(AppKit)
     /// Renders the host's frame of `data` under the AppKit policy, throwing as the host does when
     /// the frame does not fit.
-    private func hostFrame(_ data: Data) throws {
-      _ = try png(data)
+    private func hostFrame(_ document: Data) throws {
+      _ = try png(document)
     }
   #endif
 
@@ -406,12 +404,12 @@ import Testing
     }
   }
 
-  private func render(_ data: Data) throws -> Ink {
-    let image = try #require(try frame(data))
+  private func render(_ document: Data) throws -> Ink {
+    let image = try #require(try frame(document))
     let size = Self.size
-    var bytes = [UInt8](repeating: 0, count: size * size * 4)
+    var pixelBytes = [UInt8](repeating: 0, count: size * size * 4)
     // White first, so a transparent host frame and an opaque one read the same.
-    try bytes.withUnsafeMutableBytes { buffer in
+    try pixelBytes.withUnsafeMutableBytes { buffer in
       let context = try #require(
         CGContext(
           data: buffer.baseAddress, width: size, height: size, bitsPerComponent: 8,
@@ -426,8 +424,8 @@ import Testing
       for x in 0..<size {
         let offset = (y * size + x) * 4
         let luminance =
-          Double(bytes[offset]) * 0.299 + Double(bytes[offset + 1]) * 0.587
-          + Double(bytes[offset + 2]) * 0.114
+          Double(pixelBytes[offset]) * 0.299 + Double(pixelBytes[offset + 1]) * 0.587
+          + Double(pixelBytes[offset + 2]) * 0.114
         guard luminance < 128 else { continue }
         // The bitmap's rows run top down, as the frame's do.
         let dx = Float(x) - Self.center
@@ -443,8 +441,8 @@ import Testing
   #if canImport(UIKit)
     private static let platform = "uikit"
 
-    private func frame(_ data: Data) throws -> CGImage? {
-      let snapshot = try NativeSwiftDocumentSession.open(data: data).snapshot()
+    private func frame(_ document: Data) throws -> CGImage? {
+      let snapshot = try NativeSwiftDocumentSession.open(data: document).snapshot()
       let view = NativeComponentView(
         node: NativeNode(swiftSnapshot: snapshot.root, densityBehavior: snapshot.densityBehavior),
         images: [:], fontNames: [:], offscreenTargets: NativeOffscreenTargets(),
@@ -461,22 +459,22 @@ import Testing
       }.cgImage
     }
 
-    private func png(_ data: Data) throws -> Data {
-      let image = try #require(try frame(data))
+    private func png(_ document: Data) throws -> Data {
+      let image = try #require(try frame(document))
       return try #require(UIImage(cgImage: image).pngData())
     }
   #elseif canImport(AppKit)
     private static let platform = "appkit"
 
-    private func frame(_ data: Data) throws -> CGImage? {
-      let png = try png(data)
+    private func frame(_ document: Data) throws -> CGImage? {
+      let png = try png(document)
       let source = try #require(CGImageSourceCreateWithData(png as CFData, nil))
       return CGImageSourceCreateImageAtIndex(source, 0, nil)
     }
 
-    private func png(_ data: Data) throws -> Data {
+    private func png(_ document: Data) throws -> Data {
       try NativeAppKitWindowController.renderPNG(
-        data: data, pixelWidth: Self.size, pixelHeight: Self.size, density: 1)
+        data: document, pixelWidth: Self.size, pixelHeight: Self.size, density: 1)
     }
   #endif
 }

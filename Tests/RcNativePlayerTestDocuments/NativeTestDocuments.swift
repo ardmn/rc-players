@@ -189,7 +189,7 @@ public enum NativeTestDocuments {
   static let dialRingColor = Int(Int32(bitPattern: 0xff9a_a0a6))
   static let dialLabelColor = Int(Int32(bitPattern: 0xff1a_73e8))
 
-  /// A float word: a literal, a reference to float `id` in the form the Kotlin codec writes, or
+  /// A float word: a literal, a reference to a float id in the form the Kotlin codec writes, or
   /// any other word.
   public enum FloatWord {
     case literal(Float)
@@ -219,9 +219,9 @@ public enum NativeTestDocuments {
 
   /// The documents of the Kotlin player's `RcTextOnCircleRenderTest`, byte for byte.
   ///
-  /// A ``textOnCircleSize`` square canvas drawing `scene`, `text` at `textSize` pt (`drawCount`
-  /// times for `.label`). `definitions` are float constants written first; `names` makes some of
-  /// them floats a host can write.
+  /// A ``textOnCircleSize`` square canvas drawing `scene`; its string is `text` at `textSize` pt,
+  /// drawn `drawCount` times for `.label`. `definitions` are float constants written first;
+  /// `names` makes some of them floats a host can write.
   public static func textOnCircle(
     _ scene: TextOnCircleScene = .label,
     text: String = textOnCircleText,
@@ -243,7 +243,7 @@ public enum NativeTestDocuments {
     for definition in definitions {
       wire.u8(Op.dataFloat).int(definition.id).float(definition.value)
     }
-    for (id, name) in names { wire.named(id, NativeTestWire.NamedType.float, name) }
+    for (floatID, name) in names { wire.named(floatID, NativeTestWire.NamedType.float, name) }
     wire.u8(Op.dataText).int(textOnCircleTextID).utf8(text)
     wire.u8(Op.layoutRoot).int(1)
     wire.u8(Op.layoutContent).int(2)

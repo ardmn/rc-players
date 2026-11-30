@@ -46,7 +46,7 @@ public struct NativeSwiftTextOnCircle: Sendable, Equatable {
   public let centerX: Float
   /// The y of the circle's centre.
   public let centerY: Float
-  /// The effective radius: the operation's radius plus its warp offset. Always positive.
+  /// The effective radius: the operation's radius plus its warp offset. Always positive and finite.
   public let radius: Float
   /// Degrees, clockwise from the x axis in y-down coordinates.
   public let startAngle: Float
@@ -152,15 +152,15 @@ public struct NativeSwiftTextOnCircle: Sendable, Equatable {
     guard startRadians.isFinite, (textWidth / radius).isFinite else { return [] }
     // The width itself, not rebuilt from the sweep, so rounding never drops a trailing
     // zero-advance mark; a string longer than the circle covers it once.
-    let arcLength = min(textWidth, 2 * .pi * radius)
+    let arcLengthPoints = min(textWidth, 2 * .pi * radius)
     let direction: Float = clockwise ? 1 : -1
     var placed: [NativeSwiftCircleGlyph] = []
     placed.reserveCapacity(advances.count)
     var walkedPoints: Float = 0
     for advance in advances {
-      let glyphCentreDistance = walkedPoints + advance / 2
-      guard glyphCentreDistance <= arcLength else { break }
-      let angle = startRadians + direction * glyphCentreDistance / radius
+      let glyphCentrePoints = walkedPoints + advance / 2
+      guard glyphCentrePoints <= arcLengthPoints else { break }
+      let angle = startRadians + direction * glyphCentrePoints / radius
       placed.append(
         NativeSwiftCircleGlyph(
           x: centerX + radius * cos(angle), y: centerY + radius * sin(angle),
