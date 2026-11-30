@@ -53,7 +53,8 @@
         data: NativeTestDocuments.fillingBox(), viewport: captureSize, steps: [click])
 
       let tree = NativeSizeAnimationTree(frame.tree)
-      #expect(try tree.bounds(of: NativeTestDocuments.boxID) == CGRect(origin: .zero, size: captureSize))
+      #expect(
+        try tree.bounds(of: NativeTestDocuments.boxID) == CGRect(origin: .zero, size: captureSize))
     }
 
     @Test func aWindowResizeLandsAtOnceOnTheAppKitViews() throws {
@@ -62,12 +63,14 @@
       let view = try NativeAppKitWindowController.makeView(session: session, wallClock: .capture)
       let window = Self.window(showing: view)
       defer { Self.close(window) }
+      view.layoutSubtreeIfNeeded()
 
       view.frame = NSRect(origin: .zero, size: resized)
       view.layoutSubtreeIfNeeded()
 
       let tree = NativeSizeAnimationTree(view.layoutTree())
-      #expect(try tree.bounds(of: NativeTestDocuments.boxID) == CGRect(origin: .zero, size: resized))
+      #expect(
+        try tree.bounds(of: NativeTestDocuments.boxID) == CGRect(origin: .zero, size: resized))
       #expect(!view.requestsLayoutAnimationFrames)
     }
 

@@ -190,7 +190,7 @@ func playSizeAnimationOracle(
 /// through the session's size animations, and it arranges its own children in its laid-out size.
 @MainActor
 final class NativeSizeAnimationLayoutItem: @preconcurrency NativeAnimatedLayoutItem {
-  private(set) var layoutNode: NativeLayoutNode
+  var layoutNode: NativeLayoutNode
   let layoutChildren: [NativeSizeAnimationLayoutItem]
   let layoutCache = NativeLayoutSizeCache()
   var frame: CGRect = .zero
@@ -201,7 +201,12 @@ final class NativeSizeAnimationLayoutItem: @preconcurrency NativeAnimatedLayoutI
 
   init(snapshot: NativeSwiftNodeSnapshot) {
     layoutNode = NativeLayoutNode(snapshot: snapshot)
-    layoutChildren = snapshot.children.map(NativeSizeAnimationLayoutItem.init)
+    layoutChildren = snapshot.children.map(NativeSizeAnimationLayoutItem.init(snapshot:))
+  }
+
+  init(node: NativeLayoutNode, children: [NativeSizeAnimationLayoutItem] = []) {
+    layoutNode = node
+    layoutChildren = children
   }
 
   /// Takes the next frame's snapshot of the same tree, as a host's view updates in place.
@@ -209,7 +214,9 @@ final class NativeSizeAnimationLayoutItem: @preconcurrency NativeAnimatedLayoutI
     layoutNode = NativeLayoutNode(snapshot: snapshot)
     layoutCache.removeAll()
     isHidden = layoutNode.visibility == NativeSwiftVisibility.gone
-    zip(layoutChildren, snapshot.children).forEach { $0.update($1) }
+    for (child, childSnapshot) in zip(layoutChildren, snapshot.children) {
+      child.update(childSnapshot)
+    }
   }
 
   /// The oracle documents hold boxes only: nothing to measure.
@@ -227,7 +234,7 @@ final class NativeSizeAnimationLayoutItem: @preconcurrency NativeAnimatedLayoutI
       for change in arrangement.visibilityChanges { change.item.isHidden = change.isHidden }
       place(arrangement, engine: engine)
     }
-    layoutChildren.forEach { $0.layOutTree(engine: engine) }
+    for child in layoutChildren { child.layOutTree(engine: engine) }
   }
 
   /// The first item in this subtree laying out `componentID`, parents first.
@@ -269,5 +276,3 @@ let sizeAnimationHostValueName = "USER:v"
 
 /// The density AndroidX's oracle runs start at.
 private let sizeAnimationDefaultDensity: Float = 1
-
-

@@ -75,23 +75,25 @@ final class NativeLayoutAnimations {
   }
 
   /// Writes `arrangement`'s placements onto its items, each where the bounds animations show it,
-  /// once the container has applied the arrangement's visibility changes. O(placements).
+  /// once `container` has applied the arrangement's visibility changes. A hidden child that is
+  /// not placed keeps its frame. O(placements).
   func place<Item: NativeAnimatedLayoutItem>(
-    _ arrangement: NativeLayoutArrangement<Item>, engine: NativeLayoutEngine
+    _ arrangement: NativeLayoutArrangement<Item>, in container: Item, engine: NativeLayoutEngine
   ) {
     updatingDemand { animator in
-      for change in arrangement.visibilityChanges where change.item.isHidden {
-        animator.hide(componentID: change.item.layoutNode.componentID)
-      }
+      let containerShownAtOnce = animator.isShownAtOnce(
+        componentID: container.layoutNode.componentID)
       for placement in arrangement.placements {
-        placement.item.frame = Self.shownFrame(of: placement, animator: &animator, engine: engine)
+        placement.item.frame = Self.shownFrame(
+          of: placement, inContainerShownAtOnce: containerShownAtOnce, animator: &animator,
+          engine: engine)
         placement.item.layoutAnimations = self
       }
     }
   }
 
   private static func shownFrame<Item: NativeAnimatedLayoutItem>(
-    of placement: NativeLayoutArrangement<Item>.Placement,
+    of placement: NativeLayoutArrangement<Item>.Placement, inContainerShownAtOnce: Bool,
     animator: inout NativeSwiftBoundsAnimator, engine: NativeLayoutEngine
   ) -> CGRect {
     let item = placement.item
@@ -110,7 +112,7 @@ final class NativeLayoutAnimations {
         componentID: node.componentID, bounds: laidOut, isHidden: item.isHidden,
         animationSpecID: node.animationSpecID, animationSpec: node.animationSpec,
         allowsAnimation: node.allowsBoundsAnimation),
-      placedBy: ObjectIdentifier(item))
+      placedBy: ObjectIdentifier(item), inContainerShownAtOnce: inContainerShownAtOnce)
     // A settled frame is written as laid out, not rounded through the animator's floats.
     return shown == laidOut
       ? placement.frame : CGRect(shown).offsetBy(dx: offset.dx, dy: offset.dy)
@@ -148,7 +150,7 @@ extension NativeAnimatedLayoutItem {
       for placement in arrangement.placements { placement.item.frame = placement.frame }
       return
     }
-    layoutAnimations.place(arrangement, engine: engine)
+    layoutAnimations.place(arrangement, in: self, engine: engine)
   }
 }
 

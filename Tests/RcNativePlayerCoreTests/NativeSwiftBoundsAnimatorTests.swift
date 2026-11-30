@@ -13,6 +13,9 @@ import Testing
   private static let empty = NativeSwiftComponentBounds(x: 0, y: 0, width: 0, height: 5)
   /// A time inside the default spec's 300 ms, so an animation started at 0 is still running.
   private static let midAnimationSeconds: TimeInterval = 0.1
+  /// Two thirds of the default spec's 300 ms, where `CUBIC_OVERSHOOT` (0.34, 1.56, 0.64, 1) is
+  /// past 1.
+  private static let overshootSeconds: TimeInterval = 0.2
   /// The default spec's duration from a start at 0: the animation is done.
   private static let endSeconds: TimeInterval = 0.3
   /// Frames 100 ms apart, as the oracles' clock, over the default spec's 300 ms and one more.
@@ -37,16 +40,18 @@ import Testing
     #expect(!host.animator.needsNextFrame)
   }
 
-  /// AndroidX `isDone` ends the animation and `paint` then shows `mTarget` exactly
-  /// (AnimateMeasure.java:529-545), so an overshooting curve neither stays past its target nor
-  /// starts a second animation back to it.
+  /// AndroidX `isDone` waits for the whole duration and `paint` then shows `mTarget` exactly
+  /// (AnimateMeasure.java:529-545), so an overshooting curve goes past its target, then neither
+  /// stays there nor starts a second animation back to it.
   @Test func anOvershootingCurveEndsExactlyOnItsTarget() {
     var host = AnimatingHost(spec: .motion(easing: .cubicOvershoot))
     host.startAnimation(from: Self.narrow, to: Self.wide)
 
+    let pastTheTarget = host.frame(at: Self.overshootSeconds, Self.wide)
     let atTheEnd = host.frame(at: Self.endSeconds, Self.wide)
     let afterTheEnd = host.frame(at: Self.endSeconds + Self.midAnimationSeconds, Self.wide)
 
+    #expect(pastTheTarget.width > Self.wide.width)
     #expect(atTheEnd == Self.wide)
     #expect(afterTheEnd == Self.wide)
     #expect(!host.animator.needsNextFrame)
@@ -198,13 +203,12 @@ import Testing
     #expect(!host.animator.needsNextFrame)
   }
 
-  /// This player shows a visibility change on the frame it happens, so a shown component's bounds
-  /// land with it rather than a frame later.
-  @Test func aHiddenComponentShownAgainLandsAtItsNewBoundsAtOnce() {
+  /// A component no container placed on a frame was gone or hidden there; this player shows a
+  /// visibility change on the frame it happens, so its bounds land with it, not a frame later.
+  @Test func aComponentShownAfterAFrameWithoutItLandsAtItsNewBoundsAtOnce() {
     var host = AnimatingHost()
     host.frame(at: 0, Self.narrow)
     host.animator.beginFrame(at: 0)
-    host.animator.hide(componentID: AnimatingHost.componentID)
 
     let shown = host.frame(at: Self.midAnimationSeconds, Self.wide)
 
