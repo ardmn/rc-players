@@ -108,12 +108,12 @@ class RcLayoutTransitionClockTest {
       }
       .use { scene ->
         scene.renderFrame()
-        visibility = GONE
+        visibility = RcAndroidxVisibility.GONE
         scene.renderFramesFor(RC_SCENE_FRAME_MILLIS * 2)
         clockSeconds += HALF_A_SPEC_SECONDS
         val halfway = scene.renderFramesFor(RC_SCENE_FRAME_MILLIS * 2)
 
-        visibility = VISIBLE
+        visibility = RcAndroidxVisibility.VISIBLE
         val restarted = scene.renderFramesFor(RC_SCENE_FRAME_MILLIS * 2)
         val held = scene.renderFramesFor(RC_HELD_FOR_MILLIS)
 
@@ -143,7 +143,7 @@ class RcLayoutTransitionClockTest {
     RcLayoutAnimationScene(sizePx = SCENE_SIZE_PX, hostClock = null) { ShownComponent() }
       .use { scene ->
         scene.renderFrame()
-        visibility = GONE
+        visibility = RcAndroidxVisibility.GONE
         scene.renderFramesFor(RC_SCENE_FRAME_MILLIS)
 
         scene.hostClock = RcAnimationClock { RC_FROZEN_HOST_CLOCK_SECONDS }
@@ -159,7 +159,7 @@ class RcLayoutTransitionClockTest {
     RcLayoutAnimationScene(sizePx = SCENE_SIZE_PX, hostClock = null) { ShownComponent() }
       .use { scene ->
         scene.renderFrame()
-        visibility = GONE
+        visibility = RcAndroidxVisibility.GONE
         val exiting = scene.renderFramesFor(RC_SCENE_FRAME_MILLIS * 2)
 
         scene.hostClock = RcAnimationClock { RC_FROZEN_HOST_CLOCK_SECONDS }
@@ -176,9 +176,9 @@ class RcLayoutTransitionClockTest {
   fun aHostClockAddedAtTheEndOfAnEnterLandsItShown() =
     RcLayoutAnimationScene(sizePx = SCENE_SIZE_PX, hostClock = null) { ShownComponent() }
       .use { scene ->
-        visibility = GONE
+        visibility = RcAndroidxVisibility.GONE
         scene.renderFrame()
-        visibility = VISIBLE
+        visibility = RcAndroidxVisibility.VISIBLE
         scene.renderFramesFor(RC_LINEAR_SPEC_MILLIS)
 
         scene.hostClock = RcAnimationClock { RC_FROZEN_HOST_CLOCK_SECONDS }
@@ -244,7 +244,7 @@ class RcLayoutTransitionClockTest {
 
   /** The state the scene's content reads; [contentStatesCreated] counts its `remember`s run. */
   private var target by mutableIntStateOf(0)
-  private var visibility by mutableIntStateOf(VISIBLE)
+  private var visibility by mutableIntStateOf(RcAndroidxVisibility.VISIBLE)
   private var contentStatesCreated = 0
 
   /** A `StateLayout`'s two alternatives, each a square filling the scene. */
@@ -268,7 +268,7 @@ class RcLayoutTransitionClockTest {
     RcVisibilityTransition(
       visibility = visibility,
       spec = linearRcAnimationSpec(),
-      componentId = 1,
+      componentId = SHOWN_COMPONENT_ID,
       enabled = true,
       modifier = Modifier,
       gone = {},
@@ -287,9 +287,10 @@ class RcLayoutTransitionClockTest {
     const val HALF_A_SPEC_SECONDS = RC_LINEAR_SPEC_SECONDS / 2
     const val SCENE_SIZE_PX = 20
     const val SECOND_ALTERNATIVE = 1
-    /** AndroidX visibility values. */
-    const val GONE = 0
-    const val VISIBLE = 1
+    /**
+     * The document id [ShownComponent] reports as: any one id, as the scene shows one component.
+     */
+    const val SHOWN_COMPONENT_ID = 1
     val FIRST_COLOR = Color.Red
     val SECOND_COLOR = Color.Blue
     /** A channel of two squares cross-fading half way, whichever is drawn on top. */

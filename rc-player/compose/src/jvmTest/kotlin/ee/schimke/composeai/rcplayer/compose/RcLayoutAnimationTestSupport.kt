@@ -104,13 +104,26 @@ internal fun linearRcAnimationSpec(
     visibilityEasingType = RcAndroidxEasing.CUBIC_LINEAR,
   )
 
+/**
+ * A component's visibility values in androidx-main `Component.Visibility`:
+ * `compose/remote/remote-core/src/main/java/androidx/compose/remote/core/operations/layout/Component.java`.
+ */
+internal object RcAndroidxVisibility {
+  const val GONE = 0
+  const val VISIBLE = 1
+  const val INVISIBLE = 2
+}
+
 /** A [MotionDurationScale] of [scaleFactor], as Android's animator duration setting sets one. */
 internal fun motionDurationScale(scaleFactor: Float): MotionDurationScale =
   object : MotionDurationScale {
     override val scaleFactor: Float = scaleFactor
   }
 
-/** The ids AndroidX remote-core `Easing` gives the curves these tests use. */
+/**
+ * The ids androidx-main gives the curves these tests use:
+ * `compose/remote/remote-core/src/main/java/androidx/compose/remote/core/operations/utilities/easing/Easing.java`.
+ */
 internal object RcAndroidxEasing {
   const val CUBIC_LINEAR = 4
   /** Dips below its start first. */

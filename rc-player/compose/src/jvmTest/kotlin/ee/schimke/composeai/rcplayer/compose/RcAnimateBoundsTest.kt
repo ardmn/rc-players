@@ -160,7 +160,7 @@ class RcAnimateBoundsTest {
     AnimatedBox().use { box ->
       box.renderFrame()
       box.startMove(toWidth = MOVED_WIDTH)
-      box.visibility = INVISIBLE
+      box.visibility = RcAndroidxVisibility.INVISIBLE
       box.renderFrame() // one frame in: the change restarts the move
       val widthWhenRestarted = lerp(0f, MOVED_WIDTH, progressAfterFrames(1))
       box.renderFrame() // the restarted move's first frame
@@ -413,7 +413,7 @@ class RcAnimateBoundsTest {
     /** Whether the parent places the box it measured. */
     var placed by mutableStateOf(true)
     /** The box's visibility, as `androidXVisibility` reads it. */
-    var visibility by mutableIntStateOf(VISIBLE)
+    var visibility by mutableIntStateOf(RcAndroidxVisibility.VISIBLE)
     /** Whether the box's content is active, as a lazy list's reused slot is. */
     var active by mutableStateOf(true)
     /** The key of the content the box shows: a new one reuses the box for other content. */
@@ -506,9 +506,6 @@ class RcAnimateBoundsTest {
     const val BOX_HEIGHT = 10
     const val SCENE_SIZE_PX = 200
     const val PLACEMENT_TOLERANCE_PX = RC_ORACLE_PLACEMENT_TOLERANCE_PX
-    /** AndroidX `Component.VISIBLE` and `INVISIBLE` (remote-core `Component.java`). */
-    const val VISIBLE = 1
-    const val INVISIBLE = 2
     /** Compose's `MotionDurationScale` must not be negative. */
     const val NEGATIVE_DURATION_SCALE = -1f
 
