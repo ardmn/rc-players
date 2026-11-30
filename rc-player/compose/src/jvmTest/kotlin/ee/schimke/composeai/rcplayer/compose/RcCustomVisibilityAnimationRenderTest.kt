@@ -346,7 +346,7 @@ class RcCustomVisibilityAnimationRenderTest {
       assertEquals(
         expected = HALF_FADED_ALPHA,
         actual = fading.uncoveredComponentAlpha(),
-        absoluteTolerance = ONE_FRAME_TOLERANCE,
+        absoluteTolerance = RC_ONE_DISPLAY_FRAME_TOLERANCE,
         message = "half faded: ${fading.row()}",
       )
     }
@@ -368,13 +368,13 @@ class RcCustomVisibilityAnimationRenderTest {
       assertEquals(
         expected = HALF_FADED_ALPHA,
         actual = halfway.componentAlpha(),
-        absoluteTolerance = ONE_FRAME_TOLERANCE,
+        absoluteTolerance = RC_ONE_DISPLAY_FRAME_TOLERANCE,
         message = "half faded: ${halfway.row()}",
       )
       assertEquals(
         expected = QUARTER_LEFT_ALPHA,
         actual = carried.componentAlpha(),
-        absoluteTolerance = ONE_FRAME_TOLERANCE,
+        absoluteTolerance = RC_ONE_DISPLAY_FRAME_TOLERANCE,
         message = "carried on: ${carried.row()}",
       )
     }
@@ -392,7 +392,7 @@ class RcCustomVisibilityAnimationRenderTest {
       sample(HALF_A_SPEC_MILLIS)
       hostClock = RcAnimationClock { RC_FROZEN_HOST_CLOCK_SECONDS }
       val firstFramesOnTheHostClock =
-        List(FRAMES_A_CLOCK_SWAP_SETTLES_IN) {
+        List(RC_FRAMES_A_CLOCK_SWAP_SETTLES_IN) {
           sample(COMPOSE_TEST_FRAME_MILLIS)
         }
       val held = sample(RC_HELD_FOR_MILLIS)
@@ -401,7 +401,7 @@ class RcCustomVisibilityAnimationRenderTest {
         assertEquals(
           expected = HALF_FADED_ALPHA,
           actual = frame.componentAlpha(),
-          absoluteTolerance = ONE_FRAME_TOLERANCE,
+          absoluteTolerance = RC_ONE_DISPLAY_FRAME_TOLERANCE,
           message = "held half faded: ${frame.row()}",
         )
       }
@@ -827,7 +827,7 @@ class RcCustomVisibilityAnimationRenderTest {
     /**
      * A Compose UI test's frame, which `mainClock` steps: a host clock change is read on the next.
      */
-    const val COMPOSE_TEST_FRAME_MILLIS = 16L
+    const val COMPOSE_TEST_FRAME_MILLIS = RC_DISPLAY_FRAME_MILLIS
     /** A host clock at half the frame clock's speed. */
     const val HALF_RATE = 0.5
     /** The row: a 10 px spacer, the 30 px component, the 20 px sibling; 20 px tall. */
@@ -846,13 +846,5 @@ class RcCustomVisibilityAnimationRenderTest {
     const val HALF_FADED_ALPHA = 1 - HALF_A_SPEC_MILLIS.toFloat() / SPEC_MILLIS
     /** Alpha of a linear fade-out a quarter of its spec on from [HALF_FADED_ALPHA]. */
     const val QUARTER_LEFT_ALPHA = HALF_FADED_ALPHA - QUARTER_SPEC_MILLIS.toFloat() / SPEC_MILLIS
-    /**
-     * One frame's share of the spec, plus a pixel step: a clock change takes effect on the next
-     * frame, and alpha is read back in 8 bits.
-     */
-    const val ONE_FRAME_TOLERANCE =
-      COMPOSE_TEST_FRAME_MILLIS.toFloat() / SPEC_MILLIS + RC_PIXEL_CHANNEL_STEP
-    /** The frames after a clock swap that could still show the transition elsewhere. */
-    const val FRAMES_A_CLOCK_SWAP_SETTLES_IN = 3
   }
 }

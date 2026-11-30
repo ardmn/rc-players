@@ -98,6 +98,16 @@ internal const val RC_PIXEL_CHANNEL_STEP = 1f / 255
 internal const val RC_HELD_FOR_MILLIS = 1_000L
 
 /**
+ * One display frame's share of a linear [RC_LINEAR_SPEC_MILLIS] transition, plus a pixel step: a
+ * clock change lands on a frame, and a value is read back in 8 bits.
+ */
+internal const val RC_ONE_DISPLAY_FRAME_TOLERANCE =
+  RC_DISPLAY_FRAME_MILLIS.toFloat() / RC_LINEAR_SPEC_MILLIS + RC_PIXEL_CHANNEL_STEP
+
+/** The display frames after a clock swap that could still show its transition elsewhere. */
+internal const val RC_FRAMES_A_CLOCK_SWAP_SETTLES_IN = 3
+
+/**
  * A spec whose motion and visibility both run linearly, over [motionMillis] and [visibilityMillis].
  */
 internal fun linearRcAnimationSpec(

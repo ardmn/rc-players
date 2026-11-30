@@ -272,20 +272,20 @@ class RcLayoutTransitionClockTest {
 
         scene.hostClock = RcAnimationClock { RC_FROZEN_HOST_CLOCK_SECONDS }
         val onTheClock =
-          List(FRAMES_A_CLOCK_SWAP_SETTLES_IN) { scene.renderFrame() } +
+          List(RC_FRAMES_A_CLOCK_SWAP_SETTLES_IN) { scene.renderFrame() } +
             scene.renderFramesFor(RC_HELD_FOR_MILLIS)
 
         assertEquals(
           expected = HALF_WAY,
           actual = onFrames.progress(),
-          absoluteTolerance = ONE_DISPLAY_FRAME_TOLERANCE,
+          absoluteTolerance = RC_ONE_DISPLAY_FRAME_TOLERANCE,
           message = "frames played it half way",
         )
         onTheClock.forEachIndexed { frameOnTheClock, frame ->
           assertEquals(
             expected = onFrames.progress(),
             actual = frame.progress(),
-            absoluteTolerance = ONE_DISPLAY_FRAME_TOLERANCE,
+            absoluteTolerance = RC_ONE_DISPLAY_FRAME_TOLERANCE,
             message = "frame $frameOnTheClock on the clock",
           )
         }
@@ -315,7 +315,7 @@ class RcLayoutTransitionClockTest {
         val halfway = scene.renderFramesFor(RC_DISPLAY_FRAME_MILLIS * 2)
 
         scene.hostClock = null
-        val onFrames = List(FRAMES_A_CLOCK_SWAP_SETTLES_IN) { scene.renderFrame() }
+        val onFrames = List(RC_FRAMES_A_CLOCK_SWAP_SETTLES_IN) { scene.renderFrame() }
 
         assertEquals(
           expected = HALF_WAY,
@@ -327,7 +327,7 @@ class RcLayoutTransitionClockTest {
           assertEquals(
             expected = HALF_WAY + (frameOnFrames + 1) * ONE_DISPLAY_FRAME_PROGRESS,
             actual = frame.progress(),
-            absoluteTolerance = ONE_DISPLAY_FRAME_TOLERANCE,
+            absoluteTolerance = RC_ONE_DISPLAY_FRAME_TOLERANCE,
             message = "frame $frameOnFrames on frames",
           )
         }
@@ -472,10 +472,6 @@ class RcLayoutTransitionClockTest {
     const val HALF_A_SPEC_MILLIS = RC_LINEAR_SPEC_MILLIS / 2
     /** A linear fade's progress over one display frame. */
     const val ONE_DISPLAY_FRAME_PROGRESS = RC_DISPLAY_FRAME_MILLIS.toFloat() / RC_LINEAR_SPEC_MILLIS
-    /** One display frame's progress, plus a pixel step: a swap lands on a frame, read in 8 bits. */
-    const val ONE_DISPLAY_FRAME_TOLERANCE = ONE_DISPLAY_FRAME_PROGRESS + RC_PIXEL_CHANNEL_STEP
-    /** The frames after a clock swap that could still show the transition elsewhere. */
-    const val FRAMES_A_CLOCK_SWAP_SETTLES_IN = 3
 
     /**
      * [bottom] faded out and [top] faded in by [progress], drawn source-over on a clear scene;
