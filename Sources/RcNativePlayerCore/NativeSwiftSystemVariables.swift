@@ -3,7 +3,7 @@ import Foundation
 /// The ids AndroidX's `RemoteContext` reserves for values the player supplies, not the document.
 ///
 /// Spec: the `ID_*` constants of
-/// [`RemoteContext.java`](https://github.com/androidx/androidx/blob/androidx-main/compose/remote/remote-core/src/main/java/androidx/compose/remote/core/RemoteContext.java).
+/// [`RemoteContext.java`](https://github.com/androidx/androidx/blob/66ea9cc404a424fed77dbc050d7e6d3143ec8a6f/compose/remote/remote-core/src/main/java/androidx/compose/remote/core/RemoteContext.java).
 ///
 /// Only the ones this core actually loads are named, matching the upstream `RcSystemVariables`
 /// contract. A reference to an id the player does not load resolves to 0 and poisons the arithmetic
@@ -17,7 +17,7 @@ public enum NativeSwiftSystemVariables {
   /// The first id a document's own variables use; ids below it are the player's.
   ///
   /// AndroidX `START_ID` in
-  /// [`RemoteComposeState.java`](https://github.com/androidx/androidx/blob/androidx-main/compose/remote/remote-core/src/main/java/androidx/compose/remote/core/RemoteComposeState.java).
+  /// [`RemoteComposeState.java`](https://github.com/androidx/androidx/blob/66ea9cc404a424fed77dbc050d7e6d3143ec8a6f/compose/remote/remote-core/src/main/java/androidx/compose/remote/core/RemoteComposeState.java).
   public static let firstDocumentID = 42
 
   /// Device pixels per dp, as the player is playing the document.

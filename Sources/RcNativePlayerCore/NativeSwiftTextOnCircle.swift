@@ -4,7 +4,7 @@ import Foundation
 ///
 /// The ordinals of AndroidX `DrawTextOnCircle.Alignment`; any other byte aligns as ``start``, as
 /// `Alignment.fromInt` maps it. Spec:
-/// [`DrawTextOnCircle.java`](https://github.com/androidx/androidx/blob/androidx-main/compose/remote/remote-core/src/main/java/androidx/compose/remote/core/operations/DrawTextOnCircle.java)
+/// [`DrawTextOnCircle.java`](https://github.com/androidx/androidx/blob/66ea9cc404a424fed77dbc050d7e6d3143ec8a6f/compose/remote/remote-core/src/main/java/androidx/compose/remote/core/operations/DrawTextOnCircle.java)
 public enum NativeSwiftTextOnCircleAlignment {
   /// The string begins at `startAngle` and runs away from it.
   public static let start = 0

@@ -179,6 +179,8 @@ public enum NativeTestDocuments {
   public static let textOnCircleWarp: Float = 10
   /// The angle its string is pinned at, in degrees: the top of the circle.
   public static let textOnCircleStartAngle: Float = -90
+  /// The `textOnCircle` canvas's component id, which `canvasSizeIDs` bindings name.
+  public static let textOnCircleCanvasID = 3
   /// Its string, its text id and its size.
   public static let textOnCircleText = "REMOTE COMPOSE"
   public static let textOnCircleTextID = 7
@@ -220,8 +222,10 @@ public enum NativeTestDocuments {
   /// The documents of the Kotlin player's `RcTextOnCircleRenderTest`, byte for byte.
   ///
   /// A ``textOnCircleSize`` square canvas drawing `scene`; its string is `text` at `textSize` pt,
-  /// drawn `drawCount` times for `.label`. `definitions` are float constants written first;
-  /// `names` makes some of them floats a host can write.
+  /// drawn `drawCount` times for `.label` in `labelColor`. `definitions` are float constants written
+  /// first; `names` makes some of them floats a host can write. `canvasSizeIDs` binds the canvas's
+  /// width and height to float ids, and `expressions` are float expressions over them, written in
+  /// the canvas's operations as AndroidX's `RemoteCanvas` writes them.
   public static func textOnCircle(
     _ scene: TextOnCircleScene = .label,
     text: String = textOnCircleText,
@@ -232,9 +236,13 @@ public enum NativeTestDocuments {
     radius: FloatWord = .literal(textOnCircleRadius - textOnCircleWarp),
     warp: FloatWord = .literal(textOnCircleWarp),
     center: FloatWord = .literal(textOnCircleCenter),
+    centerY: FloatWord? = nil,
     startAngle: FloatWord = .literal(textOnCircleStartAngle),
+    labelColor: Int = opaqueBlack,
     definitions: [(id: Int, value: Float)] = [],
-    names: [(id: Int, name: String)] = []
+    names: [(id: Int, name: String)] = [],
+    canvasSizeIDs: (width: Int, height: Int)? = nil,
+    expressions: [(id: Int, words: [FloatWord])] = []
   ) -> Data {
     typealias Op = NativeSwiftWireOpcode
     typealias Key = NativeTestWire.PaintKey
@@ -247,18 +255,28 @@ public enum NativeTestDocuments {
     wire.u8(Op.dataText).int(textOnCircleTextID).utf8(text)
     wire.u8(Op.layoutRoot).int(1)
     wire.u8(Op.layoutContent).int(2)
-    wire.u8(Op.layoutCanvas).int(3).int(30)
+    wire.u8(Op.layoutCanvas).int(textOnCircleCanvasID).int(30)
     for opcode in [Op.modifierWidth, Op.modifierHeight] {
       wire.u8(opcode).int(NativeSwiftDimensionType.exact).float(Float(textOnCircleSize))
     }
     wire.u8(Op.canvasOperations)
+    if let canvasSizeIDs {
+      wire.u8(Op.componentValue).int(NativeTestWire.ComponentValueType.width)
+        .int(textOnCircleCanvasID).int(canvasSizeIDs.width)
+      wire.u8(Op.componentValue).int(NativeTestWire.ComponentValueType.height)
+        .int(textOnCircleCanvasID).int(canvasSizeIDs.height)
+    }
+    for expression in expressions {
+      wire.u8(Op.animatedFloat).int(expression.id).int(expression.words.count)
+      for expressionWord in expression.words { wire.int(expressionWord.bits) }
+    }
     func paint(_ paintWords: [Int]) {
       wire.u8(Op.paintValues).int(paintWords.count)
       for paintWord in paintWords { wire.int(paintWord) }
     }
     func drawTextOnCircle() {
       wire.u8(Op.drawTextOnCircle).int(textOnCircleTextID)
-      for geometryWord in [center, center, radius, startAngle, warp] {
+      for geometryWord in [center, centerY ?? center, radius, startAngle, warp] {
         wire.int(geometryWord.bits)
       }
       wire.u8(alignment).u8(placement)
@@ -266,7 +284,7 @@ public enum NativeTestDocuments {
     let textSizeWord = FloatWord.literal(textSize).bits
     switch scene {
     case .label:
-      paint([Key.textSize, textSizeWord, Key.color, opaqueBlack])
+      paint([Key.textSize, textSizeWord, Key.color, labelColor])
       for _ in 0..<drawCount { drawTextOnCircle() }
     case .dial, .labelledDial:
       paint([
@@ -306,6 +324,12 @@ public final class NativeTestWire {
   public enum PaintStyle {
     public static let fill = 0
     public static let stroke = 1
+  }
+
+  /// `ComponentValue` types: values of the core's internal `NativeSwiftComponentValueType`.
+  public enum ComponentValueType {
+    public static let width = 0
+    public static let height = 1
   }
 
   /// A style command word: the key in the low half, the style in the high half.

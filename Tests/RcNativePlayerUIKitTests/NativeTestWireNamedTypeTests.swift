@@ -28,6 +28,12 @@ import Testing
     #expect(NativeTestWire.PaintStyle.stroke == NativeSwiftPaintStyle.stroke)
   }
 
+  @Test func everyComponentValueTypeIsTheCoresValue() {
+    typealias Copy = NativeTestWire.ComponentValueType
+    #expect(Copy.width == NativeSwiftComponentValueType.width)
+    #expect(Copy.height == NativeSwiftComponentValueType.height)
+  }
+
   /// A variable word the test documents write is one the core reads back as that variable.
   @Test func aVariableWordIsTheCoresReference() {
     for floatID in [1, 50, 1000] {
