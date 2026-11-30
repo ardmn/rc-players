@@ -56,6 +56,33 @@ import Testing
     #expect(Value.floatArray([1]) != Value.floatArray([1, 1]))
   }
 
+  /// `ControllerNamedValue.==` repeats `NativeSwiftKotlinEquality`'s rules; the two must agree.
+  @Test func controllerValuesCompareAsTheCoreDoes() {
+    typealias Kotlin = NativeSwiftKotlinEquality
+    let floats: [Float] = [0, -0.0, .nan, 1]
+    let texts = [UnicodeTestStrings.composedEAcute, UnicodeTestStrings.decomposedEAcute, ""]
+    let floatArrays: [[Float]] = [[], [0], [-0.0], [.nan], [0, 0]]
+
+    for lhs in floats {
+      for rhs in floats {
+        let controllerEqual = ControllerNamedValue.float(lhs) == .float(rhs)
+        #expect(controllerEqual == Kotlin.sameBitsOrBothNaN(lhs, rhs))
+      }
+    }
+    for lhs in texts {
+      for rhs in texts {
+        let controllerEqual = ControllerNamedValue.text(lhs) == .text(rhs)
+        #expect(controllerEqual == Kotlin.sameCodeUnits(lhs, rhs))
+      }
+    }
+    for lhs in floatArrays {
+      for rhs in floatArrays {
+        let controllerEqual = ControllerNamedValue.floatArray(lhs) == .floatArray(rhs)
+        #expect(controllerEqual == Kotlin.sameBitsOrBothNaN(lhs, rhs))
+      }
+    }
+  }
+
   /// Kotlin's `String.equals` compares code units, so a decomposed "é" is a change from the
   /// composed one, which Swift's `==` calls equal (canonical equivalence).
   @Test func aDecomposedStringIsAChangeFromTheComposedOne() {

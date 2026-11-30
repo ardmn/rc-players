@@ -41,8 +41,9 @@
     @discardableResult
     func restoreNamedValues(_ values: [(name: String, value: NativeSwiftNamedValue)]) -> [String] {
       var refusedNames: [String] = []
-      for (name, value) in values where !restoreNamedValue(value, forDeclaredName: name) {
-        refusedNames.append(name)
+      for (name, value) in values {
+        let restored = restoreNamedValue(value, forDeclaredName: name)
+        if !restored { refusedNames.append(name) }
       }
       return refusedNames
     }

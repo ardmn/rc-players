@@ -2,7 +2,11 @@ package ee.schimke.composeai.rcplayer.protocol
 
 /** How a host's name for a named variable maps onto the names a document declares. */
 public object RcHostNames {
-  /** The namespace of the variables a document's author declares (`USER:count`). */
+  /**
+   * The namespace of the variables a document's author declares (`USER:count`): AndroidX
+   * `RemoteState.Domain.User`, vendored as `state/RemoteState.kt` under
+   * `third_party/remote-creation-compose/expression/upstream/remote-creation-expression`.
+   */
   public const val USER_NAMESPACE: String = "USER"
 
   /** Separates a variable's namespace from its name. */
@@ -21,12 +25,12 @@ public object RcHostNames {
    * The declared name a host's [name] addresses: a name with a namespace as written, otherwise
    * `USER:name` when [declaredNames] has it, then [name]. The result may still be undeclared.
    */
-  public fun resolve(name: String, declaredNames: Set<String>): String {
-    if (isNamespaced(name)) return name
-
-    val userName = userName(name)
-    return if (userName in declaredNames) userName else name
-  }
+  public fun resolve(name: String, declaredNames: Set<String>): String =
+    when {
+      isNamespaced(name) -> name
+      userName(name) in declaredNames -> userName(name)
+      else -> name
+    }
 
   /** [resolve]'s answer when [declaredNames] declares it; null otherwise. */
   public fun declaredName(name: String, declaredNames: Set<String>): String? =

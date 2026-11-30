@@ -332,6 +332,20 @@ import Testing
     #expect(values.floats[21] == 7)
   }
 
+  /// A host's integer write carries no float view; only a restore does (`restoreNamedValue`).
+  @Test func aHostIntegerWriteWithAFloatViewIsRefused() throws {
+    let document = Writer()
+    document.header(width: 100, height: 100)
+    document.u8(Op.dataInt).int(51).int(1)
+    document.namedVariable(id: 51, type: Named.int, name: "USER:count")
+    let session = try NativeSwiftDocumentSession.open(
+      data: document.data, toleratingRootlessData: true)
+
+    #expect(!session.setNamedValue(.integer(2, float: 2.5), for: "count"))
+    #expect(session.setNamedValue(.integer(2), for: "count"))
+    #expect(session.restoreNamedValue(.integer(3, float: 3.5), forDeclaredName: "USER:count"))
+  }
+
   /// Equal as Kotlin's `RcNamedValue` data classes are, which the native player's reopen seed
   /// compares by: a float by `Float.equals`, text by code units.
   @Test func namedValuesCompareAsKotlinDoes() {
