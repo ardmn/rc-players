@@ -1,7 +1,7 @@
 import Foundation
 import Testing
 
-@testable import RcNativePlayerCore
+@_spi(LayoutAnimation) @testable import RcNativePlayerCore
 
 /// The bounds animator's contract with a host beyond what the AndroidX oracles cover: when it asks
 /// for another frame, and what it shows for clocks, specs and inputs the oracles never use. Each

@@ -5,7 +5,7 @@ import Foundation
 
 /// A component's bounds in its parent, as layout placed it and before any offset modifier, which
 /// the reference applies when painting rather than when laying out.
-public struct NativeSwiftComponentBounds: Equatable, Sendable {
+@_spi(LayoutAnimation) public struct NativeSwiftComponentBounds: Equatable, Sendable {
   public var x: Float
   public var y: Float
   public var width: Float
@@ -33,7 +33,7 @@ public struct NativeSwiftComponentBounds: Equatable, Sendable {
 }
 
 /// One component as a container's layout placed it, as the bounds animator reads it.
-public struct NativeSwiftLaidOutComponent: Equatable, Sendable {
+@_spi(LayoutAnimation) public struct NativeSwiftLaidOutComponent: Equatable, Sendable {
   public let componentID: Int
   public let bounds: NativeSwiftComponentBounds
   /// Whether the component is gone or collapsed by its container on this pass: its bounds then
@@ -63,7 +63,7 @@ public struct NativeSwiftLaidOutComponent: Equatable, Sendable {
 /// The size and position animations of one document's components, by component id: a change shows
 /// a frame late (the reference lays out before it updates variables), then animates over its spec.
 /// A host calls `beginFrame(at:)` per frame, then `layOut` per placed component, on one isolation.
-public struct NativeSwiftBoundsAnimator: Sendable {
+@_spi(LayoutAnimation) public struct NativeSwiftBoundsAnimator: Sendable {
   /// A running animation: `origin` to `target` over `spec`'s motion, from `startSeconds`.
   struct Motion: Equatable, Sendable {
     var origin: NativeSwiftComponentBounds

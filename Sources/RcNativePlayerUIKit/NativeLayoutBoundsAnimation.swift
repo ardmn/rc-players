@@ -8,7 +8,7 @@ import Foundation
 #endif
 
 #if canImport(RcNativePlayerCore)
-  import RcNativePlayerCore
+  @_spi(LayoutAnimation) import RcNativePlayerCore
 #endif
 
 /// The size and position animations of one document session, as its host's containers place their

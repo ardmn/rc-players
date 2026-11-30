@@ -241,7 +241,7 @@ public struct NativeSwiftLayoutComputeSnapshot: Sendable, Equatable {
   var seedsBounds: Bool { dynamicListIDs.contains(boundsID) }
   /// Whether the bounds array exists: the reference applies no computation, and so takes no
   /// `animateChanges` from it, without one (LayoutComputeOperation.java:226-229).
-  public var hasBoundsArray: Bool { seedsBounds || lists[boundsID] != nil }
+  @_spi(LayoutAnimation) public var hasBoundsArray: Bool { seedsBounds || lists[boundsID] != nil }
   /// The lists the body reads or writes, as this frame resolved them.
   let lists: [Int: [Float]]
   /// The float values the body reads, as this frame resolved them.
