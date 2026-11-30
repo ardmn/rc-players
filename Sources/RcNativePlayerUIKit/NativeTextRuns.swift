@@ -336,11 +336,8 @@ struct NativeTextRunStack {
   }
 }
 
-/// A long text whose every line shows, laid out in ``NativeTextRun``s at one width: the first
-/// ones on the main actor, enough for any screen, and the rest by a background task.
-///
-/// Its size is estimated from the first runs until the last one is laid out, then it is the
-/// whole text's, which Kotlin's `RcTextChunks` reports from its first frame.
+/// A long text whose every line shows, in ``NativeTextRun``s at one width: the first screens laid
+/// out on the main actor, the rest in the background, its size estimated until then.
 @MainActor final class NativeTextRuns {
   /// How far down the runs laid out on the main actor reach, in points: past any screen's height.
   static let synchronousExtent: CGFloat = 2_048

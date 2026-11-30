@@ -6,11 +6,8 @@ import Foundation
   import AppKit
 #endif
 
-/// A label's long text in ``NativeTextRuns`` at the few widths its layout asks for, the one place
-/// both platforms decide when a box shows every line of a long text.
-///
-/// Its owner hears once per width when that width's size becomes exact, and never again for it:
-/// a layout that measures the text at several widths settles however often it runs.
+/// A label's long text in ``NativeTextRuns`` at the few widths its layout asks for; its owner
+/// hears once per width when that size becomes exact, so a layout of several widths settles.
 @MainActor final class NativeTextRunsByWidth {
   /// A Row measures a weighted text at the row's width and at its share, and a text whose lines
   /// never wrap is drawn at its own width: a layout pass asks for three widths.

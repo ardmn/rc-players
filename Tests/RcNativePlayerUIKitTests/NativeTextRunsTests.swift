@@ -6,8 +6,12 @@ import Testing
 @testable import RcNativePlayerUIKit
 
 /// A long text whose every line shows is laid out in runs (`NativeTextRuns`) and drawn tile by
-/// tile (`NativeTextRunsLayer`); it must draw what TextKit draws of the whole text, wherever it is
-/// scrolled to. Ports Kotlin's `aTextThatShowsEveryLineBreaksItsLinesAsTheWholeText`.
+/// tile (`NativeTextRunsLayer`) as TextKit draws the whole text, wherever it is scrolled to.
+///
+/// Ports Kotlin's `aTextThatShowsEveryLineBreaksItsLinesAsTheWholeText`; label transitions are in
+/// `NativeTextRunsLabelTests`. Not ported: `anAutoSizedCutTextDrawsWhatTheWholeTextDraws` (an
+/// autosized text never takes runs), the intrinsic-parent tests (Swift measures no intrinsics)
+/// and the baselines (a label has no alignment lines).
 @MainActor @Suite(.serialized) struct NativeTextRunsTests {
   typealias Corpus = NativeLongTextCorpus
   typealias Probe = NativeTextLabelProbe

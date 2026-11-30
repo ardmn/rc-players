@@ -122,8 +122,8 @@ import RcNativePlayerCore
       context.clip(to: bottomUp)
     }
     layer.draw(in: context)
-    guard let data = context.data else { return Data() }
-    return Data(bytes: data, count: Int(viewport.height) * context.bytesPerRow)
+    guard let bitmapBytes = context.data else { return Data() }
+    return Data(bytes: bitmapBytes, count: Int(viewport.height) * context.bytesPerRow)
   }
 
   #if canImport(UIKit)

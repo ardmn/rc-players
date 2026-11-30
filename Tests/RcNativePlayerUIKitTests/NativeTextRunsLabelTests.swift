@@ -5,12 +5,8 @@ import Testing
 
 @testable import RcNativePlayerUIKit
 
-/// A label's long text moves between a cut prefix and runs of every line, and between widths,
-/// as its box changes. Ports Kotlin's `aCutTextThatComesToShowEveryLineDrawsAsOneComposedThatWay`
-/// both ways. Not ported: `anAutoSizedCutTextDrawsWhatTheWholeTextDraws` (an autosized text is
-/// never laid out in runs, checked below), the intrinsic-parent tests (no intrinsic measurement
-/// here) and `aTextThatShowsEveryLineTakesTheWholeTextsHeightAndBaselines`' baselines (a label
-/// has no alignment lines).
+/// A label's long text moves between a cut prefix, runs of every line, and widths as its box
+/// changes. Kotlin tests not ported here are listed in `NativeTextRunsTests`.
 @MainActor @Suite(.serialized) struct NativeTextRunsLabelTests {
   typealias Corpus = NativeLongTextCorpus
   typealias Probe = NativeTextLabelProbe
@@ -51,10 +47,8 @@ import Testing
     return layout
   }
 
-  /// A Row measures a weighted text at the row's width, then at its share; each width's exact
-  /// size arrives once, and a pass that follows lays nothing out again. Kotlin lays every run
-  /// out within the pass (`RcLongText.kt` `rcTextChunks`), so it has no such callback to loop on.
-  /// The cap ends a loop; the time limit only outlasts suites that hold the main actor meanwhile.
+  /// A Row measures a weighted text at the row's width, then at its share: each width's exact
+  /// size arrives once. Kotlin lays every run out in the pass, so it has no callback to loop on.
   @Test(.timeLimit(.minutes(10)))
   func aLongTextMeasuredAtTwoWidthsSettlesOncePerWidth() async {
     let snapshot = Corpus.snapshot(Self.longText)
