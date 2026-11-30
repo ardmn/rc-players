@@ -39,10 +39,6 @@
     /// The host's absolute time at that instant, for the same reason: a calendar field must not
     /// jump when the refinement re-resolves.
     let wallClock: NativeSwiftWallClock?
-    /// The open session, which plays the bounds animations (`Frame.animatingSession`).
-    private(set) var animatingSession: NativeSwiftDocumentSession?
-    /// The bounds animations' number for this frame; a refinement keeps it.
-    var layoutFrameNumber: UInt64 = 0
     private let limits: RemoteComposeNativeExecutionLimits
 
     init(
@@ -54,7 +50,6 @@
         swiftSnapshot: frame.snapshot, timeSeconds: timeSeconds, wallClock: frame.wallClock,
         limits: limits, androidCompatibility: androidCompatibility)
       refiner = frame.refiner
-      animatingSession = frame.animatingSession
     }
 
     /// This document re-resolved against what the host actually laid its components out at.
@@ -72,8 +67,6 @@
           androidCompatibility: androidCompatibility)
       else { return nil }
       document.refiner = refiner
-      document.animatingSession = animatingSession
-      document.layoutFrameNumber = layoutFrameNumber
       return document
     }
 
@@ -598,13 +591,13 @@
     private var document: NativeDocument
     private var resources: NativeResourceStore
     private let onClickArea: (Float, Float) -> Void
-    /// Told after each layout pass whether the bounds animations need another frame.
-    private let onLayoutAnimationDemand: (Bool) -> Void
     /// The measurements the current tree was refined from, so a settled layout stops re-resolving.
     private var appliedMeasurements: [Int: NativeSwiftMeasuredSize] = [:]
     private let customComponents: RemoteComposeNativeCustomComponentRegistry
     private let customComponentsRevision: UInt
     private let componentView: NativeComponentView
+    /// The open document's size and position animations; nil shows each layout as it is.
+    var layoutAnimations: NativeLayoutAnimations?
     /// The document's `DrawToBitmap` targets, shared by every canvas in the component tree so a
     /// bitmap id is one target for the whole document, as the core's resource budget counts it.
     private let offscreenTargets: NativeOffscreenTargets
@@ -633,12 +626,10 @@
       fontCompatibility: RemoteComposeAppleFontCompatibility = .standard,
       onGesture: @escaping (Int, NativeSwiftGestureKind, NativeSwiftPointerSample?) -> Void,
       onClickArea: @escaping (Float, Float) -> Void,
-      onCustomReturn: @escaping (Int, Int, NativeCustomReturnValue) -> Void,
-      onLayoutAnimationDemand: @escaping (Bool) -> Void = { _ in }
+      onCustomReturn: @escaping (Int, Int, NativeCustomReturnValue) -> Void
     ) {
       self.document = document
       self.resources = resources
-      self.onLayoutAnimationDemand = onLayoutAnimationDemand
       self.customComponents = customComponents
       self.contentSizing = contentSizing
       self.fontCompatibility = fontCompatibility
@@ -693,6 +684,11 @@
       publishAccessibilityElements()
       setNeedsLayout()
       return true
+    }
+
+    override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
+      super.traitCollectionDidChange(previousTraitCollection)
+      layoutAnimations?.hostChangedLayout()
     }
 
     @objc private func handleClickArea(_ recognizer: UITapGestureRecognizer) {
@@ -825,8 +821,10 @@
         componentView.layoutDirection =
           effectiveUserInterfaceLayoutDirection == .rightToLeft ? .rightToLeft : .leftToRight
       }
+      componentView.layoutAnimations = layoutAnimations
+      layoutAnimations?.hostLaidOutRoot(
+        size: componentView.bounds.size, densityScale: componentView.layoutDensityScale)
       refineBoundGeometry()
-      showLayoutAnimations()
       if var path = Self.dumpTreePath {
         if !path.hasPrefix("/") {
           let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)
@@ -843,16 +841,6 @@
           try? text.write(toFile: path, atomically: true, encoding: .utf8)
         }
       }
-    }
-
-    /// Moves each component to where the bounds animations show it, before its container lays out.
-    private func showLayoutAnimations() {
-      guard let session = document.animatingSession else { return }
-      let animated = componentView.layoutEngine.animatedFrameTree(
-        root: componentView, size: componentView.bounds.size, session: session,
-        timeSeconds: document.timeSeconds, frameNumber: document.layoutFrameNumber)
-      animated.show()
-      onLayoutAnimationDemand(animated.needsNextFrame)
     }
 
     /// Re-resolves the document against the geometry its components were just laid out at.
@@ -1424,7 +1412,7 @@
       // Rows, columns, flows, boxes, FitBoxes and the root: the shared engine decides, this view
       // only writes the result onto its children.
       default:
-        apply(layoutEngine.arrange(self, in: bounds))
+        apply(layoutEngine.arrange(self, in: arrangedBounds))
         placeUnplacedExits()
       }
       semanticElement?.frameInOwner = bounds
@@ -1445,7 +1433,7 @@
       guard !exits.isEmpty else { return }
       for child in exits { child.arrangesAsVisible = true }
       defer { for child in exits { child.arrangesAsVisible = false } }
-      let visible = layoutEngine.arrange(self, in: bounds)
+      let visible = layoutEngine.arrange(self, in: arrangedBounds)
       for placement in visible.placements where exits.contains(where: { $0 === placement.item }) {
         placement.item.frame = placement.frame
       }
@@ -1595,12 +1583,8 @@
     }
 
     var layoutChildren: [NativeComponentView] { componentChildren }
-
-    // MARK: NativeAnimatedLayoutItem
-
-    var animatedFrame: CGRect?
-
-    func show(at frame: CGRect) { self.frame = frame }
+    var laidOutFrame: CGRect?
+    var layoutAnimations: NativeLayoutAnimations?
 
     /// What this view draws itself, for the engine's text, image and custom measurements.
     func layoutContentSize(fitting available: CGSize) -> CGSize {
@@ -1651,7 +1635,7 @@
     }
 
     /// The shared layout engine, at this view's scales and direction.
-    var layoutEngine: NativeLayoutEngine {
+    private var layoutEngine: NativeLayoutEngine {
       NativeLayoutEngine(
         context: NativeLayoutContext(
           documentScale: documentScale,
@@ -1685,9 +1669,7 @@
         isHidden = containerIsHidden
         containerChanged = true
       }
-      for placement in arrangement.placements {
-        placement.item.frame = placement.item.animatedFrame ?? placement.frame
-      }
+      place(arrangement, engine: layoutEngine)
       guard !changedItems.isEmpty || containerChanged else { return }
       // An arranged item can sit below a structural wrapper, whose own element also resolves from
       // it, so the path from each changed item up to this container is refreshed too.

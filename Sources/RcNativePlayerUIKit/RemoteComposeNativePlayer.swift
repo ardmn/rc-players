@@ -345,6 +345,8 @@
   private final class NativePlayerPresentation {
     let engine: NativePlayerEngine
     let resources: NativeResourceStore
+    /// This session's size and position animations.
+    let layoutAnimations = NativeLayoutAnimations()
     var inputs = NativeBoundedQueue<NativePendingInput>(capacity: nativePlayerInputCapacity)
     var activity = NativePumpActivity.idle
     /// A frame `renderFrame(at:)` accepted; the pump starts it as soon as it is free.
@@ -569,8 +571,6 @@
     private let clock: any RemoteComposeNativePlayerClock
     private var animationTimeline = NativeAnimationTimeline()
     private(set) var frameSchedule = NativeFrameSchedule.idle
-    /// Frames installed so far: the bounds animations' frame number, which a refinement keeps.
-    private var installedFrameCount: UInt64 = 0
     private var displayLink: CADisplayLink?
     private lazy var displayLinkTarget = NativeDisplayLinkTarget(owner: self)
     private var delayedWakeTask: Task<Void, Never>?
@@ -971,9 +971,8 @@
           takenHostWrites: takenHostWrites)
       }
       carriedNamedValues = startingValues
-      // Under Reduce Motion a visibility change lands at once (the frames its animation needs
-      // stop), and a size or position change lands without animating.
-      let animatesMotion = !UIAccessibility.isReduceMotionEnabled
+      // Reduce Motion stops the frames a visibility animation needs, so it lands at once instead.
+      let visibilityAnimations = !UIAccessibility.isReduceMotionEnabled
       let task = Task { [weak self] in
         do {
           let startingValues = await startingValues.value
@@ -1023,8 +1022,7 @@
           ) async throws -> NativeOpenedFirstFrame {
             let (engine, frame) = try await NativePlayerEngine.open(
               prepared: prepared, hostDensity: hostDensity, hostFontScale: hostFontScale,
-              wallClock: wallClock, visibilityAnimations: animatesMotion,
-              layoutAnimations: animatesMotion,
+              wallClock: wallClock, visibilityAnimations: visibilityAnimations,
               namedValues: namedValues.map { (name: $0.name, value: $0.value) })
             try Task.checkCancellation()
             onFirstFrameModelBuilt?()
@@ -1451,8 +1449,7 @@
       do {
         let frame = try await presentation.engine.frame(
           at: request.time, wallClock: request.wallClock,
-          visibilityAnimations: !UIAccessibility.isReduceMotionEnabled,
-          layoutAnimations: !UIAccessibility.isReduceMotionEnabled)
+          visibilityAnimations: !UIAccessibility.isReduceMotionEnabled)
         guard generation == self.generation else { return }
         let model = try NativeDocument(
           frame: frame, timeSeconds: request.time, limits: executionLimits,
@@ -1697,11 +1694,12 @@
     private func install(
       _ model: NativeDocument, for presentation: NativePlayerPresentation
     ) throws {
-      installedFrameCount += 1
-      var model = model
-      model.layoutFrameNumber = installedFrameCount
       try presentation.resources.activateFonts(replacing: installedResources)
       installedResources = presentation.resources
+      let layoutAnimations = presentation.layoutAnimations
+      layoutAnimations.start(at: model.timeSeconds) { [weak self] needsNextFrame in
+        self?.layoutAnimationDemandChanged(needsNextFrame: needsNextFrame)
+      }
       // Before the view update, so a callback it raises already finds this session.
       state = .presenting(presentation)
       // The session renders again with every value it holds, so none of them still fails it.
@@ -1729,14 +1727,13 @@
             }
             self.performCustomReturn(
               componentID: componentID, propertyID: propertyID, value: value)
-          },
-          onLayoutAnimationDemand: { [weak self] needsNextFrame in
-            self?.layoutAnimationDemandChanged(needsNextFrame: needsNextFrame)
           })
         replaceDocumentView(with: nextView)
       }
+      documentView?.layoutAnimations = layoutAnimations
       invalidateIntrinsicContentSize()
       frameSchedule = model.frameSchedule
+      frameSchedule.requestsNextFrame = layoutAnimations.needsNextFrame
       wakeCountdown.reset(after: frameSchedule.wakeAfter)
       errorLabel.isHidden = true
       updateFrameDriver()

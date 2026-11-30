@@ -20,6 +20,10 @@ struct NativeSizeAnimationOracle {
   let layoutAnimationsEnabled: Bool
   /// The document clock on each frame, in ms.
   let documentClockMillis: [Int]
+  /// The document clock on each frame, in seconds, as a host resolves it.
+  var documentClockSeconds: [TimeInterval] {
+    documentClockMillis.map { TimeInterval($0) / Self.millisecondsPerSecond }
+  }
   /// The bounds AndroidX laid out on each frame, by component id.
   let expectedBounds: [[Int: CGRect]]
 
@@ -35,8 +39,9 @@ struct NativeSizeAnimationOracle {
       try #require(Int(column.prefix { $0 != " " }.dropFirst()))
     }
     let rows = lines.dropFirst(2).map { $0.components(separatedBy: columnSeparator) }
+    try #require(rows.allSatisfy { $0.count == firstBoundsColumn + componentIDs.count })
     return NativeSizeAnimationOracle(
-      documentName: header.components(separatedBy: " ")[documentNameWord],
+      documentName: try field(documentNameField, of: header),
       hostValueWrites: try frameMap(named: "writes", in: header),
       densityChanges: try frameMap(named: "density", in: header),
       layoutAnimationsEnabled: !header.contains(animationsOffField),
@@ -71,6 +76,7 @@ struct NativeSizeAnimationOracle {
       uniqueKeysWithValues: entries.components(separatedBy: ", ").filter { !$0.isEmpty }.map {
         entry in
         let parts = entry.components(separatedBy: "=")
+        try #require(parts.count == 2, "\(entry)")
         return (try #require(Int(parts[0])), try #require(Float(parts[1])))
       })
   }
@@ -78,14 +84,25 @@ struct NativeSizeAnimationOracle {
   /// An `x,y,w,h` cell.
   private static func rect(_ cell: String) throws -> CGRect {
     let edges = try cell.components(separatedBy: ",").map { try #require(Double($0)) }
+    try #require(edges.count == rectEdgeCount, "\(cell)")
     return CGRect(x: edges[0], y: edges[1], width: edges[2], height: edges[3])
   }
 
+  private static let millisecondsPerSecond: TimeInterval = 1_000
   private static let oraclePrefix = "androidx-main-core-"
   private static let animationsOffField = "animationEnabled=false"
   private static let columnSeparator = "\t"
-  /// `# androidx-main-core <document> ...`.
-  private static let documentNameWord = 2
+  /// `# androidx-main-core <document> ...`: the header field naming the fixture document.
+  private static let documentNameField = 2
+  /// `x,y,w,h`.
+  private static let rectEdgeCount = 4
+
+  /// Field `index` of the space-separated `header`.
+  private static func field(_ index: Int, of header: String) throws -> String {
+    let fields = header.components(separatedBy: " ")
+    try #require(fields.indices.contains(index), "\(header)")
+    return fields[index]
+  }
   private static let clockColumn = 1
   /// `frame`, `clockMs`, `paints`, then one `x,y,w,h` column per component.
   private static let firstBoundsColumn = 3
@@ -106,44 +123,53 @@ struct NativeSizeAnimationHostSteps {
   /// Before this frame, the host resolves and lays out one frame more at the previous frame's
   /// time, with nothing new: an update unrelated to the animation, such as another view's input.
   var unrelatedFrameBefore: Int?
+  /// The host's clock reads not-a-number on every frame.
+  var clockIsNotANumber = false
 }
 
-/// Plays `oracle` with no window: a session snapshot per frame at the oracle's clock, laid out
-/// through the session's bounds animations; returns each oracle component's bounds per frame.
+/// Plays `oracle` with no window: a session snapshot per frame at the oracle's clock, laid out by
+/// `NativeSizeAnimationLayoutItem`s through the session's size animations, as a host's views lay
+/// out; returns each oracle component's bounds per frame.
+@MainActor
 func playSizeAnimationOracle(
   _ oracle: NativeSizeAnimationOracle,
   hostSteps: NativeSizeAnimationHostSteps = NativeSizeAnimationHostSteps()
 ) throws -> [[Int: CGRect]] {
   var session = try NativeSwiftDocumentSession.open(data: oracle.documentData())
+  var layoutAnimations = NativeLayoutAnimations()
+  var root: NativeSizeAnimationLayoutItem?
   var density = sizeAnimationDefaultDensity
   session.setHostDensity(density)
-  var frameNumber: UInt64 = 0
   var previousTimeSeconds: TimeInterval = 0
-  func layOut(at timeSeconds: TimeInterval) throws -> NativeLayoutFrameTree {
+  func layOut(at timeSeconds: TimeInterval) throws -> NativeSizeAnimationLayoutItem {
     let snapshot = try session.snapshot(timeSeconds: timeSeconds)
+    let item = root ?? NativeSizeAnimationLayoutItem(snapshot: snapshot.root)
+    item.update(snapshot.root)
+    root = item
+    layoutAnimations.beginFrame(at: timeSeconds)
+    // The reference's density is a document input (S9): a Swift host whose own density changes
+    // reopens the session, so the harness reports the root's size only.
+    layoutAnimations.hostLaidOutRoot(size: sizeAnimationDocumentSize, densityScale: 1)
+    item.frame = CGRect(origin: .zero, size: sizeAnimationDocumentSize)
+    item.layoutAnimations = layoutAnimations
     let engine = NativeLayoutEngine(
       context: NativeLayoutContext(layoutDensityScale: CGFloat(density)))
-    frameNumber += 1
-    var tree: NativeLayoutFrameTree?
-    for _ in 0..<hostSteps.layoutPassesPerFrame {
-      tree =
-        engine.animatedFrameTree(
-          root: snapshot.root, size: sizeAnimationDocumentSize, measurer: NoMeasuredContent(),
-          session: session, timeSeconds: timeSeconds, frameNumber: frameNumber
-        ).tree
-    }
-    return try #require(tree)
+    for _ in 0..<hostSteps.layoutPassesPerFrame { item.layOutTree(engine: engine) }
+    return item
   }
-  return try oracle.documentClockMillis.enumerated().map { index, clockMillis in
+  return try oracle.documentClockSeconds.enumerated().map { index, clockSeconds in
     let frame = index + 1
     if hostSteps.unrelatedFrameBefore == frame { _ = try layOut(at: previousTimeSeconds) }
     if let swap = hostSteps.documentSwap, swap.frame == frame {
+      // A new document is a new session, with its own size animations.
       session = try NativeSwiftDocumentSession.open(
         data: NativeSizeAnimationOracle.documentData(named: swap.documentName))
       session.setHostDensity(density)
+      layoutAnimations = NativeLayoutAnimations()
+      root = nil
     }
     let animationsOff = hostSteps.layoutAnimationsOffFromFrame.map { frame >= $0 } ?? false
-    session.setLayoutAnimationsEnabled(oracle.layoutAnimationsEnabled && !animationsOff)
+    layoutAnimations.animationsEnabled = oracle.layoutAnimationsEnabled && !animationsOff
     if let changed = oracle.densityChanges[frame] {
       density = changed
       session.setHostDensity(density)
@@ -151,12 +177,63 @@ func playSizeAnimationOracle(
     if let written = oracle.hostValueWrites[frame] {
       #expect(session.setFloat(written, for: sizeAnimationHostValueName))
     }
-    let timeSeconds = TimeInterval(clockMillis) / millisecondsPerSecond
+    let timeSeconds = hostSteps.clockIsNotANumber ? .nan : clockSeconds
     previousTimeSeconds = timeSeconds
-    let tree = try layOut(at: timeSeconds)
+    let laidOut = try layOut(at: timeSeconds)
     return try oracle.expectedBounds[index].keys.reduce(into: [:]) { bounds, componentID in
-      bounds[componentID] = try #require(tree.frame(ofComponent: componentID)).frame
+      bounds[componentID] = try #require(laidOut.item(withComponentID: componentID)).frame
     }
+  }
+}
+
+/// A component of an oracle document laid out as a host's view is: its container places it
+/// through the session's size animations, and it arranges its own children in its laid-out size.
+@MainActor
+final class NativeSizeAnimationLayoutItem: @preconcurrency NativeAnimatedLayoutItem {
+  private(set) var layoutNode: NativeLayoutNode
+  let layoutChildren: [NativeSizeAnimationLayoutItem]
+  let layoutCache = NativeLayoutSizeCache()
+  var frame: CGRect = .zero
+  var bounds: CGRect { CGRect(origin: .zero, size: frame.size) }
+  var isHidden = false
+  var laidOutFrame: CGRect?
+  var layoutAnimations: NativeLayoutAnimations?
+
+  init(snapshot: NativeSwiftNodeSnapshot) {
+    layoutNode = NativeLayoutNode(snapshot: snapshot)
+    layoutChildren = snapshot.children.map(NativeSizeAnimationLayoutItem.init)
+  }
+
+  /// Takes the next frame's snapshot of the same tree, as a host's view updates in place.
+  func update(_ snapshot: NativeSwiftNodeSnapshot) {
+    layoutNode = NativeLayoutNode(snapshot: snapshot)
+    layoutCache.removeAll()
+    isHidden = layoutNode.visibility == NativeSwiftVisibility.gone
+    zip(layoutChildren, snapshot.children).forEach { $0.update($1) }
+  }
+
+  /// The oracle documents hold boxes only: nothing to measure.
+  func layoutContentSize(fitting available: CGSize) -> CGSize { .zero }
+
+  func setNeedsLayout() {}
+
+  /// Lays this item and everything under it out, parents first, as a host's layout pass does.
+  func layOutTree(engine: NativeLayoutEngine) {
+    for child in layoutChildren where NativeLayoutEngine.isStructural(child.layoutNode) {
+      child.frame = arrangedBounds
+    }
+    if !NativeLayoutEngine.isStructural(layoutNode) {
+      let arrangement = engine.arrange(self, in: arrangedBounds)
+      for change in arrangement.visibilityChanges { change.item.isHidden = change.isHidden }
+      place(arrangement, engine: engine)
+    }
+    layoutChildren.forEach { $0.layOutTree(engine: engine) }
+  }
+
+  /// The first item in this subtree laying out `componentID`, parents first.
+  func item(withComponentID componentID: Int) -> NativeSizeAnimationLayoutItem? {
+    layoutNode.componentID == componentID
+      ? self : layoutChildren.lazy.compactMap { $0.item(withComponentID: componentID) }.first
   }
 }
 
@@ -193,9 +270,4 @@ let sizeAnimationHostValueName = "USER:v"
 /// The density AndroidX's oracle runs start at.
 private let sizeAnimationDefaultDensity: Float = 1
 
-let millisecondsPerSecond: TimeInterval = 1_000
 
-/// The oracle documents hold boxes only: nothing to measure.
-private struct NoMeasuredContent: NativeLayoutContentMeasuring {
-  func size(of text: NativeSwiftTextSnapshot, maximumWidth: CGFloat) -> CGSize { .zero }
-}

@@ -18,6 +18,9 @@ public struct NativeSwiftComponentBounds: Equatable, Sendable {
     self.height = height
   }
 
+  /// Whether every edge is a finite number: other bounds cannot be animated or compared.
+  var isFinite: Bool { x.isFinite && y.isFinite && width.isFinite && height.isFinite }
+
   /// The bounds `progress` of the way from `origin` to `target`, edge by edge.
   static func interpolated(
     from origin: NativeSwiftComponentBounds, to target: NativeSwiftComponentBounds, progress: Float
@@ -29,188 +32,220 @@ public struct NativeSwiftComponentBounds: Equatable, Sendable {
   }
 }
 
-/// One component of a laid-out frame, as the bounds animator reads it.
+/// One component as a container's layout placed it, as the bounds animator reads it.
 public struct NativeSwiftLaidOutComponent: Equatable, Sendable {
   public let componentID: Int
   public let bounds: NativeSwiftComponentBounds
-  /// Whether the component is gone or invisible in this layout. Bounds to or from a hidden
-  /// component land at once: its visibility change is the visibility tracker's to play.
+  /// Whether the component is gone or collapsed by its container on this pass: its bounds then
+  /// land at once, as its visibility change does on this player.
   public let isHidden: Bool
-  /// The component's `animationSpecID` and `animationSpec`, from its node snapshot.
+  /// The component's `animationSpecID` and `animationSpec`, from its node snapshot; a nil spec is
+  /// the default one.
   public let animationSpecID: Int?
   public let animationSpec: NativeSwiftAnimationSpec?
+  /// False when the component's last LayoutCompute says `animateChanges == false`: the
+  /// reference's `ComponentMeasure.getAllowsAnimation`.
+  public let allowsAnimation: Bool
 
   public init(
     componentID: Int, bounds: NativeSwiftComponentBounds, isHidden: Bool, animationSpecID: Int?,
-    animationSpec: NativeSwiftAnimationSpec?
+    animationSpec: NativeSwiftAnimationSpec?, allowsAnimation: Bool = true
   ) {
     self.componentID = componentID
     self.bounds = bounds
     self.isHidden = isHidden
     self.animationSpecID = animationSpecID
     self.animationSpec = animationSpec
+    self.allowsAnimation = allowsAnimation
   }
 }
 
-/// What a frame's layout shows once the session's bounds animations are applied.
-public struct NativeSwiftAnimatedLayout: Equatable, Sendable {
-  /// The bounds to show, in the order the components were laid out.
-  public let bounds: [NativeSwiftComponentBounds]
-  /// Whether a layout change has yet to reach the screen: the next frame shows it, whatever its
-  /// document time.
-  public let hasPendingChange: Bool
-  /// Whether an animation is running, which only a later document time moves on; a host whose
-  /// clock is paused need not ask for frames for it.
-  public let hasRunningAnimation: Bool
-
-  /// Whether the next frame would show something else with nothing new written.
-  public var needsNextFrame: Bool { hasPendingChange || hasRunningAnimation }
-}
-
-/// The size and position animations one document session is playing, by component id.
+/// The size and position animations of one document's components, by component id.
 ///
-/// A layout change shows one frame late, as the reference lays out before updating variables, then
-/// animates over the component's `AnimationSpec`; an animating component retargets at once.
-struct NativeSwiftBoundsAnimator {
+/// A host calls `beginFrame(at:)` once per resolved frame, then `layOut(_:placedBy:)` for each
+/// component its containers place. A layout change shows one frame late, as the reference lays out
+/// before it updates variables, then animates over the component's `AnimationSpec`; an animating
+/// component retargets at once. A value type with no isolation of its own: its owner provides it.
+public struct NativeSwiftBoundsAnimator: Sendable {
   /// A running animation: `origin` to `target` over `spec`'s motion, from `startSeconds`.
-  struct Motion {
+  struct Motion: Equatable, Sendable {
     var origin: NativeSwiftComponentBounds
     var target: NativeSwiftComponentBounds
     let startSeconds: TimeInterval
     let spec: NativeSwiftAnimationSpec
 
-    /// The eased progress at `timeSeconds`: 0 before the start (a clock that went back replays from
-    /// the origin), 1 from the end on, and 1 for a zero duration, which has nothing to animate.
-    func progress(at timeSeconds: TimeInterval) -> Float {
+    /// How much of the duration has passed at `timeSeconds`, in 0...1: 0 before the start (a
+    /// clock that went back replays from the origin), and 1 for a zero duration.
+    func timeFraction(at timeSeconds: TimeInterval) -> Float {
       guard spec.motionDuration > 0 else { return 1 }
-      let elapsedMillis = Float((timeSeconds - startSeconds) * millisecondsPerSecond)
-      let fraction = elapsedMillis.isNaN ? 0 : min(max(elapsedMillis / spec.motionDuration, 0), 1)
-      return NativeSwiftFloatAnimationRuntime.easedFraction(
-        fraction, easingType: spec.motionEasingType)
+      let elapsedMillis = Float((timeSeconds - startSeconds) * Self.millisecondsPerSecond)
+      return min(max(elapsedMillis / spec.motionDuration, 0), 1)
     }
+
+    /// Whether the duration has passed: the reference's `isDone`, which then shows `mTarget`
+    /// exactly (AnimateMeasure.java `paint`), whatever an overshooting curve last showed.
+    func isDone(at timeSeconds: TimeInterval) -> Bool { timeFraction(at: timeSeconds) >= 1 }
+
+    /// The bounds shown at `timeSeconds`. A curve that leaves 0...1 (anticipate, overshoot) moves
+    /// past either end, but never to a negative size, as on the Kotlin player.
+    func bounds(at timeSeconds: TimeInterval) -> NativeSwiftComponentBounds {
+      guard !isDone(at: timeSeconds) else { return target }
+      let progress = NativeSwiftFloatAnimationRuntime.easedFraction(
+        timeFraction(at: timeSeconds), easingType: spec.motionEasingType)
+      var shown = NativeSwiftComponentBounds.interpolated(
+        from: origin, to: target, progress: progress)
+      shown.width = max(shown.width, 0)
+      shown.height = max(shown.height, 0)
+      return shown
+    }
+
+    private static let millisecondsPerSecond: TimeInterval = 1_000
   }
 
   /// What the animator holds for one component between frames.
-  struct Track {
+  struct Track: Equatable, Sendable {
     /// The bounds shown on the last frame.
     var shownBounds: NativeSwiftComponentBounds
-    var shownIsHidden: Bool
     /// Where layout put the component on the last frame: this frame's target unless it animates.
     var laidOutBounds: NativeSwiftComponentBounds
-    var laidOutIsHidden: Bool
+    /// Whether the component was hidden on the last frame.
+    var isHidden: Bool
     var motion: Motion?
+
+    /// Whether a later frame would show other bounds with nothing new laid out.
+    var isMoving: Bool { motion != nil || laidOutBounds != shownBounds }
   }
 
-  /// The tracks after the last frame laid out.
-  private(set) var tracks: [Int: Track] = [:]
-  /// The tracks before it, which a repeat of that frame starts from again.
-  private var tracksBeforeFrame: [Int: Track] = [:]
-  /// The host's number for the last frame laid out.
-  private var frameNumber: UInt64?
+  /// One component's track as of `frameNumber`, and the track before that frame, which a repeat
+  /// of the same frame (a second layout pass) starts from again.
+  private struct ComponentState: Sendable {
+    var track: Track
+    var trackBeforeFrame: Track?
+    var frameNumber: UInt64
+  }
+
+  private var states: [Int: ComponentState] = [:]
+  /// The frame being laid out, counted by `beginFrame(at:)`.
+  private var frameNumber: UInt64 = 0
+  /// The current frame's document time; the last finite one when a host passed another.
+  private var frameTimeSeconds: TimeInterval = 0
+  /// Set by `landUntilNextFrame()`: the host changed the layout itself (a resize), so every
+  /// component shows its new bounds at once until the next frame.
+  private var landsAtOnce = false
+  /// The components laid out in the last or current frame that a later frame moves, with the frame
+  /// that laid them out.
+  private var movingComponentFrames: [Int: UInt64] = [:]
+  /// The layout item that placed each component in the current frame, to find ids that two
+  /// components share.
+  private var placingOwners: [Int: ObjectIdentifier] = [:]
+  /// Ids two components share in the current frame: they cannot be told apart, so they show as
+  /// laid out.
+  private var sharedComponentIDs: Set<Int> = []
+
   /// Whether a layout change may start or retarget an animation: the reference's
   /// `isAnimationEnabled`. A running animation plays to its end either way.
-  var animationsEnabled = true
+  public var animationsEnabled = true
 
-  /// Whether a layout change is waiting out its one-frame lag.
-  var hasPendingChange: Bool {
-    tracks.values.contains { $0.motion == nil && $0.laidOutBounds != $0.shownBounds }
+  /// Whether a later frame would show something else with nothing new written.
+  public var needsNextFrame: Bool { !movingComponentFrames.isEmpty }
+
+  public init() {}
+
+  /// Starts the next frame, resolved at document time `timeSeconds`.
+  public mutating func beginFrame(at timeSeconds: TimeInterval) {
+    let previousFrame = frameNumber
+    frameNumber += 1
+    if timeSeconds.isFinite { frameTimeSeconds = timeSeconds }
+    landsAtOnce = false
+    placingOwners.removeAll(keepingCapacity: true)
+    sharedComponentIDs.removeAll(keepingCapacity: true)
+    // A component the last frame did not lay out (removed, or under a hidden ancestor) no longer
+    // asks for frames.
+    movingComponentFrames = movingComponentFrames.filter { $0.value == previousFrame }
   }
 
-  /// Whether an animation is running, which only a later document time moves on.
-  var hasRunningAnimation: Bool { tracks.values.contains { $0.motion != nil } }
+  /// Shows every component laid out from now until the next frame at its laid-out bounds, with no
+  /// lag and no animation: the host itself changed the layout (its size, density or text size).
+  public mutating func landUntilNextFrame() {
+    landsAtOnce = true
+  }
 
-  /// Whether another frame would change what is shown.
-  var needsNextFrame: Bool { hasPendingChange || hasRunningAnimation }
+  /// The bounds to show for `component` in the current frame. `owner` is the layout item that
+  /// placed it; laying the same frame out again recomputes from the state before the frame.
+  public mutating func layOut(
+    _ component: NativeSwiftLaidOutComponent, placedBy owner: ObjectIdentifier
+  ) -> NativeSwiftComponentBounds {
+    let componentID = component.componentID
+    if let placedBy = placingOwners.updateValue(owner, forKey: componentID), placedBy != owner {
+      sharedComponentIDs.insert(componentID)
+    }
+    guard component.bounds.isFinite, !sharedComponentIDs.contains(componentID) else {
+      states[componentID] = nil
+      movingComponentFrames[componentID] = nil
+      return component.bounds
+    }
+    let previous = trackBeforeCurrentFrame(of: componentID)
+    let track = Self.nextTrack(
+      after: previous, laidOut: component, timeSeconds: frameTimeSeconds,
+      startsMotion: animationsEnabled, landsAtOnce: landsAtOnce)
+    record(track, previous: previous, for: componentID)
+    return track.shownBounds
+  }
 
-  /// Advances every component to frame `frameNumber` at `timeSeconds`; returns the bounds to show.
-  /// A repeated number lays that frame out again from the state before it, with these inputs.
-  mutating func advance(
-    _ components: [NativeSwiftLaidOutComponent], timeSeconds: TimeInterval, frameNumber: UInt64
-  ) -> [NativeSwiftComponentBounds] {
-    if frameNumber != self.frameNumber {
-      tracksBeforeFrame = tracks
-      self.frameNumber = frameNumber
-    }
-    var occurrences: [Int: Int] = [:]
-    for component in components { occurrences[component.componentID, default: 0] += 1 }
-    var advanced: [Int: Track] = [:]
-    let shown = components.map { component -> NativeSwiftComponentBounds in
-      guard occurrences[component.componentID] == 1 else { return component.bounds }
-      let track = Self.nextTrack(
-        after: tracksBeforeFrame[component.componentID], laidOut: component,
-        timeSeconds: timeSeconds, animationsEnabled: animationsEnabled)
-      advanced[component.componentID] = track
-      return track.shownBounds
-    }
-    tracks = advanced
-    return shown
+  /// Records that a container hid `componentID` in the current frame: it keeps the bounds it had,
+  /// and stops animating, so a later show lands at once.
+  public mutating func hide(componentID: Int) {
+    guard let previous = trackBeforeCurrentFrame(of: componentID) else { return }
+    var track = previous
+    track.isHidden = true
+    track.motion = nil
+    track.laidOutBounds = track.shownBounds
+    record(track, previous: previous, for: componentID)
+  }
+
+  private func trackBeforeCurrentFrame(of componentID: Int) -> Track? {
+    guard let state = states[componentID] else { return nil }
+    return state.frameNumber == frameNumber ? state.trackBeforeFrame : state.track
+  }
+
+  private mutating func record(_ track: Track, previous: Track?, for componentID: Int) {
+    states[componentID] = ComponentState(
+      track: track, trackBeforeFrame: previous, frameNumber: frameNumber)
+    movingComponentFrames[componentID] = track.isMoving ? frameNumber : nil
   }
 
   /// One component's track after a frame that laid it out as `component` at `timeSeconds`.
+  /// `startsMotion` false lets a running animation finish but starts and retargets none.
   static func nextTrack(
     after previous: Track?, laidOut component: NativeSwiftLaidOutComponent,
-    timeSeconds: TimeInterval, animationsEnabled: Bool
+    timeSeconds: TimeInterval, startsMotion: Bool, landsAtOnce: Bool
   ) -> Track {
     let laidOut = component.bounds
-    guard var track = previous else {
-      // A first layout never animates.
+    // A first layout, a host's own layout change, and a component hidden on either frame show
+    // their laid-out bounds at once.
+    guard var track = previous, !landsAtOnce, !component.isHidden, !track.isHidden else {
       return Track(
-        shownBounds: laidOut, shownIsHidden: component.isHidden, laidOutBounds: laidOut,
-        laidOutIsHidden: component.isHidden)
+        shownBounds: laidOut, laidOutBounds: laidOut, isHidden: component.isHidden, motion: nil)
     }
-    let isAnimating = track.motion != nil
-    let target = isAnimating ? laidOut : track.laidOutBounds
-    let targetIsHidden = isAnimating ? component.isHidden : track.laidOutIsHidden
+    let target = track.motion == nil ? track.laidOutBounds : laidOut
     track.laidOutBounds = laidOut
-    track.laidOutIsHidden = component.isHidden
-    let animates =
-      !targetIsHidden && !track.shownIsHidden
+    let mayAnimate =
+      startsMotion && component.allowsAnimation
       && component.animationSpecID != NativeSwiftAnimationSpec.disabledID
-    if var motion = track.motion, animates {
-      let progress = motion.progress(at: timeSeconds)
-      if target != motion.target, animationsEnabled {
-        // A retarget: from where the component is now, on the first animation's schedule.
-        motion.origin = .interpolated(from: motion.origin, to: motion.target, progress: progress)
-        motion.target = target
-      }
-      track.motion = progress < 1 ? motion : nil
-      track.shownBounds = .interpolated(from: motion.origin, to: motion.target, progress: progress)
-    } else if target != track.shownBounds, animates, animationsEnabled {
-      let motion = Motion(
+    var motion = track.motion
+    if var running = motion, mayAnimate, target != running.target {
+      // A retarget: from where the component is now, on the first animation's schedule.
+      running.origin = running.bounds(at: timeSeconds)
+      running.target = target
+      motion = running
+    } else if motion == nil, mayAnimate, target != track.shownBounds {
+      motion = Motion(
         origin: track.shownBounds, target: target, startSeconds: timeSeconds,
         spec: component.animationSpec ?? .default)
-      let progress = motion.progress(at: timeSeconds)
-      track.motion = progress < 1 ? motion : nil
-      track.shownBounds = .interpolated(from: motion.origin, to: target, progress: progress)
-    } else {
-      track.motion = nil
-      track.shownBounds = target
     }
-    track.shownIsHidden = targetIsHidden
+    track.shownBounds = motion?.bounds(at: timeSeconds) ?? target
+    track.motion = motion.flatMap { $0.isDone(at: timeSeconds) ? nil : $0 }
     return track
-  }
-
-  private static let millisecondsPerSecond: TimeInterval = 1_000
-}
-
-extension NativeSwiftDocumentSession {
-  /// Whether a layout change animates — the reference's `isAnimationEnabled` for layout. Off starts
-  /// and retargets nothing; a running animation plays to its end.
-  public func setLayoutAnimationsEnabled(_ enabled: Bool) {
-    withBoundsAnimator { $0.animationsEnabled = enabled }
-  }
-
-  /// The bounds to show, in `components`' order, for host frame `frameNumber` resolved at
-  /// `timeSeconds`; the host repeats the number when it lays the same frame out again.
-  public func animateLayout(
-    _ components: [NativeSwiftLaidOutComponent], timeSeconds: TimeInterval, frameNumber: UInt64
-  ) -> NativeSwiftAnimatedLayout {
-    withBoundsAnimator { animator in
-      let bounds = animator.advance(components, timeSeconds: timeSeconds, frameNumber: frameNumber)
-      return NativeSwiftAnimatedLayout(
-        bounds: bounds, hasPendingChange: animator.hasPendingChange,
-        hasRunningAnimation: animator.hasRunningAnimation)
-    }
   }
 }
 

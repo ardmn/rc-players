@@ -8,7 +8,8 @@
   @testable import RcNativePlayerUIKit
 
   /// The UIKit player plays the session's bounds animations through its frame pump. Its write
-  /// produces the lag frame itself, so oracle frames 3-6 are the frames after the write here.
+  /// produces the lag frame itself, so oracle frames 3-6 are the frames after the write here. A
+  /// host resize lands at once.
   @MainActor @Suite struct NativeUIKitSizeAnimationTests {
     @Test func aHostWriteAnimatesOnTheUIKitViewsAndAsksForFramesUntilItLands() async throws {
       let oracle = try NativeSizeAnimationOracle.load(Self.oracleName)
@@ -59,19 +60,31 @@
       #expect(!player.frameSchedule.requestsNextFrame)
     }
 
+    @Test func aResizeOfAWrappingPlayerLandsAtOnce() async throws {
+      let resized = CGSize(width: 200, height: 150)
+      let player = try await openedPlayer(NativeTestDocuments.fillingBox())
+      player.contentSizing = .wrapContent
+      player.layoutIfNeeded()
+
+      player.frame = CGRect(origin: .zero, size: resized)
+      player.layoutIfNeeded()
+
+      #expect(componentView(NativeTestDocuments.boxID, in: player)?.frame.size == resized)
+      #expect(!player.frameSchedule.requestsNextFrame)
+    }
+
     private static let oracleName = "width-step100"
     /// `new-doc-mid-step100` shows `new-doc-mid-next`'s own width from the frame it opens on.
     private static let newDocumentOracleName = "new-doc-mid-step100"
     private static let nextDocumentName = "new-doc-mid-next"
+    /// The frame before which the reference run of `new-doc-mid` opens the next document.
     private static let newDocumentFirstFrame = 4
-    /// The box the oracle documents resize.
-    private static let componentID = 10
+    /// The box the oracle documents resize, as `NativeTestDocuments` numbers it too.
+    private static let componentID = NativeTestDocuments.boxID
     /// The oracle frames from the start of the first animation to its end.
     private static let animationFrames = 3...6
     /// How many animation frames play before the mid-animation update.
     private static let framesBeforeUpdate = 2
-    /// The oracle's clock step between frames.
-    private static let frameStepSeconds: TimeInterval = 0.1
 
     private static func firstWrittenWidth(_ oracle: NativeSizeAnimationOracle) throws -> Float {
       let frame = try #require(oracle.hostValueWrites.keys.min())
@@ -96,14 +109,15 @@
       player.layoutIfNeeded()
     }
 
-    /// Renders `count` frames a clock step apart, the first at step `firstStep + 1`, and returns
-    /// the box's width on each.
+    /// Renders `count` frames at the oracle's clock, the first at oracle frame `firstStep + 2`
+    /// (the write's own frame is oracle frame 2), and returns the box's width on each.
     private func frameWidths(
       _ player: RemoteComposeNativePlayerView, count: Int, from firstStep: Int = 0
     ) async throws -> [CGFloat] {
+      let clockSeconds = try NativeSizeAnimationOracle.load(Self.oracleName).documentClockSeconds
       var widths: [CGFloat] = []
       for step in firstStep..<(firstStep + count) {
-        player.renderFrame(at: TimeInterval(step + 1) * Self.frameStepSeconds)
+        player.renderFrame(at: clockSeconds[step + Self.firstFrameAfterWriteIndex])
         try await waitUntil("frame \(step + 1) is installed") { !player.isBusy }
         player.layoutIfNeeded()
         widths.append(try #require(shownWidth(in: player)))
@@ -111,13 +125,23 @@
       return widths
     }
 
-    /// The box's width as the views show it, found by the identifier the UIKit renderer gives
-    /// each component view.
+    /// The oracle's index of the first frame after the write's: the write lands before frame 2.
+    private static let firstFrameAfterWriteIndex = 2
+
+    /// The box's width as the views show it.
     private func shownWidth(in player: RemoteComposeNativePlayerView) -> CGFloat? {
-      let identifier = "rc-native-component-\(Self.componentID)"
+      componentView(Self.componentID, in: player)?.frame.width
+    }
+
+    /// The view showing component `componentID`.
+    private func componentView(_ componentID: Int, in player: UIView) -> NativeComponentView? {
       var pending: [UIView] = [player]
       while let view = pending.popLast() {
-        if view.accessibilityIdentifier == identifier { return view.frame.width }
+        if let component = view as? NativeComponentView,
+          component.layoutNode.componentID == componentID
+        {
+          return component
+        }
         pending.append(contentsOf: view.subviews)
       }
       return nil

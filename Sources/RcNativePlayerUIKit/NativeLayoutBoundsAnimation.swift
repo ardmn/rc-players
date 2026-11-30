@@ -1,112 +1,161 @@
 import CoreGraphics
 import Foundation
 
+#if canImport(UIKit)
+  import UIKit
+#elseif canImport(AppKit)
+  import AppKit
+#endif
+
 #if canImport(RcNativePlayerCore)
   import RcNativePlayerCore
 #endif
 
-/// A whole-tree layout pass with the session's size and position animations applied.
-struct NativeAnimatedFrameTree<Item: NativeLayoutItem> {
-  /// The frames to show, in pre-order.
-  let tree: NativeLayoutFrameTree
-  /// The items `tree` lays out, in the same order.
-  let items: [Item]
-  /// See `NativeSwiftAnimatedLayout`.
-  let hasPendingChange: Bool
-  let hasRunningAnimation: Bool
-  var needsNextFrame: Bool { hasPendingChange || hasRunningAnimation }
+/// The size and position animations of one open document, as its host's containers place their
+/// children. One per document session: a new document starts with none running.
+///
+/// Main-actor isolated, as the views that lay out through it are. Captures and other hosts that
+/// show a frame's layout as it is attach none.
+@MainActor
+final class NativeLayoutAnimations {
+  private var animator = NativeSwiftBoundsAnimator()
+  /// The host size and density the root was last laid out in.
+  private var hostLayout: (rootSize: CGSize, densityScale: CGFloat)?
+
+  /// Told whether a later frame is needed, each time that changes.
+  var onFrameDemandChange: @MainActor (Bool) -> Void = { _ in }
+
+  /// Whether a layout change may start or retarget an animation; a running one plays to its end.
+  /// Off under Reduce Motion.
+  var animationsEnabled: Bool {
+    get { animator.animationsEnabled }
+    set { animator.animationsEnabled = newValue }
+  }
+
+  /// Whether a later frame would show something else with nothing new written.
+  var needsNextFrame: Bool { animator.needsNextFrame }
+
+  /// Starts the first frame at `timeSeconds` for a host that tells `onFrameDemandChange` when it
+  /// needs frames, with animations off under Reduce Motion.
+  func start(
+    at timeSeconds: TimeInterval, onFrameDemandChange: @escaping @MainActor (Bool) -> Void
+  ) {
+    self.onFrameDemandChange = onFrameDemandChange
+    followReduceMotion()
+    beginFrame(at: timeSeconds)
+  }
+
+  /// Turns animations off while the system's Reduce Motion is on.
+  func followReduceMotion() {
+    #if canImport(UIKit)
+      animationsEnabled = !UIAccessibility.isReduceMotionEnabled
+    #elseif canImport(AppKit)
+      animationsEnabled = !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+    #endif
+  }
+
+  /// Starts the next resolved frame, at document time `timeSeconds`; a refinement of the same
+  /// frame does not start another.
+  func beginFrame(at timeSeconds: TimeInterval) {
+    updatingDemand { $0.beginFrame(at: timeSeconds) }
+  }
+
+  /// Records the size and density the host lays the root out in; a change lands every component
+  /// at once instead of animating it, as does `hostChangedLayout()`.
+  func hostLaidOutRoot(size: CGSize, densityScale: CGFloat) {
+    defer { hostLayout = (size, densityScale) }
+    guard let hostLayout, hostLayout.rootSize != size || hostLayout.densityScale != densityScale
+    else { return }
+    hostChangedLayout()
+  }
+
+  /// The host changed the layout itself (text size, say): this frame shows it without animating.
+  func hostChangedLayout() {
+    animator.landUntilNextFrame()
+  }
+
+  /// Writes `arrangement`'s placements onto its items, each where the bounds animations show it,
+  /// once the container has applied the arrangement's visibility changes. O(placements).
+  func place<Item: NativeAnimatedLayoutItem>(
+    _ arrangement: NativeLayoutArrangement<Item>, engine: NativeLayoutEngine
+  ) {
+    updatingDemand { animator in
+      for change in arrangement.visibilityChanges where change.item.isHidden {
+        animator.hide(componentID: change.item.layoutNode.componentID)
+      }
+      for placement in arrangement.placements {
+        placement.item.frame = Self.shownFrame(of: placement, animator: &animator, engine: engine)
+        placement.item.layoutAnimations = self
+      }
+    }
+  }
+
+  private static func shownFrame<Item: NativeAnimatedLayoutItem>(
+    of placement: NativeLayoutArrangement<Item>.Placement,
+    animator: inout NativeSwiftBoundsAnimator, engine: NativeLayoutEngine
+  ) -> CGRect {
+    let item = placement.item
+    let node = item.layoutNode
+    if let previous = item.laidOutFrame, previous.size != placement.frame.size {
+      // Its children are arranged in this size, which its shown frame may not change yet.
+      item.setNeedsLayout()
+    }
+    item.laidOutFrame = placement.frame
+    // The reference applies an offset when painting, so only the placement itself animates.
+    let offset = engine.placementOffset(of: node)
+    let laidOut = NativeSwiftComponentBounds(
+      placement.frame.offsetBy(dx: -offset.dx, dy: -offset.dy))
+    let shown = animator.layOut(
+      NativeSwiftLaidOutComponent(
+        componentID: node.componentID, bounds: laidOut, isHidden: item.isHidden,
+        animationSpecID: node.animationSpecID, animationSpec: node.animationSpec,
+        allowsAnimation: node.allowsBoundsAnimation),
+      placedBy: ObjectIdentifier(item))
+    // A settled frame is written as laid out, not rounded through the animator's floats.
+    return shown == laidOut
+      ? placement.frame : CGRect(shown).offsetBy(dx: offset.dx, dy: offset.dy)
+  }
+
+  private func updatingDemand(_ change: (inout NativeSwiftBoundsAnimator) -> Void) {
+    let neededNextFrame = animator.needsNextFrame
+    change(&animator)
+    if animator.needsNextFrame != neededNextFrame { onFrameDemandChange(animator.needsNextFrame) }
+  }
 }
 
-/// A host view that shows the frames of the animated pass rather than its container's layout.
+/// A host view that its container places through the document's bounds animations.
+@MainActor
 protocol NativeAnimatedLayoutItem: NativeLayoutItem {
-  /// Where the session's bounds animations show this component in its parent, as of the document
-  /// view's last animated pass; the parent's layout writes this instead of the laid-out frame.
-  var animatedFrame: CGRect? { get set }
-  /// Moves the view to `frame` now, whether or not its parent lays out again in this pass.
-  func show(at frame: CGRect)
+  var frame: CGRect { get set }
+  var bounds: CGRect { get }
+  var isHidden: Bool { get }
+  /// Where its container's layout last placed it, before the bounds animations: the reference lays
+  /// a component's children out in its target size, not the size it is animating through.
+  var laidOutFrame: CGRect? { get set }
+  /// The animations its container placed it through; nil until then, and for a host with none.
+  var layoutAnimations: NativeLayoutAnimations? { get set }
+  func setNeedsLayout()
 }
 
-extension NativeAnimatedFrameTree where Item: NativeAnimatedLayoutItem {
-  /// Puts every component under the root where this pass shows it. The root is the document
-  /// view's to place.
-  func show() {
-    for (item, frame) in zip(items, tree.frames).dropFirst()
-    where item.animatedFrame != frame.frame {
-      item.animatedFrame = frame.frame
-      item.show(at: frame.frame)
-    }
-  }
-}
+extension NativeAnimatedLayoutItem {
+  /// The bounds this container arranges its children in.
+  var arrangedBounds: CGRect { CGRect(origin: .zero, size: laidOutFrame?.size ?? bounds.size) }
 
-extension NativeLayoutEngine {
-  /// `frameTree(root:size:)` with `session`'s bounds animations applied for frame `frameNumber`,
-  /// whose snapshot was resolved at `timeSeconds`; see `NativeSwiftDocumentSession.animateLayout`.
-  /// Offsets are not animated: the reference applies them in paint.
-  func animatedFrameTree<Item: NativeLayoutItem>(
-    root: Item, size: CGSize, session: NativeSwiftDocumentSession, timeSeconds: TimeInterval,
-    frameNumber: UInt64
-  ) -> NativeAnimatedFrameTree<Item> {
-    let laidOut = frameTree(root: root, size: size)
-    // `frameTree` lists frames in pre-order over the same items, so the two line up one to one.
-    let items = Self.preorder(root)
-    let offsets = items.map { placementOffset(of: $0.layoutNode) }
-    let components = zip(items, zip(laidOut.frames, offsets)).map { item, placed in
-      let (frame, offset) = placed
-      return NativeSwiftLaidOutComponent(
-        componentID: frame.componentID,
-        bounds: NativeSwiftComponentBounds(frame.frame.offsetBy(dx: -offset.dx, dy: -offset.dy)),
-        isHidden: frame.isHidden, animationSpecID: item.layoutNode.animationSpecID,
-        animationSpec: item.layoutNode.animationSpec)
+  /// Writes `arrangement`'s placements onto its items: through the bounds animations when this
+  /// view has them, as laid out otherwise.
+  func place(_ arrangement: NativeLayoutArrangement<Self>, engine: NativeLayoutEngine) {
+    guard let layoutAnimations else {
+      for placement in arrangement.placements { placement.item.frame = placement.frame }
+      return
     }
-    let animated = session.animateLayout(
-      components, timeSeconds: timeSeconds, frameNumber: frameNumber)
-    let frames = laidOut.frames.indices.map { index in
-      let shown = animated.bounds[index]
-      // Unmoved frames are kept as laid out, rather than rounded through the animator's floats.
-      guard shown != components[index].bounds else { return laidOut.frames[index] }
-      let offset = offsets[index]
-      return laidOut.frames[index].moved(to: CGRect(shown).offsetBy(dx: offset.dx, dy: offset.dy))
-    }
-    return NativeAnimatedFrameTree(
-      tree: NativeLayoutFrameTree(frames: frames), items: items,
-      hasPendingChange: animated.hasPendingChange,
-      hasRunningAnimation: animated.hasRunningAnimation)
-  }
-
-  /// The animated pass over a core snapshot tree, measuring through `measurer`.
-  func animatedFrameTree(
-    root: NativeSwiftNodeSnapshot, size: CGSize, measurer: any NativeLayoutContentMeasuring,
-    session: NativeSwiftDocumentSession, timeSeconds: TimeInterval, frameNumber: UInt64
-  ) -> NativeAnimatedFrameTree<NativeLayoutSnapshotItem> {
-    animatedFrameTree(
-      root: NativeLayoutSnapshotItem(snapshot: root, measurer: measurer), size: size,
-      session: session, timeSeconds: timeSeconds, frameNumber: frameNumber)
-  }
-
-  /// `root` and every item under it, parents before children.
-  private static func preorder<Item: NativeLayoutItem>(_ root: Item) -> [Item] {
-    var items: [Item] = []
-    var pending = [root]
-    while let item = pending.popLast() {
-      items.append(item)
-      pending.append(contentsOf: item.layoutChildren.reversed())
-    }
-    return items
+    layoutAnimations.place(arrangement, engine: engine)
   }
 }
 
-extension NativeLayoutFrame {
-  /// This frame at `bounds`, its content frame resized with it: padding does not animate.
-  fileprivate func moved(to bounds: CGRect) -> NativeLayoutFrame {
-    NativeLayoutFrame(
-      componentID: componentID, depth: depth, frame: bounds,
-      contentFrame: CGRect(
-        origin: contentFrame.origin,
-        size: CGSize(
-          width: contentFrame.width + bounds.width - frame.width,
-          height: contentFrame.height + bounds.height - frame.height)),
-      isHidden: isHidden, scrollExtent: scrollExtent)
-  }
+extension NativeLayoutNode {
+  /// False when the component's last LayoutCompute does not animate its changes; the reference
+  /// reads the flag of the computation it applied last (`LayoutComputeOperation.java`).
+  var allowsBoundsAnimation: Bool { layoutComputes.last?.animateChanges ?? true }
 }
 
 extension NativeSwiftComponentBounds {
@@ -124,3 +173,16 @@ extension CGRect {
       height: CGFloat(bounds.height))
   }
 }
+
+#if canImport(AppKit) && !targetEnvironment(macCatalyst)
+  /// What a caller that owns the session drives on an AppKit document view.
+  @MainActor
+  protocol NativeMacDocumentFrames: NSView {
+    /// Resolves the frame at `timeSeconds` and lays it out.
+    func refresh(timeSeconds: TimeInterval, wallClock: NativeSwiftWallClock) throws
+    /// The laid-out component tree, as the conformance `tree` probe reads it.
+    func layoutTree() -> [[String: Any]]
+    /// Whether the size and position animations need a later frame.
+    var requestsLayoutAnimationFrames: Bool { get }
+  }
+#endif

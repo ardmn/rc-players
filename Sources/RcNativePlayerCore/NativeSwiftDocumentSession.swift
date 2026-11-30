@@ -105,8 +105,6 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   private var staticSnapshotCache: StaticSnapshotCache?
   /// The custom visibility animations playing, by component.
   private var visibilityTracker = NativeSwiftVisibilityTracker()
-  /// The size and position animations playing, by component.
-  private var boundsAnimator = NativeSwiftBoundsAnimator()
 
   private init(document: ParsedDocument) {
     self.document = document
@@ -256,7 +254,6 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     firstPaintSeconds = other.firstPaintSeconds
     staticSnapshotCache = other.staticSnapshotCache
     visibilityTracker = other.visibilityTracker
-    boundsAnimator = other.boundsAnimator
   }
 
   /// A session with this one's state, sharing nothing mutable.
@@ -326,13 +323,6 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     guard visibilityTracker.animationsEnabled != enabled else { return }
     visibilityTracker.animationsEnabled = enabled
     staticSnapshotCache = nil
-  }
-
-  /// Runs `body` on the size and position animations under the session's lock.
-  func withBoundsAnimator<Result>(_ body: (inout NativeSwiftBoundsAnimator) -> Result) -> Result {
-    stateLock.lock()
-    defer { stateLock.unlock() }
-    return body(&boundsAnimator)
   }
 
   /// The theme the host is showing: `NativeSwiftTheme.dark`, `.light` or `.unspecified`.

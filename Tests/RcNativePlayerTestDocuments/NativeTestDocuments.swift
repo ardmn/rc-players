@@ -57,6 +57,24 @@ public enum NativeTestDocuments {
     return wire.data
   }
 
+  /// A `size`×`size` document whose box (``boxID``) fills the root, whatever size the host lays
+  /// the root out in.
+  public static func fillingBox(size: Int = 100) -> Data {
+    typealias Op = NativeSwiftWireOpcode
+    let wire = NativeTestWire()
+    wire.header(width: size, height: size)
+    wire.u8(Op.layoutRoot).int(1)
+    wire.u8(Op.layoutBox).int(boxID).int(-1).int(1).int(1)
+    for opcode in [Op.modifierWidth, Op.modifierHeight] {
+      wire.u8(opcode).int(NativeSwiftDimensionType.fill).float(1)
+    }
+    wire.u8(Op.layoutContent).int(boxID + 100)
+    wire.u8(Op.containerEnd)
+    wire.u8(Op.containerEnd)
+    wire.u8(Op.containerEnd)
+    return wire.data
+  }
+
   /// The id of the text in ``label()``.
   public static let labelID = 20
 

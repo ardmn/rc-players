@@ -4,139 +4,289 @@ import Testing
 @testable import RcNativePlayerCore
 
 /// The bounds animator's contract with a host beyond what the AndroidX oracles cover: when it asks
-/// for another frame, and what it shows for clocks and specs the oracles never use.
+/// for another frame, and what it shows for clocks, specs and inputs the oracles never use. Each
+/// expectation names the AndroidX rule (androidx-main eea249910d72, remote-core) it comes from.
 @Suite struct NativeSwiftBoundsAnimatorTests {
-  private static let componentID = 10
   private static let narrow = NativeSwiftComponentBounds(x: 0, y: 0, width: 10, height: 5)
   private static let wide = NativeSwiftComponentBounds(x: 0, y: 0, width: 50, height: 5)
-  /// A time inside the default spec's 300 ms, so the animation is still running.
+  private static let wider = NativeSwiftComponentBounds(x: 0, y: 0, width: 100, height: 5)
+  private static let empty = NativeSwiftComponentBounds(x: 0, y: 0, width: 0, height: 5)
+  /// A time inside the default spec's 300 ms, so an animation started at 0 is still running.
   private static let midAnimationSeconds: TimeInterval = 0.1
-  /// A time past the default spec's 300 ms from a start at 0.
-  private static let pastTheEndSeconds: TimeInterval = 0.4
-  /// `narrow`, then `wide`: the lag frame, then the frame that starts the animation at time 0.
-  private static let animationStartFrames: [(number: UInt64, bounds: NativeSwiftComponentBounds)] =
-    [(1, narrow), (2, wide), (3, wide)]
+  /// The default spec's duration from a start at 0: the animation is done.
+  private static let endSeconds: TimeInterval = 0.3
+  /// Frames 100 ms apart, as the oracles' clock, over the default spec's 300 ms and one more.
+  private static let frameTimesSeconds: [TimeInterval] = [0, 0.1, 0.2, 0.3, 0.4]
 
   @Test func aLaidOutChangeAsksForTheFrameThatShowsIt() {
-    var animator = NativeSwiftBoundsAnimator()
-    _ = animator.advance([Self.laidOut(Self.narrow)], timeSeconds: 0, frameNumber: 1)
+    var host = AnimatingHost()
+    host.frame(at: 0, Self.narrow)
 
-    _ = animator.advance([Self.laidOut(Self.wide)], timeSeconds: 0, frameNumber: 2)
+    let shown = host.frame(at: 0, Self.wide)
 
-    #expect(animator.needsNextFrame)
+    #expect(shown == Self.narrow)
+    #expect(host.animator.needsNextFrame)
   }
 
   @Test func aSettledLayoutAsksForNoFrame() {
-    var animator = NativeSwiftBoundsAnimator()
-    _ = animator.advance([Self.laidOut(Self.narrow)], timeSeconds: 0, frameNumber: 1)
+    var host = AnimatingHost()
+    host.frame(at: 0, Self.narrow)
 
-    _ = animator.advance(
-      [Self.laidOut(Self.narrow)], timeSeconds: Self.midAnimationSeconds, frameNumber: 2)
+    host.frame(at: Self.midAnimationSeconds, Self.narrow)
 
-    #expect(!animator.needsNextFrame)
+    #expect(!host.animator.needsNextFrame)
   }
 
-  @Test func aClockThatIsNotANumberShowsTheOrigin() {
-    var animator = NativeSwiftBoundsAnimator()
-    _ = animator.advance([Self.laidOut(Self.narrow)], timeSeconds: 0, frameNumber: 1)
-    _ = animator.advance([Self.laidOut(Self.wide)], timeSeconds: 0, frameNumber: 2)
-    _ = animator.advance([Self.laidOut(Self.wide)], timeSeconds: 0, frameNumber: 3)
+  /// AndroidX `isDone` ends the animation and `paint` then shows `mTarget` exactly
+  /// (AnimateMeasure.java:529-545), so an overshooting curve neither stays past its target nor
+  /// starts a second animation back to it.
+  @Test func anOvershootingCurveEndsExactlyOnItsTarget() {
+    var host = AnimatingHost(spec: .motion(easing: .cubicOvershoot))
+    host.startAnimation(from: Self.narrow, to: Self.wide)
 
-    let shown = animator.advance([Self.laidOut(Self.wide)], timeSeconds: .nan, frameNumber: 4)
+    let atTheEnd = host.frame(at: Self.endSeconds, Self.wide)
+    let afterTheEnd = host.frame(at: Self.endSeconds + Self.midAnimationSeconds, Self.wide)
 
-    #expect(shown == [Self.narrow])
+    #expect(atTheEnd == Self.wide)
+    #expect(afterTheEnd == Self.wide)
+    #expect(!host.animator.needsNextFrame)
+  }
+
+  /// Mirrors the Kotlin player's `anAnticipatingCurveNeverMakesASizeNegative`.
+  @Test func anAnticipatingCurveNeverMakesASizeNegative() {
+    var host = AnimatingHost(spec: .motion(easing: .cubicAnticipate))
+    host.startAnimation(from: Self.empty, to: Self.wide)
+
+    let widths = Self.frameTimesSeconds.map { host.frame(at: $0, Self.wide).width }
+
+    #expect(widths.allSatisfy { $0 >= 0 }, "\(widths)")
+    #expect(widths.last == Self.wide.width)
+  }
+
+  /// Mirrors the Kotlin player's `anOvershootingCurveNeverMakesASizeNegative`.
+  @Test func anOvershootingCurveNeverMakesASizeNegative() {
+    var host = AnimatingHost(spec: .motion(easing: .cubicOvershoot))
+    host.startAnimation(from: Self.wide, to: Self.empty)
+
+    let widths = Self.frameTimesSeconds.map { host.frame(at: $0, Self.empty).width }
+
+    #expect(widths.allSatisfy { $0 >= 0 }, "\(widths)")
+    #expect(widths.last == Self.empty.width)
+  }
+
+  /// A clock that is not a number holds the last finite time, like a frozen clock (the Kotlin
+  /// player's `aHostClockThatIsNotANumberHoldsEveryChangeLikeAFrozenClock`), and the next finite
+  /// time moves on from there.
+  @Test func aClockThatIsNotANumberHoldsTheLastTimeUntilAFiniteOneReturns() {
+    var host = AnimatingHost()
+    host.startAnimation(from: Self.narrow, to: Self.wide)
+
+    let held = host.frame(at: .nan, Self.wide)
+    let landed = host.frame(at: Self.endSeconds, Self.wide)
+
+    #expect(held == Self.narrow)
+    #expect(landed == Self.wide)
+    #expect(!host.animator.needsNextFrame)
+  }
+
+  @Test func boundsThatAreNotFiniteShowAsLaidOutAndAskForNoFrame() {
+    let notFinite = NativeSwiftComponentBounds(x: 0, y: 0, width: .nan, height: .infinity)
+    var host = AnimatingHost()
+    host.frame(at: 0, Self.narrow)
+
+    let shown = host.frame(at: 0, notFinite)
+    let next = host.frame(at: Self.midAnimationSeconds, notFinite)
+
+    #expect(shown.height == notFinite.height)
+    #expect(next.height == notFinite.height)
+    #expect(!host.animator.needsNextFrame)
   }
 
   @Test func aZeroDurationSpecLandsWithoutAnimating() {
-    let instant = NativeSwiftAnimationSpec(
-      motionDuration: 0, motionEasingType: NativeSwiftAnimationSpec.default.motionEasingType,
-      visibilityDuration: 0,
-      visibilityEasingType: NativeSwiftAnimationSpec.default.visibilityEasingType,
-      enterAnimation: NativeSwiftLayoutAnimation.fadeIn,
-      exitAnimation: NativeSwiftLayoutAnimation.fadeOut)
-    var animator = NativeSwiftBoundsAnimator()
-    _ = animator.advance([Self.laidOut(Self.narrow, spec: instant)], timeSeconds: 0, frameNumber: 1)
-    _ = animator.advance([Self.laidOut(Self.wide, spec: instant)], timeSeconds: 0, frameNumber: 2)
+    var host = AnimatingHost(spec: .motion(durationMillis: 0))
+    host.frame(at: 0, Self.narrow)
+    host.frame(at: 0, Self.wide)
 
-    let shown = animator.advance(
-      [Self.laidOut(Self.wide, spec: instant)], timeSeconds: 0, frameNumber: 3)
+    let shown = host.frame(at: 0, Self.wide)
 
-    #expect(shown == [Self.wide])
-    #expect(!animator.needsNextFrame)
+    #expect(shown == Self.wide)
+    #expect(!host.animator.needsNextFrame)
   }
 
-  @Test func componentsSharingAnIDPassThroughAsLaidOut() {
-    var animator = NativeSwiftBoundsAnimator()
-    _ = animator.advance(
-      [Self.laidOut(Self.narrow), Self.laidOut(Self.narrow)], timeSeconds: 0, frameNumber: 1)
+  /// A LayoutCompute with `animateChanges == false` makes AndroidX skip the animation
+  /// (`m.getAllowsAnimation()`, Component.java:779); the change still waits out the frame lag.
+  @Test func aComputedLayoutThatDoesNotAnimateLandsAfterTheLag() {
+    var host = AnimatingHost(allowsAnimation: false)
+    host.frame(at: 0, Self.narrow)
 
-    let shown = animator.advance(
-      [Self.laidOut(Self.wide), Self.laidOut(Self.wide)], timeSeconds: Self.midAnimationSeconds,
-      frameNumber: 2)
+    let lagFrame = host.frame(at: 0, Self.wide)
+    let nextFrame = host.frame(at: Self.midAnimationSeconds, Self.wide)
+
+    #expect(lagFrame == Self.narrow)
+    #expect(nextFrame == Self.wide)
+    #expect(!host.animator.needsNextFrame)
+  }
+
+  @Test func componentsSharingAnIDShowAsLaidOut() {
+    var animator = NativeSwiftBoundsAnimator()
+    let first = LayoutOwner()
+    let second = LayoutOwner()
+    animator.beginFrame(at: 0)
+    _ = animator.layOut(Self.component(Self.narrow), placedBy: ObjectIdentifier(first))
+    _ = animator.layOut(Self.component(Self.narrow), placedBy: ObjectIdentifier(second))
+    animator.beginFrame(at: Self.midAnimationSeconds)
+
+    let shown = [first, second].map { owner in
+      animator.layOut(Self.component(Self.wide), placedBy: ObjectIdentifier(owner))
+    }
 
     #expect(shown == [Self.wide, Self.wide])
+    #expect(!animator.needsNextFrame)
   }
 
   @Test func layingTheLagFrameOutAgainDoesNotStartTheAnimationEarly() {
-    var animator = NativeSwiftBoundsAnimator()
-    _ = animator.advance([Self.laidOut(Self.narrow)], timeSeconds: 0, frameNumber: 1)
-    _ = animator.advance([Self.laidOut(Self.wide)], timeSeconds: 0, frameNumber: 2)
+    var host = AnimatingHost()
+    host.frame(at: 0, Self.narrow)
+    host.frame(at: 0, Self.wide)
 
-    _ = animator.advance([Self.laidOut(Self.wide)], timeSeconds: 0, frameNumber: 2)
+    host.layOutAgain(Self.wide)
+    let startFrame = host.frame(at: Self.midAnimationSeconds, Self.wide)
 
-    #expect(animator.hasPendingChange)
-    #expect(!animator.hasRunningAnimation)
-    // The animation starts on the next frame, so that frame shows its origin.
-    let shown = animator.advance(
-      [Self.laidOut(Self.wide)], timeSeconds: Self.midAnimationSeconds, frameNumber: 3)
-    #expect(shown == [Self.narrow])
-    #expect(animator.hasRunningAnimation)
-    #expect(!animator.hasPendingChange)
+    #expect(startFrame == Self.narrow, "the animation starts on this frame, at its origin")
+    #expect(host.animator.needsNextFrame)
   }
 
   @Test func aFrameLaidOutAgainTakesItsNewLayoutInsteadOfAddingToTheOld() {
-    var animator = NativeSwiftBoundsAnimator()
-    _ = animator.advance([Self.laidOut(Self.narrow)], timeSeconds: 0, frameNumber: 1)
-    _ = animator.advance([Self.laidOut(Self.wide)], timeSeconds: 0, frameNumber: 2)
+    var host = AnimatingHost()
+    host.frame(at: 0, Self.narrow)
+    host.frame(at: 0, Self.wide)
 
-    let shown = animator.advance([Self.laidOut(Self.narrow)], timeSeconds: 0, frameNumber: 2)
+    let shown = host.layOutAgain(Self.narrow)
 
-    #expect(shown == [Self.narrow])
-    #expect(!animator.needsNextFrame)
+    #expect(shown == Self.narrow)
+    #expect(!host.animator.needsNextFrame)
   }
 
+  /// With animations off AndroidX neither starts nor retargets (`isAnimationEnabled`,
+  /// Component.java:777), but a running `AnimateMeasure` keeps applying to its old target.
   @Test func withAnimationsOffARunningAnimationKeepsItsTargetAndTheChangeLandsAfterIt() {
-    let wider = NativeSwiftComponentBounds(x: 0, y: 0, width: 100, height: 5)
-    var animator = NativeSwiftBoundsAnimator()
-    var unchanged = NativeSwiftBoundsAnimator()
-    for frame in Self.animationStartFrames {
-      _ = animator.advance([Self.laidOut(frame.bounds)], timeSeconds: 0, frameNumber: frame.number)
-      _ = unchanged.advance([Self.laidOut(frame.bounds)], timeSeconds: 0, frameNumber: frame.number)
-    }
-    let midFrame = UInt64(Self.animationStartFrames.count + 1)
-    animator.animationsEnabled = false
+    var host = AnimatingHost()
+    var unchanged = AnimatingHost()
+    host.startAnimation(from: Self.narrow, to: Self.wide)
+    unchanged.startAnimation(from: Self.narrow, to: Self.wide)
+    host.animator.animationsEnabled = false
 
-    let midAnimation = animator.advance(
-      [Self.laidOut(wider)], timeSeconds: Self.midAnimationSeconds, frameNumber: midFrame)
-    let atTheEnd = animator.advance(
-      [Self.laidOut(wider)], timeSeconds: Self.pastTheEndSeconds, frameNumber: midFrame + 1)
-    let afterTheEnd = animator.advance(
-      [Self.laidOut(wider)], timeSeconds: Self.pastTheEndSeconds, frameNumber: midFrame + 2)
+    let midAnimation = host.frame(at: Self.midAnimationSeconds, Self.wider)
+    let atTheEnd = host.frame(at: Self.endSeconds, Self.wider)
+    let afterTheEnd = host.frame(at: Self.endSeconds, Self.wider)
 
-    let notRetargeted = unchanged.advance(
-      [Self.laidOut(Self.wide)], timeSeconds: Self.midAnimationSeconds, frameNumber: midFrame)
-    #expect(midAnimation == notRetargeted)
-    #expect(atTheEnd == [Self.wide])
-    #expect(afterTheEnd == [wider])
-    #expect(!animator.needsNextFrame)
+    #expect(midAnimation == unchanged.frame(at: Self.midAnimationSeconds, Self.wide))
+    #expect(atTheEnd == Self.wide)
+    #expect(afterTheEnd == Self.wider)
+    #expect(!host.animator.needsNextFrame)
   }
 
-  /// `componentID` laid out at `bounds`, visible, with `spec` (the default when nil).
-  private static func laidOut(
-    _ bounds: NativeSwiftComponentBounds, spec: NativeSwiftAnimationSpec? = nil
-  ) -> NativeSwiftLaidOutComponent {
+  @Test func aHostLayoutChangeLandsAtOnceEvenMidAnimation() {
+    var host = AnimatingHost()
+    host.startAnimation(from: Self.narrow, to: Self.wide)
+
+    host.animator.beginFrame(at: Self.midAnimationSeconds)
+    host.animator.landUntilNextFrame()
+    let resized = host.layOutAgain(Self.wider)
+
+    #expect(resized == Self.wider)
+    #expect(!host.animator.needsNextFrame)
+  }
+
+  /// This player shows a visibility change on the frame it happens, so a shown component's bounds
+  /// land with it rather than a frame later.
+  @Test func aHiddenComponentShownAgainLandsAtItsNewBoundsAtOnce() {
+    var host = AnimatingHost()
+    host.frame(at: 0, Self.narrow)
+    host.animator.beginFrame(at: 0)
+    host.animator.hide(componentID: AnimatingHost.componentID)
+
+    let shown = host.frame(at: Self.midAnimationSeconds, Self.wide)
+
+    #expect(shown == Self.wide)
+    #expect(!host.animator.needsNextFrame)
+  }
+
+  @Test func aComponentNoLongerLaidOutStopsAskingForFrames() {
+    var host = AnimatingHost()
+    host.startAnimation(from: Self.narrow, to: Self.wide)
+
+    host.animator.beginFrame(at: Self.midAnimationSeconds)
+    host.animator.beginFrame(at: Self.midAnimationSeconds)
+
+    #expect(!host.animator.needsNextFrame)
+  }
+
+  private static func component(_ bounds: NativeSwiftComponentBounds) -> NativeSwiftLaidOutComponent
+  {
     NativeSwiftLaidOutComponent(
-      componentID: componentID, bounds: bounds, isHidden: false, animationSpecID: nil,
-      animationSpec: spec)
+      componentID: AnimatingHost.componentID, bounds: bounds, isHidden: false,
+      animationSpecID: nil, animationSpec: nil)
+  }
+}
+
+/// The layout item that places a component, as a host's view is.
+private final class LayoutOwner {}
+
+/// A host that lays one component out per frame through an animator.
+private struct AnimatingHost {
+  static let componentID = 10
+  var animator = NativeSwiftBoundsAnimator()
+  let spec: NativeSwiftAnimationSpec?
+  let allowsAnimation: Bool
+  private let owner = LayoutOwner()
+
+  init(spec: NativeSwiftAnimationSpec? = nil, allowsAnimation: Bool = true) {
+    self.spec = spec
+    self.allowsAnimation = allowsAnimation
+  }
+
+  /// Starts a frame at `timeSeconds` and lays the component out at `bounds`; returns what it shows.
+  @discardableResult
+  mutating func frame(
+    at timeSeconds: TimeInterval, _ bounds: NativeSwiftComponentBounds
+  ) -> NativeSwiftComponentBounds {
+    animator.beginFrame(at: timeSeconds)
+    return layOutAgain(bounds)
+  }
+
+  /// Lays the component out at `bounds` in the current frame.
+  @discardableResult
+  mutating func layOutAgain(_ bounds: NativeSwiftComponentBounds) -> NativeSwiftComponentBounds {
+    animator.layOut(
+      NativeSwiftLaidOutComponent(
+        componentID: Self.componentID, bounds: bounds, isHidden: false, animationSpecID: nil,
+        animationSpec: spec, allowsAnimation: allowsAnimation),
+      placedBy: ObjectIdentifier(owner))
+  }
+
+  /// Shows `origin`, then lays out `target` (the lag frame), so the next frame at time 0 starts
+  /// the animation from `origin`.
+  mutating func startAnimation(
+    from origin: NativeSwiftComponentBounds, to target: NativeSwiftComponentBounds
+  ) {
+    frame(at: 0, origin)
+    frame(at: 0, target)
+    frame(at: 0, target)
+  }
+}
+
+extension NativeSwiftAnimationSpec {
+  /// The default spec with another motion duration or curve.
+  fileprivate static func motion(
+    durationMillis: Float = NativeSwiftAnimationSpec.default.motionDuration,
+    easing: NativeSwiftFloatEasingType? = nil
+  ) -> NativeSwiftAnimationSpec {
+    NativeSwiftAnimationSpec(
+      motionDuration: durationMillis,
+      motionEasingType: easing.map { Int($0.rawValue) } ?? Self.default.motionEasingType,
+      visibilityDuration: Self.default.visibilityDuration,
+      visibilityEasingType: Self.default.visibilityEasingType,
+      enterAnimation: Self.default.enterAnimation, exitAnimation: Self.default.exitAnimation)
   }
 }
