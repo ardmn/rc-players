@@ -3,6 +3,7 @@ package ee.schimke.composeai.rcplayer.runtime
 import ee.schimke.composeai.rcplayer.protocol.RcColorTheme
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
 import ee.schimke.composeai.rcplayer.protocol.RcDocumentCodec
+import ee.schimke.composeai.rcplayer.protocol.RcHostNames
 import ee.schimke.composeai.rcplayer.protocol.RcNamedVariable
 
 /**
@@ -83,8 +84,7 @@ public data class RcDocumentCapabilities(
    * reach — and report its type instead of the reachable one when a document declares both. An
    * explicitly namespaced name is matched exactly.
    */
-  public fun namedValueType(name: String): Int? =
-    namedValues[RcNamedVariable.qualifiedHostName(name)]
+  public fun namedValueType(name: String): Int? = namedValues[RcHostNames.qualified(name)]
 
   /**
    * Whether the document **declares** [name] — not whether a seed for it currently drives anything.

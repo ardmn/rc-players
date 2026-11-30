@@ -554,33 +554,6 @@ public data class RcNamedVariable(val id: Int, val type: Int, val name: String) 
     public const val INT_TYPE: Int = 4
     public const val LONG_TYPE: Int = 5
     public const val FLOAT_ARRAY_TYPE: Int = 6
-
-    /** The namespace of the variables a document's author declares (`USER:count`). */
-    public const val USER_NAMESPACE: String = "USER"
-
-    /** Separates a variable's namespace from its name. */
-    public const val NAMESPACE_SEPARATOR: Char = ':'
-
-    /** Whether [name] says its namespace. */
-    public fun isNamespaced(name: String): Boolean = NAMESPACE_SEPARATOR in name
-
-    /** [name] in [USER_NAMESPACE]. */
-    public fun userName(name: String): String = "$USER_NAMESPACE$NAMESPACE_SEPARATOR$name"
-
-    /** [name] as written when it says its namespace, otherwise in [USER_NAMESPACE]. */
-    public fun qualifiedHostName(name: String): String =
-      if (isNamespaced(name)) name else userName(name)
-
-    /**
-     * The declared name a host's [name] addresses: a name with a namespace as written, otherwise
-     * `USER:name` when [declaredNames] has it, then [name]. The result may still be undeclared.
-     */
-    public fun resolveHostName(name: String, declaredNames: Set<String>): String {
-      if (isNamespaced(name)) return name
-
-      val userName = userName(name)
-      return if (userName in declaredNames) userName else name
-    }
   }
 }
 

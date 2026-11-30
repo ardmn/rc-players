@@ -26,6 +26,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcHostAction
 import ee.schimke.composeai.rcplayer.protocol.RcHostMetadataAction
 import ee.schimke.composeai.rcplayer.protocol.RcHostNamedAction
 import ee.schimke.composeai.rcplayer.protocol.RcHostNamedActionValue
+import ee.schimke.composeai.rcplayer.protocol.RcHostNames
 import ee.schimke.composeai.rcplayer.protocol.RcIdList
 import ee.schimke.composeai.rcplayer.protocol.RcIdLookup
 import ee.schimke.composeai.rcplayer.protocol.RcIdMap
@@ -1725,9 +1726,8 @@ private constructor(
 
   public fun namedVariable(name: String): RcNamedVariable? = variableNames[resolveName(name)]
 
-  /** [RcNamedVariable.resolveHostName] over this document's declarations. */
-  private fun resolveName(name: String): String =
-    RcNamedVariable.resolveHostName(name, variableNames.keys)
+  /** [RcHostNames.resolve] over this document's declarations. */
+  private fun resolveName(name: String): String = RcHostNames.resolve(name, variableNames.keys)
 
   public fun executeClick(block: RcClickActionBlock) {
     executeActions(

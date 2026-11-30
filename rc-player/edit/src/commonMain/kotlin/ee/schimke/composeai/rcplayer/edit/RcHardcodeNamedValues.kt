@@ -9,6 +9,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcFloatConstant
 import ee.schimke.composeai.rcplayer.protocol.RcFloatList
 import ee.schimke.composeai.rcplayer.protocol.RcFloatWord
 import ee.schimke.composeai.rcplayer.protocol.RcFontData
+import ee.schimke.composeai.rcplayer.protocol.RcHostNames
 import ee.schimke.composeai.rcplayer.protocol.RcIdList
 import ee.schimke.composeai.rcplayer.protocol.RcIdMap
 import ee.schimke.composeai.rcplayer.protocol.RcIntegerConstant
@@ -193,7 +194,7 @@ public fun RcDocument.hardcodeUnboundNamedValues(bound: Set<String> = emptySet()
  */
 private fun RcDocument.declaredName(key: String): String? {
   val names = namedVariables.mapTo(mutableSetOf()) { it.name }
-  return RcNamedVariable.resolveHostName(key, names).takeIf { it in names }
+  return RcHostNames.resolve(key, names).takeIf { it in names }
 }
 
 /**

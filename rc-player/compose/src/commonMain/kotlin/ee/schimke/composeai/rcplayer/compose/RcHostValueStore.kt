@@ -1,6 +1,6 @@
 package ee.schimke.composeai.rcplayer.compose
 
-import ee.schimke.composeai.rcplayer.protocol.RcNamedVariable
+import ee.schimke.composeai.rcplayer.protocol.RcHostNames
 import ee.schimke.composeai.rcplayer.runtime.RcNamedValue
 import ee.schimke.composeai.rcplayer.runtime.fitsWireType
 
@@ -49,7 +49,7 @@ internal class RcHostValueStore(val valuesByDeclaredName: MutableMap<String, RcN
 
 /** The declared name a host [name] addresses in these declared types; null when undeclared. */
 internal fun Map<String, Int>.declaredHostName(name: String): String? =
-  RcNamedVariable.resolveHostName(name, keys).takeIf { it in this }
+  RcHostNames.resolve(name, keys).takeIf { it in this }
 
 /** The declared name a host write of [value] to [name] is stored under; null when it is refused. */
 internal fun Map<String, Int>.acceptedHostName(name: String, value: RcNamedValue): String? =

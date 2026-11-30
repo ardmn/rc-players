@@ -1,5 +1,6 @@
 package ee.schimke.composeai.rcplayer.compose
 
+import ee.schimke.composeai.rcplayer.protocol.RcHostNames
 import ee.schimke.composeai.rcplayer.protocol.RcNamedVariable
 import ee.schimke.composeai.rcplayer.runtime.RcNamedValue
 import kotlin.test.Test
@@ -25,7 +26,7 @@ class RcHostValueStoreTest {
 
   @Test
   fun aNamespacedNameIsNotTriedBare() {
-    assertNull(DECLARED_TYPES.declaredHostName(RcNamedVariable.userName(TITLE)))
+    assertNull(DECLARED_TYPES.declaredHostName(RcHostNames.userName(TITLE)))
   }
 
   @Test
@@ -72,7 +73,7 @@ class RcHostValueStoreTest {
 
   private companion object {
     const val COUNT = "count"
-    val USER_COUNT = RcNamedVariable.userName(COUNT)
+    val USER_COUNT = RcHostNames.userName(COUNT)
     const val TITLE = "title"
     const val SYSTEM_SCALE = "SYSTEM:scale"
     const val UNDECLARED = "missing"

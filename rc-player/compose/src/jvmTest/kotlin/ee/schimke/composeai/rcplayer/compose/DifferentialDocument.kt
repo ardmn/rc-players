@@ -19,6 +19,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcFloatConstant
 import ee.schimke.composeai.rcplayer.protocol.RcFloatExpression
 import ee.schimke.composeai.rcplayer.protocol.RcFloatWord
 import ee.schimke.composeai.rcplayer.protocol.RcHeader
+import ee.schimke.composeai.rcplayer.protocol.RcHostNames
 import ee.schimke.composeai.rcplayer.protocol.RcIntegerConstant
 import ee.schimke.composeai.rcplayer.protocol.RcIntegerExpression
 import ee.schimke.composeai.rcplayer.protocol.RcLayoutContent
@@ -62,8 +63,8 @@ internal class DifferentialVariable(
 
 /**
  * The names the document declares and a host writes. `count` is declared both bare and under
- * [RcNamedVariable.USER_NAMESPACE], so a host's `count` reaches `USER:count` and only a click the
- * bare one.
+ * [RcHostNames.USER_NAMESPACE], so a host's `count` reaches `USER:count` and only a click the bare
+ * one.
  */
 internal object DifferentialNames {
   const val COUNT = "count"
@@ -76,10 +77,10 @@ internal object DifferentialNames {
   const val ACCENT = "accent"
   const val TINT = "tint"
 
-  /** A name no variable answers to, bare or under [RcNamedVariable.USER_NAMESPACE]. */
+  /** A name no variable answers to, bare or under [RcHostNames.USER_NAMESPACE]. */
   const val MISSING = "missing"
 
-  fun user(name: String): String = RcNamedVariable.userName(name)
+  fun user(name: String): String = RcHostNames.userName(name)
 }
 
 /**
