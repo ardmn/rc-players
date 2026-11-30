@@ -710,6 +710,7 @@
       self.document = document
       self.resources = resources
       appliedMeasurements = [:]
+      appliedMeasurementsAreShown = true
       if sessionChanged { scrollLayoutHandOver.forget() }
       publishAccessibilityElements()
       setNeedsLayout()
