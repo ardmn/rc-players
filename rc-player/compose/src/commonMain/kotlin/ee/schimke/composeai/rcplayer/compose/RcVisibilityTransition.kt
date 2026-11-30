@@ -40,6 +40,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcAnimationSequence
 import ee.schimke.composeai.rcplayer.protocol.RcAnimationSpec
 import ee.schimke.composeai.rcplayer.protocol.RcLayoutAnimation
 import ee.schimke.composeai.rcplayer.runtime.RcAnimationTimeline
+import ee.schimke.composeai.rcplayer.runtime.releaseDrawing
 import kotlin.math.roundToInt
 
 /**
@@ -243,10 +244,11 @@ internal fun AnimatedVisibilityScope.rcVisibilityDraw(
   val exitCustom = spec.exitAnimation.androidXValue == RcLayoutAnimation.Custom.wireValue
   if (enterDelay <= 0 && exitDelay <= 0 && !enterCustom && !exitCustom) return Modifier
   val functions = LocalRcVisibilityFunctions.current
-  // A custom function paints, so its loops spend the budget as a drawing of their own.
+  // A custom function paints at its component, so its loops spend the budget as a drawing there.
   val loopBudgetDrawing =
-    if (functions != null && (enterCustom || exitCustom)) rememberLoopBudgetDrawing(functions.state)
-    else null
+    if (functions != null && (enterCustom || exitCustom)) {
+      rememberLoopBudgetDrawing(state = functions.state, paintedAt = spec)
+    } else null
   val transition = transition
   // 1 while shown, 0 once gone, flipping when the side's delay is over: an entering component's
   // animation has begun once it reads 1, an exiting one's once it reads 0.
@@ -274,33 +276,31 @@ internal fun AnimatedVisibilityScope.rcVisibilityDraw(
   return Modifier.drawWithContent {
     val entering = transition.targetState == EnterExitState.Visible
     val animating = transition.currentState != transition.targetState
-    if (!animating) {
-      drawContent()
-      return@drawWithContent
-    }
-    if (entering && enterDelay > 0 && started.value < 1f) return@drawWithContent
+    val waitingToEnter = animating && entering && enterDelay > 0 && started.value < 1f
     val functionId =
       when {
+        !animating || waitingToEnter -> null
         entering && enterCustom -> spec.enterFunctionId
         !entering && exitCustom && (exitDelay <= 0 || started.value <= 0f) -> spec.exitFunctionId
         else -> null
       }
-    if (functionId != null && shown != null && functions != null) {
-      val progress = if (entering) shown.value else 1f - shown.value
-      if (
+    val functionDrew =
+      functionId != null &&
+        shown != null &&
+        functions != null &&
         functions.draw(
           scope = this,
           functionId = functionId,
-          progress = progress.coerceIn(0f, 1f),
+          progress = (if (entering) shown.value else 1f - shown.value).coerceIn(0f, 1f),
           position = position(),
           componentId = componentId,
           loopBudgetDrawing = loopBudgetDrawing,
         )
-      ) {
-        return@drawWithContent
-      }
+    // Its animation over or replaced, the function draws no more passes to give its budget back.
+    if (!functionDrew && loopBudgetDrawing != null) {
+      functions?.state?.releaseDrawing(drawingKey = loopBudgetDrawing.drawingKey)
     }
-    drawContent()
+    if (!functionDrew && !waitingToEnter) drawContent()
   }
 }
 

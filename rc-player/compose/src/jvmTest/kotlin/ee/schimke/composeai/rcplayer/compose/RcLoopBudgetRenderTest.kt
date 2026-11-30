@@ -32,6 +32,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcVisibilityModifier
 import ee.schimke.composeai.rcplayer.protocol.RcWidthModifier
 import ee.schimke.composeai.rcplayer.runtime.RcNamedValue
 import ee.schimke.composeai.rcplayer.runtime.RcPlayerState
+import ee.schimke.composeai.rcplayer.runtime.inDrawingPass
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import org.jetbrains.skia.Bitmap
@@ -239,7 +240,7 @@ class RcLoopBudgetRenderTest {
         density = Density(density = 1f),
       ) {
         RcUnpaintedWhenInvisible(invisible = invisible) {
-          drawing = rememberLoopBudgetDrawing(state = state)
+          drawing = rememberLoopBudgetDrawing(state = state, paintedAt = null)
         }
       }
     fun passesOf(loopBudgetDrawing: RcLoopBudgetDrawing?): Int {
@@ -256,12 +257,46 @@ class RcLoopBudgetRenderTest {
         passesOf(drawing)
         Snapshot.withMutableSnapshot { invisible = true }
         scene.render()
-        passesOf(RcLoopBudgetDrawing(drawingKey = RcLoopBudgetDrawingKey(), painted = true))
+        passesOf(
+          RcLoopBudgetDrawing(
+            drawingKey = RcLoopBudgetDrawingKey(),
+            paintedAt = null,
+            painted = true,
+          ),
+        )
       } finally {
         scene.close()
       }
 
     assertEquals(expected = ANDROIDX_MAX_OP_COUNT, actual = otherPasses)
+  }
+
+  /** A drawing the host keyed itself is repainted through the host's callback, not the player's. */
+  @Test
+  fun aLoopBudgetRepaintOfADrawingTheHostKeyedReachesTheHostsCallback() {
+    val document = twoCanvasDocument(firstChild = endlessLoop(), hostValue = VISIBLE)
+    val (endless, laterLoop) = document.operations.filterIsInstance<RcLoopOperation>()
+    val state = RcPlayerState(document)
+    val hostRepaints = mutableListOf<Any>()
+    state.onLoopBudgetRepaint = { hostRepaints += it }
+    state.redrawLoopBudgetDrawingsAlone(repaintAll = {})
+    val playerDrawing =
+      RcLoopBudgetDrawing(
+        drawingKey = RcLoopBudgetDrawingKey(),
+        paintedAt = endless,
+        painted = true,
+      )
+    val hostDrawingKey = Any()
+    state.inLoopBudgetPass(drawing = playerDrawing) {
+      state.forEachLoopValue(operation = endless, bodyOperations = 0) {}
+    }
+    state.inDrawingPass(drawingKey = hostDrawingKey, paintedAt = laterLoop, painted = true) {
+      state.forEachLoopValue(operation = endless, bodyOperations = 0) {}
+    }
+
+    state.inLoopBudgetPass(drawing = playerDrawing) {}
+
+    assertEquals(expected = listOf(hostDrawingKey), actual = hostRepaints)
   }
 
   /**

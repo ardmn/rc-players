@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import ee.schimke.composeai.rcplayer.protocol.RcOperation
 import ee.schimke.composeai.rcplayer.runtime.RcPlayerState
 import ee.schimke.composeai.rcplayer.runtime.inDrawingPass
 import ee.schimke.composeai.rcplayer.runtime.releaseDrawing
@@ -41,29 +42,46 @@ internal class RcLoopBudgetDrawingKey {
   val redraws = mutableIntStateOf(0)
 }
 
-/** A top-level drawing's key, and whether it is painted (not INVISIBLE). */
-internal class RcLoopBudgetDrawing(val drawingKey: RcLoopBudgetDrawingKey, val painted: Boolean)
+/**
+ * A top-level drawing's key, the document operation it paints at (which orders it among the
+ * drawings), and whether it is painted (not INVISIBLE).
+ */
+internal class RcLoopBudgetDrawing(
+  val drawingKey: RcLoopBudgetDrawingKey,
+  val paintedAt: RcOperation?,
+  val painted: Boolean,
+)
 
 /**
- * This composition's drawing. Its budget is released when it leaves the composition or turns
- * unpainted: an INVISIBLE parent may never draw it again to release it.
+ * This composition's drawing, painted at [paintedAt]. Its budget is released when it leaves the
+ * composition or turns unpainted: an INVISIBLE parent may never draw it again to release it.
  */
 @Composable
-internal fun rememberLoopBudgetDrawing(state: RcPlayerState): RcLoopBudgetDrawing {
-  val drawingKey =
-    remember(state) {
-      state.onLoopBudgetRepaint = ::redrawLoopBudgetDrawing
-      RcLoopBudgetDrawingKey()
-    }
+internal fun rememberLoopBudgetDrawing(
+  state: RcPlayerState,
+  paintedAt: RcOperation?,
+): RcLoopBudgetDrawing {
+  val drawingKey = remember(state) { RcLoopBudgetDrawingKey() }
   val painted = LocalRcPainted.current
   DisposableEffect(state, drawingKey, painted) {
     onDispose { state.releaseDrawing(drawingKey = drawingKey) }
   }
-  return RcLoopBudgetDrawing(drawingKey = drawingKey, painted = painted)
+  return RcLoopBudgetDrawing(drawingKey = drawingKey, paintedAt = paintedAt, painted = painted)
 }
 
-private fun redrawLoopBudgetDrawing(drawingKey: Any) {
-  if (drawingKey is RcLoopBudgetDrawingKey) drawingKey.redraws.intValue += 1
+/**
+ * Has a loop budget repaint redraw this player's drawings alone. A drawing the host keyed goes to
+ * the callback the host set, or without one to [repaintAll].
+ */
+internal fun RcPlayerState.redrawLoopBudgetDrawingsAlone(repaintAll: () -> Unit) {
+  val hostRepaint = onLoopBudgetRepaint
+  onLoopBudgetRepaint = { drawingKey ->
+    when {
+      drawingKey is RcLoopBudgetDrawingKey -> drawingKey.redraws.intValue += 1
+      hostRepaint != null -> hostRepaint(drawingKey)
+      else -> repaintAll()
+    }
+  }
 }
 
 /**
@@ -78,5 +96,11 @@ internal inline fun <T> RcPlayerState.inLoopBudgetPass(
     block()
   } else {
     drawing.drawingKey.redraws.intValue // Read in the draw scope: a repaint redraws this drawing.
-    inDrawingPass(drawingKey = drawing.drawingKey, painted = drawing.painted) { block() }
+    inDrawingPass(
+      drawingKey = drawing.drawingKey,
+      paintedAt = drawing.paintedAt,
+      painted = drawing.painted,
+    ) {
+      block()
+    }
   }

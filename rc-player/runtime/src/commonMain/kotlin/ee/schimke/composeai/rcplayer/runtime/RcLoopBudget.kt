@@ -1,6 +1,5 @@
 package ee.schimke.composeai.rcplayer.runtime
 
-import ee.schimke.composeai.rcplayer.protocol.RcLoopOperation
 import ee.schimke.composeai.rcplayer.protocol.RcOperation
 import kotlin.math.max
 import kotlin.math.min
@@ -12,26 +11,22 @@ import kotlin.math.min
  */
 private const val MAX_OP_COUNT = 20_000
 
-/** The paint rank of a loop the document does not hold: after every document loop. */
+/** The paint rank of a drawing painted at no operation the document holds: after every other. */
 private const val UNRANKED = Int.MAX_VALUE
 
 /**
  * The loop budget: a drawing pass counts its loops from zero after what drawings painted before it
- * hold, as AndroidX counts a paint (RemoteContext.java:1144, CoreDocument.java:2357). Draw thread
- * only. Cost: O(1) a loop pass; O(k) a pass entry with loops, for k drawings with loops.
+ * hold, as AndroidX counts a paint (RemoteContext.java:1144, CoreDocument.java:2357), on the thread
+ * that composes and draws. Cost: O(1) a loop pass; O(k) a pass entry with loops, for k drawings
+ * with loops, so O(k^2) a frame; O(N) once a drawing, for N document operations, to find where it
+ * paints.
  */
 internal class RcLoopBudget(
   private val documentOperations: List<RcOperation>,
   private val requestRepaint: (drawingKeys: List<Any>) -> Unit,
 ) {
   /** A top-level drawing's passes: what they ran, and whether one is in progress. */
-  private class DrawingPasses(val drawingKey: Any) {
-    /** Where it paints: the document position of its pass's first loop ([loopPaintRanks]). */
-    var paintRank = UNRANKED
-
-    /** Whether its pass in progress has run a loop, which gave it its [paintRank]. */
-    var rankedThisPass = false
-
+  private class DrawingPasses(val drawingKey: Any, val paintRank: Int) {
     /** What its last complete pass ran. */
     var lastPassOperations = 0
 
@@ -63,20 +58,14 @@ internal class RcLoopBudget(
     /** The drawing it draws; null for an unpainted one, whose loops run no pass. */
     var drawingKey: Any? = null
 
+    /** The document operation the drawing paints at, which orders it among the drawings. */
+    var paintedAt: RcOperation? = null
+
     /** The drawing's passes, from the entry's first loop on. */
     var drawingPasses: DrawingPasses? = null
 
     /** What the drawings painted before it hold; [NOT_COUNTED] until its first loop pass. */
     var heldByEarlierDrawings = NOT_COUNTED
-  }
-
-  /** Each document loop's position among them, the first of equal loops kept; built once. O(N). */
-  private val loopPaintRanks by lazy {
-    HashMap<RcLoopOperation, Int>().apply {
-      documentOperations.filterIsInstance<RcLoopOperation>().forEachIndexed { position, loop ->
-        getOrPut(loop) { position }
-      }
-    }
   }
 
   /** Each live drawing that ran a loop, by the key its host gave it. */
@@ -112,17 +101,20 @@ internal class RcLoopBudget(
   private val passesStartedInNest = ArrayList<DrawingPasses>()
 
   /**
-   * Runs [block] as a pass of the drawing keyed [drawingKey]. Painted, its loops count; unpainted
-   * (INVISIBLE), the drawing is released and its loops run no pass. Drawn again inside the same
-   * nest (`DrawContent` in a loop), it adds to one pass.
+   * Runs [block] as a pass of the drawing keyed [drawingKey], painted at [paintedAt]. Painted, its
+   * loops count; unpainted (INVISIBLE), the drawing is released and its loops run no pass. Drawn
+   * again inside the same nest (`DrawContent` in a loop), it adds to one pass.
    */
-  fun <T> inPass(drawingKey: Any, painted: Boolean, block: () -> T): T {
+  fun <T> inPass(drawingKey: Any, paintedAt: RcOperation?, painted: Boolean, block: () -> T): T {
     if (!painted) release(drawingKey)
     return inNest {
       val passEntry = passEntries.getOrNull(passDepth) ?: PassEntry().also(passEntries::add)
       passEntry.drawingKey = drawingKey.takeIf { painted }
+      passEntry.paintedAt = paintedAt
       // A drawing that ran loops before starts a pass even if it runs none now: it then holds none.
-      passEntry.drawingPasses = if (painted) drawings[drawingKey]?.also(::startPass) else null
+      val knownDrawingPasses = drawings[drawingKey].takeIf { painted }
+      if (knownDrawingPasses != null) startPass(knownDrawingPasses)
+      passEntry.drawingPasses = knownDrawingPasses
       passEntry.heldByEarlierDrawings = NOT_COUNTED
       passDepth++
       try {
@@ -130,6 +122,7 @@ internal class RcLoopBudget(
       } finally {
         passDepth--
         passEntry.drawingKey = null
+        passEntry.paintedAt = null
         passEntry.drawingPasses = null
         // What a nested pass ran may change what the enclosing one is charged.
         passEntries.getOrNull(passDepth - 1)?.heldByEarlierDrawings = NOT_COUNTED
@@ -153,15 +146,11 @@ internal class RcLoopBudget(
   }
 
   /**
-   * Runs [loop], [operation] of the document, whose `takePass` spends [passCost] and says whether
-   * the pass fits whole. A loop outside any drawing (a themed colour's replay) is not painted: it
-   * does not count what drawings hold, and records nothing.
+   * Runs [loop], whose `takePass` spends [passCost] and says whether the pass fits whole. A loop
+   * outside any drawing (a themed colour's replay) is not painted: it does not count what drawings
+   * hold, and records nothing.
    */
-  fun runLoop(
-    operation: RcLoopOperation,
-    passCost: Int,
-    loop: (takePass: () -> Boolean) -> Unit,
-  ) {
+  fun runLoop(passCost: Int, loop: (takePass: () -> Boolean) -> Unit) {
     val passEntry = passEntries.getOrNull(passDepth - 1)
     val drawingKey = passEntry?.drawingKey
     inNest {
@@ -170,7 +159,7 @@ internal class RcLoopBudget(
         drawingKey == null -> loop { false }
         else -> {
           val drawingPasses =
-            drawingPassesOf(passEntry = passEntry, drawingKey = drawingKey, loop = operation)
+            drawingPassesInProgress(passEntry = passEntry, drawingKey = drawingKey)
           loop { spend(passEntry = passEntry, drawingPasses = drawingPasses, passCost = passCost) }
         }
       }
@@ -195,32 +184,33 @@ internal class RcLoopBudget(
   private fun startPass(drawingPasses: DrawingPasses) {
     if (drawingPasses.inProgress) return
     drawingPasses.inProgress = true
-    drawingPasses.rankedThisPass = false
     drawingPasses.currentPassOperations = 0
     drawingPasses.currentPassCutShort = false
     passesStartedInNest += drawingPasses
   }
 
-  /** [passEntry]'s drawing keyed [drawingKey], in a pass ranked by its first loop, [loop]. */
-  private fun drawingPassesOf(
-    passEntry: PassEntry,
-    drawingKey: Any,
-    loop: RcLoopOperation,
-  ): DrawingPasses {
+  /**
+   * [passEntry]'s drawing, keyed [drawingKey]: recorded, and its pass started, at its first loop.
+   */
+  private fun drawingPassesInProgress(passEntry: PassEntry, drawingKey: Any): DrawingPasses {
+    val known = passEntry.drawingPasses
+    if (known != null) return known
+
     val drawingPasses =
-      passEntry.drawingPasses
-        ?: drawings
-          .getOrPut(drawingKey) { DrawingPasses(drawingKey) }
-          .also {
-            startPass(it)
-            passEntry.drawingPasses = it
-          }
-    if (!drawingPasses.rankedThisPass) {
-      drawingPasses.rankedThisPass = true
-      drawingPasses.paintRank = loopPaintRanks[loop] ?: UNRANKED
-    }
+      drawings.getOrPut(drawingKey) {
+        DrawingPasses(drawingKey = drawingKey, paintRank = paintRankOf(passEntry.paintedAt))
+      }
+    startPass(drawingPasses)
+    passEntry.drawingPasses = drawingPasses
     return drawingPasses
   }
+
+  /**
+   * The document position of [paintedAt], found by identity: equal operations in two components
+   * paint at two places. [UNRANKED] for one the document does not hold.
+   */
+  private fun paintRankOf(paintedAt: RcOperation?): Int =
+    documentOperations.indexOfFirst { it === paintedAt }.takeIf { it >= 0 } ?: UNRANKED
 
   private fun spendOutsideDrawing(passCost: Int): Boolean {
     val fits = MAX_OP_COUNT - operationsSpentInNest >= passCost
@@ -229,8 +219,8 @@ internal class RcLoopBudget(
   }
 
   /**
-   * Spends [passCost] if the nest has it left, and what the drawings painted before [drawingPasses]
-   * hold and its pass so far leave it.
+   * Spends [passCost] if both the nest and [drawingPasses] have it left; the drawing has what the
+   * drawings painted before it and its own pass so far leave.
    */
   private fun spend(passEntry: PassEntry, drawingPasses: DrawingPasses, passCost: Int): Boolean {
     if (passEntry.heldByEarlierDrawings == NOT_COUNTED) {
@@ -259,8 +249,8 @@ internal class RcLoopBudget(
 
   /**
    * Ends every pass the nest started, forgets the drawings released during their pass, and repaints
-   * the drawings the moved budget changes: those cut short after a pass that fell, and, past the
-   * budget, those holding budget after a pass that grew (they must be cut).
+   * the drawings that would now draw differently: those cut short after a pass that fell, and, past
+   * the budget, those holding budget after a pass that grew (they must be cut).
    */
   private fun endNest() {
     passesStartedInNest.forEach(::endPass)
@@ -334,11 +324,23 @@ internal class RcLoopBudget(
 
 /**
  * Runs [block] as one pass of the top-level drawing keyed [drawingKey]: its loops count from zero
- * after what the drawings painted before it hold. Unpainted (INVISIBLE), the drawing is released
- * and its loops run no pass. Call it on the thread that composes and draws.
+ * after what the drawings painted before it hold. [paintedAt] is the document operation where it
+ * paints (its first one), which orders it among the drawings whatever loop it runs first. Unpainted
+ * (INVISIBLE), the drawing is released and its loops run no pass. Call it on the thread that
+ * composes and draws.
  */
-public fun <T> RcPlayerState.inDrawingPass(drawingKey: Any, painted: Boolean, block: () -> T): T =
-  loopBudget.inPass(drawingKey = drawingKey, painted = painted, block = block)
+public fun <T> RcPlayerState.inDrawingPass(
+  drawingKey: Any,
+  paintedAt: RcOperation?,
+  painted: Boolean,
+  block: () -> T,
+): T =
+  loopBudget.inPass(
+    drawingKey = drawingKey,
+    paintedAt = paintedAt,
+    painted = painted,
+    block = block,
+  )
 
 /**
  * Releases the loop budget of the drawing keyed [drawingKey] once it will not draw again (it left

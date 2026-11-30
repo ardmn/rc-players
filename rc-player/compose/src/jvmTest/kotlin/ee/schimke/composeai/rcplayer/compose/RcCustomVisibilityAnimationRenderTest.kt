@@ -14,6 +14,8 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.runSkikoComposeUiTest
@@ -142,6 +144,56 @@ class RcCustomVisibilityAnimationRenderTest {
       )
       // Gone, the component leaves its space to the sibling, right after the spacer.
       assertTrue(done.isBlue(x = SIBLING_MIDDLE_ONCE_GONE), "released once gone: ${done.row()}")
+    }
+
+  /**
+   * Its enter over, a custom function draws no more, so its loop leaves the budget to the sibling.
+   */
+  @Test
+  fun aCustomEnterFunctionsLoopLeavesTheBudgetOnceTheEnterEnds() =
+    runSkikoComposeUiTest(
+      size = Size(width = ROW_WITH_SIBLING_WIDTH, height = SIBLING_SIZE),
+      density = Density(1f),
+    ) {
+      start(
+        exitDocument(
+          initiallyVisible = false,
+          enter = RcLayoutAnimation.Custom,
+          enterFunctionId = ENDLESS_LOOP_EXIT,
+          sibling = true,
+          siblingDraws = oneBlueSquareInALoop(),
+          prelude = endlessLoopExit(ENDLESS_LOOP_EXIT),
+        ),
+      )
+
+      val entered = sample(millis = PAST_EXIT_MILLIS + HALF_EXIT_MILLIS)
+
+      assertTrue(entered.anyBlue(), "released once entered: ${entered.row()}")
+    }
+
+  /** An exit a plain enter replaces draws its function no more: its loop leaves the budget. */
+  @Test
+  fun aCustomExitReplacedByAPlainEnterLeavesTheBudget() =
+    runSkikoComposeUiTest(
+      size = Size(width = ROW_WITH_SIBLING_WIDTH + RESTORE_WIDTH, height = SIBLING_SIZE),
+      density = Density(1f),
+    ) {
+      start(
+        exitDocument(
+          exit = RcLayoutAnimation.Custom,
+          exitFunctionId = ENDLESS_LOOP_EXIT,
+          sibling = true,
+          siblingDraws = oneBlueSquareInALoop(),
+          prelude = endlessLoopExit(ENDLESS_LOOP_EXIT),
+          restoreClick = true,
+        ),
+      )
+      sample(millis = HALF_EXIT_MILLIS)
+
+      onAllNodes(hasClickAction()).onLast().performTouchInput { click() }
+      val entered = sample(millis = PAST_EXIT_MILLIS + HALF_EXIT_MILLIS)
+
+      assertTrue(entered.anyBlue(), "released once replaced: ${entered.row()}")
     }
 
   @Test
@@ -295,7 +347,7 @@ class RcCustomVisibilityAnimationRenderTest {
     waitForIdle()
     mainClock.advanceTimeBy(400)
     waitForIdle()
-    onNode(hasClickAction()).performTouchInput { click() }
+    onAllNodes(hasClickAction()).onFirst().performTouchInput { click() }
     mainClock.advanceTimeByFrame()
     waitForIdle()
   }
@@ -341,6 +393,7 @@ class RcCustomVisibilityAnimationRenderTest {
     sibling: Boolean = false,
     siblingDraws: List<RcOperation>? = null,
     prelude: List<RcOperation> = emptyList(),
+    restoreClick: Boolean = false,
   ): RcDocument {
     val operations = mutableListOf<RcOperation>()
     operations += prelude
@@ -375,6 +428,20 @@ class RcCustomVisibilityAnimationRenderTest {
     if (sibling) {
       operations +=
         canvas(SIBLING, SIBLING_SIZE, BLUE, listOf(spec(duration = 300f)), draws = siblingDraws)
+    }
+    if (restoreClick) {
+      operations +=
+        canvas(
+          id = RESTORE,
+          width = RESTORE_WIDTH,
+          color = 0xffffffff.toInt(),
+          modifiers =
+            listOf(
+              RcClickModifier,
+              RcValueIntegerChangeAction(VISIBILITY, if (initiallyVisible) 1 else 0),
+              END,
+            ),
+        )
     }
     repeat(4) { operations += END }
     return RcDocument(
@@ -623,6 +690,8 @@ class RcCustomVisibilityAnimationRenderTest {
     color(x, y).let { it.alpha > .5f && it.blue > .8f && it.red < .2f && it.green < .2f }
 
   /** Nothing drawn there: the transparent host background. */
+  private fun PixelMap.anyBlue(y: Int = 10) = (0 until width).any { isBlue(x = it, y = y) }
+
   private fun PixelMap.isClear(x: Int, y: Int = 10) = color(x, y).alpha < .05f
 
   private fun PixelMap.firstGreen(y: Int = 10) =
@@ -653,6 +722,7 @@ class RcCustomVisibilityAnimationRenderTest {
     const val SPACER = 14
     const val COMPONENT = 15
     const val SIBLING = 16
+    const val RESTORE = 17
     const val WIPE = 500
     const val WIPE_IN = 600
     const val FONT_EXIT = 700
@@ -665,6 +735,9 @@ class RcCustomVisibilityAnimationRenderTest {
     const val SIBLING_SIZE = 20f
     const val ROW_WITH_SIBLING_WIDTH = SPACER_WIDTH + COMPONENT_WIDTH + SIBLING_SIZE
     const val SIBLING_MIDDLE_ONCE_GONE = SPACER_WIDTH + SIBLING_SIZE.toInt() / 2
+
+    /** A click target after the sibling that turns the component back to how it started. */
+    const val RESTORE_WIDTH = 10f
 
     /** Half the 300 ms exit, and past its end. */
     const val HALF_EXIT_MILLIS = 150L

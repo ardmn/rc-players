@@ -450,15 +450,15 @@ private constructor(
 
   /**
    * Called instead of the invalidation callback when published geometry changed values that only
-   * drawing reads, or when the loop budget moved and [onLoopBudgetRepaint] is null. Null, the
-   * default, keeps every change a full invalidation.
+   * drawing reads, or when a drawing's loop budget changed and [onLoopBudgetRepaint] is null. Null,
+   * the default, keeps every change a full invalidation.
    */
   public var onRepaint: (() -> Unit)? = null
 
   /**
-   * Called with each drawing (an [inDrawingPass] key) that draws differently once the loop budget
-   * moved: one cut short that can now draw more, or one past the budget that must be cut. Null, the
-   * default, calls [onRepaint] once instead.
+   * Called with each drawing (an [inDrawingPass] key) that would draw differently now: one cut
+   * short that can draw more, or one past the budget that must be cut. It is called while drawing,
+   * as a pass ends, and from [releaseDrawing]. Null, the default, calls [onRepaint] once instead.
    */
   public var onLoopBudgetRepaint: ((drawingKey: Any) -> Unit)? = null
 
@@ -987,7 +987,7 @@ private constructor(
     val step = resolve(operation.step)
     var index = resolve(operation.from)
     val passCost = 1 + bodyOperations.coerceAtLeast(0)
-    loopBudget.runLoop(operation = operation, passCost = passCost) { takePass ->
+    loopBudget.runLoop(passCost = passCost) { takePass ->
       while (index < until && takePass()) {
         if (operation.indexVariableId != 0) {
           setFloat(operation.indexVariableId, index)
@@ -1011,7 +1011,9 @@ private constructor(
     RcLoopBudget(
       documentOperations = document.operations,
       requestRepaint = { drawingKeys ->
-        onLoopBudgetRepaint?.let(drawingKeys::forEach) ?: (onRepaint ?: onInvalidated)()
+        val repaintDrawing = onLoopBudgetRepaint
+        if (repaintDrawing != null) drawingKeys.forEach(repaintDrawing)
+        else (onRepaint ?: onInvalidated)()
       },
     )
 
