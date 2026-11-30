@@ -23,6 +23,12 @@ import Testing
   private static let overshootOfLongMotionSeconds: TimeInterval = 0.7
   /// Frames 100 ms apart, as the oracles' clock, over the default spec's 300 ms and one more.
   private static let frameTimesSeconds: [TimeInterval] = [0, 0.1, 0.2, 0.3, 0.4]
+  /// AndroidX's `width-step100` oracle (Fixtures/size-animation, frames 4 and 6): over the default
+  /// spec, a 0 -> 16 width change is 7.32 wide 100 ms after it starts.
+  private static let oracleMoveTarget = NativeSwiftComponentBounds(x: 0, y: 0, width: 16, height: 5)
+  private static let oracleWidthAfter100Millis: Float = 7.32
+  /// The oracles print widths to two decimals.
+  private static let oracleRounding: Float = 0.005
 
   @Test func aLaidOutChangeAsksForTheFrameThatShowsIt() {
     var host = AnimatingHost()
@@ -182,17 +188,16 @@ import Testing
   /// Component.java:777), but a running `AnimateMeasure` keeps applying to its old target.
   @Test func withAnimationsOffARunningAnimationKeepsItsTargetAndTheChangeLandsAfterIt() {
     var host = AnimatingHost()
-    var unchanged = AnimatingHost()
-    host.startAnimation(from: Self.narrow, to: Self.wide)
-    unchanged.startAnimation(from: Self.narrow, to: Self.wide)
+    host.startAnimation(from: Self.empty, to: Self.oracleMoveTarget)
     host.animator.animationsEnabled = false
 
     let midAnimation = host.frame(at: Self.midAnimationSeconds, Self.wider)
     let atTheEnd = host.frame(at: Self.endSeconds, Self.wider)
     let afterTheEnd = host.frame(at: Self.endSeconds, Self.wider)
 
-    #expect(midAnimation == unchanged.frame(at: Self.midAnimationSeconds, Self.wide))
-    #expect(atTheEnd == Self.wide)
+    #expect(abs(midAnimation.width - Self.oracleWidthAfter100Millis) <= Self.oracleRounding)
+    #expect(midAnimation.height == Self.oracleMoveTarget.height)
+    #expect(atTheEnd == Self.oracleMoveTarget)
     #expect(afterTheEnd == Self.wider)
     #expect(!host.animator.needsNextFrame)
   }
@@ -226,14 +231,13 @@ import Testing
   /// only a frame a layout pass used counts, so the component is not taken for hidden.
   @Test func framesStartedWithoutALayoutPassDoNotLandARunningAnimation() {
     var host = AnimatingHost()
-    var unchanged = AnimatingHost()
-    host.startAnimation(from: Self.narrow, to: Self.wide)
-    unchanged.startAnimation(from: Self.narrow, to: Self.wide)
+    host.startAnimation(from: Self.empty, to: Self.oracleMoveTarget)
 
     host.animator.beginFrame(at: Self.midAnimationSeconds)
-    let shown = host.frame(at: Self.midAnimationSeconds, Self.wide)
+    let shown = host.frame(at: Self.midAnimationSeconds, Self.oracleMoveTarget)
 
-    #expect(shown == unchanged.frame(at: Self.midAnimationSeconds, Self.wide))
+    #expect(abs(shown.width - Self.oracleWidthAfter100Millis) <= Self.oracleRounding)
+    #expect(shown.height == Self.oracleMoveTarget.height)
     #expect(host.animator.needsNextFrame)
   }
 
