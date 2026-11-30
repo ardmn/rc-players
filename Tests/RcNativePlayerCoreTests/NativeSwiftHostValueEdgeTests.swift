@@ -18,7 +18,7 @@ import Testing
     String(repeating: "x", count: NativeSwiftDocumentDecoder.maximumStringBytes + 1),
     // 100 000 bytes of short words: many wrapped lines.
     String(repeating: "word ", count: 20_000),
-    // 100 000 UTF-16 surrogate pairs, 200 000 UTF-8 bytes.
+    // 50 000 surrogate pairs: 100 000 UTF-16 units, 200 000 UTF-8 bytes.
     String(repeating: "\u{1F600}", count: 50_000),
   ]
 
@@ -77,7 +77,7 @@ import Testing
     typealias Marquee = Documents.Marquee
     let velocitiesWithoutASweep: [Float] = [0, .nan, .infinity]
     let velocitiesWithASweep = [Marquee.velocity, -Marquee.velocity]
-    let overflowsWithoutASweep: [Float] = [0, -Marquee.overflow, .infinity, .nan]
+    let overflowsWithoutASweep: [Float] = [0, Marquee.negativeOverflow, .infinity, .nan]
 
     for velocity in velocitiesWithoutASweep {
       let marquee = Marquee.snapshot(velocity: velocity)
@@ -103,12 +103,14 @@ import Testing
     let session = try NativeSwiftDocumentSession.open(data: Copied.document())
     let nextInput = Copied.inputDefault + 1
     // A frame computes the value the host's write is compared with.
-    _ = try session.probeValues(timeSeconds: 0)
+    let outputBeforeWrites = try session.probeValues(timeSeconds: 0).floats[Copied.outputID]
 
     try #require(session.setFloat(Copied.inputDefault, for: Copied.outputName))
     try #require(session.setFloat(nextInput, for: HostValueEdgeFixtures.floatName))
+    let outputAfterWrites = try session.probeValues(timeSeconds: 0).floats[Copied.outputID]
 
-    #expect(try session.probeValues(timeSeconds: 0).floats[Copied.outputID] == nextInput)
+    #expect(outputBeforeWrites == Copied.inputDefault)
+    #expect(outputAfterWrites == nextInput)
   }
 
   /// The same for an id a `TextLength` computes; a different value is the host's, as AndroidX marks
@@ -119,7 +121,7 @@ import Testing
     let initialLength = Float(Length.initialText.utf16.count)
     let longerText = Length.initialText + Length.initialText
     let hostLength = initialLength - 1
-    _ = try session.probeValues(timeSeconds: 0)
+    let lengthBeforeWrites = try session.probeValues(timeSeconds: 0).floats[Length.lengthID]
 
     try #require(session.setFloat(initialLength, for: Length.lengthName))
     try #require(session.setString(longerText, for: HostValueEdgeFixtures.textName))
@@ -127,6 +129,7 @@ import Testing
     try #require(session.setFloat(hostLength, for: Length.lengthName))
     let lengthAfterOverride = try session.probeValues(timeSeconds: 0).floats[Length.lengthID]
 
+    #expect(lengthBeforeWrites == initialLength)
     #expect(lengthAfterEqualWrite == Float(longerText.utf16.count))
     #expect(lengthAfterOverride == hostLength)
   }
@@ -164,8 +167,8 @@ import Testing
   }
 
   /// Android's `Paint.setTextSize` ignores a size below 0 or NaN (hwui `jni/Paint.cpp:1001`) on a
-  /// just-reset paint (AndroidPaintContext.java:533), so such text draws at Skia's default; Kotlin's
-  /// `rcTextSizePixels` caps a size at `RC_MAX_TEXT_SIZE_PX`.
+  /// just-reset paint (AndroidPaintContext.java:533), so such text draws at Skia's default, in
+  /// pixels; Kotlin's `rcTextSizePixels` caps a size at `RC_MAX_TEXT_SIZE_PX`.
   @Test func aHostTextSizeBelowZeroIsAndroidsDefaultSize() throws {
     let skia = Spec.skiaDefaultTextSize
     let largest = Spec.largestTextSize
@@ -181,8 +184,11 @@ import Testing
     for (hostSize, expected) in cases {
       let session = try NativeSwiftDocumentSession.open(
         data: Documents.textSizedByHostFloat(), writing: hostSize)
+      let text = try Self.firstText(session)
 
-      #expect(try Self.firstText(session).size == expected, "\(hostSize)")
+      #expect(text.size == expected, "\(hostSize)")
+      let androidIgnoresTheSize = hostSize.isNaN || hostSize < 0
+      if androidIgnoresTheSize { #expect(!text.sizeIsDensityTyped, "\(hostSize)") }
     }
   }
 
@@ -295,8 +301,8 @@ import Testing
 
   // MARK: - Springs
 
-  /// A spring towards a non-finite target reads it, as AndroidX's `SpringStopEngine` does, but stops
-  /// requesting frames.
+  /// A spring towards a non-finite target reads it, as AndroidX's `SpringStopEngine` does, but
+  /// stops requesting frames.
   @Test func aSpringTowardsANonFiniteTargetStopsThere() throws {
     for target in [Float.nan, .infinity, -.infinity] {
       var spring = try SpringProbe()
@@ -343,10 +349,14 @@ import Testing
     let frameCount = 20
     // Float rounding of the integrator against the Double reference.
     let tolerance = 1e-3
+    let start: Float = 0
     let target: Float = 1
+    // Critically damped, the spring never passes its target; the margin is float rounding.
+    let overshootMargin: Float = 0.01
+    let withoutOvershoot = (start - overshootMargin)...(target + overshootMargin)
     let session = try NativeSwiftDocumentSession.open(
       data: Spring.document(
-        initial: 0, stiffness: Spring.stiffStiffness, damping: Spring.stiffDamping))
+        initial: start, stiffness: Spring.stiffStiffness, damping: Spring.stiffDamping))
     var reference = AndroidXSpring(
       stiffness: Double(Spring.stiffStiffness), damping: Double(Spring.stiffDamping),
       target: Double(target))
@@ -362,6 +372,7 @@ import Testing
       let springValue = try #require(floats[Spring.springID])
       let expected = reference.position(afterFrameOf: frameSeconds)
 
+      #expect(withoutOvershoot.contains(springValue), "t=\(time): \(springValue)")
       #expect(abs(Double(springValue) - expected) < tolerance, "t=\(time): AndroidX \(expected)")
     }
     #expect(try session.probeValues(timeSeconds: time).floats[Spring.springID] == target)
@@ -370,9 +381,11 @@ import Testing
 
   // MARK: - Loops
 
-  /// `RcPlayerStateTest.loopOperationHonorsTheIterationCap`'s cases: AndroidX counts a pass and each
-  /// body operation (LoopOperation.java:126-140) and fails the frame past its budget; here the loop
-  /// stops there.
+  /// The cases of Kotlin's `RcPlayerStateEdgeValueTest`
+  /// (`aLoopThatNeverEndsInJavaStopsAtTheFrameBudget`,
+  /// `aLoopLongerThanTheBudgetRunsItsFirstPasses`, `aNaNBoundRunsWhatJavasLoopRuns`): AndroidX
+  /// counts a pass and each body operation (LoopOperation.java:126-140) and fails the frame past
+  /// its budget; here the loop stops there.
   @Test func aLoopStopsAtTheDocumentsOperationBudget() throws {
     let capped = Documents.Loop.cappedSquarePasses
     // 1 / step = 100 000 passes, past the budget.

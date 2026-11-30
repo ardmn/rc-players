@@ -40,6 +40,9 @@ enum HostValueEdgeDocuments {
   /// The component id of the one component a test looks up.
   static let componentID = 3
   static let textID = 5
+  /// The size a document's text draws at when its size is not under test: any size Android takes
+  /// as it is.
+  static let ordinaryTextSize: Float = 16
 
   /// A literal `DrawRect` of the unit square: any shape works, tests count the draws.
   static func drawUnitSquare(_ writer: Writer) {
@@ -61,6 +64,8 @@ enum HostValueEdgeDocuments {
     static let velocity: Float = 30
     /// The distance the text overflows its box: any positive value.
     static let overflow: Float = 200
+    /// Text narrower than its box by this much: any negative overflow.
+    static let negativeOverflow: Float = -50
     static let density: Float = 1
     /// Inside the first sweep, where a moving marquee's offset is not 0.
     static let midSweepSeconds: TimeInterval = 2.5
@@ -77,7 +82,7 @@ enum HostValueEdgeDocuments {
       writer.u8(Op.layoutRoot).int(1)
       writer.openTextLayout(
         id: componentID, textID: textID, colorARGB: opaqueBlackARGB,
-        sizeWord: Writer.literal(HostValueSpec.paintDefaultTextSize),
+        sizeWord: Writer.literal(ordinaryTextSize),
         weightWord: Writer.literal(HostValueSpec.normalWeight))
       writer.u8(Op.modifierMarquee).int(repeatForever).int(linearMode)
         .float(0).float(0).float(0).int(Writer.nanReference(hostFloatID))
@@ -181,7 +186,7 @@ enum HostValueEdgeDocuments {
     writer.u8(Op.layoutRoot).int(1)
     writer.openTextLayout(
       id: componentID, textID: textID, colorARGB: opaqueBlackARGB,
-      sizeWord: Writer.literal(HostValueSpec.paintDefaultTextSize),
+      sizeWord: Writer.literal(ordinaryTextSize),
       weightWord: Writer.nanReference(hostFloatID))
     writer.u8(Op.containerEnd).u8(Op.containerEnd)
     return writer.data
@@ -336,12 +341,13 @@ extension NativeSwiftNodeSnapshot {
 }
 
 extension NativeSwiftDocumentSession {
-  /// Opens `data` and writes `value` to the float named `name`, failing the test if it is refused.
+  /// Opens `data` and writes `value` to the float named `name`, recording a refusal and going on,
+  /// so a test's other values are still checked.
   static func open(
     data: Data, writing value: Float, to name: String = HostValueEdgeFixtures.floatName
   ) throws -> NativeSwiftDocumentSession {
     let session = try open(data: data)
-    try #require(session.setFloat(value, for: name), "\(name) refused \(value)")
+    #expect(session.setFloat(value, for: name), "\(name) refused \(value)")
     return session
   }
 }
@@ -355,6 +361,8 @@ enum HostValueEdgeFixtures {
   static let directory = "host-value-edges"
   /// The frames the Kotlin test renders, so an animation steps.
   static let frameCount = 5
+  /// The time between those frames: about one 60 Hz frame.
+  static let frameSeconds = 0.016
 
   /// The fixture names whose consumer takes a value of `kind` ("float" or "text").
   static func names(kind: String) throws -> [String] {
@@ -370,7 +378,6 @@ enum HostValueEdgeFixtures {
 
   /// Snapshots `frameCount` frames, recording any that throws.
   static func renderFrames(_ session: NativeSwiftDocumentSession, _ label: String) {
-    let frameSeconds = HostValueEdgeDocuments.Spring.frameSeconds
     for frame in 0..<frameCount {
       #expect(throws: Never.self, "\(label), frame \(frame)") {
         _ = try session.snapshot(timeSeconds: TimeInterval(frame) * frameSeconds)
@@ -400,7 +407,9 @@ struct AndroidXSpring {
   /// Advances one frame and returns the position, as `SpringStopEngine.getInterpolation` does.
   mutating func position(afterFrameOf frameSeconds: Double) -> Double {
     let requestedSubsteps = 1 + 9 * (stiffness.squareRoot() * frameSeconds * 4)
-    let substeps = Int(min(requestedSubsteps, Double(maximumSubsteps)))
+    // Java's `(int)` cast reads NaN, a negative stiffness's square root, as 0; `Int(_:)` traps.
+    let substeps =
+      requestedSubsteps.isNaN ? 0 : Int(min(requestedSubsteps, Double(maximumSubsteps)))
     let dt = frameSeconds / Double(substeps)
     for _ in 0..<substeps {
       let displacement = position - target

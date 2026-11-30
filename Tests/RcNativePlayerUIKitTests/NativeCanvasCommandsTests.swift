@@ -16,7 +16,10 @@ import Testing
   enum Drawn: Equatable {
     case save
     case restore
-    case transform
+    case rotate
+    case scale
+    /// A translate, skew or matrix.
+    case otherTransform
     case redirect
     case marker(Int)
     case other(kind: Int)
@@ -28,9 +31,9 @@ import Testing
       switch command.kind {
       case Kind.matrixSave: .save
       case Kind.matrixRestore: .restore
-      case Kind.matrixTranslate, Kind.matrixScale, Kind.matrixRotate, Kind.matrixSkew,
-        Kind.matrixFromPath:
-        .transform
+      case Kind.matrixRotate: .rotate
+      case Kind.matrixScale: .scale
+      case Kind.matrixTranslate, Kind.matrixSkew, Kind.matrixFromPath: .otherTransform
       case Kind.drawToBitmap: .redirect
       case Kind.rect: .marker(Int(command.values[0]))
       default: .other(kind: command.kind)
@@ -123,7 +126,7 @@ import Testing
 
     let drawn = Self.drawn([rotate, scale, Self.marker(1)])
 
-    #expect(drawn == [.transform, .transform, .marker(1)])
+    #expect(drawn == [.rotate, .scale, .marker(1)])
   }
 
   /// `SkCanvas::clipRect` returns without clipping for a non-finite rectangle.

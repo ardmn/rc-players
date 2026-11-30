@@ -101,14 +101,14 @@ import Testing
   @Test func aFitBitmapIsSizedAndCentredInWholePixels() {
     let side = 100
     let bitmap = CGRect(x: 0, y: 0, width: 3, height: 2)
-    let fittedHeight = side * Int(bitmap.height) / Int(bitmap.width)
-    let centredTop = (side - fittedHeight) / 2
+    // In `int`: 100 * 2 / 3 = 66 high, (100 - 66) / 2 = 17 down.
+    let wholePixelFit = CGRect(x: 0, y: 17, width: side, height: 66)
 
     let fit = NativeImageGeometry.destination(
       source: bitmap, destination: CGRect(x: 0, y: 0, width: side, height: side),
       scaleType: NativeSwiftImageScaleType.fit, scaleFactor: 1)
 
-    #expect(fit == CGRect(x: 0, y: centredTop, width: side, height: fittedHeight))
+    #expect(fit == wholePixelFit)
   }
 
   /// A fixed scale truncates too: a 3-pixel bitmap at 1.5× is `(int) 4.5` = 4 wide, centred
@@ -117,16 +117,15 @@ import Testing
     let side = 10
     let bitmapSide = 3
     let scaleFactor: CGFloat = 1.5
-    let scaledSide = Int(CGFloat(bitmapSide) * scaleFactor)
-    let centredOffset = (side - scaledSide) / 2
+    // In `int`: (int) (3 * 1.5) = 4 wide and high, (10 - 4) / 2 = 3 in.
+    let wholePixelPlacement = CGRect(x: 3, y: 3, width: 4, height: 4)
 
     let fixed = NativeImageGeometry.destination(
       source: CGRect(x: 0, y: 0, width: bitmapSide, height: bitmapSide),
       destination: CGRect(x: 0, y: 0, width: side, height: side),
       scaleType: NativeSwiftImageScaleType.fixed, scaleFactor: scaleFactor)
 
-    #expect(
-      fixed == CGRect(x: centredOffset, y: centredOffset, width: scaledSide, height: scaledSide))
+    #expect(fixed == wholePixelPlacement)
   }
 
   private func expect(

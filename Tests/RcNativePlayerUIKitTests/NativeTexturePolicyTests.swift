@@ -111,15 +111,25 @@ import Testing
       label: "infinite x offset", transform: CGAffineTransform(translationX: .infinity, y: 0)),
   ]
 
-  /// Finite matrices that map the clip past any `Int` tile index: a nearly singular scale, and an
-  /// offset of 1e30 with and without one.
+  /// A scale whose inverse maps one canvas pixel past `Int.max` (about 9.2e18) bitmap widths.
+  static let nearlySingularScale: CGFloat = 1e-30
+  /// A small x scale, so the far offset beside it is mapped through a nearly singular inverse too.
+  static let smallScale: CGFloat = 1e-20
+  /// An offset past `Int.max` bitmap widths.
+  static let farOffset: CGFloat = -1e30
+
+  /// Finite matrices that map the clip past any `Int` tile index: a nearly singular scale, and a far
+  /// offset with and without a small scale.
   static let extremeShaderMatrices = [
-    ShaderMatrix(label: "1e-30 scale", transform: CGAffineTransform(scaleX: 1e-30, y: 1e-30)),
     ShaderMatrix(
-      label: "1e-20 x scale, -1e30 x offset",
-      transform: CGAffineTransform(a: 1e-20, b: 0, c: 0, d: 1, tx: -1e30, ty: 0)),
+      label: "\(nearlySingularScale) scale",
+      transform: CGAffineTransform(scaleX: nearlySingularScale, y: nearlySingularScale)),
     ShaderMatrix(
-      label: "-1e30 offset", transform: CGAffineTransform(translationX: -1e30, y: -1e30)),
+      label: "\(smallScale) x scale, \(farOffset) x offset",
+      transform: CGAffineTransform(a: smallScale, b: 0, c: 0, d: 1, tx: farOffset, ty: 0)),
+    ShaderMatrix(
+      label: "\(farOffset) offset",
+      transform: CGAffineTransform(translationX: farOffset, y: farOffset)),
   ]
 
   /// The side of the canvas the matrix tests paint; any small canvas has a clip to tile.

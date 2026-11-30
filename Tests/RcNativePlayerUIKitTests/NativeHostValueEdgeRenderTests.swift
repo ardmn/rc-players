@@ -106,7 +106,7 @@
       #expect(rendered.canvasFrame?.width == EdgeFixtures.size.width)
     }
 
-    /// A NaN offset reads 0, as AndroidX's `(int)` cast reads it.
+    /// A NaN offset reads 0, as Java's `(int)` cast in AndroidX reads it.
     @Test func aNaNHostOffsetReadsZero() async throws {
       let nanOffset = try await Render.render(
         try EdgeFixtures.data("offset"), writing: .float(.nan), to: EdgeFixtures.floatName,
@@ -199,15 +199,21 @@
 
     /// A player view and the errors it has reported.
     @MainActor final class Player {
+      /// Held by the view's error handler, which the view's init may already call.
+      final class ErrorLog {
+        var errors: [RemoteComposeNativePlayerError] = []
+      }
+
       let view: RemoteComposeNativePlayerView
-      var errors: [RemoteComposeNativePlayerError] = []
+      private let errorLog: ErrorLog
+      var errors: [RemoteComposeNativePlayerError] { errorLog.errors }
 
       init(data: Data, size: CGSize) {
-        weak var reported: Player?
+        let errorLog = ErrorLog()
+        self.errorLog = errorLog
         view = RemoteComposeNativePlayerView(
-          data: data, resourceResolver: nil, onError: { reported?.errors.append($0) })
+          data: data, resourceResolver: nil, onError: { errorLog.errors.append($0) })
         view.frame = CGRect(origin: .zero, size: size)
-        reported = self
       }
     }
 
