@@ -262,4 +262,7 @@ internal object DifferentialHostNames {
       MISSING to ALL_WRITES,
       user(MISSING) to ALL_WRITES,
     )
+
+  /** Every name a host writes or clears. */
+  val NAMES: List<String> = WRITES_BY_NAME.map { it.first }
 }

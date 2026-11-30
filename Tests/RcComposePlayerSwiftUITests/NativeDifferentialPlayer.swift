@@ -124,10 +124,15 @@ final class NativeDifferentialPlayer {
     let key = NativeHostNameKey.key(name, by: session.namedVariableDeclarations)
     let writeNumber = (hostWriteCounts[key] ?? 0) + 1
     hostWriteCounts[key] = writeNumber
-    let value = written?.nativeValue.coreValue
-    let taken = value.map { session.setNamedValue($0, for: name) } ?? session.clearNamedValue(name)
+    let coreValue = written?.nativeValue.coreValue
+    let taken: Bool
+    if let coreValue {
+      taken = session.setNamedValue(coreValue, for: name)
+    } else {
+      taken = session.clearNamedValue(name)
+    }
     if taken {
-      takenHostWrites[key] = NativeHostValue(value: value, writeNumber: writeNumber)
+      takenHostWrites[key] = NativeHostValue(writtenValue: coreValue, writeNumber: writeNumber)
     } else {
       sessionRefusedNames.append(name)
     }
@@ -147,16 +152,18 @@ final class NativeDifferentialPlayer {
     let seed = controller.backend.seedValues(for: ObjectIdentifier(self)).map { entry in
       let name = NativeHostNameKey.key(entry.name, by: declarations)
       let seedWrite = NativeHostValue(
-        value: entry.value?.coreValue, writeNumber: hostWriteCounts[name] ?? 0)
+        writtenValue: entry.value?.coreValue, writeNumber: hostWriteCounts[name] ?? 0)
       return (name: name, seedWrite: seedWrite)
     }
-    let carried = NativeCarriedValues(
-      values: session.writtenNamedValues().map { NativeStartingValue(name: $0.name, value: $0.value) },
-      takenHostWrites: takenHostWrites)
+    let writtenValues = session.writtenNamedValues().map {
+      NativeStartingValue(name: $0.name, namedValue: $0.value)
+    }
+    let carried = NativeCarriedValues(values: writtenValues, takenHostWrites: takenHostWrites)
     let startingValues = carried.seeded(with: seed)
     takenHostWrites = startingValues.takenHostWrites
     session = NativeSwiftDocumentSession.open(prepared: preparedDocument)
-    let refusedNames = session.restoreNamedValues(startingValues.values.map { ($0.name, $0.value) })
+    let refusedNames = session.restoreNamedValues(
+      startingValues.values.map { ($0.name, $0.namedValue) })
     guard refusedNames.isEmpty else {
       throw ReplayFailure(reason: "reopen did not restore \(refusedNames)")
     }

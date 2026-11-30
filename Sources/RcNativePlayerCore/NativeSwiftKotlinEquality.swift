@@ -1,21 +1,16 @@
-/// Equality as Kotlin's `equals` decides it, for every check that must agree with the Kotlin
-/// player: a host value's "no change" test, a reopen's seed check, and whether a view redraws.
+/// Equality as Kotlin's `equals` decides it, for every "unchanged?" check that must agree with the
+/// Kotlin player: a host value, a reopen's seed, a redraw.
 public enum NativeSwiftKotlinEquality {
-  /// `String.equals`: the same characters in the same encoding. Swift's `==` also equates
-  /// canonically equivalent text ("é" and "e" + U+0301), so a host's rewrite of composed text to
-  /// its decomposed form would be dropped as "no change".
-  ///
-  /// Runs on the main thread for every text a frame draws. Cost: O(1) when the UTF-8 lengths
-  /// differ (a native string stores its length); otherwise one `memcmp` of the UTF-8 bytes, or a
-  /// byte-by-byte walk for a bridged `NSString`. Frame text is short (a label, tens of bytes).
+  /// `String.equals`, unlike Swift's `==`, which equates "é" with "e" + U+0301. Per drawn text on
+  /// the main thread: O(n) in its UTF-8 bytes (tens), O(1) for native strings of unequal length.
   public static func sameCodeUnits(_ lhs: String, _ rhs: String) -> Bool {
     guard lhs.utf8.count == rhs.utf8.count else { return false }
-    let contiguous = lhs.utf8.withContiguousStorageIfAvailable { lhsBytes in
-      rhs.utf8.withContiguousStorageIfAvailable { rhsBytes in
-        lhsBytes.elementsEqual(rhsBytes)
-      }
-    }
-    return contiguous.flatMap { $0 } ?? lhs.utf8.elementsEqual(rhs.utf8)
+    // Nil when either string is a bridged `NSString` without contiguous UTF-8.
+    let contiguousBytesEqual: Bool? =
+      lhs.utf8.withContiguousStorageIfAvailable { lhsBytes in
+        rhs.utf8.withContiguousStorageIfAvailable { rhsBytes in lhsBytes.elementsEqual(rhsBytes) }
+      } ?? nil
+    return contiguousBytesEqual ?? lhs.utf8.elementsEqual(rhs.utf8)
   }
 
   /// `sameCodeUnits`, with nil equal only to nil.

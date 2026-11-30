@@ -23,7 +23,7 @@
       let decomposed = UnicodeTestStrings.decomposedEAcute
       let view = NativeMacInputView(
         componentID: 1, snapshot: textInput(value: UnicodeTestStrings.composedEAcute))
-      view.update(nil)
+      view.refresh()
 
       view.update(textInput(value: decomposed))
 

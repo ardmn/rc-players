@@ -81,6 +81,14 @@
     public let textValue: String?
 
     public var kind: Kind? { Kind(rawValue: dataType) }
+
+    /// Text by code units (`NativeRedrawEquality`), so a value that changes only its Unicode form
+    /// still reaches the component's view.
+    public static func == (lhs: Self, rhs: Self) -> Bool {
+      lhs.id == rhs.id && lhs.dataType == rhs.dataType && lhs.floatValue == rhs.floatValue
+        && lhs.integerValue == rhs.integerValue
+        && NativeRedrawEquality.same(lhs.textValue, rhs.textValue)
+    }
   }
 
   enum NativeCustomReturnValue {

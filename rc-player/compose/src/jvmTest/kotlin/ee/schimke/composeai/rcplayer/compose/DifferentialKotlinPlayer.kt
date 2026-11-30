@@ -84,25 +84,36 @@ internal class DifferentialKotlinPlayer(documentBytes: ByteArray) {
         RcNamedVariable.COLOR_TYPE -> DifferentialSpelling.color(state.color(variableId))
         RcNamedVariable.LONG_TYPE -> DifferentialSpelling.long(state.long(variableId))
         RcNamedVariable.FLOAT_ARRAY_TYPE ->
-          DifferentialSpelling.floatArray(
-            (state.namedValue(variable.name) as RcNamedValue.FloatArrayValue).values,
-          )
+          DifferentialSpelling.floatArray(floatArrayOf(variable.name))
         else -> error("No spelling for ${variable.name}'s type ${variable.wireType}")
       }
     }
 
   /** Stores the write in the controller's store, then lets the player apply what changed. */
   private fun set(name: String, value: RcNamedValue): Boolean =
-    controllerStore.set(name, value).also { accepted -> if (accepted) applyChanges() }
+    applyIfAccepted(controllerStore.set(name, value))
 
   /** Removes the value from the controller's store, then lets the player apply what changed. */
-  private fun clear(name: String): Boolean =
-    controllerStore.clear(name).also { accepted -> if (accepted) applyChanges() }
+  private fun clear(name: String): Boolean = applyIfAccepted(controllerStore.clear(name))
 
-  private fun applyChanges() {
-    state.applyHostValueChanges(appliedValues, controllerStore.valuesByDeclaredName)
-    appliedValues = controllerStore.valuesByDeclaredName.toMap()
+  /** Lets the player apply what the store's change did, when the store [accepted] it. */
+  private fun applyIfAccepted(accepted: Boolean): Boolean {
+    if (accepted) {
+      state.applyHostValueChanges(
+        applied = appliedValues,
+        current = controllerStore.valuesByDeclaredName,
+      )
+      appliedValues = controllerStore.valuesByDeclaredName.toMap()
+    }
+    return accepted
   }
+
+  /** The float array [name] holds; the document declares it as one, so any other type is a bug. */
+  private fun floatArrayOf(name: String): List<Float> =
+    when (val namedValue = state.namedValue(name)) {
+      is RcNamedValue.FloatArrayValue -> namedValue.values
+      else -> error("$name holds $namedValue, not a float array")
+    }
 
   private companion object {
     /** The animation time of every frame, as the Swift side's `fixedTimeSeconds`. */

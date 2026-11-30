@@ -126,10 +126,8 @@ final class NativeInputView: UIStackView, UITextFieldDelegate, UITextViewDelegat
     send.isHidden = !writable || component.text(.init(NativeSwiftInput.submit)).isEmpty
     field.returnKeyType = send.isHidden ? .next : .send
     // Never replace an active marked-text composition or reset its selection on a live update.
-    // Compared by code units: a host's switch to another Unicode form of the same text still shows.
-    let sameText: (String?, String?) -> Bool = NativeSwiftKotlinEquality.sameCodeUnits
-    if pendingChanges == 0 && field.markedTextRange == nil && !sameText(field.text, value) { field.text = value }
-    if pendingChanges == 0 && multiline.markedTextRange == nil && !sameText(multiline.text, value) { multiline.text = value }
+    if pendingChanges == 0 && field.markedTextRange == nil && !NativeRedrawEquality.same(field.text, value) { field.text = value }
+    if pendingChanges == 0 && multiline.markedTextRange == nil && !NativeRedrawEquality.same(multiline.text, value) { multiline.text = value }
     choice.setTitle(value.isEmpty ? "Choose…" : value, for: .normal)
     let options = component.text(.init(NativeSwiftInput.options)).split(separator: "\n").map(String.init)
     if #available(iOS 14.0, *) {
@@ -139,7 +137,7 @@ final class NativeInputView: UIStackView, UITextFieldDelegate, UITextViewDelegat
       }
     })
     }
-    if writable && pendingChanges == 0 && !sameText(value, documentValue) {
+    if writable && pendingChanges == 0 && !NativeSwiftKotlinEquality.sameCodeUnits(value, documentValue) {
       component.send(value, to: .init(NativeSwiftInput.valueReturn))
     }
   }

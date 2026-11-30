@@ -35,5 +35,5 @@ internal object DifferentialSpelling {
 
   /** Each float as [float] spells it, comma-separated in brackets. */
   fun floatArray(observed: List<Float>?): String =
-    observed?.joinToString(",", "[", "]") { float(it) } ?: NONE
+    observed?.joinToString(separator = ",", prefix = "[", postfix = "]") { float(it) } ?: NONE
 }

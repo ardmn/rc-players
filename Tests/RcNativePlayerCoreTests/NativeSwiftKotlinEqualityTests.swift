@@ -16,37 +16,37 @@ enum UnicodeForms {
 /// Kotlin's `String.equals` and `Float.equals`, which every "unchanged?" check of the native player
 /// must agree with.
 @Suite struct NativeSwiftKotlinEqualityTests {
-  private typealias Kotlin = NativeSwiftKotlinEquality
+  private typealias Equality = NativeSwiftKotlinEquality
 
   @Test func textInAnotherUnicodeFormIsDifferent() {
     #expect(UnicodeForms.composedEAcute == UnicodeForms.decomposedEAcute, "Swift's own rule")
 
-    #expect(!Kotlin.sameCodeUnits(UnicodeForms.composedEAcute, UnicodeForms.decomposedEAcute))
-    #expect(Kotlin.sameCodeUnits(UnicodeForms.decomposedEAcute, "e\u{301}"))
-    #expect(!Kotlin.sameCodeUnits("ab", "ac"))
+    #expect(!Equality.sameCodeUnits(UnicodeForms.composedEAcute, UnicodeForms.decomposedEAcute))
+    #expect(Equality.sameCodeUnits(UnicodeForms.decomposedEAcute, "e\u{301}"))
+    #expect(!Equality.sameCodeUnits("ab", "ac"))
   }
 
   @Test func bridgedTextComparesByCodeUnitsToo() {
     let bridgedComposed = NSString(string: UnicodeForms.composedEAcute) as String
     let bridgedDecomposed = NSString(string: UnicodeForms.decomposedEAcute) as String
 
-    #expect(!Kotlin.sameCodeUnits(bridgedComposed, UnicodeForms.decomposedEAcute))
-    #expect(!Kotlin.sameCodeUnits(bridgedComposed, bridgedDecomposed))
-    #expect(Kotlin.sameCodeUnits(bridgedDecomposed, UnicodeForms.decomposedEAcute))
+    #expect(!Equality.sameCodeUnits(bridgedComposed, UnicodeForms.decomposedEAcute))
+    #expect(!Equality.sameCodeUnits(bridgedComposed, bridgedDecomposed))
+    #expect(Equality.sameCodeUnits(bridgedDecomposed, UnicodeForms.decomposedEAcute))
   }
 
   @Test func absentTextEqualsOnlyAbsentText() {
-    #expect(Kotlin.sameCodeUnits(nil as String?, nil))
-    #expect(!Kotlin.sameCodeUnits(nil, ""))
-    #expect(!Kotlin.sameCodeUnits("", nil))
+    #expect(Equality.sameCodeUnits(nil as String?, nil))
+    #expect(!Equality.sameCodeUnits(nil, ""))
+    #expect(!Equality.sameCodeUnits("", nil))
   }
 
   @Test func floatsCompareByBitsWithEveryNaNEqual() {
-    #expect(!Kotlin.sameBitsOrBothNaN(Float(0), -0.0))
-    #expect(Kotlin.sameBitsOrBothNaN(Float.nan, -.nan))
-    #expect(Kotlin.sameBitsOrBothNaN([Float.nan, 1], [.nan, 1]))
-    #expect(!Kotlin.sameBitsOrBothNaN([Float(0)], [0, 0]))
-    #expect(!Kotlin.sameBitsOrBothNaN(Float?.none, 0))
+    #expect(!Equality.sameBitsOrBothNaN(Float(0), -0.0))
+    #expect(Equality.sameBitsOrBothNaN(Float.nan, -.nan))
+    #expect(Equality.sameBitsOrBothNaN([Float.nan, 1], [.nan, 1]))
+    #expect(!Equality.sameBitsOrBothNaN([Float(0)], [0, 0]))
+    #expect(!Equality.sameBitsOrBothNaN(Float?.none, 0))
   }
 
   /// The macOS canvas redraws only when its draw commands compare unequal, so a text command whose
@@ -65,7 +65,7 @@ enum UnicodeForms {
       isStroke: false, strokeCap: .butt, strokeJoin: .miter, blendMode: .sourceOver, path: [],
       pathWinding: .nonZero, image: nil, textureImageID: nil, textureTileModeX: 0,
       textureTileModeY: 0, shaderMatrix: nil, filterQuality: nil, usesComponentGeometry: false,
-      gradient: nil, text: text, textSize: 14, textFlags: 0, unsetValueIndices: [],
+      gradient: nil, text: text, textSize: 1, textFlags: 0, unsetValueIndices: [],
       offscreenTarget: nil)
   }
 }

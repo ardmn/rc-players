@@ -166,7 +166,7 @@ struct DifferentialStep: Decodable {
     case .setFloat, .setInteger, .setBoolean, .setString, .setColor, .setLong, .setFloatArray:
       kotlinAccepted == true && op.comparableWrittenValue != kotlinLastStoredWrite
     case .clear:
-      kotlinAccepted == true
+      kotlinAccepted == true && kotlinLastStoredWrite != nil
     case .click(let component):
       switch clicks[component]?.kind {
       case .integer, .float, .text: true

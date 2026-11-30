@@ -138,15 +138,15 @@ public enum NativeSwiftNamedValue: Equatable, Sendable {
   /// Equal as Kotlin's `RcNamedValue` data classes are (`NativeSwiftKotlinEquality`), so a reopen's
   /// seed check agrees with the controllers.
   public static func == (lhs: Self, rhs: Self) -> Bool {
-    typealias Kotlin = NativeSwiftKotlinEquality
+    typealias Equality = NativeSwiftKotlinEquality
     switch (lhs, rhs) {
-    case (.text(let lhs), .text(let rhs)): return Kotlin.sameCodeUnits(lhs, rhs)
-    case (.float(let lhs), .float(let rhs)): return Kotlin.sameBitsOrBothNaN(lhs, rhs)
+    case (.text(let lhs), .text(let rhs)): return Equality.sameCodeUnits(lhs, rhs)
+    case (.float(let lhs), .float(let rhs)): return Equality.sameBitsOrBothNaN(lhs, rhs)
     case (.integer(let lhs, let lhsFloat), .integer(let rhs, let rhsFloat)):
-      return lhs == rhs && Kotlin.sameBitsOrBothNaN(lhsFloat, rhsFloat)
+      return lhs == rhs && Equality.sameBitsOrBothNaN(lhsFloat, rhsFloat)
     case (.color(let lhs), .color(let rhs)): return lhs == rhs
     case (.long(let lhs), .long(let rhs)): return lhs == rhs
-    case (.floatArray(let lhs), .floatArray(let rhs)): return Kotlin.sameBitsOrBothNaN(lhs, rhs)
+    case (.floatArray(let lhs), .floatArray(let rhs)): return Equality.sameBitsOrBothNaN(lhs, rhs)
     case (.text, _), (.float, _), (.integer, _), (.color, _), (.long, _), (.floatArray, _):
       return false
     }

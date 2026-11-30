@@ -9,15 +9,18 @@ import Testing
 @Suite struct NativeSessionRestoreTests {
   private static let floatName = "USER:level"
   private static let undeclaredName = "undeclared"
+  /// Any id: the document declares nothing else.
+  private static let floatID = 51
 
   /// A session over a document declaring one float, `floatName`.
   private static func openDocument() throws -> NativeSwiftDocumentSession {
-    let floatID = 51
+    // Any distinct ids and size: the test reads only the named float.
+    let (rootID, documentSide) = (1, 10)
     let wire = NativeTestWire()
-    wire.header(width: 10, height: 10)
-    wire.u8(NativeSwiftWireOpcode.dataFloat).int(floatID).float(0)
-    wire.named(floatID, NativeTestWire.NamedType.float, floatName)
-    wire.u8(NativeSwiftWireOpcode.layoutRoot).int(1).u8(NativeSwiftWireOpcode.containerEnd)
+    wire.header(width: documentSide, height: documentSide)
+    wire.u8(NativeSwiftWireOpcode.dataFloat).int(Self.floatID).float(0)
+    wire.named(Self.floatID, NativeTestWire.NamedType.float, floatName)
+    wire.u8(NativeSwiftWireOpcode.layoutRoot).int(rootID).u8(NativeSwiftWireOpcode.containerEnd)
     return NativeSwiftDocumentSession.open(
       prepared: try NativeSwiftPreparedDocument.decode(data: wire.data))
   }
@@ -32,5 +35,6 @@ import Testing
     ])
 
     #expect(refusedNames == [Self.undeclaredName, Self.floatName])
+    #expect(try session.probeValues(timeSeconds: 0).floats[Self.floatID] == 2)
   }
 }

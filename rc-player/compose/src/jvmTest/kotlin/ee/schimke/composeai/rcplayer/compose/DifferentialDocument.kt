@@ -174,22 +174,18 @@ internal object DifferentialDocument {
 
   val VARIABLES =
     listOf(
-      integer(user(COUNT), USER_COUNT_ID, INITIAL_USER_COUNT),
-      integer(COUNT, COUNT_ID, INITIAL_COUNT),
-      integer(user(FLAG), USER_FLAG_ID, FLAG_OFF),
-      integer(STEPS, STEPS_ID, INITIAL_STEPS),
-      float(user(LEVEL), USER_LEVEL_ID, INITIAL_LEVEL),
-      float(RATIO, RATIO_ID, INITIAL_RATIO),
-      text(
-        user(TITLE),
-        USER_TITLE_ID,
-        DifferentialStrings.HELLO,
-      ),
-      text(LABEL, LABEL_ID, DifferentialStrings.PLAIN),
-      color(user(ACCENT), USER_ACCENT_ID, INITIAL_ACCENT_ARGB),
-      color(TINT, TINT_ID, INITIAL_TINT_ARGB),
-      long(user(SINCE), USER_SINCE_ID, INITIAL_SINCE),
-      floatArray(SAMPLES, SAMPLES_ID, INITIAL_SAMPLES),
+      integer(name = user(COUNT), id = USER_COUNT_ID, initial = INITIAL_USER_COUNT),
+      integer(name = COUNT, id = COUNT_ID, initial = INITIAL_COUNT),
+      integer(name = user(FLAG), id = USER_FLAG_ID, initial = FLAG_OFF),
+      integer(name = STEPS, id = STEPS_ID, initial = INITIAL_STEPS),
+      float(name = user(LEVEL), id = USER_LEVEL_ID, initial = INITIAL_LEVEL),
+      float(name = RATIO, id = RATIO_ID, initial = INITIAL_RATIO),
+      text(name = user(TITLE), id = USER_TITLE_ID, initial = DifferentialStrings.HELLO),
+      text(name = LABEL, id = LABEL_ID, initial = DifferentialStrings.PLAIN),
+      color(name = user(ACCENT), id = USER_ACCENT_ID, initialArgb = INITIAL_ACCENT_ARGB),
+      color(name = TINT, id = TINT_ID, initialArgb = INITIAL_TINT_ARGB),
+      long(name = user(SINCE), id = USER_SINCE_ID, initial = INITIAL_SINCE),
+      floatArray(name = SAMPLES, id = SAMPLES_ID, initial = INITIAL_SAMPLES),
     )
 
   // What the clicks write. A fraction onto an integer and an integer onto a float cross the two
@@ -327,10 +323,10 @@ internal object DifferentialDocument {
     DifferentialVariable.of(name, RcColorConstant(id, initialArgb))
 
   private fun long(name: String, id: Int, initial: Long) =
-    DifferentialVariable.of(name, RcLongConstant(id, initial))
+    DifferentialVariable.of(name, RcLongConstant(id = id, value = initial))
 
   private fun floatArray(name: String, id: Int, initial: List<Float>) =
-    DifferentialVariable.of(name, RcFloatList(id, initial.map(::literal)))
+    DifferentialVariable.of(name, RcFloatList(id = id, values = initial.map(::literal)))
 
   private fun literal(value: Float) = RcFloatWord.literal(value)
 

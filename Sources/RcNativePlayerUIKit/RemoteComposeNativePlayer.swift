@@ -804,13 +804,13 @@
         await pump?.value
         let failedWrites = failed ? presentation.failedWrites : [:]
         let written = await presentation.engine.writtenNamedValues().map {
-          NativeStartingValue(name: $0.name, value: $0.value)
+          NativeStartingValue(name: $0.name, namedValue: $0.value)
         }
         // A write of a left-out name replaces it, even one that failed; then neither a written nor
         // a left-out value that failed the session is handed on.
         return NativeCarriedValues(
           values: NativeStartingValue.merging(presentation.leftOut, with: written).filter {
-            failedWrites[$0.name] != $0.value
+            failedWrites[$0.name] != $0.namedValue
           },
           takenHostWrites: presentation.takenHostWrites)
       }
@@ -872,7 +872,7 @@
       let seed = (namedValueSeed?() ?? []).map { entry in
         let name = NativeHostNameKey.key(entry.name, by: declarations)
         let seedWrite = NativeHostValue(
-          value: entry.value?.coreValue, writeNumber: hostWriteCounts[name] ?? 0)
+          writtenValue: entry.value?.coreValue, writeNumber: hostWriteCounts[name] ?? 0)
         return (name: name, seedWrite: seedWrite)
       }
       // A reopen that supersedes this open before it presents starts from the same values.
@@ -913,10 +913,10 @@
             for (name, value) in initialByName {
               // The host cleared it in a reopen's seed before any session presented: the
               // document's own value, not the one the first open was handed.
-              if let host = takenHostWrites[name], host.value == nil { continue }
-              initialStarting.append(NativeStartingValue(name: name, value: value))
+              if let host = takenHostWrites[name], host.writtenValue == nil { continue }
+              initialStarting.append(NativeStartingValue(name: name, namedValue: value))
               if takenHostWrites[name] == nil {
-                takenHostWrites[name] = NativeHostValue(value: value, writeNumber: 0)
+                takenHostWrites[name] = NativeHostValue(writtenValue: value, writeNumber: 0)
               }
             }
             startedFrom = NativeCarriedValues(
@@ -934,7 +934,7 @@
             let (engine, frame) = try await NativePlayerEngine.open(
               prepared: prepared, hostDensity: hostDensity, hostFontScale: hostFontScale,
               wallClock: wallClock, visibilityAnimations: visibilityAnimations,
-              namedValues: namedValues.map { (name: $0.name, value: $0.value) })
+              namedValues: namedValues.map { (name: $0.name, value: $0.namedValue) })
             try Task.checkCancellation()
             onFirstFrameModelBuilt?()
             let model = try NativeDocument(
@@ -1464,7 +1464,7 @@
         if value == nil { presentation.leftOut.removeAll { $0.name == declared } }
         if let writeNumber = pending.hostWrite {
           presentation.takenHostWrites[declared] = NativeHostValue(
-            value: value, writeNumber: writeNumber)
+            writtenValue: value, writeNumber: writeNumber)
         }
       case .failed:
         if let value {

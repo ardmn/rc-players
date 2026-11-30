@@ -219,7 +219,7 @@ internal object DifferentialGenerator {
         when {
           roll < REPEAT_BELOW && lastWrite != null -> lastWrite
           roll < HOST_WRITE_BELOW -> hostWrite(random)
-          roll < CLEAR_BELOW -> Clear(DifferentialHostNames.WRITES_BY_NAME.pick(random).first)
+          roll < CLEAR_BELOW -> Clear(DifferentialHostNames.NAMES.pick(random))
           roll < CLICK_BELOW -> Click(CLICK_COMPONENTS.pick(random))
           roll < REOPEN_BELOW -> Reopen
           else -> Frame
@@ -262,7 +262,7 @@ internal object DifferentialGenerator {
   private fun Random.ordinaryLong(): Long = ordinaryInteger().toLong()
 
   private fun Random.ordinaryFloatArray(): List<Float> =
-    List(nextIntFrom(1, until = MAX_ORDINARY_ARRAY_SIZE + 1)) { ordinaryFloat() }
+    List(nextIntFrom(from = 1, until = MAX_ORDINARY_ARRAY_SIZE + 1)) { ordinaryFloat() }
 
   /** A string within the limit, or one time in [PAST_LIMIT_ODDS] the one past it. */
   private fun randomString(random: Random): String =

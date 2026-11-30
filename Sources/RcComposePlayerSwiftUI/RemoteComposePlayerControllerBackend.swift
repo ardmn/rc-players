@@ -46,10 +46,8 @@ enum ControllerNamedValue: Equatable {
   /// A float array, which replaces the list the document keeps at that name.
   case floatArray([Float])
 
-  /// Equal as Kotlin's `RcNamedValue` data classes are: a float by `Float.equals` (-0.0 differs from
-  /// 0.0, every NaN equals every NaN), a string by its exact encoding, not canonical equivalence.
-  /// `NativeSwiftKotlinEquality`'s rules, repeated because the overlay also compiles without the
-  /// native core; `controllerValuesCompareAsTheCoreDoes` fails when they drift.
+  /// Equal as Kotlin's `RcNamedValue` data classes are: `NativeSwiftKotlinEquality`'s rules, copied
+  /// because the overlay compiles without the core (`controllerValuesCompareAsTheCoreDoes`).
   static func == (lhs: Self, rhs: Self) -> Bool {
     switch (lhs, rhs) {
     case (.float(let lhs), .float(let rhs)): sameKotlinFloat(lhs, rhs)

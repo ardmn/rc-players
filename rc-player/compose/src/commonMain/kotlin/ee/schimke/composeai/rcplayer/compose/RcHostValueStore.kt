@@ -1,5 +1,6 @@
 package ee.schimke.composeai.rcplayer.compose
 
+import ee.schimke.composeai.rcplayer.protocol.RcFloatList
 import ee.schimke.composeai.rcplayer.protocol.RcHostNames
 import ee.schimke.composeai.rcplayer.runtime.RcNamedValue
 import ee.schimke.composeai.rcplayer.runtime.fitsWireType
@@ -13,8 +14,12 @@ internal class RcHostValueStore(val valuesByDeclaredName: MutableMap<String, RcN
   var declaredTypes: Map<String, Int> = emptyMap()
     private set
 
-  /** Stores [value] under the name [name] resolves to; false when undeclared or of another type. */
+  /**
+   * Stores [value] under the name [name] resolves to; false when undeclared, of another type, or a
+   * float array no float list can hold ([RcFloatList.canHold]).
+   */
   fun set(name: String, value: RcNamedValue): Boolean {
+    if (value is RcNamedValue.FloatArrayValue && !RcFloatList.canHold(value.values)) return false
     val declaredName = declaredTypes.acceptedHostName(name, value) ?: return false
     valuesByDeclaredName[declaredName] = value
     return true

@@ -58,7 +58,7 @@ import Testing
 
   /// `ControllerNamedValue.==` repeats `NativeSwiftKotlinEquality`'s rules; the two must agree.
   @Test func controllerValuesCompareAsTheCoreDoes() {
-    typealias Kotlin = NativeSwiftKotlinEquality
+    typealias Equality = NativeSwiftKotlinEquality
     let floats: [Float] = [0, -0.0, .nan, 1]
     let texts = [UnicodeTestStrings.composedEAcute, UnicodeTestStrings.decomposedEAcute, ""]
     let floatArrays: [[Float]] = [[], [0], [-0.0], [.nan], [0, 0]]
@@ -66,19 +66,19 @@ import Testing
     for lhs in floats {
       for rhs in floats {
         let controllerEqual = ControllerNamedValue.float(lhs) == .float(rhs)
-        #expect(controllerEqual == Kotlin.sameBitsOrBothNaN(lhs, rhs))
+        #expect(controllerEqual == Equality.sameBitsOrBothNaN(lhs, rhs))
       }
     }
     for lhs in texts {
       for rhs in texts {
         let controllerEqual = ControllerNamedValue.text(lhs) == .text(rhs)
-        #expect(controllerEqual == Kotlin.sameCodeUnits(lhs, rhs))
+        #expect(controllerEqual == Equality.sameCodeUnits(lhs, rhs))
       }
     }
     for lhs in floatArrays {
       for rhs in floatArrays {
         let controllerEqual = ControllerNamedValue.floatArray(lhs) == .floatArray(rhs)
-        #expect(controllerEqual == Kotlin.sameBitsOrBothNaN(lhs, rhs))
+        #expect(controllerEqual == Equality.sameBitsOrBothNaN(lhs, rhs))
       }
     }
   }

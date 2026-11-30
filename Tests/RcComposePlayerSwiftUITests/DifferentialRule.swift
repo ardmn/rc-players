@@ -37,7 +37,7 @@ struct DifferentialStepContext {
 /// explain at least one divergence, so a rule the players stop needing fails the suite. A rule
 /// explains a step only when the step's kind, its one target and both values fit.
 enum DifferentialRule: String, CaseIterable, CustomStringConvertible {
-  /// The native controller and session refuse a NaN or infinite float, alone or in a float array
+  /// The native controller and session refuse a NaN or infinite float
   /// (`NativeSwiftNamedVariableDeclarations.accepts`); the Kotlin controller checks only the type.
   case nativeRefusesNonFiniteFloat
   /// The native side refuses a host string longer than a document string may be
@@ -63,10 +63,6 @@ enum DifferentialRule: String, CaseIterable, CustomStringConvertible {
     case (.nativeRefusesNonFiniteFloat, .setFloat(_, let float)):
       return !float.isFinite
         && refusalExplains(context, target: target, kotlinShows: DifferentialSpelling.float(float))
-    case (.nativeRefusesNonFiniteFloat, .setFloatArray(_, let floats)):
-      return !floats.allSatisfy(\.isFinite)
-        && refusalExplains(
-          context, target: target, kotlinShows: DifferentialSpelling.floatArray(floats))
     case (.nativeRefusesOverLongString, .setString(_, let index)):
       let overLong =
         context.fixture.strings[index].utf8.count > NativeSwiftDocumentDecoder.maximumStringBytes
