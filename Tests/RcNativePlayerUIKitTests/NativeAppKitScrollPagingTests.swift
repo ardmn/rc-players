@@ -34,13 +34,15 @@
     /// Partway through, the position is AndroidX's: `releaseAtRestForward` in the core suite's
     /// `velocity-easing.reference.json` is this release, 0.6 of a 480-pixel page, at rest.
     @Test func partwayThroughTheSettleThePositionIsAndroidXs() throws {
-      let reference = try AndroidXRelease.atRestForward()
-      let (seconds, androidXPixels) = try #require(reference.samples.first { $0[0] > 0 }).pair
+      let androidX = try AndroidXRelease.atRestForward()
 
       let midway = try AppKitScrollProbe.readout(
-        ofPagedAfterDragging: CGFloat(reference.releasedAt), observedAfter: TimeInterval(seconds))
+        ofPagedAfterDragging: CGFloat(androidX.releasedAt),
+        observedAfter: Self.partwayThroughTheSettle)
 
-      #expect(abs(midway.offset - points(androidXPixels)) <= AndroidXRelease.tolerance)
+      let expected = try androidX.pixels(atSeconds: Self.partwayThroughTheSettle)
+      #expect(abs(midway.offset - points(expected)) <= AndroidXRelease.tolerance)
+      #expect(midway.offset > points(androidX.releasedAt))
     }
 
     /// A tap outside the scroll during the settle leaves the settle running onto the page.
@@ -107,9 +109,5 @@
       let reference = try JSONDecoder().decode(Reference.self, from: Data(contentsOf: fixture))
       return try #require(reference.cases.first { $0.name == "releaseAtRestForward" })
     }
-  }
-
-  extension Array where Element == Float {
-    fileprivate var pair: (Float, Float) { (self[0], self[1]) }
   }
 #endif

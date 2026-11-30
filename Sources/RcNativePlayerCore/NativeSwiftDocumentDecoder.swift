@@ -2228,9 +2228,13 @@ enum NativeSwiftDocumentDecoder {
         _ = try input.int("touch expression effects")
         // Only a scroll's touch expression is kept; any other is read past without its words.
         let scrolled = modifierContainers.last?.scrollOwner
-        func lengthPrefixedWords(_ name: String) throws -> (header: Int, words: [UInt32]) {
+        // AndroidX masks the expression's and the stops' length headers, not the easing spec's.
+        func lengthPrefixedWords(_ name: String, masked: Bool = true) throws
+          -> (header: Int, words: [UInt32])
+        {
           let header = try input.int("touch expression \(name) length")
-          let length = header & NativeSwiftTouchExpressionHeader.lengthMask
+          let length = masked ? header & NativeSwiftTouchExpressionHeader.lengthMask : header
+          guard length >= 0 else { throw input.malformed("Touch expression \(name) is negative") }
           guard length <= NativeSwiftTouchExpressionHeader.maximumLength else {
             throw input.malformed("Touch expression \(name) is too long")
           }
@@ -2243,16 +2247,23 @@ enum NativeSwiftDocumentDecoder {
         }
         let expression = try lengthPrefixedWords("expression")
         let stops = try lengthPrefixedWords("stops")
-        let easing = try lengthPrefixedWords("easing")
+        let easing = try lengthPrefixedWords("easing", masked: false)
         // Inside a scroll modifier this is the scroll's drag (AndroidX's
-        // `ScrollModifierOperation.inflate` adopts it), which stops at the last child.
+        // `ScrollModifierOperation.inflate` adopts it), which stops at the last child. Only one that
+        // writes the scroll's own position settles it, as the drag writes that position.
         if let scrolled {
           scrolled.scrollHasTouchExpression = true
-          scrolled.scrollStop = NativeSwiftScrollStop(
-            positionID: outputID,
-            mode: NativeSwiftTouchExpressionHeader.stopMode(ofStopsHeader: stops.header),
-            expressionWords: expression.words, minimumWord: minimumWord, maximumWord: maximumWord,
-            specWords: stops.words, limits: NativeSwiftSettleLimits(easingSpec: easing.words))
+          let scrolledPositionID = scrolled.scrollPositionWord.flatMap(
+            NativeSwiftFloatExpression.referenceID)
+          scrolled.scrollStop =
+            scrolledPositionID == outputID
+            ? NativeSwiftScrollStop(
+              positionID: outputID,
+              mode: NativeSwiftTouchExpressionHeader.stopMode(ofStopsHeader: stops.header),
+              expressionWords: expression.words, minimumWord: minimumWord,
+              maximumWord: maximumWord, specWords: stops.words,
+              limits: NativeSwiftSettleLimits(easingSpec: easing.words))
+            : nil
         }
       case NativeSwiftWireOpcode.particleDefine:  // Particle define
         // From AndroidX's ParticlesCreate.read: an id, the particle count, then a variable count and

@@ -1554,8 +1554,8 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     stateLock.lock()
     defer { stateLock.unlock() }
     guard let positionID = document.nodes[componentID]?.scrollStop?.positionID,
-      let caughtAt = scrollSettles.stop(
-        positionID, at: timeSeconds, storedValue: storedValue(of:))
+      let caughtAt = scrollSettles.stopSettle(
+        of: positionID, at: timeSeconds, storedValue: storedValue(of:))
     else { return nil }
 
     writeFloatViews(positionID, caughtAt)
@@ -1581,15 +1581,17 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   ) throws -> Bool {
     stateLock.lock()
     defer { stateLock.unlock() }
-    guard let stop = document.nodes[componentID]?.scrollStop, stop.settlesOnEvenNotches else {
-      return false
-    }
+    guard let stop = document.nodes[componentID]?.scrollStop, stop.settlesOnEvenNotches,
+      timeSeconds.isFinite
+    else { return false }
 
     let layoutWrites = scrollExtentWrites { $0 == componentID ? measurement : nil }
     if loadLayoutFloats(layoutWrites) { staticSnapshotCache = nil }
     guard
       let settle = stop.settle(
-        releasedWith: sample, values: try resolvedFloats(timeSeconds: timeSeconds),
+        releasedWith: sample,
+        // The release reads slots, not animations: advancing those here would run them twice.
+        values: try resolvedFloats(timeSeconds: timeSeconds, resolveAnimatedValues: false),
         at: timeSeconds)
     else { return false }
 

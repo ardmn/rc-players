@@ -164,8 +164,6 @@ private struct NativeMacScrollDrag {
   let startOffset: Float
   var currentOffset: Float
   let maximum: Float
-  /// What the last layout measured of the scroll, handed to the session's settle on release.
-  let measurement: NativeSwiftScrollMeasurement?
 }
 
 private struct NativeMacScrollFling {
@@ -208,7 +206,6 @@ private struct NativeMacScrollTarget {
   let direction: NativeSwiftScrollDirection
   let offset: Float
   let maximum: Float
-  let measurement: NativeSwiftScrollMeasurement?
 }
 
 private enum NativeMacScrollMotion {
@@ -263,7 +260,7 @@ private struct NativeMacInputReplay {
           NativeMacScrollDrag(
             componentID: target.componentID, positionID: target.positionID,
             direction: target.direction, startPoint: step.point, startOffset: offset,
-            currentOffset: offset, maximum: target.maximum, measurement: target.measurement))
+            currentOffset: offset, maximum: target.maximum))
       } else {
         scroll = .idle
       }
@@ -290,7 +287,9 @@ private struct NativeMacInputReplay {
           sample: NativeSwiftPointerSample(
             x: Float(step.point.x), y: Float(step.point.y), velocityX: Float(step.velocity.dx),
             velocityY: Float(step.velocity.dy)),
-          measurement: activeDrag.measurement, timeSeconds: step.at)
+          // The layout as it stands at the release: a resize during the drag moved the notches.
+          measurement: view.scrollMeasurement(ofComponent: activeDrag.componentID),
+          timeSeconds: step.at)
         if !settlesInTheSession, fingerVelocity != 0 {
           scroll = .flinging(
             NativeMacScrollFling(
@@ -1826,6 +1825,11 @@ private final class NativeMacDocumentView: NSView {
   /// Walks outwards from the deepest view under the point: the first component that *accepts* this
   /// gesture is the one the reference would have delivered to, and one that merely contains the point
   /// is not.
+  /// What the last layout measured of the scroll with `componentID`, or nil.
+  func scrollMeasurement(ofComponent componentID: Int) -> NativeSwiftScrollMeasurement? {
+    component.component(withID: componentID)?.scrollMeasurement
+  }
+
   func gestureTarget(at point: CGPoint, for kind: NativeSwiftGestureKind) -> Int? {
     // `point` is in this view's (document) coordinates; `hitTest` wants its superview's, and the
     // flip between them is the difference between a click landing and missing by a mirrored y.
@@ -3242,8 +3246,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     return NativeMacScrollTarget(
       componentID: node.componentID, positionID: positionID, direction: direction,
       offset: node.scrollOffset,
-      maximum: max(node.scrollMaximum, scrollMeasurement?.maximumOffset ?? 0),
-      measurement: scrollMeasurement)
+      maximum: max(node.scrollMaximum, scrollMeasurement?.maximumOffset ?? 0))
   }
 
   override func layout() {
@@ -3414,7 +3417,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     NativeLayoutEngine.isStructural(layoutNode)
   }
   /// What the last layout measured of this scroll; nil for a component that does not scroll.
-  private var scrollMeasurement: NativeSwiftScrollMeasurement?
+  private(set) var scrollMeasurement: NativeSwiftScrollMeasurement?
   private var flattenedLayoutItems: [NativeMacComponentView] {
     NativeLayoutEngine.flattenedLayoutItems(of: self)
   }

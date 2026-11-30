@@ -22,6 +22,8 @@ struct NativeSwiftScrollStop: Sendable, Equatable {
   let maximumWord: UInt32
   /// The stop spec as float words: for even notches, the count and an optional notch maximum.
   let specWords: [UInt32]
+  /// Where an even-notch spec carries its notch maximum (`mOutStopSpec[1]`).
+  private static let notchMaximumIndex = 1
   let limits: NativeSwiftSettleLimits
 
   /// Whether a release settles here: only even notches, and never in AndroidX's wrap mode (a
@@ -48,7 +50,8 @@ struct NativeSwiftScrollStop: Sendable, Equatable {
       minimumWord: minimumWord, maximumWord: maximumWord, minimumAtRelease: resolve(minimumWord),
       maximumAtRelease: resolve(maximumWord))
     let spec = specWords.map(resolve)
-    let notchMaximum = spec.count > 1 ? spec[1] : range.maximumAtRelease
+    let notchMaximum =
+      spec.count > Self.notchMaximumIndex ? spec[Self.notchMaximumIndex] : range.maximumAtRelease
     guard let slope = try? releaseSlope(sample, values: values), slope.isFinite,
       let count = spec.first,
       let destination = NativeSwiftEvenNotches.destination(
@@ -102,8 +105,8 @@ struct NativeSwiftScrollSettles: Sendable {
 
   /// Ends the settle of `positionID` and returns where it has the scroll at `time`, or nil when
   /// it was not settling. `storedValue` reads the session's value of a range word.
-  mutating func stop(
-    _ positionID: Int, at time: TimeInterval, storedValue: (UInt32) -> Float?
+  mutating func stopSettle(
+    of positionID: Int, at time: TimeInterval, storedValue: (UInt32) -> Float?
   ) -> Float? {
     settlesByPositionID.removeValue(forKey: positionID)?.position(
       at: time, storedValue: storedValue)
@@ -169,10 +172,11 @@ enum NativeSwiftEvenNotches {
     let wholeCount = Float(nativeSwiftIntegerView(count))
     guard wholeCount != 0 else { return nil }
 
-    let target = min(max(position + slope / 2, minimum), maximum)
+    // Clamped to the maximum first, as `getStopPosition` clamps: a minimum above it wins.
+    let target = max(min(position + slope / 2, maximum), minimum)
     let step = (notchMaximum - minimum) / wholeCount
     let notchIndex = Float(nativeSwiftIntegerView(0.5 + (target - minimum) / step))
-    return min(max(minimum + step * notchIndex, minimum), maximum)
+    return max(min(minimum + step * notchIndex, maximum), minimum)
   }
 }
 
@@ -292,7 +296,11 @@ struct NativeSwiftVelocityEasing: Sendable, Equatable {
 
   /// The sign `VelocityEasing` steers by, zero for zero: Swift's `sign` has no zero.
   private static func signum(_ value: Float) -> Float {
-    value > 0 ? 1 : (value < 0 ? -1 : 0)
+    switch value {
+    case ..<0: -1
+    case 0: 0
+    default: 1
+    }
   }
 
   /// The value `time` seconds after the release: `VelocityEasing.getPos`.

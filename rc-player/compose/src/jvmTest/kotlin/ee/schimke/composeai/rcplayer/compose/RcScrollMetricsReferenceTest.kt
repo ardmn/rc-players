@@ -63,7 +63,10 @@ class RcScrollMetricsReferenceTest {
     var playerState: RcPlayerState? = null
     runDocument(PAGED_PATH, onStateChanged = { playerState = it }) {
       dragPages(distance)
-      val offsetPx = requireNotNull(playerState).float(scrollPositionId(PAGED_PATH)) ?: 0f
+      val offsetPx =
+        requireNotNull(requireNotNull(playerState).float(scrollPositionId(PAGED_PATH))) {
+          "the drag wrote the pager's position"
+        }
 
       assertEquals(expectedReadout(PAGED, state, OFFSET), offsetPx / PIXELS_PER_POINT, state)
       assertReadouts(PAGED, state, ignoring = OFFSET)

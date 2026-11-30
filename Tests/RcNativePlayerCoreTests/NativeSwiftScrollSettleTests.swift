@@ -191,6 +191,19 @@ import Testing
     }
   }
 
+  /// `getStopPosition` clamps to the maximum first, so a minimum above the maximum (a maximum not
+  /// laid out yet) wins.
+  @Test func aMinimumAboveTheMaximumWins() {
+    let minimum = Self.spacing
+    let unsetMaximum: Float = 0
+
+    let settled = NativeSwiftEvenNotches.destination(
+      from: 0, slope: 0, minimum: minimum, maximum: unsetMaximum, count: Self.notchCount,
+      notchMaximum: Self.range)
+
+    #expect(settled == minimum)
+  }
+
   /// A range with no length has one stop, its minimum.
   @Test func aRangeWithNoLengthSettlesOnItsMinimum() {
     #expect(destination(from: 0, count: Self.notchCount, notchMaximum: 0, maximum: 0) == 0)
