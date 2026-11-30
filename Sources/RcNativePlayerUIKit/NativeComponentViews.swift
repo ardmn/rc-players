@@ -1612,7 +1612,7 @@
     func layoutContentSize(fitting available: CGSize) -> CGSize {
       switch node.kind {
       case .text:
-        // Measuring only reads the label, so the scale it is measured at is applied first.
+        // Measuring does not change what the label draws, so the scale is applied first.
         guard let label = textLabels.first else { return .zero }
         label.apply(documentScale: documentScale, layoutDensityScale: layoutDensityScale)
         return label.preferredSize(

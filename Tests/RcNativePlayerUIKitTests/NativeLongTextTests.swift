@@ -110,6 +110,8 @@ import Testing
         #expect(
           comparison.drawsTheSame,
           "\(text.prefix(4)): the box shows the prefix's line \(-shown), drawn otherwise")
+        // Cut, or the whole text would only be compared with itself.
+        #expect(comparison.wasCut)
       }
     }
   }

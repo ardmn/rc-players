@@ -102,7 +102,8 @@
     /// The size the label's configured text takes in a `maximumWidth` x `maximumHeight` box, laid
     /// out by TextKit 1 only up to the prefix the box shows (`NativeVisibleTextPrefix`).
     ///
-    /// Only reads the label (see `apply(documentScale:layoutDensityScale:)`) and fills its cache.
+    /// Changes nothing the label draws (see `apply(documentScale:layoutDensityScale:)`); fills its
+    /// cache, and for a long text whose every line shows starts laying out its runs.
     func preferredSize(maximumWidth: CGFloat, maximumHeight: CGFloat = .infinity) -> CGSize {
       measurement(in: MeasuredBox(width: maximumWidth, height: maximumHeight))?.size ?? .zero
     }
@@ -154,6 +155,8 @@
       if let runsAtWidth { return runsAtWidth }
 
       textRuns?.cancel()
+      // Measurements that showed the old runs would place them at the wrong width.
+      measurementCache.removeAll(keepingCapacity: true)
       let runs = NativeTextRuns(text: wholeText, width: box.width)
       runs.onRunsAdded = { [weak self, weak runs] band in
         guard let self, let runs, self.textRuns === runs else { return }
