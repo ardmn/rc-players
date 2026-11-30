@@ -534,7 +534,7 @@ class RcValueOrderReferenceTest {
     const val ACTION_FLOAT_START = 4f
     const val ACTION_FLOAT_STEP = 2.5f
 
-    /** AndroidX clicks twice: 4 + 2 * 2.5 = 9; the Swift twin uses the same count. */
+    /** AndroidX clicks twice: 4 + 2 * 2.5 = 9. */
     const val FLOAT_ACTION_CLICKS = 2
 
     /** AndroidX `testIncrementMultipleTimes` clicks three times. */

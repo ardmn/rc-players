@@ -195,7 +195,7 @@ import Testing
     #expect(
       values.integers[Self.cycleIntegerID] == 1 && values.floats[Self.cycleFloatID] == 2,
       "\(values.integers[Self.cycleIntegerID] as Any)")
-    #expect(values.floats[System.year] == Float(clock.fields.year))
+    #expect(values.floats[System.year] == Float(ReferenceEpochUTC.year))
   }
 
   /// A probe after a host write at an already resolved instant resolves again and reads the write.

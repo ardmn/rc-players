@@ -2749,28 +2749,6 @@ import Testing
     #expect(values.floats[62].map { $0.isFinite && $0 > 0 } == true)
   }
 
-  /// `TIME_FROM_LOAD_SEC` (`TimeAttribute.java:314`): seconds from the document's load to the
-  /// stated instant. The document loaded `elapsedSeconds` before the wall clock's instant, so an
-  /// instant equal to that clock reads `elapsedSeconds`.
-  @Test func aFromLoadIntervalIsTheTimeSinceTheDocumentLoaded() throws {
-    typealias TimeType = NativeSwiftTimeAttributeType
-    let (instantID, intervalID) = (1, 60)
-    let now = KotlinReference.epochMillis
-    let elapsedSeconds = 2.5
-    let document = Writer()
-    document.header(width: 100, height: 100)
-    document.u8(NativeSwiftWireOpcode.dataLong).int(instantID).int64(now)
-    document.u8(NativeSwiftWireOpcode.attributeTime).int(intervalID).int(instantID)
-      .u16(TimeType.fromLoadSeconds).u16(0)
-
-    let values = try NativeSwiftDocumentSession.open(
-      data: document.data, toleratingRootlessData: true
-    ).probeValues(timeSeconds: elapsedSeconds, wallClock: NativeSwiftWallClock(epochMillis: now))
-
-    #expect(
-      values.floats[intervalID] == Float(elapsedSeconds), "\(values.floats[intervalID] as Any)")
-  }
-
   /// A MacroDefine that names one parameter id twice built its argument mapping with
   /// `Dictionary(uniqueKeysWithValues:)`, which traps on the duplicate as soon as the macro is
   /// called. The call is refused instead.

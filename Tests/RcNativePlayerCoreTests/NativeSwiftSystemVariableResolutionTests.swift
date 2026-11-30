@@ -12,7 +12,7 @@ import Testing
   private static let kotlinClock = NativeSwiftWallClock(epochMillis: KotlinReference.epochMillis)
   /// Kotlin's unscaled FONT_SIZE (`RcSystemVariableTest.kt:661`).
   private static let unscaledFontSize: Float = 14
-  private static let millisecondsPerSecond = 1000
+  private static let millisecondsPerSecond = NativeSwiftDocumentSession.millisecondsPerSecond
 
   /// A conversion of `TIME_IN_SEC` is drawn and asks for a wall-clock refresh, at the root and in
   /// layout content: both the resolution steps and the clock scan must see it.
@@ -22,7 +22,8 @@ import Testing
     let millisecondsPastTheSecond = 789
     let secondsPerHour = 3600
     let wallClock = NativeSwiftWallClock(
-      epochMillis: Int64(epochSeconds * Self.millisecondsPerSecond + millisecondsPastTheSecond),
+      epochMillis: Int64(epochSeconds) * Self.millisecondsPerSecond
+        + Int64(millisecondsPastTheSecond),
       offsetSeconds: 0)
     /// `TIME_IN_SEC` is the second of the hour.
     let expected = "\(epochSeconds % secondsPerHour)"
@@ -61,8 +62,8 @@ import Testing
 
     let values = try session.probeValues(timeSeconds: 0, wallClock: Self.kotlinClock)
     #expect(
-      values.floats[System.dayOfMonth] == Float(KotlinReference.epochUTCDayOfMonth)
-        && values.floats[System.year] == Float(KotlinReference.epochUTCYear),
+      values.floats[System.dayOfMonth] == Float(ReferenceEpochUTC.dayOfMonth)
+        && values.floats[System.year] == Float(ReferenceEpochUTC.year),
       "\(values.floats[System.dayOfMonth] as Any) \(values.floats[System.year] as Any)")
   }
 
@@ -167,6 +168,49 @@ import Testing
 
     let widths = try session.snapshot(timeSeconds: firstFrameSeconds).drawnWidths
     #expect(widths == [Float(firstFrameSeconds)], "\(widths)")
+  }
+
+  /// `TIME_FROM_LOAD_SEC` multiplies in Float (`delta * 1E-3f`, `TimeAttribute.java:314`): 15 ms
+  /// is `Float(15) * 0.001`, one ulp above the Double product rounded to Float.
+  @Test func aFromLoadIntervalRoundsAsAFloatProduct() throws {
+    typealias TimeType = NativeSwiftTimeAttributeType
+    let (instantID, intervalID) = (1, 60)
+    let millisecondsAfterLoad: Int64 = 15
+    let now = KotlinReference.epochMillis
+    let document = Writer()
+    document.header(width: 100, height: 100)
+    document.u8(NativeSwiftWireOpcode.dataLong).int(instantID).int64(now + millisecondsAfterLoad)
+    document.u8(NativeSwiftWireOpcode.attributeTime).int(intervalID).int(instantID)
+      .u16(TimeType.fromLoadSeconds).u16(0)
+
+    let values = try NativeSwiftDocumentSession.open(
+      data: document.data, toleratingRootlessData: true
+    ).probeValues(timeSeconds: 0, wallClock: NativeSwiftWallClock(epochMillis: now))
+
+    let floatProduct = Float(millisecondsAfterLoad) * Float(0.001)
+    #expect(values.floats[intervalID] == floatProduct, "\(values.floats[intervalID] as Any)")
+  }
+
+  /// `TIME_FROM_LOAD_SEC` (`TimeAttribute.java:314`): seconds from the document's load to the
+  /// stated instant. The document loaded `elapsedSeconds` before the wall clock's instant, so an
+  /// instant equal to that clock reads `elapsedSeconds`.
+  @Test func aFromLoadIntervalIsTheTimeSinceTheDocumentLoaded() throws {
+    typealias TimeType = NativeSwiftTimeAttributeType
+    let (instantID, intervalID) = (1, 60)
+    let now = KotlinReference.epochMillis
+    let elapsedSeconds = 2.5
+    let document = Writer()
+    document.header(width: 100, height: 100)
+    document.u8(NativeSwiftWireOpcode.dataLong).int(instantID).int64(now)
+    document.u8(NativeSwiftWireOpcode.attributeTime).int(intervalID).int(instantID)
+      .u16(TimeType.fromLoadSeconds).u16(0)
+
+    let values = try NativeSwiftDocumentSession.open(
+      data: document.data, toleratingRootlessData: true
+    ).probeValues(timeSeconds: elapsedSeconds, wallClock: NativeSwiftWallClock(epochMillis: now))
+
+    #expect(
+      values.floats[intervalID] == Float(elapsedSeconds), "\(values.floats[intervalID] as Any)")
   }
 }
 

@@ -169,10 +169,8 @@ extension NativeSwiftDocumentSession {
     return events
   }
 
-  /// Text `id` as it stands now, for an action that sends or stores it
-  /// (`RcPlayerState.currentText`). A text with a frame-wide producer (`textProducers`, so not one
-  /// a conditional, function or impulse body writes) is computed again first, as earlier actions
-  /// may have changed its inputs; any other is returned as is.
+  /// Text `id` now (`RcPlayerState.currentText`): one with a frame-wide producer (`textProducers`)
+  /// and no written override is recomputed first, as earlier actions may have changed its inputs.
   private func currentText(_ id: Int) -> String? {
     for operation in textOperationsInDependencyOrder(computing: id) {
       applyTextOperation(operation)

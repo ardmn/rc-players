@@ -4,7 +4,8 @@ import Testing
 @testable @_spi(Conformance) @_spi(RemoteComposeController) import RcNativePlayerCore
 
 /// Resolution order and one-id interleavings, against the Kotlin `RcPlayerState`'s one wire-order
-/// pass. Expected values come from `RcValueOrderReferenceTest` unless a test names another.
+/// pass. Expected values come from `RcValueOrderReferenceTest`; a test that names another Kotlin
+/// test applies the rule that test pins to one wire-order pass.
 @Suite struct NativeSwiftValueOrderTests {
   private typealias Op = NativeSwiftWireOpcode
   private typealias Named = NativeSwiftNamedVariableType
@@ -84,7 +85,8 @@ import Testing
 
   /// float 80 = [81]; int 81 = [TIME_IN_HR]. One Kotlin pass in wire order: 80 reads 81 before
   /// 81 has read the clock, so 80 is 0 on the first pass and the hour on the next.
-  /// Expected: `RcSystemVariableTest.anIntegerExpressionOverTheClockReadsItTruncated`.
+  /// Kotlin pins the integer's truncated clock read in
+  /// `RcSystemVariableTest.anIntegerExpressionOverTheClockReadsItTruncated`.
   @Test func aFloatBeforeAnIntegerOverTheClockSeesItOnTheNextPass() throws {
     let document = Writer()
     document.header(width: 100, height: 100)
@@ -94,7 +96,7 @@ import Testing
     let session = try NativeSwiftDocumentSession.open(
       data: document.data, toleratingRootlessData: true)
     let clock = NativeSwiftWallClock(epochMillis: KotlinReference.epochMillis)
-    let hour = Int(clock.fields.hour)
+    let hour = ReferenceEpochUTC.hour
     let first = try session.probeValues(timeSeconds: 0, wallClock: clock)
     #expect(first.integers[81] == hour)
     #expect(first.floats[80] == 0, "first pass: \(String(describing: first.floats[80]))")
@@ -144,9 +146,8 @@ import Testing
     let session = try NativeSwiftDocumentSession.open(
       data: document.data, toleratingRootlessData: true)
     let clock = NativeSwiftWallClock(epochMillis: KotlinReference.epochMillis)
-    try #require(clock.fields.hour != 0)
     let first = try session.probeValues(timeSeconds: 0, wallClock: clock)
-    #expect(first.integers[81] == Int(clock.fields.hour))
+    #expect(first.integers[81] == ReferenceEpochUTC.hour)
     #expect(first.floats[80] == 0, "\(String(describing: first.floats[80]))")
     // Without a replay the same document gives the same floats: the integer changes nothing.
     let unrelated = Writer()
@@ -190,7 +191,7 @@ import Testing
     let session = try NativeSwiftDocumentSession.open(
       data: document.data, toleratingRootlessData: true)
     let clock = NativeSwiftWallClock(epochMillis: KotlinReference.epochMillis)
-    let hour = Int(clock.fields.hour)
+    let hour = ReferenceEpochUTC.hour
     let values = try session.probeValues(timeSeconds: 0, wallClock: clock)
     #expect(values.integers[83] == hour)
     #expect(values.floats[84] == Float(hour), "\(String(describing: values.floats[84]))")
@@ -198,7 +199,8 @@ import Testing
 
   /// int 60 = [TIME_IN_SEC]; animated float 51 = [60] over 1 s. Kotlin: target = seconds into the
   /// hour from the first frame, never animating (first target sets the initial value too).
-  /// Expected: `RcSystemVariableTest.anIntegerExpressionOverTheClockReadsItTruncated`.
+  /// Kotlin pins the integer's truncated clock read in
+  /// `RcSystemVariableTest.anIntegerExpressionOverTheClockReadsItTruncated`.
   @Test func animatedFloatOverAClockIntegerShowsTheClock() throws {
     let document = Writer()
     document.header(width: 100, height: 100)
@@ -240,7 +242,7 @@ import Testing
 
   /// Click: ValueIntegerChange(60 := 9) where 60 is an integer expression ([52] + 0). Kotlin
   /// `overrideInteger` adds 60 to `overriddenIntegers`, and `applyIntegerExpression` skips it.
-  /// Expected: `RcPlayerStateTest.anActionWriteSurvivesTheDeclarationsThatReplayEveryFrame`.
+  /// Kotlin: `RcPlayerStateTest.anActionWriteSurvivesTheDeclarationsThatReplayEveryFrame`.
   @Test func actionIntegerWriteOntoAnIntegerExpressionSticks() throws {
     let document = Writer()
     document.header(width: 100, height: 100)
@@ -377,7 +379,8 @@ import Testing
 
   /// DATA_FLOAT 80 = 1, an 8x4 bitmap, then ATTRIBUTE_IMAGE writing its width into 80. Kotlin
   /// `applyImageAttribute` -> `setFloat(80, 8)` every pass.
-  /// Expected: `RcPlayerStateTest.imageAttributesUseAuthoritativeDeclaredDimensions`.
+  /// Kotlin pins the image size in
+  /// `RcPlayerStateTest.imageAttributesUseAuthoritativeDeclaredDimensions`.
   @Test func imageAttributeAfterAFloatConstantAtOneId() throws {
     let document = Writer()
     document.header(width: 100, height: 100)
@@ -399,7 +402,8 @@ import Testing
 
   /// Data-map float lookup (2.75) read by float expression 75 = [73] * 2. Kotlin `storeFloat`:
   /// 75 = 5.5; an integer expression over 73 reads 2 on the first resolution.
-  /// Expected: `RcPlayerStateTest.evaluatesAndroidXCollectionLookupsIntoTypedStores`.
+  /// Kotlin pins the lookup's float in
+  /// `RcPlayerStateTest.evaluatesAndroidXCollectionLookupsIntoTypedStores`.
   @Test func dataMapFloatOutputKeepsItsFloatForExpressions() throws {
     let document = Writer()
     document.header(width: 100, height: 100)
@@ -429,7 +433,8 @@ import Testing
 
   /// int 60 = DENSITY, int 61 = [60]; click: ValueIntegerChange(71 := 5), then
   /// ValueIntegerExpressionChange(70 := expr 61). Kotlin: 70 = 3 at density 3.
-  /// Expected: `RcSystemVariableTest.anIntegerExpressionOverTheClockReadsItTruncated`.
+  /// Kotlin pins the integer's truncated clock read in
+  /// `RcSystemVariableTest.anIntegerExpressionOverTheClockReadsItTruncated`.
   @Test func aLaterActionReadsADensityIntegerAfterAnEarlierAction() throws {
     let document = Writer()
     document.header(width: 100, height: 100)

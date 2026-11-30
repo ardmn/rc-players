@@ -135,8 +135,9 @@ extension NativeSwiftDocumentSession {
     // Float (`delta * 1E-3f`), minutes and hours in Double, as the Kotlin player does too.
     func interval(since start: Int64, unit: Double) -> Float {
       let delta = selectedMillis &- start
-      let seconds = Self.secondsPerMillisecond
-      return unit == 1 ? Float(delta) * Float(seconds) : Float(Double(delta) * seconds / unit)
+      let perMillisecond = Self.secondsPerMillisecond
+      return unit == 1
+        ? Float(delta) * Float(perMillisecond) : Float(Double(delta) * perMillisecond / unit)
     }
     switch attribute.type {
     case TimeType.fromNowSeconds, TimeType.fromNowMinutes, TimeType.fromNowHours:
@@ -164,7 +165,8 @@ extension NativeSwiftDocumentSession {
       guard let now = wallClock?.epochMillis else { return nil }
       // In Double too: `Int64(_:)` traps on a non-finite or out-of-range elapsed time.
       let loadMillis = Double(now) - (timeSeconds * Double(Self.millisecondsPerSecond)).rounded()
-      return Float((Double(selectedMillis) - loadMillis) * Self.secondsPerMillisecond)
+      // Float seconds, as `delta * 1E-3f` (`TimeAttribute.java:314`).
+      return Float(Double(selectedMillis) - loadMillis) * Float(Self.secondsPerMillisecond)
     case TimeType.dayOfYear: return Float(fields.dayOfYear)
     default: return nil
     }
@@ -175,7 +177,7 @@ extension NativeSwiftDocumentSession {
   static let secondsPerMillisecond = 0.001
   static let minutesPerHour = 60
   private static let secondsPerMinute: Double = 60
-  private static let secondsPerHour: Double = 3600
+  private static let secondsPerHour = secondsPerMinute * Double(minutesPerHour)
 
   /// Seconds in an interval's unit: its type is the seconds, the minutes or the hours variant.
   private static func secondsPerUnit(_ type: Int, seconds: Int, minutes: Int) -> Double {

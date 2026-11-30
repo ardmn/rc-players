@@ -28,7 +28,7 @@ extension NativeSwiftDocumentSession {
         stepFailedWaiting = true
       }
     }
-    // Kotlin's settle pass (`RcSettledLayout`), run at once and only when something moved.
+    // Kotlin's settle pass (`RcSettledLayout`): only when a value moved or a step failed waiting.
     let componentValueMoved = bindsComponentValues && publishComponentValues(measuredComponents)
     if componentValueMoved || stepFailedWaiting { try reapplyResolutionSteps() }
     resolvedFrameTime = timeSeconds

@@ -72,8 +72,7 @@ extension NativeSwiftDocumentSession {
   private func write(_ value: NativeSwiftNamedValue, to variable: ParsedNamedVariable) -> Bool {
     guard NativeSwiftNamedVariableDeclarations.accepts(value, by: variable) else { return false }
     let variableID = variable.id
-    // `RcPlayerState.setNamedValue`: holds until the document writes the variable; claims system
-    // ids.
+    // `RcPlayerState.setNamedValue`: holds until the document writes it; claims a system id.
     switch value {
     case .float(let float):
       setFloat(variableID, float)
@@ -163,8 +162,7 @@ extension NativeSwiftDocumentSession {
     let variableID = variable.id
     switch variable.type {
     case NativeSwiftNamedVariableType.float, NativeSwiftNamedVariableType.int:
-      // An unclaimed system variable goes back to the clock; any other variable gets its recorded
-      // value.
+      // An unclaimed system variable returns to the clock; any other gets its recorded value.
       if NativeSwiftSystemVariables.isSystem(variableID),
         !documentClaimedSystemIDs.contains(variableID)
       {

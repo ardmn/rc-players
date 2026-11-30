@@ -3,12 +3,9 @@ import Testing
 
 @testable @_spi(Conformance) import RcNativePlayerCore
 
-/// Replays the documents and steps Kotlin's `RcValueResolutionDifferentialTest` recorded in
-/// `Fixtures/value-resolution-differential.json`; every observed view must match at every step,
-/// with no allow-list. The generator avoids differences that are not about order: it declares
-/// every id before a read (an unset reference is NaN in Kotlin, 0 here), writes one float
-/// expression per id (Kotlin's input memo skips a second) and keeps expressions within the
-/// evaluator's 128-entry stack.
+/// Replays Kotlin's `RcValueResolutionDifferentialTest` recording; every view must match, no
+/// allow-list. Its generator avoids known non-order differences (see its `generate`): unset reads,
+/// two float expressions at one id, stacks past 128 and text ranges past a text's end.
 @Suite struct NativeSwiftValueResolutionDifferentialTests {
   /// The recording, as the Kotlin test writes it; `format` must be the one this suite reads.
   private struct KotlinRecording: Decodable {
