@@ -569,8 +569,7 @@
     private let clock: any RemoteComposeNativePlayerClock
     private var animationTimeline = NativeAnimationTimeline()
     private(set) var frameSchedule = NativeFrameSchedule.idle
-    /// How many frames this player has installed: each new snapshot's number for the session's
-    /// bounds animations, which a refinement or another layout pass of it repeats.
+    /// Frames installed so far: the bounds animations' frame number, which a refinement keeps.
     private var installedFrameCount: UInt64 = 0
     private var displayLink: CADisplayLink?
     private lazy var displayLinkTarget = NativeDisplayLinkTarget(owner: self)
@@ -1901,8 +1900,7 @@
       }
     }
 
-    /// The document view's bounds animations need another frame, or no longer do. One frame at a
-    /// time, whatever Reduce Motion says: a running animation still plays to its end, on the
+    /// One frame at a time, even under Reduce Motion: a running animation plays to its end on the
     /// functional clock (`requestScheduledFrame`).
     private func layoutAnimationDemandChanged(needsNextFrame: Bool) {
       guard frameSchedule.requestsNextFrame != needsNextFrame else { return }

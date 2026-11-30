@@ -108,10 +108,8 @@ struct NativeSizeAnimationHostSteps {
   var unrelatedFrameBefore: Int?
 }
 
-/// Plays `oracle` on the native player the way a host does each frame, with no window: the core
-/// session resolves a snapshot at the oracle's document clock, and the shared layout engine lays it
-/// out at the oracle's size and density, through the session's bounds animations. Returns each
-/// oracle component's bounds on each frame.
+/// Plays `oracle` with no window: a session snapshot per frame at the oracle's clock, laid out
+/// through the session's bounds animations; returns each oracle component's bounds per frame.
 func playSizeAnimationOracle(
   _ oracle: NativeSizeAnimationOracle,
   hostSteps: NativeSizeAnimationHostSteps = NativeSizeAnimationHostSteps()

@@ -39,11 +39,9 @@
     /// The host's absolute time at that instant, for the same reason: a calendar field must not
     /// jump when the refinement re-resolves.
     let wallClock: NativeSwiftWallClock?
-    /// The open session, which plays this document's bounds animations; see
-    /// `NativePlayerEngine.Frame.animatingSession`.
+    /// The open session, which plays the bounds animations (`Frame.animatingSession`).
     private(set) var animatingSession: NativeSwiftDocumentSession?
-    /// The frame this document shows, for the session's bounds animations: the player numbers each
-    /// one it installs, and a refinement keeps the number of the frame it refines.
+    /// The bounds animations' number for this frame; a refinement keeps it.
     var layoutFrameNumber: UInt64 = 0
     private let limits: RemoteComposeNativeExecutionLimits
 
@@ -847,9 +845,7 @@
       }
     }
 
-    /// Lays the whole tree out through the session's bounds animations and moves each component to
-    /// where they show it, before the containers below lay out. A second pass over the same frame
-    /// shows the same frame.
+    /// Moves each component to where the bounds animations show it, before its container lays out.
     private func showLayoutAnimations() {
       guard let session = document.animatingSession else { return }
       let animated = componentView.layoutEngine.animatedFrameTree(

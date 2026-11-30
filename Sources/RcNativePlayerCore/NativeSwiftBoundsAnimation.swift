@@ -122,10 +122,8 @@ struct NativeSwiftBoundsAnimator {
   /// Whether another frame would change what is shown.
   var needsNextFrame: Bool { hasPendingChange || hasRunningAnimation }
 
-  /// Advances every component to frame `frameNumber` at `timeSeconds` and returns the bounds to
-  /// show, in order. A host lays one frame out again (a second layout pass, a refinement) under the
-  /// same number, and gets the result of that frame alone, as if laid out once with these inputs.
-  /// Duplicate ids pass through as laid out; a component missing from the frame is forgotten.
+  /// Advances every component to frame `frameNumber` at `timeSeconds`; returns the bounds to show.
+  /// A repeated number lays that frame out again from the state before it, with these inputs.
   mutating func advance(
     _ components: [NativeSwiftLaidOutComponent], timeSeconds: TimeInterval, frameNumber: UInt64
   ) -> [NativeSwiftComponentBounds] {
@@ -193,6 +191,27 @@ struct NativeSwiftBoundsAnimator {
   }
 
   private static let millisecondsPerSecond: TimeInterval = 1_000
+}
+
+extension NativeSwiftDocumentSession {
+  /// Whether a layout change animates — the reference's `isAnimationEnabled` for layout. Off starts
+  /// and retargets nothing; a running animation plays to its end.
+  public func setLayoutAnimationsEnabled(_ enabled: Bool) {
+    withBoundsAnimator { $0.animationsEnabled = enabled }
+  }
+
+  /// The bounds to show, in `components`' order, for host frame `frameNumber` resolved at
+  /// `timeSeconds`; the host repeats the number when it lays the same frame out again.
+  public func animateLayout(
+    _ components: [NativeSwiftLaidOutComponent], timeSeconds: TimeInterval, frameNumber: UInt64
+  ) -> NativeSwiftAnimatedLayout {
+    withBoundsAnimator { animator in
+      let bounds = animator.advance(components, timeSeconds: timeSeconds, frameNumber: frameNumber)
+      return NativeSwiftAnimatedLayout(
+        bounds: bounds, hasPendingChange: animator.hasPendingChange,
+        hasRunningAnimation: animator.hasRunningAnimation)
+    }
+  }
 }
 
 extension NativeSwiftAnimationSpec {

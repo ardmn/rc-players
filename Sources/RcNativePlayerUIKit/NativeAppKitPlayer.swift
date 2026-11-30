@@ -1583,8 +1583,7 @@ private final class NativeMacDocumentView: NSView, NativeMacDocumentFrames {
   /// clock, with whatever the process clock says.
   private var snapshotTimeSeconds: TimeInterval
   private var snapshotWallClock: NativeSwiftWallClock?
-  /// How many frames this view has resolved: each new snapshot's number for the session's bounds
-  /// animations, which a refinement or another layout pass of it repeats.
+  /// Frames resolved so far: the bounds animations' frame number, which a refinement keeps.
   private var resolvedFrameCount: UInt64 = 0
   /// What the bounds animations asked for after the last layout pass: the next frame to land a
   /// change, and frames while an animation runs, which the paused clock of Reduce Motion holds.
@@ -2054,9 +2053,7 @@ private final class NativeMacDocumentView: NSView, NativeMacDocumentFrames {
     showLayoutAnimations()
   }
 
-  /// Lays the whole tree out through the session's bounds animations and moves each component to
-  /// where they show it, before the containers below lay out. A second pass over the same frame
-  /// shows the same frame.
+  /// Moves each component to where the bounds animations show it, before its container lays out.
   private func showLayoutAnimations() {
     let animated = NativeLayoutEngine().animatedFrameTree(
       root: component, size: component.bounds.size, session: session,

@@ -328,31 +328,11 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     staticSnapshotCache = nil
   }
 
-  /// Whether a layout change animates the component's size and position — the reference's
-  /// `isAnimationEnabled` for layout. On by default. Turning it off starts and retargets nothing;
-  /// an animation already running plays to its end, and later changes land one frame after layout.
-  public func setLayoutAnimationsEnabled(_ enabled: Bool) {
+  /// Runs `body` on the size and position animations under the session's lock.
+  func withBoundsAnimator<Result>(_ body: (inout NativeSwiftBoundsAnimator) -> Result) -> Result {
     stateLock.lock()
     defer { stateLock.unlock() }
-    boundsAnimator.animationsEnabled = enabled
-  }
-
-  /// The bounds to show for frame `frameNumber`, which the host laid out from the snapshot it
-  /// resolved at `timeSeconds`, in `components`' order: each change animates over its component's
-  /// `AnimationSpec`, one frame after layout first sees it; see `NativeSwiftBoundsAnimator`.
-  ///
-  /// `frameNumber` counts the snapshots the host shows. Laying one out again (another layout pass, a
-  /// refinement of the same frame) passes the same number and does not advance the animations.
-  public func animateLayout(
-    _ components: [NativeSwiftLaidOutComponent], timeSeconds: TimeInterval, frameNumber: UInt64
-  ) -> NativeSwiftAnimatedLayout {
-    stateLock.lock()
-    defer { stateLock.unlock() }
-    let bounds = boundsAnimator.advance(
-      components, timeSeconds: timeSeconds, frameNumber: frameNumber)
-    return NativeSwiftAnimatedLayout(
-      bounds: bounds, hasPendingChange: boundsAnimator.hasPendingChange,
-      hasRunningAnimation: boundsAnimator.hasRunningAnimation)
+    return body(&boundsAnimator)
   }
 
   /// The theme the host is showing: `NativeSwiftTheme.dark`, `.light` or `.unspecified`.

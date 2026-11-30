@@ -7,14 +7,8 @@
 
   @testable import RcNativePlayerUIKit
 
-  /// The UIKit player plays the session's bounds animations on its own views, through its frame
-  /// pump: a host write is shown one frame late, then animates as AndroidX remote-core does, and the
-  /// player asks for frames until it has landed. A host update unrelated to the animation does not
-  /// restart it, and a new document starts without one.
-  ///
-  /// The write's own frame (the player resolves one per input) is the lag frame, so each animation
-  /// starts one frame earlier than in the oracle, whose write lands between two paints: the
-  /// oracle's frames 3-6 of `width-step100` are this run's frames after the write.
+  /// The UIKit player plays the session's bounds animations through its frame pump. Its write
+  /// produces the lag frame itself, so oracle frames 3-6 are the frames after the write here.
   @MainActor @Suite struct NativeUIKitSizeAnimationTests {
     @Test func aHostWriteAnimatesOnTheUIKitViewsAndAsksForFramesUntilItLands() async throws {
       let oracle = try NativeSizeAnimationOracle.load(Self.oracleName)
@@ -31,13 +25,13 @@
 
     @Test func reloadingTheSameBytesMidAnimationDoesNotRestartIt() async throws {
       let oracle = try NativeSizeAnimationOracle.load(Self.oracleName)
-      let data = try oracle.documentData()
-      let player = try await openedPlayer(data)
+      let documentBytes = try oracle.documentData()
+      let player = try await openedPlayer(documentBytes)
       try await write(Self.firstWrittenWidth(oracle), to: player)
       let started = try await frameWidths(player, count: Self.framesBeforeUpdate)
 
       // What SwiftUI's `updateUIView` does on any update of the enclosing view.
-      player.load(data)
+      player.load(documentBytes)
       player.setNeedsLayout()
       player.layoutIfNeeded()
       let rest = try await frameWidths(
@@ -84,10 +78,10 @@
       return try #require(oracle.hostValueWrites[frame])
     }
 
-    private func openedPlayer(_ data: Data) async throws -> RemoteComposeNativePlayerView {
+    private func openedPlayer(_ documentBytes: Data) async throws -> RemoteComposeNativePlayerView {
       var errors: [RemoteComposeNativePlayerError] = []
       let player = RemoteComposeNativePlayerView(
-        data: data, resourceResolver: nil, onError: { errors.append($0) })
+        data: documentBytes, resourceResolver: nil, onError: { errors.append($0) })
       player.frame = CGRect(origin: .zero, size: sizeAnimationDocumentSize)
       try await waitUntil("the document opens") { !player.isOpeningDocument && !player.isBusy }
       player.layoutIfNeeded()
