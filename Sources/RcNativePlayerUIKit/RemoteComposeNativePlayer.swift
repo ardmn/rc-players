@@ -802,6 +802,10 @@
     /// ``isApplyingInput``.
     var hasOutstandingInput: Bool { openPresentation?.hasOutstandingInput ?? false }
 
+    /// How many inputs the open session has queued, not counting one it is applying. A test hook,
+    /// like ``isApplyingInput``: it shows consecutive scroll layouts queue as one.
+    var queuedInputCount: Int { openPresentation?.inputs.count ?? 0 }
+
     /// The named values the open session holds from a write (see `writtenNamedValues` on the
     /// core), empty with no open session. A test hook, like ``isApplyingInput``: it shows what a
     /// seeded first open started from without a document that draws each type.
