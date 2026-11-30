@@ -869,7 +869,7 @@
     /// Offers the scroll layout again on the next pass: one the player queued may have been
     /// dropped with the session's pending work.
     func offerScrollLayoutAgain() {
-      scrollLayoutHandOver.forget()
+      scrollLayoutHandOver.forget(askingForAFrame: true)
       setNeedsLayout()
     }
 

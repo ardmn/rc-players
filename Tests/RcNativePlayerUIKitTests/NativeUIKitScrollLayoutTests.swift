@@ -69,47 +69,105 @@
       #expect(after.copies - before.copies == 0)
     }
 
-    /// A layout that changes the extents costs one resolve, the refinement that shows them, and
-    /// handing them to the live session costs no other. The refinement runs on the copy the shown
-    /// frame's own refinement made, so it costs no copy either.
-    @Test func anExtentChangeCostsOneResolve() async throws {
+    /// Frames that arrive faster than layout are each copied once, when the next one is resolved:
+    /// a refinement of a frame not laid out yet still has its session.
+    @Test func framesFasterThanLayoutAreCopiedOnceEach() async throws {
+      let player = try UIKitScrollLayoutRecorder(.paged)
+      try await player.layOutTwice()
+      let frameCount = 3
+      let before = try player.work
+
+      try await player.renderFramesWithoutLayout(frameCount, from: 1)
+
+      let after = try player.work
+      #expect(after.copies - before.copies == frameCount - 1)
+    }
+
+    /// A layout that changes the extents costs two resolves: the refinement that shows them at
+    /// once, on the one copy it makes, and the frame the session installs with them, which is not
+    /// refined again.
+    @Test func anExtentChangeCostsTwoResolves() async throws {
       let player = try UIKitScrollLayoutRecorder(.paged)
       try await player.layOutWrappingContent()
       let before = try player.work
-      let handedBefore = player.handedLayouts.count
       let maximumBefore = player.handedLayouts.last?.values.first?.maximumOffset
-      let widerWidth = try ScrollMetricsDocument.paged.size.width + Self.pagerWidening
-      try await player.resize(toWidth: widerWidth)
+
+      try await player.resize(toWidth: try widerPagerWidth())
+
       let after = try player.work
-      #expect(player.handedLayouts.count > handedBefore)
       #expect(player.handedLayouts.last?.values.first?.maximumOffset != maximumBefore)
-      #expect(after.resolves - before.resolves == 1)
-      #expect(after.copies - before.copies == 0)
+      #expect(after.resolves - before.resolves == 2)
+      #expect(after.copies - before.copies == 1)
+    }
+
+    /// The frame an extent change brings is installed like any input's: validated, reporting its
+    /// diagnostics, with its frame schedule (an animation the extents start keeps running).
+    @Test func anExtentChangeInstallsAFrame() async throws {
+      let player = try UIKitScrollLayoutRecorder(.paged)
+      try await player.layOutWrappingContent()
+      let reportedBefore = player.reportedDiagnostics
+
+      try await player.resize(toWidth: try widerPagerWidth())
+
+      #expect(player.reportedDiagnostics - reportedBefore == 1)
     }
 
     /// A second layout handed over while the first still waits in the queue joins it: the session
-    /// applies both as one input.
+    /// applies one input holding the latest.
     @Test func consecutiveScrollLayoutsQueueAsOneInput() async throws {
       let player = try UIKitScrollLayoutRecorder(.paged)
       try await player.openAndQueueTheScrollLayout(wrappingContent: true)
       #expect(player.queuedInputCount == 1)
-      player.layOutAgain(atWidth: try ScrollMetricsDocument.paged.size.width + Self.pagerWidening)
-      #expect(player.queuedInputCount == 1)
 
+      player.layOutAgain(atWidth: try widerPagerWidth())
+
+      #expect(player.queuedInputCount == 1)
       try await player.waitForTheScrollLayout()
-      #expect(player.handedLayouts.count == 2)
       #expect(player.appliedScrollLayoutInputs == 1)
     }
 
-    /// The layout the session already holds, offered again after the background, costs nothing.
+    /// The layout the session already holds, handed over again as shown, costs nothing.
     @Test func anUnchangedScrollLayoutCostsNoResolve() async throws {
       let player = try UIKitScrollLayoutRecorder(.paged)
       try await player.layOutTwice()
+      let held = try #require(player.handedLayouts.last)
       let before = try player.work
-      try await player.offerTheScrollLayoutAgain()
+
+      try await player.queueAndSettle([
+        .scrollLayout(NativeScrollLayoutHandOff(measurements: held, isShown: true))
+      ])
+
       let after = try player.work
       #expect(after.resolves - before.resolves == 0)
       #expect(after.copies - before.copies == 0)
+    }
+
+    /// A frame queued behind nothing but a scroll layout is installed: the layout may bring no
+    /// frame of its own, so skipping it would leave the input it showed off the screen.
+    @Test func aFrameQueuedBehindOnlyAScrollLayoutIsInstalled() async throws {
+      let player = try UIKitScrollLayoutRecorder(.paged)
+      try await player.layOutTwice()
+      let held = try #require(player.handedLayouts.last)
+      let reportedBefore = player.reportedDiagnostics
+
+      try await player.queueAndSettle([
+        .clickAreas(x: 0, y: 0), .clickAreas(x: 0, y: 0),
+        .scrollLayout(NativeScrollLayoutHandOff(measurements: held, isShown: true)),
+      ])
+
+      #expect(player.reportedDiagnostics - reportedBefore == 1)
+    }
+
+    /// Back from the background, the view hands its layout over asking for a frame, since one the
+    /// background dropped may have been the only one that showed it.
+    @Test func returningFromTheBackgroundInstallsAFrame() async throws {
+      let player = try UIKitScrollLayoutRecorder(.paged)
+      try await player.layOutTwice()
+      let reportedBefore = player.reportedDiagnostics
+
+      try await player.returnFromTheBackground()
+
+      #expect(player.reportedDiagnostics - reportedBefore == 1)
     }
 
     /// A frame whose session moved on before the view refined it, with no copy kept, cannot be
@@ -119,28 +177,25 @@
       let (engine, frame) = try await NativePlayerEngine.open(
         data: document.encodedBytes,
         maximumDocumentBytes: ScrollMetricsDocument.maximumDocumentBytes)
-      let model = try NativeDocument(frame: frame, timeSeconds: 0, limits: .default)
-      let resources = try NativeResourceStore(
-        resources: model.images, fonts: model.fonts, limits: .default,
-        cache: NativeImageCache(countLimit: 1, totalCostLimit: 1))
       var handOffs: [NativeScrollLayoutHandOff] = []
-      let view = NativeDocumentView(
-        document: model, resources: resources, customComponents: .init(),
-        onGesture: { _, _, _ in }, onClickArea: { _, _ in }, onCustomReturn: { _, _, _ in },
-        onScrollLayout: { handOff in
-          handOffs.append(handOff)
-          return true
-        })
+      let view = try documentView(of: frame, sizedAs: document) { handOff in
+        handOffs.append(handOff)
+        return true
+      }
       try #require(frame.sessionCopy).waive()
       _ = try await engine.frame(at: 1, wallClock: nil)
-      #expect(engine.workCount.copies == 0)
 
-      view.frame = CGRect(origin: .zero, size: try document.size)
       view.layoutIfNeeded()
+
+      #expect(engine.workCount.copies == 0)
       #expect(handOffs.map(\.isShown) == [false])
-      let update = try await engine.apply(.scrollLayouts(handOffs))
-      #expect(update.accepted)
-      #expect(update.frame != nil)
+      let handOff = try #require(handOffs.first)
+      #expect(try await engine.apply(.scrollLayout(handOff)).frame != nil)
+    }
+
+    /// The paged fixture's width widened by ``pagerWidening``.
+    private func widerPagerWidth() throws -> CGFloat {
+      try ScrollMetricsDocument.paged.size.width + Self.pagerWidening
     }
 
     /// How many times a document view of `document` offers its scroll layout on each of
@@ -152,20 +207,12 @@
       let (_, frame) = try await NativePlayerEngine.open(
         data: document.encodedBytes,
         maximumDocumentBytes: ScrollMetricsDocument.maximumDocumentBytes)
-      let model = try NativeDocument(frame: frame, timeSeconds: 0, limits: .default)
-      let resources = try NativeResourceStore(
-        resources: model.images, fonts: model.fonts, limits: .default,
-        cache: NativeImageCache(countLimit: 1, totalCostLimit: 1))
       var answers = playerAnswers
       var offers = 0
-      let view = NativeDocumentView(
-        document: model, resources: resources, customComponents: .init(),
-        onGesture: { _, _, _ in }, onClickArea: { _, _ in }, onCustomReturn: { _, _, _ in },
-        onScrollLayout: { _ in
-          offers += 1
-          return answers.isEmpty ? true : answers.removeFirst()
-        })
-      view.frame = CGRect(origin: .zero, size: try document.size)
+      let view = try documentView(of: frame, sizedAs: document) { _ in
+        offers += 1
+        return answers.isEmpty ? true : answers.removeFirst()
+      }
       return (0..<layoutPasses).map { _ in
         let offersBefore = offers
         view.setNeedsLayout()

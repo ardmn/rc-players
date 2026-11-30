@@ -387,6 +387,9 @@
       (activity == .input && !isApplyingScrollLayout)
         || inputs.contains { !$0.input.isScrollLayout }
     }
+    /// Whether queued input will install a frame of its own. A scroll layout may bring none, so a
+    /// frame queued behind only scroll layouts is installed rather than skipped.
+    var queuesInputThatInstallsAFrame: Bool { inputs.contains { !$0.input.isScrollLayout } }
     /// Whether the input being applied is a scroll layout.
     var isApplyingScrollLayout = false
 
@@ -828,6 +831,13 @@
     /// Called with each input the open session applied. A test hook: it counts the writes a
     /// session took.
     var onInputApplied: ((NativePlayerEngine.Input) -> Void)?
+
+    /// Queues `input` as the document view or a host would. A test hook: it queues input behind
+    /// input in one main-actor turn.
+    @discardableResult
+    func enqueueForTesting(_ input: NativePlayerEngine.Input) -> Bool {
+      enqueue(input, reply: nil)
+    }
 
     /// The resolves and session copies the open session's frames cost, nil with no open session.
     /// A test hook: it counts what a scroll layout costs.
@@ -1609,11 +1619,10 @@
     ) -> NativeInputOutcome {
       let outcome: NativeInputOutcome = update.accepted ? .accepted : .declined
       do {
-        let queued = !presentation.inputs.isEmpty
-        guard let frame = update.frame, !queued || Self.isNamedWrite(input) else {
-          // No frame (the screen already shows what the input changed), or a newer input will
-          // install its own: validate and deliver this input's events in order without building
-          // and discarding an intermediate NativeDocument, or copying its session for one.
+        let supersededByQueuedInput = presentation.queuesInputThatInstallsAFrame
+        guard let frame = update.frame, !supersededByQueuedInput || Self.isNamedWrite(input) else {
+          // No frame (a scroll layout the screen already shows), or a queued input will install
+          // its own: deliver the events without building or copying for this frame.
           update.frame?.sessionCopy?.waive()
           var budget = NativeFrameBudget()
           try validateEvents(update.events, budget: &budget)
@@ -1630,7 +1639,11 @@
         try validate(model)
         guard generation == self.generation else { return outcome }
         // Checked again: `validate` calls the host's diagnostics handler, which may queue input.
-        if presentation.inputs.isEmpty { try install(model, for: presentation) }
+        if presentation.queuesInputThatInstallsAFrame {
+          frame.sessionCopy?.waive()
+        } else {
+          try install(model, for: presentation)
+        }
         dispatch(update.events, generation: generation)
         return outcome
       } catch {
@@ -1758,7 +1771,7 @@
               componentID: componentID, propertyID: propertyID, value: value)
           },
           onScrollLayout: { [weak self] handOff in
-            self?.enqueue(.scrollLayouts([handOff]), reply: nil) ?? false
+            self?.enqueue(.scrollLayout(handOff), reply: nil) ?? false
           })
         replaceDocumentView(with: nextView)
       }

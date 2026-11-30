@@ -53,10 +53,10 @@ import Testing
         contentDimension: Float(ScrollMetricsDocument.pageCount) * pageWidth,
         maxScrollPosition: threePages)
     ]
-    let update = try await engine.apply(.scrollLayouts([unshown(layout)]))
+    let update = try await engine.apply(.scrollLayout(unshown(layout)))
     #expect(update.accepted)
     #expect(firstScroll(in: try #require(update.frame).snapshot.root)?.scrollMaximum == threePages)
-    #expect(try await !engine.apply(.scrollLayouts([unshown(layout)])).accepted)
+    #expect(try await !engine.apply(.scrollLayout(unshown(layout))).accepted)
   }
 
   /// `signalOne` releases the longest waiter only, skipping one that was cancelled; a later

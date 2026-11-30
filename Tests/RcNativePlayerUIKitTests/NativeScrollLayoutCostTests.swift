@@ -8,73 +8,128 @@ import Testing
 /// What a scroll extent costs the UIKit engine in resolves and session copies
 /// (`NativeSessionWorkCount`).
 @Suite struct NativeScrollLayoutCostTests {
-  /// A layout the session already holds changes nothing, so it resolves nothing, shown or not.
-  @Test func anUnchangedScrollLayoutResolvesNothing() async throws {
+  /// A layout the session already holds and the view shows changes nothing, so it costs nothing.
+  @Test func anUnchangedShownScrollLayoutResolvesNothing() async throws {
     let (engine, pager) = try await openPaged()
-    let layout = pagedLayout(pager, hostDimension: 480)
-    #expect(try await engine.apply(.scrollLayouts([handOff(layout, isShown: true)])).accepted)
-    let resolvesBefore = engine.workCount.resolves
+    let layout = try pagedLayout(pager, viewportPages: 1)
+    _ = try await engine.apply(.scrollLayout(handOff(layout, isShown: true)))
+    let before = engine.workCount.resolves
 
-    for isShown in [true, false] {
-      let update = try await engine.apply(.scrollLayouts([handOff(layout, isShown: isShown)]))
-      #expect(!update.accepted)
-      #expect(update.frame == nil)
-    }
-    #expect(engine.workCount.resolves == resolvesBefore)
-  }
+    let update = try await engine.apply(.scrollLayout(handOff(layout, isShown: true)))
 
-  /// A changed layout the view already shows is loaded without a resolve, and the next frame reads
-  /// it and carries it as the layout its session held.
-  @Test func aShownScrollLayoutIsLoadedWithoutAResolve() async throws {
-    let (engine, pager) = try await openPaged()
-    let layout = pagedLayout(pager, hostDimension: 480)
-    let resolvesBefore = engine.workCount.resolves
-
-    let update = try await engine.apply(.scrollLayouts([handOff(layout, isShown: true)]))
-    #expect(update.accepted)
+    #expect(!update.accepted)
     #expect(update.frame == nil)
-    #expect(engine.workCount.resolves == resolvesBefore)
-
-    let next = try await engine.frame(at: 0, wallClock: nil)
-    #expect(firstScroll(in: next.snapshot.root)?.scrollMaximum == layout[pager]?.maximumOffset)
-    #expect(next.heldScrollLayout == layout)
+    #expect(engine.workCount.resolves == before)
   }
 
-  /// Consecutive layouts queue as one input, which loads them in order and resolves once.
-  @Test func consecutiveScrollLayoutsCoalesceIntoOneResolve() async throws {
+  /// A layout the session already holds leaves the session untouched, so the latest frame can
+  /// still be refined on a copy of it.
+  @Test func anUnchangedShownScrollLayoutLeavesTheLatestFrameRefinable() async throws {
     let (engine, pager) = try await openPaged()
-    let widths: [Float] = [480, 560, 640]
+    let layout = try pagedLayout(pager, viewportPages: 1)
+    let shownLayout = handOff(layout, isShown: true)
+    let latest = try #require(try await engine.apply(.scrollLayout(shownLayout)).frame)
+    try #require(latest.sessionCopy).waive()
+
+    _ = try await engine.apply(.scrollLayout(shownLayout))
+
+    let copy = try #require(latest.sessionCopy)
+    #expect(
+      try copy.refinedSnapshot(timeSeconds: 0, wallClock: nil, measuredComponents: [:]) != nil)
+  }
+
+  /// A layout the view could not show gets a frame even when the session already holds it.
+  @Test func anUnshownScrollLayoutGetsAFrame() async throws {
+    let (engine, pager) = try await openPaged()
+    let layout = try pagedLayout(pager, viewportPages: 1)
+    _ = try await engine.apply(.scrollLayout(handOff(layout, isShown: true)))
+    let before = engine.workCount.resolves
+
+    let update = try await engine.apply(.scrollLayout(handOff(layout, isShown: false)))
+
+    #expect(update.frame != nil)
+    #expect(engine.workCount.resolves - before == 1)
+  }
+
+  /// A layout that changes the extents is resolved once, into a frame that reads them and carries
+  /// the layout as the one its session held.
+  @Test func aChangedScrollLayoutIsResolvedIntoOneFrame() async throws {
+    let (engine, pager) = try await openPaged()
+    let layout = try pagedLayout(pager, viewportPages: 1)
+    let before = engine.workCount.resolves
+
+    let update = try await engine.apply(.scrollLayout(handOff(layout, isShown: true)))
+
+    let frame = try #require(update.frame)
+    #expect(update.accepted)
+    #expect(engine.workCount.resolves - before == 1)
+    #expect(firstScroll(in: frame.snapshot.root)?.scrollMaximum == layout[pager]?.maximumOffset)
+    #expect(frame.heldScrollLayout == layout)
+  }
+
+  /// Consecutive layouts queue as one input.
+  @Test func consecutiveScrollLayoutsQueueAsOneInput() throws {
+    var queue = NativeBoundedQueue<NativePlayerEngine.Input>(capacity: 1)
+    let pager = 1
+
+    for viewportPages: Float in [1, 1.5, 2] {
+      let layout = try pagedLayout(pager, viewportPages: viewportPages)
+      let took = queue.append(.scrollLayout(handOff(layout, isShown: true))) { $0.coalescing($1) }
+      #expect(took)
+    }
+
+    #expect(queue.count == 1)
+  }
+
+  /// A merged layout keeps each scroll's latest measurement, and is shown only if both were.
+  @Test func aMergedLayoutKeepsEachScrollsLatestMeasurement() throws {
+    let first = 1
+    let second = 2
+    let bothAtOnePage = try pagedLayout(first, viewportPages: 1)
+      .merging(try pagedLayout(second, viewportPages: 1)) { $1 }
+    let earlier = handOff(bothAtOnePage, isShown: false)
+    let later = handOff(try pagedLayout(second, viewportPages: 2), isShown: true)
+
+    let merged = earlier.followed(by: later)
+
+    #expect(merged.measurements[first] == earlier.measurements[first])
+    #expect(merged.measurements[second] == later.measurements[second])
+    #expect(!merged.isShown)
+  }
+
+  /// Other input breaks a run of layouts: a layout after it is not merged across it.
+  @Test func scrollLayoutsDoNotMergeAcrossOtherInput() throws {
     var queue = NativeBoundedQueue<NativePlayerEngine.Input>(capacity: 2)
+    let layout = handOff(try pagedLayout(1, viewportPages: 1), isShown: true)
     func enqueue(_ input: NativePlayerEngine.Input) -> Bool {
       queue.append(input) { $0.coalescing($1) }
     }
-    for width in widths {
-      let took = enqueue(
-        .scrollLayouts([handOff(pagedLayout(pager, hostDimension: width), isShown: false)]))
-      #expect(took)
-    }
-    // Other input breaks the run: the layout after it is not merged across it, and finds the
-    // queue full.
-    let tookTheClick = enqueue(.clickAreas(x: 0, y: 0))
-    let tookTheLayoutAfterIt = enqueue(.scrollLayouts([]))
-    #expect(tookTheClick)
-    #expect(!tookTheLayoutAfterIt)
-    #expect(queue.count == 2)
-    let first = queue.popFirst()
-    let coalesced = try #require(first)
-    guard case .scrollLayouts(let handOffs) = coalesced else {
-      Issue.record("expected the scroll layouts first, got \(coalesced)")
-      return
-    }
-    #expect(handOffs.map { $0.measurements[pager]?.hostDimension } == widths)
-    let resolvesBefore = engine.workCount.resolves
 
-    let update = try await engine.apply(coalesced)
-    #expect(engine.workCount.resolves - resolvesBefore == 1)
-    let last = pagedLayout(pager, hostDimension: 640)
-    #expect(
-      firstScroll(in: try #require(update.frame).snapshot.root)?.scrollMaximum
-        == last[pager]?.maximumOffset)
+    let tookTheLayout = enqueue(.scrollLayout(layout))
+    let tookTheClick = enqueue(.clickAreas(x: 0, y: 0))
+    let tookTheLayoutAfterIt = enqueue(.scrollLayout(layout))
+
+    #expect(tookTheLayout && tookTheClick)
+    #expect(!tookTheLayoutAfterIt)
+  }
+
+  /// A host's write of an extent variable wins until it is cleared, and then the layout's value
+  /// is back, without waiting for the layout to change.
+  @Test func aClearedExtentVariableTakesTheLayoutsValueAgain() async throws {
+    let maximumName = "scrollMaximum"
+    let (engine, _) = try await NativePlayerEngine.open(
+      data: NativeTestDocuments.scrolledRow(maximumName: maximumName),
+      maximumDocumentBytes: ScrollMetricsDocument.maximumDocumentBytes)
+    let layout = try pagedLayout(NativeTestDocuments.scrolledRowID, viewportPages: 1)
+    let layoutMaximum = try #require(layout[NativeTestDocuments.scrolledRowID]?.maximumOffset)
+    let hostMaximum = layoutMaximum / 2
+    _ = try await engine.apply(.scrollLayout(handOff(layout, isShown: true)))
+
+    let written = try await engine.apply(.setNamed(maximumName, value: .float(hostMaximum)))
+    let cleared = try await engine.apply(.clearNamed(maximumName))
+
+    #expect(try scrollMaximum(in: written) == hostMaximum)
+    #expect(try scrollMaximum(in: cleared) == layoutMaximum)
   }
 
   /// A frame its view laid out without refining is not copied when the session moves on; one the
@@ -120,6 +175,31 @@ import Testing
     #expect(engine.workCount.copies == 1)
   }
 
+  /// A document that binds a component's size is refined every frame, so the engine copies each
+  /// frame's session at once, off the main actor.
+  @Test func aSizeBoundDocumentsFrameIsCopiedByTheEngine() async throws {
+    let (engine, _) = try await NativePlayerEngine.open(
+      data: NativeTestFixtures.data("IndeterminateCircularProgress-400x400.rc"),
+      maximumDocumentBytes: ScrollMetricsDocument.maximumDocumentBytes)
+    #expect(engine.workCount.copies == 1)
+
+    _ = try await engine.frame(at: 0, wallClock: nil)
+
+    #expect(engine.workCount.copies == 2)
+  }
+
+  /// A frame built outside the engine, which never tells it the session changed, copies at once.
+  @Test func aFrameBuiltOutsideTheEngineIsCopiedAtOnce() throws {
+    let session = try NativeSwiftDocumentSession.open(
+      data: ScrollMetricsDocument.paged.encodedBytes)
+    let workCount = NativeSessionWorkCount()
+
+    _ = NativePlayerEngine.Frame(
+      session: session, snapshot: try session.snapshot(), wallClock: nil, workCount: workCount)
+
+    #expect(workCount.copies == 1)
+  }
+
   private func openPaged() async throws -> (NativePlayerEngine, pager: Int) {
     let (engine, opened) = try await NativePlayerEngine.open(
       data: ScrollMetricsDocument.paged.encodedBytes,
@@ -127,13 +207,16 @@ import Testing
     return (engine, try #require(firstScroll(in: opened.snapshot.root)).componentID)
   }
 
-  /// The paged fixture's four 480-pixel pages in a pager `hostDimension` pixels wide.
-  private func pagedLayout(_ pager: Int, hostDimension: Float)
+  /// The paged fixture's pages, in pixels, in a pager `viewportPages` pages wide at `scroll`.
+  private func pagedLayout(_ scroll: Int, viewportPages: Float) throws
     -> [Int: NativeSwiftScrollMeasurement]
   {
-    [
-      pager: NativeSwiftScrollMeasurement(
-        hostDimension: hostDimension, contentDimension: 1920, maxScrollPosition: 1440)
+    let page = try ScrollMetricsDocument.pagePixels
+    let pageCount = Float(ScrollMetricsDocument.pageCount)
+    return [
+      scroll: NativeSwiftScrollMeasurement(
+        hostDimension: viewportPages * page, contentDimension: pageCount * page,
+        maxScrollPosition: (pageCount - 1) * page)
     ]
   }
 
@@ -141,5 +224,10 @@ import Testing
     -> NativeScrollLayoutHandOff
   {
     NativeScrollLayoutHandOff(measurements: layout, isShown: isShown)
+  }
+
+  /// The maximum offset the first scroll in `update`'s frame reads.
+  private func scrollMaximum(in update: NativePlayerEngine.Update) throws -> Float? {
+    firstScroll(in: try #require(update.frame).snapshot.root)?.scrollMaximum
   }
 }

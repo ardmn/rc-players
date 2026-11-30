@@ -48,17 +48,16 @@
     /// One unit of host input, applied at the engine's presented frame time.
     enum Input: Sendable {
       var isScrollLayout: Bool {
-        if case .scrollLayouts = self { true } else { false }
+        if case .scrollLayout = self { true } else { false }
       }
 
-      /// This input and `next` as one, when both are scroll layouts: the player queues
-      /// consecutive layouts as one input, which the engine applies in order with at most one
-      /// resolve.
+      /// This input and `next` as one, when both are scroll layouts, so queued layouts cost one
+      /// apply; see `NativeScrollLayoutHandOff.followed(by:)`.
       func coalescing(_ next: Input) -> Input? {
-        guard case .scrollLayouts(let earlier) = self, case .scrollLayouts(let later) = next else {
+        guard case .scrollLayout(let earlier) = self, case .scrollLayout(let later) = next else {
           return nil
         }
-        return .scrollLayouts(earlier + later)
+        return .scrollLayout(earlier.followed(by: later))
       }
 
       /// A host's write of a named variable.
@@ -69,8 +68,8 @@
       case clickAreas(x: Float, y: Float)
       case customFloat(Float, componentID: Int, propertyID: Int)
       case customText(String, componentID: Int, propertyID: Int)
-      /// The settled scroll layouts a document view handed over, in the order it measured them.
-      case scrollLayouts([NativeScrollLayoutHandOff])
+      /// A settled scroll layout a document view handed over.
+      case scrollLayout(NativeScrollLayoutHandOff)
     }
 
     struct Frame: Sendable {
@@ -91,26 +90,31 @@
       /// the same extents changes nothing a refinement would load.
       let heldScrollLayout: [Int: NativeSwiftScrollMeasurement]
 
+      /// - Parameter engineInvalidatesCopy: whether the caller tells the copy before it changes
+      ///   `session` (`liveSessionWillChange`), so it can be made lazily. Otherwise, and for a
+      ///   document refined every frame because it binds a component size, it is made now.
       init(
         session: NativeSwiftDocumentSession, snapshot: NativeSwiftDocumentSnapshot,
         wallClock: NativeSwiftWallClock?,
         heldScrollLayout: [Int: NativeSwiftScrollMeasurement] = [:],
-        workCount: NativeSessionWorkCount = NativeSessionWorkCount()
+        workCount: NativeSessionWorkCount = NativeSessionWorkCount(),
+        engineInvalidatesCopy: Bool = false
       ) {
         self.snapshot = snapshot
         effects = session.takeFrameEffects().map(remoteComposeNativeEvent)
         self.wallClock = wallClock
         self.heldScrollLayout = heldScrollLayout
+        let copiesNow = !engineInvalidatesCopy || !snapshot.sizeBoundComponents.isEmpty
         sessionCopy =
           snapshot.boundComponents.isEmpty
-          ? nil : NativeFrameSessionCopy(of: session, workCount: workCount)
+          ? nil
+          : NativeFrameSessionCopy(of: session, workCount: workCount, copiesNow: copiesNow)
       }
     }
 
     struct Update: Sendable {
       let accepted: Bool
-      /// Nil when the input changed nothing the screen does not already show: a scroll layout the
-      /// view refined its frame from.
+      /// Nil only for a scroll layout that loaded nothing new into a frame the view shows.
       let frame: Frame?
       let events: [RemoteComposeNativePlayerEvent]
       /// The document time `frame` was resolved at.
@@ -205,7 +209,8 @@
         let snapshot = try session.snapshot(wallClock: wallClock)
         workCount.recordResolve()
         let frame = Frame(
-          session: session, snapshot: snapshot, wallClock: wallClock, workCount: workCount)
+          session: session, snapshot: snapshot, wallClock: wallClock, workCount: workCount,
+          engineInvalidatesCopy: true)
         try Task.checkCancellation()
         return (
           NativePlayerEngine(
@@ -271,13 +276,14 @@
       case .setNamed(let name, .integer(let value)):
         return try setInteger(value, for: name, at: time)
       case .setNamed(let name, .long(let value)):
-        return try update(
+        return try namedWriteUpdate(
           accepted: changingSession().setLong(value, for: name), timeSeconds: time)
       case .setNamed(let name, .floatArray(let values)):
-        return try update(
+        return try namedWriteUpdate(
           accepted: changingSession().setFloatArray(values, for: name), timeSeconds: time)
       case .clearNamed(let name):
-        return try update(accepted: changingSession().clearNamedValue(name), timeSeconds: time)
+        return try namedWriteUpdate(
+          accepted: changingSession().clearNamedValue(name), timeSeconds: time)
       case .gesture(let kind, let componentID, let sample):
         return try gesture(kind, componentID: componentID, sample: sample, at: time)
       case .clickAreas(let x, let y):
@@ -288,8 +294,8 @@
       case .customText(let value, let componentID, let propertyID):
         return try returnCustomText(
           value, componentID: componentID, propertyID: propertyID, at: time)
-      case .scrollLayouts(let handOffs):
-        return try applyScrollLayouts(handOffs, at: time)
+      case .scrollLayout(let handOff):
+        return try applyScrollLayout(handOff, at: time)
       }
     }
 
@@ -333,23 +339,23 @@
     }
 
     func setFloat(_ value: Float, for name: String, at timeSeconds: TimeInterval) throws -> Update {
-      return try update(
+      return try namedWriteUpdate(
         accepted: changingSession().setFloat(value, for: name), timeSeconds: timeSeconds)
     }
 
     func setString(_ value: String, for name: String, at timeSeconds: TimeInterval) throws -> Update
     {
-      return try update(
+      return try namedWriteUpdate(
         accepted: changingSession().setString(value, for: name), timeSeconds: timeSeconds)
     }
 
     func setColor(_ argb: UInt32, for name: String, at timeSeconds: TimeInterval) throws -> Update {
-      return try update(
+      return try namedWriteUpdate(
         accepted: changingSession().setColor(argb, for: name), timeSeconds: timeSeconds)
     }
 
     func setInteger(_ value: Int, for name: String, at timeSeconds: TimeInterval) throws -> Update {
-      return try update(
+      return try namedWriteUpdate(
         accepted: changingSession().setInteger(value, for: name), timeSeconds: timeSeconds)
     }
 
@@ -373,24 +379,25 @@
       try update(accepted: false, timeSeconds: timeSeconds)
     }
 
-    /// Loads the scroll layouts a document view handed over, in order. The view already shows a
-    /// frame resolved from a layout it shows, so loading one costs no resolve; only a changed
-    /// layout the view could not show is resolved into a frame, once for all of them.
-    private func applyScrollLayouts(
-      _ handOffs: [NativeScrollLayoutHandOff], at timeSeconds: TimeInterval
+    /// Loads a scroll layout a document view handed over. A layout that changes the session's
+    /// extents is resolved into a frame, so the player installs it as it does any input's.
+    private func applyScrollLayout(
+      _ handOff: NativeScrollLayoutHandOff, at timeSeconds: TimeInterval
     ) throws -> Update {
-      var changed = false
-      var changedUnshown = false
-      for handOff in handOffs {
-        let changes = changingSession().publishScrollLayout(handOff.measurements)
-        heldScrollLayout = handOff.measurements
-        changed = changed || changes
-        changedUnshown = changedUnshown || (changes && !handOff.isShown)
-      }
-      guard changedUnshown else {
-        return Update(accepted: changed, frame: nil, events: [], timeSeconds: timeSeconds)
-      }
-      return try update(accepted: changed, timeSeconds: timeSeconds)
+      let unchanged = Update(accepted: false, frame: nil, events: [], timeSeconds: timeSeconds)
+      if handOff.isShown, handOff.measurements == heldScrollLayout { return unchanged }
+      let loadedNewExtents = changingSession().publishScrollLayout(handOff.measurements)
+      heldScrollLayout = handOff.measurements
+      guard loadedNewExtents || !handOff.isShown else { return unchanged }
+      return try update(accepted: loadedNewExtents, timeSeconds: timeSeconds)
+    }
+
+    /// The frame after a host's named write or clear. The held scroll layout is loaded again
+    /// first: the write may have replaced an extent the layout loads, as AndroidX's next layout
+    /// pass would load it again.
+    private func namedWriteUpdate(accepted: Bool, timeSeconds: TimeInterval) throws -> Update {
+      if accepted { liveSession.publishScrollLayout(heldScrollLayout) }
+      return try update(accepted: accepted, timeSeconds: timeSeconds)
     }
 
     /// The live session, for a call that may change it. The latest frame's copy is taken first
@@ -407,7 +414,7 @@
       workCount.recordResolve()
       let frame = Frame(
         session: liveSession, snapshot: snapshot, wallClock: wallClock,
-        heldScrollLayout: heldScrollLayout, workCount: workCount)
+        heldScrollLayout: heldScrollLayout, workCount: workCount, engineInvalidatesCopy: true)
       latestFrameCopy = frame.sessionCopy
       return frame
     }
@@ -447,9 +454,17 @@
   struct NativeScrollLayoutHandOff: Equatable, Sendable {
     /// What the layout measured of each scroll whose extents the document reads.
     let measurements: [Int: NativeSwiftScrollMeasurement]
-    /// Whether the view shows a frame resolved from these extents. One it shows only has to be
-    /// loaded into the session; one it could not show (its refinement was refused) needs a frame.
+    /// Whether the view shows a frame resolved from these extents; one it does not show (its
+    /// refinement was refused, or the player asked again) gets a frame even if nothing changed.
     let isShown: Bool
+
+    /// This layout and a later one as one: each scroll's latest measurement, shown only if both
+    /// were. Bounded by the number of measured scrolls however many layouts merge.
+    func followed(by later: NativeScrollLayoutHandOff) -> NativeScrollLayoutHandOff {
+      NativeScrollLayoutHandOff(
+        measurements: measurements.merging(later.measurements) { _, latest in latest },
+        isShown: isShown && later.isShown)
+    }
   }
 
   /// The live session as one frame left it, copied only when a refinement of that frame needs it.
@@ -466,9 +481,11 @@
     private var isWaived = false
     private let workCount: NativeSessionWorkCount
 
-    init(of session: NativeSwiftDocumentSession, workCount: NativeSessionWorkCount) {
+    /// - Parameter copiesNow: make the copy at once, on the caller's thread.
+    init(of session: NativeSwiftDocumentSession, workCount: NativeSessionWorkCount, copiesNow: Bool) {
       unchangedLiveSession = session
       self.workCount = workCount
+      if copiesNow { _ = makeCopy() }
     }
 
     /// The frame re-resolved against `measuredComponents` at its own instant, or nil when the
