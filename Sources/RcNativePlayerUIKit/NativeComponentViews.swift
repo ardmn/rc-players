@@ -24,10 +24,13 @@
     let rootAlignment: Int
     let frameSchedule: NativeFrameSchedule
     let executionBudget: NativeFrameBudget
-    /// Components whose measured geometry the document binds to a float. Empty for almost every
-    /// document; when it is not, the root view reports their real sizes back for a second pass.
+    /// Components whose measured geometry the document binds to a float, and scrolls whose extents
+    /// it reads. Empty for almost every document; when it is not, the root view reports their real
+    /// sizes back for a second pass.
     let boundComponents: Set<Int>
-    /// Set only when the document binds component geometry. See `refined(measuredComponents:)`.
+    /// Whether a scroll in `boundComponents` is measured, so a layout pass arranges it first.
+    let measuresScrolls: Bool
+    /// Set only when `boundComponents` is not empty. See `refined(measuredComponents:)`.
     private(set) var refiner: NativeSwiftDocumentSession?
     /// The frame time this document was resolved at.
     ///
@@ -114,6 +117,7 @@
       }
       executionBudget = budget
       boundComponents = swiftSnapshot.boundComponents
+      measuresScrolls = !swiftSnapshot.measuredScrolls.isEmpty
       self.limits = limits
       density = CGFloat(swiftSnapshot.density)
       guard density.isFinite, density > 0 else {
@@ -590,6 +594,7 @@
     private var document: NativeDocument
     private var resources: NativeResourceStore
     private let onClickArea: (Float, Float) -> Void
+    private let scrollLayoutHandOver: NativeScrollLayoutHandOver
     /// The measurements the current tree was refined from, so a settled layout stops re-resolving.
     private var appliedMeasurements: [Int: NativeSwiftMeasuredSize] = [:]
     private let customComponents: RemoteComposeNativeCustomComponentRegistry
@@ -623,7 +628,8 @@
       fontCompatibility: RemoteComposeAppleFontCompatibility = .standard,
       onGesture: @escaping (Int, NativeSwiftGestureKind, NativeSwiftPointerSample?) -> Void,
       onClickArea: @escaping (Float, Float) -> Void,
-      onCustomReturn: @escaping (Int, Int, NativeCustomReturnValue) -> Void
+      onCustomReturn: @escaping (Int, Int, NativeCustomReturnValue) -> Void,
+      onScrollLayout: @escaping ([Int: NativeSwiftScrollMeasurement]) -> Bool
     ) {
       self.document = document
       self.resources = resources
@@ -631,6 +637,7 @@
       self.contentSizing = contentSizing
       self.fontCompatibility = fontCompatibility
       self.onClickArea = onClickArea
+      scrollLayoutHandOver = NativeScrollLayoutHandOver(deliver: onScrollLayout)
       customComponentsRevision = customComponents.revision
       let offscreenTargets = NativeOffscreenTargets()
       self.offscreenTargets = offscreenTargets
@@ -660,10 +667,12 @@
       fatalError("init(coder:) is not supported")
     }
 
+    /// `sessionChanged`: the document comes from a new session, which has no scroll layout yet.
     func update(
       document: NativeDocument,
       resources: NativeResourceStore,
-      customComponents: RemoteComposeNativeCustomComponentRegistry
+      customComponents: RemoteComposeNativeCustomComponentRegistry,
+      sessionChanged: Bool = false
     ) -> Bool {
       guard
         self.customComponents === customComponents,
@@ -678,6 +687,7 @@
       self.document = document
       self.resources = resources
       appliedMeasurements = [:]
+      if sessionChanged { scrollLayoutHandOver.forget() }
       publishAccessibilityElements()
       setNeedsLayout()
       return true
@@ -813,6 +823,8 @@
         componentView.layoutDirection =
           effectiveUserInterfaceLayoutDirection == .rightToLeft ? .rightToLeft : .leftToRight
       }
+      // A scroll's extents exist only once its children are arranged in this pass.
+      if document.measuresScrolls { componentView.layoutIfNeeded() }
       refineBoundGeometry()
       if var path = Self.dumpTreePath {
         if !path.hasPrefix("/") {
@@ -832,6 +844,13 @@
       }
     }
 
+    /// Offers the scroll layout again on the next pass: one the player queued may have been
+    /// dropped with the session's pending work.
+    func offerScrollLayoutAgain() {
+      scrollLayoutHandOver.forget()
+      setNeedsLayout()
+    }
+
     /// Re-resolves the document against the geometry its components were just laid out at.
     ///
     /// A document may bind a component's measured size to a float and derive geometry from it — an
@@ -847,7 +866,12 @@
       guard !document.boundComponents.isEmpty, document.refiner != nil else { return }
       var measured: [Int: NativeSwiftMeasuredSize] = [:]
       componentView.collectMeasuredSizes(of: document.boundComponents, into: &measured)
-      guard measured != appliedMeasurements else { return }
+      // Only a settled layout is handed over: an unrefined pass measures the estimate's extents,
+      // and handing those over too would make the live session alternate between the two.
+      guard measured != appliedMeasurements else {
+        scrollLayoutHandOver.offer(measured)
+        return
+      }
       guard let refined = document.refined(measuredComponents: measured),
         componentView.canUpdate(
           with: refined.root, images: resources.images, fontNames: resources.fontNames)
@@ -855,6 +879,7 @@
         // Remember what was measured even when the refinement is refused, so a document whose
         // refinement cannot be applied is not re-measured on every single layout pass.
         appliedMeasurements = measured
+        scrollLayoutHandOver.offer(measured)
         return
       }
       appliedMeasurements = measured
@@ -1347,6 +1372,9 @@
       for child in componentChildren { child.dumpTree(depth: depth + 1, into: &lines) }
     }
 
+    /// What the last layout measured of this scroll; nil for a component that does not scroll.
+    private var scrollMeasurement: NativeSwiftScrollMeasurement?
+
     func collectMeasuredSizes(
       of wanted: Set<Int>, into result: inout [Int: NativeSwiftMeasuredSize],
       inherited: CGSize? = nil
@@ -1366,7 +1394,8 @@
         let measurable = laidOutSize ?? inherited
         if let measurable {
           result[node.componentID] = NativeSwiftMeasuredSize(
-            width: Float(measurable.width), height: Float(measurable.height))
+            width: Float(measurable.width), height: Float(measurable.height),
+            scroll: scrollMeasurement)
         }
       }
       let forChildren = laidOutSize ?? inherited
@@ -1637,6 +1666,7 @@
 
     /// Writes an arrangement the engine produced for this container onto its children.
     private func apply(_ arrangement: NativeLayoutArrangement<NativeComponentView>) {
+      scrollMeasurement = arrangement.scrollMeasurement
       // Semantic elements resolve from the displayed views, so any change layout makes to what is
       // displayed (a collapsed or restored child, a flow's discarded item, a FitBox's choice) is
       // re-resolved here rather than at the next document update.

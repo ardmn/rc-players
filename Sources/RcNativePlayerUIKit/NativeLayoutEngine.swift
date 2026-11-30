@@ -62,6 +62,8 @@ struct NativeLayoutNode: Equatable {
   var zIndex: CGFloat = 0
   var visibility: Int = NativeSwiftVisibility.visible
   var scrollDirection: NativeSwiftScrollDirection? = nil
+  /// Whether the scroll modifier holds a touch expression, which caps its travel at the last child.
+  var scrollHasTouchExpression: Bool = false
   /// Whether the component carries a marquee, which lets its content run past the box along x.
   var marquee: Bool = false
   /// The axis this container's content is measured unbounded along: its scroll's, or x under a
@@ -126,6 +128,7 @@ extension NativeLayoutNode {
     zIndex = limits.layoutCoordinate(snapshot.zIndex)
     visibility = snapshot.visibility
     scrollDirection = snapshot.scrollDirection
+    scrollHasTouchExpression = snapshot.scrollHasTouchExpression
     marquee = snapshot.marquee != nil
     drawsContent = !snapshot.commands.isEmpty || snapshot.text != nil
     hasCustom = snapshot.custom != nil
@@ -228,6 +231,8 @@ struct NativeLayoutArrangement<Item: AnyObject> {
   var placements: [Placement] = []
   /// The content extent a scrolled container arranged against, along its scroll axis.
   var scrollExtent: CGFloat? = nil
+  /// What the layout measured of a scroll; nil when the container does not scroll.
+  var scrollMeasurement: NativeSwiftScrollMeasurement? = nil
 }
 
 struct NativeLayoutEngine {
@@ -697,6 +702,19 @@ struct NativeLayoutEngine {
   /// Empty for a structural wrapper (its parent lays its children out) and for a text, image or
   /// custom component (the renderer sizes its own content to its bounds).
   func arrange<Item: NativeLayoutItem>(_ item: Item, in bounds: CGRect)
+    -> NativeLayoutArrangement<Item>
+  {
+    var result = arrangeChildren(item, in: bounds)
+    if let direction = item.layoutNode.scrollDirection {
+      let lastChildVisibility = Self.lastLayoutChild(of: item)?.layoutNode.visibility
+      result.scrollMeasurement = scrollMeasurement(
+        of: result.placements, in: bounds, direction: direction, container: item.layoutNode,
+        lastChildIsGone: lastChildVisibility == NativeSwiftVisibility.gone)
+    }
+    return result
+  }
+
+  private func arrangeChildren<Item: NativeLayoutItem>(_ item: Item, in bounds: CGRect)
     -> NativeLayoutArrangement<Item>
   {
     let node = item.layoutNode
