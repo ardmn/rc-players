@@ -121,7 +121,7 @@ class RcCustomVisibilityAnimationRenderTest {
   @Test
   fun aCustomExitFunctionsLoopSpendsTheBudgetWhileItPaints() =
     runSkikoComposeUiTest(
-      size = Size(width = ROW_WITH_SIBLING_WIDTH, height = 20f),
+      size = Size(width = ROW_WITH_SIBLING_WIDTH, height = ROW_HEIGHT),
       density = Density(1f),
     ) {
       start(
@@ -135,15 +135,18 @@ class RcCustomVisibilityAnimationRenderTest {
       )
 
       val halfway = sample(millis = HALF_EXIT_MILLIS)
-      val done = sample(millis = PAST_EXIT_MILLIS)
+      val done = sample(millis = PAST_EXIT_MILLIS - HALF_EXIT_MILLIS)
 
       // The sibling moves into the space as the component exits: no blue anywhere on the row.
       assertTrue(
-        (0 until ROW_WITH_SIBLING_WIDTH.toInt()).none { halfway.isBlue(x = it) },
-        "the exit's loop holds it: ${halfway.row()}",
+        actual = (0 until ROW_WITH_SIBLING_WIDTH.toInt()).none { halfway.isBlue(x = it) },
+        message = "the exit's loop holds it: ${halfway.row()}",
       )
       // Gone, the component leaves its space to the sibling, right after the spacer.
-      assertTrue(done.isBlue(x = SIBLING_MIDDLE_ONCE_GONE), "released once gone: ${done.row()}")
+      assertTrue(
+        actual = done.isBlue(x = SIBLING_MIDDLE_ONCE_GONE),
+        message = "released once gone: ${done.row()}",
+      )
     }
 
   /**
@@ -166,9 +169,9 @@ class RcCustomVisibilityAnimationRenderTest {
         ),
       )
 
-      val entered = sample(millis = PAST_EXIT_MILLIS + HALF_EXIT_MILLIS)
+      val entered = sample(millis = PAST_EXIT_MILLIS)
 
-      assertTrue(entered.anyBlue(), "released once entered: ${entered.row()}")
+      assertTrue(actual = entered.anyBlue(), message = "released once entered: ${entered.row()}")
     }
 
   /** An exit a plain enter replaces draws its function no more: its loop leaves the budget. */
@@ -191,9 +194,9 @@ class RcCustomVisibilityAnimationRenderTest {
       sample(millis = HALF_EXIT_MILLIS)
 
       onAllNodes(hasClickAction()).onLast().performTouchInput { click() }
-      val entered = sample(millis = PAST_EXIT_MILLIS + HALF_EXIT_MILLIS)
+      val entered = sample(millis = PAST_EXIT_MILLIS)
 
-      assertTrue(entered.anyBlue(), "released once replaced: ${entered.row()}")
+      assertTrue(actual = entered.anyBlue(), message = "released once replaced: ${entered.row()}")
     }
 
   @Test
@@ -407,7 +410,7 @@ class RcCustomVisibilityAnimationRenderTest {
     operations +=
       canvas(
         SPACER,
-        10f,
+        SPACER_WIDTH,
         0xffffffff.toInt(),
         listOf(
           RcClickModifier,
@@ -418,7 +421,7 @@ class RcCustomVisibilityAnimationRenderTest {
     operations +=
       canvas(
         COMPONENT,
-        30f,
+        COMPONENT_WIDTH,
         RED,
         listOf(
           spec(enter, exit, enterFunctionId, exitFunctionId, LINEAR),
@@ -427,7 +430,13 @@ class RcCustomVisibilityAnimationRenderTest {
       )
     if (sibling) {
       operations +=
-        canvas(SIBLING, SIBLING_SIZE, BLUE, listOf(spec(duration = 300f)), draws = siblingDraws)
+        canvas(
+          id = SIBLING,
+          width = SIBLING_SIZE,
+          color = BLUE,
+          modifiers = listOf(spec(duration = VISIBILITY_DURATION_MILLIS)),
+          draws = siblingDraws,
+        )
     }
     if (restoreClick) {
       operations +=
@@ -445,7 +454,12 @@ class RcCustomVisibilityAnimationRenderTest {
     }
     repeat(4) { operations += END }
     return RcDocument(
-      RcHeader(RcVersion(1, 0, 0), legacyWidth = 60, legacyHeight = 20, modern = false),
+      RcHeader(
+        RcVersion(1, 0, 0),
+        legacyWidth = ROW_WITH_SIBLING_WIDTH.toInt(),
+        legacyHeight = ROW_HEIGHT.toInt(),
+        modern = false,
+      ),
       operations,
     )
   }
@@ -467,7 +481,7 @@ class RcCustomVisibilityAnimationRenderTest {
     val barBottom = id + 10
     val barLeft = id + 11
     return listOf(
-      RcFloatFunctionDefine(id, (1..6).map { id + it }),
+      RcFloatFunctionDefine(id = id, parameterIds = visibilityFunctionParameters(functionId = id)),
       // kept = w * p entering, w * (1 - p) exiting
       RcFloatExpression(
         kept,
@@ -497,7 +511,7 @@ class RcCustomVisibilityAnimationRenderTest {
     return listOf(
       RcFontData(FONT_ID, 0, face),
       RcTextData(FONT_TEXT, "H"),
-      RcFloatFunctionDefine(id, (1..6).map { id + it }),
+      RcFloatFunctionDefine(id = id, parameterIds = visibilityFunctionParameters(functionId = id)),
       RcFloatExpression(baseline, listOf(ref(id + 5), RcFloatWord.literal(18f), ADD), null),
       RcPaintData(
         listOf(
@@ -534,7 +548,10 @@ class RcCustomVisibilityAnimationRenderTest {
     val barLeft = id + 12
     val function =
       listOf(
-        RcFloatFunctionDefine(id, (1..6).map { id + it }),
+        RcFloatFunctionDefine(
+          id = id,
+          parameterIds = visibilityFunctionParameters(functionId = id),
+        ),
         // scale = 1 - p * 0.4
         RcFloatExpression(
           scale,
@@ -620,24 +637,35 @@ class RcCustomVisibilityAnimationRenderTest {
       RcHeightModifier(RcDimensionType.EXACT, RcFloatWord.literal(height)),
     ) +
       modifiers +
-      listOf(RcNoArg(RcOpcodes.CANVAS_OPERATIONS), RcPaintData(listOf(4, color))) +
-      (draws ?: listOf(rect(0f, 0f, width, height))) +
+      listOf(
+        RcNoArg(RcOpcodes.CANVAS_OPERATIONS),
+        RcPaintData(listOf(RcPaintBundleTags.COLOR, color)),
+      ) +
+      (draws ?: listOf(rect(left = 0f, top = 0f, right = width, bottom = height))) +
       listOf(END, END)
 
   /** A function whose loop never ends, an empty rect each pass: it spends the whole budget. */
   private fun endlessLoopExit(id: Int): List<RcOperation> =
     listOf(
       RcFloatConstant(id = ENDLESS_BOUND, value = RcFloatWord.literal(Float.POSITIVE_INFINITY)),
-      RcFloatFunctionDefine(id, (1..6).map { id + it }),
+      RcFloatFunctionDefine(id = id, parameterIds = visibilityFunctionParameters(functionId = id)),
       loop(until = ref(ENDLESS_BOUND)),
-      rect(0f, 0f, 0f, 0f),
+      rect(left = 0f, top = 0f, right = 0f, bottom = 0f),
       END,
       END,
     )
 
   /** The sibling's 20 px square, drawn in a one-pass loop so it needs the loop budget. */
   private fun oneBlueSquareInALoop(): List<RcOperation> =
-    listOf(loop(until = RcFloatWord.literal(1f)), rect(0f, 0f, SIBLING_SIZE, SIBLING_SIZE), END)
+    listOf(
+      loop(until = RcFloatWord.literal(1f)),
+      rect(left = 0f, top = 0f, right = SIBLING_SIZE, bottom = SIBLING_SIZE),
+      END,
+    )
+
+  /** The ids of a visibility function's parameters, right after its own [functionId]. */
+  private fun visibilityFunctionParameters(functionId: Int): List<Int> =
+    (1..VISIBILITY_FUNCTION_PARAMETERS).map { functionId + it }
 
   private fun loop(until: RcFloatWord) =
     RcLoopOperation(
@@ -653,7 +681,7 @@ class RcCustomVisibilityAnimationRenderTest {
     enterFunctionId: Int = -1,
     exitFunctionId: Int = -1,
     easing: Int = LINEAR,
-    duration: Float = 300f,
+    duration: Float = VISIBILITY_DURATION_MILLIS,
   ) =
     RcAnimationSpec(
       animationId = -1,
@@ -689,9 +717,10 @@ class RcCustomVisibilityAnimationRenderTest {
   private fun PixelMap.isBlue(x: Int, y: Int = 10) =
     color(x, y).let { it.alpha > .5f && it.blue > .8f && it.red < .2f && it.green < .2f }
 
-  /** Nothing drawn there: the transparent host background. */
+  /** Whether any pixel of row [y] is blue. */
   private fun PixelMap.anyBlue(y: Int = 10) = (0 until width).any { isBlue(x = it, y = y) }
 
+  /** Nothing drawn there: the transparent host background. */
   private fun PixelMap.isClear(x: Int, y: Int = 10) = color(x, y).alpha < .05f
 
   private fun PixelMap.firstGreen(y: Int = 10) =
@@ -729,19 +758,28 @@ class RcCustomVisibilityAnimationRenderTest {
     const val ENDLESS_LOOP_EXIT = 800
     const val ENDLESS_BOUND = 900
 
-    // The row: a 10 px spacer, the 30 px component, then the 20 px square sibling.
-    const val SPACER_WIDTH = 10
-    const val COMPONENT_WIDTH = 30
-    const val SIBLING_SIZE = 20f
+    // The row: a 10 px spacer, the 30 px component, then a square sibling as tall as the row.
+    const val ROW_HEIGHT = 20f
+    const val SPACER_WIDTH = 10f
+    const val COMPONENT_WIDTH = 30f
+    const val SIBLING_SIZE = ROW_HEIGHT
     const val ROW_WITH_SIBLING_WIDTH = SPACER_WIDTH + COMPONENT_WIDTH + SIBLING_SIZE
-    const val SIBLING_MIDDLE_ONCE_GONE = SPACER_WIDTH + SIBLING_SIZE.toInt() / 2
+    const val SIBLING_MIDDLE_ONCE_GONE = (SPACER_WIDTH + SIBLING_SIZE / 2).toInt()
+
+    /** A visibility function's parameters: progress, width, height, x, y and the component id. */
+    const val VISIBILITY_FUNCTION_PARAMETERS = 6
 
     /** A click target after the sibling that turns the component back to how it started. */
     const val RESTORE_WIDTH = 10f
 
-    /** Half the 300 ms exit, and past its end. */
-    const val HALF_EXIT_MILLIS = 150L
-    const val PAST_EXIT_MILLIS = 250L
+    /** AndroidX `AnimationSpec.mVisibilityDuration` (AnimationSpec.java:45): 300 ms. */
+    const val VISIBILITY_DURATION_MILLIS = 300f
+
+    /** Half the visibility animation. */
+    const val HALF_EXIT_MILLIS = (VISIBILITY_DURATION_MILLIS / 2).toLong()
+
+    /** Past the animation's end, with a few frames for the repaint its release asks. */
+    const val PAST_EXIT_MILLIS = VISIBILITY_DURATION_MILLIS.toLong() + 100L
     const val FONT_ID = 43
     const val FONT_TEXT = 44
     const val VARIABLE_FACE_PATH = "../../rc-player/wasm/dist-assets/fonts/RobotoFlex.ttf"

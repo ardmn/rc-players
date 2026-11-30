@@ -109,22 +109,26 @@ internal fun RcVisibilityTransition(
     RcUnpaintedWhenInvisible(invisible = shown.value == RC_VISIBILITY_INVISIBLE) { hidden ->
       val drawn =
         if (animate) {
-          layout.follow(transition, resolved)
+          layout.follow(transition = transition, spec = resolved)
           rcVisibilityDraw(
-            resolved,
-            durationMillis,
-            easing,
-            enterDelay,
-            exitDelay,
-            componentId,
-            layout::position,
+            spec = resolved,
+            durationMillis = durationMillis,
+            easing = easing,
+            enterDelay = enterDelay,
+            exitDelay = exitDelay,
+            componentId = componentId,
+            position = layout::position,
           )
         } else Modifier
       val rotation =
         if (
           animate && resolved.enterAnimation.androidXValue == RcLayoutAnimation.Rotate.wireValue
         ) {
-          rcEnterRotation(durationMillis, easing, enterDelay)
+          rcEnterRotation(
+            durationMillis = durationMillis,
+            easing = easing,
+            delayMillis = enterDelay,
+          )
         } else Modifier
       content(hidden.then(drawn).then(rotation))
     }

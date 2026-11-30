@@ -1447,7 +1447,9 @@ private constructor(
     // transparent — while `composeSupportReport` counted the id as declared and passed the document
     // as renderable. Same shape as the canvas-scope bug the comment above records, one level up.
     evaluating {
-      inOneLoopBudget { applyScope(children, RcTheme.UNSPECIFIED, applyDirect = true) }
+      inOneLoopBudget {
+        applyScope(nodes = children, inheritedTheme = RcTheme.UNSPECIFIED, applyDirect = true)
+      }
     }
   }
 
