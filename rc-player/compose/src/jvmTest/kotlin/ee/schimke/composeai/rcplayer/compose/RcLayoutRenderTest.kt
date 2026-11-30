@@ -93,7 +93,7 @@ class RcLayoutRenderTest {
           RcCanvasLayout(3, 30),
           RcWidthModifier(RcDimensionType.FILL, RcFloatWord.literal(0.5f)),
           height(20f),
-          solidBackground(1f, 0f, 0f),
+          rcSolidBackground(1f, 0f, 0f),
           RcNoArg(RcOpcodes.CONTAINER_END),
           RcNoArg(RcOpcodes.CONTAINER_END),
           RcNoArg(RcOpcodes.CONTAINER_END),
@@ -181,7 +181,7 @@ class RcLayoutRenderTest {
         RcBoxLayout(componentId, componentId * 10, 1, 4),
         RcWidthModifier(RcDimensionType.WEIGHT, RcFloatWord.literal(1f)),
         height(20f),
-        solidBackground(red = 1f, green = 0f, blue = 0f),
+        rcSolidBackground(red = 1f, green = 0f, blue = 0f),
         RcLayoutContent(componentId * 10 + 1),
         RcNoArg(RcOpcodes.CONTAINER_END),
         RcNoArg(RcOpcodes.CONTAINER_END),
@@ -242,7 +242,7 @@ class RcLayoutRenderTest {
           ),
           width(16f),
           height(16f),
-          solidBackground(red = 1f, green = 1f, blue = 1f),
+          rcSolidBackground(red = 1f, green = 1f, blue = 1f),
           RcLayoutContent(6),
         ) + List(6) { RcNoArg(RcOpcodes.CONTAINER_END) },
       )
@@ -442,12 +442,12 @@ class RcLayoutRenderTest {
             RcCanvasLayout(5, 50),
             width(40f),
             height(40f),
-            solidBackground(1f, 0f, 0f),
+            rcSolidBackground(1f, 0f, 0f),
             end,
             RcCanvasLayout(6, 60),
             width(40f),
             height(40f),
-            solidBackground(0f, 0f, 1f),
+            rcSolidBackground(0f, 0f, 1f),
             end,
             end,
             end,
@@ -476,7 +476,7 @@ class RcLayoutRenderTest {
         RcUpdateDynamicFloatList(42, RcFloatWord.literal(0f), RcFloatWord.literal(30f)),
         RcUpdateDynamicFloatList(42, RcFloatWord.literal(1f), RcFloatWord.literal(25f)),
         RcNoArg(RcOpcodes.CONTAINER_END),
-        solidBackground(red = 0f, green = 0f, blue = 1f),
+        rcSolidBackground(red = 0f, green = 0f, blue = 1f),
       ) + List(3) { RcNoArg(RcOpcodes.CONTAINER_END) }
     val document =
       RcDocument(
@@ -519,7 +519,7 @@ class RcLayoutRenderTest {
         RcUpdateDynamicFloatList(42, RcFloatWord.literal(2f), RcFloatWord.literal(24f)),
         RcUpdateDynamicFloatList(42, RcFloatWord.literal(3f), RcFloatWord.literal(18f)),
         RcNoArg(RcOpcodes.CONTAINER_END),
-        solidBackground(red = 1f, green = 0f, blue = 0f),
+        rcSolidBackground(red = 1f, green = 0f, blue = 0f),
       ) + List(3) { RcNoArg(RcOpcodes.CONTAINER_END) }
     val document =
       RcDocument(
@@ -568,7 +568,7 @@ class RcLayoutRenderTest {
           body +
           listOf(
             RcNoArg(RcOpcodes.CONTAINER_END),
-            solidBackground(red = 1f, green = 0f, blue = 0f),
+            rcSolidBackground(red = 1f, green = 0f, blue = 0f),
           ) +
           List(3) { RcNoArg(RcOpcodes.CONTAINER_END) },
       )
@@ -625,13 +625,13 @@ class RcLayoutRenderTest {
         width(40f),
         height(20f),
         RcAlignByModifier(RcFloatWord(0x7fc00001), 0),
-        solidBackground(red = 0f, green = 1f, blue = 0f),
+        rcSolidBackground(red = 0f, green = 1f, blue = 0f),
         RcNoArg(RcOpcodes.CONTAINER_END),
         textLayout(6, 10, 30f),
         width(40f),
         height(50f),
         RcAlignByModifier(RcFloatWord(0x7fc00001), 0),
-        solidBackground(red = 1f, green = 0f, blue = 0f),
+        rcSolidBackground(red = 1f, green = 0f, blue = 0f),
         RcNoArg(RcOpcodes.CONTAINER_END),
       ) + List(4) { RcNoArg(RcOpcodes.CONTAINER_END) }
     val document =
@@ -708,7 +708,7 @@ class RcLayoutRenderTest {
                 RcTextStyleProperty.FloatValue(5, RcFloatWord.literal(16f)),
               ),
           ),
-          solidBackground(red = 1f, green = 0f, blue = 0f),
+          rcSolidBackground(red = 1f, green = 0f, blue = 0f),
           RcNoArg(RcOpcodes.CONTAINER_END),
           RcNoArg(RcOpcodes.CONTAINER_END),
           RcNoArg(RcOpcodes.CONTAINER_END),
@@ -749,7 +749,7 @@ class RcLayoutRenderTest {
           RcBoxLayout(3, 30, 1, 4),
           RcWidthModifier(RcDimensionType.FILL, plainNaN),
           RcHeightModifier(RcDimensionType.FILL, plainNaN),
-          solidBackground(red = 1f, green = 0f, blue = 0f),
+          rcSolidBackground(red = 1f, green = 0f, blue = 0f),
           RcNoArg(RcOpcodes.CONTAINER_END),
           RcNoArg(RcOpcodes.CONTAINER_END),
           RcNoArg(RcOpcodes.CONTAINER_END),
@@ -785,7 +785,7 @@ class RcLayoutRenderTest {
           RcCollapsibleRowLayout(3, 30, 1, 4, RcFloatWord.literal(0f)),
           width(60f),
           height(100f),
-          solidBackground(red = 0f, green = 0f, blue = 1f),
+          rcSolidBackground(red = 0f, green = 0f, blue = 1f),
           RcLayoutContent(4),
         ) +
           collapsibleCanvas(
@@ -852,7 +852,7 @@ class RcLayoutRenderTest {
           RcCollapsibleRowLayout(3, 30, 1, 4, RcFloatWord.literal(0f)),
           width(60f),
           height(100f),
-          solidBackground(red = 0f, green = 0f, blue = 1f),
+          rcSolidBackground(red = 0f, green = 0f, blue = 1f),
           RcLayoutContent(4),
         ) +
           visibilityCanvas(5, 0xffff0000.toInt(), visibilityId = 42) +
@@ -1291,7 +1291,7 @@ class RcLayoutRenderTest {
           RcBoxLayout(5, 50, 2, 2),
           width(80f),
           height(80f),
-          solidBackground(1f, 0f, 0f),
+          rcSolidBackground(1f, 0f, 0f),
           RcVisibilityModifier(42),
         ) + List(5) { RcNoArg(RcOpcodes.CONTAINER_END) },
       )
@@ -1325,7 +1325,7 @@ class RcLayoutRenderTest {
           RcStateLayout(3, 30, 0, 0, 0),
           RcWidthModifier(RcDimensionType.FILL, RcFloatWord.literal(1f)),
           RcHeightModifier(RcDimensionType.FILL, RcFloatWord.literal(1f)),
-          solidBackground(0.11764706f, 0.16078432f, 0.23137255f),
+          rcSolidBackground(0.11764706f, 0.16078432f, 0.23137255f),
           RcPaddingModifier(
             RcFloatWord.literal(20f),
             RcFloatWord.literal(20f),
@@ -1336,7 +1336,7 @@ class RcLayoutRenderTest {
           RcBoxLayout(5, 50, 2, 2),
           width(80f),
           height(80f),
-          solidBackground(1f, 0f, 0f),
+          rcSolidBackground(1f, 0f, 0f),
         ) + List(5) { RcNoArg(RcOpcodes.CONTAINER_END) },
       )
     val scene =
@@ -1376,7 +1376,7 @@ class RcLayoutRenderTest {
           RcCanvasLayout(5, 50),
           width(200f),
           height(200f),
-          solidBackground(1f, 0f, 0f),
+          rcSolidBackground(1f, 0f, 0f),
           RcVisibilityModifier(42),
           RcNoArg(RcOpcodes.CANVAS_OPERATIONS),
           RcPaintData(listOf(4, red)),
@@ -1978,12 +1978,12 @@ class RcLayoutRenderTest {
           RcCanvasLayout(3, 30),
           width(40f),
           height(40f),
-          solidBackground(red = 0.11764706f, green = 0.16078432f, blue = 0.23137255f),
+          rcSolidBackground(red = 0.11764706f, green = 0.16078432f, blue = 0.23137255f),
           RcLayoutContent(4),
           RcCanvasLayout(5, 50),
           width(20f),
           height(20f),
-          solidBackground(red = 0.5764706f, green = 0.77254903f, blue = 0.99215686f),
+          rcSolidBackground(red = 0.5764706f, green = 0.77254903f, blue = 0.99215686f),
           RcGraphicsLayerModifier(
             listOf(
               RcGraphicsLayerAttribute.FloatValue(
@@ -2108,7 +2108,7 @@ class RcLayoutRenderTest {
             ),
           ),
         ),
-        solidBackground(1f, 0f, 0f),
+        rcSolidBackground(1f, 0f, 0f),
         RcNoArg(RcOpcodes.CONTAINER_END),
         RcNoArg(RcOpcodes.CONTAINER_END),
         RcNoArg(RcOpcodes.CONTAINER_END),
@@ -2380,7 +2380,7 @@ class RcLayoutRenderTest {
         RcCollapsiblePriorityModifier.VERTICAL,
         RcFloatWord.literal(weight),
       ),
-      solidBackground(red = red, green = green, blue = blue),
+      rcSolidBackground(red = red, green = green, blue = blue),
       RcNoArg(RcOpcodes.CONTAINER_END),
     )
 
@@ -2438,19 +2438,6 @@ class RcLayoutRenderTest {
       textAlignAndFlags = RcTextLayout.ALIGN_LEFT,
       overflow = RcTextLayout.OVERFLOW_CLIP,
       maxLines = 1,
-    )
-
-  private fun solidBackground(red: Float, green: Float, blue: Float) =
-    RcBackgroundModifier(
-      flags = 0,
-      colorId = 0,
-      reserved1 = 0,
-      reserved2 = 0,
-      red = RcFloatWord.literal(red),
-      green = RcFloatWord.literal(green),
-      blue = RcFloatWord.literal(blue),
-      alpha = RcFloatWord.literal(1f),
-      shapeType = RcBackgroundModifier.SHAPE_RECTANGLE,
     )
 
   private companion object {

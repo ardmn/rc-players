@@ -16,8 +16,6 @@ import ee.schimke.composeai.rcplayer.protocol.RcHeader
 import ee.schimke.composeai.rcplayer.protocol.RcHeightModifier
 import ee.schimke.composeai.rcplayer.protocol.RcLayoutContent
 import ee.schimke.composeai.rcplayer.protocol.RcNamedVariable
-import ee.schimke.composeai.rcplayer.protocol.RcNoArg
-import ee.schimke.composeai.rcplayer.protocol.RcOpcodes
 import ee.schimke.composeai.rcplayer.protocol.RcOperation
 import ee.schimke.composeai.rcplayer.protocol.RcRootLayout
 import ee.schimke.composeai.rcplayer.protocol.RcRowLayout
@@ -33,6 +31,10 @@ internal object RcDescribedBoxDocuments {
   /** The side of the document AndroidX's `buildDocument` writes (EmbeddedTestDocuments.kt:54). */
   const val DOCUMENT_SIDE = 100
 
+  /** The root's id and its content's: clear of every id a test gives its boxes. */
+  private const val ROOT_ID = 1
+  private const val ROOT_CONTENT_ID = 2
+
   /** Added to a container's id for its content's id: no document here uses ids that high. */
   private const val CONTENT_ID_OFFSET = 1000
 
@@ -44,11 +46,6 @@ internal object RcDescribedBoxDocuments {
   /** `CoreSemantics`' unset text and state description ids. */
   private const val NO_TEXT_ID = 0
 
-  /** AndroidX's animation id for a layout with no enter or exit animation. */
-  private const val NO_ANIMATION_ID = -1
-
-  private val end = RcNoArg(RcOpcodes.CONTAINER_END)
-
   /** A legacy [side]-pixel square document: [constants], then a root holding [content]. */
   fun document(
     content: List<RcOperation>,
@@ -57,7 +54,13 @@ internal object RcDescribedBoxDocuments {
   ): RcDocument =
     RcDocument(
       RcHeader(RcVersion(1, 1, 0), legacyWidth = side, legacyHeight = side, modern = false),
-      constants + listOf(RcRootLayout(1), RcLayoutContent(2)) + content + listOf(end, end),
+      constants +
+        listOf(
+          RcRootLayout(componentId = ROOT_ID),
+          RcLayoutContent(componentId = ROOT_CONTENT_ID),
+        ) +
+        content +
+        listOf(RC_CONTAINER_END, RC_CONTAINER_END),
     )
 
   /** A top-start box [id] with [modifiers] in wire order, holding [children]. */
@@ -66,13 +69,29 @@ internal object RcDescribedBoxDocuments {
     modifiers: List<RcOperation>,
     children: List<RcOperation> = emptyList(),
   ): List<RcOperation> =
-    container(id, RcBoxLayout(id, NO_ANIMATION_ID, LAYOUT_START, LAYOUT_TOP), modifiers, children)
+    container(
+      id,
+      RcBoxLayout(
+        componentId = id,
+        animationId = RC_NO_ANIMATION_ID,
+        horizontalPositioning = LAYOUT_START,
+        verticalPositioning = LAYOUT_TOP,
+      ),
+      modifiers,
+      children,
+    )
 
   /** A top-start column [id] with [modifiers] in wire order, holding [children]. */
   fun column(id: Int, modifiers: List<RcOperation>, children: List<RcOperation>) =
     container(
       id,
-      RcColumnLayout(id, NO_ANIMATION_ID, LAYOUT_START, LAYOUT_TOP, literal(0f)),
+      RcColumnLayout(
+        componentId = id,
+        animationId = RC_NO_ANIMATION_ID,
+        horizontalPositioning = LAYOUT_START,
+        verticalPositioning = LAYOUT_TOP,
+        spacedBy = literal(0f),
+      ),
       modifiers,
       children,
     )
@@ -81,7 +100,13 @@ internal object RcDescribedBoxDocuments {
   fun row(id: Int, modifiers: List<RcOperation>, children: List<RcOperation>) =
     container(
       id,
-      RcRowLayout(id, NO_ANIMATION_ID, LAYOUT_START, LAYOUT_TOP, literal(0f)),
+      RcRowLayout(
+        componentId = id,
+        animationId = RC_NO_ANIMATION_ID,
+        horizontalPositioning = LAYOUT_START,
+        verticalPositioning = LAYOUT_TOP,
+        spacedBy = literal(0f),
+      ),
       modifiers,
       children,
     )
@@ -96,7 +121,7 @@ internal object RcDescribedBoxDocuments {
       modifiers +
       RcLayoutContent(id + CONTENT_ID_OFFSET) +
       children +
-      listOf(end, end)
+      listOf(RC_CONTAINER_END, RC_CONTAINER_END)
 
   /** Semantics whose content description is the text [textId], for a box's modifiers. */
   fun describedAs(textId: Int): RcAccessibilitySemantics =
@@ -111,18 +136,21 @@ internal object RcDescribedBoxDocuments {
     )
 
   /** The text [textId] holding [description], which a [describedAs] names. */
-  fun description(textId: Int, description: String): RcTextData = RcTextData(textId, description)
+  fun description(textId: Int, description: String): RcTextData =
+    RcTextData(id = textId, text = description)
 
   /** A float [id] holding [initial] that a host writes as [name], in the user domain. */
   fun hostFloat(id: Int, name: String, initial: Float): List<RcOperation> =
     listOf(
-      RcFloatConstant(id, literal(initial)),
-      RcNamedVariable(id, RcNamedVariable.FLOAT_TYPE, rcUserName(name)),
+      RcFloatConstant(id = id, value = literal(initial)),
+      RcNamedVariable(id = id, type = RcNamedVariable.FLOAT_TYPE, name = rcUserName(name)),
     )
 
-  fun width(type: Int, value: Float): RcWidthModifier = RcWidthModifier(type, literal(value))
+  fun width(type: Int, value: Float): RcWidthModifier =
+    RcWidthModifier(type = type, value = literal(value))
 
-  fun height(type: Int, value: Float): RcHeightModifier = RcHeightModifier(type, literal(value))
+  fun height(type: Int, value: Float): RcHeightModifier =
+    RcHeightModifier(type = type, value = literal(value))
 
   /** AndroidX `RecordingModifier.width(width).height(height)`: an exact size. */
   fun exactSize(width: Float, height: Float): List<RcOperation> =
