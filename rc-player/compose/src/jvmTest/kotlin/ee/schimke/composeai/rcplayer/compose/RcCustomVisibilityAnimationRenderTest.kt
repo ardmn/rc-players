@@ -53,6 +53,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcVisibilityModifier
 import ee.schimke.composeai.rcplayer.protocol.RcWidthModifier
 import java.io.File
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.DurationUnit
@@ -280,8 +281,10 @@ class RcCustomVisibilityAnimationRenderTest {
         actual = fading.siblingHasClosedTheSpace(),
         message = "its space has closed: ${fading.row()}",
       )
-      assertTrue(
-        actual = fading.uncoveredComponentAlpha() in HALF_FADED,
+      assertEquals(
+        expected = HALF_FADED_ALPHA,
+        actual = fading.uncoveredComponentAlpha(),
+        absoluteTolerance = RC_PIXEL_CHANNEL_STEP,
         message = "half faded: ${fading.row()}",
       )
       assertTrue(actual = done.isClear(COMPONENT_RIGHT_X), message = "gone: ${done.row()}")
@@ -306,8 +309,10 @@ class RcCustomVisibilityAnimationRenderTest {
         message = "nothing moved: ${held.row()}",
       )
       assertTrue(actual = halfway.siblingIsHalfWay(), message = "half way: ${halfway.row()}")
-      assertTrue(
-        actual = halfway.componentAlpha() in HALF_FADED,
+      assertEquals(
+        expected = HALF_FADED_ALPHA,
+        actual = halfway.componentAlpha(),
+        absoluteTolerance = RC_PIXEL_CHANNEL_STEP,
         message = "half faded in: ${halfway.row()}",
       )
     }
@@ -338,8 +343,10 @@ class RcCustomVisibilityAnimationRenderTest {
         actual = moved.uncoveredComponentAlpha() > OPAQUE,
         message = "the fade has not begun: ${moved.row()}",
       )
-      assertTrue(
-        actual = fading.uncoveredComponentAlpha() in HALF_FADED,
+      assertEquals(
+        expected = HALF_FADED_ALPHA,
+        actual = fading.uncoveredComponentAlpha(),
+        absoluteTolerance = ONE_FRAME_TOLERANCE,
         message = "half faded: ${fading.row()}",
       )
     }
@@ -358,12 +365,16 @@ class RcCustomVisibilityAnimationRenderTest {
       hostClock = null
       val carried = sample(QUARTER_SPEC_MILLIS)
 
-      assertTrue(
-        actual = halfway.componentAlpha() in HALF_FADED,
+      assertEquals(
+        expected = HALF_FADED_ALPHA,
+        actual = halfway.componentAlpha(),
+        absoluteTolerance = ONE_FRAME_TOLERANCE,
         message = "half faded: ${halfway.row()}",
       )
-      assertTrue(
-        actual = carried.componentAlpha() in QUARTER_LEFT,
+      assertEquals(
+        expected = QUARTER_LEFT_ALPHA,
+        actual = carried.componentAlpha(),
+        absoluteTolerance = ONE_FRAME_TOLERANCE,
         message = "carried on: ${carried.row()}",
       )
     }
@@ -823,12 +834,17 @@ class RcCustomVisibilityAnimationRenderTest {
     const val SIBLING_AFTER_MOVE_X = 15
     /** Alpha of a component not yet fading. */
     const val OPAQUE = .95f
+    /** Alpha half way through a linear fade, in or out. */
+    const val HALF_FADED_ALPHA = 1 - HALF_A_SPEC_MILLIS.toFloat() / SPEC_MILLIS
+    /** Alpha of a linear fade-out a quarter of its spec on from [HALF_FADED_ALPHA]. */
+    const val QUARTER_LEFT_ALPHA = HALF_FADED_ALPHA - QUARTER_SPEC_MILLIS.toFloat() / SPEC_MILLIS
+    /**
+     * One frame's share of the spec, plus a pixel step: a clock change takes effect on the next
+     * frame, and alpha is read back in 8 bits.
+     */
+    const val ONE_FRAME_TOLERANCE =
+      COMPOSE_TEST_FRAME_MILLIS.toFloat() / SPEC_MILLIS + RC_PIXEL_CHANNEL_STEP
     /** Alpha half way through a linear fade, give or take the frame it starts on. */
     val HALF_FADED = .3f..0.7f
-    /**
-     * Alpha a quarter of a linear fade-out from its end, give or take the frames a clock swap
-     * takes.
-     */
-    val QUARTER_LEFT = .1f..0.45f
   }
 }

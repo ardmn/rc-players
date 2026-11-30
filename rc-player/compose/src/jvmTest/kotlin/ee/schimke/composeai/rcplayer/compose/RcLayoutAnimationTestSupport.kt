@@ -87,6 +87,9 @@ internal const val RC_LINEAR_SPEC_SECONDS = RC_LINEAR_SPEC_MILLIS.toFloat() / MI
 /** A still host clock's time: any time after the document's start, as a paused preview holds. */
 internal const val RC_FROZEN_HOST_CLOCK_SECONDS = 2.5f
 
+/** One step of an 8-bit pixel channel: a value read back from a pixel is rounded to it. */
+internal const val RC_PIXEL_CHANNEL_STEP = 1f / 255
+
 /** Long past every spec these tests use: what a still clock must hold a change for. */
 internal const val RC_HELD_FOR_MILLIS = 1_000L
 

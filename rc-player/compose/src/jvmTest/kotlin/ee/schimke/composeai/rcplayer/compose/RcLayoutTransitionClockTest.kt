@@ -17,6 +17,7 @@ import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.unit.dp
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
+import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -96,13 +97,10 @@ class RcLayoutTransitionClockTest {
           message = "the first alternative still shows",
         )
         assertTrue(actual = heldWhileStill, message = "the switch is not reported held")
-        assertTrue(
-          actual = halfway.center().blue in CROSS_FADED,
-          message = "half way: ${halfway.center()}",
-        )
-        assertTrue(
-          actual = halfway.center().red in CROSS_FADED,
-          message = "half way: ${halfway.center()}",
+        assertSamePixel(
+          expected = crossFadedOver(bottom = FIRST_COLOR, top = SECOND_COLOR, progress = HALF_WAY),
+          actual = halfway.center(),
+          message = "half way",
         )
         assertEquals(
           expected = SECOND_COLOR,
@@ -135,9 +133,11 @@ class RcLayoutTransitionClockTest {
         val restarted = scene.renderFramesFor(RC_SCENE_FRAME_MILLIS * 2)
         val held = scene.renderFramesFor(RC_HELD_FOR_MILLIS)
 
-        assertTrue(
-          actual = halfway.center().alpha in HALF_FADED,
-          message = "half faded: ${halfway.center()}",
+        assertEquals(
+          expected = 1 - HALF_WAY,
+          actual = halfway.center().alpha,
+          absoluteTolerance = RC_PIXEL_CHANNEL_STEP,
+          message = "half faded",
         )
         assertEquals(
           expected = 0f,
@@ -338,10 +338,47 @@ class RcLayoutTransitionClockTest {
     const val SHOWN_COMPONENT_ID = 1
     val FIRST_COLOR = Color.Red
     val SECOND_COLOR = Color.Blue
-    /** A channel of two squares cross-fading half way, whichever is drawn on top. */
-    val CROSS_FADED = .2f..0.8f
-    /** Alpha half way through a linear fade. */
-    val HALF_FADED = .3f..0.7f
+    /** A linear fade's progress when the host clock has moved half its spec on. */
+    const val HALF_WAY = HALF_A_SPEC_SECONDS / RC_LINEAR_SPEC_SECONDS
+
+    /**
+     * [bottom] faded out and [top] faded in by [progress], drawn source-over on a clear scene;
+     * AnimatedContent draws the incoming one on top.
+     */
+    fun crossFadedOver(bottom: Color, top: Color, progress: Float): Color {
+      val topAlpha = progress
+      val bottomAlpha = (1 - progress) * (1 - topAlpha)
+      val alpha = topAlpha + bottomAlpha
+      fun channel(bottomChannel: Float, topChannel: Float) =
+        (bottomChannel * bottomAlpha + topChannel * topAlpha) / alpha
+
+      return Color(
+        red = channel(bottomChannel = bottom.red, topChannel = top.red),
+        green = channel(bottomChannel = bottom.green, topChannel = top.green),
+        blue = channel(bottomChannel = bottom.blue, topChannel = top.blue),
+        alpha = alpha,
+      )
+    }
+
+    /**
+     * Fails unless [actual] stores [expected] to within one step on every premultiplied channel.
+     */
+    fun assertSamePixel(expected: Color, actual: Color, message: String) {
+      val expectedChannels = expected.premultipliedChannels()
+      val actualChannels = actual.premultipliedChannels()
+
+      assertTrue(
+        actual =
+          expectedChannels.zip(actualChannels).all { (expectedChannel, actualChannel) ->
+            abs(expectedChannel - actualChannel) <= RC_PIXEL_CHANNEL_STEP
+          },
+        message = "$message: expected $expected, was $actual",
+      )
+    }
+
+    /** Red, green and blue multiplied by alpha, then alpha: what an 8-bit pixel stores. */
+    fun Color.premultipliedChannels(): List<Float> =
+      listOf(red * alpha, green * alpha, blue * alpha, alpha)
 
     /** The colour at the middle of a rendered frame. */
     fun Image.center(): Color =
