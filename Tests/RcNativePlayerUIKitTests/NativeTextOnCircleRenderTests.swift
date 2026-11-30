@@ -261,7 +261,7 @@ import Testing
     /// canvas has already put the paint alpha on the context. Both alphas are any partial value.
     @Test func aStrokedCircleStringAppliesThePaintAlphaOnce() throws {
       let halfTransparentRedARGB: UInt32 = 0x80ff_0000
-      let colorAlpha = CGFloat(halfTransparentRedARGB >> 24) / 255
+      let colorAlpha = CGFloat(halfTransparentRedARGB >> Self.argbAlphaShift) / Self.byteMaximum
       let command = Self.strokedCircleCommand(colorARGB: halfTransparentRedARGB, paintAlpha: 0.25)
 
       let attributes = Self.textAttributes(of: command)
@@ -370,6 +370,9 @@ import Testing
   private static let radiusName = "radius"
   /// Colour components come back as CGFloat from an 8-bit alpha, so they agree to this.
   private nonisolated static let alphaTolerance: CGFloat = 1e-3
+  /// An ARGB colour's alpha byte sits in its top eight bits.
+  private nonisolated static let argbAlphaShift: UInt32 = 24
+  private nonisolated static let byteMaximum: CGFloat = 255
 
   /// The default label with every geometry field read from a float constant of the same value.
   private static func everyGeometryFieldAsAVariable() -> Data {
