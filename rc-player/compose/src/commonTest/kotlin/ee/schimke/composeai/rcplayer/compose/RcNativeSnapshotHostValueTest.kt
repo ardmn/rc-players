@@ -237,12 +237,12 @@ class RcNativeSnapshotHostValueTest {
   // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-core/src/test/java/androidx/compose/remote/core/RemoteComposeStateTest.java
   @Test
   fun aHostFloatOutsideTheStateDataIdsIsRefused() {
-    for (id in IDS_OUTSIDE_STATE_DATA) {
-      val session = namedOnlySession(id)
+    for (variableId in IDS_OUTSIDE_STATE_DATA) {
+      val session = namedOnlySession(variableId)
 
       val update = session.setFloat(HOST_NAME, 1f)
 
-      assertFalse(update.accepted, "id $id")
+      assertFalse(update.accepted, "id $variableId")
     }
   }
 

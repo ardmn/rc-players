@@ -3,11 +3,8 @@ package ee.schimke.composeai.rcplayer.runtime
 import ee.schimke.composeai.rcplayer.protocol.RcNamedVariable
 
 /**
- * The ids a host may override a named value at, as AndroidX's `RemoteComposeState` bounds its
- * float, integer and data overrides (RemoteComposeState.java:184, 267, 295, 315, 347, 367).
- *
- * Only host writes are bounded: a document's own writes are not, since a player expanding a macro
- * may give its values ids past the bound. Swift twin: `NativeSwiftStateData`.
+ * The ids a host may override a named value at: AndroidX `RemoteComposeState.override*`
+ * (RemoteComposeState.java:267, 315, 367). Swift twin: `NativeSwiftStateData`.
  */
 public object RcStateData {
   /** AndroidX `Limits.MAX_STATE_DATA` (Limits.java:39). */

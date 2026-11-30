@@ -26,11 +26,8 @@ extension NativeSwiftDocumentSession {
   }
 }
 
-/// The ids a host may override a named value at, as AndroidX's `RemoteComposeState` bounds its
-/// float, integer and data overrides (RemoteComposeState.java:184, 267, 295, 315, 347, 367).
-///
-/// Only host writes are bounded: macro expansion gives a document's own values ids past the bound
-/// (`nextMacroGeneratedID`). Kotlin twin: `RcStateData`.
+/// The ids a host may override a named value at: AndroidX `RemoteComposeState.override*`
+/// (RemoteComposeState.java:267, 315, 367). Kotlin twin: `RcStateData`.
 enum NativeSwiftStateData {
   /// AndroidX `Limits.MAX_STATE_DATA` (Limits.java:39).
   static let maxStateData = 10_000

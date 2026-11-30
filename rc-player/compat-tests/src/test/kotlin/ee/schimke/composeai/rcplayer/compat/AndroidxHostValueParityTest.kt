@@ -72,49 +72,49 @@ class AndroidxHostValueParityTest {
   // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-core/src/test/java/androidx/compose/remote/core/RemoteComposeStateTest.java
   @Test
   fun aHostFloatOutsideTheStateDataIdsIsDropped() {
-    for (id in OUTSIDE_STATE_DATA) {
+    for (variableId in OUTSIDE_STATE_DATA) {
       val androidxState = RemoteComposeState()
-      val player = RcPlayerState(namedOnlyDocument(id, RcNamedVariable.FLOAT_TYPE))
+      val player = RcPlayerState(namedOnlyDocument(variableId, RcNamedVariable.FLOAT_TYPE))
 
-      androidxState.overrideFloat(id, 1f)
-      androidxState.updateFloat(id, 1f)
+      androidxState.overrideFloat(variableId, 1f)
+      androidxState.updateFloat(variableId, 1f)
       player.setNamedValue(BOUNDS_NAME, RcNamedValue.FloatValue(1f))
 
-      assertEquals(0f, androidxState.getFloat(id), "AndroidX, id $id")
-      assertEquals(0f, player.float(id) ?: 0f, "player, id $id")
+      assertEquals(0f, androidxState.getFloat(variableId), "AndroidX, id $variableId")
+      assertEquals(0f, player.float(variableId) ?: 0f, "player, id $variableId")
     }
   }
 
   // Ports RemoteComposeStateTest.testBoundsChecking (link above).
   @Test
   fun aHostIntegerOutsideTheStateDataIdsIsDropped() {
-    for (id in OUTSIDE_STATE_DATA) {
+    for (variableId in OUTSIDE_STATE_DATA) {
       val androidxState = RemoteComposeState()
-      val player = RcPlayerState(namedOnlyDocument(id, RcNamedVariable.INT_TYPE))
+      val player = RcPlayerState(namedOnlyDocument(variableId, RcNamedVariable.INT_TYPE))
 
-      androidxState.overrideInteger(id, 1)
-      androidxState.updateInteger(id, 1)
+      androidxState.overrideInteger(variableId, 1)
+      androidxState.updateInteger(variableId, 1)
       player.setNamedValue(BOUNDS_NAME, RcNamedValue.Integer(1))
 
-      assertEquals(0, androidxState.getInteger(id), "AndroidX, id $id")
-      assertEquals(0, player.integer(id) ?: 0, "player, id $id")
-      assertEquals(0f, player.float(id) ?: 0f, "player's float view, id $id")
+      assertEquals(0, androidxState.getInteger(variableId), "AndroidX, id $variableId")
+      assertEquals(0, player.integer(variableId) ?: 0, "player, id $variableId")
+      assertEquals(0f, player.float(variableId) ?: 0f, "player's float view, id $variableId")
     }
   }
 
   // Ports RemoteComposeStateTest.testBoundsChecking (link above).
   @Test
   fun aHostTextOutsideTheStateDataIdsIsDropped() {
-    for (id in OUTSIDE_STATE_DATA) {
+    for (variableId in OUTSIDE_STATE_DATA) {
       val androidxState = RemoteComposeState()
-      val player = RcPlayerState(namedOnlyDocument(id, RcNamedVariable.STRING_TYPE))
+      val player = RcPlayerState(namedOnlyDocument(variableId, RcNamedVariable.STRING_TYPE))
 
-      androidxState.overrideData(id, BOUNDS_TEXT)
-      androidxState.updateData(id, BOUNDS_TEXT)
+      androidxState.overrideData(variableId, BOUNDS_TEXT)
+      androidxState.updateData(variableId, BOUNDS_TEXT)
       player.setNamedValue(BOUNDS_NAME, RcNamedValue.Text(BOUNDS_TEXT))
 
-      assertNull(androidxState.getFromId(id), "AndroidX, id $id")
-      assertNull(player.text(id), "player, id $id")
+      assertNull(androidxState.getFromId(variableId), "AndroidX, id $variableId")
+      assertNull(player.text(variableId), "player, id $variableId")
     }
   }
 
