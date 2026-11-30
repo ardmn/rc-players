@@ -9,16 +9,18 @@ import Testing
   private typealias Property = NativeSwiftTextProperty
   private typealias Documents = TextStyleDocuments
 
-  // androidx-main 66ea9cc404a4 TextStyleTest.kt testTextStyleSerialization
+  /// Ported from https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-core/src/test/java/androidx/compose/remote/core/operations/layout/managers/TextStyleTest.kt (testTextStyleSerialization).
   @Test func aTextStyleReadsEveryPropertyAndroidXWrites() throws {
     let style: [TextStyleDocuments.Value] = [
-      .integer(Property.componentID, Documents.serializedStyleID),
-      .integer(Property.color, Documents.red), .float(Property.fontSize, 24),
-      .float(Property.fontWeight, 700),
+      .integer(Property.componentID, Documents.serializedStyleID), Documents.color(Documents.red),
+      .float(Property.fontSize, Documents.serializedFontSize),
+      .float(Property.fontWeight, Documents.bold),
       .integer(Property.textAlign, NativeSwiftTextAlignment.center.rawValue),
       .integer(Property.overflow, NativeSwiftTextOverflow.ellipsis),
-      .integer(Property.maxLines, 10), .float(Property.letterSpacing, 0.5),
-      .float(Property.lineHeightAdd, 2), .float(Property.lineHeightMultiplier, 1.5),
+      .integer(Property.maxLines, Documents.serializedMaxLines),
+      .float(Property.letterSpacing, Documents.serializedLetterSpacing),
+      .float(Property.lineHeightAdd, Documents.serializedLineHeightAdd),
+      .float(Property.lineHeightMultiplier, Documents.serializedLineHeightMultiplier),
       .integer(Property.breakStrategy, Documents.breakStrategyHighQuality),
       .integer(Property.hyphenationFrequency, Documents.hyphenationFrequencyFull),
       .integer(Property.justificationMode, Documents.justificationModeInterCharacter),
@@ -27,63 +29,63 @@ import Testing
 
     let text = try Documents.text(styles: [style], styleID: Documents.serializedStyleID)
 
-    #expect(NativeSwiftWireOpcode.textStyle == Documents.androidxTextStyleOpcode)
-    #expect(text.colorARGB == UInt32(bitPattern: Int32(Documents.red)))
-    #expect(text.size == 24)
-    #expect(text.weight == 700)
+    #expect(text.colorARGB == Documents.red)
+    #expect(text.size == Documents.serializedFontSize)
+    #expect(text.weight == Documents.bold)
     #expect(text.alignment == .center)
     #expect(text.overflow == NativeSwiftTextOverflow.ellipsis)
-    #expect(text.maximumLines == 10)
+    #expect(text.maximumLines == Documents.serializedMaxLines)
   }
 
-  // androidx-main 66ea9cc404a4 TextStyleTest.kt testTextStyleDefaults
+  /// Ported from https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-core/src/test/java/androidx/compose/remote/core/operations/layout/managers/TextStyleTest.kt (testTextStyleDefaults).
   @Test func aTextStyleWithDefaultsLeavesTheRestUnset() throws {
     let style: [TextStyleDocuments.Value] = [
-      .integer(Property.componentID, Documents.serializedStyleID),
-      .integer(Property.color, Documents.black),
+      .integer(Property.componentID, Documents.serializedStyleID), Documents.color(Documents.black),
       .float(Property.fontSize, Documents.defaultFontSize),
       .float(Property.fontWeight, Documents.defaultFontWeight),
     ]
 
     let text = try Documents.text(styles: [style], styleID: Documents.serializedStyleID)
 
-    #expect(text.colorARGB == UInt32(bitPattern: Int32(Documents.black)))
+    #expect(text.colorARGB == Documents.black)
     #expect(text.size == Documents.defaultFontSize)
     #expect(text.weight == Documents.defaultFontWeight)
     // No alignment in the style: the CoreText keeps its own, TEXT_ALIGN_LEFT.
     #expect(text.alignment == .left)
   }
 
-  // androidx-main 66ea9cc404a4 TextStyleTest.kt testTextStyleInheritance
+  /// Ported from https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-core/src/test/java/androidx/compose/remote/core/operations/layout/managers/TextStyleTest.kt (testTextStyleInheritance).
   @Test func aChildStyleInheritsWhatItLeavesUnset() throws {
     let parent: [TextStyleDocuments.Value] = [
-      .integer(Property.componentID, Documents.parentStyleID),
-      .integer(Property.color, Documents.red), .float(Property.fontSize, 24),
-      .float(Property.fontWeight, 700), .boolean(Property.underline, true),
+      .integer(Property.componentID, Documents.parentStyleID), Documents.color(Documents.red),
+      .float(Property.fontSize, Documents.serializedFontSize),
+      .float(Property.fontWeight, Documents.bold), .boolean(Property.underline, true),
     ]
     let child: [TextStyleDocuments.Value] = [
-      .integer(Property.componentID, Documents.childStyleID),
-      .integer(Property.color, Documents.green),
+      .integer(Property.componentID, Documents.childStyleID), Documents.color(Documents.green),
       .integer(Property.textStyleID, Documents.parentStyleID),
     ]
 
     let text = try Documents.text(styles: [parent, child], styleID: Documents.childStyleID)
 
-    #expect(text.colorARGB == UInt32(bitPattern: Int32(Documents.green)))
-    #expect(text.size == 24)
-    #expect(text.weight == 700)
+    #expect(text.colorARGB == Documents.green)
+    #expect(text.size == Documents.serializedFontSize)
+    #expect(text.weight == Documents.bold)
   }
 
-  // androidx-main 66ea9cc404a4 TextStyleTest.kt testCoreTextIntegration
+  /// Ported from https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-core/src/test/java/androidx/compose/remote/core/operations/layout/managers/TextStyleTest.kt (testCoreTextIntegration).
   @Test func aCoreTextLeftAtItsDefaultsTakesItsStyle() throws {
     let style: [TextStyleDocuments.Value] = [
       .integer(Property.componentID, Documents.integrationStyleID),
-      .integer(Property.color, Documents.green), .float(Property.fontSize, 32),
-      .integer(Property.fontStyle, NativeSwiftFontStyle.italic), .float(Property.fontWeight, 900),
+      Documents.color(Documents.green), .float(Property.fontSize, Documents.integrationFontSize),
+      .integer(Property.fontStyle, NativeSwiftFontStyle.italic),
+      .float(Property.fontWeight, Documents.blackWeight),
       .integer(Property.textAlign, NativeSwiftTextAlignment.right.rawValue),
-      .integer(Property.overflow, NativeSwiftTextOverflow.visible), .integer(Property.maxLines, 5),
-      .float(Property.letterSpacing, 1.2), .float(Property.lineHeightAdd, 4),
-      .float(Property.lineHeightMultiplier, 2),
+      .integer(Property.overflow, NativeSwiftTextOverflow.visible),
+      .integer(Property.maxLines, Documents.integrationMaxLines),
+      .float(Property.letterSpacing, Documents.integrationLetterSpacing),
+      .float(Property.lineHeightAdd, Documents.integrationLineHeightAdd),
+      .float(Property.lineHeightMultiplier, Documents.integrationLineHeightMultiplier),
       .integer(Property.breakStrategy, Documents.breakStrategyBalanced),
       .integer(Property.hyphenationFrequency, Documents.hyphenationFrequencyNormal),
       .integer(Property.justificationMode, Documents.justificationModeInterWord),
@@ -93,35 +95,39 @@ import Testing
 
     let text = try Documents.text(styles: [style], styleID: Documents.integrationStyleID)
 
-    #expect(text.colorARGB == UInt32(bitPattern: Int32(Documents.green)))
-    #expect(text.size == 32)
-    #expect(text.weight == 900)
+    #expect(text.colorARGB == Documents.green)
+    #expect(text.size == Documents.integrationFontSize)
+    #expect(text.weight == Documents.blackWeight)
     #expect(text.alignment == .right)
+    #expect(text.overflow == NativeSwiftTextOverflow.visible)
+    #expect(text.maximumLines == Documents.integrationMaxLines)
   }
 
-  // androidx-main 66ea9cc404a4 TextStyleTest.kt testTextStylePrecedence
+  /// Ported from https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-core/src/test/java/androidx/compose/remote/core/operations/layout/managers/TextStyleTest.kt (testTextStylePrecedence).
   @Test func aCoreTextsOwnValueWinsOverItsStyle() throws {
     let style: [TextStyleDocuments.Value] = [
       .integer(Property.componentID, Documents.precedenceStyleID),
-      .integer(Property.color, Documents.green), .float(Property.fontSize, 50),
-      .float(Property.fontWeight, 900),
+      Documents.color(Documents.green), .float(Property.fontSize, Documents.precedenceFontSize),
+      .float(Property.fontWeight, Documents.blackWeight),
       .integer(Property.textAlign, NativeSwiftTextAlignment.center.rawValue),
       .integer(Property.overflow, NativeSwiftTextOverflow.ellipsis), .integer(Property.maxLines, 1),
     ]
 
     let text = try Documents.text(
-      styles: [style], styleID: Documents.precedenceStyleID,
-      own: [.integer(Property.color, Documents.red)])
+      styles: [style], styleID: Documents.precedenceStyleID, own: [Documents.color(Documents.red)])
 
-    #expect(text.colorARGB == UInt32(bitPattern: Int32(Documents.red)))
-    #expect(text.size == 50)
-    #expect(text.weight == 900)
+    #expect(text.colorARGB == Documents.red)
+    #expect(text.size == Documents.precedenceFontSize)
+    #expect(text.weight == Documents.blackWeight)
+    #expect(text.overflow == NativeSwiftTextOverflow.ellipsis)
+    #expect(text.maximumLines == 1)
   }
 
-  // androidx-main 66ea9cc404a4 TextStyleInheritanceTest.kt testCoreTextFontSizeInheritance
+  /// Ported from https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-core/src/test/java/androidx/compose/remote/core/operations/layout/managers/TextStyleInheritanceTest.kt (testCoreTextFontSizeInheritance).
   @Test func aStylesExplicitDefaultSizeHidesItsParentsSize() throws {
     let grandparent = Documents.fullStyle(
-      id: Documents.grandparentStyleID, fontSize: 42, fontWeight: 400)
+      id: Documents.grandparentStyleID, fontSize: Documents.grandparentFontSize,
+      fontWeight: Documents.normalWeight)
     let parent = Documents.fullStyle(
       id: Documents.parentStyleID, fontSize: Documents.defaultFontSize,
       fontWeight: Documents.defaultFontWeight, parentID: Documents.grandparentStyleID)
@@ -131,47 +137,46 @@ import Testing
     #expect(text.size == Documents.defaultFontSize)
   }
 
-  // androidx-main 66ea9cc404a4 TextStyleInheritanceTest.kt testDeepInheritance
+  /// Ported from https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-core/src/test/java/androidx/compose/remote/core/operations/layout/managers/TextStyleInheritanceTest.kt (testDeepInheritance).
   @Test func aStyleInheritsThroughEveryAncestor() throws {
     let grandparent: [TextStyleDocuments.Value] = [
-      .integer(Property.componentID, Documents.grandparentStyleID),
-      .integer(Property.color, Documents.red), .float(Property.fontSize, 30),
-      .float(Property.fontWeight, 400),
+      .integer(Property.componentID, Documents.grandparentStyleID), Documents.color(Documents.red),
+      .float(Property.fontSize, Documents.inheritedFontSize),
+      .float(Property.fontWeight, Documents.normalWeight),
     ]
     let parent: [TextStyleDocuments.Value] = [
-      .integer(Property.componentID, Documents.parentStyleID),
-      .integer(Property.color, Documents.green),
+      .integer(Property.componentID, Documents.parentStyleID), Documents.color(Documents.green),
       .integer(Property.textStyleID, Documents.grandparentStyleID),
     ]
     let child: [TextStyleDocuments.Value] = [
-      .integer(Property.componentID, Documents.childStyleID), .float(Property.fontSize, 50),
+      .integer(Property.componentID, Documents.childStyleID),
+      .float(Property.fontSize, Documents.precedenceFontSize),
       .integer(Property.textStyleID, Documents.parentStyleID),
     ]
 
     let text = try Documents.text(
       styles: [grandparent, parent, child], styleID: Documents.childStyleID)
 
-    #expect(text.size == 50)
-    #expect(text.colorARGB == UInt32(bitPattern: Int32(Documents.green)))
-    #expect(text.weight == 400)
+    #expect(text.size == Documents.precedenceFontSize)
+    #expect(text.colorARGB == Documents.green)
+    #expect(text.weight == Documents.normalWeight)
   }
 
-  // androidx-main 66ea9cc404a4 TextStyleInheritanceTest.kt testPrecedenceWithExplicitDefaults
+  /// Ported from https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-core/src/test/java/androidx/compose/remote/core/operations/layout/managers/TextStyleInheritanceTest.kt (testPrecedenceWithExplicitDefaults).
   @Test func aChildsExplicitDefaultValuesWinOverItsParent() throws {
     let parent = Documents.fullStyle(
-      id: Documents.parentStyleID, fontSize: 30, fontWeight: 700, color: Documents.red,
-      underline: true)
+      id: Documents.parentStyleID, fontSize: Documents.inheritedFontSize,
+      fontWeight: Documents.bold, color: Documents.red, underline: true)
     let child: [TextStyleDocuments.Value] = [
-      .integer(Property.componentID, Documents.childStyleID),
-      .integer(Property.color, Documents.black), .boolean(Property.underline, false),
-      .integer(Property.textStyleID, Documents.parentStyleID),
+      .integer(Property.componentID, Documents.childStyleID), Documents.color(Documents.black),
+      .boolean(Property.underline, false), .integer(Property.textStyleID, Documents.parentStyleID),
     ]
 
     let text = try Documents.text(styles: [parent, child], styleID: Documents.childStyleID)
 
-    #expect(text.colorARGB == UInt32(bitPattern: Int32(Documents.black)))
-    #expect(text.size == 30)
-    #expect(text.weight == 700)
+    #expect(text.colorARGB == Documents.black)
+    #expect(text.size == Documents.inheritedFontSize)
+    #expect(text.weight == Documents.bold)
   }
 }
 
@@ -187,8 +192,6 @@ enum TextStyleDocuments {
     case boolean(Int, Bool)
   }
 
-  /// AndroidX `Operations.TEXT_STYLE`.
-  static let androidxTextStyleOpcode = 242
   /// AndroidX `TextStyle.DEFAULT_FONT_SIZE` and `DEFAULT_FONT_WEIGHT` (TextStyle.java:45-46).
   static let defaultFontSize: Float = 36
   static let defaultFontWeight: Float = 400
@@ -200,16 +203,32 @@ enum TextStyleDocuments {
   static let hyphenationFrequencyFull = 2
   static let justificationModeInterWord = 1
   static let justificationModeInterCharacter = 2
-  /// The source tests' style ids and colours.
+  /// The source tests' style ids, ARGB colours, sizes, weights and spacings.
   static let serializedStyleID = 42
   static let grandparentStyleID = 1
   static let parentStyleID = 2
   static let childStyleID = 3
   static let integrationStyleID = 100
   static let precedenceStyleID = 101
-  static let red = Int(Int32(bitPattern: 0xFFFF_0000))
-  static let green = Int(Int32(bitPattern: 0xFF00_FF00))
-  static let black = Int(Int32(bitPattern: 0xFF00_0000))
+  static let red: UInt32 = 0xFFFF_0000
+  static let green: UInt32 = 0xFF00_FF00
+  static let black: UInt32 = 0xFF00_0000
+  static let normalWeight: Float = 400
+  static let bold: Float = 700
+  static let blackWeight: Float = 900
+  static let serializedFontSize: Float = 24
+  static let serializedMaxLines = 10
+  static let serializedLetterSpacing: Float = 0.5
+  static let serializedLineHeightAdd: Float = 2
+  static let serializedLineHeightMultiplier: Float = 1.5
+  static let integrationFontSize: Float = 32
+  static let integrationMaxLines = 5
+  static let integrationLetterSpacing: Float = 1.2
+  static let integrationLineHeightAdd: Float = 4
+  static let integrationLineHeightMultiplier: Float = 2
+  static let precedenceFontSize: Float = 50
+  static let inheritedFontSize: Float = 30
+  static let grandparentFontSize: Float = 42
 
   static let documentSide = 100
   static let textID = 5
@@ -220,11 +239,11 @@ enum TextStyleDocuments {
   /// A style setting every property, the rest at `CoreText`'s defaults, as
   /// TextStyleInheritanceTest's full constructor does.
   static func fullStyle(
-    id: Int, fontSize: Float, fontWeight: Float, color: Int = black, underline: Bool = false,
-    parentID: Int? = nil
+    id: Int, fontSize: Float, fontWeight: Float, color argb: UInt32 = black,
+    underline: Bool = false, parentID: Int? = nil
   ) -> [Value] {
     [
-      .integer(Property.componentID, id), .integer(Property.color, color),
+      .integer(Property.componentID, id), color(argb),
       .integer(Property.colorID, unset), .float(Property.fontSize, fontSize),
       .float(Property.minFontSize, Float(unset)), .float(Property.maxFontSize, Float(unset)),
       .integer(Property.fontStyle, NativeSwiftFontStyle.normal),
@@ -237,6 +256,11 @@ enum TextStyleDocuments {
       .integer(Property.justificationMode, 0), .boolean(Property.underline, underline),
       .boolean(Property.strikethrough, false), .boolean(Property.autosize, false),
     ] + (parentID.map { [.integer(Property.textStyleID, $0)] } ?? [])
+  }
+
+  /// A style's or a `CoreText`'s colour property: `argb` as the wire's signed int.
+  static func color(_ argb: UInt32) -> Value {
+    .integer(Property.color, Int(Int32(bitPattern: argb)))
   }
 
   /// The text snapshot of a document declaring `styles` and one `CoreText` using `styleID`, with

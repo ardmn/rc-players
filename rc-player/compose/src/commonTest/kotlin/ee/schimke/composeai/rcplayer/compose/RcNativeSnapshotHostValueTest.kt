@@ -18,7 +18,6 @@ import ee.schimke.composeai.rcplayer.protocol.RcHeightModifier
 import ee.schimke.composeai.rcplayer.protocol.RcImageLayout
 import ee.schimke.composeai.rcplayer.protocol.RcLayoutContent
 import ee.schimke.composeai.rcplayer.protocol.RcNamedVariable
-import ee.schimke.composeai.rcplayer.protocol.RcNoArg
 import ee.schimke.composeai.rcplayer.protocol.RcOpcodes
 import ee.schimke.composeai.rcplayer.protocol.RcOperation
 import ee.schimke.composeai.rcplayer.protocol.RcRootLayout
@@ -28,6 +27,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcTextLayout
 import ee.schimke.composeai.rcplayer.protocol.RcTextStyleProperty
 import ee.schimke.composeai.rcplayer.protocol.RcVersion
 import ee.schimke.composeai.rcplayer.protocol.RcWidthModifier
+import ee.schimke.composeai.rcplayer.runtime.RcStateData
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -78,7 +78,7 @@ class RcNativeSnapshotHostValueTest {
     val session =
       hostValueSession(
         RcImageLayout(CHILD_COMPONENT_ID, 0, BITMAP_ID, scaleType = 0, alpha = HOST),
-        END,
+        RC_CONTAINER_END,
       )
 
     val image =
@@ -162,7 +162,7 @@ class RcNativeSnapshotHostValueTest {
         RcTextStylePropertyIds.P_LINE_HEIGHT_MULTIPLIER,
       )
     for (property in spacingProperties) {
-      val session = hostValueSession(coreTextWithHost(property), END)
+      val session = hostValueSession(coreTextWithHost(property), RC_CONTAINER_END)
 
       val update = session.setFloat(HOST_NAME, Float.NaN)
 
@@ -186,8 +186,8 @@ class RcNativeSnapshotHostValueTest {
           configId = TITLE_ID,
           properties = listOf(RcCustomProperty.floatReturn(CUSTOM_RETURN_TYPE, HOST)),
         ),
-        END,
-        END,
+        RC_CONTAINER_END,
+        RC_CONTAINER_END,
       )
 
     val accepted = NON_FINITE_FLOATS.associateWith {
@@ -201,7 +201,10 @@ class RcNativeSnapshotHostValueTest {
   @Test
   fun aNegativeHostLineHeightMultiplierIsZero() {
     val session =
-      hostValueSession(coreTextWithHost(RcTextStylePropertyIds.P_LINE_HEIGHT_MULTIPLIER), END)
+      hostValueSession(
+        coreTextWithHost(RcTextStylePropertyIds.P_LINE_HEIGHT_MULTIPLIER),
+        RC_CONTAINER_END,
+      )
 
     val update = session.setFloat(HOST_NAME, -1f)
 
@@ -232,9 +235,8 @@ class RcNativeSnapshotHostValueTest {
     assertEquals(atDefault, atNaN)
   }
 
-  /** A session whose host float [HOST_NAME] feeds [operations] under a root layout. */
-  // Ports RemoteComposeStateTest.testBoundsChecking:
-  // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-core/src/test/java/androidx/compose/remote/core/RemoteComposeStateTest.java
+  // Ported from
+  // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-core/src/test/java/androidx/compose/remote/core/RemoteComposeStateTest.java (testBoundsChecking).
   @Test
   fun aHostFloatOutsideTheStateDataIdsIsRefused() {
     for (variableId in IDS_OUTSIDE_STATE_DATA) {
@@ -253,14 +255,19 @@ class RcNativeSnapshotHostValueTest {
         RcDocument(
           HEADER,
           listOf(
-            RcNamedVariable(id, RcNamedVariable.FLOAT_TYPE, rcUserName(HOST_NAME)),
-            RcRootLayout(ROOT_COMPONENT_ID),
-            END,
+            RcNamedVariable(
+              id = id,
+              type = RcNamedVariable.FLOAT_TYPE,
+              name = rcUserName(HOST_NAME),
+            ),
+            RcRootLayout(componentId = ROOT_COMPONENT_ID),
+            RC_CONTAINER_END,
           ),
         ),
       ),
     )
 
+  /** A session whose host float [HOST_NAME] feeds [operations] under a root layout. */
   private fun hostValueSession(vararg operations: RcOperation): RcNativeSnapshotSession =
     RcNativeSnapshotSession(
       RcDocumentCodec.encode(
@@ -279,7 +286,7 @@ class RcNativeSnapshotHostValueTest {
             ),
             RcTextData(TITLE_ID, "Title"),
             RcRootLayout(ROOT_COMPONENT_ID),
-          ) + operations + END,
+          ) + operations + RC_CONTAINER_END,
         ),
       ),
     )
@@ -326,13 +333,13 @@ class RcNativeSnapshotHostValueTest {
           overflow = 1,
           maxLines = 1,
         ),
-        END,
+        RC_CONTAINER_END,
         RcCanvasLayout(-7, 0),
         RcWidthModifier(RcDimensionType.WEIGHT, literal(1f)),
         RcLayoutContent(-8),
         RcComponentValue(RcComponentValue.WIDTH, componentId = -7, valueId = canvasWidthId),
         rect(right = rcFloatReference(canvasWidthId)),
-      ) + List(6) { END },
+      ) + List(6) { RC_CONTAINER_END },
     )
   }
 
@@ -341,14 +348,13 @@ class RcNativeSnapshotHostValueTest {
 
   private companion object {
     val HEADER = RcHeader(RcVersion(1, 0, 0), legacyWidth = 100, legacyHeight = 40, modern = false)
-    val END = RcNoArg(RcOpcodes.CONTAINER_END)
 
     /** The host float's unqualified name, as a host passes it to `setFloat`. */
     const val HOST_NAME = "v"
     const val HOST_ID = 20
 
     /** The ids `testBoundsChecking` writes: the first past `Limits.MAX_STATE_DATA`, and -1. */
-    val IDS_OUTSIDE_STATE_DATA = listOf(10_000, -1)
+    val IDS_OUTSIDE_STATE_DATA = listOf(RcStateData.MAX_STATE_DATA, -1)
     val HOST = rcFloatReference(HOST_ID)
     const val BITMAP_ID = 40
     const val TITLE_ID = 60

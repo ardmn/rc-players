@@ -3,7 +3,6 @@ package ee.schimke.composeai.rcplayer.compose
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.unit.Density
 import ee.schimke.composeai.rcplayer.protocol.RcAlignByModifier
-import ee.schimke.composeai.rcplayer.protocol.RcBackgroundModifier
 import ee.schimke.composeai.rcplayer.protocol.RcBoxLayout
 import ee.schimke.composeai.rcplayer.protocol.RcDimensionType
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
@@ -286,7 +285,7 @@ class RcAlignByRowRenderTest {
     }
     add(exactHeight(height))
     if (alignBy != null) add(RcAlignByModifier(alignBy, 0))
-    add(background(color))
+    add(rcSolidBackground(color))
     add(RcLayoutContent(componentId * 10 + 1))
     add(RcNoArg(RcOpcodes.CONTAINER_END))
     add(RcNoArg(RcOpcodes.CONTAINER_END))
@@ -314,19 +313,6 @@ class RcAlignByRowRenderTest {
       ),
       RcAlignByModifier(alignBy, 0),
       RcNoArg(RcOpcodes.CONTAINER_END),
-    )
-
-  private fun background(color: Int) =
-    RcBackgroundModifier(
-      flags = 0,
-      colorId = 0,
-      reserved1 = 0,
-      reserved2 = 0,
-      red = RcFloatWord.literal(((color shr 16) and 0xff) / 255f),
-      green = RcFloatWord.literal(((color shr 8) and 0xff) / 255f),
-      blue = RcFloatWord.literal((color and 0xff) / 255f),
-      alpha = RcFloatWord.literal(1f),
-      shapeType = RcBackgroundModifier.SHAPE_RECTANGLE,
     )
 
   private fun exactWidth(value: Float) =

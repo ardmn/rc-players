@@ -54,23 +54,23 @@ class RcPlayerStateLoopTest {
   // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-player-view/src/androidTest/java/androidx/compose/remote/player/view/LoopOperationTest.java (testLoopIndex).
   @Test
   fun aLoopsIndexFeedsTheExpressionsItsBodyDraws() {
-    val state =
-      RcPlayerState(
-        document(
-          RcFloatExpression(CIRCLE_X_ID, indexTimes(CIRCLE_X_PER_INDEX), animation = null),
-          RcFloatExpression(CIRCLE_Y_ID, indexTimes(CIRCLE_Y_PER_INDEX), animation = null),
-        ),
-      )
+    val circleX =
+      RcFloatExpression(CIRCLE_X_ID, expression = indexTimes(CIRCLE_X_PER_INDEX), animation = null)
+    val circleY =
+      RcFloatExpression(CIRCLE_Y_ID, expression = indexTimes(CIRCLE_Y_PER_INDEX), animation = null)
     val loop =
       RcLoopOperation(
-        INDEX_ID,
-        RcFloatWord.literal(INDEX_LOOP_FROM),
-        RcFloatWord.literal(INDEX_LOOP_STEP),
-        RcFloatWord.literal(INDEX_LOOP_UNTIL),
+        indexVariableId = INDEX_ID,
+        from = RcFloatWord.literal(INDEX_LOOP_FROM),
+        step = RcFloatWord.literal(INDEX_LOOP_STEP),
+        until = RcFloatWord.literal(INDEX_LOOP_UNTIL),
       )
+    val state = RcPlayerState(document(loop, circleX, circleY, END))
     val circles = mutableListOf<String>()
 
-    state.forEachLoopValue(loop, bodyOperations = 1) { index ->
+    state.forEachLoopValue(loop, bodyOperations = LOOP_INDEX_BODY_OPERATIONS) { index ->
+      state.applyFloatExpression(circleX)
+      state.applyFloatExpression(circleY)
       val x = state.float(CIRCLE_X_ID)
       val y = state.float(CIRCLE_Y_ID)
       circles += "drawCircle($x, $y, $index)"
@@ -81,17 +81,17 @@ class RcPlayerStateLoopTest {
 
   // Ported from
   // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-player-compose/src/test/java/androidx/compose/remote/player/compose/embedded/RcPlayerOpCountTest.kt (applyOperationsWithoutBitmaps_doesNotRecurseIntoFunctionDefineOrLoopOperation).
-  // Its loop-body half fails here: setup applies a `FloatConstant` inside a loop.
+  // Its loop-body half does not apply: setup here applies a `FloatConstant` inside a loop.
   @Test
   fun setupRunsNoFunctionBody() {
     val state =
       RcPlayerState(
         document(
-          RcFloatConstant(TOP_LEVEL_ID, RcFloatWord.literal(TOP_LEVEL_VALUE)),
-          RcFloatFunctionDefine(FUNCTION_ID, listOf(FUNCTION_ARGUMENT_ID)),
+          RcFloatConstant(id = TOP_LEVEL_ID, value = RcFloatWord.literal(TOP_LEVEL_VALUE)),
+          RcFloatFunctionDefine(id = FUNCTION_ID, parameterIds = listOf(FUNCTION_ARGUMENT_ID)),
           RcFloatExpression(
-            FUNCTION_OUT_ID,
-            listOf(RcFloatWord.literal(FUNCTION_BODY_VALUE)),
+            id = FUNCTION_OUT_ID,
+            expression = listOf(RcFloatWord.literal(FUNCTION_BODY_VALUE)),
             animation = null,
           ),
           onePixelBitmap(NESTED_BITMAP_ID),
@@ -100,7 +100,12 @@ class RcPlayerStateLoopTest {
       )
 
     state.applyImageAttribute(
-      RcImageAttribute(BITMAP_WIDTH_ID, NESTED_BITMAP_ID, RcImageAttribute.IMAGE_WIDTH, listOf()),
+      RcImageAttribute(
+        outId = BITMAP_WIDTH_ID,
+        imageId = NESTED_BITMAP_ID,
+        type = RcImageAttribute.IMAGE_WIDTH,
+        args = listOf(),
+      ),
     )
 
     assertEquals(TOP_LEVEL_VALUE, state.float(TOP_LEVEL_ID))
@@ -110,26 +115,33 @@ class RcPlayerStateLoopTest {
 
   // Ported from
   // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-player-compose/src/test/java/androidx/compose/remote/player/compose/embedded/RcPlayerOpCountTest.kt (initializePlayerRemoteContext_resetsOpCountAfterSetup).
+  // A later loop gets what the earlier ones left, so counting the second one sees setup's spend.
   @Test
   fun theFirstFrameAfterSetupHasTheWholeBudget() {
-    val loop = loopUntil(Float.POSITIVE_INFINITY)
-    val state = RcPlayerState(document(loop, END))
+    val firstLoop = loopUntil(Float.POSITIVE_INFINITY)
+    val secondLoop = loopUntil(Float.POSITIVE_INFINITY)
+    val state = RcPlayerState(document(firstLoop, END, secondLoop, END))
 
-    val passes = state.countPasses(loop, bodyOperations = 1)
+    val secondLoopPasses = state.countPasses(secondLoop, bodyOperations = 1)
 
-    assertEquals(ANDROIDX_MAX_OP_COUNT / PASS_AND_ONE_DRAW, passes)
+    assertEquals(ANDROIDX_MAX_OP_COUNT / PASS_AND_ONE_DRAW, secondLoopPasses)
   }
 
   // Ported from
   // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-player-compose/src/test/java/androidx/compose/remote/player/compose/embedded/RcPlayerOpCountTest.kt (multiFrameCanvasExecution_resetsOpCountPerFrame_andDoesNotAccumulateBeyondMaxOpCount).
   @Test
   fun everyFrameHasTheWholeBudgetAgain() {
-    val loop = loopUntil(PASSES_FITTING_ONE_FRAME.toFloat())
-    val state = RcPlayerState(document(loop, END))
+    val firstLoop = loopUntil(PASSES_FITTING_ONE_FRAME.toFloat())
+    val secondLoop = loopUntil(PASSES_FITTING_ONE_FRAME.toFloat())
+    val state = RcPlayerState(document(firstLoop, END, secondLoop, END))
 
-    val passesPerFrame = List(FRAMES) { state.countPasses(loop, bodyOperations = 1) }
+    val secondLoopPassesPerFrame =
+      List(FRAMES) {
+        state.countPasses(firstLoop, bodyOperations = 1)
+        state.countPasses(secondLoop, bodyOperations = 1)
+      }
 
-    assertEquals(List(FRAMES) { PASSES_FITTING_ONE_FRAME }, passesPerFrame)
+    assertEquals(List(FRAMES) { PASSES_FITTING_ONE_FRAME }, secondLoopPassesPerFrame)
   }
 
   // Ported in part from
@@ -156,14 +168,14 @@ class RcPlayerStateLoopTest {
       RcPlayerState(
         document(
           documentLoop,
-          RcTextData(DOCUMENT_TEXT_ID, DOCUMENT_LOOP_TEXT),
+          RcTextData(id = DOCUMENT_TEXT_ID, text = DOCUMENT_LOOP_TEXT),
           END,
-          RcRootLayout(ROOT_ID),
-          RcLayoutContent(CONTENT_ID),
-          RcCanvasLayout(CANVAS_ID, NO_ANIMATION),
+          RcRootLayout(componentId = ROOT_ID),
+          RcLayoutContent(componentId = CONTENT_ID),
+          RcCanvasLayout(componentId = CANVAS_ID, animationId = NO_ANIMATION),
           RcNoArg(RcOpcodes.CANVAS_OPERATIONS),
           canvasLoop,
-          RcTextData(CANVAS_TEXT_ID, CANVAS_LOOP_TEXT),
+          RcTextData(id = CANVAS_TEXT_ID, text = CANVAS_LOOP_TEXT),
           END,
           END,
           END,
@@ -172,21 +184,21 @@ class RcPlayerStateLoopTest {
         ),
       )
 
-    val firstLoopPasses = state.countPasses(documentLoop, bodyOperations = 1)
+    val canvasLoopPasses = state.countPasses(canvasLoop, bodyOperations = 1)
 
     assertEquals(DOCUMENT_LOOP_TEXT, state.text(DOCUMENT_TEXT_ID))
     assertEquals(CANVAS_LOOP_TEXT, state.text(CANVAS_TEXT_ID))
-    assertEquals(ANDROIDX_MAX_OP_COUNT / PASS_AND_ONE_DRAW, firstLoopPasses)
+    assertEquals(ANDROIDX_MAX_OP_COUNT / PASS_AND_ONE_DRAW, canvasLoopPasses)
   }
 
   /** The indices a loop of literal bounds runs, each pass with one body operation. */
   private fun RcPlayerState.loopIndices(from: Float, step: Float, until: Float): List<Float> {
     val loop =
       RcLoopOperation(
-        0,
-        RcFloatWord.literal(from),
-        RcFloatWord.literal(step),
-        RcFloatWord.literal(until),
+        indexVariableId = NO_INDEX_VARIABLE,
+        from = RcFloatWord.literal(from),
+        step = RcFloatWord.literal(step),
+        until = RcFloatWord.literal(until),
       )
     val indices = mutableListOf<Float>()
     forEachLoopValue(loop, bodyOperations = 1, indices::add)
@@ -206,11 +218,16 @@ class RcPlayerStateLoopTest {
 
   /** A loop from 0 by 1 until [until], with no index. */
   private fun loopUntil(until: Float) =
-    RcLoopOperation(0, RcFloatWord.literal(0f), RcFloatWord.literal(1f), RcFloatWord.literal(until))
+    RcLoopOperation(
+      indexVariableId = NO_INDEX_VARIABLE,
+      from = RcFloatWord.literal(0f),
+      step = RcFloatWord.literal(1f),
+      until = RcFloatWord.literal(until),
+    )
 
   private fun onePixelBitmap(imageId: Int) =
     RcBitmapData(
-      imageId,
+      imageId = imageId,
       width = 1,
       height = 1,
       type = RcBitmapData.TYPE_RAW8888,
@@ -224,11 +241,19 @@ class RcPlayerStateLoopTest {
     RcDocument(RcHeader(RcVersion(1, 0, 0)), operations.toList())
 }
 
-/** AndroidX `Limits.MAX_OP_COUNT` (Limits.java:24): the loop operations a frame may run. */
+/**
+ * AndroidX `Limits.MAX_OP_COUNT` (Limits.java:24 at 66ea9cc4): the loop operations a frame may run.
+ */
 private const val ANDROIDX_MAX_OP_COUNT = 20_000
 
-/** A pass and its one body operation (LoopOperation.java:126-140). */
+/** A pass and its one body operation (LoopOperation.java:126-140 at 66ea9cc4). */
 private const val PASS_AND_ONE_DRAW = 2
+
+/** A loop index id of 0 writes no index (LoopOperation.java:124 at 66ea9cc4). */
+private const val NO_INDEX_VARIABLE = 0
+
+/** `LoopOperationTest.testLoopIndex`'s body: two float expressions and a circle. */
+private const val LOOP_INDEX_BODY_OPERATIONS = 3
 
 /** `RcPlayerOpCountTest`'s over-budget loop draws two circles a pass. */
 private const val TWO_DRAWS = 2
@@ -236,7 +261,7 @@ private const val TWO_DRAWS = 2
 /** `RcPlayerOpCountTest` redraws its loop over ten frames. */
 private const val FRAMES = 10
 
-/** Two operations a pass: a frame spends 2/5 of the budget, so ten frames would spend four. */
+/** Two operations a pass: each of two loops spends 2/5 of a frame's budget, ten frames eight. */
 private const val PASSES_FITTING_ONE_FRAME = ANDROIDX_MAX_OP_COUNT / 5
 
 /** `LoopOperationTest.testLoopIndex`'s loop and the circle its body draws. */

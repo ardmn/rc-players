@@ -68,8 +68,8 @@ class AndroidxHostValueParityTest {
     }
   }
 
-  // Ports RemoteComposeStateTest.testBoundsChecking:
-  // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-core/src/test/java/androidx/compose/remote/core/RemoteComposeStateTest.java
+  // Ported from
+  // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-core/src/test/java/androidx/compose/remote/core/RemoteComposeStateTest.java (testBoundsChecking).
   @Test
   fun aHostFloatOutsideTheStateDataIdsIsDropped() {
     for (variableId in OUTSIDE_STATE_DATA) {
@@ -85,7 +85,8 @@ class AndroidxHostValueParityTest {
     }
   }
 
-  // Ports RemoteComposeStateTest.testBoundsChecking (link above).
+  // Ported from
+  // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-core/src/test/java/androidx/compose/remote/core/RemoteComposeStateTest.java (testBoundsChecking).
   @Test
   fun aHostIntegerOutsideTheStateDataIdsIsDropped() {
     for (variableId in OUTSIDE_STATE_DATA) {
@@ -102,7 +103,8 @@ class AndroidxHostValueParityTest {
     }
   }
 
-  // Ports RemoteComposeStateTest.testBoundsChecking (link above).
+  // Ported from
+  // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-core/src/test/java/androidx/compose/remote/core/RemoteComposeStateTest.java (testBoundsChecking).
   @Test
   fun aHostTextOutsideTheStateDataIdsIsDropped() {
     for (variableId in OUTSIDE_STATE_DATA) {
@@ -434,7 +436,7 @@ class AndroidxHostValueParityTest {
 
   /** A document declaring only the name [BOUNDS_NAME], of [type], at [id]: no value of its own. */
   private fun namedOnlyDocument(id: Int, type: Int) =
-    document(RcNamedVariable(id, type, BOUNDS_NAME))
+    document(RcNamedVariable(id = id, type = type, name = BOUNDS_NAME))
 
   private fun document(vararg operations: RcOperation) =
     RcDocument(RcHeader(RcVersion(0, 1, 0)), operations.toList())

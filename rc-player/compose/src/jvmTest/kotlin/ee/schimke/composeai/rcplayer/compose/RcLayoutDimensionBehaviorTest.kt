@@ -36,19 +36,20 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 
 /**
- * AndroidX's `LayoutDimensionBehaviorTest`, ported with its expected values. Source:
- * https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-player-compose/src/test/java/androidx/compose/remote/player/compose/embedded/LayoutDimensionBehaviorTest.kt
+ * AndroidX's `LayoutDimensionBehaviorTest`, ported with its expected values; each test names its
+ * source.
  */
 @OptIn(ExperimentalTestApi::class)
 class RcLayoutDimensionBehaviorTest {
-  // Ports LayoutDimensionBehaviorTest.requiredMinimumCanOverrideTheIncomingParentConstraint.
+  // Ported from
+  // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-player-compose/src/test/java/androidx/compose/remote/player/compose/embedded/LayoutDimensionBehaviorTest.kt (requiredMinimumCanOverrideTheIncomingParentConstraint).
   @Test
   fun requiredMinimumCanOverrideTheIncomingParentConstraint() {
     val required =
       RcDimensionConstraintsModifier(
-        RcDimensionConstraintsModifier.REQUIRED_HORIZONTAL,
-        literal(REQUIRED_MINIMUM),
-        literal(UNSET),
+        type = RcDimensionConstraintsModifier.REQUIRED_HORIZONTAL,
+        minimum = literal(REQUIRED_MINIMUM),
+        maximum = literal(UNSET),
       )
 
     val width = measuredTargetWidth(required)
@@ -56,15 +57,15 @@ class RcLayoutDimensionBehaviorTest {
     assertEquals(REQUIRED_MINIMUM.dp, width)
   }
 
-  // Ports
-  // LayoutDimensionBehaviorTest.requiredVerticalMinimumCanOverrideTheIncomingParentConstraint.
+  // Ported from
+  // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-player-compose/src/test/java/androidx/compose/remote/player/compose/embedded/LayoutDimensionBehaviorTest.kt (requiredVerticalMinimumCanOverrideTheIncomingParentConstraint).
   @Test
   fun requiredVerticalMinimumCanOverrideTheIncomingParentConstraint() {
     val required =
       RcDimensionConstraintsModifier(
-        RcDimensionConstraintsModifier.REQUIRED_VERTICAL,
-        literal(REQUIRED_MINIMUM),
-        literal(UNSET),
+        type = RcDimensionConstraintsModifier.REQUIRED_VERTICAL,
+        minimum = literal(REQUIRED_MINIMUM),
+        maximum = literal(UNSET),
       )
 
     val height = measuredTargetHeight(required)
@@ -72,7 +73,8 @@ class RcLayoutDimensionBehaviorTest {
     assertEquals(REQUIRED_MINIMUM.dp, height)
   }
 
-  // Ports LayoutDimensionBehaviorTest.fillParentMaxWidthUsesTheAvailableWidth.
+  // Ported from
+  // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-player-compose/src/test/java/androidx/compose/remote/player/compose/embedded/LayoutDimensionBehaviorTest.kt (fillParentMaxWidthUsesTheAvailableWidth).
   @Test
   fun fillParentMaxWidthUsesTheAvailableWidth() {
     val width = measuredTargetWidth(width(RcDimensionType.FILL_PARENT_MAX_WIDTH, 1f))
@@ -80,7 +82,8 @@ class RcLayoutDimensionBehaviorTest {
     assertEquals(PLAYER_LONG_SIDE.dp, width)
   }
 
-  // Ports LayoutDimensionBehaviorTest.fillMaxWidthPreservesItsFraction.
+  // Ported from
+  // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-player-compose/src/test/java/androidx/compose/remote/player/compose/embedded/LayoutDimensionBehaviorTest.kt (fillMaxWidthPreservesItsFraction).
   @Test
   fun fillMaxWidthPreservesItsFraction() {
     val width = measuredTargetWidth(width(RcDimensionType.FILL, HALF))
@@ -88,7 +91,8 @@ class RcLayoutDimensionBehaviorTest {
     assertEquals((PLAYER_LONG_SIDE * HALF).dp, width)
   }
 
-  // Ports LayoutDimensionBehaviorTest.fillParentMaxHeightUsesTheAvailableHeight.
+  // Ported from
+  // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-player-compose/src/test/java/androidx/compose/remote/player/compose/embedded/LayoutDimensionBehaviorTest.kt (fillParentMaxHeightUsesTheAvailableHeight).
   @Test
   fun fillParentMaxHeightUsesTheAvailableHeight() {
     val height = measuredTargetHeight(height(RcDimensionType.FILL_PARENT_MAX_HEIGHT, 1f))
@@ -96,7 +100,8 @@ class RcLayoutDimensionBehaviorTest {
     assertEquals(PLAYER_LONG_SIDE.dp, height)
   }
 
-  // Ports LayoutDimensionBehaviorTest.fillMaxHeightPreservesItsFraction.
+  // Ported from
+  // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-player-compose/src/test/java/androidx/compose/remote/player/compose/embedded/LayoutDimensionBehaviorTest.kt (fillMaxHeightPreservesItsFraction).
   @Test
   fun fillMaxHeightPreservesItsFraction() {
     val height = measuredTargetHeight(height(RcDimensionType.FILL, HALF))
@@ -104,10 +109,12 @@ class RcLayoutDimensionBehaviorTest {
     assertEquals((PLAYER_LONG_SIDE * HALF).dp, height)
   }
 
-  // Ports LayoutDimensionBehaviorTest.dynamicWidthInRespondsToVariableUpdates.
+  // Ported from
+  // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-player-compose/src/test/java/androidx/compose/remote/player/compose/embedded/LayoutDimensionBehaviorTest.kt (dynamicWidthInRespondsToVariableUpdates).
   @Test
   fun dynamicWidthInRespondsToVariableUpdates() {
-    val widthIn = RcWidthInModifier(literal(0f), rcFloatReference(HOST_FLOAT_ID))
+    val widthIn =
+      RcWidthInModifier(minimum = literal(0f), maximum = rcFloatReference(HOST_FLOAT_ID))
     val document =
       hostDrivenTarget(
         initial = WIDTH_IN_INITIAL_MAXIMUM,
@@ -122,10 +129,12 @@ class RcLayoutDimensionBehaviorTest {
     assertEquals(WIDTH_IN_INITIAL_MAXIMUM.dp to WIDTH_IN_WRITTEN_MAXIMUM.dp, widths)
   }
 
-  // Ports LayoutDimensionBehaviorTest.dynamicHeightInRespondsToVariableUpdates.
+  // Ported from
+  // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-player-compose/src/test/java/androidx/compose/remote/player/compose/embedded/LayoutDimensionBehaviorTest.kt (dynamicHeightInRespondsToVariableUpdates).
   @Test
   fun dynamicHeightInRespondsToVariableUpdates() {
-    val heightIn = RcHeightInModifier(literal(0f), rcFloatReference(HOST_FLOAT_ID))
+    val heightIn =
+      RcHeightInModifier(minimum = literal(0f), maximum = rcFloatReference(HOST_FLOAT_ID))
     val document =
       hostDrivenTarget(
         initial = HEIGHT_IN_INITIAL_MAXIMUM,
@@ -140,7 +149,8 @@ class RcLayoutDimensionBehaviorTest {
     assertEquals(HEIGHT_IN_INITIAL_MAXIMUM.dp to HEIGHT_IN_WRITTEN_MAXIMUM.dp, heights)
   }
 
-  // Ports LayoutDimensionBehaviorTest.dynamicOffsetRespondsToVariableUpdates.
+  // Ported from
+  // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-player-compose/src/test/java/androidx/compose/remote/player/compose/embedded/LayoutDimensionBehaviorTest.kt (dynamicOffsetRespondsToVariableUpdates).
   @Test
   fun dynamicOffsetRespondsToVariableUpdates() {
     val offset = RcOffsetModifier(rcFloatReference(HOST_FLOAT_ID), literal(0f))
@@ -161,11 +171,17 @@ class RcLayoutDimensionBehaviorTest {
     assertEquals(OFFSET_INITIAL.dp to OFFSET_WRITTEN.dp, lefts)
   }
 
-  // Ports LayoutDimensionBehaviorTest.dynamicPaddingRespondsToVariableUpdates.
+  // Ported from
+  // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-player-compose/src/test/java/androidx/compose/remote/player/compose/embedded/LayoutDimensionBehaviorTest.kt (dynamicPaddingRespondsToVariableUpdates).
   @Test
   fun dynamicPaddingRespondsToVariableUpdates() {
     val padding =
-      RcPaddingModifier(rcFloatReference(HOST_FLOAT_ID), literal(0f), literal(0f), literal(0f))
+      RcPaddingModifier(
+        left = rcFloatReference(HOST_FLOAT_ID),
+        top = literal(0f),
+        right = literal(0f),
+        bottom = literal(0f),
+      )
     val child =
       box(CHILD_ID, exactSize(PADDED_CHILD_SIZE, PADDED_CHILD_SIZE) + describedAs(TARGET_TEXT_ID))
     val document =
@@ -207,7 +223,10 @@ class RcLayoutDimensionBehaviorTest {
           constants = listOf(description(TARGET_TEXT_ID, TARGET)),
         )
       setContent {
-        RcComposePlayer(document, Modifier.size(playerSize.width.dp, playerSize.height.dp))
+        RcComposePlayer(
+          document,
+          modifier = Modifier.size(width = playerSize.width.dp, height = playerSize.height.dp),
+        )
       }
 
       bounds = boundsOf(TARGET)
@@ -234,7 +253,11 @@ class RcLayoutDimensionBehaviorTest {
     runSkikoComposeUiTest(size = Size(playerSide, playerSide), density = UNIT_DENSITY) {
       val namedValues = mutableStateMapOf<String, RcNamedValue>()
       setContent {
-        RcComposePlayer(document, Modifier.size(playerSide.dp), namedValues = namedValues)
+        RcComposePlayer(
+          document,
+          modifier = Modifier.size(playerSide.dp),
+          namedValues = namedValues,
+        )
       }
       val before = measure()
 

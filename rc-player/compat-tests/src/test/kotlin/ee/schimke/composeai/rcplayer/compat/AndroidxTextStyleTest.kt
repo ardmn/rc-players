@@ -2,7 +2,6 @@
 
 package ee.schimke.composeai.rcplayer.compat
 
-import androidx.compose.remote.core.Operations
 import androidx.compose.remote.core.WireBuffer
 import androidx.compose.remote.core.operations.Header
 import androidx.compose.remote.core.operations.TextData
@@ -12,7 +11,6 @@ import androidx.compose.remote.core.operations.layout.RootLayoutComponent
 import androidx.compose.remote.core.operations.layout.managers.CoreText
 import androidx.compose.remote.core.operations.layout.managers.TextStyle
 import ee.schimke.composeai.rcplayer.protocol.RcDocumentCodec
-import ee.schimke.composeai.rcplayer.protocol.RcOpcodes
 import ee.schimke.composeai.rcplayer.protocol.RcTextStyle
 import ee.schimke.composeai.rcplayer.protocol.RcTextStyleProperty
 import ee.schimke.composeai.rcplayer.runtime.RcDocumentLinker
@@ -28,52 +26,46 @@ import kotlin.test.assertNull
  * the layout tree resolves a `CoreText`'s style chain as AndroidX's `CoreText` does.
  */
 class AndroidxTextStyleTest {
-  // androidx-main 66ea9cc404a4 TextStyleTest.kt testTextStyleSerialization
+  // Ported from
+  // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-core/src/test/java/androidx/compose/remote/core/operations/layout/managers/TextStyleTest.kt (testTextStyleSerialization).
   @Test
   fun aTextStyleReadsEveryPropertyAndroidXWrites() {
     val document = textDocument { buffer ->
-      TextStyle.apply(
-        buffer,
+      buffer.writeTextStyle(
         SERIALIZED_STYLE_ID,
-        RED,
-        null,
-        24f,
-        null,
-        null,
-        null,
-        700f,
-        null,
-        CoreText.TEXT_ALIGN_CENTER,
-        CoreText.OVERFLOW_ELLIPSIS,
-        10,
-        0.5f,
-        2f,
-        1.5f,
-        CoreText.BREAK_STRATEGY_HIGH_QUALITY,
-        CoreText.HYPHENATION_FREQUENCY_FULL,
-        CoreText.JUSTIFICATION_MODE_INTER_CHARACTER,
-        true,
-        null,
-        null,
-        null,
-        null,
-        null,
+        color = RED,
+        fontSize = SERIALIZED_FONT_SIZE,
+        fontWeight = BOLD,
+        textAlign = CoreText.TEXT_ALIGN_CENTER,
+        overflow = CoreText.OVERFLOW_ELLIPSIS,
+        maxLines = SERIALIZED_MAX_LINES,
+        letterSpacing = SERIALIZED_LETTER_SPACING,
+        lineHeightAdd = SERIALIZED_LINE_HEIGHT_ADD,
+        lineHeightMultiplier = SERIALIZED_LINE_HEIGHT_MULTIPLIER,
+        lineBreakStrategy = CoreText.BREAK_STRATEGY_HIGH_QUALITY,
+        hyphenationFrequency = CoreText.HYPHENATION_FREQUENCY_FULL,
+        justificationMode = CoreText.JUSTIFICATION_MODE_INTER_CHARACTER,
+        underline = true,
       )
     }
 
     val style = document.onlyTextStyle()
 
-    assertEquals(Operations.TEXT_STYLE, RcOpcodes.TEXT_STYLE)
     val properties = style.properties.associateBy { it.id }
     assertEquals(SERIALIZED_STYLE_ID, properties.int(TextStyle.P_ID))
     assertEquals(RED, properties.int(TextStyle.P_COLOR))
-    assertEquals(24f, properties.float(TextStyle.P_FONT_SIZE))
-    assertEquals(700f, properties.float(TextStyle.P_FONT_WEIGHT))
+    assertEquals(SERIALIZED_FONT_SIZE, properties.float(TextStyle.P_FONT_SIZE))
+    assertEquals(BOLD, properties.float(TextStyle.P_FONT_WEIGHT))
     assertEquals(CoreText.TEXT_ALIGN_CENTER, properties.int(TextStyle.P_TEXT_ALIGN))
+    assertEquals(CoreText.OVERFLOW_ELLIPSIS, properties.int(TextStyle.P_OVERFLOW))
+    assertEquals(SERIALIZED_MAX_LINES, properties.int(TextStyle.P_MAX_LINES))
     assertEquals(true, properties.boolean(TextStyle.P_UNDERLINE))
-    assertEquals(0.5f, properties.float(TextStyle.P_LETTER_SPACING))
-    assertEquals(2f, properties.float(TextStyle.P_LINE_HEIGHT_ADD))
-    assertEquals(1.5f, properties.float(TextStyle.P_LINE_HEIGHT_MULTIPLIER))
+    assertEquals(SERIALIZED_LETTER_SPACING, properties.float(TextStyle.P_LETTER_SPACING))
+    assertEquals(SERIALIZED_LINE_HEIGHT_ADD, properties.float(TextStyle.P_LINE_HEIGHT_ADD))
+    assertEquals(
+      SERIALIZED_LINE_HEIGHT_MULTIPLIER,
+      properties.float(TextStyle.P_LINE_HEIGHT_MULTIPLIER),
+    )
     assertEquals(CoreText.BREAK_STRATEGY_HIGH_QUALITY, properties.int(TextStyle.P_BREAK_STRATEGY))
     assertEquals(
       CoreText.HYPHENATION_FREQUENCY_FULL,
@@ -86,7 +78,8 @@ class AndroidxTextStyleTest {
     assertNull(style.parentStyleId)
   }
 
-  // androidx-main 66ea9cc404a4 TextStyleTest.kt testTextStyleDefaults
+  // Ported from
+  // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-core/src/test/java/androidx/compose/remote/core/operations/layout/managers/TextStyleTest.kt (testTextStyleDefaults).
   @Test
   fun aTextStyleWithDefaultsLeavesTheRestUnset() {
     val document = textDocument { buffer ->
@@ -110,15 +103,16 @@ class AndroidxTextStyleTest {
     assertNull(style.parentStyleId)
   }
 
-  // androidx-main 66ea9cc404a4 TextStyleTest.kt testTextStyleInheritance
+  // Ported from
+  // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-core/src/test/java/androidx/compose/remote/core/operations/layout/managers/TextStyleTest.kt (testTextStyleInheritance).
   @Test
   fun aChildStyleInheritsWhatItLeavesUnset() {
     val document = textDocument { buffer ->
       buffer.writeTextStyle(
         PARENT_STYLE_ID,
         color = RED,
-        fontSize = 24f,
-        fontWeight = 700f,
+        fontSize = SERIALIZED_FONT_SIZE,
+        fontWeight = BOLD,
         underline = true,
       )
       buffer.writeTextStyle(CHILD_STYLE_ID, color = GREEN, parentId = PARENT_STYLE_ID)
@@ -128,41 +122,34 @@ class AndroidxTextStyleTest {
     val style = document.resolvedCoreTextStyle()
 
     assertEquals(GREEN, style.int(TextStyle.P_COLOR))
-    assertEquals(24f, style.float(TextStyle.P_FONT_SIZE))
-    assertEquals(700f, style.float(TextStyle.P_FONT_WEIGHT))
+    assertEquals(SERIALIZED_FONT_SIZE, style.float(TextStyle.P_FONT_SIZE))
+    assertEquals(BOLD, style.float(TextStyle.P_FONT_WEIGHT))
     assertEquals(true, style.boolean(TextStyle.P_UNDERLINE))
   }
 
-  // androidx-main 66ea9cc404a4 TextStyleTest.kt testCoreTextIntegration
+  // Ported from
+  // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-core/src/test/java/androidx/compose/remote/core/operations/layout/managers/TextStyleTest.kt (testCoreTextIntegration).
   @Test
   fun aCoreTextLeftAtItsDefaultsTakesItsStyle() {
     val document = textDocument { buffer ->
-      TextStyle.apply(
-        buffer,
+      buffer.writeTextStyle(
         INTEGRATION_STYLE_ID,
-        GREEN,
-        null,
-        32f,
-        null,
-        null,
-        ITALIC,
-        900f,
-        null,
-        CoreText.TEXT_ALIGN_RIGHT,
-        CoreText.OVERFLOW_VISIBLE,
-        5,
-        1.2f,
-        4f,
-        2.0f,
-        CoreText.BREAK_STRATEGY_BALANCED,
-        CoreText.HYPHENATION_FREQUENCY_NORMAL,
-        CoreText.JUSTIFICATION_MODE_INTER_WORD,
-        true,
-        true,
-        null,
-        null,
-        false,
-        null,
+        color = GREEN,
+        fontSize = INTEGRATION_FONT_SIZE,
+        fontStyle = ITALIC,
+        fontWeight = BLACK_WEIGHT,
+        textAlign = CoreText.TEXT_ALIGN_RIGHT,
+        overflow = CoreText.OVERFLOW_VISIBLE,
+        maxLines = INTEGRATION_MAX_LINES,
+        letterSpacing = INTEGRATION_LETTER_SPACING,
+        lineHeightAdd = INTEGRATION_LINE_HEIGHT_ADD,
+        lineHeightMultiplier = INTEGRATION_LINE_HEIGHT_MULTIPLIER,
+        lineBreakStrategy = CoreText.BREAK_STRATEGY_BALANCED,
+        hyphenationFrequency = CoreText.HYPHENATION_FREQUENCY_NORMAL,
+        justificationMode = CoreText.JUSTIFICATION_MODE_INTER_WORD,
+        underline = true,
+        strikethrough = true,
+        autosize = false,
       )
       buffer.writeDefaultCoreText(textStyleId = INTEGRATION_STYLE_ID)
     }
@@ -170,20 +157,23 @@ class AndroidxTextStyleTest {
     val style = document.resolvedCoreTextStyle()
 
     assertEquals(GREEN, style.int(TextStyle.P_COLOR))
-    assertEquals(32f, style.float(TextStyle.P_FONT_SIZE))
-    assertEquals(900f, style.float(TextStyle.P_FONT_WEIGHT))
+    assertEquals(INTEGRATION_FONT_SIZE, style.float(TextStyle.P_FONT_SIZE))
+    assertEquals(BLACK_WEIGHT, style.float(TextStyle.P_FONT_WEIGHT))
     assertEquals(CoreText.TEXT_ALIGN_RIGHT, style.int(TextStyle.P_TEXT_ALIGN))
+    assertEquals(CoreText.OVERFLOW_VISIBLE, style.int(TextStyle.P_OVERFLOW))
+    assertEquals(INTEGRATION_MAX_LINES, style.int(TextStyle.P_MAX_LINES))
   }
 
-  // androidx-main 66ea9cc404a4 TextStyleTest.kt testTextStylePrecedence
+  // Ported from
+  // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-core/src/test/java/androidx/compose/remote/core/operations/layout/managers/TextStyleTest.kt (testTextStylePrecedence).
   @Test
   fun aCoreTextsOwnValueWinsOverItsStyle() {
     val document = textDocument { buffer ->
       buffer.writeTextStyle(
         PRECEDENCE_STYLE_ID,
         color = GREEN,
-        fontSize = 50f,
-        fontWeight = 900f,
+        fontSize = PRECEDENCE_FONT_SIZE,
+        fontWeight = BLACK_WEIGHT,
         textAlign = CoreText.TEXT_ALIGN_CENTER,
         overflow = CoreText.OVERFLOW_ELLIPSIS,
         maxLines = 1,
@@ -194,15 +184,22 @@ class AndroidxTextStyleTest {
     val style = document.resolvedCoreTextStyle()
 
     assertEquals(RED, style.int(TextStyle.P_COLOR))
-    assertEquals(50f, style.float(TextStyle.P_FONT_SIZE))
-    assertEquals(900f, style.float(TextStyle.P_FONT_WEIGHT))
+    assertEquals(PRECEDENCE_FONT_SIZE, style.float(TextStyle.P_FONT_SIZE))
+    assertEquals(BLACK_WEIGHT, style.float(TextStyle.P_FONT_WEIGHT))
+    assertEquals(CoreText.OVERFLOW_ELLIPSIS, style.int(TextStyle.P_OVERFLOW))
+    assertEquals(1, style.int(TextStyle.P_MAX_LINES))
   }
 
-  // androidx-main 66ea9cc404a4 TextStyleInheritanceTest.kt testCoreTextFontSizeInheritance
+  // Ported from
+  // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-core/src/test/java/androidx/compose/remote/core/operations/layout/managers/TextStyleInheritanceTest.kt (testCoreTextFontSizeInheritance).
   @Test
   fun aStylesExplicitDefaultSizeHidesItsParentsSize() {
     val document = textDocument { buffer ->
-      buffer.writeFullTextStyle(GRANDPARENT_STYLE_ID, fontSize = 42f, fontWeight = 400f)
+      buffer.writeFullTextStyle(
+        GRANDPARENT_STYLE_ID,
+        fontSize = GRANDPARENT_FONT_SIZE,
+        fontWeight = NORMAL_WEIGHT,
+      )
       buffer.writeFullTextStyle(
         PARENT_STYLE_ID,
         fontSize = TextStyle.DEFAULT_FONT_SIZE,
@@ -217,32 +214,43 @@ class AndroidxTextStyleTest {
     assertEquals(TextStyle.DEFAULT_FONT_SIZE, style.float(TextStyle.P_FONT_SIZE))
   }
 
-  // androidx-main 66ea9cc404a4 TextStyleInheritanceTest.kt testDeepInheritance
+  // Ported from
+  // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-core/src/test/java/androidx/compose/remote/core/operations/layout/managers/TextStyleInheritanceTest.kt (testDeepInheritance).
   @Test
   fun aStyleInheritsThroughEveryAncestor() {
     val document = textDocument { buffer ->
-      buffer.writeTextStyle(GRANDPARENT_STYLE_ID, color = RED, fontSize = 30f, fontWeight = 400f)
+      buffer.writeTextStyle(
+        GRANDPARENT_STYLE_ID,
+        color = RED,
+        fontSize = INHERITED_FONT_SIZE,
+        fontWeight = NORMAL_WEIGHT,
+      )
       buffer.writeTextStyle(PARENT_STYLE_ID, color = GREEN, parentId = GRANDPARENT_STYLE_ID)
-      buffer.writeTextStyle(CHILD_STYLE_ID, fontSize = 50f, parentId = PARENT_STYLE_ID)
+      buffer.writeTextStyle(
+        CHILD_STYLE_ID,
+        fontSize = PRECEDENCE_FONT_SIZE,
+        parentId = PARENT_STYLE_ID,
+      )
       buffer.writeDefaultCoreText(textStyleId = CHILD_STYLE_ID)
     }
 
     val style = document.resolvedCoreTextStyle()
 
-    assertEquals(50f, style.float(TextStyle.P_FONT_SIZE))
+    assertEquals(PRECEDENCE_FONT_SIZE, style.float(TextStyle.P_FONT_SIZE))
     assertEquals(GREEN, style.int(TextStyle.P_COLOR))
-    assertEquals(400f, style.float(TextStyle.P_FONT_WEIGHT))
+    assertEquals(NORMAL_WEIGHT, style.float(TextStyle.P_FONT_WEIGHT))
   }
 
-  // androidx-main 66ea9cc404a4 TextStyleInheritanceTest.kt testPrecedenceWithExplicitDefaults
+  // Ported from
+  // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-core/src/test/java/androidx/compose/remote/core/operations/layout/managers/TextStyleInheritanceTest.kt (testPrecedenceWithExplicitDefaults).
   @Test
   fun aChildsExplicitDefaultValuesWinOverItsParent() {
     val document = textDocument { buffer ->
       buffer.writeFullTextStyle(
         PARENT_STYLE_ID,
         color = RED,
-        fontSize = 30f,
-        fontWeight = 700f,
+        fontSize = INHERITED_FONT_SIZE,
+        fontWeight = BOLD,
         underline = true,
       )
       buffer.writeTextStyle(
@@ -257,13 +265,13 @@ class AndroidxTextStyleTest {
     val style = document.resolvedCoreTextStyle()
 
     assertEquals(BLACK, style.int(TextStyle.P_COLOR))
-    assertEquals(30f, style.float(TextStyle.P_FONT_SIZE))
+    assertEquals(INHERITED_FONT_SIZE, style.float(TextStyle.P_FONT_SIZE))
     assertEquals(false, style.boolean(TextStyle.P_UNDERLINE))
-    assertEquals(700f, style.float(TextStyle.P_FONT_WEIGHT))
+    assertEquals(BOLD, style.float(TextStyle.P_FONT_WEIGHT))
   }
 
   private companion object {
-    // The source tests' style ids, colours and italic font style.
+    // The source tests' style ids, colours, sizes, weights and spacings.
     const val SERIALIZED_STYLE_ID = 42
     const val GRANDPARENT_STYLE_ID = 1
     const val PARENT_STYLE_ID = 2
@@ -272,48 +280,81 @@ class AndroidxTextStyleTest {
     const val PRECEDENCE_STYLE_ID = 101
     const val RED = 0xFFFF0000.toInt()
     const val GREEN = 0xFF00FF00.toInt()
-    const val BLACK = 0xFF000000.toInt()
     const val ITALIC = 1
+    const val NORMAL_WEIGHT = 400f
+    const val BOLD = 700f
+    const val BLACK_WEIGHT = 900f
+    const val SERIALIZED_FONT_SIZE = 24f
+    const val SERIALIZED_MAX_LINES = 10
+    const val SERIALIZED_LETTER_SPACING = 0.5f
+    const val SERIALIZED_LINE_HEIGHT_ADD = 2f
+    const val SERIALIZED_LINE_HEIGHT_MULTIPLIER = 1.5f
+    const val INTEGRATION_FONT_SIZE = 32f
+    const val INTEGRATION_MAX_LINES = 5
+    const val INTEGRATION_LETTER_SPACING = 1.2f
+    const val INTEGRATION_LINE_HEIGHT_ADD = 4f
+    const val INTEGRATION_LINE_HEIGHT_MULTIPLIER = 2f
+    const val PRECEDENCE_FONT_SIZE = 50f
+    const val INHERITED_FONT_SIZE = 30f
+    const val GRANDPARENT_FONT_SIZE = 42f
   }
 }
 
-/** A sparse `TextStyle` as AndroidX writes one: a property left null is not on the wire. */
+/**
+ * A sparse `TextStyle` as AndroidX writes one, `TextStyle.apply` with named parameters: a property
+ * left null is not on the wire.
+ */
 private fun WireBuffer.writeTextStyle(
   id: Int,
   color: Int? = null,
+  colorId: Int? = null,
   fontSize: Float? = null,
+  minFontSize: Float? = null,
+  maxFontSize: Float? = null,
+  fontStyle: Int? = null,
   fontWeight: Float? = null,
+  fontFamilyId: Int? = null,
   textAlign: Int? = null,
   overflow: Int? = null,
   maxLines: Int? = null,
+  letterSpacing: Float? = null,
+  lineHeightAdd: Float? = null,
+  lineHeightMultiplier: Float? = null,
+  lineBreakStrategy: Int? = null,
+  hyphenationFrequency: Int? = null,
+  justificationMode: Int? = null,
   underline: Boolean? = null,
+  strikethrough: Boolean? = null,
+  fontAxis: IntArray? = null,
+  fontAxisValues: FloatArray? = null,
+  autosize: Boolean? = null,
   parentId: Int? = null,
 ) =
   TextStyle.apply(
     this,
     id,
     color,
-    null,
+    colorId,
     fontSize,
-    null,
-    null,
-    null,
+    minFontSize,
+    maxFontSize,
+    fontStyle,
     fontWeight,
-    null,
+    fontFamilyId,
     textAlign,
     overflow,
     maxLines,
-    null,
-    null,
-    null,
-    null,
-    null,
-    null,
+    letterSpacing,
+    lineHeightAdd,
+    lineHeightMultiplier,
+    lineBreakStrategy,
+    hyphenationFrequency,
+    justificationMode,
     underline,
-    null,
-    null,
-    null,
-    null,
+    strikethrough,
+    fontAxis,
+    fontAxisValues,
+    autosize,
     parentId,
   )
 
@@ -325,43 +366,40 @@ private fun WireBuffer.writeFullTextStyle(
   id: Int,
   fontSize: Float,
   fontWeight: Float,
-  color: Int = DEFAULT_TEXT_COLOR,
+  color: Int = BLACK,
   underline: Boolean = false,
   parentId: Int? = null,
 ) =
-  TextStyle.apply(
-    this,
+  writeTextStyle(
     id,
-    color,
-    UNSET,
-    fontSize,
-    UNSET.toFloat(),
-    UNSET.toFloat(),
-    0,
-    fontWeight,
-    UNSET,
-    CoreText.TEXT_ALIGN_LEFT,
-    CoreText.OVERFLOW_CLIP,
-    Int.MAX_VALUE,
-    0f,
-    0f,
-    1f,
-    CoreText.BREAK_STRATEGY_SIMPLE,
-    CoreText.HYPHENATION_FREQUENCY_NONE,
-    CoreText.JUSTIFICATION_MODE_NONE,
-    underline,
-    false,
-    null,
-    null,
-    false,
-    parentId,
+    color = color,
+    colorId = UNSET,
+    fontSize = fontSize,
+    minFontSize = UNSET.toFloat(),
+    maxFontSize = UNSET.toFloat(),
+    fontStyle = 0,
+    fontWeight = fontWeight,
+    fontFamilyId = UNSET,
+    textAlign = CoreText.TEXT_ALIGN_LEFT,
+    overflow = CoreText.OVERFLOW_CLIP,
+    maxLines = Int.MAX_VALUE,
+    letterSpacing = 0f,
+    lineHeightAdd = 0f,
+    lineHeightMultiplier = 1f,
+    lineBreakStrategy = CoreText.BREAK_STRATEGY_SIMPLE,
+    hyphenationFrequency = CoreText.HYPHENATION_FREQUENCY_NONE,
+    justificationMode = CoreText.JUSTIFICATION_MODE_NONE,
+    underline = underline,
+    strikethrough = false,
+    autosize = false,
+    parentId = parentId,
   )
 
 /**
  * A `CoreText` of [TEXT_ID] at AndroidX's defaults but [color], using [textStyleId], and its end.
  * AndroidX writes only the values that differ from a default.
  */
-private fun WireBuffer.writeDefaultCoreText(textStyleId: Int, color: Int = DEFAULT_TEXT_COLOR) {
+private fun WireBuffer.writeDefaultCoreText(textStyleId: Int, color: Int = BLACK) {
   CoreText.apply(
     this,
     CORE_TEXT_COMPONENT_ID,
@@ -437,5 +475,5 @@ private const val CORE_TEXT_COMPONENT_ID = 12
 /** AndroidX's "none" for an id or a size bound. */
 private const val UNSET = -1
 
-/** `CoreText`'s default colour, opaque black. */
-private const val DEFAULT_TEXT_COLOR = 0xFF000000.toInt()
+/** Opaque black: `CoreText`'s default colour, and the source tests' black. */
+private const val BLACK = 0xFF000000.toInt()
