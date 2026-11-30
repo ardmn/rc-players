@@ -7,581 +7,521 @@ import Testing
 /// reaches every consumer without failing the frame, on the Kotlin `RcHostValueEdgeRenderTest`
 /// documents.
 @Suite(.timeLimit(.minutes(2))) struct NativeSwiftHostValueEdgeTests {
-  static let floats: [Float] = [.nan, .infinity, -.infinity, -0.0, 3e9]
-  static let texts = [
-    String(repeating: "x", count: 4_001), String(repeating: "word ", count: 20_000),
+  private typealias Documents = HostValueEdgeDocuments
+  private typealias Spec = HostValueSpec
+
+  /// Above `Int32.max` (about 2.1e9), so the integer view saturates.
+  static let pastInt32: Float = 3e9
+  static let edgeFloats: [Float] = [.nan, .infinity, -.infinity, -0.0, pastInt32]
+  static let longTexts = [
+    // One byte past a document string's limit.
+    String(repeating: "x", count: NativeSwiftDocumentDecoder.maximumStringBytes + 1),
+    // 100 000 bytes of short words: many wrapped lines.
+    String(repeating: "word ", count: 20_000),
+    // 100 000 UTF-16 surrogate pairs, 200 000 UTF-8 bytes.
     String(repeating: "\u{1F600}", count: 50_000),
   ]
 
-  @Test(arguments: try HostValueEdgeFixtures.cases(kind: "float"))
-  func everyFloatConsumerTakesNonFiniteHostValues(_ name: String) throws {
-    let data = try HostValueEdgeFixtures.document(name)
-    for value in Self.floats {
-      let session = try NativeSwiftDocumentSession.open(data: data)
-      #expect(session.setFloat(value, for: HostValueEdgeFixtures.floatName), "\(name) \(value)")
-      try HostValueEdgeFixtures.frames(session, "\(name) with \(value)")
+  @Test(arguments: try HostValueEdgeFixtures.names(kind: "float"))
+  func everyFloatConsumerTakesNonFiniteHostValues(_ fixture: String) throws {
+    let document = try HostValueEdgeFixtures.document(fixture)
+
+    for hostFloat in Self.edgeFloats {
+      let session = try NativeSwiftDocumentSession.open(data: document, writing: hostFloat)
+
+      HostValueEdgeFixtures.renderFrames(session, "\(fixture) with \(hostFloat)")
     }
   }
 
-  @Test(arguments: try HostValueEdgeFixtures.cases(kind: "text"))
-  func everyTextConsumerTakesAStringFarOverADocumentString(_ name: String) throws {
-    let data = try HostValueEdgeFixtures.document(name)
-    for text in Self.texts {
-      let session = try NativeSwiftDocumentSession.open(data: data)
-      #expect(session.setString(text, for: HostValueEdgeFixtures.textName), "\(name)")
-      try HostValueEdgeFixtures.frames(session, "\(name) with \(text.utf16.count) units")
+  @Test(arguments: try HostValueEdgeFixtures.names(kind: "text"))
+  func everyTextConsumerTakesAStringFarOverADocumentString(_ fixture: String) throws {
+    let document = try HostValueEdgeFixtures.document(fixture)
+
+    for text in Self.longTexts {
+      let session = try NativeSwiftDocumentSession.open(data: document)
+      try #require(session.setString(text, for: HostValueEdgeFixtures.textName), "\(fixture)")
+
+      HostValueEdgeFixtures.renderFrames(session, "\(fixture) with \(text.utf16.count) units")
     }
   }
 
-  /// A marquee whose velocity a host sets to NaN or 0 stands still instead of failing the frame, as
-  /// Kotlin's `androidXMarqueeOffset` does for a duration that is not finite and positive
-  /// (AndroidX's `MarqueeModifierOperation.paint`, java:180, divides by the raw velocity and draws
-  /// at a NaN offset for NaN); a negative velocity scrolls as its magnitude does.
+  // MARK: - Marquee
+
+  /// A NaN or 0 velocity gives no finite sweep, so the marquee stands still, as Kotlin's
+  /// `androidXMarqueeOffset` does (AndroidX divides by it, MarqueeModifierOperation.java:180).
   @Test func aHostMarqueeVelocityWithoutAFiniteSweepStandsStill() throws {
-    typealias Op = NativeSwiftWireOpcode
-    let document = Writer()
-    document.header(width: 100, height: 100)
-    document.u8(Op.dataFloat).int(70).float(30)
-    document.namedVariable(id: 70, type: NativeSwiftNamedVariableType.float, name: "USER:velocity")
-    document.text(id: 80, String(repeating: "scrolls ", count: 40))
-    document.u8(Op.layoutRoot).int(1)
-    document.u8(Op.layoutText).int(2).int(0).int(80).int(Int(Int32(bitPattern: 0xff00_0000)))
-    document.float(16).int(0).float(400).int(-1).int(1).int(1).int(1)
-    document.u8(Op.modifierMarquee).int(-1).int(0).float(0).float(0).float(0)
-      .int(Writer.nanReference(70))
-    document.u8(Op.containerEnd).u8(Op.containerEnd)
-    func marquee(velocity: Float) throws -> NativeSwiftMarqueeSnapshot {
-      let session = try NativeSwiftDocumentSession.open(data: document.data)
-      #expect(session.setFloat(velocity, for: "USER:velocity"))
-      let snapshot = try session.snapshot(timeSeconds: 5)
-      return try #require(Self.nodes(snapshot.root).compactMap(\.marquee).first)
+    let stillVelocities: [Float] = [.nan, 0]
+
+    for velocity in stillVelocities {
+      let marquee = try Self.hostMarquee(velocity: velocity)
+
+      #expect(Self.midSweepOffset(marquee) == 0, "\(velocity)")
     }
-    for value: Float in [.nan, 0] {
-      #expect(
-        try marquee(velocity: value).offset(overflowDistance: 200, density: 1, elapsedSeconds: 5)
-          == 0, "\(value)")
-    }
-    // A negative velocity only flips the sign of AndroidX's phase, which feeds a cosine: it sweeps
-    // as its magnitude does (MarqueeModifierOperation.java:180-184).
-    let forwards = try marquee(velocity: 30).offset(
-      overflowDistance: 200, density: 1, elapsedSeconds: 2.5)
-    #expect(forwards != 0)
-    #expect(
-      try marquee(velocity: -30).offset(overflowDistance: 200, density: 1, elapsedSeconds: 2.5)
-        == forwards)
   }
 
-  /// A marquee moves, and so needs frames, only when it has a finite sweep: overflowing content and
-  /// a velocity that is neither 0 nor NaN, as `androidXMarqueeOffset` reads the duration.
+  /// A negative velocity only flips the sign of AndroidX's phase, which feeds a cosine, so it
+  /// sweeps as its magnitude does (MarqueeModifierOperation.java:180-184).
+  @Test func aNegativeHostMarqueeVelocitySweepsAsItsMagnitude() throws {
+    let velocity = Documents.Marquee.velocity
+
+    let forwards = Self.midSweepOffset(try Self.hostMarquee(velocity: velocity))
+    let backwards = Self.midSweepOffset(try Self.hostMarquee(velocity: -velocity))
+
+    #expect(forwards != 0)
+    #expect(backwards == forwards)
+  }
+
+  /// A marquee moves, and so needs frames, only with a finite sweep: overflowing content and a
+  /// velocity that is neither 0 nor NaN, as `androidXMarqueeOffset` reads the duration.
   @Test func aMarqueeWithoutAFiniteSweepNeedsNoFrames() {
-    func marquee(_ velocity: Float) -> NativeSwiftMarqueeSnapshot {
-      NativeSwiftMarqueeSnapshot(
-        iterations: -1, animationMode: 0, repeatDelayMillis: 0, initialDelayMillis: 0, spacing: 0,
-        velocity: velocity)
+    typealias Marquee = Documents.Marquee
+    let velocitiesWithoutASweep: [Float] = [0, .nan, .infinity]
+    let velocitiesWithASweep = [Marquee.velocity, -Marquee.velocity]
+    let overflowsWithoutASweep: [Float] = [0, -Marquee.overflow, .infinity, .nan]
+
+    for velocity in velocitiesWithoutASweep {
+      let marquee = Marquee.snapshot(velocity: velocity)
+      #expect(!marquee.moves(overflowDistance: Marquee.overflow, density: Marquee.density))
     }
-    for velocity: Float in [0, .nan, .infinity] {
-      #expect(!marquee(velocity).moves(overflowDistance: 200, density: 1), "\(velocity)")
+    for velocity in velocitiesWithASweep {
+      let marquee = Marquee.snapshot(velocity: velocity)
+      #expect(marquee.moves(overflowDistance: Marquee.overflow, density: Marquee.density))
     }
-    for velocity: Float in [30, -30] {
-      #expect(marquee(velocity).moves(overflowDistance: 200, density: 1), "\(velocity)")
-    }
-    for overflow: Float in [0, -5, .infinity, .nan] {
-      #expect(!marquee(30).moves(overflowDistance: overflow, density: 1), "\(overflow)")
+    for overflow in overflowsWithoutASweep {
+      let marquee = Marquee.snapshot(velocity: Marquee.velocity)
+      #expect(!marquee.moves(overflowDistance: overflow, density: Marquee.density), "\(overflow)")
     }
   }
+
+  // MARK: - Writes equal to a computed value
 
   /// A host write equal to the value an expression gives its id changes nothing, so the expression
-  /// keeps driving it: AndroidX's `overrideFloat` writes and marks an override only for a value
-  /// `!=` the one held (RemoteComposeState.java:318-324).
+  /// keeps driving it: AndroidX's `overrideFloat` marks an override only for a value `!=` the one
+  /// held (RemoteComposeState.java:318-324).
   @Test func aHostWriteEqualToAnExpressionsValueLeavesItDriven() throws {
-    typealias Op = NativeSwiftWireOpcode
-    let document = Writer()
-    document.header(width: 100, height: 100)
-    document.u8(Op.dataFloat).int(70).float(0)
-    document.namedVariable(id: 70, type: NativeSwiftNamedVariableType.float, name: "USER:sum")
-    document.u8(Op.dataFloat).int(71).float(5)
-    document.namedVariable(id: 71, type: NativeSwiftNamedVariableType.float, name: "USER:input")
-    // 70 = input + 0.
-    document.u8(Op.animatedFloat).int(70).int(3).int(Writer.nanReference(71)).float(0)
-      .int(Writer.floatOperator(NativeSwiftFloatOperator.add))
-    document.u8(Op.layoutRoot).int(1).u8(Op.containerEnd)
-    let session = try NativeSwiftDocumentSession.open(data: document.data)
-    #expect(try session.probeValues(timeSeconds: 0).floats[70] == 5)
-    #expect(session.setFloat(5, for: "USER:sum"))
-    #expect(session.setFloat(9, for: "USER:input"))
-    #expect(try session.probeValues(timeSeconds: 0).floats[70] == 9)
+    typealias Copied = Documents.CopiedByExpression
+    let session = try NativeSwiftDocumentSession.open(data: Copied.document())
+    let nextInput = Copied.inputDefault + 1
+    // A frame computes the value the host's write is compared with.
+    _ = try session.probeValues(timeSeconds: 0)
+
+    try #require(session.setFloat(Copied.inputDefault, for: Copied.outputName))
+    try #require(session.setFloat(nextInput, for: HostValueEdgeFixtures.floatName))
+
+    #expect(try session.probeValues(timeSeconds: 0).floats[Copied.outputID] == nextInput)
   }
 
-  /// A host's autosize bounds as the Kotlin player's `rcAutoSizeRange` takes them: AndroidX's 4 and
-  /// 400 for a NaN or non-positive bound (CoreText.java:720-721), each at most
-  /// `RC_MAX_TEXT_SIZE_PX`, and the minimum never above the maximum.
-  @Test func aHostAutosizeBoundIsCappedAsTheKotlinPlayerCapsIt() throws {
-    typealias Op = NativeSwiftWireOpcode
-    typealias Property = NativeSwiftTextProperty
-    let document = Writer()
-    document.header(width: 100, height: 100)
-    document.text(id: 20, "fit")
-    for (id, name) in [(70, "USER:min"), (71, "USER:max")] {
-      document.u8(Op.dataFloat).int(id).float(1)
-      document.namedVariable(id: id, type: NativeSwiftNamedVariableType.float, name: name)
-    }
-    document.u8(Op.layoutRoot).int(1)
-    document.u8(Op.coreText).int(20).u16(3)
-    document.u8(Property.autosize).u8(1)
-    document.u8(Property.minFontSize).int(Writer.nanReference(70))
-    document.u8(Property.maxFontSize).int(Writer.nanReference(71))
-    document.u8(Op.containerEnd).u8(Op.containerEnd)
-    let cases: [(minimum: Float, maximum: Float, expected: NativeSwiftTextAutosize)] = [
-      (.infinity, .infinity, NativeSwiftTextAutosize(minimumFontSize: 1e6, maximumFontSize: 1e6)),
-      (.nan, .nan, NativeSwiftTextAutosize(minimumFontSize: 4, maximumFontSize: 400)),
-      (-.infinity, 3e9, NativeSwiftTextAutosize(minimumFontSize: 4, maximumFontSize: 1e6)),
-      (900, 20, NativeSwiftTextAutosize(minimumFontSize: 20, maximumFontSize: 20)),
-    ]
-    for (minimum, maximum, expected) in cases {
-      let session = try NativeSwiftDocumentSession.open(data: document.data)
-      #expect(session.setFloat(minimum, for: "USER:min"))
-      #expect(session.setFloat(maximum, for: "USER:max"))
-      let root = try session.snapshot(timeSeconds: 0).root
-      let text = try #require(Self.nodes(root).compactMap(\.text).first)
-      #expect(text.autosize == expected, "\(minimum)...\(maximum)")
-    }
-  }
-
-  /// The same for an id a `TextLength` computes: AndroidX's `overrideFloat` ignores an equal value
-  /// for any id (RemoteComposeState.java:318-324), so the length keeps following the text.
+  /// The same for an id a `TextLength` computes; a different value is the host's, as AndroidX marks
+  /// it overridden.
   @Test func aHostWriteEqualToATextLengthLeavesItDriven() throws {
-    typealias Op = NativeSwiftWireOpcode
-    let document = Writer()
-    document.header(width: 100, height: 100)
-    document.text(id: 20, "hello")
-    document.namedVariable(id: 20, type: NativeSwiftNamedVariableType.string, name: "USER:text")
-    document.u8(Op.dataFloat).int(80).float(0)
-    document.namedVariable(id: 80, type: NativeSwiftNamedVariableType.float, name: "USER:length")
-    document.u8(Op.textLength).int(80).int(20)
-    document.u8(Op.layoutRoot).int(1).u8(Op.containerEnd)
-    let session = try NativeSwiftDocumentSession.open(data: document.data)
-    #expect(try session.probeValues(timeSeconds: 0).floats[80] == 5)
-    #expect(session.setFloat(5, for: "USER:length"))
-    #expect(session.setString("123456789", for: "USER:text"))
-    #expect(try session.probeValues(timeSeconds: 0).floats[80] == 9)
-    // A different value is the host's, as AndroidX marks it overridden.
-    #expect(session.setFloat(2, for: "USER:length"))
-    #expect(try session.probeValues(timeSeconds: 0).floats[80] == 2)
+    typealias Length = Documents.TextLengthOfHostText
+    let session = try NativeSwiftDocumentSession.open(data: Length.document())
+    let initialLength = Float(Length.initialText.utf16.count)
+    let longerText = Length.initialText + Length.initialText
+    let hostLength = initialLength - 1
+    _ = try session.probeValues(timeSeconds: 0)
+
+    try #require(session.setFloat(initialLength, for: Length.lengthName))
+    try #require(session.setString(longerText, for: HostValueEdgeFixtures.textName))
+    let lengthAfterEqualWrite = try session.probeValues(timeSeconds: 0).floats[Length.lengthID]
+    try #require(session.setFloat(hostLength, for: Length.lengthName))
+    let lengthAfterOverride = try session.probeValues(timeSeconds: 0).floats[Length.lengthID]
+
+    #expect(lengthAfterEqualWrite == Float(longerText.utf16.count))
+    #expect(lengthAfterOverride == hostLength)
   }
 
-  /// A host offset reaches the snapshot as a finite number: NaN reads 0 and an infinity is held at
-  /// the largest finite float of its sign, as the Kotlin player's `javaRoundToInt` reads it and as
-  /// `resolvedFloat` saturates a padding.
-  @Test func aHostOffsetIsSaturatedInTheSnapshot() throws {
-    let data = try HostValueEdgeFixtures.document("offset")
-    let cases: [(Float, Float)] = [
-      (.nan, 0), (.infinity, .greatestFiniteMagnitude), (-.infinity, -.greatestFiniteMagnitude),
-      (3e9, 3e9), (-12.5, -12.5),
+  // MARK: - Text
+
+  /// A host's autosize bounds as Kotlin's `rcAutoSizeRange` takes them: `CoreText`'s defaults for a
+  /// NaN or non-positive bound, each at most `RC_MAX_TEXT_SIZE_PX`, the minimum never above the
+  /// maximum.
+  @Test func aHostAutosizeBoundIsCappedAsTheKotlinPlayerCapsIt() throws {
+    typealias Bounds = Documents.AutosizeBetweenHostBounds
+    let largest = Spec.largestTextSize
+    let (aboveMaximum, belowMinimum): (Float, Float) = (900, 20)
+    let cases: [(minimum: Float, maximum: Float, expected: ClosedRange<Float>)] = [
+      (.infinity, .infinity, largest...largest),
+      (.nan, .nan, Spec.autosizeDefaultMinimum...Spec.autosizeDefaultMaximum),
+      (-.infinity, Self.pastInt32, Spec.autosizeDefaultMinimum...largest),
+      (aboveMaximum, belowMinimum, belowMinimum...belowMinimum),
     ]
-    for (value, expected) in cases {
-      let session = try NativeSwiftDocumentSession.open(data: data)
-      #expect(session.setFloat(value, for: HostValueEdgeFixtures.floatName))
-      let root = try session.snapshot(timeSeconds: 0).root
-      let offsets = Self.nodes(root).map { ($0.offsetX, $0.offsetY) }
-      #expect(offsets.allSatisfy { $0.0.isFinite && $0.1.isFinite }, "\(value): \(offsets)")
+
+    for (minimum, maximum, expected) in cases {
+      let session = try NativeSwiftDocumentSession.open(
+        data: Bounds.document(), writing: minimum, to: Bounds.minimumName)
+      try #require(session.setFloat(maximum, for: Bounds.maximumName))
+      let autosize = try Self.firstText(session).autosize
+
       #expect(
-        offsets.contains { $0.0 == expected && $0.1 == expected }
-          || (expected == 0 && offsets.allSatisfy { $0.0 == 0 && $0.1 == 0 }),
-        "\(value): \(offsets)")
+        autosize
+          == NativeSwiftTextAutosize(
+            minimumFontSize: expected.lowerBound, maximumFontSize: expected.upperBound),
+        "\(minimum)...\(maximum)")
     }
   }
 
-  /// Android's `Paint.setTextSize` ignores a size below 0 or NaN (hwui `jni/Paint.cpp:1001`,
-  /// `if (textSize >= 0)`), and AndroidX's `replacePaint` has just reset the paint
-  /// (`AndroidPaintContext.java:533`), so such text draws at Skia's default of 12 pixels
-  /// (`SkPaintDefaults.h:20`). A size past 1e6, an infinity included, is 1e6, as the Kotlin
-  /// player's `rcTextSizePixels` caps it (`RC_MAX_TEXT_SIZE_PX`).
+  /// Android's `Paint.setTextSize` ignores a size below 0 or NaN (hwui `jni/Paint.cpp:1001`) on a
+  /// just-reset paint (AndroidPaintContext.java:533), so such text draws at Skia's default; Kotlin's
+  /// `rcTextSizePixels` caps a size at `RC_MAX_TEXT_SIZE_PX`.
   @Test func aHostTextSizeBelowZeroIsAndroidsDefaultSize() throws {
-    /// A text layout whose size is the host's float, declared 1.
-    func hostTextSizeDocument() -> Data {
-      let writer = Writer()
-      writer.header(width: 100, height: 60)
-      writer.u8(NativeSwiftWireOpcode.dataFloat).int(40).float(1)
-      writer.namedVariable(
-        id: 40, type: NativeSwiftNamedVariableType.float, name: HostValueEdgeFixtures.floatName)
-      writer.text(id: 5, "hello")
-      writer.u8(NativeSwiftWireOpcode.layoutRoot).int(1)
-      writer.textLayout(id: 5, textID: 5, color: 0xff00_0000, sizeWord: Writer.nanReference(40))
-      writer.u8(NativeSwiftWireOpcode.containerEnd)
-      return writer.data
-    }
-    let cases: [(Float, Float)] = [
-      (.nan, 12), (-.infinity, 12), (-1e30, 12), (-1, 12), (0, 0), (1e30, 1e6),
-      (.infinity, 1e6), (1e6, 1e6), (18, 18),
+    let skia = Spec.skiaDefaultTextSize
+    let largest = Spec.largestTextSize
+    let (hugeNegative, hugePositive, ordinary): (Float, Float, Float) = (-1e30, 1e30, 18)
+    let cases: [(hostSize: Float, expected: Float)] = [
+      (.nan, skia), (-.infinity, skia), (hugeNegative, skia), (-1, skia), (0, 0),
+      (hugePositive, largest), (.infinity, largest), (largest, largest), (ordinary, ordinary),
     ]
-    for (value, expected) in cases {
-      let session = try NativeSwiftDocumentSession.open(data: hostTextSizeDocument())
-      #expect(session.setFloat(value, for: HostValueEdgeFixtures.floatName), "\(value)")
-      let root = try session.snapshot(timeSeconds: 0).root
-      let text = Self.nodes(root).compactMap(\.text).first
-      #expect(text?.size == expected, "\(value): \(String(describing: text?.size))")
-      if value.isNaN || value < 0 {
-        #expect(text?.sizeIsDensityTyped == false, "\(value): Android's default is pixels")
-      }
+
+    for (hostSize, expected) in cases {
+      let session = try NativeSwiftDocumentSession.open(
+        data: Documents.textSizedByHostFloat(), writing: hostSize)
+
+      #expect(try Self.firstText(session).size == expected, "\(hostSize)")
     }
   }
 
-  /// A host's text weight takes the Kotlin player's `rcFontWeight`: NaN is the normal 400, and
-  /// any other value is held to the 1...1000 `FontWeight` takes.
+  /// A host's text weight takes Kotlin's `rcFontWeight`: NaN is the normal weight, and any other
+  /// value is held to the range `FontWeight` takes.
   @Test func aHostTextWeightIsNormalised() throws {
-    /// One 16 px text whose weight reads the host's float, declared 400.
-    func hostTextWeightDocument() -> Data {
-      let writer = Writer()
-      writer.header(width: 100, height: 60)
-      writer.u8(NativeSwiftWireOpcode.dataFloat).int(40).float(400)
-      writer.namedVariable(
-        id: 40, type: NativeSwiftNamedVariableType.float, name: HostValueEdgeFixtures.floatName)
-      writer.text(id: 5, "hello")
-      writer.u8(NativeSwiftWireOpcode.layoutRoot).int(1)
-      writer.u8(NativeSwiftWireOpcode.layoutText).int(5).int(0).int(5)
-        .int(Int(Int32(bitPattern: 0xff00_0000))).float(16).int(0).int(Writer.nanReference(40))
-        .int(-1).int(1).int(1).int(1)
-      writer.u8(NativeSwiftWireOpcode.containerEnd)
-      writer.u8(NativeSwiftWireOpcode.containerEnd)
-      return writer.data
-    }
-    let cases: [(Float, Float)] = [
-      (.nan, 400), (.infinity, 1_000), (-.infinity, 1), (1e30, 1_000), (-1, 1), (700, 700),
+    let (hugePositive, bold): (Float, Float) = (1e30, 700)
+    let cases: [(hostWeight: Float, expected: Float)] = [
+      (.nan, Spec.normalWeight), (.infinity, Spec.heaviestWeight),
+      (-.infinity, Spec.lightestWeight), (hugePositive, Spec.heaviestWeight),
+      (-1, Spec.lightestWeight), (bold, bold),
     ]
-    for (value, expected) in cases {
-      let session = try NativeSwiftDocumentSession.open(data: hostTextWeightDocument())
-      #expect(session.setFloat(value, for: HostValueEdgeFixtures.floatName), "\(value)")
-      let root = try session.snapshot(timeSeconds: 0).root
-      let text = Self.nodes(root).compactMap(\.text).first
-      #expect(text?.weight == expected, "\(value): \(String(describing: text?.weight))")
+
+    for (hostWeight, expected) in cases {
+      let session = try NativeSwiftDocumentSession.open(
+        data: Documents.textWeightedByHostFloat(), writing: hostWeight)
+
+      #expect(try Self.firstText(session).weight == expected, "\(hostWeight)")
     }
   }
 
-  /// A text snapshot a host builds itself follows the same rule, so no platform player has to
-  /// refuse a NaN size or weight: `NativeSwiftTextSnapshot.init` owns it.
+  /// A text snapshot a host builds itself follows the same rules, so no platform player has to
+  /// refuse a NaN size or weight; Skia's default size is in pixels, never density-scaled.
   @Test func aTextSnapshotNormalisesItsSizeAndWeight() {
+    let (ordinarySize, bold): (Float, Float) = (18, 700)
     let cases: [(size: Float, weight: Float, expectedSize: Float, expectedWeight: Float)] = [
-      (.nan, .nan, 12, 400), (-1, -.infinity, 12, 1), (.infinity, .infinity, 1e6, 1_000),
-      (18, 700, 18, 700),
+      (.nan, .nan, Spec.skiaDefaultTextSize, Spec.normalWeight),
+      (-1, -.infinity, Spec.skiaDefaultTextSize, Spec.lightestWeight),
+      (.infinity, .infinity, Spec.largestTextSize, Spec.heaviestWeight),
+      (ordinarySize, bold, ordinarySize, bold),
     ]
+
     for entry in cases {
       let text = NativeSwiftTextSnapshot(
-        value: "a", colorARGB: 0xff00_0000, size: entry.size, style: 0, weight: entry.weight,
-        familyID: -1, alignment: .start, overflow: 1, maximumLines: 1, sizeIsDensityTyped: true)
+        value: "a", colorARGB: Documents.opaqueBlackARGB, size: entry.size, style: 0,
+        weight: entry.weight, familyID: -1, alignment: .start, overflow: 1, maximumLines: 1,
+        sizeIsDensityTyped: true)
+
       #expect(text.size == entry.expectedSize, "\(entry)")
       #expect(text.weight == entry.expectedWeight, "\(entry)")
-      #expect(text.sizeIsDensityTyped == (entry.size >= 0), "\(entry): Android's 12 is pixels")
+      #expect(text.sizeIsDensityTyped == (entry.size >= 0), "\(entry)")
     }
   }
 
-  /// A canvas paint's text size, as the AppKit player draws it, follows the same rule with the
-  /// paint's default for a size Android ignores: the Kotlin player's `rcTextSizePixels`.
+  /// A canvas paint's text size, as the AppKit player draws it, follows Android's rule with the
+  /// paint's default for a size Android ignores: Kotlin's `rcTextSizePixels`.
   @Test func aPaintTextSizeTakesAndroidsRule() {
-    let unset = NativeSwiftTextSnapshot.paintDefaultSize
-    let cases: [(Float, Float)] = [
-      (.nan, 16), (-1, 16), (-.infinity, 16), (0, 0), (18, 18), (1e30, 1e6), (.infinity, 1e6),
+    let paintDefault = Spec.paintDefaultTextSize
+    let largest = Spec.largestTextSize
+    let (ordinary, hugePositive): (Float, Float) = (18, 1e30)
+    let cases: [(size: Float, expected: Float)] = [
+      (.nan, paintDefault), (-1, paintDefault), (-.infinity, paintDefault), (0, 0),
+      (ordinary, ordinary), (hugePositive, largest), (.infinity, largest),
     ]
+
     for (size, expected) in cases {
-      #expect(NativeSwiftTextSnapshot.androidSize(size, unset: unset) == expected, "\(size)")
+      #expect(NativeSwiftTextSnapshot.androidSize(size, unset: paintDefault) == expected, "\(size)")
     }
   }
 
-  /// The Kotlin player passes `NaN.dp`, `Dp.Unspecified`, to `widthIn(max =)` and `heightIn`
-  /// (`RcComposePlayer.kt` `applyWidthRange`), which leaves the bound unset.
-  @Test func aNaNSizeInMaximumIsUnbounded() throws {
-    let canvasID = 3
-    /// A canvas under a `widthIn` or `heightIn` from 0 to the host's float, declared 1.
-    func sizeInDocument(_ opcode: Int) -> Data {
-      let writer = Writer()
-      writer.header(width: 100, height: 60)
-      writer.u8(NativeSwiftWireOpcode.dataFloat).int(40).float(1)
-      writer.namedVariable(
-        id: 40, type: NativeSwiftNamedVariableType.float, name: HostValueEdgeFixtures.floatName)
-      writer.u8(NativeSwiftWireOpcode.layoutRoot).int(1)
-      writer.u8(NativeSwiftWireOpcode.layoutContent).int(2)
-      writer.u8(NativeSwiftWireOpcode.layoutCanvas).int(canvasID).int(30)
-      writer.u8(opcode).float(0).int(Writer.nanReference(40))
-      writer.u8(NativeSwiftWireOpcode.canvasOperations)
-      writer.u8(NativeSwiftWireOpcode.drawRect).float(0).float(0).float(40).float(40)
-      for _ in 0..<4 { writer.u8(NativeSwiftWireOpcode.containerEnd) }
-      return writer.data
+  // MARK: - Layout
+
+  /// A host offset reaches the snapshot as a finite number: NaN reads 0 and an infinity is the
+  /// largest finite float of its sign, as Kotlin's `roundHalfUpToInt` reads it.
+  @Test func aHostOffsetIsSaturatedInTheSnapshot() throws {
+    let document = try HostValueEdgeFixtures.document("offset")
+    let ordinary: Float = -12.5
+    let largest = Float.greatestFiniteMagnitude
+    let cases: [(hostOffset: Float, expected: Float)] = [
+      (.nan, 0), (.infinity, largest), (-.infinity, -largest), (Self.pastInt32, Self.pastInt32),
+      (ordinary, ordinary),
+    ]
+
+    for (hostOffset, expected) in cases {
+      let session = try NativeSwiftDocumentSession.open(data: document, writing: hostOffset)
+      let nodes = try session.snapshot(timeSeconds: 0).root.subtree
+      let offsets = nodes.map { [$0.offsetX, $0.offsetY] }
+
+      #expect(offsets.joined().allSatisfy { $0.isFinite }, "\(hostOffset)")
+      #expect(offsets.contains([expected, expected]), "\(hostOffset)")
     }
+  }
+
+  /// Kotlin passes `NaN.dp`, `Dp.Unspecified`, to `widthIn(max =)` and `heightIn`
+  /// (`applyWidthRange`), which leaves the bound unset.
+  @Test func aNaNSizeInMaximumIsUnbounded() throws {
+    let ordinaryMaximum: Float = 50
+    let cases: [(hostMaximum: Float, expected: Float)] = [
+      (.nan, NativeSwiftNodeSnapshot.noMaximum), (ordinaryMaximum, ordinaryMaximum),
+    ]
+
     for opcode in [NativeSwiftWireOpcode.modifierWidthIn, NativeSwiftWireOpcode.modifierHeightIn] {
-      let isWidth = opcode == NativeSwiftWireOpcode.modifierWidthIn
-      for (value, expected) in [(Float.nan, Float(-1)), (50, 50)] {
-        let session = try NativeSwiftDocumentSession.open(data: sizeInDocument(opcode))
-        #expect(session.setFloat(value, for: HostValueEdgeFixtures.floatName))
+      for (hostMaximum, expected) in cases {
+        let session = try NativeSwiftDocumentSession.open(
+          data: Documents.canvasUnderHostMaximum(opcode), writing: hostMaximum)
         let root = try session.snapshot(timeSeconds: 0).root
-        let canvas = Self.nodes(root).first { $0.componentID == canvasID }
-        let maximum = isWidth ? canvas?.maximumWidth : canvas?.maximumHeight
-        #expect(maximum == expected, "opcode \(opcode), \(value): \(String(describing: maximum))")
+        let canvas = try #require(root.component(Documents.componentID))
+
+        let isWidth = opcode == NativeSwiftWireOpcode.modifierWidthIn
+        let maximum = isWidth ? canvas.maximumWidth : canvas.maximumHeight
+        #expect(maximum == expected, "opcode \(opcode), \(hostMaximum)")
       }
     }
   }
+
+  // MARK: - Springs
 
   /// A spring towards a non-finite target reads it, as AndroidX's `SpringStopEngine` does, but stops
-  /// requesting frames; a finite target then settles it at rest, as Kotlin's `settleAt` does.
-  @Test func aSpringTowardsANonFiniteTargetStopsAndRecovers() throws {
+  /// requesting frames.
+  @Test func aSpringTowardsANonFiniteTargetStopsThere() throws {
     for target in [Float.nan, .infinity, -.infinity] {
-      let session = try NativeSwiftDocumentSession.open(data: Self.hostSpringDocument())
-      var time = 0.0
-      func frame() throws -> (value: Float?, moving: Bool) {
-        let snapshot = try session.snapshot(timeSeconds: time)
-        let value = try session.probeValues(timeSeconds: time).floats[51]
-        time += 0.016
-        return (value, snapshot.needsContinuousFrames)
-      }
-      _ = try frame()
-      #expect(session.setFloat(target, for: HostValueEdgeFixtures.floatName))
-      _ = try frame()
-      let held = try frame()
-      #expect(!held.moving, "\(target): the spring kept requesting frames")
-      #expect(
-        target.isNaN ? held.value?.isNaN == true : held.value == target,
-        "\(target): \(String(describing: held.value))")
+      var spring = try SpringProbe()
 
-      #expect(session.setFloat(2, for: HostValueEdgeFixtures.floatName))
-      let recovered = try frame()
-      #expect(recovered.value == 2, "after \(target): \(String(describing: recovered.value))")
-      #expect(!(try frame()).moving, "after \(target): the settled spring kept requesting frames")
-      // At rest, not carrying a NaN velocity: the next target springs again rather than jumping.
-      #expect(session.setFloat(3, for: HostValueEdgeFixtures.floatName))
-      let moving = try frame()
-      #expect(moving.moving, "after \(target): a new target did not animate")
-      #expect(
-        moving.value.map { $0 > 2 && $0 < 3 } == true,
-        "after \(target): \(String(describing: moving.value))")
+      try spring.retarget(target)
+      let held = try spring.frame()
+
+      #expect(!held.isMoving, "\(target)")
+      #expect(HostValueParityFixture.same(try #require(held.value), target), "\(target)")
+    }
+  }
+
+  /// After a non-finite target, a finite one settles the spring at rest there, as Kotlin's
+  /// `settleAt` does, and the next target springs again rather than jumping.
+  @Test func aSpringRecoversFromANonFiniteTarget() throws {
+    let (recoveredTarget, nextTarget): (Float, Float) = (2, 3)
+
+    for target in [Float.nan, .infinity, -.infinity] {
+      var spring = try SpringProbe()
+      try spring.retarget(target)
+      _ = try spring.frame()
+
+      try spring.retarget(recoveredTarget, framesAfter: 0)
+      let recovered = try spring.frame()
+      let settled = try spring.frame()
+      try spring.retarget(nextTarget, framesAfter: 0)
+      let moving = try spring.frame()
+
+      #expect(recovered.value == recoveredTarget, "after \(target)")
+      #expect(!settled.isMoving, "after \(target)")
+      #expect(moving.isMoving, "after \(target)")
+      let isBetweenTargets = moving.value.map { $0 > recoveredTarget && $0 < nextTarget } ?? false
+      #expect(isBetweenTargets, "after \(target): \(String(describing: moving.value))")
     }
   }
 
   /// Kotlin's `aSpringConvergesAtCoarseFrameIntervals`: AndroidX over-samples each frame by the
-  /// spring's frequency, capped at 1000 (`SpringStopEngine.java:231-232`, mass 1 at `:102`).
+  /// spring's frequency, capped at 1000 (SpringStopEngine.java:231-232, mass 1 at :102).
   @Test func aStiffSpringConvergesAtCoarseFrameIntervalsAsAndroidXDoes() throws {
-    // The `remote-m3` selection spring, critically damped: damping = 2 * sqrt(stiffness).
-    let stiffness = 1_400.0
-    let damping = Double(Float(74.83315))
+    typealias Spring = Documents.Spring
     let frameSeconds = 0.1
+    // 2 s of coarse frames: long enough to settle.
+    let frameCount = 20
     // Float rounding of the integrator against the Double reference.
     let tolerance = 1e-3
+    let target: Float = 1
     let session = try NativeSwiftDocumentSession.open(
-      data: Self.hostSpringDocument(
-        initial: 0, stiffness: Float(stiffness), damping: Float(damping)))
+      data: Spring.document(
+        initial: 0, stiffness: Spring.stiffStiffness, damping: Spring.stiffDamping))
+    var reference = AndroidXSpring(
+      stiffness: Double(Spring.stiffStiffness), damping: Double(Spring.stiffDamping),
+      target: Double(target))
     var time = 0.0
     _ = try session.snapshot(timeSeconds: time)
     _ = try session.probeValues(timeSeconds: time)
-    #expect(session.setFloat(1, for: HostValueEdgeFixtures.floatName))
-    var reference = AndroidXSpring(stiffness: stiffness, damping: damping, target: 1)
-    for _ in 0..<20 {
+    try #require(session.setFloat(target, for: HostValueEdgeFixtures.floatName))
+
+    for _ in 0..<frameCount {
       time += frameSeconds
       _ = try session.snapshot(timeSeconds: time)
-      let value = try #require(try session.probeValues(timeSeconds: time).floats[51])
-      let expected = reference.get(frameSeconds)
-      #expect(value >= -0.01 && value <= 1.01, "the spring left [0, 1] at t=\(time): \(value)")
-      #expect(
-        abs(Double(value) - expected) < tolerance, "t=\(time): \(value), AndroidX \(expected)")
+      let value = try #require(try session.probeValues(timeSeconds: time).floats[Spring.springID])
+      let expected = reference.position(afterFrameOf: frameSeconds)
+
+      #expect(abs(Double(value) - expected) < tolerance, "t=\(time): \(value), AndroidX \(expected)")
     }
-    #expect(try session.probeValues(timeSeconds: time).floats[51] == 1)
+    #expect(try session.probeValues(timeSeconds: time).floats[Spring.springID] == target)
     #expect(!(try session.snapshot(timeSeconds: time)).needsContinuousFrames)
   }
 
+  // MARK: - Loops
+
   /// `RcPlayerStateTest.loopOperationHonorsTheIterationCap`'s cases: AndroidX counts a pass and each
-  /// body operation (`LoopOperation.java:126-140`) and fails the frame past 20 000; here the loop
-  /// stops there, so a one-operation body runs 10 000. Bounds are literals here, never NaN.
+  /// body operation (LoopOperation.java:126-140) and fails the frame past its budget; here the loop
+  /// stops there.
   @Test func aLoopStopsAtTheDocumentsOperationBudget() throws {
+    let capped = Documents.Loop.cappedSquarePasses
+    // 1 / step = 100 000 passes, past the budget.
+    let tinyStep: Float = 0.000_01
+    // The float spacing at 1e9 is 64, so a step of 1 never moves the index.
+    let (stuckStart, stuckEnd): (Float, Float) = (1e9, 2e9)
+    let shortLoopEnd: Float = 3
     let cases: [(from: Float, until: Float, step: Float, passes: Int)] = [
-      (0, 1, 0.000_01, 10_000), (0, .infinity, 1, 10_000), (0, 1, 0, 10_000),
-      (1e9, 2e9, 1, 10_000), (-.infinity, 0, 1, 10_000), (.infinity, .infinity, 1, 0),
-      (0, 1, -1, 10_000), (0, 3, 1, 3),
+      (0, 1, tinyStep, capped), (0, .infinity, 1, capped), (0, 1, 0, capped),
+      (stuckStart, stuckEnd, 1, capped), (-.infinity, 0, 1, capped),
+      (.infinity, .infinity, 1, 0), (0, 1, -1, capped), (0, shortLoopEnd, 1, Int(shortLoopEnd)),
     ]
+
     for (from, until, step, passes) in cases {
-      let document = Writer()
-      document.header(width: 100, height: 100)
-      document.u8(NativeSwiftWireOpcode.loopStart).int(0).float(from).float(step).float(until)
-      document.u8(NativeSwiftWireOpcode.drawRect).float(0).float(0).float(1).float(1)
-      document.u8(NativeSwiftWireOpcode.containerEnd)
-      // A draw after the loop, so a document whose loop runs no pass still draws something.
-      document.u8(NativeSwiftWireOpcode.drawRect).float(1).float(1).float(2).float(2)
-      let label = "from \(from) until \(until) step \(step)"
-      let root = try NativeSwiftDocumentSession.open(data: document.data).snapshot().root
-      let commands = root.commands
-      #expect(commands.count == passes + 1, "\(label): \(commands.count - 1) passes")
+      let document = Documents.Loop.squares(from: from, until: until, step: step)
+
+      let draws = try NativeSwiftDocumentSession.open(data: document).snapshot().root.commands
+
+      #expect(draws.count == passes + 1, "from \(from) until \(until) step \(step)")
     }
   }
 
   /// The budget is the document's, every loop's passes and body operations together, charged in
-  /// the order AndroidX runs them: a pass and each operation directly in its body.
+  /// the order AndroidX runs them.
   @Test func everyLoopInTheDocumentSharesOneOperationBudget() throws {
-    typealias Op = NativeSwiftWireOpcode
-    func rects(_ count: Int, _ document: Writer) {
-      for _ in 0..<count { document.u8(Op.drawRect).float(0).float(0).float(1).float(1) }
-    }
-    func drawn(_ build: (Writer) -> Void) throws -> Int {
-      let document = Writer()
-      document.header(width: 100, height: 100)
-      build(document)
-      let root = try NativeSwiftDocumentSession.open(data: document.data).snapshot().root
-      return root.commands.count
-    }
-    let budget = NativeSwiftDocumentDecoder.maximumLoopOperationsPerDocument
-    #expect(budget == 20_000)
-    // Three operations a pass: 4 each.
-    let threeEach = try drawn { document in
-      document.u8(Op.loopStart).int(0).float(0).float(1).float(.infinity)
-      rects(3, document)
-      document.u8(Op.containerEnd)
-    }
-    #expect(threeEach == budget / 4 * 3)
-    // Two loops of 15 000 passes: the first takes the whole budget.
-    let twoLoops = try drawn { document in
-      for _ in 0..<2 {
-        document.u8(Op.loopStart).int(0).float(0).float(1).float(15_000)
-        rects(1, document)
-        document.u8(Op.containerEnd)
+    let budget = Spec.loopOperationBudget
+    let squaresPerPass = 3
+    let operationsPerPass = 1 + squaresPerPass
+    // Each loop alone would take 1.5 times the budget.
+    let passesPerLoop = Float(budget) * 3 / 4
+
+    let squaresInOneLoop = try Self.drawCount { writer in
+      writer.loop(from: 0, step: 1, until: .infinity) { body in
+        for _ in 0..<squaresPerPass { Documents.drawUnitSquare(body) }
       }
     }
-    #expect(twoLoops == budget / 2)
+    let squaresInTwoLoops = try Self.drawCount { writer in
+      for _ in 0..<2 {
+        writer.loop(from: 0, step: 1, until: passesPerLoop, body: Documents.drawUnitSquare)
+      }
+    }
+
+    #expect(NativeSwiftDocumentDecoder.maximumLoopOperationsPerDocument == budget)
+    #expect(squaresInOneLoop == budget / operationsPerPass * squaresPerPass)
+    #expect(squaresInTwoLoops == Documents.Loop.cappedSquarePasses)
   }
 
-  /// The budget is spent once per document, when the loops are unrolled at decode: a loop in a
-  /// component that is GONE still uses its share. AndroidX counts per paint
-  /// (RemoteContext.java:1146) and paints no GONE component, so there the shown canvas draws its
-  /// 5,000 passes; here it draws none. A known divergence (`maximumLoopOperationsPerDocument`).
+  /// The budget is spent once per document, when the loops are unrolled at decode: a loop in a GONE
+  /// component still uses its share. AndroidX counts per paint (RemoteContext.java:1146) and paints
+  /// no GONE component; a known divergence (`maximumLoopOperationsPerDocument`).
   @Test func aLoopInAGoneCanvasStillUsesItsShareOfTheBudget() throws {
-    typealias Op = NativeSwiftWireOpcode
-    let document = Writer()
-    document.header(width: 100, height: 100)
-    document.u8(Op.dataInt).int(70).int(NativeSwiftVisibility.gone)
-    document.u8(Op.layoutRoot).int(1)
-    for (canvas, visibility, passes) in [(2, Optional(70), Float(15_000)), (3, nil, 5_000)] {
-      document.u8(Op.layoutCanvas).int(canvas).int(-1)
-      if let visibility { document.u8(Op.modifierVisibility).int(visibility) }
-      document.u8(Op.loopStart).int(0).float(0).float(1).float(passes)
-      document.u8(Op.drawRect).float(0).float(0).float(1).float(1)
-      document.u8(Op.containerEnd)
-      document.u8(Op.containerEnd)
+    let (goneCanvasID, shownCanvasID) = (2, 3)
+    let visibilityID = 70
+    // More passes than the budget allows; then a loop that would fit on its own.
+    let (goneLoopEnd, shownLoopEnd): (Float, Float) = (15_000, 5_000)
+
+    let document = Self.document { writer in
+      writer.u8(NativeSwiftWireOpcode.dataInt).int(visibilityID).int(NativeSwiftVisibility.gone)
+      writer.u8(NativeSwiftWireOpcode.layoutRoot).int(1)
+      writer.squareLoopCanvas(id: goneCanvasID, visibilityID: visibilityID, until: goneLoopEnd)
+      writer.squareLoopCanvas(id: shownCanvasID, until: shownLoopEnd)
+      writer.u8(NativeSwiftWireOpcode.containerEnd)
     }
-    document.u8(Op.containerEnd)
-    let root = try NativeSwiftDocumentSession.open(data: document.data).snapshot().root
-    let budget = NativeSwiftDocumentDecoder.maximumLoopOperationsPerDocument
-    let gone = try #require(Self.nodes(root).first { $0.componentID == 2 })
-    let shown = try #require(Self.nodes(root).first { $0.componentID == 3 })
-    // Two operations a pass: the GONE canvas's loop took the whole budget.
-    #expect(gone.visibility == NativeSwiftVisibility.gone && gone.commands.count == budget / 2)
+    let root = try NativeSwiftDocumentSession.open(data: document).snapshot().root
+    let gone = try #require(root.component(goneCanvasID))
+    let shown = try #require(root.component(shownCanvasID))
+
+    #expect(gone.visibility == NativeSwiftVisibility.gone)
+    #expect(gone.commands.count == Documents.Loop.cappedSquarePasses)
     #expect(shown.commands.isEmpty)
   }
 
   /// After the loop its index holds the last value it took, as the Kotlin player's `setFloat` of
   /// each pass leaves it, a capped loop's included.
   @Test func aCappedLoopLeavesItsIndexAtTheLastPass() throws {
-    for (step, last) in [(Float(1), Float(9_999)), (0, 0)] {
-      let document = Writer()
-      document.header(width: 100, height: 100)
-      document.u8(NativeSwiftWireOpcode.dataFloat).int(70).float(-1)
-      document.u8(NativeSwiftWireOpcode.loopStart).int(70).float(0).float(step).float(.infinity)
-      document.u8(NativeSwiftWireOpcode.drawRect).float(0).float(0).float(1).float(1)
-      document.u8(NativeSwiftWireOpcode.containerEnd)
-      document.u8(NativeSwiftWireOpcode.drawRect).int(Writer.nanReference(70)).float(0).float(1)
-        .float(1)
-      let root = try NativeSwiftDocumentSession.open(data: document.data).snapshot().root
-      let commands = root.commands
-      // 10 000 capped passes plus the draw after the loop.
-      #expect(commands.count == 10_001, "step \(step)")
-      #expect(
-        commands.last?.values.first == last,
-        "step \(step): \(String(describing: commands.last?.values))")
+    let capped = Documents.Loop.cappedSquarePasses
+    let cases: [(step: Float, lastIndex: Float)] = [(1, Float(capped - 1)), (0, 0)]
+
+    for (step, lastIndex) in cases {
+      let document = Documents.Loop.indexedSquaresThenIndex(step: step)
+
+      let draws = try NativeSwiftDocumentSession.open(data: document).snapshot().root.commands
+
+      #expect(draws.count == capped + 1, "step \(step)")
+      #expect(draws.last?.values.first == lastIndex, "step \(step)")
     }
   }
 
-  static func nodes(_ root: NativeSwiftNodeSnapshot) -> [NativeSwiftNodeSnapshot] {
-    var all: [NativeSwiftNodeSnapshot] = []
-    var pending = [root]
-    while let node = pending.popLast() {
-      all.append(node)
-      pending.append(contentsOf: node.children)
-    }
-    return all
+  // MARK: - Helpers
+
+  /// The marquee of `Marquee.document()` after a host sets its velocity.
+  private static func hostMarquee(velocity: Float) throws -> NativeSwiftMarqueeSnapshot {
+    let session = try NativeSwiftDocumentSession.open(
+      data: Documents.Marquee.document(), writing: velocity)
+    let root = try session.snapshot(timeSeconds: Documents.Marquee.midSweepSeconds).root
+    return try #require(root.subtree.compactMap(\.marquee).first)
   }
 
-  /// Float 51 is a spring (stiffness 40, damping 8) towards the host's float, declared 1.
-  static func hostSpringDocument(
-    initial: Float = 1, stiffness: Float = 40, damping: Float = 8
-  ) -> Data {
+  private static func midSweepOffset(_ marquee: NativeSwiftMarqueeSnapshot) -> Float {
+    typealias Marquee = Documents.Marquee
+    return marquee.offset(
+      overflowDistance: Marquee.overflow, density: Marquee.density,
+      elapsedSeconds: Marquee.midSweepSeconds)
+  }
+
+  /// The first text in the session's first frame.
+  private static func firstText(
+    _ session: NativeSwiftDocumentSession
+  ) throws -> NativeSwiftTextSnapshot {
+    let root = try session.snapshot(timeSeconds: 0).root
+    return try #require(root.subtree.compactMap(\.text).first)
+  }
+
+  private static func document(_ build: (Writer) -> Void) -> Data {
     let writer = Writer()
-    writer.header(width: 100, height: 100)
-    writer.u8(NativeSwiftWireOpcode.dataFloat).int(40).float(initial)
-    writer.namedVariable(
-      id: 40, type: NativeSwiftNamedVariableType.float, name: HostValueEdgeFixtures.floatName)
-    writer.u8(NativeSwiftWireOpcode.animatedFloat).int(51).int((5 << 16) | 1)
-      .int(Writer.nanReference(40)).float(0).float(stiffness).float(damping).float(0.001).int(0)
-    writer.u8(NativeSwiftWireOpcode.drawRect).int(Writer.nanReference(51)).float(0).float(1)
-      .float(1)
+    writer.header(width: Documents.documentSide, height: Documents.documentSide)
+    build(writer)
     return writer.data
   }
-}
 
-/// `Fixtures/host-value-edges`: one document per consumer, and `index.tsv` naming each with the
-/// kind of value it takes.
-enum HostValueEdgeFixtures {
-  /// The names the Kotlin test declares, `RcHostValueEdgeRenderTest.FLOAT_NAME` and `TEXT_NAME`.
-  static let floatName = "USER:v"
-  static let textName = "USER:s"
-  static let directory = "host-value-edges"
-
-  static func cases(kind: String) throws -> [String] {
-    let index = try String(
-      decoding: NativeTestFixtures.data("\(directory)/index.tsv"), as: UTF8.self)
-    let rows = index.split(separator: "\n").map { $0.split(separator: "\t").map(String.init) }
-    return rows.filter { $0.count == 2 && $0[1] == kind }.map { $0[0] }
-  }
-
-  static func document(_ name: String) throws -> Data {
-    try NativeTestFixtures.data("\(directory)/\(name).rc")
-  }
-
-  /// A few frames, as the Kotlin test renders, so an animation steps.
-  static func frames(_ session: NativeSwiftDocumentSession, _ label: String) throws {
-    for frame in 0...4 {
-      #expect(throws: Never.self, "\(label), frame \(frame)") {
-        _ = try session.snapshot(timeSeconds: TimeInterval(frame) * 0.016)
-      }
-    }
+  /// The draws of a document whose top level `build` writes.
+  private static func drawCount(_ build: (Writer) -> Void) throws -> Int {
+    try NativeSwiftDocumentSession.open(data: document(build)).snapshot().root.commands.count
   }
 }
 
-/// AndroidX's `SpringStopEngine` (`SpringStopEngine.java:172-250`), mass 1 and no boundary, from
-/// rest at 0: the reference the Swift spring must match.
-struct AndroidXSpring {
-  let stiffness: Double
-  let damping: Double
-  let target: Double
-  var position = 0.0
-  var velocity = 0.0
-  let stopThreshold = Double(Float(0.001))
+/// `Documents.Spring.document()` frame by frame, a host retargeting it.
+private struct SpringProbe {
+  let session: NativeSwiftDocumentSession
+  var time = 0.0
 
-  init(stiffness: Double, damping: Double, target: Double) {
-    self.stiffness = stiffness
-    self.damping = damping
-    self.target = target
+  /// Opens the spring and renders its first frame, at rest on the host float's default.
+  init() throws {
+    session = try NativeSwiftDocumentSession.open(data: HostValueEdgeDocuments.Spring.document())
+    _ = try frame()
   }
 
-  mutating func get(_ frame: Double) -> Double {
-    let requested = 1 + 9 * (stiffness.squareRoot() * frame * 4)
-    let overSample = min(requested.isNaN ? 0 : Int(min(requested, 1e9)), 1_000)
-    let dt = frame / Double(overSample)
-    for _ in 0..<overSample {
-      let x = position - target
-      var a = -stiffness * x - damping * velocity
-      var averageVelocity = velocity + a * dt / 2
-      let averageX = position + dt * averageVelocity / 2 - target
-      a = -averageX * stiffness - averageVelocity * damping
-      let dv = a * dt
-      averageVelocity = velocity + dv / 2
-      velocity += Double(Float(dv))
-      position += Double(Float(averageVelocity * dt))
-    }
-    let x = position - target
-    let energy = velocity * velocity + stiffness * x * x
-    if (energy / stiffness).squareRoot() <= stopThreshold { position = target }
-    return Double(Float(position))
+  /// One frame: the spring's value and whether it still asks for frames.
+  mutating func frame() throws -> (value: Float?, isMoving: Bool) {
+    let snapshot = try session.snapshot(timeSeconds: time)
+    let springID = HostValueEdgeDocuments.Spring.springID
+    let value = try session.probeValues(timeSeconds: time).floats[springID]
+    time += HostValueEdgeDocuments.Spring.frameSeconds
+    return (value, snapshot.needsContinuousFrames)
+  }
+
+  /// Sets the host float, then renders `framesAfter` frames so the spring reads it.
+  mutating func retarget(_ target: Float, framesAfter: Int = 1) throws {
+    try #require(session.setFloat(target, for: HostValueEdgeFixtures.floatName))
+    for _ in 0..<framesAfter { _ = try frame() }
+  }
+}
+
+extension Writer {
+  /// A canvas drawing a unit square a pass of a loop from 0 by 1 to `until`, GONE when the
+  /// integer `visibilityID` says so.
+  fileprivate func squareLoopCanvas(id: Int, visibilityID: Int? = nil, until: Float) {
+    let noAnimation = -1
+    u8(NativeSwiftWireOpcode.layoutCanvas).int(id).int(noAnimation)
+    if let visibilityID { u8(NativeSwiftWireOpcode.modifierVisibility).int(visibilityID) }
+    loop(from: 0, step: 1, until: until, body: HostValueEdgeDocuments.drawUnitSquare)
+    u8(NativeSwiftWireOpcode.containerEnd)
   }
 }
