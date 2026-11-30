@@ -866,8 +866,8 @@
       }
     }
 
-    /// Offers the scroll layout again on the next pass: one the player queued may have been
-    /// dropped with the session's pending work.
+    /// Offers the scroll layout again on the next pass, asking for a frame: a layout or frame the
+    /// player had queued may have been dropped with the session's pending work.
     func offerScrollLayoutAgain() {
       scrollLayoutHandOver.forget(askingForAFrame: true)
       setNeedsLayout()

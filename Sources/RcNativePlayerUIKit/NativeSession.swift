@@ -482,7 +482,9 @@
     private let workCount: NativeSessionWorkCount
 
     /// - Parameter copiesNow: make the copy at once, on the caller's thread.
-    init(of session: NativeSwiftDocumentSession, workCount: NativeSessionWorkCount, copiesNow: Bool) {
+    init(
+      of session: NativeSwiftDocumentSession, workCount: NativeSessionWorkCount, copiesNow: Bool
+    ) {
       unchangedLiveSession = session
       self.workCount = workCount
       if copiesNow { _ = makeCopy() }

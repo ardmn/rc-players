@@ -59,6 +59,8 @@ public enum NativeTestDocuments {
 
   /// The scrolled row's component id in ``scrolledRow(maximumName:)``.
   public static let scrolledRowID = 30
+  /// The row's content component: any id distinct from the document's others.
+  public static let scrolledRowContentID = 31
   /// The variable ``scrolledRow(maximumName:)``'s scroll loads its maximum offset into.
   public static let scrollMaximumID = 571
 
@@ -86,7 +88,7 @@ public enum NativeTestDocuments {
     wire.u8(Op.valueFloatChangeAction).int(tapCopyID)
       .int(NativeTestWire.reference(scrollMaximumID))
     wire.u8(Op.containerEnd)
-    wire.u8(Op.layoutContent).int(scrolledRowID + 100)
+    wire.u8(Op.layoutContent).int(scrolledRowContentID)
     wire.box(id: boxID, size: 50)
     // Closes the content, the row and the root.
     for _ in 0..<3 { wire.u8(Op.containerEnd) }
