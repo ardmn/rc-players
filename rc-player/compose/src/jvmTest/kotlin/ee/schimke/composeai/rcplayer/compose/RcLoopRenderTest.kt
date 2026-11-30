@@ -1,5 +1,6 @@
 package ee.schimke.composeai.rcplayer.compose
 
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.unit.Density
@@ -33,8 +34,16 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import org.jetbrains.skia.Bitmap
+import org.jetbrains.skia.Color
 
-// AndroidX's embedded-player loop tests on the Compose player; each test names its source.
+/**
+ * AndroidX's `RcPlayerLoopTest` on the Compose player; each test names its source. The countdown
+ * cases follow remote-core's `LoopOperation.paint`, not the embedded player.
+ *
+ * Not ported: `loop_withBoundsRunningAwayFromUntil_drawsNothing`'s (0, -1, 5) and (0, 0, 5), which
+ * never end under `i < until`. AndroidX throws past the frame budget and this player stops there,
+ * as `RcPlayerStateEdgeValueTest.aLoopThatNeverEndsInJavaStopsAtTheFrameBudget` checks.
+ */
 class RcLoopRenderTest {
   // Ported from
   // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-player-compose/src/test/java/androidx/compose/remote/player/compose/embedded/RcPlayerLoopTest.kt (setup_registersTextDataInDocumentLevelLoop).
@@ -69,18 +78,18 @@ class RcLoopRenderTest {
     val document =
       document(
         redPixelBitmap(GLYPH_BITMAP_ID),
-        RcTextData(TEXT_ID, GLYPH),
+        RcTextData(id = TEXT_ID, text = GLYPH),
         loop(from = 0f, step = 1f, until = LOOP_UNTIL),
-        RcFontData(FONT_ID, FONT_TYPE_DEFAULT, DUMMY_FONT_BYTES),
-        RcBitmapFontData(BITMAP_FONT_ID, listOf(glyphOf(GLYPH_BITMAP_ID))),
-        END,
+        RcFontData(fontId = FONT_ID, type = FONT_TYPE_DEFAULT, data = DUMMY_FONT_BYTES),
+        RcBitmapFontData(fontId = BITMAP_FONT_ID, glyphs = listOf(glyphOf(GLYPH_BITMAP_ID))),
+        RC_CONTAINER_END,
         RcDrawBitmapFontTextRun(
-          TEXT_ID,
-          BITMAP_FONT_ID,
+          textId = TEXT_ID,
+          bitmapFontId = BITMAP_FONT_ID,
           start = 0,
           end = WHOLE_TEXT,
-          literal(GLYPH_RUN_X),
-          literal(GLYPH_RUN_Y),
+          x = literal(GLYPH_RUN_X),
+          y = literal(GLYPH_RUN_Y),
         ),
       )
 
@@ -99,9 +108,9 @@ class RcLoopRenderTest {
       canvasDocument(
         redPaint(),
         loop(from = 0f, step = 1f, until = SOUND_LOOP_UNTIL),
-        RcSoundData(SOUND_ID, DUMMY_SOUND_BYTES),
-        rect(0f, 0f, SQUARE_SIDE, SQUARE_SIDE),
-        END,
+        RcSoundData(soundId = SOUND_ID, data = DUMMY_SOUND_BYTES),
+        loopSquare(),
+        RC_CONTAINER_END,
       )
     val loaded = mutableListOf<Int>()
     val host =
@@ -119,7 +128,7 @@ class RcLoopRenderTest {
       }
 
     assertEquals(listOf(SOUND_ID), loaded)
-    assertEquals(RED, lastFrame.getColor(INSIDE_SQUARE, INSIDE_SQUARE))
+    assertEquals(RC_RED_ARGB, lastFrame.getColor(INSIDE_SQUARE, INSIDE_SQUARE))
   }
 
   // Ported from
@@ -130,10 +139,10 @@ class RcLoopRenderTest {
       canvasDocument(
         redTextPaint(),
         loop(from = 0f, step = 1f, until = STATIC_LOOP_UNTIL),
-        RcTextData(TEXT_ID, LOOP_TEXT),
+        RcTextData(id = TEXT_ID, text = LOOP_TEXT),
         drawText(),
-        rect(0f, 0f, SQUARE_SIDE, SQUARE_SIDE),
-        END,
+        loopSquare(),
+        RC_CONTAINER_END,
       )
     val scene = scene { RcComposePlayer(document) }
 
@@ -150,15 +159,18 @@ class RcLoopRenderTest {
       check(scene.render(time).readPixels(bitmap))
 
       assertEquals(0, invalidatedFrames)
-      assertEquals(RED, bitmap.getColor(INSIDE_SQUARE, INSIDE_SQUARE))
+      assertEquals(RC_RED_ARGB, bitmap.getColor(INSIDE_SQUARE, INSIDE_SQUARE))
     } finally {
       scene.close()
     }
   }
 
   // Replaces
-  // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-player-compose/src/test/java/androidx/compose/remote/player/compose/embedded/RcPlayerLoopTest.kt (countdownLoop_*): LoopOperation.paint's
-  // `i < until` (LoopOperation.java:125) runs no pass for any of them.
+  // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-player-compose/src/test/java/androidx/compose/remote/player/compose/embedded/RcPlayerLoopTest.kt (countdownLoop_*):
+  // these follow remote-core and the View player, whose `LoopOperation.paint` runs no pass under
+  // `i < until`
+  // (https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-core/src/main/java/androidx/compose/remote/core/operations/layout/LoopOperation.java#L125),
+  // not the embedded player.
   @Test
   fun aLoopSteppingDownFromAboveItsEndDrawsNothing() {
     val countdowns =
@@ -169,10 +181,15 @@ class RcLoopRenderTest {
       )
 
     for (bounds in countdowns) {
-      val body = arrayOf(redPaint(), bounds.loop(), rect(0f, 0f, SQUARE_SIDE, SQUARE_SIDE), END)
+      val body =
+        arrayOf(redPaint(), bounds.loop(), loopSquare(), RC_CONTAINER_END, squareAfterTheLoop())
 
-      assertEquals(0, redPixels(render(document(*body))), "document level, $bounds")
-      assertEquals(0, redPixels(render(canvasDocument(*body))), "canvas stream, $bounds")
+      // Only the square after the loop.
+      val topLevelInk = redPixels(render(document(*body)))
+      val canvasInk = redPixels(render(canvasDocument(*body)))
+
+      assertEquals(SQUARE_PIXELS, topLevelInk, "document level, $bounds")
+      assertEquals(SQUARE_PIXELS, canvasInk, "canvas stream, $bounds")
     }
   }
 
@@ -182,23 +199,25 @@ class RcLoopRenderTest {
   fun aLoopCountingUpFromAboveItsEndDrawsNothing() {
     val document =
       document(
-        RcFloatConstant(FROM_ID, literal(COUNTDOWN_FROM)),
-        RcFloatConstant(STEP_ID, literal(1f)),
-        RcFloatConstant(UNTIL_ID, literal(0f)),
+        RcFloatConstant(id = FROM_ID, value = literal(COUNTDOWN_FROM)),
+        RcFloatConstant(id = STEP_ID, value = literal(1f)),
+        RcFloatConstant(id = UNTIL_ID, value = literal(0f)),
         redPaint(),
         RcLoopOperation(
-          0,
-          rcFloatReference(FROM_ID),
-          rcFloatReference(STEP_ID),
-          rcFloatReference(UNTIL_ID),
+          indexVariableId = NO_INDEX_VARIABLE,
+          from = rcFloatReference(FROM_ID),
+          step = rcFloatReference(STEP_ID),
+          until = rcFloatReference(UNTIL_ID),
         ),
-        rect(0f, 0f, SQUARE_SIDE, SQUARE_SIDE),
-        END,
+        loopSquare(),
+        RC_CONTAINER_END,
+        squareAfterTheLoop(),
       )
 
     val ink = redPixels(render(document))
 
-    assertEquals(0, ink)
+    // Only the square after the loop.
+    assertEquals(SQUARE_PIXELS, ink)
   }
 
   /** A loop's literal bounds. */
@@ -210,66 +229,101 @@ class RcLoopRenderTest {
   private fun document(vararg operations: RcOperation) =
     RcDocument(
       RcHeader(RcVersion(1, 0, 0), legacyWidth = SIDE, legacyHeight = SIDE, modern = false),
-      operations.toList(),
+      operations = operations.toList(),
     )
 
   /** A [SIDE]-square document whose root canvas's draw stream holds [operations]. */
   private fun canvasDocument(vararg operations: RcOperation) =
     document(
-      RcRootLayout(ROOT_ID),
-      RcLayoutContent(CONTENT_ID),
-      RcCanvasLayout(CANVAS_ID, NO_ANIMATION),
-      RcWidthModifier(RcDimensionType.EXACT, literal(SIDE.toFloat())),
-      RcHeightModifier(RcDimensionType.EXACT, literal(SIDE.toFloat())),
+      RcRootLayout(componentId = ROOT_ID),
+      RcLayoutContent(componentId = CONTENT_ID),
+      RcCanvasLayout(componentId = CANVAS_ID, animationId = RC_NO_ANIMATION_ID),
+      RcWidthModifier(type = RcDimensionType.EXACT, value = literal(SIDE.toFloat())),
+      RcHeightModifier(type = RcDimensionType.EXACT, value = literal(SIDE.toFloat())),
       RcNoArg(RcOpcodes.CANVAS_OPERATIONS),
       *operations,
-      END,
-      END,
-      END,
-      END,
+      // Closes the canvas operations, the canvas, the content and the root.
+      RC_CONTAINER_END,
+      RC_CONTAINER_END,
+      RC_CONTAINER_END,
+      RC_CONTAINER_END,
     )
 
   /** `RcPlayerLoopTest`'s text loop: three passes drawing [LOOP_TEXT], declared in the body. */
   private fun textLoop() =
     arrayOf(
       loop(from = 0f, step = 1f, until = LOOP_UNTIL),
-      RcTextData(TEXT_ID, LOOP_TEXT),
+      RcTextData(id = TEXT_ID, text = LOOP_TEXT),
       drawText(),
-      END,
+      RC_CONTAINER_END,
     )
 
   private fun drawText() =
-    RcDrawTextAnchored(TEXT_ID, literal(TEXT_X), literal(TEXT_Y), literal(0f), literal(0f), 0)
+    RcDrawTextAnchored(
+      textId = TEXT_ID,
+      x = literal(TEXT_X),
+      y = literal(TEXT_Y),
+      panX = literal(0f),
+      panY = literal(0f),
+      flags = 0,
+    )
 
-  private fun redPaint() = RcPaintData(listOf(RcPaintBundleTags.COLOR, RED))
+  private fun redPaint() = RcPaintData(listOf(RcPaintBundleTags.COLOR, RC_RED_ARGB))
 
   private fun redTextPaint() =
     RcPaintData(
-      listOf(RcPaintBundleTags.COLOR, RED, RcPaintBundleTags.TEXT_SIZE, TEXT_SIZE.toRawBits()),
+      listOf(
+        RcPaintBundleTags.COLOR,
+        RC_RED_ARGB,
+        RcPaintBundleTags.TEXT_SIZE,
+        TEXT_SIZE.toRawBits(),
+      ),
     )
 
   private fun redPixelBitmap(imageId: Int) =
     RcBitmapData(
-      imageId,
+      imageId = imageId,
       width = 1,
       height = 1,
       type = RcBitmapData.TYPE_RAW8888,
       encoding = RcBitmapData.ENCODING_INLINE,
-      data = byteArrayOf(0xff.toByte(), 0, 0, 0xff.toByte()),
+      data = RED_RGBA_PIXEL,
     )
 
   /** A glyph drawing [GLYPH] as [bitmapId], [GLYPH_SIDE] pixels square, with no margins. */
   private fun glyphOf(bitmapId: Int) =
-    RcBitmapFontGlyph(GLYPH, bitmapId, 0, 0, 0, 0, GLYPH_SIDE, GLYPH_SIDE)
+    RcBitmapFontGlyph(
+      chars = GLYPH,
+      bitmapId = bitmapId,
+      marginLeft = 0,
+      marginTop = 0,
+      marginRight = 0,
+      marginBottom = 0,
+      bitmapWidth = GLYPH_SIDE,
+      bitmapHeight = GLYPH_SIDE,
+    )
 
-  private fun rect(left: Float, top: Float, right: Float, bottom: Float) =
-    RcDraw4(RcOpcodes.DRAW_RECT, literal(left), literal(top), literal(right), literal(bottom))
+  /** The square a loop body draws, at the top-left corner. */
+  private fun loopSquare() = square(left = 0f, top = 0f)
 
-  private fun scene(content: @androidx.compose.runtime.Composable () -> Unit) =
+  /** A square right of [loopSquare], drawn after the loop: it shows the document rendered. */
+  private fun squareAfterTheLoop() = square(left = AFTER_LOOP_SQUARE_LEFT, top = 0f)
+
+  /** A [SQUARE_SIDE] square whose top-left corner is ([left], [top]). */
+  private fun square(left: Float, top: Float) =
+    RcDraw4(
+      opcode = RcOpcodes.DRAW_RECT,
+      first = literal(left),
+      second = literal(top),
+      third = literal(left + SQUARE_SIDE),
+      fourth = literal(top + SQUARE_SIDE),
+    )
+
+  private fun scene(content: @Composable () -> Unit) =
     ImageComposeScene(width = SIDE, height = SIDE, density = Density(1f), content = content)
 
   private fun render(document: RcDocument): Bitmap =
-    renderFrames(document, 1) {
+    renderFrames(document, frames = 1) {
       RcComposePlayer(document)
     }
 
@@ -277,7 +331,7 @@ class RcLoopRenderTest {
   private fun renderFrames(
     document: RcDocument,
     frames: Int,
-    content: @androidx.compose.runtime.Composable () -> Unit,
+    content: @Composable () -> Unit,
   ): Bitmap {
     val scene = scene(content)
     try {
@@ -295,9 +349,9 @@ class RcLoopRenderTest {
     (0 until bitmap.height).sumOf { y ->
       (0 until bitmap.width).count { x ->
         val color = bitmap.getColor(x, y)
-        (color shr RED_SHIFT and CHANNEL) > MIN_RED &&
-          (color shr GREEN_SHIFT and CHANNEL) < MAX_OTHER &&
-          (color and CHANNEL) < MAX_OTHER
+        Color.getR(color) > MIN_RED &&
+          Color.getG(color) < MAX_OTHER &&
+          Color.getB(color) < MAX_OTHER
       }
     }
 
@@ -313,10 +367,6 @@ class RcLoopRenderTest {
     const val MIN_TEXT_INK = 20
     const val MIN_RED = 200
     const val MAX_OTHER = 60
-    const val CHANNEL = 0xff
-    const val RED_SHIFT = 16
-    const val GREEN_SHIFT = 8
-    const val RED = 0xffff0000.toInt()
 
     /** `RcPlayerLoopTest`'s loop lengths. */
     const val LOOP_UNTIL = 3f
@@ -332,9 +382,16 @@ class RcLoopRenderTest {
     /** `1e9f - 1f == 1e9f`: the countdown that never moves (`countdownLoop_stuckIndex_...`). */
     const val STUCK_COUNTDOWN_FROM = 1e9f
 
-    /** The square the sound and static loops draw, and a pixel inside it. */
+    /** The square the loops draw (`RcPlayerLoopTest`'s 10 px), a pixel inside it, and its area. */
     const val SQUARE_SIDE = 10f
     const val INSIDE_SQUARE = 5
+    const val SQUARE_PIXELS = (SQUARE_SIDE * SQUARE_SIDE).toInt()
+
+    /** Where the square after a loop starts: clear of the loop's own square. */
+    const val AFTER_LOOP_SQUARE_LEFT = 2 * SQUARE_SIDE
+
+    /** A loop index id of 0 writes no index (LoopOperation.java:124 at 66ea9cc4). */
+    const val NO_INDEX_VARIABLE = 0
 
     const val GLYPH = "a"
     const val GLYPH_SIDE: Short = 10
@@ -349,7 +406,8 @@ class RcLoopRenderTest {
     val DUMMY_FONT_BYTES = byteArrayOf(1, 2, 3, 4)
     val DUMMY_SOUND_BYTES = byteArrayOf(1, 2, 3, 4)
 
-    const val NO_ANIMATION = -1
+    /** One opaque red pixel, as `BitmapData`'s inline RGBA bytes. */
+    val RED_RGBA_PIXEL = byteArrayOf(0xff.toByte(), 0, 0, 0xff.toByte())
     const val ROOT_ID = 1
     const val CONTENT_ID = 2
     const val CANVAS_ID = 3
@@ -362,11 +420,14 @@ class RcLoopRenderTest {
     const val STEP_ID = 51
     const val UNTIL_ID = 52
 
-    val END = RcNoArg(RcOpcodes.CONTAINER_END)
-
     fun literal(value: Float) = RcFloatWord.literal(value)
 
     fun loop(from: Float, step: Float, until: Float) =
-      RcLoopOperation(0, literal(from), literal(step), literal(until))
+      RcLoopOperation(
+        indexVariableId = NO_INDEX_VARIABLE,
+        from = literal(from),
+        step = literal(step),
+        until = literal(until),
+      )
   }
 }

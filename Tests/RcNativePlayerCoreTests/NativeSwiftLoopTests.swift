@@ -5,6 +5,14 @@ import Testing
 
 /// AndroidX's loop and op-count tests on the Swift core; each test names its source.
 /// Kotlin twins: `RcPlayerStateLoopTest` and `RcLoopRenderTest`.
+///
+/// Not ported, because this core refuses a text, font, sound or float constant in a loop body
+/// ("LOOM macro body operation is not yet structurally migrated") and spends the budget at decode,
+/// not per frame: `RcPlayerLoopTest`'s five `setup_*` tests and `RcPlayerOpCountTest`'s
+/// `applyOperationsWithoutBitmaps_…` and `initializePlayerRemoteContext_…`. Nor are
+/// `loop_withBoundsRunningAwayFromUntil`'s (0, -1, 5) and (0, 0, 5): they never end under
+/// `i < until`; AndroidX throws past the budget and this core stops there, as
+/// `NativeSwiftHostValueEdgeTests.aLoopStopsAtTheDocumentsOperationBudget` checks.
 @Suite(.timeLimit(.minutes(1))) struct NativeSwiftLoopTests {
   private typealias Documents = HostValueEdgeDocuments
   private typealias Kind = NativeSwiftDrawKind
@@ -37,22 +45,11 @@ import Testing
   /// Ported from https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-player-view/src/androidTest/java/androidx/compose/remote/player/view/LoopOperationTest.java (testLoopIndex), its radius only:
   /// this core refuses the centre's float expressions in a loop body.
   @Test func aLoopsIndexReachesTheCircleItsBodyDraws() throws {
-    let indexID = Documents.Loop.indexID
-    let writer = Self.document()
-    writer.u8(NativeSwiftWireOpcode.dataFloat).int(indexID).float(0)
-    // `LoopOperationTest.testLoopIndex`'s bounds: from 10 by 10 until 100.
-    let from: Float = 10
-    let step: Float = 10
-    let until: Float = 100
-    writer.loop(indexID: indexID, from: from, step: step, until: until) { body in
-      let index = Writer.nanReference(indexID)
-      body.u8(NativeSwiftWireOpcode.drawCircle).float(0).float(0).int(index)
-    }
+    let document = Self.indexedCircleLoop()
 
-    let radii = try Self.draws(writer.data).map { $0.values[2] }
+    let radii = try Self.draws(document).map { $0.values[Self.circleRadiusValue] }
 
-    // `LoopOperationTest.testLoopIndex` expects a circle of radius 10, 20, ... 90.
-    #expect(radii == Array(stride(from: from, to: until, by: step)))
+    #expect(radii == Self.androidXIndexedCircleRadii)
   }
 
   /// Ported from https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-player-compose/src/test/java/androidx/compose/remote/player/compose/embedded/RcPlayerOpCountTest.kt (multiFrameCanvasExecution_resetsOpCountPerFrame_andDoesNotAccumulateBeyondMaxOpCount).
@@ -62,7 +59,7 @@ import Testing
     let frameSeconds = 1 / framesPerSecond
     // A pass and its square: 2/5 of the budget, so ten frames would spend four budgets.
     let passes = HostValueSpec.loopOperationBudget / 5
-    let document = Documents.Loop.squares(from: 0, until: Float(passes), step: 1)
+    let document = Documents.Loop.squares(from: 0, step: 1, until: Float(passes))
 
     // Three sessions: one budget for all of them would run out in the third.
     for _ in 0..<3 {
@@ -82,7 +79,7 @@ import Testing
     let squaresPerPass = 2
     let budget = HostValueSpec.loopOperationBudget
     let document = Documents.Loop.squares(
-      from: 0, until: Float(budget), step: 1, squaresPerPass: squaresPerPass)
+      from: 0, step: 1, until: Float(budget), squaresPerPass: squaresPerPass)
     let session = try NativeSwiftDocumentSession.open(data: document)
 
     let firstFrame = try session.snapshot(timeSeconds: 0).root.commands.count
@@ -96,7 +93,7 @@ import Testing
   /// Ported from https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-player-compose/src/test/java/androidx/compose/remote/player/compose/embedded/RcPlayerLoopTest.kt (staticLoopDocument_noPerFrameStateWrites),
   /// its square only: this core refuses the text its body also draws.
   @Test func aStaticLoopDocumentAsksForNoFrames() throws {
-    let document = Documents.Loop.squares(from: 0, until: 20, step: 1)
+    let document = Documents.Loop.squares(from: 0, step: 1, until: 20)
 
     let snapshot = try NativeSwiftDocumentSession.open(data: document).snapshot()
 
@@ -104,8 +101,9 @@ import Testing
     #expect(!snapshot.root.commands.isEmpty)
   }
 
-  /// Replaces https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-player-compose/src/test/java/androidx/compose/remote/player/compose/embedded/RcPlayerLoopTest.kt (countdownLoop_*): LoopOperation.paint's
-  /// `i < until` (LoopOperation.java:125) runs no pass for any of them.
+  /// Replaces https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-player-compose/src/test/java/androidx/compose/remote/player/compose/embedded/RcPlayerLoopTest.kt (countdownLoop_*):
+  /// these follow remote-core and the View player, whose `LoopOperation.paint` runs no pass under
+  /// `i < until` (https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-core/src/main/java/androidx/compose/remote/core/operations/layout/LoopOperation.java#L125), not the embedded player.
   @Test func aLoopSteppingDownFromAboveItsEndDrawsNothing() throws {
     // `1e9 - 1 == 1e9` in float: the countdown whose index never moves.
     let stuckStart: Float = 1e9
@@ -117,12 +115,12 @@ import Testing
     ]
 
     for (from, step, until) in countdowns {
-      let topLevel = Documents.Loop.squares(from: from, until: until, step: step)
+      let topLevel = Documents.Loop.squares(from: from, step: step, until: until)
       let canvas = Self.canvasSquareLoop(from: from, step: step, until: until)
 
       // Only the square after the loop.
       #expect(try Self.draws(topLevel).count == 1, "document level, \(from) by \(step)")
-      #expect(try Self.canvasDraws(canvas).isEmpty, "canvas stream, \(from) by \(step)")
+      #expect(try Self.canvasDraws(canvas).count == 1, "canvas stream, \(from) by \(step)")
     }
   }
 
@@ -138,11 +136,9 @@ import Testing
     writer.u8(NativeSwiftWireOpcode.dataFloat).int(fromID).float(aboveEnd)
     writer.u8(NativeSwiftWireOpcode.dataFloat).int(stepID).float(1)
     writer.u8(NativeSwiftWireOpcode.dataFloat).int(untilID).float(0)
-    writer.u8(NativeSwiftWireOpcode.loopStart).int(0)
-      .int(Writer.nanReference(fromID)).int(Writer.nanReference(stepID))
-      .int(Writer.nanReference(untilID))
-    Documents.drawUnitSquare(writer)
-    writer.u8(NativeSwiftWireOpcode.containerEnd)
+    writer.loop(
+      fromWord: Writer.nanReference(fromID), stepWord: Writer.nanReference(stepID),
+      untilWord: Writer.nanReference(untilID), body: Documents.drawUnitSquare)
     Documents.drawUnitSquare(writer)
 
     let draws = try Self.draws(writer.data)
@@ -157,6 +153,12 @@ import Testing
   private static let circleAndLine: [Draw] = [
     Draw(kind: Kind.circle, values: circle), Draw(kind: Kind.line, values: line),
   ]
+
+  /// The radii `LoopOperationTest.testLoopIndex` expects its circles to have.
+  private static let androidXIndexedCircleRadii: [Float] = [10, 20, 30, 40, 50, 60, 70, 80, 90]
+
+  /// Where a `DrawCircle`'s radius sits in its values: after the centre's x and y.
+  private static let circleRadiusValue = 2
 
   /// A draw's kind and values, all a `LoopOperationTest` expectation names.
   private struct Draw: Equatable {
@@ -182,7 +184,20 @@ import Testing
     return try draws(writer.data).map { Draw(kind: $0.kind, values: $0.values) }
   }
 
-  /// A root canvas whose draw stream is a loop drawing a unit square a pass.
+  /// `LoopOperationTest.testLoopIndex`'s loop, from 10 by 10 until 100, drawing a circle whose
+  /// radius is the index.
+  private static func indexedCircleLoop() -> Data {
+    let (from, step, until): (Float, Float, Float) = (10, 10, 100)
+    let indexID = Documents.Loop.indexID
+    let writer = document()
+    writer.u8(NativeSwiftWireOpcode.dataFloat).int(indexID).float(0)
+    writer.loop(indexID: indexID, from: from, step: step, until: until) { body in
+      body.u8(NativeSwiftWireOpcode.drawCircle).float(0).float(0).int(Writer.nanReference(indexID))
+    }
+    return writer.data
+  }
+
+  /// A root canvas whose draw stream is a loop drawing a unit square a pass, then one square.
   private static func canvasSquareLoop(from: Float, step: Float, until: Float) -> Data {
     let writer = document()
     writer.u8(NativeSwiftWireOpcode.layoutRoot).int(1)
@@ -191,6 +206,7 @@ import Testing
     writer.u8(NativeSwiftWireOpcode.layoutCanvas).int(Documents.componentID).int(noAnimation)
     writer.u8(NativeSwiftWireOpcode.canvasOperations)
     writer.loop(from: from, step: step, until: until, body: Documents.drawUnitSquare)
+    Documents.drawUnitSquare(writer)
     // Closes the canvas operations, the canvas, the content and the root.
     for _ in 0..<4 { writer.u8(NativeSwiftWireOpcode.containerEnd) }
     return writer.data

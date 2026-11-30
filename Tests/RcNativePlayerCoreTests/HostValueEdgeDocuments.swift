@@ -265,7 +265,7 @@ enum HostValueEdgeDocuments {
 
     /// A loop of `squaresPerPass` unit squares a pass, then one square after it.
     static func squares(
-      from: Float, until: Float, step: Float, squaresPerPass: Int = 1
+      from: Float, step: Float, until: Float, squaresPerPass: Int = 1
     ) -> Data {
       let writer = Writer()
       writer.header(width: documentSide, height: documentSide)
@@ -314,11 +314,20 @@ extension Writer {
       .int(NativeSwiftSpringBoundaryMode.none.rawValue)
   }
 
-  /// A `LoopStart` whose body is `body`, closed. An `indexID` of 0 sets no index.
+  /// A `LoopStart` of literal bounds whose body is `body`, closed. An `indexID` of 0 sets no index.
   func loop(
     indexID: Int = 0, from: Float, step: Float, until: Float, body: (Writer) -> Void
   ) {
-    u8(NativeSwiftWireOpcode.loopStart).int(indexID).float(from).float(step).float(until)
+    loop(
+      indexID: indexID, fromWord: Writer.literal(from), stepWord: Writer.literal(step),
+      untilWord: Writer.literal(until), body: body)
+  }
+
+  /// A `LoopStart` whose bounds are float words (a literal or a variable reference), closed.
+  func loop(
+    indexID: Int = 0, fromWord: Int, stepWord: Int, untilWord: Int, body: (Writer) -> Void
+  ) {
+    u8(NativeSwiftWireOpcode.loopStart).int(indexID).int(fromWord).int(stepWord).int(untilWord)
     body(self)
     u8(NativeSwiftWireOpcode.containerEnd)
   }

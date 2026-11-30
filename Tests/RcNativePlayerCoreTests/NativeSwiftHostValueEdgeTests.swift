@@ -427,7 +427,7 @@ import Testing
     ]
 
     for (from, until, step, passes) in cases {
-      let document = Documents.Loop.squares(from: from, until: until, step: step)
+      let document = Documents.Loop.squares(from: from, step: step, until: until)
 
       let draws = try NativeSwiftDocumentSession.open(data: document).snapshot().root.commands
 
