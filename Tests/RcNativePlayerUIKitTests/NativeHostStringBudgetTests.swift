@@ -187,6 +187,30 @@ import Testing
     #expect(throws: RemoteComposeNativeLimitError.self) { try Self.evaluateFrame(of: session) }
   }
 
+  /// A chart's 20-byte label, drawn more times than the frame's work holds at one command plus
+  /// the label's bytes per draw: AndroidX and the Kotlin player draw it every time.
+  static let chartLabel = String(repeating: "l", count: 20)
+  static let drawsPastAPerDrawCharge =
+    Limits.default.maximumFrameWork / (1 + chartLabel.utf8.count) + 1
+
+  @Test func aCanvasDrawingADocumentLabelThousandsOfTimesRenders() throws {
+    let document = Documents.documentLabelCanvasDraws(
+      Self.chartLabel, count: Self.drawsPastAPerDrawCharge)
+    let session = try NativeSwiftDocumentSession.open(data: document)
+
+    #expect(throws: Never.self) { try Self.evaluateFrame(of: session) }
+  }
+
+  @Test func aDocumentStringACanvasDrawsCountsItsBytesOncePerFrame() throws {
+    let draws = 3
+    var budget = NativeFrameBudget()
+
+    for _ in 0..<draws { try budget.recordCanvasText(Self.chartLabel, limits: .default) }
+
+    #expect(budget.textBytes == Self.chartLabel.utf8.count)
+    #expect(budget.work == Self.chartLabel.utf8.count)
+  }
+
   /// The corpus's headphone card shows its title and detail in several places; a megabyte in
   /// either or both renders, as on Kotlin.
   @Test(arguments: [["USER:title"], ["USER:detail"], ["USER:title", "USER:detail"]])

@@ -243,10 +243,21 @@ enum NativeHostValueDocuments {
   /// A ``documentSide`` square whose canvas draws the host string ``hostStringName`` `count`
   /// times, on one baseline 10 pixels down.
   static func hostStringCanvasDraws(count: Int) -> Data {
+    canvasTextDraws(of: "short", hostName: hostStringName, count: count)
+  }
+
+  /// A ``documentSide`` square whose canvas draws the document's own `label` `count` times.
+  static func documentLabelCanvasDraws(_ label: String, count: Int) -> Data {
+    canvasTextDraws(of: label, hostName: nil, count: count)
+  }
+
+  /// A canvas drawing text ``hostStringTextID``, which holds `text` and is named `hostName` when
+  /// given, `count` times on one baseline 10 pixels down.
+  private static func canvasTextDraws(of text: String, hostName: String?, count: Int) -> Data {
     let baseline: Float = 10
     let wire = NativeTestWire()
     wire.header(width: documentSide, height: documentSide)
-    wire.textData(id: hostStringTextID, "short", hostName: hostStringName)
+    wire.textData(id: hostStringTextID, text, hostName: hostName)
     wire.beginRoot()
     wire.beginCanvas(id: canvasID)
     for _ in 0..<count {
