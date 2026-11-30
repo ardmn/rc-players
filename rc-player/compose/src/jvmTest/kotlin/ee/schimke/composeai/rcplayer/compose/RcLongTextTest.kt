@@ -362,6 +362,46 @@ class RcLongTextTest {
     }
   }
 
+  /**
+   * A cut text whose box becomes unbounded, and so shows every line in runs, draws as one composed
+   * that way from the start: nothing of the prefix it showed before stays.
+   */
+  @Test
+  fun aCutTextThatComesToShowEveryLineDrawsAsOneComposedThatWay() {
+    val text = "word ".repeat(STACKED_RUN_TEXT_CHARS / "word ".length)
+    var unbounded by mutableStateOf(false)
+    @Composable
+    fun shown(showsEveryLine: Boolean) =
+      Box(
+        if (showsEveryLine) Modifier.wrapContentHeight(align = Alignment.Top, unbounded = true)
+        else Modifier.height(SMALL_BOX.dp),
+      ) {
+        RcBasicText(
+          text = text,
+          modifier = Modifier,
+          onTextLayout = {},
+          style = STYLE,
+          overflow = TextOverflow.Clip,
+          maxLines = Int.MAX_VALUE,
+          textMeasurer = rememberTextMeasurer(),
+          longTextLength = 0,
+          chunkLength = TEST_CHUNK_LENGTH,
+        )
+      }
+
+    val reference = render(width = PREFIX_BOX_WIDTH, height = TALL_BOX) { shown(true) }
+    val switched =
+      renderAfterChange(
+        width = PREFIX_BOX_WIDTH,
+        height = TALL_BOX,
+        change = { unbounded = true },
+      ) {
+        shown(unbounded)
+      }
+
+    assertContentEquals(reference, switched)
+  }
+
   /** A text's height and first and last baselines, px, below an unbounded height. */
   private data class TextBox(val height: Int, val firstBaseline: Int, val lastBaseline: Int)
 
