@@ -367,11 +367,7 @@ public data class RcNativeSessionUpdate(
 public class RcNativeSnapshotSession
 internal constructor(
   bytes: ByteArray,
-  /**
-   * The wall clock the document's clock variables read (`CONTINUOUS_SEC`, `TIME_IN_SEC`, the
-   * calendar), sampled at every frame as AndroidX samples it. A native host plays on the system
-   * clock; a test pins it, since frame time alone does not move a wall-clock-driven document.
-   */
+  /** The wall clock `CONTINUOUS_SEC` and the calendar read; a test pins it. */
   timeSource: RcTimeSource,
 ) {
   @Throws(IllegalArgumentException::class)

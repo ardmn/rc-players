@@ -24,11 +24,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcOpcodes
 import ee.schimke.composeai.rcplayer.protocol.RcRootContentBehavior
 import ee.schimke.composeai.rcplayer.protocol.RcWireException
 import ee.schimke.composeai.rcplayer.runtime.RcNamedValue
-import ee.schimke.composeai.rcplayer.runtime.RcTimeSnapshot
-import ee.schimke.composeai.rcplayer.runtime.RcTimeSource
 import ee.schimke.composeai.rcplayer.threed.engine.RcPrimitive3D
-import java.time.Instant
-import java.time.ZoneOffset
 import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -543,11 +539,9 @@ class Rc3DRenderTest {
     ): List<IntArray> {
       val extensions = RcPlayerExtensions(Rc3DExtension(options))
       val values = mutableStateMapOf<String, RcNamedValue>().apply { putAll(namedValues) }
-      // The documents move on `CONTINUOUS_SEC`, which the player reads from the wall clock when a
-      // frame is granted, not from the frame time `render` passes. On the system clock two frames
-      // rendered within the same millisecond show the same scene, so the wall clock here follows
-      // the frame time: every frame sees the instant it was rendered for, on any machine.
-      val clock = SceneClock()
+      // The documents move on `CONTINUOUS_SEC`, the wall clock; on the system clock two frames in
+      // the same millisecond are identical, so the clock here follows the frame time.
+      val clock = FrameClock()
       val scene =
         ImageComposeScene(width = size, height = size, density = Density(1f)) {
           CompositionLocalProvider(
@@ -564,7 +558,7 @@ class Rc3DRenderTest {
       try {
         return nanos.map { time ->
           // Prime with the frame before, as the player's frame loop re-arms after each frame.
-          if (time > 0) scene.render(clock.at(time - 16_000_000L))
+          if (time > 0) scene.render(clock.at(time - ONE_FRAME_NANOS))
           val bitmap = Bitmap().apply { allocN32Pixels(size, size) }
           check(scene.render(clock.at(time)).readPixels(bitmap))
           IntArray(size * size) { bitmap.getColor(it % size, it / size) }
@@ -574,36 +568,8 @@ class Rc3DRenderTest {
       }
     }
 
-    /** 2026-08-19T16:30:45Z, a whole second, so the frames of one test share a second. */
-    private const val EPOCH_MILLIS = 1_787_157_045_000L
-
-    /** A wall clock, read in UTC, that stands at the frame time the scene last rendered. */
-    private class SceneClock : RcTimeSource {
-      private var nowMillis = EPOCH_MILLIS
-
-      /** Moves the clock to the frame at [frameNanos] and returns it, for `render`. */
-      fun at(frameNanos: Long): Long {
-        nowMillis = EPOCH_MILLIS + frameNanos / 1_000_000L
-        return frameNanos
-      }
-
-      override fun currentTimeMillis(): Long = nowMillis
-
-      override fun snapshot(epochMillis: Long): RcTimeSnapshot {
-        val utc = Instant.ofEpochMilli(epochMillis).atZone(ZoneOffset.UTC)
-        return RcTimeSnapshot(
-          epochMillis = epochMillis,
-          year = utc.year,
-          month = utc.monthValue,
-          dayOfMonth = utc.dayOfMonth,
-          dayOfYear = utc.dayOfYear,
-          hour = utc.hour,
-          minute = utc.minute,
-          second = utc.second,
-          isoDayOfWeek = utc.dayOfWeek.value,
-        )
-      }
-    }
+    /** A 60 Hz frame. */
+    private const val ONE_FRAME_NANOS = 16_000_000L
   }
 }
 
