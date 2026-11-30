@@ -4,8 +4,8 @@ import ee.schimke.composeai.rcplayer.protocol.RcLoopOperation
 
 /**
  * The loop operations a frame may run in all: AndroidX `Limits.MAX_OP_COUNT` (Limits.java:24),
- * where AndroidX throws and this player stops the loop. Swift twin:
- * `NativeSwiftDocumentDecoder.maxOpCount`.
+ * which AndroidX spends on every operation and throws past; here only loops spend it, and stop.
+ * Swift twin: `NativeSwiftDocumentDecoder.maxOpCount`.
  */
 private const val MAX_OP_COUNT = 20_000
 
