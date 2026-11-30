@@ -15,7 +15,7 @@
       let handed = try #require(player.handedLayouts.first?.values.first)
       let kotlinReadout = try ScrollMetricsDocument.paged.kotlinReadout
       #expect(points(handed.maximumOffset) == kotlinReadout.maximumOffset)
-      #expect(points(handed.content) == kotlinReadout.contentLength)
+      #expect(points(handed.contentDimension) == kotlinReadout.contentLength)
     }
 
     /// Wrap-content sizing lays the root out at its content height instead of scaling the declared
@@ -26,7 +26,7 @@
       let handed = try #require(player.handedLayouts.last?.values.first)
       let kotlinReadout = try ScrollMetricsDocument.paged.kotlinReadout
       #expect(points(handed.maximumOffset) == kotlinReadout.maximumOffset)
-      #expect(points(handed.content) == kotlinReadout.contentLength)
+      #expect(points(handed.contentDimension) == kotlinReadout.contentLength)
     }
 
     /// A scroll layout still queued when the scene goes to the background does not make the player

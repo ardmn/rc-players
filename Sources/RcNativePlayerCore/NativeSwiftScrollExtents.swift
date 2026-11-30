@@ -1,41 +1,45 @@
 import Foundation
 
-/// What a host's layout measured of a scroll along its axis, in document units.
+/// A scroll's dimensions along its axis, in document units, as AndroidX `ScrollModifierOperation`'s
+/// `setVerticalScrollDimension`/`setHorizontalScrollDimension` store them (<https://android.googlesource.com/platform/frameworks/support/+/66ea9cc404a424fed77dbc050d7e6d3143ec8a6f/compose/remote/remote-core/src/main/java/androidx/compose/remote/core/operations/layout/modifiers/ScrollModifierOperation.java#434>).
 public struct NativeSwiftScrollMeasurement: Sendable, Equatable {
-  /// The scroll's length within its padding.
-  public let viewport: Float
-  /// The length of what it scrolls.
-  public let content: Float
-  /// Where the last child starts when a touch expression drags the scroll, else nil (no cap).
-  public let travelLimit: Float?
+  /// The scroll's length within its padding (AndroidX `mHostDimension`).
+  public let hostDimension: Float
+  /// The length of what it scrolls (AndroidX `mContentDimension`).
+  public let contentDimension: Float
+  /// The cap AndroidX takes from `getMaxScrollPosition` (where the last child starts) when a touch
+  /// expression drags the scroll; nil where nothing caps (no touch expression, a GONE last child).
+  public let maxScrollPosition: Float?
 
-  public init(viewport: Float, content: Float, travelLimit: Float?) {
-    self.viewport = viewport
-    self.content = content
-    self.travelLimit = travelLimit
+  public init(hostDimension: Float, contentDimension: Float, maxScrollPosition: Float?) {
+    self.hostDimension = hostDimension
+    self.contentDimension = contentDimension
+    self.maxScrollPosition = maxScrollPosition
   }
 
-  /// Whether the viewport and content are finite and not negative, and any travel limit finite;
-  /// the session ignores any other measurement.
+  /// Whether the host and content dimensions are finite and not negative, and any
+  /// ``maxScrollPosition`` finite; the session ignores any other measurement.
   public var isValid: Bool {
-    [viewport, content].allSatisfy { $0.isFinite && $0 >= 0 } && travelLimit?.isFinite != false
+    [hostDimension, contentDimension].allSatisfy { $0.isFinite && $0 >= 0 }
+      && maxScrollPosition?.isFinite != false
   }
 
-  /// How far the scroll may travel: the overflow, capped at a positive ``travelLimit`` (AndroidX
-  /// caps only when its maximum scroll position is above zero).
+  /// How far the scroll may travel: the `max` AndroidX `layout` loads. That is the overflow
+  /// (`mMaxScrollY`/`mMaxScrollX`), capped at a positive ``maxScrollPosition``; AndroidX caps only
+  /// when the maximum scroll position is above zero.
   public var maximumOffset: Float {
-    let overflow = max(0, content - viewport)
-    guard let travelLimit, travelLimit > 0 else { return overflow }
-    return min(travelLimit, overflow)
+    let overflow = max(0, contentDimension - hostDimension)
+    guard let maxScrollPosition, maxScrollPosition > 0 else { return overflow }
+    return min(maxScrollPosition, overflow)
   }
 }
 
-/// The scrolls whose layout fills variables (AndroidX's `max` and `notchMax`), and what a layout
-/// loads into them.
+/// The loads of AndroidX `ScrollModifierOperation.layout` (<https://android.googlesource.com/platform/frameworks/support/+/66ea9cc404a424fed77dbc050d7e6d3143ec8a6f/compose/remote/remote-core/src/main/java/androidx/compose/remote/core/operations/layout/modifiers/ScrollModifierOperation.java#268>), batched per document:
+/// which scrolls fill their `max` and `notchMax` variables, and with what.
 enum NativeSwiftScrollExtents {
   /// The variables `scroll`'s layout fills: its maximum offset and its content length.
   static func variableIDs(of scroll: ParsedNode) -> Set<Int> {
-    Set([scroll.scrollMaximumID, scroll.scrollContentLengthID].compactMap { $0 })
+    Set([scroll.scrollMaxID, scroll.scrollNotchMaxID].compactMap { $0 })
   }
 
   /// Every scroll in `root`'s subtree that fills a variable, in document order. Once per decode,
@@ -71,8 +75,8 @@ enum NativeSwiftScrollExtents {
     }
     for scroll in scrolls {
       guard let measured = measurement(scroll.componentID), measured.isValid else { continue }
-      load(scroll.scrollMaximumID, measured.maximumOffset)
-      load(scroll.scrollContentLengthID, measured.content)
+      load(scroll.scrollMaxID, measured.maximumOffset)
+      load(scroll.scrollNotchMaxID, measured.contentDimension)
     }
     return changedValues
   }

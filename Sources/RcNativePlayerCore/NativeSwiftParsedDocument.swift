@@ -627,8 +627,7 @@ extension ParsedNode {
     if let stateIndexID, variableIDs.contains(stateIndexID) { return true }
     if let scrollPositionWord, matches(scrollPositionWord) { return true }
     if countingScrollExtents, let scrollMaximumWord, matches(scrollMaximumWord) { return true }
-    if countingScrollExtents, let scrollContentLengthID, variableIDs.contains(scrollContentLengthID)
-    {
+    if countingScrollExtents, let scrollNotchMaxID, variableIDs.contains(scrollNotchMaxID) {
       return true
     }
     if matches(marqueeRepeatDelayWord) || matches(marqueeInitialDelayWord)

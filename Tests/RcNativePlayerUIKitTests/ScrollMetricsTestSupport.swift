@@ -165,12 +165,12 @@ func firstScroll(in node: NativeSwiftNodeSnapshot) -> NativeSwiftNodeSnapshot? {
         firstScroll(
           in: try NativeSwiftDocumentSession.open(data: document.encodedBytes).snapshot().root))
       let positionID = try #require(scroll.scrollPositionID)
-      let maximumID = try #require(scroll.scrollMaximumID)
-      let contentLengthID = try #require(scroll.scrollContentLengthID)
+      let maxID = try #require(scroll.scrollMaxID)
+      let notchMaxID = try #require(scroll.scrollNotchMaxID)
       let frame = try NativeAppKitWindowController.renderFrame(
         data: document.encodedBytes, timeSeconds: timeSeconds, viewport: viewport,
         values: NativeMacValueRequest(
-          floats: [positionID, maximumID, contentLengthID].map(String.init)),
+          floats: [positionID, maxID, notchMaxID].map(String.init)),
         steps: try JSONDecoder().decode(
           [NativeMacInputStep].self, from: JSONSerialization.data(withJSONObject: steps)))
       let floats = try #require(frame.values?["floats"] as? [String: Any])
@@ -179,8 +179,8 @@ func firstScroll(in node: NativeSwiftNodeSnapshot) -> NativeSwiftNodeSnapshot? {
         points(try #require((floats[String(id)] as? NSNumber)?.floatValue))
       }
       return ScrollReadout(
-        offset: try pointsAt(positionID), maximumOffset: try pointsAt(maximumID),
-        contentLength: try pointsAt(contentLengthID))
+        offset: try pointsAt(positionID), maximumOffset: try pointsAt(maxID),
+        contentLength: try pointsAt(notchMaxID))
     }
 
     /// A replay step that lifts a finger at `point` in a window of `viewport`.

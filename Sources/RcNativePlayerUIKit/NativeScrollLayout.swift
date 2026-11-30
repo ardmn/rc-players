@@ -8,9 +8,9 @@ import Foundation
 /// A scroll's layout: what the engine measures of it, and how a document view hands that to the
 /// live session, which refines frames on a copy and so never sees the view's layout.
 extension NativeLayoutEngine {
-  /// A scroll's measurement as AndroidX's measure policy reports it: the viewport within the
-  /// padding, and the children's span before any offset modifier moves them. AndroidX leaves a
-  /// GONE last child past the overflow, so it caps nothing.
+  /// The dimensions `BaseModernMeasurePolicy` hands the scroll (<https://android.googlesource.com/platform/frameworks/support/+/66ea9cc404a424fed77dbc050d7e6d3143ec8a6f/compose/remote/remote-core/src/main/java/androidx/compose/remote/core/operations/layout/managers/policies/BaseModernMeasurePolicy.java#247>)
+  /// and the `getMaxScrollPosition` cap (<https://android.googlesource.com/platform/frameworks/support/+/66ea9cc404a424fed77dbc050d7e6d3143ec8a6f/compose/remote/remote-core/src/main/java/androidx/compose/remote/core/operations/layout/modifiers/ScrollModifierOperation.java#251>);
+  /// a GONE last child sits past the overflow, uncapped.
   func scrollMeasurement<Item: NativeLayoutItem>(
     of placements: [NativeLayoutArrangement<Item>.Placement], in bounds: CGRect,
     direction: NativeSwiftScrollDirection, container: NativeLayoutNode, lastChildIsGone: Bool
@@ -27,11 +27,11 @@ extension NativeLayoutEngine {
       startsAtRight ? childEnd - last.maxX : (horizontal ? last.minX : last.minY) - contentStart
     }
     let capsTravel = container.scrollHasTouchExpression && !lastChildIsGone
-    let travelLimit = capsTravel ? lastChildOffset.map { Float($0) } : nil
+    let maxScrollPosition = capsTravel ? lastChildOffset.map { Float($0) } : nil
     return NativeSwiftScrollMeasurement(
-      viewport: Float(horizontal ? content.width : content.height),
-      content: Float(max(childEnd - contentStart, 0)),
-      travelLimit: travelLimit)
+      hostDimension: Float(horizontal ? content.width : content.height),
+      contentDimension: Float(max(childEnd - contentStart, 0)),
+      maxScrollPosition: maxScrollPosition)
   }
 
   /// The last component `item` lays out in document order, GONE or not, looking through the

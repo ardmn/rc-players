@@ -507,9 +507,9 @@ public struct NativeSwiftNodeSnapshot: Sendable {
   /// publishes it (``NativeSwiftScrollMeasurement``), which hosts do only when something reads it.
   public let scrollMaximum: Float
   /// The variable a host's layout loads ``scrollMaximum`` into.
-  public let scrollMaximumID: Int?
+  public let scrollMaxID: Int?
   /// The variable a host's layout loads the content's length into: AndroidX's notch maximum.
-  public let scrollContentLengthID: Int?
+  public let scrollNotchMaxID: Int?
   /// Set when a touch expression drags this scroll; its travel stops where the last child starts.
   public let scrollHasTouchExpression: Bool
   /// The marquee modifier this component carries, or nil. A marquee is a scroll the clock drives:

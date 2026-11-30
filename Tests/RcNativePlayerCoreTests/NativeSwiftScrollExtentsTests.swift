@@ -9,7 +9,7 @@ import Testing
   /// maximum, which reads it only when tapped; the host must still measure that scroll.
   @Test func aScrollWhoseMaximumAnActionReadsIsMeasured() throws {
     let tapReadsMaximum = try NativeSwiftDocumentSession.open(
-      data: Self.scrolledRowDocument(tapCopies: Self.scrollMaximumID)
+      data: Self.scrolledRowDocument(tapCopies: Self.scrollMaxID)
     ).snapshot()
     let nothingReads = try NativeSwiftDocumentSession.open(
       data: Self.scrolledRowDocument(tapCopies: nil)
@@ -30,14 +30,14 @@ import Testing
     #expect(tapReadsTheClock.boundComponents.isEmpty)
   }
 
-  /// AndroidX caps the travel only at a positive limit, so a negative one (a last child that starts
-  /// before the content does) caps nothing and the measurement still loads.
-  @Test func aNegativeTravelLimitCapsNothing() {
+  /// AndroidX caps the travel only at a positive maximum scroll position, so a negative one (a last
+  /// child that starts before the content does) caps nothing and the measurement still loads.
+  @Test func aNegativeMaxScrollPositionCapsNothing() {
     let viewport: Float = 100
     let content = 4 * viewport
 
     let measured = NativeSwiftScrollMeasurement(
-      viewport: viewport, content: content, travelLimit: -viewport)
+      hostDimension: viewport, contentDimension: content, maxScrollPosition: -viewport)
 
     #expect(measured.isValid)
     #expect(measured.maximumOffset == content - viewport)
@@ -51,8 +51,8 @@ import Testing
   private static let boxComponentID = -5
   /// The variables the row's scroll keeps its position, maximum and content length in.
   private static let scrollPositionID = 40
-  private static let scrollMaximumID = 41
-  private static let scrollContentLengthID = 42
+  private static let scrollMaxID = 41
+  private static let scrollNotchMaxID = 42
   /// The variable the tap copies into.
   private static let tapCopyID = 60
   /// Any non-empty declared size: nothing here is laid out.
@@ -65,15 +65,15 @@ import Testing
     typealias Op = NativeSwiftWireOpcode
     let output = Writer()
     output.header(width: documentWidth, height: documentHeight)
-    for variableID in [scrollPositionID, scrollMaximumID, scrollContentLengthID, tapCopyID] {
+    for variableID in [scrollPositionID, scrollMaxID, scrollNotchMaxID, tapCopyID] {
       output.u8(Op.dataFloat).int(variableID).float(0)
     }
     output.u8(Op.layoutRoot).int(rootComponentID)
     output.u8(Op.layoutRow).int(rowComponentID).int(0)
       .int(NativeSwiftPositioning.start).int(NativeSwiftPositioning.top).float(0)
     output.u8(Op.modifierScroll).int(NativeSwiftScrollDirection.horizontal.rawValue)
-      .int(Writer.nanReference(scrollPositionID)).int(Writer.nanReference(scrollMaximumID))
-      .int(Writer.nanReference(scrollContentLengthID))
+      .int(Writer.nanReference(scrollPositionID)).int(Writer.nanReference(scrollMaxID))
+      .int(Writer.nanReference(scrollNotchMaxID))
     output.u8(Op.containerEnd)
     if let copiedID {
       output.u8(Op.modifierClick)

@@ -140,14 +140,15 @@ import Testing
     let hostMaximum: Float = 123
 
     #expect(
-      try reader.maximum(after: reader.layout(viewport: viewport, content: content))
+      try reader.maximum(after: reader.layout(hostDimension: viewport, contentDimension: content))
         == content - viewport)
-    #expect(reader.session.setFloat(hostMaximum, forID: try #require(reader.node.scrollMaximumID)))
+    #expect(reader.session.setFloat(hostMaximum, forID: try #require(reader.node.scrollMaxID)))
     // A shorter viewport changes only the maximum, which the host's write now owns.
-    let shorterLayout = reader.scroll(viewport: shorterViewport, content: content)
+    let shorterLayout = reader.scroll(hostDimension: shorterViewport, contentDimension: content)
     #expect(!reader.session.publishScrollLayout([reader.node.componentID: shorterLayout]))
     #expect(
-      try reader.maximum(after: reader.layout(viewport: shorterViewport, content: content))
+      try reader.maximum(
+        after: reader.layout(hostDimension: shorterViewport, contentDimension: content))
         == hostMaximum)
   }
 
@@ -160,7 +161,7 @@ import Testing
     let content = 4 * viewport
 
     #expect(
-      try pager.maximum(after: pager.layout(viewport: viewport, content: content))
+      try pager.maximum(after: pager.layout(hostDimension: viewport, contentDimension: content))
         == content - viewport)
   }
 
@@ -189,7 +190,7 @@ import Testing
           reader.session.publishScrollLayout(
             [
               reader.node.componentID: reader.scroll(
-                viewport: viewport, content: viewport + overflow)
+                hostDimension: viewport, contentDimension: viewport + overflow)
             ])
           return nil
         }
@@ -202,7 +203,10 @@ import Testing
     #expect(maximumsSeen.allSatisfy { $0.map(published.contains) ?? false })
     let finalContent: Float = 300
     reader.session.publishScrollLayout(
-      [reader.node.componentID: reader.scroll(viewport: viewport, content: finalContent)])
+      [
+        reader.node.componentID: reader.scroll(
+          hostDimension: viewport, contentDimension: finalContent)
+      ])
     #expect(try reader.maximum() == finalContent - viewport)
   }
 
@@ -294,16 +298,17 @@ import Testing
       get throws { try session.snapshot().boundComponents.contains(node.componentID) }
     }
 
-    func scroll(viewport: Float, content: Float) -> NativeSwiftScrollMeasurement {
-      NativeSwiftScrollMeasurement(viewport: viewport, content: content, travelLimit: nil)
+    func scroll(hostDimension: Float, contentDimension: Float) -> NativeSwiftScrollMeasurement {
+      NativeSwiftScrollMeasurement(
+        hostDimension: hostDimension, contentDimension: contentDimension, maxScrollPosition: nil)
     }
 
     /// A host's layout that measured this scroll, filling the document, and nothing else.
-    func layout(viewport: Float, content: Float) -> [Int: NativeSwiftMeasuredSize] {
+    func layout(hostDimension: Float, contentDimension: Float) -> [Int: NativeSwiftMeasuredSize] {
       [
         node.componentID: NativeSwiftMeasuredSize(
           width: Float(opened.width), height: Float(opened.height),
-          scroll: scroll(viewport: viewport, content: content))
+          scroll: scroll(hostDimension: hostDimension, contentDimension: contentDimension))
       ]
     }
 
