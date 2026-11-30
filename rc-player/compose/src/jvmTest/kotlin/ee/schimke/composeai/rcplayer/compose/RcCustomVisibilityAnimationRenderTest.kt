@@ -1,6 +1,11 @@
 package ee.schimke.composeai.rcplayer.compose
 
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Size
@@ -49,6 +54,8 @@ import ee.schimke.composeai.rcplayer.protocol.RcWidthModifier
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.DurationUnit
 import org.jetbrains.skia.Image
 
 /**
@@ -235,6 +242,123 @@ class RcCustomVisibilityAnimationRenderTest {
     }
 
   /**
+   * A host holding the document clock (a preview at one time) holds an `AFTER` exit with the layout
+   * change it follows: AndroidX `AnimateMeasure.update` times both from one start, so neither moves
+   * until the clock does, and the fade then waits out the motion duration.
+   */
+  @Test
+  fun aFrozenHostClockHoldsAnExitAfterTheLayoutTogetherWithItsSpace() =
+    runSkikoComposeUiTest(size = Size(60f, 20f), density = Density(1f)) {
+      var clockSeconds by mutableFloatStateOf(FROZEN_CLOCK_SECONDS)
+      start(
+        exitDocument(
+          exit = RcLayoutAnimation.FadeOut.sequenced(RcAnimationSequence.After),
+          sibling = true,
+        ),
+        hostClock = { RcAnimationClock { clockSeconds } },
+      )
+
+      val held = sample(HELD_FOR_MILLIS)
+      clockSeconds += HALF_A_SPEC_SECONDS
+      val halfway = sample(FRAME_MILLIS)
+      clockSeconds += SPEC_SECONDS
+      val fading = sample(FRAME_MILLIS)
+      clockSeconds += SPEC_SECONDS
+      val done = sample(FRAME_MILLIS)
+
+      assertTrue(held.isBlue(45) && held.isRed(20), "nothing moved: ${held.row()}")
+      assertTrue(held.color(12).alpha > OPAQUE, "unfaded: ${held.color(12)}")
+      assertTrue(halfway.isBlue(30) && !halfway.isBlue(50), "half way: ${halfway.row()}")
+      assertTrue(halfway.color(12).alpha > OPAQUE, "the fade waits: ${halfway.color(12)}")
+      assertTrue(fading.isBlue(15), "its space has closed: ${fading.row()}")
+      assertTrue(fading.color(35).alpha in HALF_FADED, "half faded: ${fading.color(35)}")
+      assertTrue(done.isClear(35), "gone: ${done.row()}")
+    }
+
+  /** A still host clock holds an enter at nothing, with the space it opens. */
+  @Test
+  fun aFrozenHostClockHoldsAnEnterTogetherWithItsSpace() =
+    runSkikoComposeUiTest(size = Size(60f, 20f), density = Density(1f)) {
+      var clockSeconds by mutableFloatStateOf(FROZEN_CLOCK_SECONDS)
+      start(
+        exitDocument(initiallyVisible = false, sibling = true),
+        hostClock = { RcAnimationClock { clockSeconds } },
+      )
+
+      val held = sample(HELD_FOR_MILLIS)
+      clockSeconds += HALF_A_SPEC_SECONDS
+      val halfway = sample(FRAME_MILLIS)
+
+      assertTrue(held.isBlue(15) && held.isClear(35), "nothing moved: ${held.row()}")
+      assertTrue(halfway.isBlue(30) && !halfway.isBlue(50), "half way: ${halfway.row()}")
+      assertTrue(halfway.color(12).alpha in HALF_FADED, "half faded in: ${halfway.color(12)}")
+    }
+
+  /**
+   * A host clock at half the frame rate plays an `AFTER` exit and its space on the host's time:
+   * when the frames alone would have faded it out, it has only just begun to fade.
+   */
+  @Test
+  fun aMovingHostClockPlaysAnExitAndItsSpaceOnTheHostsTime() =
+    runSkikoComposeUiTest(size = Size(60f, 20f), density = Density(1f)) {
+      start(
+        exitDocument(
+          exit = RcLayoutAnimation.FadeOut.sequenced(RcAnimationSequence.After),
+          sibling = true,
+        ),
+        hostClock = { halfRateClock() },
+      )
+
+      val moved = sample(SPEC_MILLIS * 2)
+      val fading = sample(SPEC_MILLIS)
+
+      assertTrue(moved.isBlue(15), "its space has closed: ${moved.row()}")
+      assertTrue(moved.color(35).alpha > OPAQUE, "the fade has not begun: ${moved.color(35)}")
+      assertTrue(fading.color(35).alpha in HALF_FADED, "half faded: ${fading.color(35)}")
+    }
+
+  /** A host clock removed mid-exit leaves the exit to frames from where the host's time had it. */
+  @Test
+  fun aHostClockRemovedMidExitCarriesItOnOnFrames() =
+    runSkikoComposeUiTest(size = Size(60f, 20f), density = Density(1f)) {
+      var hostClock: RcAnimationClock? by mutableStateOf(halfRateClock())
+      start(
+        exitDocument(exit = RcLayoutAnimation.FadeOut, sibling = true),
+        hostClock = { hostClock },
+      )
+
+      val halfway = sample(SPEC_MILLIS)
+      hostClock = null
+      val carried = sample(QUARTER_SPEC_MILLIS)
+
+      assertTrue(halfway.color(12).alpha in HALF_FADED, "half faded: ${halfway.color(12)}")
+      assertTrue(carried.color(12).alpha in QUARTER_LEFT, "carried on: ${carried.color(12)}")
+    }
+
+  /** A host clock that stops mid-exit, added while frames played it, holds it where it was. */
+  @Test
+  fun aFrozenHostClockAddedMidExitHoldsItWhereItWas() =
+    runSkikoComposeUiTest(size = Size(60f, 20f), density = Density(1f)) {
+      var hostClock: RcAnimationClock? by mutableStateOf(null)
+      start(
+        exitDocument(exit = RcLayoutAnimation.FadeOut, sibling = true),
+        hostClock = { hostClock },
+      )
+
+      sample(HALF_A_SPEC_MILLIS)
+      hostClock = RcAnimationClock { FROZEN_CLOCK_SECONDS }
+      val held = sample(HELD_FOR_MILLIS)
+
+      assertTrue(held.color(12).alpha in HALF_FADED, "held half faded: ${held.color(12)}")
+      assertTrue(held.isBlue(30) && !held.isBlue(50), "held half way: ${held.row()}")
+    }
+
+  /** The test's frame clock at half speed, as a host clock that runs slower than frames. */
+  private fun ComposeUiTest.halfRateClock() = RcAnimationClock {
+    (mainClock.currentTime * HALF_RATE).milliseconds.toDouble(DurationUnit.SECONDS).toFloat()
+  }
+
+  /**
    * Before/after evidence for `renders/cmp-custom-visibility-animation/`: a custom exit at 0, 25,
    * 50, 75 and 100 % of its progress. Before this change the spec's function ids were not read, and
    * a `CUSTOM` exit fell to AndroidX's `ParticleAnimation` branch, which hides the component at
@@ -254,9 +378,17 @@ class RcCustomVisibilityAnimationRenderTest {
     }
   }
 
-  private fun ComposeUiTest.start(document: RcDocument) {
+  /** Plays [document] under [hostClock]'s clock, and clicks the spacer once it has settled. */
+  private fun ComposeUiTest.start(
+    document: RcDocument,
+    hostClock: () -> RcAnimationClock? = { null },
+  ) {
     mainClock.autoAdvance = false
-    setContent { RcComposePlayer(document, Modifier.fillMaxSize()) }
+    setContent {
+      CompositionLocalProvider(LocalRcAnimationClock provides hostClock()) {
+        RcComposePlayer(document, Modifier.fillMaxSize())
+      }
+    }
     mainClock.advanceTimeByFrame()
     waitForIdle()
     mainClock.advanceTimeBy(400)
@@ -337,7 +469,7 @@ class RcCustomVisibilityAnimationRenderTest {
           RcVisibilityModifier(VISIBILITY),
         ),
       )
-    if (sibling) operations += canvas(SIBLING, 20f, BLUE, listOf(spec(duration = 300f)))
+    if (sibling) operations += canvas(SIBLING, 20f, BLUE, listOf(spec()))
     repeat(4) { operations += END }
     return RcDocument(
       RcHeader(RcVersion(1, 0, 0), legacyWidth = 60, legacyHeight = 20, modern = false),
@@ -528,7 +660,7 @@ class RcCustomVisibilityAnimationRenderTest {
     enterFunctionId: Int = -1,
     exitFunctionId: Int = -1,
     easing: Int = LINEAR,
-    duration: Float = 300f,
+    duration: Float = SPEC_MILLIS.toFloat(),
   ) =
     RcAnimationSpec(
       animationId = -1,
@@ -611,5 +743,27 @@ class RcCustomVisibilityAnimationRenderTest {
     const val EVIDENCE_HEIGHT = 80f
     const val EVIDENCE_STEP = 75L
     const val EVIDENCE_GAP = 8
+    /** The documents' motion and visibility duration ([spec]'s default). */
+    const val SPEC_MILLIS = 300L
+    const val SPEC_SECONDS = SPEC_MILLIS.toFloat() / MILLIS_PER_SECOND
+    const val HALF_A_SPEC_MILLIS = SPEC_MILLIS / 2
+    const val HALF_A_SPEC_SECONDS = SPEC_SECONDS / 2
+    const val QUARTER_SPEC_MILLIS = SPEC_MILLIS / 4
+    /** Long past every spec on frames: what a still clock must hold for. */
+    const val HELD_FOR_MILLIS = 1_000L
+    /** Compose's test frame: a host clock change is read on the next one. */
+    const val FRAME_MILLIS = 16L
+    const val FROZEN_CLOCK_SECONDS = 2.5f
+    /** A host clock at half the frame clock's speed. */
+    const val HALF_RATE = 0.5
+    /** Alpha of a component not yet fading. */
+    const val OPAQUE = .95f
+    /** Alpha half way through a linear fade, give or take the frame it starts on. */
+    val HALF_FADED = .3f..0.7f
+    /**
+     * Alpha a quarter of a linear fade-out from its end, give or take the frames a clock swap
+     * takes.
+     */
+    val QUARTER_LEFT = .1f..0.45f
   }
 }

@@ -6,7 +6,6 @@ import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.Easing
-import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.Transition
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.snap
@@ -44,7 +43,8 @@ import ee.schimke.composeai.rcplayer.runtime.RcAnimationTimeline
 import kotlin.math.roundToInt
 
 /**
- * A component's visibility, animated by Compose's own [AnimatedVisibility].
+ * A component's visibility, animated by Compose's own [AnimatedVisibility] on the clock its bounds
+ * move on ([rememberRcLayoutTransition]).
  *
  * The document's `AnimationSpec` picks the enter and exit transitions and their duration and
  * easing, mapped onto Compose's: fades onto [fadeIn] / [fadeOut], slides onto the slide
@@ -77,26 +77,31 @@ internal fun RcVisibilityTransition(
   gone: @Composable () -> Unit,
   content: @Composable (Modifier) -> Unit,
 ) {
-  val visibleState = remember { MutableTransitionState(visibility != 0) }
-  visibleState.targetState = visibility != 0
-  RegisterLayoutAnimation(visibleState) { !visibleState.isIdle }
+  val resolved = spec ?: DefaultRcAnimationSpec
+  val durationMillis = resolved.rcVisibilityDurationMillis()
+  val animate = enabled && resolved.isEnabled && durationMillis > 0
+  val enterDelay = if (animate) resolved.rcVisibilityDelayMillis(entering = true) else 0
+  val exitDelay = if (animate) resolved.rcVisibilityDelayMillis(entering = false) else 0
+  val visible = visibility != 0
+  // Above the gone branch: a host clock seeks it, which needs it composed to start an enter.
+  val visibleTransition =
+    rememberRcLayoutTransition(
+      targetState = visible,
+      label = "RcVisibility",
+      durationMillis = if (!animate) 0 else durationMillis + if (visible) enterDelay else exitDelay,
+    )
   // What the component was last shown as: an invisible component that turns GONE exits unpainted,
   // rather than being painted for the length of its exit.
   val shown = remember { RcShownVisibility(visibility) }
   if (visibility != 0) shown.value = visibility
-  if (!visibleState.currentState && !visibleState.targetState) {
+  if (!visibleTransition.currentState && !visibleTransition.targetState) {
     gone()
     return
   }
-  val resolved = spec ?: DefaultRcAnimationSpec
-  val durationMillis = resolved.rcVisibilityDurationMillis()
-  val animate = enabled && resolved.isEnabled && durationMillis > 0
   val easing = remember(resolved) { resolved.rcVisibilityEasing() }
-  val enterDelay = if (animate) resolved.rcVisibilityDelayMillis(entering = true) else 0
-  val exitDelay = if (animate) resolved.rcVisibilityDelayMillis(entering = false) else 0
   val layout = remember { RcVisibilityLayout() }
-  AnimatedVisibility(
-    visibleState = visibleState,
+  visibleTransition.AnimatedVisibility(
+    visible = { it },
     modifier = if (animate) modifier.then(layout.modifier) else modifier,
     enter =
       if (animate) resolved.rcEnterTransition(durationMillis, easing, enterDelay)

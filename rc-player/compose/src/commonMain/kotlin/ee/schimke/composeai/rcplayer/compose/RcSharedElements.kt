@@ -114,20 +114,18 @@ internal fun RcAnimatedAlternatives(
   // Remembered: a sampled `Easing` has no equality, so a fresh one per composition would restart
   // anything keyed on it.
   val easing = remember(spec) { spec.rcMotionEasing() }
+  // One transition for both shapes below, on the bounds' clock; it keeps the lookahead pass on.
+  val transition =
+    rememberRcLayoutTransition(targetState = target, label = label, durationMillis = duration)
   if (!sharesElements) {
-    AnimatedContent(
-      targetState = target,
+    transition.AnimatedContent(
       contentAlignment = alignment,
-      label = label,
       transitionSpec = {
         (fadeIn(animationSpec = tween(durationMillis = duration, easing = easing)) togetherWith
             fadeOut(animationSpec = tween(durationMillis = duration, easing = easing)))
           .using(SizeTransform(clip = false) { _, _ -> tween(duration, easing = easing) })
       },
     ) { index ->
-      // Each alternative, entering or leaving, keeps the lookahead pass on while it fades.
-      val transition = this@AnimatedContent.transition
-      RegisterLayoutAnimation(transition) { transition.isRunning }
       CompositionLocalProvider(
         LocalRcAnimatedVisibilityScope provides this@AnimatedContent,
         LocalRcSharedElementComponents provides sharedElements(index),
@@ -138,10 +136,8 @@ internal fun RcAnimatedAlternatives(
     return
   }
   SharedTransitionLayout {
-    AnimatedContent(
-      targetState = target,
+    transition.AnimatedContent(
       contentAlignment = alignment,
-      label = label,
       transitionSpec = {
         (fadeIn(animationSpec = tween(durationMillis = duration, easing = easing)) togetherWith
             fadeOut(animationSpec = tween(durationMillis = duration, easing = easing)))
@@ -152,10 +148,6 @@ internal fun RcAnimatedAlternatives(
           .using(SizeTransform(clip = false) { _, _ -> tween(duration, easing = easing) })
       },
     ) { index ->
-      // Each alternative, entering or leaving, keeps the lookahead pass on while it fades and its
-      // shared elements morph: both run on this transition.
-      val transition = this@AnimatedContent.transition
-      RegisterLayoutAnimation(transition) { transition.isRunning }
       CompositionLocalProvider(
         LocalRcSharedTransitionScope provides this@SharedTransitionLayout,
         LocalRcAnimatedVisibilityScope provides this@AnimatedContent,

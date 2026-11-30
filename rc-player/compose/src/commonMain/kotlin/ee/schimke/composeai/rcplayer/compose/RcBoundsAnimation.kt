@@ -47,7 +47,7 @@ import kotlinx.coroutines.launch
 internal class RcLayoutAnimationActivity {
   private val sources = ArrayList<() -> Boolean>()
 
-  /** Running bounds moves held by a host clock that stopped: they ask for no frames. */
+  /** Running animations held by a host clock that stopped: nothing changes until it moves. */
   private var heldMoves by mutableIntStateOf(0)
 
   fun add(running: () -> Boolean) {
@@ -70,7 +70,7 @@ internal class RcLayoutAnimationActivity {
   val isIdle: Boolean
     get() = sources.none { it() }
 
-  /** Whether everything still running is a held move, so nothing changes until a clock moves. */
+  /** Whether everything still running is held, so nothing changes until a clock moves. */
   val isHeld: Boolean
     get() = heldMoves > 0 && sources.count { it() } == heldMoves
 }
