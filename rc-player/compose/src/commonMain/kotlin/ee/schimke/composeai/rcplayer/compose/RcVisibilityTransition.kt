@@ -124,8 +124,9 @@ internal fun RcVisibilityTransition(
       } else Modifier
     val inner = drawn.then(rotation)
     // Outside the custom draw, so an invisible component's function paints nothing either.
-    RcPaintedUnless(invisible = shown.value == 2) {
-      content(if (shown.value == 2) Modifier.alpha(0f).then(inner) else inner)
+    val invisible = shown.value == RC_VISIBILITY_INVISIBLE
+    RcPaintedUnless(invisible = invisible) {
+      content(if (invisible) Modifier.alpha(0f).then(inner) else inner)
     }
   }
 }

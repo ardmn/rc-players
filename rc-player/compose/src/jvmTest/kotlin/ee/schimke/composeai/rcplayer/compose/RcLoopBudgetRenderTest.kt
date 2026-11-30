@@ -43,10 +43,14 @@ class RcLoopBudgetRenderTest {
   @Test
   fun aLoopUnderAConditionalThatTurnedFalseLeavesTheBudgetToALaterLoop() {
     val spender =
-      listOf(RcConditionalOperations(RcConditionalOperations.EQUAL, HOST, literal(VISIBLE))) +
-        endlessLoop() +
-        END
-    val player = TwoCanvasPlayer(canvas(FIRST, spender))
+      listOf(
+        RcConditionalOperations(
+          type = RcConditionalOperations.EQUAL,
+          left = HOST_REFERENCE,
+          right = literal(VISIBLE),
+        ),
+      ) + endlessLoop() + END
+    val player = TwoCanvasPlayer(canvas(FIRST_CANVAS_ID, spender))
 
     player.use {
       assertEquals(0, it.squarePixels(), "the first loop spends the budget")
@@ -63,7 +67,8 @@ class RcLoopBudgetRenderTest {
 
   @Test
   fun aLoopWhoseComponentWentGoneLeavesTheBudgetToALaterLoop() {
-    val player = TwoCanvasPlayer(canvas(FIRST, endlessLoop(), RcVisibilityModifier(HOST_ID)))
+    val player =
+      TwoCanvasPlayer(canvas(FIRST_CANVAS_ID, endlessLoop(), RcVisibilityModifier(HOST_VALUE_ID)))
 
     player.use {
       assertEquals(0, it.squarePixels(), "the first loop spends the budget")
@@ -80,7 +85,8 @@ class RcLoopBudgetRenderTest {
 
   @Test
   fun aLoopWhoseComponentTurnedInvisibleLeavesTheBudgetToALaterLoop() {
-    val player = TwoCanvasPlayer(canvas(FIRST, endlessLoop(), RcVisibilityModifier(HOST_ID)))
+    val player =
+      TwoCanvasPlayer(canvas(FIRST_CANVAS_ID, endlessLoop(), RcVisibilityModifier(HOST_VALUE_ID)))
 
     player.use {
       assertEquals(0, it.squarePixels(), "the first loop spends the budget")
@@ -95,7 +101,7 @@ class RcLoopBudgetRenderTest {
     val invisibleFromTheStart = RcFloatConstant(CONSTANT_VISIBILITY_ID, literal(INVISIBLE))
     val player =
       TwoCanvasPlayer(
-        canvas(FIRST, endlessLoop(), RcVisibilityModifier(CONSTANT_VISIBILITY_ID)),
+        canvas(FIRST_CANVAS_ID, endlessLoop(), RcVisibilityModifier(CONSTANT_VISIBILITY_ID)),
         constants = listOf(invisibleFromTheStart),
       )
 
@@ -106,10 +112,14 @@ class RcLoopBudgetRenderTest {
   @Test
   fun aLaterLoopDrawsOnTheFrameTheFirstLoopStops() {
     val spender =
-      listOf(RcConditionalOperations(RcConditionalOperations.EQUAL, HOST, literal(VISIBLE))) +
-        endlessLoop() +
-        END
-    val player = TwoCanvasPlayer(canvas(FIRST, spender))
+      listOf(
+        RcConditionalOperations(
+          type = RcConditionalOperations.EQUAL,
+          left = HOST_REFERENCE,
+          right = literal(VISIBLE),
+        ),
+      ) + endlessLoop() + END
+    val player = TwoCanvasPlayer(canvas(FIRST_CANVAS_ID, spender))
 
     player.use {
       assertEquals(0, it.squarePixels())
@@ -134,7 +144,10 @@ class RcLoopBudgetRenderTest {
   @Test
   fun aLoopWhoseComponentACollapsibleRowDropsStillHoldsTheBudget() {
     val player =
-      TwoCanvasPlayer(collapsibleRow(width = HOST, child = narrowSpender()), host = WIDE_ROW)
+      TwoCanvasPlayer(
+        collapsibleRow(width = HOST_REFERENCE, child = narrowSpender()),
+        host = WIDE_ROW,
+      )
 
     player.use {
       assertEquals(0, it.squarePixels(), "the first loop spends the budget")
@@ -151,7 +164,7 @@ class RcLoopBudgetRenderTest {
     val painted = mutableListOf<Boolean>()
     val scene =
       ImageComposeScene(width = WIDTH, height = HEIGHT, density = Density(1f)) {
-        RcPaintedUnless(invisible) {
+        RcPaintedUnless(invisible = invisible) {
           remembered += remember { Any() }
           painted += LocalRcPainted.current
         }
@@ -216,25 +229,28 @@ class RcLoopBudgetRenderTest {
      */
     const val SETTLE_FRAMES = 30
     const val FRAME_NANOS = 16_000_000L
-    const val FIRST = 10
-    const val SECOND = 20
-    const val ROOT = 1
-    const val ROOT_CONTENT = 2
-    const val COLUMN = 3
-    const val COLUMN_CONTENT = 4
+    const val FIRST_CANVAS_ID = 10
+    const val SECOND_CANVAS_ID = 20
+    const val ROOT_ID = 1
+    const val ROOT_CONTENT_ID = 2
+    const val COLUMN_ID = 3
+    const val COLUMN_CONTENT_ID = 4
 
     /** The root, its content, the column and its content: the containers the document closes. */
     const val ROOT_AND_COLUMN_CONTAINERS = 4
-    const val ROW = 5
-    const val ROW_CONTENT = 6
-    const val HOST_ID = 100
+    const val ROW_ID = 5
+    const val ROW_CONTENT_ID = 6
+    const val HOST_VALUE_ID = 100
 
-    /** No layout animation id, and AndroidX `ColumnLayout.START` (ColumnLayout.java:50). */
+    /** No layout animation id. */
     const val NO_ANIMATION = -1
-    const val START = 1
     const val ENDLESS_ID = 101
+
+    /** A loop with no index variable: id 0 (LoopOperation.java:123). */
+    const val NO_INDEX_VARIABLE = 0
     const val CONSTANT_VISIBILITY_ID = 102
-    const val HOST_NAME = "USER:v"
+    /** The host value that drives the first canvas: a visibility, a condition or a row width. */
+    val HOST_NAME = rcUserName("host")
 
     /** AndroidX `Component.Visibility.VISIBLE`, `GONE`, `INVISIBLE` (Component.java:548-550). */
     const val VISIBLE = 1f
@@ -250,11 +266,9 @@ class RcLoopBudgetRenderTest {
     const val PAINT_COLOR = 4
     const val RED = 0xffff0000.toInt()
 
-    /** AndroidX `Utils.asNan`'s bits for a variable reference. */
-    const val NAN_REFERENCE = 0xff800000.toInt()
     val END = RcNoArg(RcOpcodes.CONTAINER_END)
-    val HOST = RcFloatWord(NAN_REFERENCE or HOST_ID)
-    val ENDLESS = RcFloatWord(NAN_REFERENCE or ENDLESS_ID)
+    val HOST_REFERENCE = rcFloatReference(HOST_VALUE_ID)
+    val ENDLESS_REFERENCE = rcFloatReference(ENDLESS_ID)
 
     fun literal(value: Float) = RcFloatWord.literal(value)
 
@@ -266,7 +280,12 @@ class RcLoopBudgetRenderTest {
     ): RcDocument {
       val oneSquare =
         listOf(
-          RcLoopOperation(0, literal(0f), literal(1f), literal(1f)),
+          RcLoopOperation(
+            indexVariableId = NO_INDEX_VARIABLE,
+            from = literal(0f),
+            step = literal(1f),
+            until = literal(1f),
+          ),
           RcDraw4(
             RcOpcodes.DRAW_RECT,
             literal(0f),
@@ -277,21 +296,32 @@ class RcLoopBudgetRenderTest {
           END,
         )
       return RcDocument(
-        RcHeader(RcVersion(1, 0, 0), legacyWidth = WIDTH, legacyHeight = HEIGHT, modern = false),
+        RcHeader(
+          RcVersion(major = 1, minor = 0, patch = 0),
+          legacyWidth = WIDTH,
+          legacyHeight = HEIGHT,
+          modern = false,
+        ),
         listOf(
-          RcFloatConstant(HOST_ID, literal(host)),
-          RcNamedVariable(HOST_ID, RcNamedVariable.FLOAT_TYPE, HOST_NAME),
+          RcFloatConstant(HOST_VALUE_ID, literal(host)),
+          RcNamedVariable(HOST_VALUE_ID, RcNamedVariable.FLOAT_TYPE, HOST_NAME),
           RcFloatConstant(ENDLESS_ID, literal(Float.POSITIVE_INFINITY)),
         ) +
           constants +
           listOf(
-            RcRootLayout(ROOT),
-            RcLayoutContent(ROOT_CONTENT),
-            RcColumnLayout(COLUMN, NO_ANIMATION, START, START, literal(0f)),
-            RcLayoutContent(COLUMN_CONTENT),
+            RcRootLayout(ROOT_ID),
+            RcLayoutContent(ROOT_CONTENT_ID),
+            RcColumnLayout(
+              componentId = COLUMN_ID,
+              animationId = NO_ANIMATION,
+              horizontalPositioning = LAYOUT_START,
+              verticalPositioning = LAYOUT_START,
+              spacedBy = literal(0f),
+            ),
+            RcLayoutContent(COLUMN_CONTENT_ID),
           ) +
           first +
-          canvas(SECOND, oneSquare) +
+          canvas(SECOND_CANVAS_ID, oneSquare) +
           List(ROOT_AND_COLUMN_CONTAINERS) { END },
       )
     }
@@ -313,15 +343,21 @@ class RcLoopBudgetRenderTest {
       ) + draws + listOf(END, END)
 
     /** A canvas [SPENDER_WIDTH] wide whose loop spends the budget. */
-    fun narrowSpender() = canvas(FIRST, endlessLoop(), width = SPENDER_WIDTH)
+    fun narrowSpender() = canvas(FIRST_CANVAS_ID, endlessLoop(), width = SPENDER_WIDTH)
 
     /** A collapsible row [width] wide holding [child]. */
     fun collapsibleRow(width: RcFloatWord, child: List<RcOperation>): List<RcOperation> =
       listOf(
-        RcCollapsibleRowLayout(ROW, NO_ANIMATION, START, START, literal(0f)),
+        RcCollapsibleRowLayout(
+          componentId = ROW_ID,
+          animationId = NO_ANIMATION,
+          horizontalPositioning = LAYOUT_START,
+          verticalPositioning = LAYOUT_START,
+          spacedBy = literal(0f),
+        ),
         RcWidthModifier(RcDimensionType.EXACT, width),
         RcHeightModifier(RcDimensionType.EXACT, literal(CANVAS_HEIGHT)),
-        RcLayoutContent(ROW_CONTENT),
+        RcLayoutContent(ROW_CONTENT_ID),
       ) + child + listOf(END, END)
 
     fun collapsibleRow(width: Float, child: List<RcOperation>) =
@@ -330,7 +366,12 @@ class RcLoopBudgetRenderTest {
     /** A loop the document never ends, an empty rect each pass: it spends the whole budget. */
     fun endlessLoop(): List<RcOperation> =
       listOf(
-        RcLoopOperation(0, literal(0f), literal(1f), ENDLESS),
+        RcLoopOperation(
+          indexVariableId = NO_INDEX_VARIABLE,
+          from = literal(0f),
+          step = literal(1f),
+          until = ENDLESS_REFERENCE,
+        ),
         RcDraw4(RcOpcodes.DRAW_RECT, literal(0f), literal(0f), literal(0f), literal(0f)),
         END,
       )

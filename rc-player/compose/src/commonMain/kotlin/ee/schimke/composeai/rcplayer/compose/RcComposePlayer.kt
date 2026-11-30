@@ -1261,7 +1261,7 @@ internal fun RcComposePlayerResolved(
     if (latestOnStateChanged != null) {
       SideEffect { latestOnStateChanged?.invoke(state) }
     }
-    val loopDrawing = rememberLoopBudgetDrawing(state)
+    val loopBudgetDrawing = rememberLoopBudgetDrawing(state)
     Canvas(redrawModifier.defaultMinSize(documentSize.width, documentSize.height)) {
       val width = document.header.width.coerceAtLeast(1)
       val height = document.header.height.coerceAtLeast(1)
@@ -1300,7 +1300,7 @@ internal fun RcComposePlayerResolved(
             theme,
             filterTheme = true,
             offscreenTargets = offscreenTargets,
-            loopDrawing = loopDrawing,
+            loopBudgetDrawing = loopBudgetDrawing,
           )
         }
         latestOnStateChanged?.invoke(state)
@@ -1746,7 +1746,7 @@ private fun RenderLayoutNodeContent(
               ?.operations
               ?.takeIf { it.isNotEmpty() }
               ?.let { operations ->
-                val loopDrawing = rememberLoopBudgetDrawing(state)
+                val loopBudgetDrawing = rememberLoopBudgetDrawing(state)
                 val clockGate = RcClockDrawGate(LocalRcGateClockDraws.current)
                 Canvas(Modifier.fillMaxSize()) {
                   clockGate.follow(frameTime) // Redraw with the clock; see [RcClockDrawGate].
@@ -1772,7 +1772,7 @@ private fun RenderLayoutNodeContent(
                             drawSelf = null,
                           ),
                         captures = captures,
-                        loopDrawing = loopDrawing,
+                        loopBudgetDrawing = loopBudgetDrawing,
                       )
                     }
                   }
@@ -1794,7 +1794,7 @@ private fun RenderLayoutNodeContent(
           // `ComponentValue` to the canvas content's own id (the AndroidX `RemoteCanvas` writer
           // does) reads its width and height back, and drawing with `Modifier.fillMaxSize()` alone
           // never published them, so every coordinate derived from them collapsed to the origin.
-          val loopDrawing = rememberLoopBudgetDrawing(state)
+          val loopBudgetDrawing = rememberLoopBudgetDrawing(state)
           val clockGate = RcClockDrawGate(LocalRcGateClockDraws.current)
           Canvas(effectiveModifier.fillMaxSize()) {
             clockGate.follow(frameTime) // Redraw with the clock; see [RcClockDrawGate].
@@ -1814,7 +1814,7 @@ private fun RenderLayoutNodeContent(
                   offscreenTargets = offscreenTargets,
                   active = RcActiveComponent(node.componentId, size, drawSelf = null),
                   captures = captures,
-                  loopDrawing = loopDrawing,
+                  loopBudgetDrawing = loopBudgetDrawing,
                 )
               }
             }
@@ -2669,8 +2669,9 @@ private fun RenderLayoutNodeContent(
               if (chosen == null || contentVisibility == 0) emptyList()
               else
                 subcompose(RcFitBoxSlot.Content) {
-                    RcPaintedUnless(invisible = contentVisibility == 2) {
-                      if (contentVisibility == 2) {
+                    val invisible = contentVisibility == RC_VISIBILITY_INVISIBLE
+                    RcPaintedUnless(invisible = invisible) {
+                      if (invisible) {
                         Box(Modifier.alpha(0f)) { alternatives(chosen) }
                       } else {
                         alternatives(chosen)
@@ -2708,11 +2709,13 @@ private fun RenderLayoutNodeContent(
   // differently: the tree is just one `AnimatedVisibility` per conditional component lighter.
   val visibilityFixed =
     forceGone || ignoreOwnVisibility || node.modifiers.visibility == null || lookaheadScope == null
+  val invisible = visibility == RC_VISIBILITY_INVISIBLE
+  val canTurnInvisible = node.modifiers.visibility != null
   if (node is RcLayoutNode.Content) {
     if (visibility == 0) goneReport()
     else
-      RcPaintedUnless(visibility == 2, canTurnInvisible = node.modifiers.visibility != null) {
-        body(if (visibility == 2) modifier.alpha(0f) else modifier)
+      RcPaintedUnless(invisible = invisible, canTurnInvisible = canTurnInvisible) {
+        body(if (invisible) modifier.alpha(0f) else modifier)
       }
   } else {
     if (visibilityFixed) {
@@ -2720,8 +2723,8 @@ private fun RenderLayoutNodeContent(
       // its own `zIndex` from its modifier chain. Adding it here as well would sum the two.
       if (visibility == 0) goneReport()
       else
-        RcPaintedUnless(visibility == 2, canTurnInvisible = node.modifiers.visibility != null) {
-          body(if (visibility == 2) boundsModifier.alpha(0f) else boundsModifier)
+        RcPaintedUnless(invisible = invisible, canTurnInvisible = canTurnInvisible) {
+          body(if (invisible) boundsModifier.alpha(0f) else boundsModifier)
         }
     } else {
       RcVisibilityTransition(
@@ -3486,7 +3489,7 @@ private fun Modifier.applyComponentModifiers(
   val extensionSessions = LocalRcExtensionSessions.current
   val frameTime = LocalRcFrameTime.current
   val paintVersion = LocalRcPaintVersion.current
-  val loopDrawing = if (canvasOperations != null) rememberLoopBudgetDrawing(state) else null
+  val loopBudgetDrawing = if (canvasOperations != null) rememberLoopBudgetDrawing(state) else null
   // A `RippleModifier` is an `Indication` at its wire position, driven by the presses of the
   // component's clickable through this shared source (see `applyAndroidXRipple`).
   val rippleInteractions =
@@ -3582,7 +3585,7 @@ private fun Modifier.applyComponentModifiers(
                 RcActiveComponent(it, size, drawSelf = { drawContent() })
               },
             captures = captures,
-            loopDrawing = loopDrawing,
+            loopBudgetDrawing = loopBudgetDrawing,
           )
         }
       }
@@ -6424,7 +6427,7 @@ private fun DrawScope.drawOperations(
   active: RcActiveComponent? = null,
   captures: RcComponentCaptures? = null,
   inFunction: Boolean = false,
-  loopDrawing: RcLoopBudgetDrawing? = null,
+  loopBudgetDrawing: RcLoopBudgetDrawing? = null,
 ) {
   val activeTargets =
     targets
@@ -6441,19 +6444,19 @@ private fun DrawScope.drawOperations(
   activeTargets.enter()
   state.beginPaint()
   try {
-    state.inLoopBudgetPass(loopDrawing) {
+    state.inLoopBudgetPass(loopBudgetDrawing) {
       drawOperationsRouted(
-        operations,
-        state,
-        paint,
-        computedPaths,
-        textMeasurer,
-        images,
-        functions,
-        requestedTheme,
-        filterTheme,
-        drawContent,
-        activeTargets,
+        operations = operations,
+        state = state,
+        paint = paint,
+        computedPaths = computedPaths,
+        textMeasurer = textMeasurer,
+        images = images,
+        functions = functions,
+        requestedTheme = requestedTheme,
+        filterTheme = filterTheme,
+        drawContent = drawContent,
+        targets = activeTargets,
       )
     }
   } finally {

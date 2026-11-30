@@ -7,6 +7,9 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 import ee.schimke.composeai.rcplayer.runtime.RcPlayerState
 
+/** AndroidX `Component.Visibility.INVISIBLE` (Component.java:550): laid out, not painted. */
+internal const val RC_VISIBILITY_INVISIBLE = 2
+
 /**
  * Whether the components below are painted: false under an INVISIBLE one, which AndroidX lays out
  * but does not paint (Component.java:1760), so its loops spend no budget.
@@ -23,9 +26,12 @@ internal fun RcPaintedUnless(
   canTurnInvisible: Boolean = true,
   content: @Composable () -> Unit,
 ) {
-  if (!canTurnInvisible) return content()
-  val painted = LocalRcPainted.current && !invisible
-  CompositionLocalProvider(LocalRcPainted provides painted, content = content)
+  if (canTurnInvisible) {
+    val painted = LocalRcPainted.current && !invisible
+    CompositionLocalProvider(LocalRcPainted provides painted, content = content)
+  } else {
+    content()
+  }
 }
 
 /** A top-level drawing's key in the loop budget, and whether it is painted (not INVISIBLE). */
@@ -43,4 +49,6 @@ internal fun rememberLoopBudgetDrawing(state: RcPlayerState): RcLoopBudgetDrawin
 internal inline fun <T> RcPlayerState.inLoopBudgetPass(
   drawing: RcLoopBudgetDrawing?,
   crossinline block: () -> T,
-): T = if (drawing == null) block() else inDrawingPass(drawing.key, drawing.painted) { block() }
+): T =
+  if (drawing == null) block()
+  else inDrawingPass(drawingKey = drawing.key, painted = drawing.painted) { block() }

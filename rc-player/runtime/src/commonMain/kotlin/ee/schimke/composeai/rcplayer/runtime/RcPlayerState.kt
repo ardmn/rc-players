@@ -1003,15 +1003,19 @@ private constructor(
   private val loopBudget = RcLoopBudget(requestRepaint = { (onRepaint ?: onInvalidated)() })
 
   /**
-   * Runs [block] as one pass of the top-level drawing [drawing]: its loops count from zero after
-   * what the other drawings used last. An unpainted pass (INVISIBLE) releases it and runs no loop.
+   * Runs [block] as one pass of the top-level drawing keyed [drawingKey]: its loops count from zero
+   * after what the other drawings used last. An unpainted pass (INVISIBLE) releases it and runs no
+   * loop.
    */
-  public fun <T> inDrawingPass(drawing: Any, painted: Boolean, block: () -> T): T =
-    loopBudget.inPass(drawing, painted, block)
+  public fun <T> inDrawingPass(drawingKey: Any, painted: Boolean, block: () -> T): T =
+    loopBudget.inPass(drawingKey, painted, block)
 
-  /** Releases [drawing]'s loop budget, once it will not draw again (it left the composition). */
-  public fun releaseDrawing(drawing: Any) {
-    loopBudget.release(drawing)
+  /**
+   * Releases the loop budget of the drawing keyed [drawingKey], once it will not draw again (it
+   * left the composition).
+   */
+  public fun releaseDrawing(drawingKey: Any) {
+    loopBudget.release(drawingKey)
   }
 
   private val loopDependentExpressions = mutableMapOf<Int, List<RcFloatExpression>>()

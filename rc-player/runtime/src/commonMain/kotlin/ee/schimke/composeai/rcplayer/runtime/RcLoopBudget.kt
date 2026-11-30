@@ -22,12 +22,12 @@ private const val MAX_OP_COUNT = 20_000
  */
 internal class RcLoopBudget(private val requestRepaint: () -> Unit) {
   /** A top-level drawing's passes: what they ran, and whether one is in progress. */
-  private class DrawingPasses(val drawing: Any) {
+  private class DrawingPasses(val drawingKey: Any) {
     /** What its last complete pass ran. */
-    var lastPass = 0
+    var lastPassOperations = 0
 
     /** What its pass in progress has run so far. */
-    var currentPass = 0
+    var currentPassOperations = 0
 
     /** Whether a pass of it is in progress: from its start until the nest it started in ends. */
     var inProgress = false
@@ -42,24 +42,24 @@ internal class RcLoopBudget(private val requestRepaint: () -> Unit) {
     var releaseWhenPassEnds = false
 
     /** What it holds of the budget: a pass in progress holds at least its last pass's total. */
-    val held: Int
-      get() = if (inProgress) max(lastPass, currentPass) else lastPass
+    val heldOperations: Int
+      get() = if (inProgress) max(lastPassOperations, currentPassOperations) else lastPassOperations
   }
 
   /** Each live drawing's passes, by the key its host gave it. */
   private val drawings = HashMap<Any, DrawingPasses>()
 
-  /** The sum of every live drawing's [DrawingPasses.held]. */
-  private var heldByDrawings = 0
+  /** The sum of every live drawing's [DrawingPasses.heldOperations]. */
+  private var operationsHeldByDrawings = 0
 
   /** Live drawings whose last pass was cut short: they draw more once budget frees. */
-  private var cutShortDrawings = 0
+  private var cutShortDrawingCount = 0
 
   /**
    * The drawing passes in progress, innermost last; null for an unpainted one (an INVISIBLE
    * component), whose loops run no pass, as AndroidX does not paint it.
    */
-  private val passes = ArrayList<DrawingPasses?>()
+  private val passesInProgress = ArrayList<DrawingPasses?>()
 
   /**
    * How many passes and loops outside any drawing are in progress. Together they are one nest:
@@ -67,53 +67,53 @@ internal class RcLoopBudget(private val requestRepaint: () -> Unit) {
    * budget, and the drawings it started end their passes when it ends.
    */
   private var nestDepth = 0
-  private var spentInNest = 0
-  private val startedInNest = ArrayList<DrawingPasses>()
+  private var operationsSpentInNest = 0
+  private val passesStartedInNest = ArrayList<DrawingPasses>()
 
   /**
-   * Runs [drawing]'s [block] as a pass of it. A painted pass records its total; an unpainted one
-   * releases [drawing]'s and runs no loop. Drawn again inside the same nest (`DrawContent` in a
-   * loop), it adds to one pass.
+   * Runs [block] as a pass of the drawing keyed [drawingKey]. A painted pass records its total; an
+   * unpainted one releases that drawing's total and runs no loop. Drawn again inside the same nest
+   * (`DrawContent` in a loop), it adds to one pass.
    */
-  fun <T> inPass(drawing: Any, painted: Boolean, block: () -> T): T {
+  fun <T> inPass(drawingKey: Any, painted: Boolean, block: () -> T): T {
     val drawingPasses =
       if (painted) {
-        drawings.getOrPut(drawing) { DrawingPasses(drawing) }
+        drawings.getOrPut(drawingKey) { DrawingPasses(drawingKey) }
       } else {
-        release(drawing)
+        release(drawingKey)
         null
       }
     return inNest {
       if (drawingPasses != null && !drawingPasses.inProgress) {
         drawingPasses.inProgress = true
-        drawingPasses.currentPass = 0
+        drawingPasses.currentPassOperations = 0
         drawingPasses.currentPassCutShort = false
-        startedInNest += drawingPasses
+        passesStartedInNest += drawingPasses
       }
-      passes += drawingPasses
+      passesInProgress += drawingPasses
       try {
         block()
       } finally {
-        passes.removeAt(passes.lastIndex)
+        passesInProgress.removeAt(passesInProgress.lastIndex)
       }
     }
   }
 
   /**
-   * Forgets [drawing]'s total, as for a component that left the composition, and asks for a repaint
-   * when another drawing was cut short of what it held. During its own pass, it goes when that
-   * ends.
+   * Forgets the total of the drawing keyed [drawingKey], as for a component that left the
+   * composition, and asks for a repaint when another drawing was cut short of what it held. During
+   * its own pass, it goes when that ends.
    */
-  fun release(drawing: Any) {
-    val passes = drawings[drawing] ?: return
-    if (passes.inProgress) {
-      passes.releaseWhenPassEnds = true
-      return
+  fun release(drawingKey: Any) {
+    val drawingPasses = drawings[drawingKey] ?: return
+    if (drawingPasses.inProgress) {
+      drawingPasses.releaseWhenPassEnds = true
+    } else {
+      drawings.remove(drawingKey)
+      operationsHeldByDrawings -= drawingPasses.heldOperations
+      if (drawingPasses.lastPassCutShort) cutShortDrawingCount--
+      if (drawingPasses.heldOperations > 0 && cutShortDrawingCount > 0) requestRepaint()
     }
-    drawings.remove(drawing)
-    heldByDrawings -= passes.held
-    if (passes.lastPassCutShort) cutShortDrawings--
-    if (passes.held > 0 && cutShortDrawings > 0) requestRepaint()
   }
 
   /**
@@ -122,42 +122,43 @@ internal class RcLoopBudget(private val requestRepaint: () -> Unit) {
    * what drawings hold, and records nothing.
    */
   fun run(passCost: Int, loop: (takePass: () -> Boolean) -> Unit) {
-    val drawing = passes.lastOrNull()
-    val unpainted = passes.isNotEmpty() && drawing == null
-    inNest { loop { !unpainted && spend(drawing, passCost) } }
+    val drawingPasses = passesInProgress.lastOrNull()
+    val unpainted = passesInProgress.isNotEmpty() && drawingPasses == null
+    inNest { loop { !unpainted && spend(drawingPasses, passCost) } }
   }
 
   private inline fun <T> inNest(block: () -> T): T {
-    if (nestDepth++ == 0) spentInNest = 0
-    try {
-      return block()
+    if (nestDepth++ == 0) operationsSpentInNest = 0
+    return try {
+      block()
     } finally {
       if (--nestDepth == 0) endNest()
     }
   }
 
   /**
-   * Spends [passCost] if the nest has it left and, in [drawing]'s pass, what the other drawings
-   * hold and the pass so far leave it.
+   * Spends [passCost] if the nest has it left and, in [drawingPasses]' pass, what the other
+   * drawings hold and the pass so far leave it.
    */
-  private fun spend(drawing: DrawingPasses?, passCost: Int): Boolean {
-    val leftInNest = MAX_OP_COUNT - spentInNest
+  private fun spend(drawingPasses: DrawingPasses?, passCost: Int): Boolean {
+    val leftInNest = MAX_OP_COUNT - operationsSpentInNest
     val leftInDrawing =
-      drawing?.let {
-        MAX_OP_COUNT - (heldByDrawings - it.held) - it.currentPass
+      drawingPasses?.let {
+        val heldByOtherDrawings = operationsHeldByDrawings - it.heldOperations
+        MAX_OP_COUNT - heldByOtherDrawings - it.currentPassOperations
       } ?: leftInNest
     val fits = min(leftInNest, leftInDrawing) >= passCost
-    if (!fits) {
-      drawing?.currentPassCutShort = true
-      return false
+    if (fits) {
+      operationsSpentInNest += passCost
+      drawingPasses?.let {
+        val heldBefore = it.heldOperations
+        it.currentPassOperations += passCost
+        operationsHeldByDrawings += it.heldOperations - heldBefore
+      }
+    } else {
+      drawingPasses?.currentPassCutShort = true
     }
-    spentInNest += passCost
-    drawing?.let {
-      val heldBefore = it.held
-      it.currentPass += passCost
-      heldByDrawings += it.held - heldBefore
-    }
-    return true
+    return fits
   }
 
   /**
@@ -165,28 +166,28 @@ internal class RcLoopBudget(private val requestRepaint: () -> Unit) {
    * was cut short: that drawing can now draw more. Passes the same size as the last ask none.
    */
   private fun endNest() {
-    val started = startedInNest.toList()
-    startedInNest.clear()
-    val fell = started.filter(::endPass)
+    val started = passesStartedInNest.toList()
+    passesStartedInNest.clear()
+    val fallen = started.filter(::endPass)
     val othersCutShort =
-      when (fell.size) {
+      when (fallen.size) {
         0 -> false
-        1 -> cutShortDrawings - (if (fell.single().lastPassCutShort) 1 else 0) > 0
-        else -> cutShortDrawings > 0
+        1 -> cutShortDrawingCount > fallen.count { it.lastPassCutShort }
+        else -> cutShortDrawingCount > 0
       }
     if (othersCutShort) requestRepaint()
   }
 
-  /** Stores [passes]' pass; whether it fell below the last. */
-  private fun endPass(passes: DrawingPasses): Boolean {
-    val fell = passes.currentPass < passes.lastPass
-    heldByDrawings += passes.currentPass - passes.held
-    passes.inProgress = false
-    passes.lastPass = passes.currentPass
-    if (passes.lastPassCutShort) cutShortDrawings--
-    passes.lastPassCutShort = passes.currentPassCutShort
-    if (passes.lastPassCutShort) cutShortDrawings++
-    if (passes.releaseWhenPassEnds) release(passes.drawing)
+  /** Stores [drawingPasses]' pass in progress as its last; whether it ran fewer than the last. */
+  private fun endPass(drawingPasses: DrawingPasses): Boolean {
+    val fell = drawingPasses.currentPassOperations < drawingPasses.lastPassOperations
+    operationsHeldByDrawings += drawingPasses.currentPassOperations - drawingPasses.heldOperations
+    drawingPasses.inProgress = false
+    drawingPasses.lastPassOperations = drawingPasses.currentPassOperations
+    if (drawingPasses.lastPassCutShort) cutShortDrawingCount--
+    drawingPasses.lastPassCutShort = drawingPasses.currentPassCutShort
+    if (drawingPasses.lastPassCutShort) cutShortDrawingCount++
+    if (drawingPasses.releaseWhenPassEnds) release(drawingPasses.drawingKey)
     return fell
   }
 }

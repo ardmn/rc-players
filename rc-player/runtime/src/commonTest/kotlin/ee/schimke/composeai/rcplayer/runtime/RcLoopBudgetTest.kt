@@ -14,7 +14,10 @@ import kotlin.test.assertFailsWith
  * pass. Every loop costs two a pass, the pass and one body operation (LoopOperation.java:126-140).
  */
 class RcLoopBudgetTest {
-  private val state = RcPlayerState(RcDocument(RcHeader(RcVersion(1, 0, 0)), emptyList()))
+  private val state =
+    RcPlayerState(
+      RcDocument(RcHeader(RcVersion(major = 1, minor = 0, patch = 0)), operations = emptyList()),
+    )
   private var repaints = 0
 
   init {
@@ -24,11 +27,27 @@ class RcLoopBudgetTest {
   private val first = Any()
   private val second = Any()
 
+  /**
+   * Ported from AndroidX RcPlayerOpCountTest.singleFrameExceedingMaxOpCount_...: past the cap
+   * AndroidX throws and this player stops the loop; either way the next pass counts from zero.
+   */
   @Test
   fun aDrawingCountsItsLoopsFromZeroInEveryPass() {
     state.drawPass(first, ENDLESS)
 
     assertEquals(listOf(PASSES_IN_BUDGET), state.drawPass(first, ENDLESS))
+  }
+
+  /**
+   * Ported from AndroidX RcPlayerOpCountTest.multiFrameCanvasExecution_resetsOpCountPerFrame_...: a
+   * drawing redrawn frame after frame runs its whole loop each time, never what earlier frames
+   * spent.
+   */
+  @Test
+  fun aDrawingRedrawnFrameAfterFrameNeverAccumulatesItsCount() {
+    val frames = List(REDRAWN_FRAMES) { state.drawPass(first, PASSES_IN_BUDGET.toFloat()) }
+
+    assertEquals(List(REDRAWN_FRAMES) { listOf(PASSES_IN_BUDGET) }, frames)
   }
 
   @Test
@@ -106,7 +125,10 @@ class RcLoopBudgetTest {
 
     assertEquals(0, childPasses, "cut short by the parent's last pass")
     assertEquals(1, repaints)
-    assertEquals(PASSES_IN_BUDGET - FEW_PASSES.toInt(), drawFrame(FEW_PASSES, ENDLESS))
+    assertEquals(
+      PASSES_IN_BUDGET - FEW_PASSES.toInt(),
+      drawFrame(parentPasses = FEW_PASSES, childPasses = ENDLESS),
+    )
   }
 
   /** AndroidX does not paint an INVISIBLE component: its loops run no pass and record nothing. */
@@ -225,12 +247,15 @@ class RcLoopBudgetTest {
     assertEquals(listOf(PASSES_IN_BUDGET - FEW_PASSES.toInt()), state.drawPass(second, ENDLESS))
   }
 
-  /** One pass of [drawing], running [loop] once per entry of [loopPasses]; the passes each ran. */
+  /**
+   * One pass of the drawing keyed [drawingKey], running [loop] once per entry of [loopPasses]; the
+   * passes each ran.
+   */
   private fun RcPlayerState.drawPass(
-    drawing: Any,
+    drawingKey: Any,
     vararg loopPasses: Float,
     painted: Boolean = true,
-  ): List<Int> = inDrawingPass(drawing, painted) { loopPasses.map { runLoop(it) } }
+  ): List<Int> = inDrawingPass(drawingKey, painted) { loopPasses.map { runLoop(it) } }
 
   /**
    * Runs [loop] up to [passes] passes, each with one body operation, [body] in each; the passes it
@@ -249,10 +274,10 @@ class RcLoopBudgetTest {
   /** One loop operation for every call, as a function's body is: `for (i = 0; i < until; i++)`. */
   private val loop =
     RcLoopOperation(
-      0,
-      RcFloatWord.literal(0f),
-      RcFloatWord.literal(1f),
-      variableReference(UNTIL_ID),
+      indexVariableId = NO_INDEX_VARIABLE,
+      from = RcFloatWord.literal(0f),
+      step = RcFloatWord.literal(1f),
+      until = variableReference(UNTIL_ID),
     )
 
   private companion object {
@@ -268,5 +293,11 @@ class RcLoopBudgetTest {
 
     /** A float id above RcSystemVariables' ids (0..35). */
     const val UNTIL_ID = 100
+
+    /** A loop with no index variable: id 0 (LoopOperation.java:123). */
+    const val NO_INDEX_VARIABLE = 0
+
+    /** AndroidX RcPlayerOpCountTest redraws ten frames to show the count does not accumulate. */
+    const val REDRAWN_FRAMES = 10
   }
 }
