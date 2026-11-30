@@ -281,20 +281,18 @@ internal class RemoteGroupComponent : RemoteVNode() {
                     this@draw.remoteCanvas.creationState.profile.supportedOperations
 
         if (hasTransform || hasClip) {
-            withTransform(
-                {
-                    if (hasTransform) {
-                        translate(translationX + pivotX, translationY + pivotY)
-                        rotate(rotation, RemoteOffset.Zero)
-                        scale(scaleX, scaleY, RemoteOffset.Zero)
-                        translate(-pivotX, -pivotY)
-                    }
-                    if (hasClip) {
-                        clipPathData.toRemotePath(clipPath, this@draw.remoteCanvas)
-                        this@draw.remoteCanvas.clipPath(clipPath)
-                    }
-                },
-            ) {
+            withTransform({
+                if (hasTransform) {
+                    translate(translationX + pivotX, translationY + pivotY)
+                    rotate(rotation, RemoteOffset.Zero)
+                    scale(scaleX, scaleY, RemoteOffset.Zero)
+                    translate(-pivotX, -pivotY)
+                }
+                if (hasClip) {
+                    clipPathData.toRemotePath(clipPath, this@draw.remoteCanvas)
+                    this@draw.remoteCanvas.clipPath(clipPath)
+                }
+            }) {
                 children.fastForEach { node ->
                     with(node) { this@draw.draw(colorFilter, viewportSize) }
                 }

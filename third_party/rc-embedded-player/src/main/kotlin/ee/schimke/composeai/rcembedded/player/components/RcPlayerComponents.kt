@@ -102,12 +102,10 @@ internal fun RcPlayerRawDocument() {
             // CoreDocument.paint does.
             document.computeScale(size.width, size.height, scale)
             val translate = document.contentTranslation(size.width, size.height, scale)
-            withTransform(
-                {
-                    translate(translate.x, translate.y)
-                    scale(scale[0], scale[1], pivot = Offset.Zero)
-                },
-            ) {
+            withTransform({
+                translate(translate.x, translate.y)
+                scale(scale[0], scale[1], pivot = Offset.Zero)
+            }) {
                 executeOperations(
                     document.operations,
                     remoteContext,
