@@ -23,6 +23,8 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import ee.schimke.composeai.rcplayer.protocol.RcAnimationSpec
 import ee.schimke.composeai.rcplayer.protocol.RcFloatWord
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -43,10 +45,22 @@ class RcLayoutTransitionClockTest {
   fun aFrozenHostClockHoldsASharedElementSwitchUntilItMoves() =
     frozenHostClockHoldsASwitch(sharesElements = true)
 
+  /**
+   * A paused preview refuses the frames a held switch polls on: the clock's own change resumes it.
+   */
+  @Test
+  fun aFrozenHostClockHoldsASwitchWhileInfiniteFramesAreRefused() =
+    frozenHostClockHoldsASwitch(sharesElements = true, context = RefusedInfiniteAnimations)
+
   /** The cross-fade holds at its start, follows the clock half way, and ends when it passes. */
-  private fun frozenHostClockHoldsASwitch(sharesElements: Boolean) {
+  private fun frozenHostClockHoldsASwitch(
+    sharesElements: Boolean,
+    context: CoroutineContext = EmptyCoroutineContext,
+  ) {
     var clockSeconds by mutableFloatStateOf(FROZEN_CLOCK_SECONDS)
-    Scene(hostClock = RcAnimationClock { clockSeconds }) { Alternatives(sharesElements) }
+    Scene(hostClock = RcAnimationClock { clockSeconds }, context = context) {
+        Alternatives(sharesElements)
+      }
       .use { scene ->
         scene.renderFrame()
         target = SECOND_ALTERNATIVE
@@ -84,10 +98,13 @@ class RcLayoutTransitionClockTest {
         val halfway = scene.renderFramesFor(FRAME_MILLIS * 2)
 
         visibility = VISIBLE
+        val restarted = scene.renderFramesFor(FRAME_MILLIS * 2)
         val held = scene.renderFramesFor(HELD_FOR_MILLIS)
 
         assertTrue(halfway.center().alpha in HALF_FADED, "half faded: ${halfway.center()}")
+        assertEquals(0f, restarted.center().alpha, "the enter starts from nothing")
         assertEquals(0f, held.center().alpha, "the enter holds at its start")
+        assertEquals(1, contentStatesCreated, "the content was composed again")
       }
   }
 
@@ -176,8 +193,11 @@ class RcLayoutTransitionClockTest {
   }
 
   /** [content] under [hostClock], on frames [FRAME_MILLIS] apart. */
-  private class Scene(hostClock: RcAnimationClock?, content: @Composable () -> Unit) :
-    AutoCloseable {
+  private class Scene(
+    hostClock: RcAnimationClock?,
+    context: CoroutineContext = EmptyCoroutineContext,
+    content: @Composable () -> Unit,
+  ) : AutoCloseable {
     var hostClock by mutableStateOf(hostClock)
     val activity = RcLayoutAnimationActivity()
     private var frameMillis = 0L
@@ -187,7 +207,7 @@ class RcLayoutTransitionClockTest {
         width = SCENE_SIZE_PX,
         height = SCENE_SIZE_PX,
         density = Density(1f),
-        coroutineContext = Dispatchers.Unconfined,
+        coroutineContext = Dispatchers.Unconfined + context,
       ) {
         CompositionLocalProvider(
           LocalRcLayoutAnimationActivity provides activity,

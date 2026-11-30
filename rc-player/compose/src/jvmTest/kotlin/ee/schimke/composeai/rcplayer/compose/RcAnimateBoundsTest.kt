@@ -24,7 +24,6 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.LookaheadScope
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
-import androidx.compose.ui.platform.InfiniteAnimationPolicy
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -41,7 +40,6 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.DurationUnit
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 
 /** A component's bounds animation (`animateRcBounds`) through the transitions no oracle covers. */
@@ -452,13 +450,6 @@ class RcAnimateBoundsTest {
     const val FROZEN_CLOCK_SECONDS = 2.5f
     /** Past the default spec's 300 ms motion and visibility. */
     const val CLOCK_PAST_A_MOVE_SECONDS = 1f
-
-    /** A host policy that refuses every infinite animation's frame, as a paused preview does. */
-    val RefusedInfiniteAnimations =
-      object : InfiniteAnimationPolicy {
-        override suspend fun <R> onInfiniteOperation(block: suspend () -> R): R =
-          throw CancellationException("infinite animations are paused")
-      }
 
     /** Long enough for a few hundred frames, short enough to fail a hang quickly. */
     val IDLE_TEST_TIMEOUT = 20.seconds
