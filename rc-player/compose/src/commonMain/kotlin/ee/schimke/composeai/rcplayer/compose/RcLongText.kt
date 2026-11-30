@@ -1,10 +1,18 @@
 package ee.schimke.composeai.rcplayer.compose
 
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.layout.FirstBaseline
 import androidx.compose.ui.layout.IntrinsicMeasurable
 import androidx.compose.ui.layout.IntrinsicMeasureScope
@@ -22,28 +30,38 @@ import androidx.compose.ui.text.MultiParagraphIntrinsics
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.isSpecified
 import kotlin.math.ceil
 
 // AndroidX counterpart: none. AndroidX lays the whole text out (a multi-line `CoreText` in a
-// `StaticLayout`, AndroidPaintContext.java:701; the embedded Compose player in a `BasicText`).
+// `StaticLayout`, AndroidPaintContext.java:701; the embedded Compose player in a `BasicText`) and
+// hangs for over 120 s on a 1 MB word. Skia breaks a word longer than a line in quadratic time
+// (TextWrapper::lookAhead walks to the word's end on every line; fixed upstream in Skia f49060a27f,
+// not yet in skiko), so a long text is laid out here only as far as it can be seen.
+
+/** A layout of a text, of which the lines in [shownLines] are on screen. */
+internal class RcShownTextLayout(val layout: TextLayoutResult, val shownLines: IntRange)
 
 /**
- * [BasicText] that lays out only the visible prefix of a text longer than [longTextLength], since
- * Skia breaks a too-long word in quadratic time; size, overflow and semantics stay the whole
- * text's.
+ * [BasicText] that lays out only what can be seen of a text longer than [longTextLength]: a prefix
+ * when a box or a line limit ends it, or the whole text in runs of whole lines when every line
+ * shows. Size, overflow and semantics stay the whole text's.
  *
+ * @param onTextLayout the layouts drawn, in text order, each with the lines it shows.
  * @param cuttable false where the whole text must be laid out (the Ahem metrics model).
  * @param autoSizeMinFontSize the smallest size [autoSize] may choose; the prefix is measured at it.
+ * @param chunkLength the chars each run of lines is laid out from when every line shows.
  */
 @Composable
 internal fun RcBasicText(
   text: String,
   modifier: Modifier,
-  onTextLayout: (TextLayoutResult) -> Unit,
+  onTextLayout: (List<RcShownTextLayout>) -> Unit,
   style: TextStyle,
   overflow: TextOverflow,
   maxLines: Int,
@@ -52,19 +70,23 @@ internal fun RcBasicText(
   autoSizeMinFontSize: TextUnit = TextUnit.Unspecified,
   cuttable: Boolean = true,
   longTextLength: Int = RC_LONG_TEXT_LENGTH,
+  chunkLength: Int = RC_TEXT_CHUNK_LENGTH,
 ) {
   val mayCut =
     rcTextBreaksLinesGreedily &&
       cuttable &&
       text.length > longTextLength &&
-      overflow != TextOverflow.Visible &&
       (autoSize == null || autoSizeMinFontSize.isSpecified)
+  val onWholeTextLayout: (TextLayoutResult) -> Unit =
+    remember(onTextLayout) {
+      { onTextLayout(listOf(RcShownTextLayout(layout = it, shownLines = 0 until it.lineCount))) }
+    }
   if (!mayCut) {
     BasicText(
       text = text,
       modifier = modifier,
       style = style,
-      onTextLayout = onTextLayout,
+      onTextLayout = onWholeTextLayout,
       overflow = overflow,
       maxLines = maxLines,
       autoSize = autoSize,
@@ -73,26 +95,44 @@ internal fun RcBasicText(
   }
   val measureStyle = if (autoSize != null) style.copy(fontSize = autoSizeMinFontSize) else style
   val prefixes =
-    remember(text, measureStyle, maxLines, textMeasurer) {
+    remember(text, measureStyle, maxLines, overflow, textMeasurer) {
       RcVisibleTextPrefixes(
         text = text,
         style = measureStyle,
         maxLines = maxLines,
+        clipsAtHeight = overflow != TextOverflow.Visible,
         textMeasurer = textMeasurer,
       )
     }
+  val chunks =
+    remember(text, style, textMeasurer, chunkLength) {
+      RcTextChunks(
+        text = text,
+        style = style,
+        textMeasurer = textMeasurer,
+        chunkLength = chunkLength,
+      )
+    }
   val shownContent =
-    remember(text, style, onTextLayout, overflow, maxLines, autoSize) {
+    remember(text, style, onWholeTextLayout, overflow, maxLines, autoSize) {
       RcShownTextContent { shown ->
         BasicText(
           text = shown,
           // The outermost value of a key wins on a node: the whole text, not the prefix.
           modifier = Modifier.semantics { this.text = AnnotatedString(text) },
           style = style,
-          onTextLayout = onTextLayout,
+          onTextLayout = onWholeTextLayout,
           overflow = overflow,
           maxLines = maxLines,
           autoSize = autoSize,
+        )
+      }
+    }
+  val chunkedContent: @Composable () -> Unit =
+    remember(text, chunks) {
+      {
+        Spacer(
+          Modifier.semantics { this.text = AnnotatedString(text) }.drawBehind { chunks.draw(this) },
         )
       }
     }
@@ -107,17 +147,41 @@ internal fun RcBasicText(
       ),
     ),
   ) { constraints ->
-    val shown = prefixes.at(constraints)
-    val placeable =
-      subcompose(slotId = Unit, content = shownContent.showing(shown)).single().measure(constraints)
-    layout(
-      placeable.width,
-      placeable.height,
-      mapOf(FirstBaseline to placeable[FirstBaseline], LastBaseline to placeable[LastBaseline]),
-    ) {
-      placeable.place(0, 0)
+    val showsEveryLine =
+      autoSize == null &&
+        maxLines == Int.MAX_VALUE &&
+        constraints.hasBoundedWidth &&
+        (overflow == TextOverflow.Visible || !constraints.hasBoundedHeight)
+    val runs = if (showsEveryLine) chunks.at(constraints) else null
+    if (runs != null) {
+      onTextLayout(runs.map { it.shown })
+      val height = constraints.constrainHeight(ceil(runs.last().bottom).toInt())
+      val placeable =
+        subcompose(slotId = RcTextSlot.CHUNKS, content = chunkedContent)
+          .single()
+          .measure(Constraints.fixed(width = constraints.maxWidth, height = height))
+      layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+    } else {
+      val shown = prefixes.at(constraints)
+      val placeable =
+        subcompose(slotId = RcTextSlot.PREFIX, content = shownContent.showing(shown))
+          .single()
+          .measure(constraints)
+      layout(
+        placeable.width,
+        placeable.height,
+        mapOf(FirstBaseline to placeable[FirstBaseline], LastBaseline to placeable[LastBaseline]),
+      ) {
+        placeable.place(0, 0)
+      }
     }
   }
+}
+
+/** What [RcBasicText] composes: one text of a prefix, or the runs of lines of the whole text. */
+private enum class RcTextSlot {
+  PREFIX,
+  CHUNKS,
 }
 
 /**
@@ -142,16 +206,16 @@ private class RcShownTextContent(private val content: @Composable (shown: String
 }
 
 /**
- * [rcVisibleTextPrefix] for one text, style and line limit: the text's scans run once, and the
+ * [rcVisibleTextPrefix] for one text, style and line limit: the text's scan runs once, and the
  * prefix is searched again only when the constraints change.
  */
 private class RcVisibleTextPrefixes(
   private val text: String,
   private val style: TextStyle,
   private val maxLines: Int,
+  private val clipsAtHeight: Boolean,
   private val textMeasurer: TextMeasurer,
 ) {
-  private val hasRightToLeft = text.any(::isRightToLeft)
   private val firstLetter = text.indexOfFirst { it.isLetter() }
   private var lastConstraints: Constraints? = null
   private var lastPrefix = RcTextPrefix(shown = text, fonts = null)
@@ -162,18 +226,15 @@ private class RcVisibleTextPrefixes(
     if (constraints != lastConstraints || fontsChanged) {
       lastConstraints = constraints
       lastPrefix =
-        if (hasRightToLeft) {
-          RcTextPrefix(shown = text, fonts = null)
-        } else {
-          rcVisibleTextPrefix(
-            text = text,
-            firstLetter = firstLetter,
-            constraints = constraints,
-            style = style,
-            maxLines = maxLines,
-            textMeasurer = textMeasurer,
-          )
-        }
+        rcVisibleTextPrefix(
+          text = text,
+          firstLetter = firstLetter,
+          constraints = constraints,
+          style = style,
+          maxLines = maxLines,
+          clipsAtHeight = clipsAtHeight,
+          textMeasurer = textMeasurer,
+        )
     }
     return lastPrefix.shown
   }
@@ -184,8 +245,9 @@ private class RcTextPrefix(val shown: String, val fonts: MultiParagraphIntrinsic
 
 /**
  * The first prefix of [text], each try [RC_TEXT_PREFIX_GROWTH] times longer, that shows all of
- * [text] visible in [constraints]; [text] itself when none does. [firstLetter] is the index of its
- * first letter, -1 for none.
+ * [text] visible in [constraints] within [maxLines]; [text] itself when none does. [firstLetter] is
+ * the index of its first letter, -1 for none. The box's height ends the text only when it
+ * [clipsAtHeight].
  */
 private fun rcVisibleTextPrefix(
   text: String,
@@ -193,16 +255,17 @@ private fun rcVisibleTextPrefix(
   constraints: Constraints,
   style: TextStyle,
   maxLines: Int,
+  clipsAtHeight: Boolean,
   textMeasurer: TextMeasurer,
 ): RcTextPrefix {
-  if (!constraints.hasBoundedHeight || !constraints.hasBoundedWidth) {
+  val heightEndsText = clipsAtHeight && constraints.hasBoundedHeight
+  if (!constraints.hasBoundedWidth || (!heightEndsText && maxLines == Int.MAX_VALUE)) {
     return RcTextPrefix(shown = text, fonts = null)
   }
   var fonts: MultiParagraphIntrinsics? = null
   var length = RC_FIRST_TEXT_PREFIX_LENGTH
   while (length < text.length) {
-    // Never between the halves of a surrogate pair.
-    val cut = if (text[length - 1].isHighSurrogate()) length + 1 else length
+    val cut = surrogateSafeEnd(text = text, end = length)
     if (cut >= text.length) break
     if (cut > firstLetter) {
       val laidOut =
@@ -216,10 +279,12 @@ private fun rcVisibleTextPrefix(
         )
       fonts = laidOut.multiParagraph.intrinsics
       val settled = laidOut.lineCount - RC_UNSETTLED_PREFIX_LINES
+      val pastTheBox =
+        heightEndsText && settled > 0 && laidOut.getLineBottom(settled - 1) > constraints.maxHeight
       if (
         settled > 0 &&
           laidOut.multiParagraph.intrinsics.maxIntrinsicWidth >= constraints.maxWidth &&
-          (settled > maxLines || laidOut.getLineBottom(settled - 1) > constraints.maxHeight)
+          (settled > maxLines || pastTheBox)
       ) {
         return RcTextPrefix(shown = text.substring(0, cut), fonts = fonts)
       }
@@ -229,33 +294,155 @@ private fun rcVisibleTextPrefix(
   return RcTextPrefix(shown = text, fonts = fonts)
 }
 
-/** [text]'s first [RC_LONG_TEXT_LENGTH] chars, never between the halves of a surrogate pair. */
-private fun longTextHead(text: String): String {
-  val length =
-    if (text.length > RC_LONG_TEXT_LENGTH && text[RC_LONG_TEXT_LENGTH - 1].isHighSurrogate()) {
-      RC_LONG_TEXT_LENGTH + 1
-    } else {
-      RC_LONG_TEXT_LENGTH
+/** [end], or one past it when it would fall between the halves of a surrogate pair. */
+private fun surrogateSafeEnd(text: String, end: Int): Int =
+  if (end in 1 until text.length && text[end - 1].isHighSurrogate()) end + 1 else end
+
+/**
+ * A run of the whole text's lines: [shown]'s layout starts up to a few lines earlier, for the
+ * shaping context, and its shown lines are drawn from [top] to [bottom] of the whole text.
+ */
+private class RcTextChunk(val shown: RcShownTextLayout, val top: Float) {
+  private val layout = shown.layout
+  private val firstTop = layout.getLineTop(shown.shownLines.first)
+
+  val bottom: Float = top + layout.getLineBottom(shown.shownLines.last) - firstTop
+
+  fun draw(scope: DrawScope) =
+    with(scope) {
+      clipRect(left = -size.width, top = top, right = 2 * size.width, bottom = bottom) {
+        translate(top = top - firstTop) { drawText(layout) }
+      }
     }
-  return text.take(length)
 }
 
-/** Right-to-left letters, Arabic digits and the bidi controls. */
-private fun isRightToLeft(char: Char): Boolean =
-  when (char.code) {
-    in 0x0590..0x08FF, // Hebrew, Arabic, Syriac, Thaana, NKo, Samaritan, Mandaic
-    in 0xFB1D..0xFDFF, // Hebrew and Arabic presentation forms A
-    in 0xFE70..0xFEFF, // Arabic presentation forms B
-    0x061C, // Arabic letter mark
-    0x200F, // right-to-left mark
-    in 0x202A..0x202E, // embeddings and overrides
-    in 0x2066..0x2069 -> true // isolates
-    // The supplementary right-to-left blocks, U+10800..U+10FFF and U+1E800..U+1EFFF.
-    in 0xD802..0xD803,
-    0xD83A,
-    0xD83B -> true
-    else -> false
+/**
+ * The whole text cut into [RcTextChunk]s at one width, kept until the width or the fonts change. A
+ * text whose lines all end at a line break is null: Skia lays it out in linear time whole.
+ */
+private class RcTextChunks(
+  private val text: String,
+  private val style: TextStyle,
+  private val textMeasurer: TextMeasurer,
+  private val chunkLength: Int,
+) {
+  private var lastWidth: IntRange? = null
+  private var lastChunks: List<RcTextChunk>? = null
+  private var shownChunks by mutableStateOf<List<RcTextChunk>>(emptyList())
+
+  fun at(constraints: Constraints): List<RcTextChunk>? {
+    val width = constraints.minWidth..constraints.maxWidth
+    val fontsChanged =
+      lastChunks?.firstOrNull()?.shown?.layout?.multiParagraph?.intrinsics?.hasStaleResolvedFonts ==
+        true
+    if (width != lastWidth || fontsChanged) {
+      lastWidth = width
+      lastChunks =
+        rcTextChunks(
+          text = text,
+          style = style,
+          width = width,
+          textMeasurer = textMeasurer,
+          chunkLength = chunkLength,
+        )
+    }
+    return lastChunks?.also { shownChunks = it }
   }
+
+  fun draw(scope: DrawScope) = shownChunks.forEach { it.draw(scope) }
+}
+
+/**
+ * [text] at [width] in runs of whole lines, each laid out from at most [chunkLength] chars past its
+ * first line, and from [RC_CONTEXT_LINES] lines before it; null when no line wraps. Each run drops
+ * its last [RC_UNSETTLED_PREFIX_LINES] lines, which the chars after it may break otherwise, so the
+ * whole costs O(text length x [chunkLength] / chars per line).
+ */
+private fun rcTextChunks(
+  text: String,
+  style: TextStyle,
+  width: IntRange,
+  textMeasurer: TextMeasurer,
+  chunkLength: Int,
+): List<RcTextChunk>? {
+  val chunks = mutableListOf<RcTextChunk>()
+  var wraps = false
+  var lineStarts = listOf(0)
+  var top = 0f
+  var length = chunkLength
+  while (true) {
+    val shownStart = lineStarts.last()
+    val end = surrogateSafeEnd(text = text, end = minOf(text.length, shownStart + length))
+    val isLast = end == text.length
+    val laidOut = rcLaidOutAfterContext(text, lineStarts, end, style, width, textMeasurer)
+    val layout = laidOut.layout
+    val firstShown = laidOut.firstShownLine
+    val endShown = if (isLast) layout.lineCount else layout.lineCount - RC_UNSETTLED_PREFIX_LINES
+    if (endShown <= firstShown) {
+      length *= RC_TEXT_PREFIX_GROWTH
+      continue
+    }
+    wraps = wraps || (firstShown until endShown).any { line -> !endsAtLineBreak(layout, line) }
+    val chunk = RcTextChunk(RcShownTextLayout(layout, firstShown until endShown), top)
+    chunks += chunk
+    if (isLast) break
+    top = chunk.bottom
+    lineStarts = (firstShown..endShown).map { laidOut.start + layout.getLineStart(it) }
+    length = chunkLength
+  }
+  return if (wraps) chunks else null
+}
+
+/** A run's layout, from [start] in the whole text, whose line [firstShownLine] starts the run. */
+private class RcContextLayout(val layout: TextLayoutResult, val start: Int, val firstShownLine: Int)
+
+/**
+ * The text from the last of [lineStarts] to [end], laid out after as many of the lines before it as
+ * keep its first line where the whole text starts it: a line laid out alone may shape its first
+ * char without its neighbour (Arabic joining) and break elsewhere.
+ */
+private fun rcLaidOutAfterContext(
+  text: String,
+  lineStarts: List<Int>,
+  end: Int,
+  style: TextStyle,
+  width: IntRange,
+  textMeasurer: TextMeasurer,
+): RcContextLayout {
+  val shownStart = lineStarts.last()
+  val contexts = (minOf(RC_CONTEXT_LINES, lineStarts.size - 1) downTo 0)
+  for (contextLines in contexts) {
+    val start = lineStarts[lineStarts.size - 1 - contextLines]
+    val layout =
+      textMeasurer.measure(
+        text = text.substring(start, end),
+        style = style,
+        overflow = TextOverflow.Clip,
+        maxLines = Int.MAX_VALUE,
+        constraints = Constraints(minWidth = width.first, maxWidth = width.last),
+      )
+    val keepsTheBreaks =
+      contextLines < layout.lineCount &&
+        (1..contextLines).all { line ->
+          start + layout.getLineStart(line) == lineStarts[lineStarts.size - 1 - contextLines + line]
+        }
+    if (keepsTheBreaks || contextLines == 0) {
+      return RcContextLayout(layout = layout, start = start, firstShownLine = contextLines)
+    }
+  }
+  error("unreachable: no context is always kept")
+}
+
+/** Whether [line] of [layout] ends at a line break or the text's end, not where it wrapped. */
+private fun endsAtLineBreak(layout: TextLayoutResult, line: Int): Boolean {
+  val end = layout.getLineEnd(line)
+  val laidOutText = layout.layoutInput.text
+  return end == laidOutText.length || laidOutText[end - 1] == '\n'
+}
+
+/** [text]'s first [RC_LONG_TEXT_LENGTH] chars, never between the halves of a surrogate pair. */
+private fun longTextHead(text: String): String =
+  text.take(surrogateSafeEnd(text = text, end = RC_LONG_TEXT_LENGTH))
 
 /**
  * Text longer than this may be cut to what can be seen. One word this long took 19 ms per Skia
@@ -274,6 +461,15 @@ internal const val RC_TEXT_PREFIX_GROWTH: Int = 4
 
 /** The prefix's last lines, which the word it cuts may break differently than the whole text. */
 internal const val RC_UNSETTLED_PREFIX_LINES: Int = 2
+
+/**
+ * The chars past its first line each run of a fully shown long text is laid out from: a 2 KiB run
+ * of one 200 px word is about 45 lines, so its quadratic break stays under 0.1 M cluster steps.
+ */
+internal const val RC_TEXT_CHUNK_LENGTH: Int = 2048
+
+/** The most lines before a run it is laid out after, for the shaping of its first char. */
+internal const val RC_CONTEXT_LINES: Int = 3
 
 /**
  * The whole text's intrinsic sizes, as [BasicText] reports them: a [SubcomposeLayout] has none of

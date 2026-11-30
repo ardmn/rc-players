@@ -2284,7 +2284,7 @@ private fun RenderLayoutNodeContent(
                   nodeModulateAlphaLayer,
                 )
                 .reportTextLayout(node.componentId, componentCoordinates, lines),
-            onTextLayout = { lines.result = it },
+            onTextLayout = { lines.shown = it },
             style =
               TextStyle(
                 color =
@@ -2435,7 +2435,7 @@ private fun RenderLayoutNodeContent(
                 )
                 .fitToLines(lines, truncatedBlock)
                 .reportTextLayout(node.componentId, componentCoordinates, lines),
-            onTextLayout = { lines.result = it },
+            onTextLayout = { lines.shown = it },
             style =
               TextStyle(
                 color =
@@ -4883,9 +4883,9 @@ internal fun RcLayoutModifiers.removingOrdered(
 /**
  * Greedy word wrap on character counts — the closed-form Ahem model (`CONFORMANCE_FORMAT.md` §2.3).
  */
-/** The latest text layout of one text component, written during its own measure pass. */
+/** The latest layouts of one text component, written during its own measure pass. */
 private class RcTextLines {
-  var result: TextLayoutResult? = null
+  var shown: List<RcShownTextLayout> = emptyList()
 }
 
 /**
@@ -4907,10 +4907,12 @@ private fun Modifier.fitToLines(
   truncatedBlock: ((maxWidth: Float, fontSize: Float) -> Size)? = null,
 ): Modifier = layout { measurable, constraints ->
   val placeable = measurable.measure(constraints)
-  val result = lines.result
-  if (result != null && result.hasVisualOverflow && truncatedBlock != null) {
+  val shown = lines.shown
+  val hasVisualOverflow = shown.any { it.layout.hasVisualOverflow }
+  val first = shown.firstOrNull()?.layout
+  if (first != null && hasVisualOverflow && truncatedBlock != null) {
     // The size the paragraph was laid out at, which autosize chose.
-    val laidOutFontSize = with(this) { result.layoutInput.style.fontSize.toPx() }
+    val laidOutFontSize = with(this) { first.layoutInput.style.fontSize.toPx() }
     val block = truncatedBlock(placeable.width.toFloat(), laidOutFontSize)
     val width =
       constraints
@@ -4922,14 +4924,16 @@ private fun Modifier.fitToLines(
         .coerceAtMost(placeable.height)
     return@layout layout(width, height) { placeable.place(0, 0) }
   }
-  if (result == null || result.lineCount == 0 || result.hasVisualOverflow) {
+  if (shown.all { it.shownLines.isEmpty() } || hasVisualOverflow) {
     return@layout layout(placeable.width, placeable.height) { placeable.place(0, 0) }
   }
   var left = Float.MAX_VALUE
   var right = 0f
-  for (line in 0 until result.lineCount) {
-    left = minOf(left, result.getLineLeft(line))
-    right = maxOf(right, result.getLineRight(line))
+  for (laidOut in shown) {
+    for (line in laidOut.shownLines) {
+      left = minOf(left, laidOut.layout.getLineLeft(line))
+      right = maxOf(right, laidOut.layout.getLineRight(line))
+    }
   }
   // A line's extent is a float sum of advances, so a run of whole-pixel glyphs can land a hair
   // above an integer; rounding that hair up reported 229 for a 228 px line.
@@ -5082,7 +5086,7 @@ private fun Modifier.reportTextLayout(
   if (listener == null || componentId == null) this
   else
     onGloballyPositioned { coordinates ->
-      lines.result?.let { listener.onTextLaidOut(componentId, coordinates, it) }
+      lines.shown.firstOrNull()?.let { listener.onTextLaidOut(componentId, coordinates, it.layout) }
     }
 
 /**

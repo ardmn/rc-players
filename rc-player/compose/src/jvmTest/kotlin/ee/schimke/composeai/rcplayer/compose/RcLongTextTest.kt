@@ -110,7 +110,7 @@ class RcLongTextTest {
         RcBasicText(
           text = text,
           modifier = Modifier,
-          onTextLayout = { shownLength = it.layoutInput.text.length },
+          onTextLayout = { shownLength = it.single().layout.layoutInput.text.length },
           style = style,
           overflow = TextOverflow.Clip,
           maxLines = Int.MAX_VALUE,
@@ -216,6 +216,9 @@ class RcLongTextTest {
     assertContentEquals(reference, candidate)
   }
 
+  private fun isRightToLeft(char: Char): Boolean =
+    Character.getDirectionality(char) in RIGHT_TO_LEFT_DIRECTIONALITIES
+
   /** One text in one box, style and line limit. */
   private class CutTextCase(
     val label: String,
@@ -234,24 +237,13 @@ class RcLongTextTest {
   private class CutTextComparison(val drawsTheSame: Boolean, val wasCut: Boolean)
 
   private fun drawsTheWhole(case: CutTextCase): CutTextComparison {
-    val reference =
-      render(case.width, case.height) {
-        BasicText(
-          case.text,
-          Modifier,
-          case.style,
-          onTextLayout = {},
-          overflow = case.limit.overflow,
-          maxLines = case.limit.maxLines,
-        )
-      }
     var shownLength = -1
     val candidate =
       render(case.width, case.height) {
         RcBasicText(
           text = case.text,
           modifier = Modifier,
-          onTextLayout = { shownLength = it.layoutInput.text.length },
+          onTextLayout = { shownLength = it.single().layout.layoutInput.text.length },
           style = case.style,
           overflow = case.limit.overflow,
           maxLines = case.limit.maxLines,
@@ -259,10 +251,42 @@ class RcLongTextTest {
           longTextLength = 0,
         )
       }
+    val wasCut = shownLength in 0 until case.text.length
+    val rightToLeft = case.text.any(::isRightToLeft)
+    val referenceText = if (rightToLeft && wasCut) case.text.take(shownLength) else case.text
+    val reference =
+      render(case.width, case.height) {
+        BasicText(
+          referenceText,
+          Modifier,
+          case.style,
+          onTextLayout = {},
+          overflow = case.limit.overflow,
+          maxLines = case.limit.maxLines,
+        )
+      }
+    val breaksAsALongerText = !rightToLeft || !wasCut || breaksAsALongerText(case, shownLength)
     return CutTextComparison(
-      drawsTheSame = reference.contentEquals(candidate),
-      wasCut = shownLength in 0 until case.text.length,
+      drawsTheSame = breaksAsALongerText && reference.contentEquals(candidate),
+      wasCut = wasCut,
     )
+  }
+
+  /**
+   * Whether the lines a box shows of [case]'s text cut to [shownLength] break where they do in the
+   * text [LONGER_RTL_REFERENCE] times as long. Pixels are compared against the cut text itself:
+   * Skia measures a right-to-left run's glyphs from its logical end, so its subpixel positions
+   * change with the run's length (a 20K-char Arabic word even fits a glyph more per line).
+   */
+  private fun breaksAsALongerText(case: CutTextCase, shownLength: Int): Boolean {
+    val longer = case.text.take(shownLength * LONGER_RTL_REFERENCE)
+    fun lineEnds(text: String): List<Int> {
+      val layout = layOut(text, case.width, case.style)
+      return (0 until layout.lineCount)
+        .takeWhile { it < case.limit.maxLines && layout.getLineTop(it) < case.height }
+        .map { layout.getLineEnd(it) }
+    }
+    return lineEnds(case.text.take(shownLength)) == lineEnds(longer)
   }
 
   @Composable
@@ -278,10 +302,10 @@ class RcLongTextTest {
       longTextLength = 0,
     )
 
-  /** [text] laid out by [BasicText] at [width], in a box tall enough for all its lines. */
-  private fun layOut(text: String, width: Int): TextLayoutResult {
+  /** [text] laid out by [BasicText] at [width] in [style], in a box tall enough for its lines. */
+  private fun layOut(text: String, width: Int, style: TextStyle = STYLE): TextLayoutResult {
     var layout: TextLayoutResult? = null
-    render(width, TALL_BOX) { BasicText(text, Modifier, STYLE, onTextLayout = { layout = it }) }
+    render(width, TALL_BOX) { BasicText(text, Modifier, style, onTextLayout = { layout = it }) }
     return checkNotNull(layout)
   }
 
@@ -385,6 +409,15 @@ class RcLongTextTest {
 
     val UNLIMITED = LineLimit(TextOverflow.Clip, Int.MAX_VALUE)
 
+    /** How much longer a text a cut right-to-left text's shown lines are checked against. */
+    const val LONGER_RTL_REFERENCE = 4
+
+    val RIGHT_TO_LEFT_DIRECTIONALITIES =
+      setOf(
+        Character.DIRECTIONALITY_RIGHT_TO_LEFT,
+        Character.DIRECTIONALITY_RIGHT_TO_LEFT_ARABIC,
+      )
+
     val TEXTS =
       listOf(
         "one word" to longText("x"),
@@ -397,6 +430,11 @@ class RcLongTextTest {
         "digits" to longText("1234567890"),
         // A prefix of the short lines is narrower than the box, the whole text is not.
         "short lines, then a long one" to longText("ab\n") + "x ".repeat(LONG_LINE_WORDS),
+        "arabic word" to longText("\u0628"),
+        "arabic words" to longText("\u0643\u062a\u0627\u0628 "),
+        "hebrew word" to longText("\u05d0"),
+        "hebrew words" to longText("\u05e9\u05dc\u05d5\u05dd "),
+        "both directions" to longText("abc \u05d0\u05d1\u05d2 123 "),
       )
 
     /** Narrower than a word, square, and wider than tall: width x height in px. */
@@ -421,7 +459,7 @@ class RcLongTextTest {
         LineLimit(TextOverflow.Ellipsis, 2),
       )
 
-    /** Every text in every box, style and line limit: 9 x 3 x 5 x 4 cases. */
+    /** Every text in every box, style and line limit: 14 x 3 x 5 x 4 cases. */
     val CUT_TEXT_CASES: List<CutTextCase> = TEXTS.flatMap { (textName, text) ->
       BOXES.flatMap { (width, height) ->
         STYLES.flatMap { (styleName, style) ->
