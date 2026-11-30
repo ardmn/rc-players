@@ -161,7 +161,7 @@ internal class RcLoopBudget(
   fun runLoop(operation: RcOperation, passCost: Int, loop: (takePass: () -> Boolean) -> Unit) {
     val passEntry = passEntries.getOrNull(passDepth - 1)
     val documentPosition =
-      if (passEntry == null && nestDepth == 0) paintRankOf(operation) else UNRANKED
+      if (passEntry == null && nestDepth == 0) loopPositions.positionOf(operation) else UNRANKED
     if (documentPosition != UNRANKED) {
       inPass(
         drawingKey = LoopOutsideDrawingKey(documentPosition = documentPosition),
@@ -220,7 +220,10 @@ internal class RcLoopBudget(
 
     val drawingPasses =
       drawings.getOrPut(drawingKey) {
-        DrawingPasses(drawingKey = drawingKey, paintRank = paintRankOf(passEntry.paintedAt))
+        val paintRank =
+          (drawingKey as? LoopOutsideDrawingKey)?.documentPosition
+            ?: paintRankOf(passEntry.paintedAt)
+        DrawingPasses(drawingKey = drawingKey, paintRank = paintRank)
       }
     startPass(drawingPasses)
     passEntry.drawingPasses = drawingPasses
@@ -239,31 +242,25 @@ internal class RcLoopBudget(
     return passEntry?.let { drawingPassesInProgress(passEntry = it, drawingKey = drawingKey) }
   }
 
-  /**
-   * Per opcode, the positions of its operations, equal ones under one key: built at the first
-   * drawing painted at that opcode, O(N) compares and hashing that opcode's operations only.
-   */
-  private val positionsOfEqualOperationsByOpcode = HashMap<Int, Map<RcOperation, List<Int>>>()
+  /** Finds a drawing's operation among all of the document's. */
+  private val operationPositions = DocumentPositionsByIdentity(operations = documentOperations)
+
+  /** Finds a loop run outside any drawing among the document's loops, which it scans alone. */
+  private val loopPositions by lazy {
+    val positionsOfLoops =
+      documentOperations.indices.filter { documentOperations[it] is RcLoopOperation }
+    DocumentPositionsByIdentity(
+      operations = positionsOfLoops.map(documentOperations::get),
+      documentPositions = positionsOfLoops,
+    )
+  }
 
   /**
    * The document position of [paintedAt], found by identity: equal operations in two components
    * paint at two places. [UNRANKED] for one the document does not hold.
    */
-  private fun paintRankOf(paintedAt: RcOperation?): Int {
-    if (paintedAt == null) return UNRANKED
-
-    val positionsOfEqualOperations =
-      positionsOfEqualOperationsByOpcode.getOrPut(paintedAt.opcode) {
-        HashMap<RcOperation, MutableList<Int>>().apply {
-          documentOperations.forEachIndexed { position, operation ->
-            if (operation.opcode == paintedAt.opcode)
-              getOrPut(operation) { ArrayList(1) } += position
-          }
-        }
-      }
-    val positionsOfEqual = positionsOfEqualOperations[paintedAt].orEmpty()
-    return positionsOfEqual.firstOrNull { documentOperations[it] === paintedAt } ?: UNRANKED
-  }
+  private fun paintRankOf(paintedAt: RcOperation?): Int =
+    paintedAt?.let(operationPositions::positionOf) ?: UNRANKED
 
   private fun spendOutsideDrawing(passCost: Int): Boolean {
     val fits = MAX_OP_COUNT - operationsSpentInNest >= passCost
@@ -396,6 +393,36 @@ internal class RcLoopBudget(
     val drawingKeys = drawingsToRedraw.toList()
     drawingsToRedraw.clear()
     requestRepaint(drawingKeys)
+  }
+
+  /**
+   * Document positions found by identity, searched outward from the last one found, as drawings and
+   * loops come in paint order: O(d) for an operation d places away, O(n) for one the document does
+   * not hold (a macro expansion's). No hashing: operations are data classes, hashed deeply.
+   */
+  private class DocumentPositionsByIdentity(
+    private val operations: List<RcOperation>,
+    private val documentPositions: List<Int>? = null,
+  ) {
+    /** Where the last search found its operation: the next one is usually near it. */
+    private var lastFoundIndex = 0
+
+    fun positionOf(operation: RcOperation): Int {
+      val foundIndex = indexNearestLastFound(operation = operation) ?: return UNRANKED
+      lastFoundIndex = foundIndex
+      return documentPositions?.get(foundIndex) ?: foundIndex
+    }
+
+    private fun indexNearestLastFound(operation: RcOperation): Int? {
+      val farthestDistance = max(lastFoundIndex, operations.lastIndex - lastFoundIndex)
+      for (distance in 0..farthestDistance) {
+        val after = lastFoundIndex + distance
+        val before = lastFoundIndex - distance
+        if (operations.getOrNull(after) === operation) return after
+        if (operations.getOrNull(before) === operation) return before
+      }
+      return null
+    }
   }
 
   /** The key of an outermost loop run outside any drawing, at its [documentPosition]. */

@@ -529,6 +529,31 @@ class RcLoopBudgetTest {
   }
 
   /**
+   * A loop outside any drawing ranks at its document position, not at its place among the loops.
+   */
+  @Test
+  fun aLoopOutsideAnyDrawingIsChargedForADrawingPaintedBeforeIt() {
+    val operationBeforeTheLoops = RcNoArg(RcOpcodes.CONTAINER_END)
+    val drawingLoop = loopUntil(untilId = LOOP_BOUND_ID)
+    val outsideLoop = loopUntil(untilId = LOOP_BOUND_ID)
+    // Two operations first, so the outside loop's index among the loops is below the drawing's.
+    val stateWithOperationsBeforeItsLoops =
+      RcPlayerState(
+        testDocument(operationBeforeTheLoops, operationBeforeTheLoops, drawingLoop, outsideLoop),
+      )
+    stateWithOperationsBeforeItsLoops.drawPass(
+      drawingKey = earlierDrawingKey,
+      FEW_PASSES,
+      paintedAt = drawingLoop,
+    )
+
+    val outsidePasses =
+      stateWithOperationsBeforeItsLoops.runLoop(passes = ENDLESS, loop = outsideLoop)
+
+    assertEquals(expected = PASSES_IN_BUDGET - FEW_PASSES, actual = outsidePasses)
+  }
+
+  /**
    * A themed-colour replay runs every such loop in one composition, as AndroidX runs them in one
    * paint: they share one budget, so a second endless one runs no pass.
    */
