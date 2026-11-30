@@ -16,22 +16,10 @@ private const val MAX_OP_COUNT = 20_000
 private const val UNRANKED = Int.MAX_VALUE
 
 /**
- * The loop budget: a loop pass and each of its body operations cost one
- * (LoopOperation.java:126-140). AndroidX counts them in paint order from zero every paint
- * (RemoteContext.java:1144, CoreDocument.java:2357), so a loop has what the loops painted before it
- * left. Compose redraws each top-level drawing alone, so each counts from zero in every pass, after
- * what the drawings painted before it held in their last pass. A drawing's paint rank is the
- * document position of the first loop its pass runs; drawings of equal rank (a function's loop) are
- * charged each other.
- *
- * Cost: a pass without loops allocates nothing and keeps no record; O(1) per loop pass; O(k) per
- * pass entry that runs a loop and per pass whose total moved, for k drawings that run loops. A
- * repaint goes only to the drawings that can draw differently.
- *
- * Confined to the thread that composes and draws, as the rest of [RcPlayerState] is.
- *
- * AndroidX counterpart: `RemoteContext.incrementOpCount`, remote-core
- * androidx/compose/remote/core/RemoteContext.java:1144.
+ * The loop budget (RemoteContext.java:1144): each drawing pass counts its loops from zero after
+ * what the drawings painted before it hold, as AndroidX counts a paint (CoreDocument.java:2357).
+ * Cost: O(1) a loop pass, O(k) a pass entry with loops for k such drawings; confined to the draw
+ * thread.
  */
 internal class RcLoopBudget(
   private val documentOperations: List<RcOperation>,
@@ -264,7 +252,7 @@ internal class RcLoopBudget(
     return fits
   }
 
-  /** What the other drawings ranked at or before [drawingPasses] hold. O(k). */
+  /** What the others ranked at or before [drawingPasses] hold; equal ranks have no order. O(k). */
   private fun heldByDrawingsPaintedBefore(drawingPasses: DrawingPasses): Int =
     drawings.values.sumOf {
       if (it !== drawingPasses && it.paintRank <= drawingPasses.paintRank) it.heldOperations else 0
@@ -344,3 +332,22 @@ internal class RcLoopBudget(
     const val NOT_COUNTED = -1
   }
 }
+
+/**
+ * Runs [block] as one pass of the top-level drawing keyed [drawingKey]: its loops count from zero
+ * after what the drawings painted before it hold. Unpainted (INVISIBLE), the drawing is released
+ * and its loops run no pass. Call it on the thread that composes and draws.
+ */
+public fun <T> RcPlayerState.inDrawingPass(drawingKey: Any, painted: Boolean, block: () -> T): T =
+  loopBudget.inPass(drawingKey = drawingKey, painted = painted, block = block)
+
+/**
+ * Releases the loop budget of the drawing keyed [drawingKey] once it will not draw again (it left
+ * the composition). Call it on the thread that composes and draws.
+ */
+public fun RcPlayerState.releaseDrawing(drawingKey: Any) {
+  loopBudget.release(drawingKey)
+}
+
+/** Runs [block], whose loops outside any drawing share one loop budget. */
+internal fun <T> RcPlayerState.inOneLoopBudget(block: () -> T): T = loopBudget.inOneNest(block)

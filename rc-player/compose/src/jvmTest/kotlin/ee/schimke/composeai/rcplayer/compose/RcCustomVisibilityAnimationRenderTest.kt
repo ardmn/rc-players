@@ -118,7 +118,10 @@ class RcCustomVisibilityAnimationRenderTest {
    */
   @Test
   fun aCustomExitFunctionsLoopSpendsTheBudgetWhileItPaints() =
-    runSkikoComposeUiTest(size = Size(60f, 20f), density = Density(1f)) {
+    runSkikoComposeUiTest(
+      size = Size(width = ROW_WITH_SIBLING_WIDTH, height = 20f),
+      density = Density(1f),
+    ) {
       start(
         exitDocument(
           exit = RcLayoutAnimation.Custom,
@@ -129,12 +132,12 @@ class RcCustomVisibilityAnimationRenderTest {
         ),
       )
 
-      val halfway = sample(150)
-      val done = sample(250)
+      val halfway = sample(millis = HALF_EXIT_MILLIS)
+      val done = sample(millis = PAST_EXIT_MILLIS)
 
-      assertTrue(!halfway.isBlue(50), "the exit's loop holds the budget: ${halfway.row()}")
-      // Gone, the component leaves its space to the sibling, now 10 px from the left.
-      assertTrue(done.isBlue(15), "released once the component is gone: ${done.row()}")
+      assertTrue(!halfway.isBlue(x = SIBLING_MIDDLE), "the exit's loop holds it: ${halfway.row()}")
+      // Gone, the component leaves its space to the sibling, right after the spacer.
+      assertTrue(done.isBlue(x = SIBLING_MIDDLE_ONCE_GONE), "released once gone: ${done.row()}")
     }
 
   @Test
@@ -366,7 +369,8 @@ class RcCustomVisibilityAnimationRenderTest {
         ),
       )
     if (sibling) {
-      operations += canvas(SIBLING, 20f, BLUE, listOf(spec(duration = 300f)), draws = siblingDraws)
+      operations +=
+        canvas(SIBLING, SIBLING_SIZE, BLUE, listOf(spec(duration = 300f)), draws = siblingDraws)
     }
     repeat(4) { operations += END }
     return RcDocument(
@@ -562,7 +566,7 @@ class RcCustomVisibilityAnimationRenderTest {
 
   /** The sibling's 20 px square, drawn in a one-pass loop so it needs the loop budget. */
   private fun oneBlueSquareInALoop(): List<RcOperation> =
-    listOf(loop(until = RcFloatWord.literal(1f)), rect(0f, 0f, 20f, 20f), END)
+    listOf(loop(until = RcFloatWord.literal(1f)), rect(0f, 0f, SIBLING_SIZE, SIBLING_SIZE), END)
 
   private fun loop(until: RcFloatWord) =
     RcLoopOperation(
@@ -650,6 +654,18 @@ class RcCustomVisibilityAnimationRenderTest {
     const val FONT_EXIT = 700
     const val ENDLESS_LOOP_EXIT = 800
     const val ENDLESS_BOUND = 900
+
+    // The row: a 10 px spacer, the 30 px component, then the 20 px square sibling.
+    const val SPACER_WIDTH = 10
+    const val COMPONENT_WIDTH = 30
+    const val SIBLING_SIZE = 20f
+    const val ROW_WITH_SIBLING_WIDTH = SPACER_WIDTH + COMPONENT_WIDTH + SIBLING_SIZE
+    const val SIBLING_MIDDLE = SPACER_WIDTH + COMPONENT_WIDTH + SIBLING_SIZE.toInt() / 2
+    const val SIBLING_MIDDLE_ONCE_GONE = SPACER_WIDTH + SIBLING_SIZE.toInt() / 2
+
+    /** Half the 300 ms exit, and past its end. */
+    const val HALF_EXIT_MILLIS = 150L
+    const val PAST_EXIT_MILLIS = 250L
     const val FONT_ID = 43
     const val FONT_TEXT = 44
     const val VARIABLE_FACE_PATH = "../../rc-player/wasm/dist-assets/fonts/RobotoFlex.ttf"

@@ -9,6 +9,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import ee.schimke.composeai.rcplayer.runtime.RcPlayerState
+import ee.schimke.composeai.rcplayer.runtime.inDrawingPass
+import ee.schimke.composeai.rcplayer.runtime.releaseDrawing
 
 /**
  * Whether the components below are painted: false under an INVISIBLE one, which AndroidX lays out

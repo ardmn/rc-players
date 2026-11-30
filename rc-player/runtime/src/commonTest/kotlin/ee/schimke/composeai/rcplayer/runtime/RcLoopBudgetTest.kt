@@ -5,15 +5,9 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 
 /**
- * The loop budget across drawings. AndroidX counts every loop pass and body operation of a paint in
- * paint order (LoopOperation.java:126-140, RemoteContext.java:1144) from zero
- * (CoreDocument.java:2357), so a loop has what the loops painted before it left. Here each drawing
- * counts from zero in every pass, after what the drawings painted before it hold.
- *
- * Ports of AndroidX compose/remote/remote-player-compose/src/test/java/androidx/compose/remote/
- * player/compose/embedded/RcPlayerOpCountTest.kt cite their source test. Not ported:
- * applyOperationsWithoutBitmaps_doesNotRecurseIntoFunctionDefineOrLoopOperation (setup traversal,
- * which spends no loop budget here).
+ * The loop budget across drawings, counted in AndroidX's paint order (RemoteContext.java:1144).
+ * Ports cite RcPlayerOpCountTest (compose/remote/remote-player-compose/src/test/java/androidx/
+ * compose/remote/player/compose/embedded/); its setup-traversal test is n/a: setup spends none.
  */
 class RcLoopBudgetTest {
   private val state =

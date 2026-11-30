@@ -1007,32 +1007,13 @@ private constructor(
   public fun forEachLoopValue(operation: RcLoopOperation, block: (Float) -> Unit): Unit =
     forEachLoopValue(operation, bodyOperations = 0, block)
 
-  private val loopBudget =
+  internal val loopBudget: RcLoopBudget =
     RcLoopBudget(
       documentOperations = document.operations,
       requestRepaint = { drawingKeys ->
         onLoopBudgetRepaint?.let(drawingKeys::forEach) ?: (onRepaint ?: onInvalidated)()
       },
     )
-
-  /**
-   * Runs [block] as one pass of the top-level drawing keyed [drawingKey]: its loops count from zero
-   * after what the drawings painted before it hold. An unpainted pass (INVISIBLE) releases it and
-   * runs no loop. Call it on the thread that composes and draws.
-   */
-  public fun <T> inDrawingPass(drawingKey: Any, painted: Boolean, block: () -> T): T =
-    loopBudget.inPass(drawingKey = drawingKey, painted = painted, block = block)
-
-  /**
-   * Releases the loop budget of the drawing keyed [drawingKey], once it will not draw again (it
-   * left the composition). Call it on the thread that composes and draws.
-   */
-  public fun releaseDrawing(drawingKey: Any) {
-    loopBudget.release(drawingKey)
-  }
-
-  /** Runs [block], whose loops outside any drawing share one loop budget. */
-  internal fun <T> inOneLoopBudget(block: () -> T): T = loopBudget.inOneNest(block)
 
   private val loopDependentExpressions = mutableMapOf<Int, List<RcFloatExpression>>()
 

@@ -709,6 +709,11 @@ public final class ee/schimke/composeai/rcplayer/runtime/RcLinkedNode$Operation 
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class ee/schimke/composeai/rcplayer/runtime/RcLoopBudgetKt {
+	public static final fun inDrawingPass (Lee/schimke/composeai/rcplayer/runtime/RcPlayerState;Ljava/lang/Object;ZLkotlin/jvm/functions/Function0;)Ljava/lang/Object;
+	public static final fun releaseDrawing (Lee/schimke/composeai/rcplayer/runtime/RcPlayerState;Ljava/lang/Object;)V
+}
+
 public final class ee/schimke/composeai/rcplayer/runtime/RcMarqueeTimelineKt {
 	public static final fun androidXMarqueeOffset (FFFFF)F
 }
@@ -993,7 +998,6 @@ public final class ee/schimke/composeai/rcplayer/runtime/RcPlayerState {
 	public final fun getRootContentDescription ()Ljava/lang/String;
 	public final fun getValueReadObserver ()Lkotlin/jvm/functions/Function1;
 	public final fun hasComponentValues (I)Z
-	public final fun inDrawingPass (Ljava/lang/Object;ZLkotlin/jvm/functions/Function0;)Ljava/lang/Object;
 	public final fun integer (I)Ljava/lang/Integer;
 	public final fun isContinuouslyDriven (I)Z
 	public final fun long (I)Ljava/lang/Long;
@@ -1013,7 +1017,6 @@ public final class ee/schimke/composeai/rcplayer/runtime/RcPlayerState {
 	public final fun publishComponentSizeChange (IFF)Z
 	public final fun publishTouchPosition (FF)Z
 	public final fun readsComponentSizeOnly (I)Z
-	public final fun releaseDrawing (Ljava/lang/Object;)V
 	public final fun requestWakeIn (Lee/schimke/composeai/rcplayer/protocol/RcWakeIn;)V
 	public final fun resolve-jeHuU8k (I)F
 	public final fun seedParticles (Lee/schimke/composeai/rcplayer/protocol/RcParticleDefine;)V
