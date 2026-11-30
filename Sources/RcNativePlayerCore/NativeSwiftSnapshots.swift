@@ -308,7 +308,8 @@ public struct NativeSwiftDocumentSnapshot: Sendable {
   /// sets it, so this can change from one snapshot to the next.
   public let needsWallClockRefresh: Bool
   /// Components whose measured geometry a document binds to a float, and the scrolls whose
-  /// published maximum offset or content length the document reads.
+  /// published maximum offset or content length the document reads; a host measures a scroll in
+  /// `NativeSwiftMeasuredSize.scroll`.
   ///
   /// Empty for almost every document, and that is the point: a host only has to measure and feed
   /// back what is named here, so the refinement costs nothing where nothing depends on it.
@@ -503,7 +504,7 @@ public struct NativeSwiftNodeSnapshot: Sendable {
   /// or a gesture moves it.
   public let scrollOffset: Float
   /// How far the scroll may travel, from the modifier's own maximum. Zero until a host's layout
-  /// publishes it (``NativeSwiftScrollMeasurement``).
+  /// publishes it (``NativeSwiftScrollMeasurement``), which hosts do only when something reads it.
   public let scrollMaximum: Float
   /// The variable a host's layout loads ``scrollMaximum`` into.
   public let scrollMaximumID: Int?
@@ -616,6 +617,11 @@ public struct NativeSwiftScrollMeasurement: Sendable, Equatable {
     self.viewport = viewport
     self.content = content
     self.travelLimit = travelLimit
+  }
+
+  /// Whether every length is finite and not negative; the session ignores any other measurement.
+  public var isValid: Bool {
+    [viewport, content, travelLimit ?? 0].allSatisfy { $0.isFinite && $0 >= 0 }
   }
 
   /// How far the scroll may travel: the overflow, capped at a positive ``travelLimit``.

@@ -342,7 +342,8 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   /// - Parameter measuredComponents: what the host laid each bound component out at, once it knows.
   ///   A component named here resolves its width and height bindings from the measurement; one that
   ///   is absent falls back to this core's own estimate, which is what every caller got before this
-  ///   parameter existed. Pass nothing on the first pass -- there is nothing to measure yet.
+  ///   parameter existed. Pass nothing on the first pass -- there is nothing to measure yet. A
+  ///   measurement's `scroll` is loaded into the session and stays, as a layout's values do.
   /// - Parameter wallClock: the host's absolute time, for a document that reads a calendar or
   ///   time-of-day variable. Omitted, those variables are left unset and the elapsed clock is the
   ///   only one a document can animate off.
@@ -1506,20 +1507,18 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     return value
   }
 
-  /// The variables a layout's scroll measurements load, as AndroidX's scroll layout loads `max` and
-  /// `notchMax`, less those already holding the value or overridden by the host. A later scroll
-  /// wins a variable two of them name. O(s) for the s scrolls in the document, usually one;
-  /// allocates nothing when nothing changed, the case of every settled frame.
+  /// The variables a layout's scroll measurements change (AndroidX loads `max` and `notchMax`),
+  /// skipping host overrides; a later scroll wins a shared one. O(s), no allocation when settled.
   private func scrollExtentWrites(
     _ measurement: (_ componentID: Int) -> NativeSwiftScrollMeasurement?
   ) -> [Int: Float] {
     var changedValues: [Int: Float] = [:]
-    func load(_ variableID: Int?, _ value: Float) {
-      guard let variableID, value.isFinite, floatOverrides[variableID] == nil else { return }
-      changedValues[variableID] = floats[variableID] == value ? nil : value
+    func load(_ variableID: Int?, _ layoutValue: Float) {
+      guard let variableID, floatOverrides[variableID] == nil else { return }
+      changedValues[variableID] = floats[variableID] == layoutValue ? nil : layoutValue
     }
     for scroll in document.scrollsWithExtents {
-      guard let measured = measurement(scroll.componentID) else { continue }
+      guard let measured = measurement(scroll.componentID), measured.isValid else { continue }
       load(scroll.scrollMaximumID, measured.maximumOffset)
       load(scroll.scrollContentLengthID, measured.content)
     }

@@ -20,6 +20,7 @@ import ee.schimke.composeai.rcplayer.runtime.RcPlayerState
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.float
@@ -55,6 +56,7 @@ class RcScrollMetricsReferenceTest {
     runDocument(LIST_PATH, onStateChanged = { stateReports += 1 }) {
       val beforeScroll = stateReports
       dragList(distance = LIST_DRAG_PX)
+      assertNotEquals(0f, readouts().getValue(OFFSET), "the drag scrolled the list")
       assertEquals(beforeScroll, stateReports, "state reports while scrolling a list")
       assertReadouts(LIST, REST, ignoring = OFFSET)
     }

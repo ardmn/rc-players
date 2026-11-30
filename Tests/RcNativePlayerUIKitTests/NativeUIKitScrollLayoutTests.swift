@@ -13,9 +13,19 @@
       try await player.layOutTwice()
       #expect(player.handedLayouts.count == 1)
       let handed = try #require(player.handedLayouts.first?.values.first)
-      let kotlin = try ScrollMetricsDocument.paged.kotlinReadout
-      #expect(points(handed.maximumOffset) == kotlin.maximumOffset)
-      #expect(points(handed.content) == kotlin.contentLength)
+      let kotlinReadout = try ScrollMetricsDocument.paged.kotlinReadout
+      #expect(points(handed.maximumOffset) == kotlinReadout.maximumOffset)
+      #expect(points(handed.content) == kotlinReadout.contentLength)
+    }
+
+    /// A scroll layout still queued when the scene goes to the background does not make the player
+    /// reopen the document from its bytes; the layout is offered again once it is active.
+    @Test func aQueuedScrollLayoutDoesNotReopenTheDocumentOnBackground() async throws {
+      let player = try UIKitScrollLayoutRecorder(.paged)
+      try await player.openAndQueueTheScrollLayout()
+      player.moveToBackgroundAndBack()
+      #expect(!player.isReopening)
+      try await player.waitForTheScrollLayout()
     }
 
     /// A layout the player refused (a background scene, a full input queue) is offered again on the

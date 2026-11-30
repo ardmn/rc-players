@@ -47,6 +47,10 @@
   actor NativePlayerEngine {
     /// One unit of host input, applied at the engine's presented frame time.
     enum Input: Sendable {
+      var isScrollLayout: Bool {
+        if case .scrollLayout = self { true } else { false }
+      }
+
       /// A host's write of a named variable.
       case setNamed(String, value: RemoteComposeNativeNamedValue)
       /// A host's clear of a named variable: back to the document's value.
@@ -383,6 +387,10 @@
 
     var count: Int { storage.count - head }
     var isEmpty: Bool { count == 0 }
+
+    func contains(where predicate: (Element) -> Bool) -> Bool {
+      storage[head...].contains(where: predicate)
+    }
 
     /// Appends `element`, or returns false and leaves the queue unchanged when it is full.
     @discardableResult

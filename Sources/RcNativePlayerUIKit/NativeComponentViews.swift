@@ -28,7 +28,7 @@
     /// it reads. Empty for almost every document; when it is not, the root view reports their real
     /// sizes back for a second pass.
     let boundComponents: Set<Int>
-    /// Set only when the document binds component geometry. See `refined(measuredComponents:)`.
+    /// Set only when `boundComponents` is not empty. See `refined(measuredComponents:)`.
     private(set) var refiner: NativeSwiftDocumentSession?
     /// The frame time this document was resolved at.
     ///
@@ -764,7 +764,7 @@
       componentView.layoutDirection =
         effectiveUserInterfaceLayoutDirection == .rightToLeft ? .rightToLeft : .leftToRight
       // A scroll's extents exist only once its children are arranged in this pass.
-      componentView.layoutIfNeeded()
+      if !document.boundComponents.isEmpty { componentView.layoutIfNeeded() }
       refineBoundGeometry()
       if var path = Self.dumpTreePath {
         if !path.hasPrefix("/") {
@@ -795,15 +795,30 @@
     /// Once per layout, and only while the sizes keep changing. A refinement can change a size —
     /// that is the point — so this would otherwise oscillate; comparing against the sizes the
     /// current tree was built from is what terminates it.
-    private func refineBoundGeometry() {
-      guard !document.boundComponents.isEmpty, document.refiner != nil else { return }
-      var measured: [Int: NativeSwiftMeasuredSize] = [:]
-      componentView.collectMeasuredSizes(of: document.boundComponents, into: &measured)
+    private func offerScrollLayout(_ measured: [Int: NativeSwiftMeasuredSize]) {
       let scrollLayout = measured.compactMapValues(\.scroll)
       if scrollLayout != sentScrollLayout, onScrollLayout(scrollLayout) {
         sentScrollLayout = scrollLayout
       }
-      guard measured != appliedMeasurements else { return }
+    }
+
+    /// Offers the scroll layout again on the next pass: one the player queued may have been
+    /// dropped with the session's pending work.
+    func offerScrollLayoutAgain() {
+      sentScrollLayout = [:]
+      setNeedsLayout()
+    }
+
+    private func refineBoundGeometry() {
+      guard !document.boundComponents.isEmpty, document.refiner != nil else { return }
+      var measured: [Int: NativeSwiftMeasuredSize] = [:]
+      componentView.collectMeasuredSizes(of: document.boundComponents, into: &measured)
+      // Only a settled layout is handed over: an unrefined pass measures the estimate's extents,
+      // and handing those over too would make the live session alternate between the two.
+      guard measured != appliedMeasurements else {
+        offerScrollLayout(measured)
+        return
+      }
       guard let refined = document.refined(measuredComponents: measured),
         componentView.canUpdate(
           with: refined.root, images: resources.images, fontNames: resources.fontNames)
@@ -811,6 +826,7 @@
         // Remember what was measured even when the refinement is refused, so a document whose
         // refinement cannot be applied is not re-measured on every single layout pass.
         appliedMeasurements = measured
+        offerScrollLayout(measured)
         return
       }
       appliedMeasurements = measured

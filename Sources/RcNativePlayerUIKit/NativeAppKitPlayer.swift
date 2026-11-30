@@ -2008,12 +2008,12 @@ private final class NativeMacDocumentView: NSView {
     super.layout()
     component.frame = bounds
     // A scroll's extents exist only once its children are arranged in this pass.
-    component.layoutSubtreeIfNeeded()
+    if !snapshot.boundComponents.isEmpty { component.layoutSubtreeIfNeeded() }
     refineBoundGeometry()
   }
 
-  /// Re-resolves bindings that reference a component's measured size after AppKit has assigned
-  /// real frames. This mirrors the UIKit host's two-pass layout without retaining a second session.
+  /// Re-resolves bindings that reference a component's measured size, and loads measured scroll
+  /// extents, after AppKit has assigned real frames. This mirrors the UIKit host's two-pass layout without retaining a second session.
   private func refineBoundGeometry() {
     guard !isRefiningBoundGeometry, !snapshot.boundComponents.isEmpty else { return }
     var measured: [Int: NativeSwiftMeasuredSize] = [:]

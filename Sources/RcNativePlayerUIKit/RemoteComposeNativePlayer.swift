@@ -363,7 +363,14 @@
       takenHostWrites = startedFrom.takenHostWrites
     }
 
-    var hasOutstandingInput: Bool { activity == .input || !inputs.isEmpty }
+    /// Whether input that changes the document's state is queued or applying. A scroll layout is
+    /// left out: the document view offers it again after a reopen, so it never forces one.
+    var hasOutstandingInput: Bool {
+      (activity == .input && !isApplyingScrollLayout)
+        || inputs.contains { !$0.input.isScrollLayout }
+    }
+    /// Whether the input being applied is a scroll layout.
+    var isApplyingScrollLayout = false
 
     var isBusy: Bool { activity != .idle || !inputs.isEmpty || pendingFrame != nil }
 
@@ -1373,6 +1380,7 @@
           if scheduledFramePending { requestScheduledFrame() }
         } else if let pending = presentation.inputs.popFirst() {
           presentation.activity = .input
+          presentation.isApplyingScrollLayout = pending.input.isScrollLayout
           // The queue has room for one more input: wake one write waiting for it, not every one,
           // or `n` waiting writes would cost about `n²/2` offers. Once it is empty, wake them all,
           // so a woken write that gave up instead cannot leave the others waiting.
@@ -1961,8 +1969,8 @@
         updateFrameDriver()
       }
       // Input refused for the background may be taken now, or deferred to the reopen; a scroll
-      // layout the document view could not hand over is offered again on its next pass.
-      documentView?.setNeedsLayout()
+      // layout refused or dropped with the background's work is offered again.
+      documentView?.offerScrollLayoutAgain()
       inputAvailability.signal()
     }
   }

@@ -3152,6 +3152,22 @@ enum NativeSwiftDocumentDecoder {
         return true
       }
       if references(variableIDs, in: wakeWords) { return true }
+      // Actions and handler conditions read when they run, which a tap or an event decides.
+      if eventHandlers.contains(where: { handler in
+        references(variableIDs, in: handler.condition ?? [])
+          || handler.actions.contains { $0.reads(anyOf: variableIDs) }
+      }) {
+        return true
+      }
+      if runActions.contains(where: { $0.actions.contains { $0.reads(anyOf: variableIDs) } }) {
+        return true
+      }
+      if functions.values.contains(where: { function in
+        function.expressions.contains { references(variableIDs, in: $0.words) }
+          || function.commands.contains { references(variableIDs, in: $0.words) }
+      }) {
+        return true
+      }
       return colorExpressions.contains { references(variableIDs, in: $0.floatWords) }
     }
     // A moving clock means the frame has to be re-resolved continuously.

@@ -5,7 +5,8 @@
   @testable import RcNativePlayerUIKit
 
   /// A scroll's layout publishes its maximum offset and content length, as the Kotlin player and
-  /// AndroidX do. Expected values are the Kotlin player's readouts of the same fixtures.
+  /// AndroidX do. At rest the expected values are the Kotlin player's readouts; after a relayout
+  /// they follow AndroidX, which caps the travel where Kotlin does not.
   @MainActor @Suite struct NativeAppKitScrollMetricsTests {
     @Test func aPagedScrollPublishesItsTravelAndContentLengthAfterLayout() throws {
       let published = try AppKitScrollProbe.readout(of: .paged)
@@ -14,13 +15,13 @@
 
     @Test func aListPublishesItsTravelAndContentLengthAfterLayout() throws {
       let published = try AppKitScrollProbe.readout(of: .list)
-      let kotlin = try ScrollMetricsDocument.list.kotlinReadout
-      #expect(published.offset == kotlin.offset)
-      #expect(published.contentLength == kotlin.contentLength)
+      let kotlinReadout = try ScrollMetricsDocument.list.kotlinReadout
+      #expect(published.offset == kotlinReadout.offset)
+      #expect(published.contentLength == kotlinReadout.contentLength)
       withKnownIssue(
         "The native column gives a scroll below a sibling the column's whole height, not what the sibling leaves, so its viewport is longer than the Kotlin player's"
       ) {
-        #expect(published.maximumOffset == kotlin.maximumOffset)
+        #expect(published.maximumOffset == kotlinReadout.maximumOffset)
       }
     }
 

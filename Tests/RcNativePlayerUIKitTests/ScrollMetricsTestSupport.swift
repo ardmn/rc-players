@@ -37,7 +37,8 @@ enum ScrollMetricsDocument: String, CaseIterable {
     }
   }
 
-  var data: Data {
+  /// The fixture's encoded `.rc` bytes.
+  var encodedBytes: Data {
     get throws { try NativeTestFixtures.data("\(rawValue).rc") }
   }
 
@@ -83,7 +84,7 @@ func firstScroll(in node: NativeSwiftNodeSnapshot) -> NativeSwiftNodeSnapshot? {
     static func readout(
       of document: ScrollMetricsDocument, relaidOutWiderBy pixels: CGFloat
     ) throws -> ScrollReadout {
-      let opened = try NativeSwiftDocumentSession.open(data: document.data).snapshot()
+      let opened = try NativeSwiftDocumentSession.open(data: document.encodedBytes).snapshot()
       let declared = CGSize(width: CGFloat(opened.width), height: CGFloat(opened.height))
       let changed = CGSize(width: declared.width + pixels, height: declared.height)
       // A tap below the scroll does nothing but carry the viewport it is dispatched in.
@@ -102,12 +103,13 @@ func firstScroll(in node: NativeSwiftNodeSnapshot) -> NativeSwiftNodeSnapshot? {
       viewport: CGSize?
     ) throws -> ScrollReadout {
       let scroll = try #require(
-        firstScroll(in: try NativeSwiftDocumentSession.open(data: document.data).snapshot().root))
+        firstScroll(
+          in: try NativeSwiftDocumentSession.open(data: document.encodedBytes).snapshot().root))
       let positionID = try #require(scroll.scrollPositionID)
       let maximumID = try #require(scroll.scrollMaximumID)
       let contentLengthID = try #require(scroll.scrollContentLengthID)
       let frame = try NativeAppKitWindowController.renderFrame(
-        data: document.data, timeSeconds: timeSeconds, viewport: viewport,
+        data: document.encodedBytes, timeSeconds: timeSeconds, viewport: viewport,
         values: NativeMacValueRequest(
           floats: [positionID, maximumID, contentLengthID].map(String.init)),
         steps: try JSONDecoder().decode(
@@ -146,11 +148,34 @@ func firstScroll(in node: NativeSwiftNodeSnapshot) -> NativeSwiftNodeSnapshot? {
     init(_ document: ScrollMetricsDocument) throws {
       self.document = document
       view = RemoteComposeNativePlayerView(
-        data: try document.data, resourceResolver: nil, onError: { _ in })
+        data: try document.encodedBytes, resourceResolver: nil, onError: { _ in })
       view.onError = { [weak self] in self?.errors.append($0) }
       view.onInputApplied = { [weak self] input in
         if case .scrollLayout(let measured) = input { self?.handedLayouts.append(measured) }
       }
+    }
+
+    /// Whether the player is reopening the document from its bytes.
+    var isReopening: Bool { view.isOpeningDocument }
+
+    /// Opens the document at its declared size and lays it out once, which queues its scroll
+    /// layout without giving the player a turn to apply it.
+    func openAndQueueTheScrollLayout() async throws {
+      view.frame = CGRect(origin: .zero, size: document.size)
+      try await waitUntil("the document opens", within: 60) { !view.isOpeningDocument }
+      view.layoutIfNeeded()
+      try #require(view.hasOutstandingInput || !handedLayouts.isEmpty)
+    }
+
+    /// SwiftPM runs without a window scene, so the scene notifications are delivered directly.
+    func moveToBackgroundAndBack() {
+      view.perform(NSSelectorFromString("sceneDidEnterBackground"))
+      view.perform(NSSelectorFromString("sceneDidActivate"))
+    }
+
+    /// Waits until the player has handed the scroll layout to its session.
+    func waitForTheScrollLayout() async throws {
+      try await waitUntil("the layout reaches the session", within: 60) { !handedLayouts.isEmpty }
     }
 
     /// Opens the document at its declared size, lays it out until its scroll layout reaches the
@@ -173,7 +198,7 @@ func firstScroll(in node: NativeSwiftNodeSnapshot) -> NativeSwiftNodeSnapshot? {
     of document: ScrollMetricsDocument, layoutPasses: Int, playerAnswers: [Bool]
   ) async throws -> Int {
     let (_, frame) = try await NativePlayerEngine.open(
-      data: document.data, maximumDocumentBytes: 1 << 20)
+      data: document.encodedBytes, maximumDocumentBytes: 1 << 20)
     let model = try NativeDocument(frame: frame, timeSeconds: 0, limits: .default)
     let resources = try NativeResourceStore(
       resources: model.images, fonts: model.fonts, limits: .default,

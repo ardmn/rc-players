@@ -3063,6 +3063,47 @@ import Testing
     return output.data
   }
 
+  /// AndroidX writes "jump to the end" as a float-change action whose value names the scroll's
+  /// maximum, which reads it only when tapped; the host must still measure that scroll.
+  @Test func aScrollWhoseMaximumAnActionReadsIsMeasured() throws {
+    let tapReadsMaximum = try NativeSwiftDocumentSession.open(
+      data: scrolledRowDocument(tapCopiesTheMaximum: true)
+    ).snapshot()
+    let nothingReads = try NativeSwiftDocumentSession.open(
+      data: scrolledRowDocument(tapCopiesTheMaximum: false)
+    ).snapshot()
+    #expect(tapReadsMaximum.boundComponents == [Self.scrolledRowID])
+    #expect(nothingReads.boundComponents.isEmpty)
+  }
+
+  private static let scrolledRowID = -3
+
+  /// A row whose scroll keeps its position, maximum and content length in variables 40-42, and
+  /// whose tap, when `tapCopiesTheMaximum`, copies the maximum into variable 60.
+  private func scrolledRowDocument(tapCopiesTheMaximum: Bool) -> Data {
+    typealias Op = NativeSwiftWireOpcode
+    let (positionID, maximumID, contentLengthID, copyID) = (40, 41, 42, 60)
+    let output = Writer()
+    output.header(width: 200, height: 100)
+    for id in [positionID, maximumID, contentLengthID, copyID] {
+      output.u8(Op.dataFloat).int(id).float(0)
+    }
+    output.u8(200).int(-2)
+    output.u8(203).int(Self.scrolledRowID).int(0).int(1).int(4).float(0)
+    output.u8(226).int(1).int(Writer.nanReference(positionID)).int(Writer.nanReference(maximumID))
+      .int(Writer.nanReference(contentLengthID))
+    output.u8(Op.containerEnd)
+    if tapCopiesTheMaximum {
+      output.u8(Op.modifierClick)
+      output.u8(Op.valueFloatChangeAction).int(copyID).int(Writer.nanReference(maximumID))
+      output.u8(Op.containerEnd)
+    }
+    output.u8(201).int(-4)
+    output.u8(202).int(-5).int(0).int(2).int(2)
+    for _ in 0..<4 { output.u8(Op.containerEnd) }
+    return output.data
+  }
+
   /// A root holding one row with a horizontal scroll modifier, in AndroidX's order: the row, the
   /// container the scroll modifier opens, its 214, and only then the row's content.
   private func scrolledRowDocument() -> Data {

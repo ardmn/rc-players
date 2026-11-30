@@ -238,6 +238,21 @@ enum ParsedAction {
   case playSound(id: Int)
 }
 
+extension ParsedAction {
+  /// Whether running this action reads one of `variableIDs`. An expression action's expression is
+  /// scanned with the document's other expressions.
+  func reads(anyOf variableIDs: Set<Int>) -> Bool {
+    switch self {
+    case .floatValue(_, let value):
+      NativeSwiftFloatExpression.referenceID(value).map(variableIDs.contains) ?? false
+    case .named(let action): variableIDs.contains(action.valueID)
+    case .integerExpression, .floatExpression, .integerValue, .textValue, .hostAction,
+      .hostMetadataAction, .haptic, .playSound:
+      false
+    }
+  }
+}
+
 enum ParsedSound {
   case data(Data)
   case expression([UInt32])
@@ -618,6 +633,7 @@ extension ParsedNode {
       return true
     }
     if let marqueeVelocityWord, matches(marqueeVelocityWord) { return true }
+    if actions.values.joined().contains(where: { $0.reads(anyOf: variableIDs) }) { return true }
     if let collapsiblePriorityWord, matches(collapsiblePriorityWord) { return true }
     if let text,
       matches(text.sizeWord) || matches(text.weightWord)
