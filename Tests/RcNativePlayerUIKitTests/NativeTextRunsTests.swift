@@ -78,11 +78,35 @@ import Testing
     #expect(laidOutInRuns > cases / 2, "only \(laidOutInRuns) of \(cases) were laid out in runs")
   }
 
+  /// Dots stacked below a letter hang below its line, into the next run's first line.
+  static let dotsBelow = "x" + String(repeating: "\u{323}", count: 4) + " "
+
+  /// How far below a run's top the viewport starts: inside the dots the run above hangs there.
+  static let pointsBelowARunsTop: CGFloat = 2
+
+  @Test(.timeLimit(.minutes(1)))
+  func aViewportDrawsTheInkTheRunAboveHangsIntoIt() async {
+    let attributed = Probe.attributedText(of: Corpus.snapshot(Corpus.longText(Self.dotsBelow)))
+    let width = Self.widths[1]
+    let runs = NativeTextRuns(text: attributed, width: width)
+    await runs.completion()
+    let whole = Self.wholeTextRun(attributed, width: width)
+    let secondRunTop = runs.runs.dropFirst().first?.top ?? 0
+    let viewport = CGRect(
+      x: 0, y: secondRunTop + Self.pointsBelowARunsTop, width: width, height: Self.viewportHeight)
+
+    #expect(
+      Probe.pixels(of: runs.runs, width: width, textHeight: whole.bottom, in: viewport)
+        == Probe.pixels(of: [whole], width: width, textHeight: whole.bottom, in: viewport))
+  }
+
   /// The height before the background layout ends is the first runs' height per UTF-16 unit
   /// times the text's length; afterwards it is exact, and the owner hears of the change.
   @Test(.timeLimit(.minutes(1)))
   func aTextThatShowsEveryLineIsEstimatedThenExact() async {
-    let attributed = Probe.attributedText(of: Corpus.snapshot(Self.megabyte("word ")))
+    // Short lines first, then words: the first runs are taller per unit than the rest.
+    let shortLinesThenWords = Corpus.longText("ab\n") + Self.megabyte("word ")
+    let attributed = Probe.attributedText(of: Corpus.snapshot(shortLinesThenWords))
     let width = Self.widths[1]
     let runs = NativeTextRuns(text: attributed, width: width)
     var completions = 0
@@ -96,8 +120,10 @@ import Testing
 
     #expect(!firstRuns.isEmpty && firstRuns.count < runs.runs.count)
     #expect(
-      estimated == firstHeight + firstHeight / firstUnits * (CGFloat(attributed.length) - firstUnits))
+      estimated == firstHeight + firstHeight / firstUnits
+        * (CGFloat(attributed.length) - firstUnits))
     #expect(runs.height == runs.runs.last?.bottom)
+    #expect(runs.height < estimated)
     #expect(runs.runs.last?.end == attributed.length)
     #expect(completions == 1)
   }
@@ -155,9 +181,11 @@ import Testing
     let unbounded = CGSize(width: width, height: .infinity)
     _ = Probe.measuredSize(of: label, snapshot, in: unbounded)
 
-    await withCheckedContinuation { settled in
-      label.onTextSizeSettled = { settled.resume() }
+    let settled = AsyncStream<Void> { settledSizes in
+      label.onTextSizeSettled = { settledSizes.yield() }
     }
+    // Ends early if the test is cancelled at its time limit.
+    for await _ in settled { break }
     let measured = Probe.measuredSize(of: label, snapshot, in: unbounded)
     Probe.place(label, snapshot, in: CGRect(origin: .zero, size: measured))
 

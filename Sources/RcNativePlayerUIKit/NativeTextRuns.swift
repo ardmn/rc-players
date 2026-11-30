@@ -187,11 +187,13 @@ enum NativeTextRunLayout {
       let keepsTheBreaks =
         contextLineCount < laidOut.lines.count
         && (0...contextLineCount).allSatisfy { line in
-          start + laidOut.lines[line].start == lineStarts[lineStarts.count - 1 - contextLineCount + line]
+          start + laidOut.lines[line].start
+            == lineStarts[lineStarts.count - 1 - contextLineCount + line]
         }
       if keepsTheBreaks || contextLineCount == 0 {
         return ContextLayout(
-          text: text, start: start, paragraph: paragraph, lines: laidOut.lines, usedBottom: laidOut.usedBottom,
+          text: text, start: start, paragraph: paragraph, lines: laidOut.lines,
+          usedBottom: laidOut.usedBottom,
           firstShownLine: contextLineCount)
       }
     }
@@ -341,7 +343,9 @@ struct NativeTextRunStack {
   var onComplete: (() -> Void)?
 
   private var layoutTask: Task<Void, Never>?
-  private var completionWaiters: [CheckedContinuation<Void, Never>] = []
+  /// The callers of `completion()` still waiting, by the order they came in.
+  private var completionWaiters: [Int: CheckedContinuation<Void, Never>] = [:]
+  private var nextWaiter = 0
 
   init(text: NSAttributedString, width: CGFloat) {
     self.width = width
@@ -367,15 +371,30 @@ struct NativeTextRunStack {
     layoutTask?.cancel()
   }
 
-  /// Returns once the last run is laid out.
+  /// Returns once the last run is laid out, or when the calling task is cancelled.
   func completion() async {
     if isComplete { return }
-    await withCheckedContinuation { completionWaiters.append($0) }
+    let waiter = nextWaiter
+    nextWaiter += 1
+    await withTaskCancellationHandler {
+      await withCheckedContinuation { continuation in
+        if Task.isCancelled {
+          continuation.resume()
+        } else {
+          completionWaiters[waiter] = continuation
+        }
+      }
+    } onCancel: {
+      Task { @MainActor [weak self] in self?.completionWaiters.removeValue(forKey: waiter)?.resume()
+      }
+    }
   }
 
   /// Adds `batch`'s runs; returns false once the text needs no more.
   @discardableResult private func append(_ batch: NativeTextRunLayout.Batch) -> Bool {
-    guard !isComplete, let first = batch.runs.first, let last = batch.runs.last else { return false }
+    guard !isComplete, let first = batch.runs.first, let last = batch.runs.last else {
+      return false
+    }
     runs += batch.runs
     isComplete = batch.next == nil
     if layoutTask != nil {
@@ -384,7 +403,7 @@ struct NativeTextRunStack {
     if isComplete, layoutTask != nil {
       height = laidOutHeight
       onComplete?()
-      completionWaiters.forEach { $0.resume() }
+      completionWaiters.values.forEach { $0.resume() }
       completionWaiters.removeAll()
     }
     return !isComplete
