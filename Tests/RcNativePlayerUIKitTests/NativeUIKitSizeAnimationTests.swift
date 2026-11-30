@@ -151,8 +151,7 @@
       let written = try Self.firstWrittenWidth(oracle)
       try await write(written, to: player)
       _ = try await frameWidths(player, count: 1)
-      let documentView = try #require(
-        player.subviews.compactMap { $0 as? NativeDocumentView }.first)
+      let documentView = try shownDocumentView(player)
 
       documentView.traitCollectionDidChange(
         UITraitCollection(preferredContentSizeCategory: .extraExtraLarge))
@@ -184,6 +183,30 @@
 
       #expect(widths.allSatisfy { $0.box == $0.following }, "\(widths)")
       #expect(widths.contains { $0.box != CGFloat(Self.otherWrittenWidth) }, "it animated")
+    }
+
+    /// Another session over reused views hands its animations to every view, a view no layout
+    /// placed in it (a gone box) included, so none keeps the closed session's.
+    @Test func aSessionOverReusedViewsGivesEveryViewItsAnimations() async throws {
+      let player = try await openedPlayer(NativeTestDocuments.shownBox())
+      #expect(
+        await player.setInteger(NativeSwiftVisibility.visible, for: NativeTestDocuments.shownName))
+      try await renderFrame(1, on: player)
+      let box = try #require(componentView(NativeTestDocuments.boxID, in: player))
+      let closedSessions = try #require(box.layoutAnimations, "the placed box has animations")
+
+      player.load(NativeTestDocuments.shownBox(variableName: Self.otherVariableName))
+      try await waitUntil("the other session opens") {
+        !player.isOpeningDocument && !player.isBusy
+      }
+      player.layoutIfNeeded()
+
+      let reused = try #require(componentView(NativeTestDocuments.boxID, in: player))
+      try #require(reused === box, "the views are reused")
+      #expect(box.isHidden, "the new session's box is gone, so no layout places it")
+      let sessions = try #require(shownDocumentView(player).layoutAnimations)
+      #expect(sessions !== closedSessions)
+      #expect(box.layoutAnimations === sessions)
     }
 
     /// The injected Reduce Motion reader turns animations off as the system setting does: a write
@@ -341,6 +364,8 @@
     /// ended.
     private static let midAnimationFrame = 3
     private static let settledFrame = Int(framesPerSecond)
+    /// A variable name other than `NativeTestDocuments.shownName`: other bytes, the same views.
+    private static let otherVariableName = "other"
 
     /// Renders frame `frame` and returns `NativeSizeAnimationTestDocuments.textID`'s frame, its
     /// label's frame, and the label's clip beyond its own bounds in the text's coordinates.
@@ -352,6 +377,13 @@
       let label = try #require(text.subviews.lazy.compactMap { $0 as? NativeTextLabel }.first)
       let clip = label.layer.mask.map { label.convert($0.frame, to: text) }
       return (text.frame, label.frame, clip)
+    }
+
+    /// The document view `player` shows.
+    private func shownDocumentView(_ player: RemoteComposeNativePlayerView) throws
+      -> NativeDocumentView
+    {
+      try #require(player.subviews.lazy.compactMap { $0 as? NativeDocumentView }.first)
     }
 
     /// The oracle's index of the first frame after the write's: the write lands before frame 2.
