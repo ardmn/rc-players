@@ -307,7 +307,7 @@ internal fun applyBitmapTextMeasure(operation: RcBitmapTextMeasure, state: RcPla
       text.length,
       supportsLength = false,
     )
-    ?.let { state.setFloat(operation.outId, it) }
+    ?.let { state.updateFloat(operation.outId, it) }
 }
 
 internal fun resolveBitmapFontPathId(id: Int, state: RcPlayerState): Int =

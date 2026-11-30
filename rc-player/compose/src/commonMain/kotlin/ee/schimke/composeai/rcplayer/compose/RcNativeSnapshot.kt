@@ -463,11 +463,15 @@ public constructor(bytes: ByteArray) {
     val accepted = value.fitsWireType(state.namedVariable(qualifiedName)?.type)
     if (!accepted) return updateResult(false, timeSeconds)
     val previousValue = state.namedValue(qualifiedName)
+    val variableId = state.namedVariable(qualifiedName)?.id
+    val wasPinned = variableId != null && state.isFloatOverridden(variableId)
     state.setNamedValue(qualifiedName, value)
     return try {
       updateResult(true, timeSeconds)
     } catch (error: IllegalArgumentException) {
+      // Putting the old value back is a host write too; an id the document drove is left driven.
       state.setNamedValue(qualifiedName, previousValue)
+      if (variableId != null && !wasPinned) state.clearFloatOverride(variableId)
       pendingEvents.clear()
       throw error
     }

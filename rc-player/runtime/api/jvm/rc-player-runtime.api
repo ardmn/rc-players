@@ -952,6 +952,7 @@ public final class ee/schimke/composeai/rcplayer/runtime/RcPlayerState {
 	public final fun beginPaint ()V
 	public final fun binaryData (I)Lee/schimke/composeai/rcplayer/protocol/RcBinaryData;
 	public final fun boolean (I)Ljava/lang/Boolean;
+	public final fun clearFloatOverride (I)V
 	public final fun clearNamedValue (Ljava/lang/String;)V
 	public final fun color (I)I
 	public final fun compareParticles (Lee/schimke/composeai/rcplayer/protocol/RcParticleCompare;Lkotlin/jvm/functions/Function0;)V
@@ -994,6 +995,7 @@ public final class ee/schimke/composeai/rcplayer/runtime/RcPlayerState {
 	public final fun hasComponentValues (I)Z
 	public final fun integer (I)Ljava/lang/Integer;
 	public final fun isContinuouslyDriven (I)Z
+	public final fun isFloatOverridden (I)Z
 	public final fun long (I)Ljava/lang/Long;
 	public final fun matrixValues (I)[F
 	public final fun mesh2D (I)Lee/schimke/composeai/rcplayer/runtime/RcMesh2DGeometry;
@@ -1029,6 +1031,7 @@ public final class ee/schimke/composeai/rcplayer/runtime/RcPlayerState {
 	public final fun setText (ILjava/lang/String;)V
 	public final fun setValueReadObserver (Lkotlin/jvm/functions/Function1;)V
 	public final fun text (I)Ljava/lang/String;
+	public final fun updateFloat (IF)V
 	public final fun valueSignature (I)Ljava/lang/Object;
 }
 
