@@ -4,11 +4,8 @@ import ee.schimke.composeai.rcplayer.protocol.RcColorConstant
 import ee.schimke.composeai.rcplayer.protocol.RcColorExpression
 import ee.schimke.composeai.rcplayer.protocol.RcComponentValue
 import ee.schimke.composeai.rcplayer.protocol.RcConditionalOperations
-import ee.schimke.composeai.rcplayer.protocol.RcDocument
 import ee.schimke.composeai.rcplayer.protocol.RcFloatConstant
-import ee.schimke.composeai.rcplayer.protocol.RcFloatExpression
 import ee.schimke.composeai.rcplayer.protocol.RcFloatWord
-import ee.schimke.composeai.rcplayer.protocol.RcHeader
 import ee.schimke.composeai.rcplayer.protocol.RcIdList
 import ee.schimke.composeai.rcplayer.protocol.RcIntegerConstant
 import ee.schimke.composeai.rcplayer.protocol.RcIntegerExpression
@@ -21,372 +18,537 @@ import ee.schimke.composeai.rcplayer.protocol.RcTextLookupInt
 import ee.schimke.composeai.rcplayer.protocol.RcTextMerge
 import ee.schimke.composeai.rcplayer.protocol.RcValueFloatExpressionChangeAction
 import ee.schimke.composeai.rcplayer.protocol.RcValueIntegerExpressionChangeAction
-import ee.schimke.composeai.rcplayer.protocol.RcVersion
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 /**
  * Kotlin's answers for the Swift `NativeSwiftValueOrderTests` and
  * `NativeSwiftSinglePassResolutionTests` cases no other Kotlin test pins.
  */
 class RcValueOrderReferenceTest {
-  private fun ref(id: Int) = RcFloatWord(0x7fc00000 or id)
-
-  private val add = RcFloatExpressionEvaluator.operatorWord(RcFloatExpressionEvaluator.OFFSET + 1)
-  private val mul = RcFloatExpressionEvaluator.operatorWord(RcFloatExpressionEvaluator.OFFSET + 3)
-  private val div = RcFloatExpressionEvaluator.operatorWord(RcFloatExpressionEvaluator.OFFSET + 4)
-
-  private fun document(vararg operations: RcOperation) =
-    RcDocument(RcHeader(RcVersion(0, 1, 0)), operations.toList())
-
-  private fun RcPlayerState.applyAll(vararg operations: RcOperation) =
-    applyContentStateOperations(operations.map { RcLinkedNode.Operation(it) })
-
-  private fun pass(declarations: List<RcOperation>, operations: List<RcOperation>): RcPlayerState {
-    val state = RcPlayerState(document(*(declarations + operations).toTypedArray()))
-    state.beginFrame()
-    state.applyContentStateOperations(operations.map { RcLinkedNode.Operation(it) })
-    return state
-  }
-
   @Test
   fun aCycleThroughBothViewsAdvancesOncePerPass() {
-    val operations =
-      listOf(
-        RcIntegerExpression(60, 0b101, listOf(70, 1, RcIntegerExpression.ADD)),
-        RcFloatExpression(70, listOf(ref(60), RcFloatWord.literal(1f), add), null),
-      )
-    val state = pass(emptyList(), operations)
-    assertEquals(1, state.integer(60))
-    assertEquals(2f, state.float(70))
-    state.beginFrame()
-    state.applyContentStateOperations(operations.map { RcLinkedNode.Operation(it) })
-    assertEquals(3, state.integer(60))
-    assertEquals(4f, state.float(70))
+    val counter = integerSum(COUNTER_ID, sourceId = FOLLOWER_ID, addend = 1)
+    val follower = floatSum(FOLLOWER_ID, floatReference(COUNTER_ID), RcFloatWord.literal(1f))
+    val state = RcPlayerState(valueDocument(counter, follower))
+
+    val viewsAfterEachPass =
+      List(2) {
+        state.runPass(counter, follower)
+        state.integer(COUNTER_ID) to state.float(FOLLOWER_ID)
+      }
+
+    // Each pass adds one in the integer step, then one in the float step.
+    val expected =
+      List(2) { pass ->
+        val counterValue = 1 + 2 * pass
+        counterValue to counterValue + 1f
+      }
+    assertEquals(expected, viewsAfterEachPass)
   }
 
   @Test
   fun aForwardChainThroughBothViewsResolvesInOnePass() {
-    val operations = mutableListOf<RcOperation>()
-    operations += RcFloatExpression(100, listOf(RcFloatWord.literal(1.5f)), null)
-    for (step in 0 until 5) {
-      val floatIn = 100 + step * 2
-      operations +=
-        RcIntegerExpression(floatIn + 1, 0b101, listOf(floatIn, 1, RcIntegerExpression.ADD))
-      operations +=
-        RcFloatExpression(
-          floatIn + 2,
-          listOf(ref(floatIn + 1), RcFloatWord.literal(0.5f), add),
-          null,
+    val links = 0 until CHAIN_LINKS
+    val operations = buildList {
+      add(floatExpressionOf(chainFloatId(0), CHAIN_START))
+      for (link in links) {
+        add(integerSum(chainIntegerId(link), sourceId = chainFloatId(link), addend = 1))
+        add(
+          floatSum(
+            chainFloatId(link + 1),
+            floatReference(chainIntegerId(link)),
+            RcFloatWord.literal(CHAIN_FLOAT_STEP),
+          ),
         )
+      }
     }
-    val state = pass(emptyList(), operations)
-    assertEquals(listOf(2, 3, 4, 5, 6), listOf(101, 103, 105, 107, 109).map { state.integer(it) })
-    assertEquals(
-      listOf(2.5f, 3.5f, 4.5f, 5.5f, 6.5f),
-      listOf(102, 104, 106, 108, 110).map { state.float(it) },
-    )
+    val state = RcPlayerState(valueDocument(*operations.toTypedArray()))
+
+    state.runPass(*operations.toTypedArray())
+
+    // Each float is its integer plus a half, so each integer view is one more than the last.
+    val expectedIntegers = links.map { CHAIN_START.toInt() + 1 + it }
+    val expectedFloats = expectedIntegers.map { it + CHAIN_FLOAT_STEP }
+    assertEquals(expectedIntegers, links.map { state.integer(chainIntegerId(it)) })
+    assertEquals(expectedFloats, links.map { state.float(chainFloatId(it + 1)) })
   }
 
   @Test
   fun integerAndFloatExpressionAtOneId() {
-    val floatExpression = RcFloatExpression(60, listOf(RcFloatWord.literal(7.5f)), null)
-    val integerExpression = RcIntegerExpression(60, 1, listOf(52))
-    val declarations = listOf(RcIntegerConstant(52, 4))
-    val floatFirst = pass(declarations, listOf(floatExpression, integerExpression))
-    assertEquals(4, floatFirst.integer(60))
-    assertEquals(4f, floatFirst.float(60))
-    val integerFirst = pass(declarations, listOf(integerExpression, floatExpression))
-    assertEquals(7, integerFirst.integer(60))
-    assertEquals(7.5f, integerFirst.float(60))
+    val floatExpression = floatExpressionOf(SHARED_ID, FRACTIONAL_VALUE)
+    val integerExpression = integerCopy(SHARED_ID, sourceId = INTEGER_SOURCE_ID)
+    val source = RcIntegerConstant(INTEGER_SOURCE_ID, INTEGER_SOURCE_VALUE)
+
+    val floatFirst = stateAfterOnePass(listOf(source), floatExpression, integerExpression)
+    val integerFirst = stateAfterOnePass(listOf(source), integerExpression, floatExpression)
+
+    assertEquals(INTEGER_SOURCE_VALUE, floatFirst.integer(SHARED_ID))
+    assertEquals(INTEGER_SOURCE_VALUE.toFloat(), floatFirst.float(SHARED_ID))
+    assertEquals(FRACTIONAL_VALUE.toInt(), integerFirst.integer(SHARED_ID))
+    assertEquals(FRACTIONAL_VALUE, integerFirst.float(SHARED_ID))
   }
 
   @Test
   fun floatConstantAndIntegerExpressionAtOneId() {
-    val integerExpression = RcIntegerExpression(60, 1, listOf(52))
-    for (constantFirst in listOf(true, false)) {
-      val constant = RcFloatConstant(60, RcFloatWord.literal(7.5f))
-      val declarations =
-        if (constantFirst) listOf(RcIntegerConstant(52, 4), constant)
-        else listOf(RcIntegerConstant(52, 4))
-      val state =
-        RcPlayerState(
-          document(
-            *(declarations +
-                integerExpression +
-                (if (constantFirst) emptyList() else listOf(constant)))
-              .toTypedArray(),
-          ),
-        )
-      state.beginFrame()
-      state.applyContentStateOperations(listOf(RcLinkedNode.Operation(integerExpression)))
-      assertEquals(4, state.integer(60), "constantFirst=$constantFirst")
-      assertEquals(4f, state.float(60), "constantFirst=$constantFirst")
+    val source = RcIntegerConstant(INTEGER_SOURCE_ID, INTEGER_SOURCE_VALUE)
+    val integerExpression = integerCopy(SHARED_ID, sourceId = INTEGER_SOURCE_ID)
+    val constant = RcFloatConstant(SHARED_ID, RcFloatWord.literal(FRACTIONAL_VALUE))
+    val wireOrders =
+      mapOf(
+        "constant first" to listOf(source, constant, integerExpression),
+        "constant last" to listOf(source, integerExpression, constant),
+      )
+
+    for ((order, operations) in wireOrders) {
+      val state = RcPlayerState(valueDocument(*operations.toTypedArray()))
+      state.runPass(integerExpression)
+
+      assertEquals(INTEGER_SOURCE_VALUE, state.integer(SHARED_ID), order)
+      assertEquals(INTEGER_SOURCE_VALUE.toFloat(), state.float(SHARED_ID), order)
     }
   }
 
   @Test
   fun constantsReplayInWireOrder() {
-    // I53 = [51] reads the loaded value through an integer expression.
-    val reader = RcIntegerExpression(53, 1, listOf(51))
-    fun load(vararg operations: RcOperation): RcPlayerState =
-      RcPlayerState(document(*operations, reader)).apply {
-        beginFrame()
-        applyAll(reader)
-      }
-    fun f(v: Float) = RcFloatConstant(51, RcFloatWord.literal(v))
-    fun i(v: Int) = RcIntegerConstant(51, v)
-    val cases =
+    fun floatConstant(constant: Float) = RcFloatConstant(SHARED_ID, RcFloatWord.literal(constant))
+    fun integerConstant(constant: Int) = RcIntegerConstant(SHARED_ID, constant)
+    val integerPart = FRACTIONAL_CONSTANT.toInt()
+    val replays =
       listOf(
-        load(f(1.5f), f(2.5f)) to (2 to 2.5f),
-        load(i(7), i(9)) to (9 to 9f),
-        load(i(7), f(2.75f), i(7)) to (7 to 7f),
-        load(f(2.75f), i(2)) to (2 to 2.75f),
-        load(f(2.75f), i(2), f(3.25f)) to (3 to 3.25f),
-        load(i(2), f(2.75f), i(2), i(5)) to (5 to 5f),
+        ReplayCase(
+          "two floats",
+          listOf(floatConstant(FIRST_FLOAT), floatConstant(LATER_FLOAT)),
+          expectedInteger = LATER_FLOAT.toInt(),
+          expectedFloat = LATER_FLOAT,
+        ),
+        ReplayCase(
+          "two integers",
+          listOf(integerConstant(FIRST_INTEGER), integerConstant(LATER_INTEGER)),
+          expectedInteger = LATER_INTEGER,
+          expectedFloat = LATER_INTEGER.toFloat(),
+        ),
+        ReplayCase(
+          "an integer after a float with another integer part",
+          listOf(
+            integerConstant(FIRST_INTEGER),
+            floatConstant(FRACTIONAL_CONSTANT),
+            integerConstant(FIRST_INTEGER),
+          ),
+          expectedInteger = FIRST_INTEGER,
+          expectedFloat = FIRST_INTEGER.toFloat(),
+        ),
+        ReplayCase(
+          "an integer equal to the float's integer part keeps the float",
+          listOf(floatConstant(FRACTIONAL_CONSTANT), integerConstant(integerPart)),
+          expectedInteger = integerPart,
+          expectedFloat = FRACTIONAL_CONSTANT,
+        ),
+        ReplayCase(
+          "a float after that",
+          listOf(
+            floatConstant(FRACTIONAL_CONSTANT),
+            integerConstant(integerPart),
+            floatConstant(LATER_FRACTIONAL_CONSTANT),
+          ),
+          expectedInteger = LATER_FRACTIONAL_CONSTANT.toInt(),
+          expectedFloat = LATER_FRACTIONAL_CONSTANT,
+        ),
+        ReplayCase(
+          "a different integer after that",
+          listOf(
+            integerConstant(integerPart),
+            floatConstant(FRACTIONAL_CONSTANT),
+            integerConstant(integerPart),
+            integerConstant(FINAL_INTEGER),
+          ),
+          expectedInteger = FINAL_INTEGER,
+          expectedFloat = FINAL_INTEGER.toFloat(),
+        ),
       )
-    cases.forEachIndexed { index, (state, expected) ->
-      assertEquals(expected.first, state.integer(51), "case $index")
-      assertEquals(expected.second, state.float(51), "case $index")
-      assertEquals(expected.first, state.integer(53), "case $index")
+    val reader = integerCopy(READER_ID, sourceId = SHARED_ID)
+
+    for (replay in replays) {
+      val state = stateAfterOnePass(replay.constants, reader)
+
+      assertEquals(replay.expectedInteger, state.integer(SHARED_ID), replay.name)
+      assertEquals(replay.expectedFloat, state.float(SHARED_ID), replay.name)
+      assertEquals(replay.expectedInteger, state.integer(READER_ID), replay.name)
     }
   }
 
-  /** Float 50 = 4; int 60 = [50]; float 52 = 8 / [60]: 2. */
   @Test
   fun divisionByAnIntegerViewOfAFloat() {
-    val operations =
-      arrayOf<RcOperation>(
-        RcFloatExpression(50, listOf(RcFloatWord.literal(4f)), null),
-        RcIntegerExpression(60, 1, listOf(50)),
-        RcFloatExpression(52, listOf(RcFloatWord.literal(8f), ref(60), div), null),
-      )
-    val state = RcPlayerState(document(*operations))
-    state.beginFrame()
-    state.applyAll(*operations)
-    assertEquals(2f, state.float(52))
+    val divisorAsFloat = floatExpressionOf(FLOAT_SOURCE_ID, DIVISOR)
+    val divisorAsInteger = integerCopy(INTEGER_VIEW_ID, sourceId = FLOAT_SOURCE_ID)
+    val quotient =
+      floatQuotient(QUOTIENT_ID, RcFloatWord.literal(DIVIDEND), floatReference(INTEGER_VIEW_ID))
+    val operations = arrayOf<RcOperation>(divisorAsFloat, divisorAsInteger, quotient)
+    val state = RcPlayerState(valueDocument(*operations))
+
+    state.runPass(*operations)
+
+    assertEquals(DIVIDEND / DIVISOR.toInt(), state.float(QUOTIENT_ID))
   }
 
   /** A float expression, then a float constant at its id: the expression wins both views. */
   @Test
   fun floatConstantAfterAFloatExpressionAtOneId() {
-    val expression = RcFloatExpression(60, listOf(RcFloatWord.literal(7.5f)), null)
-    val reader = RcIntegerExpression(61, 1, listOf(60))
-    val state =
-      RcPlayerState(
-        document(expression, RcFloatConstant(60, RcFloatWord.literal(2.25f)), reader),
-      )
-    state.beginFrame()
-    state.applyAll(expression, reader)
-    assertEquals(7.5f, state.float(60))
-    assertEquals(7, state.integer(60))
-    assertEquals(7, state.integer(61))
+    val expression = floatExpressionOf(SHARED_ID, FRACTIONAL_VALUE)
+    val laterConstant = RcFloatConstant(SHARED_ID, RcFloatWord.literal(FRACTIONAL_CONSTANT))
+    val reader = integerCopy(READER_ID, sourceId = SHARED_ID)
+    val state = RcPlayerState(valueDocument(expression, laterConstant, reader))
+
+    state.runPass(expression, reader)
+
+    assertEquals(FRACTIONAL_VALUE, state.float(SHARED_ID))
+    assertEquals(FRACTIONAL_VALUE.toInt(), state.integer(SHARED_ID))
+    assertEquals(FRACTIONAL_VALUE.toInt(), state.integer(READER_ID))
   }
 
-  /** A host integer write by name onto an integer expression is replaced by the next pass. */
   @Test
   fun hostIntegerWriteOntoAnIntegerExpressionIsReplaced() {
-    val expression = RcIntegerExpression(60, 1, listOf(52))
+    val expression = integerCopy(SHARED_ID, sourceId = INTEGER_SOURCE_ID)
     val state =
       RcPlayerState(
-        document(
-          RcIntegerConstant(52, 4),
+        valueDocument(
+          RcIntegerConstant(INTEGER_SOURCE_ID, INTEGER_SOURCE_VALUE),
           expression,
-          RcNamedVariable(60, RcNamedVariable.INT_TYPE, "derived"),
+          RcNamedVariable(SHARED_ID, RcNamedVariable.INT_TYPE, HOST_NAME),
         ),
       )
-    state.setNamedValue("derived", RcNamedValue.Integer(9))
-    state.beginFrame()
-    state.applyAll(expression)
-    assertEquals(4, state.integer(60))
+
+    state.setNamedValue(HOST_NAME, RcNamedValue.Integer(HOST_INTEGER))
+    state.runPass(expression)
+
+    assertEquals(INTEGER_SOURCE_VALUE, state.integer(SHARED_ID))
   }
 
-  /**
-   * AndroidX `IntegerExpressionEvaluatorTest.divisionByZero_doesNotThrow`: 5 / 0 and 5 % 0 are 0.
-   */
+  /** AndroidX `IntegerExpressionEvaluatorTest.divisionByZero_doesNotThrow`. */
   @Test
   fun integerDivisionByZeroIsZero() {
-    val divide = RcIntegerExpression(60, 0b100, listOf(5, 0, RcIntegerExpression.DIV))
-    val remainder = RcIntegerExpression(61, 0b100, listOf(5, 0, RcIntegerExpression.MOD))
-    val state = RcPlayerState(document(divide, remainder))
-    state.beginFrame()
-    state.applyAll(divide, remainder)
-    assertEquals(0, state.integer(60))
-    assertEquals(0, state.integer(61))
+    val divide = integerOfLiterals(QUOTIENT_ID, INTEGER_DIVIDEND, 0, RcIntegerExpression.DIV)
+    val remainder = integerOfLiterals(REMAINDER_ID, INTEGER_DIVIDEND, 0, RcIntegerExpression.MOD)
+    val state = RcPlayerState(valueDocument(divide, remainder))
+
+    state.runPass(divide, remainder)
+
+    assertEquals(0, state.integer(QUOTIENT_ID))
+    assertEquals(0, state.integer(REMAINDER_ID))
   }
 
-  /** AndroidX `ValueFloatExpressionChangeActionOperationTest`: 4, [50] + 2.5, two clicks: 9. */
+  /** AndroidX `ValueFloatExpressionChangeActionOperationTest`. */
   @Test
   fun aFloatExpressionActionReadsTheValueTheLastClickWrote() {
-    val expression = RcFloatExpression(51, listOf(ref(50), RcFloatWord.literal(2.5f), add), null)
-    val state = RcPlayerState(document(RcFloatConstant(50, RcFloatWord.literal(4f)), expression))
-    val click =
-      RcClickActionBlock(listOf(RcLinkedNode.Operation(RcValueFloatExpressionChangeAction(50, 51))))
-    repeat(2) {
-      state.beginFrame()
-      state.applyAll(expression)
+    val increment =
+      floatSum(INCREMENT_ID, floatReference(TARGET_ID), RcFloatWord.literal(ACTION_FLOAT_STEP))
+    val state =
+      RcPlayerState(
+        valueDocument(
+          RcFloatConstant(TARGET_ID, RcFloatWord.literal(ACTION_FLOAT_START)),
+          increment,
+        ),
+      )
+    val click = clickRunning(RcValueFloatExpressionChangeAction(TARGET_ID, INCREMENT_ID))
+
+    repeat(CLICKS) {
+      state.runPass(increment)
       state.executeClick(click)
     }
-    assertEquals(9f, state.float(50))
+
+    assertEquals(ACTION_FLOAT_START + CLICKS * ACTION_FLOAT_STEP, state.float(TARGET_ID))
   }
 
   /** AndroidX `ValueIntegerExpressionChangeActionOperationTest.testIncrementMultipleTimes`. */
   @Test
   fun anIntegerExpressionActionIncrementsOnEachClick() {
-    val expression = RcIntegerExpression(60, 0b101, listOf(42, 1, RcIntegerExpression.ADD))
-    val state = RcPlayerState(document(RcIntegerConstant(42, 0), expression))
+    val increment = integerSum(INCREMENT_ID, sourceId = TARGET_ID, addend = 1)
+    val state = RcPlayerState(valueDocument(RcIntegerConstant(TARGET_ID, 0), increment))
     val click =
-      RcClickActionBlock(
-        listOf(RcLinkedNode.Operation(RcValueIntegerExpressionChangeAction(42L, 60L))),
+      clickRunning(
+        RcValueIntegerExpressionChangeAction(TARGET_ID.toLong(), INCREMENT_ID.toLong()),
       )
-    val seen =
-      List(3) {
-        state.beginFrame()
-        state.applyAll(expression)
+
+    val targetAfterEachClick =
+      List(CLICKS) {
+        state.runPass(increment)
         state.executeClick(click)
-        state.integer(42)
+        state.integer(TARGET_ID)
       }
-    assertEquals(listOf(1, 2, 3), seen)
+
+    assertEquals((1..CLICKS).toList(), targetAfterEachClick)
   }
 
-  /** AndroidX `RcPlayerDerivedDataTest.textLookupFollowsItsIndex`: 10, then 30. */
+  /** AndroidX `RcPlayerDerivedDataTest.textLookupFollowsItsIndex`. */
   @Test
   fun aLengthFollowsTheTextALookupPicks() {
     val operations =
       arrayOf<RcOperation>(
-        RcTextLookupInt(20, 10, 11),
-        RcTextLength(21, 20),
-        RcFloatExpression(22, listOf(ref(21), RcFloatWord.literal(10f), mul), null),
+        RcTextLookupInt(PICKED_TEXT_ID, TEXT_LIST_ID, TEXT_INDEX_ID),
+        RcTextLength(LENGTH_ID, PICKED_TEXT_ID),
+        floatProduct(
+          SCALED_LENGTH_ID,
+          floatReference(LENGTH_ID),
+          RcFloatWord.literal(LENGTH_SCALE),
+        ),
       )
+    val textIds = LOOKUP_TEXTS.indices.map { FIRST_TEXT_ID + it }
     val state =
       RcPlayerState(
-        document(
-          RcTextData(1, "a"),
-          RcTextData(2, "bb"),
-          RcTextData(3, "ccc"),
-          RcIdList(10, listOf(1, 2, 3)),
-          RcIntegerConstant(11, 0),
-          RcNamedVariable(11, RcNamedVariable.INT_TYPE, "index"),
+        valueDocument(
+          *LOOKUP_TEXTS.zip(textIds) { text, textId -> RcTextData(textId, text) }.toTypedArray(),
+          RcIdList(TEXT_LIST_ID, textIds),
+          RcIntegerConstant(TEXT_INDEX_ID, 0),
+          RcNamedVariable(TEXT_INDEX_ID, RcNamedVariable.INT_TYPE, HOST_NAME),
           *operations,
         ),
       )
-    state.beginFrame()
-    state.applyAll(*operations)
-    assertEquals(10f, state.float(22))
-    state.setNamedValue("index", RcNamedValue.Integer(2))
-    state.beginFrame()
-    state.applyAll(*operations)
-    assertEquals(30f, state.float(22))
+    val lastIndex = LOOKUP_TEXTS.lastIndex
+
+    state.runPass(*operations)
+    val scaledFirstLength = state.float(SCALED_LENGTH_ID)
+    state.setNamedValue(HOST_NAME, RcNamedValue.Integer(lastIndex))
+    state.runPass(*operations)
+    val scaledLastLength = state.float(SCALED_LENGTH_ID)
+
+    assertEquals(LOOKUP_TEXTS.first().length * LENGTH_SCALE, scaledFirstLength)
+    assertEquals(LOOKUP_TEXTS[lastIndex].length * LENGTH_SCALE, scaledLastLength)
   }
 
-  /**
-   * AndroidX `RcPlayerImperativeExpressionTest.loopAccumulator_readsTheValueAfterTheLoop`: F70 = 0,
-   * a four-pass loop writing F70 = [70] + 20, as the draw pass runs a loop body: 80.
-   */
+  /** AndroidX `RcPlayerImperativeExpressionTest.loopAccumulator_readsTheValueAfterTheLoop`. */
   @Test
   fun aLoopAccumulatorReadsTheValueAfterTheLoop() {
-    val step = RcFloatExpression(70, listOf(ref(70), RcFloatWord.literal(20f), add), null)
-    val state = RcPlayerState(document(RcFloatConstant(70, RcFloatWord.literal(0f))))
+    val accumulate =
+      floatSum(ACCUMULATOR_ID, floatReference(ACCUMULATOR_ID), RcFloatWord.literal(LOOP_FLOAT_STEP))
+    val loop =
+      RcLoopOperation(
+        indexVariableId = 0,
+        from = RcFloatWord.literal(0f),
+        step = RcFloatWord.literal(1f),
+        until = RcFloatWord.literal(LOOP_PASSES.toFloat()),
+      )
+    val state =
+      RcPlayerState(valueDocument(RcFloatConstant(ACCUMULATOR_ID, RcFloatWord.literal(0f))))
+
     state.beginFrame()
-    state.forEachLoopValue(
-      RcLoopOperation(0, RcFloatWord.literal(0f), RcFloatWord.literal(1f), RcFloatWord.literal(4f)),
-    ) {
-      state.applyFloatExpression(step)
-    }
-    assertEquals(80f, state.float(70))
+    state.forEachLoopValue(loop) { state.applyFloatExpression(accumulate) }
+
+    assertEquals(LOOP_PASSES * LOOP_FLOAT_STEP, state.float(ACCUMULATOR_ID))
   }
 
   /**
-   * AndroidX `GraphContextComponentValueTest.componentValueTakesPrecedenceOverStoreFloatOverride`:
-   * a host write of 999 to a component value's id, then the measurement is published again.
+   * AndroidX `GraphContextComponentValueTest.componentValueTakesPrecedenceOverStoreFloatOverride`.
    */
   @Test
   fun aComponentValueAgainstAHostWriteToItsId() {
     val state =
       RcPlayerState(
-        document(
-          RcComponentValue(RcComponentValue.WIDTH, componentId = 5, valueId = 90),
-          RcNamedVariable(90, RcNamedVariable.FLOAT_TYPE, "compWidth"),
+        valueDocument(
+          RcComponentValue(RcComponentValue.WIDTH, MEASURED_COMPONENT_ID, COMPONENT_WIDTH_ID),
+          RcNamedVariable(COMPONENT_WIDTH_ID, RcNamedVariable.FLOAT_TYPE, HOST_NAME),
         ),
       )
-    val geometry = RcComponentGeometry(100f, 100f, 0f, 0f, 0f, 0f)
-    state.publishComponentGeometry(5, geometry)
-    state.setNamedValue("compWidth", RcNamedValue.FloatValue(999f))
-    state.publishComponentGeometry(5, geometry)
-    assertEquals(100f, state.float(90))
+    val geometry =
+      RcComponentGeometry(
+        width = COMPONENT_SIDE,
+        height = COMPONENT_SIDE,
+        localX = 0f,
+        localY = 0f,
+        rootX = 0f,
+        rootY = 0f,
+      )
+
+    state.publishComponentGeometry(MEASURED_COMPONENT_ID, geometry)
+    state.setNamedValue(HOST_NAME, RcNamedValue.FloatValue(HOST_FLOAT))
+    state.publishComponentGeometry(MEASURED_COMPONENT_ID, geometry)
+
+    assertEquals(COMPONENT_SIDE, state.float(COMPONENT_WIDTH_ID))
   }
 
-  /** A conditional over a computed float: F50 = 1 + 1, then `[50] == 2` holds. */
   @Test
   fun aConditionalReadsAComputedFloat() {
-    val expression =
-      RcFloatExpression(50, listOf(RcFloatWord.literal(1f), RcFloatWord.literal(1f), add), null)
-    val state = RcPlayerState(document(expression))
-    state.beginFrame()
-    state.applyAll(expression)
-    assertEquals(
-      true,
+    val sum = floatSum(SUM_ID, RcFloatWord.literal(1f), RcFloatWord.literal(1f))
+    val state = RcPlayerState(valueDocument(sum))
+
+    state.runPass(sum)
+
+    assertTrue(
       state.evaluateConditional(
-        RcConditionalOperations(RcConditionalOperations.EQUAL, ref(50), RcFloatWord.literal(2f)),
+        RcConditionalOperations(
+          RcConditionalOperations.EQUAL,
+          floatReference(SUM_ID),
+          RcFloatWord.literal(2f),
+        ),
       ),
     )
   }
 
-  /** A host write by name onto F43 = 2 + 3 is replaced by the next evaluation: 5. */
   @Test
   fun aNamedWriteToAnExpressionsOutputIsReplacedByTheNextEvaluation() {
-    val expression =
-      RcFloatExpression(43, listOf(RcFloatWord.literal(2f), RcFloatWord.literal(3f), add), null)
+    val sum = floatSum(SUM_ID, RcFloatWord.literal(LEFT_ADDEND), RcFloatWord.literal(RIGHT_ADDEND))
     val state =
       RcPlayerState(
-        document(expression, RcNamedVariable(43, RcNamedVariable.FLOAT_TYPE, "sum")),
+        valueDocument(sum, RcNamedVariable(SUM_ID, RcNamedVariable.FLOAT_TYPE, HOST_NAME)),
       )
-    state.beginFrame()
-    state.applyAll(expression)
-    state.setNamedValue("sum", RcNamedValue.FloatValue(42f))
-    state.beginFrame()
-    state.applyAll(expression)
-    assertEquals(5f, state.float(43))
+
+    state.runPass(sum)
+    state.setNamedValue(HOST_NAME, RcNamedValue.FloatValue(HOST_FLOAT))
+    state.runPass(sum)
+
+    assertEquals(LEFT_ADDEND + RIGHT_ADDEND, state.float(SUM_ID))
   }
 
-  /** T5 = T5 + T3 appends once per frame: "ab" on the first frame and on the next. */
   @Test
   fun aMergeOntoItsOwnOutputAppendsOncePerFrame() {
-    val merge = RcTextMerge(5, 5, 3)
-    val state = RcPlayerState(document(RcTextData(3, "b"), RcTextData(5, "a"), merge))
-    val drawn =
+    val merge = RcTextMerge(MERGED_TEXT_ID, MERGED_TEXT_ID, SUFFIX_TEXT_ID)
+    val state =
+      RcPlayerState(
+        valueDocument(
+          RcTextData(SUFFIX_TEXT_ID, MERGE_SUFFIX),
+          RcTextData(MERGED_TEXT_ID, MERGE_PREFIX),
+          merge,
+        ),
+      )
+
+    val textEachFrame =
       List(2) {
-        state.beginFrame()
-        state.applyAll(merge)
-        state.text(5)
+        state.runPass(merge)
+        state.text(MERGED_TEXT_ID)
       }
-    assertEquals(listOf("ab", "ab"), drawn)
+
+    assertEquals(List(2) { MERGE_PREFIX + MERGE_SUFFIX }, textEachFrame)
   }
 
-  /**
-   * AndroidX `Utils.interpolateColor` truncates each channel: half-alpha black to white at 0.25 is
-   * 0x9F878787 (159.75 and 135.79 truncated).
-   */
+  /** AndroidX `Utils.interpolateColor` truncates each channel instead of rounding it. */
   @Test
   fun aColourInterpolationTruncatesEachChannel() {
-    val expression =
+    val interpolation =
       RcColorExpression(
-        30,
+        INTERPOLATED_COLOR_ID,
         RcColorExpression.ID_ID_INTERPOLATE,
-        7,
-        8,
-        RcFloatWord.literal(0.25f).bits,
+        FIRST_COLOR_ID,
+        LATER_COLOR_ID,
+        RcFloatWord.literal(INTERPOLATION_FRACTION).bits,
       )
     val state =
       RcPlayerState(
-        document(
-          RcColorConstant(7, 0x80000000.toInt()),
-          RcColorConstant(8, 0xffffffff.toInt()),
-          expression,
+        valueDocument(
+          RcColorConstant(FIRST_COLOR_ID, HALF_ALPHA_BLACK),
+          RcColorConstant(LATER_COLOR_ID, OPAQUE_WHITE),
+          interpolation,
         ),
       )
-    state.beginFrame()
-    state.applyAll(expression)
-    assertEquals(0x9f878787.toInt(), state.color(30))
+
+    state.runPass(interpolation)
+
+    assertEquals(QUARTER_TOWARD_WHITE_TRUNCATED, state.color(INTERPOLATED_COLOR_ID))
+  }
+
+  /** Constants at one id, loaded in this order, and both views a reader then sees. */
+  private class ReplayCase(
+    val name: String,
+    val constants: List<RcOperation>,
+    val expectedInteger: Int,
+    val expectedFloat: Float,
+  )
+
+  /** A player over [declarations] then [operations], after one pass of [operations]. */
+  private fun stateAfterOnePass(
+    declarations: List<RcOperation>,
+    vararg operations: RcOperation,
+  ): RcPlayerState {
+    val state = RcPlayerState(valueDocument(*(declarations + operations).toTypedArray()))
+    state.runPass(*operations)
+    return state
+  }
+
+  private fun clickRunning(action: RcOperation) =
+    RcClickActionBlock(listOf(RcLinkedNode.Operation(action)))
+
+  /** The float id at [link] of the chain; its integer view's id follows it. */
+  private fun chainFloatId(link: Int) = CHAIN_FIRST_ID + link * 2
+
+  private fun chainIntegerId(link: Int) = chainFloatId(link) + 1
+
+  private companion object {
+    /** Value ids, named by role; the numbers only need to differ within a test. */
+    const val SHARED_ID = 60
+    const val READER_ID = 61
+    const val INTEGER_SOURCE_ID = 52
+    const val FLOAT_SOURCE_ID = 50
+    const val INTEGER_VIEW_ID = 60
+    const val QUOTIENT_ID = 52
+    const val REMAINDER_ID = 61
+    const val TARGET_ID = 42
+    const val INCREMENT_ID = 60
+    const val COUNTER_ID = 60
+    const val FOLLOWER_ID = 70
+    const val CHAIN_FIRST_ID = 100
+    const val FIRST_TEXT_ID = 1
+    const val TEXT_LIST_ID = 10
+    const val TEXT_INDEX_ID = 11
+    const val PICKED_TEXT_ID = 20
+    const val LENGTH_ID = 21
+    const val SCALED_LENGTH_ID = 22
+    const val ACCUMULATOR_ID = 70
+    const val MEASURED_COMPONENT_ID = 5
+    const val COMPONENT_WIDTH_ID = 90
+    const val SUM_ID = 43
+    const val SUFFIX_TEXT_ID = 3
+    const val MERGED_TEXT_ID = 5
+    const val FIRST_COLOR_ID = 7
+    const val LATER_COLOR_ID = 8
+    const val INTERPOLATED_COLOR_ID = 30
+    const val HOST_NAME = "hostWritable"
+
+    /** Long enough that one pass resolving it shows forward order, not repeated passes. */
+    const val CHAIN_LINKS = 5
+    const val CHAIN_START = 1.5f
+    const val CHAIN_FLOAT_STEP = 0.5f
+
+    /** Has a fraction, so its integer view differs from it. */
+    const val FRACTIONAL_VALUE = 7.5f
+    const val INTEGER_SOURCE_VALUE = 4
+
+    /** Constants for the wire-order replay: each pair differs so the later one shows. */
+    const val FIRST_FLOAT = 1.5f
+    const val LATER_FLOAT = 2.5f
+    const val FIRST_INTEGER = 7
+    const val LATER_INTEGER = 9
+    const val FINAL_INTEGER = 5
+    const val FRACTIONAL_CONSTANT = 2.75f
+    const val LATER_FRACTIONAL_CONSTANT = 3.25f
+
+    const val DIVISOR = 4f
+    const val DIVIDEND = 8f
+    const val INTEGER_DIVIDEND = 5
+
+    /** A value the host writes, different from anything the document computes. */
+    const val HOST_INTEGER = 9
+    const val HOST_FLOAT = 999f
+
+    const val ACTION_FLOAT_START = 4f
+    const val ACTION_FLOAT_STEP = 2.5f
+    const val CLICKS = 3
+
+    /** Texts of distinct lengths, so the length shows which one the lookup picked. */
+    val LOOKUP_TEXTS = listOf("a", "bb", "ccc")
+    const val LENGTH_SCALE = 10f
+
+    const val LOOP_PASSES = 4
+    const val LOOP_FLOAT_STEP = 20f
+    const val COMPONENT_SIDE = 100f
+    const val LEFT_ADDEND = 2f
+    const val RIGHT_ADDEND = 3f
+    const val MERGE_PREFIX = "a"
+    const val MERGE_SUFFIX = "b"
+
+    const val INTERPOLATION_FRACTION = 0.25f
+    const val HALF_ALPHA_BLACK = 0x80000000.toInt()
+    const val OPAQUE_WHITE = 0xffffffff.toInt()
+
+    /** `Utils.interpolateColor` at a quarter: alpha 159.75 and each colour 135.79, truncated. */
+    const val QUARTER_TOWARD_WHITE_TRUNCATED = 0x9f878787.toInt()
   }
 }

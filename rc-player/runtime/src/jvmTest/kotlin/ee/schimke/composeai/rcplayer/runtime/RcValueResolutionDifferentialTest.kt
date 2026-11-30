@@ -57,7 +57,7 @@ import kotlin.test.fail
 class RcValueResolutionDifferentialTest {
   @Test
   fun theCommittedFixtureIsWhatTheKotlinPlayerProduces() {
-    val json = fixture()
+    val generatedFixture = fixture()
     val file =
       File(
         requireNotNull(System.getProperty(FIXTURE_PROPERTY)) {
@@ -69,17 +69,19 @@ class RcValueResolutionDifferentialTest {
           "$UPDATE_PROPERTY is unset; run this through Gradle"
         }
         .toBooleanStrict()
-    if (update) file.writeText(json)
+    if (update) file.writeText(generatedFixture)
     if (!file.isFile) fail("$file is missing; see this class's KDoc")
     val committed = file.readText().replace("\r\n", "\n").lines()
-    val generated = json.lines()
-    val line = committed.indices.firstOrNull { committed[it] != generated.getOrNull(it) }
-    if (line != null || committed.size != generated.size) {
-      val at = line ?: minOf(committed.size, generated.size)
+    val generated = generatedFixture.lines()
+    val firstDifferentLine =
+      committed.indices.firstOrNull { committed[it] != generated.getOrNull(it) }
+        ?: minOf(committed.size, generated.size).takeIf { committed.size != generated.size }
+    if (firstDifferentLine != null) {
       fail(
-        "${file.name} is stale; see this class's KDoc. First difference at line ${at + 1}:\n" +
-          "  committed: ${committed.getOrNull(at)?.take(200)}\n" +
-          "  generated: ${generated.getOrNull(at)?.take(200)}",
+        "${file.name} is stale; see this class's KDoc. First difference at line " +
+          "${firstDifferentLine + 1}:\n" +
+          "  committed: ${committed.getOrNull(firstDifferentLine)?.take(DIFF_PREVIEW_CHARS)}\n" +
+          "  generated: ${generated.getOrNull(firstDifferentLine)?.take(DIFF_PREVIEW_CHARS)}",
       )
     }
   }
@@ -87,9 +89,13 @@ class RcValueResolutionDifferentialTest {
   /** The generator reaches every kind of operation and step, so a change cannot drop one. */
   @Test
   fun theGeneratedDocumentsCoverEveryKind() {
-    assertEquals(OperationKind.entries.toSet(), cases.flatMap { it.kinds }.toSet())
-    assertEquals(StepKind.entries.toSet(), cases.flatMap { it.steps }.map { it.kind }.toSet())
-    assertEquals(ActionKind.entries.toSet(), cases.flatMap { it.actionKinds }.toSet())
+    val generatedKinds = generatedCases.flatMap { it.kinds }.toSet()
+    val generatedStepKinds = generatedCases.flatMap { it.steps }.map { it.kind }.toSet()
+    val generatedActionKinds = generatedCases.flatMap { it.actionKinds }.toSet()
+
+    assertEquals(OperationKind.entries.toSet(), generatedKinds)
+    assertEquals(StepKind.entries.toSet(), generatedStepKinds)
+    assertEquals(ActionKind.entries.toSet(), generatedActionKinds)
   }
 
   /** What a generated operation is, for [theGeneratedDocumentsCoverEveryKind]. */
@@ -129,12 +135,15 @@ class RcValueResolutionDifferentialTest {
   }
 
   /** [argument] is a [FRAME_TIMES] index, a float's bits, an integer, or 0 for a click. */
-  private data class Step(val kind: StepKind, val argument: Int, val id: Int = 0)
+  private data class Step(val kind: StepKind, val argument: Int, val targetId: Int = 0)
 
   /** The generated documents, built once for both tests. */
-  private val cases by lazy { (0 until DOCUMENTS).map { generate(SplitMix64(FIRST_SEED + it)) } }
+  private val generatedCases by lazy {
+    (0 until DOCUMENTS).map { generate(SplitMix64(FIRST_SEED + it)) }
+  }
 
-  private class Case(
+  /** A seeded document, what it contains, and the steps the replay drives it with. */
+  private class GeneratedCase(
     val seed: Long,
     val document: RcDocument,
     val kinds: Set<OperationKind>,
@@ -142,7 +151,7 @@ class RcValueResolutionDifferentialTest {
     val steps: List<Step>,
   )
 
-  private fun generate(random: SplitMix64): Case {
+  private fun generate(random: SplitMix64): GeneratedCase {
     val operations = mutableListOf<RcOperation>()
     val kinds = mutableSetOf<OperationKind>()
     val floatExpressionIds = mutableSetOf<Int>()
@@ -150,32 +159,32 @@ class RcValueResolutionDifferentialTest {
 
     /** An id an operation reads: now and then the player's own. */
     fun readID(): Int =
-      if (random.nextInt(8) == 0) SYSTEM_IDS[random.nextInt(SYSTEM_IDS.size)]
+      if (random.nextInt(SYSTEM_READ_ODDS) == 0) SYSTEM_IDS[random.nextInt(SYSTEM_IDS.size)]
       else NUMERIC_IDS[random.nextInt(NUMERIC_IDS.size)]
 
     /** An id an operation writes: rarely a system id, which the write then claims. */
     fun writeID(): Int =
-      if (random.nextInt(16) == 0) SYSTEM_IDS[random.nextInt(SYSTEM_IDS.size)]
+      if (random.nextInt(SYSTEM_WRITE_ODDS) == 0) SYSTEM_IDS[random.nextInt(SYSTEM_IDS.size)]
       else NUMERIC_IDS[random.nextInt(NUMERIC_IDS.size)]
 
-    fun quarters(limit: Int): Float = random.nextInt(-limit, limit + 1) / 4f
+    fun quarters(limit: Int): Float = random.nextInt(-limit, limit + 1) / QUARTERS_PER_UNIT
 
     fun smallInteger(): Int = random.nextInt(-INTEGER_LIMIT, INTEGER_LIMIT + 1)
 
     fun floatOperand(): RcFloatWord =
-      if (random.nextBoolean()) reference(readID())
+      if (random.nextBoolean()) floatReference(readID())
       else RcFloatWord.literal(quarters(OPERAND_QUARTERS))
 
-    operations += TEXT_IDS.mapIndexed { index, id -> RcTextData(id, TEXTS[index]) }
-    operations += COLOR_IDS.mapIndexed { index, id -> RcColorConstant(id, COLORS[index]) }
+    operations += TEXT_IDS.zip(TEXTS) { textId, text -> RcTextData(textId, text) }
+    operations += COLOR_IDS.zip(COLORS) { colorId, color -> RcColorConstant(colorId, color) }
     operations += RcIdList(ID_LIST, LOOKUP_IDS)
     operations += RcIdList(TEXT_LIST, TEXT_IDS)
-    operations += RcBitmapData(BITMAP, BITMAP_WIDTH, BITMAP_HEIGHT, 0, 0, ByteArray(4))
-    // The map's keys and values are ids nothing else writes: the Kotlin player refuses a missing
-    // key or an unset value, where the Swift session leaves the output as it was.
-    operations += DATA_MAP_KEYS.mapIndexed { index, id -> RcTextData(id, TEXTS[index]) }
-    operations += RcFloatConstant(DATA_MAP_FLOAT, RcFloatWord.literal(2.75f))
-    operations += RcIntegerConstant(DATA_MAP_INTEGER, 7)
+    operations +=
+      RcBitmapData(BITMAP, BITMAP_WIDTH, BITMAP_HEIGHT, 0, 0, ByteArray(BITMAP_PIXEL_BYTES))
+    // Ids nothing else writes: Kotlin refuses a missing key or unset value; Swift keeps the output.
+    operations += DATA_MAP_KEYS.zip(TEXTS) { keyId, key -> RcTextData(keyId, key) }
+    operations += RcFloatConstant(DATA_MAP_FLOAT, RcFloatWord.literal(DATA_MAP_FLOAT_VALUE))
+    operations += RcIntegerConstant(DATA_MAP_INTEGER, DATA_MAP_INTEGER_VALUE)
     operations +=
       RcIdMap(
         DATA_MAP,
@@ -185,11 +194,11 @@ class RcValueResolutionDifferentialTest {
         ),
       )
     // Declared before any read: Kotlin reads an unset id as its NaN bits, Swift as 0.
-    operations += NUMERIC_IDS.map { id ->
-      if (random.nextBoolean()) RcFloatConstant(id, RcFloatWord.literal(quarters(QUARTERS)))
-      else RcIntegerConstant(id, smallInteger())
+    operations += NUMERIC_IDS.map { valueId ->
+      if (random.nextBoolean()) RcFloatConstant(valueId, RcFloatWord.literal(quarters(QUARTERS)))
+      else RcIntegerConstant(valueId, smallInteger())
     }
-    repeat(random.nextInt(6, 18)) {
+    repeat(random.nextInt(MIN_OPERATIONS, MAX_OPERATIONS + 1)) {
       val kind = OperationKind.entries[random.nextInt(OperationKind.entries.size)]
       val operation =
         when (kind) {
@@ -199,47 +208,46 @@ class RcValueResolutionDifferentialTest {
           OperationKind.FLOAT_EXPRESSION -> {
             // `a (b op)*`; a literal multiplier keeps a self-multiplying cycle finite.
             val words = mutableListOf(floatOperand())
-            repeat(random.nextInt(3)) {
+            repeat(random.nextInt(MAX_OPERATORS + 1)) {
               val operator = FLOAT_OPERATORS[random.nextInt(FLOAT_OPERATORS.size)]
               words +=
-                if (operator == FLOAT_MUL) {
+                if (operator == RcFloatOperator.MUL) {
                   RcFloatWord.literal(MULTIPLIERS[random.nextInt(MULTIPLIERS.size)])
                 } else {
                   floatOperand()
                 }
               words += RcFloatExpressionEvaluator.operatorWord(operator)
             }
-            // One float expression per id: Kotlin's memo keys by output id, so a second one there
-            // never runs as written. With no free id, emit a constant.
+            // Kotlin's memo keys by output id, so a second float expression at one id never runs.
             val freeIDs = generateSequence(::writeID).take(FREE_ID_DRAWS)
-            val id = freeIDs.firstOrNull { it !in floatExpressionIds }
-            if (id == null) {
+            val outputId = freeIDs.firstOrNull { it !in floatExpressionIds }
+            if (outputId == null) {
               RcFloatConstant(writeID(), RcFloatWord.literal(quarters(QUARTERS)))
             } else {
-              floatExpressionIds += id
-              RcFloatExpression(id, words, null)
+              floatExpressionIds += outputId
+              RcFloatExpression(outputId, words, null)
             }
           }
           OperationKind.INTEGER_EXPRESSION -> {
-            val values = mutableListOf<Int>()
+            val expressionWords = mutableListOf<Int>()
             var mask = 0
             fun operand() {
               if (random.nextBoolean()) {
-                mask = mask or (1 shl values.size)
-                values += readID()
+                mask = mask or (1 shl expressionWords.size)
+                expressionWords += readID()
               } else {
-                values += random.nextInt(-LITERAL_LIMIT, LITERAL_LIMIT + 1)
+                expressionWords += random.nextInt(-LITERAL_LIMIT, LITERAL_LIMIT + 1)
               }
             }
             operand()
-            repeat(random.nextInt(3)) {
+            repeat(random.nextInt(MAX_OPERATORS + 1)) {
               operand()
-              mask = mask or (1 shl values.size)
-              values += INTEGER_OPERATORS[random.nextInt(INTEGER_OPERATORS.size)]
+              mask = mask or (1 shl expressionWords.size)
+              expressionWords += INTEGER_OPERATORS[random.nextInt(INTEGER_OPERATORS.size)]
             }
-            val id = writeID()
-            integerExpressionIds += id
-            RcIntegerExpression(id, mask, values)
+            val outputId = writeID()
+            integerExpressionIds += outputId
+            RcIntegerExpression(outputId, mask, expressionWords)
           }
           OperationKind.ID_LOOKUP ->
             RcIdLookup(
@@ -260,26 +268,27 @@ class RcValueResolutionDifferentialTest {
           OperationKind.TEXT_FROM_FLOAT ->
             RcTextFromFloat(
               outId = TEXT_IDS[random.nextInt(TEXT_IDS.size)],
-              value = reference(readID()),
-              digitsBefore = 3,
-              digitsAfter = 2,
+              value = floatReference(readID()),
+              digitsBefore = TEXT_DIGITS_BEFORE_POINT,
+              digitsAfter = TEXT_DIGITS_AFTER_POINT,
               flags = 0,
             )
           OperationKind.TEXT_SUBTEXT ->
             RcTextSubtext(
               TEXT_IDS[random.nextInt(TEXT_IDS.size)],
               TEXT_IDS[random.nextInt(TEXT_IDS.size)],
-              RcFloatWord.literal(random.nextInt(3).toFloat()),
-              RcFloatWord.literal(random.nextInt(-1, 3).toFloat()),
+              RcFloatWord.literal(random.nextInt(MAX_SUBTEXT_START + 1).toFloat()),
+              RcFloatWord.literal(
+                random.nextInt(TO_THE_END.toInt(), MAX_SUBTEXT_LENGTH + 1).toFloat(),
+              ),
             )
-          // From the start, to the end: Kotlin's substring refuses a range past a shorter text,
-          // where Swift clamps it.
+          // The whole text: Kotlin refuses a range past a shorter text, where Swift clamps it.
           OperationKind.TEXT_TRANSFORM ->
             RcTextTransform(
               TEXT_IDS[random.nextInt(TEXT_IDS.size)],
               TEXT_IDS[random.nextInt(TEXT_IDS.size)],
               RcFloatWord.literal(0f),
-              RcFloatWord.literal(-1f),
+              RcFloatWord.literal(TO_THE_END),
               TEXT_TRANSFORMS[random.nextInt(TEXT_TRANSFORMS.size)],
             )
           OperationKind.TEXT_LOOKUP ->
@@ -302,7 +311,10 @@ class RcValueResolutionDifferentialTest {
               RcColorExpression.ID_ID_INTERPOLATE,
               COLOR_IDS[random.nextInt(COLOR_IDS.size)],
               COLOR_IDS[random.nextInt(COLOR_IDS.size)],
-              RcFloatWord.literal(random.nextInt(5) / 4f).bits,
+              RcFloatWord.literal(
+                  random.nextInt(COLOR_FRACTION_STEPS + 1) / COLOR_FRACTION_STEPS.toFloat(),
+                )
+                .bits,
             )
           OperationKind.COLOR_ATTRIBUTE ->
             RcColorAttribute(
@@ -319,7 +331,7 @@ class RcValueResolutionDifferentialTest {
     operations += RcNamedVariable(NAMED_INTEGER_ID, RcNamedVariable.INT_TYPE, NAMED_INTEGER)
 
     val actions =
-      List(random.nextInt(1, 4)) {
+      List(random.nextInt(1, MAX_ACTIONS + 1)) {
         when (ActionKind.entries[random.nextInt(ActionKind.entries.size)]) {
           ActionKind.INTEGER -> RcValueIntegerChangeAction(writeID(), smallInteger())
           ActionKind.FLOAT ->
@@ -336,19 +348,25 @@ class RcValueResolutionDifferentialTest {
       }
     val document =
       RcDocument(
-        RcHeader(RcVersion(1, 1, 0), legacyWidth = 100, legacyHeight = 100, modern = false),
+        RcHeader(
+          DOCUMENT_VERSION,
+          legacyWidth = DOCUMENT_SIDE,
+          legacyHeight = DOCUMENT_SIDE,
+          modern = false,
+        ),
         buildList {
           addAll(operations)
-          addAll(listOf(RcRootLayout(1), RcLayoutContent(2)))
-          addAll(listOf(RcBoxLayout(CLICK_COMPONENT, -1, 1, 1), RcClickModifier))
+          addAll(listOf(RcRootLayout(ROOT_COMPONENT), RcLayoutContent(ROOT_CONTENT_COMPONENT)))
+          addAll(listOf(clickBox(), RcClickModifier))
           addAll(actions)
-          addAll(listOf(CONTAINER_END, RcLayoutContent(4), CONTAINER_END, CONTAINER_END))
+          addAll(listOf(CONTAINER_END, RcLayoutContent(BOX_CONTENT_COMPONENT)))
+          addAll(listOf(CONTAINER_END, CONTAINER_END))
           addAll(listOf(CONTAINER_END, CONTAINER_END))
         },
       )
     val steps = buildList {
       add(Step(StepKind.FRAME, 0))
-      repeat(random.nextInt(4, 10)) {
+      repeat(random.nextInt(MIN_STEPS, MAX_STEPS + 1)) {
         val kind = StepKind.entries[random.nextInt(StepKind.entries.size)]
         add(
           when (kind) {
@@ -370,14 +388,23 @@ class RcValueResolutionDifferentialTest {
           else -> ActionKind.FLOAT_EXPRESSION
         }
       }
-    return Case(random.seed, document, kinds, actionKinds, steps)
+    return GeneratedCase(random.seed, document, kinds, actionKinds, steps)
   }
 
+  /** The box whose click modifier holds the generated actions. */
+  private fun clickBox() =
+    RcBoxLayout(
+      CLICK_COMPONENT,
+      animationId = NO_ANIMATION,
+      horizontalPositioning = BOX_START,
+      verticalPositioning = BOX_START,
+    )
+
   /** The document's state after each step, as the Kotlin player gets there: one entry per slot. */
-  private fun play(case: Case, bytes: ByteArray): List<List<String>> {
+  private fun play(generatedCase: GeneratedCase, bytes: ByteArray): List<List<String>> {
     val document = RcDocumentCodec.decode(bytes)
     val state = RcPlayerState(document, timeSource = UtcTime)
-    val linked = RcDocumentLinker.link(document)
+    val linkedDocument = RcDocumentLinker.link(document)
     val clicks = buildList {
       fun visit(node: RcLayoutNode) {
         if (node.componentId == CLICK_COMPONENT) addAll(node.modifiers.clicks)
@@ -388,16 +415,16 @@ class RcValueResolutionDifferentialTest {
           else -> Unit
         }
       }
-      visit(requireNotNull(RcLayoutTree.build(linked)))
+      visit(requireNotNull(RcLayoutTree.build(linkedDocument)))
     }
-    return case.steps.map { step ->
+    return generatedCase.steps.map { step ->
       when (step.kind) {
         StepKind.FRAME -> {
           val time = FRAME_TIMES[step.argument]
-          state.beginFrame(time, EPOCH_MILLIS + (time * 1000).toLong())
-          state.applyLayoutContentStateOperations(linked.operations)
+          state.beginFrame(time, EPOCH_MILLIS + (time * MILLIS_PER_SECOND).toLong())
+          state.applyLayoutContentStateOperations(linkedDocument.operations)
         }
-        StepKind.SET_FLOAT_BY_ID -> state.setFloat(step.id, Float.fromBits(step.argument))
+        StepKind.SET_FLOAT_BY_ID -> state.setFloat(step.targetId, Float.fromBits(step.argument))
         StepKind.SET_NAMED_FLOAT ->
           state.setNamedValue(NAMED_FLOAT, RcNamedValue.FloatValue(Float.fromBits(step.argument)))
         StepKind.SET_NAMED_INTEGER ->
@@ -410,18 +437,17 @@ class RcValueResolutionDifferentialTest {
 
   /**
    * Each observed id as `integer/floatBits`, each text and colour, as JSON values. The integer is
-   * the stored one: `integer()` answers an unwritten id below 42 with itself; Swift has no such
-   * view.
+   * the stored one, since `integer()` answers some unwritten ids with the id itself.
    */
   private fun observe(state: RcPlayerState): List<String> {
-    val numbers = OBSERVED_IDS.map { id ->
-      val integer = state.storedInteger(id)?.toString() ?: "-"
-      val floatBits = state.float(id)?.toRawBits()?.toUInt()?.toString(16) ?: "-"
+    val numbers = OBSERVED_IDS.map { valueId ->
+      val integer = state.storedInteger(valueId)?.toString() ?: "-"
+      val floatBits = state.float(valueId)?.toRawBits()?.toUInt()?.toString(HEX_RADIX) ?: "-"
       jsonString("$integer/$floatBits")
     }
-    val texts = TEXT_IDS.map { id -> state.text(id)?.let(::jsonString) ?: "null" }
-    val colors = COLOR_IDS.map { id ->
-      jsonString(state.storedColor(id)?.toUInt()?.toString(16) ?: "-")
+    val texts = TEXT_IDS.map { textId -> state.text(textId)?.let(::jsonString) ?: "null" }
+    val colors = COLOR_IDS.map { colorId ->
+      jsonString(state.storedColor(colorId)?.toUInt()?.toString(HEX_RADIX) ?: "-")
     }
     return numbers + texts + colors
   }
@@ -442,20 +468,21 @@ class RcValueResolutionDifferentialTest {
     appendLine("  \"namedInteger\": ${jsonString(NAMED_INTEGER)},")
     appendLine("  \"cases\": [")
     appendLine(
-      cases.joinToString(",\n") { case ->
-        val bytes = RcDocumentCodec.encode(case.document)
+      generatedCases.joinToString(",\n") { generatedCase ->
+        val bytes = RcDocumentCodec.encode(generatedCase.document)
         // Later steps list only changed slots, so the fixture stays a reviewable size.
         var previous: List<String>? = null
         val steps =
-          case.steps.zip(play(case, bytes)).joinToString(",\n") { (step, observed) ->
+          generatedCase.steps.zip(play(generatedCase, bytes)).joinToString(",\n") { (step, observed)
+            ->
             val changes =
               observed.indices
                 .filter { previous?.get(it) != observed[it] }
                 .joinToString(", ") { "[$it, ${observed[it]}]" }
             previous = observed
-            "        [${jsonString(step.kind.letter)}, ${step.argument}, ${step.id}, [$changes]]"
+            "        [${jsonString(step.kind.letter)}, ${step.argument}, ${step.targetId}, [$changes]]"
           }
-        "    {\"seed\": ${case.seed}, " +
+        "    {\"seed\": ${generatedCase.seed}, " +
           "\"document\": ${jsonString(Base64.getEncoder().encodeToString(bytes))},\n" +
           "      \"steps\": [\n$steps\n      ]}"
       },
@@ -464,9 +491,9 @@ class RcValueResolutionDifferentialTest {
     appendLine("}")
   }
 
-  private fun jsonString(value: String): String = buildString {
+  private fun jsonString(text: String): String = buildString {
     append('"')
-    value.forEach { character ->
+    text.forEach { character ->
       when (character) {
         '"' -> append("\\\"")
         '\\' -> append("\\\\")
@@ -498,38 +525,49 @@ class RcValueResolutionDifferentialTest {
     }
   }
 
-  /** SplitMix64 (Steele, Lea and Flood, 2014): a Kotlin upgrade cannot change the documents. */
+  /**
+   * SplitMix64 (Steele, Lea and Flood, 2014, "Fast splittable pseudorandom number generators"), so
+   * a Kotlin upgrade cannot change the documents. The constants are the paper's.
+   */
   private class SplitMix64(val seed: Long) {
     private var state = seed
 
     private fun next(): Long {
-      state += -0x61c8864680b583ebL
+      state += GOLDEN_GAMMA
       var z = state
-      z = (z xor (z ushr 30)) * -0x40a7b892e31b1a47L
-      z = (z xor (z ushr 27)) * -0x6b2fb644ecceee15L
-      return z xor (z ushr 31)
+      z = (z xor (z ushr FIRST_SHIFT)) * FIRST_MULTIPLIER
+      z = (z xor (z ushr SECOND_SHIFT)) * SECOND_MULTIPLIER
+      return z xor (z ushr FINAL_SHIFT)
     }
 
     /** Uniform in `0 until bound`, by rejection. */
     fun nextInt(bound: Int): Int {
       require(bound > 0)
+
       val limit = Long.MAX_VALUE - Long.MAX_VALUE % bound
       while (true) {
-        val value = next() ushr 1
-        if (value < limit) return (value % bound).toInt()
+        val candidate = next() ushr 1
+        if (candidate < limit) return (candidate % bound).toInt()
       }
     }
 
     fun nextInt(from: Int, until: Int): Int = from + nextInt(until - from)
 
     fun nextBoolean(): Boolean = nextInt(2) == 1
+
+    private companion object {
+      const val GOLDEN_GAMMA = -0x61c8864680b583ebL
+      const val FIRST_MULTIPLIER = -0x40a7b892e31b1a47L
+      const val SECOND_MULTIPLIER = -0x6b2fb644ecceee15L
+      const val FIRST_SHIFT = 30
+      const val SECOND_SHIFT = 27
+      const val FINAL_SHIFT = 31
+    }
   }
 
   /** One element, chosen by [random]; insertion order, so a seed always picks the same one. */
   private fun <T> Set<T>.randomOrNull(random: SplitMix64): T? =
     if (isEmpty()) null else elementAt(random.nextInt(size))
-
-  private fun reference(id: Int) = RcFloatWord(0x7fc00000 or id)
 
   private companion object {
     const val FIXTURE_PROPERTY = "rc.valueResolutionDifferential.fixture"
@@ -537,6 +575,9 @@ class RcValueResolutionDifferentialTest {
     const val FIXTURE_FORMAT = 2
     const val DOCUMENTS = 300
     const val FIRST_SEED = 9_600L
+    const val DIFF_PREVIEW_CHARS = 200
+    const val HEX_RADIX = 16
+    const val MILLIS_PER_SECOND = 1000
 
     /** The Swift suite's `KotlinReference.epochMillis` names the same instant. */
     const val EPOCH_MILLIS = RcSystemVariableTest.EPOCH_MILLIS
@@ -557,16 +598,27 @@ class RcValueResolutionDifferentialTest {
         RcSystemVariables.YEAR,
       )
     val OBSERVED_IDS = NUMERIC_IDS + SYSTEM_IDS
+
+    /** One read in this many, and one write in that many, targets a system id. */
+    const val SYSTEM_READ_ODDS = 8
+    const val SYSTEM_WRITE_ODDS = 16
     val TEXT_IDS = listOf(200, 201, 202, 203)
     val TEXTS = listOf("a", "bc", "", "def")
     val COLOR_IDS = listOf(300, 301, 302)
-    val COLORS = listOf(0xff000000.toInt(), 0xffffffff.toInt(), 0x80336699.toInt())
+    const val OPAQUE_BLACK = 0xff000000.toInt()
+    const val OPAQUE_WHITE = 0xffffffff.toInt()
+    const val HALF_ALPHA_BLUE_GREY = 0x80336699.toInt()
+    val COLORS = listOf(OPAQUE_BLACK, OPAQUE_WHITE, HALF_ALPHA_BLUE_GREY)
     const val ID_LIST = 400
+    /** Two generated ids and one below them that nothing writes. */
     val LOOKUP_IDS = listOf(61, 62, 7)
     const val TEXT_LIST = 420
     const val BITMAP = 430
     const val BITMAP_WIDTH = 8
     const val BITMAP_HEIGHT = 4
+
+    /** The encoded bitmap's payload; its pixels are never read, only its declared size. */
+    const val BITMAP_PIXEL_BYTES = 4
 
     /** `RcTextTransform` operations: lower, upper, trim, capitalise words, first. */
     val TEXT_TRANSFORMS = (1..5).toList()
@@ -574,20 +626,32 @@ class RcValueResolutionDifferentialTest {
     val DATA_MAP_KEYS = listOf(210, 211)
     const val DATA_MAP_FLOAT = 80
     const val DATA_MAP_INTEGER = 81
+    const val DATA_MAP_FLOAT_VALUE = 2.75f
+    const val DATA_MAP_INTEGER_VALUE = 7
     const val NAMED_FLOAT_ID = 64
     const val NAMED_INTEGER_ID = 65
     const val NAMED_FLOAT = "f"
     const val NAMED_INTEGER = "i"
+    val DOCUMENT_VERSION = RcVersion(1, 1, 0)
+    const val DOCUMENT_SIDE = 100
+    const val ROOT_COMPONENT = 1
+    const val ROOT_CONTENT_COMPONENT = 2
     const val CLICK_COMPONENT = 3
+    const val BOX_CONTENT_COMPONENT = 4
+
+    /** AndroidX `Component` animation id for none, and `BoxLayout.START`. */
+    const val NO_ANIMATION = -1
+    const val BOX_START = 1
     val CONTAINER_END = RcNoArg(RcOpcodes.CONTAINER_END)
 
-    // AndroidX's operator numbers (`AnimatedFloatExpression.java:38-56`).
-    const val FLOAT_ADD = RcFloatExpressionEvaluator.OFFSET + 1
-    const val FLOAT_SUB = RcFloatExpressionEvaluator.OFFSET + 2
-    const val FLOAT_MUL = RcFloatExpressionEvaluator.OFFSET + 3
-    const val FLOAT_MIN = RcFloatExpressionEvaluator.OFFSET + 6
-    const val FLOAT_MAX = RcFloatExpressionEvaluator.OFFSET + 7
-    val FLOAT_OPERATORS = listOf(FLOAT_ADD, FLOAT_SUB, FLOAT_MUL, FLOAT_MIN, FLOAT_MAX)
+    val FLOAT_OPERATORS =
+      listOf(
+        RcFloatOperator.ADD,
+        RcFloatOperator.SUB,
+        RcFloatOperator.MUL,
+        RcFloatOperator.MIN,
+        RcFloatOperator.MAX,
+      )
 
     /** A product's second operand, so a value that multiplies itself each frame stays finite. */
     val MULTIPLIERS = listOf(-1f, 0.5f, 2f)
@@ -601,7 +665,26 @@ class RcValueResolutionDifferentialTest {
     /** How many ids a float expression draws for one no other float expression writes. */
     const val FREE_ID_DRAWS = 8
 
-    /** Float constants and writes are quarters in `-QUARTERS / 4 .. QUARTERS / 4`. */
+    /** Operations, operators per expression, actions and steps a document gets. */
+    const val MIN_OPERATIONS = 6
+    const val MAX_OPERATIONS = 17
+    const val MAX_OPERATORS = 2
+    const val MAX_ACTIONS = 3
+    const val MIN_STEPS = 4
+    const val MAX_STEPS = 9
+
+    /** A text length or end of -1 runs to the end of the text. */
+    const val TO_THE_END = -1f
+    const val MAX_SUBTEXT_START = 2
+    const val MAX_SUBTEXT_LENGTH = 2
+    const val TEXT_DIGITS_BEFORE_POINT = 3
+    const val TEXT_DIGITS_AFTER_POINT = 2
+
+    /** A colour interpolation's fraction is a multiple of 1 / this. */
+    const val COLOR_FRACTION_STEPS = 4
+
+    /** Float constants and writes are quarters, at most this many from zero. */
+    const val QUARTERS_PER_UNIT = 4f
     const val QUARTERS = 32
     const val OPERAND_QUARTERS = 16
     val COLOR_ATTRIBUTES =
