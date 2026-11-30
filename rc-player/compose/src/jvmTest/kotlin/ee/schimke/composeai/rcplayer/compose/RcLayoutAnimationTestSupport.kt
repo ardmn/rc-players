@@ -1,0 +1,127 @@
+package ee.schimke.composeai.rcplayer.compose
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.ImageComposeScene
+import androidx.compose.ui.MotionDurationScale
+import androidx.compose.ui.platform.InfiniteAnimationPolicy
+import androidx.compose.ui.unit.Density
+import ee.schimke.composeai.rcplayer.protocol.RcAnimationSpec
+import ee.schimke.composeai.rcplayer.protocol.RcFloatWord
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
+import kotlin.time.Duration.Companion.milliseconds
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import org.jetbrains.skia.Image
+
+/**
+ * A square [ImageComposeScene] of [sizePx] that plays [content] under [hostClock], rendered by hand
+ * on frames [RC_SCENE_FRAME_MILLIS] apart from 0, and counting its layout animations in [activity].
+ *
+ * @param coroutineContext added to the scene's, e.g. a [MotionDurationScale].
+ */
+internal class RcLayoutAnimationScene(
+  sizePx: Int,
+  hostClock: RcAnimationClock? = null,
+  coroutineContext: CoroutineContext = EmptyCoroutineContext,
+  content: @Composable () -> Unit,
+) : AutoCloseable {
+  /** The clock the host provides; null leaves the player on frames. */
+  var hostClock by mutableStateOf(hostClock)
+  val activity = RcLayoutAnimationActivity()
+  private var frameMillis = 0L
+
+  private val scene =
+    ImageComposeScene(
+      width = sizePx,
+      height = sizePx,
+      density = Density(SCENE_DENSITY),
+      // ImageComposeScene's own default dispatcher, plus what the test adds.
+      coroutineContext = Dispatchers.Unconfined + coroutineContext,
+    ) {
+      CompositionLocalProvider(
+        LocalRcLayoutAnimationActivity provides activity,
+        LocalRcAnimationClock provides this@RcLayoutAnimationScene.hostClock,
+        content = content,
+      )
+    }
+
+  /** Delivers the state written since the last frame, renders the next frame and returns it. */
+  fun renderFrame(): Image {
+    // Written outside composition: deliver it now, or the frame may not see it.
+    Snapshot.sendApplyNotifications()
+    val image = scene.render(frameMillis.milliseconds.inWholeNanoseconds)
+    frameMillis += RC_SCENE_FRAME_MILLIS
+    return image
+  }
+
+  /** Renders [millis] of frames, at least one; returns the last. */
+  fun renderFramesFor(millis: Long): Image {
+    val frames = (millis / RC_SCENE_FRAME_MILLIS).toInt()
+    require(frames > 0) { "$millis ms is shorter than a frame" }
+
+    return List(frames) { renderFrame() }.last()
+  }
+
+  override fun close() = scene.close()
+
+  private companion object {
+    const val SCENE_DENSITY = 1f
+  }
+}
+
+/**
+ * The frame step of an [RcLayoutAnimationScene]: three frames to a [RC_LINEAR_SPEC_MILLIS] move.
+ */
+internal const val RC_SCENE_FRAME_MILLIS = 100L
+
+/** AndroidX's default motion and visibility duration (`DefaultRcAnimationSpec`'s 300 ms). */
+internal const val RC_LINEAR_SPEC_MILLIS = 300L
+internal const val RC_LINEAR_SPEC_SECONDS = RC_LINEAR_SPEC_MILLIS.toFloat() / MILLIS_PER_SECOND
+
+/** A still host clock's time: any time after the document's start, as a paused preview holds. */
+internal const val RC_FROZEN_HOST_CLOCK_SECONDS = 2.5f
+
+/** Long past every spec these tests use: what a still clock must hold a change for. */
+internal const val RC_HELD_FOR_MILLIS = 1_000L
+
+/**
+ * A spec whose motion and visibility both run linearly, over [motionMillis] and [visibilityMillis].
+ */
+internal fun linearRcAnimationSpec(
+  motionMillis: Long = RC_LINEAR_SPEC_MILLIS,
+  visibilityMillis: Long = motionMillis,
+): RcAnimationSpec =
+  DefaultRcAnimationSpec.copy(
+    motionDurationMillis = RcFloatWord.literal(motionMillis.toFloat()),
+    motionEasingType = RcAndroidxEasing.CUBIC_LINEAR,
+    visibilityDurationMillis = RcFloatWord.literal(visibilityMillis.toFloat()),
+    visibilityEasingType = RcAndroidxEasing.CUBIC_LINEAR,
+  )
+
+/** A [MotionDurationScale] of [scaleFactor], as Android's animator duration setting sets one. */
+internal fun motionDurationScale(scaleFactor: Float): MotionDurationScale =
+  object : MotionDurationScale {
+    override val scaleFactor: Float = scaleFactor
+  }
+
+/** The ids AndroidX remote-core `Easing` gives the curves these tests use. */
+internal object RcAndroidxEasing {
+  const val CUBIC_LINEAR = 4
+  /** Dips below its start first. */
+  const val CUBIC_ANTICIPATE = 5
+  /** Passes its end, then comes back. */
+  const val CUBIC_OVERSHOOT = 6
+}
+
+/** A host policy that refuses every infinite animation's frame, as a paused preview does. */
+internal val RefusedInfiniteAnimations =
+  object : InfiniteAnimationPolicy {
+    override suspend fun <R> onInfiniteOperation(block: suspend () -> R): R =
+      throw CancellationException("infinite animations are paused")
+  }

@@ -4,33 +4,23 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.PixelMap
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.graphics.toPixelMap
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
-import ee.schimke.composeai.rcplayer.protocol.RcAnimationSpec
-import ee.schimke.composeai.rcplayer.protocol.RcFloatWord
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
-import kotlin.time.Duration.Companion.milliseconds
-import kotlinx.coroutines.Dispatchers
+import org.jetbrains.skia.Image
 
 /**
  * A host's animation clock on the layout transitions that run on Compose transitions: a
@@ -56,14 +46,18 @@ class RcLayoutTransitionClockTest {
   /** Animations off (a duration scale of 0) end a switch at once, whatever the host clock does. */
   @Test
   fun aDurationScaleOfZeroEndsASwitchOnAFrozenHostClockAtOnce() =
-    Scene(hostClock = RcAnimationClock { FROZEN_CLOCK_SECONDS }, context = AnimationsOff) {
+    RcLayoutAnimationScene(
+        sizePx = SCENE_SIZE_PX,
+        hostClock = RcAnimationClock { RC_FROZEN_HOST_CLOCK_SECONDS },
+        coroutineContext = motionDurationScale(scaleFactor = 0f),
+      ) {
         Alternatives(sharesElements = true)
       }
       .use { scene ->
         scene.renderFrame()
         target = SECOND_ALTERNATIVE
 
-        val switched = scene.renderFramesFor(FRAME_MILLIS * 2)
+        val switched = scene.renderFramesFor(RC_SCENE_FRAME_MILLIS * 2)
 
         assertEquals(SECOND_COLOR, switched.center(), "the second alternative shows")
       }
@@ -73,20 +67,24 @@ class RcLayoutTransitionClockTest {
     sharesElements: Boolean,
     context: CoroutineContext = EmptyCoroutineContext,
   ) {
-    var clockSeconds by mutableFloatStateOf(FROZEN_CLOCK_SECONDS)
-    Scene(hostClock = RcAnimationClock { clockSeconds }, context = context) {
+    var clockSeconds by mutableFloatStateOf(RC_FROZEN_HOST_CLOCK_SECONDS)
+    RcLayoutAnimationScene(
+        sizePx = SCENE_SIZE_PX,
+        hostClock = RcAnimationClock { clockSeconds },
+        coroutineContext = context,
+      ) {
         Alternatives(sharesElements)
       }
       .use { scene ->
         scene.renderFrame()
         target = SECOND_ALTERNATIVE
 
-        val held = scene.renderFramesFor(HELD_FOR_MILLIS)
+        val held = scene.renderFramesFor(RC_HELD_FOR_MILLIS)
         val heldWhileStill = scene.activity.isHeld
         clockSeconds += HALF_A_SPEC_SECONDS
-        val halfway = scene.renderFramesFor(FRAME_MILLIS * 2)
-        clockSeconds += SPEC_SECONDS
-        val done = scene.renderFramesFor(FRAME_MILLIS * 2)
+        val halfway = scene.renderFramesFor(RC_SCENE_FRAME_MILLIS * 2)
+        clockSeconds += RC_LINEAR_SPEC_SECONDS
+        val done = scene.renderFramesFor(RC_SCENE_FRAME_MILLIS * 2)
 
         assertEquals(FIRST_COLOR, held.center(), "the first alternative still shows")
         assertTrue(heldWhileStill, "the switch is not reported held")
@@ -104,18 +102,20 @@ class RcLayoutTransitionClockTest {
    */
   @Test
   fun aComponentShownAgainMidExitOnAHostClockEntersFromNothing() {
-    var clockSeconds by mutableFloatStateOf(FROZEN_CLOCK_SECONDS)
-    Scene(hostClock = RcAnimationClock { clockSeconds }) { ShownComponent() }
+    var clockSeconds by mutableFloatStateOf(RC_FROZEN_HOST_CLOCK_SECONDS)
+    RcLayoutAnimationScene(sizePx = SCENE_SIZE_PX, hostClock = RcAnimationClock { clockSeconds }) {
+        ShownComponent()
+      }
       .use { scene ->
         scene.renderFrame()
         visibility = GONE
-        scene.renderFramesFor(FRAME_MILLIS * 2)
+        scene.renderFramesFor(RC_SCENE_FRAME_MILLIS * 2)
         clockSeconds += HALF_A_SPEC_SECONDS
-        val halfway = scene.renderFramesFor(FRAME_MILLIS * 2)
+        val halfway = scene.renderFramesFor(RC_SCENE_FRAME_MILLIS * 2)
 
         visibility = VISIBLE
-        val restarted = scene.renderFramesFor(FRAME_MILLIS * 2)
-        val held = scene.renderFramesFor(HELD_FOR_MILLIS)
+        val restarted = scene.renderFramesFor(RC_SCENE_FRAME_MILLIS * 2)
+        val held = scene.renderFramesFor(RC_HELD_FOR_MILLIS)
 
         assertTrue(halfway.center().alpha in HALF_FADED, "half faded: ${halfway.center()}")
         assertEquals(0f, restarted.center().alpha, "the enter starts from nothing")
@@ -126,28 +126,28 @@ class RcLayoutTransitionClockTest {
 
   @Test
   fun aHostClockAddedAndRemovedKeepsTheStateInsideAShownComponent() =
-    Scene(hostClock = null) { ShownComponent() }
+    RcLayoutAnimationScene(sizePx = SCENE_SIZE_PX, hostClock = null) { ShownComponent() }
       .use { scene ->
         scene.renderFrame()
 
-        scene.hostClock = RcAnimationClock { FROZEN_CLOCK_SECONDS }
-        scene.renderFramesFor(FRAME_MILLIS * 2)
+        scene.hostClock = RcAnimationClock { RC_FROZEN_HOST_CLOCK_SECONDS }
+        scene.renderFramesFor(RC_SCENE_FRAME_MILLIS * 2)
         scene.hostClock = null
-        scene.renderFramesFor(FRAME_MILLIS * 2)
+        scene.renderFramesFor(RC_SCENE_FRAME_MILLIS * 2)
 
         assertEquals(1, contentStatesCreated)
       }
 
   @Test
   fun aHostClockAddedMidExitKeepsTheStateInsideTheExitingComponent() =
-    Scene(hostClock = null) { ShownComponent() }
+    RcLayoutAnimationScene(sizePx = SCENE_SIZE_PX, hostClock = null) { ShownComponent() }
       .use { scene ->
         scene.renderFrame()
         visibility = GONE
-        scene.renderFramesFor(FRAME_MILLIS)
+        scene.renderFramesFor(RC_SCENE_FRAME_MILLIS)
 
-        scene.hostClock = RcAnimationClock { FROZEN_CLOCK_SECONDS }
-        val held = scene.renderFramesFor(HELD_FOR_MILLIS)
+        scene.hostClock = RcAnimationClock { RC_FROZEN_HOST_CLOCK_SECONDS }
+        val held = scene.renderFramesFor(RC_HELD_FOR_MILLIS)
 
         assertEquals(1, contentStatesCreated)
         assertTrue(held.center().alpha > 0f, "the exit holds: ${held.center()}")
@@ -156,13 +156,13 @@ class RcLayoutTransitionClockTest {
   /** The first frame on a host clock that arrives mid-exit shows the exit where it was. */
   @Test
   fun aHostClockAddedMidExitShowsNoFrameOfTheExitsStart() =
-    Scene(hostClock = null) { ShownComponent() }
+    RcLayoutAnimationScene(sizePx = SCENE_SIZE_PX, hostClock = null) { ShownComponent() }
       .use { scene ->
         scene.renderFrame()
         visibility = GONE
-        val exiting = scene.renderFramesFor(FRAME_MILLIS * 2)
+        val exiting = scene.renderFramesFor(RC_SCENE_FRAME_MILLIS * 2)
 
-        scene.hostClock = RcAnimationClock { FROZEN_CLOCK_SECONDS }
+        scene.hostClock = RcAnimationClock { RC_FROZEN_HOST_CLOCK_SECONDS }
         val firstOnTheHostClock = scene.renderFrame()
 
         assertTrue(
@@ -174,15 +174,15 @@ class RcLayoutTransitionClockTest {
   /** A host clock added as an enter ends on frames carries it past its end: it lands shown. */
   @Test
   fun aHostClockAddedAtTheEndOfAnEnterLandsItShown() =
-    Scene(hostClock = null) { ShownComponent() }
+    RcLayoutAnimationScene(sizePx = SCENE_SIZE_PX, hostClock = null) { ShownComponent() }
       .use { scene ->
         visibility = GONE
         scene.renderFrame()
         visibility = VISIBLE
-        scene.renderFramesFor(SPEC_MILLIS)
+        scene.renderFramesFor(RC_LINEAR_SPEC_MILLIS)
 
-        scene.hostClock = RcAnimationClock { FROZEN_CLOCK_SECONDS }
-        val landed = scene.renderFramesFor(FRAME_MILLIS * 3)
+        scene.hostClock = RcAnimationClock { RC_FROZEN_HOST_CLOCK_SECONDS }
+        val landed = scene.renderFramesFor(RC_SCENE_FRAME_MILLIS * 3)
 
         assertEquals(FIRST_COLOR, landed.center(), "shown")
         assertTrue(scene.activity.isIdle, "the enter still runs")
@@ -190,14 +190,16 @@ class RcLayoutTransitionClockTest {
 
   @Test
   fun aHostClockAddedAndRemovedKeepsTheStateInsideAnAlternative() =
-    Scene(hostClock = null) { Alternatives(sharesElements = true) }
+    RcLayoutAnimationScene(sizePx = SCENE_SIZE_PX, hostClock = null) {
+        Alternatives(sharesElements = true)
+      }
       .use { scene ->
         scene.renderFrame()
 
-        scene.hostClock = RcAnimationClock { FROZEN_CLOCK_SECONDS }
-        scene.renderFramesFor(FRAME_MILLIS * 2)
+        scene.hostClock = RcAnimationClock { RC_FROZEN_HOST_CLOCK_SECONDS }
+        scene.renderFramesFor(RC_SCENE_FRAME_MILLIS * 2)
         scene.hostClock = null
-        scene.renderFramesFor(FRAME_MILLIS * 2)
+        scene.renderFramesFor(RC_SCENE_FRAME_MILLIS * 2)
 
         assertEquals(1, contentStatesCreated)
       }
@@ -205,7 +207,10 @@ class RcLayoutTransitionClockTest {
   /** AndroidX lays a new target out in the frame that changes it (conformance golds). */
   @Test
   fun anAlternativeSwitchedToOnAFrozenHostClockComposesInTheFrameThatSwitches() =
-    Scene(hostClock = RcAnimationClock { FROZEN_CLOCK_SECONDS }) {
+    RcLayoutAnimationScene(
+        sizePx = SCENE_SIZE_PX,
+        hostClock = RcAnimationClock { RC_FROZEN_HOST_CLOCK_SECONDS },
+      ) {
         Alternatives(sharesElements = false)
       }
       .use { scene ->
@@ -220,15 +225,17 @@ class RcLayoutTransitionClockTest {
   /** A host clock gone back before a switch's start shows its start, as the bounds do. */
   @Test
   fun aHostClockGoneBackBeforeASwitchStartedShowsItsStart() {
-    var clockSeconds by mutableFloatStateOf(FROZEN_CLOCK_SECONDS)
-    Scene(hostClock = RcAnimationClock { clockSeconds }) { Alternatives(sharesElements = false) }
+    var clockSeconds by mutableFloatStateOf(RC_FROZEN_HOST_CLOCK_SECONDS)
+    RcLayoutAnimationScene(sizePx = SCENE_SIZE_PX, hostClock = RcAnimationClock { clockSeconds }) {
+        Alternatives(sharesElements = false)
+      }
       .use { scene ->
         scene.renderFrame()
         target = SECOND_ALTERNATIVE
-        scene.renderFramesFor(FRAME_MILLIS * 2)
+        scene.renderFramesFor(RC_SCENE_FRAME_MILLIS * 2)
 
-        clockSeconds -= SPEC_SECONDS
-        val wentBack = scene.renderFramesFor(FRAME_MILLIS * 2)
+        clockSeconds -= RC_LINEAR_SPEC_SECONDS
+        val wentBack = scene.renderFramesFor(RC_SCENE_FRAME_MILLIS * 2)
 
         assertEquals(FIRST_COLOR, wentBack.center(), "the switch is not at its start")
         assertTrue(scene.activity.isHeld, "a clock that stopped before the start holds the switch")
@@ -245,7 +252,7 @@ class RcLayoutTransitionClockTest {
   private fun Alternatives(sharesElements: Boolean) {
     RcAnimatedAlternatives(
       target = target,
-      spec = LinearSpec,
+      spec = linearRcAnimationSpec(),
       alignment = Alignment.TopStart,
       label = "alternatives",
       sharedElements = { emptyMap() },
@@ -260,7 +267,7 @@ class RcLayoutTransitionClockTest {
   private fun ShownComponent() {
     RcVisibilityTransition(
       visibility = visibility,
-      spec = LinearSpec,
+      spec = linearRcAnimationSpec(),
       componentId = 1,
       enabled = true,
       modifier = Modifier,
@@ -276,52 +283,8 @@ class RcLayoutTransitionClockTest {
     Box(modifier.size(SCENE_SIZE_PX.dp).background(color))
   }
 
-  /** [content] under [hostClock], on frames [FRAME_MILLIS] apart. */
-  private class Scene(
-    hostClock: RcAnimationClock?,
-    context: CoroutineContext = EmptyCoroutineContext,
-    content: @Composable () -> Unit,
-  ) : AutoCloseable {
-    var hostClock by mutableStateOf(hostClock)
-    val activity = RcLayoutAnimationActivity()
-    private var frameMillis = 0L
-
-    private val scene =
-      ImageComposeScene(
-        width = SCENE_SIZE_PX,
-        height = SCENE_SIZE_PX,
-        density = Density(1f),
-        coroutineContext = Dispatchers.Unconfined + context,
-      ) {
-        CompositionLocalProvider(
-          LocalRcLayoutAnimationActivity provides activity,
-          LocalRcAnimationClock provides this@Scene.hostClock,
-          content = content,
-        )
-      }
-
-    fun renderFrame(): PixelMap {
-      Snapshot.sendApplyNotifications()
-      val image = scene.render(frameMillis.milliseconds.inWholeNanoseconds)
-      frameMillis += FRAME_MILLIS
-      return image.toComposeImageBitmap().toPixelMap()
-    }
-
-    /** Renders [millis] of frames; returns the last. */
-    fun renderFramesFor(millis: Long): PixelMap =
-      (1..(millis / FRAME_MILLIS).toInt()).map { renderFrame() }.last()
-
-    override fun close() = scene.close()
-  }
-
   private companion object {
-    const val FRAME_MILLIS = 100L
-    const val SPEC_MILLIS = 300L
-    const val SPEC_SECONDS = SPEC_MILLIS.toFloat() / MILLIS_PER_SECOND
-    const val HALF_A_SPEC_SECONDS = SPEC_SECONDS / 2
-    /** Long past the spec on frames: what a still clock must hold for. */
-    const val HELD_FOR_MILLIS = 1_000L
-    const val FROZEN_CLOCK_SECONDS = 2.5f
+    const val HALF_A_SPEC_SECONDS = RC_LINEAR_SPEC_SECONDS / 2
     const val SCENE_SIZE_PX = 20
     const val SECOND_ALTERNATIVE = 1
     /** AndroidX visibility values. */
@@ -334,19 +297,8 @@ class RcLayoutTransitionClockTest {
     /** Alpha half way through a linear fade. */
     val HALF_FADED = .3f..0.7f
 
-    val LinearSpec: RcAnimationSpec =
-      DefaultRcAnimationSpec.copy(
-        motionDurationMillis = RcFloatWord.literal(SPEC_MILLIS.toFloat()),
-        motionEasingType = RcAndroidxEasing.CUBIC_LINEAR,
-        visibilityDurationMillis = RcFloatWord.literal(SPEC_MILLIS.toFloat()),
-        visibilityEasingType = RcAndroidxEasing.CUBIC_LINEAR,
-      )
-
-    val AnimationsOff =
-      object : MotionDurationScale {
-        override val scaleFactor = 0f
-      }
-
-    fun PixelMap.center(): Color = this[width / 2, height / 2]
+    /** The colour at the middle of a rendered frame. */
+    fun Image.center(): Color =
+      toComposeImageBitmap().toPixelMap().let { it[it.width / 2, it.height / 2] }
   }
 }

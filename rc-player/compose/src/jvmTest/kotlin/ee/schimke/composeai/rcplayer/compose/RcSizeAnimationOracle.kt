@@ -17,7 +17,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.layout.positionInRoot
-import androidx.compose.ui.platform.InfiniteAnimationPolicy
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ComposeUiTest
@@ -36,7 +35,6 @@ import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.math.abs
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 
 /**
@@ -292,12 +290,6 @@ internal fun sizeAnimationMismatches(
     if (differs) "frame ${index + 1}: expected $expectedFrame, laid out $actualFrame" else null
   }
 
-/** A [MotionDurationScale] of [scaleFactor], as Android's animator duration setting sets one. */
-internal fun motionDurationScale(scaleFactor: Float): MotionDurationScale =
-  object : MotionDurationScale {
-    override val scaleFactor: Float = scaleFactor
-  }
-
 /**
  * Compose places layouts on whole pixels (`Placeable.place` takes `Int`), while AndroidX keeps
  * float bounds: a correct frame can differ from the oracle by up to half a pixel.
@@ -353,19 +345,3 @@ internal fun ComposeUiTest.setOracleContent(
     )
   }
 }
-
-/** The ids AndroidX remote-core `Easing` gives the curves these tests use. */
-internal object RcAndroidxEasing {
-  const val CUBIC_LINEAR = 4
-  /** Dips below its start first. */
-  const val CUBIC_ANTICIPATE = 5
-  /** Passes its end, then comes back. */
-  const val CUBIC_OVERSHOOT = 6
-}
-
-/** A host policy that refuses every infinite animation's frame, as a paused preview does. */
-internal val RefusedInfiniteAnimations =
-  object : InfiniteAnimationPolicy {
-    override suspend fun <R> onInfiniteOperation(block: suspend () -> R): R =
-      throw CancellationException("infinite animations are paused")
-  }

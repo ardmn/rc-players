@@ -249,7 +249,7 @@ class RcCustomVisibilityAnimationRenderTest {
   @Test
   fun aFrozenHostClockHoldsAnExitAfterTheLayoutTogetherWithItsSpace() =
     runSkikoComposeUiTest(size = ROW_WITH_SIBLING, density = Density(1f)) {
-      var clockSeconds by mutableFloatStateOf(FROZEN_CLOCK_SECONDS)
+      var clockSeconds by mutableFloatStateOf(RC_FROZEN_HOST_CLOCK_SECONDS)
       start(
         exitDocument(
           exit = RcLayoutAnimation.FadeOut.sequenced(RcAnimationSequence.After),
@@ -258,13 +258,13 @@ class RcCustomVisibilityAnimationRenderTest {
         hostClock = { RcAnimationClock { clockSeconds } },
       )
 
-      val held = sample(HELD_FOR_MILLIS)
+      val held = sample(RC_HELD_FOR_MILLIS)
       clockSeconds += HALF_A_SPEC_SECONDS
-      val halfway = sample(FRAME_MILLIS)
+      val halfway = sample(COMPOSE_TEST_FRAME_MILLIS)
       clockSeconds += SPEC_SECONDS
-      val fading = sample(FRAME_MILLIS)
+      val fading = sample(COMPOSE_TEST_FRAME_MILLIS)
       clockSeconds += SPEC_SECONDS
-      val done = sample(FRAME_MILLIS)
+      val done = sample(COMPOSE_TEST_FRAME_MILLIS)
 
       assertTrue(
         held.siblingHasNotMoved() && held.componentKeepsItsWidth(),
@@ -282,15 +282,15 @@ class RcCustomVisibilityAnimationRenderTest {
   @Test
   fun aFrozenHostClockHoldsAnEnterTogetherWithItsSpace() =
     runSkikoComposeUiTest(size = ROW_WITH_SIBLING, density = Density(1f)) {
-      var clockSeconds by mutableFloatStateOf(FROZEN_CLOCK_SECONDS)
+      var clockSeconds by mutableFloatStateOf(RC_FROZEN_HOST_CLOCK_SECONDS)
       start(
         exitDocument(initiallyVisible = false, sibling = true),
         hostClock = { RcAnimationClock { clockSeconds } },
       )
 
-      val held = sample(HELD_FOR_MILLIS)
+      val held = sample(RC_HELD_FOR_MILLIS)
       clockSeconds += HALF_A_SPEC_SECONDS
-      val halfway = sample(FRAME_MILLIS)
+      val halfway = sample(COMPOSE_TEST_FRAME_MILLIS)
 
       assertTrue(
         held.siblingHasClosedTheSpace() && held.isClear(COMPONENT_RIGHT_X),
@@ -352,8 +352,8 @@ class RcCustomVisibilityAnimationRenderTest {
       )
 
       sample(HALF_A_SPEC_MILLIS)
-      hostClock = RcAnimationClock { FROZEN_CLOCK_SECONDS }
-      val held = sample(HELD_FOR_MILLIS)
+      hostClock = RcAnimationClock { RC_FROZEN_HOST_CLOCK_SECONDS }
+      val held = sample(RC_HELD_FOR_MILLIS)
 
       assertTrue(held.componentAlpha() in HALF_FADED, "held half faded: ${held.row()}")
       assertTrue(held.siblingIsHalfWay(), "held half way: ${held.row()}")
@@ -770,16 +770,15 @@ class RcCustomVisibilityAnimationRenderTest {
     const val EVIDENCE_STEP = 75L
     const val EVIDENCE_GAP = 8
     /** The documents' motion and visibility duration ([spec]'s default). */
-    const val SPEC_MILLIS = 300L
-    const val SPEC_SECONDS = SPEC_MILLIS.toFloat() / MILLIS_PER_SECOND
+    const val SPEC_MILLIS = RC_LINEAR_SPEC_MILLIS
+    const val SPEC_SECONDS = RC_LINEAR_SPEC_SECONDS
     const val HALF_A_SPEC_MILLIS = SPEC_MILLIS / 2
     const val HALF_A_SPEC_SECONDS = SPEC_SECONDS / 2
     const val QUARTER_SPEC_MILLIS = SPEC_MILLIS / 4
-    /** Long past every spec on frames: what a still clock must hold for. */
-    const val HELD_FOR_MILLIS = 1_000L
-    /** Compose's test frame: a host clock change is read on the next one. */
-    const val FRAME_MILLIS = 16L
-    const val FROZEN_CLOCK_SECONDS = 2.5f
+    /**
+     * A Compose UI test's frame, which `mainClock` steps: a host clock change is read on the next.
+     */
+    const val COMPOSE_TEST_FRAME_MILLIS = 16L
     /** A host clock at half the frame clock's speed. */
     const val HALF_RATE = 0.5
     /** The row: a 10 px spacer, the 30 px component, the 20 px sibling; 20 px tall. */

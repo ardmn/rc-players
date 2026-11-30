@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReusableContent
 import androidx.compose.runtime.ReusableContentHost
 import androidx.compose.runtime.getValue
@@ -17,7 +16,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.Layout
@@ -25,11 +23,9 @@ import androidx.compose.ui.layout.LookaheadScope
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.test.ExperimentalTestApi
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import ee.schimke.composeai.rcplayer.protocol.RcAnimationSpec
-import ee.schimke.composeai.rcplayer.protocol.RcFloatWord
 import ee.schimke.composeai.rcplayer.runtime.RcNamedValue
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
@@ -41,7 +37,6 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.DurationUnit
-import kotlinx.coroutines.Dispatchers
 
 /** A component's bounds animation (`animateRcBounds`) through the transitions no oracle covers. */
 @OptIn(ExperimentalTestApi::class)
@@ -54,7 +49,7 @@ class RcAnimateBoundsTest {
       box.renderFrame()
 
       box.layOut = false
-      box.renderFramesFor(LINEAR_SPEC_MILLIS * 2)
+      box.renderFramesFor(RC_LINEAR_SPEC_MILLIS * 2)
 
       assertTrue(box.activity.isIdle, "the move is still running")
     }
@@ -112,8 +107,8 @@ class RcAnimateBoundsTest {
       box.renderFrame() // lays the change out
       box.renderFrame() // the move's first frame
 
-      box.spec = linearSpec(SLOW_SPEC_MILLIS)
-      box.renderFramesFor(LINEAR_SPEC_MILLIS)
+      box.spec = linearRcAnimationSpec(SLOW_SPEC_MILLIS)
+      box.renderFramesFor(RC_LINEAR_SPEC_MILLIS)
 
       assertEquals(MOVED_WIDTH, box.laidOutWidth, "the move did not end on its own spec's time")
     }
@@ -124,16 +119,16 @@ class RcAnimateBoundsTest {
       box.renderFrame()
       box.width = MOVED_WIDTH
       // A whole move on the first spec: its layout frame, its first frame, then its duration.
-      box.renderFramesFor(LINEAR_SPEC_MILLIS + FRAME_MILLIS * 2)
-      box.spec = linearSpec(SLOW_SPEC_MILLIS)
+      box.renderFramesFor(RC_LINEAR_SPEC_MILLIS + RC_SCENE_FRAME_MILLIS * 2)
+      box.spec = linearRcAnimationSpec(SLOW_SPEC_MILLIS)
       box.width = 0f
       box.renderFrame() // lays the change out
       box.renderFrame() // the move's first frame
 
-      box.renderFramesFor(LINEAR_SPEC_MILLIS)
+      box.renderFramesFor(RC_LINEAR_SPEC_MILLIS)
 
       // Linear over the slow spec: back from the moved width by its share of the time.
-      val expected = MOVED_WIDTH * (1 - LINEAR_SPEC_MILLIS.toFloat() / SLOW_SPEC_MILLIS)
+      val expected = MOVED_WIDTH * (1 - RC_LINEAR_SPEC_MILLIS.toFloat() / SLOW_SPEC_MILLIS)
       assertEquals(expected, box.laidOutWidth, PLACEMENT_TOLERANCE_PX)
     }
 
@@ -182,7 +177,7 @@ class RcAnimateBoundsTest {
       val widthWhenRestarted = lerp(0f, MOVED_WIDTH, progressAfterFrames(1))
       box.renderFrame() // the restarted move's first frame
 
-      box.renderFramesFor(FRAME_MILLIS * 2)
+      box.renderFramesFor(RC_SCENE_FRAME_MILLIS * 2)
 
       assertEquals(
         lerp(widthWhenRestarted, MOVED_WIDTH, progressAfterFrames(2)),
@@ -220,27 +215,29 @@ class RcAnimateBoundsTest {
    */
   @Test
   fun aChangeAfterTheMotionButBeforeTheVisibilityTimeEndsLandsAtOnce() =
-    AnimatedBox(linearSpec(SHORT_SPEC_MILLIS, visibilityMillis = LINEAR_SPEC_MILLIS * 2)).use { box
-      ->
-      box.renderFrame()
-      box.width = MOVED_WIDTH
-      box.renderFrame() // lays the change out
-      box.renderFrame() // the move's first frame
-      box.renderFramesFor(SHORT_SPEC_MILLIS)
+    AnimatedBox(
+        linearRcAnimationSpec(SHORT_SPEC_MILLIS, visibilityMillis = RC_LINEAR_SPEC_MILLIS * 2),
+      )
+      .use { box ->
+        box.renderFrame()
+        box.width = MOVED_WIDTH
+        box.renderFrame() // lays the change out
+        box.renderFrame() // the move's first frame
+        box.renderFramesFor(SHORT_SPEC_MILLIS)
 
-      box.width = 0f
-      box.renderFrame()
+        box.width = 0f
+        box.renderFrame()
 
-      assertEquals(0f, box.laidOutWidth)
-      box.renderFramesFor(LINEAR_SPEC_MILLIS * 2)
-      assertTrue(box.activity.isIdle, "the move outlived its visibility time")
-    }
+        assertEquals(0f, box.laidOutWidth)
+        box.renderFramesFor(RC_LINEAR_SPEC_MILLIS * 2)
+        assertTrue(box.activity.isIdle, "the move outlived its visibility time")
+      }
 
   /** AndroidX lands a move on the first frame whose motion progress reaches 1 (`isDone`). */
   @Test
   fun anOvershootingCurveLandsOnTheFirstFrameItReachesTheTarget() =
     AnimatedBox(
-        linearSpec(SLOW_SPEC_MILLIS, visibilityMillis = FRAME_MILLIS)
+        linearRcAnimationSpec(SLOW_SPEC_MILLIS, visibilityMillis = RC_SCENE_FRAME_MILLIS)
           .copy(motionEasingType = RcAndroidxEasing.CUBIC_OVERSHOOT),
       )
       .use { box ->
@@ -249,7 +246,7 @@ class RcAnimateBoundsTest {
         box.renderFrame() // lays the change out
 
         val widths =
-          List((SLOW_SPEC_MILLIS / FRAME_MILLIS).toInt()) {
+          List((SLOW_SPEC_MILLIS / RC_SCENE_FRAME_MILLIS).toInt()) {
             box.renderFrame()
             box.laidOutWidth
           }
@@ -261,7 +258,7 @@ class RcAnimateBoundsTest {
   /** AndroidX's `stateLayout_instantTransition_whenDurationIsZero`: a zero spec snaps. */
   @Test
   fun aZeroDurationSpecLandsAChangeOnItsLayout() =
-    AnimatedBox(linearSpec(durationMillis = 0, visibilityMillis = 0)).use { box ->
+    AnimatedBox(linearRcAnimationSpec(motionMillis = 0, visibilityMillis = 0)).use { box ->
       box.renderFrame()
       box.width = MOVED_WIDTH
 
@@ -287,7 +284,7 @@ class RcAnimateBoundsTest {
       box.renderFrame() // lays the change out
       box.renderFrame() // the move's first frame
 
-      box.renderFramesFor(LINEAR_SPEC_MILLIS)
+      box.renderFramesFor(RC_LINEAR_SPEC_MILLIS)
 
       assertEquals(MOVED_WIDTH, box.laidOutWidth)
       assertTrue(box.activity.isIdle, "the move is still running")
@@ -310,7 +307,7 @@ class RcAnimateBoundsTest {
       val oracle = FROZEN_CLOCK_WIDTH_ORACLE
       val values = mutableStateMapOf<String, RcNamedValue>()
       val widths = HashMap<Int, Int>()
-      var clockSeconds by mutableFloatStateOf(FROZEN_CLOCK_SECONDS)
+      var clockSeconds by mutableFloatStateOf(RC_FROZEN_HOST_CLOCK_SECONDS)
       setOracleContent(oracle, values, RcAnimationClock { clockSeconds }, deferred, widths)
       waitForIdle()
 
@@ -364,10 +361,10 @@ class RcAnimateBoundsTest {
       .use { box ->
         box.renderFrame()
         box.width = MOVED_WIDTH
-        box.renderFramesFor(LINEAR_SPEC_MILLIS)
+        box.renderFramesFor(RC_LINEAR_SPEC_MILLIS)
 
-        repeat(times = (LINEAR_SPEC_MILLIS / FRAME_MILLIS).toInt() + 1) {
-          clockMillis += FRAME_MILLIS
+        repeat(times = (RC_LINEAR_SPEC_MILLIS / RC_SCENE_FRAME_MILLIS).toInt() + 1) {
+          clockMillis += RC_SCENE_FRAME_MILLIS
           box.renderFrame()
         }
 
@@ -378,22 +375,22 @@ class RcAnimateBoundsTest {
 
   @Test
   fun aHostClockRemovedWhileFramesAreRefusedCarriesTheMoveOnFromWhereItWasHeld() =
-    AnimatedBox(context = RefusedInfiniteAnimations, hostClock = { FROZEN_CLOCK_SECONDS }).use { box
-      ->
-      box.renderFrame()
-      box.width = MOVED_WIDTH
-      box.renderFramesFor(SLOW_SPEC_MILLIS)
+    AnimatedBox(context = RefusedInfiniteAnimations, hostClock = { RC_FROZEN_HOST_CLOCK_SECONDS })
+      .use { box ->
+        box.renderFrame()
+        box.width = MOVED_WIDTH
+        box.renderFramesFor(SLOW_SPEC_MILLIS)
 
-      box.hostClock = null
-      // The frame that composes the removal and the first frame on frames move nothing.
-      box.renderFramesFor(FRAME_MILLIS * 3)
+        box.hostClock = null
+        // The frame that composes the removal and the first frame on frames move nothing.
+        box.renderFramesFor(RC_SCENE_FRAME_MILLIS * 3)
 
-      assertEquals(
-        lerp(0f, MOVED_WIDTH, progressAfterFrames(1)),
-        box.laidOutWidth,
-        PLACEMENT_TOLERANCE_PX,
-      )
-    }
+        assertEquals(
+          lerp(0f, MOVED_WIDTH, progressAfterFrames(1)),
+          box.laidOutWidth,
+          PLACEMENT_TOLERANCE_PX,
+        )
+      }
 
   /** A player waiting while every animation is held hears another one start beside them. */
   @Test
@@ -418,14 +415,13 @@ class RcAnimateBoundsTest {
     assertFalse(activity.isHeld, "a running animation is counted as held")
   }
 
-  /** A box whose bounds animate in a lookahead scope, on frames [FRAME_MILLIS] apart. */
+  /** A box whose bounds animate in a lookahead scope, on an [RcLayoutAnimationScene]. */
   private class AnimatedBox(
-    spec: RcAnimationSpec = linearSpec(LINEAR_SPEC_MILLIS),
+    spec: RcAnimationSpec = linearRcAnimationSpec(),
     context: CoroutineContext = EmptyCoroutineContext,
     hostClock: RcAnimationClock? = null,
   ) : AutoCloseable {
     var width by mutableFloatStateOf(0f)
-    var hostClock by mutableStateOf(hostClock)
     var lead by mutableFloatStateOf(0f)
     var spec by mutableStateOf(spec)
     /** Whether the parent still measures and places the box. */
@@ -440,80 +436,77 @@ class RcAnimateBoundsTest {
     var reuseKey by mutableIntStateOf(0)
     /** Which of two parents holds the box: moving it detaches it and attaches it again. */
     var inSecondParent by mutableStateOf(false)
-    val activity = RcLayoutAnimationActivity()
     var laidOutWidth = Float.NaN
     var laidOutX = Float.NaN
-    private var frameMillis = 0L
 
     private val scene =
-      ImageComposeScene(
-        width = SCENE_SIZE_PX,
-        height = SCENE_SIZE_PX,
-        density = Density(1f),
-        // ImageComposeScene's own default dispatcher, plus what the test adds.
-        coroutineContext = Dispatchers.Unconfined + context,
+      RcLayoutAnimationScene(
+        sizePx = SCENE_SIZE_PX,
+        hostClock = hostClock,
+        coroutineContext = context,
       ) {
-        CompositionLocalProvider(
-          LocalRcLayoutAnimationActivity provides activity,
-          LocalRcAnimationClock provides this@AnimatedBox.hostClock,
-        ) {
-          LookaheadScope {
-            val box = remember {
-              movableContentOf {
-                ReusableContentHost(active) {
-                  ReusableContent(reuseKey) {
-                    Row {
-                      Spacer(Modifier.width(lead.dp))
-                      Box(
-                        Modifier.animateRcBounds(
-                            lookaheadScope = this@LookaheadScope,
-                            spec = this@AnimatedBox.spec,
-                            visibility = visibility,
-                          )
-                          .onPlaced {
-                            laidOutWidth = it.size.width.toFloat()
-                            laidOutX = it.positionInParent().x
-                          }
-                          .size(width.dp, BOX_HEIGHT.dp),
-                      )
-                    }
+        LookaheadScope {
+          val box = remember {
+            movableContentOf {
+              ReusableContentHost(active) {
+                ReusableContent(reuseKey) {
+                  Row {
+                    Spacer(Modifier.width(lead.dp))
+                    Box(
+                      Modifier.animateRcBounds(
+                          lookaheadScope = this@LookaheadScope,
+                          spec = this@AnimatedBox.spec,
+                          visibility = visibility,
+                        )
+                        .onPlaced {
+                          laidOutWidth = it.size.width.toFloat()
+                          laidOutX = it.positionInParent().x
+                        }
+                        .size(width.dp, BOX_HEIGHT.dp),
+                    )
                   }
                 }
               }
             }
-            Layout(
-              content = {
-                Box { if (!inSecondParent) box() }
-                Box { if (inSecondParent) box() }
-              },
-            ) { measurables, constraints ->
-              val placeables = if (layOut) measurables.map { it.measure(constraints) } else listOf()
-              layout(constraints.maxWidth, constraints.maxHeight) {
-                if (placed) placeables.forEach { it.place(x = 0, y = 0) }
-              }
+          }
+          Layout(
+            content = {
+              Box { if (!inSecondParent) box() }
+              Box { if (inSecondParent) box() }
+            },
+          ) { measurables, constraints ->
+            val placeables = if (layOut) measurables.map { it.measure(constraints) } else listOf()
+            layout(constraints.maxWidth, constraints.maxHeight) {
+              if (placed) placeables.forEach { it.place(x = 0, y = 0) }
             }
           }
         }
       }
 
+    val activity: RcLayoutAnimationActivity
+      get() = scene.activity
+
+    var hostClock: RcAnimationClock?
+      get() = scene.hostClock
+      set(value) {
+        scene.hostClock = value
+      }
+
     fun renderFrame() {
-      Snapshot.sendApplyNotifications()
-      scene.render(frameMillis.milliseconds.inWholeNanoseconds)
-      frameMillis += FRAME_MILLIS
+      scene.renderFrame()
     }
 
-    fun renderFramesFor(millis: Long) = repeat((millis / FRAME_MILLIS).toInt()) { renderFrame() }
+    fun renderFramesFor(millis: Long) {
+      scene.renderFramesFor(millis)
+    }
 
     override fun close() = scene.close()
   }
 
   private companion object {
-    const val FRAME_MILLIS = 100L
-    /** A linear spec's duration, three frames long. */
-    const val LINEAR_SPEC_MILLIS = 300L
     /** A spec over two frames. */
     const val SHORT_SPEC_MILLIS = 200L
-    /** A spec over ten frames: mid-way when [LINEAR_SPEC_MILLIS] is up. */
+    /** A spec over ten frames: mid-way when [RC_LINEAR_SPEC_MILLIS] is up. */
     const val SLOW_SPEC_MILLIS = 1_000L
     const val MOVED_WIDTH = 100f
     const val MOVED_LEAD = 40f
@@ -530,26 +523,15 @@ class RcAnimateBoundsTest {
     val FROZEN_CLOCK_WIDTH_ORACLE by lazy { RcSizeAnimationOracle.load("width-step0") }
     /** The same width change on a clock 100 ms a frame: AndroidX lands it in 300 ms. */
     val MOVING_CLOCK_WIDTH_ORACLE by lazy { RcSizeAnimationOracle.load("width-step100") }
-    const val FROZEN_CLOCK_SECONDS = 2.5f
     /** Past the default spec's 300 ms motion and visibility. */
     const val CLOCK_PAST_A_MOVE_SECONDS = 1f
 
     /** Long enough for a few hundred frames, short enough to fail a hang quickly. */
     val IDLE_TEST_TIMEOUT = 20.seconds
 
-    fun linearSpec(
-      durationMillis: Long,
-      visibilityMillis: Long = durationMillis,
-    ): RcAnimationSpec =
-      DefaultRcAnimationSpec.copy(
-        motionDurationMillis = RcFloatWord.literal(durationMillis.toFloat()),
-        motionEasingType = RcAndroidxEasing.CUBIC_LINEAR,
-        visibilityDurationMillis = RcFloatWord.literal(visibilityMillis.toFloat()),
-      )
-
-    /** A linear [LINEAR_SPEC_MILLIS] move's progress after [frames] frames from its start. */
+    /** A linear [RC_LINEAR_SPEC_MILLIS] move's progress after [frames] frames from its start. */
     fun progressAfterFrames(frames: Int): Float =
-      frames * FRAME_MILLIS.toFloat() / LINEAR_SPEC_MILLIS
+      frames * RC_SCENE_FRAME_MILLIS.toFloat() / RC_LINEAR_SPEC_MILLIS
 
     fun Map<Int, Rect>.widthsPx(): Map<Int, Int> = mapValues { it.value.width.roundToInt() }
 
