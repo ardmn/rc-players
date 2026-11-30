@@ -884,10 +884,8 @@ internal fun RcComposePlayerResolved(
   val frameTime = remember { mutableFloatStateOf(0f) }
   val paintVersion =
     remember(state) {
-      mutableIntStateOf(0).also { version ->
-        state.onRepaint = { version.intValue += 1 }
-        state.redrawLoopBudgetDrawingsAlone(repaintAll = { version.intValue += 1 })
-      }
+      state.redrawLoopBudgetDrawingsAlone()
+      mutableIntStateOf(0).also { version -> state.onRepaint = { version.intValue += 1 } }
     }
   var frameOriginNanos by remember(document) { mutableLongStateOf(Long.MIN_VALUE) }
   // The latest frame time any loop below was handed, un-rebased, so a restarted animation loop can
@@ -1265,10 +1263,7 @@ internal fun RcComposePlayerResolved(
       SideEffect { latestOnStateChanged?.invoke(state) }
     }
     val loopBudgetDrawing =
-      rememberLoopBudgetDrawing(
-        state = state,
-        paintedAt = linkedDocument.operations.firstOrNull()?.operation(),
-      )
+      rememberLoopBudgetDrawing(state = state, operations = linkedDocument.operations)
     Canvas(redrawModifier.defaultMinSize(documentSize.width, documentSize.height)) {
       val width = document.header.width.coerceAtLeast(1)
       val height = document.header.height.coerceAtLeast(1)
@@ -1755,10 +1750,7 @@ private fun RenderLayoutNodeContent(
               ?.takeIf { it.isNotEmpty() }
               ?.let { operations ->
                 val loopBudgetDrawing =
-                  rememberLoopBudgetDrawing(
-                    state = state,
-                    paintedAt = operations.first().operation(),
-                  )
+                  rememberLoopBudgetDrawing(state = state, operations = operations)
                 val clockGate = RcClockDrawGate(LocalRcGateClockDraws.current)
                 Canvas(Modifier.fillMaxSize()) {
                   clockGate.follow(frameTime) // Redraw with the clock; see [RcClockDrawGate].
@@ -1807,10 +1799,7 @@ private fun RenderLayoutNodeContent(
           // does) reads its width and height back, and drawing with `Modifier.fillMaxSize()` alone
           // never published them, so every coordinate derived from them collapsed to the origin.
           val loopBudgetDrawing =
-            rememberLoopBudgetDrawing(
-              state = state,
-              paintedAt = node.operations.firstOrNull()?.operation(),
-            )
+            rememberLoopBudgetDrawing(state = state, operations = node.operations)
           val clockGate = RcClockDrawGate(LocalRcGateClockDraws.current)
           Canvas(effectiveModifier.fillMaxSize()) {
             clockGate.follow(frameTime) // Redraw with the clock; see [RcClockDrawGate].
@@ -3497,13 +3486,9 @@ private fun Modifier.applyComponentModifiers(
   val extensionSessions = LocalRcExtensionSessions.current
   val frameTime = LocalRcFrameTime.current
   val paintVersion = LocalRcPaintVersion.current
-  val loopBudgetDrawing =
-    if (canvasOperations != null) {
-      rememberLoopBudgetDrawing(
-        state = state,
-        paintedAt = canvasOperations.firstOrNull()?.operation(),
-      )
-    } else null
+  val loopBudgetDrawing = canvasOperations?.let {
+    rememberLoopBudgetDrawing(state = state, operations = it)
+  }
   // A `RippleModifier` is an `Indication` at its wire position, driven by the presses of the
   // component's clickable through this shared source (see `applyAndroidXRipple`).
   val rippleInteractions =

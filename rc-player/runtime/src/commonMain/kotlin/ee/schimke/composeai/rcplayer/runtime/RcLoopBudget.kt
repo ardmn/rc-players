@@ -15,11 +15,10 @@ private const val MAX_OP_COUNT = 20_000
 private const val UNRANKED = Int.MAX_VALUE
 
 /**
- * The loop budget: a drawing pass counts its loops from zero after what drawings painted before it
- * hold, as AndroidX counts a paint (RemoteContext.java:1144, CoreDocument.java:2357), on the thread
- * that composes and draws. Cost: O(1) a loop pass; O(k) a pass entry with loops, for k drawings
- * with loops, so O(k^2) a frame; O(N) once a drawing, for N document operations, to find where it
- * paints.
+ * The loop budget: a drawing pass counts its loops after what drawings painted before it hold, as
+ * AndroidX counts a paint (RemoteContext.java:1144), on the thread that composes and draws. Cost:
+ * O(1) a loop pass; O(k) a pass entry, for k drawings with loops; O(N) once a drawing, N
+ * operations.
  */
 internal class RcLoopBudget(
   private val documentOperations: List<RcOperation>,
@@ -323,11 +322,9 @@ internal class RcLoopBudget(
 }
 
 /**
- * Runs [block] as one pass of the top-level drawing keyed [drawingKey]: its loops count from zero
- * after what the drawings painted before it hold. [paintedAt] is the document operation where it
- * paints (its first one), which orders it among the drawings whatever loop it runs first. Unpainted
- * (INVISIBLE), the drawing is released and its loops run no pass. Call it on the thread that
- * composes and draws.
+ * Runs [block] as one pass of the top-level drawing keyed [drawingKey], painted at [paintedAt]: the
+ * document operation (its first) that orders it among drawings. Unpainted (INVISIBLE), it is
+ * released and runs no loop. Call it on the thread that composes and draws.
  */
 public fun <T> RcPlayerState.inDrawingPass(
   drawingKey: Any,

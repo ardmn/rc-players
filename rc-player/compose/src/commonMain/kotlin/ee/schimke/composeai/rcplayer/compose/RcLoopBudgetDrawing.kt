@@ -9,6 +9,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import ee.schimke.composeai.rcplayer.protocol.RcOperation
+import ee.schimke.composeai.rcplayer.runtime.RcLinkedNode
 import ee.schimke.composeai.rcplayer.runtime.RcPlayerState
 import ee.schimke.composeai.rcplayer.runtime.inDrawingPass
 import ee.schimke.composeai.rcplayer.runtime.releaseDrawing
@@ -69,17 +70,25 @@ internal fun rememberLoopBudgetDrawing(
   return RcLoopBudgetDrawing(drawingKey = drawingKey, paintedAt = paintedAt, painted = painted)
 }
 
+/** [rememberLoopBudgetDrawing] for a drawing of [operations], painted at the first of them. */
+@Composable
+internal fun rememberLoopBudgetDrawing(
+  state: RcPlayerState,
+  operations: List<RcLinkedNode>?,
+): RcLoopBudgetDrawing =
+  rememberLoopBudgetDrawing(state = state, paintedAt = operations?.firstOrNull()?.operation())
+
 /**
  * Has a loop budget repaint redraw this player's drawings alone. A drawing the host keyed goes to
- * the callback the host set, or without one to [repaintAll].
+ * the callback the host set, or without one to [RcPlayerState.onRepaint].
  */
-internal fun RcPlayerState.redrawLoopBudgetDrawingsAlone(repaintAll: () -> Unit) {
+internal fun RcPlayerState.redrawLoopBudgetDrawingsAlone() {
   val hostRepaint = onLoopBudgetRepaint
   onLoopBudgetRepaint = { drawingKey ->
     when {
       drawingKey is RcLoopBudgetDrawingKey -> drawingKey.redraws.intValue += 1
       hostRepaint != null -> hostRepaint(drawingKey)
-      else -> repaintAll()
+      else -> onRepaint?.invoke()
     }
   }
 }

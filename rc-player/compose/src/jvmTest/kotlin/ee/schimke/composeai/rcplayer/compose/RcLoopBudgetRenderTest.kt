@@ -279,7 +279,7 @@ class RcLoopBudgetRenderTest {
     val state = RcPlayerState(document)
     val hostRepaints = mutableListOf<Any>()
     state.onLoopBudgetRepaint = { hostRepaints += it }
-    state.redrawLoopBudgetDrawingsAlone(repaintAll = {})
+    state.redrawLoopBudgetDrawingsAlone()
     val playerDrawing =
       RcLoopBudgetDrawing(
         drawingKey = RcLoopBudgetDrawingKey(),
