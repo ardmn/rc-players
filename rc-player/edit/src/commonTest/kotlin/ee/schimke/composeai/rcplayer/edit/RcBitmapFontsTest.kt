@@ -241,6 +241,19 @@ class RcBitmapFontsTest {
     )
   }
 
+  /**
+   * AndroidX lays a fractional weight out truncated: `(int) mFontWeightValue` (CoreText.java:517).
+   */
+  @Test
+  fun aFractionalWeightIsDrawnTruncatedAsThePlayerDrawsIt() {
+    val weighted = screen(texts = text(42, -8, FloatValue(FONT_WEIGHT, f(WEIGHT_AT_A_HALF))))
+
+    weighted.bitmapFonts()
+
+    assertTrue(asked.isNotEmpty())
+    assertEquals(setOf(WEIGHT_TRUNCATED), asked.map { it.fontWeight }.toSet())
+  }
+
   @Test
   fun aLauncherTextLayoutInAnotherFamilyIsLeftAlone() {
     val launcher = screen(texts = layout(42, -7))
@@ -739,5 +752,14 @@ class RcBitmapFontsTest {
         .coreTextAsBitmapFonts(RcTargetProfiles.ANDROIDX, setOf("digital7"), kerned)
         .skippedOnPath,
     )
+  }
+
+  private companion object {
+    /** `CoreText`'s font weight property id, `P_FONT_WEIGHT`. */
+    const val FONT_WEIGHT = 7
+    /** Exactly a half, where rounding half up would carry the weight to 700. */
+    const val WEIGHT_AT_A_HALF = 699.5f
+    /** [WEIGHT_AT_A_HALF] as `(int)` takes it. */
+    const val WEIGHT_TRUNCATED = 699
   }
 }

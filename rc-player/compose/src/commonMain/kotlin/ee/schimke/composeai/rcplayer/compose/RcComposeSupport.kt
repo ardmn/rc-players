@@ -1459,7 +1459,8 @@ private fun textStyleIssue(
   fontFamilyIssue(fontFamily, texts, fontIds, availableFontFamilies)?.let {
     return it
   }
-  val alignment = int(9, RcTextLayout.ALIGN_LEFT)
+  val alignment =
+    RcTextLayout.alignmentOf(int(RcTextStylePropertyIds.P_TEXT_ALIGN, RcTextLayout.ALIGN_LEFT))
   if (alignment !in RcTextLayout.ALIGN_LEFT..RcTextLayout.ALIGN_END) {
     return "text alignment $alignment is not implemented"
   }

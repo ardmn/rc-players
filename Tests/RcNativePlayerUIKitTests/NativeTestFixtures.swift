@@ -97,6 +97,39 @@ extension NativeTestWire {
     end(2)
   }
 
+  /// A top-start `BoxLayout` `id` with no animation; its modifiers and content follow.
+  func beginBox(id: Int) {
+    u8(Op.layoutBox).int(id).int(Self.noAnimationID).int(NativeSwiftPositioning.start)
+      .int(NativeSwiftPositioning.top)
+  }
+
+  /// A `LayoutContent` `id`, which holds a component's children until its container end.
+  func beginContent(id: Int) { u8(Op.layoutContent).int(id) }
+
+  func width(_ type: Int, _ value: Float) { u8(Op.modifierWidth).int(type).float(value) }
+
+  func height(_ type: Int, _ value: Float) { u8(Op.modifierHeight).int(type).float(value) }
+
+  /// AndroidX `RecordingModifier.width(width).height(height)`: an exact size.
+  func exactSize(width: Float, height: Float) {
+    self.width(NativeSwiftDimensionType.exact, width)
+    self.height(NativeSwiftDimensionType.exact, height)
+  }
+
+  func widthIn(minimum: Float, maximum: Float) {
+    u8(Op.modifierWidthIn).float(minimum).float(maximum)
+  }
+
+  func heightIn(minimum: Float, maximum: Float) {
+    u8(Op.modifierHeightIn).float(minimum).float(maximum)
+  }
+
+  func offset(x: Float, y: Float) { u8(Op.modifierOffset).float(x).float(y) }
+
+  func padding(left: Float, top: Float, right: Float, bottom: Float) {
+    u8(Op.modifierPadding).float(left).float(top).float(right).float(bottom)
+  }
+
   /// An inline `BitmapData` `id` of `png`, a `width`×`height` PNG.
   func inlinePNG(id: Int, _ png: Data, width: Int, height: Int) {
     let typeAndWidth = NativeSwiftBitmapType.pngARGB8888 << Self.highHalfShift | width

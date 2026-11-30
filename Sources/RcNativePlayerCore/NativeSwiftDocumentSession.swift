@@ -897,7 +897,8 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   /// Writes `value` into the named variable the document declares as exactly `name` — no
   /// `USER:` resolution, so a value read by ``writtenNamedValues()`` lands in the variable it came
   /// from even where the document declares both `foo` and `USER:foo`. The value must fit the
-  /// variable as a host write must; returns whether it was written.
+  /// variable's type; unlike a host write it is kept at any id, since this session's own value is
+  /// not a host override. Returns whether it was written.
   @_spi(RemoteComposeController)
   @discardableResult
   public func restoreNamedValue(_ value: NativeSwiftNamedValue, forDeclaredName name: String)
@@ -1003,12 +1004,15 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   /// action's earlier write to the variable is discarded with the override.
   ///
   /// Returns whether `name` is a variable a host can write; a name the document does not declare
-  /// (or declares as an image) is ignored, and clearing twice changes nothing.
+  /// (or declares as an image) is ignored, as is one at an id `NativeSwiftStateData` refuses a
+  /// host, and clearing twice changes nothing.
   @discardableResult
   public func clearNamedValue(_ name: String) -> Bool {
     stateLock.lock()
     defer { stateLock.unlock() }
-    guard let variable = namedVariable(for: name) else { return false }
+    guard let variable = namedVariable(for: name),
+      NativeSwiftStateData.keepsHostOverride(of: variable)
+    else { return false }
     let id = variable.id
     switch variable.type {
     case NativeSwiftNamedVariableType.float, NativeSwiftNamedVariableType.int:
@@ -1038,11 +1042,14 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     return true
   }
 
-  /// A host write by the name a host addresses it with; see `namedVariable(for:)`.
+  /// A host write by the name a host addresses it with; see `namedVariable(for:)`. Dropped at an
+  /// id `NativeSwiftStateData` refuses a host.
   private func set(_ value: NativeSwiftNamedValue, for name: String) -> Bool {
     stateLock.lock()
     defer { stateLock.unlock() }
-    guard let variable = namedVariable(for: name) else { return false }
+    guard let variable = namedVariable(for: name),
+      NativeSwiftStateData.keepsHostOverride(of: variable)
+    else { return false }
     return write(value, to: variable)
   }
 

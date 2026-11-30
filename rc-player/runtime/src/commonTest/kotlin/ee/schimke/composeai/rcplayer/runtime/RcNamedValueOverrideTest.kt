@@ -57,6 +57,28 @@ class RcNamedValueOverrideTest {
     assertEquals(listOf(1f, 2f), state.floatValues(SERIES_ID)?.toList())
   }
 
+  @Test
+  fun aFloatArrayOverrideInTheArrayRegionPastTheStateDataIdsIsKept() {
+    val state =
+      RcPlayerState(
+        RcDocument(
+          RcHeader(RcVersion(0, 1, 0)),
+          listOf(
+            RcFloatList(ARRAY_REGION_SERIES_ID, listOf(RcFloatWord.literal(1f))),
+            RcNamedVariable(
+              ARRAY_REGION_SERIES_ID,
+              RcNamedVariable.FLOAT_ARRAY_TYPE,
+              SERIES_NAME,
+            ),
+          ),
+        ),
+      )
+
+    state.setNamedValue(SERIES_NAME, RcNamedValue.FloatArrayValue(listOf(5f, 6f)))
+
+    assertEquals(listOf(5f, 6f), state.floatValues(ARRAY_REGION_SERIES_ID)?.toList())
+  }
+
   /**
    * An array past AndroidX's float-list cap (DataListFloat.java:115) is ignored, not thrown: a
    * host's map reaches here from inside composition, where a throw crashes the app.
@@ -202,5 +224,10 @@ class RcNamedValueOverrideTest {
     /** The document's float-array variable: its id and its host name. */
     const val SERIES_ID = 51
     const val SERIES_NAME = "${RcNamedVariable.USER_DOMAIN}:series"
+
+    /**
+     * The first id AndroidX's writer gives a float list: `NanMap.START_ARRAY` (NanMap.java:103).
+     */
+    const val ARRAY_REGION_SERIES_ID = (2 shl 20) + 42
   }
 }

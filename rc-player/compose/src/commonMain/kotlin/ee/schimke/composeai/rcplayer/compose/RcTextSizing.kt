@@ -3,7 +3,7 @@
 // Android's `Paint`; the size rules here are `Paint`'s, and the autosize defaults `CoreText`'s.
 package ee.schimke.composeai.rcplayer.compose
 
-import ee.schimke.composeai.rcplayer.runtime.roundHalfUpToInt
+import ee.schimke.composeai.rcplayer.runtime.rcFontWeight
 
 /**
  * A text size in pixels as Android's `Paint.setTextSize` keeps it: the [previous] size for a NaN or
@@ -34,24 +34,6 @@ internal const val RC_DEFAULT_TEXT_SIZE_PX: Float = 12f
 internal const val RC_MAX_TEXT_SIZE_PX: Float = 1_000_000f
 
 /**
- * A text's font weight from its resolved wire value, within `FontWeight`'s range; NaN keeps the
- * normal weight, as AndroidX's embedded player does (androidx-main `300a543b2`).
+ * [rcFontWeight] as the native snapshot carries it. Swift twin: `NativeSwiftTextSnapshot.weight`.
  */
-internal fun rcFontWeight(resolved: Float): Int =
-  if (resolved.isNaN()) RC_NORMAL_TEXT_WEIGHT
-  else resolved.roundHalfUpToInt().coerceIn(RC_MIN_FONT_WEIGHT, RC_MAX_FONT_WEIGHT)
-
-/**
- * [rcFontWeight] unrounded, for the native snapshot; NaN reads normal, since `coerceIn` would keep
- * the NaN. Swift twin: `NativeSwiftTextSnapshot.normalWeight`.
- */
-internal fun rcTextWeight(resolved: Float): Float =
-  if (resolved.isNaN()) RC_NORMAL_TEXT_WEIGHT.toFloat()
-  else resolved.coerceIn(RC_MIN_FONT_WEIGHT.toFloat(), RC_MAX_FONT_WEIGHT.toFloat())
-
-/** The weight a text whose weight does not resolve to a number takes: CSS and Android's normal. */
-internal const val RC_NORMAL_TEXT_WEIGHT: Int = 400
-
-/** Compose `FontWeight`'s valid range, which throws outside it. */
-internal const val RC_MIN_FONT_WEIGHT: Int = 1
-internal const val RC_MAX_FONT_WEIGHT: Int = 1000
+internal fun rcTextWeight(resolved: Float): Float = rcFontWeight(resolved).toFloat()

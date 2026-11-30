@@ -315,6 +315,9 @@ import ee.schimke.composeai.rcplayer.protocol.RcWakeIn
 import ee.schimke.composeai.rcplayer.protocol.RcWidthInModifier
 import ee.schimke.composeai.rcplayer.protocol.RcWidthModifier
 import ee.schimke.composeai.rcplayer.protocol.RcZIndexModifier
+import ee.schimke.composeai.rcplayer.runtime.RC_MAX_FONT_WEIGHT
+import ee.schimke.composeai.rcplayer.runtime.RC_MIN_FONT_WEIGHT
+import ee.schimke.composeai.rcplayer.runtime.RC_NORMAL_TEXT_WEIGHT
 import ee.schimke.composeai.rcplayer.runtime.RcClickActionBlock
 import ee.schimke.composeai.rcplayer.runtime.RcClickActionType
 import ee.schimke.composeai.rcplayer.runtime.RcComponentGeometry
@@ -330,6 +333,7 @@ import ee.schimke.composeai.rcplayer.runtime.RcScrollBlock
 import ee.schimke.composeai.rcplayer.runtime.RcTouchActionBlock
 import ee.schimke.composeai.rcplayer.runtime.RcTouchActionType
 import ee.schimke.composeai.rcplayer.runtime.RcTouchExpressionRuntime
+import ee.schimke.composeai.rcplayer.runtime.rcFontWeight
 import ee.schimke.composeai.rcplayer.runtime.roundHalfUpToInt
 import ee.schimke.composeai.rcplayer.trace.RcTraceCategory
 import ee.schimke.composeai.rcplayer.trace.rcTrace
@@ -3204,8 +3208,8 @@ internal fun selectCollapsibleChildren(
 
 private fun RcTextLayout.composeTextAlign(): TextAlign = androidXTextAlign(textAlign)
 
-internal fun androidXTextAlign(value: Int): TextAlign =
-  when (value) {
+internal fun androidXTextAlign(alignmentAndFlags: Int): TextAlign =
+  when (val alignment = RcTextLayout.alignmentOf(alignmentAndFlags)) {
     RcTextLayout.ALIGN_LEFT -> TextAlign.Left
     RcTextLayout.ALIGN_RIGHT -> TextAlign.Right
     RcTextLayout.ALIGN_CENTER -> TextAlign.Center
@@ -3214,7 +3218,7 @@ internal fun androidXTextAlign(value: Int): TextAlign =
     RcTextLayout.ALIGN_JUSTIFY -> TextAlign.Start
     RcTextLayout.ALIGN_START -> TextAlign.Start
     RcTextLayout.ALIGN_END -> TextAlign.End
-    else -> error("Unknown AndroidX text alignment $value")
+    else -> error("Unknown AndroidX text alignment $alignment")
   }
 
 private fun RcTextLayout.composeTextOverflow(): TextOverflow = androidXTextOverflow(overflow)
@@ -8440,7 +8444,9 @@ private fun applyPaint(
               RcFloatWord(operation.words[index++]),
             )
           // The face is instanced at every axis below; wght/ital/slnt also pick the face when the
-          // family is not a variable host face, as a static family's weights and styles do.
+          // family is not a variable host face, as a static family's weights and styles do. The
+          // weight is truncated, as AndroidX's embedded paint writes an axis value
+          // (RcPlayerFontResolution.kt:65 `toInt()`, androidx-main 66ea9cc4).
           when (tag) {
             "wght" -> state.fontWeight = FontWeight(rcFontWeight(value))
             "ital" -> state.fontStyle = if (value >= 0.5f) FontStyle.Italic else FontStyle.Normal

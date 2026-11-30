@@ -2864,20 +2864,14 @@ import Testing
     )
     #expect(basic.autosize == NativeSwiftTextAutosize(minimumFontSize: 10, maximumFontSize: 100))
     #expect(clamped.autosize == NativeSwiftTextAutosize(minimumFontSize: 8, maximumFontSize: 18))
-    // The search over a host's layout. Here, Ahem: each character one em, lines broken wherever
-    // they fill the width, each line one em tall.
-    func ahemFits(_ characters: Int, width: Float, height: Float) -> (Float) -> Bool {
-      { size in
-        let lines = (Float(characters) * size / width).rounded(.up)
-        return max(lines, 1) * size < height
-      }
-    }
+    typealias Autosize = NativeSwiftTextAutosizeTests
     // "Autosize" in 200 × 40 fills the width at 25; "Clamped Autosize" stops a half-step below 18.
-    #expect(basic.autosize?.fontSize(fits: ahemFits(8, width: 200, height: 40)) == 25)
-    #expect(clamped.autosize?.fontSize(fits: ahemFits(16, width: 300, height: 150)) == 17.5)
+    #expect(basic.autosize?.fontSize(fits: Autosize.ahemFits(8, width: 200, height: 40)) == 25)
+    let clampedFits = Autosize.ahemFits(16, width: 300, height: 150)
+    #expect(clamped.autosize?.fontSize(fits: clampedFits) == 17.5)
     // `core_text_autosize_height_driven`: strictly shorter than a 24-point box is 23.5.
     let heightDriven = NativeSwiftTextAutosize(minimumFontSize: 10, maximumFontSize: 80)
-    #expect(heightDriven.fontSize(fits: ahemFits(15, width: 500, height: 24)) == 23.5)
+    #expect(heightDriven.fontSize(fits: Autosize.ahemFits(15, width: 500, height: 24)) == 23.5)
     // A range so wide that a Float midpoint rounds onto an endpoint still ends, near the edge.
     let huge = NativeSwiftTextAutosize(minimumFontSize: 1, maximumFontSize: 1_000_000_000)
     let chosen = huge.fontSize { $0 < 500_000_000 }
@@ -4005,10 +3999,11 @@ final class Writer {
 
   /// A `TextLayout` whose size is any word: a literal, or a NaN-boxed reference.
   func textLayout(
-    id: Int, textID: Int, color: UInt32, sizeWord: Int, familyID: Int = -1
+    id: Int, textID: Int, color: UInt32, sizeWord: Int, familyID: Int = -1,
+    alignmentAndFlags: Int = NativeSwiftTextAlignment.left.rawValue
   ) {
     u8(208).int(id).int(0).int(textID).int(Int(Int32(bitPattern: color)))
-      .int(sizeWord).int(0).float(400).int(familyID).int(1).int(1).int(1)
+      .int(sizeWord).int(0).float(400).int(familyID).int(alignmentAndFlags).int(1).int(1)
     u8(214)
   }
 }
