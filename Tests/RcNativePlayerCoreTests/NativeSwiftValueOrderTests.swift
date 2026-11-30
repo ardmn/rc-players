@@ -3,16 +3,8 @@ import Testing
 
 @testable @_spi(Conformance) @_spi(RemoteComposeController) import RcNativePlayerCore
 
-/// Resolution order and one-id interleavings, against what the Kotlin `RcPlayerState` gives: it
-/// runs `applyContentStateOperation` once per pass in wire order, integer expressions read
-/// `integerVariable`, float expressions publish both views through `setFloat`, integer expressions
-/// through `setInteger`, and a document action's integer write is an `overrideInteger` that
-/// `applyIntegerExpression` respects. Kotlin's answers: `RcValueOrderReferenceTest` for the cycle,
-/// the chain, the one-id interleavings, the constants, the division and the host write onto an
-/// integer expression; `RcPlayerStateTest.anActionWriteSurvivesTheDeclarationsThatReplayEveryFrame`
-/// for the action write; `RcSystemVariableTest.anIntegerExpressionOverTheClockReadsItTruncated`
-/// for the clock and density reads (both through `integerVariable`); `RcPlayerStateTest`'s
-/// image-attribute and collection-lookup tests for the image size and the data-map float.
+/// Resolution order and one-id interleavings, against the Kotlin `RcPlayerState`'s one wire-order
+/// pass. Expected values come from `RcValueOrderReferenceTest` unless a test names another.
 @Suite struct NativeSwiftValueOrderTests {
   private typealias Op = NativeSwiftWireOpcode
   private typealias Named = NativeSwiftNamedVariableType
@@ -372,7 +364,7 @@ import Testing
     let values = try NativeSwiftDocumentSession.open(
       data: document.data, toleratingRootlessData: true
     ).probeValues(timeSeconds: 0)
-    // The constant's integer view (2) is replaced when the expression runs.
+    // The expression replaces the constant's integer view (2).
     #expect(values.integers[60] != 2, "\(values.integers[60] as Any)")
     #expect(
       values.floats[60] == 7.5 && values.integers[60] == 7 && values.integers[61] == 7,

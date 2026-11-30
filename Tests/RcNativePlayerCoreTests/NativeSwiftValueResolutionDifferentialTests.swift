@@ -3,21 +3,8 @@ import Testing
 
 @testable @_spi(Conformance) import RcNativePlayerCore
 
-/// Replays the Kotlin player's value resolution against the session.
-///
-/// `RcValueResolutionDifferentialTest` (`:rc-player-runtime` jvmTest) generates documents from
-/// seeds — constants, float and integer expressions, colour expressions and attributes, id and
-/// data-map lookups, text merges, lengths and conversions over one small pool of ids, with clicks
-/// that write the same pool — plays each through `RcPlayerState` with a sequence of frames, host
-/// writes and clicks, and records every observed id's views after each step in
-/// `Fixtures/value-resolution-differential.json`. This suite plays the same bytes and steps: a
-/// frame is one resolution (`probeValues`) at the step's instant with a UTC wall clock, a host write
-/// or a click resolves nothing (`currentValues` reads what it left). Every id must match at every
-/// step, and there is no allow-list: the generator stays out of the differences that are not about
-/// order. It declares every id before anything reads it (Kotlin reads an unset reference as its own
-/// NaN bits, this session as 0), writes one float expression per id (Kotlin's input memo skips a
-/// second one at an id) and builds no expression deeper than the evaluator's
-/// 128-entry stack, which this session keeps from AndroidX by decision.
+/// Replays the documents and steps Kotlin's `RcValueResolutionDifferentialTest` recorded in
+/// `Fixtures/value-resolution-differential.json`; every observed view must match at every step.
 @Suite struct NativeSwiftValueResolutionDifferentialTests {
   /// The fixture, as the Kotlin test writes it; `format` must be the one this suite reads.
   private struct Fixture: Decodable {
@@ -49,15 +36,13 @@ import Testing
   private struct Case: Decodable {
     let seed: Int64
     let document: String
-    /// Each step: its kind's letter, its argument, the id a by-id write targets, and the slots it
-    /// changed (every slot on the first step).
+    /// Every slot changes on the first step.
     let steps: [Step]
   }
 
   private struct Step: Decodable {
     let kind: StepKind
-    /// A frame's index into `frameTimes`; a float write's value as its bits; an integer write's
-    /// value; 0 for a click.
+    /// A frame index, a float's bits, an integer, or 0 for a click.
     let argument: Int
     let id: Int
     let changes: [Change]
@@ -162,13 +147,12 @@ import Testing
     Float(bitPattern: UInt32(truncatingIfNeeded: bits))
   }
 
-  /// The ids this core loads are Kotlin's, less the ones it does not supply (`allIDs`), each fits
-  /// the mask `isSystem` reads, and a clocked resolution loads every one of them.
+  /// The system ids are Kotlin's `RcSystemVariables.ALL` less the unsupplied ones, and a clocked
+  /// resolution loads each.
   @Test func theSystemIDsAreKotlinsLessTheOnesThisCoreDoesNotLoad() throws {
     typealias System = NativeSwiftSystemVariables
     let fixture = try Self.fixture()
-    // The ones not loaded, by their reference ids, so moving an id into the set fails here:
-    // WINDOW_WIDTH, WINDOW_HEIGHT, ANIMATION_DELTA_TIME.
+    // WINDOW_WIDTH, WINDOW_HEIGHT, ANIMATION_DELTA_TIME, by their Kotlin ids.
     #expect(System.unsuppliedIDs == [5, 6, 31])
     #expect(Set(System.allIDs) == Set(fixture.systemIDs).subtracting(System.unsuppliedIDs))
     let maskRange = 0..<System.maskWidth
@@ -190,8 +174,7 @@ import Testing
       + fixture.colorIDs.map { "C\($0)" }
   }
 
-  /// The session's views in the fixture's spelling: `integer/floatBits` per id (`-` for none), each
-  /// text, each colour as unsigned hex.
+  /// The session's views in the fixture's spelling: `integer/floatBits` (`-` for none), text, hex.
   private static func views(_ values: NativeSwiftProbeValues, _ fixture: Fixture) -> [String?] {
     let numbers: [String?] = fixture.observedIDs.map { id in
       let integer = values.integers[id].map(String.init) ?? "-"
@@ -207,8 +190,7 @@ import Testing
 }
 
 extension UnkeyedDecodingContainer {
-  /// An element the Kotlin side added and this suite does not read fails the decode rather than
-  /// being dropped.
+  /// Fails on an element this suite does not read, rather than dropping it.
   fileprivate func expectEnd() throws {
     guard isAtEnd else {
       throw DecodingError.dataCorruptedError(

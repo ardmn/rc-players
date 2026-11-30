@@ -7,20 +7,17 @@
   @testable import RcNativePlayerCore
   @testable import RcNativePlayerUIKit
 
-  /// A conformance capture reports the values of the frame it painted. The store is live, so a
-  /// value that reads its own previous one moves on with every resolution; a capture that resolved
-  /// its instant once more after painting would report a later pass than its PNG shows.
+  /// A capture reports the values of the frame it painted, not a later resolution's: a cycle moves
+  /// on with every pass.
   @MainActor @Suite struct NativeAppKitCaptureValuesTests {
     /// The integer of the cycle: I60 = [70] + 1.
     private static let cycleIntegerID = 60
     /// The float of the cycle: F70 = [60] + 1.
     private static let cycleFloatID = 70
-    /// A float over `ANIMATION_TIME`, so the document asks for continuous frames and every
-    /// snapshot resolves again rather than reusing a static one.
+    /// A float over `ANIMATION_TIME`, so every snapshot resolves again.
     private static let clockFloatID = 71
 
-    /// `RcValueOrderReferenceTest.aCycleThroughBothViewsAdvancesOncePerPass`'s cycle, with a box
-    /// to paint and a float over the animation clock.
+    /// `RcValueOrderReferenceTest.aCycleThroughBothViewsAdvancesOncePerPass`'s cycle, painted.
     private static func liveCycleDocument() -> Data {
       typealias Op = NativeSwiftWireOpcode
       let integerAdd = NativeSwiftIntegerOperator.offset + NativeSwiftIntegerOperator.add
@@ -31,7 +28,7 @@
       }
       let wire = NativeTestWire()
       wire.header(width: 100, height: 100)
-      // Words 70, 1, add: the mask marks word 0 a variable and word 2 an operator.
+      // Mask 0b101: word 0 is a variable, word 2 an operator.
       wire.u8(Op.integerExpression).int(cycleIntegerID).int(0b101).int(3)
         .int(cycleFloatID).int(1).int(integerAdd)
       wire.u8(Op.animatedFloat).int(cycleFloatID).int(3).int(reference(cycleIntegerID)).float(1)
@@ -44,15 +41,13 @@
       return wire.data
     }
 
-    /// One Kotlin frame is one pass: I60 = 1, F70 = 2
-    /// (`RcValueOrderReferenceTest.aCycleThroughBothViewsAdvancesOncePerPass`). The capture paints
-    /// that frame, so it reports those values; each capture opens its own session, at the instant
-    /// 0 or another.
+    /// `RcValueOrderReferenceTest.aCycleThroughBothViewsAdvancesOncePerPass`: one frame is one
+    /// pass, I60 = 1 and F70 = 2.
     @Test(arguments: [0.0, 0.5])
     func aCaptureReportsTheValuesOfTheFrameItPainted(timeSeconds: TimeInterval) throws {
       let data = Self.liveCycleDocument()
       let session = try NativeSwiftDocumentSession.open(data: data)
-      // A static document reuses its snapshot, and the capture would resolve once either way.
+      // A static document would reuse its snapshot and hide a second resolution.
       try #require(try session.snapshot(timeSeconds: 0).needsContinuousFrames)
       let frame = try NativeAppKitWindowController.renderFrame(
         data: data, timeSeconds: timeSeconds,

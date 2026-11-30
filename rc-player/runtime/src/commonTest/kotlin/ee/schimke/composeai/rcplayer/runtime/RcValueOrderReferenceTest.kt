@@ -27,11 +27,7 @@ import kotlin.test.assertEquals
 
 /**
  * Kotlin's answers for the Swift `NativeSwiftValueOrderTests` and
- * `NativeSwiftSinglePassResolutionTests` cases that no other Kotlin test pins: one wire-order pass
- * per frame, as the player runs it. The AndroidX-derived cases name their AndroidX test; the value
- * asserted is Kotlin's. A case the document plays through a measure pass or a draw-pass loop is
- * driven through the entry point the Kotlin player uses for it (`publishComponentGeometry`,
- * `forEachLoopValue`).
+ * `NativeSwiftSinglePassResolutionTests` cases no other Kotlin test pins.
  */
 class RcValueOrderReferenceTest {
   private fun ref(id: Int) = RcFloatWord(0x7fc00000 or id)
@@ -368,8 +364,8 @@ class RcValueOrderReferenceTest {
   }
 
   /**
-   * A colour interpolation truncates each channel to a byte, as AndroidX `Utils.interpolateColor`
-   * does: half-alpha black to white at 0.25 is 0x9F878787 (159.75 and 135.79 truncated).
+   * AndroidX `Utils.interpolateColor` truncates each channel: half-alpha black to white at 0.25 is
+   * 0x9F878787 (159.75 and 135.79 truncated).
    */
   @Test
   fun aColourInterpolationTruncatesEachChannel() {

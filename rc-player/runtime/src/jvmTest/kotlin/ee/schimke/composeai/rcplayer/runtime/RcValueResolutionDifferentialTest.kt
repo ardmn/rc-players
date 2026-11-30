@@ -48,30 +48,11 @@ import kotlin.test.assertEquals
 import kotlin.test.fail
 
 /**
- * The Kotlin player as the oracle for the native Swift session's value resolution.
+ * The Kotlin player as the oracle for the Swift session's value resolution: seeded documents and
+ * steps, with every observed view after each step, recorded for
+ * `NativeSwiftValueResolutionDifferentialTests`.
  *
- * Builds [DOCUMENTS] documents from [SplitMix64] seeds — float, integer and colour constants and
- * expressions, colour attributes, id and data-map lookups, text merges, lengths and conversions,
- * written over one small pool of ids so that one id is often written twice, an integer and a float
- * share an id, and an operation reads an id an earlier or a later one writes; expressions also read
- * the player's clock and density — and drives each through [RcPlayerState] with a sequence of
- * frames, host writes (by id and by name) and clicks whose actions write the same pool. A frame is
- * `beginFrame` then one `applyLayoutContentStateOperations` pass, as the Compose player runs one; a
- * host write or a click runs no pass. After every step every observed id's float, integer, text and
- * colour is recorded in `Tests/RcNativePlayerCoreTests/Fixtures/value-resolution-differential.json`
- * with the document's bytes. The Swift suite `NativeSwiftValueResolutionDifferentialTests` replays
- * each sequence through `NativeSwiftDocumentSession` and must reach the same views at every step.
- *
- * Only operations both players resolve in a frame are generated, at the document's top level (where
- * `applyLayoutContentStateOperations` reaches them); conditionals, loops, animations and the draw
- * pass's operations are not, and no value is generated that the Swift session would refuse (a
- * non-finite float, a stack deeper than AndroidX's 128).
- *
- * This test fails when the committed fixture is not what the Kotlin player produces now, or is
- * missing. After a deliberate change to the generator or the Kotlin player, rewrite it — the same
- * run then passes — with `scripts/agent-gradle.sh :rc-player-runtime:jvmTest --tests
- * '*RcValueResolutionDifferentialTest*' -Prc.valueResolutionDifferential.update=true`, then run the
- * Swift suite.
+ * Regenerate after a deliberate change with `-Prc.valueResolutionDifferential.update=true`.
  */
 class RcValueResolutionDifferentialTest {
   @Test
@@ -138,10 +119,7 @@ class RcValueResolutionDifferentialTest {
     FLOAT_EXPRESSION,
   }
 
-  /**
-   * A kind of step and the letter the fixture spells it with; the Swift suite's step kind reads the
-   * same letters and fails on one it does not know.
-   */
+  /** A kind of step and its fixture letter, which the Swift suite's `StepKind` reads. */
   private enum class StepKind(val letter: String) {
     FRAME("P"),
     SET_FLOAT_BY_ID("F"),
@@ -150,10 +128,7 @@ class RcValueResolutionDifferentialTest {
     CLICK("K"),
   }
 
-  /**
-   * One step. [argument] is a frame's index into [FRAME_TIMES], a float write's value as its bits,
-   * an integer write's value, or 0 for a click; [id] is the id a by-id write targets.
-   */
+  /** [argument] is a [FRAME_TIMES] index, a float's bits, an integer, or 0 for a click. */
   private data class Step(val kind: StepKind, val argument: Int, val id: Int = 0)
 
   /** The generated documents, built once for both tests. */
@@ -209,9 +184,7 @@ class RcValueResolutionDifferentialTest {
           RcDataMapEntry(TEXTS[1], RcIdMap.TYPE_INT, DATA_MAP_INTEGER),
         ),
       )
-    // Every id is declared before anything reads it: the Kotlin player resolves a reference to an
-    // unset id to the reference's own NaN bits, the Swift session to 0 (and its evaluator refuses a
-    // non-finite result), which is a difference in how a missing value reads, not in order.
+    // Declared before any read: Kotlin reads an unset id as its NaN bits, Swift as 0.
     operations += NUMERIC_IDS.map { id ->
       if (random.nextBoolean()) RcFloatConstant(id, RcFloatWord.literal(quarters(QUARTERS)))
       else RcIntegerConstant(id, smallInteger())
@@ -224,8 +197,7 @@ class RcValueResolutionDifferentialTest {
             RcFloatConstant(writeID(), RcFloatWord.literal(quarters(QUARTERS)))
           OperationKind.INTEGER_CONSTANT -> RcIntegerConstant(writeID(), smallInteger())
           OperationKind.FLOAT_EXPRESSION -> {
-            // `a (b op)*`. A product's second operand is a literal, so a cycle multiplying itself
-            // over a sequence of frames stays finite.
+            // `a (b op)*`; a literal multiplier keeps a self-multiplying cycle finite.
             val words = mutableListOf(floatOperand())
             repeat(random.nextInt(3)) {
               val operator = FLOAT_OPERATORS[random.nextInt(FLOAT_OPERATORS.size)]
@@ -237,9 +209,8 @@ class RcValueResolutionDifferentialTest {
                 }
               words += RcFloatExpressionEvaluator.operatorWord(operator)
             }
-            // One float expression per id: Kotlin keys its expression runtime and memo by output
-            // id, so a second expression there never runs as written (a Kotlin bug).
-            // With no free id, emit a constant.
+            // One float expression per id: Kotlin's memo keys by output id, so a second one there
+            // never runs as written. With no free id, emit a constant.
             val freeIDs = generateSequence(::writeID).take(FREE_ID_DRAWS)
             val id = freeIDs.firstOrNull { it !in floatExpressionIds }
             if (id == null) {
@@ -438,10 +409,9 @@ class RcValueResolutionDifferentialTest {
   }
 
   /**
-   * Every observed id as `integer/floatBits` (`-` for none), then each text (as JSON, `null` for
-   * none) and colour (unsigned hex, `-` for none), each already a JSON value. The integer view is
-   * the stored one: `integer()` answers an unwritten id below 42 with the id itself, which the
-   * Swift session's views have no counterpart for.
+   * Each observed id as `integer/floatBits`, each text and colour, as JSON values. The integer is
+   * the stored one: `integer()` answers an unwritten id below 42 with itself; Swift has no such
+   * view.
    */
   private fun observe(state: RcPlayerState): List<String> {
     val numbers = OBSERVED_IDS.map { id ->
@@ -474,8 +444,7 @@ class RcValueResolutionDifferentialTest {
     appendLine(
       cases.joinToString(",\n") { case ->
         val bytes = RcDocumentCodec.encode(case.document)
-        // The first step lists every slot; each later one only the slots that step changed, as
-        // `[slot, value]` pairs, so the fixture stays a reviewable size.
+        // Later steps list only changed slots, so the fixture stays a reviewable size.
         var previous: List<String>? = null
         val steps =
           case.steps.zip(play(case, bytes)).joinToString(",\n") { (step, observed) ->
@@ -529,10 +498,7 @@ class RcValueResolutionDifferentialTest {
     }
   }
 
-  /**
-   * SplitMix64 (Steele, Lea and Flood, 2014), so the documents are fixed by this file alone: a
-   * Kotlin upgrade cannot change them as it could `kotlin.random`'s.
-   */
+  /** SplitMix64 (Steele, Lea and Flood, 2014): a Kotlin upgrade cannot change the documents. */
   private class SplitMix64(val seed: Long) {
     private var state = seed
 
@@ -602,9 +568,7 @@ class RcValueResolutionDifferentialTest {
     const val BITMAP_WIDTH = 8
     const val BITMAP_HEIGHT = 4
 
-    /**
-     * `RcTextTransform`'s operations the codec writes: lower, upper, trim, capitalise words, first.
-     */
+    /** `RcTextTransform` operations: lower, upper, trim, capitalise words, first. */
     val TEXT_TRANSFORMS = (1..5).toList()
     const val DATA_MAP = 410
     val DATA_MAP_KEYS = listOf(210, 211)
@@ -637,10 +601,7 @@ class RcValueResolutionDifferentialTest {
     /** How many ids a float expression draws for one no other float expression writes. */
     const val FREE_ID_DRAWS = 8
 
-    /**
-     * Float constants and writes are quarters in `-QUARTERS / 4 .. QUARTERS / 4`; operands
-     * narrower.
-     */
+    /** Float constants and writes are quarters in `-QUARTERS / 4 .. QUARTERS / 4`. */
     const val QUARTERS = 32
     const val OPERAND_QUARTERS = 16
     val COLOR_ATTRIBUTES =

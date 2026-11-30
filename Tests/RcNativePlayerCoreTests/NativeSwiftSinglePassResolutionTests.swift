@@ -3,21 +3,8 @@ import Testing
 
 @testable @_spi(Conformance) @_spi(RemoteComposeController) import RcNativePlayerCore
 
-/// Value-resolution tests of the Kotlin player and AndroidX that had no Swift counterpart, ported
-/// to the session for the resolver that runs one wire-order pass as `RcPlayerState` does. Each
-/// test names the test it ports; the value asserted is Kotlin's, from that Kotlin test or, for an
-/// AndroidX case or an extension of a Kotlin one, from `RcValueOrderReferenceTest`. Where the
-/// session differs, the assertion sits in a `withKnownIssue` that says how, one known issue per
-/// expectation so a partial fix shows. Where a test runs frames, the values are read from what the
-/// snapshot drew, not from `probeValues`, which resolves again on its own; data-only documents
-/// with no frame are read through `probeValues`.
-///
-/// The known issues left are not resolution order: the decoder's decode-time conditionals and
-/// unrolled loops, the float evaluator's refusals and the float animation runtime.
-///
-/// The cases `NativeSwiftValueOrderTests`, `NativeSwiftKotlinParityTests`,
-/// `NativeSwiftFloatIntegerViewTests` and `NativeSwiftIntegerWriteTests` already port are not
-/// repeated here.
+/// Kotlin and AndroidX value-resolution tests ported to the one-pass session. Each test names its
+/// source; extensions take Kotlin's answer from `RcValueOrderReferenceTest`.
 @Suite struct NativeSwiftSinglePassResolutionTests {
   private typealias Op = NativeSwiftWireOpcode
   private typealias Named = NativeSwiftNamedVariableType
@@ -53,9 +40,7 @@ import Testing
   /// `TextFromFloat`'s digits word: digits before the point in the high half, after it in the low.
   private static func digits(before: Int, after: Int) -> Int { (before << 16) | after }
 
-  /// The digits word and flags of Kotlin's `RcTextFromFloat(4, [2], 255, 0, 517)`
-  /// (`RcPlayerStateTest.anActionSendsTheTextItsOpsComputeFromCurrentValues`): a whole number is
-  /// written as its plain digits, 50 as "50".
+  /// Kotlin's `RcTextFromFloat(4, [2], 255, 0, 517)` digits and flags: 50 is written as "50".
   private static let plainDigits = digits(before: 255, after: 0)
   private static let plainDigitsFlags = 517
 
@@ -92,10 +77,8 @@ import Testing
 
   // MARK: - RcPlayerStateTest: loops and conditionals
 
-  /// `RcPlayerStateTest.loopRefreshesHoistedExpressionsThatReadItsIndex` (and the compose
-  /// module's `RcControlFlowRenderTest.loopReevaluatesHoistedIndexExpressions`): F43 = [42],
-  /// F44 = [43] * 20, F45 = [44] * 2 at the top, then a loop writing index 42 over 0, 1, 2. Each
-  /// pass reads 45 again: 0, 40, 80.
+  /// `RcPlayerStateTest.loopRefreshesHoistedExpressionsThatReadItsIndex`: F45 = [42] * 40 is
+  /// evaluated again on each pass of a loop over index 42: 0, 40, 80.
   @Test func aLoopRefreshesTheExpressionsThatReadItsIndex() throws {
     let document = Writer()
     document.header(width: 100, height: 100)
@@ -114,11 +97,8 @@ import Testing
     }
   }
 
-  /// `RcPlayerStateTest.evaluatesEveryAndroidXConditionalTypeIncludingChangedState`, the literal
-  /// half: 2 against 3 for each comparison type, plus 3 against 3 so `<` and `<=` differ. The
-  /// branch's box is drawn when it holds. Not ported: CHANGED, whose state this core's
-  /// decode-time conditionals do not keep (see `aConditionalReadsAComputedFloat`); the unknown
-  /// type is the next test.
+  /// `RcPlayerStateTest.evaluatesEveryAndroidXConditionalTypeIncludingChangedState`, literal
+  /// half: 2 and 3 against 3 for each type; the branch is drawn when it holds.
   @Test(arguments: [
     (NativeSwiftConditionalType.equal, 2, false), (NativeSwiftConditionalType.equal, 3, true),
     (NativeSwiftConditionalType.notEqual, 2, true), (NativeSwiftConditionalType.notEqual, 3, false),
@@ -141,8 +121,7 @@ import Testing
     #expect((root.node(withComponentID: 5) != nil) == holds, "type \(type), \(left) vs 3")
   }
 
-  /// The same test's unknown type: Kotlin evaluates `condition(99)` as false, so the branch is not
-  /// drawn.
+  /// The same Kotlin test: an unknown type (`condition(99)`) is false.
   @Test func anUnknownConditionalTypeDoesNotHold() throws {
     let unknownType = 99
     let document = Writer()
@@ -155,8 +134,7 @@ import Testing
     #expect(root.node(withComponentID: 5) == nil)
   }
 
-  /// An extension of the test above (Kotlin's answer: `RcValueOrderReferenceTest`): over a computed
-  /// float, F50 = 1 + 1, `[50] == 2` holds once the expression has run.
+  /// `RcValueOrderReferenceTest`: `[50] == 2` over F50 = 1 + 1 holds once the expression has run.
   @Test func aConditionalReadsAComputedFloat() throws {
     let document = Writer()
     document.header(width: 100, height: 100)
@@ -176,16 +154,14 @@ import Testing
 
   // MARK: - RcPlayerStateTest: text operations
 
-  /// `RcPlayerStateTest.anActionSendsTheTextItsOpsComputeFromCurrentValues`: T4 formats F2, T5 =
-  /// "ticks=" + T4; after a frame the host moves F2 from 30 to 50, and a click with no frame in
-  /// between computes T5 again: "ticks=50".
+  /// `RcPlayerStateTest.anActionSendsTheTextItsOpsComputeFromCurrentValues`: a click after a host
+  /// write, with no frame between, sends the text computed from the write: "ticks=50".
   @Test func anActionSendsTheTextComputedFromTheCurrentValues() throws {
     let document = Writer()
     document.header(width: 100, height: 100)
     document.text(id: 1, "ha")
     document.u8(Op.dataFloat).int(2).float(30)
     document.text(id: 3, "ticks=")
-    // Kotlin's `RcTextFromFloat(4, [2], 255, 0, 517)`.
     document.u8(Op.textFromFloat).int(4).int(Writer.nanReference(2))
       .int(Self.plainDigits).int(Self.plainDigitsFlags)
     document.u8(Op.textMerge).int(5).int(3).int(4)
@@ -202,12 +178,8 @@ import Testing
     #expect(events == [.namedAction(name: "ha", value: .text("ticks=50"))], "\(events as Any)")
   }
 
-  /// A text-from-float has two readers: the resolution pass (`resolutionSteps`) that writes its
-  /// text, and the decoder's clock scan (`textOperations`) that decides whether the frame needs a
-  /// wall-clock refresh. `appendTextOperation` adds each conversion to both, so a conversion of
-  /// `TIME_IN_SEC` is drawn as the current second of the hour and asks for a refresh, at the root
-  /// and inside layout content alike. A conversion that one of them missed would draw a frozen
-  /// clock or never draw it.
+  /// A conversion of `TIME_IN_SEC` is drawn and asks for a wall-clock refresh, at the root and in
+  /// layout content: both the resolution steps and the clock scan must see it.
   @Test func aClockConversionIsDrawnAndAsksForAWallClockRefresh() throws {
     // `TIME_IN_SEC` is the second of the hour: 1_789_821_296 s is 2096 s into its hour.
     let wallClock = NativeSwiftWallClock(epochMillis: 1_789_821_296_789, offsetSeconds: 0)
@@ -229,9 +201,8 @@ import Testing
     }
   }
 
-  /// `RcPlayerStateTest.aTextNotYetProducedReadsAsEmptyAndAnEmptyPathExpressionDrawsNothing`, the
-  /// text half: a merge, length or substring over a text nothing produced reads it as "", and a
-  /// range past the text selects what there is.
+  /// `RcPlayerStateTest.aTextNotYetProducedReadsAsEmptyAndAnEmptyPathExpressionDrawsNothing`:
+  /// an unproduced text reads as ""; a range past the end selects what there is.
   @Test func aTextNothingProducedReadsAsEmpty() throws {
     let values = try Self.open { document in
       document.text(id: 1, "abc")
@@ -248,9 +219,8 @@ import Testing
     #expect(values.texts[14] == "", "\(values.texts[14] as Any)")
   }
 
-  /// `RcPlayerStateTest.anActionLeavesATextAnOpAppendsToAsTheLastFrameLeftIt`: T5 = T5 + T3
-  /// appends to its own output. Kotlin's `beginFrame` resets derived text, so each frame draws
-  /// "ab" and a click sends it (the second frame is pinned in `RcValueOrderReferenceTest`).
+  /// `RcPlayerStateTest.anActionLeavesATextAnOpAppendsToAsTheLastFrameLeftIt`: `beginFrame`
+  /// resets derived text, so T5 = T5 + T3 draws and sends "ab" every frame.
   @Test func aMergeOntoItsOwnOutputAppendsOncePerFrame() throws {
     let session = try NativeSwiftDocumentSession.open(data: Self.selfMergeDocument())
     var drawn: [String?] = []
@@ -263,8 +233,7 @@ import Testing
     #expect(sent == [[Self.sentAB], [Self.sentAB]], "\(sent)")
   }
 
-  /// The Kotlin test as written: one frame, then two clicks with no frame between them. Each
-  /// sends the drawn "ab"; an action does not run the merge again.
+  /// The same Kotlin test as written: an action does not run the merge again, so both send "ab".
   @Test func twoClicksAfterOneFrameSendTheDrawnMerge() throws {
     let session = try NativeSwiftDocumentSession.open(data: Self.selfMergeDocument())
     _ = try session.snapshot(timeSeconds: 0)
@@ -309,8 +278,8 @@ import Testing
     #expect(values.texts[6] == "REMOTE COMPOSE", "\(values.texts[6] as Any)")
   }
 
-  /// `RcPlayerStateTest.replaysLayoutContentDataOperationsAfterEveryFrameReset`: I69 = 1 and
-  /// T70 = the list's entry at [69], inside the layout content, on every frame.
+  /// `RcPlayerStateTest.replaysLayoutContentDataOperationsAfterEveryFrameReset`: a lookup by
+  /// I69 = 1 in layout content draws "Morning run" on every frame.
   @Test func aTextLookupByAnIntegerExpressionResolvesEveryFrame() throws {
     let document = Writer()
     document.header(width: 100, height: 100)
@@ -382,8 +351,7 @@ import Testing
       document.u8(Op.colorConstant).int(8).int(Self.argb(0xFFFF_FFFF))
       document.u8(Op.dataFloat).int(20).float(0.25)
       document.u8(Op.colorExpressions).int(30).int(Mode.idIDInterpolate).int(7).int(8).float(0.5)
-      // The mode word's high half is the alpha: a byte for HSV, 1024ths for ARGB, a float id for
-      // ID_ARGB (AndroidX `ColorExpression.java:475`, `:464`, `:453`).
+      // Alpha in the mode word's high half (AndroidX `ColorExpression.java:453-475`).
       document.u8(Op.colorExpressions).int(31).int((128 << 16) | Mode.hsv)
         .float(0.5).float(1).float(1)
       document.u8(Op.colorExpressions).int(32).int((512 << 16) | Mode.argb)
@@ -397,10 +365,8 @@ import Testing
     #expect(colors[33] == 0x40FF_0000, "\(colors[33].map { String($0, radix: 16) } as Any)")
   }
 
-  /// A colour interpolation truncates each channel to a byte, as AndroidX `Utils.interpolateColor`
-  /// and Kotlin's `RcColorEvaluator` do (Kotlin's answer: `RcValueOrderReferenceTest`): half-alpha
-  /// black to white at 0.25 is 0x9F878787, where rounding gave 0xA0888888. The generated
-  /// differential found it.
+  /// AndroidX `Utils.interpolateColor` truncates each channel (`RcValueOrderReferenceTest`):
+  /// half-alpha black to white at 0.25 is 0x9F878787.
   @Test func aColourInterpolationTruncatesEachChannel() throws {
     let colors = try Self.open { document in
       document.u8(Op.colorConstant).int(7).int(Self.argb(0x8000_0000))
@@ -445,9 +411,8 @@ import Testing
     #expect(values.floats[31] == 0.729_411_8, "\(values.floats[31] as Any)")
   }
 
-  /// `RcPlayerStateTest.replaysTheValuesACanvasOperationsBlockPublishesForItsLaterSiblings`: a
-  /// canvas-operations block decomposes C7's alpha into F30; F31 = [30] after the block; a canvas
-  /// after both draws a rect F31 wide.
+  /// `RcPlayerStateTest.replaysTheValuesACanvasOperationsBlockPublishesForItsLaterSiblings`: C7's
+  /// alpha, read inside the block, reaches a later canvas.
   @Test func aCanvasOperationsBlockPublishesValuesForLaterSiblings() throws {
     let document = Writer()
     document.header(width: 100, height: 100)
@@ -501,9 +466,8 @@ import Testing
 
   // MARK: - RcPlayerStateTest: run actions
 
-  /// `RcPlayerStateTest.runActionExecutesInWireOrderWithoutSchedulingClickInvalidation`, the
-  /// value half: a run action's integer write is visible to the frame that ran it. (Its host
-  /// action half is a deliberate difference: `ParsedRunAction` runs no host action.)
+  /// `RcPlayerStateTest.runActionExecutesInWireOrderWithoutSchedulingClickInvalidation`, value
+  /// half: a run action's write is visible to its frame.
   @Test func aRunActionsWriteIsVisibleInItsFrame() throws {
     let document = Writer()
     document.header(width: 100, height: 100)
@@ -521,9 +485,8 @@ import Testing
 
   // MARK: - AndroidX actions and derived values
 
-  /// AndroidX `ValueFloatExpressionChangeActionOperationTest` ("clicking Box evaluates expression
-  /// and updates target"): target 4, expression [target] + 2.5, two clicks give 9 -- the
-  /// expression is evaluated again on each click against the value the last one wrote.
+  /// AndroidX `ValueFloatExpressionChangeActionOperationTest`: [target] + 2.5 from 4, two clicks
+  /// give 9.
   @Test func aFloatExpressionActionReadsTheValueTheLastClickWrote() throws {
     let document = Writer()
     document.header(width: 100, height: 100)
@@ -712,9 +675,8 @@ import Testing
     #expect(widths == [30], "\(widths)")
   }
 
-  /// `RcLayoutRenderTest.aVisibilityNamingTheLiteralVisibleIdShowsTheComponent`: a visibility
-  /// modifier naming id 1, which nothing writes, reads 1 (VISIBLE): an unset id below 42 is its
-  /// own value (`RcPlayerState.integer`).
+  /// `RcLayoutRenderTest.aVisibilityNamingTheLiteralVisibleIdShowsTheComponent`: an unset id
+  /// below 42 reads as itself (`RcPlayerState.integer`), so id 1 is VISIBLE.
   @Test func aVisibilityNamingTheLiteralVisibleIDShowsTheComponent() throws {
     let document = Writer()
     document.header(width: 100, height: 100)
@@ -727,10 +689,8 @@ import Testing
     #expect(node != nil, "Kotlin shows the box")
   }
 
-  /// `RcTimeSourceRenderTest.aHostClockDrivesANamedCalendarField` (with
-  /// `RcSystemVariableTest.namingASystemVariableDoesNotClaimIt`): a `NamedVariable` on
-  /// DAY_OF_MONTH or YEAR leaves it the clock's. Not ported: Kotlin's check that the name
-  /// resolves to the system id, which is the declaration scan's, not resolution.
+  /// `RcSystemVariableTest.namingASystemVariableDoesNotClaimIt`: a named DAY_OF_MONTH or YEAR
+  /// still reads the clock.
   @Test func namingASystemVariableDoesNotClaimIt() throws {
     let session = try Self.openWithRoot { document in
       document.namedVariable(id: System.dayOfMonth, type: Named.float, name: "cal_day")
@@ -746,8 +706,8 @@ import Testing
 
   // MARK: - RcSystemVariableTest
 
-  /// `RcSystemVariableTest.anExpressionOverTheContinuousClockEvaluatesToANumberAndMovesBetweenFrames`:
-  /// F100 = [CONTINUOUS_SEC] * 2 at 30:45.250 into the hour is 3690.5, and 3691.5 half a second on.
+  /// `RcSystemVariableTest`'s continuous-clock test: [CONTINUOUS_SEC] * 2 is 3690.5 at 30:45.250
+  /// into the hour and 3691.5 half a second on.
   @Test func anExpressionOverTheContinuousClockMovesBetweenFrames() throws {
     let continuousSeconds = Writer.nanReference(System.continuousSeconds)
     let session = try Self.openWithRoot { document in
@@ -796,7 +756,7 @@ import Testing
     session.setHostDensity(-.infinity, fontScale: -2)
     var values = try session.probeValues(timeSeconds: 0)
     #expect(values.floats[System.density] == 3)
-    // 14 sp, Kotlin's unscaled FONT_SIZE (`RcSystemVariableTest.kt:661`).
+    // Kotlin's unscaled FONT_SIZE (`RcSystemVariableTest.kt:661`).
     let sp: Float = 14
     #expect(values.floats[System.fontSize] == sp * 1.5 * 3)
     session.setHostDensity(0, fontScale: 2)
@@ -835,9 +795,8 @@ import Testing
     #expect(value == 6, "Kotlin 6; Swift \(value as Any)")
   }
 
-  /// The same write by name: Kotlin's `setNamedValue` is `setFloat` too, so the next evaluation
-  /// replaces it. (AndroidX `RcPlayerExpressionTest.testHostFloatOverrideBeatsAuthoredExpression`
-  /// keeps a named override over the expression instead; Kotlin is the spec this suite follows.)
+  /// Kotlin's `setNamedValue` is `setFloat`, so the next evaluation replaces a named write too
+  /// (AndroidX keeps it; Kotlin is the spec).
   @Test func aNamedWriteToAnExpressionsOutputIsReplacedByTheNextEvaluation() throws {
     let session = try Self.open { document in
       document.u8(Op.animatedFloat).int(43).int(3).float(2).float(3).int(Self.add)
@@ -851,9 +810,7 @@ import Testing
 
   // MARK: - RcFloatExpressionEvaluatorRobustnessTest
 
-  /// `RcFloatExpressionEvaluatorRobustnessTest.anOperatorWithTooFewOperandsReadsZero` and
-  /// `anEmptyExpressionReadsZero`: Kotlin reads both as 0. These and the stack limit below are the
-  /// evaluator's rules, not resolution order.
+  /// `RcFloatExpressionEvaluatorRobustnessTest.anOperatorWithTooFewOperandsReadsZero`.
   @Test func anOperatorWithTooFewOperandsReadsZero() throws {
     let result = Result {
       try Self.open { document in
@@ -870,6 +827,7 @@ import Testing
     }
   }
 
+  /// `RcFloatExpressionEvaluatorRobustnessTest.anEmptyExpressionReadsZero`.
   @Test func anEmptyExpressionReadsZero() throws {
     let result = Result {
       try Self.open { document in
@@ -929,9 +887,8 @@ import Testing
     drawnWidths(try session.snapshot(timeSeconds: time)).first
   }
 
-  /// `RcFloatExpressionRuntimeTest.aTweenRetargetsFromItsCurrentValue`: a 1 s linear tween from 0
-  /// toward 100 is halfway at 1.5 s; retargeted to 0 there, it heads down from 50. Animation
-  /// runtime behaviour, not resolution order, like the spring tests below.
+  /// `RcFloatExpressionRuntimeTest.aTweenRetargetsFromItsCurrentValue`: a 1 s tween to 100,
+  /// retargeted to 0 halfway, heads down from 50.
   @Test func aTweenRetargetsFromItsCurrentValue() throws {
     let session = try NativeSwiftDocumentSession.open(
       data: Self.animatedDocument(
@@ -954,8 +911,8 @@ import Testing
     #expect(try Self.animated(session, at: 2.5) == 0)
   }
 
-  /// The spring `remote-m3`'s selection controls record, as `RcFloatExpressionRuntimeTest` writes
-  /// it: the spring marker, stiffness 1400, critical damping, a 0.001 stop threshold, a zero word.
+  /// `remote-m3`'s selection-control spring, from `RcFloatExpressionRuntimeTest`: stiffness 1400,
+  /// critical damping, stop threshold 0.001.
   private static let spring = [
     Writer.literal(NativeSwiftFloatAnimationMetadata.springMarker), Writer.literal(1400),
     Writer.literal(74.833_15), Writer.literal(0.001), 0,
@@ -1024,9 +981,8 @@ import Testing
 
   // MARK: - Transitions of the live store
 
-  /// `RcValueOrderReferenceTest.aCycleThroughBothViewsAdvancesOncePerPass`: the store is live, so
-  /// each resolution starts from what the last one left. I60 = [70] + 1, F70 = [60] + 1: 1 and 2
-  /// on the first pass, 3 and 4 on the next.
+  /// `RcValueOrderReferenceTest.aCycleThroughBothViewsAdvancesOncePerPass`: each resolution
+  /// starts from what the last one left.
   @Test func aCycleMovesOnByOnePassPerResolution() throws {
     let session = try NativeSwiftDocumentSession.open(
       data: NativeSwiftValueOrderTests.cycleDocument(), toleratingRootlessData: true)
@@ -1035,9 +991,8 @@ import Testing
     #expect(seen == [[1, 2], [3, 4], [5, 6]], "\(seen)")
   }
 
-  /// A host's measurement publishes a component value only when it moved, and a move evaluates
-  /// the float expressions over it again in the same resolution (`publishComponentValues`): F91 =
-  /// [90] * 2 over box 5's measured width.
+  /// A measured width that moves re-evaluates the expressions over it in the same resolution
+  /// (`publishComponentValues`).
   @Test func aMeasuredWidthThatMovesRefreshesTheExpressionsOverIt() throws {
     let document = Writer()
     document.header(width: 400, height: 400)
@@ -1060,8 +1015,8 @@ import Testing
     #expect(widths == [80, 80, 120], "\(widths)")
   }
 
-  /// A measurement that moves runs the frame's steps once more (`reapplyResolutionSteps`), so a
-  /// text built from the measured width draws it in the same snapshot, not one frame late.
+  /// A moved measurement re-runs the steps (`reapplyResolutionSteps`), so its text is not a frame
+  /// late.
   @Test func aTextOverAMeasuredWidthDrawsTheMeasurementInItsFrame() throws {
     let document = Writer()
     document.header(width: 400, height: 400)
@@ -1080,8 +1035,8 @@ import Testing
     #expect(drawn == ["40"], "\(drawn)")
   }
 
-  /// A `RUN_ACTION`'s write runs the frame's steps once more (`reapplyResolutionSteps`):
-  /// F21 = [20] * 2, declared before the action that sets I20 to 4, draws 8 in that frame.
+  /// A `RUN_ACTION`'s write re-runs the steps (`reapplyResolutionSteps`), so a value declared
+  /// before it draws the write in that frame.
   @Test func aValueDerivedFromARunActionsWriteDrawsInItsFrame() throws {
     let document = Writer()
     document.header(width: 100, height: 100)
@@ -1099,8 +1054,8 @@ import Testing
     #expect(widths == [8], "\(widths)")
   }
 
-  /// A conformance read (a matrix, a float list) at the instant the last resolution ran reads what
-  /// it left: it does not move a cycle on, and keeps the calendar that frame's wall clock loaded.
+  /// A conformance read at the last resolved instant reads what it left: the cycle and calendar
+  /// stay.
   @Test func aConformanceReadAtTheResolvedInstantDoesNotMoveTheDocumentOn() throws {
     let session = try NativeSwiftDocumentSession.open(
       data: NativeSwiftValueOrderTests.cycleDocument(), toleratingRootlessData: true)
@@ -1113,9 +1068,8 @@ import Testing
     #expect(values.floats[System.year] == Float(clock.fields.year))
   }
 
-  /// An event's data runs the steps once more before its condition (`reapplyResolutionSteps`):
-  /// F41 = [40] * 2 over the data slot 40 reads 6 for the data 3, so the condition
-  /// max([41] - 5, 0) is not zero and the handler runs; read before the data, it would be 0.
+  /// An event's data re-runs the steps before its condition (`reapplyResolutionSteps`):
+  /// max([40] * 2 - 5, 0) for data 3 is not zero, so the handler runs.
   @Test func anEventConditionReadsAValueDerivedFromItsData() throws {
     let document = Writer()
     document.header(width: 100, height: 100)
@@ -1140,8 +1094,7 @@ import Testing
     #expect(session.currentValues().integers[60] == 1)
   }
 
-  /// `RcPlayerState.setHostDensity` publishes the density at once, so an action that runs before
-  /// the next frame reads it: a click writes F50 := F51 = [DENSITY] * 10, 30 for a density of 3.
+  /// `RcPlayerState.setHostDensity` publishes at once, so a click before the next frame reads it.
   @Test func aHostDensityIsReadByInputBeforeTheNextFrame() throws {
     let document = Writer()
     document.header(width: 100, height: 100)
@@ -1159,8 +1112,7 @@ import Testing
     #expect(session.currentValues().floats[50] == 30)
   }
 
-  /// A float-expression action evaluates the last expression declared at its id, as Kotlin's
-  /// `floatExpressions` map holds it: F51 = 3, then F51 = 9, so the click writes 9.
+  /// Kotlin's `floatExpressions` map holds the last expression declared at an id.
   @Test func aFloatExpressionActionEvaluatesTheLastExpressionAtItsID() throws {
     let document = Writer()
     document.header(width: 100, height: 100)
@@ -1176,9 +1128,8 @@ import Testing
     #expect(session.currentValues().floats[50] == 9)
   }
 
-  /// `RcPlayerState.clearNamedValue` keeps a document action's override: F50 = 3 named "v", a
-  /// click writes 7, the host clears "v". Kotlin writes the recorded value (0, none being
-  /// recorded) and the expression keeps leaving it, frame after frame.
+  /// `RcPlayerState.clearNamedValue` writes the recorded value (0, none recorded) and keeps the
+  /// action's override over the expression.
   @Test func aClearKeepsADocumentActionsOverride() throws {
     let document = Writer()
     document.header(width: 100, height: 100)
@@ -1197,9 +1148,8 @@ import Testing
     #expect(seen == [0, 0], "\(seen)")
   }
 
-  /// A float expression that divides by a number a later step writes cannot be finite on the
-  /// first pass, when that number is not there yet: the first resolution runs the steps once more
-  /// rather than refusing the document. F50 = 10 / [51], then F51 = 1 + 1: 5.
+  /// A division by a later step's output is not finite on the first pass, so the first resolution
+  /// runs the steps again rather than refusing the document.
   @Test func aDivisionByALaterExpressionResolvesOnTheFirstFrame() throws {
     let div = Writer.floatOperator(NativeSwiftFloatOperator.div)
     let document = Writer()
@@ -1214,8 +1164,7 @@ import Testing
     #expect(widths == [5], "\(widths)")
   }
 
-  /// A frame with no wall clock after one with a clock leaves EPOCH_SECOND unset, as it leaves the
-  /// calendar.
+  /// A frame with no wall clock leaves EPOCH_SECOND unset, as it leaves the calendar.
   @Test func anUnclockedFrameLeavesTheEpochSecondUnset() throws {
     let session = try Self.openWithRoot { _ in }
     let clocked = try session.probeValues(
@@ -1226,8 +1175,7 @@ import Testing
     #expect(unclocked.floats[System.epochSecond] == nil && unclocked.floats[System.year] == nil)
   }
 
-  /// A document action's override is state the session carries: a detached copy keeps it, so
-  /// the declaring expression does not run there either.
+  /// A detached copy keeps a document action's override over its expression.
   @Test func anActionOverrideSurvivesADetachedCopy() throws {
     let document = Writer()
     document.header(width: 100, height: 100)
@@ -1263,8 +1211,8 @@ import Testing
 
   // MARK: - System ids, shadowed expressions and probes
 
-  /// A state layout indexed by a system id reads that id's integer view, as an integer expression
-  /// does (`integerVariable`): WEEK_DAY is 1...7, so a two-branch layout shows its second branch.
+  /// A state layout reads a system id's integer view (`integerVariable`): WEEK_DAY >= 1 shows
+  /// branch 1.
   @Test func aStateLayoutIndexedByASystemIDReadsItsIntegerView() throws {
     let document = Writer()
     document.header(width: 300, height: 200)
@@ -1287,9 +1235,8 @@ import Testing
     #expect(state.stateIndex == 1, "\(String(describing: state.stateIndex))")
   }
 
-  /// I60 = [TIME_IN_SEC] + 0, F70 = [60] * 10, then I60 = 5: the first integer expression still
-  /// runs as its own step, so the document reads the clock and asks for a wall-clock refresh,
-  /// though the last expression at 60 reads none.
+  /// A shadowed integer expression over TIME_IN_SEC still runs as its own step, so the document
+  /// asks for a wall-clock refresh.
   @Test func aShadowedIntegerExpressionOverTheClockKeepsTheDocumentLive() throws {
     let document = Writer()
     document.header(width: 100, height: 100)
@@ -1304,8 +1251,7 @@ import Testing
     #expect(snapshot.needsWallClockRefresh)
   }
 
-  /// A conformance probe after a host write at an instant already resolved resolves again, so it
-  /// reads the write: float list 14 = [[61]], F61 = [60] * 2, host x (60) 1 -> 5 gives [10].
+  /// A probe after a host write at an already resolved instant resolves again and reads the write.
   @Test func aProbeAfterAHostWriteAtTheSameInstantReadsTheWrite() throws {
     let document = Writer()
     document.header(width: 100, height: 100)
@@ -1322,9 +1268,8 @@ import Testing
     #expect(try session.probeFloatList(id: 14, dynamic: false, timeSeconds: 1) == [10])
   }
 
-  /// `RcPlayerState`'s init ends with `beginFrame()`, so an event that arrives before any frame
-  /// reads the loaded density (1 until the host reports one): F50 = 14 / [DENSITY], run again
-  /// for the event's data, is 14 rather than a refused 14 / 0.
+  /// `RcPlayerState`'s init ends with `beginFrame()`, so an event before any frame reads the
+  /// loaded density 1: 14 / [DENSITY] is 14, not a refused 14 / 0.
   @Test func anEventBeforeTheFirstFrameReadsTheLoadedDensity() throws {
     let document = Writer()
     document.header(width: 100, height: 100)
