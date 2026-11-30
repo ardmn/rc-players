@@ -10,16 +10,15 @@ import ee.schimke.composeai.rcplayer.protocol.RcSystemVariables
 import ee.schimke.composeai.rcplayer.protocol.RcTextData
 import ee.schimke.composeai.rcplayer.protocol.RcTextLength
 import ee.schimke.composeai.rcplayer.protocol.RcVersion
+import kotlin.math.sqrt
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
- * A host float write pins the id against the document's own writes when it differs from the value
- * held, and is no write at all when equal: AndroidX `RemoteComposeState.overrideFloat` and
- * `updateFloat` (RemoteComposeState.java:294-324), which the Swift player follows
- * (NativeSwiftHostValueEdgeTests `aHostWriteEqualTo*`).
+ * A host float write that differs from the held value pins the id; an equal one is no write
+ * (AndroidX RemoteComposeState.java:294-324; Swift `aHostWriteEqualTo*`).
  */
 class RcHostFloatPinTest {
 
@@ -227,8 +226,14 @@ class RcHostFloatPinTest {
       /** Early in a spring that settles in about a quarter of a second. */
       const val MID_FLIGHT_SECONDS = 0.02f
 
-      /** 0 (a spring), stiffness 1400, critical damping 2 * sqrt(1400), stop threshold, mode. */
-      private val SPRING_WORDS = listOf(0f, 1400f, 74.83315f, 0.001f, 0f).map(RcFloatWord::literal)
+      /** `remote-m3`'s selection spring: stiff, critically damped, stopping within 0.001. */
+      private const val STIFFNESS = 1400f
+      private val CRITICAL_DAMPING = 2f * sqrt(STIFFNESS)
+      private const val STOP_THRESHOLD = 0.001f
+
+      /** AndroidX's spring words: a leading 0 marks a spring; the last is the boundary mode. */
+      private val SPRING_WORDS =
+        listOf(0f, STIFFNESS, CRITICAL_DAMPING, STOP_THRESHOLD, 0f).map(RcFloatWord::literal)
 
       val spring = RcFloatExpression(OUTPUT_ID, listOf(variableReference(INPUT_ID)), SPRING_WORDS)
 
