@@ -171,10 +171,8 @@ extension NativeAnimatedLayoutItem {
 }
 
 extension NativeLayoutNode {
-  /// False when the LayoutCompute the container applied last does not animate its changes
-  /// (`ComponentMeasure.getAllowsAnimation`). Only a container that runs computes applies them,
-  /// measure ones then position ones, each only when its bounds array exists
-  /// (BoxLayout.java, LayoutComputeOperation.java:226-274).
+  /// False when the last LayoutCompute `container` applies (measure ones, then position ones, each
+  /// with its bounds array: LayoutComputeOperation.java:226-274) does not animate its changes.
   func allowsBoundsAnimation(inContainer container: NativeLayoutNode) -> Bool {
     guard NativeLayoutEngine.runsLayoutComputes(container) else { return true }
 

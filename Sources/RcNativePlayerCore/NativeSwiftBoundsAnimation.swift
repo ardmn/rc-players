@@ -110,10 +110,8 @@ public struct NativeSwiftBoundsAnimator: Sendable {
       return shown
     }
 
-    /// This motion moving on to `target` at `timeSeconds`: from where it is now, on its own
-    /// schedule (`AnimateMeasure.updateTarget`). A motion already done there is ended first, as the
-    /// reference's same-frame `animatingBounds` does before laying the change out again
-    /// (CoreDocument.java:2446-2451, Component.java:842-852), so a new one starts from its target.
+    /// This motion moved on to `target` from where it is, on its schedule (`updateTarget`); one done
+    /// by then restarts from its target, as AndroidX re-lays out after `animatingBounds` ends it.
     func retargeted(
       to target: NativeSwiftComponentBounds, at timeSeconds: TimeInterval,
       spec newSpec: NativeSwiftAnimationSpec?
