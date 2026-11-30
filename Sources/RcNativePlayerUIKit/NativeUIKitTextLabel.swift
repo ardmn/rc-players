@@ -2,6 +2,9 @@
   #if canImport(RcNativePlayerCore)
     import RcNativePlayerCore
   #endif
+  #if canImport(RcPlayerAppleFonts)
+    import RcPlayerAppleFonts
+  #endif
   import UIKit
 
   /// A Remote Compose text primitive promoted to a real UIKit text element. Geometry and font
