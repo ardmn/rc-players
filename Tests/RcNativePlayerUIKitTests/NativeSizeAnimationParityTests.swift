@@ -121,9 +121,8 @@ import Testing
     try expectMatchesOracle(OracleName.clockJumpWhileIdle)
   }
 
-  /// The density tests drive the animator through `setHostDensity` on a live session; a Swift
-  /// host whose density changes reopens the session instead, so on the hosts it lands (see
-  /// the harness).
+  // The two density tests check the animator's rule against the oracle via `setHostDensity`, not
+  // a host: both shipped hosts land a density change at once.
   @Test func aDensityChangeBetweenFramesAnimatesToTheNewSize() throws {
     try expectMatchesOracle(OracleName.densityBetweenFrames)
   }
