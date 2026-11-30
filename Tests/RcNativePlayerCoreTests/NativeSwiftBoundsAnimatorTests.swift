@@ -214,11 +214,39 @@ import Testing
   @Test func aComponentShownAfterAFrameWithoutItLandsAtItsNewBoundsAtOnce() {
     var host = AnimatingHost()
     host.frame(at: 0, Self.narrow)
-    host.animator.beginFrame(at: 0)
+    host.layOutOnlyAnotherComponent(at: 0)
 
     let shown = host.frame(at: Self.midAnimationSeconds, Self.wide)
 
     #expect(shown == Self.wide)
+    #expect(!host.animator.needsNextFrame)
+  }
+
+  /// A host may start several frames before one layout pass (two installs, or one that failed):
+  /// only a frame a layout pass used counts, so the component is not taken for hidden.
+  @Test func framesStartedWithoutALayoutPassDoNotLandARunningAnimation() {
+    var host = AnimatingHost()
+    var unchanged = AnimatingHost()
+    host.startAnimation(from: Self.narrow, to: Self.wide)
+    unchanged.startAnimation(from: Self.narrow, to: Self.wide)
+
+    host.animator.beginFrame(at: Self.midAnimationSeconds)
+    let shown = host.frame(at: Self.midAnimationSeconds, Self.wide)
+
+    #expect(shown == unchanged.frame(at: Self.midAnimationSeconds, Self.wide))
+    #expect(host.animator.needsNextFrame)
+  }
+
+  /// A host change reported before its layout pass (a text size change, then a new frame before
+  /// layout) still lands that pass.
+  @Test func aHostLayoutChangeLandsOnTheLayoutPassAfterIt() {
+    var host = AnimatingHost()
+    host.startAnimation(from: Self.narrow, to: Self.wide)
+
+    host.animator.landUntilNextFrame()
+    let resized = host.frame(at: Self.midAnimationSeconds, Self.wider)
+
+    #expect(resized == Self.wider)
     #expect(!host.animator.needsNextFrame)
   }
 
@@ -265,8 +293,8 @@ import Testing
     var host = AnimatingHost()
     host.startAnimation(from: Self.narrow, to: Self.wide)
 
-    host.animator.beginFrame(at: Self.midAnimationSeconds)
-    host.animator.beginFrame(at: Self.midAnimationSeconds)
+    host.layOutOnlyAnotherComponent(at: Self.midAnimationSeconds)
+    host.layOutOnlyAnotherComponent(at: Self.midAnimationSeconds)
 
     #expect(!host.animator.needsNextFrame)
   }
@@ -285,10 +313,13 @@ private final class LayoutOwner {}
 /// A host that lays one component out per frame through an animator.
 private struct AnimatingHost {
   static let componentID = 10
+  /// Another component of the same document, which some frames lay out instead.
+  static let siblingID = 11
   var animator = NativeSwiftBoundsAnimator()
   let spec: NativeSwiftAnimationSpec?
   let allowsAnimation: Bool
   private let owner = LayoutOwner()
+  private let siblingOwner = LayoutOwner()
 
   init(spec: NativeSwiftAnimationSpec? = nil, allowsAnimation: Bool = true) {
     self.spec = spec
@@ -312,6 +343,17 @@ private struct AnimatingHost {
         componentID: Self.componentID, bounds: bounds, isHidden: false, animationSpecID: nil,
         animationSpec: spec, allowsAnimation: allowsAnimation),
       placedBy: ObjectIdentifier(owner))
+  }
+
+  /// Starts a frame at `timeSeconds` that lays out a sibling but not this component, as a frame
+  /// where it is gone or under a hidden ancestor.
+  mutating func layOutOnlyAnotherComponent(at timeSeconds: TimeInterval) {
+    animator.beginFrame(at: timeSeconds)
+    _ = animator.layOut(
+      NativeSwiftLaidOutComponent(
+        componentID: Self.siblingID, bounds: NativeSwiftComponentBounds(x: 0, y: 0, width: 0, height: 0),
+        isHidden: false, animationSpecID: nil, animationSpec: spec),
+      placedBy: ObjectIdentifier(siblingOwner))
   }
 
   /// Shows `origin`, then lays out `target` (the lag frame), so the next frame at time 0 starts

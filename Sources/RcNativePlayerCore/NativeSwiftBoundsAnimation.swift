@@ -166,8 +166,13 @@ public struct NativeSwiftBoundsAnimator: Sendable {
   /// The current frame's document time; the last finite one when a host passed another.
   private var frameTimeSeconds: TimeInterval = 0
   /// Set by `landUntilNextFrame()`: the host changed the layout itself (a resize), so every
-  /// component shows its new bounds at once until the next frame.
+  /// component shows its new bounds at once until a frame after a layout pass that did so.
   private var landsAtOnce = false
+  /// Whether a layout pass showed `landsAtOnce` in the current frame, so the next frame ends it.
+  private var hasLandedCurrentFrame = false
+  /// Whether a component was laid out in the current frame: a frame no layout pass used (two
+  /// frames started before one pass, or a frame whose install failed) is not counted.
+  private var hasLaidOutCurrentFrame = false
   /// The components laid out in the last or current frame that a later frame moves, with the frame
   /// that laid them out.
   private var movingComponentFrames: [Int: UInt64] = [:]
@@ -192,10 +197,14 @@ public struct NativeSwiftBoundsAnimator: Sendable {
 
   /// Starts the next frame, resolved at document time `timeSeconds`.
   public mutating func beginFrame(at timeSeconds: TimeInterval) {
+    if timeSeconds.isFinite { frameTimeSeconds = timeSeconds }
+    guard hasLaidOutCurrentFrame else { return }
+
+    hasLaidOutCurrentFrame = false
     let previousFrame = frameNumber
     frameNumber += 1
-    if timeSeconds.isFinite { frameTimeSeconds = timeSeconds }
-    landsAtOnce = false
+    if hasLandedCurrentFrame { landsAtOnce = false }
+    hasLandedCurrentFrame = false
     placingOwners.removeAll(keepingCapacity: true)
     sharedComponentIDs.removeAll(keepingCapacity: true)
     componentsShownAtOnce.removeAll(keepingCapacity: true)
@@ -223,6 +232,8 @@ public struct NativeSwiftBoundsAnimator: Sendable {
     inContainerShownAtOnce containerShownAtOnce: Bool = false
   ) -> NativeSwiftComponentBounds {
     let componentID = component.componentID
+    hasLaidOutCurrentFrame = true
+    if landsAtOnce { hasLandedCurrentFrame = true }
     if let placedBy = placingOwners.updateValue(owner, forKey: componentID), placedBy != owner {
       sharedComponentIDs.insert(componentID)
     }
