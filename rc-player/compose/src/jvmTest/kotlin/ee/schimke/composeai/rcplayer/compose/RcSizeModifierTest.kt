@@ -48,13 +48,9 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 
-/**
- * Compose's `SizeTest` sizes and constraints, run against [rcSize]: the adapted `SizeNode` sizes as
- * Compose's does on Compose's own cases. Sizes past `Constraints`: `RcHostValueEdgeRenderTest`.
- *
- * Not ported, as `rcSize` has no such form or the case does not reach `SizeNode`: the `DpSize`
- * overloads (SizeTest.kt:1059), inspector info (:1214), and the wrapContent and aligned cases.
- */
+// Not ported, no `rcSize` form or no `SizeNode`: DpSize (:1059), inspector (:1214), wrapContent,
+// aligned, and the fill/defaultMinSize-only intrinsics (:1173, :1181).
+/** Compose's `SizeTest` size and constraint cases, run against [rcSize]. */
 class RcSizeModifierTest : RcSizeLayoutTest() {
 
   /** SizeTest.kt:89 `testPreferredSize_withWidthSizeModifiers`. */
@@ -548,6 +544,7 @@ class RcSizeModifierTest : RcSizeLayoutTest() {
     var first by mutableStateOf(true)
     var totalMeasures = 0
     var secondBranchComposed = false
+    val oneFrameNanos = 16_000_000L
     @Composable
     fun CountMeasures(modifier: Modifier) {
       Layout(
@@ -575,7 +572,7 @@ class RcSizeModifierTest : RcSizeLayoutTest() {
       scene.render(0L)
       assertEquals(2, totalMeasures)
       first = false
-      scene.render(ONE_FRAME_NANOS)
+      scene.render(oneFrameNanos)
       assertTrue(secondBranchComposed, "the state change recomposed the box")
       assertEquals(2, totalMeasures)
     } finally {
@@ -829,8 +826,4 @@ class RcSizeModifierTest : RcSizeLayoutTest() {
         calculateSizeFor(Modifier, childModifier.then(Modifier.fillMaxSize(1.2f))),
       )
     }
-
-  private companion object {
-    const val ONE_FRAME_NANOS = 16_000_000L
-  }
 }
