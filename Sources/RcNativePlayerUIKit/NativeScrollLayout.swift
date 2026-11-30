@@ -19,18 +19,22 @@ extension NativeLayoutEngine {
     let horizontal = direction == .horizontal
     let contentStart = horizontal ? content.minX : content.minY
     let frames = placements.map { removingOffset($0.item.layoutNode, from: $0.frame) }
+    let childStart = frames.map { horizontal ? $0.minX : $0.minY }.min() ?? contentStart
     let childEnd = frames.map { horizontal ? $0.maxX : $0.maxY }.max() ?? contentStart
     // Right to left, a row's children run leftward from its end, so its last child starts at its
     // own right edge.
     let startsAtRight = horizontal && context.layoutDirection == .rightToLeft
     let lastChildOffset = frames.last.map { last in
-      startsAtRight ? childEnd - last.maxX : (horizontal ? last.minX : last.minY) - contentStart
+      let lastStart = horizontal ? last.minX : last.minY
+      return startsAtRight ? childEnd - last.maxX : lastStart - contentStart
     }
     let capsTravel = container.scrollHasTouchExpression && !lastChildIsGone
     let maxScrollPosition = capsTravel ? lastChildOffset.map { Float($0) } : nil
+    // The children's span, as AndroidX's wrap size: an aligned child may start before the content
+    // box or end inside it.
     return NativeSwiftScrollMeasurement(
       hostDimension: Float(horizontal ? content.width : content.height),
-      contentDimension: Float(max(childEnd - contentStart, 0)),
+      contentDimension: Float(max(childEnd - childStart, 0)),
       maxScrollPosition: maxScrollPosition)
   }
 
