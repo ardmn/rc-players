@@ -179,25 +179,40 @@ final class NativeLayoutAnimations {
 struct NativeLayoutMotionClock {
   private var lastDocumentSeconds: TimeInterval?
   private var lastSystemSeconds: TimeInterval?
-  /// System seconds counted while the document's clock stood still.
-  private var stillSeconds: TimeInterval = 0
+  /// The motion time last handed out; nil until a frame had a finite time to hand out.
+  private var motionSeconds: TimeInterval?
+  /// System time already counted since the document clock last moved: its next step forward
+  /// covers that time, so it is taken back from that step.
+  private var countedStillSeconds: TimeInterval = 0
 
   /// The motion time of a frame at `documentSeconds`, read at `systemSeconds`.
   mutating func motionSeconds(documentSeconds: TimeInterval, systemSeconds: TimeInterval)
     -> TimeInterval
   {
-    let documentClockMoved =
-      documentSeconds.isFinite && documentSeconds != lastDocumentSeconds
-    if !documentClockMoved, let lastSystemSeconds {
-      stillSeconds += max(systemSeconds - lastSystemSeconds, 0)
-    }
-    if documentSeconds.isFinite { lastDocumentSeconds = documentSeconds }
+    let systemStep = lastSystemSeconds.map { max(systemSeconds - $0, 0) } ?? 0
     lastSystemSeconds = systemSeconds
-    guard let lastDocumentSeconds else {
-      // No finite document time yet: only the system time that passed can start a motion.
-      return stillSeconds > 0 ? stillSeconds : documentSeconds
+    let documentStep = documentSeconds - (lastDocumentSeconds ?? .nan)
+    let documentClockTurnedFinite = documentSeconds.isFinite && lastDocumentSeconds == nil
+    if documentSeconds.isFinite { lastDocumentSeconds = documentSeconds }
+    let next: TimeInterval?
+    switch (motionSeconds, documentStep.isFinite && documentStep != 0) {
+    case (.none, _):
+      // The first frame: the document's time, or the system time once one passed.
+      next = documentSeconds.isFinite ? documentSeconds : (systemStep > 0 ? systemStep : nil)
+    case (.some(let last), true) where documentStep > 0:
+      next = last + max(documentStep - countedStillSeconds, 0)
+      countedStillSeconds = 0
+    case (.some(let last), true):
+      // The document clock went back: motions go back with it, as on the reference.
+      next = last + documentStep
+      countedStillSeconds = 0
+    case (.some(let last), false):
+      // Stood still, was not a number, or turned finite: the system time carries motions on.
+      next = last + systemStep
+      countedStillSeconds = documentClockTurnedFinite ? 0 : countedStillSeconds + systemStep
     }
-    return lastDocumentSeconds + stillSeconds
+    motionSeconds = next
+    return next ?? documentSeconds
   }
 }
 
