@@ -29,6 +29,22 @@ import Testing
     #expect(widths.contains { $0.container > Self.narrowWidth && $0.container < Self.wideWidth })
   }
 
+  /// A structural wrapper's children are placed by the wrapper's parent, so a box under one still
+  /// arranges its own children through the animations.
+  @Test func aChildThatFillsAnAnimatingBoxUnderAStructuralWrapperAnimatesWithIt() throws {
+    let tree = FillingChildTree(underStructuralWrapper: true)
+    let clockSeconds = try Self.oracleClockSeconds()
+
+    let widths = clockSeconds.indices.map { frame in
+      tree.container.layoutNode.widthValue = frame == 0 ? Self.narrowWidth : Self.wideWidth
+      tree.layOut(at: clockSeconds[frame])
+      return (container: tree.container.frame.width, child: tree.child.frame.width)
+    }
+
+    #expect(widths.allSatisfy { $0.container == $0.child }, "\(widths)")
+    #expect(widths.contains { $0.container > Self.narrowWidth && $0.container < Self.wideWidth })
+  }
+
   /// A GONE child is not placed; shown again, it appears where it is laid out on that frame, as
   /// its visibility does.
   @Test func aChildShownAgainAtAnotherSizeLandsAtOnce() throws {
@@ -84,18 +100,21 @@ import Testing
     try NativeSizeAnimationOracle.load(sizeAnimationWidthOracle).documentClockSeconds
   }
 
-  /// A root (a box here) holding a fixed-height box whose child fills it.
+  /// A root (a box here) holding a fixed-height box whose child fills it, directly or through a
+  /// structural content wrapper.
   @MainActor private final class FillingChildTree {
     let layoutAnimations = NativeLayoutAnimations()
     let child: NativeSizeAnimationLayoutItem
     let container: NativeSizeAnimationLayoutItem
     let root: NativeSizeAnimationLayoutItem
+    private let wrapper: NativeSizeAnimationLayoutItem?
 
     private static let rootID = 1
     private static let containerID = 2
     private static let childID = 3
+    private static let wrapperID = 4
 
-    init() {
+    init(underStructuralWrapper: Bool = false) {
       var childNode = NativeLayoutNode(kind: .box, componentID: Self.childID)
       childNode.widthType = NativeSwiftDimensionType.fill
       childNode.widthValue = 1
@@ -108,8 +127,15 @@ import Testing
       containerNode.heightValue = NativeLayoutAnimationsTests.boxHeight
       child = NativeSizeAnimationLayoutItem(node: childNode)
       container = NativeSizeAnimationLayoutItem(node: containerNode, children: [child])
+      wrapper =
+        underStructuralWrapper
+        ? NativeSizeAnimationLayoutItem(
+          node: NativeLayoutNode(kind: .content, componentID: Self.wrapperID),
+          children: [container])
+        : nil
       root = NativeSizeAnimationLayoutItem(
-        node: NativeLayoutNode(kind: .box, componentID: Self.rootID), children: [container])
+        node: NativeLayoutNode(kind: .box, componentID: Self.rootID),
+        children: [wrapper ?? container])
     }
 
     /// Starts a frame at `timeSeconds` and lays the tree out in the oracle documents' size.
@@ -117,7 +143,9 @@ import Testing
       layoutAnimations.beginFrame(at: timeSeconds)
       root.frame = CGRect(origin: .zero, size: sizeAnimationDocumentSize)
       root.layoutAnimations = layoutAnimations
-      for item in [root, container, child] { item.layoutCache.removeAll() }
+      for item in [root, wrapper, container, child].compactMap({ $0 }) {
+        item.layoutCache.removeAll()
+      }
       root.layOutTree(engine: NativeLayoutEngine())
     }
   }

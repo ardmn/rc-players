@@ -97,7 +97,8 @@ final class NativeLayoutAnimations {
 
   /// Writes `arrangement`'s placements onto its items, each where the bounds animations show it,
   /// once `container` has applied the arrangement's visibility changes, and hands these
-  /// animations to every child. A hidden child that is not placed keeps its frame. O(children).
+  /// animations to every item it covers. A hidden item that is not placed keeps its frame.
+  /// O(covered items).
   func place<Item: NativeAnimatedLayoutItem>(
     _ arrangement: NativeLayoutArrangement<Item>, in container: Item, engine: NativeLayoutEngine
   ) {
@@ -117,11 +118,11 @@ final class NativeLayoutAnimations {
           containerRunsLayoutComputes: containerRunsLayoutComputes, animator: &animator,
           engine: engine)
       }
-      for child in container.layoutChildren {
+      for item in NativeLayoutEngine.coveredLayoutItems(of: container) {
         // Placed or not, so a reused view never keeps a closed session's animations.
-        if child.layoutAnimations !== self { child.layoutAnimations = self }
-        // A gone child is not placed; it still has to show again at once.
-        if child.isHidden { animator.hideUnplaced(componentID: child.layoutNode.componentID) }
+        if item.layoutAnimations !== self { item.layoutAnimations = self }
+        // A gone item is not placed; it still has to show again at once.
+        if item.isHidden { animator.hideUnplaced(componentID: item.layoutNode.componentID) }
       }
     }
   }
