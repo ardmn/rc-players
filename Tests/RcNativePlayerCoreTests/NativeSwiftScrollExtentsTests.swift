@@ -17,6 +17,7 @@ import Testing
 
     #expect(tapReadsMaximum.boundComponents == [Self.rowComponentID])
     #expect(tapReadsMaximum.measuredScrolls == [Self.rowComponentID])
+    #expect(tapReadsMaximum.sizeBoundComponents.isEmpty)
     #expect(nothingReads.boundComponents.isEmpty)
     #expect(nothingReads.measuredScrolls.isEmpty)
   }
@@ -30,6 +31,7 @@ import Testing
 
     #expect(!bindsCanvasSize.boundComponents.isEmpty)
     #expect(bindsCanvasSize.measuredScrolls.isEmpty)
+    #expect(bindsCanvasSize.sizeBoundComponents == bindsCanvasSize.boundComponents)
   }
 
   /// A tap reads the clock only when it runs, so the clock it copies asks for no frames, as before
