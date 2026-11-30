@@ -41,7 +41,7 @@ import androidx.compose.ui.unit.isSpecified
 /**
  * Compose's `width`, `height`, `widthIn`, `heightIn` and their `required` forms, for any size a
  * host may write. Compose's own forms throw "Can't represent a width" on a size `Constraints`
- * cannot hold (from 262,142 px on one axis, less when the other is large); AndroidX takes an exact
+ * cannot hold (past 262,142 px on one axis, less when the other is large); AndroidX takes an exact
  * size up to the space it has (LegacyMeasurePolicy.java:45), and so does this one.
  */
 internal fun Modifier.rcSize(

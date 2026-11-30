@@ -1,8 +1,9 @@
 package ee.schimke.composeai.rcplayer.compose
 
 /**
- * A `CoreText` style's property ids, named as AndroidX names them: AndroidX `TextStyle.P_*`
- * (remote-core `androidx/compose/remote/core/operations/layout/managers/TextStyle.java:48-73`), so
+ * A `CoreText` style's property ids and default font size, named as AndroidX names them: AndroidX
+ * `TextStyle.P_*` (remote-core
+ * `androidx/compose/remote/core/operations/layout/managers/TextStyle.java:48-73`), so
  * `RcTextStylePropertyIds.P_FONT_SIZE` reads as `TextStyle.P_FONT_SIZE`. The protocol's
  * `RcTextStyle` and `RcTextStyleProperty` hold the decoded operation and its values.
  */
