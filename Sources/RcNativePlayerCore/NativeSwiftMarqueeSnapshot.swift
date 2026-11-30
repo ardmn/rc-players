@@ -1,10 +1,7 @@
 import Foundation
 
-/// AndroidX's `MarqueeModifierOperation`, with its float fields resolved for the frame.
-///
-/// A marquee does not set `needsContinuousFrames`: content that fits its box never moves, and only
-/// the host's measurement knows whether it does. A host keeps the frames coming while `moves` holds,
-/// as the Compose player acquires frame demand only for an overflowing marquee.
+/// AndroidX's `MarqueeModifierOperation`, with its float fields resolved for the frame. Only the
+/// host can measure an overflow, so it asks for frames while `moves` holds.
 public struct NativeSwiftMarqueeSnapshot: Equatable, Sendable {
   /// How many sweeps to run; -1 repeats forever. The reference's sinusoidal timeline ignores it.
   public let iterations: Int

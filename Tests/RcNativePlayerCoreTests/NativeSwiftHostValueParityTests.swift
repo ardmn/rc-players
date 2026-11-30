@@ -180,7 +180,8 @@ import Testing
 
   /// A document whose float `resultID` applies `operation` to three reads of a finite float.
   private static func documentApplying(_ operation: Int) -> Data {
-    let (operandID, resultID) = (51, 60)
+    let operandID = 51
+    let resultID = 60
     let writer = Writer()
     writer.header(width: HostValueEdgeDocuments.documentSide, height: HostValueEdgeDocuments.documentSide)
     writer.u8(Op.dataFloat).int(operandID).float(1.5)

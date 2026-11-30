@@ -280,7 +280,7 @@ extension Writer {
   /// An `AnimatedFloat` with no animation: float `id` is the expression `words`.
   func floatExpression(id: Int, words: [Int]) {
     u8(NativeSwiftWireOpcode.animatedFloat).int(id).int(words.count)
-    for word in words { int(word) }
+    for expressionWord in words { int(expressionWord) }
   }
 
   /// An `AnimatedFloat` that springs towards the float word `target`, with no boundary.

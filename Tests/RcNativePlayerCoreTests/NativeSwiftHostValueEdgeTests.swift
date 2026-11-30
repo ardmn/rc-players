@@ -139,7 +139,9 @@ import Testing
   @Test func aHostAutosizeBoundIsCappedAsTheKotlinPlayerCapsIt() throws {
     typealias Bounds = Documents.AutosizeBetweenHostBounds
     let largest = Spec.largestTextSize
-    let (aboveMaximum, belowMinimum): (Float, Float) = (900, 20)
+    // A minimum above the maximum.
+    let aboveMaximum: Float = 900
+    let belowMinimum: Float = 20
     let cases: [(minimum: Float, maximum: Float, expected: ClosedRange<Float>)] = [
       (.infinity, .infinity, largest...largest),
       (.nan, .nan, Spec.autosizeDefaultMinimum...Spec.autosizeDefaultMaximum),
@@ -167,7 +169,10 @@ import Testing
   @Test func aHostTextSizeBelowZeroIsAndroidsDefaultSize() throws {
     let skia = Spec.skiaDefaultTextSize
     let largest = Spec.largestTextSize
-    let (hugeNegative, hugePositive, ordinary): (Float, Float, Float) = (-1e30, 1e30, 18)
+    let hugeNegative: Float = -1e30
+    let hugePositive: Float = 1e30
+    // Any size inside the range Android takes as it is.
+    let ordinary: Float = 18
     let cases: [(hostSize: Float, expected: Float)] = [
       (.nan, skia), (-.infinity, skia), (hugeNegative, skia), (-1, skia), (0, 0),
       (hugePositive, largest), (.infinity, largest), (largest, largest), (ordinary, ordinary),
@@ -184,7 +189,9 @@ import Testing
   /// A host's text weight takes Kotlin's `rcFontWeight`: NaN is the normal weight, and any other
   /// value is held to the range `FontWeight` takes.
   @Test func aHostTextWeightIsNormalised() throws {
-    let (hugePositive, bold): (Float, Float) = (1e30, 700)
+    let hugePositive: Float = 1e30
+    // `FontWeight.Bold`, inside the range.
+    let bold: Float = 700
     let cases: [(hostWeight: Float, expected: Float)] = [
       (.nan, Spec.normalWeight), (.infinity, Spec.heaviestWeight),
       (-.infinity, Spec.lightestWeight), (hugePositive, Spec.heaviestWeight),
@@ -202,7 +209,8 @@ import Testing
   /// A text snapshot a host builds itself follows the same rules, so no platform player has to
   /// refuse a NaN size or weight; Skia's default size is in pixels, never density-scaled.
   @Test func aTextSnapshotNormalisesItsSizeAndWeight() {
-    let (ordinarySize, bold): (Float, Float) = (18, 700)
+    let ordinarySize: Float = 18
+    let bold: Float = 700
     let cases: [(size: Float, weight: Float, expectedSize: Float, expectedWeight: Float)] = [
       (.nan, .nan, Spec.skiaDefaultTextSize, Spec.normalWeight),
       (-1, -.infinity, Spec.skiaDefaultTextSize, Spec.lightestWeight),
@@ -227,7 +235,8 @@ import Testing
   @Test func aPaintTextSizeTakesAndroidsRule() {
     let paintDefault = Spec.paintDefaultTextSize
     let largest = Spec.largestTextSize
-    let (ordinary, hugePositive): (Float, Float) = (18, 1e30)
+    let ordinary: Float = 18
+    let hugePositive: Float = 1e30
     let cases: [(size: Float, expected: Float)] = [
       (.nan, paintDefault), (-1, paintDefault), (-.infinity, paintDefault), (0, 0),
       (ordinary, ordinary), (hugePositive, largest), (.infinity, largest),
@@ -302,7 +311,8 @@ import Testing
   /// After a non-finite target, a finite one settles the spring at rest there, as Kotlin's
   /// `settleAt` does, and the next target springs again rather than jumping.
   @Test func aSpringRecoversFromANonFiniteTarget() throws {
-    let (recoveredTarget, nextTarget): (Float, Float) = (2, 3)
+    let recoveredTarget: Float = 2
+    let nextTarget: Float = 3
 
     for target in [Float.nan, .infinity, -.infinity] {
       var spring = try SpringProbe()
@@ -347,10 +357,11 @@ import Testing
     for _ in 0..<frameCount {
       time += frameSeconds
       _ = try session.snapshot(timeSeconds: time)
-      let value = try #require(try session.probeValues(timeSeconds: time).floats[Spring.springID])
+      let floats = try session.probeValues(timeSeconds: time).floats
+      let springValue = try #require(floats[Spring.springID])
       let expected = reference.position(afterFrameOf: frameSeconds)
 
-      #expect(abs(Double(value) - expected) < tolerance, "t=\(time): \(value), AndroidX \(expected)")
+      #expect(abs(Double(springValue) - expected) < tolerance, "t=\(time): AndroidX \(expected)")
     }
     #expect(try session.probeValues(timeSeconds: time).floats[Spring.springID] == target)
     #expect(!(try session.snapshot(timeSeconds: time)).needsContinuousFrames)
@@ -366,7 +377,8 @@ import Testing
     // 1 / step = 100 000 passes, past the budget.
     let tinyStep: Float = 0.000_01
     // The float spacing at 1e9 is 64, so a step of 1 never moves the index.
-    let (stuckStart, stuckEnd): (Float, Float) = (1e9, 2e9)
+    let stuckStart: Float = 1e9
+    let stuckEnd: Float = 2e9
     let shortLoopEnd: Float = 3
     let cases: [(from: Float, until: Float, step: Float, passes: Int)] = [
       (0, 1, tinyStep, capped), (0, .infinity, 1, capped), (0, 1, 0, capped),
@@ -412,10 +424,12 @@ import Testing
   /// component still uses its share. AndroidX counts per paint (RemoteContext.java:1146) and paints
   /// no GONE component; a known divergence (`maximumLoopOperationsPerDocument`).
   @Test func aLoopInAGoneCanvasStillUsesItsShareOfTheBudget() throws {
-    let (goneCanvasID, shownCanvasID) = (2, 3)
+    let goneCanvasID = 2
+    let shownCanvasID = 3
     let visibilityID = 70
     // More passes than the budget allows; then a loop that would fit on its own.
-    let (goneLoopEnd, shownLoopEnd): (Float, Float) = (15_000, 5_000)
+    let goneLoopEnd: Float = 15_000
+    let shownLoopEnd: Float = 5_000
 
     let document = Self.document { writer in
       writer.u8(NativeSwiftWireOpcode.dataInt).int(visibilityID).int(NativeSwiftVisibility.gone)
@@ -502,9 +516,9 @@ private struct SpringProbe {
   mutating func frame() throws -> (value: Float?, isMoving: Bool) {
     let snapshot = try session.snapshot(timeSeconds: time)
     let springID = HostValueEdgeDocuments.Spring.springID
-    let value = try session.probeValues(timeSeconds: time).floats[springID]
+    let springValue = try session.probeValues(timeSeconds: time).floats[springID]
     time += HostValueEdgeDocuments.Spring.frameSeconds
-    return (value, snapshot.needsContinuousFrames)
+    return (springValue, snapshot.needsContinuousFrames)
   }
 
   /// Sets the host float, then renders `framesAfter` frames so the spring reads it.

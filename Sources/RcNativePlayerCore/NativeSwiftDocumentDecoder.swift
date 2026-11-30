@@ -15,11 +15,8 @@ enum NativeSwiftDocumentDecoder {
   static let maximumFloatListValues = 2_000
   private static let maximumNodes = 20_000
   private static let maximumNestingDepth = 256
-  /// The loop operations one document may unroll, all loops together: AndroidX's per-frame
-  /// `MAX_OP_COUNT` (Limits.java:24), where the next pass stops instead of failing the frame.
-  ///
-  /// Known divergence: AndroidX counts per paint, only loops that paint; this counts once at decode,
-  /// so a GONE component's loop still spends its share.
+  /// The loop operations a document may unroll, AndroidX's per-frame `MAX_OP_COUNT` (Limits.java:24).
+  /// Known divergence: counted once at decode, not per paint, so a GONE component's loop spends too.
   static let maximumLoopOperationsPerDocument = 20_000
   /// The refusal when a for-each or a loop needs more generated ids than the macro range holds.
   private static let macroIDsExhausted = "LOOM macro generated-id range is exhausted"
@@ -997,17 +994,8 @@ enum NativeSwiftDocumentDecoder {
     ///   then nil.
     func nextLoopInput(_ loop: NativeSwiftLoopExpansion) throws -> Data? {
       guard !loop.isFinished else { return nil }
-      // AndroidX's `for (i = from; i < until; i += step)` (LoopOperation.java:125); a loop that
-      // never ends (an infinite bound, a step that does not move the index up) stops at the budget.
-      guard loop.nextIndexValue < loop.until, loop.passCost <= loopOperationsLeft else {
-        loop.isFinished = true
-        // After the loop its index holds the last value it was given.
-        guard loop.hasIndex, loop.passesRun > 0 else { return nil }
-        return NativeSwiftLoopExpansion.floatConstantOperation(
-          id: loop.indexID, value: loop.lastIndexValue)
-      }
-      loopOperationsLeft -= loop.passCost
-      loop.passesRun += 1
+      guard loop.startPass(budget: &loopOperationsLeft) else { return loop.finish() }
+
       let pass: Data
       if loop.hasIndex {
         // Each pass binds the index to a constant of its own, so a draw in pass n reads n.
@@ -1025,8 +1013,7 @@ enum NativeSwiftDocumentDecoder {
       }
       try chargeExpansion(operations: 0, bytes: pass.count)
       expandedBytes += pass.count
-      loop.lastIndexValue = loop.nextIndexValue
-      loop.nextIndexValue += loop.step
+      loop.endPass()
       return pass
     }
 

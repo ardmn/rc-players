@@ -26,6 +26,31 @@ final class NativeSwiftLoopExpansion {
     self.passCost = passCost
   }
 
+  /// Starts the next pass, charging `budget`, unless the loop is done or the budget cannot cover it.
+  func startPass(budget: inout Int) -> Bool {
+    // AndroidX's `for (i = from; i < until; i += step)` (LoopOperation.java:125); a loop that
+    // never ends (an infinite bound, a step that does not move the index up) stops at the budget.
+    guard nextIndexValue < until, passCost <= budget else { return false }
+    budget -= passCost
+    passesRun += 1
+    return true
+  }
+
+  /// Moves the index on once a started pass is unrolled.
+  func endPass() {
+    lastIndexValue = nextIndexValue
+    nextIndexValue += step
+  }
+
+  /// Ends the loop.
+  /// - Returns: The constant leaving the index at the last value a pass gave it, or nil when no
+  ///   pass ran or the loop has no index.
+  func finish() -> Data? {
+    isFinished = true
+    guard hasIndex, passesRun > 0 else { return nil }
+    return Self.floatConstantOperation(id: indexID, value: lastIndexValue)
+  }
+
   /// A `DataFloat` operation setting `id` to `value`, in the wire's big-endian words.
   static func floatConstantOperation(id: Int, value: Float) -> Data {
     var operation = Data([UInt8(NativeSwiftWireOpcode.dataFloat)])

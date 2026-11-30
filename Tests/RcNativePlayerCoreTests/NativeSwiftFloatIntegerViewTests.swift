@@ -275,7 +275,8 @@ import Testing
       #expect(values.integers[40] == expected && values.integers[41] == expected, "event \(value)")
     }
     // AndroidX writes each slot unchecked (EventHandlerModifierOperation.java:112).
-    let (eventFloatID, eventIntegerViewID) = (40, 41)
+    let eventFloatID = 40
+    let eventIntegerViewID = 41
     for (written, expectedInteger) in Self.nonFiniteCases {
       _ = try session.dispatchEvent(
         type: 5, metadata: 7, data: [Self.finitePriorWrite], timeSeconds: 0)
