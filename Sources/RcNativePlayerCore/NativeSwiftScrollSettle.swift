@@ -17,11 +17,14 @@ struct NativeSwiftScrollStop: Sendable, Equatable {
   /// The expression mapping the touch point to the position. Each float word is a constant, or a
   /// NaN naming the slot it reads, as on the wire.
   let expressionWords: [UInt32]
-  /// The position's range, as float words.
+  /// The position's lower bound, as a float word.
   let minimumWord: UInt32
+  /// The position's upper bound, as a float word.
   let maximumWord: UInt32
   /// The stop spec as float words: for even notches, the count and an optional notch maximum.
   let specWords: [UInt32]
+  /// A minimum naming this id puts the expression in wrap mode (`TouchExpression`'s constructor).
+  private static let wrapMinimumID = 0
   /// Where an even-notch spec carries its notch maximum (`mOutStopSpec[1]`).
   private static let notchMaximumIndex = 1
   let limits: NativeSwiftSettleLimits
@@ -30,8 +33,7 @@ struct NativeSwiftScrollStop: Sendable, Equatable {
   /// minimum that names id 0), which a scroll does not use.
   var settlesOnEvenNotches: Bool {
     mode == NativeSwiftTouchStopMode.notchesEven
-      && NativeSwiftFloatExpression.referenceID(minimumWord)
-        != NativeSwiftTouchStopMode.wrapMinimumID
+      && NativeSwiftFloatExpression.referenceID(minimumWord) != Self.wrapMinimumID
   }
 
   /// The settle a release starts (`TouchExpression.touchUp`), with every word resolved against
@@ -46,13 +48,14 @@ struct NativeSwiftScrollStop: Sendable, Equatable {
       NativeSwiftFloatExpression.resolve(word, values: values)
     }
     let position = values[positionID] ?? 0
-    let range = NativeSwiftScrollSettle.Range(
+    let range = NativeSwiftScrollSettle.Bounds(
       minimumWord: minimumWord, maximumWord: maximumWord, minimumAtRelease: resolve(minimumWord),
       maximumAtRelease: resolve(maximumWord))
     let spec = specWords.map(resolve)
     let notchMaximum =
       spec.count > Self.notchMaximumIndex ? spec[Self.notchMaximumIndex] : range.maximumAtRelease
-    guard let slope = try? releaseSlope(sample, values: values),
+    // A finite slope whose step overflows is refused like a non-finite one.
+    guard let slope = try? releaseSlope(sample, values: values), slope.isFinite,
       let count = spec.first,
       let destination = NativeSwiftEvenNotches.destination(
         from: position, slope: slope, minimum: range.minimumAtRelease,
@@ -151,9 +154,9 @@ struct NativeSwiftSettleLimits: Sendable, Equatable {
     let carriesLimits = easingSpec.count >= Self.limitsSpecLength && easingSpec[0] == 0
     let limits = easingSpec.dropFirst().prefix(Self.limitsSpecLength - 1).map(
       Float.init(bitPattern:))
-    let usable = carriesLimits && limits.allSatisfy { $0.isFinite && $0 > 0 }
+    let limitsArePositiveFinite = carriesLimits && limits.allSatisfy { $0.isFinite && $0 > 0 }
     self =
-      usable
+      limitsArePositiveFinite
       ? NativeSwiftSettleLimits(
         maximumTime: limits[0], maximumAcceleration: limits[1], maximumVelocity: limits[2])
       : .androidXDefault
@@ -186,7 +189,7 @@ struct NativeSwiftScrollSettle: Sendable, Equatable {
   static let slopeIntervalSeconds: Float = 0.0001
 
   /// The range `apply` holds the position in: AndroidX's `mOutMin` and `mOutMax`.
-  struct Range: Sendable, Equatable {
+  struct Bounds: Sendable, Equatable {
     let minimumWord: UInt32
     let maximumWord: UInt32
     /// The range resolved at the release, for a word naming a value the session keeps only per
@@ -198,7 +201,7 @@ struct NativeSwiftScrollSettle: Sendable, Equatable {
   let easing: NativeSwiftVelocityEasing
   /// When the finger let go, on the session's frame clock: `mTouchUpTime`.
   let releasedAt: TimeInterval
-  let range: Range
+  let range: Bounds
 
   /// The position at `time`, held inside `[minimum, maximum]` as `apply` holds it.
   func position(at time: TimeInterval, minimum: Float, maximum: Float) -> Float {

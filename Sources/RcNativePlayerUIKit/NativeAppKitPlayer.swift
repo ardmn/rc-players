@@ -1820,16 +1820,16 @@ private final class NativeMacDocumentView: NSView {
     for event in effects { deliver(event) }
   }
 
-  /// The component a point lands on, for the conformance lane's input steps.
-  ///
-  /// Walks outwards from the deepest view under the point: the first component that *accepts* this
-  /// gesture is the one the reference would have delivered to, and one that merely contains the point
-  /// is not.
   /// What the last layout measured of the scroll with `componentID`, or nil.
   func scrollMeasurement(ofComponent componentID: Int) -> NativeSwiftScrollMeasurement? {
     component.component(withID: componentID)?.scrollMeasurement
   }
 
+  /// The component a point lands on, for the conformance lane's input steps.
+  ///
+  /// Walks outwards from the deepest view under the point: the first component that *accepts* this
+  /// gesture is the one the reference would have delivered to, and one that merely contains the point
+  /// is not.
   func gestureTarget(at point: CGPoint, for kind: NativeSwiftGestureKind) -> Int? {
     // `point` is in this view's (document) coordinates; `hitTest` wants its superview's, and the
     // flip between them is the difference between a click landing and missing by a mirrored y.

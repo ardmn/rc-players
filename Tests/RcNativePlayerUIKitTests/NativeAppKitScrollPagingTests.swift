@@ -14,8 +14,9 @@
     private static let afterTheLongestSettle: TimeInterval = 2.5
     /// A quarter of a settle that lasts the full two seconds.
     private static let partwayThroughTheSettle: TimeInterval = 0.5
-    /// A drag past half a page, which settles on the next page.
+    /// Drags past and short of half a page, which settle on the next page and back.
     private static let pastHalfAPage = 0.6 * page
+    private static let shortOfHalfAPage = 0.4 * page
 
     @Test func aReleasePastHalfAPageSettlesOnTheNextPageAsKotlinDoes() throws {
       let settled = try AppKitScrollProbe.readout(
@@ -26,7 +27,7 @@
 
     @Test func aReleaseShortOfHalfAPageSettlesBackAsKotlinDoes() throws {
       let settled = try AppKitScrollProbe.readout(
-        ofPagedAfterDragging: 0.4 * Self.page, observedAfter: Self.afterTheLongestSettle)
+        ofPagedAfterDragging: Self.shortOfHalfAPage, observedAfter: Self.afterTheLongestSettle)
 
       #expect(settled == (try ScrollMetricsDocument.kotlinPagedReleases.releasedShortOfHalfAPage))
     }
@@ -37,21 +38,22 @@
       let androidX = try AndroidXRelease.atRestForward()
 
       let midway = try AppKitScrollProbe.readout(
-        ofPagedAfterDragging: CGFloat(androidX.releasedAt),
+        ofPagedAfterDragging: CGFloat(androidX.releasePosition),
         observedAfter: Self.partwayThroughTheSettle)
 
       let expected = try androidX.pixels(atSeconds: Self.partwayThroughTheSettle)
       #expect(abs(midway.offset - points(expected)) <= AndroidXRelease.tolerance)
-      #expect(midway.offset > points(androidX.releasedAt))
+      #expect(midway.offset > points(androidX.releasePosition))
     }
 
     /// A tap outside the scroll during the settle leaves the settle running onto the page.
     @Test func aTapElsewhereLeavesTheSettleRunning() throws {
+      // The pager's viewport is the document's top 200 pixels.
       let belowTheScroll: CGFloat = 300
       let tapAt = AppKitScrollProbe.releasedAt + Self.partwayThroughTheSettle
       let tapElsewhere = [
-        AppKitScrollProbe.touchStep("touch_down", x: AppKitScrollProbe.dragStart.x, at: tapAt),
-        AppKitScrollProbe.touchStep("touch_up", x: AppKitScrollProbe.dragStart.x, at: tapAt),
+        AppKitScrollProbe.touchStep(.touchDown, x: AppKitScrollProbe.dragStart.x, at: tapAt),
+        AppKitScrollProbe.touchStep(.touchUp, x: AppKitScrollProbe.dragStart.x, at: tapAt),
       ].map { $0.merging(["y": belowTheScroll]) { $1 } }
 
       let settled = try AppKitScrollProbe.readout(
@@ -67,12 +69,12 @@
       let androidX = try AndroidXRelease.atRestForward()
       let touchAt = AppKitScrollProbe.releasedAt + Self.partwayThroughTheSettle
       let touchTheScroll = [
-        AppKitScrollProbe.touchStep("touch_down", x: AppKitScrollProbe.dragStart.x, at: touchAt),
-        AppKitScrollProbe.touchStep("touch_drag", x: AppKitScrollProbe.dragStart.x, at: touchAt),
+        AppKitScrollProbe.touchStep(.touchDown, x: AppKitScrollProbe.dragStart.x, at: touchAt),
+        AppKitScrollProbe.touchStep(.touchDrag, x: AppKitScrollProbe.dragStart.x, at: touchAt),
       ]
 
       let caught = try AppKitScrollProbe.readout(
-        ofPagedAfterDragging: CGFloat(androidX.releasedAt),
+        ofPagedAfterDragging: CGFloat(androidX.releasePosition),
         observedAfter: Self.afterTheLongestSettle, later: touchTheScroll)
 
       let atTheTouch = try androidX.pixels(atSeconds: Self.partwayThroughTheSettle)
@@ -84,13 +86,13 @@
   private struct AndroidXRelease: Decodable {
     let name: String
     /// Where the release let go, in pixels.
-    let releasedAt: Float
+    let releasePosition: Float
     /// Pairs of seconds after the release and AndroidX's position then, in pixels.
     let samples: [[Float]]
 
     private enum CodingKeys: String, CodingKey {
       case name, samples
-      case releasedAt = "value"
+      case releasePosition = "value"
     }
 
     /// Half a pixel at the fixtures' scale: the JVM's float arithmetic runs in another order.

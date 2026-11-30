@@ -152,8 +152,16 @@ enum NativeSwiftFloatExpression {
 
   /// The exact word AndroidX writes for an operator, `asNan(OFFSET + operation)`: a negative NaN.
   static func operatorWord(_ operation: Int) -> UInt32 {
-    0xff80_0000 | UInt32(operatorOffset + operation)
+    negativeNaN | UInt32(operatorOffset + operation)
   }
+
+  /// The word AndroidX writes for a variable reference, `Utils.asNan(id)`.
+  static func referenceWord(_ id: Int) -> UInt32 {
+    negativeNaN | UInt32(id)
+  }
+
+  /// The quiet negative NaN both words are boxed in.
+  private static let negativeNaN: UInt32 = 0xff80_0000
 
   static func referenceID(_ word: UInt32) -> Int? {
     guard isEncoded(word) else { return nil }

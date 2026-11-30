@@ -33,8 +33,6 @@ public enum NativeSwiftTouchStopMode {
   public static let notchesAbsolute = 5
   public static let absolutePosition = 6
   public static let notchesSingleEven = 7
-  /// A minimum naming this id puts the expression in wrap mode (`TouchExpression`'s constructor).
-  static let wrapMinimumID = 0
 }
 
 /// A `TouchExpression` array header (`TouchExpression.read`): the low half is the array's length,

@@ -1543,10 +1543,8 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     return true
   }
 
-  /// A touch down on a scroll at `timeSeconds`: its settle, if one runs, stops, as
-  /// `TouchExpression.touchDown` stops it. Other scrolls' settles run on. It stops where a frame at
-  /// the touch would show it; AndroidX keeps the last frame's value, the same for a host drawing
-  /// every frame, but not for a replay that draws only at its steps.
+  /// A touch down on a scroll: its settle stops (`TouchExpression.touchDown`) where a frame at
+  /// `timeSeconds` would show it. Other scrolls' settles run on.
   ///
   /// - Returns: the position the settle stopped at, or nil when the scroll was not settling.
   @discardableResult
@@ -1572,6 +1570,9 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   ///   - measurement: what the host's layout measured of the scroll, loaded as a layout loads it
   ///     so the notches span the current content; nil keeps the loaded extents.
   ///   - timeSeconds: the release instant, on the clock frames are resolved against.
+  /// The settle starts at `timeSeconds`; AndroidX starts it at the last frame's time, which a host
+  /// drawing every frame makes the same. The measurement is loaded whether or not the scroll settles.
+  ///
   /// - Returns: whether the scroll settles; false leaves the release to the caller.
   /// - Throws: ``NativeSwiftCoreError`` when the document's frame cannot be resolved, as a gesture
   ///   on it would throw.
@@ -1602,7 +1603,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
 
   /// Moves every settling scroll to where its curve is at `timeSeconds` (`TouchExpression.apply`).
   private func advanceScrollSettles(to timeSeconds: TimeInterval) {
-    guard !scrollSettles.isEmpty else { return }
+    guard !scrollSettles.isEmpty, timeSeconds.isFinite else { return }
 
     for (positionID, position) in scrollSettles.advance(to: timeSeconds, storedValue: storedValue(of:)) {
       writeFloatViews(positionID, position)
@@ -1641,8 +1642,8 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   /// with no document float the view is the integer's projection. Returns whether the id changed.
   @discardableResult
   private func storeInteger(_ id: Int, _ value: Int) -> Bool {
-    guard integers[id] != value else { return false }
     scrollSettles.end(of: id)
+    guard integers[id] != value else { return false }
     integers[id] = value
     floatOverrides.removeValue(forKey: id)
     if floats[id] != nil { floats[id] = Float(value) }

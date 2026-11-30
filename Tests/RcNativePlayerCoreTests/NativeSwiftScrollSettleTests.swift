@@ -10,7 +10,7 @@ import Testing
   private struct EasingReference: Decodable {
     struct Release: Decodable {
       let name: String
-      let releasedAt: Float
+      let releasePosition: Float
       let destination: Float
       let slope: Float
       /// Set for a case that calls `VelocityEasing.config` with these limits directly, rather than
@@ -25,17 +25,17 @@ import Testing
       private enum CodingKeys: String, CodingKey {
         case name, destination, slope, maximumTime, maximumAcceleration, maximumVelocity, duration
         case samples
-        case releasedAt = "value"
+        case releasePosition = "value"
       }
 
       var easing: NativeSwiftVelocityEasing {
         if let maximumTime, let maximumAcceleration, let maximumVelocity {
           NativeSwiftVelocityEasing(
-            from: releasedAt, to: destination, velocity: slope, maximumTime: maximumTime,
+            from: releasePosition, to: destination, velocity: slope, maximumTime: maximumTime,
             maximumAcceleration: maximumAcceleration, maximumVelocity: maximumVelocity)
         } else {
           NativeSwiftVelocityEasing(
-            from: releasedAt, to: destination, velocity: slope, limits: .androidXDefault)
+            from: releasePosition, to: destination, velocity: slope, limits: .androidXDefault)
         }
       }
     }
@@ -163,6 +163,23 @@ import Testing
         maximum: Self.range) == Self.range / 2)
   }
 
+  /// A slope whose step overflows a float is refused, where AndroidX would ease to an infinity:
+  /// `touchX · 3e38` stepped by two pixels a second moves further than a float holds per second.
+  @Test func aReleaseWhoseSlopeOverflowsDoesNotSettle() {
+    let steepFactor: Float = 3e38
+    let expression = [
+      NativeSwiftFloatExpression.referenceWord(NativeSwiftSystemVariables.touchX),
+      steepFactor.bitPattern, NativeSwiftFloatExpression.operatorWord(NativeSwiftFloatOperator.mul),
+    ]
+    let stop = NativeSwiftScrollStop(
+      positionID: 0, mode: NativeSwiftTouchStopMode.notchesEven, expressionWords: expression,
+      minimumWord: Float(0).bitPattern, maximumWord: Self.range.bitPattern,
+      specWords: [Self.notchCount.bitPattern], limits: .androidXDefault)
+    let release = NativeSwiftPointerSample(x: 0.5, y: 0, velocityX: 2, velocityY: 0)
+
+    #expect(stop.settle(releasedWith: release, values: [:], at: 0) == nil)
+  }
+
   /// Only `STOP_NOTCHES_EVEN` settles here, even when another mode carries a notch spec.
   @Test func onlyEvenNotchesSettle() {
     let otherModes = [
@@ -216,7 +233,7 @@ import Testing
     let overshoot = try #require(
       try easingReference().cases.first { $0.name == "overshootPastTheMaximum" })
     let justPastTheRelease: Float = 5
-    let maximum = overshoot.releasedAt + justPastTheRelease
+    let maximum = overshoot.releasePosition + justPastTheRelease
     let settle = Self.settle(overshoot.easing, maximum: maximum)
     let pastTheMaximum = try #require(overshoot.samples.first { $0[1] > maximum })
 
@@ -230,12 +247,12 @@ import Testing
   @Test func theRangeHoldsTheReleasesValueForAWordTheSessionDoesNotKeep() throws {
     let back = try #require(try easingReference().cases.first { $0.name == "releaseAtRestBack" })
     let (seconds, androidXPosition) = try #require(
-      back.samples.first { $0[1] > 0 && $0[1] < back.releasedAt }
+      back.samples.first { $0[1] > 0 && $0[1] < back.releasePosition }
         .map { (TimeInterval($0[0]), $0[1]) })
-    let range = NativeSwiftScrollSettle.Range(
+    let range = NativeSwiftScrollSettle.Bounds(
       minimumWord: Float(0).bitPattern, maximumWord: Float(0).bitPattern,
-      minimumAtRelease: (androidXPosition + back.releasedAt) / 2,
-      maximumAtRelease: back.releasedAt)
+      minimumAtRelease: (androidXPosition + back.releasePosition) / 2,
+      maximumAtRelease: back.releasePosition)
     let settle = NativeSwiftScrollSettle(easing: back.easing, releasedAt: 0, range: range)
 
     let unknownToTheSession = settle.position(at: seconds) { _ in nil }
@@ -302,7 +319,7 @@ import Testing
   {
     NativeSwiftScrollSettle(
       easing: easing, releasedAt: 0,
-      range: NativeSwiftScrollSettle.Range(
+      range: NativeSwiftScrollSettle.Bounds(
         minimumWord: Float(0).bitPattern, maximumWord: maximum.bitPattern, minimumAtRelease: 0,
         maximumAtRelease: maximum))
   }

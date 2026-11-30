@@ -142,9 +142,9 @@ func firstScroll(in node: NativeSwiftNodeSnapshot) -> NativeSwiftNodeSnapshot? {
       let end = dragStart.x - pixels
       let steps =
         [
-          touchStep("touch_down", x: dragStart.x, at: 0),
-          touchStep("touch_drag", x: end, at: draggedAt),
-          touchStep("touch_up", x: end, velocityX: fingerVelocity, at: releasedAt),
+          touchStep(.touchDown, x: dragStart.x, at: 0),
+          touchStep(.touchDrag, x: end, at: draggedAt),
+          touchStep(.touchUp, x: end, velocityX: fingerVelocity, at: releasedAt),
         ] + later
       return try readout(
         of: .paged, steps: steps, timeSeconds: releasedAt + seconds, viewport: nil)
@@ -152,9 +152,9 @@ func firstScroll(in node: NativeSwiftNodeSnapshot) -> NativeSwiftNodeSnapshot? {
 
     /// A replay step of `kind` at `x` along the drag's line.
     static func touchStep(
-      _ kind: String, x: CGFloat, velocityX: CGFloat = 0, at seconds: TimeInterval
+      _ kind: NativeMacInputStep.Kind, x: CGFloat, velocityX: CGFloat = 0, at seconds: TimeInterval
     ) -> [String: Any] {
-      ["kind": kind, "x": x, "y": dragStart.y, "dx": velocityX, "at": seconds]
+      ["kind": kind.rawValue, "x": x, "y": dragStart.y, "dx": velocityX, "at": seconds]
     }
 
     private static func readout(

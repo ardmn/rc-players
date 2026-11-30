@@ -77,7 +77,8 @@ import Testing
   }
 
   /// A write to the position during the settle is adopted, as `apply` adopts an override: the
-  /// settle stops and the written value stays.
+  /// settle stops and the written value stays (AndroidX `TouchExpressionOperationTest`'s
+  /// `valueSetByAction_keepsValueAcrossFrames`, during a settle).
   @Test func aWriteDuringTheSettleStopsItWhereItWrote() throws {
     let pager = try Pagers()
     let hostOffset = Pagers.shortOfHalfAPage
