@@ -313,10 +313,8 @@ public struct NativeSwiftBoundsAnimator: Sendable {
     return landsAtOnce || component.isHidden || previous.isHidden
   }
 
-  /// One component's track after a frame that laid it out as `component` at `timeSeconds`.
-  /// A motion started or restarted on this frame starts at `motionStartSeconds`, nil when the
-  /// frame has no finite time. `startsMotion` false lets a running animation finish but starts and
-  /// retargets none.
+  /// One component's track after a frame that laid it out as `component` at `timeSeconds`; a new
+  /// motion starts at `motionStartSeconds` (nil: no finite time yet), only when `startsMotion`.
   static func nextTrack(
     after previous: Track?, laidOut component: NativeSwiftLaidOutComponent,
     timeSeconds: TimeInterval, motionStartSeconds: TimeInterval?, startsMotion: Bool,

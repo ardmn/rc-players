@@ -280,11 +280,16 @@
 
     typealias Documents = NativeSizeAnimationTestDocuments
 
+    /// A 60 Hz display's frame rate, which the oracles were recorded at.
+    private static let framesPerSecond: TimeInterval = 60
+
     /// The width the tests write: any other than `Documents.initialMeasuredBoxWidth`.
     private static let writtenWidth: Float = 40
 
     /// The document time of 60 Hz frame `frame`, inside the default spec's 300 ms for frame < 18.
-    private static func frameSeconds(_ frame: Int) -> TimeInterval { TimeInterval(frame) / 60 }
+    private static func frameSeconds(_ frame: Int) -> TimeInterval {
+      TimeInterval(frame) / framesPerSecond
+    }
 
     /// Writes `visibility` to the integer named `NativeTestDocuments.shownName`, resolves frame
     /// `frame` and returns the box's frame in the view.
