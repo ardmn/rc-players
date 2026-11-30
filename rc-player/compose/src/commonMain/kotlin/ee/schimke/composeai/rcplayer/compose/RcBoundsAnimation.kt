@@ -98,14 +98,10 @@ private data class RcAnimateBoundsElement(
 }
 
 /**
- * Moves a component's size and its position in its parent to the lookahead's, as AndroidX
- * `AnimateMeasure` does: on the document clock ([LocalRcAnimationClock]) when the host sets one,
- * else on the frame clock.
- *
- * A move starts on the first frame after its target changed: this player lays out a host's change
- * on the frame it lands, AndroidX a frame later and starts the move there. Its state is confined to
- * the UI thread, where both layout and frame callbacks run.
+ * Moves a component's bounds to the lookahead's like AndroidX `AnimateMeasure`, on the document
+ * clock ([LocalRcAnimationClock]) when the host sets one, else on the frame clock.
  */
+// A move starts a frame after its target changed: AndroidX lays a host change out a frame later.
 private class RcAnimateBoundsNode(var lookaheadScope: LookaheadScope, spec: RcAnimationSpec) :
   ApproachLayoutModifierNode, CompositionLocalConsumerModifierNode, Modifier.Node() {
   var spec: RcAnimationSpec = spec
@@ -237,14 +233,13 @@ private class RcMotionCurve(spec: RcAnimationSpec) {
   /** AndroidX `AnimateMeasure.update`: the eased share of the way at [elapsedMillis], 0 to 1. */
   fun progress(elapsedMillis: Float): Float =
     if (durationMillis <= 0f) 1f
+    // Clamped here too: a custom spline curve extrapolates past its ends.
     else easing.transform((elapsedMillis / durationMillis).coerceIn(0f, 1f))
 }
 
 /**
- * One of a component's bounds, its size or its position, moving from an origin to a target like
- * AndroidX `AnimateMeasure`: progress = easing(clamp(elapsed / duration, 0, 1)) from the time the
- * target first changed, so a frozen clock holds, a clock set back replays from the origin, and one
- * set past the end lands. Values stay floats; the caller rounds once, to place them.
+ * A component's size or position moving from an origin to a target by AndroidX `AnimateMeasure`'s
+ * progress = easing(clamp(elapsed / duration, 0, 1)); values stay floats until they are placed.
  */
 private class RcBoundsMotion<T : Any>(private val lerp: (T, T, Float) -> T) {
   /** Where the bound is going; null before the first layout, which has nothing to move from. */
@@ -259,12 +254,8 @@ private class RcBoundsMotion<T : Any>(private val lerp: (T, T, Float) -> T) {
     private set
 
   /**
-   * Sets the target to [next] and returns the bound at [nowMillis] (NaN while idle), ending the
-   * move once its duration has passed.
-   *
-   * A new target on a settled bound moves from where it is, from the next frame ([startIfWaiting]).
-   * A new target mid-move keeps the start time and moves on from the current value, as AndroidX
-   * `AnimateMeasure.updateTarget` does, so the move still ends on its first schedule.
+   * Sets the target to [next] and returns the bound at [nowMillis]. Mid-move it keeps the start and
+   * moves on from the current value, as AndroidX `AnimateMeasure.updateTarget` does.
    */
   fun update(next: T, curve: RcMotionCurve, nowMillis: () -> Double): T {
     val current = target ?: return next.also { target = it }
