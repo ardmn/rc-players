@@ -81,6 +81,7 @@ import ee.schimke.composeai.rcplayer.runtime.RcNamedValue
 import ee.schimke.composeai.rcplayer.runtime.RcPlayerEffect
 import ee.schimke.composeai.rcplayer.runtime.RcPlayerEvent
 import ee.schimke.composeai.rcplayer.runtime.RcPlayerState
+import ee.schimke.composeai.rcplayer.runtime.RcStateData
 import ee.schimke.composeai.rcplayer.runtime.fitsWireType
 
 /**
@@ -460,7 +461,11 @@ public constructor(bytes: ByteArray) {
     pendingEvents.clear()
     beginScheduledWork()
     val qualifiedName = if (':' in name) name else "${RcNamedVariable.USER_DOMAIN}:$name"
-    val accepted = value.fitsWireType(state.namedVariable(qualifiedName)?.type)
+    val variable = state.namedVariable(qualifiedName)
+    val accepted =
+      variable != null &&
+        value.fitsWireType(variable.type) &&
+        RcStateData.keepsHostOverride(variable)
     if (!accepted) return updateResult(false, timeSeconds)
     val previousValue = state.namedValue(qualifiedName)
     state.setNamedValue(qualifiedName, value)

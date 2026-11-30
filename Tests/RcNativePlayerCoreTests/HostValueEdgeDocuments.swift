@@ -23,6 +23,9 @@ enum HostValueSpec {
   static let heaviestWeight: Float = 1_000
   /// The loop operations AndroidX runs in one frame, `MAX_OP_COUNT` (Limits.java:24).
   static let loopOperationBudget = 20_000
+  /// The ids `RemoteComposeStateTest.testBoundsChecking` writes: the first past
+  /// `Limits.MAX_STATE_DATA` (Limits.java:39), and -1.
+  static let idsOutsideStateData = [10_000, -1]
 }
 
 /// Documents with one host-written variable feeding one consumer, built in code where the
@@ -55,6 +58,17 @@ enum HostValueEdgeDocuments {
     writer.header(width: documentSide, height: documentSide)
     writer.declareFloat(id: hostFloatID, value: value, name: HostValueEdgeFixtures.floatName)
     return writer
+  }
+
+  /// A document declaring only the host name `HostValueEdgeFixtures.floatName`, of `type`, at
+  /// `id`: no value of its own, and an empty root.
+  static func namedOnly(id: Int, type: Int) -> Data {
+    let writer = Writer()
+    writer.header(width: documentSide, height: documentSide)
+    writer.namedVariable(id: id, type: type, name: HostValueEdgeFixtures.floatName)
+    writer.u8(Op.layoutRoot).int(1)
+    writer.u8(Op.containerEnd)
+    return writer.data
   }
 
   // MARK: - Marquee

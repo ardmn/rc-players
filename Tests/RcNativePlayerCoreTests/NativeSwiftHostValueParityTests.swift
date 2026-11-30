@@ -16,6 +16,8 @@ import Testing
   static let operandIDs = 1...3
   /// AnimatedFloatExpression.java:239-245 leaves these operator codes unnamed.
   static let unnamedOperators = (first: 68, second: 69)
+  /// The text `RemoteComposeStateTest.testBoundsChecking` writes.
+  static let boundsText = "test"
 
   /// The fixture's operators this player refuses over three operands, so a document using one
   /// fails to open rather than draw a value unlike AndroidX's.
@@ -47,6 +49,45 @@ import Testing
     NativeSwiftFloatOperator.arraySumSquares: "A_SUM_SQR",
     NativeSwiftFloatOperator.arrayLerp: "A_LERP",
   ]
+
+  // Ports RemoteComposeStateTest.testBoundsChecking:
+  // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-core/src/test/java/androidx/compose/remote/core/RemoteComposeStateTest.java
+  @Test(arguments: HostValueSpec.idsOutsideStateData)
+  func aHostFloatOutsideTheStateDataIdsIsDropped(_ id: Int) throws {
+    let session = try NativeSwiftDocumentSession.open(
+      data: HostValueEdgeDocuments.namedOnly(id: id, type: NativeSwiftNamedVariableType.float))
+
+    let accepted = session.setFloat(1, for: HostValueEdgeFixtures.floatName)
+
+    #expect(!accepted)
+    #expect(try session.probeValues(timeSeconds: 0).floats[id] ?? 0 == 0)
+  }
+
+  // Ports RemoteComposeStateTest.testBoundsChecking (link above).
+  @Test(arguments: HostValueSpec.idsOutsideStateData)
+  func aHostIntegerOutsideTheStateDataIdsIsDropped(_ id: Int) throws {
+    let session = try NativeSwiftDocumentSession.open(
+      data: HostValueEdgeDocuments.namedOnly(id: id, type: NativeSwiftNamedVariableType.int))
+
+    let accepted = session.setInteger(1, for: HostValueEdgeFixtures.floatName)
+
+    let values = try session.probeValues(timeSeconds: 0)
+    #expect(!accepted)
+    #expect(values.integers[id] ?? 0 == 0)
+    #expect(values.floats[id] ?? 0 == 0)
+  }
+
+  // Ports RemoteComposeStateTest.testBoundsChecking (link above).
+  @Test(arguments: HostValueSpec.idsOutsideStateData)
+  func aHostTextOutsideTheStateDataIdsIsDropped(_ id: Int) throws {
+    let session = try NativeSwiftDocumentSession.open(
+      data: HostValueEdgeDocuments.namedOnly(id: id, type: NativeSwiftNamedVariableType.string))
+
+    let accepted = session.setString(Self.boundsText, for: HostValueEdgeFixtures.floatName)
+
+    #expect(!accepted)
+    #expect(try session.probeValues(timeSeconds: 0).texts[id] == nil)
+  }
 
   @Test func everyOperatorTreatsNonFiniteOperandsAsAndroidXDoes() throws {
     let fixture = try HostValueParityFixture.load()

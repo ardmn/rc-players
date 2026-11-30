@@ -2,6 +2,7 @@
 
 package ee.schimke.composeai.rcplayer.compat
 
+import androidx.compose.remote.core.Limits
 import androidx.compose.remote.core.RemoteComposeState
 import androidx.compose.remote.core.RemoteContext
 import androidx.compose.remote.core.VariableSupport
@@ -37,6 +38,7 @@ import java.io.File
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import org.junit.Test
 
@@ -63,6 +65,56 @@ class AndroidxHostValueParityTest {
         "float $hostFloat",
       )
       assertEquals(androidxState.getInteger(ID), player.integer(ID), "integer view of $hostFloat")
+    }
+  }
+
+  // Ports RemoteComposeStateTest.testBoundsChecking:
+  // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-core/src/test/java/androidx/compose/remote/core/RemoteComposeStateTest.java
+  @Test
+  fun aHostFloatOutsideTheStateDataIdsIsDropped() {
+    for (id in OUTSIDE_STATE_DATA) {
+      val androidxState = RemoteComposeState()
+      val player = RcPlayerState(namedOnlyDocument(id, RcNamedVariable.FLOAT_TYPE))
+
+      androidxState.overrideFloat(id, 1f)
+      androidxState.updateFloat(id, 1f)
+      player.setNamedValue(BOUNDS_NAME, RcNamedValue.FloatValue(1f))
+
+      assertEquals(0f, androidxState.getFloat(id), "AndroidX, id $id")
+      assertEquals(0f, player.float(id) ?: 0f, "player, id $id")
+    }
+  }
+
+  // Ports RemoteComposeStateTest.testBoundsChecking (link above).
+  @Test
+  fun aHostIntegerOutsideTheStateDataIdsIsDropped() {
+    for (id in OUTSIDE_STATE_DATA) {
+      val androidxState = RemoteComposeState()
+      val player = RcPlayerState(namedOnlyDocument(id, RcNamedVariable.INT_TYPE))
+
+      androidxState.overrideInteger(id, 1)
+      androidxState.updateInteger(id, 1)
+      player.setNamedValue(BOUNDS_NAME, RcNamedValue.Integer(1))
+
+      assertEquals(0, androidxState.getInteger(id), "AndroidX, id $id")
+      assertEquals(0, player.integer(id) ?: 0, "player, id $id")
+      assertEquals(0f, player.float(id) ?: 0f, "player's float view, id $id")
+    }
+  }
+
+  // Ports RemoteComposeStateTest.testBoundsChecking (link above).
+  @Test
+  fun aHostTextOutsideTheStateDataIdsIsDropped() {
+    for (id in OUTSIDE_STATE_DATA) {
+      val androidxState = RemoteComposeState()
+      val player = RcPlayerState(namedOnlyDocument(id, RcNamedVariable.STRING_TYPE))
+
+      androidxState.overrideData(id, BOUNDS_TEXT)
+      androidxState.updateData(id, BOUNDS_TEXT)
+      player.setNamedValue(BOUNDS_NAME, RcNamedValue.Text(BOUNDS_TEXT))
+
+      assertNull(androidxState.getFromId(id), "AndroidX, id $id")
+      assertNull(player.text(id), "player, id $id")
     }
   }
 
@@ -380,6 +432,10 @@ class AndroidxHostValueParityTest {
       RcNamedVariable(LIST, RcNamedVariable.FLOAT_ARRAY_TYPE, HOST_SERIES),
     )
 
+  /** A document declaring only the name [BOUNDS_NAME], of [type], at [id]: no value of its own. */
+  private fun namedOnlyDocument(id: Int, type: Int) =
+    document(RcNamedVariable(id, type, BOUNDS_NAME))
+
   private fun document(vararg operations: RcOperation) =
     RcDocument(RcHeader(RcVersion(0, 1, 0)), operations.toList())
 
@@ -418,6 +474,15 @@ class AndroidxHostValueParityTest {
     private const val HOST_FLOAT = "${RcNamedVariable.USER_DOMAIN}:x"
     private const val HOST_TEXT = "${RcNamedVariable.USER_DOMAIN}:s"
     private const val HOST_SERIES = "${RcNamedVariable.USER_DOMAIN}:series"
+
+    /** The ids `testBoundsChecking` writes: the first past `Limits.MAX_STATE_DATA`, and -1. */
+    private val OUTSIDE_STATE_DATA = listOf(Limits.MAX_STATE_DATA, -1)
+
+    /** The host name of the one variable a bounds test's document declares. */
+    private const val BOUNDS_NAME = "${RcNamedVariable.USER_DOMAIN}:bounds"
+
+    /** The text `testBoundsChecking` writes. */
+    private const val BOUNDS_TEXT = "test"
 
     /** A NaN's sign and exponent bits; the low bits carry a variable or operator id. */
     private const val NAN_SIGN = 0xff800000.toInt()
