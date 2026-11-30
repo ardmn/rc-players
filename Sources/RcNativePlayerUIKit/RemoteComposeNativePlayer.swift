@@ -346,7 +346,7 @@
     let engine: NativePlayerEngine
     let resources: NativeResourceStore
     /// This session's size and position animations.
-    let layoutAnimations = NativeLayoutAnimations()
+    let layoutAnimations: NativeLayoutAnimations
     var inputs = NativeBoundedQueue<NativePendingInput>(capacity: nativePlayerInputCapacity)
     var activity = NativePumpActivity.idle
     /// A frame `renderFrame(at:)` accepted; the pump starts it as soon as it is free.
@@ -374,8 +374,10 @@
 
     init(
       engine: NativePlayerEngine, resources: NativeResourceStore,
-      startedFrom: NativeCarriedValues, leftOut: [NativeStartingValue]
+      startedFrom: NativeCarriedValues, leftOut: [NativeStartingValue],
+      reducesMotion: @escaping @MainActor () -> Bool
     ) {
+      layoutAnimations = NativeLayoutAnimations(reducesMotion: reducesMotion)
       self.engine = engine
       self.resources = resources
       self.leftOut = leftOut
@@ -580,6 +582,11 @@
     private var animationTimeline = NativeAnimationTimeline()
     private(set) var frameSchedule = NativeFrameSchedule.idle
     private var displayLink: CADisplayLink?
+    /// Reads Reduce Motion: the system setting unless a test supplies another. Replacing it acts as
+    /// the system's Reduce Motion notification.
+    var reducesMotion: @MainActor () -> Bool = NativeLayoutAnimations.systemReducesMotion {
+      didSet { reduceMotionStatusDidChange() }
+    }
     private lazy var displayLinkTarget = NativeDisplayLinkTarget(owner: self)
     private var delayedWakeTask: Task<Void, Never>?
     private var wakeCountdown = NativeWakeCountdown()
@@ -657,7 +664,7 @@
       hostDensity = automaticHostDensity
       animationTimeline.reset(
         at: clock.now(),
-        active: isSceneActive && window != nil && !UIAccessibility.isReduceMotionEnabled)
+        active: isSceneActive && window != nil && !reducesMotion())
       isAccessibilityElement = false
       clipsToBounds = true
       configureErrorLabel()
@@ -699,7 +706,7 @@
         soundPlayer.stopAll()
         animationTimeline.reset(
           at: clock.now(),
-          active: isSceneActive && window != nil && !UIAccessibility.isReduceMotionEnabled)
+          active: isSceneActive && window != nil && !reducesMotion())
       }
       documentData = data
       render(data, carryingNamedValues: isSameDocument)
@@ -980,7 +987,7 @@
       }
       carriedNamedValues = startingValues
       // Reduce Motion stops the frames a visibility animation needs, so it lands at once instead.
-      let visibilityAnimations = !UIAccessibility.isReduceMotionEnabled
+      let visibilityAnimations = !reducesMotion()
       let task = Task { [weak self] in
         do {
           let startingValues = await startingValues.value
@@ -1197,7 +1204,10 @@
       pendingInitialNamedValues = []
       let presentation = NativePlayerPresentation(
         engine: engine, resources: resources, startedFrom: startedFrom,
-        leftOut: refusals.map(\.value) + unreportedLeftOut)
+        leftOut: refusals.map(\.value) + unreportedLeftOut,
+        reducesMotion: { [weak self] in
+          self?.reducesMotion() ?? NativeLayoutAnimations.systemReducesMotion()
+        })
       defer {
         for refusal in refusals { report(refusal.error) }
         announceOpened()
@@ -1471,7 +1481,7 @@
       do {
         let frame = try await presentation.engine.frame(
           at: request.time, wallClock: request.wallClock,
-          visibilityAnimations: !UIAccessibility.isReduceMotionEnabled)
+          visibilityAnimations: !reducesMotion())
         guard generation == self.generation else { return }
         let model = try NativeDocument(
           frame: frame, timeSeconds: request.time, limits: executionLimits,
@@ -1846,7 +1856,7 @@
       if window == nil {
         animationTimeline.pause(at: clock.now())
       } else if isSceneActive {
-        if UIAccessibility.isReduceMotionEnabled {
+        if reducesMotion() {
           animationTimeline.pause(at: clock.now())
         } else {
           animationTimeline.resume(at: clock.now())
@@ -1893,7 +1903,7 @@
       let mode = frameSchedule.driverMode(
         isActive: isSceneActive,
         isVisible: window != nil,
-        reduceMotion: UIAccessibility.isReduceMotionEnabled)
+        reduceMotion: reducesMotion())
       switch mode {
       case .idle:
         displayLink?.invalidate()
@@ -1966,7 +1976,7 @@
       scheduledFramePending = false
       let now = clock.now()
       let time: TimeInterval
-      if UIAccessibility.isReduceMotionEnabled {
+      if reducesMotion() {
         time = animationTimeline.sampleFunctional(at: now)
       } else {
         time = animationTimeline.sample(at: now)
@@ -1977,7 +1987,7 @@
     // MARK: - Lifecycle
 
     @objc private func reduceMotionStatusDidChange() {
-      if UIAccessibility.isReduceMotionEnabled {
+      if reducesMotion() {
         animationTimeline.pause(at: clock.now())
       } else if isSceneActive, window != nil {
         animationTimeline.resume(at: clock.now())
@@ -2053,7 +2063,7 @@
 
     @objc private func sceneDidActivate() {
       isSceneActive = true
-      if UIAccessibility.isReduceMotionEnabled {
+      if reducesMotion() {
         animationTimeline.pause(at: clock.now())
       } else {
         animationTimeline.resume(at: clock.now())

@@ -186,6 +186,40 @@
       #expect(widths.contains { $0.box != CGFloat(Self.otherWrittenWidth) }, "it animated")
     }
 
+    /// The injected Reduce Motion reader turns animations off as the system setting does: a write
+    /// waits out its lag and then lands (AndroidX with animations off, contextAnimOff oracles).
+    @Test func underReduceMotionAWriteLandsAfterTheLagWithoutAnimating() async throws {
+      let oracle = try NativeSizeAnimationOracle.load(Self.oracleName)
+      let player = try await openedPlayer(oracle.documentData())
+      player.reducesMotion = { true }
+      let before = try #require(shownWidth(in: player))
+      let written = try Self.firstWrittenWidth(oracle)
+
+      try await write(written, to: player)
+      let lag = try #require(shownWidth(in: player))
+      let next = try await frameWidths(player, count: 1)
+
+      #expect(lag == before, "the write waits out its one-frame lag")
+      #expect(next.map { abs($0 - CGFloat(written)) <= sizeAnimationBoundsTolerance } == [true])
+      #expect(await !requestsNextFrame(player))
+    }
+
+    /// UIKit keeps its functional clock under Reduce Motion (as before size animations), so an
+    /// animation already running when it turns on plays out, frame for frame as the oracle.
+    @Test func turningReduceMotionOnMidAnimationPlaysItOut() async throws {
+      let oracle = try NativeSizeAnimationOracle.load(Self.oracleName)
+      let player = try await openedPlayer(oracle.documentData())
+      try await write(Self.firstWrittenWidth(oracle), to: player)
+      let started = try await frameWidths(player, count: Self.framesBeforeUpdate)
+
+      player.reducesMotion = { true }
+      let rest = try await frameWidths(
+        player, count: Self.animationFrames.count - Self.framesBeforeUpdate,
+        from: Self.framesBeforeUpdate)
+
+      expectWidths(started + rest, match: oracle, frames: Self.animationFrames)
+    }
+
     /// AndroidX lays a text's lines out in its target size (TextLayout.java:520-540) and animates
     /// only the box painted around them, so its lines do not reflow mid-animation.
     @Test func aSizeAnimatingTextBreaksItsLinesAtTheTargetWidth() async throws {
