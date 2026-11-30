@@ -333,13 +333,14 @@ import Testing
   }
 
   /// Equal as Kotlin's `RcNamedValue` data classes are, which the native player's reopen seed
-  /// compares by: a float by `Float.equals`, text by code units (U+00E9 vs U+0065 U+0301).
+  /// compares by: a float by `Float.equals`, text by code units.
   @Test func namedValuesCompareAsKotlinDoes() {
+    let composed = NativeSwiftNamedValue.text(UnicodeForms.composedEAcute)
+    let decomposed = NativeSwiftNamedValue.text(UnicodeForms.decomposedEAcute)
+
+    #expect(composed != decomposed)
     #expect(NativeSwiftNamedValue.float(0) != .float(-0.0))
     #expect(NativeSwiftNamedValue.float(.nan) == .float(.nan))
-    let composedEAcute = "\u{E9}"  // U+00E9
-    let decomposedEAcute = "e\u{301}"  // U+0065 U+0301
-    #expect(NativeSwiftNamedValue.text(composedEAcute) != .text(decomposedEAcute))
     #expect(NativeSwiftNamedValue.integer(1, float: -0.0) != .integer(1, float: 0))
     #expect(NativeSwiftNamedValue.floatArray([.nan, 0]) == .floatArray([.nan, 0]))
     #expect(NativeSwiftNamedValue.floatArray([0]) != .floatArray([-0.0]))

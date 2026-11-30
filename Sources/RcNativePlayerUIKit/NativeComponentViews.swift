@@ -496,20 +496,20 @@
     }
 
     static func == (lhs: Self, rhs: Self) -> Bool {
-      typealias Floats = NativeRedrawEquality
-      return lhs.kind == rhs.kind && Floats.same(lhs.values, rhs.values)
-        && lhs.color == rhs.color && Floats.same(lhs.alpha, rhs.alpha)
-        && Floats.same(lhs.strokeWidth, rhs.strokeWidth) && lhs.isStroke == rhs.isStroke
+      typealias Redraw = NativeRedrawEquality
+      return lhs.kind == rhs.kind && Redraw.same(lhs.values, rhs.values)
+        && lhs.color == rhs.color && Redraw.same(lhs.alpha, rhs.alpha)
+        && Redraw.same(lhs.strokeWidth, rhs.strokeWidth) && lhs.isStroke == rhs.isStroke
         && lhs.strokeCap == rhs.strokeCap && lhs.strokeJoin == rhs.strokeJoin
-        && lhs.blendMode == rhs.blendMode && Floats.same(lhs.textSize, rhs.textSize)
+        && lhs.blendMode == rhs.blendMode && Redraw.same(lhs.textSize, rhs.textSize)
         && lhs.textSizeIsDensityTyped == rhs.textSizeIsDensityTyped
-        && Floats.same(lhs.textWeight, rhs.textWeight) && Floats.same(lhs.text, rhs.text)
+        && Redraw.same(lhs.textWeight, rhs.textWeight) && Redraw.same(lhs.text, rhs.text)
         && lhs.path == rhs.path && lhs.pathWinding == rhs.pathWinding
         && lhs.gradient == rhs.gradient && lhs.textStyle == rhs.textStyle
         && lhs.image == rhs.image && lhs.textureImageID == rhs.textureImageID
         && lhs.textureTileModeX == rhs.textureTileModeX
         && lhs.textureTileModeY == rhs.textureTileModeY
-        && Floats.same(lhs.shaderMatrix, rhs.shaderMatrix)
+        && Redraw.same(lhs.shaderMatrix, rhs.shaderMatrix)
         && lhs.filterQuality == rhs.filterQuality
         && lhs.usesComponentGeometry == rhs.usesComponentGeometry
         && lhs.offscreenTarget == rhs.offscreenTarget

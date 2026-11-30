@@ -436,9 +436,9 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
     session.setRequestedTheme(theme)
     // Density stays at the player's own 1.0 (points are dp); only the text multiplier moves.
     session.setHostDensity(1, fontScale: fontScale)
-    // In name order, so a document declaring both `count` and `USER:count` renders the same way
-    // every run, as the controller backend replays (`sortedByName`).
-    for (name, namedValue) in namedValues.sorted(by: { $0.key < $1.key }) {
+    // A Dictionary's order changes per process; when two names reach one variable (`count` and
+    // `USER:count`), name order keeps the winner fixed. O(n log n) in host values, once per capture.
+    for (name, namedValue) in namedValues.sorted(by: { $0.key < $1.key }) {  // lint-ok: cost above
       _ = session.setNamedValue(namedValue.coreValue, for: name)
     }
     let snapshot = try session.snapshot(timeSeconds: timeSeconds, wallClock: wallClock)
@@ -2449,13 +2449,14 @@ private final class NativeMacSemanticElement: NSAccessibilityElement {
 /// only hands itself to the engine from its own main-actor methods, which the `@preconcurrency`
 /// conformance checks at run time — as the UIKit renderer's component view does.
 @MainActor
-private final class NativeMacInputView: NSStackView, NSTextFieldDelegate, NSTextViewDelegate {
+final class NativeMacInputView: NSStackView, NSTextFieldDelegate, NSTextViewDelegate {
   private let componentID: Int
   private var snapshot: NativeSwiftCustomSnapshot
   private let caption = NSTextField(labelWithString: "")
   private let fallback = NSTextField(wrappingLabelWithString: "")
-  private let field = NSTextField()
-  private let multiline = NSTextView()
+  /// The single-line and multi-line editors; internal so tests can read what they show.
+  let field = NSTextField()
+  let multiline = NSTextView()
   private let scroll = NSScrollView()
   private var inputWidths: [NSLayoutConstraint] = []
   private let choice = NSPopUpButton()
@@ -2543,14 +2544,16 @@ private final class NativeMacInputView: NSStackView, NSTextFieldDelegate, NSText
     let submitLabel = text(NativeSwiftInput.submitLabel)
     send.title = submitLabel.isEmpty ? "Send" : submitLabel
     send.isHidden = !writable || text(NativeSwiftInput.submit).isEmpty
-    if field.stringValue != value && field.currentEditor() == nil { field.stringValue = value }
-    if multiline.string != value && !multiline.hasMarkedText() { multiline.string = value }
+    // Compared by code units: a host's switch to another Unicode form of the same text still shows.
+    let sameText: (String?, String?) -> Bool = NativeSwiftKotlinEquality.sameCodeUnits
+    if !sameText(field.stringValue, value) && field.currentEditor() == nil { field.stringValue = value }
+    if !sameText(multiline.string, value) && !multiline.hasMarkedText() { multiline.string = value }
     let options = text(NativeSwiftInput.options).split(separator: "\n").map(String.init)
     if choice.itemTitles != options { choice.removeAllItems(); choice.addItems(withTitles: options) }
     choice.selectItem(withTitle: value)
-    if writable && text(NativeSwiftInput.value) != value {
+    if writable && !sameText(text(NativeSwiftInput.value), value) {
       DispatchQueue.main.async { [weak self] in
-        guard let self, self.writable, self.text(NativeSwiftInput.value) != value else { return }
+        guard let self, self.writable, !sameText(self.text(NativeSwiftInput.value), value) else { return }
         _ = self.owner?.returnInput(value, componentID: self.componentID)
       }
     }

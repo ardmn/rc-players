@@ -3,17 +3,16 @@ import CoreGraphics
   import RcNativePlayerCore
 #endif
 
-/// Float equality for deciding whether a canvas must redraw: `==`, except that NaN equals NaN.
+/// Equality for deciding whether a view must redraw: floats by `==` except that NaN equals NaN,
+/// text by code units.
 ///
 /// A draw value can legitimately be NaN — `DrawTextAnchored`'s `panY` sentinel, see
 /// `NativeSwiftDrawCommandSnapshot.unsetValueIndices` — and IEEE `==` never holds for NaN, so a
 /// synthesised `==` would call an unchanged command different and redraw it every frame.
 enum NativeRedrawEquality {
-  /// Text by its exact encoding: a host's decomposed rewrite of composed text is a new string, as
-  /// the controllers and Kotlin compare it, though Swift's `==` calls the two equal.
+  /// Text by code units, as Kotlin compares it (`NativeSwiftKotlinEquality.sameCodeUnits`).
   static func same(_ lhs: String?, _ rhs: String?) -> Bool {
-    guard let lhs, let rhs else { return lhs == nil && rhs == nil }
-    return lhs.utf8.elementsEqual(rhs.utf8)
+    NativeSwiftKotlinEquality.sameCodeUnits(lhs, rhs)
   }
 
   static func same<T: FloatingPoint>(_ lhs: T, _ rhs: T) -> Bool {

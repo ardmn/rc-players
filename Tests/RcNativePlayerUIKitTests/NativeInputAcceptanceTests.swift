@@ -1,5 +1,6 @@
 #if canImport(UIKit)
 import RcNativePlayerCore
+import RcNativePlayerTestDocuments
 import Testing
 import UIKit
 @testable import RcNativePlayerUIKit
@@ -35,6 +36,22 @@ import UIKit
       returnValue: { _, value in
         if case .acknowledgedText(_, let reply) = value { queue(reply) }
       })
+  }
+
+  /// A host that rewrites the value into another Unicode form of the same text sees that form in
+  /// the editors, as Kotlin's `String.equals` tells the two apart.
+  @Test func aValueInAnotherUnicodeFormReplacesTheShownText() throws {
+    let decomposed = UnicodeTestStrings.decomposedEAcute
+    let view = NativeInputView(
+      component: component(value: UnicodeTestStrings.composedEAcute) { _ in },
+      drafts: NativeSwiftInputDrafts(), editable: true, onChange: { _, _ in }, onSubmit: { _, _ in })
+    let field = try #require(view.arrangedSubviews.compactMap { $0 as? UITextField }.first)
+    let multiline = try #require(view.arrangedSubviews.compactMap { $0 as? UITextView }.first)
+
+    view.update(component(value: decomposed) { _ in })
+
+    #expect(field.text?.utf8.elementsEqual(decomposed.utf8) == true)
+    #expect(multiline.text.utf8.elementsEqual(decomposed.utf8))
   }
 
   @Test func rejectedQueuedEditNeverReachesDraftsOrSubmit() throws {

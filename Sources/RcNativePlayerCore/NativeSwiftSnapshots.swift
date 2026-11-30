@@ -708,7 +708,7 @@ public struct NativeSwiftDrawCommandSnapshot: Sendable, Equatable {
       && lhs.filterQuality == rhs.filterQuality
       && lhs.usesComponentGeometry == rhs.usesComponentGeometry
       && lhs.gradient == rhs.gradient
-      && lhs.text == rhs.text
+      && NativeSwiftKotlinEquality.sameCodeUnits(lhs.text, rhs.text)
       && lhs.textSize == rhs.textSize
       && lhs.textFlags == rhs.textFlags
       && lhs.unsetValueIndices == rhs.unsetValueIndices

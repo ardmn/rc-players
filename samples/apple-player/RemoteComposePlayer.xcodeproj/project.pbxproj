@@ -46,6 +46,7 @@
 		100000000000000000000040 /* NativeSwiftWireConstants.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000040 /* NativeSwiftWireConstants.swift */; };
 		1000000000000000000000A4 /* NativeSwiftPreparedDocument.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2000000000000000000000A4 /* NativeSwiftPreparedDocument.swift */; };
 		1000000000000000000000A2 /* NativeSwiftInput.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2000000000000000000000A2 /* NativeSwiftInput.swift */; };
+		1000000000000000000000F4 /* NativeSwiftKotlinEquality.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2000000000000000000000F4 /* NativeSwiftKotlinEquality.swift */; };
 		1000000000000000000000A1 /* NativeSwiftNamedVariableDeclarations.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2000000000000000000000A1 /* NativeSwiftNamedVariableDeclarations.swift */; };
 		100000000000000000000041 /* NativeSwiftSnapshots.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000041 /* NativeSwiftSnapshots.swift */; };
 		100000000000000000000042 /* NativeSwiftCoreError.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000042 /* NativeSwiftCoreError.swift */; };
@@ -138,6 +139,7 @@
 		200000000000000000000040 /* NativeSwiftWireConstants.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = NativeSwiftWireConstants.swift; path = "../../Sources/RcNativePlayerCore/NativeSwiftWireConstants.swift"; sourceTree = "<group>"; };
 		2000000000000000000000A4 /* NativeSwiftPreparedDocument.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = NativeSwiftPreparedDocument.swift; path = "../../Sources/RcNativePlayerCore/NativeSwiftPreparedDocument.swift"; sourceTree = "<group>"; };
 		2000000000000000000000A2 /* NativeSwiftInput.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = NativeSwiftInput.swift; path = "../../Sources/RcNativePlayerCore/NativeSwiftInput.swift"; sourceTree = "<group>"; };
+		2000000000000000000000F4 /* NativeSwiftKotlinEquality.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = NativeSwiftKotlinEquality.swift; path = "../../Sources/RcNativePlayerCore/NativeSwiftKotlinEquality.swift"; sourceTree = "<group>"; };
 		2000000000000000000000A1 /* NativeSwiftNamedVariableDeclarations.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = NativeSwiftNamedVariableDeclarations.swift; path = "../../Sources/RcNativePlayerCore/NativeSwiftNamedVariableDeclarations.swift"; sourceTree = "<group>"; };
 		200000000000000000000041 /* NativeSwiftSnapshots.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = NativeSwiftSnapshots.swift; path = "../../Sources/RcNativePlayerCore/NativeSwiftSnapshots.swift"; sourceTree = "<group>"; };
 		200000000000000000000042 /* NativeSwiftCoreError.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = NativeSwiftCoreError.swift; path = "../../Sources/RcNativePlayerCore/NativeSwiftCoreError.swift"; sourceTree = "<group>"; };
@@ -273,6 +275,7 @@
 				200000000000000000000040 /* NativeSwiftWireConstants.swift */,
 				2000000000000000000000A4 /* NativeSwiftPreparedDocument.swift */,
 				2000000000000000000000A2 /* NativeSwiftInput.swift */,
+				2000000000000000000000F4 /* NativeSwiftKotlinEquality.swift */,
 				2000000000000000000000A1 /* NativeSwiftNamedVariableDeclarations.swift */,
 				200000000000000000000041 /* NativeSwiftSnapshots.swift */,
 				200000000000000000000042 /* NativeSwiftCoreError.swift */,
@@ -430,6 +433,7 @@
 				100000000000000000000040 /* NativeSwiftWireConstants.swift in Sources */,
 				1000000000000000000000A4 /* NativeSwiftPreparedDocument.swift in Sources */,
 				1000000000000000000000A2 /* NativeSwiftInput.swift in Sources */,
+				1000000000000000000000F4 /* NativeSwiftKotlinEquality.swift in Sources */,
 				1000000000000000000000A1 /* NativeSwiftNamedVariableDeclarations.swift in Sources */,
 				100000000000000000000041 /* NativeSwiftSnapshots.swift in Sources */,
 				100000000000000000000042 /* NativeSwiftCoreError.swift in Sources */,

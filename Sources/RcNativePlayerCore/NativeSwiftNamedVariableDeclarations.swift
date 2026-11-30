@@ -135,33 +135,20 @@ public enum NativeSwiftNamedValue: Equatable, Sendable {
   /// A float array, which replaces the list the document keeps at that name's id.
   case floatArray([Float])
 
-  /// Equal as Kotlin's `RcNamedValue` data classes are, so a reopen's seed check agrees with the
-  /// controllers: a float by `Float.equals` (-0.0 differs from 0.0, NaN equals NaN), text by code
-  /// units (Swift's `==` equates canonically equivalent text).
+  /// Equal as Kotlin's `RcNamedValue` data classes are (`NativeSwiftKotlinEquality`), so a reopen's
+  /// seed check agrees with the controllers.
   public static func == (lhs: Self, rhs: Self) -> Bool {
+    typealias Kotlin = NativeSwiftKotlinEquality
     switch (lhs, rhs) {
-    case (.text(let lhs), .text(let rhs)): lhs.utf8.elementsEqual(rhs.utf8)
-    case (.float(let lhs), .float(let rhs)): sameKotlinFloat(lhs, rhs)
+    case (.text(let lhs), .text(let rhs)): return Kotlin.sameCodeUnits(lhs, rhs)
+    case (.float(let lhs), .float(let rhs)): return Kotlin.sameBitsOrBothNaN(lhs, rhs)
     case (.integer(let lhs, let lhsFloat), .integer(let rhs, let rhsFloat)):
-      lhs == rhs && sameKotlinFloat(lhsFloat, rhsFloat)
-    case (.color(let lhs), .color(let rhs)): lhs == rhs
-    case (.long(let lhs), .long(let rhs)): lhs == rhs
-    case (.floatArray(let lhs), .floatArray(let rhs)):
-      lhs.count == rhs.count && zip(lhs, rhs).allSatisfy(sameKotlinFloat)
-    case (.text, _), (.float, _), (.integer, _), (.color, _), (.long, _), (.floatArray, _): false
-    }
-  }
-
-  /// Kotlin's `Float.equals`: the same bits, with every NaN one value (`floatToIntBits`).
-  private static func sameKotlinFloat(_ lhs: Float, _ rhs: Float) -> Bool {
-    lhs.bitPattern == rhs.bitPattern || (lhs.isNaN && rhs.isNaN)
-  }
-
-  private static func sameKotlinFloat(_ lhs: Float?, _ rhs: Float?) -> Bool {
-    switch (lhs, rhs) {
-    case (let lhs?, let rhs?): sameKotlinFloat(lhs, rhs)
-    case (nil, nil): true
-    default: false
+      return lhs == rhs && Kotlin.sameBitsOrBothNaN(lhsFloat, rhsFloat)
+    case (.color(let lhs), .color(let rhs)): return lhs == rhs
+    case (.long(let lhs), .long(let rhs)): return lhs == rhs
+    case (.floatArray(let lhs), .floatArray(let rhs)): return Kotlin.sameBitsOrBothNaN(lhs, rhs)
+    case (.text, _), (.float, _), (.integer, _), (.color, _), (.long, _), (.floatArray, _):
+      return false
     }
   }
 }
