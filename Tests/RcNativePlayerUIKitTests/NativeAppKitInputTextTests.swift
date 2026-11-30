@@ -19,16 +19,22 @@
         ])
     }
 
-    @Test func aValueInAnotherUnicodeFormReplacesTheShownText() {
+    @Test func aValueInAnotherUnicodeFormReplacesTheShownText() throws {
       let decomposed = UnicodeTestStrings.decomposedEAcute
       let view = NativeMacInputView(
         componentID: 1, snapshot: textInput(value: UnicodeTestStrings.composedEAcute))
       view.refresh()
+      let fields = view.arrangedSubviews.compactMap { $0 as? NSTextField }
+      let textViews = view.arrangedSubviews.compactMap {
+        ($0 as? NSScrollView)?.documentView as? NSTextView
+      }
+      let field = try #require(fields.first { $0.isEditable })
+      let multiline = try #require(textViews.first)
 
       view.update(textInput(value: decomposed))
 
-      #expect(view.field.stringValue.utf8.elementsEqual(decomposed.utf8))
-      #expect(view.multiline.string.utf8.elementsEqual(decomposed.utf8))
+      #expect(field.stringValue.utf8.elementsEqual(decomposed.utf8))
+      #expect(multiline.string.utf8.elementsEqual(decomposed.utf8))
     }
   }
 #endif

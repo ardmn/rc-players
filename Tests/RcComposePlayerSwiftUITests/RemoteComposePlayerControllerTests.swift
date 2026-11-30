@@ -59,7 +59,7 @@ import Testing
   /// `ControllerNamedValue.==` repeats `NativeSwiftKotlinEquality`'s rules; the two must agree.
   @Test func controllerValuesCompareAsTheCoreDoes() {
     typealias Equality = NativeSwiftKotlinEquality
-    let floats: [Float] = [0, -0.0, .nan, 1]
+    let floats: [Float] = [0, -0.0, .nan, -.nan, .signalingNaN, 1]
     let texts = [UnicodeTestStrings.composedEAcute, UnicodeTestStrings.decomposedEAcute, ""]
     let floatArrays: [[Float]] = [[], [0], [-0.0], [.nan], [0, 0]]
 

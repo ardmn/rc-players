@@ -2454,8 +2454,8 @@ final class NativeMacInputView: NSStackView, NSTextFieldDelegate, NSTextViewDele
   private var snapshot: NativeSwiftCustomSnapshot
   private let caption = NSTextField(labelWithString: "")
   private let fallback = NSTextField(wrappingLabelWithString: "")
-  let field = NSTextField()
-  let multiline = NSTextView()
+  private let field = NSTextField()
+  private let multiline = NSTextView()
   private let scroll = NSScrollView()
   private var inputWidths: [NSLayoutConstraint] = []
   private let choice = NSPopUpButton()

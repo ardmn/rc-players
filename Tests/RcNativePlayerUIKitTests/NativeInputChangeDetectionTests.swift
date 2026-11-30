@@ -6,9 +6,9 @@
 
   @testable import RcNativePlayerUIKit
 
-  /// The UIKit input view's editors follow the document's value by code units, as Kotlin's
-  /// `String.equals` compares it.
-  @MainActor @Suite struct NativeInputUnicodeFormTests {
+  /// Which property changes reach the UIKit input view: text by code units, as Kotlin's
+  /// `String.equals` compares it, and floats NaN-stably.
+  @MainActor @Suite struct NativeInputChangeDetectionTests {
     /// Any id and key: the view reads only the value.
     private static let inputComponentID = 1
     private static let inputKey = "message"
@@ -41,6 +41,18 @@
 
       #expect(composed != decomposed)
       #expect(decomposed == valueProperty(UnicodeTestStrings.decomposedEAcute))
+    }
+
+    /// An unchanged NaN float property is no change, or the view would update every frame.
+    @Test func aPropertyHoldingTheSameNaNIsNoChange() {
+      func floatProperty(_ number: Float) -> RemoteComposeNativeCustomProperty {
+        .init(
+          id: NativeSwiftInput.value, dataType: NativeSwiftCustomPropertyType.floatProperty,
+          floatValue: number, integerValue: 0, textValue: nil)
+      }
+
+      #expect(floatProperty(.nan) == floatProperty(.nan))
+      #expect(floatProperty(0) != floatProperty(1))
     }
 
     @Test func aValueInAnotherUnicodeFormReplacesTheShownText() throws {

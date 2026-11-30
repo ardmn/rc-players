@@ -10,6 +10,8 @@ import Testing
 @Suite struct NativeSwiftKotlinParityTests {
   private typealias Op = NativeSwiftWireOpcode
   private typealias Named = NativeSwiftNamedVariableType
+  /// Any id: a test that uses it declares nothing else.
+  private static let anyVariableID = 51
 
   /// `RcPlayerStateTest.floatResultsFeedIntegerExpressionsWithoutLosingTheirFloatValue`: a float
   /// written to an id is also its integer view, truncated toward zero, so an integer expression
@@ -334,7 +336,7 @@ import Testing
 
   /// A host's integer write carries no float view; only a restore does (`restoreNamedValue`).
   @Test func aHostIntegerWriteWithAFloatViewIsRefused() throws {
-    let countID = 51  // Any id: the document declares nothing else.
+    let countID = Self.anyVariableID
     let declaredName = "USER:count"
     let document = Writer()
     document.header(width: 100, height: 100)

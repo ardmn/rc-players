@@ -2,7 +2,8 @@
 /// Kotlin player: a host value, a reopen's seed, a redraw.
 @_spi(RemoteComposeController)
 public enum NativeSwiftKotlinEquality {
-  /// `String.equals`, unlike Swift's `==`, which equates "é" with "e" + U+0301. Per drawn text on
+  /// `String.equals` for valid Unicode (Swift has no lone surrogates), unlike Swift's `==`, which
+  /// equates "é" with "e" + U+0301. Per drawn text on
   /// the main thread: O(n) in its UTF-8 bytes (tens), O(1) for native strings of unequal length.
   public static func sameCodeUnits(_ lhs: String, _ rhs: String) -> Bool {
     guard lhs.utf8.count == rhs.utf8.count else { return false }
