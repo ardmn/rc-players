@@ -140,16 +140,6 @@ enum NativeSwiftIntegerExpression {
   }
 }
 
-/// Java's `Math.round(float)`: `floor(value + 0.5)` taken exactly (in double, so 0.49999997
-/// rounds to 0), NaN as 0, and saturated to the `Int32` range.
-func nativeSwiftJavaRound(_ value: Float) -> Int32 {
-  guard !value.isNaN else { return 0 }
-  let rounded = (Double(value) + 0.5).rounded(.down)
-  if rounded >= Double(Int32.max) { return .max }
-  if rounded <= Double(Int32.min) { return .min }
-  return Int32(rounded)
-}
-
 enum NativeSwiftFloatExpression {
   private static let payloadMask: UInt32 = 0x007f_ffff
   private static let referenceMask: UInt32 = 0x003f_ffff
@@ -251,8 +241,8 @@ enum NativeSwiftFloatExpression {
         case NativeSwiftFloatOperator.mod:
           stack.append(first.truncatingRemainder(dividingBy: second))
         // AnimatedFloatExpression.java:892/896: `Math.min`/`Math.max` over floats.
-        case NativeSwiftFloatOperator.min: stack.append(javaMin(first, second))
-        case NativeSwiftFloatOperator.max: stack.append(javaMax(first, second))
+        case NativeSwiftFloatOperator.min: stack.append(nanPropagatingMin(first, second))
+        case NativeSwiftFloatOperator.max: stack.append(nanPropagatingMax(first, second))
         default: stack.append(powf(first, second))
         }
       case NativeSwiftFloatOperator.sqrt...NativeSwiftFloatOperator.sign,
@@ -273,7 +263,7 @@ enum NativeSwiftFloatExpression {
         case NativeSwiftFloatOperator.log: stack.append(log10f(value))
         case NativeSwiftFloatOperator.ln: stack.append(logf(value))
         // AnimatedFloatExpression.java:936, `(float) Math.round(float)`.
-        case NativeSwiftFloatOperator.round: stack.append(Float(nativeSwiftJavaRound(value)))
+        case NativeSwiftFloatOperator.round: stack.append(Float(nativeSwiftRoundHalfUp(value)))
         case NativeSwiftFloatOperator.sin: stack.append(sinf(value))
         case NativeSwiftFloatOperator.cos: stack.append(cosf(value))
         // AnimatedFloatExpression.java:948/960/964: tan, atan and atan2 run in double, then cast;
@@ -323,7 +313,7 @@ enum NativeSwiftFloatExpression {
       case NativeSwiftFloatOperator.clamp:
         // AnimatedFloatExpression.java:976, `Math.min(Math.max(a, c), b)`.
         let (first, second, third) = try pop3()
-        stack.append(javaMin(javaMax(first, third), second))
+        stack.append(nanPropagatingMin(nanPropagatingMax(first, third), second))
       case NativeSwiftFloatOperator.swap:
         // SWAP: the reference's expression language can exchange its top two operands, which is how
         // a formula written for a stack machine reads `a` and `b` in the order it wants.
@@ -365,9 +355,9 @@ enum NativeSwiftFloatExpression {
         // AndroidX folds with `Math.max` / `Math.min` (AnimatedFloatExpression.java:1011, :1026),
         // so one NaN element makes the result NaN; Swift's `max()` / `min()` would skip it.
         case NativeSwiftFloatOperator.arrayMax:
-          stack.append(list.isEmpty ? 0 : list.dropFirst().reduce(list[0], javaMax))
+          stack.append(list.isEmpty ? 0 : list.dropFirst().reduce(list[0], nanPropagatingMax))
         case NativeSwiftFloatOperator.arrayMin:
-          stack.append(list.isEmpty ? 0 : list.dropFirst().reduce(list[0], javaMin))
+          stack.append(list.isEmpty ? 0 : list.dropFirst().reduce(list[0], nanPropagatingMin))
         case NativeSwiftFloatOperator.arraySum: stack.append(sum)
         case NativeSwiftFloatOperator.arrayAverage:
           stack.append(list.isEmpty ? 0 : sum / Float(list.count))
@@ -383,16 +373,16 @@ enum NativeSwiftFloatExpression {
     return stack.last ?? 0
   }
 
-  /// Java's `Math.min(float, float)`: NaN if either operand is NaN, and -0 below 0. Swift's
-  /// `min` and `Float.minimum` both return the other operand for a quiet NaN.
-  static func javaMin(_ first: Float, _ second: Float) -> Float {
+  /// The smaller operand, NaN if either is NaN, and -0 below 0 (AndroidX's `Math.min(float, float)`).
+  /// Swift's `min` and `Float.minimum` both return the other operand for a quiet NaN.
+  static func nanPropagatingMin(_ first: Float, _ second: Float) -> Float {
     if first.isNaN || second.isNaN { return .nan }
     if first == 0, second == 0 { return first.sign == .minus ? first : second }
     return first <= second ? first : second
   }
 
-  /// Java's `Math.max(float, float)`: NaN if either operand is NaN, and 0 above -0.
-  static func javaMax(_ first: Float, _ second: Float) -> Float {
+  /// The larger operand, NaN if either is NaN, and 0 above -0 (AndroidX's `Math.max(float, float)`).
+  static func nanPropagatingMax(_ first: Float, _ second: Float) -> Float {
     if first.isNaN || second.isNaN { return .nan }
     if first == 0, second == 0 { return first.sign == .minus ? second : first }
     return first >= second ? first : second

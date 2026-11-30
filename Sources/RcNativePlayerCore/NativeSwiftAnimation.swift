@@ -382,6 +382,9 @@ final class NativeSwiftFloatAnimationRuntime {
     !springTarget.isFinite || !springPosition.isFinite || !springVelocity.isFinite
   }
 
+  /// AndroidX's cap on one frame's spring sub-steps (SpringStopEngine.java:232).
+  private static let maximumSpringSubsteps = 1_000
+
   private func springIsStopped(stiffness: Double) -> Bool {
     if springHasDiverged { return true }
     let displacement = Double(springPosition) - springTarget
@@ -394,10 +397,11 @@ final class NativeSwiftFloatAnimationRuntime {
     let delta = Double(time - springLastTime)
     springLastTime = time
     guard delta > 0 else { return }
-    // Sub-steps grow with natural frequency times frame (at most 1000) so a stiff spring stays
-    // stable, as AndroidX `SpringStopEngine.compute` does (SpringStopEngine.java:231-232, mass 1).
+    // Sub-steps grow with natural frequency times frame so a stiff spring stays stable, AndroidX
+    // `SpringStopEngine.compute`'s formula (SpringStopEngine.java:231-232, mass 1).
     let requestedSteps = 1 + 9 * (sqrt(stiffness) * delta * 4)
-    let steps = requestedSteps >= 1_000 ? 1_000 : Int(requestedSteps)
+    let maximumSteps = Self.maximumSpringSubsteps
+    let steps = requestedSteps >= Double(maximumSteps) ? maximumSteps : Int(requestedSteps)
     let dt = delta / Double(steps)
     for _ in 0..<steps {
       let position = Double(springPosition)

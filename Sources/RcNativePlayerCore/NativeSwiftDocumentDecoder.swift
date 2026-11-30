@@ -281,6 +281,7 @@ enum NativeSwiftDocumentDecoder {
     /// A loop unrolled one pass at a time, once the previous pass and its nested loops ran, so the
     /// passes are charged to `loopOperationsLeft` in AndroidX's order.
     final class LoopExpansion {
+      /// The variable each pass sets to its index, or 0 for a loop that names none.
       let indexID: Int
       let body: Data
       let step: Float
@@ -288,15 +289,16 @@ enum NativeSwiftDocumentDecoder {
       /// What one pass costs: itself and each operation directly in its body.
       let passCost: Int
       /// The index's value for the next pass, and the one the last pass ran with.
-      var value: Float
-      var lastValue: Float = .nan
-      var passes = 0
-      var finished = false
+      var nextIndexValue: Float
+      var lastIndexValue: Float = .nan
+      var passesRun = 0
+      var isFinished = false
+      var hasIndex: Bool { indexID != 0 }
 
       init(indexID: Int, body: Data, from: Float, step: Float, until: Float, passCost: Int) {
         self.indexID = indexID
         self.body = body
-        self.value = from
+        self.nextIndexValue = from
         self.step = step
         self.until = until
         self.passCost = passCost
@@ -1023,42 +1025,43 @@ enum NativeSwiftDocumentDecoder {
     /// - Returns: The pass; once the loop ends, the constant setting its index to its last value;
     ///   then nil.
     func nextLoopInput(_ loop: LoopExpansion) throws -> Data? {
-      guard !loop.finished else { return nil }
-      func constant(_ id: Int, _ value: Float) -> Data {
-        var bytes = [UInt8(NativeSwiftWireOpcode.dataFloat)]
+      guard !loop.isFinished else { return nil }
+      /// A `DataFloat` operation setting `id` to `value`, in the wire's big-endian words.
+      func floatConstantOperation(id: Int, value: Float) -> Data {
+        var operation = Data([UInt8(NativeSwiftWireOpcode.dataFloat)])
         for word in [UInt32(bitPattern: Int32(id)), value.bitPattern] {
-          bytes += [24, 16, 8, 0].map { UInt8(truncatingIfNeeded: word >> $0) }
+          withUnsafeBytes(of: word.bigEndian) { operation.append(contentsOf: $0) }
         }
-        return Data(bytes)
+        return operation
       }
-      // Java's `for (i = from; i < until; i += step)` (LoopOperation.java:125); a loop that never
-      // ends (an infinite bound, a step that does not move the index up) stops at the budget.
-      guard loop.value < loop.until, loop.passCost <= loopOperationsLeft else {
-        loop.finished = true
+      // AndroidX's `for (i = from; i < until; i += step)` (LoopOperation.java:125); a loop that
+      // never ends (an infinite bound, a step that does not move the index up) stops at the budget.
+      guard loop.nextIndexValue < loop.until, loop.passCost <= loopOperationsLeft else {
+        loop.isFinished = true
         // After the loop its index holds the last value it was given.
-        guard loop.indexID != 0, loop.passes > 0 else { return nil }
-        return constant(loop.indexID, loop.lastValue)
+        guard loop.hasIndex, loop.passesRun > 0 else { return nil }
+        return floatConstantOperation(id: loop.indexID, value: loop.lastIndexValue)
       }
       loopOperationsLeft -= loop.passCost
-      loop.passes += 1
+      loop.passesRun += 1
       let pass: Data
-      if loop.indexID == 0 {
-        pass = loop.body
-      } else {
+      if loop.hasIndex {
         // Each pass binds the index to a constant of its own, so a draw in pass n reads n.
         guard nextMacroGeneratedID <= lastMacroGeneratedID else {
           throw input.malformed(macroIDsExhausted)
         }
         let passID = nextMacroGeneratedID
         nextMacroGeneratedID += 1
-        let indexConstant = constant(passID, loop.value)
+        let indexConstant = floatConstantOperation(id: passID, value: loop.nextIndexValue)
         let remappedBody = try remappedMacroBody(loop.body, mappings: [loop.indexID: passID])
         pass = indexConstant + remappedBody
+      } else {
+        pass = loop.body
       }
       try chargeExpansion(operations: 0, bytes: pass.count)
       expandedBytes += pass.count
-      loop.lastValue = loop.value
-      loop.value += loop.step
+      loop.lastIndexValue = loop.nextIndexValue
+      loop.nextIndexValue += loop.step
       return pass
     }
 
@@ -1352,10 +1355,12 @@ enum NativeSwiftDocumentDecoder {
         let textID = try input.int("draw anchored text id")
         let words = try (0..<4).map { _ in try input.word("draw anchored text value") }
         let flags = try input.int("draw anchored text flags")
+        // The words are x, y, panX, panY; a NaN panY leaves the baseline where it is.
+        let panYIndex = 3
         try drawingNode().commands.append(
           ParsedDrawCommand(
             kind: NativeSwiftDrawKind.text, words: words, paint: paint, textID: textID,
-            textFlags: flags, nanMeansUnsetIndices: [3]))
+            textFlags: flags, nanMeansUnsetIndices: [panYIndex]))
       case NativeSwiftWireOpcode.drawTextOnPath:
         let textID = try input.int("draw text path text id")
         let pathID = try input.int("draw text path id")

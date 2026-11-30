@@ -1136,8 +1136,8 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
         maximumLines: source.maximumLines,
         autosize: source.autosize.map { range in
           NativeSwiftTextAutosize.resolved(
-            minimum: range.minimumWord.map { resolvedFloat($0, values: values) },
-            maximum: range.maximumWord.map { resolvedFloat($0, values: values) })
+            minimum: range.minimumWord.map { Self.resolvedFloat($0, values: values) },
+            maximum: range.maximumWord.map { Self.resolvedFloat($0, values: values) })
         },
         fontSettings: fontSettings(source, values: values),
         sizeIsDensityTyped: sizeIsDensityTyped)
@@ -1204,10 +1204,10 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
         })
     }
 
-    let maximumWidth = resolvedMaximum(node.maximumWidthWord, values: values)
-    let maximumHeight = resolvedMaximum(node.maximumHeightWord, values: values)
+    let maximumWidth = Self.resolvedMaximum(node.maximumWidthWord, values: values)
+    let maximumHeight = Self.resolvedMaximum(node.maximumHeightWord, values: values)
     let cornerRadii = node.cornerRadiusWords.map {
-      resolvedFloat($0, values: values)
+      Self.resolvedFloat($0, values: values)
     }
     let cornerRadius = cornerRadii.max() ?? 0
 
@@ -1255,14 +1255,14 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
       padding: node.stateIndexID != nil
         ? NativeSwiftInsets()
         : NativeSwiftInsets(
-          left: resolvedFloat(node.paddingWords.left, values: values),
-          top: resolvedFloat(node.paddingWords.top, values: values),
-          right: resolvedFloat(node.paddingWords.right, values: values),
-          bottom: resolvedFloat(node.paddingWords.bottom, values: values)),
-      minimumWidth: resolvedFloat(node.minimumWidthWord, values: values),
-      maximumWidth: maximumWidth > 1_000_000 ? NativeSwiftNodeSnapshot.noMaximum : maximumWidth,
-      minimumHeight: resolvedFloat(node.minimumHeightWord, values: values),
-      maximumHeight: maximumHeight > 1_000_000 ? NativeSwiftNodeSnapshot.noMaximum : maximumHeight,
+          left: Self.resolvedFloat(node.paddingWords.left, values: values),
+          top: Self.resolvedFloat(node.paddingWords.top, values: values),
+          right: Self.resolvedFloat(node.paddingWords.right, values: values),
+          bottom: Self.resolvedFloat(node.paddingWords.bottom, values: values)),
+      minimumWidth: Self.resolvedFloat(node.minimumWidthWord, values: values),
+      maximumWidth: maximumWidth,
+      minimumHeight: Self.resolvedFloat(node.minimumHeightWord, values: values),
+      maximumHeight: maximumHeight,
       cornerRadius: cornerRadius,
       clipsToBounds: node.clipsToBounds,
       graphicsLayer: node.graphicsLayer.isEmpty
@@ -1286,7 +1286,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
             .map { value in
               value.isFinite ? nativeSwiftClampedInt(value) : NativeSwiftCompositingStrategy.auto
             } ?? NativeSwiftCompositingStrategy.auto),
-      // Saturated like a padding: the Kotlin player rounds an offset with Java's `Math.round`,
+      // Saturated like a padding: the Kotlin player rounds an offset half up (`roundHalfUpToInt`),
       // which reads NaN as 0 and holds an infinity at its bound.
       offsetX: node.offsetXWord.map {
         nativeSwiftSaturated(NativeSwiftFloatExpression.resolve($0, values: values))
@@ -1298,13 +1298,13 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
       visibility: visibility,
       backgroundARGB: node.backgroundColorID.flatMap { resolvedColors[$0] } ?? node.backgroundARGB,
       borderARGB: node.borderColorID.flatMap { resolvedColors[$0] } ?? node.borderARGB,
-      borderWidth: resolvedFloat(node.borderWidthWord, values: values),
+      borderWidth: Self.resolvedFloat(node.borderWidthWord, values: values),
       horizontalPositioning: node.horizontalPositioning,
       verticalPositioning: node.verticalPositioning,
       animationID: node.animationID,
       animationSpecID: node.animationSpecID,
       animationSpec: node.animationSpec,
-      spacing: resolvedFloat(node.spacingWord, values: values),
+      spacing: Self.resolvedFloat(node.spacingWord, values: values),
       stateIndex: node.stateIndexID.flatMap { indexID in
         // Clamped against the *branches*, not the wrapper: the normal shape wraps every
         // alternative in one content node, and clamping against that would always report 0.
@@ -1316,7 +1316,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
       flowMaximumLines: node.flowMaximumLines,
       isCollapsible: node.isCollapsible,
       collapsiblePriority: node.collapsiblePriorityWord.map {
-        resolvedFloat($0, values: values)
+        Self.resolvedFloat($0, values: values)
       },
       collapsiblePriorityOrientation: node.collapsiblePriorityOrientation,
       scrollDirection: node.scrollDirection,
@@ -1334,10 +1334,10 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
       marquee: node.marqueeVelocityWord.map {
         NativeSwiftMarqueeSnapshot(
           iterations: node.marqueeIterations, animationMode: node.marqueeAnimationMode,
-          repeatDelayMillis: resolvedFloat(node.marqueeRepeatDelayWord, values: values),
-          initialDelayMillis: resolvedFloat(node.marqueeInitialDelayWord, values: values),
-          spacing: resolvedFloat(node.marqueeSpacingWord, values: values),
-          velocity: resolvedFloat($0, values: values))
+          repeatDelayMillis: Self.resolvedFloat(node.marqueeRepeatDelayWord, values: values),
+          initialDelayMillis: Self.resolvedFloat(node.marqueeInitialDelayWord, values: values),
+          spacing: Self.resolvedFloat(node.marqueeSpacingWord, values: values),
+          velocity: Self.resolvedFloat($0, values: values))
       },
       text: text,
       custom: custom,
@@ -1427,7 +1427,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
       if value.isNaN { return (NativeSwiftDimensionType.wrap, 0) }
       if value == .infinity { return (NativeSwiftDimensionType.fill, 1) }
     }
-    return (type, resolvedFloat(word, values: values))
+    return (type, Self.resolvedFloat(word, values: values))
   }
 
   private func stateLayoutDimension(_ node: ParsedNode, isWidth: Bool) -> Int {
@@ -1493,19 +1493,6 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     return settings
   }
 
-  /// A layout or text field's float: NaN reads 0 and an infinity saturates, as Java's `Math.round`
-  /// and `(int)` read it.
-  private func resolvedFloat(_ word: UInt32, values: [Int: Float]) -> Float {
-    nativeSwiftSaturated(NativeSwiftFloatExpression.resolve(word, values: values))
-  }
-
-  /// A `widthIn` / `heightIn` maximum: NaN is no bound (`noMaximum`), as the Kotlin player's
-  /// `applyWidthRange` passes `Dp.Unspecified`; any other value saturates.
-  private func resolvedMaximum(_ word: UInt32, values: [Int: Float]) -> Float {
-    let value = NativeSwiftFloatExpression.resolve(word, values: values)
-    return value.isNaN ? NativeSwiftNodeSnapshot.noMaximum : nativeSwiftSaturated(value)
-  }
-
   /// A float write: the float view, and the integer view under the same id, truncated toward zero
   /// and clamped to 32 bits — `RcPlayerState.storeFloat`, as AndroidX
   /// `RemoteComposeState.updateFloat` / `overrideFloat` publish both. Integer expressions, a state
@@ -1520,35 +1507,18 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     integers[id] = nativeSwiftIntegerView(value)
   }
 
-  /// A host's float write, AndroidX's `RemoteComposeState.overrideFloat` (java:318-324): nothing
-  /// for the value a computed id (`computedFloatIDs`, or one no document float seeds, as a clock)
-  /// holds now, so it stays computed; otherwise `storeFloat`. An equal write to a document's plain
+  /// A host's float write, AndroidX's `RemoteComposeState.overrideFloat`
+  /// (RemoteComposeState.java:318-324): nothing for the value a computed id (`computedFloatIDs`, or
+  /// one no document float seeds, as a clock) holds now, so it stays computed; otherwise
+  /// `storeFloat`. An equal write to a document's plain
   /// float is still stored, which only records it for a reopened session (`writtenNamedValues`).
   /// NaN is never equal to itself and is always written.
   private func overrideFloat(_ id: Int, _ value: Float) {
     let isComputed =
       floatOverrides[id] == nil && (computedFloatIDs.contains(id) || floats[id] == nil)
-    guard !(isComputed && value == heldFloats[id]) else { return }
-    storeFloat(id, value)
+    let leavesComputedValue = isComputed && value == heldFloats[id]
+    if !leavesComputedValue { storeFloat(id, value) }
   }
-
-  /// The ids `computedFloatIDs` holds. O(the document's operations), once per open.
-  private static func computedFloatIDs(of document: ParsedDocument) -> Set<Int> {
-    var ids = Set(document.expressions.map(\.id))
-    ids.formUnion(document.textLengths.map(\.outputID))
-    ids.formUnion(document.timeAttributes.map(\.outputID))
-    ids.formUnion(document.colorAttributes.map(\.outputID))
-    ids.formUnion(document.componentValues.map(\.valueID))
-    ids.formUnion(document.idLookups.map(\.outputID))
-    ids.formUnion(document.dataMapLookups.map(\.outputID))
-    ids.formUnion(document.integerExpressionOrder)
-    for operation in document.matrixVectorMath { ids.formUnion(operation.outputIDs) }
-    return ids
-  }
-
-  /// The longest text a `TextMerge` may produce, in UTF-16 units (`MAX_TEXT_LENGTH`,
-  /// TextMerge.java:41); Kotlin's `RcTextMerge.MAX_LENGTH`.
-  static let maximumTextMergeLength = 16 * 1024
 
   /// An integer write — `RcPlayerState.setInteger`, as AndroidX `RemoteComposeState.updateInteger`:
   /// nothing for the integer the id already holds, else both views, the float being the integer.

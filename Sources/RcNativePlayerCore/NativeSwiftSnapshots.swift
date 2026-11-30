@@ -104,7 +104,7 @@ public enum NativeSwiftTextFormatter {
     var value = input
     let negative = value < 0
     if negative { value = -value }
-    let integer = pad(String(javaInt(value)), to: before, with: pre)
+    let integer = pad(String(nativeSwiftIntegerView(value)), to: before, with: pre)
     if after == 0 { return (negative ? "-" : "") + integer }
     var text = fractionDigits(value, digits: after, keep: after)
     while text.last == "0" { text.removeLast() }
@@ -150,7 +150,7 @@ public enum NativeSwiftTextFormatter {
   private static func fractionDigits(_ value: Float, digits: Int, keep: Int) -> String {
     var fraction = value.truncatingRemainder(dividingBy: 1)
     for _ in 0..<max(digits, 0) { fraction *= 10 }
-    fraction = Float(nativeSwiftJavaRound(fraction))
+    fraction = Float(nativeSwiftRoundHalfUp(fraction))
     for _ in 0..<max(digits, 0) { fraction *= 0.1 }
     let text = Array(javaFloatString(fraction))
     let end = min(text.count, keep + 2)
@@ -219,9 +219,6 @@ public enum NativeSwiftTextFormatter {
     return integerText + "." + String(digits)
   }
 
-  /// Java's float-to-int conversion: truncating, saturating to `Int32` (`Float(Int32.max)` is
-  /// 2^31, one past it), NaN to 0.
-  private static func javaInt(_ value: Float) -> Int { nativeSwiftIntegerView(value) }
 
   private static func javaLong(_ value: Float) -> Int64 {
     guard !value.isNaN else { return 0 }
@@ -252,8 +249,8 @@ public enum NativeSwiftTextFormatter {
       decimalExponent -= 1
     }
     while digits.count > 1, digits.last == "0" { digits.removeLast() }
-    // Java's `Float.toString` prints at least two significant digits ("1.4E-45" for `MIN_VALUE`,
-    // not "1e-45"); only a subnormal's two-digit decimal can differ from `d.0`.
+    // AndroidX's `Float.toString` prints at least two significant digits ("1.4E-45" for
+    // `MIN_VALUE`, not "1e-45"); only a subnormal's two-digit decimal can differ from `d.0`.
     if digits.count == 1, value.isSubnormal {
       let twoDigits = String(format: "%.1e", Double(value.magnitude))
       if Float(twoDigits) == value.magnitude, let marker = twoDigits.firstIndex(of: "e"),
@@ -1063,6 +1060,8 @@ public struct NativeSwiftTextSnapshot: Sendable {
   public static let paintDefaultSize: Float = 16
   /// The weight a NaN weight, or a weight variable with no value yet, takes: `FontWeight.Normal`.
   static let normalWeight: Float = 400
+  /// The weights Compose's `FontWeight` accepts, which the Kotlin player's `rcFontWeight` holds to.
+  static let weightRange: ClosedRange<Float> = 1...1_000
   public let style: Int
   /// The font weight, 1...1000; NaN is the normal 400.
   public let weight: Float
@@ -1093,7 +1092,10 @@ public struct NativeSwiftTextSnapshot: Sendable {
     self.size = Self.androidSize(size, unset: Self.androidDefaultSize)
     self.sizeIsDensityTyped = takesSize && sizeIsDensityTyped
     self.style = style
-    self.weight = weight.isNaN ? Self.normalWeight : min(max(weight, 1), 1_000)
+    self.weight =
+      weight.isNaN
+      ? Self.normalWeight
+      : min(max(weight, Self.weightRange.lowerBound), Self.weightRange.upperBound)
     self.familyID = familyID
     self.familyName = familyName
     self.alignment = alignment
