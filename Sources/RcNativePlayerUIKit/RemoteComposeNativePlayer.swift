@@ -825,6 +825,10 @@
     /// session took.
     var onInputApplied: ((NativePlayerEngine.Input) -> Void)?
 
+    /// The resolves and session copies the open session's frames cost, nil with no open session.
+    /// A test hook: it counts what a scroll layout costs.
+    var sessionWorkCount: NativeSessionWorkCount? { openPresentation?.engine.workCount }
+
     /// The open session that accepts input, whether or not an error is showing.
     private var openPresentation: NativePlayerPresentation? {
       switch state {

@@ -32,6 +32,8 @@
     let measuresScrolls: Bool
     /// Set only when `boundComponents` is not empty. See `refined(measuredComponents:)`.
     private(set) var refiner: NativeSwiftDocumentSession?
+    /// Where a refinement's resolve is counted.
+    private var workCount = NativeSessionWorkCount()
     /// The frame time this document was resolved at.
     ///
     /// A refinement re-resolves the session against real geometry, and it must do so at the same
@@ -53,6 +55,7 @@
         swiftSnapshot: frame.snapshot, timeSeconds: timeSeconds, wallClock: frame.wallClock,
         limits: limits, androidCompatibility: androidCompatibility)
       refiner = frame.refiner
+      workCount = frame.workCount
     }
 
     /// This document re-resolved against what the host actually laid its components out at.
@@ -62,6 +65,7 @@
     /// document that already rendered.
     func refined(measuredComponents: [Int: NativeSwiftMeasuredSize]) -> NativeDocument? {
       guard let refiner, !measuredComponents.isEmpty else { return nil }
+      workCount.recordResolve()
       guard
         let snapshot = try? refiner.snapshot(
           timeSeconds: timeSeconds, wallClock: wallClock, measuredComponents: measuredComponents),
@@ -70,6 +74,7 @@
           androidCompatibility: androidCompatibility)
       else { return nil }
       document.refiner = refiner
+      document.workCount = workCount
       return document
     }
 

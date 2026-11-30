@@ -77,15 +77,23 @@
       /// component geometry and reads no scroll extent, which is almost all of them, so the copy is
       /// not paid for unnecessarily.
       let refiner: NativeSwiftDocumentSession?
+      /// Where the resolves and copies of this frame's session are counted.
+      let workCount: NativeSessionWorkCount
 
       init(
         session: NativeSwiftDocumentSession, snapshot: NativeSwiftDocumentSnapshot,
-        wallClock: NativeSwiftWallClock?
+        wallClock: NativeSwiftWallClock?, workCount: NativeSessionWorkCount = NativeSessionWorkCount()
       ) {
         self.snapshot = snapshot
         effects = session.takeFrameEffects().map(remoteComposeNativeEvent)
         self.wallClock = wallClock
-        refiner = snapshot.boundComponents.isEmpty ? nil : session.detachedCopy()
+        self.workCount = workCount
+        if snapshot.boundComponents.isEmpty {
+          refiner = nil
+        } else {
+          refiner = session.detachedCopy()
+          workCount.recordCopy()
+        }
       }
     }
 
@@ -98,6 +106,9 @@
     }
 
     private let session: NativeSwiftDocumentSession
+    /// The whole-document resolves and session copies this engine's frames cost, its own and its
+    /// frames' refinements. Internal: tests and measurements read it.
+    nonisolated let workCount: NativeSessionWorkCount
     /// The host's wall clock, as of the last frame. Input updates re-resolve the document, and a
     /// geometry that reads a calendar field has to resolve against the same instant a frame did.
     private var wallClock: NativeSwiftWallClock?
@@ -105,9 +116,13 @@
     /// input produces continues the one on screen rather than one the host resolved but dropped.
     private(set) var frameTime: TimeInterval = 0
 
-    private init(session: NativeSwiftDocumentSession, wallClock: NativeSwiftWallClock?) {
+    private init(
+      session: NativeSwiftDocumentSession, wallClock: NativeSwiftWallClock?,
+      workCount: NativeSessionWorkCount
+    ) {
       self.session = session
       self.wallClock = wallClock
+      self.workCount = workCount
     }
 
     /// Decodes `data` once, for one or more sessions to open over it. Asynchronous so the decode,
@@ -167,12 +182,14 @@
         session.setHostDensity(hostDensity, fontScale: hostFontScale)
         session.setVisibilityAnimationsEnabled(visibilityAnimations)
         for (name, value) in namedValues { session.restoreNamedValue(value, forDeclaredName: name) }
+        let workCount = NativeSessionWorkCount()
+        let snapshot = try session.snapshot(wallClock: wallClock)
+        workCount.recordResolve()
         let frame = Frame(
-          session: session,
-          snapshot: try session.snapshot(wallClock: wallClock), wallClock: wallClock)
+          session: session, snapshot: snapshot, wallClock: wallClock, workCount: workCount)
         try Task.checkCancellation()
         return (
-          NativePlayerEngine(session: session, wallClock: wallClock), frame
+          NativePlayerEngine(session: session, wallClock: wallClock, workCount: workCount), frame
         )
       } catch is CancellationError {
         throw CancellationError()
@@ -208,10 +225,7 @@
       do {
         self.wallClock = wallClock
         session.setVisibilityAnimationsEnabled(visibilityAnimations)
-        return Frame(
-          session: session,
-          snapshot: try session.snapshot(timeSeconds: timeSeconds, wallClock: wallClock),
-          wallClock: wallClock)
+        return try resolvedFrame(at: timeSeconds)
       } catch {
         throw RemoteComposeNativePlayerError.decode(error.localizedDescription)
       }
@@ -285,10 +299,7 @@
       _ nativeEvents: [NativeSwiftEvent], timeSeconds: TimeInterval
     ) throws -> Update {
       let events = nativeEvents.map(remoteComposeNativeEvent)
-      let frame = Frame(
-        session: session,
-        snapshot: try session.snapshot(timeSeconds: timeSeconds, wallClock: wallClock),
-        wallClock: wallClock)
+      let frame = try resolvedFrame(at: timeSeconds)
       return Update(
         accepted: true,
         frame: frame,
@@ -337,11 +348,15 @@
       try update(accepted: false, timeSeconds: timeSeconds)
     }
 
+    /// The live session resolved at `timeSeconds`, as a frame.
+    private func resolvedFrame(at timeSeconds: TimeInterval) throws -> Frame {
+      let snapshot = try session.snapshot(timeSeconds: timeSeconds, wallClock: wallClock)
+      workCount.recordResolve()
+      return Frame(session: session, snapshot: snapshot, wallClock: wallClock, workCount: workCount)
+    }
+
     private func update(accepted: Bool, timeSeconds: TimeInterval) throws -> Update {
-      let frame = Frame(
-        session: session,
-        snapshot: try session.snapshot(timeSeconds: timeSeconds, wallClock: wallClock),
-        wallClock: wallClock)
+      let frame = try resolvedFrame(at: timeSeconds)
       return Update(
         accepted: accepted,
         frame: frame,
@@ -368,6 +383,30 @@
       return .actionWithMetadata(id: id, metadata: metadata)
     case .haptic(let type): return .haptic(type: type)
     case .playSound(let id, let data): return .playSound(id: id, data: data)
+    }
+  }
+
+  /// How many whole-document resolves and session copies a document's frames cost.
+  ///
+  /// Counted from the engine's actor and from the main actor's refinements, so it is locked; with
+  /// an iOS 13 floor that is an `NSLock`, as in `RemoteComposeNativeInputAvailability`.
+  final class NativeSessionWorkCount: @unchecked Sendable {
+    private let lock = NSLock()
+    private var resolveTotal = 0
+    private var copyTotal = 0
+
+    /// Snapshots taken: the engine's of its live session, and refinements of a frame's copy.
+    var resolves: Int { locked { resolveTotal } }
+    /// Detached copies of the live session made for refinements.
+    var copies: Int { locked { copyTotal } }
+
+    func recordResolve() { locked { resolveTotal += 1 } }
+    func recordCopy() { locked { copyTotal += 1 } }
+
+    private func locked<Result>(_ body: () -> Result) -> Result {
+      lock.lock()
+      defer { lock.unlock() }
+      return body()
     }
   }
 
