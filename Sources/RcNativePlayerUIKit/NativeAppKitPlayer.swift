@@ -2013,7 +2013,8 @@ private final class NativeMacDocumentView: NSView {
   }
 
   /// Re-resolves bindings that reference a component's measured size, and loads measured scroll
-  /// extents, after AppKit has assigned real frames. This mirrors the UIKit host's two-pass layout without retaining a second session.
+  /// extents, after AppKit has assigned real frames: the UIKit host's two-pass layout, without a
+  /// second session.
   private func refineBoundGeometry() {
     guard !isRefiningBoundGeometry, !snapshot.boundComponents.isEmpty else { return }
     var measured: [Int: NativeSwiftMeasuredSize] = [:]

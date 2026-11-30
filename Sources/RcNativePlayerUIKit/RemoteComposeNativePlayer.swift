@@ -380,9 +380,10 @@
       takenHostWrites = startedFrom.takenHostWrites
     }
 
-    /// Whether input that changes the document's state is queued or applying. A scroll layout is
-    /// left out: the document view offers it again after a reopen, so it never forces one.
-    var hasOutstandingInput: Bool {
+    var hasOutstandingInput: Bool { activity == .input || !inputs.isEmpty }
+    /// Whether a move to the background must reopen the bytes: input other than a scroll layout is
+    /// queued or applying. The document view offers a dropped scroll layout again on activation.
+    var needsReopenAfterBackground: Bool {
       (activity == .input && !isApplyingScrollLayout)
         || inputs.contains { !$0.input.isScrollLayout }
     }
@@ -797,8 +798,8 @@
     /// tests use it to move the scene to the background while an input is in flight.
     var isApplyingInput: Bool { openPresentation?.activity == .input }
 
-    /// Whether the open session has input in flight or queued — what makes a move to the background
-    /// reopen the bytes on activation. A test hook, like ``isApplyingInput``.
+    /// Whether the open session has input in flight or queued. A test hook, like
+    /// ``isApplyingInput``.
     var hasOutstandingInput: Bool { openPresentation?.hasOutstandingInput ?? false }
 
     /// The named values the open session holds from a write (see `writtenNamedValues` on the
@@ -2001,8 +2002,8 @@
       let reopen: Bool
       switch state {
       case .loading, .awaitingForeground: reopen = true
-      case .presenting(let presentation): reopen = presentation.hasOutstandingInput
-      case .failed(let presentation): reopen = presentation?.hasOutstandingInput ?? false
+      case .presenting(let presentation): reopen = presentation.needsReopenAfterBackground
+      case .failed(let presentation): reopen = presentation?.needsReopenAfterBackground ?? false
       case .idle: reopen = false
       }
       animationTimeline.pause(at: clock.now())

@@ -39,9 +39,14 @@
     /// narrower viewport scrolls no further than the last page's start.
     @Test func aNarrowerScrollStopsWhereTheLastPageStarts() throws {
       let atRest = try ScrollMetricsDocument.paged.kotlinReadout
-      let narrower = try AppKitScrollProbe.readout(of: .paged, relaidOutWiderBy: -80)
+      let narrowing: CGFloat = 80
+      let lastPageStart =
+        Float(ScrollMetricsDocument.pageCount - 1) * ScrollMetricsDocument.pageWidth
+
+      let narrower = try AppKitScrollProbe.readout(of: .paged, relaidOutWiderBy: -narrowing)
+
       #expect(narrower.contentLength == atRest.contentLength)
-      #expect(narrower.maximumOffset == atRest.maximumOffset)
+      #expect(narrower.maximumOffset == lastPageStart)
     }
   }
 #endif

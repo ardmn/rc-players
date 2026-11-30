@@ -39,11 +39,12 @@ import Testing
     let pager = try #require(firstScroll(in: opened.snapshot.root))
     #expect(pager.scrollMaximum == 0)
     // Four pages in a viewport one page wide travel three pages; the last page starts there too.
-    let pageWidth: Float = 480
-    let threePages = 3 * pageWidth
+    let pageWidth = ScrollMetricsDocument.pageWidth * ScrollMetricsDocument.pixelsPerPoint
+    let threePages = Float(ScrollMetricsDocument.pageCount - 1) * pageWidth
     let layout = [
       pager.componentID: NativeSwiftScrollMeasurement(
-        viewport: pageWidth, content: 4 * pageWidth, travelLimit: threePages)
+        viewport: pageWidth, content: Float(ScrollMetricsDocument.pageCount) * pageWidth,
+        travelLimit: threePages)
     ]
     let update = try await engine.apply(.scrollLayout(layout))
     #expect(update.accepted)

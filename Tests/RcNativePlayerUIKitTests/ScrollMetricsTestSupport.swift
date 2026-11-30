@@ -26,6 +26,10 @@ enum ScrollMetricsDocument: String, CaseIterable {
   /// Twelve rows in a vertical list below its readouts.
   case list = "scroll-metrics-list"
 
+  /// The paged fixture's pages: each as wide as its viewport.
+  static let pageCount = 4
+  static let pageWidth: Float = 240
+
   /// The fixtures are written at `displayScale: 2`, so a variable holds two pixels per point.
   static let pixelsPerPoint: Float = 2
   /// One MiB: a size limit far above every fixture's, for opening one directly in an engine.
@@ -141,6 +145,8 @@ func firstScroll(in node: NativeSwiftNodeSnapshot) -> NativeSwiftNodeSnapshot? {
 #if canImport(UIKit)
   /// A UIKit player view of a document that records every scroll layout it hands its live session.
   @MainActor final class UIKitScrollLayoutRecorder {
+    /// How long a step may take: a cold simulator can take this long to open a document.
+    private static let patience: TimeInterval = 60
     private(set) var handedLayouts: [[Int: NativeSwiftScrollMeasurement]] = []
     private var errors: [RemoteComposeNativePlayerError] = []
     private let view: RemoteComposeNativePlayerView
@@ -160,13 +166,22 @@ func firstScroll(in node: NativeSwiftNodeSnapshot) -> NativeSwiftNodeSnapshot? {
     /// Whether the player is reopening the document from its bytes.
     var isReopening: Bool { view.isOpeningDocument }
 
-    /// Opens the document at its declared size and lays it out once, which queues its scroll
-    /// layout without giving the player a turn to apply it.
+    /// Opens the document at its declared size and lays it out until its scroll layout is queued,
+    /// without giving the player a turn to apply it: a first pass refines the estimate, and the
+    /// settled second pass hands the layout over.
     func openAndQueueTheScrollLayout() async throws {
       view.frame = CGRect(origin: .zero, size: document.size)
-      try await waitUntil("the document opens", within: 60) { !view.isOpeningDocument }
+      try await waitUntil("the document opens", within: Self.patience) { !view.isOpeningDocument }
       view.layoutIfNeeded()
-      try #require(view.hasOutstandingInput || !handedLayouts.isEmpty)
+      layOutTheDocumentAgain()
+      try #require(view.hasOutstandingInput && handedLayouts.isEmpty)
+    }
+
+    /// SwiftPM runs without a window, so nothing services a pending layout: this lays the document
+    /// view out again directly.
+    private func layOutTheDocumentAgain() {
+      for subview in view.subviews { subview.setNeedsLayout() }
+      view.layoutIfNeeded()
     }
 
     /// SwiftPM runs without a window scene, so the scene notifications are delivered directly.
@@ -175,16 +190,19 @@ func firstScroll(in node: NativeSwiftNodeSnapshot) -> NativeSwiftNodeSnapshot? {
       view.perform(NSSelectorFromString("sceneDidActivate"))
     }
 
-    /// Waits until the player has handed the scroll layout to its session.
+    /// Lays the document out until the player has handed the scroll layout to its session.
     func waitForTheScrollLayout() async throws {
-      try await waitUntil("the layout reaches the session", within: 60) { !handedLayouts.isEmpty }
+      try await waitUntil("the layout reaches the session", within: Self.patience) {
+        view.layoutIfNeeded()
+        return !handedLayouts.isEmpty
+      }
     }
 
     /// Opens the document at its declared size, lays it out until its scroll layout reaches the
     /// session and the player settles, then lays out the resulting frame once more.
     func layOutTwice() async throws {
       view.frame = CGRect(origin: .zero, size: document.size)
-      try await waitUntil("the document opens", within: 60) { !view.isOpeningDocument }
+      try await waitUntil("the document opens", within: Self.patience) { !view.isOpeningDocument }
       try await layOutUntilSettled()
     }
 
@@ -193,7 +211,7 @@ func firstScroll(in node: NativeSwiftNodeSnapshot) -> NativeSwiftNodeSnapshot? {
     func layOutWrappingContent() async throws {
       view.contentSizing = .wrapContent
       view.frame = CGRect(origin: .zero, size: document.size)
-      try await waitUntil("the document opens", within: 60) { !view.isOpeningDocument }
+      try await waitUntil("the document opens", within: Self.patience) { !view.isOpeningDocument }
       let unboundedHeight = CGSize(width: document.size.width, height: .greatestFiniteMagnitude)
       view.frame = CGRect(origin: .zero, size: view.sizeThatFits(unboundedHeight))
       try await layOutUntilSettled()
@@ -201,10 +219,12 @@ func firstScroll(in node: NativeSwiftNodeSnapshot) -> NativeSwiftNodeSnapshot? {
 
     private func layOutUntilSettled() async throws {
       view.layoutIfNeeded()
-      try await waitUntil("the layout reaches the session", within: 60) { !handedLayouts.isEmpty }
-      try await waitUntil("the player settles", within: 60) { !view.isBusy }
+      try await waitUntil("the layout reaches the session", within: Self.patience) {
+        !handedLayouts.isEmpty
+      }
+      try await waitUntil("the player settles", within: Self.patience) { !view.isBusy }
       view.layoutIfNeeded()
-      try await waitUntil("the player settles again", within: 60) { !view.isBusy }
+      try await waitUntil("the player settles again", within: Self.patience) { !view.isBusy }
       try #require(errors.isEmpty, "\(errors)")
     }
   }
