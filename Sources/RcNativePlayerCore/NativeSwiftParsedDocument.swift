@@ -595,8 +595,12 @@ extension ParsedNode {
   /// calendar field once and then idles shows a frozen clock. This is the scan that decides it, and
   /// it covers every word a node can carry — geometry, padding, spacing, corner radii, text, and
   /// each draw command's own words, path, gradient and image fields. Without
-  /// `countingScrollExtents` it skips a scroll's maximum and content length, which layout writes.
-  func references(anyOf variableIDs: Set<Int>, countingScrollExtents: Bool = true) -> Bool {
+  /// `countingScrollExtents` it skips a scroll's maximum and content length, which layout writes;
+  /// `includingReadsWhenRun` adds what the node's actions read when a tap runs them.
+  func references(
+    anyOf variableIDs: Set<Int>, includingReadsWhenRun: Bool = false,
+    countingScrollExtents: Bool = true
+  ) -> Bool {
     func matches(_ word: UInt32) -> Bool {
       NativeSwiftFloatExpression.referenceID(word).map(variableIDs.contains) ?? false
     }
@@ -633,7 +637,11 @@ extension ParsedNode {
       return true
     }
     if let marqueeVelocityWord, matches(marqueeVelocityWord) { return true }
-    if actions.values.joined().contains(where: { $0.reads(anyOf: variableIDs) }) { return true }
+    if includingReadsWhenRun,
+      actions.values.joined().contains(where: { $0.reads(anyOf: variableIDs) })
+    {
+      return true
+    }
     if let collapsiblePriorityWord, matches(collapsiblePriorityWord) { return true }
     if let text,
       matches(text.sizeWord) || matches(text.weightWord)
@@ -682,7 +690,9 @@ extension ParsedNode {
       if let alphaWord = command.alphaWord, matches(alphaWord) { return true }
     }
     return children.contains {
-      $0.references(anyOf: variableIDs, countingScrollExtents: countingScrollExtents)
+      $0.references(
+        anyOf: variableIDs, includingReadsWhenRun: includingReadsWhenRun,
+        countingScrollExtents: countingScrollExtents)
     }
   }
 }

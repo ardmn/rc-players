@@ -9,14 +9,25 @@ import Testing
   /// maximum, which reads it only when tapped; the host must still measure that scroll.
   @Test func aScrollWhoseMaximumAnActionReadsIsMeasured() throws {
     let tapReadsMaximum = try NativeSwiftDocumentSession.open(
-      data: Self.scrolledRowDocument(tapCopiesTheMaximum: true)
+      data: Self.scrolledRowDocument(tapCopies: Self.scrollMaximumID)
     ).snapshot()
     let nothingReads = try NativeSwiftDocumentSession.open(
-      data: Self.scrolledRowDocument(tapCopiesTheMaximum: false)
+      data: Self.scrolledRowDocument(tapCopies: nil)
     ).snapshot()
 
     #expect(tapReadsMaximum.boundComponents == [Self.rowComponentID])
     #expect(nothingReads.boundComponents.isEmpty)
+  }
+
+  /// A tap reads the clock only when it runs, so the clock it copies asks for no frames, as before
+  /// taps were scanned for extent reads.
+  @Test func aClockOnlyATapReadsAsksForNoFrames() throws {
+    let tapReadsTheClock = try NativeSwiftDocumentSession.open(
+      data: Self.scrolledRowDocument(tapCopies: NativeSwiftSystemVariables.continuousSeconds)
+    ).snapshot()
+
+    #expect(!tapReadsTheClock.needsContinuousFrames)
+    #expect(tapReadsTheClock.boundComponents.isEmpty)
   }
 
   // Component ids are negative, as AndroidX assigns ones the author did not name; any distinct
@@ -29,19 +40,19 @@ import Testing
   private static let scrollPositionID = 40
   private static let scrollMaximumID = 41
   private static let scrollContentLengthID = 42
-  /// The variable the tap copies the maximum into.
-  private static let maximumCopyID = 60
+  /// The variable the tap copies into.
+  private static let tapCopyID = 60
   /// Any non-empty declared size: nothing here is laid out.
   private static let documentWidth = 200
   private static let documentHeight = 100
 
   /// A root holding one horizontally scrolled row whose scroll keeps its extents in variables,
-  /// and whose tap, when `tapCopiesTheMaximum`, copies the maximum into `maximumCopyID`.
-  private static func scrolledRowDocument(tapCopiesTheMaximum: Bool) -> Data {
+  /// and whose tap, given `tapCopies`, copies that variable into `tapCopyID`.
+  private static func scrolledRowDocument(tapCopies copiedID: Int?) -> Data {
     typealias Op = NativeSwiftWireOpcode
     let output = Writer()
     output.header(width: documentWidth, height: documentHeight)
-    for variableID in [scrollPositionID, scrollMaximumID, scrollContentLengthID, maximumCopyID] {
+    for variableID in [scrollPositionID, scrollMaximumID, scrollContentLengthID, tapCopyID] {
       output.u8(Op.dataFloat).int(variableID).float(0)
     }
     output.u8(Op.layoutRoot).int(rootComponentID)
@@ -51,10 +62,9 @@ import Testing
       .int(Writer.nanReference(scrollPositionID)).int(Writer.nanReference(scrollMaximumID))
       .int(Writer.nanReference(scrollContentLengthID))
     output.u8(Op.containerEnd)
-    if tapCopiesTheMaximum {
+    if let copiedID {
       output.u8(Op.modifierClick)
-      output.u8(Op.valueFloatChangeAction).int(maximumCopyID)
-        .int(Writer.nanReference(scrollMaximumID))
+      output.u8(Op.valueFloatChangeAction).int(tapCopyID).int(Writer.nanReference(copiedID))
       output.u8(Op.containerEnd)
     }
     output.u8(Op.layoutContent).int(contentComponentID)

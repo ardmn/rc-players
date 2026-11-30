@@ -3103,10 +3103,30 @@ enum NativeSwiftDocumentDecoder {
         NativeSwiftFloatExpression.referenceID($0).map(variableIDs.contains) ?? false
       }
     }
-    func references(_ variableIDs: Set<Int>, countingScrollExtents: Bool = true) -> Bool {
-      if root.references(anyOf: variableIDs, countingScrollExtents: countingScrollExtents) {
+    // Actions, handler conditions and functions read when a tap or an event runs them, so they
+    // count for a value read on demand (a scroll's extents), not for a clock that needs frames.
+    func readWhenRun(_ variableIDs: Set<Int>) -> Bool {
+      eventHandlers.contains { handler in
+        references(variableIDs, in: handler.condition ?? [])
+          || handler.actions.contains { $0.reads(anyOf: variableIDs) }
+      }
+        || runActions.contains { $0.actions.contains { $0.reads(anyOf: variableIDs) } }
+        || functions.values.contains { function in
+          function.expressions.contains { references(variableIDs, in: $0.words) }
+            || function.commands.contains { references(variableIDs, in: $0.words) }
+        }
+    }
+    func references(
+      _ variableIDs: Set<Int>, includingReadsWhenRun: Bool = false,
+      countingScrollExtents: Bool = true
+    ) -> Bool {
+      if root.references(
+        anyOf: variableIDs, includingReadsWhenRun: includingReadsWhenRun,
+        countingScrollExtents: countingScrollExtents)
+      {
         return true
       }
+      if includingReadsWhenRun, readWhenRun(variableIDs) { return true }
       if expressions.contains(where: { references(variableIDs, in: $0.words) }) { return true }
       if integerExpressions.values.contains(where: {
         NativeSwiftIntegerExpression.references(
@@ -3152,22 +3172,6 @@ enum NativeSwiftDocumentDecoder {
         return true
       }
       if references(variableIDs, in: wakeWords) { return true }
-      // Actions and handler conditions read when they run, which a tap or an event decides.
-      if eventHandlers.contains(where: { handler in
-        references(variableIDs, in: handler.condition ?? [])
-          || handler.actions.contains { $0.reads(anyOf: variableIDs) }
-      }) {
-        return true
-      }
-      if runActions.contains(where: { $0.actions.contains { $0.reads(anyOf: variableIDs) } }) {
-        return true
-      }
-      if functions.values.contains(where: { function in
-        function.expressions.contains { references(variableIDs, in: $0.words) }
-          || function.commands.contains { references(variableIDs, in: $0.words) }
-      }) {
-        return true
-      }
       return colorExpressions.contains { references(variableIDs, in: $0.floatWords) }
     }
     // A moving clock means the frame has to be re-resolved continuously.
@@ -3225,7 +3229,7 @@ enum NativeSwiftDocumentDecoder {
     }
     let scrolls = NativeSwiftScrollExtents.scrolls(in: root)
     let measuredScrolls = NativeSwiftScrollExtents.measured(scrolls) {
-      references($0, countingScrollExtents: false)
+      references($0, includingReadsWhenRun: true, countingScrollExtents: false)
     }
     return ParsedDocument(
       width: width, height: height, density: density, densityBehavior: densityBehavior,
