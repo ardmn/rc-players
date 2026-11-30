@@ -81,6 +81,34 @@ import RcNativePlayerCore
     return fragments
   }
 
+  /// The pixels TextKit draws of `reference` in `viewport`, at one pixel per point, top down as
+  /// ``pixels(of:in:)`` reads a layer.
+  static func pixels(of reference: NativeWholeTextReference, in viewport: CGRect) -> Data {
+    let bytesPerPixel = 4
+    guard
+      let context = CGContext(
+        data: nil, width: Int(viewport.width), height: Int(viewport.height), bitsPerComponent: 8,
+        bytesPerRow: Int(viewport.width) * bytesPerPixel, space: CGColorSpaceCreateDeviceRGB(),
+        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+    else { return Data() }
+    context.translateBy(x: 0, y: viewport.height)
+    context.scaleBy(x: 1, y: -1)
+    context.translateBy(x: -viewport.minX, y: -viewport.minY)
+    context.clip(to: viewport)
+    #if canImport(UIKit)
+      UIGraphicsPushContext(context)
+      reference.draw()
+      UIGraphicsPopContext()
+    #else
+      NSGraphicsContext.saveGraphicsState()
+      NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: true)
+      reference.draw()
+      NSGraphicsContext.restoreGraphicsState()
+    #endif
+    guard let bitmapBytes = context.data else { return Data() }
+    return Data(bytes: bitmapBytes, count: Int(viewport.height) * context.bytesPerRow)
+  }
+
   /// The pixels a ``NativeTextRunsLayer`` as tall as `textHeight` draws of `runs` in `viewport`,
   /// at one pixel per point, given the context Core Animation gives a tile on this platform.
   static func pixels(
@@ -210,4 +238,37 @@ import RcNativePlayerCore
       label.accessibilityValue()
     }
   #endif
+}
+
+/// All of a text laid out by one TextKit stack at a width, words wrapping as a text whose every
+/// line shows wraps them: the reference for its runs, made without the runs' own code.
+@MainActor struct NativeWholeTextReference {
+  private let manager = NSLayoutManager()
+  private let storage: NSTextStorage
+  private let container: NSTextContainer
+  /// The laid-out text's height, in points.
+  let height: CGFloat
+
+  init(_ text: NSAttributedString, width: CGFloat) {
+    let wrapped = NSMutableAttributedString(attributedString: text)
+    let whole = NSRange(location: 0, length: wrapped.length)
+    wrapped.enumerateAttribute(.paragraphStyle, in: whole) { style, range, _ in
+      let wrapping = NSMutableParagraphStyle()
+      if let style = style as? NSParagraphStyle { wrapping.setParagraphStyle(style) }
+      wrapping.lineBreakMode = .byWordWrapping
+      wrapped.addAttribute(.paragraphStyle, value: wrapping, range: range)
+    }
+    storage = NSTextStorage(attributedString: wrapped)
+    container = NSTextContainer(size: CGSize(width: width, height: .greatestFiniteMagnitude))
+    container.lineFragmentPadding = 0
+    manager.addTextContainer(container)
+    storage.addLayoutManager(manager)
+    manager.ensureLayout(for: container)
+    height = manager.usedRect(for: container).maxY
+  }
+
+  /// Draws every glyph into the current graphics context, the text's top at its origin.
+  func draw() {
+    manager.drawGlyphs(forGlyphRange: manager.glyphRange(for: container), at: .zero)
+  }
 }

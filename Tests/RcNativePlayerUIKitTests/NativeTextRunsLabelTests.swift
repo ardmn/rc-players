@@ -64,7 +64,8 @@ import Testing
     #expect(layout.passes < Self.passCap)
     #expect(layout.settles == rowWidths.count)
     #expect(
-      heights == rowWidths.map { Runs.wholeTextRun(attributed, width: $0).bottom.rounded(.up) })
+      heights
+        == rowWidths.map { NativeWholeTextReference(attributed, width: $0).height.rounded(.up) })
   }
 
   /// A layout that measures the text at more widths than its runs are kept for lays them out
@@ -142,16 +143,34 @@ import Testing
 
     Probe.place(label, snapshot, in: CGRect(origin: .zero, size: measured))
 
-    let whole = Runs.wholeTextRun(Probe.attributedText(of: snapshot), width: measured.width)
+    let whole = NativeWholeTextReference(Probe.attributedText(of: snapshot), width: measured.width)
     #expect(measured.width < rowBox.width)
     #expect(label.runsLayer?.bounds.width == measured.width)
-    for viewport in Runs.scrolledViewports(textHeight: whole.bottom, width: measured.width) {
+    for viewport in Runs.scrolledViewports(textHeight: whole.height, width: measured.width) {
       #expect(
         label.runsLayer.map { Probe.pixels(of: $0, in: viewport) }
-          == Probe.pixels(
-            of: [whole], width: measured.width, textHeight: whole.bottom, in: viewport),
+          == Probe.pixels(of: whole, in: viewport),
         "scrolled to \(viewport.minY)")
     }
+  }
+
+  /// What padding added and taken away again can leave of a height: (8189 + 3.3) - 3.3.
+  static let paddingRoundTripShortfall: CGFloat = 1e-9
+
+  /// A clipped text placed in a box of its measured height, less a rounding error of the layout
+  /// arithmetic, still shows every line in runs rather than laying the whole text out at once.
+  @Test(.timeLimit(.minutes(1)))
+  func aBoxARoundingErrorShortOfTheTextsHeightStillShowsItInRuns() {
+    let snapshot = Corpus.snapshot(Self.longText)
+    let label = Probe.makeLabel(snapshot, longTextLength: Self.productionLongTextLength)
+    let measured = Probe.measuredSize(of: label, snapshot, in: Self.unboundedBox)
+    let shortBox = CGSize(
+      width: measured.width, height: measured.height - Self.paddingRoundTripShortfall)
+
+    Probe.place(label, snapshot, in: CGRect(origin: .zero, size: shortBox))
+
+    #expect(label.runsLayer != nil)
+    #expect(Probe.shownUnits(of: label) == 0)
   }
 
   static func request(isAutosized: Bool = false) -> NativeTextRunsByWidth.Request {

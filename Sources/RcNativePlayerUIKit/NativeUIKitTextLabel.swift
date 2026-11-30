@@ -178,7 +178,11 @@
         layer.addSublayer(runsLayer)
       }
       runsLayer.contentsScale = max(traitCollection.displayScale, 1)
+      // A standalone layer would slide to a settled height over the default implicit animation.
+      CATransaction.begin()
+      CATransaction.setDisableActions(true)
       runsLayer.frame = bounds
+      CATransaction.commit()
       shownRuns = runs
       runsLayer.show(runs.runs, width: runs.width)
     }
@@ -311,8 +315,14 @@
       if changed { invalidateTextLayout() }
     }
 
+    override func didMoveToWindow() {
+      super.didMoveToWindow()
+      runsLayer?.contentsScale = max(traitCollection.displayScale, 1)
+    }
+
     override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
       super.traitCollectionDidChange(previousTraitCollection)
+      runsLayer?.contentsScale = max(traitCollection.displayScale, 1)
       guard
         traitCollection.preferredContentSizeCategory
           != previousTraitCollection?.preferredContentSizeCategory

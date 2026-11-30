@@ -13,6 +13,10 @@ import Foundation
   /// never wrap is drawn at its own width: a layout pass asks for three widths.
   static let widthCapacity = 3
 
+  /// How far a box may fall short of a text's height and still hold it: layout arithmetic
+  /// (padding, scale) may hand back the measured height less a rounding error.
+  static let heightTolerance: CGFloat = 0.5
+
   /// The widths whose exact sizes are kept; past them all are forgotten and learnt again.
   static let exactSizeLimit = 16
 
@@ -54,7 +58,9 @@ import Foundation
       && !request.isAutosized && box.width.isFinite && box.width > 0
     guard mayShowEveryLine else { return nil }
     if request.clipsHeight, box.height.isFinite {
-      guard let height = knownHeight(atWidth: box.width), box.height >= height else { return nil }
+      guard let height = knownHeight(atWidth: box.width),
+        box.height + Self.heightTolerance >= height
+      else { return nil }
     }
     return runs(atWidth: box.width) ?? laidOutRuns(of: text(), width: box.width)
   }
@@ -84,9 +90,11 @@ import Foundation
   /// The height the text takes at `width`, in whole points, if runs at that width are kept, or
   /// runs at another width whose lines all fit in `width` unwrapped and so break the same.
   private func knownHeight(atWidth width: CGFloat) -> CGFloat? {
-    let sameLines = keptRuns.first { $0.width == width } ?? keptRuns.last { runs in
-      !runs.wraps && runs.widestLine.rounded(.up) <= width
-    }
+    let sameLines =
+      keptRuns.first { $0.width == width }
+      ?? keptRuns.last { runs in
+        !runs.wraps && runs.widestLine.rounded(.up) <= width
+      }
     return sameLines.map { size(of: $0).height }
   }
 

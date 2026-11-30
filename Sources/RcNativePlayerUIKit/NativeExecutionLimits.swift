@@ -11,8 +11,8 @@ public struct RemoteComposeNativeExecutionLimits: Equatable, Sendable {
   public var maximumNestingDepth: Int
   public var maximumDrawCommandCount: Int
   public var maximumPathElementCount: Int
-  /// The UTF-8 bytes of text one frame may lay out: a document's string at each place it is shown,
-  /// a host's once and at most `longestDocumentTextBytes`. The default holds four host strings.
+  /// The UTF-8 bytes of text one frame may lay out: a document's string at each text showing it
+  /// and once for a canvas's draws, a host's once and at most `longestDocumentTextBytes`.
   public var maximumTextBytes: Int
   /// The largest view or canvas side. The document's own size over it is refused; the UIKit
   /// player clamps a resolved exact width or height to it instead (`layoutDimension`).
@@ -184,6 +184,8 @@ struct NativeFrameBudget: Equatable, Sendable {
   private var onceChargedStrings: NativeOnceChargedStrings
   /// The `onceChargedStrings` counted in `textBytes` so far.
   private var countedOnceChargedStrings: Set<NativeOnceChargedStrings.Position> = []
+  /// The document strings a canvas has drawn this frame, each charged once.
+  private var drawnDocumentStrings: Set<String> = []
 
   init(hostStrings: [String] = []) {
     onceChargedStrings = NativeOnceChargedStrings(hostStrings)
@@ -238,6 +240,21 @@ struct NativeFrameBudget: Equatable, Sendable {
     }
     try recordStrings(strings, limits: limits)
     try validateWork(limits)
+  }
+
+  /// A canvas text draw: a host's string costs what a text node's does at every draw, a
+  /// document's its bytes once a frame, as AndroidX draws a document's label any number of times.
+  mutating func recordCanvasText(
+    _ text: String?, limits: RemoteComposeNativeExecutionLimits
+  ) throws {
+    guard let text else { return }
+
+    let isHostString =
+      text.utf8.count > RemoteComposeNativeExecutionLimits.longestDocumentTextBytes
+      || onceChargedStrings.position(of: text) != nil
+    if isHostString || drawnDocumentStrings.insert(text).inserted {
+      try recordStrings([text], limits: limits)
+    }
   }
 
   mutating func recordStrings(
