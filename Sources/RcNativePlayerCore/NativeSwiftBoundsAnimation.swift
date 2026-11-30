@@ -68,22 +68,29 @@ public struct NativeSwiftBoundsAnimator: Sendable {
   struct Motion: Equatable, Sendable {
     var origin: NativeSwiftComponentBounds
     var target: NativeSwiftComponentBounds
-    let startSeconds: TimeInterval
+    /// Nil until a frame with a finite time: the motion starts on it (Kotlin `RcTransitionTime`).
+    var startSeconds: TimeInterval?
     let spec: NativeSwiftAnimationSpec
+
+    /// How long the motion has run at `timeSeconds`; 0 before it started.
+    private func elapsedSeconds(at timeSeconds: TimeInterval) -> TimeInterval {
+      startSeconds.map { timeSeconds - $0 } ?? 0
+    }
 
     /// The reference's `isDone` (AnimateMeasure.java:538-545): the eased motion and visibility
     /// progress both reached 1. `paint` then shows `mTarget` exactly.
     func isDone(at timeSeconds: TimeInterval) -> Bool {
       easedProgress(at: timeSeconds) >= 1
         && Self.easedProgress(
-          elapsedSeconds: timeSeconds - startSeconds, durationMillis: spec.visibilityDuration,
+          elapsedSeconds: elapsedSeconds(at: timeSeconds),
+          durationMillis: spec.visibilityDuration,
           easingType: spec.visibilityEasingType) >= 1
     }
 
     /// The eased motion progress at `timeSeconds`.
     private func easedProgress(at timeSeconds: TimeInterval) -> Float {
       Self.easedProgress(
-        elapsedSeconds: timeSeconds - startSeconds, durationMillis: spec.motionDuration,
+        elapsedSeconds: elapsedSeconds(at: timeSeconds), durationMillis: spec.motionDuration,
         easingType: spec.motionEasingType)
     }
 
@@ -110,15 +117,16 @@ public struct NativeSwiftBoundsAnimator: Sendable {
       return shown
     }
 
-    /// This motion moved on to `target` from where it is, on its schedule (`updateTarget`); one done
-    /// by then restarts from its target, as AndroidX re-lays out after `animatingBounds` ends it.
+    /// This motion moved on to `target` from where it is, on its schedule (`updateTarget`); one
+    /// done by then restarts from its target, as AndroidX re-lays out after `animatingBounds` ends
+    /// it. `startSeconds` is the restart's start: nil on a frame with no finite time.
     func retargeted(
       to target: NativeSwiftComponentBounds, at timeSeconds: TimeInterval,
-      spec newSpec: NativeSwiftAnimationSpec?
+      startingAt startSeconds: TimeInterval?, spec newSpec: NativeSwiftAnimationSpec?
     ) -> Motion {
       guard !isDone(at: timeSeconds) else {
         return Motion(
-          origin: self.target, target: target, startSeconds: timeSeconds,
+          origin: self.target, target: target, startSeconds: startSeconds,
           spec: newSpec ?? .default)
       }
 
@@ -163,6 +171,8 @@ public struct NativeSwiftBoundsAnimator: Sendable {
   private var frameNumber: UInt64 = 0
   /// The current frame's document time; the last finite one when a host passed another.
   private var frameTimeSeconds: TimeInterval = 0
+  /// Whether the current frame's time is finite: only then can a motion start on it.
+  private var frameTimeIsFinite = true
   /// Set by `landUntilNextFrame()`: the host changed the layout itself (a resize), so every
   /// component shows its new bounds at once until a frame after a layout pass that did so.
   private var landsAtOnce = false
@@ -195,7 +205,8 @@ public struct NativeSwiftBoundsAnimator: Sendable {
 
   /// Starts the next frame, resolved at document time `timeSeconds`.
   public mutating func beginFrame(at timeSeconds: TimeInterval) {
-    if timeSeconds.isFinite { frameTimeSeconds = timeSeconds }
+    frameTimeIsFinite = timeSeconds.isFinite
+    if frameTimeIsFinite { frameTimeSeconds = timeSeconds }
     guard hasLaidOutCurrentFrame else { return }
 
     hasLaidOutCurrentFrame = false
@@ -260,6 +271,7 @@ public struct NativeSwiftBoundsAnimator: Sendable {
     let landsWithContainer = landsAtOnce || containerShownAtOnce
     let track = Self.nextTrack(
       after: previousTrack, laidOut: component, timeSeconds: frameTimeSeconds,
+      motionStartSeconds: frameTimeIsFinite ? frameTimeSeconds : nil,
       startsMotion: animationsEnabled, landsAtOnce: landsWithContainer)
     if Self.showsAtOnce(after: previousTrack, laidOut: component, landsAtOnce: landsWithContainer) {
       componentsShownAtOnce.insert(componentID)
@@ -287,10 +299,13 @@ public struct NativeSwiftBoundsAnimator: Sendable {
   }
 
   /// One component's track after a frame that laid it out as `component` at `timeSeconds`.
-  /// `startsMotion` false lets a running animation finish but starts and retargets none.
+  /// A motion started or restarted on this frame starts at `motionStartSeconds`, nil when the
+  /// frame has no finite time. `startsMotion` false lets a running animation finish but starts and
+  /// retargets none.
   static func nextTrack(
     after previous: Track?, laidOut component: NativeSwiftLaidOutComponent,
-    timeSeconds: TimeInterval, startsMotion: Bool, landsAtOnce: Bool
+    timeSeconds: TimeInterval, motionStartSeconds: TimeInterval?, startsMotion: Bool,
+    landsAtOnce: Bool
   ) -> Track {
     let laidOut = component.bounds
     guard var track = previous,
@@ -305,11 +320,14 @@ public struct NativeSwiftBoundsAnimator: Sendable {
       startsMotion && component.allowsAnimation
       && component.animationSpecID != NativeSwiftAnimationSpec.disabledID
     var motion = track.motion
+    if motion?.startSeconds == nil { motion?.startSeconds = motionStartSeconds }
     if let running = motion, mayAnimate, target != running.target {
-      motion = running.retargeted(to: target, at: timeSeconds, spec: component.animationSpec)
+      motion = running.retargeted(
+        to: target, at: timeSeconds, startingAt: motionStartSeconds,
+        spec: component.animationSpec)
     } else if motion == nil, mayAnimate, target != track.shownBounds {
       motion = Motion(
-        origin: track.shownBounds, target: target, startSeconds: timeSeconds,
+        origin: track.shownBounds, target: target, startSeconds: motionStartSeconds,
         spec: component.animationSpec ?? .default)
     }
     track.shownBounds = motion?.bounds(at: timeSeconds) ?? target

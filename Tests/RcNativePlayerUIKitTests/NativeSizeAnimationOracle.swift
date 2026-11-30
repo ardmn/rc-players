@@ -123,8 +123,9 @@ struct NativeSizeAnimationHostSteps {
   /// Before this frame, the host resolves and lays out one frame more at the previous frame's
   /// time, with nothing new: an update unrelated to the animation, such as another view's input.
   var unrelatedFrameBefore: Int?
-  /// The host's clock reads not-a-number on every frame.
-  var clockIsNotANumber = false
+  /// The time the host's clock reads on each frame, given the frame (from 1) and the oracle's
+  /// clock; nil reads the oracle's clock, as the Kotlin test's `hostClock`.
+  var hostClock: ((_ frame: Int, _ oracleClockSeconds: TimeInterval) -> TimeInterval)?
 }
 
 /// Plays `oracle` with no window: a session snapshot per frame at the oracle's clock, laid out by
@@ -177,7 +178,7 @@ func playSizeAnimationOracle(
     if let written = oracle.hostValueWrites[frame] {
       #expect(session.setFloat(written, for: sizeAnimationHostValueName))
     }
-    let timeSeconds = hostSteps.clockIsNotANumber ? .nan : clockSeconds
+    let timeSeconds = hostSteps.hostClock?(frame, clockSeconds) ?? clockSeconds
     previousTimeSeconds = timeSeconds
     let laidOut = try layOut(at: timeSeconds)
     return try oracle.expectedBounds[index].keys.reduce(into: [:]) { bounds, componentID in

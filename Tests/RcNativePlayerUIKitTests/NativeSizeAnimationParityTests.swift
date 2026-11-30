@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 
 @testable import RcNativePlayerCore
@@ -52,10 +53,57 @@ import Testing
 
     let laidOut = try playSizeAnimationOracle(
       NativeSizeAnimationOracle.load(sizeAnimationWidthOracle),
-      hostSteps: NativeSizeAnimationHostSteps(clockIsNotANumber: true))
+      hostSteps: NativeSizeAnimationHostSteps(hostClock: { _, _ in .nan }))
 
     #expect(sizeAnimationMismatches(expected: frozen.expectedBounds, actual: laidOut) == [])
   }
+
+  @Test func aHostClockThatIsNotANumberHoldsAChangeUntilItIsOne() throws {
+    let oracle = try NativeSizeAnimationOracle.load("row-shift-step100")
+
+    let laidOut = try playSizeAnimationOracle(
+      oracle,
+      hostSteps: NativeSizeAnimationHostSteps(hostClock: { frame, clockSeconds in
+        frame < Self.numericClockFrame ? .nan : clockSeconds
+      }))
+
+    // The move starts on the first frame with a time, so it runs that many frames late.
+    let framesLate = Self.numericClockFrame - Self.rowShiftMoveStartFrame
+    let late = oracle.expectedBounds.indices.map { oracle.expectedBounds[max($0 - framesLate, 0)] }
+    #expect(sizeAnimationMismatches(expected: late, actual: laidOut) == [])
+  }
+
+  @Test func theLargestHostClockHoldsAChangeAsAnyFrozenClockDoes() throws {
+    let frozenClock = try NativeSizeAnimationOracle.load("width-step0")
+
+    let laidOut = try playSizeAnimationOracle(
+      frozenClock,
+      hostSteps: NativeSizeAnimationHostSteps(hostClock: { _, _ in Self.largestHostClockSeconds }))
+
+    #expect(sizeAnimationMismatches(expected: frozenClock.expectedBounds, actual: laidOut) == [])
+  }
+
+  @Test func theLargestHostClockMidAnimationLandsInOneFrame() throws {
+    let oracle = try NativeSizeAnimationOracle.load("clock-jump-mid-clock")
+
+    let laidOut = try playSizeAnimationOracle(
+      oracle,
+      hostSteps: NativeSizeAnimationHostSteps(hostClock: { frame, clockSeconds in
+        frame < Self.clockJumpFrame ? clockSeconds : Self.largestHostClockSeconds
+      }))
+
+    #expect(sizeAnimationMismatches(expected: oracle.expectedBounds, actual: laidOut) == [])
+  }
+
+  /// The frame `row-shift-step100`'s move starts on: its write's frame plus the one-frame lag.
+  private static let rowShiftMoveStartFrame = 3
+  /// Mid-way through `row-shift-step100`'s move: the first frame the host clock is a number.
+  private static let numericClockFrame = 5
+  /// The frame `clock-jump-mid-clock`'s clock jumps past the end of its move.
+  private static let clockJumpFrame = 5
+  /// The largest time a host clock can read, as the Kotlin test's: `Float.greatestFiniteMagnitude`
+  /// seconds.
+  private static let largestHostClockSeconds = TimeInterval(Float.greatestFiniteMagnitude)
 
   @Test func theClockGoingBackMidAnimationSnapsToTheOriginAndReplays() throws {
     try expectMatchesOracle("clock-back-mid-clock")
