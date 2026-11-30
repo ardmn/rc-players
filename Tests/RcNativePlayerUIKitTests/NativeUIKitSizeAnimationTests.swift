@@ -304,6 +304,21 @@
       #expect(await !requestsNextFrame(player))
     }
 
+    /// The frame a motion lands on asks for no other: the layout pass that ends it drops the
+    /// demand, so the display link resolves no frame after it.
+    @Test func theFrameAMotionLandsOnAsksForNoOther() async throws {
+      let oracle = try NativeSizeAnimationOracle.load(Self.oracleName)
+      let player = try await openedPlayer(oracle.documentData())
+      try await write(Self.firstWrittenWidth(oracle), to: player)
+      await drainMainQueue()
+      let writeFrameRequestsMore = player.frameSchedule.requestsNextFrame
+
+      try await renderFrame(Self.settledFrame, on: player)
+
+      #expect(writeFrameRequestsMore)
+      #expect(!player.frameSchedule.requestsNextFrame)
+    }
+
     /// Leaving the window stops the clock a running animation needs: it lands on the next frame
     /// instead of resuming half-way.
     @Test func leavingTheWindowMidAnimationLandsIt() async throws {

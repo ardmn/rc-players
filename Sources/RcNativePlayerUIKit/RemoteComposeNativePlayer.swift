@@ -1748,9 +1748,14 @@
       layoutAnimations.start(
         at: layoutAnimationSeconds(resolvedAt: model.timeSeconds),
         framesFollow: (window != nil && isSceneActive) || hostRendersFrames
-      ) { [weak self] _ in
-        // After the layout pass that noticed, so the display link is not rebuilt inside it.
-        DispatchQueue.main.async { [weak self] in self?.layoutAnimationDemandChanged() }
+      ) { [weak self] needsFrames in
+        // A rise waits until after the layout pass, so the display link is not built inside it; a
+        // drop is applied in the pass that ends the motion, so no display-link frame follows it.
+        if needsFrames {
+          DispatchQueue.main.async { [weak self] in self?.layoutAnimationDemandChanged() }
+        } else {
+          self?.layoutAnimationDemandChanged()
+        }
       }
       let sessionChanged = openPresentation !== presentation
       // Before the view update, so a callback it raises already finds this session.

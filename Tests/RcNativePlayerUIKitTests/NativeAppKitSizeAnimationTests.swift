@@ -67,16 +67,22 @@
       #expect(try tree.bounds(of: NativeTestDocuments.boxID).width == Self.clickX)
     }
 
-    /// A capture attaches no size animations, so it measures a bound size as it did before them:
-    /// the edge button's label row at the width the capture lane measured at b7227bfe.
-    @Test func aCaptureMeasuresABoundSizeAsBeforeSizeAnimations() throws {
+    /// A capture attaches no size animations, so the edge button's label row is laid out at its
+    /// measured label's width, centred in the button (AndroidX RowLayout wraps its children and
+    /// BoxLayout centres them), not at a size an animation shows.
+    @Test func aCaptureLaysABoundSizeOutAtItsMeasuredWidth() throws {
       let edgeButton = try Data(contentsOf: Self.catalogCorpusDocument(Self.edgeButtonDocumentName))
 
       let frame = try NativeAppKitWindowController.renderFrame(
         data: edgeButton, timeSeconds: 0, hostConditions: Self.activeHost)
 
-      let labelRow = try NativeSizeAnimationTree(frame.tree).bounds(of: Self.edgeButtonLabelRowID)
-      #expect(labelRow.width == Self.edgeButtonLabelRowCapturedWidth)
+      let tree = NativeSizeAnimationTree(frame.tree)
+      let label = try tree.bounds(of: Self.edgeButtonLabelID)
+      let labelRow = try tree.bounds(of: Self.edgeButtonLabelRowID)
+      let button = try tree.bounds(of: Self.edgeButtonID)
+      #expect(label.width > 0, "the label is measured")
+      #expect(labelRow.width == label.width)
+      #expect(labelRow.minX == (button.width - labelRow.width) / 2)
     }
 
     @Test func aWindowResizeLandsAtOnceOnTheAppKitViews() throws {
@@ -235,7 +241,8 @@
       #expect(try boxFrame(in: view).width == CGFloat(Self.writtenWidth))
     }
 
-    /// A write's frame drives the display link until the animation lands, then the driver idles.
+    /// A write's frame drives the display link until the animation lands; the frame it lands on
+    /// idles the driver, so no display-link frame resolves after it.
     @Test func theFrameDriverRunsTheDisplayLinkUntilTheChangeLands() async throws {
       let session = try NativeSwiftDocumentSession.open(
         data: Documents.boxWithAHostWidthAndVisibility())
@@ -248,10 +255,9 @@
       await Self.drainMainQueue()
       let modeWhileAnimating = view.frameDriverMode
       try view.refresh(timeSeconds: Self.frameSeconds(Self.settledFrame), wallClock: .capture)
-      await Self.drainMainQueue()
 
       #expect(modeWhileAnimating == .displayLink)
-      #expect(view.frameDriverMode == .idle)
+      #expect(view.frameDriverMode == .idle, "the frame the change lands on asks for no other")
     }
 
     /// AndroidX reads a measured size from layout's target, not the animated bounds it paints
@@ -398,10 +404,11 @@
 
     /// A catalog-corpus edge button whose label row's width is measured (a bound size).
     private static let edgeButtonDocumentName = "edgebutton__ideal__default__compact.rc"
-    /// The label row the edge button sizes from its measured label, by its generated id.
-    private static let edgeButtonLabelRowID = -9
-    /// The label row's width in that document's capture before size animations (b7227bfe).
-    private static let edgeButtonLabelRowCapturedWidth: CGFloat = 77
+    /// The edge button's ids as that document's generator numbers them: its label text, the row
+    /// wrapping it, and the button box the row is centred in.
+    private static let edgeButtonLabelID = -9
+    private static let edgeButtonLabelRowID = -7
+    private static let edgeButtonID = -5
 
     /// `name` in the repository's catalog corpus (`scripts/rc-catalog-corpus/corpus`).
     private static func catalogCorpusDocument(_ name: String) -> URL {
@@ -417,10 +424,12 @@
     /// machine's state (a test runner is never the active app).
     private static func liveView(
       _ session: NativeSwiftDocumentSession,
-      hostConditions: NativeMacHostConditions = Self.activeAppWithMotion
+      hostConditions: NativeMacHostConditions = Self.activeAppWithMotion,
+      animatesLayout: Bool = true
     ) throws -> any NativeMacDocumentFrames {
       try NativeAppKitWindowController.makeView(
-        session: session, wallClock: .capture, hostConditions: hostConditions)
+        session: session, wallClock: .capture, hostConditions: hostConditions,
+        animatesLayout: animatesLayout)
     }
 
     private static let activeAppWithMotion = NativeMacHostConditions(

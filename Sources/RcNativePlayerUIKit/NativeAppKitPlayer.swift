@@ -493,10 +493,11 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
   }
 
   /// A live document view over `session`, which the caller goes on writing to, reading Reduce
-  /// Motion and whether the app is active through `hostConditions`.
+  /// Motion and whether the app is active through `hostConditions`; unless `animatesLayout`, it
+  /// shows each layout as is, as before size animations.
   static func makeView(
     session: NativeSwiftDocumentSession, wallClock: NativeSwiftWallClock,
-    hostConditions: NativeMacHostConditions = .system
+    hostConditions: NativeMacHostConditions = .system, animatesLayout: Bool = true
   ) throws -> any NativeMacDocumentFrames {
     let snapshot = try session.snapshot(timeSeconds: 0, wallClock: wallClock)
     return try NativeMacDocumentView(
@@ -504,7 +505,7 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
       compatibility: .compatible,
       report: NativeMacPolicy.evaluate(snapshot, compatibility: .compatible),
       fonts: NativeMacFontRegistry.register(snapshot: snapshot, downloadedFonts: [:]),
-      animatesLayout: true, hostConditions: hostConditions, onEvent: { _ in },
+      animatesLayout: animatesLayout, hostConditions: hostConditions, onEvent: { _ in },
       onDiagnostics: { _ in }, onError: { _ in })
   }
 
@@ -1528,9 +1529,8 @@ private final class NativeMacDocumentView: NSView, NativeMacDocumentFrames {
   /// How long the document has been on screen, which a marquee's component reads during layout.
   var marqueeElapsedSeconds: TimeInterval { snapshot.marqueeElapsedSeconds }
 
-  /// A marquee started or stopped overflowing, or the size animations started or stopped needing
-  /// frames. Re-decided after the layout pass that noticed, so the frame driver is not rebuilt
-  /// from inside it.
+  /// A marquee started or stopped overflowing, or the size animations started needing frames.
+  /// Re-decided after the layout pass that noticed, so the frame driver is not rebuilt inside it.
   func frameDemandChanged() {
     DispatchQueue.main.async { [weak self] in self?.updateFrameDriver() }
   }
@@ -1715,8 +1715,10 @@ private final class NativeMacDocumentView: NSView, NativeMacDocumentFrames {
         x: 0, y: 0, width: CGFloat(snapshot.width),
         height: CGFloat(snapshot.height)))
     timeline.resume(at: Self.now)
-    layoutAnimations?.start(at: timeSeconds, framesFollow: framesFollow) { [weak self] _ in
-      self?.frameDemandChanged()
+    layoutAnimations?.start(at: timeSeconds, framesFollow: framesFollow) {
+      [weak self] needsFrames in
+      // A drop is applied in the pass that ends the motion, so no display-link frame follows it.
+      if needsFrames { self?.frameDemandChanged() } else { self?.updateFrameDriver() }
     }
     try install(snapshot, report: report)
     for event in session.takeFrameEffects() { deliver(event) }
