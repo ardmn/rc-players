@@ -151,10 +151,12 @@ class RcNativeSnapshotHostValueTest {
   }
 
   /**
-   * Android lays out no line at a non-finite letter spacing or line height: the text is dropped.
+   * A non-finite letter spacing or line height reads as unset, as the Compose renderer and
+   * AndroidX's embedded player (androidx-main `300a543b2`) draw it.
    */
   @Test
-  fun aNonFiniteHostCoreTextSpacingDropsTheText() {
+  fun aNonFiniteHostCoreTextSpacingReadsAsUnset() {
+    val unsetSpacing = RcNativeTextStyle()
     val spacingProperties =
       listOf(
         RcTextStylePropertyIds.P_LETTER_SPACING,
@@ -166,9 +168,19 @@ class RcNativeSnapshotHostValueTest {
 
       val update = session.setFloat(HOST_NAME, Float.NaN)
 
+      val drawnStyle = update.snapshot.root.allDrawCommands().single { it.text != null }.textStyle
       assertTrue(update.accepted, "property $property")
-      assertTrue(
-        update.snapshot.root.allDrawCommands().none { it.text != null },
+      assertEquals(
+        listOf(
+          unsetSpacing.letterSpacing,
+          unsetSpacing.lineHeightAdd,
+          unsetSpacing.lineHeightMultiplier,
+        ),
+        listOf(
+          drawnStyle?.letterSpacing,
+          drawnStyle?.lineHeightAdd,
+          drawnStyle?.lineHeightMultiplier,
+        ),
         "property $property",
       )
     }

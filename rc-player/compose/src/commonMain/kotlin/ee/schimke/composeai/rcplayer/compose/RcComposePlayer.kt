@@ -5755,7 +5755,8 @@ private fun rcChildWeight(type: Int?, value: RcFloatWord?, state: RcPlayerState)
   return if (weight.isNaN()) null else weight.coerceAtLeast(Float.MIN_VALUE)
 }
 
-private fun Float.finiteOr(default: Float): Float = if (isFinite()) this else default
+/** This float, or [default] where it is NaN or infinite. */
+internal fun Float.finiteOr(default: Float): Float = if (isFinite()) this else default
 
 /** A row child's `alignBy` anchor, as AndroidX's RowLayout resolves it. */
 private sealed interface RcRowAnchor {
