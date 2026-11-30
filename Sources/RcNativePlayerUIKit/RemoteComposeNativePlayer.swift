@@ -1398,13 +1398,25 @@
       }
       guard isSceneActive,
         presentation.inputs.append(
-          NativePendingInput(input: input, reply: reply, hostWrite: hostWrite))
+          NativePendingInput(input: input, reply: reply, hostWrite: hostWrite),
+          mergingWithLast: Self.coalescedScrollLayouts)
       else {
         reply?(.deferred)
         return false
       }
       startPump(for: presentation)
       return true
+    }
+
+    /// `earlier` and `later` as one queued input when both are scroll layouts, which nobody
+    /// awaits: the engine then loads them in order with at most one resolve.
+    private static func coalescedScrollLayouts(
+      _ earlier: NativePendingInput, _ later: NativePendingInput
+    ) -> NativePendingInput? {
+      guard earlier.reply == nil, later.reply == nil,
+        let input = earlier.input.coalescing(later.input)
+      else { return nil }
+      return NativePendingInput(input: input, reply: nil, hostWrite: nil)
     }
 
     private func startPump(for presentation: NativePlayerPresentation) {
@@ -1594,9 +1606,11 @@
       let outcome: NativeInputOutcome = update.accepted ? .accepted : .declined
       do {
         let queued = !presentation.inputs.isEmpty
-        if queued, !Self.isNamedWrite(input) {
-          // A newer input will install its own frame; validate and deliver this input's events in
-          // order without building and discarding an intermediate NativeDocument.
+        guard let frame = update.frame, !queued || Self.isNamedWrite(input) else {
+          // No frame (the screen already shows what the input changed), or a newer input will
+          // install its own: validate and deliver this input's events in order without building
+          // and discarding an intermediate NativeDocument, or copying its session for one.
+          update.frame?.sessionCopy?.waive()
           var budget = NativeFrameBudget()
           try validateEvents(update.events, budget: &budget)
           dispatch(update.events, generation: generation)
@@ -1606,7 +1620,7 @@
         // value breaks a limit is the one refused (and kept out of the next session), not the input
         // after it, whatever happens to be queued.
         let model = try NativeDocument(
-          frame: update.frame, timeSeconds: update.timeSeconds, limits: executionLimits,
+          frame: frame, timeSeconds: update.timeSeconds, limits: executionLimits,
           androidCompatibility: androidCompatibility)
         try validateExecution(model, events: update.events)
         try validate(model)
@@ -1739,8 +1753,8 @@
             self.performCustomReturn(
               componentID: componentID, propertyID: propertyID, value: value)
           },
-          onScrollLayout: { [weak self] measured in
-            self?.enqueue(.scrollLayout(measured), reply: nil) ?? false
+          onScrollLayout: { [weak self] handOff in
+            self?.enqueue(.scrollLayouts([handOff]), reply: nil) ?? false
           })
         replaceDocumentView(with: nextView)
       }

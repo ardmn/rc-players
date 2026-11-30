@@ -162,7 +162,9 @@ func firstScroll(in node: NativeSwiftNodeSnapshot) -> NativeSwiftNodeSnapshot? {
         data: try document.encodedBytes, resourceResolver: nil, onError: { _ in })
       view.onError = { [weak self] in self?.errors.append($0) }
       view.onInputApplied = { [weak self] input in
-        if case .scrollLayout(let measured) = input { self?.handedLayouts.append(measured) }
+        if case .scrollLayouts(let handOffs) = input {
+          self?.handedLayouts += handOffs.map(\.measurements)
+        }
       }
     }
 
@@ -218,6 +220,47 @@ func firstScroll(in node: NativeSwiftNodeSnapshot) -> NativeSwiftNodeSnapshot? {
       let unboundedHeight = CGSize(width: try document.size.width, height: .greatestFiniteMagnitude)
       view.frame = CGRect(origin: .zero, size: view.sizeThatFits(unboundedHeight))
       try await layOutUntilSettled()
+    }
+
+    /// The resolves and session copies the open session has cost so far.
+    var work: (resolves: Int, copies: Int) {
+      get throws {
+        let count = try #require(view.sessionWorkCount)
+        return (count.resolves, count.copies)
+      }
+    }
+
+    /// Resolves and installs one more frame of the open document, and lays it out until settled.
+    func renderAFrame(at timeSeconds: TimeInterval) async throws {
+      view.renderFrame(at: timeSeconds)
+      try await settle()
+    }
+
+    /// Resizes the view to `width`, keeping its height, and lays it out until settled.
+    func resize(toWidth width: CGFloat) async throws {
+      view.frame.size.width = width
+      try await settle()
+    }
+
+    /// Has the document view offer its scroll layout again, as it does after the background, and
+    /// lays it out until the player has applied it and settled.
+    func offerTheScrollLayoutAgain() async throws {
+      let handedBefore = handedLayouts.count
+      moveToBackgroundAndBack()
+      try await waitUntil("the layout reaches the session again", within: Self.patience) {
+        view.layoutIfNeeded()
+        return handedLayouts.count > handedBefore
+      }
+      try await settle()
+    }
+
+    /// Lays the view out until the player has no work left and a further pass queues none.
+    private func settle() async throws {
+      try await waitUntil("the player settles", within: Self.patience) {
+        layOutTheDocumentAgain()
+        return !view.isBusy
+      }
+      try #require(errors.isEmpty, "\(errors)")
     }
 
     private func layOutUntilSettled() async throws {

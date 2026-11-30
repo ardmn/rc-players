@@ -48,7 +48,17 @@
     /// One unit of host input, applied at the engine's presented frame time.
     enum Input: Sendable {
       var isScrollLayout: Bool {
-        if case .scrollLayout = self { true } else { false }
+        if case .scrollLayouts = self { true } else { false }
+      }
+
+      /// This input and `next` as one, when both are scroll layouts: the player queues
+      /// consecutive layouts as one input, which the engine applies in order with at most one
+      /// resolve.
+      func coalescing(_ next: Input) -> Input? {
+        guard case .scrollLayouts(let earlier) = self, case .scrollLayouts(let later) = next else {
+          return nil
+        }
+        return .scrollLayouts(earlier + later)
       }
 
       /// A host's write of a named variable.
@@ -59,8 +69,8 @@
       case clickAreas(x: Float, y: Float)
       case customFloat(Float, componentID: Int, propertyID: Int)
       case customText(String, componentID: Int, propertyID: Int)
-      /// What the host's layout measured of the scrolls whose extents the document reads.
-      case scrollLayout([Int: NativeSwiftScrollMeasurement])
+      /// The settled scroll layouts a document view handed over, in the order it measured them.
+      case scrollLayouts([NativeScrollLayoutHandOff])
     }
 
     struct Frame: Sendable {
@@ -70,42 +80,50 @@
       /// frame resolves its calendar fields against the same instant rather than a later one.
       let wallClock: NativeSwiftWallClock?
 
-      /// A detached session for re-resolving this frame once the host knows its real geometry.
+      /// The session as this frame left it, for re-resolving the frame once the host knows its
+      /// real geometry; copied only when a refinement runs (see `NativeFrameSessionCopy`).
       ///
-      /// Carried per frame rather than held once because its state is frozen when taken, and a
+      /// Carried per frame rather than held once because its state is frozen at the frame, and a
       /// document's state moves — a gesture, a set value, the clock. Nil when the document binds no
-      /// component geometry and reads no scroll extent, which is almost all of them, so the copy is
-      /// not paid for unnecessarily.
-      let refiner: NativeSwiftDocumentSession?
-      /// Where the resolves and copies of this frame's session are counted.
-      let workCount: NativeSessionWorkCount
+      /// component geometry and reads no scroll extent, which is almost all of them.
+      let sessionCopy: NativeFrameSessionCopy?
+      /// The scroll layout the session held when it resolved this frame: a layout that measures
+      /// the same extents changes nothing a refinement would load.
+      let heldScrollLayout: [Int: NativeSwiftScrollMeasurement]
 
       init(
         session: NativeSwiftDocumentSession, snapshot: NativeSwiftDocumentSnapshot,
-        wallClock: NativeSwiftWallClock?, workCount: NativeSessionWorkCount = NativeSessionWorkCount()
+        wallClock: NativeSwiftWallClock?,
+        heldScrollLayout: [Int: NativeSwiftScrollMeasurement] = [:],
+        workCount: NativeSessionWorkCount = NativeSessionWorkCount()
       ) {
         self.snapshot = snapshot
         effects = session.takeFrameEffects().map(remoteComposeNativeEvent)
         self.wallClock = wallClock
-        self.workCount = workCount
-        if snapshot.boundComponents.isEmpty {
-          refiner = nil
-        } else {
-          refiner = session.detachedCopy()
-          workCount.recordCopy()
-        }
+        self.heldScrollLayout = heldScrollLayout
+        sessionCopy =
+          snapshot.boundComponents.isEmpty
+          ? nil : NativeFrameSessionCopy(of: session, workCount: workCount)
       }
     }
 
     struct Update: Sendable {
       let accepted: Bool
-      let frame: Frame
+      /// Nil when the input changed nothing the screen does not already show: a scroll layout the
+      /// view refined its frame from.
+      let frame: Frame?
       let events: [RemoteComposeNativePlayerEvent]
       /// The document time `frame` was resolved at.
       let timeSeconds: TimeInterval
     }
 
-    private let session: NativeSwiftDocumentSession
+    /// The open document's state. Read through `changingSession()` by anything that may change
+    /// it, so the latest frame's copy is taken first when its view may still need it.
+    private let liveSession: NativeSwiftDocumentSession
+    /// The latest frame's copy of the session, until the session next changes.
+    private var latestFrameCopy: NativeFrameSessionCopy?
+    /// The scroll layout the live session last loaded, which its frames carry.
+    private var heldScrollLayout: [Int: NativeSwiftScrollMeasurement] = [:]
     /// The whole-document resolves and session copies this engine's frames cost, its own and its
     /// frames' refinements. Internal: tests and measurements read it.
     nonisolated let workCount: NativeSessionWorkCount
@@ -118,11 +136,12 @@
 
     private init(
       session: NativeSwiftDocumentSession, wallClock: NativeSwiftWallClock?,
-      workCount: NativeSessionWorkCount
+      workCount: NativeSessionWorkCount, firstFrameCopy: NativeFrameSessionCopy?
     ) {
-      self.session = session
+      liveSession = session
       self.wallClock = wallClock
       self.workCount = workCount
+      latestFrameCopy = firstFrameCopy
     }
 
     /// Decodes `data` once, for one or more sessions to open over it. Asynchronous so the decode,
@@ -189,7 +208,10 @@
           session: session, snapshot: snapshot, wallClock: wallClock, workCount: workCount)
         try Task.checkCancellation()
         return (
-          NativePlayerEngine(session: session, wallClock: wallClock, workCount: workCount), frame
+          NativePlayerEngine(
+            session: session, wallClock: wallClock, workCount: workCount,
+            firstFrameCopy: frame.sessionCopy),
+          frame
         )
       } catch is CancellationError {
         throw CancellationError()
@@ -202,18 +224,18 @@
 
     /// What a host may write by name; immutable, so it is read without the actor.
     nonisolated var declarations: NativeSwiftNamedVariableDeclarations {
-      session.namedVariableDeclarations
+      liveSession.namedVariableDeclarations
     }
 
     /// The named values a write set since this session opened — the host's or the document's own
     /// — for the session that replaces it to start from. See `writtenNamedValues` on the core.
     func writtenNamedValues() -> [(name: String, value: NativeSwiftNamedValue)] {
-      session.writtenNamedValues()
+      liveSession.writtenNamedValues()
     }
 
     /// Forwards the host's density to the retained document; see `setHostDensity` on the core.
     func setHostDensity(_ density: Float, fontScale: Float) {
-      session.setHostDensity(density, fontScale: fontScale)
+      changingSession().setHostDensity(density, fontScale: fontScale)
     }
 
     /// - Parameter visibilityAnimations: whether custom visibility animations play from this frame
@@ -224,7 +246,7 @@
     ) async throws -> Frame {
       do {
         self.wallClock = wallClock
-        session.setVisibilityAnimationsEnabled(visibilityAnimations)
+        changingSession().setVisibilityAnimationsEnabled(visibilityAnimations)
         return try resolvedFrame(at: timeSeconds)
       } catch {
         throw RemoteComposeNativePlayerError.decode(error.localizedDescription)
@@ -249,11 +271,13 @@
       case .setNamed(let name, .integer(let value)):
         return try setInteger(value, for: name, at: time)
       case .setNamed(let name, .long(let value)):
-        return try update(accepted: session.setLong(value, for: name), timeSeconds: time)
+        return try update(
+          accepted: changingSession().setLong(value, for: name), timeSeconds: time)
       case .setNamed(let name, .floatArray(let values)):
-        return try update(accepted: session.setFloatArray(values, for: name), timeSeconds: time)
+        return try update(
+          accepted: changingSession().setFloatArray(values, for: name), timeSeconds: time)
       case .clearNamed(let name):
-        return try update(accepted: session.clearNamedValue(name), timeSeconds: time)
+        return try update(accepted: changingSession().clearNamedValue(name), timeSeconds: time)
       case .gesture(let kind, let componentID, let sample):
         return try gesture(kind, componentID: componentID, sample: sample, at: time)
       case .clickAreas(let x, let y):
@@ -264,14 +288,14 @@
       case .customText(let value, let componentID, let propertyID):
         return try returnCustomText(
           value, componentID: componentID, propertyID: propertyID, at: time)
-      case .scrollLayout(let measured):
-        return try update(accepted: session.publishScrollLayout(measured), timeSeconds: time)
+      case .scrollLayouts(let handOffs):
+        return try applyScrollLayouts(handOffs, at: time)
       }
     }
 
     func click(componentID: Int, at timeSeconds: TimeInterval) throws -> Update {
       guard
-        let nativeEvents = try session.click(
+        let nativeEvents = try changingSession().click(
           componentID: componentID, timeSeconds: timeSeconds)
       else { return try unchangedUpdate(timeSeconds: timeSeconds) }
       return try eventUpdate(nativeEvents, timeSeconds: timeSeconds)
@@ -282,14 +306,15 @@
       sample: NativeSwiftPointerSample? = nil, at timeSeconds: TimeInterval
     ) throws -> Update {
       guard
-        let nativeEvents = try session.gesture(
+        let nativeEvents = try changingSession().gesture(
           kind, componentID: componentID, sample: sample, timeSeconds: timeSeconds)
       else { return try unchangedUpdate(timeSeconds: timeSeconds) }
       return try eventUpdate(nativeEvents, timeSeconds: timeSeconds)
     }
 
     func clickAreas(x: Float, y: Float, at timeSeconds: TimeInterval) throws -> Update {
-      guard let events = try session.clickAreas(x: x, y: y, timeSeconds: timeSeconds) else {
+      guard let events = try changingSession().clickAreas(x: x, y: y, timeSeconds: timeSeconds)
+      else {
         return try unchangedUpdate(timeSeconds: timeSeconds)
       }
       return try eventUpdate(events, timeSeconds: timeSeconds)
@@ -309,29 +334,29 @@
 
     func setFloat(_ value: Float, for name: String, at timeSeconds: TimeInterval) throws -> Update {
       return try update(
-        accepted: session.setFloat(value, for: name), timeSeconds: timeSeconds)
+        accepted: changingSession().setFloat(value, for: name), timeSeconds: timeSeconds)
     }
 
     func setString(_ value: String, for name: String, at timeSeconds: TimeInterval) throws -> Update
     {
       return try update(
-        accepted: session.setString(value, for: name), timeSeconds: timeSeconds)
+        accepted: changingSession().setString(value, for: name), timeSeconds: timeSeconds)
     }
 
     func setColor(_ argb: UInt32, for name: String, at timeSeconds: TimeInterval) throws -> Update {
       return try update(
-        accepted: session.setColor(argb, for: name), timeSeconds: timeSeconds)
+        accepted: changingSession().setColor(argb, for: name), timeSeconds: timeSeconds)
     }
 
     func setInteger(_ value: Int, for name: String, at timeSeconds: TimeInterval) throws -> Update {
       return try update(
-        accepted: session.setInteger(value, for: name), timeSeconds: timeSeconds)
+        accepted: changingSession().setInteger(value, for: name), timeSeconds: timeSeconds)
     }
 
     func returnCustomFloat(
       _ value: Float, componentID: Int, propertyID: Int, at timeSeconds: TimeInterval
     ) throws -> Update {
-      let accepted = session.returnCustomFloat(
+      let accepted = changingSession().returnCustomFloat(
         value, componentID: componentID, propertyID: propertyID)
       return try update(accepted: accepted, timeSeconds: timeSeconds)
     }
@@ -339,7 +364,7 @@
     func returnCustomText(
       _ value: String, componentID: Int, propertyID: Int, at timeSeconds: TimeInterval
     ) throws -> Update {
-      let accepted = session.returnCustomText(
+      let accepted = changingSession().returnCustomText(
         value, componentID: componentID, propertyID: propertyID)
       return try update(accepted: accepted, timeSeconds: timeSeconds)
     }
@@ -348,11 +373,43 @@
       try update(accepted: false, timeSeconds: timeSeconds)
     }
 
+    /// Loads the scroll layouts a document view handed over, in order. The view already shows a
+    /// frame resolved from a layout it shows, so loading one costs no resolve; only a changed
+    /// layout the view could not show is resolved into a frame, once for all of them.
+    private func applyScrollLayouts(
+      _ handOffs: [NativeScrollLayoutHandOff], at timeSeconds: TimeInterval
+    ) throws -> Update {
+      var changed = false
+      var changedUnshown = false
+      for handOff in handOffs {
+        let changes = changingSession().publishScrollLayout(handOff.measurements)
+        heldScrollLayout = handOff.measurements
+        changed = changed || changes
+        changedUnshown = changedUnshown || (changes && !handOff.isShown)
+      }
+      guard changedUnshown else {
+        return Update(accepted: changed, frame: nil, events: [], timeSeconds: timeSeconds)
+      }
+      return try update(accepted: changed, timeSeconds: timeSeconds)
+    }
+
+    /// The live session, for a call that may change it. The latest frame's copy is taken first
+    /// unless its view laid the frame out without one, so a refinement still sees that frame.
+    private func changingSession() -> NativeSwiftDocumentSession {
+      latestFrameCopy?.liveSessionWillChange()
+      latestFrameCopy = nil
+      return liveSession
+    }
+
     /// The live session resolved at `timeSeconds`, as a frame.
     private func resolvedFrame(at timeSeconds: TimeInterval) throws -> Frame {
-      let snapshot = try session.snapshot(timeSeconds: timeSeconds, wallClock: wallClock)
+      let snapshot = try changingSession().snapshot(timeSeconds: timeSeconds, wallClock: wallClock)
       workCount.recordResolve()
-      return Frame(session: session, snapshot: snapshot, wallClock: wallClock, workCount: workCount)
+      let frame = Frame(
+        session: liveSession, snapshot: snapshot, wallClock: wallClock,
+        heldScrollLayout: heldScrollLayout, workCount: workCount)
+      latestFrameCopy = frame.sessionCopy
+      return frame
     }
 
     private func update(accepted: Bool, timeSeconds: TimeInterval) throws -> Update {
@@ -383,6 +440,79 @@
       return .actionWithMetadata(id: id, metadata: metadata)
     case .haptic(let type): return .haptic(type: type)
     case .playSound(let id, let data): return .playSound(id: id, data: data)
+    }
+  }
+
+  /// A settled scroll layout a document view hands its live session.
+  struct NativeScrollLayoutHandOff: Equatable, Sendable {
+    /// What the layout measured of each scroll whose extents the document reads.
+    let measurements: [Int: NativeSwiftScrollMeasurement]
+    /// Whether the view shows a frame resolved from these extents. One it shows only has to be
+    /// loaded into the session; one it could not show (its refinement was refused) needs a frame.
+    let isShown: Bool
+  }
+
+  /// The live session as one frame left it, copied only when a refinement of that frame needs it.
+  ///
+  /// A refinement re-resolves a frame synchronously, in the host's layout pass, on a session frozen
+  /// at that frame, since the live one moves on with the next frame or input. Most frames of a
+  /// document that only reads scroll extents lay out to the extents their session already held and
+  /// need no refinement, so the copy is not made with the frame: the view makes it when it first
+  /// refines, or the engine makes it just before it next changes the live session, unless the view
+  /// waived it by then. Either way a refinement runs on the session as the frame left it.
+  final class NativeFrameSessionCopy: @unchecked Sendable {
+    private let lock = NSLock()
+    /// The live session while it still holds this frame's state; nil once the engine changed it.
+    private var unchangedLiveSession: NativeSwiftDocumentSession?
+    /// The copy, once made.
+    private var copy: NativeSwiftDocumentSession?
+    /// Whether the view laid the frame out without refining it, so the engine need not copy it.
+    private var isWaived = false
+    private let workCount: NativeSessionWorkCount
+
+    init(of session: NativeSwiftDocumentSession, workCount: NativeSessionWorkCount) {
+      unchangedLiveSession = session
+      self.workCount = workCount
+    }
+
+    /// The frame re-resolved against `measuredComponents` at its own instant, or nil when the
+    /// session changed before the view asked and after it waived the copy. The view refines on the
+    /// main actor only, so the copy is never resolved concurrently.
+    func refinedSnapshot(
+      timeSeconds: TimeInterval, wallClock: NativeSwiftWallClock?,
+      measuredComponents: [Int: NativeSwiftMeasuredSize]
+    ) throws -> NativeSwiftDocumentSnapshot? {
+      guard let session = locked({ copy ?? makeCopy() }) else { return nil }
+      workCount.recordResolve()
+      return try session.snapshot(
+        timeSeconds: timeSeconds, wallClock: wallClock, measuredComponents: measuredComponents)
+    }
+
+    /// The view laid the frame out without refining it: the engine changes the session without
+    /// copying it first. A later refinement still gets a copy while the session is unchanged.
+    func waive() { locked { isWaived = true } }
+
+    /// The engine is about to change the live session: the copy is made now unless it was waived.
+    func liveSessionWillChange() {
+      locked {
+        if copy == nil, !isWaived { _ = makeCopy() }
+        unchangedLiveSession = nil
+      }
+    }
+
+    /// A copy of the unchanged live session, kept; nil once it changed. Called with the lock held.
+    private func makeCopy() -> NativeSwiftDocumentSession? {
+      guard let unchangedLiveSession else { return nil }
+      let made = unchangedLiveSession.detachedCopy()
+      workCount.recordCopy()
+      copy = made
+      return made
+    }
+
+    private func locked<Result>(_ body: () -> Result) -> Result {
+      lock.lock()
+      defer { lock.unlock() }
+      return body()
     }
   }
 
@@ -426,6 +556,20 @@
 
     var count: Int { storage.count - head }
     var isEmpty: Bool { count == 0 }
+
+    /// Appends `element`, or replaces the last element with `merge`'s combination of the two when
+    /// it gives one, which needs no room. Returns false and leaves the queue unchanged when it is
+    /// full and nothing merged.
+    @discardableResult
+    mutating func append(
+      _ element: Element, mergingWithLast merge: (_ last: Element, _ next: Element) -> Element?
+    ) -> Bool {
+      if count > 0, let merged = merge(storage[storage.count - 1], element) {
+        storage[storage.count - 1] = merged
+        return true
+      }
+      return append(element)
+    }
 
     func contains(where predicate: (Element) -> Bool) -> Bool {
       storage[head...].contains(where: predicate)

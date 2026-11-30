@@ -49,6 +49,48 @@
       #expect(offersPerPass == [1, 1, 0, 0])
     }
 
+    /// A frame of a document that reads a scroll extent, laid out to the extents the session
+    /// already holds, costs its own resolve and nothing else: no refinement, no session copy.
+    @Test func aFrameWithNoExtentChangeCostsOneResolveAndNoCopy() async throws {
+      let player = try UIKitScrollLayoutRecorder(.paged)
+      try await player.layOutTwice()
+      let before = try player.work
+      try await player.renderAFrame(at: 1)
+      let after = try player.work
+      #expect(after.resolves - before.resolves == 1)
+      #expect(after.copies - before.copies == 0)
+    }
+
+    /// A layout that changes the extents costs one resolve, the refinement that shows them, and
+    /// handing them to the live session costs no other. The refinement runs on the copy the shown
+    /// frame's own refinement made, so it costs no copy either.
+    @Test func anExtentChangeCostsOneResolve() async throws {
+      let player = try UIKitScrollLayoutRecorder(.paged)
+      try await player.layOutWrappingContent()
+      let before = try player.work
+      let handedBefore = player.handedLayouts.count
+      let maximumBefore = player.handedLayouts.last?.values.first?.maximumOffset
+      // A pager over twice as wide shows more of its four pages, so it has less far to travel:
+      // its overflow drops below the last page's start, which capped it.
+      try await player.resize(toWidth: try ScrollMetricsDocument.paged.size.width + 300)
+      let after = try player.work
+      #expect(player.handedLayouts.count > handedBefore)
+      #expect(player.handedLayouts.last?.values.first?.maximumOffset != maximumBefore)
+      #expect(after.resolves - before.resolves == 1)
+      #expect(after.copies - before.copies == 0)
+    }
+
+    /// The layout the session already holds, offered again after the background, costs nothing.
+    @Test func anUnchangedScrollLayoutCostsNoResolve() async throws {
+      let player = try UIKitScrollLayoutRecorder(.paged)
+      try await player.layOutTwice()
+      let before = try player.work
+      try await player.offerTheScrollLayoutAgain()
+      let after = try player.work
+      #expect(after.resolves - before.resolves == 0)
+      #expect(after.copies - before.copies == 0)
+    }
+
     /// How many times a document view of `document` offers its scroll layout on each of
     /// `layoutPasses` passes when the player answers the first offers with `playerAnswers` and
     /// accepts the rest.
