@@ -315,5 +315,7 @@ extension CGRect {
     func layoutTree() -> [[String: Any]]
     /// Whether the size and position animations need a later frame.
     var requestsLayoutAnimationFrames: Bool { get }
+    /// How the frame driver drives the next frames.
+    var frameDriverMode: NativeMacFrameDriverMode { get }
   }
 #endif

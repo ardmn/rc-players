@@ -9,7 +9,7 @@
 
   /// The AppKit host animates bounds on its views frame for frame as AndroidX does, asking for frames
   /// until a change lands; a resize and a capture show the layout at once (read via the tree probe).
-  @MainActor @Suite struct NativeAppKitSizeAnimationTests {
+  @MainActor @Suite(.serialized) struct NativeAppKitSizeAnimationTests {
     @Test func aWidthChangeAnimatesOnTheAppKitViews() throws {
       let oracle = try NativeSizeAnimationOracle.load(sizeAnimationWidthOracle)
 
@@ -48,7 +48,7 @@
 
       let frame = try NativeAppKitWindowController.renderFrame(
         data: NativeTestDocuments.fillingBox(), viewport: sizeAnimationResizedViewport,
-        steps: [click])
+        steps: [click], hostConditions: Self.activeHost)
 
       let tree = NativeSizeAnimationTree(frame.tree)
       #expect(
@@ -60,7 +60,8 @@
       let click = try NativeMacInputStep.click(at: Self.clickX, viewport: sizeAnimationDocumentSize)
 
       let frame = try NativeAppKitWindowController.renderFrame(
-        data: NativeSizeAnimationTestDocuments.boxAsWideAsTheTouch(), steps: [click])
+        data: NativeSizeAnimationTestDocuments.boxAsWideAsTheTouch(), steps: [click],
+        hostConditions: Self.activeHost)
 
       let tree = NativeSizeAnimationTree(frame.tree)
       #expect(try tree.bounds(of: NativeTestDocuments.boxID).width == Self.clickX)
@@ -71,7 +72,8 @@
     @Test func aCaptureMeasuresABoundSizeAsBeforeSizeAnimations() throws {
       let edgeButton = try Data(contentsOf: Self.catalogCorpusDocument(Self.edgeButtonDocumentName))
 
-      let frame = try NativeAppKitWindowController.renderFrame(data: edgeButton, timeSeconds: 0)
+      let frame = try NativeAppKitWindowController.renderFrame(
+        data: edgeButton, timeSeconds: 0, hostConditions: Self.activeHost)
 
       let labelRow = try NativeSizeAnimationTree(frame.tree).bounds(of: Self.edgeButtonLabelRowID)
       #expect(labelRow.width == Self.edgeButtonLabelRowCapturedWidth)
@@ -185,11 +187,71 @@
       reduceMotion.isOn = true
       NSWorkspace.shared.notificationCenter.post(
         name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil)
-      try view.refresh(timeSeconds: Self.frameSeconds(3), wallClock: .capture)
 
       #expect(midAnimation != CGFloat(Self.writtenWidth), "the animation was running")
       #expect(try boxFrame(in: view).width == CGFloat(Self.writtenWidth))
       #expect(!view.requestsLayoutAnimationFrames)
+    }
+
+    /// An inactive app stops the frames a running animation needs; AndroidX's system clock would
+    /// have ended it meanwhile (RemoteComposeView.java:1351), so it lands at once.
+    @Test func theAppGoingInactiveMidAnimationLandsIt() throws {
+      let session = try NativeSwiftDocumentSession.open(
+        data: Documents.boxWithAHostWidthAndVisibility())
+      let appIsInactive = NativeTestSwitch()
+      let conditions = NativeMacHostConditions(
+        reducesMotion: { false }, isAppActive: { !appIsInactive.isOn })
+      let view = try Self.liveView(session, hostConditions: conditions)
+      let window = Self.window(showing: view)
+      defer { Self.close(window) }
+      view.layoutSubtreeIfNeeded()
+      _ = try write(Self.writtenWidth, to: session, view: view, atFrame: 1)
+      try view.refresh(timeSeconds: Self.frameSeconds(2), wallClock: .capture)
+      let midAnimation = try boxFrame(in: view).width
+
+      appIsInactive.isOn = true
+      NotificationCenter.default.post(name: NSApplication.didResignActiveNotification, object: nil)
+
+      #expect(midAnimation != CGFloat(Self.writtenWidth), "the animation was running")
+      #expect(try boxFrame(in: view).width == CGFloat(Self.writtenWidth))
+      #expect(!view.requestsLayoutAnimationFrames)
+    }
+
+    /// Leaving the window stops its frames as well, so a running animation lands at once.
+    @Test func leavingTheWindowMidAnimationLandsIt() throws {
+      let session = try NativeSwiftDocumentSession.open(
+        data: Documents.boxWithAHostWidthAndVisibility())
+      let view = try Self.liveView(session, hostConditions: Self.activeHost)
+      let window = Self.window(showing: view)
+      defer { Self.close(window) }
+      view.layoutSubtreeIfNeeded()
+      _ = try write(Self.writtenWidth, to: session, view: view, atFrame: 1)
+      try view.refresh(timeSeconds: Self.frameSeconds(2), wallClock: .capture)
+      let midAnimation = try boxFrame(in: view).width
+
+      view.removeFromSuperview()
+
+      #expect(midAnimation != CGFloat(Self.writtenWidth), "the animation was running")
+      #expect(try boxFrame(in: view).width == CGFloat(Self.writtenWidth))
+    }
+
+    /// A write's frame drives the display link until the animation lands, then the driver idles.
+    @Test func theFrameDriverRunsTheDisplayLinkUntilTheChangeLands() async throws {
+      let session = try NativeSwiftDocumentSession.open(
+        data: Documents.boxWithAHostWidthAndVisibility())
+      let view = try Self.liveView(session, hostConditions: Self.activeHost)
+      let window = Self.window(showing: view)
+      defer { Self.close(window) }
+      view.layoutSubtreeIfNeeded()
+
+      _ = try write(Self.writtenWidth, to: session, view: view, atFrame: 1)
+      await Self.drainMainQueue()
+      let modeWhileAnimating = view.frameDriverMode
+      try view.refresh(timeSeconds: Self.frameSeconds(Self.settledFrame), wallClock: .capture)
+      await Self.drainMainQueue()
+
+      #expect(modeWhileAnimating == .displayLink)
+      #expect(view.frameDriverMode == .idle)
     }
 
     /// AndroidX reads a measured size from layout's target, not the animated bounds it paints
@@ -290,6 +352,19 @@
     private static let writtenWidth: Float = 40
 
     /// The document time of 60 Hz frame `frame`, inside the default spec's 300 ms for frame < 18.
+    /// An app that is active and does not reduce motion, whatever the test runner's state.
+    private static let activeHost = NativeMacHostConditions(
+      reducesMotion: { false }, isAppActive: { true })
+    /// A 60 Hz frame one second in, after any default-spec animation has ended.
+    private static let settledFrame = Int(framesPerSecond)
+
+    /// Returns once the main queue has run everything queued before this call.
+    private static func drainMainQueue() async {
+      await withCheckedContinuation { continuation in
+        DispatchQueue.main.async { continuation.resume() }
+      }
+    }
+
     private static func frameSeconds(_ frame: Int) -> TimeInterval {
       TimeInterval(frame) / framesPerSecond
     }
@@ -315,9 +390,6 @@
       try view.refresh(timeSeconds: Self.frameSeconds(frame), wallClock: .capture)
       return try boxFrame(in: view)
     }
-
-    /// A frame after any default-spec animation started on frame 1 has ended.
-    private static let framesAfterAnyAnimation = Int(framesPerSecond)
 
     /// `NativeTestDocuments.boxID`'s frame in the view's tree probe.
     private func boxFrame(in view: any NativeMacDocumentFrames) throws -> CGRect {

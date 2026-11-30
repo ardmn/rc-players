@@ -524,7 +524,8 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
     steps: [NativeMacInputStep] = [],
     conformanceFontName: String? = nil,
     particleSession: NativeSwiftDocumentSession? = nil,
-    firstPaintTime: TimeInterval? = nil
+    firstPaintTime: TimeInterval? = nil,
+    hostConditions: NativeMacHostConditions = .system
   ) throws -> NativeMacRenderedFrame {
     try NativeMacPolicy.validateDocument(data)
     // A *data-only* document declares values and nothing to draw. A conformance capture still has to
@@ -548,7 +549,7 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
     let player = try NativeMacDocumentView(
       snapshot: snapshot, resolvedAt: start, wallClock: wallClock, session: session,
       compatibility: .compatible, report: report, fonts: fonts,
-      conformanceFontName: conformanceFontName,
+      conformanceFontName: conformanceFontName, hostConditions: hostConditions,
       onEvent: { hostActionSummaries.append(nativeEventSummary($0)) }, onDiagnostics: { _ in }, onError: { _ in })
     let captureSize = viewport ?? CGSize(width: snapshot.width, height: snapshot.height)
     let initialSize = steps.first?.viewport ?? captureSize
@@ -1563,6 +1564,8 @@ private final class NativeMacDocumentView: NSView, NativeMacDocumentFrames {
   private let hostConditions: NativeMacHostConditions
   /// Whether the frame driver delivers later frames: not without a window or while inactive.
   private var framesFollow: Bool { window != nil && hostConditions.isAppActive() }
+  /// How the frame driver drives the next frames, as `updateFrameDriver` last resolved it.
+  private(set) var frameDriverMode = NativeMacFrameDriverMode.idle
 
   /// The active document component tree, for the conformance corpus's `tree` probe.
   ///
@@ -2016,6 +2019,7 @@ private final class NativeMacDocumentView: NSView, NativeMacDocumentFrames {
   override func viewDidMoveToWindow() {
     super.viewDidMoveToWindow()
     if window == nil {
+      landLayoutAnimations()
       pauseTimeline()
       soundPlayer.stopAll()
     } else if hostConditions.isAppActive() {
@@ -2145,6 +2149,7 @@ private final class NativeMacDocumentView: NSView, NativeMacDocumentFrames {
       isActive: hostConditions.isAppActive(),
       isVisible: window != nil,
       reduceMotion: hostConditions.reducesMotion())
+    frameDriverMode = mode
     switch mode {
     case .displayLink:
       if #available(macOS 14.0, *) {
@@ -2254,6 +2259,7 @@ private final class NativeMacDocumentView: NSView, NativeMacDocumentFrames {
   }
 
   @objc private func applicationDidResignActive() {
+    landLayoutAnimations()
     pauseTimeline()
     updateFrameDriver()
   }
@@ -2261,13 +2267,23 @@ private final class NativeMacDocumentView: NSView, NativeMacDocumentFrames {
   @objc private func accessibilityDisplayOptionsDidChange() {
     layoutAnimations?.followReduceMotion()
     if hostConditions.reducesMotion() {
-      // The paused clock cannot finish a running size animation: it lands on the next frame.
-      layoutAnimations?.hostChangedLayout()
+      landLayoutAnimations()
       pauseTimeline()
     } else if hostConditions.isAppActive(), window != nil {
       resumeTimeline()
     }
     updateFrameDriver()
+  }
+
+  /// Shows every running size animation at its end now: the clock that would finish it stopped
+  /// (Reduce Motion, the app going inactive, leaving the window), while AndroidX's system clock
+  /// would have finished it (RemoteComposeView.java:1351).
+  private func landLayoutAnimations() {
+    guard let layoutAnimations, layoutAnimations.needsNextFrame else { return }
+
+    layoutAnimations.hostChangedLayout()
+    component.setSubtreeNeedsLayout()
+    layoutSubtreeIfNeeded()
   }
 
   private static var now: TimeInterval { ProcessInfo.processInfo.systemUptime }
@@ -3342,6 +3358,12 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   var laidOutFrame: CGRect?
   var layoutAnimations: NativeLayoutAnimations?
   func setNeedsLayout() { needsLayout = true }
+
+  /// Marks this view and every component view below it for layout.
+  func setSubtreeNeedsLayout() {
+    needsLayout = true
+    for child in componentChildren { child.setSubtreeNeedsLayout() }
+  }
 
   /// What this view draws itself, for the engine's text and image measurements. This renderer has
   /// no host custom views, so a custom component measures as nothing.

@@ -334,9 +334,11 @@
     init(
       engine: NativePlayerEngine, resources: NativeResourceStore,
       startedFrom: NativeCarriedValues, leftOut: [NativeStartingValue],
-      reducesMotion: @escaping @MainActor () -> Bool
+      reducesMotion: @escaping @MainActor () -> Bool,
+      systemSeconds: @escaping @MainActor () -> TimeInterval
     ) {
-      layoutAnimations = NativeLayoutAnimations(reducesMotion: reducesMotion)
+      layoutAnimations = NativeLayoutAnimations(
+        reducesMotion: reducesMotion, systemSeconds: systemSeconds)
       self.engine = engine
       self.resources = resources
       self.leftOut = leftOut
@@ -551,6 +553,9 @@
     var reducesMotion: @MainActor () -> Bool = NativeLayoutAnimations.systemReducesMotion {
       didSet { reduceMotionStatusDidChange() }
     }
+    /// The always-moving clock size animations fall back on while the document's clock stands
+    /// still; the system's unless a test supplies another.
+    var layoutAnimationSystemSeconds: @MainActor () -> TimeInterval = CACurrentMediaTime
     private lazy var displayLinkTarget = NativeDisplayLinkTarget { [weak self] in
       guard let self else { return false }
 
@@ -1195,6 +1200,9 @@
         leftOut: refusals.map(\.value) + unreportedLeftOut,
         reducesMotion: { [weak self] in
           self?.reducesMotion() ?? NativeLayoutAnimations.systemReducesMotion()
+        },
+        systemSeconds: { [weak self] in
+          self?.layoutAnimationSystemSeconds() ?? CACurrentMediaTime()
         })
       defer {
         for refusal in refusals { report(refusal.error) }
@@ -1267,13 +1275,20 @@
     /// A host that calls it drives the frames of every document it shows: without a window, a size
     /// change then animates over the frames it renders instead of showing at once.
     public func renderFrame(at timeSeconds: TimeInterval) {
-      hostRendersFrames = true
+      if resolvesFrames { hostRendersFrames = true }
       requestFrame(at: timeSeconds)
+    }
+
+    /// Whether a document is shown in an active scene, so a frame request is taken.
+    private var resolvesFrames: Bool {
+      guard case .presenting = state else { return false }
+
+      return isSceneActive
     }
 
     /// Resolves the frame at `timeSeconds`, for the host or the player's own frame driver.
     private func requestFrame(at timeSeconds: TimeInterval) {
-      guard isSceneActive, case .presenting(let presentation) = state else { return }
+      guard resolvesFrames, case .presenting(let presentation) = state else { return }
       guard presentation.activity != .frame, presentation.pendingFrame == nil else { return }
       guard !presentation.hasOutstandingInput else {
         presentation.deferredFrameTime = timeSeconds
@@ -1731,7 +1746,7 @@
       let layoutAnimations = presentation.layoutAnimations
       // Without a window or an active scene the display link delivers no later frames.
       layoutAnimations.start(
-        at: model.timeSeconds,
+        at: layoutAnimationSeconds(resolvedAt: model.timeSeconds),
         framesFollow: (window != nil && isSceneActive) || hostRendersFrames
       ) { [weak self] _ in
         // After the layout pass that noticed, so the display link is not rebuilt inside it.
@@ -1856,6 +1871,7 @@
       super.didMoveToWindow()
       followWindowScene()
       if window == nil {
+        landLayoutAnimations()
         animationTimeline.pause(at: clock.now())
       } else if isSceneActive {
         if reducesMotion() {
@@ -1942,6 +1958,24 @@
       }
     }
 
+    /// The time a frame's size animations run at: an input frame resolves at the last presented
+    /// time, which may be long past, so a change starts its motion no earlier than now.
+    private func layoutAnimationSeconds(resolvedAt frameSeconds: TimeInterval) -> TimeInterval {
+      guard animationTimeline.isRunning else { return frameSeconds }
+
+      return max(frameSeconds, animationTimeline.sample(at: clock.now()))
+    }
+
+    /// Shows every running size animation at its end from the next frame on: the clock that would
+    /// finish it stopped (Reduce Motion, the background, leaving the window), while AndroidX's
+    /// system clock would have finished it (RemoteComposeView.java:1351).
+    private func landLayoutAnimations() {
+      guard case .presenting(let presentation) = state else { return }
+
+      presentation.layoutAnimations.followReduceMotion()
+      presentation.layoutAnimations.hostChangedLayout()
+    }
+
     /// One frame at a time, even under Reduce Motion: a running animation plays to its end on the
     /// functional clock (`requestScheduledFrame`).
     private func layoutAnimationDemandChanged() {
@@ -1990,6 +2024,7 @@
 
     @objc private func reduceMotionStatusDidChange() {
       if reducesMotion() {
+        landLayoutAnimations()
         animationTimeline.pause(at: clock.now())
       } else if isSceneActive, window != nil {
         animationTimeline.resume(at: clock.now())
@@ -2054,6 +2089,7 @@
       case .failed(let presentation): reopen = presentation?.needsReopenAfterBackground ?? false
       case .idle: reopen = false
       }
+      landLayoutAnimations()
       animationTimeline.pause(at: clock.now())
       stopFrameDriver()
       // The session is replaced on activation; what it holds is read before its work is dropped.
