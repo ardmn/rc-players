@@ -16,6 +16,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcVersion
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
@@ -56,6 +57,16 @@ class RcNativeHostFloatOverrideTest {
     assertEquals(listOf(FIRST_BITMAP_ID), update.snapshot.root.drawnImageIds())
   }
 
+  /** No host can set an image name, so none can clear one either (Swift returns false too). */
+  @Test
+  fun clearingAnImageNameIsRefused() {
+    val session = RcNativeSnapshotSession(RcDocumentCodec.encode(document()))
+
+    val update = session.clearNamedValue(IMAGE_NAME)
+
+    assertFalse(update.accepted)
+  }
+
   private fun RcNativeNodeSnapshot.drawnImageIds(): List<Int> =
     allDrawCommands().mapNotNull { it.image?.imageId }
 
@@ -70,6 +81,7 @@ class RcNativeHostFloatOverrideTest {
         RcNamedVariable(CHOSEN_ID, RcNamedVariable.FLOAT_TYPE, rcUserName(CHOSEN_NAME)),
         RcFloatExpression(SHOWN_ID, listOf(rcFloatReference(CHOSEN_ID)), animation = null),
         RcNamedVariable(SHOWN_ID, RcNamedVariable.FLOAT_TYPE, rcUserName(SHOWN_NAME)),
+        RcNamedVariable(FIRST_BITMAP_ID, RcNamedVariable.IMAGE_TYPE, rcUserName(IMAGE_NAME)),
         RcRootLayout(ROOT_COMPONENT_ID),
         RcDrawBitmap(
           imageId = SHOWN_ID or DRAW_ID_DEREFERENCE,
@@ -94,7 +106,16 @@ class RcNativeHostFloatOverrideTest {
     )
 
   private companion object {
-    val HEADER = RcHeader(RcVersion(1, 0, 0), legacyWidth = 100, legacyHeight = 40, modern = false)
+    /** A canvas wide enough for one [SIDE]-sized bitmap. */
+    const val DOCUMENT_WIDTH = 100
+    const val DOCUMENT_HEIGHT = 40
+    val HEADER =
+      RcHeader(
+        RcVersion(1, 0, 0),
+        legacyWidth = DOCUMENT_WIDTH,
+        legacyHeight = DOCUMENT_HEIGHT,
+        modern = false,
+      )
     val END = RcNoArg(RcOpcodes.CONTAINER_END)
     /** The root layout's component id, negative as AndroidX's generated ids are. */
     const val ROOT_COMPONENT_ID = -2
@@ -107,6 +128,7 @@ class RcNativeHostFloatOverrideTest {
     const val CHOSEN_NAME = "chosen"
     const val CHOSEN_ID = FIRST_DOCUMENT_ID
     const val SHOWN_NAME = "shown"
+    const val IMAGE_NAME = "picture"
     const val SHOWN_ID = FIRST_DOCUMENT_ID + 1
     const val FIRST_BITMAP_ID = FIRST_DOCUMENT_ID + 2
     const val SECOND_BITMAP_ID = FIRST_DOCUMENT_ID + 3
@@ -114,7 +136,7 @@ class RcNativeHostFloatOverrideTest {
     /** An id no bitmap has, so drawing it is refused ("Missing bitmap"). */
     const val MISSING_BITMAP = (FIRST_DOCUMENT_ID + 4).toFloat()
 
-    /** A side that fits the 100 x 40 document. */
+    /** A side that fits the document. */
     const val SIDE = 20f
 
     /** One RGBA8888 pixel: red, opaque. */

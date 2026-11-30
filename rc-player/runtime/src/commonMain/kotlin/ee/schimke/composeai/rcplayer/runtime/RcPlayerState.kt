@@ -295,6 +295,13 @@ private constructor(
    * showed it.
    */
   private val overriddenFloats = mutableSetOf<Int>()
+
+  /**
+   * Ids a document operation has computed a float for ([updateFloat], a component value): a host
+   * write equal to that value leaves it driven. Any other id (a placeholder) is pinned, as on
+   * Swift.
+   */
+  private val computedFloats = RcIdSet()
   private val overriddenIntegers = mutableSetOf<Int>()
   private val floatExpressions: Map<Int, RcFloatExpression> =
     seed?.floatExpressions
@@ -1138,9 +1145,10 @@ private constructor(
           RcIdMap.TYPE_STRING -> texts[operation.outId] = requireNotNull(texts[entry.id])
           RcIdMap.TYPE_INT ->
             setInteger(operation.outId, requireNotNull(integers[entry.id.also(::noteValueRead)]))
-          // `storeFloat`, as before the pin: a lookup copies and claims no system id.
+          // A copy, so `storeFloat`: it claims no system id, unlike `updateFloat`.
           RcIdMap.TYPE_FLOAT ->
             if (operation.outId !in overriddenFloats) {
+              computedFloats.add(operation.outId)
               storeFloat(operation.outId, requireNotNull(floats[entry.id.also(::noteValueRead)]))
               expressionReservedReads[entry.id]?.let {
                 expressionReservedReads[operation.outId] = it
@@ -2092,9 +2100,8 @@ private constructor(
   public fun long(id: Int): Long? = longs[id]
 
   public fun setFloat(id: Int, value: Float) {
-    // A write to a system id claims it — see [claimedSystemIds]. No conforming caller does this
-    // (the reserved range is not addressable as a named value), so this only ever fires for a
-    // hand-built document or a test.
+    // A write to a system id claims it — see [claimedSystemIds]: a host overriding a named system
+    // variable ([overrideFloat]), or a hand-built document writing the reserved range.
     if (id in RcSystemVariables.ALL) claimedSystemIds.add(id)
     storeFloat(id, value)
   }
@@ -2236,6 +2243,7 @@ private constructor(
       val heldBits = floats[binding.valueId]?.toRawBits()
       if (binding.valueId !in overriddenFloats && heldBits != value.toRawBits()) {
         storeFloat(binding.valueId, value)
+        computedFloats.add(binding.valueId)
         if (changedCount == changedIds.size) changedIds = changedIds.copyOf(changedCount * 2)
         changedIds[changedCount++] = binding.valueId
         changed = true
@@ -2286,10 +2294,11 @@ private constructor(
    * the document's own writes ([updateFloat]); an equal one is no write and pins nothing.
    */
   private fun overrideFloat(id: Int, value: Float) {
-    // An id nothing has written yet (a host value seeded before the first frame) is pinned, as
-    // Swift's `overrideFloat` pins one with no held value.
-    val held = floats.peek(id)
-    if (held != null && value == held) return
+    // Only a value the document computed, or the clock loaded, can be "equal": a placeholder (an
+    // id no frame has computed yet) is pinned, as Swift pins an id it holds no value for.
+    val drivenValue =
+      if (id in computedFloats || id in RcSystemVariables.ALL) floats.peek(id) else null
+    if (drivenValue != null && value == drivenValue) return
 
     overriddenFloats += id
     // The host's value reads no clock, so readers of the id stop redrawing with it.
@@ -2302,7 +2311,10 @@ private constructor(
    * AndroidX `RemoteComposeState.updateFloat`: no write while [id] is pinned by [overrideFloat].
    */
   public fun updateFloat(id: Int, value: Float) {
-    if (id !in overriddenFloats) setFloat(id, value)
+    if (id in overriddenFloats) return
+
+    computedFloats.add(id)
+    setFloat(id, value)
   }
 
   /** Whether [id] holds a pinned float, as AndroidX `RemoteComposeState.isFloatOverridden`. */

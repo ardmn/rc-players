@@ -3,11 +3,14 @@ package ee.schimke.composeai.rcplayer.runtime
 import ee.schimke.composeai.rcplayer.protocol.RcColorAttribute
 import ee.schimke.composeai.rcplayer.protocol.RcColorConstant
 import ee.schimke.composeai.rcplayer.protocol.RcComponentValue
+import ee.schimke.composeai.rcplayer.protocol.RcDataMapEntry
+import ee.schimke.composeai.rcplayer.protocol.RcDataMapLookup
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
 import ee.schimke.composeai.rcplayer.protocol.RcFloatConstant
 import ee.schimke.composeai.rcplayer.protocol.RcFloatExpression
 import ee.schimke.composeai.rcplayer.protocol.RcFloatWord
 import ee.schimke.composeai.rcplayer.protocol.RcHeader
+import ee.schimke.composeai.rcplayer.protocol.RcIdMap
 import ee.schimke.composeai.rcplayer.protocol.RcLoopOperation
 import ee.schimke.composeai.rcplayer.protocol.RcNamedVariable
 import ee.schimke.composeai.rcplayer.protocol.RcSystemVariables
@@ -91,6 +94,31 @@ class RcHostFloatPinTest {
     assertEquals(unsetValue, state.float(CopiedInput.OUTPUT_ID))
   }
 
+  /** The constructor's 0 placeholder for a component value is not a computed value to match. */
+  @Test
+  fun aHostValueSeededAtAComponentValuesPlaceholderPinsIt() {
+    val placeholder = 0f
+    val state =
+      RcPlayerState(
+        ComponentWidth.document(),
+        mapOf(ComponentWidth.WIDTH_NAME to RcNamedValue.FloatValue(placeholder)),
+      )
+
+    state.publishComponentGeometry(ComponentWidth.COMPONENT_ID, ComponentWidth.laidOut)
+
+    assertEquals(placeholder, state.float(ComponentWidth.WIDTH_ID))
+  }
+
+  @Test
+  fun aPinnedDataMapLookupKeepsTheHostsValue() {
+    val state = MapLookup.state()
+
+    state.setNamedValue(MapLookup.OUTPUT_NAME, RcNamedValue.FloatValue(HOST_VALUE))
+    state.applyDataOperation(MapLookup.lookup)
+
+    assertEquals(HOST_VALUE, state.float(MapLookup.OUTPUT_ID))
+  }
+
   /** The host's value is not the clock, so a draw reading it no longer redraws with the clock. */
   @Test
   fun aPinnedClockExpressionNoLongerCountsAsAClockRead() {
@@ -147,8 +175,8 @@ class RcHostFloatPinTest {
   @Test
   fun anIntegerWriteStillLandsOnAFloatPinnedId() {
     val state = CopiedInput.state()
-    // Unlike the host value's integer view (7), so the write is not skipped as unchanged.
-    val integerWritten = 3
+    // Unlike the host value's integer view, so the write is not skipped as unchanged.
+    val integerWritten = HOST_VALUE.toInt() - 1
 
     state.setNamedValue(CopiedInput.OUTPUT_NAME, RcNamedValue.FloatValue(HOST_VALUE))
     state.setInteger(CopiedInput.OUTPUT_ID, integerWritten)
@@ -426,22 +454,50 @@ class RcHostFloatPinTest {
           rootY = 0f,
         )
 
-      fun state() =
-        RcPlayerState(
-          RcDocument(
-            header(),
-            listOf(
-              RcComponentValue(RcComponentValue.WIDTH, COMPONENT_ID, WIDTH_ID),
-              RcNamedVariable(WIDTH_ID, RcNamedVariable.FLOAT_TYPE, WIDTH_NAME),
-            ),
+      fun document() =
+        RcDocument(
+          header(),
+          listOf(
+            RcComponentValue(RcComponentValue.WIDTH, COMPONENT_ID, WIDTH_ID),
+            RcNamedVariable(WIDTH_ID, RcNamedVariable.FLOAT_TYPE, WIDTH_NAME),
           ),
         )
+
+      fun state() = RcPlayerState(document())
+    }
+
+    /** A data map lookup copying one float entry to a named output. */
+    object MapLookup {
+      const val ENTRY_ID = FIRST_DOCUMENT_ID
+      const val KEY_TEXT_ID = FIRST_DOCUMENT_ID + 1
+      const val MAP_ID = FIRST_DOCUMENT_ID + 2
+      const val OUTPUT_ID = FIRST_DOCUMENT_ID + 3
+      const val OUTPUT_NAME = "${RcNamedVariable.USER_DOMAIN}:looked-up"
+      const val KEY = "size"
+      const val ENTRY_VALUE = 2f
+
+      val lookup = RcDataMapLookup(outId = OUTPUT_ID, mapId = MAP_ID, keyTextId = KEY_TEXT_ID)
+
+      fun state() =
+        RcPlayerState(
+            RcDocument(
+              header(),
+              listOf(
+                RcFloatConstant(ENTRY_ID, RcFloatWord.literal(ENTRY_VALUE)),
+                RcTextData(KEY_TEXT_ID, KEY),
+                RcIdMap(MAP_ID, listOf(RcDataMapEntry(KEY, RcIdMap.TYPE_FLOAT, ENTRY_ID))),
+                lookup,
+                RcNamedVariable(OUTPUT_ID, RcNamedVariable.FLOAT_TYPE, OUTPUT_NAME),
+              ),
+            ),
+          )
+          .also { it.applyDataOperation(lookup) }
     }
 
     /** The animation clock (the frame time), named so a host can write it. */
     object NamedClock {
       const val ID = RcSystemVariables.ANIMATION_TIME
-      const val NAME = "USER:seconds"
+      const val NAME = "${RcNamedVariable.USER_DOMAIN}:seconds"
 
       fun state() =
         RcPlayerState(

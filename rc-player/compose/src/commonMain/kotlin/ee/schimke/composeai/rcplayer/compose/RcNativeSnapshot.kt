@@ -75,6 +75,7 @@ import ee.schimke.composeai.rcplayer.runtime.RcClickActionType
 import ee.schimke.composeai.rcplayer.runtime.RcComponentGeometry
 import ee.schimke.composeai.rcplayer.runtime.RcDocumentLinker
 import ee.schimke.composeai.rcplayer.runtime.RcHostActionValue
+import ee.schimke.composeai.rcplayer.runtime.RcHostValueType
 import ee.schimke.composeai.rcplayer.runtime.RcLinkedDocument
 import ee.schimke.composeai.rcplayer.runtime.RcLinkedNode
 import ee.schimke.composeai.rcplayer.runtime.RcNamedValue
@@ -463,15 +464,12 @@ public constructor(bytes: ByteArray) {
     requireValidNativeTime(timeSeconds)
     pendingEvents.clear()
     beginScheduledWork()
-    val qualifiedName = userQualified(name)
-    val declared = state.namedVariable(qualifiedName) != null
-    if (declared) state.clearNamedValue(qualifiedName)
-    return updateResult(declared, timeSeconds)
+    val variable = state.namedVariable(name)
+    val clearable =
+      variable != null && RcHostValueType.ofWire(variable.type)?.hostSuppliable == true
+    if (variable == null || !clearable) return updateResult(false, timeSeconds)
+    return updateOrRollBack(name, variable.id, timeSeconds) { state.clearNamedValue(name) }
   }
-
-  /** [name] as written when namespaced, else in the `USER:` namespace. */
-  private fun userQualified(name: String): String =
-    if (':' in name) name else "${RcNamedVariable.USER_DOMAIN}:$name"
 
   private fun setNamedValue(
     name: String,
@@ -481,19 +479,34 @@ public constructor(bytes: ByteArray) {
     requireValidNativeTime(timeSeconds)
     pendingEvents.clear()
     beginScheduledWork()
-    val qualifiedName = userQualified(name)
-    val accepted = value.fitsWireType(state.namedVariable(qualifiedName)?.type)
-    if (!accepted) return updateResult(false, timeSeconds)
-    val previousValue = state.namedValue(qualifiedName)
-    val variableId = state.namedVariable(qualifiedName)?.id
-    val wasPinned = variableId != null && state.isFloatOverridden(variableId)
-    state.setNamedValue(qualifiedName, value)
+    val qualifiedName = if (':' in name) name else "${RcNamedVariable.USER_DOMAIN}:$name"
+    val variable = state.namedVariable(qualifiedName)
+    if (variable == null || !value.fitsWireType(variable.type)) {
+      return updateResult(false, timeSeconds)
+    }
+    return updateOrRollBack(qualifiedName, variable.id, timeSeconds) {
+      state.setNamedValue(qualifiedName, value)
+    }
+  }
+
+  /**
+   * Applies [change] to the named value [name] (id [variableId]) and snapshots; a refused snapshot
+   * puts the old value back, and a float the document drove before stays driven (not pinned).
+   */
+  private inline fun updateOrRollBack(
+    name: String,
+    variableId: Int,
+    timeSeconds: Float,
+    change: () -> Unit,
+  ): RcNativeSessionUpdate {
+    val previousValue = state.namedValue(name)
+    val wasPinned = state.isFloatOverridden(variableId)
+    change()
     return try {
       updateResult(true, timeSeconds)
     } catch (error: IllegalArgumentException) {
-      // Putting the old float back is a host write too: a float id the document drove stays driven.
-      state.setNamedValue(qualifiedName, previousValue)
-      if (variableId != null && !wasPinned) state.clearFloatOverride(variableId)
+      state.setNamedValue(name, previousValue)
+      if (!wasPinned) state.clearFloatOverride(variableId)
       pendingEvents.clear()
       throw error
     }
