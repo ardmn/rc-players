@@ -246,20 +246,97 @@
       #expect(await !requestsNextFrame(player))
     }
 
-    /// UIKit keeps its functional clock under Reduce Motion (as before size animations), so an
-    /// animation already running when it turns on plays out, frame for frame as the oracle.
-    @Test func turningReduceMotionOnMidAnimationPlaysItOut() async throws {
+    /// Reduce Motion pauses the document clock, which would never end a running animation: it
+    /// lands on the next frame, as on AppKit.
+    @Test func turningReduceMotionOnMidAnimationLandsIt() async throws {
+      let oracle = try NativeSizeAnimationOracle.load(Self.oracleName)
+      let player = try await openedPlayer(oracle.documentData())
+      let written = try Self.firstWrittenWidth(oracle)
+      try await write(written, to: player)
+      _ = try await frameWidths(player, count: Self.framesBeforeUpdate)
+
+      player.reducesMotion = { true }
+      let nextFrame = try await frameWidths(player, count: 1, from: Self.framesBeforeUpdate)
+
+      #expect(
+        nextFrame.count == 1 && abs(nextFrame[0] - CGFloat(written)) <= sizeAnimationBoundsTolerance
+      )
+      #expect(await !requestsNextFrame(player))
+    }
+
+    /// A write after an idle spell longer than its motion still animates: its motion starts when
+    /// it is shown, not at the last frame's time before the idle spell.
+    @Test func aWriteAfterAnIdleSpellAnimatesFromWhenItIsShown() async throws {
+      let oracle = try NativeSizeAnimationOracle.load(Self.oracleName)
+      let clock = NativeManualPlayerClock()
+      let player = try await openedPlayer(oracle.documentData(), rendersFrames: false, clock: clock)
+      let window = Self.window(showing: player)
+      defer { window.isHidden = true }
+      let origin = try #require(shownWidth(in: player))
+      clock.advance(by: Self.idleSpellSeconds)
+
+      try await write(Self.firstWrittenWidth(oracle), to: player)
+      clock.advance(by: Self.oracleStepSeconds)
+      try await waitUntil("a display-link frame moves the box") {
+        shownWidth(in: player) != origin && !player.isBusy
+      }
+
+      let firstMovedWidth = try #require(shownWidth(in: player))
+      let oracleFrame100MillisIn = Self.oracleMotionStartFrame + 1
+      expectWidths(
+        [firstMovedWidth], match: oracle, frames: oracleFrame100MillisIn...oracleFrame100MillisIn)
+    }
+
+    /// A host that renders every frame at one time does not hold a motion: it ends on the system
+    /// clock, as AndroidX times motions (RemoteComposeView.java:1351).
+    @Test func aHostRenderingAtOneTimeStillEndsAMotion() async throws {
+      let oracle = try NativeSizeAnimationOracle.load(Self.oracleName)
+      let clock = NativeManualPlayerClock()
+      let player = try await openedPlayer(oracle.documentData(), clock: clock)
+      let written = try Self.firstWrittenWidth(oracle)
+      try await write(written, to: player)
+
+      clock.advance(by: Self.defaultMotionSeconds)
+      try await renderFrame(0, on: player)
+
+      let shown = try #require(shownWidth(in: player))
+      #expect(abs(shown - CGFloat(written)) <= sizeAnimationBoundsTolerance)
+      #expect(await !requestsNextFrame(player))
+    }
+
+    /// The frame a motion lands on asks for no other: the layout pass that ends it drops the
+    /// demand, so the display link resolves no frame after it.
+    @Test func theFrameAMotionLandsOnAsksForNoOther() async throws {
       let oracle = try NativeSizeAnimationOracle.load(Self.oracleName)
       let player = try await openedPlayer(oracle.documentData())
       try await write(Self.firstWrittenWidth(oracle), to: player)
-      let started = try await frameWidths(player, count: Self.framesBeforeUpdate)
+      await drainMainQueue()
+      let writeFrameRequestsMore = player.frameSchedule.requestsNextFrame
 
-      player.reducesMotion = { true }
-      let rest = try await frameWidths(
-        player, count: Self.animationFrames.count - Self.framesBeforeUpdate,
-        from: Self.framesBeforeUpdate)
+      try await renderFrame(Self.settledFrame, on: player)
 
-      expectWidths(started + rest, match: oracle, frames: Self.animationFrames)
+      #expect(writeFrameRequestsMore)
+      #expect(!player.frameSchedule.requestsNextFrame)
+    }
+
+    /// Leaving the window stops the clock a running animation needs: it lands on the next frame
+    /// instead of resuming half-way.
+    @Test func leavingTheWindowMidAnimationLandsIt() async throws {
+      let oracle = try NativeSizeAnimationOracle.load(Self.oracleName)
+      let clock = NativeManualPlayerClock()
+      let player = try await openedPlayer(oracle.documentData(), rendersFrames: false, clock: clock)
+      let window = Self.window(showing: player)
+      defer { window.isHidden = true }
+      let written = try Self.firstWrittenWidth(oracle)
+      try await write(written, to: player)
+
+      player.removeFromSuperview()
+      player.renderFrame(at: Self.oracleStepSeconds)
+      try await waitUntil("the host's frame is installed") { !player.isBusy }
+      player.layoutIfNeeded()
+
+      let shown = try #require(shownWidth(in: player))
+      #expect(abs(shown - CGFloat(written)) <= sizeAnimationBoundsTolerance)
     }
 
     /// Leaving the window mid-animation releases the display link, paused or not; back in a
@@ -416,6 +493,22 @@
     }
 
     private static let oracleName = sizeAnimationWidthOracle
+    /// The oracles' clock step: 100 ms, a third of the default motion.
+    private static let oracleStepSeconds = defaultMotionSeconds / 3
+    /// The default spec's motion duration (`AnimationSpec.java`), in seconds.
+    private static let defaultMotionSeconds =
+      TimeInterval(NativeSwiftAnimationSpec.default.motionDuration) / millisecondsPerSecond
+    private static let millisecondsPerSecond: TimeInterval = 1_000
+    /// An idle spell well past the default motion.
+    private static let idleSpellSeconds = 10 * defaultMotionSeconds
+
+    /// A shown window holding `player`.
+    private static func window(showing player: UIView) -> UIWindow {
+      let window = UIWindow(frame: CGRect(origin: .zero, size: sizeAnimationDocumentSize))
+      window.addSubview(player)
+      window.isHidden = false
+      return window
+    }
     /// The box the oracle documents resize, as `NativeTestDocuments` numbers it too.
     private static let componentID = NativeTestDocuments.boxID
     /// The oracle frame its first motion starts on, at its origin.
@@ -431,13 +524,18 @@
     }
 
     /// A window-less player showing `documentBytes`; when `rendersFrames`, its host drives frames
-    /// with `renderFrame(at:)`, starting with one at time 0, so its size animations play.
-    private func openedPlayer(_ documentBytes: Data, rendersFrames: Bool = true) async throws
-      -> RemoteComposeNativePlayerView
-    {
+    /// with `renderFrame(at:)`, starting with one at time 0, so its size animations play. `clock`
+    /// is both its clock and the system clock its size animations fall back on, and moves only
+    /// when a test moves it.
+    private func openedPlayer(
+      _ documentBytes: Data, rendersFrames: Bool = true,
+      clock: NativeManualPlayerClock = NativeManualPlayerClock()
+    ) async throws -> RemoteComposeNativePlayerView {
       var errors: [RemoteComposeNativePlayerError] = []
       let player = RemoteComposeNativePlayerView(
-        data: documentBytes, resourceResolver: nil, onError: { errors.append($0) })
+        data: documentBytes, resourceResolver: nil, clock: clock,
+        onError: { errors.append($0) })
+      player.layoutAnimationSystemSeconds = { clock.now() }
       player.frame = CGRect(origin: .zero, size: sizeAnimationDocumentSize)
       try await waitUntil("the document opens") { !player.isOpeningDocument && !player.isBusy }
       player.layoutIfNeeded()
@@ -450,7 +548,7 @@
       return player
     }
 
-    /// Writes the host value `name` and lays out the frame the write produces: the lag frame.
+    /// Writes the host value `name` and lays out the frame the write produces.
     private func write(
       _ value: Float, to player: RemoteComposeNativePlayerView,
       name: String = sizeAnimationHostValueName
@@ -461,7 +559,7 @@
     }
 
     /// Renders `count` frames at the oracle's clock, the first at oracle frame `firstStep + 3`
-    /// (the write's own frame is oracle frame 2), and returns the box's width on each.
+    /// (the write's own frame is oracle frame 3, where the motion starts), and returns the box's width on each.
     private func frameWidths(
       _ player: RemoteComposeNativePlayerView, count: Int, from firstStep: Int = 0
     ) async throws -> [CGFloat] {
@@ -483,9 +581,7 @@
       player.layoutIfNeeded()
     }
 
-    /// A frame inside a default-spec animation that started on frame 1, and one after any has
-    /// ended.
-    private static let midAnimationFrame = 3
+    /// A frame after any default-spec animation started on frame 1 has ended.
     private static let settledFrame = Int(framesPerSecond)
     /// A variable name other than `NativeTestDocuments.shownName`: other bytes, the same views.
     private static let otherVariableName = "other"
@@ -549,5 +645,16 @@
         widths.count == expected.count && !differs, "expected \(expected), shown \(widths)",
         sourceLocation: sourceLocation)
     }
+  }
+
+  /// A player clock that moves only when a test moves it; its seconds are guarded by a lock, as
+  /// the player reads them from its pump.
+  final class NativeManualPlayerClock: RemoteComposeNativePlayerClock, @unchecked Sendable {
+    private let lock = NSLock()
+    private var seconds: TimeInterval = 0
+
+    func now() -> TimeInterval { lock.withLock { seconds } }
+
+    func advance(by interval: TimeInterval) { lock.withLock { seconds += interval } }
   }
 #endif

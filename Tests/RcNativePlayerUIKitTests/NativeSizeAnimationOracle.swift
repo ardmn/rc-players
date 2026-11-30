@@ -137,6 +137,9 @@ struct NativeSizeAnimationHostSteps {
   /// AndroidX lays it out (`UPDATE_VARIABLES_BEFORE_LAYOUT = false`, CoreDocument.java:103): only
   /// then do the oracle's frames line up with this player, which shows it on its own frame.
   var writesWhileIdleLandAFrameLate = true
+  /// The system clock the size animations fall back on while the document's clock stands still.
+  /// The AndroidX runs time motions on their one injected clock, so by default it never moves.
+  var systemSeconds: @MainActor () -> TimeInterval = { 0 }
 }
 
 /// Plays `oracle` with no window: a session snapshot per frame at the oracle's clock, laid out by
@@ -148,7 +151,7 @@ func playSizeAnimationOracle(
   hostSteps: NativeSizeAnimationHostSteps = NativeSizeAnimationHostSteps()
 ) throws -> [[Int: CGRect]] {
   var session = try NativeSwiftDocumentSession.open(data: oracle.documentData())
-  var layoutAnimations = NativeLayoutAnimations()
+  var layoutAnimations = NativeLayoutAnimations(systemSeconds: hostSteps.systemSeconds)
   var root: NativeSizeAnimationLayoutItem?
   var density = sizeAnimationDefaultDensity
   session.setHostDensity(density)
@@ -178,7 +181,7 @@ func playSizeAnimationOracle(
       session = try NativeSwiftDocumentSession.open(
         data: NativeSizeAnimationOracle.documentData(named: swap.documentName))
       session.setHostDensity(density)
-      layoutAnimations = NativeLayoutAnimations()
+      layoutAnimations = NativeLayoutAnimations(systemSeconds: hostSteps.systemSeconds)
       root = nil
     }
     let animationsOff = hostSteps.layoutAnimationsOffFromFrame.map { frame >= $0 } ?? false
@@ -302,8 +305,6 @@ let sizeAnimationNextDocumentName = "new-doc-mid-next"
 
 /// The oracle documents are 100 x 100.
 let sizeAnimationDocumentSize = CGSize(width: 100, height: 100)
-/// A host size other than `sizeAnimationDocumentSize` in both dimensions, for resizes and captures.
-let sizeAnimationResizedViewport = CGSize(width: 200, height: 150)
 
 /// The named float every oracle document lays its box out from.
 let sizeAnimationHostValueName = "USER:v"

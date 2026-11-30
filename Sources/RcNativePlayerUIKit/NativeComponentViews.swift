@@ -1394,12 +1394,10 @@
     }
 
     /// The laid-out size of each named component, gathered from this subtree.
-    /// This view's size, when layout actually gave it one.
+    /// The size layout gave this view, its target while a size animation runs; nil when layout
+    /// never sized it (a structural view flattened into its parent's arrangement).
     ///
-    /// Empty bounds mean layout never sized this view — a structural view is flattened into its
-    /// parent's arrangement and never given a frame. Real bounds are trusted whether the view is
-    /// structural or not: distrusting them cost twelve exact matches when tried, because plenty of
-    /// structural views are sized perfectly well and only the unsized ones need an ancestor's size.
+    /// A sized structural view is trusted too: only the unsized ones need an ancestor's size.
     private var laidOutSize: CGSize? {
       // The target size, not the one a size animation shows: the reference measures the target.
       let laidOut = CGRect(origin: .zero, size: laidOutFrame?.size ?? bounds.size)
