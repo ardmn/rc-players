@@ -399,21 +399,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     // Data-map lookup is an operation, not a decode-time constant. Its key can be created by a
     // preceding TextFromFloat/TextLookup/TextMerge, so resolve it only after those text producers
     // have run for this frame.
-    for lookup in document.dataMapLookups {
-      guard let key = texts[lookup.keyTextID], let entry = document.dataMaps[lookup.mapID]?[key]
-      else { continue }
-      switch entry.type {
-      case NativeSwiftDataMapType.string:
-        if let value = texts[entry.valueID] { texts[lookup.outputID] = value }
-      case NativeSwiftDataMapType.int, NativeSwiftDataMapType.long, NativeSwiftDataMapType.boolean:
-        storeInteger(lookup.outputID, dataMapInteger(type: entry.type, valueID: entry.valueID))
-      case NativeSwiftDataMapType.float:
-        values[lookup.outputID] = values[entry.valueID] ?? floats[entry.valueID] ?? 0
-      default:
-        throw NativeSwiftCoreError.malformed(
-          offset: lookup.offset, reason: "Unknown data-map type")
-      }
-    }
+    try loadDataMapLookups(into: &values)
     let resolvedColors = resolveColors(values: values)
     if lastFrameEffectsTime != timeSeconds, !document.frameEffects.isEmpty {
       lastFrameEffectsTime = timeSeconds
@@ -773,21 +759,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
       values = try resolvedFloats(timeSeconds: timeSeconds, wallClock: wallClock)
     }
     resolveTextOperations(values: values)
-    for lookup in document.dataMapLookups {
-      guard let key = texts[lookup.keyTextID], let entry = document.dataMaps[lookup.mapID]?[key]
-      else { continue }
-      switch entry.type {
-      case NativeSwiftDataMapType.string:
-        if let value = texts[entry.valueID] { texts[lookup.outputID] = value }
-      case NativeSwiftDataMapType.int, NativeSwiftDataMapType.long, NativeSwiftDataMapType.boolean:
-        storeInteger(lookup.outputID, dataMapInteger(type: entry.type, valueID: entry.valueID))
-      case NativeSwiftDataMapType.float:
-        values[lookup.outputID] = values[entry.valueID] ?? floats[entry.valueID] ?? 0
-      default:
-        throw NativeSwiftCoreError.malformed(
-          offset: lookup.offset, reason: "Unknown data-map type")
-      }
-    }
+    try loadDataMapLookups(into: &values)
     // Text operations and lookups update retained state, so a previously cached static frame is
     // no longer a valid result for a later snapshot.
     staticSnapshotCache = nil
@@ -1968,6 +1940,30 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     }
     heldFloats = result
     return result
+  }
+
+  /// Runs the document's data-map lookups. A float lookup loads into `values`, which `heldFloats`
+  /// then holds, as AndroidX's `DataMapLookup` loads into the map `overrideFloat` compares with
+  /// (DataMapLookup.java:142). `heldFloats` lets go of the storage it shares with `values` first,
+  /// so a lookup writes in place rather than copying every float.
+  private func loadDataMapLookups(into values: inout [Int: Float]) throws {
+    heldFloats = [:]
+    defer { heldFloats = values }
+    for lookup in document.dataMapLookups {
+      guard let key = texts[lookup.keyTextID], let entry = document.dataMaps[lookup.mapID]?[key]
+      else { continue }
+      switch entry.type {
+      case NativeSwiftDataMapType.string:
+        if let value = texts[entry.valueID] { texts[lookup.outputID] = value }
+      case NativeSwiftDataMapType.int, NativeSwiftDataMapType.long, NativeSwiftDataMapType.boolean:
+        storeInteger(lookup.outputID, dataMapInteger(type: entry.type, valueID: entry.valueID))
+      case NativeSwiftDataMapType.float:
+        values[lookup.outputID] = values[entry.valueID] ?? floats[entry.valueID] ?? 0
+      default:
+        throw NativeSwiftCoreError.malformed(
+          offset: lookup.offset, reason: "Unknown data-map type")
+      }
+    }
   }
 
   private func resolvedMatrix(_ id: Int, values: [Int: Float]) -> [Float]? {

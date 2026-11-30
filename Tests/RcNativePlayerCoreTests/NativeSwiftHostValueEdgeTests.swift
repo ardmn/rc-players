@@ -113,6 +113,19 @@ import Testing
     #expect(outputAfterWrites == nextInput)
   }
 
+  /// The same for an id a float `DataMapLookup` loads: AndroidX loads it into the map
+  /// `overrideFloat` compares with (DataMapLookup.java:142), so the write is not the host's.
+  @Test func aHostWriteEqualToADataMapLookupIsNotTheHosts() throws {
+    typealias Lookup = Documents.FloatFromDataMap
+    let session = try NativeSwiftDocumentSession.open(data: Lookup.document())
+    _ = try session.snapshot(timeSeconds: 0)
+
+    try #require(session.setFloat(Lookup.value, for: Lookup.outputName))
+    let written = session.writtenNamedValues().map(\.name)
+
+    #expect(!written.contains(Lookup.outputName), "\(written)")
+  }
+
   /// The same for an id a `TextLength` computes; a different value is the host's, as AndroidX marks
   /// it overridden.
   @Test func aHostWriteEqualToATextLengthLeavesItDriven() throws {
