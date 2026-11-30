@@ -240,6 +240,21 @@ public struct NativeSwiftBoundsAnimator: Sendable {
     movingComponentFrames[componentID] = nil
   }
 
+  /// Records that `componentID` is hidden and was not placed in the current frame: it shows again
+  /// at its laid-out bounds at once. Laying the same frame out again records nothing more.
+  public mutating func hideUnplaced(componentID: Int) {
+    hasLaidOutCurrentFrame = true
+    guard let state = states[componentID], state.current.frameNumber != frameNumber else { return }
+
+    var hidden = state.current.track
+    hidden.isHidden = true
+    hidden.motion = nil
+    hidden.shownBounds = hidden.laidOutBounds
+    states[componentID] = ComponentState(
+      current: LaidOutTrack(track: hidden, frameNumber: frameNumber), beforeFrame: state.current)
+    movingComponentFrames[componentID] = nil
+  }
+
   /// Whether `componentID` showed its laid-out bounds at once in the current frame.
   public func isShownAtOnce(componentID: Int) -> Bool {
     componentsShownAtOnce.contains(componentID)

@@ -26,8 +26,8 @@ final class NativeLayoutAnimations {
     self.reducesMotion = reducesMotion
   }
 
-  /// Told whether a later frame is needed, each time that changes.
-  var onFrameDemandChange: @MainActor (Bool) -> Void = { _ in }
+  /// Told whether a later frame is needed, each time that changes; set by `start`.
+  private(set) var onFrameDemandChange: @MainActor (Bool) -> Void = { _ in }
 
   /// Whether a layout change may start or retarget an animation; a running one plays to its end.
   /// Off under Reduce Motion.
@@ -42,11 +42,12 @@ final class NativeLayoutAnimations {
   /// Starts a frame at `timeSeconds` for a host that installs a frame and then lays it out,
   /// telling `onFrameDemandChange` when it needs frames; animations are off under Reduce Motion.
   func start(
-    at timeSeconds: TimeInterval, onFrameDemandChange: @escaping @MainActor (Bool) -> Void
+    at timeSeconds: TimeInterval, framesFollow: Bool,
+    onFrameDemandChange: @escaping @MainActor (Bool) -> Void
   ) {
     self.onFrameDemandChange = onFrameDemandChange
     followReduceMotion()
-    beginFrame(at: timeSeconds)
+    beginFrame(at: timeSeconds, framesFollow: framesFollow)
   }
 
   /// Turns animations off while Reduce Motion is on.
@@ -64,9 +65,11 @@ final class NativeLayoutAnimations {
   }
 
   /// Starts the next resolved frame, at document time `timeSeconds`; a refinement of the same
-  /// frame does not start another.
-  func beginFrame(at timeSeconds: TimeInterval) {
+  /// frame does not start another. Unless `framesFollow`, the frame shows its layout at once:
+  /// with no window or an inactive app, no later frame would finish a lag or an animation.
+  func beginFrame(at timeSeconds: TimeInterval, framesFollow: Bool = true) {
     updatingDemand { $0.beginFrame(at: timeSeconds) }
+    if !framesFollow { hostChangedLayout() }
   }
 
   /// Records the size and density the host lays the root out in; a change lands every component
@@ -84,45 +87,60 @@ final class NativeLayoutAnimations {
   }
 
   /// Writes `arrangement`'s placements onto its items, each where the bounds animations show it,
-  /// once `container` has applied the arrangement's visibility changes. A hidden child that is
-  /// not placed keeps its frame. O(placements).
+  /// once `container` has applied the arrangement's visibility changes, and hands these
+  /// animations to every child. A hidden child that is not placed keeps its frame. O(children).
   func place<Item: NativeAnimatedLayoutItem>(
     _ arrangement: NativeLayoutArrangement<Item>, in container: Item, engine: NativeLayoutEngine
   ) {
+    // Every child, placed or not, so a reused view never keeps a closed session's animations.
+    for child in container.layoutChildren where child.layoutAnimations !== self {
+      child.layoutAnimations = self
+    }
     updatingDemand { animator in
       let containerShownAtOnce = animator.isShownAtOnce(
         componentID: container.layoutNode.componentID)
       for placement in arrangement.placements {
-        placement.item.frame = Self.shownFrame(
-          of: placement, in: container.layoutNode, inContainerShownAtOnce: containerShownAtOnce,
+        Self.recordLaidOutFrame(of: placement)
+        placement.item.frame = Self.layOut(
+          placement, in: container.layoutNode, inContainerShownAtOnce: containerShownAtOnce,
           animator: &animator, engine: engine)
-        placement.item.layoutAnimations = self
+      }
+      // A gone child is not placed; it still has to show again at once.
+      for child in container.layoutChildren where child.isHidden {
+        animator.hideUnplaced(componentID: child.layoutNode.componentID)
       }
     }
   }
 
-  private static func shownFrame<Item: NativeAnimatedLayoutItem>(
-    of placement: NativeLayoutArrangement<Item>.Placement, in containerNode: NativeLayoutNode,
-    inContainerShownAtOnce: Bool,
-    animator: inout NativeSwiftBoundsAnimator, engine: NativeLayoutEngine
-  ) -> CGRect {
+  /// Keeps where layout put `placement`'s item, which its own children are arranged in.
+  private static func recordLaidOutFrame<Item: NativeAnimatedLayoutItem>(
+    of placement: NativeLayoutArrangement<Item>.Placement
+  ) {
     let item = placement.item
-    let node = item.layoutNode
     if let previous = item.laidOutFrame, previous.size != placement.frame.size {
       // Its children are arranged in this size, which its shown frame may not change yet.
       item.setNeedsLayout()
     }
     item.laidOutFrame = placement.frame
+  }
+
+  /// Lays `placement` out through `animator` and returns the frame to show for it.
+  private static func layOut<Item: NativeAnimatedLayoutItem>(
+    _ placement: NativeLayoutArrangement<Item>.Placement, in containerNode: NativeLayoutNode,
+    inContainerShownAtOnce: Bool,
+    animator: inout NativeSwiftBoundsAnimator, engine: NativeLayoutEngine
+  ) -> CGRect {
+    let node = placement.item.layoutNode
     // The reference applies an offset when painting, so only the placement itself animates.
     let offset = engine.placementOffset(of: node)
     let laidOut = NativeSwiftComponentBounds(
       placement.frame.offsetBy(dx: -offset.dx, dy: -offset.dy))
     let shown = animator.layOut(
       NativeSwiftLaidOutComponent(
-        componentID: node.componentID, bounds: laidOut, isHidden: item.isHidden,
+        componentID: node.componentID, bounds: laidOut, isHidden: placement.item.isHidden,
         animationSpecID: node.animationSpecID, animationSpec: node.animationSpec,
         allowsAnimation: node.allowsBoundsAnimation(inContainer: containerNode)),
-      placedBy: ObjectIdentifier(item), inContainerShownAtOnce: inContainerShownAtOnce)
+      placedBy: ObjectIdentifier(placement.item), inContainerShownAtOnce: inContainerShownAtOnce)
     // A settled frame is written as laid out, not rounded through the animator's floats.
     return shown == laidOut
       ? placement.frame : CGRect(shown).offsetBy(dx: offset.dx, dy: offset.dy)
@@ -176,11 +194,13 @@ extension NativeLayoutNode {
   func allowsBoundsAnimation(inContainer container: NativeLayoutNode) -> Bool {
     guard NativeLayoutEngine.runsLayoutComputes(container) else { return true }
 
-    let applied = layoutComputes.filter(\.hasBoundsArray)
-    let lastApplied =
-      applied.last { $0.type == NativeSwiftLayoutComputeType.position }
-      ?? applied.last { $0.type == NativeSwiftLayoutComputeType.measure }
-    return lastApplied?.animateChanges ?? true
+    func lastApplied(_ type: Int) -> NativeSwiftLayoutComputeSnapshot? {
+      layoutComputes.last { $0.type == type && $0.hasBoundsArray }
+    }
+    let applied =
+      lastApplied(NativeSwiftLayoutComputeType.position)
+      ?? lastApplied(NativeSwiftLayoutComputeType.measure)
+    return applied?.animateChanges ?? true
   }
 }
 

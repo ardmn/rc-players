@@ -602,7 +602,9 @@
     private let customComponentsRevision: UInt
     private let componentView: NativeComponentView
     /// The open document's size and position animations; nil shows each layout as it is.
-    var layoutAnimations: NativeLayoutAnimations?
+    var layoutAnimations: NativeLayoutAnimations? {
+      didSet { componentView.layoutAnimations = layoutAnimations }
+    }
     /// The document's `DrawToBitmap` targets, shared by every canvas in the component tree so a
     /// bitmap id is one target for the whole document, as the core's resource budget counts it.
     private let offscreenTargets: NativeOffscreenTargets
@@ -846,7 +848,6 @@
         componentView.layoutDirection =
           effectiveUserInterfaceLayoutDirection == .rightToLeft ? .rightToLeft : .leftToRight
       }
-      componentView.layoutAnimations = layoutAnimations
       // A wrapping player's height follows the document, so only its width is the host's.
       let hostGivenSize =
         contentSizing == .wrapContent

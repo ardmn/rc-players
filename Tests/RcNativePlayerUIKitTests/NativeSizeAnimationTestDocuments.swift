@@ -37,6 +37,26 @@ enum NativeSizeAnimationTestDocuments {
     return wire.data
   }
 
+  /// Box `NativeTestDocuments.boxID` as wide as the float named `measuredBoxWidthName` and shown
+  /// as the integer named `NativeTestDocuments.shownName` says, visible at first.
+  static func boxWithAHostWidthAndVisibility() -> Data {
+    typealias Op = NativeSwiftWireOpcode
+    let wire = documentWire()
+    wire.u8(Op.dataFloat).int(hostWidthVariableID).float(initialMeasuredBoxWidth)
+      .named(hostWidthVariableID, NativeTestWire.NamedType.float, measuredBoxWidthName)
+    wire.u8(Op.dataInt).int(visibilityVariableID).int(NativeSwiftVisibility.visible)
+      .named(visibilityVariableID, NativeTestWire.NamedType.int, NativeTestDocuments.shownName)
+    wire.u8(Op.layoutRoot).int(1)
+    wire.box(
+      id: NativeTestDocuments.boxID, size: reading(hostWidthVariableID),
+      visibility: visibilityVariableID, height: boxHeight)
+    wire.u8(Op.containerEnd)
+    return wire.data
+  }
+
+  /// The integer that shows or hides the box in `boxWithAHostWidthAndVisibility()`.
+  static let visibilityVariableID = 573
+
   /// The StateLayout in `boxBesideAStateLayout()`, and the integer that picks its branch.
   static let stateLayoutID = 20
   static let stateIndexVariableID = 572

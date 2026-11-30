@@ -16,12 +16,12 @@
       let player = try await openedPlayer(oracle.documentData())
 
       try await write(Self.firstWrittenWidth(oracle), to: player)
-      let lagFrameRequestsMore = player.frameSchedule.requestsNextFrame
+      let lagFrameRequestsMore = await requestsNextFrame(player)
       let widths = try await frameWidths(player, count: Self.animationFrames.count)
 
       #expect(lagFrameRequestsMore)
       expectWidths(widths, match: oracle, frames: Self.animationFrames)
-      #expect(!player.frameSchedule.requestsNextFrame, "the write has landed")
+      #expect(await !requestsNextFrame(player), "the write has landed")
     }
 
     @Test func reloadingTheSameBytesMidAnimationDoesNotRestartIt() async throws {
@@ -57,7 +57,7 @@
       let expected = try #require(
         newDocument.expectedBounds[sizeAnimationHostChangeFrame - 1][Self.componentID])
       #expect(abs(shown - expected.width) <= sizeAnimationBoundsTolerance)
-      #expect(!player.frameSchedule.requestsNextFrame)
+      #expect(await !requestsNextFrame(player))
     }
 
     @Test func aResizeOfAWrappingPlayerLandsAtOnce() async throws {
@@ -70,7 +70,7 @@
       player.layoutIfNeeded()
 
       #expect(componentView(NativeTestDocuments.boxID, in: player)?.frame.size == resized)
-      #expect(!player.frameSchedule.requestsNextFrame)
+      #expect(await !requestsNextFrame(player))
     }
 
     /// A wrapping player's height follows its document, so a host that resizes it to a new content
@@ -88,7 +88,7 @@
       player.frame.size.height += contentHeightChange
       player.layoutIfNeeded()
 
-      #expect(player.frameSchedule.requestsNextFrame, "the animation is still running")
+      #expect(await requestsNextFrame(player), "the animation is still running")
     }
 
     /// Off screen nothing drives frames, so unless the host renders them a write shows at once, as
@@ -100,18 +100,105 @@
 
       try await write(written, to: player)
 
-      #expect(abs((shownWidth(in: player) ?? 0) - CGFloat(written)) <= sizeAnimationBoundsTolerance)
-      #expect(!player.frameSchedule.requestsNextFrame)
+      let shown = try #require(shownWidth(in: player))
+      #expect(abs(shown - CGFloat(written)) <= sizeAnimationBoundsTolerance)
+      #expect(await !requestsNextFrame(player))
     }
 
-    /// Dark Mode only repaints; a text size change moves the layout and lands it at once.
-    @Test func onlyATraitThatMovesTheLayoutLandsItAtOnce() {
-      let light = UITraitCollection(userInterfaceStyle: .light)
-      let dark = UITraitCollection(userInterfaceStyle: .dark)
-      let largerText = UITraitCollection(preferredContentSizeCategory: .extraExtraLarge)
+    /// The player's own display-link frames do not make it host-driven: once it leaves its
+    /// window, the next write shows at once, as for a player that never had one.
+    @Test func aPlayerThatAnimatedInAWindowShowsAWriteAtOnceAfterLeavingIt() async throws {
+      let oracle = try NativeSizeAnimationOracle.load(Self.oracleName)
+      let player = try await openedPlayer(oracle.documentData(), rendersFrames: false)
+      let window = UIWindow(frame: CGRect(origin: .zero, size: sizeAnimationDocumentSize))
+      window.addSubview(player)
+      window.isHidden = false
+      try await write(Self.firstWrittenWidth(oracle), to: player)
+      try await waitUntil("the display link plays the animation out") {
+        !player.frameSchedule.requestsNextFrame && !player.isBusy
+      }
+      player.removeFromSuperview()
+      window.isHidden = true
 
-      #expect(!NativeDocumentView.changesLayout(from: light, to: dark))
-      #expect(NativeDocumentView.changesLayout(from: light, to: largerText))
+      try await write(Self.otherWrittenWidth, to: player)
+
+      let shown = try #require(shownWidth(in: player))
+      #expect(abs(shown - CGFloat(Self.otherWrittenWidth)) <= sizeAnimationBoundsTolerance)
+    }
+
+    /// Dark Mode only repaints; text size, display scale, direction and bold text move the layout,
+    /// and so does the first trait collection.
+    @Test func onlyATraitThatMovesTheLayoutCountsAsAHostLayoutChange() {
+      let light = UITraitCollection(userInterfaceStyle: .light)
+      let layoutTraits = [
+        UITraitCollection(preferredContentSizeCategory: .extraExtraLarge),
+        UITraitCollection(displayScale: Self.otherDisplayScale),
+        UITraitCollection(layoutDirection: .rightToLeft),
+        UITraitCollection(legibilityWeight: .bold),
+      ]
+
+      #expect(!NativeDocumentView.changesLayout(from: light, to: Self.darkMode))
+      for trait in layoutTraits {
+        #expect(NativeDocumentView.changesLayout(from: light, to: trait), "\(trait)")
+      }
+      #expect(NativeDocumentView.changesLayout(from: nil, to: light))
+    }
+
+    /// A trait change that moves the layout lands a running animation on the next frame.
+    @Test func aTextSizeChangeMidAnimationLandsIt() async throws {
+      let oracle = try NativeSizeAnimationOracle.load(Self.oracleName)
+      let player = try await openedPlayer(oracle.documentData())
+      let written = try Self.firstWrittenWidth(oracle)
+      try await write(written, to: player)
+      _ = try await frameWidths(player, count: 1)
+      let documentView = try #require(player.subviews.compactMap { $0 as? NativeDocumentView }.first)
+
+      documentView.traitCollectionDidChange(
+        UITraitCollection(preferredContentSizeCategory: .extraExtraLarge))
+      let nextFrame = try await frameWidths(player, count: 1, from: 1)
+
+      let shown = try #require(nextFrame.first)
+      #expect(abs(shown - CGFloat(written)) <= sizeAnimationBoundsTolerance)
+    }
+
+    /// AndroidX reads a measured size from layout's target, so a box bound to another box's width
+    /// animates with it frame for frame on UIKit as on AppKit.
+    @Test func aBoxBoundToAnotherBoxsWidthAnimatesWithIt() async throws {
+      typealias Documents = NativeSizeAnimationTestDocuments
+      let player = try await openedPlayer(Documents.boxFollowingAMeasuredWidth())
+
+      #expect(await player.setFloat(Self.otherWrittenWidth, for: Documents.measuredBoxWidthName))
+      try await waitUntil("the write's frame is installed") { !player.isBusy }
+      player.layoutIfNeeded()
+      var widths: [(box: CGFloat, following: CGFloat)] = []
+      for frame in Self.animationFrames {
+        player.renderFrame(at: TimeInterval(frame) / Self.framesPerSecond)
+        try await waitUntil("frame \(frame) is installed") { !player.isBusy }
+        player.layoutIfNeeded()
+        let box = try #require(componentView(NativeTestDocuments.boxID, in: player)?.frame.width)
+        let following = try #require(
+          componentView(Documents.followingBoxID, in: player)?.frame.width)
+        widths.append((box, following))
+      }
+
+      #expect(widths.allSatisfy { $0.box == $0.following }, "\(widths)")
+      #expect(widths.contains { $0.box != CGFloat(Self.otherWrittenWidth) }, "it animated")
+    }
+
+    /// A width other than the oracle's writes, for a second write.
+    private static let otherWrittenWidth: Float = 40
+    /// A display scale other than the simulator's.
+    private static let otherDisplayScale: CGFloat = 7
+    private static let darkMode = UITraitCollection(userInterfaceStyle: .dark)
+    private static let framesPerSecond: TimeInterval = 60
+
+    /// Whether the player asks for another frame once the layout pass's demand change (re-decided
+    /// on the main queue after the pass) has been applied.
+    private func requestsNextFrame(_ player: RemoteComposeNativePlayerView) async -> Bool {
+      await withCheckedContinuation { continuation in
+        DispatchQueue.main.async { continuation.resume() }
+      }
+      return player.frameSchedule.requestsNextFrame
     }
 
     private static let oracleName = sizeAnimationWidthOracle

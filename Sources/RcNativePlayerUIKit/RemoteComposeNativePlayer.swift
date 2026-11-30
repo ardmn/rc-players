@@ -347,6 +347,9 @@
     let resources: NativeResourceStore
     /// This session's size and position animations.
     let layoutAnimations = NativeLayoutAnimations()
+    /// Whether the host drives this session's frames with `renderFrame(at:)`: off screen its size
+    /// changes then wait for those frames instead of showing at once.
+    var hostRendersFrames = false
     var inputs = NativeBoundedQueue<NativePendingInput>(capacity: nativePlayerInputCapacity)
     var activity = NativePumpActivity.idle
     /// A frame `renderFrame(at:)` accepted; the pump starts it as soon as it is free.
@@ -510,9 +513,6 @@
     /// Whether the window scene showing this view is in the foreground. A view that has not yet
     /// been in a scene counts as active, so it loads eagerly as it always has.
     private var isSceneActive = true
-    /// Whether the host drives frames with `renderFrame(at:)`, so size animations play without a
-    /// window's display link.
-    private var hostRendersFrames = false
     /// The window scene whose lifecycle notifications drive `isSceneActive`. Weak: a scene outlives
     /// its windows, not the other way round, and a view keeps following its last scene while it is
     /// out of any window.
@@ -1269,8 +1269,15 @@
     /// Resolve another immutable frame from the retained runtime without decoding the document.
     ///
     /// Ignored while a frame is already on its way; deferred until queued input has been applied.
+    /// A host that calls it drives the open document's frames: without a window, a size change
+    /// then animates over the frames it renders instead of showing at once.
     public func renderFrame(at timeSeconds: TimeInterval) {
-      hostRendersFrames = true
+      if case .presenting(let presentation) = state { presentation.hostRendersFrames = true }
+      requestFrame(at: timeSeconds)
+    }
+
+    /// Resolves the frame at `timeSeconds`, for the host or the player's own frame driver.
+    private func requestFrame(at timeSeconds: TimeInterval) {
       guard isSceneActive, case .presenting(let presentation) = state else { return }
       guard presentation.activity != .frame, presentation.pendingFrame == nil else { return }
       guard !presentation.hasOutstandingInput else {
@@ -1447,7 +1454,7 @@
           presentation.activity = .idle
           if let deferredFrameTime = presentation.deferredFrameTime {
             presentation.deferredFrameTime = nil
-            renderFrame(at: deferredFrameTime)
+            requestFrame(at: deferredFrameTime)
           } else if scheduledFramePending {
             requestScheduledFrame()
           }
@@ -1713,11 +1720,12 @@
       try presentation.resources.activateFonts(replacing: installedResources)
       installedResources = presentation.resources
       let layoutAnimations = presentation.layoutAnimations
-      layoutAnimations.start(at: model.timeSeconds) { [weak self] needsNextFrame in
-        self?.layoutAnimationDemandChanged(needsNextFrame: needsNextFrame)
+      // Without a window or an active scene the display link delivers no later frames.
+      let framesFollow = (window != nil && isSceneActive) || presentation.hostRendersFrames
+      layoutAnimations.start(at: model.timeSeconds, framesFollow: framesFollow) { [weak self] _ in
+        // After the layout pass that noticed, so the display link is not rebuilt inside it.
+        DispatchQueue.main.async { [weak self] in self?.layoutAnimationDemandChanged() }
       }
-      // Off screen nothing drives the next frames, unless the host renders them itself.
-      if window == nil, !hostRendersFrames { layoutAnimations.hostChangedLayout() }
       let sessionChanged = openPresentation !== presentation
       // Before the view update, so a callback it raises already finds this session.
       state = .presenting(presentation)
@@ -1924,7 +1932,10 @@
 
     /// One frame at a time, even under Reduce Motion: a running animation plays to its end on the
     /// functional clock (`requestScheduledFrame`).
-    private func layoutAnimationDemandChanged(needsNextFrame: Bool) {
+    private func layoutAnimationDemandChanged() {
+      guard case .presenting(let presentation) = state else { return }
+
+      let needsNextFrame = presentation.layoutAnimations.needsNextFrame
       guard frameSchedule.requestsNextFrame != needsNextFrame else { return }
       frameSchedule.requestsNextFrame = needsNextFrame
       updateFrameDriver()
@@ -1960,7 +1971,7 @@
       } else {
         time = animationTimeline.sample(at: now)
       }
-      renderFrame(at: time)
+      requestFrame(at: time)
     }
 
     // MARK: - Lifecycle
