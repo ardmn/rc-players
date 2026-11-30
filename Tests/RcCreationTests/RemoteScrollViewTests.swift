@@ -133,10 +133,12 @@ import Testing
   /// override outlives `updateFloat`.
   @Test func aHostWriteOfTheMaximumWinsOverLayout() throws {
     let reader = try OpenedScroll(scrollWithMaximumReadout())
-    let layout = reader.layout(viewport: 100, content: 700)
-    #expect(try reader.maximum(after: layout) == 600)
+    #expect(try reader.maximum(after: reader.layout(viewport: 100, content: 700)) == 600)
     #expect(reader.session.setFloat(123, forID: try #require(reader.node.scrollMaximumID)))
-    #expect(try reader.maximum(after: layout) == 123)
+    // A shorter viewport changes only the maximum, which the host's write now owns.
+    let shorterViewport = reader.scroll(viewport: 50, content: 700)
+    #expect(!reader.session.publishScrollLayout([reader.node.componentID: shorterViewport]))
+    #expect(try reader.maximum(after: reader.layout(viewport: 50, content: 700)) == 123)
   }
 
   /// A host measures a scroll only for what reads its layout's extents, such as a readout. A plain
