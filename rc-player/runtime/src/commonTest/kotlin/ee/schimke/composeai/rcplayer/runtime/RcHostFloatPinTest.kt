@@ -1,10 +1,14 @@
 package ee.schimke.composeai.rcplayer.runtime
 
+import ee.schimke.composeai.rcplayer.protocol.RcColorAttribute
+import ee.schimke.composeai.rcplayer.protocol.RcColorConstant
+import ee.schimke.composeai.rcplayer.protocol.RcComponentValue
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
 import ee.schimke.composeai.rcplayer.protocol.RcFloatConstant
 import ee.schimke.composeai.rcplayer.protocol.RcFloatExpression
 import ee.schimke.composeai.rcplayer.protocol.RcFloatWord
 import ee.schimke.composeai.rcplayer.protocol.RcHeader
+import ee.schimke.composeai.rcplayer.protocol.RcLoopOperation
 import ee.schimke.composeai.rcplayer.protocol.RcNamedVariable
 import ee.schimke.composeai.rcplayer.protocol.RcSystemVariables
 import ee.schimke.composeai.rcplayer.protocol.RcTextData
@@ -72,7 +76,87 @@ class RcHostFloatPinTest {
     assertEquals(HOST_VALUE, state.float(CopiedInput.OUTPUT_ID))
   }
 
-  /** A pin covers every document writer, not only float expressions: here a `TextLength`. */
+  /** Seeded before any frame computed the id, the host's value pins even where it matches 0. */
+  @Test
+  fun aHostValueSeededBeforeTheFirstFramePinsTheIdsUnsetValueToo() {
+    val unsetValue = 0f
+    val state =
+      RcPlayerState(
+        CopiedInput.document(),
+        mapOf(CopiedInput.OUTPUT_NAME to RcNamedValue.FloatValue(unsetValue)),
+      )
+
+    state.applyFloatExpression(CopiedInput.expression)
+
+    assertEquals(unsetValue, state.float(CopiedInput.OUTPUT_ID))
+  }
+
+  /** The host's value is not the clock, so a draw reading it no longer redraws with the clock. */
+  @Test
+  fun aPinnedClockExpressionNoLongerCountsAsAClockRead() {
+    val state = ClockCopy.state()
+    state.beginFrame(timeSeconds = 0f)
+    state.applyFloatExpression(ClockCopy.expression)
+
+    state.setNamedValue(ClockCopy.OUTPUT_NAME, RcNamedValue.FloatValue(HOST_VALUE))
+    state.forgetRecentClockReads()
+    state.beginFrame(timeSeconds = 1f)
+    state.applyFloatExpression(ClockCopy.expression)
+    val drawn = state.resolve(variableReference(ClockCopy.OUTPUT_ID))
+
+    assertEquals(HOST_VALUE, drawn)
+    assertFalse(state.readContinuousClockRecently)
+  }
+
+  @Test
+  fun aDifferentHostWriteToAColourAttributeKeepsTheHostsValue() {
+    val state = ColourBrightness.state()
+
+    state.setNamedValue(ColourBrightness.OUTPUT_NAME, RcNamedValue.FloatValue(HOST_VALUE))
+    state.setNamedValue(ColourBrightness.COLOUR_NAME, RcNamedValue.Color(ColourBrightness.BLACK))
+    state.applyColorAttribute(ColourBrightness.brightness)
+
+    assertEquals(HOST_VALUE, state.float(ColourBrightness.OUTPUT_ID))
+  }
+
+  /** A loop writes its index through `loadFloat` (LoopOperation.java:134), which a pin stops. */
+  @Test
+  fun aPinnedLoopIndexKeepsTheHostsValueInTheLoopBody() {
+    val state = CountingLoop.state()
+    val indicesSeen = mutableListOf<Float?>()
+
+    state.setNamedValue(CountingLoop.INDEX_NAME, RcNamedValue.FloatValue(HOST_VALUE))
+    state.forEachLoopValue(CountingLoop.loop, bodyOperations = 0) {
+      indicesSeen += state.float(CountingLoop.INDEX_ID)
+    }
+
+    assertEquals(List<Float?>(CountingLoop.PASSES) { HOST_VALUE }, indicesSeen)
+  }
+
+  @Test
+  fun aPinnedComponentValueIgnoresTheComponentsNewGeometry() {
+    val state = ComponentWidth.state()
+
+    state.setNamedValue(ComponentWidth.WIDTH_NAME, RcNamedValue.FloatValue(HOST_VALUE))
+    state.publishComponentGeometry(ComponentWidth.COMPONENT_ID, ComponentWidth.laidOut)
+
+    assertEquals(HOST_VALUE, state.float(ComponentWidth.WIDTH_ID))
+  }
+
+  /** AndroidX `updateInteger` checks only the integer pin, so an integer write still lands. */
+  @Test
+  fun anIntegerWriteStillLandsOnAFloatPinnedId() {
+    val state = CopiedInput.state()
+    // Unlike the host value's integer view (7), so the write is not skipped as unchanged.
+    val integerWritten = 3
+
+    state.setNamedValue(CopiedInput.OUTPUT_NAME, RcNamedValue.FloatValue(HOST_VALUE))
+    state.setInteger(CopiedInput.OUTPUT_ID, integerWritten)
+
+    assertEquals(integerWritten.toFloat(), state.float(CopiedInput.OUTPUT_ID))
+  }
+
+  /** A pin covers the document's other writers too: here a `TextLength`. */
   @Test
   fun aDifferentHostWriteToATextLengthKeepsTheHostsValue() {
     val state = TextLengthOfText.state()
@@ -155,7 +239,7 @@ class RcHostFloatPinTest {
 
   private companion object {
     /** A host value no fixture's document computes. */
-    const val HOST_VALUE = 42f
+    const val HOST_VALUE = 7.5f
 
     /** Past the ids the player reserves (AndroidX `RemoteComposeState.START_ID` is 42). */
     const val FIRST_DOCUMENT_ID = 60
@@ -166,8 +250,8 @@ class RcHostFloatPinTest {
     object CopiedInput {
       const val INPUT_ID = FIRST_DOCUMENT_ID
       const val OUTPUT_ID = FIRST_DOCUMENT_ID + 1
-      const val INPUT_NAME = "USER:input"
-      const val OUTPUT_NAME = "USER:output"
+      const val INPUT_NAME = "${RcNamedVariable.USER_DOMAIN}:input"
+      const val OUTPUT_NAME = "${RcNamedVariable.USER_DOMAIN}:output"
       const val INPUT_DEFAULT = 2f
       const val OUTPUT_DEFAULT = INPUT_DEFAULT
 
@@ -193,8 +277,8 @@ class RcHostFloatPinTest {
     object TextLengthOfText {
       const val TEXT_ID = FIRST_DOCUMENT_ID
       const val LENGTH_ID = FIRST_DOCUMENT_ID + 1
-      const val TEXT_NAME = "USER:text"
-      const val LENGTH_NAME = "USER:length"
+      const val TEXT_NAME = "${RcNamedVariable.USER_DOMAIN}:text"
+      const val LENGTH_NAME = "${RcNamedVariable.USER_DOMAIN}:length"
       const val INITIAL_TEXT = "Wednesday"
       const val LONGER_TEXT = INITIAL_TEXT + INITIAL_TEXT
 
@@ -219,8 +303,8 @@ class RcHostFloatPinTest {
     object SpringToInput {
       const val INPUT_ID = FIRST_DOCUMENT_ID
       const val OUTPUT_ID = FIRST_DOCUMENT_ID + 1
-      const val INPUT_NAME = "USER:target"
-      const val OUTPUT_NAME = "USER:progress"
+      const val INPUT_NAME = "${RcNamedVariable.USER_DOMAIN}:target"
+      const val OUTPUT_NAME = "${RcNamedVariable.USER_DOMAIN}:progress"
       const val FAR_TARGET = 100f
 
       /** Early in a spring that settles in about a quarter of a second. */
@@ -246,6 +330,109 @@ class RcHostFloatPinTest {
               RcNamedVariable(INPUT_ID, RcNamedVariable.FLOAT_TYPE, INPUT_NAME),
               spring,
               RcNamedVariable(OUTPUT_ID, RcNamedVariable.FLOAT_TYPE, OUTPUT_NAME),
+            ),
+          ),
+        )
+    }
+
+    /** An expression copying the animation clock to a named output. */
+    object ClockCopy {
+      const val OUTPUT_ID = FIRST_DOCUMENT_ID
+      const val OUTPUT_NAME = "${RcNamedVariable.USER_DOMAIN}:elapsed"
+
+      val expression =
+        RcFloatExpression(
+          OUTPUT_ID,
+          listOf(variableReference(RcSystemVariables.ANIMATION_TIME)),
+          animation = null,
+        )
+
+      fun state() =
+        RcPlayerState(
+          RcDocument(
+            header(),
+            listOf(expression, RcNamedVariable(OUTPUT_ID, RcNamedVariable.FLOAT_TYPE, OUTPUT_NAME)),
+          ),
+        )
+    }
+
+    /** A colour attribute (brightness) of a named colour, its output named. */
+    object ColourBrightness {
+      const val COLOUR_ID = FIRST_DOCUMENT_ID
+      const val OUTPUT_ID = FIRST_DOCUMENT_ID + 1
+      const val COLOUR_NAME = "${RcNamedVariable.USER_DOMAIN}:colour"
+      const val OUTPUT_NAME = "${RcNamedVariable.USER_DOMAIN}:brightness"
+      const val WHITE = 0xffffffff.toInt()
+      const val BLACK = 0xff000000.toInt()
+
+      val brightness = RcColorAttribute(OUTPUT_ID, COLOUR_ID, RcColorAttribute.COLOR_BRIGHTNESS)
+
+      fun state() =
+        RcPlayerState(
+            RcDocument(
+              header(),
+              listOf(
+                RcColorConstant(COLOUR_ID, WHITE),
+                RcNamedVariable(COLOUR_ID, RcNamedVariable.COLOR_TYPE, COLOUR_NAME),
+                brightness,
+                RcNamedVariable(OUTPUT_ID, RcNamedVariable.FLOAT_TYPE, OUTPUT_NAME),
+              ),
+            ),
+          )
+          .also { it.applyColorAttribute(brightness) }
+    }
+
+    /** A loop of [PASSES] passes whose index variable is named. */
+    object CountingLoop {
+      const val INDEX_ID = FIRST_DOCUMENT_ID
+      const val INDEX_NAME = "${RcNamedVariable.USER_DOMAIN}:index"
+      const val PASSES = 3
+
+      val loop =
+        RcLoopOperation(
+          indexVariableId = INDEX_ID,
+          from = RcFloatWord.literal(0f),
+          step = RcFloatWord.literal(1f),
+          until = RcFloatWord.literal(PASSES.toFloat()),
+        )
+
+      fun state() =
+        RcPlayerState(
+          RcDocument(
+            header(),
+            listOf(
+              RcFloatConstant(INDEX_ID, RcFloatWord.literal(0f)),
+              RcNamedVariable(INDEX_ID, RcNamedVariable.FLOAT_TYPE, INDEX_NAME),
+              loop,
+            ),
+          ),
+        )
+    }
+
+    /** A component's width published to a named variable. */
+    object ComponentWidth {
+      const val COMPONENT_ID = FIRST_DOCUMENT_ID
+      const val WIDTH_ID = FIRST_DOCUMENT_ID + 1
+      const val WIDTH_NAME = "${RcNamedVariable.USER_DOMAIN}:width"
+      const val LAID_OUT_WIDTH = 120f
+
+      val laidOut =
+        RcComponentGeometry(
+          width = LAID_OUT_WIDTH,
+          height = LAID_OUT_WIDTH,
+          localX = 0f,
+          localY = 0f,
+          rootX = 0f,
+          rootY = 0f,
+        )
+
+      fun state() =
+        RcPlayerState(
+          RcDocument(
+            header(),
+            listOf(
+              RcComponentValue(RcComponentValue.WIDTH, COMPONENT_ID, WIDTH_ID),
+              RcNamedVariable(WIDTH_ID, RcNamedVariable.FLOAT_TYPE, WIDTH_NAME),
             ),
           ),
         )

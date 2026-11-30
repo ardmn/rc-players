@@ -857,6 +857,8 @@ public final class ee/schimke/composeai/rcplayer/compose/RcNativeSnapshotBridge 
 public final class ee/schimke/composeai/rcplayer/compose/RcNativeSnapshotSession {
 	public static final field $stable I
 	public fun <init> ([B)V
+	public final fun clearNamedValue (Ljava/lang/String;F)Lee/schimke/composeai/rcplayer/compose/RcNativeSessionUpdate;
+	public static synthetic fun clearNamedValue$default (Lee/schimke/composeai/rcplayer/compose/RcNativeSnapshotSession;Ljava/lang/String;FILjava/lang/Object;)Lee/schimke/composeai/rcplayer/compose/RcNativeSessionUpdate;
 	public final fun click (IF)Lee/schimke/composeai/rcplayer/compose/RcNativeSessionUpdate;
 	public static synthetic fun click$default (Lee/schimke/composeai/rcplayer/compose/RcNativeSnapshotSession;IFILjava/lang/Object;)Lee/schimke/composeai/rcplayer/compose/RcNativeSessionUpdate;
 	public final fun returnCustomFloat (IIFF)Lee/schimke/composeai/rcplayer/compose/RcNativeSessionUpdate;

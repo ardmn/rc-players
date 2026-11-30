@@ -282,7 +282,8 @@ private constructor(
   private val floatExpressionRuntimes = mutableMapOf<Int, RcFloatExpressionRuntime>()
 
   /**
-   * Ids a document action has written, which the document's own declarations must not rewrite.
+   * Ids a document action or the host has written, which the document's own writes must not rewrite
+   * ([overrideFloat], [updateFloat]).
    *
    * AndroidX's `RemoteComposeState.overrideFloat` / `overrideInteger` set a flag that makes every
    * later `updateFloat` / `updateInteger` on that id a no-op, and `ValueFloatChange`,
@@ -681,7 +682,7 @@ private constructor(
         particleRandomSeed,
         particleLimits,
         ::resolve,
-        ::setFloat,
+        ::updateFloat,
       ) {
         effectSink(RcPlayerEffect.NextFrame)
       }
@@ -983,7 +984,7 @@ private constructor(
     loopBudget.run(operation, passCost) { takePass ->
       while (index < until && takePass()) {
         if (operation.indexVariableId != 0) {
-          setFloat(operation.indexVariableId, index)
+          updateFloat(operation.indexVariableId, index)
           loopDependents(operation.indexVariableId).forEach(::applyFloatExpression)
         }
         block(index)
@@ -1137,10 +1138,14 @@ private constructor(
           RcIdMap.TYPE_STRING -> texts[operation.outId] = requireNotNull(texts[entry.id])
           RcIdMap.TYPE_INT ->
             setInteger(operation.outId, requireNotNull(integers[entry.id.also(::noteValueRead)]))
-          RcIdMap.TYPE_FLOAT -> {
-            updateFloat(operation.outId, requireNotNull(floats[entry.id.also(::noteValueRead)]))
-            expressionReservedReads[entry.id]?.let { expressionReservedReads[operation.outId] = it }
-          }
+          // `storeFloat`, as before the pin: a lookup copies and claims no system id.
+          RcIdMap.TYPE_FLOAT ->
+            if (operation.outId !in overriddenFloats) {
+              storeFloat(operation.outId, requireNotNull(floats[entry.id.also(::noteValueRead)]))
+              expressionReservedReads[entry.id]?.let {
+                expressionReservedReads[operation.outId] = it
+              }
+            }
           // A missing long (a host long cleared on an id with no `LongConstant`) reads 0, as on
           // the native Swift player; AndroidX would cast a null and throw.
           RcIdMap.TYPE_LONG -> setInteger(operation.outId, (longs[entry.id] ?: 0L).toInt())
@@ -2228,8 +2233,8 @@ private constructor(
           RcComponentValue.CONTENT_HEIGHT -> componentContentHeights[componentId] ?: geometry.height
           else -> error("Unknown ComponentValue type ${binding.type}")
         }
-      val held = floats[binding.valueId]?.toRawBits()
-      if (binding.valueId !in overriddenFloats && held != value.toRawBits()) {
+      val heldBits = floats[binding.valueId]?.toRawBits()
+      if (binding.valueId !in overriddenFloats && heldBits != value.toRawBits()) {
         storeFloat(binding.valueId, value)
         if (changedCount == changedIds.size) changedIds = changedIds.copyOf(changedCount * 2)
         changedIds[changedCount++] = binding.valueId
@@ -2281,9 +2286,14 @@ private constructor(
    * the document's own writes ([updateFloat]); an equal one is no write and pins nothing.
    */
   private fun overrideFloat(id: Int, value: Float) {
-    if (value == (floats[id] ?: 0f)) return
+    // An id nothing has written yet (a host value seeded before the first frame) is pinned, as
+    // Swift's `overrideFloat` pins one with no held value.
+    val held = floats.peek(id)
+    if (held != null && value == held) return
 
     overriddenFloats += id
+    // The host's value reads no clock, so readers of the id stop redrawing with it.
+    expressionReservedReads.remove(id)
     setFloat(id, value)
   }
 
@@ -2438,8 +2448,8 @@ private constructor(
     }
     when (value) {
       is RcNamedValue.Text -> setText(variable.id, value.value)
-      // Through `setFloat`, which claims a named *system* variable, or the next frame's clock would
-      // replace the override.
+      // A different value pins the id and claims a named system variable, so neither the document
+      // nor the clock replaces it; an equal one is no write.
       is RcNamedValue.FloatValue -> overrideFloat(variable.id, value.value)
       is RcNamedValue.Color -> {
         colorOverrides.add(variable.id)

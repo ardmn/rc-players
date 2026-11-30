@@ -16,22 +16,44 @@ import ee.schimke.composeai.rcplayer.protocol.RcVersion
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
 
 /**
- * A host float write the session refuses is rolled back, and the rollback is not itself a host
- * write: an id an expression drove before stays driven (AndroidX pins only what `overrideFloat`
- * wrote, RemoteComposeState.java:314-324).
+ * A host float pins an expression's id until cleared; a refused write's rollback pins nothing
+ * (AndroidX `overrideFloat` / `clearFloatOverride`, RemoteComposeState.java:314-324, :442).
  */
-class RcNativeHostFloatRollbackTest {
+class RcNativeHostFloatOverrideTest {
 
   @Test
   fun aRefusedWriteToAnExpressionsIdLeavesTheExpressionDrivingIt() {
     val session = RcNativeSnapshotSession(RcDocumentCodec.encode(document()))
 
-    assertFailsWith<IllegalArgumentException> { session.setFloat(SHOWN_NAME, MISSING_BITMAP_ID) }
+    assertFailsWith<IllegalArgumentException> { session.setFloat(SHOWN_NAME, MISSING_BITMAP) }
     val update = session.setFloat(CHOSEN_NAME, SECOND_BITMAP_ID.toFloat())
 
     assertEquals(listOf(SECOND_BITMAP_ID), update.snapshot.root.drawnImageIds())
+  }
+
+  @Test
+  fun aRefusedWriteToAnIdTheHostPinnedLeavesItPinned() {
+    val session = RcNativeSnapshotSession(RcDocumentCodec.encode(document()))
+    session.setFloat(SHOWN_NAME, SECOND_BITMAP_ID.toFloat())
+
+    assertFailsWith<IllegalArgumentException> { session.setFloat(SHOWN_NAME, MISSING_BITMAP) }
+    val update = session.setFloat(CHOSEN_NAME, FIRST_BITMAP_ID.toFloat())
+
+    assertEquals(listOf(SECOND_BITMAP_ID), update.snapshot.root.drawnImageIds())
+  }
+
+  @Test
+  fun clearingTheHostsValueLetsTheExpressionDriveTheIdAgain() {
+    val session = RcNativeSnapshotSession(RcDocumentCodec.encode(document()))
+    session.setFloat(SHOWN_NAME, SECOND_BITMAP_ID.toFloat())
+
+    val update = session.clearNamedValue(SHOWN_NAME)
+
+    assertTrue(update.accepted)
+    assertEquals(listOf(FIRST_BITMAP_ID), update.snapshot.root.drawnImageIds())
   }
 
   private fun RcNativeNodeSnapshot.drawnImageIds(): List<Int> =
@@ -74,20 +96,23 @@ class RcNativeHostFloatRollbackTest {
   private companion object {
     val HEADER = RcHeader(RcVersion(1, 0, 0), legacyWidth = 100, legacyHeight = 40, modern = false)
     val END = RcNoArg(RcOpcodes.CONTAINER_END)
+    /** The root layout's component id, negative as AndroidX's generated ids are. */
     const val ROOT_COMPONENT_ID = -2
 
     /** AndroidX `PaintOperation.PTR_DEREFERENCE`: the draw reads its id from this variable. */
     const val DRAW_ID_DEREFERENCE = 0x40000000
 
+    /** Past the ids the player reserves (AndroidX `RemoteComposeState.START_ID` is 42). */
+    const val FIRST_DOCUMENT_ID = 60
     const val CHOSEN_NAME = "chosen"
-    const val CHOSEN_ID = 20
+    const val CHOSEN_ID = FIRST_DOCUMENT_ID
     const val SHOWN_NAME = "shown"
-    const val SHOWN_ID = 21
-    const val FIRST_BITMAP_ID = 40
-    const val SECOND_BITMAP_ID = 41
+    const val SHOWN_ID = FIRST_DOCUMENT_ID + 1
+    const val FIRST_BITMAP_ID = FIRST_DOCUMENT_ID + 2
+    const val SECOND_BITMAP_ID = FIRST_DOCUMENT_ID + 3
 
     /** An id no bitmap has, so drawing it is refused ("Missing bitmap"). */
-    const val MISSING_BITMAP_ID = 99f
+    const val MISSING_BITMAP = (FIRST_DOCUMENT_ID + 4).toFloat()
 
     /** A side that fits the 100 x 40 document. */
     const val SIDE = 20f

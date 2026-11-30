@@ -451,6 +451,28 @@ public constructor(bytes: ByteArray) {
     timeSeconds: Float = state.animationTimeSeconds,
   ): RcNativeSessionUpdate = setNamedValue(name, RcNamedValue.Color(argb), timeSeconds)
 
+  /**
+   * Drop the host's value for a declared named value, as `RcPlayerState.clearNamedValue` does: the
+   * document drives it again (Swift twin: `NativeSwiftDocumentSession.clearNamedValue`).
+   */
+  @Throws(IllegalArgumentException::class)
+  public fun clearNamedValue(
+    name: String,
+    timeSeconds: Float = state.animationTimeSeconds,
+  ): RcNativeSessionUpdate {
+    requireValidNativeTime(timeSeconds)
+    pendingEvents.clear()
+    beginScheduledWork()
+    val qualifiedName = userQualified(name)
+    val declared = state.namedVariable(qualifiedName) != null
+    if (declared) state.clearNamedValue(qualifiedName)
+    return updateResult(declared, timeSeconds)
+  }
+
+  /** [name] as written when namespaced, else in the `USER:` namespace. */
+  private fun userQualified(name: String): String =
+    if (':' in name) name else "${RcNamedVariable.USER_DOMAIN}:$name"
+
   private fun setNamedValue(
     name: String,
     value: RcNamedValue,
@@ -459,7 +481,7 @@ public constructor(bytes: ByteArray) {
     requireValidNativeTime(timeSeconds)
     pendingEvents.clear()
     beginScheduledWork()
-    val qualifiedName = if (':' in name) name else "${RcNamedVariable.USER_DOMAIN}:$name"
+    val qualifiedName = userQualified(name)
     val accepted = value.fitsWireType(state.namedVariable(qualifiedName)?.type)
     if (!accepted) return updateResult(false, timeSeconds)
     val previousValue = state.namedValue(qualifiedName)
@@ -469,7 +491,7 @@ public constructor(bytes: ByteArray) {
     return try {
       updateResult(true, timeSeconds)
     } catch (error: IllegalArgumentException) {
-      // Putting the old value back is a host write too; an id the document drove is left driven.
+      // Putting the old float back is a host write too: a float id the document drove stays driven.
       state.setNamedValue(qualifiedName, previousValue)
       if (variableId != null && !wasPinned) state.clearFloatOverride(variableId)
       pendingEvents.clear()
