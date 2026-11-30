@@ -27,9 +27,8 @@ import Testing
       try pagers.offset(of: .first, atSecondsAfterRelease: OpenedPagers.afterTheLongestSettle) == 0)
   }
 
-  /// `getStopPosition` aims half the slope further: a tenth of a page flung on at a page per
-  /// second aims at 0.6 of a page, the next page. The touch expression is `touch · -1`, so a finger
-  /// moving towards the start moves the position towards the end.
+  /// `getStopPosition` aims half the slope further: a tenth of a page flung at a page per second
+  /// aims at 0.6 of a page. The expression is `touch · -1`, so the finger moves towards the start.
   @Test func aFlingCarriesHalfItsSlopeBeforeSnapping() throws {
     let pagers = try OpenedPagers()
     let towardsTheEndAtAPagePerSecond = -OpenedPagers.page
@@ -383,9 +382,8 @@ private struct OpenedPagers {
   /// AndroidX's namespace for the named values a host writes.
   static let userNamespace = "USER:"
 
-  /// The pagers with the first one's position also declared as the named variable
-  /// `positionName` of `variableType` (a `NamedVariable` type), which RcCreation never writes but
-  /// another writer may.
+  /// The pagers with the first one's position also named `positionName`, of `variableType` (a
+  /// `NamedVariable` type): RcCreation never names a position, but another writer may.
   init(namingTheFirstPosition variableType: Int32) throws {
     let positionID = try #require(try OpenedPagers().scrolls[Pager.first.rawValue].scrollPositionID)
     var wire = try WireDocument.load(from: Self.document(pageCount: Self.pageCount).encode())

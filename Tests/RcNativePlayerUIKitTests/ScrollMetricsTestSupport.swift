@@ -18,9 +18,8 @@ struct ScrollReadout: Decodable, Equatable {
   let contentLength: Float
 }
 
-/// The scroll-metrics fixtures (`renders/swift-creation/ScrollMetrics.swift.txt`) and the readouts
-/// the Kotlin player shows for them at rest and after a paged release, recorded by
-/// `RcScrollMetricsReferenceTest`.
+/// The scroll-metrics fixtures (`renders/swift-creation/ScrollMetrics.swift.txt`) and the Kotlin
+/// player's readouts of them at rest and after a paged release (`RcScrollMetricsReferenceTest`).
 enum ScrollMetricsDocument: String, CaseIterable {
   /// Four 240-point pages in a 240-point horizontal pager.
   case paged = "scroll-metrics-paged"

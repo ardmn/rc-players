@@ -117,9 +117,8 @@ import Testing
     #expect(stopPosition(from: Self.shortOfHalfANotch) == 0)
   }
 
-  /// `getStopPosition` aims half the slope further and clamps the aim to the range first: an aim
-  /// past the end settles on the end, a small one rounds to the nearest notch, and one before the
-  /// start settles on the start.
+  /// `getStopPosition` aims half the slope further and clamps the aim to the range first, then
+  /// rounds it to the nearest notch.
   @Test func aFlingAimsHalfItsSlopeFurther() {
     let length = Self.notchedLength
     let released = Self.shortOfHalfANotch
@@ -173,9 +172,8 @@ import Testing
       stopPosition(from: released, count: backwardsCount) == Self.notchedLength / -backwardsCount)
   }
 
-  /// A slope that overflows a float is refused, where AndroidX would ease to an infinity: both
-  /// positions of `touchX · steepFactor` are finite, but their difference over the slope's step
-  /// is not.
+  /// A slope that overflows is refused, where AndroidX eases to an infinity: both positions of
+  /// `touchX · steepFactor` are finite, their difference over the slope's step is not.
   @Test func aReleaseWhoseSlopeOverflowsDoesNotSettle() {
     // Under the largest float (about 3.4e38) at the finger's position, and over it per second.
     let steepFactor: Float = 3e38
@@ -245,9 +243,8 @@ import Testing
     #expect(stopPosition(from: 0, notchMaximum: 0, maximum: 0) == 0)
   }
 
-  /// `apply` clamps each eased value to the range. AndroidX's `overshootPastTheMaximum` release
-  /// still moves on before it turns back to its notch; with the maximum just past the release, the
-  /// clamp holds the curve there.
+  /// `apply` clamps each eased value to the range: `overshootPastTheMaximum` moves on before it
+  /// turns back, and a maximum just past the release holds it there.
   @Test func theSettleIsHeldInsideTheRange() throws {
     let overshoot = try referenceRelease(named: ReferenceCaseName.overshootPastTheMaximum)
     let furthestPosition = try #require(overshoot.samples.map(\.position).max())
