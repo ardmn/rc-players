@@ -24,24 +24,25 @@ import Testing
   }
 
   static func drawsTheWhole(
-    _ value: String, style: Corpus.Style = Corpus.defaultStyle,
+    _ wholeText: String, style: Corpus.Style = Corpus.defaultStyle,
     limit: Corpus.LineLimit = Corpus.unlimited, in box: CGSize
   ) -> CutTextComparison {
     let reference = Probe.draw(
-      Corpus.snapshot(Probe.exactlyDrawnHead(of: value), style: style, limit: limit), in: box,
+      Corpus.snapshot(Probe.exactlyDrawnHead(of: wholeText), style: style, limit: limit), in: box,
       longTextLength: cutsNoText)
     let candidate = Probe.draw(
-      Corpus.snapshot(value, style: style, limit: limit), in: box, longTextLength: cutsEveryText)
+      Corpus.snapshot(wholeText, style: style, limit: limit), in: box, longTextLength: cutsEveryText
+    )
     return CutTextComparison(
       drawsTheSame: candidate.pixels == reference.pixels,
-      wasCut: candidate.shownUnits < value.utf16.count)
+      wasCut: candidate.shownUnits < wholeText.utf16.count)
   }
 
   // Kotlin: aCutTextDrawsWhatTheWholeTextDraws.
   @Test(.timeLimit(.minutes(10)))
   func aCutTextDrawsWhatTheWholeTextDraws() {
     let comparisons = Corpus.cases.map {
-      ($0.label, Self.drawsTheWhole($0.value, style: $0.style, limit: $0.limit, in: $0.box))
+      ($0.label, Self.drawsTheWhole($0.wholeText, style: $0.style, limit: $0.limit, in: $0.box))
     }
 
     let differing = comparisons.filter { !$0.1.drawsTheSame }.map(\.0)
@@ -59,6 +60,9 @@ import Testing
   static let shortWords = 500
   /// Far enough into a line for an `x`'s ink to show.
   static let glyphTop: CGFloat = 10
+  /// The prefix's last lines Kotlin's `RC_UNSETTLED_PREFIX_LINES` counts as breaking where the
+  /// prefix ends.
+  static let linesThePrefixEndMayBreak = 2
 
   /// Kotlin: aPrefixWhoseLastLinesShowIsNotTaken. A prefix whose unsettled last lines show in
   /// the box is not taken: they break where the prefix ends, not where the whole text does.
@@ -74,7 +78,7 @@ import Testing
       let prefixLineTops = Probe.lineTops(
         of: Corpus.snapshot(firstPrefix), width: Self.prefixBoxWidth)
 
-      for shown in 1...NativeVisibleTextPrefix.unsettledLines {
+      for shown in 1...Self.linesThePrefixEndMayBreak {
         let boxHeight = prefixLineTops[prefixLineTops.count - shown] + Self.glyphTop
         let box = CGSize(width: Self.prefixBoxWidth, height: boxHeight)
         let comparison = Self.drawsTheWhole(text, in: box)
@@ -101,17 +105,38 @@ import Testing
     #expect(drawn.accessibilityText == text)
   }
 
+  /// Words, and short lines whose head is narrower than the box while a later line is not.
+  nonisolated static let measuredTexts = [
+    Corpus.longText("word "),
+    Corpus.longText("ab\n") + String(repeating: "x ", count: Corpus.longLineWords),
+  ]
+
   /// Kotlin: anIntrinsicParentGetsTheWholeTextsSize. A cut text measures as the whole text does,
   /// up to the box: a parent sizes it as it would the whole text.
-  @Test(arguments: [Self.smallBox, Self.tallBox])
-  func aCutTextMeasuresAsTheWholeTextInTheBox(_ box: CGSize) {
-    let text = Corpus.snapshot(Corpus.longText("word "))
+  @Test(arguments: measuredTexts, [Self.smallBox, Self.tallBox])
+  func aCutTextMeasuresAsTheWholeTextInTheBox(_ wholeText: String, _ box: CGSize) {
+    let text = Corpus.snapshot(wholeText)
 
     let reference = Probe.measuredSize(text, in: box, longTextLength: Self.cutsNoText)
     let candidate = Probe.measuredSize(text, in: box, longTextLength: Self.cutsEveryText)
 
     #expect(candidate.width == reference.width)
     #expect(min(candidate.height, box.height) == min(reference.height, box.height))
+  }
+
+  /// In a box of unbounded height (a scroll, or overflow that shows past the box) a text is
+  /// cut at its line cap only, and with no cap laid out whole, as Kotlin's search stops on the
+  /// cap alone there.
+  @Test(arguments: [3, 0])
+  func anUnboundedBoxCutsATextAtItsLineCapOnly(_ lineCap: Int) {
+    let text = NSAttributedString(string: Corpus.longText("word "))
+
+    let shown = NativeVisibleTextPrefix.length(
+      of: text, width: Self.smallBox.width, height: .infinity, maximumLines: lineCap,
+      lineBreakMode: .byTruncatingTail, longTextLength: Self.cutsEveryText)
+
+    let noCap = 0
+    #expect((shown < text.length) == (lineCap != noCap), "\(shown) of \(text.length)")
   }
 
   /// Kotlin: aCutTextInAResizedBoxDrawsWhatTheWholeTextDraws.

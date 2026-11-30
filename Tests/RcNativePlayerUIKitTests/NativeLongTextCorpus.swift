@@ -24,7 +24,7 @@ enum NativeLongTextCorpus {
   static let unlimitedLines = Int.max
 
   /// The texts, by name: Kotlin's, then Arabic and Hebrew as one word and as words.
-  static let texts: [(name: String, value: String)] = [
+  static let texts: [(name: String, wholeText: String)] = [
     ("one word", longText("x")),
     ("words", longText("word ")),
     ("mixed", longText("Abc 123, déf-ghi; ")),
@@ -80,7 +80,7 @@ enum NativeLongTextCorpus {
   /// One text in one box, style and line limit.
   struct Case {
     let label: String
-    let value: String
+    let wholeText: String
     let style: Style
     let limit: LineLimit
     let box: CGSize
@@ -95,7 +95,7 @@ enum NativeLongTextCorpus {
             label:
               "\(text.name) in \(box.width)x\(box.height), \(style.name), overflow "
               + "\(limit.overflow), \(limit.maximumLines) lines",
-            value: text.value, style: style, limit: limit, box: box)
+            wholeText: text.wholeText, style: style, limit: limit, box: box)
         }
       }
     }
@@ -105,10 +105,10 @@ enum NativeLongTextCorpus {
   static let unlimited = limits[0]
 
   static func snapshot(
-    _ value: String, style: Style = defaultStyle, limit: LineLimit = unlimited
+    _ wholeText: String, style: Style = defaultStyle, limit: LineLimit = unlimited
   ) -> NativeSwiftTextSnapshot {
     NativeSwiftTextSnapshot(
-      value: value, colorARGB: opaqueBlackARGB, size: style.size,
+      value: wholeText, colorARGB: opaqueBlackARGB, size: style.size,
       style: NativeSwiftFontStyle.normal, weight: NativeSwiftTextSnapshot.normalWeight,
       familyID: NativeTestWire.defaultFontFamilyID, alignment: style.alignment,
       overflow: limit.overflow,

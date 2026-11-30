@@ -62,10 +62,8 @@ import RcNativePlayerCore
     return tops
   }
 
-  /// The head of `text` the reference draws: the whole text, or on AppKit at most its first
-  /// ``appKitKernedUnits``, the longest `NSStringDrawing` still kerns. AppKit draws a longer string
-  /// unkerned (20,000 x "word " draws exactly as its first 8,192 units at `.kern: 0`), so the
-  /// whole text would be an oracle for that, not for the lines a box shows.
+  /// The head of `text` the reference draws: on AppKit its first ``appKitKernedUnits``, as AppKit
+  /// draws a string over 10,240 units unkerned (exactly as its 8,192-unit head at `.kern: 0`).
   static func exactlyDrawnHead(of text: String) -> String {
     #if canImport(UIKit)
       return text

@@ -64,13 +64,8 @@
     /// label asked to fit `core_text_simple`'s 228-point line answered 232.
     static let cellInset: CGFloat = 2
 
-    /// The size a `CoreText` component's text takes within `maxWidth`, laid out by TextKit as the
-    /// UIKit renderer measures it: no line-fragment padding, the policy's line count, and a
-    /// truncating last line under an ellipsis. The field's own fitting size is not used — it adds
-    /// its cell padding (`core_text_simple`'s 228-point line answered 232) — and a truncating
-    /// line-break mode there makes it one line, where TextKit truncates only the last it keeps.
-    /// Line breaking is TextKit's own: where it wraps differently from Android, that is an accepted
-    /// difference, not something this host imitates.
+    /// The size `text` takes within `maxWidth` laid out by TextKit as UIKit measures it, not the
+    /// field's fitting size, which adds its cell padding (a 228-point line answered 232).
     func measured(_ text: NativeSwiftTextSnapshot, maxWidth: CGFloat, maxHeight: CGFloat)
       -> CGSize
     {

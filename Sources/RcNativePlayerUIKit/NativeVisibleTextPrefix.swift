@@ -10,12 +10,8 @@ import Foundation
 // (https://github.com/ardmn/rc-players/blob/e2c7fd48523464495149a09b33361c38e0fdbd5a/rc-player/compose/src/commonMain/kotlin/ee/schimke/composeai/rcplayer/compose/RcLongText.kt),
 // this project's own Apache 2.0 code, so a long host string costs what its box shows here too.
 
-/// The part of a long text that a bounded box can show, so TextKit lays out and draws only that:
-/// a megabyte took TextKit 1-2 s per label, a frame has 16 ms.
-///
-/// A text is cut only after a prefix's settled lines (all but its last
-/// ``unsettledLines``, which break where the prefix ends) reach past the box or the line cap, so
-/// the box shows the same lines, glyphs and truncation as with the whole text.
+/// The prefix of a long text a bounded box shows, so TextKit lays out and draws only that (a
+/// megabyte took 1-2 s per label): one whose settled lines pass the box or the line cap.
 enum NativeVisibleTextPrefix {
   /// Text longer than this many UTF-16 units may be cut, the Kotlin `RC_LONG_TEXT_LENGTH`.
   static let longTextLength = 16_384
@@ -30,12 +26,9 @@ enum NativeVisibleTextPrefix {
   static let unsettledLines = 2
 
   /// The UTF-16 length of `text` to lay out in a `width` x `height` box: the first tried prefix
-  /// whose settled lines fill the box or pass `maximumLines`, else `text.length`.
+  /// whose settled lines pass the box's bottom or `maximumLines`, else `text.length`.
   ///
-  /// An unbounded `height` (pass `.infinity`, as for visible overflow) ends the search on the
-  /// line cap only, so with no cap the whole text is laid out, since all of it shows. TextKit is
-  /// near linear there (a megabyte in 0.6-1.5 s) except for one long Arabic word (50,000 letters
-  /// took 20 s), which only a cut bounds.
+  /// An unbounded `height` (`.infinity`) stops on the line cap only: with no cap all lines show.
   ///
   /// - Parameters:
   ///   - maximumLines: the line cap, 0 for none, as `NSTextContainer` takes it.
