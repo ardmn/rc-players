@@ -483,21 +483,30 @@ private class CmpSession(
   /**
    * A `trigger` is a one-shot stimulus followed by a single measure/paint (§3).
    *
+   * The reference measures it at the instant its frame sequence starts (`currentTime =
+   * base_time_millis`, frame 0's time), so its frame runs at that sequence's animation time 0: a
+   * layout move it starts is at its origin on frame 0 and lands 300 ms later, as in the golds.
+   *
    * Only `resize` and `click` triggers appear in the corpus; anything else throws rather than being
    * silently treated as a no-op, which would turn the step's checks into false passes.
    */
   private fun trigger(step: Step) {
     val trigger = step.obj("trigger") ?: throw UnsupportedStepKind("trigger(no payload)")
     fun number(key: String): Float? = (trigger[key] as? JsonPrimitive)?.content?.toFloatOrNull()
+    animationSeconds = 0.0
     when ((trigger["type"] as? JsonPrimitive)?.content) {
-      "resize" ->
-        resize(number("width")?.toInt() ?: width, number("height")?.toInt() ?: height, frames = 1)
-      "click" -> {
-        press(Offset(number("x") ?: 0f, number("y") ?: 0f), release = true)
-        paint(frames = 1)
+      "resize" -> {
+        width = number("width")?.toInt() ?: width
+        height = number("height")?.toInt() ?: height
+        test.scene.size = IntSize(width, height)
       }
+      "click" -> press(Offset(number("x") ?: 0f, number("y") ?: 0f), release = true)
       else -> throw UnsupportedStepKind("trigger(${trigger["type"]})")
     }
+    test.waitForIdle()
+    advanceFrame()
+    animationSeconds = 0.0
+    test.waitForIdle()
   }
 
   /**
