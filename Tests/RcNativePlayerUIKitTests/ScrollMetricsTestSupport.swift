@@ -31,6 +31,10 @@ enum ScrollMetricsDocument: String, CaseIterable {
   static var pageWidth: Float {
     get throws { Float(try paged.size.width) }
   }
+  /// A page's width in pixels, as the document's variables hold it.
+  static var pagePixels: Float {
+    get throws { try pageWidth * pixelsPerPoint }
+  }
 
   /// The fixtures are written at `displayScale: 2`, so a variable holds two pixels per point.
   static let pixelsPerPoint: Float = 2
@@ -151,6 +155,12 @@ func firstScroll(in node: NativeSwiftNodeSnapshot) -> NativeSwiftNodeSnapshot? {
     /// How long a step may take: a cold simulator can take this long to open a document.
     private static let patience: TimeInterval = 60
     private(set) var handedLayouts: [[Int: NativeSwiftScrollMeasurement]] = []
+    /// How many scroll layout inputs the session applied; consecutive layouts are one input.
+    private(set) var appliedScrollLayoutInputs = 0
+    /// How many frames the player judged for installing; each reports its diagnostics once.
+    private(set) var reportedDiagnostics = 0
+    /// How many frames the player has installed.
+    var installedFrames: Int { view.installedFrameCount }
     private var errors: [RemoteComposeNativePlayerError] = []
     private let view: RemoteComposeNativePlayerView
 
@@ -162,22 +172,52 @@ func firstScroll(in node: NativeSwiftNodeSnapshot) -> NativeSwiftNodeSnapshot? {
         data: try document.encodedBytes, resourceResolver: nil, onError: { _ in })
       view.onError = { [weak self] in self?.errors.append($0) }
       view.onInputApplied = { [weak self] input in
-        if case .scrollLayout(let measured) = input { self?.handedLayouts.append(measured) }
+        if case .scrollLayout(let handOff) = input {
+          self?.handedLayouts.append(handOff.measurements)
+          self?.appliedScrollLayoutInputs += 1
+        }
       }
+      view.onDiagnostics = { [weak self] _ in self?.reportedDiagnostics += 1 }
     }
 
     /// Whether the player is reopening the document from its bytes.
     var isReopening: Bool { view.isOpeningDocument }
 
-    /// Opens the document at its declared size and lays it out until its scroll layout is queued,
-    /// without giving the player a turn to apply it: a first pass refines the estimate, and the
-    /// settled second pass hands the layout over.
-    func openAndQueueTheScrollLayout() async throws {
+    /// Opens the document and lays it out until its scroll layout is queued, without giving the
+    /// player a turn; `wrappingContent` lays it out with wrap-content sizing.
+    func openAndQueueTheScrollLayout(wrappingContent: Bool = false) async throws {
+      if wrappingContent { view.contentSizing = .wrapContent }
       view.frame = CGRect(origin: .zero, size: try document.size)
       try await waitUntil("the document opens", within: Self.patience) { !view.isOpeningDocument }
       view.layoutIfNeeded()
       layOutTheDocumentAgain()
       try #require(view.hasOutstandingInput && handedLayouts.isEmpty)
+    }
+
+    /// Queues `inputs` in one main-actor turn, then lays out until the player settles.
+    func queueAndSettle(_ inputs: [NativePlayerEngine.Input]) async throws {
+      for input in inputs { try #require(view.enqueueForTesting(input)) }
+      try await settle()
+    }
+
+    /// Renders `count` frames, each as soon as the player is free, laying none of them out, then
+    /// lays out until settled: frames arriving faster than layout.
+    func renderFramesWithoutLayout(_ count: Int, from timeSeconds: TimeInterval) async throws {
+      for index in 0..<count {
+        view.renderFrame(at: timeSeconds + TimeInterval(index))
+        try await waitUntil("the frame is installed", within: Self.patience) { !view.isBusy }
+      }
+      try await settle()
+    }
+
+    /// How many inputs the player has queued and not yet applied.
+    var queuedInputCount: Int { view.queuedInputCount }
+
+    /// Resizes the view to `width` and lays it out again, without giving the player a turn.
+    func layOutAgain(atWidth width: CGFloat) {
+      view.frame.size.width = width
+      view.layoutIfNeeded()
+      layOutTheDocumentAgain()
     }
 
     /// SwiftPM runs without a window, so nothing services a pending layout: this lays the document
@@ -220,6 +260,47 @@ func firstScroll(in node: NativeSwiftNodeSnapshot) -> NativeSwiftNodeSnapshot? {
       try await layOutUntilSettled()
     }
 
+    /// The resolves and session copies the open session has cost so far.
+    var work: (resolves: Int, copies: Int) {
+      get throws {
+        let count = try #require(view.sessionWorkCount)
+        return (count.resolves, count.copies)
+      }
+    }
+
+    /// Resolves and installs one more frame of the open document, and lays it out until settled.
+    func renderAFrame(at timeSeconds: TimeInterval) async throws {
+      view.renderFrame(at: timeSeconds)
+      try await settle()
+    }
+
+    /// Resizes the view to `width`, keeping its height, and lays it out until settled.
+    func resize(toWidth width: CGFloat) async throws {
+      view.frame.size.width = width
+      try await settle()
+    }
+
+    /// Moves to the background and back, and lays out until the layout the document view offers
+    /// again is applied and the player settles.
+    func returnFromTheBackground() async throws {
+      let handedBefore = handedLayouts.count
+      moveToBackgroundAndBack()
+      try await waitUntil("the layout reaches the session again", within: Self.patience) {
+        view.layoutIfNeeded()
+        return handedLayouts.count > handedBefore
+      }
+      try await settle()
+    }
+
+    /// Lays the view out until the player has no work left and a further pass queues none.
+    private func settle() async throws {
+      try await waitUntil("the player settles", within: Self.patience) {
+        layOutTheDocumentAgain()
+        return !view.isBusy
+      }
+      try #require(errors.isEmpty, "\(errors)")
+    }
+
     private func layOutUntilSettled() async throws {
       view.layoutIfNeeded()
       try await waitUntil("the layout reaches the session", within: Self.patience) {
@@ -230,5 +311,93 @@ func firstScroll(in node: NativeSwiftNodeSnapshot) -> NativeSwiftNodeSnapshot? {
       try await waitUntil("the player settles again", within: Self.patience) { !view.isBusy }
       try #require(errors.isEmpty, "\(errors)")
     }
+  }
+
+  /// A wrap-content document view driven by its engine directly, frame by frame, so a test decides
+  /// when the live session changes and when the view lays out.
+  @MainActor final class EngineDrivenDocumentView {
+    let engine: NativePlayerEngine
+    let view: NativeDocumentView
+    private let handOffLog: HandOffLog
+    /// The view's registry; an update with another one rebuilds the view.
+    private let customComponents: RemoteComposeNativeCustomComponentRegistry
+    /// Every layout the view handed to the session, oldest first.
+    var handOffs: [NativeScrollLayoutHandOff] { handOffLog.handOffs }
+
+    /// Shared with the view's hand-off callback, which exists before `self` does.
+    private final class HandOffLog {
+      var handOffs: [NativeScrollLayoutHandOff] = []
+    }
+
+    /// Opens `document`, lays it out at its declared width, and shows the frame its first layout
+    /// brings, so the shown frame is settled.
+    init(settling document: ScrollMetricsDocument) async throws {
+      let handOffLog = HandOffLog()
+      let customComponents = RemoteComposeNativeCustomComponentRegistry()
+      self.handOffLog = handOffLog
+      self.customComponents = customComponents
+      let opened: NativePlayerEngine.Frame
+      (engine, opened) = try await NativePlayerEngine.open(
+        data: document.encodedBytes,
+        maximumDocumentBytes: ScrollMetricsDocument.maximumDocumentBytes)
+      view = try documentView(
+        of: opened, sizedAs: document, contentSizing: .wrapContent,
+        customComponents: customComponents
+      ) { [handOffLog] handOff in
+        handOffLog.handOffs.append(handOff)
+        return true
+      }
+      try await showTheFrameOfTheLatestLayout()
+    }
+
+    /// The texts the view shows, depth first.
+    var shownTexts: [String] { Self.texts(in: view) }
+
+    /// Widens the view by `points` and lays it out once, as a rotation does.
+    func widen(by points: CGFloat) {
+      view.frame.size.width += points
+      view.layoutIfNeeded()
+    }
+
+    /// Hands the view's latest layout to the session and shows the frame it brings.
+    func showTheFrameOfTheLatestLayout() async throws {
+      view.layoutIfNeeded()
+      let latest = try #require(handOffs.last)
+      let frame = try #require(try await engine.apply(.scrollLayout(latest)).frame)
+      let model = try NativeDocument(frame: frame, timeSeconds: 0, limits: .default)
+      try #require(
+        view.update(
+          document: model, resources: try resourceStore(of: model),
+          customComponents: customComponents))
+      view.layoutIfNeeded()
+    }
+
+    private static func texts(in view: UIView) -> [String] {
+      ((view as? UILabel)?.text.map { [$0] } ?? []) + view.subviews.flatMap(texts)
+    }
+  }
+
+  /// A document view of `frame`'s document, sized to `document`, that hands its scroll layouts to
+  /// `onScrollLayout`.
+  @MainActor func documentView(
+    of frame: NativePlayerEngine.Frame, sizedAs document: ScrollMetricsDocument,
+    contentSizing: RemoteComposeNativePlayerContentSizing = .fitDocument,
+    customComponents: RemoteComposeNativeCustomComponentRegistry = .init(),
+    onScrollLayout: @escaping (NativeScrollLayoutHandOff) -> Bool
+  ) throws -> NativeDocumentView {
+    let model = try NativeDocument(frame: frame, timeSeconds: 0, limits: .default)
+    let view = NativeDocumentView(
+      document: model, resources: try resourceStore(of: model), customComponents: customComponents,
+      contentSizing: contentSizing, onGesture: { _, _, _ in }, onClickArea: { _, _ in },
+      onCustomReturn: { _, _, _ in }, onScrollLayout: onScrollLayout)
+    view.frame = CGRect(origin: .zero, size: try document.size)
+    return view
+  }
+
+  /// A resource store holding `model`'s own images and fonts.
+  @MainActor func resourceStore(of model: NativeDocument) throws -> NativeResourceStore {
+    try NativeResourceStore(
+      resources: model.images, fonts: model.fonts, limits: .default,
+      cache: NativeImageCache(countLimit: 1, totalCostLimit: 1))
   }
 #endif

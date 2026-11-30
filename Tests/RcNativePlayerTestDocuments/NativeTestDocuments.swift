@@ -57,6 +57,48 @@ public enum NativeTestDocuments {
     return wire.data
   }
 
+  /// The scrolled row's component id in ``scrolledRow(maximumName:)``.
+  public static let scrolledRowID = 30
+  /// The row's content component: any id distinct from the document's others.
+  public static let scrolledRowContentID = 31
+  /// The variable ``scrolledRow(maximumName:)``'s scroll loads its maximum offset into.
+  public static let scrollMaximumID = 571
+
+  /// A 200×100 document holding one horizontally scrolled row whose maximum offset is the float
+  /// named `maximumName`; a tap on the row copies it, so the host measures the scroll, and then,
+  /// given `tapWritesMaximum`, writes that value into it.
+  public static func scrolledRow(maximumName: String, tapWritesMaximum: Float? = nil) -> Data {
+    typealias Op = NativeSwiftWireOpcode
+    let positionID = scrollMaximumID - 1
+    let contentLengthID = scrollMaximumID + 1
+    let tapCopyID = scrollMaximumID + 2
+    let wire = NativeTestWire()
+    wire.header(width: 200, height: 100)
+    for variableID in [positionID, scrollMaximumID, contentLengthID, tapCopyID] {
+      wire.u8(Op.dataFloat).int(variableID).float(0)
+    }
+    wire.named(scrollMaximumID, NativeTestWire.NamedType.float, maximumName)
+    wire.u8(Op.layoutRoot).int(1)
+    wire.u8(Op.layoutRow).int(scrolledRowID).int(0)
+      .int(NativeSwiftPositioning.start).int(NativeSwiftPositioning.top).float(0)
+    wire.u8(Op.modifierScroll).int(NativeSwiftScrollDirection.horizontal.rawValue)
+      .int(NativeTestWire.reference(positionID)).int(NativeTestWire.reference(scrollMaximumID))
+      .int(NativeTestWire.reference(contentLengthID))
+    wire.u8(Op.containerEnd)
+    wire.u8(Op.modifierClick)
+    wire.u8(Op.valueFloatChangeAction).int(tapCopyID)
+      .int(NativeTestWire.reference(scrollMaximumID))
+    if let tapWritesMaximum {
+      wire.u8(Op.valueFloatChangeAction).int(scrollMaximumID).float(tapWritesMaximum)
+    }
+    wire.u8(Op.containerEnd)
+    wire.u8(Op.layoutContent).int(scrolledRowContentID)
+    wire.box(id: boxID, size: 50)
+    // Closes the content, the row and the root.
+    for _ in 0..<3 { wire.u8(Op.containerEnd) }
+    return wire.data
+  }
+
   /// The id of the text in ``label()``.
   public static let labelID = 20
 
@@ -211,6 +253,12 @@ public final class NativeTestWire {
     int(bytes.count)
     data.append(contentsOf: bytes)
     return self
+  }
+
+  /// A float word that reads variable `id`: a NaN whose payload is the id, as
+  /// `NativeSwiftFloatExpression` encodes a reference.
+  public static func reference(_ id: Int) -> Int {
+    Int(Int32(bitPattern: 0xff80_0000 | UInt32(id)))
   }
 
   /// The version-1 header for a `width`×`height` document.

@@ -58,20 +58,33 @@ extension NativeLayoutEngine {
 /// Hands a document view's settled scroll layout to the live session once.
 @MainActor final class NativeScrollLayoutHandOver {
   /// Returns whether the player took the layout; a refused one is offered again on the next pass.
-  private let deliver: ([Int: NativeSwiftScrollMeasurement]) -> Bool
+  private let deliver: (NativeScrollLayoutHandOff) -> Bool
   /// What `deliver` last took, so a settled layout is sent once.
   private var sentLayout: [Int: NativeSwiftScrollMeasurement] = [:]
+  /// Whether the next layout handed over asks for a frame even if the view shows it.
+  private var asksForAFrame = false
 
-  init(deliver: @escaping ([Int: NativeSwiftScrollMeasurement]) -> Bool) {
+  init(deliver: @escaping (NativeScrollLayoutHandOff) -> Bool) {
     self.deliver = deliver
   }
 
   /// Hands over the scroll extents of `measured` unless the session already holds them.
-  func offer(_ measured: [Int: NativeSwiftMeasuredSize]) {
+  /// `isShown`: whether the view shows a frame resolved from them.
+  func offer(_ measured: [Int: NativeSwiftMeasuredSize], isShown: Bool) {
     let layout = measured.compactMapValues(\.scroll)
-    if layout != sentLayout, deliver(layout) { sentLayout = layout }
+    if layout != sentLayout,
+      deliver(NativeScrollLayoutHandOff(measurements: layout, isShown: isShown && !asksForAFrame))
+    {
+      sentLayout = layout
+      asksForAFrame = false
+    }
   }
 
   /// Forgets what was sent, for a new session or one whose queued layout may have been dropped.
-  func forget() { sentLayout = [:] }
+  /// `askingForAFrame`: the layout is handed over again as unshown, since the frame that showed
+  /// it may have been dropped too.
+  func forget(askingForAFrame: Bool = false) {
+    sentLayout = [:]
+    asksForAFrame = askingForAFrame
+  }
 }

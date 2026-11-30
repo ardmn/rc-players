@@ -1204,6 +1204,7 @@ internal fun RcComposePlayerResolved(
           LocalRcTypefaces provides typefaces,
           LocalRcCustomComponents provides customComponents,
           LocalRcInvalidate provides invalidate,
+          LocalRcReadScrollVariables provides prepared.readScrollVariables,
           LocalRcOffscreenTargets provides offscreenTargets,
           LocalRcTouchExpressions provides touchExpressions,
           LocalRcVisibilityFunctions provides visibilityFunctions,
@@ -2793,6 +2794,12 @@ private val LocalRcFonts = staticCompositionLocalOf { RcDocumentFonts.Empty }
 private val LocalRcTypefaces = staticCompositionLocalOf<RcTypefaceLoader> { RcTypefaceLoader.Empty }
 private val LocalRcCustomComponents = staticCompositionLocalOf { RcCustomComponentRegistry.Empty }
 private val LocalRcInvalidate = staticCompositionLocalOf<() -> Unit> { {} }
+
+/**
+ * Scroll variables the document reads, at least one per read scroll
+ * ([RcPreparedDocument.readScrollVariables]). Null, outside a prepared player, counts all as read.
+ */
+private val LocalRcReadScrollVariables = staticCompositionLocalOf<Set<Int>?> { null }
 private val LocalRcOffscreenTargets =
   staticCompositionLocalOf<RcOffscreenTargetPool> {
     error("No document-scoped offscreen target pool")
@@ -4494,8 +4501,14 @@ private fun Modifier.applyAndroidXScroll(
   val scrollState = rememberScrollState(initialPosition.coerceAtLeast(0))
   val touchRuntime = touch?.let { remember(it) { RcTouchExpressionRuntime(it) } }
   val invalidate = LocalRcInvalidate.current
+  val readScrollVariables = LocalRcReadScrollVariables.current
+  // Whether anything reads what a range change moves (the range, and the position it clamps).
+  val variablesRead =
+    remember(operation, readScrollVariables) {
+      readScrollVariables == null || operation.variableIds().any { it in readScrollVariables }
+    }
 
-  LaunchedEffect(scrollState, operation, state) {
+  LaunchedEffect(scrollState, operation, state, variablesRead) {
     // The first position is where the scroll starts, not a move across a stop; and a change to
     // the range alone (a layout change, the position unmoved) is not a move either.
     var lastPosition: Int? = null
@@ -4530,12 +4543,12 @@ private fun Modifier.applyAndroidXScroll(
             state.publishComponentContentSize(componentId, width = contentExtent)
           }
         }
-        // What reads the published range is re-evaluated only on an invalidation; a frame that
-        // only moves the position leaves it as it was.
+        // Per value, as a host write: only readers of a moved id update (AndroidX marks only an
+        // id's listeners dirty); the whole player only with per-value invalidation off.
         val extents = maximum to viewport
-        if (extents != publishedExtents) {
+        if (variablesRead && extents != publishedExtents) {
           publishedExtents = extents
-          invalidate()
+          (state.onValuesChanged ?: invalidate)()
         }
       }
   }

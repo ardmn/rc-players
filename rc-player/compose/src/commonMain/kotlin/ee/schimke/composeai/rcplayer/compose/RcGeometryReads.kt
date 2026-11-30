@@ -1,12 +1,14 @@
 package ee.schimke.composeai.rcplayer.compose
 
 import ee.schimke.composeai.rcplayer.protocol.RcBackgroundModifier
+import ee.schimke.composeai.rcplayer.protocol.RcBinaryData
 import ee.schimke.composeai.rcplayer.protocol.RcBitmapData
 import ee.schimke.composeai.rcplayer.protocol.RcBorderModifier
 import ee.schimke.composeai.rcplayer.protocol.RcComponentValue
 import ee.schimke.composeai.rcplayer.protocol.RcCustomLayout
 import ee.schimke.composeai.rcplayer.protocol.RcDataMapLookup
 import ee.schimke.composeai.rcplayer.protocol.RcDocumentCodec
+import ee.schimke.composeai.rcplayer.protocol.RcFloatConstant
 import ee.schimke.composeai.rcplayer.protocol.RcFloatExpression
 import ee.schimke.composeai.rcplayer.protocol.RcFloatWord
 import ee.schimke.composeai.rcplayer.protocol.RcFontData
@@ -18,6 +20,8 @@ import ee.schimke.composeai.rcplayer.protocol.RcImpulseStart
 import ee.schimke.composeai.rcplayer.protocol.RcIntegerExpression
 import ee.schimke.composeai.rcplayer.protocol.RcLoopOperation
 import ee.schimke.composeai.rcplayer.protocol.RcMarqueeModifier
+import ee.schimke.composeai.rcplayer.protocol.RcNoArg
+import ee.schimke.composeai.rcplayer.protocol.RcOpcodes
 import ee.schimke.composeai.rcplayer.protocol.RcOperation
 import ee.schimke.composeai.rcplayer.protocol.RcParticleDefine
 import ee.schimke.composeai.rcplayer.protocol.RcRoundedClipRectModifier
@@ -49,9 +53,9 @@ import ee.schimke.composeai.rcplayer.protocol.RcWireWriter
  * pass is already in place when the frame is drawn, so the first frame is the same.
  *
  * The answer is conservative. A geometry value is followed through the float expressions that read
- * it; every other operation that might name one of those ids, by [mentionedIds], counts as a layout
- * read unless it is one of the paint-time readers above. A wrong "settles" costs only the time it
- * always cost; a wrong "doesn't" would draw a first frame against zero sizes.
+ * it; every other operation that might name one of those ids, by [mentionedAmong], counts as a
+ * layout read unless it is one of the paint-time readers above. A wrong "settles" costs only the
+ * time it always cost; a wrong "doesn't" would draw a first frame against zero sizes.
  */
 internal fun rcGeometryReachesLayout(operations: List<RcOperation>): Boolean {
   val values = operations.filterIsInstance<RcComponentValue>()
@@ -85,39 +89,80 @@ internal fun rcGeometryReachesLayout(operations: List<RcOperation>): Boolean {
       is RcFontData -> continue
       else -> Unit
     }
-    val mentioned = operation.mentionedIds() ?: return true
-    if (mentioned.any { it in geometry }) return true
+    if (operation.mentionedAmong(geometry)?.isNotEmpty() != false) return true
   }
   return false
 }
 
 /**
- * Every id this operation's encoding could name: the 2-, 3- and 4-byte big-endian value at every
- * offset, and the id every 4-byte NaN box carries. Wider than the ids it really reads, which only
- * makes [rcGeometryReachesLayout] more cautious; null when the operation does not encode. A text's
- * bytes name nothing, so a text reports only its own id.
+ * Scroll variables something besides their own scroll (and its touch expression, which reads them
+ * live mid-gesture) names, by [mentionedAmong]: at least one per read scroll. O(encoded bytes),
+ * plus O(scrolls) per new read.
  */
-private fun RcOperation.mentionedIds(): Set<Int>? {
-  if (this is RcTextData) return setOf(id)
+internal fun rcReadScrollVariables(operations: List<RcOperation>): Set<Int> {
+  val scrolls =
+    operations
+      .filterIsInstance<RcScrollModifier>()
+      .map { it.variableIds() }
+      .filter { it.isNotEmpty() }
+  val variables = scrolls.flatMapTo(mutableSetOf()) { it }
+  if (variables.isEmpty()) return emptySet()
+  val read = mutableSetOf<Int>()
+  // The variables of the scroll whose linked children (up to its container end) are being read.
+  var enclosingScroll = emptySet<Int>()
+  for (operation in operations) {
+    val written =
+      when (operation) {
+        // Payloads: an image, a font, or an embedded document's own namespace.
+        is RcBitmapData,
+        is RcFontData,
+        is RcBinaryData -> continue
+        is RcScrollModifier -> operation.variableIds().also { enclosingScroll = it }
+        is RcTouchExpression -> enclosingScroll
+        // A starting position's declaration writes it.
+        is RcFloatConstant -> setOf(operation.id)
+        else -> {
+          if (operation is RcNoArg && operation.opcode == RcOpcodes.CONTAINER_END) {
+            enclosingScroll = emptySet()
+          }
+          emptySet()
+        }
+      }
+    val mentioned = operation.mentionedAmong(variables) ?: return variables
+    val readBefore = read.size
+    mentioned.filterTo(read) { it !in written }
+    // Rechecked only when a read was found: O(scrolls) per new read, not per operation.
+    if (read.size > readBefore && scrolls.all { ids -> ids.any(read::contains) }) break
+  }
+  return read
+}
+
+/** The variables a scroll writes: its position, maximum offset and content length. */
+internal fun RcScrollModifier.variableIds(): Set<Int> =
+  setOfNotNull(position.referencedId, max.referencedId, notchMax.referencedId)
+
+/**
+ * Which of [ids] any 2-, 3- or 4-byte window or NaN box of this operation's encoding names (wider
+ * than its reads, so callers stay cautious); null when it does not encode.
+ */
+private fun RcOperation.mentionedAmong(ids: Set<Int>): Set<Int>? {
+  if (this is RcTextData) return if (id in ids) setOf(id) else emptySet()
   val bytes =
     runCatching { RcWireWriter().also { RcDocumentCodec.encodeOperation(it, this) }.toByteArray() }
       .getOrNull() ?: return null
-  fun at(offset: Int, width: Int): Int {
-    var bits = 0
-    for (i in 0 until width) bits = (bits shl 8) or (bytes[offset + i].toInt() and 0xff)
-    return bits
-  }
-  return buildSet {
-    for (offset in bytes.indices) {
-      if (offset + 2 <= bytes.size) add(at(offset, 2))
-      if (offset + 3 <= bytes.size) add(at(offset, 3))
-      if (offset + 4 <= bytes.size) {
-        val word = at(offset, 4)
-        add(word)
-        RcFloatWord(word).referencedId?.let(::add)
-      }
+  val found = mutableSetOf<Int>()
+  var lastFourBytes = 0
+  for (offset in bytes.indices) {
+    // Big-endian; the 2- and 3-byte windows ending here are its low bits.
+    lastFourBytes = (lastFourBytes shl 8) or (bytes[offset].toInt() and 0xff)
+    if (offset >= 1 && (lastFourBytes and 0xffff) in ids) found += lastFourBytes and 0xffff
+    if (offset >= 2 && (lastFourBytes and 0xffffff) in ids) found += lastFourBytes and 0xffffff
+    if (offset >= 3) {
+      if (lastFourBytes in ids) found += lastFourBytes
+      RcFloatWord(lastFourBytes).referencedId?.takeIf { it in ids }?.let(found::add)
     }
   }
+  return found
 }
 
 /**

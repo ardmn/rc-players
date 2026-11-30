@@ -30,6 +30,12 @@ import Testing
       await shown.writtenNamedValues().map(\.value) == [.integer(NativeSwiftVisibility.gone)])
   }
 
+  /// `layout` as a view hands it over when its refinement was refused, so the session sends a
+  /// frame.
+  private func unshown(_ layout: [Int: NativeSwiftScrollMeasurement]) -> NativeScrollLayoutHandOff {
+    NativeScrollLayoutHandOff(measurements: layout, isShown: false)
+  }
+
   /// What a host's live layout measured of a scroll reaches the session, whose frames then read
   /// the extents AndroidX's layout would load; the same layout again changes nothing.
   @Test func aScrollLayoutReachesTheSession() async throws {
@@ -47,10 +53,10 @@ import Testing
         contentDimension: Float(ScrollMetricsDocument.pageCount) * pageWidth,
         maxScrollPosition: threePages)
     ]
-    let update = try await engine.apply(.scrollLayout(layout))
+    let update = try await engine.apply(.scrollLayout(unshown(layout)))
     #expect(update.accepted)
-    #expect(firstScroll(in: update.frame.snapshot.root)?.scrollMaximum == threePages)
-    #expect(try await !engine.apply(.scrollLayout(layout)).accepted)
+    #expect(firstScroll(in: try #require(update.frame).snapshot.root)?.scrollMaximum == threePages)
+    #expect(try await !engine.apply(.scrollLayout(unshown(layout))).accepted)
   }
 
   /// `signalOne` releases the longest waiter only, skipping one that was cancelled; a later
