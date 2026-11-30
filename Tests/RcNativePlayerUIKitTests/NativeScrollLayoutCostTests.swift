@@ -132,6 +132,50 @@ import Testing
     #expect(try scrollMaximum(in: cleared) == layoutMaximum)
   }
 
+  /// A document action's write of an extent variable overrides it, as AndroidX's action does, so
+  /// the layout's value loads over it neither in the frame nor in a refinement of that frame: the
+  /// frame needs no refinement to match it.
+  @Test func anActionsWriteOfAnExtentVariableWinsInTheFrameAndItsRefinement() async throws {
+    let layout = try pagedLayout(NativeTestDocuments.scrolledRowID, viewportPages: 1)
+    let layoutMaximum = try #require(layout[NativeTestDocuments.scrolledRowID]?.maximumOffset)
+    let actionMaximum = layoutMaximum / 2
+    let (engine, _) = try await NativePlayerEngine.open(
+      data: NativeTestDocuments.scrolledRow(
+        maximumName: "scrollMaximum", tapWritesMaximum: actionMaximum),
+      maximumDocumentBytes: ScrollMetricsDocument.maximumDocumentBytes)
+    _ = try await engine.apply(.scrollLayout(handOff(layout, isShown: true)))
+
+    let tapped = try await engine.click(componentID: NativeTestDocuments.scrolledRowID, at: 0)
+
+    let frame = try #require(tapped.frame)
+    let copy = try #require(frame.sessionCopy)
+    let refined = try #require(
+      try copy.refinedSnapshot(
+        timeSeconds: 0, wallClock: nil,
+        measuredComponents: layout.mapValues {
+          NativeSwiftMeasuredSize(width: 0, height: 0, scroll: $0)
+        }))
+    let frameMaximum = firstScroll(in: frame.snapshot.root)?.scrollMaximum
+    let refinedMaximum = firstScroll(in: refined.root)?.scrollMaximum
+    #expect(frameMaximum == actionMaximum)
+    #expect(refinedMaximum == actionMaximum)
+  }
+
+  /// Merged layouts load every scroll's latest measurement, but the session holds only the last
+  /// layout's: a scroll gone since is not held, so the view's next layout still matches.
+  @Test func aMergedLayoutHoldsOnlyTheLastLayoutsMeasurements() async throws {
+    let (engine, pager) = try await openPaged()
+    let goneSince = pager + 1
+    let bothScrolls = try pagedLayout(pager, viewportPages: 1)
+      .merging(try pagedLayout(goneSince, viewportPages: 1)) { $1 }
+    let pagerOnly = try pagedLayout(pager, viewportPages: 2)
+    let merged = handOff(bothScrolls, isShown: true).followed(by: handOff(pagerOnly, isShown: true))
+
+    let update = try await engine.apply(.scrollLayout(merged))
+
+    #expect(try #require(update.frame).heldScrollLayout == pagerOnly)
+  }
+
   /// A frame its view laid out without refining is not copied when the session moves on; one the
   /// view has not settled is copied then, once, and its refinement runs on that copy.
   @Test func aFrameIsCopiedOnlyForARefinement() async throws {

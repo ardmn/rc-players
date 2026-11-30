@@ -65,8 +65,9 @@ public enum NativeTestDocuments {
   public static let scrollMaximumID = 571
 
   /// A 200×100 document holding one horizontally scrolled row whose maximum offset is the float
-  /// named `maximumName`; a tap on the row copies it, so the host measures the scroll.
-  public static func scrolledRow(maximumName: String) -> Data {
+  /// named `maximumName`; a tap on the row copies it, so the host measures the scroll, and then,
+  /// given `tapWritesMaximum`, writes that value into it.
+  public static func scrolledRow(maximumName: String, tapWritesMaximum: Float? = nil) -> Data {
     typealias Op = NativeSwiftWireOpcode
     let positionID = scrollMaximumID - 1
     let contentLengthID = scrollMaximumID + 1
@@ -87,6 +88,9 @@ public enum NativeTestDocuments {
     wire.u8(Op.modifierClick)
     wire.u8(Op.valueFloatChangeAction).int(tapCopyID)
       .int(NativeTestWire.reference(scrollMaximumID))
+    if let tapWritesMaximum {
+      wire.u8(Op.valueFloatChangeAction).int(scrollMaximumID).float(tapWritesMaximum)
+    }
     wire.u8(Op.containerEnd)
     wire.u8(Op.layoutContent).int(scrolledRowContentID)
     wire.box(id: boxID, size: 50)

@@ -105,10 +105,12 @@
     @Test func anExtentChangeInstallsAFrame() async throws {
       let player = try UIKitScrollLayoutRecorder(.paged)
       try await player.layOutWrappingContent()
+      let installedBefore = player.installedFrames
       let reportedBefore = player.reportedDiagnostics
 
       try await player.resize(toWidth: try widerPagerWidth())
 
+      #expect(player.installedFrames - installedBefore == 1)
       #expect(player.reportedDiagnostics - reportedBefore == 1)
     }
 
@@ -148,14 +150,14 @@
       let player = try UIKitScrollLayoutRecorder(.paged)
       try await player.layOutTwice()
       let held = try #require(player.handedLayouts.last)
-      let reportedBefore = player.reportedDiagnostics
+      let installedBefore = player.installedFrames
 
       try await player.queueAndSettle([
         .clickAreas(x: 0, y: 0), .clickAreas(x: 0, y: 0),
         .scrollLayout(NativeScrollLayoutHandOff(measurements: held, isShown: true)),
       ])
 
-      #expect(player.reportedDiagnostics - reportedBefore == 1)
+      #expect(player.installedFrames - installedBefore == 1)
     }
 
     /// Back from the background, the view hands its layout over asking for a frame, since one the
@@ -163,11 +165,11 @@
     @Test func returningFromTheBackgroundInstallsAFrame() async throws {
       let player = try UIKitScrollLayoutRecorder(.paged)
       try await player.layOutTwice()
-      let reportedBefore = player.reportedDiagnostics
+      let installedBefore = player.installedFrames
 
       try await player.returnFromTheBackground()
 
-      #expect(player.reportedDiagnostics - reportedBefore == 1)
+      #expect(player.installedFrames - installedBefore == 1)
     }
 
     /// A frame whose session moved on before the view refined it, with no copy kept, cannot be
