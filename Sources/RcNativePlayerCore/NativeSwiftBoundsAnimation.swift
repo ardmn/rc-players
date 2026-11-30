@@ -154,16 +154,20 @@ public struct NativeSwiftBoundsAnimator: Sendable {
   }
 
   /// A component's track and the frame that laid it out.
-  private struct LaidOutTrack: Sendable {
+  fileprivate struct LaidOutTrack: Sendable {
     var track: Track
     var frameNumber: UInt64
   }
 
   /// One component's track as of the last frame that laid it out, and the one before that frame,
   /// which a repeat of the same frame (a second layout pass) starts from again.
-  private struct ComponentState: Sendable {
+  fileprivate struct ComponentState: Sendable {
     var current: LaidOutTrack
     var beforeFrame: LaidOutTrack?
+    /// The host view that laid it out in `current`'s frame; nil when it was hidden and not placed.
+    var owner: ObjectIdentifier?
+    /// Whether it showed its laid-out bounds at once in `current`'s frame.
+    var isShownAtOnce: Bool
   }
 
   private var states: [Int: ComponentState] = [:]
@@ -181,15 +185,9 @@ public struct NativeSwiftBoundsAnimator: Sendable {
   /// Whether a component was laid out in the current frame: a frame no layout pass used (two
   /// frames started before one pass, or a frame whose install failed) is not counted.
   private var hasLaidOutCurrentFrame = false
-  /// The components laid out in the last or current frame that a later frame moves, with the frame
-  /// that laid them out.
+  /// The components whose current track moves, with the frame that laid them out (the last or
+  /// the current one).
   private var movingComponentFrames: [Int: UInt64] = [:]
-  /// The host view that showed each component in the current frame, to find ids that two
-  /// components share.
-  private var placingOwners: [Int: ObjectIdentifier] = [:]
-  /// Components shown at their laid-out bounds at once in the current frame (first laid out, shown
-  /// again, or a host change): their children land with them.
-  private var componentsShownAtOnce: Set<Int> = []
   /// Ids two components share in the current frame: they cannot be told apart, so they show as
   /// laid out.
   private var sharedComponentIDs: Set<Int> = []
@@ -214,12 +212,12 @@ public struct NativeSwiftBoundsAnimator: Sendable {
     frameNumber += 1
     if hasLandedCurrentFrame { landsAtOnce = false }
     hasLandedCurrentFrame = false
-    placingOwners.removeAll(keepingCapacity: true)
     sharedComponentIDs.removeAll(keepingCapacity: true)
-    componentsShownAtOnce.removeAll(keepingCapacity: true)
     // A component the last frame did not lay out (removed, or under a hidden ancestor) no longer
     // asks for frames.
-    movingComponentFrames = movingComponentFrames.filter { $0.value == previousFrame }
+    if movingComponentFrames.values.contains(where: { $0 != previousFrame }) {
+      movingComponentFrames = movingComponentFrames.filter { $0.value == previousFrame }
+    }
   }
 
   /// Shows every component laid out from now until the next frame at its laid-out bounds, with no
@@ -231,12 +229,13 @@ public struct NativeSwiftBoundsAnimator: Sendable {
   /// Records that `componentID`, placed in the current frame, hid itself afterwards (a collapsible
   /// container or FitBox that shows nothing): it shows again at its laid-out bounds at once.
   public mutating func hideInCurrentFrame(componentID: Int) {
-    guard var state = states[componentID], state.current.frameNumber == frameNumber else { return }
+    guard let index = states.index(forKey: componentID),
+      states.values[index].current.frameNumber == frameNumber
+    else { return }
 
-    state.current.track = Track(
-      shownBounds: state.current.track.laidOutBounds,
-      laidOutBounds: state.current.track.laidOutBounds, isHidden: true, motion: nil)
-    states[componentID] = state
+    let laidOut = states.values[index].current.track.laidOutBounds
+    states.values[index].current.track = Track(
+      shownBounds: laidOut, laidOutBounds: laidOut, isHidden: true, motion: nil)
     movingComponentFrames[componentID] = nil
   }
 
@@ -251,18 +250,21 @@ public struct NativeSwiftBoundsAnimator: Sendable {
     hidden.motion = nil
     hidden.shownBounds = hidden.laidOutBounds
     states[componentID] = ComponentState(
-      current: LaidOutTrack(track: hidden, frameNumber: frameNumber), beforeFrame: state.current)
+      current: LaidOutTrack(track: hidden, frameNumber: frameNumber), beforeFrame: state.current,
+      owner: nil, isShownAtOnce: false)
     movingComponentFrames[componentID] = nil
   }
 
   /// Whether `componentID` showed its laid-out bounds at once in the current frame.
   public func isShownAtOnce(componentID: Int) -> Bool {
-    componentsShownAtOnce.contains(componentID)
+    guard let state = states[componentID] else { return false }
+
+    return state.current.frameNumber == frameNumber && state.isShownAtOnce
   }
 
   /// The bounds to show for `component` in the current frame. `owner` identifies the host view
   /// that shows it (two views with one id cannot be animated apart); laying the same frame out
-  /// again recomputes from the state before the frame.
+  /// again recomputes from the state before the frame. One dictionary lookup on the usual path.
   public mutating func layOut(
     _ component: NativeSwiftLaidOutComponent, placedBy owner: ObjectIdentifier,
     inContainerShownAtOnce containerShownAtOnce: Bool = false
@@ -270,38 +272,44 @@ public struct NativeSwiftBoundsAnimator: Sendable {
     let componentID = component.componentID
     hasLaidOutCurrentFrame = true
     if landsAtOnce { hasLandedCurrentFrame = true }
-    if let placedBy = placingOwners.updateValue(owner, forKey: componentID), placedBy != owner {
+    let stateIndex = states.index(forKey: componentID)
+    if let stateIndex,
+      states.values[stateIndex].isPlaced(inFrame: frameNumber, byAnotherThan: owner)
+    {
       sharedComponentIDs.insert(componentID)
     }
-    guard component.bounds.isFinite, !sharedComponentIDs.contains(componentID) else {
-      states[componentID] = nil
-      movingComponentFrames[componentID] = nil
+    guard component.bounds.isFinite, !isShared(componentID) else {
+      if let stateIndex {
+        if states.values[stateIndex].current.track.isMoving {
+          movingComponentFrames[componentID] = nil
+        }
+        states.remove(at: stateIndex)
+      }
       return component.bounds
     }
-    let previous = laidOutBeforeCurrentFrame(componentID)
-    var previousTrack = previous?.track
-    // A component no container placed on the last frame was gone or hidden there, so it shows
-    // again where it is laid out, as its visibility change does on this player.
-    if let previous, previous.frameNumber + 1 < frameNumber { previousTrack?.isHidden = true }
-    let landsWithContainer = landsAtOnce || containerShownAtOnce
-    let track = Self.nextTrack(
-      after: previousTrack, laidOut: component, timeSeconds: frameTimeSeconds,
-      motionStartSeconds: frameTimeIsFinite ? frameTimeSeconds : nil,
-      startsMotion: animationsEnabled, landsAtOnce: landsWithContainer)
-    if Self.showsAtOnce(after: previousTrack, laidOut: component, landsAtOnce: landsWithContainer) {
-      componentsShownAtOnce.insert(componentID)
-    } else {
-      componentsShownAtOnce.remove(componentID)
+    guard let stateIndex else {
+      states[componentID] = ComponentState(
+        current: LaidOutTrack(track: Track(settledAt: component), frameNumber: frameNumber),
+        beforeFrame: nil, owner: owner, isShownAtOnce: true)
+      return component.bounds
     }
-    states[componentID] = ComponentState(
-      current: LaidOutTrack(track: track, frameNumber: frameNumber), beforeFrame: previous)
-    movingComponentFrames[componentID] = track.isMoving ? frameNumber : nil
+    let wasMoving = states.values[stateIndex].current.track.isMoving
+    let track = states.values[stateIndex].layOut(
+      component, inFrame: frameNumber, placedBy: owner,
+      landsAtOnce: landsAtOnce || containerShownAtOnce, timeSeconds: frameTimeSeconds,
+      motionStartSeconds: frameTimeIsFinite ? frameTimeSeconds : nil,
+      startsMotion: animationsEnabled)
+    if track.isMoving {
+      movingComponentFrames[componentID] = frameNumber
+    } else if wasMoving {
+      movingComponentFrames[componentID] = nil
+    }
     return track.shownBounds
   }
 
-  private func laidOutBeforeCurrentFrame(_ componentID: Int) -> LaidOutTrack? {
-    guard let state = states[componentID] else { return nil }
-    return state.current.frameNumber == frameNumber ? state.beforeFrame : state.current
+  /// Whether two views laid `componentID` out in the current frame.
+  private func isShared(_ componentID: Int) -> Bool {
+    !sharedComponentIDs.isEmpty && sharedComponentIDs.contains(componentID)
   }
 
   /// Whether a component shows its laid-out bounds at once: on its first layout, on a host's own
@@ -324,8 +332,7 @@ public struct NativeSwiftBoundsAnimator: Sendable {
     guard var track = previous,
       !showsAtOnce(after: previous, laidOut: component, landsAtOnce: landsAtOnce)
     else {
-      return Track(
-        shownBounds: laidOut, laidOutBounds: laidOut, isHidden: component.isHidden, motion: nil)
+      return Track(settledAt: component)
     }
     let target = track.motion == nil ? track.laidOutBounds : laidOut
     track.laidOutBounds = laidOut
@@ -345,6 +352,46 @@ public struct NativeSwiftBoundsAnimator: Sendable {
     }
     track.shownBounds = motion?.bounds(at: timeSeconds) ?? target
     track.motion = motion.flatMap { $0.isDone(at: timeSeconds) ? nil : $0 }
+    return track
+  }
+}
+
+extension NativeSwiftBoundsAnimator.Track {
+  /// A component shown where `component` is laid out, with nothing running.
+  init(settledAt component: NativeSwiftLaidOutComponent) {
+    self.init(
+      shownBounds: component.bounds, laidOutBounds: component.bounds,
+      isHidden: component.isHidden, motion: nil)
+  }
+}
+
+extension NativeSwiftBoundsAnimator.ComponentState {
+  /// Whether a view other than `owner` laid the component out in frame `frameNumber`.
+  func isPlaced(inFrame frameNumber: UInt64, byAnotherThan owner: ObjectIdentifier) -> Bool {
+    current.frameNumber == frameNumber && self.owner.map { $0 != owner } == true
+  }
+
+  /// Lays the component out as `component` in frame `frameNumber` and returns its new track. A
+  /// repeat of the same frame starts again from the track before it.
+  mutating func layOut(
+    _ component: NativeSwiftLaidOutComponent, inFrame frameNumber: UInt64,
+    placedBy owner: ObjectIdentifier, landsAtOnce: Bool, timeSeconds: TimeInterval,
+    motionStartSeconds: TimeInterval?, startsMotion: Bool
+  ) -> NativeSwiftBoundsAnimator.Track {
+    if current.frameNumber != frameNumber { beforeFrame = current }
+    var previousTrack = beforeFrame?.track
+    // A component no container placed on the last frame was gone or hidden there, so it shows
+    // again where it is laid out, as its visibility change does on this player.
+    if let previousFrame = beforeFrame?.frameNumber, previousFrame + 1 < frameNumber {
+      previousTrack?.isHidden = true
+    }
+    let track = NativeSwiftBoundsAnimator.nextTrack(
+      after: previousTrack, laidOut: component, timeSeconds: timeSeconds,
+      motionStartSeconds: motionStartSeconds, startsMotion: startsMotion, landsAtOnce: landsAtOnce)
+    isShownAtOnce = NativeSwiftBoundsAnimator.showsAtOnce(
+      after: previousTrack, laidOut: component, landsAtOnce: landsAtOnce)
+    current = .init(track: track, frameNumber: frameNumber)
+    self.owner = owner
     return track
   }
 }

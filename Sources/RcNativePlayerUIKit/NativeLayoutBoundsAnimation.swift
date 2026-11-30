@@ -93,22 +93,22 @@ final class NativeLayoutAnimations {
   func place<Item: NativeAnimatedLayoutItem>(
     _ arrangement: NativeLayoutArrangement<Item>, in container: Item, engine: NativeLayoutEngine
   ) {
-    // Every child, placed or not, so a reused view never keeps a closed session's animations.
-    for child in container.layoutChildren where child.layoutAnimations !== self {
-      child.layoutAnimations = self
-    }
+    let containerNode = container.layoutNode
+    let containerRunsLayoutComputes = NativeLayoutEngine.runsLayoutComputes(containerNode)
     updatingDemand { animator in
-      let containerShownAtOnce = animator.isShownAtOnce(
-        componentID: container.layoutNode.componentID)
+      let containerShownAtOnce = animator.isShownAtOnce(componentID: containerNode.componentID)
       for placement in arrangement.placements {
         Self.recordLaidOutFrame(of: placement)
         placement.item.frame = Self.layOut(
-          placement, in: container.layoutNode, inContainerShownAtOnce: containerShownAtOnce,
-          animator: &animator, engine: engine)
+          placement, inContainerShownAtOnce: containerShownAtOnce,
+          containerRunsLayoutComputes: containerRunsLayoutComputes, animator: &animator,
+          engine: engine)
       }
-      // A gone child is not placed; it still has to show again at once.
-      for child in container.layoutChildren where child.isHidden {
-        animator.hideUnplaced(componentID: child.layoutNode.componentID)
+      for child in container.layoutChildren {
+        // Placed or not, so a reused view never keeps a closed session's animations.
+        if child.layoutAnimations !== self { child.layoutAnimations = self }
+        // A gone child is not placed; it still has to show again at once.
+        if child.isHidden { animator.hideUnplaced(componentID: child.layoutNode.componentID) }
       }
     }
   }
@@ -127,9 +127,9 @@ final class NativeLayoutAnimations {
 
   /// Lays `placement` out through `animator` and returns the frame to show for it.
   private static func layOut<Item: NativeAnimatedLayoutItem>(
-    _ placement: NativeLayoutArrangement<Item>.Placement, in containerNode: NativeLayoutNode,
-    inContainerShownAtOnce: Bool,
-    animator: inout NativeSwiftBoundsAnimator, engine: NativeLayoutEngine
+    _ placement: NativeLayoutArrangement<Item>.Placement, inContainerShownAtOnce: Bool,
+    containerRunsLayoutComputes: Bool, animator: inout NativeSwiftBoundsAnimator,
+    engine: NativeLayoutEngine
   ) -> CGRect {
     let node = placement.item.layoutNode
     // The reference applies an offset when painting, so only the placement itself animates.
@@ -140,7 +140,8 @@ final class NativeLayoutAnimations {
       NativeSwiftLaidOutComponent(
         componentID: node.componentID, bounds: laidOut, isHidden: placement.item.isHidden,
         animationSpecID: node.animationSpecID, animationSpec: node.animationSpec,
-        allowsAnimation: node.allowsBoundsAnimation(inContainer: containerNode)),
+        allowsAnimation: node.allowsBoundsAnimation(
+          inContainerRunningLayoutComputes: containerRunsLayoutComputes)),
       placedBy: ObjectIdentifier(placement.item), inContainerShownAtOnce: inContainerShownAtOnce)
     // A settled frame is written as laid out, not rounded through the animator's floats.
     return shown == laidOut
@@ -190,10 +191,13 @@ extension NativeAnimatedLayoutItem {
 }
 
 extension NativeLayoutNode {
-  /// False when the last LayoutCompute `container` applies (measure ones, then position ones, each
-  /// with its bounds array: LayoutComputeOperation.java:226-274) does not animate its changes.
-  func allowsBoundsAnimation(inContainer container: NativeLayoutNode) -> Bool {
-    guard NativeLayoutEngine.runsLayoutComputes(container) else { return true }
+  /// False when the last LayoutCompute a container that runs them applies (measure ones, then
+  /// position ones, each with its bounds array: LayoutComputeOperation.java:226-274) does not
+  /// animate its changes.
+  func allowsBoundsAnimation(inContainerRunningLayoutComputes containerRunsLayoutComputes: Bool)
+    -> Bool
+  {
+    guard containerRunsLayoutComputes, !layoutComputes.isEmpty else { return true }
 
     func lastApplied(_ type: Int) -> NativeSwiftLayoutComputeSnapshot? {
       layoutComputes.last { $0.type == type && $0.hasBoundsArray }

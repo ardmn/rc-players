@@ -240,8 +240,8 @@ import Testing
       node.componentKind = layoutManager
       return node
     }
-    let boxLayout = container("BoxLayout")
-    let rowLayout = container("RowLayout")
+    let boxLayoutRunsComputes = NativeLayoutEngine.runsLayoutComputes(container("BoxLayout"))
+    let rowLayoutRunsComputes = NativeLayoutEngine.runsLayoutComputes(container("RowLayout"))
     let positionHolds = layoutCompute(NativeSwiftLayoutComputeType.position, animatesChanges: false)
     let measureAnimates = layoutCompute(NativeSwiftLayoutComputeType.measure, animatesChanges: true)
     let measureWithoutArray = layoutCompute(
@@ -256,10 +256,18 @@ import Testing
         measureWithoutArray,
       ])
 
-    #expect(!positionComputeLast.allowsBoundsAnimation(inContainer: boxLayout))
-    #expect(positionComputeLast.allowsBoundsAnimation(inContainer: rowLayout))
-    #expect(!boundsArrayMissing.allowsBoundsAnimation(inContainer: boxLayout))
-    #expect(NativeLayoutNode(kind: .box).allowsBoundsAnimation(inContainer: boxLayout))
+    #expect(
+      !positionComputeLast.allowsBoundsAnimation(
+        inContainerRunningLayoutComputes: boxLayoutRunsComputes))
+    #expect(
+      positionComputeLast.allowsBoundsAnimation(
+        inContainerRunningLayoutComputes: rowLayoutRunsComputes))
+    #expect(
+      !boundsArrayMissing.allowsBoundsAnimation(
+        inContainerRunningLayoutComputes: boxLayoutRunsComputes))
+    #expect(
+      NativeLayoutNode(kind: .box).allowsBoundsAnimation(
+        inContainerRunningLayoutComputes: boxLayoutRunsComputes))
   }
 
   private func expectMatchesOracle(
