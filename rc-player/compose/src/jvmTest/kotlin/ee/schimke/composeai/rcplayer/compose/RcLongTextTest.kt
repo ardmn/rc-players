@@ -783,6 +783,9 @@ class RcLongTextTest {
         "combining" to "e\u0301",
         "arabic word" to "\u0628",
         "hebrew words" to "\u05e9\u05dc\u05d5\u05dd ",
+        // A paragraph that changes direction, so a run may start in either.
+        "left to right, then Arabic" to "Abc \u0643\u062a\u0627\u0628 ",
+        "Arabic, then left to right" to "\u0643\u062a\u0627\u0628 Abc ",
       )
 
     /** Narrower than a word, and wide: px. */
