@@ -71,6 +71,12 @@ import Foundation
     exactSizes[runs.width] ?? runs.size
   }
 
+  /// `size(of:)` no taller than `box`, which may fall `heightTolerance` short of the text.
+  func size(of runs: NativeTextRuns, in box: CGSize) -> CGSize {
+    let size = size(of: runs)
+    return CGSize(width: size.width, height: min(size.height, box.height))
+  }
+
   /// Forgets every run and size, for a new text, font, colour or alignment.
   func discardAll() {
     keptRuns.forEach { $0.cancel() }
