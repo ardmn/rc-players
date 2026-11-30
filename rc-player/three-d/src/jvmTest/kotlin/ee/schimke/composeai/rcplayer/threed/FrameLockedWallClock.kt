@@ -20,7 +20,10 @@ internal class FrameLockedWallClock : RcTimeSource {
     RcTimeSource.System.snapshot(epochMillis)
 
   private companion object {
-    /** On a whole second in every zone, so no frame of a test crosses a minute or the hour wrap. */
+    /**
+     * 45 s past a whole minute in every zone (offsets are whole minutes): frames within 15 s of it
+     * cross neither a minute nor the hour wrap of `CONTINUOUS_SEC`.
+     */
     val START_EPOCH_MILLIS = Instant.parse("2026-08-19T16:30:45Z").toEpochMilli()
   }
 }

@@ -18,8 +18,13 @@ class RcNativeAnimationSnapshotTest {
     val clock = FrameLockedWallClock()
     val session = progressSession(clock)
 
-    val first = clock.snapshotAt(session, FIRST_FRAME_SECONDS)
-    val second = clock.snapshotAt(session, SECOND_FRAME_SECONDS)
+    fun frameAt(frameSeconds: Float): RcNativeDocumentSnapshot {
+      clock.moveTo(frameSeconds)
+      return session.snapshot(timeSeconds = frameSeconds)
+    }
+
+    val first = frameAt(FIRST_FRAME_SECONDS)
+    val second = frameAt(SECOND_FRAME_SECONDS)
     val firstCommands = first.root.flatten().flatMap { it.commands }
     val secondCommands = second.root.flatten().flatMap { it.commands }
     val canvas = first.root.flatten().single { it.kind == RcNativeNodeSnapshot.CANVAS }
@@ -48,11 +53,14 @@ class RcNativeAnimationSnapshotTest {
   fun aSessionReadsItsClockOnEveryFrame() {
     val clock = FrameLockedWallClock()
     val session = progressSession(clock)
-    val readsBeforeTheFrame = clock.readCount
+    val readsAfterLoad = clock.readCount
 
-    session.snapshot(FIRST_FRAME_SECONDS)
+    session.snapshot(timeSeconds = FIRST_FRAME_SECONDS)
+    val readsAfterFirstFrame = clock.readCount
+    session.snapshot(timeSeconds = SECOND_FRAME_SECONDS)
 
-    assertTrue(clock.readCount > readsBeforeTheFrame, "a frame must read the session's clock")
+    assertTrue(readsAfterFirstFrame > readsAfterLoad, "the first frame must read the clock")
+    assertTrue(clock.readCount > readsAfterFirstFrame, "the second frame must read the clock")
   }
 
   private fun progressSession(clock: RcTimeSource): RcNativeSnapshotSession =
@@ -74,15 +82,6 @@ class RcNativeAnimationSnapshotTest {
       nowMillis = START_EPOCH_MILLIS + frameSeconds.toDouble().seconds.inWholeMilliseconds
     }
 
-    /** Resolves [session]'s frame at [frameSeconds] with the clock at that frame's instant. */
-    fun snapshotAt(
-      session: RcNativeSnapshotSession,
-      frameSeconds: Float,
-    ): RcNativeDocumentSnapshot {
-      moveTo(frameSeconds)
-      return session.snapshot(frameSeconds)
-    }
-
     override fun currentTimeMillis(): Long = nowMillis.also { readCount++ }
 
     override fun snapshot(epochMillis: Long): RcTimeSnapshot =
@@ -93,10 +92,13 @@ class RcNativeAnimationSnapshotTest {
     const val PROGRESS_FIXTURE =
       "src/jvmTest/resources/rc-fixtures/IndeterminateCircularProgress-400x400.rc"
 
-    /** On a whole second in every zone, so no frame of a test crosses a minute or the hour wrap. */
+    /**
+     * 45 s past a whole minute in every zone (offsets are whole minutes): frames within 15 s of it
+     * cross neither a minute nor the hour wrap of `CONTINUOUS_SEC`.
+     */
     val START_EPOCH_MILLIS = Instant.parse("2026-08-19T16:30:45Z").toEpochMilli()
 
-    /** Two frames half a second apart. */
+    // Two frames half a second apart.
     const val FIRST_FRAME_SECONDS = 0.25f
     const val SECOND_FRAME_SECONDS = 0.75f
   }
