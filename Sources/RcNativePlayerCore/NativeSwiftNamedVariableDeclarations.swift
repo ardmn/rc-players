@@ -30,8 +30,9 @@ public struct NativeSwiftNamedVariableDeclarations: Sendable {
   /// leaves off — when the document declares it there, otherwise the bare name. Nil when the
   /// document declares none of them.
   public func declaredName(for name: String) -> String? {
-    let user = "USER:\(name)"
-    let resolved = name.contains(":") || variables[user] == nil ? name : user
+    typealias Domain = NativeSwiftNamedVariableDomain
+    let user = Domain.user + Domain.separator + name
+    let resolved = name.contains(Domain.separator) || variables[user] == nil ? name : user
     return variables[resolved] != nil ? resolved : nil
   }
 

@@ -383,7 +383,7 @@ final class NativeSwiftFloatAnimationRuntime {
   }
 
   /// AndroidX's cap on one frame's spring sub-steps (SpringStopEngine.java:232).
-  private static let maximumSpringSubsteps = 1_000
+  static let maximumSpringSubsteps = 1_000
 
   private func springIsStopped(stiffness: Double) -> Bool {
     if springHasDiverged { return true }

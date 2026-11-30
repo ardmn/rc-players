@@ -15,8 +15,9 @@ enum NativeSwiftDocumentDecoder {
   static let maximumFloatListValues = 2_000
   private static let maximumNodes = 20_000
   private static let maximumNestingDepth = 256
-  /// The loop operations a document may unroll, AndroidX's per-frame `MAX_OP_COUNT` (Limits.java:24).
-  /// Known divergence: counted once at decode, not per paint, so a GONE component's loop spends too.
+  /// The loop operations a document may unroll: AndroidX's `MAX_OP_COUNT` (Limits.java:24). Unlike
+  /// AndroidX, it is spent once per document, not per paint (a GONE component's loop spends too);
+  /// only loops count; and a pass that would not fit stops its loop instead of failing the frame.
   static let maximumLoopOperationsPerDocument = 20_000
   /// The refusal when a for-each or a loop needs more generated ids than the macro range holds.
   private static let macroIDsExhausted = "LOOM macro generated-id range is exhausted"
@@ -1307,12 +1308,10 @@ enum NativeSwiftDocumentDecoder {
         let textID = try input.int("draw anchored text id")
         let words = try (0..<4).map { _ in try input.word("draw anchored text value") }
         let flags = try input.int("draw anchored text flags")
-        // The words are x, y, panX, panY; a NaN panY leaves the baseline where it is.
-        let panYIndex = 3
         try drawingNode().commands.append(
           ParsedDrawCommand(
             kind: NativeSwiftDrawKind.text, words: words, paint: paint, textID: textID,
-            textFlags: flags, nanMeansUnsetIndices: [panYIndex]))
+            textFlags: flags, nanMeansUnsetIndices: [NativeSwiftAnchoredTextValueIndex.panY]))
       case NativeSwiftWireOpcode.drawTextOnPath:
         let textID = try input.int("draw text path text id")
         let pathID = try input.int("draw text path id")

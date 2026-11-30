@@ -64,9 +64,8 @@ import Testing
     let drawsLeft = try Self.drawsLeft(document, hostValue: .nan)
 
     let text = try #require(drawsLeft.first { $0.kind == Kind.text })
-    let panYIndex = 3
     #expect(text.values[0] == Self.anchorX && text.values[1] == Self.anchorY)
-    #expect(text.values[panYIndex].isNaN)
+    #expect(text.values[NativeSwiftAnchoredTextValueIndex.panY].isNaN)
   }
 
   /// `DrawTextAnchored.paint` has no NaN case for panX, so a NaN one draws nothing.

@@ -679,3 +679,20 @@ struct ParsedCustomProperty {
   let dataType: Int
   let valueBits: Int
 }
+
+extension ParsedDocument {
+  /// Every id a document operation computes a float for, so a host write equal to its value leaves
+  /// it computed. O(the document's operations), once per open.
+  var computedFloatIDs: Set<Int> {
+    var computedIDs = Set(expressions.map(\.id))
+    computedIDs.formUnion(textLengths.map(\.outputID))
+    computedIDs.formUnion(timeAttributes.map(\.outputID))
+    computedIDs.formUnion(colorAttributes.map(\.outputID))
+    computedIDs.formUnion(componentValues.map(\.valueID))
+    computedIDs.formUnion(idLookups.map(\.outputID))
+    computedIDs.formUnion(dataMapLookups.map(\.outputID))
+    computedIDs.formUnion(integerExpressionOrder)
+    for operation in matrixVectorMath { computedIDs.formUnion(operation.outputIDs) }
+    return computedIDs
+  }
+}

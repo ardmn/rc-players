@@ -398,6 +398,21 @@ public enum NativeSwiftDrawKind {
 /// `DrawToBitmap`'s `mode` flags, from AndroidX `DrawToBitmap`. `MODE_NO_INITIALIZE` is the only
 /// flag the reference defines; without it the target is erased to the operation's colour each
 /// time drawing is redirected into it (`AndroidPaintContext.drawToBitmap`'s `eraseColor`).
+/// The namespace part of a named variable's name, `DOMAIN:name`.
+enum NativeSwiftNamedVariableDomain {
+  /// The domain a host's unqualified name is looked up in first: AndroidX's player prefixes
+  /// `"USER:"` to it (RemoteComposePlayer.java:816). Kotlin's `RcNamedVariable.USER_DOMAIN`.
+  static let user = "USER"
+  /// What joins a domain to the name inside it.
+  static let separator = ":"
+}
+
+/// Positions in a `DrawTextAnchored` text command's values, which are x, y, panX and panY.
+public enum NativeSwiftAnchoredTextValueIndex {
+  /// The vertical pan; NaN leaves the baseline at y (`DrawTextAnchored.paint`).
+  public static let panY = 3
+}
+
 public enum NativeSwiftDrawToBitmapMode {
   public static let noInitialize = 1
   /// `MODE_COMPONENT_ID` (remote-core 1.0.0-alpha22): the colour word is not a colour but the

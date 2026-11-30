@@ -107,7 +107,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     }
     self.imageSizeByID = imageSizeByID
     floatExpressionIDs = Set(document.expressions.map(\.id))
-    computedFloatIDs = Self.computedFloatIDs(of: document)
+    computedFloatIDs = document.computedFloatIDs
     var slotIDs = Set(document.integers.keys)
     slotIDs.formUnion(document.integerExpressionOrder)
     slotIDs.formUnion(document.idLookups.map(\.outputID))
@@ -2043,7 +2043,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
       case .merge(let merge):
         let merged = (texts[merge.leftID] ?? "") + (texts[merge.rightID] ?? "")
         // AndroidX throws past the limit; the output keeps its old text.
-        if merged.utf16.count <= Self.maximumTextMergeLength { texts[merge.outputID] = merged }
+        if merged.utf16.count <= ParsedTextMerge.maximumLength { texts[merge.outputID] = merged }
       case .lookupInt(let lookup):
         guard let ids = document.idLists[lookup.listID], !ids.isEmpty else { continue }
         let index = min(max(integers[lookup.indexID] ?? 0, 0), ids.count - 1)

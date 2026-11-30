@@ -966,7 +966,7 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
       for command in node.commands where command.kind == NativeSwiftDrawKind.text {
         let width = Float(command.text?.count ?? 0) * command.textSize * 0.5
         // A NaN panY leaves the baseline where the document put it, as the reference does.
-        let panY = command.values[safe: 3] ?? -1
+        let panY = command.values[safe: NativeSwiftAnchoredTextValueIndex.panY] ?? -1
         anchoredRuns.append([
           "x": (command.values[safe: 0] ?? 0)
             - width * ((command.values[safe: 2] ?? -1) + 1) / 2,

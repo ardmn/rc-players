@@ -134,7 +134,7 @@ import Testing
   @Test func theMergeLimitIsAndroidXs() throws {
     let fixture = try HostValueParityFixture.load()
 
-    #expect(fixture.mergeLimit == NativeSwiftDocumentSession.maximumTextMergeLength)
+    #expect(fixture.mergeLimit == ParsedTextMerge.maximumLength)
   }
 
   // MARK: - Helpers

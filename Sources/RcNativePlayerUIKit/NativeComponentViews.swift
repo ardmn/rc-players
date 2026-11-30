@@ -2774,7 +2774,7 @@
         CTLineGetTypographicBounds(line, &ascent, &descent, &leading))
       let height = ascent + descent + leading
       let panX = command.values[2]
-      let panY = command.values[3]
+      let panY = command.values[NativeSwiftAnchoredTextValueIndex.panY]
       let x = command.values[0] - width * ((panX + 1) / 2)
       // A NaN panY is the reference's "no vertical pan": the y given is the baseline.
       let baseline =
