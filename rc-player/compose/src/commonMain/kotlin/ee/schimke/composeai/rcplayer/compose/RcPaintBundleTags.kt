@@ -1,25 +1,31 @@
 package ee.schimke.composeai.rcplayer.compose
 
-// A paint command's tag, the low 16 bits of its first word: AndroidX `PaintBundle`'s constants
-// (remote-core operations/paint/PaintBundle.java).
-internal const val PAINT_TEXT_SIZE = 1
-internal const val PAINT_COLOR = 4
-internal const val PAINT_STROKE_WIDTH = 5
-internal const val PAINT_STROKE_CAP = 7
-internal const val PAINT_STYLE = 8
-internal const val PAINT_SHADER = 9
-internal const val PAINT_IMAGE_FILTER_QUALITY = 10
-internal const val PAINT_GRADIENT = 11
-internal const val PAINT_ALPHA = 12
-internal const val PAINT_COLOR_FILTER = 13
-internal const val PAINT_ANTI_ALIAS = 14
-internal const val PAINT_STROKE_JOIN = 15
-internal const val PAINT_TYPEFACE = 16
-internal const val PAINT_FILTER_BITMAP = 17
-internal const val PAINT_BLEND_MODE = 18
-internal const val PAINT_COLOR_ID = 19
-internal const val PAINT_COLOR_FILTER_ID = 20
-internal const val PAINT_CLEAR_COLOR_FILTER = 21
-internal const val PAINT_SHADER_MATRIX = 22
-internal const val PAINT_FONT_AXIS = 23
-internal const val PAINT_TEXTURE = 24
+/**
+ * A paint command's tag, the low 16 bits of its first word, named as AndroidX names it: AndroidX
+ * `PaintBundle`'s tag constants (remote-core
+ * `androidx/compose/remote/core/operations/paint/PaintBundle.java:808-830`), so
+ * `RcPaintBundleTags.TEXT_SIZE` reads as `PaintBundle.TEXT_SIZE`.
+ */
+internal object RcPaintBundleTags {
+  const val TEXT_SIZE = 1
+  const val COLOR = 4
+  const val STROKE_WIDTH = 5
+  const val STROKE_CAP = 7
+  const val STYLE = 8
+  const val SHADER = 9
+  const val IMAGE_FILTER_QUALITY = 10
+  const val GRADIENT = 11
+  const val ALPHA = 12
+  const val COLOR_FILTER = 13
+  const val ANTI_ALIAS = 14
+  const val STROKE_JOIN = 15
+  const val TYPEFACE = 16
+  const val FILTER_BITMAP = 17
+  const val BLEND_MODE = 18
+  const val COLOR_ID = 19
+  const val COLOR_FILTER_ID = 20
+  const val CLEAR_COLOR_FILTER = 21
+  const val SHADER_MATRIX = 22
+  const val FONT_AXIS = 23
+  const val TEXTURE = 24
+}

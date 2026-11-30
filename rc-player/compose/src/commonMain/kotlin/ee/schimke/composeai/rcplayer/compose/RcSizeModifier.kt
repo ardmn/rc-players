@@ -14,8 +14,12 @@
  * limitations under the License.
  */
 
-// Adapted from Compose foundation-layout `SizeNode`:
-// https://cs.android.com/androidx/platform/frameworks/support/+/androidx-main:compose/foundation/foundation-layout/src/commonMain/kotlin/androidx/compose/foundation/layout/Size.kt
+// Adapted from Compose foundation-layout `SizeNode`, at androidx-main 1bfc7665b7c6:
+// https://cs.android.com/androidx/platform/frameworks/support/+/1bfc7665b7c6:compose/foundation/foundation-layout/src/commonMain/kotlin/androidx/compose/foundation/layout/Size.kt
+// Copied because Compose's own forms throw past 262,142 px, where a host's size must lay out.
+// Remote Compose counterpart: remote-core
+// androidx/compose/remote/core/operations/layout/managers/policies/LegacyMeasurePolicy.java:45,
+// over the `WidthModifierOperation` / `WidthInModifierOperation` sizes it reads.
 // Changed: Constraints are built by rcConstraints, and a min past Int fills (see RcSizeBounds).
 
 package ee.schimke.composeai.rcplayer.compose

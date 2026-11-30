@@ -58,8 +58,8 @@ import Testing
   /// The same number; AndroidX spends it per paint, Swift per document, and Kotlin keeps each
   /// loop's last count: known divergences.
   @Test func theLoopBudgetMatchesTheKotlinPlayer() throws {
-    let kotlin = try Self.kotlinConstant("MAX_LOOP_OPERATIONS_PER_FRAME", in: Self.kotlinLoopBudget)
-    #expect(kotlin == Double(NativeSwiftDocumentDecoder.maximumLoopOperationsPerDocument))
+    let kotlin = try Self.kotlinConstant("MAX_OP_COUNT", in: Self.kotlinLoopBudget)
+    #expect(kotlin == Double(NativeSwiftDocumentDecoder.maxOpCount))
   }
 
   @Test func theTextSizeBoundsMatchTheKotlinPlayer() throws {

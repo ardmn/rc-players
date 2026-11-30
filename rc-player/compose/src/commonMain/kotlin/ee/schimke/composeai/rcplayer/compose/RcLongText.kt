@@ -26,6 +26,11 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.isSpecified
 import kotlin.math.ceil
 
+// AndroidX counterpart: none. AndroidX lays the whole text out, `CoreText` through Android's
+// `StaticLayout` (remote-core
+// androidx/compose/remote/core/operations/layout/managers/CoreText.java) and the Compose player
+// through `BasicText` (remote-player-compose embedded/components/RcPlayerTextLayout.kt).
+
 /**
  * [BasicText] that lays out only the visible prefix of a text longer than [longTextLength], since
  * Skia breaks a too-long word in quadratic time; size, overflow and semantics stay the whole

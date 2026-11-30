@@ -5,9 +5,9 @@ import ee.schimke.composeai.rcplayer.protocol.RcLoopOperation
 /**
  * The loop operations a frame may run in all: AndroidX `Limits.MAX_OP_COUNT` (Limits.java:24),
  * where AndroidX throws and this player stops the loop. Swift twin:
- * `NativeSwiftDocumentDecoder.maximumLoopOperationsPerDocument`.
+ * `NativeSwiftDocumentDecoder.maxOpCount`.
  */
-private const val MAX_LOOP_OPERATIONS_PER_FRAME = 20_000
+private const val MAX_OP_COUNT = 20_000
 
 /**
  * A frame's loop budget, spent per pass and body operation (LoopOperation.java:126-140) by the
@@ -15,6 +15,9 @@ private const val MAX_LOOP_OPERATIONS_PER_FRAME = 20_000
  * fit stops its loop instead of throwing; a loop outside the document has the whole budget.
  *
  * Known limitation: a loop that stops running keeps its last count, where AndroidX recounts.
+ *
+ * AndroidX counterpart: `RemoteContext.incrementOpCount`, remote-core
+ * androidx/compose/remote/core/RemoteContext.java:1144.
  */
 internal class RcLoopBudget(private val documentLoops: List<RcLoopOperation>) {
   /** How deep [run] is nested, and the operations its outermost loop has left. */
@@ -32,7 +35,7 @@ internal class RcLoopBudget(private val documentLoops: List<RcLoopOperation>) {
     val ordinal = if (depth == 0) documentLoops.indexOfFirst { it === operation } else -1
     if (depth == 0) {
       val usedByEarlierLoops = (0 until ordinal).sumOf { operationsUsedByLoop[it] }
-      operationsLeft = MAX_LOOP_OPERATIONS_PER_FRAME - usedByEarlierLoops
+      operationsLeft = MAX_OP_COUNT - usedByEarlierLoops
     }
     val operationsAtStart = operationsLeft
     depth++
