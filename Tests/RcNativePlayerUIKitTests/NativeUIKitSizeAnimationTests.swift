@@ -137,11 +137,11 @@
         UITraitCollection(legibilityWeight: .bold),
       ]
 
-      #expect(!NativeDocumentView.changesLayout(from: light, to: Self.darkMode))
+      #expect(!NativeLayoutAnimations.changesLayout(from: light, to: Self.darkMode))
       for trait in layoutTraits {
-        #expect(NativeDocumentView.changesLayout(from: light, to: trait), "\(trait)")
+        #expect(NativeLayoutAnimations.changesLayout(from: light, to: trait), "\(trait)")
       }
-      #expect(NativeDocumentView.changesLayout(from: nil, to: light))
+      #expect(NativeLayoutAnimations.changesLayout(from: nil, to: light))
     }
 
     /// A trait change that moves the layout lands a running animation on the next frame.

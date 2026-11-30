@@ -27,6 +27,10 @@ final class NativeLayoutAnimations {
     self.reducesMotion = reducesMotion
   }
 
+  /// Whether the host drives this session's frames itself (UIKit `renderFrame(at:)`): without a
+  /// window its changes then animate over those frames instead of showing at once.
+  var hostRendersFrames = false
+
   /// Told whether a later frame is needed, each time that changes; set by `start`.
   private(set) var onFrameDemandChange: @MainActor (Bool) -> Void = { _ in }
 
@@ -66,18 +70,21 @@ final class NativeLayoutAnimations {
   }
 
   /// Starts the next resolved frame, at document time `timeSeconds`; a refinement of the same
-  /// frame does not start another. Unless `framesFollow`, the frame shows its layout at once:
-  /// with no window or an inactive app, no later frame would finish a lag or an animation.
+  /// frame does not start another. Unless `framesFollow` or the host renders frames itself, the
+  /// frame shows its layout at once: no later frame would finish a lag or an animation.
   func beginFrame(at timeSeconds: TimeInterval, framesFollow: Bool = true) {
     updatingDemand { $0.beginFrame(at: timeSeconds) }
-    if !framesFollow { hostChangedLayout() }
+    if !framesFollow, !hostRendersFrames { hostChangedLayout() }
   }
 
   /// Records the size and density the host lays the root out in; a change lands every component
-  /// at once instead of animating it, as does `hostChangedLayout()`.
-  func hostLaidOutRoot(size: CGSize, densityScale: CGFloat) {
-    defer { hostLayout = (size, densityScale) }
-    guard let hostLayout, hostLayout.rootSize != size || hostLayout.densityScale != densityScale
+  /// at once instead of animating it, as does `hostChangedLayout()`. When the root's height
+  /// follows the document (a wrapping player), only its width is the host's.
+  func hostLaidOutRoot(size: CGSize, densityScale: CGFloat, heightFollowsDocument: Bool = false) {
+    let hostGivenSize = heightFollowsDocument ? CGSize(width: size.width, height: 0) : size
+    defer { hostLayout = (hostGivenSize, densityScale) }
+    guard let hostLayout,
+      hostLayout.rootSize != hostGivenSize || hostLayout.densityScale != densityScale
     else { return }
     hostChangedLayout()
   }
@@ -96,6 +103,11 @@ final class NativeLayoutAnimations {
     let containerNode = container.layoutNode
     let containerRunsLayoutComputes = NativeLayoutEngine.runsLayoutComputes(containerNode)
     updatingDemand { animator in
+      // A collapsible row or a FitBox with nothing that fits hid itself in its own layout: it
+      // shows again at its laid-out bounds at once.
+      if arrangement.containerIsHidden == true {
+        animator.hideInCurrentFrame(componentID: containerNode.componentID)
+      }
       let containerShownAtOnce = animator.isShownAtOnce(componentID: containerNode.componentID)
       for placement in arrangement.placements {
         Self.recordLaidOutFrame(of: placement)
@@ -148,18 +160,34 @@ final class NativeLayoutAnimations {
       ? placement.frame : CGRect(shown).offsetBy(dx: offset.dx, dy: offset.dy)
   }
 
-  /// Records that `item`, placed in this frame, hid itself in its own layout (a collapsible row or
-  /// a FitBox with nothing that fits), so it shows again at its laid-out bounds at once.
-  func hidInItsOwnLayout<Item: NativeAnimatedLayoutItem>(_ item: Item) {
-    updatingDemand { $0.hideInCurrentFrame(componentID: item.layoutNode.componentID) }
-  }
-
   private func updatingDemand(_ change: (inout NativeSwiftBoundsAnimator) -> Void) {
     let neededNextFrame = animator.needsNextFrame
     change(&animator)
     if animator.needsNextFrame != neededNextFrame { onFrameDemandChange(animator.needsNextFrame) }
   }
 }
+
+#if canImport(UIKit)
+  extension NativeLayoutAnimations {
+    /// Lands this frame at once when the host's traits changed in a way that moves the layout.
+    func traitsChanged(from previous: UITraitCollection?, to current: UITraitCollection) {
+      if Self.changesLayout(from: previous, to: current) { hostChangedLayout() }
+    }
+
+    /// Whether a trait change moves the layout (text size, display scale, direction), as opposed
+    /// to one that only repaints, such as Dark Mode.
+    static func changesLayout(from previous: UITraitCollection?, to current: UITraitCollection)
+      -> Bool
+    {
+      guard let previous else { return true }
+
+      return previous.preferredContentSizeCategory != current.preferredContentSizeCategory
+        || previous.displayScale != current.displayScale
+        || previous.layoutDirection != current.layoutDirection
+        || previous.legibilityWeight != current.legibilityWeight
+    }
+  }
+#endif
 
 /// A host view that its container places through the document's bounds animations.
 @MainActor

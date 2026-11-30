@@ -700,22 +700,7 @@
 
     override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
       super.traitCollectionDidChange(previousTraitCollection)
-      if Self.changesLayout(from: previousTraitCollection, to: traitCollection) {
-        layoutAnimations?.hostChangedLayout()
-      }
-    }
-
-    /// Whether a trait change moves the layout (text size, display scale, direction), as opposed
-    /// to one that only repaints, such as Dark Mode.
-    static func changesLayout(from previous: UITraitCollection?, to current: UITraitCollection)
-      -> Bool
-    {
-      guard let previous else { return true }
-
-      return previous.preferredContentSizeCategory != current.preferredContentSizeCategory
-        || previous.displayScale != current.displayScale
-        || previous.layoutDirection != current.layoutDirection
-        || previous.legibilityWeight != current.legibilityWeight
+      layoutAnimations?.traitsChanged(from: previousTraitCollection, to: traitCollection)
     }
 
     @objc private func handleClickArea(_ recognizer: UITapGestureRecognizer) {
@@ -848,12 +833,9 @@
         componentView.layoutDirection =
           effectiveUserInterfaceLayoutDirection == .rightToLeft ? .rightToLeft : .leftToRight
       }
-      // A wrapping player's height follows the document, so only its width is the host's.
-      let hostGivenSize =
-        contentSizing == .wrapContent
-        ? CGSize(width: componentView.bounds.width, height: 0) : componentView.bounds.size
       layoutAnimations?.hostLaidOutRoot(
-        size: hostGivenSize, densityScale: componentView.layoutDensityScale)
+        size: componentView.bounds.size, densityScale: componentView.layoutDensityScale,
+        heightFollowsDocument: contentSizing == .wrapContent)
       // A scroll's extents exist only once its children are arranged in this pass.
       if document.measuresScrolls { componentView.layoutIfNeeded() }
       refineBoundGeometry()
@@ -1722,7 +1704,6 @@
       if let containerIsHidden = arrangement.containerIsHidden, isHidden != containerIsHidden {
         isHidden = containerIsHidden
         containerChanged = true
-        if containerIsHidden { layoutAnimations?.hidInItsOwnLayout(self) }
       }
       place(arrangement, engine: layoutEngine)
       guard !changedItems.isEmpty || containerChanged else { return }

@@ -347,9 +347,6 @@
     let resources: NativeResourceStore
     /// This session's size and position animations.
     let layoutAnimations = NativeLayoutAnimations()
-    /// Whether the host drives this session's frames with `renderFrame(at:)`: off screen its size
-    /// changes then wait for those frames instead of showing at once.
-    var hostRendersFrames = false
     var inputs = NativeBoundedQueue<NativePendingInput>(capacity: nativePlayerInputCapacity)
     var activity = NativePumpActivity.idle
     /// A frame `renderFrame(at:)` accepted; the pump starts it as soon as it is free.
@@ -1272,7 +1269,9 @@
     /// A host that calls it drives the open document's frames: without a window, a size change
     /// then animates over the frames it renders instead of showing at once.
     public func renderFrame(at timeSeconds: TimeInterval) {
-      if case .presenting(let presentation) = state { presentation.hostRendersFrames = true }
+      if case .presenting(let presentation) = state {
+        presentation.layoutAnimations.hostRendersFrames = true
+      }
       requestFrame(at: timeSeconds)
     }
 
@@ -1721,8 +1720,9 @@
       installedResources = presentation.resources
       let layoutAnimations = presentation.layoutAnimations
       // Without a window or an active scene the display link delivers no later frames.
-      let framesFollow = (window != nil && isSceneActive) || presentation.hostRendersFrames
-      layoutAnimations.start(at: model.timeSeconds, framesFollow: framesFollow) { [weak self] _ in
+      layoutAnimations.start(
+        at: model.timeSeconds, framesFollow: window != nil && isSceneActive
+      ) { [weak self] _ in
         // After the layout pass that noticed, so the display link is not rebuilt inside it.
         DispatchQueue.main.async { [weak self] in self?.layoutAnimationDemandChanged() }
       }
