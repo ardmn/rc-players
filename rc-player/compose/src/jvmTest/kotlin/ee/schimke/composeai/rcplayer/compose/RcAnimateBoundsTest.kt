@@ -58,9 +58,7 @@ class RcAnimateBoundsTest {
   fun aComponentMovedToAnotherParentMidMoveShowsItsTargetAndIsIdle() =
     AnimatedBox().use { box ->
       box.renderFrame()
-      box.width = MOVED_WIDTH
-      box.renderFrame() // lays the change out
-      box.renderFrame() // the move's first frame
+      box.startMove(toWidth = MOVED_WIDTH)
 
       box.inSecondParent = true
       box.renderFrame()
@@ -88,9 +86,7 @@ class RcAnimateBoundsTest {
   fun aComponentReusedForOtherContentMidMoveStopsTheMove() =
     AnimatedBox().use { box ->
       box.renderFrame()
-      box.width = MOVED_WIDTH
-      box.renderFrame() // lays the change out
-      box.renderFrame() // the move's first frame
+      box.startMove(toWidth = MOVED_WIDTH)
 
       box.reuseKey += 1
       box.renderFrame()
@@ -103,9 +99,7 @@ class RcAnimateBoundsTest {
   fun aSpecChangeMidMoveKeepsTheCurveTheMoveStartedWith() =
     AnimatedBox().use { box ->
       box.renderFrame()
-      box.width = MOVED_WIDTH
-      box.renderFrame() // lays the change out
-      box.renderFrame() // the move's first frame
+      box.startMove(toWidth = MOVED_WIDTH)
 
       box.spec = linearRcAnimationSpec(SLOW_SPEC_MILLIS)
       box.renderFramesFor(RC_LINEAR_SPEC_MILLIS)
@@ -121,9 +115,7 @@ class RcAnimateBoundsTest {
       // A whole move on the first spec: its layout frame, its first frame, then its duration.
       box.renderFramesFor(RC_LINEAR_SPEC_MILLIS + RC_SCENE_FRAME_MILLIS * 2)
       box.spec = linearRcAnimationSpec(SLOW_SPEC_MILLIS)
-      box.width = 0f
-      box.renderFrame() // lays the change out
-      box.renderFrame() // the move's first frame
+      box.startMove(toWidth = 0f)
 
       box.renderFramesFor(RC_LINEAR_SPEC_MILLIS)
 
@@ -140,9 +132,7 @@ class RcAnimateBoundsTest {
   fun aPositionChangeDuringASizeMoveReBasesEveryBoundAndKeepsTheProgress() =
     AnimatedBox().use { box ->
       box.renderFrame()
-      box.width = MOVED_WIDTH
-      box.renderFrame() // lays the change out
-      box.renderFrame() // the move's first frame
+      box.startMove(toWidth = MOVED_WIDTH)
       box.lead = MOVED_LEAD
       box.renderFrame() // one frame in: the lead's change re-bases the move
       val widthWhenReBased = lerp(0f, MOVED_WIDTH, progressAfterFrames(1))
@@ -169,9 +159,7 @@ class RcAnimateBoundsTest {
   fun aVisibilityChangeMidMoveRestartsTheMoveFromWhereItIs() =
     AnimatedBox().use { box ->
       box.renderFrame()
-      box.width = MOVED_WIDTH
-      box.renderFrame() // lays the change out
-      box.renderFrame() // the move's first frame
+      box.startMove(toWidth = MOVED_WIDTH)
       box.visibility = INVISIBLE
       box.renderFrame() // one frame in: the change restarts the move
       val widthWhenRestarted = lerp(0f, MOVED_WIDTH, progressAfterFrames(1))
@@ -220,9 +208,7 @@ class RcAnimateBoundsTest {
       )
       .use { box ->
         box.renderFrame()
-        box.width = MOVED_WIDTH
-        box.renderFrame() // lays the change out
-        box.renderFrame() // the move's first frame
+        box.startMove(toWidth = MOVED_WIDTH)
         box.renderFramesFor(SHORT_SPEC_MILLIS)
 
         box.width = 0f
@@ -280,9 +266,7 @@ class RcAnimateBoundsTest {
   private fun negativeOrNaNDurationScaleTimesAMoveAsTheDefault(scaleFactor: Float) =
     AnimatedBox(context = motionDurationScale(scaleFactor)).use { box ->
       box.renderFrame()
-      box.width = MOVED_WIDTH
-      box.renderFrame() // lays the change out
-      box.renderFrame() // the move's first frame
+      box.startMove(toWidth = MOVED_WIDTH)
 
       box.renderFramesFor(RC_LINEAR_SPEC_MILLIS)
 
@@ -494,6 +478,15 @@ class RcAnimateBoundsTest {
 
     fun renderFrame() {
       scene.renderFrame()
+    }
+
+    /**
+     * Sets [width] to [toWidth], renders the frame that lays it out, then the move's first frame.
+     */
+    fun startMove(toWidth: Float) {
+      width = toWidth
+      renderFrame()
+      renderFrame()
     }
 
     fun renderFramesFor(millis: Long) {
