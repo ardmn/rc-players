@@ -155,66 +155,88 @@ import Testing
 
   // MARK: - Scroll measurement
 
-  /// What the layout measures of a vertically scrolled column of `children` in a viewport 100
-  /// points wide and `viewportHeight` tall. By default: children 50, 50 and 300 tall, viewport 100.
+  /// The default scrolled column: two short rows, then a tall last row, in a shorter viewport.
+  private static let shortRowHeight: CGFloat = 50
+  private static let lastRowHeight: CGFloat = 300
+  private static let viewportHeight: CGFloat = 100
+  /// Any width: the column scrolls vertically.
+  private static let rowWidth: CGFloat = 10
+
+  private func row(_ id: Int, height: CGFloat = NativeLayoutEngineTests.shortRowHeight) -> Item {
+    fixed(id, width: Self.rowWidth, height: height)
+  }
+
+  /// What the layout measures of a vertically scrolled column of `children` (by default two short
+  /// rows and a tall one) in a viewport `viewportHeight` tall.
   private func scrolledColumnMeasurement(
-    children: [Item]? = nil, viewportHeight: CGFloat = 100,
+    children: [Item]? = nil, viewportHeight: CGFloat = NativeLayoutEngineTests.viewportHeight,
     _ configure: (inout NativeLayoutNode) -> Void = { _ in }
   ) -> NativeSwiftScrollMeasurement? {
-    let defaultChildren = [
-      fixed(2, width: 10, height: 50), fixed(3, width: 10, height: 50),
-      fixed(4, width: 10, height: 300),
-    ]
+    let defaultChildren = [row(2), row(3), row(4, height: Self.lastRowHeight)]
     let column = item(.column, id: 1, children: children ?? defaultChildren) {
       $0.scrollDirection = .vertical
       configure(&$0)
     }
     return NativeLayoutEngine().arrange(
-      column, in: CGRect(x: 0, y: 0, width: 100, height: viewportHeight)
+      column, in: CGRect(x: 0, y: 0, width: Self.rowWidth, height: viewportHeight)
     ).scrollMeasurement
   }
 
   /// AndroidX `ScrollModifierOperation.layout` caps the travel at the last child only when the
   /// modifier holds a touch expression; otherwise it is the whole overflow.
   @Test func onlyATouchExpressionCapsTheTravelAtTheLastChild() throws {
+    let content = 2 * Self.shortRowHeight + Self.lastRowHeight
+    let lastRowStart = 2 * Self.shortRowHeight
+
     let plain = try #require(scrolledColumnMeasurement())
-    #expect(plain.content == 400)
-    #expect(plain.maximumOffset == 300)
     let dragged = try #require(scrolledColumnMeasurement { $0.scrollHasTouchExpression = true })
-    #expect(dragged.maximumOffset == 100)
+
+    #expect(plain.content == Float(content))
+    #expect(plain.maximumOffset == Float(content - Self.viewportHeight))
+    #expect(dragged.maximumOffset == Float(lastRowStart))
   }
 
   /// AndroidX caps at its last child component whatever its visibility, and its column leaves a
   /// GONE child where the visible ones end, past any overflow: a GONE last child caps nothing.
   @Test func aGoneLastChildDoesNotCapTheTravel() throws {
-    let goneLast = fixed(4, width: 10, height: 50) { $0.visibility = NativeSwiftVisibility.gone }
+    let goneLast = fixed(4, width: Self.rowWidth, height: Self.shortRowHeight) {
+      $0.visibility = NativeSwiftVisibility.gone
+    }
+    let visibleContent = Self.shortRowHeight + Self.lastRowHeight
+
     let measured = try #require(
       scrolledColumnMeasurement(
-        children: [fixed(2, width: 10, height: 50), fixed(3, width: 10, height: 300), goneLast]
+        children: [row(2), row(3, height: Self.lastRowHeight), goneLast]
       ) { $0.scrollHasTouchExpression = true })
-    #expect(measured.content == 350)
-    #expect(measured.maximumOffset == 250)
+
+    #expect(measured.content == Float(visibleContent))
+    #expect(measured.maximumOffset == Float(visibleContent - Self.viewportHeight))
   }
 
   /// AndroidX's host dimension is the scroll's length within its padding, and its content is the
-  /// children's: 400 points of children in 100 less 20 of padding travel 320.
+  /// children's.
   @Test func aScrollsPaddingShortensItsViewportNotItsContent() throws {
-    let padded = try #require(
-      scrolledColumnMeasurement {
-        $0.padding = NativeLayoutInsets(top: 15, left: 0, bottom: 5, right: 0)
-      })
-    #expect(padded.viewport == 80)
-    #expect(padded.content == 400)
-    #expect(padded.maximumOffset == 320)
+    let padding = NativeLayoutInsets(top: 15, left: 0, bottom: 5, right: 0)
+    let content = 2 * Self.shortRowHeight + Self.lastRowHeight
+    let viewport = Self.viewportHeight - padding.top - padding.bottom
+
+    let padded = try #require(scrolledColumnMeasurement { $0.padding = padding })
+
+    #expect(padded.viewport == Float(viewport))
+    #expect(padded.content == Float(content))
+    #expect(padded.maximumOffset == Float(content - viewport))
   }
 
   /// An offset modifier moves a child's paint, not its layout, so the content keeps its length.
   @Test func anOffsetChildDoesNotLengthenTheContent() throws {
-    let movedDown = fixed(3, width: 10, height: 50) { $0.offset.y = 30 }
+    let movedDown = fixed(3, width: Self.rowWidth, height: Self.shortRowHeight) {
+      $0.offset.y = 30
+    }
     let measured = try #require(
       scrolledColumnMeasurement(
-        children: [fixed(2, width: 10, height: 50), movedDown], viewportHeight: 60))
-    #expect(measured.content == 100)
+        children: [row(2), movedDown], viewportHeight: Self.shortRowHeight))
+
+    #expect(measured.content == Float(2 * Self.shortRowHeight))
   }
 
   // MARK: - Collapsible

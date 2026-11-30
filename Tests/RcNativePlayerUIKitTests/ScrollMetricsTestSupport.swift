@@ -28,6 +28,8 @@ enum ScrollMetricsDocument: String, CaseIterable {
 
   /// The fixtures are written at `displayScale: 2`, so a variable holds two pixels per point.
   static let pixelsPerPoint: Float = 2
+  /// A size limit far above every fixture's, for opening one directly in an engine.
+  static let maximumDocumentBytes = 1 << 20
 
   /// The size the document declares, in points.
   var size: CGSize {
@@ -213,7 +215,7 @@ func firstScroll(in node: NativeSwiftNodeSnapshot) -> NativeSwiftNodeSnapshot? {
     of document: ScrollMetricsDocument, layoutPasses: Int, playerAnswers: [Bool]
   ) async throws -> Int {
     let (_, frame) = try await NativePlayerEngine.open(
-      data: document.encodedBytes, maximumDocumentBytes: 1 << 20)
+      data: document.encodedBytes, maximumDocumentBytes: ScrollMetricsDocument.maximumDocumentBytes)
     let model = try NativeDocument(frame: frame, timeSeconds: 0, limits: .default)
     let resources = try NativeResourceStore(
       resources: model.images, fonts: model.fonts, limits: .default,

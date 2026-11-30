@@ -133,19 +133,35 @@ import Testing
   /// override outlives `updateFloat`.
   @Test func aHostWriteOfTheMaximumWinsOverLayout() throws {
     let reader = try OpenedScroll(scrollWithMaximumReadout())
-    #expect(try reader.maximum(after: reader.layout(viewport: 100, content: 700)) == 600)
-    #expect(reader.session.setFloat(123, forID: try #require(reader.node.scrollMaximumID)))
+    let content: Float = 700
+    let viewport: Float = 100
+    let shorterViewport: Float = 50
+    // Any value no layout of this content would produce.
+    let hostMaximum: Float = 123
+
+    #expect(
+      try reader.maximum(after: reader.layout(viewport: viewport, content: content))
+        == content - viewport)
+    #expect(reader.session.setFloat(hostMaximum, forID: try #require(reader.node.scrollMaximumID)))
     // A shorter viewport changes only the maximum, which the host's write now owns.
-    let shorterViewport = reader.scroll(viewport: 50, content: 700)
-    #expect(!reader.session.publishScrollLayout([reader.node.componentID: shorterViewport]))
-    #expect(try reader.maximum(after: reader.layout(viewport: 50, content: 700)) == 123)
+    let shorterLayout = reader.scroll(viewport: shorterViewport, content: content)
+    #expect(!reader.session.publishScrollLayout([reader.node.componentID: shorterLayout]))
+    #expect(
+      try reader.maximum(after: reader.layout(viewport: shorterViewport, content: content))
+        == hostMaximum)
   }
 
   /// AndroidX's layout loads every scroll's extents, so a host's measurement of a scroll nothing
   /// reads is still loaded.
   @Test func aMeasurementOfAnUnreadScrollIsStillLoaded() throws {
     let pager = try OpenedScroll(unreadPager())
-    #expect(try pager.maximum(after: pager.layout(viewport: 200, content: 800)) == 600)
+    // Four pages of the viewport's width.
+    let viewport: Float = 200
+    let content = 4 * viewport
+
+    #expect(
+      try pager.maximum(after: pager.layout(viewport: viewport, content: content))
+        == content - viewport)
   }
 
   /// A host measures a scroll only for what reads its layout's extents, such as a readout. A plain
@@ -162,13 +178,19 @@ import Testing
   /// reads that publish, not a cached frame.
   @Test func framesReadOnlyPublishedMaximumsWhileLayoutsArrive() async throws {
     let reader = try OpenedScroll(scrollWithMaximumReadout())
-    let overflows = (1...64).map(Float.init)
+    let viewport: Float = 100
+    // Enough concurrent publishes to interleave with frames on every run.
+    let publishCount = 64
+    let overflows = (1...publishCount).map(Float.init)
     let published = Set(overflows).union([0])
     let maximumsSeen: [Float?] = try await withThrowingTaskGroup(of: Float??.self) { group in
       for overflow in overflows {
         group.addTask {
           reader.session.publishScrollLayout(
-            [reader.node.componentID: reader.scroll(viewport: 100, content: 100 + overflow)])
+            [
+              reader.node.componentID: reader.scroll(
+                viewport: viewport, content: viewport + overflow)
+            ])
           return nil
         }
         group.addTask { try reader.maximum() }
@@ -178,9 +200,10 @@ import Testing
     }
     #expect(maximumsSeen.count == overflows.count)
     #expect(maximumsSeen.allSatisfy { $0.map(published.contains) ?? false })
+    let finalContent: Float = 300
     reader.session.publishScrollLayout(
-      [reader.node.componentID: reader.scroll(viewport: 100, content: 300)])
-    #expect(try reader.maximum() == 200)
+      [reader.node.componentID: reader.scroll(viewport: viewport, content: finalContent)])
+    #expect(try reader.maximum() == finalContent - viewport)
   }
 
   @Test func aPositionBelongsToOneScrollView() {

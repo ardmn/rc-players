@@ -34,17 +34,20 @@ import Testing
   /// the extents AndroidX's layout would load; the same layout again changes nothing.
   @Test func aScrollLayoutReachesTheSession() async throws {
     let (engine, opened) = try await NativePlayerEngine.open(
-      data: ScrollMetricsDocument.paged.encodedBytes, maximumDocumentBytes: 1 << 20)
+      data: ScrollMetricsDocument.paged.encodedBytes,
+      maximumDocumentBytes: ScrollMetricsDocument.maximumDocumentBytes)
     let pager = try #require(firstScroll(in: opened.snapshot.root))
     #expect(pager.scrollMaximum == 0)
-    // Four 480-pixel pages in a 480-pixel viewport travel three pages.
+    // Four pages in a viewport one page wide travel three pages; the last page starts there too.
+    let pageWidth: Float = 480
+    let threePages = 3 * pageWidth
     let layout = [
       pager.componentID: NativeSwiftScrollMeasurement(
-        viewport: 480, content: 1920, travelLimit: 1440)
+        viewport: pageWidth, content: 4 * pageWidth, travelLimit: threePages)
     ]
     let update = try await engine.apply(.scrollLayout(layout))
     #expect(update.accepted)
-    #expect(firstScroll(in: update.frame.snapshot.root)?.scrollMaximum == 1440)
+    #expect(firstScroll(in: update.frame.snapshot.root)?.scrollMaximum == threePages)
     #expect(try await !engine.apply(.scrollLayout(layout)).accepted)
   }
 

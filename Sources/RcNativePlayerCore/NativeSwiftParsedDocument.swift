@@ -243,8 +243,8 @@ extension ParsedAction {
   /// scanned with the document's other expressions.
   func reads(anyOf variableIDs: Set<Int>) -> Bool {
     switch self {
-    case .floatValue(_, let value):
-      NativeSwiftFloatExpression.referenceID(value).map(variableIDs.contains) ?? false
+    case .floatValue(_, let newValueWord):
+      NativeSwiftFloatExpression.referenceID(newValueWord).map(variableIDs.contains) ?? false
     case .named(let action): variableIDs.contains(action.valueID)
     case .integerExpression, .floatExpression, .integerValue, .textValue, .hostAction,
       .hostMetadataAction, .haptic, .playSound:

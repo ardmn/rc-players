@@ -1,0 +1,67 @@
+import Foundation
+import Testing
+
+@testable import RcNativePlayerCore
+
+/// Which scrolls a host has to measure: those whose published extents the document reads.
+@Suite struct NativeSwiftScrollExtentsTests {
+  /// AndroidX writes "jump to the end" as a float-change action whose value names the scroll's
+  /// maximum, which reads it only when tapped; the host must still measure that scroll.
+  @Test func aScrollWhoseMaximumAnActionReadsIsMeasured() throws {
+    let tapReadsMaximum = try NativeSwiftDocumentSession.open(
+      data: Self.scrolledRowDocument(tapCopiesTheMaximum: true)
+    ).snapshot()
+    let nothingReads = try NativeSwiftDocumentSession.open(
+      data: Self.scrolledRowDocument(tapCopiesTheMaximum: false)
+    ).snapshot()
+
+    #expect(tapReadsMaximum.boundComponents == [Self.rowComponentID])
+    #expect(nothingReads.boundComponents.isEmpty)
+  }
+
+  // Component ids are negative, as AndroidX assigns ones the author did not name; any distinct
+  // values do.
+  private static let rootComponentID = -2
+  private static let rowComponentID = -3
+  private static let contentComponentID = -4
+  private static let boxComponentID = -5
+  /// The variables the row's scroll keeps its position, maximum and content length in.
+  private static let scrollPositionID = 40
+  private static let scrollMaximumID = 41
+  private static let scrollContentLengthID = 42
+  /// The variable the tap copies the maximum into.
+  private static let maximumCopyID = 60
+  /// Any non-empty declared size: nothing here is laid out.
+  private static let documentWidth = 200
+  private static let documentHeight = 100
+
+  /// A root holding one horizontally scrolled row whose scroll keeps its extents in variables,
+  /// and whose tap, when `tapCopiesTheMaximum`, copies the maximum into `maximumCopyID`.
+  private static func scrolledRowDocument(tapCopiesTheMaximum: Bool) -> Data {
+    typealias Op = NativeSwiftWireOpcode
+    let output = Writer()
+    output.header(width: documentWidth, height: documentHeight)
+    for variableID in [scrollPositionID, scrollMaximumID, scrollContentLengthID, maximumCopyID] {
+      output.u8(Op.dataFloat).int(variableID).float(0)
+    }
+    output.u8(Op.layoutRoot).int(rootComponentID)
+    output.u8(Op.layoutRow).int(rowComponentID).int(0)
+      .int(NativeSwiftPositioning.start).int(NativeSwiftPositioning.top).float(0)
+    output.u8(Op.modifierScroll).int(NativeSwiftScrollDirection.horizontal.rawValue)
+      .int(Writer.nanReference(scrollPositionID)).int(Writer.nanReference(scrollMaximumID))
+      .int(Writer.nanReference(scrollContentLengthID))
+    output.u8(Op.containerEnd)
+    if tapCopiesTheMaximum {
+      output.u8(Op.modifierClick)
+      output.u8(Op.valueFloatChangeAction).int(maximumCopyID)
+        .int(Writer.nanReference(scrollMaximumID))
+      output.u8(Op.containerEnd)
+    }
+    output.u8(Op.layoutContent).int(contentComponentID)
+    output.u8(Op.layoutBox).int(boxComponentID).int(0)
+      .int(NativeSwiftPositioning.center).int(NativeSwiftPositioning.center)
+    // Closes the box, the content, the row and the root.
+    for _ in 0..<4 { output.u8(Op.containerEnd) }
+    return output.data
+  }
+}
