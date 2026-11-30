@@ -8,7 +8,9 @@ import ee.schimke.composeai.rcplayer.protocol.RcFloatConstant
 import ee.schimke.composeai.rcplayer.protocol.RcFloatList
 import ee.schimke.composeai.rcplayer.protocol.RcFloatWord
 import ee.schimke.composeai.rcplayer.protocol.RcHeader
+import ee.schimke.composeai.rcplayer.protocol.RcLongConstant
 import ee.schimke.composeai.rcplayer.protocol.RcNamedVariable
+import ee.schimke.composeai.rcplayer.protocol.RcOperation
 import ee.schimke.composeai.rcplayer.protocol.RcVersion
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -64,11 +66,11 @@ class RcNamedValueOverrideTest {
         RcDocument(
           RcHeader(RcVersion(0, 1, 0)),
           listOf(
-            RcFloatList(ARRAY_REGION_SERIES_ID, listOf(RcFloatWord.literal(1f))),
+            RcFloatList(id = NAN_MAP_START_ARRAY, values = listOf(RcFloatWord.literal(1f))),
             RcNamedVariable(
-              ARRAY_REGION_SERIES_ID,
-              RcNamedVariable.FLOAT_ARRAY_TYPE,
-              SERIES_NAME,
+              id = NAN_MAP_START_ARRAY,
+              type = RcNamedVariable.FLOAT_ARRAY_TYPE,
+              name = SERIES_NAME,
             ),
           ),
         ),
@@ -76,8 +78,67 @@ class RcNamedValueOverrideTest {
 
     state.setNamedValue(SERIES_NAME, RcNamedValue.FloatArrayValue(listOf(5f, 6f)))
 
-    assertEquals(listOf(5f, 6f), state.floatValues(ARRAY_REGION_SERIES_ID)?.toList())
+    assertEquals(listOf(5f, 6f), state.floatValues(NAN_MAP_START_ARRAY)?.toList())
   }
+
+  // AndroidX bounds only float, integer and data overrides (RemoteComposeState.java:267, 315, 367
+  // at 66ea9cc4); `overrideColor` (:439) keeps a colour at any id.
+  @Test
+  fun aColourOverridePastTheStateDataIdsIsKept() {
+    val state =
+      stateDeclaring(
+        RcColorConstant(id = FIRST_ID_PAST_STATE_DATA, argb = DOCUMENT_COLOR),
+        RcNamedVariable(
+          id = FIRST_ID_PAST_STATE_DATA,
+          type = RcNamedVariable.COLOR_TYPE,
+          name = BOUNDS_NAME,
+        ),
+      )
+
+    state.setNamedValue(BOUNDS_NAME, RcNamedValue.Color(HOST_COLOR))
+
+    assertEquals(HOST_COLOR, state.color(FIRST_ID_PAST_STATE_DATA))
+  }
+
+  // AndroidX's `RemoteContext.setNamedLong` (RemoteContext.java:402 at 66ea9cc4) has no id bound.
+  @Test
+  fun aLongOverridePastTheStateDataIdsIsKept() {
+    val state =
+      stateDeclaring(
+        RcLongConstant(id = FIRST_ID_PAST_STATE_DATA, value = DOCUMENT_LONG),
+        RcNamedVariable(
+          id = FIRST_ID_PAST_STATE_DATA,
+          type = RcNamedVariable.LONG_TYPE,
+          name = BOUNDS_NAME,
+        ),
+      )
+
+    state.setNamedValue(BOUNDS_NAME, RcNamedValue.LongValue(HOST_LONG))
+
+    assertEquals(HOST_LONG, state.long(FIRST_ID_PAST_STATE_DATA))
+  }
+
+  // `RemoteComposeState.overrideFloat` keeps an id below `Limits.MAX_STATE_DATA`
+  // (RemoteComposeState.java:315 at 66ea9cc4): the last one too.
+  @Test
+  fun aFloatOverrideAtTheLastStateDataIdIsKept() {
+    val state =
+      stateDeclaring(
+        RcFloatConstant(id = LAST_STATE_DATA_ID, value = RcFloatWord.literal(DOCUMENT_FLOAT)),
+        RcNamedVariable(
+          id = LAST_STATE_DATA_ID,
+          type = RcNamedVariable.FLOAT_TYPE,
+          name = BOUNDS_NAME,
+        ),
+      )
+
+    state.setNamedValue(BOUNDS_NAME, RcNamedValue.FloatValue(HOST_FLOAT))
+
+    assertEquals(HOST_FLOAT, state.float(LAST_STATE_DATA_ID))
+  }
+
+  private fun stateDeclaring(vararg operations: RcOperation) =
+    RcPlayerState(RcDocument(RcHeader(RcVersion(0, 1, 0)), operations.toList()))
 
   /**
    * An array past AndroidX's float-list cap (DataListFloat.java:115) is ignored, not thrown: a
@@ -226,8 +287,22 @@ class RcNamedValueOverrideTest {
     const val SERIES_NAME = "${RcNamedVariable.USER_DOMAIN}:series"
 
     /**
-     * The first id AndroidX's writer gives a float list: `NanMap.START_ARRAY` (NanMap.java:103).
+     * The first id AndroidX's writer gives a float list, `NanMap.START_ARRAY`:
+     * https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-core/src/main/java/androidx/compose/remote/core/operations/utilities/NanMap.java#L103
      */
-    const val ARRAY_REGION_SERIES_ID = (2 shl 20) + 42
+    const val NAN_MAP_START_ARRAY = (2 shl 20) + 42
+
+    /** The first id past `Limits.MAX_STATE_DATA`, and the last id below it. */
+    const val FIRST_ID_PAST_STATE_DATA = RcStateData.MAX_STATE_DATA
+    const val LAST_STATE_DATA_ID = RcStateData.MAX_STATE_DATA - 1
+
+    /** The host name the bounds documents declare, and the values document and host give it. */
+    const val BOUNDS_NAME = "${RcNamedVariable.USER_DOMAIN}:bounds"
+    const val DOCUMENT_COLOR = 0xffff0000.toInt()
+    const val HOST_COLOR = 0xff0000ff.toInt()
+    const val DOCUMENT_LONG = 1L
+    const val HOST_LONG = 2L
+    const val DOCUMENT_FLOAT = 1f
+    const val HOST_FLOAT = 2f
   }
 }
