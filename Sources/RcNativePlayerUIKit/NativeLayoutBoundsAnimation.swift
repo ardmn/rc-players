@@ -304,18 +304,3 @@ extension CGRect {
       height: CGFloat(bounds.height))
   }
 }
-
-#if canImport(AppKit) && !targetEnvironment(macCatalyst)
-  /// What a caller that owns the session drives on an AppKit document view.
-  @MainActor
-  protocol NativeMacDocumentFrames: NSView {
-    /// Resolves the frame at `timeSeconds` and lays it out.
-    func refresh(timeSeconds: TimeInterval, wallClock: NativeSwiftWallClock) throws
-    /// The laid-out component tree, as the conformance `tree` probe reads it.
-    func layoutTree() -> [[String: Any]]
-    /// Whether the size and position animations need a later frame.
-    var requestsLayoutAnimationFrames: Bool { get }
-    /// How the frame driver drives the next frames.
-    var frameDriverMode: NativeMacFrameDriverMode { get }
-  }
-#endif

@@ -1506,6 +1506,19 @@ private struct MacInsets: Equatable {
   static let zero = MacInsets(top: 0, left: 0, bottom: 0, right: 0)
 }
 
+/// What a caller that owns the session drives on an AppKit document view.
+@MainActor
+protocol NativeMacDocumentFrames: NSView {
+  /// Resolves the frame at `timeSeconds` and lays it out.
+  func refresh(timeSeconds: TimeInterval, wallClock: NativeSwiftWallClock) throws
+  /// The laid-out component tree, as the conformance `tree` probe reads it.
+  func layoutTree() -> [[String: Any]]
+  /// Whether the size and position animations need a later frame.
+  var requestsLayoutAnimationFrames: Bool { get }
+  /// How the frame driver drives the next frames.
+  var frameDriverMode: NativeMacFrameDriverMode { get }
+}
+
 private final class NativeMacDocumentView: NSView, NativeMacDocumentFrames {
   /// This view's layout density: AppKit points are the document's dp.
   private static let layoutDensityScale: CGFloat = 1
