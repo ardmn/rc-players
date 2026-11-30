@@ -138,6 +138,35 @@ enum NativeSizeAnimationTestDocuments {
   /// Tall enough for `wrappingText` on `wrappingTextLines` lines at `textSize`.
   private static let textBoxHeight: Float = 80
 
+  /// The FitBox in `fitBoxWithAHostWidth()`, and its one alternative.
+  static let fitBoxID = 13
+  static let fitBoxContentID = 14
+  /// The alternative's width: it fits at `initialMeasuredBoxWidth`, not at a narrower FitBox.
+  static let fitBoxContentWidth: Float = 60
+  /// The FitBox's content area, numbered as `NativeTestWire.box` numbers a box's.
+  private static let fitBoxContentAreaID = fitBoxID + 100
+
+  /// FitBox `fitBoxID`, as wide as the float named `measuredBoxWidthName`, holding one box
+  /// `fitBoxContentWidth` wide: narrower than that, nothing fits and the FitBox hides itself.
+  static func fitBoxWithAHostWidth() -> Data {
+    typealias Op = NativeSwiftWireOpcode
+    let wire = documentWire()
+    wire.u8(Op.dataFloat).int(hostWidthVariableID).float(initialMeasuredBoxWidth)
+      .named(hostWidthVariableID, NativeTestWire.NamedType.float, measuredBoxWidthName)
+    wire.u8(Op.layoutRoot).int(1)
+    wire.u8(Op.layoutFitBox).int(fitBoxID).int(noLayoutAnimation)
+      .int(NativeSwiftPositioning.start).int(NativeSwiftPositioning.top)
+    wire.u8(Op.modifierWidth).int(NativeSwiftDimensionType.exact).float(
+      reading(hostWidthVariableID))
+    wire.u8(Op.modifierHeight).int(NativeSwiftDimensionType.exact).float(boxHeight)
+    wire.u8(Op.layoutContent).int(fitBoxContentAreaID)
+    wire.box(id: fitBoxContentID, size: fitBoxContentWidth, height: boxHeight)
+    wire.u8(Op.containerEnd)
+    wire.u8(Op.containerEnd)
+    wire.u8(Op.containerEnd)
+    return wire.data
+  }
+
   /// A wire that starts with the header of a `sizeAnimationDocumentSize` document.
   private static func documentWire() -> NativeTestWire {
     let wire = NativeTestWire()

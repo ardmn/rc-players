@@ -306,6 +306,27 @@
       #expect(settled.clip == nil, "settled text clips to its label only")
     }
 
+    /// A FitBox in which nothing fits hides itself in its own layout; shown again, it appears at
+    /// its new width at once rather than animating from where it hid.
+    @Test func aFitBoxThatHidItselfShowsAgainAtItsNewWidthAtOnce() async throws {
+      typealias Documents = NativeSizeAnimationTestDocuments
+      let player = try await openedPlayer(Documents.fitBoxWithAHostWidth())
+      try await write(
+        Documents.fitBoxContentWidth / 2, to: player, name: Documents.measuredBoxWidthName)
+      try await renderFrame(Self.settledFrame, on: player)
+      let fitBox = try #require(componentView(Documents.fitBoxID, in: player))
+      try #require(fitBox.isHidden, "nothing fits, so the FitBox hides itself")
+
+      try await write(Self.fitBoxWidthAfterHiding, to: player, name: Documents.measuredBoxWidthName)
+      try await renderFrame(Self.settledFrame + 1, on: player)
+
+      #expect(!fitBox.isHidden)
+      let expectedWidth = CGFloat(Self.fitBoxWidthAfterHiding)
+      #expect(abs(fitBox.frame.width - expectedWidth) <= sizeAnimationBoundsTolerance)
+    }
+
+    /// A FitBox width its content fits in, other than the one it opened at, inside the document.
+    private static let fitBoxWidthAfterHiding: Float = 90
     /// A width other than the oracle's writes, for a second write.
     private static let otherWrittenWidth: Float = 40
     /// A display scale other than the simulator's.
