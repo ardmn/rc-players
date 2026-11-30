@@ -101,6 +101,9 @@ enum NativeLongTextCorpus {
     }
   }
 
+  /// The line cap that stops a text in a box of unbounded height.
+  static let ellipsizedAtTwoLines = limits[3]
+
   static let defaultStyle = styles[0]
   static let unlimited = limits[0]
 

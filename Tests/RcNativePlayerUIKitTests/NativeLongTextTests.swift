@@ -7,13 +7,14 @@ import Testing
 
 /// A text label that lays out only the visible prefix of a long text (`NativeVisibleTextPrefix`)
 /// draws what the same label draws with the whole text, the reference here. Ports Kotlin's
-/// `RcLongTextTest`; every text may be cut, as there, by a cut threshold of 0.
+/// `RcLongTextTest`; every text may be cut, as there.
 @MainActor @Suite(.serialized) struct NativeLongTextTests {
   typealias Corpus = NativeLongTextCorpus
   typealias Probe = NativeTextLabelProbe
 
-  /// Every text may be cut, however short.
-  static let cutsEveryText = 0
+  /// Every text longer than one UTF-16 unit may be cut; the label still shows a non-empty head
+  /// before its first layout, as it does under the production threshold.
+  static let cutsEveryText = 1
   /// No text is cut: the label lays out the whole text, as before the cut existed.
   static let cutsNoText = Int.max
 
@@ -181,18 +182,34 @@ import Testing
   /// The box of Kotlin's `aMegabyteWordLaysOutInTime`.
   static let box = CGSize(width: 200, height: 200)
 
-  /// A quarter of a 60 Hz frame's 16 ms would be the text budget per frame; one place gets 50 ms
-  /// here so a loaded CI host does not fail a layout that takes a few.
-  static let timePerPlace = Duration.milliseconds(50)
+  /// A box as wide whose height is unbounded, as in a scroll.
+  static let unboundedBox = CGSize(width: box.width, height: .infinity)
+
+  /// A few 60 Hz frames per place, so a loaded CI host does not fail a layout that takes a few
+  /// milliseconds, while a megabyte of TextKit layout (0.4 s and more) still fails.
+  static let budgetPerPlaceMilliseconds = 50
 
   /// Runs per text, the fastest of which counts: a run a busy host preempts says nothing of the
   /// layout's cost.
   static let runs = 3
 
-  @Test(arguments: megabyteUnits)
-  func aMegabyteHostStringMeasuresAndDrawsInTime(_ unit: String) throws {
-    let text = NativeLongTextCorpus.snapshot(
-      String(repeating: unit, count: NativeHostStrings.megabyteLength / unit.count))
+  /// Where a label shows the text: a box, or first a box of unbounded height that stops the text
+  /// at its line cap and then the box.
+  nonisolated enum Site: CaseIterable {
+    case box
+    case unboundedHeightWithALineCap
+  }
+
+  @Test(arguments: megabyteUnits, Site.allCases)
+  func aMegabyteHostStringMeasuresAndDrawsInTime(_ unit: String, _ site: Site) throws {
+    let megabyte = String(repeating: unit, count: NativeHostStrings.megabyteLength / unit.count)
+    let text =
+      switch site {
+      case .box: NativeLongTextCorpus.snapshot(megabyte)
+      case .unboundedHeightWithALineCap:
+        NativeLongTextCorpus.snapshot(megabyte, limit: NativeLongTextCorpus.ellipsizedAtTwoLines)
+      }
+    let earlierBoxes = site == .box ? [] : [Self.unboundedBox]
     let production = NativeVisibleTextPrefix.longTextLength
     // AppKit's first text field costs tens of milliseconds once per process.
     _ = NativeTextLabelProbe.draw(
@@ -200,11 +217,12 @@ import Testing
 
     let fastest = (0..<Self.runs).map { _ in
       ContinuousClock().measure {
-        _ = NativeTextLabelProbe.draw(text, in: Self.box, longTextLength: production)
+        _ = NativeTextLabelProbe.draw(
+          text, in: Self.box, longTextLength: production, earlierBoxes: earlierBoxes)
       }
     }.min()
 
     let fastestRun = try #require(fastest)
-    #expect(fastestRun < Self.timePerPlace, "\(unit): \(fastestRun)")
+    #expect(fastestRun < .milliseconds(Self.budgetPerPlaceMilliseconds), "\(unit): \(fastestRun)")
   }
 }

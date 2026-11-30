@@ -38,7 +38,7 @@ enum NativeVisibleTextPrefix {
   ///   - maximumLines: the line cap, 0 for none, as `NSTextContainer` takes it.
   ///   - lineBreakMode: the label's truncation; head and middle show the text's end, so are
   ///     never cut.
-  ///   - longTextLength: the length a text must pass to be cut; tests pass 0.
+  ///   - longTextLength: the length a text must pass to be cut; tests pass 1.
   @MainActor static func length(
     of text: NSAttributedString, width: CGFloat, height: CGFloat, maximumLines: Int,
     lineBreakMode: NSLineBreakMode, longTextLength: Int = longTextLength
