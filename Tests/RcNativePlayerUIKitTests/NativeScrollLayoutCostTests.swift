@@ -113,7 +113,8 @@ import Testing
     let copy = try #require(opened.sessionCopy)
     copy.waive()
 
-    #expect(try copy.refinedSnapshot(timeSeconds: 0, wallClock: nil, measuredComponents: [:]) != nil)
+    #expect(
+      try copy.refinedSnapshot(timeSeconds: 0, wallClock: nil, measuredComponents: [:]) != nil)
     #expect(engine.workCount.copies == 1)
     _ = try await engine.frame(at: 0, wallClock: nil)
     #expect(engine.workCount.copies == 1)

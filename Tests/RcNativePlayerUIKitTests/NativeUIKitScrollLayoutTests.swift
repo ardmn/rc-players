@@ -78,7 +78,8 @@
       let before = try player.work
       let handedBefore = player.handedLayouts.count
       let maximumBefore = player.handedLayouts.last?.values.first?.maximumOffset
-      try await player.resize(toWidth: try ScrollMetricsDocument.paged.size.width + Self.pagerWidening)
+      let widerWidth = try ScrollMetricsDocument.paged.size.width + Self.pagerWidening
+      try await player.resize(toWidth: widerWidth)
       let after = try player.work
       #expect(player.handedLayouts.count > handedBefore)
       #expect(player.handedLayouts.last?.values.first?.maximumOffset != maximumBefore)
