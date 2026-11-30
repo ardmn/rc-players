@@ -38,7 +38,7 @@ internal const val ANDROID_DEFAULT_TEXT_SIZE_PX: Float = 12f
 /** The players' documented text-size cap: a glyph a million pixels tall is past any screen. */
 internal const val TEXT_SIZE_CAP_PX: Float = 1_000_000f
 
-/** The bits a Compose `Constraints` packs a size of either axis into when both are bounded. */
+/** The most bits a Compose `Constraints` gives one bounded axis (the other then gets 13). */
 internal const val CONSTRAINTS_SIZE_BITS: Int = 18
 
 /** A float's significand bits: past 2^24 it no longer holds every integer. */

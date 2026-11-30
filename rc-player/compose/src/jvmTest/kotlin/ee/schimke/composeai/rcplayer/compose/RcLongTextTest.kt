@@ -252,10 +252,10 @@ class RcLongTextTest {
     val STYLE = TextStyle(color = Color.Black, fontSize = 14.sp)
 
     /**
-     * A text's length: many times the first prefix and more than any box here shows, so each text
-     * is cut and the prefix search grows past its first try.
+     * A text's length: past the third prefix try (1,024 x 4 x 4 = 16,384 chars), so the search can
+     * run every step it takes before reaching the whole text.
      */
-    const val LONG_TEXT_CHARS = 12_000
+    const val LONG_TEXT_CHARS = 20_000
 
     /** [unit] repeated to about [LONG_TEXT_CHARS]. */
     fun longText(unit: String): String = unit.repeat(LONG_TEXT_CHARS / unit.length)
@@ -271,7 +271,7 @@ class RcLongTextTest {
     /** Far enough into a line for an `x`'s ink to show. */
     const val GLYPH_TOP = 10
 
-    /** Taller than every line of the first prefix and of the whole texts the boxes hold. */
+    /** A box tall enough that the line limit, not the height, ends the intrinsic layouts. */
     const val TALL_BOX = 4_000
     const val SMALL_BOX = 100
 

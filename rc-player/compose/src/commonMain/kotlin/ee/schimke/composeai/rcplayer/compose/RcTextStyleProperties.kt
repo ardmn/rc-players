@@ -2,6 +2,8 @@ package ee.schimke.composeai.rcplayer.compose
 
 // A `CoreText` style's property ids: AndroidX `TextStyle.P_*` (remote-core
 // operations/layout/managers/TextStyle.java).
+internal const val TEXT_STYLE_ID = 1
+internal const val TEXT_STYLE_ANIMATION_ID = 2
 internal const val TEXT_STYLE_COLOR = 3
 internal const val TEXT_STYLE_COLOR_ID = 4
 internal const val TEXT_STYLE_FONT_SIZE = 5
@@ -22,6 +24,8 @@ internal const val TEXT_STYLE_STRIKETHROUGH = 19
 internal const val TEXT_STYLE_FONT_AXIS = 20
 internal const val TEXT_STYLE_FONT_AXIS_VALUES = 21
 internal const val TEXT_STYLE_AUTOSIZE = 22
+internal const val TEXT_STYLE_FLAGS = 23
+internal const val TEXT_STYLE_PARENT_ID = 24
 internal const val TEXT_STYLE_MIN_FONT_SIZE = 25
 internal const val TEXT_STYLE_MAX_FONT_SIZE = 26
 

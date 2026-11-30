@@ -35,8 +35,8 @@ import androidx.compose.ui.unit.isSpecified
 
 /**
  * Compose's `width`, `height`, `widthIn`, `heightIn` and their `required` forms, for any size a
- * host may write: Compose's own throw "Can't represent a width" past 262,142 px, where AndroidX
- * takes an exact size up to the space it has (LegacyMeasurePolicy.java:45).
+ * host may write. Compose's own forms throw "Can't represent a width" past 262,142 px; AndroidX
+ * takes an exact size up to the space it has (LegacyMeasurePolicy.java:45), and so does this one.
  */
 internal fun Modifier.rcSize(
   minWidth: Dp = Dp.Unspecified,

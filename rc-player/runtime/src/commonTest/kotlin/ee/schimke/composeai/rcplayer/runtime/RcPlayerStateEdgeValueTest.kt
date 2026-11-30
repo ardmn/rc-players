@@ -147,35 +147,6 @@ class RcPlayerStateEdgeValueTest {
     assertEquals(ANDROIDX_MAX_OP_COUNT, passes)
   }
 
-  /** `for (i = from; i < until; i += step)`, each bound a variable as a host's would be. */
-  private data class LoopBounds(val from: Float, val until: Float, val step: Float)
-
-  /** The indices [forEachLoopValue] runs for [bounds], each pass with no body operation. */
-  private fun RcPlayerState.loopPasses(bounds: LoopBounds): List<Float> {
-    setFloat(FROM_ID, bounds.from)
-    setFloat(STEP_ID, bounds.step)
-    setFloat(UNTIL_ID, bounds.until)
-    val indices = mutableListOf<Float>()
-    val loop =
-      RcLoopOperation(
-        0,
-        variableReference(FROM_ID),
-        variableReference(STEP_ID),
-        variableReference(UNTIL_ID),
-      )
-    forEachLoopValue(loop, bodyOperations = 0, indices::add)
-    return indices
-  }
-
-  /** A loop from 0 in steps of 1 up to the float variable [untilId]. */
-  private fun loopUntil(untilId: Int) =
-    RcLoopOperation(0, RcFloatWord.literal(0f), RcFloatWord.literal(1f), variableReference(untilId))
-
-  private fun emptyState() = RcPlayerState(document())
-
-  private fun document(vararg operations: RcOperation) =
-    RcDocument(RcHeader(RcVersion(1, 0, 0)), operations.toList())
-
   /** AndroidX throws past `TextMerge.MAX_TEXT_LENGTH` (TextMerge.java:139); the text stays. */
   @Test
   fun aMergeLongerThanAndroidXsLimitLeavesTheTextUnchanged() {
@@ -248,6 +219,35 @@ class RcPlayerStateEdgeValueTest {
 
     assertEquals(true, state.float(SIGNED_ID)?.isNaN())
   }
+
+  /** `for (i = from; i < until; i += step)`, each bound a variable as a host's would be. */
+  private data class LoopBounds(val from: Float, val until: Float, val step: Float)
+
+  /** The indices [forEachLoopValue] runs for [bounds], each pass with no body operation. */
+  private fun RcPlayerState.loopPasses(bounds: LoopBounds): List<Float> {
+    setFloat(FROM_ID, bounds.from)
+    setFloat(STEP_ID, bounds.step)
+    setFloat(UNTIL_ID, bounds.until)
+    val indices = mutableListOf<Float>()
+    val loop =
+      RcLoopOperation(
+        0,
+        variableReference(FROM_ID),
+        variableReference(STEP_ID),
+        variableReference(UNTIL_ID),
+      )
+    forEachLoopValue(loop, bodyOperations = 0, indices::add)
+    return indices
+  }
+
+  /** A loop from 0 in steps of 1 up to the float variable [untilId]. */
+  private fun loopUntil(untilId: Int) =
+    RcLoopOperation(0, RcFloatWord.literal(0f), RcFloatWord.literal(1f), variableReference(untilId))
+
+  private fun emptyState() = RcPlayerState(document())
+
+  private fun document(vararg operations: RcOperation) =
+    RcDocument(RcHeader(RcVersion(1, 0, 0)), operations.toList())
 }
 
 /** AndroidX `Limits.MAX_OP_COUNT` (Limits.java:24): the loop operations a frame may run. */

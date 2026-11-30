@@ -11,9 +11,11 @@ private const val MAX_LOOP_OPERATIONS_PER_FRAME = 20_000
 
 /**
  * A frame's loop budget, spent per pass and body operation (LoopOperation.java:126-140) by the
- * document's loops in document order, each at what the loops before it last used.
+ * document's loops in document order. Unlike AndroidX, only loops count, and a pass that would not
+ * fit stops its loop instead of throwing; a loop outside the document has the whole budget.
+ *
+ * Known limitation: a loop that stops running keeps its last count, where AndroidX recounts.
  */
-// Known limitation: a loop that stops running keeps its last count; AndroidX recounts each paint.
 internal class RcLoopBudget(private val documentLoops: List<RcLoopOperation>) {
   /** How deep [run] is nested, and the operations its outermost loop has left. */
   private var depth = 0

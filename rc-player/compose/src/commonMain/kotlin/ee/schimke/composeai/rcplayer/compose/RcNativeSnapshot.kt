@@ -584,6 +584,14 @@ private const val SCALE_TYPE_FIXED_SCALE = 7
 
 private const val GRADIENT_TRUNCATED = "Paint command $PAINT_GRADIENT is truncated"
 
+/** A style's own ids, its animation, flags and parent: not inherited by what uses the style. */
+private val STYLE_ONLY_PROPERTIES =
+  setOf(TEXT_STYLE_ID, TEXT_STYLE_ANIMATION_ID, TEXT_STYLE_FLAGS, TEXT_STYLE_PARENT_ID)
+
+/** A text's own ids and its style's parent: the text's style properties are merged without them. */
+private val TEXT_IDENTITY_PROPERTIES =
+  setOf(TEXT_STYLE_ID, TEXT_STYLE_ANIMATION_ID, TEXT_STYLE_PARENT_ID)
+
 /** A radial gradient's coordinates are centre x, centre y and this radius. */
 private const val RADIAL_GRADIENT_RADIUS = 2
 
@@ -748,9 +756,7 @@ public object RcNativeSnapshotBridge {
       style.parentStyleId
         ?.takeUnless { it == -1 }
         ?.let { resolveStyle(it, visiting).forEach { property -> merged[property.id] = property } }
-      style.properties
-        .filterNot { it.id == 1 || it.id == 2 || it.id == 23 || it.id == 24 }
-        .forEach { merged[it.id] = it }
+      style.properties.filterNot { it.id in STYLE_ONLY_PROPERTIES }.forEach { merged[it.id] = it }
       visiting.remove(styleId)
       return merged.values.toList()
     }
@@ -761,7 +767,7 @@ public object RcNativeSnapshotBridge {
         resolveStyle(styleId, linkedSetOf()).forEach { merged[it.id] = it }
       }
       operation.properties
-        .filterNot { it.id == 1 || it.id == 2 || it.id == 24 }
+        .filterNot { it.id in TEXT_IDENTITY_PROPERTIES }
         .forEach { merged[it.id] = it }
       return merged.values.toList()
     }
@@ -1268,7 +1274,7 @@ public object RcNativeSnapshotBridge {
         val size =
           properties
             .filterIsInstance<RcTextStyleProperty.FloatValue>()
-            .lastOrNull { it.id == 5 }
+            .lastOrNull { it.id == TEXT_STYLE_FONT_SIZE }
             ?.value
             ?.let(state::resolve)
             ?.let(::rcTextSizePixels)
@@ -1276,7 +1282,7 @@ public object RcNativeSnapshotBridge {
         val weight =
           properties
             .filterIsInstance<RcTextStyleProperty.FloatValue>()
-            .lastOrNull { it.id == 7 }
+            .lastOrNull { it.id == TEXT_STYLE_FONT_WEIGHT }
             ?.value
             ?.let(state::resolve)
             ?.let(::rcTextWeight) ?: RC_NORMAL_TEXT_WEIGHT.toFloat()
@@ -1299,12 +1305,12 @@ public object RcNativeSnapshotBridge {
         val literalColor =
           properties
             .filterIsInstance<RcTextStyleProperty.IntValue>()
-            .lastOrNull { it.id == 3 }
+            .lastOrNull { it.id == TEXT_STYLE_COLOR }
             ?.value ?: 0xff000000.toInt()
         val colorId =
           properties
             .filterIsInstance<RcTextStyleProperty.IntValue>()
-            .lastOrNull { it.id == 4 }
+            .lastOrNull { it.id == TEXT_STYLE_COLOR_ID }
             ?.value ?: -1
         val fontStyle = intProperty(TEXT_STYLE_FONT_STYLE, 0)
         val fontFamilyId = intProperty(TEXT_STYLE_FONT_FAMILY, -1)
@@ -1360,8 +1366,12 @@ public object RcNativeSnapshotBridge {
           )
         }
         if (
-          properties.filterIsInstance<RcTextStyleProperty.IntArrayValue>().any { it.id == 20 } ||
-            properties.filterIsInstance<RcTextStyleProperty.FloatArrayValue>().any { it.id == 21 }
+          properties.filterIsInstance<RcTextStyleProperty.IntArrayValue>().any {
+            it.id == TEXT_STYLE_FONT_AXIS
+          } ||
+            properties.filterIsInstance<RcTextStyleProperty.FloatArrayValue>().any {
+              it.id == TEXT_STYLE_FONT_AXIS_VALUES
+            }
         ) {
           diagnostics.unsupportedLimitation(
             operation,
@@ -2182,7 +2192,7 @@ public object RcNativeSnapshotBridge {
     while (index < operation.words.size) {
       val command = operation.words[index++]
       val type = command and 0xffff
-      if (type == 11) {
+      if (type == PAINT_GRADIENT) {
         val gradientType = command ushr 16
         require(gradientType in 0..2) { "Gradient type $gradientType is invalid" }
         require(index < operation.words.size) { GRADIENT_TRUNCATED }

@@ -307,7 +307,7 @@ class RcPlayerStateTest {
   }
 
   @Test
-  fun loopUsesExclusiveUntilDynamicValuesAndAResourceBound() {
+  fun loopUsesExclusiveUntilAndDynamicValues() {
     val state =
       RcPlayerState(
         RcDocument(

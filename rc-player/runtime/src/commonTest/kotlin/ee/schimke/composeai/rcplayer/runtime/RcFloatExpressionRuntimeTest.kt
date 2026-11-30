@@ -92,50 +92,63 @@ class RcFloatExpressionRuntimeTest {
    */
   @Test
   fun aNonFiniteTargetSettlesTheSpring() {
-    for (nonFinite in NON_FINITE_TARGETS) {
-      for (midFlight in listOf(false, true)) {
-        val label = "target $nonFinite, mid-flight $midFlight"
-        val spring = SpringDriver(startTarget = 1f)
-        if (midFlight) spring.retarget(0f)
+    for ((nonFinite, midFlight) in NON_FINITE_CASES) {
+      val label = "target $nonFinite, mid-flight $midFlight"
+      val spring = springBefore(nonFinite, midFlight)
 
-        spring.retarget(nonFinite)
-        spring.frame()
+      spring.frame()
 
-        assertFalse(spring.isAnimating(), "$label: the spring still asks for frames")
-      }
+      assertFalse(spring.isAnimating(), "$label: the spring still asks for frames")
     }
   }
 
   @Test
   fun aFiniteTargetAfterANonFiniteOneStartsAtRest() {
-    for (nonFinite in NON_FINITE_TARGETS) {
-      val spring = SpringDriver(startTarget = 1f)
-      spring.retarget(0f)
-      spring.retarget(nonFinite)
+    for ((nonFinite, midFlight) in NON_FINITE_CASES) {
+      val label = "target $nonFinite, mid-flight $midFlight"
+      val spring = springBefore(nonFinite, midFlight)
       spring.frame()
 
       val restingValue = spring.retarget(RESTING_TARGET)
 
-      assertEquals(RESTING_TARGET, restingValue, "target $nonFinite: not where it rests")
-      assertFalse(spring.isAnimating(), "target $nonFinite: the spring moves off its target")
-      assertEquals(RESTING_TARGET, spring.after(seconds = 0.5f), "target $nonFinite: a velocity")
+      assertEquals(RESTING_TARGET, restingValue, "$label: not where it rests")
+      assertFalse(spring.isAnimating(), "$label: the spring moves off its target")
+      assertEquals(
+        RESTING_TARGET,
+        spring.after(seconds = 0.5f),
+        "$label: the spring kept a velocity",
+      )
     }
   }
 
   @Test
   fun aSpringRestartedAfterANonFiniteTargetSpringsRatherThanSnaps() {
-    for (nonFinite in NON_FINITE_TARGETS) {
-      val spring = SpringDriver(startTarget = 1f)
-      spring.retarget(nonFinite)
+    for ((nonFinite, midFlight) in NON_FINITE_CASES) {
+      val label = "target $nonFinite, mid-flight $midFlight"
+      val spring = springBefore(nonFinite, midFlight)
       spring.frame()
       spring.retarget(RESTING_TARGET)
 
       spring.retarget(0f)
       val moving = spring.frame()
 
-      assertTrue(moving > 0f && moving < RESTING_TARGET, "target $nonFinite: snapped to $moving")
-      assertTrue(spring.isAnimating(), "target $nonFinite: the spring is not animating")
+      assertTrue(moving > 0f && moving < RESTING_TARGET, "$label: snapped to $moving")
+      assertTrue(spring.isAnimating(), "$label: the spring is not animating")
     }
+  }
+
+  /**
+   * A spring at rest on 1, or moving towards 0 when [midFlight], whose target then becomes
+   * [nonFinite] (one frame evaluated).
+   */
+  private fun springBefore(nonFinite: Float, midFlight: Boolean): SpringDriver {
+    val spring = SpringDriver(startTarget = 1f)
+    if (midFlight) {
+      spring.retarget(0f)
+      assertTrue(spring.isAnimating(), "the spring did not start")
+    }
+    spring.retarget(nonFinite)
+    return spring
   }
 
   /** A spring runtime driven frame by frame, its target written as a host writes the source. */
@@ -196,6 +209,11 @@ class RcFloatExpressionRuntimeTest {
     const val FRAME_SECONDS = 0.016f
 
     val NON_FINITE_TARGETS = listOf(Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY)
+
+    /** Each non-finite target, written to a spring at rest and to one in flight. */
+    val NON_FINITE_CASES = NON_FINITE_TARGETS.flatMap { target ->
+      listOf(target to false, target to true)
+    }
 
     /** A finite target between the others, so a snap and a spring tell apart. */
     const val RESTING_TARGET = 0.5f

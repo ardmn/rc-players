@@ -97,8 +97,9 @@ internal fun RcBasicText(
 }
 
 /**
- * The shortest prefix of [text], tried in [RC_TEXT_PREFIX_GROWTH] steps, that shows all of [text]
- * visible in [constraints]; [text] itself when none does, or when it has right-to-left letters.
+ * The first prefix of [text], each try [RC_TEXT_PREFIX_GROWTH] times longer, that shows all of
+ * [text] visible in [constraints]; [text] itself when none does, or when it has right-to-left
+ * letters.
  */
 internal fun rcVisibleTextPrefix(
   text: String,
