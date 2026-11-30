@@ -63,6 +63,12 @@ public class RcPreparedDocument(public val document: RcDocument) {
   internal val settlesFirstLayout: Boolean = rcGeometryReachesLayout(document.operations)
 
   /**
+   * Scroll variables the document reads, at least one per read scroll ([rcReadScrollVariables]):
+   * only a scroll with one tells the document, per value, when its range or viewport changes.
+   */
+  internal val readScrollVariables: Set<Int> = rcReadScrollVariables(document.operations)
+
+  /**
    * Whether the document can change its layout on its own, and so needs the lookahead pass behind
    * its bounds animations from its first frame; otherwise a player defers that pass until a host
    * value changes or someone touches the document. See [rcChangesLayoutOnItsOwn].
