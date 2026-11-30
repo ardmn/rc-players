@@ -301,6 +301,8 @@ internal sealed interface DifferentialReach {
           lastKindByVariable.forEach { (variable, previous) ->
             reached += UntargetedStep(variable, previous, op.kind)
           }
+          // So the next step on each variable is reached as one after this step.
+          if (op !is HostWrite) lastKindByVariable.replaceAll { _, _ -> op.kind }
         } else {
           val lastWrite = lastWriteByVariable[variableIndex]
           val repeats =
