@@ -4,7 +4,7 @@ import CoreText
 import Darwin
 import QuartzCore
 #if canImport(RcNativePlayerCore)
-  @_spi(Conformance) import RcNativePlayerCore
+  @_spi(Conformance) @_spi(RemoteComposeController) import RcNativePlayerCore
 #endif
 #if canImport(RcPlayerAppleFonts)
   import RcPlayerAppleFonts
@@ -436,15 +436,10 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
     session.setRequestedTheme(theme)
     // Density stays at the player's own 1.0 (points are dp); only the text multiplier moves.
     session.setHostDensity(1, fontScale: fontScale)
-    for (name, value) in namedValues {
-      switch value {
-      case .text(let text): _ = session.setString(text, for: name)
-      case .float(let number): _ = session.setFloat(number, for: name)
-      case .integer(let number): _ = session.setInteger(number, for: name)
-      case .color(let argb): _ = session.setColor(argb, for: name)
-      case .long(let number): _ = session.setLong(number, for: name)
-      case .floatArray(let numbers): _ = session.setFloatArray(numbers, for: name)
-      }
+    // A Dictionary's order changes per process; when two names reach one variable (`count` and
+    // `USER:count`), name order keeps the winner fixed. O(n log n) in host values, per capture.
+    for (name, namedValue) in namedValues.sorted(by: { $0.key < $1.key }) {  // lint-ok: cost
+      _ = session.setNamedValue(namedValue.coreValue, for: name)
     }
     let snapshot = try session.snapshot(timeSeconds: timeSeconds, wallClock: wallClock)
     let report = try NativeMacPolicy.evaluate(snapshot, compatibility: .compatible)
@@ -2457,7 +2452,7 @@ private final class NativeMacSemanticElement: NSAccessibilityElement {
 /// only hands itself to the engine from its own main-actor methods, which the `@preconcurrency`
 /// conformance checks at run time — as the UIKit renderer's component view does.
 @MainActor
-private final class NativeMacInputView: NSStackView, NSTextFieldDelegate, NSTextViewDelegate {
+final class NativeMacInputView: NSStackView, NSTextFieldDelegate, NSTextViewDelegate {
   private let componentID: Int
   private var snapshot: NativeSwiftCustomSnapshot
   private let caption = NSTextField(labelWithString: "")
@@ -2551,14 +2546,20 @@ private final class NativeMacInputView: NSStackView, NSTextFieldDelegate, NSText
     let submitLabel = text(NativeSwiftInput.submitLabel)
     send.title = submitLabel.isEmpty ? "Send" : submitLabel
     send.isHidden = !writable || text(NativeSwiftInput.submit).isEmpty
-    if field.stringValue != value && field.currentEditor() == nil { field.stringValue = value }
-    if multiline.string != value && !multiline.hasMarkedText() { multiline.string = value }
+    if !NativeRedrawEquality.same(field.stringValue, value) && field.currentEditor() == nil {
+      field.stringValue = value
+    }
+    if !NativeRedrawEquality.same(multiline.string, value) && !multiline.hasMarkedText() {
+      multiline.string = value
+    }
     let options = text(NativeSwiftInput.options).split(separator: "\n").map(String.init)
     if choice.itemTitles != options { choice.removeAllItems(); choice.addItems(withTitles: options) }
     choice.selectItem(withTitle: value)
-    if writable && text(NativeSwiftInput.value) != value {
+    if writable && !NativeRedrawEquality.same(text(NativeSwiftInput.value), value) {
       DispatchQueue.main.async { [weak self] in
-        guard let self, self.writable, self.text(NativeSwiftInput.value) != value else { return }
+        guard let self, self.writable,
+          !NativeRedrawEquality.same(self.text(NativeSwiftInput.value), value)
+        else { return }
         _ = self.owner?.returnInput(value, componentID: self.componentID)
       }
     }
@@ -3437,7 +3438,9 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     _ label: NSTextField, text: NativeSwiftTextSnapshot, fontNames: [Int: String],
     conformanceFontName: String?
   ) {
-    if label.stringValue != text.value { label.stringValue = text.value }
+    if !NativeRedrawEquality.same(label.stringValue, text.value) {
+      label.stringValue = text.value
+    }
     // A dp-typed size (`sizeIsDensityTyped`) needs no scaling here: AppKit points are this
     // player's dp, so dp-typed values resolve at density 1, as its padding does.
     let size = max(CGFloat(text.size), 1)

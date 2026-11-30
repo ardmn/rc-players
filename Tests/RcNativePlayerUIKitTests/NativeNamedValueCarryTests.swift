@@ -104,12 +104,14 @@
     @Test func aLaterValueReplacesEveryEarlierOneOfItsName() {
       typealias Value = NativeStartingValue
       let leftOut = [
-        Value(name: "level", value: .integer(3, float: 3.5)), Value(name: "s", value: .text("a")),
+        Value(name: "level", namedValue: .integer(3, float: 3.5)),
+        Value(name: "s", namedValue: .text("a")),
       ]
-      let written = Value(name: "level", value: .integer(3))
+      let written = Value(name: "level", namedValue: .integer(3))
       #expect(Value.merging(leftOut, with: [written]) == [leftOut[1], written])
       let twice = [
-        Value(name: "level", value: .integer(3)), Value(name: "level", value: .integer(5)),
+        Value(name: "level", namedValue: .integer(3)),
+        Value(name: "level", namedValue: .integer(5)),
       ]
       #expect(Value.merging(leftOut, with: twice) == [leftOut[1]] + twice)
     }
@@ -120,9 +122,10 @@
     /// session held from one a limit left out, which must be replaced.
     @Test func aSeedEqualToTheCarriedIntegerKeepsTheCarriedFloat() {
       typealias Value = NativeStartingValue
-      let carried = [Value(name: "i", value: .integer(2, float: 2.5))]
+      let carried = [Value(name: "i", namedValue: .integer(2, float: 2.5))]
       withKnownIssue("the seed replaces the carried value, float view included") {
-        #expect(Value.merging(carried, with: [Value(name: "i", value: .integer(2))]) == carried)
+        let seed = [Value(name: "i", namedValue: .integer(2))]
+        #expect(Value.merging(carried, with: seed) == carried)
       }
     }
 

@@ -250,78 +250,6 @@
     let wallClock: NativeSwiftWallClock?
   }
 
-  /// A named value a new session starts from, by the name the document declares it under.
-  struct NativeStartingValue: Equatable {
-    let name: String
-    let value: NativeSwiftNamedValue
-
-    /// `values`, then `later`, without an earlier entry for a name `later` sets again. Entries of
-    /// one name within `later` are all kept, in order, so the last of them is the value applied.
-    /// Linear: one set of the later names, one pass over each list.
-    static func merging(_ values: [Self], with later: [Self]) -> [Self] {
-      let names = Set(later.map(\.name))
-      return values.filter { !names.contains($0.name) } + later
-    }
-  }
-
-  /// A value the seeding host wrote to a name, or its clear of the name (nil), and which of its
-  /// writes to that name it was.
-  private struct NativeHostValue: Equatable {
-    let value: NativeSwiftNamedValue?
-    /// The player's count of the host's writes to the name when this one reached it
-    /// (`hostWriteCounts`).
-    let writeNumber: UInt64
-  }
-
-  /// What a session over the same bytes starts from.
-  private struct NativeCarriedValues {
-    static let none = NativeCarriedValues(values: [], takenHostWrites: [:])
-    /// Applied, in order, before its first frame.
-    let values: [NativeStartingValue]
-    /// The seeding host's write of each name the sessions so far took — through `submit`, or
-    /// from a seed — keyed as every per-name record is (`NativeHostNameKey`). A seed value is not
-    /// applied again when it is that same write: the session's own value, which the document may
-    /// have changed since, is newer. It is applied when the host has written the name since, even
-    /// back to an equal value.
-    let takenHostWrites: [String: NativeHostValue]
-
-    /// These values keyed by the names `declarations` declares them under. Idempotent: a declared
-    /// name resolves to itself. Two host names that resolve to one variable leave no host value
-    /// for it — their write counts are not comparable — so the seed's write of it is applied.
-    /// O(n log n) in the number of names, once per open.
-    func keyed(by declarations: NativeSwiftNamedVariableDeclarations) -> NativeCarriedValues {
-      var keyedHostWrites: [String: NativeHostValue] = [:]
-      var collided: Set<String> = []
-      for name in takenHostWrites.keys.sorted() {
-        let key = NativeHostNameKey.key(name, by: declarations)
-        if keyedHostWrites[key] != nil || collided.contains(key) {
-          keyedHostWrites[key] = nil
-          collided.insert(key)
-        } else {
-          keyedHostWrites[key] = takenHostWrites[name]
-        }
-      }
-      return NativeCarriedValues(
-        values: values.map {
-          NativeStartingValue(
-            name: NativeHostNameKey.key($0.name, by: declarations), value: $0.value)
-        },
-        takenHostWrites: keyedHostWrites)
-    }
-  }
-
-  /// The one rule every per-name record of the player uses — host write counts, host values, seed
-  /// and cleared names, carried, left-out and failed values: the name the document declares,
-  /// once its declarations are known ("shown" and "USER:shown" can be one variable, as the Kotlin
-  /// player resolves a host name), otherwise the name as written.
-  enum NativeHostNameKey {
-    static func key(
-      _ name: String, by declarations: NativeSwiftNamedVariableDeclarations?
-    ) -> String {
-      declarations?.declaredName(for: name) ?? name
-    }
-  }
-
   /// A starting value a reopened session was opened without, and why.
   private struct NativeLeftOutValue {
     let value: NativeStartingValue
@@ -905,13 +833,13 @@
         await pump?.value
         let failedWrites = failed ? presentation.failedWrites : [:]
         let written = await presentation.engine.writtenNamedValues().map {
-          NativeStartingValue(name: $0.name, value: $0.value)
+          NativeStartingValue(name: $0.name, namedValue: $0.value)
         }
         // A write of a left-out name replaces it, even one that failed; then neither a written nor
         // a left-out value that failed the session is handed on.
         return NativeCarriedValues(
           values: NativeStartingValue.merging(presentation.leftOut, with: written).filter {
-            failedWrites[$0.name] != $0.value
+            failedWrites[$0.name] != $0.namedValue
           },
           takenHostWrites: presentation.takenHostWrites)
       }
@@ -970,32 +898,11 @@
       // Every name below is keyed by one rule (`NativeHostNameKey`): by the declarations a session
       // over these bytes read, when one has, and re-keyed by the prepared document's below.
       let declarations = documentDeclarations
-      let seed = (namedValueSeed?() ?? []).map { entry in
-        let name = NativeHostNameKey.key(entry.name, by: declarations)
-        let seedWrite = NativeHostValue(
-          value: entry.value?.coreValue, writeNumber: hostWriteCounts[name] ?? 0)
-        return (name: name, seedWrite: seedWrite)
-      }
+      let seed = NativeHostValue.seedWrites(
+        namedValueSeed?() ?? [], by: declarations, hostWriteCounts: hostWriteCounts)
       // A reopen that supersedes this open before it presents starts from the same values.
       let startingValues = Task {
-        let carriedAsWritten = await carried?.value ?? .none
-        let carried = declarations.map { carriedAsWritten.keyed(by: $0) } ?? carriedAsWritten
-        var seeded: [NativeStartingValue] = []
-        var clearedNames: Set<String> = []
-        var takenHostWrites = carried.takenHostWrites
-        for (name, seedWrite) in seed where carried.takenHostWrites[name] != seedWrite {
-          if let value = seedWrite.value {
-            seeded.append(NativeStartingValue(name: name, value: value))
-          } else {
-            clearedNames.insert(name)
-          }
-          takenHostWrites[name] = seedWrite
-        }
-        return NativeCarriedValues(
-          values: NativeStartingValue.merging(
-            carried.values.filter { !clearedNames.contains($0.name) },
-            with: seeded),
-          takenHostWrites: takenHostWrites)
+        await (carried?.value ?? .none).reopened(keyedBy: declarations, seed: seed)
       }
       carriedNamedValues = startingValues
       // Reduce Motion stops the frames a visibility animation needs, so it lands at once instead.
@@ -1029,10 +936,10 @@
             for (name, value) in initialByName {
               // The host cleared it in a reopen's seed before any session presented: the
               // document's own value, not the one the first open was handed.
-              if let host = takenHostWrites[name], host.value == nil { continue }
-              initialStarting.append(NativeStartingValue(name: name, value: value))
+              if let host = takenHostWrites[name], host.writtenValue == nil { continue }
+              initialStarting.append(NativeStartingValue(name: name, namedValue: value))
               if takenHostWrites[name] == nil {
-                takenHostWrites[name] = NativeHostValue(value: value, writeNumber: 0)
+                takenHostWrites[name] = NativeHostValue(writtenValue: value, writeNumber: 0)
               }
             }
             startedFrom = NativeCarriedValues(
@@ -1050,7 +957,7 @@
             let (engine, frame) = try await NativePlayerEngine.open(
               prepared: prepared, hostDensity: hostDensity, hostFontScale: hostFontScale,
               wallClock: wallClock, visibilityAnimations: visibilityAnimations,
-              namedValues: namedValues.map { (name: $0.name, value: $0.value) })
+              namedValues: namedValues.map { (name: $0.name, value: $0.namedValue) })
             try Task.checkCancellation()
             onFirstFrameModelBuilt?()
             let model = try NativeDocument(
@@ -1596,7 +1503,7 @@
         if value == nil { presentation.leftOut.removeAll { $0.name == declared } }
         if let writeNumber = pending.hostWrite {
           presentation.takenHostWrites[declared] = NativeHostValue(
-            value: value, writeNumber: writeNumber)
+            writtenValue: value, writeNumber: writeNumber)
         }
       case .failed:
         if let value {

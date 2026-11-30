@@ -10,6 +10,8 @@ import Testing
 @Suite struct NativeSwiftKotlinParityTests {
   private typealias Op = NativeSwiftWireOpcode
   private typealias Named = NativeSwiftNamedVariableType
+  /// Any id: a test that uses it declares nothing else.
+  private static let anyVariableID = 51
 
   /// `RcPlayerStateTest.floatResultsFeedIntegerExpressionsWithoutLosingTheirFloatValue`: a float
   /// written to an id is also its integer view, truncated toward zero, so an integer expression
@@ -330,5 +332,36 @@ import Testing
     let values = try session.probeValues(timeSeconds: 0.15)
     #expect(values.floats[20] == 40, "the host write reset what the document's action set")
     #expect(values.floats[21] == 7)
+  }
+
+  /// A host's integer write carries no float view; only a restore does (`restoreNamedValue`).
+  @Test func aHostIntegerWriteWithAFloatViewIsRefused() throws {
+    let countID = Self.anyVariableID
+    let declaredName = "USER:count"
+    let document = Writer()
+    document.header(width: 100, height: 100)
+    document.u8(Op.dataInt).int(countID).int(1)
+    document.namedVariable(id: countID, type: Named.int, name: declaredName)
+    let session = try NativeSwiftDocumentSession.open(
+      data: document.data, toleratingRootlessData: true)
+    let fraction: Float = 2.5
+
+    #expect(!session.setNamedValue(.integer(2, float: fraction), for: "count"))
+    #expect(session.setNamedValue(.integer(2), for: "count"))
+    #expect(session.restoreNamedValue(.integer(2, float: fraction), forDeclaredName: declaredName))
+  }
+
+  /// Equal as Kotlin's `RcNamedValue` data classes are, which the native player's reopen seed
+  /// compares by: a float by `Float.equals`, text by code units.
+  @Test func namedValuesCompareAsKotlinDoes() {
+    let composed = NativeSwiftNamedValue.text(UnicodeForms.composedEAcute)
+    let decomposed = NativeSwiftNamedValue.text(UnicodeForms.decomposedEAcute)
+
+    #expect(composed != decomposed)
+    #expect(NativeSwiftNamedValue.float(0) != .float(-0.0))
+    #expect(NativeSwiftNamedValue.float(.nan) == .float(.nan))
+    #expect(NativeSwiftNamedValue.integer(1, float: -0.0) != .integer(1, float: 0))
+    #expect(NativeSwiftNamedValue.floatArray([.nan, 0]) == .floatArray([.nan, 0]))
+    #expect(NativeSwiftNamedValue.floatArray([0]) != .floatArray([-0.0]))
   }
 }
