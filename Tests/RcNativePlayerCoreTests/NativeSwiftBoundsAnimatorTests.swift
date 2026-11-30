@@ -313,6 +313,20 @@ import Testing
     #expect(!host.animator.needsNextFrame)
   }
 
+  /// A later layout pass of the same frame hides a component an earlier pass placed shown: it is
+  /// hidden on that frame, so it shows again at its bounds at once.
+  @Test func aComponentHiddenUnplacedByARepeatPassShowsAgainAtOnce() {
+    var host = AnimatingHost()
+    host.frame(at: 0, Self.narrow)
+    host.frame(at: 0, Self.narrow)
+    host.animator.hideUnplaced(componentID: AnimatingHost.componentID)
+
+    let shown = host.frame(at: Self.midAnimationSeconds, Self.wide)
+
+    #expect(shown == Self.wide)
+    #expect(!host.animator.needsNextFrame)
+  }
+
   @Test func aComponentNoLongerLaidOutStopsAskingForFrames() {
     var host = AnimatingHost()
     host.startAnimation(from: Self.narrow, to: Self.wide)

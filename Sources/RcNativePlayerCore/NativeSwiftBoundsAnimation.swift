@@ -240,10 +240,15 @@ import Foundation
   }
 
   /// Records that `componentID` is hidden and was not placed in the current frame: it shows again
-  /// at its laid-out bounds at once. Laying the same frame out again records nothing more.
+  /// at its laid-out bounds at once. A repeat pass that hides one an earlier pass placed hides it
+  /// on this frame.
   public mutating func hideUnplaced(componentID: Int) {
     hasLaidOutCurrentFrame = true
-    guard let state = states[componentID], state.current.frameNumber != frameNumber else { return }
+    guard let state = states[componentID] else { return }
+    guard state.current.frameNumber != frameNumber else {
+      hideInCurrentFrame(componentID: componentID)
+      return
+    }
 
     var hidden = state.current.track
     hidden.isHidden = true
