@@ -280,7 +280,6 @@ import Testing
     let unknownToTheSession = settle.position(at: seconds) { _ in nil }
     let keptByTheSession = settle.position(at: seconds) { _ in androidXPosition }
 
-
     #expect(unknownToTheSession == range.minimumAtRelease)
     #expect(keptByTheSession == androidXPosition)
   }

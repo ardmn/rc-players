@@ -231,8 +231,10 @@ struct NativeSwiftSettleLimits: Sendable, Equatable {
       maximumTime: limit(at: EasingSpecIndex.maximumTime),
       maximumAcceleration: limit(at: EasingSpecIndex.maximumAcceleration),
       maximumVelocity: limit(at: EasingSpecIndex.maximumVelocity))
-    let allPositiveFinite = [limits.maximumTime, limits.maximumAcceleration, limits.maximumVelocity]
-      .allSatisfy { $0.isFinite && $0 > 0 }
+    let allPositiveFinite = [
+      limits.maximumTime, limits.maximumAcceleration, limits.maximumVelocity,
+    ]
+    .allSatisfy { $0.isFinite && $0 > 0 }
     return allPositiveFinite ? limits : nil
   }
 }
