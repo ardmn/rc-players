@@ -1,0 +1,229 @@
+/*
+ * Copyright 2019 The Android Open Source Project
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+// Ported from Compose's LayoutTest and SizeTest helpers (androidx-main 66ea9cc404a4).
+// https://cs.android.com/androidx/platform/frameworks/support/+/androidx-main:compose/foundation/foundation-layout/src/androidDeviceTest/kotlin/androidx/compose/foundation/layout/LayoutTest.kt
+
+package ee.schimke.composeai.rcplayer.compose
+
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.ImageComposeScene
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.constrain
+import kotlin.math.max
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+/** Compose's `LayoutTest` helpers for the ported `SizeTest` cases, on an `ImageComposeScene`. */
+abstract class RcSizeLayoutTest {
+  /** A non-integer density, as on the devices Compose's tests run on, so dp and px differ. */
+  protected val density = Density(2.625f)
+
+  /** SizeTest.kt:1392 `assertConstraints`: the constraints [modifier] hands its content. */
+  protected fun assertConstraints(
+    incomingConstraints: Constraints,
+    modifier: Modifier,
+    expectedConstraints: Constraints,
+  ) {
+    var actualConstraints: Constraints? = null
+    show {
+      Layout({ BoxWithConstraints(modifier) { actualConstraints = constraints } }) { measurables, _
+        ->
+        measurables[0].measure(incomingConstraints)
+        layout(0, 0) {}
+      }
+    }
+    assertEquals(expectedConstraints, actualConstraints)
+  }
+
+  /**
+   * LayoutTest.kt `testIntrinsics`: hands [test] the four intrinsics of [layout]'s first child, as
+   * `(minWidth(height), minHeight(width), maxWidth(height), maxHeight(width))`.
+   */
+  protected fun testIntrinsics(
+    layout: @Composable () -> Unit,
+    test: ((Int) -> Int, (Int) -> Int, (Int) -> Int, (Int) -> Int) -> Unit,
+  ) {
+    var tested = false
+    show {
+      Layout(content = layout) { measurables, _ ->
+        val measurable = measurables.first()
+        test(
+          { h -> measurable.minIntrinsicWidth(h) },
+          { w -> measurable.minIntrinsicHeight(w) },
+          { h -> measurable.maxIntrinsicWidth(h) },
+          { w -> measurable.maxIntrinsicHeight(w) },
+        )
+        tested = true
+        layout(0, 0) {}
+      }
+    }
+    assertTrue(tested, "the intrinsics were queried")
+  }
+
+  /** One frame of [content]; a measure or layout failure throws from here. */
+  protected fun show(content: @Composable () -> Unit) {
+    val scene = ImageComposeScene(SCENE_SIZE, SCENE_SIZE, density, content = content)
+    try {
+      scene.render(0L)
+    } finally {
+      scene.close()
+    }
+  }
+
+  /** LayoutTest.kt `Ref`: a value a layout callback records. */
+  protected class Recorded<T> {
+    var recorded: T? = null
+  }
+
+  /** LayoutTest.kt `saveLayoutInfo`: the size and root position of the node. */
+  protected fun Modifier.saveLayoutInfo(
+    size: Recorded<IntSize>,
+    position: Recorded<Offset>,
+  ): Modifier = onGloballyPositioned { coordinates ->
+    size.recorded = coordinates.size
+    position.recorded = coordinates.positionInRoot()
+  }
+
+  /**
+   * LayoutTest.kt `Container`, with the parameters these tests use: a box of [width] x [height]
+   * (each within the incoming constraints), filling them when [expanded], else wrapping its child,
+   * which it centres.
+   */
+  @Composable
+  protected fun Container(
+    modifier: Modifier = Modifier,
+    expanded: Boolean = false,
+    width: Dp? = null,
+    height: Dp? = null,
+    content: @Composable () -> Unit = {},
+  ) {
+    Layout(content, modifier) { measurables, incomingConstraints ->
+      val containerConstraints =
+        incomingConstraints.constrain(
+          Constraints(
+            minWidth = width?.roundToPx() ?: 0,
+            maxWidth = width?.roundToPx() ?: Constraints.Infinity,
+            minHeight = height?.roundToPx() ?: 0,
+            maxHeight = height?.roundToPx() ?: Constraints.Infinity,
+          ),
+        )
+      val childConstraints = containerConstraints.copy(minWidth = 0, minHeight = 0)
+      val placeable by lazy { measurables.firstOrNull()?.measure(childConstraints) }
+      val containerWidth =
+        if (
+          (containerConstraints.hasFixedWidth || expanded) && containerConstraints.hasBoundedWidth
+        ) {
+          containerConstraints.maxWidth
+        } else {
+          max(placeable?.width ?: 0, containerConstraints.minWidth)
+        }
+      val containerHeight =
+        if (
+          (containerConstraints.hasFixedHeight || expanded) && containerConstraints.hasBoundedHeight
+        ) {
+          containerConstraints.maxHeight
+        } else {
+          max(placeable?.height ?: 0, containerConstraints.minHeight)
+        }
+      layout(containerWidth, containerHeight) {
+        placeable?.let {
+          val position =
+            Alignment.Center.align(
+              IntSize(it.width, it.height),
+              IntSize(containerWidth, containerHeight),
+              layoutDirection,
+            )
+          it.place(position.x, position.y)
+        }
+      }
+    }
+  }
+
+  companion object {
+    const val SCENE_SIZE = 1000
+    const val FRAME_NANOS = 16_000_000L
+  }
+}
+
+// Compose's size forms, as `rcSize` takes them (RcComposePlayer's applyWidthRange and
+// applyHeightRange map a document's sizes to the same calls).
+
+/** `size(width, height)`. */
+internal fun Modifier.rcSizeOf(width: Dp, height: Dp = width) =
+  rcSize(minWidth = width, maxWidth = width, minHeight = height, maxHeight = height)
+
+/** `widthIn(min, max)`. */
+internal fun Modifier.rcWidthIn(min: Dp = Dp.Unspecified, max: Dp = Dp.Unspecified) =
+  rcSize(minWidth = min, maxWidth = max)
+
+/** `heightIn(min, max)`. */
+internal fun Modifier.rcHeightIn(min: Dp = Dp.Unspecified, max: Dp = Dp.Unspecified) =
+  rcSize(minHeight = min, maxHeight = max)
+
+/** `sizeIn(minWidth, minHeight, maxWidth, maxHeight)`, in Compose's argument order. */
+internal fun Modifier.rcSizeIn(minWidth: Dp, minHeight: Dp, maxWidth: Dp, maxHeight: Dp) =
+  rcSize(minWidth = minWidth, maxWidth = maxWidth, minHeight = minHeight, maxHeight = maxHeight)
+
+/** `requiredWidth(width)`. */
+internal fun Modifier.rcRequiredWidth(width: Dp) =
+  rcSize(minWidth = width, maxWidth = width, enforceIncoming = false)
+
+/** `requiredHeight(height)`. */
+internal fun Modifier.rcRequiredHeight(height: Dp) =
+  rcSize(minHeight = height, maxHeight = height, enforceIncoming = false)
+
+/** `requiredSize(width, height)`. */
+internal fun Modifier.rcRequiredSize(width: Dp, height: Dp = width) =
+  rcSize(
+    minWidth = width,
+    maxWidth = width,
+    minHeight = height,
+    maxHeight = height,
+    enforceIncoming = false,
+  )
+
+/** `requiredWidthIn(min, max)`. */
+internal fun Modifier.rcRequiredWidthIn(min: Dp, max: Dp) =
+  rcSize(minWidth = min, maxWidth = max, enforceIncoming = false)
+
+/** `requiredHeightIn(min, max)`. */
+internal fun Modifier.rcRequiredHeightIn(min: Dp, max: Dp) =
+  rcSize(minHeight = min, maxHeight = max, enforceIncoming = false)
+
+/** `requiredSizeIn(minWidth, minHeight, maxWidth, maxHeight)`, in Compose's argument order. */
+internal fun Modifier.rcRequiredSizeIn(minWidth: Dp, minHeight: Dp, maxWidth: Dp, maxHeight: Dp) =
+  rcSize(
+    minWidth = minWidth,
+    maxWidth = maxWidth,
+    minHeight = minHeight,
+    maxHeight = maxHeight,
+    enforceIncoming = false,
+  )
