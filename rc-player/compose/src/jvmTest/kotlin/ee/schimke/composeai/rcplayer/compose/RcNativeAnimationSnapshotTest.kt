@@ -19,8 +19,8 @@ class RcNativeAnimationSnapshotTest {
     val clock = FrameClock()
     val session = RcNativeSnapshotSession(bytes, clock)
 
-    val first = session.snapshot(clock.at(0.25f))
-    val second = session.snapshot(clock.at(0.75f))
+    val first = session.snapshot(clock.at(FIRST_FRAME_SECONDS))
+    val second = session.snapshot(clock.at(SECOND_FRAME_SECONDS))
     val firstCommands = first.root.flatten().flatMap { it.commands }
     val secondCommands = second.root.flatten().flatMap { it.commands }
     val canvas = first.root.flatten().single { it.kind == RcNativeNodeSnapshot.CANVAS }
@@ -66,5 +66,9 @@ class RcNativeAnimationSnapshotTest {
   private companion object {
     /** A whole second, so both frames fall within one second of the clock. */
     const val EPOCH_MILLIS = 1_787_157_045_000L
+
+    /** Two frames half a second apart, both inside the clock's first second. */
+    const val FIRST_FRAME_SECONDS = 0.25f
+    const val SECOND_FRAME_SECONDS = 0.75f
   }
 }
