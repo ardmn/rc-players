@@ -151,6 +151,8 @@ func firstScroll(in node: NativeSwiftNodeSnapshot) -> NativeSwiftNodeSnapshot? {
     /// How long a step may take: a cold simulator can take this long to open a document.
     private static let patience: TimeInterval = 60
     private(set) var handedLayouts: [[Int: NativeSwiftScrollMeasurement]] = []
+    /// How many scroll layout inputs the session applied; consecutive layouts are one input.
+    private(set) var appliedScrollLayoutInputs = 0
     private var errors: [RemoteComposeNativePlayerError] = []
     private let view: RemoteComposeNativePlayerView
 
@@ -164,6 +166,7 @@ func firstScroll(in node: NativeSwiftNodeSnapshot) -> NativeSwiftNodeSnapshot? {
       view.onInputApplied = { [weak self] input in
         if case .scrollLayouts(let handOffs) = input {
           self?.handedLayouts += handOffs.map(\.measurements)
+          self?.appliedScrollLayoutInputs += 1
         }
       }
     }
@@ -174,12 +177,24 @@ func firstScroll(in node: NativeSwiftNodeSnapshot) -> NativeSwiftNodeSnapshot? {
     /// Opens the document at its declared size and lays it out until its scroll layout is queued,
     /// without giving the player a turn to apply it: a first pass refines the estimate, and the
     /// settled second pass hands the layout over.
-    func openAndQueueTheScrollLayout() async throws {
+    /// `wrappingContent`: lay it out with wrap-content sizing, so its width sets its pager's.
+    func openAndQueueTheScrollLayout(wrappingContent: Bool = false) async throws {
+      if wrappingContent { view.contentSizing = .wrapContent }
       view.frame = CGRect(origin: .zero, size: try document.size)
       try await waitUntil("the document opens", within: Self.patience) { !view.isOpeningDocument }
       view.layoutIfNeeded()
       layOutTheDocumentAgain()
       try #require(view.hasOutstandingInput && handedLayouts.isEmpty)
+    }
+
+    /// How many inputs the player has queued and not yet applied.
+    var queuedInputCount: Int { view.queuedInputCount }
+
+    /// Resizes the view to `width` and lays it out again, without giving the player a turn.
+    func layOutAgain(atWidth width: CGFloat) {
+      view.frame.size.width = width
+      view.layoutIfNeeded()
+      layOutTheDocumentAgain()
     }
 
     /// SwiftPM runs without a window, so nothing services a pending layout: this lays the document

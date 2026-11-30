@@ -80,6 +80,20 @@
       #expect(after.copies - before.copies == 0)
     }
 
+    /// A second layout handed over while the first still waits in the queue joins it: the session
+    /// applies both as one input.
+    @Test func consecutiveScrollLayoutsQueueAsOneInput() async throws {
+      let player = try UIKitScrollLayoutRecorder(.paged)
+      try await player.openAndQueueTheScrollLayout(wrappingContent: true)
+      #expect(player.queuedInputCount == 1)
+      player.layOutAgain(atWidth: try ScrollMetricsDocument.paged.size.width + 300)
+      #expect(player.queuedInputCount == 1)
+
+      try await player.waitForTheScrollLayout()
+      #expect(player.handedLayouts.count == 2)
+      #expect(player.appliedScrollLayoutInputs == 1)
+    }
+
     /// The layout the session already holds, offered again after the background, costs nothing.
     @Test func anUnchangedScrollLayoutCostsNoResolve() async throws {
       let player = try UIKitScrollLayoutRecorder(.paged)
@@ -89,6 +103,37 @@
       let after = try player.work
       #expect(after.resolves - before.resolves == 0)
       #expect(after.copies - before.copies == 0)
+    }
+
+    /// A frame whose session moved on before the view refined it, with no copy kept, cannot be
+    /// refined: the view hands its layout over as not shown, so the session sends a frame with it.
+    @Test func aFrameThatCannotBeRefinedHandsItsLayoutOverUnshown() async throws {
+      let document = ScrollMetricsDocument.paged
+      let (engine, frame) = try await NativePlayerEngine.open(
+        data: document.encodedBytes,
+        maximumDocumentBytes: ScrollMetricsDocument.maximumDocumentBytes)
+      let model = try NativeDocument(frame: frame, timeSeconds: 0, limits: .default)
+      let resources = try NativeResourceStore(
+        resources: model.images, fonts: model.fonts, limits: .default,
+        cache: NativeImageCache(countLimit: 1, totalCostLimit: 1))
+      var handOffs: [NativeScrollLayoutHandOff] = []
+      let view = NativeDocumentView(
+        document: model, resources: resources, customComponents: .init(),
+        onGesture: { _, _, _ in }, onClickArea: { _, _ in }, onCustomReturn: { _, _, _ in },
+        onScrollLayout: { handOff in
+          handOffs.append(handOff)
+          return true
+        })
+      try #require(frame.sessionCopy).waive()
+      _ = try await engine.frame(at: 1, wallClock: nil)
+      #expect(engine.workCount.copies == 0)
+
+      view.frame = CGRect(origin: .zero, size: try document.size)
+      view.layoutIfNeeded()
+      #expect(handOffs.map(\.isShown) == [false])
+      let update = try await engine.apply(.scrollLayouts(handOffs))
+      #expect(update.accepted)
+      #expect(update.frame != nil)
     }
 
     /// How many times a document view of `document` offers its scroll layout on each of
