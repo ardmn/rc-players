@@ -289,6 +289,20 @@ import Testing
     #expect(longVisibility.animator.needsNextFrame)
   }
 
+  /// A container that hides itself in its own layout (a collapsible row, an empty FitBox) is
+  /// hidden on that frame, so it shows again at its bounds at once.
+  @Test func aComponentHiddenAfterItWasPlacedShowsAgainAtOnce() {
+    var host = AnimatingHost()
+    host.frame(at: 0, Self.narrow)
+    host.frame(at: 0, Self.narrow)
+    host.animator.hideInCurrentFrame(componentID: AnimatingHost.componentID)
+
+    let shown = host.frame(at: Self.midAnimationSeconds, Self.wide)
+
+    #expect(shown == Self.wide)
+    #expect(!host.animator.needsNextFrame)
+  }
+
   @Test func aComponentNoLongerLaidOutStopsAskingForFrames() {
     var host = AnimatingHost()
     host.startAnimation(from: Self.narrow, to: Self.wide)

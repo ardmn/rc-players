@@ -128,6 +128,12 @@ final class NativeLayoutAnimations {
       ? placement.frame : CGRect(shown).offsetBy(dx: offset.dx, dy: offset.dy)
   }
 
+  /// Records that `item`, placed in this frame, hid itself in its own layout (a collapsible row or
+  /// a FitBox with nothing that fits), so it shows again at its laid-out bounds at once.
+  func hidInItsOwnLayout<Item: NativeAnimatedLayoutItem>(_ item: Item) {
+    updatingDemand { $0.hideInCurrentFrame(componentID: item.layoutNode.componentID) }
+  }
+
   private func updatingDemand(_ change: (inout NativeSwiftBoundsAnimator) -> Void) {
     let neededNextFrame = animator.needsNextFrame
     change(&animator)

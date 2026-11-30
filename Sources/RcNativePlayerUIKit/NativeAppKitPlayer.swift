@@ -3390,7 +3390,10 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
       if change.resetsAlpha, change.item.alphaValue != 1 { change.item.alphaValue = 1 }
       if change.isFitBoxAlternative { change.item.ignoresOwnVisibility = true }
     }
-    if let containerIsHidden = arrangement.containerIsHidden { isHidden = containerIsHidden }
+    if let containerIsHidden = arrangement.containerIsHidden {
+      isHidden = containerIsHidden
+      if containerIsHidden { layoutAnimations?.hidInItsOwnLayout(self) }
+    }
     place(arrangement, engine: NativeLayoutEngine())
     if arrangement.visibilityChanges.contains(where: \.isFitBoxAlternative) {
       refreshSemanticElements()

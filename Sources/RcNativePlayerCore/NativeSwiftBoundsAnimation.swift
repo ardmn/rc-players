@@ -219,6 +219,18 @@ public struct NativeSwiftBoundsAnimator: Sendable {
     landsAtOnce = true
   }
 
+  /// Records that `componentID`, placed in the current frame, hid itself afterwards (a collapsible
+  /// container or FitBox that shows nothing): it shows again at its laid-out bounds at once.
+  public mutating func hideInCurrentFrame(componentID: Int) {
+    guard var state = states[componentID], state.current.frameNumber == frameNumber else { return }
+
+    state.current.track = Track(
+      shownBounds: state.current.track.laidOutBounds,
+      laidOutBounds: state.current.track.laidOutBounds, isHidden: true, motion: nil)
+    states[componentID] = state
+    movingComponentFrames[componentID] = nil
+  }
+
   /// Whether `componentID` showed its laid-out bounds at once in the current frame.
   public func isShownAtOnce(componentID: Int) -> Bool {
     componentsShownAtOnce.contains(componentID)

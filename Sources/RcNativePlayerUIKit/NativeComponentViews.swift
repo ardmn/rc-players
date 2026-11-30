@@ -1700,6 +1700,7 @@
       if let containerIsHidden = arrangement.containerIsHidden, isHidden != containerIsHidden {
         isHidden = containerIsHidden
         containerChanged = true
+        if containerIsHidden { layoutAnimations?.hidInItsOwnLayout(self) }
       }
       place(arrangement, engine: layoutEngine)
       guard !changedItems.isEmpty || containerChanged else { return }
