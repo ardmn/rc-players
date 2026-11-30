@@ -50,14 +50,18 @@
     }
 
     /// A frame of a document that reads a scroll extent, laid out to the extents the session
-    /// already holds, costs its own resolve and nothing else: no refinement, no session copy.
+    /// already holds, costs its own resolve and nothing else: no refinement, and no session copy,
+    /// neither for the view nor when the next frame changes the session.
     @Test func aFrameWithNoExtentChangeCostsOneResolveAndNoCopy() async throws {
       let player = try UIKitScrollLayoutRecorder(.paged)
       try await player.layOutTwice()
       let before = try player.work
+
       try await player.renderAFrame(at: 1)
+      try await player.renderAFrame(at: 2)
+
       let after = try player.work
-      #expect(after.resolves - before.resolves == 1)
+      #expect(after.resolves - before.resolves == 2)
       #expect(after.copies - before.copies == 0)
     }
 
