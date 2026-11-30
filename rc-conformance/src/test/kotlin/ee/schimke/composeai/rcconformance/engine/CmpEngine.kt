@@ -483,9 +483,9 @@ private class CmpSession(
   /**
    * A `trigger` is a one-shot stimulus followed by a single measure/paint (§3).
    *
-   * The reference measures it at the instant its frame sequence starts (`currentTime =
-   * base_time_millis`, frame 0's time), so its frame runs at that sequence's animation time 0: a
-   * layout move it starts is at its origin on frame 0 and lands 300 ms later, as in the golds.
+   * The reference measures it at its frame sequence's start (`currentTime = base_time_millis`), so
+   * it runs at animation time 0: a layout move it starts is at its origin on frame 0, as in the
+   * golds.
    *
    * Only `resize` and `click` triggers appear in the corpus; anything else throws rather than being
    * silently treated as a no-op, which would turn the step's checks into false passes.
@@ -498,7 +498,7 @@ private class CmpSession(
       "resize" -> {
         width = number("width")?.toInt() ?: width
         height = number("height")?.toInt() ?: height
-        test.scene.size = IntSize(width, height)
+        test.scene.size = IntSize(width = width, height = height)
       }
       "click" -> press(Offset(number("x") ?: 0f, number("y") ?: 0f), release = true)
       else -> throw UnsupportedStepKind("trigger(${trigger["type"]})")

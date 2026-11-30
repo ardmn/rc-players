@@ -61,6 +61,11 @@ internal class RcLayoutAnimationActivity {
     sources -= running
   }
 
+  /** Reads the start counter, so a watcher of [isHeld] runs again when another animation starts. */
+  private fun observeAnimationStarts() {
+    startedAnimations
+  }
+
   fun onAnimationStarted() {
     startedAnimations += 1
   }
@@ -77,7 +82,7 @@ internal class RcLayoutAnimationActivity {
   /** Whether everything still running is held, so nothing changes until a clock moves. */
   val isHeld: Boolean
     get() {
-      startedAnimations
+      observeAnimationStarts()
       return heldAnimations > 0 && sources.count { it() } == heldAnimations
     }
 }
@@ -188,7 +193,7 @@ private class RcAnimateBoundsNode(
 
   override fun onAttach() {
     activity = currentValueOf(LocalRcLayoutAnimationActivity)?.also { it.add(running) }
-    hold = RcLayoutAnimationHold(activity)
+    hold = RcLayoutAnimationHold(activity = activity)
   }
 
   override fun onDetach() {
@@ -267,8 +272,8 @@ private class RcAnimateBoundsNode(
 
   /** A new move, started on its next frame: AndroidX lays a host change out a frame later. */
   private fun startMove() {
-    val timeline = specTimeline ?: RcMoveTimeline(spec).also { specTimeline = it }
-    move = RcBoundsMove(timeline)
+    val timeline = specTimeline ?: RcMoveTimeline(spec = spec).also { specTimeline = it }
+    move = RcBoundsMove(timeline = timeline)
     requestFrames()
   }
 
@@ -336,7 +341,7 @@ private class RcAnimateBoundsNode(
       hostMillis == null -> if (hold.isHeld) requestFrames()
       // A move starts on its next frame, however often it is laid out before.
       !move.transitionTime.hasStarted -> Unit
-      move.transitionTime.hasStarted && !move.transitionTime.startedOnHostClock -> Unit
+      !move.transitionTime.startedOnHostClock -> Unit
       move.advance {
         advanceToHostClock(
           hostMillis = hostMillis,

@@ -67,7 +67,7 @@ internal fun <S> rememberRcLayoutTransition(
   @OptIn(ExperimentalRcPlayerApi::class)
   val infiniteAnimationPolicy = LocalRcInfiniteAnimationPolicy.current ?: EmptyCoroutineContext
   LaunchedEffect(layoutTransition, transitionState, targetState) {
-    val hold = RcLayoutAnimationHold(activity)
+    val hold = RcLayoutAnimationHold(activity = activity)
     activity?.onAnimationStarted()
     try {
       layoutTransition.play(
@@ -87,8 +87,8 @@ internal fun <S> rememberRcLayoutTransition(
 
 /**
  * Frames' [MutableTransitionState], or a host clock's [SeekableTransitionState] until its
- * transition ends; main thread only, in snapshot state so an abandoned composition leaves it as it
- * was.
+ * transition ends; main thread only. A seek started by an abandoned composition is replaced by the
+ * next.
  */
 private class RcLayoutTransitionState<S>(initialState: S) {
   private var frameClockState by mutableStateOf(MutableTransitionState(initialState))
@@ -113,9 +113,9 @@ private class RcLayoutTransitionState<S>(initialState: S) {
         ?: frameClockState.isIdle
 
   /**
-   * The state to compose for [targetState]: [hostClock]'s arrival swaps in a seekable state and
-   * carries the frames' time onto the clock, as the bounds do in layout (a repeat carries nothing,
-   * so an abandoned composition is harmless); its removal swaps back once the transition is idle.
+   * The state to compose for [targetState]: a [hostClock] arriving swaps in a seekable state at the
+   * frames' time, as the bounds carry it in layout; its removal swaps back once the transition is
+   * idle.
    */
   fun transitionStateFor(
     targetState: S,
@@ -200,9 +200,8 @@ private class RcLayoutTransitionState<S>(initialState: S) {
   }
 
   /**
-   * Times the transition to [targetState] until it ends: on frames, following each frame so a host
-   * clock arriving mid-way carries it on; on a host clock, seeking [transition] to the time on each
-   * frame that moves it on.
+   * Times the transition to [targetState] until it ends: on frames, so an arriving host clock can
+   * carry the time on; on a host clock, seeking [transition] on each frame that moves the clock.
    */
   suspend fun play(
     transition: Transition<S>,
@@ -257,7 +256,12 @@ private class RcLayoutTransitionState<S>(initialState: S) {
     firstFrame?.join()
     movedOn = time.hasStarted
     while (seekable.currentState != targetState) {
-      if (movedOn) seekable.seekToTime(time = time, transition = transition, specDurationMillis())
+      if (movedOn)
+        seekable.seekToTime(
+          time = time,
+          transition = transition,
+          specDurationMillis = specDurationMillis(),
+        )
       if (seekable.currentState == targetState) break
       val held =
         awaitFrameOrClockMove(
@@ -314,8 +318,7 @@ private class RcLayoutTransitionState<S>(initialState: S) {
 
 /**
  * Restarts the transition towards [targetState] from the former target, as AndroidX restarts a
- * changed visibility (`AnimateMeasure.updateTarget`); seeking from mid-way would ease the old
- * values back on frames rather than on the host clock.
+ * changed visibility (`AnimateMeasure.updateTarget`): seeking from mid-way would ease on frames.
  */
 private suspend fun <S> SeekableTransitionState<S>.restartTowards(targetState: S) {
   if (currentState != this.targetState) snapTo(this.targetState)
@@ -323,9 +326,8 @@ private suspend fun <S> SeekableTransitionState<S>.restartTowards(targetState: S
 }
 
 /**
- * Seeks to [time]'s share of the transition towards [targetState]: the longer of the spec and
- * Compose's total, as Compose registers some animations only at their first draw. A clock gone back
- * before the start shows the start; a time past the end ends it.
+ * Seeks to [time]'s share of the longer of the spec and Compose's total (some animations register
+ * at their first draw); a time before the start shows the start, one past the end ends it.
  */
 private suspend fun <S> SeekableTransitionState<S>.seekToTime(
   time: RcTransitionTime,
