@@ -1692,7 +1692,10 @@ private final class NativeMacDocumentView: NSView, NativeMacDocumentFrames {
     self.inputConfiguration = inputs ?? .init()
     self.hostConditions = hostConditions
     layoutAnimations =
-      animatesLayout ? NativeLayoutAnimations(reducesMotion: hostConditions.reducesMotion) : nil
+      animatesLayout
+      ? NativeLayoutAnimations(
+        reducesMotion: hostConditions.reducesMotion, systemSeconds: hostConditions.systemSeconds)
+      : nil
     self.snapshot = snapshot
     snapshotTimeSeconds = timeSeconds
     snapshotWallClock = wallClock

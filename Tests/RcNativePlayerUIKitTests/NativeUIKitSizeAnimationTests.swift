@@ -109,11 +109,10 @@
       #expect(await !requestsNextFrame(player))
     }
 
-    /// A host that renders frames still drives them after it loads another document, so a write
-    /// to that document animates over its frames before it renders the next one.
-    @Test func aHostThatRendersFramesStillAnimatesAWriteAfterLoadingAnotherDocument()
-      async throws
-    {
+    /// A host's frames drive the document they render: after another document loads, a write
+    /// shows at once until the host renders that document, instead of waiting for frames that may
+    /// never come.
+    @Test func aWriteToAnotherDocumentAnimatesOnlyOnceTheHostRendersIt() async throws {
       typealias Documents = NativeSizeAnimationTestDocuments
       let player = try await openedPlayer(Documents.textWithAHostWidth(alignment: .left))
       player.load(Documents.textWithAHostWidth(alignment: .center))
@@ -123,8 +122,33 @@
       player.layoutIfNeeded()
 
       try await write(Self.otherWrittenWidth, to: player, name: Documents.measuredBoxWidthName)
+      let writeBeforeTheHostsFrameWaits = await requestsNextFrame(player)
+      try await renderFrame(Self.settledFrame, on: player)
+      try await write(
+        Documents.initialMeasuredBoxWidth, to: player, name: Documents.measuredBoxWidthName)
+      let writeAfterTheHostsFrameWaits = await requestsNextFrame(player)
 
-      #expect(await requestsNextFrame(player), "the write waits for the host's frames")
+      #expect(!writeBeforeTheHostsFrameWaits, "the first write shows at once")
+      #expect(writeAfterTheHostsFrameWaits, "a write after the host's frame waits for the next")
+    }
+
+    /// A host that renders frames finishes a running animation over them after the player leaves
+    /// its window, as `renderFrame(at:)` promises.
+    @Test func aHostThatRendersFramesKeepsAnimatingAfterThePlayerLeavesItsWindow() async throws {
+      let oracle = try NativeSizeAnimationOracle.load(Self.oracleName)
+      let clock = NativeManualPlayerClock()
+      let player = try await openedPlayer(oracle.documentData(), clock: clock)
+      let window = Self.window(showing: player)
+      defer { window.isHidden = true }
+      let written = try Self.firstWrittenWidth(oracle)
+      try await write(written, to: player)
+
+      player.removeFromSuperview()
+      player.layoutIfNeeded()
+
+      let shown = try #require(shownWidth(in: player))
+      #expect(abs(shown - CGFloat(written)) > sizeAnimationBoundsTolerance, "still animating")
+      #expect(await requestsNextFrame(player))
     }
 
     /// The player's own display-link frames do not make it host-driven: once it leaves its

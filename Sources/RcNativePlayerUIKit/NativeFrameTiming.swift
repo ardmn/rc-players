@@ -168,6 +168,8 @@ struct NativeAnimationTimeline: Equatable, Sendable {
   struct NativeMacHostConditions {
     var reducesMotion: @MainActor () -> Bool
     var isAppActive: @MainActor () -> Bool
+    /// Monotonic seconds that carry size animations on while the document clock stands still.
+    var systemSeconds: @MainActor () -> TimeInterval = CACurrentMediaTime
 
     @MainActor static var system: NativeMacHostConditions {
       NativeMacHostConditions(
