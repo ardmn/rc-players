@@ -338,14 +338,14 @@ class RcLoopBudgetRenderTest {
     assertNotNull(actual = loopingDrawing)
   }
 
-  /** A drawing the host keyed itself is repainted through the host's callback, not the player's. */
+  /** A loop budget repaint of a drawing the player does not own repaints through onRepaint. */
   @Test
-  fun aLoopBudgetRepaintOfADrawingTheHostKeyedReachesTheHostsCallback() {
+  fun aLoopBudgetRepaintOfADrawingThePlayerDoesNotOwnUsesOnRepaint() {
     val document = twoCanvasDocument(firstChild = endlessLoop(), hostValue = VISIBLE)
     val (endless, laterLoop) = document.operations.filterIsInstance<RcLoopOperation>()
     val state = RcPlayerState(document)
-    val hostRepaints = mutableListOf<Any>()
-    state.onLoopBudgetRepaint = { hostRepaints += it }
+    var documentRepaints = 0
+    state.onRepaint = { documentRepaints++ }
     state.redrawLoopBudgetDrawingsAlone()
     val playerDrawing =
       RcLoopBudgetDrawing(
@@ -353,17 +353,17 @@ class RcLoopBudgetRenderTest {
         paintedAt = endless,
         painted = true,
       )
-    val hostDrawingKey = Any()
     state.inLoopBudgetPass(drawing = playerDrawing) {
       state.forEachLoopValue(operation = endless, bodyOperations = 0) {}
     }
-    state.inDrawingPass(drawingKey = hostDrawingKey, paintedAt = laterLoop, painted = true) {
+    state.inDrawingPass(drawingKey = Any(), paintedAt = laterLoop, painted = true) {
       state.forEachLoopValue(operation = endless, bodyOperations = 0) {}
     }
 
     state.inLoopBudgetPass(drawing = playerDrawing) {}
 
-    assertEquals(expected = listOf(hostDrawingKey), actual = hostRepaints)
+    assertEquals(expected = 1, actual = documentRepaints)
+    assertEquals(expected = 0, actual = playerDrawing.drawingKey.redraws.intValue)
   }
 
   /**

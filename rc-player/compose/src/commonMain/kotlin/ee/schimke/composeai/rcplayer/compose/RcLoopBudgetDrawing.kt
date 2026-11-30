@@ -102,23 +102,18 @@ internal fun RcPlayerState.rememberLoopBudgetDrawing(
   rememberLoopBudgetDrawing(paintedAt = operations?.firstOrNull()?.operation())
 
 /**
- * Has a loop budget repaint redraw this player's drawings alone. A drawing the host keyed goes to
- * the callback the host set, or without one to [RcPlayerState.onRepaint].
+ * Has a loop budget repaint redraw this player's drawings alone; a key it does not own (a loop run
+ * outside any drawing) repaints through [RcPlayerState.onRepaint].
  */
 internal fun RcPlayerState.redrawLoopBudgetDrawingsAlone() {
-  val hostRepaint = onLoopBudgetRepaint
   onLoopBudgetRepaint = { drawingKey ->
-    when {
-      drawingKey is RcLoopBudgetDrawingKey -> drawingKey.redraws.intValue += 1
-      hostRepaint != null -> hostRepaint(drawingKey)
-      else -> onRepaint?.invoke()
-    }
+    if (drawingKey is RcLoopBudgetDrawingKey) drawingKey.redraws.intValue += 1
+    else onRepaint?.invoke()
   }
 }
 
 /**
- * Runs [block] as one pass of [drawing]; with none (a nested stream), as part of the pass around
- * it.
+ * Runs [block] as one pass of [drawing], or with none (a nested stream) inside the enclosing pass.
  */
 internal inline fun <T> RcPlayerState.inLoopBudgetPass(
   drawing: RcLoopBudgetDrawing?,
