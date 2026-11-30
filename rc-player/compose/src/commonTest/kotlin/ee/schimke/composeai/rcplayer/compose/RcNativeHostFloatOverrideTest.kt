@@ -21,7 +21,8 @@ import kotlin.test.assertTrue
 
 /**
  * A host float pins an expression's id until cleared; a refused write's rollback pins nothing
- * (AndroidX `overrideFloat` / `clearFloatOverride`, RemoteComposeState.java:314-324, :442).
+ * (AndroidX remote-core RemoteComposeState.java: `overrideFloat` :314-324, `clearFloatOverride`
+ * :492).
  */
 class RcNativeHostFloatOverrideTest {
 
@@ -30,7 +31,7 @@ class RcNativeHostFloatOverrideTest {
     val session = RcNativeSnapshotSession(RcDocumentCodec.encode(document()))
 
     assertFailsWith<IllegalArgumentException> {
-      session.setFloat(name = SHOWN_NAME, value = MISSING_BITMAP_ID)
+      session.setFloat(name = SHOWN_NAME, value = MISSING_BITMAP_ID.toFloat())
     }
     val update = session.setFloat(name = CHOSEN_NAME, value = SECOND_BITMAP_ID.toFloat())
 
@@ -43,7 +44,7 @@ class RcNativeHostFloatOverrideTest {
     session.setFloat(name = SHOWN_NAME, value = SECOND_BITMAP_ID.toFloat())
 
     assertFailsWith<IllegalArgumentException> {
-      session.setFloat(name = SHOWN_NAME, value = MISSING_BITMAP_ID)
+      session.setFloat(name = SHOWN_NAME, value = MISSING_BITMAP_ID.toFloat())
     }
     val update = session.setFloat(name = CHOSEN_NAME, value = FIRST_BITMAP_ID.toFloat())
 
@@ -103,16 +104,16 @@ class RcNativeHostFloatOverrideTest {
             type = RcNamedVariable.IMAGE_TYPE,
             name = rcUserName(IMAGE_NAME),
           ),
-          RcRootLayout(ROOT_COMPONENT_ID),
+          RcRootLayout(componentId = ROOT_COMPONENT_ID),
           RcDrawBitmap(
             imageId = SHOWN_ID or DRAW_ID_DEREFERENCE,
             left = RcFloatWord.literal(0f),
             top = RcFloatWord.literal(0f),
-            right = RcFloatWord.literal(SIDE),
-            bottom = RcFloatWord.literal(SIDE),
+            right = RcFloatWord.literal(BITMAP_SIDE),
+            bottom = RcFloatWord.literal(BITMAP_SIDE),
             contentDescriptionId = 0,
           ),
-          END,
+          CONTAINER_END,
         ),
     )
 
@@ -127,7 +128,7 @@ class RcNativeHostFloatOverrideTest {
     )
 
   private companion object {
-    /** A canvas wide enough for one [SIDE]-sized bitmap. */
+    /** A canvas wide enough for one [BITMAP_SIDE]-sized bitmap. */
     const val DOCUMENT_WIDTH = 100
     const val DOCUMENT_HEIGHT = 40
     val HEADER =
@@ -137,13 +138,10 @@ class RcNativeHostFloatOverrideTest {
         legacyHeight = DOCUMENT_HEIGHT,
         modern = false,
       )
-    val END = RcNoArg(RcOpcodes.CONTAINER_END)
+    val CONTAINER_END = RcNoArg(opcode = RcOpcodes.CONTAINER_END)
 
     /** The root layout's component id, negative as AndroidX's generated ids are. */
     const val ROOT_COMPONENT_ID = -2
-
-    /** AndroidX `PaintOperation.PTR_DEREFERENCE`: the draw reads its id from this variable. */
-    const val DRAW_ID_DEREFERENCE = 0x40000000
 
     /** Past the ids the player reserves (AndroidX `RemoteComposeState.START_ID` is 42). */
     const val FIRST_DOCUMENT_ID = 60
@@ -156,15 +154,15 @@ class RcNativeHostFloatOverrideTest {
     const val SECOND_BITMAP_ID = FIRST_DOCUMENT_ID + 3
 
     /** An id no bitmap has, so drawing it is refused ("Missing bitmap"). */
-    const val MISSING_BITMAP_ID = (FIRST_DOCUMENT_ID + 4).toFloat()
+    const val MISSING_BITMAP_ID = FIRST_DOCUMENT_ID + 4
 
-    /** A side that fits the document. */
-    const val SIDE = 20f
+    /** The drawn bitmap's side, inside the document. */
+    const val BITMAP_SIDE = 20f
 
-    /** A bitmap of one pixel, [OPAQUE_RED_PIXEL]. */
+    /** Each fixture bitmap is one pixel, [OPAQUE_RED_PIXEL]. */
     const val PIXEL_SIDE = 1
 
     /** One RGBA8888 pixel: red, opaque. */
-    val OPAQUE_RED_PIXEL = byteArrayOf(-1, 0, 0, -1)
+    val OPAQUE_RED_PIXEL = byteArrayOf(0xFF.toByte(), 0, 0, 0xFF.toByte())
   }
 }

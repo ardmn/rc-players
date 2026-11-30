@@ -453,8 +453,9 @@ public constructor(bytes: ByteArray) {
   ): RcNativeSessionUpdate = setNamedValue(name, RcNamedValue.Color(argb), timeSeconds)
 
   /**
-   * Drop the host's value for a declared named value, as `RcPlayerState.clearNamedValue` does: the
-   * document drives it again (Swift twin: `NativeSwiftDocumentSession.clearNamedValue`).
+   * Drops the host's value for a declared named value, as `RcPlayerState.clearNamedValue` does: the
+   * document drives it again. Not accepted for an undeclared name or one no host can set (an
+   * image); throws, with the host's value restored, when the snapshot after the clear is refused.
    */
   @Throws(IllegalArgumentException::class)
   public fun clearNamedValue(
@@ -464,15 +465,16 @@ public constructor(bytes: ByteArray) {
     requireValidNativeTime(timeSeconds)
     pendingEvents.clear()
     beginScheduledWork()
-    val variable = state.namedVariable(name)
-    val hostSuppliable =
-      variable != null && RcHostValueType.ofWire(variable.type)?.hostSuppliable == true
-    return if (variable == null || !hostSuppliable) {
-      updateResult(accepted = false, timeSeconds = timeSeconds)
-    } else {
-      updateOrRollBack(name = name, variableId = variable.id, timeSeconds = timeSeconds) {
+    val clearableVariable =
+      state.namedVariable(name)?.takeIf {
+        RcHostValueType.ofWire(it.type)?.hostSuppliable == true
+      }
+    return if (clearableVariable != null) {
+      updateOrRollBack(name = name, variableId = clearableVariable.id, timeSeconds = timeSeconds) {
         state.clearNamedValue(name)
       }
+    } else {
+      updateResult(accepted = false, timeSeconds = timeSeconds)
     }
   }
 
@@ -485,13 +487,18 @@ public constructor(bytes: ByteArray) {
     pendingEvents.clear()
     beginScheduledWork()
     val qualifiedName = if (':' in name) name else "${RcNamedVariable.USER_DOMAIN}:$name"
-    val variable = state.namedVariable(qualifiedName)
-    return if (variable == null || !value.fitsWireType(variable.type)) {
-      updateResult(accepted = false, timeSeconds = timeSeconds)
-    } else {
-      updateOrRollBack(name = qualifiedName, variableId = variable.id, timeSeconds = timeSeconds) {
+    val writableVariable =
+      state.namedVariable(qualifiedName)?.takeIf { value.fitsWireType(it.type) }
+    return if (writableVariable != null) {
+      updateOrRollBack(
+        name = qualifiedName,
+        variableId = writableVariable.id,
+        timeSeconds = timeSeconds,
+      ) {
         state.setNamedValue(hostName = qualifiedName, value = value)
       }
+    } else {
+      updateResult(accepted = false, timeSeconds = timeSeconds)
     }
   }
 

@@ -297,9 +297,9 @@ private constructor(
   private val overriddenFloats = mutableSetOf<Int>()
 
   /**
-   * Ids a document operation has computed a float for ([updateFloat], a component value): a host
-   * write equal to that value leaves it driven. Any other id (a placeholder) is pinned, as on
-   * Swift.
+   * Ids a document operation has computed a float for ([storeComputedFloat]): a host write equal to
+   * that value leaves it driven, and one to any other id (a placeholder) pins it. Like the rest of
+   * this state, confined to the thread that composes and draws.
    */
   private val computedFloatIds = RcIdSet()
   private val overriddenIntegers = mutableSetOf<Int>()
@@ -685,11 +685,11 @@ private constructor(
     soundRuntime.prepare(document.operations)
     particleRuntime =
       RcParticleRuntime(
-        document.operations.filterIsInstance<RcParticleDefine>(),
-        particleRandomSeed,
-        particleLimits,
-        ::resolve,
-        ::updateFloat,
+        definitions = document.operations.filterIsInstance<RcParticleDefine>(),
+        randomSeed = particleRandomSeed,
+        limits = particleLimits,
+        resolve = ::resolve,
+        publish = ::updateFloat,
       ) {
         effectSink(RcPlayerEffect.NextFrame)
       }
@@ -1151,8 +1151,7 @@ private constructor(
           // A copy, so `storeFloat`: it claims no system id, unlike `updateFloat`.
           RcIdMap.TYPE_FLOAT ->
             if (operation.outId !in overriddenFloats) {
-              computedFloatIds.add(operation.outId)
-              storeFloat(
+              storeComputedFloat(
                 id = operation.outId,
                 value = requireNotNull(floats[entry.id.also(::noteValueRead)]),
               )
@@ -2250,8 +2249,7 @@ private constructor(
         }
       val heldBits = floats[binding.valueId]?.toRawBits()
       if (binding.valueId !in overriddenFloats && heldBits != value.toRawBits()) {
-        storeFloat(binding.valueId, value)
-        computedFloatIds.add(binding.valueId)
+        storeComputedFloat(id = binding.valueId, value = value)
         if (changedCount == changedIds.size) changedIds = changedIds.copyOf(changedCount * 2)
         changedIds[changedCount++] = binding.valueId
         changed = true
@@ -2298,15 +2296,15 @@ private constructor(
 
   /**
    * A host's or a document action's float write, AndroidX `RemoteComposeState.overrideFloat`
-   * (RemoteComposeState.java:314-324): a value `!=` the one held is written and pins [id] against
-   * the document's own writes ([updateFloat]); an equal one is no write and pins nothing.
+   * (remote-core RemoteComposeState.java:314-324): a value `!=` the one held is written and pins
+   * [id] against the document's own writes ([updateFloat]); an equal one is no write and pins
+   * nothing. Only a value the document computed or the clock loaded counts as held: a placeholder
+   * is pinned.
    */
   private fun overrideFloat(id: Int, value: Float) {
-    // Only a value the document computed, or the clock loaded, can be "equal": a placeholder (an
-    // id no frame has computed yet) is pinned, as Swift pins an id it holds no value for.
-    val drivenValue =
+    val documentDrivenValue =
       if (id in computedFloatIds || id in RcSystemVariables.ALL) floats.peek(id) else null
-    if (value == drivenValue) return
+    if (value == documentDrivenValue) return
 
     overriddenFloats += id
     // The host's value reads no clock, so readers of the id stop redrawing with it.
@@ -2317,12 +2315,19 @@ private constructor(
   /**
    * A document operation's float output (an expression, a text length, an attribute, a lookup),
    * AndroidX `RemoteComposeState.updateFloat`: no write while [id] is pinned by [overrideFloat].
+   * Unlike the copies [storeComputedFloat] makes, it claims a system id, as [setFloat] does.
    */
   public fun updateFloat(id: Int, value: Float) {
     if (id in overriddenFloats) return
 
     computedFloatIds.add(id)
-    setFloat(id, value)
+    setFloat(id = id, value = value)
+  }
+
+  /** A document operation's copy of a float it read: no system id is claimed ([storeFloat]). */
+  private fun storeComputedFloat(id: Int, value: Float) {
+    computedFloatIds.add(id)
+    storeFloat(id = id, value = value)
   }
 
   /** Whether [id] holds a pinned float, as AndroidX `RemoteComposeState.isFloatOverridden`. */
@@ -2399,12 +2404,12 @@ private constructor(
       }
       RcNamedVariable.FLOAT_TYPE,
       RcNamedVariable.INT_TYPE -> {
-        // A float is unpinned first, so the document's next writes land (`clearFloatOverride`).
+        // A float is unpinned first, so the document's next writes land.
         if (variable.type == RcNamedVariable.FLOAT_TYPE) clearFloatOverride(variable.id)
-        // A named system variable: the value to go back to is the clock's, which the next frame
-        // loads once the host's claim is gone. Writing a remembered value back would re-claim it.
         val documentValue = documentNamedValues[name]
         when {
+          // A named system variable: the value to go back to is the clock's, which the next frame
+          // loads once the host's claim is gone. Writing a remembered value back would re-claim it.
           variable.id in RcSystemVariables.ALL && variable.id !in documentClaimedSystemIds ->
             claimedSystemIds.remove(variable.id)
           documentValue is RcNamedValue.FloatValue ->
@@ -2412,7 +2417,7 @@ private constructor(
           documentValue != null -> setNamedValue(hostName = name, value = documentValue)
         }
       }
-      else -> documentNamedValues[name]?.let { setNamedValue(name, it) }
+      else -> documentNamedValues[name]?.let { setNamedValue(hostName = name, value = it) }
     }
   }
 
