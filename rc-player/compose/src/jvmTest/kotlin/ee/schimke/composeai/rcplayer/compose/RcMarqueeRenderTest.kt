@@ -1,6 +1,7 @@
 package ee.schimke.composeai.rcplayer.compose
 
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Size
@@ -12,6 +13,8 @@ import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.runSkikoComposeUiTest
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import ee.schimke.composeai.rcplayer.protocol.RcBackgroundModifier
 import ee.schimke.composeai.rcplayer.protocol.RcCanvasLayout
 import ee.schimke.composeai.rcplayer.protocol.RcDimensionType
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
@@ -34,6 +37,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcWidthModifier
 import ee.schimke.composeai.rcplayer.runtime.RcNamedValue
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 /**
  * A marquee row [MARQUEE_WIDTH] px wide in a [WINDOW_WIDTH] px window, over a red then a blue
@@ -56,6 +60,72 @@ class RcMarqueeRenderTest {
     assertEquals(0, atRest.pastTheRow, "blue overflow must be clipped to the marquee width")
     assertEquals(BLUE, scrolled.inside, "the marquee must scroll as the clock advances")
     assertEquals(0, scrolled.pastTheRow, "scrolled content stays clipped")
+  }
+
+  // Ports RcPlayerMarqueeMotionTest.marqueeContentScrollsOverTime:
+  // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-player-compose/src/androidTest/java/androidx/compose/remote/player/compose/embedded/RcPlayerMarqueeMotionTest.kt
+  @Test
+  fun marqueeContentScrollsOverTime() =
+    runSkikoComposeUiTest(
+      size = Size(MOTION_WINDOW_SIDE, MOTION_WINDOW_SIDE),
+      density = Density(1f),
+    ) {
+      mainClock.autoAdvance = false
+      val halves =
+        RcDescribedBoxDocuments.box(MOTION_RED_ID, motionBoxSize() + background(RED)) +
+          RcDescribedBoxDocuments.box(MOTION_BLUE_ID, motionBoxSize() + background(BLUE))
+      val marquee =
+        RcDescribedBoxDocuments.box(
+          MOTION_MARQUEE_ID,
+          motionBoxSize() + basicMarqueeDefaults(),
+          RcDescribedBoxDocuments.row(MOTION_ROW_ID, emptyList(), halves),
+        )
+      val document = RcDescribedBoxDocuments.document(marquee, side = MOTION_WINDOW_SIDE.toInt())
+      setContent { RcComposePlayer(document, Modifier.size(MOTION_WINDOW_SIDE.dp)) }
+      mainClock.advanceTimeByFrame()
+
+      val before = motionBand()
+      mainClock.advanceTimeBy(MOTION_MILLIS)
+      val after = motionBand()
+
+      assertTrue(before.any { it == RED }, "the red half must be visible before scrolling")
+      val changed = before.indices.count { before[it] != after[it] }
+      assertTrue(changed > MOTION_MIN_CHANGED_PIXELS, "marquee content must scroll: $changed")
+    }
+
+  /** The source's 60 x 20 boxes: the marquee box and each half of its content. */
+  private fun motionBoxSize() =
+    RcDescribedBoxDocuments.exactSize(MOTION_BOX_WIDTH, MOTION_BOX_HEIGHT)
+
+  /** A solid [argb] background, `RemoteModifier.background(Color)`. */
+  private fun background(argb: Int): RcBackgroundModifier =
+    RcBackgroundModifier(
+      flags = 0,
+      colorId = 0,
+      reserved1 = 0,
+      reserved2 = 0,
+      red = literal(((argb shr RED_SHIFT) and CHANNEL_MASK) / CHANNEL_MAX),
+      green = literal(((argb shr GREEN_SHIFT) and CHANNEL_MASK) / CHANNEL_MAX),
+      blue = literal((argb and CHANNEL_MASK) / CHANNEL_MAX),
+      alpha = literal(1f),
+      shapeType = RcBackgroundModifier.SHAPE_RECTANGLE,
+    )
+
+  /** `RemoteModifier.basicMarquee()` with its defaults (MarqueeModifier.kt:65-71). */
+  private fun basicMarqueeDefaults() =
+    RcMarqueeModifier(
+      iterations = Int.MAX_VALUE,
+      animationMode = 0,
+      repeatDelayMillis = literal(0f),
+      initialDelayMillis = literal(0f),
+      spacing = literal(0f),
+      velocity = literal(BASIC_MARQUEE_VELOCITY),
+    )
+
+  /** The source's band: row 10 of the marquee box, across its width. */
+  private fun SkikoComposeUiTest.motionBand(): List<Int> {
+    val pixels = onRoot().captureToImage().toPixelMap()
+    return (0 until MOTION_BOX_WIDTH.toInt()).map { pixels[it, MOTION_BAND_Y].toArgb() }
   }
 
   /**
@@ -224,6 +294,30 @@ class RcMarqueeRenderTest {
     const val VELOCITY_NAME = "velocity"
     const val VELOCITY_ID = 70
     val HOST_VELOCITY = rcFloatReference(VELOCITY_ID)
+
+    /** `RcPlayerMarqueeMotionTest`'s geometry: an 80 dp window, 60 x 20 boxes, the band at y 10. */
+    const val MOTION_WINDOW_SIDE = 80f
+    const val MOTION_BOX_WIDTH = 60f
+    const val MOTION_BOX_HEIGHT = 20f
+    const val MOTION_BAND_Y = 10
+
+    /** The source's 2 s advance and its "changed > 3" threshold. */
+    const val MOTION_MILLIS = 2000L
+    const val MOTION_MIN_CHANGED_PIXELS = 3
+
+    /** `RemoteModifier.basicMarquee`'s default velocity, dp/s (MarqueeModifier.kt:71). */
+    const val BASIC_MARQUEE_VELOCITY = 20f
+
+    const val MOTION_MARQUEE_ID = 10
+    const val MOTION_ROW_ID = 20
+    const val MOTION_RED_ID = 30
+    const val MOTION_BLUE_ID = 40
+
+    /** An ARGB colour's channel positions, and a channel's largest value. */
+    const val RED_SHIFT = 16
+    const val GREEN_SHIFT = 8
+    const val CHANNEL_MASK = 0xff
+    const val CHANNEL_MAX = 255f
 
     const val RED = 0xffff0000.toInt()
     const val BLUE = 0xff0000ff.toInt()
