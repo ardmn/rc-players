@@ -438,8 +438,9 @@ enum NativeHostStrings {
   /// own text, so only the frame's work budget bounds where it is shown.
   static let megabyteLength = 1_000_000
 
-  static func megabyte(of character: Character) -> String {
-    String(repeating: character, count: megabyteLength)
+  /// `unit` repeated to a megabyte of UTF-16 units.
+  static func megabyte(of unit: String) -> String {
+    String(repeating: unit, count: megabyteLength / unit.utf16.count)
   }
 }
 

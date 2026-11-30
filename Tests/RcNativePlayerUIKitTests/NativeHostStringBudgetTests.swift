@@ -194,7 +194,7 @@ import Testing
     let card = Self.repositoryRoot.appendingPathComponent(
       "rc-player/edit/src/jvmTest/fixtures/cadence-headphone-fixed.rc")
     let session = try NativeSwiftDocumentSession.open(data: try Data(contentsOf: card))
-    let fillers: [String: Character] = ["USER:title": "t", "USER:detail": "d"]
+    let fillers: [String: String] = ["USER:title": "t", "USER:detail": "d"]
 
     for name in hostNames {
       let filler = try #require(fillers[name])
