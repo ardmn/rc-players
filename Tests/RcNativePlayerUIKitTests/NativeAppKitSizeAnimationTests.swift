@@ -365,6 +365,26 @@
       #expect(midAnimation.label.width == settled.label.width)
     }
 
+    /// Once its animation ends, a clipped label gives up the layer its mask needed and draws into
+    /// its parent's layer again, as a label that never animated does.
+    @Test func aLabelWhoseClipEndedDrawsIntoItsParentsLayerAgain() throws {
+      let session = try NativeSwiftDocumentSession.open(
+        data: Documents.textWithAHostWidth(alignment: .center))
+      let view = try Self.liveView(session)
+      let window = Self.window(showing: view)
+      defer { Self.close(window) }
+      view.layoutSubtreeIfNeeded()
+      #expect(session.setFloat(Self.writtenWidth, for: Documents.measuredBoxWidthName))
+      try view.refresh(timeSeconds: Self.frameSeconds(1), wallClock: .capture)
+      let midAnimation = try textAndLabelFrames(
+        in: view, atFrame: 1 + Self.framesIntoTheAnimation)
+
+      let settled = try textAndLabelFrames(in: view, atFrame: Self.settledFrame)
+
+      #expect(midAnimation.labelOwnsLayer)
+      #expect(!settled.labelOwnsLayer)
+    }
+
     /// AndroidX aligns a size-animating text's lines in the box it is animating through and clips
     /// them to it (TextLayout.java:339-367, CoreText.java:533-567).
     @Test func aSizeAnimatingTextIsAlignedAndClippedInItsAnimatedBox() throws {
@@ -510,11 +530,11 @@
     }
 
     /// Resolves frame `frame` and returns `Documents.textID`'s frame in the tree probe, the frame
-    /// of the label showing `Documents.wrappingText`, and that label's clip beyond its own bounds
-    /// in the text's coordinates.
+    /// of the label showing `Documents.wrappingText`, that label's clip beyond its own bounds in
+    /// the text's coordinates, and whether the label asked for a layer of its own.
     private func textAndLabelFrames(
       in view: any NativeMacDocumentFrames, atFrame frame: Int
-    ) throws -> (text: CGRect, label: CGRect, clip: CGRect?) {
+    ) throws -> (text: CGRect, label: CGRect, clip: CGRect?, labelOwnsLayer: Bool) {
       try view.refresh(timeSeconds: Self.frameSeconds(frame), wallClock: .capture)
       var pending: [NSView] = [view]
       var label: NSTextField?
@@ -529,7 +549,7 @@
       let clip = shownLabel.layer?.mask.map {
         shownLabel.convert($0.frame, to: shownLabel.superview)
       }
-      return (text, shownLabel.frame, clip)
+      return (text, shownLabel.frame, clip, shownLabel.wantsLayer)
     }
 
     /// `NativeTestDocuments.boxID`'s frame in the view's tree probe.

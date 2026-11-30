@@ -3330,9 +3330,11 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
         let clip = sizeAnimating.clip(
           label.stringValue, style: paintStyle, ascent: label.font?.ascender ?? 0
         ) { Self.unboundedWidth(of: label) }
-        // A subview of a layer-backed view gets its own layer only once asked for one.
+        // A subview of a layer-backed view gets its own layer only while it needs a mask, so a
+        // settled label draws into its parent's layer as before.
         if clip != nil { label.wantsLayer = true }
         label.layer?.mask(to: clip.map { label.convert($0, from: self) })
+        if clip == nil, label.wantsLayer { label.wantsLayer = false }
       }
     }
     // Rows, columns, flows, boxes, FitBoxes and the root: the shared engine decides, in document
