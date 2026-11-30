@@ -51,8 +51,7 @@ enum ScrollMetricsDocument: String, CaseIterable {
   /// The Kotlin player's readout of this document at rest.
   var kotlinReadout: ScrollReadout {
     get throws {
-      let recorded = try JSONDecoder().decode(
-        KotlinRecording.self, from: NativeTestFixtures.data("scroll-metrics.expected.json"))
+      let recorded = try Self.kotlinRecording()
       switch self {
       case .paged: return recorded.paged.rest
       case .list: return recorded.list.rest
@@ -60,10 +59,32 @@ enum ScrollMetricsDocument: String, CaseIterable {
     }
   }
 
+  /// The Kotlin player's readouts of the paged document once a drag released at rest has settled.
+  static var kotlinPagedReleases: KotlinRecording.PagedStates {
+    get throws { try kotlinRecording().paged }
+  }
+
+  private static func kotlinRecording() throws -> KotlinRecording {
+    try JSONDecoder().decode(
+      KotlinRecording.self, from: NativeTestFixtures.data("scroll-metrics.expected.json"))
+  }
+
   /// `scroll-metrics.expected.json`: each document's readouts by state.
-  private struct KotlinRecording: Decodable {
+  struct KotlinRecording: Decodable {
     struct States: Decodable { let rest: ScrollReadout }
-    let paged: States
+    struct PagedStates: Decodable {
+      let rest: ScrollReadout
+      /// Released at rest 0.6 and 0.4 of a page along.
+      let releasedPastHalfAPage: ScrollReadout
+      let releasedShortOfHalfAPage: ScrollReadout
+
+      private enum CodingKeys: String, CodingKey {
+        case rest
+        case releasedPastHalfAPage = "releaseAfter0.6Page"
+        case releasedShortOfHalfAPage = "releaseAfter0.4Page"
+      }
+    }
+    let paged: PagedStates
     let list: States
   }
 }
@@ -102,6 +123,37 @@ func firstScroll(in node: NativeSwiftNodeSnapshot) -> NativeSwiftNodeSnapshot? {
           viewportStep(at: belowTheScroll, seconds: 0.1, viewport: changed),
         ],
         timeSeconds: 0.1, viewport: changed)
+    }
+
+    /// Where a drag across the paged scroll starts: inside it, near its trailing edge, in document
+    /// pixels.
+    static let dragStart = CGPoint(x: 470, y: 100)
+    /// When a replayed drag moves and lets go, in seconds.
+    static let draggedAt: TimeInterval = 0.1
+    static let releasedAt: TimeInterval = 0.2
+
+    /// The paged document's readout `observedAfter` seconds after a drag `pixels` towards its end,
+    /// released with the finger at `fingerVelocity` pixels per second, followed by `later` steps.
+    static func readout(
+      ofPagedAfterDragging pixels: CGFloat, fingerVelocity: CGFloat = 0,
+      observedAfter seconds: TimeInterval, later: [[String: Any]] = []
+    ) throws -> ScrollReadout {
+      let end = dragStart.x - pixels
+      let steps =
+        [
+          touchStep("touch_down", x: dragStart.x, at: 0),
+          touchStep("touch_drag", x: end, at: draggedAt),
+          touchStep("touch_up", x: end, velocityX: fingerVelocity, at: releasedAt),
+        ] + later
+      return try readout(
+        of: .paged, steps: steps, timeSeconds: releasedAt + seconds, viewport: nil)
+    }
+
+    /// A replay step of `kind` at `x` along the drag's line.
+    static func touchStep(
+      _ kind: String, x: CGFloat, velocityX: CGFloat = 0, at seconds: TimeInterval
+    ) -> [String: Any] {
+      ["kind": kind, "x": x, "y": dragStart.y, "dx": velocityX, "at": seconds]
     }
 
     private static func readout(

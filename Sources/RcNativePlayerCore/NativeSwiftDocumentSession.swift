@@ -1544,14 +1544,22 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     return true
   }
 
-  /// A touch down on a scroll: its settle, if one runs, stops where the last frame left it
-  /// (`TouchExpression.touchDown`). Other scrolls' settles run on.
-  public func catchScroll(componentID: Int) {
+  /// A touch down on a scroll at `timeSeconds`: its settle, if one runs, stops where a frame then
+  /// would show it (`TouchExpression.touchDown`). Other scrolls' settles run on.
+  ///
+  /// - Returns: the position the settle stopped at, or nil when the scroll was not settling.
+  @discardableResult
+  public func catchScroll(componentID: Int, timeSeconds: TimeInterval) -> Float? {
     stateLock.lock()
     defer { stateLock.unlock() }
-    guard let positionID = document.nodes[componentID]?.scrollStop?.positionID else { return }
+    guard let positionID = document.nodes[componentID]?.scrollStop?.positionID,
+      let settle = scrollSettles.removeValue(forKey: positionID)
+    else { return nil }
 
-    endScrollSettle(of: positionID)
+    let caughtAt = settlePosition(settle, at: timeSeconds)
+    writeFloatViews(positionID, caughtAt)
+    staticSnapshotCache = nil
+    return caughtAt
   }
 
   /// A release of a scroll whose touch expression stops on even notches: from the next frame its
@@ -1626,14 +1634,19 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     guard !scrollSettles.isEmpty else { return }
 
     for (positionID, settle) in scrollSettles {
-      writeFloatViews(
-        positionID,
-        settle.position(
-          at: timeSeconds, minimum: currentValue(of: settle.minimumWord),
-          maximum: currentValue(of: settle.maximumWord)))
+      writeFloatViews(positionID, settlePosition(settle, at: timeSeconds))
       if settle.isFinished(at: timeSeconds) { scrollSettles[positionID] = nil }
     }
     staticSnapshotCache = nil
+  }
+
+  /// Where `settle` has its scroll at `timeSeconds`, inside the range its words name now.
+  private func settlePosition(_ settle: NativeSwiftScrollSettle, at timeSeconds: TimeInterval)
+    -> Float
+  {
+    settle.position(
+      at: timeSeconds, minimum: currentValue(of: settle.minimumWord),
+      maximum: currentValue(of: settle.maximumWord))
   }
 
   /// A float word's value now, without resolving the frame: a constant, or the slot it names.

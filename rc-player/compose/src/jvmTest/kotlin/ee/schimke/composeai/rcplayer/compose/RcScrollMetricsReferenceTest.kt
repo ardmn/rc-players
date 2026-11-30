@@ -46,6 +46,30 @@ class RcScrollMetricsReferenceTest {
   fun aListAtRestPublishesNoOffsetAndTheFullRange() =
     runDocument(LIST_PATH) { assertReadouts(LIST, REST) }
 
+  @Test
+  fun aPagedScrollReleasedAtRestPastHalfAPageSettlesOnTheNextPage() =
+    assertPagedRelease(distance = 0.6f * PAGE_PX, state = RELEASE_AFTER_0_6_PAGE)
+
+  @Test
+  fun aPagedScrollReleasedAtRestShortOfHalfAPageSettlesBack() =
+    assertPagedRelease(distance = 0.4f * PAGE_PX, state = RELEASE_AFTER_0_4_PAGE)
+
+  /**
+   * Drags the pager [distance] px and releases it at rest, then compares the settled offset and the
+   * readouts with [state]. The offset readout is re-evaluated only on an invalidation, so the
+   * offset is read from the player's state, in pixels.
+   */
+  private fun assertPagedRelease(distance: Float, state: String) {
+    var playerState: RcPlayerState? = null
+    runDocument(PAGED_PATH, onStateChanged = { playerState = it }) {
+      dragPages(distance)
+      val offsetPx = requireNotNull(playerState).float(scrollPositionId(PAGED_PATH)) ?: 0f
+
+      assertEquals(expectedReadout(PAGED, state, OFFSET), offsetPx / PIXELS_PER_POINT, state)
+      assertReadouts(PAGED, state, ignoring = OFFSET)
+    }
+  }
+
   /**
    * A scroll frame that moves the offset leaves the range alone, so it must not re-evaluate the
    * whole document: the player recomposes (and reports its state) only when a published extent
@@ -115,6 +139,24 @@ class RcScrollMetricsReferenceTest {
         .referencedId,
     )
 
+  /**
+   * Scrolls the pages [distance] px towards their end from inside the pager, releasing at rest. The
+   * pointer travels the touch slop further, since the scroll only starts consuming once it is
+   * crossed.
+   */
+  private fun SkikoComposeUiTest.dragPages(distance: Float) {
+    onRoot().performTouchInput {
+      val travel = distance + viewConfiguration.touchSlop
+      swipeWithVelocity(
+        start = Offset(PAGED_DRAG_START_X, PAGED_DRAG_Y),
+        end = Offset(PAGED_DRAG_START_X - travel, PAGED_DRAG_Y),
+        endVelocity = 0f,
+        durationMillis = DRAG_MILLIS,
+      )
+    }
+    waitForIdle()
+  }
+
   /** Scrolls the list [distance] px towards its end from inside it, releasing at rest. */
   private fun SkikoComposeUiTest.dragList(distance: Float) {
     onRoot().performTouchInput {
@@ -144,6 +186,16 @@ class RcScrollMetricsReferenceTest {
     }
   }
 
+  private fun expectedReadout(document: String, state: String, readout: String): Float =
+    expected
+      .getValue(document)
+      .jsonObject
+      .getValue(state)
+      .jsonObject
+      .getValue(readout)
+      .jsonPrimitive
+      .float
+
   private fun SkikoComposeUiTest.assertReadouts(
     document: String,
     state: String,
@@ -171,10 +223,24 @@ class RcScrollMetricsReferenceTest {
     const val PAGED = "paged"
     const val LIST = "list"
     const val REST = "rest"
+    const val RELEASE_AFTER_0_6_PAGE = "releaseAfter0.6Page"
+    const val RELEASE_AFTER_0_4_PAGE = "releaseAfter0.4Page"
     const val OFFSET = "offset"
 
     /** The readout names, as each text's prefix and as the expected file's keys. */
     val READOUTS = listOf(OFFSET, "maximumOffset", "contentLength")
+
+    /** The fixtures are written at display scale 2. */
+    const val PIXELS_PER_POINT = 2f
+
+    /** One page of the paged scroll: 240 pt at display scale 2. */
+    const val PAGE_PX = 480f
+
+    /**
+     * The pager's viewport is the top 200 px; the drag runs across its middle from near its end.
+     */
+    const val PAGED_DRAG_Y = 100f
+    const val PAGED_DRAG_START_X = 460f
 
     /** The list scrolls below its readouts; the drag runs up its middle, within its travel. */
     const val LIST_DRAG_X = 200f

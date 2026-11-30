@@ -81,17 +81,20 @@ import Testing
     #expect(!later.needsContinuousFrames)
   }
 
-  /// `touchDown` on the settling scroll stops its settle where the last frame left it.
+  /// `touchDown` on the settling scroll stops its settle where a frame at the touch shows it, even
+  /// when no frame was drawn between the release and the touch.
   @Test func aTouchOnTheSettlingScrollCatchesIt() throws {
     let pager = try OpenedPagers()
-    try pager.release(.first, at: 0.6 * OpenedPagers.page)
-    let caughtAt = try pager.offset(
+    let released = 0.6 * OpenedPagers.page
+    try pager.release(.first, at: released)
+    let shownAtTheTouch = try pager.copied().offset(
       .first, atSecondsAfterRelease: OpenedPagers.partwayThroughTheSettle)
 
-    pager.touch(.first)
+    pager.touch(.first, atSecondsAfterRelease: OpenedPagers.partwayThroughTheSettle)
 
-    #expect(try pager.offset(.first, atSecondsAfterRelease: OpenedPagers.afterTheLongestSettle)
-      == caughtAt)
+    let later = try pager.offset(.first, atSecondsAfterRelease: OpenedPagers.afterTheLongestSettle)
+    #expect(shownAtTheTouch > released)
+    #expect(later == shownAtTheTouch)
   }
 
   /// Each touch expression keeps its own settle: touching and dragging the second pager leaves the
@@ -101,7 +104,7 @@ import Testing
     try pager.release(.first, at: 0.6 * OpenedPagers.page)
     _ = try pager.frame(atSecondsAfterRelease: OpenedPagers.partwayThroughTheSettle)
 
-    pager.touch(.second)
+    pager.touch(.second, atSecondsAfterRelease: OpenedPagers.partwayThroughTheSettle)
     try pager.write(0.2 * OpenedPagers.page, to: .second)
 
     #expect(try pager.offset(.first, atSecondsAfterRelease: OpenedPagers.afterTheLongestSettle)
@@ -222,8 +225,10 @@ private struct OpenedPagers {
       timeSeconds: Self.releasedAt)
   }
 
-  func touch(_ pager: Pager) {
-    session.catchScroll(componentID: scrolls[pager.rawValue].componentID)
+  /// A touch down on `pager`, `seconds` after the release.
+  func touch(_ pager: Pager, atSecondsAfterRelease seconds: TimeInterval = 0) {
+    session.catchScroll(
+      componentID: scrolls[pager.rawValue].componentID, timeSeconds: Self.releasedAt + seconds)
   }
 
   /// A write by id, as a drag or a host writes the position.
