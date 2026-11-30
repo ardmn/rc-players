@@ -39,19 +39,28 @@ internal fun <S> rememberRcLayoutTransition(
   val specDurationMillis = rememberUpdatedState(durationMillis)
   val layoutTransition = remember { RcLayoutTransitionState(targetState) }
   val targetStartScope = rememberCoroutineScope()
+  val durationScale = targetStartScope.coroutineContext.durationScaleOrDefault()
   val transitionState =
     layoutTransition.transitionStateFor(
       targetState = targetState,
-      onHostClock = hostClock.value != null,
+      hostClock = hostClock.value,
+      durationScale = durationScale,
     )
+  val instant = durationMillis == 0 || durationScale == 0f
   // Before the Transition reads it, so the target's content composes in this frame.
   layoutTransition.startHostClockTarget(
     targetState = targetState,
     scope = targetStartScope,
-    instant =
-      durationMillis == 0 || targetStartScope.coroutineContext.durationScaleOrDefault() == 0f,
+    instant = instant,
   )
   val transition = rememberTransition(transitionState = transitionState, label = label)
+  layoutTransition.startArrivedHostClockState(
+    targetState = targetState,
+    transition = transition,
+    scope = targetStartScope,
+    instant = instant,
+    specDurationMillis = durationMillis,
+  )
   val activity = LocalRcLayoutAnimationActivity.current
   RegisterLayoutAnimation(layoutTransition) { !layoutTransition.isIdle }
   if (layoutTransition.isIdle) return transition
@@ -95,23 +104,38 @@ private class RcLayoutTransitionState<S>(initialState: S) {
   private var transitionTime = RcTransitionTime()
   private var timedState = initialState
 
+  /** Whether [transitionTime] has started timing the transition to [targetState]. */
+  private fun isTiming(targetState: S) = timedState == targetState && transitionTime.hasStarted
+
   val isIdle: Boolean
     get() =
       hostClockState?.let { it.currentState == requestedState && it.targetState == requestedState }
         ?: frameClockState.isIdle
 
   /**
-   * The state to compose for [targetState]: a host clock's arrival swaps in a seekable state at the
-   * frames transition's current state, and its removal swaps back once the transition is idle.
+   * The state to compose for [targetState]: [hostClock]'s arrival swaps in a seekable state and
+   * carries the frames' time onto the clock, as the bounds do in layout (a repeat carries nothing,
+   * so an abandoned composition is harmless); its removal swaps back once the transition is idle.
    */
-  fun transitionStateFor(targetState: S, onHostClock: Boolean): TransitionState<S> {
+  fun transitionStateFor(
+    targetState: S,
+    hostClock: RcAnimationClock?,
+    durationScale: Float,
+  ): TransitionState<S> {
     requestedState = targetState
     val seekable = hostClockState
     hostClockStateAttached = seekable != null
     when {
-      onHostClock && seekable == null ->
+      hostClock != null && seekable == null -> {
         hostClockState = SeekableTransitionState(frameClockState.currentState)
-      !onHostClock && seekable != null && isIdle -> {
+        if (isTiming(targetState)) {
+          transitionTime.advanceToHostClock(
+            hostMillis = hostClock.millis(),
+            durationScale = durationScale,
+          )
+        }
+      }
+      hostClock == null && seekable != null && isIdle -> {
         frameClockState = MutableTransitionState(targetState)
         hostClockState = null
         hostClockStateAttached = false
@@ -134,9 +158,38 @@ private class RcLayoutTransitionState<S>(initialState: S) {
   }
 
   /**
-   * Times the transition to [targetState] until it ends: on frames only its first frame, from which
-   * a host clock arriving mid-way carries it on; on a host clock, seeking [transition] to the time
-   * on each frame that moves it on.
+   * Starts the seekable state a clock arriving mid-way swapped in at the time it carried, in the
+   * composition that attaches it to [transition], so no frame shows the transition elsewhere.
+   */
+  fun startArrivedHostClockState(
+    targetState: S,
+    transition: Transition<S>,
+    scope: CoroutineScope,
+    instant: Boolean,
+    specDurationMillis: Int,
+  ) {
+    val seekable = hostClockState ?: return
+    if (hostClockStateAttached || seekable.targetState == targetState) return
+    val carried = isTiming(targetState)
+    scope.launch(start = CoroutineStart.UNDISPATCHED) {
+      when {
+        instant -> seekable.snapTo(targetState)
+        carried ->
+          seekable.seekToTime(
+            time = transitionTime,
+            transition = transition,
+            specDurationMillis = specDurationMillis,
+            targetState = targetState,
+          )
+        else -> seekable.restartTowards(targetState)
+      }
+    }
+  }
+
+  /**
+   * Times the transition to [targetState] until it ends: on frames, following each frame so a host
+   * clock arriving mid-way carries it on; on a host clock, seeking [transition] to the time on each
+   * frame that moves it on.
    */
   suspend fun play(
     transition: Transition<S>,
@@ -163,13 +216,13 @@ private class RcLayoutTransitionState<S>(initialState: S) {
     }
     val seekable = hostClockState
     if (seekable == null) {
-      if (!time.hasStarted) {
+      do {
         time.awaitFrame(
           held = false,
           infiniteAnimationPolicy = infiniteAnimationPolicy,
           onFrame = onFrame,
         )
-      }
+      } while (!frameClockState.isIdle)
       return@coroutineScope
     }
     if (durationScale == 0f || specDurationMillis() == 0) {
@@ -260,14 +313,15 @@ private suspend fun <S> SeekableTransitionState<S>.restartTowards(targetState: S
 }
 
 /**
- * Seeks to [time]'s share of the transition: the longer of the spec and Compose's total, as Compose
- * registers some animations only at their first draw. A clock gone back before the start shows the
- * start; a time past the end ends it.
+ * Seeks to [time]'s share of the transition towards [targetState]: the longer of the spec and
+ * Compose's total, as Compose registers some animations only at their first draw. A clock gone back
+ * before the start shows the start; a time past the end ends it.
  */
 private suspend fun <S> SeekableTransitionState<S>.seekToTime(
   time: RcTransitionTime,
   transition: Transition<S>,
   specDurationMillis: Int,
+  targetState: S = this.targetState,
 ) {
   val specNanos = specDurationMillis.milliseconds.inWholeNanoseconds
   val totalNanos = maxOf(specNanos, transition.totalDurationNanos)
@@ -276,6 +330,9 @@ private suspend fun <S> SeekableTransitionState<S>.seekToTime(
     snapTo(targetState)
   } else {
     val playedFraction = (playNanos.toDouble() / totalNanos).toFloat()
-    seekTo(fraction = playedFraction.coerceIn(minimumValue = 0f, maximumValue = 1f))
+    seekTo(
+      fraction = playedFraction.coerceIn(minimumValue = 0f, maximumValue = 1f),
+      targetState = targetState,
+    )
   }
 }

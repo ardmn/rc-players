@@ -205,6 +205,135 @@ class RcLayoutTransitionClockTest {
         )
       }
 
+  @Test
+  fun aFrozenHostClockAddedMidSwitchHoldsItWhereFramesHadIt() =
+    frozenHostClockAddedMidway(
+      content = { Alternatives(sharesElements = false) },
+      change = { target = SECOND_ALTERNATIVE },
+      progress = { crossFadeProgress() },
+    )
+
+  @Test
+  fun aFrozenHostClockAddedMidEnterHoldsItWhereFramesHadIt() {
+    visibility = RcAndroidxVisibility.GONE
+
+    frozenHostClockAddedMidway(
+      content = { ShownComponent() },
+      change = { visibility = RcAndroidxVisibility.VISIBLE },
+      progress = { center().alpha },
+    )
+  }
+
+  @Test
+  fun aFrozenHostClockAddedMidExitHoldsItWhereFramesHadIt() =
+    frozenHostClockAddedMidway(
+      content = { ShownComponent() },
+      change = { visibility = RcAndroidxVisibility.GONE },
+      progress = { 1 - center().alpha },
+    )
+
+  @Test
+  fun aHostClockRemovedMidSwitchCarriesItOnFromWhereTheClockHadIt() =
+    hostClockRemovedMidway(
+      content = { Alternatives(sharesElements = false) },
+      change = { target = SECOND_ALTERNATIVE },
+      progress = { crossFadeProgress() },
+    )
+
+  @Test
+  fun aHostClockRemovedMidExitCarriesItOnFromWhereTheClockHadIt() =
+    hostClockRemovedMidway(
+      content = { ShownComponent() },
+      change = { visibility = RcAndroidxVisibility.GONE },
+      progress = { 1 - center().alpha },
+    )
+
+  /**
+   * Frames play [change] half way, then a still host clock arrives: no display frame after it shows
+   * the transition anywhere but where frames had it, as a clock swap carries the time.
+   */
+  private fun frozenHostClockAddedMidway(
+    content: @Composable () -> Unit,
+    change: () -> Unit,
+    progress: Image.() -> Float,
+  ) =
+    RcLayoutAnimationScene(
+        sizePx = SCENE_SIZE_PX,
+        hostClock = null,
+        frameStepMillis = RC_DISPLAY_FRAME_MILLIS,
+        content = content,
+      )
+      .use { scene ->
+        scene.renderFrame()
+        change()
+        scene.renderFrame() // composes the change
+        scene.renderFrame() // the transition's first frame, at its start
+        val onFrames = scene.renderFramesFor(HALF_A_SPEC_MILLIS)
+
+        scene.hostClock = RcAnimationClock { RC_FROZEN_HOST_CLOCK_SECONDS }
+        val onTheClock =
+          List(FRAMES_A_CLOCK_SWAP_SETTLES_IN) { scene.renderFrame() } +
+            scene.renderFramesFor(RC_HELD_FOR_MILLIS)
+
+        assertEquals(
+          expected = HALF_WAY,
+          actual = onFrames.progress(),
+          absoluteTolerance = ONE_DISPLAY_FRAME_TOLERANCE,
+          message = "frames played it half way",
+        )
+        onTheClock.forEachIndexed { frameOnTheClock, frame ->
+          assertEquals(
+            expected = onFrames.progress(),
+            actual = frame.progress(),
+            absoluteTolerance = ONE_DISPLAY_FRAME_TOLERANCE,
+            message = "frame $frameOnTheClock on the clock",
+          )
+        }
+      }
+
+  /**
+   * A still host clock moved half way through [change] is removed: each display frame after it
+   * plays on from half way, one frame's share further each.
+   */
+  private fun hostClockRemovedMidway(
+    content: @Composable () -> Unit,
+    change: () -> Unit,
+    progress: Image.() -> Float,
+  ) {
+    var clockSeconds by mutableFloatStateOf(RC_FROZEN_HOST_CLOCK_SECONDS)
+    RcLayoutAnimationScene(
+        sizePx = SCENE_SIZE_PX,
+        hostClock = RcAnimationClock { clockSeconds },
+        frameStepMillis = RC_DISPLAY_FRAME_MILLIS,
+        content = content,
+      )
+      .use { scene ->
+        scene.renderFrame()
+        change()
+        scene.renderFramesFor(RC_SCENE_FRAME_MILLIS)
+        clockSeconds += HALF_A_SPEC_SECONDS
+        val halfway = scene.renderFramesFor(RC_DISPLAY_FRAME_MILLIS * 2)
+
+        scene.hostClock = null
+        val onFrames = List(FRAMES_A_CLOCK_SWAP_SETTLES_IN) { scene.renderFrame() }
+
+        assertEquals(
+          expected = HALF_WAY,
+          actual = halfway.progress(),
+          absoluteTolerance = RC_PIXEL_CHANNEL_STEP,
+          message = "the clock moved it half way",
+        )
+        onFrames.forEachIndexed { frameOnFrames, frame ->
+          assertEquals(
+            expected = HALF_WAY + (frameOnFrames + 1) * ONE_DISPLAY_FRAME_PROGRESS,
+            actual = frame.progress(),
+            absoluteTolerance = ONE_DISPLAY_FRAME_TOLERANCE,
+            message = "frame $frameOnFrames on frames",
+          )
+        }
+      }
+  }
+
   /** A host clock added as an enter ends on frames carries it past its end: it lands shown. */
   @Test
   fun aHostClockAddedAtTheEndOfAnEnterLandsItShown() =
@@ -340,6 +469,13 @@ class RcLayoutTransitionClockTest {
     val SECOND_COLOR = Color.Blue
     /** A linear fade's progress when the host clock has moved half its spec on. */
     const val HALF_WAY = HALF_A_SPEC_SECONDS / RC_LINEAR_SPEC_SECONDS
+    const val HALF_A_SPEC_MILLIS = RC_LINEAR_SPEC_MILLIS / 2
+    /** A linear fade's progress over one display frame. */
+    const val ONE_DISPLAY_FRAME_PROGRESS = RC_DISPLAY_FRAME_MILLIS.toFloat() / RC_LINEAR_SPEC_MILLIS
+    /** One display frame's progress, plus a pixel step: a swap lands on a frame, read in 8 bits. */
+    const val ONE_DISPLAY_FRAME_TOLERANCE = ONE_DISPLAY_FRAME_PROGRESS + RC_PIXEL_CHANNEL_STEP
+    /** The frames after a clock swap that could still show the transition elsewhere. */
+    const val FRAMES_A_CLOCK_SWAP_SETTLES_IN = 3
 
     /**
      * [bottom] faded out and [top] faded in by [progress], drawn source-over on a clear scene;
@@ -379,6 +515,12 @@ class RcLayoutTransitionClockTest {
     /** Red, green and blue multiplied by alpha, then alpha: what an 8-bit pixel stores. */
     fun Color.premultipliedChannels(): List<Float> =
       listOf(red * alpha, green * alpha, blue * alpha, alpha)
+
+    /**
+     * How far a cross-fade to [SECOND_COLOR] has gone: its alpha, which is its premultiplied blue,
+     * as [FIRST_COLOR] has no blue.
+     */
+    fun Image.crossFadeProgress(): Float = center().let { it.blue * it.alpha }
 
     /** The colour at the middle of a rendered frame. */
     fun Image.center(): Color =

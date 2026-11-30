@@ -21,7 +21,7 @@ import org.jetbrains.skia.Image
 
 /**
  * A square [ImageComposeScene] of [sizePx] that plays [content] under [hostClock], rendered by hand
- * on frames [RC_SCENE_FRAME_MILLIS] apart from 0, and counting its layout animations in [activity].
+ * on frames [frameStepMillis] apart from 0, and counting its layout animations in [activity].
  *
  * @param coroutineContext added to the scene's, e.g. a [MotionDurationScale].
  */
@@ -29,6 +29,7 @@ internal class RcLayoutAnimationScene(
   sizePx: Int,
   hostClock: RcAnimationClock? = null,
   coroutineContext: CoroutineContext = EmptyCoroutineContext,
+  private val frameStepMillis: Long = RC_SCENE_FRAME_MILLIS,
   content: @Composable () -> Unit,
 ) : AutoCloseable {
   /** The clock the host provides; null leaves the player on frames. */
@@ -56,13 +57,13 @@ internal class RcLayoutAnimationScene(
     // Written outside composition: deliver it now, or the frame may not see it.
     Snapshot.sendApplyNotifications()
     val image = scene.render(frameMillis.milliseconds.inWholeNanoseconds)
-    frameMillis += RC_SCENE_FRAME_MILLIS
+    frameMillis += frameStepMillis
     return image
   }
 
   /** Renders [millis] of frames, at least one; returns the last. */
   fun renderFramesFor(millis: Long): Image {
-    val frames = (millis / RC_SCENE_FRAME_MILLIS).toInt()
+    val frames = (millis / frameStepMillis).toInt()
     require(frames > 0) { "$millis ms is shorter than a frame" }
 
     return List(frames) { renderFrame() }.last()
@@ -79,6 +80,9 @@ internal class RcLayoutAnimationScene(
  * The frame step of an [RcLayoutAnimationScene]: three frames to a [RC_LINEAR_SPEC_MILLIS] move.
  */
 internal const val RC_SCENE_FRAME_MILLIS = 100L
+
+/** A 60 Hz display's frame, rounded as Compose's test clock rounds it. */
+internal const val RC_DISPLAY_FRAME_MILLIS = 16L
 
 /** AndroidX's default motion and visibility duration (`DefaultRcAnimationSpec`'s 300 ms). */
 internal const val RC_LINEAR_SPEC_MILLIS = 300L

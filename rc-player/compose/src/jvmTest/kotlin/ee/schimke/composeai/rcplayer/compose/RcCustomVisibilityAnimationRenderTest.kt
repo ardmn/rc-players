@@ -391,12 +391,20 @@ class RcCustomVisibilityAnimationRenderTest {
 
       sample(HALF_A_SPEC_MILLIS)
       hostClock = RcAnimationClock { RC_FROZEN_HOST_CLOCK_SECONDS }
+      val firstFramesOnTheHostClock =
+        List(FRAMES_A_CLOCK_SWAP_SETTLES_IN) {
+          sample(COMPOSE_TEST_FRAME_MILLIS)
+        }
       val held = sample(RC_HELD_FOR_MILLIS)
 
-      assertTrue(
-        actual = held.componentAlpha() in HALF_FADED,
-        message = "held half faded: ${held.row()}",
-      )
+      for (frame in firstFramesOnTheHostClock + held) {
+        assertEquals(
+          expected = HALF_FADED_ALPHA,
+          actual = frame.componentAlpha(),
+          absoluteTolerance = ONE_FRAME_TOLERANCE,
+          message = "held half faded: ${frame.row()}",
+        )
+      }
       assertTrue(actual = held.siblingIsHalfWay(), message = "held half way: ${held.row()}")
     }
 
@@ -844,7 +852,7 @@ class RcCustomVisibilityAnimationRenderTest {
      */
     const val ONE_FRAME_TOLERANCE =
       COMPOSE_TEST_FRAME_MILLIS.toFloat() / SPEC_MILLIS + RC_PIXEL_CHANNEL_STEP
-    /** Alpha half way through a linear fade, give or take the frame it starts on. */
-    val HALF_FADED = .3f..0.7f
+    /** The frames after a clock swap that could still show the transition elsewhere. */
+    const val FRAMES_A_CLOCK_SWAP_SETTLES_IN = 3
   }
 }
