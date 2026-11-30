@@ -444,6 +444,26 @@ class RcAnimateBoundsTest {
     assertFalse(actual = activity.isHeld, message = "a running animation is counted as held")
   }
 
+  /** A move a clock that is not a number never starts tells a watcher of isHeld nothing new. */
+  @Test
+  fun aMoveHeldByAClockThatIsNotANumberDoesNotWakeAWatcherOnEachFrame() =
+    AnimatedBox(hostClock = { Float.NaN }).use { box ->
+      box.renderFrame()
+      box.startMove(toWidth = MOVED_WIDTH)
+      val statesRead = mutableSetOf<Any>()
+      val heldBefore = Snapshot.observe(readObserver = { statesRead += it }) { box.activity.isHeld }
+      var framesThatWokeTheWatcher = 0
+      val applyObserver = Snapshot.registerApplyObserver { changed, _ ->
+        if (changed.any { it in statesRead }) framesThatWokeTheWatcher += 1
+      }
+
+      box.renderFramesFor(RC_SCENE_FRAME_MILLIS * 3)
+      applyObserver.dispose()
+
+      assertTrue(actual = heldBefore, message = "the move is not held")
+      assertEquals(expected = 0, actual = framesThatWokeTheWatcher)
+    }
+
   /** A box whose bounds animate in a lookahead scope, on an [RcLayoutAnimationScene]. */
   private class AnimatedBox(
     spec: RcAnimationSpec = linearRcAnimationSpec(),

@@ -309,7 +309,7 @@ private class RcAnimateBoundsNode(
   /** Moves the move on to the frame at [frameNanos]; holds it on a host clock that stood still. */
   private fun advanceMove(frameNanos: Long, durationScale: Float) {
     val move = move ?: return
-    val starts = !move.transitionTime.hasStarted
+    val hadStarted = move.transitionTime.hasStarted
     val movedOn = move.advance {
       advanceToFrame(
         frameNanos = frameNanos,
@@ -319,7 +319,7 @@ private class RcAnimateBoundsNode(
     }
     // A frame ends the layout pass that changed the target, whether or not it placed the component.
     targetChangedThisPass = false
-    if (starts) activity?.onAnimationStarted()
+    if (!hadStarted && move.transitionTime.hasStarted) activity?.onAnimationStarted()
     if (move.hasEnded) land() else hold.set(held = move.transitionTime.isHeld)
     if (movedOn) moveFrames.intValue += 1
   }
