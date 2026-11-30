@@ -130,6 +130,21 @@ class RcSizeAnimationParityTest {
   }
 
   @Test
+  fun theLargestHostClockMidAnimationLandsInOneFrame() {
+    val oracle = RcSizeAnimationOracle.load("clock-jump-mid-clock")
+
+    val laidOut =
+      playSizeAnimationOracle(
+        oracle,
+        hostClock = { frame, clockMillis ->
+          if (frame < CLOCK_JUMP_FRAME) clockMillis.toDouble() else LARGEST_HOST_CLOCK_MILLIS
+        },
+      )
+
+    assertEquals(emptyList(), sizeAnimationMismatches(oracle.expectedBounds, laidOut))
+  }
+
+  @Test
   fun aHostClockRemovedMidAnimationLandsTheMove() {
     val oracle = RcSizeAnimationOracle.load("row-shift-step100")
 
@@ -250,6 +265,9 @@ class RcSizeAnimationParityTest {
 
     /** Android's "animator duration scale" 2x. */
     const val SLOWED_DURATION_SCALE = 2f
+
+    /** In `clock-jump-mid-clock` the clock jumps past the move's end on frame 5. */
+    const val CLOCK_JUMP_FRAME = 5
 
     /** The largest time a host clock can read: `Float.MAX_VALUE` seconds. */
     const val LARGEST_HOST_CLOCK_MILLIS = Float.MAX_VALUE.toDouble() * MILLIS_PER_SECOND
