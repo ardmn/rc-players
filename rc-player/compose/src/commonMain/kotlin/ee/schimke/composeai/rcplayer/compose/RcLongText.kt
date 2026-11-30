@@ -422,7 +422,15 @@ private fun rcTextChunks(
     val shownStart = lineStarts.last()
     val end = surrogateSafeEnd(text = text, end = minOf(text.length, shownStart + length))
     val isLast = end == text.length
-    val laidOut = rcLaidOutAfterContext(text, lineStarts, end, style, width, textMeasurer)
+    val laidOut =
+      rcLaidOutAfterContext(
+        text = text,
+        lineStarts = lineStarts,
+        end = end,
+        style = style,
+        width = width,
+        textMeasurer = textMeasurer,
+      )
     val layout = laidOut.layout
     val firstShown = laidOut.firstShownLine
     val endShown = if (isLast) layout.lineCount else layout.lineCount - RC_UNSETTLED_PREFIX_LINES
@@ -430,7 +438,9 @@ private fun rcTextChunks(
       length *= RC_TEXT_PREFIX_GROWTH
       continue
     }
-    wraps = wraps || (firstShown until endShown).any { line -> !endsAtLineBreak(layout, line) }
+    wraps =
+      wraps ||
+        (firstShown until endShown).any { line -> !endsAtLineBreak(layout = layout, line = line) }
     val chunk =
       RcTextChunk(
         shown = RcShownTextLayout(layout = layout, shownLines = firstShown until endShown),
