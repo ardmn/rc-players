@@ -28,8 +28,8 @@ enum ScrollMetricsDocument: String, CaseIterable {
 
   /// The fixtures are written at `displayScale: 2`, so a variable holds two pixels per point.
   static let pixelsPerPoint: Float = 2
-  /// A size limit far above every fixture's, for opening one directly in an engine.
-  static let maximumDocumentBytes = 1 << 20
+  /// One MiB: a size limit far above every fixture's, for opening one directly in an engine.
+  static let maximumDocumentBytes = 1_048_576
 
   /// The size the document declares, in points.
   var size: CGSize {
