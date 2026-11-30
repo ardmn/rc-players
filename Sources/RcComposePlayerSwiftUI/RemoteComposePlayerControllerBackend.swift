@@ -46,8 +46,8 @@ enum ControllerNamedValue: Equatable {
   /// A float array, which replaces the list the document keeps at that name.
   case floatArray([Float])
 
-  /// Equal as Kotlin's `RcNamedValue` data classes are, so the equal-write skip matches Kotlin's: a
-  /// float by `Float.equals` (-0.0 differs from 0.0, NaN equals NaN), a string by its code units.
+  /// Equal as Kotlin's `RcNamedValue` data classes are: a float by `Float.equals` (-0.0 differs from
+  /// 0.0, every NaN equals every NaN), a string by its code units.
   static func == (lhs: Self, rhs: Self) -> Bool {
     switch (lhs, rhs) {
     case (.float(let lhs), .float(let rhs)): sameKotlinFloat(lhs, rhs)

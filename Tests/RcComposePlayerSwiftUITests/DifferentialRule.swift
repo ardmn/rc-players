@@ -7,8 +7,7 @@ struct DifferentialStepContext {
   let swiftAccepted: Bool?
   /// The index of the variable the step writes; nil when it writes none.
   let targetVariableIndex: Int?
-  /// The variables that differ after the step and did not before it, and the step's target when
-  /// the step set it outright and the players still differ on it.
+  /// The variables the step made or left different (`DifferentialReplay.variablesDiffering`).
   let differingByThisStep: [Int]
   /// Both players' values before and after the step.
   let before: DifferentialValues

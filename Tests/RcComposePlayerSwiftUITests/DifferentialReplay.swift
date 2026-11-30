@@ -24,8 +24,8 @@ enum DifferentialReplay {
     return try fixture.sequences.flatMap { try replay($0, fixture: fixture) }
   }
 
-  /// One divergence per step where the native fallback answers differently, a variable newly
-  /// differs, or the step sets its target outright and the players still differ on it.
+  /// One divergence per step where the native fallback answers differently or `variablesDiffering`
+  /// finds a variable the step made or left different.
   private static func replay(_ sequence: DifferentialSequence, fixture: DifferentialFixture)
     throws -> [Divergence]
   {
@@ -42,10 +42,9 @@ enum DifferentialReplay {
       let before = current
       let target = player.targetVariableIndex(of: step.op)
       let targetWrites = writes.history(of: target)
-      let swiftAccepted = try apply(step, at: index, of: sequence, to: player)
+      let (swiftAccepted, swiftValues) = try apply(step, at: index, of: sequence, to: player)
       current = DifferentialValues(
-        kotlinValues: before.kotlinValues(after: step.changes),
-        swiftValues: try player.observedValues())
+        kotlinValues: before.kotlinValues(after: step.changes), swiftValues: swiftValues)
 
       let setsTargetOutright = step.setsTargetOutright(
         clicks: fixture.clicks, kotlinLastStoredWrite: targetWrites.kotlinLastStoredWrite)
@@ -69,32 +68,34 @@ enum DifferentialReplay {
     return divergences
   }
 
-  /// The native controller's answer to the step, with the sequence number and step on a replay failure.
+  /// The native controller's answer to the step and the values it then shows; any failure names
+  /// the sequence and step.
   private static func apply(
     _ step: DifferentialStep, at index: Int, of sequence: DifferentialSequence,
     to player: NativeDifferentialPlayer
-  ) throws -> Bool? {
+  ) throws -> (answer: Bool?, values: [String]) {
     do {
-      return try player.apply(step.op)
-    } catch let failure as NativeDifferentialPlayer.ReplayFailure {
+      return (try player.apply(step.op), try player.observedValues())
+    } catch {
+      let reason = (error as? NativeDifferentialPlayer.ReplayFailure)?.reason ?? "\(error)"
       throw NativeDifferentialPlayer.ReplayFailure(
-        reason: "sequence \(sequence.sequenceNumber), step \(index): \(failure.reason)")
+        reason: "sequence \(sequence.sequenceNumber), step \(index): \(reason)")
     }
   }
 
-  /// The variables that differ after the step and did not before, plus the step's target when the
-  /// step set it outright and the players still differ on it.
+  /// The variables that differ after the step and did not before; the step's target when the step
+  /// set it outright and the players still differ on it; and any other variable that still differs
+  /// and that the step moved on either player, since a step changes only its own target.
   private static func variablesDiffering(
     target: Int?, setOutright: Bool, before: DifferentialValues, after: DifferentialValues
   ) -> [Int] {
     let previouslyDiffering = Set(before.differing)
-    var differing = after.differing.filter { !previouslyDiffering.contains($0) }
-    if let target, setOutright, previouslyDiffering.contains(target),
-      after.differing.contains(target)
-    {
-      differing.append(target)
+    let newlyDiffering = after.differing.filter { !previouslyDiffering.contains($0) }
+    let stillDiffering = after.differing.filter { previouslyDiffering.contains($0) }
+    let reportedAgain = stillDiffering.filter { variable in
+      variable == target ? setOutright : before.moved(variable, to: after)
     }
-    return differing
+    return newlyDiffering + reportedAgain
   }
 }
 
@@ -110,6 +111,12 @@ struct DifferentialValues {
     self.kotlinValues = kotlinValues
     self.swiftValues = swiftValues
     differing = kotlinValues.indices.filter { kotlinValues[$0] != swiftValues[$0] }
+  }
+
+  /// Whether either player shows `variable` differently in `later`.
+  func moved(_ variable: Int, to later: DifferentialValues) -> Bool {
+    kotlinValues[variable] != later.kotlinValues[variable]
+      || swiftValues[variable] != later.swiftValues[variable]
   }
 
   /// The Kotlin values once each change the Kotlin player recorded for a step is applied.

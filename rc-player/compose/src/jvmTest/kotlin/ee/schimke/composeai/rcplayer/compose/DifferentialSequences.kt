@@ -187,6 +187,8 @@ internal val DIRECTED_SEQUENCES: List<DifferentialOpSequence> =
         SetString(TITLE, READY),
         SetString(TITLE, READY),
       ),
+      // A reopen after the refusal must carry the native value though the players already differ.
+      listOf(SetFloat(LEVEL, LEVEL_BEFORE_REFUSAL), SetFloat(LEVEL, Float.NaN), Reopen),
     )
     .mapIndexed { index, ops -> DifferentialOpSequence(sequenceNumber = -(index + 1L), ops) }
 

@@ -95,6 +95,11 @@
       [["S", "title", 4], true, [[6, "#4"]]],
       [["S", "title", 4], true, []]
     ]},
+    {"sequenceNumber": -17, "steps": [
+      [["F", "level", 1065353216], true, [[4, "3f800000"]]],
+      [["F", "level", 2143289344], true, [[4, "nan"]]],
+      [["R"], null, []]
+    ]},
     {"sequenceNumber": 1, "steps": [
       [["R"], null, []],
       [["C", "USER:missing", 2829813213], false, []],
