@@ -48,6 +48,8 @@ import Testing
   private static let underHalfAMillisecond: Float = 0.4
   /// The oracles print widths to two decimals.
   private static let oracleRounding: Float = 0.005
+  /// A start well after 0, so a clock that goes back to 0 is before it.
+  private static let motionStartSeconds: TimeInterval = 10
 
   /// A change starts its motion on the frame it is laid out, as the Kotlin player's tween does;
   /// AndroidX's frame of lag (`UPDATE_VARIABLES_BEFORE_LAYOUT`, CoreDocument.java:103) is not kept.
@@ -191,14 +193,34 @@ import Testing
   /// time moves on from there.
   @Test func aClockThatIsNotANumberHoldsTheLastTimeUntilAFiniteOneReturns() {
     var host = AnimatingHost()
-    host.startAnimation(from: Self.narrow, to: Self.wide)
+    host.frame(at: Self.motionStartSeconds, Self.narrow)
+    host.frame(at: Self.motionStartSeconds, Self.wide)
+    let shownMidAnimation = host.frame(
+      at: Self.motionStartSeconds + Self.midAnimationSeconds, Self.wide)
 
     let held = host.frame(at: .nan, Self.wide)
-    let landed = host.frame(at: Self.endSeconds, Self.wide)
+    let landed = host.frame(at: Self.motionStartSeconds + Self.endSeconds, Self.wide)
 
-    #expect(held == Self.narrow)
+    #expect(shownMidAnimation != Self.narrow)
+    #expect(held == shownMidAnimation)
     #expect(landed == Self.wide)
     #expect(!host.animator.needsNextFrame)
+  }
+
+  /// A retarget after the clock went back before the motion's start restarts from the bounds the
+  /// last frame showed, so the component does not jump back to the old origin.
+  @Test func aRetargetAfterTheClockWentBackRestartsFromTheShownBounds() {
+    var host = AnimatingHost()
+    host.frame(at: Self.motionStartSeconds, Self.zeroWidth)
+    host.frame(at: Self.motionStartSeconds, Self.oracleMoveTarget)
+    let shownBeforeClockWentBack = host.frame(
+      at: Self.motionStartSeconds + Self.midAnimationSeconds, Self.oracleMoveTarget)
+
+    let retargetFrame = host.frame(at: 0, Self.wider)
+
+    #expect(
+      abs(shownBeforeClockWentBack.width - Self.oracleWidthAfter100Millis) <= Self.oracleRounding)
+    #expect(retargetFrame == shownBeforeClockWentBack)
   }
 
   @Test func boundsThatAreNotFiniteShowAsLaidOutAndAskForNoFrame() {
@@ -217,11 +239,10 @@ import Testing
   @Test func aZeroDurationSpecLandsWithoutAnimating() {
     var host = AnimatingHost(spec: .motion(durationMillis: 0, visibilityDurationMillis: 0))
     host.frame(at: 0, Self.narrow)
-    host.frame(at: 0, Self.wide)
 
-    let shown = host.frame(at: 0, Self.wide)
+    let changeFrame = host.frame(at: Self.midAnimationSeconds, Self.wide)
 
-    #expect(shown == Self.wide)
+    #expect(changeFrame == Self.wide)
     #expect(!host.animator.needsNextFrame)
   }
 
