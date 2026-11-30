@@ -1,5 +1,5 @@
 // Generates velocity-easing.reference.json: compile with AndroidX's VelocityEasing.java (androidx-main
-// eea249910d72f513977beffbe4b103aa942b20c5, annotations stripped) and run `java Main`.
+// 66ea9cc404a424fed77dbc050d7e6d3143ec8a6f, annotations stripped) and run `java Main`.
 import java.util.Locale;
 public class Main {
   // Mirrors TouchExpression.touchUp: time = min(2, maxTime*|dest-value|/(2*maxVelocity)), defaults 1, 5, 7.
@@ -27,7 +27,7 @@ public class Main {
     sb.append("]}");
   }
   public static void main(String[] a) {
-    StringBuilder sb = new StringBuilder("{\"_source\":\"AndroidX VelocityEasing.java at androidx-main eea249910d72f513977beffbe4b103aa942b20c5, configured as TouchExpression.touchUp configures it\",\"cases\":[");
+    StringBuilder sb = new StringBuilder("{\"_source\":\"AndroidX VelocityEasing.java at androidx-main 66ea9cc404a424fed77dbc050d7e6d3143ec8a6f, configured as TouchExpression.touchUp configures it\",\"cases\":[");
     run(sb, "releaseAtRestForward", 288f, 480f, 0f); sb.append(",");
     run(sb, "releaseAtRestBack", 192f, 0f, 0f); sb.append(",");
     run(sb, "flingForward", 48f, 480f, 1000f); sb.append(",");
@@ -37,7 +37,9 @@ public class Main {
     run(sb, "alreadyThere", 480f, 480f, 0f); sb.append(",");
     run(sb, "overshootPastTheMaximum", 1095f, 960f, 100f); sb.append(",");
     config(sb, "cruiseThenRampDown", 0f, 100f, 50f, 3f, 100f, 200f); sb.append(",");
-    config(sb, "rampUpRampDown", 0f, 100f, 1f, 10f, 100f, 1000f);
+    config(sb, "rampUpRampDown", 0f, 100f, 1f, 10f, 100f, 1000f); sb.append(",");
+    // A start already at the destination, with time to move: config nudges it one unit away first.
+    config(sb, "alreadyThereWithTime", 100f, 100f, 0f, 1f, 5f, 7f);
     sb.append("]}");
     System.out.println(sb);
   }
