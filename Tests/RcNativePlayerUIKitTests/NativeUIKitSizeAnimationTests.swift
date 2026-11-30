@@ -64,9 +64,6 @@
       let resized = CGSize(width: 200, height: 150)
       let player = try await openedPlayer(NativeTestDocuments.fillingBox())
       player.contentSizing = .wrapContent
-      // Laid out on a frame before the resize's: a first layout shows at once anyway.
-      player.renderFrame(at: 0)
-      try await waitUntil("the second frame is installed") { !player.isBusy }
       player.layoutIfNeeded()
 
       player.frame = CGRect(origin: .zero, size: resized)
@@ -76,6 +73,47 @@
       #expect(!player.frameSchedule.requestsNextFrame)
     }
 
+    /// A wrapping player's height follows its document, so a host that resizes it to a new content
+    /// height mid-animation has not changed the layout itself: the animation goes on.
+    @Test func aWrappingPlayerResizedToItsNewHeightKeepsAnimating() async throws {
+      let oracle = try NativeSizeAnimationOracle.load(Self.oracleName)
+      let player = try await openedPlayer(oracle.documentData())
+      player.contentSizing = .wrapContent
+      player.layoutIfNeeded()
+      try await write(Self.firstWrittenWidth(oracle), to: player)
+      _ = try await frameWidths(player, count: 1)
+
+      player.frame.size.height += Self.contentHeightChange
+      player.layoutIfNeeded()
+
+      #expect(player.frameSchedule.requestsNextFrame, "the animation is still running")
+    }
+
+    /// Off screen nothing drives frames, so unless the host renders them a write shows at once, as
+    /// it did before size animations.
+    @Test func aWriteToAPlayerWithoutAWindowOrRenderedFramesShowsAtOnce() async throws {
+      let oracle = try NativeSizeAnimationOracle.load(Self.oracleName)
+      let player = try await openedPlayer(oracle.documentData(), rendersFrames: false)
+      let written = try Self.firstWrittenWidth(oracle)
+
+      try await write(written, to: player)
+
+      #expect(abs((shownWidth(in: player) ?? 0) - CGFloat(written)) <= sizeAnimationBoundsTolerance)
+      #expect(!player.frameSchedule.requestsNextFrame)
+    }
+
+    /// Dark Mode only repaints; a text size change moves the layout and lands it at once.
+    @Test func onlyATraitThatMovesTheLayoutLandsItAtOnce() {
+      let light = UITraitCollection(userInterfaceStyle: .light)
+      let dark = UITraitCollection(userInterfaceStyle: .dark)
+      let largerText = UITraitCollection(preferredContentSizeCategory: .extraExtraLarge)
+
+      #expect(!NativeDocumentView.changesLayout(from: light, to: dark))
+      #expect(NativeDocumentView.changesLayout(from: light, to: largerText))
+    }
+
+    /// Any change of the wrapping player's height: the content's own, not the host's.
+    private static let contentHeightChange: CGFloat = 20
     private static let oracleName = sizeAnimationWidthOracle
     /// `new-doc-mid-step100` shows `new-doc-mid-next`'s own width from the frame it opens on.
     private static let newDocumentOracleName = "new-doc-mid-step100"
@@ -94,13 +132,22 @@
       return try #require(oracle.hostValueWrites[frame])
     }
 
-    private func openedPlayer(_ documentBytes: Data) async throws -> RemoteComposeNativePlayerView {
+    /// A window-less player showing `documentBytes`; when `rendersFrames`, its host drives frames
+    /// with `renderFrame(at:)`, starting with one at time 0, so its size animations play.
+    private func openedPlayer(_ documentBytes: Data, rendersFrames: Bool = true) async throws
+      -> RemoteComposeNativePlayerView
+    {
       var errors: [RemoteComposeNativePlayerError] = []
       let player = RemoteComposeNativePlayerView(
         data: documentBytes, resourceResolver: nil, onError: { errors.append($0) })
       player.frame = CGRect(origin: .zero, size: sizeAnimationDocumentSize)
       try await waitUntil("the document opens") { !player.isOpeningDocument && !player.isBusy }
       player.layoutIfNeeded()
+      if rendersFrames {
+        player.renderFrame(at: 0)
+        try await waitUntil("the first rendered frame is installed") { !player.isBusy }
+        player.layoutIfNeeded()
+      }
       try #require(errors.isEmpty, "\(errors)")
       return player
     }
@@ -112,7 +159,7 @@
       player.layoutIfNeeded()
     }
 
-    /// Renders `count` frames at the oracle's clock, the first at oracle frame `firstStep + 2`
+    /// Renders `count` frames at the oracle's clock, the first at oracle frame `firstStep + 3`
     /// (the write's own frame is oracle frame 2), and returns the box's width on each.
     private func frameWidths(
       _ player: RemoteComposeNativePlayerView, count: Int, from firstStep: Int = 0

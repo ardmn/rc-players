@@ -510,6 +510,9 @@
     /// Whether the window scene showing this view is in the foreground. A view that has not yet
     /// been in a scene counts as active, so it loads eagerly as it always has.
     private var isSceneActive = true
+    /// Whether the host drives frames with `renderFrame(at:)`, so size animations play without a
+    /// window's display link.
+    private var hostRendersFrames = false
     /// The window scene whose lifecycle notifications drive `isSceneActive`. Weak: a scene outlives
     /// its windows, not the other way round, and a view keeps following its last scene while it is
     /// out of any window.
@@ -1267,6 +1270,7 @@
     ///
     /// Ignored while a frame is already on its way; deferred until queued input has been applied.
     public func renderFrame(at timeSeconds: TimeInterval) {
+      hostRendersFrames = true
       guard isSceneActive, case .presenting(let presentation) = state else { return }
       guard presentation.activity != .frame, presentation.pendingFrame == nil else { return }
       guard !presentation.hasOutstandingInput else {
@@ -1712,6 +1716,8 @@
       layoutAnimations.start(at: model.timeSeconds) { [weak self] needsNextFrame in
         self?.layoutAnimationDemandChanged(needsNextFrame: needsNextFrame)
       }
+      // Off screen nothing drives the next frames, unless the host renders them itself.
+      if window == nil, !hostRendersFrames { layoutAnimations.hostChangedLayout() }
       let sessionChanged = openPresentation !== presentation
       // Before the view update, so a callback it raises already finds this session.
       state = .presenting(presentation)
