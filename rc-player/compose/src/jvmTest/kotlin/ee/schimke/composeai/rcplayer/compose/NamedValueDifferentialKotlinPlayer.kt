@@ -16,8 +16,8 @@ import java.time.ZoneOffset
 
 /**
  * The Kotlin player as the host drives it: `RcComposePlayerController.set`'s rule (iosMain, so
- * restated in [set]), then the player's own [applyHostValueChanges]. A reopen is a no-op, because
- * the Kotlin player keeps one state per document.
+ * restated in [set]), then the player's own [applyHostValueChanges]. A reopen (the native scene
+ * coming back) is a no-op: the Kotlin player keeps its state then.
  */
 internal class DifferentialKotlinPlayer(documentBytes: ByteArray) {
   private val document = RcDocumentCodec.decode(documentBytes)

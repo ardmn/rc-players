@@ -178,7 +178,9 @@ internal val DIRECTED_SEQUENCES: List<DifferentialOpSequence> =
     )
     .mapIndexed { index, ops -> DifferentialOpSequence(seed = -(index + 1L), ops) }
 
-/** The names a host writes: declared ones in both spellings, and names no variable answers to. */
+/**
+ * The names a host writes: declared ones (some also under `USER:`) and ones no variable answers to.
+ */
 internal object DifferentialHostNames {
   private val INTEGER_WRITES =
     listOf(DifferentialStepKind.SET_INTEGER, DifferentialStepKind.SET_BOOLEAN)

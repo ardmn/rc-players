@@ -16,7 +16,10 @@ enum DifferentialReplay {
     let rule: DifferentialRule?
   }
 
-  static func divergencesInFixture() throws -> [Divergence] {
+  /// The fixture's divergences, replayed once for both tests.
+  static func divergencesInFixture() throws -> [Divergence] { try replayedFixture.get() }
+
+  private static let replayedFixture = Result {
     let fixture = try DifferentialFixture.load()
     return try fixture.sequences.flatMap { try replay($0, fixture: fixture) }
   }

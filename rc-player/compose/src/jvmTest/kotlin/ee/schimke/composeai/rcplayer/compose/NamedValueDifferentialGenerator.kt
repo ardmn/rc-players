@@ -97,7 +97,8 @@ internal object DifferentialGenerator {
     )
 
   /** Entered once against many finite ones, because the native player refuses them. */
-  private val NON_FINITE_FLOATS = listOf(Float.NaN, Float.POSITIVE_INFINITY)
+  private val NON_FINITE_FLOATS =
+    listOf(Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY)
 
   private val EDGE_FLOATS = FINITE_EDGE_FLOATS + CLICK_FLOATS + NON_FINITE_FLOATS
 

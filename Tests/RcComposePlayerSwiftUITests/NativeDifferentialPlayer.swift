@@ -53,7 +53,7 @@ final class NativeDifferentialPlayer {
       try click(component)
       return nil
     case .reopen:
-      reopen()
+      try reopen()
       return nil
     case .frame:
       _ = try session.snapshot(timeSeconds: Self.fixedTimeSeconds)
@@ -120,11 +120,15 @@ final class NativeDifferentialPlayer {
     else { throw DifferentialFixture.Malformed(reason: "click(\(component)) was not dispatched") }
   }
 
-  /// A new session over the same document, carrying the written values, as the native player does.
-  private func reopen() {
+  /// A new session over the same document, carrying the written values, as the native player does
+  /// when its scene comes back. A value the new session does not restore fails the replay.
+  private func reopen() throws {
     let carriedValues = session.writtenNamedValues()
     session = NativeSwiftDocumentSession.open(prepared: preparedDocument)
-    for (name, value) in carriedValues { session.restoreNamedValue(value, forDeclaredName: name) }
+    for (name, value) in carriedValues
+    where !session.restoreNamedValue(value, forDeclaredName: name) {
+      throw DifferentialFixture.Malformed(reason: "reopen did not restore \(name)")
+    }
   }
 }
 

@@ -15,7 +15,7 @@ enum DifferentialStepKind: String, CaseIterable, Decodable {
   case frame = "P"
 }
 
-/// What a click action writes, as the fixture spells it (the Kotlin side's `DifferentialClickKind`).
+/// What a click action writes, as the fixture spells it (Kotlin's `DifferentialClickKind`).
 enum DifferentialClickKind: String, CaseIterable, Decodable {
   case integer = "int"
   case integerExpression = "intExpression"

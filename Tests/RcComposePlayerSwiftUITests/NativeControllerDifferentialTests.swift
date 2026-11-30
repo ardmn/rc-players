@@ -2,7 +2,7 @@ import Foundation
 import Testing
 
 /// The native fallback replays the Kotlin player's named-value sequences (written by
-/// `RcNamedValueDifferentialTest`) and must match every step, unless a `DifferentialRule` explains it.
+/// `RcNamedValueDifferentialTest`) and must match every step a `DifferentialRule` does not explain.
 @MainActor
 @Suite struct NativeControllerDifferentialTests {
   @Test func everyDivergenceFromTheKotlinPlayerIsExplainedByARule() throws {
