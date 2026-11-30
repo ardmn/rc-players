@@ -26,10 +26,9 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.isSpecified
 import kotlin.math.ceil
 
-// AndroidX counterpart: none. AndroidX lays the whole text out, `CoreText` through Android's
-// `StaticLayout` (remote-core
-// androidx/compose/remote/core/operations/layout/managers/CoreText.java) and the Compose player
-// through `BasicText` (remote-player-compose embedded/components/RcPlayerTextLayout.kt).
+// AndroidX counterpart: none. AndroidX lays the whole text out: the View player in a
+// `StaticLayout` (remote-player-core AndroidPaintContext.java:701, `layoutComplexText`), the
+// Compose player in `BasicText` (remote-player-compose embedded/components/RcPlayerTextLayout.kt).
 
 /**
  * [BasicText] that lays out only the visible prefix of a text longer than [longTextLength], since
