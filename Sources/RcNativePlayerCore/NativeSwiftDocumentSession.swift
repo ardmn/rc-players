@@ -19,6 +19,9 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   /// Every float as the last resolution left it, expressions' outputs included: AndroidX's
   /// `mFloatMap` after a paint, which `overrideFloat` compares a host's value against.
   private var heldFloats: [Int: Float] = [:]
+  /// What each float `DataMapLookup` last loaded, kept across resolutions as AndroidX's
+  /// `mFloatMap` keeps it, for `overrideFloat` to compare with.
+  private var dataMapLookupFloats: [Int: Float] = [:]
   /// The longs a host has set by name, over the document's `LongConstant`s.
   private var longOverrides: [Int: Int64] = [:]
   /// The float arrays a host has set by name, over the lists the document keeps at those ids.
@@ -241,6 +244,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     floats = other.floats
     floatOverrides = other.floatOverrides
     heldFloats = other.heldFloats
+    dataMapLookupFloats = other.dataMapLookupFloats
     longOverrides = other.longOverrides
     floatArrayOverrides = other.floatArrayOverrides
     colors = other.colors
@@ -1492,7 +1496,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   private func overrideFloat(_ id: Int, _ value: Float) {
     let isComputed =
       floatOverrides[id] == nil && (computedFloatIDs.contains(id) || floats[id] == nil)
-    let leavesComputedValue = isComputed && value == heldFloats[id]
+    let leavesComputedValue = isComputed && value == (dataMapLookupFloats[id] ?? heldFloats[id])
     if !leavesComputedValue { storeFloat(id, value) }
   }
 
@@ -1942,8 +1946,8 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     return result
   }
 
-  /// Floats load into `values`, then `heldFloats`, as AndroidX loads them into the map
-  /// `overrideFloat` compares with (DataMapLookup.java:142); emptied first so `values` is not copied.
+  /// Floats load into `values` and `dataMapLookupFloats` (DataMapLookup.java:142). `heldFloats`
+  /// shares `values`' storage, so it is emptied first and a lookup does not copy every float.
   private func loadDataMapLookups(into values: inout [Int: Float]) throws {
     heldFloats = [:]
     defer { heldFloats = values }
@@ -1956,7 +1960,9 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
       case NativeSwiftDataMapType.int, NativeSwiftDataMapType.long, NativeSwiftDataMapType.boolean:
         storeInteger(lookup.outputID, dataMapInteger(type: entry.type, valueID: entry.valueID))
       case NativeSwiftDataMapType.float:
-        values[lookup.outputID] = values[entry.valueID] ?? floats[entry.valueID] ?? 0
+        let loaded = values[entry.valueID] ?? floats[entry.valueID] ?? 0
+        values[lookup.outputID] = loaded
+        dataMapLookupFloats[lookup.outputID] = loaded
       default:
         throw NativeSwiftCoreError.malformed(
           offset: lookup.offset, reason: "Unknown data-map type")

@@ -19,9 +19,8 @@ import Testing
   static let longest = Limits.longestDocumentTextBytes
   static let placementWork = Limits.hostStringPlacementWork
 
-  /// One frame at 60 Hz, and the most of it the text budget's bookkeeping may take.
-  static let aSixtyHertzFrame = Duration.seconds(1) / 60
-  static let frameShareForTheTextBudget = 4
+  /// A quarter of a 60 Hz frame: the most the text budget's bookkeeping may take of one.
+  static let textBudgetTimePerFrame = Duration.seconds(1) / 60 / 4
 
   /// The places a host string shown by more of them than this exceeds the default frame work.
   static let placesPastTheFrameWork = Limits.default.maximumFrameWork / placementWork + 1
@@ -130,8 +129,8 @@ import Testing
   }
 
   /// Finding a host string at a place reads its storage, not its contents: a frame showing a
-  /// non-ASCII megabyte at every place the work allows stays far under one 60 Hz frame. Hashing it
-  /// at each place took 4.5 to 10 s for the 48 places.
+  /// non-ASCII megabyte at every place the work allows stays far under one 60 Hz frame (hashing it
+  /// at each place, as the budget once did, took 4.5 to 10 s).
   @Test func findingAHostStringAtAPlaceDoesNotReadItsContents() throws {
     let hostString = NativeHostStrings.megabyte(of: "\u{E9}")
     let mostPlaces = Self.placesPastTheFrameWork - 1
@@ -142,11 +141,11 @@ import Testing
     }
 
     #expect(budget.textBytes == Self.longest)
-    #expect(elapsed < Self.aSixtyHertzFrame / Self.frameShareForTheTextBudget, "\(elapsed)")
+    #expect(elapsed < Self.textBudgetTimePerFrame, "\(elapsed)")
   }
 
-  /// A frame lists the host's strings without reading them. Hashing a non-ASCII megabyte into a
-  /// set took about 10 ms a frame.
+  /// A frame lists the host's strings without reading them (hashing a non-ASCII megabyte into a
+  /// set, as the snapshot once did, took about 10 ms a frame).
   @Test func aFrameListsTheHostsStringsWithoutReadingThem() throws {
     let session = try NativeSwiftDocumentSession.open(data: Documents.hostStringTexts(count: 1))
     let hostString = NativeHostStrings.megabyte(of: "\u{E9}")
@@ -162,8 +161,7 @@ import Testing
       }
     }
 
-    #expect(
-      elapsed < Self.aSixtyHertzFrame * frames / Self.frameShareForTheTextBudget, "\(elapsed)")
+    #expect(elapsed < Self.textBudgetTimePerFrame * frames, "\(elapsed)")
   }
 
   #if canImport(AppKit) && !canImport(UIKit)

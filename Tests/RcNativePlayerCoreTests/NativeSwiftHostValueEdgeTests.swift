@@ -126,6 +126,21 @@ import Testing
     #expect(!written.contains(Lookup.outputName), "\(written)")
   }
 
+  /// The same after another call resolves the floats between the frame and the write: AndroidX
+  /// keeps a lookup's value until the next paint loads it again.
+  @Test func aHostWriteEqualToADataMapLookupAfterAProbeIsNotTheHosts() throws {
+    typealias Lookup = Documents.FloatFromDataMap
+    let session = try NativeSwiftDocumentSession.open(data: Lookup.document())
+    let matrixTheDocumentDoesNotHave = 999
+    _ = try session.snapshot(timeSeconds: 0)
+    _ = try session.probeMatrix(id: matrixTheDocumentDoesNotHave, timeSeconds: 0)
+
+    try #require(session.setFloat(Lookup.lookedUpValue, for: Lookup.outputName))
+    let written = session.writtenNamedValues().map(\.name)
+
+    #expect(!written.contains(Lookup.outputName), "\(written)")
+  }
+
   /// The same for an id a `TextLength` computes; a different value is the host's, as AndroidX marks
   /// it overridden.
   @Test func aHostWriteEqualToATextLengthLeavesItDriven() throws {

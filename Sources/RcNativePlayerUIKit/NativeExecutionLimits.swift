@@ -250,15 +250,15 @@ struct NativeFrameBudget: Equatable, Sendable {
     var onceChargedAtThisPlace: Set<NativeOnceChargedStrings.Position> = []
     for string in strings.compactMap({ $0 }) {
       let bytes = string.utf8.count
-      let onceCharged =
+      let onceChargedPosition =
         onceChargedStrings.position(of: string)
         ?? (bytes > longest ? onceChargedStrings.insert(string) : nil)
       // A host's string counts once in the text and bounded work per place.
-      if let onceCharged {
-        if countedOnceChargedStrings.insert(onceCharged).inserted {
+      if let onceChargedPosition {
+        if countedOnceChargedStrings.insert(onceChargedPosition).inserted {
           addedBytes += min(bytes, longest)
         }
-        if onceChargedAtThisPlace.insert(onceCharged).inserted {
+        if onceChargedAtThisPlace.insert(onceChargedPosition).inserted {
           addedWork += min(bytes, RemoteComposeNativeExecutionLimits.hostStringPlacementWork)
         }
       } else {
@@ -324,8 +324,10 @@ struct NativeFrameBudget: Equatable, Sendable {
   }
 }
 
-/// Found by `==`, O(1) for copies of one string (`texts[id]` at every place), and grouped by
-/// UTF-8 length so only equal lengths compare; equal text in separate storage costs a hash's read.
+/// The strings a frame charges once, looked up without hashing them: `==` is O(1) for copies of
+/// one string (`texts[id]` at every place), and only strings of equal UTF-8 length are compared.
+/// Separate copies of equal text compare in full, and a canonically equal string with other bytes
+/// (`é` against `e` + U+0301) is not found, so it is charged as a document's.
 struct NativeOnceChargedStrings: Equatable, Sendable {
   struct Position: Hashable, Sendable {
     let utf8Length: Int
