@@ -122,32 +122,49 @@ private val LARGEST_CONSTRAINT_PIXELS =
 private fun fillPixels(incomingMax: Int, max: Int): Int =
   minOf(incomingMax, max).takeIf { it != Constraints.Infinity } ?: LARGEST_CONSTRAINT_PIXELS
 
-private class RcSizeNode(var element: RcSizeElement) : Modifier.Node(), LayoutModifierNode {
-  private val Density.bounds: RcSizeBounds
-    get() {
-      // `roundToPx` reads -inf as Constraints.Infinity too; a negative size is none.
-      fun Dp.pixels(): Int? =
-        when {
-          !isSpecified -> null
-          value < 0f -> 0
-          else -> roundToPx()
-        }
-      val maxWidth = element.maxWidth.pixels() ?: Constraints.Infinity
-      val maxHeight = element.maxHeight.pixels() ?: Constraints.Infinity
-      // Compose's SizeNode drops an unbounded min; here it fills (RcSizeBounds).
-      val minWidth = element.minWidth.pixels()?.coerceIn(0, maxWidth) ?: 0
-      val minHeight = element.minHeight.pixels()?.coerceIn(0, maxHeight) ?: 0
-      val fillsWidth = minWidth == Constraints.Infinity
-      val fillsHeight = minHeight == Constraints.Infinity
-      return RcSizeBounds(
-        minWidth = if (fillsWidth) 0 else minWidth,
-        maxWidth = maxWidth,
-        minHeight = if (fillsHeight) 0 else minHeight,
-        maxHeight = maxHeight,
-        fillsWidth = fillsWidth,
-        fillsHeight = fillsHeight,
-      )
+private class RcSizeNode(element: RcSizeElement) : Modifier.Node(), LayoutModifierNode {
+  var element: RcSizeElement = element
+    set(value) {
+      field = value
+      cachedBounds = null
     }
+
+  /** [bounds] at [cachedBoundsDensity]: they change only with the element or the density. */
+  private var cachedBounds: RcSizeBounds? = null
+  private var cachedBoundsDensity = 0f
+
+  private val Density.bounds: RcSizeBounds
+    get() =
+      cachedBounds?.takeIf { cachedBoundsDensity == density }
+        ?: boundsInPixels().also {
+          cachedBounds = it
+          cachedBoundsDensity = density
+        }
+
+  private fun Density.boundsInPixels(): RcSizeBounds {
+    // `roundToPx` reads -inf as Constraints.Infinity too; a negative size is none.
+    fun Dp.pixels(): Int? =
+      when {
+        !isSpecified -> null
+        value < 0f -> 0
+        else -> roundToPx()
+      }
+    val maxWidth = element.maxWidth.pixels() ?: Constraints.Infinity
+    val maxHeight = element.maxHeight.pixels() ?: Constraints.Infinity
+    // Compose's SizeNode drops an unbounded min; here it fills (RcSizeBounds).
+    val minWidth = element.minWidth.pixels()?.coerceIn(0, maxWidth) ?: 0
+    val minHeight = element.minHeight.pixels()?.coerceIn(0, maxHeight) ?: 0
+    val fillsWidth = minWidth == Constraints.Infinity
+    val fillsHeight = minHeight == Constraints.Infinity
+    return RcSizeBounds(
+      minWidth = if (fillsWidth) 0 else minWidth,
+      maxWidth = maxWidth,
+      minHeight = if (fillsHeight) 0 else minHeight,
+      maxHeight = maxHeight,
+      fillsWidth = fillsWidth,
+      fillsHeight = fillsHeight,
+    )
+  }
 
   override fun MeasureScope.measure(
     measurable: Measurable,

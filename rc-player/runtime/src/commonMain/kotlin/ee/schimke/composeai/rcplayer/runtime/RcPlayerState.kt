@@ -2098,7 +2098,7 @@ private constructor(
   // AndroidX writes only a value `!=` the one it holds (RemoteComposeState.java:300; unset is 0),
   // so a zero over a zero keeps its sign; NaN is never equal to itself and is always written.
   private fun storeFloat(id: Int, value: Float) {
-    val previous = floats[id] ?: 0f
+    val previous = floats.peek(id) ?: 0f
     floats[id] = if (value == previous) previous else value
     integers[id] = value.toInt()
   }
