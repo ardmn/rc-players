@@ -33,10 +33,13 @@ enum NativeSwiftStateData {
   static let maxStateData = 10_000
 
   /// Whether a host's override of `variable` is kept: a colour or a long at any id, as AndroidX
-  /// stores those unbounded; any other type only at an id in `0..<maxStateData`.
+  /// stores those unbounded, and a float array, whose ids are in `NativeSwiftIDRegion.array` past
+  /// the bound; any other type only at an id in `0..<maxStateData`.
   static func keepsHostOverride(of variable: ParsedNamedVariable) -> Bool {
     switch variable.type {
-    case NativeSwiftNamedVariableType.color, NativeSwiftNamedVariableType.long: true
+    case NativeSwiftNamedVariableType.color, NativeSwiftNamedVariableType.long,
+      NativeSwiftNamedVariableType.floatArray:
+      true
     default: (0..<maxStateData).contains(variable.id)
     }
   }

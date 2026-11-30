@@ -12,12 +12,14 @@ public object RcStateData {
 
   /**
    * Whether a host's override of [variable] is kept: a colour or a long at any id, as AndroidX
-   * stores those unbounded; any other type only at an id in `0 until MAX_STATE_DATA`.
+   * stores those unbounded, and a float array, whose ids are in `NanMap`'s array region past the
+   * bound; any other type only at an id in `0 until MAX_STATE_DATA`.
    */
   public fun keepsHostOverride(variable: RcNamedVariable): Boolean =
     when (variable.type) {
       RcNamedVariable.COLOR_TYPE,
-      RcNamedVariable.LONG_TYPE -> true
+      RcNamedVariable.LONG_TYPE,
+      RcNamedVariable.FLOAT_ARRAY_TYPE -> true
       else -> variable.id in 0 until MAX_STATE_DATA
     }
 }
