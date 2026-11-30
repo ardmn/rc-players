@@ -26,10 +26,8 @@
         discardMeasurements()
       }
     }
-    // Text labels are measured while determining their parent's natural size and again after row
-    // and flow layouts assign their final width. Keep the TextKit result only for an identical
-    // box and drop every entry whenever the attributed string or its line limits change, so the
-    // box is the whole key. Bounded: a label measured in many boxes starts over, not grows.
+    /// The measurement per box, dropped whenever the string or its line limits change; a label
+    /// measured in many boxes starts over rather than grows.
     private var measurementCache: [MeasuredBox: TextMeasurement] = [:]
     private static let measurementCacheLimit = 16
     /// The TextKit stack the current text's shown prefix is measured with, and that prefix's
@@ -97,15 +95,10 @@
       configureFont()
     }
 
-    /// The size the label's configured text takes within `maximumWidth`, laid out by TextKit 1
-    /// with no line-fragment padding, the label's line cap and its line-break mode.
+    /// The size the label's configured text takes in a `maximumWidth` x `maximumHeight` box, laid
+    /// out by TextKit 1 only up to the prefix the box shows (`NativeVisibleTextPrefix`).
     ///
-    /// A long text is laid out only up to what a `maximumWidth` x `maximumHeight` box shows
-    /// (`NativeVisibleTextPrefix`), so a cut text's height is its prefix's, already past the box.
-    ///
-    /// Reads the label and changes nothing a caller can observe: it does not configure the font
-    /// or the attributed string (see `apply(documentScale:layoutDensityScale:)`), and only fills
-    /// its own cache.
+    /// Only reads the label (see `apply(documentScale:layoutDensityScale:)`) and fills its cache.
     func preferredSize(maximumWidth: CGFloat, maximumHeight: CGFloat = .infinity) -> CGSize {
       measurement(in: MeasuredBox(width: maximumWidth, height: maximumHeight))?.size ?? .zero
     }
