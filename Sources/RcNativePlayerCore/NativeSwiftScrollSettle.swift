@@ -1,4 +1,5 @@
-// Copyright 2025 The Android Open Source Project. Licensed under the Apache License, Version 2.0.
+// Copyright (C) 2023 (TouchExpression) and 2024 (VelocityEasing) The Android Open Source Project.
+// Licensed under the Apache License, Version 2.0.
 // Ported from AndroidX androidx-main 66ea9cc404a4, so a paged scroll comes to rest where and when
 // the reference player's does: <https://android.googlesource.com/platform/frameworks/support/+/66ea9cc404a424fed77dbc050d7e6d3143ec8a6f/compose/remote/remote-core/src/main/java/androidx/compose/remote/core/operations/TouchExpression.java>,
 // <https://android.googlesource.com/platform/frameworks/support/+/66ea9cc404a424fed77dbc050d7e6d3143ec8a6f/compose/remote/remote-core/src/main/java/androidx/compose/remote/core/operations/utilities/touch/VelocityEasing.java>.
@@ -227,9 +228,9 @@ struct NativeSwiftScrollSettle: Sendable, Equatable {
   }
 }
 
-/// AndroidX `VelocityEasing` (<https://android.googlesource.com/platform/frameworks/support/+/66ea9cc404a424fed77dbc050d7e6d3143ec8a6f/compose/remote/remote-core/src/main/java/androidx/compose/remote/core/operations/utilities/touch/VelocityEasing.java>) without an end easing
-/// (`TouchExpression` passes none): a value moving at a velocity brought to rest at a destination
-/// in up to three linear-velocity stages.
+/// AndroidX `VelocityEasing` without an end easing (`TouchExpression` passes none): a value moving
+/// at a velocity brought to rest at a destination in up to three linear-velocity stages
+/// (<https://android.googlesource.com/platform/frameworks/support/+/66ea9cc404a424fed77dbc050d7e6d3143ec8a6f/compose/remote/remote-core/src/main/java/androidx/compose/remote/core/operations/utilities/touch/VelocityEasing.java>).
 struct NativeSwiftVelocityEasing: Sendable, Equatable {
   private struct Stage: Sendable, Equatable {
     var startVelocity: Float

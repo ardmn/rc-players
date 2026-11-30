@@ -76,29 +76,32 @@ import Testing
     #expect(later == hostOffset)
   }
 
-  /// Port of AndroidX `TouchExpressionOperationTest.valueSetByAction_keepsValueAcrossFrames`, during
-  /// a settle (<https://android.googlesource.com/platform/frameworks/support/+/66ea9cc404a424fed77dbc050d7e6d3143ec8a6f/compose/remote/remote-player-view/src/test/java/androidx/compose/remote/core/operations/TouchExpressionOperationTest.kt#466>).
+  /// Port of AndroidX `TouchExpressionOperationTest.valueSetByAction_keepsValueAcrossFrames`
+  /// (<https://android.googlesource.com/platform/frameworks/support/+/66ea9cc404a424fed77dbc050d7e6d3143ec8a6f/compose/remote/remote-player-view/src/test/java/androidx/compose/remote/core/operations/TouchExpressionOperationTest.kt#466>). The source writes at rest; here the write lands mid-settle, where `apply`'s same
+  /// override branch also ends the easing.
   @Test func aValueWrittenDuringTheSettleIsKeptAcrossFrames() throws {
     // The source's `ValueFloatChange(valueId, 60f)`, then three `drawFrame`s. RcCreation has no
     // action that writes a scroll's position, so the write comes by id, as an action's would.
-    let setByAction: Float = 60
+    let writtenValue: Float = 60
     let repeatedFrames = 3
-    // Any interval: the frames fall inside what the settle would have taken.
+    // Short enough that every frame falls inside the settle the write interrupts.
     let frameInterval: TimeInterval = 0.1
-    let framesDrawn = (1...repeatedFrames).map {
+    let frameTimes = (1...repeatedFrames).map {
       Pagers.partwayThroughTheSettle + TimeInterval($0) * frameInterval
     }
     let pager = try Pagers()
     try pager.release(.first, at: Pagers.pastHalfAPage)
     _ = try pager.frame(atSecondsAfterRelease: Pagers.partwayThroughTheSettle)
 
-    try pager.write(setByAction, to: .first)
+    try pager.write(writtenValue, to: .first)
 
-    for seconds in framesDrawn {
-      #expect(try pager.offset(.first, atSecondsAfterRelease: seconds) == setByAction)
+    for seconds in frameTimes {
+      let frame = try pager.frame(atSecondsAfterRelease: seconds)
+      #expect(try pager.offset(.first, in: frame) == writtenValue)
+      #expect(!frame.needsContinuousFrames)
     }
     #expect(
-      try !pager.frame(atSecondsAfterRelease: Pagers.afterTheLongestSettle).needsContinuousFrames)
+      try pager.offset(.first, atSecondsAfterRelease: Pagers.afterTheLongestSettle) == writtenValue)
   }
 
   /// `touchDown` on the settling scroll stops its settle, here where AndroidX's curve has it at

@@ -52,7 +52,7 @@ import Testing
 
   /// Even notches over `[0, notchMaximum]` with a range of `[0, maximum]`, released at rest unless
   /// a slope is given.
-  private func destination(
+  private func stopPosition(
     from position: Float, slope: Float = 0, count: Float, notchMaximum: Float, maximum: Float
   ) -> Float? {
     NativeSwiftEvenNotches.stopPosition(
@@ -90,13 +90,13 @@ import Testing
     let (count, range, spacing) = (Self.notchCount, Self.range, Self.spacing)
 
     #expect(
-      destination(from: 1.25 * spacing, count: count, notchMaximum: range, maximum: range)
+      stopPosition(from: 1.25 * spacing, count: count, notchMaximum: range, maximum: range)
         == spacing)
     #expect(
-      destination(from: 1.75 * spacing, count: count, notchMaximum: range, maximum: range)
+      stopPosition(from: 1.75 * spacing, count: count, notchMaximum: range, maximum: range)
         == 2 * spacing)
     #expect(
-      destination(from: 0.4 * spacing, count: count, notchMaximum: range, maximum: range)
+      stopPosition(from: 0.4 * spacing, count: count, notchMaximum: range, maximum: range)
         == 0)
   }
 
@@ -108,15 +108,15 @@ import Testing
     let released = 0.4 * spacing
 
     #expect(
-      destination(
+      stopPosition(
         from: released, slope: 2 * range, count: count, notchMaximum: range,
         maximum: range) == range)
     #expect(
-      destination(
+      stopPosition(
         from: released, slope: 1.5 * spacing, count: count, notchMaximum: range,
         maximum: range) == spacing)
     #expect(
-      destination(
+      stopPosition(
         from: range - released, slope: -2 * range, count: count, notchMaximum: range,
         maximum: range) == 0)
   }
@@ -132,11 +132,11 @@ import Testing
     let flingFarPastTheEnd = 2 * content
 
     #expect(
-      destination(
+      stopPosition(
         from: onTheLastPage, count: Self.notchCount, notchMaximum: content,
         maximum: travel) == travel)
     #expect(
-      destination(
+      stopPosition(
         from: onTheLastPage, slope: flingFarPastTheEnd, count: Self.notchCount,
         notchMaximum: content, maximum: travel) == travel)
   }
@@ -145,7 +145,7 @@ import Testing
   @Test func aCountThatTruncatesToZeroDoesNotSettle() {
     for count: Float in [0, 0.5, -0.5, .nan] {
       #expect(
-        destination(
+        stopPosition(
           from: Self.spacing, count: count, notchMaximum: Self.range,
           maximum: Self.range) == nil)
     }
@@ -158,7 +158,7 @@ import Testing
     let released = 0.9 * Self.range
 
     #expect(
-      destination(
+      stopPosition(
         from: released, count: backwardsCount, notchMaximum: Self.range,
         maximum: Self.range) == Self.range / 2)
   }
@@ -189,9 +189,9 @@ import Testing
       NativeSwiftTouchStopMode.notchesSingleEven,
     ]
 
-    #expect(Self.stop(mode: NativeSwiftTouchStopMode.notchesEven).settlesOnEvenNotches)
+    #expect(Self.stop(stopMode: NativeSwiftTouchStopMode.notchesEven).settlesOnEvenNotches)
     for mode in otherModes {
-      #expect(!Self.stop(mode: mode).settlesOnEvenNotches, "mode \(mode)")
+      #expect(!Self.stop(stopMode: mode).settlesOnEvenNotches, "mode \(mode)")
     }
   }
 
@@ -203,7 +203,7 @@ import Testing
 
     for count: Float in [1e30, .infinity] {
       let settled = try #require(
-        destination(from: released, count: count, notchMaximum: Self.range, maximum: Self.range))
+        stopPosition(from: released, count: count, notchMaximum: Self.range, maximum: Self.range))
       #expect(abs(settled - released) < oneNotch, "count \(count)")
     }
   }
@@ -223,7 +223,7 @@ import Testing
 
   /// A range with no length has one stop, its minimum.
   @Test func aRangeWithNoLengthSettlesOnItsMinimum() {
-    #expect(destination(from: 0, count: Self.notchCount, notchMaximum: 0, maximum: 0) == 0)
+    #expect(stopPosition(from: 0, count: Self.notchCount, notchMaximum: 0, maximum: 0) == 0)
   }
 
   /// `apply` clamps each eased value to the range. AndroidX's `overshootPastTheMaximum` release
@@ -306,9 +306,9 @@ import Testing
   }
 
   /// A stop over `[0, range]` with `notchCount` notches, in `mode`.
-  private static func stop(mode: Int) -> NativeSwiftScrollStop {
+  private static func stop(stopMode: Int) -> NativeSwiftScrollStop {
     NativeSwiftScrollStop(
-      positionID: 0, stopMode: mode, expressionWords: [], minimumWord: Float(0).bitPattern,
+      positionID: 0, stopMode: stopMode, expressionWords: [], minimumWord: Float(0).bitPattern,
       maximumWord: range.bitPattern, stopSpecWords: [notchCount.bitPattern, range.bitPattern],
       limits: .androidXDefault)
   }
