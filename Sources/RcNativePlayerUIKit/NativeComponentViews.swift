@@ -2126,7 +2126,10 @@
           origin: laidOut.origin,
           size: CGSize(width: laidOut.width, height: min(preferred.height, laidOut.height))),
         style: paintStyle)
-      let clip = box.clip(text ?? "", style: paintStyle, ascent: font.ascender) {
+      let clip = box.clip(
+        text ?? "", style: paintStyle, ascent: font.ascender,
+        pointsPerTextUnit: configuredTextScales?.fontSize ?? 1
+      ) {
         preferredSize(maximumWidth: .greatestFiniteMagnitude).width
       }
       layer.mask(to: clip.map { convert($0, from: superview) })

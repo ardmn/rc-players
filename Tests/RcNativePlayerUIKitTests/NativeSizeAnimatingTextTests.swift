@@ -24,7 +24,8 @@ import Testing
       height: CGFloat(Float(laidOut.height)))
     let box = NativeSizeAnimatingText(laidOutContent: laidOut, shownContent: movedThroughFloats)
 
-    let clip = box.clip("MMMM", style: Self.style(), ascent: Self.textAscent) { Self.wideWidth }
+    let clip = box.clip("MMMM", style: Self.style(), ascent: Self.textAscent, pointsPerTextUnit: 1)
+    { Self.wideWidth }
 
     #expect(movedThroughFloats.width != laidOut.width, "the width does not survive a Float")
     #expect(clip == nil)
@@ -44,13 +45,47 @@ import Testing
     #expect(alignment.edge.position(of: label) == alignment.edge.position(of: box.shownContent))
   }
 
+  /// A box that only moves, its width handed back through a `Float`, leaves its label where it was
+  /// laid out instead of shifting it by that rounding error.
+  @Test func aTextThatOnlyMovesKeepsItsLabelWhereItWasLaidOut() {
+    let laidOut = CGRect(x: 0, y: 0, width: Self.fractionalWidth, height: Self.boxHeight)
+    let movedThroughFloats = CGRect(
+      x: Self.moveDistance, y: 0, width: CGFloat(Float(laidOut.width)),
+      height: CGFloat(Float(laidOut.height)))
+    let box = NativeSizeAnimatingText(laidOutContent: laidOut, shownContent: movedThroughFloats)
+
+    let label = box.aligned(laidOut, style: Self.style(alignment: .center))
+
+    #expect(movedThroughFloats.width != laidOut.width, "the width does not survive a Float")
+    #expect(label == laidOut)
+  }
+
+  /// AndroidX adds the ascent as `Math.round` of the negative ascent in text-size units
+  /// (AndroidPaintContext.java:647), so half a unit rounds towards the baseline: a run whose
+  /// width plus that rounded ascent just fits stays one run, at any points per unit.
+  @Test func anAscentOfHalfATextUnitRoundsTowardsTheBaseline() {
+    let pointsPerTextUnit: CGFloat = 2
+    let ascentInTextUnits: CGFloat = 10.5
+    let roundedAscentInTextUnits: CGFloat = 10
+    let run = NativeTextRun(
+      text: "MMMM", maximumLines: Self.severalLines,
+      ascent: ascentInTextUnits * pointsPerTextUnit, pointsPerTextUnit: pointsPerTextUnit)
+    let runWidth = Self.wideWidth - roundedAscentInTextUnits * pointsPerTextUnit
+
+    let paintsAsOneRun = run.paintsAsOneRun(widerThan: Self.narrowWidth, laidOutIn: Self.wideWidth)
+    { runWidth }
+
+    #expect(paintsAsOneRun)
+  }
+
   /// TextLayout aligns and clips inside the padding (TextLayout.java:321-323, 339-361).
   @Test(arguments: BoxChange.allCases)
   func aPaddedSizeAnimatingTextIsAlignedAndClippedInItsContentBox(change: BoxChange) {
     let box = change.box(padding: Self.padding)
 
     let label = box.aligned(box.laidOutContent, style: Self.style(alignment: .right))
-    let clip = box.clip("MMMM", style: Self.style(), ascent: Self.textAscent) { Self.wideWidth }
+    let clip = box.clip("MMMM", style: Self.style(), ascent: Self.textAscent, pointsPerTextUnit: 1)
+    { Self.wideWidth }
 
     #expect(label.maxX == box.shownContent.maxX)
     #expect(clip == box.shownContent)
@@ -64,7 +99,8 @@ import Testing
     let shown = CGRect(x: 0, y: 0, width: Self.wideWidth, height: Self.boxHeight / 2)
     let box = NativeSizeAnimatingText(laidOutContent: laidOut, shownContent: shown)
 
-    let clip = box.clip("MMMM", style: Self.style(), ascent: Self.textAscent) { Self.wideWidth }
+    let clip = box.clip("MMMM", style: Self.style(), ascent: Self.textAscent, pointsPerTextUnit: 1)
+    { Self.wideWidth }
 
     #expect(clip == shown)
   }
@@ -73,7 +109,8 @@ import Testing
   /// a visible overflow leaves unclipped however wide its run is; its run is never measured.
   @Test(arguments: ["MMMM\nMMMM", "MMMM\tMMMM"])
   func aRunWithALineOrTabBreakIsNotPaintedAsOneRun(text: String) {
-    let run = NativeTextRun(text: text, maximumLines: 1, ascent: Self.textAscent)
+    let run = NativeTextRun(
+      text: text, maximumLines: 1, ascent: Self.textAscent, pointsPerTextUnit: 1)
     var measurements = 0
 
     let paintsAsOneRun = run.paintsAsOneRun(widerThan: Self.narrowWidth, laidOutIn: Self.wideWidth)
@@ -92,8 +129,9 @@ import Testing
   @Test func aRunWhoseWidthPlusAscentPassesTheBoxWrapsOnlyWhenAllowedSeveralLines() {
     let widthLeavingLessThanTheAscent = Self.wideWidth - Self.textAscent / 2
     let severalLines = NativeTextRun(
-      text: "MMMM", maximumLines: Self.severalLines, ascent: Self.textAscent)
-    let oneLine = NativeTextRun(text: "MMMM", maximumLines: 1, ascent: Self.textAscent)
+      text: "MMMM", maximumLines: Self.severalLines, ascent: Self.textAscent, pointsPerTextUnit: 1)
+    let oneLine = NativeTextRun(
+      text: "MMMM", maximumLines: 1, ascent: Self.textAscent, pointsPerTextUnit: 1)
 
     func paintsAsOneRun(_ run: NativeTextRun, widerThan shownWidth: CGFloat) -> Bool {
       run.paintsAsOneRun(widerThan: shownWidth, laidOutIn: Self.wideWidth) {
@@ -109,7 +147,8 @@ import Testing
   /// AndroidX lays a text out as lines only within a positive width (TextLayout.java:532), so a
   /// text laid out at no width stays one run.
   @Test func aRunLaidOutAtNoWidthIsPaintedAsOneRun() {
-    let run = NativeTextRun(text: "MMMM", maximumLines: Self.severalLines, ascent: Self.textAscent)
+    let run = NativeTextRun(
+      text: "MMMM", maximumLines: Self.severalLines, ascent: Self.textAscent, pointsPerTextUnit: 1)
 
     let paintsAsOneRun = run.paintsAsOneRun(widerThan: Self.narrowWidth, laidOutIn: 0) {
       Self.wideWidth
@@ -207,7 +246,8 @@ import Testing
   }
 
   /// TextLayout.java:339-353's alignments. A right-to-left start or end keeps to the edge the
-  /// settled label draws it at (`NativeTextPolicy`), so the block does not jump when it settles.
+  /// settled label draws it at (`NativeTextPolicy`), so the block does not jump when it settles;
+  /// justified text takes the switch's default, the left edge, in either direction.
   static let alignmentCases: [AlignmentCase] = [
     AlignmentCase(alignment: .left, isJustified: false, direction: .leftToRight, edge: .left),
     AlignmentCase(alignment: .center, isJustified: false, direction: .leftToRight, edge: .center),
@@ -217,5 +257,6 @@ import Testing
     AlignmentCase(alignment: .start, isJustified: false, direction: .rightToLeft, edge: .right),
     AlignmentCase(alignment: .end, isJustified: false, direction: .rightToLeft, edge: .left),
     AlignmentCase(alignment: .right, isJustified: true, direction: .leftToRight, edge: .left),
+    AlignmentCase(alignment: .right, isJustified: true, direction: .rightToLeft, edge: .left),
   ]
 }

@@ -324,8 +324,10 @@ struct NativeSizeAnimatingText {
   static let sizeTolerance: CGFloat = 1.0 / 256
 
   /// `label`, placed in `laidOutContent`, moved by its alignment's share of the width the shown
-  /// box differs by: the reference aligns the block in the shown width.
+  /// box differs by while it resizes: the reference aligns the block in the shown width.
   func aligned(_ label: CGRect, style: NativeSizeAnimatingTextStyle) -> CGRect {
+    guard isResizing else { return label }
+
     let alignment = NativeTextPolicy.alignment(
       value: style.alignment, justified: style.isJustified, direction: style.direction)
     return label.offsetBy(dx: alignment.shareOfExtraWidth * widthDifference, dy: 0)
@@ -335,14 +337,17 @@ struct NativeSizeAnimatingText {
   /// overflow clips only one run wider than it (TextLayout.java:355-378, CoreText.java:549-572).
   ///
   /// - Parameters:
-  ///   - ascent: the font's ascent, a positive distance.
+  ///   - ascent: the font's ascent in points, a positive distance.
+  ///   - pointsPerTextUnit: the points one unit of the document's text size takes.
   ///   - oneLineWidth: measures the width `text` takes on one line; called only when the
   ///     choice between one run and lines depends on it.
   func clip(
     _ text: String, style: NativeSizeAnimatingTextStyle, ascent: CGFloat,
-    oneLineWidth: () -> CGFloat
+    pointsPerTextUnit: CGFloat, oneLineWidth: () -> CGFloat
   ) -> CGRect? {
-    let run = NativeTextRun(text: text, maximumLines: style.maximumLines, ascent: ascent)
+    let run = NativeTextRun(
+      text: text, maximumLines: style.maximumLines, ascent: ascent,
+      pointsPerTextUnit: pointsPerTextUnit)
     let clips =
       isResizing
       && (style.overflow != NativeSwiftTextOverflow.visible
@@ -380,8 +385,10 @@ struct NativeTextRun {
   var text: String
   /// The most lines the document lets the text take.
   var maximumLines: Int
-  /// The font's ascent, a positive distance.
+  /// The font's ascent in points, a positive distance.
   var ascent: CGFloat
+  /// The points one unit of the document's text size takes: the reference measures in those units.
+  var pointsPerTextUnit: CGFloat
 
   /// Whether the reference paints the text as one run wider than `shownWidth`: no line or tab
   /// break, and one line allowed or its width plus ascent within `laidOutWidth`.
@@ -400,9 +407,17 @@ struct NativeTextRun {
   private func isOneRun(
     ofWidth width: CGFloat, widerThan shownWidth: CGFloat, laidOutIn laidOutWidth: CGFloat
   ) -> Bool {
-    // `Paint.getTextBounds` reports the font's ascent rounded to whole pixels.
-    let wraps = maximumLines > 1 && laidOutWidth > 0 && width + ascent.rounded() > laidOutWidth
+    let wraps = maximumLines > 1 && laidOutWidth > 0 && width + roundedAscent > laidOutWidth
     return !wraps && width > shownWidth
+  }
+
+  /// The ascent as the reference reports it: `Math.round` of the negative ascent in text units
+  /// (AndroidPaintContext.java:647), so half a unit rounds towards the baseline.
+  private var roundedAscent: CGFloat {
+    guard pointsPerTextUnit > 0 else { return ascent }
+
+    let negativeAscentInTextUnits = -ascent / pointsPerTextUnit
+    return -(negativeAscentInTextUnits + 0.5).rounded(.down) * pointsPerTextUnit
   }
 }
 

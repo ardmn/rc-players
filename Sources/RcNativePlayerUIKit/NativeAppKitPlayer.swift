@@ -3327,8 +3327,10 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
               height: height),
             style: paintStyle)
         }
+        // AppKit points are the document's text units (`configure(_:text:fontNames:conformanceFontName:)`).
         let clip = sizeAnimating.clip(
-          label.stringValue, style: paintStyle, ascent: label.font?.ascender ?? 0
+          label.stringValue, style: paintStyle, ascent: label.font?.ascender ?? 0,
+          pointsPerTextUnit: 1
         ) { Self.unboundedWidth(of: label) }
         // A subview of a layer-backed view gets its own layer only while it needs a mask, so a
         // settled label draws into its parent's layer as before.

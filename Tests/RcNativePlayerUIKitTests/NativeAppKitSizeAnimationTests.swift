@@ -363,7 +363,7 @@
       let settled = try textAndLabelFrames(in: view, atFrame: Self.settledFrame)
 
       #expect(midAnimation.text.width > settled.text.width, "the text's box still animates")
-      #expect(midAnimation.label.width == settled.label.width)
+      #expect(midAnimation.label.size == settled.label.size)
     }
 
     /// Once its animation ends, a clipped label gives up the layer its mask needed and draws into
@@ -407,7 +407,7 @@
       let shift = midAnimation.label.minX - settled.label.minX
       #expect(abs(shift - centringShift) <= sizeAnimationBoundsTolerance, "shift \(shift)")
       let clip = try #require(midAnimation.clip, "the text clips to its animated box")
-      #expect(clip.minX == 0 && clip.width == midAnimation.text.width)
+      #expect(clip == CGRect(origin: .zero, size: midAnimation.text.size))
       #expect(settled.clip == nil, "settled text clips to its label only")
     }
 
@@ -432,7 +432,7 @@
       let shownWidthShortfall = midAnimation.text.width - settled.text.width
       #expect(abs(shift - shownWidthShortfall) <= sizeAnimationBoundsTolerance, "shift \(shift)")
       let clip = try #require(midAnimation.clip, "the text clips to its animated box")
-      #expect(clip.minX == 0 && clip.width == midAnimation.text.width)
+      #expect(clip == CGRect(origin: .zero, size: midAnimation.text.size))
     }
 
     /// AndroidX clips a text it paints as one run wider than its animated box even when its
@@ -453,7 +453,7 @@
       let settled = try textAndLabelFrames(in: view, atFrame: Self.settledFrame)
 
       let clip = try #require(midAnimation.clip, "the run clips to the animated box")
-      #expect(clip.minX == 0 && clip.width == midAnimation.text.width)
+      #expect(clip == CGRect(origin: .zero, size: midAnimation.text.size))
       #expect(settled.clip == nil, "a settled visible overflow stays unclipped")
     }
 
