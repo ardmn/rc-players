@@ -200,7 +200,8 @@
     }
 
     /// An inactive app stops the frames a running animation needs; AndroidX's system clock would
-    /// have ended it meanwhile (RemoteComposeView.java:1351), so it lands at once.
+    /// have ended it meanwhile (RemoteComposeView.java:1351, RemoteComposePlayer.kt:232), so it
+    /// lands at once.
     @Test func theAppGoingInactiveMidAnimationLandsIt() throws {
       let session = try NativeSwiftDocumentSession.open(
         data: Documents.boxWithAHostWidthAndVisibility())

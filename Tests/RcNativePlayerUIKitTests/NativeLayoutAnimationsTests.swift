@@ -65,7 +65,8 @@ import Testing
   }
 
   /// A host clock that stops (frozen, or not a number) does not hold a motion: it runs on the
-  /// system clock meanwhile, as AndroidX times motions (RemoteComposeView.java:1351).
+  /// system clock meanwhile, as AndroidX times motions (RemoteComposeView.java:1351,
+  /// RemoteComposePlayer.kt:232).
   @Test(arguments: [0, TimeInterval.nan])
   func aMotionUnderAStoppedHostClockEndsOnTheSystemClock(stoppedSeconds: TimeInterval) {
     let tree = FillingChildTree()

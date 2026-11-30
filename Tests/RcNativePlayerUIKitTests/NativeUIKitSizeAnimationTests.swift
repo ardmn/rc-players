@@ -288,7 +288,7 @@
     }
 
     /// A host that renders every frame at one time does not hold a motion: it ends on the system
-    /// clock, as AndroidX times motions (RemoteComposeView.java:1351).
+    /// clock, as AndroidX times motions (RemoteComposeView.java:1351, RemoteComposePlayer.kt:232).
     @Test func aHostRenderingAtOneTimeStillEndsAMotion() async throws {
       let oracle = try NativeSizeAnimationOracle.load(Self.oracleName)
       let clock = NativeManualPlayerClock()
@@ -523,10 +523,8 @@
       return try #require(oracle.hostValueWrites[frame])
     }
 
-    /// A window-less player showing `documentBytes`; when `rendersFrames`, its host drives frames
-    /// with `renderFrame(at:)`, starting with one at time 0, so its size animations play. `clock`
-    /// is both its clock and the system clock its size animations fall back on, and moves only
-    /// when a test moves it.
+    /// A window-less player showing `documentBytes`, whose host drives frames with
+    /// `renderFrame(at:)` when `rendersFrames`; `clock` also stands in for the system clock.
     private func openedPlayer(
       _ documentBytes: Data, rendersFrames: Bool = true,
       clock: NativeManualPlayerClock = NativeManualPlayerClock()

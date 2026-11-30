@@ -197,7 +197,8 @@ final class NativeLayoutAnimations {
 
 /// The time size animations run on: the document's, plus the system time that passed while the
 /// document's clock stood still (frozen, or not a number). AndroidX times them on the system clock
-/// (RemoteComposeView.java:1351), so a host clock that stops never holds a motion forever.
+/// (RemoteComposeView.java:1351, RemoteComposePlayer.kt:232), so a host clock that stops never
+/// holds a motion forever.
 struct NativeLayoutMotionClock {
   private var lastDocumentSeconds: TimeInterval?
   private var lastSystemSeconds: TimeInterval?
