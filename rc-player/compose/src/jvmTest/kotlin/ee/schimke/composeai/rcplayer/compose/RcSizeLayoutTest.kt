@@ -54,13 +54,14 @@ abstract class RcSizeLayoutTest {
   ) {
     var actualConstraints: Constraints? = null
     show {
-      Layout({ BoxWithConstraints(modifier) { actualConstraints = constraints } }) { measurables, _
-        ->
+      Layout(content = { BoxWithConstraints(modifier) { actualConstraints = constraints } }) {
+        measurables,
+        _ ->
         measurables[0].measure(incomingConstraints)
-        layout(0, 0) {}
+        layout(width = 0, height = 0) {}
       }
     }
-    assertEquals(expectedConstraints, actualConstraints)
+    assertEquals(expected = expectedConstraints, actual = actualConstraints)
   }
 
   /**
@@ -82,10 +83,10 @@ abstract class RcSizeLayoutTest {
           { w -> measurable.maxIntrinsicHeight(w) },
         )
         tested = true
-        layout(0, 0) {}
+        layout(width = 0, height = 0) {}
       }
     }
-    assertTrue(tested, "the intrinsics were queried")
+    assertTrue(actual = tested, message = "the intrinsics were queried")
   }
 
   /**
@@ -95,15 +96,21 @@ abstract class RcSizeLayoutTest {
   protected fun calculateSizeFor(parentModifier: Modifier, modifier: Modifier): IntSize {
     val size = Recorded<IntSize>()
     val position = Recorded<Offset>()
-    show { Box(parentModifier) { Box(modifier.saveLayoutInfo(size, position)) } }
+    show { Box(parentModifier) { Box(modifier.saveLayoutInfo(size = size, position = position)) } }
     return assertNotNull(size.recorded)
   }
 
   /** One frame of [content]; a measure or layout failure throws from here. */
   protected fun show(content: @Composable () -> Unit) {
-    val scene = ImageComposeScene(SCENE_SIZE, SCENE_SIZE, density, content = content)
+    val scene =
+      ImageComposeScene(
+        width = SCENE_SIZE,
+        height = SCENE_SIZE,
+        density = density,
+        content = content,
+      )
     try {
-      scene.render(0L)
+      scene.render(nanoTime = 0L)
     } finally {
       scene.close()
     }
@@ -136,7 +143,7 @@ abstract class RcSizeLayoutTest {
     height: Dp? = null,
     content: @Composable () -> Unit = {},
   ) {
-    Layout(content, modifier) { measurables, incomingConstraints ->
+    Layout(content = content, modifier = modifier) { measurables, incomingConstraints ->
       val containerConstraints =
         incomingConstraints.constrain(
           Constraints(
@@ -154,7 +161,7 @@ abstract class RcSizeLayoutTest {
         ) {
           containerConstraints.maxWidth
         } else {
-          max(placeable?.width ?: 0, containerConstraints.minWidth)
+          max(a = placeable?.width ?: 0, b = containerConstraints.minWidth)
         }
       val containerHeight =
         if (
@@ -162,17 +169,17 @@ abstract class RcSizeLayoutTest {
         ) {
           containerConstraints.maxHeight
         } else {
-          max(placeable?.height ?: 0, containerConstraints.minHeight)
+          max(a = placeable?.height ?: 0, b = containerConstraints.minHeight)
         }
-      layout(containerWidth, containerHeight) {
+      layout(width = containerWidth, height = containerHeight) {
         placeable?.let {
           val position =
             Alignment.Center.align(
-              IntSize(it.width, it.height),
-              IntSize(containerWidth, containerHeight),
-              layoutDirection,
+              size = IntSize(width = it.width, height = it.height),
+              space = IntSize(width = containerWidth, height = containerHeight),
+              layoutDirection = layoutDirection,
             )
-          it.place(position.x, position.y)
+          it.place(x = position.x, y = position.y)
         }
       }
     }
