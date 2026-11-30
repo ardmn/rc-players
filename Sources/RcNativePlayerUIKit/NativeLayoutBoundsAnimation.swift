@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import QuartzCore
 
 #if canImport(UIKit)
   import UIKit
@@ -257,6 +258,20 @@ struct NativeSizeAnimatingText {
   var clip: CGRect? { shownContent.size == laidOutContent.size ? nil : shownContent }
 
   private var widthDifference: CGFloat { shownContent.width - laidOutContent.width }
+}
+
+extension CALayer {
+  /// Masks this layer to `frame`, in its own coordinates, or unmasks it when `frame` is nil.
+  func mask(to frame: CGRect?) {
+    guard mask?.frame != frame else { return }
+
+    mask = frame.map { frame in
+      let mask = CALayer()
+      mask.backgroundColor = CGColor(gray: 0, alpha: 1)
+      mask.frame = frame
+      return mask
+    }
+  }
 }
 
 extension NativeResolvedTextAlignment {

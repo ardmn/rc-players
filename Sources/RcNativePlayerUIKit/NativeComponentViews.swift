@@ -2089,19 +2089,8 @@
         alignment: NativeTextPolicy.alignment(
           value: command.textStyle.alignment, justified: command.textStyle.isJustified,
           direction: layoutDirection == .rightToLeft ? .rightToLeft : .leftToRight))
-      clip(to: clipsToBounds ? text.clip : nil)
-    }
-
-    /// Masks this label to `box` (in its superview's coordinates), or unmasks it when `box` is nil.
-    private func clip(to box: CGRect?) {
-      let maskFrame = box.map { superview?.convert($0, to: self) ?? $0 }
-      guard layer.mask?.frame != maskFrame else { return }
-      layer.mask = maskFrame.map { maskFrame in
-        let mask = CALayer()
-        mask.backgroundColor = UIColor.black.cgColor
-        mask.frame = maskFrame
-        return mask
-      }
+      let clip = clipsToBounds ? text.clip : nil
+      layer.mask(to: clip.map { superview?.convert($0, to: self) ?? $0 })
     }
 
     private func configureFont() {

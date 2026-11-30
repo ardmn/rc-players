@@ -143,8 +143,8 @@ enum NativeSizeAnimationTestDocuments {
   static let fitBoxContentID = 14
   /// The alternative's width: it fits at `initialMeasuredBoxWidth`, not at a narrower FitBox.
   static let fitBoxContentWidth: Float = 60
-  /// The FitBox's content area, numbered as `NativeTestWire.box` numbers a box's.
-  private static let fitBoxContentAreaID = fitBoxID + 100
+  /// The FitBox's content area: an id no component in the document uses.
+  private static let fitBoxContentAreaID = 113
 
   /// FitBox `fitBoxID`, as wide as the float named `measuredBoxWidthName`, holding one box
   /// `fitBoxContentWidth` wide: narrower than that, nothing fits and the FitBox hides itself.

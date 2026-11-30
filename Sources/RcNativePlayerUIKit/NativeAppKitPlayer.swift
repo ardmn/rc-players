@@ -3321,7 +3321,9 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
               node.text?.alignment ?? .start, direction: label.userInterfaceLayoutDirection))
         }
         let clipsText = node.text?.overflow != NativeSwiftTextOverflow.visible
-        clip(label, to: clipsText ? sizeAnimating.clip : nil)
+        let clip = clipsText ? sizeAnimating.clip.map { label.convert($0, from: self) } : nil
+        if clip != nil { label.wantsLayer = true }
+        label.layer?.mask(to: clip)
       }
     }
     // Rows, columns, flows, boxes, FitBoxes and the root: the shared engine decides, in document
@@ -3552,19 +3554,6 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     NativeTextPolicy.alignment(
       value: value, justified: false,
       direction: direction == .rightToLeft ? .rightToLeft : .leftToRight)
-  }
-
-  /// Masks `label` to `box` (in this view's coordinates), or unmasks it when `box` is nil.
-  private func clip(_ label: NSTextField, to box: CGRect?) {
-    let maskFrame = box.map { label.convert($0, from: self) }
-    guard label.layer?.mask?.frame != maskFrame else { return }
-    if maskFrame != nil { label.wantsLayer = true }
-    label.layer?.mask = maskFrame.map { maskFrame in
-      let mask = CALayer()
-      mask.backgroundColor = CGColor(gray: 0, alpha: 1)
-      mask.frame = maskFrame
-      return mask
-    }
   }
 
   /// The shared `NativeTextPolicy` line break. An `NSTextField` only wraps under a wrapping mode,
