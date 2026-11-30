@@ -9,97 +9,116 @@ import Testing
 /// and AppKit renderers keep (`NativeCanvasCommands.drawable`), as AndroidX's Skia canvas draws
 /// them.
 @Suite struct NativeHostDrawValueTests {
-  typealias Op = NativeSwiftWireOpcode
-  static let floatName = "USER:value"
-  static let floatID = 70
-  static let textID = 80
+  typealias Kind = NativeSwiftDrawKind
+  typealias Style = NativeSwiftPaintStyle
 
-  /// A canvas whose draws `draw` writes, after a float ``floatName`` at ``floatID`` and a text at
-  /// ``textID``.
+  static let hostFloatName = "USER:value"
+  static let hostFloatID = 70
+  static let anchoredTextID = 80
+  /// Where the draws read the host float in place of a literal.
+  static let hostFloat = NativeTestWire.reading(hostFloatID)
+
+  /// A canvas whose draws `draw` writes, after the host float ``hostFloatName`` and the text
+  /// ``anchoredTextID``.
   static func canvas(_ draw: (NativeTestWire) -> Void) -> Data {
+    let canvasID = 2
     let wire = NativeTestWire()
-    wire.header(width: 100, height: 100)
-    wire.u8(Op.dataFloat).int(floatID).float(1)
-      .named(floatID, NativeTestWire.NamedType.float, floatName)
-    wire.u8(Op.dataText).int(textID).utf8("anchored")
-    wire.u8(Op.layoutRoot).int(1).u8(Op.layoutCanvas).int(2).int(-1)
+    wire.header(
+      width: NativeHostValueDocuments.documentSide, height: NativeHostValueDocuments.documentSide)
+    wire.hostFloat(id: hostFloatID, initial: 1, hostName: hostFloatName)
+    wire.textData(id: anchoredTextID, "anchored")
+    wire.beginRoot()
+    wire.beginCanvas(id: canvasID)
     draw(wire)
-    wire.u8(Op.containerEnd).u8(Op.containerEnd)
+    wire.end(2)
     return wire.data
   }
 
-  /// The word that reads the float at `id`.
-  static func reference(_ id: Int) -> Int { Int(Int32(bitPattern: 0xff80_0000 | UInt32(id))) }
-
-  /// The draws a renderer keeps once the host writes `value` to ``floatName``.
-  static func keptDraws(_ document: Data, _ value: Float) throws -> [NativeSwiftDrawCommandSnapshot]
+  /// The draws a renderer is left with once the host writes `hostValue` to ``hostFloatName``.
+  static func drawsLeft(_ document: Data, hostValue: Float) throws
+    -> [NativeSwiftDrawCommandSnapshot]
   {
     let session = try NativeSwiftDocumentSession.open(data: document)
-    #expect(session.setFloat(value, for: floatName))
-    var commands: [NativeSwiftDrawCommandSnapshot] = []
-    var pending = [try session.snapshot(timeSeconds: 0).root]
-    while let node = pending.popLast() {
-      commands += node.commands
-      pending += node.children
-    }
+    #expect(session.setFloat(hostValue, for: hostFloatName))
+    let commands = try session.snapshot(timeSeconds: 0).root.subtreeCommands
     return NativeCanvasCommands.drawable(commands)
   }
 
+  /// The anchor of the anchored text draws; any point inside the canvas.
+  static let anchorX: Float = 10
+  static let anchorY: Float = 20
+
   /// A `DrawTextAnchored` whose panY a host sets to NaN draws at the anchor's y, as AndroidX's
   /// `DrawTextAnchored.paint` (`Float.isNaN(mOutPanY) ? mOutY : …`, java:252) and the Kotlin
-  /// player's `computeAnchoredTextPosition` do; a NaN panX has no such case and draws nothing.
-  @Test func aHostNaNPanYDrawsAtTheAnchorAndANaNPanXDrawsNothing() throws {
-    let panY = Self.canvas { wire in
-      wire.u8(Op.drawTextAnchored).int(Self.textID).float(10).float(20).float(0)
-        .int(Self.reference(Self.floatID)).int(0)
+  /// player's `computeAnchoredTextPosition` do.
+  @Test func aHostNaNPanYDrawsAtTheAnchor() throws {
+    let document = Self.canvas { wire in
+      wire.drawTextAnchored(
+        textID: Self.anchoredTextID, x: Self.anchorX, y: Self.anchorY, panX: 0, panY: Self.hostFloat
+      )
     }
-    let kept = try Self.keptDraws(panY, .nan)
-    let text = try #require(kept.first { $0.kind == NativeSwiftDrawKind.text })
-    #expect(text.values[0] == 10 && text.values[1] == 20 && text.values[3].isNaN)
-    let panX = Self.canvas { wire in
-      wire.u8(Op.drawTextAnchored).int(Self.textID).float(10).float(20)
-        .int(Self.reference(Self.floatID)).float(0).int(0)
-    }
-    #expect(try Self.keptDraws(panX, .nan).allSatisfy { $0.kind != NativeSwiftDrawKind.text })
+
+    let drawsLeft = try Self.drawsLeft(document, hostValue: .nan)
+
+    let text = try #require(drawsLeft.first { $0.kind == Kind.text })
+    let panYIndex = 3
+    #expect(text.values[0] == Self.anchorX && text.values[1] == Self.anchorY)
+    #expect(text.values[panYIndex].isNaN)
   }
 
-  /// A host's stroke width as Skia takes it (`SkPaint::setStrokeWidth` keeps the width it had for
-  /// one not `>= 0`, SkPaint.cpp:159, and Android's `Paint.setStrokeWidth` calls it): NaN or a
-  /// negative width is the reset paint's 0, a hairline; an infinite one strokes nothing, as Skia
-  /// rejects its infinite bounds. A fill never reads the width, so it always draws.
+  /// `DrawTextAnchored.paint` has no NaN case for panX, so a NaN one draws nothing.
+  @Test func aHostNaNPanXDrawsNothing() throws {
+    let document = Self.canvas { wire in
+      wire.drawTextAnchored(
+        textID: Self.anchoredTextID, x: Self.anchorX, y: Self.anchorY, panX: Self.hostFloat, panY: 0
+      )
+    }
+
+    let drawsLeft = try Self.drawsLeft(document, hostValue: .nan)
+
+    #expect(drawsLeft.allSatisfy { $0.kind != Kind.text })
+  }
+
+  /// A host stroke width and the widths Skia strokes it with: `SkPaint::setStrokeWidth` keeps the
+  /// width it had for one not `>= 0` (SkPaint.cpp:159), the reset paint's 0, a hairline, and an
+  /// infinite one strokes nothing, as Skia rejects its infinite bounds.
+  static let strokeWidthsSkiaDraws: [(hostWidth: Float, strokedWidths: [Float])] = [
+    (.nan, [0]), (-1, [0]), (-.infinity, [0]), (.infinity, []), (2, [2]),
+  ]
+
+  /// Android's `Paint.setStrokeWidth` calls Skia's, so a host's width stops only the strokes Skia
+  /// stops; a fill never reads the width, so it always draws.
   @Test func aHostStrokeWidthStopsOnlyTheStrokesSkiaStops() throws {
-    typealias Paint = NativeSwiftPaintCommand
     let document = Self.canvas { wire in
-      wire.u8(Op.paintValues).int(3).int(Paint.strokeWidth).int(Self.reference(Self.floatID))
-        .int(Paint.style | NativeSwiftPaintStyle.stroke << 16)
-      wire.u8(Op.drawRect).float(0).float(0).float(10).float(10)
-      wire.u8(Op.paintValues).int(1).int(Paint.style | NativeSwiftPaintStyle.fill << 16)
-      wire.u8(Op.drawRect).float(20).float(0).float(30).float(10)
+      wire.paint(strokeWidth: Self.hostFloat, style: Style.stroke)
+      wire.drawRect(0, 0, 10, 10)
+      wire.paint(style: Style.fill)
+      wire.drawRect(20, 0, 30, 10)
     }
-    let cases: [(width: Float, strokes: [Float])] = [
-      (.nan, [0]), (-1, [0]), (-.infinity, [0]), (.infinity, []), (2, [2]),
-    ]
-    for (width, strokes) in cases {
-      let rects = try Self.keptDraws(document, width).filter { $0.kind == NativeSwiftDrawKind.rect }
-      #expect(rects.filter(\.isStroke).map(\.strokeWidth) == strokes, "\(width)")
-      #expect(rects.filter { !$0.isStroke }.count == 1, "\(width): the fill")
+
+    for (hostWidth, strokedWidths) in Self.strokeWidthsSkiaDraws {
+      let rects = try Self.drawsLeft(document, hostValue: hostWidth).filter { $0.kind == Kind.rect }
+
+      #expect(rects.filter(\.isStroke).map(\.strokeWidth) == strokedWidths, "\(hostWidth)")
+      #expect(rects.filter { !$0.isStroke }.count == 1, "\(hostWidth): the fill")
     }
   }
 
-  /// `Canvas.drawLine` strokes whatever the paint's style, so a fill paint's infinite width
-  /// draws no line, as Skia rejects its bounds and the Kotlin player's `drawLine` takes the width.
+  /// `Canvas.drawLine` strokes whatever the paint's style, so a fill paint's infinite width draws
+  /// no line, as Skia rejects its bounds and the Kotlin player's `drawLine` takes the width.
   @Test func aLineReadsTheStrokeWidthOfAFillPaint() throws {
-    typealias Paint = NativeSwiftPaintCommand
     let document = Self.canvas { wire in
-      wire.u8(Op.paintValues).int(3).int(Paint.strokeWidth).int(Self.reference(Self.floatID))
-        .int(Paint.style | NativeSwiftPaintStyle.fill << 16)
-      wire.u8(Op.drawLine).float(0).float(0).float(10).float(10)
+      wire.paint(strokeWidth: Self.hostFloat, style: Style.fill)
+      wire.drawLine(0, 0, 10, 10)
     }
-    func lines(_ width: Float) throws -> Int {
-      let draws = try Self.keptDraws(document, width)
-      return draws.filter { $0.kind == NativeSwiftDrawKind.line }.count
+
+    let infiniteWidthLines = try Self.drawsLeft(document, hostValue: .infinity)
+      .filter { $0.kind == Kind.line }
+    let finiteWidthLines = try Self.drawsLeft(document, hostValue: 2).filter {
+      $0.kind == Kind.line
     }
-    #expect(try lines(.infinity) == 0)
-    #expect(try lines(2) == 1)
+
+    #expect(infiniteWidthLines.isEmpty)
+    #expect(finiteWidthLines.count == 1)
   }
 }

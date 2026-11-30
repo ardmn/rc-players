@@ -111,19 +111,25 @@ import Testing
     #expect(controller.setInteger(Int(Int32.min), for: "count"))
     #expect(applied["USER:count"] == .integer(Int32.min))
 
-    // Any float and any string length are taken, as AndroidX's setNamedFloatOverride and
-    // overrideText take them (the 4000-byte limit is a wire limit only, Limits.java:42).
+  }
+
+  /// Any float and any string length are taken, as AndroidX's `setNamedFloatOverride` and
+  /// `overrideText` take them; the 4,000-byte string limit is the wire's only (Limits.java:42).
+  @Test func aNonFiniteFloatAndAStringPastTheWireLimitReachThePlayer() {
+    let controller = RemoteComposePlayerController()
+    controller.backend.attach(Self.declarations)
+    var applied: [String: Value] = [:]
+    controller.backend.installUpdateHandler { applied[$0] = $1 }
+    let pastTheWireLimit = String(
+      repeating: "x", count: NativeSwiftDocumentDecoder.maximumStringBytes + 1)
+
     #expect(controller.setFloat(.infinity, for: "progress"))
     #expect(applied["USER:progress"] == .float(.infinity))
+    // `Value`'s `==` is Kotlin's, so a NaN equals the NaN written.
     #expect(controller.setFloat(.nan, for: "progress"))
-    if case .float(let stored) = applied["USER:progress"] {
-      #expect(stored.isNaN)
-    } else {
-      Issue.record("NaN did not reach the player: \(String(describing: applied["USER:progress"]))")
-    }
-    let long = String(repeating: "x", count: NativeSwiftDocumentDecoder.maximumStringBytes + 1)
-    #expect(controller.setString(long, for: "title"))
-    #expect(applied["USER:title"] == .text(long))
+    #expect(applied["USER:progress"] == .float(.nan))
+    #expect(controller.setString(pastTheWireLimit, for: "title"))
+    #expect(applied["USER:title"] == .text(pastTheWireLimit))
   }
 
   @Test func aNewDocumentDropsTheValuesItCannotTake() {

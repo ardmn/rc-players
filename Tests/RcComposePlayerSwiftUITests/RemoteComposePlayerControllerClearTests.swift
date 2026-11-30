@@ -134,11 +134,13 @@ import Testing
     let limit = NativeSwiftDocumentDecoder.maximumFloatListValues
     let full = (0..<limit).map(Float.init)
     #expect(controller.setFloatArray(full, for: "series"), "a full-length finite array is taken")
-    for index in [0, 1, limit / 2, limit - 1] {
-      for edge in [Float.nan, .infinity, -.infinity] {
+    let firstSecondMiddleAndLast = [0, 1, limit / 2, limit - 1]
+    for index in firstSecondMiddleAndLast {
+      for nonFiniteElement in [Float.nan, .infinity, -.infinity] {
         var values = full
-        values[index] = edge
-        #expect(controller.setFloatArray(values, for: "series"), "\(edge) at index \(index)")
+        values[index] = nonFiniteElement
+        #expect(
+          controller.setFloatArray(values, for: "series"), "\(nonFiniteElement) at index \(index)")
       }
     }
     #expect(controller.setFloatArray([1, 2.5], for: "series"))

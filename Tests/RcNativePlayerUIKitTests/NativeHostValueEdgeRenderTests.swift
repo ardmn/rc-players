@@ -10,295 +10,291 @@
   /// Every value a host may write renders on UIKit with finite component frames, on the Kotlin
   /// `RcHostValueEdgeRenderTest` documents; documents that abuse the frame budget stay refused.
   @MainActor @Suite(.serialized, .timeLimit(.minutes(10))) struct NativeHostValueEdgeRenderTests {
-    static let floats: [Float] = [.nan, .infinity, -.infinity, 1e9, -0.0]
-    static let texts = [
+    typealias EdgeFixtures = NativeHostValueEdgeFixtures
+    typealias Documents = NativeHostValueDocuments
+    typealias Render = UIKitHostValueRender
+
+    /// The non-finite floats, a value past any coordinate limit, and a negative zero.
+    static let edgeFloats: [Float] = [.nan, .infinity, -.infinity, 1e9, -0.0]
+
+    /// 100 KB of one word, of words, and of four-byte characters: each far past AndroidX's
+    /// 4,000-byte document string (`Limits.MAX_STRING_SIZE`).
+    static let edgeTexts = [
       String(repeating: "x", count: 100_000), String(repeating: "word ", count: 20_000),
-      String(repeating: "\u{1F600}", count: 25_000),
+      String(repeating: NativeHostStrings.emoji, count: 25_000),
     ]
 
-    @Test(arguments: try UIKitHostValueEdgeFixtures.cases(kind: "float"))
-    func everyFloatConsumerRendersNonFiniteAndHugeHostValues(_ name: String) async throws {
-      for value in Self.floats {
-        try await UIKitHostValueEdgeFixtures.render(
-          name, .float(value), for: UIKitHostValueEdgeFixtures.floatName, "\(name) with \(value)")
+    @Test(arguments: try EdgeFixtures.names(of: .float))
+    func everyFloatConsumerRendersNonFiniteAndHugeHostValues(_ fixture: String) async throws {
+      for hostFloat in Self.edgeFloats {
+        let document = try EdgeFixtures.data(fixture)
+
+        try await Render.render(
+          document, writing: .float(hostFloat), to: EdgeFixtures.floatName,
+          label: "\(fixture) with \(hostFloat)")
       }
     }
 
-    @Test(arguments: try UIKitHostValueEdgeFixtures.cases(kind: "text"))
-    func everyTextConsumerRendersAHundredKilobyteHostString(_ name: String) async throws {
-      for text in Self.texts {
-        try await UIKitHostValueEdgeFixtures.render(
-          name, .text(text), for: UIKitHostValueEdgeFixtures.textName,
-          "\(name) with \(text.utf8.count) bytes")
+    @Test(arguments: try EdgeFixtures.names(of: .text))
+    func everyTextConsumerRendersAHundredKilobyteHostString(_ fixture: String) async throws {
+      for hostText in Self.edgeTexts {
+        let document = try EdgeFixtures.data(fixture)
+
+        try await Render.render(
+          document, writing: .text(hostText), to: EdgeFixtures.textName,
+          label: "\(fixture) with \(hostText.utf8.count) bytes")
       }
     }
 
-    /// A 200 KB host string, over the 192 KiB of text one frame may lay out, counts as the longest
-    /// text a document can make by itself (`longestDocumentTextBytes`) and renders, as AndroidX
-    /// shows it (`AndroidRemoteContext.setNamedStringOverride`).
-    @Test(arguments: ["long-text", "long-text-length-as-width"])
-    func aHostStringOverTheTextBudgetRenders(_ name: String) async throws {
-      let text = String(repeating: "\u{1F600}", count: 50_000)
-      #expect(text.utf8.count > RemoteComposeNativeExecutionLimits.default.maximumTextBytes)
-      try await UIKitHostValueEdgeFixtures.render(
-        name, .text(text), for: UIKitHostValueEdgeFixtures.textName,
-        "\(name) with \(text.utf8.count) bytes")
+    /// A host string over the 192 KiB of text one frame may lay out counts as the longest text a
+    /// document can make (`longestDocumentTextBytes`) and renders, as AndroidX shows it
+    /// (`AndroidRemoteContext.setNamedStringOverride`).
+    @Test(arguments: EdgeFixtures.longTextNames)
+    func aHostStringOverTheTextBudgetRenders(_ fixture: String) async throws {
+      let hostText = NativeHostStrings.overTheTextBudget
+      #expect(hostText.utf8.count > RemoteComposeNativeExecutionLimits.default.maximumTextBytes)
+
+      try await Render.render(
+        try EdgeFixtures.data(fixture), writing: .text(hostText), to: EdgeFixtures.textName,
+        label: "\(fixture) with \(hostText.utf8.count) bytes")
     }
 
     /// A negative fill fraction lays out as no width and an infinite one as the parent's
-    /// (`NativeLayoutDimension.resolve`), as on AppKit (`NativeAppKitHostValueTests`): a resolved
-    /// value never fails the frame by itself.
-    @Test(arguments: NativeHostValueDocuments.unusualFillFractions)
+    /// (`NativeLayoutDimension.resolve`), as on AppKit: a resolved value never fails the frame.
+    @Test(arguments: Documents.unusualFillFractions)
     func aNegativeOrInfiniteFillFractionDraws(_ fraction: Float) async throws {
-      var errors: [RemoteComposeNativePlayerError] = []
-      let view = RemoteComposeNativePlayerView(
-        data: NativeHostValueDocuments.fillBox(fraction: fraction), resourceResolver: nil,
-        onError: { errors.append($0) })
-      view.frame = CGRect(x: 0, y: 0, width: 100, height: 100)
-      try await waitUntil("\(fraction) opens", within: 60) {
-        !view.isOpeningDocument && !view.isBusy
-      }
-      view.layoutIfNeeded()
-      #expect(errors.isEmpty, "\(fraction): \(errors)")
-      #expect(!UIKitHostValueEdgeFixtures.showsTheErrorLabel(view), "\(fraction)")
-      var pending: [UIView] = [view]
-      var box: NativeComponentView?
-      while box == nil, let next = pending.popLast() {
-        box = (next as? NativeComponentView)?.descendant(withID: NativeHostValueDocuments.fillBoxID)
-        pending.append(contentsOf: next.subviews)
-      }
-      let width = try #require(box, "\(fraction): no box").frame.width
-      #expect(width.isFinite && width >= 0 && width <= 100, "\(fraction): \(width)")
+      let side = CGFloat(Documents.documentSide)
+
+      let player = try await Render.open(
+        Documents.fillBox(fraction: fraction), size: CGSize(width: side, height: side),
+        label: "\(fraction)")
+
+      #expect(player.errors.isEmpty, "\(fraction): \(player.errors)")
+      #expect(!Render.showsTheErrorLabel(player.view), "\(fraction)")
+      let box = try #require(
+        Render.component(Documents.fillBoxID, in: player.view), "\(fraction): no box")
+      let width = box.frame.width
+      #expect(width.isFinite && (0...side).contains(width), "\(fraction): \(width)")
     }
 
     /// A host's NaN, infinite, huge or negative text size or weight renders, as the core and the
     /// Kotlin player take it (`rcTextSizePixels`, `rcFontWeight`): a NaN or negative size is
     /// Android's 12 px (hwui `jni/Paint.cpp:1001`) and a NaN weight the normal 400.
-    @Test(arguments: NativeHostValueDocuments.unusualTextSizesAndWeights)
-    func aHostTextSizeOrWeightRenders(_ value: Float) async throws {
-      var errors: [RemoteComposeNativePlayerError] = []
-      let view = RemoteComposeNativePlayerView(
-        data: NativeHostValueDocuments.hostTextSizeAndWeight(), resourceResolver: nil,
-        onError: { errors.append($0) })
-      view.frame = CGRect(x: 0, y: 0, width: 100, height: 60)
-      try await waitUntil("\(value) opens", within: 60) {
-        !view.isOpeningDocument && !view.isBusy
-      }
-      let result = await view.submit(
-        .float(value), for: NativeHostValueDocuments.hostTextFloatName)
-      #expect(result == .accepted, "\(value)")
-      try await waitUntil("\(value) settles", within: 60) { !view.isBusy }
-      view.setNeedsLayout()
-      view.layoutIfNeeded()
-      _ = UIGraphicsImageRenderer(size: view.bounds.size).image {
-        view.layer.render(in: $0.cgContext)
-      }
-      #expect(errors.isEmpty, "\(value): \(errors)")
-      #expect(!UIKitHostValueEdgeFixtures.showsTheErrorLabel(view), "\(value)")
+    @Test(arguments: Documents.unusualTextSizesAndWeights)
+    func aHostTextSizeOrWeightRenders(_ sizeAndWeight: Float) async throws {
+      let size = CGSize(
+        width: Documents.documentSide, height: Documents.hostTextDocumentHeight)
+      let player = try await Render.open(
+        Documents.hostTextSizeAndWeight(), size: size, label: "\(sizeAndWeight)")
+
+      let result = await player.view.submit(
+        .float(sizeAndWeight), for: Documents.hostTextFloatName)
+      try await Render.drawSettled(player.view, label: "\(sizeAndWeight)")
+
+      #expect(result == .accepted, "\(sizeAndWeight)")
+      #expect(player.errors.isEmpty, "\(sizeAndWeight): \(player.errors)")
+      #expect(!Render.showsTheErrorLabel(player.view), "\(sizeAndWeight)")
     }
 
-    /// A host's 1e9 width is clamped to the parent, as AndroidX's measure clamps an exact size to
-    /// the maximum constraint (`BaseModernMeasurePolicy.measure`, `LegacyMeasurePolicy.measure`),
-    /// and a NaN offset reads 0, as Java's `(int)` reads it where the Kotlin player rounds one.
-    @Test func aHugeWidthFillsTheParentAndANaNOffsetReadsZero() async throws {
-      let width = try await UIKitHostValueEdgeFixtures.render(
-        "width", .float(1e9), for: UIKitHostValueEdgeFixtures.floatName, "width 1e9")
-      #expect(width.canvasFrame?.width == UIKitHostValueEdgeFixtures.size.width)
-      let offset = try await UIKitHostValueEdgeFixtures.render(
-        "offset", .float(.nan), for: UIKitHostValueEdgeFixtures.floatName, "offset NaN")
-      let plain = try await UIKitHostValueEdgeFixtures.render(
-        "offset", .float(0), for: UIKitHostValueEdgeFixtures.floatName, "offset 0")
-      #expect(offset.canvasFrame != nil && offset.canvasFrame == plain.canvasFrame)
+    /// A host's huge width is clamped to the parent, as AndroidX's measure clamps an exact size to
+    /// the maximum constraint (`BaseModernMeasurePolicy.measure`, `LegacyMeasurePolicy.measure`).
+    @Test func aHugeHostWidthFillsTheParent() async throws {
+      let rendered = try await Render.render(
+        try EdgeFixtures.data("width"), writing: .float(1e9), to: EdgeFixtures.floatName,
+        label: "width 1e9")
+
+      #expect(rendered.canvasFrame?.width == EdgeFixtures.size.width)
+    }
+
+    /// A NaN offset reads 0, as AndroidX's `(int)` cast reads it.
+    @Test func aNaNHostOffsetReadsZero() async throws {
+      let nanOffset = try await Render.render(
+        try EdgeFixtures.data("offset"), writing: .float(.nan), to: EdgeFixtures.floatName,
+        label: "offset NaN")
+      let zeroOffset = try await Render.render(
+        try EdgeFixtures.data("offset"), writing: .float(0), to: EdgeFixtures.floatName,
+        label: "offset 0")
+
+      #expect(nanOffset.canvasFrame != nil)
+      #expect(nanOffset.canvasFrame == zeroOffset.canvasFrame)
     }
 
     // MARK: - Hostile documents are still refused
 
-    /// One 4000-byte document string (AndroidX `Limits.MAX_STRING_SIZE`) shown by 50 texts is
-    /// over the 192 KiB of text one frame may show: the document is refused, not laid out.
+    /// AndroidX's longest document string (`Limits.MAX_STRING_SIZE`) shown by enough texts to pass
+    /// the 192 KiB of text one frame may show: the document is refused, not laid out.
     @Test func aDocumentRepeatingItsTextPastTheBudgetIsRefused() async throws {
-      typealias Op = NativeSwiftWireOpcode
-      let wire = NativeTestWire()
-      wire.header(width: 100, height: 100)
-      let textID = 700
-      wire.u8(Op.dataText).int(textID).utf8(String(repeating: "x", count: 4_000))
-      wire.u8(Op.layoutRoot).int(1)
-      for index in 0..<50 { wire.text(id: 3000 + index, reading: textID) }
-      wire.u8(Op.containerEnd)
-      let error = try await UIKitHostValueEdgeFixtures.refusal(of: wire.data)
       let limit = RemoteComposeNativeExecutionLimits.default.maximumTextBytes
+      let longestString = NativeSwiftDocumentDecoder.maximumStringBytes
+      let document = Documents.repeatedDocumentText(
+        textBytes: longestString, textCount: limit / longestString + 1)
+
+      let error = try await Render.refusal(of: document)
+
       #expect(error.contains("UTF-8 bytes; the limit is \(limit)"), "\(error)")
     }
 
     /// A document of more nodes than the budget is refused (the core's decoder, sharing the
-    /// player's 20,000, refuses it first), whatever its values.
+    /// player's limit, refuses it first), whatever its values.
     @Test func aDocumentOverTheNodeBudgetIsRefused() async throws {
-      let count = RemoteComposeNativeExecutionLimits.default.maximumNodeCount
-      let wire = NativeTestWire()
-      wire.header(width: 100, height: 100)
-      wire.u8(NativeSwiftWireOpcode.layoutRoot).int(1)
-      // A box and its content are two nodes.
-      for index in 0...(count / 2) { wire.box(id: 10 + index, size: 1, content: 50_000 + index) }
-      wire.u8(NativeSwiftWireOpcode.containerEnd)
-      let error = try await UIKitHostValueEdgeFixtures.refusal(of: wire.data)
-      #expect(error.contains("Node count exceeds \(count)"), "\(error)")
+      let limit = RemoteComposeNativeExecutionLimits.default.maximumNodeCount
+      let nodesPerBox = 2
+      let document = Documents.boxes(limit / nodesPerBox + 1)
+
+      let error = try await Render.refusal(of: document)
+
+      #expect(error.contains("Node count exceeds \(limit)"), "\(error)")
     }
 
-    // MARK: - The normalisation itself
+    // MARK: - The same write
 
     /// A failed write is recognised by its value on the next open (`failedWrites`,
-    /// `takenHostWrites`), so a NaN must equal a NaN there, as Kotlin's boxed `==` compares
-    /// floats (`floatToIntBits`): every NaN alike, 0 not -0.
-    @Test func aNaNWriteIsTheSameValueAsItself() {
-      let payloadNaN = Float(bitPattern: Float.nan.bitPattern | 1)
-      #expect(NativeSwiftNamedValue.float(.nan).isSameValue(as: .float(payloadNaN)))
+    /// `takenHostWrites`), so a NaN equals any NaN there, as Kotlin's boxed `==` compares floats
+    /// (`floatToIntBits`).
+    @Test func aNaNWriteIsTheSameValueAsAnyNaN() {
+      let otherPayloadNaN = Float(bitPattern: Float.nan.bitPattern | 1)
+
+      #expect(NativeSwiftNamedValue.float(.nan).isSameValue(as: .float(otherPayloadNaN)))
       #expect(NativeSwiftNamedValue.floatArray([1, .nan]).isSameValue(as: .floatArray([1, .nan])))
       #expect(
         NativeSwiftNamedValue.integer(3, float: .nan).isSameValue(as: .integer(3, float: .nan)))
+    }
+
+    /// Kotlin's boxed `==` tells 0 from -0 (`floatToIntBits`), unlike IEEE `==`.
+    @Test func zeroIsNotTheSameWriteAsNegativeZero() {
       #expect(!NativeSwiftNamedValue.float(0).isSameValue(as: .float(-0.0)))
+    }
+
+    @Test func differentWritesAreNotTheSame() {
       #expect(!NativeSwiftNamedValue.float(.nan).isSameValue(as: .float(1)))
       #expect(!NativeSwiftNamedValue.integer(3, float: nil).isSameValue(as: .integer(3, float: 3)))
       #expect(!NativeSwiftNamedValue.floatArray([.nan]).isSameValue(as: .floatArray([.nan, 1])))
-      #expect(NativeSwiftNamedValue.text("a").isSameValue(as: .text("a")))
       #expect(!NativeSwiftNamedValue.float(1).isSameValue(as: .text("1")))
+      #expect(NativeSwiftNamedValue.text("a").isSameValue(as: .text("a")))
     }
 
-    @Test func layoutFloatsReadNaNAsZeroAndStayWithinTheCoordinateLimit() {
-      let limits = RemoteComposeNativeExecutionLimits(maximumCoordinateMagnitude: 10)
-      #expect(limits.layoutCoordinate(.nan) == 0)
-      #expect(limits.layoutCoordinate(.infinity) == 10)
-      #expect(limits.layoutCoordinate(-.infinity) == -10)
-      #expect(limits.layoutCoordinate(-3) == -3)
-      #expect(limits.layoutCoordinate(1e9) == 10)
-    }
+    // MARK: - Draw commands on UIKit
 
-    @Test func anExactSizeStaysWithinTheCanvasLimitAndAFillKeepsItsNaN() {
-      let limits = RemoteComposeNativeExecutionLimits(
-        maximumCanvasDimension: 100, maximumCoordinateMagnitude: 10)
-      let exact = NativeSwiftDimensionType.exact
-      #expect(limits.layoutDimension(1e9, type: exact) == 100)
-      #expect(limits.layoutDimension(-.infinity, type: exact) == -100)
-      #expect(limits.layoutDimension(.nan, type: NativeSwiftDimensionType.exactDp) == 0)
-      #expect(limits.layoutDimension(50, type: exact) == 50)
-      #expect(limits.layoutDimension(.nan, type: NativeSwiftDimensionType.fill).isNaN)
-      #expect(limits.layoutDimension(1e9, type: NativeSwiftDimensionType.weight) == 10)
-    }
+    /// A UIKit draw command holds its coordinates and path to the coordinate limit.
+    @Test func aHugeDrawIsClampedToTheCoordinateLimit() {
+      let limit: Float = 10
+      let far: Float = 1e9
+      let limits = RemoteComposeNativeExecutionLimits(maximumCoordinateMagnitude: Double(limit))
+      let rect = NativeTestDrawCommands.rect(-far, 0, far, 5, path: [far, -far])
 
-    @Test func aNonFiniteDrawIsDroppedAndAHugeOneClamped() {
-      let limits = RemoteComposeNativeExecutionLimits(maximumCoordinateMagnitude: 10)
-      func rect(
-        _ values: [Float], strokeWidth: Float = 1, isStroke: Bool = false, path: [Float] = []
-      ) -> NativeSwiftDrawCommandSnapshot {
-        let elements =
-          path.isEmpty
-          ? [] : [NativeSwiftPathElementSnapshot(kind: NativeSwiftPathCommand.move, values: path)]
-        return NativeSwiftDrawCommandSnapshot(
-          kind: NativeSwiftDrawKind.rect, values: values, colorARGB: 0xff00_00ff, alpha: 1,
-          strokeWidth: strokeWidth, isStroke: isStroke, strokeCap: .butt, strokeJoin: .miter,
-          blendMode: .sourceOver, path: elements,
-          pathWinding: .nonZero, image: nil, textureImageID: nil, textureTileModeX: 0,
-          textureTileModeY: 0, shaderMatrix: nil, filterQuality: nil,
-          usesComponentGeometry: false, gradient: nil, text: nil, textSize: 14, textFlags: 0,
-          unsetValueIndices: [], offscreenTarget: nil)
-      }
-      #expect(limits.isDrawable(rect([0, 0, 5, 5])))
-      #expect(!limits.isDrawable(rect([0, .nan, 5, 5])))
-      #expect(!limits.isDrawable(rect([0, 0, .infinity, 5])))
-      // Only a stroke reads the width (Skia's `SkCanvas` rejects a stroke's infinite bounds).
-      #expect(limits.isDrawable(rect([0, 0, 5, 5], strokeWidth: .infinity)))
-      #expect(!limits.isDrawable(rect([0, 0, 5, 5], strokeWidth: .infinity, isStroke: true)))
-      #expect(!limits.isDrawable(rect([0, 0, 5, 5], path: [-.infinity, 0])))
-      let clamped = NativeDrawCommand(rect([-1e9, 0, 1e9, 5], path: [1e9, -1e9]), limits: limits)
-      #expect(clamped.values == [-10, 0, 10, 5])
-      #expect(clamped.path.first?.values == [10, -10])
+      let command = NativeDrawCommand(rect, limits: limits)
+
+      let clampedLimit = CGFloat(limit)
+      #expect(command.values == [-clampedLimit, 0, clampedLimit, 5])
+      #expect(command.path.first?.values == [clampedLimit, -clampedLimit])
     }
   }
 
-  /// The core tests' `Fixtures/host-value-edges`, read from the source tree so the documents stay
-  /// the one copy the Kotlin test checks.
-  @MainActor enum UIKitHostValueEdgeFixtures {
-    /// `RcHostValueEdgeRenderTest.FLOAT_NAME` and `TEXT_NAME`, `WIDTH` and `HEIGHT`.
-    static let floatName = "USER:v"
-    static let textName = "USER:s"
-    static let size = CGSize(width: 100, height: 60)
-    /// The fixtures' canvas component.
-    static let canvasID = 3
-    nonisolated static var directory: URL {
-      URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-        .appendingPathComponent("RcNativePlayerCoreTests/Fixtures/host-value-edges")
+  /// Opens documents in a UIKit player view and reads what it shows.
+  @MainActor enum UIKitHostValueRender {
+    /// The longest a document may take to open or settle on a loaded simulator.
+    static let settleSeconds: TimeInterval = 60
+    /// Frames drawn after a write: enough for a frame scheduled by the write to land.
+    static let framesAfterAWrite = 4
+
+    /// A player view and the errors it has reported.
+    @MainActor final class Player {
+      let view: RemoteComposeNativePlayerView
+      var errors: [RemoteComposeNativePlayerError] = []
+
+      init(data: Data, size: CGSize) {
+        weak var reported: Player?
+        view = RemoteComposeNativePlayerView(
+          data: data, resourceResolver: nil, onError: { reported?.errors.append($0) })
+        view.frame = CGRect(origin: .zero, size: size)
+        reported = self
+      }
     }
 
-    nonisolated static func cases(kind: String) throws -> [String] {
-      let index = try String(
-        contentsOf: directory.appendingPathComponent("index.tsv"), encoding: .utf8)
-      let rows = index.split(separator: "\n").map { $0.split(separator: "\t").map(String.init) }
-      return rows.filter { $0.count == 2 && $0[1] == kind }.map { $0[0] }
+    /// A player view showing `data` at `size`, once it has opened.
+    static func open(_ data: Data, size: CGSize, label: String) async throws -> Player {
+      let player = Player(data: data, size: size)
+      try await waitUntil("\(label) opens", within: settleSeconds) {
+        !player.view.isOpeningDocument && !player.view.isBusy
+      }
+      player.view.layoutIfNeeded()
+      return player
+    }
+
+    /// Waits for `view` to settle, then lays it out and draws one frame.
+    @discardableResult
+    static func drawSettled(_ view: RemoteComposeNativePlayerView, label: String) async throws
+      -> UIImage
+    {
+      try await waitUntil("\(label) settles", within: settleSeconds) { !view.isBusy }
+      view.setNeedsLayout()
+      view.layoutIfNeeded()
+      return UIGraphicsImageRenderer(size: view.bounds.size).image {
+        view.layer.render(in: $0.cgContext)
+      }
     }
 
     struct Rendered {
       let canvasFrame: CGRect?
     }
 
-    /// Opens `name` in a player view, writes `value`, and requires the write accepted, nothing
-    /// reported, the document shown rather than the error label, every component frame finite,
-    /// and a few frames drawn.
+    /// Opens `document`, writes `hostValue` to `hostName`, and requires the write accepted,
+    /// nothing reported, the document shown rather than the error label, every component frame
+    /// finite, and a few frames drawn.
     @discardableResult
     static func render(
-      _ name: String, _ value: RemoteComposeNativeNamedValue, for variable: String,
-      _ label: String
+      _ document: Data, writing hostValue: RemoteComposeNativeNamedValue, to hostName: String,
+      label: String
     ) async throws -> Rendered {
-      var errors: [RemoteComposeNativePlayerError] = []
-      let view = RemoteComposeNativePlayerView(
-        data: try Data(contentsOf: directory.appendingPathComponent("\(name).rc")),
-        resourceResolver: nil, onError: { errors.append($0) })
-      view.frame = CGRect(origin: .zero, size: size)
-      try await waitUntil("\(label) opens", within: 60) {
-        !view.isOpeningDocument && !view.isBusy
+      let size = NativeHostValueEdgeFixtures.size
+      let player = try await open(document, size: size, label: label)
+      #expect(player.errors.isEmpty, "\(label) before the write: \(player.errors)")
+
+      #expect(await player.view.submit(hostValue, for: hostName) == .accepted, "\(label)")
+      for _ in 0..<framesAfterAWrite {
+        let frame = try await drawSettled(player.view, label: label)
+        #expect(frame.size == size, "\(label)")
       }
-      #expect(errors.isEmpty, "\(label) before the write: \(errors)")
-      #expect(await view.submit(value, for: variable) == .accepted, "\(label)")
-      try await waitUntil("\(label) settles", within: 60) { !view.isBusy }
-      for _ in 0..<4 {
-        view.setNeedsLayout()
-        view.layoutIfNeeded()
-        let image = UIGraphicsImageRenderer(size: size).image {
-          view.layer.render(in: $0.cgContext)
-        }
-        #expect(image.size == size, "\(label)")
+
+      #expect(player.errors.isEmpty, "\(label): \(player.errors)")
+      #expect(!showsTheErrorLabel(player.view), "\(label) shows the error label")
+      for component in components(in: player.view) {
+        let frame = component.frame
+        let edges = [frame.minX, frame.minY, frame.width, frame.height]
+        let edgesAreFinite = edges.allSatisfy(\.isFinite)
+        #expect(edgesAreFinite, "\(label): a component at \(frame)")
       }
-      #expect(errors.isEmpty, "\(label): \(errors)")
-      #expect(!showsTheErrorLabel(view), "\(label) shows the error label")
-      var pending: [UIView] = [view]
-      var canvasFrame: CGRect?
-      while let next = pending.popLast() {
-        if let component = next as? NativeComponentView {
-          let frame = component.frame
-          let isFinite = [frame.minX, frame.minY, frame.width, frame.height].allSatisfy {
-            $0.isFinite
-          }
-          #expect(isFinite, "\(label): a component at \(frame)")
-          if canvasFrame == nil { canvasFrame = component.descendant(withID: canvasID)?.frame }
-        }
-        pending.append(contentsOf: next.subviews)
-      }
-      return Rendered(canvasFrame: canvasFrame)
+      let canvas = component(NativeHostValueEdgeFixtures.canvasID, in: player.view)
+      return Rendered(canvasFrame: canvas?.frame)
     }
 
     /// The error the player reports for `data`, which it must refuse rather than show.
     static func refusal(of data: Data) async throws -> String {
-      var errors: [RemoteComposeNativePlayerError] = []
-      let view = RemoteComposeNativePlayerView(
-        data: data, resourceResolver: nil, onError: { errors.append($0) })
-      view.frame = CGRect(origin: .zero, size: CGSize(width: 100, height: 100))
-      try await waitUntil("the refusal", within: 120) {
-        !view.isOpeningDocument && !view.isBusy && !errors.isEmpty
+      let side = CGFloat(NativeHostValueDocuments.documentSide)
+      let refusalSeconds: TimeInterval = 120
+      let player = Player(data: data, size: CGSize(width: side, height: side))
+      try await waitUntil("the refusal", within: refusalSeconds) {
+        !player.view.isOpeningDocument && !player.view.isBusy && !player.errors.isEmpty
       }
-      #expect(showsTheErrorLabel(view), "the refused document is not reported on screen")
-      return errors.map { String(describing: $0) }.joined(separator: "; ")
+      #expect(showsTheErrorLabel(player.view), "the refused document is not reported on screen")
+      return player.errors.map { String(describing: $0) }.joined(separator: "; ")
     }
 
     /// Whether the player shows its own error label, not a label inside the document.
     static func showsTheErrorLabel(_ view: RemoteComposeNativePlayerView) -> Bool {
       view.subviews.contains { ($0 as? UILabel)?.isHidden == false }
+    }
+
+    /// Every component view under `view`.
+    static func components(in view: UIView) -> [NativeComponentView] {
+      view.subviews.flatMap { subview in
+        [subview as? NativeComponentView].compactMap { $0 } + components(in: subview)
+      }
+    }
+
+    /// The component view of `componentID` under `view`.
+    static func component(_ componentID: Int, in view: UIView) -> NativeComponentView? {
+      components(in: view).lazy.compactMap { $0.descendant(withID: componentID) }.first
     }
   }
 #endif

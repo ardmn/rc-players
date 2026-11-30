@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 import Testing
 
@@ -60,11 +61,6 @@ import Testing
         limits: RemoteComposeNativeExecutionLimits(maximumFrameWork: 4))
     }
 
-    // A resolved coordinate is never refused: layout reads NaN as 0, a draw keeps it for
-    // `isDrawable`, and both hold the rest to the coordinate limit.
-    let coordinates = RemoteComposeNativeExecutionLimits(maximumCoordinateMagnitude: 10)
-    #expect(coordinates.layoutCoordinate(.nan) == 0 && coordinates.layoutCoordinate(-11) == -10)
-    #expect(coordinates.drawCoordinate(.nan).isNaN && coordinates.drawCoordinate(.infinity) == 10)
     let numbers = NativeFrameBudget()
     expect(.canvasTooLarge(actual: 101, maximum: 100)) {
       try numbers.validateCanvasDimensions(
@@ -106,6 +102,92 @@ import Testing
       try actionWork.recordWork(
         1, limits: RemoteComposeNativeExecutionLimits(maximumFrameWork: 2))
     }
+  }
+
+  // MARK: - Resolved values are normalised, never refused
+
+  /// The coordinate limit the normalisation tests hold values to.
+  static let coordinateLimit: CGFloat = 10
+  /// The canvas limit the exact-size tests hold sizes to, apart from ``coordinateLimit``.
+  static let canvasLimit: CGFloat = 100
+  static let limits = RemoteComposeNativeExecutionLimits(
+    maximumCanvasDimension: Double(canvasLimit),
+    maximumCoordinateMagnitude: Double(coordinateLimit))
+
+  /// A resolved layout float and the coordinate it lays out at: NaN reads 0, as AndroidX's `(int)`
+  /// cast reads it, and the rest is held to ±``coordinateLimit``.
+  static let layoutCoordinates: [(resolved: Float, laidOut: CGFloat)] = [
+    (.nan, 0), (.infinity, coordinateLimit), (-.infinity, -coordinateLimit), (-3, -3),
+    (1e9, coordinateLimit), (-11, -coordinateLimit),
+  ]
+
+  @Test func aLayoutCoordinateReadsNaNAsZeroAndIsHeldToTheLimit() {
+    for (resolved, laidOut) in Self.layoutCoordinates {
+      let coordinate = Self.limits.layoutCoordinate(resolved)
+
+      #expect(coordinate == laidOut, "\(resolved)")
+    }
+  }
+
+  /// A parent clamps an exact size further, as AndroidX's `BaseModernMeasurePolicy.measure` does;
+  /// a NaN size reads 0.
+  @Test func anExactSizeIsHeldToTheCanvasLimitAndNaNReadsZero() {
+    let exact = NativeSwiftDimensionType.exact
+
+    #expect(Self.limits.layoutDimension(1e9, type: exact) == Self.canvasLimit)
+    #expect(Self.limits.layoutDimension(-.infinity, type: exact) == -Self.canvasLimit)
+    #expect(Self.limits.layoutDimension(50, type: exact) == 50)
+    #expect(Self.limits.layoutDimension(.nan, type: NativeSwiftDimensionType.exactDp) == 0)
+  }
+
+  /// A fill's NaN fraction is a bare `fillMaxWidth()`, so it reaches the layout as NaN.
+  @Test func aFillFractionKeepsItsNaN() {
+    let fraction = Self.limits.layoutDimension(.nan, type: NativeSwiftDimensionType.fill)
+
+    #expect(fraction.isNaN)
+  }
+
+  @Test func aWeightIsHeldToTheCoordinateLimit() {
+    let weight = Self.limits.layoutDimension(1e9, type: NativeSwiftDimensionType.weight)
+
+    #expect(weight == Self.coordinateLimit)
+  }
+
+  /// A draw coordinate keeps NaN, which some commands carry as "unset", for `isDrawable` to judge.
+  @Test func aDrawCoordinateKeepsNaNAndIsHeldToTheLimit() {
+    #expect(Self.limits.drawCoordinate(.nan).isNaN)
+    #expect(Self.limits.drawCoordinate(.infinity) == Self.coordinateLimit)
+    #expect(Self.limits.drawCoordinate(-1e9) == -Self.coordinateLimit)
+  }
+
+  // MARK: - What Skia draws
+
+  typealias Draws = NativeTestDrawCommands
+
+  @Test func aFiniteRectIsDrawable() {
+    #expect(Self.limits.isDrawable(Draws.rect(0, 0, 5, 5)))
+  }
+
+  /// Skia draws nothing for a non-finite shape (`SkCanvas::quickReject`).
+  @Test func aRectWithANonFiniteEdgeIsNotDrawable() {
+    #expect(!Self.limits.isDrawable(Draws.rect(0, .nan, 5, 5)))
+    #expect(!Self.limits.isDrawable(Draws.rect(0, 0, .infinity, 5)))
+  }
+
+  /// Only a stroke reads the width: Skia rejects a stroke's infinite bounds, and a fill's are its
+  /// shape's.
+  @Test func anInfiniteStrokeWidthStopsAStrokeButNotAFill() {
+    let fill = Draws.rect(0, 0, 5, 5, strokeWidth: .infinity)
+    let stroke = Draws.rect(0, 0, 5, 5, strokeWidth: .infinity, isStroke: true)
+
+    #expect(Self.limits.isDrawable(fill))
+    #expect(!Self.limits.isDrawable(stroke))
+  }
+
+  @Test func aCommandWithANonFinitePathPointIsNotDrawable() {
+    let rect = Draws.rect(0, 0, 5, 5, path: [-.infinity, 0])
+
+    #expect(!Self.limits.isDrawable(rect))
   }
 
   private func expect(

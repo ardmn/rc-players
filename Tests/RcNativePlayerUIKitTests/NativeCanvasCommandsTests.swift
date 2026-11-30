@@ -9,217 +9,267 @@ import Testing
 /// canvas stops it; the UIKit and AppKit renderers share it.
 @Suite struct NativeCanvasCommandsTests {
   typealias Kind = NativeSwiftDrawKind
+  typealias Draws = NativeTestDrawCommands
+  typealias Command = NativeSwiftDrawCommandSnapshot
 
-  static func command(
-    _ kind: Int, _ values: [Float] = [], alpha: Float = 1, path: [Float]? = nil
-  ) -> NativeSwiftDrawCommandSnapshot {
-    let elements =
-      path.map { [NativeSwiftPathElementSnapshot(kind: NativeSwiftPathCommand.move, values: $0)] }
-      ?? []
-    return NativeSwiftDrawCommandSnapshot(
-      kind: kind, values: values, colorARGB: 0xff00_00ff, alpha: alpha, strokeWidth: 1,
-      isStroke: false, strokeCap: .butt, strokeJoin: .miter, blendMode: .sourceOver,
-      path: elements,
-      pathWinding: .nonZero, image: nil, textureImageID: nil, textureTileModeX: 0,
-      textureTileModeY: 0, shaderMatrix: nil, filterQuality: nil, usesComponentGeometry: false,
-      gradient: nil, text: nil, textSize: 14, textFlags: 0, unsetValueIndices: [],
-      offscreenTarget: nil)
+  /// A command a renderer is left to draw, named by what it does; a marker by its tag.
+  enum Drawn: Equatable {
+    case save
+    case restore
+    case transform
+    case redirect
+    case marker(Int)
+    case other(kind: Int)
   }
 
-  static let save = command(Kind.matrixSave)
-  static let restore = command(Kind.matrixRestore)
-  /// A rect at `x`, so the kept draws can be told apart.
-  static func rect(_ x: Float) -> NativeSwiftDrawCommandSnapshot {
-    command(Kind.rect, [x, 0, x + 5, 5])
-  }
-
-  /// A kept save and restore as ``kept(_:)`` spells them.
-  static let saved = "kind \(Kind.matrixSave)"
-  static let restored = "kind \(Kind.matrixRestore)"
-
-  /// The kept commands as kinds, a rect as its x.
-  static func kept(_ commands: [NativeSwiftDrawCommandSnapshot]) -> [String] {
-    NativeCanvasCommands.drawable(commands).map {
-      $0.kind == Kind.rect ? "rect \(Int($0.values[0]))" : "kind \($0.kind)"
+  /// The commands `NativeCanvasCommands.drawable` leaves of `commands`, as ``Drawn`` values.
+  static func drawn(_ commands: [Command]) -> [Drawn] {
+    NativeCanvasCommands.drawable(commands).map { command in
+      switch command.kind {
+      case Kind.matrixSave: .save
+      case Kind.matrixRestore: .restore
+      case Kind.matrixTranslate, Kind.matrixScale, Kind.matrixRotate, Kind.matrixSkew,
+        Kind.matrixFromPath:
+        .transform
+      case Kind.drawToBitmap: .redirect
+      case Kind.rect: .marker(Int(command.values[0]))
+      default: .other(kind: command.kind)
+      }
     }
   }
 
-  static let badTransforms: [NativeSwiftDrawCommandSnapshot] = [
-    command(Kind.matrixTranslate, [.nan, 0]), command(Kind.matrixTranslate, [0, .infinity]),
-    command(Kind.matrixScale, [.nan, 1, .nan, .nan]), command(Kind.matrixScale, [1, 1, 5, .nan]),
-    command(Kind.matrixRotate, [.infinity, .nan, .nan]),
-    command(Kind.matrixRotate, [45, -.infinity, 0]), command(Kind.matrixSkew, [.nan, 0]),
-    command(Kind.matrixFromPath, [1, 0, 0, 1, .nan, 0]),
+  static let save = Draws.command(Kind.matrixSave)
+  static let restore = Draws.command(Kind.matrixRestore)
+
+  /// The side of a ``marker(_:)``; any finite size draws.
+  static let markerSide: Float = 5
+
+  /// A small rect whose left edge is `tag`, so the draws left can be told apart.
+  static func marker(_ tag: Int) -> Command {
+    let left = Float(tag)
+    return Draws.rect(left, 0, left + markerSide, markerSide)
+  }
+
+  static func translate(dx: Float, dy: Float) -> Command {
+    Draws.command(Kind.matrixTranslate, [dx, dy])
+  }
+
+  static func scale(x: Float, y: Float, pivotX: Float, pivotY: Float) -> Command {
+    Draws.command(Kind.matrixScale, [x, y, pivotX, pivotY])
+  }
+
+  static func rotate(degrees: Float, pivotX: Float, pivotY: Float) -> Command {
+    Draws.command(Kind.matrixRotate, [degrees, pivotX, pivotY])
+  }
+
+  static func skew(x: Float, y: Float) -> Command {
+    Draws.command(Kind.matrixSkew, [x, y])
+  }
+
+  /// A `MatrixFromPath` whose six values are `matrix`'s, in `CGAffineTransform`'s order.
+  static func matrix(_ matrix: CGAffineTransform) -> Command {
+    let values = [matrix.a, matrix.b, matrix.c, matrix.d, matrix.tx, matrix.ty].map { Float($0) }
+    return Draws.command(Kind.matrixFromPath, values)
+  }
+
+  static func clipRect(_ left: Float, _ top: Float, _ right: Float, _ bottom: Float) -> Command {
+    Draws.command(Kind.clipRect, [left, top, right, bottom])
+  }
+
+  /// A `ClipPath` of a one-point path at `point`, combined by region operation `regionOp`.
+  static func clipPath(regionOp: Float, point: [Float]) -> Command {
+    Draws.command(Kind.clipPath, [regionOp], path: point)
+  }
+
+  /// Each matrix command with a non-finite operand; a NaN pivot x is no operand.
+  static let transformsWithANonFiniteOperand: [Command] = [
+    translate(dx: .nan, dy: 0), translate(dx: 0, dy: .infinity),
+    scale(x: .nan, y: 1, pivotX: .nan, pivotY: .nan), scale(x: 1, y: 1, pivotX: 5, pivotY: .nan),
+    rotate(degrees: .infinity, pivotX: .nan, pivotY: .nan),
+    rotate(degrees: 45, pivotX: -.infinity, pivotY: 0), skew(x: .nan, y: 0),
+    matrix(CGAffineTransform(a: 1, b: 0, c: 0, d: 1, tx: .nan, ty: 0)),
   ]
 
   /// Skia rejects every draw under a non-finite matrix (`SkCanvas::quickReject`) until the restore
   /// that pops it; a nested scope inherits it, and the scope outside it draws again.
-  @Test(arguments: badTransforms)
-  func aNonFiniteTransformDrawsNothingUntilItsRestore(_ transform: NativeSwiftDrawCommandSnapshot) {
+  @Test(arguments: transformsWithANonFiniteOperand)
+  func aNonFiniteTransformDrawsNothingUntilItsRestore(_ transform: Command) {
     let commands = [
-      Self.save, transform, Self.rect(1), Self.save, Self.rect(2), Self.restore, Self.rect(3),
-      Self.restore, Self.rect(4),
+      Self.save, transform, Self.marker(1), Self.save, Self.marker(2), Self.restore,
+      Self.marker(3), Self.restore, Self.marker(4),
     ]
-    #expect(
-      Self.kept(commands) == [Self.saved, Self.saved, Self.restored, Self.restored, "rect 4"],
-      "\(transform.kind) \(transform.values)")
+
+    let drawn = Self.drawn(commands)
+
+    #expect(drawn == [.save, .save, .restore, .restore, .marker(4)], "\(transform.values)")
   }
 
-  /// Without a save, the node's own scope draws nothing more; a stray restore does not end it.
+  /// Without a save the node's own scope draws nothing more; a stray restore does not end it.
   @Test func aNonFiniteTransformOutsideASaveSuppressesTheRestOfTheNode() {
     let commands = [
-      Self.rect(1), Self.command(Kind.matrixTranslate, [.nan, .nan]), Self.restore, Self.rect(2),
+      Self.marker(1), Self.translate(dx: .nan, dy: .nan), Self.restore, Self.marker(2),
     ]
-    #expect(Self.kept(commands) == ["rect 1", Self.restored])
+
+    let drawn = Self.drawn(commands)
+
+    #expect(drawn == [.marker(1), .restore])
   }
 
-  /// A NaN pivot x is AndroidX's "no pivot" (`AndroidPaintContext.matrixRotate`,
-  /// `matrixScale`): the transform applies, its pivot y ignored with it.
+  /// A NaN pivot x is AndroidX's "no pivot" (`AndroidPaintContext.matrixRotate`, `matrixScale`):
+  /// the transform applies, and its pivot y is ignored with it.
   @Test func aNaNPivotIsNoPivot() {
-    let rotate = Self.command(Kind.matrixRotate, [45, .nan, .infinity])
-    let scale = Self.command(Kind.matrixScale, [2, 3, .nan, .nan])
-    let kinds = ["kind \(Kind.matrixRotate)", "kind \(Kind.matrixScale)", "rect 1"]
-    #expect(Self.kept([rotate, scale, Self.rect(1)]) == kinds)
+    let rotate = Self.rotate(degrees: 45, pivotX: .nan, pivotY: .infinity)
+    let scale = Self.scale(x: 2, y: 3, pivotX: .nan, pivotY: .nan)
+
+    let drawn = Self.drawn([rotate, scale, Self.marker(1)])
+
+    #expect(drawn == [.transform, .transform, .marker(1)])
   }
 
   /// `SkCanvas::clipRect` returns without clipping for a non-finite rectangle.
   @Test func aNonFiniteClipRectIsIgnored() {
-    let clip = Self.command(Kind.clipRect, [0, .nan, 10, 10])
-    #expect(
-      Self.kept([Self.save, clip, Self.rect(1), Self.restore])
-        == [Self.saved, "rect 1", Self.restored])
+    let clip = Self.clipRect(0, .nan, 10, 10)
+
+    let drawn = Self.drawn([Self.save, clip, Self.marker(1), Self.restore])
+
+    #expect(drawn == [.save, .marker(1), .restore])
   }
 
-  /// `SkRegion::setPath` reads a non-finite path as empty: intersecting with it clips everything
-  /// away until the restore; cutting it out changes nothing.
-  @Test func aNonFiniteClipPathClipsAwayOnlyWhenItIntersects() {
-    let intersect = Self.command(
-      Kind.clipPath, [Float(NativeSwiftClipRegionOp.intersect)], path: [0, .nan])
-    let difference = Self.command(
-      Kind.clipPath, [Float(NativeSwiftClipRegionOp.difference)], path: [.infinity, 0])
-    #expect(
-      Self.kept([Self.save, intersect, Self.rect(1), Self.restore, Self.rect(2)])
-        == [Self.saved, Self.restored, "rect 2"])
-    #expect(Self.kept([difference, Self.rect(1)]) == ["rect 1"])
-    // A region operation the renderers cannot read as an integer is no clip at all.
-    let unreadable = Self.command(Kind.clipPath, [.nan], path: [0, 0])
-    #expect(Self.kept([unreadable, Self.rect(1)]) == ["rect 1"])
+  /// `SkRegion::setPath` reads a non-finite path as empty, so intersecting with it clips the
+  /// scope away until its restore.
+  @Test func aNonFiniteIntersectingClipPathClipsItsScopeAway() {
+    let intersect = Float(NativeSwiftClipRegionOp.intersect)
+    let clip = Self.clipPath(regionOp: intersect, point: [0, .nan])
+
+    let drawn = Self.drawn([Self.save, clip, Self.marker(1), Self.restore, Self.marker(2)])
+
+    #expect(drawn == [.save, .restore, .marker(2)])
   }
 
-  /// Saves and restores pair up whatever their paint, and every other draw is judged on its own.
-  @Test func savesAreKeptAndOtherDrawsDroppedOnTheirOwn() {
-    let commands = [
-      Self.command(Kind.matrixSave, alpha: .nan), Self.command(Kind.rect, [0, .nan, 5, 5]),
-      Self.rect(1), Self.command(Kind.matrixRestore, alpha: .infinity),
-    ]
-    #expect(Self.kept(commands) == [Self.saved, "rect 1", Self.restored])
+  /// Cutting an empty region (`SkRegion::setPath` of a non-finite path) out changes nothing.
+  @Test func aNonFiniteDifferenceClipPathIsIgnored() {
+    let difference = Float(NativeSwiftClipRegionOp.difference)
+    let clip = Self.clipPath(regionOp: difference, point: [.infinity, 0])
+
+    let drawn = Self.drawn([clip, Self.marker(1)])
+
+    #expect(drawn == [.marker(1)])
   }
 
-  /// A `DrawToBitmap` redirect to `bitmapID`; 0 is the main canvas.
-  static func redirect(_ bitmapID: Int) -> NativeSwiftDrawCommandSnapshot {
-    let base = command(Kind.drawToBitmap)
-    let side = bitmapID == 0 ? 0 : 8
-    return NativeSwiftDrawCommandSnapshot(
-      kind: base.kind, values: base.values, colorARGB: base.colorARGB, alpha: base.alpha,
-      strokeWidth: base.strokeWidth, isStroke: base.isStroke, strokeCap: base.strokeCap,
-      strokeJoin: base.strokeJoin, blendMode: base.blendMode, path: base.path,
-      pathWinding: base.pathWinding, image: nil, textureImageID: nil, textureTileModeX: 0,
-      textureTileModeY: 0, shaderMatrix: nil, filterQuality: nil, usesComponentGeometry: false,
-      gradient: nil, text: nil, textSize: base.textSize, textFlags: 0, unsetValueIndices: [],
-      offscreenTarget: NativeSwiftOffscreenTargetSnapshot(
-        bitmapID: bitmapID, mode: 0, colorARGB: 0, width: side, height: side))
+  /// The renderers read the region operation as an integer, so a NaN one is no clip at all.
+  @Test func aClipPathWithoutAnIntegerRegionOperationIsIgnored() {
+    let clip = Self.clipPath(regionOp: .nan, point: [0, 0])
+
+    let drawn = Self.drawn([clip, Self.marker(1)])
+
+    #expect(drawn == [.marker(1)])
+  }
+
+  /// Saves and restores pair up whatever their paint, so the scopes after them stay balanced.
+  @Test func aSaveAndRestoreAreKeptWhateverTheirPaint() {
+    let save = Draws.command(Kind.matrixSave, alpha: .nan)
+    let restore = Draws.command(Kind.matrixRestore, alpha: .infinity)
+
+    let drawn = Self.drawn([save, Self.marker(1), restore])
+
+    #expect(drawn == [.save, .marker(1), .restore])
+  }
+
+  /// A non-finite draw is dropped by itself and stops nothing after it.
+  @Test func aNonFiniteDrawIsDroppedOnItsOwn() {
+    let rectWithANaNTop = Draws.rect(0, .nan, 5, 5)
+
+    let drawn = Self.drawn([rectWithANaNTop, Self.marker(1)])
+
+    #expect(drawn == [.marker(1)])
   }
 
   /// A `DrawToBitmap` draws into another canvas (`AndroidPaintContext.drawToBitmap` swaps
   /// `mCanvas`), whose matrix the earlier transform did not touch.
   @Test func aDrawToBitmapEndsTheSuppression() {
+    let bitmapID = 5
     let commands = [
-      Self.command(Kind.matrixTranslate, [.nan, 0]), Self.rect(1), Self.redirect(5), Self.rect(2),
+      Self.translate(dx: .nan, dy: 0), Self.marker(1), Draws.redirect(toBitmap: bitmapID),
+      Self.marker(2),
     ]
-    #expect(Self.kept(commands) == ["kind \(Kind.drawToBitmap)", "rect 2"])
+
+    let drawn = Self.drawn(commands)
+
+    #expect(drawn == [.redirect, .marker(2)])
   }
 
   /// Each canvas keeps its own matrix, as AndroidX returns to `mMainCanvas` or the bitmap's cached
-  /// `Canvas` (`mCCache`), so a suppression holds again when drawing returns to it.
+  /// `Canvas` (`mCCache`), so a suppression holds again when drawing returns to its canvas.
   @Test func returningToACanvasRestoresItsSuppression() {
-    let nan = Self.command(Kind.matrixTranslate, [.nan, 0])
+    let suppressed = 5
+    let fresh = 6
+    let main = NativeSwiftDrawToBitmapID.mainCanvas
+    let nonFinite = Self.translate(dx: .nan, dy: 0)
     let commands = [
-      nan, Self.rect(1), Self.redirect(5), Self.rect(2), nan, Self.rect(3), Self.redirect(0),
-      Self.rect(4), Self.redirect(6), Self.rect(5), Self.redirect(5), Self.rect(6),
+      nonFinite, Self.marker(1), Draws.redirect(toBitmap: suppressed), Self.marker(2), nonFinite,
+      Self.marker(3), Draws.redirect(toBitmap: main), Self.marker(4),
+      Draws.redirect(toBitmap: fresh), Self.marker(5), Draws.redirect(toBitmap: suppressed),
+      Self.marker(6),
     ]
-    let redirect = "kind \(Kind.drawToBitmap)"
-    #expect(
-      Self.kept(commands) == [redirect, "rect 2", redirect, redirect, "rect 5", redirect])
+
+    let drawn = Self.drawn(commands)
+
+    #expect(drawn == [.redirect, .marker(2), .redirect, .redirect, .marker(5), .redirect])
   }
 
-  // MARK: - Values the UIKit player draws
+  // MARK: - Draw values on UIKit
 
-  /// A transform's operands and an arc's angles are not coordinates: a spinner's angle grows past
-  /// the coordinate limit in 46 minutes at 360°/s, and clamping it would freeze the spinner.
-  @Test func anglesScalesAndMatricesAreNotClampedAsCoordinates() {
-    let limits = RemoteComposeNativeExecutionLimits(maximumCoordinateMagnitude: 10)
-    let rotate = Self.command(Kind.matrixRotate, [1_000_090, 50, .nan])
-    #expect(limits.drawValues(of: rotate).prefix(2) == [1_000_090, 50])
-    #expect(limits.drawValues(of: rotate)[2].isNaN)
-    let scale = Self.command(Kind.matrixScale, [1e7, -1e7, 20, 20])
-    #expect(limits.drawValues(of: scale) == [1e7, -1e7, 20, 20])
-    let matrix = Self.command(Kind.matrixFromPath, [100, 0, 0, 100, 1e8, 0])
-    #expect(limits.drawValues(of: matrix) == [100, 0, 0, 100, 1e8, 0])
-    let translate = Self.command(Kind.matrixTranslate, [1e8, -1e8])
-    #expect(limits.drawValues(of: translate) == [1e8, -1e8])
-    let arc = Self.command(Kind.arc, [-100, 0, 100, 5, 1_000_090, 1e7])
-    #expect(limits.drawValues(of: arc) == [-10, 0, 10, 5, 1_000_090, 1e7])
-    #expect(limits.drawValues(of: Self.command(Kind.rect, [-100, 0, 100, 5])) == [-10, 0, 10, 5])
-  }
+  /// The coordinate limit the draw-value tests hold coordinates to.
+  static let coordinateLimit: Float = 10
+  /// A hundred times ``coordinateLimit``: a coordinate this far is clamped, an angle is not.
+  static let farPastTheLimit: Float = 1_000
 
-  // MARK: - The text budget
+  static let limits = RemoteComposeNativeExecutionLimits(
+    maximumCoordinateMagnitude: Double(coordinateLimit))
 
-  /// A string counts at most the longest text a document can make by itself, a `TextMerge`
-  /// result of 16K UTF-16 units of at most 3 bytes each, and costs at most one host placement's
-  /// work; a host's longer string renders.
-  @Test func aStringCountsAtMostTheLongestDocumentText() throws {
-    #expect(
-      RemoteComposeNativeExecutionLimits.longestDocumentTextBytes
-        == 3 * NativeSwiftDocumentSession.maximumTextMergeLength)
-    let longest = RemoteComposeNativeExecutionLimits.longestDocumentTextBytes
-    var budget = NativeFrameBudget()
-    try budget.recordStrings(
-      [String(repeating: "\u{1F600}", count: 50_000)], limits: .default)
-    #expect(
-      budget.textBytes == longest
-        && budget.work == RemoteComposeNativeExecutionLimits.hostStringPlacementWork)
-    // A document's own text counts in full, and repeating it still runs out of budget.
-    let documentText = String(repeating: "x", count: 4_000)
-    var repeated = NativeFrameBudget()
-    #expect(throws: RemoteComposeNativeLimitError.self) {
-      for _ in 0..<50 { try repeated.recordStrings([documentText], limits: .default) }
-    }
-  }
-
-  // MARK: - Texture tiling
-
-  /// A shader matrix a host's NaN, infinity or extreme value reached paints nothing or the
-  /// bitmap once; it must never trap converting the tile range to `Int`.
+  /// A transform's operands are not coordinates: clamping a scale or an angle changes the drawing,
+  /// and a spinner's angle grows past any coordinate limit (46 minutes at 360°/s past 1,000,000).
   @Test(arguments: [
-    CGAffineTransform(a: .nan, b: 0, c: 0, d: 1, tx: 0, ty: 0),
-    CGAffineTransform(a: 1, b: 0, c: 0, d: 1, tx: .infinity, ty: 0),
-    CGAffineTransform(a: 1e-30, b: 0, c: 0, d: 1e-30, tx: 0, ty: 0),
-    CGAffineTransform(a: 1e-20, b: 0, c: 0, d: 1, tx: -1e30, ty: 0),
-    CGAffineTransform(a: 1, b: 0, c: 0, d: 1, tx: -1e30, ty: -1e30),
+    translate(dx: farPastTheLimit, dy: -farPastTheLimit),
+    scale(x: farPastTheLimit, y: -farPastTheLimit, pivotX: 2 * coordinateLimit, pivotY: 0),
+    rotate(degrees: farPastTheLimit, pivotX: farPastTheLimit, pivotY: 0),
+    matrix(
+      CGAffineTransform(
+        a: CGFloat(farPastTheLimit), b: 0, c: 0, d: 1, tx: CGFloat(farPastTheLimit), ty: 0)),
   ])
-  func anExtremeShaderMatrixDoesNotTrap(_ transform: CGAffineTransform) throws {
-    let context = try #require(
-      CGContext(
-        data: nil, width: 8, height: 8, bitsPerComponent: 8, bytesPerRow: 0,
-        space: CGColorSpaceCreateDeviceRGB(),
-        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
-    context.setFillColor(red: 1, green: 0, blue: 0, alpha: 1)
-    context.fill(CGRect(x: 0, y: 0, width: 2, height: 2))
-    let image = try #require(context.makeImage())
-    for tileMode in [NativeGradientTiling.mirror, NativeGradientTiling.decal] {
-      NativeTexturePolicy.paint(
-        image: image, transform: transform, tileModeX: tileMode, tileModeY: tileMode,
-        in: context)
-    }
+  func aTransformsOperandsAreNotClamped(_ transform: Command) {
+    let drawValues = Self.limits.drawValues(of: transform)
+
+    #expect(drawValues == transform.values.map { CGFloat($0) })
+  }
+
+  /// A rotate's NaN pivot reaches the renderer as NaN, which it reads as "no pivot".
+  @Test func aNaNRotatePivotIsKept() {
+    let rotate = Self.rotate(degrees: 45, pivotX: .nan, pivotY: 0)
+
+    let drawValues = Self.limits.drawValues(of: rotate)
+
+    #expect(drawValues[1].isNaN)
+  }
+
+  /// An arc's oval is coordinates, clamped to the limit; its start and sweep angles are not.
+  @Test func anArcsOvalIsClampedButNotItsAngles() {
+    let far = Self.farPastTheLimit
+    let limit = CGFloat(Self.coordinateLimit)
+    let arc = Draws.command(Kind.arc, [-far, 0, far, 5, far, far])
+
+    let drawValues = Self.limits.drawValues(of: arc)
+
+    #expect(drawValues == [-limit, 0, limit, 5, CGFloat(far), CGFloat(far)])
+  }
+
+  @Test func aRectsCoordinatesAreClampedToTheLimit() {
+    let far = Self.farPastTheLimit
+    let limit = CGFloat(Self.coordinateLimit)
+    let rect = Draws.rect(-far, 0, far, 5)
+
+    let drawValues = Self.limits.drawValues(of: rect)
+
+    #expect(drawValues == [-limit, 0, limit, 5])
   }
 }

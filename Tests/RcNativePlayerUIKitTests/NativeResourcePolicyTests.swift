@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import RcNativePlayerCore
 import Testing
 
 @testable import RcNativePlayerUIKit
@@ -94,18 +95,38 @@ import Testing
         scaleFactor: 1) == .zero)
   }
 
-  /// Each step is whole pixels, as AndroidX's `ImageScaling.adjustDrawToType` computes it in `int`
-  /// (ImageScaling.java:135-200): a 3×2 bitmap fit into 100×100 is 66 high at 17, not 66.67 at
-  /// 16.67.
-  @Test func imageScalingTruncatesAsAndroidXDoes() {
+  /// `ImageScaling.adjustDrawToType` (ImageScaling.java:135-200) computes each size and offset in
+  /// `int`: a 3×2 bitmap fit into 100×100 is 100 × 2 / 3 = 66 high, centred (100 − 66) / 2 = 17
+  /// down, not 66.67 at 16.67.
+  @Test func aFitBitmapIsSizedAndCentredInWholePixels() {
+    let side = 100
+    let bitmap = CGRect(x: 0, y: 0, width: 3, height: 2)
+    let fittedHeight = side * Int(bitmap.height) / Int(bitmap.width)
+    let centredTop = (side - fittedHeight) / 2
+
     let fit = NativeImageGeometry.destination(
-      source: CGRect(x: 0, y: 0, width: 3, height: 2),
-      destination: CGRect(x: 0, y: 0, width: 100, height: 100), scaleType: 4, scaleFactor: 1)
-    #expect(fit == CGRect(x: 0, y: 17, width: 100, height: 66))
+      source: bitmap, destination: CGRect(x: 0, y: 0, width: side, height: side),
+      scaleType: NativeSwiftImageScaleType.fit, scaleFactor: 1)
+
+    #expect(fit == CGRect(x: 0, y: centredTop, width: side, height: fittedHeight))
+  }
+
+  /// A fixed scale truncates too: a 3-pixel bitmap at 1.5× is `(int) 4.5` = 4 wide, centred
+  /// (10 − 4) / 2 = 3 in.
+  @Test func aFixedScaleBitmapIsSizedAndCentredInWholePixels() {
+    let side = 10
+    let bitmapSide = 3
+    let scaleFactor: CGFloat = 1.5
+    let scaledSide = Int(CGFloat(bitmapSide) * scaleFactor)
+    let centredOffset = (side - scaledSide) / 2
+
     let fixed = NativeImageGeometry.destination(
-      source: CGRect(x: 0, y: 0, width: 3, height: 3),
-      destination: CGRect(x: 0, y: 0, width: 10, height: 10), scaleType: 7, scaleFactor: 1.5)
-    #expect(fixed == CGRect(x: 3, y: 3, width: 4, height: 4))
+      source: CGRect(x: 0, y: 0, width: bitmapSide, height: bitmapSide),
+      destination: CGRect(x: 0, y: 0, width: side, height: side),
+      scaleType: NativeSwiftImageScaleType.fixed, scaleFactor: scaleFactor)
+
+    #expect(
+      fixed == CGRect(x: centredOffset, y: centredOffset, width: scaledSide, height: scaledSide))
   }
 
   private func expect(

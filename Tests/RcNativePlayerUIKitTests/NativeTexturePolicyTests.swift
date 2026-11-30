@@ -97,6 +97,75 @@ import Testing
     #expect(shiftedPixel(50, 10) == (0, 0, 255), "shifted tile was \(shiftedPixel(50, 10))")
   }
 
+  /// A shader matrix a host's NaN or infinity reached, labelled for the test report.
+  struct ShaderMatrix: CustomTestStringConvertible, Sendable {
+    let label: String
+    let transform: CGAffineTransform
+    var testDescription: String { label }
+  }
+
+  /// A matrix with a non-finite entry maps the bitmap nowhere, as a singular one does.
+  static let nonFiniteShaderMatrices = [
+    ShaderMatrix(label: "NaN x scale", transform: CGAffineTransform(scaleX: .nan, y: 1)),
+    ShaderMatrix(
+      label: "infinite x offset", transform: CGAffineTransform(translationX: .infinity, y: 0)),
+  ]
+
+  /// Finite matrices that map the clip past any `Int` tile index: a nearly singular scale, and an
+  /// offset of 1e30 with and without one.
+  static let extremeShaderMatrices = [
+    ShaderMatrix(label: "1e-30 scale", transform: CGAffineTransform(scaleX: 1e-30, y: 1e-30)),
+    ShaderMatrix(
+      label: "1e-20 x scale, -1e30 x offset",
+      transform: CGAffineTransform(a: 1e-20, b: 0, c: 0, d: 1, tx: -1e30, ty: 0)),
+    ShaderMatrix(
+      label: "-1e30 offset", transform: CGAffineTransform(translationX: -1e30, y: -1e30)),
+  ]
+
+  /// The side of the canvas the matrix tests paint; any small canvas has a clip to tile.
+  static let canvasSide = 8
+
+  /// The tile modes whose ranges are computed differently: tiled, and the bitmap's own area only.
+  static let tileModes = [NativeGradientTiling.mirror, NativeGradientTiling.decal]
+
+  @Test(arguments: nonFiniteShaderMatrices, tileModes)
+  func aNonFiniteShaderMatrixPaintsNothing(_ matrix: ShaderMatrix, tileMode: Int) throws {
+    let canvas = try #require(Self.transparentCanvas(side: Self.canvasSide))
+
+    NativeTexturePolicy.paint(
+      image: makeImage(), transform: matrix.transform, tileModeX: tileMode, tileModeY: tileMode,
+      in: canvas)
+
+    #expect(try Self.isTransparent(canvas))
+  }
+
+  /// The tile range stays in floating point until it is known to be small: `Int(_:)` traps past
+  /// `Int`'s range, which would end the app rather than the frame.
+  @Test(arguments: extremeShaderMatrices, tileModes)
+  func anExtremeShaderMatrixPaintsWithoutTrapping(_ matrix: ShaderMatrix, tileMode: Int) throws {
+    let canvas = try #require(Self.transparentCanvas(side: Self.canvasSide))
+
+    NativeTexturePolicy.paint(
+      image: makeImage(), transform: matrix.transform, tileModeX: tileMode, tileModeY: tileMode,
+      in: canvas)
+
+    #expect(canvas.makeImage() != nil, "painting returned")
+  }
+
+  private static func transparentCanvas(side: Int) -> CGContext? {
+    CGContext(
+      data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: 0,
+      space: CGColorSpaceCreateDeviceRGB(),
+      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+  }
+
+  /// Whether every pixel of `canvas`, an RGBA canvas, is still fully transparent.
+  private static func isTransparent(_ canvas: CGContext) throws -> Bool {
+    let pixels = try #require(canvas.data).assumingMemoryBound(to: UInt8.self)
+    let byteCount = canvas.bytesPerRow * canvas.height
+    return UnsafeBufferPointer(start: pixels, count: byteCount).allSatisfy { $0 == 0 }
+  }
+
   private func makeImage() -> CGImage {
     let colorSpace = CGColorSpaceCreateDeviceRGB()
     // Row 0 is the top row: red, green. Row 1 is the bottom row: blue, white.

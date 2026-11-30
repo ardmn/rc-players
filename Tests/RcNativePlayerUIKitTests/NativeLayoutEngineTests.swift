@@ -349,52 +349,27 @@ import Testing
     expectFrame(filled, 2, CGRect(x: 0, y: 0, width: 200, height: 100))
   }
 
-  /// A `widthIn` / `heightIn` maximum below 0 leaves no width, as AndroidX's `min(maxWidth, max)`
-  /// does (BaseModernMeasurePolicy.java:71-78) and as the Kotlin player does; only the wire's unset
-  /// `-1` is no bound (Kotlin's `aNegativeWidthInMaximumLeavesNoWidth`).
-  @Test func aNegativeSizeInMaximumLeavesNoSize() throws {
-    typealias Op = NativeSwiftWireOpcode
-    func document(_ opcode: Int, maximum: Float) -> Data {
-      var bytes: [UInt8] = []
-      func u8(_ value: Int) { bytes.append(UInt8(truncatingIfNeeded: value)) }
-      func int(_ value: Int) {
-        let raw = UInt32(bitPattern: Int32(value))
-        for shift in [24, 16, 8, 0] { u8(Int(raw >> UInt32(shift))) }
-      }
-      func float(_ value: Float) { int(Int(Int32(bitPattern: value.bitPattern))) }
-      u8(Op.header)
-      for word in [1, 0, 0, 100, 60, 0, 0] { int(word) }
-      u8(Op.layoutRoot)
-      int(1)
-      u8(Op.layoutContent)
-      int(2)
-      u8(Op.layoutCanvas)
-      int(3)
-      int(30)
-      u8(opcode)
-      float(0)
-      float(maximum)
-      u8(Op.canvasOperations)
-      u8(Op.drawRect)
-      for value: Float in [0, 0, 40, 40] { float(value) }
-      for _ in 0..<4 { u8(Op.containerEnd) }
-      return Data(bytes)
-    }
-    let cases: [(Float, CGFloat?)] = [(-.infinity, 0), (-5, 0), (-1, nil), (.infinity, nil), (50, 50)]
-    for opcode in [Op.modifierWidthIn, Op.modifierHeightIn] {
-      for (maximum, expected) in cases {
-        let root = try NativeSwiftDocumentSession.open(data: document(opcode, maximum: maximum))
-          .snapshot().root
-        var pending = [root]
-        var canvas: NativeSwiftNodeSnapshot?
-        while let node = pending.popLast() {
-          if node.componentID == 3 { canvas = node }
-          pending += node.children
-        }
-        let node = NativeLayoutNode(snapshot: try #require(canvas))
-        let bound = opcode == Op.modifierWidthIn ? node.maximumWidth : node.maximumHeight
-        #expect(bound == expected, "opcode \(opcode), \(maximum): \(String(describing: bound))")
-      }
+  /// A `widthIn` / `heightIn` maximum and the bound it lays out with: below 0 it leaves no size,
+  /// as AndroidX's `min(maxWidth, max)` does (BaseModernMeasurePolicy.java:71-78) and as the Kotlin
+  /// player's `aNegativeWidthInMaximumLeavesNoWidth` checks; only the wire's unset -1 is no bound.
+  static let sizeInMaximums: [(maximum: Float, bound: CGFloat?)] = [
+    (-.infinity, 0), (-5, 0), (NativeSwiftNodeSnapshot.noMaximum, nil), (.infinity, nil),
+    (50, 50),
+  ]
+
+  @Test(arguments: [NativeSwiftWireOpcode.modifierWidthIn, NativeSwiftWireOpcode.modifierHeightIn])
+  func aNegativeSizeInMaximumLeavesNoSize(_ sizeInModifier: Int) throws {
+    for (maximum, expectedBound) in Self.sizeInMaximums {
+      let document = NativeHostValueDocuments.sizeInCanvas(sizeInModifier, maximum: maximum)
+      let root = try NativeSwiftDocumentSession.open(data: document).snapshot().root
+      let canvas = try #require(
+        root.descendant(componentID: NativeHostValueDocuments.sizeInCanvasID))
+
+      let node = NativeLayoutNode(snapshot: canvas)
+
+      let isWidth = sizeInModifier == NativeSwiftWireOpcode.modifierWidthIn
+      let bound = isWidth ? node.maximumWidth : node.maximumHeight
+      #expect(bound == expectedBound, "\(isWidth ? "widthIn" : "heightIn") maximum \(maximum)")
     }
   }
 

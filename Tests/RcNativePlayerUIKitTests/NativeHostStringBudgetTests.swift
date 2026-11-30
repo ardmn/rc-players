@@ -13,190 +13,232 @@ import Testing
 /// (`AndroidRemoteContext.setNamedStringOverride`): it counts once against the frame's text, and
 /// each text showing it costs bounded work; a document's text counts its bytes each time.
 @MainActor @Suite(.serialized) struct NativeHostStringBudgetTests {
-  static let hostName = "USER:s"
+  typealias Documents = NativeHostValueDocuments
+  typealias Limits = RemoteComposeNativeExecutionLimits
 
-  /// A document whose `count` texts all show the host string ``hostName``.
-  static func document(texts count: Int) -> Data {
-    typealias Op = NativeSwiftWireOpcode
-    let wire = NativeTestWire()
-    wire.header(width: 100, height: 100)
-    wire.u8(Op.dataText).int(700).utf8("short")
-      .named(700, NativeTestWire.NamedType.string, hostName)
-    wire.u8(Op.layoutRoot).int(1)
-    for index in 0..<count { wire.text(id: 3000 + index, reading: 700) }
-    wire.u8(Op.containerEnd)
-    return wire.data
-  }
+  static let longest = Limits.longestDocumentTextBytes
+  static let placementWork = Limits.hostStringPlacementWork
 
-  /// 100 KB, over what a document can make itself, and 40 KB, under it.
+  /// The places a host string shown by more of them than this exceeds the default frame work.
+  static let placesPastTheFrameWork = Limits.default.maximumFrameWork / placementWork + 1
+
+  /// A host string longer than any document text (`longestDocumentTextBytes`), and one shorter,
+  /// which only the snapshot's host strings tell apart from a document's.
   static let hostStrings = [
     String(repeating: "x", count: 100_000), String(repeating: "y", count: 40_000),
   ]
 
-  @Test(arguments: [1, 2, 3, 4])
-  func aHostStringShownByManyTextsRenders(_ count: Int) async throws {
-    for text in Self.hostStrings {
-      let label = "\(count) texts of \(text.utf8.count) bytes"
-      #if canImport(AppKit) && !canImport(UIKit)
-        let session = try NativeSwiftDocumentSession.open(data: Self.document(texts: count))
-        #expect(session.setString(text, for: Self.hostName))
-        let snapshot = try session.snapshot(timeSeconds: 0)
-        #expect(throws: Never.self, "\(label)") {
-          _ = try NativeMacPolicy.evaluate(snapshot, compatibility: .compatible)
-        }
-      #elseif canImport(UIKit)
-        var errors: [RemoteComposeNativePlayerError] = []
-        let view = RemoteComposeNativePlayerView(
-          data: Self.document(texts: count), resourceResolver: nil,
-          onError: { errors.append($0) })
-        view.frame = CGRect(x: 0, y: 0, width: 100, height: 100)
-        try await waitUntil("\(label) opens", within: 60) {
-          !view.isOpeningDocument && !view.isBusy
-        }
-        let result = await view.submit(.text(text), for: Self.hostName)
-        #expect(result == .accepted, "\(label)")
-        try await waitUntil("\(label) settles", within: 60) { !view.isBusy }
-        view.setNeedsLayout()
-        view.layoutIfNeeded()
-        #expect(errors.isEmpty, "\(label): \(errors)")
-      #endif
+  /// Up to four texts: from two up, the 100 KB string counted once per text would be over the
+  /// frame's 192 KiB of text.
+  @Test(arguments: 1...4)
+  func aHostStringShownByManyTextsRenders(_ textCount: Int) async throws {
+    for hostString in Self.hostStrings {
+      let label = "\(textCount) texts of \(hostString.utf8.count) bytes"
+      let document = Documents.hostStringTexts(count: textCount)
+
+      try await Self.expectRenders(document, showing: hostString, label: label)
     }
   }
 
-  /// The snapshot names the strings a host wrote, and only while the host's value stands.
-  @Test func theSnapshotNamesTheHostsStrings() throws {
-    let session = try NativeSwiftDocumentSession.open(data: Self.document(texts: 1))
-    #expect(try session.snapshot(timeSeconds: 0).hostStrings.isEmpty)
-    #expect(session.setString("from the host", for: Self.hostName))
-    #expect(try session.snapshot(timeSeconds: 0).hostStrings == ["from the host"])
-    #expect(session.clearNamedValue(Self.hostName))
-    #expect(try session.snapshot(timeSeconds: 0).hostStrings.isEmpty)
+  @Test func theSnapshotNamesTheHostsStringsOnlyWhileTheyStand() throws {
+    let session = try NativeSwiftDocumentSession.open(data: Documents.hostStringTexts(count: 1))
+    let hostString = "from the host"
+
+    let beforeTheWrite = try session.snapshot(timeSeconds: 0).hostStrings
+    #expect(session.setString(hostString, for: Documents.hostStringName))
+    let afterTheWrite = try session.snapshot(timeSeconds: 0).hostStrings
+    #expect(session.clearNamedValue(Documents.hostStringName))
+    let afterTheClear = try session.snapshot(timeSeconds: 0).hostStrings
+
+    #expect(beforeTheWrite.isEmpty)
+    #expect(afterTheWrite == [hostString])
+    #expect(afterTheClear.isEmpty)
   }
 
-  /// A host's string counts once against the frame's text, at most the longest text a document can
-  /// make, and every place it is shown costs up to `hostStringPlacementWork`; a node's text and its
-  /// accessibility copy of it are one place. A document's string counts its bytes each time in
-  /// both.
-  @Test func aHostStringCostsWorkEachTimeAndADocumentStringItsBytes() throws {
-    let longest = RemoteComposeNativeExecutionLimits.longestDocumentTextBytes
-    let placement = RemoteComposeNativeExecutionLimits.hostStringPlacementWork
+  /// A node's text and its accessibility copy are one place: the host string counts once in the
+  /// text, and each place costs `hostStringPlacementWork`.
+  @Test func aHostStringCountsOnceInTheTextAndItsWorkOncePerPlace() throws {
     let hostBytes = 40_000
-    let host = String(repeating: "h", count: hostBytes)
-    var budget = NativeFrameBudget(hostStrings: [host])
-    for _ in 0..<2 { try budget.recordStrings([host, host], limits: .default) }
-    #expect(budget.textBytes == hostBytes && budget.work == 2 * placement)
-    let short = "short"
-    var shortBudget = NativeFrameBudget(hostStrings: [short])
-    try shortBudget.recordStrings([short], limits: .default)
-    #expect(shortBudget.work == short.utf8.count)
-    // Longer than any document text, so it is a host's whatever the snapshot names.
-    let long = String(repeating: "l", count: longest + 1)
-    try budget.recordStrings([long], limits: .default)
-    #expect(budget.textBytes == hostBytes + longest && budget.work == 3 * placement)
-    var document = NativeFrameBudget(hostStrings: [host])
-    let documentText = String(repeating: "d", count: hostBytes)
+    let hostString = String(repeating: "h", count: hostBytes)
+    var budget = NativeFrameBudget(hostStrings: [hostString])
+
+    let places = 2
+    for _ in 0..<places { try budget.recordStrings([hostString, hostString], limits: .default) }
+
+    #expect(budget.textBytes == hostBytes)
+    #expect(budget.work == places * Self.placementWork)
+  }
+
+  @Test func aShortHostStringCostsItsOwnLengthOfWork() throws {
+    let hostString = "short"
+    var budget = NativeFrameBudget(hostStrings: [hostString])
+
+    try budget.recordStrings([hostString], limits: .default)
+
+    #expect(budget.work == hostString.utf8.count)
+  }
+
+  /// A string longer than any document can make is a host's whatever the snapshot names, and
+  /// counts at most the longest document text.
+  @Test func aStringLongerThanAnyDocumentTextCountsAsTheLongestDocumentText() throws {
+    var budget = NativeFrameBudget()
+
+    try budget.recordStrings([NativeHostStrings.overTheTextBudget], limits: .default)
+
+    #expect(budget.textBytes == Self.longest)
+    #expect(budget.work == Self.placementWork)
+  }
+
+  /// A `TextMerge` result holds at most 16K UTF-16 units (TextMerge.java:41), each at most 3
+  /// UTF-8 bytes.
+  @Test func theLongestDocumentTextIsAFullTextMergeInUTF8() {
+    let textMergeUTF16Units = 16 * 1024
+    let utf8BytesPerUTF16Unit = 3
+
+    #expect(Self.longest == textMergeUTF16Units * utf8BytesPerUTF16Unit)
+  }
+
+  /// A document's string counts its bytes each time it is shown, so repeating one runs out of the
+  /// frame's text.
+  @Test func aDocumentStringCountsItsBytesEachTimeItIsShown() throws {
+    let documentText = String(repeating: "d", count: 40_000)
+    let placesPastTheText = Limits.default.maximumTextBytes / documentText.utf8.count + 1
+    var budget = NativeFrameBudget(hostStrings: ["a host's"])
+
     #expect(throws: RemoteComposeNativeLimitError.self) {
-      for _ in 0..<10 { try document.recordStrings([documentText], limits: .default) }
+      for _ in 0..<placesPastTheText {
+        try budget.recordStrings([documentText], limits: .default)
+      }
     }
   }
 
-  /// A megabyte host string shown by many texts is refused by the frame's work budget rather than
-  /// laid out once per text: 60 texts would be 60 MB of layout on the main thread.
-  @Test func manyTextsShowingAMegabyteHostStringExceedTheFrameWork() throws {
-    let host = String(repeating: "m", count: 1_000_000)
-    let places =
-      RemoteComposeNativeExecutionLimits.default.maximumFrameWork
-      / RemoteComposeNativeExecutionLimits.hostStringPlacementWork + 1
-    var budget = NativeFrameBudget(hostStrings: [host])
+  /// A megabyte host string shown in more places than the frame's work allows is refused rather
+  /// than laid out once per place: 60 texts would be 60 MB of layout on the main thread.
+  @Test func aMegabyteHostStringInManyPlacesExceedsTheFrameWork() throws {
+    let hostString = NativeHostStrings.megabyte(of: "m")
+    var budget = NativeFrameBudget(hostStrings: [hostString])
+
     #expect(throws: RemoteComposeNativeLimitError.self) {
-      for _ in 0..<places { try budget.recordStrings([host], limits: .default) }
-    }
-    #if canImport(AppKit) && !canImport(UIKit)
-      let session = try NativeSwiftDocumentSession.open(data: Self.document(texts: places))
-      #expect(session.setString(host, for: Self.hostName))
-      let snapshot = try session.snapshot(timeSeconds: 0)
-      #expect(throws: RemoteComposeNativeLimitError.self) {
-        _ = try NativeMacPolicy.evaluate(snapshot, compatibility: .compatible)
+      for _ in 0..<Self.placesPastTheFrameWork {
+        try budget.recordStrings([hostString], limits: .default)
       }
-    #endif
+    }
   }
+
+  #if canImport(AppKit) && !canImport(UIKit)
+    @Test func manyTextsShowingAMegabyteHostStringFailTheAppKitFrame() throws {
+      let document = Documents.hostStringTexts(count: Self.placesPastTheFrameWork)
+      let session = try NativeSwiftDocumentSession.open(data: document)
+
+      #expect(session.setString(NativeHostStrings.megabyte(of: "m"), for: Documents.hostStringName))
+
+      #expect(throws: RemoteComposeNativeLimitError.self) { try Self.evaluateFrame(of: session) }
+    }
+  #endif
 
   /// A canvas's text draws cost what text nodes do: a megabyte host string drawn in as many places
   /// is refused the same way, not laid out once per draw.
   @Test func manyCanvasDrawsOfAMegabyteHostStringExceedTheFrameWork() throws {
-    typealias Op = NativeSwiftWireOpcode
-    let places =
-      RemoteComposeNativeExecutionLimits.default.maximumFrameWork
-      / RemoteComposeNativeExecutionLimits.hostStringPlacementWork + 1
-    let wire = NativeTestWire()
-    wire.header(width: 100, height: 100)
-    wire.u8(Op.dataText).int(700).utf8("short")
-      .named(700, NativeTestWire.NamedType.string, Self.hostName)
-    wire.u8(Op.layoutRoot).int(1).u8(Op.layoutCanvas).int(2).int(-1)
-    for _ in 0..<places {
-      wire.u8(Op.drawTextAnchored).int(700).float(0).float(10).float(0).float(0).int(0)
-    }
-    wire.u8(Op.containerEnd).u8(Op.containerEnd)
-    let session = try NativeSwiftDocumentSession.open(data: wire.data)
-    #expect(session.setString(String(repeating: "m", count: 1_000_000), for: Self.hostName))
-    let snapshot = try session.snapshot(timeSeconds: 0)
-    #if canImport(AppKit) && !canImport(UIKit)
-      #expect(throws: RemoteComposeNativeLimitError.self) {
-        _ = try NativeMacPolicy.evaluate(snapshot, compatibility: .compatible)
-      }
-    #elseif canImport(UIKit)
-      #expect(throws: RemoteComposeNativeLimitError.self) {
-        _ = try NativeDocument(
-          frame: NativeSnapshotSessionHandle.Frame(
-            session: session, snapshot: snapshot, wallClock: nil),
-          timeSeconds: 0, limits: .default)
-      }
-    #endif
+    let document = Documents.hostStringCanvasDraws(count: Self.placesPastTheFrameWork)
+    let session = try NativeSwiftDocumentSession.open(data: document)
+
+    #expect(session.setString(NativeHostStrings.megabyte(of: "m"), for: Documents.hostStringName))
+
+    #expect(throws: RemoteComposeNativeLimitError.self) { try Self.evaluateFrame(of: session) }
   }
 
-  /// The corpus's headphone card shows its megabyte title and detail in several places, which
-  /// render, as on Kotlin.
-  @Test func theHeadphoneCardRendersAMegabyteTitleAndDetail() throws {
-    let card = URL(fileURLWithPath: #filePath)
-      .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-      .appendingPathComponent("rc-player/edit/src/jvmTest/fixtures/cadence-headphone-fixed.rc")
-    for names in [["USER:title"], ["USER:detail"], ["USER:title", "USER:detail"]] {
-      let session = try NativeSwiftDocumentSession.open(data: try Data(contentsOf: card))
-      for name in names {
-        let text = String(repeating: name == "USER:title" ? "t" : "d", count: 1_000_000)
-        #expect(session.setString(text, for: name), "\(name)")
-      }
-      let snapshot = try session.snapshot(timeSeconds: 0)
-      #if canImport(AppKit) && !canImport(UIKit)
-        #expect(throws: Never.self, "\(names)") {
-          _ = try NativeMacPolicy.evaluate(snapshot, compatibility: .compatible)
-        }
-      #endif
+  /// The corpus's headphone card shows its title and detail in several places; a megabyte in
+  /// either or both renders, as on Kotlin.
+  @Test(arguments: [["USER:title"], ["USER:detail"], ["USER:title", "USER:detail"]])
+  func theHeadphoneCardRendersAMegabyteTitleAndDetail(_ hostNames: [String]) throws {
+    let card = Self.repositoryRoot.appendingPathComponent(
+      "rc-player/edit/src/jvmTest/fixtures/cadence-headphone-fixed.rc")
+    let session = try NativeSwiftDocumentSession.open(data: try Data(contentsOf: card))
+    let fillers: [String: Character] = ["USER:title": "t", "USER:detail": "d"]
+
+    for name in hostNames {
+      let filler = try #require(fillers[name])
+      #expect(session.setString(NativeHostStrings.megabyte(of: filler), for: name), "\(name)")
     }
+
+    #if canImport(AppKit) && !canImport(UIKit)
+      #expect(throws: Never.self, "\(hostNames)") { try Self.evaluateFrame(of: session) }
+    #endif
   }
 
   /// The corpus's banner shows three host strings; at a megabyte each it renders, as on Kotlin.
   @Test func theBannerRendersThreeMegabyteHostStrings() throws {
-    let banner = URL(fileURLWithPath: #filePath)
-      .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-      .appendingPathComponent("renders/ts-empty-font-height/banner.rc")
+    let banner = Self.repositoryRoot.appendingPathComponent(
+      "renders/ts-empty-font-height/banner.rc")
     let session = try NativeSwiftDocumentSession.open(data: try Data(contentsOf: banner))
-    var hostStrings: Set<String> = []
-    for (index, name) in ["USER:headline", "USER:body", "USER:cta"].enumerated() {
-      let text = String(repeating: Character(UnicodeScalar(UInt8(97 + index))), count: 1_000_000)
-      #expect(session.setString(text, for: name), "\(name)")
-      hostStrings.insert(text)
+    let hostStrings: [String: String] = [
+      "USER:headline": NativeHostStrings.megabyte(of: "a"),
+      "USER:body": NativeHostStrings.megabyte(of: "b"),
+      "USER:cta": NativeHostStrings.megabyte(of: "c"),
+    ]
+
+    for (name, hostString) in hostStrings {
+      #expect(session.setString(hostString, for: name), "\(name)")
     }
+
     let snapshot = try session.snapshot(timeSeconds: 0)
-    #expect(snapshot.hostStrings == hostStrings)
+    #expect(snapshot.hostStrings == Set(hostStrings.values))
     #if canImport(AppKit) && !canImport(UIKit)
-      #expect(throws: Never.self) {
-        _ = try NativeMacPolicy.evaluate(snapshot, compatibility: .compatible)
-      }
+      #expect(throws: Never.self) { try Self.evaluateFrame(of: session) }
     #endif
     var budget = NativeFrameBudget(hostStrings: snapshot.hostStrings)
     #expect(throws: Never.self) {
-      for text in hostStrings { try budget.recordStrings([text], limits: .default) }
+      for hostString in hostStrings.values {
+        try budget.recordStrings([hostString], limits: .default)
+      }
     }
+  }
+
+  // MARK: - Helpers
+
+  static var repositoryRoot: URL {
+    URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+      .deletingLastPathComponent()
+  }
+
+  /// Builds the session's frame at time 0 as this platform's player does, with the default
+  /// limits, throwing what the frame's budget refuses.
+  static func evaluateFrame(of session: NativeSwiftDocumentSession) throws {
+    let snapshot = try session.snapshot(timeSeconds: 0)
+    #if canImport(AppKit) && !canImport(UIKit)
+      _ = try NativeMacPolicy.evaluate(snapshot, compatibility: .compatible)
+    #elseif canImport(UIKit)
+      _ = try NativeDocument(
+        frame: NativeSnapshotSessionHandle.Frame(
+          session: session, snapshot: snapshot, wallClock: nil),
+        timeSeconds: 0, limits: .default)
+    #endif
+  }
+
+  /// Opens `document`, writes `hostString` to ``NativeHostValueDocuments/hostStringName``, and
+  /// expects the frame to render: through the AppKit policy, or in a UIKit player view.
+  static func expectRenders(_ document: Data, showing hostString: String, label: String)
+    async throws
+  {
+    #if canImport(AppKit) && !canImport(UIKit)
+      let session = try NativeSwiftDocumentSession.open(data: document)
+      #expect(session.setString(hostString, for: Documents.hostStringName), "\(label)")
+      #expect(throws: Never.self, "\(label)") { try evaluateFrame(of: session) }
+    #elseif canImport(UIKit)
+      var errors: [RemoteComposeNativePlayerError] = []
+      let view = RemoteComposeNativePlayerView(
+        data: document, resourceResolver: nil, onError: { errors.append($0) })
+      let side = CGFloat(Documents.documentSide)
+      view.frame = CGRect(x: 0, y: 0, width: side, height: side)
+      try await waitUntil("\(label) opens", within: 60) {
+        !view.isOpeningDocument && !view.isBusy
+      }
+      let result = await view.submit(.text(hostString), for: Documents.hostStringName)
+      #expect(result == .accepted, "\(label)")
+      try await waitUntil("\(label) settles", within: 60) { !view.isBusy }
+      view.setNeedsLayout()
+      view.layoutIfNeeded()
+      #expect(errors.isEmpty, "\(label): \(errors)")
+    #endif
   }
 }

@@ -221,14 +221,16 @@
     /// coordinates held to ±1 the function's 10×10 square shrinks to a point at the box's corner.
     @Test func anOverlayDrawsWithinThePlayersLimits() throws {
       let (_, snapshot) = try transition(to: NativeSwiftVisibility.gone, elapsed: 0.15)
-      let view = makeView(
-        snapshot, limits: RemoteComposeNativeExecutionLimits(maximumCoordinateMagnitude: 1))
+      let limits = RemoteComposeNativeExecutionLimits(maximumCoordinateMagnitude: 1)
+      let boxRed: [UInt8] = [255, 0, 0, 255]
+
+      let view = makeView(snapshot, limits: limits)
+
       let canvas = try #require(overlay(in: view))
-      let frame = try #require(view.descendant(withID: Self.boxID)).frame
-      #expect(frame.minX == 0 && frame.minY == 0)
-      let image = render(canvas)
-      #expect(
-        matches(pixel(image, CGPoint(x: frame.minX + 5, y: frame.minY + 5)), [255, 0, 0, 255]))
+      let box = try #require(view.descendant(withID: Self.boxID)).frame
+      #expect(box.origin == .zero)
+      let middleOfTheUnclampedSquare = CGPoint(x: box.minX + 5, y: box.minY + 5)
+      #expect(matches(pixel(render(canvas), middleOfTheUnclampedSquare), boxRed))
     }
 
     @Test func anUndefinedFunctionDrawsTheComponentAsItIs() throws {
