@@ -1,0 +1,55 @@
+import Foundation
+import RcCreation
+
+// The readouts a scroll position gives, in points: what the player publishes, divided by the scale.
+func readout(_ position: RemoteScrollPosition) -> some RemoteView {
+  RemoteVStack {
+    RemoteText("offset \(position.offset, decimals: 0)")
+    RemoteText("maximumOffset \(position.maximumOffset, decimals: 0)")
+    RemoteText("contentLength \(position.contentLength, decimals: 0)")
+  }
+  .padding(4).frame(maxWidth: .infinity).background(.white)
+}
+
+// Material Design 600 shades, fixed rather than the adaptive system colours so the fixture's
+// bytes do not depend on the theme.
+let materialRed = RemoteColor.hex(0xE53935)
+let materialBlue = RemoteColor.hex(0x1E88E5)
+let materialGreen = RemoteColor.hex(0x43A047)
+let materialYellow = RemoteColor.hex(0xFDD835)
+let lightBlue = RemoteColor.hex(0xE3F2FD)
+
+let pageColors = [materialRed, materialBlue, materialGreen, materialYellow]
+let pages = RemoteScrollPosition()
+let paged = RemoteDocument(width: 240, height: 180, displayScale: 2) {
+  RemoteVStack {
+    RemoteScrollView(.horizontal, position: pages, pageCount: pageColors.count) {
+      RemoteForEach(Array(pageColors.indices)) { pageIndex in
+        RemoteZStack { RemoteText("Page \(pageIndex + 1)").foregroundStyle(.white) }
+          .frame(width: 240, height: 100)
+          .background(pageColors[pageIndex])
+      }
+    }
+    .frame(height: 100)
+    readout(pages)
+  }
+  .background(.white)
+}
+
+let rows = RemoteScrollPosition()
+let list = RemoteDocument(width: 200, height: 240, displayScale: 2) {
+  RemoteVStack {
+    readout(rows)
+    RemoteScrollView(position: rows) {
+      RemoteForEach(Array(1...12)) { rowNumber in
+        RemoteText("Row \(rowNumber)").padding(12).frame(maxWidth: .infinity)
+          .background(rowNumber.isMultiple(of: 2) ? lightBlue : .white)
+      }
+    }
+  }
+}
+
+let out = CommandLine.arguments[1]
+for (name, doc) in [("scroll-metrics-paged", paged), ("scroll-metrics-list", list)] {
+  try Data(try doc.encode()).write(to: URL(fileURLWithPath: "\(out)/\(name).rc"))
+}

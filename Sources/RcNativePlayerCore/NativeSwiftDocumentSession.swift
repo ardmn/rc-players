@@ -25,7 +25,8 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   /// Ids `writeText` changed since the last `beginFrame`, the only ones it must restore.
   private var textIDsWrittenSinceFrameStart: Set<Int> = []
   /// Current float value by id (`RcPlayerState.floats`), written through `storeFloat`/`setInteger`
-  /// and directly by the open seed, `loadSystem`, a named write and a time attribute's clear.
+  /// and directly by the open seed, `loadSystem`, a named write, a time attribute's clear and
+  /// `loadLayoutFloats`.
   // Exclusivity checks off (the lock serialises access; they cost ~10%): never pass it `inout`.
   @exclusivity(unchecked) var floats: [Int: Float]
   /// Current integer value by id (`RcPlayerState.integers`).
@@ -333,7 +334,8 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   /// - Parameter measuredComponents: what the host laid each bound component out at, once it knows.
   ///   A component named here resolves its width and height bindings from the measurement; one that
   ///   is absent falls back to this core's own estimate, which is what every caller got before this
-  ///   parameter existed. Pass nothing on the first pass -- there is nothing to measure yet.
+  ///   parameter existed. Pass nothing on the first pass -- there is nothing to measure yet. A
+  ///   measurement's `scroll` is loaded into the session and stays, as a layout's values do.
   /// - Parameter wallClock: the host's absolute time, for a document that reads a calendar or
   ///   time-of-day variable. Omitted, those variables are left unset and the elapsed clock is the
   ///   only one a document can animate off.
@@ -343,6 +345,9 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   ) throws -> NativeSwiftDocumentSnapshot {
     stateLock.lock()
     defer { stateLock.unlock() }
+    if loadLayoutFloats(scrollExtentWrites { measuredComponents[$0]?.scroll }) {
+      staticSnapshotCache = nil
+    }
     if canReuseStaticSnapshot(timeSeconds: timeSeconds, wallClock: wallClock),
       let cached = staticSnapshotCache, cached.measuredComponents == measuredComponents
     {
@@ -386,6 +391,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
         },
       needsWallClockRefresh: document.needsWallClockRefresh || measuresFromNowForAMissingArgument,
       boundComponents: document.boundComponentIDs,
+      measuredScrolls: document.measuredScrollIDs,
       animationSpecs: document.animationSpecs,
       accessibilityRecords: document.accessibilityRecords.map {
         NativeSwiftAccessibilitySnapshot(
@@ -499,6 +505,40 @@ extension NativeSwiftDocumentSession {
   func overrideText(textID: Int, text: String?) {
     textOverrides[textID] = text
     writeText(textID: textID, text: text ?? document.texts[textID])
+  }
+
+  /// The variables a layout's scroll measurements change: `NativeSwiftScrollExtents.writes`.
+  private func scrollExtentWrites(
+    _ measurement: (_ componentID: Int) -> NativeSwiftScrollMeasurement?
+  ) -> [Int: Float] {
+    guard !document.scrollsWithExtents.isEmpty else { return [:] }
+    // A host or action write holds over the layout's value, as AndroidX `overrideFloat` does.
+    let writtenFloats = Dictionary(
+      uniqueKeysWithValues: writtenFloatIDs.compactMap { id in floats[id].map { (id, $0) } })
+    return NativeSwiftScrollExtents.writes(
+      of: document.scrollsWithExtents, measurement: measurement, currentFloats: floats,
+      overrides: writtenFloats)
+  }
+
+  /// A layout's `updateFloat` of each variable: both numeric views, not a host write, so a host
+  /// override still wins. Returns whether anything was loaded.
+  private func loadLayoutFloats(_ valuesByVariable: [Int: Float]) -> Bool {
+    for (variableID, value) in valuesByVariable {
+      floats[variableID] = value
+      integers[variableID] = nativeSwiftIntegerView(value)
+    }
+    return !valuesByVariable.isEmpty
+  }
+
+  /// Loads what a host's layout measured of its scrolls, for a host that refines frames on a copy
+  /// of this session. Returns whether a value changed.
+  @discardableResult
+  public func publishScrollLayout(_ measured: [Int: NativeSwiftScrollMeasurement]) -> Bool {
+    stateLock.lock()
+    defer { stateLock.unlock() }
+    guard loadLayoutFloats(scrollExtentWrites { measured[$0] }) else { return false }
+    staticSnapshotCache = nil
+    return true
   }
 
   /// `beginFrame`'s text reset: each id written since the last frame gets back its override, else

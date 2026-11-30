@@ -2233,6 +2233,8 @@ enum NativeSwiftDocumentDecoder {
           }
           for _ in 0..<count { _ = try input.word("touch expression \(array) value") }
         }
+        // Inside a scroll modifier this is the scroll's drag, which stops at the last child.
+        modifierContainers.last?.scrollOwner?.scrollHasTouchExpression = true
       case NativeSwiftWireOpcode.particleDefine:  // Particle define
         // From AndroidX's ParticlesCreate.read: an id, the particle count, then a variable count and
         // that many variables, each an id followed by a length-prefixed expression. The bounds are
@@ -2460,8 +2462,12 @@ enum NativeSwiftDocumentDecoder {
         node.scrollDirection = direction
         node.scrollPositionWord = try input.word("scroll position")
         node.scrollMaximumWord = try input.word("scroll maximum")
-        _ = try input.word("scroll notch maximum")
-        modifierContainers.append(ParsedModifierContainer(node: nil, gesture: nil))
+        node.scrollMaxID = node.scrollMaximumWord.flatMap(
+          NativeSwiftFloatExpression.referenceID)
+        node.scrollNotchMaxID = NativeSwiftFloatExpression.referenceID(
+          try input.word("scroll notch maximum"))
+        modifierContainers.append(
+          ParsedModifierContainer(node: nil, gesture: nil, scrollOwner: node))
       case NativeSwiftWireOpcode.modifierMarquee:  // Marquee modifier
         // INT iterations, INT animation mode, then repeat delay, initial delay, spacing and velocity
         // as float words (`MarqueeModifierOperation`). A plain modifier, not a container: it lets
@@ -3093,56 +3099,82 @@ enum NativeSwiftDocumentDecoder {
     // expression's channels, or in any word a node kept — a draw command, a dimension, a path
     // argument. Scanning only the expressions left a document whose clock display converted
     // `TIME_IN_SEC` straight to text without ever asking for another frame.
-    func references(_ ids: Set<Int>, in words: [UInt32]) -> Bool {
-      words.contains { NativeSwiftFloatExpression.referenceID($0).map(ids.contains) ?? false }
+    func references(_ variableIDs: Set<Int>, in words: [UInt32]) -> Bool {
+      words.contains {
+        NativeSwiftFloatExpression.referenceID($0).map(variableIDs.contains) ?? false
+      }
     }
-    func references(_ ids: Set<Int>) -> Bool {
-      if root.references(anyOf: ids) { return true }
-      if expressions.contains(where: { references(ids, in: $0.words) }) { return true }
+    // Actions, handler conditions and functions read when a tap or an event runs them, so they
+    // count for a value read on demand (a scroll's extents), not for a clock that needs frames.
+    func readWhenRun(_ variableIDs: Set<Int>) -> Bool {
+      eventHandlers.contains { handler in
+        references(variableIDs, in: handler.condition ?? [])
+          || handler.actions.contains { $0.reads(anyOf: variableIDs) }
+      }
+        || runActions.contains { $0.actions.contains { $0.reads(anyOf: variableIDs) } }
+        || functions.values.contains { function in
+          function.expressions.contains { references(variableIDs, in: $0.words) }
+            || function.commands.contains { references(variableIDs, in: $0.words) }
+        }
+    }
+    func references(
+      _ variableIDs: Set<Int>, includingReadsWhenRun: Bool = false,
+      countingScrollExtents: Bool = true
+    ) -> Bool {
+      if root.references(
+        anyOf: variableIDs, includingReadsWhenRun: includingReadsWhenRun,
+        countingScrollExtents: countingScrollExtents)
+      {
+        return true
+      }
+      if includingReadsWhenRun, readWhenRun(variableIDs) { return true }
+      if expressions.contains(where: { references(variableIDs, in: $0.words) }) { return true }
       // Steps, not `integerExpressions` (last per id): a shadowed expression at a reused id runs.
       if resolutionSteps.contains(where: { step in
         guard case .integerExpression(_, let expression) = step else { return false }
         return NativeSwiftIntegerExpression.references(
-          anyOf: ids, mask: expression.mask, tokens: expression.tokens)
+          anyOf: variableIDs, mask: expression.mask, tokens: expression.tokens)
       }) {
         return true
       }
       if textOperations.contains(where: { operation in
         switch operation {
-        case .fromFloat(let op): return references(ids, in: [op.value])
+        case .fromFloat(let op): return references(variableIDs, in: [op.value])
         case .merge: return false
-        case .lookupInt(let op): return ids.contains(op.indexID)
-        case .lookup(let op): return references(ids, in: [op.index])
+        case .lookupInt(let op): return variableIDs.contains(op.indexID)
+        case .lookup(let op): return references(variableIDs, in: [op.index])
         case .transform(let op), .subtext(let op):
-          return references(ids, in: [op.start, op.length])
+          return references(variableIDs, in: [op.start, op.length])
         }
       }) {
         return true
       }
-      if idLookups.contains(where: { references(ids, in: [$0.index]) }) { return true }
+      if idLookups.contains(where: { references(variableIDs, in: [$0.index]) }) { return true }
       if floatListUpdates.values.contains(where: { updates in
-        updates.contains { references(ids, in: [$0.index, $0.value]) }
+        updates.contains { references(variableIDs, in: [$0.index, $0.value]) }
       }) {
         return true
       }
-      if matrixVectorMath.contains(where: { references(ids, in: $0.inputWords) }) { return true }
-      if matrixExpressions.values.contains(where: { references(ids, in: $0.words) }) {
+      if matrixVectorMath.contains(where: { references(variableIDs, in: $0.inputWords) }) {
         return true
       }
-      if floatLists.values.contains(where: { references(ids, in: $0) }) { return true }
+      if matrixExpressions.values.contains(where: { references(variableIDs, in: $0.words) }) {
+        return true
+      }
+      if floatLists.values.contains(where: { references(variableIDs, in: $0) }) { return true }
       if dynamicFloatLists.values.contains(where: { list in
-        references(ids, in: [list.lengthWord])
-          || list.updates.contains { references(ids, in: [$0.index, $0.value]) }
+        references(variableIDs, in: [list.lengthWord])
+          || list.updates.contains { references(variableIDs, in: [$0.index, $0.value]) }
       }) {
         return true
       }
       if clickAreas.contains(where: {
-        references(ids, in: [$0.left, $0.top, $0.right, $0.bottom])
+        references(variableIDs, in: [$0.left, $0.top, $0.right, $0.bottom])
       }) {
         return true
       }
-      if references(ids, in: wakeWords) { return true }
-      return colorExpressions.contains { references(ids, in: $0.floatWords) }
+      if references(variableIDs, in: wakeWords) { return true }
+      return colorExpressions.contains { references(variableIDs, in: $0.floatWords) }
     }
     // A moving clock means the frame has to be re-resolved continuously.
     let continuousClockIDs: Set<Int> = [
@@ -3185,6 +3217,10 @@ enum NativeSwiftDocumentDecoder {
     }
     let floatExpressionsReadForward = ParsedResolutionStep.floatExpressionsReadForward(
       resolutionSteps)
+    let scrolls = NativeSwiftScrollExtents.scrolls(in: root)
+    let measuredScrolls = NativeSwiftScrollExtents.measured(scrolls) {
+      references($0, includingReadsWhenRun: true, countingScrollExtents: false)
+    }
     return ParsedDocument(
       width: width, height: height, density: density, densityBehavior: densityBehavior,
       root: root, nodes: nodes, texts: texts, floats: floats,
@@ -3217,7 +3253,10 @@ enum NativeSwiftDocumentDecoder {
       // A component offscreen buffer is not an image a host loads; it is drawn into.
       imageSnapshots: images.values.filter { !$0.isComponentOffscreenBuffer }
         .sorted { $0.id < $1.id }.map(\.snapshot),
-      boundComponentIDs: Set(componentValues.map(\.componentID)),
+      boundComponentIDs: Set(componentValues.map(\.componentID))
+        .union(measuredScrolls.map(\.componentID)),
+      measuredScrollIDs: Set(measuredScrolls.map(\.componentID)),
+      scrollsWithExtents: scrolls,
       floatExpressionsReadForward: floatExpressionsReadForward,
       layoutReadsComponentValues: !componentValueIDs.isEmpty
         && root.references(anyOf: componentValueIDs))
@@ -3442,10 +3481,15 @@ final class ParsedNode {
   fileprivate(set) var isCanvasContent = false
   /// Set by the scroll modifier (226).
   fileprivate(set) var scrollDirection: NativeSwiftScrollDirection?
-  /// The float word holding the scroll position, and the one holding how far it may travel. The
-  /// notch maximum is consumed by the decoder and dropped: nothing here snaps a scroll yet.
+  /// The scroll position and maximum as wire float words: a constant or a variable reference.
   fileprivate(set) var scrollPositionWord: UInt32?
   fileprivate(set) var scrollMaximumWord: UInt32?
+  /// The variables a host's layout fills: how far the scroll may travel, and the content's length
+  /// (AndroidX's notch maximum).
+  fileprivate(set) var scrollMaxID: Int?
+  fileprivate(set) var scrollNotchMaxID: Int?
+  /// Set when a touch expression drags this scroll; its travel stops where the last child starts.
+  fileprivate(set) var scrollHasTouchExpression = false
   /// Set by the marquee modifier (228). The float fields stay words so a variable resolves with the
   /// frame's values; `marqueeVelocityWord` being set is what marks the node as a marquee.
   fileprivate(set) var marqueeIterations = 0
