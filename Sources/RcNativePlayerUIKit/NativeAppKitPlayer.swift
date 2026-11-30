@@ -625,22 +625,22 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
       inputHandled: inputHandled)
   }
 
-  /// `object` with every non-finite number spelled as Java's `Float.toString` spells it, as
-  /// `rc2json` does: `JSONSerialization` raises on one and has no option to spell it.
+  /// `object` with every non-finite number spelled as `Float.toString` spells it, as `rc2json`
+  /// does: `JSONSerialization` raises on one and has no option to spell it.
   static func jsonSafe(_ object: [String: Any]) -> [String: Any] {
     object.mapValues(jsonSafe(any:))
   }
 
-  private static func jsonSafe(any value: Any) -> Any {
-    switch value {
+  private static func jsonSafe(any element: Any) -> Any {
+    switch element {
     case let number as NSNumber where CFGetTypeID(number) == CFNumberGetTypeID():
       let double = number.doubleValue
-      guard !double.isFinite else { return value }
+      guard !double.isFinite else { return element }
       if double.isNaN { return "NaN" }
       return double < 0 ? "-Infinity" : "Infinity"  // lint-ok: the core's spelling is internal
     case let object as [String: Any]: return jsonSafe(object)
     case let array as [Any]: return array.map(jsonSafe(any:))
-    default: return value
+    default: return element
     }
   }
 

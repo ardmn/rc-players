@@ -112,9 +112,9 @@ public enum NativeTexturePolicy {
     let columns = maxX - minX + 1
     let rows = maxY - minY + 1
     // Past `Int32` a tile index has no computable position.
-    let indexBound = CGFloat(Int32.max)
+    let largestTileIndex = CGFloat(Int32.max)
     guard columns > 0, rows > 0, columns * rows <= CGFloat(maximumTiles),
-      [minX, maxX, minY, maxY].allSatisfy({ abs($0) <= indexBound })
+      [minX, maxX, minY, maxY].allSatisfy({ abs($0) <= largestTileIndex })
     else {
       drawTile(0, 0)
       return

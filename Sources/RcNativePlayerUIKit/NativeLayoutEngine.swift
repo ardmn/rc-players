@@ -88,8 +88,10 @@ struct NativeLayoutNode: Equatable {
 extension NativeLayoutNode {
   /// A `widthIn` / `heightIn` maximum: `noMaximum` (the wire's unset -1) is no bound, and any other
   /// negative leaves no size, as AndroidX's `min(maxWidth, max)` (BaseModernMeasurePolicy.java:73).
-  static func sizeInMaximum(_ value: Float, limits: RemoteComposeNativeExecutionLimits) -> CGFloat? {
-    value == NativeSwiftNodeSnapshot.noMaximum ? nil : max(0, limits.layoutCoordinate(value))
+  static func sizeInMaximum(_ maximum: Float, limits: RemoteComposeNativeExecutionLimits)
+    -> CGFloat?
+  {
+    maximum == NativeSwiftNodeSnapshot.noMaximum ? nil : max(0, limits.layoutCoordinate(maximum))
   }
 
   /// A layout node with every resolved float normalised through `limits`, so any value a host

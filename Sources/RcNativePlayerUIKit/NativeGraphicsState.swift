@@ -445,55 +445,47 @@ enum NativeGradientRenderer {
   }
 }
 
-/// A node's draw commands as AndroidX's `Canvas` treats a non-finite value: AndroidX and hwui pass
-/// the floats to Skia unchecked, so Skia decides. Saves and restores are always kept.
-///
-/// - A matrix command with a non-finite operand drops every draw up to its restore, as Skia rejects
-///   draws under a non-finite matrix (`SkCanvas::quickReject`). A NaN pivot x is "no pivot"
-///   (AndroidPaintContext.java:1473, :1495), not an operand.
-/// - A clip rectangle with a non-finite edge is ignored (`SkCanvas::clipRect`).
-/// - An intersecting clip path with a non-finite point clips its scope away; a difference one is
-///   ignored.
-/// - Any other command with non-finite geometry or paint draws nothing (`isDrawable`).
-/// - A `DrawToBitmap` redirect switches to that canvas's own save stack, kept per bitmap id.
+/// A node's draw commands less what a non-finite value stops drawing: AndroidX and hwui pass the
+/// floats to Skia unchecked, so Skia's rule for each command (see `effect(of:limits:)`) decides.
 enum NativeCanvasCommands {
   static func drawable(
     _ commands: [NativeSwiftDrawCommandSnapshot],
     limits: RemoteComposeNativeExecutionLimits = .default
   ) -> [NativeSwiftDrawCommandSnapshot] {
-    // Whether each open save scope of the canvas being drawn draws nothing, its own node's scope at
-    // the bottom; the other canvases' stacks, by bitmap id, while drawing is redirected elsewhere.
-    var suppressed = [false]
-    var canvas = NativeSwiftDrawToBitmapID.mainCanvas
-    var otherCanvases: [Int: [Bool]] = [:]
-    var kept: [NativeSwiftDrawCommandSnapshot] = []
-    kept.reserveCapacity(commands.count)
+    // Whether each open save scope of the current canvas draws nothing, the node's own at the
+    // bottom; each other canvas keeps its own stack, as AndroidX keeps a `Canvas` per bitmap.
+    var scopeIsSuppressed = [false]
+    var currentCanvasID = NativeSwiftDrawToBitmapID.mainCanvas
+    var scopesByOtherCanvasID: [Int: [Bool]] = [:]
+    var drawableCommands: [NativeSwiftDrawCommandSnapshot] = []
+    drawableCommands.reserveCapacity(commands.count)
     for command in commands {
       switch command.kind {
       case NativeSwiftDrawKind.matrixSave:
-        suppressed.append(suppressed[suppressed.count - 1])
-        kept.append(command)
+        scopeIsSuppressed.append(scopeIsSuppressed[scopeIsSuppressed.count - 1])
+        drawableCommands.append(command)
       case NativeSwiftDrawKind.matrixRestore:
-        if suppressed.count > 1 { suppressed.removeLast() }
-        kept.append(command)
+        if scopeIsSuppressed.count > 1 { scopeIsSuppressed.removeLast() }
+        drawableCommands.append(command)
       case NativeSwiftDrawKind.drawToBitmap:
-        let target = command.offscreenTarget?.bitmapID ?? NativeSwiftDrawToBitmapID.mainCanvas
-        if target != canvas {
-          otherCanvases[canvas] = suppressed
-          suppressed = otherCanvases.removeValue(forKey: target) ?? [false]
-          canvas = target
+        let targetCanvasID =
+          command.offscreenTarget?.bitmapID ?? NativeSwiftDrawToBitmapID.mainCanvas
+        if targetCanvasID != currentCanvasID {
+          scopesByOtherCanvasID[currentCanvasID] = scopeIsSuppressed
+          scopeIsSuppressed = scopesByOtherCanvasID.removeValue(forKey: targetCanvasID) ?? [false]
+          currentCanvasID = targetCanvasID
         }
-        kept.append(command)
+        drawableCommands.append(command)
       default:
-        guard !suppressed[suppressed.count - 1] else { continue }
+        guard !scopeIsSuppressed[scopeIsSuppressed.count - 1] else { continue }
         switch effect(of: command, limits: limits) {
-        case .draws: kept.append(command)
+        case .draws: drawableCommands.append(command)
         case .ignored: break
-        case .suppressesScope: suppressed[suppressed.count - 1] = true
+        case .suppressesScope: scopeIsSuppressed[scopeIsSuppressed.count - 1] = true
         }
       }
     }
-    return kept
+    return drawableCommands
   }
 
   private enum Effect {
@@ -507,6 +499,8 @@ enum NativeCanvasCommands {
   ) -> Effect {
     let values = command.values
     switch command.kind {
+    // Skia rejects every draw under a non-finite matrix (`SkCanvas::quickReject`) until its restore;
+    // a NaN pivot x is "no pivot" (AndroidPaintContext.java:1473, :1495), not an operand.
     case NativeSwiftDrawKind.matrixTranslate, NativeSwiftDrawKind.matrixSkew,
       NativeSwiftDrawKind.matrixFromPath:
       return values.allSatisfy(\.isFinite) ? .draws : .suppressesScope
@@ -517,10 +511,12 @@ enum NativeCanvasCommands {
       return operands(values, pivotAt: rotatePivotIndex).allSatisfy(\.isFinite)
         ? .draws : .suppressesScope
     case NativeSwiftDrawKind.clipRect:
+      // `SkCanvas::clipRect` returns without clipping for a non-finite rectangle.
       return values.allSatisfy(\.isFinite) ? .draws : .ignored
     case NativeSwiftDrawKind.clipPath:
       // The renderers read the region operation as an integer.
       guard let regionOp = values.first.flatMap({ Int(exactly: $0) }) else { return .ignored }
+      // `SkRegion::setPath` reads a non-finite path as empty: intersecting clips everything away.
       guard command.path.allSatisfy({ $0.values.allSatisfy(\.isFinite) }) else {
         return regionOp == NativeSwiftClipRegionOp.difference ? .ignored : .suppressesScope
       }

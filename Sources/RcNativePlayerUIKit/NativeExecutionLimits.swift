@@ -11,12 +11,8 @@ public struct RemoteComposeNativeExecutionLimits: Equatable, Sendable {
   public var maximumNestingDepth: Int
   public var maximumDrawCommandCount: Int
   public var maximumPathElementCount: Int
-  /// The UTF-8 bytes of text one frame may lay out. A document's string counts at each place it is
-  /// shown; a host's counts once, at most `longestDocumentTextBytes`, so it renders at any length.
-  /// Every place a document string is shown costs its bytes of `maximumFrameWork`, and a host's up
-  /// to `hostStringPlacementWork`, which bounds the layout work. The default,
-  /// 4 × `longestDocumentTextBytes`, holds four distinct host strings of any length when the frame
-  /// shows no other text, or three beside up to 48 KiB of the document's own.
+  /// The UTF-8 bytes of text one frame may lay out: a document's string at each place it is shown,
+  /// a host's once and at most `longestDocumentTextBytes`. The default holds four host strings.
   public var maximumTextBytes: Int
   /// The largest view or canvas side. The document's own size over it is refused; the UIKit
   /// player clamps a resolved exact width or height to it instead (`layoutDimension`).
@@ -54,35 +50,33 @@ public struct RemoteComposeNativeExecutionLimits: Equatable, Sendable {
   /// units (TextMerge.java:41), 3 bytes each. Any longer string is a host's.
   public static let longestDocumentTextBytes = 3 * 16 * 1024
 
-  /// The work one place showing a host's string (or one longer than `longestDocumentTextBytes`)
-  /// costs, at most: the default `maximumFrameWork` then lets a document lay such a string out in
-  /// about 48 places per frame (the corpus's headphone card shows one in 17). The host chooses the
-  /// string's length; the document only chooses how many times it is laid out, and this bounds
-  /// that multiplier.
+  /// The most work one place showing a host's string costs, so the document, which chooses how
+  /// often it is shown, gets about 48 places a frame (the corpus's headphone card uses 17).
   public static let hostStringPlacementWork = 4 * 1024
 
   /// A resolved layout float (padding, spacing, offset, constraint, z-index) as UIKit can take it:
-  /// NaN reads 0, as in Java's `(int)`; the rest is held to ±`maximumCoordinateMagnitude`.
-  func layoutCoordinate(_ value: Float) -> CGFloat {
-    value.isNaN ? 0 : Self.clamped(CGFloat(value), to: maximumCoordinateMagnitude)
+  /// NaN reads 0, as AndroidX's `(int)` cast reads it; the rest is held to the coordinate limit.
+  func layoutCoordinate(_ resolved: Float) -> CGFloat {
+    resolved.isNaN ? 0 : Self.clamped(CGFloat(resolved), to: maximumCoordinateMagnitude)
   }
 
   /// An exact width or height held to ±`maximumCanvasDimension`, NaN as 0; a parent clamps it
   /// further, as AndroidX's `BaseModernMeasurePolicy.measure` does. Any other type keeps NaN,
   /// which a fill reads as a bare `fillMaxWidth()`.
-  func layoutDimension(_ value: Float, type: Int) -> CGFloat {
+  func layoutDimension(_ resolved: Float, type: Int) -> CGFloat {
     switch type {
     case NativeSwiftDimensionType.exact, NativeSwiftDimensionType.exactDp:
-      return value.isNaN ? 0 : Self.clamped(CGFloat(value), to: maximumCanvasDimension)
+      return resolved.isNaN ? 0 : Self.clamped(CGFloat(resolved), to: maximumCanvasDimension)
     default:
-      return value.isNaN ? .nan : Self.clamped(CGFloat(value), to: maximumCoordinateMagnitude)
+      return resolved.isNaN
+        ? .nan : Self.clamped(CGFloat(resolved), to: maximumCoordinateMagnitude)
     }
   }
 
   /// A draw command's float within ±`maximumCoordinateMagnitude`; NaN is kept, as some commands
   /// carry it as a sentinel (`unsetValueIndices`).
-  func drawCoordinate(_ value: Float) -> CGFloat {
-    value.isNaN ? .nan : Self.clamped(CGFloat(value), to: maximumCoordinateMagnitude)
+  func drawCoordinate(_ coordinate: Float) -> CGFloat {
+    coordinate.isNaN ? .nan : Self.clamped(CGFloat(coordinate), to: maximumCoordinateMagnitude)
   }
 
   /// A draw command's values as UIKit draws them: coordinates through `drawCoordinate`, and a
@@ -94,8 +88,8 @@ public struct RemoteComposeNativeExecutionLimits: Equatable, Sendable {
       NativeSwiftDrawKind.matrixFromPath:
       return command.values.map { CGFloat($0) }
     case NativeSwiftDrawKind.arc, NativeSwiftDrawKind.sector:
-      return command.values.enumerated().map { index, value in
-        Self.arcAngleIndices.contains(index) ? CGFloat(value) : drawCoordinate(value)
+      return command.values.enumerated().map { index, operand in
+        Self.arcAngleIndices.contains(index) ? CGFloat(operand) : drawCoordinate(operand)
       }
     default:
       return command.values.map(drawCoordinate)
@@ -118,8 +112,8 @@ public struct RemoteComposeNativeExecutionLimits: Equatable, Sendable {
       && command.path.allSatisfy { $0.values.allSatisfy(\.isFinite) }
   }
 
-  private static func clamped(_ value: CGFloat, to bound: Double) -> CGFloat {
-    min(max(value, -CGFloat(bound)), CGFloat(bound))
+  private static func clamped(_ coordinate: CGFloat, to bound: Double) -> CGFloat {
+    min(max(coordinate, -CGFloat(bound)), CGFloat(bound))
   }
 }
 
@@ -251,15 +245,14 @@ struct NativeFrameBudget: Equatable, Sendable {
     var addedBytes = 0
     var addedWork = 0
     // The strings of one place (a node's text and the accessibility copies of it) lay out once.
-    var chargedHereStrings: Set<String> = []
+    var hostStringsChargedAtThisPlace: Set<String> = []
     for string in strings.compactMap({ $0 }) {
       let bytes = string.utf8.count
-      // A host's string counts once in the text, at most `longest`, and each place it is shown
-      // costs up to `hostStringPlacementWork`, so a document can lay one out in a few places per
-      // frame, not thousands. The lookups hash it, O(length).
+      // A host's string counts once in the text and bounded work per place; hashing it for the
+      // set lookups is O(length).
       if bytes > longest || hostStrings.contains(string) {
         if countedHostStrings.insert(string).inserted { addedBytes += min(bytes, longest) }
-        if chargedHereStrings.insert(string).inserted {
+        if hostStringsChargedAtThisPlace.insert(string).inserted {
           addedWork += min(bytes, RemoteComposeNativeExecutionLimits.hostStringPlacementWork)
         }
       } else {

@@ -215,10 +215,9 @@ private enum NativeUIKitImageScaleType {
 
 /// Where `ImageScaling` puts a bitmap in its destination, for the UIKit and AppKit renderers.
 enum NativeImageGeometry {
-  /// AndroidX's `ImageScaling.adjustDrawToType` (ImageScaling.java:135-200) works in `int`, so each
-  /// size and offset here is truncated toward zero as its `(int)` casts and divisions are, in
-  /// `CGFloat` so a host's huge value scales instead of trapping. A non-finite rectangle or factor
-  /// gives `.zero`, as Skia rejects one (`SkCanvas::quickReject`).
+  /// AndroidX's `ImageScaling.adjustDrawToType` (ImageScaling.java:135-200), truncating each size
+  /// and offset as its `int` math does but in `CGFloat`, so a huge value cannot trap; non-finite
+  /// input gives `.zero`, as Skia's `quickReject` draws nothing.
   static func destination(
     source: CGRect,
     destination: CGRect,
