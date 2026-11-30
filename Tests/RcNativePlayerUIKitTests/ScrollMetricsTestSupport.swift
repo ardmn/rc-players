@@ -37,11 +37,12 @@ enum ScrollMetricsDocument: String, CaseIterable {
   /// One MiB: a size limit far above every fixture's, for opening one directly in an engine.
   static let maximumDocumentBytes = 1_048_576
 
-  /// The size the document declares, in points, read from its header.
+  /// The size the document declares, in points; its header holds pixels.
   var size: CGSize {
     get throws {
       let opened = try NativeSwiftDocumentSession.open(data: encodedBytes).snapshot()
-      return CGSize(width: CGFloat(opened.width), height: CGFloat(opened.height))
+      return CGSize(
+        width: CGFloat(points(Float(opened.width))), height: CGFloat(points(Float(opened.height))))
     }
   }
 
