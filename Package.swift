@@ -166,7 +166,9 @@ if nativeOnly {
       dependencies: [
         "RcComposePlayerSwiftUI", "RcNativePlayerCore", "RcNativePlayerUIKit",
         "RcNativePlayerTestDocuments",
-      ]
+      ],
+      // Read from the checkout by path (the JVM test writes it there), not as a bundle resource.
+      exclude: ["Fixtures"]
     ))
 }
 if coreOnly {

@@ -87,10 +87,11 @@ internal sealed class DifferentialOp(val kind: DifferentialStepKind) {
 internal class DifferentialOpSequence(val seed: Long, val ops: List<DifferentialOp>)
 
 // Host values the directed cases write: any integer but the view a fraction leaves, any other
-// integer, and a float the native player accepts before the NaN it refuses.
+// integer, and two different floats the native player accepts around the NaN it refuses.
 private const val COUNT_OTHER_THAN_FRACTION_VIEW = 7
 private const val HOST_COUNT = 5
 private const val LEVEL_BEFORE_REFUSAL = 1f
+private const val LEVEL_AFTER_REFUSAL = 3f
 
 /**
  * Cases the seeded sequences reach only by chance; each comment states what the step order pins.
@@ -109,6 +110,8 @@ internal val DIRECTED_SEQUENCES: List<DifferentialOpSequence> =
         Click(SET_USER_COUNT_FRACTION),
         Click(ADD_ONE_TO_USER_COUNT),
       ),
+      // The document's `count + 1` on the largest integer wraps, as Kotlin's Int does.
+      listOf(SetInteger(COUNT, Int.MAX_VALUE), Click(ADD_ONE_TO_USER_COUNT)),
       // A host boolean between a click's fraction and the click's integer on the same variable.
       listOf(
         Click(SET_STEPS_FRACTION),
@@ -157,6 +160,13 @@ internal val DIRECTED_SEQUENCES: List<DifferentialOpSequence> =
         SetFloat(LEVEL, Float.NaN),
         Click(SET_USER_LEVEL),
         SetFloat(LEVEL, LEVEL_BEFORE_REFUSAL),
+      ),
+      // After the refusal, a value other than the native last one must land on both players.
+      listOf(
+        SetFloat(LEVEL, LEVEL_BEFORE_REFUSAL),
+        SetFloat(LEVEL, Float.NaN),
+        Click(SET_USER_LEVEL),
+        SetFloat(LEVEL, LEVEL_AFTER_REFUSAL),
       ),
       // The same for a string past the limit.
       listOf(

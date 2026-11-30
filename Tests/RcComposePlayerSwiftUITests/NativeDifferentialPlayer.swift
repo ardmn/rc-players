@@ -3,16 +3,19 @@ import Foundation
 @testable import RcComposePlayerSwiftUI
 @_spi(Conformance) @_spi(RemoteComposeController) @testable import RcNativePlayerCore
 
-/// The controller and the native session behind it, driven as the native fallback drives them.
+/// The native fallback's controller and session. Each accepted write reaches the session at once;
+/// the real host's per-turn batching is not modelled.
 @MainActor
 final class NativeDifferentialPlayer {
-  /// The instant every click, frame and probe runs at, as the Kotlin side's stopped clock.
+  /// The animation time of every click, frame and probe, as the Kotlin side's frames.
   private static let fixedTimeSeconds: TimeInterval = 0
 
   private let preparedDocument: NativeSwiftPreparedDocument
   private let fixture: DifferentialFixture
   private let controller = RemoteComposePlayerController()
   private var session: NativeSwiftDocumentSession
+  /// Names whose write the controller accepted and the session then refused.
+  private var sessionRefusedNames: [String] = []
 
   init(fixture: DifferentialFixture) throws {
     preparedDocument = try NativeSwiftPreparedDocument.decode(data: fixture.document)
@@ -27,6 +30,16 @@ final class NativeDifferentialPlayer {
 
   /// Runs `op`; the controller's answer for a host write, nil for any other step.
   func apply(_ op: DifferentialOp) throws -> Bool? {
+    let answer = try run(op)
+    guard sessionRefusedNames.isEmpty else {
+      throw DifferentialFixture.Malformed(
+        reason: "\(op): the session refused a write the controller accepted")
+    }
+
+    return answer
+  }
+
+  private func run(_ op: DifferentialOp) throws -> Bool? {
     switch op {
     case .setFloat(let name, let float): return controller.setFloat(float, for: name)
     case .setInteger(let name, let integer): return controller.setInteger(Int(integer), for: name)
@@ -79,21 +92,24 @@ final class NativeDifferentialPlayer {
     }
   }
 
-  /// What the native player hands its session for a write or a clear (nil) the controller
-  /// accepted, as `NativePlayerEngine` does.
+  /// Hands the session a write or a clear (nil) the controller accepted, as `NativePlayerEngine`
+  /// does, and records a write the session refuses.
   private func deliver(_ written: ControllerNamedValue?, for name: String) {
     guard let written else {
       session.clearNamedValue(name)
       return
     }
-    switch written.nativeValue {
-    case .float(let float): _ = session.setFloat(float, for: name)
-    case .text(let text): _ = session.setString(text, for: name)
-    case .color(let argb): _ = session.setColor(argb, for: name)
-    case .integer(let integer): _ = session.setInteger(integer, for: name)
-    case .long(let milliseconds): _ = session.setLong(milliseconds, for: name)
-    case .floatArray(let values): _ = session.setFloatArray(values, for: name)
-    }
+
+    let sessionAccepted =
+      switch written.nativeValue {
+      case .float(let float): session.setFloat(float, for: name)
+      case .text(let text): session.setString(text, for: name)
+      case .color(let argb): session.setColor(argb, for: name)
+      case .integer(let integer): session.setInteger(integer, for: name)
+      case .long(let milliseconds): session.setLong(milliseconds, for: name)
+      case .floatArray(let values): session.setFloatArray(values, for: name)
+      }
+    if !sessionAccepted { sessionRefusedNames.append(name) }
   }
 
   /// A click the core does not dispatch would compare nothing, so it fails the replay.

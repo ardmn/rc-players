@@ -19,10 +19,12 @@ import ee.schimke.composeai.rcplayer.compose.DifferentialOp.SetColor
 import ee.schimke.composeai.rcplayer.compose.DifferentialOp.SetFloat
 import ee.schimke.composeai.rcplayer.compose.DifferentialOp.SetInteger
 import ee.schimke.composeai.rcplayer.compose.DifferentialOp.SetString
+import java.util.Random
 
 /**
- * The seeded sequences: random host writes, clicks, reopens and frames from [SplitMix64], of which
- * only those that reach something no earlier sequence reached are kept ([keepNewCoverage]).
+ * The seeded sequences: random host writes, clicks, reopens and frames from [Random], whose
+ * algorithm Java specifies exactly so a seed gives the same sequence on every JDK. Of these only
+ * those that reach something no earlier sequence reached are kept ([keepNewCoverage]).
  */
 internal object DifferentialGenerator {
   const val CANDIDATE_SEQUENCES = 500
@@ -45,7 +47,7 @@ internal object DifferentialGenerator {
    */
   private const val ANY_SETTER_ODDS = 4
 
-  /** One string write in this many is past the string limit, as rare as a non-finite float. */
+  /** One string write in this many is past the string limit: rare, so most string writes land. */
   private const val PAST_LIMIT_ODDS = 40
 
   /** Ordinary floats are eighths, exact in binary, in `±ORDINARY_FLOAT_RANGE`. */
@@ -111,12 +113,12 @@ internal object DifferentialGenerator {
   /** Every candidate seed's ops, before [keepNewCoverage] picks among them. */
   fun candidates(): List<DifferentialOpSequence> =
     (FIRST_SEED until FIRST_SEED + CANDIDATE_SEQUENCES).map { seed ->
-      DifferentialOpSequence(seed, generate(SplitMix64(seed)))
+      DifferentialOpSequence(seed, generate(Random(seed)))
     }
 
   /**
    * The candidates, in order, that reach a [DifferentialReach] no earlier kept one reached: the
-   * same reach as all of them, in about 70% of the steps.
+   * same reach as all of them, in about three quarters of their steps.
    */
   fun keepNewCoverage(
     candidates: List<DifferentialOpSequence>,
@@ -142,15 +144,15 @@ internal object DifferentialGenerator {
       Frame -> null
     }
 
-  private fun generate(random: SplitMix64): List<DifferentialOp> = buildList {
+  private fun generate(random: Random): List<DifferentialOp> = buildList {
     var lastWrite: HostWrite? = null
-    repeat(random.nextInt(MIN_STEPS, MAX_STEPS + 1)) {
+    repeat(random.nextIntFrom(MIN_STEPS, until = MAX_STEPS + 1)) {
       val roll = random.nextInt(PERCENT)
       val op =
         when {
           roll < REPEAT_BELOW && lastWrite != null -> lastWrite
           roll < HOST_WRITE_BELOW -> hostWrite(random)
-          roll < CLICK_BELOW -> Click(CLICK_COMPONENTS.random(random))
+          roll < CLICK_BELOW -> Click(CLICK_COMPONENTS.pick(random))
           roll < REOPEN_BELOW -> Reopen
           else -> Frame
         }
@@ -159,11 +161,11 @@ internal object DifferentialGenerator {
     }
   }
 
-  private fun hostWrite(random: SplitMix64): HostWrite {
-    val (name, ownWrites) = DifferentialHostNames.WRITES_BY_NAME.random(random)
+  private fun hostWrite(random: Random): HostWrite {
+    val (name, ownWrites) = DifferentialHostNames.WRITES_BY_NAME.pick(random)
     val kind =
-      if (random.nextInt(ANY_SETTER_ODDS) != 0) ownWrites.random(random)
-      else DifferentialHostNames.ALL_WRITES.random(random)
+      if (random.nextInt(ANY_SETTER_ODDS) != 0) ownWrites.pick(random)
+      else DifferentialHostNames.ALL_WRITES.pick(random)
     return when (kind) {
       DifferentialStepKind.SET_FLOAT ->
         SetFloat(name, random.edgeOr(EDGE_FLOATS) { ordinaryFloat() })
@@ -178,24 +180,28 @@ internal object DifferentialGenerator {
     }
   }
 
-  private fun SplitMix64.ordinaryFloat(): Float =
-    nextInt(-ORDINARY_FLOAT_RANGE * EIGHTHS, ORDINARY_FLOAT_RANGE * EIGHTHS) / EIGHTHS.toFloat()
+  private fun Random.ordinaryFloat(): Float =
+    nextIntFrom(-ORDINARY_FLOAT_RANGE * EIGHTHS, until = ORDINARY_FLOAT_RANGE * EIGHTHS) /
+      EIGHTHS.toFloat()
 
-  private fun SplitMix64.ordinaryInteger(): Int =
-    nextInt(-ORDINARY_INTEGER_RANGE, ORDINARY_INTEGER_RANGE)
+  private fun Random.ordinaryInteger(): Int =
+    nextIntFrom(-ORDINARY_INTEGER_RANGE, until = ORDINARY_INTEGER_RANGE)
 
   /** Any string but the one past the limit, which comes one time in [PAST_LIMIT_ODDS]. */
-  private fun randomString(random: SplitMix64): String {
+  private fun randomString(random: Random): String {
     val strings = DifferentialStrings.ALL
     return if (random.nextInt(PAST_LIMIT_ODDS) == 0) strings.last()
     else strings[random.nextInt(strings.lastIndex)]
   }
 
   /** An edge value half the time, otherwise an ordinary one. */
-  private fun <T> SplitMix64.edgeOr(edges: List<T>, ordinary: SplitMix64.() -> T): T =
-    if (nextBoolean()) edges.random(this) else ordinary()
+  private fun <T> Random.edgeOr(edges: List<T>, ordinary: Random.() -> T): T =
+    if (nextBoolean()) edges.pick(this) else ordinary()
 
-  private fun <T> List<T>.random(random: SplitMix64): T = this[random.nextInt(size)]
+  private fun <T> List<T>.pick(random: Random): T = this[random.nextInt(size)]
+
+  /** `Random.nextInt(origin, bound)` is not one of the algorithms Java specifies; this is. */
+  private fun Random.nextIntFrom(from: Int, until: Int): Int = from + nextInt(until - from)
 }
 
 /**
@@ -269,49 +275,5 @@ internal sealed interface DifferentialReach {
       }
       return reached
     }
-  }
-}
-
-/**
- * SplitMix64 (Steele, Lea and Flood, "Fast splittable pseudorandom number generators", 2014), so
- * the seeded sequences depend on this file alone: `kotlin.random` and `java.util.random` do not fix
- * their bounded draws across versions.
- */
-internal class SplitMix64(seed: Long) {
-  private var state = seed
-
-  private fun next(): Long {
-    state += GOLDEN_GAMMA
-    var mixed = state
-    mixed = (mixed xor (mixed ushr SHIFT_1)) * MIX_MULTIPLIER_1
-    mixed = (mixed xor (mixed ushr SHIFT_2)) * MIX_MULTIPLIER_2
-    return mixed xor (mixed ushr SHIFT_3)
-  }
-
-  /** Uniform in `0 until bound`, by rejection. */
-  fun nextInt(bound: Int): Int {
-    require(bound > 0)
-
-    val limit = Long.MAX_VALUE - Long.MAX_VALUE % bound
-    while (true) {
-      val candidate = next() ushr 1
-      if (candidate < limit) return (candidate % bound).toInt()
-    }
-  }
-
-  fun nextInt(from: Int, until: Int): Int = from + nextInt(until - from)
-
-  fun nextInt(): Int = (next() ushr Int.SIZE_BITS).toInt()
-
-  fun nextBoolean(): Boolean = next() < 0
-
-  private companion object {
-    // The paper's constants.
-    val GOLDEN_GAMMA = 0x9e3779b97f4a7c15uL.toLong()
-    val MIX_MULTIPLIER_1 = 0xbf58476d1ce4e5b9uL.toLong()
-    val MIX_MULTIPLIER_2 = 0x94d049bb133111ebuL.toLong()
-    const val SHIFT_1 = 30
-    const val SHIFT_2 = 27
-    const val SHIFT_3 = 31
   }
 }

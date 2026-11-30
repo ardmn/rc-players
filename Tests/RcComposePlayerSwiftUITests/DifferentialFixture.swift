@@ -67,6 +67,19 @@ enum DifferentialOp: CustomStringConvertible, Decodable {
     try row.expectEnd()
   }
 
+  /// The written value as the controllers compare it (a float by its bits, every NaN alike); nil
+  /// for a step that writes nothing.
+  var writtenValueKey: String? {
+    switch self {
+    case .setFloat(_, let float): "\(kind.rawValue)\(DifferentialSpelling.float(float))"
+    case .setInteger(_, let integer): "\(kind.rawValue)\(integer)"
+    case .setBoolean(_, let boolean): "\(kind.rawValue)\(boolean)"
+    case .setString(_, let index): "\(kind.rawValue)\(index)"
+    case .setColor(_, let argb): "\(kind.rawValue)\(argb)"
+    case .click, .reopen, .frame: nil
+    }
+  }
+
   var kind: DifferentialStepKind {
     switch self {
     case .setFloat: .setFloat
@@ -181,7 +194,7 @@ struct DifferentialFixture: Decodable {
   /// The layout this suite reads; the Kotlin side's `DifferentialFixtureWriter.FORMAT`.
   static let format = 4
   /// From `Tests/`; the Kotlin test's `FIXTURE_PATH`.
-  static let path = "RcNativePlayerCoreTests/Fixtures/named-value-differential.json"
+  static let path = "RcComposePlayerSwiftUITests/Fixtures/named-value-differential.json"
 
   let stringLimitBytes: Int
   let document: Data

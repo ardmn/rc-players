@@ -8,7 +8,7 @@ import kotlin.test.fail
 /**
  * The Kotlin player as the oracle for the native Swift player's named values. After a deliberate
  * change, run this test with `-Prc.namedValueDifferential.update=true` to regenerate
- * [FIXTURE_PATH], then run the Swift suite `NativeControllerDifferentialTests`.
+ * [FIXTURE_PATH], then `RC_COMPOSE_PLAYER_NATIVE_ONLY=1 swift test --filter Differential`.
  */
 class RcNamedValueDifferentialTest {
   @Test
@@ -72,7 +72,8 @@ class RcNamedValueDifferentialTest {
     const val UPDATE_PROPERTY = "rc.namedValueDifferential.update"
 
     /** Where the Swift suite reads the fixture, from the checkout's root. */
-    const val FIXTURE_PATH = "Tests/RcNativePlayerCoreTests/Fixtures/named-value-differential.json"
+    const val FIXTURE_PATH =
+      "Tests/RcComposePlayerSwiftUITests/Fixtures/named-value-differential.json"
 
     /** Enough of a step's line to see what changed; a 4,000-byte string would bury it. */
     const val REPORTED_CHARACTERS = 200

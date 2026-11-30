@@ -79,6 +79,8 @@ enum DifferentialReplay {
           newlyDiffering: newlyDiffering, before: before, after: current,
           targetLastWriteNativeRefusedKotlinStored: targetVariableIndex.map(
             refusals.nativeRefusedKotlinStored) ?? false,
+          targetNativeLastAcceptedWrite: targetVariableIndex.flatMap(
+            refusals.nativeLastAcceptedWrite),
           fixture: fixture)
         divergences.append(
           Divergence(
@@ -86,7 +88,7 @@ enum DifferentialReplay {
             rule: DifferentialRule.allCases.first { $0.explains(context) }))
       }
       refusals.record(
-        variableIndex: targetVariableIndex, kotlinAccepted: step.accepted,
+        step.op, variableIndex: targetVariableIndex, kotlinAccepted: step.accepted,
         swiftAccepted: swiftAccepted)
     }
     return divergences
@@ -117,22 +119,33 @@ extension Array where Element == String {
   }
 }
 
-/// The variables whose last host write the Kotlin controller stored and the native one refused,
-/// so the two controllers hold different last values for them.
+/// Per variable, whether its last host write was stored by Kotlin and refused natively, and the
+/// last write the native controller accepted, which its equal-write check compares against.
 private struct DifferentialRefusalTracker {
   private var nativeRefusedKotlinStoredIndices: Set<Int> = []
+  private var nativeLastAcceptedWriteByIndex: [Int: String] = [:]
 
   func nativeRefusedKotlinStored(_ variableIndex: Int) -> Bool {
     nativeRefusedKotlinStoredIndices.contains(variableIndex)
   }
 
-  mutating func record(variableIndex: Int?, kotlinAccepted: Bool?, swiftAccepted: Bool?) {
+  func nativeLastAcceptedWrite(_ variableIndex: Int) -> String? {
+    nativeLastAcceptedWriteByIndex[variableIndex]
+  }
+
+  mutating func record(
+    _ op: DifferentialOp, variableIndex: Int?, kotlinAccepted: Bool?, swiftAccepted: Bool?
+  ) {
     guard let variableIndex, let swiftAccepted else { return }
 
     switch (kotlinAccepted, swiftAccepted) {
-    case (true, false): nativeRefusedKotlinStoredIndices.insert(variableIndex)
-    case (_, true): nativeRefusedKotlinStoredIndices.remove(variableIndex)
-    default: break
+    case (true, false):
+      nativeRefusedKotlinStoredIndices.insert(variableIndex)
+    case (_, true):
+      nativeRefusedKotlinStoredIndices.remove(variableIndex)
+      nativeLastAcceptedWriteByIndex[variableIndex] = op.writtenValueKey
+    default:
+      break
     }
   }
 }

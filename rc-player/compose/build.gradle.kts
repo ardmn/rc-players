@@ -270,7 +270,7 @@ tasks.named<Test>("jvmTest") {
     objects.newInstance<NamedValueDifferentialFixture>().apply {
       fixture.from(
         rootProject.layout.projectDirectory.file(
-          "Tests/RcNativePlayerCoreTests/Fixtures/named-value-differential.json",
+          "Tests/RcComposePlayerSwiftUITests/Fixtures/named-value-differential.json",
         ),
       )
       update.set(updateFixture)
