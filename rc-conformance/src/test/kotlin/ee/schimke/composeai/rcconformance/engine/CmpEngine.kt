@@ -327,8 +327,8 @@ private class CmpSession(
    * sixtieth of a second per frame, a step's `advance_millis` exactly, and a paint's
    * `animation_time_seconds` as given. The test clock cannot carry it — its frame is 16 ms, and it
    * rounds every advance up to whole frames — so it reaches the player through
-   * `LocalRcAnimationClock`, which bounds animations follow too; visibility transitions and morphs
-   * keep running on the test clock.
+   * `LocalRcAnimationClock`, which layout transitions follow too: bounds moves, visibility changes
+   * and `StateLayout` switches.
    */
   private var animationSeconds by mutableDoubleStateOf(0.0)
 
