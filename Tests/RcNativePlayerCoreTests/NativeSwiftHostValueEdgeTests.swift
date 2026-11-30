@@ -39,7 +39,7 @@ import Testing
 
     for text in Self.longTexts {
       let session = try NativeSwiftDocumentSession.open(data: document)
-      try #require(session.setString(text, for: HostValueEdgeFixtures.textName), "\(fixture)")
+      #expect(session.setString(text, for: HostValueEdgeFixtures.textName), "\(fixture)")
 
       HostValueEdgeFixtures.renderFrames(session, "\(fixture) with \(text.utf16.count) units")
     }
