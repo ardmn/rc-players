@@ -15,15 +15,9 @@ import kotlinx.coroutines.ensureActive
  * A document's `ANIMATION_TIME` — and everything computed from it: expressions, marquees, particle
  * clocks — normally counts from the document's first frame. A preview, a screenshot test that
  * renders a document "at 2.5 s", or a conformance run replaying a timeline needs that value
- * exactly, which a frame clock stepping in whole frames cannot give.
- *
- * Components' size and position changes animate on this time too, as AndroidX `AnimateMeasure`
- * animates them on its context's current time (which each AndroidX host sets its own way: the View
- * player from the wall clock, the embedded Compose player from its frames). Without this clock they
- * run on frames, stretched by the platform's animation duration scale; with it they follow it
- * exactly, so a clock that stands still holds them. Visibility transitions (and an `AFTER` one's
- * delay), shared-element and alternative morphs, a host-eased layer value and click ripples still
- * run on the composition's frame clock.
+ * exactly, which a frame clock stepping in whole frames cannot give. Size and position changes
+ * follow it too (else frames, stretched by the duration scale); visibility transitions, morphs,
+ * eased layer values and click ripples always run on frames.
  */
 public fun interface RcAnimationClock {
   /** The animation time the next frame reads, in seconds. */

@@ -102,15 +102,9 @@ private data class RcAnimateBoundsElement(
 }
 
 /**
- * Moves a component's bounds to the lookahead's as AndroidX `AnimateMeasure` does, on the host's
- * [LocalRcAnimationClock] when it sets one, else on the frame clock. A move starts on the first
- * frame after its target changed, since AndroidX lays a host change out a frame later.
- *
- * So that a document animates as it does on AndroidX, the timing rules (one start for x, y, width
- * and height; a retarget moves on from the current bounds and keeps the start) follow
+ * Moves a component's bounds to the lookahead's on [LocalRcAnimationClock], else on frames, with
+ * the timing of androidx-main eea249910d72 (rewritten here, pinned by its oracles):
  * `compose/remote/remote-core/src/main/java/androidx/compose/remote/core/operations/layout/animation/AnimateMeasure.java`
- * at androidx-main eea249910d72, rewritten in our own words for Compose's approach layout; the
- * AndroidX oracles in `RcSizeAnimationParityTest` pin them.
  */
 private class RcAnimateBoundsNode(var lookaheadScope: LookaheadScope, spec: RcAnimationSpec) :
   ApproachLayoutModifierNode, CompositionLocalConsumerModifierNode, Modifier.Node() {
@@ -175,6 +169,7 @@ private class RcAnimateBoundsNode(var lookaheadScope: LookaheadScope, spec: RcAn
 
   private fun startMove() {
     if (move != null) return
+    // It starts on its next frame: AndroidX lays a host change out a frame later.
     val curve = specCurve ?: RcMotionCurve(spec).also { specCurve = it }
     move = RcBoundsMove(curve)
     requestFrames()
