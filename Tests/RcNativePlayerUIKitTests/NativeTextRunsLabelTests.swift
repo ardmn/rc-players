@@ -154,6 +154,25 @@ import Testing
     }
   }
 
+  /// What padding added and taken away again can leave of a height: (8189 + 3.3) - 3.3.
+  static let paddingRoundTripShortfall: CGFloat = 1e-9
+
+  /// A clipped text placed in a box of its measured height, less a rounding error of the layout
+  /// arithmetic, still shows every line in runs rather than laying the whole text out at once.
+  @Test(.timeLimit(.minutes(1)))
+  func aBoxARoundingErrorShortOfTheTextsHeightStillShowsItInRuns() {
+    let snapshot = Corpus.snapshot(Self.longText)
+    let label = Probe.makeLabel(snapshot, longTextLength: Self.productionLongTextLength)
+    let measured = Probe.measuredSize(of: label, snapshot, in: Self.unboundedBox)
+    let shortBox = CGSize(
+      width: measured.width, height: measured.height - Self.paddingRoundTripShortfall)
+
+    Probe.place(label, snapshot, in: CGRect(origin: .zero, size: shortBox))
+
+    #expect(label.runsLayer != nil)
+    #expect(Probe.shownUnits(of: label) == 0)
+  }
+
   static func request(isAutosized: Bool = false) -> NativeTextRunsByWidth.Request {
     NativeTextRunsByWidth.Request(
       length: longText.utf16.count, longTextLength: productionLongTextLength, maximumLines: 0,

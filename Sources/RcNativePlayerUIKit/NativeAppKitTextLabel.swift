@@ -27,6 +27,11 @@
 
     /// A long text's runs at the widths it was last measured at.
     let textRuns = NativeTextRunsByWidth()
+    override func viewDidChangeBackingProperties() {
+      super.viewDidChangeBackingProperties()
+      runsLayer?.contentsScale = window?.backingScaleFactor ?? 1
+    }
+
     /// The runs `runsLayer` draws.
     private var shownRuns: NativeTextRuns?
     /// Draws `shownRuns` while the field shows every line of a long text.
@@ -145,7 +150,10 @@
         layer?.addSublayer(runsLayer)
       }
       runsLayer.contentsScale = window?.backingScaleFactor ?? layer?.contentsScale ?? 1
+      CATransaction.begin()
+      CATransaction.setDisableActions(true)
       runsLayer.frame = content
+      CATransaction.commit()
       shownRuns = runs
       runsLayer.show(runs.runs, width: runs.width)
     }

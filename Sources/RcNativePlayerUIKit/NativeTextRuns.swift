@@ -258,7 +258,8 @@ enum NativeTextRunLayout {
       withDirection.baseWritingDirection = paragraph.direction
       directed.addAttribute(.paragraphStyle, value: withDirection, range: range)
     }
-    return directed
+    // Immutable: tiles read it from background threads.
+    return directed.copy() as? NSAttributedString ?? NSAttributedString(attributedString: directed)
   }
 
 }
@@ -339,7 +340,8 @@ struct NativeTextRunStack {
 /// A long text whose every line shows, in ``NativeTextRun``s at one width: the first screens laid
 /// out on the main actor, the rest in the background, its size estimated until then.
 @MainActor final class NativeTextRuns {
-  /// How far down the runs laid out on the main actor reach, in points: past any screen's height.
+  /// How far down the runs laid out on the main actor reach, in points: past a phone or laptop
+  /// screen; a taller display shows the rest after the first background batch.
   static let synchronousExtent: CGFloat = 2_048
 
   /// How far down each batch of the background task reaches before handing its runs over.
