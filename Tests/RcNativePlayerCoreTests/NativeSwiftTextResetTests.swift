@@ -3,9 +3,8 @@ import Testing
 
 @testable @_spi(Conformance) @_spi(RemoteComposeController) import RcNativePlayerCore
 
-/// `RcPlayerState.beginFrame`'s text rule across writes: every resolution starts from the
-/// document's texts with the written ones (`textOverrides`) applied, so a step that reads a text a
-/// later step writes sees that start, never the last frame's computed value. The Kotlin twin is
+/// Every resolution starts from the document's texts with the written ones applied
+/// (`RcPlayerState.beginFrame`). Kotlin twin:
 /// `RcValueOrderReferenceTest.aMergeOntoItsOwnOutputAppendsOncePerFrame`.
 @Suite struct NativeSwiftTextResetTests {
   /// The text every merge appends.

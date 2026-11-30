@@ -162,7 +162,11 @@ import Testing
     }
 
     let root = try NativeSwiftDocumentSession.open(data: documentBytes).snapshot().root
-    #expect(root.node(withComponentID: boxID) != nil, "Kotlin shows the box")
+
+    let box = try #require(root.node(withComponentID: boxID))
+    withKnownIssue("an unset integer id below 42 reads 0, not itself") {
+      #expect(box.visibility == NativeSwiftVisibility.visible, "Kotlin shows the box")
+    }
   }
 
   /// A state layout reads a system id's integer view (`integerVariable`): WEEK_DAY >= 1 shows

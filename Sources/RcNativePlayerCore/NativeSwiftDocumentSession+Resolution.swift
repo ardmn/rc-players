@@ -70,8 +70,8 @@ extension NativeSwiftDocumentSession {
   /// `RcPlayerState.beginFrame`: `texts` becomes the document's with `textOverrides` applied, by
   /// restoring only the ids written since the last frame: O(those ids), not O(the texts).
   func beginFrame(timeSeconds: TimeInterval, wallClock: NativeSwiftWallClock?) {
-    for id in textIDsWrittenSinceFrameStart {
-      texts[id] = textOverrides[id] ?? document.texts[id]
+    for writtenTextID in textIDsWrittenSinceFrameStart {
+      texts[writtenTextID] = textOverrides[writtenTextID] ?? document.texts[writtenTextID]
     }
     textIDsWrittenSinceFrameStart.removeAll(keepingCapacity: true)
     loadSystemVariables(timeSeconds: timeSeconds, wallClock: wallClock)
@@ -202,7 +202,7 @@ extension NativeSwiftDocumentSession {
     else { return }
     switch entry.type {
     case NativeSwiftDataMapType.string:
-      if let value = texts[entry.valueID] { writeText(lookup.outputID, value) }
+      if let mappedText = texts[entry.valueID] { writeText(lookup.outputID, mappedText) }
     case NativeSwiftDataMapType.int, NativeSwiftDataMapType.long, NativeSwiftDataMapType.boolean:
       setInteger(lookup.outputID, dataMapInteger(type: entry.type, valueID: entry.valueID))
     case NativeSwiftDataMapType.float:
