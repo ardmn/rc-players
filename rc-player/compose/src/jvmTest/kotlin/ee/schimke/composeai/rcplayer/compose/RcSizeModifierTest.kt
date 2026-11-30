@@ -605,9 +605,7 @@ class RcSizeModifierTest : RcSizeLayoutTest() {
 
   // Ported from
   // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/foundation/foundation-layout/src/androidDeviceTest/kotlin/androidx/compose/foundation/layout/SizeTest.kt#L2011 (sizeModifiers_doNotCauseCrashesWhenCreatingConstraints),
-  // less its `defaultMinSize(-1.dp, -1.dp)` box: `rcSize` has no `defaultMinSize` form. An infinite
-  // min fills here where Compose drops it (RcSizeBounds), so this asserts only that nothing
-  // crashes.
+  // less its `defaultMinSize(-1.dp, -1.dp)` box (no `rcSize` form); it asserts only no crash.
   @Test
   fun sizeModifiers_doNotCauseCrashesWhenCreatingConstraints() {
     show {

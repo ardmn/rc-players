@@ -162,8 +162,7 @@ class RcLoopRenderTest {
 
   // Replaces
   // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-player-compose/src/test/java/androidx/compose/remote/player/compose/embedded/RcPlayerLoopTest.kt (countdownLoop_*):
-  // as remote-core's `LoopOperation.paint`, not the embedded player, no pass runs under `i < until`
-  // (https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-core/src/main/java/androidx/compose/remote/core/operations/layout/LoopOperation.java#L125).
+  // remote-core's `LoopOperation.paint` (LoopOperation.java:125 at 66ea9cc4) runs no pass for them.
   @Test
   fun aLoopSteppingDownFromAboveItsEndDrawsNothing() {
     val countdowns =
