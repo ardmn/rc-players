@@ -94,15 +94,16 @@ final class NativeLayoutAnimations {
         componentID: container.layoutNode.componentID)
       for placement in arrangement.placements {
         placement.item.frame = Self.shownFrame(
-          of: placement, inContainerShownAtOnce: containerShownAtOnce, animator: &animator,
-          engine: engine)
+          of: placement, in: container.layoutNode, inContainerShownAtOnce: containerShownAtOnce,
+          animator: &animator, engine: engine)
         placement.item.layoutAnimations = self
       }
     }
   }
 
   private static func shownFrame<Item: NativeAnimatedLayoutItem>(
-    of placement: NativeLayoutArrangement<Item>.Placement, inContainerShownAtOnce: Bool,
+    of placement: NativeLayoutArrangement<Item>.Placement, in containerNode: NativeLayoutNode,
+    inContainerShownAtOnce: Bool,
     animator: inout NativeSwiftBoundsAnimator, engine: NativeLayoutEngine
   ) -> CGRect {
     let item = placement.item
@@ -120,7 +121,7 @@ final class NativeLayoutAnimations {
       NativeSwiftLaidOutComponent(
         componentID: node.componentID, bounds: laidOut, isHidden: item.isHidden,
         animationSpecID: node.animationSpecID, animationSpec: node.animationSpec,
-        allowsAnimation: node.allowsBoundsAnimation),
+        allowsAnimation: node.allowsBoundsAnimation(inContainer: containerNode)),
       placedBy: ObjectIdentifier(item), inContainerShownAtOnce: inContainerShownAtOnce)
     // A settled frame is written as laid out, not rounded through the animator's floats.
     return shown == laidOut
@@ -164,9 +165,19 @@ extension NativeAnimatedLayoutItem {
 }
 
 extension NativeLayoutNode {
-  /// False when the component's last LayoutCompute does not animate its changes; the reference
-  /// reads the flag of the computation it applied last (`LayoutComputeOperation.java`).
-  var allowsBoundsAnimation: Bool { layoutComputes.last?.animateChanges ?? true }
+  /// False when the LayoutCompute the container applied last does not animate its changes
+  /// (`ComponentMeasure.getAllowsAnimation`). Only a container that runs computes applies them,
+  /// measure ones then position ones, each only when its bounds array exists
+  /// (BoxLayout.java, LayoutComputeOperation.java:226-274).
+  func allowsBoundsAnimation(inContainer container: NativeLayoutNode) -> Bool {
+    guard NativeLayoutEngine.runsLayoutComputes(container) else { return true }
+
+    let applied = layoutComputes.filter(\.hasBoundsArray)
+    let lastApplied =
+      applied.last { $0.type == NativeSwiftLayoutComputeType.position }
+      ?? applied.last { $0.type == NativeSwiftLayoutComputeType.measure }
+    return lastApplied?.animateChanges ?? true
+  }
 }
 
 extension NativeSwiftComponentBounds {

@@ -121,24 +121,50 @@ import Testing
       hostSteps: NativeSizeAnimationHostSteps(unrelatedFrameBefore: Self.unrelatedUpdateFrame))
   }
 
-  /// AndroidX takes `animateChanges` from each LayoutCompute it applies, so the last one decides
-  /// (`m.setAllowsAnimation`, LayoutComputeOperation.java:274; read at Component.java:779).
-  @Test func theLastLayoutComputeDecidesWhetherBoundsAnimate() {
-    let animates = Self.layoutCompute(animatesChanges: true)
-    let holds = Self.layoutCompute(animatesChanges: false)
+  /// Only `BoxLayout` applies a child's LayoutComputes: measure ones, then position ones, each only
+  /// with its bounds array; `animateChanges` comes from the last one applied
+  /// (LayoutComputeOperation.java:226-274, read at Component.java:779).
+  @Test func theLayoutComputeABoxAppliesLastDecidesWhetherBoundsAnimate() {
+    let box = Self.container(kind: Self.boxLayoutKind)
+    let row = Self.container(kind: Self.rowLayoutKind)
+    let positionHolds = Self.layoutCompute(.position, animatesChanges: false)
+    let measureAnimates = Self.layoutCompute(.measure, animatesChanges: true)
+    let measureWithoutArray = Self.layoutCompute(
+      .measure, animatesChanges: true, hasBoundsArray: false)
 
-    let lastHolds = NativeLayoutNode(kind: .box, layoutComputes: [animates, holds])
-    let lastAnimates = NativeLayoutNode(kind: .box, layoutComputes: [holds, animates])
+    let positionLast = NativeLayoutNode(kind: .box, layoutComputes: [positionHolds, measureAnimates])
+    let arrayMissing = NativeLayoutNode(
+      kind: .box, layoutComputes: [Self.layoutCompute(.measure, animatesChanges: false), measureWithoutArray])
 
-    #expect(!lastHolds.allowsBoundsAnimation)
-    #expect(lastAnimates.allowsBoundsAnimation)
-    #expect(NativeLayoutNode(kind: .box).allowsBoundsAnimation)
+    #expect(!positionLast.allowsBoundsAnimation(inContainer: box))
+    #expect(positionLast.allowsBoundsAnimation(inContainer: row))
+    #expect(!arrayMissing.allowsBoundsAnimation(inContainer: box))
+    #expect(NativeLayoutNode(kind: .box).allowsBoundsAnimation(inContainer: box))
   }
 
-  private static func layoutCompute(animatesChanges: Bool) -> NativeSwiftLayoutComputeSnapshot {
-    NativeSwiftLayoutComputeSnapshot(
-      type: NativeSwiftLayoutComputeType.measure, boundsID: 1, animateChanges: animatesChanges,
-      steps: [], dynamicListIDs: [], lists: [:], values: [:])
+  /// The reference's layout managers, as `NativeSwiftNodeSnapshot.componentKind` names them.
+  private static let boxLayoutKind = "BoxLayout"
+  private static let rowLayoutKind = "RowLayout"
+
+  private static func container(kind: String) -> NativeLayoutNode {
+    var node = NativeLayoutNode(kind: .box)
+    node.componentKind = kind
+    return node
+  }
+
+  private enum ComputeType { case measure, position }
+
+  /// A LayoutCompute whose bounds array exists (a dynamic list the box is seeded into) unless
+  /// `hasBoundsArray` is false.
+  private static func layoutCompute(
+    _ type: ComputeType, animatesChanges: Bool, hasBoundsArray: Bool = true
+  ) -> NativeSwiftLayoutComputeSnapshot {
+    let boundsListID = 1
+    return NativeSwiftLayoutComputeSnapshot(
+      type: type == .measure
+        ? NativeSwiftLayoutComputeType.measure : NativeSwiftLayoutComputeType.position,
+      boundsID: boundsListID, animateChanges: animatesChanges, steps: [],
+      dynamicListIDs: hasBoundsArray ? [boundsListID] : [], lists: [:], values: [:])
   }
 
   /// The frame before which the reference runs of `anim-off-mid`, `new-doc-mid` and `reopen-mid`
