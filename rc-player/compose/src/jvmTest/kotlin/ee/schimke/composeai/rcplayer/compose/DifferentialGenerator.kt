@@ -91,7 +91,7 @@ internal object DifferentialGenerator {
     )
 
   /** Common values, the document's own and what clicks write, again so equal writes happen. */
-  private val CLICK_FLOATS =
+  private val COMMON_FLOATS =
     listOf(
       0f,
       1f,
@@ -106,7 +106,7 @@ internal object DifferentialGenerator {
   private val NON_FINITE_FLOATS =
     listOf(Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY)
 
-  private val EDGE_FLOATS = FINITE_EDGE_FLOATS + CLICK_FLOATS + NON_FINITE_FLOATS
+  private val EDGE_FLOATS = FINITE_EDGE_FLOATS + COMMON_FLOATS + NON_FINITE_FLOATS
 
   /** Small values, what clicks write, and the extremes. */
   private val EDGE_INTEGERS =

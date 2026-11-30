@@ -47,7 +47,7 @@ enum ControllerNamedValue: Equatable {
   case floatArray([Float])
 
   /// Equal as Kotlin's `RcNamedValue` data classes are: a float by `Float.equals` (-0.0 differs from
-  /// 0.0, every NaN equals every NaN), a string by its code units.
+  /// 0.0, every NaN equals every NaN), a string by its exact encoding, not canonical equivalence.
   static func == (lhs: Self, rhs: Self) -> Bool {
     switch (lhs, rhs) {
     case (.float(let lhs), .float(let rhs)): sameKotlinFloat(lhs, rhs)

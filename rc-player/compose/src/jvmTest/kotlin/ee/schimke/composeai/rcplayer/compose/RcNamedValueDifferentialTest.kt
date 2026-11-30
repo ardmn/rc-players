@@ -26,17 +26,24 @@ class RcNamedValueDifferentialTest {
   }
 
   @Test
-  fun theSeededSequencesWriteEveryNameWithEverySetterAndClickEveryComponent() {
+  fun theSeededSequencesWriteEveryHostNameWithEachOfTheDifferentialsSetters() {
     val everyWrite =
       DifferentialHostNames.WRITES_BY_NAME.map { it.first }
         .flatMap { name ->
           DifferentialHostNames.ALL_WRITES.map { DifferentialReach.Write(name, it) }
         }
-    val everyClick = DifferentialDocument.CLICKS.keys.map { DifferentialReach.Clicked(it) }
 
-    val reached = SEEDED_SEQUENCES.flatMap { DifferentialReach.of(it.ops, variableIndexOf) }.toSet()
+    val reached = SEEDED_SEQUENCES.flatMap { DifferentialReach.of(it.ops, variableIndexOf) }
 
     assertEquals(everyWrite.toSet(), reached.filterIsInstance<DifferentialReach.Write>().toSet())
+  }
+
+  @Test
+  fun theSeededSequencesClickEveryComponent() {
+    val everyClick = DifferentialDocument.CLICKS.keys.map { DifferentialReach.Clicked(it) }
+
+    val reached = SEEDED_SEQUENCES.flatMap { DifferentialReach.of(it.ops, variableIndexOf) }
+
     assertEquals(everyClick.toSet(), reached.filterIsInstance<DifferentialReach.Clicked>().toSet())
   }
 

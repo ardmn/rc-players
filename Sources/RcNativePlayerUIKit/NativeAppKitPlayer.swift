@@ -4,7 +4,7 @@ import CoreText
 import Darwin
 import QuartzCore
 #if canImport(RcNativePlayerCore)
-  @_spi(Conformance) import RcNativePlayerCore
+  @_spi(Conformance) @_spi(RemoteComposeController) import RcNativePlayerCore
 #endif
 #if canImport(RcPlayerAppleFonts)
   import RcPlayerAppleFonts
@@ -436,15 +436,8 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
     session.setRequestedTheme(theme)
     // Density stays at the player's own 1.0 (points are dp); only the text multiplier moves.
     session.setHostDensity(1, fontScale: fontScale)
-    for (name, value) in namedValues {
-      switch value {
-      case .text(let text): _ = session.setString(text, for: name)
-      case .float(let number): _ = session.setFloat(number, for: name)
-      case .integer(let number): _ = session.setInteger(number, for: name)
-      case .color(let argb): _ = session.setColor(argb, for: name)
-      case .long(let number): _ = session.setLong(number, for: name)
-      case .floatArray(let numbers): _ = session.setFloatArray(numbers, for: name)
-      }
+    for (name, namedValue) in namedValues {
+      _ = session.setNamedValue(namedValue.coreValue, for: name)
     }
     let snapshot = try session.snapshot(timeSeconds: timeSeconds, wallClock: wallClock)
     let report = try NativeMacPolicy.evaluate(snapshot, compatibility: .compatible)
