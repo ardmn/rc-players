@@ -41,13 +41,12 @@ enum DifferentialVariableType {
 
 /// One step: `[letter, arguments...]`, a float as its bits and a colour as its unsigned ARGB.
 enum DifferentialOp: CustomStringConvertible, Decodable {
-  case setFloat(String, Float)
-  case setInteger(String, Int32)
-  case setBoolean(String, Bool)
-  /// A host name and an index into the fixture's strings.
-  case setString(String, Int)
-  case setColor(String, UInt32)
-  case click(Int)
+  case setFloat(name: String, float: Float)
+  case setInteger(name: String, integer: Int32)
+  case setBoolean(name: String, boolean: Bool)
+  case setString(name: String, stringIndex: Int)
+  case setColor(name: String, argb: UInt32)
+  case click(componentID: Int)
   case reopen
   case frame
 
@@ -55,12 +54,17 @@ enum DifferentialOp: CustomStringConvertible, Decodable {
     var row = try decoder.unkeyedContainer()
     switch try row.decode(DifferentialStepKind.self) {
     case .setFloat:
-      self = .setFloat(try row.decode(String.self), Float(bitPattern: try row.decode(UInt32.self)))
-    case .setInteger: self = .setInteger(try row.decode(String.self), try row.decode(Int32.self))
-    case .setBoolean: self = .setBoolean(try row.decode(String.self), try row.decode(Bool.self))
-    case .setString: self = .setString(try row.decode(String.self), try row.decode(Int.self))
-    case .setColor: self = .setColor(try row.decode(String.self), try row.decode(UInt32.self))
-    case .click: self = .click(try row.decode(Int.self))
+      self = .setFloat(
+        name: try row.decode(String.self), float: Float(bitPattern: try row.decode(UInt32.self)))
+    case .setInteger:
+      self = .setInteger(name: try row.decode(String.self), integer: try row.decode(Int32.self))
+    case .setBoolean:
+      self = .setBoolean(name: try row.decode(String.self), boolean: try row.decode(Bool.self))
+    case .setString:
+      self = .setString(name: try row.decode(String.self), stringIndex: try row.decode(Int.self))
+    case .setColor:
+      self = .setColor(name: try row.decode(String.self), argb: try row.decode(UInt32.self))
+    case .click: self = .click(componentID: try row.decode(Int.self))
     case .reopen: self = .reopen
     case .frame: self = .frame
     }

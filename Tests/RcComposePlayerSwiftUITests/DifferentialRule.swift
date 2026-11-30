@@ -99,6 +99,6 @@ enum DifferentialRule: String, CaseIterable, CustomStringConvertible {
   }
 
   private func swiftUnchanged(_ context: DifferentialStepContext, _ target: Int) -> Bool {
-    context.after.swiftValues[target] == context.before.swiftValues[target]
+    context.after.swiftValues[target].utf8.elementsEqual(context.before.swiftValues[target].utf8)
   }
 }

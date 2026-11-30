@@ -20,10 +20,12 @@ internal object DifferentialSpelling {
 
   /** Its index into [DifferentialStrings.ALL]. */
   fun string(observed: String?): String {
-    if (observed == null) return NONE
-
-    val index = DifferentialStrings.ALL.indexOf(observed)
-    return if (index >= 0) "$STRING_INDEX_PREFIX$index" else "$UNKNOWN_STRING_PREFIX$observed"
+    val index = observed?.let(DifferentialStrings.ALL::indexOf)
+    return when {
+      observed == null -> NONE
+      index != null && index >= 0 -> "$STRING_INDEX_PREFIX$index"
+      else -> "$UNKNOWN_STRING_PREFIX$observed"
+    }
   }
 
   /** Unsigned hex. */

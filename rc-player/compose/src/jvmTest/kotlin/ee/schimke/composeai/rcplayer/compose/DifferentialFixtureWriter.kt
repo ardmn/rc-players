@@ -65,7 +65,7 @@ internal object DifferentialFixtureWriter {
   const val FORMAT_VERSION = 5
 
   /** The fixture's field names; the Swift suite's `DifferentialFixture.CodingKeys`. */
-  private object Key {
+  private object FixtureFieldName {
     const val FORMAT = "format"
     const val STRING_LIMIT_BYTES = "stringLimitBytes"
     const val DOCUMENT = "document"
@@ -81,17 +81,23 @@ internal object DifferentialFixtureWriter {
   /** Every sequence through a fresh Kotlin player, and the fixture that records them. */
   fun write(document: ByteArray, sequences: List<DifferentialOpSequence>): String = buildString {
     appendLine("{")
-    appendField(Key.FORMAT, "$FORMAT_VERSION")
-    appendField(Key.STRING_LIMIT_BYTES, "${DifferentialStrings.STRING_LIMIT_BYTES}")
-    appendField(Key.DOCUMENT, jsonString(Base64.getEncoder().encodeToString(document)))
-    appendField(Key.VARIABLES, jsonList(DifferentialDocument.VARIABLES) { variableJson(it) })
-    appendField(Key.CLICKS, jsonList(DifferentialDocument.CLICKS.keys) { clickJson(it) })
-    appendField(Key.STRINGS, jsonList(DifferentialStrings.ALL) { jsonString(it) })
+    appendField(FixtureFieldName.FORMAT, "$FORMAT_VERSION")
+    appendField(FixtureFieldName.STRING_LIMIT_BYTES, "${DifferentialStrings.STRING_LIMIT_BYTES}")
+    appendField(FixtureFieldName.DOCUMENT, jsonString(Base64.getEncoder().encodeToString(document)))
     appendField(
-      Key.INITIAL,
+      FixtureFieldName.VARIABLES,
+      jsonList(DifferentialDocument.VARIABLES) { variableJson(it) },
+    )
+    appendField(
+      FixtureFieldName.CLICKS,
+      jsonList(DifferentialDocument.CLICKS.keys) { clickJson(it) },
+    )
+    appendField(FixtureFieldName.STRINGS, jsonList(DifferentialStrings.ALL) { jsonString(it) })
+    appendField(
+      FixtureFieldName.INITIAL,
       jsonList(DifferentialKotlinPlayer(document).observedValues()) { jsonString(it) },
     )
-    appendLine("  ${jsonString(Key.SEQUENCES)}: [")
+    appendLine("  ${jsonString(FixtureFieldName.SEQUENCES)}: [")
     appendLine(sequences.map { replay(document, it) }.joinToString(",\n") { sequenceJson(it) })
     appendLine("  ]")
     appendLine("}")
@@ -122,8 +128,8 @@ internal object DifferentialFixtureWriter {
 
   private fun sequenceJson(sequence: DifferentialSequence): String {
     val steps = sequence.steps.joinToString(",\n") { "      ${stepJson(it)}" }
-    val number = "${jsonString(Key.SEQUENCE_NUMBER)}: ${sequence.sequenceNumber}"
-    return "    {$number, ${jsonString(Key.STEPS)}: [\n$steps\n    ]}"
+    val number = "${jsonString(FixtureFieldName.SEQUENCE_NUMBER)}: ${sequence.sequenceNumber}"
+    return "    {$number, ${jsonString(FixtureFieldName.STEPS)}: [\n$steps\n    ]}"
   }
 
   /** `[op, accepted or null, [[variable index, new value], ...]]`. */

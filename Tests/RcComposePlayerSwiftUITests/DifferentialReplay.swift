@@ -98,9 +98,8 @@ enum DifferentialReplay {
     let newlyDiffering = after.differing.filter { !previouslyDiffering.contains($0) }
     let stillDiffering = after.differing.filter { previouslyDiffering.contains($0) }
     let reportedAgain = stillDiffering.filter { variable in
-      let leftAlone = variable != target || targetLeftAlone
-      return (variable == target && targetSetOutright)
-        || (leftAlone && before.moved(variable, to: after))
+      let moved = before.moved(variable, to: after)
+      return variable == target ? targetSetOutright || (targetLeftAlone && moved) : moved
     }
     return newlyDiffering + reportedAgain
   }
