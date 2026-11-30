@@ -243,6 +243,34 @@
       expectWidths(started + rest, match: oracle, frames: Self.animationFrames)
     }
 
+    /// Leaving the window mid-animation releases the display link, paused or not; back in a
+    /// window, a new one plays the animation out.
+    @Test func aDetachedPlayerReleasesItsDisplayLinkAndWakesOnReattach() async throws {
+      let oracle = try NativeSizeAnimationOracle.load(Self.oracleName)
+      let player = try await openedPlayer(oracle.documentData(), rendersFrames: false)
+      let window = UIWindow(frame: CGRect(origin: .zero, size: sizeAnimationDocumentSize))
+      window.isHidden = false
+      defer { window.isHidden = true }
+      window.addSubview(player)
+      let written = try Self.firstWrittenWidth(oracle)
+      try await write(written, to: player)
+      await drainMainQueue()
+      weak let animatingLink = player.displayLink
+      try #require(animatingLink != nil, "the write asks the display link for frames")
+
+      player.removeFromSuperview()
+      await drainMainQueue()
+      let releasedWhileDetached = animatingLink == nil && player.displayLink == nil
+      window.addSubview(player)
+      try await waitUntil("the display link plays the animation out") {
+        !player.frameSchedule.requestsNextFrame && !player.isBusy
+      }
+
+      #expect(releasedWhileDetached)
+      let shown = try #require(shownWidth(in: player))
+      #expect(abs(shown - CGFloat(written)) <= sizeAnimationBoundsTolerance)
+    }
+
     /// AndroidX lays a text's lines out in its target size (TextLayout.java:520-540) and animates
     /// only the box painted around them, so its lines do not reflow mid-animation.
     @Test func aSizeAnimatingTextBreaksItsLinesAtTheTargetWidth() async throws {
@@ -288,9 +316,7 @@
     /// Whether the player asks for another frame once the layout pass's demand change (re-decided
     /// on the main queue after the pass) has been applied.
     private func requestsNextFrame(_ player: RemoteComposeNativePlayerView) async -> Bool {
-      await withCheckedContinuation { continuation in
-        DispatchQueue.main.async { continuation.resume() }
-      }
+      await drainMainQueue()
       return player.frameSchedule.requestsNextFrame
     }
 
@@ -384,6 +410,13 @@
       -> NativeDocumentView
     {
       try #require(player.subviews.lazy.compactMap { $0 as? NativeDocumentView }.first)
+    }
+
+    /// Returns once the main queue has run everything queued before this call.
+    private func drainMainQueue() async {
+      await withCheckedContinuation { continuation in
+        DispatchQueue.main.async { continuation.resume() }
+      }
     }
 
     /// The oracle's index of the first frame after the write's: the write lands before frame 2.

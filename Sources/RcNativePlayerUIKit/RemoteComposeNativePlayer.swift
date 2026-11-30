@@ -581,7 +581,7 @@
     private let clock: any RemoteComposeNativePlayerClock
     private var animationTimeline = NativeAnimationTimeline()
     private(set) var frameSchedule = NativeFrameSchedule.idle
-    private var displayLink: CADisplayLink?
+    private(set) var displayLink: CADisplayLink?
     /// Reads Reduce Motion: the system setting unless a test supplies another. Replacing it acts as
     /// the system's Reduce Motion notification.
     var reducesMotion: @MainActor () -> Bool = NativeLayoutAnimations.systemReducesMotion {
