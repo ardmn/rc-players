@@ -55,7 +55,7 @@ import Testing
   private func destination(
     from position: Float, slope: Float = 0, count: Float, notchMaximum: Float, maximum: Float
   ) -> Float? {
-    NativeSwiftEvenNotches.destination(
+    NativeSwiftEvenNotches.stopPosition(
       from: position, slope: slope, minimum: 0, maximum: maximum, count: count,
       notchMaximum: notchMaximum)
   }
@@ -172,9 +172,9 @@ import Testing
       steepFactor.bitPattern, NativeSwiftFloatExpression.operatorWord(NativeSwiftFloatOperator.mul),
     ]
     let stop = NativeSwiftScrollStop(
-      positionID: 0, mode: NativeSwiftTouchStopMode.notchesEven, expressionWords: expression,
+      positionID: 0, stopMode: NativeSwiftTouchStopMode.notchesEven, expressionWords: expression,
       minimumWord: Float(0).bitPattern, maximumWord: Self.range.bitPattern,
-      specWords: [Self.notchCount.bitPattern], limits: .androidXDefault)
+      stopSpecWords: [Self.notchCount.bitPattern], limits: .androidXDefault)
     let release = NativeSwiftPointerSample(x: 0.5, y: 0, velocityX: 2, velocityY: 0)
 
     #expect(stop.settle(releasedWith: release, values: [:], at: 0) == nil)
@@ -214,7 +214,7 @@ import Testing
     let minimum = Self.spacing
     let unsetMaximum: Float = 0
 
-    let settled = NativeSwiftEvenNotches.destination(
+    let settled = NativeSwiftEvenNotches.stopPosition(
       from: 0, slope: 0, minimum: minimum, maximum: unsetMaximum, count: Self.notchCount,
       notchMaximum: Self.range)
 
@@ -253,7 +253,7 @@ import Testing
       minimumWord: Float(0).bitPattern, maximumWord: Float(0).bitPattern,
       minimumAtRelease: (androidXPosition + back.releasePosition) / 2,
       maximumAtRelease: back.releasePosition)
-    let settle = NativeSwiftScrollSettle(easing: back.easing, releasedAt: 0, range: range)
+    let settle = NativeSwiftScrollSettle(easing: back.easing, touchUpTime: 0, range: range)
 
     let unknownToTheSession = settle.position(at: seconds) { _ in nil }
     let keptByTheSession = settle.position(at: seconds) { _ in androidXPosition }
@@ -308,8 +308,8 @@ import Testing
   /// A stop over `[0, range]` with `notchCount` notches, in `mode`.
   private static func stop(mode: Int) -> NativeSwiftScrollStop {
     NativeSwiftScrollStop(
-      positionID: 0, mode: mode, expressionWords: [], minimumWord: Float(0).bitPattern,
-      maximumWord: range.bitPattern, specWords: [notchCount.bitPattern, range.bitPattern],
+      positionID: 0, stopMode: mode, expressionWords: [], minimumWord: Float(0).bitPattern,
+      maximumWord: range.bitPattern, stopSpecWords: [notchCount.bitPattern, range.bitPattern],
       limits: .androidXDefault)
   }
 
@@ -318,7 +318,7 @@ import Testing
     -> NativeSwiftScrollSettle
   {
     NativeSwiftScrollSettle(
-      easing: easing, releasedAt: 0,
+      easing: easing, touchUpTime: 0,
       range: NativeSwiftScrollSettle.Bounds(
         minimumWord: Float(0).bitPattern, maximumWord: maximum.bitPattern, minimumAtRelease: 0,
         maximumAtRelease: maximum))

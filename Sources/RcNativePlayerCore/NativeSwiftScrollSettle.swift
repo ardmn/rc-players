@@ -1,9 +1,7 @@
 // Copyright 2025 The Android Open Source Project. Licensed under the Apache License, Version 2.0.
-// Ported from AndroidX androidx-main 66ea9cc4 (unchanged since eea2499), compose/remote/remote-core/
-// src/main/java/androidx/compose/remote/core/operations/TouchExpression.java and
-// operations/utilities/touch/VelocityEasing.java, https://android.googlesource.com/platform/
-// frameworks/support/+/66ea9cc4/compose/remote/remote-core/ — so a paged scroll comes to rest
-// where and when the reference player's does.
+// Ported from AndroidX androidx-main 66ea9cc404a4, so a paged scroll comes to rest where and when
+// the reference player's does: <https://android.googlesource.com/platform/frameworks/support/+/66ea9cc404a424fed77dbc050d7e6d3143ec8a6f/compose/remote/remote-core/src/main/java/androidx/compose/remote/core/operations/TouchExpression.java>,
+// <https://android.googlesource.com/platform/frameworks/support/+/66ea9cc404a424fed77dbc050d7e6d3143ec8a6f/compose/remote/remote-core/src/main/java/androidx/compose/remote/core/operations/utilities/touch/VelocityEasing.java>.
 
 import Foundation
 
@@ -12,8 +10,8 @@ import Foundation
 struct NativeSwiftScrollStop: Sendable, Equatable {
   /// The float the touch expression writes: the scroll's position.
   let positionID: Int
-  /// One of ``NativeSwiftTouchStopMode``.
-  let mode: Int
+  /// One of ``NativeSwiftTouchStopMode``: `TouchExpression`'s `mStopMode`.
+  let stopMode: Int
   /// The expression mapping the touch point to the position. Each float word is a constant, or a
   /// NaN naming the slot it reads, as on the wire.
   let expressionWords: [UInt32]
@@ -21,8 +19,8 @@ struct NativeSwiftScrollStop: Sendable, Equatable {
   let minimumWord: UInt32
   /// The position's upper bound, as a float word.
   let maximumWord: UInt32
-  /// The stop spec as float words: for even notches, the count and an optional notch maximum.
-  let specWords: [UInt32]
+  /// `mStopSpec` as float words: for even notches, the count and an optional notch maximum.
+  let stopSpecWords: [UInt32]
   /// A minimum naming this id puts the expression in wrap mode (`TouchExpression`'s constructor).
   private static let wrapMinimumID = 0
   /// Where an even-notch spec carries its notch maximum (`mOutStopSpec[1]`).
@@ -32,7 +30,7 @@ struct NativeSwiftScrollStop: Sendable, Equatable {
   /// Whether a release settles here: only even notches, and never in AndroidX's wrap mode (a
   /// minimum that names id 0), which a scroll does not use.
   var settlesOnEvenNotches: Bool {
-    mode == NativeSwiftTouchStopMode.notchesEven
+    stopMode == NativeSwiftTouchStopMode.notchesEven
       && NativeSwiftFloatExpression.referenceID(minimumWord) != Self.wrapMinimumID
   }
 
@@ -51,13 +49,13 @@ struct NativeSwiftScrollStop: Sendable, Equatable {
     let range = NativeSwiftScrollSettle.Bounds(
       minimumWord: minimumWord, maximumWord: maximumWord, minimumAtRelease: resolve(minimumWord),
       maximumAtRelease: resolve(maximumWord))
-    let spec = specWords.map(resolve)
+    let spec = stopSpecWords.map(resolve)
     let notchMaximum =
       spec.count > Self.notchMaximumIndex ? spec[Self.notchMaximumIndex] : range.maximumAtRelease
     // A finite slope whose step overflows is refused like a non-finite one.
     guard let slope = try? releaseSlope(sample, values: values), slope.isFinite,
       let count = spec.first,
-      let destination = NativeSwiftEvenNotches.destination(
+      let destination = NativeSwiftEvenNotches.stopPosition(
         from: position, slope: slope, minimum: range.minimumAtRelease,
         maximum: range.maximumAtRelease, count: count, notchMaximum: notchMaximum)
     else { return nil }
@@ -65,7 +63,7 @@ struct NativeSwiftScrollStop: Sendable, Equatable {
     return NativeSwiftScrollSettle(
       easing: NativeSwiftVelocityEasing(
         from: position, to: destination, velocity: slope, limits: limits),
-      releasedAt: time, range: range)
+      touchUpTime: time, range: range)
   }
 
   /// How fast the position moves with the finger at release: the expression at the release point
@@ -163,12 +161,13 @@ struct NativeSwiftSettleLimits: Sendable, Equatable {
   }
 }
 
-/// Where a release comes to rest on even notches: `TouchExpression.getStopPosition`.
+/// Where a release comes to rest on even notches: `TouchExpression.getStopPosition`
+/// (<https://android.googlesource.com/platform/frameworks/support/+/66ea9cc404a424fed77dbc050d7e6d3143ec8a6f/compose/remote/remote-core/src/main/java/androidx/compose/remote/core/operations/TouchExpression.java#270>).
 enum NativeSwiftEvenNotches {
   /// The fling carries the position half its slope further, clamped to the range, and that rounds
   /// to the nearest of `count` equal steps over `[minimum, notchMaximum]`, clamped to the range.
   /// Nil when the count truncates to zero, where AndroidX divides by zero and loads a NaN.
-  static func destination(
+  static func stopPosition(
     from position: Float, slope: Float, minimum: Float, maximum: Float, count: Float,
     notchMaximum: Float
   ) -> Float? {
@@ -200,7 +199,7 @@ struct NativeSwiftScrollSettle: Sendable, Equatable {
 
   let easing: NativeSwiftVelocityEasing
   /// When the finger let go, on the session's frame clock: `mTouchUpTime`.
-  let releasedAt: TimeInterval
+  let touchUpTime: TimeInterval
   let range: Bounds
 
   /// The position at `time`, held inside `[minimum, maximum]` as `apply` holds it.
@@ -224,12 +223,13 @@ struct NativeSwiftScrollSettle: Sendable, Equatable {
 
   /// Seconds since the release; a frame stamped before it reads the release itself.
   private func elapsed(at time: TimeInterval) -> Float {
-    Float(max(time - releasedAt, 0))
+    Float(max(time - touchUpTime, 0))
   }
 }
 
-/// AndroidX `VelocityEasing` without an end easing (`TouchExpression` passes none): a value moving
-/// at a velocity brought to rest at a destination in up to three linear-velocity stages.
+/// AndroidX `VelocityEasing` (<https://android.googlesource.com/platform/frameworks/support/+/66ea9cc404a424fed77dbc050d7e6d3143ec8a6f/compose/remote/remote-core/src/main/java/androidx/compose/remote/core/operations/utilities/touch/VelocityEasing.java>) without an end easing
+/// (`TouchExpression` passes none): a value moving at a velocity brought to rest at a destination
+/// in up to three linear-velocity stages.
 struct NativeSwiftVelocityEasing: Sendable, Equatable {
   private struct Stage: Sendable, Equatable {
     var startVelocity: Float

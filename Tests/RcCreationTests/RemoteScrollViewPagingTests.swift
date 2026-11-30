@@ -78,7 +78,7 @@ import Testing
 
   /// Port of AndroidX `TouchExpressionOperationTest.valueSetByAction_keepsValueAcrossFrames`, during
   /// a settle (<https://android.googlesource.com/platform/frameworks/support/+/66ea9cc404a424fed77dbc050d7e6d3143ec8a6f/compose/remote/remote-player-view/src/test/java/androidx/compose/remote/core/operations/TouchExpressionOperationTest.kt#466>).
-  @Test func portOfValueSetByActionKeepsValueAcrossFrames() throws {
+  @Test func aValueWrittenDuringTheSettleIsKeptAcrossFrames() throws {
     // The source's `ValueFloatChange(valueId, 60f)`, then three `drawFrame`s. RcCreation has no
     // action that writes a scroll's position, so the write comes by id, as an action's would.
     let setByAction: Float = 60
@@ -280,7 +280,8 @@ private struct OpenedPagers {
       sample: NativeSwiftPointerSample(
         x: fingerAt, y: fingerAt, velocityX: fingerVelocity, velocityY: 0),
       measurement: NativeSwiftScrollMeasurement(
-        viewport: Self.page, content: Float(Self.pageCount) * Self.page, travelLimit: nil),
+        hostDimension: Self.page, contentDimension: Float(Self.pageCount) * Self.page,
+        maxScrollPosition: nil),
       timeSeconds: Self.releasedAt)
   }
 

@@ -2257,9 +2257,9 @@ enum NativeSwiftDocumentDecoder {
         {
           scrollOwner.scrollStop = NativeSwiftScrollStop(
             positionID: outputID,
-            mode: NativeSwiftTouchExpressionHeader.stopMode(ofStopsHeader: stops.header),
+            stopMode: NativeSwiftTouchExpressionHeader.stopMode(ofStopsHeader: stops.header),
             expressionWords: expression.words, minimumWord: minimumWord, maximumWord: maximumWord,
-            specWords: stops.words, limits: NativeSwiftSettleLimits(easingSpec: easing.words))
+            stopSpecWords: stops.words, limits: NativeSwiftSettleLimits(easingSpec: easing.words))
         }
       case NativeSwiftWireOpcode.particleDefine:  // Particle define
         // From AndroidX's ParticlesCreate.read: an id, the particle count, then a variable count and
