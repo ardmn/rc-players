@@ -1434,8 +1434,9 @@
       switch node.kind {
       case .text:
         textLabels.forEach {
+          // Lines break at the laid-out width, as the reference's text measures in its target size.
           $0.layoutInComponent(
-            bounds: bounds, documentScale: documentScale,
+            bounds: arrangedBounds, documentScale: documentScale,
             layoutDensityScale: layoutDensityScale, layoutDirection: layoutDirection)
         }
       case .image: imageViews.forEach { $0.frame = bounds }
