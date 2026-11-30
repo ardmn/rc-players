@@ -2,7 +2,12 @@ package ee.schimke.composeai.rcplayer.compose
 
 import androidx.compose.runtime.ProvidableCompositionLocal
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.platform.InfiniteAnimationPolicy
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 
 /**
  * The document's animation time, when a host wants to set it rather than let frames advance it.
@@ -43,3 +48,30 @@ public val LocalRcInfiniteAnimationPolicy: ProvidableCompositionLocal<InfiniteAn
   staticCompositionLocalOf {
     null
   }
+
+/**
+ * A frame for one of the player's never-ending loops, asked for as an infinite animation: through
+ * the context's `InfiniteAnimationPolicy` when there is one, as `withInfiniteAnimationFrameNanos`
+ * does.
+ *
+ * A policy may refuse a frame by throwing `CancellationException` (a Compose UI test does while its
+ * clock advances on its own). That refusal is not the loop's own cancellation, and treating it as
+ * one would end the loop for good, leaving the document frozen even once the policy allows frames
+ * again. So a refused frame is asked for again a little later, and only a real cancellation of the
+ * calling coroutine ends the loop.
+ */
+internal suspend fun withInfiniteFrameNanos(onFrame: (Long) -> Unit) {
+  while (true) {
+    val policy =
+      currentCoroutineContext()[InfiniteAnimationPolicy] ?: return withFrameNanos(onFrame)
+    try {
+      return policy.onInfiniteOperation { withFrameNanos(onFrame) }
+    } catch (refused: CancellationException) {
+      currentCoroutineContext().ensureActive()
+      delay(REFUSED_FRAME_RETRY_MILLIS)
+    }
+  }
+}
+
+/** How long a refused infinite-animation frame waits before it is asked for again. */
+private const val REFUSED_FRAME_RETRY_MILLIS = 100L
