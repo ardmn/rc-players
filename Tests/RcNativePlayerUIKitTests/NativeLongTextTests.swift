@@ -86,11 +86,14 @@ import Testing
   static let linesThePrefixEndMayBreak = 2
 
   /// Kotlin: aPrefixWhoseLastLinesShowIsNotTaken. A prefix whose unsettled last lines show in
-  /// the box is not taken: they break where the prefix ends, not where the whole text does.
+  /// the box is not taken: they break where the prefix ends, not where the whole text does. The
+  /// texts are shaped whole, so the label draws exactly the prefix it laid out.
   @Test func aPrefixWhoseLastLinesShowIsNotTaken() {
+    let shapedUnits = NativeVisibleTextPrefix.stringDrawingShapedLength
+    let shortWordsText = String(repeating: "w ", count: Self.shortWords)
     let texts = [
-      Corpus.longText("x"),
-      String(repeating: "w ", count: Self.shortWords) + Corpus.longText("y"),
+      String(repeating: "x", count: shapedUnits),
+      shortWordsText + String(repeating: "y", count: shapedUnits - shortWordsText.utf16.count),
     ]
     for text in texts {
       let firstPrefix = String(
