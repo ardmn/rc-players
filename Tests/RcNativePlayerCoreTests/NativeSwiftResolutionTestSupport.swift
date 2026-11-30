@@ -216,8 +216,17 @@ extension Writer {
   func loop(
     indexID: Int, from: Float, step: Float = 1, until: Float, _ body: (Writer) -> Void
   ) {
+    loop(indexID: indexID, from: .literal(from), step: .literal(step), until: .literal(until), body)
+  }
+
+  /// A loop whose bounds and step are float words, so they can name values.
+  func loop(
+    indexID: Int, from: FloatWord, step: FloatWord, until: FloatWord,
+    _ body: (Writer) -> Void
+  ) {
     container(body) {
-      $0.u8(NativeSwiftWireOpcode.loopStart).int(indexID).float(from).float(step).float(until)
+      $0.u8(NativeSwiftWireOpcode.loopStart).int(indexID).int(from.wireWord).int(step.wireWord)
+        .int(until.wireWord)
     }
   }
 
@@ -267,6 +276,11 @@ extension Writer {
     u8(NativeSwiftWireOpcode.valueIntegerExpressionChangeAction).long(valueID).long(expressionID)
   }
 
+  /// `ValueStringChangeAction`: writes the text at `textID` to `targetID`.
+  func setText(_ targetID: Int, toTextAt textID: Int) {
+    u8(NativeSwiftWireOpcode.valueStringChangeAction).int(targetID).int(textID)
+  }
+
   /// A host named action called by the text at `nameTextID`, sending the text at `textID`.
   func sendText(_ textID: Int, asActionNamed nameTextID: Int) {
     u8(NativeSwiftWireOpcode.hostNamedAction).int(nameTextID)
@@ -297,8 +311,39 @@ extension Writer {
   /// A rect of the given edges; its height is never read.
   func drawRect(left: FloatWord, top: FloatWord, right: FloatWord) {
     let anyHeight: Float = 10
+    drawRect(left: left, top: top, right: right, bottom: .literal(anyHeight))
+  }
+
+  /// A rect of the given edges.
+  func drawRect(left: FloatWord, top: FloatWord, right: FloatWord, bottom: FloatWord) {
     u8(NativeSwiftWireOpcode.drawRect).int(left.wireWord).int(top.wireWord).int(right.wireWord)
-      .float(anyHeight)
+      .int(bottom.wireWord)
+  }
+
+  // MARK: Texts, maps and colours
+
+  /// `TextMerge`: `outputID` is `firstID` followed by `secondID`.
+  func textMerge(_ outputID: Int, _ firstID: Int, _ secondID: Int) {
+    u8(NativeSwiftWireOpcode.textMerge).int(outputID).int(firstID).int(secondID)
+  }
+
+  /// A data map of one float entry, `key` to `[valueID]`.
+  func floatMap(_ mapID: Int, key: String, valueID: Int) {
+    let keyBytes = Array(key.utf8)
+    let entryCount = 1
+    u8(NativeSwiftWireOpcode.idMap).int(mapID).int(entryCount).int(keyBytes.count)
+      .raw(Data(keyBytes)).u8(NativeSwiftDataMapType.float).int(valueID)
+  }
+
+  /// `DataMapLookup`: the map's entry under the text at `keyTextID`.
+  func dataMapLookup(_ outputID: Int, map mapID: Int, keyTextID: Int) {
+    u8(NativeSwiftWireOpcode.dataMapLookup).int(outputID).int(mapID).int(keyTextID)
+  }
+
+  /// `ColorExpression` `idIDInterpolate`: the colours at two ids blended `at` a fraction.
+  func colorInterpolation(_ outputID: Int, from: Int, to: Int, at fraction: Float) {
+    u8(NativeSwiftWireOpcode.colorExpressions).int(outputID)
+      .int(NativeSwiftColorExpressionMode.idIDInterpolate).int(from).int(to).float(fraction)
   }
 }
 

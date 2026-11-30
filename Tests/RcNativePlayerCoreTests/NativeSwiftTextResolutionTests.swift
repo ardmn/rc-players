@@ -222,10 +222,6 @@ import Testing
 }
 
 extension Writer {
-  fileprivate func textMerge(_ outputID: Int, _ firstID: Int, _ secondID: Int) {
-    u8(NativeSwiftWireOpcode.textMerge).int(outputID).int(firstID).int(secondID)
-  }
-
   fileprivate func textLength(_ outputID: Int, of textID: Int) {
     u8(NativeSwiftWireOpcode.textLength).int(outputID).int(textID)
   }
@@ -247,14 +243,6 @@ extension Writer {
     for entryID in entryIDs { int(entryID) }
   }
 
-  /// A data map of one float entry, `key` to `[valueID]`.
-  fileprivate func floatMap(_ mapID: Int, key: String, valueID: Int) {
-    let keyBytes = Array(key.utf8)
-    let entryCount = 1
-    u8(NativeSwiftWireOpcode.idMap).int(mapID).int(entryCount).int(keyBytes.count)
-      .raw(Data(keyBytes)).u8(NativeSwiftDataMapType.float).int(valueID)
-  }
-
   /// `TextLookup`: the list entry at a literal `index`.
   fileprivate func textLookup(_ outputID: Int, list listID: Int, index: Float) {
     u8(NativeSwiftWireOpcode.textLookup).int(outputID).int(listID).float(index)
@@ -270,8 +258,4 @@ extension Writer {
     u8(NativeSwiftWireOpcode.idLookup).int(outputID).int(listID).float(index)
   }
 
-  /// `DataMapLookup`: the map's entry under the text at `keyTextID`.
-  fileprivate func dataMapLookup(_ outputID: Int, map mapID: Int, keyTextID: Int) {
-    u8(NativeSwiftWireOpcode.dataMapLookup).int(outputID).int(mapID).int(keyTextID)
-  }
 }

@@ -9,7 +9,9 @@ import Testing
 
   /// CONTINUOUS_SEC at `KotlinReference.epochMillis`: 30:45.250 into the hour.
   private static let kotlinSecondsIntoTheHour: Float = 30 * 60 + 45.25
-  private static let kotlinClock = NativeSwiftWallClock(epochMillis: KotlinReference.epochMillis)
+  /// `EPOCH_MILLIS` read in UTC (the 20th), unlike Kotlin's fake fields (the 19th at +02:00).
+  private static let kotlinEpochUTCClock = NativeSwiftWallClock(
+    epochMillis: KotlinReference.epochMillis)
   /// Kotlin's unscaled FONT_SIZE (`RcSystemVariableTest.kt:661`).
   private static let unscaledFontSize: Float = 14
   private static let millisecondsPerSecond = NativeSwiftDocumentSession.millisecondsPerSecond
@@ -61,7 +63,7 @@ import Testing
         id: System.year, type: NativeSwiftNamedVariableType.float, name: "cal_year")
     }
 
-    let values = try session.probeValues(timeSeconds: 0, wallClock: Self.kotlinClock)
+    let values = try session.probeValues(timeSeconds: 0, wallClock: Self.kotlinEpochUTCClock)
     #expect(
       values.floats[System.dayOfMonth] == Float(ReferenceEpochUTC.dayOfMonth)
         && values.floats[System.year] == Float(ReferenceEpochUTC.year),
@@ -79,7 +81,7 @@ import Testing
         doubledID, [.variable(System.continuousSeconds), .literal(2), .multiply])
     }
 
-    let first = try session.probeValues(timeSeconds: 0, wallClock: Self.kotlinClock)
+    let first = try session.probeValues(timeSeconds: 0, wallClock: Self.kotlinEpochUTCClock)
     let halfASecondOn = try session.probeValues(
       timeSeconds: 1,
       wallClock: NativeSwiftWallClock(
@@ -102,7 +104,7 @@ import Testing
     }
 
     #expect(session.setFloat(hostOffset, forID: System.offsetToUTC))
-    let widths = try session.snapshot(timeSeconds: 0, wallClock: Self.kotlinClock).drawnWidths
+    let widths = try session.snapshot(timeSeconds: 0, wallClock: Self.kotlinEpochUTCClock).drawnWidths
     #expect(widths == [hostOffset, Self.kotlinSecondsIntoTheHour], "\(widths)")
   }
 
@@ -147,7 +149,7 @@ import Testing
   /// A frame with no wall clock leaves EPOCH_SECOND unset, as it leaves the calendar.
   @Test func anUnclockedFrameLeavesTheEpochSecondUnset() throws {
     let session = try ResolutionTestDocument.sessionWithEmptyRoot { _ in }
-    let clocked = try session.probeValues(timeSeconds: 0, wallClock: Self.kotlinClock)
+    let clocked = try session.probeValues(timeSeconds: 0, wallClock: Self.kotlinEpochUTCClock)
     #expect(clocked.integers[System.epochSecond] != nil)
 
     let unclocked = try session.probeValues(timeSeconds: 1)

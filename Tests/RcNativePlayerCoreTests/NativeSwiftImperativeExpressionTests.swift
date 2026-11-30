@@ -3,9 +3,10 @@ import Testing
 
 @testable @_spi(Conformance) @_spi(RemoteComposeController) import RcNativePlayerCore
 
-/// AndroidX `RcPlayerImperativeExpressionTest` (androidx `4cd983e99fe1`,
-/// `compose/remote/remote-player-compose/src/test/.../embedded/RcPlayerImperativeExpressionTest.kt`):
+/// AndroidX `RcPlayerImperativeExpressionTest` ([b618c2fa5d64](https://android.googlesource.com/platform/frameworks/support/+/b618c2fa5d64/compose/remote/remote-player-compose/src/test/java/androidx/compose/remote/player/compose/embedded/RcPlayerImperativeExpressionTest.kt)):
 /// a draw stream evaluates float expressions in order, so a draw sees the value written before it.
+/// Its sixth case, `loopAccumulator_readsTheValueAfterTheLoop`, is
+/// `NativeSwiftLoopConditionalResolutionTests.aLoopAccumulatorReadsTheValueAfterTheLoop`.
 @Suite struct NativeSwiftImperativeExpressionTests {
   /// The bar widths the AndroidX tests assign: 20 then 80.
   private static let (firstWidth, secondWidth): (Float, Float) = (20, 80)
@@ -13,8 +14,9 @@ import Testing
   private static let (firstBarTop, secondBarTop): (Float, Float) = (0, 50)
   /// The first id `createFloatId` hands out (`RemoteComposeState.START_ID`).
   private static let widthID = 42
-  /// The frames `framesWithStateChangesWhileDrawing` settles, then counts, and one Compose frame.
+  /// The frames `framesWithStateChangesWhileDrawing` settles, then counts.
   private static let (settleFrames, countedFrames) = (3, 10)
+  /// One `mainClock.advanceTimeByFrame()`: the Compose test clock's 16 ms frame.
   private static let frameSeconds: TimeInterval = 0.016
 
   /// The document `reassignedVariable_…` and `variableReassignedEachPass_…` share: width = 20,
@@ -149,12 +151,6 @@ extension Writer {
     drawRect(
       left: .literal(0), top: .literal(top), right: .variable(valueID),
       bottom: .literal(top + barHeight))
-  }
-
-  /// A rect of the given edges.
-  fileprivate func drawRect(left: FloatWord, top: FloatWord, right: FloatWord, bottom: FloatWord) {
-    u8(NativeSwiftWireOpcode.drawRect).int(left.wireWord).int(top.wireWord).int(right.wireWord)
-      .int(bottom.wireWord)
   }
 
   /// `FloatFunctionDefine` of one argument: `functionID`, `argumentID`, then `body`.

@@ -8,38 +8,59 @@ import Testing
 @Suite struct NativeSwiftSystemVariableReferenceTests {
   private typealias System = NativeSwiftSystemVariables
 
-  /// The offset of Kotlin's fake zone: `offsetSeconds = 7_200`.
-  private static let kotlinOffsetSeconds = 7_200
-  private static let millisecondsPerSecond = NativeSwiftDocumentSession.millisecondsPerSecond
+  /// `RcSystemVariableTest`'s fake clock fields and the values its first test expects from them.
+  private enum KotlinFakeFields {
+    static let offsetSeconds = 7_200
+    static let continuousSeconds: Float = 1845.25
+    static let timeInSeconds: Float = 1845
+    static let timeInMinutes: Float = 990
+    static let timeInHours: Float = 16
+    static let calendarMonth: Float = 8
+    static let weekDay: Float = 3
+    static let dayOfMonth: Float = 19
+    static let dayOfYear: Float = 231
+    static let year: Float = 2026
+  }
+
+  private static let millisecondsPerSecond: Int64 = 1000
   private static let millisecondsPerDay: Int64 = 86_400_000
-  /// Kotlin's fake clock hard-codes 2026-08-19T16:30:45.250 at +02:00, a day and two hours before
-  /// its `EPOCH_MILLIS`; a real clock needs that instant to read the same fields.
-  private static let kotlinFieldsEpochMillis =
-    KotlinReference.epochMillis - millisecondsPerDay
-    - Int64(kotlinOffsetSeconds) * millisecondsPerSecond
-  private static let kotlinClock = NativeSwiftWallClock(
-    epochMillis: kotlinFieldsEpochMillis, offsetSeconds: kotlinOffsetSeconds)
-  /// `RcSystemVariableTest`'s CONTINUOUS_SEC at that clock.
-  private static let kotlinContinuousSeconds: Float = 1845.25
+  /// A clock whose own fields are Kotlin's fake ones, 2026-08-19T16:30:45.250+02:00: a day and two
+  /// hours before `EPOCH_MILLIS`, as Kotlin's fake clock returns those fields for any instant.
+  private static let kotlinFakeFieldsClock = NativeSwiftWallClock(
+    epochMillis: KotlinReference.epochMillis - millisecondsPerDay
+      - Int64(KotlinFakeFields.offsetSeconds) * millisecondsPerSecond,
+    offsetSeconds: KotlinFakeFields.offsetSeconds)
 
   /// `RcSystemVariableTest.everyTimeVariableAndroidXPublishesIsLoadedAtTheTopOfAFrame`.
   @Test func everyTimeVariableAndroidXPublishesIsLoadedAtTheTopOfAFrame() throws {
+    typealias Fields = KotlinFakeFields
     let expected: [(id: Int, value: Float)] = [
-      (System.continuousSeconds, Self.kotlinContinuousSeconds), (System.timeInSeconds, 1845),
-      (System.timeInMinutes, 990), (System.timeInHours, 16), (System.calendarMonth, 8),
-      (System.offsetToUTC, 7200), (System.weekDay, 3), (System.dayOfMonth, 19),
-      (System.dayOfYear, 231), (System.year, 2026),
+      (System.continuousSeconds, Fields.continuousSeconds),
+      (System.timeInSeconds, Fields.timeInSeconds), (System.timeInMinutes, Fields.timeInMinutes),
+      (System.timeInHours, Fields.timeInHours), (System.calendarMonth, Fields.calendarMonth),
+      (System.offsetToUTC, Float(Fields.offsetSeconds)), (System.weekDay, Fields.weekDay),
+      (System.dayOfMonth, Fields.dayOfMonth), (System.dayOfYear, Fields.dayOfYear),
+      (System.year, Fields.year),
     ]
-    /// Kotlin's `EPOCH_MILLIS / 1000`: the frame's instant in whole seconds.
-    let expectedEpochSecond = Int(Self.kotlinFieldsEpochMillis / Self.millisecondsPerSecond)
     let session = try ResolutionTestDocument.sessionWithEmptyRoot { _ in }
 
-    let values = try session.probeValues(timeSeconds: 0, wallClock: Self.kotlinClock)
+    let values = try session.probeValues(timeSeconds: 0, wallClock: Self.kotlinFakeFieldsClock)
 
     for (id, value) in expected {
       #expect(values.floats[id] == value, "id \(id): \(values.floats[id] as Any)")
     }
-    #expect(values.integers[System.epochSecond] == expectedEpochSecond)
+  }
+
+  /// The same test's `EPOCH_SECOND == EPOCH_MILLIS / 1000`, read at `EPOCH_MILLIS` itself: Kotlin's
+  /// fake fields belong to another instant, so they cannot share one clock here.
+  @Test func epochSecondIsTheFramesInstantInWholeSeconds() throws {
+    let session = try ResolutionTestDocument.sessionWithEmptyRoot { _ in }
+
+    let values = try session.probeValues(
+      timeSeconds: 0, wallClock: NativeSwiftWallClock(epochMillis: KotlinReference.epochMillis))
+
+    let expected = Int(KotlinReference.epochMillis / Self.millisecondsPerSecond)
+    #expect(values.integers[System.epochSecond] == expected, "\(values.integers[System.epochSecond] as Any)")
   }
 
   /// `RcSystemVariableTest.aDocumentsOwnDeclarationOutranksTheSystemVariableAtTheSameId`: a
@@ -50,10 +71,10 @@ import Testing
       document.floatConstant(System.weekDay, declaredWeekDay)
     }
 
-    let values = try session.probeValues(timeSeconds: 0, wallClock: Self.kotlinClock)
+    let values = try session.probeValues(timeSeconds: 0, wallClock: Self.kotlinFakeFieldsClock)
 
     #expect(values.floats[System.weekDay] == declaredWeekDay)
-    #expect(values.floats[System.continuousSeconds] == Self.kotlinContinuousSeconds)
+    #expect(values.floats[System.continuousSeconds] == KotlinFakeFields.continuousSeconds)
   }
 
   /// `RcSystemVariableTest.aClaimedSystemIdIsNotAClock`: a constant at TIME_IN_SEC reads 7 and
@@ -65,7 +86,7 @@ import Testing
       document.drawRect(widthFrom: System.timeInSeconds)
     }
 
-    let snapshot = try session.snapshot(timeSeconds: 0, wallClock: Self.kotlinClock)
+    let snapshot = try session.snapshot(timeSeconds: 0, wallClock: Self.kotlinFakeFieldsClock)
 
     #expect(snapshot.drawnWidths == [declaredSeconds], "\(snapshot.drawnWidths)")
     withKnownIssue("the wall-clock refresh scan counts a read of a claimed system id") {
@@ -74,16 +95,17 @@ import Testing
   }
 
   /// `RcSystemVariableTest.anUnsetIdBelowFortyTwoIsItsOwnValue`, read where `integer(id)` is read:
-  /// a visibility (`androidXVisibility`): 40 has OVERRIDE_VISIBLE, 1 is VISIBLE, unset 142 is GONE.
+  /// a visibility. Unwritten 40 and the clock's 1 would read themselves (OVERRIDE_VISIBLE, VISIBLE).
   @Test func anUnsetIdBelowFortyTwoIsItsOwnValue() throws {
-    let (unwrittenBoxID, clockBoxID, unsetBoxID) = (5, 6, 7)
-    let (unwrittenID, unsetID) = (40, 142)
+    let (unwrittenBoxID, clockBoxID) = (5, 6)
+    /// Kotlin's unwritten id below 42.
+    let unwrittenID = 40
+    /// Kotlin's `beginFrame(0f, epochMillis = 1_787_157_045_000L)`.
     let clockEpochMillis: Int64 = 1_787_157_045_000
     let session = try ResolutionTestDocument.session { document in
       document.root { root in
         root.box(componentID: unwrittenBoxID) { $0.visibility(unwrittenID) }
         root.box(componentID: clockBoxID) { $0.visibility(System.continuousSeconds) }
-        root.box(componentID: unsetBoxID) { $0.visibility(unsetID) }
       }
     }
     session.setVisibilityAnimationsEnabled(false)
@@ -100,7 +122,24 @@ import Testing
       #expect(
         clocked.node(withComponentID: clockBoxID)?.visibility == NativeSwiftVisibility.visible)
     }
-    #expect(clocked.node(withComponentID: unsetBoxID)?.visibility == NativeSwiftVisibility.gone)
+  }
+
+  /// The same test's `integer(142) == null`, at 42, the first id not below 42: read as itself it
+  /// would have OVERRIDE_VISIBLE (42 & 32), so only an unset read draws it GONE. 142 has no
+  /// override bit, so it is GONE either way.
+  @Test func anUnsetIdFromFortyTwoUpIsUnset() throws {
+    let boxID = 5
+    let firstIDNotBelowFortyTwo = 42
+    let session = try ResolutionTestDocument.session { document in
+      document.root { root in
+        root.box(componentID: boxID) { $0.visibility(firstIDNotBelowFortyTwo) }
+      }
+    }
+    session.setVisibilityAnimationsEnabled(false)
+
+    let root = try session.snapshot(timeSeconds: 0).root
+
+    #expect(root.node(withComponentID: boxID)?.visibility == NativeSwiftVisibility.gone)
   }
 }
 

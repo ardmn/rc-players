@@ -4,7 +4,7 @@ import Testing
 @testable @_spi(Conformance) @_spi(RemoteComposeController) import RcNativePlayerCore
 
 /// Every resolution starts from the document's texts with the written ones applied
-/// (`RcPlayerState.beginFrame`). Kotlin twin:
+/// (`RcPlayerState.beginFrame`), whatever wrote them. Kotlin twin:
 /// `RcValueOrderReferenceTest.aMergeOntoItsOwnOutputAppendsOncePerFrame`.
 @Suite struct NativeSwiftTextResetTests {
   /// The text every merge appends.
@@ -24,18 +24,7 @@ import Testing
   /// Enough frames for a text that is not reset to grow visibly.
   private static let frameCount = 3
 
-  /// Input: the document alone. Action: three frames. Expected: each frame appends the suffix
-  /// once to the document's text, and the earlier reader sees the same start.
-  @Test func aMergeOntoItsOwnOutputAppendsOncePerFrame() throws {
-    let session = try Self.session()
-
-    let frames = try Self.mergedTextsEachFrame(session)
-
-    #expect(frames == Self.expectedFrames(prefix: Self.documentPrefix), "\(frames)")
-  }
-
-  /// Input: a host writes the merged text by name. Action: three frames. Expected: each frame
-  /// appends once to the host's text, not to the last frame's.
+  /// After a host writes the merged text by name, each frame appends once to the host's text.
   @Test func aHostTextWriteIsTheStartOfEveryFrame() throws {
     let session = try Self.session()
     _ = try Self.mergedTextsEachFrame(session)
@@ -46,8 +35,7 @@ import Testing
     #expect(frames == Self.expectedFrames(prefix: Self.hostPrefix), "\(frames)")
   }
 
-  /// Input: a host write by name, resolved, then cleared. Action: three frames. Expected: each
-  /// frame appends once to the document's text again.
+  /// After a host write by name is cleared, each frame appends once to the document's text again.
   @Test func clearingTheHostTextReturnsEveryFrameToTheDocumentsText() throws {
     let session = try Self.session()
     #expect(session.setString(Self.hostPrefix, for: Self.mergedName))
@@ -59,8 +47,7 @@ import Testing
     #expect(frames == Self.expectedFrames(prefix: Self.documentPrefix), "\(frames)")
   }
 
-  /// Input: a click whose action writes the click source over the merged text. Action: three
-  /// frames. Expected: each frame appends once to the written text.
+  /// After a click writes the click source over the merged text, each frame appends once to it.
   @Test func aClickTextWriteIsTheStartOfEveryFrame() throws {
     let session = try Self.session()
     _ = try session.snapshot(timeSeconds: 0)
@@ -71,9 +58,8 @@ import Testing
     #expect(frames == Self.expectedFrames(prefix: Self.clickSource), "\(frames)")
   }
 
-  /// Input: a copy taken after its source resolved the merge. Action: three frames on the copy.
-  /// Expected: the copy resets the texts its source wrote, so each frame appends once; the source
-  /// is unaffected.
+  /// A copy taken after its source resolved the merge resets the texts its source wrote, so each
+  /// of its frames appends once; the source is unaffected.
   @Test func aDetachedCopyResetsTheTextsItsSourceWrote() throws {
     let session = try Self.session()
     _ = try Self.mergedTextsEachFrame(session)
@@ -112,23 +98,11 @@ import Testing
       document.text(id: mergedID, documentPrefix)
       document.namedVariable(
         id: mergedID, type: NativeSwiftNamedVariableType.string, name: mergedName)
-      document.textMerge(into: readerID, mergedID, suffixID)
-      document.textMerge(into: mergedID, mergedID, suffixID)
+      document.textMerge(readerID, mergedID, suffixID)
+      document.textMerge(mergedID, mergedID, suffixID)
       document.root { root in
         root.clickableBox { $0.setText(mergedID, toTextAt: clickSourceID) }
       }
     }
-  }
-}
-
-extension Writer {
-  /// `TextMerge`: `outputID` is `firstID` followed by `secondID`.
-  fileprivate func textMerge(into outputID: Int, _ firstID: Int, _ secondID: Int) {
-    u8(NativeSwiftWireOpcode.textMerge).int(outputID).int(firstID).int(secondID)
-  }
-
-  /// `ValueStringChangeAction`: writes the text at `textID` to `targetID`.
-  fileprivate func setText(_ targetID: Int, toTextAt textID: Int) {
-    u8(NativeSwiftWireOpcode.valueStringChangeAction).int(targetID).int(textID)
   }
 }

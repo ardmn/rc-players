@@ -176,12 +176,6 @@ import Testing
 }
 
 extension Writer {
-  /// `ColorExpression` `idIDInterpolate`: the colours at two ids blended `at` a fraction.
-  fileprivate func colorInterpolation(_ outputID: Int, from: Int, to: Int, at fraction: Float) {
-    u8(NativeSwiftWireOpcode.colorExpressions).int(outputID)
-      .int(NativeSwiftColorExpressionMode.idIDInterpolate).int(from).int(to).float(fraction)
-  }
-
   /// `ColorExpression` from three channels, `alphaField` in the mode word's high half.
   fileprivate func colorFromChannels(
     _ outputID: Int, mode: Int, alphaField: Int, _ first: Float, _ second: Float, _ third: Float
