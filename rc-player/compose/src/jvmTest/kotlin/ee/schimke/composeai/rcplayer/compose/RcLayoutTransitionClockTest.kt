@@ -59,7 +59,11 @@ class RcLayoutTransitionClockTest {
 
         val switched = scene.renderFramesFor(RC_SCENE_FRAME_MILLIS * 2)
 
-        assertEquals(SECOND_COLOR, switched.center(), "the second alternative shows")
+        assertEquals(
+          expected = SECOND_COLOR,
+          actual = switched.center(),
+          message = "the second alternative shows",
+        )
       }
 
   /** The cross-fade holds at its start, follows the clock half way, and ends when it passes. */
@@ -86,12 +90,26 @@ class RcLayoutTransitionClockTest {
         clockSeconds += RC_LINEAR_SPEC_SECONDS
         val done = scene.renderFramesFor(RC_SCENE_FRAME_MILLIS * 2)
 
-        assertEquals(FIRST_COLOR, held.center(), "the first alternative still shows")
-        assertTrue(heldWhileStill, "the switch is not reported held")
-        assertTrue(halfway.center().blue in CROSS_FADED, "half way: ${halfway.center()}")
-        assertTrue(halfway.center().red in CROSS_FADED, "half way: ${halfway.center()}")
-        assertEquals(SECOND_COLOR, done.center(), "the second alternative shows")
-        assertTrue(scene.activity.isIdle, "the switch still runs")
+        assertEquals(
+          expected = FIRST_COLOR,
+          actual = held.center(),
+          message = "the first alternative still shows",
+        )
+        assertTrue(actual = heldWhileStill, message = "the switch is not reported held")
+        assertTrue(
+          actual = halfway.center().blue in CROSS_FADED,
+          message = "half way: ${halfway.center()}",
+        )
+        assertTrue(
+          actual = halfway.center().red in CROSS_FADED,
+          message = "half way: ${halfway.center()}",
+        )
+        assertEquals(
+          expected = SECOND_COLOR,
+          actual = done.center(),
+          message = "the second alternative shows",
+        )
+        assertTrue(actual = scene.activity.isIdle, message = "the switch still runs")
       }
   }
 
@@ -117,10 +135,25 @@ class RcLayoutTransitionClockTest {
         val restarted = scene.renderFramesFor(RC_SCENE_FRAME_MILLIS * 2)
         val held = scene.renderFramesFor(RC_HELD_FOR_MILLIS)
 
-        assertTrue(halfway.center().alpha in HALF_FADED, "half faded: ${halfway.center()}")
-        assertEquals(0f, restarted.center().alpha, "the enter starts from nothing")
-        assertEquals(0f, held.center().alpha, "the enter holds at its start")
-        assertEquals(1, contentStatesCreated, "the content was composed again")
+        assertTrue(
+          actual = halfway.center().alpha in HALF_FADED,
+          message = "half faded: ${halfway.center()}",
+        )
+        assertEquals(
+          expected = 0f,
+          actual = restarted.center().alpha,
+          message = "the enter starts from nothing",
+        )
+        assertEquals(
+          expected = 0f,
+          actual = held.center().alpha,
+          message = "the enter holds at its start",
+        )
+        assertEquals(
+          expected = 1,
+          actual = contentStatesCreated,
+          message = "the content was composed again",
+        )
       }
   }
 
@@ -135,7 +168,7 @@ class RcLayoutTransitionClockTest {
         scene.hostClock = null
         scene.renderFramesFor(RC_SCENE_FRAME_MILLIS * 2)
 
-        assertEquals(1, contentStatesCreated)
+        assertEquals(expected = 1, actual = contentStatesCreated)
       }
 
   @Test
@@ -149,8 +182,8 @@ class RcLayoutTransitionClockTest {
         scene.hostClock = RcAnimationClock { RC_FROZEN_HOST_CLOCK_SECONDS }
         val held = scene.renderFramesFor(RC_HELD_FOR_MILLIS)
 
-        assertEquals(1, contentStatesCreated)
-        assertTrue(held.center().alpha > 0f, "the exit holds: ${held.center()}")
+        assertEquals(expected = 1, actual = contentStatesCreated)
+        assertTrue(actual = held.center().alpha > 0f, message = "the exit holds: ${held.center()}")
       }
 
   /** The first frame on a host clock that arrives mid-exit shows the exit where it was. */
@@ -166,8 +199,9 @@ class RcLayoutTransitionClockTest {
         val firstOnTheHostClock = scene.renderFrame()
 
         assertTrue(
-          firstOnTheHostClock.center().alpha <= exiting.center().alpha,
-          "back towards the start: ${exiting.center()} -> ${firstOnTheHostClock.center()}",
+          actual = firstOnTheHostClock.center().alpha <= exiting.center().alpha,
+          message =
+            "back towards the start: ${exiting.center()} -> ${firstOnTheHostClock.center()}",
         )
       }
 
@@ -184,8 +218,8 @@ class RcLayoutTransitionClockTest {
         scene.hostClock = RcAnimationClock { RC_FROZEN_HOST_CLOCK_SECONDS }
         val landed = scene.renderFramesFor(RC_SCENE_FRAME_MILLIS * 3)
 
-        assertEquals(FIRST_COLOR, landed.center(), "shown")
-        assertTrue(scene.activity.isIdle, "the enter still runs")
+        assertEquals(expected = FIRST_COLOR, actual = landed.center(), message = "shown")
+        assertTrue(actual = scene.activity.isIdle, message = "the enter still runs")
       }
 
   @Test
@@ -201,7 +235,7 @@ class RcLayoutTransitionClockTest {
         scene.hostClock = null
         scene.renderFramesFor(RC_SCENE_FRAME_MILLIS * 2)
 
-        assertEquals(1, contentStatesCreated)
+        assertEquals(expected = 1, actual = contentStatesCreated)
       }
 
   /** AndroidX lays a new target out in the frame that changes it (conformance golds). */
@@ -219,7 +253,11 @@ class RcLayoutTransitionClockTest {
         target = SECOND_ALTERNATIVE
         scene.renderFrame()
 
-        assertEquals(2, contentStatesCreated, "the second alternative is not composed yet")
+        assertEquals(
+          expected = 2,
+          actual = contentStatesCreated,
+          message = "the second alternative is not composed yet",
+        )
       }
 
   /** A host clock gone back before a switch's start shows its start, as the bounds do. */
@@ -237,8 +275,15 @@ class RcLayoutTransitionClockTest {
         clockSeconds -= RC_LINEAR_SPEC_SECONDS
         val wentBack = scene.renderFramesFor(RC_SCENE_FRAME_MILLIS * 2)
 
-        assertEquals(FIRST_COLOR, wentBack.center(), "the switch is not at its start")
-        assertTrue(scene.activity.isHeld, "a clock that stopped before the start holds the switch")
+        assertEquals(
+          expected = FIRST_COLOR,
+          actual = wentBack.center(),
+          message = "the switch is not at its start",
+        )
+        assertTrue(
+          actual = scene.activity.isHeld,
+          message = "a clock that stopped before the start holds the switch",
+        )
       }
   }
 

@@ -51,7 +51,7 @@ class RcAnimateBoundsTest {
       box.layOut = false
       box.renderFramesFor(RC_LINEAR_SPEC_MILLIS * 2)
 
-      assertTrue(box.activity.isIdle, "the move is still running")
+      assertTrue(actual = box.activity.isIdle, message = "the move is still running")
     }
 
   @Test
@@ -63,8 +63,11 @@ class RcAnimateBoundsTest {
       box.inSecondParent = true
       box.renderFrame()
 
-      assertEquals(MOVED_WIDTH, box.laidOutWidth)
-      assertTrue(box.activity.isIdle, "a move with no frames is still registered")
+      assertEquals(expected = MOVED_WIDTH, actual = box.laidOutWidth)
+      assertTrue(
+        actual = box.activity.isIdle,
+        message = "a move with no frames is still registered",
+      )
     }
 
   @Test
@@ -78,8 +81,11 @@ class RcAnimateBoundsTest {
       box.active = true
       box.renderFrame()
 
-      assertEquals(MOVED_WIDTH, box.laidOutWidth)
-      assertTrue(box.activity.isIdle, "the reused component moves from its old size")
+      assertEquals(expected = MOVED_WIDTH, actual = box.laidOutWidth)
+      assertTrue(
+        actual = box.activity.isIdle,
+        message = "the reused component moves from its old size",
+      )
     }
 
   @Test
@@ -91,8 +97,8 @@ class RcAnimateBoundsTest {
       box.reuseKey += 1
       box.renderFrame()
 
-      assertEquals(MOVED_WIDTH, box.laidOutWidth)
-      assertTrue(box.activity.isIdle, "the old content's move is still running")
+      assertEquals(expected = MOVED_WIDTH, actual = box.laidOutWidth)
+      assertTrue(actual = box.activity.isIdle, message = "the old content's move is still running")
     }
 
   @Test
@@ -101,10 +107,14 @@ class RcAnimateBoundsTest {
       box.renderFrame()
       box.startMove(toWidth = MOVED_WIDTH)
 
-      box.spec = linearRcAnimationSpec(SLOW_SPEC_MILLIS)
+      box.spec = linearRcAnimationSpec(motionMillis = SLOW_SPEC_MILLIS)
       box.renderFramesFor(RC_LINEAR_SPEC_MILLIS)
 
-      assertEquals(MOVED_WIDTH, box.laidOutWidth, "the move did not end on its own spec's time")
+      assertEquals(
+        expected = MOVED_WIDTH,
+        actual = box.laidOutWidth,
+        message = "the move did not end on its own spec's time",
+      )
     }
 
   @Test
@@ -114,14 +124,18 @@ class RcAnimateBoundsTest {
       box.width = MOVED_WIDTH
       // A whole move on the first spec: its layout frame, its first frame, then its duration.
       box.renderFramesFor(RC_LINEAR_SPEC_MILLIS + RC_SCENE_FRAME_MILLIS * 2)
-      box.spec = linearRcAnimationSpec(SLOW_SPEC_MILLIS)
+      box.spec = linearRcAnimationSpec(motionMillis = SLOW_SPEC_MILLIS)
       box.startMove(toWidth = 0f)
 
       box.renderFramesFor(RC_LINEAR_SPEC_MILLIS)
 
       // Linear over the slow spec: back from the moved width by its share of the time.
       val expected = MOVED_WIDTH * (1 - RC_LINEAR_SPEC_MILLIS.toFloat() / SLOW_SPEC_MILLIS)
-      assertEquals(expected, box.laidOutWidth, PLACEMENT_TOLERANCE_PX)
+      assertEquals(
+        expected = expected,
+        actual = box.laidOutWidth,
+        absoluteTolerance = PLACEMENT_TOLERANCE_PX,
+      )
     }
 
   /**
@@ -135,20 +149,24 @@ class RcAnimateBoundsTest {
       box.startMove(toWidth = MOVED_WIDTH)
       box.lead = MOVED_LEAD
       box.renderFrame() // one frame in: the lead's change re-bases the move
-      val widthWhenReBased = lerp(0f, MOVED_WIDTH, progressAfterFrames(1))
+      val widthWhenReBased = lerp(start = 0f, stop = MOVED_WIDTH, fraction = progressAfterFrames(1))
 
       box.renderFrame()
 
       val progress = progressAfterFrames(2)
       assertEquals(
-        lerp(widthWhenReBased, MOVED_WIDTH, progress),
-        box.laidOutWidth,
-        PLACEMENT_TOLERANCE_PX,
+        expected = lerp(start = widthWhenReBased, stop = MOVED_WIDTH, fraction = progress),
+        actual = box.laidOutWidth,
+        absoluteTolerance = PLACEMENT_TOLERANCE_PX,
       )
-      assertEquals(lerp(0f, MOVED_LEAD, progress), box.laidOutX, PLACEMENT_TOLERANCE_PX)
+      assertEquals(
+        expected = lerp(start = 0f, stop = MOVED_LEAD, fraction = progress),
+        actual = box.laidOutX,
+        absoluteTolerance = PLACEMENT_TOLERANCE_PX,
+      )
       box.renderFrame()
-      assertEquals(MOVED_WIDTH, box.laidOutWidth)
-      assertEquals(MOVED_LEAD, box.laidOutX)
+      assertEquals(expected = MOVED_WIDTH, actual = box.laidOutWidth)
+      assertEquals(expected = MOVED_LEAD, actual = box.laidOutX)
     }
 
   /**
@@ -162,15 +180,17 @@ class RcAnimateBoundsTest {
       box.startMove(toWidth = MOVED_WIDTH)
       box.visibility = RcAndroidxVisibility.INVISIBLE
       box.renderFrame() // one frame in: the change restarts the move
-      val widthWhenRestarted = lerp(0f, MOVED_WIDTH, progressAfterFrames(1))
+      val widthWhenRestarted =
+        lerp(start = 0f, stop = MOVED_WIDTH, fraction = progressAfterFrames(1))
       box.renderFrame() // the restarted move's first frame
 
       box.renderFramesFor(RC_SCENE_FRAME_MILLIS * 2)
 
       assertEquals(
-        lerp(widthWhenRestarted, MOVED_WIDTH, progressAfterFrames(2)),
-        box.laidOutWidth,
-        PLACEMENT_TOLERANCE_PX,
+        expected =
+          lerp(start = widthWhenRestarted, stop = MOVED_WIDTH, fraction = progressAfterFrames(2)),
+        actual = box.laidOutWidth,
+        absoluteTolerance = PLACEMENT_TOLERANCE_PX,
       )
     }
 
@@ -188,12 +208,12 @@ class RcAnimateBoundsTest {
       box.width = 0f
       box.placed = true
       box.renderFrame() // two frames in: the change re-bases the move there
-      val widthWhenReBased = lerp(0f, MOVED_WIDTH, progressAfterFrames(2))
+      val widthWhenReBased = lerp(start = 0f, stop = MOVED_WIDTH, fraction = progressAfterFrames(2))
 
       assertEquals(
-        lerp(widthWhenReBased, 0f, progressAfterFrames(2)),
-        box.laidOutWidth,
-        PLACEMENT_TOLERANCE_PX,
+        expected = lerp(start = widthWhenReBased, stop = 0f, fraction = progressAfterFrames(2)),
+        actual = box.laidOutWidth,
+        absoluteTolerance = PLACEMENT_TOLERANCE_PX,
       )
     }
 
@@ -204,7 +224,10 @@ class RcAnimateBoundsTest {
   @Test
   fun aChangeAfterTheMotionButBeforeTheVisibilityTimeEndsLandsAtOnce() =
     AnimatedBox(
-        linearRcAnimationSpec(SHORT_SPEC_MILLIS, visibilityMillis = RC_LINEAR_SPEC_MILLIS * 2),
+        linearRcAnimationSpec(
+          motionMillis = SHORT_SPEC_MILLIS,
+          visibilityMillis = RC_LINEAR_SPEC_MILLIS * 2,
+        ),
       )
       .use { box ->
         box.renderFrame()
@@ -214,16 +237,19 @@ class RcAnimateBoundsTest {
         box.width = 0f
         box.renderFrame()
 
-        assertEquals(0f, box.laidOutWidth)
+        assertEquals(expected = 0f, actual = box.laidOutWidth)
         box.renderFramesFor(RC_LINEAR_SPEC_MILLIS * 2)
-        assertTrue(box.activity.isIdle, "the move outlived its visibility time")
+        assertTrue(actual = box.activity.isIdle, message = "the move outlived its visibility time")
       }
 
   /** AndroidX lands a move on the first frame whose motion progress reaches 1 (`isDone`). */
   @Test
   fun anOvershootingCurveLandsOnTheFirstFrameItReachesTheTarget() =
     AnimatedBox(
-        linearRcAnimationSpec(SLOW_SPEC_MILLIS, visibilityMillis = RC_SCENE_FRAME_MILLIS)
+        linearRcAnimationSpec(
+            motionMillis = SLOW_SPEC_MILLIS,
+            visibilityMillis = RC_SCENE_FRAME_MILLIS,
+          )
           .copy(motionEasingType = RcAndroidxEasing.CUBIC_OVERSHOOT),
       )
       .use { box ->
@@ -237,8 +263,8 @@ class RcAnimateBoundsTest {
             box.laidOutWidth
           }
 
-        assertTrue(widths.all { it <= MOVED_WIDTH }, "$widths")
-        assertEquals(MOVED_WIDTH, widths.last())
+        assertTrue(actual = widths.all { it <= MOVED_WIDTH }, message = "$widths")
+        assertEquals(expected = MOVED_WIDTH, actual = widths.last())
       }
 
   /** AndroidX's `stateLayout_instantTransition_whenDurationIsZero`: a zero spec snaps. */
@@ -250,9 +276,9 @@ class RcAnimateBoundsTest {
 
       box.renderFrame()
 
-      assertEquals(MOVED_WIDTH, box.laidOutWidth)
+      assertEquals(expected = MOVED_WIDTH, actual = box.laidOutWidth)
       box.renderFrame()
-      assertTrue(box.activity.isIdle, "a zero-length move is still running")
+      assertTrue(actual = box.activity.isIdle, message = "a zero-length move is still running")
     }
 
   @Test
@@ -270,8 +296,8 @@ class RcAnimateBoundsTest {
 
       box.renderFramesFor(RC_LINEAR_SPEC_MILLIS)
 
-      assertEquals(MOVED_WIDTH, box.laidOutWidth)
-      assertTrue(box.activity.isIdle, "the move is still running")
+      assertEquals(expected = MOVED_WIDTH, actual = box.laidOutWidth)
+      assertTrue(actual = box.activity.isIdle, message = "the move is still running")
     }
 
   @Test
@@ -287,23 +313,29 @@ class RcAnimateBoundsTest {
    * at its origin as AndroidX holds it, the test goes idle, and moving the clock lands it.
    */
   private fun frozenHostClockHoldsAChange(deferred: Boolean) =
-    runOracleComposeUiTest(FROZEN_CLOCK_WIDTH_ORACLE, IDLE_TEST_TIMEOUT) {
+    runOracleComposeUiTest(oracle = FROZEN_CLOCK_WIDTH_ORACLE, testTimeout = IDLE_TEST_TIMEOUT) {
       val oracle = FROZEN_CLOCK_WIDTH_ORACLE
       val values = mutableStateMapOf<String, RcNamedValue>()
       val widths = HashMap<Int, Int>()
       var clockSeconds by mutableFloatStateOf(RC_FROZEN_HOST_CLOCK_SECONDS)
-      setOracleContent(oracle, values, RcAnimationClock { clockSeconds }, deferred, widths)
+      setOracleContent(
+        oracle = oracle,
+        namedValues = values,
+        clock = RcAnimationClock { clockSeconds },
+        deferLayoutAnimations = deferred,
+        widths = widths,
+      )
       waitForIdle()
 
       values[oracle.hostValueName] = RcNamedValue.FloatValue(oracle.hostValueWrites.values.first())
       waitForIdle()
       val held = oracle.expectedBounds.last().widthsPx()
-      assertEquals(held, widths.filterKeys { it in held })
+      assertEquals(expected = held, actual = widths.filterKeys { it in held })
       clockSeconds += CLOCK_PAST_A_MOVE_SECONDS
       waitForIdle()
 
       val landed = MOVING_CLOCK_WIDTH_ORACLE.firstWriteLanded()
-      assertEquals(landed, widths.filterKeys { it in landed })
+      assertEquals(expected = landed, actual = widths.filterKeys { it in landed })
     }
 
   @Test
@@ -319,14 +351,20 @@ class RcAnimateBoundsTest {
    * `autoAdvance` refuses infinite animations' frames, which a finite move must not need.
    */
   private fun movingHostClockLandsAChange(deferred: Boolean) =
-    runOracleComposeUiTest(MOVING_CLOCK_WIDTH_ORACLE, IDLE_TEST_TIMEOUT) {
+    runOracleComposeUiTest(oracle = MOVING_CLOCK_WIDTH_ORACLE, testTimeout = IDLE_TEST_TIMEOUT) {
       val oracle = MOVING_CLOCK_WIDTH_ORACLE
       val values = mutableStateMapOf<String, RcNamedValue>()
       val widths = HashMap<Int, Int>()
       val testClock = RcAnimationClock {
         mainClock.currentTime.milliseconds.toDouble(DurationUnit.SECONDS).toFloat()
       }
-      setOracleContent(oracle, values, testClock, deferred, widths)
+      setOracleContent(
+        oracle = oracle,
+        namedValues = values,
+        clock = testClock,
+        deferLayoutAnimations = deferred,
+        widths = widths,
+      )
       waitForIdle()
 
       values[oracle.hostValueName] = RcNamedValue.FloatValue(oracle.hostValueWrites.values.first())
@@ -335,7 +373,7 @@ class RcAnimateBoundsTest {
       waitForIdle()
 
       val landed = oracle.firstWriteLanded()
-      assertEquals(landed, widths.filterKeys { it in landed })
+      assertEquals(expected = landed, actual = widths.filterKeys { it in landed })
     }
 
   @Test
@@ -352,8 +390,8 @@ class RcAnimateBoundsTest {
           box.renderFrame()
         }
 
-        assertEquals(MOVED_WIDTH, box.laidOutWidth)
-        assertTrue(box.activity.isIdle, "the move is still running")
+        assertEquals(expected = MOVED_WIDTH, actual = box.laidOutWidth)
+        assertTrue(actual = box.activity.isIdle, message = "the move is still running")
       }
   }
 
@@ -370,9 +408,9 @@ class RcAnimateBoundsTest {
         box.renderFramesFor(RC_SCENE_FRAME_MILLIS * 3)
 
         assertEquals(
-          lerp(0f, MOVED_WIDTH, progressAfterFrames(1)),
-          box.laidOutWidth,
-          PLACEMENT_TOLERANCE_PX,
+          expected = lerp(start = 0f, stop = MOVED_WIDTH, fraction = progressAfterFrames(1)),
+          actual = box.laidOutWidth,
+          absoluteTolerance = PLACEMENT_TOLERANCE_PX,
         )
       }
 
@@ -394,9 +432,12 @@ class RcAnimateBoundsTest {
     Snapshot.sendApplyNotifications()
     applyObserver.dispose()
 
-    assertTrue(heldBefore, "the first animation is not held")
-    assertTrue(statesChanged.any { it in statesRead }, "the watcher of isHeld is not told")
-    assertFalse(activity.isHeld, "a running animation is counted as held")
+    assertTrue(actual = heldBefore, message = "the first animation is not held")
+    assertTrue(
+      actual = statesChanged.any { it in statesRead },
+      message = "the watcher of isHeld is not told",
+    )
+    assertFalse(actual = activity.isHeld, message = "a running animation is counted as held")
   }
 
   /** A box whose bounds animate in a lookahead scope, on an [RcLayoutAnimationScene]. */
@@ -446,7 +487,7 @@ class RcAnimateBoundsTest {
                           laidOutWidth = it.size.width.toFloat()
                           laidOutX = it.positionInParent().x
                         }
-                        .size(width.dp, BOX_HEIGHT.dp),
+                        .size(width = width.dp, height = BOX_HEIGHT.dp),
                     )
                   }
                 }
@@ -460,7 +501,7 @@ class RcAnimateBoundsTest {
             },
           ) { measurables, constraints ->
             val placeables = if (layOut) measurables.map { it.measure(constraints) } else listOf()
-            layout(constraints.maxWidth, constraints.maxHeight) {
+            layout(width = constraints.maxWidth, height = constraints.maxHeight) {
               if (placed) placeables.forEach { it.place(x = 0, y = 0) }
             }
           }

@@ -267,15 +267,24 @@ class RcCustomVisibilityAnimationRenderTest {
       val done = sample(COMPOSE_TEST_FRAME_MILLIS)
 
       assertTrue(
-        held.siblingHasNotMoved() && held.componentKeepsItsWidth(),
-        "nothing moved: ${held.row()}",
+        actual = held.siblingHasNotMoved() && held.componentKeepsItsWidth(),
+        message = "nothing moved: ${held.row()}",
       )
-      assertTrue(held.componentAlpha() > OPAQUE, "unfaded: ${held.row()}")
-      assertTrue(halfway.siblingIsHalfWay(), "half way: ${halfway.row()}")
-      assertTrue(halfway.componentAlpha() > OPAQUE, "the fade waits: ${halfway.row()}")
-      assertTrue(fading.siblingHasClosedTheSpace(), "its space has closed: ${fading.row()}")
-      assertTrue(fading.uncoveredComponentAlpha() in HALF_FADED, "half faded: ${fading.row()}")
-      assertTrue(done.isClear(COMPONENT_RIGHT_X), "gone: ${done.row()}")
+      assertTrue(actual = held.componentAlpha() > OPAQUE, message = "unfaded: ${held.row()}")
+      assertTrue(actual = halfway.siblingIsHalfWay(), message = "half way: ${halfway.row()}")
+      assertTrue(
+        actual = halfway.componentAlpha() > OPAQUE,
+        message = "the fade waits: ${halfway.row()}",
+      )
+      assertTrue(
+        actual = fading.siblingHasClosedTheSpace(),
+        message = "its space has closed: ${fading.row()}",
+      )
+      assertTrue(
+        actual = fading.uncoveredComponentAlpha() in HALF_FADED,
+        message = "half faded: ${fading.row()}",
+      )
+      assertTrue(actual = done.isClear(COMPONENT_RIGHT_X), message = "gone: ${done.row()}")
     }
 
   /** A still host clock holds an enter at nothing, with the space it opens. */
@@ -293,11 +302,14 @@ class RcCustomVisibilityAnimationRenderTest {
       val halfway = sample(COMPOSE_TEST_FRAME_MILLIS)
 
       assertTrue(
-        held.siblingHasClosedTheSpace() && held.isClear(COMPONENT_RIGHT_X),
-        "nothing moved: ${held.row()}",
+        actual = held.siblingHasClosedTheSpace() && held.isClear(COMPONENT_RIGHT_X),
+        message = "nothing moved: ${held.row()}",
       )
-      assertTrue(halfway.siblingIsHalfWay(), "half way: ${halfway.row()}")
-      assertTrue(halfway.componentAlpha() in HALF_FADED, "half faded in: ${halfway.row()}")
+      assertTrue(actual = halfway.siblingIsHalfWay(), message = "half way: ${halfway.row()}")
+      assertTrue(
+        actual = halfway.componentAlpha() in HALF_FADED,
+        message = "half faded in: ${halfway.row()}",
+      )
     }
 
   /**
@@ -318,9 +330,18 @@ class RcCustomVisibilityAnimationRenderTest {
       val moved = sample(SPEC_MILLIS * 2)
       val fading = sample(SPEC_MILLIS)
 
-      assertTrue(moved.siblingHasClosedTheSpace(), "its space has closed: ${moved.row()}")
-      assertTrue(moved.uncoveredComponentAlpha() > OPAQUE, "the fade has not begun: ${moved.row()}")
-      assertTrue(fading.uncoveredComponentAlpha() in HALF_FADED, "half faded: ${fading.row()}")
+      assertTrue(
+        actual = moved.siblingHasClosedTheSpace(),
+        message = "its space has closed: ${moved.row()}",
+      )
+      assertTrue(
+        actual = moved.uncoveredComponentAlpha() > OPAQUE,
+        message = "the fade has not begun: ${moved.row()}",
+      )
+      assertTrue(
+        actual = fading.uncoveredComponentAlpha() in HALF_FADED,
+        message = "half faded: ${fading.row()}",
+      )
     }
 
   /** A host clock removed mid-exit leaves the exit to frames from where the host's time had it. */
@@ -337,8 +358,14 @@ class RcCustomVisibilityAnimationRenderTest {
       hostClock = null
       val carried = sample(QUARTER_SPEC_MILLIS)
 
-      assertTrue(halfway.componentAlpha() in HALF_FADED, "half faded: ${halfway.row()}")
-      assertTrue(carried.componentAlpha() in QUARTER_LEFT, "carried on: ${carried.row()}")
+      assertTrue(
+        actual = halfway.componentAlpha() in HALF_FADED,
+        message = "half faded: ${halfway.row()}",
+      )
+      assertTrue(
+        actual = carried.componentAlpha() in QUARTER_LEFT,
+        message = "carried on: ${carried.row()}",
+      )
     }
 
   /** A host clock that stops mid-exit, added while frames played it, holds it where it was. */
@@ -355,8 +382,11 @@ class RcCustomVisibilityAnimationRenderTest {
       hostClock = RcAnimationClock { RC_FROZEN_HOST_CLOCK_SECONDS }
       val held = sample(RC_HELD_FOR_MILLIS)
 
-      assertTrue(held.componentAlpha() in HALF_FADED, "held half faded: ${held.row()}")
-      assertTrue(held.siblingIsHalfWay(), "held half way: ${held.row()}")
+      assertTrue(
+        actual = held.componentAlpha() in HALF_FADED,
+        message = "held half faded: ${held.row()}",
+      )
+      assertTrue(actual = held.siblingIsHalfWay(), message = "held half way: ${held.row()}")
     }
 
   /** Whether the sibling is where it was before the component's space changed (40 to 60 px). */
@@ -411,7 +441,7 @@ class RcCustomVisibilityAnimationRenderTest {
     mainClock.autoAdvance = false
     setContent {
       CompositionLocalProvider(LocalRcAnimationClock provides hostClock()) {
-        RcComposePlayer(document, Modifier.fillMaxSize())
+        RcComposePlayer(document = document, modifier = Modifier.fillMaxSize())
       }
     }
     mainClock.advanceTimeByFrame()

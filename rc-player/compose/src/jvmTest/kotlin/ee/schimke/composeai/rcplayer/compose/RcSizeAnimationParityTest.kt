@@ -9,69 +9,82 @@ import kotlin.test.assertTrue
 
 /** Component bounds animate frame for frame as AndroidX remote-core's `AnimateMeasure` does. */
 class RcSizeAnimationParityTest {
-  @Test fun aWidthChangeAnimatesOverTheDefaultSpec() = assertMatchesOracle("width-step100")
+  @Test
+  fun aWidthChangeAnimatesOverTheDefaultSpec() = assertMatchesOracle(oracleName = "width-step100")
 
-  @Test fun aHeightChangeAnimates() = assertMatchesOracle("height-step100")
+  @Test fun aHeightChangeAnimates() = assertMatchesOracle(oracleName = "height-step100")
 
-  @Test fun aSiblingMovedByTheChangeAnimatesItsPosition() = assertMatchesOracle("row-shift-step100")
+  @Test
+  fun aSiblingMovedByTheChangeAnimatesItsPosition() =
+    assertMatchesOracle(oracleName = "row-shift-step100")
 
   @Test
   fun aChangeMidAnimationRetargetsFromTheCurrentBoundsAndKeepsTheStartTime() =
-    assertMatchesOracle("width-retarget-step100")
-
-  @Test fun aFrozenDocumentClockHoldsAWidthChangeAtItsOrigin() = assertMatchesOracle("width-step0")
+    assertMatchesOracle(oracleName = "width-retarget-step100")
 
   @Test
-  fun aFrozenDocumentClockHoldsAHeightChangeAtItsOrigin() = assertMatchesOracle("height-step0")
+  fun aFrozenDocumentClockHoldsAWidthChangeAtItsOrigin() =
+    assertMatchesOracle(oracleName = "width-step0")
 
   @Test
-  fun aFrozenDocumentClockHoldsAMovedSiblingAtItsOrigin() = assertMatchesOracle("row-shift-step0")
+  fun aFrozenDocumentClockHoldsAHeightChangeAtItsOrigin() =
+    assertMatchesOracle(oracleName = "height-step0")
+
+  @Test
+  fun aFrozenDocumentClockHoldsAMovedSiblingAtItsOrigin() =
+    assertMatchesOracle(oracleName = "row-shift-step0")
 
   @Test
   fun aFrozenDocumentClockHoldsARetargetedChangeAtItsOrigin() =
-    assertMatchesOracle("width-retarget-step0")
+    assertMatchesOracle(oracleName = "width-retarget-step0")
 
   @Test
   fun theClockGoingBackMidAnimationSnapsToTheOriginAndReplays() =
-    assertMatchesOracle("clock-back-mid-clock")
+    assertMatchesOracle(oracleName = "clock-back-mid-clock")
 
   @Test
   fun aChangeAfterTheClockWentBackAnimatesOnTheNewClock() =
-    assertMatchesOracle("clock-back-after-end-clock")
+    assertMatchesOracle(oracleName = "clock-back-after-end-clock")
 
   @Test
   fun theClockJumpingPastTheEndMidAnimationLandsInOneFrame() =
-    assertMatchesOracle("clock-jump-mid-clock")
+    assertMatchesOracle(oracleName = "clock-jump-mid-clock")
 
-  @Test fun theClockJumpingWhileIdleChangesNothing() = assertMatchesOracle("clock-jump-idle-clock")
+  @Test
+  fun theClockJumpingWhileIdleChangesNothing() =
+    assertMatchesOracle(oracleName = "clock-jump-idle-clock")
 
   @Test
   fun aDensityChangeBetweenFramesAnimatesToTheNewSize() =
-    assertMatchesOracle("density-between-step100")
+    assertMatchesOracle(oracleName = "density-between-step100")
 
   @Test
   fun aDensityChangeMidAnimationRetargetsAndKeepsTheStartTime() =
-    assertMatchesOracle("density-mid-step100")
+    assertMatchesOracle(oracleName = "density-mid-step100")
 
   @Test
   fun aHostRecompositionMidAnimationDoesNotRestartIt() {
     val oracle = RcSizeAnimationOracle.load("width-step100")
 
-    val laidOut = playSizeAnimationOracle(oracle, hostRecompositionFrame = MID_ANIMATION_FRAME)
+    val laidOut =
+      playSizeAnimationOracle(oracle = oracle, hostRecompositionFrame = MID_ANIMATION_FRAME)
 
-    assertEquals(emptyList(), sizeAnimationMismatches(oracle.expectedBounds, laidOut))
+    assertEquals(
+      expected = emptyList(),
+      actual = sizeAnimationMismatches(expected = oracle.expectedBounds, actual = laidOut),
+    )
   }
 
   @Test
   fun withoutAHostClockAChangeAnimatesOnTheFrameClock() =
     // The scene's frames are the oracle's 100 ms apart, so the frame clock reads its clock.
-    assertMatchesOracle("width-step100", hostClock = RcOracleHostClock.None)
+    assertMatchesOracle(oracleName = "width-step100", hostClock = RcOracleHostClock.None)
 
   @Test
   fun theDurationScaleStretchesAChangeOnTheFrameClock() =
     // Twice as slow, on frames twice as far apart: the oracle's bounds on every frame.
     assertMatchesOracle(
-      "width-step100",
+      oracleName = "width-step100",
       hostClock = RcOracleHostClock.None,
       frameIntervalMillis = RC_ORACLE_FRAME_INTERVAL_MILLIS * SLOWED_DURATION_SCALE.toLong(),
       coroutineContext = motionDurationScale(SLOWED_DURATION_SCALE),
@@ -80,7 +93,7 @@ class RcSizeAnimationParityTest {
   @Test
   fun theDurationScaleLeavesAHostClockAlone() =
     assertMatchesOracle(
-      "width-step100",
+      oracleName = "width-step100",
       coroutineContext = motionDurationScale(SLOWED_DURATION_SCALE),
     )
 
@@ -90,12 +103,15 @@ class RcSizeAnimationParityTest {
 
     val laidOut =
       playSizeAnimationOracle(
-        RcSizeAnimationOracle.load("width-step100"),
+        oracle = RcSizeAnimationOracle.load("width-step100"),
         hostClock = RcOracleHostClock.None,
         coroutineContext = motionDurationScale(0f),
       )
 
-    assertEquals(emptyList(), sizeAnimationMismatches(animationsOff.expectedBounds, laidOut))
+    assertEquals(
+      expected = emptyList(),
+      actual = sizeAnimationMismatches(expected = animationsOff.expectedBounds, actual = laidOut),
+    )
   }
 
   @Test
@@ -104,7 +120,7 @@ class RcSizeAnimationParityTest {
 
     val laidOut =
       playSizeAnimationOracle(
-        oracle,
+        oracle = oracle,
         hostClock = { frame, clockMillis ->
           if (frame < NUMERIC_CLOCK_FRAME) Double.NaN else clockMillis.toDouble()
         },
@@ -113,7 +129,10 @@ class RcSizeAnimationParityTest {
     // The move starts on the first frame with a time, so it runs that many frames late.
     val framesLate = NUMERIC_CLOCK_FRAME - ROW_SHIFT_MOVE_START_FRAME
     val late = oracle.delayedFrom(frame = 1, frames = framesLate)
-    assertEquals(emptyList(), sizeAnimationMismatches(late, laidOut))
+    assertEquals(
+      expected = emptyList(),
+      actual = sizeAnimationMismatches(expected = late, actual = laidOut),
+    )
   }
 
   @Test
@@ -121,9 +140,15 @@ class RcSizeAnimationParityTest {
     val frozenClock = RcSizeAnimationOracle.load("width-step0")
 
     val laidOut =
-      playSizeAnimationOracle(frozenClock, hostClock = { _, _ -> LARGEST_HOST_CLOCK_MILLIS })
+      playSizeAnimationOracle(
+        oracle = frozenClock,
+        hostClock = { _, _ -> LARGEST_HOST_CLOCK_MILLIS },
+      )
 
-    assertEquals(emptyList(), sizeAnimationMismatches(frozenClock.expectedBounds, laidOut))
+    assertEquals(
+      expected = emptyList(),
+      actual = sizeAnimationMismatches(expected = frozenClock.expectedBounds, actual = laidOut),
+    )
   }
 
   @Test
@@ -132,13 +157,16 @@ class RcSizeAnimationParityTest {
 
     val laidOut =
       playSizeAnimationOracle(
-        oracle,
+        oracle = oracle,
         hostClock = { frame, clockMillis ->
           if (frame < CLOCK_JUMP_FRAME) clockMillis.toDouble() else LARGEST_HOST_CLOCK_MILLIS
         },
       )
 
-    assertEquals(emptyList(), sizeAnimationMismatches(oracle.expectedBounds, laidOut))
+    assertEquals(
+      expected = emptyList(),
+      actual = sizeAnimationMismatches(expected = oracle.expectedBounds, actual = laidOut),
+    )
   }
 
   @Test
@@ -147,7 +175,7 @@ class RcSizeAnimationParityTest {
 
     val laidOut =
       playSizeAnimationOracle(
-        oracle,
+        oracle = oracle,
         hostClock = { frame, clockMillis ->
           if (frame < CLOCK_SWAP_FRAME) clockMillis + HOST_CLOCK_LEAD_MILLIS else null
         },
@@ -156,15 +184,19 @@ class RcSizeAnimationParityTest {
     // The clock is read once more on the frame it goes, at the time the host last set: that frame
     // holds, and frames carry the move on from there.
     assertEquals(
-      emptyList(),
-      sizeAnimationMismatches(oracle.delayedFrom(frame = CLOCK_SWAP_FRAME, frames = 1), laidOut),
+      expected = emptyList(),
+      actual =
+        sizeAnimationMismatches(
+          expected = oracle.delayedFrom(frame = CLOCK_SWAP_FRAME, frames = 1),
+          actual = laidOut,
+        ),
     )
   }
 
   @Test
   fun aHostClockProvidedMidAnimationCarriesTheMoveOnOnIt() =
     assertMatchesOracle(
-      "row-shift-step100",
+      oracleName = "row-shift-step100",
       hostClock = { frame, clockMillis ->
         if (frame < CLOCK_SWAP_FRAME) null else clockMillis - HOST_CLOCK_LEAD_MILLIS
       },
@@ -176,11 +208,14 @@ class RcSizeAnimationParityTest {
 
     val laidOut =
       playSizeAnimationOracle(
-        RcSizeAnimationOracle.load("width-step100"),
+        oracle = RcSizeAnimationOracle.load("width-step100"),
         coroutineContext = motionDurationScale(0f),
       )
 
-    assertEquals(emptyList(), sizeAnimationMismatches(animationsOff.expectedBounds, laidOut))
+    assertEquals(
+      expected = emptyList(),
+      actual = sizeAnimationMismatches(expected = animationsOff.expectedBounds, actual = laidOut),
+    )
   }
 
   @Test
@@ -188,10 +223,11 @@ class RcSizeAnimationParityTest {
     val oracle = RcSizeAnimationOracle.load("width-step100")
     val growing = oracle.documentBytesWithMotionEasing(RcAndroidxEasing.CUBIC_ANTICIPATE)
 
-    val widths = playSizeAnimationOracle(oracle, documentBytes = growing).map { it.widths() }
+    val widths =
+      playSizeAnimationOracle(oracle = oracle, documentBytes = growing).map { it.widths() }
 
-    assertTrue(widths.flatten().all { it >= 0f }, "$widths")
-    assertEquals(oracle.expectedBounds.last().widths(), widths.last())
+    assertTrue(actual = widths.flatten().all { it >= 0f }, message = "$widths")
+    assertEquals(expected = oracle.expectedBounds.last().widths(), actual = widths.last())
   }
 
   @Test
@@ -201,7 +237,7 @@ class RcSizeAnimationParityTest {
 
     val widths =
       playSizeAnimationOracle(
-          oracle,
+          oracle = oracle,
           documentBytes = shrinking,
           hostValueWrites =
             oracle.hostValueWrites.mapValues { (frame, width) ->
@@ -210,8 +246,8 @@ class RcSizeAnimationParityTest {
         )
         .map { it.widths() }
 
-    assertTrue(widths.flatten().all { it >= 0f }, "$widths")
-    assertEquals(listOf(0f), widths.last())
+    assertTrue(actual = widths.flatten().all { it >= 0f }, message = "$widths")
+    assertEquals(expected = listOf(0f), actual = widths.last())
   }
 
   private fun assertMatchesOracle(
@@ -224,16 +260,16 @@ class RcSizeAnimationParityTest {
 
     val laidOut =
       playSizeAnimationOracle(
-        oracle,
+        oracle = oracle,
         hostClock = hostClock,
         frameIntervalMillis = frameIntervalMillis,
         coroutineContext = coroutineContext,
       )
 
     assertEquals(
-      emptyList(),
-      sizeAnimationMismatches(oracle.expectedBounds, laidOut),
-      oracleName,
+      expected = emptyList(),
+      actual = sizeAnimationMismatches(expected = oracle.expectedBounds, actual = laidOut),
+      message = oracleName,
     )
   }
 

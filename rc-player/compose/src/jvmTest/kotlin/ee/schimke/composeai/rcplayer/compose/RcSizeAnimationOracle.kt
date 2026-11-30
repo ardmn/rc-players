@@ -109,7 +109,7 @@ internal class RcSizeAnimationOracle(
 
     private fun String.toRect(): Rect {
       val (x, y, width, height) = split(BOUNDS_SEPARATOR).map { it.toFloat() }
-      return Rect(Offset(x, y), Size(width, height))
+      return Rect(offset = Offset(x = x, y = y), size = Size(width = width, height = height))
     }
 
     private const val FIXTURE_PROPERTY = "rc.sizeAnimation.fixtures"
@@ -220,7 +220,10 @@ internal fun playSizeAnimationOracle(
   val listener = RcComponentCoordinatesListener { componentId, coordinates ->
     val size = coordinates.size
     boundsByComponent[componentId] =
-      Rect(coordinates.positionInRoot(), Size(size.width.toFloat(), size.height.toFloat()))
+      Rect(
+        offset = coordinates.positionInRoot(),
+        size = Size(width = size.width.toFloat(), height = size.height.toFloat()),
+      )
   }
   // Plain division: a Duration can't hold NaN or a huge time, which a test hands the player as is.
   val documentClock = RcAnimationClock { (hostClockMillis / MILLIS_PER_SECOND).toFloat() }
@@ -241,8 +244,8 @@ internal fun playSizeAnimationOracle(
         // The player stays the document's size in px whatever the density.
         val sizeDp = (documentSizePx / density).dp
         RcComposePlayer(
-          documentBytes,
-          Modifier.size(sizeDp).testTag(hostTag),
+          bytes = documentBytes,
+          modifier = Modifier.size(sizeDp).testTag(hostTag),
           namedValues = namedValues,
         )
       }
@@ -253,7 +256,7 @@ internal fun playSizeAnimationOracle(
       oracle.densityChanges[frame]?.let { hostDensity = it }
       hostValueWrites[frame]?.let { namedValues[hostValueName] = RcNamedValue.FloatValue(it) }
       if (frame == hostRecompositionFrame) hostTag = RECOMPOSED_HOST_TAG
-      val hostClockMillisNow = hostClock.millisAt(frame, clockMillis)
+      val hostClockMillisNow = hostClock.millisAt(frame = frame, oracleClockMillis = clockMillis)
       // A frame's callbacks run before it composes: a clock removed now is still read once.
       hostClockMillisNow?.let { hostClockMillis = it }
       hostProvidesClock = hostClockMillisNow != null
@@ -311,7 +314,7 @@ internal fun runOracleComposeUiTest(
   block: ComposeUiTest.() -> Unit,
 ) =
   runSkikoComposeUiTest(
-    size = Size(oracle.documentSizePx.toFloat(), oracle.documentSizePx.toFloat()),
+    size = Size(width = oracle.documentSizePx.toFloat(), height = oracle.documentSizePx.toFloat()),
     density = Density(DEFAULT_DENSITY),
     testTimeout = testTimeout,
   ) {
@@ -339,8 +342,8 @@ internal fun ComposeUiTest.setOracleContent(
       },
   ) {
     RcComposePlayer(
-      oracle.documentBytes,
-      Modifier.size(oracle.documentSizePx.dp),
+      bytes = oracle.documentBytes,
+      modifier = Modifier.size(oracle.documentSizePx.dp),
       namedValues = namedValues,
     )
   }
