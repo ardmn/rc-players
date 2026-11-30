@@ -42,11 +42,15 @@ import Testing
   @Test(.timeLimit(.minutes(10)))
   func aCutTextDrawsWhatTheWholeTextDraws() {
     let comparisons = Corpus.cases.map {
-      ($0.label, Self.drawsTheWhole($0.wholeText, style: $0.style, limit: $0.limit, in: $0.box))
+      (
+        label: $0.label,
+        comparison: Self.drawsTheWhole(
+          $0.wholeText, style: $0.style, limit: $0.limit, in: $0.box)
+      )
     }
 
-    let differing = comparisons.filter { !$0.1.drawsTheSame }.map(\.0)
-    let cutCount = comparisons.filter { $0.1.wasCut }.count
+    let differing = comparisons.filter { !$0.comparison.drawsTheSame }.map(\.label)
+    let cutCount = comparisons.filter { $0.comparison.wasCut }.count
     #expect(
       differing.isEmpty,
       "\(differing.count) of \(comparisons.count) differ:\n\(differing.joined(separator: "\n"))")
@@ -163,6 +167,22 @@ import Testing
 
     let noCap = 0
     #expect((shown < text.length) == (lineCap != noCap), "\(shown) of \(text.length)")
+  }
+
+  /// A paragraph takes its direction from its first letter, so a prefix of digits alone would
+  /// draw left to right what the whole Arabic paragraph draws right to left.
+  @Test func aCutTextTakesItsParagraphsFirstLetter() {
+    let digits = "123 "
+    // As long as the first prefix: a cut there would hold no letter.
+    let digitsThenArabic =
+      String(
+        repeating: digits, count: NativeVisibleTextPrefix.firstPrefixLength / digits.utf16.count)
+      + Corpus.longText("كتاب ")
+
+    let comparison = Self.drawsTheWhole(digitsThenArabic, in: Self.smallBox)
+
+    #expect(comparison.drawsTheSame)
+    #expect(comparison.wasCut)
   }
 
   /// Kotlin: aCutTextInAResizedBoxDrawsWhatTheWholeTextDraws.

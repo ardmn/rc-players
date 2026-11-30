@@ -7,11 +7,8 @@ import QuartzCore
   import AppKit
 #endif
 
-/// Draws a long text's ``NativeTextRun``s tile by tile, so only the tiles on screen are drawn,
-/// however tall the text: a megabyte's lines stand hundreds of thousands of points high.
-///
-/// `CATiledLayer` draws its tiles on background threads, so the runs it draws are read under a
-/// lock and each tile lays its runs out with a TextKit stack of its own.
+/// Draws a long text's ``NativeTextRun``s in tiles as wide as the text, so only the tiles on screen
+/// are drawn however tall the text is; a tile lays out each run it draws on its own thread.
 final class NativeTextRunsLayer: CATiledLayer, @unchecked Sendable {
   private let lock = NSLock()
   /// The runs to draw, the width they were laid out at and their tallest line, guarded by `lock`.
@@ -21,19 +18,34 @@ final class NativeTextRunsLayer: CATiledLayer, @unchecked Sendable {
 
   override class func fadeDuration() -> CFTimeInterval { 0 }
 
+  /// The tallest tile, in points: a taller one keeps more pixels than the layouts it saves cost.
+  static let maximumTileHeight: CGFloat = 1_024
+
   /// Draws `runs`, laid out at `width`, redrawing only the tiles in `changedBand` when given.
   func show(_ runs: [NativeTextRun], width: CGFloat, changedBand: ClosedRange<CGFloat>? = nil) {
+    let overhang = runs.map(\.tallestLine).max() ?? 0
     lock.lock()
-    lockedRuns = (runs: runs, width: width, overhang: runs.map(\.tallestLine).max() ?? 0)
+    lockedRuns = (runs: runs, width: width, overhang: overhang)
     lock.unlock()
+    let tileSize = Self.tileSize(width: bounds.width, runs: runs, scale: contentsScale)
+    if self.tileSize != tileSize { self.tileSize = tileSize }
     guard let changedBand else {
       setNeedsDisplay()
       return
     }
+    // The new runs' ink may hang into the tiles around them.
     setNeedsDisplay(
       CGRect(
-        x: bounds.minX, y: changedBand.lowerBound, width: bounds.width,
-        height: changedBand.upperBound - changedBand.lowerBound))
+        x: bounds.minX, y: changedBand.lowerBound - overhang, width: bounds.width,
+        height: changedBand.upperBound - changedBand.lowerBound + 2 * overhang))
+  }
+
+  /// Tiles, in pixels, as wide as the layer and as tall as its first run, so a screen lays each
+  /// run out about twice rather than once per default 256-pixel tile it crosses.
+  static func tileSize(width: CGFloat, runs: [NativeTextRun], scale: CGFloat) -> CGSize {
+    let runHeight = runs.first.map { $0.bottom - $0.top } ?? maximumTileHeight
+    let height = min(max(runHeight, 1), maximumTileHeight)
+    return CGSize(width: (max(width, 1) * scale).rounded(.up), height: (height * scale).rounded(.up))
   }
 
   override func draw(in context: CGContext) {

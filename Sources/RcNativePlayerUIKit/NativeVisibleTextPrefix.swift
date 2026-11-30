@@ -108,38 +108,9 @@ enum NativeVisibleTextPrefix {
   @MainActor private static func wrappedLines(
     of text: NSAttributedString, length: Int, width: CGFloat
   ) -> PrefixLines {
-    let prefix = NSMutableAttributedString(
-      attributedString: text.attributedSubstring(from: NSRange(location: 0, length: length)))
-    let range = NSRange(location: 0, length: prefix.length)
-    prefix.enumerateAttribute(.paragraphStyle, in: range) { value, run, _ in
-      guard let style = value as? NSParagraphStyle, style.lineBreakMode != .byWordWrapping
-      else { return }
-      let wrapping = NSMutableParagraphStyle()
-      wrapping.setParagraphStyle(style)
-      wrapping.lineBreakMode = .byWordWrapping
-      prefix.addAttribute(.paragraphStyle, value: wrapping, range: run)
-    }
-    let storage = NSTextStorage(attributedString: prefix)
-    let manager = NSLayoutManager()
-    let container = NSTextContainer(
-      size: CGSize(width: width, height: .greatestFiniteMagnitude))
-    container.lineFragmentPadding = 0
-    manager.addTextContainer(container)
-    storage.addLayoutManager(manager)
-    manager.ensureLayout(for: container)
-    let characters = storage.string as NSString
-    var lines = PrefixLines()
-    manager.enumerateLineFragments(
-      forGlyphRange: manager.glyphRange(for: container)
-    ) { rect, _, _, glyphs, _ in
-      let end = NSMaxRange(manager.characterRange(forGlyphRange: glyphs, actualGlyphRange: nil))
-      let endsItsParagraph =
-        end >= characters.length || end == 0
-        || CharacterSet.newlines.contains(
-          Unicode.Scalar(characters.character(at: end - 1)) ?? " ")
-      if !endsItsParagraph { lines.wraps = true }
-      lines.bottoms.append(rect.maxY)
-    }
-    return lines
+    let lines = NativeTextRunStack(
+      text: text.attributedSubstring(from: NSRange(location: 0, length: length)), width: width
+    ).lines()
+    return PrefixLines(bottoms: lines.map(\.rect.maxY), wraps: lines.contains { $0.wraps })
   }
 }

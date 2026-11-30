@@ -28,6 +28,10 @@ struct NativeTextRun: @unchecked Sendable {
   let bottom: CGFloat
   /// The tallest of the run's lines, the furthest its ink may reach into a neighbour.
   let tallestLine: CGFloat
+  /// The widest of the run's lines' used widths.
+  let widestLine: CGFloat
+  /// Whether a line of the run breaks inside a paragraph rather than at its end.
+  let wraps: Bool
   /// The UTF-16 offset in the whole text past the run's last line.
   let end: Int
 }
@@ -99,7 +103,8 @@ enum NativeTextRunLayout {
       let laidOut = run(of: input, from: next)
       batch.runs.append(laidOut.run)
       batch.next = laidOut.next
-      if laidOut.run.bottom >= bottom { break }
+      // A cancelled background task stops at the run it is laying out.
+      if laidOut.run.bottom >= bottom || Task.isCancelled { break }
     }
     return batch
   }
@@ -124,37 +129,34 @@ enum NativeTextRunLayout {
         continue
       }
       let shown = lines[firstShown..<endShown]
-      let laidOutTop = lines[firstShown].rect.minY
+      let laidOutTop = lines[firstShown].usedRect.minY
       let top = position.top ?? laidOutTop
-      let shownEnd = isLast ? whole.length : laidOut.start + lines[endShown].start
+      let shownEnd = isLast ? whole.length : laidOut.start + lines[endShown].characters.location
       // The last run ends where the whole text's used rectangle does, trailing line break included.
-      let laidOutBottom = isLast ? laidOut.usedBottom : lines[endShown].rect.minY
+      let laidOutBottom = isLast ? laidOut.usedBottom : lines[endShown].usedRect.minY
       let run = NativeTextRun(
         laidOutText: laidOut.text,
         shownCharacters: NSRange(
-          location: shown.first?.start ?? 0,
-          length: shownEnd - laidOut.start - (shown.first?.start ?? 0)),
+          location: shown.first?.characters.location ?? 0,
+          length: shownEnd - laidOut.start - (shown.first?.characters.location ?? 0)),
         laidOutTop: laidOutTop, top: top, bottom: top + laidOutBottom - laidOutTop,
-        tallestLine: shown.map(\.rect.height).max() ?? 0, end: shownEnd)
+        tallestLine: shown.map(\.usedRect.height).max() ?? 0,
+        widestLine: shown.map(\.usedRect.width).max() ?? 0,
+        wraps: shown.contains { $0.wraps }, end: shownEnd)
       let next =
         isLast
         ? nil
         : Position(
           contextLineStarts: lines[max(firstShown, endShown - contextLines)..<endShown].map {
-            laidOut.start + $0.start
+            laidOut.start + $0.characters.location
           },
           runStart: shownEnd, top: run.bottom,
           paragraph: paragraph(
-            containing: laidOut.start + lines[max(firstShown, endShown - contextLines)].start,
+            containing: laidOut.start
+              + lines[max(firstShown, endShown - contextLines)].characters.location,
             searchingFrom: laidOut.start, in: laidOut.paragraph, of: whole))
       return (run: run, next: next)
     }
-  }
-
-  /// One laid-out line: where it starts in its laid-out text, and its used rectangle.
-  private struct Line {
-    let start: Int
-    let rect: CGRect
   }
 
   /// A run's laid-out text, from `start` in the whole text, whose line `firstShownLine` starts
@@ -164,7 +166,7 @@ enum NativeTextRunLayout {
     let start: Int
     /// The paragraph `start` is in.
     let paragraph: Paragraph
-    let lines: [Line]
+    let lines: [NativeTextRunStack.Line]
     let usedBottom: CGFloat
     let firstShownLine: Int
   }
@@ -183,17 +185,18 @@ enum NativeTextRunLayout {
       let text = directed(
         input.text.attributedSubstring(from: NSRange(location: start, length: end - start)),
         inParagraph: paragraph, from: start)
-      let laidOut = lines(of: text, width: input.width)
+      let stack = NativeTextRunStack(text: text, width: input.width)
+      let lines = stack.lines()
       let keepsTheBreaks =
-        contextLineCount < laidOut.lines.count
+        contextLineCount < lines.count
         && (0...contextLineCount).allSatisfy { line in
-          start + laidOut.lines[line].start
+          start + lines[line].characters.location
             == lineStarts[lineStarts.count - 1 - contextLineCount + line]
         }
       if keepsTheBreaks || contextLineCount == 0 {
         return ContextLayout(
-          text: text, start: start, paragraph: paragraph, lines: laidOut.lines,
-          usedBottom: laidOut.usedBottom,
+          text: text, start: start, paragraph: paragraph, lines: lines,
+          usedBottom: stack.manager.usedRect(for: stack.container).maxY,
           firstShownLine: contextLineCount)
       }
     }
@@ -258,20 +261,6 @@ enum NativeTextRunLayout {
     return directed
   }
 
-  /// `text`'s lines at `width`, word-wrapped with no line cap, as TextKit 1 lays the whole out.
-  private static func lines(of text: NSAttributedString, width: CGFloat) -> (
-    lines: [Line], usedBottom: CGFloat
-  ) {
-    let stack = NativeTextRunStack(text: text, width: width)
-    var lines: [Line] = []
-    stack.manager.enumerateLineFragments(
-      forGlyphRange: stack.manager.glyphRange(for: stack.container)
-    ) { _, usedRect, _, glyphs, _ in
-      let characters = stack.manager.characterRange(forGlyphRange: glyphs, actualGlyphRange: nil)
-      lines.append(Line(start: characters.location, rect: usedRect))
-    }
-    return (lines: lines, usedBottom: stack.manager.usedRect(for: stack.container).maxY)
-  }
 }
 
 /// A TextKit 1 stack for one run's text at one width, made by the thread that uses it: Apple
@@ -290,6 +279,35 @@ struct NativeTextRunStack {
     manager.addTextContainer(container)
     storage.addLayoutManager(manager)
     manager.ensureLayout(for: container)
+  }
+
+  /// One laid-out line of the stack's text.
+  struct Line {
+    /// The line's characters in the stack's text.
+    let characters: NSRange
+    /// The line fragment's rectangle, its line height included.
+    let rect: CGRect
+    /// The part of `rect` the line's glyphs use.
+    let usedRect: CGRect
+    /// Whether the line breaks inside its paragraph rather than at a line break, as Kotlin's
+    /// `endsAtLineBreak` tells.
+    let wraps: Bool
+  }
+
+  /// The text's lines, top to bottom.
+  func lines() -> [Line] {
+    let characters = storage.string as NSString
+    var lines: [Line] = []
+    manager.enumerateLineFragments(forGlyphRange: manager.glyphRange(for: container)) {
+      rect, usedRect, _, glyphs, _ in
+      let range = manager.characterRange(forGlyphRange: glyphs, actualGlyphRange: nil)
+      let end = NSMaxRange(range)
+      let endsAtLineBreak =
+        end >= characters.length || end == 0
+        || CharacterSet.newlines.contains(Unicode.Scalar(characters.character(at: end - 1)) ?? " ")
+      lines.append(Line(characters: range, rect: rect, usedRect: usedRect, wraps: !endsAtLineBreak))
+    }
+    return lines
   }
 
   /// `text` with every paragraph wrapping words: with no line cap each line shows whole.
@@ -321,7 +339,7 @@ struct NativeTextRunStack {
 /// A long text whose every line shows, laid out in ``NativeTextRun``s at one width: the first
 /// ones on the main actor, enough for any screen, and the rest by a background task.
 ///
-/// Its height is estimated from the first runs until the last one is laid out, then it is the
+/// Its size is estimated from the first runs until the last one is laid out, then it is the
 /// whole text's, which Kotlin's `RcTextChunks` reports from its first frame.
 @MainActor final class NativeTextRuns {
   /// How far down the runs laid out on the main actor reach, in points: past any screen's height.
@@ -331,18 +349,25 @@ struct NativeTextRunStack {
   nonisolated static let batchExtent: CGFloat = 8_192
 
   let width: CGFloat
+  /// Whether `cancel()` stopped the background layout.
+  private(set) var isCancelled = false
   /// The runs laid out so far, top to bottom.
   private(set) var runs: [NativeTextRun] = []
   /// Whether `runs` hold the whole text.
   private(set) var isComplete = false
   /// The whole text's height: exact once complete, estimated from the first runs before.
   private(set) var height: CGFloat = 0
+  /// Whether a line laid out so far breaks inside its paragraph.
+  private(set) var wraps = false
+  /// The widest line laid out so far.
+  private(set) var widestLine: CGFloat = 0
   /// Called after runs are added, with the band of the text they cover.
   var onRunsAdded: ((ClosedRange<CGFloat>) -> Void)?
   /// Called once the last run is laid out and `size` is exact.
   var onComplete: (() -> Void)?
 
-  private var layoutTask: Task<Void, Never>?
+  /// Read by `deinit`, which runs once nothing else can touch it.
+  nonisolated(unsafe) private var layoutTask: Task<Void, Never>?
   /// The callers of `completion()` still waiting, by the order they came in.
   private var completionWaiters: [Int: CheckedContinuation<Void, Never>] = [:]
   private var nextWaiter = 0
@@ -366,14 +391,29 @@ struct NativeTextRunStack {
     }
   }
 
-  /// Stops the background layout; the runs laid out so far stay.
-  func cancel() {
+  deinit {
     layoutTask?.cancel()
   }
 
-  /// Returns once the last run is laid out, or when the calling task is cancelled.
+  /// The size the text takes in a box `width` wide, as Kotlin's `RcBasicText` sizes it: as wide
+  /// as the box once a line wraps, as its widest line otherwise.
+  var size: CGSize {
+    CGSize(width: wraps ? width : min(widestLine.rounded(.up), width), height: height.rounded(.up))
+  }
+
+  /// Stops the background layout and returns from every `completion()`; the runs laid out so far
+  /// stay.
+  func cancel() {
+    isCancelled = true
+    layoutTask?.cancel()
+    completionWaiters.values.forEach { $0.resume() }
+    completionWaiters.removeAll()
+  }
+
+  /// Returns once the last run is laid out, `cancel()` is called, or the calling task is
+  /// cancelled.
   func completion() async {
-    if isComplete { return }
+    if isComplete || isCancelled { return }
     let waiter = nextWaiter
     nextWaiter += 1
     await withTaskCancellationHandler {
@@ -392,10 +432,13 @@ struct NativeTextRunStack {
 
   /// Adds `batch`'s runs; returns false once the text needs no more.
   @discardableResult private func append(_ batch: NativeTextRunLayout.Batch) -> Bool {
-    guard !isComplete, let first = batch.runs.first, let last = batch.runs.last else {
+    guard !isComplete, !isCancelled, let first = batch.runs.first, let last = batch.runs.last
+    else {
       return false
     }
     runs += batch.runs
+    wraps = wraps || batch.runs.contains { $0.wraps }
+    widestLine = max(widestLine, batch.runs.map(\.widestLine).max() ?? 0)
     isComplete = batch.next == nil
     if layoutTask != nil {
       onRunsAdded?(first.top...last.bottom)

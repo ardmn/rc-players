@@ -30,6 +30,7 @@
 		100000000000000000000105 /* NativeUIKitTextLabel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000105 /* NativeUIKitTextLabel.swift */; };
 		100000000000000000000104 /* NativeAppKitTextLabel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000104 /* NativeAppKitTextLabel.swift */; };
 		100000000000000000000106 /* NativeTextRuns.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000106 /* NativeTextRuns.swift */; };
+		100000000000000000000108 /* NativeTextRunsByWidth.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000108 /* NativeTextRunsByWidth.swift */; };
 		100000000000000000000107 /* NativeTextRunsLayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000107 /* NativeTextRunsLayer.swift */; };
 		100000000000000000000012 /* NativeGraphicsState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000014 /* NativeGraphicsState.swift */; };
 		100000000000000000000013 /* NativePath.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000015 /* NativePath.swift */; };
@@ -131,6 +132,7 @@
 		200000000000000000000105 /* NativeUIKitTextLabel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = NativeUIKitTextLabel.swift; path = "../../Sources/RcNativePlayerUIKit/NativeUIKitTextLabel.swift"; sourceTree = "<group>"; };
 		200000000000000000000104 /* NativeAppKitTextLabel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = NativeAppKitTextLabel.swift; path = "../../Sources/RcNativePlayerUIKit/NativeAppKitTextLabel.swift"; sourceTree = "<group>"; };
 		200000000000000000000106 /* NativeTextRuns.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = NativeTextRuns.swift; path = "../../Sources/RcNativePlayerUIKit/NativeTextRuns.swift"; sourceTree = "<group>"; };
+		200000000000000000000108 /* NativeTextRunsByWidth.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = NativeTextRunsByWidth.swift; path = "../../Sources/RcNativePlayerUIKit/NativeTextRunsByWidth.swift"; sourceTree = "<group>"; };
 		200000000000000000000107 /* NativeTextRunsLayer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = NativeTextRunsLayer.swift; path = "../../Sources/RcNativePlayerUIKit/NativeTextRunsLayer.swift"; sourceTree = "<group>"; };
 		200000000000000000000014 /* NativeGraphicsState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = NativeGraphicsState.swift; path = "../../Sources/RcNativePlayerUIKit/NativeGraphicsState.swift"; sourceTree = "<group>"; };
 		200000000000000000000015 /* NativePath.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = NativePath.swift; path = "../../Sources/RcNativePlayerUIKit/NativePath.swift"; sourceTree = "<group>"; };
@@ -287,6 +289,7 @@
 				200000000000000000000105 /* NativeUIKitTextLabel.swift */,
 				200000000000000000000104 /* NativeAppKitTextLabel.swift */,
 				200000000000000000000106 /* NativeTextRuns.swift */,
+				200000000000000000000108 /* NativeTextRunsByWidth.swift */,
 				200000000000000000000107 /* NativeTextRunsLayer.swift */,
 				200000000000000000000014 /* NativeGraphicsState.swift */,
 				200000000000000000000015 /* NativePath.swift */,
@@ -454,6 +457,7 @@
 				100000000000000000000105 /* NativeUIKitTextLabel.swift in Sources */,
 				100000000000000000000104 /* NativeAppKitTextLabel.swift in Sources */,
 				100000000000000000000106 /* NativeTextRuns.swift in Sources */,
+				100000000000000000000108 /* NativeTextRunsByWidth.swift in Sources */,
 				100000000000000000000107 /* NativeTextRunsLayer.swift in Sources */,
 				100000000000000000000012 /* NativeGraphicsState.swift in Sources */,
 				100000000000000000000013 /* NativePath.swift in Sources */,

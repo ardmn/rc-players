@@ -12,15 +12,17 @@ import Testing
   typealias Corpus = NativeLongTextCorpus
   typealias Probe = NativeTextLabelProbe
 
-  /// The corpus, plus paragraphs that change direction, so a run may start in either.
+  /// The corpus, plus paragraphs that change direction, so a run may start in either, and
+  /// digits before the first letter, which alone sets a paragraph's direction.
   static let texts =
     Corpus.texts + [
       ("left to right, then Arabic", Corpus.longText("Abc كتاب ")),
       ("Arabic, then left to right", Corpus.longText("كتاب Abc ")),
+      ("digits, then Arabic", Corpus.longText("123 ") + Corpus.longText("كتاب ")),
     ]
 
-  /// Narrower than a word, a phone column, and a wide column.
-  static let widths: [CGFloat] = [37, 200, 400]
+  /// The corpus' box widths: narrower than a word, a phone column, and a wide column.
+  static let widths = Corpus.boxes.map(\.width)
   /// The height of the band a scrolled viewport shows.
   static let viewportHeight: CGFloat = 200
 
@@ -30,7 +32,8 @@ import Testing
     let used = stack.manager.usedRect(for: stack.container)
     return NativeTextRun(
       laidOutText: text, shownCharacters: NSRange(location: 0, length: text.length),
-      laidOutTop: 0, top: 0, bottom: used.maxY, tallestLine: used.height, end: text.length)
+      laidOutTop: 0, top: 0, bottom: used.maxY, tallestLine: used.height,
+      widestLine: used.width, wraps: false, end: text.length)
   }
 
   /// The viewports at the text's top, a third of the way down, and its end: none mirrors
@@ -102,73 +105,128 @@ import Testing
         == Probe.pixels(of: [whole], width: width, textHeight: whole.bottom, in: viewport))
   }
 
-  /// The height before the background layout ends is the first runs' height per UTF-16 unit
-  /// times the text's length; afterwards it is exact, and the owner hears of the change.
+  /// Short lines, then words: the first runs are taller per UTF-16 unit than the rest.
+  static let shortLinesThenWords = Corpus.longText("ab\n") + NativeHostStrings.megabyte(of: "word ")
+
+  /// Until its last run is laid out the text's height is an estimate from the first runs, here
+  /// taller than the whole text's.
   @Test(.timeLimit(.minutes(1)))
-  func aTextThatShowsEveryLineIsEstimatedThenExact() async {
-    // Short lines first, then words: the first runs are taller per unit than the rest.
-    let shortLinesThenWords = Corpus.longText("ab\n") + Self.megabyte("word ")
-    let attributed = Probe.attributedText(of: Corpus.snapshot(shortLinesThenWords))
+  func aTextThatShowsEveryLineIsEstimatedFromItsFirstRuns() {
+    let attributed = Probe.attributedText(of: Corpus.snapshot(Self.shortLinesThenWords))
     let width = Self.widths[1]
+    let whole = Self.wholeTextRun(attributed, width: width)
+
+    let runs = NativeTextRuns(text: attributed, width: width)
+    let estimated = runs.height
+    let firstRuns = runs.runs
+    runs.cancel()
+
+    #expect((firstRuns.last?.end ?? 0) < attributed.length)
+    #expect(estimated > whole.bottom)
+  }
+
+  /// Once its last run is laid out the text takes the whole text's height, and the owner hears
+  /// of it once.
+  @Test(.timeLimit(.minutes(1)))
+  func aTextThatShowsEveryLineTakesTheWholeTextsHeightOnceLaidOut() async {
+    let attributed = Probe.attributedText(of: Corpus.snapshot(Self.shortLinesThenWords))
+    let width = Self.widths[1]
+    let whole = Self.wholeTextRun(attributed, width: width)
     let runs = NativeTextRuns(text: attributed, width: width)
     var completions = 0
     runs.onComplete = { completions += 1 }
-    let firstRuns = runs.runs
-    let firstHeight = firstRuns.last?.bottom ?? 0
-    let firstUnits = CGFloat(firstRuns.last?.end ?? 0)
-    let estimated = runs.height
 
     await runs.completion()
 
-    #expect(!firstRuns.isEmpty && firstRuns.count < runs.runs.count)
-    #expect(
-      estimated == firstHeight + firstHeight / firstUnits
-        * (CGFloat(attributed.length) - firstUnits))
-    #expect(runs.height == runs.runs.last?.bottom)
-    #expect(runs.height < estimated)
+    #expect(runs.size.height == whole.bottom.rounded(.up))
     #expect(runs.runs.last?.end == attributed.length)
     #expect(completions == 1)
   }
 
-  static let megabyteUnits = 1 << 20
-
-  /// `unit` repeated to about a megabyte of UTF-16 units.
-  static func megabyte(_ unit: String) -> String {
-    String(repeating: unit, count: megabyteUnits / unit.utf16.count)
-  }
-
-  /// A first frame: its runs, and a viewport's pixels drawn from them.
-  static let firstFrameBudgetSeconds = 0.1
+  /// A megabyte, then a quarter of it: the first frame's runs must not grow with the text.
+  static let firstFrameLengths = [
+    NativeHostStrings.megabyteLength, NativeHostStrings.megabyteLength / 4,
+  ]
 
   /// One long Arabic word at the length that took TextKit 12 s laid out whole.
   static let longArabicWordUnits = 40_000
 
+  /// The runs laid out before the first frame are the same for a text four times as long: the
+  /// main actor's work does not grow with the text. Kotlin's `aMegabyteWordDrawsItsFirstFrameInTime`
+  /// times it instead; a wall-clock budget fails on a loaded host.
   @Test(.timeLimit(.minutes(2)))
-  func aLongTextThatShowsEveryLineDrawsItsFirstFrameInTime() {
-    let texts = [
-      ("megabyte of x", Self.megabyte("x")),
-      ("megabyte of words", Self.megabyte("word ")),
-      ("megabyte Arabic word", Self.megabyte("ب")),
-      ("megabyte Hebrew word", Self.megabyte("א")),
-      ("40K Arabic word", String(repeating: "ب", count: Self.longArabicWordUnits)),
-    ]
+  func aLongTextThatShowsEveryLineLaysOutTheSameFirstRunsHoweverLongItIs() {
+    let units = ["x", "word ", "ب", "א"]
     let width = Self.widths[1]
-    var slow: [String] = []
-    for (name, text) in texts {
-      let attributed = Probe.attributedText(of: Corpus.snapshot(text))
-      let started = Date()
+    var growing: [String] = []
+    for unit in units {
+      let firstRunEnds = Self.firstFrameLengths.map { length in
+        let text = String(repeating: unit, count: length / unit.utf16.count)
+        let runs = NativeTextRuns(
+          text: Probe.attributedText(of: Corpus.snapshot(text)), width: width)
+        runs.cancel()
+        return runs.runs.map(\.end)
+      }
 
-      let runs = NativeTextRuns(text: attributed, width: width)
-      _ = Probe.pixels(
-        of: runs.runs, width: width, textHeight: runs.height,
-        in: CGRect(x: 0, y: 0, width: width, height: Self.viewportHeight))
-
-      let seconds = Date().timeIntervalSince(started)
-      runs.cancel()
-      if seconds > Self.firstFrameBudgetSeconds { slow.append("\(name): \(seconds) s") }
+      let shorterLength = Self.firstFrameLengths[1]
+      if firstRunEnds[0] != firstRunEnds[1] || (firstRunEnds[0].last ?? 0) >= shorterLength {
+        growing.append("\(unit): \(firstRunEnds.map { $0.last ?? 0 })")
+      }
     }
+    let arabicWord = String(repeating: "ب", count: Self.longArabicWordUnits)
+    let arabicWordRuns = NativeTextRuns(
+      text: Probe.attributedText(of: Corpus.snapshot(arabicWord)), width: width)
+    arabicWordRuns.cancel()
 
-    #expect(slow.isEmpty, "\(slow.joined(separator: "\n"))")
+    #expect(growing.isEmpty, "\(growing.joined(separator: "\n"))")
+    #expect((arabicWordRuns.runs.last?.end ?? 0) < Self.longArabicWordUnits)
+  }
+
+  /// A long text with no line that wraps is as wide as its widest line, as Kotlin's `RcBasicText`
+  /// shows it whole then (`rcTextChunks`' `wraps`); one that wraps is as wide as its box.
+  @Test(.timeLimit(.minutes(1)))
+  func aTextThatShowsEveryLineIsAsWideAsKotlinShowsIt() async {
+    let width = Self.widths[2]
+    let shortLines = Probe.attributedText(of: Corpus.snapshot(Corpus.longText("ab\n")))
+    let words = Probe.attributedText(of: Corpus.snapshot(Corpus.longText("word ")))
+    let widestShortLine =
+      Probe.lineFragments(of: shortLines, width: width).map(\.usedRect.width).max() ?? 0
+
+    let shortLineRuns = NativeTextRuns(text: shortLines, width: width)
+    let wordRuns = NativeTextRuns(text: words, width: width)
+    await shortLineRuns.completion()
+    await wordRuns.completion()
+
+    #expect(shortLineRuns.size.width == widestShortLine.rounded(.up))
+    #expect(wordRuns.size.width == width)
+  }
+
+  /// Tiles as wide as the text and as tall as a run: each run is laid out by at most the tiles
+  /// it and its overhanging ink cross, not by every 256-pixel default tile.
+  @Test(.timeLimit(.minutes(1)))
+  func aScreenOfTilesLaysEachRunOutAtMostThrice() async {
+    let attributed = Probe.attributedText(of: Corpus.snapshot(Corpus.longText("word ")))
+    let width = Self.widths[1]
+    let screenHeight: CGFloat = 844
+    let displayScale: CGFloat = 3
+    let runs = NativeTextRuns(text: attributed, width: width)
+    await runs.completion()
+    let overhang = runs.runs.map(\.tallestLine).max() ?? 0
+
+    let tileHeight =
+      NativeTextRunsLayer.tileSize(width: width, runs: runs.runs, scale: displayScale).height
+      / displayScale
+    let tileTops = stride(from: 0, to: screenHeight, by: tileHeight)
+    let drawsPerRun = Dictionary(
+      tileTops.flatMap { top in
+        NativeTextRunsLayer.runs(
+          runs.runs, inkingBand: top...(top + tileHeight), overhang: overhang
+        ).map(\.end)
+      }.map { ($0, 1) }, uniquingKeysWith: +)
+
+    let mostDraws = 3
+    #expect(runs.runs.count > 1)
+    #expect(drawsPerRun.values.allSatisfy { $0 <= mostDraws }, "\(drawsPerRun)")
   }
 
   /// A scroll measures its text unbounded, then places it in a box of the measured height: the

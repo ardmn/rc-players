@@ -21,17 +21,26 @@
         stringValue = ""
         shownLength = 0
         show(length: longTextLength)
-        discardRuns()
+        textRuns.discardAll()
       }
     }
 
-    /// A long text's runs at the last width it showed every line at (`NativeTextRuns`).
-    private var textRuns: NativeTextRuns?
-    /// Draws `textRuns` while the field shows every line of a long text.
+    /// A long text's runs at the widths it was last measured at.
+    let textRuns = NativeTextRunsByWidth()
+    /// The runs `runsLayer` draws.
+    private var shownRuns: NativeTextRuns?
+    /// Draws `shownRuns` while the field shows every line of a long text.
     private(set) var runsLayer: NativeTextRunsLayer?
     /// Called when a long text's size, estimated at first, becomes exact, so the owner lays out
     /// again.
     var onTextSizeSettled: (() -> Void)?
+
+    /// Every font change, the autosize the layout picks included, lays the runs out anew.
+    override var font: NSFont? {
+      didSet {
+        if font != oldValue { textRuns.discardAll() }
+      }
+    }
 
     /// `wholeText` in UTF-16 once: bridging a non-ASCII megabyte took 4 ms each time.
     private(set) var wholeUTF16: NSString = ""
@@ -43,6 +52,11 @@
     ) -> NativeMacTextLabel {
       // Empty: a label made with the text sizes itself to fit all of it, a second a megabyte.
       let label = NativeMacTextLabel(labelWithString: "")
+      label.textRuns.onRunsAdded = { [weak label] runs, band in
+        guard let label, runs === label.shownRuns else { return }
+        label.runsLayer?.show(runs.runs, width: runs.width, changedBand: band)
+      }
+      label.textRuns.onSizeSettled = { [weak label] in label?.onTextSizeSettled?() }
       label.drawsBackground = false
       label.isSelectable = false
       label.configure(
@@ -80,15 +94,19 @@
 
     /// `measured`'s size, and the UTF-16 length of the text it laid out for that box.
     private func laidOut(_ text: NativeSwiftTextSnapshot, maxWidth: CGFloat, maxHeight: CGFloat)
-      -> (size: CGSize, prefixLength: Int, showsRuns: Bool)?
+      -> (size: CGSize, prefixLength: Int, runs: NativeTextRuns?)?
     {
       guard let font else { return nil }
-      if let runs = runsShowingEveryLine(text, maxWidth: maxWidth, maxHeight: maxHeight) {
-        return (
-          // As wide as the box, as Kotlin's runs are: a narrower width would break lines anew.
-          size: CGSize(width: maxWidth, height: runs.height.rounded(.up)),
-          prefixLength: wholeUTF16.length, showsRuns: true
-        )
+      let request = NativeTextRunsByWidth.Request(
+        length: wholeUTF16.length, longTextLength: longTextLength,
+        maximumLines: NativeTextPolicy.numberOfLines(
+          overflow: text.overflow, maximum: text.maximumLines),
+        isAutosized: text.autosize != nil,
+        clipsHeight: text.overflow != NativeSwiftTextOverflow.visible)
+      if let runs = textRuns.runsShowingEveryLine(
+        request, in: CGSize(width: maxWidth, height: maxHeight), text: { runsText })
+      {
+        return (size: textRuns.size(of: runs), prefixLength: wholeUTF16.length, runs: runs)
       }
       let laidOut = Self.textLayoutSize(
         text, utf16: wholeUTF16, font: font, maxWidth: maxWidth, maxHeight: maxHeight,
@@ -98,40 +116,8 @@
       return (
         size: CGSize(
           width: laidOut.size.width.rounded(.up), height: laidOut.size.height.rounded(.up)),
-        prefixLength: laidOut.prefixLength, showsRuns: false
+        prefixLength: laidOut.prefixLength, runs: nil
       )
-    }
-
-    /// The runs of a long text that a `maxWidth` x `maxHeight` box shows every line of, nil for
-    /// a text the box may cut or that is short. A box of finite height shows every line when it
-    /// holds the runs' height, as the box a scroll places the text in after measuring it
-    /// unbounded does.
-    private func runsShowingEveryLine(
-      _ text: NativeSwiftTextSnapshot, maxWidth: CGFloat, maxHeight: CGFloat
-    ) -> NativeTextRuns? {
-      let maximumLines = NativeTextPolicy.numberOfLines(
-        overflow: text.overflow, maximum: text.maximumLines)
-      guard wholeUTF16.length > longTextLength, maximumLines == 0, maxWidth.isFinite,
-        maxWidth > 0
-      else { return nil }
-      let runsAtWidth = textRuns?.width == maxWidth ? textRuns : nil
-      let clipsHeight = text.overflow != NativeSwiftTextOverflow.visible
-      let holdsTheRuns = runsAtWidth.map { maxHeight >= $0.height.rounded(.up) } ?? false
-      guard !clipsHeight || !maxHeight.isFinite || holdsTheRuns else { return nil }
-      if let runsAtWidth { return runsAtWidth }
-
-      textRuns?.cancel()
-      let runs = NativeTextRuns(text: runsText, width: maxWidth)
-      runs.onRunsAdded = { [weak self, weak runs] band in
-        guard let self, let runs, self.textRuns === runs else { return }
-        self.runsLayer?.show(runs.runs, width: runs.width, changedBand: band)
-      }
-      runs.onComplete = { [weak self, weak runs] in
-        guard let self, let runs, self.textRuns === runs else { return }
-        self.onTextSizeSettled?()
-      }
-      textRuns = runs
-      return runs
     }
 
     /// The whole text with the field's font, colour and alignment, as the runs draw it.
@@ -149,8 +135,7 @@
 
     /// Draws every line of the long text through `runsLayer`, over the field's own empty text,
     /// within `content`, the field's frame less its cell's padding.
-    private func showRuns(in content: CGRect) {
-      guard let textRuns else { return }
+    private func show(_ runs: NativeTextRuns, in content: CGRect) {
       shownLength = 0
       if !stringValue.isEmpty { stringValue = "" }
       wantsLayer = true
@@ -161,18 +146,14 @@
       }
       runsLayer.contentsScale = window?.backingScaleFactor ?? layer?.contentsScale ?? 1
       runsLayer.frame = content
-      runsLayer.show(textRuns.runs, width: textRuns.width)
+      shownRuns = runs
+      runsLayer.show(runs.runs, width: runs.width)
     }
 
     private func hideRuns() {
       runsLayer?.removeFromSuperlayer()
       runsLayer = nil
-    }
-
-    /// Forgets the runs, for a new text, font, colour or alignment.
-    private func discardRuns() {
-      textRuns?.cancel()
-      textRuns = nil
+      shownRuns = nil
     }
 
     /// Frames the field in `content`, its component's content box, at the height `text` takes
@@ -181,8 +162,8 @@
       let measured = text.flatMap {
         laidOut($0, maxWidth: content.width, maxHeight: content.height)
       }
-      if measured?.showsRuns != true { hideRuns() }
-      if let measured, !measured.showsRuns {
+      if measured?.runs == nil { hideRuns() }
+      if let measured, measured.runs == nil {
         show(
           length: NativeVisibleTextPrefix.drawnLength(
             of: wholeUTF16, laidOutLength: measured.prefixLength))
@@ -193,9 +174,8 @@
         x: content.minX - Self.cellInset, y: content.minY,
         width: content.width + Self.cellInset * 2,
         height: min(measured?.size.height ?? intrinsicContentSize.height, content.height))
-      if measured?.showsRuns == true {
-        showRuns(
-          in: CGRect(x: Self.cellInset, y: 0, width: content.width, height: frame.height))
+      if let runs = measured?.runs {
+        show(runs, in: CGRect(x: Self.cellInset, y: 0, width: content.width, height: frame.height))
       }
     }
 
@@ -269,13 +249,10 @@
           })
         font = NSFont(descriptor: applied as NSFontDescriptor, size: size) ?? font
       }
-      if self.font != font {
-        self.font = font
-        discardRuns()
-      }
+      if self.font != font { self.font = font }
       if self.textColor != textColor {
         self.textColor = textColor
-        discardRuns()
+        textRuns.discardAll()
       }
       // The same line count the component is measured with (`measured`), so the field paints
       // every line it was given room for: a multi-line clip or visible layout is not capped.
@@ -296,7 +273,7 @@
       let alignment = Self.alignment(text.alignment, direction: userInterfaceLayoutDirection)
       if self.alignment != alignment {
         self.alignment = alignment
-        discardRuns()
+        textRuns.discardAll()
       }
     }
 

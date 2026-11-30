@@ -65,6 +65,7 @@ xcrun swiftc \
   "$repo_root/Sources/RcNativePlayerUIKit/NativeScrollLayout.swift" \
   "$repo_root/Sources/RcNativePlayerUIKit/NativeVisibleTextPrefix.swift" \
   "$repo_root/Sources/RcNativePlayerUIKit/NativeTextRuns.swift" \
+  "$repo_root/Sources/RcNativePlayerUIKit/NativeTextRunsByWidth.swift" \
   "$repo_root/Sources/RcNativePlayerUIKit/NativeTextRunsLayer.swift" \
   "$repo_root/Sources/RcNativePlayerUIKit/NativeFrameTiming.swift" \
   "$repo_root/Sources/RcNativePlayerUIKit/NativeAccessibilityPolicy.swift" \

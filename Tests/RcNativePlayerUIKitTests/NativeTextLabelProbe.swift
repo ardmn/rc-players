@@ -20,8 +20,16 @@ import RcNativePlayerCore
     _ text: NativeSwiftTextSnapshot, in box: CGSize, longTextLength: Int,
     earlierBoxes: [CGSize] = []
   ) -> NativeDrawnText {
+    draw(
+      text, by: makeLabel(text, longTextLength: longTextLength), in: box,
+      earlierBoxes: earlierBoxes)
+  }
+
+  /// `text` measured, then drawn, by `label` in a `box`, after each of `earlierBoxes`.
+  static func draw(
+    _ text: NativeSwiftTextSnapshot, by label: Label, in box: CGSize, earlierBoxes: [CGSize] = []
+  ) -> NativeDrawnText {
     let component = PlatformView(frame: CGRect(origin: .zero, size: box))
-    let label = makeLabel(text, longTextLength: longTextLength)
     component.addSubview(label)
     for size in earlierBoxes + [box] {
       _ = measuredSize(of: label, text, in: size)
@@ -52,18 +60,25 @@ import RcNativePlayerCore
   /// The tops of the lines the label's attributed `text` breaks into at `width`, laid out whole
   /// by TextKit with no line cap.
   static func lineTops(of text: NativeSwiftTextSnapshot, width: CGFloat) -> [CGFloat] {
-    let attributed = attributedText(of: text)
+    lineFragments(of: attributedText(of: text), width: width).map(\.rect.minY)
+  }
+
+  /// The line fragments `attributed` breaks into at `width`, laid out whole by TextKit with no
+  /// line cap: each one's rectangle and the part its glyphs use.
+  static func lineFragments(of attributed: NSAttributedString, width: CGFloat) -> [(
+    rect: CGRect, usedRect: CGRect
+  )] {
     let storage = NSTextStorage(attributedString: attributed)
     let manager = NSLayoutManager()
     let container = NSTextContainer(size: CGSize(width: width, height: .greatestFiniteMagnitude))
     container.lineFragmentPadding = 0
     manager.addTextContainer(container)
     storage.addLayoutManager(manager)
-    var tops: [CGFloat] = []
+    var fragments: [(rect: CGRect, usedRect: CGRect)] = []
     manager.enumerateLineFragments(forGlyphRange: manager.glyphRange(for: container)) {
-      rect, _, _, _, _ in tops.append(rect.minY)
+      rect, usedRect, _, _, _ in fragments.append((rect: rect, usedRect: usedRect))
     }
-    return tops
+    return fragments
   }
 
   /// The pixels a ``NativeTextRunsLayer`` as tall as `textHeight` draws of `runs` in `viewport`,
@@ -113,6 +128,7 @@ import RcNativePlayerCore
 
   #if canImport(UIKit)
     typealias PlatformView = UIView
+    typealias Label = NativeTextLabel
 
     static func makeLabel(_ text: NativeSwiftTextSnapshot, longTextLength: Int)
       -> NativeTextLabel
@@ -155,6 +171,7 @@ import RcNativePlayerCore
     }
   #else
     typealias PlatformView = NSView
+    typealias Label = NativeMacTextLabel
 
     static func makeLabel(_ text: NativeSwiftTextSnapshot, longTextLength: Int)
       -> NativeMacTextLabel
