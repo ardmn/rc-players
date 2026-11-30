@@ -459,7 +459,7 @@ private constructor(
    * Called with each drawing (an [inDrawingPass] key) that would draw differently now: one cut
    * short that can draw more, or one past the budget that must be cut. It is called while drawing,
    * as a pass ends, and from [releaseDrawing]. Null, the default, calls [onRepaint] (or, without
-   * it, the invalidation callback) once instead.
+   * it, the invalidation callback) once instead. The Compose player wraps it once: set it first.
    */
   public var onLoopBudgetRepaint: ((drawingKey: Any) -> Unit)? = null
 

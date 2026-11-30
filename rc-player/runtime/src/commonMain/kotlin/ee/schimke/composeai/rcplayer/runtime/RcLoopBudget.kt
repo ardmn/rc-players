@@ -202,12 +202,23 @@ internal class RcLoopBudget(
     return drawingPasses
   }
 
+  /** The positions of each document operation, equal operations under one key. Built once, O(N). */
+  private val positionsOfEqualOperations by lazy {
+    HashMap<RcOperation, MutableList<Int>>().apply {
+      documentOperations.forEachIndexed { position, operation ->
+        getOrPut(operation) { ArrayList(1) } += position
+      }
+    }
+  }
+
   /**
    * The document position of [paintedAt], found by identity: equal operations in two components
-   * paint at two places. [UNRANKED] for one the document does not hold. O(N), once a drawing.
+   * paint at two places. [UNRANKED] for one the document does not hold.
    */
-  private fun paintRankOf(paintedAt: RcOperation?): Int =
-    documentOperations.indexOfFirst { it === paintedAt }.takeIf { it >= 0 } ?: UNRANKED
+  private fun paintRankOf(paintedAt: RcOperation?): Int {
+    val positionsOfEqual = paintedAt?.let(positionsOfEqualOperations::get).orEmpty()
+    return positionsOfEqual.firstOrNull { documentOperations[it] === paintedAt } ?: UNRANKED
+  }
 
   private fun spendOutsideDrawing(passCost: Int): Boolean {
     val fits = MAX_OP_COUNT - operationsSpentInNest >= passCost
@@ -338,8 +349,8 @@ public fun <T> RcPlayerState.inDrawingPass(
   )
 
 /**
- * Releases the loop budget of the drawing keyed [drawingKey] once it will not draw again (it left
- * the composition). Call it on the thread that composes and draws.
+ * Releases the loop budget of the drawing keyed [drawingKey] while it does not draw (it left the
+ * composition, or its visibility function ended). Call it on the thread that composes and draws.
  */
 public fun RcPlayerState.releaseDrawing(drawingKey: Any) {
   loopBudget.release(drawingKey)
