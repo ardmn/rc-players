@@ -23,6 +23,30 @@ public enum NativeSwiftTextTransformOperation {
   public static let capitalizeFirst = 5
 }
 
+/// AndroidX `TouchExpression`'s stop modes (`STOP_*`): how a value settles when the touch ends.
+public enum NativeSwiftTouchStopMode {
+  public static let gently = 0
+  public static let instantly = 1
+  public static let ends = 2
+  public static let notchesEven = 3
+  public static let notchesPercents = 4
+  public static let notchesAbsolute = 5
+  public static let absolutePosition = 6
+  public static let notchesSingleEven = 7
+  /// A minimum naming this id puts the expression in wrap mode (`TouchExpression`'s constructor).
+  static let wrapMinimumID = 0
+}
+
+/// A `TouchExpression` array header (`TouchExpression.read`): the low half is the array's length,
+/// and the stop spec's high half carries the stop mode.
+enum NativeSwiftTouchExpressionHeader {
+  static let lengthMask = 0xffff
+  static let stopModeShift = 16
+  /// AndroidX's `Limits.MAX_EXPRESSION_SIZE`, `MAX_TOUCH_STOPS` and `MAX_EASING_LEN` are smaller;
+  /// this reader's own cap only stops a malformed length from reading the document's remainder.
+  static let maximumLength = 4096
+}
+
 public enum NativeSwiftWireOpcode {
   public static let drawText = 43
   public static let drawTextOnPath = 53

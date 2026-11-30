@@ -82,6 +82,8 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   private var staticSnapshotCache: StaticSnapshotCache?
   /// The custom visibility animations playing, by component.
   private var visibilityTracker = NativeSwiftVisibilityTracker()
+  /// The scrolls settling after a release, by the position slot each one moves.
+  private var scrollSettles: [Int: NativeSwiftScrollSettle] = [:]
 
   private init(document: ParsedDocument) {
     self.document = document
@@ -258,6 +260,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     firstPaintSeconds = other.firstPaintSeconds
     staticSnapshotCache = other.staticSnapshotCache
     visibilityTracker = other.visibilityTracker
+    scrollSettles = other.scrollSettles
   }
 
   /// A session with this one's state, sharing nothing mutable.
@@ -356,6 +359,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     if loadLayoutFloats(scrollExtentWrites { measuredComponents[$0]?.scroll }) {
       staticSnapshotCache = nil
     }
+    advanceScrollSettles(to: timeSeconds)
     if canReuseStaticSnapshot(timeSeconds: timeSeconds, wallClock: wallClock),
       let cached = staticSnapshotCache, cached.measuredComponents == measuredComponents
     {
@@ -434,7 +438,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
           metadata: texts[area.metadataID])
       },
       needsContinuousFrames: document.needsContinuousFrames || document.hasParticleLoop
-        || particleCompareFired || visibilityTracker.hasActiveTransition
+        || particleCompareFired || visibilityTracker.hasActiveTransition || !scrollSettles.isEmpty
         || floatAnimationRuntimes.contains {
           floatOverrides[$0.key] == nil && $0.value.isAnimating(at: Float(timeSeconds))
         },
@@ -930,6 +934,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
       writtenIntegerAndTextIDs.insert(id)
       if let float {
         // A carried value restores both views exactly as the previous session left them.
+        endScrollSettle(of: id)
         integers[id] = value
         floatOverrides[id] = float
       } else {
@@ -1010,6 +1015,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
       // Both views, as the Kotlin clear writes the recorded value back through `setFloat` or
       // `setInteger`: a float write published the integer view (`storeFloat`), and an integer
       // write replaced the float view (`storeInteger`), so each goes back to the recorded one.
+      endScrollSettle(of: id)
       floatOverrides[id] = nil
       floats[id] = recordedFloats[id]
       integers[id] = recordedIntegers[id]
@@ -1082,6 +1088,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
       && document.runActions.isEmpty
       && document.frameEffects.isEmpty
       && !visibilityTracker.hasActiveTransition
+      && scrollSettles.isEmpty
       && !floatAnimationRuntimes.contains {
         floatOverrides[$0.key] == nil && $0.value.isAnimating(at: Float(timeSeconds))
       }
@@ -1537,11 +1544,123 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     return true
   }
 
+  /// A touch down on a scroll: its settle, if one runs, stops where the last frame left it
+  /// (`TouchExpression.touchDown`). Other scrolls' settles run on.
+  public func catchScroll(componentID: Int) {
+    stateLock.lock()
+    defer { stateLock.unlock() }
+    guard let positionID = document.nodes[componentID]?.scrollStop?.positionID else { return }
+
+    endScrollSettle(of: positionID)
+  }
+
+  /// A release of a scroll whose touch expression stops on even notches: from the next frame its
+  /// position settles on a notch along AndroidX's curve (`TouchExpression.touchUp`), and the
+  /// snapshot asks for frames until it is there.
+  ///
+  /// - Parameters:
+  ///   - sample: where the finger let go and its velocity, in document units per second.
+  ///   - measurement: what the host's layout measured of the scroll, loaded as a layout loads it
+  ///     so the notches span the current content; nil keeps the loaded extents.
+  ///   - timeSeconds: the release instant, on the clock frames are resolved against.
+  /// - Returns: whether the scroll settles; false leaves the release to the caller.
+  public func releaseScroll(
+    componentID: Int, sample: NativeSwiftPointerSample,
+    measurement: NativeSwiftScrollMeasurement?, timeSeconds: TimeInterval
+  ) throws -> Bool {
+    stateLock.lock()
+    defer { stateLock.unlock() }
+    guard let stop = document.nodes[componentID]?.scrollStop, stop.settlesOnEvenNotches else {
+      return false
+    }
+
+    if let measurement, loadLayoutFloats(scrollExtentWrites { $0 == componentID ? measurement : nil })
+    {
+      staticSnapshotCache = nil
+    }
+    let values = try resolvedFloats(timeSeconds: timeSeconds)
+    func resolve(_ word: UInt32) -> Float { NativeSwiftFloatExpression.resolve(word, values: values) }
+    let position = values[stop.positionID] ?? 0
+    let minimum = resolve(stop.minimumWord)
+    let maximum = resolve(stop.maximumWord)
+    let spec = stop.specWords.map(resolve)
+    let slope = try releaseSlope(of: stop, sample: sample, values: values)
+    guard let count = spec.first,
+      let destination = NativeSwiftEvenNotches.destination(
+        from: position, slope: slope, minimum: minimum, maximum: maximum, count: count,
+        notchMaximum: spec.count > 1 ? spec[1] : maximum)
+    else { return false }
+
+    scrollSettles[stop.positionID] = NativeSwiftScrollSettle(
+      easing: NativeSwiftVelocityEasing(
+        from: position, to: destination, velocity: slope, limits: stop.limits),
+      releasedAt: timeSeconds, minimumWord: stop.minimumWord, maximumWord: stop.maximumWord)
+    staticSnapshotCache = nil
+    return true
+  }
+
+  /// How fast the position moves with the finger at release: the touch expression at the release
+  /// point and a tenth of a millisecond further along the finger's velocity
+  /// (`TouchExpression.touchUp`'s slope).
+  private func releaseSlope(
+    of stop: NativeSwiftScrollStop, sample: NativeSwiftPointerSample, values: [Int: Float]
+  ) throws -> Float {
+    let interval = NativeSwiftScrollSettle.slopeIntervalSeconds
+    func positionWithFinger(at x: Float, _ y: Float) throws -> Float {
+      var fingerValues = values
+      fingerValues[NativeSwiftSystemVariables.touchX] = x
+      fingerValues[NativeSwiftSystemVariables.touchY] = y
+      return try NativeSwiftFloatExpression.evaluate(
+        stop.expressionWords, values: fingerValues, opcode: NativeSwiftWireOpcode.touchExpression,
+        offset: 0)
+    }
+    let atRelease = try positionWithFinger(at: sample.x, sample.y)
+    let moved = try positionWithFinger(
+      at: sample.x + sample.velocityX * interval, sample.y + sample.velocityY * interval)
+    return (moved - atRelease) / interval
+  }
+
+  /// Moves every settling scroll to where its curve is at `timeSeconds`, held inside its range,
+  /// and ends each settle whose curve is over (`TouchExpression.apply`). O(s) in the settles.
+  private func advanceScrollSettles(to timeSeconds: TimeInterval) {
+    guard !scrollSettles.isEmpty else { return }
+
+    for (positionID, settle) in scrollSettles {
+      writeFloatViews(
+        positionID,
+        settle.position(
+          at: timeSeconds, minimum: currentValue(of: settle.minimumWord),
+          maximum: currentValue(of: settle.maximumWord)))
+      if settle.isFinished(at: timeSeconds) { scrollSettles[positionID] = nil }
+    }
+    staticSnapshotCache = nil
+  }
+
+  /// A float word's value now, without resolving the frame: a constant, or the slot it names.
+  private func currentValue(of word: UInt32) -> Float {
+    guard let id = NativeSwiftFloatExpression.referenceID(word) else {
+      return Float(bitPattern: word)
+    }
+    return floatOverrides[id] ?? floats[id] ?? 0
+  }
+
+  /// A write that is not the settle's own stops the settle of the slot it lands on, keeping the
+  /// written value, as `TouchExpression.apply` adopts an override.
+  private func endScrollSettle(of positionID: Int) {
+    scrollSettles[positionID] = nil
+  }
+
   /// A float write: the float view, and the integer view under the same id, truncated toward zero
   /// and clamped to 32 bits — `RcPlayerState.storeFloat`, as AndroidX
   /// `RemoteComposeState.updateFloat` / `overrideFloat` publish both. Integer expressions, a state
   /// layout's index and visibility read the integer view.
   private func storeFloat(_ id: Int, _ value: Float) {
+    endScrollSettle(of: id)
+    writeFloatViews(id, value)
+  }
+
+  /// Both numeric views of a float write, for a writer that owns the slot: a settle.
+  private func writeFloatViews(_ id: Int, _ value: Float) {
     floatOverrides[id] = value
     integers[id] = nativeSwiftIntegerView(value)
   }
@@ -1554,6 +1673,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   @discardableResult
   private func storeInteger(_ id: Int, _ value: Int) -> Bool {
     guard integers[id] != value else { return false }
+    endScrollSettle(of: id)
     integers[id] = value
     floatOverrides.removeValue(forKey: id)
     if floats[id] != nil { floats[id] = Float(value) }
