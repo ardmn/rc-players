@@ -23,16 +23,16 @@
     private let window: NSWindow?
 
     /// Opens `document` in a window (unless `inWindow` is false) and, when `laysOut`, lays it out
-    /// as AppKit does before the first frame.
+    /// as AppKit does before the first frame; `animatesLayout` is the view's own animation switch.
     init(
       document: Data, hostConditions: NativeMacHostConditions = .activeAppWithMotion,
-      inWindow: Bool = true, laysOut: Bool = true
+      inWindow: Bool = true, laysOut: Bool = true, animatesLayout: Bool = true
     ) throws {
       session = try NativeSwiftDocumentSession.open(data: document)
       self.hostConditions = hostConditions
       view = try NativeAppKitWindowController.makeView(
         session: session, wallClock: .capture, hostConditions: hostConditions,
-        animatesLayout: true)
+        animatesLayout: animatesLayout)
       window = inWindow ? Self.window(showing: view) : nil
       view.frame = NSRect(origin: .zero, size: sizeAnimationDocumentSize)
       if laysOut { layOut() }
@@ -48,6 +48,18 @@
       guard let window else { return }
       window.contentView = nil
       window.close()
+    }
+
+    /// Takes the view out of its window, keeping the window to return to.
+    func leaveTheWindow() {
+      window?.contentView = nil
+    }
+
+    /// Puts the view back into the window `leaveTheWindow()` took it out of, and lays it out.
+    func returnToTheWindow() {
+      window?.contentView = view
+      view.frame = NSRect(origin: .zero, size: sizeAnimationDocumentSize)
+      layOut()
     }
 
     /// Tells the view the app resigned active, as AppKit does, on its own notification centre.

@@ -154,6 +154,53 @@ enum NativeSizeAnimationTestDocuments {
     }
   }
 
+  /// The box filling `NativeTestDocuments.boxID` in `boxWithAFillingChild(initialWidth:graphicsLayer:)`.
+  static let fillingChildID = 15
+  /// One graphics-layer attribute: its `NativeSwiftGraphicsLayerAttribute` id and float value.
+  typealias GraphicsLayerAttribute = (id: Int, value: Float)
+
+  /// Box `NativeTestDocuments.boxID`, as wide as the float named `measuredBoxWidthName`
+  /// (`initialWidth` until written) and `boxHeight` tall, drawn through `graphicsLayer` (none when
+  /// empty), holding box `fillingChildID` that fills it.
+  static func boxWithAFillingChild(
+    initialWidth: Float = initialMeasuredBoxWidth, graphicsLayer: [GraphicsLayerAttribute] = []
+  ) -> Data {
+    document { wire in
+      wire.declareHostWidth(name: measuredBoxWidthName, initialWidth: initialWidth)
+      wire.root {
+        wire.boxAtTheTopStart(id: NativeTestDocuments.boxID) {
+          wire.exactSize(width: floatReading(hostWidthVariableID), height: boxHeight)
+          if !graphicsLayer.isEmpty { wire.graphicsLayer(graphicsLayer) }
+          wire.content(id: NativeTestDocuments.boxID + NativeTestWire.contentIDOffset) {
+            wire.box(
+              id: fillingChildID, size: NativeTestWire.wholeParentFraction, sizeType: NativeSwiftDimensionType.fill)
+          }
+        }
+      }
+    }
+  }
+
+  /// The float named `offsetXName`, the x offset of the box in `boxWithAHostWidthAndOffset()`.
+  static let hostOffsetXVariableID = 576
+  /// The name a host writes that box's x offset under; 0 until written.
+  static let offsetXName = "offsetX"
+
+  /// Box `NativeTestDocuments.boxID` as wide as the float named `measuredBoxWidthName`,
+  /// `boxHeight` tall, offset right by the float named `offsetXName`.
+  static func boxWithAHostWidthAndOffset() -> Data {
+    document { wire in
+      wire.declareHostWidth(name: measuredBoxWidthName, initialWidth: initialMeasuredBoxWidth)
+      wire.declareNamedFloat(hostOffsetXVariableID, name: offsetXName, initialValue: 0)
+      wire.root {
+        wire.boxAtTheTopStart(id: NativeTestDocuments.boxID) {
+          wire.exactSize(width: floatReading(hostWidthVariableID), height: boxHeight)
+          wire.offset(x: floatReading(hostOffsetXVariableID), y: 0)
+          wire.content(id: NativeTestDocuments.boxID + NativeTestWire.contentIDOffset) {}
+        }
+      }
+    }
+  }
+
   /// A `sizeAnimationDocumentSize` document whose body `writeBody` writes.
   private static func document(_ writeBody: (NativeTestWire) -> Void) -> Data {
     let wire = NativeTestWire()
@@ -234,6 +281,32 @@ extension NativeTestWire {
     writeChildren()
     end()
   }
+
+  /// A box at the top start; `writeBody` writes its modifiers and its content area.
+  fileprivate func boxAtTheTopStart(id: Int, writeBody: () -> Void) {
+    u8(NativeSwiftWireOpcode.layoutBox).int(id).int(Self.noLayoutAnimation)
+      .int(NativeSwiftPositioning.start).int(NativeSwiftPositioning.top)
+    writeBody()
+    end()
+  }
+
+  /// An offset modifier moving the component by (`x`, `y`) when painted.
+  fileprivate func offset(x: Float, y: Float) {
+    u8(NativeSwiftWireOpcode.modifierOffset).float(x).float(y)
+  }
+
+  /// A graphics-layer modifier setting each of `attributes` to its float value.
+  fileprivate func graphicsLayer(_ attributes: [NativeSizeAnimationTestDocuments.GraphicsLayerAttribute]) {
+    u8(NativeSwiftWireOpcode.modifierGraphicsLayer).int(attributes.count)
+    for attribute in attributes {
+      int(attribute.id | (NativeSwiftGraphicsLayerValueType.float << Self.graphicsLayerTypeShift))
+        .float(attribute.value)
+    }
+  }
+
+  /// Where a graphics-layer attribute tag keeps its data type, above the 10-bit attribute id
+  /// (`RcGraphicsLayerModifier`, as NativeSwiftDocumentDecoder reads it).
+  fileprivate static let graphicsLayerTypeShift = 10
 
   /// A box at the top start, `width` wide and as tall as its parent, with an empty content area.
   fileprivate func boxFillingTheHeight(id: Int, width: Float) {
