@@ -552,18 +552,22 @@ impl RcRuntimeStore {
                 }
             }
             RcEvalOp::ColorConst { id, argb } => {
-                self.colors.insert(*id, *argb);
+                if !self.overridden_colors.contains(id) {
+                    self.colors.insert(*id, *argb);
+                }
             }
             RcEvalOp::ColorTheme {
                 out_id,
                 light_fallback,
                 dark_fallback,
             } => {
-                let c = match theme {
-                    RcThemeMode::Light => *light_fallback,
-                    RcThemeMode::Dark => *dark_fallback,
-                };
-                self.colors.insert(*out_id, c);
+                if !self.overridden_colors.contains(out_id) {
+                    let c = match theme {
+                        RcThemeMode::Light => *light_fallback,
+                        RcThemeMode::Dark => *dark_fallback,
+                    };
+                    self.colors.insert(*out_id, c);
+                }
             }
             RcEvalOp::FloatExpr(expr) => {
                 if self.overridden_floats.contains(&expr.id) {
@@ -605,8 +609,10 @@ impl RcRuntimeStore {
                 self.floats.insert(expr.out_id, v as f32);
             }
             RcEvalOp::ColorExpr(expr) => {
-                let c = eval_color_expr(expr, &self.colors, &self.floats);
-                self.colors.insert(expr.out_id, c);
+                if !self.overridden_colors.contains(&expr.out_id) {
+                    let c = eval_color_expr(expr, &self.colors, &self.floats);
+                    self.colors.insert(expr.out_id, c);
+                }
             }
             RcEvalOp::ColorAttr(attr) => {
                 let argb = self.colors.get(&attr.color_id).copied().unwrap_or(0);

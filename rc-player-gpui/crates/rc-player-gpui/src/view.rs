@@ -2846,7 +2846,7 @@ fn render_text_node(
         Some(id) => snap.color_argb(id),
         None => props.color_argb,
     };
-    let font_size = (snap.coord(props.font_size) * snap.font_scale).max(4.0);
+    let font_size = snap.coord(props.font_size).max(4.0);
     let weight_val = snap.float(props.font_weight).clamp(100.0, 900.0);
 
     // In conformance mode (forced Ahem font), override all font families so metrics match Ahem.
@@ -2880,12 +2880,12 @@ fn render_text_node(
     };
     let max_font_size = props
         .max_font_size
-        .map(|w| snap.coord(w) * snap.font_scale)
+        .map(|w| snap.coord(w))
         .filter(|&v| v > 0.0)
         .unwrap_or(400.0);
     let min_font_size = props
         .min_font_size
-        .map(|w| snap.coord(w) * snap.font_scale)
+        .map(|w| snap.coord(w))
         .filter(|&v| v > 0.0)
         .unwrap_or(4.0)
         .min(max_font_size);
