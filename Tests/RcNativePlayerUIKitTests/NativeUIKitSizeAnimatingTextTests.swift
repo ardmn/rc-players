@@ -130,7 +130,7 @@
       try await player.writeHostValue(width, named: Documents.measuredBoxWidthName)
       try await player.renderSixtyHertzFrame(Documents.textWidthWriteFrame)
       let midAnimation = try await player.textFrames(atFrame: Documents.textMidAnimationFrame)
-      let settled = try await player.textFrames(atFrame: UIKitSizeAnimation.settledFrame)
+      let settled = try await player.textFrames(atFrame: SizeAnimationFrameClock.settledFrame)
       return UIKitResizingText(midAnimation: midAnimation, settled: settled)
     }
   }
