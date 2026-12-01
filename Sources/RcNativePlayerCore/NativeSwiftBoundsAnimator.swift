@@ -71,6 +71,8 @@ import Foundation
   /// host itself changed the layout (its size, density or text size).
   public mutating func landUntilNextFrame() {
     landsAtOnce = true
+    // A pass that landed an earlier request must not end this one at the next frame.
+    hasLandedCurrentFrame = false
   }
 
   /// Records that `componentID`, placed in the current frame, then hid itself (a collapsible

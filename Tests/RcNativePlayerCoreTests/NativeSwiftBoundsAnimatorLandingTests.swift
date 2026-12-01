@@ -126,4 +126,19 @@ import Testing
     #expect(resized == Bounds.wider)
     #expect(!host.animator.needsNextFrame)
   }
+
+  /// A host change reported right after a frame that landed an earlier one still lands on the
+  /// next layout pass.
+  @Test func aHostLayoutChangeAfterALandedFrameLandsToo() {
+    var host = AnimatingHost()
+    host.frame(at: 0, layingOut: Bounds.narrow)
+    host.animator.landUntilNextFrame()
+    host.frame(at: Clock.oracleStepSeconds, layingOut: Bounds.wide)
+
+    host.animator.landUntilNextFrame()
+    let resized = host.frame(at: 2 * Clock.oracleStepSeconds, layingOut: Bounds.wider)
+
+    #expect(resized == Bounds.wider)
+    #expect(!host.animator.needsNextFrame)
+  }
 }
