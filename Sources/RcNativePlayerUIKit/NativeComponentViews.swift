@@ -1670,6 +1670,23 @@
     var shownFrame: CGRect?
     var layoutAnimations: NativeLayoutAnimations?
 
+    /// Placing a view under a graphics layer sets its bounds and center: UIKit leaves `frame`
+    /// undefined under a transform, and a rotated view would take its rotated box as its size.
+    override var frame: CGRect {
+      get { super.frame }
+      set {
+        guard !CATransform3DIsIdentity(layer.transform) else {
+          super.frame = newValue
+          return
+        }
+
+        bounds.size = newValue.size
+        center = CGPoint(
+          x: newValue.minX + newValue.width * layer.anchorPoint.x,
+          y: newValue.minY + newValue.height * layer.anchorPoint.y)
+      }
+    }
+
     /// What this view draws itself, for the engine's text, image and custom measurements.
     func layoutContentSize(fitting available: CGSize) -> CGSize {
       switch node.kind {
