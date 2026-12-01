@@ -3834,7 +3834,7 @@ final class NativeMacCanvasView: NSView {
     // overflow it, while a malformed or fixed draw must never leak outside it.
     context.saveGState()
     context.clip(to: destination)
-    let target = scaledImageDestination(
+    let target = NativeImageGeometry.destination(
       source: source, destination: destination, scaleType: draw.scaleType,
       scaleFactor: CGFloat(draw.scaleFactor))
     // The paint's filter quality, bilinear when it named none, as the reference players filter;
@@ -3871,51 +3871,6 @@ final class NativeMacCanvasView: NSView {
       return cgImage
     }
     return image.cgImage(forProposedRect: nil, context: nil, hints: nil)
-  }
-
-  private func scaledImageDestination(
-    source: NSRect, destination: NSRect, scaleType: Int, scaleFactor: CGFloat
-  ) -> NSRect {
-    guard source.width > 0, source.height > 0, destination.width >= 0, destination.height >= 0,
-      scaleFactor.isFinite
-    else { return .zero }
-    let sourceWidth = Int(source.width)
-    let sourceHeight = Int(source.height)
-    let destinationWidth = Int(destination.width)
-    let destinationHeight = Int(destination.height)
-    guard sourceWidth > 0, sourceHeight > 0, destinationWidth >= 0, destinationHeight >= 0 else {
-      return .zero
-    }
-    var width = destinationWidth
-    var height = destinationHeight
-    switch scaleType {
-    case NativeSwiftImageScaleType.none: width = sourceWidth; height = sourceHeight
-    case NativeSwiftImageScaleType.inside:
-      if !(destinationHeight > sourceHeight && destinationWidth > sourceWidth) {
-        if sourceWidth * destinationHeight > destinationWidth * sourceHeight {
-          height = destinationWidth * sourceHeight / sourceWidth
-        } else { width = destinationHeight * sourceWidth / sourceHeight }
-      } else { width = sourceWidth; height = sourceHeight }
-    case NativeSwiftImageScaleType.fitWidth: height = destinationWidth * sourceHeight / sourceWidth
-    case NativeSwiftImageScaleType.fitHeight: width = destinationHeight * sourceWidth / sourceHeight
-    case NativeSwiftImageScaleType.fit:
-      if sourceWidth * destinationHeight > destinationWidth * sourceHeight {
-        height = destinationWidth * sourceHeight / sourceWidth
-      } else { width = destinationHeight * sourceWidth / sourceHeight }
-    case NativeSwiftImageScaleType.crop:
-      if sourceWidth * destinationHeight < destinationWidth * sourceHeight {
-        height = destinationWidth * sourceHeight / sourceWidth
-      } else { width = destinationHeight * sourceWidth / sourceHeight }
-    case NativeSwiftImageScaleType.fillBounds: break
-    case NativeSwiftImageScaleType.fixed:
-      width = Int(CGFloat(sourceWidth) * scaleFactor)
-      height = Int(CGFloat(sourceHeight) * scaleFactor)
-    default: return .zero
-    }
-    return NSRect(
-      x: destination.minX + CGFloat((destinationWidth - width) / 2),
-      y: destination.minY + CGFloat((destinationHeight - height) / 2), width: CGFloat(width),
-      height: CGFloat(height))
   }
 
   private func path(_ commands: [NativeMacPathCommand]) -> CGPath {
