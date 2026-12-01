@@ -116,6 +116,13 @@ struct NativeAnimationTimeline: Equatable, Sendable {
     lastPausedTime = active ? nil : now
   }
 
+  /// The time `sample(at:)` would return at `now`, without advancing the timeline.
+  func elapsedIfSampled(at now: TimeInterval) -> TimeInterval {
+    guard let lastActiveTime else { return elapsed }
+
+    return elapsed + max(now - lastActiveTime, 0)
+  }
+
   mutating func sample(at now: TimeInterval) -> TimeInterval {
     if let lastActiveTime {
       elapsed += max(now - lastActiveTime, 0)

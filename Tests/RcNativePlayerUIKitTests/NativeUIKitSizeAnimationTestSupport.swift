@@ -201,13 +201,6 @@
     }
   }
 
-  /// Returns once the main queue has run everything queued before this call.
-  func drainMainQueue() async {
-    await withCheckedContinuation { continuation in
-      DispatchQueue.main.async { continuation.resume() }
-    }
-  }
-
   /// A player clock that moves only when a test moves it; its seconds are guarded by a lock, as
   /// the player reads them from its pump.
   final class NativeManualPlayerClock: RemoteComposeNativePlayerClock, @unchecked Sendable {

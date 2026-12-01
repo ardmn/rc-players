@@ -129,7 +129,7 @@
 
         host.writeBoxWidth(writtenWidth)
         try host.showFrame(atSeconds: writeSeconds)
-        await Self.drainMainQueue()
+        await drainMainQueue()
         let modeWhileAnimating = host.view.frameDriverMode
         try host.showFrame(
           atSeconds: writeSeconds + AppKitFrameClock.seconds(ofFrame: AppKitFrameClock.settledFrame)
@@ -147,13 +147,6 @@
       /// A document time an hour in, which the view's own clock, read by its display-link frames,
       /// does not reach during a test: such a frame goes back in time and cannot land a motion.
       private static let secondsTheViewsOwnClockDoesNotReach: TimeInterval = 3_600
-
-      /// Returns once the main queue has run everything queued before this call.
-      private static func drainMainQueue() async {
-        await withCheckedContinuation { continuation in
-          DispatchQueue.main.async { continuation.resume() }
-        }
-      }
     }
   }
 #endif

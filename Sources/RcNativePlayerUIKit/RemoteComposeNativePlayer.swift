@@ -1874,7 +1874,7 @@
     private func layoutAnimationSeconds(resolvedAt frameSeconds: TimeInterval) -> TimeInterval {
       guard animationTimeline.isRunning else { return frameSeconds }
 
-      return max(frameSeconds, animationTimeline.sample(at: clock.now()))
+      return max(frameSeconds, animationTimeline.elapsedIfSampled(at: clock.now()))
     }
 
     /// Lands every running size animation on the next layout pass: our clock stopped, while
@@ -1887,7 +1887,7 @@
       documentView?.setSubtreeNeedsLayout()
     }
 
-    /// One frame at a time, even under Reduce Motion, so a running animation still reaches its end.
+    /// Asks for display frames while a size animation runs, and stops asking when none does.
     private func layoutAnimationDemandChanged() {
       guard case .presenting(let presentation) = state else { return }
 
