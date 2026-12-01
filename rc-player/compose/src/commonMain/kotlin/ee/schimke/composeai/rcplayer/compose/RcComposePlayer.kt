@@ -6929,8 +6929,8 @@ internal fun fontFeatureSettings(settings: RcFontVariations?): String? =
           it.value == it.value.roundHalfUpToInt().toFloat())
     }
     ?.joinToString(", ") { feature ->
-      val value = feature.value.roundHalfUpToInt().coerceAtLeast(0)
-      if (value == 1) feature.tag else "${feature.tag} $value"
+      val setting = feature.value.roundHalfUpToInt().coerceAtLeast(0)
+      if (setting == 1) feature.tag else "${feature.tag} $setting"
     }
     ?.ifEmpty { null }
 

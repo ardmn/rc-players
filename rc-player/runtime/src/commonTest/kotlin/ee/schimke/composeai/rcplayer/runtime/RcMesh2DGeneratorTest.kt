@@ -139,15 +139,20 @@ class RcMesh2DGeneratorTest {
   @Test
   fun aNaNPositionSamplesTheFirstVertexOfANearestVertexMesh() {
     // AndroidX's `Math.round(Math.max(0f, Math.min(1f, NaN)) * (n - 1))` is 0
-    // (Mesh2DGenerator.java:1260).
-    // One row: too few for the grid's bilinear sample, so the nearest vertex is taken.
+    // (Mesh2DGenerator.java:1260);
+    // one row is too few for the bilinear sample, so the nearest vertex is taken.
     val firstVertex = 10f to 20f
+    val middleVertex = 50f to 20f
+    val lastVertex = 90f to 20f
     val row =
       RcMesh2DGeometry(
         layout = 0,
         uCount = 3,
         vCount = 1,
-        positions = floatArrayOf(firstVertex.first, firstVertex.second, 50f, 20f, 90f, 20f),
+        positions =
+          listOf(firstVertex, middleVertex, lastVertex)
+            .flatMap { listOf(it.first, it.second) }
+            .toFloatArray(),
         uv = FloatArray(6),
         colors = IntArray(0),
         indices = IntArray(0),
