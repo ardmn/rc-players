@@ -1,5 +1,13 @@
 # Changelog
 
+## [4.4.1](https://github.com/yschimke/rc-players/compare/v4.4.0...v4.4.1) (2026-12-01)
+
+
+### Bug Fixes
+
+* **deps:** update dependency playwright to v1.65.2 ([#1026](https://github.com/yschimke/rc-players/issues/1026)) ([c103ae3](https://github.com/yschimke/rc-players/commit/c103ae35fac3c28f62dc46ec9fc28cf744d97047))
+* **deps:** update rust crate base64 to v0.23.1 ([#1025](https://github.com/yschimke/rc-players/issues/1025)) ([b3b6a8b](https://github.com/yschimke/rc-players/commit/b3b6a8bcc0b38fab3ca4ff6a7d359bc59ed94b8d))
+
 ## [4.4.0](https://github.com/yschimke/rc-players/compare/v4.3.1...v4.4.0) (2026-12-01)
 
 
