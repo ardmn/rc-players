@@ -11,7 +11,6 @@ import ee.schimke.composeai.rcplayer.protocol.RcOperationProfiles
 import ee.schimke.composeai.rcplayer.runtime.RcDocumentCapabilities
 import ee.schimke.composeai.rcplayer.runtime.RcNamedValue
 import ee.schimke.composeai.rcplayer.runtime.RcPlayerEvent
-import ee.schimke.composeai.rcplayer.runtime.fitsWireType
 import platform.Foundation.NSBundle
 import platform.Foundation.NSLog
 import platform.Foundation.NSNumber
@@ -33,7 +32,9 @@ public class RcComposePlayerController {
   }
 
   internal val values = mutableStateMapOf<String, RcNamedValue>()
-  private var types: Map<String, Int> = emptyMap()
+  private val store = RcHostValueStore(values)
+  private val types: Map<String, Int>
+    get() = store.declaredTypes
 
   /** Names declared by the document currently attached to the player. */
   public val names: List<String>
@@ -83,11 +84,10 @@ public class RcComposePlayerController {
    * checked before the array is copied; finiteness is checked on the copy.
    */
   public fun setFloatArray(name: String, values: FloatArray): Boolean {
-    // Counted before it is copied: a host's array can be far larger than a float list holds.
+    // Counted before it is copied: a host's array can be far larger than a float list holds. The
+    // store checks the copy against `RcFloatList.canHold`.
     if (values.size > RcFloatList.MAX_VALUES) return false
-    val list = values.toList()
-    if (!RcFloatList.canHold(list)) return false
-    return set(name, RcNamedValue.FloatArrayValue(list))
+    return set(name = name, value = RcNamedValue.FloatArrayValue(values.toList()))
   }
 
   /**
@@ -95,53 +95,15 @@ public class RcComposePlayerController {
    * document recorded (`RcPlayerState.clearNamedValue`). Returns false when the attached document
    * does not declare [name]; clearing a name with no value set changes nothing.
    */
-  public fun clear(name: String): Boolean {
-    val declaredName = declaredName(name) ?: return false
-    values.remove(declaredName)
-    return true
-  }
+  public fun clear(name: String): Boolean = store.clear(name)
 
-  /**
-   * Attaches a new document's declarations. Each stored value is re-keyed under the name the new
-   * document resolves its key to — the resolution `RcPlayerState` will apply — and dropped when
-   * that variable is undeclared or of another type. Checking the key as written instead let a bare
-   * `count` stored for one document reach a new document's `USER:count` of another type, which
-   * `RcPlayerState` rejects by throwing.
-   */
+  /** Attaches a new document's declarations; see [RcHostValueStore.attach]. */
   internal fun attach(capabilities: RcDocumentCapabilities) {
-    types = capabilities.namedValues
-    for ((key, value) in values.toMap()) {
-      val resolved = declaredName(key)
-      if (resolved == null || !value.fitsWireType(types[resolved])) {
-        values.remove(key)
-      } else if (resolved != key) {
-        values.remove(key)
-        values[resolved] = value
-      }
-    }
+    store.attach(capabilities.namedValues)
   }
 
-  private fun set(name: String, value: RcNamedValue): Boolean {
-    val declaredName = declaredName(name) ?: return false
-    if (!value.fitsWireType(types[declaredName])) return false
-    values[declaredName] = value
-    return true
-  }
-
-  /**
-   * The declared name [name] addresses, resolved as `RcPlayerState` resolves a host name: a name
-   * with a namespace as written, otherwise the same name in `USER:` when the document declares it
-   * there, otherwise the bare name. Null when the document declares none of them.
-   */
-  private fun declaredName(name: String): String? {
-    val resolved =
-      when {
-        ':' in name -> name
-        "USER:$name" in types -> "USER:$name"
-        else -> name
-      }
-    return resolved.takeIf { it in types }
-  }
+  private fun set(name: String, value: RcNamedValue): Boolean =
+    store.set(name = name, value = value)
 }
 
 private var didWarnAboutHighRefreshRatePlist = false

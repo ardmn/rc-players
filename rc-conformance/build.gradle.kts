@@ -112,6 +112,24 @@ tasks.register<Test>("conformance") {
       .absolutePath,
   )
 
+  // The GPUI lane drives the Rust `rc-player-gpui` prototype in `--conformance-daemon` mode.
+  val gpuiRelease =
+    rootProject.layout.projectDirectory
+      .file("prototypes/rc-player-gpui/target/release/rc-player-gpui")
+      .asFile
+  val gpuiDebug =
+    rootProject.layout.projectDirectory
+      .file("prototypes/rc-player-gpui/target/debug/rc-player-gpui")
+      .asFile
+  systemProperty(
+    "rc.gpuiPlayer",
+    providers
+      .gradleProperty("rc.gpuiPlayer")
+      .orElse(providers.environmentVariable("RC_GPUI_PLAYER"))
+      .orElse(if (gpuiRelease.canExecute()) gpuiRelease.absolutePath else gpuiDebug.absolutePath)
+      .get(),
+  )
+
   // A conformance score is a measurement, not a build artifact. Declaring outputs would make the
   // task UP-TO-DATE on the second run — exactly when a re-measure is what was asked for.
   outputs.upToDateWhen { false }

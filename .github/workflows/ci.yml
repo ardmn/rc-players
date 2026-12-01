@@ -210,9 +210,9 @@ jobs:
       # over Sep–Oct that was about one merged PR in five, each paying ~6 minutes of
       # JVM-lane overhead the build cache could not remove. Pushes to main always run it.
       #
-      # `Tests/RcNativePlayerCoreTests/Fixtures` is the exception inside `Tests`:
-      # `:rc-player-protocol` adds it as a JVM test resource directory, so the Kotlin and Swift
-      # decoders read the same fixture bytes. A change there must run this lane.
+      # Two exceptions inside `Tests` must run this lane: `Tests/RcNativePlayerCoreTests/Fixtures`,
+      # which `:rc-player-protocol` reads as JVM test resources, and
+      # `Tests/RcComposePlayerSwiftUITests/Fixtures`, which `RcNamedValueDifferentialTest` generates.
       #
       # Fails open: an unreadable base, an empty diff or any unexpected path all mean `true`.
       - name: Check whether the JVM lane is required
@@ -231,7 +231,8 @@ jobs:
             outside="$(printf '%s\n' "$changed" | grep -vE \
               '^(Sources/|Tests/|samples/(apple|macos)-player/|docs/|renders/|README\.md$|CHANGELOG\.md$)' \
               || true)"
-            fixtures="$(printf '%s\n' "$changed" | grep -E '^Tests/RcNativePlayerCoreTests/Fixtures/' \
+            fixtures="$(printf '%s\n' "$changed" | grep -E \
+              '^Tests/(RcNativePlayerCoreTests|RcComposePlayerSwiftUITests)/Fixtures/' \
               || true)"
             if [ -z "$outside" ] && [ -z "$fixtures" ]; then
               jvm=false
@@ -414,7 +415,7 @@ jobs:
 
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 26.13.1
+          node-version: 26.14.0
       - name: Run the vendored JS player conformance test
         working-directory: third_party/remote-compose-player
         run: |

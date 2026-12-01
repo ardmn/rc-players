@@ -46,16 +46,14 @@ enum ControllerNamedValue: Equatable {
   /// A float array, which replaces the list the document keeps at that name.
   case floatArray([Float])
 
-  /// Equal as the Kotlin controller's values are: `RcNamedValue.FloatValue` and
-  /// `FloatArrayValue` are data classes (RcPlayerState.kt:2489, 2501), so a float compares as
-  /// `Float.equals` does — -0.0 differs from 0.0 and every NaN equals every NaN — where Swift's
-  /// `==` says the opposite of both. The backend's skip of an equal write then matches Kotlin's.
+  /// Equal as Kotlin's `RcNamedValue` data classes are: `NativeSwiftKotlinEquality`'s rules, copied
+  /// because the overlay compiles without the core (`controllerValuesCompareAsTheCoreDoes`).
   static func == (lhs: Self, rhs: Self) -> Bool {
     switch (lhs, rhs) {
     case (.float(let lhs), .float(let rhs)): sameKotlinFloat(lhs, rhs)
     case (.floatArray(let lhs), .floatArray(let rhs)):
       lhs.count == rhs.count && zip(lhs, rhs).allSatisfy(sameKotlinFloat)
-    case (.text(let lhs), .text(let rhs)): lhs == rhs
+    case (.text(let lhs), .text(let rhs)): lhs.utf8.elementsEqual(rhs.utf8)
     case (.color(let lhs), .color(let rhs)): lhs == rhs
     case (.integer(let lhs), .integer(let rhs)): lhs == rhs
     case (.boolean(let lhs), .boolean(let rhs)): lhs == rhs

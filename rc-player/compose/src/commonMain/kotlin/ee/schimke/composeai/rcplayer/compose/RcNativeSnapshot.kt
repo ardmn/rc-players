@@ -29,6 +29,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcFloatWord
 import ee.schimke.composeai.rcplayer.protocol.RcFontData
 import ee.schimke.composeai.rcplayer.protocol.RcHeightInModifier
 import ee.schimke.composeai.rcplayer.protocol.RcHeightModifier
+import ee.schimke.composeai.rcplayer.protocol.RcHostNames
 import ee.schimke.composeai.rcplayer.protocol.RcIdOperation
 import ee.schimke.composeai.rcplayer.protocol.RcImageAttribute
 import ee.schimke.composeai.rcplayer.protocol.RcImageLayout
@@ -468,7 +469,7 @@ internal constructor(
     requireValidNativeTime(timeSeconds)
     pendingEvents.clear()
     beginScheduledWork()
-    val qualifiedName = if (':' in name) name else "USER:$name"
+    val qualifiedName = RcHostNames.qualified(name)
     val accepted = value.fitsWireType(state.namedVariable(qualifiedName)?.type)
     if (!accepted) return updateResult(false, timeSeconds)
     val previousValue = state.namedValue(qualifiedName)
