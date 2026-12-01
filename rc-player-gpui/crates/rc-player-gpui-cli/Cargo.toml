@@ -1,0 +1,22 @@
+[package]
+name = "rc-player-gpui-cli"
+description = "Standalone GPUI desktop viewer and structural dumper for Remote Compose (.rc) documents"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+readme = "README.md"
+keywords = ["gpui", "remote-compose", "viewer", "cli", "android"]
+categories = ["command-line-utilities", "gui"]
+
+[[bin]]
+name = "rc-player-gpui"
+path = "src/main.rs"
+
+[dependencies]
+rc-player-core.workspace = true
+rc-player-gpui.workspace = true
+gpui.workspace = true
+gpui_platform = { workspace = true, features = ["font-kit", "runtime_shaders", "x11", "wayland"] }

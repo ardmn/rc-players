@@ -29,9 +29,9 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 
 /**
- * Conformance engine for the Rust / Zed GPUI Remote Compose player (`prototypes/rc-player-gpui`).
+ * Conformance engine for the Rust / Zed GPUI Remote Compose player (`rc-player-gpui`).
  *
- * Drives a single persistent `rc-player-gpui --conformance-daemon` child process over
+ * Drives a single persistent `rc-player-gpui-conformance --conformance-daemon` child process over
  * line-delimited JSON so GPUI's `HeadlessAppContext` and `WgpuHeadlessRenderer` /
  * `MetalHeadlessRenderer` initialize once and reuse their GPU device and `Ahem.ttf` font atlas
  * across all golds.
@@ -46,8 +46,8 @@ public class GpuiEngine(private val playerBinary: File, private val specDir: Fil
 
   init {
     require(playerBinary.canExecute()) {
-      "the GPUI player binary is not executable at $playerBinary; " +
-        "build it with `cargo build --release` in prototypes/rc-player-gpui"
+      "the GPUI conformance worker binary is not executable at $playerBinary; " +
+        "build it with `cargo build --release -p rc-player-gpui-conformance` in rc-player-gpui"
     }
   }
 
@@ -61,9 +61,9 @@ public class GpuiEngine(private val playerBinary: File, private val specDir: Fil
       }
       val env = System.getenv("RC_GPUI_PLAYER")?.let(::File)
       if (env != null && env.canExecute()) return env
-      val release = File("prototypes/rc-player-gpui/target/release/rc-player-gpui")
+      val release = File("rc-player-gpui/target/release/rc-player-gpui-conformance")
       if (release.canExecute()) return release
-      val debug = File("prototypes/rc-player-gpui/target/debug/rc-player-gpui")
+      val debug = File("rc-player-gpui/target/debug/rc-player-gpui-conformance")
       if (debug.canExecute()) return debug
       return release
     }

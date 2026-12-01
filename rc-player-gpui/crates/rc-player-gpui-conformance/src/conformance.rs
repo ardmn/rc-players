@@ -20,11 +20,11 @@ use gpui::{
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
-use crate::decoder::decode_document;
-use crate::model::RcDocument;
-use crate::state::{RcDocumentState, RcHostActionValue, RcThemeMode};
-use crate::view::RcPlayerView;
-use crate::wire::{conditional, opcode};
+use rc_player_core::decoder::decode_document;
+use rc_player_core::model::RcDocument;
+use rc_player_core::wire::{conditional, opcode};
+use rc_player_gpui::state::{RcDocumentState, RcHostActionValue, RcThemeMode};
+use rc_player_gpui::view::RcPlayerView;
 
 /// Persistent root view inside the headless window whose child `RcPlayerView` is swapped per gold.
 struct ConformanceHostView {
@@ -1082,7 +1082,10 @@ fn build_records_json(state: &RcDocumentState) -> Value {
     Value::Object(rec)
 }
 
-fn build_branches_json(doc: &RcDocument, rt: &crate::state::RcRuntimeStore) -> Option<Value> {
+fn build_branches_json(
+    doc: &RcDocument,
+    rt: &rc_player_gpui::state::RcRuntimeStore,
+) -> Option<Value> {
     let mut ran_by_uid: HashMap<usize, bool> = HashMap::new();
     let mut entries = Vec::with_capacity(doc.conditional_tree.len());
     for meta in &doc.conditional_tree {

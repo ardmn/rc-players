@@ -1,6 +1,6 @@
 # GPUI Remote Compose player renders
 
-Rendered with `prototypes/rc-player-gpui` on Linux under `xvfb-run` + Mesa Lavapipe software Vulkan:
+Rendered with [`rc-player-gpui`](../../rc-player-gpui) on Linux under `xvfb-run` + Mesa Lavapipe software Vulkan:
 
 - `card.png` — [`renders/swift-creation/card.rc`](../swift-creation/card.rc) (`--bare`)
 - `widget-medium.png` — [`renders/swift-creation/apple/widget-medium.rc`](../swift-creation/apple/widget-medium.rc) (`--bare`)
