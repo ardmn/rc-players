@@ -35,6 +35,20 @@
     }
   }
 
+  extension NativeSwiftDocumentSession {
+    /// Restores each of `values` in order (`restoreNamedValue`), as a reopened session starts from
+    /// the one it replaces; returns the names it could not restore.
+    @discardableResult
+    func restoreNamedValues(_ values: [(name: String, value: NativeSwiftNamedValue)]) -> [String] {
+      var refusedNames: [String] = []
+      for (name, value) in values {
+        let restored = restoreNamedValue(value, forDeclaredName: name)
+        if !restored { refusedNames.append(name) }
+      }
+      return refusedNames
+    }
+  }
+
   /// The name the frame model and the sample harnesses know the engine's frame type by.
   typealias NativeSnapshotSessionHandle = NativePlayerEngine
 
@@ -204,7 +218,7 @@
         let session = NativeSwiftDocumentSession.open(prepared: prepared)
         session.setHostDensity(hostDensity, fontScale: hostFontScale)
         session.setVisibilityAnimationsEnabled(visibilityAnimations)
-        for (name, value) in namedValues { session.restoreNamedValue(value, forDeclaredName: name) }
+        session.restoreNamedValues(namedValues)
         let workCount = NativeSessionWorkCount()
         let snapshot = try session.snapshot(wallClock: wallClock)
         workCount.recordResolve()
@@ -267,20 +281,10 @@
     func apply(_ input: Input) throws -> Update {
       let time = frameTime
       switch input {
-      case .setNamed(let name, .float(let value)):
-        return try setFloat(value, for: name, at: time)
-      case .setNamed(let name, .text(let value)):
-        return try setString(value, for: name, at: time)
-      case .setNamed(let name, .color(let argb)):
-        return try setColor(argb, for: name, at: time)
-      case .setNamed(let name, .integer(let value)):
-        return try setInteger(value, for: name, at: time)
-      case .setNamed(let name, .long(let value)):
+      case .setNamed(let name, let namedValue):
         return try update(
-          accepted: changingSession().setLong(value, for: name), timeSeconds: time)
-      case .setNamed(let name, .floatArray(let values)):
-        return try update(
-          accepted: changingSession().setFloatArray(values, for: name), timeSeconds: time)
+          accepted: changingSession().setNamedValue(namedValue.coreValue, for: name),
+          timeSeconds: time)
       case .clearNamed(let name):
         return try update(
           accepted: changingSession().clearNamedValue(name), timeSeconds: time)
@@ -336,27 +340,6 @@
         frame: frame,
         events: events + frame.effects,
         timeSeconds: timeSeconds)
-    }
-
-    func setFloat(_ value: Float, for name: String, at timeSeconds: TimeInterval) throws -> Update {
-      return try update(
-        accepted: changingSession().setFloat(value, for: name), timeSeconds: timeSeconds)
-    }
-
-    func setString(_ value: String, for name: String, at timeSeconds: TimeInterval) throws -> Update
-    {
-      return try update(
-        accepted: changingSession().setString(value, for: name), timeSeconds: timeSeconds)
-    }
-
-    func setColor(_ argb: UInt32, for name: String, at timeSeconds: TimeInterval) throws -> Update {
-      return try update(
-        accepted: changingSession().setColor(argb, for: name), timeSeconds: timeSeconds)
-    }
-
-    func setInteger(_ value: Int, for name: String, at timeSeconds: TimeInterval) throws -> Update {
-      return try update(
-        accepted: changingSession().setInteger(value, for: name), timeSeconds: timeSeconds)
     }
 
     func returnCustomFloat(

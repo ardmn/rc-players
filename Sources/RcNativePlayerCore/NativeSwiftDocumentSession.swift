@@ -93,6 +93,8 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   var staticSnapshotCache: StaticSnapshotCache?
   /// The custom visibility animations playing, by component.
   var visibilityTracker = NativeSwiftVisibilityTracker()
+  /// The scrolls settling after a release; under `stateLock`, like all the session's state.
+  var scrollSettles = NativeSwiftSettlingScrolls()
 
   private init(document: ParsedDocument) {
     self.document = document
@@ -250,6 +252,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     firstPaintSeconds = other.firstPaintSeconds
     staticSnapshotCache = other.staticSnapshotCache
     visibilityTracker = other.visibilityTracker
+    scrollSettles = other.scrollSettles
   }
 
   /// A session with this one's state, sharing nothing mutable.
@@ -348,6 +351,9 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     if loadLayoutFloats(scrollExtentWrites { measuredComponents[$0]?.scroll }) {
       invalidateResolution()
     }
+    if advanceScrollSettles(to: timeSeconds) {
+      invalidateResolution()
+    }
     if canReuseStaticSnapshot(timeSeconds: timeSeconds, wallClock: wallClock),
       let cached = staticSnapshotCache, cached.measuredComponents == measuredComponents
     {
@@ -385,7 +391,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
           metadata: texts[area.metadataID])
       },
       needsContinuousFrames: document.needsContinuousFrames || document.hasParticleLoop
-        || particleCompareFired || visibilityTracker.hasActiveTransition
+        || particleCompareFired || visibilityTracker.hasActiveTransition || scrollSettles.isSettling
         || floatAnimationRuntimes.contains {
           !overriddenFloats.contains($0.key) && $0.value.isAnimating(at: Float(timeSeconds))
         },
@@ -538,6 +544,89 @@ extension NativeSwiftDocumentSession {
     guard loadLayoutFloats(scrollExtentWrites { measured[$0] }) else { return false }
     invalidateResolution()
     return true
+  }
+
+  /// A touch down on a scroll (`TouchExpression.touchDown`): its settle stops where a frame at
+  /// `timeSeconds` would show it, and other scrolls keep settling.
+  ///
+  /// - Returns: the position the settle stopped at, or nil when the scroll was not settling.
+  @discardableResult
+  public func catchScroll(componentID: Int, timeSeconds: TimeInterval) -> Float? {
+    stateLock.lock()
+    defer { stateLock.unlock() }
+    guard timeSeconds.isFinite,
+      let positionID = document.nodes[componentID]?.scrollTouchExpression?.positionID,
+      let caughtPosition = scrollSettles.catchSettle(
+        of: positionID, at: timeSeconds, resolveRangeBound: valueWithoutFrame)
+    else { return nil }
+
+    writeFloatViews(variableID: positionID, value: caughtPosition)
+    invalidateResolution()
+    return caughtPosition
+  }
+
+  /// A release of a scroll that stops on even notches (`TouchExpression.touchUp`): from the next
+  /// frame it settles on a notch along AndroidX's curve, and snapshots ask for frames until then.
+  ///
+  /// - Parameters:
+  ///   - sample: where the finger let go and its velocity, in document units per second.
+  ///   - measurement: the host's current layout of the scroll, so the notches span the current
+  ///     content; nil keeps the loaded extents. It is loaded for any scroll on even notches.
+  ///   - timeSeconds: the release instant on the frame clock, where the settle starts.
+  ///   - wallClock: the clock the host's frames resolve with, for an expression that reads it.
+  /// - Returns: whether the scroll settles; false leaves the release to the caller.
+  /// - Throws: ``NativeSwiftCoreError`` when the document's frame cannot be resolved.
+  public func releaseScroll(
+    componentID: Int, sample: NativeSwiftPointerSample,
+    measurement: NativeSwiftScrollMeasurement?, timeSeconds: TimeInterval,
+    wallClock: NativeSwiftWallClock? = nil
+  ) throws -> Bool {
+    stateLock.lock()
+    defer { stateLock.unlock() }
+    guard let touchExpression = document.nodes[componentID]?.scrollTouchExpression,
+      touchExpression.settlesOnEvenNotches, timeSeconds.isFinite
+    else { return false }
+
+    // A release ends the scroll's earlier settle even when it starts none, as `touchDown` would.
+    scrollSettles.end(of: touchExpression.positionID)
+    let layoutWrites = scrollExtentWrites { $0 == componentID ? measurement : nil }
+    if loadLayoutFloats(layoutWrites) { invalidateResolution() }
+    // The release reads variables, not animations: advancing those here would run them twice.
+    try resolveFrame(
+      timeSeconds: timeSeconds, wallClock: wallClock, measuredComponents: lastMeasuredComponents,
+      resolveAnimatedValues: false)
+    guard
+      let settle = touchExpression.settle(releasedWith: sample, values: floats, at: timeSeconds)
+    else { return false }
+
+    scrollSettles.start(settle: settle, of: touchExpression.positionID)
+    invalidateResolution()
+    return true
+  }
+
+  /// Moves every settling scroll to where its curve is at `timeSeconds` (`TouchExpression.apply`).
+  /// Returns whether any position was written.
+  private func advanceScrollSettles(to timeSeconds: TimeInterval) -> Bool {
+    guard scrollSettles.isSettling, timeSeconds.isFinite else { return false }
+
+    let positions = scrollSettles.advance(to: timeSeconds, resolveRangeBound: valueWithoutFrame)
+    for (positionID, position) in positions {
+      writeFloatViews(variableID: positionID, value: position)
+    }
+    return true
+  }
+
+  /// An unresolved float's value from the session's variables alone: a constant, or the variable
+  /// it names; nil for an expression's output. Other frame-computed ids read their loaded value.
+  private func valueWithoutFrame(of unresolved: UInt32) -> Float? {
+    switch NativeSwiftFloatExpression.referenceID(unresolved) {
+    case .some(let variableID)
+    where overriddenFloats.contains(variableID) || writtenFloatIDs.contains(variableID):
+      floats[variableID]
+    case .some(let variableID) where document.floatExpressions[variableID] != nil: nil
+    case .some(let variableID): floats[variableID]
+    case .none: Float(bitPattern: unresolved)
+    }
   }
 
   /// `beginFrame`'s text reset: each id written since the last frame gets back its override, else

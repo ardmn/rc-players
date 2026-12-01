@@ -5205,6 +5205,19 @@ final object ee.schimke.composeai.rcplayer.protocol/RcDocumentCodec { // ee.schi
     final fun isBuiltIn(kotlin/Int): kotlin/Boolean // ee.schimke.composeai.rcplayer.protocol/RcDocumentCodec.isBuiltIn|isBuiltIn(kotlin.Int){}[0]
 }
 
+final object ee.schimke.composeai.rcplayer.protocol/RcHostNames { // ee.schimke.composeai.rcplayer.protocol/RcHostNames|null[0]
+    final const val NAMESPACE_SEPARATOR // ee.schimke.composeai.rcplayer.protocol/RcHostNames.NAMESPACE_SEPARATOR|{}NAMESPACE_SEPARATOR[0]
+        final fun <get-NAMESPACE_SEPARATOR>(): kotlin/Char // ee.schimke.composeai.rcplayer.protocol/RcHostNames.NAMESPACE_SEPARATOR.<get-NAMESPACE_SEPARATOR>|<get-NAMESPACE_SEPARATOR>(){}[0]
+    final const val USER_NAMESPACE // ee.schimke.composeai.rcplayer.protocol/RcHostNames.USER_NAMESPACE|{}USER_NAMESPACE[0]
+        final fun <get-USER_NAMESPACE>(): kotlin/String // ee.schimke.composeai.rcplayer.protocol/RcHostNames.USER_NAMESPACE.<get-USER_NAMESPACE>|<get-USER_NAMESPACE>(){}[0]
+
+    final fun declaredName(kotlin/String, kotlin.collections/Set<kotlin/String>): kotlin/String? // ee.schimke.composeai.rcplayer.protocol/RcHostNames.declaredName|declaredName(kotlin.String;kotlin.collections.Set<kotlin.String>){}[0]
+    final fun isNamespaced(kotlin/String): kotlin/Boolean // ee.schimke.composeai.rcplayer.protocol/RcHostNames.isNamespaced|isNamespaced(kotlin.String){}[0]
+    final fun qualified(kotlin/String): kotlin/String // ee.schimke.composeai.rcplayer.protocol/RcHostNames.qualified|qualified(kotlin.String){}[0]
+    final fun resolve(kotlin/String, kotlin.collections/Set<kotlin/String>): kotlin/String // ee.schimke.composeai.rcplayer.protocol/RcHostNames.resolve|resolve(kotlin.String;kotlin.collections.Set<kotlin.String>){}[0]
+    final fun userName(kotlin/String): kotlin/String // ee.schimke.composeai.rcplayer.protocol/RcHostNames.userName|userName(kotlin.String){}[0]
+}
+
 final object ee.schimke.composeai.rcplayer.protocol/RcImpulseProcess : ee.schimke.composeai.rcplayer.protocol/RcOperation { // ee.schimke.composeai.rcplayer.protocol/RcImpulseProcess|null[0]
     final val opcode // ee.schimke.composeai.rcplayer.protocol/RcImpulseProcess.opcode|{}opcode[0]
         final fun <get-opcode>(): kotlin/Int // ee.schimke.composeai.rcplayer.protocol/RcImpulseProcess.opcode.<get-opcode>|<get-opcode>(){}[0]

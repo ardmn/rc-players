@@ -26,6 +26,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcHostAction
 import ee.schimke.composeai.rcplayer.protocol.RcHostMetadataAction
 import ee.schimke.composeai.rcplayer.protocol.RcHostNamedAction
 import ee.schimke.composeai.rcplayer.protocol.RcHostNamedActionValue
+import ee.schimke.composeai.rcplayer.protocol.RcHostNames
 import ee.schimke.composeai.rcplayer.protocol.RcIdList
 import ee.schimke.composeai.rcplayer.protocol.RcIdLookup
 import ee.schimke.composeai.rcplayer.protocol.RcIdMap
@@ -1737,16 +1738,9 @@ private constructor(
 
   public fun namedVariable(name: String): RcNamedVariable? = variableNames[resolveName(name)]
 
-  /**
-   * The declared name a host's [name] refers to, as AndroidX's `RcPlayerState` resolves it: a name
-   * with a `:` is used exactly; otherwise `USER:name` if the document declares it, then `name`.
-   */
+  /** [RcHostNames.resolve] over this document's declarations. */
   private fun resolveName(name: String): String =
-    when {
-      ':' in name -> name
-      "$USER_PREFIX:$name" in variableNames -> "$USER_PREFIX:$name"
-      else -> name
-    }
+    RcHostNames.resolve(name = name, declaredNames = variableNames.keys)
 
   public fun executeClick(block: RcClickActionBlock) {
     executeActions(
@@ -2559,9 +2553,6 @@ private const val DRAW_ID_MASK = 0xffff
 
 /** `PaintOperation.PTR_DEREFERENCE`. */
 private const val DRAW_ID_DEREFERENCE = 0x40000000
-
-/** The namespace AndroidX's `RcPlayerState` resolves an unqualified host name into first. */
-private const val USER_PREFIX = "USER"
 
 /**
  * A set of non-negative ids: one bit each below [DENSE_LIMIT], where a document's ids live, and a
