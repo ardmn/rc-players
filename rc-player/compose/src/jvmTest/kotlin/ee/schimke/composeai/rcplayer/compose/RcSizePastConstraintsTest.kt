@@ -73,24 +73,24 @@ class RcSizePastConstraintsTest : RcSizeLayoutTest() {
           modifier = Modifier.rcExactHeight(TALL_HEIGHT_PX.toDp()),
         )
 
-      assertEquals(TALL_HEIGHT_PX, childConstraints.minHeight)
-      assertEquals(TALL_HEIGHT_PX, childConstraints.maxHeight)
+      assertEquals(expected = TALL_HEIGHT_PX, actual = childConstraints.minHeight)
+      assertEquals(expected = TALL_HEIGHT_PX, actual = childConstraints.maxHeight)
     }
 
   @Test
   fun aFlatFixedHeightKeepsItsHeightBesideAWideIncomingWidth() {
     val fixed = Constraints(maxWidth = WIDE_INCOMING_PX).rcFixHeight(TALL_HEIGHT_PX)
 
-    assertEquals(TALL_HEIGHT_PX, fixed.minHeight)
-    assertEquals(TALL_HEIGHT_PX, fixed.maxHeight)
+    assertEquals(expected = TALL_HEIGHT_PX, actual = fixed.minHeight)
+    assertEquals(expected = TALL_HEIGHT_PX, actual = fixed.maxHeight)
   }
 
   @Test
   fun aFlatFixedHeightKeepsAWidthTheParentFixed() {
     val fixed = Constraints.fixedWidth(WIDE_INCOMING_PX).rcFixHeight(TALL_HEIGHT_PX)
 
-    assertEquals(WIDE_INCOMING_PX, fixed.minWidth)
-    assertEquals(WIDE_INCOMING_PX, fixed.maxWidth)
+    assertEquals(expected = WIDE_INCOMING_PX, actual = fixed.minWidth)
+    assertEquals(expected = WIDE_INCOMING_PX, actual = fixed.maxWidth)
   }
 
   @Test
@@ -104,8 +104,8 @@ class RcSizePastConstraintsTest : RcSizeLayoutTest() {
           modifier = Modifier.rcExactHeight(TALL_HEIGHT_PX.toDp()),
         )
 
-      assertEquals(WIDE_INCOMING_PX, childConstraints.minWidth)
-      assertEquals(WIDE_INCOMING_PX, childConstraints.maxWidth)
+      assertEquals(expected = WIDE_INCOMING_PX, actual = childConstraints.minWidth)
+      assertEquals(expected = WIDE_INCOMING_PX, actual = childConstraints.maxWidth)
     }
 
   @Test
@@ -125,6 +125,25 @@ class RcSizePastConstraintsTest : RcSizeLayoutTest() {
           "height $size",
         )
       }
+    }
+
+  @Test
+  fun aRequiredWidthRangeMaximumPastConstraintsLeavesTheHeightAsAnInfiniteOneDoes() =
+    with(density) {
+      val incoming = Constraints(minHeight = TALL_FIXED_HEIGHT_PX, maxHeight = TALL_FIXED_HEIGHT_PX)
+
+      assertEquals(
+        expected =
+          constraintsFor(
+            incoming = incoming,
+            modifier = Modifier.rcRequiredWidthIn(max = Dp.Infinity),
+          ),
+        actual =
+          constraintsFor(
+            incoming = incoming,
+            modifier = Modifier.rcRequiredWidthIn(max = PAST_CONSTRAINTS_PX.toDp()),
+          ),
+      )
     }
 
   @Test
@@ -265,23 +284,20 @@ class RcSizePastConstraintsTest : RcSizeLayoutTest() {
   }
 
   private companion object {
-    /** 2^20 px: past the 2^18 a `Constraints` axis holds, and well within an `Int`. */
-    const val PAST_CONSTRAINTS_PX = 1 shl (CONSTRAINTS_SIZE_BITS + 2)
+    /** Taller than the 8,190 px a `Constraints` leaves beside a width that needs 18 bits. */
+    const val TALL_FIXED_HEIGHT_PX = 9_000
 
     /** What `roundToInt` makes of +inf or 3e9 px on the flattened path. */
     const val ROUNDED_PAST_INT_PX = Int.MAX_VALUE
 
-    /** 2^18 - 2 px: the largest size a `Constraints` axis holds; 2^18 - 1 throws. */
-    const val LARGEST_CONSTRAINTS_PX = (1 shl CONSTRAINTS_SIZE_BITS) - 2
-
     /** Bounded incoming constraints, smaller than the scene. */
     val INCOMING = Constraints(maxWidth = 300, maxHeight = 400)
 
-    /** A width that needs 15 bits, leaving a `Constraints` 16 bits (65,535 px) of height. */
+    /** A width that needs 15 bits, leaving a `Constraints` 16 bits (65,534 px) of height. */
     const val WIDE_INCOMING_PX = 20_000
 
     /**
-     * Past the 65,535 px [WIDE_INCOMING_PX] leaves the height, within what a height alone holds.
+     * Past the 65,534 px [WIDE_INCOMING_PX] leaves the height, within what a height alone holds.
      */
     const val TALL_HEIGHT_PX = 100_000
 

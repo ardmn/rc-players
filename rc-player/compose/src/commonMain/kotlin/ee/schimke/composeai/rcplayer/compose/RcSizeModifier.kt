@@ -16,8 +16,6 @@
 
 // Ported from Compose's SizeNode, which throws on a size Constraints can't hold:
 // https://cs.android.com/androidx/platform/frameworks/support/+/66ea9cc404a4:compose/foundation/foundation-layout/src/commonMain/kotlin/androidx/compose/foundation/layout/Size.kt
-// Changed: rcConstraints; a size past Constraints, exact +inf included, is the largest it holds;
-// a negative size is 0.
 
 package ee.schimke.composeai.rcplayer.compose
 
@@ -187,12 +185,15 @@ private class RcSizeNode(element: RcSizeElement) : Modifier.Node(), LayoutModifi
         value < 0f -> 0
         else -> roundToPx()
       }
-    // `roundToPx` reads +inf and 2^31 px as Constraints.Infinity: none for a range max, a bound for
-    // an exact size (min == max).
+    // A range max past what Constraints holds is none, as +inf is; an exact size (min == max) stays
+    // a bound at the largest it holds, though `roundToPx` reads +inf and 2^31 px as Infinity.
     fun Dp.maxPixels(min: Dp): Int {
       val pixels = pixels() ?: return Constraints.Infinity
-      val unbounded = pixels == Constraints.Infinity && this != min
-      return if (unbounded) pixels else pixels.coerceAtMost(LARGEST_CONSTRAINT_PIXELS)
+      return when {
+        this == min -> pixels.coerceAtMost(LARGEST_CONSTRAINT_PIXELS)
+        pixels > LARGEST_CONSTRAINT_PIXELS -> Constraints.Infinity
+        else -> pixels
+      }
     }
     val maxWidth = element.maxWidth.maxPixels(min = element.minWidth)
     val maxHeight = element.maxHeight.maxPixels(min = element.minHeight)
@@ -257,7 +258,9 @@ private class RcSizeNode(element: RcSizeElement) : Modifier.Node(), LayoutModifi
         )
       }
     val placeable = measurable.measure(childConstraints)
-    return layout(placeable.width, placeable.height) { placeable.placeRelative(0, 0) }
+    return layout(width = placeable.width, height = placeable.height) {
+      placeable.placeRelative(x = 0, y = 0)
+    }
   }
 
   override fun IntrinsicMeasureScope.minIntrinsicWidth(

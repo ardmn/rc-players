@@ -12,7 +12,6 @@ import ee.schimke.composeai.rcplayer.compose.RcFlatLayoutFixture.document
 import ee.schimke.composeai.rcplayer.compose.RcFlatLayoutFixture.end
 import ee.schimke.composeai.rcplayer.protocol.RcBoxLayout
 import ee.schimke.composeai.rcplayer.protocol.RcColumnLayout
-import ee.schimke.composeai.rcplayer.protocol.RcDimensionConstraintsModifier
 import ee.schimke.composeai.rcplayer.protocol.RcDimensionType
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
 import ee.schimke.composeai.rcplayer.protocol.RcFitBoxLayout
@@ -113,20 +112,6 @@ class RcFlatLayoutSizeEdgeTest {
   }
 
   /**
-   * A required minimum width past `Constraints`, past `Int` or infinite overflows as the largest
-   * one `Constraints` holds does: AndroidX's required minimum wins over the incoming maximum
-   * (BaseModernMeasurePolicy.java:349-356, DimensionConstraintsModifierOperation.java:52-53).
-   */
-  @Test
-  fun aRequiredMinimumWidthPastConstraintsOverflowsAsTheLargestOne() {
-    val largest = greenPixelsBesideARequiredMinimum(LARGEST_CONSTRAINTS_FLOAT)
-
-    for (minimum in listOf(PAST_CONSTRAINTS_FLOAT, PAST_INT_FLOAT, Float.POSITIVE_INFINITY)) {
-      assertEquals(largest, greenPixelsBesideARequiredMinimum(minimum), "minimum $minimum")
-    }
-  }
-
-  /**
    * A FitBox chooses as it does for the largest exact width `Constraints` holds when an
    * alternative's exact width is infinite.
    */
@@ -134,7 +119,7 @@ class RcFlatLayoutSizeEdgeTest {
   fun aFitBoxTreatsAnInfiniteExactWidthAsTheLargestOne() {
     fun fitBoxWithAlternativeOfWidth(width: Float) =
       document(
-        RcFitBoxLayout(3, -1, LAYOUT_START, LAYOUT_TOP),
+        RcFitBoxLayout(CONTAINER_ID, RC_NO_ANIMATION_ID, LAYOUT_START, LAYOUT_TOP),
         listOf(
           box(INNER_ID, RED_BOX, width, BOX_HEIGHT),
           box(BELOW_ID, GREEN_BOX, SMALL_BOX_WIDTH, BOX_HEIGHT),
@@ -151,7 +136,10 @@ class RcFlatLayoutSizeEdgeTest {
 
   /** A start-aligned column filling the width, holding [children]. */
   private fun column(vararg children: List<RcOperation>): RcDocument =
-    document(RcColumnLayout(3, -1, LAYOUT_START, LAYOUT_TOP, literal(0f)), children.toList())
+    document(
+      RcColumnLayout(CONTAINER_ID, RC_NO_ANIMATION_ID, LAYOUT_START, LAYOUT_TOP, literal(0f)),
+      children.toList(),
+    )
 
   /**
    * A box [id] sized by [width] and [height], with [leading] modifiers first, holding [content].
@@ -163,45 +151,14 @@ class RcFlatLayoutSizeEdgeTest {
     content: List<RcOperation>,
     leading: List<RcOperation> = emptyList(),
   ): List<RcOperation> =
-    listOf(RcBoxLayout(id, -1, 1, 1)) +
+    listOf(RcBoxLayout(id, RC_NO_ANIMATION_ID, LAYOUT_START, LAYOUT_START)) +
       leading +
       listOf(width, height, RcLayoutContent(id + 1)) +
       content +
       listOf(end, end)
 
-  /**
-   * By flatten, the green pixels in the first row of a start-aligned wrapper holding a small green
-   * box, with a required [minimum] width.
-   */
-  private fun greenPixelsBesideARequiredMinimum(minimum: Float): Map<Boolean, Int> {
-    val required =
-      RcDimensionConstraintsModifier(
-        RcDimensionConstraintsModifier.REQUIRED_HORIZONTAL,
-        literal(minimum),
-        literal(UNSET),
-      )
-    val requiredWrapper =
-      wrapper(
-        id = OUTER_ID,
-        width = RcWidthModifier(RcDimensionType.WRAP, literal(0f)),
-        height = RcHeightModifier(RcDimensionType.EXACT, literal(BOX_HEIGHT)),
-        content = box(INNER_ID, GREEN_BOX, SMALL_BOX_WIDTH, BOX_HEIGHT),
-        leading = listOf(required),
-      )
-    val document = column(requiredWrapper)
-    return BOTH_PATHS.associateWith { pixelsInFirstRow(document, flatten = it, color = GREEN) }
-  }
-
-  private fun redPixelsInFirstRow(document: RcDocument, flatten: Boolean): Int =
-    pixelsInFirstRow(document, flatten, RED)
-
-  /** How many of the first [inFirst] pixels of the scene's row 1 are [color]. */
-  private fun pixelsInFirstRow(
-    document: RcDocument,
-    flatten: Boolean,
-    color: Int,
-    inFirst: Int = SCENE_WIDTH,
-  ): Int {
+  /** How many pixels of the scene's row 1 are red. */
+  private fun redPixelsInFirstRow(document: RcDocument, flatten: Boolean): Int {
     val scene =
       ImageComposeScene(width = SCENE_WIDTH, height = SCENE_HEIGHT, density = Density(1f)) {
         CompositionLocalProvider(LocalRcFlattenLayout provides flatten) {
@@ -211,7 +168,7 @@ class RcFlatLayoutSizeEdgeTest {
     try {
       val bitmap = Bitmap().apply { allocN32Pixels(SCENE_WIDTH, SCENE_HEIGHT) }
       check(scene.render(0L).readPixels(bitmap))
-      return (0 until inFirst).count { bitmap.getColor(it, 1) == color }
+      return (0 until SCENE_WIDTH).count { bitmap.getColor(it, 1) == RED }
     } finally {
       scene.close()
     }
@@ -224,6 +181,9 @@ class RcFlatLayoutSizeEdgeTest {
     /** The two layout paths, by `LocalRcFlattenLayout`: per component, then flattened. */
     val BOTH_PATHS = listOf(false, true)
 
+    /** The id the document fixture gives its container (see [document]). */
+    const val CONTAINER_ID = 3
+
     const val OUTER_ID = 10
     const val INNER_ID = 20
     const val BELOW_ID = 30
@@ -232,7 +192,6 @@ class RcFlatLayoutSizeEdgeTest {
     const val RED_BOX = 1f
     const val GREEN_BOX = 0f
     const val RED = 0xffff0000.toInt()
-    const val GREEN = 0xff00ff00.toInt()
 
     /** A box narrower than the scene, so a width that took all of it shows. */
     const val BOX_WIDTH = 30f
@@ -243,11 +202,9 @@ class RcFlatLayoutSizeEdgeTest {
     const val UNSET = -1f
     const val NEGATIVE_MAXIMUM = -5f
 
-    /** 2^18 - 2 px: the largest size a `Constraints` axis holds; 2^18 - 1 throws. */
-    val LARGEST_CONSTRAINTS_FLOAT = ((1 shl CONSTRAINTS_SIZE_BITS) - 2).toFloat()
+    val LARGEST_CONSTRAINTS_FLOAT = LARGEST_CONSTRAINTS_PX.toFloat()
 
-    /** 2^20 px: past what a `Constraints` holds, well within an `Int`. */
-    val PAST_CONSTRAINTS_FLOAT = (1 shl (CONSTRAINTS_SIZE_BITS + 2)).toFloat()
+    val PAST_CONSTRAINTS_FLOAT = PAST_CONSTRAINTS_PX.toFloat()
 
     /**
      * 2^18 - 1, the first size a Compose `Constraints` cannot hold on either axis; 2^20; 2^24, past

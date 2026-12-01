@@ -25,6 +25,12 @@ internal const val RC_NO_ANIMATION_ID: Int = -1
 /** The most bits a Compose `Constraints` gives one bounded axis (the other then gets 13). */
 internal const val CONSTRAINTS_SIZE_BITS: Int = 18
 
+/** 2^18 - 2 px: the largest size a `Constraints` axis holds; 2^18 - 1 throws. */
+internal const val LARGEST_CONSTRAINTS_PX: Int = (1 shl CONSTRAINTS_SIZE_BITS) - 2
+
+/** 2^20 px: past what a `Constraints` axis holds, and well within an `Int`. */
+internal const val PAST_CONSTRAINTS_PX: Int = 1 shl (CONSTRAINTS_SIZE_BITS + 2)
+
 /** A float's significand bits: past 2^24 it no longer holds every integer. */
 internal const val FLOAT_SIGNIFICAND_BITS: Int = 24
 
