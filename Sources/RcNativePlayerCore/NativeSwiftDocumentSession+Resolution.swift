@@ -142,7 +142,7 @@ extension NativeSwiftDocumentSession {
       return try applyFloatExpression(expression, resolveAnimatedValues: resolveAnimatedValues)
     case .integerExpression(let outputID, let expression):
       guard !overriddenIntegers.contains(outputID) else { return true }
-      setComputedInteger(outputID, try evaluateInteger(expression))
+      setInteger(outputID, try evaluateInteger(expression))
     case .colorExpression(let expression):
       if let color = color(of: expression) { setColor(expression.outputID, color) }
     case .colorTheme(let outputID, let light, let dark):
@@ -160,7 +160,7 @@ extension NativeSwiftDocumentSession {
       let position = NativeSwiftFloatExpression.resolve(lookup.index, values: floats)
       let index = nativeSwiftClampedInt(position)
       if listedIDs.indices.contains(index) {
-        setComputedInteger(lookup.outputID, listedIDs[index])
+        setInteger(lookup.outputID, listedIDs[index])
       }
     case .dataMapLookup(let lookup):
       try applyDataMapLookup(lookup)
@@ -185,7 +185,7 @@ extension NativeSwiftDocumentSession {
       attribute, timeSeconds: frameTimeSeconds, wallClock: frameWallClock)
     {
       setComputedFloat(attribute.outputID, interval)
-    } else if frameWallClock == nil, !hostPinnedFloatIDs.contains(attribute.outputID) {
+    } else if frameWallClock == nil, !overriddenFloats.contains(attribute.outputID) {
       // No wall clock: unset, like the calendar.
       floats[attribute.outputID] = nil
       integers[attribute.outputID] = nil
@@ -197,9 +197,7 @@ extension NativeSwiftDocumentSession {
   private func applyFloatExpression(
     _ expression: ParsedFloatExpression, resolveAnimatedValues: Bool = true
   ) throws -> Bool {
-    let writtenOver =
-      overriddenFloats.contains(expression.id) || hostPinnedFloatIDs.contains(expression.id)
-    guard !writtenOver else { return true }
+    guard !overriddenFloats.contains(expression.id) else { return true }
 
     let value = try evaluatedFloat(expression, resolveAnimatedValues: resolveAnimatedValues)
     setFloat(expression.id, value)
@@ -228,7 +226,7 @@ extension NativeSwiftDocumentSession {
         writeText(textID: lookup.outputID, text: mappedText)
       }
     case NativeSwiftDataMapType.int, NativeSwiftDataMapType.long, NativeSwiftDataMapType.boolean:
-      setComputedInteger(
+      setInteger(
         lookup.outputID, dataMapInteger(type: entry.type, valueID: entry.valueID))
     case NativeSwiftDataMapType.float:
       storeComputedFloat(lookup.outputID, floats[entry.valueID] ?? 0)

@@ -365,9 +365,10 @@ import Testing
     return document.data
   }
 
-  /// The reference writes an image size again on every pass, so neither a document action's
-  /// integer write nor a host's float write outlasts the next resolution.
-  @Test func anImageSizeComesBackAfterAWrite() throws {
+  /// The reference writes an image size again on every pass, so a document action's integer write
+  /// does not outlast the next resolution; a host's float write pins the id (AndroidX
+  /// `overrideFloat`, RemoteComposeState.java:318-324), so it does.
+  @Test func anImageSizeComesBackAfterAnIntegerWriteButNotAfterAHostFloat() throws {
     let session = try NativeSwiftDocumentSession.open(
       data: Self.imageDocument { $0.u8(Op.valueIntegerChangeAction).int(80).int(3) })
     _ = try session.click(componentID: 3, timeSeconds: 0)
@@ -375,7 +376,7 @@ import Testing
     #expect(values.floats[80] == 8 && values.floats[81] == 8, "\(values.floats[81] as Any)")
     #expect(session.setFloat(3, for: "w"))
     values = try session.probeValues(timeSeconds: 0)
-    #expect(values.floats[80] == 8 && values.integers[80] == 8, "\(values.floats[80] as Any)")
+    #expect(values.floats[80] == 3 && values.integers[80] == 3, "\(values.floats[80] as Any)")
   }
 
   /// A document action's integer write to a float variable is carried into a reopen, as a host's

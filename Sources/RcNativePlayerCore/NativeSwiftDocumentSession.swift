@@ -31,7 +31,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   @exclusivity(unchecked) var floats: [Int: Float]
   /// Current integer value by id (`RcPlayerState.integers`).
   @exclusivity(unchecked) var integers: [Int: Int]
-  /// Ids whose float expression stops running after an action write (`overriddenFloats`).
+  /// Ids a host or an action pinned: the document's own steps leave them alone until a clear.
   var overriddenFloats: Set<Int> = []
   /// Ids whose integer expression stops running after an action write (`overriddenIntegers`).
   var overriddenIntegers: Set<Int> = []
@@ -45,9 +45,6 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   let floatConstantIDs: Set<Int>
   /// Ids a document step or component value computes a float for (`computedFloatIDs(of:)`).
   let computedFloatIDs: Set<Int>
-  /// Float ids the host overrode with a value other than the computed one: the document's steps no
-  /// longer write them until a clear (AndroidX `overrideFloat`, RemoteComposeState.java:318-324).
-  var hostPinnedFloatIDs: Set<Int> = []
   /// The longs a host has set by name, over the document's `LongConstant`s.
   var longOverrides: [Int: Int64] = [:]
   /// The float arrays a host has set by name, over the lists the document keeps at those ids.
@@ -245,7 +242,6 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     writtenFloatIDs = other.writtenFloatIDs
     floatConstantIDs = other.floatConstantIDs
     computedFloatIDs = other.computedFloatIDs
-    hostPinnedFloatIDs = other.hostPinnedFloatIDs
     longOverrides = other.longOverrides
     floatArrayOverrides = other.floatArrayOverrides
     colors = other.colors

@@ -84,11 +84,7 @@ extension NativeSwiftDocumentSession {
     // `RcPlayerState.setNamedValue`: holds until the document writes it; claims a system id.
     switch value {
     case .float(let float):
-      guard !hostWriteLeavesComputedValue(variableID, float) else { break }
-
-      setFloat(variableID, float)
-      writtenFloatIDs.insert(variableID)
-      hostPinnedFloatIDs.insert(variableID)
+      overrideFloat(variableID, float)
     case .text(let text):
       setText(variableID, Self.nativeHostString(text))
       hostTextIDs.insert(variableID)
@@ -191,7 +187,7 @@ extension NativeSwiftDocumentSession {
       }
       writtenFloatIDs.remove(variableID)
       writtenIntegerAndTextIDs.remove(variableID)
-      hostPinnedFloatIDs.remove(variableID)
+      overriddenFloats.remove(variableID)
     case NativeSwiftNamedVariableType.string:
       // Drop the override instead of writing the text back, so the document can change it again.
       overrideText(textID: variableID, text: nil)
