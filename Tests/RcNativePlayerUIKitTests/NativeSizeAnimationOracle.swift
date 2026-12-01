@@ -74,6 +74,7 @@ struct NativeSizeAnimationOracle {
   /// `name={2=16.0, 8=100.0}` in the header as frame -> value; empty when absent.
   private static func frameMap(named name: String, in header: String) throws -> [Int: Float] {
     guard let start = header.range(of: "\(name)={") else { return [:] }
+
     let entries = header[start.upperBound...].prefix { $0 != "}" }
     return try Dictionary(
       uniqueKeysWithValues: entries.components(separatedBy: ", ").filter { !$0.isEmpty }.map {
@@ -269,6 +270,7 @@ func sizeAnimationMismatches(
     let (expectedFrame, actualFrame) = frames
     let differs = expectedFrame.contains { componentID, bounds in
       guard let laidOut = actualFrame[componentID] else { return true }
+
       let edgeErrors = [
         bounds.minX - laidOut.minX, bounds.minY - laidOut.minY,
         bounds.width - laidOut.width, bounds.height - laidOut.height,

@@ -141,6 +141,7 @@ import Foundation
       startTracking(component, placedBy: owner)
       return component.bounds
     }
+
     if states.values[stateIndex].current.frameNumber != frameNumber {
       componentsInCurrentFrame += 1
     }

@@ -87,6 +87,7 @@ final class NativeLayoutAnimations {
     guard let hostLayout,
       hostLayout.rootSize != hostGivenSize || hostLayout.densityScale != densityScale
     else { return }
+
     hostChangedLayout()
   }
 
