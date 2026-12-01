@@ -17,9 +17,6 @@
     private static let boxSide: CGFloat = 50
     /// How long `document`'s enter and exit take, in ms.
     private static let visibilityMilliseconds: Float = 300
-    /// Halfway through `document`'s exit.
-    private static let midExit = TimeInterval(visibilityMilliseconds) / millisecondsPerSecond / 2
-    private static let millisecondsPerSecond: TimeInterval = 1_000
 
     private struct Bytes {
       var data = Data()
@@ -227,7 +224,9 @@
     /// An exiting box that layout never placed (a tree built mid-exit) is laid out in the slot it
     /// had while visible, so its size animation and its own children start from that slot.
     @Test func anExitLayoutNeverPlacedIsLaidOutWhereItsSpaceWas() throws {
-      let (_, snapshot) = try transition(to: NativeSwiftVisibility.gone, elapsed: Self.midExit)
+      let millisecondsPerSecond: TimeInterval = 1_000
+      let midExitSeconds = TimeInterval(Self.visibilityMilliseconds) / millisecondsPerSecond / 2
+      let (_, snapshot) = try transition(to: NativeSwiftVisibility.gone, elapsed: midExitSeconds)
 
       let view = makeView(
         snapshot, layoutAnimations: NativeLayoutAnimations(reducesMotion: { false }))

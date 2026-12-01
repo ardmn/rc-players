@@ -125,7 +125,9 @@
       @Test func theFrameDriverRunsTheDisplayLinkUntilTheChangeLands() async throws {
         let host = try AppKitSizeAnimationHost(document: Documents.boxWithAHostWidthAndVisibility())
         defer { host.close() }
-        let writeSeconds = Self.secondsTheViewsOwnClockDoesNotReach
+        // An hour in, which the view's own clock, read by its display-link frames, does not reach
+        // during a test: such a frame goes back in time and cannot land a motion.
+        let writeSeconds: TimeInterval = 3_600
 
         host.writeBoxWidth(writtenWidth)
         try host.showFrame(atSeconds: writeSeconds)
@@ -144,10 +146,6 @@
       typealias Documents = NativeSizeAnimationTestDocuments
 
       private let writtenWidth = AppKitSizeAnimationHost.writtenBoxWidth
-
-      /// A document time an hour in, which the view's own clock, read by its display-link frames,
-      /// does not reach during a test: such a frame goes back in time and cannot land a motion.
-      private static let secondsTheViewsOwnClockDoesNotReach: TimeInterval = 3_600
     }
   }
 #endif

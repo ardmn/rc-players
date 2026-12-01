@@ -53,18 +53,21 @@
     /// A StateLayout branch switch rebuilds the AppKit view tree; an unrelated box animating
     /// meanwhile keeps animating, as it does on AndroidX, whose components are not rebuilt.
     @Test func aStateLayoutSwitchMidAnimationLeavesAnotherBoxAnimating() throws {
+      // Mid-animation: two frames after the first write. The document starts on branch 0.
+      let framesIntoTheAnimation = 2
+      let secondStateBranch = 1
       let oracle = try NativeSizeAnimationOracle.load(sizeAnimationWidthOracle)
       let initialWidth = try #require(oracle.expectedBounds.first?[NativeTestDocuments.boxID]).width
       let host = try AppKitSizeAnimationHost(
         document: Documents.boxBesideAStateLayout(initialWidth: Float(initialWidth)))
       defer { host.close() }
       let switchFrame =
-        try #require(oracle.hostValueWrites.keys.min()) + Self.framesIntoTheAnimation
+        try #require(oracle.hostValueWrites.keys.min()) + framesIntoTheAnimation
 
       let shownWidths = try host.showFrames(of: oracle) { frame in
         host.writeHostValue(of: oracle, onFrame: frame)
         if frame == switchFrame {
-          #expect(host.session.setInteger(Self.secondStateBranch, for: Documents.stateIndexName))
+          #expect(host.session.setInteger(secondStateBranch, for: Documents.stateIndexName))
         }
       } readFrame: {
         try host.boxBounds().width
@@ -81,11 +84,6 @@
     }
 
     typealias Documents = NativeSizeAnimationTestDocuments
-
-    /// How many frames after the first write the StateLayout switches: mid-animation.
-    private static let framesIntoTheAnimation = 2
-    /// The StateLayout branch the switch shows; the document starts on branch 0.
-    private static let secondStateBranch = 1
 
     /// What one AppKit run showed on each frame: the oracle components' bounds, and whether the
     /// view asked for another frame after it.

@@ -41,16 +41,26 @@
       /// measured label's width, centred in the button (AndroidX RowLayout wraps its children and
       /// BoxLayout centres them).
       @Test func aCaptureLaysABoundSizeOutAtItsMeasuredWidth() throws {
+        // A catalog-corpus edge button whose label row's width is measured (a bound size), and its
+        // ids as that document's generator numbers them: label text, row, and the button box.
+        let edgeButtonDocumentName = "edgebutton__ideal__default__compact.rc"
+        let edgeButtonLabelID = -9
+        let edgeButtonLabelRowID = -7
+        let edgeButtonID = -5
+        // The repository's catalog corpus, `scripts/rc-catalog-corpus/corpus`.
+        let catalogCorpus = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+          .deletingLastPathComponent().deletingLastPathComponent()
+          .appendingPathComponent("scripts/rc-catalog-corpus/corpus")
         let edgeButton = try Data(
-          contentsOf: Self.catalogCorpusDocument(Self.edgeButtonDocumentName))
+          contentsOf: catalogCorpus.appendingPathComponent(edgeButtonDocumentName))
 
         let frame = try NativeAppKitWindowController.renderFrame(
           data: edgeButton, timeSeconds: 0, hostConditions: .activeAppWithMotion)
 
         let tree = NativeSizeAnimationTree(frame.tree)
-        let label = try tree.bounds(of: Self.edgeButtonLabelID)
-        let labelRow = try tree.bounds(of: Self.edgeButtonLabelRowID)
-        let button = try tree.bounds(of: Self.edgeButtonID)
+        let label = try tree.bounds(of: edgeButtonLabelID)
+        let labelRow = try tree.bounds(of: edgeButtonLabelRowID)
+        let button = try tree.bounds(of: edgeButtonID)
         #expect(label.width > 0, "the label is measured")
         #expect(labelRow.width == label.width)
         #expect(labelRow.minX == (button.width - labelRow.width) / 2)
@@ -91,21 +101,6 @@
 
       /// Where the click tests click, inside the oracle documents' 100 x 100: any point but 0.
       private static let clickX: CGFloat = 60
-
-      /// A catalog-corpus edge button whose label row's width is measured (a bound size).
-      private static let edgeButtonDocumentName = "edgebutton__ideal__default__compact.rc"
-      /// The edge button's ids as that document's generator numbers them: its label text, the row
-      /// wrapping it, and the button box the row is centred in.
-      private static let edgeButtonLabelID = -9
-      private static let edgeButtonLabelRowID = -7
-      private static let edgeButtonID = -5
-
-      /// `name` in the repository's catalog corpus (`scripts/rc-catalog-corpus/corpus`).
-      private static func catalogCorpusDocument(_ name: String) -> URL {
-        URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-          .deletingLastPathComponent().appendingPathComponent("scripts/rc-catalog-corpus/corpus")
-          .appendingPathComponent(name)
-      }
     }
   }
 #endif
