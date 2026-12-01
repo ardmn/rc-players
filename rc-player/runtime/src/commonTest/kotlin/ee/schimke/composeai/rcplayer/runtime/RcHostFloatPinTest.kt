@@ -146,7 +146,7 @@ class RcHostFloatPinTest {
     state.forgetRecentClockReads()
     state.beginFrame(timeSeconds = SECOND_FRAME_SECONDS)
     state.applyFloatExpression(ClockCopy.copyExpression)
-    val drawn = state.resolve(variableReference(ClockCopy.OUTPUT_ID))
+    val drawn = state.resolve(floatReference(ClockCopy.OUTPUT_ID))
 
     assertEquals(expected = HOST_VALUE, actual = drawn)
     assertFalse(state.readContinuousClockRecently)
@@ -454,7 +454,7 @@ class RcHostFloatPinTest {
       val copyExpression =
         RcFloatExpression(
           id = OUTPUT_ID,
-          expression = listOf(variableReference(INPUT_ID)),
+          expression = listOf(floatReference(INPUT_ID)),
           animation = null,
         )
 
@@ -544,7 +544,7 @@ class RcHostFloatPinTest {
       val springExpression =
         RcFloatExpression(
           id = OUTPUT_ID,
-          expression = listOf(variableReference(INPUT_ID)),
+          expression = listOf(floatReference(INPUT_ID)),
           animation = SPRING_WORDS,
         )
 
@@ -580,7 +580,7 @@ class RcHostFloatPinTest {
       val copyExpression =
         RcFloatExpression(
           id = OUTPUT_ID,
-          expression = listOf(variableReference(RcSystemVariables.ANIMATION_TIME)),
+          expression = listOf(floatReference(RcSystemVariables.ANIMATION_TIME)),
           animation = null,
         )
 
@@ -727,7 +727,7 @@ class RcHostFloatPinTest {
       const val KEY_TEXT_ID = FIRST_DOCUMENT_ID + 1
       const val MAP_ID = FIRST_DOCUMENT_ID + 2
       const val OUTPUT_ID = FIRST_DOCUMENT_ID + 3
-      const val OUTPUT_NAME = "${RcNamedVariable.USER_DOMAIN}:looked-up"
+      val OUTPUT_NAME = RcHostNames.userName("looked-up")
       const val KEY = "size"
       const val ENTRY_VALUE = 2f
 
