@@ -40,6 +40,10 @@ enum DifferentialRule: String, CaseIterable, CustomStringConvertible {
   /// The native controller and session refuse a NaN or infinite float
   /// (`NativeSwiftNamedVariableDeclarations.accepts`); the Kotlin controller checks only the type.
   case nativeRefusesNonFiniteFloat
+  /// The native controller refuses a float array holding NaN or an infinity
+  /// (`NativeSwiftNamedVariableDeclarations.isWritableFloatArray`); the Kotlin player takes it, as
+  /// AndroidX's `UpdateDynamicFloatList` writes any float into a list.
+  case nativeRefusesNonFiniteFloatArrayElement
   /// The native side refuses a host string longer than a document string may be
   /// (`NativeSwiftDocumentDecoder.maximumStringBytes`); the Kotlin controller has no limit.
   case nativeRefusesOverLongString
@@ -63,6 +67,10 @@ enum DifferentialRule: String, CaseIterable, CustomStringConvertible {
     case (.nativeRefusesNonFiniteFloat, .setFloat(_, let float)):
       return !float.isFinite
         && refusalExplains(context, target: target, kotlinShows: DifferentialSpelling.float(float))
+    case (.nativeRefusesNonFiniteFloatArrayElement, .setFloatArray(_, let floats)):
+      return !floats.allSatisfy(\.isFinite)
+        && refusalExplains(
+          context, target: target, kotlinShows: DifferentialSpelling.floatArray(floats))
     case (.nativeRefusesOverLongString, .setString(_, let index)):
       let overLong =
         context.fixture.strings[index].utf8.count > NativeSwiftDocumentDecoder.maximumStringBytes

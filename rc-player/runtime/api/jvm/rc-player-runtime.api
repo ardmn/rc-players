@@ -1084,6 +1084,13 @@ public final class ee/schimke/composeai/rcplayer/runtime/RcSoundEffect$Play : ee
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class ee/schimke/composeai/rcplayer/runtime/RcStateData {
+	public static final field INSTANCE Lee/schimke/composeai/rcplayer/runtime/RcStateData;
+	public static final field MAX_STATE_DATA I
+	public final fun acceptsHostValue (Lee/schimke/composeai/rcplayer/protocol/RcNamedVariable;Lee/schimke/composeai/rcplayer/runtime/RcNamedValue;)Z
+	public final fun keepsHostOverride (Lee/schimke/composeai/rcplayer/protocol/RcNamedVariable;)Z
+}
+
 public final class ee/schimke/composeai/rcplayer/runtime/RcStyledText {
 	public fun <init> (Ljava/lang/String;FFIIZLjava/lang/String;[BFFFLjava/util/List;IIIIZZIILjava/lang/Float;)V
 	public synthetic fun <init> (Ljava/lang/String;FFIIZLjava/lang/String;[BFFFLjava/util/List;IIIIZZIILjava/lang/Float;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
