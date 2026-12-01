@@ -1401,7 +1401,8 @@
     ///
     /// A sized structural view is trusted too: only the unsized ones need an ancestor's size.
     private var laidOutSize: CGSize? {
-      arrangedBounds.isEmpty ? nil : arrangedBounds.size
+      let arranged = arrangedBounds
+      return arranged.isEmpty ? nil : arranged.size
     }
 
     /// Prints this subtree's laid-out geometry, for comparing against the reference player's.
@@ -1435,22 +1436,21 @@
         }
         return
       }
+      let ownOrInheritedSize = laidOutSize ?? inherited
       if wanted.contains(node.componentID) {
         // A structural view is transparent to layout: its children are flattened into its parent's
         // arrangement and it is never given a frame of its own, so its bounds are not a size. The
         // size such a component *has* is the area it was flattened into, which is the nearest
         // ancestor that layout did size. Reporting its own empty bounds instead resolves the binding
         // to zero, and a scale of zero draws exactly as little as the pre-layout estimate did.
-        let measurable = laidOutSize ?? inherited
-        if let measurable {
+        if let measurable = ownOrInheritedSize {
           result[node.componentID] = NativeSwiftMeasuredSize(
             width: Float(measurable.width), height: Float(measurable.height),
             scroll: scrollMeasurement)
         }
       }
-      let forChildren = laidOutSize ?? inherited
       for child in componentChildren {
-        child.collectMeasuredSizes(of: wanted, into: &result, inherited: forChildren)
+        child.collectMeasuredSizes(of: wanted, into: &result, inherited: ownOrInheritedSize)
       }
     }
 
