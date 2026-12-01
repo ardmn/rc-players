@@ -130,8 +130,8 @@ import Testing
     writer.u8(NativeSwiftWireOpcode.dataFloat).int(stepID).float(1)
     writer.u8(NativeSwiftWireOpcode.dataFloat).int(untilID).float(0)
     writer.loop(
-      fromWord: Writer.nanReference(fromID), stepWord: Writer.nanReference(stepID),
-      untilWord: Writer.nanReference(untilID), body: Documents.drawUnitSquare)
+      from: .variable(fromID), step: .variable(stepID), until: .variable(untilID),
+      Documents.drawUnitSquare)
     Documents.drawUnitSquare(writer)
 
     let draws = try Self.draws(writer.data)
@@ -202,7 +202,7 @@ import Testing
     let noAnimation = -1
     writer.u8(NativeSwiftWireOpcode.layoutCanvas).int(Documents.componentID).int(noAnimation)
     writer.u8(NativeSwiftWireOpcode.canvasOperations)
-    writer.loop(from: from, step: step, until: until, body: Documents.drawUnitSquare)
+    writer.loop(from: from, step: step, until: until, Documents.drawUnitSquare)
     Documents.drawUnitSquare(writer)
     // Closes the canvas operations, the canvas, the content and the root.
     for _ in 0..<4 { writer.u8(NativeSwiftWireOpcode.containerEnd) }

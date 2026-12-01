@@ -81,6 +81,15 @@
     public let textValue: String?
 
     public var kind: Kind? { Kind(rawValue: dataType) }
+
+    /// Text by code units and floats NaN-stably (`NativeRedrawEquality`): a change of Unicode form
+    /// reaches the component's view, and an unchanged NaN does not update it every frame.
+    public static func == (lhs: Self, rhs: Self) -> Bool {
+      lhs.id == rhs.id && lhs.dataType == rhs.dataType
+        && NativeRedrawEquality.same(lhs.floatValue, rhs.floatValue)
+        && lhs.integerValue == rhs.integerValue
+        && NativeRedrawEquality.same(lhs.textValue, rhs.textValue)
+    }
   }
 
   enum NativeCustomReturnValue {

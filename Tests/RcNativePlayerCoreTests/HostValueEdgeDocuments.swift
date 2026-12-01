@@ -154,32 +154,6 @@ enum HostValueEdgeDocuments {
     }
   }
 
-  /// A float `DataMapLookup` into `outputID` (named `outputName`): the key text `lookupKey` looks
-  /// up `lookedUpValue`.
-  enum FloatFromDataMap {
-    static let mapID = 70
-    static let valueID = 71
-    static let outputID = 73
-    static let outputName = "USER:looked-up"
-    static let lookupKey = "key"
-    static let lookedUpValue: Float = 2.75
-
-    static func document() -> Data {
-      let writer = Writer()
-      writer.header(width: documentSide, height: documentSide)
-      writer.text(id: textID, lookupKey)
-      writer.u8(Op.dataFloat).int(valueID).float(lookedUpValue)
-      let keyBytes = Array(lookupKey.utf8)
-      let entryCount = 1
-      writer.u8(Op.idMap).int(mapID).int(entryCount).int(keyBytes.count).raw(Data(keyBytes))
-        .u8(NativeSwiftDataMapType.float).int(valueID)
-      writer.declareFloat(id: outputID, value: 0, name: outputName)
-      writer.u8(Op.dataMapLookup).int(outputID).int(mapID).int(textID)
-      writer.u8(Op.layoutRoot).int(1).u8(Op.containerEnd)
-      return writer.data
-    }
-  }
-
   // MARK: - Text
 
   /// A `CoreText` autosizing between the floats named `minimumName` and `maximumName`.
@@ -308,7 +282,7 @@ enum HostValueEdgeDocuments {
       let writer = Writer()
       writer.header(width: documentSide, height: documentSide)
       writer.u8(Op.dataFloat).int(indexID).float(-1)
-      writer.loop(indexID: indexID, from: 0, step: step, until: .infinity, body: drawUnitSquare)
+      writer.loop(indexID: indexID, from: 0, step: step, until: .infinity, drawUnitSquare)
       writer.u8(Op.drawRect).int(Writer.nanReference(indexID)).float(0).float(1).float(1)
       return writer.data
     }
@@ -338,24 +312,6 @@ extension Writer {
     u8(NativeSwiftWireOpcode.animatedFloat).int(id).int(lengths).int(target)
       .float(Metadata.springMarker).float(stiffness).float(damping).float(stopThreshold)
       .int(NativeSwiftSpringBoundaryMode.none.rawValue)
-  }
-
-  /// A `LoopStart` of literal bounds whose body is `body`, closed. An `indexID` of 0 sets no index.
-  func loop(
-    indexID: Int = 0, from: Float, step: Float, until: Float, body: (Writer) -> Void
-  ) {
-    loop(
-      indexID: indexID, fromWord: Writer.literal(from), stepWord: Writer.literal(step),
-      untilWord: Writer.literal(until), body: body)
-  }
-
-  /// A `LoopStart` whose bounds are float words (a literal or a variable reference), closed.
-  func loop(
-    indexID: Int = 0, fromWord: Int, stepWord: Int, untilWord: Int, body: (Writer) -> Void
-  ) {
-    u8(NativeSwiftWireOpcode.loopStart).int(indexID).int(fromWord).int(stepWord).int(untilWord)
-    body(self)
-    u8(NativeSwiftWireOpcode.containerEnd)
   }
 
   /// A `TextLayout` left open for its modifiers: no animation, normal style, the default family,

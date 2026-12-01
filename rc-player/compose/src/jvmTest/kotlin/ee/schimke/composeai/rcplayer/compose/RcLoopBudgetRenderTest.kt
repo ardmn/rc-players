@@ -21,6 +21,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcFloatConstant
 import ee.schimke.composeai.rcplayer.protocol.RcFloatWord
 import ee.schimke.composeai.rcplayer.protocol.RcHeader
 import ee.schimke.composeai.rcplayer.protocol.RcHeightModifier
+import ee.schimke.composeai.rcplayer.protocol.RcHostNames
 import ee.schimke.composeai.rcplayer.protocol.RcLayoutContent
 import ee.schimke.composeai.rcplayer.protocol.RcLoopOperation
 import ee.schimke.composeai.rcplayer.protocol.RcNamedVariable
@@ -462,7 +463,7 @@ class RcLoopBudgetRenderTest {
     const val NO_ANIMATION = -1
 
     /** The host value that drives the first canvas: a visibility, a condition or a row width. */
-    val HOST_NAME = rcUserName("host")
+    val HOST_NAME = RcHostNames.userName("host")
 
     /** AndroidX `Component.Visibility.VISIBLE`, `GONE`, `INVISIBLE` (Component.java:548-550). */
     const val VISIBLE = 1f

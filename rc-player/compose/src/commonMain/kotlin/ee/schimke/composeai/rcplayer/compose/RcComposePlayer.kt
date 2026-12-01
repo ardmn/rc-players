@@ -728,10 +728,7 @@ internal fun RcComposePlayerResolved(
   val applyHostValues: (Map<String, RcNamedValue>) -> Unit =
     remember(state) {
       { current ->
-        (appliedNamedValues.keys - current.keys).forEach(state::clearNamedValue)
-        current.forEach { (name, value) ->
-          if (appliedNamedValues[name] != value) state.setNamedValue(name, value)
-        }
+        state.applyHostValueChanges(applied = appliedNamedValues, current = current)
         appliedNamedValues.clear()
         appliedNamedValues.putAll(current)
       }

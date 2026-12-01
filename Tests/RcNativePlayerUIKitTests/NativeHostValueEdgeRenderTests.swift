@@ -154,23 +154,22 @@
     @Test func aNaNWriteIsTheSameValueAsAnyNaN() {
       let otherPayloadNaN = Float(bitPattern: Float.nan.bitPattern | 1)
 
-      #expect(NativeSwiftNamedValue.float(.nan).isSameValue(as: .float(otherPayloadNaN)))
-      #expect(NativeSwiftNamedValue.floatArray([1, .nan]).isSameValue(as: .floatArray([1, .nan])))
-      #expect(
-        NativeSwiftNamedValue.integer(3, float: .nan).isSameValue(as: .integer(3, float: .nan)))
+      #expect(NativeSwiftNamedValue.float(.nan) == .float(otherPayloadNaN))
+      #expect(NativeSwiftNamedValue.floatArray([1, .nan]) == .floatArray([1, .nan]))
+      #expect(NativeSwiftNamedValue.integer(3, float: .nan) == .integer(3, float: .nan))
     }
 
     /// Kotlin's boxed `==` tells 0 from -0 (`floatToIntBits`), unlike IEEE `==`.
     @Test func zeroIsNotTheSameWriteAsNegativeZero() {
-      #expect(!NativeSwiftNamedValue.float(0).isSameValue(as: .float(-0.0)))
+      #expect(NativeSwiftNamedValue.float(0) != .float(-0.0))
     }
 
     @Test func differentWritesAreNotTheSame() {
-      #expect(!NativeSwiftNamedValue.float(.nan).isSameValue(as: .float(1)))
-      #expect(!NativeSwiftNamedValue.integer(3, float: nil).isSameValue(as: .integer(3, float: 3)))
-      #expect(!NativeSwiftNamedValue.floatArray([.nan]).isSameValue(as: .floatArray([.nan, 1])))
-      #expect(!NativeSwiftNamedValue.float(1).isSameValue(as: .text("1")))
-      #expect(NativeSwiftNamedValue.text("a").isSameValue(as: .text("a")))
+      #expect(NativeSwiftNamedValue.float(.nan) != .float(1))
+      #expect(NativeSwiftNamedValue.integer(3, float: nil) != .integer(3, float: 3))
+      #expect(NativeSwiftNamedValue.floatArray([.nan]) != .floatArray([.nan, 1]))
+      #expect(NativeSwiftNamedValue.float(1) != .text("1"))
+      #expect(NativeSwiftNamedValue.text("a") == .text("a"))
     }
 
     // MARK: - Draw commands on UIKit

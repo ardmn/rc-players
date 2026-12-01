@@ -15,6 +15,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcFloatConstant
 import ee.schimke.composeai.rcplayer.protocol.RcFloatWord
 import ee.schimke.composeai.rcplayer.protocol.RcHeader
 import ee.schimke.composeai.rcplayer.protocol.RcHeightModifier
+import ee.schimke.composeai.rcplayer.protocol.RcHostNames
 import ee.schimke.composeai.rcplayer.protocol.RcImageLayout
 import ee.schimke.composeai.rcplayer.protocol.RcLayoutContent
 import ee.schimke.composeai.rcplayer.protocol.RcNamedVariable
@@ -273,7 +274,7 @@ class RcNativeSnapshotHostValueTest {
             RcNamedVariable(
               id = id,
               type = RcNamedVariable.FLOAT_TYPE,
-              name = rcUserName(HOST_NAME),
+              name = RcHostNames.userName(HOST_NAME),
             ),
             RcRootLayout(componentId = ROOT_COMPONENT_ID),
             RC_CONTAINER_END,
@@ -290,7 +291,7 @@ class RcNativeSnapshotHostValueTest {
           HEADER,
           listOf(
             RcFloatConstant(HOST_ID, literal(1f)),
-            RcNamedVariable(HOST_ID, RcNamedVariable.FLOAT_TYPE, rcUserName(HOST_NAME)),
+            RcNamedVariable(HOST_ID, RcNamedVariable.FLOAT_TYPE, RcHostNames.userName(HOST_NAME)),
             RcBitmapData(
               imageId = BITMAP_ID,
               width = 1,
@@ -327,7 +328,7 @@ class RcNativeSnapshotHostValueTest {
       HEADER,
       listOf(
         RcFloatConstant(HOST_ID, literal(INITIAL_TEXT_SIZE)),
-        RcNamedVariable(HOST_ID, RcNamedVariable.FLOAT_TYPE, rcUserName(HOST_NAME)),
+        RcNamedVariable(HOST_ID, RcNamedVariable.FLOAT_TYPE, RcHostNames.userName(HOST_NAME)),
         RcTextData(TITLE_ID, "ab"),
         RcRootLayout(ROOT_COMPONENT_ID),
         RcLayoutContent(-3),

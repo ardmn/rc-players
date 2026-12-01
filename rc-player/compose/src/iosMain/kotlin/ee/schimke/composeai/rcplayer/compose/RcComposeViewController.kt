@@ -8,7 +8,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.window.ComposeUIViewController
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
 import ee.schimke.composeai.rcplayer.protocol.RcFloatList
-import ee.schimke.composeai.rcplayer.protocol.RcNamedVariable
 import ee.schimke.composeai.rcplayer.protocol.RcOperationProfiles
 import ee.schimke.composeai.rcplayer.runtime.RcNamedValue
 import ee.schimke.composeai.rcplayer.runtime.RcPlayerEvent
@@ -37,13 +36,11 @@ public class RcComposePlayerController {
   }
 
   internal val values = mutableStateMapOf<String, RcNamedValue>()
-
-  /** The attached document's named variables by declared name, the last declaration winning. */
-  private var variables: Map<String, RcNamedVariable> = emptyMap()
+  private val store = RcHostValueStore(values)
 
   /** Names declared by the document currently attached to the player. */
   public val names: List<String>
-    get() = variables.keys.sorted()
+    get() = store.declaredVariables.keys.sorted()
 
   /** Sets a float variable, returning false when [name] is absent or has a different type. */
   public fun setFloat(name: String, value: Float): Boolean =
@@ -89,9 +86,10 @@ public class RcComposePlayerController {
    * infinities are taken, as AndroidX writes any float into a list.
    */
   public fun setFloatArray(name: String, values: FloatArray): Boolean {
-    // Counted before it is copied: a host's array can be far larger than a float list holds.
+    // Counted before it is copied: a host's array can be far larger than a float list holds. The
+    // store checks the copy against `RcFloatList.canHold`.
     if (values.size > RcFloatList.MAX_VALUES) return false
-    return set(name, RcNamedValue.FloatArrayValue(values.toList()))
+    return set(name = name, value = RcNamedValue.FloatArrayValue(values.toList()))
   }
 
   /**
@@ -100,56 +98,18 @@ public class RcComposePlayerController {
    * does not declare [name], or declares it at an id [RcStateData.keepsHostOverride] refuses;
    * clearing a name with no value set changes nothing.
    */
-  public fun clear(name: String): Boolean {
-    val declaredName = declaredName(name) ?: return false
-    if (!RcStateData.keepsHostOverride(variables.getValue(declaredName))) return false
-    values.remove(declaredName)
-    return true
-  }
+  public fun clear(name: String): Boolean = store.clear(name)
 
   /**
-   * Attaches a new document's declarations (none for one that failed to load). Each stored value is
-   * re-keyed under the name `RcPlayerState` resolves its key to, and dropped where the state would
-   * not apply it ([RcStateData.acceptsHostValue]), so a stale key never reaches a retyped variable.
+   * Attaches a new document's declarations (none for one that failed to load); see
+   * [RcHostValueStore.attach].
    */
   internal fun attach(document: RcDocument?) {
-    // Every declaration in stream order, as `RcPlayerState` loads them, so a repeated name resolves
-    // to the same variable here and there.
-    variables =
-      document?.operations?.filterIsInstance<RcNamedVariable>()?.associateBy { it.name }.orEmpty()
-    for ((key, value) in values.toMap()) {
-      val resolved = declaredName(key)
-      if (resolved == null || !RcStateData.acceptsHostValue(variables[resolved], value)) {
-        values.remove(key)
-      } else if (resolved != key) {
-        values.remove(key)
-        values[resolved] = value
-      }
-    }
+    store.attach(declaredVariables(document))
   }
 
-  private fun set(name: String, value: RcNamedValue): Boolean {
-    val declaredName = declaredName(name) ?: return false
-    if (!RcStateData.acceptsHostValue(variables[declaredName], value)) return false
-    values[declaredName] = value
-    return true
-  }
-
-  /**
-   * The declared name [name] addresses, resolved as `RcPlayerState` resolves a host name: a name
-   * with a namespace as written, otherwise the same name in `USER:` when the document declares it
-   * there, otherwise the bare name. Null when the document declares none of them.
-   */
-  private fun declaredName(name: String): String? {
-    val resolved =
-      when {
-        ':' in name -> name
-        "${RcNamedVariable.USER_DOMAIN}:$name" in variables ->
-          "${RcNamedVariable.USER_DOMAIN}:$name"
-        else -> name
-      }
-    return resolved.takeIf { it in variables }
-  }
+  private fun set(name: String, value: RcNamedValue): Boolean =
+    store.set(name = name, value = value)
 }
 
 private var didWarnAboutHighRefreshRatePlist = false

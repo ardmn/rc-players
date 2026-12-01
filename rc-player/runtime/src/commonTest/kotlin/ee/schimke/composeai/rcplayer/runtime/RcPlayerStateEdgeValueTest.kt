@@ -134,7 +134,7 @@ class RcPlayerStateEdgeValueTest {
     val state = emptyState()
     fun declareList(length: Float) {
       state.setFloat(LENGTH_ID, length)
-      state.applyDataOperation(RcDynamicFloatList(LIST_ID, variableReference(LENGTH_ID)))
+      state.applyDataOperation(RcDynamicFloatList(LIST_ID, floatReference(LENGTH_ID)))
     }
     val outOfRange = listOf(ANDROIDX_MAX_LIST_LENGTH + 1f, -1f, Float.POSITIVE_INFINITY)
 
@@ -156,7 +156,7 @@ class RcPlayerStateEdgeValueTest {
     val state = emptyState()
     state.setFloat(LENGTH_ID, Float.NaN)
 
-    state.applyDataOperation(RcDynamicFloatList(LIST_ID, variableReference(LENGTH_ID)))
+    state.applyDataOperation(RcDynamicFloatList(LIST_ID, floatReference(LENGTH_ID)))
 
     assertEquals(0, state.floatValues(LIST_ID)?.size)
   }
@@ -194,9 +194,9 @@ class RcPlayerStateEdgeValueTest {
     val loop =
       RcLoopOperation(
         0,
-        variableReference(FROM_ID),
-        variableReference(STEP_ID),
-        variableReference(UNTIL_ID),
+        floatReference(FROM_ID),
+        floatReference(STEP_ID),
+        floatReference(UNTIL_ID),
       )
     forEachLoopValue(loop, bodyOperations = 0, indices::add)
     return indices

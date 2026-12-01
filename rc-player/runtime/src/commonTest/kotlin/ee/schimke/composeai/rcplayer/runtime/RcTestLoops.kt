@@ -22,7 +22,7 @@ internal fun loopUntil(untilId: Int): RcLoopOperation =
     indexVariableId = NO_INDEX_VARIABLE,
     from = RcFloatWord.literal(0f),
     step = RcFloatWord.literal(1f),
-    until = variableReference(untilId),
+    until = floatReference(untilId),
   )
 
 /** A version 1.0.0 document of [operations]. */

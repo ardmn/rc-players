@@ -6,7 +6,11 @@ Three benchmark lanes cover the native Swift player across core, mobile (iOS), a
    runs `NativeSwiftBenchmark` in Release mode on Darwin or Linux. Measures decode, first frame,
    steady frame, replacement, and RSS growth across the 6 comparative fixtures plus a synthetic
    dense feed card (~65 nodes, 10 named variables, 5 expressions), along with 20-card feed arrival,
-   single/burst host-value updates, and static wall-clock reuse.
+   single/burst host-value updates, static wall-clock reuse, and the per-frame cost of value
+   resolution in four document shapes at sizes 100, 1000 and 5000 (`scenarios.resolutionCost`),
+   and the per-frame text reset of a document with 100 and 1000 texts, one written by a host and
+   one by a text step (`scenarios.textReset`), which fails when 1000 texts cost over 2x 100
+   (`budgets.textResetGrowth`).
 2. **Mobile / iOS simulator (`scripts/measure-apple-players-simulator.sh` → `build/apple-player-simulator-benchmark.json`)**:
    compares CMP and native UIKit in the same Release simulator app on startup, first presentation,
    120-frame animation cadence, `UIScrollView` scroll, 12-card feed arrival, and document

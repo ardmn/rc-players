@@ -23,6 +23,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcGraphicsLayerAttribute
 import ee.schimke.composeai.rcplayer.protocol.RcGraphicsLayerModifier
 import ee.schimke.composeai.rcplayer.protocol.RcHeader
 import ee.schimke.composeai.rcplayer.protocol.RcHeightModifier
+import ee.schimke.composeai.rcplayer.protocol.RcHostNames
 import ee.schimke.composeai.rcplayer.protocol.RcLayoutContent
 import ee.schimke.composeai.rcplayer.protocol.RcLoopOperation
 import ee.schimke.composeai.rcplayer.protocol.RcNamedVariable
@@ -500,8 +501,8 @@ class RcHostValueEdgeRenderTest {
     private const val TEXT_KIND = "text"
 
     /** The host's names: the Swift test writes its values under the same ones. */
-    private val FLOAT_NAME = rcUserName("v")
-    private val TEXT_NAME = rcUserName("s")
+    private val FLOAT_NAME = RcHostNames.userName("v")
+    private val TEXT_NAME = RcHostNames.userName("s")
 
     private const val WIDTH = 100
     private const val HEIGHT = 60

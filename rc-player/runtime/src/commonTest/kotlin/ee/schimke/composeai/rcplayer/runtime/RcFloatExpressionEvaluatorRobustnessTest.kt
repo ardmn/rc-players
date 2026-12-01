@@ -66,7 +66,7 @@ class RcFloatExpressionEvaluatorRobustnessTest {
   @Test
   fun aFailureOutsideTheSumsLimitIsNotSwallowed() {
     val failure = IllegalArgumentException("resolver")
-    val expression = listOf(variableReference(VARIABLE_ID), word(1f), op(ADD))
+    val expression = listOf(floatReference(VARIABLE_ID), word(1f), op(ADD))
 
     val thrown =
       assertFailsWith<IllegalArgumentException> { evaluator.evaluate(expression) { throw failure } }
