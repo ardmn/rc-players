@@ -19,7 +19,7 @@ import Testing
 
   /// The corpus, plus paragraphs that change direction, so a run may start in either, and
   /// digits before the first letter, which alone sets a paragraph's direction.
-  static let texts =
+  nonisolated static let texts =
     Corpus.texts + [
       ("left to right, then Arabic", Corpus.longText("Abc كتاب ")),
       ("Arabic, then left to right", Corpus.longText("كتاب Abc ")),
@@ -27,7 +27,7 @@ import Testing
     ]
 
   /// The corpus' box widths: narrower than a word, a phone column, and a wide column.
-  static let widths = Corpus.boxes.map(\.width)
+  nonisolated static let widths = Corpus.boxes.map(\.width)
   /// The height of the band a scrolled viewport shows.
   static let viewportHeight: CGFloat = 200
 
@@ -40,42 +40,70 @@ import Testing
     }
   }
 
-  @Test(timeLimitWhereSupported(minutes: 10))
-  func aTextThatShowsEveryLineDrawsAsTheWholeTextWhereverItIsScrolled() async {
-    var differing: [String] = []
-    var laidOutInRuns = 0
-    var cases = 0
-    for text in Self.texts {
-      for style in Corpus.styles {
-        let attributed = Probe.attributedText(of: Corpus.snapshot(text.wholeText, style: style))
-        for width in Self.widths {
-          let runs = NativeTextRuns(text: attributed, width: width, budget: .firstScreen)
-          await runs.completion()
-          let whole = NativeWholeTextReference(attributed, width: width)
-          cases += 1
-          if runs.runs.count > 1 { laidOutInRuns += 1 }
+  /// One text in one style, shown whole at one width.
+  nonisolated struct ScrolledCase: CustomTestStringConvertible {
+    let textName: String
+    let wholeText: String
+    let style: Corpus.Style
+    let width: CGFloat
 
-          let label = "\(text.name), \(style.name), \(width) wide"
-          // In whole points, as a label reports it: summing fractional emoji lines run by run
-          // drifts from the whole layout's sum in the eighth decimal on iOS.
-          if runs.height.rounded(.up) != whole.height.rounded(.up) {
-            differing.append("\(label): height \(runs.height), whole \(whole.height)")
-          }
-          for viewport in Self.scrolledViewports(textHeight: whole.height, width: width)
-          where Probe.pixels(of: runs.runs, width: width, textHeight: whole.height, in: viewport)
-            != Probe.pixels(of: whole, in: viewport)
-          {
-            differing.append("\(label): scrolled to \(viewport.minY)")
-          }
-        }
+    var testDescription: String { "\(textName), \(style.name), \(width) wide" }
+
+    /// The text as the label shows it.
+    @MainActor var attributedText: NSAttributedString {
+      Probe.attributedText(of: Corpus.snapshot(wholeText, style: style))
+    }
+  }
+
+  /// Every text in every style at every width.
+  nonisolated static let scrolledCases = texts.flatMap { text in
+    Corpus.styles.flatMap { style in
+      widths.map { width in
+        ScrolledCase(textName: text.name, wholeText: text.wholeText, style: style, width: width)
       }
+    }
+  }
+
+  /// The runs of `text` at `width`, laid out to its end.
+  static func laidOutRuns(of text: NSAttributedString, width: CGFloat) async -> NativeTextRuns {
+    let runs = NativeTextRuns(text: text, width: width, budget: .firstScreen)
+    await runs.completion()
+    return runs
+  }
+
+  @Test(timeLimitWhereSupported(minutes: 1), arguments: scrolledCases)
+  func aTextThatShowsEveryLineDrawsAsTheWholeTextWhereverItIsScrolled(
+    _ testCase: ScrolledCase
+  ) async {
+    let attributed = testCase.attributedText
+    let runs = await Self.laidOutRuns(of: attributed, width: testCase.width)
+    let whole = NativeWholeTextReference(attributed, width: testCase.width)
+    let viewports = Self.scrolledViewports(textHeight: whole.height, width: testCase.width)
+
+    // In whole points, as a label reports it: summing fractional emoji lines run by run drifts
+    // from the whole layout's sum in the eighth decimal on iOS.
+    #expect(runs.height.rounded(.up) == whole.height.rounded(.up))
+    for viewport in viewports {
+      #expect(
+        Probe.pixels(of: runs.runs, width: testCase.width, textHeight: whole.height, in: viewport)
+          == Probe.pixels(of: whole, in: viewport),
+        "scrolled to \(viewport.minY)")
+    }
+  }
+
+  /// Most cases are laid out in several runs: drawing each text as one run would pass
+  /// `aTextThatShowsEveryLineDrawsAsTheWholeTextWhereverItIsScrolled` too.
+  @Test(timeLimitWhereSupported(minutes: 2))
+  func mostTextsThatShowEveryLineAreLaidOutInRuns() async {
+    var laidOutInRuns = 0
+    for testCase in Self.scrolledCases {
+      let runs = await Self.laidOutRuns(of: testCase.attributedText, width: testCase.width)
+      if runs.runs.count > 1 { laidOutInRuns += 1 }
     }
 
     #expect(
-      differing.isEmpty,
-      "\(differing.count) differ:\n\(differing.prefix(20).joined(separator: "\n"))")
-    // Most are cut into runs: a check that drew the whole text as one run would pass too.
-    #expect(laidOutInRuns > cases / 2, "only \(laidOutInRuns) of \(cases) were laid out in runs")
+      laidOutInRuns > Self.scrolledCases.count / 2,
+      "only \(laidOutInRuns) of \(Self.scrolledCases.count) were laid out in runs")
   }
 
   /// Dots stacked below a letter hang below its line, into the next run's first line.

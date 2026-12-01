@@ -1,4 +1,5 @@
 import CoreGraphics
+import CoreText
 import Foundation
 import RcNativePlayerCore
 import RcNativePlayerTestDocuments
@@ -39,24 +40,59 @@ import Testing
       wasCut: candidate.shownUnits < wholeText.utf16.count)
   }
 
-  // Kotlin: aCutTextDrawsWhatTheWholeTextDraws.
-  @Test(timeLimitWhereSupported(minutes: 10))
-  func aCutTextDrawsWhatTheWholeTextDraws() {
-    let comparisons = Corpus.cases.map {
-      (
-        label: $0.label,
-        comparison: Self.drawsTheWhole(
-          $0.wholeText, style: $0.style, limit: $0.limit, in: $0.box)
-      )
-    }
+  // Kotlin: aCutTextDrawsWhatTheWholeTextDraws, one case at a time.
+  @Test(timeLimitWhereSupported(minutes: 1), arguments: Corpus.cases)
+  func aCutTextDrawsWhatTheWholeTextDraws(_ testCase: Corpus.Case) {
+    let comparison = Self.drawsTheWhole(
+      testCase.wholeText, style: testCase.style, limit: testCase.limit, in: testCase.box)
 
-    let differing = comparisons.filter { !$0.comparison.drawsTheSame }.map(\.label)
-    let cutCount = comparisons.filter { $0.comparison.wasCut }.count
+    #expect(comparison.drawsTheSame)
+  }
+
+  /// Whether a label cutting every text lays out less than the whole of `testCase`.
+  static func isCut(_ testCase: Corpus.Case) -> Bool {
+    let shownUnits = Probe.laidOutUnits(
+      Corpus.snapshot(testCase.wholeText, style: testCase.style, limit: testCase.limit),
+      in: testCase.box, longTextLength: cutsEveryText)
+    return shownUnits < testCase.wholeText.utf16.count
+  }
+
+  /// The UTF-16 units CoreText resolves directions in at once: on a line of 12,000 Arabic letters
+  /// it reports no right-to-left run, on one of 10,001 it does.
+  nonisolated static let directionPieceUnits = 4_096
+
+  /// Whether CoreText lays any of `text` out right to left, as Kotlin's `isRightToLeft` finds an R
+  /// or AL char.
+  nonisolated static func hasRightToLeftRun(_ text: String) -> Bool {
+    let whole = text as NSString
+    return stride(from: 0, to: whole.length, by: directionPieceUnits).contains { start in
+      let piece = whole.rangeOfComposedCharacterSequences(
+        for: NSRange(location: start, length: min(directionPieceUnits, whole.length - start)))
+      let line = CTLineCreateWithAttributedString(
+        NSAttributedString(string: whole.substring(with: piece)))
+      let glyphRuns = CTLineGetGlyphRuns(line) as? [CTRun] ?? []
+      return glyphRuns.contains { CTRunGetStatus($0).contains(.rightToLeft) }
+    }
+  }
+
+  /// The corpus texts with a right-to-left run.
+  nonisolated static let rightToLeftTexts = Corpus.texts.filter { hasRightToLeftRun($0.wholeText) }
+
+  /// Kotlin: the cut counts of aCutTextDrawsWhatTheWholeTextDraws, setting by setting. Most texts
+  /// are cut, and most right-to-left ones: comparing each whole text with itself would pass that
+  /// test too.
+  @Test(timeLimitWhereSupported(minutes: 1), arguments: Corpus.settings)
+  func mostTextsAreCut(in setting: Corpus.Setting) {
+    let cutTexts = Corpus.texts.filter { Self.isCut(Corpus.Case(text: $0, setting: setting)) }
+    let cutTextNames = Set(cutTexts.map(\.name))
+    let cutRightToLeftTexts = Self.rightToLeftTexts.filter { cutTextNames.contains($0.name) }
+
     #expect(
-      differing.isEmpty,
-      "\(differing.count) of \(comparisons.count) differ:\n\(differing.joined(separator: "\n"))")
-    // Most are cut: a check that only ever compared the whole text with itself would pass too.
-    #expect(cutCount > comparisons.count / 2, "only \(cutCount) of \(comparisons.count) were cut")
+      cutTexts.count > Corpus.texts.count / 2,
+      "only \(cutTexts.count) of \(Corpus.texts.count) were cut")
+    #expect(
+      cutRightToLeftTexts.count > Self.rightToLeftTexts.count / 2,
+      "only \(cutRightToLeftTexts.count) of \(Self.rightToLeftTexts.count) right-to-left texts were cut")
   }
 
   /// UILabel and NSTextField shape a string only up to

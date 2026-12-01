@@ -33,15 +33,34 @@ import RcNativePlayerCore
   static func draw(
     _ text: NativeSwiftTextSnapshot, by label: Label, in box: CGSize, earlierBoxes: [CGSize] = []
   ) -> NativeDrawnText {
+    let component = laidOut(text, by: label, in: box, earlierBoxes: earlierBoxes)
+    return NativeDrawnText(
+      pixels: pixels(of: component), shownUnits: shownUnits(of: label),
+      accessibilityText: accessibilityText(of: label))
+  }
+
+  /// The UTF-16 units of `text` a label cutting past `longTextLength` lays out in a `box`, as
+  /// ``draw(_:in:longTextLength:earlierBoxes:)`` does, without drawing.
+  static func laidOutUnits(
+    _ text: NativeSwiftTextSnapshot, in box: CGSize, longTextLength: Int
+  ) -> Int {
+    let label = makeLabel(text, longTextLength: longTextLength)
+    _ = laidOut(text, by: label, in: box)
+    return shownUnits(of: label)
+  }
+
+  /// A component of `box`'s size holding `label`, measured and placed in each of `earlierBoxes`,
+  /// then in `box`.
+  private static func laidOut(
+    _ text: NativeSwiftTextSnapshot, by label: Label, in box: CGSize, earlierBoxes: [CGSize] = []
+  ) -> PlatformView {
     let component = PlatformView(frame: CGRect(origin: .zero, size: box))
     component.addSubview(label)
     for size in earlierBoxes + [box] {
       _ = measuredSize(of: label, text, in: size)
       place(label, text, in: CGRect(origin: .zero, size: size))
     }
-    return NativeDrawnText(
-      pixels: pixels(of: component), shownUnits: shownUnits(of: label),
-      accessibilityText: accessibilityText(of: label))
+    return component
   }
 
   /// The size the label measures `text` at within a `box`.
