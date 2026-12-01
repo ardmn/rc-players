@@ -624,6 +624,9 @@
     private let customComponents: RemoteComposeNativeCustomComponentRegistry
     private let customComponentsRevision: UInt
     private let componentView: NativeComponentView
+    /// The size the host last measured this view at: a wrapping host laid out at it follows the
+    /// document's height, one laid out at another height pinned it.
+    var sizeReportedToHost: CGSize?
     /// The open document's size and position animations; nil shows each layout unanimated.
     var layoutAnimations: NativeLayoutAnimations? {
       didSet { componentView.layoutAnimations = layoutAnimations }
@@ -865,7 +868,7 @@
       }
       layoutAnimations?.hostLaidOutRoot(
         size: componentView.bounds.size, densityScale: componentView.layoutDensityScale,
-        heightFollowsDocument: contentSizing == .wrapContent)
+        heightFollowsDocument: contentSizing == .wrapContent && bounds.size == sizeReportedToHost)
       // A scroll's extents exist only once its children are arranged in this pass.
       if document.measuresScrolls { componentView.layoutIfNeeded() }
       refineBoundGeometry()

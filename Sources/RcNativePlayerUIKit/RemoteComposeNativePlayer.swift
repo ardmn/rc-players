@@ -1757,6 +1757,7 @@
       if let documentView {
         let measured = documentView.measuredSize(fitting: size)
         if measured.width > 0, measured.height > 0 {
+          documentView.sizeReportedToHost = measured
           return measured
         }
       }

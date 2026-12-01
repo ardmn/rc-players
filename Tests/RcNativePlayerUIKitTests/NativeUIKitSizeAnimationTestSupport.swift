@@ -144,6 +144,12 @@
       try await installThePendingFrame()
     }
 
+    /// Sizes the player as a wrapping host does, to what it measures at its width, and lays it out.
+    func resizeToItsMeasuredSize() {
+      frame.size = sizeThatFits(CGSize(width: bounds.width, height: 0))
+      layoutIfNeeded()
+    }
+
     /// Whether the player asks for another frame once the layout pass's demand change (re-decided
     /// on the main queue after the pass) has been applied.
     func requestsNextFrameOnceDemandSettles() async -> Bool {

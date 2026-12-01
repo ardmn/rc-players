@@ -54,6 +54,36 @@ enum NativeSizeAnimationTestDocuments {
     }
   }
 
+  /// The float named `boxHeightName`, which sets the box's height in `boxWithAHostHeight()`.
+  static let hostHeightVariableID = 575
+  /// The name a host writes the box's height under in `boxWithAHostHeight()`.
+  static let boxHeightName = "boxHeight"
+
+  /// Box `NativeTestDocuments.boxID`, `boxHeight` wide and as tall as the float named
+  /// `boxHeightName` (`boxHeight` until written): a wrapping player is as tall as the box.
+  static func boxWithAHostHeight() -> Data {
+    document { wire in
+      wire.declareNamedFloat(hostHeightVariableID, name: boxHeightName, initialValue: boxHeight)
+      wire.root {
+        wire.box(
+          id: NativeTestDocuments.boxID, size: boxHeight,
+          height: floatReading(hostHeightVariableID))
+      }
+    }
+  }
+
+  /// Box `NativeTestDocuments.boxID` as wide as the float named `measuredBoxWidthName` and as
+  /// tall as the root.
+  static func boxWithAHostWidthFillingTheHeight() -> Data {
+    document { wire in
+      wire.declareHostWidth(name: measuredBoxWidthName, initialWidth: initialMeasuredBoxWidth)
+      wire.root {
+        wire.boxFillingTheHeight(
+          id: NativeTestDocuments.boxID, width: floatReading(hostWidthVariableID))
+      }
+    }
+  }
+
   /// The integer that shows or hides the box in `boxWithAHostWidthAndVisibility()`.
   static let visibilityVariableID = 573
 
@@ -145,12 +175,21 @@ extension NativeTestWire {
   fileprivate static let rootComponentID = 1
   /// The animation id of a component without a layout animation of its own.
   fileprivate static let noLayoutAnimation = -1
+  /// A fill modifier's fraction of its parent that fills all of it.
+  fileprivate static let wholeParentFraction: Float = 1
+  /// How far a component's content area id is from its own, as `NativeTestWire.box` numbers it.
+  fileprivate static let contentIDOffset = 100
 
   /// Declares the float `NativeSizeAnimationTestDocuments.hostWidthVariableID`, named `name` for
   /// the host to write, at `initialWidth`.
   fileprivate func declareHostWidth(name: String, initialWidth: Float) {
-    let variableID = NativeSizeAnimationTestDocuments.hostWidthVariableID
-    u8(NativeSwiftWireOpcode.dataFloat).int(variableID).float(initialWidth)
+    declareNamedFloat(
+      NativeSizeAnimationTestDocuments.hostWidthVariableID, name: name, initialValue: initialWidth)
+  }
+
+  /// Declares the float `variableID`, named `name` for the host to write, at `initialValue`.
+  fileprivate func declareNamedFloat(_ variableID: Int, name: String, initialValue: Float) {
+    u8(NativeSwiftWireOpcode.dataFloat).int(variableID).float(initialValue)
       .named(variableID, NamedType.float, name)
   }
 
@@ -193,6 +232,17 @@ extension NativeTestWire {
   fileprivate func content(id: Int, writeChildren: () -> Void) {
     u8(NativeSwiftWireOpcode.layoutContent).int(id)
     writeChildren()
+    end()
+  }
+
+  /// A box at the top start, `width` wide and as tall as its parent, with an empty content area.
+  fileprivate func boxFillingTheHeight(id: Int, width: Float) {
+    u8(NativeSwiftWireOpcode.layoutBox).int(id).int(Self.noLayoutAnimation)
+      .int(NativeSwiftPositioning.start).int(NativeSwiftPositioning.top)
+    u8(NativeSwiftWireOpcode.modifierWidth).int(NativeSwiftDimensionType.exact).float(width)
+    u8(NativeSwiftWireOpcode.modifierHeight).int(NativeSwiftDimensionType.fill)
+      .float(Self.wholeParentFraction)
+    content(id: id + Self.contentIDOffset) {}
     end()
   }
 

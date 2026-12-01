@@ -12,36 +12,62 @@
   @MainActor @Suite struct NativeUIKitHostLayoutChangeTests {
     @Test func aResizeOfAWrappingPlayerLandsAtOnce() async throws {
       let resized = sizeAnimationResizedViewport
-      let player = try await RemoteComposeNativePlayerView.openedWithoutAWindow(
-        documentBytes: NativeTestDocuments.fillingBox())
-      player.contentSizing = .wrapContent
-      player.layoutIfNeeded()
+      let player = try await settledWrappingPlayer()
 
       player.frame = CGRect(origin: .zero, size: resized)
       player.layoutIfNeeded()
 
-      #expect(player.componentView(showing: NativeTestDocuments.boxID)?.frame.size == resized)
+      #expect(
+        player.componentView(showing: NativeTestDocuments.boxID)?.frame.height == resized.height)
       #expect(await !player.requestsNextFrameOnceDemandSettles())
     }
 
-    /// A wrapping player's height follows its document, so a host that resizes it to a new content
-    /// height mid-animation has not changed the layout itself: the animation goes on.
+    /// A wrapping player's height follows its document, so a host that resizes it to its new
+    /// measured height mid-animation has not changed the layout itself: the animation goes on.
     @Test func aWrappingPlayerResizedToItsNewHeightKeepsAnimating() async throws {
-      // Any change of the height: the content's own, not the host's.
-      let contentHeightChange: CGFloat = 20
-      let animated = try await WidthOraclePlayer.opened()
-      animated.player.contentSizing = .wrapContent
-      animated.player.layoutIfNeeded()
-      try await animated.writeTheOracleWidth()
-      _ = try await animated.renderAnimationFrames(count: 1)
+      // Any height other than the box's initial one.
+      let writtenBoxHeight: Float = 40
+      let player = try await RemoteComposeNativePlayerView.openedWithoutAWindow(
+        documentBytes: Documents.boxWithAHostHeight())
+      player.contentSizing = .wrapContent
+      player.resizeToItsMeasuredSize()
+      try await player.writeHostValue(writtenBoxHeight, named: Documents.boxHeightName)
 
-      animated.player.frame.size.height += contentHeightChange
-      animated.player.layoutIfNeeded()
+      player.resizeToItsMeasuredSize()
+
+      #expect(player.frame.height == CGFloat(writtenBoxHeight), "the host follows the content")
+      #expect(await player.requestsNextFrameOnceDemandSettles(), "the animation is still running")
+    }
+
+    /// A host that pins a wrapping player's height instead of taking its measured one changed the
+    /// layout itself when it changes that height: it lands at once, as a width change does.
+    @Test func aPinnedHeightChangeOfAWrappingPlayerLandsAtOnce() async throws {
+      let pinnedHeight = sizeAnimationResizedViewport.height
+      let player = try await settledWrappingPlayer()
+
+      player.frame.size.height = pinnedHeight
+      player.layoutIfNeeded()
 
       #expect(
-        await animated.player.requestsNextFrameOnceDemandSettles(), "the animation is still running"
-      )
+        player.componentView(showing: NativeTestDocuments.boxID)?.frame.height == pinnedHeight)
+      #expect(await !player.requestsNextFrameOnceDemandSettles())
     }
+
+    /// A wrapping player at the document size whose box fills its height, after a write has
+    /// landed: the next pass belongs to a frame that already laid the box out, so only a host
+    /// change can land a new height there.
+    private func settledWrappingPlayer() async throws -> RemoteComposeNativePlayerView {
+      let player = try await RemoteComposeNativePlayerView.openedWithoutAWindow(
+        documentBytes: Documents.boxWithAHostWidthFillingTheHeight())
+      player.contentSizing = .wrapContent
+      player.layoutIfNeeded()
+      try await player.writeHostValue(
+        UIKitSizeAnimation.otherWrittenWidth, named: Documents.measuredBoxWidthName)
+      try await player.renderSixtyHertzFrame(SizeAnimationFrameClock.settledFrame)
+      return player
+    }
+
+    typealias Documents = NativeSizeAnimationTestDocuments
 
     /// Dark Mode only repaints; text size, display scale, direction and bold text move the layout,
     /// and so does the first trait collection.
