@@ -6,9 +6,10 @@ extension NativeSwiftDocumentSession {
   /// Every step once in wire order, as Kotlin: a step reading a later step's output sees the last
   /// resolution's value. O(steps + expression words); rerun once when a component value moved or
   /// a step failed waiting on one or on a later step.
-  private func resolveFrame(
+  func resolveFrame(
     timeSeconds: TimeInterval, wallClock: NativeSwiftWallClock?,
-    measuredComponents: [Int: NativeSwiftMeasuredSize]
+    measuredComponents: [Int: NativeSwiftMeasuredSize],
+    resolveAnimatedValues: Bool = true
   ) throws {
     frameTimeSeconds = timeSeconds
     frameWallClock = wallClock
@@ -22,7 +23,7 @@ extension NativeSwiftDocumentSession {
     var stepFailedWaiting = false
     for step in document.resolutionSteps {
       do {
-        try applyStep(step)
+        try applyStep(step, resolveAnimatedValues: resolveAnimatedValues)
       } catch {
         guard mayWait else { throw error }
         stepFailedWaiting = true
@@ -31,8 +32,10 @@ extension NativeSwiftDocumentSession {
     // A settle pass, as Kotlin's `RcSettledLayout` runs on first layout, on any frame where a
     // component value moved or a step failed waiting.
     let componentValueMoved = bindsComponentValues && publishComponentValues(measuredComponents)
-    if componentValueMoved || stepFailedWaiting { try reapplyResolutionSteps() }
-    resolvedFrameTime = timeSeconds
+    if componentValueMoved || stepFailedWaiting {
+      try reapplyResolutionSteps(resolveAnimatedValues: resolveAnimatedValues)
+    }
+    if resolveAnimatedValues { resolvedFrameTime = timeSeconds }
   }
 
   /// Resolves, then runs `RUN_ACTION` bodies and particles, each followed by a step rerun so
@@ -47,8 +50,10 @@ extension NativeSwiftDocumentSession {
   }
 
   /// Every step again at the same instant, without `beginFrame`, as Kotlin's settle pass does.
-  func reapplyResolutionSteps() throws {
-    for step in document.resolutionSteps { try applyStep(step) }
+  func reapplyResolutionSteps(resolveAnimatedValues: Bool = true) throws {
+    for step in document.resolutionSteps {
+      try applyStep(step, resolveAnimatedValues: resolveAnimatedValues)
+    }
   }
 
   /// Called after any write the steps read (host, action, theme, density): both caches are stale.
@@ -125,10 +130,10 @@ extension NativeSwiftDocumentSession {
 
   /// `RcPlayerState.applyContentStateOperation`, except that a missing lookup target keeps the
   /// output and a text index clamps (Kotlin refuses both), and `THEME` markers scope nothing.
-  private func applyStep(_ step: ParsedResolutionStep) throws {
+  private func applyStep(_ step: ParsedResolutionStep, resolveAnimatedValues: Bool = true) throws {
     switch step {
     case .floatExpression(let expression):
-      try applyFloatExpression(expression)
+      try applyFloatExpression(expression, resolveAnimatedValues: resolveAnimatedValues)
     case .integerExpression(let outputID, let expression):
       guard !overriddenIntegers.contains(outputID) else { return }
       setInteger(outputID, try evaluateInteger(expression))
@@ -178,16 +183,21 @@ extension NativeSwiftDocumentSession {
   }
 
   /// `RcPlayerState.applyFloatExpression`: an id a document action wrote is left as written.
-  private func applyFloatExpression(_ expression: ParsedFloatExpression) throws {
+  private func applyFloatExpression(
+    _ expression: ParsedFloatExpression, resolveAnimatedValues: Bool = true
+  ) throws {
     guard !overriddenFloats.contains(expression.id) else { return }
-    setFloat(expression.id, try evaluatedFloat(expression))
+    setFloat(
+      expression.id, try evaluatedFloat(expression, resolveAnimatedValues: resolveAnimatedValues))
   }
 
   /// The value `expression` gives now, eased by its animation when it has one.
-  func evaluatedFloat(_ expression: ParsedFloatExpression) throws -> Float {
+  func evaluatedFloat(_ expression: ParsedFloatExpression, resolveAnimatedValues: Bool = true)
+    throws -> Float
+  {
     let target = try NativeSwiftFloatExpression.evaluate(
       expression.words, values: floats, opcode: expression.opcode, offset: expression.offset)
-    guard expression.animationWords != nil else { return target }
+    guard resolveAnimatedValues, expression.animationWords != nil else { return target }
     return try animationRuntime(for: expression).evaluate(
       target: target, at: Float(frameTimeSeconds))
   }

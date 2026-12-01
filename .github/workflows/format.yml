@@ -68,4 +68,5 @@ jobs:
             Tests/RcCreationHostTests \
             Tests/RcNativePlayerCoreTests \
             Tests/RcNativePlayerTestDocuments \
-            Tests/RcNativePlayerUIKitTests
+            Tests/RcNativePlayerUIKitTests \
+            Tests/RcComposePlayerSwiftUITests
