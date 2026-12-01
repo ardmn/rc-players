@@ -1,15 +1,18 @@
 import Testing
 
 @Suite struct NativeSwiftTestTimeLimitTests {
-  @Test(arguments: [1, 3])
+  @Test(arguments: twoDifferentLengthsInMinutes)
   func timeLimitWhereSupportedIsATimeLimitOfThoseMinutes(minutesBeforeAHangFails: Int) throws {
     let secondsPerMinute = 60
 
-    let suiteTrait = timeLimitWhereSupported(minutes: minutesBeforeAHangFails)
+    let requestedTrait = timeLimitWhereSupported(minutes: minutesBeforeAHangFails)
 
     guard #available(iOS 16.0, macOS 13.0, tvOS 16.0, watchOS 9.0, *) else { return }
 
-    let timeLimit = try #require(suiteTrait as? TimeLimitTrait)
-    #expect(timeLimit.timeLimit == .seconds(minutesBeforeAHangFails * secondsPerMinute))
+    let timeLimitTrait = try #require(requestedTrait as? TimeLimitTrait)
+    #expect(timeLimitTrait.timeLimit == .seconds(minutesBeforeAHangFails * secondsPerMinute))
   }
+
+  /// Two lengths, so a helper that ignores its argument fails.
+  static let twoDifferentLengthsInMinutes = [1, 3]
 }
