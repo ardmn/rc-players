@@ -2116,9 +2116,9 @@
       return size
     }
 
-    /// Lays the text out in `box`'s laid-out content box and shows it in its shown one.
+    /// Lays the text out in `contentBoxes`' laid-out content box and shows it in its shown one.
     func layoutInComponent(
-      _ box: NativeSizeAnimatingText, documentScale: CGFloat, layoutDensityScale: CGFloat,
+      _ contentBoxes: NativeSizeAnimatingText, documentScale: CGFloat, layoutDensityScale: CGFloat,
       layoutDirection: NativeLayoutDirection
     ) {
       configureParagraph(layoutDirection: layoutDirection)
@@ -2128,14 +2128,14 @@
         alignment: style.alignment, isJustified: style.isJustified,
         direction: layoutDirection == .rightToLeft ? .rightToLeft : .leftToRight,
         overflow: style.overflow, maximumLines: style.maxLines)
-      let laidOut = box.laidOutContent
+      let laidOut = contentBoxes.laidOutContent
       let preferred = preferredSize(maximumWidth: laidOut.width)
-      frame = box.aligned(
+      frame = contentBoxes.aligned(
         CGRect(
           origin: laidOut.origin,
           size: CGSize(width: laidOut.width, height: min(preferred.height, laidOut.height))),
         style: paintStyle)
-      let clip = box.clip(
+      let clip = contentBoxes.clip(
         text ?? "", style: paintStyle, ascent: font.ascender,
         pointsPerDocumentUnit: documentScale
       ) {

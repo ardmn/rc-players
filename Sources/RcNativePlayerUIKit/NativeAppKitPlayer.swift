@@ -3498,11 +3498,12 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
       top: CGFloat(node.paddingTop), left: CGFloat(node.paddingLeft),
       bottom: CGFloat(node.paddingBottom), right: CGFloat(node.paddingRight))
   }
-  /// `box` inside this component's padding.
-  private func contentRect(in box: CGRect) -> CGRect {
+  /// The part of `componentBounds` (laid-out or shown) inside this component's padding.
+  private func contentRect(in componentBounds: CGRect) -> CGRect {
     CGRect(
-      x: insets.left, y: insets.top, width: max(box.width - insets.left - insets.right, 0),
-      height: max(box.height - insets.top - insets.bottom, 0))
+      x: insets.left, y: insets.top,
+      width: max(componentBounds.width - insets.left - insets.right, 0),
+      height: max(componentBounds.height - insets.top - insets.bottom, 0))
   }
 
   private static func makeLabel(
