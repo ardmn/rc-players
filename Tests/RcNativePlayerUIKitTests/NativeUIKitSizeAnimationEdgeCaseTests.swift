@@ -187,11 +187,9 @@
       #expect(await !midMotion.player.requestsNextFrameOnceDemandSettles())
     }
 
-    /// A playback density change lands a running motion. AndroidX's view reads density only with a
-    /// new document or attach (RemoteComposeView.java:316-317, 361-362), and Android recreates the
-    /// view on a density change, so its first layout shows the change at once (Component.java:776).
-    /// The core oracle sets density mid-play, which the view never does. Here a fit player under
-    /// Android compatibility is shrunk to 1/density of the document.
+    /// A playback density change lands a running motion: AndroidX's view reads density only on a new
+    /// document or attach (RemoteComposeView.java:316-317, 361-362), whose first layout does not
+    /// animate (Component.java:776). A fit player shrunk to 1/density changes it here.
     @Test func aPlaybackDensityChangeMidAnimationLandsTheMotionAtOnce() async throws {
       let midMotion = try await DensityOracleMidMotion.opened(androidCompatibility: .enabled)
 
