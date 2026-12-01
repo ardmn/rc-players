@@ -216,24 +216,33 @@ private enum NativeUIKitImageScaleType {
 /// Where `ImageScaling` puts a bitmap in its destination, for the UIKit and AppKit renderers.
 enum NativeImageGeometry {
   /// AndroidX's `ImageScaling.adjustDrawToType` (ImageScaling.java:135-200): each size and offset
-  /// truncated as its `int` math does, but in `CGFloat` so a huge value cannot trap; the aspect
-  /// comparisons read the unrounded destination, as its `float` ones do. Non-finite input: `.zero`.
+  /// cast as its `int` math does, in `CGFloat` so a huge value cannot trap; the aspect comparisons
+  /// read the unrounded destination, as its `float` ones do. Non-finite input gives `.zero`.
   static func destination(
     source: CGRect,
     destination: CGRect,
     scaleType: Int,
     scaleFactor: CGFloat
   ) -> CGRect {
-    func truncated(_ value: CGFloat) -> CGFloat { value.rounded(.towardZero) }
+    // Java's `(int)` cast: toward zero, saturating at the `Int32` bounds, NaN to 0.
+    func truncatedToInt32(_ value: CGFloat) -> CGFloat {
+      guard !value.isNaN else { return 0 }
+
+      return min(max(value.rounded(.towardZero), CGFloat(Int32.min)), CGFloat(Int32.max))
+    }
+    // ImageScaling multiplies its `float` operands in single precision: 10 × 0.7f is exactly 7.
+    func singlePrecisionProduct(_ lhs: CGFloat, _ rhs: CGFloat) -> CGFloat {
+      CGFloat(Float(lhs) * Float(rhs))
+    }
     guard
       source.minX.isFinite, source.minY.isFinite, source.width.isFinite, source.height.isFinite,
       destination.minX.isFinite, destination.minY.isFinite,
       destination.width.isFinite, destination.height.isFinite, scaleFactor.isFinite
     else { return .zero }
-    let sourceWidth = truncated(source.width)
-    let sourceHeight = truncated(source.height)
-    let destinationWidth = truncated(destination.width)
-    let destinationHeight = truncated(destination.height)
+    let sourceWidth = truncatedToInt32(source.width)
+    let sourceHeight = truncatedToInt32(source.height)
+    let destinationWidth = truncatedToInt32(destination.width)
+    let destinationHeight = truncatedToInt32(destination.height)
     guard sourceWidth > 0, sourceHeight > 0, destinationWidth >= 0, destinationHeight >= 0
     else { return .zero }
     var width = destinationWidth
@@ -244,40 +253,46 @@ enum NativeImageGeometry {
       height = sourceHeight
     case NativeUIKitImageScaleType.inside:
       if !(destinationHeight > sourceHeight && destinationWidth > sourceWidth) {
-        if sourceWidth * destination.height > destination.width * sourceHeight {
-          height = truncated(destinationWidth * sourceHeight / sourceWidth)
+        if singlePrecisionProduct(sourceWidth, destination.height)
+          > singlePrecisionProduct(destination.width, sourceHeight)
+        {
+          height = truncatedToInt32(destinationWidth * sourceHeight / sourceWidth)
         } else {
-          width = truncated(destinationHeight * sourceWidth / sourceHeight)
+          width = truncatedToInt32(destinationHeight * sourceWidth / sourceHeight)
         }
       } else {
         width = sourceWidth
         height = sourceHeight
       }
     case NativeUIKitImageScaleType.fitWidth:
-      height = truncated(destinationWidth * sourceHeight / sourceWidth)
+      height = truncatedToInt32(destinationWidth * sourceHeight / sourceWidth)
     case NativeUIKitImageScaleType.fitHeight:
-      width = truncated(destinationHeight * sourceWidth / sourceHeight)
+      width = truncatedToInt32(destinationHeight * sourceWidth / sourceHeight)
     case NativeUIKitImageScaleType.fit:
-      if sourceWidth * destination.height > destination.width * sourceHeight {
-        height = truncated(destinationWidth * sourceHeight / sourceWidth)
+      if singlePrecisionProduct(sourceWidth, destination.height)
+        > singlePrecisionProduct(destination.width, sourceHeight)
+      {
+        height = truncatedToInt32(destinationWidth * sourceHeight / sourceWidth)
       } else {
-        width = truncated(destinationHeight * sourceWidth / sourceHeight)
+        width = truncatedToInt32(destinationHeight * sourceWidth / sourceHeight)
       }
     case NativeUIKitImageScaleType.crop:
-      if sourceWidth * destination.height < destination.width * sourceHeight {
-        height = truncated(destinationWidth * sourceHeight / sourceWidth)
+      if singlePrecisionProduct(sourceWidth, destination.height)
+        < singlePrecisionProduct(destination.width, sourceHeight)
+      {
+        height = truncatedToInt32(destinationWidth * sourceHeight / sourceWidth)
       } else {
-        width = truncated(destinationHeight * sourceWidth / sourceHeight)
+        width = truncatedToInt32(destinationHeight * sourceWidth / sourceHeight)
       }
     case NativeUIKitImageScaleType.fillBounds: break
     case NativeUIKitImageScaleType.fixed:
-      width = truncated(sourceWidth * scaleFactor)
-      height = truncated(sourceHeight * scaleFactor)
+      width = truncatedToInt32(singlePrecisionProduct(sourceWidth, scaleFactor))
+      height = truncatedToInt32(singlePrecisionProduct(sourceHeight, scaleFactor))
     default: return .zero
     }
     let result = CGRect(
-      x: destination.minX + truncated((destinationWidth - width) / 2),
-      y: destination.minY + truncated((destinationHeight - height) / 2),
+      x: destination.minX + truncatedToInt32((destinationWidth - width) / 2),
+      y: destination.minY + truncatedToInt32((destinationHeight - height) / 2),
       width: width,
       height: height)
     guard

@@ -15,6 +15,8 @@
     static let canvasID = 2
     static let canvasContentID = 3
     static let bitmapID = 90
+    /// The containers the document opens: the root, the canvas and its content.
+    static let openContainers = 3
     /// The bitmap drawn: 2:1, so fitting it scales one side by 2.
     static let bitmapWidth = 8
     static let bitmapHeight = 4
@@ -37,7 +39,7 @@
         imageID: bitmapID, source: [0, 0, Float(bitmapWidth), Float(bitmapHeight)],
         destination: [0, 0, side, side], scaleType: NativeSwiftImageScaleType.fixed,
         scaleFactor: scaleFactor)
-      wire.end(3)
+      wire.end(Self.openContainers)
       return wire.data
     }
 

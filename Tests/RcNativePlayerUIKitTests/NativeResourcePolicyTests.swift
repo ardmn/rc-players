@@ -142,6 +142,40 @@ import Testing
     #expect(fit == heightDominatedFit)
   }
 
+  /// `(int) (sw * mScaleFactor)` multiplies in `float` (ImageScaling.java:215-216): a 10-pixel
+  /// bitmap at 0.7f is exactly 7 wide, centred (10 − 7) / 2 = 1 in, where `Double` gives 6.99… = 6.
+  @Test func aFixedScaleMultipliesInSinglePrecision() {
+    let side = 10
+    let scaleFactor = CGFloat(Float(0.7))
+    let singlePrecisionPlacement = CGRect(x: 1, y: 1, width: 7, height: 7)
+
+    let fixed = NativeImageGeometry.destination(
+      source: CGRect(x: 0, y: 0, width: side, height: side),
+      destination: CGRect(x: 0, y: 0, width: side, height: side),
+      scaleType: NativeSwiftImageScaleType.fixed, scaleFactor: scaleFactor)
+
+    #expect(fixed == singlePrecisionPlacement)
+  }
+
+  /// Java's `(int)` cast saturates: a 3-pixel bitmap at a 1e30 fixed scale is `Integer.MAX_VALUE`
+  /// wide, centred (11 − MAX_VALUE) / 2 in, so AndroidX draws it hugely magnified, not nothing.
+  @Test func aFixedScalePastAnIntSaturatesAsAnIntCastDoes() {
+    let side = 11
+    let bitmapSide = 3
+    let scaleFactorPastAnInt: CGFloat = 1e30
+    let largestInt = CGFloat(Int32.max)
+    let centredOffset = ((CGFloat(side) - largestInt) / 2).rounded(.towardZero)
+    let saturatedPlacement = CGRect(
+      x: centredOffset, y: centredOffset, width: largestInt, height: largestInt)
+
+    let fixed = NativeImageGeometry.destination(
+      source: CGRect(x: 0, y: 0, width: bitmapSide, height: bitmapSide),
+      destination: CGRect(x: 0, y: 0, width: side, height: side),
+      scaleType: NativeSwiftImageScaleType.fixed, scaleFactor: scaleFactorPastAnInt)
+
+    #expect(fixed == saturatedPlacement)
+  }
+
   private func expect(
     _ expected: RemoteComposeNativeResourceError,
     initialTotal: Int = 0,

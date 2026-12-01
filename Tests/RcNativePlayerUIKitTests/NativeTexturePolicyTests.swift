@@ -163,9 +163,27 @@ import Testing
     #expect(canvas.makeImage() != nil, "painting returned")
   }
 
+  /// An offset past `Int32` bitmap widths but well inside `Int`, and a whole number of tiles.
+  static let farOffsetInsideAnInt: CGFloat = -1e12
+
+  @Test func aFarOffsetInsideAnIntStillTiles() throws {
+    let canvas = try #require(Self.transparentCanvas(side: Self.canvasSide))
+    let farShift = CGAffineTransform(
+      translationX: Self.farOffsetInsideAnInt, y: Self.farOffsetInsideAnInt)
+
+    NativeTexturePolicy.paint(
+      image: makeImage(), transform: farShift, tileModeX: NativeGradientTiling.repeated,
+      tileModeY: NativeGradientTiling.repeated, in: canvas)
+
+    #expect(try !Self.isTransparent(canvas))
+  }
+
+  /// Bits per RGBA channel of the test canvases.
+  static let bitsPerChannel = 8
+
   private static func transparentCanvas(side: Int) -> CGContext? {
     CGContext(
-      data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: 0,
+      data: nil, width: side, height: side, bitsPerComponent: Self.bitsPerChannel, bytesPerRow: 0,
       space: CGColorSpaceCreateDeviceRGB(),
       bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
   }
