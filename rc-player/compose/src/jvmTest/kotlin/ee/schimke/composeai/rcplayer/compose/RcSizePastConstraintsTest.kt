@@ -158,6 +158,26 @@ class RcSizePastConstraintsTest : RcSizeLayoutTest() {
     }
 
   @Test
+  fun anExactWidthPastConstraintsClipsToWhatBesideAHeightTheParentFixed() =
+    with(density) {
+      val incoming = Constraints.fixedHeight(TALL_FIXED_HEIGHT_PX)
+
+      val childConstraints =
+        constraintsFor(
+          incoming = incoming,
+          modifier = Modifier.rcExactWidth(WIDTH_PAST_BESIDE_TALL_HEIGHT_PX.toDp()),
+        )
+      val flatConstraints = incoming.rcFixWidth(WIDTH_PAST_BESIDE_TALL_HEIGHT_PX)
+
+      for (constraints in listOf(childConstraints, flatConstraints)) {
+        assertEquals(expected = WIDTH_BESIDE_TALL_HEIGHT_PX, actual = constraints.minWidth)
+        assertEquals(expected = WIDTH_BESIDE_TALL_HEIGHT_PX, actual = constraints.maxWidth)
+        assertEquals(expected = TALL_FIXED_HEIGHT_PX, actual = constraints.minHeight)
+        assertEquals(expected = TALL_FIXED_HEIGHT_PX, actual = constraints.maxHeight)
+      }
+    }
+
+  @Test
   fun aFlatFixedSizePastIntMeasuresAsTheLargestOneInUnboundedSpace() =
     with(density) {
       val unbounded = Constraints()
@@ -300,6 +320,18 @@ class RcSizePastConstraintsTest : RcSizeLayoutTest() {
   private companion object {
     /** Taller than the 8,190 px a `Constraints` leaves beside a width that needs 18 bits. */
     const val TALL_FIXED_HEIGHT_PX = 9_000
+
+    /**
+     * Constraints.kt packs the two sizes into 13/18, 15/16, 16/15 or 18/13 bits.
+     * [TALL_FIXED_HEIGHT_PX] needs 15 (past 2^13 - 2), so the width beside it gets 16.
+     */
+    const val WIDTH_BITS_BESIDE_TALL_HEIGHT = 16
+
+    /** 2^16 - 2 px: the widest a `Constraints` holds beside [TALL_FIXED_HEIGHT_PX]. */
+    const val WIDTH_BESIDE_TALL_HEIGHT_PX = (1 shl WIDTH_BITS_BESIDE_TALL_HEIGHT) - 2
+
+    /** Wider than [WIDTH_BESIDE_TALL_HEIGHT_PX], within what a width alone holds. */
+    const val WIDTH_PAST_BESIDE_TALL_HEIGHT_PX = 100_000
 
     /** What `roundToInt` makes of +inf or 3e9 px on the flattened path. */
     const val ROUNDED_PAST_INT_PX = Int.MAX_VALUE
