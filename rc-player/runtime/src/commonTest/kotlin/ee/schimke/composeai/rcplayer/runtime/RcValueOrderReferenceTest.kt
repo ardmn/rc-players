@@ -341,10 +341,12 @@ class RcValueOrderReferenceTest {
   }
 
   /**
-   * AndroidX `GraphContextComponentValueTest.componentValueTakesPrecedenceOverStoreFloatOverride`.
+   * AndroidX's player loads a measurement with `updateFloat` (ComposeRemoteContext.kt:275), which
+   * skips an id the host overrode (RemoteComposeState.java:294-306); only the embedded
+   * `GraphContext` lets the measurement win.
    */
   @Test
-  fun aComponentValueAgainstAHostWriteToItsId() {
+  fun aComponentValueLeavesAHostWriteToItsIdAlone() {
     val state =
       RcPlayerState(
         valueDocument(
@@ -366,7 +368,7 @@ class RcValueOrderReferenceTest {
     state.setNamedValue(HOST_NAME, RcNamedValue.FloatValue(HOST_FLOAT))
     state.publishComponentGeometry(MEASURED_COMPONENT_ID, geometry)
 
-    assertEquals(COMPONENT_SIDE, state.float(COMPONENT_WIDTH_ID))
+    assertEquals(HOST_FLOAT, state.float(COMPONENT_WIDTH_ID))
   }
 
   @Test
@@ -387,8 +389,11 @@ class RcValueOrderReferenceTest {
     )
   }
 
+  /**
+   * AndroidX `overrideFloat` pins the id (RemoteComposeState.java:318-324), so it stays the host's.
+   */
   @Test
-  fun aNamedWriteToAnExpressionsOutputIsReplacedByTheNextEvaluation() {
+  fun aNamedWriteToAnExpressionsOutputHoldsOverItsEvaluation() {
     val sum = floatSum(SUM_ID, RcFloatWord.literal(LEFT_ADDEND), RcFloatWord.literal(RIGHT_ADDEND))
     val state =
       RcPlayerState(
@@ -399,7 +404,7 @@ class RcValueOrderReferenceTest {
     state.setNamedValue(HOST_NAME, RcNamedValue.FloatValue(HOST_FLOAT))
     state.runPass(sum)
 
-    assertEquals(LEFT_ADDEND + RIGHT_ADDEND, state.float(SUM_ID))
+    assertEquals(HOST_FLOAT, state.float(SUM_ID))
   }
 
   @Test

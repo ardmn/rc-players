@@ -33,11 +33,38 @@ extension NativeSwiftDocumentSession {
     storeFloat(id, value)
   }
 
+  /// A document step's float write (`setFloat`), skipped at an id the host pinned: AndroidX's
+  /// `updateFloat` leaves an overridden id alone (RemoteComposeState.java:294-306).
+  func setComputedFloat(_ id: Int, _ value: Float) {
+    guard !hostPinnedFloatIDs.contains(id) else { return }
+
+    setFloat(id, value)
+  }
+
+  /// `storeFloat` for a document step, skipped at an id the host pinned, as `setComputedFloat`.
+  func storeComputedFloat(_ id: Int, _ value: Float) {
+    guard !hostPinnedFloatIDs.contains(id) else { return }
+
+    storeFloat(id, value)
+  }
+
+  /// A document step's integer write: at an id the host pinned only the integer view moves, as
+  /// AndroidX keeps integers apart from floats (`updateInteger`).
+  func setComputedInteger(_ id: Int, _ value: Int) {
+    if hostPinnedFloatIDs.contains(id) {
+      integers[id] = value
+    } else {
+      setInteger(id, value)
+    }
+  }
+
   /// Whether a host's `value` for `id` is no write of the host's: AndroidX's `overrideFloat`
   /// ignores a value equal to the one a computed id holds (RemoteComposeState.java:318-324), so a
   /// reopen does not carry it. An id no document float seeds (a clock) counts as computed.
   func hostWriteLeavesComputedValue(_ id: Int, _ value: Float) -> Bool {
-    let isComputed = computedFloatIDs.contains(id) || recordedFloats[id] == nil
+    let isComputed =
+      !hostPinnedFloatIDs.contains(id)
+      && (computedFloatIDs.contains(id) || recordedFloats[id] == nil)
     return isComputed && value == floats[id]
   }
 

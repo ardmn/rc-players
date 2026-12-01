@@ -60,9 +60,9 @@ import Testing
     #expect(doubled == Self.initialInput * 2, "Kotlin 6; Swift \(doubled as Any)")
   }
 
-  /// Kotlin's `setNamedValue` is `setFloat`, so the next evaluation replaces a named write too
-  /// (AndroidX keeps it; Kotlin is the spec).
-  @Test func aNamedWriteToAnExpressionsOutputIsReplacedByTheNextEvaluation() throws {
+  /// `RcValueOrderReferenceTest.aNamedWriteToAnExpressionsOutputHoldsOverItsEvaluation`: a host's
+  /// named write pins the id, as AndroidX `overrideFloat` does (RemoteComposeState.java:318-324).
+  @Test func aNamedWriteToAnExpressionsOutputHoldsOverItsEvaluation() throws {
     let sumID = 43
     let (sumName, left, right, namedWrite): (String, Float, Float, Float) = ("sum", 2, 3, 42)
     let session = try ResolutionTestDocument.dataOnlySession { document in
@@ -73,7 +73,7 @@ import Testing
 
     #expect(session.setFloat(namedWrite, for: sumName))
     let sum = try session.probeValues(timeSeconds: 0).floats[sumID]
-    #expect(sum == left + right, "Kotlin 5; Swift \(sum as Any)")
+    #expect(sum == namedWrite, "Kotlin 42; Swift \(sum as Any)")
   }
 
   // MARK: - RcFloatExpressionEvaluatorRobustnessTest

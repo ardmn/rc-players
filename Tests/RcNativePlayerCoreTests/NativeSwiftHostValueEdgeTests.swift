@@ -177,7 +177,7 @@ import Testing
 
     #expect(lengthBeforeWrites == initialLength)
     #expect(lengthAfterEqualWrite == Float(longerText.utf16.count))
-    #expect(lengthAfterDifferentWrite == Float(longerText.utf16.count))
+    #expect(lengthAfterDifferentWrite == hostLength)
   }
 
   // MARK: - Text

@@ -88,6 +88,7 @@ extension NativeSwiftDocumentSession {
 
       setFloat(variableID, float)
       writtenFloatIDs.insert(variableID)
+      hostPinnedFloatIDs.insert(variableID)
     case .text(let text):
       setText(variableID, Self.nativeHostString(text))
       hostTextIDs.insert(variableID)
@@ -190,6 +191,7 @@ extension NativeSwiftDocumentSession {
       }
       writtenFloatIDs.remove(variableID)
       writtenIntegerAndTextIDs.remove(variableID)
+      hostPinnedFloatIDs.remove(variableID)
     case NativeSwiftNamedVariableType.string:
       // Drop the override instead of writing the text back, so the document can change it again.
       overrideText(textID: variableID, text: nil)
