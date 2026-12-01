@@ -82,6 +82,8 @@ import Testing
 
     // In whole points, as a label reports it: summing fractional emoji lines run by run drifts
     // from the whole layout's sum in the eighth decimal on iOS.
+    // Several runs: a text drawn as one run would match the whole text trivially.
+    #expect(runs.runs.count > 1)
     #expect(runs.height.rounded(.up) == whole.height.rounded(.up))
     for viewport in viewports {
       #expect(
@@ -89,21 +91,6 @@ import Testing
           == Probe.pixels(of: whole, in: viewport),
         "scrolled to \(viewport.minY)")
     }
-  }
-
-  /// Most cases are laid out in several runs: drawing each text as one run would pass
-  /// `aTextThatShowsEveryLineDrawsAsTheWholeTextWhereverItIsScrolled` too.
-  @Test(timeLimitWhereSupported(minutes: 2))
-  func mostTextsThatShowEveryLineAreLaidOutInRuns() async {
-    var laidOutInRuns = 0
-    for testCase in Self.scrolledCases {
-      let runs = await Self.laidOutRuns(of: testCase.attributedText, width: testCase.width)
-      if runs.runs.count > 1 { laidOutInRuns += 1 }
-    }
-
-    #expect(
-      laidOutInRuns > Self.scrolledCases.count / 2,
-      "only \(laidOutInRuns) of \(Self.scrolledCases.count) were laid out in runs")
   }
 
   /// Dots stacked below a letter hang below its line, into the next run's first line.

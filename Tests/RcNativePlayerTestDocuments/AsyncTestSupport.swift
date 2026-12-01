@@ -51,7 +51,7 @@ public let hardCapFactor: TimeInterval = 10
 /// iOS 13 / macOS 12 floor a bare `.timeLimit` does not compile. The core suite keeps a copy
 /// (`NativeSwiftTestTimeLimit.swift`) because the Linux manifest leaves this target out.
 public func timeLimitWhereSupported(minutes: Int) -> any SuiteTrait & TestTrait {
-  if #available(iOS 16.0, macOS 13.0, *) {
+  if #available(iOS 16.0, macOS 13.0, tvOS 16.0, watchOS 9.0, *) {
     return .timeLimit(.minutes(minutes))
   }
   return .enabled(if: true)

@@ -93,7 +93,9 @@ enum NativeLongTextCorpus {
 
   /// Every box, style and line limit: 3 x 4 x 4 settings.
   static let settings: [Setting] = boxes.flatMap { box in
-    styles.flatMap { style in limits.map { limit in Setting(box: box, style: style, limit: limit) } }
+    styles.flatMap { style in
+      limits.map { limit in Setting(box: box, style: style, limit: limit) }
+    }
   }
 
   /// One text in one setting.
