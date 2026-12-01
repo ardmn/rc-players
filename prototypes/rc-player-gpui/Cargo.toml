@@ -1,0 +1,19 @@
+[package]
+name = "rc-player-gpui"
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+description = "Experimental Remote Compose (.rc) player prototype built with Zed's GPUI"
+
+[dependencies]
+# Upstream Zed GPUI snapshot (zed@a36d485); consumed as `gpui` / `gpui_platform` so the code
+# targets Zed's current split-platform GPUI API directly (official `gpui 0.2.2` on crates.io
+# is frozen from Oct 2025 and fails to compile against current `libc` on Linux).
+gpui = { package = "gpui-pre", version = "0.3.15", features = ["test-support"] }
+gpui_platform = { package = "gpui-pre-platform", version = "0.3.15", features = ["x11", "wayland", "test-support"] }
+base64 = "0.22"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+smallvec = "1.13"
+thiserror = "2.0"
