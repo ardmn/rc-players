@@ -22,9 +22,10 @@ enum AnimatorTestBounds {
 /// Frame times from the default spec's 300 ms motion and the AndroidX oracles' 100 ms clock step.
 enum AnimatorTestClock {
   static let millisecondsPerSecond: TimeInterval = 1_000
+  /// AndroidX's default motion duration (AnimationSpec.java:43).
+  static let androidXDefaultMotionMilliseconds: TimeInterval = 300
   /// A default motion started at 0 is done at this time.
-  static let motionEndSeconds =
-    TimeInterval(NativeSwiftAnimationSpec.default.motionDuration) / millisecondsPerSecond
+  static let motionEndSeconds = androidXDefaultMotionMilliseconds / millisecondsPerSecond
   /// The oracles' clock step, a third of the default motion.
   static let oracleStepSeconds = motionEndSeconds / TimeInterval(oracleStepsPerDefaultMotion)
   static let oracleStepsPerDefaultMotion = 3

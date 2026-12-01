@@ -12,9 +12,8 @@ enum SizeAnimationFrameClock {
   static let framesPerSecond: TimeInterval = 60
   /// A frame one second in, after any default-spec motion started on frame 1 has ended.
   static let settledFrame = Int(framesPerSecond)
-  /// The default spec's motion duration (`AnimationSpec.java`), in seconds.
-  static let defaultMotionSeconds =
-    TimeInterval(NativeSwiftAnimationSpec.default.motionDuration) / millisecondsPerSecond
+  /// AndroidX's default motion duration (AnimationSpec.java:43), in seconds.
+  static let defaultMotionSeconds: TimeInterval = 0.3
   static let millisecondsPerSecond: TimeInterval = 1_000
 
   /// The document time of 60 Hz frame `frame`; frames before 18 fall inside a 300 ms motion.
