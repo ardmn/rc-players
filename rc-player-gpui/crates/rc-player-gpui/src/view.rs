@@ -11,15 +11,16 @@ use std::collections::HashMap;
 use std::panic::Location;
 use std::rc::Rc;
 use std::sync::Arc;
+use std::time::Instant;
 
 use gpui::{
-    AnyElement, App, AvailableSpace, Bounds, BoxShadow, Context, Div, Element, ElementId, Entity,
-    Font, FontStyle, FontWeight, GlobalElementId, Hsla, InspectorElementId, InteractiveElement,
-    IntoElement, LayoutId, Length, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
-    ObjectFit, ParentElement, Pixels, Point, Position, Render, ScrollDelta, ScrollEvent,
-    ScrollHandle, ShapedLine, SharedString, Size, StatefulInteractiveElement, StrikethroughStyle,
-    Style, Styled, StyledImage, Subscription, TextRun, UnderlineStyle, Window, div, img, point, px,
-    relative, size,
+    AnyElement, App, AvailableSpace, Bounds, BoxShadow, ClickEvent, Context, Div, Element,
+    ElementId, Entity, Font, FontStyle, FontWeight, GlobalElementId, Hsla, InspectorElementId,
+    InteractiveElement, IntoElement, LayoutId, Length, MouseButton, MouseDownEvent, MouseMoveEvent,
+    MouseUpEvent, ObjectFit, ParentElement, Pixels, Point, Position, Render, ScrollDelta,
+    ScrollEvent, ScrollHandle, ShapedLine, SharedString, Size, StatefulInteractiveElement,
+    StrikethroughStyle, Style, Styled, StyledImage, Subscription, TextRun, UnderlineStyle, Window,
+    div, img, point, px, relative, size,
 };
 
 use crate::canvas::RcCanvasElement;
@@ -33,12 +34,33 @@ use crate::state::{
 };
 use crate::wire::{click_type, dim_type, positioning, visibility};
 
+#[derive(Debug, Default)]
+struct LongPressTracker {
+    pressed_at: Option<Instant>,
+    triggered: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+enum LongPressKey {
+    Component(i32, usize),
+    Anonymous(usize, usize),
+}
+
+#[derive(Default)]
+struct ViewHandles {
+    scroll: HashMap<i32, ScrollHandle>,
+    long_press: HashMap<LongPressKey, Rc<RefCell<LongPressTracker>>>,
+}
+
 /// Stateful GPUI view observing an [`Entity<RcDocumentState>`] and rendering it into GPUI elements.
 pub struct RcPlayerView {
     state: Entity<RcDocumentState>,
     interactive_3d: bool,
     drag_anchor: Option<Point<Pixels>>,
-    scroll_handles: HashMap<i32, ScrollHandle>,
+    /// Active native pointer press `(doc_x, doc_y, timestamp)` for touch expressions and drags.
+    pointer_touch: Option<(f32, f32, Instant)>,
+    handles: ViewHandles,
+    last_doc_ptr: usize,
     conformance_mode: bool,
     _subscription: Subscription,
 }
@@ -52,7 +74,9 @@ impl RcPlayerView {
             state,
             interactive_3d: false,
             drag_anchor: None,
-            scroll_handles: HashMap::new(),
+            pointer_touch: None,
+            handles: ViewHandles::default(),
+            last_doc_ptr: 0,
             conformance_mode: false,
             _subscription: subscription,
         }
@@ -76,7 +100,7 @@ impl RcPlayerView {
     }
 
     pub fn scroll_handle(&mut self, component_id: i32) -> ScrollHandle {
-        self.scroll_handles.entry(component_id).or_default().clone()
+        self.handles.scroll.entry(component_id).or_default().clone()
     }
 }
 
@@ -84,6 +108,12 @@ impl Render for RcPlayerView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         #[allow(clippy::arc_with_non_send_sync)]
         let snap = Arc::new(self.state.read(cx).evaluate_snapshot());
+
+        let doc_ptr = Arc::as_ptr(&snap.doc) as usize;
+        if self.last_doc_ptr != doc_ptr {
+            self.last_doc_ptr = doc_ptr;
+            self.handles.long_press.clear();
+        }
 
         // Vsync-aligned frame scheduling only when the document references moving system variables
         // or active animations; static documents and deterministic conformance runs use zero idle CPU.
@@ -101,7 +131,7 @@ impl Render for RcPlayerView {
             &snap.doc.root,
             &snap,
             &self.state,
-            &mut self.scroll_handles,
+            &mut self.handles,
             &mut id_counter,
             ParentAxis::None,
             RcVisibility::Visible,
@@ -114,6 +144,7 @@ impl Render for RcPlayerView {
         } else {
             self.state.read(cx).logical_size()
         };
+        let use_3d_controls = self.interactive_3d && snap.doc.has_3d;
         let mut viewport = div()
             .id("rc-player-viewport")
             .relative()
@@ -121,33 +152,75 @@ impl Render for RcPlayerView {
             .w(px(w))
             .h(px(h))
             .flex()
-            .flex_col();
-
-        if self.interactive_3d && snap.doc.has_3d {
-            viewport = viewport
-                .cursor_grab()
-                .on_mouse_down(
-                    MouseButton::Left,
-                    cx.listener(|this, ev: &MouseDownEvent, _window, _cx| {
+            .flex_col()
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(move |this, ev: &MouseDownEvent, _window, cx| {
+                    let (dx, dy) = this
+                        .state
+                        .read(cx)
+                        .window_point_to_doc(f32::from(ev.position.x), f32::from(ev.position.y));
+                    let touch_handled = this
+                        .state
+                        .update(cx, |s, cx| s.handle_native_touch_down(dx, dy, cx));
+                    if use_3d_controls && !touch_handled {
                         this.drag_anchor = Some(ev.position);
-                    }),
-                )
-                .on_mouse_move(cx.listener(|this, ev: &MouseMoveEvent, _window, cx| {
-                    if let Some(prev) = this.drag_anchor {
-                        let dx = f32::from(ev.position.x - prev.x);
-                        let dy = f32::from(ev.position.y - prev.y);
-                        this.drag_anchor = Some(ev.position);
-                        this.state
-                            .update(cx, |s, cx| s.orbit_by(dx * 0.01, dy * 0.01, cx));
-                    }
-                }))
-                .on_mouse_up(
-                    MouseButton::Left,
-                    cx.listener(|this, _ev: &MouseUpEvent, _window, _cx| {
+                        this.pointer_touch = None;
+                    } else {
                         this.drag_anchor = None;
-                    }),
-                )
-                .on_scroll(cx.listener(|this, ev: &ScrollEvent, _window, cx| {
+                        this.pointer_touch = Some((dx, dy, Instant::now()));
+                    }
+                }),
+            )
+            .on_mouse_move(cx.listener(|this, ev: &MouseMoveEvent, _window, cx| {
+                if let Some(prev) = this.drag_anchor {
+                    let dx = f32::from(ev.position.x - prev.x);
+                    let dy = f32::from(ev.position.y - prev.y);
+                    this.drag_anchor = Some(ev.position);
+                    this.state
+                        .update(cx, |s, cx| s.orbit_by(dx * 0.01, dy * 0.01, cx));
+                } else if let Some((prev_x, prev_y, prev_t)) = this.pointer_touch {
+                    let (dx, dy) = this
+                        .state
+                        .read(cx)
+                        .window_point_to_doc(f32::from(ev.position.x), f32::from(ev.position.y));
+                    let now = Instant::now();
+                    let dt = now.duration_since(prev_t).as_secs_f32().max(1e-3);
+                    let vx = (dx - prev_x) / dt;
+                    let vy = (dy - prev_y) / dt;
+                    this.pointer_touch = Some((dx, dy, now));
+                    this.state.update(cx, |s, cx| {
+                        s.handle_native_touch_drag(dx, dy, vx, vy, cx);
+                    });
+                }
+            }))
+            .on_mouse_up(
+                MouseButton::Left,
+                cx.listener(|this, ev: &MouseUpEvent, _window, cx| {
+                    this.drag_anchor = None;
+                    let (dx, dy) = this
+                        .state
+                        .read(cx)
+                        .window_point_to_doc(f32::from(ev.position.x), f32::from(ev.position.y));
+                    let (vx, vy) = if let Some((prev_x, prev_y, prev_t)) = this.pointer_touch.take()
+                    {
+                        let dt = Instant::now()
+                            .duration_since(prev_t)
+                            .as_secs_f32()
+                            .max(1e-3);
+                        ((dx - prev_x) / dt, (dy - prev_y) / dt)
+                    } else {
+                        (0.0, 0.0)
+                    };
+                    this.state.update(cx, |s, cx| {
+                        s.handle_native_touch_up(dx, dy, vx, vy, cx);
+                    });
+                }),
+            );
+
+        if use_3d_controls {
+            viewport = viewport.cursor_grab().on_scroll(cx.listener(
+                |this, ev: &ScrollEvent, _window, cx| {
                     let delta_y = match ev.delta {
                         ScrollDelta::Lines(p) => p.y * 16.0,
                         ScrollDelta::Pixels(p) => f32::from(p.y),
@@ -156,7 +229,8 @@ impl Render for RcPlayerView {
                         let factor = (1.0 + delta_y * 0.0025).clamp(0.75, 1.35);
                         this.state.update(cx, |s, cx| s.zoom_by(factor, cx));
                     }
-                }));
+                },
+            ));
         }
 
         viewport.child(root_el)
@@ -1781,7 +1855,7 @@ fn render_node(
     node: &RcNode,
     snap: &Arc<RcFrameSnapshot>,
     state: &Entity<RcDocumentState>,
-    scroll_handles: &mut HashMap<i32, ScrollHandle>,
+    handles: &mut ViewHandles,
     counter: &mut usize,
     parent_axis: ParentAxis,
     inherited_vis: RcVisibility,
@@ -1856,7 +1930,7 @@ fn render_node(
             &node.children[0],
             snap,
             state,
-            scroll_handles,
+            handles,
             counter,
             parent_axis,
             effective_vis,
@@ -1905,7 +1979,7 @@ fn render_node(
                     child,
                     snap,
                     state,
-                    scroll_handles,
+                    handles,
                     counter,
                     ParentAxis::Column,
                     effective_vis,
@@ -1938,7 +2012,7 @@ fn render_node(
                     child,
                     snap,
                     state,
-                    scroll_handles,
+                    handles,
                     counter,
                     ParentAxis::Column,
                     effective_vis,
@@ -1959,7 +2033,7 @@ fn render_node(
             owner_ids,
             snap,
             state,
-            scroll_handles,
+            handles,
             counter,
             effective_vis,
         ),
@@ -1988,7 +2062,7 @@ fn render_node(
                         c,
                         snap,
                         state,
-                        scroll_handles,
+                        handles,
                         counter,
                         ParentAxis::BoxOverlay,
                         effective_vis,
@@ -2028,7 +2102,7 @@ fn render_node(
             owner_ids,
             snap,
             state,
-            scroll_handles,
+            handles,
             counter,
             effective_vis,
         ),
@@ -2051,7 +2125,7 @@ fn render_node(
             owner_ids,
             snap,
             state,
-            scroll_handles,
+            handles,
             counter,
             effective_vis,
         ),
@@ -2089,7 +2163,7 @@ fn render_node(
                     owner_ids,
                     snap,
                     state,
-                    scroll_handles,
+                    handles,
                     counter,
                     effective_vis,
                 )
@@ -2117,7 +2191,7 @@ fn render_node(
                         child,
                         snap,
                         state,
-                        scroll_handles,
+                        handles,
                         counter,
                         ParentAxis::Row,
                         effective_vis,
@@ -2162,7 +2236,7 @@ fn render_node(
                     owner_ids,
                     snap,
                     state,
-                    scroll_handles,
+                    handles,
                     counter,
                     effective_vis,
                 )
@@ -2190,7 +2264,7 @@ fn render_node(
                         child,
                         snap,
                         state,
-                        scroll_handles,
+                        handles,
                         counter,
                         ParentAxis::Column,
                         effective_vis,
@@ -2232,7 +2306,7 @@ fn render_node(
                         child,
                         snap,
                         state,
-                        scroll_handles,
+                        handles,
                         counter,
                         ParentAxis::Row,
                         effective_vis,
@@ -2281,7 +2355,7 @@ fn render_node(
                         child,
                         snap,
                         state,
-                        scroll_handles,
+                        handles,
                         counter,
                         ParentAxis::Column,
                         effective_vis,
@@ -2302,7 +2376,7 @@ fn render_node(
         }
 
         RcNodeKind::Canvas | RcNodeKind::CanvasContent => {
-            render_canvas_node(node, snap, state, scroll_handles, counter, effective_vis)
+            render_canvas_node(node, snap, state, handles, counter, effective_vis)
         }
 
         RcNodeKind::Text(props) => {
@@ -2324,7 +2398,7 @@ fn render_node(
         ),
 
         RcNodeKind::RcDoc { url_id } => {
-            render_embedded_rc_doc(*url_id, snap, state, scroll_handles, counter)
+            render_embedded_rc_doc(*url_id, snap, state, handles, counter)
         }
 
         RcNodeKind::Custom { config_id } => div()
@@ -2346,15 +2420,7 @@ fn render_node(
     let (wrapped, meta_summary) = if skip_mod_wrapper {
         (inner, ModifierSummary::default())
     } else {
-        apply_modifier_chain(
-            inner,
-            node,
-            snap,
-            state,
-            scroll_handles,
-            counter,
-            parent_axis,
-        )
+        apply_modifier_chain(inner, node, snap, state, handles, counter, parent_axis)
     };
     let visible_el = if effective_vis == RcVisibility::Invisible {
         div().opacity(0.0).child(wrapped).into_any_element()
@@ -2410,7 +2476,7 @@ fn render_embedded_rc_doc(
     url_id: i32,
     snap: &Arc<RcFrameSnapshot>,
     state: &Entity<RcDocumentState>,
-    scroll_handles: &mut HashMap<i32, ScrollHandle>,
+    handles: &mut ViewHandles,
     counter: &mut usize,
 ) -> AnyElement {
     if let Some(bin) = snap.doc.binary_data.get(&url_id)
@@ -2423,7 +2489,7 @@ fn render_embedded_rc_doc(
             &sub_snap.doc.root,
             &sub_snap,
             state,
-            scroll_handles,
+            handles,
             counter,
             ParentAxis::Column,
             RcVisibility::Visible,
@@ -2480,7 +2546,7 @@ fn render_box_container(
     owner_ids: Vec<i32>,
     snap: &Arc<RcFrameSnapshot>,
     state: &Entity<RcDocumentState>,
-    scroll_handles: &mut HashMap<i32, ScrollHandle>,
+    handles: &mut ViewHandles,
     counter: &mut usize,
     effective_vis: RcVisibility,
 ) -> AnyElement {
@@ -2512,7 +2578,7 @@ fn render_box_container(
                 child,
                 snap,
                 state,
-                scroll_handles,
+                handles,
                 counter,
                 ParentAxis::Column,
                 effective_vis,
@@ -2547,7 +2613,7 @@ fn render_box_container(
                 child,
                 snap,
                 state,
-                scroll_handles,
+                handles,
                 counter,
                 ParentAxis::BoxOverlay,
                 effective_vis,
@@ -2580,7 +2646,7 @@ fn render_collapsible_container(
     owner_ids: Vec<i32>,
     snap: &Arc<RcFrameSnapshot>,
     state: &Entity<RcDocumentState>,
-    scroll_handles: &mut HashMap<i32, ScrollHandle>,
+    handles: &mut ViewHandles,
     counter: &mut usize,
     effective_vis: RcVisibility,
 ) -> AnyElement {
@@ -2641,7 +2707,7 @@ fn render_collapsible_container(
                 child,
                 snap,
                 state,
-                scroll_handles,
+                handles,
                 counter,
                 axis,
                 effective_vis,
@@ -2670,7 +2736,7 @@ fn render_canvas_node(
     node: &RcNode,
     snap: &Arc<RcFrameSnapshot>,
     state: &Entity<RcDocumentState>,
-    scroll_handles: &mut HashMap<i32, ScrollHandle>,
+    handles: &mut ViewHandles,
     counter: &mut usize,
     effective_vis: RcVisibility,
 ) -> AnyElement {
@@ -2719,7 +2785,7 @@ fn render_canvas_node(
                     child,
                     snap,
                     state,
-                    scroll_handles,
+                    handles,
                     counter,
                     ParentAxis::Column,
                     effective_vis,
@@ -2939,7 +3005,7 @@ fn apply_modifier_chain(
     node: &RcNode,
     snap: &Arc<RcFrameSnapshot>,
     state: &Entity<RcDocumentState>,
-    scroll_handles: &mut HashMap<i32, ScrollHandle>,
+    handles: &mut ViewHandles,
     counter: &mut usize,
     parent_axis: ParentAxis,
 ) -> (AnyElement, ModifierSummary) {
@@ -3018,8 +3084,9 @@ fn apply_modifier_chain(
         let mut border_overlays: Vec<Div> = Vec::new();
 
         let mut click_actions: Vec<RcAction> = Vec::new();
-        let mut touch_down_actions: Vec<RcAction> = Vec::new();
-        let mut touch_up_actions: Vec<RcAction> = Vec::new();
+        let mut long_click_actions: Vec<RcAction> = Vec::new();
+        let mut double_click_actions: Vec<RcAction> = Vec::new();
+        let mut has_touch_actions = false;
         let mut scroll_spec: Option<(i32, f32, Option<i32>)> = None;
 
         for m in mods {
@@ -3284,9 +3351,11 @@ fn apply_modifier_chain(
                     actions,
                 } => match *ctype {
                     click_type::LONG_PRESS => {
+                        long_click_actions.extend(actions.iter().cloned());
                         summary.long_click_actions.extend(actions.iter().cloned());
                     }
                     click_type::DOUBLE_CLICK => {
+                        double_click_actions.extend(actions.iter().cloned());
                         summary.double_click_actions.extend(actions.iter().cloned());
                     }
                     _ => {
@@ -3295,11 +3364,11 @@ fn apply_modifier_chain(
                     }
                 },
                 RcModifier::TouchDown { actions } => {
-                    touch_down_actions.extend(actions.iter().cloned());
+                    has_touch_actions = true;
                     summary.touch_down_actions.extend(actions.iter().cloned());
                 }
                 RcModifier::TouchUp { actions } => {
-                    touch_up_actions.extend(actions.iter().cloned());
+                    has_touch_actions = true;
                     summary.touch_up_actions.extend(actions.iter().cloned());
                 }
                 RcModifier::TouchCancel { actions } => {
@@ -3333,17 +3402,17 @@ fn apply_modifier_chain(
             layer_div = layer_div.relative();
         }
 
-        let needs_stateful = scroll_spec.is_some()
-            || !click_actions.is_empty()
-            || !touch_down_actions.is_empty()
-            || !touch_up_actions.is_empty();
+        let has_click_like = !click_actions.is_empty()
+            || !double_click_actions.is_empty()
+            || !long_click_actions.is_empty();
+        let needs_stateful = scroll_spec.is_some() || has_click_like || has_touch_actions;
 
         if needs_stateful {
             let el_id = next_id("rc-mod", node.component_id, counter);
             let mut stateful = layer_div.id(el_id);
 
             if let Some((dir, offset_px, pos_var_id)) = scroll_spec {
-                let handle = scroll_handles.entry(node.component_id).or_default().clone();
+                let handle = handles.scroll.entry(node.component_id).or_default().clone();
                 let desired = if dir == 0 {
                     point(px(0.0), px(-offset_px))
                 } else {
@@ -3381,34 +3450,68 @@ fn apply_modifier_chain(
                 });
             }
 
-            if !click_actions.is_empty() {
+            if has_click_like || has_touch_actions {
+                stateful = stateful.cursor_pointer();
+            }
+
+            let long_press_state: Option<Rc<RefCell<LongPressTracker>>> = if !long_click_actions
+                .is_empty()
+            {
+                let key = if node.component_id != 0 {
+                    LongPressKey::Component(node.component_id, layer_idx)
+                } else {
+                    LongPressKey::Anonymous(node as *const RcNode as usize, layer_idx)
+                };
+                let tracker = handles.long_press.entry(key).or_default().clone();
+                let down_tracker = tracker.clone();
+                stateful = stateful.on_mouse_down(
+                    MouseButton::Left,
+                    move |_ev, _window, _cx: &mut App| {
+                        let mut slot = down_tracker.borrow_mut();
+                        slot.pressed_at = Some(Instant::now());
+                        slot.triggered = false;
+                    },
+                );
+                let up_tracker = tracker.clone();
                 let st = state.clone();
                 stateful =
-                    stateful
-                        .cursor_pointer()
-                        .on_click(move |_event, _window, cx: &mut App| {
-                            st.update(cx, |s, cx| s.dispatch_actions(&click_actions, cx));
-                        });
-            }
+                    stateful.on_mouse_up(MouseButton::Left, move |_ev, _window, cx: &mut App| {
+                        let triggered = {
+                            let mut slot = up_tracker.borrow_mut();
+                            if let Some(started) = slot.pressed_at.take()
+                                && started.elapsed().as_millis() >= 400
+                            {
+                                slot.triggered = true;
+                                true
+                            } else {
+                                false
+                            }
+                        };
+                        if triggered {
+                            st.update(cx, |s, cx| s.dispatch_actions(&long_click_actions, cx));
+                        }
+                    });
+                Some(tracker)
+            } else {
+                None
+            };
 
-            if !touch_down_actions.is_empty() {
+            if !click_actions.is_empty() || !double_click_actions.is_empty() {
                 let st = state.clone();
-                stateful = stateful.on_mouse_down(
-                    gpui::MouseButton::Left,
-                    move |_event, _window, cx: &mut App| {
-                        st.update(cx, |s, cx| s.dispatch_actions(&touch_down_actions, cx));
-                    },
-                );
-            }
-
-            if !touch_up_actions.is_empty() {
-                let st = state.clone();
-                stateful = stateful.on_mouse_up(
-                    gpui::MouseButton::Left,
-                    move |_event, _window, cx: &mut App| {
-                        st.update(cx, |s, cx| s.dispatch_actions(&touch_up_actions, cx));
-                    },
-                );
+                stateful = stateful.on_click(move |event: &ClickEvent, _window, cx: &mut App| {
+                    if let Some(ref lp) = long_press_state {
+                        let mut slot = lp.borrow_mut();
+                        if slot.triggered {
+                            slot.triggered = false;
+                            return;
+                        }
+                    }
+                    if event.click_count() >= 2 && !double_click_actions.is_empty() {
+                        st.update(cx, |s, cx| s.dispatch_actions(&double_click_actions, cx));
+                    } else if !click_actions.is_empty() {
+                        st.update(cx, |s, cx| s.dispatch_actions(&click_actions, cx));
+                    }
+                });
             }
 
             stateful = stateful.child(current);
@@ -3540,5 +3643,37 @@ fn apply_cross_axis_alignment(div: Div, pos: i32) -> Div {
         positioning::CENTER => div.items_center(),
         positioning::END | positioning::BOTTOM => div.items_end(),
         _ => div.items_start(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::Duration;
+
+    #[test]
+    fn long_press_tracker_persists_across_rerender_lookups() {
+        let mut handles = ViewHandles::default();
+        let key = LongPressKey::Component(42, 0);
+
+        // Render pass 1: mouse_down records press timestamp.
+        let first_render_tracker = handles.long_press.entry(key).or_default().clone();
+        let started = Instant::now() - Duration::from_millis(500);
+        {
+            let mut slot = first_render_tracker.borrow_mut();
+            slot.pressed_at = Some(started);
+            slot.triggered = false;
+        }
+
+        // Render pass 2 (e.g. animation tick or TouchDown re-render before mouse_up):
+        // must retrieve the exact same tracker with `pressed_at` intact.
+        let second_render_tracker = handles.long_press.entry(key).or_default().clone();
+        assert!(Rc::ptr_eq(&first_render_tracker, &second_render_tracker));
+        let mut slot = second_render_tracker.borrow_mut();
+        let elapsed = slot
+            .pressed_at
+            .take()
+            .expect("pressed_at must survive view re-render");
+        assert!(elapsed.elapsed().as_millis() >= 400);
     }
 }

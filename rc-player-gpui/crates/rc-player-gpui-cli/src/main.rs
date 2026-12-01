@@ -17,8 +17,6 @@ struct CliArgs {
     enable_3d: bool,
     wireframe: bool,
     theme: RcThemeMode,
-    conformance_batch: Option<PathBuf>,
-    conformance_daemon: bool,
 }
 
 fn parse_args() -> Result<CliArgs, String> {
@@ -30,8 +28,6 @@ fn parse_args() -> Result<CliArgs, String> {
     let mut enable_3d = true;
     let mut wireframe = false;
     let mut theme = RcThemeMode::Light;
-    let mut conformance_batch = None;
-    let mut conformance_daemon = false;
 
     while let Some(arg) = args.next() {
         match arg.as_str() {
@@ -44,13 +40,6 @@ fn parse_args() -> Result<CliArgs, String> {
             "--no-inspector" => show_inspector = false,
             "--no-3d" => enable_3d = false,
             "--wireframe" => wireframe = true,
-            "--conformance-daemon" => conformance_daemon = true,
-            "--conformance-batch" => {
-                let p = args
-                    .next()
-                    .ok_or_else(|| "--conformance-batch requires a job JSON path".to_string())?;
-                conformance_batch = Some(PathBuf::from(p));
-            }
             "--theme" => {
                 let v = args
                     .next()
@@ -76,26 +65,22 @@ fn parse_args() -> Result<CliArgs, String> {
         enable_3d,
         wireframe,
         theme,
-        conformance_batch,
-        conformance_daemon,
     })
 }
 
 fn print_usage() {
     println!(
-        "rc-player-gpui — Experimental Remote Compose (.rc) player built with Zed's GPUI\n\n\
+        "rc-player-gpui — Remote Compose (.rc) desktop viewer built with Zed's GPUI\n\n\
          USAGE:\n\
            rc-player-gpui [OPTIONS] <FILE.rc | DIR>...\n\n\
          OPTIONS:\n\
-           --dump                     Decode and print structural tree to stdout, then exit\n\
-           --bare                     Render only the .rc document at its logical size (no viewer chrome)\n\
-           --no-inspector             Start with the inspector sidebar collapsed\n\
-           --no-3d                    Disable the draft 3D extension (reject opcodes 110–118, 120)\n\
-           --wireframe                Override 3D meshes to hidden-line wireframe mode\n\
-           --theme <MODE>             Initial theme: light (default) or dark\n\
-           --conformance-batch <JSON> Run one headless conformance batch job and emit JSON\n\
-           --conformance-daemon       Run headless conformance daemon over line-delimited JSON stdin/stdout\n\
-           -h, --help                 Show this help message\n\n\
+           --dump             Decode and print structural tree to stdout, then exit\n\
+           --bare             Render only the .rc document at its logical size (no viewer chrome)\n\
+           --no-inspector     Start with the inspector sidebar collapsed\n\
+           --no-3d            Disable the draft 3D extension (reject opcodes 110–118, 120)\n\
+           --wireframe        Override 3D meshes to hidden-line wireframe mode\n\
+           --theme <MODE>     Initial theme: light (default) or dark\n\
+           -h, --help         Show this help message\n\n\
          KEYBINDINGS (workbench mode):\n\
            Cmd/Ctrl-D        Toggle Light/Dark theme\n\
            R                 Reset document state & 3D camera\n\
@@ -143,28 +128,8 @@ fn main() -> ExitCode {
         }
     };
 
-    if cli.conformance_daemon {
-        return match rc_player_gpui::conformance::run_conformance_daemon() {
-            Ok(()) => ExitCode::SUCCESS,
-            Err(err) => {
-                eprintln!("conformance-daemon error: {err:#}");
-                ExitCode::FAILURE
-            }
-        };
-    }
-
-    if let Some(job_path) = cli.conformance_batch {
-        return match rc_player_gpui::conformance::run_conformance_batch(&job_path) {
-            Ok(()) => ExitCode::SUCCESS,
-            Err(err) => {
-                eprintln!("conformance-batch error: {err:#}");
-                ExitCode::FAILURE
-            }
-        };
-    }
-
     let input_paths = if cli.paths.is_empty() {
-        let fallback = PathBuf::from("../../renders/swift-creation");
+        let fallback = PathBuf::from("../renders/swift-creation");
         if fallback.is_dir() {
             vec![fallback]
         } else {

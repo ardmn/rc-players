@@ -1,0 +1,15 @@
+[package]
+name = "rc-player-core"
+description = "Pure-Rust Remote Compose (.rc) wire decoder, expression/layout runtime, and draft 3D engine"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+readme = "README.md"
+keywords = ["remote-compose", "android", "compose", "decoder", "ui"]
+categories = ["parsing", "rendering", "gui"]
+
+[dependencies]
+thiserror.workspace = true
