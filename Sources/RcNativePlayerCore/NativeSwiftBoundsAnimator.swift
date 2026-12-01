@@ -35,6 +35,9 @@ import Foundation
   /// running one plays to its end either way.
   public var animationsEnabled = true
 
+  /// How many components it keeps state for; stale ones are dropped on the next frame.
+  var trackedComponentCount: Int { states.count }
+
   /// Whether a later frame would show something else with nothing new written.
   public var needsNextFrame: Bool { !movingComponentFrames.isEmpty }
 
@@ -168,6 +171,7 @@ import Foundation
     } else if current.track.isMoving {
       movingComponentFrames[componentID] = nil
     }
+    if current.frameNumber == frameNumber { componentsInCurrentFrame -= 1 }
     states.remove(at: stateIndex)
   }
 
