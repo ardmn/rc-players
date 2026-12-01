@@ -1,5 +1,17 @@
 # Changelog
 
+## [4.4.0](https://github.com/yschimke/rc-players/compare/v4.3.1...v4.4.0) (2026-12-01)
+
+
+### Features
+
+* **gpui:** split into publishable Rust workspace and add crates.io publishing ([#1020](https://github.com/yschimke/rc-players/issues/1020)) ([5d5e41e](https://github.com/yschimke/rc-players/commit/5d5e41e6ee130bd970b63ab15150c4c7528a1f29))
+
+
+### Bug Fixes
+
+* **deps:** pin dependencies ([#1024](https://github.com/yschimke/rc-players/issues/1024)) ([32ce696](https://github.com/yschimke/rc-players/commit/32ce6961aa6f0ed0c3b7b1546defebbda37498c8))
+
 ## [4.3.1](https://github.com/yschimke/rc-players/compare/v4.3.0...v4.3.1) (2026-12-01)
 
 
