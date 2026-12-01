@@ -49,14 +49,7 @@ class RcFloatExpressionRuntimeTest {
       RcFloatExpression(
         id = 59,
         expression = listOf(RcFloatWord(SOURCE_REFERENCE)),
-        animation =
-          listOf(
-            RcFloatWord.literal(0f),
-            RcFloatWord.literal(1400f),
-            RcFloatWord.literal(74.83315f),
-            RcFloatWord.literal(0.001f),
-            RcFloatWord(0),
-          ),
+        animation = SPRING,
       ),
       arrays = { null },
     )
@@ -101,8 +94,195 @@ class RcFloatExpressionRuntimeTest {
     assertTrue(next < first && next > 0f, "the spring did not start moving: $next")
   }
 
+  @Test
+  fun aSpringNaNAtStartupSettlesOnTheFirstFiniteTarget() {
+    val spring = SpringFrames(target = Float.NaN, firstFrameSeconds = FRAME_SECONDS)
+    repeat(STARTUP_NAN_FRAMES - 1) { spring.nextFrame() }
+
+    assertTrue(spring.value.isNaN(), "${spring.value}")
+    assertFalse(spring.requestsFrames, "a spring towards NaN asks for frames")
+    spring.target = HALF_DONE
+    spring.assertSettlesQuietlyAt(HALF_DONE)
+  }
+
+  @Test
+  fun aSpringNaNMidMotionSettlesOnTheNextFiniteTarget() {
+    assertRecoversFromNonFiniteTargetMidMotion(Float.NaN)
+  }
+
+  @Test
+  fun aSpringInfiniteMidMotionSettlesOnTheNextFiniteTarget() {
+    assertRecoversFromNonFiniteTargetMidMotion(Float.POSITIVE_INFINITY)
+  }
+
+  @Test
+  fun aSpringNegativeInfiniteMidMotionSettlesOnTheNextFiniteTarget() {
+    assertRecoversFromNonFiniteTargetMidMotion(Float.NEGATIVE_INFINITY)
+  }
+
+  @Test
+  fun aSettledSpringNaNForTwoFramesSettlesOnTheNextFiniteTarget() {
+    assertRecoversFromNonFiniteTargetsWhileSettled(Float.NaN)
+  }
+
+  @Test
+  fun aSettledSpringInfiniteForTwoFramesSettlesOnTheNextFiniteTarget() {
+    assertRecoversFromNonFiniteTargetsWhileSettled(Float.POSITIVE_INFINITY)
+  }
+
+  @Test
+  fun aSpringInfiniteAtStartupSettlesOnTheFirstFiniteTarget() {
+    val spring = SpringFrames(target = Float.POSITIVE_INFINITY, firstFrameSeconds = 0f)
+
+    assertEquals(Float.POSITIVE_INFINITY, spring.value)
+    assertFalse(spring.requestsFrames, "a spring at infinity asks for frames")
+    spring.target = HALF_DONE
+    spring.assertSettlesQuietlyAt(HALF_DONE)
+  }
+
+  @Test
+  fun aSettledSpringInfiniteForOneFrameSpringsToTheNextFiniteTarget() {
+    val spring = SpringFrames(target = 1f, firstFrameSeconds = FRAME_SECONDS)
+    spring.target = Float.POSITIVE_INFINITY
+    spring.nextFrame()
+    assertEquals(1f, spring.value)
+
+    spring.target = HALF_DONE
+    spring.nextFrame()
+
+    assertTrue(spring.value in HALF_DONE + MID_MOTION_MARGIN..<1f, "snapped to ${spring.value}")
+    spring.assertSettlesQuietlyAt(HALF_DONE)
+  }
+
+  @Test
+  fun aSettledSpringTowardsNaNKeepsItsValueAndAsksForNoFrame() {
+    val spring = SpringFrames(target = 1f, firstFrameSeconds = FRAME_SECONDS)
+
+    spring.target = Float.NaN
+    spring.nextFrame()
+
+    assertEquals(1f, spring.value)
+    assertFalse(spring.requestsFrames, "a spring towards NaN asks for frames")
+  }
+
+  private fun assertRecoversFromNonFiniteTargetMidMotion(nonFinite: Float) {
+    val spring = SpringFrames(target = 0f, firstFrameSeconds = FRAME_SECONDS)
+    spring.target = 1f
+    repeat(FRAMES_TO_MID_MOTION) { spring.nextFrame() }
+    assertTrue(spring.value in MID_MOTION_MARGIN..1f - MID_MOTION_MARGIN, "${spring.value}")
+
+    spring.target = nonFinite
+    spring.nextFrame()
+
+    assertTrue(spring.value.isNaN(), "towards $nonFinite: ${spring.value}")
+    assertFalse(spring.requestsFrames, "a spring towards $nonFinite asks for frames")
+    spring.target = 1f
+    spring.assertSettlesQuietlyAt(1f)
+  }
+
+  private fun assertRecoversFromNonFiniteTargetsWhileSettled(nonFinite: Float) {
+    val spring = SpringFrames(target = 1f, firstFrameSeconds = FRAME_SECONDS)
+    assertEquals(1f, spring.value)
+
+    spring.target = nonFinite
+    repeat(2) { spring.nextFrame() }
+
+    assertTrue(spring.value.isNaN(), "towards $nonFinite: ${spring.value}")
+    assertFalse(spring.requestsFrames, "a spring towards $nonFinite asks for frames")
+    spring.target = HALF_DONE
+    spring.assertSettlesQuietlyAt(HALF_DONE)
+  }
+
+  /**
+   * CL 4474215's `assertSettlesQuietly`: after a second of frames the value is within
+   * [SETTLED_TOLERANCE] of [expected]; through a further second it asks for no frame and stays
+   * within [QUIET_TOLERANCE].
+   */
+  private fun SpringFrames.assertSettlesQuietlyAt(expected: Float) {
+    repeat(FRAMES_PER_SECOND) { nextFrame() }
+    assertEquals(expected, value, SETTLED_TOLERANCE)
+    repeat(FRAMES_PER_SECOND) {
+      nextFrame()
+      assertFalse(requestsFrames, "asked for a frame at t=$seconds")
+      assertEquals(expected, value, QUIET_TOLERANCE)
+    }
+  }
+
+  /**
+   * The [SPRING] runtime over one host value, evaluated at [FRAME_SECONDS] steps from its first.
+   */
+  private class SpringFrames(var target: Float, firstFrameSeconds: Float) {
+    private val runtime =
+      RcFloatExpressionRuntime(
+        RcFloatExpression(
+          id = 59,
+          expression = listOf(RcFloatWord(SOURCE_REFERENCE)),
+          animation = SPRING,
+        ),
+        arrays = { null },
+      )
+    var seconds = firstFrameSeconds
+      private set
+
+    var value = evaluate()
+      private set
+
+    /** Whether the player must draw another frame: what `hasActiveFloatAnimations` reads. */
+    val requestsFrames: Boolean
+      get() = runtime.isAnimating(seconds)
+
+    fun nextFrame() {
+      seconds += FRAME_SECONDS
+      value = evaluate()
+    }
+
+    private fun evaluate(): Float = runtime.evaluate(seconds) { target }
+  }
+
+  /**
+   * The non-finite cases are ports of the `floatExpressionSpring_*` tests of AndroidX CL 4474215
+   * (b/591464230), `remote-core/src/test/.../SpringStopEngineTest.java`; the constants below are
+   * that file's, and a target here is its `done / total`.
+   */
   private companion object {
     /** A NaN-boxed reference to id 58, the integer `checked` flag in the captured document. */
     const val SOURCE_REFERENCE: Int = 0xff80003a.toInt()
+
+    /**
+     * `remote-m3`'s selection-control spring and the CL's `criticallyDampedSpringSpec`: stiffness
+     * 1400, damping 2 * sqrt(1400), stop threshold 0.001, no boundary mode.
+     */
+    val SPRING =
+      listOf(
+        RcFloatWord.literal(0f),
+        RcFloatWord.literal(1400f),
+        RcFloatWord.literal(74.83315f),
+        RcFloatWord.literal(0.001f),
+        RcFloatWord(0),
+      )
+
+    /** One frame at about 60 fps. */
+    const val FRAME_SECONDS = 0.016f
+
+    /** Frames in about one second at [FRAME_SECONDS]. */
+    const val FRAMES_PER_SECOND = 60
+
+    /** How far a value must be from both ends of a move to count as mid-motion, not snapped. */
+    const val MID_MOTION_MARGIN = 0.05f
+
+    /** How close a value must be to its target after a second of frames. */
+    const val SETTLED_TOLERANCE = 0.001f
+
+    /** How close a value must stay to its target while no frames are requested. */
+    const val QUIET_TOLERANCE = 0.0001f
+
+    /** The CL's `done 1 / total 2`. */
+    const val HALF_DONE = 0.5f
+
+    /** The CL's frames towards 1 before a move counts as mid-motion. */
+    const val FRAMES_TO_MID_MOTION = 5
+
+    /** The CL's frames of `0 / 0` at startup. */
+    const val STARTUP_NAN_FRAMES = 3
   }
 }
