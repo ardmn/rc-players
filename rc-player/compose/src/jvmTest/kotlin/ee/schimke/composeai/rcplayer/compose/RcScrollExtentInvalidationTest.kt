@@ -510,7 +510,11 @@ class RcScrollExtentInvalidationTest {
     val SCROLL_VARIABLES =
       mapOf("position" to POSITION, "maximum" to MAXIMUM, "contentLength" to CONTENT_LENGTH)
 
-    /** Values no layout of this document produces, one per scroll variable. */
-    val HOST_SCROLL_VALUES = mapOf("position" to 11f, "maximum" to 13f, "contentLength" to 17f)
+    /**
+     * Values no layout of this document produces, one per scroll variable; the position is past the
+     * content, so the scroll it drives clamps it and its own write would differ.
+     */
+    val HOST_SCROLL_VALUES =
+      mapOf("position" to 2f * CONTENT_PX, "maximum" to 13f, "contentLength" to 17f)
   }
 }
