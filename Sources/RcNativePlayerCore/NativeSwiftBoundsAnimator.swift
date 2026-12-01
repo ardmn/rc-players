@@ -71,6 +71,8 @@ import Foundation
   /// host itself changed the layout (its size, density or text size).
   public mutating func landUntilNextFrame() {
     landsAtOnce = true
+    // A pass that landed an earlier request must not end this one at the next frame.
+    hasLandedCurrentFrame = false
   }
 
   /// Records that `componentID`, placed in the current frame, then hid itself (a collapsible
@@ -104,7 +106,7 @@ import Foundation
     hidden.shownBounds = hidden.laidOutBounds
     states[componentID] = ComponentState(
       current: LaidOutTrack(track: hidden, frameNumber: frameNumber), beforeFrame: state.current,
-      owner: nil, isShownAtOnce: false)
+      owner: nil, isShownAtOnce: true)
     movingComponentFrames[componentID] = nil
   }
 
@@ -139,6 +141,7 @@ import Foundation
       startTracking(component, placedBy: owner)
       return component.bounds
     }
+
     if states.values[stateIndex].current.frameNumber != frameNumber {
       componentsInCurrentFrame += 1
     }

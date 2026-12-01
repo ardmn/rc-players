@@ -26,6 +26,8 @@ import Foundation
   static func interpolated(
     from origin: NativeSwiftComponentBounds, to target: NativeSwiftComponentBounds, progress: Float
   ) -> NativeSwiftComponentBounds {
+    // AndroidX's own mix (AnimateMeasure.java getX/getWidth, androidx-main eea249910d72), so the
+    // oracles match to the float; `start + (end - start) * progress` rounds differently.
     func mix(_ start: Float, _ end: Float) -> Float { start * (1 - progress) + end * progress }
     return NativeSwiftComponentBounds(
       x: mix(origin.x, target.x), y: mix(origin.y, target.y),

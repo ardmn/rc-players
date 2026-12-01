@@ -60,6 +60,7 @@ extension NativeAnimatedLayoutItem {
       for placement in arrangement.placements { placement.item.frame = placement.frame }
       return
     }
+
     layoutAnimations.place(arrangement, in: self, engine: engine)
   }
 }

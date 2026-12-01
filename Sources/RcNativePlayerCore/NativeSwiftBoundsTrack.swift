@@ -59,6 +59,7 @@ extension NativeSwiftBoundsAnimator {
     else {
       return Track(settledAt: component)
     }
+
     track.laidOutBounds = laidOut
     let mayAnimate =
       startsMotion && component.allowsAnimation

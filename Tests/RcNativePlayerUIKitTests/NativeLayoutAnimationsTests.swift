@@ -175,6 +175,21 @@ import Testing
   /// The id of the only box in its document.
   private static let scaledBoxID = 1
 
+  /// A document clock frozen far from zero, where one Double ulp exceeds a display frame, still
+  /// lets the system clock time motions.
+  @Test func aFrozenDocumentClockFarFromZeroMovesOnTheSystemClock() {
+    // At 1e17 s one Double ulp is 16 s, longer than a whole motion.
+    let farFromZeroSeconds: TimeInterval = 1e17
+    let systemStepSeconds = Self.defaultMotionSeconds / 2
+    var clock = NativeLayoutMotionClock()
+
+    let first = clock.motionSeconds(documentSeconds: farFromZeroSeconds, systemSeconds: 0)
+    let second = clock.motionSeconds(
+      documentSeconds: farFromZeroSeconds, systemSeconds: systemStepSeconds)
+
+    #expect(second - first == systemStepSeconds)
+  }
+
   /// A repeated document time (an input between display-link frames) moves on the system clock,
   /// and the next document step does not count that time again.
   @Test func aRepeatedDocumentTimeIsNotCountedTwice() {
@@ -195,6 +210,8 @@ import Testing
     // Any system step inside a motion, and a document time many motions past every one handed out.
     let systemStepsPerMotion: TimeInterval = 3
     let motionsBeforeTheFiniteDocumentTime: TimeInterval = 10
+    // Rounding of sums of seconds in Doubles.
+    let clockRounding: TimeInterval = 1e-9
     let systemStepSeconds = Self.defaultMotionSeconds / systemStepsPerMotion
     let firstFiniteSystemSeconds = 2 * systemStepSeconds
     let nextSystemSeconds = firstFiniteSystemSeconds + systemStepSeconds
@@ -210,12 +227,9 @@ import Testing
       systemSeconds: nextSystemSeconds)
 
     #expect(notANumber == systemStepSeconds)
-    #expect(abs(firstFinite - firstFiniteSystemSeconds) < Self.clockRounding)
-    #expect(abs(next - nextSystemSeconds) < Self.clockRounding)
+    #expect(abs(firstFinite - firstFiniteSystemSeconds) < clockRounding)
+    #expect(abs(next - nextSystemSeconds) < clockRounding)
   }
-
-  /// Rounding of sums of seconds in Doubles.
-  private static let clockRounding: TimeInterval = 1e-9
 
   /// The default spec's motion duration (`AnimationSpec.java`), in seconds.
   private static let defaultMotionSeconds =
