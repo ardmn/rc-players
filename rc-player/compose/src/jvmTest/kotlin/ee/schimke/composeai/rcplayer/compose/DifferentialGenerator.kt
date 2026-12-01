@@ -111,7 +111,7 @@ internal object DifferentialGenerator {
       RATIO_MINUS_ZERO,
     )
 
-  /** Entered once against many finite ones, because the native player refuses them. */
+  /** Entered once against many finite ones, so most writes stay finite. */
   private val NON_FINITE_FLOATS =
     listOf(Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY)
 
@@ -136,9 +136,7 @@ internal object DifferentialGenerator {
   private val EDGE_LONGS =
     listOf(0L, -1L, INITIAL_SINCE, Int.MAX_VALUE + 1L, Long.MAX_VALUE, Long.MIN_VALUE)
 
-  /**
-   * Empty, the document's own, signed zeros, and a non-finite element the native player refuses.
-   */
+  /** Empty, the document's own, signed zeros, and a non-finite element. */
   private val EDGE_FLOAT_ARRAYS =
     listOf(
       emptyList(),

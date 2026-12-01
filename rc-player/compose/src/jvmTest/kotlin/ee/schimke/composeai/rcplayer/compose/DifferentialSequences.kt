@@ -240,7 +240,7 @@ internal val DIRECTED_SEQUENCES: List<DifferentialOpSequence> =
       ),
       // A clear of a name the host never wrote leaves the click's value: there is no override.
       listOf(Click(SET_USER_COUNT_INTEGER), Clear(COUNT)),
-      // A clear after a natively refused write, then a reopen, which the seed merge carries.
+      // A clear after a non-finite write, then a reopen, which the seed merge carries.
       listOf(SetFloat(name = LEVEL, hostValue = Float.NaN), Clear(LEVEL), Reopen),
     )
     .mapIndexed { index, ops -> DifferentialOpSequence(sequenceNumber = -(index + 1L), ops = ops) }

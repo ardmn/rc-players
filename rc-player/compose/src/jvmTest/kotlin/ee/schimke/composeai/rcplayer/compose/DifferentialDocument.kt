@@ -131,8 +131,8 @@ internal object DifferentialNames {
 
 /**
  * The strings host writes and click actions use: ordinary ones, one exactly at the document string
- * limit and one byte past it (which the native player refuses for a host write), and one text in
- * its composed and decomposed Unicode forms.
+ * limit and one byte past it (a limit of the wire only: a host may write more, as in AndroidX), and
+ * one text in its composed and decomposed Unicode forms.
  */
 internal object DifferentialStrings {
   val STRING_LIMIT_BYTES = RcWireLimits().maxStringBytes

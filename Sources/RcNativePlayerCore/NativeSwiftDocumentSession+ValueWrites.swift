@@ -33,6 +33,14 @@ extension NativeSwiftDocumentSession {
     storeFloat(id, value)
   }
 
+  /// Whether a host's `value` for `id` is no write of the host's: AndroidX's `overrideFloat`
+  /// ignores a value equal to the one a computed id holds (RemoteComposeState.java:318-324), so a
+  /// reopen does not carry it. An id no document float seeds (a clock) counts as computed.
+  func hostWriteLeavesComputedValue(_ id: Int, _ value: Float) -> Bool {
+    let isComputed = computedFloatIDs.contains(id) || recordedFloats[id] == nil
+    return isComputed && value == floats[id]
+  }
+
   func claimIfSystem(_ id: Int) {
     if NativeSwiftSystemVariables.isSystem(id) { claimedSystemIDs.insert(id) }
   }
