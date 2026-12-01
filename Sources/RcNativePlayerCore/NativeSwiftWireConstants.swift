@@ -1051,9 +1051,14 @@ public enum NativeSwiftTextAlignment: Int, Sendable, Equatable {
   case start = 5
   case end = 6
 
-  /// The alignment a wire value lays out with: its own case, or `start` for a value outside 1...6.
+  /// The bits of an alignment word that hold the alignment; flags sit above them, and AndroidX
+  /// reads `mTextAlign & 0xFFFF` (CoreText.java:173).
+  static let wireMask = 0xffff
+
+  /// The alignment a wire value lays out with: the case of its low 16 bits, or `start` for one
+  /// outside 1...6.
   public init(wireValue: Int) {
-    self = NativeSwiftTextAlignment(rawValue: wireValue) ?? .start
+    self = NativeSwiftTextAlignment(rawValue: wireValue & Self.wireMask) ?? .start
   }
 }
 
