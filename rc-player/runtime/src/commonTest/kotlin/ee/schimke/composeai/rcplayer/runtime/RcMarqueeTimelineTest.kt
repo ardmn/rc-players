@@ -31,4 +31,57 @@ class RcMarqueeTimelineTest {
     assertEquals(-240f, at(11.5f), .01f)
     assertEquals(-35.15f, at(14f), .01f)
   }
+
+  @Test
+  fun aNegativeVelocitySweepsAsItsMagnitude() {
+    val sampleSeconds = listOf(1.25f, 1.6f, 2f, 7.3f)
+
+    for (seconds in sampleSeconds) {
+      assertEquals(
+        offsetAt(seconds, velocity = ONE_SECOND_CYCLE_VELOCITY),
+        offsetAt(seconds, velocity = -ONE_SECOND_CYCLE_VELOCITY),
+        TOLERANCE_PX,
+        "at $seconds s",
+      )
+    }
+    assertEquals(
+      -OVERFLOW_PX,
+      offsetAt(FAR_END_SECONDS, velocity = -ONE_SECOND_CYCLE_VELOCITY),
+      TOLERANCE_PX,
+    )
+  }
+
+  @Test
+  fun aVelocityThatGivesNoFiniteDurationStandsStill() {
+    val velocities = listOf(Float.NaN, 0f, Float.NEGATIVE_INFINITY, Float.POSITIVE_INFINITY)
+
+    for (velocity in velocities) {
+      assertEquals(0f, offsetAt(seconds = 1.25f, velocity = velocity), "$velocity")
+    }
+  }
+
+  /** The offset of a [OVERFLOW_PX] overflow at density 1 with a [DELAY_MILLIS] delay. */
+  private fun offsetAt(seconds: Float, velocity: Float): Float =
+    androidXMarqueeOffset(
+      overflowDistance = OVERFLOW_PX,
+      density = 1f,
+      velocity = velocity,
+      initialDelayMillis = DELAY_MILLIS,
+      timeSeconds = seconds,
+    )
+
+  private companion object {
+    const val OVERFLOW_PX = 100f
+    const val DELAY_MILLIS = 500f
+
+    /**
+     * Phase one half, the far end: the phase runs from one delay after first paint
+     * (MarqueeModifierOperation) and the hold has passed, one and a half one-second cycles on.
+     */
+    const val FAR_END_SECONDS = DELAY_MILLIS / 1000f + 1.5f
+
+    /** 100 px/s over the 100 px overflow: a one-second cycle. */
+    const val ONE_SECOND_CYCLE_VELOCITY = 100f
+    const val TOLERANCE_PX = .001f
+  }
 }

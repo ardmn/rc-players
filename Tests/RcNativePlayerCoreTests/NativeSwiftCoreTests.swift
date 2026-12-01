@@ -2834,15 +2834,30 @@ import Testing
     #expect(try live.snapshot(timeSeconds: 3).marqueeElapsedSeconds == 0)
     #expect(try live.snapshot(timeSeconds: 4.5).marqueeElapsedSeconds == 1.5)
 
-    // A velocity of zero never moves the content, yet would keep a host painting forever; the
-    // Kotlin player refuses it, and so does this one. The velocity is the modifier's last word.
-    var stalled = [UInt8](document)
-    let velocity: [UInt8] = [0x42, 0x70, 0x00, 0x00]
-    let at = try #require(
-      (0...(stalled.count - velocity.count)).last { Array(stalled[$0..<$0 + 4]) == velocity })
-    stalled.replaceSubrange(at..<at + 4, with: [0, 0, 0, 0])
-    #expect(throws: NativeSwiftCoreError.self) {
-      try NativeSwiftDocumentSession.open(data: Data(stalled)).snapshot(timeSeconds: 0)
+    // The velocity is the modifier's last word. AndroidX's cosine timeline sweeps -v as v
+    // (MarqueeModifierOperation.java:180-184); NaN, an infinity or 0 hold the content still.
+    let tickerVelocity = Float(60)
+    func tickerMarquee(velocity: Float) throws -> NativeSwiftMarqueeSnapshot {
+      var bytes = [UInt8](document)
+      let word = withUnsafeBytes(of: tickerVelocity.bitPattern.bigEndian, Array.init)
+      let at = try #require(
+        (0...(bytes.count - word.count)).last { Array(bytes[$0..<$0 + word.count]) == word })
+      bytes.replaceSubrange(
+        at..<at + word.count, with: withUnsafeBytes(of: velocity.bitPattern.bigEndian, Array.init))
+      return try #require(
+        marquee(in: try NativeSwiftDocumentSession.open(data: Data(bytes)).snapshot().root))
+    }
+    let reversed = try tickerMarquee(velocity: -tickerVelocity)
+    #expect(reversed.sweeps)
+    for (frame, offset) in expected {
+      let actual = reversed.offset(
+        overflowDistance: 240, density: 1, elapsedSeconds: 1 + frame / 60)
+      #expect(abs(actual - offset) < 0.5, "-v, frame \(frame): \(actual), expected \(offset)")
+    }
+    for still in [Float(0), .nan, .infinity, -.infinity] {
+      let held = try tickerMarquee(velocity: still)
+      #expect(!held.sweeps, "\(still) swept")
+      #expect(held.offset(overflowDistance: 240, density: 1, elapsedSeconds: 2) == 0)
     }
   }
 

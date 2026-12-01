@@ -918,8 +918,11 @@ public struct NativeSwiftMarqueeSnapshot: Equatable, Sendable {
   public let initialDelayMillis: Float
   /// The gap after the content before it repeats, in the document's dimension units.
   public let spacing: Float
-  /// Speed in dp per second.
+  /// Speed in dp per second. The sinusoidal timeline sweeps a negative velocity as its magnitude.
   public let velocity: Float
+
+  /// Whether the content can move: NaN, an infinity or 0 hold it still.
+  public var sweeps: Bool { velocity.isFinite && velocity != 0 }
 
   public init(
     iterations: Int, animationMode: Int, repeatDelayMillis: Float, initialDelayMillis: Float,
@@ -949,7 +952,8 @@ public struct NativeSwiftMarqueeSnapshot: Equatable, Sendable {
     let initialDelaySeconds = initialDelayMillis / 1_000
     let sinceStartSeconds = Float(elapsedSeconds) - initialDelaySeconds
     guard sinceStartSeconds > initialDelaySeconds else { return 0 }
-    let durationSeconds = overflowDistance / (density * velocity)
+    // AndroidX divides by the signed velocity, but the phase only feeds an even cosine.
+    let durationSeconds = overflowDistance / (density * velocity.magnitude)
     guard durationSeconds.isFinite, durationSeconds > 0 else { return 0 }
     let phase = sinceStartSeconds.truncatingRemainder(dividingBy: durationSeconds) / durationSeconds
     return -overflowDistance * ((1 - cos(phase * 2 * Float.pi)) / 2)

@@ -390,10 +390,32 @@ class RcComposeSupportTest {
         .issues
         .map { it.detail }
 
-    assertEquals(
-      listOf("repeat delay must be finite", "velocity must be greater than zero"),
-      issues,
-    )
+    assertEquals(listOf("repeat delay must be finite"), issues)
+  }
+
+  @Test
+  fun acceptsAnyMarqueeVelocity() {
+    val velocities = listOf(-40f, 0f, Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY)
+
+    val renderable = velocities.map { velocity ->
+      RcDocument(
+          header,
+          listOf(
+            RcMarqueeModifier(
+              iterations = 1,
+              animationMode = 0,
+              repeatDelayMillis = RcFloatWord.literal(0f),
+              initialDelayMillis = RcFloatWord.literal(0f),
+              spacing = RcFloatWord.literal(0f),
+              velocity = RcFloatWord.literal(velocity),
+            ),
+          ),
+        )
+        .composeSupportReport()
+        .fullyRenderable
+    }
+
+    assertEquals(List(velocities.size) { true }, renderable)
   }
 
   @Test
