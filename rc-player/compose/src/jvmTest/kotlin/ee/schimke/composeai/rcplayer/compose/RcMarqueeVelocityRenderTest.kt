@@ -101,7 +101,13 @@ class RcMarqueeVelocityRenderTest {
       listOf(
         RcRootLayout(ROOT_ID),
         RcLayoutContent(ROOT_CONTENT_ID),
-        RcRowLayout(ROW_ID, ROW_ANIMATION_ID, 1, 4, RcFloatWord.literal(0f)),
+        RcRowLayout(
+          componentId = ROW_ID,
+          animationId = ROW_ANIMATION_ID,
+          horizontalPositioning = ROW_START,
+          verticalPositioning = ROW_TOP,
+          spacedBy = RcFloatWord.literal(0f),
+        ),
         exactWidth(SIDE),
         exactHeight(SIDE),
         RcMarqueeModifier(
@@ -116,12 +122,12 @@ class RcMarqueeVelocityRenderTest {
       ) +
         filledSquare(RED_CANVAS_ID, RED) +
         filledSquare(BLUE_CANVAS_ID, BLUE) +
-        List(4) { RcNoArg(RcOpcodes.CONTAINER_END) },
+        List(OPEN_CONTAINERS) { RcNoArg(RcOpcodes.CONTAINER_END) },
     )
 
   private fun filledSquare(componentId: Int, color: Int): List<RcOperation> =
     listOf(
-      RcCanvasLayout(componentId, componentId * 10),
+      RcCanvasLayout(componentId = componentId, animationId = componentId * ANIMATION_ID_SCALE),
       exactWidth(SIDE),
       exactHeight(SIDE),
       RcNoArg(RcOpcodes.CANVAS_OPERATIONS),
@@ -168,6 +174,16 @@ class RcMarqueeVelocityRenderTest {
 
     /** `PaintBundle.COLOR`: the paint field a canvas fills with. */
     const val PAINT_COLOR = 4
+
+    /** AndroidX `RowLayout.START` and `RowLayout.TOP`. */
+    const val ROW_START = 1
+    const val ROW_TOP = 4
+
+    /** The root, its content, the row and the row's content are still open after the canvases. */
+    const val OPEN_CONTAINERS = 4
+
+    /** A canvas's animation id: its component id times this, so the two never collide. */
+    const val ANIMATION_ID_SCALE = 10
 
     const val ROOT_ID = 1
     const val ROOT_CONTENT_ID = 2

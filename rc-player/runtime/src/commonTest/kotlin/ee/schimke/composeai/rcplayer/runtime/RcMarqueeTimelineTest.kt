@@ -73,12 +73,13 @@ class RcMarqueeTimelineTest {
   private companion object {
     const val OVERFLOW_PX = 100f
     const val DELAY_MILLIS = 500f
+    const val MILLIS_PER_SECOND = 1000f
 
     /**
      * Phase one half, the far end: the phase runs from one delay after first paint
      * (MarqueeModifierOperation) and the hold has passed, one and a half one-second cycles on.
      */
-    const val FAR_END_SECONDS = DELAY_MILLIS / 1000f + 1.5f
+    const val FAR_END_SECONDS = DELAY_MILLIS / MILLIS_PER_SECOND + 1.5f
 
     /** 100 px/s over the 100 px overflow: a one-second cycle. */
     const val ONE_SECOND_CYCLE_VELOCITY = 100f

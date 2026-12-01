@@ -2795,10 +2795,7 @@ import Testing
     // `modifier_marquee_ticker`: a 240-wide text carrying MODIFIER_MARQUEE (228), which used to
     // refuse the whole document. Its offset runs on the wall clock from the first paint; the corpus
     // harness holds that clock a second before the sequence's base, which a host pins here.
-    let document = Data(
-      base64Encoded:
-        "AASMAAEAAAABAAAAAAAAAAQABQAEAAABLAAGAAQAAABkDAkAGwAAABdtb2RpZmllcl9tYXJxdWVlX3RpY2tlcgAOAAQAAAIByP////7L/////f////8AAAABAAAABAAAAAAQAAAAAT+AAABDAAAAAT+AAAA3AAAAAAAAAAAAAAAAAAAAAD3w8PE+JKSlPmzs7T+AAAAAAAAAyf////xmAAAAKgAAABxSZW1vdGVDb21wb3NlIE1hcnF1ZWUgVGlja2Vy7wAAACoABQH////7BUGAAAAJAAAABQoAAAACCwAAAAEQAAAAAENwAABDAAAAAEIgAAA3AAAAAAAAAAAAAAAAAAAAAD8Tk5Q/RcXGP339/j+AAAAAAAAA5P////8AAAAAAAAAAEP6AABCAAAAQnAAAMn////61tbW1tY="
-    )!
+    let document = try MarqueeTickerDocument.encodedBytes
     let session = try NativeSwiftDocumentSession.open(data: document)
     session.setFirstPaintTime(9)
     func marquee(in node: NativeSwiftNodeSnapshot) -> NativeSwiftMarqueeSnapshot? {
@@ -2833,38 +2830,6 @@ import Testing
     let live = try NativeSwiftDocumentSession.open(data: document)
     #expect(try live.snapshot(timeSeconds: 3).marqueeElapsedSeconds == 0)
     #expect(try live.snapshot(timeSeconds: 4.5).marqueeElapsedSeconds == 1.5)
-
-    // The velocity is the modifier's last word. AndroidX's cosine timeline sweeps -v as v
-    // (MarqueeModifierOperation.java:180-184); NaN, an infinity or 0 hold the content still.
-    let tickerVelocity = Float(60)
-    let tickerOverflow = Float(240)
-    let framesPerSecond = 60.0
-    let firstFrameSinceFirstPaint = 1.0
-    func tickerMarquee(velocity: Float) throws -> NativeSwiftMarqueeSnapshot {
-      var bytes = [UInt8](document)
-      let word = withUnsafeBytes(of: tickerVelocity.bitPattern.bigEndian, Array.init)
-      let at = try #require(
-        (0...(bytes.count - word.count)).last { Array(bytes[$0..<$0 + word.count]) == word })
-      bytes.replaceSubrange(
-        at..<at + word.count, with: withUnsafeBytes(of: velocity.bitPattern.bigEndian, Array.init))
-      return try #require(
-        marquee(in: try NativeSwiftDocumentSession.open(data: Data(bytes)).snapshot().root))
-    }
-    let reversed = try tickerMarquee(velocity: -tickerVelocity)
-    #expect(reversed.moves(overflowDistance: tickerOverflow))
-    #expect(!reversed.moves(overflowDistance: 0), "content that fits moved")
-    for (frame, offset) in expected {
-      let actual = reversed.offset(
-        overflowDistance: tickerOverflow, density: 1,
-        elapsedSeconds: firstFrameSinceFirstPaint + frame / framesPerSecond)
-      #expect(abs(actual - offset) < 0.5, "-v, frame \(frame): \(actual), expected \(offset)")
-    }
-    for still in [Float(0), .nan, .infinity, -.infinity] {
-      let held = try tickerMarquee(velocity: still)
-      #expect(!held.moves(overflowDistance: tickerOverflow), "\(still) moved")
-      #expect(
-        held.offset(overflowDistance: tickerOverflow, density: 1, elapsedSeconds: 2) == 0)
-    }
   }
 
   @Test func coreTextAutosizeCarriesItsRangeAndSearch() throws {

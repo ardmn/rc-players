@@ -372,51 +372,37 @@ class RcComposeSupportTest {
 
   @Test
   fun rejectsInvalidMarqueeTimelineBeforeRendering() {
-    val issues =
-      RcDocument(
-          header,
-          listOf(
-            RcMarqueeModifier(
-              iterations = 1,
-              animationMode = 0,
-              repeatDelayMillis = RcFloatWord.literal(Float.NaN),
-              initialDelayMillis = RcFloatWord.literal(0f),
-              spacing = RcFloatWord.literal(0f),
-              velocity = RcFloatWord.literal(0f),
-            ),
-          ),
-        )
-        .composeSupportReport()
-        .issues
-        .map { it.detail }
+    val issues = marqueeIssues(repeatDelayMillis = Float.NaN, velocity = 0f)
 
     assertEquals(listOf("repeat delay must be finite"), issues)
   }
 
   @Test
   fun acceptsAnyMarqueeVelocity() {
-    val velocities = listOf(-40f, 0f, Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY)
+    val velocities = listOf(-1f, 0f, Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY)
 
-    val renderable = velocities.map { velocity ->
-      RcDocument(
-          header,
-          listOf(
-            RcMarqueeModifier(
-              iterations = 1,
-              animationMode = 0,
-              repeatDelayMillis = RcFloatWord.literal(0f),
-              initialDelayMillis = RcFloatWord.literal(0f),
-              spacing = RcFloatWord.literal(0f),
-              velocity = RcFloatWord.literal(velocity),
-            ),
-          ),
-        )
-        .composeSupportReport()
-        .fullyRenderable
-    }
+    val issues = velocities.flatMap { marqueeIssues(repeatDelayMillis = 0f, velocity = it) }
 
-    assertEquals(List(velocities.size) { true }, renderable)
+    assertEquals(emptyList(), issues)
   }
+
+  private fun marqueeIssues(repeatDelayMillis: Float, velocity: Float): List<String> =
+    RcDocument(
+        header,
+        listOf(
+          RcMarqueeModifier(
+            iterations = 1,
+            animationMode = 0,
+            repeatDelayMillis = RcFloatWord.literal(repeatDelayMillis),
+            initialDelayMillis = RcFloatWord.literal(0f),
+            spacing = RcFloatWord.literal(0f),
+            velocity = RcFloatWord.literal(velocity),
+          ),
+        ),
+      )
+      .composeSupportReport()
+      .issues
+      .map { it.detail }
 
   @Test
   fun actionSupportRejectsMissingNamesMetadataAndExpressionsPrecisely() {
