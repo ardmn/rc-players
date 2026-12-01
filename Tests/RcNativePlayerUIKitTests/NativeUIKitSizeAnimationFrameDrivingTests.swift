@@ -61,8 +61,8 @@
       #expect(await animated.player.requestsNextFrameOnceDemandSettles())
     }
 
-    /// Leaving the window mid-animation releases the display link, paused or not; back in a
-    /// window, a new one plays the animation out.
+    /// Leaving the window mid-animation releases the display link, paused or not, and lands the
+    /// animation; back in a window, the player asks a new display link for frames.
     @Test func aDetachedPlayerReleasesItsDisplayLinkAndWakesOnReattach() async throws {
       let animated = try await WidthOraclePlayer.opened(hostRendersFrames: false)
       let player = animated.player
@@ -70,18 +70,21 @@
       defer { window.isHidden = true }
       try await animated.writeTheOracleWidth()
       await drainMainQueue()
-      weak let animatingLink = player.displayLink
-      try #require(animatingLink != nil, "the write asks the display link for frames")
+      // A weak capture, so the check itself does not keep the link alive.
+      let animatingLinkIsAlive = { [weak link = player.displayLink] in link != nil }
+      try #require(animatingLinkIsAlive(), "the write asks the display link for frames")
 
       player.removeFromSuperview()
       await drainMainQueue()
-      let releasedWhileDetached = animatingLink == nil && player.displayLink == nil
+      let releasedWhileDetached = !animatingLinkIsAlive() && player.displayLink == nil
       window.addSubview(player)
-      try await waitUntil("the display link plays the animation out") {
+      let askedForFramesOnReattach = player.displayLink != nil
+      try await waitUntil("the reattached player lays the landed animation out") {
         !player.frameSchedule.requestsNextFrame && !player.isBusy
       }
 
       #expect(releasedWhileDetached)
+      #expect(askedForFramesOnReattach)
       #expect(try animated.showsTheWrittenWidth())
     }
 
