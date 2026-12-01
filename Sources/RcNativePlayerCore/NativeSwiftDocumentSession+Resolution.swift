@@ -337,8 +337,8 @@ extension NativeSwiftDocumentSession {
         definition: definition, values: floats)
     }
     particleCompareFired = false
-    // Wire order, each seeing what the ones before it left; registers go through `setFloat`, as in
-    // the reference runtime.
+    // Wire order, each seeing what the ones before it left; registers go through
+    // `setComputedFloat`, as Kotlin's through `updateFloat`, so a pinned register keeps its value.
     for operation in document.particleOperations {
       switch operation {
       case .loop(let loop):
@@ -348,7 +348,7 @@ extension NativeSwiftDocumentSession {
         // renderer replaces these for each child; publishing the last value is still the
         // reference's externally observable register state when no loop child is painted.
         for (index, variableID) in system.variableIDs.enumerated() {
-          setFloat(variableID, system.particles.last?[index] ?? 0)
+          setComputedFloat(variableID, system.particles.last?[index] ?? 0)
         }
       case .compare(let compare):
         guard let system = particleSystems[compare.id] else { continue }
@@ -359,7 +359,7 @@ extension NativeSwiftDocumentSession {
         // per particle (or pair) that passes.
         guard let published = result.published else { continue }
         for (index, variableID) in system.variableIDs.enumerated() {
-          setFloat(variableID, published[index])
+          setComputedFloat(variableID, published[index])
         }
       }
     }

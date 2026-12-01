@@ -1,6 +1,7 @@
 package ee.schimke.composeai.rcplayer.compose
 
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.input.pointer.pointerInput
@@ -11,6 +12,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.runSkikoComposeUiTest
 import androidx.compose.ui.unit.Density
 import ee.schimke.composeai.rcplayer.protocol.*
+import ee.schimke.composeai.rcplayer.runtime.RcNamedValue
 import ee.schimke.composeai.rcplayer.runtime.RcPlayerEvent
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -193,6 +195,36 @@ class RcTouchExpressionInputTest {
       )
     }
 
+  /**
+   * A drag and a release load the expression's value as AndroidX's `loadFloat`
+   * (TouchExpression.java:453, 496), which a host's pin stops.
+   */
+  @Test
+  fun aHostPinnedTouchExpressionKeepsTheHostsValueThroughADragAndRelease() =
+    runSkikoComposeUiTest(size = Size(100f, 100f), density = Density(1f)) {
+      val hostValues =
+        mutableStateMapOf<String, RcNamedValue>(
+          TOUCH_VALUE_NAME to RcNamedValue.FloatValue(HOST_TOUCH_VALUE),
+        )
+      setContent {
+        RcComposePlayer(
+          document =
+            document(root = false, stopMode = RcTouchExpression.STOP_ENDS, namesTouchValue = true),
+          namedValues = hostValues,
+          customComponents = probeRegistry,
+        )
+      }
+      waitForIdle()
+      onRoot().performTouchInput {
+        down(Offset(30f, 50f))
+        for (x in listOf(50f, 70f, 90f)) moveTo(Offset(x, 50f), delayMillis = 16)
+        up()
+      }
+      waitForIdle()
+
+      onNodeWithText(HOST_TOUCH_VALUE.toString()).assertExists()
+    }
+
   @Test
   fun aFreeStandingGentleStopKeepsTheFallback() {
     // A component's expression settles snapping modes on release but has no fling yet.
@@ -201,6 +233,12 @@ class RcTouchExpressionInputTest {
         .composeSupportReport(availableCustomComponents = setOf("probe"))
     assertTrue(!report.fullyRenderable, report.toString())
   }
+
+  private val probeRegistry
+    get() =
+      RcCustomComponentRegistry(
+        "probe" to { component, modifier -> BasicText(component.float(1).toString(), modifier) },
+      )
 
   private val sliderActions
     get() =
@@ -222,10 +260,11 @@ class RcTouchExpressionInputTest {
     expression: Boolean = true,
     touchReference: Int = 13,
     stopMode: Int = RcTouchExpression.STOP_ABSOLUTE_POS,
+    namesTouchValue: Boolean = false,
   ): RcDocument {
     val touch =
       RcTouchExpression(
-        100,
+        TOUCH_EXPRESSION_ID,
         literal(0f),
         literal(0f),
         literal(100f),
@@ -240,9 +279,25 @@ class RcTouchExpressionInputTest {
       RcHeader(RcVersion(1, 0, 0), legacyWidth = 100, legacyHeight = 100, modern = false),
       buildList {
         add(RcTextData(50, "probe"))
+        if (namesTouchValue) {
+          add(
+            RcNamedVariable(
+              id = TOUCH_EXPRESSION_ID,
+              type = RcNamedVariable.FLOAT_TYPE,
+              name = RcHostNames.userName(TOUCH_VALUE_NAME),
+            ),
+          )
+        }
         if (root && expression) add(touch)
         add(RcRootLayout(1))
-        add(RcCustomLayout(2, 0, 50, listOf(RcCustomProperty.float(1, reference(100)))))
+        add(
+          RcCustomLayout(
+            2,
+            0,
+            50,
+            listOf(RcCustomProperty.float(1, reference(TOUCH_EXPRESSION_ID))),
+          ),
+        )
         add(RcWidthModifier(RcDimensionType.EXACT, literal(100f)))
         add(RcHeightModifier(RcDimensionType.EXACT, literal(100f)))
         add(RcPaddingModifier(literal(20f), literal(0f), literal(20f), literal(0f)))
@@ -260,4 +315,14 @@ class RcTouchExpressionInputTest {
   private fun reference(id: Int) = RcFloatWord(0x7fc00000 or id)
 
   private val end = RcNoArg(RcOpcodes.CONTAINER_END)
+
+  private companion object {
+    /** The id the touch expression writes and the probe shows. */
+    const val TOUCH_EXPRESSION_ID = 100
+
+    const val TOUCH_VALUE_NAME = "touchValue"
+
+    /** Neither end nor a drag position, so only the host can have written it. */
+    const val HOST_TOUCH_VALUE = 7f
+  }
 }

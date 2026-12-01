@@ -3,6 +3,8 @@ package ee.schimke.composeai.rcplayer.runtime
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
 import ee.schimke.composeai.rcplayer.protocol.RcFloatWord
 import ee.schimke.composeai.rcplayer.protocol.RcHeader
+import ee.schimke.composeai.rcplayer.protocol.RcHostNames
+import ee.schimke.composeai.rcplayer.protocol.RcNamedVariable
 import ee.schimke.composeai.rcplayer.protocol.RcParticleCompare
 import ee.schimke.composeai.rcplayer.protocol.RcParticleDefine
 import ee.schimke.composeai.rcplayer.protocol.RcParticleLoop
@@ -28,6 +30,34 @@ class RcParticleRuntimeTest {
 
     assertEquals(3, visits)
     assertEquals(listOf(listOf(1f), listOf(2f), listOf(3f)), state.particleSnapshot(50))
+  }
+
+  /**
+   * A register loads through `updateFloat`, as AndroidX's `loadFloat` (ParticlesLoop.java:378),
+   * which a host's pin stops. Swift: `aHostPinnedParticleRegisterKeepsTheHostsValue`.
+   */
+  @Test
+  fun aHostPinnedRegisterKeepsTheHostsValue() {
+    val state =
+      state(
+        definition = definition(count = 1, equations = listOf(indexExpression())),
+        registerName = REGISTER_NAME,
+      )
+    val loop =
+      RcParticleLoop(
+        id = 50,
+        restartEquation = emptyList(),
+        updateEquations = listOf(listOf(reference(VARIABLE), literal(1f), operator(1))),
+      )
+    val registersSeen = mutableListOf<Float?>()
+
+    state.setNamedValue(
+      hostName = REGISTER_NAME,
+      value = RcNamedValue.FloatValue(HOST_REGISTER_VALUE),
+    )
+    state.forEachParticle(loop) { registersSeen += state.float(VARIABLE) }
+
+    assertEquals(expected = listOf<Float?>(HOST_REGISTER_VALUE), actual = registersSeen)
   }
 
   @Test
@@ -182,6 +212,7 @@ class RcParticleRuntimeTest {
     randomSeed: Long = RcFloatExpressionEvaluator.DEFAULT_RANDOM_SEED,
     limits: RcParticleExecutionLimits = RcParticleExecutionLimits(),
     initialFrameSeconds: Float = 0f,
+    registerName: String? = null,
   ): RcPlayerState {
     val clock =
       object : RcTimeSource {
@@ -201,7 +232,15 @@ class RcParticleRuntimeTest {
           )
       }
     return RcPlayerState(
-        RcDocument(RcHeader(RcVersion(0, 1, 0)), listOf(definition)),
+        RcDocument(
+          RcHeader(RcVersion(0, 1, 0)),
+          listOfNotNull(
+            definition,
+            registerName?.let {
+              RcNamedVariable(id = VARIABLE, type = RcNamedVariable.FLOAT_TYPE, name = it)
+            },
+          ),
+        ),
         timeSource = clock,
         particleRandomSeed = randomSeed,
         particleLimits = limits,
@@ -223,5 +262,9 @@ class RcParticleRuntimeTest {
 
   private companion object {
     const val VARIABLE = 100
+    val REGISTER_NAME = RcHostNames.userName("register")
+
+    /** No particle of these fixtures reaches it. */
+    const val HOST_REGISTER_VALUE = 7.5f
   }
 }

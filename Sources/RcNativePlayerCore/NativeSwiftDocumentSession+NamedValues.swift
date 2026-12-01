@@ -121,10 +121,13 @@ extension NativeSwiftDocumentSession {
   /// Writes one float slot by id, for a gesture that moves a document's own value — a scroll's
   /// offset is addressed by id rather than by name. Takes any float, as AndroidX's `touchDrag`
   /// loads a touch position (CoreDocument.java:2076).
+  /// - Returns: false for an id a host or an action pinned, which AndroidX's `loadFloat` skips.
   @discardableResult
   public func setFloat(_ value: Float, forID id: Int) -> Bool {
     stateLock.lock()
     defer { stateLock.unlock() }
+    guard !overriddenFloats.contains(id) else { return false }
+
     setFloat(id, value)
     writtenFloatIDs.insert(id)
     invalidateResolution()

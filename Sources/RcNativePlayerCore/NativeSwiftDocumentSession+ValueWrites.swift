@@ -49,16 +49,6 @@ extension NativeSwiftDocumentSession {
     storeFloat(id, value)
   }
 
-  /// Whether a float write of `value` to `id` leaves it computed: AndroidX's `overrideFloat` ignores
-  /// a value equal to the one a computed id holds (RemoteComposeState.java:318-324), so a reopen
-  /// does not carry it. An id no document float seeds (a clock) counts as computed.
-  func writeLeavesComputedValue(_ id: Int, _ value: Float) -> Bool {
-    let isComputed =
-      !overriddenFloats.contains(id)
-      && (computedFloatIDs.contains(id) || recordedFloats[id] == nil)
-    return isComputed && value == floats[id]
-  }
-
   func claimIfSystem(_ id: Int) {
     if NativeSwiftSystemVariables.isSystem(id) { claimedSystemIDs.insert(id) }
   }
@@ -74,9 +64,11 @@ extension NativeSwiftDocumentSession {
   }
 
   /// A host's or an action's float write (`RcPlayerState.overrideFloat`): a value other than the
-  /// computed one pins `id`, so the document's own steps stop writing it until a clear.
+  /// one held (0 if unset) pins `id`, so the document's own steps stop writing it until a clear;
+  /// an equal one is no write, as AndroidX `overrideFloat` (RemoteComposeState.java:314-324).
   func overrideFloat(_ id: Int, _ value: Float) {
-    guard id >= 0, !writeLeavesComputedValue(id, value) else { return }
+    let heldValue = floats[id] ?? 0
+    guard id >= 0, value != heldValue else { return }
 
     overriddenFloats.insert(id)
     setFloat(id, value)

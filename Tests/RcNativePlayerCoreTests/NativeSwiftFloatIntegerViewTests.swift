@@ -627,6 +627,28 @@ import Testing
     #expect(values.integers[70] == 4, "\(values.integers[70] as Any)")
   }
 
+  /// `RcParticleRuntimeTest.aHostPinnedRegisterKeepsTheHostsValue`: a register loads as AndroidX's
+  /// `loadFloat` (ParticlesLoop.java:378), which a host's float pin stops.
+  @Test func aHostPinnedParticleRegisterKeepsTheHostsValue() throws {
+    let (registerID, registerName, hostValue): (Int, String, Float) = (70, "register", 7.5)
+    let document = Writer()
+    document.header(width: 100, height: 100)
+    document.u8(Op.particleDefine).int(9).int(1).int(1).int(registerID).int(1).float(2.5)
+    document.u8(Op.particleLoop).int(9).int(1).float(0).int(1).int(3)
+      .int(Writer.nanReference(registerID)).float(1)
+      .int(Writer.floatOperator(NativeSwiftFloatOperator.add))
+    document.namedVariable(id: registerID, type: Named.float, name: registerName)
+    document.u8(Op.layoutRoot).int(1).u8(Op.containerEnd)
+    let session = try NativeSwiftDocumentSession.open(data: document.data)
+    _ = try session.snapshot(timeSeconds: 0)
+
+    try #require(session.setFloat(hostValue, for: registerName))
+    _ = try session.snapshot(timeSeconds: 1)
+    let register = try session.probeValues(timeSeconds: 1).floats[registerID]
+
+    #expect(register == hostValue, "\(register as Any)")
+  }
+
   /// A `LayoutCompute` body's float constant is a declaration in wire order too: a later one
   /// replaces an earlier top-level constant at the same id, as the reference's data pass loads it.
   @Test func aLayoutComputeConstantAfterATopLevelOneWins() throws {

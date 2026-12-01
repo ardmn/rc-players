@@ -113,6 +113,18 @@ import Testing
     #expect(outputAfterWrites == nextInput)
   }
 
+  /// `RcHostFloatPinTest.aHostWriteEqualToADocumentConstantDoesNotPinIt`: the rule compares with
+  /// the value held, whoever wrote it, so a write equal to a constant is not the host's.
+  @Test func aHostWriteEqualToADocumentConstantIsNotTheHosts() throws {
+    typealias Copied = Documents.CopiedByExpression
+    let session = try NativeSwiftDocumentSession.open(data: Copied.document())
+
+    try #require(session.setFloat(Copied.inputDefault, for: HostValueEdgeFixtures.floatName))
+    let written = session.writtenNamedValues().map(\.name)
+
+    #expect(!written.contains(HostValueEdgeFixtures.floatName), "\(written)")
+  }
+
   /// The same for an id a float `DataMapLookup` loads: AndroidX loads it into the map
   /// `overrideFloat` compares with (DataMapLookup.java:142), so the write is not the host's.
   @Test func aHostWriteEqualToADataMapLookupIsNotTheHosts() throws {
@@ -158,9 +170,7 @@ import Testing
     #expect(written.contains(Lookup.outputName), "\(written)")
   }
 
-  /// The same for an id a `TextLength` computes. A different value holds only until the next
-  /// resolution, as in the Kotlin player (`aNamedWriteToAnExpressionsOutputIsReplacedByTheNext…`);
-  /// AndroidX keeps it.
+  /// The same for an id a `TextLength` computes; a different value pins it, as AndroidX keeps it.
   @Test func aHostWriteEqualToATextLengthLeavesItDriven() throws {
     typealias Length = Documents.TextLengthOfHostText
     let session = try NativeSwiftDocumentSession.open(data: Length.document())

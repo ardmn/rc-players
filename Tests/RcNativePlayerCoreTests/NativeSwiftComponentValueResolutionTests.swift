@@ -46,6 +46,31 @@ import Testing
     #expect(widths == [hostWrite], "\(widths)")
   }
 
+  /// `RcHostFloatPinTest.aHostValueOfZeroSeededAtAComponentValuesPlaceholderLeavesItDriven`: the
+  /// placeholder holds 0, so a host's 0 before the first layout is no write.
+  @Test func aHostZeroAtAComponentValuesPlaceholderLeavesItMeasured() throws {
+    let (widthName, boxSide): (String, Float) = ("compWidth", 100)
+    let documentBytes = ResolutionTestDocument.data(side: ResolutionTestDocument.largeSide) {
+      document in
+      document.componentWidth(of: Self.measuredBoxID, into: Self.boxWidthID)
+      document.namedVariable(
+        id: Self.boxWidthID, type: NativeSwiftNamedVariableType.float, name: widthName)
+      document.root { root in
+        Self.measuredBox(root) { box in
+          box.width(.literal(boxSide))
+          box.height(.literal(boxSide))
+        }
+        root.drawRect(widthFrom: Self.boxWidthID)
+      }
+    }
+    let session = try NativeSwiftDocumentSession.open(data: documentBytes)
+
+    _ = session.setFloat(0, for: widthName)
+    let widths = try session.snapshot(timeSeconds: 0).drawnWidths
+
+    #expect(widths == [boxSide], "\(widths)")
+  }
+
   /// A measured width that moves re-evaluates the expressions over it in the same resolution
   /// (`publishComponentValues`).
   @Test func aMeasuredWidthThatMovesRefreshesTheExpressionsOverIt() throws {

@@ -76,6 +76,41 @@ import Testing
     #expect(sum == namedWrite, "Kotlin 42; Swift \(sum as Any)")
   }
 
+  /// `RcHostFloatPinTest.aHostValueOfZeroSeededBeforeTheFirstFrameLeavesTheIdDriven`: an unset id
+  /// holds 0 (AndroidX `IntFloatMap.get`), so a host's 0 there is no write and pins nothing.
+  @Test func aHostZeroWrittenBeforeTheFirstFrameLeavesTheExpressionDriven() throws {
+    let sumID = 43
+    let (sumName, left, right): (String, Float, Float) = ("sum", 2, 3)
+    let session = try ResolutionTestDocument.dataOnlySession { document in
+      document.floatExpression(sumID, [.literal(left), .literal(right), .add])
+      document.namedVariable(id: sumID, type: NativeSwiftNamedVariableType.float, name: sumName)
+    }
+
+    _ = session.setFloat(0, for: sumName)
+    let sum = try session.probeValues(timeSeconds: 0).floats[sumID]
+
+    #expect(sum == left + right, "Kotlin 5; Swift \(sum as Any)")
+  }
+
+  /// `RcScrollExtentInvalidationTest.aHostPinnedScrollKeepsTheHostsValuesAsItsViewportChanges`: a
+  /// gesture loads its value as AndroidX's `loadFloat` (TouchExpression.java:453), which a pin stops.
+  @Test func aGestureWriteToAHostPinnedIDKeepsTheHostsValue() throws {
+    let sumID = 43
+    let (sumName, left, right, namedWrite, gestureWrite): (String, Float, Float, Float, Float) =
+      ("sum", 2, 3, 42, 7)
+    let session = try ResolutionTestDocument.dataOnlySession { document in
+      document.floatExpression(sumID, [.literal(left), .literal(right), .add])
+      document.namedVariable(id: sumID, type: NativeSwiftNamedVariableType.float, name: sumName)
+    }
+    try #require(session.setFloat(namedWrite, for: sumName))
+
+    let gestureLanded = session.setFloat(gestureWrite, forID: sumID)
+    let sum = try session.probeValues(timeSeconds: 0).floats[sumID]
+
+    #expect(!gestureLanded)
+    #expect(sum == namedWrite, "Kotlin 42; Swift \(sum as Any)")
+  }
+
   // MARK: - RcFloatExpressionEvaluatorRobustnessTest
 
   /// `RcFloatExpressionEvaluatorRobustnessTest.anOperatorWithTooFewOperandsReadsZero`.

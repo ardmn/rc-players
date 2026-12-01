@@ -341,11 +341,9 @@ class RcValueOrderReferenceTest {
   }
 
   /**
-   * AndroidX's player loads a measurement with `updateFloat` (ComposeRemoteContext.kt:275), which
-   * skips an id the host overrode (RemoteComposeState.java:294-306). AndroidX's embedded
-   * `GraphContext.getFloat` lets the measurement win
-   * (`GraphContextComponentValueTest.componentValueTakesPrecedenceOverStoreFloatOverride`); we
-   * follow the main player.
+   * AndroidX's main player loads a measurement with `updateFloat` (ComposeRemoteContext.kt:275),
+   * which skips a pinned id (RemoteComposeState.java:294-306); its embedded `GraphContext` lets the
+   * measurement win (`GraphContextComponentValueTest`), and we follow the main player.
    */
   @Test
   fun aComponentValueLeavesAHostWriteToItsIdAlone() {

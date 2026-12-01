@@ -282,27 +282,8 @@ private constructor(
   private val particleRuntime: RcParticleRuntime
   private val floatExpressionRuntimes = mutableMapOf<Int, RcFloatExpressionRuntime>()
 
-  /**
-   * Ids a document action or the host has written, which the document's own writes must not rewrite
-   * ([overrideFloat], [updateFloat]).
-   *
-   * AndroidX's `RemoteComposeState.overrideFloat` / `overrideInteger` set a flag that makes every
-   * later `updateFloat` / `updateInteger` on that id a no-op, and `ValueFloatChange`,
-   * `ValueFloatExpressionChange` and their integer siblings write through the override. It is the
-   * whole mechanism behind a mutable remote value: `rememberMutableRemoteFloat(0.5f)` is *declared*
-   * as a constant `FloatExpression` that the flat operation list re-applies on every frame, so
-   * without the flag a click stores `value + step` and the very next frame's declaration puts `0.5`
-   * back — the stepper, slider and switch cells all "worked" for exactly one repaint and never
-   * showed it.
-   */
-  private val overriddenFloats = mutableSetOf<Int>()
-
-  /**
-   * Ids a document operation has computed a float for ([markComputed]): a host write equal to that
-   * value leaves it driven, and one to any other id (a placeholder) pins it. Like the rest of this
-   * state, confined to the thread that composes and draws.
-   */
-  private val computedFloatIds = RcIdSet()
+  /** Float ids a host or a document action pinned against the document's own writes. */
+  private val floatPins = RcFloatPins()
   private val overriddenIntegers = mutableSetOf<Int>()
   private val floatExpressions: Map<Int, RcFloatExpression> =
     seed?.floatExpressions
@@ -574,7 +555,7 @@ private constructor(
   /** Whether a stateful float tween or spring still needs another evaluation frame. */
   public val hasActiveFloatAnimations: Boolean
     get() = floatExpressionRuntimes.any { (id, runtime) ->
-      id !in overriddenFloats && runtime.isAnimating(frameTimeSeconds)
+      id !in floatPins && runtime.isAnimating(frameTimeSeconds)
     }
 
   /**
@@ -1162,8 +1143,8 @@ private constructor(
           RcIdMap.TYPE_INT ->
             setInteger(operation.outId, requireNotNull(integers[entry.id.also(::noteValueRead)]))
           RcIdMap.TYPE_FLOAT ->
-            if (documentMayWriteFloat(operation.outId)) {
-              storeComputedFloat(
+            if (floatPins.allowsDocumentWrite(operation.outId)) {
+              storeFloat(
                 id = operation.outId,
                 value = requireNotNull(floats[entry.id.also(::noteValueRead)]),
               )
@@ -1621,7 +1602,7 @@ private constructor(
 
   public fun applyFloatExpression(operation: RcFloatExpression) {
     // A pinned id is not evaluated at all, so its animation stops asking for frames too.
-    if (operation.id in overriddenFloats) return
+    if (operation.id in floatPins) return
     // Inputs unchanged since its last evaluation: its value stands, as Compose's `derivedStateOf`
     // keeps a value whose dependencies did not move. The inputs are read through the observed maps,
     // so whatever evaluates this (a component's draw) still depends on them.
@@ -2251,9 +2232,7 @@ private constructor(
           RcComponentValue.CONTENT_HEIGHT -> componentContentHeights[componentId] ?: geometry.height
           else -> error("Unknown ComponentValue type ${binding.type}")
         }
-      if (documentMayWriteFloat(binding.valueId)) {
-        // Computed even when equal to the placeholder, so a host write of that value stays equal.
-        markComputed(binding.valueId)
+      if (floatPins.allowsDocumentWrite(binding.valueId)) {
         if (floats[binding.valueId]?.toRawBits() != value.toRawBits()) {
           storeFloat(id = binding.valueId, value = value)
           if (changedCount == changedIds.size) changedIds = changedIds.copyOf(changedCount * 2)
@@ -2302,16 +2281,12 @@ private constructor(
   }
 
   /**
-   * A host's or a document action's float write (AndroidX `overrideFloat`, java:314-324): a value
-   * unlike the computed or clock value pins [id]; an equal one, or an id below 0, is ignored.
+   * A host's or a document action's float write (AndroidX `overrideFloat`): a value other than the
+   * one held pins [id] ([RcFloatPins.pinIfChanged]); an equal one is no write.
    */
   private fun overrideFloat(id: Int, value: Float) {
-    if (id < 0) return
-    val documentDrivenValue =
-      if (id in computedFloatIds || id in RcSystemVariables.ALL) floats.peek(id) else null
-    if (value == documentDrivenValue) return
+    if (!floatPins.pinIfChanged(id = id, value = value, heldValue = floats.peek(id) ?: 0f)) return
 
-    overriddenFloats += id
     // The host's value reads no clock, so readers of the id stop redrawing with it.
     expressionReservedReads.remove(id)
     setFloat(id = id, value = value)
@@ -2320,34 +2295,17 @@ private constructor(
   /**
    * A document operation's float output (an expression, a text length, an attribute, a lookup),
    * AndroidX `RemoteComposeState.updateFloat`: no write while [id] is pinned by [overrideFloat].
-   * Unlike the copies [storeComputedFloat] makes, it claims a system id, as [setFloat] does.
    */
   public fun updateFloat(id: Int, value: Float) {
-    if (!documentMayWriteFloat(id)) return
-
-    markComputed(id)
-    setFloat(id = id, value = value)
-  }
-
-  /** A document write lands on an id at or above 0 that no host or action pinned (java:295-297). */
-  private fun documentMayWriteFloat(id: Int): Boolean = id >= 0 && id !in overriddenFloats
-
-  /** A document operation's copy of a float it read: no system id is claimed ([storeFloat]). */
-  private fun storeComputedFloat(id: Int, value: Float) {
-    markComputed(id)
-    storeFloat(id = id, value = value)
-  }
-
-  private fun markComputed(id: Int) {
-    computedFloatIds.add(id)
+    if (floatPins.allowsDocumentWrite(id)) setFloat(id = id, value = value)
   }
 
   /** Whether [id] holds a pinned float, as AndroidX `RemoteComposeState.isFloatOverridden`. */
-  public fun isFloatOverridden(id: Int): Boolean = id in overriddenFloats
+  public fun isFloatOverridden(id: Int): Boolean = id in floatPins
 
   /** Unpins [id], as AndroidX `RemoteComposeState.clearFloatOverride`; its value stands. */
   public fun clearFloatOverride(id: Int) {
-    overriddenFloats -= id
+    floatPins.unpin(id)
   }
 
   private fun overrideInteger(id: Int, value: Int) {

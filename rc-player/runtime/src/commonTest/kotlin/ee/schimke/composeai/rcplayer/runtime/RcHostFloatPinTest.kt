@@ -86,29 +86,28 @@ class RcHostFloatPinTest {
     assertEquals(expected = HOST_VALUE, actual = state.float(CopiedInput.OUTPUT_ID))
   }
 
-  /** Seeded before any frame computed the id, the host's value pins even where it matches 0. */
+  /** An unset id holds 0 (AndroidX `IntFloatMap.get`), so a host's 0 there is no write. */
   @Test
-  fun aHostValueSeededBeforeTheFirstFramePinsTheIdsUnsetValueToo() {
-    val unsetValue = 0f
+  fun aHostValueOfZeroSeededBeforeTheFirstFrameLeavesTheIdDriven() {
     val state =
       RcPlayerState(
         document = CopiedInput.document(),
-        namedValues = mapOf(CopiedInput.OUTPUT_NAME to RcNamedValue.FloatValue(unsetValue)),
+        namedValues = mapOf(CopiedInput.OUTPUT_NAME to RcNamedValue.FloatValue(0f)),
       )
 
     state.applyFloatExpression(CopiedInput.copyExpression)
 
-    assertEquals(expected = unsetValue, actual = state.float(CopiedInput.OUTPUT_ID))
+    assertEquals(expected = CopiedInput.OUTPUT_DEFAULT, actual = state.float(CopiedInput.OUTPUT_ID))
+    assertFalse(state.isFloatOverridden(CopiedInput.OUTPUT_ID))
   }
 
-  /** The constructor's 0 placeholder for a component value is not a computed value to match. */
+  /** A component value's placeholder holds 0, so a host's 0 there is no write either. */
   @Test
-  fun aHostValueSeededAtAComponentValuesPlaceholderPinsIt() {
-    val placeholder = 0f
+  fun aHostValueOfZeroSeededAtAComponentValuesPlaceholderLeavesItDriven() {
     val state =
       RcPlayerState(
         document = ComponentWidth.document(),
-        namedValues = mapOf(ComponentWidth.WIDTH_NAME to RcNamedValue.FloatValue(placeholder)),
+        namedValues = mapOf(ComponentWidth.WIDTH_NAME to RcNamedValue.FloatValue(0f)),
       )
 
     state.publishComponentGeometry(
@@ -116,7 +115,23 @@ class RcHostFloatPinTest {
       geometry = ComponentWidth.laidOut,
     )
 
-    assertEquals(expected = placeholder, actual = state.float(ComponentWidth.WIDTH_ID))
+    assertEquals(
+      expected = ComponentWidth.LAID_OUT_WIDTH,
+      actual = state.float(ComponentWidth.WIDTH_ID),
+    )
+  }
+
+  /** The rule compares with the value held, whoever wrote it: here a document constant. */
+  @Test
+  fun aHostWriteEqualToADocumentConstantDoesNotPinIt() {
+    val state = CopiedInput.state()
+
+    state.setNamedValue(
+      hostName = CopiedInput.INPUT_NAME,
+      value = RcNamedValue.FloatValue(CopiedInput.INPUT_DEFAULT),
+    )
+
+    assertFalse(state.isFloatOverridden(CopiedInput.INPUT_ID))
   }
 
   @Test
