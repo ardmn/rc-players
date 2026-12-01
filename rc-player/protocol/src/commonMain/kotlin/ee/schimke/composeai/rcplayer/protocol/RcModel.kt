@@ -1423,7 +1423,7 @@ public data class RcTextLayout(
     get() = alignmentOf(textAlignAndFlags)
 
   public val flags: Int
-    get() = textAlignAndFlags ushr 16
+    get() = textAlignAndFlags ushr FLAGS_SHIFT
 
   public companion object {
     /**
@@ -1433,6 +1433,9 @@ public data class RcTextLayout(
     public fun alignmentOf(alignmentAndFlags: Int): Int = alignmentAndFlags and ALIGNMENT_MASK
 
     private const val ALIGNMENT_MASK = 0xffff
+
+    /** How far the flags above the alignment sit in the word. */
+    private const val FLAGS_SHIFT = 16
 
     public const val ALIGN_LEFT: Int = 1
     public const val ALIGN_RIGHT: Int = 2

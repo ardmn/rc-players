@@ -3154,7 +3154,7 @@ internal fun androidXTextAlign(alignmentAndFlags: Int): TextAlign =
     RcTextLayout.ALIGN_JUSTIFY -> TextAlign.Start
     RcTextLayout.ALIGN_START -> TextAlign.Start
     RcTextLayout.ALIGN_END -> TextAlign.End
-    else -> error("Unknown AndroidX text alignment $alignment")
+    else -> error("Unknown AndroidX text alignment $alignment (word $alignmentAndFlags)")
   }
 
 private fun RcTextLayout.composeTextOverflow(): TextOverflow = androidXTextOverflow(overflow)

@@ -2573,7 +2573,8 @@ enum NativeSwiftDocumentDecoder {
         let weight = try input.word("text weight")
         let familyID = try input.int("text family id")
         let alignmentAndFlags = try input.int("text alignment")
-        let flags = UInt32(bitPattern: Int32(alignmentAndFlags)) >> 16
+        let flags =
+          UInt32(bitPattern: Int32(alignmentAndFlags)) >> NativeSwiftTextAlignment.flagsShift
         // The dynamic-colour flag makes `color` the id of a colour (a named colour, a theme pair, an
         // expression) rather than ARGB, resolved like CoreText's colour id. Any other flag is a
         // feature this player does not have.

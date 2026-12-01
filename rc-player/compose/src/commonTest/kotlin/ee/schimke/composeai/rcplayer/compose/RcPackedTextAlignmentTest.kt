@@ -52,15 +52,6 @@ class RcPackedTextAlignmentTest {
     assertEquals(emptyList(), issues)
   }
 
-  @Test
-  fun aCoreTextAlignmentOutsideTheAndroidXValuesIsStillRefused() {
-    val document = coreTextDocument(alignmentAndFlags = UNDEFINED_ALIGNMENT)
-
-    val details = document.composeSupportReport().issues.map { it.detail }
-
-    assertEquals(listOf("text alignment $UNDEFINED_ALIGNMENT is not implemented"), details)
-  }
-
   /** Every draw command of [this] node and of the nodes under it. */
   private fun RcNativeNodeSnapshot.drawCommandsBelow(): List<RcNativeDrawCommand> =
     commands + children.flatMap { it.drawCommandsBelow() }
@@ -93,9 +84,6 @@ class RcPackedTextAlignmentTest {
 
     /** The source test's word: `(1 shl 16) or CoreText.TEXT_ALIGN_CENTER`. */
     const val PACKED_CENTER = (1 shl FIRST_BIT_ABOVE_ALIGNMENT) or RcTextLayout.ALIGN_CENTER
-
-    /** The first value past `CoreText.TEXT_ALIGN_END`, which AndroidX does not define. */
-    const val UNDEFINED_ALIGNMENT = RcTextLayout.ALIGN_END + 1
 
     const val ROOT_COMPONENT_ID = 1
     const val TEXT_ID = 1

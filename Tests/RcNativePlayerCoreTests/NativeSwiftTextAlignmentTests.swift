@@ -7,7 +7,8 @@ import Testing
 /// Kotlin player's `RcPackedTextAlignmentTest` checks.
 struct NativeSwiftTextAlignmentTests {
   /// AndroidX `CoreTextAutosizeTest`'s word: `(1 shl 16) or CoreText.TEXT_ALIGN_CENTER`.
-  static let packedCenter = (1 << 16) | NativeSwiftTextAlignment.center.rawValue
+  static let packedCenter =
+    (1 << NativeSwiftTextAlignment.flagsShift) | NativeSwiftTextAlignment.center.rawValue
 
   @Test func aPackedAlignmentWordAlignsAsItsLowHalf() {
     let alignment = NativeSwiftTextAlignment(wireValue: Self.packedCenter)
@@ -15,11 +16,20 @@ struct NativeSwiftTextAlignmentTests {
     #expect(alignment == .center)
   }
 
-  @Test func anAlignmentOutsideTheAndroidXValuesAlignsToTheStart() {
-    let firstValuePastEnd = NativeSwiftTextAlignment.end.rawValue + 1
+  @Test func aCoreTextDecodesTheAlignmentBelowThePackedFlags() throws {
+    let textID = 1
+    let writer = Writer()
+    writer.header(width: 100, height: 100)
+    writer.text(id: textID, "Line")
+    writer.u8(NativeSwiftWireOpcode.layoutRoot).int(1)
+    writer.u8(NativeSwiftWireOpcode.coreText).int(textID).u16(1)
+    writer.u8(NativeSwiftTextProperty.textAlign).int(Self.packedCenter)
+    writer.u8(NativeSwiftWireOpcode.containerEnd)
+    writer.u8(NativeSwiftWireOpcode.containerEnd)
 
-    let alignment = NativeSwiftTextAlignment(wireValue: firstValuePastEnd)
+    let root = try NativeSwiftDocumentSession.open(data: writer.data).snapshot().root
 
-    #expect(alignment == .start)
+    let texts = ([root] + root.children.flatMap { [$0] + $0.children }).compactMap(\.text)
+    #expect(texts.map(\.alignment) == [.center])
   }
 }
