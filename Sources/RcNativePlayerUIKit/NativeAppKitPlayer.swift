@@ -1179,7 +1179,8 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
     }
 
     // Steady state: the frame a display link drives, end to end, on one retained view — resolve,
-    // reconcile the native tree, lay out, draw.
+    // reconcile the native tree, lay out through the size animations as the window player does,
+    // draw.
     let session = try NativeSwiftDocumentSession.open(data: data)
     let snapshot = try session.snapshot(timeSeconds: 0, wallClock: .capture)
     let steadyPlayer = try NativeMacDocumentView(
@@ -1187,7 +1188,7 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
       compatibility: .compatible,
       report: try NativeMacPolicy.evaluate(snapshot, compatibility: .compatible),
       fonts: try NativeMacFontRegistry.register(snapshot: snapshot, downloadedFonts: [:]),
-      onEvent: { _ in }, onDiagnostics: { _ in }, onError: { _ in })
+      animatesLayout: true, onEvent: { _ in }, onDiagnostics: { _ in }, onError: { _ in })
     let steadyBounds = NSRect(x: 0, y: 0, width: snapshot.width, height: snapshot.height)
     let steadyWindow = NSWindow(
       contentRect: steadyBounds, styleMask: .borderless, backing: .buffered, defer: false)
