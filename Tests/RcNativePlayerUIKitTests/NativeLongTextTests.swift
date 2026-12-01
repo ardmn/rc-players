@@ -1,6 +1,7 @@
 import CoreGraphics
 import Foundation
 import RcNativePlayerCore
+import RcNativePlayerTestDocuments
 import Testing
 
 @testable import RcNativePlayerUIKit
@@ -39,7 +40,7 @@ import Testing
   }
 
   // Kotlin: aCutTextDrawsWhatTheWholeTextDraws.
-  @Test(.timeLimit(.minutes(10)))
+  @Test(timeLimitWhereSupported(minutes: 10))
   func aCutTextDrawsWhatTheWholeTextDraws() {
     let comparisons = Corpus.cases.map {
       (
@@ -229,7 +230,7 @@ import Testing
   }
 
   /// Ten minutes, as the suites that share the main actor allow: a whole megabyte takes longer.
-  @Test(.timeLimit(.minutes(10)), arguments: megabyteUnits, Site.allCases)
+  @Test(timeLimitWhereSupported(minutes: 10), arguments: megabyteUnits, Site.allCases)
   func aMegabyteHostStringLaysOutOnlyWhatItsBoxShows(_ unit: String, _ site: Site) {
     let megabyte = String(repeating: unit, count: NativeHostStrings.megabyteLength / unit.count)
     let text =

@@ -1,6 +1,7 @@
 import CoreGraphics
 import Foundation
 import RcNativePlayerCore
+import RcNativePlayerTestDocuments
 import Testing
 
 @testable import RcNativePlayerUIKit
@@ -39,7 +40,7 @@ import Testing
     }
   }
 
-  @Test(.timeLimit(.minutes(10)))
+  @Test(timeLimitWhereSupported(minutes: 10))
   func aTextThatShowsEveryLineDrawsAsTheWholeTextWhereverItIsScrolled() async {
     var differing: [String] = []
     var laidOutInRuns = 0
@@ -83,7 +84,7 @@ import Testing
   /// How far below a run's top the viewport starts: inside the dots the run above hangs there.
   static let pointsBelowARunsTop: CGFloat = 2
 
-  @Test(.timeLimit(.minutes(1)))
+  @Test(timeLimitWhereSupported(minutes: 1))
   func aViewportDrawsTheInkTheRunAboveHangsIntoIt() async {
     let attributed = Probe.attributedText(of: Corpus.snapshot(Corpus.longText(Self.dotsBelow)))
     let width = Self.widths[1]
@@ -104,7 +105,7 @@ import Testing
 
   /// Until its last run is laid out the text's height is an estimate from the first runs, here
   /// taller than the whole text's.
-  @Test(.timeLimit(.minutes(1)))
+  @Test(timeLimitWhereSupported(minutes: 1))
   func aTextThatShowsEveryLineIsEstimatedFromItsFirstRuns() {
     let attributed = Probe.attributedText(of: Corpus.snapshot(Self.shortLinesThenWords))
     let width = Self.widths[1]
@@ -121,7 +122,7 @@ import Testing
 
   /// Once its last run is laid out the text takes the whole text's height, and the owner hears
   /// of it once.
-  @Test(.timeLimit(.minutes(1)))
+  @Test(timeLimitWhereSupported(minutes: 1))
   func aTextThatShowsEveryLineTakesTheWholeTextsHeightOnceLaidOut() async {
     let attributed = Probe.attributedText(of: Corpus.snapshot(Self.shortLinesThenWords))
     let width = Self.widths[1]
@@ -144,7 +145,7 @@ import Testing
 
   /// A long text whose runs all fit in the budget takes its exact height at once and never
   /// refines it.
-  @Test(.timeLimit(.minutes(1)))
+  @Test(timeLimitWhereSupported(minutes: 1))
   func aLongTextThatFitsInItsBudgetTakesItsExactHeightAtOnce() {
     let attributed = Probe.attributedText(of: Corpus.snapshot(Corpus.longText("word ")))
     let width = Self.widths[1]
@@ -160,7 +161,7 @@ import Testing
 
   /// A long text whose layout overruns the budget is estimated from its first runs, then takes
   /// the whole text's height once, when the background layout ends.
-  @Test(.timeLimit(.minutes(1)))
+  @Test(timeLimitWhereSupported(minutes: 1))
   func aLongTextThatOverrunsItsBudgetIsEstimatedThenRefined() async {
     let attributed = Probe.attributedText(of: Corpus.snapshot(Self.shortLinesThenWords))
     let width = Self.widths[1]
@@ -180,7 +181,7 @@ import Testing
 
   /// The budget moves runs between the main actor and the background but never changes them, so
   /// the pixels and height are the same.
-  @Test(.timeLimit(.minutes(2)))
+  @Test(timeLimitWhereSupported(minutes: 2))
   func theBudgetChangesNoRun() async {
     let attributed = Probe.attributedText(of: Corpus.snapshot(Corpus.longText("word ")))
     let width = Self.widths[1]
@@ -252,7 +253,7 @@ import Testing
   /// The runs laid out before the first frame are the same for a text four times as long: the
   /// main actor's work does not grow with the text. Kotlin's `aMegabyteWordDrawsItsFirstFrameInTime`
   /// times it instead; a wall-clock budget fails on a loaded host.
-  @Test(.timeLimit(.minutes(2)))
+  @Test(timeLimitWhereSupported(minutes: 2))
   func aLongTextThatShowsEveryLineLaysOutTheSameFirstRunsHoweverLongItIs() {
     let units = ["x", "word ", "ب", "א"]
     let width = Self.widths[1]
@@ -284,7 +285,7 @@ import Testing
 
   /// A long text with no line that wraps is as wide as its widest line, as Kotlin's `RcBasicText`
   /// shows it whole then (`rcTextChunks`' `wraps`); one that wraps is as wide as its box.
-  @Test(.timeLimit(.minutes(1)))
+  @Test(timeLimitWhereSupported(minutes: 1))
   func aTextThatShowsEveryLineIsAsWideAsKotlinShowsIt() async {
     let width = Self.widths[2]
     let shortLines = Probe.attributedText(of: Corpus.snapshot(Corpus.longText("ab\n")))
@@ -303,7 +304,7 @@ import Testing
 
   /// Tiles are counted in pixels, so a window moving to a display of another scale keeps them
   /// one run tall.
-  @Test(.timeLimit(.minutes(1)))
+  @Test(timeLimitWhereSupported(minutes: 1))
   func aNewDisplayScaleKeepsTilesOneRunTall() async {
     let attributed = Probe.attributedText(of: Corpus.snapshot(Corpus.longText("word ")))
     let width = Self.widths[1]
@@ -324,7 +325,7 @@ import Testing
 
   /// Tiles as wide as the text and as tall as a run: each run is laid out by at most the tiles
   /// it and its overhanging ink cross, not by every 256-pixel default tile.
-  @Test(.timeLimit(.minutes(1)))
+  @Test(timeLimitWhereSupported(minutes: 1))
   func aScreenOfTilesLaysEachRunOutAtMostThrice() async {
     let attributed = Probe.attributedText(of: Corpus.snapshot(Corpus.longText("word ")))
     let width = Self.widths[1]
@@ -353,7 +354,7 @@ import Testing
   /// A scroll measures its text unbounded, then places it in a box of the measured height: the
   /// label then draws every line through its runs layer, and once the exact height arrives it asks
   /// its owner to lay out again and measures the whole text's height.
-  @Test(.timeLimit(.minutes(1)))
+  @Test(timeLimitWhereSupported(minutes: 1))
   func aLabelAScrollMeasuresUnboundedDrawsEveryLineWhereverItIsScrolled() async {
     let snapshot = Corpus.snapshot(Corpus.longText("word "))
     let width = Self.widths[1]

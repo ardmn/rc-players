@@ -46,3 +46,15 @@ public let maxCountedGap: TimeInterval = 1
 
 /// How many times its budget of real time any `waitUntil` may take, stalls included.
 public let hardCapFactor: TimeInterval = 10
+
+/// `.timeLimit(.minutes(minutes))` where the OS has it (iOS 16, macOS 13), so a hang fails the test.
+///
+/// Xcode 26 builds the test targets for the package's iOS 13 floor, where a bare `.timeLimit` does
+/// not compile; an older OS runs the test without a limit. The core suite has its own copy in
+/// `NativeSwiftTestTimeLimit.swift`, because it also builds on Linux, where this target does not.
+public func timeLimitWhereSupported(minutes: Int) -> any SuiteTrait & TestTrait {
+  if #available(iOS 16.0, macOS 13.0, tvOS 16.0, watchOS 9.0, *) {
+    return .timeLimit(.minutes(minutes))
+  }
+  return .enabled(if: true)
+}
