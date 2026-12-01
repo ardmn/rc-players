@@ -160,6 +160,14 @@ class AndroidxHostValueParityTest {
     assertTrue(RcFloatExpressionEvaluator().evaluate(playerWords) { Float.NaN }.isNaN())
   }
 
+  /** The NaN operand AndroidX's stack holds is the host's NaN, sign included, on every CPU. */
+  @Test
+  fun androidxStackHoldsTheHostsNaN() {
+    val stackNaN = evaluateOnStack(produce(Float.NaN))
+
+    assertEquals(Float.NaN.toRawBits(), stackNaN.toRawBits())
+  }
+
   /**
    * Every operator over every triple of edge operands: AndroidX computes each on its stack (`0 0 /`
    * for NaN), the player reads each from a variable, as a host value reaches it. Where AndroidX
@@ -344,10 +352,20 @@ class AndroidxHostValueParityTest {
   private fun evaluateOnStack(words: List<Float>): Float =
     AnimatedFloatExpression().eval(RemoteComposeState(), words.toFloatArray(), words.size)
 
+  /**
+   * `0 0 /` leaves the CPU's default NaN, negative on x86 and positive on ARM, and `COPY_SIGN`
+   * reads its sign; `CHANGE_SIGN` makes it the host's [Float.NaN] on both.
+   */
+  private val hostNaNWords: List<Float> by lazy {
+    val divideZeroByZero = listOf(0f, 0f, AnimatedFloatExpression.DIV)
+    val signBitSet = evaluateOnStack(divideZeroByZero).toRawBits() < 0
+    if (signBitSet) divideZeroByZero + AnimatedFloatExpression.CHANGE_SIGN else divideZeroByZero
+  }
+
   /** The words that leave [operand] on AndroidX's stack as a value, not an operator. */
   private fun produce(operand: Float): List<Float> =
     when {
-      operand.isNaN() -> listOf(0f, 0f, AnimatedFloatExpression.DIV)
+      operand.isNaN() -> hostNaNWords
       operand == Float.POSITIVE_INFINITY -> listOf(1f, 0f, AnimatedFloatExpression.DIV)
       operand == Float.NEGATIVE_INFINITY -> listOf(-1f, 0f, AnimatedFloatExpression.DIV)
       else -> listOf(operand)
