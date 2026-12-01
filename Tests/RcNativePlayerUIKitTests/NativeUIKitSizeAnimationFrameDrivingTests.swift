@@ -28,8 +28,8 @@
     /// never come.
     @Test func aWriteToAnotherDocumentAnimatesOnlyOnceTheHostRendersIt() async throws {
       let player = try await RemoteComposeNativePlayerView.openedWithoutAWindow(
-        documentBytes: Documents.textWithAHostWidth(alignment: .left))
-      player.load(Documents.textWithAHostWidth(alignment: .center))
+        documentBytes: Documents.boxFollowingAMeasuredWidth())
+      player.load(Documents.boxWithAHostWidthAndVisibility())
       try await player.waitUntilTheDocumentOpens()
 
       try await player.writeHostValue(

@@ -100,37 +100,6 @@ enum NativeSizeAnimationTestDocuments {
     }
   }
 
-  /// The text in `textWithAHostWidth()`, and its words: more than one fits on a line only at the
-  /// initial width.
-  static let textID = 12
-  static let textStringID = 574
-  static let wrappingText = "MMMM MMMM MMMM MMMM"
-
-  /// Text `textID` (`NativeTestWire.text`'s style), aligned as `alignment` says, overflowing as
-  /// `overflow` says on at most `maximumLines` lines, as wide as the float named
-  /// `measuredBoxWidthName` and `textBoxHeight` tall.
-  static func textWithAHostWidth(
-    alignment: NativeSwiftTextAlignment = .left, overflow: Int = NativeSwiftTextOverflow.clip,
-    maximumLines: Int = wrappingTextLines
-  ) -> Data {
-    document { wire in
-      wire.declareHostWidth(name: measuredBoxWidthName, initialWidth: initialMeasuredBoxWidth)
-      wire.u8(NativeSwiftWireOpcode.dataText).int(textStringID).utf8(wrappingText)
-      wire.root {
-        wire.text(
-          id: textID, stringID: textStringID, alignment: alignment, overflow: overflow,
-          maximumLines: maximumLines)
-        wire.exactSize(width: floatReading(hostWidthVariableID), height: textBoxHeight)
-        wire.end()
-      }
-    }
-  }
-
-  /// The lines `wrappingText` may take: one per word.
-  static let wrappingTextLines = 4
-  /// Tall enough for `wrappingText` on `wrappingTextLines` lines at `NativeTestWire.text`'s 16 pt.
-  private static let textBoxHeight: Float = 80
-
   /// The FitBox in `fitBoxWithAHostWidth()`, and its one alternative.
   static let fitBoxID = 13
   static let fitBoxContentID = 14
@@ -176,11 +145,6 @@ extension NativeTestWire {
   fileprivate static let rootComponentID = 1
   /// The animation id of a component without a layout animation of its own.
   fileprivate static let noLayoutAnimation = -1
-  /// `NativeTestWire.text`'s size, style (normal), weight and font family (none).
-  fileprivate static let textSize: Float = 16
-  fileprivate static let normalTextStyle = 0
-  fileprivate static let normalTextWeight: Float = 400
-  fileprivate static let noFontFamily = -1
 
   /// Declares the float `NativeSizeAnimationTestDocuments.hostWidthVariableID`, named `name` for
   /// the host to write, at `initialWidth`.
@@ -230,17 +194,6 @@ extension NativeTestWire {
     u8(NativeSwiftWireOpcode.layoutContent).int(id)
     writeChildren()
     end()
-  }
-
-  /// A black text component `id` showing string `stringID` in `NativeTestWire.text`'s style;
-  /// its modifiers follow, then `end()`.
-  fileprivate func text(
-    id: Int, stringID: Int, alignment: NativeSwiftTextAlignment, overflow: Int, maximumLines: Int
-  ) {
-    u8(NativeSwiftWireOpcode.layoutText).int(id).int(Self.noLayoutAnimation).int(stringID)
-      .int(NativeTestDocuments.opaqueBlack)
-    float(Self.textSize).int(Self.normalTextStyle).float(Self.normalTextWeight)
-      .int(Self.noFontFamily).int(alignment.rawValue).int(overflow).int(maximumLines)
   }
 
   /// Exact width and height modifiers.
