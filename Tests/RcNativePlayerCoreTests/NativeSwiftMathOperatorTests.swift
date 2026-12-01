@@ -6,11 +6,10 @@ import Testing
 /// computes them with Java's `(int)` cast and `Math.min` / `Math.max` (AnimatedFloatExpression.java
 /// :903, :907, :987, :1022, :1037, :1163 at androidx 4cd983e9), where Java orders -0 below 0.
 struct NativeSwiftMathOperatorTests {
-  /// Each `FRACT` operand and `v - (int) v`. 1.2 and -1.2 are AndroidX
-  /// `AnimatedFloatExpressionTest.testAdvanceOperators`' cases; 3e9 is past `Int32`, where the
-  /// cast saturates.
+  /// Each `FRACT` operand and `v - (int) v`: AndroidX `AnimatedFloatExpressionTest:385-386`'s 1.2
+  /// and -1.2, and a negative fraction with no integer part.
   static let fractResults: [(value: Float, expected: Float)] = [
-    (1.2, 1.2 - 1), (-1.2, -1.2 - -1), (3e9, 3e9 - Float(Int32.max)), (-0.25, -0.25),
+    (1.2, 1.2 - 1), (-1.2, -1.2 - -1), (-0.25, -0.25),
   ]
 
   @Test func fractKeepsTheOperandsSign() throws {
@@ -22,6 +21,16 @@ struct NativeSwiftMathOperatorTests {
 
       #expect(actual == expected, "fract(\(value))")
     }
+  }
+
+  @Test func fractPastInt32SubtractsTheSaturatedInteger() throws {
+    let pastInt32: Float = 3e9
+    let fract = NativeSwiftFloatExpression.operatorWord(NativeSwiftFloatOperator.fract)
+
+    let actual = try NativeSwiftFloatExpression.evaluate(
+      [pastInt32.bitPattern, fract], values: [:], opcode: 0, offset: 0)
+
+    #expect(actual == pastInt32 - Float(Int32.max))
   }
 
   @Test func minAndMaxOrderNegativeZeroBelowZero() throws {

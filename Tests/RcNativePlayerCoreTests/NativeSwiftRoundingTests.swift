@@ -46,10 +46,10 @@ struct NativeSwiftRoundingTests {
   @Test func legacyTextFromFloatRoundsTheScaledFractionAsMathRoundFloat() {
     // StringUtils.java:60-116: the rounded fraction 0 leaves no digit, padded with a space.
     let justBelowAHalfAtOnePlace: Float = 0.049_999_997
-    let legacyMode = 1 << 10
 
     let text = NativeSwiftTextFormatter.format(
-      justBelowAHalfAtOnePlace, digitsBefore: 2, digitsAfter: 1, flags: legacyMode)
+      justBelowAHalfAtOnePlace, digitsBefore: 2, digitsAfter: 1,
+      flags: NativeSwiftTextFormatter.Flag.legacyMode)
 
     #expect(text == " 0. ", "'\(text)'")
   }

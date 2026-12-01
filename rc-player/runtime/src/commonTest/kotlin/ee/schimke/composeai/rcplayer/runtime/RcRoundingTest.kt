@@ -42,20 +42,22 @@ class RcRoundingTest {
   fun legacyTextFromFloatRoundsTheScaledFractionAsMathRoundFloat() {
     // StringUtils.java:60-116: the rounded fraction 0 leaves no digit, padded with a space.
     val justBelowAHalfAtOnePlace = 0.049999997f
-    val legacyMode = 1 shl 10
 
     val text =
       RcTextFormatter.format(
         justBelowAHalfAtOnePlace,
         digitsBefore = 2,
         digitsAfter = 1,
-        flags = legacyMode,
+        flags = LEGACY_MODE,
       )
 
     assertEquals(" 0. ", text)
   }
 
   private companion object {
+    /** AndroidX `TextFromFloat.LEGACY_MODE` (TextFromFloat.java:81). */
+    const val LEGACY_MODE = 1 shl 10
+
     /** AndroidX `OP_ROUND` (AnimatedFloatExpression.java:817). */
     val ROUND = RcFloatExpressionEvaluator.operatorWord(RcFloatExpressionEvaluator.OFFSET + 17)
 

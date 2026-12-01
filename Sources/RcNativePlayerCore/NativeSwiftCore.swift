@@ -21,6 +21,7 @@ func nativeSwiftIntegerView(_ value: Float) -> Int {
 /// `roundHalfUpToInt`.
 func nativeSwiftRoundHalfUp(_ value: Float) -> Int32 {
   guard !value.isNaN else { return 0 }
+
   let rounded = (Double(value) + 0.5).rounded(.down)
   if rounded >= Double(Int32.max) { return .max }
   if rounded <= Double(Int32.min) { return .min }
