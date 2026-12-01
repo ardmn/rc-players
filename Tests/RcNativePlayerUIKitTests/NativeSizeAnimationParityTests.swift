@@ -14,6 +14,17 @@ import Testing
     try expectSizeAnimationMatchesOracle(sizeAnimationWidthOracle)
   }
 
+  /// The comparison itself: a player that stops before the oracle's last frame does not match.
+  @Test func fewerFramesThanTheOracleAreAMismatch() throws {
+    let oracle = try NativeSizeAnimationOracle.load(sizeAnimationWidthOracle)
+    let laidOut = try playSizeAnimationOracle(oracle)
+
+    let mismatches = sizeAnimationMismatches(
+      expected: oracle.expectedBounds, actual: Array(laidOut.dropLast()))
+
+    #expect(mismatches.count == 1, "\(mismatches)")
+  }
+
   @Test func aHeightChangeAnimates() throws {
     try expectSizeAnimationMatchesOracle(OracleName.heightChange)
   }
@@ -121,11 +132,12 @@ import Testing
     let laidOut = try playSizeAnimationOracle(oracle)
 
     #expect(
-      sizeAnimationMismatches(expected: beforeTheRestart, actual: Array(laidOut[..<restartIndex]))
+      sizeAnimationMismatches(
+        expected: beforeTheRestart, actual: Array(laidOut.prefix(restartIndex)))
         == [], "\(oracleName)", sourceLocation: sourceLocation)
     #expect(
       sizeAnimationMismatches(
-        expected: fromTheRestart, actual: Array(laidOut[restartIndex...]),
+        expected: fromTheRestart, actual: Array(laidOut.dropFirst(restartIndex)),
         tolerance: Self.restartTolerance) == [], "\(oracleName)", sourceLocation: sourceLocation)
   }
 

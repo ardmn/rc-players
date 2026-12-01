@@ -256,12 +256,16 @@ final class NativeSizeAnimationLayoutItem: @preconcurrency NativeAnimatedLayoutI
   }
 }
 
-/// One line per frame where `actual` is off `expected` by more than `tolerance`; empty on a match.
+/// One line per frame where `actual` is off `expected` by more than `tolerance`, plus one when the
+/// frame counts differ; empty on a match.
 func sizeAnimationMismatches(
   expected: [[Int: CGRect]], actual: [[Int: CGRect]],
   tolerance: CGFloat = sizeAnimationBoundsTolerance
 ) -> [String] {
-  zip(expected, actual).enumerated().compactMap { index, frames in
+  let frameCountMismatch =
+    expected.count == actual.count
+    ? [] : ["expected \(expected.count) frames, laid out \(actual.count)"]
+  let frameMismatches = zip(expected, actual).enumerated().compactMap { index, frames in
     let (expectedFrame, actualFrame) = frames
     let differs = expectedFrame.contains { componentID, bounds in
       guard let laidOut = actualFrame[componentID] else { return true }
@@ -273,6 +277,7 @@ func sizeAnimationMismatches(
     }
     return differs ? "frame \(index + 1): expected \(expectedFrame), laid out \(actualFrame)" : nil
   }
+  return frameCountMismatch + frameMismatches
 }
 
 /// The oracles round AndroidX's float bounds to two decimals: a correct frame is off by <= 0.005 px.
