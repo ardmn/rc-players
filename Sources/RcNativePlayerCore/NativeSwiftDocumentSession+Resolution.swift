@@ -192,7 +192,7 @@ extension NativeSwiftDocumentSession {
     }
   }
 
-  /// `RcPlayerState.applyFloatExpression`: an id a document action wrote is left as written.
+  /// `RcPlayerState.applyFloatExpression`: an id a host or an action pinned is left as written.
   /// Returns whether the value it stored is finite.
   private func applyFloatExpression(
     _ expression: ParsedFloatExpression, resolveAnimatedValues: Bool = true
