@@ -13,6 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import kotlin.test.Test
@@ -67,6 +68,40 @@ class RcSizePastConstraintsTest : RcSizeLayoutTest() {
 
       assertEquals(TALL_HEIGHT_PX, childConstraints.minHeight)
       assertEquals(TALL_HEIGHT_PX, childConstraints.maxHeight)
+    }
+
+  @Test
+  fun aWideIncomingWidthAParentFixedKeepsItsWidthBesideAnExactHeight() =
+    with(density) {
+      val incoming = Constraints.fixedWidth(WIDE_INCOMING_PX)
+
+      val childConstraints =
+        constraintsFor(
+          incoming = incoming,
+          modifier = Modifier.rcExactHeight(TALL_HEIGHT_PX.toDp()),
+        )
+
+      assertEquals(WIDE_INCOMING_PX, childConstraints.minWidth)
+      assertEquals(WIDE_INCOMING_PX, childConstraints.maxWidth)
+    }
+
+  @Test
+  fun anExactSizePastIntOrInfiniteMeasuresAsTheLargestOneInUnboundedSpace() =
+    with(density) {
+      val unbounded = Constraints()
+      val largest = LARGEST_CONSTRAINTS_PX.toDp()
+      for (size in listOf(PAST_INT_FLOAT.dp, Dp.Infinity)) {
+        assertEquals(
+          constraintsFor(incoming = unbounded, modifier = Modifier.width(largest)),
+          constraintsFor(incoming = unbounded, modifier = Modifier.rcExactWidth(size)),
+          "width $size",
+        )
+        assertEquals(
+          constraintsFor(incoming = unbounded, modifier = Modifier.height(largest)),
+          constraintsFor(incoming = unbounded, modifier = Modifier.rcExactHeight(size)),
+          "height $size",
+        )
+      }
     }
 
   @Test
@@ -156,8 +191,8 @@ class RcSizePastConstraintsTest : RcSizeLayoutTest() {
     /** Bounded incoming constraints, smaller than the scene. */
     val INCOMING = Constraints(maxWidth = 300, maxHeight = 400)
 
-    /** 2^15 px: a width that leaves a `Constraints` 16 bits, so at most 65,535 px, of height. */
-    const val WIDE_INCOMING_PX = 1 shl 15
+    /** A width that needs 15 bits, leaving a `Constraints` 16 bits (65,535 px) of height. */
+    const val WIDE_INCOMING_PX = 20_000
 
     /**
      * Past the 65,535 px [WIDE_INCOMING_PX] leaves the height, within what a height alone holds.

@@ -9292,10 +9292,11 @@ private class RcFlatEngine(
       else -> this
     }
 
-  // [rcConstraints], not `copy`: a host's size may be past what a `Constraints` holds, where `copy`
-  // throws.
+  // [rcConstraints], not `copy`, which throws past what a `Constraints` holds; Int.MAX_VALUE (+inf,
+  // 2^31 px) would read as Constraints.Infinity.
   private fun Constraints.fixWidth(width: Int): Constraints {
-    val fixedWidth = constrainWidth(width.coerceAtLeast(0))
+    val fixedWidth =
+      constrainWidth(width.coerceIn(minimumValue = 0, maximumValue = Constraints.Infinity - 1))
     return rcConstraints(
       minWidth = fixedWidth,
       maxWidth = fixedWidth,
@@ -9305,13 +9306,14 @@ private class RcFlatEngine(
   }
 
   private fun Constraints.fixHeight(height: Int): Constraints {
-    val fixedHeight = constrainHeight(height.coerceAtLeast(0))
+    val fixedHeight =
+      constrainHeight(height.coerceIn(minimumValue = 0, maximumValue = Constraints.Infinity - 1))
     return rcConstraints(
       minWidth = minWidth,
       maxWidth = maxWidth,
       minHeight = fixedHeight,
       maxHeight = fixedHeight,
-      heightFirst = true,
+      heightFirst = !hasFixedWidth,
     )
   }
 

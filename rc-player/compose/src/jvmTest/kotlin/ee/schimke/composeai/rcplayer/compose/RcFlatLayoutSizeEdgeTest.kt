@@ -250,14 +250,16 @@ class RcFlatLayoutSizeEdgeTest {
     val PAST_CONSTRAINTS_FLOAT = (1 shl (CONSTRAINTS_SIZE_BITS + 2)).toFloat()
 
     /**
-     * 2^18 - 1, the first size a Compose `Constraints` cannot hold on either axis; 2^20; and 2^24,
-     * past which a float skips integers.
+     * 2^18 - 1, the first size a Compose `Constraints` cannot hold on either axis; 2^20; 2^24, past
+     * which a float skips integers; and sizes `roundToPx` cannot hold.
      */
     val SIZES_PAST_CONSTRAINTS =
       listOf(
         ((1 shl CONSTRAINTS_SIZE_BITS) - 1).toFloat(),
         PAST_CONSTRAINTS_FLOAT,
         (1 shl FLOAT_SIGNIFICAND_BITS).toFloat(),
+        PAST_INT_FLOAT,
+        Float.POSITIVE_INFINITY,
       )
 
     fun literal(value: Float) = RcFloatWord.literal(value)
