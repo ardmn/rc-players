@@ -51,16 +51,16 @@
       #expect(await written(third) == expected)
     }
 
-    /// A value written back to the document's initial value is carried as any written value is
-    /// (harmless: the same value), so a value an earlier reopen left out for that name is known to
-    /// be replaced.
-    @Test func aValueWrittenBackToItsInitialValueIsHarmless() async throws {
+    /// A float written back to the value it holds is no write (AndroidX `overrideFloat`,
+    /// RemoteComposeState.java:314-324), so only the integer and the text are carried; a reopen
+    /// holds the same float anyway.
+    @Test func aFloatWrittenBackToItsInitialValueIsNotCarried() async throws {
       let first = try await open()
       _ = try await first.apply(.setNamed("i", value: .integer(3)))
       _ = try await first.apply(.setNamed("s", value: .text("a")))
       _ = try await first.apply(.setNamed("f", value: .float(1.5)))
       let carried = await written(first)
-      #expect(carried == ["i": .integer(3), "s": .text("a"), "f": .float(1.5)])
+      #expect(carried == ["i": .integer(3), "s": .text("a")])
       let second = try await open(await first.writtenNamedValues())
       #expect(await written(second) == carried)
     }
