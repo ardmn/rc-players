@@ -10,7 +10,7 @@ struct ParsedTextFromFloat {
 
 struct ParsedTextMerge {
   /// The longest text a `TextMerge` may produce, in UTF-16 units (`MAX_TEXT_LENGTH`,
-  /// TextMerge.java:41); Kotlin's `RcTextMerge.MAX_LENGTH`.
+  /// TextMerge.java:41); JVM `RcTextMerge.MAX_LENGTH`.
   static let maximumLength = 16 * 1024
 
   let outputID: Int

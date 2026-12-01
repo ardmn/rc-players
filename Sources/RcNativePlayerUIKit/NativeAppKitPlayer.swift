@@ -3850,7 +3850,7 @@ final class NativeMacCanvasView: NSView {
   {
     guard let text = command.text, !text.isEmpty else { return nil }
     // A command carries only its own size, so a NaN or negative one falls back to the paint's
-    // default rather than, as in the Kotlin player, the size the paint held before.
+    // default rather than, as in the JVM player, the size the paint held before.
     let paintSize = NativeSwiftTextSnapshot.cappedTextSize(
       command.textSize, unset: NativeSwiftTextSnapshot.paintDefaultSize)
     let size = max(CGFloat(paintSize), 1)

@@ -17,7 +17,7 @@ func nativeSwiftIntegerView(_ value: Float) -> Int {
 }
 
 /// `value` with NaN as 0 and each infinity as the largest finite float of its sign, as truncation
-/// toward zero and Kotlin's `roundHalfUpToInt` read it, so a host's NaN or infinity lays out as a
+/// toward zero and JVM `roundHalfUpToInt` read it, so a host's NaN or infinity lays out as a
 /// number.
 func nativeSwiftSaturated(_ value: Float) -> Float {
   if value.isNaN { return 0 }
@@ -25,7 +25,7 @@ func nativeSwiftSaturated(_ value: Float) -> Float {
 }
 
 /// Rounds half up: `floor(value + 0.5)` taken in Double so 0.49999997 rounds to 0, NaN as 0, and
-/// saturated to `Int32`. Java's `Math.round(float)`, which AndroidX calls; Kotlin's
+/// saturated to `Int32`. Java's `Math.round(float)`, which AndroidX calls; JVM
 /// `roundHalfUpToInt`.
 func nativeSwiftRoundHalfUp(_ value: Float) -> Int32 {
   guard !value.isNaN else { return 0 }

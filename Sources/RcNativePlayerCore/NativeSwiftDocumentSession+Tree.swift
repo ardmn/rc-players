@@ -202,7 +202,7 @@ extension NativeSwiftDocumentSession {
           .map { value in
             value.isFinite ? nativeSwiftClampedInt(value) : NativeSwiftCompositingStrategy.auto
           } ?? NativeSwiftCompositingStrategy.auto),
-      // Saturated like a padding: the Kotlin player rounds an offset half up (`roundHalfUpToInt`),
+      // Saturated like a padding: the JVM player rounds an offset half up (`roundHalfUpToInt`),
       // which reads NaN as 0 and holds an infinity at its bound.
       offsetX: node.offsetXWord.map {
         nativeSwiftSaturated(NativeSwiftFloatExpression.resolve($0, values: values))
@@ -249,7 +249,7 @@ extension NativeSwiftDocumentSession {
       scrollNotchMaxID: node.scrollNotchMaxID,
       scrollHasTouchExpression: node.scrollHasTouchExpression,
       // A NaN, zero or negative velocity holds the content still rather than failing the frame
-      // (`NativeSwiftMarqueeSnapshot.offset`, Kotlin's `androidXMarqueeOffset`).
+      // (`NativeSwiftMarqueeSnapshot.offset`, JVM `androidXMarqueeOffset`).
       marquee: node.marqueeVelocityWord.map {
         NativeSwiftMarqueeSnapshot(
           iterations: node.marqueeIterations, animationMode: node.marqueeAnimationMode,
@@ -339,7 +339,7 @@ extension NativeSwiftDocumentSession {
       }
       return (type, value)
     }
-    // An exact size the Kotlin player hands Compose as `Dp`: NaN is `Dp.Unspecified`, which sizes
+    // An exact size the JVM player hands Compose as `Dp`: NaN is `Dp.Unspecified`, which sizes
     // the component by its content, and an infinity is constrained to what the parent allows.
     if NativeSwiftDimensionType.isExact(type) {
       let exactSize = NativeSwiftFloatExpression.resolve(word, values: values)

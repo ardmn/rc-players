@@ -19,7 +19,7 @@ extension NativeSwiftDocumentSession {
 
   /// Both numeric views of a float write, without ending a settle: the settle's own writes.
   /// A value `==` the one held (an unset id holds 0) keeps the held float, so a zero over a zero
-  /// keeps its sign, as Kotlin's `storeFloat` does; NaN is always written.
+  /// keeps its sign, as JVM `storeFloat` does; NaN is always written.
   func writeFloatViews(variableID: Int, value: Float) {
     let previous = floats[variableID] ?? 0
     floats[variableID] = value == previous ? previous : value

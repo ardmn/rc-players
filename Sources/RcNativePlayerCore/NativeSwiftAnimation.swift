@@ -295,7 +295,7 @@ final class NativeSwiftFloatAnimationRuntime {
     if let springStiffness {
       if target != lastTarget {
         if springHasDiverged {
-          // Kotlin's `settleAt`: at rest on the new target. AndroidX's `setInitialValue` moves
+          // JVM `settleAt`: at rest on the new target. AndroidX's `setInitialValue` moves
           // only the position and keeps the NaN velocity, so its spring stays NaN for good.
           springPosition = target
           springVelocity = 0

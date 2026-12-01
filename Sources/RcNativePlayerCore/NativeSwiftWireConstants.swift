@@ -401,7 +401,7 @@ public enum NativeSwiftDrawKind {
 /// The namespace part of a named variable's name, `DOMAIN:name`.
 enum NativeSwiftNamedVariableDomain {
   /// The domain a host's unqualified name is looked up in first: AndroidX's player prefixes
-  /// `"USER:"` to it (RemoteComposePlayer.java:816). Kotlin's `RcHostNames.USER_NAMESPACE`.
+  /// `"USER:"` to it (RemoteComposePlayer.java:816). JVM `RcHostNames.USER_NAMESPACE`.
   static let user = "USER"
   /// What joins a domain to the name inside it.
   static let separator = ":"
