@@ -84,6 +84,8 @@ extension NativeSwiftDocumentSession {
     // `RcPlayerState.setNamedValue`: holds until the document writes it; claims a system id.
     switch value {
     case .float(let float):
+      guard !hostWriteLeavesComputedValue(variableID, float) else { break }
+
       setFloat(variableID, float)
       writtenFloatIDs.insert(variableID)
     case .text(let text):

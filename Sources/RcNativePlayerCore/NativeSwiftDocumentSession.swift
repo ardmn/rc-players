@@ -43,6 +43,8 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   var writtenFloatIDs: Set<Int> = []
   /// Ids the document declares as a `FloatConstant`.
   let floatConstantIDs: Set<Int>
+  /// Ids a document step or component value computes a float for (`computedFloatIDs(of:)`).
+  let computedFloatIDs: Set<Int>
   /// The longs a host has set by name, over the document's `LongConstant`s.
   var longOverrides: [Int: Int64] = [:]
   /// The float arrays a host has set by name, over the lists the document keeps at those ids.
@@ -112,6 +114,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
       document.numericConstants.compactMap {
         if case .float(let constantID, _) = $0 { constantID } else { nil }
       })
+    computedFloatIDs = Self.computedFloatIDs(of: document)
     let claimed = Self.systemIDsClaimed(by: document)
     (claimedSystemIDs, documentClaimedSystemIDs) = (claimed, claimed)
     // As `RcPlayerState`'s init: input before the first frame must see the clock and density.
@@ -132,6 +135,15 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
       integers[binding.valueID] = 0
     }
     return (floats, integers)
+  }
+
+  /// Every id a resolution step or a component value writes a number to. O(steps), once per open.
+  private static func computedFloatIDs(of document: ParsedDocument) -> Set<Int> {
+    var computedIDs = Set(document.componentValues.map(\.valueID))
+    for step in document.resolutionSteps {
+      step.forEachNumericOutputID { computedIDs.insert($0) }
+    }
+    return computedIDs
   }
 
   /// System ids the document declares a value at, so the player never loads them
@@ -229,6 +241,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     documentClaimedSystemIDs = other.documentClaimedSystemIDs
     writtenFloatIDs = other.writtenFloatIDs
     floatConstantIDs = other.floatConstantIDs
+    computedFloatIDs = other.computedFloatIDs
     longOverrides = other.longOverrides
     floatArrayOverrides = other.floatArrayOverrides
     colors = other.colors
