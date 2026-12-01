@@ -1754,13 +1754,13 @@ private final class NativeMacDocumentView: NSView, NativeMacDocumentFrames {
     setAccessibilityElement(true)
     setAccessibilityRole(.group)
     setAccessibilityIdentifier("rc-native-document")
-    NotificationCenter.default.addObserver(
+    hostConditions.appNotifications.addObserver(
       self, selector: #selector(applicationDidBecomeActive),
       name: NSApplication.didBecomeActiveNotification, object: nil)
-    NotificationCenter.default.addObserver(
+    hostConditions.appNotifications.addObserver(
       self, selector: #selector(applicationDidResignActive),
       name: NSApplication.didResignActiveNotification, object: nil)
-    NSWorkspace.shared.notificationCenter.addObserver(
+    hostConditions.workspaceNotifications.addObserver(
       self, selector: #selector(accessibilityDisplayOptionsDidChange),
       name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil)
   }
@@ -1778,7 +1778,8 @@ private final class NativeMacDocumentView: NSView, NativeMacDocumentFrames {
       MainActor.assumeIsolated {
         stopDisplayFrames()
         delayedWakeTimer?.invalidate()
-        NSWorkspace.shared.notificationCenter.removeObserver(self)
+        hostConditions.workspaceNotifications.removeObserver(self)
+        hostConditions.appNotifications.removeObserver(self)
       }
     }
     NotificationCenter.default.removeObserver(self)

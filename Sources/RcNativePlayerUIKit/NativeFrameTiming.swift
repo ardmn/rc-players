@@ -177,6 +177,11 @@ struct NativeAnimationTimeline: Equatable, Sendable {
     var isAppActive: @MainActor () -> Bool
     /// Monotonic seconds that carry size animations on while the document clock stands still.
     var systemSeconds: @MainActor () -> TimeInterval = CACurrentMediaTime
+    /// Where app activation changes are posted; a test's own centre keeps its posts from reaching
+    /// other tests' views in the same process.
+    var appNotifications: NotificationCenter = .default
+    /// Where accessibility display option changes (Reduce Motion) are posted.
+    var workspaceNotifications: NotificationCenter = NSWorkspace.shared.notificationCenter
 
     @MainActor static var system: NativeMacHostConditions {
       NativeMacHostConditions(
