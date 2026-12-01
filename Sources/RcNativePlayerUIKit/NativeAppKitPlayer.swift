@@ -3299,7 +3299,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
               marquee.offset(
                 overflowDistance: max(overflow, 0), density: 1,
                 elapsedSeconds: documentView?.marqueeElapsedSeconds ?? 0)),
-            moves: marquee.moves(overflowDistance: overflow))
+            moves: marquee.moves(overflowDistance: overflow, density: 1))
           label.frame = NSRect(
             x: content.minX + marqueeOffset - inset, y: content.minY,
             width: max(content.width, natural) + inset * 2, height: height)
@@ -3337,7 +3337,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
       marquee.offset(
         overflowDistance: max(overflow, 0), density: 1,
         elapsedSeconds: documentView?.marqueeElapsedSeconds ?? 0))
-    setMarquee(offset: offset, moves: marquee.moves(overflowDistance: overflow))
+    setMarquee(offset: offset, moves: marquee.moves(overflowDistance: overflow, density: 1))
     guard offset != 0 else { return }
     for child in componentChildren { child.frame.origin.x += offset }
   }

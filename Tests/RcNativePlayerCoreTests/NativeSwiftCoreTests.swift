@@ -2820,8 +2820,11 @@ import Testing
     for (frame, offset) in MarqueeTickerDocument.capturedOffsets {
       let snapshot = try session.snapshot(timeSeconds: 10 + frame / 60)
       let actual = decoded.offset(
-        overflowDistance: 240, density: 1, elapsedSeconds: snapshot.marqueeElapsedSeconds)
-      #expect(abs(actual - offset) < 0.5, "frame \(frame): \(actual), expected \(offset)")
+        overflowDistance: MarqueeTickerDocument.overflow, density: 1,
+        elapsedSeconds: snapshot.marqueeElapsedSeconds)
+      #expect(
+        abs(actual - offset) < NativeSwiftMarqueeVelocityTests.tolerance,
+        "frame \(frame): \(actual), expected \(offset)")
     }
     // Unpinned, the first snapshot is the first paint.
     let live = try NativeSwiftDocumentSession.open(data: document)

@@ -54,7 +54,8 @@ enum MarqueeTickerDocument {
 }
 
 /// AndroidX's View player divides by the signed velocity, but its phase only feeds an even cosine,
-/// so -v sweeps as v (`MarqueeModifierOperation.java:180-184`). NaN, an infinity or 0 hold still.
+/// so -v sweeps as v (`MarqueeModifierOperation.java:180-184`). Here NaN, an infinity or 0 hold
+/// the content still; AndroidX draws a NaN offset for the first two.
 @Suite struct NativeSwiftMarqueeVelocityTests {
   /// Half a point: the corpus records two decimals of a float timeline.
   static let tolerance: Float = 0.5
@@ -69,7 +70,7 @@ enum MarqueeTickerDocument {
           / MarqueeTickerDocument.framesPerSecond)
       #expect(abs(actual - offset) < Self.tolerance, "frame \(frame): \(actual), not \(offset)")
     }
-    #expect(reversed.moves(overflowDistance: MarqueeTickerDocument.overflow))
+    #expect(reversed.moves(overflowDistance: MarqueeTickerDocument.overflow, density: 1))
   }
 
   @Test(arguments: [Float(0), .nan, .infinity, -.infinity])
@@ -83,12 +84,18 @@ enum MarqueeTickerDocument {
           / MarqueeTickerDocument.framesPerSecond)
       #expect(offset == 0, "frame \(frame)")
     }
-    #expect(!held.moves(overflowDistance: MarqueeTickerDocument.overflow))
+    #expect(!held.moves(overflowDistance: MarqueeTickerDocument.overflow, density: 1))
   }
 
   @Test func contentThatFitsDoesNotMove() throws {
     let ticker = try MarqueeTickerDocument.marquee(velocity: MarqueeTickerDocument.velocity)
 
-    #expect(!ticker.moves(overflowDistance: 0))
+    #expect(!ticker.moves(overflowDistance: 0, density: 1))
+  }
+
+  @Test func aVelocityTooSmallForAFiniteSweepDoesNotMove() throws {
+    let crawl = try MarqueeTickerDocument.marquee(velocity: .leastNonzeroMagnitude)
+
+    #expect(!crawl.moves(overflowDistance: MarqueeTickerDocument.overflow, density: 1))
   }
 }

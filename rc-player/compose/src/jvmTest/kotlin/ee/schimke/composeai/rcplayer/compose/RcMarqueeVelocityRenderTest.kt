@@ -35,7 +35,7 @@ import kotlin.test.assertEquals
 /**
  * A 40 px marquee row over a red then a blue 40 px canvas, as AndroidX's Compose player draws it
  * with `basicMarquee` (remote-player-compose `embedded/modifier/MarqueeModifier.kt:43-52` passes
- * the signed velocity): 40 dp/s moves the content [SWEPT_PX] in [SWEEP_MILLIS].
+ * the signed velocity): [SPEED] dp/s moves the content 30 px in [SWEEP_MILLIS].
  */
 @OptIn(ExperimentalTestApi::class)
 class RcMarqueeVelocityRenderTest {
@@ -162,9 +162,11 @@ class RcMarqueeVelocityRenderTest {
 
     /** 750 ms at [SPEED] dp/s and density 1. */
     const val SWEEP_MILLIS = 750L
-    const val SWEPT_PX = 30
 
-    /** Left of [SWEPT_PX] and right of it, inside the 40 px row. */
+    /**
+     * Either side of the 30 px swept: forwards shows red at the left probe and blue at the right
+     * one, backwards the reverse, and still red at both.
+     */
     const val LEFT_PROBE_X = 5
     const val RIGHT_PROBE_X = 35
     const val PROBE_Y = 20
