@@ -174,59 +174,34 @@
 
     // MARK: - Density
 
-    /// A density change lands a running motion: AndroidX reads density only on attach
-    /// (RemoteComposeView.java:361-362), and a first layout does not animate (Component.java:776).
-    @Test func aDensityChangeMidAnimationLandsTheMotionAtOnce() async throws {
-      let densityOracle = try NativeSizeAnimationOracle.load(Self.densityOracleName)
-      let changedDensity = try #require(densityOracle.densityChanges.values.first)
-      let initialWidth = try #require(
-        densityOracle.expectedBounds.first?[UIKitSizeAnimation.componentID]
-      ).width
-      let writtenWidth = try #require(densityOracle.hostValueWrites.values.first)
-      let player = try await RemoteComposeNativePlayerView.openedWithoutAWindow(
-        documentBytes: densityOracle.documentData())
-      try await player.writeHostValue(writtenWidth)
-      try await player.renderAndInstallFrame(atSeconds: Self.step)
-      let midMotion = try #require(player.shownBoxWidth)
+    /// A host density change reloads the document, which shows its layout at once: AndroidX
+    /// reads density only on attach (RemoteComposeView.java:361-362), and a first layout does not
+    /// animate (Component.java:776).
+    @Test func aHostDensityChangeMidAnimationReloadsAndShowsTheLayoutAtOnce() async throws {
+      let midMotion = try await DensityOracleMidMotion.opened(androidCompatibility: .disabled)
 
-      player.configureHostDensity(changedDensity)
-      try await player.waitUntilTheDocumentOpens()
-      try await player.renderAndInstallFrame(atSeconds: 2 * Self.step)
+      midMotion.player.configureHostDensity(midMotion.changedDensity)
+      try await midMotion.player.waitUntilTheDocumentOpens()
+      try await midMotion.player.renderAndInstallFrame(atSeconds: 2 * Self.step)
 
-      let shown = try #require(player.shownBoxWidth)
-      #expect(midMotion > initialWidth && midMotion < CGFloat(writtenWidth), "\(midMotion)")
-      #expect(abs(shown - CGFloat(writtenWidth)) <= sizeAnimationBoundsTolerance, "shown \(shown)")
-      #expect(await !player.requestsNextFrameOnceDemandSettles())
+      #expect(try midMotion.player.showsBoxWidth(midMotion.writtenWidth))
+      #expect(await !midMotion.player.requestsNextFrameOnceDemandSettles())
     }
 
-    /// The same rule when the playback density changes without a reload: under Android
-    /// compatibility a fit player shrunk to 1/density of the document plays it at that density.
+    /// A density change without a reload lands too. AndroidX changes density only through a new
+    /// attach, so it never animates across one; Swift's Android compatibility changes the playback
+    /// density with a fit player's size, here shrunk to 1/density of the document.
     @Test func aPlaybackDensityChangeMidAnimationLandsTheMotionAtOnce() async throws {
-      let densityOracle = try NativeSizeAnimationOracle.load(Self.densityOracleName)
-      let changedDensity = try #require(densityOracle.densityChanges.values.first)
-      let writtenWidth = try #require(densityOracle.hostValueWrites.values.first)
-      let widthAtTheChangedDensity = CGFloat(writtenWidth * changedDensity)
-      let player = try await RemoteComposeNativePlayerView.openedWithoutAWindow(
-        documentBytes: densityOracle.documentData(), androidCompatibility: .enabled)
-      try await player.writeHostValue(writtenWidth)
-      try await player.renderAndInstallFrame(atSeconds: Self.step)
-      let midMotion = try #require(player.shownBoxWidth)
+      let midMotion = try await DensityOracleMidMotion.opened(androidCompatibility: .enabled)
 
-      player.frame.size = CGSize(
-        width: sizeAnimationDocumentSize.width / CGFloat(changedDensity),
-        height: sizeAnimationDocumentSize.height / CGFloat(changedDensity))
-      player.layoutIfNeeded()
-      try await player.renderAndInstallFrame(atSeconds: 2 * Self.step)
+      let playbackScale = 1 / CGFloat(midMotion.changedDensity)
+      midMotion.player.frame.size = sizeAnimationDocumentSize.applying(
+        CGAffineTransform(scaleX: playbackScale, y: playbackScale))
+      midMotion.player.layoutIfNeeded()
 
-      let shown = try #require(player.shownBoxWidth)
-      #expect(midMotion < CGFloat(writtenWidth), "\(midMotion)")
-      #expect(
-        abs(shown - widthAtTheChangedDensity) <= sizeAnimationBoundsTolerance, "shown \(shown)")
-      #expect(await !player.requestsNextFrameOnceDemandSettles())
+      #expect(try midMotion.player.showsBoxWidth(midMotion.widthAfterTheDensityChange))
+      #expect(await !midMotion.player.requestsNextFrameOnceDemandSettles())
     }
-
-    /// The oracle whose host writes a dp width, then doubles the density mid-motion.
-    private static let densityOracleName = "density-mid-step100"
 
     // MARK: - Helpers
 
@@ -235,6 +210,42 @@
       -> RemoteComposeNativePlayerView
     {
       try await RemoteComposeNativePlayerView.openedWithoutAWindow(documentBytes: document)
+    }
+  }
+
+  /// A player showing the `density-mid-step100` oracle's document one frame into the motion its
+  /// host write starts, with the oracle's written width and changed density.
+  @MainActor private struct DensityOracleMidMotion {
+    let player: RemoteComposeNativePlayerView
+    /// The dp width the oracle's host writes.
+    let writtenWidth: Float
+    /// The density the oracle changes to mid-motion.
+    let changedDensity: Float
+    /// The width the oracle shows once the density change has played out.
+    let widthAfterTheDensityChange: Float
+
+    static func opened(
+      androidCompatibility: RemoteComposeNativePlayerAndroidCompatibility
+    ) async throws -> DensityOracleMidMotion {
+      let oracle = try NativeSizeAnimationOracle.load("density-mid-step100")
+      let initialWidth = try #require(oracle.expectedBounds.first?[UIKitSizeAnimation.componentID])
+        .width
+      let finalWidth = try #require(oracle.expectedBounds.last?[UIKitSizeAnimation.componentID])
+        .width
+      let midMotion = DensityOracleMidMotion(
+        player: try await RemoteComposeNativePlayerView.openedWithoutAWindow(
+          documentBytes: oracle.documentData(), androidCompatibility: androidCompatibility),
+        writtenWidth: try #require(oracle.hostValueWrites.values.first),
+        changedDensity: try #require(oracle.densityChanges.values.first),
+        widthAfterTheDensityChange: Float(finalWidth))
+      try await midMotion.player.writeHostValue(midMotion.writtenWidth)
+      try await midMotion.player.renderAndInstallFrame(
+        atSeconds: UIKitSizeAnimation.oracleStepSeconds)
+
+      let shown = try #require(midMotion.player.shownBoxWidth)
+      try #require(
+        shown > initialWidth && shown < CGFloat(midMotion.writtenWidth), "not mid-motion: \(shown)")
+      return midMotion
     }
   }
 
