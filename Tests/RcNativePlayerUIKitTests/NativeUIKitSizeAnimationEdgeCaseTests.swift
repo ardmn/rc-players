@@ -199,6 +199,32 @@
       #expect(await !player.requestsNextFrameOnceDemandSettles())
     }
 
+    /// The same rule when the playback density changes without a reload: under Android
+    /// compatibility a fit player shrunk to 1/density of the document plays it at that density.
+    @Test func aPlaybackDensityChangeMidAnimationLandsTheMotionAtOnce() async throws {
+      let densityOracle = try NativeSizeAnimationOracle.load(Self.densityOracleName)
+      let changedDensity = try #require(densityOracle.densityChanges.values.first)
+      let writtenWidth = try #require(densityOracle.hostValueWrites.values.first)
+      let widthAtTheChangedDensity = CGFloat(writtenWidth * changedDensity)
+      let player = try await RemoteComposeNativePlayerView.openedWithoutAWindow(
+        documentBytes: densityOracle.documentData(), androidCompatibility: .enabled)
+      try await player.writeHostValue(writtenWidth)
+      try await player.renderAndInstallFrame(atSeconds: Self.step)
+      let midMotion = try #require(player.shownBoxWidth)
+
+      player.frame.size = CGSize(
+        width: sizeAnimationDocumentSize.width / CGFloat(changedDensity),
+        height: sizeAnimationDocumentSize.height / CGFloat(changedDensity))
+      player.layoutIfNeeded()
+      try await player.renderAndInstallFrame(atSeconds: 2 * Self.step)
+
+      let shown = try #require(player.shownBoxWidth)
+      #expect(midMotion < CGFloat(writtenWidth), "\(midMotion)")
+      #expect(
+        abs(shown - widthAtTheChangedDensity) <= sizeAnimationBoundsTolerance, "shown \(shown)")
+      #expect(await !player.requestsNextFrameOnceDemandSettles())
+    }
+
     /// The oracle whose host writes a dp width, then doubles the density mid-motion.
     private static let densityOracleName = "density-mid-step100"
 
