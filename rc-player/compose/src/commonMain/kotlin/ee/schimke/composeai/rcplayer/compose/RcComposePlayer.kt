@@ -9296,12 +9296,23 @@ private class RcFlatEngine(
   // throws.
   private fun Constraints.fixWidth(width: Int): Constraints {
     val fixedWidth = constrainWidth(width.coerceAtLeast(0))
-    return rcConstraints(fixedWidth, fixedWidth, minHeight, maxHeight)
+    return rcConstraints(
+      minWidth = fixedWidth,
+      maxWidth = fixedWidth,
+      minHeight = minHeight,
+      maxHeight = maxHeight,
+    )
   }
 
   private fun Constraints.fixHeight(height: Int): Constraints {
     val fixedHeight = constrainHeight(height.coerceAtLeast(0))
-    return rcConstraints(minWidth, maxWidth, fixedHeight, fixedHeight)
+    return rcConstraints(
+      minWidth = minWidth,
+      maxWidth = maxWidth,
+      minHeight = fixedHeight,
+      maxHeight = fixedHeight,
+      heightFirst = true,
+    )
   }
 
   private fun androidx.compose.ui.graphics.drawscope.DrawScope.decorate(

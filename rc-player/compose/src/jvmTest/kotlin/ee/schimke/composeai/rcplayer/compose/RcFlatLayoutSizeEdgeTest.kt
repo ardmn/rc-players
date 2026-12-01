@@ -62,7 +62,8 @@ class RcFlatLayoutSizeEdgeTest {
 
   /**
    * An exact width `roundToPx` cannot hold (past `Int`, either infinity) takes the space there is,
-   * as AndroidX's `min(maxWidth, size)` does (LegacyMeasurePolicy.java:45-46); -inf is no width.
+   * as AndroidX's `min(maxWidth, size)` does (BaseModernMeasurePolicy.java:57-58); -inf is no
+   * width.
    */
   @Test
   fun anExactWidthPastIntOrInfiniteTakesTheSpaceThereIs() {
@@ -112,58 +113,40 @@ class RcFlatLayoutSizeEdgeTest {
   }
 
   /**
-   * A required minimum width past `Constraints`, past `Int` or infinite takes the space there is,
-   * from the left edge, as an exact one does (min(maxWidth, size), LegacyMeasurePolicy.java:45).
+   * A required minimum width past `Constraints`, past `Int` or infinite overflows as the largest
+   * one `Constraints` holds does: AndroidX's required minimum wins over the incoming maximum
+   * (BaseModernMeasurePolicy.java:349-356, DimensionConstraintsModifierOperation.java:52-53).
    */
   @Test
-  fun aRequiredMinimumWidthPastConstraintsTakesTheSpaceThereIs() {
-    for (minimum in listOf(PAST_CONSTRAINTS_FLOAT, PAST_INT_FLOAT, Float.POSITIVE_INFINITY)) {
-      val required =
-        RcDimensionConstraintsModifier(
-          RcDimensionConstraintsModifier.REQUIRED_HORIZONTAL,
-          literal(minimum),
-          literal(UNSET),
-        )
-      // A start-aligned wrapper: its small green box starts at x = 0 when the wrapper does.
-      val requiredWrapper =
-        wrapper(
-          id = OUTER_ID,
-          width = RcWidthModifier(RcDimensionType.WRAP, literal(0f)),
-          height = RcHeightModifier(RcDimensionType.EXACT, literal(BOX_HEIGHT)),
-          content = box(INNER_ID, GREEN_BOX, SMALL_BOX_WIDTH, BOX_HEIGHT),
-          leading = listOf(required),
-        )
-      val document = column(requiredWrapper)
-      val smallBoxPx = SMALL_BOX_WIDTH.toInt()
+  fun aRequiredMinimumWidthPastConstraintsOverflowsAsTheLargestOne() {
+    val largest = greenPixelsBesideARequiredMinimum(LARGEST_CONSTRAINTS_FLOAT)
 
-      assertEquals(
-        BOTH_PATHS.associateWith { smallBoxPx },
-        BOTH_PATHS.associateWith {
-          pixelsInFirstRow(document, flatten = it, color = GREEN, inFirst = smallBoxPx)
-        },
-        "minimum $minimum, by flatten",
-      )
+    for (minimum in listOf(PAST_CONSTRAINTS_FLOAT, PAST_INT_FLOAT, Float.POSITIVE_INFINITY)) {
+      assertEquals(largest, greenPixelsBesideARequiredMinimum(minimum), "minimum $minimum")
     }
   }
 
   /**
-   * A FitBox takes an alternative whose exact width is infinite: AndroidX checks only `widthIn`'s
-   * minimum (FitBoxLayout.java:136-150), and the child measures min(maxWidth, inf).
+   * A FitBox chooses as it does for the largest exact width `Constraints` holds when an
+   * alternative's exact width is infinite.
    */
   @Test
-  fun aFitBoxTakesAnAlternativeWithAnInfiniteExactWidth() {
-    val document =
+  fun aFitBoxTreatsAnInfiniteExactWidthAsTheLargestOne() {
+    fun fitBoxWithAlternativeOfWidth(width: Float) =
       document(
         RcFitBoxLayout(3, -1, LAYOUT_START, LAYOUT_TOP),
         listOf(
-          box(INNER_ID, RED_BOX, Float.POSITIVE_INFINITY, BOX_HEIGHT),
+          box(INNER_ID, RED_BOX, width, BOX_HEIGHT),
           box(BELOW_ID, GREEN_BOX, SMALL_BOX_WIDTH, BOX_HEIGHT),
         ),
       )
+    val largest = fitBoxWithAlternativeOfWidth(LARGEST_CONSTRAINTS_FLOAT)
+    val infinite = fitBoxWithAlternativeOfWidth(Float.POSITIVE_INFINITY)
 
-    val redPixels = redPixelsInFirstRow(document, flatten = false)
-
-    assertEquals(SCENE_WIDTH, redPixels)
+    assertEquals(
+      redPixelsInFirstRow(largest, flatten = false),
+      redPixelsInFirstRow(infinite, flatten = false),
+    )
   }
 
   /** A start-aligned column filling the width, holding [children]. */
@@ -185,6 +168,29 @@ class RcFlatLayoutSizeEdgeTest {
       listOf(width, height, RcLayoutContent(id + 1)) +
       content +
       listOf(end, end)
+
+  /**
+   * By flatten, the green pixels in the first row of a start-aligned wrapper holding a small green
+   * box, with a required [minimum] width.
+   */
+  private fun greenPixelsBesideARequiredMinimum(minimum: Float): Map<Boolean, Int> {
+    val required =
+      RcDimensionConstraintsModifier(
+        RcDimensionConstraintsModifier.REQUIRED_HORIZONTAL,
+        literal(minimum),
+        literal(UNSET),
+      )
+    val requiredWrapper =
+      wrapper(
+        id = OUTER_ID,
+        width = RcWidthModifier(RcDimensionType.WRAP, literal(0f)),
+        height = RcHeightModifier(RcDimensionType.EXACT, literal(BOX_HEIGHT)),
+        content = box(INNER_ID, GREEN_BOX, SMALL_BOX_WIDTH, BOX_HEIGHT),
+        leading = listOf(required),
+      )
+    val document = column(requiredWrapper)
+    return BOTH_PATHS.associateWith { pixelsInFirstRow(document, flatten = it, color = GREEN) }
+  }
 
   private fun redPixelsInFirstRow(document: RcDocument, flatten: Boolean): Int =
     pixelsInFirstRow(document, flatten, RED)
@@ -236,6 +242,9 @@ class RcFlatLayoutSizeEdgeTest {
     /** AndroidX's "no bound" for `widthIn` and dimension constraints. */
     const val UNSET = -1f
     const val NEGATIVE_MAXIMUM = -5f
+
+    /** 2^18 - 2 px: the largest size a `Constraints` axis holds; 2^18 - 1 throws. */
+    val LARGEST_CONSTRAINTS_FLOAT = ((1 shl CONSTRAINTS_SIZE_BITS) - 2).toFloat()
 
     /** 2^20 px: past what a `Constraints` holds, well within an `Int`. */
     val PAST_CONSTRAINTS_FLOAT = (1 shl (CONSTRAINTS_SIZE_BITS + 2)).toFloat()

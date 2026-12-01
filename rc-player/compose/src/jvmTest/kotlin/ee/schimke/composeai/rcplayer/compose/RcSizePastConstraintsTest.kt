@@ -2,13 +2,16 @@ package ee.schimke.composeai.rcplayer.compose
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.requiredHeightIn
+import androidx.compose.foundation.layout.requiredWidthIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -16,60 +19,112 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 
 /**
- * A minimum past what a Compose `Constraints` holds takes the space there is, as AndroidX's
- * `min(maxWidth, size)` does (`LegacyMeasurePolicy.java:45-48` at androidx 4cd983e99fe1), so it
- * measures as Compose's `fillMaxWidth` / `fillMaxHeight`.
+ * A size past what a Compose `Constraints` holds measures as the largest size it holds would, as
+ * AndroidX's default measure policy is continuous in the size (BaseModernMeasurePolicy.java:57-73,
+ * 349-357 at androidx 4cd983e99fe1).
  */
 class RcSizePastConstraintsTest : RcSizeLayoutTest() {
   @Test
-  fun aRequiredMinimumWidthPastConstraintsTakesTheIncomingMaximum() =
+  fun aMinimumWidthPastConstraintsTakesTheIncomingMaximum() =
     with(density) {
       assertConstraints(
         incomingConstraints = INCOMING,
-        modifier = Modifier.rcRequiredWidthIn(min = PAST_CONSTRAINTS_PX.toDp()),
+        modifier = Modifier.rcWidthIn(min = PAST_CONSTRAINTS_PX.toDp()),
         expectedConstraints = INCOMING.copy(minWidth = INCOMING.maxWidth),
       )
     }
 
   @Test
-  fun aRequiredMinimumHeightPastConstraintsTakesTheIncomingMaximum() =
+  fun aRequiredMinimumWidthPastConstraintsOverflowsAsFarAsConstraintsHold() =
     with(density) {
       assertConstraints(
         incomingConstraints = INCOMING,
-        modifier = Modifier.rcRequiredHeightIn(min = PAST_CONSTRAINTS_PX.toDp()),
-        expectedConstraints = INCOMING.copy(minHeight = INCOMING.maxHeight),
+        modifier = Modifier.rcRequiredWidthIn(min = PAST_CONSTRAINTS_PX.toDp()),
+        expectedConstraints =
+          INCOMING.copy(minWidth = LARGEST_CONSTRAINTS_PX, maxWidth = LARGEST_CONSTRAINTS_PX),
       )
     }
 
   @Test
-  fun aMinimumWidthPastConstraintsSizesAsFillMaxWidthUnderIntrinsicSize() =
+  fun aRequiredMinimumHeightPastConstraintsOverflowsAsFarAsConstraintsHold() =
     with(density) {
-      val minimum = PAST_CONSTRAINTS_PX.toDp()
-      for (intrinsic in IntrinsicSize.entries) {
-        val fill = sizeUnderIntrinsicWidth(intrinsic, Modifier.fillMaxWidth())
+      assertConstraints(
+        incomingConstraints = INCOMING,
+        modifier = Modifier.rcRequiredHeightIn(min = PAST_CONSTRAINTS_PX.toDp()),
+        expectedConstraints =
+          INCOMING.copy(minHeight = LARGEST_CONSTRAINTS_PX, maxHeight = LARGEST_CONSTRAINTS_PX),
+      )
+    }
 
-        assertEquals(fill, sizeUnderIntrinsicWidth(intrinsic, Modifier.rcWidthIn(min = minimum)))
+  @Test
+  fun anExactHeightKeepsItsHeightBesideAWideIncomingWidth() =
+    with(density) {
+      val childConstraints =
+        constraintsFor(
+          incoming = Constraints(maxWidth = WIDE_INCOMING_PX),
+          modifier = Modifier.rcExactHeight(TALL_HEIGHT_PX.toDp()),
+        )
+
+      assertEquals(TALL_HEIGHT_PX, childConstraints.minHeight)
+      assertEquals(TALL_HEIGHT_PX, childConstraints.maxHeight)
+    }
+
+  @Test
+  fun aMinimumWidthPastConstraintsSizesAsTheLargestOneUnderIntrinsicSize() =
+    with(density) {
+      val past = PAST_CONSTRAINTS_PX.toDp()
+      val largest = LARGEST_CONSTRAINTS_PX.toDp()
+      for (intrinsic in IntrinsicSize.entries) {
         assertEquals(
-          fill,
-          sizeUnderIntrinsicWidth(intrinsic, Modifier.rcRequiredWidthIn(min = minimum)),
+          sizeUnderIntrinsicWidth(intrinsic, Modifier.widthIn(min = largest)),
+          sizeUnderIntrinsicWidth(intrinsic, Modifier.rcWidthIn(min = past)),
+          "widthIn under width($intrinsic)",
+        )
+        assertEquals(
+          sizeUnderIntrinsicWidth(intrinsic, Modifier.requiredWidthIn(min = largest)),
+          sizeUnderIntrinsicWidth(intrinsic, Modifier.rcRequiredWidthIn(min = past)),
+          "requiredWidthIn under width($intrinsic)",
         )
       }
     }
 
   @Test
-  fun aMinimumHeightPastConstraintsSizesAsFillMaxHeightUnderIntrinsicSize() =
+  fun aMinimumHeightPastConstraintsSizesAsTheLargestOneUnderIntrinsicSize() =
     with(density) {
-      val minimum = PAST_CONSTRAINTS_PX.toDp()
+      val past = PAST_CONSTRAINTS_PX.toDp()
+      val largest = LARGEST_CONSTRAINTS_PX.toDp()
       for (intrinsic in IntrinsicSize.entries) {
-        val fill = sizeUnderIntrinsicHeight(intrinsic, Modifier.fillMaxHeight())
-
-        assertEquals(fill, sizeUnderIntrinsicHeight(intrinsic, Modifier.rcHeightIn(min = minimum)))
         assertEquals(
-          fill,
-          sizeUnderIntrinsicHeight(intrinsic, Modifier.rcRequiredHeightIn(min = minimum)),
+          sizeUnderIntrinsicHeight(intrinsic, Modifier.heightIn(min = largest)),
+          sizeUnderIntrinsicHeight(intrinsic, Modifier.rcHeightIn(min = past)),
+          "heightIn under height($intrinsic)",
+        )
+        assertEquals(
+          sizeUnderIntrinsicHeight(intrinsic, Modifier.requiredHeightIn(min = largest)),
+          sizeUnderIntrinsicHeight(intrinsic, Modifier.rcRequiredHeightIn(min = past)),
+          "requiredHeightIn under height($intrinsic)",
         )
       }
     }
+
+  /** The constraints [modifier] hands its content when measured with [incoming]. */
+  private fun constraintsFor(incoming: Constraints, modifier: Modifier): Constraints {
+    val handed = Recorded<Constraints>()
+    show {
+      Layout(
+        content = {
+          Layout(modifier) { _, constraints ->
+            handed.recorded = constraints
+            layout(0, 0) {}
+          }
+        },
+      ) { measurables, _ ->
+        measurables.first().measure(incoming)
+        layout(width = 0, height = 0) {}
+      }
+    }
+    return checkNotNull(handed.recorded)
+  }
 
   /** The size of a box with [modifier], holding a small box, in a parent of [intrinsic] width. */
   private fun sizeUnderIntrinsicWidth(intrinsic: IntrinsicSize, modifier: Modifier): IntSize =
@@ -95,8 +150,19 @@ class RcSizePastConstraintsTest : RcSizeLayoutTest() {
     /** 2^20 px: past the 2^18 a `Constraints` axis holds, and well within an `Int`. */
     const val PAST_CONSTRAINTS_PX = 1 shl (CONSTRAINTS_SIZE_BITS + 2)
 
+    /** 2^18 - 2 px: the largest size a `Constraints` axis holds; 2^18 - 1 throws. */
+    const val LARGEST_CONSTRAINTS_PX = (1 shl CONSTRAINTS_SIZE_BITS) - 2
+
     /** Bounded incoming constraints, smaller than the scene. */
     val INCOMING = Constraints(maxWidth = 300, maxHeight = 400)
+
+    /** 2^15 px: a width that leaves a `Constraints` 16 bits, so at most 65,535 px, of height. */
+    const val WIDE_INCOMING_PX = 1 shl 15
+
+    /**
+     * Past the 65,535 px [WIDE_INCOMING_PX] leaves the height, within what a height alone holds.
+     */
+    const val TALL_HEIGHT_PX = 100_000
 
     val CHILD_SIDE = 10.dp
   }
