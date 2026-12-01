@@ -144,7 +144,7 @@ import Testing
     let spring = try SpringFrames(target: .nan, firstFrameSeconds: CL4474215.frameSeconds)
     for _ in 1..<CL4474215.startupNaNFrames { spring.nextFrame() }
 
-    #expect(spring.value.isNaN, "\(spring.value)")
+    #expect(spring.animatedValue.isNaN, "\(spring.animatedValue)")
     #expect(!spring.requestsFrames, "a spring towards NaN asks for frames")
     spring.target = CL4474215.halfDone
     spring.expectSettlesQuietly(at: CL4474215.halfDone)
@@ -157,12 +157,12 @@ import Testing
     spring.target = 1
     for _ in 0..<CL4474215.framesToMidMotion { spring.nextFrame() }
     let margin = CL4474215.midMotionMargin
-    #expect((margin...1 - margin).contains(spring.value), "\(spring.value)")
+    #expect((margin...1 - margin).contains(spring.animatedValue), "\(spring.animatedValue)")
 
     spring.target = nonFinite
     spring.nextFrame()
 
-    #expect(spring.value.isNaN, "\(spring.value)")
+    #expect(spring.animatedValue.isNaN, "\(spring.animatedValue)")
     #expect(!spring.requestsFrames, "a spring towards \(nonFinite) asks for frames")
     spring.target = 1
     spring.expectSettlesQuietly(at: 1)
@@ -178,7 +178,7 @@ import Testing
     spring.target = nonFinite
     for _ in 0..<2 { spring.nextFrame() }
 
-    #expect(spring.value.isNaN, "\(spring.value)")
+    #expect(spring.animatedValue.isNaN, "\(spring.animatedValue)")
     #expect(!spring.requestsFrames, "a spring towards \(nonFinite) asks for frames")
     spring.target = CL4474215.halfDone
     spring.expectSettlesQuietly(at: CL4474215.halfDone)
@@ -193,7 +193,7 @@ import Testing
     spring.target = .nan
     spring.sameFrame()
 
-    #expect(spring.value == 1)
+    #expect(spring.animatedValue == 1)
     #expect(!spring.requestsFrames, "a spring towards NaN asks for frames")
   }
 
@@ -222,7 +222,7 @@ import Testing
   private final class SpringFrames {
     var target: Float
     private(set) var seconds: Float
-    private(set) var value: Float = .nan
+    private(set) var animatedValue: Float = .nan
     private let runtime: NativeSwiftFloatAnimationRuntime
 
     init(target: Float, firstFrameSeconds: Float) throws {
@@ -246,7 +246,7 @@ import Testing
 
     /// Evaluates again at the current frame's time, as a host write within a frame does.
     func sameFrame() {
-      value = runtime.evaluate(target: target, at: seconds)
+      animatedValue = runtime.evaluate(target: target, at: seconds)
     }
 
     /// CL 4474215's `assertSettlesQuietly`: after a second of frames the value is within
@@ -257,14 +257,14 @@ import Testing
     ) {
       for _ in 0..<CL4474215.framesPerSecond { nextFrame() }
       #expect(
-        abs(value - expected) <= CL4474215.settledTolerance, "\(value)",
+        abs(animatedValue - expected) <= CL4474215.settledTolerance, "\(animatedValue)",
         sourceLocation: sourceLocation)
       for _ in 0..<CL4474215.framesPerSecond {
         nextFrame()
         #expect(
           !requestsFrames, "asked for a frame at t=\(seconds)", sourceLocation: sourceLocation)
         #expect(
-          abs(value - expected) <= CL4474215.quietTolerance, "\(value)",
+          abs(animatedValue - expected) <= CL4474215.quietTolerance, "\(animatedValue)",
           sourceLocation: sourceLocation)
       }
     }

@@ -99,7 +99,7 @@ class RcFloatExpressionRuntimeTest {
     val spring = SpringFrames(target = Float.NaN, firstFrameSeconds = FRAME_SECONDS)
     repeat(STARTUP_NAN_FRAMES - 1) { spring.nextFrame() }
 
-    assertTrue(spring.value.isNaN(), "${spring.value}")
+    assertTrue(spring.animatedValue.isNaN(), "${spring.animatedValue}")
     assertFalse(spring.requestsFrames, "a spring towards NaN asks for frames")
     spring.target = HALF_DONE
     spring.assertSettlesQuietlyAt(HALF_DONE)
@@ -134,7 +134,7 @@ class RcFloatExpressionRuntimeTest {
   fun aSpringInfiniteAtStartupSettlesOnTheFirstFiniteTarget() {
     val spring = SpringFrames(target = Float.POSITIVE_INFINITY, firstFrameSeconds = 0f)
 
-    assertEquals(Float.POSITIVE_INFINITY, spring.value)
+    assertEquals(Float.POSITIVE_INFINITY, spring.animatedValue)
     assertFalse(spring.requestsFrames, "a spring at infinity asks for frames")
     spring.target = HALF_DONE
     spring.assertSettlesQuietlyAt(HALF_DONE)
@@ -145,12 +145,15 @@ class RcFloatExpressionRuntimeTest {
     val spring = SpringFrames(target = 1f, firstFrameSeconds = FRAME_SECONDS)
     spring.target = Float.POSITIVE_INFINITY
     spring.nextFrame()
-    assertEquals(1f, spring.value)
+    assertEquals(1f, spring.animatedValue)
 
     spring.target = HALF_DONE
     spring.nextFrame()
 
-    assertTrue(spring.value in HALF_DONE + MID_MOTION_MARGIN..<1f, "snapped to ${spring.value}")
+    assertTrue(
+      spring.animatedValue in HALF_DONE + MID_MOTION_MARGIN..<1f,
+      "snapped to ${spring.animatedValue}",
+    )
     spring.assertSettlesQuietlyAt(HALF_DONE)
   }
 
@@ -161,7 +164,7 @@ class RcFloatExpressionRuntimeTest {
     spring.target = Float.NaN
     spring.nextFrame()
 
-    assertEquals(1f, spring.value)
+    assertEquals(1f, spring.animatedValue)
     assertFalse(spring.requestsFrames, "a spring towards NaN asks for frames")
   }
 
@@ -169,12 +172,15 @@ class RcFloatExpressionRuntimeTest {
     val spring = SpringFrames(target = 0f, firstFrameSeconds = FRAME_SECONDS)
     spring.target = 1f
     repeat(FRAMES_TO_MID_MOTION) { spring.nextFrame() }
-    assertTrue(spring.value in MID_MOTION_MARGIN..1f - MID_MOTION_MARGIN, "${spring.value}")
+    assertTrue(
+      spring.animatedValue in MID_MOTION_MARGIN..1f - MID_MOTION_MARGIN,
+      "${spring.animatedValue}",
+    )
 
     spring.target = nonFinite
     spring.nextFrame()
 
-    assertTrue(spring.value.isNaN(), "towards $nonFinite: ${spring.value}")
+    assertTrue(spring.animatedValue.isNaN(), "towards $nonFinite: ${spring.animatedValue}")
     assertFalse(spring.requestsFrames, "a spring towards $nonFinite asks for frames")
     spring.target = 1f
     spring.assertSettlesQuietlyAt(1f)
@@ -182,12 +188,12 @@ class RcFloatExpressionRuntimeTest {
 
   private fun assertRecoversFromNonFiniteTargetsWhileSettled(nonFinite: Float) {
     val spring = SpringFrames(target = 1f, firstFrameSeconds = FRAME_SECONDS)
-    assertEquals(1f, spring.value)
+    assertEquals(1f, spring.animatedValue)
 
     spring.target = nonFinite
     repeat(2) { spring.nextFrame() }
 
-    assertTrue(spring.value.isNaN(), "towards $nonFinite: ${spring.value}")
+    assertTrue(spring.animatedValue.isNaN(), "towards $nonFinite: ${spring.animatedValue}")
     assertFalse(spring.requestsFrames, "a spring towards $nonFinite asks for frames")
     spring.target = HALF_DONE
     spring.assertSettlesQuietlyAt(HALF_DONE)
@@ -200,11 +206,11 @@ class RcFloatExpressionRuntimeTest {
    */
   private fun SpringFrames.assertSettlesQuietlyAt(expected: Float) {
     repeat(FRAMES_PER_SECOND) { nextFrame() }
-    assertEquals(expected, value, SETTLED_TOLERANCE)
+    assertEquals(expected, animatedValue, SETTLED_TOLERANCE)
     repeat(FRAMES_PER_SECOND) {
       nextFrame()
       assertFalse(requestsFrames, "asked for a frame at t=$seconds")
-      assertEquals(expected, value, QUIET_TOLERANCE)
+      assertEquals(expected, animatedValue, QUIET_TOLERANCE)
     }
   }
 
@@ -224,7 +230,7 @@ class RcFloatExpressionRuntimeTest {
     var seconds = firstFrameSeconds
       private set
 
-    var value = evaluate()
+    var animatedValue = evaluate()
       private set
 
     /** Whether the player must draw another frame: what `hasActiveFloatAnimations` reads. */
@@ -233,7 +239,7 @@ class RcFloatExpressionRuntimeTest {
 
     fun nextFrame() {
       seconds += FRAME_SECONDS
-      value = evaluate()
+      animatedValue = evaluate()
     }
 
     private fun evaluate(): Float = runtime.evaluate(seconds) { target }
@@ -248,16 +254,22 @@ class RcFloatExpressionRuntimeTest {
     /** A NaN-boxed reference to id 58, the integer `checked` flag in the captured document. */
     const val SOURCE_REFERENCE: Int = 0xff80003a.toInt()
 
-    /**
-     * `remote-m3`'s selection-control spring and the CL's `criticallyDampedSpringSpec`: stiffness
-     * 1400, damping 2 * sqrt(1400), stop threshold 0.001, no boundary mode.
-     */
+    /** The spring's stiffness: `remote-m3`'s selection controls and the CL's spring spec. */
+    const val STIFFNESS = 1400f
+
+    /** Critical damping for [STIFFNESS] at mass 1: 2 * sqrt(1400). */
+    const val CRITICAL_DAMPING = 74.83315f
+
+    /** How close the spring must stay to its rest value to stop, in the spring spec. */
+    const val STOP_THRESHOLD = 0.001f
+
+    /** AndroidX's five-word spring description: 0, stiffness, damping, threshold, boundary mode. */
     val SPRING =
       listOf(
         RcFloatWord.literal(0f),
-        RcFloatWord.literal(1400f),
-        RcFloatWord.literal(74.83315f),
-        RcFloatWord.literal(0.001f),
+        RcFloatWord.literal(STIFFNESS),
+        RcFloatWord.literal(CRITICAL_DAMPING),
+        RcFloatWord.literal(STOP_THRESHOLD),
         RcFloatWord(0),
       )
 
