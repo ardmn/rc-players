@@ -141,10 +141,8 @@ import Testing
     #expect(abs(next - nextSystemSeconds) < clockRounding)
   }
 
-  /// The default spec's motion duration (`AnimationSpec.java`), in seconds.
-  private static let defaultMotionSeconds =
-    TimeInterval(NativeSwiftAnimationSpec.default.motionDuration) / millisecondsPerSecond
-  private static let millisecondsPerSecond: TimeInterval = 1_000
+  /// AndroidX's default motion duration (AnimationSpec.java:43), in seconds.
+  private static let defaultMotionSeconds: TimeInterval = 0.3
 
   /// The width oracle's clock: frames 100 ms apart over the default spec and past it.
   private static func oracleClockSeconds() throws -> [TimeInterval] {
