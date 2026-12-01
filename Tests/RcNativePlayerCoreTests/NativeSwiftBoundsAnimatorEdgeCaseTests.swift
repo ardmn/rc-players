@@ -47,7 +47,7 @@ import Testing
   }
 
   /// A shrink to 0 lands on exactly 0, never past it: AnimateMeasure.isDone ends on the target
-  /// (AnimateMeasure.java:529-534), and a size is never negative.
+  /// (AnimateMeasure.java:538-546), and a size is never negative.
   @Test func aWidthShrinkingToZeroNeverGoesNegativeAndLandsOnZero() {
     var host = AnimatingHost()
     host.startAnimation(from: Bounds.wide, to: Bounds.zeroWidth)
@@ -141,7 +141,7 @@ import Testing
   // MARK: - Hiding
 
   /// A component hidden mid-motion stops asking for frames once the motion's time is over: a gone
-  /// component is not laid out (Component.java:780), so nothing keeps the host animating for it.
+  /// to gone layout starts no motion (Component.java:781), so nothing keeps the host animating.
   @Test func aComponentHiddenMidAnimationStopsAskingForFrames() {
     var host = AnimatingHost()
     host.startAnimation(from: Bounds.narrow, to: Bounds.wide)

@@ -20,7 +20,8 @@ import Testing
     #expect(!host.animator.needsNextFrame)
   }
 
-  /// A change with animations off does not wait for a running animation to end.
+  /// A change with animations off does not wait for a running animation to end. AndroidX plays on
+  /// to the old target and shows the new one only on a later layout (Component.java:776-821).
   @Test func withAnimationsOffAChangeMidAnimationShowsAtOnce() {
     var host = AnimatingHost()
     host.startAnimation(from: Bounds.zeroWidth, to: WidthStep100Oracle.target)

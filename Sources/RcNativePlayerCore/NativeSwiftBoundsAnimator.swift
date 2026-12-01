@@ -31,8 +31,8 @@ import Foundation
   /// Component ids two views share in the current frame: they cannot be animated apart.
   private var sharedComponentIDs: Set<Int> = []
 
-  /// Whether a layout change may start or retarget an animation (AndroidX `isAnimationEnabled`); a
-  /// running one plays to its end either way.
+  /// Whether a layout change may start or retarget an animation (AndroidX `isAnimationEnabled`).
+  /// Off, a change shows at once; AndroidX plays on to the old target (Component.java:776-821).
   public var animationsEnabled = true
 
   /// How many components it keeps state for; stale ones are dropped on the next frame.
