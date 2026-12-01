@@ -174,11 +174,8 @@
 
     // MARK: - Density
 
-    /// A density change on a live player lands a running motion at once: Android recreates the
-    /// view on a density change and RemoteComposeView sets the density on attach
-    /// (RemoteComposeView.java:361-362), so components lay out afresh without a motion
-    /// (Component.java:776, `mFirstLayout`); AndroidX core alone (`density-mid`) would animate.
-    /// UIKit points are dp, so the landed width is the written one.
+    /// A density change lands a running motion: AndroidX reads density only on attach
+    /// (RemoteComposeView.java:361-362), and a new view's first layout does not animate (Component.java:776).
     @Test func aDensityChangeMidAnimationLandsTheMotionAtOnce() async throws {
       let densityOracle = try NativeSizeAnimationOracle.load(Self.densityOracleName)
       let changedDensity = try #require(densityOracle.densityChanges.values.first)
