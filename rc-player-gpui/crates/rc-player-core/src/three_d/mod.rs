@@ -17,10 +17,6 @@ pub mod vector_rpn;
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use gpui::RenderImage;
-use image::{Frame, RgbaImage};
-use smallvec::smallvec;
-
 use crate::three_d::math::Mat4;
 use crate::wire::three_d;
 
@@ -88,15 +84,19 @@ impl Rc3DOrbit {
     }
 }
 
-/// Tight cropped BGRA composite produced by a single `DRAW_MESH_3D` operation.
-#[derive(Clone)]
-pub struct Rc3DComposite {
+/// Tight cropped BGRA pixel buffer produced by a single `DRAW_MESH_3D` operation.
+#[derive(Debug, Clone)]
+pub struct Rc3DBgraComposite {
     /// Pixel bounds inside the 3D viewport buffer: `(left, top, right, bottom)`.
     pub pixel_rect: (usize, usize, usize, usize),
     /// Buffer dimensions `(width, height)` that `pixel_rect` is relative to.
     pub buffer_size: (usize, usize),
-    /// Cropped BGRA `RenderImage` ready for `window.paint_image`.
-    pub image: Arc<RenderImage>,
+    /// Cropped width in pixels (`right - left`).
+    pub width: u32,
+    /// Cropped height in pixels (`bottom - top`).
+    pub height: u32,
+    /// Straight BGRA pixel bytes (`width * height * 4`).
+    pub pixels_bgra: Vec<u8>,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -900,10 +900,10 @@ impl Rc3DEngine {
         }
     }
 
-    /// Rasterizes `mesh_id`, extracts only the dirty bounding rectangle as a BGRA `RenderImage`
-    /// for GPUI, and clears the dirty color region while preserving the depth buffer for later
-    /// interleaved 3D draws.
-    pub fn draw_mesh_to_composite(&mut self, mesh_id: i32, mode: i32) -> Option<Rc3DComposite> {
+    /// Rasterizes `mesh_id`, extracts only the dirty bounding rectangle as a BGRA pixel buffer,
+    /// and clears the dirty color region while preserving the depth buffer for later interleaved
+    /// 3D draws.
+    pub fn draw_mesh_to_bgra(&mut self, mesh_id: i32, mode: i32) -> Option<Rc3DBgraComposite> {
         self.draw_mesh(mesh_id, mode);
         if self.dirty_left >= self.dirty_right || self.dirty_top >= self.dirty_bottom {
             return None;
@@ -920,24 +920,22 @@ impl Rc3DEngine {
         let mut any_visible = false;
         for y in t..b {
             let row = y * self.width;
-            for x in l..r {
-                let px = self.color_buf[row + x];
-                if px[3] != 0 {
-                    any_visible = true;
-                }
-                raw.extend_from_slice(&px);
+            let span = &self.color_buf[row + l..row + r];
+            if !any_visible && span.iter().any(|px| px[3] != 0) {
+                any_visible = true;
             }
+            raw.extend_from_slice(span.as_flattened());
         }
         self.clear_color();
         if !any_visible {
             return None;
         }
-        let bgra_img = RgbaImage::from_raw(rw as u32, rh as u32, raw)?;
-        let image = Arc::new(RenderImage::new(smallvec![Frame::new(bgra_img)]));
-        Some(Rc3DComposite {
+        Some(Rc3DBgraComposite {
             pixel_rect: (l, t, r, b),
             buffer_size: (self.width, self.height),
-            image,
+            width: rw as u32,
+            height: rh as u32,
+            pixels_bgra: raw,
         })
     }
 }

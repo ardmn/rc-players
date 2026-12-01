@@ -1,0 +1,58 @@
+name: Rust GPUI Player
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "rc-player-gpui/**"
+      - ".github/workflows/rust-gpui.yml"
+  pull_request:
+    paths:
+      - "rc-player-gpui/**"
+      - ".github/workflows/rust-gpui.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rust-gpui-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  check-and-package:
+    name: Rust fmt, clippy, tests and crate packaging
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: rc-player-gpui
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Linux GPUI system libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libfontconfig1-dev libfreetype-dev libxkbcommon-dev libxkbcommon-x11-dev \
+            libxcb1-dev libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev
+
+      - name: Ensure rustfmt and clippy components
+        run: rustup component add rustfmt clippy
+
+      - name: Format check
+        run: cargo fmt --all -- --check
+
+      - name: Clippy (all workspace targets)
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Test publishable workspace crates (skipping conformance)
+        run: cargo test --locked
+
+      - name: Check rc-player-gpui without default workbench feature
+        run: cargo check -p rc-player-gpui --no-default-features --locked
+
+      - name: Verify crates.io packaging
+        run: cargo package --workspace --exclude rc-player-gpui-conformance --locked

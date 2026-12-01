@@ -1,0 +1,23 @@
+[package]
+name = "rc-player-gpui"
+description = "GPUI-native Remote Compose (.rc) player library built on Zed's GPUI framework"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+readme = "README.md"
+keywords = ["gpui", "remote-compose", "ui", "android", "compose"]
+categories = ["gui", "rendering"]
+
+[features]
+default = ["workbench"]
+# Interactive desktop workbench chrome (`RcWorkbenchView`, `WorkbenchPalette`, keybindings).
+workbench = []
+
+[dependencies]
+rc-player-core.workspace = true
+gpui.workspace = true
+image.workspace = true
+smallvec.workspace = true

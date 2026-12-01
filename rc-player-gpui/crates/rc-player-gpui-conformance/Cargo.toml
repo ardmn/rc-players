@@ -1,0 +1,22 @@
+[package]
+name = "rc-player-gpui-conformance"
+description = "Internal headless conformance harness worker for rc-player-gpui (unpublished)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[[bin]]
+name = "rc-player-gpui-conformance"
+path = "src/main.rs"
+
+[dependencies]
+rc-player-core.workspace = true
+rc-player-gpui.workspace = true
+gpui = { workspace = true, features = ["test-support"] }
+gpui_platform = { workspace = true, features = ["font-kit", "runtime_shaders", "x11", "wayland", "test-support"] }
+base64.workspace = true
+image.workspace = true
+serde.workspace = true
+serde_json.workspace = true

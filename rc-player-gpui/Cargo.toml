@@ -1,0 +1,38 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/rc-player-core",
+    "crates/rc-player-gpui",
+    "crates/rc-player-gpui-cli",
+    "crates/rc-player-gpui-conformance",
+]
+default-members = [
+    "crates/rc-player-core",
+    "crates/rc-player-gpui",
+    "crates/rc-player-gpui-cli",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+license = "Apache-2.0"
+repository = "https://github.com/yschimke/rc-players"
+homepage = "https://github.com/yschimke/rc-players/tree/main/rc-player-gpui"
+
+[workspace.dependencies]
+rc-player-core = { version = "0.1.0", path = "crates/rc-player-core" }
+rc-player-gpui = { version = "0.1.0", path = "crates/rc-player-gpui" }
+
+# Upstream Zed GPUI snapshot (zed@a36d485), pinned to an exact version so downstream apps using
+# `gpui-kit` / `gpui-pre` resolve to a single compatible `gpui` crate. Re-exported as
+# `rc_player_gpui::gpui`.
+gpui = { package = "gpui-pre", version = "=0.3.15" }
+gpui_platform = { package = "gpui-pre-platform", version = "=0.3.15" }
+
+base64 = "0.22"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+smallvec = "1.13"
+thiserror = "2.0"

@@ -29,8 +29,27 @@ use crate::runtime::{
     tween_paths,
 };
 use crate::state::{RcFrameSnapshot, RcTextRunRecord, argb_to_hsla, argb_with_alpha};
-use crate::three_d::{Rc3DComposite, Rc3DEngine, Rc3DMeshData};
+use crate::three_d::{Rc3DBgraComposite, Rc3DEngine, Rc3DMeshData};
 use crate::wire::{FloatWord, bitmap_scale, path_cmd, three_d};
+
+/// Tight cropped BGRA GPU image composite produced from a core [`Rc3DBgraComposite`].
+#[derive(Clone)]
+struct Rc3DComposite {
+    pixel_rect: (usize, usize, usize, usize),
+    buffer_size: (usize, usize),
+    image: Arc<RenderImage>,
+}
+
+impl Rc3DComposite {
+    fn from_bgra(bgra: Rc3DBgraComposite) -> Option<Self> {
+        let img = RgbaImage::from_raw(bgra.width, bgra.height, bgra.pixels_bgra)?;
+        Some(Self {
+            pixel_rect: bgra.pixel_rect,
+            buffer_size: bgra.buffer_size,
+            image: Arc::new(RenderImage::new(smallvec![Frame::new(img)])),
+        })
+    }
+}
 
 /// A 2D affine transform `[a, b, c, d, tx, ty]` mapping `(x, y)` to `(a*x + c*y + tx, b*x + d*y + ty)`.
 #[derive(Debug, Clone, Copy)]
@@ -123,28 +142,85 @@ impl Affine2D {
     }
 }
 
-/// Retained per-element 3D state stored inside GPUI's element state tree via
-/// [`Window::with_element_state`].
+/// Per-frame 2D generated `RenderImage` cache (gradients & resampled bitmaps).
 ///
-/// Reuses the depth/color buffers and cached meshes across frames, skips rasterization completely
-/// when a 3D scene's resolved inputs are unchanged, and evicts replaced [`RenderImage`] tiles via
-/// [`Window::drop_image`] so animated 3D scenes never leak GPU sprite-atlas memory.
-struct Canvas3DElementState {
-    doc_ptr: usize,
-    engine: Rc3DEngine,
-    mesh_cache: HashMap<usize, (Vec<u32>, Option<Arc<Rc3DMeshData>>)>,
-    last_fingerprint: Option<u64>,
-    cached_composites: Vec<Option<Rc3DComposite>>,
+/// Reuses images whose deterministic fingerprint matches the previous frame with zero CPU
+/// rasterization or GPU sprite-atlas upload, and tracks unused previous-frame images for
+/// `window.drop_image(...)` eviction.
+#[derive(Default)]
+struct ImageCache2D {
+    prev: HashMap<u64, Arc<RenderImage>>,
+    next: HashMap<u64, Arc<RenderImage>>,
 }
 
-impl Canvas3DElementState {
+impl ImageCache2D {
+    fn from_prev(prev: HashMap<u64, Arc<RenderImage>>) -> Self {
+        Self {
+            prev,
+            next: HashMap::new(),
+        }
+    }
+
+    fn get_or_build(
+        &mut self,
+        fingerprint: u64,
+        build: impl FnOnce() -> Option<Arc<RenderImage>>,
+    ) -> Option<Arc<RenderImage>> {
+        if let Some(existing) = self.next.get(&fingerprint) {
+            return Some(existing.clone());
+        }
+        if let Some(reused) = self.prev.remove(&fingerprint) {
+            self.next.insert(fingerprint, reused.clone());
+            return Some(reused);
+        }
+        let built = build()?;
+        self.next.insert(fingerprint, built.clone());
+        Some(built)
+    }
+
+    fn finish(self, window: &mut Window) -> HashMap<u64, Arc<RenderImage>> {
+        for (_, stale) in self.prev {
+            let _ = window.drop_image(stale);
+        }
+        self.next
+    }
+}
+
+/// Retained per-element canvas state stored inside GPUI's element state tree via
+/// [`Window::with_element_state`].
+///
+/// - Reuses 3D depth/color buffers and cached meshes across frames, skipping rasterization when a
+///   3D scene's resolved inputs are unchanged.
+/// - Reuses 2D software-rasterized gradient and resampled bitmap [`RenderImage`]s when unchanged.
+/// - Explicitly evicts stale 3D and 2D [`RenderImage`] tiles via [`Window::drop_image`] so animated
+///   documents never leak GPU sprite-atlas memory.
+struct CanvasElementState {
+    doc_ptr: usize,
+    engine_3d: Option<Rc3DEngine>,
+    mesh_cache_3d: HashMap<usize, (Vec<u32>, Option<Arc<Rc3DMeshData>>)>,
+    last_3d_fingerprint: Option<u64>,
+    cached_3d_composites: Vec<Option<Rc3DComposite>>,
+    cached_2d_images: HashMap<u64, Arc<RenderImage>>,
+}
+
+impl CanvasElementState {
     fn new(doc_ptr: usize) -> Self {
         Self {
             doc_ptr,
-            engine: Rc3DEngine::new(),
-            mesh_cache: HashMap::new(),
-            last_fingerprint: None,
-            cached_composites: Vec::new(),
+            engine_3d: None,
+            mesh_cache_3d: HashMap::new(),
+            last_3d_fingerprint: None,
+            cached_3d_composites: Vec::new(),
+            cached_2d_images: HashMap::new(),
+        }
+    }
+
+    fn evict_all_images(&mut self, window: &mut Window) {
+        for comp in self.cached_3d_composites.drain(..).flatten() {
+            let _ = window.drop_image(comp.image);
+        }
+        for (_, img) in self.cached_2d_images.drain() {
+            let _ = window.drop_image(img);
         }
     }
 }
@@ -192,7 +268,7 @@ pub enum PreparedOp {
         radii: Corners<Pixels>,
     },
     Path {
-        path: Path,
+        path: Option<Path>,
         bg: Background,
     },
     Text {
@@ -260,80 +336,90 @@ impl Element for RcCanvasElement {
             .iter()
             .any(|cv| self.owner_ids.contains(&cv.component_id));
 
-        // Bind Taffy's exact laid-out width/height/local/root positions into any `ComponentValue`
-        // slots owned by this canvas/container and sync into the live runtime store.
-        let mut local_snap: Option<RcFrameSnapshot> = if has_comp_vals || has_vec_expr {
-            let mut s = (*self.snapshot).clone();
-            if has_comp_vals {
-                let doc_w = f32::from(bounds.size.width) / s.unit_scale;
-                let doc_h = f32::from(bounds.size.height) / s.unit_scale;
-                let (root_x, root_y, local_x, local_y) = {
-                    let tracker = s.layout_tracker.borrow();
-                    let root_o = tracker.root_origin.unwrap_or((0.0, 0.0));
-                    let bx = f32::from(bounds.origin.x) / s.unit_scale;
-                    let by = f32::from(bounds.origin.y) / s.unit_scale;
-                    let rx = bx - root_o.0;
-                    let ry = by - root_o.1;
-                    // Look up recorded parent-relative coordinates for this owner if tracked.
-                    let tracked = self
-                        .owner_ids
-                        .iter()
-                        .rev()
-                        .find_map(|id| tracker.components.iter().find(|c| c.id == *id));
-                    if let Some(c) = tracked {
-                        (c.root_x, c.root_y, c.x, c.y)
-                    } else {
-                        let ((px, py), _) = tracker.current_parent();
-                        (rx, ry, bx - px, by - py)
-                    }
-                };
-                {
-                    let mut rt = s.runtime.borrow_mut();
-                    for cv in &s.doc.component_values {
-                        if self.owner_ids.contains(&cv.component_id) {
-                            let val = match cv.value_type {
-                                0 | 6 => doc_w, // WIDTH / CONTENT_WIDTH
-                                1 | 7 => doc_h, // HEIGHT / CONTENT_HEIGHT
-                                2 => local_x,   // POS_X (parent-local)
-                                3 => local_y,   // POS_Y (parent-local)
-                                4 => root_x,    // POS_ROOT_X
-                                5 => root_y,    // POS_ROOT_Y
-                                _ => continue,
-                            };
-                            s.floats.insert(cv.value_id, val);
-                            rt.floats.insert(cv.value_id, val);
-                        }
-                    }
-                    for expr in &s.doc.float_expressions {
-                        let v = crate::expr::eval_float_expr(
-                            &expr.words,
-                            &rt.floats,
-                            &rt.float_arrays,
-                            &[],
-                        );
-                        if v.is_finite() {
-                            s.floats.insert(expr.id, v);
-                            rt.floats.insert(expr.id, v);
-                        }
-                    }
-                    for expr in &s.doc.color_expressions {
-                        let c = crate::expr::eval_color_expr(expr, &rt.colors, &rt.floats);
-                        s.colors.insert(expr.out_id, c);
-                        rt.colors.insert(expr.out_id, c);
-                    }
-                }
+        // Build a single live snapshot synced directly from the shared runtime store (avoiding the
+        // previous double-clone where `self.snapshot` was cloned and then 5 maps were overwritten).
+        let mut live_snap: RcFrameSnapshot = {
+            let rt = self.snapshot.runtime.borrow();
+            RcFrameSnapshot {
+                doc: self.snapshot.doc.clone(),
+                floats: rt.floats.clone(),
+                integers: rt.integers.clone(),
+                texts: rt.texts.clone(),
+                colors: rt.colors.clone(),
+                float_arrays: rt.float_arrays.clone(),
+                images: self.snapshot.images.clone(),
+                textures_3d: self.snapshot.textures_3d.clone(),
+                runtime: self.snapshot.runtime.clone(),
+                layout_tracker: self.snapshot.layout_tracker.clone(),
+                theme: self.snapshot.theme,
+                unit_scale: self.snapshot.unit_scale,
+                viewport_width: self.snapshot.viewport_width,
+                viewport_height: self.snapshot.viewport_height,
+                orbit_3d: self.snapshot.orbit_3d,
+                wireframe_3d: self.snapshot.wireframe_3d,
+                ahem_text_metrics: self.snapshot.ahem_text_metrics,
+                forced_font_family: self.snapshot.forced_font_family.clone(),
+                animations_enabled: self.snapshot.animations_enabled,
             }
-            Some(s)
-        } else {
-            None
         };
 
-        // Pre-resolve and rasterize any 3D draws via GPUI's retained element state so we get:
-        // - physical HiDPI resolution (`window.scale_factor()`),
-        // - retained mesh caches and depth/color buffers across frames,
-        // - zero-work reuse on unchanged static frames, and
-        // - deterministic `window.drop_image` eviction on dynamic frames.
-        let mut composites_3d: Vec<Option<Rc3DComposite>> = if has_3d_cmds {
+        // Bind Taffy's exact laid-out width/height/local/root positions into any `ComponentValue`
+        // slots owned by this canvas/container and sync into the live runtime store.
+        if has_comp_vals {
+            let doc_w = f32::from(bounds.size.width) / live_snap.unit_scale;
+            let doc_h = f32::from(bounds.size.height) / live_snap.unit_scale;
+            let (root_x, root_y, local_x, local_y) = {
+                let tracker = live_snap.layout_tracker.borrow();
+                let root_o = tracker.root_origin.unwrap_or((0.0, 0.0));
+                let bx = f32::from(bounds.origin.x) / live_snap.unit_scale;
+                let by = f32::from(bounds.origin.y) / live_snap.unit_scale;
+                let rx = bx - root_o.0;
+                let ry = by - root_o.1;
+                let tracked = self
+                    .owner_ids
+                    .iter()
+                    .rev()
+                    .find_map(|id| tracker.components.iter().find(|c| c.id == *id));
+                if let Some(c) = tracked {
+                    (c.root_x, c.root_y, c.x, c.y)
+                } else {
+                    let ((px, py), _) = tracker.current_parent();
+                    (rx, ry, bx - px, by - py)
+                }
+            };
+            let mut rt = live_snap.runtime.borrow_mut();
+            for cv in &live_snap.doc.component_values {
+                if self.owner_ids.contains(&cv.component_id) {
+                    let val = match cv.value_type {
+                        0 | 6 => doc_w, // WIDTH / CONTENT_WIDTH
+                        1 | 7 => doc_h, // HEIGHT / CONTENT_HEIGHT
+                        2 => local_x,   // POS_X (parent-local)
+                        3 => local_y,   // POS_Y (parent-local)
+                        4 => root_x,    // POS_ROOT_X
+                        5 => root_y,    // POS_ROOT_Y
+                        _ => continue,
+                    };
+                    live_snap.floats.insert(cv.value_id, val);
+                    rt.floats.insert(cv.value_id, val);
+                }
+            }
+            for expr in &live_snap.doc.float_expressions {
+                let v =
+                    crate::expr::eval_float_expr(&expr.words, &rt.floats, &rt.float_arrays, &[]);
+                if v.is_finite() {
+                    live_snap.floats.insert(expr.id, v);
+                    rt.floats.insert(expr.id, v);
+                }
+            }
+            for expr in &live_snap.doc.color_expressions {
+                let c = crate::expr::eval_color_expr(expr, &rt.colors, &rt.floats);
+                live_snap.colors.insert(expr.out_id, c);
+                rt.colors.insert(expr.out_id, c);
+            }
+        }
+
+        // Pre-resolve 3D inputs if present.
+        let resolved_3d = if has_3d_cmds {
             let scale_factor = window.scale_factor().max(1.0);
             let buf_w = (f32::from(bounds.size.width) * scale_factor)
                 .round()
@@ -341,91 +427,108 @@ impl Element for RcCanvasElement {
             let buf_h = (f32::from(bounds.size.height) * scale_factor)
                 .round()
                 .clamp(1.0, 4096.0) as usize;
-
-            let (fingerprint, resolved_pass) = if let Some(ref mut s) = local_snap {
-                prepare_3d_pass_mut(&self.commands, s, buf_w, buf_h)
+            let (fingerprint, resolved_pass) = if has_vec_expr {
+                prepare_3d_pass_mut(&self.commands, &mut live_snap, buf_w, buf_h)
             } else {
-                prepare_3d_pass_ref(&self.commands, &self.snapshot, buf_w, buf_h)
+                prepare_3d_pass_ref(&self.commands, &live_snap, buf_w, buf_h)
             };
-
-            let snap_ref = local_snap.as_ref().unwrap_or(&self.snapshot);
-            let doc_ptr = Arc::as_ptr(&snap_ref.doc) as usize;
-            if let Some(gid) = global_id {
-                window.with_element_state::<Canvas3DElementState, _>(gid, |prev, window| {
-                    let mut st = prev.unwrap_or_else(|| Canvas3DElementState::new(doc_ptr));
-                    if st.doc_ptr != doc_ptr {
-                        for comp in st.cached_composites.drain(..).flatten() {
-                            let _ = window.drop_image(comp.image);
-                        }
-                        st.mesh_cache.clear();
-                        st.last_fingerprint = None;
-                        st.doc_ptr = doc_ptr;
-                    }
-                    if st.last_fingerprint != Some(fingerprint) {
-                        for comp in st.cached_composites.drain(..).flatten() {
-                            let _ = window.drop_image(comp.image);
-                        }
-                        st.cached_composites = execute_3d_pass(
-                            &mut st.engine,
-                            &mut st.mesh_cache,
-                            &resolved_pass,
-                            snap_ref,
-                            buf_w,
-                            buf_h,
-                        );
-                        st.last_fingerprint = Some(fingerprint);
-                    }
-                    let out = st.cached_composites.clone();
-                    (out, st)
-                })
-            } else {
-                let mut engine = Rc3DEngine::new();
-                let mut cache = HashMap::new();
-                execute_3d_pass(
-                    &mut engine,
-                    &mut cache,
-                    &resolved_pass,
-                    snap_ref,
-                    buf_w,
-                    buf_h,
-                )
-            }
+            Some((buf_w, buf_h, fingerprint, resolved_pass))
         } else {
-            Vec::new()
+            None
         };
 
-        let mut live_snap: RcFrameSnapshot = local_snap.unwrap_or_else(|| (*self.snapshot).clone());
-        // Sync latest live values from shared runtime store (in case an earlier canvas/component updated them).
-        {
-            let rt = live_snap.runtime.borrow();
-            live_snap.floats = rt.floats.clone();
-            live_snap.integers = rt.integers.clone();
-            live_snap.texts = rt.texts.clone();
-            live_snap.colors = rt.colors.clone();
-            live_snap.float_arrays = rt.float_arrays.clone();
-        }
+        let doc_ptr = Arc::as_ptr(&live_snap.doc) as usize;
+        let ops = if let Some(gid) = global_id {
+            window.with_element_state::<CanvasElementState, _>(gid, |prev, window| {
+                let mut st = prev.unwrap_or_else(|| CanvasElementState::new(doc_ptr));
+                if st.doc_ptr != doc_ptr {
+                    st.evict_all_images(window);
+                    st.mesh_cache_3d.clear();
+                    st.last_3d_fingerprint = None;
+                    st.doc_ptr = doc_ptr;
+                }
+                let mut composites_3d: Vec<Option<Rc3DComposite>> =
+                    if let Some((buf_w, buf_h, fingerprint, resolved_pass)) = resolved_3d {
+                        if st.last_3d_fingerprint != Some(fingerprint) {
+                            for comp in st.cached_3d_composites.drain(..).flatten() {
+                                let _ = window.drop_image(comp.image);
+                            }
+                            let engine = st.engine_3d.get_or_insert_with(Rc3DEngine::new);
+                            st.cached_3d_composites = execute_3d_pass(
+                                engine,
+                                &mut st.mesh_cache_3d,
+                                &resolved_pass,
+                                &live_snap,
+                                buf_w,
+                                buf_h,
+                            );
+                            st.last_3d_fingerprint = Some(fingerprint);
+                        }
+                        st.cached_3d_composites.clone()
+                    } else {
+                        Vec::new()
+                    };
 
-        let mut ctx = CanvasExecCtx {
-            ops: Vec::with_capacity(self.commands.len()),
-            matrix: Affine2D::IDENTITY,
-            matrix_stack: Vec::new(),
-            active_clips: 0,
-            theme_filter: -1,
-            bounds,
-            ox: f32::from(bounds.origin.x),
-            oy: f32::from(bounds.origin.y),
-            composites_3d: &mut composites_3d,
-            draw3d_cursor: 0,
+                let prev_2d = std::mem::take(&mut st.cached_2d_images);
+                let mut ctx = CanvasExecCtx {
+                    ops: Vec::with_capacity(self.commands.len()),
+                    matrix: Affine2D::IDENTITY,
+                    matrix_stack: Vec::new(),
+                    active_clips: 0,
+                    theme_filter: -1,
+                    bounds,
+                    ox: f32::from(bounds.origin.x),
+                    oy: f32::from(bounds.origin.y),
+                    composites_3d: &mut composites_3d,
+                    draw3d_cursor: 0,
+                    image_cache: ImageCache2D::from_prev(prev_2d),
+                };
+                execute_draw_commands(&self.commands, &mut live_snap, &mut ctx, window, 0);
+                while ctx.active_clips > 0 {
+                    ctx.ops.push(PreparedOp::PopClip);
+                    ctx.active_clips -= 1;
+                }
+                st.cached_2d_images = ctx.image_cache.finish(window);
+                (ctx.ops, st)
+            })
+        } else {
+            let mut composites_3d: Vec<Option<Rc3DComposite>> =
+                if let Some((buf_w, buf_h, _fingerprint, resolved_pass)) = resolved_3d {
+                    let mut engine = Rc3DEngine::new();
+                    let mut cache = HashMap::new();
+                    execute_3d_pass(
+                        &mut engine,
+                        &mut cache,
+                        &resolved_pass,
+                        &live_snap,
+                        buf_w,
+                        buf_h,
+                    )
+                } else {
+                    Vec::new()
+                };
+            let mut ctx = CanvasExecCtx {
+                ops: Vec::with_capacity(self.commands.len()),
+                matrix: Affine2D::IDENTITY,
+                matrix_stack: Vec::new(),
+                active_clips: 0,
+                theme_filter: -1,
+                bounds,
+                ox: f32::from(bounds.origin.x),
+                oy: f32::from(bounds.origin.y),
+                composites_3d: &mut composites_3d,
+                draw3d_cursor: 0,
+                image_cache: ImageCache2D::default(),
+            };
+            execute_draw_commands(&self.commands, &mut live_snap, &mut ctx, window, 0);
+            while ctx.active_clips > 0 {
+                ctx.ops.push(PreparedOp::PopClip);
+                ctx.active_clips -= 1;
+            }
+            ctx.ops
         };
 
-        execute_draw_commands(&self.commands, &mut live_snap, &mut ctx, window, 0);
-
-        while ctx.active_clips > 0 {
-            ctx.ops.push(PreparedOp::PopClip);
-            ctx.active_clips -= 1;
-        }
-
-        CanvasPrepaintState { ops: ctx.ops }
+        CanvasPrepaintState { ops }
     }
 
     fn paint(
@@ -455,6 +558,7 @@ struct CanvasExecCtx<'a> {
     oy: f32,
     composites_3d: &'a mut [Option<Rc3DComposite>],
     draw3d_cursor: usize,
+    image_cache: ImageCache2D,
 }
 
 impl CanvasExecCtx<'_> {
@@ -471,6 +575,174 @@ fn sync_snap_from_runtime(snap: &mut RcFrameSnapshot) {
     snap.texts = rt.texts.clone();
     snap.colors = rt.colors.clone();
     snap.float_arrays = rt.float_arrays.clone();
+}
+
+/// Synchronizes only the variable(s) potentially written by `op` from `snap.runtime` into `snap`,
+/// avoiding full 5-HashMap deep clones inside hot `Loop` / `ParticleLoop` bodies.
+fn sync_eval_op_to_snap(op: &crate::model::RcEvalOp, snap: &mut RcFrameSnapshot) {
+    use crate::model::{RcEvalOp, RcTextOp};
+    match op {
+        RcEvalOp::Theme(_)
+        | RcEvalOp::PathCreate { .. }
+        | RcEvalOp::PathAppend { .. }
+        | RcEvalOp::PathTween { .. }
+        | RcEvalOp::PathCombine { .. }
+        | RcEvalOp::PathExpr { .. }
+        | RcEvalOp::MatrixExpr { .. }
+        | RcEvalOp::ParticleReseed { .. }
+        | RcEvalOp::WakeIn { .. } => {}
+
+        RcEvalOp::FloatConst { id, .. }
+        | RcEvalOp::TextMeasure { out_id: id, .. }
+        | RcEvalOp::BitmapTextMeasure { out_id: id, .. }
+        | RcEvalOp::TextAttr { out_id: id, .. }
+        | RcEvalOp::ImageAttr { out_id: id, .. }
+        | RcEvalOp::TimeAttr { out_id: id, .. } => {
+            let rt = snap.runtime.borrow();
+            if let Some(&v) = rt.floats.get(id) {
+                snap.floats.insert(*id, v);
+            }
+        }
+        RcEvalOp::FloatExpr(expr) => {
+            let rt = snap.runtime.borrow();
+            if let Some(&v) = rt.floats.get(&expr.id) {
+                snap.floats.insert(expr.id, v);
+            }
+        }
+        RcEvalOp::ColorAttr(attr) => {
+            let rt = snap.runtime.borrow();
+            if let Some(&v) = rt.floats.get(&attr.out_id) {
+                snap.floats.insert(attr.out_id, v);
+            }
+        }
+        RcEvalOp::IntConst { id, .. } => {
+            let rt = snap.runtime.borrow();
+            if let Some(&v) = rt.integers.get(id) {
+                snap.integers.insert(*id, v);
+            }
+            if let Some(&v) = rt.floats.get(id) {
+                snap.floats.insert(*id, v);
+            }
+        }
+        RcEvalOp::IntExpr(expr) => {
+            let rt = snap.runtime.borrow();
+            if let Some(&v) = rt.integers.get(&expr.out_id) {
+                snap.integers.insert(expr.out_id, v);
+            }
+            if let Some(&v) = rt.floats.get(&expr.out_id) {
+                snap.floats.insert(expr.out_id, v);
+            }
+        }
+        RcEvalOp::ColorConst { id, .. } | RcEvalOp::ColorTheme { out_id: id, .. } => {
+            let rt = snap.runtime.borrow();
+            if let Some(&c) = rt.colors.get(id) {
+                snap.colors.insert(*id, c);
+            }
+        }
+        RcEvalOp::ColorExpr(expr) => {
+            let rt = snap.runtime.borrow();
+            if let Some(&c) = rt.colors.get(&expr.out_id) {
+                snap.colors.insert(expr.out_id, c);
+            }
+        }
+        RcEvalOp::TextOp(top) => {
+            let rt = snap.runtime.borrow();
+            let out_id = match top {
+                RcTextOp::FromFloat { out_id, .. }
+                | RcTextOp::Merge { out_id, .. }
+                | RcTextOp::Subtext { out_id, .. }
+                | RcTextOp::Transform { out_id, .. }
+                | RcTextOp::Length { out_id, .. }
+                | RcTextOp::Lookup { out_id, .. }
+                | RcTextOp::LookupInt { out_id, .. } => *out_id,
+            };
+            if let Some(s) = rt.texts.get(&out_id) {
+                snap.texts.insert(out_id, s.clone());
+            }
+            if let Some(&v) = rt.floats.get(&out_id) {
+                snap.floats.insert(out_id, v);
+            }
+            if let Some(&v) = rt.integers.get(&out_id) {
+                snap.integers.insert(out_id, v);
+            }
+        }
+        RcEvalOp::IdLookup { out_id, .. } | RcEvalOp::DataMapLookup { out_id, .. } => {
+            let rt = snap.runtime.borrow();
+            if let Some(&v) = rt.floats.get(out_id) {
+                snap.floats.insert(*out_id, v);
+            }
+            if let Some(&v) = rt.integers.get(out_id) {
+                snap.integers.insert(*out_id, v);
+            }
+            if let Some(&c) = rt.colors.get(out_id) {
+                snap.colors.insert(*out_id, c);
+            }
+            if let Some(s) = rt.texts.get(out_id) {
+                snap.texts.insert(*out_id, s.clone());
+            }
+        }
+        RcEvalOp::DynamicFloatList { id, .. }
+        | RcEvalOp::UpdateDynamicFloatList { list_id: id, .. } => {
+            let rt = snap.runtime.borrow();
+            if let Some(arr) = rt.float_arrays.get(id) {
+                snap.float_arrays.insert(*id, arr.clone());
+            }
+        }
+        RcEvalOp::MatrixVectorMath { outputs, .. } => {
+            let rt = snap.runtime.borrow();
+            for &id in outputs {
+                if let Some(&v) = rt.floats.get(&id) {
+                    snap.floats.insert(id, v);
+                }
+            }
+        }
+        RcEvalOp::VectorExpr(vexpr) => {
+            let rt = snap.runtime.borrow();
+            for lane in 0..i32::from(vexpr.dimension) {
+                let id = vexpr.id + lane;
+                if let Some(&v) = rt.floats.get(&id) {
+                    snap.floats.insert(id, v);
+                }
+            }
+        }
+        RcEvalOp::Conditional { body, .. } => {
+            for child in body {
+                sync_eval_op_to_snap(child, snap);
+            }
+        }
+        RcEvalOp::Loop { index_id, body, .. } => {
+            if *index_id != 0 {
+                let rt = snap.runtime.borrow();
+                if let Some(&v) = rt.floats.get(index_id) {
+                    snap.floats.insert(*index_id, v);
+                }
+            }
+            for child in body {
+                sync_eval_op_to_snap(child, snap);
+            }
+        }
+        RcEvalOp::Impulse {
+            init_ops,
+            process_ops,
+            ..
+        } => {
+            for child in init_ops {
+                sync_eval_op_to_snap(child, snap);
+            }
+            for child in process_ops {
+                sync_eval_op_to_snap(child, snap);
+            }
+        }
+        RcEvalOp::ParticleLoop { .. }
+        | RcEvalOp::ParticleCompare { .. }
+        | RcEvalOp::FunctionCall { .. }
+        | RcEvalOp::RunAction { .. } => {
+            sync_snap_from_runtime(snap);
+        }
+        RcEvalOp::DebugMessage { .. }
+        | RcEvalOp::HapticFeedback { .. }
+        | RcEvalOp::PlaySound { .. } => {}
+    }
 }
 
 fn log_draw_cmd(snap: &RcFrameSnapshot, name: &str) {
@@ -511,7 +783,7 @@ fn execute_draw_commands(
                     depth,
                 );
                 ctx.theme_filter = tf;
-                sync_snap_from_runtime(snap);
+                sync_eval_op_to_snap(eval_op, snap);
             }
             RcDrawCommand::Conditional {
                 uid,
@@ -605,54 +877,51 @@ fn execute_draw_commands(
                 {
                     let mut rt = snap.runtime.borrow_mut();
                     rt.refresh_float_arrays(&snap.doc);
-                    let fl = rt.floats.clone();
-                    let fa = rt.float_arrays.clone();
-                    rt.particle_runtime.reseed(*id, &fl, &fa);
+                    let mut pr = std::mem::take(&mut rt.particle_runtime);
+                    pr.reseed(*id, &rt.floats, &rt.float_arrays);
+                    rt.particle_runtime = pr;
                 }
-                sync_snap_from_runtime(snap);
             }
             RcDrawCommand::ParticleLoop { spec, body } => {
                 if !snap.theme_matches(ctx.theme_filter) {
                     continue;
                 }
+                let var_ids: Vec<i32> = snap
+                    .doc
+                    .particle_defines
+                    .iter()
+                    .find(|p| p.id == spec.id)
+                    .map(|p| p.variable_ids.clone())
+                    .unwrap_or_default();
                 let frozen = snap.runtime.borrow().freeze_simulation;
-                let frames: Vec<HashMap<i32, f32>> = if frozen {
-                    let rt = snap.runtime.borrow();
-                    let snap_rows = rt.particle_runtime.snapshot(spec.id);
-                    let var_ids = snap
-                        .doc
-                        .particle_defines
-                        .iter()
-                        .find(|p| p.id == spec.id)
-                        .map(|p| p.variable_ids.as_slice())
-                        .unwrap_or(&[]);
-                    snap_rows
-                        .into_iter()
-                        .map(|row| {
-                            let mut fl = rt.floats.clone();
-                            for (vi, &vid) in var_ids.iter().enumerate() {
-                                if let Some(&val) = row.get(vi) {
-                                    fl.insert(vid, val);
-                                }
-                            }
-                            fl
-                        })
-                        .collect()
+                let rows: Vec<Vec<f32>> = if frozen {
+                    snap.runtime.borrow().particle_runtime.snapshot(spec.id)
                 } else {
                     let mut rt = snap.runtime.borrow_mut();
                     rt.refresh_float_arrays(&snap.doc);
                     let mut pr = std::mem::take(&mut rt.particle_runtime);
-                    let fa = rt.float_arrays.clone();
+                    let arrays = std::mem::take(&mut rt.float_arrays);
                     let mut out = Vec::new();
-                    pr.for_each(spec, &mut rt.floats, &fa, |fl| {
-                        out.push(fl.clone());
+                    pr.for_each(spec, &mut rt.floats, &arrays, |fl| {
+                        out.push(
+                            var_ids
+                                .iter()
+                                .map(|vid| fl.get(vid).copied().unwrap_or(0.0))
+                                .collect(),
+                        );
                     });
+                    rt.float_arrays = arrays;
                     rt.particle_runtime = pr;
                     out
                 };
-                for fl in frames {
-                    snap.runtime.borrow_mut().floats = fl;
-                    sync_snap_from_runtime(snap);
+                for row in rows {
+                    {
+                        let mut rt = snap.runtime.borrow_mut();
+                        for (&vid, &val) in var_ids.iter().zip(row.iter()) {
+                            rt.floats.insert(vid, val);
+                            snap.floats.insert(vid, val);
+                        }
+                    }
                     execute_draw_commands(body, snap, ctx, window, depth + 1);
                 }
             }
@@ -661,21 +930,39 @@ fn execute_draw_commands(
                 {
                     continue;
                 }
-                let frames: Vec<HashMap<i32, f32>> = {
+                let var_ids: Vec<i32> = snap
+                    .doc
+                    .particle_defines
+                    .iter()
+                    .find(|p| p.id == spec.id)
+                    .map(|p| p.variable_ids.clone())
+                    .unwrap_or_default();
+                let rows: Vec<Vec<f32>> = {
                     let mut rt = snap.runtime.borrow_mut();
                     rt.refresh_float_arrays(&snap.doc);
                     let mut pr = std::mem::take(&mut rt.particle_runtime);
-                    let fa = rt.float_arrays.clone();
+                    let arrays = std::mem::take(&mut rt.float_arrays);
                     let mut out = Vec::new();
-                    pr.compare(spec, &mut rt.floats, &fa, |fl| {
-                        out.push(fl.clone());
+                    pr.compare(spec, &mut rt.floats, &arrays, |fl| {
+                        out.push(
+                            var_ids
+                                .iter()
+                                .map(|vid| fl.get(vid).copied().unwrap_or(0.0))
+                                .collect(),
+                        );
                     });
+                    rt.float_arrays = arrays;
                     rt.particle_runtime = pr;
                     out
                 };
-                for fl in frames {
-                    snap.runtime.borrow_mut().floats = fl;
-                    sync_snap_from_runtime(snap);
+                for row in rows {
+                    {
+                        let mut rt = snap.runtime.borrow_mut();
+                        for (&vid, &val) in var_ids.iter().zip(row.iter()) {
+                            rt.floats.insert(vid, val);
+                            snap.floats.insert(vid, val);
+                        }
+                    }
                     execute_draw_commands(body, snap, ctx, window, depth + 1);
                 }
             }
@@ -689,9 +976,9 @@ fn execute_draw_commands(
                         let mut rt = snap.runtime.borrow_mut();
                         for (&arg_id, &val) in func.arg_ids.iter().zip(resolved.iter()) {
                             rt.floats.insert(arg_id, val);
+                            snap.floats.insert(arg_id, val);
                         }
                     }
-                    sync_snap_from_runtime(snap);
                     execute_draw_commands(&func.draw_body, snap, ctx, window, depth + 1);
                 }
             }
@@ -890,6 +1177,7 @@ fn execute_single_draw_command(
                 let rect = bounds_from_corners(ctx.to_pt(scale, l, t), ctx.to_pt(scale, r, b));
                 emit_quad_shape(
                     &mut ctx.ops,
+                    &mut ctx.image_cache,
                     rect,
                     Corners::default(),
                     paint,
@@ -932,6 +1220,7 @@ fn execute_single_draw_command(
                 let rect = bounds_from_corners(ctx.to_pt(scale, l, t), ctx.to_pt(scale, r, b));
                 emit_quad_shape(
                     &mut ctx.ops,
+                    &mut ctx.image_cache,
                     rect,
                     Corners::all(px(radius)),
                     paint,
@@ -968,6 +1257,7 @@ fn execute_single_draw_command(
                 };
                 emit_quad_shape(
                     &mut ctx.ops,
+                    &mut ctx.image_cache,
                     rect,
                     Corners::all(r_px),
                     paint,
@@ -1023,7 +1313,7 @@ fn execute_single_draw_command(
             pb.line_to(p1);
             if let Ok(path) = pb.build() {
                 ctx.ops.push(PreparedOp::Path {
-                    path,
+                    path: Some(path),
                     bg: resolve_paint_background(paint, snap, ctx.bounds),
                 });
             }
@@ -1592,9 +1882,11 @@ fn execute_single_draw_command(
                 );
                 let resampled = snap.textures_3d.get(image_id).and_then(|tex| {
                     resample_bitmap_clamped(
+                        *image_id,
                         tex,
                         (0.0, 0.0, tex.width as f32, tex.height as f32),
                         rect,
+                        &mut ctx.image_cache,
                     )
                 });
                 if let Some((b, resampled_img)) = resampled {
@@ -1648,10 +1940,17 @@ fn execute_single_draw_command(
                     snap.float(*scale_factor),
                     scale,
                 );
-                let resampled = snap
-                    .textures_3d
-                    .get(image_id)
-                    .and_then(|tex| resample_bitmap_clamped(tex, (sl, st, sr, sb), paint_dst));
+                let visible_src =
+                    visible_source_rect(paint_dst, image_bounds, (sl, st, sr, sb), (img_w, img_h));
+                let resampled = snap.textures_3d.get(image_id).and_then(|tex| {
+                    resample_bitmap_clamped(
+                        *image_id,
+                        tex,
+                        visible_src,
+                        paint_dst,
+                        &mut ctx.image_cache,
+                    )
+                });
                 if let Some((b, resampled_img)) = resampled {
                     ctx.ops.push(PreparedOp::Image {
                         bounds: b,
@@ -1704,7 +2003,10 @@ fn execute_single_draw_command(
                     pb.line_to(pts[2]);
                     pb.close();
                     if let Ok(path) = pb.build() {
-                        ctx.ops.push(PreparedOp::Path { path, bg });
+                        ctx.ops.push(PreparedOp::Path {
+                            path: Some(path),
+                            bg,
+                        });
                     }
                     t += 3;
                 }
@@ -1929,7 +2231,7 @@ fn paint_ops_range(
             while *cursor < ops.len() {
                 let idx = *cursor;
                 *cursor += 1;
-                match &ops[idx] {
+                match &mut ops[idx] {
                     PreparedOp::PushClip(inner_clip) => {
                         let next_clip = clip_bounds.intersect(inner_clip);
                         paint_ops_range(ops, cursor, next_clip, window, cx);
@@ -1952,7 +2254,9 @@ fn paint_ops_range(
                         window.paint_quad(quad);
                     }
                     PreparedOp::Path { path, bg } => {
-                        window.paint_path(path.clone(), *bg);
+                        if let Some(p) = path.take() {
+                            window.paint_path(p, *bg);
+                        }
                     }
                     PreparedOp::Text {
                         line,
@@ -2494,7 +2798,11 @@ fn execute_3d_pass(
                 color_argb,
             } => {
                 engine.set_base_color(*color_argb);
-                composites.push(engine.draw_mesh_to_composite(*mesh_id, *mode));
+                composites.push(
+                    engine
+                        .draw_mesh_to_bgra(*mesh_id, *mode)
+                        .and_then(Rc3DComposite::from_bgra),
+                );
             }
         }
     }
@@ -2593,6 +2901,12 @@ fn sample_gradient_srgb(stops: &[(f32, [f32; 4])], t: f32) -> [f32; 4] {
     stops[stops.len() - 1].1
 }
 
+#[inline]
+fn hash_f32(hasher: &mut DefaultHasher, v: f32) {
+    let bits = if v == 0.0 { 0u32 } else { v.to_bits() };
+    bits.hash(hasher);
+}
+
 #[allow(clippy::too_many_arguments)]
 fn rasterize_gradient_quad(
     grad: &RcGradient,
@@ -2604,6 +2918,7 @@ fn rasterize_gradient_quad(
     oy: f32,
     scale: f32,
     matrix: Affine2D,
+    image_cache: &mut ImageCache2D,
 ) -> Option<(Bounds<Pixels>, Arc<RenderImage>)> {
     if grad.color_words.len() < 2 {
         return None;
@@ -2649,20 +2964,6 @@ fn rasterize_gradient_quad(
         stops.push((pos, [r, g, b, a]));
     }
 
-    let inv_scale = 1.0 / scale.max(1e-6);
-    let inv_a = if matrix.a.abs() > 1e-6 {
-        1.0 / matrix.a
-    } else {
-        1.0
-    };
-    let inv_d = if matrix.d.abs() > 1e-6 {
-        1.0 / matrix.d
-    } else {
-        1.0
-    };
-
-    let cx_rect = rx0 + rw * 0.5;
-    let cy_rect = ry0 + rh * 0.5;
     let half_w = rw * 0.5;
     let half_h = rh * 0.5;
     let corner_r = f32::from(radii.top_left).min(half_w).min(half_h).max(0.0);
@@ -2694,50 +2995,111 @@ fn rasterize_gradient_quad(
     } else {
         (0.0, 0.0)
     };
-    let dx_lin = x1 - x0;
-    let dy_lin = y1 - y0;
-    let len_sq_lin = (dx_lin * dx_lin + dy_lin * dy_lin).max(1e-6);
 
-    let mut raw = vec![0u8; (w * h * 4) as usize];
-    for py in 0..h {
-        let sy = px_y0 + py as f32 + 0.5;
-        let doc_y = ((sy - oy) * inv_scale - matrix.ty) * inv_d;
-        for px_i in 0..w {
-            let sx = px_x0 + px_i as f32 + 0.5;
-            // Signed distance to rounded rectangle (0.5px AA feather).
-            let qx = (sx - cx_rect).abs() - (half_w - corner_r);
-            let qy = (sy - cy_rect).abs() - (half_h - corner_r);
-            let sdf = qx.max(0.0).hypot(qy.max(0.0)) + qx.max(qy).min(0.0) - corner_r;
-            let cov = (0.5 - sdf).clamp(0.0, 1.0);
-            if cov <= 0.0 {
-                continue;
-            }
-
-            let doc_x = ((sx - ox) * inv_scale - matrix.tx) * inv_a;
-            let t_raw = match grad.kind {
-                0 => ((doc_x - x0) * dx_lin + (doc_y - y0) * dy_lin) / len_sq_lin,
-                1 => (doc_x - rcx).hypot(doc_y - rcy) / rrad,
-                _ => {
-                    let ang = (doc_y - scy).atan2(doc_x - scx).rem_euclid(2.0 * PI);
-                    ang / (2.0 * PI)
-                }
-            };
-            let t = if grad.kind == 2 {
-                t_raw.clamp(0.0, 1.0)
-            } else {
-                apply_tile_mode(t_raw, grad.tile_mode)
-            };
-            let c = sample_gradient_srgb(&stops, t);
-            let off = ((py * w + px_i) * 4) as usize;
-            // GPUI RenderImage expects straight BGRA.
-            raw[off] = c[2].round().clamp(0.0, 255.0) as u8;
-            raw[off + 1] = c[1].round().clamp(0.0, 255.0) as u8;
-            raw[off + 2] = c[0].round().clamp(0.0, 255.0) as u8;
-            raw[off + 3] = (c[3] * cov).round().clamp(0.0, 255.0) as u8;
+    let mut hasher = DefaultHasher::new();
+    1u8.hash(&mut hasher);
+    grad.kind.hash(&mut hasher);
+    grad.tile_mode.hash(&mut hasher);
+    w.hash(&mut hasher);
+    h.hash(&mut hasher);
+    hash_f32(&mut hasher, rx0 - px_x0);
+    hash_f32(&mut hasher, ry0 - px_y0);
+    hash_f32(&mut hasher, rw);
+    hash_f32(&mut hasher, rh);
+    hash_f32(&mut hasher, corner_r);
+    hash_f32(&mut hasher, px_x0 - ox);
+    hash_f32(&mut hasher, px_y0 - oy);
+    hash_f32(&mut hasher, scale);
+    hash_f32(&mut hasher, matrix.a);
+    hash_f32(&mut hasher, matrix.d);
+    hash_f32(&mut hasher, matrix.tx);
+    hash_f32(&mut hasher, matrix.ty);
+    match grad.kind {
+        0 => {
+            hash_f32(&mut hasher, x0);
+            hash_f32(&mut hasher, y0);
+            hash_f32(&mut hasher, x1);
+            hash_f32(&mut hasher, y1);
+        }
+        1 => {
+            hash_f32(&mut hasher, rcx);
+            hash_f32(&mut hasher, rcy);
+            hash_f32(&mut hasher, rrad);
+        }
+        _ => {
+            hash_f32(&mut hasher, scx);
+            hash_f32(&mut hasher, scy);
         }
     }
-    let img = RgbaImage::from_raw(w, h, raw)?;
-    let render_img = Arc::new(RenderImage::new(smallvec![Frame::new(img)]));
+    stops.len().hash(&mut hasher);
+    for (pos, rgba) in &stops {
+        hash_f32(&mut hasher, *pos);
+        for &c in rgba {
+            hash_f32(&mut hasher, c);
+        }
+    }
+    let fingerprint = hasher.finish();
+
+    let render_img = image_cache.get_or_build(fingerprint, || {
+        let inv_scale = 1.0 / scale.max(1e-6);
+        let inv_a = if matrix.a.abs() > 1e-6 {
+            1.0 / matrix.a
+        } else {
+            1.0
+        };
+        let inv_d = if matrix.d.abs() > 1e-6 {
+            1.0 / matrix.d
+        } else {
+            1.0
+        };
+        let cx_rect = rx0 + half_w;
+        let cy_rect = ry0 + half_h;
+        let dx_lin = x1 - x0;
+        let dy_lin = y1 - y0;
+        let len_sq_lin = (dx_lin * dx_lin + dy_lin * dy_lin).max(1e-6);
+
+        let mut raw = vec![0u8; (w * h * 4) as usize];
+        for py in 0..h {
+            let sy = px_y0 + py as f32 + 0.5;
+            let doc_y = ((sy - oy) * inv_scale - matrix.ty) * inv_d;
+            for px_i in 0..w {
+                let sx = px_x0 + px_i as f32 + 0.5;
+                // Signed distance to rounded rectangle (0.5px AA feather).
+                let qx = (sx - cx_rect).abs() - (half_w - corner_r);
+                let qy = (sy - cy_rect).abs() - (half_h - corner_r);
+                let sdf = qx.max(0.0).hypot(qy.max(0.0)) + qx.max(qy).min(0.0) - corner_r;
+                let cov = (0.5 - sdf).clamp(0.0, 1.0);
+                if cov <= 0.0 {
+                    continue;
+                }
+
+                let doc_x = ((sx - ox) * inv_scale - matrix.tx) * inv_a;
+                let t_raw = match grad.kind {
+                    0 => ((doc_x - x0) * dx_lin + (doc_y - y0) * dy_lin) / len_sq_lin,
+                    1 => (doc_x - rcx).hypot(doc_y - rcy) / rrad,
+                    _ => {
+                        let ang = (doc_y - scy).atan2(doc_x - scx).rem_euclid(2.0 * PI);
+                        ang / (2.0 * PI)
+                    }
+                };
+                let t = if grad.kind == 2 {
+                    t_raw.clamp(0.0, 1.0)
+                } else {
+                    apply_tile_mode(t_raw, grad.tile_mode)
+                };
+                let c = sample_gradient_srgb(&stops, t);
+                let off = ((py * w + px_i) * 4) as usize;
+                // GPUI RenderImage expects straight BGRA.
+                raw[off] = c[2].round().clamp(0.0, 255.0) as u8;
+                raw[off + 1] = c[1].round().clamp(0.0, 255.0) as u8;
+                raw[off + 2] = c[0].round().clamp(0.0, 255.0) as u8;
+                raw[off + 3] = (c[3] * cov).round().clamp(0.0, 255.0) as u8;
+            }
+        }
+        let img = RgbaImage::from_raw(w, h, raw)?;
+        Some(Arc::new(RenderImage::new(smallvec![Frame::new(img)])))
+    })?;
+
     let paint_bounds = Bounds {
         origin: point(px(px_x0), px(px_y0)),
         size: size(px(w as f32), px(h as f32)),
@@ -2745,12 +3107,47 @@ fn rasterize_gradient_quad(
     Some((paint_bounds, render_img))
 }
 
+/// Projects the clipped destination rectangle `paint_dst` back through `image_bounds` into source
+/// texture coordinates, preserving uniform scale and center-crop transforms (e.g. `CROP`, `FIT`,
+/// `FIXED_SCALE`) before resampling.
+fn visible_source_rect(
+    paint_dst: Bounds<Pixels>,
+    image_bounds: Bounds<Pixels>,
+    src_rect: (f32, f32, f32, f32),
+    img_size: (f32, f32),
+) -> (f32, f32, f32, f32) {
+    let (sl, st, sr, sb) = src_rect;
+    let (img_w, img_h) = img_size;
+    let ib_w = f32::from(image_bounds.size.width);
+    let ib_h = f32::from(image_bounds.size.height);
+    if ib_w <= 1e-6 || ib_h <= 1e-6 {
+        return src_rect;
+    }
+    let dl = f32::from(paint_dst.origin.x - image_bounds.origin.x);
+    let dt = f32::from(paint_dst.origin.y - image_bounds.origin.y);
+    let dr = dl + f32::from(paint_dst.size.width);
+    let db = dt + f32::from(paint_dst.size.height);
+
+    let min_x = sl.min(sr);
+    let max_x = sl.max(sr);
+    let min_y = st.min(sb);
+    let max_y = st.max(sb);
+
+    let vis_l = ((dl / ib_w) * img_w).clamp(min_x, max_x);
+    let vis_r = ((dr / ib_w) * img_w).clamp(min_x, max_x);
+    let vis_t = ((dt / ib_h) * img_h).clamp(min_y, max_y);
+    let vis_b = ((db / ib_h) * img_h).clamp(min_y, max_y);
+    (vis_l, vis_t, vis_r, vis_b)
+}
+
 /// Resamples an upscaled `DrawBitmapScaled` region with clamped bilinear filtering so GPUI's
 /// texture-atlas transparent border never bleeds into the edges of upscaled bitmaps.
 fn resample_bitmap_clamped(
+    image_id: i32,
     tex: &crate::three_d::Rc3DTexture,
     src_rect: (f32, f32, f32, f32),
     dst: Bounds<Pixels>,
+    image_cache: &mut ImageCache2D,
 ) -> Option<(Bounds<Pixels>, Arc<RenderImage>)> {
     if tex.width == 0 || tex.height == 0 || tex.pixels_argb.len() < tex.width * tex.height {
         return None;
@@ -2768,47 +3165,64 @@ fn resample_bitmap_clamped(
     if dw == 0 || dh == 0 || dw > 1024 || dh > 1024 {
         return None;
     }
-    let max_x = (tex.width - 1) as i32;
-    let max_y = (tex.height - 1) as i32;
-    let sample_px = |ix: i32, iy: i32| -> [f32; 4] {
-        let x = ix.clamp(0, max_x) as usize;
-        let y = iy.clamp(0, max_y) as usize;
-        let argb = tex.pixels_argb[y * tex.width + x];
-        [
-            (argb & 0xff) as f32,         // B
-            ((argb >> 8) & 0xff) as f32,  // G
-            ((argb >> 16) & 0xff) as f32, // R
-            ((argb >> 24) & 0xff) as f32, // A
-        ]
-    };
-    let mut raw = vec![0u8; (dw * dh * 4) as usize];
-    for py in 0..dh {
-        let v = (py as f32 + 0.5) / (dh as f32);
-        let sy = (st + v * sh - 0.5).clamp(st, (sb - 1.0).max(st));
-        let y0 = sy.floor() as i32;
-        let y1 = (y0 + 1).min((sb.ceil() as i32 - 1).max(y0));
-        let fy = (sy - y0 as f32).clamp(0.0, 1.0);
-        for px_i in 0..dw {
-            let u = (px_i as f32 + 0.5) / (dw as f32);
-            let sx = (sl + u * sw - 0.5).clamp(sl, (sr - 1.0).max(sl));
-            let x0 = sx.floor() as i32;
-            let x1 = (x0 + 1).min((sr.ceil() as i32 - 1).max(x0));
-            let fx = (sx - x0 as f32).clamp(0.0, 1.0);
-            let c00 = sample_px(x0, y0);
-            let c10 = sample_px(x1, y0);
-            let c01 = sample_px(x0, y1);
-            let c11 = sample_px(x1, y1);
-            let off = ((py * dw + px_i) * 4) as usize;
-            for ch in 0..4 {
-                let top = c00[ch] + (c10[ch] - c00[ch]) * fx;
-                let bot = c01[ch] + (c11[ch] - c01[ch]) * fx;
-                let val = top + (bot - top) * fy;
-                raw[off + ch] = val.round().clamp(0.0, 255.0) as u8;
+
+    let mut hasher = DefaultHasher::new();
+    2u8.hash(&mut hasher);
+    image_id.hash(&mut hasher);
+    tex.width.hash(&mut hasher);
+    tex.height.hash(&mut hasher);
+    hash_f32(&mut hasher, sl);
+    hash_f32(&mut hasher, st);
+    hash_f32(&mut hasher, sr);
+    hash_f32(&mut hasher, sb);
+    dw.hash(&mut hasher);
+    dh.hash(&mut hasher);
+    let fingerprint = hasher.finish();
+
+    let render_img = image_cache.get_or_build(fingerprint, || {
+        let max_x = (tex.width - 1) as i32;
+        let max_y = (tex.height - 1) as i32;
+        let sample_px = |ix: i32, iy: i32| -> [f32; 4] {
+            let x = ix.clamp(0, max_x) as usize;
+            let y = iy.clamp(0, max_y) as usize;
+            let argb = tex.pixels_argb[y * tex.width + x];
+            [
+                (argb & 0xff) as f32,         // B
+                ((argb >> 8) & 0xff) as f32,  // G
+                ((argb >> 16) & 0xff) as f32, // R
+                ((argb >> 24) & 0xff) as f32, // A
+            ]
+        };
+        let mut raw = vec![0u8; (dw * dh * 4) as usize];
+        for py in 0..dh {
+            let v = (py as f32 + 0.5) / (dh as f32);
+            let sy = (st + v * sh - 0.5).clamp(st, (sb - 1.0).max(st));
+            let y0 = sy.floor() as i32;
+            let y1 = (y0 + 1).min((sb.ceil() as i32 - 1).max(y0));
+            let fy = (sy - y0 as f32).clamp(0.0, 1.0);
+            for px_i in 0..dw {
+                let u = (px_i as f32 + 0.5) / (dw as f32);
+                let sx = (sl + u * sw - 0.5).clamp(sl, (sr - 1.0).max(sl));
+                let x0 = sx.floor() as i32;
+                let x1 = (x0 + 1).min((sr.ceil() as i32 - 1).max(x0));
+                let fx = (sx - x0 as f32).clamp(0.0, 1.0);
+                let c00 = sample_px(x0, y0);
+                let c10 = sample_px(x1, y0);
+                let c01 = sample_px(x0, y1);
+                let c11 = sample_px(x1, y1);
+                let off = ((py * dw + px_i) * 4) as usize;
+                for ch in 0..4 {
+                    let top = c00[ch] + (c10[ch] - c00[ch]) * fx;
+                    let bot = c01[ch] + (c11[ch] - c01[ch]) * fx;
+                    let val = top + (bot - top) * fy;
+                    raw[off + ch] = val.round().clamp(0.0, 255.0) as u8;
+                }
             }
         }
-    }
-    let img = RgbaImage::from_raw(dw, dh, raw)?;
-    let render_img = Arc::new(RenderImage::new(smallvec![Frame::new(img)]));
+        let img = RgbaImage::from_raw(dw, dh, raw)?;
+        Some(Arc::new(RenderImage::new(smallvec![Frame::new(img)])))
+    })?;
+
     let paint_bounds = Bounds {
         origin: point(
             px(f32::from(dst.origin.x).round()),
@@ -2822,6 +3236,7 @@ fn resample_bitmap_clamped(
 #[allow(clippy::too_many_arguments)]
 fn emit_quad_shape(
     ops: &mut Vec<PreparedOp>,
+    image_cache: &mut ImageCache2D,
     rect: Bounds<Pixels>,
     radii: Corners<Pixels>,
     paint: &RcPaint,
@@ -2835,8 +3250,18 @@ fn emit_quad_shape(
     let do_stroke = paint.style == 1 || paint.style == 2;
     if do_fill {
         if let Some(grad) = &paint.gradient
-            && let Some((paint_bounds, image)) =
-                rasterize_gradient_quad(grad, paint, snap, rect, radii, ox, oy, scale, matrix)
+            && let Some((paint_bounds, image)) = rasterize_gradient_quad(
+                grad,
+                paint,
+                snap,
+                rect,
+                radii,
+                ox,
+                oy,
+                scale,
+                matrix,
+                image_cache,
+            )
         {
             ops.push(PreparedOp::Image {
                 bounds: paint_bounds,
@@ -2899,7 +3324,7 @@ fn emit_polygon(
         pb.close();
         if let Ok(path) = pb.build() {
             ops.push(PreparedOp::Path {
-                path,
+                path: Some(path),
                 bg: resolve_paint_background(paint, snap, Bounds::default()),
             });
         }
@@ -2916,7 +3341,7 @@ fn emit_polygon(
         }
         if let Ok(path) = pb.build() {
             ops.push(PreparedOp::Path {
-                path,
+                path: Some(path),
                 bg: Background::from(resolve_paint_color(paint, snap)),
             });
         }
@@ -3023,7 +3448,7 @@ fn emit_rc_path(
     let do_stroke = paint.style == 1 || paint.style == 2;
     if do_fill && let Some(path) = build(PathBuilder::fill()) {
         ops.push(PreparedOp::Path {
-            path,
+            path: Some(path),
             bg: resolve_paint_background(paint, snap, bounds),
         });
     }
@@ -3031,7 +3456,7 @@ fn emit_rc_path(
         let w = (snap.coord(paint.stroke_width) * matrix.avg_scale()).max(1.0);
         if let Some(path) = build(PathBuilder::stroke(px(w))) {
             ops.push(PreparedOp::Path {
-                path,
+                path: Some(path),
                 bg: Background::from(resolve_paint_color(paint, snap)),
             });
         }
@@ -3134,6 +3559,91 @@ mod tests {
             (max_y - min_y - 40.0).abs() < 0.2,
             "height={}",
             max_y - min_y
+        );
+    }
+
+    #[test]
+    fn crop_visible_source_rect_preserves_center_crop_aspect_ratio() {
+        // 100x50 source drawn into a 200x200 destination with CROP (scale_type = 4):
+        // uniform scale = 4x (200/50), so the 400x200 scaled image is center-cropped to the
+        // middle 50x50 source region [25..75, 0..50].
+        let dst = Bounds {
+            origin: point(px(0.0), px(0.0)),
+            size: size(px(200.0), px(200.0)),
+        };
+        let (paint_dst, image_bounds) = compute_scaled_image_bounds(
+            dst,
+            (0.0, 0.0, 100.0, 50.0),
+            (100.0, 50.0),
+            bitmap_scale::CROP,
+            1.0,
+            1.0,
+        );
+        let (vl, vt, vr, vb) = visible_source_rect(
+            paint_dst,
+            image_bounds,
+            (0.0, 0.0, 100.0, 50.0),
+            (100.0, 50.0),
+        );
+        assert!((vl - 25.0).abs() < 0.1, "vl={vl}");
+        assert!((vr - 75.0).abs() < 0.1, "vr={vr}");
+        assert!(vt.abs() < 0.1, "vt={vt}");
+        assert!((vb - 50.0).abs() < 0.1, "vb={vb}");
+    }
+
+    #[test]
+    fn image_cache_2d_reuses_matching_fingerprint_and_tracks_stale_entries() {
+        let make_img = || {
+            let img = RgbaImage::from_raw(2, 2, vec![255u8; 16]).unwrap();
+            Some(Arc::new(RenderImage::new(smallvec![Frame::new(img)])))
+        };
+
+        // Frame 1: builds image for fingerprint 10.
+        let mut build_count = 0usize;
+        let mut frame1 = ImageCache2D::from_prev(HashMap::new());
+        let img1 = frame1
+            .get_or_build(10, || {
+                build_count += 1;
+                make_img()
+            })
+            .unwrap();
+        assert_eq!(build_count, 1);
+
+        // Same fingerprint again in frame 1 hits intra-frame cache.
+        let img1_dup = frame1
+            .get_or_build(10, || {
+                build_count += 1;
+                make_img()
+            })
+            .unwrap();
+        assert_eq!(build_count, 1);
+        assert!(Arc::ptr_eq(&img1, &img1_dup));
+
+        // Frame 2: same fingerprint reuses previous frame's RenderImage without rebuilding.
+        let mut frame2 = ImageCache2D::from_prev(frame1.next);
+        let img2 = frame2
+            .get_or_build(10, || {
+                build_count += 1;
+                make_img()
+            })
+            .unwrap();
+        assert_eq!(build_count, 1);
+        assert!(Arc::ptr_eq(&img1, &img2));
+        assert!(frame2.prev.is_empty(), "reused entry should not be stale");
+
+        // Frame 3: fingerprint changes to 20 -> builds new image and leaves 10 in `prev` to evict.
+        let mut frame3 = ImageCache2D::from_prev(frame2.next);
+        let img3 = frame3
+            .get_or_build(20, || {
+                build_count += 1;
+                make_img()
+            })
+            .unwrap();
+        assert_eq!(build_count, 2);
+        assert!(!Arc::ptr_eq(&img1, &img3));
+        assert!(
+            frame3.prev.contains_key(&10),
+            "unused entry must remain in prev for GPU eviction"
         );
     }
 }

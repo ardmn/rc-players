@@ -159,24 +159,30 @@ pub fn fill_triangle(
     let mut cy1 = s.cy1 as i32;
     let mut cy2 = s.cy2 as i32;
     let mut cy3 = s.cy3 as i32;
+    let minx_f = s.minx as f32;
     let mut off = s.miny * w;
     for y in s.miny..s.maxy {
         let mut cx1 = cy1;
         let mut cx2 = cy2;
         let mut cx3 = cy3;
-        let p = s.zoff + s.dy * (y as f32);
-        for x in s.minx..s.maxx {
+        let mut zval = s.zoff + s.dy * (y as f32) + s.dx * minx_f;
+        let z_row = &mut zbuf[off + s.minx..off + s.maxx];
+        let i_row = &mut img[off + s.minx..off + s.maxx];
+        let mut entered = false;
+        for (z_slot, i_slot) in z_row.iter_mut().zip(i_row.iter_mut()) {
             if cx1 > 0 && cx2 > 0 && cx3 > 0 {
-                let idx = x + off;
-                let zval = p + s.dx * (x as f32);
-                if zbuf[idx] > zval {
-                    zbuf[idx] = zval;
-                    img[idx] = bgra;
+                entered = true;
+                if *z_slot > zval {
+                    *z_slot = zval;
+                    *i_slot = bgra;
                 }
+            } else if entered {
+                break;
             }
             cx1 = cx1.wrapping_sub(s.fdy12);
             cx2 = cx2.wrapping_sub(s.fdy23);
             cx3 = cx3.wrapping_sub(s.fdy31);
+            zval += s.dx;
         }
         cy1 = cy1.wrapping_add(s.fdx12);
         cy2 = cy2.wrapping_add(s.fdx23);
@@ -227,32 +233,41 @@ pub fn fill_triangle_gouraud(
     let (a1, r1, g1, b1) = unpack_argb_f32(c1);
     let (a2, r2, g2, b2) = unpack_argb_f32(c2);
     let (a3, r3, g3, b3) = unpack_argb_f32(c3);
+    let (a1, r1, g1, b1) = (a1 * inv, r1 * inv, g1 * inv, b1 * inv);
+    let (a2, r2, g2, b2) = (a2 * inv, r2 * inv, g2 * inv, b2 * inv);
+    let (a3, r3, g3, b3) = (a3 * inv, r3 * inv, g3 * inv, b3 * inv);
 
+    let minx_f = s.minx as f32;
     let mut off = s.miny * w;
     for y in s.miny..s.maxy {
         let mut cx1 = cy1;
         let mut cx2 = cy2;
         let mut cx3 = cy3;
-        let p = s.zoff + s.dy * (y as f32);
-        for x in s.minx..s.maxx {
+        let mut zval = s.zoff + s.dy * (y as f32) + s.dx * minx_f;
+        let z_row = &mut zbuf[off + s.minx..off + s.maxx];
+        let i_row = &mut img[off + s.minx..off + s.maxx];
+        let mut entered = false;
+        for (z_slot, i_slot) in z_row.iter_mut().zip(i_row.iter_mut()) {
             if cx1 > 0 && cx2 > 0 && cx3 > 0 {
-                let idx = x + off;
-                let zval = p + s.dx * (x as f32);
-                if zbuf[idx] > zval {
-                    zbuf[idx] = zval;
-                    let w1 = (cx2 as f32) * inv;
-                    let w2 = (cx3 as f32) * inv;
-                    let w3 = (cx1 as f32) * inv;
+                entered = true;
+                if *z_slot > zval {
+                    *z_slot = zval;
+                    let w1 = cx2 as f32;
+                    let w2 = cx3 as f32;
+                    let w3 = cx1 as f32;
                     let a = (w1 * a1 + w2 * a2 + w3 * a3).clamp(0.0, 255.0) as u8;
                     let r = (w1 * r1 + w2 * r2 + w3 * r3).clamp(0.0, 255.0) as u8;
                     let g = (w1 * g1 + w2 * g2 + w3 * g3).clamp(0.0, 255.0) as u8;
                     let b = (w1 * b1 + w2 * b2 + w3 * b3).clamp(0.0, 255.0) as u8;
-                    img[idx] = [b, g, r, a];
+                    *i_slot = [b, g, r, a];
                 }
+            } else if entered {
+                break;
             }
             cx1 = cx1.wrapping_sub(s.fdy12);
             cx2 = cx2.wrapping_sub(s.fdy23);
             cx3 = cx3.wrapping_sub(s.fdy31);
+            zval += s.dx;
         }
         cy1 = cy1.wrapping_add(s.fdx12);
         cy2 = cy2.wrapping_add(s.fdx23);
@@ -330,6 +345,9 @@ pub fn fill_triangle_textured(
     let (a1, r1, g1, b1) = unpack_argb_f32(c1);
     let (a2, r2, g2, b2) = unpack_argb_f32(c2);
     let (a3, r3, g3, b3) = unpack_argb_f32(c3);
+    let (a1, r1, g1, b1) = (a1 * inv, r1 * inv, g1 * inv, b1 * inv);
+    let (a2, r2, g2, b2) = (a2 * inv, r2 * inv, g2 * inv, b2 * inv);
+    let (a3, r3, g3, b3) = (a3 * inv, r3 * inv, g3 * inv, b3 * inv);
 
     let (uiw1, uiw2, uiw3) = (u1 * iw1, u2 * iw2, u3 * iw3);
     let (viw1, viw2, viw3) = (v1 * iw1, v2 * iw2, v3 * iw3);
@@ -341,34 +359,39 @@ pub fn fill_triangle_textured(
     let fdx23 = s.fdx23 as i64;
     let fdx31 = s.fdx31 as i64;
 
+    let minx_f = s.minx as f32;
+    let tex_w_f = tex_w as f32;
+    let tex_h_f = tex_h as f32;
+    let max_tx = (tex_w - 1) as isize;
+    let max_ty = (tex_h - 1) as isize;
+
     let mut off = s.miny * w;
     for y in s.miny..s.maxy {
         let mut cx1 = cy1;
         let mut cx2 = cy2;
         let mut cx3 = cy3;
-        let p = s.zoff + s.dy * (y as f32);
-        for x in s.minx..s.maxx {
+        let mut zval = s.zoff + s.dy * (y as f32) + s.dx * minx_f;
+        let z_row = &mut zbuf[off + s.minx..off + s.maxx];
+        let i_row = &mut img[off + s.minx..off + s.maxx];
+        let mut entered = false;
+        for (z_slot, i_slot) in z_row.iter_mut().zip(i_row.iter_mut()) {
             if cx1 > 0 && cx2 > 0 && cx3 > 0 {
-                let idx = x + off;
-                let zval = p + s.dx * (x as f32);
-                if zbuf[idx] > zval {
-                    let w1 = (cx2 as f32) * inv;
-                    let w2 = (cx3 as f32) * inv;
-                    let w3 = (cx1 as f32) * inv;
+                entered = true;
+                if *z_slot > zval {
+                    let w1 = cx2 as f32;
+                    let w2 = cx3 as f32;
+                    let w3 = cx1 as f32;
                     let denom = w1 * iw1 + w2 * iw2 + w3 * iw3;
                     if denom != 0.0 {
                         let inv_w = 1.0 / denom;
                         let u = (w1 * uiw1 + w2 * uiw2 + w3 * uiw3) * inv_w;
                         let v = (w1 * viw1 + w2 * viw2 + w3 * viw3) * inv_w;
-                        let tx =
-                            ((u * tex_w as f32) as isize).clamp(0, (tex_w - 1) as isize) as usize;
-                        let ty = (((1.0 - v) * tex_h as f32) as isize)
-                            .clamp(0, (tex_h - 1) as isize)
-                            as usize;
+                        let tx = ((u * tex_w_f) as isize).clamp(0, max_tx) as usize;
+                        let ty = (((1.0 - v) * tex_h_f) as isize).clamp(0, max_ty) as usize;
                         let texel = tex[ty * tex_w + tx];
                         let ta = (texel >> 24) & 0xff;
                         if ta != 0 {
-                            zbuf[idx] = zval;
+                            *z_slot = zval;
                             let la = (w1 * a1 + w2 * a2 + w3 * a3).clamp(0.0, 255.0) as u32;
                             let lr = (w1 * r1 + w2 * r2 + w3 * r3).clamp(0.0, 255.0) as u32;
                             let lg = (w1 * g1 + w2 * g2 + w3 * g3).clamp(0.0, 255.0) as u32;
@@ -377,14 +400,17 @@ pub fn fill_triangle_textured(
                             let r = ((((texel >> 16) & 0xff) * lr) / 255) as u8;
                             let g = ((((texel >> 8) & 0xff) * lg) / 255) as u8;
                             let b = (((texel & 0xff) * lb) / 255) as u8;
-                            img[idx] = [b, g, r, a];
+                            *i_slot = [b, g, r, a];
                         }
                     }
                 }
+            } else if entered {
+                break;
             }
             cx1 -= fdy12;
             cx2 -= fdy23;
             cx3 -= fdy31;
+            zval += s.dx;
         }
         cy1 += fdx12;
         cy2 += fdx23;
@@ -416,23 +442,28 @@ pub fn fill_triangle_depth_only(
     let mut cy1 = s.cy1 as i32;
     let mut cy2 = s.cy2 as i32;
     let mut cy3 = s.cy3 as i32;
+    let minx_f = s.minx as f32;
     let mut off = s.miny * w;
     for y in s.miny..s.maxy {
         let mut cx1 = cy1;
         let mut cx2 = cy2;
         let mut cx3 = cy3;
-        let p = s.zoff + s.dy * (y as f32);
-        for x in s.minx..s.maxx {
+        let mut zval = s.zoff + s.dy * (y as f32) + s.dx * minx_f;
+        let z_row = &mut zbuf[off + s.minx..off + s.maxx];
+        let mut entered = false;
+        for z_slot in z_row.iter_mut() {
             if cx1 > 0 && cx2 > 0 && cx3 > 0 {
-                let idx = x + off;
-                let zval = p + s.dx * (x as f32);
-                if zbuf[idx] > zval {
-                    zbuf[idx] = zval;
+                entered = true;
+                if *z_slot > zval {
+                    *z_slot = zval;
                 }
+            } else if entered {
+                break;
             }
             cx1 = cx1.wrapping_sub(s.fdy12);
             cx2 = cx2.wrapping_sub(s.fdy23);
             cx3 = cx3.wrapping_sub(s.fdy31);
+            zval += s.dx;
         }
         cy1 = cy1.wrapping_add(s.fdx12);
         cy2 = cy2.wrapping_add(s.fdx23);
