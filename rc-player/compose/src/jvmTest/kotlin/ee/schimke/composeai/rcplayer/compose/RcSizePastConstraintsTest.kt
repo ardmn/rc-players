@@ -115,35 +115,47 @@ class RcSizePastConstraintsTest : RcSizeLayoutTest() {
       val largest = LARGEST_CONSTRAINTS_PX.toDp()
       for (size in listOf(PAST_INT_FLOAT.dp, Dp.Infinity)) {
         assertEquals(
-          constraintsFor(incoming = unbounded, modifier = Modifier.width(largest)),
-          constraintsFor(incoming = unbounded, modifier = Modifier.rcExactWidth(size)),
-          "width $size",
+          expected = constraintsFor(incoming = unbounded, modifier = Modifier.width(largest)),
+          actual = constraintsFor(incoming = unbounded, modifier = Modifier.rcExactWidth(size)),
+          message = "width $size",
         )
         assertEquals(
-          constraintsFor(incoming = unbounded, modifier = Modifier.height(largest)),
-          constraintsFor(incoming = unbounded, modifier = Modifier.rcExactHeight(size)),
-          "height $size",
+          expected = constraintsFor(incoming = unbounded, modifier = Modifier.height(largest)),
+          actual = constraintsFor(incoming = unbounded, modifier = Modifier.rcExactHeight(size)),
+          message = "height $size",
         )
       }
     }
 
   @Test
-  fun aRequiredWidthRangeMaximumPastConstraintsLeavesTheHeightAsAnInfiniteOneDoes() =
+  fun aRequiredWidthRangeMaximumPastConstraintsKeepsAFixedHeight() =
     with(density) {
       val incoming = Constraints(minHeight = TALL_FIXED_HEIGHT_PX, maxHeight = TALL_FIXED_HEIGHT_PX)
 
-      assertEquals(
-        expected =
-          constraintsFor(
-            incoming = incoming,
-            modifier = Modifier.rcRequiredWidthIn(max = Dp.Infinity),
-          ),
-        actual =
-          constraintsFor(
-            incoming = incoming,
-            modifier = Modifier.rcRequiredWidthIn(max = PAST_CONSTRAINTS_PX.toDp()),
-          ),
-      )
+      val childConstraints =
+        constraintsFor(
+          incoming = incoming,
+          modifier = Modifier.rcRequiredWidthIn(max = PAST_CONSTRAINTS_PX.toDp()),
+        )
+
+      assertEquals(expected = TALL_FIXED_HEIGHT_PX, actual = childConstraints.minHeight)
+      assertEquals(expected = TALL_FIXED_HEIGHT_PX, actual = childConstraints.maxHeight)
+    }
+
+  @Test
+  fun anExactWidthPastConstraintsKeepsAHeightTheParentFixed() =
+    with(density) {
+      val incoming = Constraints(minHeight = TALL_FIXED_HEIGHT_PX, maxHeight = TALL_FIXED_HEIGHT_PX)
+
+      val childConstraints =
+        constraintsFor(
+          incoming = incoming,
+          modifier = Modifier.rcExactWidth(PAST_CONSTRAINTS_PX.toDp()),
+        )
+      val flatConstraints = incoming.rcFixWidth(PAST_CONSTRAINTS_PX)
+
+      assertEquals(expected = TALL_FIXED_HEIGHT_PX, actual = childConstraints.maxHeight)
+      assertEquals(expected = TALL_FIXED_HEIGHT_PX, actual = flatConstraints.maxHeight)
     }
 
   @Test
@@ -153,12 +165,12 @@ class RcSizePastConstraintsTest : RcSizeLayoutTest() {
       val largest = LARGEST_CONSTRAINTS_PX.toDp()
 
       assertEquals(
-        constraintsFor(incoming = unbounded, modifier = Modifier.width(largest)),
-        unbounded.rcFixWidth(ROUNDED_PAST_INT_PX),
+        expected = constraintsFor(incoming = unbounded, modifier = Modifier.width(largest)),
+        actual = unbounded.rcFixWidth(ROUNDED_PAST_INT_PX),
       )
       assertEquals(
-        constraintsFor(incoming = unbounded, modifier = Modifier.height(largest)),
-        unbounded.rcFixHeight(ROUNDED_PAST_INT_PX),
+        expected = constraintsFor(incoming = unbounded, modifier = Modifier.height(largest)),
+        actual = unbounded.rcFixHeight(ROUNDED_PAST_INT_PX),
       )
     }
 
@@ -179,7 +191,10 @@ class RcSizePastConstraintsTest : RcSizeLayoutTest() {
         checkNotNull(widths)
       }
 
-      assertEquals(intrinsicsOf(Modifier.width(largest)), intrinsicsOf(Modifier.rcExactWidth(past)))
+      assertEquals(
+        expected = intrinsicsOf(Modifier.width(largest)),
+        actual = intrinsicsOf(Modifier.rcExactWidth(past)),
+      )
     }
 
   /** Content whose intrinsic width is [PAST_CONSTRAINTS_PX], more than a `Constraints` holds. */
@@ -213,14 +228,14 @@ class RcSizePastConstraintsTest : RcSizeLayoutTest() {
       val largest = LARGEST_CONSTRAINTS_PX.toDp()
       for (intrinsic in IntrinsicSize.entries) {
         assertEquals(
-          sizeUnderIntrinsicWidth(intrinsic, Modifier.widthIn(min = largest)),
-          sizeUnderIntrinsicWidth(intrinsic, Modifier.rcWidthIn(min = past)),
-          "widthIn under width($intrinsic)",
+          expected = sizeUnderIntrinsicWidth(intrinsic, Modifier.widthIn(min = largest)),
+          actual = sizeUnderIntrinsicWidth(intrinsic, Modifier.rcWidthIn(min = past)),
+          message = "widthIn under width($intrinsic)",
         )
         assertEquals(
-          sizeUnderIntrinsicWidth(intrinsic, Modifier.requiredWidthIn(min = largest)),
-          sizeUnderIntrinsicWidth(intrinsic, Modifier.rcRequiredWidthIn(min = past)),
-          "requiredWidthIn under width($intrinsic)",
+          expected = sizeUnderIntrinsicWidth(intrinsic, Modifier.requiredWidthIn(min = largest)),
+          actual = sizeUnderIntrinsicWidth(intrinsic, Modifier.rcRequiredWidthIn(min = past)),
+          message = "requiredWidthIn under width($intrinsic)",
         )
       }
     }
@@ -232,14 +247,14 @@ class RcSizePastConstraintsTest : RcSizeLayoutTest() {
       val largest = LARGEST_CONSTRAINTS_PX.toDp()
       for (intrinsic in IntrinsicSize.entries) {
         assertEquals(
-          sizeUnderIntrinsicHeight(intrinsic, Modifier.heightIn(min = largest)),
-          sizeUnderIntrinsicHeight(intrinsic, Modifier.rcHeightIn(min = past)),
-          "heightIn under height($intrinsic)",
+          expected = sizeUnderIntrinsicHeight(intrinsic, Modifier.heightIn(min = largest)),
+          actual = sizeUnderIntrinsicHeight(intrinsic, Modifier.rcHeightIn(min = past)),
+          message = "heightIn under height($intrinsic)",
         )
         assertEquals(
-          sizeUnderIntrinsicHeight(intrinsic, Modifier.requiredHeightIn(min = largest)),
-          sizeUnderIntrinsicHeight(intrinsic, Modifier.rcRequiredHeightIn(min = past)),
-          "requiredHeightIn under height($intrinsic)",
+          expected = sizeUnderIntrinsicHeight(intrinsic, Modifier.requiredHeightIn(min = largest)),
+          actual = sizeUnderIntrinsicHeight(intrinsic, Modifier.rcRequiredHeightIn(min = past)),
+          message = "requiredHeightIn under height($intrinsic)",
         )
       }
     }

@@ -112,8 +112,8 @@ class RcFlatLayoutSizeEdgeTest {
   }
 
   /**
-   * A FitBox chooses as it does for the largest exact width `Constraints` holds when an
-   * alternative's exact width is infinite.
+   * A FitBox chooses as for the largest exact width `Constraints` holds when an alternative's is
+   * infinite. AndroidX would take it (FitBoxLayout.java:128-150): a known gap, tracked separately.
    */
   @Test
   fun aFitBoxTreatsAnInfiniteExactWidthAsTheLargestOne() {
@@ -151,7 +151,7 @@ class RcFlatLayoutSizeEdgeTest {
     content: List<RcOperation>,
     leading: List<RcOperation> = emptyList(),
   ): List<RcOperation> =
-    listOf(RcBoxLayout(id, RC_NO_ANIMATION_ID, LAYOUT_START, LAYOUT_START)) +
+    listOf(RcBoxLayout(id, RC_NO_ANIMATION_ID, LAYOUT_START, LAYOUT_TOP)) +
       leading +
       listOf(width, height, RcLayoutContent(id + 1)) +
       content +
