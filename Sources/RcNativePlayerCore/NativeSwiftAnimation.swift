@@ -295,7 +295,7 @@ final class NativeSwiftFloatAnimationRuntime {
     if let springStiffness {
       if target != lastTarget {
         if !springIsFinite {
-          // A step towards a NaN or infinite target left the spring NaN; it restarts at rest on
+          // A step towards a NaN or infinite target left the spring non-finite; it restarts at rest on
           // the next target, as AndroidX CL 4474215 (b/591464230) does.
           springPosition = target
           springVelocity = 0

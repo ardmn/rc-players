@@ -3,6 +3,7 @@ package ee.schimke.composeai.rcplayer.runtime
 import ee.schimke.composeai.rcplayer.protocol.RcFloatExpression
 import ee.schimke.composeai.rcplayer.protocol.RcFloatWord
 import kotlin.math.abs
+import kotlin.math.sqrt
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -24,7 +25,7 @@ class RcFloatExpressionRuntimeTest {
     val tween =
       RcFloatExpressionRuntime(
         RcFloatExpression(
-          59,
+          ANIMATED_ID,
           listOf(RcFloatWord(SOURCE_REFERENCE)),
           listOf(RcFloatWord.literal(1f), RcFloatWord(4)),
         ),
@@ -47,7 +48,7 @@ class RcFloatExpressionRuntimeTest {
   private val runtime =
     RcFloatExpressionRuntime(
       RcFloatExpression(
-        id = 59,
+        id = ANIMATED_ID,
         expression = listOf(RcFloatWord(SOURCE_REFERENCE)),
         animation = SPRING,
       ),
@@ -158,7 +159,7 @@ class RcFloatExpressionRuntimeTest {
   }
 
   @Test
-  fun aSettledSpringTowardsNaNKeepsItsValueAndAsksForNoFrame() {
+  fun aSettledSpringTowardsNaNKeepsItsValueOnTheFirstFrameAndAsksForNoFrame() {
     val spring = SpringFrames(target = 1f, firstFrameSeconds = FRAME_SECONDS)
 
     spring.target = Float.NaN
@@ -221,7 +222,7 @@ class RcFloatExpressionRuntimeTest {
     private val runtime =
       RcFloatExpressionRuntime(
         RcFloatExpression(
-          id = 59,
+          id = ANIMATED_ID,
           expression = listOf(RcFloatWord(SOURCE_REFERENCE)),
           animation = SPRING,
         ),
@@ -248,17 +249,22 @@ class RcFloatExpressionRuntimeTest {
   /**
    * The non-finite cases are ports of the `floatExpressionSpring_*` tests of AndroidX CL 4474215
    * (b/591464230), `remote-core/src/test/.../SpringStopEngineTest.java`; the constants below are
-   * that file's, and a target here is its `done / total`.
+   * that file's, and a target here is its `done / total`. Its `setInitialValue_onMovingSpring_*`
+   * test has no port: [RcSpringAnimation.settleAt] already clears the velocity. The NaN-target
+   * frame request follows AndroidX `FloatExpression.apply` (FloatExpression.java:236-245).
    */
   private companion object {
+    /** The animated value's id in the captured document. */
+    const val ANIMATED_ID = 59
+
     /** A NaN-boxed reference to id 58, the integer `checked` flag in the captured document. */
     const val SOURCE_REFERENCE: Int = 0xff80003a.toInt()
 
     /** The spring's stiffness: `remote-m3`'s selection controls and the CL's spring spec. */
     const val STIFFNESS = 1400f
 
-    /** Critical damping for [STIFFNESS] at mass 1: 2 * sqrt(1400). */
-    const val CRITICAL_DAMPING = 74.83315f
+    /** Critical damping for [STIFFNESS] at mass 1, as the CL derives it. */
+    val CRITICAL_DAMPING = 2 * sqrt(STIFFNESS)
 
     /** How close the spring must stay to its rest value to stop, in the spring spec. */
     const val STOP_THRESHOLD = 0.001f
