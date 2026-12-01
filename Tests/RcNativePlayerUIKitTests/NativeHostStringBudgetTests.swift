@@ -21,7 +21,7 @@ import Testing
 
   /// A display's refresh rate, and a quarter of its frame: the most the text budget may take.
   static let displayFramesPerSecond = 60
-  @available(iOS 16.0, macOS 13.0, *)
+  @available(iOS 16.0, macOS 13.0, tvOS 16.0, watchOS 9.0, *)
   static var textBudgetTimePerFrame: Duration { .seconds(1) / displayFramesPerSecond / 4 }
 
   /// The places a host string shown by more of them than this exceeds the default frame work.
@@ -133,7 +133,7 @@ import Testing
   /// Finding a host string at a place reads its storage, not its contents: a frame showing a
   /// non-ASCII megabyte at every place the work allows stays far under one 60 Hz frame (hashing it
   /// at each place, as the budget once did, took 4.5 to 10 s).
-  @available(iOS 16.0, macOS 13.0, *)
+  @available(iOS 16.0, macOS 13.0, tvOS 16.0, watchOS 9.0, *)
   @Test func findingAHostStringAtAPlaceDoesNotReadItsContents() throws {
     let hostString = NativeHostStrings.megabyte(of: "\u{E9}")
     let mostPlaces = Self.placesPastTheFrameWork - 1
@@ -149,7 +149,7 @@ import Testing
 
   /// A frame lists the host's strings without reading them (hashing a non-ASCII megabyte into a
   /// set, as the snapshot once did, took about 10 ms a frame).
-  @available(iOS 16.0, macOS 13.0, *)
+  @available(iOS 16.0, macOS 13.0, tvOS 16.0, watchOS 9.0, *)
   @Test func aFrameListsTheHostsStringsWithoutReadingThem() throws {
     let session = try NativeSwiftDocumentSession.open(data: Documents.hostStringTexts(count: 1))
     let hostString = NativeHostStrings.megabyte(of: "\u{E9}")
