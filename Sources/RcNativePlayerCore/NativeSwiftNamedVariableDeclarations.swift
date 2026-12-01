@@ -134,4 +134,20 @@ public enum NativeSwiftNamedValue: Equatable, Sendable {
   case long(Int64)
   /// A float array, which replaces the list the document keeps at that name's id.
   case floatArray([Float])
+
+  /// Equal as Kotlin's `RcNamedValue` data classes are (`NativeSwiftKotlinEquality`), so a reopen's
+  /// seed check agrees with the controllers.
+  public static func == (lhs: Self, rhs: Self) -> Bool {
+    switch (lhs, rhs) {
+    case (.text(let lhs), .text(let rhs)): NativeSwiftKotlinEquality.sameCodeUnits(lhs, rhs)
+    case (.float(let lhs), .float(let rhs)): NativeSwiftKotlinEquality.sameBitsOrBothNaN(lhs, rhs)
+    case (.integer(let lhs, let lhsFloat), .integer(let rhs, let rhsFloat)):
+      lhs == rhs && NativeSwiftKotlinEquality.sameBitsOrBothNaN(lhsFloat, rhsFloat)
+    case (.color(let lhs), .color(let rhs)): lhs == rhs
+    case (.long(let lhs), .long(let rhs)): lhs == rhs
+    case (.floatArray(let lhs), .floatArray(let rhs)):
+      NativeSwiftKotlinEquality.sameBitsOrBothNaN(lhs, rhs)
+    case (.text, _), (.float, _), (.integer, _), (.color, _), (.long, _), (.floatArray, _): false
+    }
+  }
 }

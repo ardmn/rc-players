@@ -5,10 +5,22 @@ extension NativeSwiftDocumentSession {
   // MARK: - Writes
 
   /// Writes the float and its truncated integer, as AndroidX `RemoteComposeState.updateFloat`
-  /// publishes both (`RcPlayerState.storeFloat`).
+  /// publishes both (`RcPlayerState.storeFloat`). It ends the variable's settle.
   func storeFloat(_ id: Int, _ value: Float) {
-    floats[id] = value
-    integers[id] = nativeSwiftIntegerView(value)
+    endSettleOnFloatOverride(of: id, value: value)
+    writeFloatViews(variableID: id, value: value)
+  }
+
+  /// Ends the settle of `id` for a float write of `value`, which AndroidX's `overrideFloat` makes
+  /// an override, and `apply` adopts, only when it changes the value the id holds.
+  func endSettleOnFloatOverride(of id: Int, value: Float?) {
+    if value != floats[id] { scrollSettles.end(of: id) }
+  }
+
+  /// Both numeric views of a float write, without ending a settle: the settle's own writes.
+  func writeFloatViews(variableID: Int, value: Float) {
+    floats[variableID] = value
+    integers[variableID] = nativeSwiftIntegerView(value)
   }
 
   /// A float write that claims a system id so the clock stops overwriting it

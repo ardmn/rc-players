@@ -18,8 +18,8 @@ struct ScrollReadout: Decodable, Equatable {
   let contentLength: Float
 }
 
-/// The scroll-metrics fixtures (`renders/swift-creation/ScrollMetrics.swift.txt`) and the readouts
-/// the Kotlin player shows for them at rest, recorded by `RcScrollMetricsReferenceTest`.
+/// The scroll-metrics fixtures (`renders/swift-creation/ScrollMetrics.swift.txt`) and the Kotlin
+/// player's readouts of them at rest and after a paged release (`RcScrollMetricsReferenceTest`).
 enum ScrollMetricsDocument: String, CaseIterable {
   /// Four 240-point pages in a 240-point horizontal pager.
   case paged = "scroll-metrics-paged"
@@ -58,8 +58,7 @@ enum ScrollMetricsDocument: String, CaseIterable {
   /// The Kotlin player's readout of this document at rest.
   var kotlinReadout: ScrollReadout {
     get throws {
-      let recorded = try JSONDecoder().decode(
-        KotlinRecording.self, from: NativeTestFixtures.data("scroll-metrics.expected.json"))
+      let recorded = try Self.kotlinRecording()
       switch self {
       case .paged: return recorded.paged.rest
       case .list: return recorded.list.rest
@@ -67,10 +66,39 @@ enum ScrollMetricsDocument: String, CaseIterable {
     }
   }
 
+  /// The Kotlin player's readouts of the paged document once a drag released at rest has settled.
+  static var kotlinPagedReleases: KotlinRecording.PagedStates {
+    get throws { try kotlinRecording().paged }
+  }
+
+  /// The drag the Kotlin reference test replays on the paged document.
+  static var kotlinPagedDrag: KotlinRecording.PagedDrag {
+    get throws { try kotlinRecording().pagedDrag }
+  }
+
+  private static func kotlinRecording() throws -> KotlinRecording {
+    try JSONDecoder().decode(
+      KotlinRecording.self, from: NativeTestFixtures.data("scroll-metrics.expected.json"))
+  }
+
   /// `scroll-metrics.expected.json`: each document's readouts by state.
-  private struct KotlinRecording: Decodable {
+  struct KotlinRecording: Decodable {
     struct States: Decodable { let rest: ScrollReadout }
-    let paged: States
+    struct PagedStates: Decodable {
+      let rest: ScrollReadout
+      /// Released at rest 0.6 and 0.4 of a page along.
+      let releasedPastHalfAPage: ScrollReadout
+      let releasedShortOfHalfAPage: ScrollReadout
+    }
+    /// The drag's start in document pixels, and its release points as shares of a page.
+    struct PagedDrag: Decodable {
+      let startX: CGFloat
+      let y: CGFloat
+      let pastHalfAPage: CGFloat
+      let shortOfHalfAPage: CGFloat
+    }
+    let pagedDrag: PagedDrag
+    let paged: PagedStates
     let list: States
   }
 }
@@ -109,6 +137,38 @@ func firstScroll(in node: NativeSwiftNodeSnapshot) -> NativeSwiftNodeSnapshot? {
           viewportStep(at: belowTheScroll, seconds: 0.1, viewport: changed),
         ],
         timeSeconds: 0.1, viewport: changed)
+    }
+
+    /// Where a drag across the paged scroll starts, in document pixels: near its trailing edge, so
+    /// a drag of most of a page stays inside it. The Kotlin test's `pagedDrag`, checked for drift.
+    static let dragStart = CGPoint(x: 460, y: 100)
+    /// When a replayed drag moves and lets go, in seconds: any two instants after the touch down.
+    static let draggedAt: TimeInterval = 0.1
+    static let releasedAt: TimeInterval = 0.2
+
+    /// The paged document's readout `observedAfter` seconds after a drag `pixels` towards its end,
+    /// released at rest, followed by `later` steps.
+    static func readout(
+      ofPagedAfterDragging pixels: CGFloat, observedAfter seconds: TimeInterval,
+      later: [[String: Any]] = []
+    ) throws -> ScrollReadout {
+      let releaseX = dragStart.x - pixels
+      let steps =
+        [
+          touchStep(.touchDown, x: dragStart.x, at: 0),
+          touchStep(.touchDrag, x: releaseX, at: draggedAt),
+          touchStep(.touchUp, x: releaseX, at: releasedAt),
+        ] + later
+      return try readout(
+        of: .paged, steps: steps, timeSeconds: releasedAt + seconds, viewport: nil)
+    }
+
+    /// A replay step of `kind` at rest at (`x`, `y`), by default on the drag's line.
+    static func touchStep(
+      _ kind: NativeMacInputStep.Kind, x: CGFloat, y: CGFloat = dragStart.y,
+      at seconds: TimeInterval
+    ) -> [String: Any] {
+      ["kind": kind.rawValue, "x": x, "y": y, "at": seconds]
     }
 
     private static func readout(

@@ -703,8 +703,8 @@ public struct NativeSwiftDrawCommandSnapshot: Sendable, Equatable {
     }
   }
 
-  /// Compares commands with NaN-safe float equality so an unchanged NaN sentinel (such as
-  /// `DrawTextAnchored`'s unset `panY`) does not trigger unnecessary canvas redraws.
+  /// NaN-safe float equality, so an unchanged NaN sentinel (`DrawTextAnchored`'s unset `panY`)
+  /// does not redraw; text by code units, so a change of Unicode form does.
   public static func == (lhs: Self, rhs: Self) -> Bool {
     lhs.kind == rhs.kind
       && lhs.values.count == rhs.values.count
@@ -726,7 +726,7 @@ public struct NativeSwiftDrawCommandSnapshot: Sendable, Equatable {
       && lhs.filterQuality == rhs.filterQuality
       && lhs.usesComponentGeometry == rhs.usesComponentGeometry
       && lhs.gradient == rhs.gradient
-      && lhs.text == rhs.text
+      && NativeSwiftKotlinEquality.sameCodeUnits(lhs.text, rhs.text)
       && lhs.textSize == rhs.textSize
       && lhs.textFlags == rhs.textFlags
       && lhs.unsetValueIndices == rhs.unsetValueIndices
