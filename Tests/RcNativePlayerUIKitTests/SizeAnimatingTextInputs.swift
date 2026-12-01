@@ -15,19 +15,20 @@ enum SizeAnimatingTextInputs {
   /// More than one line.
   static let severalLines = 2
 
-  /// A one-line style, left-aligned and clipping unless told otherwise.
+  /// A one-line `TextLayout` style, left-aligned and clipping unless told otherwise.
   static func style(
-    alignment: NativeSwiftTextAlignment = .left, isJustified: Bool = false,
-    direction: NativeTextDirection = .leftToRight
+    alignment: NativeSwiftTextAlignment = .left, overflow: Int = NativeSwiftTextOverflow.clip,
+    maximumLines: Int = 1, isCoreText: Bool = false, hasLineLayoutProperty: Bool = false
   ) -> NativeSizeAnimatingTextStyle {
     NativeSizeAnimatingTextStyle(
-      alignment: alignment, isJustified: isJustified, direction: direction,
-      overflow: NativeSwiftTextOverflow.clip, maximumLines: 1)
+      alignment: alignment, overflow: overflow, maximumLines: maximumLines, isCoreText: isCoreText,
+      hasLineLayoutProperty: hasLineLayoutProperty)
   }
 
   /// `oneWord` at `textAscent`, one point per document unit, allowed `maximumLines` lines.
-  static func oneWordRun(maximumLines: Int) -> NativeTextRun {
+  static func oneWordRun(maximumLines: Int, forcesLineLayout: Bool = false) -> NativeTextRun {
     NativeTextRun(
-      text: oneWord, maximumLines: maximumLines, ascent: textAscent, pointsPerDocumentUnit: 1)
+      text: oneWord, maximumLines: maximumLines, ascent: textAscent, pointsPerDocumentUnit: 1,
+      forcesLineLayout: forcesLineLayout)
   }
 }

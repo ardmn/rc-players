@@ -1483,7 +1483,8 @@
           laidOutContent: arrangedBounds, shownContent: bounds)
         textLabels.forEach {
           $0.layoutInComponent(
-            sizeAnimating, documentScale: documentScale, layoutDensityScale: layoutDensityScale,
+            sizeAnimating, isCoreText: node.componentKind == NativeSwiftComponentKind.coreText,
+            documentScale: documentScale, layoutDensityScale: layoutDensityScale,
             layoutDirection: layoutDirection)
         }
       case .image: imageViews.forEach { $0.frame = bounds }
@@ -2117,31 +2118,30 @@
     }
 
     /// Lays the text out in `contentBoxes`' laid-out content box and shows it in its shown one.
+    ///
+    /// - Parameter isCoreText: Whether the component is a `CoreText`, which clips differently.
     func layoutInComponent(
-      _ contentBoxes: NativeSizeAnimatingText, documentScale: CGFloat, layoutDensityScale: CGFloat,
-      layoutDirection: NativeLayoutDirection
+      _ contentBoxes: NativeSizeAnimatingText, isCoreText: Bool, documentScale: CGFloat,
+      layoutDensityScale: CGFloat, layoutDirection: NativeLayoutDirection
     ) {
       configureParagraph(layoutDirection: layoutDirection)
       apply(documentScale: documentScale, layoutDensityScale: layoutDensityScale)
       let style = command.textStyle
       let paintStyle = NativeSizeAnimatingTextStyle(
-        alignment: style.alignment, isJustified: style.isJustified,
-        direction: layoutDirection == .rightToLeft ? .rightToLeft : .leftToRight,
-        overflow: style.overflow, maximumLines: style.maxLines)
+        alignment: style.alignment, overflow: style.overflow, maximumLines: style.maxLines,
+        isCoreText: isCoreText, hasLineLayoutProperty: style.hasLineLayoutProperty)
       let laidOut = contentBoxes.laidOutContent
-      let preferred = preferredSize(maximumWidth: laidOut.width)
-      frame = contentBoxes.aligned(
-        CGRect(
-          origin: laidOut.origin,
-          size: CGSize(width: laidOut.width, height: min(preferred.height, laidOut.height))),
-        style: paintStyle)
-      let clip = contentBoxes.clip(
+      let paint = contentBoxes.paint(
         text ?? "", style: paintStyle, ascent: font.ascender,
         pointsPerDocumentUnit: documentScale
       ) {
         preferredSize(maximumWidth: .greatestFiniteMagnitude).width
       }
-      layer.mask(to: clip.map { convert($0, from: superview) })
+      let preferred = preferredSize(maximumWidth: paint.measuringWidth)
+      frame = CGRect(
+        x: laidOut.minX + paint.alignmentShift, y: laidOut.minY, width: paint.lineWidth,
+        height: min(preferred.height, laidOut.height))
+      layer.mask(to: paint.clip.map { convert($0, from: superview) })
     }
 
     private func configureFont() {

@@ -126,6 +126,13 @@ enum NativeSizeAnimationTestDocuments {
     }
   }
 
+  /// The 60 Hz frame the text tests write a width on, and one two frames later: inside the
+  /// default 300 ms motion.
+  static let textWidthWriteFrame = 1
+  static let textMidAnimationFrame = 3
+  /// A width the text lays out its lines in only as AndroidX's one run (TextLayout.java:532).
+  static let noWidth: Float = 0
+
   /// The lines `wrappingText` may take: one per word.
   static let wrappingTextLines = 4
   /// Tall enough for `wrappingText` on `wrappingTextLines` lines at `NativeTestWire.text`'s 16 pt.

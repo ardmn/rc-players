@@ -12,10 +12,11 @@ import QuartzCore
   @_spi(LayoutAnimation) import RcNativePlayerCore
 #endif
 
-/// How a text paints while its box animates: lines keep their laid-out width, and the block is
-/// aligned in and clipped to the animated box (TextLayout.java:339-367, CoreText.java:533-567).
+/// How a text paints while its box animates: wrapped lines keep their laid-out width, a one-line
+/// run is drawn whole, and the block is aligned in and clipped to the animated box
+/// (TextLayout.java:339-378, CoreText.java:533-572).
 struct NativeSizeAnimatingText {
-  /// The content box as laid out; lines break at its width.
+  /// The content box as laid out; wrapped lines break at its width.
   var laidOutContent: CGRect
   /// The text's content box this frame.
   var shownContent: CGRect
@@ -24,62 +25,98 @@ struct NativeSizeAnimatingText {
   /// does not count as resizing.
   static let sizeTolerance: CGFloat = 1.0 / 256
 
-  /// `label` shifted by its alignment's share of the width change: AndroidX aligns the block in
-  /// the animated width.
-  func aligned(_ label: CGRect, style: NativeSizeAnimatingTextStyle) -> CGRect {
-    guard isResizing else { return label }
-
-    let alignment = NativeTextPolicy.alignment(
-      value: style.alignment, justified: style.isJustified, direction: style.direction)
-    return label.offsetBy(dx: alignment.shareOfExtraWidth * widthDifference, dy: 0)
-  }
-
-  /// The animated box `text` clips to while it resizes; a visible overflow clips only a single
-  /// run wider than it (TextLayout.java:355-378, CoreText.java:549-572).
+  /// How `text` paints this frame; a settled text paints as laid out.
   ///
   /// - Parameters:
   ///   - ascent: The font's ascent in points, as a positive distance.
   ///   - pointsPerDocumentUnit: Points per document unit, AndroidX's canvas unit.
-  ///   - oneLineWidth: Measures `text` on one line; called only when the result depends on it.
-  func clip(
+  ///   - oneLineWidth: Measures `text` on one line; called only while the box resizes.
+  func paint(
     _ text: String, style: NativeSizeAnimatingTextStyle, ascent: CGFloat,
     pointsPerDocumentUnit: CGFloat, oneLineWidth: () -> CGFloat
-  ) -> CGRect? {
+  ) -> NativeSizeAnimatingTextPaint {
+    guard isResizing else { return NativeSizeAnimatingTextPaint(settledIn: laidOutContent) }
+
     let run = NativeTextRun(
       text: text, maximumLines: style.maximumLines, ascent: ascent,
-      pointsPerDocumentUnit: pointsPerDocumentUnit)
-    let clips =
-      isResizing
-      && (style.overflow != NativeSwiftTextOverflow.visible
-        || run.paintsAsOneRun(
-          widerThan: shownContent.width, laidOutIn: laidOutContent.width,
-          oneLineWidth: oneLineWidth))
-    return clips ? shownContent : nil
+      pointsPerDocumentUnit: pointsPerDocumentUnit,
+      forcesLineLayout: style.forcesLineLayout)
+    let oneRunWidth = run.oneRunWidth(laidOutIn: laidOutContent.width, oneLineWidth: oneLineWidth)
+    let lineWidth =
+      oneRunWidth.map { max(laidOutContent.width, shownContent.width, $0) }
+      ?? laidOutContent.width
+    let clips = style.clips(oneRunWidth: oneRunWidth, shownWidth: shownContent.width)
+    return NativeSizeAnimatingTextPaint(
+      lineWidth: lineWidth, isOneRun: oneRunWidth != nil,
+      alignmentShift: style.alignment.shareOfExtraWidth * (shownContent.width - lineWidth),
+      clip: clips ? shownContent : nil)
   }
 
-  /// How much wider the animated box is than the laid-out one.
-  private var widthDifference: CGFloat { shownContent.width - laidOutContent.width }
-
   private var isResizing: Bool {
-    abs(widthDifference) > Self.sizeTolerance
+    abs(shownContent.width - laidOutContent.width) > Self.sizeTolerance
       || abs(shownContent.height - laidOutContent.height) > Self.sizeTolerance
+  }
+}
+
+/// Where and how wide a size-animating text's label draws this frame, and what it clips to.
+struct NativeSizeAnimatingTextPaint: Equatable {
+  /// The width the label lays its lines out in.
+  var lineWidth: CGFloat
+  /// Whether AndroidX paints the text as one run, one line tall at any width it fits.
+  var isOneRun: Bool
+  /// How far right of the laid-out content box the label moves to sit aligned in the shown one.
+  var alignmentShift: CGFloat
+  /// The shown content box the text clips to, or nil when it does not clip.
+  var clip: CGRect?
+
+  /// The width to measure the label's height at: unbounded for one run, so its one-line
+  /// measurement is reused every frame.
+  var measuringWidth: CGFloat { isOneRun ? .greatestFiniteMagnitude : lineWidth }
+}
+
+extension NativeSizeAnimatingTextPaint {
+  /// `laidOutContent`'s label, unmoved and unclipped.
+  init(settledIn laidOutContent: CGRect) {
+    self.init(lineWidth: laidOutContent.width, isOneRun: false, alignmentShift: 0, clip: nil)
   }
 }
 
 /// The parts of a text's style that decide how it paints while its box animates.
 struct NativeSizeAnimatingTextStyle {
   var alignment: NativeSwiftTextAlignment
-  var isJustified: Bool
-  /// The direction a start or end alignment resolves in.
-  var direction: NativeTextDirection
   /// A `NativeSwiftTextOverflow` value.
   var overflow: Int
   /// The most lines the document lets the text take.
   var maximumLines: Int
+  /// Whether the text is a `CoreText`, which clips a one run by its overflow as well
+  /// (CoreText.java:563).
+  var isCoreText: Bool
+  /// Whether the text has a property `CoreText` always lays out as lines, such as autosize or
+  /// letter spacing (CoreText.java:728-810).
+  var hasLineLayoutProperty: Bool
+
+  /// Whether AndroidX lays the text out as lines at any width; an ellipsis forces it only in
+  /// `CoreText` (CoreText.java:794-798; TextLayout.java:511-517 leaves it as a TODO).
+  fileprivate var forcesLineLayout: Bool {
+    let ellipsizes = [
+      NativeSwiftTextOverflow.ellipsis, NativeSwiftTextOverflow.startEllipsis,
+      NativeSwiftTextOverflow.middleEllipsis,
+    ].contains(overflow)
+    return hasLineLayoutProperty || (isCoreText && ellipsizes)
+  }
+
+  /// Whether the text clips to its shown box while it resizes: lines by their overflow, a one run
+  /// when wider than the box, or by its overflow in `CoreText` (TextLayout.java:355-378,
+  /// CoreText.java:549-572).
+  fileprivate func clips(oneRunWidth: CGFloat?, shownWidth: CGFloat) -> Bool {
+    let clipsByOverflow = overflow != NativeSwiftTextOverflow.visible
+    return oneRunWidth.map { $0 > shownWidth || (isCoreText && clipsByOverflow) }
+      ?? clipsByOverflow
+  }
 }
 
-/// A text as AndroidX measures it to choose between one run and wrapped lines
-/// (TextLayout.java:509-560, CoreText.java:800-882).
+/// A text as AndroidX measures it to choose between one run and lines
+/// (TextLayout.java:509-560, CoreText.java:785-882).
 struct NativeTextRun {
   /// The characters the text shows.
   var text: String
@@ -89,25 +126,21 @@ struct NativeTextRun {
   var ascent: CGFloat
   /// Points per document unit: AndroidX measures text in those canvas units.
   var pointsPerDocumentUnit: CGFloat
+  /// Whether the style lays the text out as lines at any width.
+  var forcesLineLayout: Bool = false
 
-  /// Whether AndroidX paints the text as one run wider than `shownWidth`.
+  /// The run's one-line width when AndroidX paints the text as one run, or nil when it lays it out
+  /// as lines.
   ///
-  /// - Parameter oneLineWidth: Measures the whole text on one line; not called for a text with a
-  ///   line or tab break.
-  func paintsAsOneRun(
-    widerThan shownWidth: CGFloat, laidOutIn laidOutWidth: CGFloat, oneLineWidth: () -> CGFloat
-  ) -> Bool {
+  /// - Parameter oneLineWidth: Measures the whole text on one line; not called for a text laid
+  ///   out as lines whatever its width.
+  func oneRunWidth(laidOutIn laidOutWidth: CGFloat, oneLineWidth: () -> CGFloat) -> CGFloat? {
     let breaksLines = text.unicodeScalars.contains { $0 == "\n" || $0 == "\t" }
-    return !breaksLines
-      && isOneRun(ofWidth: oneLineWidth(), widerThan: shownWidth, laidOutIn: laidOutWidth)
-  }
+    guard !forcesLineLayout, !breaksLines else { return nil }
 
-  /// Whether a run `width` wide with no line break paints as one run wider than `shownWidth`.
-  private func isOneRun(
-    ofWidth width: CGFloat, widerThan shownWidth: CGFloat, laidOutIn laidOutWidth: CGFloat
-  ) -> Bool {
+    let width = oneLineWidth()
     let wraps = maximumLines > 1 && laidOutWidth > 0 && width + roundedAscent > laidOutWidth
-    return !wraps && width > shownWidth
+    return wraps ? nil : width
   }
 
   /// The ascent as AndroidX reports it: `Math.round` of the negative ascent in document units
@@ -145,14 +178,24 @@ extension CALayer {
   }
 }
 
-extension NativeResolvedTextAlignment {
-  /// The part of a box's extra width that goes before a block aligned this way.
+extension NativeSwiftTextAlignment {
+  /// The part of a box's extra width that goes before a block aligned this way: AndroidX reads
+  /// the alignment value alone, whatever the direction (TextLayout.java:339-353).
   fileprivate var shareOfExtraWidth: CGFloat {
     switch self {
-    case .left, .justified: 0
+    case .left, .start, .justify: 0
     case .center: 0.5
-    case .right: 1
+    case .right, .end: 1
     }
   }
 }
 
+#if canImport(UIKit)
+  extension NativeTextStyle {
+    /// Whether the style has a property `CoreText` always lays out as lines (CoreText.java:800-810).
+    var hasLineLayoutProperty: Bool {
+      letterSpacing != 0 || lineHeightMultiplier != 1 || lineHeightAdd > 0 || isUnderlined
+        || isStruckThrough || isJustified || breakStrategy > 0 || hyphenation > 0
+    }
+  }
+#endif

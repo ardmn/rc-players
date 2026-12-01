@@ -4,8 +4,8 @@ import Testing
 @testable import RcNativePlayerCore
 @testable import RcNativePlayerUIKit
 
-/// Whether AndroidX paints a text as one run or as wrapped lines, which decides whether a
-/// visible-overflow text clips while its box animates (TextLayout.java:509-560).
+/// Whether AndroidX paints a text as one run or as lines, which decides how wide its label is and
+/// whether it clips while its box animates (TextLayout.java:509-560, CoreText.java:785-882).
 @Suite struct NativeSizeAnimatingTextRunTests {
   typealias Inputs = SizeAnimatingTextInputs
 
@@ -21,11 +21,9 @@ import Testing
       pointsPerDocumentUnit: pointsPerDocumentUnit)
     let widthThatJustFits = Inputs.wideWidth - roundedAscentInDocumentUnits * pointsPerDocumentUnit
 
-    let paintsAsOneRun = run.paintsAsOneRun(
-      widerThan: Inputs.narrowWidth, laidOutIn: Inputs.wideWidth
-    ) { widthThatJustFits }
+    let oneRunWidth = run.oneRunWidth(laidOutIn: Inputs.wideWidth) { widthThatJustFits }
 
-    #expect(paintsAsOneRun)
+    #expect(oneRunWidth == widthThatJustFits)
   }
 
   /// AndroidX lays a text with a line or tab break out as lines (TextLayout.java:519-527), so it
@@ -36,14 +34,27 @@ import Testing
       text: text, maximumLines: 1, ascent: Inputs.textAscent, pointsPerDocumentUnit: 1)
     var measurements = 0
 
-    let paintsAsOneRun = run.paintsAsOneRun(
-      widerThan: Inputs.narrowWidth, laidOutIn: Inputs.wideWidth
-    ) {
+    let oneRunWidth = run.oneRunWidth(laidOutIn: Inputs.wideWidth) {
       measurements += 1
       return Inputs.wideWidth
     }
 
-    #expect(!paintsAsOneRun)
+    #expect(oneRunWidth == nil)
+    #expect(measurements == 0)
+  }
+
+  /// `CoreText` lays a text with autosize, letter spacing and the like out as lines at any width
+  /// (CoreText.java:800-810), so it is never one run and is never measured.
+  @Test func aRunWhoseStyleForcesLineLayoutIsNotPaintedAsOneRun() {
+    let run = Inputs.oneWordRun(maximumLines: 1, forcesLineLayout: true)
+    var measurements = 0
+
+    let oneRunWidth = run.oneRunWidth(laidOutIn: Inputs.wideWidth) {
+      measurements += 1
+      return Inputs.narrowWidth
+    }
+
+    #expect(oneRunWidth == nil)
     #expect(measurements == 0)
   }
 
@@ -51,30 +62,25 @@ import Testing
   /// width (TextLayout.java:532); one allowed a single line stays one run.
   @Test func aRunWhoseWidthPlusAscentPassesTheBoxWrapsOnlyWhenAllowedSeveralLines() {
     let widthLeavingLessThanTheAscent = Inputs.wideWidth - Inputs.textAscent / 2
-    func paintsAsOneRun(maximumLines: Int, widerThan shownWidth: CGFloat) -> Bool {
-      Inputs.oneWordRun(maximumLines: maximumLines).paintsAsOneRun(
-        widerThan: shownWidth, laidOutIn: Inputs.wideWidth
-      ) { widthLeavingLessThanTheAscent }
+    func oneRunWidth(maximumLines: Int) -> CGFloat? {
+      Inputs.oneWordRun(maximumLines: maximumLines).oneRunWidth(laidOutIn: Inputs.wideWidth) {
+        widthLeavingLessThanTheAscent
+      }
     }
 
-    let severalLinesInNarrowBox = paintsAsOneRun(
-      maximumLines: Inputs.severalLines, widerThan: Inputs.narrowWidth)
-    let oneLineInNarrowBox = paintsAsOneRun(maximumLines: 1, widerThan: Inputs.narrowWidth)
-    let oneLineInWideBox = paintsAsOneRun(maximumLines: 1, widerThan: Inputs.wideWidth)
+    let severalLines = oneRunWidth(maximumLines: Inputs.severalLines)
+    let oneLine = oneRunWidth(maximumLines: 1)
 
-    #expect(!severalLinesInNarrowBox)
-    #expect(oneLineInNarrowBox)
-    #expect(!oneLineInWideBox)
+    #expect(severalLines == nil)
+    #expect(oneLine == widthLeavingLessThanTheAscent)
   }
 
   /// AndroidX lays a text out as lines only within a positive width (TextLayout.java:532).
   @Test func aRunLaidOutAtNoWidthIsPaintedAsOneRun() {
     let run = Inputs.oneWordRun(maximumLines: Inputs.severalLines)
 
-    let paintsAsOneRun = run.paintsAsOneRun(widerThan: Inputs.narrowWidth, laidOutIn: 0) {
-      Inputs.wideWidth
-    }
+    let oneRunWidth = run.oneRunWidth(laidOutIn: 0) { Inputs.wideWidth }
 
-    #expect(paintsAsOneRun)
+    #expect(oneRunWidth == Inputs.wideWidth)
   }
 }
