@@ -8,6 +8,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcFloatConstant
 import ee.schimke.composeai.rcplayer.protocol.RcFloatExpression
 import ee.schimke.composeai.rcplayer.protocol.RcFloatWord
 import ee.schimke.composeai.rcplayer.protocol.RcHeader
+import ee.schimke.composeai.rcplayer.protocol.RcHostNames
 import ee.schimke.composeai.rcplayer.protocol.RcNamedVariable
 import ee.schimke.composeai.rcplayer.protocol.RcNoArg
 import ee.schimke.composeai.rcplayer.protocol.RcOpcodes
@@ -87,7 +88,7 @@ class RcNativeHostFloatOverrideTest {
           RcNamedVariable(
             id = CHOSEN_ID,
             type = RcNamedVariable.FLOAT_TYPE,
-            name = rcUserName(CHOSEN_NAME),
+            name = RcHostNames.userName(CHOSEN_NAME),
           ),
           RcFloatExpression(
             id = SHOWN_ID,
@@ -97,12 +98,12 @@ class RcNativeHostFloatOverrideTest {
           RcNamedVariable(
             id = SHOWN_ID,
             type = RcNamedVariable.FLOAT_TYPE,
-            name = rcUserName(SHOWN_NAME),
+            name = RcHostNames.userName(SHOWN_NAME),
           ),
           RcNamedVariable(
             id = FIRST_BITMAP_ID,
             type = RcNamedVariable.IMAGE_TYPE,
-            name = rcUserName(IMAGE_NAME),
+            name = RcHostNames.userName(IMAGE_NAME),
           ),
           RcRootLayout(componentId = ROOT_COMPONENT_ID),
           RcDrawBitmap(

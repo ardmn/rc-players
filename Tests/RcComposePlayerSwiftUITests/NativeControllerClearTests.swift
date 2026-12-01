@@ -97,6 +97,24 @@
       #expect(text(NativeTestDocuments.labelID, in: player.view) == "Idle")
     }
 
+    /// A handed value, then a clear and a write of the same text in another Unicode form in one
+    /// turn: Kotlin's map diff compares code units, sees a change, and sets the new form.
+    @Test func aClearThenACanonicallyEquivalentWriteInOneTurnIsDelivered() async throws {
+      let player = try await player()
+      let composedEAcute = UnicodeTestStrings.composedEAcute
+      let decomposedEAcute = UnicodeTestStrings.decomposedEAcute
+      #expect(player.controller.setString(composedEAcute, for: "label"))
+      try await settle(player)
+
+      #expect(player.controller.clear("label"))
+      #expect(player.controller.setString(decomposedEAcute, for: "label"))
+      try await settle(player)
+
+      let shown = text(NativeTestDocuments.labelID, in: player.view)
+      #expect(
+        shown?.utf8.elementsEqual(decomposedEAcute.utf8) == true, "\(String(describing: shown))")
+    }
+
     /// A clear the session took is not undone by a reopen: the reopened session does not carry the
     /// cleared value, and the seed does not bring it back.
     @Test func aClearedValueStaysClearedAcrossAReopen() async throws {

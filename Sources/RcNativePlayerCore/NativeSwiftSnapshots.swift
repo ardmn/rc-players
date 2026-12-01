@@ -26,7 +26,7 @@ public enum NativeSwiftPathCommand {
 
 /// A path command token as the wire spells it: the command id in a quiet NaN's payload.
 func pathCommandWord(_ command: Int) -> UInt32 {
-  0x7fc0_0000 | UInt32(command)
+  NativeSwiftFloatExpression.referenceWord(UInt32(command))
 }
 
 /// The themes a host can request and a `THEME` operation can scope to: every value AndroidX defines.
@@ -716,8 +716,8 @@ public struct NativeSwiftDrawCommandSnapshot: Sendable, Equatable {
     }
   }
 
-  /// Compares commands with NaN-safe float equality so an unchanged NaN sentinel (such as
-  /// `DrawTextAnchored`'s unset `panY`) does not trigger unnecessary canvas redraws.
+  /// NaN-safe float equality, so an unchanged NaN sentinel (`DrawTextAnchored`'s unset `panY`)
+  /// does not redraw; text by code units, so a change of Unicode form does.
   public static func == (lhs: Self, rhs: Self) -> Bool {
     lhs.kind == rhs.kind
       && lhs.values.count == rhs.values.count
@@ -739,7 +739,7 @@ public struct NativeSwiftDrawCommandSnapshot: Sendable, Equatable {
       && lhs.filterQuality == rhs.filterQuality
       && lhs.usesComponentGeometry == rhs.usesComponentGeometry
       && lhs.gradient == rhs.gradient
-      && lhs.text == rhs.text
+      && NativeSwiftKotlinEquality.sameCodeUnits(lhs.text, rhs.text)
       && lhs.textSize == rhs.textSize
       && lhs.textFlags == rhs.textFlags
       && lhs.unsetValueIndices == rhs.unsetValueIndices

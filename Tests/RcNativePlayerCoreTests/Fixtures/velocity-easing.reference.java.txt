@@ -1,0 +1,46 @@
+// Generates velocity-easing.reference.json: compile with AndroidX's VelocityEasing.java (androidx-main
+// 66ea9cc404a424fed77dbc050d7e6d3143ec8a6f, annotations stripped) and run `java Main`.
+import java.util.Locale;
+public class Main {
+  // Hand-copied from TouchExpression.touchUp (TouchExpression.java:571): time = min(2, maxTime*|dest-releasePosition|/(2*maxVelocity)), defaults 1, 5, 7.
+  static void run(StringBuilder json, String name, float releasePosition, float dest, float slope) {
+    float maxTime = 1, maxAcceleration = 5, maxVelocity = 7;
+    float time = Math.min(2, maxTime * Math.abs(dest - releasePosition) / (2 * maxVelocity));
+    VelocityEasing easing = new VelocityEasing();
+    easing.config(releasePosition, dest, slope, time, maxAcceleration, maxVelocity, null);
+    json.append(String.format(Locale.ROOT, "{\"name\":\"%s\",\"releasePosition\":%s,\"destination\":%s,\"slope\":%s,\"time\":%s,\"duration\":%s,", name, releasePosition, dest, slope, time, easing.getDuration()));
+    samples(json, easing);
+  }
+  // VelocityEasing.config called directly with explicit limits, to reach the stages touchUp's defaults do not.
+  static void config(StringBuilder json, String name, float releasePosition, float dest, float slope, float maxTime, float maxAcceleration, float maxVelocity) {
+    VelocityEasing easing = new VelocityEasing();
+    easing.config(releasePosition, dest, slope, maxTime, maxAcceleration, maxVelocity, null);
+    json.append(String.format(Locale.ROOT, "{\"name\":\"%s\",\"releasePosition\":%s,\"destination\":%s,\"slope\":%s,\"maximumTime\":%s,\"maximumAcceleration\":%s,\"maximumVelocity\":%s,\"duration\":%s,", name, releasePosition, dest, slope, maxTime, maxAcceleration, maxVelocity, easing.getDuration()));
+    samples(json, easing);
+  }
+  static void samples(StringBuilder json, VelocityEasing easing) {
+    float[] sampleTimes = {0f, 0.05f, 0.1f, 0.25f, 0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.9f, 2f, 2.5f};
+    json.append("\"samples\":[");
+    for (int i = 0; i < sampleTimes.length; i++) {
+      json.append(String.format(Locale.ROOT, "%s{\"seconds\":%s,\"position\":%s}", i == 0 ? "" : ",", sampleTimes[i], easing.getPos(sampleTimes[i])));
+    }
+    json.append("]}");
+  }
+  public static void main(String[] args) {
+    StringBuilder json = new StringBuilder("{\"_source\":\"AndroidX VelocityEasing.java at androidx-main 66ea9cc404a424fed77dbc050d7e6d3143ec8a6f, configured as TouchExpression.touchUp configures it\",\"cases\":[");
+    run(json, "releaseAtRestForward", 288f, 480f, 0f); json.append(",");
+    run(json, "releaseAtRestBack", 192f, 0f, 0f); json.append(",");
+    run(json, "flingForward", 48f, 480f, 1000f); json.append(",");
+    run(json, "flingBackward", 1000f, 480f, -1500f); json.append(",");
+    run(json, "rampDown", 0f, 500f, 1000f); json.append(",");
+    run(json, "shortHop", 100f, 110f, 0f); json.append(",");
+    run(json, "alreadyThere", 480f, 480f, 0f); json.append(",");
+    run(json, "overshootPastTheMaximum", 1095f, 960f, 100f); json.append(",");
+    config(json, "cruiseThenRampDown", 0f, 100f, 50f, 3f, 100f, 200f); json.append(",");
+    config(json, "rampUpRampDown", 0f, 100f, 1f, 10f, 100f, 1000f); json.append(",");
+    // A start already at the destination, with time to move: config nudges it one unit away first.
+    config(json, "alreadyThereWithTime", 100f, 100f, 0f, 1f, 5f, 7f);
+    json.append("]}");
+    System.out.println(json);
+  }
+}

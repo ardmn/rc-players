@@ -14,6 +14,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcFloatConstant
 import ee.schimke.composeai.rcplayer.protocol.RcFloatWord
 import ee.schimke.composeai.rcplayer.protocol.RcHeader
 import ee.schimke.composeai.rcplayer.protocol.RcHeightModifier
+import ee.schimke.composeai.rcplayer.protocol.RcHostNames
 import ee.schimke.composeai.rcplayer.protocol.RcLayoutContent
 import ee.schimke.composeai.rcplayer.protocol.RcNamedVariable
 import ee.schimke.composeai.rcplayer.protocol.RcOperation
@@ -143,7 +144,11 @@ internal object RcDescribedBoxDocuments {
   fun hostFloat(id: Int, name: String, initial: Float): List<RcOperation> =
     listOf(
       RcFloatConstant(id = id, value = literal(initial)),
-      RcNamedVariable(id = id, type = RcNamedVariable.FLOAT_TYPE, name = rcUserName(name)),
+      RcNamedVariable(
+        id = id,
+        type = RcNamedVariable.FLOAT_TYPE,
+        name = RcHostNames.userName(name),
+      ),
     )
 
   fun width(type: Int, value: Float): RcWidthModifier =

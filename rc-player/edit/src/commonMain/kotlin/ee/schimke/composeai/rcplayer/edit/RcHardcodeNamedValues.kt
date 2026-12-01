@@ -9,6 +9,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcFloatConstant
 import ee.schimke.composeai.rcplayer.protocol.RcFloatList
 import ee.schimke.composeai.rcplayer.protocol.RcFloatWord
 import ee.schimke.composeai.rcplayer.protocol.RcFontData
+import ee.schimke.composeai.rcplayer.protocol.RcHostNames
 import ee.schimke.composeai.rcplayer.protocol.RcIdList
 import ee.schimke.composeai.rcplayer.protocol.RcIdMap
 import ee.schimke.composeai.rcplayer.protocol.RcIntegerConstant
@@ -193,11 +194,7 @@ public fun RcDocument.hardcodeUnboundNamedValues(bound: Set<String> = emptySet()
  */
 private fun RcDocument.declaredName(key: String): String? {
   val names = namedVariables.mapTo(mutableSetOf()) { it.name }
-  return when {
-    ':' in key -> key.takeIf { it in names }
-    "$USER_PREFIX:$key" in names -> "$USER_PREFIX:$key"
-    else -> key.takeIf { it in names }
-  }
+  return RcHostNames.declaredName(name = key, declaredNames = names)
 }
 
 /**
@@ -248,6 +245,3 @@ private fun definition(variable: RcNamedVariable, value: RcHardcodedValue): RcOp
     is RcHardcodedValue.LongValue -> RcLongConstant(variable.id, value.value)
   }
 }
-
-/** The namespace AndroidX gives names a document's author declared, as the player resolves it. */
-private const val USER_PREFIX = "USER"

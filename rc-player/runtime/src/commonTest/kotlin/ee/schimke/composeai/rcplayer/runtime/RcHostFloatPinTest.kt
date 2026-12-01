@@ -10,6 +10,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcFloatConstant
 import ee.schimke.composeai.rcplayer.protocol.RcFloatExpression
 import ee.schimke.composeai.rcplayer.protocol.RcFloatWord
 import ee.schimke.composeai.rcplayer.protocol.RcHeader
+import ee.schimke.composeai.rcplayer.protocol.RcHostNames
 import ee.schimke.composeai.rcplayer.protocol.RcIdMap
 import ee.schimke.composeai.rcplayer.protocol.RcLoopOperation
 import ee.schimke.composeai.rcplayer.protocol.RcNamedVariable
@@ -428,13 +429,13 @@ class RcHostFloatPinTest {
     const val FIRST_DOCUMENT_ID = 60
 
     /** A name no fixture declares. */
-    const val UNDECLARED_NAME = "${RcNamedVariable.USER_DOMAIN}:undeclared"
+    val UNDECLARED_NAME = RcHostNames.userName("undeclared")
 
     /** Below every id, as AndroidX's bounds test writes -1. */
     const val NEGATIVE_ID = -1
 
     /** A name a document declares for [NEGATIVE_ID]. */
-    const val NEGATIVE_ID_NAME = "${RcNamedVariable.USER_DOMAIN}:negative"
+    val NEGATIVE_ID_NAME = RcHostNames.userName("negative")
 
     fun header() = RcHeader(version = RcVersion(major = 1, minor = 0, patch = 0))
 
@@ -442,8 +443,8 @@ class RcHostFloatPinTest {
     object CopiedInput {
       const val INPUT_ID = FIRST_DOCUMENT_ID
       const val OUTPUT_ID = FIRST_DOCUMENT_ID + 1
-      const val INPUT_NAME = "${RcNamedVariable.USER_DOMAIN}:input"
-      const val OUTPUT_NAME = "${RcNamedVariable.USER_DOMAIN}:output"
+      val INPUT_NAME = RcHostNames.userName("input")
+      val OUTPUT_NAME = RcHostNames.userName("output")
       const val INPUT_DEFAULT = 2f
       const val OUTPUT_DEFAULT = INPUT_DEFAULT
 
@@ -482,8 +483,8 @@ class RcHostFloatPinTest {
     object TextLengthOfText {
       const val TEXT_ID = FIRST_DOCUMENT_ID
       const val LENGTH_ID = FIRST_DOCUMENT_ID + 1
-      const val TEXT_NAME = "${RcNamedVariable.USER_DOMAIN}:text"
-      const val LENGTH_NAME = "${RcNamedVariable.USER_DOMAIN}:length"
+      val TEXT_NAME = RcHostNames.userName("text")
+      val LENGTH_NAME = RcHostNames.userName("length")
       const val INITIAL_TEXT = "Wednesday"
       const val LONGER_TEXT = INITIAL_TEXT + INITIAL_TEXT
 
@@ -518,8 +519,8 @@ class RcHostFloatPinTest {
     object SpringToInput {
       const val INPUT_ID = FIRST_DOCUMENT_ID
       const val OUTPUT_ID = FIRST_DOCUMENT_ID + 1
-      const val INPUT_NAME = "${RcNamedVariable.USER_DOMAIN}:target"
-      const val OUTPUT_NAME = "${RcNamedVariable.USER_DOMAIN}:progress"
+      val INPUT_NAME = RcHostNames.userName("target")
+      val OUTPUT_NAME = RcHostNames.userName("progress")
       const val FAR_TARGET = 100f
 
       /** Early in a spring that settles in about a quarter of a second. */
@@ -574,7 +575,7 @@ class RcHostFloatPinTest {
     /** An expression copying the animation clock to a named output. */
     object ClockCopy {
       const val OUTPUT_ID = FIRST_DOCUMENT_ID
-      const val OUTPUT_NAME = "${RcNamedVariable.USER_DOMAIN}:elapsed"
+      val OUTPUT_NAME = RcHostNames.userName("elapsed")
 
       val copyExpression =
         RcFloatExpression(
@@ -605,8 +606,8 @@ class RcHostFloatPinTest {
     object ColourBrightness {
       const val COLOUR_ID = FIRST_DOCUMENT_ID
       const val OUTPUT_ID = FIRST_DOCUMENT_ID + 1
-      const val COLOUR_NAME = "${RcNamedVariable.USER_DOMAIN}:colour"
-      const val OUTPUT_NAME = "${RcNamedVariable.USER_DOMAIN}:brightness"
+      val COLOUR_NAME = RcHostNames.userName("colour")
+      val OUTPUT_NAME = RcHostNames.userName("brightness")
       const val WHITE = 0xffffffff.toInt()
       const val BLACK = 0xff000000.toInt()
 
@@ -645,7 +646,7 @@ class RcHostFloatPinTest {
     /** A loop of [PASSES] passes whose index variable is named. */
     object CountingLoop {
       const val INDEX_ID = FIRST_DOCUMENT_ID
-      const val INDEX_NAME = "${RcNamedVariable.USER_DOMAIN}:index"
+      val INDEX_NAME = RcHostNames.userName("index")
       const val PASSES = 3
 
       val countingLoop =
@@ -679,7 +680,7 @@ class RcHostFloatPinTest {
     object ComponentWidth {
       const val COMPONENT_ID = FIRST_DOCUMENT_ID
       const val WIDTH_ID = FIRST_DOCUMENT_ID + 1
-      const val WIDTH_NAME = "${RcNamedVariable.USER_DOMAIN}:width"
+      val WIDTH_NAME = RcHostNames.userName("width")
       const val LAID_OUT_WIDTH = 120f
 
       val laidOut =
@@ -764,7 +765,7 @@ class RcHostFloatPinTest {
     /** The animation clock (the frame time), named so a host can write it. */
     object NamedClock {
       const val SECONDS_ID = RcSystemVariables.ANIMATION_TIME
-      const val SECONDS_NAME = "${RcNamedVariable.USER_DOMAIN}:seconds"
+      val SECONDS_NAME = RcHostNames.userName("seconds")
 
       fun state() =
         RcPlayerState(

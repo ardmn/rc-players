@@ -5,14 +5,8 @@ import Foundation
 /// Spec: the `ID_*` constants of
 /// [`RemoteContext.java`](https://github.com/androidx/androidx/blob/66ea9cc404a424fed77dbc050d7e6d3143ec8a6f/compose/remote/remote-core/src/main/java/androidx/compose/remote/core/RemoteContext.java).
 ///
-/// Only the ones this core actually loads are named, matching the upstream `RcSystemVariables`
-/// contract. A reference to an id the player does not load resolves to 0 and poisons the arithmetic
-/// downstream, so naming one here without loading it would be worse than leaving it out.
-///
-/// `ANIMATION_DELTA_TIME` (31) and `EPOCH_SECOND` (32) are deliberately absent: a delta needs the
-/// previous frame, which this core's stateless snapshot does not keep, and the epoch second is an
-/// *integer* variable whose expressions are evaluated at decode time, before a host clock can be
-/// supplied.
+/// Only ids this core loads are public, as in upstream `RcSystemVariables`: an unloaded id reads 0
+/// and poisons the arithmetic downstream.
 public enum NativeSwiftSystemVariables {
   /// The first id a document's own variables use; ids below it are the player's.
   ///
@@ -70,6 +64,35 @@ public enum NativeSwiftSystemVariables {
 
   /// Calendar year.
   public static let year = 35
+
+  /// Ids loaded each resolution unless claimed (`RcPlayerState.claimedSystemIds`); with
+  /// `unsuppliedIDs`, Kotlin's `RcSystemVariables.ALL`, kept in sync by a differential test.
+  static let allIDs = [
+    continuousSeconds, timeInSeconds, timeInMinutes, timeInHours, calendarMonth, offsetToUTC,
+    weekDay, dayOfMonth, density, animationTime, epochSecond, fontSize, dayOfYear, year,
+  ]
+
+  /// `ID_WINDOW_WIDTH` (`RemoteContext.java:959`).
+  static let windowWidth = 5
+  /// `ID_WINDOW_HEIGHT` (`RemoteContext.java:960`).
+  static let windowHeight = 6
+  /// `ID_ANIMATION_DELTA_TIME` (`RemoteContext.java:999`).
+  static let animationDeltaTime = 31
+
+  /// The reference's ids this core does not load: it supplies no window size or frame delta.
+  static let unsuppliedIDs: Set<Int> = [windowWidth, windowHeight, animationDeltaTime]
+
+  /// `allIDs` as bits: `isSystem` runs on every resolution write, so a shift, not a hash. A test
+  /// keeps every id below `maskWidth`.
+  private static let allMask: UInt64 = allIDs.reduce(0) { $0 | (1 << UInt64($1)) }
+
+  /// How many ids `allMask` can hold.
+  static let maskWidth = UInt64.bitWidth
+
+  /// Whether `id` is one of `allIDs`.
+  @inline(__always) static func isSystem(_ id: Int) -> Bool {
+    id >= 0 && id < maskWidth && allMask & (1 << UInt64(id)) != 0
+  }
 }
 
 /// The host's wall clock, which is what a document's calendar and time-of-day variables read.

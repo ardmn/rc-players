@@ -214,7 +214,7 @@ class RcPlayerStateLoopTest {
 
   /** `index * factor` as a float expression's postfix words. */
   private fun indexTimes(factor: Float) =
-    listOf(variableReference(INDEX_ID), RcFloatWord.literal(factor), EXPRESSION_MULTIPLY)
+    listOf(floatReference(INDEX_ID), RcFloatWord.literal(factor), EXPRESSION_MULTIPLY)
 
   /** A loop from 0 by 1 until [until], with no index. */
   private fun loopUntil(until: Float) =

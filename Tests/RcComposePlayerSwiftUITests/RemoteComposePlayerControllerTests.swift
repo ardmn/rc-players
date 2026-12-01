@@ -3,7 +3,7 @@ import RcNativePlayerTestDocuments
 import Testing
 
 @testable import RcComposePlayerSwiftUI
-@testable import RcNativePlayerCore
+@_spi(RemoteComposeController) @testable import RcNativePlayerCore
 @_spi(RemoteComposeController) @testable import RcNativePlayerUIKit
 
 /// The controller's native fallback must answer every write the way the Kotlin controller does:
@@ -54,6 +54,50 @@ import Testing
     #expect(Value.float(.nan) == Value.float(.nan), "the same bits are equal, as Float.equals")
     #expect(Value.floatArray([.nan]) == Value.floatArray([.nan]))
     #expect(Value.floatArray([1]) != Value.floatArray([1, 1]))
+  }
+
+  /// `ControllerNamedValue.==` repeats `NativeSwiftKotlinEquality`'s rules; the two must agree.
+  @Test func controllerValuesCompareAsTheCoreDoes() {
+    typealias Equality = NativeSwiftKotlinEquality
+    let floats: [Float] = [0, -0.0, .nan, -.nan, .signalingNaN, 1]
+    let texts = [UnicodeTestStrings.composedEAcute, UnicodeTestStrings.decomposedEAcute, ""]
+    let floatArrays: [[Float]] = [[], [0], [-0.0], [.nan], [0, 0]]
+
+    for lhs in floats {
+      for rhs in floats {
+        let controllerEqual = ControllerNamedValue.float(lhs) == .float(rhs)
+        #expect(controllerEqual == Equality.sameBitsOrBothNaN(lhs, rhs))
+      }
+    }
+    for lhs in texts {
+      for rhs in texts {
+        let controllerEqual = ControllerNamedValue.text(lhs) == .text(rhs)
+        #expect(controllerEqual == Equality.sameCodeUnits(lhs, rhs))
+      }
+    }
+    for lhs in floatArrays {
+      for rhs in floatArrays {
+        let controllerEqual = ControllerNamedValue.floatArray(lhs) == .floatArray(rhs)
+        #expect(controllerEqual == Equality.sameBitsOrBothNaN(lhs, rhs))
+      }
+    }
+  }
+
+  /// Kotlin's `String.equals` compares code units, so a decomposed "é" is a change from the
+  /// composed one, which Swift's `==` calls equal (canonical equivalence).
+  @Test func aDecomposedStringIsAChangeFromTheComposedOne() {
+    let controller = RemoteComposePlayerController()
+    controller.backend.attach(Self.declarations)
+    var handedOver: [Value?] = []
+    controller.backend.installUpdateHandler { handedOver.append($1) }
+
+    let composedEAcute = UnicodeTestStrings.composedEAcute
+    let decomposedEAcute = UnicodeTestStrings.decomposedEAcute
+
+    #expect(controller.setString(composedEAcute, for: "title"))
+    #expect(controller.setString(decomposedEAcute, for: "title"))
+
+    #expect(handedOver == [.text(composedEAcute), .text(decomposedEAcute)])
   }
 
   @Test func refusesEveryWriteBeforeADocumentIsAttached() {

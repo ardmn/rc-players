@@ -26,6 +26,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcHostAction
 import ee.schimke.composeai.rcplayer.protocol.RcHostMetadataAction
 import ee.schimke.composeai.rcplayer.protocol.RcHostNamedAction
 import ee.schimke.composeai.rcplayer.protocol.RcHostNamedActionValue
+import ee.schimke.composeai.rcplayer.protocol.RcHostNames
 import ee.schimke.composeai.rcplayer.protocol.RcIdList
 import ee.schimke.composeai.rcplayer.protocol.RcIdLookup
 import ee.schimke.composeai.rcplayer.protocol.RcIdMap
@@ -725,6 +726,17 @@ private constructor(
     )
 
   public fun text(id: Int): String? = texts[id]
+
+  /**
+   * The integer view at [id] as stored, null when none is, without noting a read; unlike [integer],
+   * it does not answer an unwritten id below [LITERAL_ID_LIMIT] with the id itself.
+   */
+  internal fun storedInteger(id: Int): Int? = integers.peek(id)
+
+  /**
+   * The colour at [id] as stored, null when none is, without noting a read; see [storedInteger].
+   */
+  internal fun storedColor(id: Int): Int? = colors.peek(id)
 
   public fun binaryData(id: Int): ee.schimke.composeai.rcplayer.protocol.RcBinaryData? =
     binaryData[id]
@@ -1754,17 +1766,9 @@ private constructor(
 
   public fun namedVariable(name: String): RcNamedVariable? = variableNames[resolveName(name)]
 
-  /**
-   * The declared name a host's [name] refers to, as AndroidX's `RcPlayerState` resolves it: a name
-   * with a `:` is used exactly; otherwise `USER:name` if the document declares it, then `name`.
-   */
+  /** [RcHostNames.resolve] over this document's declarations. */
   private fun resolveName(name: String): String =
-    when {
-      ':' in name -> name
-      "${RcNamedVariable.USER_DOMAIN}:$name" in variableNames ->
-        "${RcNamedVariable.USER_DOMAIN}:$name"
-      else -> name
-    }
+    RcHostNames.resolve(name = name, declaredNames = variableNames.keys)
 
   public fun executeClick(block: RcClickActionBlock) {
     executeActions(

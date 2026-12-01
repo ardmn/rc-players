@@ -7,6 +7,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcFloatConstant
 import ee.schimke.composeai.rcplayer.protocol.RcFloatList
 import ee.schimke.composeai.rcplayer.protocol.RcFloatWord
 import ee.schimke.composeai.rcplayer.protocol.RcHeader
+import ee.schimke.composeai.rcplayer.protocol.RcHostNames
 import ee.schimke.composeai.rcplayer.protocol.RcLongConstant
 import ee.schimke.composeai.rcplayer.protocol.RcNamedVariable
 import ee.schimke.composeai.rcplayer.protocol.RcTextData
@@ -338,9 +339,17 @@ class RcComposeViewControllerTest {
         RcHeader(RcVersion(1, 0, 0)),
         listOf(
           RcFloatList(SERIES_ID, listOf(RcFloatWord.literal(1f))),
-          RcNamedVariable(SERIES_ID, RcNamedVariable.FLOAT_ARRAY_TYPE, rcUserName(SERIES_NAME)),
+          RcNamedVariable(
+            SERIES_ID,
+            RcNamedVariable.FLOAT_ARRAY_TYPE,
+            RcHostNames.userName(SERIES_NAME),
+          ),
           RcFloatConstant(PROGRESS_ID, RcFloatWord.literal(0f)),
-          RcNamedVariable(PROGRESS_ID, RcNamedVariable.FLOAT_TYPE, rcUserName(PROGRESS_NAME)),
+          RcNamedVariable(
+            PROGRESS_ID,
+            RcNamedVariable.FLOAT_TYPE,
+            RcHostNames.userName(PROGRESS_NAME),
+          ),
         ),
       )
     return RcComposePlayerController().apply { attach(document) }

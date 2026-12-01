@@ -1,5 +1,27 @@
 # Changelog
 
+## [4.3.0](https://github.com/yschimke/rc-players/compare/v4.2.1...v4.3.0) (2026-12-01)
+
+
+### Features
+
+* **prototype:** add GPUI-native Remote Compose player prototype ([#1015](https://github.com/yschimke/rc-players/issues/1015)) ([e618559](https://github.com/yschimke/rc-players/commit/e618559b3f853469d8279ad98c31014bc8955643))
+* **swift:** draw DrawTextOnCircle on the native UIKit and AppKit players ([#1012](https://github.com/yschimke/rc-players/issues/1012)) ([f85e148](https://github.com/yschimke/rc-players/commit/f85e1489cee024395a891fb1cfe9fff644f67754))
+* **swift:** publish scroll maximumOffset and contentLength from layout ([#1008](https://github.com/yschimke/rc-players/issues/1008)) ([0594fc4](https://github.com/yschimke/rc-players/commit/0594fc462f15f88825e7303084a48e13fcd1ab94))
+* **swift:** settle a paged scroll on its page as AndroidX's touch expression does ([#1013](https://github.com/yschimke/rc-players/issues/1013)) ([708a22f](https://github.com/yschimke/rc-players/commit/708a22f59a885586655fae0faf784399ed8c91c7))
+
+
+### Bug Fixes
+
+* **deps:** update ktfmt to v0.29.0 ([#1005](https://github.com/yschimke/rc-players/issues/1005)) ([b1deec8](https://github.com/yschimke/rc-players/commit/b1deec84bc8652e4831dacfee65e3d3d1936d1be))
+* **swift:** compare host values as Kotlin does, checked by a Kotlin-to-Swift named-value differential ([#1014](https://github.com/yschimke/rc-players/issues/1014)) ([5582b42](https://github.com/yschimke/rc-players/commit/5582b427205d1a22cf84516c8b0a5e7cf11f89c1))
+* **swift:** resolve every document in one wire-ordered pass, as the Kotlin player does ([#1011](https://github.com/yschimke/rc-players/issues/1011)) ([8105b86](https://github.com/yschimke/rc-players/commit/8105b86709904621e9af795df340f6a65eb32b95))
+
+
+### Performance Improvements
+
+* update scroll extents per value instead of re-evaluating the document ([#1010](https://github.com/yschimke/rc-players/issues/1010)) ([16c2f93](https://github.com/yschimke/rc-players/commit/16c2f934679615024b03acaa25931a226c36e580))
+
 ## [4.2.1](https://github.com/yschimke/rc-players/compare/v4.2.0...v4.2.1) (2026-11-28)
 
 

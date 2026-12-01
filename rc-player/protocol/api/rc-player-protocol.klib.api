@@ -3402,8 +3402,6 @@ final class ee.schimke.composeai.rcplayer.protocol/RcNamedVariable : ee.schimke.
             final fun <get-LONG_TYPE>(): kotlin/Int // ee.schimke.composeai.rcplayer.protocol/RcNamedVariable.Companion.LONG_TYPE.<get-LONG_TYPE>|<get-LONG_TYPE>(){}[0]
         final const val STRING_TYPE // ee.schimke.composeai.rcplayer.protocol/RcNamedVariable.Companion.STRING_TYPE|{}STRING_TYPE[0]
             final fun <get-STRING_TYPE>(): kotlin/Int // ee.schimke.composeai.rcplayer.protocol/RcNamedVariable.Companion.STRING_TYPE.<get-STRING_TYPE>|<get-STRING_TYPE>(){}[0]
-        final const val USER_DOMAIN // ee.schimke.composeai.rcplayer.protocol/RcNamedVariable.Companion.USER_DOMAIN|{}USER_DOMAIN[0]
-            final fun <get-USER_DOMAIN>(): kotlin/String // ee.schimke.composeai.rcplayer.protocol/RcNamedVariable.Companion.USER_DOMAIN.<get-USER_DOMAIN>|<get-USER_DOMAIN>(){}[0]
     }
 }
 
@@ -5212,6 +5210,19 @@ final object ee.schimke.composeai.rcplayer.protocol/RcDocumentCodec { // ee.schi
     final fun encodeOperation(ee.schimke.composeai.rcplayer.protocol/RcWireWriter, ee.schimke.composeai.rcplayer.protocol/RcOperation) // ee.schimke.composeai.rcplayer.protocol/RcDocumentCodec.encodeOperation|encodeOperation(ee.schimke.composeai.rcplayer.protocol.RcWireWriter;ee.schimke.composeai.rcplayer.protocol.RcOperation){}[0]
     final fun encodeOperation(ee.schimke.composeai.rcplayer.protocol/RcWireWriter, ee.schimke.composeai.rcplayer.protocol/RcOperation, ee.schimke.composeai.rcplayer.protocol/RcWireExtensions) // ee.schimke.composeai.rcplayer.protocol/RcDocumentCodec.encodeOperation|encodeOperation(ee.schimke.composeai.rcplayer.protocol.RcWireWriter;ee.schimke.composeai.rcplayer.protocol.RcOperation;ee.schimke.composeai.rcplayer.protocol.RcWireExtensions){}[0]
     final fun isBuiltIn(kotlin/Int): kotlin/Boolean // ee.schimke.composeai.rcplayer.protocol/RcDocumentCodec.isBuiltIn|isBuiltIn(kotlin.Int){}[0]
+}
+
+final object ee.schimke.composeai.rcplayer.protocol/RcHostNames { // ee.schimke.composeai.rcplayer.protocol/RcHostNames|null[0]
+    final const val NAMESPACE_SEPARATOR // ee.schimke.composeai.rcplayer.protocol/RcHostNames.NAMESPACE_SEPARATOR|{}NAMESPACE_SEPARATOR[0]
+        final fun <get-NAMESPACE_SEPARATOR>(): kotlin/Char // ee.schimke.composeai.rcplayer.protocol/RcHostNames.NAMESPACE_SEPARATOR.<get-NAMESPACE_SEPARATOR>|<get-NAMESPACE_SEPARATOR>(){}[0]
+    final const val USER_NAMESPACE // ee.schimke.composeai.rcplayer.protocol/RcHostNames.USER_NAMESPACE|{}USER_NAMESPACE[0]
+        final fun <get-USER_NAMESPACE>(): kotlin/String // ee.schimke.composeai.rcplayer.protocol/RcHostNames.USER_NAMESPACE.<get-USER_NAMESPACE>|<get-USER_NAMESPACE>(){}[0]
+
+    final fun declaredName(kotlin/String, kotlin.collections/Set<kotlin/String>): kotlin/String? // ee.schimke.composeai.rcplayer.protocol/RcHostNames.declaredName|declaredName(kotlin.String;kotlin.collections.Set<kotlin.String>){}[0]
+    final fun isNamespaced(kotlin/String): kotlin/Boolean // ee.schimke.composeai.rcplayer.protocol/RcHostNames.isNamespaced|isNamespaced(kotlin.String){}[0]
+    final fun qualified(kotlin/String): kotlin/String // ee.schimke.composeai.rcplayer.protocol/RcHostNames.qualified|qualified(kotlin.String){}[0]
+    final fun resolve(kotlin/String, kotlin.collections/Set<kotlin/String>): kotlin/String // ee.schimke.composeai.rcplayer.protocol/RcHostNames.resolve|resolve(kotlin.String;kotlin.collections.Set<kotlin.String>){}[0]
+    final fun userName(kotlin/String): kotlin/String // ee.schimke.composeai.rcplayer.protocol/RcHostNames.userName|userName(kotlin.String){}[0]
 }
 
 final object ee.schimke.composeai.rcplayer.protocol/RcImpulseProcess : ee.schimke.composeai.rcplayer.protocol/RcOperation { // ee.schimke.composeai.rcplayer.protocol/RcImpulseProcess|null[0]
