@@ -39,6 +39,27 @@
       #expect(await player.requestsNextFrameOnceDemandSettles(), "the animation is still running")
     }
 
+    /// A host that probes other proposals before laying a wrapping player out at its measured
+    /// height still follows the document: the animation goes on.
+    @Test func aWrappingPlayerProbedBeforeItsLayoutKeepsAnimating() async throws {
+      // Any height other than the box's initial one, and a proposal shorter than both.
+      let writtenBoxHeight: Float = 40
+      let probedHeight: CGFloat = 1
+      let player = try await RemoteComposeNativePlayerView.openedWithoutAWindow(
+        documentBytes: Documents.boxWithAHostHeight())
+      player.contentSizing = .wrapContent
+      player.resizeToItsMeasuredSize()
+      try await player.writeHostValue(writtenBoxHeight, named: Documents.boxHeightName)
+
+      let measured = player.sizeThatFits(CGSize(width: player.bounds.width, height: 0))
+      let probed = player.sizeThatFits(CGSize(width: player.bounds.width, height: probedHeight))
+      player.frame.size = measured
+      player.layoutIfNeeded()
+
+      #expect(probed != measured, "the probe reports another size")
+      #expect(await player.requestsNextFrameOnceDemandSettles(), "the animation is still running")
+    }
+
     /// A host that pins a wrapping player's height instead of taking its measured one changed the
     /// layout itself when it changes that height: it lands at once, as a width change does.
     @Test func aPinnedHeightChangeOfAWrappingPlayerLandsAtOnce() async throws {

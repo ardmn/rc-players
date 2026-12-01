@@ -624,9 +624,28 @@
     private let customComponents: RemoteComposeNativeCustomComponentRegistry
     private let customComponentsRevision: UInt
     private let componentView: NativeComponentView
-    /// The size the host last measured this view at: a wrapping host laid out at it follows the
-    /// document's height, one laid out at another height pinned it.
-    var sizeReportedToHost: CGSize?
+    /// The sizes the host last measured this view at, newest last: a wrapping host laid out at one
+    /// follows the document's height, one laid out at another height pinned it. Several are kept
+    /// because a host may probe other proposals before it lays the view out.
+    private var sizesReportedToHost: [CGSize] = []
+    /// How many measured sizes to remember: more than a host's probes between two layouts.
+    private static let rememberedReportedSizes = 8
+
+    func recordSizeReportedToHost(_ size: CGSize) {
+      sizesReportedToHost.removeAll { $0 == size }
+      sizesReportedToHost.append(size)
+      if sizesReportedToHost.count > Self.rememberedReportedSizes {
+        sizesReportedToHost.removeFirst()
+      }
+    }
+
+    /// Whether the host laid this view out at a size it measured, to within a pixel of rounding.
+    private var isLaidOutAtAReportedSize: Bool {
+      let pixel = 1 / max(traitCollection.displayScale, 1)
+      return sizesReportedToHost.contains {
+        abs($0.width - bounds.width) <= pixel && abs($0.height - bounds.height) <= pixel
+      }
+    }
     /// The open document's size and position animations; nil shows each layout unanimated.
     var layoutAnimations: NativeLayoutAnimations? {
       didSet { componentView.layoutAnimations = layoutAnimations }
@@ -868,7 +887,7 @@
       }
       layoutAnimations?.hostLaidOutRoot(
         size: componentView.bounds.size, densityScale: componentView.layoutDensityScale,
-        heightFollowsDocument: contentSizing == .wrapContent && bounds.size == sizeReportedToHost)
+        heightFollowsDocument: contentSizing == .wrapContent && isLaidOutAtAReportedSize)
       // A scroll's extents exist only once its children are arranged in this pass.
       if document.measuresScrolls { componentView.layoutIfNeeded() }
       refineBoundGeometry()
