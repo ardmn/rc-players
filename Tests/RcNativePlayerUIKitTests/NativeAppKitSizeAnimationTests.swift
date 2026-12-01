@@ -10,8 +10,14 @@
   /// A host write animates the AppKit views' bounds frame for frame as AndroidX lays them out (the
   /// oracle), and the host asks for frames until the change lands.
   @MainActor @Suite(.serialized) struct NativeAppKitSizeAnimationTests {
-    @Test func aWidthChangeAnimatesOnTheAppKitViews() throws {
-      let oracle = try NativeSizeAnimationOracle.load(sizeAnimationWidthOracle)
+    /// Every frame lays out each container again, so a component inside the oracles' column or
+    /// row keeps its motion on frames that change nothing else.
+    @Test(arguments: [
+      sizeAnimationWidthOracle, SizeAnimationOracleName.heightChange,
+      SizeAnimationOracleName.rowShift,
+    ])
+    func aSizeChangeAnimatesOnTheAppKitViews(oracleName: String) throws {
+      let oracle = try NativeSizeAnimationOracle.load(oracleName)
 
       let run = try playOnAppKit(oracle)
 
