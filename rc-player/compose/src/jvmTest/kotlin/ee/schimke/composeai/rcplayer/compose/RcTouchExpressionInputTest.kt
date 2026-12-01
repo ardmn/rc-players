@@ -6,6 +6,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SkikoComposeUiTest
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
@@ -200,7 +201,31 @@ class RcTouchExpressionInputTest {
    * (TouchExpression.java:438-449), so a drag past halfway still ends at the far end.
    */
   @Test
-  fun aDragTakesAHostPinnedTouchExpressionBack() =
+  fun aDragTakesAHostPinnedTouchExpressionBack() = runHostPinnedEndStopSlider {
+    onRoot().performTouchInput {
+      down(PAST_HALFWAY_DRAG.first())
+      for (position in PAST_HALFWAY_DRAG.drop(1)) moveTo(position, delayMillis = FRAME_MILLIS)
+      up()
+    }
+    waitForIdle()
+
+    onNodeWithText(END_STOP.toString()).assertExists()
+  }
+
+  /** A release with no drag takes it back too, settling the host's value at the nearer end. */
+  @Test
+  fun aTapReleaseTakesAHostPinnedTouchExpressionBack() = runHostPinnedEndStopSlider {
+    onRoot().performTouchInput {
+      down(PAST_HALFWAY_DRAG.first())
+      up()
+    }
+    waitForIdle()
+
+    onNodeWithText(START_STOP.toString()).assertExists()
+  }
+
+  /** Plays an end-stop slider whose value the host pinned at [HOST_TOUCH_VALUE], then [gesture]. */
+  private fun runHostPinnedEndStopSlider(gesture: SkikoComposeUiTest.() -> Unit) =
     runSkikoComposeUiTest(
       size = Size(width = PLAYER_SIDE_PX, height = PLAYER_SIDE_PX),
       density = Density(1f),
@@ -218,14 +243,7 @@ class RcTouchExpressionInputTest {
         )
       }
       waitForIdle()
-      onRoot().performTouchInput {
-        down(PAST_HALFWAY_DRAG.first())
-        for (position in PAST_HALFWAY_DRAG.drop(1)) moveTo(position, delayMillis = FRAME_MILLIS)
-        up()
-      }
-      waitForIdle()
-
-      onNodeWithText(END_STOP.toString()).assertExists()
+      gesture()
     }
 
   @Test
@@ -342,5 +360,8 @@ class RcTouchExpressionInputTest {
 
     /** The expression's maximum, where `STOP_ENDS` settles a drag past halfway. */
     const val END_STOP = 100f
+
+    /** The expression's minimum, the end nearer [HOST_TOUCH_VALUE]. */
+    const val START_STOP = 0f
   }
 }
