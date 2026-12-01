@@ -16,10 +16,8 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
- * AndroidX bounds a host's overrides and their clears to the state-data ids
- * (`RemoteComposeState.overrideData` and `clearDataOverride`, RemoteComposeState.java:266 and :455
- * at androidx-main 66ea9cc4). Unlike AndroidX's `update*`, the player keeps a document's own write
- * past the bound; the clear tests pin only that a clear leaves it.
+ * AndroidX bounds host overrides and clears to the state-data ids (RemoteComposeState.java:266,
+ * :455). The player keeps a document's own write past it; a clear only leaves that write alone.
  */
 class RcStateDataBoundTest {
   /** `clearDataOverride` returns before it touches an id past the bound. */
