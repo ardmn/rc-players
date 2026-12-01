@@ -199,9 +199,10 @@ extension NativeSwiftDocumentSession {
   ) throws -> Bool {
     guard !overriddenFloats.contains(expression.id) else { return true }
 
-    let value = try evaluatedFloat(expression, resolveAnimatedValues: resolveAnimatedValues)
-    setFloat(expression.id, value)
-    return value.isFinite
+    let expressionValue = try evaluatedFloat(
+      expression, resolveAnimatedValues: resolveAnimatedValues)
+    setFloat(expression.id, expressionValue)
+    return expressionValue.isFinite
   }
 
   /// The value `expression` gives now, eased by its animation when it has one.
