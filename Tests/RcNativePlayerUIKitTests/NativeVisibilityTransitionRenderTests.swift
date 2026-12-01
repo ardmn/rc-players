@@ -20,6 +20,13 @@
     /// Halfway through `document`'s exit.
     private static let midExit = TimeInterval(visibilityMilliseconds) / millisecondsPerSecond / 2
     private static let millisecondsPerSecond: TimeInterval = 1_000
+    /// Halfway through `document`'s enter, which lasts as long as its exit.
+    private static let midEnter = midExit
+    /// A box side other than `boxSide`, so the box's size changes.
+    private static let grownBoxSide: CGFloat = 80
+    /// The first frame's time, and one 60 Hz frame's length.
+    private static let firstFrameSeconds: TimeInterval = 1
+    private static let frameSeconds: TimeInterval = 1.0 / 60
 
     private struct Bytes {
       var data = Data()
@@ -53,7 +60,7 @@
     /// corner, from the (progress, width, height, x, y, component) it is called with.
     private func document(
       initiallyShown: Bool, enter: Int, exit: Int, enterFunction: Int, exitFunction: Int,
-      motion: Float = 300
+      motion: Float = 300, side: CGFloat = boxSide
     ) -> Data {
       var bytes = Bytes()
       bytes.u8(Op.header)
@@ -93,7 +100,7 @@
       for opcode in [Op.modifierWidth, Op.modifierHeight] {
         bytes.u8(opcode)
         bytes.int(NativeSwiftDimensionType.exact)
-        bytes.float(Float(Self.boxSide))
+        bytes.float(Float(side))
       }
       bytes.u8(Op.modifierBackground)
       for value in [0, 0, 0, 0] { bytes.int(value) }
@@ -132,6 +139,11 @@
       view.frame = CGRect(x: 0, y: 0, width: 200, height: 200)
       view.layoutIfNeeded()
       return view
+    }
+
+    /// `snapshot`'s root as the view tree takes it.
+    private func node(of snapshot: NativeSwiftDocumentSnapshot) -> NativeNode {
+      NativeNode(swiftSnapshot: snapshot.root, densityBehavior: snapshot.densityBehavior)
     }
 
     private func overlay(in view: UIView) -> NativeCanvasView? {
@@ -184,12 +196,13 @@
     /// A session whose box has just started changing to `visibility`, resolved `elapsed` in.
     private func transition(
       to visibility: Int, enter: Int = NativeSwiftLayoutAnimation.custom,
-      exit: Int = NativeSwiftLayoutAnimation.custom, function: Int = 100, elapsed: TimeInterval
+      exit: Int = NativeSwiftLayoutAnimation.custom, function: Int = 100, side: CGFloat = boxSide,
+      elapsed: TimeInterval
     ) throws -> (NativeSwiftDocumentSession, NativeSwiftDocumentSnapshot) {
       let session = try NativeSwiftDocumentSession.open(
         data: document(
           initiallyShown: visibility != NativeSwiftVisibility.visible, enter: enter, exit: exit,
-          enterFunction: function, exitFunction: function))
+          enterFunction: function, exitFunction: function, side: side))
       _ = try session.snapshot(timeSeconds: 1)
       #expect(session.setInteger(visibility, for: "shown"))
       _ = try session.snapshot(timeSeconds: 1)
@@ -235,6 +248,29 @@
       let box = try #require(view.descendant(withID: Self.boxID))
       #expect(box.frame.size == CGSize(width: Self.boxSide, height: Self.boxSide))
       #expect(box.laidOutFrame == box.frame)
+    }
+
+    /// A child is hidden from the screen only so its overlay can draw it: a second layout pass in
+    /// the same frame still sees it shown, so its size animation keeps running.
+    @Test func aRepeatedLayoutPassKeepsAnEnteringChildsSizeAnimation() throws {
+      let animations = NativeLayoutAnimations(reducesMotion: { false }, systemSeconds: { 0 })
+      animations.start(at: Self.firstFrameSeconds, framesFollow: true) { _ in }
+      let (_, entering) = try transition(to: NativeSwiftVisibility.visible, elapsed: Self.midEnter)
+      let view = makeView(entering, layoutAnimations: animations)
+      let (_, grown) = try transition(
+        to: NativeSwiftVisibility.visible, side: Self.grownBoxSide, elapsed: Self.midEnter)
+      animations.beginFrame(at: Self.firstFrameSeconds + Self.frameSeconds)
+      #expect(view.update(node: node(of: grown), images: [:], fontNames: [:]))
+      view.layoutIfNeeded()
+      let box = try #require(view.descendant(withID: Self.boxID))
+      let firstPassFrame = box.frame
+
+      view.setNeedsLayout()
+      view.layoutIfNeeded()
+
+      #expect(firstPassFrame.width < Self.grownBoxSide, "the growth animates")
+      #expect(box.frame == firstPassFrame)
+      #expect(animations.needsNextFrame)
     }
 
     @Test func anUndefinedFunctionDrawsTheComponentAsItIs() throws {
