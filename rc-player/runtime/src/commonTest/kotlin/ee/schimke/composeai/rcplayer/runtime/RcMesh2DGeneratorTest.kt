@@ -136,6 +136,29 @@ class RcMesh2DGeneratorTest {
     assertNear(floatArrayOf(1f, 0f, 0f, 1f, 50f, 25f), rotation)
   }
 
+  @Test
+  fun aNaNPositionSamplesTheFirstVertexOfANearestVertexMesh() {
+    // AndroidX's `Math.round(Math.max(0f, Math.min(1f, NaN)) * (n - 1))` is 0
+    // (Mesh2DGenerator.java:1260).
+    // One row: too few for the grid's bilinear sample, so the nearest vertex is taken.
+    val firstVertex = 10f to 20f
+    val row =
+      RcMesh2DGeometry(
+        layout = 0,
+        uCount = 3,
+        vCount = 1,
+        positions = floatArrayOf(firstVertex.first, firstVertex.second, 50f, 20f, 90f, 20f),
+        uv = FloatArray(6),
+        colors = IntArray(0),
+        indices = IntArray(0),
+      )
+
+    val frame = requireNotNull(row.frameMatrix(Float.NaN, 0f, RcMatrixFromMesh2D.FLAG_ORIGIN))
+
+    // The frame is `[duX, duY, dvX, dvY, originX, originY]`.
+    assertEquals(firstVertex, frame[4] to frame[5])
+  }
+
   private fun assertNear(expected: FloatArray, actual: FloatArray) {
     assertEquals(expected.size, actual.size)
     assertTrue(

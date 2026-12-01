@@ -106,6 +106,12 @@ class RcComposeSupportTest {
   }
 
   @Test
+  fun aNaNPaddingIsNoInset() {
+    // Compose's `Dp.roundToPx` takes NaN to 0 px (Density.kt:55-57, `Math.round`).
+    assertEquals(0, rcCombinedPaddingPixels(first = Float.NaN, second = Float.NaN))
+  }
+
+  @Test
   fun omittedMatrixPivotUsesTheOrigin() {
     assertEquals(Offset.Zero, rcMatrixPivot(Float.NaN, Float.NaN))
     assertEquals(Offset.Zero, rcMatrixPivot(Float.NaN, 12f))
