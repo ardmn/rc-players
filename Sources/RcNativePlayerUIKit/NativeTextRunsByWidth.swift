@@ -40,7 +40,7 @@ import Foundation
     let longTextLength: Int
     /// The label's line cap, 0 for none.
     let maximumLines: Int
-    /// Whether the label fits its font to the box: Kotlin's `RcBasicText` never lays such a text
+    /// Whether the label fits its font to the box: JVM `RcBasicText` never lays such a text
     /// out in runs.
     let isAutosized: Bool
     /// Whether the text is cut at the box's height rather than drawn past it.

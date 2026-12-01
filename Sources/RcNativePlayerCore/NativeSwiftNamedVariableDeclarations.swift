@@ -95,7 +95,7 @@ public struct NativeSwiftNamedVariableDeclarations: Sendable {
   }
 
   /// Whether a host's float array fits a document's float list (2000, DataListFloat.java:47); any
-  /// value is allowed. The one Swift owner of the rule; Kotlin's twin is `RcFloatList.canHold`.
+  /// value is allowed. The one Swift owner of the rule; JVM twin is `RcFloatList.canHold`.
   public static func isWritableFloatArray(_ values: [Float]) -> Bool {
     values.count <= NativeSwiftDocumentDecoder.maximumFloatListValues
   }

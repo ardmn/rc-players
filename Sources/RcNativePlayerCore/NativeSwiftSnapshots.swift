@@ -1005,15 +1005,15 @@ public struct NativeSwiftTextSnapshot: Sendable {
   /// The size text takes when its own is below 0 or NaN: a reset Android paint's, Skia's
   /// `SkPaintDefaults_TextSize` (12 pixels), which `Paint.setTextSize` then leaves in place.
   static let androidDefaultSize: Float = 12
-  /// The largest text size the players lay out (Kotlin's `RC_MAX_TEXT_SIZE_PX`): past any screen,
+  /// The largest text size the players lay out (JVM `RC_MAX_TEXT_SIZE_PX`): past any screen,
   /// yet far inside the range where text metrics stay finite.
   public static let maximumSize: Float = 1_000_000
-  /// The text size a canvas paint holds until the document sets one: the Kotlin player's
+  /// The text size a canvas paint holds until the document sets one: the JVM player's
   /// `RcPaintState.textSize`.
   public static let paintDefaultSize: Float = 16
   /// The weight a NaN weight, or a weight variable with no value yet, takes: `FontWeight.Normal`.
   static let normalWeight: Float = 400
-  /// The weights Compose's `FontWeight` accepts, which the Kotlin player's `rcFontWeight` holds to.
+  /// The weights Compose's `FontWeight` accepts, which the JVM player's `rcFontWeight` holds to.
   static let weightRange: ClosedRange<Float> = 1...1_000
   public let style: Int
   /// The font weight, a whole number in 1...1000; NaN is the normal 400.
@@ -1061,7 +1061,7 @@ public struct NativeSwiftTextSnapshot: Sendable {
     self.fontSettings = fontSettings
   }
 
-  /// A text size as Android's `Paint.setTextSize` takes it, in document units (Kotlin caps pixels).
+  /// A text size as Android's `Paint.setTextSize` takes it, in document units (JVM caps pixels).
   /// - Parameter unset: The size the paint already holds, kept for a size below 0 or NaN.
   /// - Returns: `size` capped at `maximumSize`, or `unset`.
   public static func cappedTextSize(_ size: Float, unset: Float) -> Float {
@@ -1086,12 +1086,12 @@ public struct NativeSwiftTextAutosize: Equatable, Sendable {
     self.maximumFontSize = maximumFontSize
   }
 
-  /// AndroidX `CoreText`'s bounds when the document sets none (CoreText.java:720-721); Kotlin's
+  /// AndroidX `CoreText`'s bounds when the document sets none (CoreText.java:720-721); JVM
   /// `RC_AUTOSIZE_DEFAULT_MIN_PX` and `RC_AUTOSIZE_DEFAULT_MAX_PX`.
   static let defaultMinimumFontSize: Float = 4
   static let defaultMaximumFontSize: Float = 400
 
-  /// The Kotlin player's `rcAutoSizeRange`: an unset or non-positive bound (the wire's -1) takes
+  /// The JVM player's `rcAutoSizeRange`: an unset or non-positive bound (the wire's -1) takes
   /// its default, each is at most `NativeSwiftTextSnapshot.maximumSize`, and the minimum never
   /// passes the maximum. AndroidX's own search never ends on an infinite bound (CoreText.java:725).
   static func resolved(minimum: Float?, maximum: Float?) -> NativeSwiftTextAutosize {

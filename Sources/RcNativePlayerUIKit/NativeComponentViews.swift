@@ -2015,7 +2015,7 @@
     ) -> UIFont {
       let weightValue = command.textWeight
       let normalizedWeight = min(max((weightValue - 400) / 500, -1), 1)
-      // At least 1 point and at most the Kotlin player's cap in pixels; a NaN product (a
+      // At least 1 point and at most the JVM player's cap in pixels; a NaN product (a
       // non-finite scale) is the 1-point floor rather than a NaN font.
       let scaled = command.textSize * scale
       let size = scaled >= 1 ? min(scaled, CGFloat(NativeSwiftTextSnapshot.maximumSize)) : 1

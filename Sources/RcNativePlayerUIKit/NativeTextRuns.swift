@@ -7,7 +7,7 @@ import Foundation
   import AppKit
 #endif
 
-// Ported from rc-players' Kotlin `rcTextChunks` and `rcLaidOutAfterContext`
+// Ported from rc-players' JVM `rcTextChunks` and `rcLaidOutAfterContext`
 // (https://github.com/ardmn/rc-players/blob/0dcd1e19c10f520b4855c92e6e1ba2003d88b33e/rc-player/compose/src/commonMain/kotlin/ee/schimke/composeai/rcplayer/compose/RcLongText.kt#L408-L502),
 // this project's own Apache 2.0 code. TextKit 2 lays a paragraph out whole even in a viewport, so
 // one long paragraph is cut into runs here.
@@ -290,7 +290,7 @@ struct NativeTextRunStack {
     let rect: CGRect
     /// The part of `rect` the line's glyphs use.
     let usedRect: CGRect
-    /// Whether the line breaks inside its paragraph rather than at a line break, as Kotlin's
+    /// Whether the line breaks inside its paragraph rather than at a line break, as JVM
     /// `endsAtLineBreak` tells.
     let wraps: Bool
   }
@@ -480,7 +480,7 @@ enum NativeTextRunsHeightStrategy: Sendable {
     layoutTask?.cancel()
   }
 
-  /// The size the text takes in a box `width` wide, as Kotlin's `RcBasicText` sizes it: as wide
+  /// The size the text takes in a box `width` wide, as JVM `RcBasicText` sizes it: as wide
   /// as the box once a line wraps, as its widest line otherwise.
   var size: CGSize {
     CGSize(width: wraps ? width : min(widestLine.rounded(.up), width), height: height.rounded(.up))

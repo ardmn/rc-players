@@ -31,7 +31,7 @@ public struct NativeSwiftMarqueeSnapshot: Equatable, Sendable {
 
   /// The horizontal offset the content is drawn at, `elapsedSeconds` after the first paint.
   ///
-  /// AndroidX's timeline (Kotlin `androidXMarqueeOffset`): the content rests for twice the initial
+  /// AndroidX's timeline (JVM `androidXMarqueeOffset`): the content rests for twice the initial
   /// delay, then joins a cycle that started one delay after first paint.
   ///
   /// - Parameter overflowDistance: how far the content, plus `spacing`, overruns the component.

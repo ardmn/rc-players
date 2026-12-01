@@ -6,14 +6,14 @@ import Foundation
   import AppKit
 #endif
 
-// Ported from rc-players' Kotlin `rcVisibleTextPrefix`
+// Ported from rc-players' JVM `rcVisibleTextPrefix`
 // (https://github.com/ardmn/rc-players/blob/e2c7fd48523464495149a09b33361c38e0fdbd5a/rc-player/compose/src/commonMain/kotlin/ee/schimke/composeai/rcplayer/compose/RcLongText.kt),
 // this project's own Apache 2.0 code, so a long host string costs what its box shows here too.
 
 /// The prefix of a long text a bounded box shows, so TextKit lays out and draws only that (a
 /// megabyte took 1-2 s per label): one whose settled lines pass the box or the line cap.
 enum NativeVisibleTextPrefix {
-  /// Text longer than this many UTF-16 units may be cut, the Kotlin `RC_LONG_TEXT_LENGTH`.
+  /// Text longer than this many UTF-16 units may be cut, the JVM `RC_LONG_TEXT_LENGTH`.
   static let longTextLength = 16_384
 
   /// The first prefix tried, in UTF-16 units.
