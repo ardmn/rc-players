@@ -40,7 +40,7 @@ struct NativeSizeAnimatingText {
     let run = NativeTextRun(
       text: text, maximumLines: style.maximumLines, ascent: ascent,
       pointsPerDocumentUnit: pointsPerDocumentUnit,
-      forcesLineLayout: style.forcesLineLayout)
+      forcesLineLayout: style.forcesLineLayout, scansForLineBreaks: style.scansForLineBreaks)
     let oneRunWidth = run.oneRunWidth(laidOutIn: laidOutContent.width, oneLineWidth: oneLineWidth)
     let lineWidth =
       oneRunWidth.map { max(laidOutContent.width, shownContent.width, $0) }
@@ -98,11 +98,18 @@ struct NativeSizeAnimatingTextStyle {
   /// Whether AndroidX lays the text out as lines at any width; an ellipsis forces it only in
   /// `CoreText` (CoreText.java:794-798; TextLayout.java:511-517 leaves it as a TODO).
   fileprivate var forcesLineLayout: Bool {
-    let ellipsizes = [
+    hasLineLayoutProperty || (isCoreText && ellipsizes)
+  }
+
+  /// Whether a line or tab break lays the text out as lines; a one-line ellipsized `TextLayout`
+  /// skips that scan (TextLayout.java:511-527).
+  fileprivate var scansForLineBreaks: Bool { !(maximumLines == 1 && ellipsizes) }
+
+  private var ellipsizes: Bool {
+    [
       NativeSwiftTextOverflow.ellipsis, NativeSwiftTextOverflow.startEllipsis,
       NativeSwiftTextOverflow.middleEllipsis,
     ].contains(overflow)
-    return hasLineLayoutProperty || (isCoreText && ellipsizes)
   }
 
   /// Whether the text clips to its shown box while it resizes: lines by their overflow, a one run
@@ -128,6 +135,8 @@ struct NativeTextRun {
   var pointsPerDocumentUnit: CGFloat
   /// Whether the style lays the text out as lines at any width.
   var forcesLineLayout: Bool = false
+  /// Whether a line or tab break in `text` lays it out as lines.
+  var scansForLineBreaks = true
 
   /// The run's one-line width when AndroidX paints the text as one run, or nil when it lays it out
   /// as lines.
@@ -135,7 +144,8 @@ struct NativeTextRun {
   /// - Parameter oneLineWidth: Measures the whole text on one line; not called for a text laid
   ///   out as lines whatever its width.
   func oneRunWidth(laidOutIn laidOutWidth: CGFloat, oneLineWidth: () -> CGFloat) -> CGFloat? {
-    let breaksLines = text.unicodeScalars.contains { $0 == "\n" || $0 == "\t" }
+    let breaksLines =
+      scansForLineBreaks && text.unicodeScalars.contains { $0 == "\n" || $0 == "\t" }
     guard !forcesLineLayout, !breaksLines else { return nil }
 
     let width = oneLineWidth()

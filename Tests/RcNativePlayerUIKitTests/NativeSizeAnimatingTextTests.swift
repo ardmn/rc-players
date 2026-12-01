@@ -120,6 +120,19 @@ import Testing
     #expect(textLayout.isOneRun)
   }
 
+  /// A one-line ellipsized `TextLayout` skips the line-break scan, so a line break leaves it one
+  /// run (TextLayout.java:511-527).
+  @Test func aOneLineEllipsizedTextLayoutWithALineBreakIsOneRun() {
+    let box = BoxChange.grows.box(padding: 0)
+    let style = Inputs.style(overflow: NativeSwiftTextOverflow.ellipsis)
+
+    let paint = box.paint(
+      "MMMM\nMMMM", style: style, ascent: Inputs.textAscent, pointsPerDocumentUnit: 1
+    ) { Inputs.wideWidth }
+
+    #expect(paint.isOneRun)
+  }
+
   /// A clip that follows the animation frame by frame moves one mask rather than building one per
   /// frame, and an unclipped text has none.
   @Test func aMovingClipReusesItsMaskAndAnEndedOneRemovesIt() throws {
