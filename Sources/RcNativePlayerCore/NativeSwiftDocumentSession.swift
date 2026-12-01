@@ -787,6 +787,13 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
       colors: resolveColors(values: values))
   }
 
+  /// The long at `id` for conformance state probes: a host's, over the document's `LongConstant`.
+  @_spi(Conformance) public func probeLong(id: Int) -> Int64? {
+    stateLock.lock()
+    defer { stateLock.unlock() }
+    return long(id)
+  }
+
   /// Resolves a static or dynamic float list for conformance state probes.
   @_spi(Conformance) public func probeFloatList(
     id: Int, dynamic: Bool, timeSeconds: TimeInterval
@@ -965,32 +972,32 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   }
 
   public func setFloat(_ value: Float, for name: String) -> Bool {
-    set(.float(value), for: name)
+    setNamedValue(.float(value), for: name)
   }
 
   public func setString(_ value: String, for name: String) -> Bool {
-    set(.text(value), for: name)
+    setNamedValue(.text(value), for: name)
   }
 
   public func setColor(_ value: UInt32, for name: String) -> Bool {
-    set(.color(value), for: name)
+    setNamedValue(.color(value), for: name)
   }
 
   /// Updates a named RemoteInt. RemoteBoolean uses this same wire type, with `0` and `1` standing
   /// for false and true respectively.
   public func setInteger(_ value: Int, for name: String) -> Bool {
-    set(.integer(value), for: name)
+    setNamedValue(.integer(value), for: name)
   }
 
   /// Updates a named long — an instant in epoch milliseconds, which a time attribute reads.
   public func setLong(_ value: Int64, for name: String) -> Bool {
-    set(.long(value), for: name)
+    setNamedValue(.long(value), for: name)
   }
 
   /// Replaces the list a named float array holds. The values must be finite, and no more than a
   /// document's float list may hold.
   public func setFloatArray(_ values: [Float], for name: String) -> Bool {
-    set(.floatArray(values), for: name)
+    setNamedValue(.floatArray(values), for: name)
   }
 
   /// Restores the named variable `name` to the value the document recorded, discarding the
@@ -1034,11 +1041,15 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     return true
   }
 
-  /// A host write by the name a host addresses it with; see `namedVariable(for:)`.
-  private func set(_ value: NativeSwiftNamedValue, for name: String) -> Bool {
+  /// A host write by the name a host addresses it with; see `namedVariable(for:)`. An `.integer`
+  /// with a float view is refused: only a restore carries one (`restoreNamedValue`).
+  @_spi(RemoteComposeController)
+  public func setNamedValue(_ value: NativeSwiftNamedValue, for name: String) -> Bool {
     stateLock.lock()
     defer { stateLock.unlock() }
+    if case .integer(_, .some) = value { return false }
     guard let variable = namedVariable(for: name) else { return false }
+
     return write(value, to: variable)
   }
 
