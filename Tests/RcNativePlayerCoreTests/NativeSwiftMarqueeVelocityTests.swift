@@ -11,6 +11,14 @@ enum MarqueeTickerDocument {
   /// How far the content and its spacing overrun the component.
   static let overflow: Float = 240
 
+  /// The corpus's `scroll_x` for the ticker at 60 dp/s, by frame at 60 frames per second from one
+  /// second after the first paint.
+  static let capturedOffsets: [(frame: Double, offset: Float)] = [
+    (0, 0), (30, -120), (60, -204.85), (90, -240), (150, -120), (210, 0), (240, -35.15),
+  ]
+  static let framesPerSecond = 60.0
+  static let firstCaptureSinceFirstPaint = 1.0
+
   static var encodedBytes: Data {
     get throws {
       try #require(Data(base64Encoded: base64))
@@ -48,23 +56,17 @@ enum MarqueeTickerDocument {
 /// AndroidX's View player divides by the signed velocity, but its phase only feeds an even cosine,
 /// so -v sweeps as v (`MarqueeModifierOperation.java:180-184`). NaN, an infinity or 0 hold still.
 @Suite struct NativeSwiftMarqueeVelocityTests {
-  /// The corpus's `scroll_x` for the ticker at 60 dp/s, by frame at 60 frames per second from one
-  /// second after the first paint.
-  static let capturedOffsets: [(frame: Double, offset: Float)] = [
-    (0, 0), (30, -120), (60, -204.85), (90, -240), (150, -120), (210, 0), (240, -35.15),
-  ]
-  static let framesPerSecond = 60.0
-  static let firstCaptureSinceFirstPaint = 1.0
   /// Half a point: the corpus records two decimals of a float timeline.
   static let tolerance: Float = 0.5
 
   @Test func aNegativeVelocitySweepsAsItsMagnitude() throws {
     let reversed = try MarqueeTickerDocument.marquee(velocity: -MarqueeTickerDocument.velocity)
 
-    for (frame, offset) in Self.capturedOffsets {
+    for (frame, offset) in MarqueeTickerDocument.capturedOffsets {
       let actual = reversed.offset(
         overflowDistance: MarqueeTickerDocument.overflow, density: 1,
-        elapsedSeconds: Self.firstCaptureSinceFirstPaint + frame / Self.framesPerSecond)
+        elapsedSeconds: MarqueeTickerDocument.firstCaptureSinceFirstPaint + frame
+          / MarqueeTickerDocument.framesPerSecond)
       #expect(abs(actual - offset) < Self.tolerance, "frame \(frame): \(actual), not \(offset)")
     }
     #expect(reversed.moves(overflowDistance: MarqueeTickerDocument.overflow))
@@ -74,10 +76,11 @@ enum MarqueeTickerDocument {
   func aVelocityThatCannotSweepHoldsStill(velocity: Float) throws {
     let held = try MarqueeTickerDocument.marquee(velocity: velocity)
 
-    for (frame, _) in Self.capturedOffsets {
+    for (frame, _) in MarqueeTickerDocument.capturedOffsets {
       let offset = held.offset(
         overflowDistance: MarqueeTickerDocument.overflow, density: 1,
-        elapsedSeconds: Self.firstCaptureSinceFirstPaint + frame / Self.framesPerSecond)
+        elapsedSeconds: MarqueeTickerDocument.firstCaptureSinceFirstPaint + frame
+          / MarqueeTickerDocument.framesPerSecond)
       #expect(offset == 0, "frame \(frame)")
     }
     #expect(!held.moves(overflowDistance: MarqueeTickerDocument.overflow))

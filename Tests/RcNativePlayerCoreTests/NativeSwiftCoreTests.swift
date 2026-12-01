@@ -2817,10 +2817,7 @@ import Testing
       "a marquee's clock was served from the static snapshot cache")
     // Ahem at 16 sets the 28-character line 448 wide; with its 32 spacing it overruns 240 by 240.
     // Frame n of the sequence is 10 + n/60 seconds; the corpus's `scroll_x` at each capture:
-    let expected: [(frame: Double, offset: Float)] = [
-      (0, 0), (30, -120), (60, -204.85), (90, -240), (150, -120), (210, 0), (240, -35.15),
-    ]
-    for (frame, offset) in expected {
+    for (frame, offset) in MarqueeTickerDocument.capturedOffsets {
       let snapshot = try session.snapshot(timeSeconds: 10 + frame / 60)
       let actual = decoded.offset(
         overflowDistance: 240, density: 1, elapsedSeconds: snapshot.marqueeElapsedSeconds)
