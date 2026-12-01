@@ -106,7 +106,7 @@ import Foundation
     hidden.shownBounds = hidden.laidOutBounds
     states[componentID] = ComponentState(
       current: LaidOutTrack(track: hidden, frameNumber: frameNumber), beforeFrame: state.current,
-      owner: nil, isShownAtOnce: false)
+      owner: nil, isShownAtOnce: true)
     movingComponentFrames[componentID] = nil
   }
 
