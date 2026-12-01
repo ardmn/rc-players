@@ -85,6 +85,21 @@ import Testing
     #expect(second == documentStepSeconds)
   }
 
+  /// A document clock frozen far from zero, where one Double ulp exceeds a display frame, still
+  /// lets the system clock time motions.
+  @Test func aFrozenDocumentClockFarFromZeroMovesOnTheSystemClock() {
+    // At 1e17 s one Double ulp is 16 s, longer than a whole motion.
+    let farFromZeroSeconds: TimeInterval = 1e17
+    let systemStepSeconds = Self.defaultMotionSeconds / 2
+    var clock = NativeLayoutMotionClock()
+
+    let first = clock.motionSeconds(documentSeconds: farFromZeroSeconds, systemSeconds: 0)
+    let second = clock.motionSeconds(
+      documentSeconds: farFromZeroSeconds, systemSeconds: systemStepSeconds)
+
+    #expect(second - first == systemStepSeconds)
+  }
+
   /// A repeated document time (an input between display-link frames) moves on the system clock,
   /// and the next document step does not count that time again.
   @Test func aRepeatedDocumentTimeIsNotCountedTwice() {
