@@ -1454,12 +1454,6 @@
       }
     }
 
-    /// Marks this view and every component view below it for layout.
-    func setSubtreeNeedsLayout() {
-      setNeedsLayout()
-      for child in componentChildren { child.setSubtreeNeedsLayout() }
-    }
-
     override func layoutSubviews() {
       super.layoutSubviews()
       applyGraphicsLayer()

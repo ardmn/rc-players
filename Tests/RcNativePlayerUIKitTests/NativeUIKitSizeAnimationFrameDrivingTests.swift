@@ -35,7 +35,7 @@
       try await player.writeHostValue(
         UIKitSizeAnimation.otherWrittenWidth, named: Documents.measuredBoxWidthName)
       let writeBeforeTheHostsFrameWaits = await player.requestsNextFrameOnceDemandSettles()
-      try await player.renderSixtyHertzFrame(UIKitSizeAnimation.settledFrame)
+      try await player.renderSixtyHertzFrame(SizeAnimationFrameClock.settledFrame)
       try await player.writeHostValue(
         Documents.initialMeasuredBoxWidth, named: Documents.measuredBoxWidthName)
       let writeAfterTheHostsFrameWaits = await player.requestsNextFrameOnceDemandSettles()
@@ -88,7 +88,7 @@
     /// A write after an idle spell longer than its motion still animates: its motion starts when
     /// it is shown, not at the last frame's time before the idle spell.
     @Test func aWriteAfterAnIdleSpellAnimatesFromWhenItIsShown() async throws {
-      let idleSpellSeconds = 10 * UIKitSizeAnimation.defaultMotionSeconds
+      let idleSpellSeconds = 10 * SizeAnimationFrameClock.defaultMotionSeconds
       let oracleFrame100MillisIn = UIKitSizeAnimation.oracleMotionStartFrame + 1
       let animated = try await WidthOraclePlayer.opened(hostRendersFrames: false)
       let player = animated.player
@@ -114,7 +114,7 @@
       let animated = try await WidthOraclePlayer.opened()
       try await animated.writeTheOracleWidth()
 
-      animated.clock.advance(by: UIKitSizeAnimation.defaultMotionSeconds)
+      animated.clock.advance(by: SizeAnimationFrameClock.defaultMotionSeconds)
       try await animated.player.renderSixtyHertzFrame(0)
 
       #expect(try animated.showsTheWrittenWidth())
@@ -128,7 +128,7 @@
       try await animated.writeTheOracleWidth()
       let writeFrameRequestsMore = await animated.player.requestsNextFrameOnceDemandSettles()
 
-      try await animated.player.renderSixtyHertzFrame(UIKitSizeAnimation.settledFrame)
+      try await animated.player.renderSixtyHertzFrame(SizeAnimationFrameClock.settledFrame)
 
       #expect(writeFrameRequestsMore)
       // Read at once: the demand must drop in the layout pass, not on the main queue after it.

@@ -59,7 +59,7 @@
 
     /// Resolves and lays out 60 Hz frame `frame`.
     func showFrame(_ frame: Int) throws {
-      try showFrame(atSeconds: AppKitFrameClock.seconds(ofFrame: frame))
+      try showFrame(atSeconds: SizeAnimationFrameClock.seconds(ofFrame: frame))
     }
 
     /// Resolves and lays out the frame at document time `seconds`.
@@ -140,23 +140,6 @@
       window.isReleasedWhenClosed = false
       window.contentView = view
       return window
-    }
-  }
-
-  /// The 60 Hz frame clock the AppKit size-animation tests show frames on.
-  enum AppKitFrameClock {
-    /// A 60 Hz display's frame rate, which the oracles were recorded at.
-    static let framesPerSecond: TimeInterval = 60
-    /// A frame one second in, after any default-spec animation (300 ms) has ended.
-    static let settledFrame = Int(framesPerSecond)
-    /// The default spec's motion duration (`AnimationSpec.java`), in seconds.
-    static let defaultMotionSeconds =
-      TimeInterval(NativeSwiftAnimationSpec.default.motionDuration) / millisecondsPerSecond
-    private static let millisecondsPerSecond: TimeInterval = 1_000
-
-    /// The document time of 60 Hz frame `frame`; frames before 18 fall inside a 300 ms motion.
-    static func seconds(ofFrame frame: Int) -> TimeInterval {
-      TimeInterval(frame) / framesPerSecond
     }
   }
 

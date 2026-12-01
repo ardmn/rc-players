@@ -3398,12 +3398,6 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   var layoutAnimations: NativeLayoutAnimations?
   func setNeedsLayout() { needsLayout = true }
 
-  /// Marks this view and every component view below it for layout.
-  func setSubtreeNeedsLayout() {
-    needsLayout = true
-    for child in componentChildren { child.setSubtreeNeedsLayout() }
-  }
-
   /// What this view draws itself, for the engine's text and image measurements. This renderer has
   /// no host custom views, so a custom component measures as nothing.
   func layoutContentSize(fitting available: CGSize) -> CGSize {

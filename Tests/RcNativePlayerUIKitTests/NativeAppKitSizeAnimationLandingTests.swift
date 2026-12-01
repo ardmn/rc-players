@@ -113,7 +113,7 @@
         let writeFrame = 1
         try host.showBoxWidth(writtenWidth, atFrame: writeFrame)
 
-        systemClock.seconds += AppKitFrameClock.defaultMotionSeconds
+        systemClock.seconds += SizeAnimationFrameClock.defaultMotionSeconds
         try host.showFrame(writeFrame)
 
         #expect(try host.boxBounds().width == CGFloat(writtenWidth))
@@ -132,7 +132,8 @@
         await drainMainQueue()
         let modeWhileAnimating = host.view.frameDriverMode
         try host.showFrame(
-          atSeconds: writeSeconds + AppKitFrameClock.seconds(ofFrame: AppKitFrameClock.settledFrame)
+          atSeconds: writeSeconds
+            + SizeAnimationFrameClock.seconds(ofFrame: SizeAnimationFrameClock.settledFrame)
         )
 
         #expect(modeWhileAnimating == .displayLink)
