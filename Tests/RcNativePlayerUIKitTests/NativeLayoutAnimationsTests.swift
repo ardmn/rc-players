@@ -141,8 +141,9 @@ import Testing
     #expect(abs(next - nextSystemSeconds) < clockRounding)
   }
 
-  /// AndroidX's default motion duration (AnimationSpec.java:43), in seconds.
-  private static let defaultMotionSeconds: TimeInterval = 0.3
+  /// AndroidX's default motion duration (AnimationSpec.java:43).
+  private static let androidXDefaultMotionMilliseconds: TimeInterval = 300
+  private static let defaultMotionSeconds = androidXDefaultMotionMilliseconds / 1_000
 
   /// The width oracle's clock: frames 100 ms apart over the default spec and past it.
   private static func oracleClockSeconds() throws -> [TimeInterval] {
