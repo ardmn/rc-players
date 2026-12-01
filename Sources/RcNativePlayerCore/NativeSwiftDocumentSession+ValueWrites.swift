@@ -18,8 +18,11 @@ extension NativeSwiftDocumentSession {
   }
 
   /// Both numeric views of a float write, without ending a settle: the settle's own writes.
+  /// A value `==` the one held (an unset id holds 0) keeps the held float, so a zero over a zero
+  /// keeps its sign, as Kotlin's `storeFloat` does; NaN is always written.
   func writeFloatViews(variableID: Int, value: Float) {
-    floats[variableID] = value
+    let previous = floats[variableID] ?? 0
+    floats[variableID] = value == previous ? previous : value
     integers[variableID] = nativeSwiftIntegerView(value)
   }
 
@@ -28,6 +31,14 @@ extension NativeSwiftDocumentSession {
   func setFloat(_ id: Int, _ value: Float) {
     claimIfSystem(id)
     storeFloat(id, value)
+  }
+
+  /// Whether a host's `value` for `id` is no write of the host's: AndroidX's `overrideFloat`
+  /// ignores a value equal to the one a computed id holds (RemoteComposeState.java:318-324), so a
+  /// reopen does not carry it. An id no document float seeds (a clock) counts as computed.
+  func hostWriteLeavesComputedValue(_ id: Int, _ value: Float) -> Bool {
+    let isComputed = computedFloatIDs.contains(id) || recordedFloats[id] == nil
+    return isComputed && value == floats[id]
   }
 
   func claimIfSystem(_ id: Int) {

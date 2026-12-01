@@ -307,7 +307,7 @@ class RcPlayerStateTest {
   }
 
   @Test
-  fun loopUsesExclusiveUntilDynamicValuesAndAResourceBound() {
+  fun loopUsesExclusiveUntilAndDynamicValues() {
     val state =
       RcPlayerState(
         RcDocument(
@@ -328,33 +328,12 @@ class RcPlayerStateTest {
       )
     val values = mutableListOf<Float>()
 
-    state.forEachLoopValue(operation) { value ->
+    state.forEachLoopValue(operation, bodyOperations = 1) { value ->
       assertEquals(value, state.resolve(RcFloatWord(0x7fc00000 or 20)))
       values += value
     }
 
     assertEquals(listOf(1f, 3f, 5f), values)
-    assertFailsWith<IllegalArgumentException> {
-      state.forEachLoopValue(
-        RcLoopOperation(
-          0,
-          RcFloatWord.literal(0f),
-          RcFloatWord.literal(0.00001f),
-          RcFloatWord.literal(1f),
-        ),
-      ) {}
-    }
-    val zeroIterations = mutableListOf<Float>()
-    state.forEachLoopValue(
-      RcLoopOperation(
-        0,
-        RcFloatWord.literal(3f),
-        RcFloatWord.literal(-1f),
-        RcFloatWord.literal(0f),
-      ),
-      zeroIterations::add,
-    )
-    assertTrue(zeroIterations.isEmpty())
   }
 
   @Test
@@ -389,6 +368,7 @@ class RcPlayerStateTest {
         RcFloatWord.literal(1f),
         RcFloatWord.literal(3f),
       ),
+      bodyOperations = 1,
     ) {
       xs += state.resolve(RcFloatWord(0x7fc00000 or 45))
     }

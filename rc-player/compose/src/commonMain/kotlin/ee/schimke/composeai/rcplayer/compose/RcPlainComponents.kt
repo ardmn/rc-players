@@ -66,12 +66,10 @@ private fun RcLayoutNode.isPlainKind(): Boolean =
     is RcLayoutNode.Content -> true
     // Auto-sized text is left to its component (see `rcFlatTextSpec`): not plain, so a group
     // holding it, a box ordering it and a clip around it all see a composed child.
-    is RcLayoutNode.CoreText -> !resolvedStyle.booleanProperty(CORE_TEXT_AUTO_SIZE, false)
+    is RcLayoutNode.CoreText ->
+      !resolvedStyle.booleanProperty(RcTextStylePropertyIds.P_AUTOSIZE, false)
     else -> false
   }
-
-/** `CoreText`'s auto-size style property. */
-private const val CORE_TEXT_AUTO_SIZE = 22
 
 private val PLAIN_DIMENSIONS =
   setOf(

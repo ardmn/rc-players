@@ -742,6 +742,33 @@ import Testing
     expectFrame(filled, 2, CGRect(x: 0, y: 0, width: 200, height: 100))
   }
 
+  /// A `widthIn` / `heightIn` maximum and the bound it lays out with: below 0 it leaves no size,
+  /// as AndroidX's `min(maxWidth, max)` does (BaseModernMeasurePolicy.java:71-78) and as the Kotlin
+  /// player's `aNegativeWidthInMaximumLeavesNoWidth` checks; only the wire's unset -1 is no bound.
+  static let sizeInMaximums: [(maximum: Float, bound: CGFloat?)] = [
+    (-.infinity, 0), (-5, 0), (NativeSwiftNodeSnapshot.noMaximum, nil), (.infinity, nil),
+    (maximumInsideTheDocument, CGFloat(maximumInsideTheDocument)),
+  ]
+
+  /// A positive maximum below the 100-pixel document's side, so it bounds the canvas as it is.
+  static let maximumInsideTheDocument: Float = 50
+
+  @Test(arguments: [NativeSwiftWireOpcode.modifierWidthIn, NativeSwiftWireOpcode.modifierHeightIn])
+  func aNegativeSizeInMaximumLeavesNoSize(_ sizeInModifier: Int) throws {
+    for (maximum, expectedBound) in Self.sizeInMaximums {
+      let document = NativeHostValueDocuments.sizeInCanvas(sizeInModifier, maximum: maximum)
+      let root = try NativeSwiftDocumentSession.open(data: document).snapshot().root
+      let canvas = try #require(
+        root.descendant(componentID: NativeHostValueDocuments.sizeInCanvasID))
+
+      let node = NativeLayoutNode(snapshot: canvas)
+
+      let isWidth = sizeInModifier == NativeSwiftWireOpcode.modifierWidthIn
+      let bound = isWidth ? node.maximumWidth : node.maximumHeight
+      #expect(bound == expectedBound, "\(isWidth ? "widthIn" : "heightIn") maximum \(maximum)")
+    }
+  }
+
   @Test func canvasContentIsReadFromTheSnapshot() throws {
     typealias Op = NativeSwiftWireOpcode
     // root { canvas 2 { [content 5 {] canvas content 3 { rect } [}] } }, and a canvas holding a

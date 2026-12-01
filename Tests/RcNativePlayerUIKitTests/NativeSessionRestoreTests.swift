@@ -32,7 +32,8 @@ import Testing
     let refusedNames = session.restoreNamedValues([
       (name: Self.undeclaredName, value: .float(1)),
       (name: Self.floatName, value: .float(2)),
-      (name: Self.floatName, value: .float(.nan)),
+      // A float variable takes any float, NaN included, as AndroidX does; a text it cannot hold.
+      (name: Self.floatName, value: .text("2")),
     ])
 
     #expect(refusedNames == [Self.undeclaredName, Self.floatName])

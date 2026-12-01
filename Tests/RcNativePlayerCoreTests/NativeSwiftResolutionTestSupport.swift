@@ -212,16 +212,17 @@ extension Writer {
     }
   }
 
-  /// An ascending loop over `indexID` from `from` while below `until`, stepping by `step`.
+  /// An ascending loop over `indexID` from `from` while below `until`, stepping by `step`. An
+  /// `indexID` of 0 sets no index.
   func loop(
-    indexID: Int, from: Float, step: Float = 1, until: Float, _ body: (Writer) -> Void
+    indexID: Int = 0, from: Float, step: Float = 1, until: Float, _ body: (Writer) -> Void
   ) {
     loop(indexID: indexID, from: .literal(from), step: .literal(step), until: .literal(until), body)
   }
 
   /// A loop whose bounds and step are float words, so they can name values.
   func loop(
-    indexID: Int, from: FloatWord, step: FloatWord, until: FloatWord,
+    indexID: Int = 0, from: FloatWord, step: FloatWord, until: FloatWord,
     _ body: (Writer) -> Void
   ) {
     container(body) {

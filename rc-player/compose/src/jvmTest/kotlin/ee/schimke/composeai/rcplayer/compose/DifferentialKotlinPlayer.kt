@@ -3,7 +3,6 @@ package ee.schimke.composeai.rcplayer.compose
 import ee.schimke.composeai.rcplayer.protocol.RcDocumentCodec
 import ee.schimke.composeai.rcplayer.protocol.RcNamedVariable
 import ee.schimke.composeai.rcplayer.runtime.RcClickActionBlock
-import ee.schimke.composeai.rcplayer.runtime.RcDocumentCapabilities
 import ee.schimke.composeai.rcplayer.runtime.RcDocumentLinker
 import ee.schimke.composeai.rcplayer.runtime.RcLayoutNode
 import ee.schimke.composeai.rcplayer.runtime.RcLayoutTree
@@ -39,7 +38,7 @@ internal class DifferentialKotlinPlayer(documentBytes: ByteArray) {
   /** What the controller holds, by declared name. */
   private val controllerStore =
     RcHostValueStore(mutableMapOf()).apply {
-      attach(RcDocumentCapabilities.of(document).namedValues)
+      attach(declaredVariables(document))
     }
 
   /** What the player last applied to the state. */

@@ -104,7 +104,7 @@ public enum NativeSwiftTextFormatter {
     var value = input
     let negative = value < 0
     if negative { value = -value }
-    let integer = pad(String(javaInt(value)), to: before, with: pre)
+    let integer = pad(String(nativeSwiftIntegerView(value)), to: before, with: pre)
     if after == 0 { return (negative ? "-" : "") + integer }
     var text = fractionDigits(value, digits: after, keep: after)
     while text.last == "0" { text.removeLast() }
@@ -150,7 +150,7 @@ public enum NativeSwiftTextFormatter {
   private static func fractionDigits(_ value: Float, digits: Int, keep: Int) -> String {
     var fraction = value.truncatingRemainder(dividingBy: 1)
     for _ in 0..<max(digits, 0) { fraction *= 10 }
-    fraction = Float(javaRound(fraction))
+    fraction = Float(nativeSwiftRoundHalfUp(fraction))
     for _ in 0..<max(digits, 0) { fraction *= 0.1 }
     let text = Array(javaFloatString(fraction))
     let end = min(text.count, keep + 2)
@@ -219,15 +219,6 @@ public enum NativeSwiftTextFormatter {
     return integerText + "." + String(digits)
   }
 
-  /// Java's `Math.round`-style `floor(x + 0.5)`, as the reference writes it.
-  private static func javaRound(_ value: Float) -> Int { javaInt((value + 0.5).rounded(.down)) }
-
-  /// Java's float-to-int conversion: truncating, saturating, NaN to 0.
-  private static func javaInt(_ value: Float) -> Int {
-    guard !value.isNaN else { return 0 }
-    return Int(max(min(value, Float(Int32.max)), Float(Int32.min)).rounded(.towardZero))
-  }
-
   private static func javaLong(_ value: Float) -> Int64 {
     guard !value.isNaN else { return 0 }
     if value >= Float(Int64.max) { return Int64.max }
@@ -257,6 +248,19 @@ public enum NativeSwiftTextFormatter {
       decimalExponent -= 1
     }
     while digits.count > 1, digits.last == "0" { digits.removeLast() }
+    // Java's `Float.toString`, which AndroidX calls, prints at least two significant digits
+    // ("1.4E-45" for `MIN_VALUE`, not "1e-45"); only a subnormal's two-digit decimal can differ
+    // from `d.0`.
+    if digits.count == 1, value.isSubnormal {
+      let twoDigits = String(format: "%.1e", Double(value.magnitude))
+      if Float(twoDigits) == value.magnitude, let marker = twoDigits.firstIndex(of: "e"),
+        let twoExponent = Int(twoDigits[twoDigits.index(after: marker)...])
+      {
+        digits = Array(twoDigits[..<marker].filter { $0 != "." })
+        decimalExponent = twoExponent + 1
+        while digits.count > 1, digits.last == "0" { digits.removeLast() }
+      }
+    }
     let sign = value < 0 ? "-" : ""
     let magnitude = value.magnitude
     if magnitude >= 1e-3, magnitude < 1e7 {
@@ -359,6 +363,11 @@ public struct NativeSwiftDocumentSnapshot: Sendable {
   let conformanceShaderUniformNames: [Int: Set<String>]
   let conformanceConditionalTraces: [NativeSwiftConditionalTraceSnapshot]
 
+  /// The host-written strings the frame holds. A host counts each once against its text budget,
+  /// however many texts, descriptions or events show it.
+  /// An array, since hashing a long string costs its length.
+  public let hostStrings: [String]
+
   /// The wake a host should schedule: the document's own request, or the once-a-second refresh a
   /// document reading a discrete wall-clock field needs, whichever comes first.
   public var hostWakeAfter: TimeInterval? {
@@ -455,9 +464,13 @@ public struct NativeSwiftNodeSnapshot: Sendable {
   public let heightValue: Float
   public let padding: NativeSwiftInsets
   public let minimumWidth: Float
+  /// The `widthIn` maximum, or `noMaximum` (none); any other negative leaves no width.
   public let maximumWidth: Float
   public let minimumHeight: Float
+  /// The `heightIn` maximum, or `noMaximum` (none); any other negative leaves no height.
   public let maximumHeight: Float
+  /// The `maximumWidth` / `maximumHeight` of a node with no maximum: the wire's literal -1.
+  public static let noMaximum: Float = -1
   public let cornerRadius: Float
   public let clipsToBounds: Bool
   public let graphicsLayer: NativeSwiftGraphicsLayerSnapshot?
@@ -686,16 +699,16 @@ public struct NativeSwiftDrawCommandSnapshot: Sendable, Equatable {
   public let text: String?
   public let textSize: Float
   public let textFlags: Int
-  /// Positions in `values` that hold NaN as the wire's own "no value" sentinel rather than a
-  /// number: `DrawTextAnchored`'s `panY` when it is the id-0 NaN, which the reference reads as
-  /// "leave the baseline where it is".
+  /// Positions in `values` that hold NaN as "no value" rather than a number: `DrawTextAnchored`'s
+  /// `panY` when it resolves to NaN, the id-0 sentinel or a variable's value, which the reference
+  /// reads as "leave the baseline where it is".
   public let unsetValueIndices: [Int]
   /// Set only on a `NativeSwiftDrawKind.drawToBitmap` command: where this node's later commands
   /// draw, up to the next such command or the end of the node's commands.
   public let offscreenTarget: NativeSwiftOffscreenTargetSnapshot?
 
-  /// The values a host validates as geometry: every value except those sentinels. A NaN anywhere
-  /// else is still a document error.
+  /// The values a renderer checks as geometry: every value except those "no value" NaNs. A
+  /// non-finite value anywhere else stops the draw (`NativeCanvasCommands.drawable`).
   public var geometryValues: [Float] {
     guard !unsetValueIndices.isEmpty else { return values }
     return values.enumerated().compactMap { index, value in
@@ -904,58 +917,6 @@ public enum NativeSwiftGestureKind: Int, CaseIterable, Equatable, Sendable {
 }
 
 /// The axis a scroll modifier moves along.
-/// AndroidX's `MarqueeModifierOperation`, with its float fields resolved for the frame.
-///
-/// A marquee does not set `needsContinuousFrames`: content that fits its box never moves, and only
-/// the host's measurement knows whether it does. A host keeps the frames coming while a marquee's
-/// overflow is positive, as the Compose player acquires frame demand only then.
-public struct NativeSwiftMarqueeSnapshot: Equatable, Sendable {
-  /// How many sweeps to run; -1 repeats forever. The reference's sinusoidal timeline ignores it.
-  public let iterations: Int
-  /// 0 starts immediately, 1 only while focused.
-  public let animationMode: Int
-  public let repeatDelayMillis: Float
-  public let initialDelayMillis: Float
-  /// The gap after the content before it repeats, in the document's dimension units.
-  public let spacing: Float
-  /// Speed in dp per second.
-  public let velocity: Float
-
-  public init(
-    iterations: Int, animationMode: Int, repeatDelayMillis: Float, initialDelayMillis: Float,
-    spacing: Float, velocity: Float
-  ) {
-    self.iterations = iterations
-    self.animationMode = animationMode
-    self.repeatDelayMillis = repeatDelayMillis
-    self.initialDelayMillis = initialDelayMillis
-    self.spacing = spacing
-    self.velocity = velocity
-  }
-
-  /// The horizontal offset the content is drawn at, `elapsedSeconds` after the first paint.
-  ///
-  /// The reference's (`androidXMarqueeOffset` in `RcMarqueeTimeline.kt`) sinusoidal timeline:
-  /// `MarqueeModifierOperation` latches its start as *first paint + initial delay*, holds still
-  /// until a further initial delay has passed, and then takes its phase from that latched start —
-  /// so the content rests for twice the delay, and the cycle it then joins is already one delay in.
-  /// Rebasing the phase to the moment motion begins would run a delay behind AndroidX throughout.
-  ///
-  /// - Parameter overflowDistance: how far the content, plus `spacing`, overruns the component.
-  public func offset(
-    overflowDistance: Float, density: Float, elapsedSeconds: TimeInterval
-  ) -> Float {
-    guard overflowDistance > 0 else { return 0 }
-    let initialDelaySeconds = initialDelayMillis / 1_000
-    let sinceStartSeconds = Float(elapsedSeconds) - initialDelaySeconds
-    guard sinceStartSeconds > initialDelaySeconds else { return 0 }
-    let durationSeconds = overflowDistance / (density * velocity)
-    guard durationSeconds.isFinite, durationSeconds > 0 else { return 0 }
-    let phase = sinceStartSeconds.truncatingRemainder(dividingBy: durationSeconds) / durationSeconds
-    return -overflowDistance * ((1 - cos(phase * 2 * Float.pi)) / 2)
-  }
-}
-
 public enum NativeSwiftScrollDirection: Int, Sendable {
   case vertical = 0
   case horizontal = 1
@@ -1041,7 +1002,21 @@ public struct NativeSwiftTextSnapshot: Sendable {
   /// size that is a variable is the pixels it evaluates to and is never scaled, and neither is any
   /// font size in a LEGACY or PIXELS document. See `isDensityTypedFontSize(_:densityBehavior:)`.
   public let sizeIsDensityTyped: Bool
+  /// The size text takes when its own is below 0 or NaN: a reset Android paint's, Skia's
+  /// `SkPaintDefaults_TextSize` (12 pixels), which `Paint.setTextSize` then leaves in place.
+  static let androidDefaultSize: Float = 12
+  /// The largest text size the players lay out (Kotlin's `RC_MAX_TEXT_SIZE_PX`): past any screen,
+  /// yet far inside the range where text metrics stay finite.
+  public static let maximumSize: Float = 1_000_000
+  /// The text size a canvas paint holds until the document sets one: the Kotlin player's
+  /// `RcPaintState.textSize`.
+  public static let paintDefaultSize: Float = 16
+  /// The weight a NaN weight, or a weight variable with no value yet, takes: `FontWeight.Normal`.
+  static let normalWeight: Float = 400
+  /// The weights Compose's `FontWeight` accepts, which the Kotlin player's `rcFontWeight` holds to.
+  static let weightRange: ClosedRange<Float> = 1...1_000
   public let style: Int
+  /// The font weight, a whole number in 1...1000; NaN is the normal 400.
   public let weight: Float
   public let familyID: Int
   public let familyName: String?
@@ -1064,10 +1039,19 @@ public struct NativeSwiftTextSnapshot: Sendable {
   ) {
     self.value = value
     self.colorARGB = colorARGB
-    self.size = size
-    self.sizeIsDensityTyped = sizeIsDensityTyped
+    // Android's `Paint.setTextSize` ignores a size below 0 or NaN (hwui `jni/Paint.cpp:1001`) on a
+    // just-reset paint (AndroidPaintContext.java:533), so such text draws at Skia's default size.
+    let takesSize = size >= 0
+    self.size = Self.cappedTextSize(size, unset: Self.androidDefaultSize)
+    self.sizeIsDensityTyped = takesSize && sizeIsDensityTyped
     self.style = style
-    self.weight = weight
+    // AndroidX truncates a weight toward zero (RcPlayerTextLayout.kt:354, CoreText.java:517 at
+    // androidx-main 66ea9cc4).
+    self.weight =
+      weight.isNaN
+      ? Self.normalWeight
+      : min(max(weight, Self.weightRange.lowerBound), Self.weightRange.upperBound)
+        .rounded(.towardZero)
     self.familyID = familyID
     self.familyName = familyName
     self.alignment = alignment
@@ -1075,6 +1059,13 @@ public struct NativeSwiftTextSnapshot: Sendable {
     self.maximumLines = maximumLines
     self.autosize = autosize
     self.fontSettings = fontSettings
+  }
+
+  /// A text size as Android's `Paint.setTextSize` takes it, in document units (Kotlin caps pixels).
+  /// - Parameter unset: The size the paint already holds, kept for a size below 0 or NaN.
+  /// - Returns: `size` capped at `maximumSize`, or `unset`.
+  public static func cappedTextSize(_ size: Float, unset: Float) -> Float {
+    size >= 0 ? min(size, maximumSize) : unset
   }
 
   /// Whether a `CoreText` / `TextLayout` font-size word is dp-typed, as remote-core 1.0.0-alpha22's
@@ -1093,6 +1084,23 @@ public struct NativeSwiftTextAutosize: Equatable, Sendable {
   public init(minimumFontSize: Float, maximumFontSize: Float) {
     self.minimumFontSize = minimumFontSize
     self.maximumFontSize = maximumFontSize
+  }
+
+  /// AndroidX `CoreText`'s bounds when the document sets none (CoreText.java:720-721); Kotlin's
+  /// `RC_AUTOSIZE_DEFAULT_MIN_PX` and `RC_AUTOSIZE_DEFAULT_MAX_PX`.
+  static let defaultMinimumFontSize: Float = 4
+  static let defaultMaximumFontSize: Float = 400
+
+  /// The Kotlin player's `rcAutoSizeRange`: an unset or non-positive bound (the wire's -1) takes
+  /// its default, each is at most `NativeSwiftTextSnapshot.maximumSize`, and the minimum never
+  /// passes the maximum. AndroidX's own search never ends on an infinite bound (CoreText.java:725).
+  static func resolved(minimum: Float?, maximum: Float?) -> NativeSwiftTextAutosize {
+    func bound(_ value: Float?, default fallback: Float) -> Float {
+      min(value.flatMap { $0 > 0 ? $0 : nil } ?? fallback, NativeSwiftTextSnapshot.maximumSize)
+    }
+    let upper = bound(maximum, default: defaultMaximumFontSize)
+    let lower = min(bound(minimum, default: defaultMinimumFontSize), upper)
+    return NativeSwiftTextAutosize(minimumFontSize: lower, maximumFontSize: upper)
   }
 
   /// The font size the text takes: what autosize chooses, as the reference's

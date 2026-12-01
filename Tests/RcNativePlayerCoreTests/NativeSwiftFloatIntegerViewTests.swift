@@ -31,6 +31,34 @@ import Testing
     (-7.5, -7), (7.5, 7),
   ]
 
+  /// Non-finite writes and their integer view, truncated toward zero with saturation: NaN reads 0,
+  /// an infinity saturates.
+  static let nonFiniteCases: [(Float, Int)] = [
+    (.nan, 0), (.infinity, Int(Int32.max)), (-.infinity, Int(Int32.min)),
+  ]
+  /// `valuesDocument`'s float "page", and the integer expression reading its integer view.
+  static let pageID = 51
+  static let pageIntegerViewID = 53
+  /// The float a click's `ValueFloatChange` writes in `clickFloatValueActionWritesNonFiniteValues`.
+  static let actionTargetID = 54
+  /// `valuesDocument`'s clickable box.
+  static let boxComponentID = 3
+  /// A finite write before each non-finite one, whose integer view (-2) none of them shares.
+  static let finitePriorWrite: Float = -2.75
+
+  /// Whether `stored` reads back `written`, any NaN matching a NaN write.
+  static func stored(_ stored: Float?, matches written: Float) -> Bool {
+    written.isNaN ? stored?.isNaN == true : stored == written
+  }
+
+  /// The float and integer views of the page after the session's next frame.
+  static func pageViews(
+    _ session: NativeSwiftDocumentSession
+  ) throws -> (float: Float?, integer: Int?, expressionInteger: Int?) {
+    let values = try session.probeValues(timeSeconds: 0)
+    return (values.floats[pageID], values.integers[pageID], values.integers[pageIntegerViewID])
+  }
+
   /// Float 51 (named "page"), int 52 named "count", integer expression 53 = view of 51.
   static func valuesDocument(clickActions: ((Writer) -> Void)? = nil) -> Data {
     let document = Writer()
@@ -71,19 +99,38 @@ import Testing
     }
   }
 
-  /// Swift refuses non-finite host writes; both views must stay untouched (consistently by id and
-  /// by name). Kotlin would store NaN and integer 0 — a documented API difference.
-  @Test(arguments: [false, true])
-  func nonFiniteHostWritesLeaveBothViews(byName: Bool) throws {
+  /// A non-finite host write by name is stored, integer view `(int) v`, as AndroidX's
+  /// `RemoteComposeState.updateFloat` stores it (RemoteComposeState.java:302).
+  @Test func nonFiniteHostWritesReachBothViews() throws {
     let session = try NativeSwiftDocumentSession.open(data: Self.valuesDocument())
-    #expect(session.setFloat(-2.75, forID: 51))
-    for value in [Float.nan, .infinity, -.infinity, -Float.nan, Float.signalingNaN] {
-      let accepted =
-        byName ? session.setFloat(value, for: "page") : session.setFloat(value, forID: 51)
-      #expect(!accepted, "\(value) accepted")
-      let values = try session.probeValues(timeSeconds: 0)
-      #expect(values.integers[51] == -2 && values.integers[53] == -2, "\(value)")
-      #expect(values.floats[51] == -2.75, "\(value)")
+    try #require(session.setFloat(Self.finitePriorWrite, for: "page"))
+    let cases = Self.nonFiniteCases + [(-Float.nan, 0), (Float.signalingNaN, 0)]
+
+    for (written, expectedInteger) in cases {
+      let accepted = session.setFloat(written, for: "page")
+      let views = try Self.pageViews(session)
+
+      #expect(accepted, "\(written)")
+      #expect(Self.stored(views.float, matches: written), "\(written)")
+      #expect(views.integer == expectedInteger, "\(written)")
+      #expect(views.expressionInteger == expectedInteger, "\(written)")
+    }
+  }
+
+  /// The gesture path writes any float with both views, as AndroidX's `touchDrag` loads a touch
+  /// position unchecked (CoreDocument.java:2076).
+  @Test func aNonFiniteGestureWriteByIDReachesBothViews() throws {
+    let session = try NativeSwiftDocumentSession.open(data: Self.valuesDocument())
+
+    for (written, expectedInteger) in Self.nonFiniteCases {
+      try #require(session.setFloat(Self.finitePriorWrite, forID: Self.pageID))
+      let accepted = session.setFloat(written, forID: Self.pageID)
+      let views = try Self.pageViews(session)
+
+      #expect(accepted, "\(written)")
+      #expect(Self.stored(views.float, matches: written), "\(written)")
+      #expect(views.integer == expectedInteger, "\(written)")
+      #expect(views.expressionInteger == expectedInteger, "\(written)")
     }
   }
 
@@ -153,6 +200,25 @@ import Testing
     }
   }
 
+  /// A `ValueFloatChange` reading a host's non-finite float writes it, as AndroidX's
+  /// `overrideFloat` does (ValueFloatChangeActionOperation.java:85).
+  @Test func clickFloatValueActionWritesNonFiniteValues() throws {
+    let copiesPageOnClick = Self.valuesDocument { document in
+      document.u8(Op.valueFloatChangeAction).int(Self.actionTargetID)
+        .int(Writer.nanReference(Self.pageID))
+    }
+
+    for (written, expectedInteger) in Self.nonFiniteCases {
+      let session = try NativeSwiftDocumentSession.open(data: copiesPageOnClick)
+      try #require(session.setFloat(written, for: "page"))
+      _ = try session.click(componentID: Self.boxComponentID, timeSeconds: 0)
+      let values = try session.probeValues(timeSeconds: 0)
+
+      #expect(Self.stored(values.floats[Self.actionTargetID], matches: written), "\(written)")
+      #expect(values.integers[Self.actionTargetID] == expectedInteger, "\(written)")
+    }
+  }
+
   /// A float action onto the *integer* variable: Kotlin `overrideFloat` -> integers = trunc.
   @Test func clickFloatActionOntoAnIntegerVariable() throws {
     let data = Self.valuesDocument { document in
@@ -192,7 +258,7 @@ import Testing
 
   // MARK: - Event data
 
-  @Test func eventDataEdgeValuesAndRefusedNonFinite() throws {
+  @Test func eventDataEdgeValuesAndNonFiniteValues() throws {
     let document = Writer()
     document.header(width: 100, height: 100)
     document.u8(Op.dataFloat).int(40).float(1)
@@ -208,12 +274,18 @@ import Testing
       let values = try session.probeValues(timeSeconds: 0)
       #expect(values.integers[40] == expected && values.integers[41] == expected, "event \(value)")
     }
-    _ = try session.dispatchEvent(type: 5, metadata: 7, data: [-2.5], timeSeconds: 0)
-    for value in [Float.nan, .infinity, -.infinity] {
-      _ = try session.dispatchEvent(type: 5, metadata: 7, data: [value], timeSeconds: 0)
+    // AndroidX writes each slot unchecked (EventHandlerModifierOperation.java:112).
+    let eventFloatID = 40
+    let eventIntegerViewID = 41
+    for (written, expectedInteger) in Self.nonFiniteCases {
+      _ = try session.dispatchEvent(
+        type: 5, metadata: 7, data: [Self.finitePriorWrite], timeSeconds: 0)
+      _ = try session.dispatchEvent(type: 5, metadata: 7, data: [written], timeSeconds: 0)
       let values = try session.probeValues(timeSeconds: 0)
-      #expect(
-        values.integers[40] == -2 && values.floats[40] == -2.5, "event \(value) changed state")
+
+      #expect(Self.stored(values.floats[eventFloatID], matches: written), "event \(written)")
+      #expect(values.integers[eventFloatID] == expectedInteger, "event \(written)")
+      #expect(values.integers[eventIntegerViewID] == expectedInteger, "event \(written)")
     }
   }
 

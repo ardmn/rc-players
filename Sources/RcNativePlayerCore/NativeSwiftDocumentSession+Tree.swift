@@ -25,41 +25,36 @@ extension NativeSwiftDocumentSession {
   ) throws -> NativeSwiftNodeSnapshot {
     let text: NativeSwiftTextSnapshot?
     if let source = node.text {
-      // `size > 0` used to be a parse-time guard. It still holds, but a computed size has no value
-      // to check until here, so the check moved with it rather than being dropped.
-      let size = try resolvedFloat(
-        source.sizeWord, NativeSwiftWireField.textSize, values: values, positive: true)
-      let weight = resolveOptionalFloat(source.weightWord, values: values) ?? 400
+      // `NativeSwiftTextSnapshot.init` reads a NaN or negative size as Android's 12 px and holds
+      // the weight to 1...1000, NaN as 400.
+      let size = NativeSwiftFloatExpression.resolve(source.sizeWord, values: values)
+      let sizeIsDensityTyped = NativeSwiftTextSnapshot.isDensityTypedFontSize(
+        source.sizeWord, densityBehavior: document.densityBehavior)
+      // A weight variable with no value yet keeps the normal weight.
+      let weight =
+        if let weightID = NativeSwiftFloatExpression.referenceID(source.weightWord) {
+          values[weightID] ?? NativeSwiftTextSnapshot.normalWeight
+        } else {
+          Float(bitPattern: source.weightWord)
+        }
       text = NativeSwiftTextSnapshot(
         value: texts[source.textID] ?? "",
         colorARGB: source.colorID.flatMap { resolvedColors[$0] } ?? source.colorARGB,
         size: size,
         style: source.style,
-        weight: min(max(weight, 1), 1_000),
+        weight: weight,
         familyID: source.familyID,
         familyName: texts[source.familyID],
         alignment: source.alignment,
         overflow: source.overflow,
         maximumLines: source.maximumLines,
-        autosize: try source.autosize.map { range in
-          // An unset bound is -1 on the wire (or absent). The Compose player's defaults: 400 for
-          // the maximum, 4 for the minimum, and the minimum never above the maximum.
-          var minimum: Float = -1
-          if let word = range.minimumWord {
-            minimum = try resolvedFloat(word, "autosize minimum", values: values)
-          }
-          var maximum: Float = -1
-          if let word = range.maximumWord {
-            maximum = try resolvedFloat(word, "autosize maximum", values: values)
-          }
-          let resolvedMaximum = maximum > 0 ? maximum : 400
-          return NativeSwiftTextAutosize(
-            minimumFontSize: min(minimum > 0 ? minimum : 4, resolvedMaximum),
-            maximumFontSize: resolvedMaximum)
+        autosize: source.autosize.map { range in
+          NativeSwiftTextAutosize.resolved(
+            minimum: range.minimumWord.map { Self.resolvedFloat($0, values: values) },
+            maximum: range.maximumWord.map { Self.resolvedFloat($0, values: values) })
         },
         fontSettings: fontSettings(source, values: values),
-        sizeIsDensityTyped: NativeSwiftTextSnapshot.isDensityTypedFontSize(
-          source.sizeWord, densityBehavior: document.densityBehavior))
+        sizeIsDensityTyped: sizeIsDensityTyped)
     } else {
       text = nil
     }
@@ -123,22 +118,17 @@ extension NativeSwiftDocumentSession {
         })
     }
 
-    let maximumWidth = try resolvedFloat(
-      node.maximumWidthWord, NativeSwiftWireField.maximumWidth, values: values)
-    let maximumHeight = try resolvedFloat(
-      node.maximumHeightWord, NativeSwiftWireField.maximumHeight, values: values)
-    let cornerRadii = try node.cornerRadiusWords.map {
-      try resolvedFloat($0, NativeSwiftWireField.cornerRadius, values: values)
+    let maximumWidth = Self.resolvedMaximum(node.maximumWidthWord, values: values)
+    let maximumHeight = Self.resolvedMaximum(node.maximumHeightWord, values: values)
+    let cornerRadii = node.cornerRadiusWords.map {
+      Self.resolvedFloat($0, values: values)
     }
     let cornerRadius = cornerRadii.max() ?? 0
 
-    let resolvedWidth = try resolvedDimension(
-      node.widthWord, type: stateLayoutDimension(node, isWidth: true), NativeSwiftWireField.width,
-      values: values)
-    let resolvedHeight = try resolvedDimension(
-      node.heightWord, type: stateLayoutDimension(node, isWidth: false),
-      NativeSwiftWireField.height,
-      values: values)
+    let resolvedWidth = resolvedDimension(
+      node.widthWord, type: stateLayoutDimension(node, isWidth: true), values: values)
+    let resolvedHeight = resolvedDimension(
+      node.heightWord, type: stateLayoutDimension(node, isWidth: false), values: values)
 
     return NativeSwiftNodeSnapshot(
       kind: node.kind,
@@ -179,20 +169,14 @@ extension NativeSwiftDocumentSession {
       padding: node.stateIndexID != nil
         ? NativeSwiftInsets()
         : NativeSwiftInsets(
-          left: try resolvedFloat(
-            node.paddingWords.left, NativeSwiftWireField.paddingLeft, values: values),
-          top: try resolvedFloat(
-            node.paddingWords.top, NativeSwiftWireField.paddingTop, values: values),
-          right: try resolvedFloat(
-            node.paddingWords.right, NativeSwiftWireField.paddingRight, values: values),
-          bottom: try resolvedFloat(
-            node.paddingWords.bottom, NativeSwiftWireField.paddingBottom, values: values)),
-      minimumWidth: try resolvedFloat(
-        node.minimumWidthWord, NativeSwiftWireField.minimumWidth, values: values),
-      maximumWidth: maximumWidth > 1_000_000 ? -1 : maximumWidth,
-      minimumHeight: try resolvedFloat(
-        node.minimumHeightWord, NativeSwiftWireField.minimumHeight, values: values),
-      maximumHeight: maximumHeight > 1_000_000 ? -1 : maximumHeight,
+          left: Self.resolvedFloat(node.paddingWords.left, values: values),
+          top: Self.resolvedFloat(node.paddingWords.top, values: values),
+          right: Self.resolvedFloat(node.paddingWords.right, values: values),
+          bottom: Self.resolvedFloat(node.paddingWords.bottom, values: values)),
+      minimumWidth: Self.resolvedFloat(node.minimumWidthWord, values: values),
+      maximumWidth: maximumWidth,
+      minimumHeight: Self.resolvedFloat(node.minimumHeightWord, values: values),
+      maximumHeight: maximumHeight,
       cornerRadius: cornerRadius,
       clipsToBounds: node.clipsToBounds,
       graphicsLayer: node.graphicsLayer.isEmpty
@@ -218,20 +202,25 @@ extension NativeSwiftDocumentSession {
           .map { value in
             value.isFinite ? nativeSwiftClampedInt(value) : NativeSwiftCompositingStrategy.auto
           } ?? NativeSwiftCompositingStrategy.auto),
-      offsetX: node.offsetXWord.map { NativeSwiftFloatExpression.resolve($0, values: values) } ?? 0,
-      offsetY: node.offsetYWord.map { NativeSwiftFloatExpression.resolve($0, values: values) } ?? 0,
+      // Saturated like a padding: the Kotlin player rounds an offset half up (`roundHalfUpToInt`),
+      // which reads NaN as 0 and holds an infinity at its bound.
+      offsetX: node.offsetXWord.map {
+        nativeSwiftSaturated(NativeSwiftFloatExpression.resolve($0, values: values))
+      } ?? 0,
+      offsetY: node.offsetYWord.map {
+        nativeSwiftSaturated(NativeSwiftFloatExpression.resolve($0, values: values))
+      } ?? 0,
       zIndex: node.zIndexWord.map { NativeSwiftFloatExpression.resolve($0, values: values) } ?? 0,
       visibility: visibility,
       backgroundARGB: node.backgroundColorID.flatMap { resolvedColors[$0] } ?? node.backgroundARGB,
       borderARGB: node.borderColorID.flatMap { resolvedColors[$0] } ?? node.borderARGB,
-      borderWidth: try resolvedFloat(
-        node.borderWidthWord, NativeSwiftWireField.borderWidth, values: values),
+      borderWidth: Self.resolvedFloat(node.borderWidthWord, values: values),
       horizontalPositioning: node.horizontalPositioning,
       verticalPositioning: node.verticalPositioning,
       animationID: node.animationID,
       animationSpecID: node.animationSpecID,
       animationSpec: node.animationSpec,
-      spacing: try resolvedFloat(node.spacingWord, "spacing", values: values),
+      spacing: Self.resolvedFloat(node.spacingWord, values: values),
       stateIndex: node.stateIndexID.flatMap { indexID in
         // Clamped against the *branches*, not the wrapper: the normal shape wraps every
         // alternative in one content node, and clamping against that would always report 0.
@@ -242,8 +231,8 @@ extension NativeSwiftDocumentSession {
       flowMaximumItems: node.flowMaximumItems,
       flowMaximumLines: node.flowMaximumLines,
       isCollapsible: node.isCollapsible,
-      collapsiblePriority: try node.collapsiblePriorityWord.map {
-        try resolvedFloat($0, NativeSwiftWireField.collapsiblePriority, values: values)
+      collapsiblePriority: node.collapsiblePriorityWord.map {
+        Self.resolvedFloat($0, values: values)
       },
       collapsiblePriorityOrientation: node.collapsiblePriorityOrientation,
       scrollDirection: node.scrollDirection,
@@ -259,20 +248,15 @@ extension NativeSwiftDocumentSession {
       scrollMaxID: node.scrollMaxID,
       scrollNotchMaxID: node.scrollNotchMaxID,
       scrollHasTouchExpression: node.scrollHasTouchExpression,
-      // Refused as the Kotlin player's support check refuses it: every float finite and the
-      // velocity positive. A zero velocity would hold the content still while the document kept
-      // asking for frames.
-      marquee: try node.marqueeVelocityWord.map {
+      // A NaN, zero or negative velocity holds the content still rather than failing the frame
+      // (`NativeSwiftMarqueeSnapshot.offset`, Kotlin's `androidXMarqueeOffset`).
+      marquee: node.marqueeVelocityWord.map {
         NativeSwiftMarqueeSnapshot(
           iterations: node.marqueeIterations, animationMode: node.marqueeAnimationMode,
-          repeatDelayMillis: try resolvedFloat(
-            node.marqueeRepeatDelayWord, NativeSwiftWireField.marqueeRepeatDelay, values: values),
-          initialDelayMillis: try resolvedFloat(
-            node.marqueeInitialDelayWord, NativeSwiftWireField.marqueeInitialDelay, values: values),
-          spacing: try resolvedFloat(
-            node.marqueeSpacingWord, NativeSwiftWireField.marqueeSpacing, values: values),
-          velocity: try resolvedFloat(
-            $0, NativeSwiftWireField.marqueeVelocity, values: values, positive: true))
+          repeatDelayMillis: Self.resolvedFloat(node.marqueeRepeatDelayWord, values: values),
+          initialDelayMillis: Self.resolvedFloat(node.marqueeInitialDelayWord, values: values),
+          spacing: Self.resolvedFloat(node.marqueeSpacingWord, values: values),
+          velocity: Self.resolvedFloat($0, values: values))
       },
       text: text,
       custom: custom,
@@ -344,8 +328,8 @@ extension NativeSwiftDocumentSession {
   }
 
   private func resolvedDimension(
-    _ word: UInt32, type: Int, _ field: String, values: [Int: Float]
-  ) throws -> (type: Int, value: Float) {
+    _ word: UInt32, type: Int, values: [Int: Float]
+  ) -> (type: Int, value: Float) {
     if NativeSwiftDimensionType.isFill(type) && word == Float.nan.bitPattern {
       return (type, 1)
     }
@@ -355,7 +339,14 @@ extension NativeSwiftDocumentSession {
       }
       return (type, value)
     }
-    return (type, try resolvedFloat(word, field, values: values))
+    // An exact size the Kotlin player hands Compose as `Dp`: NaN is `Dp.Unspecified`, which sizes
+    // the component by its content, and an infinity is constrained to what the parent allows.
+    if NativeSwiftDimensionType.isExact(type) {
+      let exactSize = NativeSwiftFloatExpression.resolve(word, values: values)
+      if exactSize.isNaN { return (NativeSwiftDimensionType.wrap, 0) }
+      if exactSize == .infinity { return (NativeSwiftDimensionType.fill, 1) }
+    }
+    return (type, Self.resolvedFloat(word, values: values))
   }
 
   private func stateLayoutDimension(_ node: ParsedNode, isWidth: Bool) -> Int {
@@ -408,12 +399,6 @@ extension NativeSwiftDocumentSession {
     }
   }
 
-  /// Resolves a float field that a document may either state outright or compute.
-  ///
-  /// A literal word is its own bit pattern, so `resolve` is a strict generalisation of the eager
-  /// `Float` these fields used to hold; a NaN-boxed word is a reference into `values`. Validation
-  /// that used to run while parsing runs here, because a computed field has nothing to validate
-  /// until it resolves — and failing here is what keeps a garbage value from reaching UIKit.
   /// A `CoreText`'s font settings with their tags and values resolved. A tag with no text, or a
   /// value that does not resolve to a number, is dropped, as the Compose player drops it.
   private func fontSettings(
@@ -426,20 +411,6 @@ extension NativeSwiftDocumentSession {
       if value.isFinite { settings.append(NativeSwiftFontSetting(tag: tag, value: value)) }
     }
     return settings
-  }
-
-  private func resolvedFloat(
-    _ word: UInt32, _ field: String, values: [Int: Float], positive: Bool = false
-  ) throws -> Float {
-    let value = NativeSwiftFloatExpression.resolve(word, values: values)
-    guard value.isFinite else {
-      throw NativeSwiftCoreError.malformed(offset: 0, reason: "\(field) resolved to \(value)")
-    }
-    guard !positive || value > 0 else {
-      throw NativeSwiftCoreError.malformed(
-        offset: 0, reason: "\(field) resolved to \(value), which is not positive")
-    }
-    return value
   }
 
   /// Visibility as the protocol encodes it, including its override bits.

@@ -234,8 +234,11 @@ import Testing
       .int(Writer.nanReference(60)).int(Self.floatDiv)
     document.u8(Op.layoutRoot).int(1).u8(Op.containerEnd)
     let session = try NativeSwiftDocumentSession.open(data: document.data)
+    let quotientID = 52
+
     let values = try session.probeValues(timeSeconds: 0)
-    #expect(values.floats[52] == 2, "\(String(describing: values.floats[52]))")
+
+    #expect(values.floats[quotientID] == 2, "Kotlin's quotient is 2")
   }
 
   // MARK: - Writes onto an integer expression's output

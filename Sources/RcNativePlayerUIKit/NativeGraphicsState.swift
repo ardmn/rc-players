@@ -450,3 +450,96 @@ enum NativeGradientRenderer {
     }
   }
 }
+
+/// A node's draw commands less what a non-finite value stops drawing: AndroidX and hwui pass the
+/// floats to Skia unchecked, so Skia's rule for each command (see `effect(of:limits:)`) decides.
+enum NativeCanvasCommands {
+  static func drawable(
+    _ commands: [NativeSwiftDrawCommandSnapshot],
+    limits: RemoteComposeNativeExecutionLimits = .default
+  ) -> [NativeSwiftDrawCommandSnapshot] {
+    // Whether each open save scope of the current canvas draws nothing, the node's own at the
+    // bottom; each other canvas keeps its own stack, as AndroidX keeps a `Canvas` per bitmap.
+    var scopeIsSuppressed = [false]
+    var currentCanvasID = NativeSwiftDrawToBitmapID.mainCanvas
+    var scopesByOtherCanvasID: [Int: [Bool]] = [:]
+    var drawableCommands: [NativeSwiftDrawCommandSnapshot] = []
+    drawableCommands.reserveCapacity(commands.count)
+    for command in commands {
+      switch command.kind {
+      case NativeSwiftDrawKind.matrixSave:
+        scopeIsSuppressed.append(scopeIsSuppressed[scopeIsSuppressed.count - 1])
+        drawableCommands.append(command)
+      case NativeSwiftDrawKind.matrixRestore:
+        if scopeIsSuppressed.count > 1 { scopeIsSuppressed.removeLast() }
+        drawableCommands.append(command)
+      case NativeSwiftDrawKind.drawToBitmap:
+        let targetCanvasID =
+          command.offscreenTarget?.bitmapID ?? NativeSwiftDrawToBitmapID.mainCanvas
+        if targetCanvasID != currentCanvasID {
+          scopesByOtherCanvasID[currentCanvasID] = scopeIsSuppressed
+          scopeIsSuppressed = scopesByOtherCanvasID.removeValue(forKey: targetCanvasID) ?? [false]
+          currentCanvasID = targetCanvasID
+        }
+        drawableCommands.append(command)
+      default:
+        guard !scopeIsSuppressed[scopeIsSuppressed.count - 1] else { continue }
+        switch effect(of: command, limits: limits) {
+        case .draws: drawableCommands.append(command)
+        case .ignored: break
+        case .suppressesScope: scopeIsSuppressed[scopeIsSuppressed.count - 1] = true
+        }
+      }
+    }
+    return drawableCommands
+  }
+
+  private enum Effect {
+    case draws
+    case ignored
+    case suppressesScope
+  }
+
+  private static func effect(
+    of command: NativeSwiftDrawCommandSnapshot, limits: RemoteComposeNativeExecutionLimits
+  ) -> Effect {
+    let values = command.values
+    switch command.kind {
+    // Skia rejects every draw under a non-finite matrix (`SkCanvas::quickReject`) until its
+    // restore; a NaN pivot x is "no pivot" (AndroidPaintContext.java:1473, :1495), not an operand.
+    case NativeSwiftDrawKind.matrixTranslate, NativeSwiftDrawKind.matrixSkew,
+      NativeSwiftDrawKind.matrixFromPath:
+      return values.allSatisfy(\.isFinite) ? .draws : .suppressesScope
+    case NativeSwiftDrawKind.matrixScale:
+      return operands(values, pivotAt: scalePivotIndex).allSatisfy(\.isFinite)
+        ? .draws : .suppressesScope
+    case NativeSwiftDrawKind.matrixRotate:
+      return operands(values, pivotAt: rotatePivotIndex).allSatisfy(\.isFinite)
+        ? .draws : .suppressesScope
+    case NativeSwiftDrawKind.clipRect:
+      // `SkCanvas::clipRect` returns without clipping for a non-finite rectangle.
+      return values.allSatisfy(\.isFinite) ? .draws : .ignored
+    case NativeSwiftDrawKind.clipPath:
+      // The renderers read the region operation as an integer.
+      guard let regionOp = values.first.flatMap({ Int(exactly: $0) }) else { return .ignored }
+      // `SkRegion::setPath` reads a non-finite path as empty: intersecting clips everything away.
+      guard command.path.allSatisfy({ $0.values.allSatisfy(\.isFinite) }) else {
+        return regionOp == NativeSwiftClipRegionOp.difference ? .ignored : .suppressesScope
+      }
+      return .draws
+    default:
+      return limits.isDrawable(command) ? .draws : .ignored
+    }
+  }
+
+  /// Where `MatrixScale`'s pivot starts in `[scaleX, scaleY, centerX, centerY]`.
+  private static let scalePivotIndex = 2
+  /// Where `MatrixRotate`'s pivot starts in `[angle, pivotX, pivotY]`.
+  private static let rotatePivotIndex = 1
+
+  /// The values the matrix depends on: all of them, or those before the pivot when its x is NaN,
+  /// which AndroidX reads as no pivot, ignoring its y too.
+  private static func operands(_ values: [Float], pivotAt index: Int) -> ArraySlice<Float> {
+    index < values.count && values[index].isNaN ? values.prefix(index) : values[...]
+  }
+}

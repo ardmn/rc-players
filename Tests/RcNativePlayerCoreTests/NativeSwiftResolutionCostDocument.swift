@@ -31,8 +31,9 @@ enum NativeSwiftResolutionCostDocument {
     /// `makeTexts`' text step output: the moving float, formatted. Past `interleavedChain`'s last
     /// id at n = 5000, `firstExpression + 10_000`.
     static let formattedText = 45_000
-    /// The first of `makeTexts`' text constants, the one a host may write by name.
-    static let firstText = 50_000
+    /// The first of `makeTexts`' text constants, the one a host may write by name: past the float
+    /// constants at n = 5000 and below AndroidX's `MAX_STATE_DATA`, which keeps a host's text.
+    static let firstText = 6_000
   }
 
   /// The name `makeTexts` gives its first text constant.

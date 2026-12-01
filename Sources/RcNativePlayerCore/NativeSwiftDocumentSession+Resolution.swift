@@ -16,14 +16,16 @@ extension NativeSwiftDocumentSession {
     // Only a resolution that finished counts for `resolveUnlessResolved`.
     resolvedFrameTime = nil
     beginFrame(timeSeconds: timeSeconds, wallClock: wallClock)
-    // A step reading an unmeasured component or a later step's output can divide by zero; it
-    // keeps its last value, and the rerun throws if it still fails.
+    // A step reading an unmeasured component or a later step's output can divide by zero: a
+    // failure keeps its last value and a non-finite result is stored; the rerun recomputes both,
+    // and throws if a step still fails.
     let bindsComponentValues = !document.componentValues.isEmpty
     let mayWait = bindsComponentValues || document.floatExpressionsReadForward
     var stepFailedWaiting = false
     for step in document.resolutionSteps {
       do {
-        try applyStep(step, resolveAnimatedValues: resolveAnimatedValues)
+        let resultIsFinite = try applyStep(step, resolveAnimatedValues: resolveAnimatedValues)
+        if mayWait, !resultIsFinite { stepFailedWaiting = true }
       } catch {
         guard mayWait else { throw error }
         stepFailedWaiting = true
@@ -130,12 +132,16 @@ extension NativeSwiftDocumentSession {
 
   /// `RcPlayerState.applyContentStateOperation`, except that a missing lookup target keeps the
   /// output and a text index clamps (Kotlin refuses both), and `THEME` markers scope nothing.
-  private func applyStep(_ step: ParsedResolutionStep, resolveAnimatedValues: Bool = true) throws {
+  /// Returns false for a float expression whose result is NaN or infinite.
+  @discardableResult
+  private func applyStep(_ step: ParsedResolutionStep, resolveAnimatedValues: Bool = true) throws
+    -> Bool
+  {
     switch step {
     case .floatExpression(let expression):
-      try applyFloatExpression(expression, resolveAnimatedValues: resolveAnimatedValues)
+      return try applyFloatExpression(expression, resolveAnimatedValues: resolveAnimatedValues)
     case .integerExpression(let outputID, let expression):
-      guard !overriddenIntegers.contains(outputID) else { return }
+      guard !overriddenIntegers.contains(outputID) else { return true }
       setInteger(outputID, try evaluateInteger(expression))
     case .colorExpression(let expression):
       if let color = color(of: expression) { setColor(expression.outputID, color) }
@@ -149,7 +155,7 @@ extension NativeSwiftDocumentSession {
     case .imageSize(let outputID, let size):
       setFloat(outputID, size)
     case .idLookup(let lookup):
-      guard let listedIDs = document.idLists[lookup.listID] else { return }
+      guard let listedIDs = document.idLists[lookup.listID] else { return true }
       let position = NativeSwiftFloatExpression.resolve(lookup.index, values: floats)
       let index = nativeSwiftClampedInt(position)
       if listedIDs.indices.contains(index) { setInteger(lookup.outputID, listedIDs[index]) }
@@ -165,6 +171,7 @@ extension NativeSwiftDocumentSession {
     case .matrixVectorMath(let operation):
       applyMatrixVectorMath(operation)
     }
+    return true
   }
 
   /// Kept out of `applyStep`: the wall clock's `TimeZone` has a run-time size, so inlining would
@@ -183,12 +190,16 @@ extension NativeSwiftDocumentSession {
   }
 
   /// `RcPlayerState.applyFloatExpression`: an id a document action wrote is left as written.
+  /// Returns whether the value it stored is finite.
   private func applyFloatExpression(
     _ expression: ParsedFloatExpression, resolveAnimatedValues: Bool = true
-  ) throws {
-    guard !overriddenFloats.contains(expression.id) else { return }
-    setFloat(
-      expression.id, try evaluatedFloat(expression, resolveAnimatedValues: resolveAnimatedValues))
+  ) throws -> Bool {
+    guard !overriddenFloats.contains(expression.id) else { return true }
+
+    let expressionValue = try evaluatedFloat(
+      expression, resolveAnimatedValues: resolveAnimatedValues)
+    setFloat(expression.id, expressionValue)
+    return expressionValue.isFinite
   }
 
   /// The value `expression` gives now, eased by its animation when it has one.
@@ -363,8 +374,11 @@ extension NativeSwiftDocumentSession {
         flags: conversion.flags)
       writeText(textID: conversion.outputID, text: formatted)
     case .merge(let merge):
-      writeText(
-        textID: merge.outputID, text: (texts[merge.leftID] ?? "") + (texts[merge.rightID] ?? ""))
+      let merged = (texts[merge.leftID] ?? "") + (texts[merge.rightID] ?? "")
+      // AndroidX throws past the limit; the output keeps its old text.
+      if merged.utf16.count <= ParsedTextMerge.maximumLength {
+        writeText(textID: merge.outputID, text: merged)
+      }
     case .lookupInt(let lookup):
       guard let textIDs = document.idLists[lookup.listID], !textIDs.isEmpty else { return }
       let index = (integers[lookup.indexID] ?? 0).clamped(to: textIDs.indices)

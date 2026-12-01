@@ -1,3 +1,9 @@
+/// The player's view controllers are built in code, so none of them can be decoded from a
+/// storyboard.
+enum RemoteComposePlayerViewDecoding {
+  static let unsupportedMessage = "init(coder:) is not supported"
+}
+
 #if canImport(UIKit) && canImport(RcComposePlayer)
   import RcComposePlayer
   #if canImport(RcPlayerAppleFonts)
@@ -37,7 +43,7 @@
 
     @available(*, unavailable)
     required init?(coder: NSCoder) {
-      fatalError("init(coder:) is not supported")
+      fatalError(RemoteComposePlayerViewDecoding.unsupportedMessage)
     }
 
     deinit {
@@ -289,7 +295,7 @@
 
     @available(*, unavailable)
     required init?(coder: NSCoder) {
-      fatalError("init(coder:) is not supported")
+      fatalError(RemoteComposePlayerViewDecoding.unsupportedMessage)
     }
 
     override func viewDidLoad() {
@@ -380,7 +386,7 @@
     }
 
     @available(*, unavailable)
-    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+    required init?(coder: NSCoder) { fatalError(RemoteComposePlayerViewDecoding.unsupportedMessage) }
 
     deinit {
       declarationTask?.cancel()

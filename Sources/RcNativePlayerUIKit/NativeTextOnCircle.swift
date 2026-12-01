@@ -106,16 +106,6 @@ enum NativeTextOnCircle {
   }
 }
 
-extension NativeSwiftDrawCommandSnapshot {
-  /// The circle's string, which spends the frame's text budget as a text component's string does,
-  /// even on a frame whose circle cannot be drawn and draws nothing. Empty for every other kind.
-  var typesetStrings: [String?] { kind == NativeSwiftDrawKind.textOnCircle ? [text] : [] }
-
-  /// The circle's text size, which must be finite as a text component's is. Empty for every other
-  /// kind.
-  var typesetTextSizes: [Float] { kind == NativeSwiftDrawKind.textOnCircle ? [textSize] : [] }
-}
-
 #if canImport(UIKit)
   import UIKit
 

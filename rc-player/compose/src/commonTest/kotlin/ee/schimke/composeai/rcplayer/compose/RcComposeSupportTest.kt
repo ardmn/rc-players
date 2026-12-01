@@ -371,32 +371,6 @@ class RcComposeSupportTest {
   }
 
   @Test
-  fun rejectsInvalidMarqueeTimelineBeforeRendering() {
-    val issues =
-      RcDocument(
-          header,
-          listOf(
-            RcMarqueeModifier(
-              iterations = 1,
-              animationMode = 0,
-              repeatDelayMillis = RcFloatWord.literal(Float.NaN),
-              initialDelayMillis = RcFloatWord.literal(0f),
-              spacing = RcFloatWord.literal(0f),
-              velocity = RcFloatWord.literal(0f),
-            ),
-          ),
-        )
-        .composeSupportReport()
-        .issues
-        .map { it.detail }
-
-    assertEquals(
-      listOf("repeat delay must be finite", "velocity must be greater than zero"),
-      issues,
-    )
-  }
-
-  @Test
   fun actionSupportRejectsMissingNamesMetadataAndExpressionsPrecisely() {
     val issues =
       RcDocument(

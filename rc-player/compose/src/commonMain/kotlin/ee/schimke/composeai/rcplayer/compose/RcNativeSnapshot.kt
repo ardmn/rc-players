@@ -70,6 +70,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcWidthInModifier
 import ee.schimke.composeai.rcplayer.protocol.RcWidthModifier
 import ee.schimke.composeai.rcplayer.protocol.RcZIndexModifier
 import ee.schimke.composeai.rcplayer.protocol.referencesMovingSystemVariable
+import ee.schimke.composeai.rcplayer.runtime.RC_NORMAL_TEXT_WEIGHT
 import ee.schimke.composeai.rcplayer.runtime.RcClickActionBlock
 import ee.schimke.composeai.rcplayer.runtime.RcClickActionType
 import ee.schimke.composeai.rcplayer.runtime.RcComponentGeometry
@@ -81,8 +82,8 @@ import ee.schimke.composeai.rcplayer.runtime.RcNamedValue
 import ee.schimke.composeai.rcplayer.runtime.RcPlayerEffect
 import ee.schimke.composeai.rcplayer.runtime.RcPlayerEvent
 import ee.schimke.composeai.rcplayer.runtime.RcPlayerState
+import ee.schimke.composeai.rcplayer.runtime.RcStateData
 import ee.schimke.composeai.rcplayer.runtime.RcTimeSource
-import ee.schimke.composeai.rcplayer.runtime.fitsWireType
 
 /**
  * Static, renderer-neutral snapshot used by the experimental native Apple player.
@@ -434,16 +435,16 @@ internal constructor(
     return updateResult(actions.isNotEmpty(), timeSeconds, frameAlreadyBegun = true)
   }
 
-  /** Set a declared float named value. Unqualified names use the `USER:` namespace. */
+  /**
+   * Set a declared float named value, any float, as AndroidX's `overrideFloat` takes it
+   * (RemoteComposeState.java:314). Unqualified names use the `USER:` namespace.
+   */
   @Throws(IllegalArgumentException::class)
   public fun setFloat(
     name: String,
     value: Float,
     timeSeconds: Float = state.animationTimeSeconds,
-  ): RcNativeSessionUpdate {
-    require(value.isFinite()) { "Native named float must be finite" }
-    return setNamedValue(name, RcNamedValue.FloatValue(value), timeSeconds)
-  }
+  ): RcNativeSessionUpdate = setNamedValue(name, RcNamedValue.FloatValue(value), timeSeconds)
 
   /** Set a declared string named value. Unqualified names use the `USER:` namespace. */
   @Throws(IllegalArgumentException::class)
@@ -470,8 +471,9 @@ internal constructor(
     pendingEvents.clear()
     beginScheduledWork()
     val qualifiedName = RcHostNames.qualified(name)
-    val accepted = value.fitsWireType(state.namedVariable(qualifiedName)?.type)
-    if (!accepted) return updateResult(false, timeSeconds)
+    if (!RcStateData.acceptsHostValue(state.namedVariable(qualifiedName), value)) {
+      return updateResult(false, timeSeconds)
+    }
     val previousValue = state.namedValue(qualifiedName)
     state.setNamedValue(qualifiedName, value)
     return try {
@@ -516,7 +518,7 @@ internal constructor(
         wakeAfterSeconds = wakeAfterSeconds ?: -1f,
       )
 
-  /** Write a float through a return property declared by a custom component. */
+  /** Write any float, as [setFloat] takes it, through a custom component's return property. */
   @Throws(IllegalArgumentException::class)
   public fun returnCustomFloat(
     componentId: Int,
@@ -524,7 +526,6 @@ internal constructor(
     value: Float,
     timeSeconds: Float = state.animationTimeSeconds,
   ): RcNativeSessionUpdate {
-    require(value.isFinite()) { "Native custom float must be finite" }
     requireValidNativeTime(timeSeconds)
     pendingEvents.clear()
     beginScheduledWork()
@@ -586,6 +587,60 @@ internal constructor(
     }
   }
 }
+
+/**
+ * AndroidX `ImageScaling.SCALE_FIXED_SCALE`: the last scale type, and the one that reads its scale
+ * factor.
+ */
+private const val SCALE_TYPE_FIXED_SCALE = 7
+
+private const val GRADIENT_TRUNCATED = "Paint command ${RcPaintBundleTags.GRADIENT} is truncated"
+
+/** A style's own ids, its animation, flags and parent: not inherited by what uses the style. */
+private val STYLE_ONLY_PROPERTIES =
+  setOf(
+    RcTextStylePropertyIds.P_ID,
+    RcTextStylePropertyIds.P_ANIMATION_ID,
+    RcTextStylePropertyIds.P_FLAGS,
+    RcTextStylePropertyIds.P_PARENT_ID,
+  )
+
+/** A text's own ids and its style's parent: the text's style properties are merged without them. */
+private val TEXT_IDENTITY_PROPERTIES =
+  setOf(
+    RcTextStylePropertyIds.P_ID,
+    RcTextStylePropertyIds.P_ANIMATION_ID,
+    RcTextStylePropertyIds.P_PARENT_ID,
+  )
+
+/** A radial gradient's coordinates are centre x, centre y and this radius. */
+private const val RADIAL_GRADIENT_RADIUS = 2
+
+/**
+ * An alpha as a 0-1 fraction: AndroidX packs it with `(int) (a * 255 + 0.5f)` (Utils.toARGB), so
+ * NaN is transparent and the infinities clamp.
+ */
+private fun rcAlphaFraction(alpha: Float): Float = if (alpha.isNaN()) 0f else alpha.coerceIn(0f, 1f)
+
+/**
+ * Gradient stops as Skia takes them: each pinned to [previous, 1] (`SkTPin` in
+ * `SkGradientBaseShader`), which makes a NaN stop the previous one.
+ */
+private fun skiaPinnedStops(stops: List<Float>): List<Float> {
+  var previous = 0f
+  return stops.map { stop ->
+    val pinned = if (stop.isNaN()) previous else stop.coerceIn(previous, 1f)
+    previous = pinned
+    pinned
+  }
+}
+
+/** A `TextLayout`'s size in points: Android's default and cap are pixels, so normalise first. */
+private fun nativeTextSize(
+  operation: RcTextLayout,
+  state: RcPlayerState,
+  document: RcDocument,
+): Float = rcTextSizePixels(state.resolve(operation.fontSize)) / document.header.density
 
 private fun requireValidNativeTime(timeSeconds: Float) {
   require(timeSeconds.isFinite() && timeSeconds >= 0f) {
@@ -722,9 +777,7 @@ public object RcNativeSnapshotBridge {
       style.parentStyleId
         ?.takeUnless { it == -1 }
         ?.let { resolveStyle(it, visiting).forEach { property -> merged[property.id] = property } }
-      style.properties
-        .filterNot { it.id == 1 || it.id == 2 || it.id == 23 || it.id == 24 }
-        .forEach { merged[it.id] = it }
+      style.properties.filterNot { it.id in STYLE_ONLY_PROPERTIES }.forEach { merged[it.id] = it }
       visiting.remove(styleId)
       return merged.values.toList()
     }
@@ -735,7 +788,7 @@ public object RcNativeSnapshotBridge {
         resolveStyle(styleId, linkedSetOf()).forEach { merged[it.id] = it }
       }
       operation.properties
-        .filterNot { it.id == 1 || it.id == 2 || it.id == 24 }
+        .filterNot { it.id in TEXT_IDENTITY_PROPERTIES }
         .forEach { merged[it.id] = it }
       return merged.values.toList()
     }
@@ -1032,7 +1085,7 @@ public object RcNativeSnapshotBridge {
               val childOperation = childContainers[index].operation
               return when (childOperation) {
                 is RcTextLayout -> {
-                  val fontSize = state.resolve(childOperation.fontSize) / document.header.density
+                  val fontSize = nativeTextSize(childOperation, state, document)
                   val text = state.text(childOperation.textId).orEmpty()
                   if (horizontal) text.length * fontSize * 0.55f
                   else fontSize * 1.2f * childOperation.maxLines.coerceAtMost(2)
@@ -1169,33 +1222,29 @@ public object RcNativeSnapshotBridge {
       if (operation is RcImageLayout) {
         val bitmap =
           requireNotNull(bitmaps[operation.bitmapId]) { "Missing bitmap ${operation.bitmapId}" }
-        val alpha = state.resolve(operation.alpha)
-        require(alpha.isFinite()) { "ImageLayout alpha must be finite" }
-        commands +=
-          NativePaint(alpha = alpha.coerceIn(0f, 1f))
-            .command(
-              RcNativeDrawCommand.IMAGE,
-              image =
-                validatedImageDraw(
-                  RcNativeImageDraw(
-                    imageId = operation.bitmapId,
-                    sourceLeft = 0f,
-                    sourceTop = 0f,
-                    sourceRight = bitmap.width.toFloat(),
-                    sourceBottom = bitmap.height.toFloat(),
-                    destinationLeft = 0f,
-                    destinationTop = 0f,
-                    destinationRight = bitmap.width.toFloat(),
-                    destinationBottom = bitmap.height.toFloat(),
-                    scaleType = operation.scaleType,
-                  ),
-                  bitmaps,
-                ),
-            )
+        val image =
+          drawableImage(
+            RcNativeImageDraw(
+              imageId = operation.bitmapId,
+              sourceLeft = 0f,
+              sourceTop = 0f,
+              sourceRight = bitmap.width.toFloat(),
+              sourceBottom = bitmap.height.toFloat(),
+              destinationLeft = 0f,
+              destinationTop = 0f,
+              destinationRight = bitmap.width.toFloat(),
+              destinationBottom = bitmap.height.toFloat(),
+              scaleType = operation.scaleType,
+            ),
+            bitmaps,
+          )
+        val alpha = rcAlphaFraction(state.resolve(operation.alpha))
+        if (image != null) {
+          commands += NativePaint(alpha = alpha).command(RcNativeDrawCommand.IMAGE, image = image)
+        }
       } else if (operation is RcTextLayout) {
-        val size = state.resolve(operation.fontSize) / document.header.density
-        val weight = state.resolve(operation.fontWeight).coerceIn(1f, 1000f)
-        require(size.isFinite() && size > 0f) { "TextLayout font size must be finite and positive" }
+        val size = nativeTextSize(operation, state, document)
+        val weight = rcTextWeight(state.resolve(operation.fontWeight))
         require(operation.textAlign in 1..6) {
           "TextLayout alignment ${operation.textAlign} is invalid"
         }
@@ -1246,17 +1295,18 @@ public object RcNativeSnapshotBridge {
         val size =
           properties
             .filterIsInstance<RcTextStyleProperty.FloatValue>()
-            .lastOrNull { it.id == 5 }
+            .lastOrNull { it.id == RcTextStylePropertyIds.P_FONT_SIZE }
             ?.value
             ?.let(state::resolve)
+            ?.let(::rcTextSizePixels)
             ?.div(document.header.density) ?: 36f
         val weight =
           properties
             .filterIsInstance<RcTextStyleProperty.FloatValue>()
-            .lastOrNull { it.id == 7 }
+            .lastOrNull { it.id == RcTextStylePropertyIds.P_FONT_WEIGHT }
             ?.value
             ?.let(state::resolve)
-            ?.coerceIn(1f, 1000f) ?: 400f
+            ?.let(::rcTextWeight) ?: RC_NORMAL_TEXT_WEIGHT.toFloat()
         fun intProperty(id: Int, default: Int): Int =
           properties
             .filterIsInstance<RcTextStyleProperty.IntValue>()
@@ -1276,32 +1326,33 @@ public object RcNativeSnapshotBridge {
         val literalColor =
           properties
             .filterIsInstance<RcTextStyleProperty.IntValue>()
-            .lastOrNull { it.id == 3 }
+            .lastOrNull { it.id == RcTextStylePropertyIds.P_COLOR }
             ?.value ?: 0xff000000.toInt()
         val colorId =
           properties
             .filterIsInstance<RcTextStyleProperty.IntValue>()
-            .lastOrNull { it.id == 4 }
+            .lastOrNull { it.id == RcTextStylePropertyIds.P_COLOR_ID }
             ?.value ?: -1
-        val fontStyle = intProperty(6, 0)
-        val fontFamilyId = intProperty(8, -1)
+        val fontStyle = intProperty(RcTextStylePropertyIds.P_FONT_STYLE, 0)
+        val fontFamilyId = intProperty(RcTextStylePropertyIds.P_FONT_FAMILY, -1)
         val familyName = state.text(fontFamilyId)
-        val alignment = intProperty(9, RcTextLayout.ALIGN_LEFT)
-        val overflow = intProperty(10, RcTextLayout.OVERFLOW_CLIP)
-        val maxLines = intProperty(11, Int.MAX_VALUE)
-        val letterSpacing = floatProperty(12, 0f)
-        val lineHeightAdd = floatProperty(13, 0f)
-        val lineHeightMultiplier = floatProperty(14, 1f)
-        require(size.isFinite() && size > 0f) { "CoreText font size must be finite and positive" }
+        val alignment =
+          RcTextLayout.alignmentOf(
+            intProperty(RcTextStylePropertyIds.P_TEXT_ALIGN, RcTextLayout.ALIGN_LEFT),
+          )
+        val overflow = intProperty(RcTextStylePropertyIds.P_OVERFLOW, RcTextLayout.OVERFLOW_CLIP)
+        val maxLines = intProperty(RcTextStylePropertyIds.P_MAX_LINES, Int.MAX_VALUE)
+        // A non-finite spacing reads as unset, as the Compose renderer and AndroidX's embedded
+        // player read it (androidx-main `300a543b2`).
+        val letterSpacing = floatProperty(RcTextStylePropertyIds.P_LETTER_SPACING, 0f).finiteOr(0f)
+        val lineHeightAdd = floatProperty(RcTextStylePropertyIds.P_LINE_HEIGHT_ADD, 0f).finiteOr(0f)
+        val lineHeightMultiplier =
+          floatProperty(RcTextStylePropertyIds.P_LINE_HEIGHT_MULTIPLIER, 1f).finiteOr(1f)
         require(alignment in 1..6) { "CoreText alignment $alignment is invalid" }
         require(overflow in 1..5) { "CoreText overflow $overflow is invalid" }
         require(maxLines >= 1) { "CoreText maxLines must be positive" }
         require(fontStyle and 3 == fontStyle) { "CoreText font style $fontStyle is invalid" }
-        require(letterSpacing.isFinite()) { "CoreText letter spacing must be finite" }
-        require(lineHeightAdd.isFinite()) { "CoreText line-height addition must be finite" }
-        require(lineHeightMultiplier.isFinite() && lineHeightMultiplier > 0f) {
-          "CoreText line-height multiplier must be finite and positive"
-        }
+        // A negative multiplier is 0, as UIKit reads it.
         commands +=
           NativePaint(
               color = if (colorId == -1) literalColor else state.color(colorId),
@@ -1322,15 +1373,15 @@ public object RcNativeSnapshotBridge {
                   maxLines = maxLines,
                   letterSpacing = letterSpacing,
                   lineHeightAdd = lineHeightAdd,
-                  lineHeightMultiplier = lineHeightMultiplier,
-                  breakStrategy = intProperty(15, 0),
-                  hyphenation = intProperty(16, 0),
-                  justified = intProperty(17, 0) == 1,
-                  underline = booleanProperty(18),
-                  strikeThrough = booleanProperty(19),
+                  lineHeightMultiplier = lineHeightMultiplier.coerceAtLeast(0f),
+                  breakStrategy = intProperty(RcTextStylePropertyIds.P_BREAK_STRATEGY, 0),
+                  hyphenation = intProperty(RcTextStylePropertyIds.P_HYPHENATION_FREQUENCY, 0),
+                  justified = intProperty(RcTextStylePropertyIds.P_JUSTIFICATION_MODE, 0) == 1,
+                  underline = booleanProperty(RcTextStylePropertyIds.P_UNDERLINE),
+                  strikeThrough = booleanProperty(RcTextStylePropertyIds.P_STRIKETHROUGH),
                 ),
             )
-        if (booleanProperty(22)) {
+        if (booleanProperty(RcTextStylePropertyIds.P_AUTOSIZE)) {
           diagnostics.unsupportedLimitation(
             operation,
             componentId,
@@ -1338,8 +1389,12 @@ public object RcNativeSnapshotBridge {
           )
         }
         if (
-          properties.filterIsInstance<RcTextStyleProperty.IntArrayValue>().any { it.id == 20 } ||
-            properties.filterIsInstance<RcTextStyleProperty.FloatArrayValue>().any { it.id == 21 }
+          properties.filterIsInstance<RcTextStyleProperty.IntArrayValue>().any {
+            it.id == RcTextStylePropertyIds.P_FONT_AXIS
+          } ||
+            properties.filterIsInstance<RcTextStyleProperty.FloatArrayValue>().any {
+              it.id == RcTextStylePropertyIds.P_FONT_AXIS_VALUES
+            }
         ) {
           diagnostics.unsupportedLimitation(
             operation,
@@ -1347,7 +1402,7 @@ public object RcNativeSnapshotBridge {
             "CoreText font variation axes are not represented by the native player",
           )
         }
-        if (intProperty(15, 0) != 0) {
+        if (intProperty(RcTextStylePropertyIds.P_BREAK_STRATEGY, 0) != 0) {
           diagnostics.warning(
             operation,
             componentId,
@@ -1962,74 +2017,62 @@ public object RcNativeSnapshotBridge {
       is RcDrawBitmap -> {
         val imageId = state.drawId(operation.imageId)
         val bitmap = requireNotNull(bitmaps[imageId]) { "Missing bitmap $imageId" }
-        commands +=
-          paint.command(
-            RcNativeDrawCommand.IMAGE,
-            image =
-              validatedImageDraw(
-                RcNativeImageDraw(
-                  imageId = imageId,
-                  sourceLeft = 0f,
-                  sourceTop = 0f,
-                  sourceRight = bitmap.width.toFloat(),
-                  sourceBottom = bitmap.height.toFloat(),
-                  destinationLeft = state.resolve(operation.left),
-                  destinationTop = state.resolve(operation.top),
-                  destinationRight = state.resolve(operation.right),
-                  destinationBottom = state.resolve(operation.bottom),
-                  contentDescription =
-                    operation.contentDescriptionId.takeUnless { it == 0 }?.let(state::text),
-                ),
-                bitmaps,
-              ),
+        drawableImage(
+            RcNativeImageDraw(
+              imageId = imageId,
+              sourceLeft = 0f,
+              sourceTop = 0f,
+              sourceRight = bitmap.width.toFloat(),
+              sourceBottom = bitmap.height.toFloat(),
+              destinationLeft = state.resolve(operation.left),
+              destinationTop = state.resolve(operation.top),
+              destinationRight = state.resolve(operation.right),
+              destinationBottom = state.resolve(operation.bottom),
+              contentDescription =
+                operation.contentDescriptionId.takeUnless { it == 0 }?.let(state::text),
+            ),
+            bitmaps,
           )
+          ?.let { commands += paint.command(RcNativeDrawCommand.IMAGE, image = it) }
       }
       is RcDrawBitmapInt ->
-        commands +=
-          paint.command(
-            RcNativeDrawCommand.IMAGE,
-            image =
-              validatedImageDraw(
-                RcNativeImageDraw(
-                  imageId = state.drawId(operation.imageId),
-                  sourceLeft = operation.srcLeft.toFloat(),
-                  sourceTop = operation.srcTop.toFloat(),
-                  sourceRight = operation.srcRight.toFloat(),
-                  sourceBottom = operation.srcBottom.toFloat(),
-                  destinationLeft = operation.dstLeft.toFloat(),
-                  destinationTop = operation.dstTop.toFloat(),
-                  destinationRight = operation.dstRight.toFloat(),
-                  destinationBottom = operation.dstBottom.toFloat(),
-                  contentDescription =
-                    operation.contentDescriptionId.takeUnless { it == 0 }?.let(state::text),
-                ),
-                bitmaps,
-              ),
+        drawableImage(
+            RcNativeImageDraw(
+              imageId = state.drawId(operation.imageId),
+              sourceLeft = operation.srcLeft.toFloat(),
+              sourceTop = operation.srcTop.toFloat(),
+              sourceRight = operation.srcRight.toFloat(),
+              sourceBottom = operation.srcBottom.toFloat(),
+              destinationLeft = operation.dstLeft.toFloat(),
+              destinationTop = operation.dstTop.toFloat(),
+              destinationRight = operation.dstRight.toFloat(),
+              destinationBottom = operation.dstBottom.toFloat(),
+              contentDescription =
+                operation.contentDescriptionId.takeUnless { it == 0 }?.let(state::text),
+            ),
+            bitmaps,
           )
+          ?.let { commands += paint.command(RcNativeDrawCommand.IMAGE, image = it) }
       is RcDrawBitmapScaled ->
-        commands +=
-          paint.command(
-            RcNativeDrawCommand.IMAGE,
-            image =
-              validatedImageDraw(
-                RcNativeImageDraw(
-                  imageId = state.drawId(operation.imageId),
-                  sourceLeft = state.resolve(operation.srcLeft),
-                  sourceTop = state.resolve(operation.srcTop),
-                  sourceRight = state.resolve(operation.srcRight),
-                  sourceBottom = state.resolve(operation.srcBottom),
-                  destinationLeft = state.resolve(operation.dstLeft),
-                  destinationTop = state.resolve(operation.dstTop),
-                  destinationRight = state.resolve(operation.dstRight),
-                  destinationBottom = state.resolve(operation.dstBottom),
-                  scaleType = operation.scaleType,
-                  scaleFactor = state.resolve(operation.scaleFactor),
-                  contentDescription =
-                    operation.contentDescriptionId.takeUnless { it == 0 }?.let(state::text),
-                ),
-                bitmaps,
-              ),
+        drawableImage(
+            RcNativeImageDraw(
+              imageId = state.drawId(operation.imageId),
+              sourceLeft = state.resolve(operation.srcLeft),
+              sourceTop = state.resolve(operation.srcTop),
+              sourceRight = state.resolve(operation.srcRight),
+              sourceBottom = state.resolve(operation.srcBottom),
+              destinationLeft = state.resolve(operation.dstLeft),
+              destinationTop = state.resolve(operation.dstTop),
+              destinationRight = state.resolve(operation.dstRight),
+              destinationBottom = state.resolve(operation.dstBottom),
+              scaleType = operation.scaleType,
+              scaleFactor = state.resolve(operation.scaleFactor),
+              contentDescription =
+                operation.contentDescriptionId.takeUnless { it == 0 }?.let(state::text),
+            ),
+            bitmaps,
           )
+          ?.let { commands += paint.command(RcNativeDrawCommand.IMAGE, image = it) }
       is RcIdOperation ->
         if (operation.opcode == RcOpcodes.DRAW_PATH || operation.opcode == RcOpcodes.CLIP_PATH) {
           // DrawPath names its path like any paint operation, possibly through a variable; ClipPath
@@ -2057,11 +2100,18 @@ public object RcNativeSnapshotBridge {
     }
   }
 
-  private fun validatedImageDraw(
+  /**
+   * [draw], or null when its rectangles cannot draw: non-finite, empty, or outside the bitmap. Skia
+   * draws nothing for them (`SkCanvas::quickReject`), and a host value can reach every one.
+   */
+  private fun drawableImage(
     draw: RcNativeImageDraw,
     bitmaps: Map<Int, RcBitmapData>,
-  ): RcNativeImageDraw {
+  ): RcNativeImageDraw? {
     val bitmap = requireNotNull(bitmaps[draw.imageId]) { "Missing bitmap ${draw.imageId}" }
+    require(draw.scaleType in 0..SCALE_TYPE_FIXED_SCALE) {
+      "Bitmap ${draw.imageId} scale type is invalid"
+    }
     val coordinates =
       listOf(
         draw.sourceLeft,
@@ -2074,27 +2124,19 @@ public object RcNativeSnapshotBridge {
         draw.destinationBottom,
         draw.scaleFactor,
       )
-    require(coordinates.all(Float::isFinite)) { "Bitmap ${draw.imageId} geometry must be finite" }
-    require(
+    val sourceInBitmap =
       draw.sourceLeft >= 0f &&
         draw.sourceTop >= 0f &&
         draw.sourceRight > draw.sourceLeft &&
         draw.sourceBottom > draw.sourceTop &&
         draw.sourceRight <= bitmap.width.toFloat() &&
-        draw.sourceBottom <= bitmap.height.toFloat(),
-    ) {
-      "Bitmap ${draw.imageId} source rectangle is outside ${bitmap.width}x${bitmap.height}"
-    }
-    require(
-      draw.destinationRight > draw.destinationLeft && draw.destinationBottom > draw.destinationTop,
-    ) {
-      "Bitmap ${draw.imageId} destination rectangle must have positive area"
-    }
-    require(draw.scaleType in 0..7) { "Bitmap ${draw.imageId} scale type is invalid" }
-    if (draw.scaleType == 7) {
-      require(draw.scaleFactor > 0f) { "Bitmap ${draw.imageId} scale factor must be positive" }
-    }
-    return draw
+        draw.sourceBottom <= bitmap.height.toFloat()
+    val destinationHasArea =
+      draw.destinationRight > draw.destinationLeft && draw.destinationBottom > draw.destinationTop
+    val scaleIsPositive = draw.scaleType != SCALE_TYPE_FIXED_SCALE || draw.scaleFactor > 0f
+    val drawable =
+      coordinates.all(Float::isFinite) && sourceInBitmap && destinationHasArea && scaleIsPositive
+    return draw.takeIf { drawable }
   }
 
   private fun nativePath(
@@ -2173,16 +2215,18 @@ public object RcNativeSnapshotBridge {
     while (index < operation.words.size) {
       val command = operation.words[index++]
       val type = command and 0xffff
-      if (type == 11) {
+      if (type == RcPaintBundleTags.GRADIENT) {
         val gradientType = command ushr 16
         require(gradientType in 0..2) { "Gradient type $gradientType is invalid" }
-        require(index < operation.words.size) { "Paint command 11 is truncated" }
+        require(index < operation.words.size) { GRADIENT_TRUNCATED }
         val meta = operation.words[index++]
         val colorCount = meta and 0xff
         require(colorCount in 1..MAX_GRADIENT_COLORS) {
           "Gradient color count $colorCount is invalid"
         }
-        require(index + colorCount < operation.words.size) { "Paint command 11 is truncated" }
+        require(index + colorCount < operation.words.size) {
+          GRADIENT_TRUNCATED
+        }
         val register = (meta ushr 16) and 0xffff
         val colors =
           List(colorCount) { colorIndex ->
@@ -2193,29 +2237,26 @@ public object RcNativeSnapshotBridge {
         require(stopCount == 0 || stopCount == colorCount) {
           "Gradient stop count $stopCount does not match $colorCount colors"
         }
-        require(index + stopCount <= operation.words.size) { "Paint command 11 is truncated" }
-        val stops = List(stopCount) { state.resolveWord(operation.words[index++]) }
-        require(stops.all { it.isFinite() && it in 0f..1f }) {
-          "Gradient stops must be finite and between 0 and 1"
+        require(index + stopCount <= operation.words.size) {
+          GRADIENT_TRUNCATED
         }
-        require(stops.zipWithNext().all { (low, high) -> low <= high }) {
-          "Gradient stops must be ordered"
-        }
+        val stops = skiaPinnedStops(List(stopCount) { state.resolveWord(operation.words[index++]) })
         val coordinateCount = if (gradientType == RcNativeGradient.LINEAR) 4 else 3
         // Sweep gradients encode only their center; radial gradients add radius.
         val actualCoordinateCount =
           if (gradientType == RcNativeGradient.SWEEP) 2 else coordinateCount
         val trailingWords =
           actualCoordinateCount + if (gradientType == RcNativeGradient.SWEEP) 0 else 1
-        require(index + trailingWords <= operation.words.size) { "Paint command 11 is truncated" }
+        require(index + trailingWords <= operation.words.size) {
+          GRADIENT_TRUNCATED
+        }
         val coordinateWords = List(actualCoordinateCount) { operation.words[index++] }
         val coordinates = coordinateWords.map { state.resolveWord(it) }
-        require(coordinates.all(Float::isFinite)) {
-          "Gradient coordinates must be finite: words=$coordinateWords resolved=$coordinates"
-        }
-        if (gradientType == RcNativeGradient.RADIAL) {
-          require(coordinates[2] > 0f) { "Radial gradient radius must be positive" }
-        }
+        // Skia makes no shader for a non-finite point or a radius that is not positive
+        // (SkGradientShader::MakeLinear / MakeRadial), and Android then paints the plain colour.
+        val shaderIsDrawable =
+          coordinates.all(Float::isFinite) &&
+            (gradientType != RcNativeGradient.RADIAL || coordinates[RADIAL_GRADIENT_RADIUS] > 0f)
         val tileMode = if (gradientType == RcNativeGradient.SWEEP) 0 else operation.words[index++]
         require(tileMode in 0..3) { "Gradient tile mode $tileMode is invalid" }
         if (tileMode != 0) {
@@ -2226,41 +2267,43 @@ public object RcNativeSnapshotBridge {
           )
         }
         paint.gradient =
-          RcNativeGradient(
-            kind = gradientType,
-            colors = colors,
-            stops = stops,
-            first = coordinates[0],
-            second = coordinates[1],
-            third = coordinates.getOrElse(2) { 0f },
-            fourth = coordinates.getOrElse(3) { 0f },
-            tileMode = tileMode,
-          )
+          if (!shaderIsDrawable) null
+          else
+            RcNativeGradient(
+              kind = gradientType,
+              colors = colors,
+              stops = stops,
+              first = coordinates[0],
+              second = coordinates[1],
+              third = coordinates.getOrElse(2) { 0f },
+              fourth = coordinates.getOrElse(3) { 0f },
+              tileMode = tileMode,
+            )
         paint.textureImageId = -1
         continue
       }
       val argumentCount =
         when (type) {
-          1,
-          4,
-          5,
-          9,
-          12,
-          13,
-          16,
-          19,
-          20,
-          22 -> 1
-          24 -> 3
-          7,
-          8,
-          10,
-          14,
-          15,
-          17,
-          18,
-          21 -> 0
-          23 -> (command ushr 16) * 2
+          RcPaintBundleTags.TEXT_SIZE,
+          RcPaintBundleTags.COLOR,
+          RcPaintBundleTags.STROKE_WIDTH,
+          RcPaintBundleTags.SHADER,
+          RcPaintBundleTags.ALPHA,
+          RcPaintBundleTags.COLOR_FILTER,
+          RcPaintBundleTags.TYPEFACE,
+          RcPaintBundleTags.COLOR_ID,
+          RcPaintBundleTags.COLOR_FILTER_ID,
+          RcPaintBundleTags.SHADER_MATRIX -> 1
+          RcPaintBundleTags.TEXTURE -> 3
+          RcPaintBundleTags.STROKE_CAP,
+          RcPaintBundleTags.STYLE,
+          RcPaintBundleTags.IMAGE_FILTER_QUALITY,
+          RcPaintBundleTags.ANTI_ALIAS,
+          RcPaintBundleTags.STROKE_JOIN,
+          RcPaintBundleTags.FILTER_BITMAP,
+          RcPaintBundleTags.BLEND_MODE,
+          RcPaintBundleTags.CLEAR_COLOR_FILTER -> 0
+          RcPaintBundleTags.FONT_AXIS -> (command ushr 16) * 2
           else -> {
             diagnostics.unsupportedLimitation(
               operation,
@@ -2272,13 +2315,15 @@ public object RcNativeSnapshotBridge {
         }
       require(index + argumentCount <= operation.words.size) { "Paint command $type is truncated" }
       when (type) {
-        1 -> paint.textSize = state.resolveWord(operation.words[index++])
-        4 -> paint.color = operation.words[index++]
-        5 -> paint.strokeWidth = state.resolveWord(operation.words[index++])
-        8 -> paint.stroke = command ushr 16 == 1
-        12 -> paint.alpha = state.resolveWord(operation.words[index++]).coerceIn(0f, 1f)
-        19 -> paint.color = state.color(operation.words[index++])
-        24 -> {
+        RcPaintBundleTags.TEXT_SIZE -> paint.textSize = state.resolveWord(operation.words[index++])
+        RcPaintBundleTags.COLOR -> paint.color = operation.words[index++]
+        RcPaintBundleTags.STROKE_WIDTH ->
+          paint.strokeWidth = state.resolveWord(operation.words[index++])
+        RcPaintBundleTags.STYLE -> paint.stroke = command ushr 16 == 1
+        RcPaintBundleTags.ALPHA ->
+          paint.alpha = rcAlphaFraction(state.resolveWord(operation.words[index++]))
+        RcPaintBundleTags.COLOR_ID -> paint.color = state.color(operation.words[index++])
+        RcPaintBundleTags.TEXTURE -> {
           val bitmapId = operation.words[index++]
           require(bitmapId in bitmaps) { "Missing bitmap $bitmapId" }
           val tileModes = operation.words[index++]
@@ -2298,7 +2343,7 @@ public object RcNativeSnapshotBridge {
           paint.textureTileModeX = tileX
           paint.textureTileModeY = tileY
         }
-        9 -> {
+        RcPaintBundleTags.SHADER -> {
           val shaderId = operation.words[index++]
           if (shaderId == 0) {
             paint.gradient = null
@@ -2310,11 +2355,11 @@ public object RcNativeSnapshotBridge {
               "Shader id $shaderId is not represented by the native player",
             )
         }
-        10,
-        14,
-        17,
-        21 -> Unit
-        22 -> {
+        RcPaintBundleTags.IMAGE_FILTER_QUALITY,
+        RcPaintBundleTags.ANTI_ALIAS,
+        RcPaintBundleTags.FILTER_BITMAP,
+        RcPaintBundleTags.CLEAR_COLOR_FILTER -> Unit
+        RcPaintBundleTags.SHADER_MATRIX -> {
           index++
           diagnostics.unsupportedLimitation(
             operation,
@@ -2322,7 +2367,7 @@ public object RcNativeSnapshotBridge {
             "Texture shader matrices are not represented by the native POC",
           )
         }
-        7 -> {
+        RcPaintBundleTags.STROKE_CAP -> {
           val cap = command ushr 16
           if (cap in 0..2) paint.strokeCap = cap
           else
@@ -2332,7 +2377,7 @@ public object RcNativeSnapshotBridge {
               "Stroke cap $cap is invalid",
             )
         }
-        15 -> {
+        RcPaintBundleTags.STROKE_JOIN -> {
           val join = command ushr 16
           if (join in 0..2) paint.strokeJoin = join
           else
@@ -2342,7 +2387,7 @@ public object RcNativeSnapshotBridge {
               "Stroke join $join is invalid",
             )
         }
-        18 -> {
+        RcPaintBundleTags.BLEND_MODE -> {
           val blendMode = command ushr 16
           if (blendMode in 0..28) paint.blendMode = blendMode
           else
@@ -2352,13 +2397,13 @@ public object RcNativeSnapshotBridge {
               "Blend mode $blendMode is invalid",
             )
         }
-        16 -> {
+        RcPaintBundleTags.TYPEFACE -> {
           val style = command ushr 16
           paint.textWeight = (style and 0x3ff).takeIf { it > 0 }?.toFloat() ?: 400f
           paint.fontStyle = if (style shr 10 > 0) 2 else 0
           paint.fontType = operation.words[index++]
         }
-        23 -> {
+        RcPaintBundleTags.FONT_AXIS -> {
           if (argumentCount > 0) {
             diagnostics.unsupportedLimitation(
               operation,

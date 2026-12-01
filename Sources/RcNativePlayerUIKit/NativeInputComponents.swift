@@ -83,7 +83,7 @@ final class NativeInputView: UIStackView, UITextFieldDelegate, UITextViewDelegat
   }
 
   @available(*, unavailable)
-  required init(coder: NSCoder) { fatalError("init(coder:) is unavailable") }
+  required init(coder: NSCoder) { fatalError(NativeViewDecoding.unsupportedMessage) }
 
   func update(_ component: RemoteComposeNativeCustomComponent) {
     self.component = component

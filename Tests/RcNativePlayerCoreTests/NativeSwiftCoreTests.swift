@@ -99,8 +99,10 @@ import Testing
     #expect(
       updatedDataOnlyValues.floats[99] == 24,
       "a float slot update did not survive resolution")
-    #expect(
-      !dataOnly.setFloat(.nan, forID: 99), "a non-finite float slot update was accepted")
+    // As AndroidX loads a touch position unchecked (CoreDocument.java:2076).
+    let gestureSlotID = 99
+    #expect(dataOnly.setFloat(.nan, forID: gestureSlotID), "a NaN float slot update was refused")
+    #expect(try dataOnly.probeValues(timeSeconds: 0).floats[gestureSlotID]?.isNaN == true)
   }
 
   @Test func dataMapsParticlesAndAnimationDescriptors() throws {
@@ -192,24 +194,20 @@ import Testing
       spacingSnapshot.root.children[0].spacing == 12,
       "computed row spacing resolved to \(spacingSnapshot.root.children[0].spacing)")
 
-    // The other half of moving validation to resolution time: a size that resolves to something
-    // unusable has to fail closed with a typed error rather than reach UIKit.
-    let poisonedSize = Writer()
-    poisonedSize.header(width: 100, height: 100)
-    poisonedSize.text(id: 20, "Zero")
-    poisonedSize.u8(80).int(60).float(0)
-    poisonedSize.u8(200).int(1).u8(201).int(2)
-    poisonedSize.u8(208).int(3).int(0).int(20).int(Int(Int32(bitPattern: UInt32(0xff00_0000))))
-      .int(Writer.nanReference(60)).int(0).float(400).int(-1).int(1).int(1).int(1)
-    poisonedSize.u8(214).u8(214).u8(214)
-    do {
-      _ = try NativeSwiftDocumentSession.open(data: poisonedSize.data).snapshot()
-      Issue.record("a text size resolving to zero was accepted")
-    } catch let error as NativeSwiftCoreError {
-      #expect(
-        error.description.contains("text size"),
-        "expected the failure to name the text size, got \(error.description)")
-    }
+    // A size resolving to 0 is taken, as Android's `Paint.setTextSize(0)` takes it; below 0 is
+    // `NativeSwiftHostValueEdgeTests.aHostTextSizeBelowZeroIsAndroidsDefaultSize`.
+    typealias Edge = HostValueEdgeDocuments
+    let zeroSize = Edge.documentWithHostFloat(default: 0)
+    zeroSize.text(id: Edge.textID, "Zero")
+    zeroSize.u8(NativeSwiftWireOpcode.layoutRoot).int(1)
+    zeroSize.textLayout(
+      id: Edge.componentID, textID: Edge.textID, color: Edge.opaqueBlackARGB,
+      sizeWord: Writer.nanReference(Edge.hostFloatID))
+    zeroSize.u8(NativeSwiftWireOpcode.containerEnd)
+
+    let zeroSnapshot = try NativeSwiftDocumentSession.open(data: zeroSize.data).snapshot()
+
+    #expect(zeroSnapshot.root.firstTextSnapshot?.size == 0)
 
     // A component-value binding on a structural content node inside a fill canvas inside a fixed
     // box. The pre-layout estimate used to resolve the fill to the whole document, so an icon's
@@ -2834,16 +2832,22 @@ import Testing
     #expect(try live.snapshot(timeSeconds: 3).marqueeElapsedSeconds == 0)
     #expect(try live.snapshot(timeSeconds: 4.5).marqueeElapsedSeconds == 1.5)
 
-    // A velocity of zero never moves the content, yet would keep a host painting forever; the
-    // Kotlin player refuses it, and so does this one. The velocity is the modifier's last word.
+    // A velocity of zero renders and never moves the content: AndroidX's duration is then
+    // infinite (MarqueeModifierOperation.java:180), so its offset stays 0. The velocity is the
+    // modifier's last word.
     var stalled = [UInt8](document)
     let velocity: [UInt8] = [0x42, 0x70, 0x00, 0x00]
     let at = try #require(
       (0...(stalled.count - velocity.count)).last { Array(stalled[$0..<$0 + 4]) == velocity })
     stalled.replaceSubrange(at..<at + 4, with: [0, 0, 0, 0])
-    #expect(throws: NativeSwiftCoreError.self) {
-      try NativeSwiftDocumentSession.open(data: Data(stalled)).snapshot(timeSeconds: 0)
-    }
+    let still = try NativeSwiftDocumentSession.open(data: Data(stalled)).snapshot(timeSeconds: 0)
+    let stillMarquee = try #require(marquee(in: still.root))
+    // Long after the first sweep would have moved a 60 px/s marquee.
+    let muchLater: TimeInterval = 30
+    let stillOffset = stillMarquee.offset(
+      overflowDistance: HostValueEdgeDocuments.Marquee.overflow, density: 1,
+      elapsedSeconds: muchLater)
+    #expect(stillOffset == 0)
   }
 
   @Test func coreTextAutosizeCarriesItsRangeAndSearch() throws {
@@ -2865,20 +2869,14 @@ import Testing
     )
     #expect(basic.autosize == NativeSwiftTextAutosize(minimumFontSize: 10, maximumFontSize: 100))
     #expect(clamped.autosize == NativeSwiftTextAutosize(minimumFontSize: 8, maximumFontSize: 18))
-    // The search over a host's layout. Here, Ahem: each character one em, lines broken wherever
-    // they fill the width, each line one em tall.
-    func ahemFits(_ characters: Int, width: Float, height: Float) -> (Float) -> Bool {
-      { size in
-        let lines = (Float(characters) * size / width).rounded(.up)
-        return max(lines, 1) * size < height
-      }
-    }
+    typealias Autosize = NativeSwiftTextAutosizeTests
     // "Autosize" in 200 × 40 fills the width at 25; "Clamped Autosize" stops a half-step below 18.
-    #expect(basic.autosize?.fontSize(fits: ahemFits(8, width: 200, height: 40)) == 25)
-    #expect(clamped.autosize?.fontSize(fits: ahemFits(16, width: 300, height: 150)) == 17.5)
+    #expect(basic.autosize?.fontSize(fits: Autosize.ahemFits(8, width: 200, height: 40)) == 25)
+    let clampedFits = Autosize.ahemFits(16, width: 300, height: 150)
+    #expect(clamped.autosize?.fontSize(fits: clampedFits) == 17.5)
     // `core_text_autosize_height_driven`: strictly shorter than a 24-point box is 23.5.
     let heightDriven = NativeSwiftTextAutosize(minimumFontSize: 10, maximumFontSize: 80)
-    #expect(heightDriven.fontSize(fits: ahemFits(15, width: 500, height: 24)) == 23.5)
+    #expect(heightDriven.fontSize(fits: Autosize.ahemFits(15, width: 500, height: 24)) == 23.5)
     // A range so wide that a Float midpoint rounds onto an endpoint still ends, near the edge.
     let huge = NativeSwiftTextAutosize(minimumFontSize: 1, maximumFontSize: 1_000_000_000)
     let chosen = huge.fontSize { $0 < 500_000_000 }
@@ -4007,10 +4005,11 @@ final class Writer {
 
   /// A `TextLayout` whose size is any word: a literal, or a NaN-boxed reference.
   func textLayout(
-    id: Int, textID: Int, color: UInt32, sizeWord: Int, familyID: Int = -1
+    id: Int, textID: Int, color: UInt32, sizeWord: Int, familyID: Int = -1,
+    alignmentAndFlags: Int = NativeSwiftTextAlignment.left.rawValue
   ) {
     u8(208).int(id).int(0).int(textID).int(Int(Int32(bitPattern: color)))
-      .int(sizeWord).int(0).float(400).int(familyID).int(1).int(1).int(1)
+      .int(sizeWord).int(0).float(400).int(familyID).int(alignmentAndFlags).int(1).int(1)
     u8(214)
   }
 }

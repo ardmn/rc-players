@@ -1,0 +1,64 @@
+import Foundation
+
+/// AndroidX's `MarqueeModifierOperation`, with its float fields resolved for the frame. Only the
+/// host can measure an overflow, so it asks for frames while `moves` holds.
+///
+/// AndroidX counterpart: remote-core
+/// androidx/compose/remote/core/operations/layout/modifiers/MarqueeModifierOperation.java:42.
+public struct NativeSwiftMarqueeSnapshot: Equatable, Sendable {
+  /// How many sweeps to run; -1 repeats forever. The reference's sinusoidal timeline ignores it.
+  public let iterations: Int
+  /// 0 starts immediately, 1 only while focused.
+  public let animationMode: Int
+  public let repeatDelayMillis: Float
+  public let initialDelayMillis: Float
+  /// The gap after the content before it repeats, in the document's dimension units.
+  public let spacing: Float
+  /// Speed in dp per second.
+  public let velocity: Float
+
+  public init(
+    iterations: Int, animationMode: Int, repeatDelayMillis: Float, initialDelayMillis: Float,
+    spacing: Float, velocity: Float
+  ) {
+    self.iterations = iterations
+    self.animationMode = animationMode
+    self.repeatDelayMillis = repeatDelayMillis
+    self.initialDelayMillis = initialDelayMillis
+    self.spacing = spacing
+    self.velocity = velocity
+  }
+
+  /// The horizontal offset the content is drawn at, `elapsedSeconds` after the first paint.
+  ///
+  /// AndroidX's timeline (Kotlin `androidXMarqueeOffset`): the content rests for twice the initial
+  /// delay, then joins a cycle that started one delay after first paint.
+  ///
+  /// - Parameter overflowDistance: how far the content, plus `spacing`, overruns the component.
+  public func offset(
+    overflowDistance: Float, density: Float, elapsedSeconds: TimeInterval
+  ) -> Float {
+    guard let durationSeconds = sweepSeconds(overflowDistance: overflowDistance, density: density)
+    else { return 0 }
+    let initialDelaySeconds = initialDelayMillis / 1_000
+    let sinceStartSeconds = Float(elapsedSeconds) - initialDelaySeconds
+    guard sinceStartSeconds > initialDelaySeconds else { return 0 }
+    let phase = sinceStartSeconds.truncatingRemainder(dividingBy: durationSeconds) / durationSeconds
+    return -overflowDistance * ((1 - cos(phase * 2 * Float.pi)) / 2)
+  }
+
+  /// Whether the content ever leaves its rest position, so a host needs frames for it: only with a
+  /// sweep `offset` can run.
+  public func moves(overflowDistance: Float, density: Float) -> Bool {
+    sweepSeconds(overflowDistance: overflowDistance, density: density) != nil
+  }
+
+  /// One sweep's duration, or nil when it is not finite and positive (no overflow, a velocity of 0
+  /// or NaN), where `androidXMarqueeOffset` holds the content still. AndroidX divides by the signed
+  /// velocity, but its phase only feeds a cosine, so a negative velocity sweeps as its magnitude.
+  private func sweepSeconds(overflowDistance: Float, density: Float) -> Float? {
+    guard overflowDistance > 0 else { return nil }
+    let durationSeconds = overflowDistance / (density * velocity.magnitude)
+    return durationSeconds.isFinite && durationSeconds > 0 ? durationSeconds : nil
+  }
+}

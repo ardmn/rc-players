@@ -43,6 +43,8 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   var writtenFloatIDs: Set<Int> = []
   /// Ids the document declares as a `FloatConstant`.
   let floatConstantIDs: Set<Int>
+  /// Ids a document step or component value computes a float for (`computedFloatIDs(of:)`).
+  let computedFloatIDs: Set<Int>
   /// The longs a host has set by name, over the document's `LongConstant`s.
   var longOverrides: [Int: Int64] = [:]
   /// The float arrays a host has set by name, over the lists the document keeps at those ids.
@@ -59,6 +61,9 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   var hostSetColors: Set<Int> = []
   /// Integer and text ids a host or action wrote, as opposed to ones only computations fill.
   var writtenIntegerAndTextIDs: Set<Int> = []
+  /// The text ids holding a host's string (set by name or by a custom component) and not since
+  /// overwritten by a document action or cleared; their values are the snapshot's `hostStrings`.
+  var hostTextIDs: Set<Int> = []
   /// Wall clock of the last resolution, read by animations and time attributes.
   var frameWallClock: NativeSwiftWallClock?
   /// Time of the last resolution, read by animations and time attributes.
@@ -109,6 +114,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
       document.numericConstants.compactMap {
         if case .float(let constantID, _) = $0 { constantID } else { nil }
       })
+    computedFloatIDs = Self.computedFloatIDs(of: document)
     let claimed = Self.systemIDsClaimed(by: document)
     (claimedSystemIDs, documentClaimedSystemIDs) = (claimed, claimed)
     // As `RcPlayerState`'s init: input before the first frame must see the clock and density.
@@ -129,6 +135,15 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
       integers[binding.valueID] = 0
     }
     return (floats, integers)
+  }
+
+  /// Every id a resolution step or a component value writes a number to. O(steps), once per open.
+  private static func computedFloatIDs(of document: ParsedDocument) -> Set<Int> {
+    var computedIDs = Set(document.componentValues.map(\.valueID))
+    for step in document.resolutionSteps {
+      step.forEachNumericOutputID { computedIDs.insert($0) }
+    }
+    return computedIDs
   }
 
   /// System ids the document declares a value at, so the player never loads them
@@ -226,6 +241,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     documentClaimedSystemIDs = other.documentClaimedSystemIDs
     writtenFloatIDs = other.writtenFloatIDs
     floatConstantIDs = other.floatConstantIDs
+    computedFloatIDs = other.computedFloatIDs
     longOverrides = other.longOverrides
     floatArrayOverrides = other.floatArrayOverrides
     colors = other.colors
@@ -233,6 +249,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     recordedIntegers = other.recordedIntegers
     hostSetColors = other.hostSetColors
     writtenIntegerAndTextIDs = other.writtenIntegerAndTextIDs
+    hostTextIDs = other.hostTextIDs
     frameWallClock = other.frameWallClock
     frameTimeSeconds = other.frameTimeSeconds
     resolvedFrameTime = other.resolvedFrameTime
@@ -418,7 +435,8 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
       conformanceAnimationSpecOrder: document.animationSpecOrder,
       conformancePathIDs: document.pathIDs, conformancePathTweenIDs: document.pathTweenIDs,
       conformanceShaderUniformNames: document.shaderUniformNames,
-      conformanceConditionalTraces: document.conditionalTraces)
+      conformanceConditionalTraces: document.conditionalTraces,
+      hostStrings: hostTextIDs.compactMap { texts[$0] })
     if canReuseStaticSnapshot(timeSeconds: timeSeconds, wallClock: wallClock) {
       staticSnapshotCache = StaticSnapshotCache(
         measuredComponents: measuredComponents, snapshot: snapshot)

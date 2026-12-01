@@ -6,17 +6,21 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.window.ComposeUIViewController
+import ee.schimke.composeai.rcplayer.protocol.RcDocument
 import ee.schimke.composeai.rcplayer.protocol.RcFloatList
 import ee.schimke.composeai.rcplayer.protocol.RcOperationProfiles
-import ee.schimke.composeai.rcplayer.runtime.RcDocumentCapabilities
 import ee.schimke.composeai.rcplayer.runtime.RcNamedValue
 import ee.schimke.composeai.rcplayer.runtime.RcPlayerEvent
+import ee.schimke.composeai.rcplayer.runtime.RcStateData
 import platform.Foundation.NSBundle
 import platform.Foundation.NSLog
 import platform.Foundation.NSNumber
 import platform.UIKit.UIViewController
 
-/** Live named-variable state owned by an Apple host. */
+/**
+ * Live named-variable state owned by an Apple host. Each `set*` also returns false for a variable
+ * at an id [RcStateData.keepsHostOverride] refuses, which the player would drop.
+ */
 public class RcComposePlayerController {
   private val inputDrafts = ee.schimke.composeai.rcplayer.runtime.RcInputDrafts()
   internal var inputComponents: RcCustomComponentRegistry = rcInputComponents(inputDrafts)
@@ -33,12 +37,10 @@ public class RcComposePlayerController {
 
   internal val values = mutableStateMapOf<String, RcNamedValue>()
   private val store = RcHostValueStore(values)
-  private val types: Map<String, Int>
-    get() = store.declaredTypes
 
   /** Names declared by the document currently attached to the player. */
   public val names: List<String>
-    get() = types.keys.sorted()
+    get() = store.declaredVariables.keys.sorted()
 
   /** Sets a float variable, returning false when [name] is absent or has a different type. */
   public fun setFloat(name: String, value: Float): Boolean =
@@ -79,9 +81,9 @@ public class RcComposePlayerController {
 
   /**
    * Replaces the list a float-array variable holds, returning false when [name] is absent or has a
-   * different type, when a value is not finite, or when there are more than a float list holds
-   * ([RcFloatList.MAX_VALUES]) — the native Swift player refuses the same arrays. The length is
-   * checked before the array is copied; finiteness is checked on the copy.
+   * different type, or when there are more values than a float list holds
+   * ([RcFloatList.MAX_VALUES]) — the native Swift player refuses the same arrays. NaN and the
+   * infinities are taken, as AndroidX writes any float into a list.
    */
   public fun setFloatArray(name: String, values: FloatArray): Boolean {
     // Counted before it is copied: a host's array can be far larger than a float list holds. The
@@ -93,13 +95,17 @@ public class RcComposePlayerController {
   /**
    * Stops overriding [name]: the value set for it is removed, and the player restores the value the
    * document recorded (`RcPlayerState.clearNamedValue`). Returns false when the attached document
-   * does not declare [name]; clearing a name with no value set changes nothing.
+   * does not declare [name], or declares it at an id [RcStateData.keepsHostOverride] refuses;
+   * clearing a name with no value set changes nothing.
    */
   public fun clear(name: String): Boolean = store.clear(name)
 
-  /** Attaches a new document's declarations; see [RcHostValueStore.attach]. */
-  internal fun attach(capabilities: RcDocumentCapabilities) {
-    store.attach(capabilities.namedValues)
+  /**
+   * Attaches a new document's declarations (none for one that failed to load); see
+   * [RcHostValueStore.attach].
+   */
+  internal fun attach(document: RcDocument?) {
+    store.attach(declaredVariables(document))
   }
 
   private fun set(name: String, value: RcNamedValue): Boolean =
@@ -339,7 +345,7 @@ private fun createRcComposeViewController(
     }
   }
     .getOrElse {
-      controller?.attach(RcDocumentCapabilities(emptyMap(), emptySet()))
+      controller?.attach(null)
       onError(it.message ?: "Remote Compose document failed to load")
       return ComposeUIViewController(
         configure = {
@@ -348,7 +354,7 @@ private fun createRcComposeViewController(
         },
       ) {}
     }
-  controller?.attach(RcDocumentCapabilities.of(document))
+  controller?.attach(document)
   return ComposeUIViewController(
     configure = {
       this.opaque = opaque

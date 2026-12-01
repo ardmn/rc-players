@@ -100,18 +100,13 @@ import Testing
   /// `RcFloatExpressionEvaluatorRobustnessTest.anEmptyExpressionReadsZero`.
   @Test func anEmptyExpressionReadsZero() throws {
     let resultID = 51
-    let result = Result {
-      try ResolutionTestDocument.dataOnlySession { document in
-        document.floatExpression(resultID, [])
-      }.probeValues(timeSeconds: 0)
+    let session = try ResolutionTestDocument.dataOnlySession { document in
+      document.floatExpression(resultID, [])
     }
 
-    try withKnownIssue("an expression with no words refuses the document") {
-      let resolved = try result.get().floats[resultID]
-      #expect(resolved == 0, "\(resolved as Any)")
-    } matching: {
-      ResolutionTestDocument.isRefusal($0, "Invalid float expression result")
-    }
+    let resolved = try session.probeValues(timeSeconds: 0).floats[resultID]
+
+    #expect(resolved == 0, "\(resolved as Any)")
   }
 
   /// `RcFloatExpressionEvaluatorRobustnessTest.aLongExpressionDoesNotOverflowTheStack`: 200 ones

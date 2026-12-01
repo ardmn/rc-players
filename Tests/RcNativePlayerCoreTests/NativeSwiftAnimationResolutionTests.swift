@@ -87,9 +87,7 @@ import Testing
     withKnownIssue("a spring that starts away from its target asks for frames") {
       #expect(!snapshot.needsContinuousFrames)
     }
-    withKnownIssue("a spring integrates a long frame gap in one unstable step") {
-      #expect(later == 1, "\(later as Any)")
-    }
+    #expect(later == 1, "\(later as Any)")
   }
 
   /// `RcFloatExpressionRuntimeTest.aSpringConvergesAtCoarseFrameIntervals`: from 0 to 1 over
@@ -106,17 +104,11 @@ import Testing
       try Self.animated(session, at: Double(frame) / framesPerSecond) ?? .nan
     }
     let settled = try session.snapshot(timeSeconds: Double(frames) / framesPerSecond)
-    withKnownIssue("a spring integrates a long frame gap in one unstable step") {
-      #expect(
-        samples.allSatisfy { (-overshootAllowed...1 + overshootAllowed).contains($0) },
-        "\(samples)")
-    }
-    withKnownIssue("a spring integrates a long frame gap in one unstable step") {
-      #expect(samples.last == 1, "\(samples.last as Any)")
-    }
-    withKnownIssue("a spring integrates a long frame gap in one unstable step") {
-      #expect(!settled.needsContinuousFrames)
-    }
+    #expect(
+      samples.allSatisfy { (-overshootAllowed...1 + overshootAllowed).contains($0) },
+      "\(samples)")
+    #expect(samples.last == 1, "\(samples.last as Any)")
+    #expect(!settled.needsContinuousFrames)
   }
 
   /// `RcFloatExpressionRuntimeTest.aRetargetAfterIdleSpringsFromNowRatherThanJumping`.

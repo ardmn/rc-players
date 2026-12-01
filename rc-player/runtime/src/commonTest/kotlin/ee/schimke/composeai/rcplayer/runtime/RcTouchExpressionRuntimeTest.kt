@@ -36,6 +36,22 @@ class RcTouchExpressionRuntimeTest {
     assertEquals(48f, absolute.stopTarget(55f, 0f, 100f, ::resolve))
   }
 
+  /**
+   * A NaN value — a host's, or one an expression divided out — snaps to the first notch: AndroidX's
+   * `(int) (0.5f + NaN)` is 0 (TouchExpression.java:291), where `roundToInt` threw.
+   */
+  @Test
+  fun aNaNValueSnapsToTheFirstNotch() {
+    val notchCount = 4f
+    val minimum = 0f
+    val evenNotches =
+      RcTouchExpressionRuntime(touch(RcTouchExpression.STOP_NOTCHES_EVEN, listOf(notchCount)))
+
+    val target = evenNotches.stopTarget(Float.NaN, minimum, maximum = 100f, ::resolve)
+
+    assertEquals(minimum, target)
+  }
+
   @Test
   fun aTouchEffectFiresAsTheValueCrossesANotchAsAndroidXDoes() {
     // Kobento's `convert` writes touchEffects = 3: AndroidX's KEYBOARD_TAP haptic.

@@ -15,7 +15,7 @@ import Testing
   /// A rect width the loop tests never read; only the number of rects counts.
   private static let anyWidth: Float = 10
 
-  /// `RcPlayerStateTest.loopUsesExclusiveUntilDynamicValuesAndAResourceBound`: [10] = 1 by
+  /// `RcPlayerStateTest.loopUsesExclusiveUntilAndDynamicValues`: [10] = 1 by
   /// [11] = 2 until [12] = 7 runs at 1, 3, 5.
   @Test func aLoopStopsBeforeItsDynamicUntil() throws {
     let (fromID, stepID, untilID, indexID) = (10, 11, 12, 20)
@@ -38,10 +38,11 @@ import Testing
     #expect(passes == kotlinPasses, "\(passes)")
   }
 
-  /// The same Kotlin test: 0 by 0.00001 until 1, 100 000 passes, is refused.
-  @Test func aLoopOfTooManyPassesIsRefused() throws {
+  /// `RcPlayerStateEdgeValueTest.aLoopLongerThanTheBudgetRunsItsFirstPasses`: 0 by 0.00001 until
+  /// 1, 100 000 passes, runs only the passes AndroidX's operation budget allows.
+  @Test func aLoopLongerThanTheBudgetRunsItsFirstPasses() throws {
     let tinyStep: Float = 0.00001
-    let documentBytes = ResolutionTestDocument.data { document in
+    let session = try ResolutionTestDocument.session { document in
       document.root { root in
         root.loop(
           indexID: Self.unreadIndexID, from: .literal(0), step: .literal(tinyStep),
@@ -50,15 +51,9 @@ import Testing
       }
     }
 
-    let refusal = #expect(throws: NativeSwiftCoreError.self) {
-      try NativeSwiftDocumentSession.open(data: documentBytes)
-    }
+    let passes = try session.snapshot().drawnWidths
 
-    guard case .malformed(_, let reason) = refusal else {
-      Issue.record("expected a malformed-document refusal, got \(refusal as Any)")
-      return
-    }
-    #expect(reason.contains(NativeSwiftDocumentDecoder.loopPassLimitReason), "\(reason)")
+    #expect(passes.count == HostValueEdgeDocuments.Loop.cappedSquarePasses)
   }
 
   /// The same Kotlin test: 3 by -1 until 0 runs no pass.

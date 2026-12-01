@@ -133,12 +133,8 @@ import Testing
     #expect(!controller.setInteger(1, for: "epoch"))
     #expect(!controller.setInteger(1, for: "missing"))
     #expect(!controller.setBoolean(true, for: "missing"))
-    #expect(!controller.setFloat(.nan, for: "progress"))
-    #expect(!controller.setFloat(.infinity, for: "progress"))
     #expect(!controller.setInteger(Int(Int32.max) + 1, for: "count"))
     #expect(!controller.setInteger(Int(Int32.min) - 1, for: "count"))
-    let tooLong = String(repeating: "x", count: NativeSwiftDocumentDecoder.maximumStringBytes + 1)
-    #expect(!controller.setString(tooLong, for: "title"))
 
     // What was accepted reaches the native player under the declared name, with its type intact:
     // a colour, an integer and a boolean stay apart.
@@ -158,6 +154,26 @@ import Testing
     #expect(applied["USER:enabled"] == .boolean(false))
     #expect(controller.setInteger(Int(Int32.min), for: "count"))
     #expect(applied["USER:count"] == .integer(Int32.min))
+
+  }
+
+  /// Any float and any string length are taken, as AndroidX's `setNamedFloatOverride` and
+  /// `overrideText` take them; the 4,000-byte string limit is the wire's only (Limits.java:42).
+  @Test func aNonFiniteFloatAndAStringPastTheWireLimitReachThePlayer() {
+    let controller = RemoteComposePlayerController()
+    controller.backend.attach(Self.declarations)
+    var applied: [String: Value] = [:]
+    controller.backend.installUpdateHandler { applied[$0] = $1 }
+    let pastTheWireLimit = String(
+      repeating: "x", count: NativeSwiftDocumentDecoder.maximumStringBytes + 1)
+
+    #expect(controller.setFloat(.infinity, for: "progress"))
+    #expect(applied["USER:progress"] == .float(.infinity))
+    // `Value`'s `==` is Kotlin's, so a NaN equals the NaN written.
+    #expect(controller.setFloat(.nan, for: "progress"))
+    #expect(applied["USER:progress"] == .float(.nan))
+    #expect(controller.setString(pastTheWireLimit, for: "title"))
+    #expect(applied["USER:title"] == .text(pastTheWireLimit))
   }
 
   @Test func aNewDocumentDropsTheValuesItCannotTake() {

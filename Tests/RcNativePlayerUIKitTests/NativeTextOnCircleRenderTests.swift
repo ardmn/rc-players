@@ -217,7 +217,7 @@ import Testing
     /// The canvas commands of `document`'s `textOnCircle` draws.
     private static func circleCommands(in document: Data) throws -> [NativeDrawCommand] {
       try circleCommands(in: NativeSwiftDocumentSession.open(data: document))
-        .map(NativeDrawCommand.init)
+        .map { NativeDrawCommand($0) }
     }
 
   #elseif canImport(AppKit)
@@ -273,16 +273,30 @@ import Testing
     }
   #endif
 
-  /// The circle's text size must be finite, as a text component's is: an infinite one refuses
-  /// the frame rather than reaching the font.
-  @Test func anInfiniteCircleTextSizeRefusesTheFrame() throws {
+  /// An infinite circle text size is capped as a paint's is (`cappedTextSize`), so the frame
+  /// draws rather than being refused, and the font never sees it.
+  @Test func anInfiniteCircleTextSizeIsCappedAsAPaintsIs() throws {
     let document = Documents.textOnCircle(textSize: .infinity)
 
-    #expect(throws: RemoteComposeNativeLimitError.self) { try hostFrame(document) }
+    try hostFrame(document)
+    #if canImport(UIKit)
+      #expect(
+        try Self.circleCommands(in: document).map(\.textSize)
+          == [CGFloat(NativeSwiftTextSnapshot.maximumSize)])
+    #elseif canImport(AppKit)
+      let command = try #require(try Self.circleCommands(in: document).first)
+      let canvas = NativeMacCanvasView(
+        commands: [command], images: [:], conformanceFontName: nil,
+        offscreenTargets: NativeOffscreenTargets())
+      let string = try #require(canvas.textString(command))
+      let font = try #require(string.attribute(.font, at: 0, effectiveRange: nil) as? NSFont)
+      #expect(font.pointSize == CGFloat(NativeSwiftTextSnapshot.maximumSize))
+    #endif
   }
 
   /// The circle's string is typeset every frame, so it spends the frame's text budget as a text
-  /// component's string does; a string over the budget refuses the frame.
+  /// component's string does: a document's string once a frame however often it is drawn, and on
+  /// UIKit, whose limits a test sets, a string over the budget refuses the frame.
   @Test func theCircleStringSpendsTheFrameTextBudget() throws {
     #if canImport(UIKit)
       let text = Documents.textOnCircleText
@@ -293,16 +307,18 @@ import Testing
         try hostFrame(document, textBudget: text.utf8.count - 1)
       }
     #elseif canImport(AppKit)
-      // The AppKit policy has the default limits and the decoder caps one text below them, so
-      // the longest string the decoder takes is drawn until the frame no longer fits.
+      // The AppKit policy has the default limits: a document's string counts once a frame
+      // however often a canvas draws it, as AndroidX draws a label any number of times.
       let text = String(repeating: "x", count: nativeSwiftMaximumStringBytes)
-      let drawsThatFit =
-        RemoteComposeNativeExecutionLimits.default.maximumTextBytes / text.utf8.count
+      let drawsPastTheBudgetIfEachCounted =
+        RemoteComposeNativeExecutionLimits.default.maximumTextBytes / text.utf8.count + 1
 
-      try hostFrame(Documents.textOnCircle(text: text, drawCount: drawsThatFit))
-      #expect(throws: RemoteComposeNativeLimitError.self) {
-        try hostFrame(Documents.textOnCircle(text: text, drawCount: drawsThatFit + 1))
-      }
+      let document = Documents.textOnCircle(text: text, drawCount: drawsPastTheBudgetIfEachCounted)
+      let snapshot = try NativeSwiftDocumentSession.open(data: document).snapshot()
+
+      let report = try NativeMacPolicy.evaluate(snapshot, compatibility: .compatible)
+
+      #expect(report.budget.textBytes == text.utf8.count)
     #endif
   }
 

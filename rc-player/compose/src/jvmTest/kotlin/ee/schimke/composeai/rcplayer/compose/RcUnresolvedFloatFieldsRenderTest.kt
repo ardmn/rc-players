@@ -2,7 +2,6 @@ package ee.schimke.composeai.rcplayer.compose
 
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.unit.Density
-import ee.schimke.composeai.rcplayer.protocol.RcBackgroundModifier
 import ee.schimke.composeai.rcplayer.protocol.RcBoxLayout
 import ee.schimke.composeai.rcplayer.protocol.RcCollapsibleRowLayout
 import ee.schimke.composeai.rcplayer.protocol.RcColumnLayout
@@ -121,7 +120,7 @@ class RcUnresolvedFloatFieldsRenderTest {
         add(RcBoxLayout(id, id * 10, 1, 1))
         add(mainSize)
         add(cross(20f))
-        add(background(color))
+        add(rcSolidBackground(color))
         add(RcLayoutContent(id * 10 + 1))
         if (inner) {
           add(RcBoxLayout(id * 10 + 2, id * 10 + 3, 1, 1))
@@ -206,19 +205,6 @@ class RcUnresolvedFloatFieldsRenderTest {
         RcLayoutContent(-4),
         RcTextData(42, "Remote Compose\nplayers"),
       ) + text + List(3) { END },
-    )
-
-  private fun background(color: Int) =
-    RcBackgroundModifier(
-      flags = 0,
-      colorId = 0,
-      reserved1 = 0,
-      reserved2 = 0,
-      red = RcFloatWord.literal(((color shr 16) and 0xff) / 255f),
-      green = RcFloatWord.literal(((color shr 8) and 0xff) / 255f),
-      blue = RcFloatWord.literal((color and 0xff) / 255f),
-      alpha = RcFloatWord.literal(1f),
-      shapeType = RcBackgroundModifier.SHAPE_RECTANGLE,
     )
 
   private fun render(document: RcDocument, width: Int, height: Int): Bitmap {

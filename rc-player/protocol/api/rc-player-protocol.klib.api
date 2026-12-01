@@ -4320,6 +4320,8 @@ final class ee.schimke.composeai.rcplayer.protocol/RcTextLayout : ee.schimke.com
             final fun <get-OVERFLOW_START_ELLIPSIS>(): kotlin/Int // ee.schimke.composeai.rcplayer.protocol/RcTextLayout.Companion.OVERFLOW_START_ELLIPSIS.<get-OVERFLOW_START_ELLIPSIS>|<get-OVERFLOW_START_ELLIPSIS>(){}[0]
         final const val OVERFLOW_VISIBLE // ee.schimke.composeai.rcplayer.protocol/RcTextLayout.Companion.OVERFLOW_VISIBLE|{}OVERFLOW_VISIBLE[0]
             final fun <get-OVERFLOW_VISIBLE>(): kotlin/Int // ee.schimke.composeai.rcplayer.protocol/RcTextLayout.Companion.OVERFLOW_VISIBLE.<get-OVERFLOW_VISIBLE>|<get-OVERFLOW_VISIBLE>(){}[0]
+
+        final fun alignmentOf(kotlin/Int): kotlin/Int // ee.schimke.composeai.rcplayer.protocol/RcTextLayout.Companion.alignmentOf|alignmentOf(kotlin.Int){}[0]
     }
 }
 
@@ -4423,6 +4425,11 @@ final class ee.schimke.composeai.rcplayer.protocol/RcTextMerge : ee.schimke.comp
     final fun equals(kotlin/Any?): kotlin/Boolean // ee.schimke.composeai.rcplayer.protocol/RcTextMerge.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // ee.schimke.composeai.rcplayer.protocol/RcTextMerge.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // ee.schimke.composeai.rcplayer.protocol/RcTextMerge.toString|toString(){}[0]
+
+    final object Companion { // ee.schimke.composeai.rcplayer.protocol/RcTextMerge.Companion|null[0]
+        final const val MAX_LENGTH // ee.schimke.composeai.rcplayer.protocol/RcTextMerge.Companion.MAX_LENGTH|{}MAX_LENGTH[0]
+            final fun <get-MAX_LENGTH>(): kotlin/Int // ee.schimke.composeai.rcplayer.protocol/RcTextMerge.Companion.MAX_LENGTH.<get-MAX_LENGTH>|<get-MAX_LENGTH>(){}[0]
+    }
 }
 
 final class ee.schimke.composeai.rcplayer.protocol/RcTextStyle : ee.schimke.composeai.rcplayer.protocol/RcOperation { // ee.schimke.composeai.rcplayer.protocol/RcTextStyle|null[0]

@@ -1257,6 +1257,7 @@ final class ee.schimke.composeai.rcplayer.runtime/RcPlayerState { // ee.schimke.
     final fun floatList(kotlin/Int): ee.schimke.composeai.rcplayer.protocol/RcFloatList? // ee.schimke.composeai.rcplayer.runtime/RcPlayerState.floatList|floatList(kotlin.Int){}[0]
     final fun floatValues(kotlin/Int): kotlin/FloatArray? // ee.schimke.composeai.rcplayer.runtime/RcPlayerState.floatValues|floatValues(kotlin.Int){}[0]
     final fun forEachLoopValue(ee.schimke.composeai.rcplayer.protocol/RcLoopOperation, kotlin/Function1<kotlin/Float, kotlin/Unit>) // ee.schimke.composeai.rcplayer.runtime/RcPlayerState.forEachLoopValue|forEachLoopValue(ee.schimke.composeai.rcplayer.protocol.RcLoopOperation;kotlin.Function1<kotlin.Float,kotlin.Unit>){}[0]
+    final fun forEachLoopValue(ee.schimke.composeai.rcplayer.protocol/RcLoopOperation, kotlin/Int, kotlin/Function1<kotlin/Float, kotlin/Unit>) // ee.schimke.composeai.rcplayer.runtime/RcPlayerState.forEachLoopValue|forEachLoopValue(ee.schimke.composeai.rcplayer.protocol.RcLoopOperation;kotlin.Int;kotlin.Function1<kotlin.Float,kotlin.Unit>){}[0]
     final fun forEachParticle(ee.schimke.composeai.rcplayer.protocol/RcParticleLoop, kotlin/Function0<kotlin/Unit>) // ee.schimke.composeai.rcplayer.runtime/RcPlayerState.forEachParticle|forEachParticle(ee.schimke.composeai.rcplayer.protocol.RcParticleLoop;kotlin.Function0<kotlin.Unit>){}[0]
     final fun forgetRecentClockReads() // ee.schimke.composeai.rcplayer.runtime/RcPlayerState.forgetRecentClockReads|forgetRecentClockReads(){}[0]
     final fun hasComponentValues(kotlin/Int): kotlin/Boolean // ee.schimke.composeai.rcplayer.runtime/RcPlayerState.hasComponentValues|hasComponentValues(kotlin.Int){}[0]
@@ -1536,6 +1537,14 @@ final object ee.schimke.composeai.rcplayer.runtime/RcMatrixEvaluator { // ee.sch
     final fun operator(kotlin/Int): ee.schimke.composeai.rcplayer.protocol/RcFloatWord // ee.schimke.composeai.rcplayer.runtime/RcMatrixEvaluator.operator|operator(kotlin.Int){}[0]
 }
 
+final object ee.schimke.composeai.rcplayer.runtime/RcStateData { // ee.schimke.composeai.rcplayer.runtime/RcStateData|null[0]
+    final const val MAX_STATE_DATA // ee.schimke.composeai.rcplayer.runtime/RcStateData.MAX_STATE_DATA|{}MAX_STATE_DATA[0]
+        final fun <get-MAX_STATE_DATA>(): kotlin/Int // ee.schimke.composeai.rcplayer.runtime/RcStateData.MAX_STATE_DATA.<get-MAX_STATE_DATA>|<get-MAX_STATE_DATA>(){}[0]
+
+    final fun acceptsHostValue(ee.schimke.composeai.rcplayer.protocol/RcNamedVariable?, ee.schimke.composeai.rcplayer.runtime/RcNamedValue): kotlin/Boolean // ee.schimke.composeai.rcplayer.runtime/RcStateData.acceptsHostValue|acceptsHostValue(ee.schimke.composeai.rcplayer.protocol.RcNamedVariable?;ee.schimke.composeai.rcplayer.runtime.RcNamedValue){}[0]
+    final fun keepsHostOverride(ee.schimke.composeai.rcplayer.protocol/RcNamedVariable): kotlin/Boolean // ee.schimke.composeai.rcplayer.runtime/RcStateData.keepsHostOverride|keepsHostOverride(ee.schimke.composeai.rcplayer.protocol.RcNamedVariable){}[0]
+}
+
 final object ee.schimke.composeai.rcplayer.runtime/RcTextFormatter { // ee.schimke.composeai.rcplayer.runtime/RcTextFormatter|null[0]
     final fun format(kotlin/Float, kotlin/Int, kotlin/Int, kotlin/Int): kotlin/String // ee.schimke.composeai.rcplayer.runtime/RcTextFormatter.format|format(kotlin.Float;kotlin.Int;kotlin.Int;kotlin.Int){}[0]
 }
@@ -1547,6 +1556,13 @@ final object ee.schimke.composeai.rcplayer.runtime/RcToneSynthesizer { // ee.sch
     final fun synthesizeWav(kotlin/Float, kotlin/Float, kotlin/Float): kotlin/ByteArray? // ee.schimke.composeai.rcplayer.runtime/RcToneSynthesizer.synthesizeWav|synthesizeWav(kotlin.Float;kotlin.Float;kotlin.Float){}[0]
 }
 
+final const val ee.schimke.composeai.rcplayer.runtime/RC_MAX_FONT_WEIGHT // ee.schimke.composeai.rcplayer.runtime/RC_MAX_FONT_WEIGHT|{}RC_MAX_FONT_WEIGHT[0]
+    final fun <get-RC_MAX_FONT_WEIGHT>(): kotlin/Int // ee.schimke.composeai.rcplayer.runtime/RC_MAX_FONT_WEIGHT.<get-RC_MAX_FONT_WEIGHT>|<get-RC_MAX_FONT_WEIGHT>(){}[0]
+final const val ee.schimke.composeai.rcplayer.runtime/RC_MIN_FONT_WEIGHT // ee.schimke.composeai.rcplayer.runtime/RC_MIN_FONT_WEIGHT|{}RC_MIN_FONT_WEIGHT[0]
+    final fun <get-RC_MIN_FONT_WEIGHT>(): kotlin/Int // ee.schimke.composeai.rcplayer.runtime/RC_MIN_FONT_WEIGHT.<get-RC_MIN_FONT_WEIGHT>|<get-RC_MIN_FONT_WEIGHT>(){}[0]
+final const val ee.schimke.composeai.rcplayer.runtime/RC_NORMAL_TEXT_WEIGHT // ee.schimke.composeai.rcplayer.runtime/RC_NORMAL_TEXT_WEIGHT|{}RC_NORMAL_TEXT_WEIGHT[0]
+    final fun <get-RC_NORMAL_TEXT_WEIGHT>(): kotlin/Int // ee.schimke.composeai.rcplayer.runtime/RC_NORMAL_TEXT_WEIGHT.<get-RC_NORMAL_TEXT_WEIGHT>|<get-RC_NORMAL_TEXT_WEIGHT>(){}[0]
+
 final val ee.schimke.composeai.rcplayer.runtime/hasPortableVisibilityAnimation // ee.schimke.composeai.rcplayer.runtime/hasPortableVisibilityAnimation|@ee.schimke.composeai.rcplayer.protocol.RcAnimationSpec{}hasPortableVisibilityAnimation[0]
     final fun (ee.schimke.composeai.rcplayer.protocol/RcAnimationSpec).<get-hasPortableVisibilityAnimation>(): kotlin/Boolean // ee.schimke.composeai.rcplayer.runtime/hasPortableVisibilityAnimation.<get-hasPortableVisibilityAnimation>|<get-hasPortableVisibilityAnimation>@ee.schimke.composeai.rcplayer.protocol.RcAnimationSpec(){}[0]
 final val ee.schimke.composeai.rcplayer.runtime/hostType // ee.schimke.composeai.rcplayer.runtime/hostType|@ee.schimke.composeai.rcplayer.runtime.RcNamedValue{}hostType[0]
@@ -1555,4 +1571,6 @@ final val ee.schimke.composeai.rcplayer.runtime/hostType // ee.schimke.composeai
 final fun (ee.schimke.composeai.rcplayer.protocol/RcAnimationSpec).ee.schimke.composeai.rcplayer.runtime/visibilityTransform(kotlin/Boolean, kotlin/Float): ee.schimke.composeai.rcplayer.runtime/RcVisibilityTransform // ee.schimke.composeai.rcplayer.runtime/visibilityTransform|visibilityTransform@ee.schimke.composeai.rcplayer.protocol.RcAnimationSpec(kotlin.Boolean;kotlin.Float){}[0]
 final fun (ee.schimke.composeai.rcplayer.protocol/RcOperation).ee.schimke.composeai.rcplayer.runtime/isLayoutComputeExecutable(): kotlin/Boolean // ee.schimke.composeai.rcplayer.runtime/isLayoutComputeExecutable|isLayoutComputeExecutable@ee.schimke.composeai.rcplayer.protocol.RcOperation(){}[0]
 final fun (ee.schimke.composeai.rcplayer.runtime/RcNamedValue).ee.schimke.composeai.rcplayer.runtime/fitsWireType(kotlin/Int?): kotlin/Boolean // ee.schimke.composeai.rcplayer.runtime/fitsWireType|fitsWireType@ee.schimke.composeai.rcplayer.runtime.RcNamedValue(kotlin.Int?){}[0]
+final fun (kotlin/Float).ee.schimke.composeai.rcplayer.runtime/roundHalfUpToInt(): kotlin/Int // ee.schimke.composeai.rcplayer.runtime/roundHalfUpToInt|roundHalfUpToInt@kotlin.Float(){}[0]
 final fun ee.schimke.composeai.rcplayer.runtime/androidXMarqueeOffset(kotlin/Float, kotlin/Float, kotlin/Float, kotlin/Float, kotlin/Float): kotlin/Float // ee.schimke.composeai.rcplayer.runtime/androidXMarqueeOffset|androidXMarqueeOffset(kotlin.Float;kotlin.Float;kotlin.Float;kotlin.Float;kotlin.Float){}[0]
+final fun ee.schimke.composeai.rcplayer.runtime/rcFontWeight(kotlin/Float): kotlin/Int // ee.schimke.composeai.rcplayer.runtime/rcFontWeight|rcFontWeight(kotlin.Float){}[0]

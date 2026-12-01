@@ -74,8 +74,6 @@ import ee.schimke.composeai.rcplayer.protocol.RcWakeIn
 import ee.schimke.composeai.rcplayer.trace.RcTraceCategory
 import ee.schimke.composeai.rcplayer.trace.rcTrace
 
-private const val MAX_LOOP_ITERATIONS = 10_000
-
 /**
  * The `sp` size AndroidX publishes as `RemoteContext.ID_FONT_SIZE`, before density and font scale.
  *
@@ -981,34 +979,40 @@ private constructor(
   }
 
   /**
-   * Runs AndroidX's ascending exclusive-upper-bound loop with a hard resource bound.
-   *
-   * Java's loop condition is always `index < until`; negative steps therefore only produce zero
-   * iterations unless they would enter an infinite loop. Dynamic zero/non-finite steps are caught
-   * here because AndroidX only validates literal values while decoding.
+   * Runs AndroidX's loop, `for (i = from; i < until; i += step)`, while the frame's loop budget
+   * ([RcLoopBudget]) lasts; a pass costs one plus its [bodyOperations].
    */
-  public fun forEachLoopValue(operation: RcLoopOperation, block: (Float) -> Unit) {
-    val from = resolve(operation.from)
+  public fun forEachLoopValue(
+    operation: RcLoopOperation,
+    bodyOperations: Int,
+    block: (Float) -> Unit,
+  ) {
     val until = resolve(operation.until)
     val step = resolve(operation.step)
-    require(from.isFinite() && until.isFinite() && step.isFinite()) {
-      "Loop bounds and step must be finite"
-    }
-    if (!(from < until)) return
-    require(step > 0f) { "Loop step must be positive when from < until" }
-    var value = from
-    var iterations = 0
-    while (value < until) {
-      require(iterations++ < MAX_LOOP_ITERATIONS) { "Loop exceeds $MAX_LOOP_ITERATIONS iterations" }
-      if (operation.indexVariableId != 0) {
-        setFloat(operation.indexVariableId, value)
-        loopDependents(operation.indexVariableId).forEach(::applyFloatExpression)
+    var index = resolve(operation.from)
+    val passCost = 1 + bodyOperations.coerceAtLeast(0)
+    loopBudget.run(operation, passCost) { takePass ->
+      while (index < until && takePass()) {
+        if (operation.indexVariableId != 0) {
+          setFloat(operation.indexVariableId, index)
+          loopDependents(operation.indexVariableId).forEach(::applyFloatExpression)
+        }
+        block(index)
+        index += step
       }
-      block(value)
-      val next = value + step
-      require(next > value) { "Loop step does not advance the index" }
-      value = next
     }
+  }
+
+  /** The v4.1.0 form: each pass costs one, as for a loop with no body. */
+  @Deprecated(
+    "Pass the loop body's operation count, which AndroidX charges per pass.",
+    ReplaceWith("forEachLoopValue(operation, bodyOperations = 0, block)"),
+  )
+  public fun forEachLoopValue(operation: RcLoopOperation, block: (Float) -> Unit): Unit =
+    forEachLoopValue(operation, bodyOperations = 0, block)
+
+  private val loopBudget by lazy {
+    RcLoopBudget(document.operations.filterIsInstance<RcLoopOperation>())
   }
 
   private val loopDependentExpressions = mutableMapOf<Int, List<RcFloatExpression>>()
@@ -1067,8 +1071,8 @@ private constructor(
       // over a value computed later in the frame draws, and the next pass fills it in.
       is RcTextMerge -> {
         val value = texts[operation.leftId].orEmpty() + texts[operation.rightId].orEmpty()
-        require(value.length <= 16 * 1024) { "TextMerge output exceeds AndroidX's 16K limit" }
-        texts[operation.outId] = value
+        // AndroidX throws on a merge longer than its limit; the merged text stays as it was.
+        if (value.length <= RcTextMerge.MAX_LENGTH) texts[operation.outId] = value
       }
       is RcTextLength ->
         setFloat(operation.outId, texts[operation.textId].orEmpty().length.toFloat())
@@ -1158,12 +1162,13 @@ private constructor(
       }
       is RcDynamicFloatList -> {
         val length = resolve(operation.length).toInt()
-        require(length in 0..RcFloatList.MAX_VALUES) {
-          "Dynamic float-list length $length is outside AndroidX's 0..${RcFloatList.MAX_VALUES} range"
-        }
         val existing = dynamicFloatLists[operation.id]
-        if (existing == null || existing.size != length) {
-          dynamicFloatLists[operation.id] = FloatArray(length)
+        when {
+          // AndroidX throws on a length outside 0..MAX_VALUES (a host's infinity, say); here the id
+          // holds no list, as the native Swift player's has none.
+          length !in 0..RcFloatList.MAX_VALUES -> dynamicFloatLists.remove(operation.id)
+          existing == null || existing.size != length ->
+            dynamicFloatLists[operation.id] = FloatArray(length)
         }
       }
       is RcUpdateDynamicFloatList -> {
@@ -1394,10 +1399,9 @@ private constructor(
             // AndroidX's flat stream runs where it stands; skipping the body left that colour
             // unset. Only that shape is replayed here (see [isThemedColorLoop]): colours that come
             // out the same however often the loop runs. Any other
-            // loop is the draw pass's alone, so nothing stateful in it runs twice. A loop whose
-            // bounds do not resolve to a finite, advancing range is left to the draw pass to
-            // report, and one under the other theme's marker does not run, as the draw pass skips
-            // it.
+            // loop is the draw pass's alone, so nothing stateful in it runs twice. Whatever its
+            // bounds, a loop here runs under the draw pass's cap ([forEachLoopValue]), and one
+            // under the other theme's marker does not run, as the draw pass skips it.
             val theme = currentTheme
             val visible =
               requestedTheme == RcTheme.UNSPECIFIED ||
@@ -1405,7 +1409,9 @@ private constructor(
                 theme == requestedTheme
             if (visible) {
               runCatching {
-                forEachLoopValue(loop) { applyScope(node.children, theme, applyDirect = true) }
+                forEachLoopValue(loop, node.children.size) {
+                  applyScope(node.children, theme, applyDirect = true)
+                }
               }
             }
           }
@@ -1593,6 +1599,8 @@ private constructor(
   }
 
   public fun applyFloatExpression(operation: RcFloatExpression) {
+    // Only a document action pins the id; a host write does not yet, unlike AndroidX's
+    // overrideFloat (a known limitation, on both players).
     if (operation.id in overriddenFloats) return
     // Inputs unchanged since its last evaluation: its value stands, as Compose's `derivedStateOf`
     // keeps a value whose dependencies did not move. The inputs are read through the observed maps,
@@ -2092,8 +2100,11 @@ private constructor(
 
   // AndroidX RemoteComposeState.updateFloat publishes both numeric views. Integer expressions
   // consume float results (including comparisons) through the same ID, truncating toward zero.
+  // AndroidX writes only a value `!=` the one it holds (RemoteComposeState.java:300; unset is 0),
+  // so a zero over a zero keeps its sign; NaN is never equal to itself and is always written.
   private fun storeFloat(id: Int, value: Float) {
-    floats[id] = value
+    val previous = floats.peek(id) ?: 0f
+    floats[id] = if (value == previous) previous else value
     integers[id] = value.toInt()
   }
 
@@ -2304,11 +2315,14 @@ private constructor(
    * instead, and a long with no `LongConstant` to nothing.
    *
    * A name the document does not declare is a no-op, as it is for [setNamedValue]: there is no
-   * override to remove.
+   * override to remove. So is a variable at an id [RcStateData.keepsHostOverride] refuses, as
+   * AndroidX's `clear*Override` returns early there.
    */
   public fun clearNamedValue(hostName: String) {
     val name = resolveName(hostName)
     val variable = variableNames[name] ?: return
+    if (!RcStateData.keepsHostOverride(variable)) return
+
     when (variable.type) {
       // The override sits on top of whatever list the document keeps; removing it is the restore.
       RcNamedVariable.FLOAT_ARRAY_TYPE -> floatArrayOverrides.remove(variable.id)
@@ -2391,12 +2405,11 @@ private constructor(
    * every document declares every name; throwing made each host filter its map against the
    * document's `RcNamedVariable`s before handing it over. A declared name written with an
    * incompatible type is still an error — that is a host bug, not a document that happens not to
-   * use the value. A float array no float list could hold ([RcFloatList.canHold]: a value that is
-   * not finite, or more than [RcFloatList.MAX_VALUES] of them) is ignored instead, and the variable
-   * keeps its value: such an array is data, a sensor gap or a long series, not a host bug, and it
-   * reaches here from inside composition, where a throw crashes the app. A host that needs to know
-   * checks [RcFloatList.canHold] first, as the iOS controller's `setFloatArray` does to answer
-   * `false`.
+   * use the value. Any value AndroidX's `setNamed*Override` takes is taken here (a NaN or infinite
+   * float, a string of any length), except a float array no float list holds
+   * ([RcFloatList.canHold]), which is ignored: a throw inside composition would crash the app. A
+   * variable at an id [RcStateData.keepsHostOverride] refuses is ignored, as AndroidX's bounded
+   * `override*` ignores it (a float array excepted: our extension).
    */
   public fun setNamedValue(hostName: String, value: RcNamedValue) {
     val name = resolveName(hostName)
@@ -2406,6 +2419,7 @@ private constructor(
         "Named variable '$name' has AndroidX type ${variable.type}, incompatible with ${value::class.simpleName}",
       )
     }
+    if (!RcStateData.keepsHostOverride(variable)) return
     when (value) {
       is RcNamedValue.Text -> setText(variable.id, value.value)
       // `setFloat`, not `storeFloat`: a host overriding a named *system* variable claims it, the
@@ -2423,9 +2437,6 @@ private constructor(
       // AndroidX's `setNamedBooleanOverride` is an integer override of 1 or 0.
       is RcNamedValue.BooleanValue ->
         setNamedValue(name, RcNamedValue.Integer(if (value.value) 1 else 0))
-      // An array no float list could hold is ignored, not thrown: a host's map reaches here from
-      // inside composition, where a throw crashes the app. The iOS controller and the native
-      // Swift player refuse the same arrays.
       is RcNamedValue.FloatArrayValue ->
         if (RcFloatList.canHold(value.values)) {
           floatArrayOverrides[variable.id] = value.values.toFloatArray()

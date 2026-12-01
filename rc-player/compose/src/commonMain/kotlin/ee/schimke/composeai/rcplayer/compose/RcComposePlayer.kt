@@ -36,17 +36,12 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.requiredHeightIn
-import androidx.compose.foundation.layout.requiredWidthIn
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.text.modifiers.TextAutoSizeLayoutScope
 import androidx.compose.foundation.verticalScroll
@@ -320,6 +315,9 @@ import ee.schimke.composeai.rcplayer.protocol.RcWakeIn
 import ee.schimke.composeai.rcplayer.protocol.RcWidthInModifier
 import ee.schimke.composeai.rcplayer.protocol.RcWidthModifier
 import ee.schimke.composeai.rcplayer.protocol.RcZIndexModifier
+import ee.schimke.composeai.rcplayer.runtime.RC_MAX_FONT_WEIGHT
+import ee.schimke.composeai.rcplayer.runtime.RC_MIN_FONT_WEIGHT
+import ee.schimke.composeai.rcplayer.runtime.RC_NORMAL_TEXT_WEIGHT
 import ee.schimke.composeai.rcplayer.runtime.RcClickActionBlock
 import ee.schimke.composeai.rcplayer.runtime.RcClickActionType
 import ee.schimke.composeai.rcplayer.runtime.RcComponentGeometry
@@ -335,14 +333,16 @@ import ee.schimke.composeai.rcplayer.runtime.RcScrollBlock
 import ee.schimke.composeai.rcplayer.runtime.RcTouchActionBlock
 import ee.schimke.composeai.rcplayer.runtime.RcTouchActionType
 import ee.schimke.composeai.rcplayer.runtime.RcTouchExpressionRuntime
+import ee.schimke.composeai.rcplayer.runtime.rcFontWeight
+import ee.schimke.composeai.rcplayer.runtime.roundHalfUpToInt
 import ee.schimke.composeai.rcplayer.trace.RcTraceCategory
 import ee.schimke.composeai.rcplayer.trace.rcTrace
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.math.PI
+import kotlin.math.absoluteValue
 import kotlin.math.atan2
 import kotlin.math.ceil
 import kotlin.math.floor
-import kotlin.math.roundToInt
 import kotlin.math.sign
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -2139,7 +2139,9 @@ private fun RenderLayoutNodeContent(
             mainPositioning = androidXRowMainPosition(node.operation.horizontalPositioning),
             crossPositioning = androidXVerticalPosition(node.operation.verticalPositioning),
             spacing =
-              state.dpTypedPixels(state.resolve(node.operation.spacedBy), density).roundToInt(),
+              state
+                .dpTypedPixels(state.resolve(node.operation.spacedBy), density)
+                .roundHalfUpToInt(),
             modifier =
               effectiveModifier.applyComponentModifiers(
                 node.modifiers,
@@ -2166,7 +2168,9 @@ private fun RenderLayoutNodeContent(
             mainPositioning = androidXColumnMainPosition(node.operation.verticalPositioning),
             crossPositioning = androidXHorizontalPosition(node.operation.horizontalPositioning),
             spacing =
-              state.dpTypedPixels(state.resolve(node.operation.spacedBy), density).roundToInt(),
+              state
+                .dpTypedPixels(state.resolve(node.operation.spacedBy), density)
+                .roundHalfUpToInt(),
             modifier =
               effectiveModifier.applyComponentModifiers(
                 node.modifiers,
@@ -2266,7 +2270,7 @@ private fun RenderLayoutNodeContent(
           val fontWeight = rcFontWeight(state.resolve(operation.fontWeight))
           val italic = isWireItalic(operation.fontStyle)
           val lines = remember { RcTextLines() }
-          BasicText(
+          RcBasicText(
             text = state.text(operation.textId).orEmpty(),
             modifier =
               effectiveModifier
@@ -2282,7 +2286,7 @@ private fun RenderLayoutNodeContent(
                   nodeModulateAlphaLayer,
                 )
                 .reportTextLayout(node.componentId, componentCoordinates, lines),
-            onTextLayout = { lines.result = it },
+            onTextLayout = { lines.shown = it },
             style =
               TextStyle(
                 color =
@@ -2316,54 +2320,89 @@ private fun RenderLayoutNodeContent(
               ),
             overflow = operation.composeTextOverflow(),
             maxLines = androidXMaxLines(operation.overflow, operation.maxLines),
+            textMeasurer = textMeasurer,
           )
         }
         is RcLayoutNode.CoreText -> {
           val density = androidx.compose.ui.platform.LocalDensity.current
           val properties = node.resolvedStyle
-          val fontSize = state.textFontSizePixels(properties.floatProperty(5, 36f), density)
-          // Letter spacing and line height may be variables — `RemoteText` writes them as a ratio
-          // to
-          // the font size, a variable when the font size is — and a variable can fail to resolve to
-          // a
-          // number. AndroidX's embedded player reads such a value as unset (androidx-main
-          // `300a543b2`) rather than handing NaN to text layout, and so does this one.
-          val letterSpacing = state.resolve(properties.floatProperty(12, 0f)).finiteOr(0f)
-          val lineHeightAdd = state.resolve(properties.floatProperty(13, 0f)).finiteOr(0f)
-          val lineHeightMultiplier = state.resolve(properties.floatProperty(14, 1f)).finiteOr(1f)
-          val italic = isWireItalic(properties.intProperty(6, 0))
-          val fontWeight = rcFontWeight(state.resolve(properties.floatProperty(7, 400f)))
-          val colorId = properties.intProperty(4, -1)
-          val autosize = properties.booleanProperty(22, false)
-          val minFontSize = properties.floatProperty(25, -1f).let(state::resolve)
-          val maxFontSize = properties.floatProperty(26, -1f).let(state::resolve)
-          val resolvedMaxFontSize = if (maxFontSize > 0f) maxFontSize else 400f
-          val resolvedMinFontSize =
-            minOf(if (minFontSize > 0f) minFontSize else 4f, resolvedMaxFontSize)
-          // Font-variation axes (properties 20/21) — a variable font's `wght` / `wdth` / …
-          // instance.
-          // The tags arrive as text ids and the values may be document floats, so both are resolved
-          // through the player state before they are paired up.
+          val fontSize =
+            state.textFontSizePixels(
+              properties.floatProperty(
+                RcTextStylePropertyIds.P_FONT_SIZE,
+                RcTextStylePropertyIds.DEFAULT_FONT_SIZE,
+              ),
+              density,
+            )
+          // A spacing or line height that is not a number reads as unset, as in AndroidX's embedded
+          // player (androidx-main `300a543b2`), rather than reaching text layout as NaN.
+          val letterSpacing =
+            state
+              .resolve(properties.floatProperty(RcTextStylePropertyIds.P_LETTER_SPACING, 0f))
+              .finiteOr(0f)
+          val lineHeightAdd =
+            state
+              .resolve(properties.floatProperty(RcTextStylePropertyIds.P_LINE_HEIGHT_ADD, 0f))
+              .finiteOr(0f)
+          val lineHeightMultiplier =
+            state
+              .resolve(
+                properties.floatProperty(RcTextStylePropertyIds.P_LINE_HEIGHT_MULTIPLIER, 1f),
+              )
+              .finiteOr(1f)
+          val italic = isWireItalic(properties.intProperty(RcTextStylePropertyIds.P_FONT_STYLE, 0))
+          val fontWeight =
+            rcFontWeight(
+              state.resolve(
+                properties.floatProperty(
+                  RcTextStylePropertyIds.P_FONT_WEIGHT,
+                  RC_NORMAL_TEXT_WEIGHT.toFloat(),
+                ),
+              ),
+            )
+          val colorId = properties.intProperty(RcTextStylePropertyIds.P_COLOR_ID, -1)
+          val autosize = properties.booleanProperty(RcTextStylePropertyIds.P_AUTOSIZE, false)
+          val autoSizeRange =
+            rcAutoSizeRange(
+              minimum =
+                properties
+                  .floatProperty(RcTextStylePropertyIds.P_MIN_FONT_SIZE, -1f)
+                  .let(state::resolve),
+              maximum =
+                properties
+                  .floatProperty(RcTextStylePropertyIds.P_MAX_FONT_SIZE, -1f)
+                  .let(state::resolve),
+            )
+          val resolvedMinFontSize = autoSizeRange.start
+          val resolvedMaxFontSize = autoSizeRange.endInclusive
+          // A variable font's axes (`wght`, `wdth`, …): tags are text ids and values may be
+          // document floats, so both resolve through the player state before pairing.
           //
-          // The same list carries the style's OpenType *features*: Remote Compose's
-          // `RemoteTextStyle`
-          // writes `fontFeatureSettings` into it beside the axes (`tnum` = 1 next to `wght` = 650).
-          // Those are split back out and applied as the style's `fontFeatureSettings`; handed to
-          // the
-          // font as variation axes they were silently ignored.
+          // The same list carries OpenType features (`RemoteTextStyle` writes `tnum` = 1 beside
+          // `wght` = 650); they are split out into `fontFeatureSettings`, which a font axis
+          // ignores.
           val fontSettings =
             fontVariationSettings(
               axisTags =
-                properties.intArrayProperty(CORE_TEXT_FONT_AXIS_TAGS).map { state.text(it) },
+                properties.intArrayProperty(RcTextStylePropertyIds.P_FONT_AXIS).map {
+                  state.text(it)
+                },
               axisValues =
-                properties.floatArrayProperty(CORE_TEXT_FONT_AXIS_VALUES).map { state.resolve(it) },
+                properties.floatArrayProperty(RcTextStylePropertyIds.P_FONT_AXIS_VALUES).map {
+                  state.resolve(it)
+                },
             )
           val variations = fontSettings.withoutFeatures()
           val fontFeatures = fontFeatureSettings(fontSettings)
           val lines = remember { RcTextLines() }
           val text = state.text(node.operation.textId).orEmpty()
-          val overflow = properties.intProperty(10, RcTextLayout.OVERFLOW_CLIP)
-          val maxLines = androidXMaxLines(overflow, properties.intProperty(11, Int.MAX_VALUE))
+          val overflow =
+            properties.intProperty(RcTextStylePropertyIds.P_OVERFLOW, RcTextLayout.OVERFLOW_CLIP)
+          val maxLines =
+            androidXMaxLines(
+              overflow,
+              properties.intProperty(RcTextStylePropertyIds.P_MAX_LINES, Int.MAX_VALUE),
+            )
           // Under the closed-form Ahem model a truncated run is sized as the model sizes it (§2.3):
           // its kept lines, the last one ellipsized. Without the model it keeps the full width.
           // The model keeps `maxLines` lines whatever the overflow, one font size each.
@@ -2376,12 +2415,12 @@ private fun RenderLayoutNodeContent(
                   text,
                   maxWidth,
                   laidOutFontSize,
-                  properties.intProperty(11, Int.MAX_VALUE),
+                  properties.intProperty(RcTextStylePropertyIds.P_MAX_LINES, Int.MAX_VALUE),
                   ellipsis = overflow == RcTextLayout.OVERFLOW_ELLIPSIS,
                 )
               }
             } else null
-          BasicText(
+          RcBasicText(
             text = text,
             modifier =
               effectiveModifier
@@ -2398,12 +2437,13 @@ private fun RenderLayoutNodeContent(
                 )
                 .fitToLines(lines, truncatedBlock)
                 .reportTextLayout(node.componentId, componentCoordinates, lines),
-            onTextLayout = { lines.result = it },
+            onTextLayout = { lines.shown = it },
             style =
               TextStyle(
                 color =
                   Color(
-                    if (colorId == -1) properties.intProperty(3, 0xff000000.toInt())
+                    if (colorId == -1)
+                      properties.intProperty(RcTextStylePropertyIds.P_COLOR, 0xff000000.toInt())
                     else state.color(colorId),
                   ),
                 fontSize = with(density) { fontSize.toSp() },
@@ -2435,7 +2475,7 @@ private fun RenderLayoutNodeContent(
                 fontFeatureSettings = fontFeatures,
                 fontFamily =
                   resolveFontFamily(
-                    properties.intProperty(8, -1),
+                    properties.intProperty(RcTextStylePropertyIds.P_FONT_FAMILY, -1),
                     state,
                     fontFamilies,
                     typefaces,
@@ -2444,32 +2484,53 @@ private fun RenderLayoutNodeContent(
                     italic,
                   ),
                 textAlign =
-                  if (properties.intProperty(17, 0) == 1) TextAlign.Justify
-                  else androidXTextAlign(properties.intProperty(9, RcTextLayout.ALIGN_LEFT)),
+                  if (properties.intProperty(RcTextStylePropertyIds.P_JUSTIFICATION_MODE, 0) == 1)
+                    TextAlign.Justify
+                  else
+                    androidXTextAlign(
+                      properties.intProperty(
+                        RcTextStylePropertyIds.P_TEXT_ALIGN,
+                        RcTextLayout.ALIGN_LEFT,
+                      ),
+                    ),
                 lineBreak =
-                  when (properties.intProperty(15, 0)) {
+                  when (properties.intProperty(RcTextStylePropertyIds.P_BREAK_STRATEGY, 0)) {
                     1 -> LineBreak.Paragraph
                     2 -> LineBreak.Heading
                     else -> LineBreak.Simple
                   },
-                hyphens = if (properties.intProperty(16, 0) > 0) Hyphens.Auto else Hyphens.None,
+                hyphens =
+                  if (properties.intProperty(RcTextStylePropertyIds.P_HYPHENATION_FREQUENCY, 0) > 0)
+                    Hyphens.Auto
+                  else Hyphens.None,
                 textDecoration =
                   when {
-                    properties.booleanProperty(18, false) &&
-                      properties.booleanProperty(19, false) ->
+                    properties.booleanProperty(RcTextStylePropertyIds.P_UNDERLINE, false) &&
+                      properties.booleanProperty(RcTextStylePropertyIds.P_STRIKETHROUGH, false) ->
                       TextDecoration.combine(
                         listOf(TextDecoration.Underline, TextDecoration.LineThrough),
                       )
-                    properties.booleanProperty(18, false) -> TextDecoration.Underline
-                    properties.booleanProperty(19, false) -> TextDecoration.LineThrough
+                    properties.booleanProperty(RcTextStylePropertyIds.P_UNDERLINE, false) ->
+                      TextDecoration.Underline
+                    properties.booleanProperty(RcTextStylePropertyIds.P_STRIKETHROUGH, false) ->
+                      TextDecoration.LineThrough
                     else -> TextDecoration.None
                   },
               ),
-            overflow = androidXTextOverflow(properties.intProperty(10, RcTextLayout.OVERFLOW_CLIP)),
+            overflow =
+              androidXTextOverflow(
+                properties.intProperty(
+                  RcTextStylePropertyIds.P_OVERFLOW,
+                  RcTextLayout.OVERFLOW_CLIP,
+                ),
+              ),
             maxLines =
               androidXMaxLines(
-                properties.intProperty(10, RcTextLayout.OVERFLOW_CLIP),
-                properties.intProperty(11, Int.MAX_VALUE),
+                properties.intProperty(
+                  RcTextStylePropertyIds.P_OVERFLOW,
+                  RcTextLayout.OVERFLOW_CLIP,
+                ),
+                properties.intProperty(RcTextStylePropertyIds.P_MAX_LINES, Int.MAX_VALUE),
               ),
             autoSize =
               if (autosize && LocalRcAhemTextMetrics.current)
@@ -2477,7 +2538,8 @@ private fun RenderLayoutNodeContent(
                   minPx = resolvedMinFontSize,
                   maxPx = resolvedMaxFontSize,
                   // The declared cap, whatever the overflow: the model keeps `maxLines` lines.
-                  maxLines = properties.intProperty(11, Int.MAX_VALUE),
+                  maxLines =
+                    properties.intProperty(RcTextStylePropertyIds.P_MAX_LINES, Int.MAX_VALUE),
                 )
               else if (autosize)
                 TextAutoSize.StepBased(
@@ -2486,6 +2548,10 @@ private fun RenderLayoutNodeContent(
                   stepSize = with(density) { 0.5f.toSp() },
                 )
               else null,
+            textMeasurer = textMeasurer,
+            autoSizeMinFontSize = with(density) { resolvedMinFontSize.toSp() },
+            // The closed-form Ahem model wraps and sizes the whole text itself.
+            cuttable = !LocalRcAhemTextMetrics.current,
           )
         }
         is RcLayoutNode.FitBox -> {
@@ -2882,7 +2948,9 @@ internal fun alignByCrossPositions(
       5 -> (totalSize - maximumChildSize).toFloat()
       else -> 0f
     }
-  return IntArray(anchors.size) { index -> (base + maximumAnchor - anchors[index]).roundToInt() }
+  return IntArray(anchors.size) { index ->
+    (base + maximumAnchor - anchors[index]).roundHalfUpToInt()
+  }
 }
 
 private enum class RcCollapseOrientation {
@@ -3144,8 +3212,8 @@ internal fun selectCollapsibleChildren(
 
 private fun RcTextLayout.composeTextAlign(): TextAlign = androidXTextAlign(textAlign)
 
-internal fun androidXTextAlign(value: Int): TextAlign =
-  when (value) {
+internal fun androidXTextAlign(alignmentAndFlags: Int): TextAlign =
+  when (val alignment = RcTextLayout.alignmentOf(alignmentAndFlags)) {
     RcTextLayout.ALIGN_LEFT -> TextAlign.Left
     RcTextLayout.ALIGN_RIGHT -> TextAlign.Right
     RcTextLayout.ALIGN_CENTER -> TextAlign.Center
@@ -3154,7 +3222,7 @@ internal fun androidXTextAlign(value: Int): TextAlign =
     RcTextLayout.ALIGN_JUSTIFY -> TextAlign.Start
     RcTextLayout.ALIGN_START -> TextAlign.Start
     RcTextLayout.ALIGN_END -> TextAlign.End
-    else -> error("Unknown AndroidX text alignment $value")
+    else -> error("Unknown AndroidX text alignment $alignment")
   }
 
 private fun RcTextLayout.composeTextOverflow(): TextOverflow = androidXTextOverflow(overflow)
@@ -3322,7 +3390,11 @@ internal fun rcTextFontSizePixels(
   resolved: Float,
   density: Float,
   densityBehavior: Int,
-): Float = if (word.isNaNEncoded) resolved else rcDpTypedPixels(resolved, density, densityBehavior)
+): Float {
+  val pixels =
+    if (word.isNaNEncoded) resolved else rcDpTypedPixels(resolved, density, densityBehavior)
+  return rcTextSizePixels(pixels)
+}
 
 private fun RcPlayerState.textFontSizePixels(word: RcFloatWord, density: Density): Float =
   rcTextFontSizePixels(word, resolve(word), density.density, document.header.densityBehavior)
@@ -3379,7 +3451,7 @@ internal fun arrangeLinear(
       else -> 0f
     }
   sizes.forEachIndexed { index, size ->
-    val position = current.roundToInt()
+    val position = current.roundHalfUpToInt()
     outPositions[index] = if (reverse) totalSize - position - size else position
     current += size + spacing
     if (positioning in 6..8) current += distributedGap
@@ -3774,8 +3846,8 @@ private fun rcOffsetPixels(
   var x = 0
   var y = 0
   for (offset in offsets) {
-    x += state.dpTypedPixels(state.resolve(offset.x), density).roundToInt()
-    y += state.dpTypedPixels(state.resolve(offset.y), density).roundToInt()
+    x += state.dpTypedPixels(state.resolve(offset.x), density).roundHalfUpToInt()
+    y += state.dpTypedPixels(state.resolve(offset.y), density).roundHalfUpToInt()
   }
   return IntOffset(x, y)
 }
@@ -3901,14 +3973,14 @@ private fun Modifier.rcPaddingPixels(
 }
 
 /** The leading edge (start, or top) of a padding run, in the whole pixels the chain applies. */
-private fun rcPaddingStartPixels(first: Float): Int = first.coerceAtLeast(0f).roundToInt()
+private fun rcPaddingStartPixels(first: Float): Int = first.coerceAtLeast(0f).roundHalfUpToInt()
 
 /** The trailing edge (end, or bottom): what the rounded total leaves after the leading edge. */
 private fun rcPaddingEndPixels(first: Float, second: Float): Int =
   rcCombinedPaddingPixels(first, second) - rcPaddingStartPixels(first)
 
 internal fun rcCombinedPaddingPixels(first: Float, second: Float): Int =
-  (first.coerceAtLeast(0f) + second.coerceAtLeast(0f)).roundToInt()
+  (first.coerceAtLeast(0f) + second.coerceAtLeast(0f)).roundHalfUpToInt()
 
 /** Publishes the pointer position to the document, as AndroidX does on every touch event. */
 private data class RcTouchPositionElement(
@@ -4470,15 +4542,20 @@ private fun Modifier.applyAndroidXMarquee(
 ): Modifier {
   val density = androidx.compose.ui.platform.LocalDensity.current
   val spacing = state.dpTypedDp(state.resolve(operation.spacing), density)
+  // AndroidX sweeps -v as v (MarqueeModifierOperation.paint, java:180-184); a velocity with no
+  // sweep stands still, as no iteration: basicMarquee's tween would divide by its 0 ms duration.
+  val speed = state.resolve(operation.velocity).absoluteValue
+  val moves = speed.isFinite() && speed > 0f
+  val iterations = if (operation.iterations == -1) Int.MAX_VALUE else operation.iterations
   return basicMarquee(
-    iterations = if (operation.iterations == -1) Int.MAX_VALUE else operation.iterations,
+    iterations = if (moves) iterations else 0,
     animationMode =
       if (operation.animationMode == 0) MarqueeAnimationMode.Immediately
       else MarqueeAnimationMode.WhileFocused,
     repeatDelayMillis = state.resolve(operation.repeatDelayMillis).toInt().coerceAtLeast(0),
     initialDelayMillis = state.resolve(operation.initialDelayMillis).toInt().coerceAtLeast(0),
-    spacing = MarqueeSpacing(spacing),
-    velocity = state.resolve(operation.velocity).dp,
+    spacing = MarqueeSpacing(if (spacing.value.isFinite()) spacing else 0.dp),
+    velocity = if (moves) speed.dp else 0.dp,
   )
 }
 
@@ -4494,7 +4571,8 @@ private fun Modifier.applyAndroidXScroll(
       .filterIsInstance<RcLinkedNode.Operation>()
       .mapNotNull { it.operation as? ee.schimke.composeai.rcplayer.protocol.RcTouchExpression }
       .singleOrNull()
-  val initialPosition = state.resolve(operation.position).takeIf(Float::isFinite)?.roundToInt() ?: 0
+  val initialPosition =
+    state.resolve(operation.position).takeIf(Float::isFinite)?.roundHalfUpToInt() ?: 0
   val scrollState = rememberScrollState(initialPosition.coerceAtLeast(0))
   val touchRuntime = touch?.let { remember(it) { RcTouchExpressionRuntime(it) } }
   val invalidate = LocalRcInvalidate.current
@@ -4580,7 +4658,7 @@ private fun Modifier.applyAndroidXScroll(
                     maximum = scrollState.maxValue.toFloat(),
                     resolve = state::resolve,
                   )
-                  .roundToInt()
+                  .roundHalfUpToInt()
                   .coerceIn(0, scrollState.maxValue)
               return target - current
             }
@@ -4819,9 +4897,9 @@ internal fun RcLayoutModifiers.removingOrdered(
 /**
  * Greedy word wrap on character counts — the closed-form Ahem model (`CONFORMANCE_FORMAT.md` §2.3).
  */
-/** The latest text layout of one text component, written during its own measure pass. */
+/** The latest layouts of one text component, written during its own measure pass. */
 private class RcTextLines {
-  var result: TextLayoutResult? = null
+  var shown: List<RcShownTextLayout> = emptyList()
 }
 
 /**
@@ -4843,10 +4921,12 @@ private fun Modifier.fitToLines(
   truncatedBlock: ((maxWidth: Float, fontSize: Float) -> Size)? = null,
 ): Modifier = layout { measurable, constraints ->
   val placeable = measurable.measure(constraints)
-  val result = lines.result
-  if (result != null && result.hasVisualOverflow && truncatedBlock != null) {
+  val shown = lines.shown
+  val hasVisualOverflow = shown.any { it.layout.hasVisualOverflow }
+  val first = shown.firstOrNull()?.layout
+  if (first != null && hasVisualOverflow && truncatedBlock != null) {
     // The size the paragraph was laid out at, which autosize chose.
-    val laidOutFontSize = with(this) { result.layoutInput.style.fontSize.toPx() }
+    val laidOutFontSize = with(this) { first.layoutInput.style.fontSize.toPx() }
     val block = truncatedBlock(placeable.width.toFloat(), laidOutFontSize)
     val width =
       constraints
@@ -4858,20 +4938,22 @@ private fun Modifier.fitToLines(
         .coerceAtMost(placeable.height)
     return@layout layout(width, height) { placeable.place(0, 0) }
   }
-  if (result == null || result.lineCount == 0 || result.hasVisualOverflow) {
+  if (shown.all { it.shownLines.isEmpty() } || hasVisualOverflow) {
     return@layout layout(placeable.width, placeable.height) { placeable.place(0, 0) }
   }
   var left = Float.MAX_VALUE
   var right = 0f
-  for (line in 0 until result.lineCount) {
-    left = minOf(left, result.getLineLeft(line))
-    right = maxOf(right, result.getLineRight(line))
+  for (laidOut in shown) {
+    for (line in laidOut.shownLines) {
+      left = minOf(left, laidOut.layout.getLineLeft(line))
+      right = maxOf(right, laidOut.layout.getLineRight(line))
+    }
   }
   // A line's extent is a float sum of advances, so a run of whole-pixel glyphs can land a hair
   // above an integer; rounding that hair up reported 229 for a 228 px line.
   val span = ceil(right - left - LINE_EXTENT_EPSILON).toInt()
   val width = constraints.constrainWidth(span).coerceAtMost(placeable.width)
-  val shift = if (width < placeable.width) -left.roundToInt() else 0
+  val shift = if (width < placeable.width) -left.roundHalfUpToInt() else 0
   layout(width, placeable.height) { placeable.place(shift, 0) }
 }
 
@@ -5008,7 +5090,8 @@ private fun Modifier.reportComponentCoordinates(
  * Reports a text component's layout and content box to a host listener, each time it is placed;
  * nothing when there is none. Only from placement, which follows every re-layout of a text that is
  * shown, so a report always describes where the text is. A text its collapsible parent dropped is
- * not placed, and reports nothing, however often it re-lays out.
+ * not placed, and reports nothing, however often it re-lays out. A long text laid out in runs of
+ * lines reports its first run.
  */
 private fun Modifier.reportTextLayout(
   componentId: Int?,
@@ -5018,7 +5101,7 @@ private fun Modifier.reportTextLayout(
   if (listener == null || componentId == null) this
   else
     onGloballyPositioned { coordinates ->
-      lines.result?.let { listener.onTextLaidOut(componentId, coordinates, it) }
+      lines.shown.firstOrNull()?.let { listener.onTextLaidOut(componentId, coordinates, it.layout) }
     }
 
 /**
@@ -5242,15 +5325,17 @@ private fun Modifier.applyLayoutComputes(
     when (block.operation.type) {
       RcLayoutCompute.MEASURE -> {
         width =
-          constraints.constrainWidth(values[LayoutComputeBound.WIDTH].roundToInt().coerceAtLeast(0))
+          constraints.constrainWidth(
+            values[LayoutComputeBound.WIDTH].roundHalfUpToInt().coerceAtLeast(0),
+          )
         height =
           constraints.constrainHeight(
-            values[LayoutComputeBound.HEIGHT].roundToInt().coerceAtLeast(0),
+            values[LayoutComputeBound.HEIGHT].roundHalfUpToInt().coerceAtLeast(0),
           )
       }
       RcLayoutCompute.POSITION -> {
-        x = values[LayoutComputeBound.X].roundToInt()
-        y = values[LayoutComputeBound.Y].roundToInt()
+        x = values[LayoutComputeBound.X].roundHalfUpToInt()
+        y = values[LayoutComputeBound.Y].roundHalfUpToInt()
       }
     }
   }
@@ -5475,12 +5560,9 @@ private fun Modifier.applyWidthRange(
   val max = maximum.dp
   return when {
     minimum == -1f && maximum == -1f -> this
-    required && minimum == -1f -> requiredWidthIn(max = max)
-    required && maximum == -1f -> requiredWidthIn(min = min)
-    required -> requiredWidthIn(min = min, max = max)
-    minimum == -1f -> widthIn(max = max)
-    maximum == -1f -> widthIn(min = min)
-    else -> widthIn(min = min, max = max)
+    minimum == -1f -> rcSize(maxWidth = max, enforceIncoming = !required)
+    maximum == -1f -> rcSize(minWidth = min, enforceIncoming = !required)
+    else -> rcSize(minWidth = min, maxWidth = max, enforceIncoming = !required)
   }
 }
 
@@ -5493,12 +5575,9 @@ private fun Modifier.applyHeightRange(
   val max = maximum.dp
   return when {
     minimum == -1f && maximum == -1f -> this
-    required && minimum == -1f -> requiredHeightIn(max = max)
-    required && maximum == -1f -> requiredHeightIn(min = min)
-    required -> requiredHeightIn(min = min, max = max)
-    minimum == -1f -> heightIn(max = max)
-    maximum == -1f -> heightIn(min = min)
-    else -> heightIn(min = min, max = max)
+    minimum == -1f -> rcSize(maxHeight = max, enforceIncoming = !required)
+    maximum == -1f -> rcSize(minHeight = min, enforceIncoming = !required)
+    else -> rcSize(minHeight = min, maxHeight = max, enforceIncoming = !required)
   }
 }
 
@@ -5653,8 +5732,8 @@ private fun Modifier.applyWidth(
     // `DimensionModifierOperation.updateVariables` scales it — and as the embedded player reads it
     // since androidx/androidx@65a3bf206. Dividing it by the density regardless drew a DP document's
     // fixed-size components at 1/density.
-    RcDimensionType.EXACT -> width(state.dpTypedDp(state.resolve(width.value), density))
-    RcDimensionType.EXACT_DP -> width(state.resolve(width.value).dp)
+    RcDimensionType.EXACT -> rcExactWidth(state.dpTypedDp(state.resolve(width.value), density))
+    RcDimensionType.EXACT_DP -> rcExactWidth(state.resolve(width.value).dp)
     RcDimensionType.FILL,
     RcDimensionType.FILL_PARENT_MAX_WIDTH -> fillMaxWidth(state.fillFraction(width.value))
     // WRAP is the *absence* of a size modifier — Compose already sizes a component to its content,
@@ -5686,15 +5765,8 @@ private fun rcChildWeight(type: Int?, value: RcFloatWord?, state: RcPlayerState)
   return if (weight.isNaN()) null else weight.coerceAtLeast(Float.MIN_VALUE)
 }
 
-/**
- * A text's font weight from its resolved wire value. `FontWeight` only takes 1..1000, and the wire
- * value may be a variable: one that does not resolve to a number keeps the normal weight, where
- * rounding NaN threw, as in AndroidX's embedded player (androidx-main `300a543b2`).
- */
-internal fun rcFontWeight(resolved: Float): Int =
-  if (resolved.isNaN()) 400 else resolved.roundToInt().coerceIn(1, 1000)
-
-private fun Float.finiteOr(default: Float): Float = if (isFinite()) this else default
+/** This float, or [default] where it is NaN or infinite. */
+internal fun Float.finiteOr(default: Float): Float = if (isFinite()) this else default
 
 /** A row child's `alignBy` anchor, as AndroidX's RowLayout resolves it. */
 private sealed interface RcRowAnchor {
@@ -5750,8 +5822,9 @@ private class RcAlignedRow(
         .maxOfOrNull { measurements.baselines[it] }
     val maximum = maxOf(maximumFixed, maximumBaseline?.toFloat() ?: maximumFixed)
     val reference =
-      if (hasBaselines) maximum.roundToInt() else (maximum - fixedAnchors.min()).roundToInt()
-    return reference - (maximum - anchor).roundToInt()
+      if (hasBaselines) maximum.roundHalfUpToInt()
+      else (maximum - fixedAnchors.min()).roundHalfUpToInt()
+    return reference - (maximum - anchor).roundHalfUpToInt()
   }
 }
 
@@ -5838,8 +5911,8 @@ private fun Modifier.applyHeight(
 ): Modifier =
   when (height.type) {
     // A dp-typed field, like EXACT width: see [applyWidth].
-    RcDimensionType.EXACT -> height(state.dpTypedDp(state.resolve(height.value), density))
-    RcDimensionType.EXACT_DP -> height(state.resolve(height.value).dp)
+    RcDimensionType.EXACT -> rcExactHeight(state.dpTypedDp(state.resolve(height.value), density))
+    RcDimensionType.EXACT_DP -> rcExactHeight(state.resolve(height.value).dp)
     RcDimensionType.FILL,
     RcDimensionType.FILL_PARENT_MAX_HEIGHT -> fillMaxHeight(state.fillFraction(height.value))
     // See `applyWidth`: WRAP is Compose's default sizing, INTRINSIC_MIN/MAX are the unimplemented
@@ -6469,7 +6542,7 @@ private fun DrawScope.drawOperationsRouted(
           }
           RcOpcodes.LOOP_START -> {
             val loop = node.operation as RcLoopOperation
-            state.forEachLoopValue(loop) {
+            state.forEachLoopValue(loop, node.children.size) {
               drawOperations(
                 node.children,
                 state,
@@ -6847,17 +6920,10 @@ private fun resolveFontFamily(
   )
 
 /**
- * The font-variation axes a `CoreText` style declares: property 20 is a list of *text ids* naming
- * the axis tags (`wght`, `wdth`, …) and property 21 the matching values, which may themselves be
- * document floats rather than literals. Empty when the style names none.
- *
- * Extracted (and pure) so the pairing rule — an axis counts only when both its tag and its value
- * are present — is unit-testable without a document.
+ * The font-variation axes a `CoreText` style declares: tag text ids
+ * ([RcTextStylePropertyIds.P_FONT_AXIS]) paired with values
+ * ([RcTextStylePropertyIds.P_FONT_AXIS_VALUES]); an axis counts only when both are present.
  */
-private const val CORE_TEXT_FONT_AXIS_TAGS = 20
-
-private const val CORE_TEXT_FONT_AXIS_VALUES = 21
-
 internal fun fontVariationSettings(
   axisTags: List<String?>,
   axisValues: List<Float?>,
@@ -6916,11 +6982,11 @@ internal fun fontFeatureSettings(settings: RcFontVariations?): String? =
         // A feature value is a whole number from zero: `GRAD -50` can only be the axis.
         (isAxisOrFeatureTag(it.tag) &&
           it.value >= 0f &&
-          it.value == it.value.roundToInt().toFloat())
+          it.value == it.value.roundHalfUpToInt().toFloat())
     }
     ?.joinToString(", ") { feature ->
-      val value = feature.value.roundToInt().coerceAtLeast(0)
-      if (value == 1) feature.tag else "${feature.tag} $value"
+      val setting = feature.value.roundHalfUpToInt().coerceAtLeast(0)
+      if (setting == 1) feature.tag else "${feature.tag} $setting"
     }
     ?.ifEmpty { null }
 
@@ -6948,7 +7014,10 @@ internal fun RcFontVariations?.withoutFeatures(): RcFontVariations? {
 internal fun withWeightAxis(variations: RcFontVariations?, weight: Int): RcFontVariations? {
   val existing = variations?.axes.orEmpty()
   if (existing.any { it.tag == "wght" }) return variations
-  return RcFontVariations(existing + RcFontAxis("wght", weight.coerceIn(1, 1000).toFloat()))
+  return RcFontVariations(
+    existing +
+      RcFontAxis("wght", weight.coerceIn(RC_MIN_FONT_WEIGHT, RC_MAX_FONT_WEIGHT).toFloat()),
+  )
 }
 
 /**
@@ -7684,8 +7753,8 @@ internal fun androidXTextBounds(
   val top: Float
   val bottom: Float
   if (flags and TEXT_MEASURE_FONT_HEIGHT != 0) {
-    top = ascent.roundToInt().toFloat()
-    bottom = descent.roundToInt().toFloat()
+    top = ascent.roundHalfUpToInt().toFloat()
+    bottom = descent.roundHalfUpToInt().toFloat()
   } else {
     top = floor(inkTop)
     bottom = ceil(inkBottom)
@@ -8291,26 +8360,28 @@ private fun applyPaint(
   while (index < operation.words.size) {
     val command = operation.words[index++]
     when (command and 0xffff) {
-      1 ->
-        state.textSize =
+      RcPaintBundleTags.TEXT_SIZE -> {
+        val size =
           values.resolve(
-            ee.schimke.composeai.rcplayer.protocol.RcFloatWord(operation.words[index++]),
+            RcFloatWord(operation.words[index++]),
           )
-      4 -> state.color = operation.words[index++] // PaintBundle.COLOR
-      5 ->
+        state.textSize = rcTextSizePixels(size, previous = state.textSize)
+      }
+      RcPaintBundleTags.COLOR -> state.color = operation.words[index++]
+      RcPaintBundleTags.STROKE_WIDTH ->
         state.strokeWidth =
           values.resolve(
-            ee.schimke.composeai.rcplayer.protocol.RcFloatWord(operation.words[index++]),
+            RcFloatWord(operation.words[index++]),
           )
-      7 ->
+      RcPaintBundleTags.STROKE_CAP ->
         state.strokeCap =
           when (command ushr 16) {
             1 -> StrokeCap.Round
             2 -> StrokeCap.Square
             else -> StrokeCap.Butt
           }
-      8 -> state.stroke = command ushr 16 == 1
-      9 -> {
+      RcPaintBundleTags.STYLE -> state.stroke = command ushr 16 == 1
+      RcPaintBundleTags.SHADER -> {
         val shaderId = operation.words[index++]
         if (shaderId == 0) {
           state.baseShader = null
@@ -8323,20 +8394,18 @@ private fun applyPaint(
           state.brush = constantShaderBrush(runtimeShader.shader)
         }
       }
-      11 -> index = applyGradient(operation.words, index, command, state, values)
-      12 ->
-        state.alpha =
-          values
-            .resolve(ee.schimke.composeai.rcplayer.protocol.RcFloatWord(operation.words[index++]))
-            .coerceIn(0f, 1f)
-      15 ->
+      RcPaintBundleTags.GRADIENT ->
+        index = applyGradient(operation.words, index, command, state, values)
+      RcPaintBundleTags.ALPHA ->
+        state.alpha = values.resolve(RcFloatWord(operation.words[index++])).coerceIn(0f, 1f)
+      RcPaintBundleTags.STROKE_JOIN ->
         state.strokeJoin =
           when (command ushr 16) {
             1 -> StrokeJoin.Round
             2 -> StrokeJoin.Bevel
             else -> StrokeJoin.Miter
           }
-      18 -> {
+      RcPaintBundleTags.BLEND_MODE -> {
         state.blendModeValue = command ushr 16
         state.blendMode = blendMode(state.blendModeValue)
       }
@@ -8344,7 +8413,7 @@ private fun applyPaint(
       // container painter emits FILTER_BITMAP ahead of its TEXTURE, so rejecting one rejected the
       // whole document. The bitmap ones set how scaled bitmaps are sampled, as the embedded player
       // maps them; ANTI_ALIAS is Compose's to decide and is consumed.
-      10 ->
+      RcPaintBundleTags.IMAGE_FILTER_QUALITY ->
         state.filterQuality =
           when (command ushr 16) {
             0 -> FilterQuality.None
@@ -8353,42 +8422,43 @@ private fun applyPaint(
             3 -> FilterQuality.High
             else -> FilterQuality.Low
           }
-      17 ->
+      RcPaintBundleTags.FILTER_BITMAP ->
         state.filterQuality = if (command ushr 16 != 0) FilterQuality.Low else FilterQuality.None
-      14 -> Unit
-      19 -> state.color = values.color(operation.words[index++])
-      13 -> {
+      RcPaintBundleTags.ANTI_ALIAS -> Unit
+      RcPaintBundleTags.COLOR_ID -> state.color = values.color(operation.words[index++])
+      RcPaintBundleTags.COLOR_FILTER -> {
         state.colorFilter =
           ColorFilter.tint(Color(operation.words[index++]), blendMode(command ushr 16))
       }
-      20 -> {
+      RcPaintBundleTags.COLOR_FILTER_ID -> {
         state.colorFilter =
           ColorFilter.tint(
             Color(values.color(operation.words[index++])),
             blendMode(command ushr 16),
           )
       }
-      21 -> state.colorFilter = null
-      22 -> {
-        val matrixId =
-          ee.schimke.composeai.rcplayer.protocol.RcFloatWord(operation.words[index++]).referencedId
+      RcPaintBundleTags.CLEAR_COLOR_FILTER -> state.colorFilter = null
+      RcPaintBundleTags.SHADER_MATRIX -> {
+        val matrixId = RcFloatWord(operation.words[index++]).referencedId
         val shader = state.baseShader
         if (shader != null) {
           state.brush =
             constantShaderBrush(transformRcShader(shader, matrixId?.let(values::matrixValues)))
         }
       }
-      23 -> {
+      RcPaintBundleTags.FONT_AXIS -> {
         val count = command ushr 16
         val axes = mutableListOf<RcFontAxis>()
         repeat(count) {
           val tag = paintFontAxisTag(operation.words[index++], values)
           val value =
             values.resolve(
-              ee.schimke.composeai.rcplayer.protocol.RcFloatWord(operation.words[index++]),
+              RcFloatWord(operation.words[index++]),
             )
           // The face is instanced at every axis below; wght/ital/slnt also pick the face when the
-          // family is not a variable host face, as a static family's weights and styles do.
+          // family is not a variable host face, as a static family's weights and styles do. The
+          // weight is truncated, as AndroidX's embedded paint writes an axis value
+          // (RcPlayerFontResolution.kt:65 `toInt()`, androidx-main 66ea9cc4).
           when (tag) {
             "wght" -> state.fontWeight = FontWeight(rcFontWeight(value))
             "ital" -> state.fontStyle = if (value >= 0.5f) FontStyle.Italic else FontStyle.Normal
@@ -8398,7 +8468,7 @@ private fun applyPaint(
         }
         state.fontVariations = RcFontVariations(axes).takeUnless { it.isEmpty }
       }
-      24 -> {
+      RcPaintBundleTags.TEXTURE -> {
         val imageId = operation.words[index++]
         val tileModes = operation.words[index++]
         index++ // filter/max-anisotropy; Compose owns bitmap sampling.
@@ -8412,7 +8482,7 @@ private fun applyPaint(
           }
         state.brush = state.baseShader?.let(::constantShaderBrush)
       }
-      16 -> {
+      RcPaintBundleTags.TYPEFACE -> {
         val style = command ushr 16
         val fontType = operation.words[index++]
         state.fontType = fontType
@@ -8692,22 +8762,42 @@ internal fun rcFlatTextSpec(
   typefaces: RcTypefaceLoader,
 ): RcFlatTextSpec? {
   val properties = node.resolvedStyle
-  val fontSize = state.textFontSizePixels(properties.floatProperty(5, 36f), density)
+  val fontSize =
+    state.textFontSizePixels(
+      properties.floatProperty(
+        RcTextStylePropertyIds.P_FONT_SIZE,
+        RcTextStylePropertyIds.DEFAULT_FONT_SIZE,
+      ),
+      density,
+    )
   // Letter spacing and line height may be variables — `RemoteText` writes them as a ratio to
   // the font size, a variable when the font size is — and a variable can fail to resolve to a
   // number. AndroidX's embedded player reads such a value as unset (androidx-main
   // `300a543b2`) rather than handing NaN to text layout, and so does this one.
-  val letterSpacing = state.resolve(properties.floatProperty(12, 0f)).finiteOr(0f)
-  val lineHeightAdd = state.resolve(properties.floatProperty(13, 0f)).finiteOr(0f)
-  val lineHeightMultiplier = state.resolve(properties.floatProperty(14, 1f)).finiteOr(1f)
-  val italic = isWireItalic(properties.intProperty(6, 0))
-  val fontWeight = rcFontWeight(state.resolve(properties.floatProperty(7, 400f)))
-  val colorId = properties.intProperty(4, -1)
-  val autosize = properties.booleanProperty(22, false)
-  val minFontSize = properties.floatProperty(25, -1f).let(state::resolve)
-  val maxFontSize = properties.floatProperty(26, -1f).let(state::resolve)
-  val resolvedMaxFontSize = if (maxFontSize > 0f) maxFontSize else 400f
-  val resolvedMinFontSize = minOf(if (minFontSize > 0f) minFontSize else 4f, resolvedMaxFontSize)
+  val letterSpacing =
+    state
+      .resolve(properties.floatProperty(RcTextStylePropertyIds.P_LETTER_SPACING, 0f))
+      .finiteOr(0f)
+  val lineHeightAdd =
+    state
+      .resolve(properties.floatProperty(RcTextStylePropertyIds.P_LINE_HEIGHT_ADD, 0f))
+      .finiteOr(0f)
+  val lineHeightMultiplier =
+    state
+      .resolve(properties.floatProperty(RcTextStylePropertyIds.P_LINE_HEIGHT_MULTIPLIER, 1f))
+      .finiteOr(1f)
+  val italic = isWireItalic(properties.intProperty(RcTextStylePropertyIds.P_FONT_STYLE, 0))
+  val fontWeight =
+    rcFontWeight(
+      state.resolve(
+        properties.floatProperty(
+          RcTextStylePropertyIds.P_FONT_WEIGHT,
+          RC_NORMAL_TEXT_WEIGHT.toFloat(),
+        ),
+      ),
+    )
+  val colorId = properties.intProperty(RcTextStylePropertyIds.P_COLOR_ID, -1)
+  val autosize = properties.booleanProperty(RcTextStylePropertyIds.P_AUTOSIZE, false)
   // Font-variation axes (properties 20/21) — a variable font's `wght` / `wdth` / … instance.
   // The tags arrive as text ids and the values may be document floats, so both are resolved
   // through the player state before they are paired up.
@@ -8718,9 +8808,12 @@ internal fun rcFlatTextSpec(
   // font as variation axes they were silently ignored.
   val fontSettings =
     fontVariationSettings(
-      axisTags = properties.intArrayProperty(CORE_TEXT_FONT_AXIS_TAGS).map { state.text(it) },
+      axisTags =
+        properties.intArrayProperty(RcTextStylePropertyIds.P_FONT_AXIS).map { state.text(it) },
       axisValues =
-        properties.floatArrayProperty(CORE_TEXT_FONT_AXIS_VALUES).map { state.resolve(it) },
+        properties.floatArrayProperty(RcTextStylePropertyIds.P_FONT_AXIS_VALUES).map {
+          state.resolve(it)
+        },
     )
   val variations = fontSettings.withoutFeatures()
   val fontFeatures = fontFeatureSettings(fontSettings)
@@ -8729,7 +8822,8 @@ internal fun rcFlatTextSpec(
     TextStyle(
       color =
         Color(
-          if (colorId == -1) properties.intProperty(3, 0xff000000.toInt())
+          if (colorId == -1)
+            properties.intProperty(RcTextStylePropertyIds.P_COLOR, 0xff000000.toInt())
           else state.color(colorId),
         ),
       fontSize = with(density) { fontSize.toSp() },
@@ -8760,7 +8854,7 @@ internal fun rcFlatTextSpec(
       fontFeatureSettings = fontFeatures,
       fontFamily =
         resolveFontFamily(
-          properties.intProperty(8, -1),
+          properties.intProperty(RcTextStylePropertyIds.P_FONT_FAMILY, -1),
           state,
           fontFamilies,
           typefaces,
@@ -8769,34 +8863,47 @@ internal fun rcFlatTextSpec(
           italic,
         ),
       textAlign =
-        if (properties.intProperty(17, 0) == 1) TextAlign.Justify
-        else androidXTextAlign(properties.intProperty(9, RcTextLayout.ALIGN_LEFT)),
+        if (properties.intProperty(RcTextStylePropertyIds.P_JUSTIFICATION_MODE, 0) == 1)
+          TextAlign.Justify
+        else
+          androidXTextAlign(
+            properties.intProperty(RcTextStylePropertyIds.P_TEXT_ALIGN, RcTextLayout.ALIGN_LEFT),
+          ),
       lineBreak =
-        when (properties.intProperty(15, 0)) {
+        when (properties.intProperty(RcTextStylePropertyIds.P_BREAK_STRATEGY, 0)) {
           1 -> LineBreak.Paragraph
           2 -> LineBreak.Heading
           else -> LineBreak.Simple
         },
-      hyphens = if (properties.intProperty(16, 0) > 0) Hyphens.Auto else Hyphens.None,
+      hyphens =
+        if (properties.intProperty(RcTextStylePropertyIds.P_HYPHENATION_FREQUENCY, 0) > 0)
+          Hyphens.Auto
+        else Hyphens.None,
       textDecoration =
         when {
-          properties.booleanProperty(18, false) && properties.booleanProperty(19, false) ->
+          properties.booleanProperty(RcTextStylePropertyIds.P_UNDERLINE, false) &&
+            properties.booleanProperty(RcTextStylePropertyIds.P_STRIKETHROUGH, false) ->
             TextDecoration.combine(
               listOf(TextDecoration.Underline, TextDecoration.LineThrough),
             )
-          properties.booleanProperty(18, false) -> TextDecoration.Underline
-          properties.booleanProperty(19, false) -> TextDecoration.LineThrough
+          properties.booleanProperty(RcTextStylePropertyIds.P_UNDERLINE, false) ->
+            TextDecoration.Underline
+          properties.booleanProperty(RcTextStylePropertyIds.P_STRIKETHROUGH, false) ->
+            TextDecoration.LineThrough
           else -> TextDecoration.None
         },
     )
   return RcFlatTextSpec(
     text = state.text(node.operation.textId).orEmpty(),
     style = style,
-    overflow = androidXTextOverflow(properties.intProperty(10, RcTextLayout.OVERFLOW_CLIP)),
+    overflow =
+      androidXTextOverflow(
+        properties.intProperty(RcTextStylePropertyIds.P_OVERFLOW, RcTextLayout.OVERFLOW_CLIP),
+      ),
     maxLines =
       androidXMaxLines(
-        properties.intProperty(10, RcTextLayout.OVERFLOW_CLIP),
-        properties.intProperty(11, Int.MAX_VALUE),
+        properties.intProperty(RcTextStylePropertyIds.P_OVERFLOW, RcTextLayout.OVERFLOW_CLIP),
+        properties.intProperty(RcTextStylePropertyIds.P_MAX_LINES, Int.MAX_VALUE),
       ),
   )
 }
@@ -9279,37 +9386,53 @@ private class RcFlatEngine(
   }
 
   private fun Constraints.withWidth(width: RcWidthModifier): Constraints =
-    when (width.type) {
-      RcDimensionType.EXACT -> fixWidth(px(state.resolve(width.value)).roundToInt())
-      RcDimensionType.EXACT_DP ->
-        fixWidth((state.resolve(width.value) * scope.density).roundToInt())
-      RcDimensionType.FILL,
-      RcDimensionType.FILL_PARENT_MAX_WIDTH ->
-        if (hasBoundedWidth) fixWidth((maxWidth * state.fillFraction(width.value)).roundToInt())
-        else this
-      else -> this
-    }
+    if (isNaNExactSize(width.type, width.value)) this
+    else
+      when (width.type) {
+        RcDimensionType.EXACT -> fixWidth(px(state.resolve(width.value)).roundHalfUpToInt())
+        RcDimensionType.EXACT_DP ->
+          fixWidth((state.resolve(width.value) * scope.density).roundHalfUpToInt())
+        RcDimensionType.FILL,
+        RcDimensionType.FILL_PARENT_MAX_WIDTH ->
+          if (hasBoundedWidth)
+            fixWidth((maxWidth * state.fillFraction(width.value)).roundHalfUpToInt())
+          else this
+        else -> this
+      }
 
   private fun Constraints.withHeight(height: RcHeightModifier): Constraints =
-    when (height.type) {
-      RcDimensionType.EXACT -> fixHeight(px(state.resolve(height.value)).roundToInt())
-      RcDimensionType.EXACT_DP ->
-        fixHeight((state.resolve(height.value) * scope.density).roundToInt())
-      RcDimensionType.FILL,
-      RcDimensionType.FILL_PARENT_MAX_HEIGHT ->
-        if (hasBoundedHeight) fixHeight((maxHeight * state.fillFraction(height.value)).roundToInt())
-        else this
-      else -> this
-    }
+    if (isNaNExactSize(height.type, height.value)) this
+    else
+      when (height.type) {
+        RcDimensionType.EXACT -> fixHeight(px(state.resolve(height.value)).roundHalfUpToInt())
+        RcDimensionType.EXACT_DP ->
+          fixHeight((state.resolve(height.value) * scope.density).roundHalfUpToInt())
+        RcDimensionType.FILL,
+        RcDimensionType.FILL_PARENT_MAX_HEIGHT ->
+          if (hasBoundedHeight)
+            fixHeight((maxHeight * state.fillFraction(height.value)).roundHalfUpToInt())
+          else this
+        else -> this
+      }
 
+  /**
+   * Whether an exact size is NaN (a host's value, 0 / 0): no size, as `Modifier.width(NaN.dp)` is
+   * `Dp.Unspecified` on the per-component path ([applyWidth]), so the component wraps its content.
+   */
+  private fun isNaNExactSize(type: Int, value: RcFloatWord): Boolean =
+    (type == RcDimensionType.EXACT || type == RcDimensionType.EXACT_DP) &&
+      state.resolve(value).isNaN()
+
+  // [rcConstraints], not `copy`: a host's size may be past what a `Constraints` holds, where `copy`
+  // throws.
   private fun Constraints.fixWidth(width: Int): Constraints {
     val w = constrainWidth(width.coerceAtLeast(0))
-    return copy(minWidth = w, maxWidth = w)
+    return rcConstraints(w, w, minHeight, maxHeight)
   }
 
   private fun Constraints.fixHeight(height: Int): Constraints {
     val h = constrainHeight(height.coerceAtLeast(0))
-    return copy(minHeight = h, maxHeight = h)
+    return rcConstraints(minWidth, maxWidth, h, h)
   }
 
   private fun androidx.compose.ui.graphics.drawscope.DrawScope.decorate(
@@ -9360,7 +9483,7 @@ private class RcFlatEngine(
       }
       val span = ceil(right - left - LINE_EXTENT_EPSILON).toInt()
       val fitted = constraints.constrainWidth(span).coerceAtMost(result.size.width)
-      if (fitted < result.size.width) shift = -left.roundToInt()
+      if (fitted < result.size.width) shift = -left.roundHalfUpToInt()
       width = fitted
     }
     val height = constraints.constrainHeight(result.size.height)
@@ -9488,12 +9611,12 @@ private class RcFlatEngine(
       // handed out a pixel at a time, so the shares add up to exactly the free space.
       val unit = if (totalWeight > 0f) free / totalWeight else 0f
       var remainder =
-        free - weights.sumOf { weight -> weight?.let { (unit * it).roundToInt() } ?: 0 }
+        free - weights.sumOf { weight -> weight?.let { (unit * it).roundHalfUpToInt() } ?: 0 }
       items.forEachIndexed { index, item ->
         val weight = weights[index] ?: return@forEachIndexed
         val step = remainder.sign
         remainder -= step
-        val share = ((unit * weight).roundToInt() + step).coerceAtLeast(0)
+        val share = ((unit * weight).roundHalfUpToInt() + step).coerceAtLeast(0)
         val child =
           measure(
             item,

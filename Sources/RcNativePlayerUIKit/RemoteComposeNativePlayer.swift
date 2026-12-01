@@ -8,6 +8,11 @@
   #endif
   import UIKit
 
+  /// The player builds its views in code, so none of them can be decoded from a storyboard.
+  enum NativeViewDecoding {
+    static let unsupportedMessage = "init(coder:) is not supported"
+  }
+
   @MainActor
   private final class NativeDisplayLinkTarget: NSObject {
     weak var owner: RemoteComposeNativePlayerView?
@@ -125,7 +130,7 @@
 
     @available(*, unavailable)
     required init?(coder: NSCoder) {
-      fatalError("init(coder:) is not supported")
+      fatalError(NativeViewDecoding.unsupportedMessage)
     }
 
     public override func loadView() {
@@ -602,7 +607,7 @@
 
     @available(*, unavailable)
     required init?(coder: NSCoder) {
-      fatalError("init(coder:) is not supported")
+      fatalError(NativeViewDecoding.unsupportedMessage)
     }
 
     deinit {
@@ -1252,8 +1257,8 @@
     }
 
     /// Replaces the list a float-array named variable holds, and answers as ``setFloat(_:for:)``
-    /// does. Every value must be finite, and there may be no more of them than a float list holds
-    /// (AndroidX `DataListFloat.MAX_FLOAT_ARRAY`, 2000).
+    /// does. NaN and infinities are taken; more values than a float list holds (2000,
+    /// DataListFloat.java:47) are refused.
     @discardableResult
     public func setFloatArray(_ values: [Float], for name: String) async -> Bool {
       await submit(.setNamed(name, value: .floatArray(values)))
@@ -1532,8 +1537,9 @@
         let supersededByQueuedInput = presentation.queuesInputThatInstallsAFrame
         guard let frame = update.frame, !supersededByQueuedInput || Self.isNamedWrite(input) else {
           // No frame (a scroll layout the screen already shows), or a queued input will install
-          // its own: deliver the events without building this frame.
-          var budget = NativeFrameBudget()
+          // its own: deliver the events without building this frame. The frame's host strings, so
+          // an event's host string costs what it does once installed.
+          var budget = NativeFrameBudget(hostStrings: update.frame?.snapshot.hostStrings ?? [])
           try validateEvents(update.events, budget: &budget)
           dispatch(update.events, generation: generation)
           return outcome

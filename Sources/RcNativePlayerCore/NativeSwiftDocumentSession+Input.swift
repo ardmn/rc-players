@@ -73,7 +73,9 @@ extension NativeSwiftDocumentSession {
     var events: [NativeSwiftEvent] = []
     for handler in document.eventHandlers where handler.type == type && handler.filter == metadata {
       var wroteData = false
-      for (id, value) in zip(handler.dataIDs, data) where id != 0 && value.isFinite {
+      // Any float the host sent, as AndroidX's `overrideFloat` takes it
+      // (EventHandlerModifierOperation.java:112).
+      for (id, value) in zip(handler.dataIDs, data) where id != 0 {
         invalidateResolution()
         overrideFloat(id, value)
         wroteData = true
@@ -131,10 +133,15 @@ extension NativeSwiftDocumentSession {
       case .integerValue(let targetID, let value):
         overrideInteger(targetID, value)
       case .floatValue(let targetID, let value):
-        let resolved = NativeSwiftFloatExpression.resolve(value, values: floats)
-        if resolved.isFinite { overrideFloat(targetID, resolved) }
+        // Any float, as AndroidX's `overrideFloat` writes it
+        // (ValueFloatChangeActionOperation.java:85).
+        overrideFloat(targetID, NativeSwiftFloatExpression.resolve(value, values: floats))
       case .textValue(let targetID, let textID):
-        if let text = currentText(textID) { setText(targetID, text) }
+        if let text = currentText(textID) {
+          setText(targetID, text)
+          // A document write: the id is no longer the host's, even when it copies a host string.
+          hostTextIDs.remove(targetID)
+        }
       case .hostAction(let id):
         events.append(.action(id: id))
       case .hostMetadataAction(let id, let textID):

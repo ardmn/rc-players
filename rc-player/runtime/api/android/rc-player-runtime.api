@@ -126,6 +126,13 @@ public final class ee/schimke/composeai/rcplayer/runtime/RcFloatExpressionEvalua
 	public final fun operatorWord-TypcxcU (I)I
 }
 
+public final class ee/schimke/composeai/rcplayer/runtime/RcFontWeightKt {
+	public static final field RC_MAX_FONT_WEIGHT I
+	public static final field RC_MIN_FONT_WEIGHT I
+	public static final field RC_NORMAL_TEXT_WEIGHT I
+	public static final fun rcFontWeight (F)I
+}
+
 public final class ee/schimke/composeai/rcplayer/runtime/RcGraphicsLayerAnimator {
 	public fun <init> ()V
 	public final fun evaluate (Lee/schimke/composeai/rcplayer/protocol/RcGraphicsLayerModifier;Lee/schimke/composeai/rcplayer/runtime/RcPlayerState;F)Lee/schimke/composeai/rcplayer/runtime/RcGraphicsLayerValues;
@@ -971,6 +978,7 @@ public final class ee/schimke/composeai/rcplayer/runtime/RcPlayerState {
 	public final fun float (I)Ljava/lang/Float;
 	public final fun floatList (I)Lee/schimke/composeai/rcplayer/protocol/RcFloatList;
 	public final fun floatValues (I)[F
+	public final fun forEachLoopValue (Lee/schimke/composeai/rcplayer/protocol/RcLoopOperation;ILkotlin/jvm/functions/Function1;)V
 	public final fun forEachLoopValue (Lee/schimke/composeai/rcplayer/protocol/RcLoopOperation;Lkotlin/jvm/functions/Function1;)V
 	public final fun forEachParticle (Lee/schimke/composeai/rcplayer/protocol/RcParticleLoop;Lkotlin/jvm/functions/Function0;)V
 	public final fun forgetRecentClockReads ()V
@@ -1049,6 +1057,10 @@ public final class ee/schimke/composeai/rcplayer/runtime/RcRasterizedText {
 	public final fun getWidth ()I
 }
 
+public final class ee/schimke/composeai/rcplayer/runtime/RcRoundingKt {
+	public static final fun roundHalfUpToInt (F)I
+}
+
 public final class ee/schimke/composeai/rcplayer/runtime/RcScrollBlock {
 	public fun <init> (Lee/schimke/composeai/rcplayer/protocol/RcScrollModifier;Ljava/util/List;)V
 	public final fun component1 ()Lee/schimke/composeai/rcplayer/protocol/RcScrollModifier;
@@ -1082,6 +1094,13 @@ public final class ee/schimke/composeai/rcplayer/runtime/RcSoundEffect$Play : ee
 	public final fun getSoundId ()I
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class ee/schimke/composeai/rcplayer/runtime/RcStateData {
+	public static final field INSTANCE Lee/schimke/composeai/rcplayer/runtime/RcStateData;
+	public static final field MAX_STATE_DATA I
+	public final fun acceptsHostValue (Lee/schimke/composeai/rcplayer/protocol/RcNamedVariable;Lee/schimke/composeai/rcplayer/runtime/RcNamedValue;)Z
+	public final fun keepsHostOverride (Lee/schimke/composeai/rcplayer/protocol/RcNamedVariable;)Z
 }
 
 public final class ee/schimke/composeai/rcplayer/runtime/RcStyledText {

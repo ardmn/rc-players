@@ -12,14 +12,27 @@
     private static let words =
       "The quick brown fox jumps over the lazy dog and keeps running past the fence"
 
+    /// The size every text here is set at, in document units.
+    private static let fontSize: Float = 16
+    /// Opaque black; measurement never reads the colour.
+    private static let textColorARGB: UInt32 = 0xff00_0000
+
+    private static func textSnapshot(
+      overflow: Int = NativeSwiftTextOverflow.ellipsis, maximumLines: Int = 2,
+      sizeIsDensityTyped: Bool = false
+    ) -> NativeSwiftTextSnapshot {
+      NativeSwiftTextSnapshot(
+        value: Self.words, colorARGB: textColorARGB, size: fontSize, style: 0, weight: 400,
+        familyID: -1, alignment: .center, overflow: overflow, maximumLines: maximumLines,
+        sizeIsDensityTyped: sizeIsDensityTyped)
+    }
+
     private func makeLabel(
       overflow: Int = NativeSwiftTextOverflow.ellipsis, maximumLines: Int = 2,
       sizeIsDensityTyped: Bool = false
     ) -> NativeTextLabel {
-      let snapshot = NativeSwiftTextSnapshot(
-        value: Self.words, colorARGB: 0xff00_0000, size: 16, style: 0, weight: 400,
-        familyID: -1, alignment: .center, overflow: overflow, maximumLines: maximumLines,
-        sizeIsDensityTyped: sizeIsDensityTyped)
+      let snapshot = Self.textSnapshot(
+        overflow: overflow, maximumLines: maximumLines, sizeIsDensityTyped: sizeIsDensityTyped)
       return NativeTextLabel(
         componentID: 1, commandIndex: 0, command: NativeDrawCommand(text: snapshot),
         fontNames: [:])
@@ -135,6 +148,27 @@
       let label = makeLabel()
       label.apply(documentScale: 1, layoutDensityScale: 1)
       #expect(label.preferredSize(maximumWidth: 0) == .zero)
+    }
+
+    /// A font's point size stays in 1...`NativeSwiftTextSnapshot.maximumSize` (the Kotlin player's
+    /// cap) at any scale, so a non-finite scale never makes a NaN font.
+    @Test(arguments: [CGFloat.nan, .infinity, -.infinity, 0, 1e9])
+    func aFontSizeStaysWithinOnePointAndTheCapAtAnyScale(_ scale: CGFloat) {
+      let command = NativeDrawCommand(text: Self.textSnapshot())
+
+      let size = NativeTextAttributes.font(for: command, scale: scale).pointSize
+
+      #expect(
+        size >= 1 && size <= CGFloat(NativeSwiftTextSnapshot.maximumSize), "\(scale): \(size)")
+    }
+
+    @Test func aFontSizeScalesWithTheDocument() {
+      let scale: CGFloat = 2
+      let command = NativeDrawCommand(text: Self.textSnapshot())
+
+      let size = NativeTextAttributes.font(for: command, scale: scale).pointSize
+
+      #expect(size == CGFloat(Self.fontSize) * scale)
     }
   }
 #endif

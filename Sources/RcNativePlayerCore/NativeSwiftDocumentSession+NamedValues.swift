@@ -56,7 +56,8 @@ extension NativeSwiftDocumentSession {
   /// Writes `value` into the named variable the document declares as exactly `name` — no
   /// `USER:` resolution, so a value read by ``writtenNamedValues()`` lands in the variable it came
   /// from even where the document declares both `foo` and `USER:foo`. The value must fit the
-  /// variable as a host write must; returns whether it was written.
+  /// variable's type; unlike a host write it is kept at any id, since this session's own value is
+  /// not a host override. Returns whether it was written.
   @_spi(RemoteComposeController)
   @discardableResult
   public func restoreNamedValue(_ value: NativeSwiftNamedValue, forDeclaredName name: String)
@@ -68,6 +69,14 @@ extension NativeSwiftDocumentSession {
     return write(value, to: variable)
   }
 
+  /// `value` in native UTF-8 storage, so the frame budget reads its length and finds it in O(1)
+  /// (`NativeOnceChargedStrings`); a bridged `NSString` is copied once here instead.
+  private static func nativeHostString(_ value: String) -> String {
+    var native = value
+    native.makeContiguousUTF8()
+    return native
+  }
+
   /// Writes a host's or a carried value into `variable`, once the declarations accept it.
   private func write(_ value: NativeSwiftNamedValue, to variable: ParsedNamedVariable) -> Bool {
     guard NativeSwiftNamedVariableDeclarations.accepts(value, by: variable) else { return false }
@@ -75,10 +84,13 @@ extension NativeSwiftDocumentSession {
     // `RcPlayerState.setNamedValue`: holds until the document writes it; claims a system id.
     switch value {
     case .float(let float):
+      guard !hostWriteLeavesComputedValue(variableID, float) else { break }
+
       setFloat(variableID, float)
       writtenFloatIDs.insert(variableID)
     case .text(let text):
-      setText(variableID, text)
+      setText(variableID, Self.nativeHostString(text))
+      hostTextIDs.insert(variableID)
     case .color(let argb):
       colors[variableID] = argb
       hostSetColors.insert(variableID)
@@ -110,12 +122,12 @@ extension NativeSwiftDocumentSession {
   }
 
   /// Writes one float slot by id, for a gesture that moves a document's own value — a scroll's
-  /// offset is addressed by id rather than by name.
+  /// offset is addressed by id rather than by name. Takes any float, as AndroidX's `touchDrag`
+  /// loads a touch position (CoreDocument.java:2076).
   @discardableResult
   public func setFloat(_ value: Float, forID id: Int) -> Bool {
     stateLock.lock()
     defer { stateLock.unlock() }
-    guard value.isFinite else { return false }
     setFloat(id, value)
     writtenFloatIDs.insert(id)
     invalidateResolution()
@@ -145,8 +157,8 @@ extension NativeSwiftDocumentSession {
     setNamedValue(.long(value), for: name)
   }
 
-  /// Replaces the list a named float array holds. The values must be finite, and no more than a
-  /// document's float list may hold.
+  /// Replaces the list a named float array holds, NaN and infinities included.
+  /// Refuses more values than a document's float list may hold.
   public func setFloatArray(_ values: [Float], for name: String) -> Bool {
     setNamedValue(.floatArray(values), for: name)
   }
@@ -154,12 +166,15 @@ extension NativeSwiftDocumentSession {
   /// Undoes a host's `set*` on `name`, restoring the document's value, or the player's clock for
   /// a system variable (`RcPlayerState.clearNamedValue`). Document action overrides stay.
   ///
-  /// - Returns: Whether `name` is a variable a host can write.
+  /// - Returns: Whether `name` is a variable a host can write; false at an id
+  ///   `NativeSwiftStateData` refuses a host.
   @discardableResult
   public func clearNamedValue(_ name: String) -> Bool {
     stateLock.lock()
     defer { stateLock.unlock() }
-    guard let variable = namedVariable(for: name) else { return false }
+    guard let variable = namedVariable(for: name),
+      NativeSwiftStateData.keepsHostOverride(of: variable)
+    else { return false }
     let variableID = variable.id
     switch variable.type {
     case NativeSwiftNamedVariableType.float, NativeSwiftNamedVariableType.int:
@@ -179,6 +194,7 @@ extension NativeSwiftDocumentSession {
       // Drop the override instead of writing the text back, so the document can change it again.
       overrideText(textID: variableID, text: nil)
       writtenIntegerAndTextIDs.remove(variableID)
+      hostTextIDs.remove(variableID)
     case NativeSwiftNamedVariableType.color:
       // No longer the host's, so the document's dark palette applies to it again.
       colors[variableID] = document.colors[variableID]
@@ -195,13 +211,16 @@ extension NativeSwiftDocumentSession {
   }
 
   /// A host write by the name a host addresses it with; see `namedVariable(for:)`. An `.integer`
-  /// with a float view is refused: only a restore carries one (`restoreNamedValue`).
+  /// with a float view is refused: only a restore carries one (`restoreNamedValue`). Dropped at an
+  /// id `NativeSwiftStateData` refuses a host.
   @_spi(RemoteComposeController)
   public func setNamedValue(_ value: NativeSwiftNamedValue, for name: String) -> Bool {
     stateLock.lock()
     defer { stateLock.unlock() }
     if case .integer(_, .some) = value { return false }
-    guard let variable = namedVariable(for: name) else { return false }
+    guard let variable = namedVariable(for: name),
+      NativeSwiftStateData.keepsHostOverride(of: variable)
+    else { return false }
 
     return write(value, to: variable)
   }
@@ -215,7 +234,8 @@ extension NativeSwiftDocumentSession {
         $0.type == propertyID && $0.dataType == NativeSwiftCustomPropertyType.textReturn
       })
     else { return false }
-    setText(property.valueBits, value)
+    setText(property.valueBits, Self.nativeHostString(value))
+    hostTextIDs.insert(property.valueBits)
     invalidateResolution()
     return true
   }
