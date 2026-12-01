@@ -127,14 +127,20 @@ public enum NativeSwiftNamedValue: Equatable, Sendable {
   case long(Int64)
   /// A float array, which replaces the list the document keeps at that name's id.
   case floatArray([Float])
-}
 
-/// Kotlin's float equality, which the controllers compare a host's writes by.
-public enum NativeSwiftKotlinFloat {
-  /// Kotlin's `Float.equals`, by `floatToIntBits`: every NaN is one value and 0 is not -0, the
-  /// opposite of Swift's `==` on both.
-  public static func equals(_ lhs: Float, _ rhs: Float) -> Bool {
-    if lhs.isNaN || rhs.isNaN { return lhs.isNaN && rhs.isNaN }
-    return lhs.bitPattern == rhs.bitPattern
+  /// Equal as Kotlin's `RcNamedValue` data classes are (`NativeSwiftKotlinEquality`), so a reopen's
+  /// seed check agrees with the controllers.
+  public static func == (lhs: Self, rhs: Self) -> Bool {
+    switch (lhs, rhs) {
+    case (.text(let lhs), .text(let rhs)): NativeSwiftKotlinEquality.sameCodeUnits(lhs, rhs)
+    case (.float(let lhs), .float(let rhs)): NativeSwiftKotlinEquality.sameBitsOrBothNaN(lhs, rhs)
+    case (.integer(let lhs, let lhsFloat), .integer(let rhs, let rhsFloat)):
+      lhs == rhs && NativeSwiftKotlinEquality.sameBitsOrBothNaN(lhsFloat, rhsFloat)
+    case (.color(let lhs), .color(let rhs)): lhs == rhs
+    case (.long(let lhs), .long(let rhs)): lhs == rhs
+    case (.floatArray(let lhs), .floatArray(let rhs)):
+      NativeSwiftKotlinEquality.sameBitsOrBothNaN(lhs, rhs)
+    case (.text, _), (.float, _), (.integer, _), (.color, _), (.long, _), (.floatArray, _): false
+    }
   }
 }

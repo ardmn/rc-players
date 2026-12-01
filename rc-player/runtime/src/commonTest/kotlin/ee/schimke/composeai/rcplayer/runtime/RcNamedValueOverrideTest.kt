@@ -8,6 +8,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcFloatConstant
 import ee.schimke.composeai.rcplayer.protocol.RcFloatList
 import ee.schimke.composeai.rcplayer.protocol.RcFloatWord
 import ee.schimke.composeai.rcplayer.protocol.RcHeader
+import ee.schimke.composeai.rcplayer.protocol.RcHostNames
 import ee.schimke.composeai.rcplayer.protocol.RcLongConstant
 import ee.schimke.composeai.rcplayer.protocol.RcNamedVariable
 import ee.schimke.composeai.rcplayer.protocol.RcOperation
@@ -284,7 +285,7 @@ class RcNamedValueOverrideTest {
   private companion object {
     /** The document's float-array variable: its id and its host name. */
     const val SERIES_ID = 51
-    const val SERIES_NAME = "${RcNamedVariable.USER_DOMAIN}:series"
+    val SERIES_NAME = RcHostNames.userName("series")
 
     /** `NanMap.ID_REGION_ARRAY` and `START_VARIABLE_ID` (NanMap.java:101, 109 at 66ea9cc4). */
     const val NAN_MAP_ID_REGION_ARRAY = 0x200000
@@ -301,7 +302,7 @@ class RcNamedValueOverrideTest {
     const val LAST_STATE_DATA_ID = RcStateData.MAX_STATE_DATA - 1
 
     /** The host name the bounds documents declare, and the values document and host give it. */
-    const val BOUNDS_NAME = "${RcNamedVariable.USER_DOMAIN}:bounds"
+    val BOUNDS_NAME = RcHostNames.userName("bounds")
     const val DOCUMENT_COLOR = 0xffff0000.toInt()
     const val HOST_COLOR = 0xff0000ff.toInt()
     const val DOCUMENT_LONG = 1L

@@ -5,6 +5,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcFloatConstant
 import ee.schimke.composeai.rcplayer.protocol.RcFloatList
 import ee.schimke.composeai.rcplayer.protocol.RcFloatWord
 import ee.schimke.composeai.rcplayer.protocol.RcHeader
+import ee.schimke.composeai.rcplayer.protocol.RcHostNames
 import ee.schimke.composeai.rcplayer.protocol.RcNamedVariable
 import ee.schimke.composeai.rcplayer.protocol.RcOperation
 import ee.schimke.composeai.rcplayer.protocol.RcTextData
@@ -113,7 +114,7 @@ class RcStateDataBoundTest {
   private companion object {
     /** The first id past AndroidX's `Limits.MAX_STATE_DATA`, where a host override is dropped. */
     const val FIRST_ID_PAST_THE_BOUND = RcStateData.MAX_STATE_DATA
-    const val HOST_NAME = "${RcNamedVariable.USER_DOMAIN}:label"
+    val HOST_NAME = RcHostNames.userName("label")
     const val RECORDED_TEXT = "recorded"
     /** What a document action wrote, standing in for any write that is not a host override. */
     const val WRITTEN_TEXT = "written"

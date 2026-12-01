@@ -1,9 +1,10 @@
 import Foundation
 import Testing
 
-@testable import RcNativePlayerCore
+@testable @_spi(Conformance) import RcNativePlayerCore
 
-/// Which scrolls a host has to measure: those whose published extents the document reads.
+/// Which scrolls a host has to measure, those whose published extents the document reads, and how
+/// the measured extents reach the values that read them.
 @Suite struct NativeSwiftScrollExtentsTests {
   /// AndroidX writes "jump to the end" as a float-change action whose value names the scroll's
   /// maximum, which reads it only when tapped; the host must still measure that scroll.
@@ -105,6 +106,49 @@ import Testing
     #expect(measured.maximumOffset == content - viewport)
   }
 
+  /// A published layout loads the scroll's maximum (AndroidX `layout`'s `loadFloat`), so a read at
+  /// the instant already resolved sees an expression over it recomputed from the new value.
+  @Test func aPublishedLayoutReachesAnExpressionReadAtTheSameInstant() throws {
+    let session = try Self.sessionReadingDoubledMaximum()
+    _ = try session.snapshot(timeSeconds: Self.firstInstant)
+
+    #expect(session.publishScrollLayout([Self.onlyRow.componentID: Self.overflowingLayout]))
+
+    let readAtTheSameInstant = try Self.doubledMaximum(in: session, at: Self.firstInstant)
+    #expect(readAtTheSameInstant == Self.loadedDoubledMaximum)
+  }
+
+  /// A loaded maximum is the variable's value, as a layout's are in AndroidX, so a later frame
+  /// that measures nothing keeps it.
+  @Test func aLoadedMaximumOutlivesASnapshotWithoutMeasurements() throws {
+    let session = try Self.sessionReadingDoubledMaximum()
+    _ = try session.snapshot(
+      timeSeconds: Self.firstInstant,
+      measuredComponents: [Self.onlyRow.componentID: Self.measuredRow])
+
+    _ = try session.snapshot(timeSeconds: Self.laterInstant)
+
+    let readAfterwards = try Self.doubledMaximum(in: session, at: Self.laterInstant)
+    #expect(readAfterwards == Self.loadedDoubledMaximum)
+  }
+
+  /// A host write to the maximum holds over every layout load, as AndroidX `overrideFloat` does,
+  /// and clearing it lets the next load apply.
+  @Test func aHostWriteToTheMaximumHoldsOverLayoutsUntilCleared() throws {
+    let session = try Self.sessionReadingDoubledMaximum()
+    let layout = [Self.onlyRow.componentID: Self.overflowingLayout]
+    #expect(session.setFloat(Self.hostMaximum, for: Self.scrollMaxName))
+
+    session.publishScrollLayout(layout)
+    let whileWritten = try Self.doubledMaximum(in: session, at: Self.firstInstant)
+    #expect(session.clearNamedValue(Self.scrollMaxName))
+    session.publishScrollLayout(layout)
+    let afterClear = try Self.doubledMaximum(in: session, at: Self.firstInstant)
+
+    #expect(whileWritten == Self.hostMaximum * Self.maximumMultiplier)
+    #expect(afterClear == Self.loadedDoubledMaximum)
+  }
+
   // Component ids are negative, as AndroidX assigns ones the author did not name; any distinct
   // values do.
   private static let rootComponentID = -2
@@ -113,11 +157,53 @@ import Testing
   private static let particleVariableID = 71
   /// The variable the tap copies into.
   private static let tapCopyID = 60
+  /// The name a host writes the row's maximum by.
+  private static let scrollMaxName = "scrollMax"
+  /// An expression that doubles the maximum, and the list a conformance probe reads it through.
+  private static let doubledMaximumID = 61
+  private static let doubledMaximumListID = 62
+  private static let maximumMultiplier: Float = 2
+  /// Any value the layout does not load.
+  private static let hostMaximum: Float = 7
+  /// Two instants, so the second snapshot resolves anew.
+  private static let firstInstant: TimeInterval = 0
+  private static let laterInstant: TimeInterval = 1
+  /// A row laid out four times as wide as its viewport, uncapped: AndroidX's maximum is then
+  /// the overflow, content minus host.
+  private static let rowViewport: Float = 100
+  private static let rowContent = 4 * rowViewport
+  private static let overflowingLayout = NativeSwiftScrollMeasurement(
+    hostDimension: rowViewport, contentDimension: rowContent, maxScrollPosition: nil)
+  private static let measuredRow = NativeSwiftMeasuredSize(
+    width: rowViewport, height: Float(documentHeight), scroll: overflowingLayout)
+  private static let loadedDoubledMaximum = (rowContent - rowViewport) * maximumMultiplier
   /// Any non-empty declared size: nothing here is laid out.
   private static let documentWidth = 200
   private static let documentHeight = 100
   /// The row the single-row documents scroll.
   private static let onlyRow = ScrolledRow(index: 0)
+
+  /// A session over the scrolled row whose maximum, named `scrollMaxName`, an expression doubles
+  /// into a list a conformance probe reads.
+  private static func sessionReadingDoubledMaximum() throws -> NativeSwiftDocumentSession {
+    try NativeSwiftDocumentSession.open(
+      data: scrolledRowDocument(tapCopies: []) { document in
+        document.namedVariable(
+          id: onlyRow.maxID, type: NativeSwiftNamedVariableType.float, name: scrollMaxName)
+        document.floatExpression(
+          doubledMaximumID, [.variable(onlyRow.maxID), .literal(maximumMultiplier), .multiply])
+        document.floatList(doubledMaximumListID, [.variable(doubledMaximumID)])
+      })
+  }
+
+  /// What `session`'s expression over the row's maximum holds at `timeSeconds`, read as the
+  /// conformance lane reads it.
+  private static func doubledMaximum(
+    in session: NativeSwiftDocumentSession, at timeSeconds: TimeInterval
+  ) throws -> Float? {
+    try session.probeFloatList(id: doubledMaximumListID, dynamic: false, timeSeconds: timeSeconds)?
+      .first
+  }
 
   /// The ids of the `index`th scrolled row: its row, content and box components, and the variables
   /// its scroll keeps its position, maximum and content length in. No two rows share an id.
@@ -137,10 +223,11 @@ import Testing
   }
 
   /// `rowCount` scrolled rows keeping their extents in variables. The last row's tap copies each
-  /// of `tapCopies`; an impulse or a particle starts at the variable given for it.
+  /// of `tapCopies`; an impulse or a particle starts at the variable given for it; `declarations`
+  /// are written after the variables, before the root.
   private static func scrolledRowDocument(
     rowCount: Int = 1, tapCopies copiedIDs: [Int], impulseStartsAt impulseStartID: Int? = nil,
-    particleStartsAt particleStartID: Int? = nil
+    particleStartsAt particleStartID: Int? = nil, declarations: (Writer) -> Void = { _ in }
   ) -> Data {
     typealias Op = NativeSwiftWireOpcode
     let rows = (0..<rowCount).map { ScrolledRow(index: $0) }
@@ -150,6 +237,7 @@ import Testing
     for variableID in rowVariableIDs + [tapCopyID] {
       output.u8(Op.dataFloat).int(variableID).float(0)
     }
+    declarations(output)
     if let impulseStartID {
       // An impulse a second long, drawing nothing, that starts when the variable says.
       output.u8(Op.impulseStart).float(1).int(Writer.nanReference(impulseStartID))

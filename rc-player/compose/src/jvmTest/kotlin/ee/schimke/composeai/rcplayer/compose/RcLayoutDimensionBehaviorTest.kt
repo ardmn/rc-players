@@ -27,6 +27,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcDimensionConstraintsModifier
 import ee.schimke.composeai.rcplayer.protocol.RcDimensionType
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
 import ee.schimke.composeai.rcplayer.protocol.RcHeightInModifier
+import ee.schimke.composeai.rcplayer.protocol.RcHostNames
 import ee.schimke.composeai.rcplayer.protocol.RcOffsetModifier
 import ee.schimke.composeai.rcplayer.protocol.RcOperation
 import ee.schimke.composeai.rcplayer.protocol.RcPaddingModifier
@@ -261,7 +262,7 @@ class RcLayoutDimensionBehaviorTest {
       }
       val before = measure()
 
-      namedValues[rcUserName(HOST_FLOAT_NAME)] = RcNamedValue.FloatValue(written)
+      namedValues[RcHostNames.userName(HOST_FLOAT_NAME)] = RcNamedValue.FloatValue(written)
       waitForIdle()
 
       measured = before to measure()

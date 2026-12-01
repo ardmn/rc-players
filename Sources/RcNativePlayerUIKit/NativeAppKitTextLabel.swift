@@ -15,7 +15,7 @@
     /// The component's whole text; `stringValue` may hold only its visible prefix.
     var wholeText = "" {
       didSet {
-        guard wholeText != oldValue else { return }
+        guard !NativeRedrawEquality.same(wholeText, oldValue) else { return }
         wholeUTF16 = NSString(string: wholeText)
         // Until a layout picks the prefix: setting a megabyte on the field took 60-115 ms.
         stringValue = ""

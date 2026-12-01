@@ -20,6 +20,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcFloatConstant
 import ee.schimke.composeai.rcplayer.protocol.RcFloatWord
 import ee.schimke.composeai.rcplayer.protocol.RcHeader
 import ee.schimke.composeai.rcplayer.protocol.RcHeightModifier
+import ee.schimke.composeai.rcplayer.protocol.RcHostNames
 import ee.schimke.composeai.rcplayer.protocol.RcLayoutContent
 import ee.schimke.composeai.rcplayer.protocol.RcMarqueeModifier
 import ee.schimke.composeai.rcplayer.protocol.RcNamedVariable
@@ -77,7 +78,7 @@ class RcMarqueeRenderTest {
       runMarqueeTest {
         val hostValues =
           mutableStateMapOf<String, RcNamedValue>(
-            rcUserName(VELOCITY_NAME) to RcNamedValue.FloatValue(Float.NaN),
+            RcHostNames.userName(VELOCITY_NAME) to RcNamedValue.FloatValue(Float.NaN),
           )
         setContent {
           RcComposePlayer(
@@ -155,7 +156,11 @@ class RcMarqueeRenderTest {
       ),
       listOf(
         RcFloatConstant(VELOCITY_ID, literal(VELOCITY)),
-        RcNamedVariable(VELOCITY_ID, RcNamedVariable.FLOAT_TYPE, rcUserName(VELOCITY_NAME)),
+        RcNamedVariable(
+          VELOCITY_ID,
+          RcNamedVariable.FLOAT_TYPE,
+          RcHostNames.userName(VELOCITY_NAME),
+        ),
         RcRootLayout(1),
         RcLayoutContent(2),
         RcRowLayout(3, 30, LAYOUT_START, LAYOUT_TOP, literal(0f)),

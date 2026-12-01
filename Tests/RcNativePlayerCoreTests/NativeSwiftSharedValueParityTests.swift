@@ -24,8 +24,8 @@ import Testing
   private static let kotlinStateData =
     "rc-player/runtime/src/commonMain/kotlin/ee/schimke/composeai/rcplayer/runtime/"
     + "RcStateData.kt"
-  private static let kotlinModel =
-    "rc-player/protocol/src/commonMain/kotlin/ee/schimke/composeai/rcplayer/protocol/RcModel.kt"
+  private static let kotlinHostNames =
+    "rc-player/protocol/src/commonMain/kotlin/ee/schimke/composeai/rcplayer/protocol/RcHostNames.kt"
   /// A Kotlin number literal: digits, `_` separators and a point, with an optional `f` suffix.
   private static let kotlinNumberLiteral = #"([\d_.]+)f?"#
   /// A Kotlin string literal with no escapes or templates.
@@ -105,7 +105,7 @@ import Testing
   }
 
   @Test func theUserDomainMatchesTheKotlinPlayer() throws {
-    let kotlin = try Self.kotlinStringConstant("USER_DOMAIN", in: Self.kotlinModel)
+    let kotlin = try Self.kotlinStringConstant("USER_NAMESPACE", in: Self.kotlinHostNames)
     #expect(kotlin == NativeSwiftNamedVariableDomain.user)
   }
 }

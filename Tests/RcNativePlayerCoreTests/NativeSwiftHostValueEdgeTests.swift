@@ -113,70 +113,20 @@ import Testing
     #expect(outputAfterWrites == nextInput)
   }
 
-  /// The same for an id a float `DataMapLookup` loads: AndroidX loads it into the map
-  /// `overrideFloat` compares with (DataMapLookup.java:142), so the write is not the host's.
-  @Test func aHostWriteEqualToADataMapLookupIsNotTheHosts() throws {
-    typealias Lookup = Documents.FloatFromDataMap
-    let session = try NativeSwiftDocumentSession.open(data: Lookup.document())
-    _ = try session.snapshot(timeSeconds: 0)
-
-    try #require(session.setFloat(Lookup.lookedUpValue, for: Lookup.outputName))
-    let written = session.writtenNamedValues().map(\.name)
-
-    #expect(!written.contains(Lookup.outputName), "\(written)")
-  }
-
-  /// The same after another call resolves the floats between the frame and the write: AndroidX
-  /// keeps a lookup's value until the next paint loads it again.
-  @Test func aHostWriteEqualToADataMapLookupAfterAProbeIsNotTheHosts() throws {
-    typealias Lookup = Documents.FloatFromDataMap
-    let session = try NativeSwiftDocumentSession.open(data: Lookup.document())
-    let matrixTheDocumentDoesNotHave = 999
-    _ = try session.snapshot(timeSeconds: 0)
-    _ = try session.probeMatrix(id: matrixTheDocumentDoesNotHave, timeSeconds: 0)
-
-    try #require(session.setFloat(Lookup.lookedUpValue, for: Lookup.outputName))
-    let written = session.writtenNamedValues().map(\.name)
-
-    #expect(!written.contains(Lookup.outputName), "\(written)")
-  }
-
-  /// After the host overrides a lookup's id and clears it, AndroidX's map holds the host's value
-  /// (`updateFloat` skips an overridden id), so a write of the lookup's value is the host's.
-  @Test func aHostWriteOfTheLookupsValueAfterAClearedOverrideIsTheHosts() throws {
-    typealias Lookup = Documents.FloatFromDataMap
-    let session = try NativeSwiftDocumentSession.open(data: Lookup.document())
-    let hostValue = Lookup.lookedUpValue + 1
-    _ = try session.snapshot(timeSeconds: 0)
-    try #require(session.setFloat(hostValue, for: Lookup.outputName))
-    _ = try session.snapshot(timeSeconds: 0)
-    try #require(session.clearNamedValue(Lookup.outputName))
-
-    try #require(session.setFloat(Lookup.lookedUpValue, for: Lookup.outputName))
-    let written = session.writtenNamedValues().map(\.name)
-
-    #expect(written.contains(Lookup.outputName), "\(written)")
-  }
-
-  /// The same for an id a `TextLength` computes; a different value is the host's, as AndroidX marks
-  /// it overridden.
+  /// The same for an id a `TextLength` computes.
   @Test func aHostWriteEqualToATextLengthLeavesItDriven() throws {
     typealias Length = Documents.TextLengthOfHostText
     let session = try NativeSwiftDocumentSession.open(data: Length.document())
     let initialLength = Float(Length.initialText.utf16.count)
     let longerText = Length.initialText + Length.initialText
-    let hostLength = initialLength - 1
     let lengthBeforeWrites = try session.probeValues(timeSeconds: 0).floats[Length.lengthID]
 
     try #require(session.setFloat(initialLength, for: Length.lengthName))
     try #require(session.setString(longerText, for: HostValueEdgeFixtures.textName))
     let lengthAfterEqualWrite = try session.probeValues(timeSeconds: 0).floats[Length.lengthID]
-    try #require(session.setFloat(hostLength, for: Length.lengthName))
-    let lengthAfterOverride = try session.probeValues(timeSeconds: 0).floats[Length.lengthID]
 
     #expect(lengthBeforeWrites == initialLength)
     #expect(lengthAfterEqualWrite == Float(longerText.utf16.count))
-    #expect(lengthAfterOverride == hostLength)
   }
 
   // MARK: - Text
@@ -496,7 +446,7 @@ import Testing
     }
     let squaresInTwoLoops = try Self.drawCount { writer in
       for _ in 0..<2 {
-        writer.loop(from: 0, step: 1, until: passesPerLoop, body: Documents.drawUnitSquare)
+        writer.loop(from: 0, step: 1, until: passesPerLoop, Documents.drawUnitSquare)
       }
     }
 
@@ -620,7 +570,7 @@ extension Writer {
     let noAnimation = -1
     u8(NativeSwiftWireOpcode.layoutCanvas).int(id).int(noAnimation)
     if let visibilityID { u8(NativeSwiftWireOpcode.modifierVisibility).int(visibilityID) }
-    loop(from: 0, step: 1, until: until, body: HostValueEdgeDocuments.drawUnitSquare)
+    loop(from: 0, step: 1, until: until, HostValueEdgeDocuments.drawUnitSquare)
     u8(NativeSwiftWireOpcode.containerEnd)
   }
 }

@@ -23,6 +23,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcFloatConstant
 import ee.schimke.composeai.rcplayer.protocol.RcFloatList
 import ee.schimke.composeai.rcplayer.protocol.RcFloatWord
 import ee.schimke.composeai.rcplayer.protocol.RcHeader
+import ee.schimke.composeai.rcplayer.protocol.RcHostNames
 import ee.schimke.composeai.rcplayer.protocol.RcNamedVariable
 import ee.schimke.composeai.rcplayer.protocol.RcOperation
 import ee.schimke.composeai.rcplayer.protocol.RcTextData
@@ -473,15 +474,15 @@ class AndroidxHostValueParityTest {
     private const val LIST = 70
 
     /** The host names of the variables at [ID] and [LIST], in the domain host names resolve to. */
-    private const val HOST_FLOAT = "${RcNamedVariable.USER_DOMAIN}:x"
-    private const val HOST_TEXT = "${RcNamedVariable.USER_DOMAIN}:s"
-    private const val HOST_SERIES = "${RcNamedVariable.USER_DOMAIN}:series"
+    private val HOST_FLOAT = RcHostNames.userName("x")
+    private val HOST_TEXT = RcHostNames.userName("s")
+    private val HOST_SERIES = RcHostNames.userName("series")
 
     /** The ids `testBoundsChecking` writes: the first past `Limits.MAX_STATE_DATA`, and -1. */
     private val OUTSIDE_STATE_DATA = listOf(Limits.MAX_STATE_DATA, -1)
 
     /** The host name of the one variable a bounds test's document declares. */
-    private const val BOUNDS_NAME = "${RcNamedVariable.USER_DOMAIN}:bounds"
+    private val BOUNDS_NAME = RcHostNames.userName("bounds")
 
     /** The text `testBoundsChecking` writes. */
     private const val BOUNDS_TEXT = "test"

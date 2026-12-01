@@ -3,7 +3,6 @@ package ee.schimke.composeai.rcplayer.compose
 import androidx.compose.ui.graphics.Color
 import ee.schimke.composeai.rcplayer.protocol.RcBackgroundModifier
 import ee.schimke.composeai.rcplayer.protocol.RcFloatWord
-import ee.schimke.composeai.rcplayer.protocol.RcNamedVariable
 import ee.schimke.composeai.rcplayer.protocol.RcNoArg
 import ee.schimke.composeai.rcplayer.protocol.RcOpcodes
 import ee.schimke.composeai.rcplayer.protocol.RcPaintData
@@ -89,9 +88,6 @@ internal val MEGABYTE_WORD: String = "x".repeat(MEGABYTE_CHARS)
 
 /** A float word that reads variable [id], boxed as AndroidX's `Utils.asNan(id)` boxes it. */
 internal fun rcFloatReference(id: Int): RcFloatWord = RcFloatWord(RC_NAN_BOXED_ID_BITS or id)
-
-/** [name] as the host's unqualified name resolves: in [RcNamedVariable.USER_DOMAIN]. */
-internal fun rcUserName(name: String): String = "${RcNamedVariable.USER_DOMAIN}:$name"
 
 /** AndroidX `AnimatedFloatExpression.DIV` (AnimatedFloatExpression.java:47). */
 internal val RC_EXPRESSION_DIVIDE: RcFloatWord =

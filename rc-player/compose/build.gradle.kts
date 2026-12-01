@@ -288,6 +288,45 @@ tasks.withType<Test>().configureEach {
   }
 }
 
+// RcNamedValueDifferentialTest's fixture, outside the test resources, is a tracked input so a
+// hand edit reruns the check; a file collection so a missing fixture still runs (and fails) it.
+abstract class NamedValueDifferentialTestArguments : CommandLineArgumentProvider {
+  @get:InputFiles
+  @get:PathSensitive(PathSensitivity.NONE)
+  abstract val fixture: ConfigurableFileCollection
+
+  @get:Input abstract val regenerate: Property<Boolean>
+
+  override fun asArguments(): List<String> =
+    listOf(
+      "-D$FIXTURE_PROPERTY=${fixture.singleFile.absolutePath}",
+      "-D$UPDATE_PROPERTY=${regenerate.get()}",
+    )
+
+  // Read by RcNamedValueDifferentialTest under the same names; a drift fails it as unset.
+  companion object {
+    const val FIXTURE_PROPERTY = "rc.namedValueDifferential.fixture"
+    const val UPDATE_PROPERTY = "rc.namedValueDifferential.update"
+  }
+}
+
+tasks.named<Test>("jvmTest") {
+  val regenerateFixture =
+    providers.gradleProperty(NamedValueDifferentialTestArguments.UPDATE_PROPERTY).orNull == "true"
+  jvmArgumentProviders.add(
+    objects.newInstance<NamedValueDifferentialTestArguments>().apply {
+      fixture.from(
+        rootProject.layout.projectDirectory.file(
+          "Tests/RcComposePlayerSwiftUITests/Fixtures/named-value-differential.json",
+        ),
+      )
+      regenerate.set(regenerateFixture)
+    },
+  )
+  // The update run writes its own input, so it is never up to date or taken from the cache.
+  if (regenerateFixture) doNotTrackState("rewrites the named-value differential fixture")
+}
+
 val rcPlayerXcframeworkZip =
   tasks.register<Zip>("rcPlayerXcframeworkZip") {
     description = "Package the Apple XCFramework as a Swift Package Manager binary target."
