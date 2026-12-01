@@ -5,31 +5,28 @@ import Testing
 @testable import RcNativePlayerCore
 @testable import RcNativePlayerUIKit
 
-/// One AndroidX remote-core run of a size-animation document: the host's inputs before each frame
-/// and the component bounds AndroidX laid out on it, read from `androidx-main-core-*.tsv` in the
-/// fixture directory the Kotlin player's tests share.
+/// One AndroidX run of a size-animation document: the host's inputs and the bounds AndroidX laid
+/// out on each frame, from `androidx-main-core-*.tsv`.
 struct NativeSizeAnimationOracle {
   /// The fixture document, `<documentName>.rc`.
   let documentName: String
-  /// The host's `USER:v` write before each frame that has one, by 1-based frame number.
+  /// The host's `USER:v` write by 1-based frame.
   let hostValueWrites: [Int: Float]
-  /// The host density set before each frame that changes it; 1 until the first.
+  /// The host density by the frame that changes it; 1 until the first.
   let densityChanges: [Int: Float]
-  /// Whether the host lets layout changes animate (`animationEnabled` in the header): false for the
-  /// `-contextAnimOff` runs, which turn it off for the whole run.
+  /// The header's `animationEnabled`: false for the `-contextAnimOff` runs.
   let layoutAnimationsEnabled: Bool
   /// The document clock on each frame, in ms.
   let documentClockMillis: [Int]
-  /// The document clock on each frame, in seconds, as a host resolves it.
+  /// The document clock on each frame, in seconds.
   var documentClockSeconds: [TimeInterval] {
     documentClockMillis.map { TimeInterval($0) / Self.millisecondsPerSecond }
   }
   /// The bounds AndroidX laid out on each frame, by component id.
   let expectedBounds: [[Int: CGRect]]
 
-  /// What this player shows on each frame when every write lands on its own frame and the oracle's
-  /// clock steps evenly: AndroidX's frame after it, since AndroidX lays out a write made while
-  /// nothing animates a frame late. The last frame is past every move, as the oracle's last.
+  /// The bounds when each write lands on its own frame: AndroidX's next frame, since it lays out an
+  /// idle write a frame late. The last frame stays the oracle's last, past every move.
   var expectedBoundsWithWritesOnTheirOwnFrame: [[Int: CGRect]] {
     expectedBounds.indices.map { frame in expectedBounds[min(frame + 1, expectedBounds.count - 1)] }
   }
@@ -69,8 +66,7 @@ struct NativeSizeAnimationOracle {
     try Data(contentsOf: fixtureDirectory.appendingPathComponent("\(name).rc"))
   }
 
-  /// The core suite's `Fixtures/size-animation`, read from the source tree: a test bundle can only
-  /// carry resources from its own target's directory.
+  /// The core suite's `Fixtures/size-animation`: a test bundle carries only its own resources.
   private static let fixtureDirectory = URL(fileURLWithPath: #filePath)
     .deletingLastPathComponent().deletingLastPathComponent()
     .appendingPathComponent("RcNativePlayerCoreTests/Fixtures/size-animation")
@@ -95,6 +91,13 @@ struct NativeSizeAnimationOracle {
     return CGRect(x: edges[0], y: edges[1], width: edges[2], height: edges[3])
   }
 
+  /// Field `index` of the space-separated `header`.
+  private static func field(_ index: Int, of header: String) throws -> String {
+    let fields = header.components(separatedBy: " ")
+    try #require(fields.indices.contains(index), "\(header)")
+    return fields[index]
+  }
+
   private static let millisecondsPerSecond: TimeInterval = 1_000
   private static let oraclePrefix = "androidx-main-core-"
   private static let animationsOffField = "animationEnabled=false"
@@ -103,48 +106,33 @@ struct NativeSizeAnimationOracle {
   private static let documentNameField = 2
   /// `x,y,w,h`.
   private static let rectEdgeCount = 4
-
-  /// Field `index` of the space-separated `header`.
-  private static func field(_ index: Int, of header: String) throws -> String {
-    let fields = header.components(separatedBy: " ")
-    try #require(fields.indices.contains(index), "\(header)")
-    return fields[index]
-  }
   private static let clockColumn = 1
   /// `frame`, `clockMs`, `paints`, then one `x,y,w,h` column per component.
   private static let firstBoundsColumn = 3
 }
 
-/// What a host does in an oracle's run besides its writes, density changes and clock: the steps the
-/// oracle's case notes name, and host behaviour the reference never shows.
+/// Host steps an oracle run takes besides its writes, density changes and clock.
 struct NativeSizeAnimationHostSteps {
-  /// The host turns layout animation off before this frame and leaves it off, as the reference run
-  /// of `anim-off-mid` does (`RemoteContext.setAnimationEnabled(false)` from frame 4).
+  /// The frame from which animations are off, as `anim-off-mid`'s `setAnimationEnabled(false)`.
   var layoutAnimationsOffFromFrame: Int?
-  /// Before `frame`, the host opens a new session over fixture document `documentName`, as the
-  /// reference runs of `new-doc-mid` and `reopen-mid` do before frame 4.
+  /// The frame before which the host opens `documentName`, as `new-doc-mid` and `reopen-mid` do.
   var documentSwap: (frame: Int, documentName: String)?
-  /// How many times the host lays each frame out: a refinement or a second layout pass lays the
-  /// same frame out again.
+  /// Layout passes per frame; a second pass lays the same frame out again.
   var layoutPassesPerFrame = 1
-  /// Before this frame, the host resolves and lays out one frame more at the previous frame's
-  /// time, with nothing new: an update unrelated to the animation, such as another view's input.
+  /// The frame before which the host lays out an extra frame at the previous time with no change.
   var unrelatedFrameBefore: Int?
-  /// The time the host's clock reads on each frame, given the frame (from 1) and the oracle's
-  /// clock; nil reads the oracle's clock, as the Kotlin test's `hostClock`.
+  /// The host clock by frame (from 1) and oracle clock; nil reads the oracle's clock.
   var hostClock: ((_ frame: Int, _ oracleClockSeconds: TimeInterval) -> TimeInterval)?
-  /// Whether a write or density change made while nothing animates is handed over a frame late, as
-  /// AndroidX lays it out (`UPDATE_VARIABLES_BEFORE_LAYOUT = false`, CoreDocument.java:103): only
-  /// then do the oracle's frames line up with this player, which shows it on its own frame.
+  /// Hands idle inputs over a frame late, as AndroidX lays them out (CoreDocument.java:103), so the
+  /// oracle's frames line up with this player's.
   var writesWhileIdleLandAFrameLate = true
-  /// The system clock the size animations fall back on while the document's clock stands still.
-  /// The AndroidX runs time motions on their one injected clock, so by default it never moves.
+  /// The fallback clock while the document's clock stands still; still by default, as the oracles
+  /// run on one injected clock.
   var systemSeconds: @MainActor () -> TimeInterval = { 0 }
 }
 
-/// Plays `oracle` with no window: a session snapshot per frame at the oracle's clock, laid out by
-/// `NativeSizeAnimationLayoutItem`s through the session's size animations, as a host's views lay
-/// out; returns each oracle component's bounds per frame.
+/// Plays `oracle` without a window, laying each frame out as a host's views do; returns each
+/// oracle component's bounds per frame.
 @MainActor
 func playSizeAnimationOracle(
   _ oracle: NativeSizeAnimationOracle,
@@ -163,8 +151,7 @@ func playSizeAnimationOracle(
     item.update(snapshot.root)
     root = item
     layoutAnimations.beginFrame(at: timeSeconds)
-    // The reference's density is a document input (S9): a Swift host whose own density changes
-    // reopens the session, so the harness reports the root's size only.
+    // A host whose density changes reopens the session (S9), so only the root's size is reported.
     layoutAnimations.hostLaidOutRoot(size: sizeAnimationDocumentSize, densityScale: 1)
     item.frame = CGRect(origin: .zero, size: sizeAnimationDocumentSize)
     item.layoutAnimations = layoutAnimations
@@ -212,8 +199,7 @@ func playSizeAnimationOracle(
   }
 }
 
-/// A component of an oracle document laid out as a host's view is: its container places it
-/// through the session's size animations, and it arranges its own children in its laid-out size.
+/// A view-like layout item for one component of an oracle document.
 @MainActor
 final class NativeSizeAnimationLayoutItem: @preconcurrency NativeAnimatedLayoutItem {
   var layoutNode: NativeLayoutNode
@@ -242,7 +228,7 @@ final class NativeSizeAnimationLayoutItem: @preconcurrency NativeAnimatedLayoutI
     layoutChildren = children
   }
 
-  /// Takes the next frame's snapshot of the same tree, as a host's view updates in place.
+  /// Takes the next frame's snapshot of the same tree in place.
   func update(_ snapshot: NativeSwiftNodeSnapshot) {
     layoutNode = NativeLayoutNode(snapshot: snapshot)
     layoutCache.removeAll()
@@ -257,7 +243,7 @@ final class NativeSizeAnimationLayoutItem: @preconcurrency NativeAnimatedLayoutI
 
   func setNeedsLayout() {}
 
-  /// Lays this item and everything under it out, parents first, as a host's layout pass does.
+  /// Lays this subtree out, parents first.
   func layOutTree(engine: NativeLayoutEngine) {
     for child in layoutChildren where NativeLayoutEngine.isStructural(child.layoutNode) {
       child.frame = arrangedBounds
@@ -277,8 +263,7 @@ final class NativeSizeAnimationLayoutItem: @preconcurrency NativeAnimatedLayoutI
   }
 }
 
-/// The frames on which `actual` differs from `expected` by more than `tolerance` on any edge, one
-/// line each with both tables' values; empty when they match.
+/// One line per frame where `actual` is off `expected` by more than `tolerance`; empty on a match.
 func sizeAnimationMismatches(
   expected: [[Int: CGRect]], actual: [[Int: CGRect]],
   tolerance: CGFloat = sizeAnimationBoundsTolerance
@@ -297,17 +282,16 @@ func sizeAnimationMismatches(
   }
 }
 
-/// The oracles print AndroidX's float bounds to two decimals, and this player keeps float bounds
-/// too, so a correct frame differs from the oracle by its rounding: at most 0.005 px.
+/// The oracles round AndroidX's float bounds to two decimals: a correct frame is off by <= 0.005 px.
 let sizeAnimationBoundsTolerance: CGFloat = 0.01
 
 /// The oracle of one width change animating over the default spec, frames 100 ms apart.
 let sizeAnimationWidthOracle = "width-step100"
-/// The frame before which the reference runs of `anim-off-mid`, `new-doc-mid` and `reopen-mid`
-/// change the host: the width animation started on frame 3 is then running.
+/// The frame `anim-off-mid`, `new-doc-mid` and `reopen-mid` change the host before, mid-animation.
 let sizeAnimationHostChangeFrame = 4
 /// The oracle whose host opens `sizeAnimationNextDocumentName` mid-animation.
 let sizeAnimationNewDocumentOracle = "new-doc-mid-step100"
+/// The fixture document `sizeAnimationNewDocumentOracle` swaps in.
 let sizeAnimationNextDocumentName = "new-doc-mid-next"
 
 /// The oracle documents are 100 x 100.
