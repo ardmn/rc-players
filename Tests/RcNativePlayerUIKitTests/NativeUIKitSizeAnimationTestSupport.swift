@@ -97,12 +97,13 @@
     /// its frame 0 with `renderFrame(at:)`. `clock` also stands in for the system clock.
     static func openedWithoutAWindow(
       documentBytes: Data, hostRendersFrames: Bool = true,
+      androidCompatibility: RemoteComposeNativePlayerAndroidCompatibility = .disabled,
       clock: NativeManualPlayerClock = NativeManualPlayerClock()
     ) async throws -> RemoteComposeNativePlayerView {
       var errors: [RemoteComposeNativePlayerError] = []
       let player = RemoteComposeNativePlayerView(
-        data: documentBytes, resourceResolver: nil, clock: clock,
-        onError: { errors.append($0) })
+        data: documentBytes, androidCompatibility: androidCompatibility, resourceResolver: nil,
+        clock: clock, onError: { errors.append($0) })
       player.layoutAnimationSystemSeconds = { clock.now() }
       player.frame = CGRect(origin: .zero, size: sizeAnimationDocumentSize)
       try await player.waitUntilTheDocumentOpens()
