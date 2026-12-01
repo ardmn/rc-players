@@ -1547,6 +1547,13 @@ final object ee.schimke.composeai.rcplayer.runtime/RcToneSynthesizer { // ee.sch
     final fun synthesizeWav(kotlin/Float, kotlin/Float, kotlin/Float): kotlin/ByteArray? // ee.schimke.composeai.rcplayer.runtime/RcToneSynthesizer.synthesizeWav|synthesizeWav(kotlin.Float;kotlin.Float;kotlin.Float){}[0]
 }
 
+final const val ee.schimke.composeai.rcplayer.runtime/RC_MAX_FONT_WEIGHT // ee.schimke.composeai.rcplayer.runtime/RC_MAX_FONT_WEIGHT|{}RC_MAX_FONT_WEIGHT[0]
+    final fun <get-RC_MAX_FONT_WEIGHT>(): kotlin/Int // ee.schimke.composeai.rcplayer.runtime/RC_MAX_FONT_WEIGHT.<get-RC_MAX_FONT_WEIGHT>|<get-RC_MAX_FONT_WEIGHT>(){}[0]
+final const val ee.schimke.composeai.rcplayer.runtime/RC_MIN_FONT_WEIGHT // ee.schimke.composeai.rcplayer.runtime/RC_MIN_FONT_WEIGHT|{}RC_MIN_FONT_WEIGHT[0]
+    final fun <get-RC_MIN_FONT_WEIGHT>(): kotlin/Int // ee.schimke.composeai.rcplayer.runtime/RC_MIN_FONT_WEIGHT.<get-RC_MIN_FONT_WEIGHT>|<get-RC_MIN_FONT_WEIGHT>(){}[0]
+final const val ee.schimke.composeai.rcplayer.runtime/RC_NORMAL_TEXT_WEIGHT // ee.schimke.composeai.rcplayer.runtime/RC_NORMAL_TEXT_WEIGHT|{}RC_NORMAL_TEXT_WEIGHT[0]
+    final fun <get-RC_NORMAL_TEXT_WEIGHT>(): kotlin/Int // ee.schimke.composeai.rcplayer.runtime/RC_NORMAL_TEXT_WEIGHT.<get-RC_NORMAL_TEXT_WEIGHT>|<get-RC_NORMAL_TEXT_WEIGHT>(){}[0]
+
 final val ee.schimke.composeai.rcplayer.runtime/hasPortableVisibilityAnimation // ee.schimke.composeai.rcplayer.runtime/hasPortableVisibilityAnimation|@ee.schimke.composeai.rcplayer.protocol.RcAnimationSpec{}hasPortableVisibilityAnimation[0]
     final fun (ee.schimke.composeai.rcplayer.protocol/RcAnimationSpec).<get-hasPortableVisibilityAnimation>(): kotlin/Boolean // ee.schimke.composeai.rcplayer.runtime/hasPortableVisibilityAnimation.<get-hasPortableVisibilityAnimation>|<get-hasPortableVisibilityAnimation>@ee.schimke.composeai.rcplayer.protocol.RcAnimationSpec(){}[0]
 final val ee.schimke.composeai.rcplayer.runtime/hostType // ee.schimke.composeai.rcplayer.runtime/hostType|@ee.schimke.composeai.rcplayer.runtime.RcNamedValue{}hostType[0]
@@ -1556,3 +1563,4 @@ final fun (ee.schimke.composeai.rcplayer.protocol/RcAnimationSpec).ee.schimke.co
 final fun (ee.schimke.composeai.rcplayer.protocol/RcOperation).ee.schimke.composeai.rcplayer.runtime/isLayoutComputeExecutable(): kotlin/Boolean // ee.schimke.composeai.rcplayer.runtime/isLayoutComputeExecutable|isLayoutComputeExecutable@ee.schimke.composeai.rcplayer.protocol.RcOperation(){}[0]
 final fun (ee.schimke.composeai.rcplayer.runtime/RcNamedValue).ee.schimke.composeai.rcplayer.runtime/fitsWireType(kotlin/Int?): kotlin/Boolean // ee.schimke.composeai.rcplayer.runtime/fitsWireType|fitsWireType@ee.schimke.composeai.rcplayer.runtime.RcNamedValue(kotlin.Int?){}[0]
 final fun ee.schimke.composeai.rcplayer.runtime/androidXMarqueeOffset(kotlin/Float, kotlin/Float, kotlin/Float, kotlin/Float, kotlin/Float): kotlin/Float // ee.schimke.composeai.rcplayer.runtime/androidXMarqueeOffset|androidXMarqueeOffset(kotlin.Float;kotlin.Float;kotlin.Float;kotlin.Float;kotlin.Float){}[0]
+final fun ee.schimke.composeai.rcplayer.runtime/rcFontWeight(kotlin/Float): kotlin/Int // ee.schimke.composeai.rcplayer.runtime/rcFontWeight|rcFontWeight(kotlin.Float){}[0]

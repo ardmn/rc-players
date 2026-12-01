@@ -126,6 +126,13 @@ public final class ee/schimke/composeai/rcplayer/runtime/RcFloatExpressionEvalua
 	public final fun operatorWord-TypcxcU (I)I
 }
 
+public final class ee/schimke/composeai/rcplayer/runtime/RcFontWeightKt {
+	public static final field RC_MAX_FONT_WEIGHT I
+	public static final field RC_MIN_FONT_WEIGHT I
+	public static final field RC_NORMAL_TEXT_WEIGHT I
+	public static final fun rcFontWeight (F)I
+}
+
 public final class ee/schimke/composeai/rcplayer/runtime/RcGraphicsLayerAnimator {
 	public fun <init> ()V
 	public final fun evaluate (Lee/schimke/composeai/rcplayer/protocol/RcGraphicsLayerModifier;Lee/schimke/composeai/rcplayer/runtime/RcPlayerState;F)Lee/schimke/composeai/rcplayer/runtime/RcGraphicsLayerValues;
