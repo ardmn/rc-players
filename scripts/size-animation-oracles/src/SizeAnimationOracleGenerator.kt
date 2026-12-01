@@ -65,13 +65,59 @@ private const val TABLE_PREFIX = "androidx-main-core"
 /** The frame the host swaps documents before, in `new-doc-mid` and `reopen-mid`. */
 private const val SWAP_FRAME = 4
 
+/** Box 10's height in the width cases. */
+private const val WIDTH_CASE_BOX_HEIGHT = 5f
+
+/** The width of a box whose width the host does not write. */
+private const val FIXED_BOX_WIDTH = 20f
+
+/** The height of both boxes in the `row-shift` row. */
+private const val ROW_BOX_HEIGHT = 10f
+
+/** Box 10's size before the first write, where it does not start at 0. */
+private const val INITIAL_SIZE = 10f
+
+/** Box 10's width in the document `new-doc-mid` swaps in. */
+private const val NEXT_DOCUMENT_INITIAL_WIDTH = 50f
+
+/** The frame of a case's first `USER:v` write; frame 1 lays out the initial value. */
+private const val FIRST_WRITE_FRAME = 2
+
+/** A frame while the first write animates: a retarget, density change or animation switch. */
+private const val MID_ANIMATION_FRAME = 4
+
+/** A frame after the first write's 300 ms motion has ended. */
+private const val AFTER_THE_MOTION_FRAME = 8
+
+/** The width cases' first target. */
+private const val FIRST_TARGET_WIDTH = 16f
+
+/** The width cases' second target: the whole document. */
+private const val SECOND_TARGET_WIDTH = 100f
+
+/** The `height` case's target. */
+private const val TARGET_HEIGHT = 40f
+
+/** The `row-shift` case's target width, which moves the neighbour box. */
+private const val ROW_SHIFT_TARGET_WIDTH = 50f
+
+/** The `density-mid` case's target width, in dp. */
+private const val DENSITY_MID_TARGET_WIDTH = 30f
+
+/** The density the `density-*` cases change to. */
+private const val CHANGED_DENSITY = 2f
+
 /** One clock schedule and host animation switch a case runs with. */
 private enum class Variant(val suffix: String, val stepMs: Long, val animationEnabled: Boolean) {
-  STEP_100("step100", STEP_MS, animationEnabled = true),
+  STEP_100(suffix = "step100", stepMs = STEP_MS, animationEnabled = true),
   /** The clock never moves. */
-  FROZEN_CLOCK("step0", 0L, animationEnabled = true),
+  FROZEN_CLOCK(suffix = "step0", stepMs = 0L, animationEnabled = true),
   /** The host calls `RemoteContext.setAnimationEnabled(false)` for the whole run. */
-  CONTEXT_ANIM_OFF("step100-contextAnimOff", STEP_MS, animationEnabled = false),
+  CONTEXT_ANIM_OFF(
+    suffix = "step100-contextAnimOff",
+    stepMs = STEP_MS,
+    animationEnabled = false,
+  ),
 }
 
 /** What the host does before each frame (1-based) of one document. */
@@ -97,82 +143,105 @@ private class Case(
 private object Documents {
   private val hostValue = Utils.asNan(HOST_VALUE_ID)
 
-  /** A column holding box 10 (width from `USER:v`, 5 high). */
+  /** A column holding box 10 (width from `USER:v`, [WIDTH_CASE_BOX_HEIGHT] high). */
   fun width(initialWidth: Float, disabled: Boolean = false, widthInDp: Boolean = false) =
-    build(initialWidth) { b ->
+    build(initialValue = initialWidth) { buffer ->
       ColumnLayout.apply(
-        b.buffer,
+        buffer.buffer,
         CONTAINER_ID,
         DEFAULT_ANIMATION,
         ColumnLayout.START,
         ColumnLayout.TOP,
         0f,
       )
-      container(b) { box(b, BOX_ID, hostValue, 5f, disabled, widthInDp) }
+      container(buffer) {
+        box(
+          buffer = buffer,
+          id = BOX_ID,
+          width = hostValue,
+          height = WIDTH_CASE_BOX_HEIGHT,
+          disabled = disabled,
+          widthInDp = widthInDp,
+        )
+      }
     }
 
-  /** A column holding box 10 (20 wide, height from `USER:v`). */
+  /** A column holding box 10 ([FIXED_BOX_WIDTH] wide, height from `USER:v`). */
   fun height(initialHeight: Float) =
-    build(initialHeight) { b ->
+    build(initialValue = initialHeight) { buffer ->
       ColumnLayout.apply(
-        b.buffer,
+        buffer.buffer,
         CONTAINER_ID,
         DEFAULT_ANIMATION,
         ColumnLayout.START,
         ColumnLayout.TOP,
         0f,
       )
-      container(b) { box(b, BOX_ID, 20f, hostValue) }
+      container(buffer) {
+        box(buffer = buffer, id = BOX_ID, width = FIXED_BOX_WIDTH, height = hostValue)
+      }
     }
 
-  /** A row: box 10 (width from `USER:v`, 10 high), then box 11 (20 x 10). */
+  /** A row of two [ROW_BOX_HEIGHT]-high boxes: 10 (width from `USER:v`), then 11 (fixed width). */
   fun rowShift(initialWidth: Float) =
-    build(initialWidth) { b ->
-      RowLayout.apply(b.buffer, CONTAINER_ID, DEFAULT_ANIMATION, RowLayout.START, RowLayout.TOP, 0f)
-      container(b) {
-        box(b, BOX_ID, hostValue, 10f)
-        box(b, NEIGHBOUR_BOX_ID, 20f, 10f)
+    build(initialValue = initialWidth) { buffer ->
+      RowLayout.apply(
+        buffer.buffer,
+        CONTAINER_ID,
+        DEFAULT_ANIMATION,
+        RowLayout.START,
+        RowLayout.TOP,
+        0f,
+      )
+      container(buffer) {
+        box(buffer = buffer, id = BOX_ID, width = hostValue, height = ROW_BOX_HEIGHT)
+        box(
+          buffer = buffer,
+          id = NEIGHBOUR_BOX_ID,
+          width = FIXED_BOX_WIDTH,
+          height = ROW_BOX_HEIGHT,
+        )
       }
     }
 
   private fun build(initialValue: Float, body: (RemoteComposeBuffer) -> Unit): ByteArray {
-    val b = RemoteComposeBuffer()
-    b.addHeader(
+    val buffer = RemoteComposeBuffer()
+    buffer.addHeader(
       shortArrayOf(Header.DOC_WIDTH, Header.DOC_HEIGHT),
       arrayOf<Any>(DOCUMENT_SIZE, DOCUMENT_SIZE),
     )
-    FloatConstant.apply(b.buffer, HOST_VALUE_ID, initialValue)
-    NamedVariable.apply(b.buffer, HOST_VALUE_ID, NamedVariable.FLOAT_TYPE, HOST_VALUE_NAME)
+    FloatConstant.apply(buffer.buffer, HOST_VALUE_ID, initialValue)
+    NamedVariable.apply(buffer.buffer, HOST_VALUE_ID, NamedVariable.FLOAT_TYPE, HOST_VALUE_NAME)
     // The container sits directly under the root, as AndroidX's writer does; under a content
     // wrapper the children are never measured.
-    RootLayoutComponent.apply(b.buffer, ROOT_ID)
-    body(b)
-    ContainerEnd.apply(b.buffer) // root
-    return b.buffer.buffer.copyOf(b.buffer.size)
+    RootLayoutComponent.apply(buffer.buffer, ROOT_ID)
+    body(buffer)
+    ContainerEnd.apply(buffer.buffer) // root
+    return buffer.buffer.buffer.copyOf(buffer.buffer.size)
   }
 
   /** Fills the document, then closes the container's content and the container. */
-  private fun container(b: RemoteComposeBuffer, children: () -> Unit) {
-    WidthModifierOperation.apply(b.buffer, DimensionModifierOperation.Type.FILL.ordinal, 1f)
-    HeightModifierOperation.apply(b.buffer, DimensionModifierOperation.Type.FILL.ordinal, 1f)
-    LayoutComponentContent.apply(b.buffer, CONTAINER_CONTENT_ID)
+  private fun container(buffer: RemoteComposeBuffer, children: () -> Unit) {
+    WidthModifierOperation.apply(buffer.buffer, DimensionModifierOperation.Type.FILL.ordinal, 1f)
+    HeightModifierOperation.apply(buffer.buffer, DimensionModifierOperation.Type.FILL.ordinal, 1f)
+    LayoutComponentContent.apply(buffer.buffer, CONTAINER_CONTENT_ID)
     children()
-    ContainerEnd.apply(b.buffer)
-    ContainerEnd.apply(b.buffer)
+    ContainerEnd.apply(buffer.buffer)
+    ContainerEnd.apply(buffer.buffer)
   }
 
   private fun box(
-    b: RemoteComposeBuffer,
+    buffer: RemoteComposeBuffer,
     id: Int,
     width: Float,
     height: Float,
     disabled: Boolean = false,
     widthInDp: Boolean = false,
   ) {
-    BoxLayout.apply(b.buffer, id, DEFAULT_ANIMATION, BoxLayout.START, BoxLayout.TOP)
+    BoxLayout.apply(buffer.buffer, id, DEFAULT_ANIMATION, BoxLayout.START, BoxLayout.TOP)
     if (disabled) {
       AnimationSpec.apply(
-        b.buffer,
+        buffer.buffer,
         DISABLED_ANIMATION_ID,
         DISABLED_SPEC_DURATION_MS,
         GeneralEasing.CUBIC_STANDARD,
@@ -185,77 +254,116 @@ private object Documents {
     val widthType =
       if (widthInDp) DimensionModifierOperation.Type.EXACT_DP
       else DimensionModifierOperation.Type.EXACT
-    WidthModifierOperation.apply(b.buffer, widthType.ordinal, width)
-    HeightModifierOperation.apply(b.buffer, DimensionModifierOperation.Type.EXACT.ordinal, height)
-    LayoutComponentContent.apply(b.buffer, id + CONTENT_ID_OFFSET)
-    ContainerEnd.apply(b.buffer)
-    ContainerEnd.apply(b.buffer)
+    WidthModifierOperation.apply(buffer.buffer, widthType.ordinal, width)
+    HeightModifierOperation.apply(
+      buffer.buffer,
+      DimensionModifierOperation.Type.EXACT.ordinal,
+      height,
+    )
+    LayoutComponentContent.apply(buffer.buffer, id + CONTENT_ID_OFFSET)
+    ContainerEnd.apply(buffer.buffer)
+    ContainerEnd.apply(buffer.buffer)
   }
 }
 
 private fun cases(): List<Case> {
   val width = Documents.width(initialWidth = 0f)
-  val widthInDp = Documents.width(initialWidth = 10f, widthInDp = true)
+  val widthInDp = Documents.width(initialWidth = INITIAL_SIZE, widthInDp = true)
   val basic = listOf(Variant.STEP_100, Variant.FROZEN_CLOCK, Variant.CONTEXT_ANIM_OFF)
+  val firstWrite = mapOf(FIRST_WRITE_FRAME to FIRST_TARGET_WIDTH)
+  val writeThenWriteAfterTheMotion =
+    mapOf(FIRST_WRITE_FRAME to FIRST_TARGET_WIDTH, AFTER_THE_MOTION_FRAME to SECOND_TARGET_WIDTH)
   // Clock +10 s on frame 5 (mid-animation) or frame 7 (idle).
   val jumpMid = clockAtSteps(0..3) + clockAtSteps(3..10).map { it + CLOCK_JUMP_MS }
   val jumpIdle = clockAtSteps(0..5) + clockAtSteps(5..10).map { it + CLOCK_JUMP_MS }
   val reopenMid = "reopen-mid"
   return listOf(
-    Case("width", width, mapOf(2 to 16f, 8 to 100f), headerHasDensity = false, variants = basic),
     Case(
-      "height",
-      Documents.height(initialHeight = 10f),
-      mapOf(2 to 40f),
+      name = "width",
+      document = width,
+      writes = writeThenWriteAfterTheMotion,
       headerHasDensity = false,
       variants = basic,
     ),
     Case(
-      "row-shift",
-      Documents.rowShift(initialWidth = 10f),
-      mapOf(2 to 50f),
+      name = "height",
+      document = Documents.height(initialHeight = INITIAL_SIZE),
+      writes = mapOf(FIRST_WRITE_FRAME to TARGET_HEIGHT),
+      headerHasDensity = false,
+      variants = basic,
+    ),
+    Case(
+      name = "row-shift",
+      document = Documents.rowShift(initialWidth = INITIAL_SIZE),
+      writes = mapOf(FIRST_WRITE_FRAME to ROW_SHIFT_TARGET_WIDTH),
       componentIds = listOf(BOX_ID, NEIGHBOUR_BOX_ID),
       headerHasDensity = false,
       variants = basic,
     ),
     Case(
-      "width-disabled",
-      Documents.width(initialWidth = 0f, disabled = true),
-      mapOf(2 to 16f, 8 to 100f),
+      name = "width-disabled",
+      document = Documents.width(initialWidth = 0f, disabled = true),
+      writes = writeThenWriteAfterTheMotion,
       headerHasDensity = false,
       variants = basic,
     ),
     Case(
-      "width-retarget",
-      width,
-      mapOf(2 to 16f, 4 to 100f),
+      name = "width-retarget",
+      document = width,
+      writes =
+        mapOf(FIRST_WRITE_FRAME to FIRST_TARGET_WIDTH, MID_ANIMATION_FRAME to SECOND_TARGET_WIDTH),
       headerHasDensity = false,
       variants = basic,
     ),
     Case(
-      "clock-back-mid",
-      width,
-      mapOf(2 to 16f),
+      name = "clock-back-mid",
+      document = width,
+      writes = firstWrite,
       clockMs = clockAtSteps(0..3) + clockAtSteps(1..8),
     ),
     Case(
-      "clock-back-after-end",
-      width,
-      mapOf(2 to 16f, 8 to 100f),
+      name = "clock-back-after-end",
+      document = width,
+      writes = writeThenWriteAfterTheMotion,
       clockMs = clockAtSteps(0..5) + clockAtSteps(0..5),
     ),
-    Case("density-between", widthInDp, emptyMap(), density = mapOf(2 to 2f)),
-    Case("density-mid", widthInDp, mapOf(2 to 30f), density = mapOf(4 to 2f)),
-    Case("clock-jump-mid", width, mapOf(2 to 16f), clockMs = jumpMid),
-    Case("clock-jump-idle", width, mapOf(2 to 16f, 8 to 100f), clockMs = jumpIdle),
-    Case("anim-off-mid", width, mapOf(2 to 16f, 8 to 100f), animationOffFrom = 4),
     Case(
-      "new-doc-mid",
-      width,
-      mapOf(2 to 16f, 8 to 100f),
-      swapTo = "new-doc-mid-next" to Documents.width(initialWidth = 50f),
+      name = "density-between",
+      document = widthInDp,
+      writes = emptyMap(),
+      density = mapOf(FIRST_WRITE_FRAME to CHANGED_DENSITY),
     ),
-    Case(reopenMid, width, mapOf(2 to 16f, 8 to 100f), swapTo = reopenMid to width),
+    Case(
+      name = "density-mid",
+      document = widthInDp,
+      writes = mapOf(FIRST_WRITE_FRAME to DENSITY_MID_TARGET_WIDTH),
+      density = mapOf(MID_ANIMATION_FRAME to CHANGED_DENSITY),
+    ),
+    Case(name = "clock-jump-mid", document = width, writes = firstWrite, clockMs = jumpMid),
+    Case(
+      name = "clock-jump-idle",
+      document = width,
+      writes = writeThenWriteAfterTheMotion,
+      clockMs = jumpIdle,
+    ),
+    Case(
+      name = "anim-off-mid",
+      document = width,
+      writes = writeThenWriteAfterTheMotion,
+      animationOffFrom = MID_ANIMATION_FRAME,
+    ),
+    Case(
+      name = "new-doc-mid",
+      document = width,
+      writes = writeThenWriteAfterTheMotion,
+      swapTo = "new-doc-mid-next" to Documents.width(initialWidth = NEXT_DOCUMENT_INITIAL_WIDTH),
+    ),
+    Case(
+      name = reopenMid,
+      document = width,
+      writes = writeThenWriteAfterTheMotion,
+      swapTo = reopenMid to width,
+    ),
   )
 }
 
@@ -320,7 +428,8 @@ private fun table(oracleCase: Case, variant: Variant): String {
       "animationEnabled=${variant.animationEnabled} writes=${oracleCase.writes}$density"
   val columns =
     "frame\tclockMs\tpaints\t" + oracleCase.componentIds.joinToString("\t") { "c$it x,y,w,h" }
-  return (listOf(header, columns) + run(oracleCase, variant)).joinToString("\n") + "\n"
+  val rows = run(oracleCase = oracleCase, variant = variant)
+  return (listOf(header, columns) + rows).joinToString("\n") + "\n"
 }
 
 /** Writes every fixture into the directory named by the first argument. */
@@ -336,7 +445,7 @@ fun main(args: Array<String>) {
           variant.suffix.replace(Variant.STEP_100.suffix, CLOCK_SUFFIX)
         else variant.suffix
       File(outputDir, "$TABLE_PREFIX-${oracleCase.name}-$suffix.tsv")
-        .writeText(table(oracleCase, variant))
+        .writeText(table(oracleCase = oracleCase, variant = variant))
     }
   }
 }
