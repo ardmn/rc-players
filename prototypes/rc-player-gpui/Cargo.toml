@@ -11,7 +11,7 @@ description = "Experimental Remote Compose (.rc) player prototype built with Zed
 # is frozen from Oct 2025 and fails to compile against current `libc` on Linux).
 gpui = { package = "gpui-pre", version = "0.3.15", features = ["test-support"] }
 gpui_platform = { package = "gpui-pre-platform", version = "0.3.15", features = ["x11", "wayland", "test-support"] }
-base64 = "0.22"
+base64 = "0.23"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
