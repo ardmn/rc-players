@@ -953,20 +953,11 @@ public fun RcDocument.composeSupportReport(
           "repeat delay" to operation.repeatDelayMillis.value,
           "initial delay" to operation.initialDelayMillis.value,
           "spacing" to operation.spacing.value,
-          "velocity" to operation.velocity.value,
         )
         .filter { (_, value) -> !value.isFinite() }
         .forEach { (name, _) ->
           issues += RcComposeSupportIssue(index, "MarqueeModifierOperation", "$name must be finite")
         }
-      if (operation.velocity.value <= 0f) {
-        issues +=
-          RcComposeSupportIssue(
-            index,
-            "MarqueeModifierOperation",
-            "velocity must be greater than zero",
-          )
-      }
     }
     if (operation is RcTouchExpression) {
       when {
