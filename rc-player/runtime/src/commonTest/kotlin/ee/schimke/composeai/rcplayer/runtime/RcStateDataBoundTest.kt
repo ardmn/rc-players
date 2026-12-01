@@ -12,11 +12,14 @@ import ee.schimke.composeai.rcplayer.protocol.RcTextData
 import ee.schimke.composeai.rcplayer.protocol.RcVersion
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 /**
  * AndroidX bounds a host's overrides and their clears to the state-data ids
  * (`RemoteComposeState.overrideData` and `clearDataOverride`, RemoteComposeState.java:266 and :455
- * at androidx-main 66ea9cc4).
+ * at androidx-main 66ea9cc4). Unlike AndroidX's `update*`, the player keeps a document's own write
+ * past the bound; the clear tests pin only that a clear leaves it.
  */
 class RcStateDataBoundTest {
   /** `clearDataOverride` returns before it touches an id past the bound. */
@@ -65,44 +68,58 @@ class RcStateDataBoundTest {
     assertEquals(WRITTEN_FLOAT, state.float(FIRST_ID_PAST_THE_BOUND))
   }
 
-  /**
-   * The rule a host answers with before it writes: what `setNamedValue` applies, which ignores a
-   * float array no float list holds. AndroidX drops a float past the bound (`overrideFloat`,
-   * RemoteComposeState.java:314) and keeps a colour at any id (`overrideColor`, :439).
-   */
   @Test
-  fun aHostValueIsAcceptedOnlyWhereSetNamedValueAppliesIt() {
-    val lastFloatInBound =
+  fun anUndeclaredNameIsNotAccepted() {
+    assertFalse(RcStateData.acceptsHostValue(variable = null, value = HOST_FLOAT))
+  }
+
+  @Test
+  fun aValueOfAnotherTypeIsNotAccepted() {
+    assertFalse(
+      RcStateData.acceptsHostValue(variable = LAST_FLOAT_IN_BOUND, value = HOST_TEXT),
+    )
+  }
+
+  /** `overrideFloat` keeps an id below `Limits.MAX_STATE_DATA` (RemoteComposeState.java:315). */
+  @Test
+  fun aFloatAtTheLastIdInTheBoundIsAccepted() {
+    assertTrue(RcStateData.acceptsHostValue(variable = LAST_FLOAT_IN_BOUND, value = HOST_FLOAT))
+  }
+
+  /** `overrideFloat` drops an id past the bound (RemoteComposeState.java:315). */
+  @Test
+  fun aFloatPastTheBoundIsNotAccepted() {
+    assertFalse(
+      RcStateData.acceptsHostValue(
+        variable = LAST_FLOAT_IN_BOUND.copy(id = FIRST_ID_PAST_THE_BOUND),
+        value = HOST_FLOAT,
+      ),
+    )
+  }
+
+  /** `overrideColor` keeps a colour at any id (RemoteComposeState.java:439). */
+  @Test
+  fun aColourPastTheBoundIsAccepted() {
+    val colourPastTheBound =
       RcNamedVariable(
-        id = RcStateData.MAX_STATE_DATA - 1,
-        type = RcNamedVariable.FLOAT_TYPE,
+        id = FIRST_ID_PAST_THE_BOUND,
+        type = RcNamedVariable.COLOR_TYPE,
         name = HOST_NAME,
       )
-    val floatPastTheBound = lastFloatInBound.copy(id = FIRST_ID_PAST_THE_BOUND)
-    val colorPastTheBound = floatPastTheBound.copy(type = RcNamedVariable.COLOR_TYPE)
-    val seriesInBound = lastFloatInBound.copy(type = RcNamedVariable.FLOAT_ARRAY_TYPE)
-    val float = RcNamedValue.FloatValue(WRITTEN_FLOAT)
 
-    val accepted =
-      listOf(
-        RcStateData.acceptsHostValue(variable = null, value = float),
-        RcStateData.acceptsHostValue(
-          variable = lastFloatInBound,
-          value = RcNamedValue.Text(WRITTEN_TEXT),
-        ),
-        RcStateData.acceptsHostValue(variable = lastFloatInBound, value = float),
-        RcStateData.acceptsHostValue(variable = floatPastTheBound, value = float),
-        RcStateData.acceptsHostValue(
-          variable = colorPastTheBound,
-          value = RcNamedValue.Color(argb = 0),
-        ),
-        RcStateData.acceptsHostValue(
-          variable = seriesInBound,
-          value = RcNamedValue.FloatArrayValue(List(RcFloatList.MAX_VALUES + 1) { WRITTEN_FLOAT }),
-        ),
-      )
+    assertTrue(
+      RcStateData.acceptsHostValue(variable = colourPastTheBound, value = RcNamedValue.Color(0)),
+    )
+  }
 
-    assertEquals(listOf(false, false, true, false, true, false), accepted)
+  /** `DataListFloat.read` caps a float list at 2000 values (DataListFloat.java:115). */
+  @Test
+  fun anArrayPastTheListCapIsNotAccepted() {
+    val seriesInBound = LAST_FLOAT_IN_BOUND.copy(type = RcNamedVariable.FLOAT_ARRAY_TYPE)
+    val pastTheCap =
+      RcNamedValue.FloatArrayValue(List(RcFloatList.MAX_VALUES + 1) { WRITTEN_FLOAT })
+
+    assertFalse(RcStateData.acceptsHostValue(variable = seriesInBound, value = pastTheCap))
   }
 
   private fun document(vararg operations: RcOperation) =
@@ -120,5 +137,15 @@ class RcStateDataBoundTest {
     const val WRITTEN_TEXT = "written"
     const val RECORDED_FLOAT = 1f
     const val WRITTEN_FLOAT = 7f
+
+    /** A host float variable at the last id AndroidX keeps an override at. */
+    val LAST_FLOAT_IN_BOUND =
+      RcNamedVariable(
+        id = RcStateData.MAX_STATE_DATA - 1,
+        type = RcNamedVariable.FLOAT_TYPE,
+        name = HOST_NAME,
+      )
+    val HOST_FLOAT = RcNamedValue.FloatValue(WRITTEN_FLOAT)
+    val HOST_TEXT = RcNamedValue.Text(WRITTEN_TEXT)
   }
 }

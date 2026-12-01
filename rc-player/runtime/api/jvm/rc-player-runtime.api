@@ -1088,6 +1088,7 @@ public final class ee/schimke/composeai/rcplayer/runtime/RcStateData {
 	public static final field INSTANCE Lee/schimke/composeai/rcplayer/runtime/RcStateData;
 	public static final field MAX_STATE_DATA I
 	public final fun acceptsHostValue (Lee/schimke/composeai/rcplayer/protocol/RcNamedVariable;Lee/schimke/composeai/rcplayer/runtime/RcNamedValue;)Z
+	public final fun changesFloat (Ljava/lang/Float;F)Z
 	public final fun keepsHostOverride (Lee/schimke/composeai/rcplayer/protocol/RcNamedVariable;)Z
 }
 

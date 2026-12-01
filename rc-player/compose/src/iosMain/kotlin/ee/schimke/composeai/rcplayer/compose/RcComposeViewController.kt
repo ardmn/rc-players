@@ -86,8 +86,7 @@ public class RcComposePlayerController {
    * infinities are taken, as AndroidX writes any float into a list.
    */
   public fun setFloatArray(name: String, values: FloatArray): Boolean {
-    // Counted before it is copied: a host's array can be far larger than a float list holds. The
-    // store checks the copy against `RcFloatList.canHold`.
+    // Counted before it is copied: a host's array can be far larger than a float list holds.
     if (values.size > RcFloatList.MAX_VALUES) return false
     return set(name = name, value = RcNamedValue.FloatArrayValue(values.toList()))
   }

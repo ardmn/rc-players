@@ -26,6 +26,13 @@ public object RcStateData {
     }
 
   /**
+   * Whether writing [written] over [held] changes the float `RcPlayerState` stores: AndroidX writes
+   * only a value `!=` the held one (RemoteComposeState.java:300), so -0 over 0 changes nothing.
+   */
+  public fun changesFloat(held: Float?, written: Float): Boolean =
+    held == null || (held != written && held.toRawBits() != written.toRawBits())
+
+  /**
    * Whether `RcPlayerState.setNamedValue` applies a host's [value] for [variable]: it is declared,
    * takes the value, [RcFloatList.canHold] an array, and [keepsHostOverride] keeps it.
    */

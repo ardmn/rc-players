@@ -1633,7 +1633,7 @@ private constructor(
     setFloat(operation.id, value)
     if (memo != null) {
       memo.inputs = inputs
-      memo.output = value.toRawBits()
+      memo.output = floats.peek(operation.id)?.toRawBits() ?: value.toRawBits()
     }
   }
 
@@ -2224,7 +2224,7 @@ private constructor(
           RcComponentValue.CONTENT_HEIGHT -> componentContentHeights[componentId] ?: geometry.height
           else -> error("Unknown ComponentValue type ${binding.type}")
         }
-      if (floats[binding.valueId]?.toRawBits() != value.toRawBits()) {
+      if (RcStateData.changesFloat(held = floats[binding.valueId], written = value)) {
         storeFloat(binding.valueId, value)
         if (changedCount == changedIds.size) changedIds = changedIds.copyOf(changedCount * 2)
         changedIds[changedCount++] = binding.valueId
@@ -2408,7 +2408,7 @@ private constructor(
         "Named variable '$name' has AndroidX type ${variable.type}, incompatible with ${value::class.simpleName}",
       )
     }
-    if (!RcStateData.keepsHostOverride(variable)) return
+    if (!RcStateData.acceptsHostValue(variable, value)) return
     when (value) {
       is RcNamedValue.Text -> setText(variable.id, value.value)
       // `setFloat`, not `storeFloat`: a host overriding a named *system* variable claims it, the
@@ -2427,9 +2427,7 @@ private constructor(
       is RcNamedValue.BooleanValue ->
         setNamedValue(name, RcNamedValue.Integer(if (value.value) 1 else 0))
       is RcNamedValue.FloatArrayValue ->
-        if (RcFloatList.canHold(value.values)) {
-          floatArrayOverrides[variable.id] = value.values.toFloatArray()
-        }
+        floatArrayOverrides[variable.id] = value.values.toFloatArray()
     }
   }
 }

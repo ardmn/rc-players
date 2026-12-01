@@ -57,7 +57,8 @@ class AndroidxHostValueParityTest {
   }
 
   // Ported from
-  // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-core/src/test/java/androidx/compose/remote/core/RemoteComposeStateTest.java (testBoundsChecking).
+  // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-core/src/test/java/androidx/compose/remote/core/RemoteComposeStateTest.java (testBoundsChecking),
+  // host side only: the player keeps a document's own write past the bound, which `update*` drops.
   @Test
   fun aHostFloatOutsideTheStateDataIdsIsDropped() {
     for (variableId in OUTSIDE_STATE_DATA) {
@@ -74,7 +75,8 @@ class AndroidxHostValueParityTest {
   }
 
   // Ported from
-  // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-core/src/test/java/androidx/compose/remote/core/RemoteComposeStateTest.java (testBoundsChecking).
+  // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-core/src/test/java/androidx/compose/remote/core/RemoteComposeStateTest.java (testBoundsChecking),
+  // host side only: the player keeps a document's own write past the bound, which `update*` drops.
   @Test
   fun aHostIntegerOutsideTheStateDataIdsIsDropped() {
     for (variableId in OUTSIDE_STATE_DATA) {
@@ -92,7 +94,8 @@ class AndroidxHostValueParityTest {
   }
 
   // Ported from
-  // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-core/src/test/java/androidx/compose/remote/core/RemoteComposeStateTest.java (testBoundsChecking).
+  // https://github.com/androidx/androidx/blob/66ea9cc404a4/compose/remote/remote-core/src/test/java/androidx/compose/remote/core/RemoteComposeStateTest.java (testBoundsChecking),
+  // host side only: the player keeps a document's own write past the bound, which `update*` drops.
   @Test
   fun aHostTextOutsideTheStateDataIdsIsDropped() {
     for (variableId in OUTSIDE_STATE_DATA) {
@@ -212,7 +215,7 @@ class AndroidxHostValueParityTest {
     this?.toRawBits() == other?.toRawBits() || (this?.isNaN() == true && other?.isNaN() == true)
 
   /** A word reading float variable [id]: the id in a NaN's payload (`Utils.asNan`). */
-  private fun reference(id: Int) = RcFloatWord(id or NAN_SIGN)
+  private fun reference(id: Int) = RcFloatWord(Utils.asNan(id).toRawBits())
 
   companion object {
     // Document ids: any distinct ids above the system variables.
@@ -232,12 +235,12 @@ class AndroidxHostValueParityTest {
     /** The text `testBoundsChecking` writes. */
     private const val BOUNDS_TEXT = "test"
 
-    /** A NaN's sign and exponent bits; the low bits carry a variable id. */
-    private const val NAN_SIGN = 0xff800000.toInt()
-
     /** A dynamic list's size and the index written into it: any index inside the list. */
     private const val LIST_SIZE = 2f
     private const val WRITTEN_INDEX = 1f
+
+    /** Past `Int.MAX_VALUE`, where Java's `(int)` view saturates. */
+    private const val PAST_INT_MAX = 3e9f
 
     /** A fraction each way, which Java's `(int)` view truncates toward zero. */
     private const val POSITIVE_WITH_FRACTION = 1.75f
@@ -255,8 +258,8 @@ class AndroidxHostValueParityTest {
         -0f,
         POSITIVE_WITH_FRACTION,
         NEGATIVE_WITH_FRACTION,
-        3e9f,
-        -3e9f,
+        PAST_INT_MAX,
+        -PAST_INT_MAX,
         Float.MAX_VALUE,
         Float.MIN_VALUE,
       )

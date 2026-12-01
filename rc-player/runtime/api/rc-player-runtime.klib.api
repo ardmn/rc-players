@@ -1541,6 +1541,7 @@ final object ee.schimke.composeai.rcplayer.runtime/RcStateData { // ee.schimke.c
         final fun <get-MAX_STATE_DATA>(): kotlin/Int // ee.schimke.composeai.rcplayer.runtime/RcStateData.MAX_STATE_DATA.<get-MAX_STATE_DATA>|<get-MAX_STATE_DATA>(){}[0]
 
     final fun acceptsHostValue(ee.schimke.composeai.rcplayer.protocol/RcNamedVariable?, ee.schimke.composeai.rcplayer.runtime/RcNamedValue): kotlin/Boolean // ee.schimke.composeai.rcplayer.runtime/RcStateData.acceptsHostValue|acceptsHostValue(ee.schimke.composeai.rcplayer.protocol.RcNamedVariable?;ee.schimke.composeai.rcplayer.runtime.RcNamedValue){}[0]
+    final fun changesFloat(kotlin/Float?, kotlin/Float): kotlin/Boolean // ee.schimke.composeai.rcplayer.runtime/RcStateData.changesFloat|changesFloat(kotlin.Float?;kotlin.Float){}[0]
     final fun keepsHostOverride(ee.schimke.composeai.rcplayer.protocol/RcNamedVariable): kotlin/Boolean // ee.schimke.composeai.rcplayer.runtime/RcStateData.keepsHostOverride|keepsHostOverride(ee.schimke.composeai.rcplayer.protocol.RcNamedVariable){}[0]
 }
 
