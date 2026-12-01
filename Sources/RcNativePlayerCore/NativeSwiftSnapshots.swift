@@ -907,8 +907,8 @@ public enum NativeSwiftGestureKind: Int, CaseIterable, Equatable, Sendable {
 /// AndroidX's `MarqueeModifierOperation`, with its float fields resolved for the frame.
 ///
 /// A marquee does not set `needsContinuousFrames`: content that fits its box never moves, and only
-/// the host's measurement knows whether it does. A host keeps the frames coming while a marquee's
-/// overflow is positive, as the Compose player acquires frame demand only then.
+/// the host's measurement knows whether it does. A host keeps the frames coming while
+/// `moves(overflowDistance:)`, as the Compose player acquires frame demand only then.
 public struct NativeSwiftMarqueeSnapshot: Equatable, Sendable {
   /// How many sweeps to run; -1 repeats forever. The reference's sinusoidal timeline ignores it.
   public let iterations: Int
@@ -921,8 +921,11 @@ public struct NativeSwiftMarqueeSnapshot: Equatable, Sendable {
   /// Speed in dp per second. The sinusoidal timeline sweeps a negative velocity as its magnitude.
   public let velocity: Float
 
-  /// Whether the content can move: NaN, an infinity or 0 hold it still.
-  public var sweeps: Bool { velocity.isFinite && velocity != 0 }
+  /// Whether content overrunning the component by `overflowDistance` moves, so a host needs
+  /// frames: it must overflow, and a velocity of NaN, an infinity or 0 holds it still.
+  public func moves(overflowDistance: Float) -> Bool {
+    velocity.isFinite && velocity != 0 && overflowDistance.isFinite && overflowDistance > 0
+  }
 
   public init(
     iterations: Int, animationMode: Int, repeatDelayMillis: Float, initialDelayMillis: Float,

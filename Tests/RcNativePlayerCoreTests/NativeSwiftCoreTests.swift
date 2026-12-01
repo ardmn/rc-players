@@ -2837,6 +2837,9 @@ import Testing
     // The velocity is the modifier's last word. AndroidX's cosine timeline sweeps -v as v
     // (MarqueeModifierOperation.java:180-184); NaN, an infinity or 0 hold the content still.
     let tickerVelocity = Float(60)
+    let tickerOverflow = Float(240)
+    let framesPerSecond = 60.0
+    let firstFrameSinceFirstPaint = 1.0
     func tickerMarquee(velocity: Float) throws -> NativeSwiftMarqueeSnapshot {
       var bytes = [UInt8](document)
       let word = withUnsafeBytes(of: tickerVelocity.bitPattern.bigEndian, Array.init)
@@ -2848,16 +2851,19 @@ import Testing
         marquee(in: try NativeSwiftDocumentSession.open(data: Data(bytes)).snapshot().root))
     }
     let reversed = try tickerMarquee(velocity: -tickerVelocity)
-    #expect(reversed.sweeps)
+    #expect(reversed.moves(overflowDistance: tickerOverflow))
+    #expect(!reversed.moves(overflowDistance: 0), "content that fits moved")
     for (frame, offset) in expected {
       let actual = reversed.offset(
-        overflowDistance: 240, density: 1, elapsedSeconds: 1 + frame / 60)
+        overflowDistance: tickerOverflow, density: 1,
+        elapsedSeconds: firstFrameSinceFirstPaint + frame / framesPerSecond)
       #expect(abs(actual - offset) < 0.5, "-v, frame \(frame): \(actual), expected \(offset)")
     }
     for still in [Float(0), .nan, .infinity, -.infinity] {
       let held = try tickerMarquee(velocity: still)
-      #expect(!held.sweeps, "\(still) swept")
-      #expect(held.offset(overflowDistance: 240, density: 1, elapsedSeconds: 2) == 0)
+      #expect(!held.moves(overflowDistance: tickerOverflow), "\(still) moved")
+      #expect(
+        held.offset(overflowDistance: tickerOverflow, density: 1, elapsedSeconds: 2) == 0)
     }
   }
 
