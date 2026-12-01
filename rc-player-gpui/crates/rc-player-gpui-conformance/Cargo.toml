@@ -11,6 +11,10 @@ publish = false
 name = "rc-player-gpui-conformance"
 path = "src/main.rs"
 
+[[bin]]
+name = "rc-gpui-render"
+path = "src/render_main.rs"
+
 [dependencies]
 rc-player-core.workspace = true
 rc-player-gpui.workspace = true

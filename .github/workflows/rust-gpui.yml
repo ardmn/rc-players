@@ -5,10 +5,14 @@ on:
     branches: [main]
     paths:
       - "rc-player-gpui/**"
+      - "scripts/check-gpui-render.sh"
+      - "scripts/package-gpui-render.sh"
       - ".github/workflows/rust-gpui.yml"
   pull_request:
     paths:
       - "rc-player-gpui/**"
+      - "scripts/check-gpui-render.sh"
+      - "scripts/package-gpui-render.sh"
       - ".github/workflows/rust-gpui.yml"
   workflow_dispatch:
 
@@ -37,7 +41,8 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             libfontconfig1-dev libfreetype-dev libxkbcommon-dev libxkbcommon-x11-dev \
-            libxcb1-dev libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev
+            libxcb1-dev libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev \
+            mesa-vulkan-drivers
 
       - name: Ensure rustfmt and clippy components
         run: rustup component add rustfmt clippy
@@ -53,6 +58,11 @@ jobs:
 
       - name: Check rc-player-gpui without default workbench feature
         run: cargo check -p rc-player-gpui --no-default-features --locked
+
+      - name: Build and smoke-test rc-gpui-render
+        run: |
+          cargo build --locked -p rc-player-gpui-conformance --bin rc-gpui-render
+          ../scripts/check-gpui-render.sh target/debug/rc-gpui-render
 
       - name: Verify crates.io packaging
         run: cargo package --workspace --exclude rc-player-gpui-conformance --locked
