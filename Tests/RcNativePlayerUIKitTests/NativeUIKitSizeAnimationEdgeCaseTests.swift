@@ -1,0 +1,225 @@
+#if canImport(UIKit)
+  import Foundation
+  @testable import RcNativePlayerCore
+  import RcNativePlayerTestDocuments
+  import Testing
+  import UIKit
+
+  @testable import RcNativePlayerUIKit
+
+  /// Edge cases of size animation on the UIKit player: a document switch, Reduce Motion turned off
+  /// again, leaving and returning to the window, a player sized by its content, graphics layers,
+  /// offsets and a density change. Every motion must land exactly on its target.
+  @MainActor @Suite struct NativeUIKitSizeAnimationEdgeCaseTests {
+    private typealias Documents = NativeSizeAnimationTestDocuments
+
+    private static let step = UIKitSizeAnimation.oracleStepSeconds
+    /// Steps from the write's frame to one past the default motion's end.
+    private static let stepsThroughTheMotion = 1...4
+    private static let writtenWidth = CGFloat(UIKitSizeAnimation.otherWrittenWidth)
+    private static let initialWidth = CGFloat(Documents.initialMeasuredBoxWidth)
+
+    // MARK: - Document switch
+
+    /// A new document is a new CoreDocument with its own components (the `new-doc-mid` oracle):
+    /// it shows its own layout at once, with no motion carried from the old document.
+    @Test func aDocumentLoadedMidAnimationShowsItsLayoutAtOnce() async throws {
+      let switchOracle = try NativeSizeAnimationOracle.load(sizeAnimationNewDocumentOracle)
+      let expectedWidth = try #require(
+        switchOracle.expectedBounds[sizeAnimationHostChangeFrame - 1][
+          UIKitSizeAnimation.componentID]
+      ).width
+      let animated = try await WidthOraclePlayer.opened()
+      try await animated.writeTheOracleWidth()
+      _ = try await animated.renderAnimationFrames(count: 1)
+
+      animated.player.load(
+        try NativeSizeAnimationOracle.documentData(named: sizeAnimationNextDocumentName))
+      try await animated.player.waitUntilTheDocumentOpens()
+      try await animated.player.renderAndInstallFrame(atSeconds: 2 * Self.step)
+
+      let shown = try #require(animated.player.shownBoxWidth)
+      #expect(abs(shown - expectedWidth) <= sizeAnimationBoundsTolerance, "shown \(shown)")
+      #expect(await !animated.player.requestsNextFrameOnceDemandSettles())
+    }
+
+    // MARK: - Reduce Motion
+
+    /// Reduce Motion snaps a write (AndroidX with animations off, Component.java:777); with it off
+    /// again, the next write animates.
+    @Test func turningReduceMotionOffAgainAnimatesTheNextWrite() async throws {
+      let player = try await Self.openedPlayer(Documents.boxFollowingAMeasuredWidth())
+      player.reducesMotion = { true }
+      try await player.writeBoxWidth(UIKitSizeAnimation.otherWrittenWidth)
+      let snapped = try #require(player.shownBoxWidth)
+
+      player.reducesMotion = { false }
+      try await player.writeBoxWidth(Documents.initialMeasuredBoxWidth)
+      try await player.renderAndInstallFrame(atSeconds: Self.step)
+      let animated = try #require(player.shownBoxWidth)
+
+      #expect(snapped == Self.writtenWidth)
+      #expect(animated > Self.writtenWidth && animated < Self.initialWidth, "\(animated)")
+    }
+
+    // MARK: - Leaving the window
+
+    /// Leaving the window mid-motion and returning lands the box (or resumes it from where it was,
+    /// never from the origin), and a later write animates again on the returned player.
+    @Test func returningToTheWindowMidAnimationLandsAndAnimatesTheNextWrite() async throws {
+      let animated = try await WidthOraclePlayer.opened(hostRendersFrames: false)
+      let window = UIWindow.shown(holding: animated.player)
+      defer { window.isHidden = true }
+      try await animated.writeTheOracleWidth()
+      let midMotion = try #require(try await animated.renderAnimationFrames(count: 1).first)
+
+      animated.player.removeFromSuperview()
+      window.addSubview(animated.player)
+      let afterReturn = try #require(
+        try await animated.renderAnimationFrames(count: 1, fromStep: 1).first)
+      _ = try await animated.renderAnimationFrames(count: 2, fromStep: 2)
+      let landed = try animated.showsTheWrittenWidth()
+      try await animated.player.writeHostValue(Documents.initialMeasuredBoxWidth)
+
+      #expect(afterReturn >= midMotion && afterReturn <= CGFloat(animated.writtenWidth))
+      #expect(landed)
+      #expect(await animated.player.requestsNextFrameOnceDemandSettles())
+    }
+
+    // MARK: - Sized by its content
+
+    /// A player that wraps its content animates the box's height while it follows it each frame,
+    /// never measures a non-finite or negative size, and ends as tall as the written height.
+    @Test func aPlayerSizedByItsContentAnimatesAndEndsAtTheWrittenHeight() async throws {
+      let writtenHeight = Documents.boxHeight * Self.heightGrowth
+      let player = try await Self.openedPlayer(Documents.boxWithAHostHeight())
+      player.contentSizing = .wrapContent
+      try await player.waitUntilTheDocumentOpens()
+      player.resizeToItsMeasuredSize()
+
+      try await player.writeHostValue(writtenHeight, named: Documents.boxHeightName)
+      player.resizeToItsMeasuredSize()
+      var frames: [(player: CGSize, box: CGFloat)] = []
+      for step in Self.stepsThroughTheMotion {
+        try await player.renderAndInstallFrame(atSeconds: TimeInterval(step) * Self.step)
+        player.resizeToItsMeasuredSize()
+        let box = try #require(player.componentView(showing: UIKitSizeAnimation.componentID))
+        frames.append((player.frame.size, box.frame.height))
+      }
+
+      let boxHeights = frames.map(\.box)
+      #expect(
+        frames.allSatisfy { $0.player.height.isFinite && $0.player.height >= 0 }, "\(frames)")
+      #expect(
+        boxHeights.contains { $0 > CGFloat(Documents.boxHeight) && $0 < CGFloat(writtenHeight) },
+        "\(boxHeights)")
+      #expect(boxHeights.last == CGFloat(writtenHeight))
+      #expect(frames.last?.player.height == CGFloat(writtenHeight))
+      #expect(await !player.requestsNextFrameOnceDemandSettles())
+    }
+
+    /// How many times its first height the wrapped box grows to: any growth.
+    private static let heightGrowth: Float = 4
+
+    // MARK: - Graphics layers
+
+    /// A graphics layer only paints, so the box's own bounds (not its rotated frame) carry the
+    /// layout size: its filling child matches them every frame and both land on the written size.
+    @Test func aRotatedBoxAnimatesItsBoundsAndItsChildMatchesThem() async throws {
+      let quarterTurn: [Documents.GraphicsLayerAttribute] = [
+        (NativeSwiftGraphicsLayerAttribute.rotationZ, Self.quarterTurnDegrees)
+      ]
+      let player = try await Self.openedPlayer(
+        Documents.boxWithAFillingChild(graphicsLayer: quarterTurn))
+
+      try await player.writeBoxWidth(UIKitSizeAnimation.otherWrittenWidth)
+      var frames: [(box: CGSize, child: CGSize)] = []
+      for step in Self.stepsThroughTheMotion {
+        try await player.renderAndInstallFrame(atSeconds: TimeInterval(step) * Self.step)
+        let box = try #require(player.componentView(showing: UIKitSizeAnimation.componentID))
+        let child = try #require(player.componentView(showing: Documents.fillingChildID))
+        frames.append((box.bounds.size, child.frame.size))
+      }
+
+      let written = CGSize(width: Self.writtenWidth, height: CGFloat(Documents.boxHeight))
+      #expect(
+        frames.allSatisfy {
+          abs($0.box.width - $0.child.width) <= sizeAnimationBoundsTolerance
+            && abs($0.box.height - $0.child.height) <= sizeAnimationBoundsTolerance
+        }, "\(frames)")
+      #expect(
+        frames.contains { $0.box.width > Self.writtenWidth && $0.box.width < Self.initialWidth })
+      #expect(frames.last?.box == written)
+      #expect(frames.last?.child == written)
+    }
+
+    private static let quarterTurnDegrees: Float = 90
+
+    // MARK: - Offsets
+
+    /// AndroidX translates by the offset when painting (OffsetModifierOperation.java:109-117), so
+    /// a written offset shows on its own frame and starts no motion.
+    @Test func anOffsetWriteShowsAtOnceWithoutAMotion() async throws {
+      let player = try await Self.openedPlayer(Documents.boxWithAHostWidthAndOffset())
+
+      try await player.writeHostValue(Self.writtenOffset, named: Documents.offsetXName)
+
+      let box = try #require(player.componentView(showing: UIKitSizeAnimation.componentID))
+      #expect(abs(box.frame.minX - CGFloat(Self.writtenOffset)) <= sizeAnimationBoundsTolerance)
+      #expect(await !player.requestsNextFrameOnceDemandSettles())
+    }
+
+    /// Any offset other than 0.
+    private static let writtenOffset: Float = 15
+
+    // MARK: - Density
+
+    /// A density change on a live player lands a running motion at once: Android recreates the
+    /// view on a density change and RemoteComposeView sets the density on attach
+    /// (RemoteComposeView.java:361-362), so components lay out afresh without a motion
+    /// (Component.java:776, `mFirstLayout`); AndroidX core alone (`density-mid`) would animate.
+    /// UIKit points are dp, so the landed width is the written one.
+    @Test func aDensityChangeMidAnimationLandsTheMotionAtOnce() async throws {
+      let densityOracle = try NativeSizeAnimationOracle.load(Self.densityOracleName)
+      let changedDensity = try #require(densityOracle.densityChanges.values.first)
+      let initialWidth = try #require(
+        densityOracle.expectedBounds.first?[UIKitSizeAnimation.componentID]
+      ).width
+      let writtenWidth = try #require(densityOracle.hostValueWrites.values.first)
+      let player = try await RemoteComposeNativePlayerView.openedWithoutAWindow(
+        documentBytes: densityOracle.documentData())
+      try await player.writeHostValue(writtenWidth)
+      try await player.renderAndInstallFrame(atSeconds: Self.step)
+      let midMotion = try #require(player.shownBoxWidth)
+
+      player.configureHostDensity(changedDensity)
+      try await player.waitUntilTheDocumentOpens()
+      try await player.renderAndInstallFrame(atSeconds: 2 * Self.step)
+
+      let shown = try #require(player.shownBoxWidth)
+      #expect(midMotion > initialWidth && midMotion < CGFloat(writtenWidth), "\(midMotion)")
+      #expect(abs(shown - CGFloat(writtenWidth)) <= sizeAnimationBoundsTolerance, "shown \(shown)")
+      #expect(await !player.requestsNextFrameOnceDemandSettles())
+    }
+
+    /// The oracle whose host writes a dp width, then doubles the density mid-motion.
+    private static let densityOracleName = "density-mid-step100"
+
+    // MARK: - Helpers
+
+    /// A window-less player showing `document`, its host rendering frame 0.
+    private static func openedPlayer(_ document: Data) async throws
+      -> RemoteComposeNativePlayerView
+    {
+      try await RemoteComposeNativePlayerView.openedWithoutAWindow(documentBytes: document)
+    }
+  }
+
+  extension RemoteComposeNativePlayerView {
+    /// Writes `width` to the float named `NativeSizeAnimationTestDocuments.measuredBoxWidthName`
+    /// and lays out the frame the write produces.
+    fileprivate func writeBoxWidth(_ width: Float) async throws {
+      try await writeHostValue(width, named: NativeSizeAnimationTestDocuments.measuredBoxWidthName)
+    }
+  }
+#endif
