@@ -59,6 +59,9 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   var hostSetColors: Set<Int> = []
   /// Integer and text ids a host or action wrote, as opposed to ones only computations fill.
   var writtenIntegerAndTextIDs: Set<Int> = []
+  /// The text ids holding a host's string (set by name or by a custom component) and not since
+  /// overwritten by a document action or cleared; their values are the snapshot's `hostStrings`.
+  var hostTextIDs: Set<Int> = []
   /// Wall clock of the last resolution, read by animations and time attributes.
   var frameWallClock: NativeSwiftWallClock?
   /// Time of the last resolution, read by animations and time attributes.
@@ -233,6 +236,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     recordedIntegers = other.recordedIntegers
     hostSetColors = other.hostSetColors
     writtenIntegerAndTextIDs = other.writtenIntegerAndTextIDs
+    hostTextIDs = other.hostTextIDs
     frameWallClock = other.frameWallClock
     frameTimeSeconds = other.frameTimeSeconds
     resolvedFrameTime = other.resolvedFrameTime
@@ -418,7 +422,8 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
       conformanceAnimationSpecOrder: document.animationSpecOrder,
       conformancePathIDs: document.pathIDs, conformancePathTweenIDs: document.pathTweenIDs,
       conformanceShaderUniformNames: document.shaderUniformNames,
-      conformanceConditionalTraces: document.conditionalTraces)
+      conformanceConditionalTraces: document.conditionalTraces,
+      hostStrings: hostTextIDs.compactMap { texts[$0] })
     if canReuseStaticSnapshot(timeSeconds: timeSeconds, wallClock: wallClock) {
       staticSnapshotCache = StaticSnapshotCache(
         measuredComponents: measuredComponents, snapshot: snapshot)
