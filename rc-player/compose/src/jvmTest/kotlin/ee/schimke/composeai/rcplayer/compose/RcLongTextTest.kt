@@ -103,6 +103,43 @@ class RcLongTextTest {
     }
   }
 
+  /** A prefix in a box, or a run of lines, never ends between the halves of a surrogate pair. */
+  @Test
+  fun aCutTextNeverEndsInsideASurrogatePair() {
+    val text = EMOJI_AFTER_A_LETTER.repeat(EVERY_LINE_TEXT_CHARS / EMOJI_AFTER_A_LETTER.length)
+    var prefixes: List<RcShownTextLayout> = emptyList()
+    var runs: List<RcShownTextLayout> = emptyList()
+
+    render(width = PREFIX_BOX_WIDTH, height = SMALL_BOX) {
+      shownLayoutsOf(text = text, onTextLayout = { prefixes = it })
+    }
+    render(width = PREFIX_BOX_WIDTH, height = SMALL_BOX) {
+      Box(Modifier.wrapContentHeight(align = Alignment.Top, unbounded = true)) {
+        shownLayoutsOf(text = text, onTextLayout = { runs = it })
+      }
+    }
+
+    val prefix = prefixes.single().layout.layoutInput.text.text
+    assertTrue(prefix.length < text.length, "the box shows the whole text")
+    assertTrue(runs.size > 1, "every line shows in one run")
+    val cutTexts = listOf(prefix) + runs.map { it.layout.layoutInput.text.text }
+    assertTrue(cutTexts.none { it.last().isHighSurrogate() }, "a cut ends inside a surrogate pair")
+  }
+
+  @Composable
+  private fun shownLayoutsOf(text: String, onTextLayout: (List<RcShownTextLayout>) -> Unit) =
+    RcBasicText(
+      text = text,
+      modifier = Modifier,
+      onTextLayout = onTextLayout,
+      style = STYLE,
+      overflow = TextOverflow.Clip,
+      maxLines = Int.MAX_VALUE,
+      textMeasurer = rememberTextMeasurer(),
+      longTextLength = 0,
+      chunkLength = TEST_CHUNK_LENGTH,
+    )
+
   @Test
   fun anAutoSizedCutTextDrawsWhatTheWholeTextDraws() {
     val text = longText("x")
@@ -741,8 +778,6 @@ class RcLongTextTest {
         "words" to longText("word "),
         "mixed" to longText("Abc 123, déf-ghi; "),
         "lines" to longText("line\n"),
-        "cjk" to longText("漢字かな"),
-        "emoji" to longText("😀👍🏽"),
         "combining" to longText("é"),
         "digits" to longText("1234567890"),
         // A prefix of the short lines is narrower than the box, the whole text is not.
@@ -753,6 +788,15 @@ class RcLongTextTest {
         "hebrew words" to longText("\u05e9\u05dc\u05d5\u05dd "),
         "both directions" to longText("abc \u05d0\u05d1\u05d2 123 "),
       )
+
+    /**
+     * Texts in fallback fonts, which Linux draws in seconds per 20K chars (6.6 s of CJK without a
+     * CJK font): each is cut at the first prefix, so twice its length is enough.
+     */
+    val FALLBACK_FONT_TEXTS =
+      listOf("cjk" to "漢字かな", "emoji" to "😀👍🏽").map { (name, unit) ->
+        name to unit.repeat(2 * RC_FIRST_TEXT_PREFIX_LENGTH / unit.length)
+      }
 
     /** Narrower than a word, square, and wider than tall: width x height in px. */
     val BOXES = listOf(37 to 300, 200 to 200, 400 to 50)
@@ -788,6 +832,12 @@ class RcLongTextTest {
      * float's step 32K px down, the deepest line here, is 1/256 px.
      */
     const val WHOLE_TEXT_VERTICAL_DRIFT = 0.01f
+
+    /**
+     * A letter, then emoji of one and of two code points: 1,024, the first prefix, is 2 past a
+     * multiple of its 7 chars, so the prefix would end after the high half of 😀's pair.
+     */
+    const val EMOJI_AFTER_A_LETTER = "x\ud83d\ude00\ud83d\udc4d\ud83c\udffd"
 
     /** Chars of each text shown whole: tall enough for many runs, short enough to render. */
     const val EVERY_LINE_TEXT_CHARS = 4_000
@@ -893,11 +943,34 @@ class RcLongTextTest {
         )
       }
 
-    /** Every text in every box, style and line limit: 14 x 3 x 5 x 4 cases. */
-    val CUT_TEXT_CASES: List<CutTextCase> = TEXTS.flatMap { (textName, text) ->
-      BOXES.flatMap { (width, height) ->
-        STYLES.flatMap { (styleName, style) ->
-          LIMITS.map { limit ->
+    /**
+     * Every text in every box, style and line limit: 12 x 3 x 5 x 4 cases. A fallback-font text
+     * takes every box and limit at one style, and every style in one box.
+     */
+    val CUT_TEXT_CASES: List<CutTextCase> =
+      TEXTS.flatMap { text ->
+        cutTextCases(namedText = text, boxes = BOXES, styles = STYLES, limits = LIMITS)
+      } +
+        FALLBACK_FONT_TEXTS.flatMap { text ->
+          cutTextCases(namedText = text, boxes = BOXES, styles = STYLES.take(1), limits = LIMITS) +
+            cutTextCases(
+              namedText = text,
+              boxes = BOXES.take(1),
+              styles = STYLES.drop(1),
+              limits = LIMITS.take(1),
+            )
+        }
+
+    fun cutTextCases(
+      namedText: Pair<String, String>,
+      boxes: List<Pair<Int, Int>>,
+      styles: List<Pair<String, TextStyle>>,
+      limits: List<LineLimit>,
+    ): List<CutTextCase> {
+      val (textName, text) = namedText
+      return boxes.flatMap { (width, height) ->
+        styles.flatMap { (styleName, style) ->
+          limits.map { limit ->
             val label = "$textName in ${width}x$height, $styleName, $limit"
             CutTextCase(label, text, width, height, style, limit)
           }
