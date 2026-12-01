@@ -1617,7 +1617,7 @@ private constructor(
 
   public fun applyFloatExpression(operation: RcFloatExpression) {
     // Only a document action pins the id; a host write does not yet, unlike AndroidX's
-    // overrideFloat and the Swift player (a known limitation).
+    // overrideFloat (a known limitation, on both players).
     if (operation.id in overriddenFloats) return
     // Inputs unchanged since its last evaluation: its value stands, as Compose's `derivedStateOf`
     // keeps a value whose dependencies did not move. The inputs are read through the observed maps,
