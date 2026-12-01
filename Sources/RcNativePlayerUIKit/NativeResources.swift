@@ -215,9 +215,10 @@ private enum NativeUIKitImageScaleType {
 
 /// Where `ImageScaling` puts a bitmap in its destination, for the UIKit and AppKit renderers.
 enum NativeImageGeometry {
-  /// AndroidX's `ImageScaling.adjustDrawToType` (ImageScaling.java:135-200): each size and offset
-  /// cast as its `int` math does, in `CGFloat` so a huge value cannot trap; the aspect comparisons
-  /// read the unrounded destination, as its `float` ones do. Non-finite input gives `.zero`.
+  /// AndroidX's `ImageScaling.adjustDrawToType` (ImageScaling.java:134-232): each size and offset
+  /// cast as its `int` math does, in `CGFloat` so a huge value neither traps nor wraps as a Java
+  /// `int` overflow would; the aspect comparisons read the unrounded destination, as its `float`
+  /// ones do. Non-finite input gives `.zero`.
   static func destination(
     source: CGRect,
     destination: CGRect,

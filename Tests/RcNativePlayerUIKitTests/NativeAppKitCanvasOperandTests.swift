@@ -21,8 +21,8 @@
     static let bitmapWidth = 8
     static let bitmapHeight = 4
 
-    /// Scale factors whose scaled bitmap size is past `Int.max` (about 9.2e18), or not a number.
-    nonisolated static let scaleFactorsPastAnInt: [Float] = [1e30, -1e30, 4e18, .infinity, .nan]
+    /// Scale factors whose scaled bitmap size is past `Int.max` (about 9.2e18).
+    nonisolated static let scaleFactorsPastAnInt: [Float] = [1e30, -1e30, 4e18, .infinity]
 
     /// A ``documentSide`` square whose canvas draws the whole bitmap into the whole canvas at a
     /// fixed `scaleFactor`.

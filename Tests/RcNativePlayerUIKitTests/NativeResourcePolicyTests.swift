@@ -95,7 +95,7 @@ import Testing
         scaleFactor: 1) == .zero)
   }
 
-  /// `ImageScaling.adjustDrawToType` (ImageScaling.java:135-200) computes each size and offset in
+  /// `ImageScaling.adjustDrawToType` (ImageScaling.java:134-232) computes each size and offset in
   /// `int`: a 3×2 bitmap fit into 100×101 is 100 × 2 / 3 = 66 high, centred (101 − 66) / 2 = 17
   /// down, not 66.67 at 17.17.
   @Test func aFitBitmapIsSizedAndCentredInWholePixels() {
@@ -146,13 +146,13 @@ import Testing
   /// bitmap at 0.7f is exactly 7 wide, centred (10 − 7) / 2 = 1 in, where `Double` gives 6.99… = 6.
   @Test func aFixedScaleMultipliesInSinglePrecision() {
     let side = 10
-    let scaleFactor = CGFloat(Float(0.7))
+    let scaleFactorInexactInFloat = CGFloat(Float(0.7))
     let singlePrecisionPlacement = CGRect(x: 1, y: 1, width: 7, height: 7)
 
     let fixed = NativeImageGeometry.destination(
       source: CGRect(x: 0, y: 0, width: side, height: side),
       destination: CGRect(x: 0, y: 0, width: side, height: side),
-      scaleType: NativeSwiftImageScaleType.fixed, scaleFactor: scaleFactor)
+      scaleType: NativeSwiftImageScaleType.fixed, scaleFactor: scaleFactorInexactInFloat)
 
     #expect(fixed == singlePrecisionPlacement)
   }
