@@ -1,0 +1,132 @@
+#if canImport(UIKit)
+  import Foundation
+  import RcNativePlayerCore
+  import RcNativePlayerTestDocuments
+  import Testing
+  import UIKit
+
+  @testable import RcNativePlayerUIKit
+
+  /// AndroidX lays a size-animating text's lines out in its target size and paints them aligned in
+  /// and clipped to the box it animates through; the UIKit labels do the same, as on AppKit.
+  @MainActor @Suite struct NativeUIKitSizeAnimatingTextTests {
+    typealias Documents = NativeSizeAnimationTestDocuments
+
+    /// AndroidX lays a text's lines out in its target size (TextLayout.java:520-540) and animates
+    /// only the box painted around them, so its lines do not reflow mid-animation.
+    @Test func aSizeAnimatingTextBreaksItsLinesAtTheTargetWidth() async throws {
+      let text = try await UIKitResizingText.frames(
+        of: Documents.textWithAHostWidth(), resizedTo: UIKitSizeAnimation.otherWrittenWidth)
+
+      #expect(text.midAnimation.textBox.width > text.settled.textBox.width, "the box animates")
+      #expect(text.midAnimation.label.size == text.settled.label.size)
+    }
+
+    /// AndroidX aligns a size-animating text's lines in the box it is animating through and clips
+    /// them to it (TextLayout.java:339-367, CoreText.java:533-567).
+    @Test func aSizeAnimatingTextIsAlignedAndClippedInItsAnimatedBox() async throws {
+      let text = try await UIKitResizingText.frames(
+        of: Documents.textWithAHostWidth(alignment: .center),
+        resizedTo: UIKitSizeAnimation.otherWrittenWidth)
+
+      // TextLayout centres the block by half the content width it does not fill.
+      let centringShift = (text.midAnimation.textBox.width - text.settled.textBox.width) / 2
+      let shift = text.midAnimation.label.minX - text.settled.label.minX
+      #expect(abs(shift - centringShift) <= sizeAnimationBoundsTolerance, "shift \(shift)")
+      let clip = try #require(text.midAnimation.clip, "the text clips to its animated box")
+      #expect(clip == CGRect(origin: .zero, size: text.midAnimation.textBox.size))
+      #expect(text.settled.clip == nil, "settled text clips to its label only")
+    }
+
+    /// AndroidX keeps a right-aligned text's block at the right edge of a box growing around it
+    /// and clips it to that box (TextLayout.java:339-361).
+    @Test func aGrowingRightAlignedTextKeepsToTheRightEdgeOfItsAnimatedBox() async throws {
+      let text = try await UIKitResizingText.frames(
+        of: Documents.textWithAHostWidth(alignment: .right), resizedTo: Self.grownWidth)
+
+      #expect(text.midAnimation.textBox.width < text.settled.textBox.width, "the box grows")
+      let shift = text.midAnimation.label.maxX - text.settled.label.maxX
+      let shownWidthShortfall = text.midAnimation.textBox.width - text.settled.textBox.width
+      #expect(abs(shift - shownWidthShortfall) <= sizeAnimationBoundsTolerance, "shift \(shift)")
+      let clip = try #require(text.midAnimation.clip, "the text clips to its animated box")
+      #expect(clip == CGRect(origin: .zero, size: text.midAnimation.textBox.size))
+    }
+
+    /// AndroidX clips a text it paints as one run wider than its animated box even when its
+    /// overflow is visible (TextLayout.java:368-378, CoreText.java:562-572).
+    @Test func aSizeAnimatingVisibleOverflowTextClipsItsOneRunToItsAnimatedBox() async throws {
+      let text = try await UIKitResizingText.frames(
+        of: Documents.textWithAHostWidth(
+          overflow: NativeSwiftTextOverflow.visible, maximumLines: 1),
+        resizedTo: UIKitSizeAnimation.otherWrittenWidth)
+
+      let clip = try #require(text.midAnimation.clip, "the run clips to the animated box")
+      #expect(clip == CGRect(origin: .zero, size: text.midAnimation.textBox.size))
+      #expect(text.settled.clip == nil, "a settled visible overflow stays unclipped")
+    }
+
+    /// AndroidX leaves a visible-overflow text it lays out as wrapping lines unclipped while its
+    /// box animates (TextLayout.java:355-366, CoreText.java:549-560).
+    @Test func aSizeAnimatingVisibleOverflowTextKeepsItsWrappedLinesUnclipped() async throws {
+      let text = try await UIKitResizingText.frames(
+        of: Documents.textWithAHostWidth(overflow: NativeSwiftTextOverflow.visible),
+        resizedTo: UIKitSizeAnimation.otherWrittenWidth)
+
+      #expect(text.midAnimation.textBox.width > text.settled.textBox.width, "the box animates")
+      #expect(text.midAnimation.clip == nil)
+    }
+
+    /// Wider than `Documents.initialMeasuredBoxWidth`, and still inside the document.
+    private static let grownWidth = Float(sizeAnimationDocumentSize.width)
+  }
+
+  /// `Documents.textID` and its label, as one frame shows them.
+  private struct UIKitTextFrames {
+    /// The text component view's frame.
+    let textBox: CGRect
+    let label: CGRect
+    /// The label's mask in the text's coordinates, or nil when it is unmasked.
+    let clip: CGRect?
+  }
+
+  /// A size-animating text read mid-animation and once settled, after one width write.
+  private struct UIKitResizingText {
+    typealias Documents = NativeSizeAnimationTestDocuments
+
+    let midAnimation: UIKitTextFrames
+    let settled: UIKitTextFrames
+
+    /// The frame rendered right after the width is written.
+    private static let writeFrame = 1
+    /// Two 60 Hz frames after `writeFrame`: inside the default 300 ms motion, as on AppKit.
+    private static let midAnimationFrame = 3
+
+    /// Opens `document` without a window, writes `width` to the float named
+    /// `measuredBoxWidthName`, renders `writeFrame`, and reads the text on `midAnimationFrame` and
+    /// on a settled frame.
+    @MainActor static func frames(of document: Data, resizedTo width: Float) async throws
+      -> UIKitResizingText
+    {
+      let player = try await RemoteComposeNativePlayerView.openedWithoutAWindow(
+        documentBytes: document)
+
+      try await player.writeHostValue(width, named: Documents.measuredBoxWidthName)
+      try await player.renderSixtyHertzFrame(writeFrame)
+      let midAnimation = try await player.textFrames(atFrame: midAnimationFrame)
+      let settled = try await player.textFrames(atFrame: UIKitSizeAnimation.settledFrame)
+      return UIKitResizingText(midAnimation: midAnimation, settled: settled)
+    }
+  }
+
+  extension RemoteComposeNativePlayerView {
+    /// Renders 60 Hz frame `frame` and reads `Documents.textID` and its label there.
+    fileprivate func textFrames(atFrame frame: Int) async throws -> UIKitTextFrames {
+      try await renderSixtyHertzFrame(frame)
+      let text = try #require(componentView(showing: NativeSizeAnimationTestDocuments.textID))
+      let label = try #require(text.subviews.lazy.compactMap { $0 as? NativeTextLabel }.first)
+      return UIKitTextFrames(
+        textBox: text.frame, label: label.frame,
+        clip: label.layer.mask.map { label.convert($0.frame, to: text) })
+    }
+  }
+#endif
