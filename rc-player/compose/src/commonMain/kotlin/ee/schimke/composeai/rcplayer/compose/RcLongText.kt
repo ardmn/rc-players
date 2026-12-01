@@ -55,8 +55,15 @@ import kotlin.math.roundToInt
 // Our own code: AndroidX lays the whole text out and hangs on a 1 MB word. Skia breaks a long word
 // in quadratic time (fixed in Skia f49060a27f, not yet in skiko: CMP-11202).
 
-/** A layout of a text, of which the lines in [shownLines] are on screen. */
-internal class RcShownTextLayout(val layout: TextLayoutResult, val shownLines: IntRange)
+/**
+ * A layout of a text, of which the lines in [shownLines] are on screen, drawn [layoutTop] px below
+ * the whole text's top.
+ */
+internal class RcShownTextLayout(
+  val layout: TextLayoutResult,
+  val shownLines: IntRange,
+  val layoutTop: Float = 0f,
+)
 
 /**
  * [BasicText] that lays out only what can be seen of a text longer than [longTextLength]: a prefix
@@ -438,19 +445,18 @@ private class RcTextChunk(
   private val isLast: Boolean,
 ) {
   private val layout = shown.layout
-  private val firstTop = layout.getLineTop(shown.shownLines.first)
 
   /**
    * Where the next run's first line stands; for the last run, its last line's bottom. Lines overlap
    * by their leading, so a line's bottom is below the next line's top.
    */
   val bottom: Float =
-    top - firstTop +
+    shown.layoutTop +
       if (isLast) layout.getLineBottom(shown.shownLines.last)
       else layout.getLineTop(shown.shownLines.last + 1)
 
   /** Where [line] of this run's layout has its baseline in the whole text, px. */
-  fun baseline(line: Int): Float = top - firstTop + layout.getLineBaseline(line)
+  fun baseline(line: Int): Float = shown.layoutTop + layout.getLineBaseline(line)
 
   /**
    * Draws the shown lines; ink past the text's first or last line is drawn as the whole draws it.
@@ -460,7 +466,7 @@ private class RcTextChunk(
       val clipTop = if (isFirst) top - size.height else top
       val clipBottom = if (isLast) bottom + size.height else bottom
       clipRect(left = -size.width, top = clipTop, right = 2 * size.width, bottom = clipBottom) {
-        translate(top = top - firstTop) { drawText(layout) }
+        translate(top = shown.layoutTop) { drawText(layout) }
       }
     }
 }
@@ -530,6 +536,8 @@ private fun rcTextChunks(
   var lineStarts = listOf(0)
   // The first line keeps its own top, which a negative ascent can put above 0.
   var top: Float? = null
+  // Runs stand on baselines: Skia rounds each line's top and bottom, so stacking tops drifts.
+  var nextRunBaseline = 0f
   var length = chunkLength
   while (true) {
     val shownStart = lineStarts.last()
@@ -554,9 +562,15 @@ private fun rcTextChunks(
     wraps =
       wraps ||
         (firstShown until endShown).any { line -> !endsAtLineBreak(layout = layout, line = line) }
+    val layoutTop = if (top == null) 0f else nextRunBaseline - layout.getLineBaseline(firstShown)
     val chunk =
       RcTextChunk(
-        shown = RcShownTextLayout(layout = layout, shownLines = firstShown until endShown),
+        shown =
+          RcShownTextLayout(
+            layout = layout,
+            shownLines = firstShown until endShown,
+            layoutTop = layoutTop,
+          ),
         top = top ?: layout.getLineTop(firstShown),
         isFirst = top == null,
         isLast = isLast,
@@ -564,6 +578,7 @@ private fun rcTextChunks(
     chunks += chunk
     if (isLast) break
     top = chunk.bottom
+    nextRunBaseline = chunk.baseline(endShown)
     lineStarts = (firstShown..endShown).map { laidOut.start + layout.getLineStart(it) }
     length = chunkLength
   }

@@ -456,18 +456,20 @@ class RcLongTextTest {
     val visibleOverflow: Boolean,
   )
 
-  /** Where a line of a text starts, and its box in the whole text's coordinates, px. */
+  /**
+   * Where a line of a text starts, its baseline and its left and right edges in the whole text's
+   * coordinates, px. Not its top or bottom: Skia rounds those per line, the baseline it keeps
+   * exact.
+   */
   private data class LineGeometry(
     val start: Int,
-    val top: Float,
-    val bottom: Float,
+    val baseline: Float,
     val left: Float,
     val right: Float,
   ) {
     fun matches(other: LineGeometry): Boolean =
       start == other.start &&
-        abs(top - other.top) <= WHOLE_TEXT_VERTICAL_DRIFT &&
-        abs(bottom - other.bottom) <= WHOLE_TEXT_VERTICAL_DRIFT &&
+        abs(baseline - other.baseline) <= WHOLE_TEXT_VERTICAL_DRIFT &&
         abs(left - other.left) <= WHOLE_TEXT_HORIZONTAL_DRIFT &&
         abs(right - other.right) <= WHOLE_TEXT_HORIZONTAL_DRIFT
   }
@@ -499,8 +501,7 @@ class RcLongTextTest {
       (0 until whole.lineCount).map { line ->
         LineGeometry(
           start = whole.getLineStart(line),
-          top = whole.getLineTop(line),
-          bottom = whole.getLineBottom(line),
+          baseline = whole.getLineBaseline(line),
           left = whole.getLineLeft(line),
           right = whole.getLineRight(line),
         )
@@ -514,26 +515,23 @@ class RcLongTextTest {
   }
 
   /**
-   * The shown lines of [runs], placed in the whole text: each next line starts and stands where the
-   * run's own next line does, measured from the first run's first line.
+   * The shown lines of [runs], placed in the whole text: each next line starts where the run's own
+   * next line does, and each run's layout stands where the player draws it.
    */
   private fun shownLineGeometry(runs: List<RcShownTextLayout>): List<LineGeometry> {
     var textOffset = 0
-    var top = runs.firstOrNull()?.let { it.layout.getLineTop(it.shownLines.first) } ?: 0f
     return runs.flatMap { run ->
       val layout = run.layout
       run.shownLines.map { line ->
         val geometry =
           LineGeometry(
             start = textOffset,
-            top = top,
-            bottom = top + layout.getLineBottom(line) - layout.getLineTop(line),
+            baseline = run.layoutTop + layout.getLineBaseline(line),
             left = layout.getLineLeft(line),
             right = layout.getLineRight(line),
           )
         if (line + 1 < layout.lineCount) {
           textOffset += layout.getLineStart(line + 1) - layout.getLineStart(line)
-          top += layout.getLineTop(line + 1) - layout.getLineTop(line)
         }
         geometry
       }
@@ -785,8 +783,11 @@ class RcLongTextTest {
      */
     const val WHOLE_TEXT_HORIZONTAL_DRIFT = 0.05f
 
-    /** The same for line tops, rounded from float sums: line 630 of 24 px lines stands 1 px off. */
-    const val WHOLE_TEXT_VERTICAL_DRIFT = 1f
+    /**
+     * The same for baselines: the whole text and its runs sum line heights in another order, and a
+     * float's step 32K px down, the deepest line here, is 1/256 px.
+     */
+    const val WHOLE_TEXT_VERTICAL_DRIFT = 0.01f
 
     /** Chars of each text shown whole: tall enough for many runs, short enough to render. */
     const val EVERY_LINE_TEXT_CHARS = 4_000
