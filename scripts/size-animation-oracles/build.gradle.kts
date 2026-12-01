@@ -7,6 +7,14 @@ plugins { kotlin("jvm") version "2.4.21" apply false }
 val androidxDir: String by project
 val remoteDir = "$androidxDir/compose/remote"
 
+// Dependencies used by more than one project.
+val jspecify = "org.jspecify:jspecify:1.0.0"
+val androidxAnnotation = "androidx.annotation:annotation:1.9.1"
+val junit = "junit:junit:4.13.2"
+val json = "org.json:json:20231013"
+val snakeyaml = "org.yaml:snakeyaml:2.4"
+val truth = "com.google.truth:truth:1.4.5"
+
 subprojects {
   apply(plugin = "java-library")
   apply(plugin = "org.jetbrains.kotlin.jvm")
@@ -48,15 +56,15 @@ project(":core") {
     sourceSets.named("test") { kotlin.srcDir(rootProject.file("src")) }
   }
   dependencies {
-    "api"("org.jspecify:jspecify:1.0.0")
-    "api"("androidx.annotation:annotation:1.9.1")
-    "testImplementation"("junit:junit:4.13.2")
+    "api"(jspecify)
+    "api"(androidxAnnotation)
+    "testImplementation"(junit)
     "testImplementation"("org.jetbrains.kotlin:kotlin-test")
     "testImplementation"("org.mockito:mockito-core:4.8.0")
     "testImplementation"("org.mockito.kotlin:mockito-kotlin:4.0.0")
-    "testImplementation"("org.json:json:20231013")
-    "testImplementation"("org.yaml:snakeyaml:2.4")
-    "testImplementation"("com.google.truth:truth:1.4.5")
+    "testImplementation"(json)
+    "testImplementation"(snakeyaml)
+    "testImplementation"(truth)
     "testImplementation"(project(":creation"))
     "testImplementation"(project(":testutils"))
     "testImplementation"(project(":generator"))
@@ -75,32 +83,32 @@ project(":creation") {
   androidxSources(module = "remote-creation-core", withTests = false)
   dependencies {
     "api"(project(":core"))
-    "api"("org.jspecify:jspecify:1.0.0")
-    "api"("androidx.annotation:annotation:1.9.1")
-    "compileOnly"("org.json:json:20231013")
+    "api"(jspecify)
+    "api"(androidxAnnotation)
+    "compileOnly"(json)
   }
 }
 
 project(":testutils") {
   androidxSources(module = "remote-core-testutils", withTests = false)
   dependencies {
-    "api"("org.jspecify:jspecify:1.0.0")
-    "api"("junit:junit:4.13.2")
-    "api"("com.google.truth:truth:1.4.5")
+    "api"(jspecify)
+    "api"(junit)
+    "api"(truth)
     "implementation"(project(":core"))
-    "implementation"("org.yaml:snakeyaml:2.4")
+    "implementation"(snakeyaml)
   }
 }
 
 project(":generator") {
   androidxSources(module = "remote-generator", withTests = false)
   dependencies {
-    "api"("org.jspecify:jspecify:1.0.0")
-    "api"("androidx.annotation:annotation:1.9.1")
-    "implementation"("org.json:json:20231013")
+    "api"(jspecify)
+    "api"(androidxAnnotation)
+    "implementation"(json)
     "implementation"("com.squareup:javapoet:1.13.0")
     "implementation"("com.squareup:kotlinpoet:2.1.0")
   }
 }
 
-project(":kruth-shim") { dependencies { "api"("com.google.truth:truth:1.4.5") } }
+project(":kruth-shim") { dependencies { "api"(truth) } }

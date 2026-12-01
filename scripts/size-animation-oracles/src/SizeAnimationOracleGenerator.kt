@@ -1,8 +1,5 @@
-// Generates Tests/RcNativePlayerCoreTests/Fixtures/size-animation: the .rc documents and the
-// per-frame bounds AndroidX remote-core lays them out at. See that directory's README.md.
-//
-// It lives in remote-core's test package because it drives CoreDocument with remote-core's own
-// test context (CustomVisibilityAnimationTest.TestRemoteContext), which is package-private.
+// Writes Tests/RcNativePlayerCoreTests/Fixtures/size-animation (see its README.md). It sits in
+// remote-core's package to use the package-private CustomVisibilityAnimationTest.TestRemoteContext.
 package androidx.compose.remote.core
 
 import androidx.compose.remote.core.operations.FloatConstant
@@ -57,6 +54,13 @@ private const val STEP_MS = 100L
 
 /** Any fixed instant works, only clock differences matter; this is the one the fixtures used. */
 private const val CLOCK_ORIGIN_MS = 1_787_243_445_000L
+
+/** How far the clock jumps forward in the `clock-jump-*` cases. */
+private const val CLOCK_JUMP_MS = 10_000L
+
+/** The file-name suffix of a case that runs on its own clock schedule. */
+private const val CLOCK_SUFFIX = "clock"
+private const val TABLE_PREFIX = "androidx-main-core"
 
 /** The frame the host swaps documents before, in `new-doc-mid` and `reopen-mid`. */
 private const val SWAP_FRAME = 4
@@ -194,8 +198,9 @@ private fun cases(): List<Case> {
   val widthInDp = Documents.width(initialWidth = 10f, widthInDp = true)
   val basic = listOf(Variant.STEP_100, Variant.FROZEN_CLOCK, Variant.CONTEXT_ANIM_OFF)
   // Clock +10 s on frame 5 (mid-animation) or frame 7 (idle).
-  val jumpMid = listOf(0L, 100, 200, 300) + (0 until 8).map { 10_300L + it * STEP_MS }
-  val jumpIdle = listOf(0L, 100, 200, 300, 400, 500) + (0 until 6).map { 10_500L + it * STEP_MS }
+  val jumpMid = clockAtSteps(0..3) + clockAtSteps(3..10).map { it + CLOCK_JUMP_MS }
+  val jumpIdle = clockAtSteps(0..5) + clockAtSteps(5..10).map { it + CLOCK_JUMP_MS }
+  val reopenMid = "reopen-mid"
   return listOf(
     Case("width", width, mapOf(2 to 16f, 8 to 100f), headerHasDensity = false, variants = basic),
     Case(
@@ -231,13 +236,13 @@ private fun cases(): List<Case> {
       "clock-back-mid",
       width,
       mapOf(2 to 16f),
-      clockMs = listOf(0L, 100, 200, 300, 100, 200, 300, 400, 500, 600, 700, 800),
+      clockMs = clockAtSteps(0..3) + clockAtSteps(1..8),
     ),
     Case(
       "clock-back-after-end",
       width,
       mapOf(2 to 16f, 8 to 100f),
-      clockMs = listOf(0L, 100, 200, 300, 400, 500, 0, 100, 200, 300, 400, 500),
+      clockMs = clockAtSteps(0..5) + clockAtSteps(0..5),
     ),
     Case("density-between", widthInDp, emptyMap(), density = mapOf(2 to 2f)),
     Case("density-mid", widthInDp, mapOf(2 to 30f), density = mapOf(4 to 2f)),
@@ -250,9 +255,12 @@ private fun cases(): List<Case> {
       mapOf(2 to 16f, 8 to 100f),
       swapTo = "new-doc-mid-next" to Documents.width(initialWidth = 50f),
     ),
-    Case("reopen-mid", width, mapOf(2 to 16f, 8 to 100f), swapTo = "reopen-mid" to width),
+    Case(reopenMid, width, mapOf(2 to 16f, 8 to 100f), swapTo = reopenMid to width),
   )
 }
+
+/** The clock, in ms, at each of [steps] [STEP_MS] apart. */
+private fun clockAtSteps(steps: IntRange): List<Long> = steps.map { it * STEP_MS }
 
 private fun open(bytes: ByteArray) =
   CoreDocument().apply {
@@ -265,8 +273,8 @@ private fun format(value: Float): String =
   else String.format(Locale.ROOT, "%.2f", value)
 
 /** One row per frame: frame, clock, paints, then `x,y,w,h` per component. */
-private fun run(case: Case, variant: Variant): List<String> {
-  var document = open(case.document)
+private fun run(oracleCase: Case, variant: Variant): List<String> {
+  var document = open(oracleCase.document)
   val context = CustomVisibilityAnimationTest.TestRemoteContext()
   context.mWidth = DOCUMENT_SIZE.toFloat()
   context.mHeight = DOCUMENT_SIZE.toFloat()
@@ -276,23 +284,23 @@ private fun run(case: Case, variant: Variant): List<String> {
   document.initializeContext(context)
   context.setAnimationEnabled(variant.animationEnabled)
   return (1..FRAMES).map { frame ->
-    val clockMs = case.clockMs?.get(frame - 1) ?: ((frame - 1) * variant.stepMs)
-    case.swapTo
+    val clockMs = oracleCase.clockMs?.get(frame - 1) ?: ((frame - 1) * variant.stepMs)
+    oracleCase.swapTo
       ?.takeIf { frame == SWAP_FRAME }
       ?.let { (_, bytes) ->
         document = open(bytes)
         document.initializeContext(context)
       }
     context.currentTime = CLOCK_ORIGIN_MS + clockMs
-    case.density[frame]?.let { context.setDensity(it) }
-    if (case.animationOffFrom != null && frame >= case.animationOffFrom) {
+    oracleCase.density[frame]?.let { context.setDensity(it) }
+    if (oracleCase.animationOffFrom != null && frame >= oracleCase.animationOffFrom) {
       context.setAnimationEnabled(false)
     }
     // loadFloat is what a host's named-value override does to the value and its listeners.
-    case.writes[frame]?.let { context.loadFloat(HOST_VALUE_ID, it) }
+    oracleCase.writes[frame]?.let { context.loadFloat(HOST_VALUE_ID, it) }
     document.paint(context, 0)
     val bounds =
-      case.componentIds.joinToString("\t") { id ->
+      oracleCase.componentIds.joinToString("\t") { id ->
         val component = document.getComponent(id)
         if (component == null) "-"
         else
@@ -304,28 +312,31 @@ private fun run(case: Case, variant: Variant): List<String> {
   }
 }
 
-private fun table(case: Case, variant: Variant): String {
-  val schedule = case.clockMs?.let { "clockMs=$it" } ?: "step=${variant.stepMs}ms"
-  val density = if (case.headerHasDensity) " density=${case.density}" else ""
+private fun table(oracleCase: Case, variant: Variant): String {
+  val schedule = oracleCase.clockMs?.let { "clockMs=$it" } ?: "step=${variant.stepMs}ms"
+  val density = if (oracleCase.headerHasDensity) " density=${oracleCase.density}" else ""
   val header =
-    "# androidx-main-core ${case.name} $schedule " +
-      "animationEnabled=${variant.animationEnabled} writes=${case.writes}$density"
-  val columns = "frame\tclockMs\tpaints\t" + case.componentIds.joinToString("\t") { "c$it x,y,w,h" }
-  return (listOf(header, columns) + run(case, variant)).joinToString("\n") + "\n"
+    "# $TABLE_PREFIX ${oracleCase.name} $schedule " +
+      "animationEnabled=${variant.animationEnabled} writes=${oracleCase.writes}$density"
+  val columns =
+    "frame\tclockMs\tpaints\t" + oracleCase.componentIds.joinToString("\t") { "c$it x,y,w,h" }
+  return (listOf(header, columns) + run(oracleCase, variant)).joinToString("\n") + "\n"
 }
 
 /** Writes every fixture into the directory named by the first argument. */
 fun main(args: Array<String>) {
   val outputDir = File(requireNotNull(args.firstOrNull()) { "usage: <output directory>" })
   outputDir.mkdirs()
-  for (case in cases()) {
-    File(outputDir, "${case.name}.rc").writeBytes(case.document)
-    case.swapTo?.let { (name, bytes) -> File(outputDir, "$name.rc").writeBytes(bytes) }
-    for (variant in case.variants) {
-      // A case with its own clock schedule is the "clock" variant, not "step100".
+  for (oracleCase in cases()) {
+    File(outputDir, "${oracleCase.name}.rc").writeBytes(oracleCase.document)
+    oracleCase.swapTo?.let { (name, bytes) -> File(outputDir, "$name.rc").writeBytes(bytes) }
+    for (variant in oracleCase.variants) {
       val suffix =
-        if (case.clockMs != null) variant.suffix.replace("step100", "clock") else variant.suffix
-      File(outputDir, "androidx-main-core-${case.name}-$suffix.tsv").writeText(table(case, variant))
+        if (oracleCase.clockMs != null)
+          variant.suffix.replace(Variant.STEP_100.suffix, CLOCK_SUFFIX)
+        else variant.suffix
+      File(outputDir, "$TABLE_PREFIX-${oracleCase.name}-$suffix.tsv")
+        .writeText(table(oracleCase, variant))
     }
   }
 }
