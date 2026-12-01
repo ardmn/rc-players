@@ -85,7 +85,6 @@ public enum NativeTexturePolicy {
     let maxX = floor(clipInBitmap.maxX / width)
     let minY = floor(clipInBitmap.minY / height)
     let maxY = floor(clipInBitmap.maxY / height)
-    guard [minX, maxX, minY, maxY].allSatisfy(\.isFinite) else { return }
 
     func drawTile(_ x: Int, _ y: Int) {
       context.saveGState()
@@ -107,7 +106,7 @@ public enum NativeTexturePolicy {
     }
     let columns = maxX - minX + 1
     let rows = maxY - minY + 1
-    // Past `Int32` a tile index has no computable position.
+    // Past `Int32`, or not a number, a tile index has no computable position.
     let largestTileIndex = CGFloat(Int32.max)
     guard columns > 0, rows > 0, columns * rows <= CGFloat(maximumTiles),
       [minX, maxX, minY, maxY].allSatisfy({ abs($0) <= largestTileIndex })

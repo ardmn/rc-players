@@ -96,28 +96,27 @@ import Testing
   }
 
   /// `ImageScaling.adjustDrawToType` (ImageScaling.java:135-200) computes each size and offset in
-  /// `int`: a 3×2 bitmap fit into 100×100 is 100 × 2 / 3 = 66 high, centred (100 − 66) / 2 = 17
-  /// down, not 66.67 at 16.67.
+  /// `int`: a 3×2 bitmap fit into 100×101 is 100 × 2 / 3 = 66 high, centred (101 − 66) / 2 = 17
+  /// down, not 66.67 at 17.17.
   @Test func aFitBitmapIsSizedAndCentredInWholePixels() {
-    let side = 100
+    let width = 100
+    let height = 101
     let bitmap = CGRect(x: 0, y: 0, width: 3, height: 2)
-    // In `int`: 100 * 2 / 3 = 66 high, (100 - 66) / 2 = 17 down.
-    let wholePixelFit = CGRect(x: 0, y: 17, width: side, height: 66)
+    let wholePixelFit = CGRect(x: 0, y: 17, width: width, height: 66)
 
     let fit = NativeImageGeometry.destination(
-      source: bitmap, destination: CGRect(x: 0, y: 0, width: side, height: side),
+      source: bitmap, destination: CGRect(x: 0, y: 0, width: width, height: height),
       scaleType: NativeSwiftImageScaleType.fit, scaleFactor: 1)
 
     #expect(fit == wholePixelFit)
   }
 
   /// A fixed scale truncates too: a 3-pixel bitmap at 1.5× is `(int) 4.5` = 4 wide, centred
-  /// (10 − 4) / 2 = 3 in.
+  /// (11 − 4) / 2 = 3 in.
   @Test func aFixedScaleBitmapIsSizedAndCentredInWholePixels() {
-    let side = 10
+    let side = 11
     let bitmapSide = 3
     let scaleFactor: CGFloat = 1.5
-    // In `int`: (int) (3 * 1.5) = 4 wide and high, (10 - 4) / 2 = 3 in.
     let wholePixelPlacement = CGRect(x: 3, y: 3, width: 4, height: 4)
 
     let fixed = NativeImageGeometry.destination(
@@ -126,6 +125,21 @@ import Testing
       scaleType: NativeSwiftImageScaleType.fixed, scaleFactor: scaleFactor)
 
     #expect(fixed == wholePixelPlacement)
+  }
+
+  /// `ImageScaling` picks the dominant side from the `float` destination
+  /// (`sw * height > width * sh`, ImageScaling.java:190): a 3×2 bitmap in 7.9×5 is height
+  /// dominated (15 < 15.8), so it is 5 × 3 / 2 = 7 wide and 5 high, not 7 × 2 / 3 = 4 high.
+  @Test func aFitBitmapPicksItsDominantSideFromTheUnroundedDestination() {
+    let bitmap = CGRect(x: 0, y: 0, width: 3, height: 2)
+    let destination = CGRect(x: 0, y: 0, width: 7.9, height: 5)
+    let heightDominatedFit = CGRect(x: 0, y: 0, width: 7, height: 5)
+
+    let fit = NativeImageGeometry.destination(
+      source: bitmap, destination: destination, scaleType: NativeSwiftImageScaleType.fit,
+      scaleFactor: 1)
+
+    #expect(fit == heightDominatedFit)
   }
 
   private func expect(

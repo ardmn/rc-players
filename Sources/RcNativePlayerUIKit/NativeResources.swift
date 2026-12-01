@@ -215,9 +215,9 @@ private enum NativeUIKitImageScaleType {
 
 /// Where `ImageScaling` puts a bitmap in its destination, for the UIKit and AppKit renderers.
 enum NativeImageGeometry {
-  /// AndroidX's `ImageScaling.adjustDrawToType` (ImageScaling.java:135-200), truncating each size
-  /// and offset as its `int` math does but in `CGFloat`, so a huge value cannot trap; non-finite
-  /// input gives `.zero`, as Skia's `quickReject` draws nothing.
+  /// AndroidX's `ImageScaling.adjustDrawToType` (ImageScaling.java:135-200): each size and offset
+  /// truncated as its `int` math does, but in `CGFloat` so a huge value cannot trap; the aspect
+  /// comparisons read the unrounded destination, as its `float` ones do. Non-finite input: `.zero`.
   static func destination(
     source: CGRect,
     destination: CGRect,
@@ -244,7 +244,7 @@ enum NativeImageGeometry {
       height = sourceHeight
     case NativeUIKitImageScaleType.inside:
       if !(destinationHeight > sourceHeight && destinationWidth > sourceWidth) {
-        if sourceWidth * destinationHeight > destinationWidth * sourceHeight {
+        if sourceWidth * destination.height > destination.width * sourceHeight {
           height = truncated(destinationWidth * sourceHeight / sourceWidth)
         } else {
           width = truncated(destinationHeight * sourceWidth / sourceHeight)
@@ -258,13 +258,13 @@ enum NativeImageGeometry {
     case NativeUIKitImageScaleType.fitHeight:
       width = truncated(destinationHeight * sourceWidth / sourceHeight)
     case NativeUIKitImageScaleType.fit:
-      if sourceWidth * destinationHeight > destinationWidth * sourceHeight {
+      if sourceWidth * destination.height > destination.width * sourceHeight {
         height = truncated(destinationWidth * sourceHeight / sourceWidth)
       } else {
         width = truncated(destinationHeight * sourceWidth / sourceHeight)
       }
     case NativeUIKitImageScaleType.crop:
-      if sourceWidth * destinationHeight < destinationWidth * sourceHeight {
+      if sourceWidth * destination.height < destination.width * sourceHeight {
         height = truncated(destinationWidth * sourceHeight / sourceWidth)
       } else {
         width = truncated(destinationHeight * sourceWidth / sourceHeight)
