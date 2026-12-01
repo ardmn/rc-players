@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -20,7 +21,6 @@ import ee.schimke.composeai.rcplayer.protocol.RcHeader
 import ee.schimke.composeai.rcplayer.protocol.RcHeightModifier
 import ee.schimke.composeai.rcplayer.protocol.RcLayoutContent
 import ee.schimke.composeai.rcplayer.protocol.RcNoArg
-import ee.schimke.composeai.rcplayer.protocol.RcOpcodes
 import ee.schimke.composeai.rcplayer.protocol.RcOperation
 import ee.schimke.composeai.rcplayer.protocol.RcRootLayout
 import ee.schimke.composeai.rcplayer.protocol.RcVersion
@@ -89,7 +89,7 @@ internal object RcFlatLayoutFixture {
         listOf(end, end, end, end),
     )
 
-  val end = RcNoArg(RcOpcodes.CONTAINER_END)
+  val end: RcNoArg = RC_CONTAINER_END
 
   fun assertSameBothWays(
     document: RcDocument,
@@ -101,8 +101,6 @@ internal object RcFlatLayoutFixture {
     room: Int = 0,
     /** Space below the player, so a child that overflows it downwards shows. */
     roomBelow: Int = 0,
-    /** Whether the per-component path must draw something, so the two cannot both be blank. */
-    drawsSomething: Boolean = true,
   ) {
     val prepared = RcPreparedDocument(document)
     assertTrue(prepared.plainComponents.isNotEmpty(), "nothing to flatten")
@@ -119,7 +117,11 @@ internal object RcFlatLayoutFixture {
             LocalRcFlattenLayout provides flatten,
           ) {
             val host =
-              if (unboundedHeight) Modifier.wrapContentHeight(unbounded = true) else Modifier
+              if (unboundedHeight) {
+                Modifier.wrapContentHeight(align = Alignment.Top, unbounded = true)
+              } else {
+                Modifier
+              }
             val size =
               if (roomBelow > 0) Modifier.width(width.dp).height(height.dp)
               else Modifier.width(width.dp)
@@ -139,7 +141,7 @@ internal object RcFlatLayoutFixture {
       }
     }
     val components = draw(flatten = false)
-    if (drawsSomething) assertTrue(components.any { it != 0 }, "nothing was drawn")
+    assertTrue(components.any { it != 0 }, "nothing was drawn")
     assertContentEquals(components, draw(flatten = true))
   }
 }

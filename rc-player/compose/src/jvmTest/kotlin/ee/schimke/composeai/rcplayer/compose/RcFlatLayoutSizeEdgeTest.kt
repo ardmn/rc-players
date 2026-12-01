@@ -49,14 +49,12 @@ class RcFlatLayoutSizeEdgeTest {
       val document = column(box(BELOW_ID, GREEN_BOX, BOX_WIDTH, BOX_HEIGHT), hugeBox)
 
       assertTrue(OUTER_ID in RcPreparedDocument(document).plainComponents, "not flattened")
-      // Neither path shows ink in this scene; what matters is that both lay it out, alike.
       for (unboundedHeight in listOf(false, true)) {
         assertSameBothWays(
           document,
           width = SCENE_WIDTH,
           height = SCENE_HEIGHT,
           unboundedHeight = unboundedHeight,
-          drawsSomething = false,
         )
       }
     }
@@ -114,12 +112,12 @@ class RcFlatLayoutSizeEdgeTest {
   }
 
   /**
-   * A required minimum width past `Int` or infinite takes the space there is, from the left edge,
-   * as an exact one does (min(maxWidth, size), LegacyMeasurePolicy.java:45).
+   * A required minimum width past `Constraints`, past `Int` or infinite takes the space there is,
+   * from the left edge, as an exact one does (min(maxWidth, size), LegacyMeasurePolicy.java:45).
    */
   @Test
-  fun aRequiredMinimumWidthPastIntOrInfiniteTakesTheSpaceThereIs() {
-    for (minimum in listOf(PAST_INT_FLOAT, Float.POSITIVE_INFINITY)) {
+  fun aRequiredMinimumWidthPastConstraintsTakesTheSpaceThereIs() {
+    for (minimum in listOf(PAST_CONSTRAINTS_FLOAT, PAST_INT_FLOAT, Float.POSITIVE_INFINITY)) {
       val required =
         RcDimensionConstraintsModifier(
           RcDimensionConstraintsModifier.REQUIRED_HORIZONTAL,
@@ -239,17 +237,19 @@ class RcFlatLayoutSizeEdgeTest {
     const val UNSET = -1f
     const val NEGATIVE_MAXIMUM = -5f
 
+    /** 2^20 px: past what a `Constraints` holds, well within an `Int`. */
+    val PAST_CONSTRAINTS_FLOAT = (1 shl (CONSTRAINTS_SIZE_BITS + 2)).toFloat()
+
     /**
      * 2^18 - 1, the first size a Compose `Constraints` cannot hold on either axis; 2^20; and 2^24,
      * past which a float skips integers.
      */
     val SIZES_PAST_CONSTRAINTS =
       listOf(
-          (1 shl CONSTRAINTS_SIZE_BITS) - 1,
-          1 shl (CONSTRAINTS_SIZE_BITS + 2),
-          1 shl FLOAT_SIGNIFICAND_BITS,
-        )
-        .map { it.toFloat() }
+        ((1 shl CONSTRAINTS_SIZE_BITS) - 1).toFloat(),
+        PAST_CONSTRAINTS_FLOAT,
+        (1 shl FLOAT_SIGNIFICAND_BITS).toFloat(),
+      )
 
     fun literal(value: Float) = RcFloatWord.literal(value)
   }

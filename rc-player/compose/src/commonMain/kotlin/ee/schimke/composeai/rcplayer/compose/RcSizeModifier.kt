@@ -16,7 +16,7 @@
 
 // Ported from Compose's SizeNode, which throws on a size Constraints can't hold:
 // https://cs.android.com/androidx/platform/frameworks/support/+/1bfc7665b7c6:compose/foundation/foundation-layout/src/commonMain/kotlin/androidx/compose/foundation/layout/Size.kt
-// Changed: Constraints come from rcConstraints, and a min past Int fills (see RcSizeBounds).
+// Changed: Constraints come from rcConstraints, a min past Constraints fills, a negative size is 0.
 
 package ee.schimke.composeai.rcplayer.compose
 
@@ -35,7 +35,9 @@ import androidx.compose.ui.unit.isSpecified
 
 /**
  * Compose's `width`, `height`, `widthIn`, `heightIn` and their `required` forms for any size: a
- * size past what `Constraints` holds takes the space there is, as LegacyMeasurePolicy.java:45 does.
+ * size past what `Constraints` holds takes the space there is, as AndroidX's `min(maxWidth, size)`
+ * does: `remote-core/.../managers/policies/LegacyMeasurePolicy.java:45-48` at androidx
+ * 4cd983e99fe1.
  */
 internal fun Modifier.rcSize(
   minWidth: Dp = Dp.Unspecified,
@@ -54,7 +56,8 @@ internal fun Modifier.rcExactHeight(height: Dp): Modifier =
 
 /**
  * `Constraints` as near the bounds as Compose can hold, the width first: one axis keeps up to
- * 262,142 px and the other what is left. Bounds it can hold come back as they are.
+ * 262,142 px and the other what is left (8,190 px when the width needs all of it). Bounds it can
+ * hold come back as they are.
  */
 internal fun rcConstraints(minWidth: Int, maxWidth: Int, minHeight: Int, maxHeight: Int) =
   Constraints.fitPrioritizingWidth(minWidth, maxWidth, minHeight, maxHeight)
@@ -75,8 +78,8 @@ private data class RcSizeElement(
 
 /**
  * A size's bounds in pixels, [Constraints.Infinity] for none: `SizeNode.targetConstraints`. A min
- * too large for an Int (from 2^31 px, +inf) is 0 here and [fillsWidth] / [fillsHeight]: it takes
- * the space there is, as AndroidX's min(maxWidth, size) does (LegacyMeasurePolicy.java:45).
+ * past what `Constraints` holds (from 262,143 px, +inf) is 0 here and [fillsWidth] / [fillsHeight]:
+ * it takes the space there is, as AndroidX's `min(maxWidth, size)` does.
  */
 private class RcSizeBounds(
   val minWidth: Int,
@@ -104,7 +107,7 @@ private class RcSizeBounds(
   fun constrainHeight(height: Int) = height.coerceIn(minHeight, maxHeight)
 }
 
-/** The largest size a `Constraints` holds on one axis, which keeps intrinsics clear of overflow. */
+/** The largest size a `Constraints` holds on one axis; a larger min fills. */
 private val LARGEST_CONSTRAINT_PIXELS =
   rcConstraints(Constraints.Infinity - 1, Constraints.Infinity - 1, 0, 0).maxWidth
 
@@ -117,25 +120,9 @@ private fun fillPixels(incomingMax: Int, max: Int): Int =
 
 private class RcSizeNode(element: RcSizeElement) : Modifier.Node(), LayoutModifierNode {
   var element: RcSizeElement = element
-    set(value) {
-      field = value
-      cachedBounds = null
-    }
-
-  /** [bounds] at [cachedBoundsDensity]: they change only with the element or the density. */
-  private var cachedBounds: RcSizeBounds? = null
-  private var cachedBoundsDensity = 0f
-
-  private val Density.bounds: RcSizeBounds
-    get() =
-      cachedBounds?.takeIf { cachedBoundsDensity == density }
-        ?: boundsInPixels().also {
-          cachedBounds = it
-          cachedBoundsDensity = density
-        }
 
   private fun Density.boundsInPixels(): RcSizeBounds {
-    // `roundToPx` reads -inf as Constraints.Infinity too; a negative size is none.
+    // `roundToPx` reads -inf as Constraints.Infinity too, so a negative size is 0 first.
     fun Dp.pixels(): Int? =
       when {
         !isSpecified -> null
@@ -147,8 +134,8 @@ private class RcSizeNode(element: RcSizeElement) : Modifier.Node(), LayoutModifi
     // Compose's SizeNode drops an unbounded min; here it fills (RcSizeBounds).
     val minWidth = element.minWidth.pixels()?.coerceIn(0, maxWidth) ?: 0
     val minHeight = element.minHeight.pixels()?.coerceIn(0, maxHeight) ?: 0
-    val fillsWidth = minWidth == Constraints.Infinity
-    val fillsHeight = minHeight == Constraints.Infinity
+    val fillsWidth = minWidth > LARGEST_CONSTRAINT_PIXELS
+    val fillsHeight = minHeight > LARGEST_CONSTRAINT_PIXELS
     return RcSizeBounds(
       minWidth = if (fillsWidth) 0 else minWidth,
       maxWidth = maxWidth,
@@ -163,10 +150,10 @@ private class RcSizeNode(element: RcSizeElement) : Modifier.Node(), LayoutModifi
     measurable: Measurable,
     constraints: Constraints,
   ): MeasureResult {
-    val target = bounds
+    val target = boundsInPixels()
     val minWidth = target.measureMinWidth(constraints)
     val minHeight = target.measureMinHeight(constraints)
-    val child =
+    val childConstraints =
       if (element.enforceIncoming) {
         // `Constraints.constrain`: the size, within the incoming bounds.
         rcConstraints(
@@ -200,19 +187,16 @@ private class RcSizeNode(element: RcSizeElement) : Modifier.Node(), LayoutModifi
           ),
         )
       }
-    val placeable = measurable.measure(child)
+    val placeable = measurable.measure(childConstraints)
     return layout(placeable.width, placeable.height) { placeable.placeRelative(0, 0) }
   }
-
-  /** A fixed size as an intrinsic one: no more than a `Constraints` holds. */
-  private fun fixed(size: Int): Int = rcConstraints(size, size, 0, 0).maxWidth
 
   override fun IntrinsicMeasureScope.minIntrinsicWidth(
     measurable: IntrinsicMeasurable,
     height: Int,
   ): Int {
-    val target = bounds
-    if (target.hasFixedWidth) return fixed(target.maxWidth)
+    val target = boundsInPixels()
+    if (target.hasFixedWidth) return target.maxWidth
     val childHeight = if (element.enforceIncoming) height else target.constrainHeight(height)
     return target.constrainWidth(measurable.minIntrinsicWidth(childHeight))
   }
@@ -221,8 +205,8 @@ private class RcSizeNode(element: RcSizeElement) : Modifier.Node(), LayoutModifi
     measurable: IntrinsicMeasurable,
     height: Int,
   ): Int {
-    val target = bounds
-    if (target.hasFixedWidth) return fixed(target.maxWidth)
+    val target = boundsInPixels()
+    if (target.hasFixedWidth) return target.maxWidth
     val childHeight = if (element.enforceIncoming) height else target.constrainHeight(height)
     return target.constrainWidth(measurable.maxIntrinsicWidth(childHeight))
   }
@@ -231,8 +215,8 @@ private class RcSizeNode(element: RcSizeElement) : Modifier.Node(), LayoutModifi
     measurable: IntrinsicMeasurable,
     width: Int,
   ): Int {
-    val target = bounds
-    if (target.hasFixedHeight) return fixed(target.maxHeight)
+    val target = boundsInPixels()
+    if (target.hasFixedHeight) return target.maxHeight
     val childWidth = if (element.enforceIncoming) width else target.constrainWidth(width)
     return target.constrainHeight(measurable.minIntrinsicHeight(childWidth))
   }
@@ -241,8 +225,8 @@ private class RcSizeNode(element: RcSizeElement) : Modifier.Node(), LayoutModifi
     measurable: IntrinsicMeasurable,
     width: Int,
   ): Int {
-    val target = bounds
-    if (target.hasFixedHeight) return fixed(target.maxHeight)
+    val target = boundsInPixels()
+    if (target.hasFixedHeight) return target.maxHeight
     val childWidth = if (element.enforceIncoming) width else target.constrainWidth(width)
     return target.constrainHeight(measurable.maxIntrinsicHeight(childWidth))
   }

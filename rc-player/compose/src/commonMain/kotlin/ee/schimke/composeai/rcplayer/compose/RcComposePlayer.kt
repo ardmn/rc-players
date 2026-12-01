@@ -9295,13 +9295,13 @@ private class RcFlatEngine(
   // [rcConstraints], not `copy`: a host's size may be past what a `Constraints` holds, where `copy`
   // throws.
   private fun Constraints.fixWidth(width: Int): Constraints {
-    val w = constrainWidth(width.coerceAtLeast(0))
-    return rcConstraints(w, w, minHeight, maxHeight)
+    val fixedWidth = constrainWidth(width.coerceAtLeast(0))
+    return rcConstraints(fixedWidth, fixedWidth, minHeight, maxHeight)
   }
 
   private fun Constraints.fixHeight(height: Int): Constraints {
-    val h = constrainHeight(height.coerceAtLeast(0))
-    return rcConstraints(minWidth, maxWidth, h, h)
+    val fixedHeight = constrainHeight(height.coerceAtLeast(0))
+    return rcConstraints(minWidth, maxWidth, fixedHeight, fixedHeight)
   }
 
   private fun androidx.compose.ui.graphics.drawscope.DrawScope.decorate(
