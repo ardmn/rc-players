@@ -84,19 +84,39 @@ import Testing
   /// bounds array; the last one applied sets `animateChanges` (LayoutComputeOperation.java:226-274,
   /// Component.java:779).
   @Test func theLayoutComputeABoxAppliesLastDecidesWhetherBoundsAnimate() {
-    let boxRunsComputes = NativeLayoutEngine.runsLayoutComputes(Self.container(Self.boxLayout))
-    let rowRunsComputes = NativeLayoutEngine.runsLayoutComputes(Self.container(Self.rowLayout))
+    // The reference's `componentKind` of a box and of a row container.
+    let boxLayout = "BoxLayout"
+    let rowLayout = "RowLayout"
+    // Any list id: the test seeds only this one.
+    let boundsListID = 1
+    // A container laid out by the reference's `layoutManager`.
+    func container(_ layoutManager: String) -> NativeLayoutNode {
+      var node = NativeLayoutNode(kind: .box)
+      node.componentKind = layoutManager
+      return node
+    }
+    // A LayoutCompute of `computeType`, its bounds array seeded as a dynamic list unless
+    // `hasBoundsArray` is false.
+    func layoutCompute(
+      _ computeType: Int, animatesChanges: Bool, hasBoundsArray: Bool = true
+    ) -> NativeSwiftLayoutComputeSnapshot {
+      NativeSwiftLayoutComputeSnapshot(
+        type: computeType, boundsID: boundsListID, animateChanges: animatesChanges, steps: [],
+        dynamicListIDs: hasBoundsArray ? [boundsListID] : [], lists: [:], values: [:])
+    }
+    let boxRunsComputes = NativeLayoutEngine.runsLayoutComputes(container(boxLayout))
+    let rowRunsComputes = NativeLayoutEngine.runsLayoutComputes(container(rowLayout))
     let positionComputeLast = NativeLayoutNode(
       kind: .box,
       layoutComputes: [
-        Self.layoutCompute(NativeSwiftLayoutComputeType.position, animatesChanges: false),
-        Self.layoutCompute(NativeSwiftLayoutComputeType.measure, animatesChanges: true),
+        layoutCompute(NativeSwiftLayoutComputeType.position, animatesChanges: false),
+        layoutCompute(NativeSwiftLayoutComputeType.measure, animatesChanges: true),
       ])
     let lastComputeWithoutBoundsArray = NativeLayoutNode(
       kind: .box,
       layoutComputes: [
-        Self.layoutCompute(NativeSwiftLayoutComputeType.measure, animatesChanges: false),
-        Self.layoutCompute(
+        layoutCompute(NativeSwiftLayoutComputeType.measure, animatesChanges: false),
+        layoutCompute(
           NativeSwiftLayoutComputeType.measure, animatesChanges: true, hasBoundsArray: false),
       ])
     let withoutComputes = NativeLayoutNode(kind: .box)
@@ -154,23 +174,6 @@ import Testing
     return move.from + progress * (move.to - move.from)
   }
 
-  /// A LayoutCompute of `computeType` whose bounds array is seeded as a dynamic list unless
-  /// `hasBoundsArray` is false.
-  private static func layoutCompute(
-    _ computeType: Int, animatesChanges: Bool, hasBoundsArray: Bool = true
-  ) -> NativeSwiftLayoutComputeSnapshot {
-    NativeSwiftLayoutComputeSnapshot(
-      type: computeType, boundsID: boundsListID, animateChanges: animatesChanges, steps: [],
-      dynamicListIDs: hasBoundsArray ? [boundsListID] : [], lists: [:], values: [:])
-  }
-
-  /// A container laid out by the reference's `layoutManager`.
-  private static func container(_ layoutManager: String) -> NativeLayoutNode {
-    var node = NativeLayoutNode(kind: .box)
-    node.componentKind = layoutManager
-    return node
-  }
-
   /// The frame `width-retarget` and `density-mid` change their target on, mid-animation.
   private static let retargetFrame = 4
   /// The frame their first move starts on: AndroidX lays the idle write before frame 2 out on 3.
@@ -190,9 +193,4 @@ import Testing
   private static let widthOracleMoveStartIndex = 2
   private static let widthOracleMoveEndIndex = 5
   private static let widthOracleMoveWidth: CGFloat = 16
-  /// The reference's `componentKind` of a box and of a row container.
-  private static let boxLayout = "BoxLayout"
-  private static let rowLayout = "RowLayout"
-  /// Any list id: the test seeds only this one.
-  private static let boundsListID = 1
 }
