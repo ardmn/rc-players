@@ -583,6 +583,8 @@
     let isJustified: Bool
     let isUnderlined: Bool
     let isStruckThrough: Bool
+    /// Whether `CoreText` autosizes the text, which lays it out as lines.
+    let isAutosized: Bool
     /// `CoreText`'s variation axes and layout features, in the one list the document wrote.
     let fontSettings: [NativeSwiftFontSetting]
 
@@ -607,6 +609,7 @@
       isJustified = false
       isUnderlined = false
       isStruckThrough = false
+      isAutosized = snapshot.autosizeForcesLineLayout
       fontSettings = snapshot.fontSettings
     }
   }

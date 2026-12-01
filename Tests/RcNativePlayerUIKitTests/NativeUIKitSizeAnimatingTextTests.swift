@@ -12,6 +12,23 @@
   @MainActor @Suite struct NativeUIKitSizeAnimatingTextTests {
     typealias Documents = NativeSizeAnimationTestDocuments
 
+    /// An autosized `CoreText` is measured as lines (CoreText.java:728-756), so a resize never paints
+    /// it as one run; AppKit reads the same autosize.
+    @Test func anAutosizedTextIsLaidOutAsLines() {
+      // Any font-size range; a normal weight and no font family, as the document's defaults.
+      let autosize = NativeSwiftTextAutosize(minimumFontSize: 8, maximumFontSize: 18)
+      let normalWeight: Float = 400
+      let noFontFamily = -1
+      let autosized = NativeSwiftTextSnapshot(
+        value: "", colorARGB: 0, size: autosize.maximumFontSize, style: NativeSwiftFontStyle.normal,
+        weight: normalWeight, familyID: noFontFamily,
+        alignment: .left, overflow: NativeSwiftTextOverflow.clip, maximumLines: Int.max,
+        autosize: autosize)
+
+      #expect(NativeTextStyle(swiftSnapshot: autosized).hasLineLayoutProperty)
+      #expect(!NativeTextStyle.default.hasLineLayoutProperty)
+    }
+
     /// AndroidX lays a text's lines out in its target size (TextLayout.java:520-540) and animates
     /// only the box painted around them, so its lines do not reflow mid-animation.
     @Test func aSizeAnimatingTextBreaksItsLinesAtTheTargetWidth() async throws {
