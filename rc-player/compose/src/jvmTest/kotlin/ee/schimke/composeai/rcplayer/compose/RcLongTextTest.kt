@@ -34,6 +34,7 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
@@ -308,7 +309,11 @@ class RcLongTextTest {
           val lineAlone =
             textMeasurer.measure(
               text = text.substring(whole.getLineStart(line), whole.getLineEnd(line)),
-              style = style,
+              style =
+                style.copy(
+                  lineHeightStyle =
+                    lineHeightStyleInTheWhole(line = line, lineCount = whole.lineCount),
+                ),
               constraints = Constraints(maxWidth = size.width.toInt()),
             )
           translate(top = whole.getLineBaseline(line) - lineAlone.getLineBaseline(0)) {
@@ -317,6 +322,23 @@ class RcLongTextTest {
         }
       },
     )
+  }
+
+  /**
+   * [LineHeightStyle.Default] trims only the whole text's first line's top and last line's bottom,
+   * so a line laid out alone keeps just the trims it has in the whole.
+   */
+  private fun lineHeightStyleInTheWhole(line: Int, lineCount: Int): LineHeightStyle {
+    val isFirst = line == 0
+    val isLast = line == lineCount - 1
+    val trim =
+      when {
+        isFirst && isLast -> LineHeightStyle.Trim.Both
+        isFirst -> LineHeightStyle.Trim.FirstLineTop
+        isLast -> LineHeightStyle.Trim.LastLineBottom
+        else -> LineHeightStyle.Trim.None
+      }
+    return LineHeightStyle(alignment = LineHeightStyle.Default.alignment, trim = trim)
   }
 
   /** A megabyte of one word draws its first frame within a budget wherever it is shown. */
