@@ -403,8 +403,8 @@
     /// Whether the window scene showing this view is in the foreground. A view that has not yet
     /// been in a scene counts as active, so it loads eagerly as it always has.
     private var isSceneActive = true
-    /// Whether the host's `renderFrame(at:)` drove the shown document's last frame, rather than the
-    /// player's own: without a window its size changes then animate over the host's frames.
+    /// Whether the host's `renderFrame(at:)` drove the last frame; a window-less player then
+    /// animates over the host's frames.
     private(set) var hostRendersFrames = false
     /// The window scene whose lifecycle notifications drive `isSceneActive`. Weak: a scene outlives
     /// its windows, not the other way round, and a view keeps following its last scene while it is
@@ -476,13 +476,11 @@
     private var animationTimeline = NativeAnimationTimeline()
     private(set) var frameSchedule = NativeFrameSchedule.idle
     private(set) var displayLink: CADisplayLink?
-    /// Reads Reduce Motion: the system setting unless a test supplies another. Replacing it acts as
-    /// the system's Reduce Motion notification.
+    /// Reads Reduce Motion; injectable. Replacing it acts as the system's change notification.
     var reducesMotion: @MainActor () -> Bool = NativeLayoutAnimations.systemReducesMotion {
       didSet { reduceMotionStatusDidChange() }
     }
-    /// The always-moving clock size animations fall back on while the document's clock stands
-    /// still; the system's unless a test supplies another.
+    /// Monotonic system time for size animations while the document clock stands still; injectable.
     var layoutAnimationSystemSeconds: @MainActor () -> TimeInterval = CACurrentMediaTime
     private lazy var displayLinkTarget = NativeDisplayLinkTarget { [weak self] in
       guard let self else { return false }
@@ -1180,8 +1178,8 @@
     /// Resolve another immutable frame from the retained runtime without decoding the document.
     ///
     /// Ignored while a frame is already on its way; deferred until queued input has been applied.
-    /// A host that calls it drives the shown document's frames until the player's own take over:
-    /// without a window, a size change then animates over its frames instead of showing at once.
+    /// Frames rendered this way drive size animations until the player's own frames take over,
+    /// so a window-less player animates over them.
     public func renderFrame(at timeSeconds: TimeInterval) {
       if resolvesFrames { hostRendersFrames = true }
       requestFrame(at: timeSeconds)
@@ -1657,8 +1655,7 @@
         at: layoutAnimationSeconds(resolvedAt: model.timeSeconds),
         framesFollow: (window != nil && isSceneActive) || hostRendersFrames
       ) { [weak self] needsFrames in
-        // A rise waits until after the layout pass, so the display link is not built inside it; a
-        // drop is applied in the pass that ends the motion, so no display-link frame follows it.
+        // A rise waits for the layout pass to end; a drop applies now, so no extra frame follows.
         if needsFrames {
           DispatchQueue.main.async { [weak self] in self?.layoutAnimationDemandChanged() }
         } else {
@@ -1872,16 +1869,16 @@
       }
     }
 
-    /// The time a frame's size animations run at: an input frame resolves at the last presented
-    /// time, which may be long past, so a change starts its motion no earlier than now.
+    /// The time a frame's size animations run at: never earlier than now, since an input frame
+    /// resolves at the last presented time.
     private func layoutAnimationSeconds(resolvedAt frameSeconds: TimeInterval) -> TimeInterval {
       guard animationTimeline.isRunning else { return frameSeconds }
 
       return max(frameSeconds, animationTimeline.sample(at: clock.now()))
     }
 
-    /// Shows every running size animation at its end from the next layout pass on, as AndroidX's
-    /// system clock (RemoteComposeView.java:1351) would have finished it once ours stopped.
+    /// Lands every running size animation on the next layout pass: our clock stopped, while
+    /// AndroidX's system clock would finish it (RemoteComposeView.java:1351).
     private func landLayoutAnimations() {
       guard case .presenting(let presentation) = state else { return }
 
@@ -1890,8 +1887,7 @@
       documentView?.setSubtreeNeedsLayout()
     }
 
-    /// One frame at a time, even under Reduce Motion: a running animation plays to its end on the
-    /// functional clock (`requestScheduledFrame`).
+    /// One frame at a time, even under Reduce Motion, so a running animation still reaches its end.
     private func layoutAnimationDemandChanged() {
       guard case .presenting(let presentation) = state else { return }
 

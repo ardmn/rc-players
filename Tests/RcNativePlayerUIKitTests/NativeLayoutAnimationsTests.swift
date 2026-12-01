@@ -5,48 +5,35 @@ import Testing
 @testable import RcNativePlayerCore
 @testable import RcNativePlayerUIKit
 
-/// How a host's containers place their children through the size animations, beyond the AndroidX
-/// oracles' single box: what a container arranges its children in, and what is never animated.
+/// How a host's containers place children through the size animations, beyond the oracles' single
+/// box, and the clock that times motions.
 @MainActor @Suite struct NativeLayoutAnimationsTests {
   private static let narrowWidth: CGFloat = 50
   private static let wideWidth: CGFloat = 100
   private static let boxHeight: CGFloat = 10
 
-  /// AndroidX measures a component's children in its target size and only moves and paints it at
-  /// its animated bounds (Component.layout, RootLayoutComponent.layout), so a child that fills an
-  /// animating box animates with it, frame for frame, instead of trailing it.
+  /// AndroidX measures children in the target size and paints the box at its animated bounds
+  /// (Component.layout, RootLayoutComponent.layout), so a filling child moves with the box.
   @Test func aChildThatFillsAnAnimatingBoxAnimatesWithIt() throws {
     let tree = FillingChildTree()
-    let clockSeconds = try Self.oracleClockSeconds()
 
-    let widths = clockSeconds.indices.map { frame in
-      tree.container.layoutNode.widthValue = frame == 0 ? Self.narrowWidth : Self.wideWidth
-      tree.layOut(at: clockSeconds[frame])
-      return (container: tree.container.frame.width, child: tree.child.frame.width)
-    }
+    let widths = try Self.containerAndChildWidthsWhileWidening(tree)
 
     #expect(widths.allSatisfy { $0.container == $0.child }, "\(widths)")
     #expect(widths.contains { $0.container > Self.narrowWidth && $0.container < Self.wideWidth })
   }
 
-  /// A structural wrapper's children are placed by the wrapper's parent, so a box under one still
-  /// arranges its own children through the animations.
+  /// The wrapper's parent places a structural wrapper's children; the box still animates its own.
   @Test func aChildThatFillsAnAnimatingBoxUnderAStructuralWrapperAnimatesWithIt() throws {
     let tree = FillingChildTree(underStructuralWrapper: true)
-    let clockSeconds = try Self.oracleClockSeconds()
 
-    let widths = clockSeconds.indices.map { frame in
-      tree.container.layoutNode.widthValue = frame == 0 ? Self.narrowWidth : Self.wideWidth
-      tree.layOut(at: clockSeconds[frame])
-      return (container: tree.container.frame.width, child: tree.child.frame.width)
-    }
+    let widths = try Self.containerAndChildWidthsWhileWidening(tree)
 
     #expect(widths.allSatisfy { $0.container == $0.child }, "\(widths)")
     #expect(widths.contains { $0.container > Self.narrowWidth && $0.container < Self.wideWidth })
   }
 
-  /// A GONE child is not placed; shown again, it appears where it is laid out on that frame, as
-  /// its visibility does.
+  /// A GONE child is not placed; shown again, it appears at that frame's bounds with its visibility.
   @Test func aChildShownAgainAtAnotherSizeLandsAtOnce() throws {
     let tree = FillingChildTree()
     let laterSeconds = try #require(Self.oracleClockSeconds().dropFirst().first)
@@ -64,9 +51,8 @@ import Testing
     #expect(!tree.layoutAnimations.needsNextFrame)
   }
 
-  /// A host clock that stops (frozen, or not a number) does not hold a motion: it runs on the
-  /// system clock meanwhile, as AndroidX times motions (RemoteComposeView.java:1351,
-  /// RemoteComposePlayer.kt:232).
+  /// A stopped host clock (frozen or not a number) does not hold a motion: the system clock times
+  /// it, as in AndroidX (RemoteComposeView.java:1351).
   @Test(arguments: [0, TimeInterval.nan])
   func aMotionUnderAStoppedHostClockEndsOnTheSystemClock(stoppedSeconds: TimeInterval) {
     let tree = FillingChildTree()
@@ -85,8 +71,7 @@ import Testing
     #expect(!tree.layoutAnimations.needsNextFrame)
   }
 
-  /// While the document's clock moves, it alone times motions: the system time between frames is
-  /// not counted twice.
+  /// A moving document clock alone times motions; system time between frames is not added.
   @Test func aMovingDocumentClockAloneTimesMotions() {
     var clock = NativeLayoutMotionClock()
     let documentStepSeconds = Self.defaultMotionSeconds / 2
@@ -100,8 +85,8 @@ import Testing
     #expect(second == documentStepSeconds)
   }
 
-  /// A view under a transform (a graphics layer's scale) arranges its children in its own
-  /// bounds, as before size animations: its frame is not its size there.
+  /// A scaled view (a graphics layer's scale) that is not animating arranges its children in its
+  /// own bounds: its frame is not its size there.
   @Test func aScaledViewArrangesItsChildrenInItsOwnBounds() {
     let laidOut = CGRect(origin: .zero, size: CGSize(width: Self.wideWidth, height: Self.boxHeight))
     let item = NativeSizeAnimationLayoutItem(
@@ -115,15 +100,15 @@ import Testing
     #expect(arranged == item.bounds)
   }
 
-  /// Mid-animation a scaled view still arranges its children in its laid-out size, in its own
-  /// bounds' units, not the size it animates through, as the reference lays out in the target.
+  /// Mid-animation a scaled view arranges its children in its laid-out size, in its own bounds'
+  /// units: AndroidX lays children out in the target size.
   @Test func aScaledViewMidAnimationArrangesItsChildrenInItsLaidOutSize() {
     let laidOut = CGRect(origin: .zero, size: CGSize(width: Self.wideWidth, height: Self.boxHeight))
     let item = NativeSizeAnimationLayoutItem(
       node: NativeLayoutNode(kind: .box, componentID: Self.scaledBoxID))
     item.transformScale = Self.graphicsLayerScale
     item.frame = CGRect(
-      origin: .zero, size: CGSize(width: Self.wideWidth / 2, height: Self.boxHeight))
+      origin: .zero, size: CGSize(width: Self.narrowWidth, height: Self.boxHeight))
     item.laidOutFrame = laidOut
 
     let arranged = item.arrangedBounds
@@ -134,13 +119,13 @@ import Testing
     #expect(arranged == CGRect(origin: .zero, size: laidOutInBounds))
   }
 
-  /// A scale a graphics layer applies in the tests.
+  /// A graphics layer's scale; any value other than 1 tells frame and bounds apart.
   private static let graphicsLayerScale: CGFloat = 0.5
-  /// The id of a box with nothing else in its document.
+  /// The id of the only box in its document.
   private static let scaledBoxID = 1
 
-  /// A frame that repeats the document time (an input between two display-link frames) moves
-  /// motions on the system clock, and the next document step does not count that time again.
+  /// A repeated document time (an input between display-link frames) moves on the system clock,
+  /// and the next document step does not count that time again.
   @Test func aRepeatedDocumentTimeIsNotCountedTwice() {
     var clock = NativeLayoutMotionClock()
     let frameSeconds = Self.defaultMotionSeconds / 2
@@ -153,24 +138,29 @@ import Testing
     #expect(nextFrame == frameSeconds)
   }
 
-  /// A document clock that starts as not a number and then turns finite carries on from the
-  /// motion time it handed out, rather than jumping to the document's time.
+  /// A document clock that turns finite after not a number carries on from the motion time it
+  /// handed out instead of jumping to the document's time.
   @Test func aClockThatTurnsFiniteAfterNotANumberCarriesOn() {
+    // Any system step inside a motion, and a document time many motions past every one handed out.
+    let systemStepsPerMotion: TimeInterval = 3
+    let motionsBeforeTheFiniteDocumentTime: TimeInterval = 10
+    let systemStepSeconds = Self.defaultMotionSeconds / systemStepsPerMotion
+    let firstFiniteSystemSeconds = 2 * systemStepSeconds
+    let nextSystemSeconds = firstFiniteSystemSeconds + systemStepSeconds
+    let firstFiniteDocumentSeconds = motionsBeforeTheFiniteDocumentTime * Self.defaultMotionSeconds
     var clock = NativeLayoutMotionClock()
-    let systemStepSeconds = Self.defaultMotionSeconds / 3
-    let laterDocumentSeconds = 10 * Self.defaultMotionSeconds
 
     _ = clock.motionSeconds(documentSeconds: .nan, systemSeconds: 0)
     let notANumber = clock.motionSeconds(documentSeconds: .nan, systemSeconds: systemStepSeconds)
     let firstFinite = clock.motionSeconds(
-      documentSeconds: laterDocumentSeconds, systemSeconds: 2 * systemStepSeconds)
+      documentSeconds: firstFiniteDocumentSeconds, systemSeconds: firstFiniteSystemSeconds)
     let next = clock.motionSeconds(
-      documentSeconds: laterDocumentSeconds + systemStepSeconds,
-      systemSeconds: 3 * systemStepSeconds)
+      documentSeconds: firstFiniteDocumentSeconds + systemStepSeconds,
+      systemSeconds: nextSystemSeconds)
 
     #expect(notANumber == systemStepSeconds)
-    #expect(abs(firstFinite - 2 * systemStepSeconds) < Self.clockRounding)
-    #expect(abs(next - 3 * systemStepSeconds) < Self.clockRounding)
+    #expect(abs(firstFinite - firstFiniteSystemSeconds) < Self.clockRounding)
+    #expect(abs(next - nextSystemSeconds) < Self.clockRounding)
   }
 
   /// Rounding of sums of seconds in Doubles.
@@ -186,8 +176,20 @@ import Testing
     try NativeSizeAnimationOracle.load(sizeAnimationWidthOracle).documentClockSeconds
   }
 
-  /// A root (a box here) holding a fixed-height box whose child fills it, directly or through a
-  /// structural content wrapper.
+  /// Lays `tree` out on the width oracle's clock, its box narrow on the first frame and wide after;
+  /// returns the box's and its child's width per frame.
+  private static func containerAndChildWidthsWhileWidening(
+    _ tree: FillingChildTree
+  ) throws -> [(container: CGFloat, child: CGFloat)] {
+    let clockSeconds = try oracleClockSeconds()
+    return clockSeconds.indices.map { frame in
+      tree.container.layoutNode.widthValue = frame == 0 ? narrowWidth : wideWidth
+      tree.layOut(at: clockSeconds[frame])
+      return (container: tree.container.frame.width, child: tree.child.frame.width)
+    }
+  }
+
+  /// A root box holding a fixed-size box whose child fills it, directly or through a wrapper.
   @MainActor private final class FillingChildTree {
     /// The system clock's seconds, which tests move by hand.
     var systemSeconds: TimeInterval = 0

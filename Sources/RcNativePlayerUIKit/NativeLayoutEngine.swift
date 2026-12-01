@@ -85,8 +85,7 @@ struct NativeLayoutNode: Equatable {
   /// reference's `mHasCanvasLayoutContent`, which makes `CanvasLayout` fill every child to its
   /// content size instead of laying them out as a `BoxLayout`.
   var hasCanvasContent: Bool = false
-  /// The component's `AnimationSpec`, which its size and position changes animate over; nil
-  /// `animationSpec` is the default spec.
+  /// The spec its size and position changes animate over; a nil spec means the default one.
   var animationSpecID: Int? = nil
   var animationSpec: NativeSwiftAnimationSpec? = nil
 }

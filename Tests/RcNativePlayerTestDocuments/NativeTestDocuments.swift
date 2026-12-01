@@ -106,10 +106,13 @@ public enum NativeTestDocuments {
     let wire = NativeTestWire()
     wire.header(width: size, height: size)
     wire.u8(Op.layoutRoot).int(1)
-    wire.box(id: boxID, size: 1, sizeType: NativeSwiftDimensionType.fill)
+    wire.box(id: boxID, size: wholeParentFraction, sizeType: NativeSwiftDimensionType.fill)
     wire.u8(Op.containerEnd)
     return wire.data
   }
+
+  /// A fill modifier's fraction of its parent that fills all of it.
+  private static let wholeParentFraction: Float = 1
 
   /// The id of the text in ``label()``.
   public static let labelID = 20

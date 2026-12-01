@@ -15,8 +15,11 @@
     private static let visibilityID = 550
     /// The side of the square box in `document`.
     private static let boxSide: CGFloat = 50
-    /// Halfway through `document`'s 300 ms exit.
-    private static let midExit: TimeInterval = 0.15
+    /// How long `document`'s enter and exit take, in ms.
+    private static let visibilityMilliseconds: Float = 300
+    /// Halfway through `document`'s exit.
+    private static let midExit = TimeInterval(visibilityMilliseconds) / millisecondsPerSecond / 2
+    private static let millisecondsPerSecond: TimeInterval = 1_000
 
     private struct Bytes {
       var data = Data()
@@ -90,7 +93,7 @@
       for opcode in [Op.modifierWidth, Op.modifierHeight] {
         bytes.u8(opcode)
         bytes.int(NativeSwiftDimensionType.exact)
-        bytes.float(50)
+        bytes.float(Float(Self.boxSide))
       }
       bytes.u8(Op.modifierBackground)
       for value in [0, 0, 0, 0] { bytes.int(value) }
@@ -102,7 +105,7 @@
       bytes.int(1)
       bytes.float(motion)
       bytes.int(Int(NativeSwiftFloatEasingType.cubicLinear.rawValue))
-      bytes.float(300)
+      bytes.float(Self.visibilityMilliseconds)
       bytes.int(Int(NativeSwiftFloatEasingType.cubicLinear.rawValue))
       bytes.int(enter)
       bytes.int(exit)
