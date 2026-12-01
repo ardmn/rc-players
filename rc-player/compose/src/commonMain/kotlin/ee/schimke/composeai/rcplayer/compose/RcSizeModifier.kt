@@ -98,9 +98,15 @@ private data class RcSizeElement(
   val maxHeight: Dp,
   val enforceIncoming: Boolean,
 ) : ModifierNodeElement<RcSizeNode>() {
+  val setsWidth: Boolean
+    get() = minWidth.isSpecified || maxWidth.isSpecified
+
+  val setsHeight: Boolean
+    get() = minHeight.isSpecified || maxHeight.isSpecified
+
   /** Only a height is set, so the height keeps the bits when both cannot fit a `Constraints`. */
   val setsOnlyHeight: Boolean
-    get() = !minWidth.isSpecified && !maxWidth.isSpecified
+    get() = !setsWidth
 
   override fun create() = RcSizeNode(this)
 
@@ -162,14 +168,19 @@ internal fun Constraints.rcFixHeight(height: Int): Constraints {
 
 /**
  * Whether the height keeps its bits when both axes can't fit one `Constraints`: an axis these
- * incoming constraints fix comes first, else the axis the size sets. So a size past what fits
- * beside a fixed height is clipped on its own axis (the node is laid out at that height); AndroidX
- * clips neither axis.
+ * incoming constraints fix comes first, else the axis the size sets. A fixed axis the size
+ * overrides ([widthOverridden], [heightOverridden]) never reaches the child, so it doesn't count.
+ * So a size past what fits beside a fixed height is clipped on its own axis (the node is laid out
+ * at that height); AndroidX clips neither axis.
  */
-private fun Constraints.keepsHeightFirst(sizeSetsOnlyHeight: Boolean): Boolean =
+private fun Constraints.keepsHeightFirst(
+  sizeSetsOnlyHeight: Boolean,
+  widthOverridden: Boolean = false,
+  heightOverridden: Boolean = false,
+): Boolean =
   when {
-    hasFixedWidth -> false
-    hasFixedHeight -> true
+    hasFixedWidth && !widthOverridden -> false
+    hasFixedHeight && !heightOverridden -> true
     else -> sizeSetsOnlyHeight
   }
 
@@ -223,7 +234,12 @@ private class RcSizeNode(element: RcSizeElement) : Modifier.Node(), LayoutModifi
     constraints: Constraints,
   ): MeasureResult {
     val target = boundsInPixels()
-    val heightFirst = constraints.keepsHeightFirst(sizeSetsOnlyHeight = element.setsOnlyHeight)
+    val heightFirst =
+      constraints.keepsHeightFirst(
+        sizeSetsOnlyHeight = element.setsOnlyHeight,
+        widthOverridden = !element.enforceIncoming && element.setsWidth,
+        heightOverridden = !element.enforceIncoming && element.setsHeight,
+      )
     val childConstraints =
       if (element.enforceIncoming) {
         // `Constraints.constrain`: the size, within the incoming bounds.

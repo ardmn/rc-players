@@ -178,6 +178,23 @@ class RcSizePastConstraintsTest : RcSizeLayoutTest() {
     }
 
   @Test
+  fun aRequiredWidthPastConstraintsKeepsAHeightTheParentFixedBesideAFixedWidth() =
+    with(density) {
+      val incoming = Constraints.fixed(width = PARENT_FIXED_WIDTH_PX, height = TALL_FIXED_HEIGHT_PX)
+
+      val childConstraints =
+        constraintsFor(
+          incoming = incoming,
+          modifier = Modifier.rcRequiredWidthIn(min = PAST_CONSTRAINTS_PX.toDp()),
+        )
+
+      assertEquals(expected = WIDTH_BESIDE_TALL_HEIGHT_PX, actual = childConstraints.minWidth)
+      assertEquals(expected = WIDTH_BESIDE_TALL_HEIGHT_PX, actual = childConstraints.maxWidth)
+      assertEquals(expected = TALL_FIXED_HEIGHT_PX, actual = childConstraints.minHeight)
+      assertEquals(expected = TALL_FIXED_HEIGHT_PX, actual = childConstraints.maxHeight)
+    }
+
+  @Test
   fun aFlatFixedSizePastIntMeasuresAsTheLargestOneInUnboundedSpace() =
     with(density) {
       val unbounded = Constraints()
@@ -332,6 +349,9 @@ class RcSizePastConstraintsTest : RcSizeLayoutTest() {
 
     /** Wider than [WIDTH_BESIDE_TALL_HEIGHT_PX], within what a width alone holds. */
     const val WIDTH_PAST_BESIDE_TALL_HEIGHT_PX = 100_000
+
+    /** A width the parent fixes that a required width overrides, so it never reaches the child. */
+    const val PARENT_FIXED_WIDTH_PX = 500
 
     /** What `roundToInt` makes of +inf or 3e9 px on the flattened path. */
     const val ROUNDED_PAST_INT_PX = Int.MAX_VALUE
