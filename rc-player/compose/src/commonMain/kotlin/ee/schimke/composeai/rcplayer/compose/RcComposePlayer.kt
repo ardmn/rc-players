@@ -9270,52 +9270,28 @@ private class RcFlatEngine(
 
   private fun Constraints.withWidth(width: RcWidthModifier): Constraints =
     when (width.type) {
-      RcDimensionType.EXACT -> fixWidth(px(state.resolve(width.value)).roundToInt())
+      RcDimensionType.EXACT -> rcFixWidth(px(state.resolve(width.value)).roundToInt())
       RcDimensionType.EXACT_DP ->
-        fixWidth((state.resolve(width.value) * scope.density).roundToInt())
+        rcFixWidth((state.resolve(width.value) * scope.density).roundToInt())
       RcDimensionType.FILL,
       RcDimensionType.FILL_PARENT_MAX_WIDTH ->
-        if (hasBoundedWidth) fixWidth((maxWidth * state.fillFraction(width.value)).roundToInt())
+        if (hasBoundedWidth) rcFixWidth((maxWidth * state.fillFraction(width.value)).roundToInt())
         else this
       else -> this
     }
 
   private fun Constraints.withHeight(height: RcHeightModifier): Constraints =
     when (height.type) {
-      RcDimensionType.EXACT -> fixHeight(px(state.resolve(height.value)).roundToInt())
+      RcDimensionType.EXACT -> rcFixHeight(px(state.resolve(height.value)).roundToInt())
       RcDimensionType.EXACT_DP ->
-        fixHeight((state.resolve(height.value) * scope.density).roundToInt())
+        rcFixHeight((state.resolve(height.value) * scope.density).roundToInt())
       RcDimensionType.FILL,
       RcDimensionType.FILL_PARENT_MAX_HEIGHT ->
-        if (hasBoundedHeight) fixHeight((maxHeight * state.fillFraction(height.value)).roundToInt())
+        if (hasBoundedHeight)
+          rcFixHeight((maxHeight * state.fillFraction(height.value)).roundToInt())
         else this
       else -> this
     }
-
-  // [rcConstraints], not `copy`, which throws past what a `Constraints` holds; Int.MAX_VALUE (+inf,
-  // 2^31 px) would read as Constraints.Infinity.
-  private fun Constraints.fixWidth(width: Int): Constraints {
-    val fixedWidth =
-      constrainWidth(width.coerceIn(minimumValue = 0, maximumValue = Constraints.Infinity - 1))
-    return rcConstraints(
-      minWidth = fixedWidth,
-      maxWidth = fixedWidth,
-      minHeight = minHeight,
-      maxHeight = maxHeight,
-    )
-  }
-
-  private fun Constraints.fixHeight(height: Int): Constraints {
-    val fixedHeight =
-      constrainHeight(height.coerceIn(minimumValue = 0, maximumValue = Constraints.Infinity - 1))
-    return rcConstraints(
-      minWidth = minWidth,
-      maxWidth = maxWidth,
-      minHeight = fixedHeight,
-      maxHeight = fixedHeight,
-      heightFirst = !hasFixedWidth,
-    )
-  }
 
   private fun androidx.compose.ui.graphics.drawscope.DrawScope.decorate(
     operation: ee.schimke.composeai.rcplayer.protocol.RcOperation,

@@ -9,9 +9,16 @@ import androidx.compose.foundation.layout.requiredWidthIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.IntrinsicMeasurable
+import androidx.compose.ui.layout.IntrinsicMeasureScope
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.Measurable
+import androidx.compose.ui.layout.MeasurePolicy
+import androidx.compose.ui.layout.MeasureResult
+import androidx.compose.ui.layout.MeasureScope
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
@@ -71,6 +78,22 @@ class RcSizePastConstraintsTest : RcSizeLayoutTest() {
     }
 
   @Test
+  fun aFlatFixedHeightKeepsItsHeightBesideAWideIncomingWidth() {
+    val fixed = Constraints(maxWidth = WIDE_INCOMING_PX).rcFixHeight(TALL_HEIGHT_PX)
+
+    assertEquals(TALL_HEIGHT_PX, fixed.minHeight)
+    assertEquals(TALL_HEIGHT_PX, fixed.maxHeight)
+  }
+
+  @Test
+  fun aFlatFixedHeightKeepsAWidthTheParentFixed() {
+    val fixed = Constraints.fixedWidth(WIDE_INCOMING_PX).rcFixHeight(TALL_HEIGHT_PX)
+
+    assertEquals(WIDE_INCOMING_PX, fixed.minWidth)
+    assertEquals(WIDE_INCOMING_PX, fixed.maxWidth)
+  }
+
+  @Test
   fun aWideIncomingWidthAParentFixedKeepsItsWidthBesideAnExactHeight() =
     with(density) {
       val incoming = Constraints.fixedWidth(WIDE_INCOMING_PX)
@@ -103,6 +126,66 @@ class RcSizePastConstraintsTest : RcSizeLayoutTest() {
         )
       }
     }
+
+  @Test
+  fun aFlatFixedSizePastIntMeasuresAsTheLargestOneInUnboundedSpace() =
+    with(density) {
+      val unbounded = Constraints()
+      val largest = LARGEST_CONSTRAINTS_PX.toDp()
+
+      assertEquals(
+        constraintsFor(incoming = unbounded, modifier = Modifier.width(largest)),
+        unbounded.rcFixWidth(ROUNDED_PAST_INT_PX),
+      )
+      assertEquals(
+        constraintsFor(incoming = unbounded, modifier = Modifier.height(largest)),
+        unbounded.rcFixHeight(ROUNDED_PAST_INT_PX),
+      )
+    }
+
+  @Test
+  fun anExactWidthPastConstraintsReportsTheLargestIntrinsicWidth() =
+    with(density) {
+      val past = PAST_CONSTRAINTS_PX.toDp()
+      val largest = LARGEST_CONSTRAINTS_PX.toDp()
+      val intrinsicsOf = { modifier: Modifier ->
+        var widths: Pair<Int, Int>? = null
+        testIntrinsics(layout = { Box(modifier) { ContentWiderThanConstraints() } }) {
+          minWidth,
+          _,
+          maxWidth,
+          _ ->
+          widths = minWidth(0) to maxWidth(0)
+        }
+        checkNotNull(widths)
+      }
+
+      assertEquals(intrinsicsOf(Modifier.width(largest)), intrinsicsOf(Modifier.rcExactWidth(past)))
+    }
+
+  /** Content whose intrinsic width is [PAST_CONSTRAINTS_PX], more than a `Constraints` holds. */
+  @Composable
+  private fun ContentWiderThanConstraints() =
+    Layout(
+      content = {},
+      measurePolicy =
+        object : MeasurePolicy {
+          override fun MeasureScope.measure(
+            measurables: List<Measurable>,
+            constraints: Constraints,
+          ): MeasureResult = layout(width = constraints.minWidth, height = 0) {}
+
+          override fun IntrinsicMeasureScope.minIntrinsicWidth(
+            measurables: List<IntrinsicMeasurable>,
+            height: Int,
+          ) = PAST_CONSTRAINTS_PX
+
+          override fun IntrinsicMeasureScope.maxIntrinsicWidth(
+            measurables: List<IntrinsicMeasurable>,
+            height: Int,
+          ) = PAST_CONSTRAINTS_PX
+        },
+    )
 
   @Test
   fun aMinimumWidthPastConstraintsSizesAsTheLargestOneUnderIntrinsicSize() =
@@ -184,6 +267,9 @@ class RcSizePastConstraintsTest : RcSizeLayoutTest() {
   private companion object {
     /** 2^20 px: past the 2^18 a `Constraints` axis holds, and well within an `Int`. */
     const val PAST_CONSTRAINTS_PX = 1 shl (CONSTRAINTS_SIZE_BITS + 2)
+
+    /** What `roundToInt` makes of +inf or 3e9 px on the flattened path. */
+    const val ROUNDED_PAST_INT_PX = Int.MAX_VALUE
 
     /** 2^18 - 2 px: the largest size a `Constraints` axis holds; 2^18 - 1 throws. */
     const val LARGEST_CONSTRAINTS_PX = (1 shl CONSTRAINTS_SIZE_BITS) - 2

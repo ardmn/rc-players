@@ -16,7 +16,8 @@
 
 // Ported from Compose's SizeNode, which throws on a size Constraints can't hold:
 // https://cs.android.com/androidx/platform/frameworks/support/+/66ea9cc404a4:compose/foundation/foundation-layout/src/commonMain/kotlin/androidx/compose/foundation/layout/Size.kt
-// Changed: rcConstraints, a min past Constraints at the largest it holds, a negative size is 0.
+// Changed: rcConstraints; a size past Constraints, exact +inf included, is the largest it holds;
+// a negative size is 0.
 
 package ee.schimke.composeai.rcplayer.compose
 
@@ -131,6 +132,40 @@ private class RcSizeBounds(
     height.coerceIn(minimumValue = minHeight, maximumValue = maxHeight)
 }
 
+/**
+ * These constraints with the width fixed at [width] within them; past what they hold (+inf reads as
+ * Int.MAX_VALUE) it is the largest width they hold.
+ */
+internal fun Constraints.rcFixWidth(width: Int): Constraints {
+  val fixedWidth =
+    constrainWidth(width.coerceIn(minimumValue = 0, maximumValue = LARGEST_CONSTRAINT_PIXELS))
+  return rcConstraints(
+    minWidth = fixedWidth,
+    maxWidth = fixedWidth,
+    minHeight = minHeight,
+    maxHeight = maxHeight,
+  )
+}
+
+/** [rcFixWidth] for the height. */
+internal fun Constraints.rcFixHeight(height: Int): Constraints {
+  val fixedHeight =
+    constrainHeight(height.coerceIn(minimumValue = 0, maximumValue = LARGEST_CONSTRAINT_PIXELS))
+  return rcConstraints(
+    minWidth = minWidth,
+    maxWidth = maxWidth,
+    minHeight = fixedHeight,
+    maxHeight = fixedHeight,
+    heightFirst = heightMayGoFirst,
+  )
+}
+
+/**
+ * A height may take the bits a `Constraints` has unless these constraints already fix the width.
+ */
+private val Constraints.heightMayGoFirst: Boolean
+  get() = !hasFixedWidth
+
 /** The largest size a `Constraints` holds on one axis. */
 private val LARGEST_CONSTRAINT_PIXELS =
   rcConstraints(
@@ -152,10 +187,13 @@ private class RcSizeNode(element: RcSizeElement) : Modifier.Node(), LayoutModifi
         value < 0f -> 0
         else -> roundToPx()
       }
-    // An exact size `roundToPx` cannot hold (+inf, 2^31 px) is still a bound, not "none".
-    fun Dp.maxPixels(min: Dp): Int =
-      pixels()?.let { if (this == min) it.coerceAtMost(Constraints.Infinity - 1) else it }
-        ?: Constraints.Infinity
+    // `roundToPx` reads +inf and 2^31 px as Constraints.Infinity: none for a range max, a bound for
+    // an exact size (min == max).
+    fun Dp.maxPixels(min: Dp): Int {
+      val pixels = pixels() ?: return Constraints.Infinity
+      val unbounded = pixels == Constraints.Infinity && this != min
+      return if (unbounded) pixels else pixels.coerceAtMost(LARGEST_CONSTRAINT_PIXELS)
+    }
     val maxWidth = element.maxWidth.maxPixels(min = element.minWidth)
     val maxHeight = element.maxHeight.maxPixels(min = element.minHeight)
     // Compose's SizeNode drops an unbounded min; here it is the largest Constraints holds, which
@@ -176,7 +214,7 @@ private class RcSizeNode(element: RcSizeElement) : Modifier.Node(), LayoutModifi
   ): MeasureResult {
     val target = boundsInPixels()
     // The incoming width a parent already fixed keeps its bits; else the axis this size sets.
-    val heightFirst = element.setsOnlyHeight && !constraints.hasFixedWidth
+    val heightFirst = element.setsOnlyHeight && constraints.heightMayGoFirst
     val childConstraints =
       if (element.enforceIncoming) {
         // `Constraints.constrain`: the size, within the incoming bounds.
@@ -188,29 +226,30 @@ private class RcSizeNode(element: RcSizeElement) : Modifier.Node(), LayoutModifi
           heightFirst = heightFirst,
         )
       } else {
-        fun ownIfSpecified(dp: Dp, own: Int, incoming: Int) = if (dp.isSpecified) own else incoming
+        fun ownIfSpecified(bound: Dp, own: Int, incoming: Int) =
+          if (bound.isSpecified) own else incoming
         rcConstraints(
           minWidth =
             ownIfSpecified(
-              dp = element.minWidth,
+              bound = element.minWidth,
               own = target.minWidth,
               incoming = constraints.minWidth.coerceAtMost(target.maxWidth),
             ),
           maxWidth =
             ownIfSpecified(
-              dp = element.maxWidth,
+              bound = element.maxWidth,
               own = target.maxWidth,
               incoming = constraints.maxWidth.coerceAtLeast(target.minWidth),
             ),
           minHeight =
             ownIfSpecified(
-              dp = element.minHeight,
+              bound = element.minHeight,
               own = target.minHeight,
               incoming = constraints.minHeight.coerceAtMost(target.maxHeight),
             ),
           maxHeight =
             ownIfSpecified(
-              dp = element.maxHeight,
+              bound = element.maxHeight,
               own = target.maxHeight,
               incoming = constraints.maxHeight.coerceAtLeast(target.minHeight),
             ),
