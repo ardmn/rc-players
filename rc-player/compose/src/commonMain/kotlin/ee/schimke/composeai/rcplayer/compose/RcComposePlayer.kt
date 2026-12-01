@@ -320,6 +320,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcWakeIn
 import ee.schimke.composeai.rcplayer.protocol.RcWidthInModifier
 import ee.schimke.composeai.rcplayer.protocol.RcWidthModifier
 import ee.schimke.composeai.rcplayer.protocol.RcZIndexModifier
+import ee.schimke.composeai.rcplayer.runtime.RC_NORMAL_TEXT_WEIGHT
 import ee.schimke.composeai.rcplayer.runtime.RcClickActionBlock
 import ee.schimke.composeai.rcplayer.runtime.RcClickActionType
 import ee.schimke.composeai.rcplayer.runtime.RcComponentGeometry
@@ -335,6 +336,7 @@ import ee.schimke.composeai.rcplayer.runtime.RcScrollBlock
 import ee.schimke.composeai.rcplayer.runtime.RcTouchActionBlock
 import ee.schimke.composeai.rcplayer.runtime.RcTouchActionType
 import ee.schimke.composeai.rcplayer.runtime.RcTouchExpressionRuntime
+import ee.schimke.composeai.rcplayer.runtime.rcFontWeight
 import ee.schimke.composeai.rcplayer.trace.RcTraceCategory
 import ee.schimke.composeai.rcplayer.trace.rcTrace
 import kotlin.coroutines.EmptyCoroutineContext
@@ -2332,7 +2334,10 @@ private fun RenderLayoutNodeContent(
           val lineHeightAdd = state.resolve(properties.floatProperty(13, 0f)).finiteOr(0f)
           val lineHeightMultiplier = state.resolve(properties.floatProperty(14, 1f)).finiteOr(1f)
           val italic = isWireItalic(properties.intProperty(6, 0))
-          val fontWeight = rcFontWeight(state.resolve(properties.floatProperty(7, 400f)))
+          val fontWeight =
+            rcFontWeight(
+              state.resolve(properties.floatProperty(7, RC_NORMAL_TEXT_WEIGHT.toFloat())),
+            )
           val colorId = properties.intProperty(4, -1)
           val autosize = properties.booleanProperty(22, false)
           val minFontSize = properties.floatProperty(25, -1f).let(state::resolve)
@@ -3315,14 +3320,18 @@ internal fun rcDpTypedPixels(value: Float, density: Float, densityBehavior: Int)
 /**
  * A `CoreText` / `TextLayout` font size, as remote-core's `updateVariables` resolves it: a literal
  * is dp-typed in a DP document and scaled by the host density, while a variable is taken as the
- * pixels it evaluates to.
+ * pixels it evaluates to. A size `Paint` ignores is Android's default ([rcTextSizePixels]).
  */
 internal fun rcTextFontSizePixels(
   word: RcFloatWord,
   resolved: Float,
   density: Float,
   densityBehavior: Int,
-): Float = if (word.isNaNEncoded) resolved else rcDpTypedPixels(resolved, density, densityBehavior)
+): Float {
+  val pixels =
+    if (word.isNaNEncoded) resolved else rcDpTypedPixels(resolved, density, densityBehavior)
+  return rcTextSizePixels(pixels)
+}
 
 private fun RcPlayerState.textFontSizePixels(word: RcFloatWord, density: Density): Float =
   rcTextFontSizePixels(word, resolve(word), density.density, document.header.densityBehavior)
@@ -5685,14 +5694,6 @@ private fun rcChildWeight(type: Int?, value: RcFloatWord?, state: RcPlayerState)
   val weight = state.resolve(value)
   return if (weight.isNaN()) null else weight.coerceAtLeast(Float.MIN_VALUE)
 }
-
-/**
- * A text's font weight from its resolved wire value. `FontWeight` only takes 1..1000, and the wire
- * value may be a variable: one that does not resolve to a number keeps the normal weight, where
- * rounding NaN threw, as in AndroidX's embedded player (androidx-main `300a543b2`).
- */
-internal fun rcFontWeight(resolved: Float): Int =
-  if (resolved.isNaN()) 400 else resolved.roundToInt().coerceIn(1, 1000)
 
 private fun Float.finiteOr(default: Float): Float = if (isFinite()) this else default
 
@@ -8293,8 +8294,12 @@ private fun applyPaint(
     when (command and 0xffff) {
       1 ->
         state.textSize =
-          values.resolve(
-            ee.schimke.composeai.rcplayer.protocol.RcFloatWord(operation.words[index++]),
+          rcTextSizePixels(
+            size =
+              values.resolve(
+                ee.schimke.composeai.rcplayer.protocol.RcFloatWord(operation.words[index++]),
+              ),
+            previous = state.textSize,
           )
       4 -> state.color = operation.words[index++] // PaintBundle.COLOR
       5 ->
@@ -8701,7 +8706,8 @@ internal fun rcFlatTextSpec(
   val lineHeightAdd = state.resolve(properties.floatProperty(13, 0f)).finiteOr(0f)
   val lineHeightMultiplier = state.resolve(properties.floatProperty(14, 1f)).finiteOr(1f)
   val italic = isWireItalic(properties.intProperty(6, 0))
-  val fontWeight = rcFontWeight(state.resolve(properties.floatProperty(7, 400f)))
+  val fontWeight =
+    rcFontWeight(state.resolve(properties.floatProperty(7, RC_NORMAL_TEXT_WEIGHT.toFloat())))
   val colorId = properties.intProperty(4, -1)
   val autosize = properties.booleanProperty(22, false)
   val minFontSize = properties.floatProperty(25, -1f).let(state::resolve)
