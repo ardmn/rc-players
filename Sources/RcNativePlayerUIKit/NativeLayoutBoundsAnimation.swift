@@ -46,7 +46,8 @@ final class NativeLayoutAnimations {
   /// Whether a later frame would show something else with nothing new written.
   var needsNextFrame: Bool { animator.needsNextFrame }
 
-  /// Starts the first frame at `timeSeconds` and reports frame demand to `onFrameDemandChange`.
+  /// Begins a frame at `timeSeconds` under the current Reduce Motion setting and reports frame
+  /// demand to `onFrameDemandChange`; a host calls it for each frame it installs.
   func start(
     at timeSeconds: TimeInterval, framesFollow: Bool,
     onFrameDemandChange: @escaping @MainActor (Bool) -> Void
