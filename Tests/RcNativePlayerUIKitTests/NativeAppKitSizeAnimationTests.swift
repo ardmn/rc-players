@@ -73,13 +73,14 @@
         try host.boxBounds().width
       }
 
-      let expectedWidths = oracle.expectedBoundsWithWritesOnTheirOwnFrame.compactMap {
-        $0[NativeTestDocuments.boxID]?.width
+      let expectedWidths = try oracle.expectedBoundsWithWritesOnTheirOwnFrame.map {
+        try #require($0[NativeTestDocuments.boxID]).width
       }
       #expect(
-        zip(expectedWidths, shownWidths).allSatisfy {
-          abs($0 - $1) <= sizeAnimationBoundsTolerance
-        },
+        shownWidths.count == expectedWidths.count
+          && zip(expectedWidths, shownWidths).allSatisfy {
+            abs($0 - $1) <= sizeAnimationBoundsTolerance
+          },
         "expected \(expectedWidths), shown \(shownWidths)")
     }
 
