@@ -355,7 +355,9 @@ private class RcUiBuilderWriter(
     spacing(TEXT_LETTER_SPACING, 0f, "letterSpacing")
     spacing(TEXT_LINE_HEIGHT_MULTIPLIER, 1f, "lineHeight")
     intOf(TEXT_ALIGN)?.let { align ->
-      TEXT_ALIGNS[align and 0xffff]?.let { props["textAlign"] = prop("enum", str(it)) }
+      TEXT_ALIGNS[RcTextLayout.alignmentOf(align)]?.let {
+        props["textAlign"] = prop("enum", str(it))
+      }
     }
     intOf(TEXT_OVERFLOW)?.let { overflow ->
       OVERFLOWS[overflow]?.let { props["overflow"] = prop("string", str(it)) }
