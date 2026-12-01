@@ -2224,25 +2224,18 @@ enum NativeSwiftDocumentDecoder {
           owner.animationSpec = spec
         }
       case NativeSwiftWireOpcode.touchExpression:  // Touch expression
-        // An id, four float words (start value, minimum, maximum, velocity id), the touch effects,
-        // then three length-prefixed float arrays. Each length is the low 16 bits of its word --
-        // the high half of the second carries the stop mode -- which is masked in both AndroidX's
-        // own reader and the reference port, and getting that wrong desynchronises everything after.
-        _ = try input.int("touch expression id")
-        for field in ["start value", "minimum", "maximum", "velocity id"] {
-          _ = try input.word("touch expression \(field)")
+        let scrollOwner = modifierContainers.last?.scrollOwner
+        let touchExpression = try NativeSwiftScrollTouchExpression.read(
+          from: &input, keepingWords: scrollOwner != nil)
+        // Inside a scroll modifier this is the scroll's drag (AndroidX's
+        // `ScrollModifierOperation.inflate` adopts it), which stops at the last child.
+        scrollOwner?.scrollHasTouchExpression = true
+        // Only one that writes the scroll's own position settles it.
+        let scrollPositionID = scrollOwner?.scrollPositionWord.flatMap(
+          NativeSwiftFloatExpression.referenceID)
+        if let scrollOwner, scrollPositionID == touchExpression.positionID {
+          scrollOwner.scrollTouchExpression = touchExpression
         }
-        _ = try input.int("touch expression effects")
-        for array in ["expression", "stops", "easing"] {
-          let header = try input.int("touch expression \(array) length")
-          let count = header & 0xffff
-          guard count <= 4096 else {
-            throw input.malformed("Touch expression \(array) is too long")
-          }
-          for _ in 0..<count { _ = try input.word("touch expression \(array) value") }
-        }
-        // Inside a scroll modifier this is the scroll's drag, which stops at the last child.
-        modifierContainers.last?.scrollOwner?.scrollHasTouchExpression = true
       case NativeSwiftWireOpcode.particleDefine:  // Particle define
         // From AndroidX's ParticlesCreate.read: an id, the particle count, then a variable count and
         // that many variables, each an id followed by a length-prefixed expression. The bounds are
@@ -3530,6 +3523,9 @@ final class ParsedNode {
   fileprivate(set) var scrollNotchMaxID: Int?
   /// Set when a touch expression drags this scroll; its travel stops where the last child starts.
   fileprivate(set) var scrollHasTouchExpression = false
+  /// The touch expression dragging this scroll, which decides how a release settles. Decoding sets
+  /// it; it is read-only afterwards.
+  fileprivate(set) var scrollTouchExpression: NativeSwiftScrollTouchExpression?
   /// Set by the marquee modifier (228). The float fields stay words so a variable resolves with the
   /// frame's values; `marqueeVelocityWord` being set is what marks the node as a marquee.
   fileprivate(set) var marqueeIterations = 0
