@@ -167,11 +167,7 @@ internal fun Constraints.rcFixHeight(height: Int): Constraints {
 }
 
 /**
- * Whether the height keeps its bits when both axes can't fit one `Constraints`: an axis these
- * incoming constraints fix comes first, else the axis the size sets. A fixed axis the size
- * overrides ([widthOverridden], [heightOverridden]) never reaches the child, so it doesn't count.
- * So a size past what fits beside a fixed height is clipped on its own axis (the node is laid out
- * at that height); AndroidX clips neither axis.
+ * Whether the height keeps its bits: the axis the parent fixes, else the size's; the other clips.
  */
 private fun Constraints.keepsHeightFirst(
   sizeSetsOnlyHeight: Boolean,
