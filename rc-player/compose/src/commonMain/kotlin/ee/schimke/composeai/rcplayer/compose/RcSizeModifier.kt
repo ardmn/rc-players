@@ -158,9 +158,8 @@ private class RcSizeNode(element: RcSizeElement) : Modifier.Node(), LayoutModifi
         ?: Constraints.Infinity
     val maxWidth = element.maxWidth.maxPixels(min = element.minWidth)
     val maxHeight = element.maxHeight.maxPixels(min = element.minHeight)
-    // Compose's SizeNode drops an unbounded min. Here it takes the largest Constraints holds:
-    // within
-    // the incoming max, or past it when required, as AndroidX's required min wins over that max.
+    // Compose's SizeNode drops an unbounded min; here it is the largest Constraints holds, which
+    // a required size keeps past the incoming max, as AndroidX's required min wins over that max.
     val minWidth = element.minWidth.pixels()?.coerceIn(minimumValue = 0, maximumValue = maxWidth)
     val minHeight = element.minHeight.pixels()?.coerceIn(minimumValue = 0, maximumValue = maxHeight)
     return RcSizeBounds(
