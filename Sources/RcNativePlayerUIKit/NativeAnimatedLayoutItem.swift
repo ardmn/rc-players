@@ -18,6 +18,9 @@ protocol NativeAnimatedLayoutItem: NativeLayoutItem {
   var frame: CGRect { get set }
   var bounds: CGRect { get }
   var isHidden: Bool { get }
+  /// Whether layout hid it or the document made it gone; a view hidden only to be drawn
+  /// elsewhere (a visibility overlay) still counts as shown.
+  var isHiddenFromLayout: Bool { get }
   /// Where its container last placed it, before animation: AndroidX lays children out in the
   /// target size, not the animated one.
   var laidOutFrame: CGRect? { get set }
@@ -30,6 +33,8 @@ protocol NativeAnimatedLayoutItem: NativeLayoutItem {
 }
 
 extension NativeAnimatedLayoutItem {
+  var isHiddenFromLayout: Bool { isHidden }
+
   /// The bounds this container arranges its children in: its laid-out size, in its own bounds
   /// units, which differ from its frame's under a transform such as a graphics layer's scale.
   var arrangedBounds: CGRect {

@@ -1540,7 +1540,10 @@
         overlay.documentScale = documentScale
         // The child's own order among its siblings, just above it.
         overlay.layer.zPosition = child.layer.zPosition
-        child.isHidden = true
+        if !child.isHidden {
+          child.isHidden = true
+          child.isHiddenForVisibilityOverlay = true
+        }
         child.layoutIfNeeded()
         overlay.showVisibilityTransition(
           of: child,
@@ -1660,6 +1663,13 @@
 
     var layoutChildren: [NativeComponentView] { componentChildren }
     var laidOutFrame: CGRect?
+    /// Set while its parent hides it only so a visibility overlay can draw it; any other write to
+    /// `isHidden` clears it.
+    private var isHiddenForVisibilityOverlay = false
+    var isHiddenFromLayout: Bool { isHidden && !isHiddenForVisibilityOverlay }
+    override var isHidden: Bool {
+      didSet { isHiddenForVisibilityOverlay = false }
+    }
     var shownFrame: CGRect?
     var layoutAnimations: NativeLayoutAnimations?
 
@@ -1731,7 +1741,7 @@
       var changedItems: [NativeComponentView] = []
       for change in arrangement.visibilityChanges {
         var changed = false
-        if change.item.isHidden != change.isHidden {
+        if change.item.isHiddenFromLayout != change.isHidden {
           change.item.isHidden = change.isHidden
           changed = true
         }

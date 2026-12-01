@@ -121,7 +121,9 @@ final class NativeLayoutAnimations {
         // Even unplaced, so a reused view never keeps a closed session's animations.
         if item.layoutAnimations !== self { item.layoutAnimations = self }
         // A gone item is not placed but must still show again at once.
-        if item.isHidden { animator.hideUnplaced(componentID: item.layoutNode.componentID) }
+        if item.isHiddenFromLayout {
+          animator.hideUnplaced(componentID: item.layoutNode.componentID)
+        }
       }
     }
   }
@@ -151,7 +153,7 @@ final class NativeLayoutAnimations {
       placement.frame.offsetBy(dx: -offset.dx, dy: -offset.dy))
     let shown = animator.layOut(
       NativeSwiftLaidOutComponent(
-        componentID: node.componentID, bounds: laidOut, isHidden: placement.item.isHidden,
+        componentID: node.componentID, bounds: laidOut, isHidden: placement.item.isHiddenFromLayout,
         animationSpecID: node.animationSpecID, animationSpec: node.animationSpec,
         allowsAnimation: node.allowsBoundsAnimation(
           inContainerRunningLayoutComputes: containerRunsLayoutComputes)),
