@@ -112,14 +112,15 @@ tasks.register<Test>("conformance") {
       .absolutePath,
   )
 
-  // The GPUI lane drives the Rust `rc-player-gpui` prototype in `--conformance-daemon` mode.
+  // The GPUI lane drives the internal `rc-player-gpui-conformance` worker in `--conformance-daemon`
+  // mode.
   val gpuiRelease =
     rootProject.layout.projectDirectory
-      .file("prototypes/rc-player-gpui/target/release/rc-player-gpui")
+      .file("rc-player-gpui/target/release/rc-player-gpui-conformance")
       .asFile
   val gpuiDebug =
     rootProject.layout.projectDirectory
-      .file("prototypes/rc-player-gpui/target/debug/rc-player-gpui")
+      .file("rc-player-gpui/target/debug/rc-player-gpui-conformance")
       .asFile
   systemProperty(
     "rc.gpuiPlayer",
