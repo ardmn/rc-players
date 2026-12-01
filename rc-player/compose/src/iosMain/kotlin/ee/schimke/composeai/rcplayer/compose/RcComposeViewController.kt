@@ -40,7 +40,7 @@ public class RcComposePlayerController {
 
   /** Names declared by the document currently attached to the player. */
   public val names: List<String>
-    get() = store.declaredVariables.keys.sorted()
+    get() = store.declaredVariables.keys.sorted() // lint-ok: cost, the name order main returns
 
   /** Sets a float variable, returning false when [name] is absent or has a different type. */
   public fun setFloat(name: String, value: Float): Boolean =

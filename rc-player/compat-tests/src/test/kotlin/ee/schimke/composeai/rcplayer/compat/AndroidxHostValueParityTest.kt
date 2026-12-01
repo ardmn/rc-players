@@ -239,6 +239,10 @@ class AndroidxHostValueParityTest {
     private const val LIST_SIZE = 2f
     private const val WRITTEN_INDEX = 1f
 
+    /** A fraction each way, which Java's `(int)` view truncates toward zero. */
+    private const val POSITIVE_WITH_FRACTION = 1.75f
+    private const val NEGATIVE_WITH_FRACTION = -2.75f
+
     /**
      * NaN, the infinities and -0, beside finite values with a fraction of each sign, values past
      * `Int` (3e9) and the float extremes.
@@ -249,8 +253,8 @@ class AndroidxHostValueParityTest {
         Float.POSITIVE_INFINITY,
         Float.NEGATIVE_INFINITY,
         -0f,
-        1.75f,
-        -2.75f,
+        POSITIVE_WITH_FRACTION,
+        NEGATIVE_WITH_FRACTION,
         3e9f,
         -3e9f,
         Float.MAX_VALUE,

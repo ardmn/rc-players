@@ -2397,11 +2397,8 @@ private constructor(
    * every document declares every name; throwing made each host filter its map against the
    * document's `RcNamedVariable`s before handing it over. A declared name written with an
    * incompatible type is still an error — that is a host bug, not a document that happens not to
-   * use the value. Any value AndroidX's `setNamed*Override` takes is taken here (a NaN or infinite
-   * float, a string of any length), except a float array no float list holds
-   * ([RcFloatList.canHold]), which is ignored: a throw inside composition would crash the app. A
-   * variable at an id [RcStateData.keepsHostOverride] refuses is ignored, as AndroidX's bounded
-   * `override*` ignores it (a float array excepted: our extension).
+   * use the value. An array no float list holds ([RcFloatList.canHold]) is ignored, as a throw in
+   * composition crashes the app, and so is an id [RcStateData.keepsHostOverride] refuses.
    */
   public fun setNamedValue(hostName: String, value: RcNamedValue) {
     val name = resolveName(hostName)
