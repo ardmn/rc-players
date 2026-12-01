@@ -105,7 +105,7 @@ class RcMarqueeVelocityRenderTest {
         exactWidth(SIDE),
         exactHeight(SIDE),
         RcMarqueeModifier(
-          iterations = 1,
+          iterations = REPEAT_FOREVER,
           animationMode = 0,
           repeatDelayMillis = RcFloatWord.literal(0f),
           initialDelayMillis = RcFloatWord.literal(0f),
@@ -150,6 +150,9 @@ class RcMarqueeVelocityRenderTest {
     /** Twice the row, so the probes sit inside the window. */
     const val WINDOW_WIDTH = 80f
     const val SPEED = 40f
+
+    /** `MarqueeModifierOperation`'s -1 iterations: repeat forever. */
+    const val REPEAT_FOREVER = -1
 
     /** 750 ms at [SPEED] dp/s and density 1. */
     const val SWEEP_MILLIS = 750L
