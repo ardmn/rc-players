@@ -370,7 +370,9 @@ import Testing
   /// `overrideFloat`, RemoteComposeState.java:318-324), so it does.
   @Test func anImageSizeComesBackAfterAnIntegerWriteButNotAfterAHostFloat() throws {
     // `imageDocument`'s width output, its reader and its bitmap's width; any other width will do.
-    let (widthID, readerID, bitmapWidth, writtenWidth) = (80, 81, 8, 3)
+    let widthID = 80
+    let readerID = 81
+    let (bitmapWidth, writtenWidth) = (8, 3)
     let session = try NativeSwiftDocumentSession.open(
       data: Self.imageDocument { $0.u8(Op.valueIntegerChangeAction).int(widthID).int(writtenWidth) }
     )

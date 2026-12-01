@@ -201,7 +201,10 @@ class RcTouchExpressionInputTest {
    */
   @Test
   fun aHostPinnedTouchExpressionKeepsTheHostsValueThroughADragAndRelease() =
-    runSkikoComposeUiTest(size = Size(100f, 100f), density = Density(1f)) {
+    runSkikoComposeUiTest(
+      size = Size(width = PLAYER_SIDE_PX, height = PLAYER_SIDE_PX),
+      density = Density(1f),
+    ) {
       val hostValues =
         mutableStateMapOf<String, RcNamedValue>(
           TOUCH_VALUE_NAME to RcNamedValue.FloatValue(HOST_TOUCH_VALUE),
@@ -216,8 +219,8 @@ class RcTouchExpressionInputTest {
       }
       waitForIdle()
       onRoot().performTouchInput {
-        down(Offset(30f, 50f))
-        for (x in listOf(50f, 70f, 90f)) moveTo(Offset(x, 50f), delayMillis = 16)
+        down(PAST_HALFWAY_DRAG.first())
+        for (position in PAST_HALFWAY_DRAG.drop(1)) moveTo(position, delayMillis = FRAME_MILLIS)
         up()
       }
       waitForIdle()
@@ -278,7 +281,7 @@ class RcTouchExpressionInputTest {
     return RcDocument(
       RcHeader(RcVersion(1, 0, 0), legacyWidth = 100, legacyHeight = 100, modern = false),
       buildList {
-        add(RcTextData(50, "probe"))
+        add(RcTextData(PROBE_NAME_TEXT_ID, "probe"))
         if (namesTouchValue) {
           add(
             RcNamedVariable(
@@ -294,7 +297,7 @@ class RcTouchExpressionInputTest {
           RcCustomLayout(
             2,
             0,
-            50,
+            PROBE_NAME_TEXT_ID,
             listOf(RcCustomProperty.float(1, reference(TOUCH_EXPRESSION_ID))),
           ),
         )
@@ -319,6 +322,18 @@ class RcTouchExpressionInputTest {
   private companion object {
     /** The id the touch expression writes and the probe shows. */
     const val TOUCH_EXPRESSION_ID = 100
+
+    /** The text naming the custom component the probe draws. */
+    const val PROBE_NAME_TEXT_ID = 50
+
+    const val PLAYER_SIDE_PX = 100f
+    const val FRAME_MILLIS = 16L
+
+    /** Across the middle row from 30 to 90 px: past halfway of 0..100, so a release ends at 100. */
+    val PAST_HALFWAY_DRAG_X_PX = listOf(30f, 50f, 70f, 90f)
+    val PAST_HALFWAY_DRAG = PAST_HALFWAY_DRAG_X_PX.map { x ->
+      Offset(x = x, y = PLAYER_SIDE_PX / 2)
+    }
 
     const val TOUCH_VALUE_NAME = "touchValue"
 

@@ -515,6 +515,12 @@ class RcScrollExtentInvalidationTest {
      * content, so the scroll it drives clamps it and its own write would differ.
      */
     val HOST_SCROLL_VALUES =
-      mapOf("position" to 2f * CONTENT_PX, "maximum" to 13f, "contentLength" to 17f)
+      mapOf(
+        "position" to 2f * CONTENT_PX,
+        "maximum" to HOST_MAXIMUM,
+        "contentLength" to HOST_CONTENT_LENGTH,
+      )
+    const val HOST_MAXIMUM = 13f
+    const val HOST_CONTENT_LENGTH = 17f
   }
 }

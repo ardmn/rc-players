@@ -49,7 +49,8 @@ import Testing
   /// `RcHostFloatPinTest.aHostValueOfZeroSeededAtAComponentValuesPlaceholderLeavesItDriven`: the
   /// placeholder holds 0, so a host's 0 before the first layout is no write.
   @Test func aHostZeroAtAComponentValuesPlaceholderLeavesItMeasured() throws {
-    let (widthName, boxSide): (String, Float) = ("compWidth", 100)
+    let widthName = "compWidth"
+    let boxSide: Float = 100
     let documentBytes = ResolutionTestDocument.data(side: ResolutionTestDocument.largeSide) {
       document in
       document.componentWidth(of: Self.measuredBoxID, into: Self.boxWidthID)

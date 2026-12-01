@@ -96,8 +96,10 @@ import Testing
   /// gesture loads its value as AndroidX's `loadFloat` (TouchExpression.java:453), which a pin stops.
   @Test func aGestureWriteToAHostPinnedIDKeepsTheHostsValue() throws {
     let sumID = 43
-    let (sumName, left, right, namedWrite, gestureWrite): (String, Float, Float, Float, Float) =
-      ("sum", 2, 3, 42, 7)
+    let (sumName, left, right): (String, Float, Float) = ("sum", 2, 3)
+    // Neither the sum nor each other, so each write is told apart.
+    let namedWrite: Float = 42
+    let gestureWrite: Float = 7
     let session = try ResolutionTestDocument.dataOnlySession { document in
       document.floatExpression(sumID, [.literal(left), .literal(right), .add])
       document.namedVariable(id: sumID, type: NativeSwiftNamedVariableType.float, name: sumName)
