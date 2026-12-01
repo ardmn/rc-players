@@ -141,10 +141,8 @@
       #expect(!host.requestsFrames)
     }
 
-    /// A host clock that jumps back mid-motion holds the motion on its path until the clock is past
-    /// its end again, then lands it: AndroidX reads a host's own clock too
-    /// (RemoteComposeView.java:285-289, 1351) and times a motion from its start
-    /// (AnimateMeasure.java:284).
+    /// A host clock jumping back holds a motion until it is past its end again, as AndroidX with a
+    /// host clock (RemoteComposeView.java:285-289, 1351; AnimateMeasure.java:284).
     @Test func aDocumentClockGoingBackMidAnimationLandsOnceItCatchesUp() throws {
       let laterSeconds: TimeInterval = 10
       let host = try AppKitSizeAnimationHost(document: Documents.boxFollowingAMeasuredWidth())
