@@ -45,6 +45,8 @@ enum MarqueeTickerDocument {
     node.marquee ?? node.children.lazy.compactMap(firstMarquee(in:)).first
   }
 
+  /// The `.rc` bytes of the conformance corpus document `modifier_marquee_ticker`, base64-encoded:
+  /// the same document `NativeSwiftCoreTests.marqueeModifierFollowsTheFirstPaintClock` plays.
   private static let base64 =
     "AASMAAEAAAABAAAAAAAAAAQABQAEAAABLAAGAAQAAABkDAkAGwAAABdtb2RpZmllcl9tYXJxdWVlX3RpY2tlcgAOAA"
     + "QAAAIByP////7L/////f////8AAAABAAAABAAAAAAQAAAAAT+AAABDAAAAAT+AAAA3AAAAAAAAAAAAAAAAAAAAAD3w"
