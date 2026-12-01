@@ -1,0 +1,159 @@
+#if canImport(AppKit) && !targetEnvironment(macCatalyst)
+  import AppKit
+  import Foundation
+  import RcNativePlayerTestDocuments
+  import Testing
+
+  @testable import RcNativePlayerCore
+  @testable import RcNativePlayerUIKit
+
+  extension NativeAppKitSizeAnimationTests {
+    /// When the AppKit host gets no more frames (no window, an inactive app, Reduce Motion) a size
+    /// change lands at once instead of waiting; otherwise the frame driver runs until it lands.
+    @MainActor @Suite struct Landing {
+      /// With no window the frame driver is idle, so a write shows at once instead of waiting for
+      /// frames that never come (the UIKit player does the same).
+      @Test func aWriteToAViewWithoutAWindowShowsAtOnce() throws {
+        let host = try AppKitSizeAnimationHost(
+          document: Documents.boxWithAHostWidthAndVisibility(), inWindow: false)
+
+        try host.showBoxWidth(writtenWidth, atFrame: 1)
+
+        #expect(try host.boxBounds().width == CGFloat(writtenWidth))
+        #expect(!host.requestsFrames)
+      }
+
+      /// An inactive app's frame driver is idle too, so a write shows at once there as well.
+      @Test func aWriteWhileTheAppIsInactiveShowsAtOnce() throws {
+        let host = try AppKitSizeAnimationHost(
+          document: Documents.boxWithAHostWidthAndVisibility(),
+          hostConditions: .switchable(appIsInactive: NativeTestSwitch(isOn: true)))
+        defer { host.close() }
+
+        try host.showBoxWidth(writtenWidth, atFrame: 1)
+
+        #expect(try host.boxBounds().width == CGFloat(writtenWidth))
+        #expect(!host.requestsFrames)
+      }
+
+      /// Under Reduce Motion a write shows on its own frame without animating, as AndroidX with
+      /// animations off (Component.java:777).
+      @Test func underReduceMotionAWriteShowsOnItsOwnFrame() throws {
+        let host = try AppKitSizeAnimationHost(
+          document: Documents.boxWithAHostWidthAndVisibility(),
+          hostConditions: .switchable(reducesMotion: NativeTestSwitch(isOn: true)))
+        defer { host.close() }
+
+        try host.showBoxWidth(writtenWidth, atFrame: 1)
+
+        #expect(try host.boxBounds().width == CGFloat(writtenWidth))
+        #expect(!host.requestsFrames)
+      }
+
+      /// The AppKit document clock pauses under Reduce Motion, which could never finish a running
+      /// animation, so turning Reduce Motion on lands it on the next frame.
+      @Test func turningReduceMotionOnMidAnimationLandsIt() throws {
+        let reduceMotion = NativeTestSwitch()
+        let host = try AppKitSizeAnimationHost(
+          document: Documents.boxWithAHostWidthAndVisibility(),
+          hostConditions: .switchable(reducesMotion: reduceMotion))
+        defer { host.close() }
+        let midAnimationWidth = try host.boxWidthMidAnimation()
+
+        reduceMotion.isOn = true
+        NSWorkspace.shared.notificationCenter.post(
+          name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil)
+
+        #expect(midAnimationWidth != CGFloat(writtenWidth), "the animation was running")
+        #expect(try host.boxBounds().width == CGFloat(writtenWidth))
+        #expect(!host.requestsFrames)
+      }
+
+      /// An inactive app stops the frames a running animation needs; AndroidX's system clock would
+      /// have ended it meanwhile (RemoteComposeView.java:1351, RemoteComposePlayer.kt:232), so it
+      /// lands at once.
+      @Test func theAppGoingInactiveMidAnimationLandsIt() throws {
+        let appIsInactive = NativeTestSwitch()
+        let host = try AppKitSizeAnimationHost(
+          document: Documents.boxWithAHostWidthAndVisibility(),
+          hostConditions: .switchable(appIsInactive: appIsInactive))
+        defer { host.close() }
+        let midAnimationWidth = try host.boxWidthMidAnimation()
+
+        appIsInactive.isOn = true
+        NotificationCenter.default.post(
+          name: NSApplication.didResignActiveNotification, object: nil)
+
+        #expect(midAnimationWidth != CGFloat(writtenWidth), "the animation was running")
+        #expect(try host.boxBounds().width == CGFloat(writtenWidth))
+        #expect(!host.requestsFrames)
+      }
+
+      /// Leaving the window stops its frames as well, so a running animation lands at once.
+      @Test func leavingTheWindowMidAnimationLandsIt() throws {
+        let host = try AppKitSizeAnimationHost(document: Documents.boxWithAHostWidthAndVisibility())
+        defer { host.close() }
+        let midAnimationWidth = try host.boxWidthMidAnimation()
+
+        host.view.removeFromSuperview()
+
+        #expect(midAnimationWidth != CGFloat(writtenWidth), "the animation was running")
+        #expect(try host.boxBounds().width == CGFloat(writtenWidth))
+      }
+
+      /// A host that resolves every frame at one document time does not hold a motion: it ends on
+      /// the system clock, as AndroidX times motions (RemoteComposeView.java:1351,
+      /// RemoteComposePlayer.kt:232).
+      @Test func aHostRenderingAtOneTimeStillEndsAMotion() throws {
+        let systemClock = NativeTestSystemClock()
+        let host = try AppKitSizeAnimationHost(
+          document: Documents.boxWithAHostWidthAndVisibility(),
+          hostConditions: .switchable(systemClock: systemClock))
+        defer { host.close() }
+        let writeFrame = 1
+        try host.showBoxWidth(writtenWidth, atFrame: writeFrame)
+
+        systemClock.seconds += AppKitFrameClock.defaultMotionSeconds
+        try host.showFrame(writeFrame)
+
+        #expect(try host.boxBounds().width == CGFloat(writtenWidth))
+        #expect(!host.requestsFrames)
+      }
+
+      /// A write's frame drives the display link until the animation lands; the frame it lands on
+      /// idles the driver, so no display-link frame resolves after it.
+      @Test func theFrameDriverRunsTheDisplayLinkUntilTheChangeLands() async throws {
+        let host = try AppKitSizeAnimationHost(document: Documents.boxWithAHostWidthAndVisibility())
+        defer { host.close() }
+        let writeSeconds = Self.secondsTheViewsOwnClockDoesNotReach
+
+        host.writeBoxWidth(writtenWidth)
+        try host.showFrame(atSeconds: writeSeconds)
+        await Self.drainMainQueue()
+        let modeWhileAnimating = host.view.frameDriverMode
+        try host.showFrame(
+          atSeconds: writeSeconds + AppKitFrameClock.seconds(ofFrame: AppKitFrameClock.settledFrame)
+        )
+
+        #expect(modeWhileAnimating == .displayLink)
+        #expect(
+          host.view.frameDriverMode == .idle, "the frame the change lands on asks for no other")
+      }
+
+      typealias Documents = NativeSizeAnimationTestDocuments
+
+      private let writtenWidth = AppKitSizeAnimationHost.writtenBoxWidth
+
+      /// A document time an hour in, which the view's own clock, read by its display-link frames,
+      /// does not reach during a test: such a frame goes back in time and cannot land a motion.
+      private static let secondsTheViewsOwnClockDoesNotReach: TimeInterval = 3_600
+
+      /// Returns once the main queue has run everything queued before this call.
+      private static func drainMainQueue() async {
+        await withCheckedContinuation { continuation in
+          DispatchQueue.main.async { continuation.resume() }
+        }
+      }
+    }
+  }
+#endif

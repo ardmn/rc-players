@@ -16,6 +16,7 @@ enum NativeSizeAnimationTestDocuments {
   static let hostWidthVariableID = 570
   /// The float a `ComponentValue` fills with `NativeTestDocuments.boxID`'s measured width.
   static let measuredWidthVariableID = 571
+  /// The name a host writes `NativeTestDocuments.boxID`'s width under.
   static let measuredBoxWidthName = "boxWidth"
   /// `NativeTestDocuments.boxID`'s width until the host writes another.
   static let initialMeasuredBoxWidth: Float = 80
@@ -25,44 +26,40 @@ enum NativeSizeAnimationTestDocuments {
   /// Box `NativeTestDocuments.boxID` as wide as the float named `measuredBoxWidthName`, and box
   /// `followingBoxID` as wide as the first one measures.
   static func boxFollowingAMeasuredWidth() -> Data {
-    typealias Op = NativeSwiftWireOpcode
-    let wire = documentWire()
-    wire.u8(Op.dataFloat).int(hostWidthVariableID).float(initialMeasuredBoxWidth)
-      .named(hostWidthVariableID, NativeTestWire.NamedType.float, measuredBoxWidthName)
-    wire.u8(Op.componentValue).int(NativeSwiftComponentValueType.width)
-      .int(NativeTestDocuments.boxID).int(measuredWidthVariableID)
-    wire.u8(Op.layoutRoot).int(1)
-    wire.box(
-      id: NativeTestDocuments.boxID, size: reading(hostWidthVariableID),
-      height: boxHeight)
-    wire.box(
-      id: followingBoxID, size: reading(measuredWidthVariableID), height: boxHeight)
-    wire.u8(Op.containerEnd)
-    return wire.data
+    document { wire in
+      wire.declareHostWidth(name: measuredBoxWidthName, initialWidth: initialMeasuredBoxWidth)
+      wire.storeMeasuredWidth(of: NativeTestDocuments.boxID, in: measuredWidthVariableID)
+      wire.root {
+        wire.box(
+          id: NativeTestDocuments.boxID, size: floatReading(hostWidthVariableID),
+          height: boxHeight)
+        wire.box(id: followingBoxID, size: floatReading(measuredWidthVariableID), height: boxHeight)
+      }
+    }
   }
 
   /// Box `NativeTestDocuments.boxID` as wide as the float named `measuredBoxWidthName` and shown
   /// as the integer named `NativeTestDocuments.shownName` says, visible at first.
   static func boxWithAHostWidthAndVisibility() -> Data {
-    typealias Op = NativeSwiftWireOpcode
-    let wire = documentWire()
-    wire.u8(Op.dataFloat).int(hostWidthVariableID).float(initialMeasuredBoxWidth)
-      .named(hostWidthVariableID, NativeTestWire.NamedType.float, measuredBoxWidthName)
-    wire.u8(Op.dataInt).int(visibilityVariableID).int(NativeSwiftVisibility.visible)
-      .named(visibilityVariableID, NativeTestWire.NamedType.int, NativeTestDocuments.shownName)
-    wire.u8(Op.layoutRoot).int(1)
-    wire.box(
-      id: NativeTestDocuments.boxID, size: reading(hostWidthVariableID),
-      visibility: visibilityVariableID, height: boxHeight)
-    wire.u8(Op.containerEnd)
-    return wire.data
+    document { wire in
+      wire.declareHostWidth(name: measuredBoxWidthName, initialWidth: initialMeasuredBoxWidth)
+      wire.declareNamedInteger(
+        visibilityVariableID, name: NativeTestDocuments.shownName,
+        initialValue: NativeSwiftVisibility.visible)
+      wire.root {
+        wire.box(
+          id: NativeTestDocuments.boxID, size: floatReading(hostWidthVariableID),
+          visibility: visibilityVariableID, height: boxHeight)
+      }
+    }
   }
 
   /// The integer that shows or hides the box in `boxWithAHostWidthAndVisibility()`.
   static let visibilityVariableID = 573
 
-  /// The StateLayout in `boxBesideAStateLayout()`, and the integer that picks its branch.
+  /// The StateLayout in `boxBesideAStateLayout()`.
   static let stateLayoutID = 20
+  /// The integer that picks the StateLayout's branch, and its name.
   static let stateIndexVariableID = 572
   static let stateIndexName = "branch"
 
@@ -70,39 +67,37 @@ enum NativeSizeAnimationTestDocuments {
   /// (the oracle documents' write, `initialWidth` until then), beside a StateLayout whose branch
   /// the integer named `stateIndexName` picks: a branch switch rebuilds the AppKit view tree.
   static func boxBesideAStateLayout(initialWidth: Float) -> Data {
-    typealias Op = NativeSwiftWireOpcode
-    let wire = documentWire()
-    wire.u8(Op.dataFloat).int(hostWidthVariableID).float(initialWidth)
-      .named(hostWidthVariableID, NativeTestWire.NamedType.float, sizeAnimationHostValueName)
-    wire.u8(Op.dataInt).int(stateIndexVariableID).int(0)
-      .named(stateIndexVariableID, NativeTestWire.NamedType.int, stateIndexName)
-    wire.u8(Op.layoutRoot).int(1)
-    wire.box(id: NativeTestDocuments.boxID, size: reading(hostWidthVariableID), height: boxHeight)
-    wire.u8(Op.layoutState).int(stateLayoutID).int(noLayoutAnimation)
-      .int(NativeSwiftPositioning.start).int(NativeSwiftPositioning.top).int(stateIndexVariableID)
-    for (branch, side) in stateBranchSides.enumerated() {
-      wire.box(id: stateLayoutID + 1 + branch, size: side)
+    document { wire in
+      wire.declareHostWidth(name: sizeAnimationHostValueName, initialWidth: initialWidth)
+      wire.declareNamedInteger(
+        stateIndexVariableID, name: stateIndexName, initialValue: firstStateBranch)
+      wire.root {
+        wire.box(
+          id: NativeTestDocuments.boxID, size: floatReading(hostWidthVariableID),
+          height: boxHeight)
+        wire.stateLayout(id: stateLayoutID, branchIndexVariableID: stateIndexVariableID) {
+          for (branch, side) in stateBranchSides.enumerated() {
+            wire.box(id: stateLayoutID + 1 + branch, size: side)
+          }
+        }
+      }
     }
-    wire.u8(Op.containerEnd)
-    wire.u8(Op.containerEnd)
-    return wire.data
   }
 
   /// The StateLayout's two branches, as squares of these sides: any two sizes.
   private static let stateBranchSides: [Float] = [10, 20]
-  /// The animation id a component without a layout animation carries.
-  private static let noLayoutAnimation = -1
+  /// The branch the StateLayout shows until the host picks another.
+  private static let firstStateBranch = 0
 
   /// Box `NativeTestDocuments.boxID` as wide as the last touch's x.
   static func boxAsWideAsTheTouch() -> Data {
-    typealias Op = NativeSwiftWireOpcode
-    let wire = documentWire()
-    wire.u8(Op.layoutRoot).int(1)
-    wire.box(
-      id: NativeTestDocuments.boxID, size: reading(NativeSwiftSystemVariables.touchX),
-      height: boxHeight)
-    wire.u8(Op.containerEnd)
-    return wire.data
+    document { wire in
+      wire.root {
+        wire.box(
+          id: NativeTestDocuments.boxID, size: floatReading(NativeSwiftSystemVariables.touchX),
+          height: boxHeight)
+      }
+    }
   }
 
   /// The text in `textWithAHostWidth()`, and its words: more than one fits on a line only at the
@@ -118,32 +113,22 @@ enum NativeSizeAnimationTestDocuments {
     alignment: NativeSwiftTextAlignment = .left, overflow: Int = NativeSwiftTextOverflow.clip,
     maximumLines: Int = wrappingTextLines
   ) -> Data {
-    typealias Op = NativeSwiftWireOpcode
-    let wire = documentWire()
-    wire.u8(Op.dataFloat).int(hostWidthVariableID).float(initialMeasuredBoxWidth)
-      .named(hostWidthVariableID, NativeTestWire.NamedType.float, measuredBoxWidthName)
-    wire.u8(Op.dataText).int(textStringID).utf8(wrappingText)
-    wire.u8(Op.layoutRoot).int(1)
-    wire.u8(Op.layoutText).int(textID).int(noLayoutAnimation).int(textStringID)
-      .int(NativeTestDocuments.opaqueBlack)
-    wire.float(textSize).int(textStyle).float(textWeight).int(noFontFamily).int(alignment.rawValue)
-      .int(overflow).int(maximumLines)
-    wire.u8(Op.modifierWidth).int(NativeSwiftDimensionType.exact).float(
-      reading(hostWidthVariableID))
-    wire.u8(Op.modifierHeight).int(NativeSwiftDimensionType.exact).float(textBoxHeight)
-    wire.u8(Op.containerEnd)
-    wire.u8(Op.containerEnd)
-    return wire.data
+    document { wire in
+      wire.declareHostWidth(name: measuredBoxWidthName, initialWidth: initialMeasuredBoxWidth)
+      wire.u8(NativeSwiftWireOpcode.dataText).int(textStringID).utf8(wrappingText)
+      wire.root {
+        wire.text(
+          id: textID, stringID: textStringID, alignment: alignment, overflow: overflow,
+          maximumLines: maximumLines)
+        wire.exactSize(width: floatReading(hostWidthVariableID), height: textBoxHeight)
+        wire.end()
+      }
+    }
   }
 
-  /// `NativeTestWire.text`'s size, style (normal), weight and font family (none).
-  private static let textSize: Float = 16
-  private static let textStyle = 0
-  private static let textWeight: Float = 400
-  private static let noFontFamily = -1
   /// The lines `wrappingText` may take: one per word.
   static let wrappingTextLines = 4
-  /// Tall enough for `wrappingText` on `wrappingTextLines` lines at `textSize`.
+  /// Tall enough for `wrappingText` on `wrappingTextLines` lines at `NativeTestWire.text`'s 16 pt.
   private static let textBoxHeight: Float = 80
 
   /// The FitBox in `fitBoxWithAHostWidth()`, and its one alternative.
@@ -157,34 +142,115 @@ enum NativeSizeAnimationTestDocuments {
   /// FitBox `fitBoxID`, as wide as the float named `measuredBoxWidthName`, holding one box
   /// `fitBoxContentWidth` wide: narrower than that, nothing fits and the FitBox hides itself.
   static func fitBoxWithAHostWidth() -> Data {
-    typealias Op = NativeSwiftWireOpcode
-    let wire = documentWire()
-    wire.u8(Op.dataFloat).int(hostWidthVariableID).float(initialMeasuredBoxWidth)
-      .named(hostWidthVariableID, NativeTestWire.NamedType.float, measuredBoxWidthName)
-    wire.u8(Op.layoutRoot).int(1)
-    wire.u8(Op.layoutFitBox).int(fitBoxID).int(noLayoutAnimation)
-      .int(NativeSwiftPositioning.start).int(NativeSwiftPositioning.top)
-    wire.u8(Op.modifierWidth).int(NativeSwiftDimensionType.exact).float(
-      reading(hostWidthVariableID))
-    wire.u8(Op.modifierHeight).int(NativeSwiftDimensionType.exact).float(boxHeight)
-    wire.u8(Op.layoutContent).int(fitBoxContentAreaID)
-    wire.box(id: fitBoxContentID, size: fitBoxContentWidth, height: boxHeight)
-    wire.u8(Op.containerEnd)
-    wire.u8(Op.containerEnd)
-    wire.u8(Op.containerEnd)
-    return wire.data
+    document { wire in
+      wire.declareHostWidth(name: measuredBoxWidthName, initialWidth: initialMeasuredBoxWidth)
+      wire.root {
+        wire.fitBox(id: fitBoxID) {
+          wire.exactSize(width: floatReading(hostWidthVariableID), height: boxHeight)
+          wire.content(id: fitBoxContentAreaID) {
+            wire.box(id: fitBoxContentID, size: fitBoxContentWidth, height: boxHeight)
+          }
+        }
+      }
+    }
   }
 
-  /// A wire that starts with the header of a `sizeAnimationDocumentSize` document.
-  private static func documentWire() -> NativeTestWire {
+  /// A `sizeAnimationDocumentSize` document whose body `writeBody` writes.
+  private static func document(_ writeBody: (NativeTestWire) -> Void) -> Data {
     let wire = NativeTestWire()
     wire.header(
       width: Int(sizeAnimationDocumentSize.width), height: Int(sizeAnimationDocumentSize.height))
-    return wire
+    writeBody(wire)
+    return wire.data
   }
 
-  /// The float word that reads variable `variableID`.
-  private static func reading(_ variableID: Int) -> Float {
+  /// A float that stands for variable `variableID`'s value wherever the wire takes a float.
+  private static func floatReading(_ variableID: Int) -> Float {
     Float(bitPattern: NativeSwiftFloatExpression.referenceWord(UInt32(variableID)))
+  }
+}
+
+/// The wire operations the size-animation documents are made of, named after what they declare.
+extension NativeTestWire {
+  /// The id of every document's root component.
+  fileprivate static let rootComponentID = 1
+  /// The animation id of a component without a layout animation of its own.
+  fileprivate static let noLayoutAnimation = -1
+  /// `NativeTestWire.text`'s size, style (normal), weight and font family (none).
+  fileprivate static let textSize: Float = 16
+  fileprivate static let normalTextStyle = 0
+  fileprivate static let normalTextWeight: Float = 400
+  fileprivate static let noFontFamily = -1
+
+  /// Declares the float `NativeSizeAnimationTestDocuments.hostWidthVariableID`, named `name` for
+  /// the host to write, at `initialWidth`.
+  fileprivate func declareHostWidth(name: String, initialWidth: Float) {
+    let variableID = NativeSizeAnimationTestDocuments.hostWidthVariableID
+    u8(NativeSwiftWireOpcode.dataFloat).int(variableID).float(initialWidth)
+      .named(variableID, NamedType.float, name)
+  }
+
+  /// Declares the integer `variableID`, named `name` for the host to write, at `initialValue`.
+  fileprivate func declareNamedInteger(_ variableID: Int, name: String, initialValue: Int) {
+    u8(NativeSwiftWireOpcode.dataInt).int(variableID).int(initialValue)
+      .named(variableID, NamedType.int, name)
+  }
+
+  /// Makes layout store component `componentID`'s measured width in float `variableID`.
+  fileprivate func storeMeasuredWidth(of componentID: Int, in variableID: Int) {
+    u8(NativeSwiftWireOpcode.componentValue).int(NativeSwiftComponentValueType.width)
+      .int(componentID).int(variableID)
+  }
+
+  /// The root component holding what `writeChildren` writes.
+  fileprivate func root(_ writeChildren: () -> Void) {
+    u8(NativeSwiftWireOpcode.layoutRoot).int(Self.rootComponentID)
+    writeChildren()
+    end()
+  }
+
+  /// A StateLayout at the top start showing the child the integer `branchIndexVariableID` picks.
+  fileprivate func stateLayout(id: Int, branchIndexVariableID: Int, writeBranches: () -> Void) {
+    u8(NativeSwiftWireOpcode.layoutState).int(id).int(Self.noLayoutAnimation)
+      .int(NativeSwiftPositioning.start).int(NativeSwiftPositioning.top).int(branchIndexVariableID)
+    writeBranches()
+    end()
+  }
+
+  /// A FitBox at the top start; `writeBody` writes its modifiers and its content area.
+  fileprivate func fitBox(id: Int, writeBody: () -> Void) {
+    u8(NativeSwiftWireOpcode.layoutFitBox).int(id).int(Self.noLayoutAnimation)
+      .int(NativeSwiftPositioning.start).int(NativeSwiftPositioning.top)
+    writeBody()
+    end()
+  }
+
+  /// A layout's content area `id` holding what `writeChildren` writes.
+  fileprivate func content(id: Int, writeChildren: () -> Void) {
+    u8(NativeSwiftWireOpcode.layoutContent).int(id)
+    writeChildren()
+    end()
+  }
+
+  /// A black text component `id` showing string `stringID` in `NativeTestWire.text`'s style;
+  /// its modifiers follow, then `end()`.
+  fileprivate func text(
+    id: Int, stringID: Int, alignment: NativeSwiftTextAlignment, overflow: Int, maximumLines: Int
+  ) {
+    u8(NativeSwiftWireOpcode.layoutText).int(id).int(Self.noLayoutAnimation).int(stringID)
+      .int(NativeTestDocuments.opaqueBlack)
+    float(Self.textSize).int(Self.normalTextStyle).float(Self.normalTextWeight)
+      .int(Self.noFontFamily).int(alignment.rawValue).int(overflow).int(maximumLines)
+  }
+
+  /// Exact width and height modifiers.
+  fileprivate func exactSize(width: Float, height: Float) {
+    u8(NativeSwiftWireOpcode.modifierWidth).int(NativeSwiftDimensionType.exact).float(width)
+    u8(NativeSwiftWireOpcode.modifierHeight).int(NativeSwiftDimensionType.exact).float(height)
+  }
+
+  /// Closes the innermost open component or content area.
+  fileprivate func end() {
+    u8(NativeSwiftWireOpcode.containerEnd)
   }
 }

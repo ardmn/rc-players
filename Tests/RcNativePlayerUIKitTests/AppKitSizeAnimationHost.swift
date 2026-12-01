@@ -1,0 +1,225 @@
+#if canImport(AppKit) && !targetEnvironment(macCatalyst)
+  import AppKit
+  import Foundation
+  import RcNativePlayerTestDocuments
+  import Testing
+
+  @testable import RcNativePlayerCore
+  @testable import RcNativePlayerUIKit
+
+  /// A live AppKit document view over a session the test owns, shown in a borderless
+  /// `sizeAnimationDocumentSize` window, with the writes, frames and bounds the size-animation
+  /// tests drive and read. Call `close()` when the test ends.
+  @MainActor final class AppKitSizeAnimationHost {
+    typealias Documents = NativeSizeAnimationTestDocuments
+
+    /// The box width the tests write: any other than `Documents.initialMeasuredBoxWidth`.
+    static let writtenBoxWidth: Float = 40
+
+    let session: NativeSwiftDocumentSession
+    let view: any NativeMacDocumentFrames
+    private let window: NSWindow?
+
+    /// Opens `document` in a window (unless `inWindow` is false) and, when `laysOut`, lays it out
+    /// as AppKit does before the first frame.
+    init(
+      document: Data, hostConditions: NativeMacHostConditions = .activeAppWithMotion,
+      inWindow: Bool = true, laysOut: Bool = true
+    ) throws {
+      session = try NativeSwiftDocumentSession.open(data: document)
+      view = try NativeAppKitWindowController.makeView(
+        session: session, wallClock: .capture, hostConditions: hostConditions,
+        animatesLayout: true)
+      window = inWindow ? Self.window(showing: view) : nil
+      view.frame = NSRect(origin: .zero, size: sizeAnimationDocumentSize)
+      if laysOut { layOut() }
+    }
+
+    /// Lays out what changed since the last layout pass.
+    func layOut() {
+      view.layoutSubtreeIfNeeded()
+    }
+
+    /// Takes the view out of its window and closes the window.
+    func close() {
+      guard let window else { return }
+      window.contentView = nil
+      window.close()
+    }
+
+    /// Writes `width` to the float named `Documents.measuredBoxWidthName`.
+    func writeBoxWidth(_ width: Float) {
+      #expect(session.setFloat(width, for: Documents.measuredBoxWidthName))
+    }
+
+    /// Writes `visibility` to the integer named `NativeTestDocuments.shownName`.
+    func writeBoxVisibility(_ visibility: Int) {
+      #expect(session.setInteger(visibility, for: NativeTestDocuments.shownName))
+    }
+
+    /// Resolves and lays out 60 Hz frame `frame`.
+    func showFrame(_ frame: Int) throws {
+      try showFrame(atSeconds: AppKitFrameClock.seconds(ofFrame: frame))
+    }
+
+    /// Resolves and lays out the frame at document time `seconds`.
+    func showFrame(atSeconds seconds: TimeInterval) throws {
+      try view.refresh(timeSeconds: seconds, wallClock: .capture)
+    }
+
+    /// Writes `width` as the box's width and shows frame `frame`.
+    func showBoxWidth(_ width: Float, atFrame frame: Int) throws {
+      writeBoxWidth(width)
+      try showFrame(frame)
+    }
+
+    /// Writes `visibility` as the box's visibility and shows frame `frame`.
+    func showBoxVisibility(_ visibility: Int, atFrame frame: Int) throws {
+      writeBoxVisibility(visibility)
+      try showFrame(frame)
+    }
+
+    /// Writes `writtenBoxWidth` on frame 1 and shows frame 2, inside the default 300 ms motion;
+    /// returns the box's width there.
+    func boxWidthMidAnimation() throws -> CGFloat {
+      try showBoxWidth(Self.writtenBoxWidth, atFrame: 1)
+      try showFrame(2)
+      return try boxBounds().width
+    }
+
+    /// The bounds the conformance tree probe reports for `componentID`.
+    func bounds(of componentID: Int) throws -> CGRect {
+      try NativeSizeAnimationTree(view.layoutTree()).bounds(of: componentID)
+    }
+
+    /// `NativeTestDocuments.boxID`'s bounds.
+    func boxBounds() throws -> CGRect {
+      try bounds(of: NativeTestDocuments.boxID)
+    }
+
+    /// Whether the size animations asked for another frame.
+    var requestsFrames: Bool { view.requestsLayoutAnimationFrames }
+
+    /// Shows every frame of `oracle` at its document clock, calling `beforeFrame` with each
+    /// 1-based frame number first, and returns what `readFrame` reads after each.
+    func showFrames<Reading>(
+      of oracle: NativeSizeAnimationOracle, beforeFrame: (Int) throws -> Void,
+      readFrame: () throws -> Reading
+    ) throws -> [Reading] {
+      try oracle.documentClockSeconds.enumerated().map { index, clockSeconds in
+        try beforeFrame(index + 1)
+        try showFrame(atSeconds: clockSeconds)
+        return try readFrame()
+      }
+    }
+
+    /// Writes `oracle`'s host value for `frame`, if it has one, to the float named `name`.
+    func writeHostValue(
+      of oracle: NativeSizeAnimationOracle, onFrame frame: Int,
+      to name: String = sizeAnimationHostValueName
+    ) {
+      if let written = oracle.hostValueWrites[frame] {
+        #expect(session.setFloat(written, for: name))
+      }
+    }
+
+    /// Lays out every view under the document view again, as a pass that relayouts the whole tree.
+    func layOutEveryViewAgain() {
+      var pending: [NSView] = [view]
+      while let next = pending.popLast() {
+        next.needsLayout = true
+        pending.append(contentsOf: next.subviews)
+      }
+      view.layoutSubtreeIfNeeded()
+    }
+
+    private static func window(showing view: NSView) -> NSWindow {
+      let window = NSWindow(
+        contentRect: NSRect(origin: .zero, size: sizeAnimationDocumentSize),
+        styleMask: .borderless, backing: .buffered, defer: false)
+      window.isReleasedWhenClosed = false
+      window.contentView = view
+      return window
+    }
+  }
+
+  /// The 60 Hz frame clock the AppKit size-animation tests show frames on.
+  enum AppKitFrameClock {
+    /// A 60 Hz display's frame rate, which the oracles were recorded at.
+    static let framesPerSecond: TimeInterval = 60
+    /// A frame one second in, after any default-spec animation (300 ms) has ended.
+    static let settledFrame = Int(framesPerSecond)
+    /// The default spec's motion duration (`AnimationSpec.java`), in seconds.
+    static let defaultMotionSeconds =
+      TimeInterval(NativeSwiftAnimationSpec.default.motionDuration) / millisecondsPerSecond
+    private static let millisecondsPerSecond: TimeInterval = 1_000
+
+    /// The document time of 60 Hz frame `frame`; frames before 18 fall inside a 300 ms motion.
+    static func seconds(ofFrame frame: Int) -> TimeInterval {
+      TimeInterval(frame) / framesPerSecond
+    }
+  }
+
+  @MainActor extension NativeMacHostConditions {
+    /// An app that is active and does not reduce motion, whatever this machine's state (a test
+    /// runner is never the active app), on a system clock that never moves.
+    static let activeAppWithMotion = NativeMacHostConditions(
+      reducesMotion: { false }, isAppActive: { true }, systemSeconds: stillSystemClock)
+
+    /// Host conditions read from switches a test flips mid-test, on a system clock that never
+    /// moves unless `systemClock` is given.
+    static func switchable(
+      reducesMotion: NativeTestSwitch = NativeTestSwitch(),
+      appIsInactive: NativeTestSwitch = NativeTestSwitch(),
+      systemClock: NativeTestSystemClock? = nil
+    ) -> NativeMacHostConditions {
+      NativeMacHostConditions(
+        reducesMotion: { reducesMotion.isOn }, isAppActive: { !appIsInactive.isOn },
+        systemSeconds: { systemClock?.seconds ?? stillSystemClock() })
+    }
+
+    /// A system clock that never moves, so motions run on the document time the test sets alone.
+    static let stillSystemClock: @MainActor () -> TimeInterval = { 0 }
+  }
+
+  /// A host setting a test turns on mid-test, read on the main actor.
+  @MainActor final class NativeTestSwitch {
+    var isOn: Bool
+
+    init(isOn: Bool = false) { self.isOn = isOn }
+  }
+
+  /// A system clock that moves only when a test moves it.
+  @MainActor final class NativeTestSystemClock {
+    var seconds: TimeInterval = 0
+  }
+
+  extension NativeMacInputStep {
+    /// A conformance click step at (`coordinate`, `coordinate`) with the host at `viewport`, in
+    /// the corpus's JSON form, which is the only way the lane builds a step.
+    static func click(at coordinate: CGFloat, viewport: CGSize) throws -> NativeMacInputStep {
+      let step: [String: Any] = [
+        "kind": "click", "x": coordinate, "y": coordinate, "width": viewport.width,
+        "height": viewport.height,
+      ]
+      return try JSONDecoder().decode(
+        NativeMacInputStep.self, from: JSONSerialization.data(withJSONObject: step))
+    }
+  }
+
+  /// The conformance `tree` probe's nodes, by component id.
+  struct NativeSizeAnimationTree {
+    let nodes: [[String: Any]]
+
+    init(_ nodes: [[String: Any]]) { self.nodes = nodes }
+
+    /// The bounds the probe reports for `componentID`.
+    func bounds(of componentID: Int) throws -> CGRect {
+      let node = try #require(nodes.first { $0["id"] as? Int == componentID })
+      return CGRect(
+        x: try #require(node["x"] as? Double), y: try #require(node["y"] as? Double),
+        width: try #require(node["width"] as? Double),
+        height: try #require(node["height"] as? Double))
+    }
+  }
+#endif
