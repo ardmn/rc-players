@@ -28,4 +28,9 @@ internal class RcFloatPins {
   fun unpin(id: Int) {
     pinnedIds -= id
   }
+
+  /** Puts [id]'s pin back to [pinned], for a write that is rolled back. */
+  fun restore(id: Int, pinned: Boolean) {
+    if (pinned) pinnedIds += id else pinnedIds -= id
+  }
 }

@@ -4592,8 +4592,10 @@ private fun Modifier.applyAndroidXScroll(
     // The viewport is watched too: content that fits can change it with the range unmoved.
     snapshotFlow { Triple(scrollState.value, scrollState.maxValue, scrollState.viewportSize) }
       .collect { (position, maximum, viewport) ->
+        // The scroll owns its position, as AndroidX's ScrollModifier overrides it
+        // (ScrollModifier.kt:125).
         operation.position.referencedId?.let {
-          state.updateFloat(id = it, value = position.toFloat())
+          state.adoptFloat(id = it, value = position.toFloat())
         }
         operation.max.referencedId?.let { state.updateFloat(id = it, value = maximum.toFloat()) }
         // The scroll's touch expression asks for a haptic as the position crosses its stops.

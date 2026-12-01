@@ -33,20 +33,25 @@ extension NativeSwiftDocumentSession {
     storeFloat(id, value)
   }
 
-  /// A document step's float write (`RcPlayerState.updateFloat`), skipped at a pinned id: AndroidX's
-  /// `updateFloat` leaves an overridden id alone (RemoteComposeState.java:294-306).
+  /// A document step's float write (`RcPlayerState.updateFloat`), skipped at a pinned id or one
+  /// below 0, as AndroidX's `updateFloat` (RemoteComposeState.java:294-306).
   func setComputedFloat(_ id: Int, _ value: Float) {
-    guard !overriddenFloats.contains(id) else { return }
+    guard documentMayWriteFloat(id) else { return }
 
     setFloat(id, value)
   }
 
-  /// `storeFloat` for a document step's copy of a float (`RcPlayerState.storeComputedFloat`),
-  /// skipped at a pinned id as `setComputedFloat` is.
+  /// `storeFloat` for a document step's copy of a float, which claims no system id; skipped as
+  /// `setComputedFloat` is.
   func storeComputedFloat(_ id: Int, _ value: Float) {
-    guard !overriddenFloats.contains(id) else { return }
+    guard documentMayWriteFloat(id) else { return }
 
     storeFloat(id, value)
+  }
+
+  /// `RcFloatPins.allowsDocumentWrite`.
+  private func documentMayWriteFloat(_ id: Int) -> Bool {
+    id >= 0 && !overriddenFloats.contains(id)
   }
 
   func claimIfSystem(_ id: Int) {

@@ -92,9 +92,9 @@ import Testing
     #expect(sum == left + right, "Kotlin 5; Swift \(sum as Any)")
   }
 
-  /// `RcScrollExtentInvalidationTest.aHostPinnedScrollKeepsTheHostsValuesAsItsViewportChanges`: a
-  /// gesture loads its value as AndroidX's `loadFloat` (TouchExpression.java:453), which a pin stops.
-  @Test func aGestureWriteToAHostPinnedIDKeepsTheHostsValue() throws {
+  /// `RcHostFloatPinTest.aGestureWriteTakesAPinnedIdBack`: a gesture adopts an override and owns
+  /// the id again, as AndroidX's `TouchExpression.apply` (TouchExpression.java:438-449).
+  @Test func aGestureWriteTakesAHostPinnedIDBack() throws {
     let sumID = 43
     let (sumName, left, right): (String, Float, Float) = ("sum", 2, 3)
     // Neither the sum nor each other, so each write is told apart.
@@ -109,8 +109,8 @@ import Testing
     let gestureLanded = session.setFloat(gestureWrite, forID: sumID)
     let sum = try session.probeValues(timeSeconds: 0).floats[sumID]
 
-    #expect(!gestureLanded)
-    #expect(sum == namedWrite, "Kotlin 42; Swift \(sum as Any)")
+    #expect(gestureLanded)
+    #expect(sum == left + right, "Kotlin 5; Swift \(sum as Any)")
   }
 
   // MARK: - RcFloatExpressionEvaluatorRobustnessTest

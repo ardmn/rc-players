@@ -630,12 +630,18 @@ import Testing
   /// `RcParticleRuntimeTest.aHostPinnedRegisterKeepsTheHostsValue`: a register loads as AndroidX's
   /// `loadFloat` (ParticlesLoop.java:378), which a host's float pin stops.
   @Test func aHostPinnedParticleRegisterKeepsTheHostsValue() throws {
+    let systemID = 9
     let registerID = 70
-    let (registerName, hostValue): (String, Float) = ("register", 7.5)
+    let registerStart: Float = 2.5
+    let registerName = "register"
+    // Past the 3.5 and 4.5 the register reaches in the two frames resolved.
+    let hostValue: Float = 7.5
     let document = Writer()
     document.header(width: 100, height: 100)
-    document.u8(Op.particleDefine).int(9).int(1).int(1).int(registerID).int(1).float(2.5)
-    document.u8(Op.particleLoop).int(9).int(1).float(0).int(1).int(3)
+    // One particle, one register; the loop adds 1 to it each frame.
+    document.u8(Op.particleDefine).int(systemID).int(1).int(1).int(registerID).int(1)
+      .float(registerStart)
+    document.u8(Op.particleLoop).int(systemID).int(1).float(0).int(1).int(3)
       .int(Writer.nanReference(registerID)).float(1)
       .int(Writer.floatOperator(NativeSwiftFloatOperator.add))
     document.namedVariable(id: registerID, type: Named.float, name: registerName)

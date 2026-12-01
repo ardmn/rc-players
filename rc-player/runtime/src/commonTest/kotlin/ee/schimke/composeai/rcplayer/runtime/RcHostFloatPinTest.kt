@@ -134,6 +134,42 @@ class RcHostFloatPinTest {
     assertFalse(state.isFloatOverridden(CopiedInput.INPUT_ID))
   }
 
+  /** A gesture adopts an override and owns the id again (TouchExpression.java:438-449). */
+  @Test
+  fun aGestureWriteTakesAPinnedIdBack() {
+    val state = CopiedInput.state()
+    state.setNamedValue(
+      hostName = CopiedInput.OUTPUT_NAME,
+      value = RcNamedValue.FloatValue(HOST_VALUE),
+    )
+
+    state.adoptFloat(id = CopiedInput.OUTPUT_ID, value = HOST_VALUE + 1f)
+    state.writeInputAndEvaluate(CopiedInput.NEXT_INPUT)
+
+    assertEquals(expected = CopiedInput.NEXT_INPUT, actual = state.float(CopiedInput.OUTPUT_ID))
+  }
+
+  /** A host rolling a refused clear back restores the pin an equal write would not set. */
+  @Test
+  fun restoringAPinKeepsTheHostsValueAfterAnEqualWrite() {
+    val state = CopiedInput.state()
+    state.setNamedValue(
+      hostName = CopiedInput.OUTPUT_NAME,
+      value = RcNamedValue.FloatValue(HOST_VALUE),
+    )
+    state.clearNamedValue(CopiedInput.OUTPUT_NAME)
+    val heldValue = requireNotNull(state.float(CopiedInput.OUTPUT_ID))
+    state.setNamedValue(
+      hostName = CopiedInput.OUTPUT_NAME,
+      value = RcNamedValue.FloatValue(heldValue),
+    )
+
+    state.restoreFloatOverride(id = CopiedInput.OUTPUT_ID, pinned = true)
+    state.writeInputAndEvaluate(CopiedInput.NEXT_INPUT)
+
+    assertEquals(expected = heldValue, actual = state.float(CopiedInput.OUTPUT_ID))
+  }
+
   @Test
   fun aPinnedDataMapLookupKeepsTheHostsValue() {
     val state = MapLookup.state()

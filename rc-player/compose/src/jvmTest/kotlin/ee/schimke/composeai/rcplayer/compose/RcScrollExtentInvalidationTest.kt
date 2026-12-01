@@ -169,26 +169,43 @@ class RcScrollExtentInvalidationTest {
   }
 
   /**
-   * The scroll writes its variables as AndroidX's `loadFloat`
-   * (ScrollModifierOperation.java:285-286, TouchExpression.java:453), which a host's pin stops.
+   * A scroll loads its extents as AndroidX's `loadFloat` (ScrollModifierOperation.java:285-286).
    */
   @Test
-  fun aHostPinnedScrollKeepsTheHostsValuesAsItsViewportChanges() {
-    val run =
-      resize(
-        document = document(scrolls = 1, namesFirstScrollsVariables = true),
-        widths = WIDTHS,
-        hostValues = HOST_SCROLL_VALUES,
-      )
+  fun aHostPinnedScrollExtentKeepsTheHostsValueAsItsViewportChanges() {
+    val run = resizeWithHostScrollValues()
 
-    for ((variable, hostValue) in HOST_SCROLL_VALUES) {
+    for (variable in listOf(MAXIMUM_NAME, CONTENT_LENGTH_NAME)) {
       assertEquals(
-        expected = hostValue,
+        expected = HOST_SCROLL_VALUES.getValue(variable),
         actual = run.finalState?.float(ROW_IDS + SCROLL_VARIABLES.getValue(variable)),
         message = variable,
       )
     }
   }
+
+  /**
+   * The scroll owns its position, as AndroidX's ScrollModifier overrides it
+   * (ScrollModifier.kt:125).
+   */
+  @Test
+  fun aScrollTakesAHostPinnedPositionBack() {
+    val run = resizeWithHostScrollValues()
+    val positionId = ROW_IDS + POSITION
+
+    assertTrue(
+      run.finalState?.float(positionId) != HOST_SCROLL_VALUES.getValue(POSITION_NAME),
+      "the host's position",
+    )
+    assertEquals(expected = false, actual = run.finalState?.isFloatOverridden(positionId))
+  }
+
+  private fun resizeWithHostScrollValues(): Run =
+    resize(
+      document = document(scrolls = 1, namesFirstScrollsVariables = true),
+      widths = WIDTHS,
+      hostValues = HOST_SCROLL_VALUES,
+    )
 
   private class Run(
     /** The player's state once the last width has settled. */
@@ -508,7 +525,14 @@ class RcScrollExtentInvalidationTest {
 
     /** A scroll's variables by the name a host writes them with. */
     val SCROLL_VARIABLES =
-      mapOf("position" to POSITION, "maximum" to MAXIMUM, "contentLength" to CONTENT_LENGTH)
+      mapOf(
+        POSITION_NAME to POSITION,
+        MAXIMUM_NAME to MAXIMUM,
+        CONTENT_LENGTH_NAME to CONTENT_LENGTH,
+      )
+    const val POSITION_NAME = "position"
+    const val MAXIMUM_NAME = "maximum"
+    const val CONTENT_LENGTH_NAME = "contentLength"
 
     /**
      * Values no layout of this document produces, one per scroll variable; the position is past the
@@ -516,9 +540,9 @@ class RcScrollExtentInvalidationTest {
      */
     val HOST_SCROLL_VALUES =
       mapOf(
-        "position" to 2f * CONTENT_PX,
-        "maximum" to HOST_MAXIMUM,
-        "contentLength" to HOST_CONTENT_LENGTH,
+        POSITION_NAME to 2f * CONTENT_PX,
+        MAXIMUM_NAME to HOST_MAXIMUM,
+        CONTENT_LENGTH_NAME to HOST_CONTENT_LENGTH,
       )
     const val HOST_MAXIMUM = 13f
     const val HOST_CONTENT_LENGTH = 17f

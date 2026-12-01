@@ -2308,6 +2308,21 @@ private constructor(
     floatPins.unpin(id)
   }
 
+  /** Puts [id]'s pin back to [pinned] when a host rolls a refused write back. */
+  public fun restoreFloatOverride(id: Int, pinned: Boolean) {
+    floatPins.restore(id = id, pinned = pinned)
+  }
+
+  /**
+   * A gesture's write to the id it moves (a touch expression, a scroll position): it takes a pinned
+   * [id] back, as AndroidX `TouchExpression.apply` adopts an override
+   * (TouchExpression.java:438-449).
+   */
+  public fun adoptFloat(id: Int, value: Float) {
+    floatPins.unpin(id)
+    setFloat(id = id, value = value)
+  }
+
   private fun overrideInteger(id: Int, value: Int) {
     overriddenIntegers += id
     setInteger(id, value)

@@ -196,11 +196,11 @@ class RcTouchExpressionInputTest {
     }
 
   /**
-   * A drag and a release load the expression's value as AndroidX's `loadFloat`
-   * (TouchExpression.java:453, 496), which a host's pin stops.
+   * A touch expression adopts a host's override and owns its id again
+   * (TouchExpression.java:438-449), so a drag past halfway still ends at the far end.
    */
   @Test
-  fun aHostPinnedTouchExpressionKeepsTheHostsValueThroughADragAndRelease() =
+  fun aDragTakesAHostPinnedTouchExpressionBack() =
     runSkikoComposeUiTest(
       size = Size(width = PLAYER_SIDE_PX, height = PLAYER_SIDE_PX),
       density = Density(1f),
@@ -225,7 +225,7 @@ class RcTouchExpressionInputTest {
       }
       waitForIdle()
 
-      onNodeWithText(HOST_TOUCH_VALUE.toString()).assertExists()
+      onNodeWithText(END_STOP.toString()).assertExists()
     }
 
   @Test
@@ -339,5 +339,8 @@ class RcTouchExpressionInputTest {
 
     /** Neither end nor a drag position, so only the host can have written it. */
     const val HOST_TOUCH_VALUE = 7f
+
+    /** The expression's maximum, where `STOP_ENDS` settles a drag past halfway. */
+    const val END_STOP = 100f
   }
 }

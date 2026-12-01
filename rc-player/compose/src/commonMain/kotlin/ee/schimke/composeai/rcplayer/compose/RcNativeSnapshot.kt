@@ -464,9 +464,9 @@ internal constructor(
   ): RcNativeSessionUpdate = setNamedValue(name, RcNamedValue.Color(argb), timeSeconds)
 
   /**
-   * Hands [name] back to the document as `RcPlayerState.clearNamedValue` does, resolving it the
-   * same way; refused for an undeclared or image name, and throws, value restored, on a refused
-   * snapshot.
+   * Hands [name] back to the document as `RcPlayerState.clearNamedValue` does, naming it as this
+   * session's setters do; refused for an undeclared or image name, and throws, value and pin
+   * restored, on a refused snapshot.
    */
   @Throws(IllegalArgumentException::class)
   public fun clearNamedValue(
@@ -476,17 +476,18 @@ internal constructor(
     requireValidNativeTime(timeSeconds)
     pendingEvents.clear()
     beginScheduledWork()
+    val qualifiedName = RcHostNames.qualified(name)
     val hostSuppliableVariable =
-      state.namedVariable(name)?.takeIf {
+      state.namedVariable(qualifiedName)?.takeIf {
         RcHostValueType.ofWire(it.type)?.hostSuppliable == true
       }
     return if (hostSuppliableVariable != null) {
       updateOrRollBack(
-        name = name,
+        name = qualifiedName,
         variableId = hostSuppliableVariable.id,
         timeSeconds = timeSeconds,
       ) {
-        state.clearNamedValue(name)
+        state.clearNamedValue(qualifiedName)
       }
     } else {
       updateResult(accepted = false, timeSeconds = timeSeconds)
@@ -519,7 +520,7 @@ internal constructor(
 
   /**
    * Applies [change] to the named value [name] (id [variableId]) and snapshots; a refused snapshot
-   * puts the old value back, and a float the document drove before stays driven (not pinned).
+   * puts the old value and its pin back.
    */
   private inline fun updateOrRollBack(
     name: String,
@@ -534,7 +535,8 @@ internal constructor(
       updateResult(accepted = true, timeSeconds = timeSeconds)
     } catch (error: IllegalArgumentException) {
       state.setNamedValue(hostName = name, value = previousValue)
-      if (!wasPinned) state.clearFloatOverride(variableId)
+      // Restored directly: an equal value would not pin through `setNamedValue`'s rule.
+      state.restoreFloatOverride(id = variableId, pinned = wasPinned)
       pendingEvents.clear()
       throw error
     }

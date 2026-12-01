@@ -594,6 +594,8 @@ extension NativeSwiftDocumentSession {
 
     // A release ends the scroll's earlier settle even when it starts none, as `touchDown` would.
     scrollSettles.end(of: touchExpression.positionID)
+    // The settle's writes are the gesture's, so it takes the position back as a drag does.
+    overriddenFloats.remove(touchExpression.positionID)
     let layoutWrites = scrollExtentWrites { $0 == componentID ? measurement : nil }
     if loadLayoutFloats(layoutWrites) { invalidateResolution() }
     // The release reads variables, not animations: advancing those here would run them twice.

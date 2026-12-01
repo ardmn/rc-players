@@ -428,9 +428,9 @@ class RcValueResolutionDifferentialTest {
           state.beginFrame(time, EPOCH_MILLIS + (time * MILLIS_PER_SECOND).toLong())
           state.applyLayoutContentStateOperations(linkedDocument.operations)
         }
-        // A gesture's write by id (Swift `setFloat(_:forID:)`), which a pin stops as `loadFloat`.
+        // A gesture's write by id (Swift `setFloat(_:forID:)`), which takes a pinned id back.
         StepKind.SET_FLOAT_BY_ID ->
-          state.updateFloat(id = step.targetId, value = Float.fromBits(step.argument))
+          state.adoptFloat(id = step.targetId, value = Float.fromBits(step.argument))
         StepKind.SET_NAMED_FLOAT ->
           state.setNamedValue(NAMED_FLOAT, RcNamedValue.FloatValue(Float.fromBits(step.argument)))
         StepKind.SET_NAMED_INTEGER ->
