@@ -1650,10 +1650,8 @@
       try presentation.resources.activateFonts(replacing: installedResources)
       installedResources = presentation.resources
       let layoutAnimations = presentation.layoutAnimations
-      // Without a window or an active scene the display link delivers no later frames.
       layoutAnimations.start(
-        at: layoutAnimationSeconds(resolvedAt: model.timeSeconds),
-        framesFollow: (window != nil && isSceneActive) || hostRendersFrames
+        at: layoutAnimationSeconds(resolvedAt: model.timeSeconds), framesFollow: framesFollow
       ) { [weak self] needsFrames in
         // A rise waits for the layout pass to end; a drop applies now, so no extra frame follows.
         if needsFrames {
@@ -1877,6 +1875,10 @@
       return max(frameSeconds, animationTimeline.elapsedIfSampled(at: clock.now()))
     }
 
+    /// Whether later frames will finish a size animation: the display link's, which come only in a
+    /// window of an active scene, or the host's own.
+    private var framesFollow: Bool { (window != nil && isSceneActive) || hostRendersFrames }
+
     /// Lands every running size animation on the next layout pass: our clock stopped, while
     /// AndroidX's system clock would finish it (RemoteComposeView.java:1351).
     private func landLayoutAnimations() {
@@ -1893,6 +1895,7 @@
 
       let needsNextFrame = presentation.layoutAnimations.needsNextFrame
       guard frameSchedule.requestsNextFrame != needsNextFrame else { return }
+
       frameSchedule.requestsNextFrame = needsNextFrame
       updateFrameDriver()
     }
