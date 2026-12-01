@@ -247,11 +247,8 @@ class RcFloatExpressionRuntimeTest {
   }
 
   /**
-   * The non-finite cases are ports of the `floatExpressionSpring_*` tests of AndroidX CL 4474215
-   * (b/591464230), `remote-core/src/test/.../SpringStopEngineTest.java`; the constants below are
-   * that file's, and a target here is its `done / total`. Its `setInitialValue_onMovingSpring_*`
-   * test has no port: [RcSpringAnimation.settleAt] already clears the velocity. The NaN-target
-   * frame request follows AndroidX `FloatExpression.apply` (FloatExpression.java:236-245).
+   * Non-finite cases port AndroidX CL 4474215's `SpringStopEngineTest.floatExpressionSpring_*`
+   * (b/591464230), with its constants; a target here is its `done / total`.
    */
   private companion object {
     /** The animated value's id in the captured document. */
