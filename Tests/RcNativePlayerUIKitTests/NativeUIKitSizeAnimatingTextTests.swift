@@ -12,9 +12,9 @@
   @MainActor @Suite struct NativeUIKitSizeAnimatingTextTests {
     typealias Documents = NativeSizeAnimationTestDocuments
 
-    /// An autosized `CoreText` is measured as lines (CoreText.java:728-756), so a resize never paints
-    /// it as one run; AppKit reads the same autosize.
-    @Test func anAutosizedTextIsLaidOutAsLines() {
+    /// An autosized `CoreText` is measured as lines (CoreText.java:718-756), so the UIKit style
+    /// treats autosize as a property that forces lines, as AppKit's does.
+    @Test func anAutosizedTextStyleForcesLineLayout() {
       // Any font-size range; a normal weight and no font family, as the document's defaults.
       let autosize = NativeSwiftTextAutosize(minimumFontSize: 8, maximumFontSize: 18)
       let normalWeight: Float = 400
