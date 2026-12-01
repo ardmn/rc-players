@@ -174,9 +174,8 @@
 
     // MARK: - Density
 
-    /// A host density change reloads the document, which shows its layout at once: AndroidX
-    /// reads density only on attach (RemoteComposeView.java:361-362), and a first layout does not
-    /// animate (Component.java:776).
+    /// A host density change reloads the document, which shows its layout at once. This checks the
+    /// reload only: without Android compatibility the density does not change the geometry.
     @Test func aHostDensityChangeMidAnimationReloadsAndShowsTheLayoutAtOnce() async throws {
       let midMotion = try await DensityOracleMidMotion.opened(androidCompatibility: .disabled)
 
@@ -188,9 +187,11 @@
       #expect(await !midMotion.player.requestsNextFrameOnceDemandSettles())
     }
 
-    /// A density change without a reload lands too. AndroidX changes density only through a new
-    /// attach, so it never animates across one; Swift's Android compatibility changes the playback
-    /// density with a fit player's size, here shrunk to 1/density of the document.
+    /// A playback density change lands a running motion. AndroidX's view reads density only with a
+    /// new document or attach (RemoteComposeView.java:316-317, 361-362), and Android recreates the
+    /// view on a density change, so its first layout shows the change at once (Component.java:776).
+    /// The core oracle sets density mid-play, which the view never does. Here a fit player under
+    /// Android compatibility is shrunk to 1/density of the document.
     @Test func aPlaybackDensityChangeMidAnimationLandsTheMotionAtOnce() async throws {
       let midMotion = try await DensityOracleMidMotion.opened(androidCompatibility: .enabled)
 
@@ -198,8 +199,12 @@
       midMotion.player.frame.size = sizeAnimationDocumentSize.applying(
         CGAffineTransform(scaleX: playbackScale, y: playbackScale))
       midMotion.player.layoutIfNeeded()
+      let shownAtOnce = try #require(midMotion.player.shownBoxWidth)
+      try await midMotion.player.renderAndInstallFrame(atSeconds: 2 * Self.step)
 
-      #expect(try midMotion.player.showsBoxWidth(midMotion.widthAfterTheDensityChange))
+      let target = CGFloat(midMotion.widthAtTheChangedDensity)
+      #expect(abs(shownAtOnce - target) <= sizeAnimationBoundsTolerance, "\(shownAtOnce)")
+      #expect(try midMotion.player.showsBoxWidth(midMotion.widthAtTheChangedDensity))
       #expect(await !midMotion.player.requestsNextFrameOnceDemandSettles())
     }
 
@@ -221,13 +226,13 @@
     let writtenWidth: Float
     /// The density the oracle changes to mid-motion.
     let changedDensity: Float
-    /// The width the oracle shows once the density change has played out.
-    let widthAfterTheDensityChange: Float
+    /// The written width at the changed density: the oracle's final width.
+    let widthAtTheChangedDensity: Float
 
     static func opened(
       androidCompatibility: RemoteComposeNativePlayerAndroidCompatibility
     ) async throws -> DensityOracleMidMotion {
-      let oracle = try NativeSizeAnimationOracle.load("density-mid-step100")
+      let oracle = try NativeSizeAnimationOracle.load(SizeAnimationOracleName.densityMidAnimation)
       let initialWidth = try #require(oracle.expectedBounds.first?[UIKitSizeAnimation.componentID])
         .width
       let finalWidth = try #require(oracle.expectedBounds.last?[UIKitSizeAnimation.componentID])
@@ -235,9 +240,9 @@
       let midMotion = DensityOracleMidMotion(
         player: try await RemoteComposeNativePlayerView.openedWithoutAWindow(
           documentBytes: oracle.documentData(), androidCompatibility: androidCompatibility),
-        writtenWidth: try #require(oracle.hostValueWrites.values.first),
-        changedDensity: try #require(oracle.densityChanges.values.first),
-        widthAfterTheDensityChange: Float(finalWidth))
+        writtenWidth: try #require(oracle.hostValueWrites.min { $0.key < $1.key }?.value),
+        changedDensity: try #require(oracle.densityChanges.min { $0.key < $1.key }?.value),
+        widthAtTheChangedDensity: Float(finalWidth))
       try await midMotion.player.writeHostValue(midMotion.writtenWidth)
       try await midMotion.player.renderAndInstallFrame(
         atSeconds: UIKitSizeAnimation.oracleStepSeconds)
