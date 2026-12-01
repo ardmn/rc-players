@@ -624,7 +624,7 @@
     private let customComponents: RemoteComposeNativeCustomComponentRegistry
     private let customComponentsRevision: UInt
     private let componentView: NativeComponentView
-    /// The open document's size and position animations; nil shows each layout as it is.
+    /// The open document's size and position animations; nil shows each layout unanimated.
     var layoutAnimations: NativeLayoutAnimations? {
       didSet { componentView.layoutAnimations = layoutAnimations }
     }
@@ -1397,12 +1397,12 @@
     }
 
     /// The laid-out size of each named component, gathered from this subtree.
-    /// The size layout gave this view, its target while a size animation runs; nil when layout
-    /// never sized it (a structural view flattened into its parent's arrangement).
+    /// The size layout gave this view (the target while it animates); nil for a structural view
+    /// flattened into its parent.
     ///
     /// A sized structural view is trusted too: only the unsized ones need an ancestor's size.
     private var laidOutSize: CGSize? {
-      // The target size, not the one a size animation shows: the reference measures the target.
+      // AndroidX measures the target size, not the animated one.
       arrangedBounds.isEmpty ? nil : arrangedBounds.size
     }
 

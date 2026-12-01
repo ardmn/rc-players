@@ -502,9 +502,8 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
       }, onDiagnostics: onDiagnostics, onError: onError)
   }
 
-  /// A live document view over `session`, which the caller goes on writing to, reading Reduce
-  /// Motion and whether the app is active through `hostConditions`; unless `animatesLayout`, it
-  /// shows each layout as is, as before size animations.
+  /// A live document view over `session`, which the caller keeps writing to. Without
+  /// `animatesLayout` it shows each layout without size animations.
   static func makeView(
     session: NativeSwiftDocumentSession, wallClock: NativeSwiftWallClock,
     hostConditions: NativeMacHostConditions = .system, animatesLayout: Bool = true
@@ -1521,7 +1520,7 @@ private struct MacInsets: Equatable {
 protocol NativeMacDocumentFrames: NSView {
   /// Resolves the frame at `timeSeconds` and lays it out.
   func refresh(timeSeconds: TimeInterval, wallClock: NativeSwiftWallClock) throws
-  /// The laid-out component tree, as the conformance `tree` probe reads it.
+  /// The laid-out component tree, as the conformance `tree` probe reports it.
   func layoutTree() -> [[String: Any]]
   /// Whether the size and position animations need a later frame.
   var requestsLayoutAnimationFrames: Bool { get }
@@ -1552,8 +1551,8 @@ private final class NativeMacDocumentView: NSView, NativeMacDocumentFrames {
   /// How long the document has been on screen, which a marquee's component reads during layout.
   var marqueeElapsedSeconds: TimeInterval { snapshot.marqueeElapsedSeconds }
 
-  /// A marquee started or stopped overflowing, or the size animations started needing frames.
-  /// Re-decided after the layout pass that noticed, so the frame driver is not rebuilt inside it.
+  /// A marquee or size animation changed its frame demand; re-decided after the layout pass so
+  /// the frame driver is not rebuilt inside it.
   func frameDemandChanged() {
     DispatchQueue.main.async { [weak self] in self?.updateFrameDriver() }
   }
@@ -1580,12 +1579,12 @@ private final class NativeMacDocumentView: NSView, NativeMacDocumentFrames {
   /// clock, with whatever the process clock says.
   private var snapshotTimeSeconds: TimeInterval
   private var snapshotWallClock: NativeSwiftWallClock?
-  /// The session's size and position animations; nil for a capture, which shows each layout as is.
+  /// The session's size and position animations; nil for a capture.
   private let layoutAnimations: NativeLayoutAnimations?
   var requestsLayoutAnimationFrames: Bool { layoutAnimations?.needsNextFrame == true }
-  /// Reduce Motion and whether the app is active, as this view reads them.
+  /// Reduce Motion and app activity, as this view reads them.
   private let hostConditions: NativeMacHostConditions
-  /// Whether the frame driver delivers later frames: not without a window or while inactive.
+  /// Whether the frame driver can deliver frames: not without a window or while inactive.
   private var framesFollow: Bool { window != nil && hostConditions.isAppActive() }
   /// How the frame driver drives the next frames, as `updateFrameDriver` last resolved it.
   private(set) var frameDriverMode = NativeMacFrameDriverMode.idle
@@ -1743,7 +1742,7 @@ private final class NativeMacDocumentView: NSView, NativeMacDocumentFrames {
     timeline.resume(at: Self.now)
     layoutAnimations?.start(at: timeSeconds, framesFollow: framesFollow) {
       [weak self] needsFrames in
-      // A drop is applied in the pass that ends the motion, so no display-link frame follows it.
+      // Applied in the pass that ends the motion, so no extra display-link frame follows.
       if needsFrames { self?.frameDemandChanged() } else { self?.updateFrameDriver() }
     }
     try install(snapshot, report: report)
@@ -2065,8 +2064,8 @@ private final class NativeMacDocumentView: NSView, NativeMacDocumentFrames {
     super.layout()
     component.frame = bounds
     layoutAnimations?.hostLaidOutRoot(size: bounds.size, densityScale: Self.layoutDensityScale)
-    // A scroll's extents exist only once the subtree is arranged in this pass; with size animations
-    // a measured size does too, so a refinement never animates from an estimate.
+    // Scroll extents and measured sizes exist only after this pass, so a refinement must not
+    // animate from an estimate.
     let componentsMeasuredInThisPass =
       layoutAnimations == nil ? snapshot.measuredScrolls : snapshot.boundComponents
     if !componentsMeasuredInThisPass.isEmpty { component.layoutSubtreeIfNeeded() }
@@ -2308,9 +2307,8 @@ private final class NativeMacDocumentView: NSView, NativeMacDocumentFrames {
     updateFrameDriver()
   }
 
-  /// Shows every running size animation at its end now: the clock that would finish it stopped
-  /// (Reduce Motion, the app going inactive, leaving the window), while AndroidX's system clock
-  /// would have finished it (RemoteComposeView.java:1351, RemoteComposePlayer.kt:232).
+  /// Lands every running size animation now: our frames stopped (Reduce Motion, inactive app, no
+  /// window), while AndroidX's system clock would finish it (RemoteComposeView.java:1351).
   private func landLayoutAnimations() {
     guard let layoutAnimations, layoutAnimations.needsNextFrame else { return }
 
@@ -3043,7 +3041,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     of wanted: Set<Int>, into result: inout [Int: NativeSwiftMeasuredSize],
     inherited: CGSize? = nil
   ) {
-    // The target size, not the one a size animation shows: the reference measures the target.
+    // AndroidX measures the target size, not the animated one.
     let laidOut = arrangedBounds.size
     let measurable = laidOut == .zero ? inherited : laidOut
     if wanted.contains(node.componentID), let measurable {

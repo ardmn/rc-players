@@ -164,7 +164,7 @@ struct NativeAnimationTimeline: Equatable, Sendable {
 #if canImport(AppKit) && !targetEnvironment(macCatalyst)
   import AppKit
 
-  /// What the AppKit host reads from the system when it decides on frames; tests supply their own.
+  /// The system state the AppKit host reads to decide on frames; tests inject their own.
   struct NativeMacHostConditions {
     var reducesMotion: @MainActor () -> Bool
     var isAppActive: @MainActor () -> Bool
@@ -221,9 +221,8 @@ struct NativeAnimationTimeline: Equatable, Sendable {
 #endif
 
 #if canImport(AppKit) && !targetEnvironment(macCatalyst)
-  /// The AppKit document view's display link, scheduled on the main run loop. `onFrame` gets the
-  /// target timestamp and returns false once its view is gone, which stops the link: the link
-  /// retains this driver, not the view, and a view released off the main thread cannot stop it.
+  /// The AppKit document view's display link. It retains this driver, not the view, so `onFrame`
+  /// returning false (view gone) is what stops it.
   @available(macOS 14.0, *)
   @MainActor
   final class NativeMacDisplayLinkDriver: NSObject {
