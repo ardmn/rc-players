@@ -8,6 +8,8 @@ import Testing
 enum KotlinReference {
   /// `RcSystemVariableTest.EPOCH_MILLIS`: 2026-08-20T16:30:45.250Z, 30:45 into the hour.
   static let epochMillis: Int64 = 1_787_243_445_250
+  /// `RcSystemVariableTest`'s CONTINUOUS_SEC at `epochMillis`: 30:45.250 into the hour.
+  static let continuousSeconds: Float = 1845.25
   /// `RcNamedValueOverrideTest`'s `red` and `blue`.
   static let red: UInt32 = 0xFFFF_0000
   static let blue: UInt32 = 0xFF00_00FF
@@ -16,10 +18,26 @@ enum KotlinReference {
   static let truncatedFloats: [(Float, Int)] = [(1.75, 1), (-2.75, -2)]
 }
 
+/// `KotlinReference.epochMillis` read in UTC, as a `NativeSwiftWallClock` without an offset reads
+/// it: 2026-08-20T16:30:45.250Z. Kotlin's fake clock hard-codes its own fields (the 19th) instead.
+enum ReferenceEpochUTC {
+  static let hour = 16
+  static let dayOfMonth = 20
+  static let year = 2026
+}
+
 extension Writer {
   /// An `RcIntegerExpression` operator token, as `floatOperator` is for a float expression's.
   static func integerOperator(_ operation: Int) -> Int {
     NativeSwiftIntegerOperator.offset + operation
+  }
+
+  /// A NaN-boxed `MatrixExpression` operator word, as Kotlin's `RcMatrixEvaluator.operator`.
+  static func matrixOperator(_ operation: Int) -> Int {
+    let payload = UInt32(NativeSwiftMatrixExpression.operatorOffset + operation)
+    // The NaN box `nanReference` and `floatOperator` put a payload in.
+    let nanBox = UInt32(bitPattern: Int32(Writer.nanReference(0)))
+    return Int(Int32(bitPattern: nanBox | payload))
   }
 }
 
@@ -57,6 +75,10 @@ extension NativeSwiftDocumentSession {
       Int64(clock[range.upperBound...].prefix { $0 != "L" }.filter { $0 != "_" })
     }
     #expect(declared == KotlinReference.epochMillis, "\(declared as Any)")
+    let continuousSeconds =
+      "assertEquals(\(KotlinReference.continuousSeconds)f, "
+      + "state.system(RcSystemVariables.CONTINUOUS_SEC))"
+    #expect(clock.contains(continuousSeconds), "\(KotlinReference.continuousSeconds)")
     let overrides = try String(
       contentsOf: tests.appendingPathComponent("RcNamedValueOverrideTest.kt"), encoding: .utf8)
     let state = try String(
