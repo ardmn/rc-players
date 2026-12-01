@@ -59,6 +59,12 @@ extension NativeAnimatedLayoutItem {
     return CGSize(width: width ?? height ?? 1, height: height ?? width ?? 1)
   }
 
+  /// Marks this view and every component view below it for layout.
+  func setSubtreeNeedsLayout() {
+    setNeedsLayout()
+    for child in layoutChildren { child.setSubtreeNeedsLayout() }
+  }
+
   /// Writes `arrangement`'s placements onto its items, through the animations when it has them.
   func place(_ arrangement: NativeLayoutArrangement<Self>, engine: NativeLayoutEngine) {
     guard let layoutAnimations else {

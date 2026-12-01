@@ -21,15 +21,8 @@
     /// The oracle clock's index the first render after the write reads: 100 ms after the write's
     /// own frame at time 0, which starts the motion.
     static let firstFrameAfterWriteIndex = 1
-    /// The default spec's motion duration (`AnimationSpec.java`), in seconds.
-    static let defaultMotionSeconds =
-      TimeInterval(NativeSwiftAnimationSpec.default.motionDuration) / millisecondsPerSecond
-    static let millisecondsPerSecond: TimeInterval = 1_000
     /// The oracles' clock step: 100 ms, a third of the default motion.
-    static let oracleStepSeconds = defaultMotionSeconds / 3
-    static let framesPerSecond: TimeInterval = 60
-    /// A 60 Hz frame after any default-spec animation started on frame 1 has ended.
-    static let settledFrame = Int(framesPerSecond)
+    static let oracleStepSeconds = SizeAnimationFrameClock.defaultMotionSeconds / 3
     /// A width other than the oracle's writes, for a second write.
     static let otherWrittenWidth: Float = 40
   }
@@ -140,8 +133,7 @@
 
     /// Renders and lays out 60 Hz frame `frame`.
     func renderSixtyHertzFrame(_ frame: Int) async throws {
-      try await renderAndInstallFrame(
-        atSeconds: TimeInterval(frame) / UIKitSizeAnimation.framesPerSecond)
+      try await renderAndInstallFrame(atSeconds: SizeAnimationFrameClock.seconds(ofFrame: frame))
     }
 
     /// Writes host value `name` and lays out the frame the write produces.
@@ -150,6 +142,12 @@
     {
       #expect(await setFloat(hostValue, for: name))
       try await installThePendingFrame()
+    }
+
+    /// Sizes the player as a wrapping host does, to what it measures at its width, and lays it out.
+    func resizeToItsMeasuredSize() {
+      frame.size = sizeThatFits(CGSize(width: bounds.width, height: 0))
+      layoutIfNeeded()
     }
 
     /// Whether the player asks for another frame once the layout pass's demand change (re-decided

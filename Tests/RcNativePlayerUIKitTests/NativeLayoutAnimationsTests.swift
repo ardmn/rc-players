@@ -60,10 +60,10 @@ import Testing
     tree.container.layoutNode.widthValue = Self.wideWidth
     tree.layOut(at: stoppedSeconds)
 
-    tree.systemSeconds = Self.defaultMotionSeconds / 2
+    tree.systemSeconds = SizeAnimationFrameClock.defaultMotionSeconds / 2
     tree.layOut(at: stoppedSeconds)
     let midMotionWidth = tree.container.frame.width
-    tree.systemSeconds = Self.defaultMotionSeconds
+    tree.systemSeconds = SizeAnimationFrameClock.defaultMotionSeconds
     tree.layOut(at: stoppedSeconds)
 
     #expect(midMotionWidth > Self.narrowWidth && midMotionWidth < Self.wideWidth)
@@ -74,8 +74,8 @@ import Testing
   /// A moving document clock alone times motions; system time between frames is not added.
   @Test func aMovingDocumentClockAloneTimesMotions() {
     var clock = NativeLayoutMotionClock()
-    let documentStepSeconds = Self.defaultMotionSeconds / 2
-    let systemStepSeconds = Self.defaultMotionSeconds
+    let documentStepSeconds = SizeAnimationFrameClock.defaultMotionSeconds / 2
+    let systemStepSeconds = SizeAnimationFrameClock.defaultMotionSeconds
 
     let first = clock.motionSeconds(documentSeconds: 0, systemSeconds: 0)
     let second = clock.motionSeconds(
@@ -180,7 +180,7 @@ import Testing
   @Test func aFrozenDocumentClockFarFromZeroMovesOnTheSystemClock() {
     // At 1e17 s one Double ulp is 16 s, longer than a whole motion.
     let farFromZeroSeconds: TimeInterval = 1e17
-    let systemStepSeconds = Self.defaultMotionSeconds / 2
+    let systemStepSeconds = SizeAnimationFrameClock.defaultMotionSeconds / 2
     var clock = NativeLayoutMotionClock()
 
     let first = clock.motionSeconds(documentSeconds: farFromZeroSeconds, systemSeconds: 0)
@@ -194,7 +194,7 @@ import Testing
   /// and the next document step does not count that time again.
   @Test func aRepeatedDocumentTimeIsNotCountedTwice() {
     var clock = NativeLayoutMotionClock()
-    let frameSeconds = Self.defaultMotionSeconds / 2
+    let frameSeconds = SizeAnimationFrameClock.defaultMotionSeconds / 2
     let inputSeconds = frameSeconds / 2
 
     _ = clock.motionSeconds(documentSeconds: 0, systemSeconds: 0)
@@ -212,10 +212,11 @@ import Testing
     let motionsBeforeTheFiniteDocumentTime: TimeInterval = 10
     // Rounding of sums of seconds in Doubles.
     let clockRounding: TimeInterval = 1e-9
-    let systemStepSeconds = Self.defaultMotionSeconds / systemStepsPerMotion
+    let systemStepSeconds = SizeAnimationFrameClock.defaultMotionSeconds / systemStepsPerMotion
     let firstFiniteSystemSeconds = 2 * systemStepSeconds
     let nextSystemSeconds = firstFiniteSystemSeconds + systemStepSeconds
-    let firstFiniteDocumentSeconds = motionsBeforeTheFiniteDocumentTime * Self.defaultMotionSeconds
+    let firstFiniteDocumentSeconds =
+      motionsBeforeTheFiniteDocumentTime * SizeAnimationFrameClock.defaultMotionSeconds
     var clock = NativeLayoutMotionClock()
 
     _ = clock.motionSeconds(documentSeconds: .nan, systemSeconds: 0)
@@ -231,10 +232,6 @@ import Testing
     #expect(abs(next - nextSystemSeconds) < clockRounding)
   }
 
-  /// The default spec's motion duration (`AnimationSpec.java`), in seconds.
-  private static let defaultMotionSeconds =
-    TimeInterval(NativeSwiftAnimationSpec.default.motionDuration) / millisecondsPerSecond
-  private static let millisecondsPerSecond: TimeInterval = 1_000
 
   /// The width oracle's clock: frames 100 ms apart over the default spec and past it.
   private static func oracleClockSeconds() throws -> [TimeInterval] {

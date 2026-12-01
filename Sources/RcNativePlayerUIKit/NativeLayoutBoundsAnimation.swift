@@ -79,8 +79,8 @@ final class NativeLayoutAnimations {
     if !framesFollow { hostChangedLayout() }
   }
 
-  /// Records the root size and density; a change lands every component at once. A wrapping
-  /// player's height follows the document, so only its width counts.
+  /// Records the root size and density; a change lands every component at once. With
+  /// `heightFollowsDocument` (a host sized it to its measured height) only the width counts.
   func hostLaidOutRoot(size: CGSize, densityScale: CGFloat, heightFollowsDocument: Bool = false) {
     let hostGivenSize = heightFollowsDocument ? CGSize(width: size.width, height: 0) : size
     defer { hostLayout = (hostGivenSize, densityScale) }
