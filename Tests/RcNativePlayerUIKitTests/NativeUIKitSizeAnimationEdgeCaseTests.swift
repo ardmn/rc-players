@@ -175,7 +175,7 @@
     // MARK: - Density
 
     /// A density change lands a running motion: AndroidX reads density only on attach
-    /// (RemoteComposeView.java:361-362), and a new view's first layout does not animate (Component.java:776).
+    /// (RemoteComposeView.java:361-362), and a first layout does not animate (Component.java:776).
     @Test func aDensityChangeMidAnimationLandsTheMotionAtOnce() async throws {
       let densityOracle = try NativeSizeAnimationOracle.load(Self.densityOracleName)
       let changedDensity = try #require(densityOracle.densityChanges.values.first)

@@ -628,9 +628,10 @@
     /// follows the document's height, one laid out at another height pinned it. Several are kept
     /// because a host may probe other proposals before it lays the view out.
     private var sizesReportedToHost: [CGSize] = []
-    /// How many measured sizes to remember: more than a host's probes between two layouts.
+    /// A cap on the remembered sizes, so a host that probes many proposals keeps a short list.
     private static let rememberedReportedSizes = 8
 
+    /// Remembers `size` as an answer this view gave the host's `sizeThatFits`.
     func recordSizeReportedToHost(_ size: CGSize) {
       sizesReportedToHost.removeAll { $0 == size }
       sizesReportedToHost.append(size)
