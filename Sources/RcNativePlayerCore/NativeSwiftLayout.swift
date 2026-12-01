@@ -239,8 +239,8 @@ public struct NativeSwiftLayoutComputeSnapshot: Sendable, Equatable {
   let dynamicListIDs: Set<Int>
   /// Whether the bounds array is a `DynamicFloatList`, which the component's box is seeded into.
   var seedsBounds: Bool { dynamicListIDs.contains(boundsID) }
-  /// Whether the bounds array exists: the reference applies no computation, and so takes no
-  /// `animateChanges` from it, without one (LayoutComputeOperation.java:226-229).
+  /// Whether the bounds array exists; AndroidX skips a computation without one
+  /// (LayoutComputeOperation.java:226-229).
   @_spi(LayoutAnimation) public var hasBoundsArray: Bool { seedsBounds || lists[boundsID] != nil }
   /// The lists the body reads or writes, as this frame resolved them.
   let lists: [Int: [Float]]

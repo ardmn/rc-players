@@ -1,0 +1,42 @@
+import Foundation
+
+/// The time size animations run on: document time, plus system time while the document clock
+/// stands still. AndroidX times them on the system clock (RemoteComposeView.java:1351).
+struct NativeLayoutMotionClock {
+  private var lastDocumentSeconds: TimeInterval?
+  private var lastSystemSeconds: TimeInterval?
+  /// The motion time last handed out; nil until a frame had a finite time to hand out.
+  private var motionSeconds: TimeInterval?
+  /// System time counted since the document clock last moved; its next step already covers it.
+  private var countedStillSeconds: TimeInterval = 0
+
+  /// The motion time of a frame at `documentSeconds`, read at `systemSeconds`.
+  mutating func motionSeconds(documentSeconds: TimeInterval, systemSeconds: TimeInterval)
+    -> TimeInterval
+  {
+    let systemStep = lastSystemSeconds.map { max(systemSeconds - $0, 0) } ?? 0
+    lastSystemSeconds = systemSeconds
+    let documentStep = documentSeconds - (lastDocumentSeconds ?? .nan)
+    let documentClockTurnedFinite = documentSeconds.isFinite && lastDocumentSeconds == nil
+    if documentSeconds.isFinite { lastDocumentSeconds = documentSeconds }
+    let next: TimeInterval?
+    switch (motionSeconds, documentStep.isFinite && documentStep != 0) {
+    case (.none, _):
+      // First frame: the document's time, or elapsed system time when that is not finite.
+      next = documentSeconds.isFinite ? documentSeconds : (systemStep > 0 ? systemStep : nil)
+    case (.some(let last), true) where documentStep > 0:
+      next = last + max(documentStep - countedStillSeconds, 0)
+      countedStillSeconds = 0
+    case (.some(let last), true):
+      // The document clock went back: motions go back with it, as on AndroidX.
+      next = last + documentStep
+      countedStillSeconds = 0
+    case (.some(let last), false):
+      // The document clock stood still, was NaN or just turned finite: system time carries on.
+      next = last + systemStep
+      countedStillSeconds = documentClockTurnedFinite ? 0 : countedStillSeconds + systemStep
+    }
+    motionSeconds = next
+    return next ?? documentSeconds
+  }
+}
