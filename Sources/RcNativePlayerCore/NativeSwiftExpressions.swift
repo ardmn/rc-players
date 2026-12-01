@@ -271,8 +271,8 @@ enum NativeSwiftFloatExpression {
         case NativeSwiftFloatOperator.div: stack.append(first / second)
         case NativeSwiftFloatOperator.mod:
           stack.append(first.truncatingRemainder(dividingBy: second))
-        case NativeSwiftFloatOperator.min: stack.append(min(first, second))
-        case NativeSwiftFloatOperator.max: stack.append(max(first, second))
+        case NativeSwiftFloatOperator.min: stack.append(negativeZeroFirstMin(first, second))
+        case NativeSwiftFloatOperator.max: stack.append(positiveZeroFirstMax(first, second))
         default: stack.append(powf(first, second))
         }
       case NativeSwiftFloatOperator.sqrt...NativeSwiftFloatOperator.sign,
@@ -290,7 +290,8 @@ enum NativeSwiftFloatExpression {
         case NativeSwiftFloatOperator.floor: stack.append(floorf(value))
         case NativeSwiftFloatOperator.log: stack.append(log10f(value))
         case NativeSwiftFloatOperator.ln: stack.append(logf(value))
-        case NativeSwiftFloatOperator.round: stack.append(roundf(value))
+        // AnimatedFloatExpression.java:947 (androidx 4cd983e9), `(float) Math.round(float)`.
+        case NativeSwiftFloatOperator.round: stack.append(Float(nativeSwiftRoundHalfUp(value)))
         case NativeSwiftFloatOperator.sin: stack.append(sinf(value))
         case NativeSwiftFloatOperator.cos: stack.append(cosf(value))
         case NativeSwiftFloatOperator.tan: stack.append(tanf(value))
@@ -305,11 +306,8 @@ enum NativeSwiftFloatExpression {
         case NativeSwiftFloatOperator.log2: stack.append(log2f(value))
         case NativeSwiftFloatOperator.inv: stack.append(1 / value)
         case NativeSwiftFloatOperator.fract:
-          // FRACT, and the reference's own definition: the fraction above the floor, wrapped
-          // positive. `value - Float(Int(value))` trapped on a non-finite or out-of-range operand
-          // and was wrong for negatives anyway.
-          let fraction = value - floorf(value)
-          stack.append(fraction < 0 ? fraction + 1 : fraction)
+          // AnimatedFloatExpression.java:1163, `v - (int) v`: the fraction keeps the operand's sign.
+          stack.append(value - Float(nativeSwiftIntegerView(value)))
         default: stack.append(-value)
         }
       case NativeSwiftFloatOperator.copySign, NativeSwiftFloatOperator.atan2,
@@ -334,8 +332,9 @@ enum NativeSwiftFloatExpression {
         let (first, second, third) = try pop3()
         stack.append(third > 0 ? second : first)
       case NativeSwiftFloatOperator.clamp:
+        // AnimatedFloatExpression.java:987, `Math.min(Math.max(a, c), b)`.
         let (first, second, third) = try pop3()
-        stack.append(min(max(first, third), second))
+        stack.append(negativeZeroFirstMin(positiveZeroFirstMax(first, third), second))
       case NativeSwiftFloatOperator.swap:
         // SWAP: the reference's expression language can exchange its top two operands, which is how
         // a formula written for a stack machine reads `a` and `b` in the order it wants.
@@ -374,8 +373,11 @@ enum NativeSwiftFloatExpression {
         let list = arrayOperand(try pop1(), arrays) ?? []
         let sum: Float = list.reduce(0, +)
         switch operation {
-        case NativeSwiftFloatOperator.arrayMax: stack.append(list.max() ?? 0)
-        case NativeSwiftFloatOperator.arrayMin: stack.append(list.min() ?? 0)
+        // AnimatedFloatExpression.java:1022, :1037: a `Math.max` / `Math.min` fold from the first.
+        case NativeSwiftFloatOperator.arrayMax:
+          stack.append(list.dropFirst().reduce(list.first ?? 0, positiveZeroFirstMax))
+        case NativeSwiftFloatOperator.arrayMin:
+          stack.append(list.dropFirst().reduce(list.first ?? 0, negativeZeroFirstMin))
         case NativeSwiftFloatOperator.arraySum: stack.append(sum)
         case NativeSwiftFloatOperator.arrayAverage:
           stack.append(list.isEmpty ? 0 : sum / Float(list.count))
@@ -391,6 +393,18 @@ enum NativeSwiftFloatExpression {
         offset: offset, reason: "Invalid float expression result")
     }
     return result
+  }
+
+  /// Swift's `min`, except that -0 is below 0, as Java's `Math.min(float, float)` orders them.
+  static func negativeZeroFirstMin(_ first: Float, _ second: Float) -> Float {
+    if first == 0, second == 0 { return first.sign == .minus ? first : second }
+    return min(first, second)
+  }
+
+  /// Swift's `max`, except that 0 is above -0, as Java's `Math.max(float, float)` orders them.
+  static func positiveZeroFirstMax(_ first: Float, _ second: Float) -> Float {
+    if first == 0, second == 0 { return first.sign == .minus ? second : first }
+    return max(first, second)
   }
 
   /// Whether `word` names an id in AndroidX's array region rather than a value.
