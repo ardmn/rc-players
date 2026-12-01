@@ -72,8 +72,8 @@ import Testing
   /// The corpus texts with a right-to-left letter, as Kotlin's `isRightToLeft` finds an R or AL
   /// char.
   nonisolated static let rightToLeftTexts = Corpus.texts.filter { text in
-    text.wholeText.unicodeScalars.contains { letter in
-      rightToLeftBlocks.contains { $0.contains(letter.value) }
+    text.wholeText.unicodeScalars.contains { scalar in
+      rightToLeftBlocks.contains { $0.contains(scalar.value) }
     }
   }
 

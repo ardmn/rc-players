@@ -80,10 +80,10 @@ import Testing
     let whole = NativeWholeTextReference(attributed, width: testCase.width)
     let viewports = Self.scrolledViewports(textHeight: whole.height, width: testCase.width)
 
-    // In whole points, as a label reports it: summing fractional emoji lines run by run drifts
-    // from the whole layout's sum in the eighth decimal on iOS.
     // Several runs: a text drawn as one run would match the whole text trivially.
     #expect(runs.runs.count > 1)
+    // In whole points, as a label reports it: summing fractional emoji lines run by run drifts
+    // from the whole layout's sum in the eighth decimal on iOS.
     #expect(runs.height.rounded(.up) == whole.height.rounded(.up))
     for viewport in viewports {
       #expect(
@@ -266,8 +266,9 @@ import Testing
   static let longArabicWordUnits = 40_000
 
   /// The runs laid out before the first frame are the same for a text four times as long: the
-  /// main actor's work does not grow with the text. Kotlin's `aMegabyteWordDrawsItsFirstFrameInTime`
-  /// times it instead; a wall-clock budget fails on a loaded host.
+  /// main actor's work does not grow with the text. Kotlin's
+  /// `aMegabyteWordDrawsItsFirstFrameInTime` times it instead; a wall-clock budget fails on a
+  /// loaded host.
   @Test(timeLimitWhereSupported(minutes: 2))
   func aLongTextThatShowsEveryLineLaysOutTheSameFirstRunsHoweverLongItIs() {
     let units = ["x", "word ", "ب", "א"]
