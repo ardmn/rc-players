@@ -276,9 +276,8 @@ internal class RcSpringAnimation(description: List<RcFloatWord>) {
    * AndroidX `FloatExpression.updateVariables`' handling of the same case.
    */
   fun retarget(value: Float, time: Float) {
-    // A step towards a NaN or infinite target leaves the spring non-finite; it restarts at rest on
-    // the
-    // next target, as AndroidX CL 4474215 (b/591464230) does.
+    // A step towards a NaN or infinite target leaves the spring non-finite; it restarts at rest
+    // on the next target, as AndroidX CL 4474215 (b/591464230) does.
     if (!isFinite()) return settleAt(value, time)
     if (isStopped()) value(time)
     setTarget(value)

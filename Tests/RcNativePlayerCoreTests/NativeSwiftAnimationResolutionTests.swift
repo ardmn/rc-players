@@ -186,8 +186,8 @@ import Testing
     spring.expectSettlesQuietly(at: CL4474215.halfDone)
   }
 
-  /// `RcFloatExpressionRuntimeTest.aSettledSpringTowardsNaNKeepsItsValueOnTheFirstFrameAndAsksForNoFrame`, with
-  /// the target written within the frame, since this runtime steps a settled spring on retarget.
+  /// Kotlin's test of the same name, with the target written within the frame, since this runtime
+  /// steps a settled spring on retarget.
   @Test func aSettledSpringTowardsNaNKeepsItsValueOnTheFirstFrameAndAsksForNoFrame() throws {
     let spring = try SpringFrames(target: 1, firstFrameSeconds: CL4474215.frameSeconds)
     spring.expectSettlesQuietly(at: 1)
