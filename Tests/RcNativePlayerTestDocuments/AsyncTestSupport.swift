@@ -47,12 +47,9 @@ public let maxCountedGap: TimeInterval = 1
 /// How many times its budget of real time any `waitUntil` may take, stalls included.
 public let hardCapFactor: TimeInterval = 10
 
-/// A time limit of `minutes` for a suite, where the OS has `.timeLimit`; no limit below it.
-///
-/// A bare `.timeLimit` does not compile at the package's iOS 13 / macOS 12 floor, so below
-/// iOS 16 / macOS 13 a hanging suite runs until the job's own timeout.
-/// The core suite keeps a copy (`NativeSwiftTestTimeLimit.swift`): the Linux manifest leaves this
-/// target out.
+/// A time limit of `minutes` where the OS has `.timeLimit` (iOS 16, macOS 13), none below it:
+/// a bare `.timeLimit` does not compile at the package's iOS 13 floor.
+/// The core suite keeps a copy (`NativeSwiftTestTimeLimit.swift`) for the Linux manifest.
 /// - Parameter minutes: How long the suite may run before it fails.
 /// - Returns: `.timeLimit(.minutes(minutes))`, or a trait that changes nothing.
 public func timeLimitWhereSupported(minutes: Int) -> any SuiteTrait & TestTrait {
