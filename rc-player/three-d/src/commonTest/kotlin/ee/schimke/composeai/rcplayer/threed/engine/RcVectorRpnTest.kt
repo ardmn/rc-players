@@ -37,7 +37,7 @@ class RcVectorRpnTest {
 
   @Test
   fun roundRoundsAsMathRoundFloat() {
-    // Java's `Math.round(float)`, as AndroidX's ROUND (AnimatedFloatExpression.java:936).
+    // Java's `Math.round(float)`, as AndroidX's ROUND (AnimatedFloatExpression.java:947).
     val justBelowAHalf = 0.49999997f
     val negativeTie = -2.5f
 

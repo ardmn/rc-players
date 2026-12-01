@@ -144,21 +144,25 @@ class RcMesh2DGeneratorTest {
     val firstVertex = 10f to rowY
     val middleVertex = 50f to rowY
     val lastVertex = 90f to rowY
+    val positions =
+      listOf(firstVertex, middleVertex, lastVertex)
+        .flatMap { listOf(it.first, it.second) }
+        .toFloatArray()
     val row =
       RcMesh2DGeometry(
         layout = 0,
         uCount = 3,
         vCount = 1,
-        positions =
-          listOf(firstVertex, middleVertex, lastVertex)
-            .flatMap { listOf(it.first, it.second) }
-            .toFloatArray(),
-        uv = FloatArray(6),
+        positions = positions,
+        uv = FloatArray(size = positions.size),
         colors = IntArray(0),
         indices = IntArray(0),
       )
 
-    val frame = requireNotNull(row.frameMatrix(Float.NaN, 0f, RcMatrixFromMesh2D.FLAG_ORIGIN))
+    val frame =
+      requireNotNull(
+        row.frameMatrix(u = Float.NaN, v = 0f, flags = RcMatrixFromMesh2D.FLAG_ORIGIN),
+      )
 
     // The frame is `[duX, duY, dvX, dvY, originX, originY]`.
     assertEquals(firstVertex, frame[4] to frame[5])

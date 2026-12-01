@@ -3907,14 +3907,17 @@ private fun Modifier.rcPaddingPixels(
 }
 
 /** The leading edge (start, or top) of a padding run, in the whole pixels the chain applies. */
-private fun rcPaddingStartPixels(first: Float): Int = first.coerceAtLeast(0f).roundHalfUpToInt()
+private fun rcPaddingStartPixels(first: Float): Int = rcPaddingEdge(first).roundHalfUpToInt()
 
 /** The trailing edge (end, or bottom): what the rounded total leaves after the leading edge. */
 private fun rcPaddingEndPixels(first: Float, second: Float): Int =
   rcCombinedPaddingPixels(first, second) - rcPaddingStartPixels(first)
 
 internal fun rcCombinedPaddingPixels(first: Float, second: Float): Int =
-  (first.coerceAtLeast(0f) + second.coerceAtLeast(0f)).roundHalfUpToInt()
+  (rcPaddingEdge(first) + rcPaddingEdge(second)).roundHalfUpToInt()
+
+/** A padding edge in pixels, a negative or NaN one as none: Compose rounds a NaN `Dp` to 0 px. */
+private fun rcPaddingEdge(pixels: Float): Float = if (pixels > 0f) pixels else 0f
 
 /** Publishes the pointer position to the document, as AndroidX does on every touch event. */
 private data class RcTouchPositionElement(

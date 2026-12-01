@@ -290,7 +290,7 @@ enum NativeSwiftFloatExpression {
         case NativeSwiftFloatOperator.floor: stack.append(floorf(value))
         case NativeSwiftFloatOperator.log: stack.append(log10f(value))
         case NativeSwiftFloatOperator.ln: stack.append(logf(value))
-        // AnimatedFloatExpression.java:936, `(float) Math.round(float)`.
+        // AnimatedFloatExpression.java:947, `(float) Math.round(float)`.
         case NativeSwiftFloatOperator.round: stack.append(Float(nativeSwiftRoundHalfUp(value)))
         case NativeSwiftFloatOperator.sin: stack.append(sinf(value))
         case NativeSwiftFloatOperator.cos: stack.append(cosf(value))
@@ -306,7 +306,7 @@ enum NativeSwiftFloatExpression {
         case NativeSwiftFloatOperator.log2: stack.append(log2f(value))
         case NativeSwiftFloatOperator.inv: stack.append(1 / value)
         case NativeSwiftFloatOperator.fract:
-          // AnimatedFloatExpression.java:1152, `v - (int) v`: the fraction keeps the operand's sign.
+          // AnimatedFloatExpression.java:1163, `v - (int) v`: the fraction keeps the operand's sign.
           stack.append(value - Float(nativeSwiftIntegerView(value)))
         default: stack.append(-value)
         }
@@ -332,7 +332,7 @@ enum NativeSwiftFloatExpression {
         let (first, second, third) = try pop3()
         stack.append(third > 0 ? second : first)
       case NativeSwiftFloatOperator.clamp:
-        // AnimatedFloatExpression.java:976, `Math.min(Math.max(a, c), b)`.
+        // AnimatedFloatExpression.java:987, `Math.min(Math.max(a, c), b)`.
         let (first, second, third) = try pop3()
         stack.append(negativeZeroFirstMin(positiveZeroFirstMax(first, third), second))
       case NativeSwiftFloatOperator.swap:
@@ -373,7 +373,7 @@ enum NativeSwiftFloatExpression {
         let list = arrayOperand(try pop1(), arrays) ?? []
         let sum: Float = list.reduce(0, +)
         switch operation {
-        // AnimatedFloatExpression.java:1011, :1026: a `Math.max` / `Math.min` fold from the first.
+        // AnimatedFloatExpression.java:1022, :1037: a `Math.max` / `Math.min` fold from the first.
         case NativeSwiftFloatOperator.arrayMax:
           stack.append(list.dropFirst().reduce(list.first ?? 0, positiveZeroFirstMax))
         case NativeSwiftFloatOperator.arrayMin:

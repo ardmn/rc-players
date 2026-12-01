@@ -31,4 +31,26 @@ struct NativeSwiftRoundingTests {
       #expect(actual == Float(expected), "\(value)")
     }
   }
+
+  @Test func textFromFloatRoundsTheScaledFractionAsMathRoundFloat() {
+    // StringUtils.java:91 rounds the scaled fraction with `Math.round(float)`; 0.049999997 scaled
+    // to one place is 0.49999997, just below the half.
+    let justBelowAHalfAtOnePlace: Float = 0.049_999_997
+
+    let text = NativeSwiftTextFormatter.format(
+      justBelowAHalfAtOnePlace, digitsBefore: 2, digitsAfter: 1, flags: 0)
+
+    #expect(text == " 0.0", "'\(text)'")
+  }
+
+  @Test func legacyTextFromFloatRoundsTheScaledFractionAsMathRoundFloat() {
+    // StringUtils.java:60-116: the rounded fraction 0 leaves no digit, padded with a space.
+    let justBelowAHalfAtOnePlace: Float = 0.049_999_997
+    let legacyMode = 1 << 10
+
+    let text = NativeSwiftTextFormatter.format(
+      justBelowAHalfAtOnePlace, digitsBefore: 2, digitsAfter: 1, flags: legacyMode)
+
+    #expect(text == " 0. ", "'\(text)'")
+  }
 }

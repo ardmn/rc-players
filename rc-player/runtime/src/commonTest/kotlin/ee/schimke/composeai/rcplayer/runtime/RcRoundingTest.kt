@@ -6,7 +6,7 @@ import kotlin.test.assertEquals
 
 /**
  * [roundHalfUpToInt] against `Math.round(float)`, which AndroidX rounds with (`OP_ROUND`,
- * AnimatedFloatExpression.java:936; StringUtils.java:91).
+ * AnimatedFloatExpression.java:947; StringUtils.java:91).
  */
 class RcRoundingTest {
   @Test
@@ -26,15 +26,42 @@ class RcRoundingTest {
     }
   }
 
+  @Test
+  fun textFromFloatRoundsTheScaledFractionAsMathRoundFloat() {
+    // StringUtils.java:91 rounds the scaled fraction with `Math.round(float)`; 0.049999997 scaled
+    // to one place is 0.49999997, just below the half.
+    val justBelowAHalfAtOnePlace = 0.049999997f
+
+    val text =
+      RcTextFormatter.format(justBelowAHalfAtOnePlace, digitsBefore = 2, digitsAfter = 1, flags = 0)
+
+    assertEquals(" 0.0", text)
+  }
+
+  @Test
+  fun legacyTextFromFloatRoundsTheScaledFractionAsMathRoundFloat() {
+    // StringUtils.java:60-116: the rounded fraction 0 leaves no digit, padded with a space.
+    val justBelowAHalfAtOnePlace = 0.049999997f
+    val legacyMode = 1 shl 10
+
+    val text =
+      RcTextFormatter.format(
+        justBelowAHalfAtOnePlace,
+        digitsBefore = 2,
+        digitsAfter = 1,
+        flags = legacyMode,
+      )
+
+    assertEquals(" 0. ", text)
+  }
+
   private companion object {
-    /** AndroidX `OP_ROUND` (AnimatedFloatExpression.java:806). */
+    /** AndroidX `OP_ROUND` (AnimatedFloatExpression.java:817). */
     val ROUND = RcFloatExpressionEvaluator.operatorWord(RcFloatExpressionEvaluator.OFFSET + 17)
 
     /**
-     * Each value and `Math.round(float)` of it (Java SE docs): ties go up (2.5 -> 3, -2.5 -> -2),
-     * NaN is 0, and past `Int` saturates. 0.49999997f and 8388609f are the inputs where a float sum
-     * (`+ 0.5f`) would round wrongly to 1 and 8388610. 4.45f and 1.2f are AndroidX's own cases,
-     * from remote-core `AnimatedFloatExpressionTest` (`allOperatorsTest`, `testAdvanceOperators`).
+     * `Math.round(float)` per value: ties up, NaN 0, saturation, two values a float `+ 0.5f` gets
+     * wrong (0.49999997, 8388609), and AndroidX `AnimatedFloatExpressionTest`'s 4.45 and 1.2.
      */
     val MATH_ROUND_RESULTS =
       listOf(

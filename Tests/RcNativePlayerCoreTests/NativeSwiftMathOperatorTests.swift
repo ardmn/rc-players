@@ -4,8 +4,8 @@ import Testing
 
 /// `FRACT`, `MIN`, `MAX`, `CLAMP`, `A_MIN` and `A_MAX` as AndroidX's `AnimatedFloatExpression`
 /// computes them with Java's `(int)` cast and `Math.min` / `Math.max` (AnimatedFloatExpression.java
-/// :892, :896, :976, :1011, :1026, :1152), where Java orders -0 below 0.
-struct NativeSwiftJavaMathOperatorTests {
+/// :903, :907, :987, :1022, :1037, :1163 at androidx 4cd983e9), where Java orders -0 below 0.
+struct NativeSwiftMathOperatorTests {
   /// Each `FRACT` operand and `v - (int) v`. 1.2 and -1.2 are AndroidX
   /// `AnimatedFloatExpressionTest.testAdvanceOperators`' cases; 3e9 is past `Int32`, where the
   /// cast saturates.
@@ -13,7 +13,7 @@ struct NativeSwiftJavaMathOperatorTests {
     (1.2, 1.2 - 1), (-1.2, -1.2 - -1), (3e9, 3e9 - Float(Int32.max)), (-0.25, -0.25),
   ]
 
-  @Test func fractKeepsTheOperandsSignAsJavasIntCastDoes() throws {
+  @Test func fractKeepsTheOperandsSign() throws {
     let fract = NativeSwiftFloatExpression.operatorWord(NativeSwiftFloatOperator.fract)
 
     for (value, expected) in Self.fractResults {
