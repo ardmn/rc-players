@@ -9,7 +9,8 @@
 
   /// Every value a host may write renders on UIKit with finite component frames, on the Kotlin
   /// `RcHostValueEdgeRenderTest` documents; documents that abuse the frame budget stay refused.
-  @MainActor @Suite(.serialized, .timeLimit(.minutes(10))) struct NativeHostValueEdgeRenderTests {
+  @MainActor @Suite(.serialized, timeLimitWhereSupported(minutes: 10))
+  struct NativeHostValueEdgeRenderTests {
     typealias EdgeFixtures = NativeHostValueEdgeFixtures
     typealias Documents = NativeHostValueDocuments
     typealias Render = UIKitHostValueRender

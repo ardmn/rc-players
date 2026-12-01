@@ -1,6 +1,7 @@
 import CoreGraphics
 import Foundation
 import RcNativePlayerCore
+import RcNativePlayerTestDocuments
 import Testing
 
 @testable import RcNativePlayerUIKit
@@ -49,7 +50,7 @@ import Testing
 
   /// A Row measures a weighted text at the row's width, then at its share: each width's exact
   /// size arrives once. Kotlin lays every run out in the pass, so it has no callback to loop on.
-  @Test(.timeLimit(.minutes(10)))
+  @Test(timeLimitWhereSupported(minutes: 10))
   func aLongTextMeasuredAtTwoWidthsSettlesOncePerWidth() async {
     let snapshot = Corpus.snapshot(Self.longText)
     let label = Probe.makeLabel(snapshot, longTextLength: Self.productionLongTextLength)
@@ -70,7 +71,7 @@ import Testing
 
   /// A layout that measures the text at more widths than its runs are kept for lays them out
   /// again each pass, but hears of each width's size once, so it still settles.
-  @Test(.timeLimit(.minutes(10)))
+  @Test(timeLimitWhereSupported(minutes: 10))
   func aLongTextMeasuredAtMoreWidthsThanItKeepsStillSettles() async {
     let snapshot = Corpus.snapshot(Self.longText)
     let label = Probe.makeLabel(snapshot, longTextLength: Self.productionLongTextLength)
@@ -85,7 +86,7 @@ import Testing
   /// Kotlin: aCutTextThatComesToShowEveryLineDrawsAsOneComposedThatWay. A cut text whose box
   /// becomes unbounded draws as a label that showed every line from the start: nothing of the
   /// prefix stays.
-  @Test(.timeLimit(.minutes(1)))
+  @Test(timeLimitWhereSupported(minutes: 1))
   func aCutTextThatComesToShowEveryLineDrawsAsOneShownThatWay() {
     let snapshot = Corpus.snapshot(Self.longText)
     let switched = Probe.makeLabel(snapshot, longTextLength: Self.productionLongTextLength)
@@ -110,7 +111,7 @@ import Testing
 
   /// The way back: a text that showed every line, placed in a box that cuts it, draws as a label
   /// that was only ever cut, with no runs left over it.
-  @Test(.timeLimit(.minutes(1)))
+  @Test(timeLimitWhereSupported(minutes: 1))
   func aTextThatStopsShowingEveryLineDrawsAsOneCutFromTheStart() {
     let snapshot = Corpus.snapshot(Self.longText)
     let switched = Probe.makeLabel(snapshot, longTextLength: Self.productionLongTextLength)
@@ -129,7 +130,7 @@ import Testing
 
   /// A long text with no line that wraps, centred, is placed at its widest line's width, as
   /// Kotlin's `RcBasicText` shows it whole, and draws there as the whole text laid out that wide.
-  @Test(.timeLimit(.minutes(1)))
+  @Test(timeLimitWhereSupported(minutes: 1))
   func aTextWithNoWrappedLineDrawsAsTheWholeTextAtItsOwnWidth() async {
     let centred = Corpus.styles[1]
     let snapshot = Corpus.snapshot(Corpus.longText("ab\n"), style: centred)
@@ -159,7 +160,7 @@ import Testing
 
   /// A clipped text placed in a box of its measured height, less a rounding error of the layout
   /// arithmetic, still shows every line in runs rather than laying the whole text out at once.
-  @Test(.timeLimit(.minutes(1)))
+  @Test(timeLimitWhereSupported(minutes: 1))
   func aBoxARoundingErrorShortOfTheTextsHeightStillShowsItInRuns() {
     let snapshot = Corpus.snapshot(Self.longText)
     let label = Probe.makeLabel(snapshot, longTextLength: Self.productionLongTextLength)
@@ -184,7 +185,7 @@ import Testing
   /// A width whose text was laid out within the budget keeps its exact size once its runs are
   /// dropped for other widths: runs laid out there again report it at once, and the owner hears
   /// of no change.
-  @Test(.timeLimit(.minutes(1)))
+  @Test(timeLimitWhereSupported(minutes: 1))
   func aWidthLaidOutWithinTheBudgetKeepsItsExactSizeOnceItsRunsAreDropped() throws {
     // Short lines first: an estimate from the first screen is taller than the whole text.
     let text = Corpus.longText("ab\n") + Self.longText
@@ -217,7 +218,7 @@ import Testing
 
   /// A text that changes while its runs are laid out in the background drops them: they never
   /// complete, and the owner hears of no size for the old text.
-  @Test(.timeLimit(.minutes(1)))
+  @Test(timeLimitWhereSupported(minutes: 1))
   func runsOfATextThatChangesWhileLaidOutNeverSettle() async {
     let attributed = Probe.attributedText(of: Corpus.snapshot(Self.longText))
     let runsByWidth = NativeTextRunsByWidth()

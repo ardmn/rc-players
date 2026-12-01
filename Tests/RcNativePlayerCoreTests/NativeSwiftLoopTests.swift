@@ -6,7 +6,7 @@ import Testing
 /// AndroidX's loop tests on the Swift core (Kotlin: `RcPlayerStateLoopTest`, `RcLoopRenderTest`).
 /// Not ported: `RcPlayerLoopTest.setup_*`, `RcPlayerOpCountTest`'s setup pair (a loop body's text,
 /// font, sound or float constant is refused); never-ending (0, -1, 5), (0, 0, 5): see `aLoopStopsAtTheDocumentsOperationBudget`.
-@Suite(.timeLimit(.minutes(1))) struct NativeSwiftLoopTests {
+@Suite(timeLimitWhereSupported(minutes: 1)) struct NativeSwiftLoopTests {
   private typealias Documents = HostValueEdgeDocuments
   private typealias Kind = NativeSwiftDrawKind
 

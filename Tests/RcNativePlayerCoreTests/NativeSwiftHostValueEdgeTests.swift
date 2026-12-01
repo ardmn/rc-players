@@ -6,7 +6,7 @@ import Testing
 /// Any value AndroidX's `setNamed*Override` takes (NaN, infinities, strings over 4000 bytes)
 /// reaches every consumer without failing the frame, on the Kotlin `RcHostValueEdgeRenderTest`
 /// documents.
-@Suite(.timeLimit(.minutes(2))) struct NativeSwiftHostValueEdgeTests {
+@Suite(timeLimitWhereSupported(minutes: 2)) struct NativeSwiftHostValueEdgeTests {
   private typealias Documents = HostValueEdgeDocuments
   private typealias Spec = HostValueSpec
 
