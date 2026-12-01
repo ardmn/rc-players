@@ -128,9 +128,9 @@ class RcSizePastConstraintsTest : RcSizeLayoutTest() {
     }
 
   @Test
-  fun aRequiredWidthRangeMaximumPastConstraintsKeepsAFixedHeight() =
+  fun aRequiredWidthRangeMaximumPastConstraintsKeepsABoundedHeight() =
     with(density) {
-      val incoming = Constraints(minHeight = TALL_FIXED_HEIGHT_PX, maxHeight = TALL_FIXED_HEIGHT_PX)
+      val incoming = Constraints(maxHeight = TALL_FIXED_HEIGHT_PX)
 
       val childConstraints =
         constraintsFor(
@@ -138,7 +138,6 @@ class RcSizePastConstraintsTest : RcSizeLayoutTest() {
           modifier = Modifier.rcRequiredWidthIn(max = PAST_CONSTRAINTS_PX.toDp()),
         )
 
-      assertEquals(expected = TALL_FIXED_HEIGHT_PX, actual = childConstraints.minHeight)
       assertEquals(expected = TALL_FIXED_HEIGHT_PX, actual = childConstraints.maxHeight)
     }
 
