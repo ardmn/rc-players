@@ -26,7 +26,7 @@
     private static let grownBoxSide: CGFloat = 80
     /// The first frame's time, and one 60 Hz frame's length.
     private static let firstFrameSeconds: TimeInterval = 1
-    private static let frameSeconds: TimeInterval = 1.0 / 60
+    private static let frameSeconds = SizeAnimationFrameClock.seconds(ofFrame: 1)
 
     private struct Bytes {
       var data = Data()

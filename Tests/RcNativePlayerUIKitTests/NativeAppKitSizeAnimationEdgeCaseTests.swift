@@ -66,7 +66,8 @@
       }
 
       let written = CGSize(width: Self.writtenWidth, height: Self.boxHeight)
-      #expect(frames.contains { $0.box.width > Self.writtenWidth && $0.box.width < Self.initialWidth })
+      #expect(
+        frames.contains { $0.box.width > Self.writtenWidth && $0.box.width < Self.initialWidth })
       #expect(
         frames.allSatisfy { Self.sizesMatch($0.box.size, $0.child.size) },
         "\(frames.map { ($0.box.size, $0.child.size) })")
@@ -75,14 +76,15 @@
     }
 
     /// A quarter and an eighth of a turn, and half the size on both axes.
-    nonisolated static let graphicsLayers: [[NativeSizeAnimationTestDocuments.GraphicsLayerAttribute]] = [
-      [(NativeSwiftGraphicsLayerAttribute.rotationZ, quarterTurnDegrees)],
-      [(NativeSwiftGraphicsLayerAttribute.rotationZ, quarterTurnDegrees / 2)],
-      [
-        (NativeSwiftGraphicsLayerAttribute.scaleX, halfScale),
-        (NativeSwiftGraphicsLayerAttribute.scaleY, halfScale),
-      ],
-    ]
+    nonisolated static let graphicsLayers:
+      [[NativeSizeAnimationTestDocuments.GraphicsLayerAttribute]] = [
+        [(NativeSwiftGraphicsLayerAttribute.rotationZ, quarterTurnDegrees)],
+        [(NativeSwiftGraphicsLayerAttribute.rotationZ, quarterTurnDegrees / 2)],
+        [
+          (NativeSwiftGraphicsLayerAttribute.scaleX, halfScale),
+          (NativeSwiftGraphicsLayerAttribute.scaleY, halfScale),
+        ],
+      ]
     nonisolated private static let quarterTurnDegrees: Float = 90
     nonisolated private static let halfScale: Float = 0.5
 
@@ -102,7 +104,8 @@
         try host.showFrame(frame)
         return try [host.boxBounds(), host.bounds(of: Documents.followingBoxID)]
       }
-      try host.showBoxWidth(AppKitSizeAnimationHost.writtenBoxWidth, atFrame: Self.firstWriteFrame + 2)
+      try host.showBoxWidth(
+        AppKitSizeAnimationHost.writtenBoxWidth, atFrame: Self.firstWriteFrame + 2)
       try host.showFrame(FrameClock.settledFrame)
       let landed = try host.boxBounds().width
       try host.showBoxWidth(Documents.initialMeasuredBoxWidth, atFrame: secondWriteFrame)
@@ -138,23 +141,31 @@
       #expect(!host.requestsFrames)
     }
 
-    /// A document clock that jumps back mid-motion never holds the motion until it catches up
-    /// again: the system clock AndroidX times it on does not go back (RemoteComposeView.java:1351).
-    @Test func aDocumentClockGoingBackMidAnimationStillLands() throws {
+    /// A host clock that jumps back mid-motion holds the motion on its path until the clock is past
+    /// its end again, then lands it: AndroidX reads a host's own clock too
+    /// (RemoteComposeView.java:285-289, 1351) and times a motion from its start
+    /// (AnimateMeasure.java:284).
+    @Test func aDocumentClockGoingBackMidAnimationLandsOnceItCatchesUp() throws {
       let laterSeconds: TimeInterval = 10
       let host = try AppKitSizeAnimationHost(document: Documents.boxFollowingAMeasuredWidth())
       defer { host.close() }
       host.writeBoxWidth(AppKitSizeAnimationHost.writtenBoxWidth)
       try host.showFrame(atSeconds: laterSeconds)
-      try host.showFrame(atSeconds: laterSeconds + FrameClock.seconds(ofFrame: Self.firstWriteFrame))
+      try host.showFrame(
+        atSeconds: laterSeconds + FrameClock.seconds(ofFrame: Self.firstWriteFrame))
 
-      let widths = try (0...FrameClock.settledFrame).map { frame in
+      let widthsWhileBehind = try (0...FrameClock.settledFrame).map { frame in
         try host.showFrame(frame)
         return try host.boxBounds().width
       }
+      let widthsAfterCatchingUp = try (0...FrameClock.settledFrame).map { frame in
+        try host.showFrame(atSeconds: laterSeconds + FrameClock.seconds(ofFrame: frame))
+        return try host.boxBounds().width
+      }
 
+      let widths = widthsWhileBehind + widthsAfterCatchingUp
       #expect(widths.allSatisfy { $0 >= Self.writtenWidth && $0 <= Self.initialWidth }, "\(widths)")
-      #expect(widths.last == Self.writtenWidth)
+      #expect(widthsAfterCatchingUp.last == Self.writtenWidth)
       #expect(!host.requestsFrames)
     }
 

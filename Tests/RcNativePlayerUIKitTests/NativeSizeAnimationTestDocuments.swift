@@ -173,7 +173,8 @@ enum NativeSizeAnimationTestDocuments {
           if !graphicsLayer.isEmpty { wire.graphicsLayer(graphicsLayer) }
           wire.content(id: NativeTestDocuments.boxID + NativeTestWire.contentIDOffset) {
             wire.box(
-              id: fillingChildID, size: NativeTestWire.wholeParentFraction, sizeType: NativeSwiftDimensionType.fill)
+              id: fillingChildID, size: NativeTestWire.wholeParentFraction,
+              sizeType: NativeSwiftDimensionType.fill)
           }
         }
       }
@@ -296,7 +297,9 @@ extension NativeTestWire {
   }
 
   /// A graphics-layer modifier setting each of `attributes` to its float value.
-  fileprivate func graphicsLayer(_ attributes: [NativeSizeAnimationTestDocuments.GraphicsLayerAttribute]) {
+  fileprivate func graphicsLayer(
+    _ attributes: [NativeSizeAnimationTestDocuments.GraphicsLayerAttribute]
+  ) {
     u8(NativeSwiftWireOpcode.modifierGraphicsLayer).int(attributes.count)
     for attribute in attributes {
       int(attribute.id | (NativeSwiftGraphicsLayerValueType.float << Self.graphicsLayerTypeShift))
