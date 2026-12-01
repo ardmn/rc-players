@@ -261,7 +261,8 @@ import Testing
         sourceLocation: sourceLocation)
       for _ in 0..<CL4474215.framesPerSecond {
         nextFrame()
-        #expect(!requestsFrames, "asked for a frame at t=\(seconds)", sourceLocation: sourceLocation)
+        #expect(
+          !requestsFrames, "asked for a frame at t=\(seconds)", sourceLocation: sourceLocation)
         #expect(
           abs(value - expected) <= CL4474215.quietTolerance, "\(value)",
           sourceLocation: sourceLocation)
