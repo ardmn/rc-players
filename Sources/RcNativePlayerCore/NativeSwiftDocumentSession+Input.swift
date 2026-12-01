@@ -134,7 +134,11 @@ extension NativeSwiftDocumentSession {
         let resolved = NativeSwiftFloatExpression.resolve(value, values: floats)
         if resolved.isFinite { overrideFloat(targetID, resolved) }
       case .textValue(let targetID, let textID):
-        if let text = currentText(textID) { setText(targetID, text) }
+        if let text = currentText(textID) {
+          setText(targetID, text)
+          // A document write: the id is no longer the host's, even when it copies a host string.
+          hostTextIDs.remove(targetID)
+        }
       case .hostAction(let id):
         events.append(.action(id: id))
       case .hostMetadataAction(let id, let textID):
