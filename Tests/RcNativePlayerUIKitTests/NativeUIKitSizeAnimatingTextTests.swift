@@ -53,7 +53,7 @@
     }
 
     /// AndroidX clips a text it paints as one run wider than its animated box even when its
-    /// overflow is visible (TextLayout.java:368-378, CoreText.java:562-572).
+    /// overflow is visible (TextLayout.java:368-378, CoreText.java:563-573).
     @Test func aSizeAnimatingVisibleOverflowTextClipsItsOneRunToItsAnimatedBox() async throws {
       let text = try await UIKitResizingText.frames(
         of: Documents.textWithAHostWidth(
@@ -62,7 +62,7 @@
 
       let clip = try #require(text.midAnimation.clip, "the run clips to the animated box")
       #expect(clip == CGRect(origin: .zero, size: text.midAnimation.textBox.size))
-      #expect(text.settled.clip == nil, "a settled visible overflow stays unclipped")
+      #expect(text.settled.clip == nil, "a settled label clips to its own frame only")
     }
 
     /// AndroidX leaves a visible-overflow text it lays out as wrapping lines unclipped while its
@@ -74,6 +74,28 @@
 
       #expect(text.midAnimation.textBox.width > text.settled.textBox.width, "the box animates")
       #expect(text.midAnimation.clip == nil)
+    }
+
+    /// AndroidX paints a one-line text as one run clipped to the box it animates through
+    /// (TextLayout.java:368-378), so a shrinking box shows the run across all of its width.
+    @Test func aShrinkingOneLineTextFillsItsAnimatedBox() async throws {
+      let text = try await UIKitResizingText.frames(
+        of: Documents.textWithAHostWidth(maximumLines: 1),
+        resizedTo: UIKitSizeAnimation.otherWrittenWidth)
+
+      #expect(text.midAnimation.textBox.width > text.settled.textBox.width, "the box shrinks")
+      #expect(text.midAnimation.label.width >= text.midAnimation.textBox.width)
+    }
+
+    /// AndroidX lays a text out at no width as one run (TextLayout.java:532), so a box shrinking
+    /// to no width clips it progressively instead of hiding it at once.
+    @Test func aTextShrinkingToNoWidthStaysVisibleWhileItsBoxAnimates() async throws {
+      let text = try await UIKitResizingText.frames(
+        of: Documents.textWithAHostWidth(), resizedTo: Documents.noWidth)
+
+      #expect(text.midAnimation.textBox.width > 0, "the box animates")
+      #expect(text.midAnimation.label.height > 0)
+      #expect(text.midAnimation.label.width >= text.midAnimation.textBox.width)
     }
 
     /// Wider than `Documents.initialMeasuredBoxWidth`, and still inside the document.
@@ -96,14 +118,9 @@
     let midAnimation: UIKitTextFrames
     let settled: UIKitTextFrames
 
-    /// The frame rendered right after the width is written.
-    private static let writeFrame = 1
-    /// Two 60 Hz frames after `writeFrame`: inside the default 300 ms motion, as on AppKit.
-    private static let midAnimationFrame = 3
-
     /// Opens `document` without a window, writes `width` to the float named
-    /// `measuredBoxWidthName`, renders `writeFrame`, and reads the text on `midAnimationFrame` and
-    /// on a settled frame.
+    /// `measuredBoxWidthName`, renders `textWidthWriteFrame`, and reads the text on
+    /// `textMidAnimationFrame` and once settled.
     @MainActor static func frames(of document: Data, resizedTo width: Float) async throws
       -> UIKitResizingText
     {
@@ -111,8 +128,8 @@
         documentBytes: document)
 
       try await player.writeHostValue(width, named: Documents.measuredBoxWidthName)
-      try await player.renderSixtyHertzFrame(writeFrame)
-      let midAnimation = try await player.textFrames(atFrame: midAnimationFrame)
+      try await player.renderSixtyHertzFrame(Documents.textWidthWriteFrame)
+      let midAnimation = try await player.textFrames(atFrame: Documents.textMidAnimationFrame)
       let settled = try await player.textFrames(atFrame: UIKitSizeAnimation.settledFrame)
       return UIKitResizingText(midAnimation: midAnimation, settled: settled)
     }

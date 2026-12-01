@@ -65,7 +65,7 @@
       }
 
       /// AndroidX clips a text it paints as one run wider than its animated box even when its
-      /// overflow is visible (TextLayout.java:368-378, CoreText.java:562-572).
+      /// overflow is visible (TextLayout.java:368-378, CoreText.java:563-573).
       @Test func aSizeAnimatingVisibleOverflowTextClipsItsOneRunToItsAnimatedBox() throws {
         let text = try AppKitResizingText.frames(
           of: Documents.textWithAHostWidth(
@@ -74,7 +74,7 @@
 
         let clip = try #require(text.midAnimation.clip, "the run clips to the animated box")
         #expect(clip == CGRect(origin: .zero, size: text.midAnimation.textBox.size))
-        #expect(text.settled.clip == nil, "a settled visible overflow stays unclipped")
+        #expect(text.settled.clip == nil, "a settled label clips to its own frame only")
       }
 
       /// AndroidX leaves a visible-overflow text it lays out as wrapping lines unclipped while its
@@ -86,6 +86,28 @@
 
         #expect(text.midAnimation.textBox.width > text.settled.textBox.width, "the box animates")
         #expect(text.midAnimation.clip == nil)
+      }
+
+      /// AndroidX paints a one-line text as one run clipped to the box it animates through
+      /// (TextLayout.java:368-378), so a shrinking box shows the run across all of its width.
+      @Test func aShrinkingOneLineTextFillsItsAnimatedBox() throws {
+        let text = try AppKitResizingText.frames(
+          of: Documents.textWithAHostWidth(maximumLines: 1),
+          resizedTo: AppKitSizeAnimationHost.writtenBoxWidth)
+
+        #expect(text.midAnimation.textBox.width > text.settled.textBox.width, "the box shrinks")
+        #expect(text.midAnimation.label.width >= text.midAnimation.textBox.width)
+      }
+
+      /// AndroidX lays a text out at no width as one run (TextLayout.java:532), so a box shrinking
+      /// to no width clips it progressively instead of hiding it at once.
+      @Test func aTextShrinkingToNoWidthStaysVisibleWhileItsBoxAnimates() throws {
+        let text = try AppKitResizingText.frames(
+          of: Documents.textWithAHostWidth(), resizedTo: Documents.noWidth)
+
+        #expect(text.midAnimation.textBox.width > 0, "the box animates")
+        #expect(text.midAnimation.label.height > 0)
+        #expect(text.midAnimation.label.width >= text.midAnimation.textBox.width)
       }
 
       /// Wider than `Documents.initialMeasuredBoxWidth`, and still inside the document.
@@ -106,25 +128,22 @@
 
   /// A size-animating text read mid-animation and once settled, after one width write.
   private struct AppKitResizingText {
+    typealias Documents = NativeSizeAnimationTestDocuments
+
     let midAnimation: AppKitTextFrames
     let settled: AppKitTextFrames
 
-    /// The frame the width is written on.
-    private static let writeFrame = 1
-    /// Two 60 Hz frames after `writeFrame`: inside the default 300 ms motion.
-    private static let midAnimationFrame = 3
-
-    /// Opens `document`, writes `width` to the float named `measuredBoxWidthName` on `writeFrame`,
-    /// and reads the text on `midAnimationFrame` and on a settled frame.
+    /// Opens `document`, writes `width` to the float named `measuredBoxWidthName` on
+    /// `textWidthWriteFrame`, and reads the text on `textMidAnimationFrame` and once settled.
     @MainActor static func frames(of document: Data, resizedTo width: Float) throws
       -> AppKitResizingText
     {
       let host = try AppKitSizeAnimationHost(document: document)
       defer { host.close() }
 
-      try host.showBoxWidth(width, atFrame: writeFrame)
-      let midAnimation = try host.textFrames(atFrame: midAnimationFrame)
-      let settled = try host.textFrames(atFrame: AppKitFrameClock.settledFrame)
+      try host.showBoxWidth(width, atFrame: Documents.textWidthWriteFrame)
+      let midAnimation = try host.textFrames(atFrame: Documents.textMidAnimationFrame)
+      let settled = try host.textFrames(atFrame: SizeAnimationFrameClock.settledFrame)
       return AppKitResizingText(midAnimation: midAnimation, settled: settled)
     }
   }

@@ -2717,7 +2717,7 @@ enum NativeSwiftDocumentDecoder {
         let floats = properties.floats
         let componentID = integers[NativeSwiftTextProperty.componentID] ?? -(textID + 1)
         let node = ParsedNode(kind: .text, componentID: componentID)
-        node.componentKind = "CoreText"
+        node.componentKind = NativeSwiftComponentKind.coreText
         let color =
           integers[NativeSwiftTextProperty.colorID].flatMap { colors[$0] }
           ?? UInt32(bitPattern: Int32(integers[NativeSwiftTextProperty.color] ?? -16_777_216))

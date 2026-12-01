@@ -6,67 +6,118 @@ import Testing
 @testable import RcNativePlayerCore
 @testable import RcNativePlayerUIKit
 
-/// How a text whose box animates is aligned and clipped, as AndroidX TextLayout and CoreText paint
-/// it in the content box they are animating through (TextLayout.java:339-378).
+/// How a text whose box animates is laid out, aligned and clipped, as AndroidX TextLayout and
+/// CoreText paint it in the content box they are animating through (TextLayout.java:339-378,
+/// CoreText.java:533-572).
 @Suite struct NativeSizeAnimatingTextTests {
   typealias Inputs = SizeAnimatingTextInputs
 
   /// A box that only moves is not resizing, though its width comes back through a `Float`.
-  @Test func aTextThatOnlyMovesAtAFractionalWidthIsNotClipped() {
+  @Test func aTextThatOnlyMovesPaintsAsLaidOut() {
     let box = NativeSizeAnimatingText.onlyMovedThroughAFloat()
 
-    let clip = box.clipOfAClippingOneWordText()
+    let paint = box.paintOfOneWord(style: Inputs.style(alignment: .center, isCoreText: true))
 
     #expect(box.shownContent.width != box.laidOutContent.width, "the width lost precision")
-    #expect(clip == nil)
+    #expect(paint == NativeSizeAnimatingTextPaint(settledIn: box.laidOutContent))
   }
 
-  /// TextLayout places the block in the shown content width by its alignment (left 0, centre
-  /// half, right all of the width it does not fill: TextLayout.java:339-353).
+  /// AndroidX places wrapped lines in the shown content width by the alignment value alone (left
+  /// and start 0, centre half, right and end all of the width they do not fill:
+  /// TextLayout.java:339-353), whatever the direction.
   @Test(arguments: alignmentCases, BoxChange.allCases)
-  func aSizeAnimatingTextKeepsToItsAlignedEdgeOfTheShownBox(
+  func sizeAnimatingLinesKeepToTheirAlignedEdgeOfTheShownBox(
     _ alignment: AlignmentCase, change: BoxChange
   ) {
     let box = change.box(padding: 0)
 
-    let label = box.aligned(box.laidOutContent, style: alignment.style)
+    let paint = box.paintOfLines(style: Inputs.style(alignment: alignment.alignment))
 
-    #expect(alignment.edge.position(of: label) == alignment.edge.position(of: box.shownContent))
+    #expect(paint.lineWidth == box.laidOutContent.width, "lines keep their laid-out width")
+    #expect(
+      alignment.edge.position(of: box.label(paint)) == alignment.edge.position(of: box.shownContent)
+    )
   }
 
-  /// A box that only moves leaves its label where it was laid out instead of shifting it by the
-  /// `Float` rounding error of its width.
-  @Test func aTextThatOnlyMovesKeepsItsLabelWhereItWasLaidOut() {
-    let box = NativeSizeAnimatingText.onlyMovedThroughAFloat()
+  /// AndroidX draws a one run whole, at `px = (contentW - mTextW) / 2` when centred, and clips it
+  /// to the shown box when it is wider (TextLayout.java:339-353, 368-378).
+  @Test(arguments: BoxChange.allCases)
+  func aCentredOneRunIsDrawnWholeAndCentredInTheShownBox(change: BoxChange) {
+    let box = change.box(padding: 0)
+    let runWiderThanBothBoxes = Inputs.wideWidth * 2
 
-    let label = box.aligned(box.laidOutContent, style: Inputs.style(alignment: .center))
+    let paint = box.paintOfOneWord(
+      style: Inputs.style(alignment: .center), oneLineWidth: runWiderThanBothBoxes)
 
-    #expect(box.shownContent.width != box.laidOutContent.width, "the width lost precision")
-    #expect(label == box.laidOutContent)
+    #expect(paint.lineWidth == runWiderThanBothBoxes)
+    #expect(paint.alignmentShift == (box.shownContent.width - runWiderThanBothBoxes) / 2)
+    #expect(paint.clip == box.shownContent)
   }
 
-  /// TextLayout aligns and clips inside the padding (TextLayout.java:321-323, 339-361).
+  /// AndroidX aligns and clips inside the padding (TextLayout.java:321-323, 339-361).
   @Test(arguments: BoxChange.allCases)
   func aPaddedSizeAnimatingTextIsAlignedAndClippedInItsContentBox(change: BoxChange) {
     let box = change.box(padding: Self.padding)
 
-    let label = box.aligned(box.laidOutContent, style: Inputs.style(alignment: .right))
-    let clip = box.clipOfAClippingOneWordText()
+    let paint = box.paintOfLines(style: Inputs.style(alignment: .right))
 
-    #expect(label.maxX == box.shownContent.maxX)
-    #expect(clip == box.shownContent)
-    #expect(box.shownContent.minX == Self.padding)
+    #expect(box.label(paint).maxX == box.shownContent.maxX)
+    #expect(paint.clip == box.shownContent)
   }
 
-  /// TextLayout clips to the shown content height too (TextLayout.java:357-361).
-  @Test func aTextWhoseBoxOnlyChangesHeightClipsToTheShownHeight() {
+  /// `CoreText` clips a one run by its overflow as well, so to the shown height too
+  /// (CoreText.java:563-570).
+  @Test func aCoreTextWhoseBoxOnlyChangesHeightClipsToTheShownHeight() {
     let laidOut = CGRect(x: 0, y: 0, width: Inputs.wideWidth, height: Inputs.boxHeight)
     let shown = CGRect(x: 0, y: 0, width: Inputs.wideWidth, height: Inputs.boxHeight / 2)
     let box = NativeSizeAnimatingText(laidOutContent: laidOut, shownContent: shown)
 
-    let clip = box.clipOfAClippingOneWordText()
+    let paint = box.paintOfOneWord(style: Inputs.style(isCoreText: true))
 
-    #expect(clip == shown)
+    #expect(paint.clip == shown)
+  }
+
+  /// `TextLayout` clips a one run only when it is wider than the shown box, whatever its overflow
+  /// (TextLayout.java:368-378); `CoreText` clips it by its overflow too (CoreText.java:563).
+  @Test func aOneRunNarrowerThanItsShownBoxClipsByItsOverflowOnlyInCoreText() {
+    let box = BoxChange.grows.box(padding: 0)
+
+    let textLayout = box.paintOfOneWord(style: Inputs.style(), oneLineWidth: Inputs.narrowWidth)
+    let coreText = box.paintOfOneWord(
+      style: Inputs.style(isCoreText: true), oneLineWidth: Inputs.narrowWidth)
+
+    #expect(textLayout.clip == nil)
+    #expect(coreText.clip == box.shownContent)
+  }
+
+  /// `CoreText` lays a text with autosize, letter spacing and the like out as lines
+  /// (CoreText.java:800-810), so a visible overflow is not clipped even when its line is wider
+  /// than the shown box (CoreText.java:549-560).
+  @Test func aVisibleCoreTextForcedIntoLinesIsNotClipped() {
+    let box = BoxChange.shrinks.box(padding: 0)
+
+    let paint = box.paintOfOneWord(
+      style: Inputs.style(
+        overflow: NativeSwiftTextOverflow.visible, isCoreText: true, hasLineLayoutProperty: true))
+
+    #expect(paint.lineWidth == box.laidOutContent.width)
+    #expect(paint.clip == nil)
+  }
+
+  /// An ellipsis lays a text out as lines in `CoreText` (CoreText.java:794-798), and leaves a
+  /// one-line `TextLayout` as one run (TextLayout.java:511-517).
+  @Test func anEllipsizedTextIsLinesInCoreTextAndOneRunInTextLayout() {
+    let box = BoxChange.grows.box(padding: 0)
+    func paint(isCoreText: Bool) -> NativeSizeAnimatingTextPaint {
+      box.paintOfOneWord(
+        style: Inputs.style(overflow: NativeSwiftTextOverflow.ellipsis, isCoreText: isCoreText))
+    }
+
+    let coreText = paint(isCoreText: true)
+    let textLayout = paint(isCoreText: false)
+
+    #expect(!coreText.isOneRun)
+    #expect(textLayout.isOneRun)
   }
 
   /// A clip that follows the animation frame by frame moves one mask rather than building one per
@@ -90,7 +141,7 @@ import Testing
   /// The padding on every side of the padded test's box.
   private static let padding: CGFloat = 7
 
-  /// Whether the box shrinks or grows from its laid-out width.
+  /// Whether the shown box is narrower or wider than the laid-out one.
   enum BoxChange: CaseIterable, Sendable {
     case shrinks
     case grows
@@ -128,29 +179,19 @@ import Testing
   /// An alignment, and the edge of the shown box the block keeps to under it.
   struct AlignmentCase: Sendable, CustomTestStringConvertible {
     let alignment: NativeSwiftTextAlignment
-    let isJustified: Bool
-    let direction: NativeTextDirection
     let edge: AlignedEdge
 
-    var style: NativeSizeAnimatingTextStyle {
-      Inputs.style(alignment: alignment, isJustified: isJustified, direction: direction)
-    }
-    var testDescription: String { "\(alignment) \(direction) justified: \(isJustified)" }
+    var testDescription: String { "\(alignment)" }
   }
 
-  /// TextLayout.java:339-353's alignments. A right-to-left start or end keeps to the edge the
-  /// settled label draws it at, so the block does not jump when it settles; justified text keeps
-  /// to the left edge, the switch's default, in either direction.
+  /// TextLayout.java:339-353's alignments; justify falls to the switch's default.
   static let alignmentCases: [AlignmentCase] = [
-    AlignmentCase(alignment: .left, isJustified: false, direction: .leftToRight, edge: .left),
-    AlignmentCase(alignment: .center, isJustified: false, direction: .leftToRight, edge: .center),
-    AlignmentCase(alignment: .right, isJustified: false, direction: .leftToRight, edge: .right),
-    AlignmentCase(alignment: .start, isJustified: false, direction: .leftToRight, edge: .left),
-    AlignmentCase(alignment: .end, isJustified: false, direction: .leftToRight, edge: .right),
-    AlignmentCase(alignment: .start, isJustified: false, direction: .rightToLeft, edge: .right),
-    AlignmentCase(alignment: .end, isJustified: false, direction: .rightToLeft, edge: .left),
-    AlignmentCase(alignment: .right, isJustified: true, direction: .leftToRight, edge: .left),
-    AlignmentCase(alignment: .right, isJustified: true, direction: .rightToLeft, edge: .left),
+    AlignmentCase(alignment: .left, edge: .left),
+    AlignmentCase(alignment: .center, edge: .center),
+    AlignmentCase(alignment: .right, edge: .right),
+    AlignmentCase(alignment: .start, edge: .left),
+    AlignmentCase(alignment: .end, edge: .right),
+    AlignmentCase(alignment: .justify, edge: .left),
   ]
 }
 
@@ -166,12 +207,32 @@ extension NativeSizeAnimatingText {
     return NativeSizeAnimatingText(laidOutContent: laidOut, shownContent: movedThroughFloats)
   }
 
-  /// The clip of a left-aligned, clipping `oneWord` that measures `wideWidth` on one line.
-  fileprivate func clipOfAClippingOneWordText() -> CGRect? {
+  /// How `oneWord`, measuring `oneLineWidth` on one line, paints in `style`.
+  fileprivate func paintOfOneWord(
+    style: NativeSizeAnimatingTextStyle,
+    oneLineWidth: CGFloat = SizeAnimatingTextInputs.wideWidth
+  ) -> NativeSizeAnimatingTextPaint {
     typealias Inputs = SizeAnimatingTextInputs
-    return clip(
-      Inputs.oneWord, style: Inputs.style(), ascent: Inputs.textAscent, pointsPerDocumentUnit: 1
-    ) { Inputs.wideWidth }
+    return paint(
+      Inputs.oneWord, style: style, ascent: Inputs.textAscent, pointsPerDocumentUnit: 1
+    ) { oneLineWidth }
+  }
+
+  /// How a text that wraps in every box paints in `style`, allowed several lines.
+  fileprivate func paintOfLines(style: NativeSizeAnimatingTextStyle)
+    -> NativeSizeAnimatingTextPaint
+  {
+    var linesStyle = style
+    linesStyle.maximumLines = SizeAnimatingTextInputs.severalLines
+    let widerThanEitherBox = SizeAnimatingTextInputs.wideWidth * 2
+    return paintOfOneWord(style: linesStyle, oneLineWidth: widerThanEitherBox)
+  }
+
+  /// The label frame `paint` gives a label laid out in `laidOutContent`.
+  fileprivate func label(_ paint: NativeSizeAnimatingTextPaint) -> CGRect {
+    CGRect(
+      x: laidOutContent.minX + paint.alignmentShift, y: laidOutContent.minY,
+      width: paint.lineWidth, height: laidOutContent.height)
   }
 
   /// A width a `Float` does not hold exactly.

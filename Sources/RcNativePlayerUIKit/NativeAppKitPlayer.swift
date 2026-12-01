@@ -3322,13 +3322,18 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
         // The field draws its text inset by its cell's padding, so it is widened by that much
         // either side and the glyphs start where the measured box does.
         let inset = Self.labelInset
-        let height = min(
-          Self.measuredText(label, text: text, maxWidth: content.width).height, content.height)
         let paintStyle = NativeSizeAnimatingTextStyle(
-          alignment: text.alignment, isJustified: false,
-          direction: label.userInterfaceLayoutDirection == .rightToLeft
-            ? .rightToLeft : .leftToRight,
-          overflow: text.overflow, maximumLines: text.maximumLines)
+          alignment: text.alignment, overflow: text.overflow, maximumLines: text.maximumLines,
+          isCoreText: node.componentKind == NativeSwiftComponentKind.coreText,
+          hasLineLayoutProperty: text.autosize != nil)
+        // AppKit lays the document out at one point per document unit.
+        let paint = sizeAnimating.paint(
+          label.stringValue, style: paintStyle, ascent: label.font?.ascender ?? 0,
+          pointsPerDocumentUnit: 1
+        ) { Self.unboundedWidth(of: label) }
+        let height = min(
+          Self.measuredText(label, text: text, maxWidth: paint.measuringWidth).height,
+          content.height)
         if let marquee = node.marquee {
           // A marquee measures its content unbounded along x and slides it under the component's
           // clip, by the distance the content and its spacing overrun the box
@@ -3346,22 +3351,15 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
             width: max(content.width, natural) + inset * 2, height: height)
         } else {
           setMarquee(offset: 0, moves: false)
-          label.frame = sizeAnimating.aligned(
-            NSRect(
-              x: content.minX - inset, y: content.minY, width: content.width + inset * 2,
-              height: height),
-            style: paintStyle)
+          label.frame = NSRect(
+            x: content.minX + paint.alignmentShift - inset, y: content.minY,
+            width: paint.lineWidth + inset * 2, height: height)
         }
-        // AppKit lays the document out at one point per document unit.
-        let clip = sizeAnimating.clip(
-          label.stringValue, style: paintStyle, ascent: label.font?.ascender ?? 0,
-          pointsPerDocumentUnit: 1
-        ) { Self.unboundedWidth(of: label) }
-        // A subview of a layer-backed view gets its own layer only while it needs a mask, so a
-        // settled label draws into its parent's layer as before.
-        if clip != nil { label.wantsLayer = true }
-        label.layer?.mask(to: clip.map { label.convert($0, from: self) })
-        if clip == nil, label.wantsLayer { label.wantsLayer = false }
+        // A label gets its own layer only while it needs a mask; otherwise it draws into its
+        // parent's layer.
+        if paint.clip != nil { label.wantsLayer = true }
+        label.layer?.mask(to: paint.clip.map { label.convert($0, from: self) })
+        if paint.clip == nil, label.wantsLayer { label.wantsLayer = false }
       }
     }
     // Rows, columns, flows, boxes, FitBoxes and the root: the shared engine decides, in document
