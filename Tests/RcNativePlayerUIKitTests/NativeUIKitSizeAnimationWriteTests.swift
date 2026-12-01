@@ -65,8 +65,8 @@
       #expect(await !animated.player.requestsNextFrameOnceDemandSettles())
     }
 
-    /// AndroidX reads a measured size from layout's target, so a box bound to another box's width
-    /// animates with it frame for frame on UIKit as on AppKit.
+    /// A measured size is read from layout's target, so a box bound to another box's width animates
+    /// with it frame for frame on UIKit as on AppKit.
     @Test func aBoxBoundToAnotherBoxsWidthAnimatesWithIt() async throws {
       let player = try await RemoteComposeNativePlayerView.openedWithoutAWindow(
         documentBytes: Documents.boxFollowingAMeasuredWidth())
@@ -119,12 +119,12 @@
         documentBytes: Documents.fitBoxWithAHostWidth())
       try await player.writeHostValue(
         Documents.fitBoxContentWidth / 2, named: Documents.measuredBoxWidthName)
-      try await player.renderSixtyHertzFrame(UIKitSizeAnimation.settledFrame)
+      try await player.renderSixtyHertzFrame(SizeAnimationFrameClock.settledFrame)
       let fitBox = try #require(player.componentView(showing: Documents.fitBoxID))
       try #require(fitBox.isHidden, "nothing fits, so the FitBox hides itself")
 
       try await player.writeHostValue(widthAfterHiding, named: Documents.measuredBoxWidthName)
-      try await player.renderSixtyHertzFrame(UIKitSizeAnimation.settledFrame + 1)
+      try await player.renderSixtyHertzFrame(SizeAnimationFrameClock.settledFrame + 1)
 
       #expect(!fitBox.isHidden)
       #expect(abs(fitBox.frame.width - CGFloat(widthAfterHiding)) <= sizeAnimationBoundsTolerance)

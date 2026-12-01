@@ -10,8 +10,14 @@
   /// A host write animates the AppKit views' bounds frame for frame as AndroidX lays them out (the
   /// oracle), and the host asks for frames until the change lands.
   @MainActor @Suite(.serialized) struct NativeAppKitSizeAnimationTests {
-    @Test func aWidthChangeAnimatesOnTheAppKitViews() throws {
-      let oracle = try NativeSizeAnimationOracle.load(sizeAnimationWidthOracle)
+    /// Every frame lays out each container again, so a component inside the oracles' column or
+    /// row keeps its motion on frames that change nothing else.
+    @Test(arguments: [
+      sizeAnimationWidthOracle, SizeAnimationOracleName.heightChange,
+      SizeAnimationOracleName.rowShift,
+    ])
+    func aSizeChangeAnimatesOnTheAppKitViews(oracleName: String) throws {
+      let oracle = try NativeSizeAnimationOracle.load(oracleName)
 
       let run = try playOnAppKit(oracle)
 
@@ -47,39 +53,38 @@
     /// A StateLayout branch switch rebuilds the AppKit view tree; an unrelated box animating
     /// meanwhile keeps animating, as it does on AndroidX, whose components are not rebuilt.
     @Test func aStateLayoutSwitchMidAnimationLeavesAnotherBoxAnimating() throws {
+      // Mid-animation: two frames after the first write. The document starts on branch 0.
+      let framesIntoTheAnimation = 2
+      let secondStateBranch = 1
       let oracle = try NativeSizeAnimationOracle.load(sizeAnimationWidthOracle)
       let initialWidth = try #require(oracle.expectedBounds.first?[NativeTestDocuments.boxID]).width
       let host = try AppKitSizeAnimationHost(
         document: Documents.boxBesideAStateLayout(initialWidth: Float(initialWidth)))
       defer { host.close() }
       let switchFrame =
-        try #require(oracle.hostValueWrites.keys.min()) + Self.framesIntoTheAnimation
+        try #require(oracle.hostValueWrites.keys.min()) + framesIntoTheAnimation
 
       let shownWidths = try host.showFrames(of: oracle) { frame in
         host.writeHostValue(of: oracle, onFrame: frame)
         if frame == switchFrame {
-          #expect(host.session.setInteger(Self.secondStateBranch, for: Documents.stateIndexName))
+          #expect(host.session.setInteger(secondStateBranch, for: Documents.stateIndexName))
         }
       } readFrame: {
         try host.boxBounds().width
       }
 
-      let expectedWidths = oracle.expectedBoundsWithWritesOnTheirOwnFrame.compactMap {
-        $0[NativeTestDocuments.boxID]?.width
+      let expectedWidths = try oracle.expectedBoundsWithWritesOnTheirOwnFrame.map {
+        try #require($0[NativeTestDocuments.boxID]).width
       }
       #expect(
-        zip(expectedWidths, shownWidths).allSatisfy {
-          abs($0 - $1) <= sizeAnimationBoundsTolerance
-        },
+        shownWidths.count == expectedWidths.count
+          && zip(expectedWidths, shownWidths).allSatisfy {
+            abs($0 - $1) <= sizeAnimationBoundsTolerance
+          },
         "expected \(expectedWidths), shown \(shownWidths)")
     }
 
     typealias Documents = NativeSizeAnimationTestDocuments
-
-    /// How many frames after the first write the StateLayout switches: mid-animation.
-    private static let framesIntoTheAnimation = 2
-    /// The StateLayout branch the switch shows; the document starts on branch 0.
-    private static let secondStateBranch = 1
 
     /// What one AppKit run showed on each frame: the oracle components' bounds, and whether the
     /// view asked for another frame after it.

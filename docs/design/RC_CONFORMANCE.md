@@ -180,14 +180,15 @@ Android's algorithms into the renderer. In particular:
 - **Layout changes at the instant of input.** AndroidX animates a component's bounds by default, so
   a tree read at the instant of a click or touch still shows the layout from before it. The live
   native players (UIKit, AppKit) do the same while they have frames to come: a change starts
-  animating over the component's spec on its own frame. Without a window, under Reduce Motion, or
-  while the AppKit app or the UIKit scene is inactive, a change shows at once, unless a UIKit host
-  drives frames itself with `renderFrame(at:)`; a running animation lands when its clock stops.
-  The AppKit conformance capture lane
-  (`NativeAppKitWindowController.renderFrame`) attaches no size animations and applies the new
-  layout at once; only a `StateLayout` switch is a Core Animation cross-fade. Two components that
-  share an id cannot be told apart, so they show as laid out; on the frame a duplicate first
-  appears, the first of the two may still animate from that id's earlier bounds.
+  animating over the component's spec on its own frame. Without a window, under Reduce Motion,
+  while the AppKit app is inactive or while the UIKit scene is in the background, a change shows at
+  once, unless a UIKit host drives frames itself with `renderFrame(at:)`; a running animation lands
+  when its clock stops.
+  The AppKit conformance capture lane (`NativeAppKitWindowController.renderFrame`) attaches no size
+  animations and applies the new layout at once; only a `StateLayout` switch is a Core Animation
+  cross-fade. Two components that share an id cannot be told apart, so they show as laid out; on
+  the frame a duplicate first appears, the first of the two may still animate from that id's
+  earlier bounds.
   `interaction_click_button`, `interaction_click_toggle_visibility`,
   `interaction_touch_down_up_press` and `state_layout_state_switch` bind to that instant and stay
   failing on native-appkit; their settled frames match.

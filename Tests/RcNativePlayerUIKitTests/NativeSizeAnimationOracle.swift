@@ -5,6 +5,24 @@ import Testing
 @testable import RcNativePlayerCore
 @testable import RcNativePlayerUIKit
 
+/// The 60 Hz frame clock the host size-animation tests show frames on, and AndroidX's default
+/// motion on it.
+enum SizeAnimationFrameClock {
+  /// A 60 Hz display's frame rate, which the oracles were recorded at.
+  static let framesPerSecond: TimeInterval = 60
+  /// A frame one second in, after any default-spec motion started on frame 1 has ended.
+  static let settledFrame = Int(framesPerSecond)
+  /// The default spec's motion duration (`AnimationSpec.java`), in seconds.
+  static let defaultMotionSeconds =
+    TimeInterval(NativeSwiftAnimationSpec.default.motionDuration) / millisecondsPerSecond
+  static let millisecondsPerSecond: TimeInterval = 1_000
+
+  /// The document time of 60 Hz frame `frame`; frames before 18 fall inside a 300 ms motion.
+  static func seconds(ofFrame frame: Int) -> TimeInterval {
+    TimeInterval(frame) / framesPerSecond
+  }
+}
+
 /// One AndroidX run of a size-animation document: the host's inputs and the bounds AndroidX laid
 /// out on each frame, from `androidx-main-core-*.tsv`.
 struct NativeSizeAnimationOracle {
@@ -20,7 +38,7 @@ struct NativeSizeAnimationOracle {
   let documentClockMillis: [Int]
   /// The document clock on each frame, in seconds.
   var documentClockSeconds: [TimeInterval] {
-    documentClockMillis.map { TimeInterval($0) / Self.millisecondsPerSecond }
+    documentClockMillis.map { TimeInterval($0) / SizeAnimationFrameClock.millisecondsPerSecond }
   }
   /// The bounds AndroidX laid out on each frame, by component id.
   let expectedBounds: [[Int: CGRect]]
@@ -74,6 +92,7 @@ struct NativeSizeAnimationOracle {
   /// `name={2=16.0, 8=100.0}` in the header as frame -> value; empty when absent.
   private static func frameMap(named name: String, in header: String) throws -> [Int: Float] {
     guard let start = header.range(of: "\(name)={") else { return [:] }
+
     let entries = header[start.upperBound...].prefix { $0 != "}" }
     return try Dictionary(
       uniqueKeysWithValues: entries.components(separatedBy: ", ").filter { !$0.isEmpty }.map {
@@ -98,7 +117,6 @@ struct NativeSizeAnimationOracle {
     return fields[index]
   }
 
-  private static let millisecondsPerSecond: TimeInterval = 1_000
   private static let oraclePrefix = "androidx-main-core-"
   private static let animationsOffField = "animationEnabled=false"
   private static let columnSeparator = "\t"
@@ -209,13 +227,19 @@ final class NativeSizeAnimationLayoutItem: @preconcurrency NativeAnimatedLayoutI
   /// The scale a graphics layer applies, as a UIKit layer transform does: its frame is the scaled
   /// bounds.
   var transformScale: CGFloat = 1
+  /// A graphics layer's quarter-turn rotation: its frame is the turned box, width and height
+  /// swapped.
+  var isTurnedAQuarter = false
   var bounds: CGRect {
-    CGRect(
+    let turnedFrame = isTurnedAQuarter ? CGSize(width: frame.height, height: frame.width) : frame.size
+    return CGRect(
       origin: .zero,
-      size: CGSize(width: frame.width / transformScale, height: frame.height / transformScale))
+      size: CGSize(
+        width: turnedFrame.width / transformScale, height: turnedFrame.height / transformScale))
   }
   var isHidden = false
   var laidOutFrame: CGRect?
+  var shownFrame: CGRect?
   var layoutAnimations: NativeLayoutAnimations?
 
   init(snapshot: NativeSwiftNodeSnapshot) {
@@ -263,15 +287,20 @@ final class NativeSizeAnimationLayoutItem: @preconcurrency NativeAnimatedLayoutI
   }
 }
 
-/// One line per frame where `actual` is off `expected` by more than `tolerance`; empty on a match.
+/// One line per frame where `actual` is off `expected` by more than `tolerance`, plus one when the
+/// frame counts differ; empty on a match.
 func sizeAnimationMismatches(
   expected: [[Int: CGRect]], actual: [[Int: CGRect]],
   tolerance: CGFloat = sizeAnimationBoundsTolerance
 ) -> [String] {
-  zip(expected, actual).enumerated().compactMap { index, frames in
+  let frameCountMismatch =
+    expected.count == actual.count
+    ? [] : ["expected \(expected.count) frames, laid out \(actual.count)"]
+  let frameMismatches = zip(expected, actual).enumerated().compactMap { index, frames in
     let (expectedFrame, actualFrame) = frames
     let differs = expectedFrame.contains { componentID, bounds in
       guard let laidOut = actualFrame[componentID] else { return true }
+
       let edgeErrors = [
         bounds.minX - laidOut.minX, bounds.minY - laidOut.minY,
         bounds.width - laidOut.width, bounds.height - laidOut.height,
@@ -280,6 +309,7 @@ func sizeAnimationMismatches(
     }
     return differs ? "frame \(index + 1): expected \(expectedFrame), laid out \(actualFrame)" : nil
   }
+  return frameCountMismatch + frameMismatches
 }
 
 /// The oracles round AndroidX's float bounds to two decimals: a correct frame is off by <= 0.005 px.

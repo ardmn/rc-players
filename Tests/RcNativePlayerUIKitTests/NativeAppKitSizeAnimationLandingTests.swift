@@ -61,8 +61,7 @@
         let midAnimationWidth = try host.boxWidthMidAnimation()
 
         reduceMotion.isOn = true
-        NSWorkspace.shared.notificationCenter.post(
-          name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil)
+        host.postAccessibilityDisplayOptionsChanged()
 
         #expect(midAnimationWidth != CGFloat(writtenWidth), "the animation was running")
         #expect(try host.boxBounds().width == CGFloat(writtenWidth))
@@ -81,8 +80,7 @@
         let midAnimationWidth = try host.boxWidthMidAnimation()
 
         appIsInactive.isOn = true
-        NotificationCenter.default.post(
-          name: NSApplication.didResignActiveNotification, object: nil)
+        host.postAppResignedActive()
 
         #expect(midAnimationWidth != CGFloat(writtenWidth), "the animation was running")
         #expect(try host.boxBounds().width == CGFloat(writtenWidth))
@@ -113,7 +111,7 @@
         let writeFrame = 1
         try host.showBoxWidth(writtenWidth, atFrame: writeFrame)
 
-        systemClock.seconds += AppKitFrameClock.defaultMotionSeconds
+        systemClock.seconds += SizeAnimationFrameClock.defaultMotionSeconds
         try host.showFrame(writeFrame)
 
         #expect(try host.boxBounds().width == CGFloat(writtenWidth))
@@ -125,14 +123,17 @@
       @Test func theFrameDriverRunsTheDisplayLinkUntilTheChangeLands() async throws {
         let host = try AppKitSizeAnimationHost(document: Documents.boxWithAHostWidthAndVisibility())
         defer { host.close() }
-        let writeSeconds = Self.secondsTheViewsOwnClockDoesNotReach
+        // An hour in, which the view's own clock, read by its display-link frames, does not reach
+        // during a test: such a frame goes back in time and cannot land a motion.
+        let writeSeconds: TimeInterval = 3_600
 
         host.writeBoxWidth(writtenWidth)
         try host.showFrame(atSeconds: writeSeconds)
-        await Self.drainMainQueue()
+        await drainMainQueue()
         let modeWhileAnimating = host.view.frameDriverMode
         try host.showFrame(
-          atSeconds: writeSeconds + AppKitFrameClock.seconds(ofFrame: AppKitFrameClock.settledFrame)
+          atSeconds: writeSeconds
+            + SizeAnimationFrameClock.seconds(ofFrame: SizeAnimationFrameClock.settledFrame)
         )
 
         #expect(modeWhileAnimating == .displayLink)
@@ -140,20 +141,27 @@
           host.view.frameDriverMode == .idle, "the frame the change lands on asks for no other")
       }
 
+      /// The app resigning active lands only the view whose host it concerns: another test's view
+      /// in the same process keeps animating.
+      @Test func theAppGoingInactiveLeavesAnotherHostsAnimationRunning() throws {
+        let resigning = try AppKitSizeAnimationHost(
+          document: Documents.boxWithAHostWidthAndVisibility())
+        defer { resigning.close() }
+        let other = try AppKitSizeAnimationHost(
+          document: Documents.boxWithAHostWidthAndVisibility())
+        defer { other.close() }
+        _ = try resigning.boxWidthMidAnimation()
+        _ = try other.boxWidthMidAnimation()
+
+        resigning.postAppResignedActive()
+
+        #expect(!resigning.requestsFrames, "the resigning host's animation landed")
+        #expect(other.requestsFrames, "the other host's animation is still running")
+      }
+
       typealias Documents = NativeSizeAnimationTestDocuments
 
       private let writtenWidth = AppKitSizeAnimationHost.writtenBoxWidth
-
-      /// A document time an hour in, which the view's own clock, read by its display-link frames,
-      /// does not reach during a test: such a frame goes back in time and cannot land a motion.
-      private static let secondsTheViewsOwnClockDoesNotReach: TimeInterval = 3_600
-
-      /// Returns once the main queue has run everything queued before this call.
-      private static func drainMainQueue() async {
-        await withCheckedContinuation { continuation in
-          DispatchQueue.main.async { continuation.resume() }
-        }
-      }
     }
   }
 #endif

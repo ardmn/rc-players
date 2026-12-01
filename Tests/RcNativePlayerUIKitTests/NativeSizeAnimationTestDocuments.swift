@@ -54,6 +54,36 @@ enum NativeSizeAnimationTestDocuments {
     }
   }
 
+  /// The float named `boxHeightName`, which sets the box's height in `boxWithAHostHeight()`.
+  static let hostHeightVariableID = 575
+  /// The name a host writes the box's height under in `boxWithAHostHeight()`.
+  static let boxHeightName = "boxHeight"
+
+  /// Box `NativeTestDocuments.boxID`, `boxHeight` wide and as tall as the float named
+  /// `boxHeightName` (`boxHeight` until written): a wrapping player is as tall as the box.
+  static func boxWithAHostHeight() -> Data {
+    document { wire in
+      wire.declareNamedFloat(hostHeightVariableID, name: boxHeightName, initialValue: boxHeight)
+      wire.root {
+        wire.box(
+          id: NativeTestDocuments.boxID, size: boxHeight,
+          height: floatReading(hostHeightVariableID))
+      }
+    }
+  }
+
+  /// Box `NativeTestDocuments.boxID` as wide as the float named `measuredBoxWidthName` and as
+  /// tall as the root.
+  static func boxWithAHostWidthFillingTheHeight() -> Data {
+    document { wire in
+      wire.declareHostWidth(name: measuredBoxWidthName, initialWidth: initialMeasuredBoxWidth)
+      wire.root {
+        wire.boxFillingTheHeight(
+          id: NativeTestDocuments.boxID, width: floatReading(hostWidthVariableID))
+      }
+    }
+  }
+
   /// The integer that shows or hides the box in `boxWithAHostWidthAndVisibility()`.
   static let visibilityVariableID = 573
 
@@ -100,37 +130,6 @@ enum NativeSizeAnimationTestDocuments {
     }
   }
 
-  /// The text in `textWithAHostWidth()`, and its words: more than one fits on a line only at the
-  /// initial width.
-  static let textID = 12
-  static let textStringID = 574
-  static let wrappingText = "MMMM MMMM MMMM MMMM"
-
-  /// Text `textID` (`NativeTestWire.text`'s style), aligned as `alignment` says, overflowing as
-  /// `overflow` says on at most `maximumLines` lines, as wide as the float named
-  /// `measuredBoxWidthName` and `textBoxHeight` tall.
-  static func textWithAHostWidth(
-    alignment: NativeSwiftTextAlignment = .left, overflow: Int = NativeSwiftTextOverflow.clip,
-    maximumLines: Int = wrappingTextLines
-  ) -> Data {
-    document { wire in
-      wire.declareHostWidth(name: measuredBoxWidthName, initialWidth: initialMeasuredBoxWidth)
-      wire.u8(NativeSwiftWireOpcode.dataText).int(textStringID).utf8(wrappingText)
-      wire.root {
-        wire.text(
-          id: textID, stringID: textStringID, alignment: alignment, overflow: overflow,
-          maximumLines: maximumLines)
-        wire.exactSize(width: floatReading(hostWidthVariableID), height: textBoxHeight)
-        wire.end()
-      }
-    }
-  }
-
-  /// The lines `wrappingText` may take: one per word.
-  static let wrappingTextLines = 4
-  /// Tall enough for `wrappingText` on `wrappingTextLines` lines at `NativeTestWire.text`'s 16 pt.
-  private static let textBoxHeight: Float = 80
-
   /// The FitBox in `fitBoxWithAHostWidth()`, and its one alternative.
   static let fitBoxID = 13
   static let fitBoxContentID = 14
@@ -176,17 +175,21 @@ extension NativeTestWire {
   fileprivate static let rootComponentID = 1
   /// The animation id of a component without a layout animation of its own.
   fileprivate static let noLayoutAnimation = -1
-  /// `NativeTestWire.text`'s size, style (normal), weight and font family (none).
-  fileprivate static let textSize: Float = 16
-  fileprivate static let normalTextStyle = 0
-  fileprivate static let normalTextWeight: Float = 400
-  fileprivate static let noFontFamily = -1
+  /// A fill modifier's fraction of its parent that fills all of it.
+  fileprivate static let wholeParentFraction: Float = 1
+  /// How far a component's content area id is from its own, as `NativeTestWire.box` numbers it.
+  fileprivate static let contentIDOffset = 100
 
   /// Declares the float `NativeSizeAnimationTestDocuments.hostWidthVariableID`, named `name` for
   /// the host to write, at `initialWidth`.
   fileprivate func declareHostWidth(name: String, initialWidth: Float) {
-    let variableID = NativeSizeAnimationTestDocuments.hostWidthVariableID
-    u8(NativeSwiftWireOpcode.dataFloat).int(variableID).float(initialWidth)
+    declareNamedFloat(
+      NativeSizeAnimationTestDocuments.hostWidthVariableID, name: name, initialValue: initialWidth)
+  }
+
+  /// Declares the float `variableID`, named `name` for the host to write, at `initialValue`.
+  fileprivate func declareNamedFloat(_ variableID: Int, name: String, initialValue: Float) {
+    u8(NativeSwiftWireOpcode.dataFloat).int(variableID).float(initialValue)
       .named(variableID, NamedType.float, name)
   }
 
@@ -232,15 +235,15 @@ extension NativeTestWire {
     end()
   }
 
-  /// A black text component `id` showing string `stringID` in `NativeTestWire.text`'s style;
-  /// its modifiers follow, then `end()`.
-  fileprivate func text(
-    id: Int, stringID: Int, alignment: NativeSwiftTextAlignment, overflow: Int, maximumLines: Int
-  ) {
-    u8(NativeSwiftWireOpcode.layoutText).int(id).int(Self.noLayoutAnimation).int(stringID)
-      .int(NativeTestDocuments.opaqueBlack)
-    float(Self.textSize).int(Self.normalTextStyle).float(Self.normalTextWeight)
-      .int(Self.noFontFamily).int(alignment.rawValue).int(overflow).int(maximumLines)
+  /// A box at the top start, `width` wide and as tall as its parent, with an empty content area.
+  fileprivate func boxFillingTheHeight(id: Int, width: Float) {
+    u8(NativeSwiftWireOpcode.layoutBox).int(id).int(Self.noLayoutAnimation)
+      .int(NativeSwiftPositioning.start).int(NativeSwiftPositioning.top)
+    u8(NativeSwiftWireOpcode.modifierWidth).int(NativeSwiftDimensionType.exact).float(width)
+    u8(NativeSwiftWireOpcode.modifierHeight).int(NativeSwiftDimensionType.fill)
+      .float(Self.wholeParentFraction)
+    content(id: id + Self.contentIDOffset) {}
+    end()
   }
 
   /// Exact width and height modifiers.

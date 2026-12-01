@@ -28,14 +28,14 @@
     /// never come.
     @Test func aWriteToAnotherDocumentAnimatesOnlyOnceTheHostRendersIt() async throws {
       let player = try await RemoteComposeNativePlayerView.openedWithoutAWindow(
-        documentBytes: Documents.textWithAHostWidth(alignment: .left))
-      player.load(Documents.textWithAHostWidth(alignment: .center))
+        documentBytes: Documents.boxFollowingAMeasuredWidth())
+      player.load(Documents.boxWithAHostWidthAndVisibility())
       try await player.waitUntilTheDocumentOpens()
 
       try await player.writeHostValue(
         UIKitSizeAnimation.otherWrittenWidth, named: Documents.measuredBoxWidthName)
       let writeBeforeTheHostsFrameWaits = await player.requestsNextFrameOnceDemandSettles()
-      try await player.renderSixtyHertzFrame(UIKitSizeAnimation.settledFrame)
+      try await player.renderSixtyHertzFrame(SizeAnimationFrameClock.settledFrame)
       try await player.writeHostValue(
         Documents.initialMeasuredBoxWidth, named: Documents.measuredBoxWidthName)
       let writeAfterTheHostsFrameWaits = await player.requestsNextFrameOnceDemandSettles()
@@ -61,8 +61,8 @@
       #expect(await animated.player.requestsNextFrameOnceDemandSettles())
     }
 
-    /// Leaving the window mid-animation releases the display link, paused or not; back in a
-    /// window, a new one plays the animation out.
+    /// Leaving the window mid-animation releases the display link, paused or not, and lands the
+    /// animation; back in a window, the player asks a new display link for frames.
     @Test func aDetachedPlayerReleasesItsDisplayLinkAndWakesOnReattach() async throws {
       let animated = try await WidthOraclePlayer.opened(hostRendersFrames: false)
       let player = animated.player
@@ -70,25 +70,28 @@
       defer { window.isHidden = true }
       try await animated.writeTheOracleWidth()
       await drainMainQueue()
-      weak let animatingLink = player.displayLink
-      try #require(animatingLink != nil, "the write asks the display link for frames")
+      // A weak capture, so the check itself does not keep the link alive.
+      let animatingLinkIsAlive = { [weak link = player.displayLink] in link != nil }
+      try #require(animatingLinkIsAlive(), "the write asks the display link for frames")
 
       player.removeFromSuperview()
       await drainMainQueue()
-      let releasedWhileDetached = animatingLink == nil && player.displayLink == nil
+      let releasedWhileDetached = !animatingLinkIsAlive() && player.displayLink == nil
       window.addSubview(player)
-      try await waitUntil("the display link plays the animation out") {
+      let askedForFramesOnReattach = player.displayLink != nil
+      try await waitUntil("the reattached player lays the landed animation out") {
         !player.frameSchedule.requestsNextFrame && !player.isBusy
       }
 
       #expect(releasedWhileDetached)
+      #expect(askedForFramesOnReattach)
       #expect(try animated.showsTheWrittenWidth())
     }
 
     /// A write after an idle spell longer than its motion still animates: its motion starts when
     /// it is shown, not at the last frame's time before the idle spell.
     @Test func aWriteAfterAnIdleSpellAnimatesFromWhenItIsShown() async throws {
-      let idleSpellSeconds = 10 * UIKitSizeAnimation.defaultMotionSeconds
+      let idleSpellSeconds = 10 * SizeAnimationFrameClock.defaultMotionSeconds
       let oracleFrame100MillisIn = UIKitSizeAnimation.oracleMotionStartFrame + 1
       let animated = try await WidthOraclePlayer.opened(hostRendersFrames: false)
       let player = animated.player
@@ -114,7 +117,7 @@
       let animated = try await WidthOraclePlayer.opened()
       try await animated.writeTheOracleWidth()
 
-      animated.clock.advance(by: UIKitSizeAnimation.defaultMotionSeconds)
+      animated.clock.advance(by: SizeAnimationFrameClock.defaultMotionSeconds)
       try await animated.player.renderSixtyHertzFrame(0)
 
       #expect(try animated.showsTheWrittenWidth())
@@ -128,7 +131,7 @@
       try await animated.writeTheOracleWidth()
       let writeFrameRequestsMore = await animated.player.requestsNextFrameOnceDemandSettles()
 
-      try await animated.player.renderSixtyHertzFrame(UIKitSizeAnimation.settledFrame)
+      try await animated.player.renderSixtyHertzFrame(SizeAnimationFrameClock.settledFrame)
 
       #expect(writeFrameRequestsMore)
       // Read at once: the demand must drop in the layout pass, not on the main queue after it.

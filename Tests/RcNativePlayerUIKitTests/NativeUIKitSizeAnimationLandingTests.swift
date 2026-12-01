@@ -85,18 +85,20 @@
       #expect(try animated.showsTheWrittenWidth())
     }
 
-    /// The player's own display-link frames do not make it host-driven: once it leaves its
-    /// window, the next write shows at once, as for a player that never had one.
+    /// The player's own display-link frames end the host's driving, even after the host rendered a
+    /// frame: once it leaves its window, the next write shows at once.
     @Test func aPlayerThatAnimatedInAWindowShowsAWriteAtOnceAfterLeavingIt() async throws {
-      let animated = try await WidthOraclePlayer.opened(hostRendersFrames: false)
+      let animated = try await WidthOraclePlayer.opened()
       let player = animated.player
       let window = UIWindow.shown(holding: player)
+      defer { window.isHidden = true }
       try await animated.writeTheOracleWidth()
+      animated.clock.advance(by: SizeAnimationFrameClock.defaultMotionSeconds)
       try await waitUntil("the display link plays the animation out") {
-        !player.frameSchedule.requestsNextFrame && !player.isBusy
+        (try? animated.showsTheWrittenWidth()) == true && !player.frameSchedule.requestsNextFrame
+          && !player.isBusy
       }
       player.removeFromSuperview()
-      window.isHidden = true
 
       try await player.writeHostValue(UIKitSizeAnimation.otherWrittenWidth)
 

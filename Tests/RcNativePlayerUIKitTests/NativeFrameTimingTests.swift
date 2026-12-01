@@ -65,4 +65,21 @@ import Testing
       timeline.sampleFunctional(at: 201) == 14.75,
       "resynchronizing paused time must exclude suspension")
   }
+
+  /// Reading the time a sample would return does not advance the timeline.
+  @Test func readingTheElapsedTimeLeavesTheTimelineAsItWas() {
+    var timeline = NativeAnimationTimeline()
+    timeline.reset(at: Self.startSeconds, active: true)
+    let before = timeline
+
+    let elapsed = timeline.elapsedIfSampled(at: Self.startSeconds + Self.stepSeconds)
+
+    #expect(elapsed == Self.stepSeconds)
+    #expect(timeline == before)
+  }
+
+  /// Any start works; only differences matter.
+  private static let startSeconds: TimeInterval = 10
+  /// A quarter second: exact in binary, so the sum compares exactly.
+  private static let stepSeconds: TimeInterval = 0.25
 }

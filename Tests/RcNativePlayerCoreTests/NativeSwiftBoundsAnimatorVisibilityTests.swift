@@ -19,6 +19,18 @@ import Testing
     #expect(host.animator.isShownAtOnce(componentID: Self.componentID))
   }
 
+  /// A gone container is shown at once, so the children its own layout places land instead of
+  /// animating invisibly and asking for frames.
+  @Test func aContainerHiddenUnplacedIsShownAtOnce() {
+    var host = AnimatingHost()
+    host.frame(at: 0, layingOut: Bounds.narrow)
+    host.layOutOnlyAnotherComponent(at: Clock.oracleStepSeconds)
+
+    host.animator.hideUnplaced(componentID: Self.componentID)
+
+    #expect(host.animator.isShownAtOnce(componentID: Self.componentID))
+  }
+
   /// A container that hides itself in its own layout (a collapsible row, an empty FitBox) shows
   /// again at its bounds at once.
   @Test func aComponentHiddenAfterItWasPlacedShowsAgainAtOnce() {

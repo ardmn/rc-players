@@ -1,7 +1,8 @@
 import Foundation
 
-/// The time size animations run on: document time, plus system time while the document clock
-/// stands still. AndroidX times them on the system clock (RemoteComposeView.java:1351).
+/// The time size animations run on, counted from 0 on the first frame: document steps, plus system
+/// steps while the document clock stands still. AndroidX times them on the system clock
+/// (RemoteComposeView.java:1351).
 struct NativeLayoutMotionClock {
   private var lastDocumentSeconds: TimeInterval?
   private var lastSystemSeconds: TimeInterval?
@@ -22,8 +23,8 @@ struct NativeLayoutMotionClock {
     let next: TimeInterval?
     switch (motionSeconds, documentStep.isFinite && documentStep != 0) {
     case (.none, _):
-      // First frame: the document's time, or elapsed system time when that is not finite.
-      next = documentSeconds.isFinite ? documentSeconds : (systemStep > 0 ? systemStep : nil)
+      // Relative to the first frame: a step added to a huge document time would round away.
+      next = documentSeconds.isFinite ? 0 : (systemStep > 0 ? systemStep : nil)
     case (.some(let last), true) where documentStep > 0:
       next = last + max(documentStep - countedStillSeconds, 0)
       countedStillSeconds = 0

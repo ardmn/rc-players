@@ -35,6 +35,9 @@ import Foundation
   /// running one plays to its end either way.
   public var animationsEnabled = true
 
+  /// How many components it keeps state for; stale ones are dropped on the next frame.
+  var trackedComponentCount: Int { states.count }
+
   /// Whether a later frame would show something else with nothing new written.
   public var needsNextFrame: Bool { !movingComponentFrames.isEmpty }
 
@@ -68,6 +71,8 @@ import Foundation
   /// host itself changed the layout (its size, density or text size).
   public mutating func landUntilNextFrame() {
     landsAtOnce = true
+    // A pass that landed an earlier request must not end this one at the next frame.
+    hasLandedCurrentFrame = false
   }
 
   /// Records that `componentID`, placed in the current frame, then hid itself (a collapsible
@@ -101,7 +106,7 @@ import Foundation
     hidden.shownBounds = hidden.laidOutBounds
     states[componentID] = ComponentState(
       current: LaidOutTrack(track: hidden, frameNumber: frameNumber), beforeFrame: state.current,
-      owner: nil, isShownAtOnce: false)
+      owner: nil, isShownAtOnce: true)
     movingComponentFrames[componentID] = nil
   }
 
@@ -136,6 +141,7 @@ import Foundation
       startTracking(component, placedBy: owner)
       return component.bounds
     }
+
     if states.values[stateIndex].current.frameNumber != frameNumber {
       componentsInCurrentFrame += 1
     }
@@ -168,6 +174,7 @@ import Foundation
     } else if current.track.isMoving {
       movingComponentFrames[componentID] = nil
     }
+    if current.frameNumber == frameNumber { componentsInCurrentFrame -= 1 }
     states.remove(at: stateIndex)
   }
 

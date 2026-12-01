@@ -18,6 +18,8 @@
 
     let session: NativeSwiftDocumentSession
     let view: any NativeMacDocumentFrames
+    /// The conditions the view reads, whose notification centres the test posts to.
+    let hostConditions: NativeMacHostConditions
     private let window: NSWindow?
 
     /// Opens `document` in a window (unless `inWindow` is false) and, when `laysOut`, lays it out
@@ -27,6 +29,7 @@
       inWindow: Bool = true, laysOut: Bool = true
     ) throws {
       session = try NativeSwiftDocumentSession.open(data: document)
+      self.hostConditions = hostConditions
       view = try NativeAppKitWindowController.makeView(
         session: session, wallClock: .capture, hostConditions: hostConditions,
         animatesLayout: true)
@@ -47,6 +50,18 @@
       window.close()
     }
 
+    /// Tells the view the app resigned active, as AppKit does, on its own notification centre.
+    func postAppResignedActive() {
+      hostConditions.appNotifications.post(
+        name: NSApplication.didResignActiveNotification, object: nil)
+    }
+
+    /// Tells the view the accessibility display options (Reduce Motion) changed.
+    func postAccessibilityDisplayOptionsChanged() {
+      hostConditions.workspaceNotifications.post(
+        name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil)
+    }
+
     /// Writes `width` to the float named `Documents.measuredBoxWidthName`.
     func writeBoxWidth(_ width: Float) {
       #expect(session.setFloat(width, for: Documents.measuredBoxWidthName))
@@ -59,7 +74,7 @@
 
     /// Resolves and lays out 60 Hz frame `frame`.
     func showFrame(_ frame: Int) throws {
-      try showFrame(atSeconds: AppKitFrameClock.seconds(ofFrame: frame))
+      try showFrame(atSeconds: SizeAnimationFrameClock.seconds(ofFrame: frame))
     }
 
     /// Resolves and lays out the frame at document time `seconds`.
@@ -143,28 +158,10 @@
     }
   }
 
-  /// The 60 Hz frame clock the AppKit size-animation tests show frames on.
-  enum AppKitFrameClock {
-    /// A 60 Hz display's frame rate, which the oracles were recorded at.
-    static let framesPerSecond: TimeInterval = 60
-    /// A frame one second in, after any default-spec animation (300 ms) has ended.
-    static let settledFrame = Int(framesPerSecond)
-    /// The default spec's motion duration (`AnimationSpec.java`), in seconds.
-    static let defaultMotionSeconds =
-      TimeInterval(NativeSwiftAnimationSpec.default.motionDuration) / millisecondsPerSecond
-    private static let millisecondsPerSecond: TimeInterval = 1_000
-
-    /// The document time of 60 Hz frame `frame`; frames before 18 fall inside a 300 ms motion.
-    static func seconds(ofFrame frame: Int) -> TimeInterval {
-      TimeInterval(frame) / framesPerSecond
-    }
-  }
-
   @MainActor extension NativeMacHostConditions {
     /// An app that is active and does not reduce motion, whatever this machine's state (a test
     /// runner is never the active app), on a system clock that never moves.
-    static let activeAppWithMotion = NativeMacHostConditions(
-      reducesMotion: { false }, isAppActive: { true }, systemSeconds: stillSystemClock)
+    static var activeAppWithMotion: NativeMacHostConditions { switchable() }
 
     /// Host conditions read from switches a test flips mid-test, on a system clock that never
     /// moves unless `systemClock` is given.
@@ -173,9 +170,11 @@
       appIsInactive: NativeTestSwitch = NativeTestSwitch(),
       systemClock: NativeTestSystemClock? = nil
     ) -> NativeMacHostConditions {
+      // Private notification centres: a post reaches this host's view, not other tests' views.
       NativeMacHostConditions(
         reducesMotion: { reducesMotion.isOn }, isAppActive: { !appIsInactive.isOn },
-        systemSeconds: { systemClock?.seconds ?? stillSystemClock() })
+        systemSeconds: { systemClock?.seconds ?? stillSystemClock() },
+        appNotifications: NotificationCenter(), workspaceNotifications: NotificationCenter())
     }
 
     /// A system clock that never moves, so motions run on the document time the test sets alone.

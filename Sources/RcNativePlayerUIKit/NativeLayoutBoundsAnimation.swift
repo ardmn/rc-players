@@ -79,14 +79,15 @@ final class NativeLayoutAnimations {
     if !framesFollow { hostChangedLayout() }
   }
 
-  /// Records the root size and density; a change lands every component at once. A wrapping
-  /// player's height follows the document, so only its width counts.
+  /// Records the root size and density; a change lands every component at once. With
+  /// `heightFollowsDocument` (a host sized it to its measured height) only the width counts.
   func hostLaidOutRoot(size: CGSize, densityScale: CGFloat, heightFollowsDocument: Bool = false) {
     let hostGivenSize = heightFollowsDocument ? CGSize(width: size.width, height: 0) : size
     defer { hostLayout = (hostGivenSize, densityScale) }
     guard let hostLayout,
       hostLayout.rootSize != hostGivenSize || hostLayout.densityScale != densityScale
     else { return }
+
     hostChangedLayout()
   }
 
@@ -110,16 +111,20 @@ final class NativeLayoutAnimations {
       let containerShownAtOnce = animator.isShownAtOnce(componentID: containerNode.componentID)
       for placement in arrangement.placements {
         Self.recordLaidOutFrame(of: placement)
-        placement.item.frame = Self.layOut(
+        let shown = Self.layOut(
           placement, inContainerShownAtOnce: containerShownAtOnce,
           containerRunsLayoutComputes: containerRunsLayoutComputes, animator: &animator,
           engine: engine)
+        placement.item.frame = shown
+        placement.item.shownFrame = shown
       }
       NativeLayoutEngine.forEachCoveredLayoutItem(of: container) { item in
         // Even unplaced, so a reused view never keeps a closed session's animations.
         if item.layoutAnimations !== self { item.layoutAnimations = self }
         // A gone item is not placed but must still show again at once.
-        if item.isHidden { animator.hideUnplaced(componentID: item.layoutNode.componentID) }
+        if item.isHiddenFromLayout {
+          animator.hideUnplaced(componentID: item.layoutNode.componentID)
+        }
       }
     }
   }
@@ -149,7 +154,7 @@ final class NativeLayoutAnimations {
       placement.frame.offsetBy(dx: -offset.dx, dy: -offset.dy))
     let shown = animator.layOut(
       NativeSwiftLaidOutComponent(
-        componentID: node.componentID, bounds: laidOut, isHidden: placement.item.isHidden,
+        componentID: node.componentID, bounds: laidOut, isHidden: placement.item.isHiddenFromLayout,
         animationSpecID: node.animationSpecID, animationSpec: node.animationSpec,
         allowsAnimation: node.allowsBoundsAnimation(
           inContainerRunningLayoutComputes: containerRunsLayoutComputes)),

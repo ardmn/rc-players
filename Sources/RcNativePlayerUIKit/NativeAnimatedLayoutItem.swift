@@ -18,29 +18,51 @@ protocol NativeAnimatedLayoutItem: NativeLayoutItem {
   var frame: CGRect { get set }
   var bounds: CGRect { get }
   var isHidden: Bool { get }
+  /// Whether layout hid it or the document made it gone; a view hidden only to be drawn
+  /// elsewhere (a visibility overlay) still counts as shown.
+  var isHiddenFromLayout: Bool { get }
   /// Where its container last placed it, before animation: AndroidX lays children out in the
   /// target size, not the animated one.
   var laidOutFrame: CGRect? { get set }
+  /// Where its container's animations last showed it; its frame reads differently under a
+  /// rotation.
+  var shownFrame: CGRect? { get set }
   /// The animations its container placed it through; nil for a host without them.
   var layoutAnimations: NativeLayoutAnimations? { get set }
   func setNeedsLayout()
 }
 
 extension NativeAnimatedLayoutItem {
+  var isHiddenFromLayout: Bool { isHidden }
+
   /// The bounds this container arranges its children in: its laid-out size, in its own bounds
   /// units, which differ from its frame's under a transform such as a graphics layer's scale.
   var arrangedBounds: CGRect {
     // A settled view's bounds already are its laid-out size, under any transform.
-    guard let laidOutFrame, laidOutFrame.size != frame.size, frame.width > 0, frame.height > 0
-    else { return bounds }
+    guard let laidOutFrame, let shownFrame, laidOutFrame.size != shownFrame.size else {
+      return bounds
+    }
 
-    let boundsPerFramePoint = CGSize(
-      width: bounds.width / frame.width, height: bounds.height / frame.height)
+    let boundsPerShownPoint = boundsPerFramePoint(shownFrame: shownFrame)
     return CGRect(
       origin: .zero,
       size: CGSize(
-        width: laidOutFrame.width * boundsPerFramePoint.width,
-        height: laidOutFrame.height * boundsPerFramePoint.height))
+        width: laidOutFrame.width * boundsPerShownPoint.width,
+        height: laidOutFrame.height * boundsPerShownPoint.height))
+  }
+
+  /// Bounds units per shown frame point on each axis. An axis with no extent (a size animating
+  /// from zero) cannot tell its own scale, so it takes the other axis's, or 1.
+  private func boundsPerFramePoint(shownFrame: CGRect) -> CGSize {
+    let width = shownFrame.width > 0 ? bounds.width / shownFrame.width : nil
+    let height = shownFrame.height > 0 ? bounds.height / shownFrame.height : nil
+    return CGSize(width: width ?? height ?? 1, height: height ?? width ?? 1)
+  }
+
+  /// Marks this view and every component view below it for layout.
+  func setSubtreeNeedsLayout() {
+    setNeedsLayout()
+    for child in layoutChildren { child.setSubtreeNeedsLayout() }
   }
 
   /// Writes `arrangement`'s placements onto its items, through the animations when it has them.
@@ -49,6 +71,7 @@ extension NativeAnimatedLayoutItem {
       for placement in arrangement.placements { placement.item.frame = placement.frame }
       return
     }
+
     layoutAnimations.place(arrangement, in: self, engine: engine)
   }
 }

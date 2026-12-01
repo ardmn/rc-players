@@ -624,6 +624,9 @@
     private let customComponents: RemoteComposeNativeCustomComponentRegistry
     private let customComponentsRevision: UInt
     private let componentView: NativeComponentView
+    /// The size the host last measured this view at: a wrapping host laid out at it follows the
+    /// document's height, one laid out at another height pinned it.
+    var sizeReportedToHost: CGSize?
     /// The open document's size and position animations; nil shows each layout unanimated.
     var layoutAnimations: NativeLayoutAnimations? {
       didSet { componentView.layoutAnimations = layoutAnimations }
@@ -865,7 +868,7 @@
       }
       layoutAnimations?.hostLaidOutRoot(
         size: componentView.bounds.size, densityScale: componentView.layoutDensityScale,
-        heightFollowsDocument: contentSizing == .wrapContent)
+        heightFollowsDocument: contentSizing == .wrapContent && bounds.size == sizeReportedToHost)
       // A scroll's extents exist only once its children are arranged in this pass.
       if document.measuresScrolls { componentView.layoutIfNeeded() }
       refineBoundGeometry()
@@ -1396,14 +1399,13 @@
       }
     }
 
-    /// The laid-out size of each named component, gathered from this subtree.
     /// The size layout gave this view (the target while it animates); nil for a structural view
     /// flattened into its parent.
     ///
     /// A sized structural view is trusted too: only the unsized ones need an ancestor's size.
     private var laidOutSize: CGSize? {
-      // AndroidX measures the target size, not the animated one.
-      arrangedBounds.isEmpty ? nil : arrangedBounds.size
+      let arranged = arrangedBounds
+      return arranged.isEmpty ? nil : arranged.size
     }
 
     /// Prints this subtree's laid-out geometry, for comparing against the reference player's.
@@ -1437,29 +1439,22 @@
         }
         return
       }
+      let ownOrInheritedSize = laidOutSize ?? inherited
       if wanted.contains(node.componentID) {
         // A structural view is transparent to layout: its children are flattened into its parent's
         // arrangement and it is never given a frame of its own, so its bounds are not a size. The
         // size such a component *has* is the area it was flattened into, which is the nearest
         // ancestor that layout did size. Reporting its own empty bounds instead resolves the binding
         // to zero, and a scale of zero draws exactly as little as the pre-layout estimate did.
-        let measurable = laidOutSize ?? inherited
-        if let measurable {
+        if let measurable = ownOrInheritedSize {
           result[node.componentID] = NativeSwiftMeasuredSize(
             width: Float(measurable.width), height: Float(measurable.height),
             scroll: scrollMeasurement)
         }
       }
-      let forChildren = laidOutSize ?? inherited
       for child in componentChildren {
-        child.collectMeasuredSizes(of: wanted, into: &result, inherited: forChildren)
+        child.collectMeasuredSizes(of: wanted, into: &result, inherited: ownOrInheritedSize)
       }
-    }
-
-    /// Marks this view and every component view below it for layout.
-    func setSubtreeNeedsLayout() {
-      setNeedsLayout()
-      for child in componentChildren { child.setSubtreeNeedsLayout() }
     }
 
     override func layoutSubviews() {
@@ -1516,6 +1511,7 @@
       for placement in visible.placements where exits.contains(where: { $0 === placement.item }) {
         placement.item.frame = placement.frame
         placement.item.laidOutFrame = placement.frame
+        placement.item.shownFrame = placement.frame
       }
     }
 
@@ -1544,7 +1540,10 @@
         overlay.documentScale = documentScale
         // The child's own order among its siblings, just above it.
         overlay.layer.zPosition = child.layer.zPosition
-        child.isHidden = true
+        if !child.isHidden {
+          child.isHidden = true
+          child.isHiddenForVisibilityOverlay = true
+        }
         child.layoutIfNeeded()
         overlay.showVisibilityTransition(
           of: child,
@@ -1664,6 +1663,14 @@
 
     var layoutChildren: [NativeComponentView] { componentChildren }
     var laidOutFrame: CGRect?
+    /// Set while its parent hides it only so a visibility overlay can draw it; any other write to
+    /// `isHidden` clears it.
+    private var isHiddenForVisibilityOverlay = false
+    var isHiddenFromLayout: Bool { isHidden && !isHiddenForVisibilityOverlay }
+    override var isHidden: Bool {
+      didSet { isHiddenForVisibilityOverlay = false }
+    }
+    var shownFrame: CGRect?
     var layoutAnimations: NativeLayoutAnimations?
 
     /// What this view draws itself, for the engine's text, image and custom measurements.
@@ -1734,7 +1741,7 @@
       var changedItems: [NativeComponentView] = []
       for change in arrangement.visibilityChanges {
         var changed = false
-        if change.item.isHidden != change.isHidden {
+        if change.item.isHiddenFromLayout != change.isHidden {
           change.item.isHidden = change.isHidden
           changed = true
         }

@@ -1179,7 +1179,8 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
     }
 
     // Steady state: the frame a display link drives, end to end, on one retained view — resolve,
-    // reconcile the native tree, lay out, draw.
+    // reconcile the native tree, lay out through the size animations as the window player does,
+    // draw.
     let session = try NativeSwiftDocumentSession.open(data: data)
     let snapshot = try session.snapshot(timeSeconds: 0, wallClock: .capture)
     let steadyPlayer = try NativeMacDocumentView(
@@ -1187,7 +1188,7 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
       compatibility: .compatible,
       report: try NativeMacPolicy.evaluate(snapshot, compatibility: .compatible),
       fonts: try NativeMacFontRegistry.register(snapshot: snapshot, downloadedFonts: [:]),
-      onEvent: { _ in }, onDiagnostics: { _ in }, onError: { _ in })
+      animatesLayout: true, onEvent: { _ in }, onDiagnostics: { _ in }, onError: { _ in })
     let steadyBounds = NSRect(x: 0, y: 0, width: snapshot.width, height: snapshot.height)
     let steadyWindow = NSWindow(
       contentRect: steadyBounds, styleMask: .borderless, backing: .buffered, defer: false)
@@ -1754,13 +1755,13 @@ private final class NativeMacDocumentView: NSView, NativeMacDocumentFrames {
     setAccessibilityElement(true)
     setAccessibilityRole(.group)
     setAccessibilityIdentifier("rc-native-document")
-    NotificationCenter.default.addObserver(
+    hostConditions.appNotifications.addObserver(
       self, selector: #selector(applicationDidBecomeActive),
       name: NSApplication.didBecomeActiveNotification, object: nil)
-    NotificationCenter.default.addObserver(
+    hostConditions.appNotifications.addObserver(
       self, selector: #selector(applicationDidResignActive),
       name: NSApplication.didResignActiveNotification, object: nil)
-    NSWorkspace.shared.notificationCenter.addObserver(
+    hostConditions.workspaceNotifications.addObserver(
       self, selector: #selector(accessibilityDisplayOptionsDidChange),
       name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil)
   }
@@ -1778,7 +1779,8 @@ private final class NativeMacDocumentView: NSView, NativeMacDocumentFrames {
       MainActor.assumeIsolated {
         stopDisplayFrames()
         delayedWakeTimer?.invalidate()
-        NSWorkspace.shared.notificationCenter.removeObserver(self)
+        hostConditions.workspaceNotifications.removeObserver(self)
+        hostConditions.appNotifications.removeObserver(self)
       }
     }
     NotificationCenter.default.removeObserver(self)
@@ -3041,7 +3043,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     of wanted: Set<Int>, into result: inout [Int: NativeSwiftMeasuredSize],
     inherited: CGSize? = nil
   ) {
-    // AndroidX measures the target size, not the animated one.
+    // The target while it animates; AndroidX reports the animated size (a known difference).
     let laidOut = arrangedBounds.size
     let measurable = laidOut == .zero ? inherited : laidOut
     if wanted.contains(node.componentID), let measurable {
@@ -3411,14 +3413,9 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
 
   var layoutChildren: [NativeMacComponentView] { componentChildren }
   var laidOutFrame: CGRect?
+  var shownFrame: CGRect?
   var layoutAnimations: NativeLayoutAnimations?
   func setNeedsLayout() { needsLayout = true }
-
-  /// Marks this view and every component view below it for layout.
-  func setSubtreeNeedsLayout() {
-    needsLayout = true
-    for child in componentChildren { child.setSubtreeNeedsLayout() }
-  }
 
   /// What this view draws itself, for the engine's text and image measurements. This renderer has
   /// no host custom views, so a custom component measures as nothing.
