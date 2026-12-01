@@ -113,20 +113,71 @@ import Testing
     #expect(outputAfterWrites == nextInput)
   }
 
-  /// The same for an id a `TextLength` computes.
+  /// The same for an id a float `DataMapLookup` loads: AndroidX loads it into the map
+  /// `overrideFloat` compares with (DataMapLookup.java:142), so the write is not the host's.
+  @Test func aHostWriteEqualToADataMapLookupIsNotTheHosts() throws {
+    typealias Lookup = Documents.FloatFromDataMap
+    let session = try NativeSwiftDocumentSession.open(data: Lookup.document())
+    _ = try session.snapshot(timeSeconds: 0)
+
+    try #require(session.setFloat(Lookup.lookedUpValue, for: Lookup.outputName))
+    let written = session.writtenNamedValues().map(\.name)
+
+    #expect(!written.contains(Lookup.outputName), "\(written)")
+  }
+
+  /// The same after another call resolves the floats between the frame and the write: AndroidX
+  /// keeps a lookup's value until the next paint loads it again.
+  @Test func aHostWriteEqualToADataMapLookupAfterAProbeIsNotTheHosts() throws {
+    typealias Lookup = Documents.FloatFromDataMap
+    let session = try NativeSwiftDocumentSession.open(data: Lookup.document())
+    let matrixTheDocumentDoesNotHave = 999
+    _ = try session.snapshot(timeSeconds: 0)
+    _ = try session.probeMatrix(id: matrixTheDocumentDoesNotHave, timeSeconds: 0)
+
+    try #require(session.setFloat(Lookup.lookedUpValue, for: Lookup.outputName))
+    let written = session.writtenNamedValues().map(\.name)
+
+    #expect(!written.contains(Lookup.outputName), "\(written)")
+  }
+
+  /// After the host overrides a lookup's id and clears it, AndroidX's map holds the host's value
+  /// (`updateFloat` skips an overridden id), so a write of the lookup's value is the host's.
+  @Test func aHostWriteOfTheLookupsValueAfterAClearedOverrideIsTheHosts() throws {
+    typealias Lookup = Documents.FloatFromDataMap
+    let session = try NativeSwiftDocumentSession.open(data: Lookup.document())
+    let hostValue = Lookup.lookedUpValue + 1
+    _ = try session.snapshot(timeSeconds: 0)
+    try #require(session.setFloat(hostValue, for: Lookup.outputName))
+    _ = try session.snapshot(timeSeconds: 0)
+    try #require(session.clearNamedValue(Lookup.outputName))
+
+    try #require(session.setFloat(Lookup.lookedUpValue, for: Lookup.outputName))
+    let written = session.writtenNamedValues().map(\.name)
+
+    #expect(written.contains(Lookup.outputName), "\(written)")
+  }
+
+  /// The same for an id a `TextLength` computes. A different value holds only until the next
+  /// resolution, as in the Kotlin player (`aNamedWriteToAnExpressionsOutputIsReplacedByTheNext…`);
+  /// AndroidX keeps it.
   @Test func aHostWriteEqualToATextLengthLeavesItDriven() throws {
     typealias Length = Documents.TextLengthOfHostText
     let session = try NativeSwiftDocumentSession.open(data: Length.document())
     let initialLength = Float(Length.initialText.utf16.count)
     let longerText = Length.initialText + Length.initialText
+    let hostLength = initialLength - 1
     let lengthBeforeWrites = try session.probeValues(timeSeconds: 0).floats[Length.lengthID]
 
     try #require(session.setFloat(initialLength, for: Length.lengthName))
     try #require(session.setString(longerText, for: HostValueEdgeFixtures.textName))
     let lengthAfterEqualWrite = try session.probeValues(timeSeconds: 0).floats[Length.lengthID]
+    try #require(session.setFloat(hostLength, for: Length.lengthName))
+    let lengthAfterDifferentWrite = try session.probeValues(timeSeconds: 0).floats[Length.lengthID]
 
     #expect(lengthBeforeWrites == initialLength)
     #expect(lengthAfterEqualWrite == Float(longerText.utf16.count))
+    #expect(lengthAfterDifferentWrite == Float(longerText.utf16.count))
   }
 
   // MARK: - Text
