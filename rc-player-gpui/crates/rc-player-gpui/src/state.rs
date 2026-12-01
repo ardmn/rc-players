@@ -284,6 +284,7 @@ pub struct RcRuntimeStore {
     pub overridden_floats: HashSet<i32>,
     pub overridden_integers: HashSet<i32>,
     pub overridden_texts: HashSet<i32>,
+    pub overridden_colors: HashSet<i32>,
     pub scroll_offsets: HashMap<i32, f32>,
     pub scroll_flings: HashMap<i32, RcScrollFling>,
     pub active_scroll_drag: Option<RcActiveScrollDrag>,
@@ -343,6 +344,7 @@ impl RcRuntimeStore {
             overridden_floats: HashSet::new(),
             overridden_integers: HashSet::new(),
             overridden_texts: HashSet::new(),
+            overridden_colors: HashSet::new(),
             scroll_offsets: HashMap::new(),
             scroll_flings: HashMap::new(),
             active_scroll_drag: None,
@@ -550,18 +552,22 @@ impl RcRuntimeStore {
                 }
             }
             RcEvalOp::ColorConst { id, argb } => {
-                self.colors.insert(*id, *argb);
+                if !self.overridden_colors.contains(id) {
+                    self.colors.insert(*id, *argb);
+                }
             }
             RcEvalOp::ColorTheme {
                 out_id,
                 light_fallback,
                 dark_fallback,
             } => {
-                let c = match theme {
-                    RcThemeMode::Light => *light_fallback,
-                    RcThemeMode::Dark => *dark_fallback,
-                };
-                self.colors.insert(*out_id, c);
+                if !self.overridden_colors.contains(out_id) {
+                    let c = match theme {
+                        RcThemeMode::Light => *light_fallback,
+                        RcThemeMode::Dark => *dark_fallback,
+                    };
+                    self.colors.insert(*out_id, c);
+                }
             }
             RcEvalOp::FloatExpr(expr) => {
                 if self.overridden_floats.contains(&expr.id) {
@@ -603,8 +609,10 @@ impl RcRuntimeStore {
                 self.floats.insert(expr.out_id, v as f32);
             }
             RcEvalOp::ColorExpr(expr) => {
-                let c = eval_color_expr(expr, &self.colors, &self.floats);
-                self.colors.insert(expr.out_id, c);
+                if !self.overridden_colors.contains(&expr.out_id) {
+                    let c = eval_color_expr(expr, &self.colors, &self.floats);
+                    self.colors.insert(expr.out_id, c);
+                }
             }
             RcEvalOp::ColorAttr(attr) => {
                 let argb = self.colors.get(&attr.color_id).copied().unwrap_or(0);
@@ -1358,6 +1366,7 @@ pub struct RcFrameSnapshot {
     pub unit_scale: f32,
     pub viewport_width: f32,
     pub viewport_height: f32,
+    pub font_scale: f32,
     pub orbit_3d: Rc3DOrbit,
     pub wireframe_3d: bool,
     pub ahem_text_metrics: bool,
@@ -1443,6 +1452,7 @@ pub struct RcDocumentState {
     viewport_width: f32,
     viewport_height: f32,
     host_density: f32,
+    host_font_scale: f32,
     orbit_3d: Rc3DOrbit,
     wireframe_3d: bool,
     ahem_text_metrics: bool,
@@ -1485,6 +1495,7 @@ impl RcDocumentState {
             viewport_width,
             viewport_height,
             host_density: 1.0,
+            host_font_scale: 1.0,
             orbit_3d: Rc3DOrbit::default(),
             wireframe_3d: false,
             ahem_text_metrics: false,
@@ -1508,6 +1519,16 @@ impl RcDocumentState {
 
     pub fn layout_tracker(&self) -> &Arc<RefCell<RcLayoutTracker>> {
         &self.layout_tracker
+    }
+
+    /// Evicts every document-decoded [`RenderImage`] from `window`'s GPU sprite atlas.
+    ///
+    /// Headless render workers reuse one window across many documents and call this before
+    /// unmounting a document so embedded bitmaps never accumulate in GPU memory.
+    pub fn drop_gpu_images(&self, window: &mut gpui::Window) {
+        for img in self.images.values() {
+            let _ = window.drop_image(img.clone());
+        }
     }
 
     pub fn logical_size(&self) -> (f32, f32) {
@@ -1534,6 +1555,12 @@ impl RcDocumentState {
     pub fn set_host_density(&mut self, density: f32) {
         if density.is_finite() && density > 0.0 {
             self.host_density = density;
+        }
+    }
+
+    pub fn set_host_font_scale(&mut self, font_scale: f32) {
+        if font_scale.is_finite() && font_scale > 0.0 {
+            self.host_font_scale = font_scale;
         }
     }
 
@@ -1660,33 +1687,75 @@ impl RcDocumentState {
             .or_else(|| self.doc.named_variables.iter().find(|v| v.name == name))
     }
 
-    /// Sets a document-declared named variable (float, int, string, or color) from the host.
-    pub fn set_named_float(&mut self, name: &str, value: f32, cx: &mut Context<Self>) {
+    /// Sets a document-declared named float without notifying GPUI observers.
+    pub fn set_named_float_direct(&mut self, name: &str, value: f32) -> bool {
         if let Some(id) = self.find_named_var(name).map(|v| v.id) {
             let mut rt = self.runtime.borrow_mut();
             rt.floats.insert(id, value);
             rt.overridden_floats.insert(id);
-            drop(rt);
+            true
+        } else {
+            false
+        }
+    }
+
+    /// Sets a document-declared named integer without notifying GPUI observers.
+    pub fn set_named_int_direct(&mut self, name: &str, value: i32) -> bool {
+        if let Some(id) = self.find_named_var(name).map(|v| v.id) {
+            let mut rt = self.runtime.borrow_mut();
+            rt.set_int_var(id, value);
+            rt.overridden_integers.insert(id);
+            true
+        } else {
+            false
+        }
+    }
+
+    /// Sets a document-declared named text string without notifying GPUI observers.
+    pub fn set_named_text_direct(&mut self, name: &str, value: String) -> bool {
+        if let Some(id) = self.find_named_var(name).map(|v| v.id) {
+            let mut rt = self.runtime.borrow_mut();
+            rt.texts.insert(id, value);
+            rt.overridden_texts.insert(id);
+            true
+        } else {
+            false
+        }
+    }
+
+    /// Sets a document-declared named ARGB color without notifying GPUI observers.
+    pub fn set_named_color_direct(&mut self, name: &str, argb: u32) -> bool {
+        if let Some(id) = self.find_named_var(name).map(|v| v.id) {
+            let mut rt = self.runtime.borrow_mut();
+            rt.colors.insert(id, argb);
+            rt.overridden_colors.insert(id);
+            true
+        } else {
+            false
+        }
+    }
+
+    /// Sets a document-declared named variable (float, int, string, or color) from the host.
+    pub fn set_named_float(&mut self, name: &str, value: f32, cx: &mut Context<Self>) {
+        if self.set_named_float_direct(name, value) {
             cx.notify();
         }
     }
 
     pub fn set_named_int(&mut self, name: &str, value: i32, cx: &mut Context<Self>) {
-        if let Some(id) = self.find_named_var(name).map(|v| v.id) {
-            let mut rt = self.runtime.borrow_mut();
-            rt.set_int_var(id, value);
-            rt.overridden_integers.insert(id);
-            drop(rt);
+        if self.set_named_int_direct(name, value) {
             cx.notify();
         }
     }
 
     pub fn set_named_text(&mut self, name: &str, value: String, cx: &mut Context<Self>) {
-        if let Some(id) = self.find_named_var(name).map(|v| v.id) {
-            let mut rt = self.runtime.borrow_mut();
-            rt.texts.insert(id, value);
-            rt.overridden_texts.insert(id);
-            drop(rt);
+        if self.set_named_text_direct(name, value) {
+            cx.notify();
+        }
+    }
+
+    pub fn set_named_color(&mut self, name: &str, argb: u32, cx: &mut Context<Self>) {
+        if self.set_named_color_direct(name, argb) {
             cx.notify();
         }
     }
@@ -2145,6 +2214,7 @@ impl RcDocumentState {
             unit_scale,
             viewport_width: self.viewport_width,
             viewport_height: self.viewport_height,
+            font_scale: self.host_font_scale,
             orbit_3d: self.orbit_3d,
             wireframe_3d: self.wireframe_3d,
             ahem_text_metrics: self.ahem_text_metrics,
@@ -2195,15 +2265,21 @@ impl RcDocumentState {
 
             // Apply Dark/Light theme fallbacks from `ColorTheme`.
             for (&id, &light_argb) in &self.doc.colors {
-                rt.colors.entry(id).or_insert(light_argb);
+                if !rt.overridden_colors.contains(&id) {
+                    rt.colors.entry(id).or_insert(light_argb);
+                }
             }
             if self.theme == RcThemeMode::Dark {
                 for (&id, &dark_argb) in &self.doc.dark_colors {
-                    rt.colors.insert(id, dark_argb);
+                    if !rt.overridden_colors.contains(&id) {
+                        rt.colors.insert(id, dark_argb);
+                    }
                 }
             } else {
                 for (&id, &light_argb) in &self.doc.colors {
-                    rt.colors.insert(id, light_argb);
+                    if !rt.overridden_colors.contains(&id) {
+                        rt.colors.insert(id, light_argb);
+                    }
                 }
             }
 
@@ -2237,7 +2313,10 @@ impl RcDocumentState {
             load_sys(system_var::DENSITY, self.host_density);
             load_sys(system_var::ANIMATION_TIME, anim_secs);
             load_sys(system_var::ANIMATION_DELTA_TIME, delta_secs);
-            load_sys(system_var::FONT_SIZE, 14.0 * self.host_density);
+            load_sys(
+                system_var::FONT_SIZE,
+                14.0 * self.host_density * self.host_font_scale,
+            );
             let epoch_sec = wall_millis.div_euclid(1000);
             load_sys(system_var::EPOCH_SECOND, epoch_sec as f32);
             if !rt.overridden_integers.contains(&system_var::EPOCH_SECOND) {

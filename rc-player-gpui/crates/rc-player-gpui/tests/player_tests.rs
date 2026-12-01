@@ -267,3 +267,70 @@ fn touch_modifiers_handle_hits_and_leave_empty_3d_canvas_free_for_orbit() {
     assert!(state.dispatch_touch_up(25.0, 25.0, 0.0, 0.0));
     assert_eq!(state.read_current_snapshot().int_value(11), 2);
 }
+
+#[test]
+fn named_color_override_survives_color_eval_ops_and_font_scale_updates_system_var() {
+    use rc_player_gpui::model::{RcColorExpr, RcEvalOp, RcNamedVar};
+
+    let mut doc = RcDocument {
+        header: RcHeader {
+            width: 200,
+            height: 200,
+            ..RcHeader::default()
+        },
+        named_variables: vec![
+            RcNamedVar {
+                id: 50,
+                var_type: 2,
+                name: "USER:const_color".to_string(),
+            },
+            RcNamedVar {
+                id: 51,
+                var_type: 2,
+                name: "USER:theme_color".to_string(),
+            },
+            RcNamedVar {
+                id: 52,
+                var_type: 2,
+                name: "USER:expr_color".to_string(),
+            },
+        ],
+        eval_ops: vec![
+            RcEvalOp::ColorConst {
+                id: 50,
+                argb: 0xff11_2233,
+            },
+            RcEvalOp::ColorTheme {
+                out_id: 51,
+                light_fallback: 0xff44_5566,
+                dark_fallback: 0xff77_8899,
+            },
+            RcEvalOp::ColorExpr(RcColorExpr {
+                out_id: 52,
+                mode_and_alpha: 0,
+                first: 0xff00_0000_u32 as i32,
+                second: 0xffff_ffff_u32 as i32,
+                third: 0.5_f32.to_bits() as i32,
+            }),
+        ],
+        ..RcDocument::default()
+    };
+    doc.colors.insert(50, 0xff11_2233);
+    doc.colors.insert(51, 0xff44_5566);
+
+    let mut state = RcDocumentState::new(Arc::new(doc));
+    assert!(state.set_named_color_direct("const_color", 0xffaa_0001));
+    assert!(state.set_named_color_direct("theme_color", 0xffbb_0002));
+    assert!(state.set_named_color_direct("expr_color", 0xffcc_0003));
+    state.set_host_density(2.0);
+    state.set_host_font_scale(1.5);
+
+    let snap = state.evaluate_snapshot();
+    assert_eq!(snap.color_argb(50), 0xffaa_0001);
+    assert_eq!(snap.color_argb(51), 0xffbb_0002);
+    assert_eq!(snap.color_argb(52), 0xffcc_0003);
+    assert!(
+        (snap.float(FloatWord::reference(system_var::FONT_SIZE)) - 42.0).abs() < 1e-3,
+        "FONT_SIZE must equal 14 * density(2) * font_scale(1.5) = 42.0"
+    );
+}

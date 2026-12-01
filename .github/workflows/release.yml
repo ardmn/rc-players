@@ -601,3 +601,56 @@ jobs:
           scripts/publish-rc-swift.sh \
             "${PLUGIN_VERSION}" \
             "https://x-access-token:${RC_SWIFT_PUSH_TOKEN}@github.com/yschimke/rc-swift.git"
+
+  # Headless Rust GPUI command-line renderer (`rc-gpui-render`) for preview.coo.ee and local
+  # `compose-preview serve`. Built per platform, smoke-tested with `scripts/check-gpui-render.sh`,
+  # attested, and attached to the GitHub Release alongside `rc-swift-render`.
+  attach-gpui-render:
+    name: Build and attach rc-gpui-render (${{ matrix.asset }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-latest
+            asset: rc-gpui-render-linux-x86_64
+          - runner: ubuntu-24.04-arm
+            asset: rc-gpui-render-linux-arm64
+          - runner: macos-15
+            asset: rc-gpui-render-macos-arm64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.TAG_NAME }}
+          persist-credentials: false
+
+      - name: Install Linux GPUI system libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libfontconfig1-dev libfreetype-dev libxkbcommon-dev libxkbcommon-x11-dev \
+            libxcb1-dev libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev \
+            mesa-vulkan-drivers zip unzip
+
+      - name: Build and package rc-gpui-render
+        run: scripts/package-gpui-render.sh
+
+      - name: Attest rc-gpui-render archive
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: build/distributions/${{ matrix.asset }}.zip
+
+      - name: Upload rc-gpui-render archive to the Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release upload "$TAG_NAME" \
+            "build/distributions/${{ matrix.asset }}.zip" \
+            "build/distributions/${{ matrix.asset }}.zip.sha256" \
+            --clobber

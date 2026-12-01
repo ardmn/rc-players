@@ -355,6 +355,7 @@ impl Element for RcCanvasElement {
                 unit_scale: self.snapshot.unit_scale,
                 viewport_width: self.snapshot.viewport_width,
                 viewport_height: self.snapshot.viewport_height,
+                font_scale: self.snapshot.font_scale,
                 orbit_3d: self.snapshot.orbit_3d,
                 wireframe_3d: self.snapshot.wireframe_3d,
                 ahem_text_metrics: self.snapshot.ahem_text_metrics,
