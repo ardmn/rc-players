@@ -1,5 +1,14 @@
 # Changelog
 
+## [4.3.1](https://github.com/yschimke/rc-players/compare/v4.3.0...v4.3.1) (2026-12-01)
+
+
+### Bug Fixes
+
+* **deps:** pin dependencies ([#1016](https://github.com/yschimke/rc-players/issues/1016)) ([24b1df1](https://github.com/yschimke/rc-players/commit/24b1df1703d3e6e83b9e7811b5a96b9ebf8f63d2))
+* **deps:** update compose-preview-contracts to 3.48.0 and compose-preview-daemon to 3.30.0 ([#1022](https://github.com/yschimke/rc-players/issues/1022)) ([0253928](https://github.com/yschimke/rc-players/commit/0253928f071c0a915a8925dd51a64cc188f3afac))
+* **deps:** update rust crate base64 to 0.23 ([#1018](https://github.com/yschimke/rc-players/issues/1018)) ([c782e7f](https://github.com/yschimke/rc-players/commit/c782e7f791c1973ab1ce34b73e484b72643ccaf5))
+
 ## [4.3.0](https://github.com/yschimke/rc-players/compare/v4.2.1...v4.3.0) (2026-12-01)
 
 
