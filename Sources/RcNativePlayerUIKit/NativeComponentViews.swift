@@ -1396,13 +1396,11 @@
       }
     }
 
-    /// The laid-out size of each named component, gathered from this subtree.
     /// The size layout gave this view (the target while it animates); nil for a structural view
     /// flattened into its parent.
     ///
     /// A sized structural view is trusted too: only the unsized ones need an ancestor's size.
     private var laidOutSize: CGSize? {
-      // AndroidX measures the target size, not the animated one.
       arrangedBounds.isEmpty ? nil : arrangedBounds.size
     }
 
@@ -1513,6 +1511,7 @@
       for placement in visible.placements where exits.contains(where: { $0 === placement.item }) {
         placement.item.frame = placement.frame
         placement.item.laidOutFrame = placement.frame
+        placement.item.shownFrame = placement.frame
       }
     }
 
@@ -1661,6 +1660,7 @@
 
     var layoutChildren: [NativeComponentView] { componentChildren }
     var laidOutFrame: CGRect?
+    var shownFrame: CGRect?
     var layoutAnimations: NativeLayoutAnimations?
 
     /// What this view draws itself, for the engine's text, image and custom measurements.

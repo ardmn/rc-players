@@ -209,13 +209,19 @@ final class NativeSizeAnimationLayoutItem: @preconcurrency NativeAnimatedLayoutI
   /// The scale a graphics layer applies, as a UIKit layer transform does: its frame is the scaled
   /// bounds.
   var transformScale: CGFloat = 1
+  /// A graphics layer's quarter-turn rotation: its frame is the turned box, width and height
+  /// swapped.
+  var isTurnedAQuarter = false
   var bounds: CGRect {
-    CGRect(
+    let turnedFrame = isTurnedAQuarter ? CGSize(width: frame.height, height: frame.width) : frame.size
+    return CGRect(
       origin: .zero,
-      size: CGSize(width: frame.width / transformScale, height: frame.height / transformScale))
+      size: CGSize(
+        width: turnedFrame.width / transformScale, height: turnedFrame.height / transformScale))
   }
   var isHidden = false
   var laidOutFrame: CGRect?
+  var shownFrame: CGRect?
   var layoutAnimations: NativeLayoutAnimations?
 
   init(snapshot: NativeSwiftNodeSnapshot) {

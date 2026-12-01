@@ -21,6 +21,9 @@ protocol NativeAnimatedLayoutItem: NativeLayoutItem {
   /// Where its container last placed it, before animation: AndroidX lays children out in the
   /// target size, not the animated one.
   var laidOutFrame: CGRect? { get set }
+  /// Where its container's animations last showed it; its frame reads differently under a
+  /// rotation.
+  var shownFrame: CGRect? { get set }
   /// The animations its container placed it through; nil for a host without them.
   var layoutAnimations: NativeLayoutAnimations? { get set }
   func setNeedsLayout()
@@ -31,16 +34,24 @@ extension NativeAnimatedLayoutItem {
   /// units, which differ from its frame's under a transform such as a graphics layer's scale.
   var arrangedBounds: CGRect {
     // A settled view's bounds already are its laid-out size, under any transform.
-    guard let laidOutFrame, laidOutFrame.size != frame.size, frame.width > 0, frame.height > 0
-    else { return bounds }
+    guard let laidOutFrame, let shownFrame, laidOutFrame.size != shownFrame.size else {
+      return bounds
+    }
 
-    let boundsPerFramePoint = CGSize(
-      width: bounds.width / frame.width, height: bounds.height / frame.height)
+    let boundsPerShownPoint = boundsPerFramePoint(shownFrame: shownFrame)
     return CGRect(
       origin: .zero,
       size: CGSize(
-        width: laidOutFrame.width * boundsPerFramePoint.width,
-        height: laidOutFrame.height * boundsPerFramePoint.height))
+        width: laidOutFrame.width * boundsPerShownPoint.width,
+        height: laidOutFrame.height * boundsPerShownPoint.height))
+  }
+
+  /// Bounds units per shown frame point on each axis. An axis with no extent (a size animating
+  /// from zero) cannot tell its own scale, so it takes the other axis's, or 1.
+  private func boundsPerFramePoint(shownFrame: CGRect) -> CGSize {
+    let width = shownFrame.width > 0 ? bounds.width / shownFrame.width : nil
+    let height = shownFrame.height > 0 ? bounds.height / shownFrame.height : nil
+    return CGSize(width: width ?? height ?? 1, height: height ?? width ?? 1)
   }
 
   /// Writes `arrangement`'s placements onto its items, through the animations when it has them.

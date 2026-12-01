@@ -94,6 +94,7 @@ import Testing
     item.transformScale = Self.graphicsLayerScale
     item.frame = laidOut
     item.laidOutFrame = laidOut
+    item.shownFrame = item.frame
 
     let arranged = item.arrangedBounds
 
@@ -110,6 +111,56 @@ import Testing
     item.frame = CGRect(
       origin: .zero, size: CGSize(width: Self.narrowWidth, height: Self.boxHeight))
     item.laidOutFrame = laidOut
+    item.shownFrame = item.frame
+
+    let arranged = item.arrangedBounds
+
+    let laidOutInBounds = CGSize(
+      width: laidOut.width / Self.graphicsLayerScale,
+      height: laidOut.height / Self.graphicsLayerScale)
+    #expect(arranged == CGRect(origin: .zero, size: laidOutInBounds))
+  }
+
+  /// A settled rotated view arranges its children in its own bounds: its frame is the rotated
+  /// box's bounding box, not its size.
+  @Test func aRotatedViewArrangesItsChildrenInItsOwnBounds() {
+    let laidOut = CGRect(origin: .zero, size: CGSize(width: Self.wideWidth, height: Self.boxHeight))
+    let item = NativeSizeAnimationLayoutItem(
+      node: NativeLayoutNode(kind: .box, componentID: Self.scaledBoxID))
+    item.laidOutFrame = laidOut
+    item.shownFrame = laidOut
+    item.isTurnedAQuarter = true
+    item.frame = CGRect(origin: .zero, size: CGSize(width: laidOut.height, height: laidOut.width))
+
+    let arranged = item.arrangedBounds
+
+    #expect(arranged == CGRect(origin: .zero, size: laidOut.size))
+  }
+
+  /// A view growing from zero width arranges its children in its laid-out size, not in its empty
+  /// frame: AndroidX lays children out in the target size.
+  @Test func aViewGrowingFromZeroWidthArrangesItsChildrenInItsLaidOutSize() {
+    let laidOut = CGRect(origin: .zero, size: CGSize(width: Self.wideWidth, height: Self.boxHeight))
+    let item = NativeSizeAnimationLayoutItem(
+      node: NativeLayoutNode(kind: .box, componentID: Self.scaledBoxID))
+    item.frame = CGRect(origin: .zero, size: CGSize(width: 0, height: Self.boxHeight))
+    item.laidOutFrame = laidOut
+    item.shownFrame = item.frame
+
+    let arranged = item.arrangedBounds
+
+    #expect(arranged == CGRect(origin: .zero, size: laidOut.size))
+  }
+
+  /// A scaled view growing from zero width takes its scale from the axis that has an extent.
+  @Test func aScaledViewGrowingFromZeroWidthArrangesItsChildrenInItsLaidOutSize() {
+    let laidOut = CGRect(origin: .zero, size: CGSize(width: Self.wideWidth, height: Self.boxHeight))
+    let item = NativeSizeAnimationLayoutItem(
+      node: NativeLayoutNode(kind: .box, componentID: Self.scaledBoxID))
+    item.transformScale = Self.graphicsLayerScale
+    item.frame = CGRect(origin: .zero, size: CGSize(width: 0, height: Self.boxHeight))
+    item.laidOutFrame = laidOut
+    item.shownFrame = item.frame
 
     let arranged = item.arrangedBounds
 

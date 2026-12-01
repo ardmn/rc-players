@@ -110,10 +110,12 @@ final class NativeLayoutAnimations {
       let containerShownAtOnce = animator.isShownAtOnce(componentID: containerNode.componentID)
       for placement in arrangement.placements {
         Self.recordLaidOutFrame(of: placement)
-        placement.item.frame = Self.layOut(
+        let shown = Self.layOut(
           placement, inContainerShownAtOnce: containerShownAtOnce,
           containerRunsLayoutComputes: containerRunsLayoutComputes, animator: &animator,
           engine: engine)
+        placement.item.frame = shown
+        placement.item.shownFrame = shown
       }
       NativeLayoutEngine.forEachCoveredLayoutItem(of: container) { item in
         // Even unplaced, so a reused view never keeps a closed session's animations.

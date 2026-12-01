@@ -3041,7 +3041,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     of wanted: Set<Int>, into result: inout [Int: NativeSwiftMeasuredSize],
     inherited: CGSize? = nil
   ) {
-    // AndroidX measures the target size, not the animated one.
+    // The target while it animates; AndroidX reports the animated size (a known difference).
     let laidOut = arrangedBounds.size
     let measurable = laidOut == .zero ? inherited : laidOut
     if wanted.contains(node.componentID), let measurable {
@@ -3394,6 +3394,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
 
   var layoutChildren: [NativeMacComponentView] { componentChildren }
   var laidOutFrame: CGRect?
+  var shownFrame: CGRect?
   var layoutAnimations: NativeLayoutAnimations?
   func setNeedsLayout() { needsLayout = true }
 

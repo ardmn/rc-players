@@ -8,8 +8,8 @@
   @testable import RcNativePlayerUIKit
 
   extension NativeAppKitSizeAnimationTests {
-    /// AndroidX reads a measured size from layout's target, not the animated bounds it paints
-    /// (Component.layout then `updateComponentValues`); the AppKit host does the same.
+    /// The AppKit host reports a measured size from layout's target, not the animated bounds it
+    /// paints. AndroidX reports the animated size (Component.java `updateComponentValues`).
     @MainActor @Suite struct MeasuredSize {
       /// A box bound to another box's width animates with it frame for frame instead of chasing it.
       @Test func aBoxBoundToAnotherBoxsWidthAnimatesWithIt() throws {

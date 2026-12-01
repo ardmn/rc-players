@@ -65,8 +65,8 @@
       #expect(await !animated.player.requestsNextFrameOnceDemandSettles())
     }
 
-    /// AndroidX reads a measured size from layout's target, so a box bound to another box's width
-    /// animates with it frame for frame on UIKit as on AppKit.
+    /// A measured size is read from layout's target, so a box bound to another box's width animates
+    /// with it frame for frame on UIKit as on AppKit.
     @Test func aBoxBoundToAnotherBoxsWidthAnimatesWithIt() async throws {
       let player = try await RemoteComposeNativePlayerView.openedWithoutAWindow(
         documentBytes: Documents.boxFollowingAMeasuredWidth())
