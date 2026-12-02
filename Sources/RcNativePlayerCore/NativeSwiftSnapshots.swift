@@ -150,7 +150,7 @@ public enum NativeSwiftTextFormatter {
   private static func fractionDigits(_ value: Float, digits: Int, keep: Int) -> String {
     var fraction = value.truncatingRemainder(dividingBy: 1)
     for _ in 0..<max(digits, 0) { fraction *= 10 }
-    fraction = Float(javaRound(fraction))
+    fraction = Float(nativeSwiftRoundHalfUp(fraction))
     for _ in 0..<max(digits, 0) { fraction *= 0.1 }
     let text = Array(javaFloatString(fraction))
     let end = min(text.count, keep + 2)
@@ -218,9 +218,6 @@ public enum NativeSwiftTextFormatter {
     }
     return integerText + "." + String(digits)
   }
-
-  /// Java's `Math.round`-style `floor(x + 0.5)`, as the reference writes it.
-  private static func javaRound(_ value: Float) -> Int { javaInt((value + 0.5).rounded(.down)) }
 
   /// Java's float-to-int conversion: truncating, saturating, NaN to 0.
   private static func javaInt(_ value: Float) -> Int {
@@ -907,8 +904,8 @@ public enum NativeSwiftGestureKind: Int, CaseIterable, Equatable, Sendable {
 /// AndroidX's `MarqueeModifierOperation`, with its float fields resolved for the frame.
 ///
 /// A marquee does not set `needsContinuousFrames`: content that fits its box never moves, and only
-/// the host's measurement knows whether it does. A host keeps the frames coming while a marquee's
-/// overflow is positive, as the Compose player acquires frame demand only then.
+/// the host's measurement knows whether it does. A host keeps the frames coming while
+/// `moves(overflowDistance:density:)`, as the Compose player acquires frame demand only then.
 public struct NativeSwiftMarqueeSnapshot: Equatable, Sendable {
   /// How many sweeps to run; -1 repeats forever. The reference's sinusoidal timeline ignores it.
   public let iterations: Int
@@ -918,8 +915,14 @@ public struct NativeSwiftMarqueeSnapshot: Equatable, Sendable {
   public let initialDelayMillis: Float
   /// The gap after the content before it repeats, in the document's dimension units.
   public let spacing: Float
-  /// Speed in dp per second.
+  /// Speed in dp per second. The sinusoidal timeline sweeps a negative velocity as its magnitude.
   public let velocity: Float
+
+  /// Whether content overrunning the component by `overflowDistance` moves, so a host needs
+  /// frames: only when a sweep takes a finite, positive time. NaN, an infinity or 0 hold still.
+  public func moves(overflowDistance: Float, density: Float) -> Bool {
+    sweepSeconds(overflowDistance: overflowDistance, density: density) != nil
+  }
 
   public init(
     iterations: Int, animationMode: Int, repeatDelayMillis: Float, initialDelayMillis: Float,
@@ -945,14 +948,21 @@ public struct NativeSwiftMarqueeSnapshot: Equatable, Sendable {
   public func offset(
     overflowDistance: Float, density: Float, elapsedSeconds: TimeInterval
   ) -> Float {
-    guard overflowDistance > 0 else { return 0 }
+    guard
+      let durationSeconds = sweepSeconds(overflowDistance: overflowDistance, density: density)
+    else { return 0 }
     let initialDelaySeconds = initialDelayMillis / 1_000
     let sinceStartSeconds = Float(elapsedSeconds) - initialDelaySeconds
     guard sinceStartSeconds > initialDelaySeconds else { return 0 }
-    let durationSeconds = overflowDistance / (density * velocity)
-    guard durationSeconds.isFinite, durationSeconds > 0 else { return 0 }
     let phase = sinceStartSeconds.truncatingRemainder(dividingBy: durationSeconds) / durationSeconds
     return -overflowDistance * ((1 - cos(phase * 2 * Float.pi)) / 2)
+  }
+
+  /// One cycle's length in seconds, or nil when the content cannot move.
+  private func sweepSeconds(overflowDistance: Float, density: Float) -> Float? {
+    // AndroidX divides by the signed velocity, but the phase only feeds an even cosine.
+    let durationSeconds = overflowDistance / (density * velocity.magnitude)
+    return durationSeconds.isFinite && durationSeconds > 0 ? durationSeconds : nil
   }
 }
 

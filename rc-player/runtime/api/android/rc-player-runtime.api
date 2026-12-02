@@ -1056,6 +1056,10 @@ public final class ee/schimke/composeai/rcplayer/runtime/RcRasterizedText {
 	public final fun getWidth ()I
 }
 
+public final class ee/schimke/composeai/rcplayer/runtime/RcRoundingKt {
+	public static final fun roundHalfUpToInt (F)I
+}
+
 public final class ee/schimke/composeai/rcplayer/runtime/RcScrollBlock {
 	public fun <init> (Lee/schimke/composeai/rcplayer/protocol/RcScrollModifier;Ljava/util/List;)V
 	public final fun component1 ()Lee/schimke/composeai/rcplayer/protocol/RcScrollModifier;

@@ -270,9 +270,8 @@ extension NativeSwiftDocumentSession {
       scrollMaxID: node.scrollMaxID,
       scrollNotchMaxID: node.scrollNotchMaxID,
       scrollHasTouchExpression: node.scrollHasTouchExpression,
-      // Refused as the Kotlin player's support check refuses it: every float finite and the
-      // velocity positive. A zero velocity would hold the content still while the document kept
-      // asking for frames.
+      // Refused as the Kotlin player's support check refuses it: the delays and spacing finite.
+      // Any velocity is taken; one that cannot sweep holds the content still.
       marquee: try node.marqueeVelocityWord.map {
         NativeSwiftMarqueeSnapshot(
           iterations: node.marqueeIterations, animationMode: node.marqueeAnimationMode,
@@ -282,8 +281,7 @@ extension NativeSwiftDocumentSession {
             node.marqueeInitialDelayWord, NativeSwiftWireField.marqueeInitialDelay, values: values),
           spacing: try resolvedFloat(
             node.marqueeSpacingWord, NativeSwiftWireField.marqueeSpacing, values: values),
-          velocity: try resolvedFloat(
-            $0, NativeSwiftWireField.marqueeVelocity, values: values, positive: true))
+          velocity: NativeSwiftFloatExpression.resolve($0, values: values))
       },
       text: text,
       custom: custom,

@@ -106,6 +106,20 @@ class RcComposeSupportTest {
   }
 
   @Test
+  fun aNaNPaddingEdgeIsNoInset() {
+    // Compose's `Dp.roundToPx` takes NaN to 0 px (Density.kt:55-57, `Math.round`).
+    val finiteEdge = 10f
+
+    val bothNaN = rcCombinedPaddingPixels(first = Float.NaN, second = Float.NaN)
+    val leadingNaN = rcCombinedPaddingPixels(first = Float.NaN, second = finiteEdge)
+    val trailingNaN = rcCombinedPaddingPixels(first = finiteEdge, second = Float.NaN)
+
+    assertEquals(0, bothNaN)
+    assertEquals(finiteEdge.toInt(), leadingNaN)
+    assertEquals(finiteEdge.toInt(), trailingNaN)
+  }
+
+  @Test
   fun omittedMatrixPivotUsesTheOrigin() {
     assertEquals(Offset.Zero, rcMatrixPivot(Float.NaN, Float.NaN))
     assertEquals(Offset.Zero, rcMatrixPivot(Float.NaN, 12f))
@@ -372,29 +386,37 @@ class RcComposeSupportTest {
 
   @Test
   fun rejectsInvalidMarqueeTimelineBeforeRendering() {
-    val issues =
-      RcDocument(
-          header,
-          listOf(
-            RcMarqueeModifier(
-              iterations = 1,
-              animationMode = 0,
-              repeatDelayMillis = RcFloatWord.literal(Float.NaN),
-              initialDelayMillis = RcFloatWord.literal(0f),
-              spacing = RcFloatWord.literal(0f),
-              velocity = RcFloatWord.literal(0f),
-            ),
-          ),
-        )
-        .composeSupportReport()
-        .issues
-        .map { it.detail }
+    val issues = marqueeIssues(repeatDelayMillis = Float.NaN, velocity = 0f)
 
-    assertEquals(
-      listOf("repeat delay must be finite", "velocity must be greater than zero"),
-      issues,
-    )
+    assertEquals(listOf("repeat delay must be finite"), issues)
   }
+
+  @Test
+  fun acceptsAnyMarqueeVelocity() {
+    val velocities = listOf(-1f, 0f, Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY)
+
+    val issues = velocities.flatMap { marqueeIssues(repeatDelayMillis = 0f, velocity = it) }
+
+    assertEquals(emptyList(), issues)
+  }
+
+  private fun marqueeIssues(repeatDelayMillis: Float, velocity: Float): List<String> =
+    RcDocument(
+        header,
+        listOf(
+          RcMarqueeModifier(
+            iterations = 1,
+            animationMode = 0,
+            repeatDelayMillis = RcFloatWord.literal(repeatDelayMillis),
+            initialDelayMillis = RcFloatWord.literal(0f),
+            spacing = RcFloatWord.literal(0f),
+            velocity = RcFloatWord.literal(velocity),
+          ),
+        ),
+      )
+      .composeSupportReport()
+      .issues
+      .map { it.detail }
 
   @Test
   fun actionSupportRejectsMissingNamesMetadataAndExpressionsPrecisely() {

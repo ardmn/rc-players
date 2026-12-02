@@ -1,5 +1,17 @@
 # Changelog
 
+## [4.5.0](https://github.com/yschimke/rc-players/compare/v4.4.1...v4.5.0) (2026-12-01)
+
+
+### Features
+
+* **gpui:** add rc-gpui-render headless PNG CLI and worker protocol ([#1029](https://github.com/yschimke/rc-players/issues/1029)) ([b455882](https://github.com/yschimke/rc-players/commit/b45588250ee579ea3ae3e15b35aacd084cbcebbf))
+
+
+### Bug Fixes
+
+* **gpui:** preserve color overrides during eval ops and avoid double font scaling ([#1032](https://github.com/yschimke/rc-players/issues/1032)) ([09d4eb9](https://github.com/yschimke/rc-players/commit/09d4eb9f7270d59f22a21f44963fa630530ffe9c))
+
 ## [4.4.1](https://github.com/yschimke/rc-players/compare/v4.4.0...v4.4.1) (2026-12-01)
 
 
