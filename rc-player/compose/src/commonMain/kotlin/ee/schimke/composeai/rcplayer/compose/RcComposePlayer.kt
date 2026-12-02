@@ -4479,15 +4479,20 @@ private fun Modifier.applyAndroidXMarquee(
 ): Modifier {
   val density = androidx.compose.ui.platform.LocalDensity.current
   val spacing = state.dpTypedDp(state.resolve(operation.spacing), density)
+  // The sign stays: basicMarquee runs a negative velocity backwards, as AndroidX's Compose player
+  // does. NaN, an infinity or 0 hold still; basicMarquee would loop 0 ms tweens on the first two.
+  val velocity = state.resolve(operation.velocity)
+  val sweeps = velocity.isFinite() && velocity != 0f
+  val iterations = if (operation.iterations == -1) Int.MAX_VALUE else operation.iterations
   return basicMarquee(
-    iterations = if (operation.iterations == -1) Int.MAX_VALUE else operation.iterations,
+    iterations = if (sweeps) iterations else 0,
     animationMode =
       if (operation.animationMode == 0) MarqueeAnimationMode.Immediately
       else MarqueeAnimationMode.WhileFocused,
     repeatDelayMillis = state.resolve(operation.repeatDelayMillis).toInt().coerceAtLeast(0),
     initialDelayMillis = state.resolve(operation.initialDelayMillis).toInt().coerceAtLeast(0),
     spacing = MarqueeSpacing(spacing),
-    velocity = state.resolve(operation.velocity).dp,
+    velocity = if (sweeps) velocity.dp else 0.dp,
   )
 }
 

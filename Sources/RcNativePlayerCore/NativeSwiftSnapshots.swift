@@ -904,8 +904,8 @@ public enum NativeSwiftGestureKind: Int, CaseIterable, Equatable, Sendable {
 /// AndroidX's `MarqueeModifierOperation`, with its float fields resolved for the frame.
 ///
 /// A marquee does not set `needsContinuousFrames`: content that fits its box never moves, and only
-/// the host's measurement knows whether it does. A host keeps the frames coming while a marquee's
-/// overflow is positive, as the Compose player acquires frame demand only then.
+/// the host's measurement knows whether it does. A host keeps the frames coming while
+/// `moves(overflowDistance:density:)`, as the Compose player acquires frame demand only then.
 public struct NativeSwiftMarqueeSnapshot: Equatable, Sendable {
   /// How many sweeps to run; -1 repeats forever. The reference's sinusoidal timeline ignores it.
   public let iterations: Int
@@ -915,8 +915,14 @@ public struct NativeSwiftMarqueeSnapshot: Equatable, Sendable {
   public let initialDelayMillis: Float
   /// The gap after the content before it repeats, in the document's dimension units.
   public let spacing: Float
-  /// Speed in dp per second.
+  /// Speed in dp per second. The sinusoidal timeline sweeps a negative velocity as its magnitude.
   public let velocity: Float
+
+  /// Whether content overrunning the component by `overflowDistance` moves, so a host needs
+  /// frames: only when a sweep takes a finite, positive time. NaN, an infinity or 0 hold still.
+  public func moves(overflowDistance: Float, density: Float) -> Bool {
+    sweepSeconds(overflowDistance: overflowDistance, density: density) != nil
+  }
 
   public init(
     iterations: Int, animationMode: Int, repeatDelayMillis: Float, initialDelayMillis: Float,
@@ -942,14 +948,21 @@ public struct NativeSwiftMarqueeSnapshot: Equatable, Sendable {
   public func offset(
     overflowDistance: Float, density: Float, elapsedSeconds: TimeInterval
   ) -> Float {
-    guard overflowDistance > 0 else { return 0 }
+    guard
+      let durationSeconds = sweepSeconds(overflowDistance: overflowDistance, density: density)
+    else { return 0 }
     let initialDelaySeconds = initialDelayMillis / 1_000
     let sinceStartSeconds = Float(elapsedSeconds) - initialDelaySeconds
     guard sinceStartSeconds > initialDelaySeconds else { return 0 }
-    let durationSeconds = overflowDistance / (density * velocity)
-    guard durationSeconds.isFinite, durationSeconds > 0 else { return 0 }
     let phase = sinceStartSeconds.truncatingRemainder(dividingBy: durationSeconds) / durationSeconds
     return -overflowDistance * ((1 - cos(phase * 2 * Float.pi)) / 2)
+  }
+
+  /// One cycle's length in seconds, or nil when the content cannot move.
+  private func sweepSeconds(overflowDistance: Float, density: Float) -> Float? {
+    // AndroidX divides by the signed velocity, but the phase only feeds an even cosine.
+    let durationSeconds = overflowDistance / (density * velocity.magnitude)
+    return durationSeconds.isFinite && durationSeconds > 0 ? durationSeconds : nil
   }
 }
 
