@@ -28,10 +28,13 @@
         fontNames: [:])
     }
 
-    /// The RGBA bytes `label`, laid out in `layoutBounds`, draws within `drawnSize`.
+    /// The RGBA bytes `label` draws within `drawnSize`, measured and then laid out in
+    /// `layoutBounds` in the order its owning component does both.
     private func drawnPixels(
       of label: NativeTextLabel, layoutBounds: CGRect, drawnSize: CGSize
     ) -> [UInt8] {
+      label.apply(documentScale: 1, layoutDensityScale: 1)
+      _ = label.preferredSize(maximumWidth: layoutBounds.width)
       label.layoutInComponent(
         bounds: layoutBounds, documentScale: 1, layoutDensityScale: 1,
         layoutDirection: .leftToRight)
