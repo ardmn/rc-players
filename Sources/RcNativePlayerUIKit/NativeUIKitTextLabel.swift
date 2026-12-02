@@ -162,7 +162,9 @@
       numberOfLines = NativeTextPolicy.numberOfLines(
         overflow: style.overflow, maximum: style.maxLines)
       switch NativeTextPolicy.lineBreak(overflow: style.overflow) {
-      case .clip: lineBreakMode = .byClipping
+      // Android's StaticLayout wraps every line of a multi-line clip; `.byClipping` would put the
+      // whole rest of the text on the last line UILabel draws.
+      case .clip: lineBreakMode = numberOfLines == 1 ? .byClipping : .byWordWrapping
       case .wordWrap: lineBreakMode = .byWordWrapping
       case .tail: lineBreakMode = .byTruncatingTail
       case .head: lineBreakMode = .byTruncatingHead
