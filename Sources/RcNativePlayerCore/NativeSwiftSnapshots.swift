@@ -356,6 +356,11 @@ public struct NativeSwiftDocumentSnapshot: Sendable {
   let conformanceShaderUniformNames: [Int: Set<String>]
   let conformanceConditionalTraces: [NativeSwiftConditionalTraceSnapshot]
 
+  /// The host-written strings the frame holds. A host counts each once against its text budget,
+  /// however many texts, descriptions or events show it.
+  /// An array, since hashing a long string costs its length.
+  public let hostStrings: [String]
+
   /// The wake a host should schedule: the document's own request, or the once-a-second refresh a
   /// document reading a discrete wall-clock field needs, whichever comes first.
   public var hostWakeAfter: TimeInterval? {
