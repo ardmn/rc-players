@@ -28,51 +28,65 @@
         fontNames: [:])
     }
 
-    /// The RGBA bytes `label` draws within `drawnSize`, measured and then laid out in
-    /// `layoutBounds` in the order its owning component does both.
-    private func drawnPixels(
+    /// The RGBA bytes, row by row with no padding, that `label` draws on a transparent
+    /// `drawnSize`, measured and then laid out in `layoutBounds` in the order its owner does both.
+    private func drawnBitmap(
       of label: NativeTextLabel, layoutBounds: CGRect, drawnSize: CGSize
-    ) -> [UInt8] {
+    ) throws -> [UInt8] {
       label.apply(documentScale: 1, layoutDensityScale: 1)
       _ = label.preferredSize(maximumWidth: layoutBounds.width)
       label.layoutInComponent(
         bounds: layoutBounds, documentScale: 1, layoutDensityScale: 1,
         layoutDirection: .leftToRight)
-      let format = UIGraphicsImageRendererFormat()
-      format.scale = 1
-      format.opaque = false
-      format.preferredRange = .standard
-      let image = UIGraphicsImageRenderer(size: drawnSize, format: format).image { _ in
+      let width = Int(drawnSize.width.rounded(.up))
+      let height = Int(drawnSize.height.rounded(.up))
+      let bytesPerPixel = 4
+      var bitmap = [UInt8](repeating: 0, count: width * height * bytesPerPixel)
+      try bitmap.withUnsafeMutableBytes { bytes in
+        let context = try #require(
+          CGContext(
+            data: bytes.baseAddress, width: width, height: height, bitsPerComponent: 8,
+            bytesPerRow: width * bytesPerPixel, space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.translateBy(x: 0, y: CGFloat(height))
+        context.scaleBy(x: 1, y: -1)
+        UIGraphicsPushContext(context)
         label.drawText(in: label.bounds)
+        UIGraphicsPopContext()
       }
-      guard let pixels = image.cgImage?.dataProvider?.data as Data? else { return [] }
-      return [UInt8](pixels)
+      return bitmap
     }
 
-    /// The height of the first two lines of `words` in the narrow box.
-    private func twoLineHeight() -> CGFloat {
-      let label = makeLabel(overflow: NativeSwiftTextOverflow.ellipsis, maximumLines: 2)
-      label.apply(documentScale: 1, layoutDensityScale: 1)
-      return label.preferredSize(maximumWidth: Self.narrowBoxWidth).height
+    /// Whether `bitmap` has a pixel that is not fully transparent.
+    private func hasInk(_ bitmap: [UInt8]) -> Bool {
+      let alphaOffsetInRGBA = 3
+      let bytesPerPixel = 4
+      return stride(from: alphaOffsetInRGBA, to: bitmap.count, by: bytesPerPixel).contains {
+        bitmap[$0] != 0
+      }
     }
 
-    /// AndroidX lays out Clip and Visible by the same word-wrapping `StaticLayout`
-    /// (`AndroidPaintContext.java:715-735`) and only clips Clip to its box (`TextLayout.java:357-363`).
-    @Test func aMultiLineClipDrawsTheLinesTheWrappedTextDraws() {
-      let box = CGRect(x: 0, y: 0, width: Self.narrowBoxWidth, height: twoLineHeight())
+    /// AndroidX (androidx-main eea24991) lays out Clip and Visible by the same word-wrapping
+    /// `StaticLayout` (`remote-player-core/.../platform/AndroidPaintContext.java:715-735`) and only
+    /// clips Clip to its box (`remote-core/.../layout/managers/TextLayout.java:357-363`).
+    @Test func aMultiLineClipDrawsTheLinesTheWrappedTextDraws() throws {
+      let twoLines = makeLabel(overflow: NativeSwiftTextOverflow.ellipsis, maximumLines: 2)
+      twoLines.apply(documentScale: 1, layoutDensityScale: 1)
+      let twoLineHeight = twoLines.preferredSize(maximumWidth: Self.narrowBoxWidth).height
+      let box = CGRect(x: 0, y: 0, width: Self.narrowBoxWidth, height: twoLineHeight)
       let clipped = makeLabel(overflow: NativeSwiftTextOverflow.clip, maximumLines: 2)
       let wrapped = makeLabel(overflow: NativeSwiftTextOverflow.visible, maximumLines: 2)
 
-      let clippedPixels = drawnPixels(of: clipped, layoutBounds: box, drawnSize: box.size)
-      let wrappedPixels = drawnPixels(of: wrapped, layoutBounds: box, drawnSize: box.size)
+      let clippedBitmap = try drawnBitmap(of: clipped, layoutBounds: box, drawnSize: box.size)
+      let wrappedBitmap = try drawnBitmap(of: wrapped, layoutBounds: box, drawnSize: box.size)
 
-      #expect(!clippedPixels.isEmpty)
-      #expect(clippedPixels == wrappedPixels)
+      #expect(hasInk(clippedBitmap) && hasInk(wrappedBitmap))
+      #expect(clippedBitmap == wrappedBitmap)
     }
 
-    /// AndroidX draws a one-line text as one run and clips it to its box
-    /// (`TextLayout.java:368-376`), so the cut can fall inside a word.
-    @Test func aOneLineClipDrawsTheWholeRunCutAtTheBoxEdge() {
+    /// AndroidX (androidx-main eea24991) draws a one-line text as one run and clips it to its box
+    /// (`remote-core/.../layout/managers/TextLayout.java:368-376`), so the cut can fall in a word.
+    @Test func aOneLineClipDrawsTheWholeRunCutAtTheBoxEdge() throws {
       let unboundedWidth: CGFloat = 10_000
       let clipped = makeLabel(
         overflow: NativeSwiftTextOverflow.clip, maximumLines: 1, alignment: .left)
@@ -82,13 +96,13 @@
       let lineHeight = clipped.preferredSize(maximumWidth: Self.narrowBoxWidth).height
       let box = CGRect(x: 0, y: 0, width: Self.narrowBoxWidth, height: lineHeight)
 
-      let clippedPixels = drawnPixels(of: clipped, layoutBounds: box, drawnSize: box.size)
-      let wholePixels = drawnPixels(
+      let clippedBitmap = try drawnBitmap(of: clipped, layoutBounds: box, drawnSize: box.size)
+      let wholeBitmap = try drawnBitmap(
         of: whole, layoutBounds: CGRect(x: 0, y: 0, width: unboundedWidth, height: lineHeight),
         drawnSize: box.size)
 
-      #expect(!clippedPixels.isEmpty)
-      #expect(clippedPixels == wholePixels)
+      #expect(hasInk(clippedBitmap) && hasInk(wholeBitmap))
+      #expect(clippedBitmap == wholeBitmap)
     }
 
     @Test func measuringTwiceGivesTheSameSizeAndLeavesTheLabelAlone() {
