@@ -12,17 +12,80 @@
     private static let words =
       "The quick brown fox jumps over the lazy dog and keeps running past the fence"
 
+    /// A box narrower than `words`, so the text takes several lines in it.
+    private static let narrowBoxWidth: CGFloat = 120
+
     private func makeLabel(
       overflow: Int = NativeSwiftTextOverflow.ellipsis, maximumLines: Int = 2,
-      sizeIsDensityTyped: Bool = false
+      alignment: NativeSwiftTextAlignment = .center, sizeIsDensityTyped: Bool = false
     ) -> NativeTextLabel {
       let snapshot = NativeSwiftTextSnapshot(
         value: Self.words, colorARGB: 0xff00_0000, size: 16, style: 0, weight: 400,
-        familyID: -1, alignment: .center, overflow: overflow, maximumLines: maximumLines,
+        familyID: -1, alignment: alignment, overflow: overflow, maximumLines: maximumLines,
         sizeIsDensityTyped: sizeIsDensityTyped)
       return NativeTextLabel(
         componentID: 1, commandIndex: 0, command: NativeDrawCommand(text: snapshot),
         fontNames: [:])
+    }
+
+    /// The RGBA bytes `label`, laid out in `layoutBounds`, draws within `drawnSize`.
+    private func drawnPixels(
+      of label: NativeTextLabel, layoutBounds: CGRect, drawnSize: CGSize
+    ) -> [UInt8] {
+      label.layoutInComponent(
+        bounds: layoutBounds, documentScale: 1, layoutDensityScale: 1,
+        layoutDirection: .leftToRight)
+      let format = UIGraphicsImageRendererFormat()
+      format.scale = 1
+      format.opaque = false
+      format.preferredRange = .standard
+      let image = UIGraphicsImageRenderer(size: drawnSize, format: format).image { _ in
+        label.drawText(in: label.bounds)
+      }
+      guard let pixels = image.cgImage?.dataProvider?.data as Data? else { return [] }
+      return [UInt8](pixels)
+    }
+
+    /// The height of the first two lines of `words` in the narrow box.
+    private func twoLineHeight() -> CGFloat {
+      let label = makeLabel(overflow: NativeSwiftTextOverflow.ellipsis, maximumLines: 2)
+      label.apply(documentScale: 1, layoutDensityScale: 1)
+      return label.preferredSize(maximumWidth: Self.narrowBoxWidth).height
+    }
+
+    /// AndroidX lays out Clip and Visible by the same word-wrapping `StaticLayout`
+    /// (`AndroidPaintContext.java:715-735`) and only clips Clip to its box (`TextLayout.java:357-363`).
+    @Test func aMultiLineClipDrawsTheLinesTheWrappedTextDraws() {
+      let box = CGRect(x: 0, y: 0, width: Self.narrowBoxWidth, height: twoLineHeight())
+      let clipped = makeLabel(overflow: NativeSwiftTextOverflow.clip, maximumLines: 2)
+      let wrapped = makeLabel(overflow: NativeSwiftTextOverflow.visible, maximumLines: 2)
+
+      let clippedPixels = drawnPixels(of: clipped, layoutBounds: box, drawnSize: box.size)
+      let wrappedPixels = drawnPixels(of: wrapped, layoutBounds: box, drawnSize: box.size)
+
+      #expect(!clippedPixels.isEmpty)
+      #expect(clippedPixels == wrappedPixels)
+    }
+
+    /// AndroidX draws a one-line text as one run and clips it to its box
+    /// (`TextLayout.java:368-376`), so the cut can fall inside a word.
+    @Test func aOneLineClipDrawsTheWholeRunCutAtTheBoxEdge() {
+      let unboundedWidth: CGFloat = 10_000
+      let clipped = makeLabel(
+        overflow: NativeSwiftTextOverflow.clip, maximumLines: 1, alignment: .left)
+      let whole = makeLabel(
+        overflow: NativeSwiftTextOverflow.visible, maximumLines: 1, alignment: .left)
+      clipped.apply(documentScale: 1, layoutDensityScale: 1)
+      let lineHeight = clipped.preferredSize(maximumWidth: Self.narrowBoxWidth).height
+      let box = CGRect(x: 0, y: 0, width: Self.narrowBoxWidth, height: lineHeight)
+
+      let clippedPixels = drawnPixels(of: clipped, layoutBounds: box, drawnSize: box.size)
+      let wholePixels = drawnPixels(
+        of: whole, layoutBounds: CGRect(x: 0, y: 0, width: unboundedWidth, height: lineHeight),
+        drawnSize: box.size)
+
+      #expect(!clippedPixels.isEmpty)
+      #expect(clippedPixels == wholePixels)
     }
 
     @Test func measuringTwiceGivesTheSameSizeAndLeavesTheLabelAlone() {
