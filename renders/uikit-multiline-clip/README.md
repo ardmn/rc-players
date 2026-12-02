@@ -10,6 +10,7 @@ maxLines 2, left aligned.
 
 Before, the last line carried the rest of the text and was cut at the box edge ("brown fox jumps");
 after, it wraps at a word ("brown fox"), as AndroidX's `StaticLayout` does for Clip.
-They were drawn by a one-off test that lays out the label as `NativeTextMeasurementTests` does and
-draws it with `drawText(in:)`, the "before" one with the label's `lineBreakMode` set back to
-`.byClipping`.
+To redraw them, lay out the label as `NativeTextMeasurementTests.drawnBitmap` does, at that text
+and box, and draw it with `drawText(in:)` into a 3x `UIGraphicsImageRenderer`; for "before", set
+the label's `lineBreakMode` back to `.byClipping` after `layoutInComponent`. The pixel rule itself is
+pinned by `NativeTextMeasurementTests.aMultiLineClipDrawsTheLinesTheWrappedTextDraws`.

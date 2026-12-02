@@ -6,7 +6,7 @@
 
   @testable import RcNativePlayerUIKit
 
-  /// `NativeTextLabel` measures without a window: configuring is
+  /// `NativeTextLabel` measures and draws without a window: configuring is
   /// `apply(documentScale:layoutDensityScale:)`, and measuring only reads what that built.
   @MainActor @Suite struct NativeTextMeasurementTests {
     private static let words =
@@ -14,6 +14,10 @@
 
     /// A box narrower than `words`, so the text takes several lines in it.
     private static let narrowBoxWidth: CGFloat = 120
+    /// The test bitmaps are 8-bit RGBA, alpha last.
+    private static let bytesPerPixel = 4
+    private static let bitsPerComponent = 8
+    private static let alphaOffsetInPixel = 3
 
     private func makeLabel(
       overflow: Int = NativeSwiftTextOverflow.ellipsis, maximumLines: Int = 2,
@@ -40,13 +44,12 @@
         layoutDirection: .leftToRight)
       let width = Int(drawnSize.width.rounded(.up))
       let height = Int(drawnSize.height.rounded(.up))
-      let bytesPerPixel = 4
-      var bitmap = [UInt8](repeating: 0, count: width * height * bytesPerPixel)
+      var bitmap = [UInt8](repeating: 0, count: width * height * Self.bytesPerPixel)
       try bitmap.withUnsafeMutableBytes { bytes in
         let context = try #require(
           CGContext(
-            data: bytes.baseAddress, width: width, height: height, bitsPerComponent: 8,
-            bytesPerRow: width * bytesPerPixel, space: CGColorSpaceCreateDeviceRGB(),
+            data: bytes.baseAddress, width: width, height: height, bitsPerComponent: Self.bitsPerComponent,
+            bytesPerRow: width * Self.bytesPerPixel, space: CGColorSpaceCreateDeviceRGB(),
             bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
         context.translateBy(x: 0, y: CGFloat(height))
         context.scaleBy(x: 1, y: -1)
@@ -59,9 +62,7 @@
 
     /// Whether `bitmap` has a pixel that is not fully transparent.
     private func hasInk(_ bitmap: [UInt8]) -> Bool {
-      let alphaOffsetInRGBA = 3
-      let bytesPerPixel = 4
-      return stride(from: alphaOffsetInRGBA, to: bitmap.count, by: bytesPerPixel).contains {
+      stride(from: Self.alphaOffsetInPixel, to: bitmap.count, by: Self.bytesPerPixel).contains {
         bitmap[$0] != 0
       }
     }
@@ -80,12 +81,13 @@
       let clippedBitmap = try drawnBitmap(of: clipped, layoutBounds: box, drawnSize: box.size)
       let wrappedBitmap = try drawnBitmap(of: wrapped, layoutBounds: box, drawnSize: box.size)
 
-      #expect(hasInk(clippedBitmap) && hasInk(wrappedBitmap))
+      #expect(hasInk(clippedBitmap))
+      #expect(hasInk(wrappedBitmap))
       #expect(clippedBitmap == wrappedBitmap)
     }
 
-    /// AndroidX (androidx-main eea24991) draws a one-line text as one run and clips it to its box
-    /// (`remote-core/.../layout/managers/TextLayout.java:368-376`), so the cut can fall in a word.
+    /// AndroidX (androidx-main eea24991) draws a one-line text with no newline or tab as one run and
+    /// clips it to its box (`remote-core/.../layout/managers/TextLayout.java:368-376`).
     @Test func aOneLineClipDrawsTheWholeRunCutAtTheBoxEdge() throws {
       let unboundedWidth: CGFloat = 10_000
       let clipped = makeLabel(
@@ -101,7 +103,8 @@
         of: whole, layoutBounds: CGRect(x: 0, y: 0, width: unboundedWidth, height: lineHeight),
         drawnSize: box.size)
 
-      #expect(hasInk(clippedBitmap) && hasInk(wholeBitmap))
+      #expect(hasInk(clippedBitmap))
+      #expect(hasInk(wholeBitmap))
       #expect(clippedBitmap == wholeBitmap)
     }
 
