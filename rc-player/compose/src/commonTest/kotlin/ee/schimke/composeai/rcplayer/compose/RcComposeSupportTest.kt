@@ -106,6 +106,20 @@ class RcComposeSupportTest {
   }
 
   @Test
+  fun aNaNPaddingEdgeIsNoInset() {
+    // Compose's `Dp.roundToPx` takes NaN to 0 px (Density.kt:55-57, `Math.round`).
+    val finiteEdge = 10f
+
+    val bothNaN = rcCombinedPaddingPixels(first = Float.NaN, second = Float.NaN)
+    val leadingNaN = rcCombinedPaddingPixels(first = Float.NaN, second = finiteEdge)
+    val trailingNaN = rcCombinedPaddingPixels(first = finiteEdge, second = Float.NaN)
+
+    assertEquals(0, bothNaN)
+    assertEquals(finiteEdge.toInt(), leadingNaN)
+    assertEquals(finiteEdge.toInt(), trailingNaN)
+  }
+
+  @Test
   fun omittedMatrixPivotUsesTheOrigin() {
     assertEquals(Offset.Zero, rcMatrixPivot(Float.NaN, Float.NaN))
     assertEquals(Offset.Zero, rcMatrixPivot(Float.NaN, 12f))
