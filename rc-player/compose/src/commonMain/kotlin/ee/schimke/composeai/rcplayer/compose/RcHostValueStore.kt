@@ -1,48 +1,54 @@
 package ee.schimke.composeai.rcplayer.compose
 
-import ee.schimke.composeai.rcplayer.protocol.RcFloatList
+import ee.schimke.composeai.rcplayer.protocol.RcDocument
 import ee.schimke.composeai.rcplayer.protocol.RcHostNames
+import ee.schimke.composeai.rcplayer.protocol.RcNamedVariable
 import ee.schimke.composeai.rcplayer.runtime.RcNamedValue
-import ee.schimke.composeai.rcplayer.runtime.fitsWireType
+import ee.schimke.composeai.rcplayer.runtime.RcStateData
 
 /**
  * The named values an Apple host has set: what `RcComposePlayerController` holds and hands the
  * player. [valuesByDeclaredName] is the map the player observes, so it is the caller's own.
  */
 internal class RcHostValueStore(val valuesByDeclaredName: MutableMap<String, RcNamedValue>) {
-  /** The attached document's declared names and wire types. */
-  var declaredTypes: Map<String, Int> = emptyMap()
+  /** The attached document's named variables by declared name, the last declaration winning. */
+  var declaredVariables: Map<String, RcNamedVariable> = emptyMap()
     private set
 
   /**
-   * Stores [value] under the name [name] resolves to; false when undeclared, of another type, or a
-   * float array no float list can hold ([RcFloatList.canHold]).
+   * Stores [value] under the name [name] resolves to; false where `RcPlayerState` would not apply
+   * it ([RcStateData.acceptsHostValue]).
    */
   fun set(name: String, value: RcNamedValue): Boolean {
-    if (value is RcNamedValue.FloatArrayValue && !RcFloatList.canHold(value.values)) return false
-    val declaredName = declaredTypes.acceptedHostName(name = name, value = value) ?: return false
+    val declaredName =
+      declaredVariables.acceptedHostName(name = name, value = value) ?: return false
     valuesByDeclaredName[declaredName] = value
     return true
   }
 
-  /** Removes the value set for [name]; false when the attached document does not declare it. */
+  /**
+   * Removes the value set for [name]; false when the attached document does not declare it, or
+   * declares it at an id [RcStateData.keepsHostOverride] refuses.
+   */
   fun clear(name: String): Boolean {
-    val declaredName = declaredTypes.declaredHostName(name) ?: return false
+    val declaredName = declaredVariables.declaredHostName(name) ?: return false
+    if (!RcStateData.keepsHostOverride(declaredVariables.getValue(declaredName))) return false
+
     valuesByDeclaredName.remove(declaredName)
     return true
   }
 
   /**
-   * Attaches a new document's [declaredTypes]: each stored value is re-keyed under the name the new
-   * document resolves its key to, and dropped when that variable is undeclared or of another type.
+   * Attaches a new document's [declaredVariables]: each stored value is re-keyed under the name the
+   * new document resolves its key to, and dropped where the state would not apply it.
    */
-  fun attach(declaredTypes: Map<String, Int>) {
-    this.declaredTypes = declaredTypes
+  fun attach(declaredVariables: Map<String, RcNamedVariable>) {
+    this.declaredVariables = declaredVariables
     // Built afresh in name order, as the native backend re-keys, so when two stored names reach one
     // variable the later name wins on both. O(n log n) in stored values, once per attach.
     val reKeyed = buildMap {
       for ((key, value) in valuesByDeclaredName.entries.sortedBy { it.key }) { // lint-ok: cost
-        declaredTypes.acceptedHostName(name = key, value = value)?.let {
+        declaredVariables.acceptedHostName(name = key, value = value)?.let {
           put(key = it, value = value)
         }
       }
@@ -55,10 +61,19 @@ internal class RcHostValueStore(val valuesByDeclaredName: MutableMap<String, RcN
   }
 }
 
-/** The declared name a host [name] addresses in these declared types; null when undeclared. */
-internal fun Map<String, Int>.declaredHostName(name: String): String? =
+/**
+ * [document]'s named variables by name, in stream order as `RcPlayerState` loads them, so a
+ * repeated name resolves to the same variable; none for a document that failed to load.
+ */
+internal fun declaredVariables(document: RcDocument?): Map<String, RcNamedVariable> =
+  document?.operations?.filterIsInstance<RcNamedVariable>()?.associateBy { it.name }.orEmpty()
+
+/** The declared name a host [name] addresses in these declarations; null when undeclared. */
+internal fun Map<String, RcNamedVariable>.declaredHostName(name: String): String? =
   RcHostNames.declaredName(name = name, declaredNames = keys)
 
 /** The declared name a host write of [value] to [name] is stored under; null when it is refused. */
-internal fun Map<String, Int>.acceptedHostName(name: String, value: RcNamedValue): String? =
-  declaredHostName(name)?.takeIf { value.fitsWireType(this[it]) }
+internal fun Map<String, RcNamedVariable>.acceptedHostName(
+  name: String,
+  value: RcNamedValue,
+): String? = declaredHostName(name)?.takeIf { RcStateData.acceptsHostValue(this[it], value) }

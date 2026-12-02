@@ -23,6 +23,7 @@ import ee.schimke.composeai.rcplayer.runtime.RcLayoutNode
 import ee.schimke.composeai.rcplayer.runtime.RcNamedValue
 import ee.schimke.composeai.rcplayer.runtime.RcPlayerEvent
 import ee.schimke.composeai.rcplayer.runtime.RcPlayerState
+import ee.schimke.composeai.rcplayer.runtime.RcStateData
 
 /**
  * Host-provided resolver for embedded Remote Compose document URLs (`LAYOUT_RC_DOC`).
@@ -316,7 +317,7 @@ internal class RcEmbeddedVariableSync(private val mappings: List<RcMapRcDocVaria
               !initialSynced[index] ||
               childVal.toRawBits() != lastFloat[index].toRawBits()
           ) {
-            if (hostState.float(localId)?.toRawBits() != childVal.toRawBits()) {
+            if (RcStateData.changesFloat(held = hostState.float(localId), written = childVal)) {
               hostState.setFloat(localId, childVal)
               anyHostChanged = true
             }

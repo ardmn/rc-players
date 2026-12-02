@@ -1633,7 +1633,7 @@ private constructor(
     setFloat(operation.id, value)
     if (memo != null) {
       memo.inputs = inputs
-      memo.output = value.toRawBits()
+      memo.output = floats.peek(operation.id)?.toRawBits() ?: value.toRawBits()
     }
   }
 
@@ -2092,8 +2092,11 @@ private constructor(
 
   // AndroidX RemoteComposeState.updateFloat publishes both numeric views. Integer expressions
   // consume float results (including comparisons) through the same ID, truncating toward zero.
+  // AndroidX writes only a value `!=` the one it holds (RemoteComposeState.java:300; unset is 0),
+  // so a zero over a zero keeps its sign; NaN is never equal to itself and is always written.
   private fun storeFloat(id: Int, value: Float) {
-    floats[id] = value
+    val previous = floats.peek(id) ?: 0f
+    floats[id] = if (value == previous) previous else value
     integers[id] = value.toInt()
   }
 
@@ -2221,7 +2224,7 @@ private constructor(
           RcComponentValue.CONTENT_HEIGHT -> componentContentHeights[componentId] ?: geometry.height
           else -> error("Unknown ComponentValue type ${binding.type}")
         }
-      if (floats[binding.valueId]?.toRawBits() != value.toRawBits()) {
+      if (RcStateData.changesFloat(held = floats[binding.valueId], written = value)) {
         storeFloat(binding.valueId, value)
         if (changedCount == changedIds.size) changedIds = changedIds.copyOf(changedCount * 2)
         changedIds[changedCount++] = binding.valueId
@@ -2304,11 +2307,14 @@ private constructor(
    * instead, and a long with no `LongConstant` to nothing.
    *
    * A name the document does not declare is a no-op, as it is for [setNamedValue]: there is no
-   * override to remove.
+   * override to remove. So is a variable at an id [RcStateData.keepsHostOverride] refuses, as
+   * AndroidX's `clear*Override` returns early there.
    */
   public fun clearNamedValue(hostName: String) {
     val name = resolveName(hostName)
     val variable = variableNames[name] ?: return
+    if (!RcStateData.keepsHostOverride(variable)) return
+
     when (variable.type) {
       // The override sits on top of whatever list the document keeps; removing it is the restore.
       RcNamedVariable.FLOAT_ARRAY_TYPE -> floatArrayOverrides.remove(variable.id)
@@ -2391,12 +2397,8 @@ private constructor(
    * every document declares every name; throwing made each host filter its map against the
    * document's `RcNamedVariable`s before handing it over. A declared name written with an
    * incompatible type is still an error — that is a host bug, not a document that happens not to
-   * use the value. A float array no float list could hold ([RcFloatList.canHold]: a value that is
-   * not finite, or more than [RcFloatList.MAX_VALUES] of them) is ignored instead, and the variable
-   * keeps its value: such an array is data, a sensor gap or a long series, not a host bug, and it
-   * reaches here from inside composition, where a throw crashes the app. A host that needs to know
-   * checks [RcFloatList.canHold] first, as the iOS controller's `setFloatArray` does to answer
-   * `false`.
+   * use the value. An array no float list holds ([RcFloatList.canHold]) is ignored, as a throw in
+   * composition crashes the app, and so is an id [RcStateData.keepsHostOverride] refuses.
    */
   public fun setNamedValue(hostName: String, value: RcNamedValue) {
     val name = resolveName(hostName)
@@ -2406,6 +2408,7 @@ private constructor(
         "Named variable '$name' has AndroidX type ${variable.type}, incompatible with ${value::class.simpleName}",
       )
     }
+    if (!RcStateData.acceptsHostValue(variable, value)) return
     when (value) {
       is RcNamedValue.Text -> setText(variable.id, value.value)
       // `setFloat`, not `storeFloat`: a host overriding a named *system* variable claims it, the
@@ -2423,13 +2426,8 @@ private constructor(
       // AndroidX's `setNamedBooleanOverride` is an integer override of 1 or 0.
       is RcNamedValue.BooleanValue ->
         setNamedValue(name, RcNamedValue.Integer(if (value.value) 1 else 0))
-      // An array no float list could hold is ignored, not thrown: a host's map reaches here from
-      // inside composition, where a throw crashes the app. The iOS controller and the native
-      // Swift player refuse the same arrays.
       is RcNamedValue.FloatArrayValue ->
-        if (RcFloatList.canHold(value.values)) {
-          floatArrayOverrides[variable.id] = value.values.toFloatArray()
-        }
+        floatArrayOverrides[variable.id] = value.values.toFloatArray()
     }
   }
 }
