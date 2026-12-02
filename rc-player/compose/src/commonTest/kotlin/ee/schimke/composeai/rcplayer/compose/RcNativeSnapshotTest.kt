@@ -322,7 +322,7 @@ class RcNativeSnapshotTest {
     fun commands(node: RcNativeNodeSnapshot): List<RcNativeDrawCommand> =
       node.commands + node.children.flatMap(::commands)
 
-    assertFailsWith<IllegalArgumentException> { session.setFloat("size", -1f) }
+    assertFailsWith<IllegalArgumentException> { session.setFloat("size", 0f) }
     assertEquals(12f, commands(session.snapshot().root).single().textSize)
   }
 
