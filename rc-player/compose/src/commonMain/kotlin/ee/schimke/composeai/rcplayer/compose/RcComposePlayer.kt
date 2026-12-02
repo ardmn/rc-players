@@ -3150,8 +3150,8 @@ internal fun selectCollapsibleChildren(
 
 private fun RcTextLayout.composeTextAlign(): TextAlign = androidXTextAlign(textAlign)
 
-internal fun androidXTextAlign(value: Int): TextAlign =
-  when (value) {
+internal fun androidXTextAlign(alignmentAndFlags: Int): TextAlign =
+  when (val alignment = RcTextLayout.alignmentOf(alignmentAndFlags)) {
     RcTextLayout.ALIGN_LEFT -> TextAlign.Left
     RcTextLayout.ALIGN_RIGHT -> TextAlign.Right
     RcTextLayout.ALIGN_CENTER -> TextAlign.Center
@@ -3160,7 +3160,7 @@ internal fun androidXTextAlign(value: Int): TextAlign =
     RcTextLayout.ALIGN_JUSTIFY -> TextAlign.Start
     RcTextLayout.ALIGN_START -> TextAlign.Start
     RcTextLayout.ALIGN_END -> TextAlign.End
-    else -> error("Unknown AndroidX text alignment $value")
+    else -> error("Unknown AndroidX text alignment $alignment (word $alignmentAndFlags)")
   }
 
 private fun RcTextLayout.composeTextOverflow(): TextOverflow = androidXTextOverflow(overflow)

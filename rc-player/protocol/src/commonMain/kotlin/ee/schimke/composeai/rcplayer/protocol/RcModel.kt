@@ -1420,12 +1420,23 @@ public data class RcTextLayout(
   override val opcode: Int = RcOpcodes.LAYOUT_TEXT
 
   public val textAlign: Int
-    get() = textAlignAndFlags and 0xffff
+    get() = alignmentOf(textAlignAndFlags)
 
   public val flags: Int
-    get() = textAlignAndFlags ushr 16
+    get() = textAlignAndFlags ushr FLAGS_SHIFT
 
   public companion object {
+    /**
+     * The alignment in a word that may carry flags above it: its low 16 bits, as AndroidX reads
+     * `TextLayout`'s and `CoreText`'s (`mTextAlign & 0xFFFF`, CoreText.java:173).
+     */
+    public fun alignmentOf(alignmentAndFlags: Int): Int = alignmentAndFlags and ALIGNMENT_MASK
+
+    private const val ALIGNMENT_MASK = 0xffff
+
+    /** How far the flags above the alignment sit in the word. */
+    private const val FLAGS_SHIFT = 16
+
     public const val ALIGN_LEFT: Int = 1
     public const val ALIGN_RIGHT: Int = 2
     public const val ALIGN_CENTER: Int = 3
