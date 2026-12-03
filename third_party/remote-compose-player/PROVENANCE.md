@@ -14,14 +14,21 @@ without a server-side Robolectric daemon.
 - Repository: <https://github.com/yschimke/remotecompose-experiments> (fork of
   `camaelon/remotecompose-experiments`, which is where changes are filed)
 - Path: `players/typescript/`
-- Commit: `f760e94cf07ab84818f5cdc67bee01e203743457` ("json2rc: canvas commands draw
-  resources.bitmaps by name", camaelon `main`, 2026-11-03)
+- Commit: `888e4f91065a6213c21749c5718bd89a13c158a6` ("cpp: mad() multiplied the wrong pair" / WebGL2
+  model-space 3D backend and `WebGL3DRenderer.destroy()` context-leak fix, camaelon `main`,
+  2026-11-05)
 - License: Apache-2.0 (see `LICENSE`)
 
-Previously vendored at `c2b2860b4ba43a754e5cafeb803a0e45cbbb3c12` ("json2rc: decode custom layout
-component"), and before that at `53e19e93b3fa6dd4ec31dbdb4e32717ce8c9735d`.
+Previously vendored at `f760e94cf07ab84818f5cdc67bee01e203743457` ("json2rc: canvas commands draw
+resources.bitmaps by name"), `c2b2860b4ba43a754e5cafeb803a0e45cbbb3c12` ("json2rc: decode custom
+layout component"), and before that at `53e19e93b3fa6dd4ec31dbdb4e32717ce8c9735d`.
 
-The refresh to `f760e94c` was a three-way merge (base `c2b2860b`, ours, upstream `f760e94c`, each
+The refresh to `888e4f9106` takes upstream's model-space WebGL2 3D backend (`MODE_BACKEND_GL`,
+`WebGL3DRenderer.drawModelSpace` / `invalidateMesh` / `beginPass` / `destroy`,
+`SoftwarePaint3DContext.getMesh` / `getGlFrame`) and destroys the 3D WebGL context in
+`CanvasPaintContext.destroy()`.
+
+The earlier refresh to `f760e94c` was a three-way merge (base `c2b2860b`, ours, upstream `f760e94c`, each
 restricted to the vendored file set), not a re-copy. It incorporates the ~40 upstream commits under
 `players/typescript/` since `c2b2860b`:
 - Conformance with the Java reference across layout and text: `BaseModernMeasurePolicy`-style
