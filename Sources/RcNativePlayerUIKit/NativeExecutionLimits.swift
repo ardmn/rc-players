@@ -57,10 +57,8 @@ public enum RemoteComposeNativeBudgetExcess: Equatable, Sendable {
   case frameWork(actual: Int, maximum: Int)
 }
 
-/// The host's decision when a native frame exceeds its text or work budget. Document, resource,
-/// structure, and geometry checks still apply.
-/// Pass a strategy when creating a UIKit player or an AppKit view. For example, `.trusted`
-/// allows a host-controlled document to exceed either budget.
+/// Decides whether a native frame may exceed its text or work budget.
+/// Document, resource, structure, and geometry checks still apply.
 public struct RemoteComposeNativeExecutionStrategy: Sendable {
   private let allows: @Sendable (RemoteComposeNativeBudgetExcess) -> Bool
 

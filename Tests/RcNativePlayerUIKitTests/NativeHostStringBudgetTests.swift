@@ -166,7 +166,7 @@ import Testing
   #if canImport(AppKit) && !canImport(UIKit)
     @Test func appKitMakeViewUsesTheHostsExecutionStrategy() throws {
       let text = Self.hostString(bytes: 3_950, filler: "a")
-      let data = Documents.hostStringTexts(count: 50, text: text)
+      let document = Documents.hostStringTexts(count: 50, text: text)
       let allowOnlyText = RemoteComposeNativeExecutionStrategy { excess in
         if case .textBytes = excess { return true }
         return false
@@ -174,10 +174,11 @@ import Testing
 
       #expect(throws: RemoteComposeNativeLimitError.textTooLong(actual: 197_500, maximum: 196_608))
       {
-        _ = try NativeAppKitWindowController.makeView(data: data)
+        _ = try NativeAppKitWindowController.makeView(data: document)
       }
-      _ = try NativeAppKitWindowController.makeView(data: data, executionStrategy: .trusted)
-      _ = try NativeAppKitWindowController.makeView(data: data, executionStrategy: allowOnlyText)
+      _ = try NativeAppKitWindowController.makeView(data: document, executionStrategy: .trusted)
+      _ = try NativeAppKitWindowController.makeView(
+        data: document, executionStrategy: allowOnlyText)
     }
 
     @Test func appKitTrustedStillRefusesMalformedDocuments() {
@@ -199,14 +200,15 @@ import Testing
 
   #if canImport(UIKit)
     @Test func uiKitControllerUsesTheHostsExecutionStrategyOnOpen() async throws {
-      let data = Documents.hostStringTexts(count: 2, text: "abc")
+      let document = Documents.hostStringTexts(count: 2, text: "abc")
       let textLimit = Limits(maximumTextBytes: 5)
       var refused: [RemoteComposeNativePlayerError] = []
       let useDefault = RemoteComposeNativePlayerViewController(
-        data: data, executionLimits: textLimit, resourceResolver: nil,
+        data: document, executionLimits: textLimit, resourceResolver: nil,
         onError: { refused.append($0) })
       let trusted = RemoteComposeNativePlayerViewController(
-        data: data, executionLimits: textLimit, executionStrategy: .trusted, resourceResolver: nil)
+        data: document, executionLimits: textLimit, executionStrategy: .trusted,
+        resourceResolver: nil)
 
       try await waitUntil("the players finish opening") {
         !useDefault.isOpeningDocument && !trusted.isOpeningDocument
@@ -218,16 +220,17 @@ import Testing
     }
 
     @Test func uiKitViewUsesTheHostsExecutionStrategyOnWriteAndLaterFrames() async throws {
-      let data = Documents.hostStringTexts(count: 2, text: "ab")
+      let document = Documents.hostStringTexts(count: 2, text: "ab")
       let textLimit = Limits(maximumTextBytes: 5)
       var refused: [RemoteComposeNativePlayerError] = []
       var trustedErrors: [RemoteComposeNativePlayerError] = []
       var trustedDiagnostics = 0
       let useDefault = RemoteComposeNativePlayerView(
-        data: data, executionLimits: textLimit, resourceResolver: nil,
+        data: document, executionLimits: textLimit, resourceResolver: nil,
         onError: { refused.append($0) })
       let trusted = RemoteComposeNativePlayerView(
-        data: data, executionLimits: textLimit, executionStrategy: .trusted, resourceResolver: nil,
+        data: document, executionLimits: textLimit, executionStrategy: .trusted,
+        resourceResolver: nil,
         onDiagnostics: { _ in trustedDiagnostics += 1 },
         onError: { trustedErrors.append($0) })
       try await waitUntil("the players finish opening") {
