@@ -145,7 +145,8 @@ import Testing
         [101], limits: RemoteComposeNativeExecutionLimits(maximumCanvasDimension: 100))
     }
     expect(.invalidCanvasDimension(actual: 0)) {
-      try numbers.validateDocumentDimensions([0, 100], limits: .init())
+      let positiveHeight = 100.0
+      try numbers.validateDocumentDimensions([0, positiveHeight], limits: .init())
     }
     expect(.invalidGradientStop(componentID: 9, actual: -0.1)) {
       try numbers.validateGradientStops([-0.1, 1], componentID: 9)

@@ -204,11 +204,15 @@ import Testing
       _ = try NativeAppKitWindowController.makeView(data: document)
     }
 
-    @Test func appKitEvaluatorDefaultsToConservative() throws {
-      let session = try NativeSwiftDocumentSession.open(data: Documents.label())
+    @Test func appKitDefaultsStillResolveAsFunctionReferences() throws {
+      let document = Documents.label()
+      let validate: (Data) throws -> Void = NativeMacPolicy.validateDocument
+      let evaluate = NativeMacPolicy.evaluate
+      let session = try NativeSwiftDocumentSession.open(data: document)
       let snapshot = try session.snapshot(timeSeconds: 0)
 
-      let report = try NativeMacPolicy.evaluate(snapshot, compatibility: .compatible)
+      try validate(document)
+      let report = try evaluate(snapshot, .compatible)
 
       #expect(report.diagnostics.issues.isEmpty)
     }

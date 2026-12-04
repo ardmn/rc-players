@@ -408,6 +408,19 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
     timeSeconds: TimeInterval = 0,
     wallClock: NativeSwiftWallClock = .capture,
     downloadedFonts: [String: RemoteComposeDownloadedFont] = [:],
+    viewport: CGSize? = nil
+  ) throws -> Data {
+    try renderPNG(
+      data: data, timeSeconds: timeSeconds, wallClock: wallClock, downloadedFonts: downloadedFonts,
+      viewport: viewport, executionStrategy: .init())
+  }
+
+  @_disfavoredOverload
+  public static func renderPNG(
+    data: Data,
+    timeSeconds: TimeInterval = 0,
+    wallClock: NativeSwiftWallClock = .capture,
+    downloadedFonts: [String: RemoteComposeDownloadedFont] = [:],
     viewport: CGSize? = nil,
     executionStrategy: RemoteComposeNativeExecutionStrategy = .init()
   ) throws -> Data {
@@ -430,6 +443,25 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
   /// - Parameter namedValues: host-set values, applied before the first snapshot. A name the
   ///   document does not declare, or declares with another type, is ignored: a seed the document
   ///   cannot take degrades to the authored default rather than to no picture.
+  public static func renderPNG(
+    data: Data,
+    pixelWidth: Int,
+    pixelHeight: Int,
+    density: CGFloat,
+    theme: Int = NativeSwiftTheme.unspecified,
+    fontScale: Float = 1,
+    namedValues: [String: RemoteComposeNativeNamedValue] = [:],
+    timeSeconds: TimeInterval = 0,
+    wallClock: NativeSwiftWallClock = .capture,
+    downloadedFonts: [String: RemoteComposeDownloadedFont] = [:]
+  ) throws -> Data {
+    try renderPNG(
+      data: data, pixelWidth: pixelWidth, pixelHeight: pixelHeight, density: density, theme: theme,
+      fontScale: fontScale, namedValues: namedValues, timeSeconds: timeSeconds, wallClock: wallClock,
+      downloadedFonts: downloadedFonts, executionStrategy: .init())
+  }
+
+  @_disfavoredOverload
   public static func renderPNG(
     data: Data,
     pixelWidth: Int,
@@ -500,6 +532,24 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
   }
 
   /// Builds an embeddable AppKit view from the same validation and snapshot path as a window.
+  public static func makeView(
+    data: Data,
+    compatibility: NativeMacCompatibility = .compatible,
+    soundPlayer: any RemoteComposeNativeSoundPlaying = RemoteComposeNativeAVSoundPlayer(),
+    hapticHandler: ((Int) -> Void)? = nil,
+    inputs: NativeSwiftInputConfiguration? = nil,
+    onEvent: @escaping (RemoteComposeNativePlayerEvent) -> Void = { _ in },
+    onDiagnostics: @escaping (RemoteComposeNativePlayerDiagnostics) -> Void = { _ in },
+    onError: @escaping (String) -> Void = { _ in }
+  ) throws -> NSView {
+    try makeView(
+      data: data, compatibility: compatibility, executionStrategy: .init(),
+      soundPlayer: soundPlayer, hapticHandler: hapticHandler, inputs: inputs,
+      onEvent: onEvent, onDiagnostics: onDiagnostics, onError: onError)
+  }
+
+  /// Builds an embeddable AppKit view using the host's execution strategy.
+  @_disfavoredOverload
   public static func makeView(
     data: Data,
     compatibility: NativeMacCompatibility = .compatible,
@@ -1288,6 +1338,24 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
     data: Data,
     title: String,
     compatibility: NativeMacCompatibility,
+    downloadableFontResolver: (any RemoteComposeDownloadableFontResolving)? = nil,
+    resourceResolver: (any RemoteComposeNativeResourceResolving)? = RemoteComposeNativeURLSessionResourceResolver.shared,
+    onFontFallback: @escaping (String) -> Void = { _ in },
+    onEvent: @escaping (String) -> Void,
+    onDiagnostics: @escaping (RemoteComposeNativePlayerDiagnostics) -> Void,
+    onError: @escaping (String) -> Void
+  ) async throws {
+    try await open(
+      data: data, title: title, compatibility: compatibility, executionStrategy: .init(),
+      downloadableFontResolver: downloadableFontResolver, resourceResolver: resourceResolver,
+      onFontFallback: onFontFallback, onEvent: onEvent, onDiagnostics: onDiagnostics, onError: onError)
+  }
+
+  @_disfavoredOverload
+  public func open(
+    data: Data,
+    title: String,
+    compatibility: NativeMacCompatibility,
     executionStrategy: RemoteComposeNativeExecutionStrategy = .init(),
     downloadableFontResolver: (any RemoteComposeDownloadableFontResolving)? = nil,
     resourceResolver: (any RemoteComposeNativeResourceResolving)? = RemoteComposeNativeURLSessionResourceResolver.shared,
@@ -1308,6 +1376,32 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
 
   /// Opens a native AppKit player and forwards the wire-level host event without reducing it to
   /// a diagnostic string. SwiftUI clients use this path so named-action values remain typed.
+  public func openNative(
+    data: Data,
+    title: String,
+    compatibility: NativeMacCompatibility,
+    width: CGFloat? = nil,
+    height: CGFloat? = nil,
+    opaque: Bool = true,
+    downloadableFontResolver: (any RemoteComposeDownloadableFontResolving)? = nil,
+    resourceResolver: (any RemoteComposeNativeResourceResolving)? = RemoteComposeNativeURLSessionResourceResolver.shared,
+    soundPlayer: any RemoteComposeNativeSoundPlaying = RemoteComposeNativeAVSoundPlayer(),
+    hapticHandler: ((Int) -> Void)? = nil,
+    inputs: NativeSwiftInputConfiguration? = nil,
+    onFontFallback: @escaping (String) -> Void = { _ in },
+    onEvent: @escaping (RemoteComposeNativePlayerEvent) -> Void,
+    onDiagnostics: @escaping (RemoteComposeNativePlayerDiagnostics) -> Void,
+    onError: @escaping (String) -> Void
+  ) async throws {
+    try await openNative(
+      data: data, title: title, compatibility: compatibility, executionStrategy: .init(),
+      width: width, height: height, opaque: opaque, downloadableFontResolver: downloadableFontResolver,
+      resourceResolver: resourceResolver, soundPlayer: soundPlayer, hapticHandler: hapticHandler,
+      inputs: inputs, onFontFallback: onFontFallback, onEvent: onEvent, onDiagnostics: onDiagnostics,
+      onError: onError)
+  }
+
+  @_disfavoredOverload
   public func openNative(
     data: Data,
     title: String,

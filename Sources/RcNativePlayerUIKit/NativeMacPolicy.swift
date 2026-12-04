@@ -28,6 +28,11 @@ public struct NativeMacPolicyReport: Equatable, Sendable {
 }
 
 public enum NativeMacPolicy {
+  public static func validateDocument(_ data: Data) throws {
+    try validateDocument(data, executionStrategy: .init())
+  }
+
+  @_disfavoredOverload
   public static func validateDocument(
     _ data: Data, executionStrategy: RemoteComposeNativeExecutionStrategy = .init()
   ) throws {
@@ -39,6 +44,13 @@ public enum NativeMacPolicy {
     }
   }
 
+  public static func evaluate(
+    _ snapshot: NativeSwiftDocumentSnapshot, compatibility: NativeMacCompatibility
+  ) throws -> NativeMacPolicyReport {
+    try evaluate(snapshot, compatibility: compatibility, executionStrategy: .init())
+  }
+
+  @_disfavoredOverload
   public static func evaluate(
     _ snapshot: NativeSwiftDocumentSnapshot,
     compatibility: NativeMacCompatibility,
