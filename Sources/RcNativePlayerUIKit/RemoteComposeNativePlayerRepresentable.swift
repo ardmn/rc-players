@@ -29,7 +29,7 @@
       contentSizing: RemoteComposeNativePlayerContentSizing = .fitDocument,
       fontCompatibility: RemoteComposeAppleFontCompatibility = .standard,
       resourceLimits: RemoteComposeNativeResourceLimits = .default,
-      executionLimits: RemoteComposeNativeExecutionLimits = .default,
+      executionLimits: RemoteComposeNativeExecutionLimits = .init(),
       customComponents: RemoteComposeNativeCustomComponentRegistry? = nil,
       resourceResolver: (any RemoteComposeNativeResourceResolving)? =
         RemoteComposeNativeURLSessionResourceResolver.shared,

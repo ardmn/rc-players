@@ -177,8 +177,7 @@
     /// on every retry.
     @Test func aRetryOutOfAFailedSessionDoesNotReplayTheValueThatFailedIt() async throws {
       var errors: [RemoteComposeNativePlayerError] = []
-      var limits = RemoteComposeNativeExecutionLimits.default
-      limits.maximumTextBytes = NativeTestDocuments.textLimitBytes
+      let limits = RemoteComposeNativeExecutionLimits(maximumTextBytes: NativeTestDocuments.textLimitBytes)
       let view = RemoteComposeNativePlayerView(
         data: NativeTestDocuments.label(), executionLimits: limits, resourceResolver: nil,
         onError: { errors.append($0) })
@@ -207,10 +206,9 @@
         namedValues: [(name: NativeTestDocuments.labelName, value: .text(long))])
       _ = probe
       try #require(frame.effects.count == 1, "\(frame.effects)")
-      let model = try NativeDocument(frame: frame, timeSeconds: 0, limits: .default)
-      var limits = RemoteComposeNativeExecutionLimits.default
+      let model = try NativeDocument(frame: frame, timeSeconds: 0, executionStrategy: .init())
       // The document with the long label fits exactly; its haptic does not.
-      limits.maximumFrameWork = model.executionBudget.work
+      let limits = RemoteComposeNativeExecutionLimits(maximumFrameWork: model.executionBudget.work)
       var errors: [RemoteComposeNativePlayerError] = []
       let view = RemoteComposeNativePlayerView(
         data: data, executionLimits: limits, resourceResolver: nil,
@@ -244,8 +242,7 @@
           (name: NativeTestDocuments.titleName, value: .text(long)),
         ]
       }
-      var limits = RemoteComposeNativeExecutionLimits.default
-      limits.maximumTextBytes = NativeTestDocuments.textLimitBytes
+      let limits = RemoteComposeNativeExecutionLimits(maximumTextBytes: NativeTestDocuments.textLimitBytes)
       view.configureExecutionLimits(limits)
       try await waitUntil("the reopen settles", within: 120) {
         !view.isOpeningDocument && !view.isBusy && !errors.isEmpty
@@ -266,8 +263,7 @@
     private func reopenBuilds(count: Int, withBadValue: Bool) async throws -> (
       builds: Int, onMain: Int
     ) {
-      var limits = RemoteComposeNativeExecutionLimits.default
-      limits.maximumTextBytes = NativeTestDocuments.textLimitBytes
+      let limits = RemoteComposeNativeExecutionLimits(maximumTextBytes: NativeTestDocuments.textLimitBytes)
       let view = RemoteComposeNativePlayerView(
         data: NativeTestDocuments.manyIntegers(count: count, withLabel: true),
         executionLimits: limits,

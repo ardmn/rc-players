@@ -945,10 +945,11 @@ struct RemoteComposeMacApplication {
       CommandLine.arguments[1] == "--validate-native-safety-policy"
     {
       do {
-        try NativeMacPolicy.validateDocument(Data())
-        let oversized = Data(count: NativeMacPolicy.executionLimits.maximumDocumentBytes + 1)
+        let strategy = RemoteComposeNativeExecutionStrategy()
+        try NativeMacPolicy.validateDocument(Data(), executionStrategy: strategy)
+        let oversized = Data(count: strategy.limits.maximumDocumentBytes + 1)
         do {
-          try NativeMacPolicy.validateDocument(oversized)
+          try NativeMacPolicy.validateDocument(oversized, executionStrategy: strategy)
           throw DesktopValidationError("oversized document was accepted")
         } catch is RemoteComposeNativeLimitError {
           // Expected hard failure in compatible and strict modes.

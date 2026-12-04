@@ -22,14 +22,14 @@ import Testing
   static let hostStringBytes = NativeSwiftDocumentDecoder.maximumStringBytes
 
   /// Places showing one host string whose bytes, counted at each, pass the default text budget.
-  static let placesPastTheTextBudget = Limits.default.maximumTextBytes / hostStringBytes + 1
+  static let placesPastTheTextBudget = Limits().maximumTextBytes / hostStringBytes + 1
 
   /// Places a frame can show one host string within the default frame work.
   static let placesWithinTheFrameWork = 10
 
   /// Places showing one host string whose work, `hostStringPlacementWork` each, passes the
   /// default frame work.
-  static let placesPastTheFrameWork = Limits.default.maximumFrameWork / placementWork + 1
+  static let placesPastTheFrameWork = Limits().maximumFrameWork / placementWork + 1
 
   static func hostString(bytes: Int, filler: Character) -> String {
     String(repeating: filler, count: bytes)
@@ -40,7 +40,7 @@ import Testing
     var budget = NativeFrameBudget(hostStrings: [hostString])
 
     for _ in 0..<Self.placesPastTheTextBudget {
-      try budget.recordStrings([hostString], limits: .default)
+      try budget.recordStrings([hostString], strategy: .init())
     }
 
     #expect(budget.textBytes == Self.hostStringBytes)
@@ -50,7 +50,7 @@ import Testing
     let hostString = Self.hostString(bytes: Self.hostStringBytes, filler: "h")
     var budget = NativeFrameBudget(hostStrings: [hostString])
 
-    try budget.recordStrings([hostString, hostString, hostString], limits: .default)
+    try budget.recordStrings([hostString, hostString, hostString], strategy: .init())
 
     #expect(budget.work == Self.hostStringBytes)
   }
@@ -62,8 +62,8 @@ import Testing
     let thirdString = Self.hostString(bytes: bytes / 2, filler: "c")
     var budget = NativeFrameBudget(hostStrings: [firstString, secondString, thirdString])
 
-    try budget.recordStrings([firstString, secondString, thirdString], limits: .default)
-    try budget.recordStrings([firstString, secondString, thirdString], limits: .default)
+    try budget.recordStrings([firstString, secondString, thirdString], strategy: .init())
+    try budget.recordStrings([firstString, secondString, thirdString], strategy: .init())
 
     #expect(budget.textBytes == bytes + bytes + bytes / 2)
   }
@@ -73,7 +73,7 @@ import Testing
     let places = 5
     var budget = NativeFrameBudget(hostStrings: [Self.hostString(bytes: 10, filler: "h")])
 
-    for _ in 0..<places { try budget.recordStrings([documentString], limits: .default) }
+    for _ in 0..<places { try budget.recordStrings([documentString], strategy: .init()) }
 
     #expect(budget.textBytes == places * documentString.utf8.count)
     #expect(budget.work == places * documentString.utf8.count)
@@ -83,7 +83,7 @@ import Testing
     let longerThanADocument = Self.hostString(bytes: Self.longest + 1, filler: "l")
     var budget = NativeFrameBudget()
 
-    try budget.recordStrings([longerThanADocument, longerThanADocument], limits: .default)
+    try budget.recordStrings([longerThanADocument, longerThanADocument], strategy: .init())
 
     #expect(budget.textBytes == Self.longest)
     #expect(budget.work == Self.placementWork)
@@ -97,7 +97,7 @@ import Testing
   }
 
   @Test func hostStringsTogetherPastTheTextBudgetAreRefused() throws {
-    let fitting = Limits.default.maximumTextBytes / Self.longest
+    let fitting = Limits().maximumTextBytes / Self.longest
     let fillers = Array("abcdefghijklmnop")
     let hostStrings = (0...fitting).map {
       Self.hostString(bytes: Self.longest, filler: fillers[$0])
@@ -105,12 +105,12 @@ import Testing
     var budget = NativeFrameBudget(hostStrings: hostStrings)
 
     for hostString in hostStrings.prefix(fitting) {
-      try budget.recordStrings([hostString], limits: .default)
+      try budget.recordStrings([hostString], strategy: .init())
     }
 
     #expect(budget.textBytes == fitting * Self.longest)
     #expect(throws: RemoteComposeNativeLimitError.self) {
-      try budget.recordStrings([hostStrings[fitting]], limits: .default)
+      try budget.recordStrings([hostStrings[fitting]], strategy: .init())
     }
   }
 
@@ -120,7 +120,7 @@ import Testing
 
     #expect(throws: RemoteComposeNativeLimitError.self) {
       for _ in 0..<Self.placesPastTheFrameWork {
-        try budget.recordStrings([hostString], limits: .default)
+        try budget.recordStrings([hostString], strategy: .init())
       }
     }
   }
@@ -176,23 +176,39 @@ import Testing
       {
         _ = try NativeAppKitWindowController.makeView(data: document)
       }
-      _ = try NativeAppKitWindowController.makeView(data: document, executionStrategy: .trusted)
+      _ = try NativeAppKitWindowController.makeView(data: document, executionStrategy: .trusted())
       _ = try NativeAppKitWindowController.makeView(
         data: document, executionStrategy: allowOnlyText)
     }
 
     @Test func appKitTrustedStillRefusesMalformedDocuments() {
       #expect(throws: NativeSwiftCoreError.self) {
-        _ = try NativeAppKitWindowController.makeView(data: Data(), executionStrategy: .trusted)
+        _ = try NativeAppKitWindowController.makeView(data: Data(), executionStrategy: .trusted())
       }
     }
 
-    @Test func appKitConservativeEvaluatorStillResolvesWithoutTypeContext() throws {
-      let evaluate = NativeMacPolicy.evaluate
+    @Test func appKitUsesTheSelectedStrategyForBothDocumentAndFrameLimits() throws {
+      let document = Documents.hostStringTexts(count: 2, text: "abc")
+      let smallDocumentBudget = RemoteComposeNativeExecutionStrategy.trusted(
+        limits: .init(maximumDocumentBytes: document.count - 1))
+      let smallTextBudget = RemoteComposeNativeExecutionStrategy(limits: .init(maximumTextBytes: 5))
+
+      #expect(throws: RemoteComposeNativeLimitError.documentTooLarge(
+        actual: document.count, maximum: document.count - 1))
+      {
+        _ = try NativeAppKitWindowController.makeView(data: document, executionStrategy: smallDocumentBudget)
+      }
+      #expect(throws: RemoteComposeNativeLimitError.textTooLong(actual: 6, maximum: 5)) {
+        _ = try NativeAppKitWindowController.makeView(data: document, executionStrategy: smallTextBudget)
+      }
+      _ = try NativeAppKitWindowController.makeView(data: document)
+    }
+
+    @Test func appKitEvaluatorDefaultsToConservative() throws {
       let session = try NativeSwiftDocumentSession.open(data: Documents.label())
       let snapshot = try session.snapshot(timeSeconds: 0)
 
-      let report = try evaluate(snapshot, .compatible)
+      let report = try NativeMacPolicy.evaluate(snapshot, compatibility: .compatible)
 
       #expect(report.diagnostics.issues.isEmpty)
     }
@@ -207,7 +223,7 @@ import Testing
         data: document, executionLimits: textLimit, resourceResolver: nil,
         onError: { refused.append($0) })
       let trusted = RemoteComposeNativePlayerViewController(
-        data: document, executionLimits: textLimit, executionStrategy: .trusted,
+        data: document, executionStrategy: .trusted(limits: textLimit),
         resourceResolver: nil)
 
       try await waitUntil("the players finish opening") {
@@ -229,7 +245,7 @@ import Testing
         data: document, executionLimits: textLimit, resourceResolver: nil,
         onError: { refused.append($0) })
       let trusted = RemoteComposeNativePlayerView(
-        data: document, executionLimits: textLimit, executionStrategy: .trusted,
+        data: document, executionStrategy: .trusted(limits: textLimit),
         resourceResolver: nil,
         onDiagnostics: { _ in trustedDiagnostics += 1 },
         onError: { trustedErrors.append($0) })
@@ -257,6 +273,22 @@ import Testing
       return message
     }
 
+    @Test func uiKitChangingLimitsPreservesTheCustomOverageRule() async throws {
+      let document = Documents.hostStringTexts(count: 2, text: "ab")
+      let strategy = RemoteComposeNativeExecutionStrategy(limits: .init(maximumTextBytes: 5)) {
+        $0 == .textBytes(actual: 6, maximum: 4)
+      }
+      let view = RemoteComposeNativePlayerView(
+        data: document, executionStrategy: strategy, resourceResolver: nil)
+      try await waitUntil("the document opens") { !view.isOpeningDocument }
+
+      view.configureExecutionLimits(.init(maximumTextBytes: 4))
+      try await waitUntil("the document reopens under the replacement strategy") { !view.isOpeningDocument }
+
+      #expect(await view.setString("abcdef", for: Documents.hostStringName))
+      #expect(await view.setString("abcdefg", for: Documents.hostStringName) == false)
+    }
+
     @Test func theUIKitFrameCountsAHostStringOnceInTheTextBudget() throws {
       let document = Documents.hostStringTexts(count: Self.placesWithinTheFrameWork)
       let session = try NativeSwiftDocumentSession.open(data: document)
@@ -273,7 +305,7 @@ import Testing
   #endif
 
   static func evaluateFrame(
-    of session: NativeSwiftDocumentSession, limits: Limits = .default
+    of session: NativeSwiftDocumentSession, limits: Limits = .init()
   ) throws {
     let snapshot = try session.snapshot(timeSeconds: 0)
     #if canImport(AppKit) && !canImport(UIKit)
@@ -282,7 +314,7 @@ import Testing
       _ = try NativeDocument(
         frame: NativeSnapshotSessionHandle.Frame(
           session: session, snapshot: snapshot, wallClock: nil),
-        timeSeconds: 0, limits: limits)
+        timeSeconds: 0, executionStrategy: .init(limits: limits))
     #endif
   }
 }

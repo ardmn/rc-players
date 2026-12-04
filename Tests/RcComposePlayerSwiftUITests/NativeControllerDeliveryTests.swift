@@ -141,8 +141,7 @@
       host.loadViewIfNeeded()
       let native = try #require(host.children.first as? RemoteComposeNativePlayerViewController)
       // Invalid limits fail the open before it starts; the declarations are still read.
-      var invalid = RemoteComposeNativeExecutionLimits.default
-      invalid.maximumFrameWork = 0
+      let invalid = RemoteComposeNativeExecutionLimits(maximumFrameWork: 0)
       native.playerView.configureExecutionLimits(invalid)
       #expect(!native.isOpeningDocument)
       try await waitUntil("the declarations are attached") { !controller.names.isEmpty }
@@ -151,7 +150,7 @@
       try await settle(player, "the failed player refuses the write")
       #expect(isBoxShown(in: native.playerView) == nil)
 
-      native.playerView.configureExecutionLimits(.default)
+      native.playerView.configureExecutionLimits(.init())
       try await settle(player)
       #expect(isBoxShown(in: native.playerView) == true)
     }

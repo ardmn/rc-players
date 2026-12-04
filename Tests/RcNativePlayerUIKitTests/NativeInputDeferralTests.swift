@@ -251,8 +251,7 @@
         [(name: NativeTestDocuments.shownName, value: .integer(Self.visible))]
       }
       // Invalid limits fail the open before it starts, so the first session never opens.
-      var invalid = RemoteComposeNativeExecutionLimits.default
-      invalid.maximumFrameWork = 0
+      let invalid = RemoteComposeNativeExecutionLimits(maximumFrameWork: 0)
       view.configureExecutionLimits(invalid)
       #expect(!view.isOpeningDocument && errors.count == 1)
       #expect(
@@ -260,7 +259,7 @@
 
       var firstFrames: [Bool?] = []
       view.onSessionOpened = { [unowned view] in firstFrames.append(isBoxShown(in: view)) }
-      view.configureExecutionLimits(.default)
+      view.configureExecutionLimits(.init())
       try await waitUntil("the reopen finishes") { !view.isOpeningDocument }
       #expect(errors.count == 1)
       #expect(firstFrames == [true])
@@ -277,8 +276,7 @@
       policy: RemoteComposeNativePlayerCompatibilityPolicy
     ) async throws {
       var errors: [RemoteComposeNativePlayerError] = []
-      var limits = RemoteComposeNativeExecutionLimits.default
-      limits.maximumTextBytes = NativeTestDocuments.textLimitBytes
+      let limits = RemoteComposeNativeExecutionLimits(maximumTextBytes: NativeTestDocuments.textLimitBytes)
       let view = RemoteComposeNativePlayerView(
         data: NativeTestDocuments.label(), compatibilityPolicy: policy, executionLimits: limits,
         resourceResolver: nil, onError: { errors.append($0) })
@@ -308,8 +306,7 @@
     /// value would stay there and fail every later frame, refusing every later write.
     @Test func aSeedValueThatBreaksALimitIsLeftOutAndLaterWritesAreTaken() async throws {
       var errors: [RemoteComposeNativePlayerError] = []
-      var limits = RemoteComposeNativeExecutionLimits.default
-      limits.maximumTextBytes = NativeTestDocuments.textLimitBytes
+      let limits = RemoteComposeNativeExecutionLimits(maximumTextBytes: NativeTestDocuments.textLimitBytes)
       let view = RemoteComposeNativePlayerView(
         data: NativeTestDocuments.label(), executionLimits: limits, resourceResolver: nil,
         onError: { errors.append($0) })

@@ -424,7 +424,7 @@ func firstScroll(in node: NativeSwiftNodeSnapshot) -> NativeSwiftNodeSnapshot? {
       view.layoutIfNeeded()
       let latest = try #require(handOffs.last)
       let frame = try #require(try await engine.apply(.scrollLayout(latest)).frame)
-      let model = try NativeDocument(frame: frame, timeSeconds: 0, limits: .default)
+      let model = try NativeDocument(frame: frame, timeSeconds: 0, executionStrategy: .init())
       try #require(
         view.update(
           document: model, resources: try resourceStore(of: model),
@@ -445,7 +445,7 @@ func firstScroll(in node: NativeSwiftNodeSnapshot) -> NativeSwiftNodeSnapshot? {
     customComponents: RemoteComposeNativeCustomComponentRegistry = .init(),
     onScrollLayout: @escaping (NativeScrollLayoutHandOff) -> Bool
   ) throws -> NativeDocumentView {
-    let model = try NativeDocument(frame: frame, timeSeconds: 0, limits: .default)
+    let model = try NativeDocument(frame: frame, timeSeconds: 0, executionStrategy: .init())
     let view = NativeDocumentView(
       document: model, resources: try resourceStore(of: model), customComponents: customComponents,
       contentSizing: contentSizing, onGesture: { _, _, _ in }, onClickArea: { _, _ in },

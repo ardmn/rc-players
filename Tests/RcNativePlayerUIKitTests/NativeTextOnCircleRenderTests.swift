@@ -297,7 +297,7 @@ import Testing
       // the longest string the decoder takes is drawn until the frame no longer fits.
       let text = String(repeating: "x", count: nativeSwiftMaximumStringBytes)
       let drawsThatFit =
-        RemoteComposeNativeExecutionLimits.default.maximumTextBytes / text.utf8.count
+        RemoteComposeNativeExecutionLimits().maximumTextBytes / text.utf8.count
 
       try hostFrame(Documents.textOnCircle(text: text, drawCount: drawsThatFit))
       #expect(throws: RemoteComposeNativeLimitError.self) {
@@ -536,14 +536,13 @@ import Testing
     /// throwing as the host does when the frame does not fit.
     private func hostFrame(
       _ document: Data,
-      textBudget: Int = RemoteComposeNativeExecutionLimits.default.maximumTextBytes
+      textBudget: Int = RemoteComposeNativeExecutionLimits().maximumTextBytes
     ) throws {
       let session = try NativeSwiftDocumentSession.open(data: document)
-      var limits = RemoteComposeNativeExecutionLimits.default
-      limits.maximumTextBytes = textBudget
+      let limits = RemoteComposeNativeExecutionLimits(maximumTextBytes: textBudget)
       _ = try NativeDocument(
         frame: .init(session: session, snapshot: try session.snapshot(), wallClock: nil),
-        timeSeconds: 0, limits: limits)
+        timeSeconds: 0, executionStrategy: .init(limits: limits))
     }
   #elseif canImport(AppKit)
     /// Renders the host's frame of `data` under the AppKit policy, throwing as the host does when

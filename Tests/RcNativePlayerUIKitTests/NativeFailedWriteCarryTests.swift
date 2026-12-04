@@ -64,8 +64,7 @@
     }
 
     private var lowTextLimit: RemoteComposeNativeExecutionLimits {
-      var limits = RemoteComposeNativeExecutionLimits.default
-      limits.maximumTextBytes = NativeTestDocuments.textLimitBytes
+      let limits = RemoteComposeNativeExecutionLimits(maximumTextBytes: NativeTestDocuments.textLimitBytes)
       return limits
     }
 
@@ -167,7 +166,7 @@
         bad == .refused, "the write that broke the limit was answered \(String(describing: bad))")
       #expect(good == .accepted || good == .refused)
       // Raise the limit: the retry starts from what the session held, less the failing write.
-      view.configureExecutionLimits(.default)
+      view.configureExecutionLimits(.init())
       try await settled(view, "retry settles")
       #expect(
         text(NativeTestDocuments.labelID + 1, in: view) == "T2" || good == .refused,
@@ -219,7 +218,7 @@
         !view.isOpeningDocument && !view.isBusy && !errors.isEmpty
       }
       try #require(errors.count == 1)
-      view.configureExecutionLimits(.default)
+      view.configureExecutionLimits(.init())
       try await settled(view, "raised")
       #expect(text(NativeTestDocuments.labelID, in: view) == long)
       #expect(await view.submit(.text(long), for: NativeTestDocuments.labelName) == .accepted)
@@ -249,7 +248,7 @@
       #expect(await view.setString(long, for: "title") == false, "fails the session")
       try #require(errors.count == 2, "\(errors)")
       #expect(await view.clear("label") == false, "the frame still fails")
-      view.configureExecutionLimits(.default)
+      view.configureExecutionLimits(.init())
       try await settled(view, "raised")
       #expect(text(NativeTestDocuments.labelID, in: view) == "Idle")
     }
@@ -278,8 +277,7 @@
           await availability.wait(after: mark)
         }
       }
-      var tiny = RemoteComposeNativeExecutionLimits.default
-      tiny.maximumDocumentBytes = 8
+      let tiny = RemoteComposeNativeExecutionLimits(maximumDocumentBytes: 8)
       view.configureExecutionLimits(tiny)
       try await waitUntil("the write is answered", within: 60) { answer != nil }
       #expect(answer == .refused)

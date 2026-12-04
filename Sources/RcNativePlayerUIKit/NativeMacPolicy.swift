@@ -28,10 +28,11 @@ public struct NativeMacPolicyReport: Equatable, Sendable {
 }
 
 public enum NativeMacPolicy {
-  public static let executionLimits = RemoteComposeNativeExecutionLimits.default
-
-  public static func validateDocument(_ data: Data) throws {
-    try NativeFrameBudget.validate(executionLimits)
+  public static func validateDocument(
+    _ data: Data, executionStrategy: RemoteComposeNativeExecutionStrategy = .init()
+  ) throws {
+    let executionLimits = executionStrategy.limits
+    try executionStrategy.validateLimits()
     let maximum = min(executionLimits.maximumDocumentBytes, Int(Int32.max))
     guard data.count <= maximum else {
       throw RemoteComposeNativeLimitError.documentTooLarge(actual: data.count, maximum: maximum)
@@ -40,17 +41,10 @@ public enum NativeMacPolicy {
 
   public static func evaluate(
     _ snapshot: NativeSwiftDocumentSnapshot,
-    compatibility: NativeMacCompatibility
-  ) throws -> NativeMacPolicyReport {
-    try evaluate(snapshot, compatibility: compatibility, executionStrategy: .conservative)
-  }
-
-  @_disfavoredOverload
-  public static func evaluate(
-    _ snapshot: NativeSwiftDocumentSnapshot,
     compatibility: NativeMacCompatibility,
-    executionStrategy: RemoteComposeNativeExecutionStrategy
+    executionStrategy: RemoteComposeNativeExecutionStrategy = .init()
   ) throws -> NativeMacPolicyReport {
+    try executionStrategy.validateLimits()
     try validateImages(snapshot.images)
     let budget = try validateSnapshot(snapshot, executionStrategy: executionStrategy)
     let diagnostics = RemoteComposeNativePlayerDiagnostics(
@@ -113,8 +107,7 @@ public enum NativeMacPolicy {
       case .action, .haptic, .playSound:
         strings = []
       }
-      try budget.recordEvent(
-        strings: strings, limits: executionLimits, strategy: executionStrategy)
+      try budget.recordEvent(strings: strings, strategy: executionStrategy)
     }
   }
 
@@ -122,17 +115,18 @@ public enum NativeMacPolicy {
     _ snapshot: NativeSwiftDocumentSnapshot,
     executionStrategy: RemoteComposeNativeExecutionStrategy
   ) throws -> NativeFrameBudget {
+    let executionLimits = executionStrategy.limits
     var budget = NativeFrameBudget(hostStrings: snapshot.hostStrings)
     try budget.validateDocumentDimensions(
       [Double(snapshot.width), Double(snapshot.height)], limits: executionLimits)
     var pending: [(NativeSwiftNodeSnapshot, Int)] = [(snapshot.root, 1)]
     while let (node, depth) = pending.popLast() {
-      try budget.recordNode(depth: depth, limits: executionLimits, strategy: executionStrategy)
+      try budget.recordNode(depth: depth, strategy: executionStrategy)
       try budget.recordStrings(
         [
           node.text?.value, node.custom?.config, node.accessibility?.contentDescription,
           node.accessibility?.text, node.accessibility?.stateDescription,
-        ], limits: executionLimits, strategy: executionStrategy)
+        ], strategy: executionStrategy)
       try budget.validateNumbers(
         [
           node.widthValue, node.heightValue, node.padding.left, node.padding.top,
@@ -144,7 +138,7 @@ public enum NativeMacPolicy {
       for command in node.commands {
         try budget.recordCommand(
           pathElementCount: command.path.count, strings: command.typesetStrings,
-          limits: executionLimits, strategy: executionStrategy)
+          strategy: executionStrategy)
         try budget.validateNumbers(
           command.geometryValues.map(Double.init), componentID: node.componentID,
           field: "draw geometry",

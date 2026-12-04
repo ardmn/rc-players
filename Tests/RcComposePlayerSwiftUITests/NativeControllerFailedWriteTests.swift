@@ -16,8 +16,7 @@
     private let long = NativeTestDocuments.overLimitText()
 
     private func lowTextLimit() -> RemoteComposeNativeExecutionLimits {
-      var limits = RemoteComposeNativeExecutionLimits.default
-      limits.maximumTextBytes = NativeTestDocuments.textLimitBytes
+      let limits = RemoteComposeNativeExecutionLimits(maximumTextBytes: NativeTestDocuments.textLimitBytes)
       return limits
     }
 
@@ -45,7 +44,7 @@
       try await settle(player)
       #expect(text(label, in: player.view) == "A")
       #expect(player.errors.all.count == 1, "\(player.errors.all)")
-      player.view.configureExecutionLimits(.default)
+      player.view.configureExecutionLimits(.init())
       try await settle(player)
       #expect(text(label, in: player.view) == "A")
     }

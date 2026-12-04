@@ -243,8 +243,7 @@
       try await setLocally(player, Self.visible, for: NativeTestDocuments.localName)
       try #require(errors.isEmpty, "\(errors)")
 
-      var limits = RemoteComposeNativeExecutionLimits.default
-      limits.maximumTextBytes = NativeTestDocuments.textLimitBytes
+      let limits = RemoteComposeNativeExecutionLimits(maximumTextBytes: NativeTestDocuments.textLimitBytes)
       player.view.configureExecutionLimits(limits)
       try await settle(player)
       #expect(errors.count == 1, "the over-long label is reported once: \(errors)")
@@ -274,8 +273,7 @@
     /// frame — and takes other writes, as upstream/main's reopen did.
     @Test func aRefusedValueDoesNotBlockOtherWritesAfterAReopen() async throws {
       var errors: [RemoteComposePlayerError] = []
-      var limits = RemoteComposeNativeExecutionLimits.default
-      limits.maximumTextBytes = NativeTestDocuments.textLimitBytes
+      let limits = RemoteComposeNativeExecutionLimits(maximumTextBytes: NativeTestDocuments.textLimitBytes)
       let player = try await player(limits: limits, onError: { errors.append($0) })
       #expect(
         player.controller.setString(
@@ -298,8 +296,7 @@
     /// session, opened under a limit it meets, takes it.
     @Test func aHostValueLeftOutOfAReopenIsOfferedToTheNextOne() async throws {
       var errors: [RemoteComposePlayerError] = []
-      var limits = RemoteComposeNativeExecutionLimits.default
-      limits.maximumTextBytes = NativeTestDocuments.textLimitBytes
+      let limits = RemoteComposeNativeExecutionLimits(maximumTextBytes: NativeTestDocuments.textLimitBytes)
       let player = try await player(limits: limits, onError: { errors.append($0) })
       let long = NativeTestDocuments.overLimitText()
       #expect(player.controller.setString(long, for: NativeTestDocuments.labelName))
@@ -311,7 +308,7 @@
       #expect(
         text(NativeTestDocuments.labelID, in: player.view) == NativeTestDocuments.labelInitial,
         "left out")
-      player.view.configureExecutionLimits(.default)
+      player.view.configureExecutionLimits(.init())
       try await settle(player)
       #expect(text(NativeTestDocuments.labelID, in: player.view) == long)
     }

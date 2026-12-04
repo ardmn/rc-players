@@ -48,18 +48,16 @@
     /// The host's absolute time at that instant, for the same reason: a calendar field must not
     /// jump when the refinement re-resolves.
     let wallClock: NativeSwiftWallClock?
-    private let limits: RemoteComposeNativeExecutionLimits
-    private let executionStrategy: RemoteComposeNativeExecutionStrategy
+    let executionStrategy: RemoteComposeNativeExecutionStrategy
 
     init(
       frame: NativeSnapshotSessionHandle.Frame, timeSeconds: TimeInterval,
-      limits: RemoteComposeNativeExecutionLimits,
-      executionStrategy: RemoteComposeNativeExecutionStrategy = .conservative,
+      executionStrategy: RemoteComposeNativeExecutionStrategy,
       androidCompatibility: RemoteComposeNativePlayerAndroidCompatibility = .disabled
     ) throws {
       try self.init(
         swiftSnapshot: frame.snapshot, timeSeconds: timeSeconds, wallClock: frame.wallClock,
-        limits: limits, executionStrategy: executionStrategy,
+        executionStrategy: executionStrategy,
         androidCompatibility: androidCompatibility)
       sessionCopy = frame.sessionCopy
       heldScrollLayout = frame.heldScrollLayout
@@ -83,7 +81,7 @@
         let snapshot = try? sessionCopy.refinedSnapshot(
           timeSeconds: timeSeconds, wallClock: wallClock, measuredComponents: measuredComponents),
         var document = try? NativeDocument(
-          swiftSnapshot: snapshot, timeSeconds: timeSeconds, wallClock: wallClock, limits: limits,
+          swiftSnapshot: snapshot, timeSeconds: timeSeconds, wallClock: wallClock,
           executionStrategy: executionStrategy, androidCompatibility: androidCompatibility)
       else { return nil }
       document.sessionCopy = sessionCopy
@@ -93,20 +91,21 @@
 
     private init(
       swiftSnapshot: NativeSwiftDocumentSnapshot, timeSeconds: TimeInterval,
-      wallClock: NativeSwiftWallClock?, limits: RemoteComposeNativeExecutionLimits,
+      wallClock: NativeSwiftWallClock?,
       executionStrategy: RemoteComposeNativeExecutionStrategy,
       androidCompatibility: RemoteComposeNativePlayerAndroidCompatibility
     ) throws {
       self.timeSeconds = timeSeconds
       self.wallClock = wallClock
-      try NativeFrameBudget.validate(limits)
+      let limits = executionStrategy.limits
+      try executionStrategy.validateLimits()
       var budget = NativeFrameBudget(hostStrings: swiftSnapshot.hostStrings)
       var downloadableByID: [Int: NativeDownloadableFont] = [:]
       try budget.validateDocumentDimensions(
         [Double(swiftSnapshot.width), Double(swiftSnapshot.height)], limits: limits)
       var pending: [(NativeSwiftNodeSnapshot, Int)] = [(swiftSnapshot.root, 1)]
       while let (node, depth) = pending.popLast() {
-        try budget.recordNode(depth: depth, limits: limits, strategy: executionStrategy)
+        try budget.recordNode(depth: depth, strategy: executionStrategy)
         try budget.validateLayoutDimension(
           value: Double(node.widthValue), type: node.widthType, componentID: node.componentID,
           field: "width", limits: limits)
@@ -121,7 +120,7 @@
           .map(Double.init), componentID: node.componentID, field: "layout", limits: limits)
         if let text = node.text {
           try budget.recordCommand(
-            pathElementCount: 0, strings: [text.value], limits: limits, strategy: executionStrategy)
+            pathElementCount: 0, strings: [text.value], strategy: executionStrategy)
           try budget.validateFinite(
             [text.size, text.weight].map(Double.init), componentID: node.componentID,
             field: "text")
@@ -137,7 +136,7 @@
         }
         for command in node.commands {
           try budget.recordCommand(
-            pathElementCount: command.path.count, strings: command.typesetStrings, limits: limits,
+            pathElementCount: command.path.count, strings: command.typesetStrings,
             strategy: executionStrategy)
           try budget.validateNumbers(
             command.geometryValues.map(Double.init)
@@ -147,10 +146,9 @@
             componentID: node.componentID, field: "draw", limits: limits)
         }
         if let custom = node.custom {
-          try budget.recordWork(
-            custom.properties.count, limits: limits, strategy: executionStrategy)
+          try budget.recordWork(custom.properties.count, strategy: executionStrategy)
           try budget.recordStrings(
-            [Optional(custom.config)] + custom.properties.map(\.textValue), limits: limits,
+            [Optional(custom.config)] + custom.properties.map(\.textValue),
             strategy: executionStrategy)
         }
         pending.append(contentsOf: node.children.map { ($0, depth + 1) })
@@ -159,7 +157,6 @@
       boundComponents = swiftSnapshot.boundComponents
       measuresScrolls = !swiftSnapshot.measuredScrolls.isEmpty
       bindsComponentSizes = !swiftSnapshot.sizeBoundComponents.isEmpty
-      self.limits = limits
       self.executionStrategy = executionStrategy
       density = CGFloat(swiftSnapshot.density)
       guard density.isFinite, density > 0 else {
