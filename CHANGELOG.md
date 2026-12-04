@@ -1,5 +1,13 @@
 # Changelog
 
+## [4.5.2](https://github.com/yschimke/rc-players/compare/v4.5.1...v4.5.2) (2026-12-04)
+
+
+### Bug Fixes
+
+* **deps:** update dependency ee.schimke.composeai:compose-preview-daemon-bom to v3.30.2 ([#1048](https://github.com/yschimke/rc-players/issues/1048)) ([f3c6ec3](https://github.com/yschimke/rc-players/commit/f3c6ec3af17f006f88d55603d30a2e7ac30f094a))
+* **ts-player:** scale literal text sizes by density in DP documents ([#1051](https://github.com/yschimke/rc-players/issues/1051)) ([d1a56d7](https://github.com/yschimke/rc-players/commit/d1a56d7ca080bd24ed23cafcdbac2bbac1d74ed4))
+
 ## [4.5.1](https://github.com/yschimke/rc-players/compare/v4.5.0...v4.5.1) (2026-12-03)
 
 
