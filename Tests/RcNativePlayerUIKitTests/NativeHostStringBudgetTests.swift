@@ -186,10 +186,8 @@ import Testing
       }
     }
 
-    @Test func appKitConservativeEvaluatorKeepsItsOriginalFunctionType() throws {
-      let evaluate:
-        (NativeSwiftDocumentSnapshot, NativeMacCompatibility) throws -> NativeMacPolicyReport =
-          NativeMacPolicy.evaluate
+    @Test func appKitConservativeEvaluatorStillResolvesWithoutTypeContext() throws {
+      let evaluate = NativeMacPolicy.evaluate
       let session = try NativeSwiftDocumentSession.open(data: Documents.label())
       let snapshot = try session.snapshot(timeSeconds: 0)
 

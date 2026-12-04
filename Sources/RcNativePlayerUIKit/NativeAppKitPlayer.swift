@@ -415,6 +415,7 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
       viewport: viewport, executionStrategy: .conservative)
   }
 
+  @_disfavoredOverload
   public static func renderPNG(
     data: Data,
     timeSeconds: TimeInterval = 0,
@@ -460,6 +461,7 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
       downloadedFonts: downloadedFonts, executionStrategy: .conservative)
   }
 
+  @_disfavoredOverload
   public static func renderPNG(
     data: Data,
     pixelWidth: Int,
@@ -547,6 +549,7 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
   }
 
   /// Builds an embeddable AppKit view using the host's execution strategy.
+  @_disfavoredOverload
   public static func makeView(
     data: Data,
     compatibility: NativeMacCompatibility = .compatible,
@@ -1341,6 +1344,7 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
       onFontFallback: onFontFallback, onEvent: onEvent, onDiagnostics: onDiagnostics, onError: onError)
   }
 
+  @_disfavoredOverload
   public func open(
     data: Data,
     title: String,
@@ -1390,6 +1394,7 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
       onError: onError)
   }
 
+  @_disfavoredOverload
   public func openNative(
     data: Data,
     title: String,

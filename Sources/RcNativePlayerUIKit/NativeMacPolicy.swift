@@ -45,6 +45,7 @@ public enum NativeMacPolicy {
     try evaluate(snapshot, compatibility: compatibility, executionStrategy: .conservative)
   }
 
+  @_disfavoredOverload
   public static func evaluate(
     _ snapshot: NativeSwiftDocumentSnapshot,
     compatibility: NativeMacCompatibility,

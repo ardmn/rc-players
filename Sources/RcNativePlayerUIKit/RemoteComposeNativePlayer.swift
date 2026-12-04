@@ -85,6 +85,7 @@
         onEvent: onEvent, onDiagnostics: onDiagnostics, onError: onError)
     }
 
+    @_disfavoredOverload
     public convenience init(
       data: Data,
       background: RemoteComposeNativePlayerBackground = .platformDefault,
@@ -147,6 +148,7 @@
     }
 
     @_spi(RemoteComposeController)
+    @_disfavoredOverload
     public init(
       data: Data,
       background: RemoteComposeNativePlayerBackground = .platformDefault,
@@ -606,6 +608,7 @@
         onEvent: onEvent, onDiagnostics: onDiagnostics, onError: onError)
     }
 
+    @_disfavoredOverload
     public convenience init(
       data: Data,
       background: RemoteComposeNativePlayerBackground = .platformDefault,
@@ -668,6 +671,7 @@
     }
 
     @_spi(RemoteComposeController)
+    @_disfavoredOverload
     public init(
       data: Data,
       background: RemoteComposeNativePlayerBackground = .platformDefault,
