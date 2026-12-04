@@ -80,10 +80,15 @@ Decorative continuous animation pauses under Reduce Motion.
 
 Malformed or over-budget input is reported in the control window. Safety is independent of
 compatibility: both modes enforce a 16 MiB encoded-document limit, finite and bounded geometry,
-20,000 nodes, 256 levels of nesting, 50,000 draw commands, 100,000 path elements, 16 KiB of text,
-and 200,000 work units per frame. Validation runs before the initial AppKit hierarchy is created and again before animated
-or event-driven snapshots replace the current frame. Host events share that frame budget and are
-validated before delivery.
+20,000 nodes, 256 levels of nesting, 50,000 draw commands, 100,000 path elements, 192 KiB of text,
+and 200,000 work units per frame. A document's own string counts at every place it is shown; a
+host's string counts once per frame, at most 48 KiB (the longest a document can make by itself),
+so four distinct host strings of that size fit when the frame shows no other text. Every place a
+host string is shown also costs work, at most 4 KiB, so a document can show a long host string in
+about 48 places per frame, not thousands. A host can write a string of 4,000 bytes at most until
+the Swift player accepts the longer ones AndroidX takes, so these caps do not bind yet. Validation runs before the initial AppKit hierarchy is
+created and again before animated or event-driven snapshots replace the current frame. Host
+events share that frame budget and are validated before delivery.
 
 The pure-Swift decoder rejects unsupported or malformed operation families instead of silently
 falling back to CMP. `Compatible` and `Strict` retain distinct host-facing policy identities so

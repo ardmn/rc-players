@@ -68,6 +68,14 @@ extension NativeSwiftDocumentSession {
     return write(value, to: variable)
   }
 
+  /// `value` in native UTF-8 storage, so the frame budget reads its length and finds it in O(1)
+  /// (`NativeOnceChargedStrings`); a bridged `NSString` is copied once here instead.
+  private static func nativeHostString(_ value: String) -> String {
+    var native = value
+    native.makeContiguousUTF8()
+    return native
+  }
+
   /// Writes a host's or a carried value into `variable`, once the declarations accept it.
   private func write(_ value: NativeSwiftNamedValue, to variable: ParsedNamedVariable) -> Bool {
     guard NativeSwiftNamedVariableDeclarations.accepts(value, by: variable) else { return false }
@@ -78,7 +86,8 @@ extension NativeSwiftDocumentSession {
       setFloat(variableID, float)
       writtenFloatIDs.insert(variableID)
     case .text(let text):
-      setText(variableID, text)
+      setText(variableID, Self.nativeHostString(text))
+      hostTextIDs.insert(variableID)
     case .color(let argb):
       colors[variableID] = argb
       hostSetColors.insert(variableID)
@@ -179,6 +188,7 @@ extension NativeSwiftDocumentSession {
       // Drop the override instead of writing the text back, so the document can change it again.
       overrideText(textID: variableID, text: nil)
       writtenIntegerAndTextIDs.remove(variableID)
+      hostTextIDs.remove(variableID)
     case NativeSwiftNamedVariableType.color:
       // No longer the host's, so the document's dark palette applies to it again.
       colors[variableID] = document.colors[variableID]
@@ -215,7 +225,8 @@ extension NativeSwiftDocumentSession {
         $0.type == propertyID && $0.dataType == NativeSwiftCustomPropertyType.textReturn
       })
     else { return false }
-    setText(property.valueBits, value)
+    setText(property.valueBits, Self.nativeHostString(value))
+    hostTextIDs.insert(property.valueBits)
     invalidateResolution()
     return true
   }

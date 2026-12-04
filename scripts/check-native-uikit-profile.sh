@@ -119,9 +119,19 @@ def integer_default(relative, pattern):
     source = (repo / relative).read_text()
     match = re.search(pattern, source)
     assert match, f"profile drift: {pattern!r} missing from {relative}"
-    expression = match.group(1)
-    assert re.fullmatch(r"[\d_ *]+", expression), f"unsupported limit expression: {expression}"
+    # A default may name a `static let` constant of the same file, e.g. `4 * longestDocumentTextBytes`.
+    expression = re.sub(
+        r"[A-Za-z]\w*",
+        lambda name: f"({constant_expression(source, name.group(0), relative)})",
+        match.group(1),
+    )
+    assert re.fullmatch(r"[\d_ *()]+", expression), f"unsupported limit expression: {expression}"
     return eval(expression.replace("_", ""), {"__builtins__": {}}, {})
+
+def constant_expression(source, name, relative):
+    match = re.search(rf"static let {name} = ([\d_ *]+)\n", source)
+    assert match, f"profile drift: constant {name} missing from {relative}"
+    return match.group(1).strip()
 
 wire = "rc-player/protocol/src/commonMain/kotlin/ee/schimke/composeai/rcplayer/protocol/RcWire.kt"
 linker = "rc-player/runtime/src/commonMain/kotlin/ee/schimke/composeai/rcplayer/runtime/RcDocumentLinker.kt"
@@ -145,7 +155,7 @@ implemented_limits = {
     "nativeNesting": integer_default(native, r"maximumNestingDepth: Int = ([\d_ *]+)"),
     "nativeDrawCommands": integer_default(native, r"maximumDrawCommandCount: Int = ([\d_ *]+)"),
     "nativePathElements": integer_default(native, r"maximumPathElementCount: Int = ([\d_ *]+)"),
-    "nativeTextBytes": integer_default(native, r"maximumTextBytes: Int = ([\d_ *]+)"),
+    "nativeTextBytes": integer_default(native, r"maximumTextBytes: Int = ([\w *]+)"),
     "nativeCanvasDimension": integer_default(native, r"maximumCanvasDimension: Double = ([\d_ *]+)"),
     "nativeCoordinateMagnitude": integer_default(native, r"maximumCoordinateMagnitude: Double = ([\d_ *]+)"),
     "nativeFrameWork": integer_default(native, r"maximumFrameWork: Int = ([\d_ *]+)"),
