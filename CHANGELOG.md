@@ -1,5 +1,29 @@
 # Changelog
 
+## [4.5.2](https://github.com/yschimke/rc-players/compare/v4.5.1...v4.5.2) (2026-12-04)
+
+
+### Bug Fixes
+
+* **deps:** update dependency ee.schimke.composeai:compose-preview-daemon-bom to v3.30.2 ([#1048](https://github.com/yschimke/rc-players/issues/1048)) ([f3c6ec3](https://github.com/yschimke/rc-players/commit/f3c6ec3af17f006f88d55603d30a2e7ac30f094a))
+* **ts-player:** scale literal text sizes by density in DP documents ([#1051](https://github.com/yschimke/rc-players/issues/1051)) ([d1a56d7](https://github.com/yschimke/rc-players/commit/d1a56d7ca080bd24ed23cafcdbac2bbac1d74ed4))
+
+## [4.5.1](https://github.com/yschimke/rc-players/compare/v4.5.0...v4.5.1) (2026-12-03)
+
+
+### Bug Fixes
+
+* **deps:** update dependency androidx.annotation:annotation to v1.11.0 ([#1047](https://github.com/yschimke/rc-players/issues/1047)) ([34db1dd](https://github.com/yschimke/rc-players/commit/34db1dd38c636fba35ff6021adbff76c17f6187c))
+* **deps:** update kotlin to v2.5.0 ([#1044](https://github.com/yschimke/rc-players/issues/1044)) ([a9a27b2](https://github.com/yschimke/rc-players/commit/a9a27b2aceb84e2ef8752f89860037809cf2c54a))
+* **native-uikit:** a clipped multi-line UILabel wraps its last line, as AndroidX does ([#1043](https://github.com/yschimke/rc-players/issues/1043)) ([9834620](https://github.com/yschimke/rc-players/commit/983462097980474bfb93f694afb58ad4811ddf50))
+* **native-uikit:** count a host string once per frame against the text budget ([#1036](https://github.com/yschimke/rc-players/issues/1036)) ([d69b728](https://github.com/yschimke/rc-players/commit/d69b728bfe8c0834f69dbe02acfac47a40e43e84))
+* **native-uikit:** place a bitmap in whole pixels without trapping, as ImageScaling does ([#1038](https://github.com/yschimke/rc-players/issues/1038)) ([1b5f03e](https://github.com/yschimke/rc-players/commit/1b5f03e5f3c2dbc5a0734b946d0619666dbe5f09))
+* **players:** a marquee with a negative velocity sweeps as AndroidX's does ([#1033](https://github.com/yschimke/rc-players/issues/1033)) ([9ee6e52](https://github.com/yschimke/rc-players/commit/9ee6e522a8b07f3f3c1866eab2009d71be6a2673))
+* **players:** align a text by the low 16 bits of its alignment word, as CoreText does ([#1030](https://github.com/yschimke/rc-players/issues/1030)) ([d63d1bf](https://github.com/yschimke/rc-players/commit/d63d1bfedb5024ddc97392ff8aef6d0b87fe4f77))
+* **players:** round, fract, min and max as Java's Math does ([#1028](https://github.com/yschimke/rc-players/issues/1028)) ([e1a7aca](https://github.com/yschimke/rc-players/commit/e1a7acafb28b41a441bfa85e7a8cd2f03638ed97))
+* **players:** take a text size and weight as Android's Paint does ([#1034](https://github.com/yschimke/rc-players/issues/1034)) ([e1989ab](https://github.com/yschimke/rc-players/commit/e1989ab79696118a0854e8dbc45a2f5a41670a9c))
+* **runtime:** a spring whose target is not finite stops repainting ([#1037](https://github.com/yschimke/rc-players/issues/1037)) ([46c73b7](https://github.com/yschimke/rc-players/commit/46c73b7e65e6deae12c7d72d96bd112096487533))
+
 ## [4.5.0](https://github.com/yschimke/rc-players/compare/v4.4.1...v4.5.0) (2026-12-01)
 
 

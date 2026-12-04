@@ -1533,7 +1533,7 @@
         guard let frame = update.frame, !supersededByQueuedInput || Self.isNamedWrite(input) else {
           // No frame (a scroll layout the screen already shows), or a queued input will install
           // its own: deliver the events without building this frame.
-          var budget = NativeFrameBudget()
+          var budget = NativeFrameBudget(hostStrings: update.frame?.snapshot.hostStrings ?? [])
           try validateEvents(update.events, budget: &budget)
           dispatch(update.events, generation: generation)
           return outcome

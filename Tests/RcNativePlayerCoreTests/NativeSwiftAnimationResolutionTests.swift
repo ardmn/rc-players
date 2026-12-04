@@ -115,7 +115,7 @@ import Testing
       #expect(samples.last == 1, "\(samples.last as Any)")
     }
     withKnownIssue("a spring integrates a long frame gap in one unstable step") {
-      #expect(!settled.needsContinuousFrames)
+      #expect(samples.last == 1 && !settled.needsContinuousFrames, "\(samples.last as Any)")
     }
   }
 
@@ -138,6 +138,168 @@ import Testing
     }
     withKnownIssue("a spring integrates a long frame gap in one unstable step") {
       #expect(next < first && next > 0, "\(next)")
+    }
+  }
+
+  /// `RcFloatExpressionRuntimeTest.aSpringNaNAtStartupSettlesOnTheFirstFiniteTarget`.
+  @Test func aSpringNaNAtStartupSettlesOnTheFirstFiniteTarget() throws {
+    let spring = try SpringFrames(target: .nan, firstFrameSeconds: CL4474215.frameSeconds)
+    for _ in 1..<CL4474215.startupNaNFrames { spring.nextFrame() }
+
+    #expect(spring.animatedValue.isNaN, "\(spring.animatedValue)")
+    #expect(!spring.requestsFrames, "a spring towards NaN asks for frames")
+    spring.target = CL4474215.halfDone
+    spring.expectSettlesQuietly(at: CL4474215.halfDone)
+  }
+
+  /// `RcFloatExpressionRuntimeTest.aSpring{NaN,Infinite,NegativeInfinite}MidMotion…`.
+  @Test(arguments: [Float.nan, .infinity, -.infinity])
+  func aSpringNonFiniteMidMotionSettlesOnTheNextFiniteTarget(nonFinite: Float) throws {
+    let spring = try SpringFrames(target: 0, firstFrameSeconds: CL4474215.frameSeconds)
+    spring.target = 1
+    for _ in 0..<CL4474215.framesToMidMotion { spring.nextFrame() }
+    let margin = CL4474215.midMotionMargin
+    #expect((margin...1 - margin).contains(spring.animatedValue), "\(spring.animatedValue)")
+
+    spring.target = nonFinite
+    spring.nextFrame()
+
+    #expect(spring.animatedValue.isNaN, "\(spring.animatedValue)")
+    #expect(!spring.requestsFrames, "a spring towards \(nonFinite) asks for frames")
+    spring.target = 1
+    spring.expectSettlesQuietly(at: 1)
+  }
+
+  /// `RcFloatExpressionRuntimeTest.aSettledSpring{NaN,Infinite}ForTwoFrames…`; the spring is
+  /// settled by a second of frames first, since this runtime starts a spring at 0.
+  @Test(arguments: [Float.nan, .infinity])
+  func aSettledSpringNonFiniteForTwoFramesSettlesOnTheNextFiniteTarget(nonFinite: Float) throws {
+    let spring = try SpringFrames(target: 1, firstFrameSeconds: CL4474215.frameSeconds)
+    spring.expectSettlesQuietly(at: 1)
+
+    spring.target = nonFinite
+    for _ in 0..<2 { spring.nextFrame() }
+
+    #expect(spring.animatedValue.isNaN, "\(spring.animatedValue)")
+    #expect(!spring.requestsFrames, "a spring towards \(nonFinite) asks for frames")
+    spring.target = CL4474215.halfDone
+    spring.expectSettlesQuietly(at: CL4474215.halfDone)
+  }
+
+  /// Kotlin's test of the same name, with the target written within the frame, since this runtime
+  /// steps a settled spring on retarget.
+  @Test func aSettledSpringTowardsNaNKeepsItsValueOnTheFirstFrameAndAsksForNoFrame() throws {
+    let spring = try SpringFrames(target: 1, firstFrameSeconds: CL4474215.frameSeconds)
+    spring.expectSettlesQuietly(at: 1)
+
+    spring.target = .nan
+    spring.sameFrame()
+
+    #expect(spring.animatedValue == 1)
+    #expect(!spring.requestsFrames, "a spring towards NaN asks for frames")
+  }
+
+  /// `RcFloatExpressionRuntimeTest.aSpringInfiniteAtStartupSettlesOnTheFirstFiniteTarget`.
+  @Test func aSpringInfiniteAtStartupSettlesOnTheFirstFiniteTarget() throws {
+    let spring = try SpringFrames(target: .infinity, firstFrameSeconds: 0)
+
+    withKnownIssue("a spring starts at 0 rather than at its first target") {
+      #expect(spring.animatedValue == .infinity, "\(spring.animatedValue)")
+    }
+    spring.target = CL4474215.halfDone
+    spring.expectSettlesQuietly(at: CL4474215.halfDone)
+  }
+
+  /// `RcFloatExpressionRuntimeTest.aSettledSpringInfiniteForOneFrameSpringsToTheNextFiniteTarget`.
+  @Test func aSettledSpringInfiniteForOneFrameSpringsToTheNextFiniteTarget() throws {
+    let spring = try SpringFrames(target: 1, firstFrameSeconds: CL4474215.frameSeconds)
+    spring.expectSettlesQuietly(at: 1)
+    spring.target = .infinity
+    spring.nextFrame()
+    withKnownIssue("a spring steps a settled spring on retarget") {
+      #expect(spring.animatedValue == 1, "\(spring.animatedValue)")
+    }
+
+    spring.target = CL4474215.halfDone
+    spring.nextFrame()
+
+    let midMotion = CL4474215.halfDone + CL4474215.midMotionMargin..<1
+    withKnownIssue("a spring steps a settled spring on retarget") {
+      #expect(midMotion.contains(spring.animatedValue), "snapped to \(spring.animatedValue)")
+    }
+    spring.expectSettlesQuietly(at: CL4474215.halfDone)
+  }
+
+  /// The constants of the `floatExpressionSpring_*` tests in AndroidX CL 4474215 (b/591464230),
+  /// `remote-core/src/test/.../SpringStopEngineTest.java`; a target here is their `done / total`.
+  private enum CL4474215 {
+    /// One frame at about 60 fps.
+    static let frameSeconds: Float = 0.016
+    /// Frames in about one second at `frameSeconds`.
+    static let framesPerSecond = 60
+    /// How far a value must be from both ends of a move to count as mid-motion, not snapped.
+    static let midMotionMargin: Float = 0.05
+    /// How close a value must be to its target after a second of frames.
+    static let settledTolerance: Float = 0.001
+    /// How close a value must stay to its target while no frames are requested.
+    static let quietTolerance: Float = 0.0001
+    /// `done 1 / total 2`.
+    static let halfDone: Float = 0.5
+    /// Frames towards 1 before a move counts as mid-motion.
+    static let framesToMidMotion = 5
+    /// Frames of `0 / 0` at startup.
+    static let startupNaNFrames = 3
+  }
+
+  /// The `spring` runtime over one host value, evaluated at `frameSeconds` steps from its first.
+  private final class SpringFrames {
+    var target: Float
+    private(set) var seconds: Float
+    private(set) var animatedValue: Float = .nan
+    private let runtime: NativeSwiftFloatAnimationRuntime
+
+    init(target: Float, firstFrameSeconds: Float) throws {
+      self.target = target
+      seconds = firstFrameSeconds
+      runtime = try NativeSwiftFloatAnimationRuntime(
+        animationWords: NativeSwiftAnimationResolutionTests.spring.map {
+          UInt32(truncatingIfNeeded: $0)
+        },
+        offset: 0)
+      sameFrame()
+    }
+
+    /// Whether the player must draw another frame: what `needsContinuousFrames` reads.
+    var requestsFrames: Bool { runtime.isAnimating(at: seconds) }
+
+    func nextFrame() {
+      seconds += CL4474215.frameSeconds
+      sameFrame()
+    }
+
+    /// Evaluates again at the current frame's time, as a host write within a frame does.
+    func sameFrame() {
+      animatedValue = runtime.evaluate(target: target, at: seconds)
+    }
+
+    /// CL 4474215's `assertSettlesQuietly`: after a second of frames the value is within
+    /// `settledTolerance` of `expected`; through a further second it asks for no frame and stays
+    /// within `quietTolerance`.
+    func expectSettlesQuietly(
+      at expected: Float, sourceLocation: SourceLocation = #_sourceLocation
+    ) {
+      for _ in 0..<CL4474215.framesPerSecond { nextFrame() }
+      #expect(
+        abs(animatedValue - expected) <= CL4474215.settledTolerance, "\(animatedValue)",
+        sourceLocation: sourceLocation)
+      for _ in 0..<CL4474215.framesPerSecond {
+        nextFrame()
+        #expect(
+          !requestsFrames, "asked for a frame at t=\(seconds)", sourceLocation: sourceLocation)
+        #expect(
+          abs(animatedValue - expected) <= CL4474215.quietTolerance, "\(animatedValue)",
+          sourceLocation: sourceLocation)
+      }
     }
   }
 }

@@ -276,6 +276,9 @@ internal class RcSpringAnimation(description: List<RcFloatWord>) {
    * AndroidX `FloatExpression.updateVariables`' handling of the same case.
    */
   fun retarget(value: Float, time: Float) {
+    // A step towards a NaN or infinite target leaves the spring non-finite; it restarts at rest
+    // on the next target, as AndroidX CL 4474215 (b/591464230) does.
+    if (!isFinite()) return settleAt(value, time)
     if (isStopped()) value(time)
     setTarget(value)
   }
@@ -289,7 +292,14 @@ internal class RcSpringAnimation(description: List<RcFloatWord>) {
     return position
   }
 
-  fun isRunning(): Boolean = !isStopped()
+  /**
+   * Whether the spring needs another frame. Towards a NaN target it doesn't (AndroidX
+   * `FloatExpression.apply`), nor once its state is NaN or infinite: no frame can change that.
+   */
+  fun isRunning(): Boolean = !isStopped() && isFinite() && !target.isNaN()
+
+  /** Whether the position and velocity are finite (CL 4474215's `SpringStopEngine.isFinite`). */
+  private fun isFinite(): Boolean = position.isFinite() && velocity.isFinite()
 
   private fun isStopped(): Boolean {
     val displacement = position - target

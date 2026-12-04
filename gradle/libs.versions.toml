@@ -6,7 +6,7 @@ ktor = "3.6.2"
 # `Kotlin version too new`, which fails the `Analyze (java-kotlin)` job as a configuration error
 # and leaves the repo's main language unscanned. Bump once the CodeQL bundle catches up (the
 # alternative, disabling Kotlin extraction, would trade away the scan itself).
-kotlin = "2.4.21"
+kotlin = "2.5.0"
 # Kotlin language/api floor for published modules. Set lower than `kotlin`
 # so consumers on an older Kotlin can still link against our artifacts —
 # tapmoc enforces this and fails the build if a transitive API dep raises
@@ -207,7 +207,7 @@ composeai-contracts = "3.48.0"
 # that changed, so a coordinate is not guaranteed to exist at the release version: 3.13.0 ships
 # `data-layoutinspector-connector:3.13.0` but `data-fonts-google` is still at 3.12.0. The BOM maps
 # every module to the version it is actually published at for that release.
-composeai-preview-daemon = "3.30.0"
+composeai-preview-daemon = "3.30.2"
 
 [libraries]
 # `third_party/remote-generator`'s compile classpath, at the versions androidx-main builds it with.
