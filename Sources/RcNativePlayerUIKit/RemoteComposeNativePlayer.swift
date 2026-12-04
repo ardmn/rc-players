@@ -79,14 +79,44 @@
         data: data, background: background, compatibilityPolicy: compatibilityPolicy,
         androidCompatibility: androidCompatibility, contentSizing: contentSizing,
         fontCompatibility: fontCompatibility, resourceLimits: resourceLimits,
-        executionLimits: executionLimits, customComponents: customComponents,
+        executionLimits: executionLimits, executionStrategy: .conservative,
+        customComponents: customComponents, resourceResolver: resourceResolver,
+        downloadableFontResolver: downloadableFontResolver, clock: clock,
+        onEvent: onEvent, onDiagnostics: onDiagnostics, onError: onError)
+    }
+
+    public convenience init(
+      data: Data,
+      background: RemoteComposeNativePlayerBackground = .platformDefault,
+      compatibilityPolicy: RemoteComposeNativePlayerCompatibilityPolicy = .compatible,
+      androidCompatibility: RemoteComposeNativePlayerAndroidCompatibility = .disabled,
+      contentSizing: RemoteComposeNativePlayerContentSizing = .fitDocument,
+      fontCompatibility: RemoteComposeAppleFontCompatibility = .standard,
+      resourceLimits: RemoteComposeNativeResourceLimits = .default,
+      executionLimits: RemoteComposeNativeExecutionLimits = .default,
+      executionStrategy: RemoteComposeNativeExecutionStrategy,
+      customComponents: RemoteComposeNativeCustomComponentRegistry? = nil,
+      resourceResolver: (any RemoteComposeNativeResourceResolving)? =
+        RemoteComposeNativeURLSessionResourceResolver.shared,
+      downloadableFontResolver: (any RemoteComposeDownloadableFontResolving)? = nil,
+      clock: any RemoteComposeNativePlayerClock = RemoteComposeNativeSystemClock(),
+      onEvent: @escaping (RemoteComposeNativePlayerEvent) -> Void = { _ in },
+      onDiagnostics: @escaping (RemoteComposeNativePlayerDiagnostics) -> Void = { _ in },
+      onError: @escaping (RemoteComposeNativePlayerError) -> Void = { _ in }
+    ) {
+      self.init(
+        data: data, background: background, compatibilityPolicy: compatibilityPolicy,
+        androidCompatibility: androidCompatibility, contentSizing: contentSizing,
+        fontCompatibility: fontCompatibility, resourceLimits: resourceLimits,
+        executionLimits: executionLimits, executionStrategy: executionStrategy,
+        customComponents: customComponents,
         resourceResolver: resourceResolver, downloadableFontResolver: downloadableFontResolver,
         clock: clock, initialNamedValues: [], onEvent: onEvent, onDiagnostics: onDiagnostics,
         onError: onError)
     }
 
     @_spi(RemoteComposeController)
-    public init(
+    public convenience init(
       data: Data,
       background: RemoteComposeNativePlayerBackground = .platformDefault,
       compatibilityPolicy: RemoteComposeNativePlayerCompatibilityPolicy = .compatible,
@@ -105,6 +135,38 @@
       onDiagnostics: @escaping (RemoteComposeNativePlayerDiagnostics) -> Void = { _ in },
       onError: @escaping (RemoteComposeNativePlayerError) -> Void = { _ in }
     ) {
+      self.init(
+        data: data, background: background, compatibilityPolicy: compatibilityPolicy,
+        androidCompatibility: androidCompatibility, contentSizing: contentSizing,
+        fontCompatibility: fontCompatibility, resourceLimits: resourceLimits,
+        executionLimits: executionLimits, executionStrategy: .conservative,
+        customComponents: customComponents, resourceResolver: resourceResolver,
+        downloadableFontResolver: downloadableFontResolver, clock: clock,
+        initialNamedValues: initialNamedValues,
+        onEvent: onEvent, onDiagnostics: onDiagnostics, onError: onError)
+    }
+
+    @_spi(RemoteComposeController)
+    public init(
+      data: Data,
+      background: RemoteComposeNativePlayerBackground = .platformDefault,
+      compatibilityPolicy: RemoteComposeNativePlayerCompatibilityPolicy = .compatible,
+      androidCompatibility: RemoteComposeNativePlayerAndroidCompatibility = .disabled,
+      contentSizing: RemoteComposeNativePlayerContentSizing = .fitDocument,
+      fontCompatibility: RemoteComposeAppleFontCompatibility = .standard,
+      resourceLimits: RemoteComposeNativeResourceLimits = .default,
+      executionLimits: RemoteComposeNativeExecutionLimits = .default,
+      executionStrategy: RemoteComposeNativeExecutionStrategy,
+      customComponents: RemoteComposeNativeCustomComponentRegistry? = nil,
+      resourceResolver: (any RemoteComposeNativeResourceResolving)? =
+        RemoteComposeNativeURLSessionResourceResolver.shared,
+      downloadableFontResolver: (any RemoteComposeDownloadableFontResolving)? = nil,
+      clock: any RemoteComposeNativePlayerClock = RemoteComposeNativeSystemClock(),
+      initialNamedValues: [(name: String, value: RemoteComposeNativeNamedValue)],
+      onEvent: @escaping (RemoteComposeNativePlayerEvent) -> Void = { _ in },
+      onDiagnostics: @escaping (RemoteComposeNativePlayerDiagnostics) -> Void = { _ in },
+      onError: @escaping (RemoteComposeNativePlayerError) -> Void = { _ in }
+    ) {
       let customComponents = customComponents ?? RemoteComposeNativeCustomComponentRegistry()
       playerView = RemoteComposeNativePlayerView(
         data: data, background: background, compatibilityPolicy: compatibilityPolicy,
@@ -112,6 +174,7 @@
         contentSizing: contentSizing,
         fontCompatibility: fontCompatibility,
         resourceLimits: resourceLimits, executionLimits: executionLimits,
+        executionStrategy: executionStrategy,
         customComponents: customComponents,
         resourceResolver: resourceResolver,
         downloadableFontResolver: downloadableFontResolver,
@@ -423,6 +486,7 @@
     public var onError: (RemoteComposeNativePlayerError) -> Void
     public private(set) var resourceLimits: RemoteComposeNativeResourceLimits
     public private(set) var executionLimits: RemoteComposeNativeExecutionLimits
+    private let executionStrategy: RemoteComposeNativeExecutionStrategy
     public private(set) var customComponents: RemoteComposeNativeCustomComponentRegistry
     private var customComponentsRevision: UInt
     public private(set) var resourceResolver: (any RemoteComposeNativeResourceResolving)?
@@ -536,14 +600,44 @@
         data: data, background: background, compatibilityPolicy: compatibilityPolicy,
         androidCompatibility: androidCompatibility, contentSizing: contentSizing,
         fontCompatibility: fontCompatibility, resourceLimits: resourceLimits,
-        executionLimits: executionLimits, customComponents: customComponents,
+        executionLimits: executionLimits, executionStrategy: .conservative,
+        customComponents: customComponents, resourceResolver: resourceResolver,
+        downloadableFontResolver: downloadableFontResolver, clock: clock,
+        onEvent: onEvent, onDiagnostics: onDiagnostics, onError: onError)
+    }
+
+    public convenience init(
+      data: Data,
+      background: RemoteComposeNativePlayerBackground = .platformDefault,
+      compatibilityPolicy: RemoteComposeNativePlayerCompatibilityPolicy = .compatible,
+      androidCompatibility: RemoteComposeNativePlayerAndroidCompatibility = .disabled,
+      contentSizing: RemoteComposeNativePlayerContentSizing = .fitDocument,
+      fontCompatibility: RemoteComposeAppleFontCompatibility = .standard,
+      resourceLimits: RemoteComposeNativeResourceLimits = .default,
+      executionLimits: RemoteComposeNativeExecutionLimits = .default,
+      executionStrategy: RemoteComposeNativeExecutionStrategy,
+      customComponents: RemoteComposeNativeCustomComponentRegistry? = nil,
+      resourceResolver: (any RemoteComposeNativeResourceResolving)? =
+        RemoteComposeNativeURLSessionResourceResolver.shared,
+      downloadableFontResolver: (any RemoteComposeDownloadableFontResolving)? = nil,
+      clock: any RemoteComposeNativePlayerClock = RemoteComposeNativeSystemClock(),
+      onEvent: @escaping (RemoteComposeNativePlayerEvent) -> Void = { _ in },
+      onDiagnostics: @escaping (RemoteComposeNativePlayerDiagnostics) -> Void = { _ in },
+      onError: @escaping (RemoteComposeNativePlayerError) -> Void = { _ in }
+    ) {
+      self.init(
+        data: data, background: background, compatibilityPolicy: compatibilityPolicy,
+        androidCompatibility: androidCompatibility, contentSizing: contentSizing,
+        fontCompatibility: fontCompatibility, resourceLimits: resourceLimits,
+        executionLimits: executionLimits, executionStrategy: executionStrategy,
+        customComponents: customComponents,
         resourceResolver: resourceResolver, downloadableFontResolver: downloadableFontResolver,
         clock: clock, initialNamedValues: [], onEvent: onEvent, onDiagnostics: onDiagnostics,
         onError: onError)
     }
 
     @_spi(RemoteComposeController)
-    public init(
+    public convenience init(
       data: Data,
       background: RemoteComposeNativePlayerBackground = .platformDefault,
       compatibilityPolicy: RemoteComposeNativePlayerCompatibilityPolicy = .compatible,
@@ -562,6 +656,38 @@
       onDiagnostics: @escaping (RemoteComposeNativePlayerDiagnostics) -> Void = { _ in },
       onError: @escaping (RemoteComposeNativePlayerError) -> Void = { _ in }
     ) {
+      self.init(
+        data: data, background: background, compatibilityPolicy: compatibilityPolicy,
+        androidCompatibility: androidCompatibility, contentSizing: contentSizing,
+        fontCompatibility: fontCompatibility, resourceLimits: resourceLimits,
+        executionLimits: executionLimits, executionStrategy: .conservative,
+        customComponents: customComponents, resourceResolver: resourceResolver,
+        downloadableFontResolver: downloadableFontResolver, clock: clock,
+        initialNamedValues: initialNamedValues,
+        onEvent: onEvent, onDiagnostics: onDiagnostics, onError: onError)
+    }
+
+    @_spi(RemoteComposeController)
+    public init(
+      data: Data,
+      background: RemoteComposeNativePlayerBackground = .platformDefault,
+      compatibilityPolicy: RemoteComposeNativePlayerCompatibilityPolicy = .compatible,
+      androidCompatibility: RemoteComposeNativePlayerAndroidCompatibility = .disabled,
+      contentSizing: RemoteComposeNativePlayerContentSizing = .fitDocument,
+      fontCompatibility: RemoteComposeAppleFontCompatibility = .standard,
+      resourceLimits: RemoteComposeNativeResourceLimits = .default,
+      executionLimits: RemoteComposeNativeExecutionLimits = .default,
+      executionStrategy: RemoteComposeNativeExecutionStrategy,
+      customComponents: RemoteComposeNativeCustomComponentRegistry? = nil,
+      resourceResolver: (any RemoteComposeNativeResourceResolving)? =
+        RemoteComposeNativeURLSessionResourceResolver.shared,
+      downloadableFontResolver: (any RemoteComposeDownloadableFontResolving)? = nil,
+      clock: any RemoteComposeNativePlayerClock = RemoteComposeNativeSystemClock(),
+      initialNamedValues: [(name: String, value: RemoteComposeNativeNamedValue)],
+      onEvent: @escaping (RemoteComposeNativePlayerEvent) -> Void = { _ in },
+      onDiagnostics: @escaping (RemoteComposeNativePlayerDiagnostics) -> Void = { _ in },
+      onError: @escaping (RemoteComposeNativePlayerError) -> Void = { _ in }
+    ) {
       playerBackground = background
       self.compatibilityPolicy = compatibilityPolicy
       self.androidCompatibility = androidCompatibility
@@ -569,6 +695,7 @@
       self.fontCompatibility = fontCompatibility
       self.resourceLimits = resourceLimits
       self.executionLimits = executionLimits
+      self.executionStrategy = executionStrategy
       let customComponents = customComponents ?? RemoteComposeNativeCustomComponentRegistry()
       self.customComponents = customComponents
       customComponentsRevision = customComponents.revision
@@ -881,6 +1008,7 @@
       }
       let generation = self.generation
       let executionLimits = executionLimits
+      let executionStrategy = executionStrategy
       let compatibilityPolicy = compatibilityPolicy
       let androidCompatibility = androidCompatibility
       let hostDensity = hostDensity
@@ -962,7 +1090,7 @@
             onFirstFrameModelBuilt?()
             let model = try NativeDocument(
               frame: frame, timeSeconds: 0, limits: executionLimits,
-              androidCompatibility: androidCompatibility)
+              executionStrategy: executionStrategy, androidCompatibility: androidCompatibility)
             return NativeOpenedFirstFrame(
               engine: engine, frame: frame, model: model,
               diagnostics: model.diagnostics(
@@ -976,7 +1104,8 @@
                 policy: compatibilityPolicy, diagnostics: opened.diagnostics)
             else { throw RemoteComposeNativePlayerError.incompatible(opened.diagnostics) }
             try Self.validateExecution(
-              opened.model, events: opened.frame.effects, limits: executionLimits)
+              opened.model, events: opened.frame.effects, limits: executionLimits,
+              executionStrategy: executionStrategy)
           }
           /// Why `opened` will not be presented, or nil when it will.
           func renderingError(_ opened: NativeOpenedFirstFrame) -> (any Error)? {
@@ -1403,7 +1532,7 @@
         guard generation == self.generation else { return }
         let model = try NativeDocument(
           frame: frame, timeSeconds: request.time, limits: executionLimits,
-          androidCompatibility: androidCompatibility)
+          executionStrategy: executionStrategy, androidCompatibility: androidCompatibility)
         try validate(model)
         try validateExecution(model, events: frame.effects)
         guard generation == self.generation else { return }
@@ -1543,7 +1672,7 @@
         // after it, whatever happens to be queued.
         let model = try NativeDocument(
           frame: frame, timeSeconds: update.timeSeconds, limits: executionLimits,
-          androidCompatibility: androidCompatibility)
+          executionStrategy: executionStrategy, androidCompatibility: androidCompatibility)
         try validateExecution(model, events: update.events)
         try validate(model)
         guard generation == self.generation else { return outcome }
@@ -1594,51 +1723,61 @@
     private func validateExecution(
       _ model: NativeDocument, events: [RemoteComposeNativePlayerEvent]
     ) throws {
-      try Self.validateExecution(model, events: events, limits: executionLimits)
+      try Self.validateExecution(
+        model, events: events, limits: executionLimits, executionStrategy: executionStrategy)
     }
 
     /// Whether a frame's work and the events it raises fit `limits`, as the player checks every
     /// frame before installing it.
     private nonisolated static func validateExecution(
       _ model: NativeDocument, events: [RemoteComposeNativePlayerEvent],
-      limits: RemoteComposeNativeExecutionLimits
+      limits: RemoteComposeNativeExecutionLimits,
+      executionStrategy: RemoteComposeNativeExecutionStrategy
     ) throws {
       var budget = model.executionBudget
-      try validateEvents(events, budget: &budget, limits: limits)
+      try validateEvents(
+        events, budget: &budget, limits: limits, executionStrategy: executionStrategy)
     }
 
     private func validateEvents(
       _ events: [RemoteComposeNativePlayerEvent], budget: inout NativeFrameBudget
     ) throws {
-      try Self.validateEvents(events, budget: &budget, limits: executionLimits)
+      try Self.validateEvents(
+        events, budget: &budget, limits: executionLimits, executionStrategy: executionStrategy)
     }
 
     private nonisolated static func validateEvents(
       _ events: [RemoteComposeNativePlayerEvent], budget: inout NativeFrameBudget,
-      limits executionLimits: RemoteComposeNativeExecutionLimits
+      limits executionLimits: RemoteComposeNativeExecutionLimits,
+      executionStrategy: RemoteComposeNativeExecutionStrategy
     ) throws {
       for event in events {
         switch event {
         case .action:
-          try budget.recordEvent(limits: executionLimits)
+          try budget.recordEvent(limits: executionLimits, strategy: executionStrategy)
         case .actionWithMetadata(_, let metadata):
-          try budget.recordEvent(strings: [metadata], limits: executionLimits)
+          try budget.recordEvent(
+            strings: [metadata], limits: executionLimits, strategy: executionStrategy)
         case .namedAction(let name, let value):
           switch value {
           case .none, .float, .integer:
-            try budget.recordEvent(strings: [name], limits: executionLimits)
+            try budget.recordEvent(
+              strings: [name], limits: executionLimits, strategy: executionStrategy)
           case .text(let text):
-            try budget.recordEvent(strings: [name, text], limits: executionLimits)
+            try budget.recordEvent(
+              strings: [name, text], limits: executionLimits, strategy: executionStrategy)
           case .floatList(let values):
             try budget.recordEvent(
-              additionalWork: values.count, strings: [name], limits: executionLimits)
+              additionalWork: values.count, strings: [name], limits: executionLimits,
+              strategy: executionStrategy)
           }
         case .debug(let message, _, _):
-          try budget.recordEvent(strings: [message], limits: executionLimits)
+          try budget.recordEvent(
+            strings: [message], limits: executionLimits, strategy: executionStrategy)
         case .haptic:
-          try budget.recordEvent(limits: executionLimits)
+          try budget.recordEvent(limits: executionLimits, strategy: executionStrategy)
         case .playSound:
-          try budget.recordEvent(limits: executionLimits)
+          try budget.recordEvent(limits: executionLimits, strategy: executionStrategy)
         }
       }
     }

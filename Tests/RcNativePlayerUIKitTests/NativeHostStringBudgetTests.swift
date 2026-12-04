@@ -163,7 +163,99 @@ import Testing
     #expect(throws: Never.self) { try Self.evaluateFrame(of: session) }
   }
 
+  #if canImport(AppKit) && !canImport(UIKit)
+    @Test func appKitMakeViewUsesTheHostsExecutionStrategy() throws {
+      let text = Self.hostString(bytes: 3_950, filler: "a")
+      let data = Documents.hostStringTexts(count: 50, text: text)
+      let allowOnlyText = RemoteComposeNativeExecutionStrategy { excess in
+        if case .textBytes = excess { return true }
+        return false
+      }
+
+      #expect(throws: RemoteComposeNativeLimitError.textTooLong(actual: 197_500, maximum: 196_608))
+      {
+        _ = try NativeAppKitWindowController.makeView(data: data)
+      }
+      _ = try NativeAppKitWindowController.makeView(data: data, executionStrategy: .trusted)
+      _ = try NativeAppKitWindowController.makeView(data: data, executionStrategy: allowOnlyText)
+    }
+
+    @Test func appKitTrustedStillRefusesMalformedDocuments() {
+      #expect(throws: NativeSwiftCoreError.self) {
+        _ = try NativeAppKitWindowController.makeView(data: Data(), executionStrategy: .trusted)
+      }
+    }
+
+    @Test func appKitConservativeEvaluatorKeepsItsOriginalFunctionType() throws {
+      let evaluate:
+        (NativeSwiftDocumentSnapshot, NativeMacCompatibility) throws -> NativeMacPolicyReport =
+          NativeMacPolicy.evaluate
+      let session = try NativeSwiftDocumentSession.open(data: Documents.label())
+      let snapshot = try session.snapshot(timeSeconds: 0)
+
+      let report = try evaluate(snapshot, .compatible)
+
+      #expect(report.diagnostics.issues.isEmpty)
+    }
+  #endif
+
   #if canImport(UIKit)
+    @Test func uiKitControllerUsesTheHostsExecutionStrategyOnOpen() async throws {
+      let data = Documents.hostStringTexts(count: 2, text: "abc")
+      let textLimit = Limits(maximumTextBytes: 5)
+      var refused: [RemoteComposeNativePlayerError] = []
+      let useDefault = RemoteComposeNativePlayerViewController(
+        data: data, executionLimits: textLimit, resourceResolver: nil,
+        onError: { refused.append($0) })
+      let trusted = RemoteComposeNativePlayerViewController(
+        data: data, executionLimits: textLimit, executionStrategy: .trusted, resourceResolver: nil)
+
+      try await waitUntil("the players finish opening") {
+        !useDefault.isOpeningDocument && !trusted.isOpeningDocument
+      }
+      try #require(refused.count == 1)
+      #expect(
+        Self.decodeMessage(refused[0]) == "Native frame text is 6 UTF-8 bytes; the limit is 5")
+      #expect(await trusted.playerView.setString("ok", for: Documents.hostStringName))
+    }
+
+    @Test func uiKitViewUsesTheHostsExecutionStrategyOnWriteAndLaterFrames() async throws {
+      let data = Documents.hostStringTexts(count: 2, text: "ab")
+      let textLimit = Limits(maximumTextBytes: 5)
+      var refused: [RemoteComposeNativePlayerError] = []
+      var trustedErrors: [RemoteComposeNativePlayerError] = []
+      var trustedDiagnostics = 0
+      let useDefault = RemoteComposeNativePlayerView(
+        data: data, executionLimits: textLimit, resourceResolver: nil,
+        onError: { refused.append($0) })
+      let trusted = RemoteComposeNativePlayerView(
+        data: data, executionLimits: textLimit, executionStrategy: .trusted, resourceResolver: nil,
+        onDiagnostics: { _ in trustedDiagnostics += 1 },
+        onError: { trustedErrors.append($0) })
+      try await waitUntil("the players finish opening") {
+        !useDefault.isOpeningDocument && !trusted.isOpeningDocument
+      }
+      try #require(await useDefault.setString("ok", for: Documents.hostStringName))
+      try #require(refused.isEmpty)
+
+      #expect(await useDefault.setString("abcdef", for: Documents.hostStringName) == false)
+      try #require(refused.count == 1)
+      #expect(
+        Self.decodeMessage(refused[0]) == "Native frame text is 6 UTF-8 bytes; the limit is 5")
+      #expect(await trusted.setString("abcdef", for: Documents.hostStringName))
+      try await waitUntil("the trusted write settles") { !trusted.isBusy }
+      let beforeTheFrame = trustedDiagnostics
+      trusted.renderFrame(at: 1)
+      try await waitUntil("the subsequent frame settles") { !trusted.isBusy }
+      #expect(trustedDiagnostics > beforeTheFrame)
+      #expect(trustedErrors.isEmpty)
+    }
+
+    private static func decodeMessage(_ error: RemoteComposeNativePlayerError) -> String? {
+      guard case .decode(let message) = error else { return nil }
+      return message
+    }
+
     @Test func theUIKitFrameCountsAHostStringOnceInTheTextBudget() throws {
       let document = Documents.hostStringTexts(count: Self.placesWithinTheFrameWork)
       let session = try NativeSwiftDocumentSession.open(data: document)

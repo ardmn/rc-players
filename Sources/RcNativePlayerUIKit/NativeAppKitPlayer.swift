@@ -410,9 +410,22 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
     downloadedFonts: [String: RemoteComposeDownloadedFont] = [:],
     viewport: CGSize? = nil
   ) throws -> Data {
+    try renderPNG(
+      data: data, timeSeconds: timeSeconds, wallClock: wallClock, downloadedFonts: downloadedFonts,
+      viewport: viewport, executionStrategy: .conservative)
+  }
+
+  public static func renderPNG(
+    data: Data,
+    timeSeconds: TimeInterval = 0,
+    wallClock: NativeSwiftWallClock = .capture,
+    downloadedFonts: [String: RemoteComposeDownloadedFont] = [:],
+    viewport: CGSize? = nil,
+    executionStrategy: RemoteComposeNativeExecutionStrategy
+  ) throws -> Data {
     try renderFrame(
       data: data, timeSeconds: timeSeconds, wallClock: wallClock,
-      downloadedFonts: downloadedFonts, viewport: viewport
+      downloadedFonts: downloadedFonts, viewport: viewport, executionStrategy: executionStrategy
     ).png
   }
 
@@ -441,6 +454,25 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
     wallClock: NativeSwiftWallClock = .capture,
     downloadedFonts: [String: RemoteComposeDownloadedFont] = [:]
   ) throws -> Data {
+    try renderPNG(
+      data: data, pixelWidth: pixelWidth, pixelHeight: pixelHeight, density: density, theme: theme,
+      fontScale: fontScale, namedValues: namedValues, timeSeconds: timeSeconds, wallClock: wallClock,
+      downloadedFonts: downloadedFonts, executionStrategy: .conservative)
+  }
+
+  public static func renderPNG(
+    data: Data,
+    pixelWidth: Int,
+    pixelHeight: Int,
+    density: CGFloat,
+    theme: Int = NativeSwiftTheme.unspecified,
+    fontScale: Float = 1,
+    namedValues: [String: RemoteComposeNativeNamedValue] = [:],
+    timeSeconds: TimeInterval = 0,
+    wallClock: NativeSwiftWallClock = .capture,
+    downloadedFonts: [String: RemoteComposeDownloadedFont] = [:],
+    executionStrategy: RemoteComposeNativeExecutionStrategy
+  ) throws -> Data {
     guard pixelWidth > 0, pixelHeight > 0 else {
       throw NativeSwiftCoreError.malformed(
         offset: 0, reason: "Capture size must be positive (got \(pixelWidth)x\(pixelHeight))")
@@ -457,12 +489,14 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
       _ = session.setNamedValue(namedValue.coreValue, for: name)
     }
     let snapshot = try session.snapshot(timeSeconds: timeSeconds, wallClock: wallClock)
-    let report = try NativeMacPolicy.evaluate(snapshot, compatibility: .compatible)
+    let report = try NativeMacPolicy.evaluate(
+      snapshot, compatibility: .compatible, executionStrategy: executionStrategy)
     let fonts = try NativeMacFontRegistry.register(
       snapshot: snapshot, downloadedFonts: downloadedFonts)
     let player = try NativeMacDocumentView(
       snapshot: snapshot, resolvedAt: timeSeconds, wallClock: wallClock, session: session,
-      compatibility: .compatible, report: report, fonts: fonts,
+      compatibility: .compatible, executionStrategy: executionStrategy, report: report,
+      fonts: fonts,
       onEvent: { _ in }, onDiagnostics: { _ in }, onError: { _ in })
     let points = NSSize(
       width: CGFloat(pixelWidth) / scale, height: CGFloat(pixelHeight) / scale)
@@ -506,15 +540,34 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
     onDiagnostics: @escaping (RemoteComposeNativePlayerDiagnostics) -> Void = { _ in },
     onError: @escaping (String) -> Void = { _ in }
   ) throws -> NSView {
+    try makeView(
+      data: data, compatibility: compatibility, executionStrategy: .conservative,
+      soundPlayer: soundPlayer, hapticHandler: hapticHandler, inputs: inputs,
+      onEvent: onEvent, onDiagnostics: onDiagnostics, onError: onError)
+  }
+
+  /// Builds an embeddable AppKit view using the host's execution strategy.
+  public static func makeView(
+    data: Data,
+    compatibility: NativeMacCompatibility = .compatible,
+    executionStrategy: RemoteComposeNativeExecutionStrategy,
+    soundPlayer: any RemoteComposeNativeSoundPlaying = RemoteComposeNativeAVSoundPlayer(),
+    hapticHandler: ((Int) -> Void)? = nil,
+    inputs: NativeSwiftInputConfiguration? = nil,
+    onEvent: @escaping (RemoteComposeNativePlayerEvent) -> Void = { _ in },
+    onDiagnostics: @escaping (RemoteComposeNativePlayerDiagnostics) -> Void = { _ in },
+    onError: @escaping (String) -> Void = { _ in }
+  ) throws -> NSView {
     try NativeMacPolicy.validateDocument(data)
     let session = try NativeSwiftDocumentSession.open(data: data)
     let wallClock = nativeSystemWallClock()
     let snapshot = try session.snapshot(timeSeconds: 0, wallClock: wallClock)
-    let report = try NativeMacPolicy.evaluate(snapshot, compatibility: compatibility)
+    let report = try NativeMacPolicy.evaluate(
+      snapshot, compatibility: compatibility, executionStrategy: executionStrategy)
     let fonts = try NativeMacFontRegistry.register(snapshot: snapshot, downloadedFonts: [:])
     return try NativeMacDocumentView(
       snapshot: snapshot, resolvedAt: 0, wallClock: wallClock, session: session,
-      compatibility: compatibility, report: report,
+      compatibility: compatibility, executionStrategy: executionStrategy, report: report,
       fonts: fonts, inputs: inputs, soundPlayer: soundPlayer, hapticHandler: hapticHandler,
       onEvent: { event in
         onEvent(nativePlayerEvent(event))
@@ -533,6 +586,7 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
     theme: Int = NativeSwiftTheme.unspecified,
     downloadedFonts: [String: RemoteComposeDownloadedFont] = [:],
     viewport: CGSize? = nil,
+    executionStrategy: RemoteComposeNativeExecutionStrategy = .conservative,
     values: NativeMacValueRequest = NativeMacValueRequest(),
     steps: [NativeMacInputStep] = [],
     conformanceFontName: String? = nil,
@@ -554,13 +608,15 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
     // only when nothing was driven.
     let start = steps.first?.at ?? timeSeconds
     let snapshot = try session.snapshot(timeSeconds: start, wallClock: wallClock)
-    let report = try NativeMacPolicy.evaluate(snapshot, compatibility: .compatible)
+    let report = try NativeMacPolicy.evaluate(
+      snapshot, compatibility: .compatible, executionStrategy: executionStrategy)
     let fonts = try NativeMacFontRegistry.register(
       snapshot: snapshot, downloadedFonts: downloadedFonts)
     var hostActionSummaries: [String] = []
     let player = try NativeMacDocumentView(
       snapshot: snapshot, resolvedAt: start, wallClock: wallClock, session: session,
-      compatibility: .compatible, report: report, fonts: fonts,
+      compatibility: .compatible, executionStrategy: executionStrategy, report: report,
+      fonts: fonts,
       conformanceFontName: conformanceFontName,
       onEvent: { hostActionSummaries.append(nativeEventSummary($0)) }, onDiagnostics: { _ in }, onError: { _ in })
     let captureSize = viewport ?? CGSize(width: snapshot.width, height: snapshot.height)
@@ -1279,8 +1335,27 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
     onDiagnostics: @escaping (RemoteComposeNativePlayerDiagnostics) -> Void,
     onError: @escaping (String) -> Void
   ) async throws {
+    try await open(
+      data: data, title: title, compatibility: compatibility, executionStrategy: .conservative,
+      downloadableFontResolver: downloadableFontResolver, resourceResolver: resourceResolver,
+      onFontFallback: onFontFallback, onEvent: onEvent, onDiagnostics: onDiagnostics, onError: onError)
+  }
+
+  public func open(
+    data: Data,
+    title: String,
+    compatibility: NativeMacCompatibility,
+    executionStrategy: RemoteComposeNativeExecutionStrategy,
+    downloadableFontResolver: (any RemoteComposeDownloadableFontResolving)? = nil,
+    resourceResolver: (any RemoteComposeNativeResourceResolving)? = RemoteComposeNativeURLSessionResourceResolver.shared,
+    onFontFallback: @escaping (String) -> Void = { _ in },
+    onEvent: @escaping (String) -> Void,
+    onDiagnostics: @escaping (RemoteComposeNativePlayerDiagnostics) -> Void,
+    onError: @escaping (String) -> Void
+  ) async throws {
     try await openNative(
       data: data, title: title, compatibility: compatibility,
+      executionStrategy: executionStrategy,
       downloadableFontResolver: downloadableFontResolver,
       resourceResolver: resourceResolver,
       onFontFallback: onFontFallback,
@@ -1307,11 +1382,38 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
     onDiagnostics: @escaping (RemoteComposeNativePlayerDiagnostics) -> Void,
     onError: @escaping (String) -> Void
   ) async throws {
+    try await openNative(
+      data: data, title: title, compatibility: compatibility, executionStrategy: .conservative,
+      width: width, height: height, opaque: opaque, downloadableFontResolver: downloadableFontResolver,
+      resourceResolver: resourceResolver, soundPlayer: soundPlayer, hapticHandler: hapticHandler,
+      inputs: inputs, onFontFallback: onFontFallback, onEvent: onEvent, onDiagnostics: onDiagnostics,
+      onError: onError)
+  }
+
+  public func openNative(
+    data: Data,
+    title: String,
+    compatibility: NativeMacCompatibility,
+    executionStrategy: RemoteComposeNativeExecutionStrategy,
+    width: CGFloat? = nil,
+    height: CGFloat? = nil,
+    opaque: Bool = true,
+    downloadableFontResolver: (any RemoteComposeDownloadableFontResolving)? = nil,
+    resourceResolver: (any RemoteComposeNativeResourceResolving)? = RemoteComposeNativeURLSessionResourceResolver.shared,
+    soundPlayer: any RemoteComposeNativeSoundPlaying = RemoteComposeNativeAVSoundPlayer(),
+    hapticHandler: ((Int) -> Void)? = nil,
+    inputs: NativeSwiftInputConfiguration? = nil,
+    onFontFallback: @escaping (String) -> Void = { _ in },
+    onEvent: @escaping (RemoteComposeNativePlayerEvent) -> Void,
+    onDiagnostics: @escaping (RemoteComposeNativePlayerDiagnostics) -> Void,
+    onError: @escaping (String) -> Void
+  ) async throws {
     try NativeMacPolicy.validateDocument(data)
     let session = try NativeSwiftDocumentSession.open(data: data)
     let wallClock = nativeSystemWallClock()
     let snapshot = try session.snapshot(timeSeconds: 0, wallClock: wallClock)
-    let report = try NativeMacPolicy.evaluate(snapshot, compatibility: compatibility)
+    let report = try NativeMacPolicy.evaluate(
+      snapshot, compatibility: compatibility, executionStrategy: executionStrategy)
     let fonts: NativeMacFontRegistry
     do {
       fonts = try await NativeMacFontRegistry.resolve(
@@ -1346,8 +1448,10 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
     try Task.checkCancellation()
     let player = try NativeMacDocumentView(
       snapshot: snapshot, resolvedAt: 0, wallClock: wallClock, session: session,
-      compatibility: compatibility, report: report, fonts: fonts,
-      resolvedImages: resolvedImages, inputs: inputs, soundPlayer: soundPlayer, hapticHandler: hapticHandler,
+      compatibility: compatibility, executionStrategy: executionStrategy, report: report,
+      fonts: fonts,
+      resolvedImages: resolvedImages, inputs: inputs, soundPlayer: soundPlayer,
+      hapticHandler: hapticHandler,
       onEvent: { event in
         onEvent(nativePlayerEvent(event))
       }, onDiagnostics: onDiagnostics, onError: onError)
@@ -1528,6 +1632,7 @@ private final class NativeMacDocumentView: NSView {
 
   private let session: NativeSwiftDocumentSession
   private let compatibility: NativeMacCompatibility
+  private let executionStrategy: RemoteComposeNativeExecutionStrategy
   private let onEvent: (NativeSwiftEvent) -> Void
   private let soundPlayer: any RemoteComposeNativeSoundPlaying
   private let hapticHandler: ((Int) -> Void)?
@@ -1662,6 +1767,7 @@ private final class NativeMacDocumentView: NSView {
     wallClock: NativeSwiftWallClock?,
     session: NativeSwiftDocumentSession,
     compatibility: NativeMacCompatibility,
+    executionStrategy: RemoteComposeNativeExecutionStrategy = .conservative,
     report: NativeMacPolicyReport,
     fonts: NativeMacFontRegistry,
     conformanceFontName: String? = nil,
@@ -1699,6 +1805,7 @@ private final class NativeMacDocumentView: NSView {
       })
     self.session = session
     self.compatibility = compatibility
+    self.executionStrategy = executionStrategy
     self.soundPlayer = soundPlayer
     self.hapticHandler = hapticHandler
     self.onEvent = onEvent
@@ -1859,9 +1966,11 @@ private final class NativeMacDocumentView: NSView {
     if let suppliedReport {
       report = suppliedReport
     } else {
-      report = try NativeMacPolicy.evaluate(next, compatibility: compatibility)
+      report = try NativeMacPolicy.evaluate(
+        next, compatibility: compatibility, executionStrategy: executionStrategy)
     }
-    try NativeMacPolicy.validate(events: events, against: report)
+    try NativeMacPolicy.validate(
+      events: events, against: report, executionStrategy: executionStrategy)
     let outgoing = component
     let changedStateLayoutIDs = changedStateLayouts(
       from: snapshot.root, to: next.root)

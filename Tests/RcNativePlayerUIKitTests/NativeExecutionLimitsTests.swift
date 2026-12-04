@@ -4,6 +4,60 @@ import Testing
 @testable import RcNativePlayerUIKit
 
 @Suite struct NativeExecutionLimitsTests {
+  @Test func customStrategyCanPermitOnlyTextExcess() throws {
+    var budget = NativeFrameBudget()
+    let limits = RemoteComposeNativeExecutionLimits(maximumTextBytes: 4, maximumFrameWork: 5)
+    let strategy = RemoteComposeNativeExecutionStrategy { excess in
+      excess == .textBytes(actual: 5, maximum: 4)
+    }
+
+    try budget.recordStrings(["hello"], limits: limits, strategy: strategy)
+    expect(.frameWorkExceeded(actual: 6, maximum: 5)) {
+      try budget.recordWork(1, limits: limits, strategy: strategy)
+    }
+  }
+
+  @Test func trustedPermitsBothOveragesButStillRejectsExcessiveNesting() throws {
+    var budget = NativeFrameBudget()
+    let limits = RemoteComposeNativeExecutionLimits(
+      maximumNestingDepth: 1, maximumTextBytes: 4, maximumFrameWork: 5)
+
+    try budget.recordCommand(
+      pathElementCount: 0, strings: ["hello"], limits: limits, strategy: .trusted)
+    expect(.nestingTooDeep(actual: 2, maximum: 1)) {
+      try budget.recordNode(depth: 2, limits: limits, strategy: .trusted)
+    }
+  }
+
+  @Test func aNewFrameChargesTheHostStringAgainAndStartsWithFreshWork() throws {
+    let limits = RemoteComposeNativeExecutionLimits(maximumTextBytes: 3, maximumFrameWork: 5)
+    let hostString = "abc"
+    var first = NativeFrameBudget(hostStrings: [hostString])
+    var second = NativeFrameBudget(hostStrings: [hostString])
+
+    try first.recordStrings([hostString], limits: limits)
+    expect(.frameWorkExceeded(actual: 6, maximum: 5)) {
+      try first.recordStrings([hostString], limits: limits)
+    }
+    try second.recordStrings([hostString], limits: limits)
+    expect(.textTooLong(actual: 4, maximum: 3)) {
+      try second.recordStrings(["d"], limits: limits)
+    }
+  }
+
+  @Test func anEventUsesTheBudgetOfItsFrame() throws {
+    var budget = NativeFrameBudget()
+    let limits = RemoteComposeNativeExecutionLimits(maximumTextBytes: 4)
+    let strategy = RemoteComposeNativeExecutionStrategy { excess in
+      excess == .textBytes(actual: 5, maximum: 4)
+    }
+
+    try budget.recordStrings(["abc"], limits: limits, strategy: strategy)
+    try budget.recordEvent(strings: ["de"], limits: limits, strategy: strategy)
+
+    #expect(budget.textBytes == 5)
+  }
+
   @Test func executionLimits() throws {
     try NativeFrameBudget.validate(.default)
     expect(.invalidLimits) {

@@ -50,6 +50,38 @@ public struct RemoteComposeNativeExecutionLimits: Equatable, Sendable {
   public static let hostStringPlacementWork = 4_096
 }
 
+/// A frame exceeded a configurable budget. Text is counted in UTF-8 bytes, and work in units
+/// of the player's frame-work accounting. Both counts include the operation being checked.
+public enum RemoteComposeNativeBudgetExcess: Equatable, Sendable {
+  case textBytes(actual: Int, maximum: Int)
+  case frameWork(actual: Int, maximum: Int)
+}
+
+/// The host's decision when a native frame exceeds its text or work budget. Document, resource,
+/// structure, and geometry checks still apply.
+/// Pass a strategy when creating a UIKit player or an AppKit view. For example, `.trusted`
+/// allows a host-controlled document to exceed either budget.
+public struct RemoteComposeNativeExecutionStrategy: Sendable {
+  private let allows: @Sendable (RemoteComposeNativeBudgetExcess) -> Bool
+
+  /// Return true to continue or false to report the usual execution-limit error. The decision
+  /// runs synchronously, can run off the main actor, and may be requested again when a frame is
+  /// retried or refined. Return the same decision for the same input.
+  public init(permitsExceeding: @escaping @Sendable (RemoteComposeNativeBudgetExcess) -> Bool) {
+    allows = permitsExceeding
+  }
+
+  /// Refuse a frame that exceeds either budget. This is the default for both native hosts.
+  public static let conservative = Self { _ in false }
+
+  /// Allow both budget overages. Only opt in for documents and inputs the host controls.
+  public static let trusted = Self { _ in true }
+
+  public func permitsExceeding(_ excess: RemoteComposeNativeBudgetExcess) -> Bool {
+    allows(excess)
+  }
+}
+
 public enum RemoteComposeNativeLimitError: Error, Equatable, LocalizedError, Sendable {
   case invalidLimits
   case documentTooLarge(actual: Int, maximum: Int)
@@ -132,7 +164,8 @@ struct NativeFrameBudget: Equatable, Sendable {
   }
 
   mutating func recordNode(
-    depth: Int, limits: RemoteComposeNativeExecutionLimits
+    depth: Int, limits: RemoteComposeNativeExecutionLimits,
+    strategy: RemoteComposeNativeExecutionStrategy = .conservative
   ) throws {
     nodes += 1
     work += 1
@@ -144,12 +177,13 @@ struct NativeFrameBudget: Equatable, Sendable {
       throw RemoteComposeNativeLimitError.nestingTooDeep(
         actual: depth, maximum: limits.maximumNestingDepth)
     }
-    try validateWork(limits)
+    try validateWork(limits, strategy: strategy)
   }
 
   mutating func recordCommand(
     pathElementCount: Int, additionalWork: Int = 0, strings: [String?] = [],
-    limits: RemoteComposeNativeExecutionLimits
+    limits: RemoteComposeNativeExecutionLimits,
+    strategy: RemoteComposeNativeExecutionStrategy = .conservative
   ) throws {
     drawCommands += 1
     pathElements += pathElementCount
@@ -162,12 +196,12 @@ struct NativeFrameBudget: Equatable, Sendable {
       throw RemoteComposeNativeLimitError.tooManyPathElements(
         actual: pathElements, maximum: limits.maximumPathElementCount)
     }
-    try recordStrings(strings, limits: limits)
-    try validateWork(limits)
+    try recordStrings(strings, limits: limits, strategy: strategy)
   }
 
   mutating func recordStrings(
-    _ strings: [String?], limits: RemoteComposeNativeExecutionLimits
+    _ strings: [String?], limits: RemoteComposeNativeExecutionLimits,
+    strategy: RemoteComposeNativeExecutionStrategy = .conservative
   ) throws {
     let longest = RemoteComposeNativeExecutionLimits.longestDocumentTextBytes
     var addedBytes = 0
@@ -194,27 +228,32 @@ struct NativeFrameBudget: Equatable, Sendable {
     }
     textBytes += addedBytes
     work += addedWork
-    guard textBytes <= limits.maximumTextBytes else {
+    guard
+      textBytes <= limits.maximumTextBytes
+        || strategy.permitsExceeding(
+          .textBytes(actual: textBytes, maximum: limits.maximumTextBytes))
+    else {
       throw RemoteComposeNativeLimitError.textTooLong(
         actual: textBytes, maximum: limits.maximumTextBytes)
     }
-    try validateWork(limits)
+    try validateWork(limits, strategy: strategy)
   }
 
   mutating func recordEvent(
     additionalWork: Int = 0, strings: [String?] = [],
-    limits: RemoteComposeNativeExecutionLimits
+    limits: RemoteComposeNativeExecutionLimits,
+    strategy: RemoteComposeNativeExecutionStrategy = .conservative
   ) throws {
     work += 1 + additionalWork
-    try recordStrings(strings, limits: limits)
-    try validateWork(limits)
+    try recordStrings(strings, limits: limits, strategy: strategy)
   }
 
   mutating func recordWork(
-    _ additionalWork: Int, limits: RemoteComposeNativeExecutionLimits
+    _ additionalWork: Int, limits: RemoteComposeNativeExecutionLimits,
+    strategy: RemoteComposeNativeExecutionStrategy = .conservative
   ) throws {
     work += additionalWork
-    try validateWork(limits)
+    try validateWork(limits, strategy: strategy)
   }
 
   func validateNumbers(
@@ -299,8 +338,13 @@ struct NativeFrameBudget: Equatable, Sendable {
     try validateCanvasDimensions(values, limits: limits)
   }
 
-  private func validateWork(_ limits: RemoteComposeNativeExecutionLimits) throws {
-    guard work <= limits.maximumFrameWork else {
+  private func validateWork(
+    _ limits: RemoteComposeNativeExecutionLimits, strategy: RemoteComposeNativeExecutionStrategy
+  ) throws {
+    guard
+      work <= limits.maximumFrameWork
+        || strategy.permitsExceeding(.frameWork(actual: work, maximum: limits.maximumFrameWork))
+    else {
       throw RemoteComposeNativeLimitError.frameWorkExceeded(
         actual: work, maximum: limits.maximumFrameWork)
     }
