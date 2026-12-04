@@ -36,8 +36,12 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredHeightIn
+import androidx.compose.foundation.layout.requiredWidthIn
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CornerSize
@@ -5497,9 +5501,12 @@ private fun Modifier.applyWidthRange(
   val max = maximum.dp
   return when {
     minimum == -1f && maximum == -1f -> this
-    minimum == -1f -> rcSize(maxWidth = max, enforceIncoming = !required)
-    maximum == -1f -> rcSize(minWidth = min, enforceIncoming = !required)
-    else -> rcSize(minWidth = min, maxWidth = max, enforceIncoming = !required)
+    required && minimum == -1f -> requiredWidthIn(max = max)
+    required && maximum == -1f -> requiredWidthIn(min = min)
+    required -> requiredWidthIn(min = min, max = max)
+    minimum == -1f -> widthIn(max = max)
+    maximum == -1f -> widthIn(min = min)
+    else -> widthIn(min = min, max = max)
   }
 }
 
@@ -5512,9 +5519,12 @@ private fun Modifier.applyHeightRange(
   val max = maximum.dp
   return when {
     minimum == -1f && maximum == -1f -> this
-    minimum == -1f -> rcSize(maxHeight = max, enforceIncoming = !required)
-    maximum == -1f -> rcSize(minHeight = min, enforceIncoming = !required)
-    else -> rcSize(minHeight = min, maxHeight = max, enforceIncoming = !required)
+    required && minimum == -1f -> requiredHeightIn(max = max)
+    required && maximum == -1f -> requiredHeightIn(min = min)
+    required -> requiredHeightIn(min = min, max = max)
+    minimum == -1f -> heightIn(max = max)
+    maximum == -1f -> heightIn(min = min)
+    else -> heightIn(min = min, max = max)
   }
 }
 
@@ -5669,8 +5679,8 @@ private fun Modifier.applyWidth(
     // `DimensionModifierOperation.updateVariables` scales it — and as the embedded player reads it
     // since androidx/androidx@65a3bf206. Dividing it by the density regardless drew a DP document's
     // fixed-size components at 1/density.
-    RcDimensionType.EXACT -> rcExactWidth(state.dpTypedDp(state.resolve(width.value), density))
-    RcDimensionType.EXACT_DP -> rcExactWidth(state.resolve(width.value).dp)
+    RcDimensionType.EXACT -> width(state.dpTypedDp(state.resolve(width.value), density))
+    RcDimensionType.EXACT_DP -> width(state.resolve(width.value).dp)
     RcDimensionType.FILL,
     RcDimensionType.FILL_PARENT_MAX_WIDTH -> fillMaxWidth(state.fillFraction(width.value))
     // WRAP is the *absence* of a size modifier — Compose already sizes a component to its content,
@@ -5847,8 +5857,8 @@ private fun Modifier.applyHeight(
 ): Modifier =
   when (height.type) {
     // A dp-typed field, like EXACT width: see [applyWidth].
-    RcDimensionType.EXACT -> rcExactHeight(state.dpTypedDp(state.resolve(height.value), density))
-    RcDimensionType.EXACT_DP -> rcExactHeight(state.resolve(height.value).dp)
+    RcDimensionType.EXACT -> height(state.dpTypedDp(state.resolve(height.value), density))
+    RcDimensionType.EXACT_DP -> height(state.resolve(height.value).dp)
     RcDimensionType.FILL,
     RcDimensionType.FILL_PARENT_MAX_HEIGHT -> fillMaxHeight(state.fillFraction(height.value))
     // See `applyWidth`: WRAP is Compose's default sizing, INTRINSIC_MIN/MAX are the unimplemented
@@ -9294,29 +9304,39 @@ private class RcFlatEngine(
 
   private fun Constraints.withWidth(width: RcWidthModifier): Constraints =
     when (width.type) {
-      RcDimensionType.EXACT -> rcFixWidth(px(state.resolve(width.value)).roundHalfUpToInt())
+      RcDimensionType.EXACT -> fixWidth(px(state.resolve(width.value)).roundHalfUpToInt())
       RcDimensionType.EXACT_DP ->
-        rcFixWidth((state.resolve(width.value) * scope.density).roundHalfUpToInt())
+        fixWidth((state.resolve(width.value) * scope.density).roundHalfUpToInt())
       RcDimensionType.FILL,
       RcDimensionType.FILL_PARENT_MAX_WIDTH ->
         if (hasBoundedWidth)
-          rcFixWidth((maxWidth * state.fillFraction(width.value)).roundHalfUpToInt())
+          fixWidth((maxWidth * state.fillFraction(width.value)).roundHalfUpToInt())
         else this
       else -> this
     }
 
   private fun Constraints.withHeight(height: RcHeightModifier): Constraints =
     when (height.type) {
-      RcDimensionType.EXACT -> rcFixHeight(px(state.resolve(height.value)).roundHalfUpToInt())
+      RcDimensionType.EXACT -> fixHeight(px(state.resolve(height.value)).roundHalfUpToInt())
       RcDimensionType.EXACT_DP ->
-        rcFixHeight((state.resolve(height.value) * scope.density).roundHalfUpToInt())
+        fixHeight((state.resolve(height.value) * scope.density).roundHalfUpToInt())
       RcDimensionType.FILL,
       RcDimensionType.FILL_PARENT_MAX_HEIGHT ->
         if (hasBoundedHeight)
-          rcFixHeight((maxHeight * state.fillFraction(height.value)).roundHalfUpToInt())
+          fixHeight((maxHeight * state.fillFraction(height.value)).roundHalfUpToInt())
         else this
       else -> this
     }
+
+  private fun Constraints.fixWidth(width: Int): Constraints {
+    val w = constrainWidth(width.coerceAtLeast(0))
+    return copy(minWidth = w, maxWidth = w)
+  }
+
+  private fun Constraints.fixHeight(height: Int): Constraints {
+    val h = constrainHeight(height.coerceAtLeast(0))
+    return copy(minHeight = h, maxHeight = h)
+  }
 
   private fun androidx.compose.ui.graphics.drawscope.DrawScope.decorate(
     operation: ee.schimke.composeai.rcplayer.protocol.RcOperation,
