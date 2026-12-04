@@ -5,17 +5,26 @@ import Foundation
 
 /// Immutable limits for a single native execution strategy.
 public struct RemoteComposeNativeExecutionLimits: Equatable, Sendable {
+  /// Encoded document size in bytes, checked before decoding.
   public let maximumDocumentBytes: Int
+  /// Total number of nodes visited while preparing a frame.
   public let maximumNodeCount: Int
+  /// Maximum node depth, with the document root at depth 1.
   public let maximumNestingDepth: Int
+  /// Total number of drawing commands in a frame.
   public let maximumDrawCommandCount: Int
+  /// Total number of path elements across the frame's drawing commands.
   public let maximumPathElementCount: Int
-  /// The UTF-8 bytes of text one frame may lay out: a document's string at each text showing it,
-  /// a host's once and at most `longestDocumentTextBytes`.
+  /// Text budget in UTF-8 bytes per frame. Document text is charged at each placement.
+  /// Host strings are charged once per distinct value, up to `longestDocumentTextBytes` each.
+  /// The same accounting applies to strings longer than `longestDocumentTextBytes`.
   public let maximumTextBytes: Int
+  /// Largest allowed document canvas width or height. UIKit also checks explicit layout sizes.
   public let maximumCanvasDimension: Double
+  /// Largest allowed absolute value for checked coordinates and other geometry values.
   public let maximumCoordinateMagnitude: Double
-  /// Aggregate work in a frame, including nodes, draws, path elements, text and events.
+  /// Work units per frame. Nodes, draw commands, path elements and events each add a base unit.
+  /// Operations may add more units, including for text at each placement.
   public let maximumFrameWork: Int
 
   public init(
@@ -41,19 +50,20 @@ public struct RemoteComposeNativeExecutionLimits: Equatable, Sendable {
   }
 
   /// The longest UTF-8 text a document can make itself: a `TextMerge` result of at most 16K UTF-16
-  /// units (TextMerge.java:41), 3 bytes each. Any longer string is a host's.
+  /// units (TextMerge.java:41), 3 bytes each. Longer strings are charged as host strings.
   public static let longestDocumentTextBytes = 3 * 16 * 1024
 
-  /// The most work one place showing a host's string costs, so the document, which chooses how
-  /// often it is shown, gets about 48 places a frame.
+  /// Maximum work units charged for one host-string placement. Each UTF-8 byte adds one unit up to
+  /// this cap. Repeating the string at another placement adds work again.
   public static let hostStringPlacementWork = 4_096
 }
 
-/// An aggregate frame budget was exceeded. Both counts include the current operation.
+/// An aggregate frame budget was exceeded. `actual` is the running total including the current
+/// operation. `maximum` is the configured threshold for the same budget.
 public enum RemoteComposeNativeBudgetExcess: Equatable, Sendable {
-  /// UTF-8 bytes, with repeated host strings charged once per frame.
+  /// UTF-8 bytes charged under `RemoteComposeNativeExecutionLimits.maximumTextBytes`.
   case textBytes(actual: Int, maximum: Int)
-  /// Work units for rendering and events, including the cost of each text placement.
+  /// Work units charged under `RemoteComposeNativeExecutionLimits.maximumFrameWork`.
   case frameWork(actual: Int, maximum: Int)
 }
 
@@ -69,9 +79,9 @@ public struct RemoteComposeNativeExecutionStrategy: Sendable {
     case custom(@Sendable (RemoteComposeNativeBudgetExcess) -> Bool)
   }
 
-  /// The conservative strategy rejects overages. A custom callback runs synchronously, possibly
-  /// off the main actor, only beyond a text or work budget. Return true to continue.
-  /// Retries or refinements can repeat a check, so return the same decision for the same input.
+  /// With no callback, the conservative strategy rejects both budget overages as before.
+  /// The callback runs synchronously after an overage, possibly off the main actor. Return `true`
+  /// to allow the check. Retries can repeat a check, so give the same answer for the same input.
   public init(
     limits: RemoteComposeNativeExecutionLimits = .init(),
     permitsExceeding: (@Sendable (RemoteComposeNativeBudgetExcess) -> Bool)? = nil
@@ -79,7 +89,8 @@ public struct RemoteComposeNativeExecutionStrategy: Sendable {
     self.init(limits: limits, policy: permitsExceeding.map(OveragePolicy.custom) ?? .conservative)
   }
 
-  /// Disables the two frame budgets for host-controlled inputs. All other limits still apply.
+  /// Sets both frame budget thresholds to `Int.max` for host-controlled inputs.
+  /// All other limits keep their configured values and still apply.
   public static func trusted(limits: RemoteComposeNativeExecutionLimits = .init()) -> Self {
     Self(limits: limits, policy: .trusted)
   }
