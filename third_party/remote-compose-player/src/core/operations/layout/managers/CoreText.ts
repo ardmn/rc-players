@@ -6,7 +6,7 @@ import { PaintBundle } from '../../paint/PaintBundle';
 import { isNaNBits, idFromBits, intBitsToFloat, isVariableBits, floatToRawIntBits } from '../../Utils';
 import type { Operation } from '../../../Operation';
 import type { WireBuffer } from '../../../WireBuffer';
-import type { RemoteContext } from '../../../RemoteContext';
+import { DENSITY_BEHAVIOR_DP, type RemoteContext } from '../../../RemoteContext';
 import { PaintContext } from '../../../PaintContext';
 import type { MeasurePass } from '../measure/MeasurePass';
 import type { Size } from '../measure/Size';
@@ -148,6 +148,16 @@ function readCommandParams(buffer: WireBuffer, count: number, cb: ReadCallback):
     }
 }
 
+/**
+ * LOCAL (rc-players): a literal `CoreText` font size in pixels: dp-typed, so scaled by the host
+ * density, in a DP document; as written in a LEGACY or PIXELS one.
+ */
+export function coreTextLiteralSize(size: number, context: Pick<RemoteContext, 'getDensity'> & { getDensityBehavior?: () => number }): number {
+    if (context.getDensityBehavior?.() !== DENSITY_BEHAVIOR_DP) return size;
+    const density = context.getDensity();
+    return density > 0 && !Number.isNaN(density) ? size * density : size;
+}
+
 export class CoreText extends LayoutManager implements VariableSupport {
     // Typed as `number` rather than the literal 239 so TextLayout (208) can
     // subclass this without a static-side type clash.
@@ -258,9 +268,12 @@ export class CoreText extends LayoutManager implements VariableSupport {
     }
 
     updateVariables(context: RemoteContext): void {
+        // LOCAL (rc-players): as remote-core's `updateVariables` resolves it, a literal size is
+        // dp-typed in a DP document and scaled by the host density; a variable is the pixels it
+        // evaluates to. Unscaled, a DP document's text drew at one pixel per sp on every screen.
         this.mFontSizeValue = isNaNBits(this.mFontSize)
             ? context.getFloat(idFromBits(this.mFontSize))
-            : intBitsToFloat(this.mFontSize);
+            : coreTextLiteralSize(intBitsToFloat(this.mFontSize), context);
         this.mFontWeightValue = isNaNBits(this.mFontWeight)
             ? context.getFloat(idFromBits(this.mFontWeight))
             : intBitsToFloat(this.mFontWeight);

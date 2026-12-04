@@ -7940,6 +7940,7 @@ void main() {
   };
 
   // third_party/remote-compose-player/src/core/RemoteContext.ts
+  var DENSITY_BEHAVIOR_DP = 2;
   var _RemoteContext = class _RemoteContext {
     constructor(clock = SYSTEM_CLOCK) {
       this.mRemoteComposeState = new RemoteComposeState();
@@ -26868,6 +26869,11 @@ ${inner}`;
       }
     }
   }
+  function coreTextLiteralSize(size, context) {
+    if (context.getDensityBehavior?.() !== DENSITY_BEHAVIOR_DP) return size;
+    const density = context.getDensity();
+    return density > 0 && !Number.isNaN(density) ? size * density : size;
+  }
   var _CoreText = class _CoreText extends LayoutManager {
     constructor(componentId, animationId, textId, color, colorId, fontSize, minFontSize, maxFontSize, fontStyle, fontWeight, fontFamilyId, textAlign, overflow, maxLines, letterSpacing, lineHeightAdd, lineHeightMultiplier, lineBreakStrategy, hyphenationFrequency, justificationMode, underline, strikethrough, fontAxis, fontAxisValues, autosize, flags) {
       super(componentId, animationId);
@@ -26932,7 +26938,7 @@ ${inner}`;
       }
     }
     updateVariables(context) {
-      this.mFontSizeValue = isNaNBits(this.mFontSize) ? context.getFloat(idFromBits(this.mFontSize)) : intBitsToFloat2(this.mFontSize);
+      this.mFontSizeValue = isNaNBits(this.mFontSize) ? context.getFloat(idFromBits(this.mFontSize)) : coreTextLiteralSize(intBitsToFloat2(this.mFontSize), context);
       this.mFontWeightValue = isNaNBits(this.mFontWeight) ? context.getFloat(idFromBits(this.mFontWeight)) : intBitsToFloat2(this.mFontWeight);
       this.mTextAlignValue = this.mTextAlign & 65535;
       this.mColorValue = this.mIsDynamicColorEnabled ? context.getColor(this.mColorId) : this.mColor;

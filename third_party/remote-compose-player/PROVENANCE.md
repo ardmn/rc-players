@@ -133,6 +133,13 @@ Local deltas over that snapshot (filed upstream unless noted):
   named variables, expressions; a whitelist) now load in the data pass; actions still run on input
   only. Covered by `src/variable-bits.test.ts`. Not yet filed upstream.
 
+- **Literal text sizes in DP documents** (`src/core/operations/layout/managers/CoreText.ts`).
+  remote-core's `CoreText.updateVariables` reads a literal font size as dp in a `DENSITY_BEHAVIOR_DP`
+  document and scales it by the host density, as `rc-player-compose` does (`rcTextFontSizePixels`).
+  This player took it as pixels, so a DP document's text drew at one pixel per sp, half size or less
+  on a high-density screen, while its padding and sizes scaled. A variable size is still the pixels
+  it evaluates to. Covered by `src/density.test.ts`. Not yet filed upstream.
+
 - **Document-fetch HTTP errors** (`src/web/main.ts`). Reject failed HTTP responses before reading
   their bodies or replacing the current document. The error reports the HTTP status without
   copying potentially sensitive request URLs. Covered by `src/load-url.test.ts`. This local fix
