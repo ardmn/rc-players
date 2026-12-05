@@ -219,8 +219,6 @@ enum NativeSizeAnimationTestDocuments {
 
 /// The wire operations the size-animation documents are made of, named after what they declare.
 extension NativeTestWire {
-  /// The id of every document's root component.
-  fileprivate static let rootComponentID = 1
   /// The animation id of a component without a layout animation of its own.
   fileprivate static let noLayoutAnimation = -1
   /// A fill modifier's fraction of its parent that fills all of it.
