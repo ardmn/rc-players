@@ -5489,6 +5489,8 @@ private fun Modifier.applyDimensionConstraint(
   }
 
 private fun RcPlayerState.dimensionConstraintDp(value: Float, density: Density): Float =
+  // lint-ok: R36 the cap's four call sites are the existing boundary between remote values and
+  // Compose.
   if (value == -1f) value
   else
     rcDimensionConstraintDp(value, density.density, document.header.densityBehavior)
