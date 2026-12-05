@@ -37,6 +37,41 @@ struct NativeLayoutDimension: Equatable {
   }
 }
 
+struct NativeLayoutMeasurement {
+  let size: CGSize
+  /// The width constraint supplied to a text leaf before it chose its intrinsic size.
+  var textWidth: CGFloat? = nil
+}
+
+/// Measurements a component has already answered, keyed on the exact constraint.
+///
+/// Probes with the same constraint reuse a measurement until the node, scale, or traits change.
+/// A weighted child's final allocation uses its own exact constraint.
+final class NativeLayoutSizeCache {
+  private struct Key: Hashable {
+    let width: CGFloat
+    let height: CGFloat
+  }
+
+  private var measurements: [Key: NativeLayoutMeasurement] = [:]
+  /// The selected placement's text constraint. Intrinsic size probes do not write this.
+  var placedTextWidth: CGFloat?
+
+  init() {}
+
+  func measurement(for available: CGSize) -> NativeLayoutMeasurement? {
+    measurements[Key(width: available.width, height: available.height)]
+  }
+
+  func store(_ measurement: NativeLayoutMeasurement, for available: CGSize) {
+    measurements[Key(width: available.width, height: available.height)] = measurement
+  }
+
+  func removeAll() {
+    measurements.removeAll(keepingCapacity: true)
+  }
+}
+
 enum NativeLayoutDirection {
   case leftToRight
   case rightToLeft

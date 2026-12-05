@@ -29,6 +29,7 @@
 		100000000000000000000102 /* NativeScrollLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000102 /* NativeScrollLayout.swift */; };
 		100000000000000000000231 /* NativeLayoutBoundsAnimation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000231 /* NativeLayoutBoundsAnimation.swift */; };
 		100000000000000000000237 /* NativeAnimatedLayoutItem.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000237 /* NativeAnimatedLayoutItem.swift */; };
+		100000000000000000000238 /* NativeSizeAnimatingText.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000238 /* NativeSizeAnimatingText.swift */; };
 		100000000000000000000236 /* NativeLayoutMotionClock.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000236 /* NativeLayoutMotionClock.swift */; };
 		100000000000000000000012 /* NativeGraphicsState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000014 /* NativeGraphicsState.swift */; };
 		100000000000000000000013 /* NativePath.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000015 /* NativePath.swift */; };
@@ -144,6 +145,7 @@
 		200000000000000000000102 /* NativeScrollLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = NativeScrollLayout.swift; path = "../../Sources/RcNativePlayerUIKit/NativeScrollLayout.swift"; sourceTree = "<group>"; };
 		200000000000000000000231 /* NativeLayoutBoundsAnimation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = NativeLayoutBoundsAnimation.swift; path = "../../Sources/RcNativePlayerUIKit/NativeLayoutBoundsAnimation.swift"; sourceTree = "<group>"; };
 		200000000000000000000237 /* NativeAnimatedLayoutItem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = NativeAnimatedLayoutItem.swift; path = "../../Sources/RcNativePlayerUIKit/NativeAnimatedLayoutItem.swift"; sourceTree = "<group>"; };
+		200000000000000000000238 /* NativeSizeAnimatingText.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = NativeSizeAnimatingText.swift; path = "../../Sources/RcNativePlayerUIKit/NativeSizeAnimatingText.swift"; sourceTree = "<group>"; };
 		200000000000000000000236 /* NativeLayoutMotionClock.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = NativeLayoutMotionClock.swift; path = "../../Sources/RcNativePlayerUIKit/NativeLayoutMotionClock.swift"; sourceTree = "<group>"; };
 		200000000000000000000014 /* NativeGraphicsState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = NativeGraphicsState.swift; path = "../../Sources/RcNativePlayerUIKit/NativeGraphicsState.swift"; sourceTree = "<group>"; };
 		200000000000000000000015 /* NativePath.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = NativePath.swift; path = "../../Sources/RcNativePlayerUIKit/NativePath.swift"; sourceTree = "<group>"; };
@@ -312,6 +314,7 @@
 				200000000000000000000102 /* NativeScrollLayout.swift */,
 				200000000000000000000231 /* NativeLayoutBoundsAnimation.swift */,
 				200000000000000000000237 /* NativeAnimatedLayoutItem.swift */,
+				200000000000000000000238 /* NativeSizeAnimatingText.swift */,
 				200000000000000000000236 /* NativeLayoutMotionClock.swift */,
 				200000000000000000000014 /* NativeGraphicsState.swift */,
 				200000000000000000000015 /* NativePath.swift */,
@@ -493,6 +496,7 @@
 				100000000000000000000102 /* NativeScrollLayout.swift in Sources */,
 				100000000000000000000231 /* NativeLayoutBoundsAnimation.swift in Sources */,
 				100000000000000000000237 /* NativeAnimatedLayoutItem.swift in Sources */,
+				100000000000000000000238 /* NativeSizeAnimatingText.swift in Sources */,
 				100000000000000000000236 /* NativeLayoutMotionClock.swift in Sources */,
 				100000000000000000000012 /* NativeGraphicsState.swift in Sources */,
 				100000000000000000000013 /* NativePath.swift in Sources */,

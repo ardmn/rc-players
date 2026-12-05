@@ -665,6 +665,31 @@ import Testing
     #expect(text.measurements == 3)
   }
 
+  @Test func placesTextWithTheConstraintOfItsSelectedMeasurement() throws {
+    let textPadding: CGFloat = 10
+    let textMaximumWidth: CGFloat = 75
+    let columnSize = CGSize(width: 100, height: 100)
+    let text = item(.text, id: 2, text: "abc") {
+      $0.maximumWidth = textMaximumWidth
+      $0.padding.left = textPadding
+    }
+    let column = item(.column, id: 1, children: [text])
+    let engine = NativeLayoutEngine()
+
+    let probeWidth: CGFloat = 40
+    _ = engine.preferredSize(of: text, in: CGSize(width: probeWidth, height: columnSize.height))
+    let bounds = CGRect(origin: .zero, size: columnSize)
+    let first = try #require(engine.arrange(column, in: bounds).placements.first)
+    let cached = try #require(engine.arrange(column, in: bounds).placements.first)
+
+    let glyphWidth: CGFloat = 10
+    let intrinsicWidth = CGFloat(3) * glyphWidth + textPadding
+    #expect(first.frame.width == intrinsicWidth)
+    #expect(first.textMeasurementWidth == textMaximumWidth - textPadding)
+    #expect(cached.textMeasurementWidth == first.textMeasurementWidth)
+    #expect(text.measurements == 2)
+  }
+
   // MARK: - Layout computations
 
   @Test func boxRunsItsChildsLayoutComputations() {

@@ -1073,6 +1073,11 @@ public enum NativeSwiftTextLayoutFlag {
   public static let dynamicColor: UInt32 = 1
 }
 
+/// The AndroidX class names a node's `componentKind` carries, where a host tells them apart.
+public enum NativeSwiftComponentKind {
+  public static let coreText = "CoreText"
+}
+
 /// `RcTextLayout`'s text overflow values.
 public enum NativeSwiftTextOverflow {
   public static let clip = 1

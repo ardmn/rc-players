@@ -21,15 +21,84 @@
 
     private func makeLabel(
       overflow: Int = NativeSwiftTextOverflow.ellipsis, maximumLines: Int = 2,
-      alignment: NativeSwiftTextAlignment = .center, sizeIsDensityTyped: Bool = false
+      alignment: NativeSwiftTextAlignment = .center, sizeIsDensityTyped: Bool = false,
+      text: String = Self.words, fontStyle: Int = NativeSwiftFontStyle.normal
     ) -> NativeTextLabel {
       let snapshot = NativeSwiftTextSnapshot(
-        value: Self.words, colorARGB: 0xff00_0000, size: 16, style: 0, weight: 400,
+        value: text, colorARGB: 0xff00_0000, size: 16, style: fontStyle, weight: 400,
         familyID: -1, alignment: alignment, overflow: overflow, maximumLines: maximumLines,
         sizeIsDensityTyped: sizeIsDensityTyped)
       return NativeTextLabel(
         componentID: 1, commandIndex: 0, command: NativeDrawCommand(text: snapshot),
         fontNames: [:])
+    }
+
+    @Test func shrinkingCoreTextKeepsItsLineUntilTheShownBoxClipsIt() throws {
+      let label = makeLabel(overflow: NativeSwiftTextOverflow.clip, maximumLines: 1)
+      let owner = UIView()
+      owner.addSubview(label)
+      let shown = CGRect(x: 0, y: 0, width: Self.narrowBoxWidth, height: 12)
+      let target = CGRect(origin: .zero, size: CGSize(width: shown.width, height: 0))
+
+      label.layoutInComponent(
+        NativeSizeAnimatingText(laidOutContent: target, shownContent: shown),
+        isCoreText: true, documentScale: 1, layoutDensityScale: 1, layoutDirection: .leftToRight)
+
+      #expect(label.bounds.height > 0)
+      let mask = try #require(label.layer.mask)
+      #expect(mask.frame.height == shown.height)
+    }
+
+    @Test(arguments: [NativeSwiftTextAlignment.start, .end], [false, true])
+    func rtlOneRunFollowsItsPhysicalEdgeOnlyWhileResizing(
+      alignment: NativeSwiftTextAlignment, grows: Bool
+    ) throws {
+      let samples = [
+        ("שלום", NativeSwiftFontStyle.normal),
+        ("שלום 👩🏽‍💻", NativeSwiftFontStyle.normal),
+        ("שלום Swift", NativeSwiftFontStyle.italic),
+      ]
+      for (text, fontStyle) in samples {
+        try checkRTLText(text, fontStyle: fontStyle, alignment: alignment, grows: grows)
+      }
+    }
+
+    private func checkRTLText(
+      _ text: String, fontStyle: Int, alignment: NativeSwiftTextAlignment, grows: Bool
+    ) throws {
+      func newLabel() -> NativeTextLabel {
+        makeLabel(
+          overflow: NativeSwiftTextOverflow.clip, maximumLines: 1, alignment: alignment,
+          text: text, fontStyle: fontStyle)
+      }
+      let label = newLabel()
+      let stationaryLabel = newLabel()
+      // Both halves can fit the mixed runs as well as the short Hebrew run.
+      let narrow = Self.narrowBoxWidth * 2
+      let wide = narrow * 2
+      let boxHeight: CGFloat = 40
+      let shown = CGRect(x: 0, y: 0, width: grows ? wide : narrow, height: boxHeight)
+      let target = CGRect(x: 0, y: 0, width: grows ? narrow : wide, height: boxHeight)
+      func layout(shown: CGRect) {
+        label.layoutInComponent(
+          NativeSizeAnimatingText(laidOutContent: target, shownContent: shown),
+          isCoreText: false, documentScale: 1, layoutDensityScale: 1, layoutDirection: .rightToLeft)
+      }
+
+      layout(shown: shown)
+      let moving = try drawnBitmap(of: label, drawnSize: shown.size)
+      let anchorsLeft = alignment == .start
+      #expect(hasInk(moving, inLeftHalf: anchorsLeft, width: shown.width), "\(text)")
+      #expect(!hasInk(moving, inLeftHalf: !anchorsLeft, width: shown.width), "\(text)")
+
+      layout(shown: target)
+      stationaryLabel.layoutInComponent(
+        bounds: target, documentScale: 1, layoutDensityScale: 1, layoutDirection: .rightToLeft)
+      let settled = try drawnBitmap(of: label, drawnSize: target.size)
+      let stationary = try drawnBitmap(of: stationaryLabel, drawnSize: target.size)
+      #expect(settled == stationary, "\(text)")
+      #expect(hasInk(settled, inLeftHalf: !anchorsLeft, width: target.width), "\(text)")
+      #expect(inkPixelCount(moving) == inkPixelCount(stationary), "\(text)")
     }
 
     /// The RGBA bytes, row by row with no padding, that `label` draws on a transparent
@@ -42,17 +111,24 @@
       label.layoutInComponent(
         bounds: layoutBounds, documentScale: 1, layoutDensityScale: 1,
         layoutDirection: .leftToRight)
+      return try drawnBitmap(of: label, drawnSize: drawnSize)
+    }
+
+    private func drawnBitmap(of label: NativeTextLabel, drawnSize: CGSize) throws -> [UInt8] {
       let width = Int(drawnSize.width.rounded(.up))
       let height = Int(drawnSize.height.rounded(.up))
       var bitmap = [UInt8](repeating: 0, count: width * height * Self.bytesPerPixel)
       try bitmap.withUnsafeMutableBytes { bytes in
         let context = try #require(
           CGContext(
-            data: bytes.baseAddress, width: width, height: height, bitsPerComponent: Self.bitsPerComponent,
+            data: bytes.baseAddress, width: width, height: height,
+            bitsPerComponent: Self.bitsPerComponent,
             bytesPerRow: width * Self.bytesPerPixel, space: CGColorSpaceCreateDeviceRGB(),
             bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
         context.translateBy(x: 0, y: CGFloat(height))
         context.scaleBy(x: 1, y: -1)
+        context.translateBy(x: label.frame.minX, y: label.frame.minY)
+        if let clip = label.layer.mask?.frame { context.clip(to: clip) }
         UIGraphicsPushContext(context)
         label.drawText(in: label.bounds)
         UIGraphicsPopContext()
@@ -63,6 +139,19 @@
     /// Whether `bitmap` has a pixel that is not fully transparent.
     private func hasInk(_ bitmap: [UInt8]) -> Bool {
       stride(from: Self.alphaOffsetInPixel, to: bitmap.count, by: Self.bytesPerPixel).contains {
+        bitmap[$0] != 0
+      }
+    }
+
+    private func hasInk(_ bitmap: [UInt8], inLeftHalf left: Bool, width: CGFloat) -> Bool {
+      stride(from: Self.alphaOffsetInPixel, to: bitmap.count, by: Self.bytesPerPixel).contains {
+        let x = ($0 / Self.bytesPerPixel) % Int(width)
+        return bitmap[$0] != 0 && (x < Int(width) / 2) == left
+      }
+    }
+
+    private func inkPixelCount(_ bitmap: [UInt8]) -> Int {
+      stride(from: Self.alphaOffsetInPixel, to: bitmap.count, by: Self.bytesPerPixel).count {
         bitmap[$0] != 0
       }
     }
