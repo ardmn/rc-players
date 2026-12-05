@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.IntState
 import androidx.compose.runtime.ProvidableCompositionLocal
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
@@ -173,6 +174,7 @@ internal class RcEmbeddedHostContext(
   val prepared: RcPreparedDocument,
   val systemColors: (name: String) -> Color?,
   val onEvent: (RcPlayerEvent) -> Unit,
+  val drawOperationLimit: IntState?,
 )
 
 internal val LocalRcEmbeddedHost: ProvidableCompositionLocal<RcEmbeddedHostContext?> =
@@ -552,6 +554,7 @@ internal fun RenderEmbeddedDoc(
       customComponents = customComponents,
       onStateChanged = onChildStateChanged,
       observeNamedValues = false,
+      drawOperationLimit = host?.drawOperationLimit,
     )
   }
 }
