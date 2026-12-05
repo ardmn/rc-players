@@ -110,6 +110,37 @@
         #expect(text.midAnimation.label.width >= text.midAnimation.textBox.width)
       }
 
+      @Test func aReusedAnimatingLabelMeasuresTheNewTextFontAndTargetWidth() throws {
+        let host = try AppKitSizeAnimationHost(document: Documents.textWithAHostWidth())
+        defer { host.close() }
+        try host.showBoxWidth(Documents.noWidth, atFrame: Documents.textWidthWriteFrame)
+        let original = try host.textFrames(atFrame: Documents.textMidAnimationFrame)
+        let label = try #require(host.textLabel(showing: Documents.wrappingText))
+
+        let textWithBreak = "Some\nwords"
+        #expect(host.session.setString(textWithBreak, for: Documents.measuredTextName))
+        let wrapped = try host.textFrames(
+          atFrame: Documents.textMidAnimationFrame, showing: textWithBreak)
+        #expect(host.textLabel(showing: textWithBreak) === label)
+        #expect(wrapped.label.width < wrapped.textBox.width)
+
+        #expect(host.session.setString(Documents.wrappingText, for: Documents.measuredTextName))
+        let restored = try host.textFrames(atFrame: Documents.textMidAnimationFrame)
+        #expect(restored.label.size == original.label.size)
+
+        let largeFont: Float = 32
+        #expect(host.session.setFloat(largeFont, for: Documents.measuredTextSizeName))
+        let larger = try host.textFrames(atFrame: Documents.textMidAnimationFrame)
+        #expect(larger.label.width > restored.label.width)
+        #expect(larger.label.height > restored.label.height)
+
+        let nextWidth = AppKitSizeAnimationHost.writtenBoxWidth
+        try host.showBoxWidth(nextWidth, atFrame: Documents.textMidAnimationFrame)
+        let next = try host.textFrames(atFrame: Documents.textMidAnimationFrame + 1)
+        #expect(next.label.width < larger.label.width)
+        #expect(next.textBox.width != CGFloat(nextWidth), "the box is still animating")
+      }
+
       /// Wider than `Documents.initialMeasuredBoxWidth`, and still inside the document.
       private static let grownWidth = Float(sizeAnimationDocumentSize.width)
     }
@@ -150,20 +181,21 @@
 
   extension AppKitSizeAnimationHost {
     /// Shows 60 Hz frame `frame` and reads the text and its label there.
-    fileprivate func textFrames(atFrame frame: Int) throws -> AppKitTextFrames {
+    fileprivate func textFrames(
+      atFrame frame: Int, showing value: String = Documents.wrappingText
+    ) throws -> AppKitTextFrames {
       try showFrame(frame)
-      let label = try #require(wrappingTextLabel())
+      let label = try #require(textLabel(showing: value))
       return AppKitTextFrames(
         textBox: try bounds(of: Documents.textID), label: label.frame,
         clip: label.layer?.mask.map { label.convert($0.frame, to: label.superview) },
         labelOwnsLayer: label.wantsLayer)
     }
 
-    /// The label showing `Documents.wrappingText`.
-    private func wrappingTextLabel() -> NSTextField? {
+    fileprivate func textLabel(showing value: String) -> NSTextField? {
       var pending: [NSView] = [view]
       while let next = pending.popLast() {
-        if let label = next as? NSTextField, label.stringValue == Documents.wrappingText {
+        if let label = next as? NSTextField, label.stringValue == value {
           return label
         }
         pending.append(contentsOf: next.subviews)

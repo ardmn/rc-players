@@ -16,12 +16,13 @@ import Testing
     let ascentInDocumentUnits: CGFloat = 10.5
     let roundedAscentInDocumentUnits: CGFloat = 10
     let run = NativeTextRun(
-      text: Inputs.oneWord, maximumLines: Inputs.severalLines,
+      maximumLines: Inputs.severalLines,
       ascent: ascentInDocumentUnits * pointsPerDocumentUnit,
       pointsPerDocumentUnit: pointsPerDocumentUnit)
     let widthThatJustFits = Inputs.wideWidth - roundedAscentInDocumentUnits * pointsPerDocumentUnit
 
-    let oneRunWidth = run.oneRunWidth(laidOutIn: Inputs.wideWidth) { widthThatJustFits }
+    let oneRunWidth = run.oneRunWidth(
+      laidOutIn: Inputs.wideWidth, hasLineBreaks: { false }, oneLineWidth: { widthThatJustFits })
 
     #expect(oneRunWidth == widthThatJustFits)
   }
@@ -31,13 +32,17 @@ import Testing
   @Test(arguments: ["MMMM\nMMMM", "MMMM\tMMMM"])
   func aRunWithALineOrTabBreakIsNotPaintedAsOneRun(text: String) {
     let run = NativeTextRun(
-      text: text, maximumLines: 1, ascent: Inputs.textAscent, pointsPerDocumentUnit: 1)
+      maximumLines: 1, ascent: Inputs.textAscent, pointsPerDocumentUnit: 1)
+    var breaks = NativeTextLineBreakCache()
     var measurements = 0
 
-    let oneRunWidth = run.oneRunWidth(laidOutIn: Inputs.wideWidth) {
-      measurements += 1
-      return Inputs.wideWidth
-    }
+    let oneRunWidth = run.oneRunWidth(
+      laidOutIn: Inputs.wideWidth,
+      hasLineBreaks: { breaks.hasBreaks(in: text) },
+      oneLineWidth: {
+        measurements += 1
+        return Inputs.wideWidth
+      })
 
     #expect(oneRunWidth == nil)
     #expect(measurements == 0)
@@ -47,15 +52,19 @@ import Testing
   /// (CoreText.java:800-810), so it is never one run and is never measured.
   @Test func aRunWhoseStyleForcesLineLayoutIsNotPaintedAsOneRun() {
     let run = Inputs.oneWordRun(maximumLines: 1, forcesLineLayout: true)
-    var measurements = 0
 
-    let oneRunWidth = run.oneRunWidth(laidOutIn: Inputs.wideWidth) {
-      measurements += 1
-      return Inputs.narrowWidth
-    }
+    let oneRunWidth = run.oneRunWidth(
+      laidOutIn: Inputs.wideWidth,
+      hasLineBreaks: {
+        Issue.record("forced lines should skip the scan")
+        return false
+      },
+      oneLineWidth: {
+        Issue.record("forced lines should skip the one-run measurement")
+        return Inputs.narrowWidth
+      })
 
     #expect(oneRunWidth == nil)
-    #expect(measurements == 0)
   }
 
   /// AndroidX wraps a text allowed several lines when its width plus ascent passes the laid-out
@@ -63,9 +72,9 @@ import Testing
   @Test func aRunWhoseWidthPlusAscentPassesTheBoxWrapsOnlyWhenAllowedSeveralLines() {
     let widthLeavingLessThanTheAscent = Inputs.wideWidth - Inputs.textAscent / 2
     func oneRunWidth(maximumLines: Int) -> CGFloat? {
-      Inputs.oneWordRun(maximumLines: maximumLines).oneRunWidth(laidOutIn: Inputs.wideWidth) {
-        widthLeavingLessThanTheAscent
-      }
+      Inputs.oneWordRun(maximumLines: maximumLines).oneRunWidth(
+        laidOutIn: Inputs.wideWidth, hasLineBreaks: { false },
+        oneLineWidth: { widthLeavingLessThanTheAscent })
     }
 
     let severalLines = oneRunWidth(maximumLines: Inputs.severalLines)
@@ -79,7 +88,8 @@ import Testing
   @Test func aRunLaidOutAtNoWidthIsPaintedAsOneRun() {
     let run = Inputs.oneWordRun(maximumLines: Inputs.severalLines)
 
-    let oneRunWidth = run.oneRunWidth(laidOutIn: 0) { Inputs.wideWidth }
+    let oneRunWidth = run.oneRunWidth(
+      laidOutIn: 0, hasLineBreaks: { false }, oneLineWidth: { Inputs.wideWidth })
 
     #expect(oneRunWidth == Inputs.wideWidth)
   }

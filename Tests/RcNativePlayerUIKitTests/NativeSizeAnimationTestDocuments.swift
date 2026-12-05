@@ -141,20 +141,27 @@ enum NativeSizeAnimationTestDocuments {
   /// `measuredBoxWidthName` and `textBoxHeight` tall.
   static func textWithAHostWidth(
     alignment: NativeSwiftTextAlignment = .left, overflow: Int = NativeSwiftTextOverflow.clip,
-    maximumLines: Int = wrappingTextLines
+    maximumLines: Int = wrappingTextLines, text: String = wrappingText
   ) -> Data {
     document { wire in
       wire.declareHostWidth(name: measuredBoxWidthName, initialWidth: initialMeasuredBoxWidth)
-      wire.u8(NativeSwiftWireOpcode.dataText).int(textStringID).utf8(wrappingText)
+      wire.u8(NativeSwiftWireOpcode.dataText).int(textStringID).utf8(text)
+        .named(textStringID, NativeTestWire.NamedType.string, measuredTextName)
+      wire.declareNamedFloat(
+        textSizeVariableID, name: measuredTextSizeName, initialValue: NativeTestWire.textSize)
       wire.root {
         wire.text(
           id: textID, stringID: textStringID, alignment: alignment, overflow: overflow,
-          maximumLines: maximumLines)
+          maximumLines: maximumLines, fontSize: floatReading(textSizeVariableID))
         wire.exactSize(width: floatReading(hostWidthVariableID), height: textBoxHeight)
         wire.end()
       }
     }
   }
+
+  static let measuredTextName = "text"
+  static let measuredTextSizeName = "textSize"
+  private static let textSizeVariableID = 581
 
   /// The 60 Hz frame the text tests write a width on, and one two frames later: inside the
   /// default 300 ms motion.
@@ -279,11 +286,12 @@ extension NativeTestWire {
   /// A black text component `id` showing string `stringID` in `NativeTestWire.text`'s style;
   /// its modifiers follow, then `end()`.
   fileprivate func text(
-    id: Int, stringID: Int, alignment: NativeSwiftTextAlignment, overflow: Int, maximumLines: Int
+    id: Int, stringID: Int, alignment: NativeSwiftTextAlignment, overflow: Int, maximumLines: Int,
+    fontSize: Float
   ) {
     u8(NativeSwiftWireOpcode.layoutText).int(id).int(Self.noLayoutAnimation).int(stringID)
       .int(NativeTestDocuments.opaqueBlack)
-    float(Self.textSize).int(Self.normalTextStyle).float(Self.normalTextWeight)
+    float(fontSize).int(Self.normalTextStyle).float(Self.normalTextWeight)
       .int(Self.noFontFamily).int(alignment.rawValue).int(overflow).int(maximumLines)
   }
 

@@ -28,7 +28,7 @@ enum SizeAnimatingTextInputs {
   /// `oneWord` at `textAscent`, one point per document unit, allowed `maximumLines` lines.
   static func oneWordRun(maximumLines: Int, forcesLineLayout: Bool = false) -> NativeTextRun {
     NativeTextRun(
-      text: oneWord, maximumLines: maximumLines, ascent: textAscent, pointsPerDocumentUnit: 1,
+      maximumLines: maximumLines, ascent: textAscent, pointsPerDocumentUnit: 1,
       forcesLineLayout: forcesLineLayout)
   }
 }

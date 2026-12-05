@@ -32,16 +32,17 @@ struct NativeSizeAnimatingText {
   ///   - pointsPerDocumentUnit: Points per document unit, AndroidX's canvas unit.
   ///   - oneLineWidth: Measures `text` on one line; called only while the box resizes.
   func paint(
-    _ text: String, style: NativeSizeAnimatingTextStyle, ascent: CGFloat,
-    pointsPerDocumentUnit: CGFloat, oneLineWidth: () -> CGFloat
+    style: NativeSizeAnimatingTextStyle, ascent: CGFloat, pointsPerDocumentUnit: CGFloat,
+    hasLineBreaks: () -> Bool, oneLineWidth: () -> CGFloat
   ) -> NativeSizeAnimatingTextPaint {
     guard isResizing else { return NativeSizeAnimatingTextPaint(settledIn: laidOutContent) }
 
     let run = NativeTextRun(
-      text: text, maximumLines: style.maximumLines, ascent: ascent,
+      maximumLines: style.maximumLines, ascent: ascent,
       pointsPerDocumentUnit: pointsPerDocumentUnit,
       forcesLineLayout: style.forcesLineLayout, scansForLineBreaks: style.scansForLineBreaks)
-    let oneRunWidth = run.oneRunWidth(laidOutIn: laidOutContent.width, oneLineWidth: oneLineWidth)
+    let oneRunWidth = run.oneRunWidth(
+      laidOutIn: laidOutContent.width, hasLineBreaks: hasLineBreaks, oneLineWidth: oneLineWidth)
     let lineWidth =
       oneRunWidth.map { max(laidOutContent.width, shownContent.width, $0) }
       ?? laidOutContent.width
@@ -131,8 +132,6 @@ struct NativeSizeAnimatingTextStyle {
 /// A text as AndroidX measures it to choose between one run and lines
 /// (TextLayout.java:509-560, CoreText.java:785-882).
 struct NativeTextRun {
-  /// The characters the text shows.
-  var text: String
   /// The most lines the document lets the text take.
   var maximumLines: Int
   /// The font's ascent in points, a positive distance.
@@ -149,12 +148,11 @@ struct NativeTextRun {
   ///
   /// - Parameter oneLineWidth: Measures the whole text on one line; not called for a text laid
   ///   out as lines whatever its width.
-  func oneRunWidth(laidOutIn laidOutWidth: CGFloat, oneLineWidth: () -> CGFloat) -> CGFloat? {
+  func oneRunWidth(
+    laidOutIn laidOutWidth: CGFloat, hasLineBreaks: () -> Bool, oneLineWidth: () -> CGFloat
+  ) -> CGFloat? {
     guard !forcesLineLayout else { return nil }
-
-    let breaksLines =
-      scansForLineBreaks && text.unicodeScalars.contains { $0 == "\n" || $0 == "\t" }
-    guard !breaksLines else { return nil }
+    guard !scansForLineBreaks || !hasLineBreaks() else { return nil }
 
     let width = oneLineWidth()
     let wraps = maximumLines > 1 && laidOutWidth > 0 && width + roundedAscent > laidOutWidth
@@ -169,6 +167,34 @@ struct NativeTextRun {
     let negativeAscentInDocumentUnits = -ascent / pointsPerDocumentUnit
     return -(negativeAscentInDocumentUnits + 0.5).rounded(.down) * pointsPerDocumentUnit
   }
+}
+
+/// A label's lazy line/tab-break classification. Replace it when the label's text changes.
+struct NativeTextLineBreakCache {
+  private var containsBreak: Bool?
+
+  mutating func hasBreaks(in text: @autoclosure () -> String) -> Bool {
+    if let containsBreak { return containsBreak }
+    // These ASCII bytes cannot occur inside a multibyte UTF-8 character.
+    let result = text().utf8.contains { $0 == UInt8(ascii: "\n") || $0 == UInt8(ascii: "\t") }
+    containsBreak = result
+    return result
+  }
+}
+
+/// A label's TextKit measurements at exact widths, bounded for documents with many constraints.
+struct NativeTextMeasurementCache {
+  private var sizes: [CGFloat: CGSize] = [:]
+  private static let limit = 16
+
+  subscript(width: CGFloat) -> CGSize? { sizes[width] }
+
+  mutating func store(_ size: CGSize, at width: CGFloat) {
+    if sizes.count >= Self.limit { sizes.removeAll(keepingCapacity: true) }
+    sizes[width] = size
+  }
+
+  mutating func removeAll() { sizes.removeAll(keepingCapacity: true) }
 }
 
 extension CALayer {
@@ -221,6 +247,28 @@ extension NativeSwiftTextSnapshot {
     var hasLineLayoutProperty: Bool {
       isAutosized || letterSpacing != 0 || lineHeightMultiplier != 1 || lineHeightAdd > 0
         || isUnderlined || isStruckThrough || isJustified || breakStrategy > 0 || hyphenation > 0
+    }
+  }
+#endif
+
+#if canImport(AppKit) && !targetEnvironment(macCatalyst)
+  final class NativeMacTextLabel: NSTextField {
+    var lineBreaks = NativeTextLineBreakCache()
+    var measurements = NativeTextMeasurementCache()
+    var measurementOverflow: Int?
+    private var naturalWidth: CGFloat?
+
+    /// The attributed text's advance, with no horizontal padding from the field's cell.
+    func unboundedWidth() -> CGFloat {
+      if let naturalWidth { return naturalWidth }
+      let width = attributedStringValue.size().width.rounded(.up)
+      naturalWidth = width
+      return width
+    }
+
+    func invalidateMeasurements() {
+      naturalWidth = nil
+      measurements.removeAll()
     }
   }
 #endif

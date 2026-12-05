@@ -34,8 +34,8 @@
     // and flow layouts assign their final width. Keep the TextKit result only for an identical
     // width and drop every entry whenever the attributed string or its line limits change, so the
     // width is the whole key. Bounded: a label measured at many widths starts over, not grows.
-    private var measurementCache: [CGFloat: CGSize] = [:]
-    private static let measurementCacheLimit = 16
+    private var measurementCache = NativeTextMeasurementCache()
+    private var lineBreaks = NativeTextLineBreakCache()
     /// The TextKit stack the current text is measured with, built at the first measurement after
     /// the text changes and reused for every width until it changes again.
     private var textLayout: NativeTextKitLayout?
@@ -70,6 +70,9 @@
       if self.command == command, self.fontNames[fontID] == fontNames[fontID] {
         self.fontNames = fontNames
         return
+      }
+      if !NativeRedrawEquality.same(self.command.text, command.text) {
+        lineBreaks = NativeTextLineBreakCache()
       }
       self.command = command
       self.fontNames = fontNames
@@ -112,10 +115,7 @@
       let size = CGSize(
         width: min(ceil(measured.width), maximumWidth),
         height: ceil(measured.height))
-      if measurementCache.count >= Self.measurementCacheLimit {
-        measurementCache.removeAll(keepingCapacity: true)
-      }
-      measurementCache[maximumWidth] = size
+      measurementCache.store(size, at: maximumWidth)
       return size
     }
 
@@ -146,11 +146,9 @@
         isCoreText: isCoreText, hasLineLayoutProperty: style.hasLineLayoutProperty)
       let laidOut = contentBoxes.laidOutContent
       let paint = contentBoxes.paint(
-        text ?? "", style: paintStyle, ascent: font.ascender,
-        pointsPerDocumentUnit: documentScale
-      ) {
-        preferredSize(maximumWidth: .greatestFiniteMagnitude).width
-      }
+        style: paintStyle, ascent: font.ascender, pointsPerDocumentUnit: documentScale,
+        hasLineBreaks: { lineBreaks.hasBreaks(in: command.text ?? "") },
+        oneLineWidth: { preferredSize(maximumWidth: .greatestFiniteMagnitude).width })
       let preferred = preferredSize(maximumWidth: paint.measuringWidth)
       var labelX = laidOut.minX + paint.alignmentShift
       if layoutDirection == .rightToLeft, let runWidth = paint.oneRunWidth,
@@ -217,8 +215,9 @@
 
     override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
       super.traitCollectionDidChange(previousTraitCollection)
-      guard traitCollection.preferredContentSizeCategory
-        != previousTraitCollection?.preferredContentSizeCategory
+      guard
+        traitCollection.preferredContentSizeCategory
+          != previousTraitCollection?.preferredContentSizeCategory
       else { return }
       invalidateTextLayout()
       setNeedsLayout()
@@ -232,7 +231,7 @@
 
     /// Forgets every measurement and the stack they came from, for a new string or line limits.
     private func discardMeasurements() {
-      measurementCache.removeAll(keepingCapacity: true)
+      measurementCache.removeAll()
       textLayout = nil
     }
   }

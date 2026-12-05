@@ -127,8 +127,12 @@ import Testing
     let style = Inputs.style(overflow: NativeSwiftTextOverflow.ellipsis)
 
     let paint = box.paint(
-      "MMMM\nMMMM", style: style, ascent: Inputs.textAscent, pointsPerDocumentUnit: 1
-    ) { Inputs.wideWidth }
+      style: style, ascent: Inputs.textAscent, pointsPerDocumentUnit: 1,
+      hasLineBreaks: {
+        Issue.record("one-line ellipsis should skip the scan")
+        return true
+      },
+      oneLineWidth: { Inputs.wideWidth })
 
     #expect(paint.isOneRun)
   }
@@ -227,8 +231,8 @@ extension NativeSizeAnimatingText {
   ) -> NativeSizeAnimatingTextPaint {
     typealias Inputs = SizeAnimatingTextInputs
     return paint(
-      Inputs.oneWord, style: style, ascent: Inputs.textAscent, pointsPerDocumentUnit: 1
-    ) { oneLineWidth }
+      style: style, ascent: Inputs.textAscent, pointsPerDocumentUnit: 1,
+      hasLineBreaks: { false }, oneLineWidth: { oneLineWidth })
   }
 
   /// How a text that wraps in every box paints in `style`, allowed several lines.
