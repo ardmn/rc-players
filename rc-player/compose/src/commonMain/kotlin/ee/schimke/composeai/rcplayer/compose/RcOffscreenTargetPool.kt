@@ -48,7 +48,7 @@ internal class RcOffscreenTargetPool(
   // the current draw returns; only those nested draws share its count.
   private var drawDepth = 0
   private var drawGeneration = 0L
-  private var operationsInDraw = 0
+  private var remainingDrawOperations = MAX_DRAW_OPERATIONS
   private var drawFailed = false
 
   fun enterDraw() {
@@ -58,7 +58,7 @@ internal class RcOffscreenTargetPool(
   fun leaveDraw(failed: Boolean) {
     if (failed) drawFailed = true
     if (--drawDepth != 0) return
-    operationsInDraw = 0
+    remainingDrawOperations = MAX_DRAW_OPERATIONS
     if (drawFailed) invalidateTouchedCanvases()
     drawFailed = false
   }
@@ -78,8 +78,9 @@ internal class RcOffscreenTargetPool(
   }
 
   fun countDrawOperation() {
-    require(operationsInDraw < MAX_DRAW_OPERATIONS) { "Too many operations executed" }
-    operationsInDraw++
+    val remaining = remainingDrawOperations
+    if (remaining == 0) throw IllegalArgumentException("Too many operations executed")
+    remainingDrawOperations = remaining - 1
   }
 
   val allocationCount: Int

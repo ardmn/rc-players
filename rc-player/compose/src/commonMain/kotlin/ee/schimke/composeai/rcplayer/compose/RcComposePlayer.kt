@@ -6465,7 +6465,8 @@ private fun DrawScope.drawOperationsRouted(
   targets: RcDrawTargetState,
 ) {
   var currentTheme = RcTheme.UNSPECIFIED
-  for (node in operations) {
+  for (operationIndex in operations.indices) {
+    val node = operations[operationIndex]
     targets.countOperation()
     if (node is RcLinkedNode.Container) {
       val functionDefinition = node.operation as? RcFloatFunctionDefine
