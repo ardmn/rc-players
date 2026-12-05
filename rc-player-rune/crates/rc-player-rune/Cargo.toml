@@ -1,0 +1,21 @@
+[package]
+name = "rc-player-rune"
+description = "Rune-native Remote Compose (.rc) player library built on anomalyco/rune"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+readme = "README.md"
+publish = false
+
+[features]
+default = ["workbench"]
+# Interactive desktop viewer chrome (document switcher, theme toggle, inspector sidebar).
+workbench = []
+
+[dependencies]
+rc-player-core.workspace = true
+rune.workspace = true
+image.workspace = true
