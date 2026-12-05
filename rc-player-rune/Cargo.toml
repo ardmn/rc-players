@@ -16,7 +16,7 @@ homepage = "https://github.com/yschimke/rc-players/tree/main/rc-player-rune"
 [workspace.dependencies]
 rc-player-core = { path = "../rc-player-gpui/crates/rc-player-core" }
 rc-player-rune = { path = "crates/rc-player-rune" }
-rune = { git = "https://github.com/anomalyco/rune", rev = "ab1a2a6e3a92039e46d1c965fe9959026a90f5ad" }
+rune = { git = "https://github.com/anomalyco/rune", rev = "6787ae435c73d892819f2034c6ceef9c20f629a3" }
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
 
 [patch.crates-io]
