@@ -5,6 +5,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcFloatConstant
 import ee.schimke.composeai.rcplayer.protocol.RcFloatExpression
 import ee.schimke.composeai.rcplayer.protocol.RcFloatWord
 import ee.schimke.composeai.rcplayer.protocol.RcHeader
+import ee.schimke.composeai.rcplayer.protocol.RcNamedVariable
 import ee.schimke.composeai.rcplayer.protocol.RcVersion
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -23,7 +24,11 @@ class RcExpressionMemoTest {
     RcPlayerState(
       RcDocument(
         RcHeader(RcVersion(1, 0, 0)),
-        listOf(RcFloatConstant(IN, RcFloatWord.literal(3f)), doubled),
+        listOf(
+          RcFloatConstant(IN, RcFloatWord.literal(INITIAL_INPUT)),
+          RcNamedVariable(OUT, RcNamedVariable.FLOAT_TYPE, OUTPUT_NAME),
+          doubled,
+        ),
       ),
     )
 
@@ -58,10 +63,43 @@ class RcExpressionMemoTest {
     )
   }
 
+  @Test
+  fun aNamedFloatOnlyPinsWhenItChangesAndClearingRestoresTheExpression() {
+    state.setNamedValue(OUTPUT_NAME, RcNamedValue.FloatValue(0f))
+    state.applyFloatExpression(doubled)
+    assertEquals(INITIAL_INPUT * 2, state.float(OUT))
+    state.setNamedValue(OUTPUT_NAME, RcNamedValue.FloatValue(INITIAL_INPUT * 2))
+    state.setFloat(IN, MOVED_INPUT)
+    state.applyFloatExpression(doubled)
+    assertEquals(MOVED_INPUT * 2, state.float(OUT))
+
+    state.setNamedValue(OUTPUT_NAME, RcNamedValue.FloatValue(HOST_OUTPUT))
+    state.setNamedValue(OUTPUT_NAME, RcNamedValue.FloatValue(HOST_OUTPUT))
+    state.setFloat(IN, INITIAL_INPUT)
+    state.applyFloatExpression(doubled)
+    assertEquals(HOST_OUTPUT, state.float(OUT))
+
+    state.clearNamedValue(OUTPUT_NAME)
+    state.applyFloatExpression(doubled)
+    assertEquals(INITIAL_INPUT * 2, state.float(OUT))
+  }
+
+  @Test
+  fun aGestureByIdLetsTheExpressionWriteAgain() {
+    state.setNamedValue(OUTPUT_NAME, RcNamedValue.FloatValue(HOST_OUTPUT))
+    state.adoptFloat(id = OUT, value = HOST_OUTPUT)
+    state.applyFloatExpression(doubled)
+    assertEquals(INITIAL_INPUT * 2, state.float(OUT))
+  }
+
   private fun reference(id: Int) = RcFloatWord(0x7fc00000 or id)
 
   private companion object {
     const val IN = 42
     const val OUT = 43
+    const val OUTPUT_NAME = "doubled"
+    const val INITIAL_INPUT = 3f
+    const val MOVED_INPUT = 5f
+    const val HOST_OUTPUT = 22f
   }
 }

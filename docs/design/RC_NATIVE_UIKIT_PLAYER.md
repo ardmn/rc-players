@@ -170,9 +170,12 @@ resolves ordinary text into `UILabel` commands and custom properties into the pu
 model. A `TEXT_RETURN` updates retained Swift text state, so both the custom field and an ordinary
 document label observe the next atomic frame without foreign-runtime involvement.
 
-The retained Swift value store accepts typed float, string, and color host values. Click modifiers
-promote their conceptual component to a native `UIControl`; named actions are resolved and emitted
-from the actor as an atomic frame-plus-events update. The first animated canvas family evaluates the
+The retained Swift value store accepts typed float, string, and color host values. A named float
+write equal to the current value leaves ownership as it was. A different value overrides ordinary
+document computation until the host clears it or a gesture takes control of its own variable.
+The Compose and Swift players use the same rule, following the AndroidX View float store.
+Click modifiers promote their conceptual component to a native `UIControl`. The actor resolves named
+actions and emits them with the frame. The first animated canvas family evaluates the
 bounded AndroidX reverse-Polish float operations used by the indeterminate progress fixture,
 supplies its logical monotonic time, exports save/restore/rotate/arc commands, and requests the
 existing demand-driven `CADisplayLink` only while that moving system value is referenced.

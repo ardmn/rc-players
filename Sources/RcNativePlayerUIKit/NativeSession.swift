@@ -39,11 +39,12 @@
     /// Restores each of `values` in order (`restoreNamedValue`), as a reopened session starts from
     /// the one it replaces; returns the names it could not restore.
     @discardableResult
-    func restoreNamedValues(_ values: [(name: String, value: NativeSwiftNamedValue)]) -> [String] {
+    func restoreNamedValues(_ values: [NativeStartingValue]) -> [String] {
       var refusedNames: [String] = []
-      for (name, value) in values {
-        let restored = restoreNamedValue(value, forDeclaredName: name)
-        if !restored { refusedNames.append(name) }
+      for entry in values {
+        let restored = restoreNamedValue(
+          entry.namedValue, forDeclaredName: entry.name, overridesFloat: entry.overridesFloat)
+        if !restored { refusedNames.append(entry.name) }
       }
       return refusedNames
     }
@@ -133,6 +134,7 @@
       let events: [RemoteComposeNativePlayerEvent]
       /// The document time `frame` was resolved at.
       let timeSeconds: TimeInterval
+      var beforeNamedFloat: NativeSwiftNamedFloatCheckpoint?
     }
 
     /// The open document's state. Read through `changingSession()` by anything that may change
@@ -192,7 +194,9 @@
       try await open(
         prepared: await prepare(data: data, maximumDocumentBytes: maximumDocumentBytes),
         hostDensity: hostDensity, hostFontScale: hostFontScale, wallClock: wallClock,
-        visibilityAnimations: visibilityAnimations, namedValues: namedValues)
+        visibilityAnimations: visibilityAnimations,
+        startingValues: namedValues.map { NativeStartingValue(name: $0.name, namedValue: $0.value) }
+      )
     }
 
     /// - Parameters:
@@ -203,7 +207,7 @@
     ///   - wallClock: the host's absolute time, for the first frame. See `NativeSwiftWallClock`.
     ///   - visibilityAnimations: whether custom visibility animations play; see
     ///     `NativeSwiftDocumentSession.setVisibilityAnimationsEnabled`.
-    ///   - namedValues: named values applied, in order, before the first frame is resolved, so
+    ///   - startingValues: named values applied, in order, before the first frame is resolved, so
     ///     that frame already shows them, each to the variable the document declares under exactly
     ///     that name (`restoreNamedValue`). One the document does not declare, or that does not
     ///     fit its variable, is skipped, as a declined write is; one that breaks a limit fails the
@@ -211,14 +215,14 @@
     static func open(
       prepared: NativeSwiftPreparedDocument, hostDensity: Float = 1, hostFontScale: Float = 1,
       wallClock: NativeSwiftWallClock? = nil, visibilityAnimations: Bool = true,
-      namedValues: [(name: String, value: NativeSwiftNamedValue)] = []
+      startingValues: [NativeStartingValue] = []
     ) async throws -> (NativePlayerEngine, Frame) {
       do {
         try Task.checkCancellation()
         let session = NativeSwiftDocumentSession.open(prepared: prepared)
         session.setHostDensity(hostDensity, fontScale: hostFontScale)
         session.setVisibilityAnimationsEnabled(visibilityAnimations)
-        session.restoreNamedValues(namedValues)
+        session.restoreNamedValues(startingValues)
         let workCount = NativeSessionWorkCount()
         let snapshot = try session.snapshot(wallClock: wallClock)
         workCount.recordResolve()
@@ -252,6 +256,12 @@
       liveSession.writtenNamedValues()
     }
 
+    func carriedNamedValues() -> [NativeStartingValue] {
+      liveSession.carriedNamedValues().map {
+        NativeStartingValue(name: $0.name, namedValue: $0.value, overridesFloat: $0.overridesFloat)
+      }
+    }
+
     /// Forwards the host's density to the retained document; see `setHostDensity` on the core.
     func setHostDensity(_ density: Float, fontScale: Float) {
       changingSession().setHostDensity(density, fontScale: fontScale)
@@ -282,12 +292,16 @@
       let time = frameTime
       switch input {
       case .setNamed(let name, let namedValue):
+        if case .float = namedValue {
+          return try applyNamedWrite(name, at: time) {
+            $0.setNamedValue(namedValue.coreValue, for: name)
+          }
+        }
         return try update(
           accepted: changingSession().setNamedValue(namedValue.coreValue, for: name),
           timeSeconds: time)
       case .clearNamed(let name):
-        return try update(
-          accepted: changingSession().clearNamedValue(name), timeSeconds: time)
+        return try applyNamedWrite(name, at: time) { $0.clearNamedValue(name) }
       case .gesture(let kind, let componentID, let sample):
         return try gesture(kind, componentID: componentID, sample: sample, at: time)
       case .clickAreas(let x, let y):
@@ -301,6 +315,27 @@
       case .scrollLayout(let handOff):
         return try applyScrollLayout(handOff, at: time)
       }
+    }
+
+    private func applyNamedWrite(
+      _ name: String, at time: TimeInterval, write: (NativeSwiftDocumentSession) -> Bool
+    ) throws -> Update {
+      let session = changingSession()
+      let previous = session.namedFloatCheckpoint(name)
+      do {
+        var result = try update(accepted: write(session), timeSeconds: time)
+        result.beforeNamedFloat = previous
+        return result
+      } catch {
+        if let previous { session.restoreNamedFloat(previous) }
+        throw error
+      }
+    }
+
+    func restoreNamedFloat(after update: Update) -> Bool {
+      guard let previous = update.beforeNamedFloat else { return false }
+      changingSession().restoreNamedFloat(previous)
+      return true
     }
 
     func click(componentID: Int, at timeSeconds: TimeInterval) throws -> Update {
