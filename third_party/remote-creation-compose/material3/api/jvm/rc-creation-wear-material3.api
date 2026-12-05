@@ -1,21 +1,3 @@
-public final class ee/schimke/composeai/rccreation/wear/material3/ComposableSingletons$RemoteSliderKt {
-	public static final field INSTANCE Lee/schimke/composeai/rccreation/wear/material3/ComposableSingletons$RemoteSliderKt;
-	public fun <init> ()V
-	public final fun getLambda$1030708404$ee_schimke_composeai_rc_creation_wear_material3 ()Lkotlin/jvm/functions/Function2;
-	public final fun getLambda$2052958077$ee_schimke_composeai_rc_creation_wear_material3 ()Lkotlin/jvm/functions/Function2;
-	public final fun getLambda$732392080$ee_schimke_composeai_rc_creation_wear_material3 ()Lkotlin/jvm/functions/Function2;
-	public final fun getLambda$972136609$ee_schimke_composeai_rc_creation_wear_material3 ()Lkotlin/jvm/functions/Function2;
-}
-
-public final class ee/schimke/composeai/rccreation/wear/material3/ComposableSingletons$RemoteStepperKt {
-	public static final field INSTANCE Lee/schimke/composeai/rccreation/wear/material3/ComposableSingletons$RemoteStepperKt;
-	public fun <init> ()V
-	public final fun getLambda$1091667796$ee_schimke_composeai_rc_creation_wear_material3 ()Lkotlin/jvm/functions/Function2;
-	public final fun getLambda$1945940656$ee_schimke_composeai_rc_creation_wear_material3 ()Lkotlin/jvm/functions/Function2;
-	public final fun getLambda$346953345$ee_schimke_composeai_rc_creation_wear_material3 ()Lkotlin/jvm/functions/Function2;
-	public final fun getLambda$964418269$ee_schimke_composeai_rc_creation_wear_material3 ()Lkotlin/jvm/functions/Function2;
-}
-
 public final class ee/schimke/composeai/rccreation/wear/material3/RemoteAppCardKt {
 	public static final fun RemoteAppCard (Lee/schimke/composeai/rccreation/compose/action/RemoteAction;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lee/schimke/composeai/rccreation/compose/modifier/RemoteModifier;Lee/schimke/composeai/rccreation/compose/state/RemoteBoolean;Lee/schimke/composeai/rccreation/compose/shapes/RemoteShape;Lee/schimke/composeai/rccreation/wear/material3/RemoteCardColors;Lee/schimke/composeai/rccreation/wear/material3/RemoteBorderStroke;Lee/schimke/composeai/rccreation/compose/layout/RemotePaddingValues;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Landroidx/compose/runtime/Composer;III)V
 }

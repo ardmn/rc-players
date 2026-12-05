@@ -63,8 +63,8 @@ public struct NativeSwiftNamedVariableDeclarations: Sendable {
     accepts(.long(0), for: name)
   }
 
-  /// Whether `values` may be written to the float-array variable `name`: every value finite, no
-  /// more of them than a document's float list may hold, and `name` is declared as a float array.
+  /// Whether `values` may be written to the float-array variable `name`: no more values than a
+  /// document's float list may hold, and `name` is declared as a float array.
   public func acceptsFloatArray(_ values: [Float], for name: String) -> Bool {
     accepts(.floatArray(values), for: name)
   }
@@ -75,9 +75,8 @@ public struct NativeSwiftNamedVariableDeclarations: Sendable {
   }
 
   /// The rule every named write meets, whoever names the variable: the value is of the declared
-  /// type, a float (either view of an integer included, and each value of a float array) is
-  /// finite, a string is no longer than a document string may be, and a float array is no longer
-  /// than a document's float list may be.
+  /// type, a float (either view of an integer included) is finite, a string is no longer than a
+  /// document string may be, and a float array is no longer than a document's float list may be.
   static func accepts(_ value: NativeSwiftNamedValue, by variable: ParsedNamedVariable) -> Bool {
     switch value {
     case .float(let value):
@@ -97,14 +96,13 @@ public struct NativeSwiftNamedVariableDeclarations: Sendable {
   }
 
   /// The rule a float array a host writes meets, whatever variable it is for: no more values than
-  /// a document's float list may hold (AndroidX `DataListFloat.MAX_FLOAT_ARRAY`, 2000), each one
-  /// finite. The one Swift owner of this rule: the native session and the controller's native
+  /// a document's float list may hold (AndroidX `DataListFloat.MAX_FLOAT_ARRAY`, 2000). The one
+  /// Swift owner of this rule: the native session and the controller's native
   /// backend read it. (The Kotlin backend counts against `maxFloatArrayValues` instead and leaves
   /// the rest to Kotlin's `RcFloatList.canHold`.) The count is checked first, so an oversized
   /// array is refused without reading its values.
   public static func isWritableFloatArray(_ values: [Float]) -> Bool {
     values.count <= NativeSwiftDocumentDecoder.maximumFloatListValues
-      && values.allSatisfy(\.isFinite)
   }
 
   func variable(for name: String) -> ParsedNamedVariable? {

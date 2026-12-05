@@ -1252,8 +1252,8 @@
     }
 
     /// Replaces the list a float-array named variable holds, and answers as ``setFloat(_:for:)``
-    /// does. Every value must be finite, and there may be no more of them than a float list holds
-    /// (AndroidX `DataListFloat.MAX_FLOAT_ARRAY`, 2000).
+    /// does. There may be no more values than a float list holds (AndroidX
+    /// `DataListFloat.MAX_FLOAT_ARRAY`, 2000); NaN and infinities are valid elements.
     @discardableResult
     public func setFloatArray(_ values: [Float], for name: String) async -> Bool {
       await submit(.setNamed(name, value: .floatArray(values)))
@@ -1533,7 +1533,7 @@
         guard let frame = update.frame, !supersededByQueuedInput || Self.isNamedWrite(input) else {
           // No frame (a scroll layout the screen already shows), or a queued input will install
           // its own: deliver the events without building this frame.
-          var budget = NativeFrameBudget()
+          var budget = NativeFrameBudget(hostStrings: update.frame?.snapshot.hostStrings ?? [])
           try validateEvents(update.events, budget: &budget)
           dispatch(update.events, generation: generation)
           return outcome

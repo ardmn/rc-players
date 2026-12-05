@@ -10,6 +10,8 @@ public struct RemoteComposeNativeExecutionLimits: Equatable, Sendable {
   public var maximumNestingDepth: Int
   public var maximumDrawCommandCount: Int
   public var maximumPathElementCount: Int
+  /// The UTF-8 bytes of text one frame may lay out: a document's string at each text showing it,
+  /// a host's once and at most `longestDocumentTextBytes`.
   public var maximumTextBytes: Int
   public var maximumCanvasDimension: Double
   public var maximumCoordinateMagnitude: Double
@@ -21,7 +23,7 @@ public struct RemoteComposeNativeExecutionLimits: Equatable, Sendable {
     maximumNestingDepth: Int = 256,
     maximumDrawCommandCount: Int = 50_000,
     maximumPathElementCount: Int = 100_000,
-    maximumTextBytes: Int = 16 * 1024,
+    maximumTextBytes: Int = 4 * longestDocumentTextBytes,
     maximumCanvasDimension: Double = 16_384,
     maximumCoordinateMagnitude: Double = 1_000_000,
     maximumFrameWork: Int = 200_000
@@ -38,6 +40,14 @@ public struct RemoteComposeNativeExecutionLimits: Equatable, Sendable {
   }
 
   public static let `default` = RemoteComposeNativeExecutionLimits()
+
+  /// The longest UTF-8 text a document can make itself: a `TextMerge` result of at most 16K UTF-16
+  /// units (TextMerge.java:41), 3 bytes each. Any longer string is a host's.
+  public static let longestDocumentTextBytes = 3 * 16 * 1024
+
+  /// The most work one place showing a host's string costs, so the document, which chooses how
+  /// often it is shown, gets about 48 places a frame.
+  public static let hostStringPlacementWork = 4_096
 }
 
 public enum RemoteComposeNativeLimitError: Error, Equatable, LocalizedError, Sendable {
@@ -95,6 +105,15 @@ struct NativeFrameBudget: Equatable, Sendable {
   private(set) var pathElements = 0
   private(set) var textBytes = 0
   private(set) var work = 0
+  /// The frame's host strings (`NativeSwiftDocumentSnapshot.hostStrings`), then each string longer
+  /// than a document can make, as the frame meets it: each is charged once in `textBytes`.
+  private var onceChargedStrings: NativeOnceChargedStrings
+  /// The `onceChargedStrings` counted in `textBytes` so far.
+  private var countedOnceChargedStrings: Set<NativeOnceChargedStrings.Position> = []
+
+  init(hostStrings: [String] = []) {
+    onceChargedStrings = NativeOnceChargedStrings(hostStrings)
+  }
 
   static func validate(_ limits: RemoteComposeNativeExecutionLimits) throws {
     guard
@@ -150,9 +169,31 @@ struct NativeFrameBudget: Equatable, Sendable {
   mutating func recordStrings(
     _ strings: [String?], limits: RemoteComposeNativeExecutionLimits
   ) throws {
-    let addedBytes = strings.compactMap { $0 }.reduce(0) { $0 + $1.utf8.count }
+    let longest = RemoteComposeNativeExecutionLimits.longestDocumentTextBytes
+    var addedBytes = 0
+    var addedWork = 0
+    // The strings of one place (a node's text and the accessibility copies of it) lay out once.
+    var onceChargedAtThisPlace: Set<NativeOnceChargedStrings.Position> = []
+    for string in strings.compactMap({ $0 }) {
+      let bytes = string.utf8.count
+      let onceChargedPosition =
+        onceChargedStrings.position(of: string)
+        ?? (bytes > longest ? onceChargedStrings.insert(string) : nil)
+      // A host's string counts once in the text and bounded work per place.
+      if let onceChargedPosition {
+        if countedOnceChargedStrings.insert(onceChargedPosition).inserted {
+          addedBytes += min(bytes, longest)
+        }
+        if onceChargedAtThisPlace.insert(onceChargedPosition).inserted {
+          addedWork += min(bytes, RemoteComposeNativeExecutionLimits.hostStringPlacementWork)
+        }
+      } else {
+        addedBytes += bytes
+        addedWork += bytes
+      }
+    }
     textBytes += addedBytes
-    work += addedBytes
+    work += addedWork
     guard textBytes <= limits.maximumTextBytes else {
       throw RemoteComposeNativeLimitError.textTooLong(
         actual: textBytes, maximum: limits.maximumTextBytes)
@@ -263,5 +304,35 @@ struct NativeFrameBudget: Equatable, Sendable {
       throw RemoteComposeNativeLimitError.frameWorkExceeded(
         actual: work, maximum: limits.maximumFrameWork)
     }
+  }
+}
+
+/// Strings a frame charges once, found without hashing: `==` (O(1) for copies of one string) on
+/// equal UTF-8 lengths only, so `é` and `e` + U+0301 never match and separate copies read in full.
+struct NativeOnceChargedStrings: Equatable, Sendable {
+  struct Position: Hashable, Sendable {
+    let utf8Length: Int
+    let index: Int
+  }
+
+  private var stringsByUTF8Length: [Int: [String]] = [:]
+
+  init(_ strings: [String]) {
+    for string in strings { insert(string) }
+  }
+
+  func position(of string: String) -> Position? {
+    let utf8Length = string.utf8.count
+    return stringsByUTF8Length[utf8Length]?.firstIndex(of: string).map {
+      Position(utf8Length: utf8Length, index: $0)
+    }
+  }
+
+  @discardableResult
+  mutating func insert(_ string: String) -> Position {
+    let utf8Length = string.utf8.count
+    let index = stringsByUTF8Length[utf8Length, default: []].count
+    stringsByUTF8Length[utf8Length, default: []].append(string)
+    return Position(utf8Length: utf8Length, index: index)
   }
 }

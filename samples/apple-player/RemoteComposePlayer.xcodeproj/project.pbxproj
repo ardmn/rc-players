@@ -21,6 +21,7 @@
 		1000000000000000000000A0 /* RemoteComposePlayerControllerBackend.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2000000000000000000000A0 /* RemoteComposePlayerControllerBackend.swift */; };
 		10000000000000000000000D /* RemoteComposeNativePlayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20000000000000000000000F /* RemoteComposeNativePlayer.swift */; };
 		10000000000000000000000E /* NativeComponentViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000010 /* NativeComponentViews.swift */; };
+		100000000000000000000F01 /* NativeUIKitTextLabel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000F01 /* NativeUIKitTextLabel.swift */; };
 		10000000000000000000000F /* RemoteComposeNativePlayerRepresentable.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000011 /* RemoteComposeNativePlayerRepresentable.swift */; };
 		100000000000000000000010 /* NativeCompatibility.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000012 /* NativeCompatibility.swift */; };
 		100000000000000000000011 /* NativeLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000013 /* NativeLayout.swift */; };
@@ -130,6 +131,7 @@
 		20000000000000000000000E /* RcComposePlayer.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; name = RcComposePlayer.xcframework; path = "../../rc-player/compose/build/XCFrameworks/release/RcComposePlayer.xcframework"; sourceTree = "<group>"; };
 		20000000000000000000000F /* RemoteComposeNativePlayer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = RemoteComposeNativePlayer.swift; path = "../../Sources/RcNativePlayerUIKit/RemoteComposeNativePlayer.swift"; sourceTree = "<group>"; };
 		200000000000000000000010 /* NativeComponentViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = NativeComponentViews.swift; path = "../../Sources/RcNativePlayerUIKit/NativeComponentViews.swift"; sourceTree = "<group>"; };
+		200000000000000000000F01 /* NativeUIKitTextLabel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = NativeUIKitTextLabel.swift; path = "../../Sources/RcNativePlayerUIKit/NativeUIKitTextLabel.swift"; sourceTree = "<group>"; };
 		200000000000000000000011 /* RemoteComposeNativePlayerRepresentable.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = RemoteComposeNativePlayerRepresentable.swift; path = "../../Sources/RcNativePlayerUIKit/RemoteComposeNativePlayerRepresentable.swift"; sourceTree = "<group>"; };
 		200000000000000000000012 /* NativeCompatibility.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = NativeCompatibility.swift; path = "../../Sources/RcNativePlayerUIKit/NativeCompatibility.swift"; sourceTree = "<group>"; };
 		200000000000000000000025 /* NativeDensityPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = NativeDensityPolicy.swift; path = "../../Sources/RcNativePlayerUIKit/NativeDensityPolicy.swift"; sourceTree = "<group>"; };
@@ -365,6 +367,7 @@
 				200000000000000000000030 /* NativeSharedTypes.swift */,
 				20000000000000000000000F /* RemoteComposeNativePlayer.swift */,
 				200000000000000000000010 /* NativeComponentViews.swift */,
+				200000000000000000000F01 /* NativeUIKitTextLabel.swift */,
 				200000000000000000000011 /* RemoteComposeNativePlayerRepresentable.swift */,
 			);
 			name = RcNativePlayerUIKit;
@@ -477,6 +480,7 @@
 				1000000000000000000000A0 /* RemoteComposePlayerControllerBackend.swift in Sources */,
 				10000000000000000000000D /* RemoteComposeNativePlayer.swift in Sources */,
 				10000000000000000000000E /* NativeComponentViews.swift in Sources */,
+				100000000000000000000F01 /* NativeUIKitTextLabel.swift in Sources */,
 				10000000000000000000000F /* RemoteComposeNativePlayerRepresentable.swift in Sources */,
 				100000000000000000000010 /* NativeCompatibility.swift in Sources */,
 				100000000000000000000022 /* NativeDensityPolicy.swift in Sources */,

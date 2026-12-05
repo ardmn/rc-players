@@ -97,6 +97,104 @@ import Testing
     #expect(shiftedPixel(50, 10) == (0, 0, 255), "shifted tile was \(shiftedPixel(50, 10))")
   }
 
+  /// A shader matrix, labelled for the test report.
+  struct ShaderMatrix: CustomTestStringConvertible, Sendable {
+    let label: String
+    let transform: CGAffineTransform
+    var testDescription: String { label }
+  }
+
+  /// Matrices with an entry a matrix expression overflowed to infinity or NaN: they map the bitmap
+  /// nowhere, as a singular one does.
+  static let nonFiniteShaderMatrices = [
+    ShaderMatrix(label: "NaN x scale", transform: CGAffineTransform(scaleX: .nan, y: 1)),
+    ShaderMatrix(
+      label: "infinite x offset", transform: CGAffineTransform(translationX: .infinity, y: 0)),
+  ]
+
+  /// A scale whose inverse maps one canvas pixel past `Int.max` (about 9.2e18) bitmap widths.
+  static let nearlySingularScale: CGFloat = 1e-30
+  /// A small x scale, so the far offset beside it is mapped through a nearly singular inverse too.
+  static let smallScale: CGFloat = 1e-20
+  /// An offset past `Int.max` bitmap widths.
+  static let farOffset: CGFloat = -1e30
+
+  /// Finite matrices that map the clip past any `Int` tile index: a nearly singular scale, and a far
+  /// offset with and without a small scale.
+  static let extremeShaderMatrices = [
+    ShaderMatrix(
+      label: "\(nearlySingularScale) scale",
+      transform: CGAffineTransform(scaleX: nearlySingularScale, y: nearlySingularScale)),
+    ShaderMatrix(
+      label: "\(smallScale) x scale, \(farOffset) x offset",
+      transform: CGAffineTransform(a: smallScale, b: 0, c: 0, d: 1, tx: farOffset, ty: 0)),
+    ShaderMatrix(
+      label: "\(farOffset) offset",
+      transform: CGAffineTransform(translationX: farOffset, y: farOffset)),
+  ]
+
+  /// The side of the canvas the matrix tests paint; any small canvas has a clip to tile.
+  static let canvasSide = 8
+
+  /// The tile modes whose ranges are computed differently: tiled, and the bitmap's own area only.
+  static let tileModes = [NativeGradientTiling.mirror, NativeGradientTiling.decal]
+
+  @Test(arguments: nonFiniteShaderMatrices, tileModes)
+  func aNonFiniteShaderMatrixPaintsNothing(_ matrix: ShaderMatrix, tileMode: Int) throws {
+    let canvas = try #require(Self.transparentCanvas(side: Self.canvasSide))
+
+    NativeTexturePolicy.paint(
+      image: makeImage(), transform: matrix.transform, tileModeX: tileMode, tileModeY: tileMode,
+      in: canvas)
+
+    #expect(try Self.isTransparent(canvas))
+  }
+
+  /// The tile range stays in floating point until it is known to be small: `Int(_:)` traps past
+  /// `Int`'s range, which would end the app rather than the frame.
+  @Test(arguments: extremeShaderMatrices, tileModes)
+  func anExtremeShaderMatrixPaintsWithoutTrapping(_ matrix: ShaderMatrix, tileMode: Int) throws {
+    let canvas = try #require(Self.transparentCanvas(side: Self.canvasSide))
+
+    NativeTexturePolicy.paint(
+      image: makeImage(), transform: matrix.transform, tileModeX: tileMode, tileModeY: tileMode,
+      in: canvas)
+
+    #expect(canvas.makeImage() != nil, "painting returned")
+  }
+
+  /// An offset past `Int32` bitmap widths but well inside `Int`, and a whole number of tiles.
+  static let farOffsetInsideAnInt: CGFloat = -1e12
+
+  @Test func aFarOffsetInsideAnIntStillTiles() throws {
+    let canvas = try #require(Self.transparentCanvas(side: Self.canvasSide))
+    let farShift = CGAffineTransform(
+      translationX: Self.farOffsetInsideAnInt, y: Self.farOffsetInsideAnInt)
+
+    NativeTexturePolicy.paint(
+      image: makeImage(), transform: farShift, tileModeX: NativeGradientTiling.repeated,
+      tileModeY: NativeGradientTiling.repeated, in: canvas)
+
+    #expect(try !Self.isTransparent(canvas))
+  }
+
+  /// Bits per RGBA channel of the test canvases.
+  static let bitsPerChannel = 8
+
+  private static func transparentCanvas(side: Int) -> CGContext? {
+    CGContext(
+      data: nil, width: side, height: side, bitsPerComponent: Self.bitsPerChannel, bytesPerRow: 0,
+      space: CGColorSpaceCreateDeviceRGB(),
+      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+  }
+
+  /// Whether every pixel of `canvas`, an RGBA canvas, is still fully transparent.
+  private static func isTransparent(_ canvas: CGContext) throws -> Bool {
+    let pixels = try #require(canvas.data).assumingMemoryBound(to: UInt8.self)
+    let byteCount = canvas.bytesPerRow * canvas.height
+    return UnsafeBufferPointer(start: pixels, count: byteCount).allSatisfy { $0 == 0 }
+  }
+
   private func makeImage() -> CGImage {
     let colorSpace = CGColorSpaceCreateDeviceRGB()
     // Row 0 is the top row: red, green. Row 1 is the bottom row: blue, white.

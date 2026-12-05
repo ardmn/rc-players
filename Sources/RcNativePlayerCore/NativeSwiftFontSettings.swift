@@ -82,3 +82,28 @@ public enum NativeSwiftFontSettings {
 
   private static func isDigit(_ scalar: Unicode.Scalar) -> Bool { digits.contains(scalar) }
 }
+
+extension NativeSwiftTextSnapshot {
+  /// The size a text takes when Android's `Paint.setTextSize` ignores its own: Skia's
+  /// `SkFont` default, in pixels. JVM twin: `RC_DEFAULT_TEXT_SIZE_PX`.
+  public static let androidDefaultSize: Float = 12
+  /// The weight a NaN weight takes: CSS and Android's normal. JVM twin: `RC_NORMAL_TEXT_WEIGHT`.
+  public static let normalWeight: Float = 400
+  /// The weights Compose's `FontWeight` accepts. JVM twins: `RC_MIN_FONT_WEIGHT`, `RC_MAX_FONT_WEIGHT`.
+  public static let weightRange: ClosedRange<Float> = 1...1_000
+
+  /// Whether Android's `Paint.setTextSize` takes `size`: it ignores a NaN or negative one (hwui
+  /// `jni/Paint.cpp:1001`). +Infinity is not taken either until AndroidX's handling of it is shown.
+  /// JVM twin: `rcTextSizePixels`.
+  public static func paintTakesTextSize(_ size: Float) -> Bool {
+    size >= 0 && size.isFinite
+  }
+
+  /// A font weight as AndroidX takes it: truncated toward zero (RcPlayerTextLayout.kt:354,
+  /// CoreText.java:517) into `weightRange`, NaN as `normalWeight`. JVM twin: `rcFontWeight`.
+  public static func fontWeight(_ resolved: Float) -> Float {
+    resolved.isNaN
+      ? normalWeight
+      : min(max(resolved, weightRange.lowerBound), weightRange.upperBound).rounded(.towardZero)
+  }
+}

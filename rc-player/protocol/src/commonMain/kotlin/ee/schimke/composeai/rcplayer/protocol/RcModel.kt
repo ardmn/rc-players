@@ -438,13 +438,11 @@ public data class RcFloatList(val id: Int, val values: List<RcFloatWord>) : RcOp
     public const val MAX_VALUES: Int = 2_000
 
     /**
-     * Whether a host's float array is one a float list could hold: at most [MAX_VALUES] values,
-     * every one finite. The one rule every Kotlin host path checks a float array against; the
-     * native Swift player's `NativeSwiftNamedVariableDeclarations.isWritableFloatArray` is its
-     * twin.
+     * Whether a host's float array fits a float list: at most [MAX_VALUES] values
+     * (DataListFloat.java:115). NaN and the infinities fit, as `UpdateDynamicFloatList` writes any
+     * float.
      */
-    public fun canHold(values: List<Float>): Boolean =
-      values.size <= MAX_VALUES && values.all { it.isFinite() }
+    public fun canHold(values: List<Float>): Boolean = values.size <= MAX_VALUES
   }
 }
 
@@ -1420,12 +1418,23 @@ public data class RcTextLayout(
   override val opcode: Int = RcOpcodes.LAYOUT_TEXT
 
   public val textAlign: Int
-    get() = textAlignAndFlags and 0xffff
+    get() = alignmentOf(textAlignAndFlags)
 
   public val flags: Int
-    get() = textAlignAndFlags ushr 16
+    get() = textAlignAndFlags ushr FLAGS_SHIFT
 
   public companion object {
+    /**
+     * The alignment in a word that may carry flags above it: its low 16 bits, as AndroidX reads
+     * `TextLayout`'s and `CoreText`'s (`mTextAlign & 0xFFFF`, CoreText.java:173).
+     */
+    public fun alignmentOf(alignmentAndFlags: Int): Int = alignmentAndFlags and ALIGNMENT_MASK
+
+    private const val ALIGNMENT_MASK = 0xffff
+
+    /** How far the flags above the alignment sit in the word. */
+    private const val FLAGS_SHIFT = 16
+
     public const val ALIGN_LEFT: Int = 1
     public const val ALIGN_RIGHT: Int = 2
     public const val ALIGN_CENTER: Int = 3

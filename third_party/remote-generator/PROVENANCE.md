@@ -12,7 +12,7 @@ holds only a licence file.
 | --- | --- |
 | Repository | `https://android.googlesource.com/platform/frameworks/support` |
 | Path | `compose/remote/remote-generator` |
-| Commit | `eea249910d7` (androidx-main, 2026-11-27); previously `aba0a479ed6` (2026-11-26) |
+| Commit | `cb9adb05813` (androidx-main, 2026-12-01); previously `eea249910d7` (2026-11-27) and `aba0a479ed6` (2026-11-26) |
 | Licence | Apache 2.0, as each file's header says |
 
 What was copied:
