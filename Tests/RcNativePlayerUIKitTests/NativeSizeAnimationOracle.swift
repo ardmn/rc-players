@@ -221,7 +221,7 @@ func playSizeAnimationOracle(
 @MainActor
 final class NativeSizeAnimationLayoutItem: @preconcurrency NativeAnimatedLayoutItem {
   var layoutNode: NativeLayoutNode
-  let layoutChildren: [NativeSizeAnimationLayoutItem]
+  var layoutChildren: [NativeSizeAnimationLayoutItem]
   let layoutCache = NativeLayoutSizeCache()
   var frame: CGRect = .zero
   /// The scale a graphics layer applies, as a UIKit layer transform does: its frame is the scaled

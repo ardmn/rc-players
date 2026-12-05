@@ -51,6 +51,20 @@ import Testing
     #expect(!tree.layoutAnimations.needsNextFrame)
   }
 
+  @Test func removingTheOnlyMovingChildStopsFrameDemand() {
+    let tree = FillingChildTree()
+    tree.layOut(at: 0)
+    tree.container.layoutNode.widthValue = Self.wideWidth
+    tree.layOut(at: Self.defaultMotionSeconds / 4)
+    #expect(tree.layoutAnimations.needsNextFrame)
+
+    tree.root.layoutChildren = []
+    tree.layOut(at: Self.defaultMotionSeconds / 2)
+    tree.layOut(at: Self.defaultMotionSeconds * 3 / 4)
+
+    #expect(!tree.layoutAnimations.needsNextFrame)
+  }
+
   /// A stopped host clock (frozen or not a number) does not hold a motion: the system clock times
   /// it, as in AndroidX (RemoteComposeView.java:1351).
   @Test(arguments: [0, TimeInterval.nan])
