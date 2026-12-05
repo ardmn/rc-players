@@ -21,6 +21,8 @@ struct NativeLayoutMotionClock {
     lastSystemSeconds = systemSeconds
     let documentStep = documentSeconds - (lastDocumentSeconds ?? .nan)
     let documentClockTurnedFinite = documentSeconds.isFinite && lastDocumentSeconds == nil
+    let stepOverflowed =
+      documentSeconds.isFinite && lastDocumentSeconds != nil && !documentStep.isFinite
     if documentSeconds.isFinite { lastDocumentSeconds = documentSeconds }
     let next: TimeInterval?
     switch (motionSeconds, documentStep.isFinite && documentStep != 0) {
@@ -39,7 +41,8 @@ struct NativeLayoutMotionClock {
       next = last + systemStep
       countedStillSeconds = documentClockTurnedFinite ? 0 : countedStillSeconds + systemStep
     }
-    rebased = next.map { !$0.isFinite || $0.ulp > 0.001 } ?? false
+    let hasMillisecondPrecision = next.map { $0.isFinite && $0.ulp <= 0.001 } ?? true
+    rebased = stepOverflowed || !hasMillisecondPrecision
     if rebased {
       motionSeconds = 0
       countedStillSeconds = 0

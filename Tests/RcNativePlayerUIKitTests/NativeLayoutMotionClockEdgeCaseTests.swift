@@ -69,10 +69,11 @@ import Testing
     #expect(motionTimes[motionTimes.count - 1] > motionTimes[0])
   }
 
-  @Test func aFrozenDocumentClockStillAdvancesAfterAHugeJump() {
+  @Test(arguments: [0, -TimeInterval.greatestFiniteMagnitude])
+  func aFrozenDocumentClockStillAdvancesAfterAHugeJump(initialSeconds: TimeInterval) {
     var clock = NativeLayoutMotionClock()
     let jump = TimeInterval.greatestFiniteMagnitude
-    _ = clock.motionSeconds(documentSeconds: 0, systemSeconds: 0)
+    _ = clock.motionSeconds(documentSeconds: initialSeconds, systemSeconds: 0)
 
     let atJump = clock.motionSeconds(documentSeconds: jump, systemSeconds: 1)
     let rebased = clock.rebased
