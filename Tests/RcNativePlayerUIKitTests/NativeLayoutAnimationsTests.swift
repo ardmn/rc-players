@@ -246,7 +246,6 @@ import Testing
     #expect(abs(next - nextSystemSeconds) < clockRounding)
   }
 
-
   /// The width oracle's clock: frames 100 ms apart over the default spec and past it.
   private static func oracleClockSeconds() throws -> [TimeInterval] {
     try NativeSizeAnimationOracle.load(sizeAnimationWidthOracle).documentClockSeconds
