@@ -8,6 +8,8 @@ struct NativeLayoutMotionClock {
   private var lastSystemSeconds: TimeInterval?
   /// The motion time last handed out; nil until a frame had a finite time to hand out.
   private var motionSeconds: TimeInterval?
+  /// A clock jump exceeded the precision of the animator's whole milliseconds.
+  private(set) var rebased = false
   /// System time counted since the document clock last moved; its next step already covers it.
   private var countedStillSeconds: TimeInterval = 0
 
@@ -36,6 +38,12 @@ struct NativeLayoutMotionClock {
       // The document clock stood still, was NaN or just turned finite: system time carries on.
       next = last + systemStep
       countedStillSeconds = documentClockTurnedFinite ? 0 : countedStillSeconds + systemStep
+    }
+    rebased = next.map { !$0.isFinite || $0.ulp > 0.001 } ?? false
+    if rebased {
+      motionSeconds = 0
+      countedStillSeconds = 0
+      return 0
     }
     motionSeconds = next
     return next ?? documentSeconds

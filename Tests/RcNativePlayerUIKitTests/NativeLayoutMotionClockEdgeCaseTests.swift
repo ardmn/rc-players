@@ -69,6 +69,20 @@ import Testing
     #expect(motionTimes[motionTimes.count - 1] > motionTimes[0])
   }
 
+  @Test func aFrozenDocumentClockStillAdvancesAfterAHugeJump() {
+    var clock = NativeLayoutMotionClock()
+    let jump = TimeInterval.greatestFiniteMagnitude
+    _ = clock.motionSeconds(documentSeconds: 0, systemSeconds: 0)
+
+    let atJump = clock.motionSeconds(documentSeconds: jump, systemSeconds: 1)
+    let rebased = clock.rebased
+    let afterJump = clock.motionSeconds(documentSeconds: jump, systemSeconds: 1.5)
+
+    #expect(rebased)
+    #expect(!clock.rebased)
+    #expect(afterJump - atJump == 0.5)
+  }
+
   /// A document clock that is not a number never makes motion time non-finite, and system time
   /// still moves it.
   @Test(arguments: [TimeInterval.nan, .infinity, -.infinity])
