@@ -195,18 +195,6 @@ public final class ee/schimke/composeai/rccreation/compose/capture/RemoteProfile
 	public static final fun currentProfileSupportsTouchModifiers (Landroidx/compose/runtime/Composer;I)Z
 }
 
-public final class ee/schimke/composeai/rccreation/compose/layout/ComposableSingletons$RemoteCustomComponentKt {
-	public static final field INSTANCE Lee/schimke/composeai/rccreation/compose/layout/ComposableSingletons$RemoteCustomComponentKt;
-	public fun <init> ()V
-	public final fun getLambda$-1676283039$ee_schimke_composeai_rc_creation_compose ()Lkotlin/jvm/functions/Function2;
-}
-
-public final class ee/schimke/composeai/rccreation/compose/layout/ComposableSingletons$RemoteFitBoxKt {
-	public static final field INSTANCE Lee/schimke/composeai/rccreation/compose/layout/ComposableSingletons$RemoteFitBoxKt;
-	public fun <init> ()V
-	public final fun getLambda$1218677843$ee_schimke_composeai_rc_creation_compose ()Lkotlin/jvm/functions/Function2;
-}
-
 public final class ee/schimke/composeai/rccreation/compose/layout/RemoteAbsoluteAlignment {
 	public static final field $stable I
 	public static final field INSTANCE Lee/schimke/composeai/rccreation/compose/layout/RemoteAbsoluteAlignment;

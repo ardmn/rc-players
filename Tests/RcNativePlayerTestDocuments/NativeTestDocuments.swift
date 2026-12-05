@@ -136,6 +136,28 @@ public enum NativeTestDocuments {
     return wire.data
   }
 
+  /// The string variable ``hostStringTexts(count:)`` declares as ``hostStringName``.
+  public static let hostStringVariableID = 700
+  /// The name of the string the texts of ``hostStringTexts(count:)`` read.
+  public static let hostStringName = "USER:s"
+  /// The id of the first text of ``hostStringTexts(count:)``; the others follow it.
+  public static let firstHostStringTextID = 3000
+
+  /// A 100×100 document whose `count` texts all read the string named ``hostStringName``.
+  public static func hostStringTexts(count: Int) -> Data {
+    typealias Op = NativeSwiftWireOpcode
+    let wire = NativeTestWire()
+    wire.header(width: 100, height: 100)
+    wire.u8(Op.dataText).int(hostStringVariableID).utf8("short")
+      .named(hostStringVariableID, NativeTestWire.NamedType.string, hostStringName)
+    wire.u8(Op.layoutRoot).int(1)
+    for index in 0..<count {
+      wire.text(id: firstHostStringTextID + index, reading: hostStringVariableID)
+    }
+    wire.u8(Op.containerEnd)
+    return wire.data
+  }
+
   /// float "f" = 1.5, colour "c" = opaque black, integer "b" (a boolean) = 0, string "s" = "a",
   /// integer "i" = 3, and string "computed", the text of the float 2 (TextFromFloat): a value the
   /// document computes and nobody writes. One 10×10 box.

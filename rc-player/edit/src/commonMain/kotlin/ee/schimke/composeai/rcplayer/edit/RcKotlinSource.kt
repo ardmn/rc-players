@@ -722,7 +722,7 @@ private class RcKotlinWriter(
 
   private fun textAlign(align: Int): String? {
     val name =
-      when (align and 0xffff) {
+      when (RcTextLayout.alignmentOf(align)) {
         RcTextLayout.ALIGN_LEFT -> "RemoteTextAlign.Left"
         RcTextLayout.ALIGN_RIGHT -> "RemoteTextAlign.Right"
         RcTextLayout.ALIGN_CENTER -> "RemoteTextAlign.Center"

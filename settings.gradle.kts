@@ -52,7 +52,13 @@ dependencyResolutionManagement {
   // Node.js distribution repository remains usable.
   repositoriesMode.set(RepositoriesMode.PREFER_PROJECT)
   repositories {
-    google()
+    google {
+      mavenContent {
+        includeGroupAndSubgroups("androidx")
+        includeGroupAndSubgroups("com.android")
+        includeGroupAndSubgroups("com.google")
+      }
+    }
     mavenCentral()
     // Pinned to a build id rather than `snapshots/latest` so even the snapshot lane stays
     // reproducible: a new snapshot lands only when `androidxSnapshotBuildId` changes. Scoped to the

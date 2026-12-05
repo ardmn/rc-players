@@ -1,15 +1,3 @@
-public final class ee/schimke/composeai/rcwidget/launcher/ComposableSingletons$RcAdaptiveRemoteDocumentPlayerKt {
-	public static final field INSTANCE Lee/schimke/composeai/rcwidget/launcher/ComposableSingletons$RcAdaptiveRemoteDocumentPlayerKt;
-	public fun <init> ()V
-	public final fun getLambda$1398111425$ee_schimke_composeai_rc_widget_launcher_core ()Lkotlin/jvm/functions/Function3;
-}
-
-public final class ee/schimke/composeai/rcwidget/launcher/ComposableSingletons$RcLauncherWidgetPreviewKt {
-	public static final field INSTANCE Lee/schimke/composeai/rcwidget/launcher/ComposableSingletons$RcLauncherWidgetPreviewKt;
-	public fun <init> ()V
-	public final fun getLambda$1024837666$ee_schimke_composeai_rc_widget_launcher_core ()Lkotlin/jvm/functions/Function2;
-}
-
 public final class ee/schimke/composeai/rcwidget/launcher/PlatformWidgetDocumentKt {
 	public static final fun platformWidgetDocument ([B)[B
 	public static final fun platformWidgetDocument ([BLee/schimke/composeai/rcplayer/edit/RcTargetProfile;)[B

@@ -8,7 +8,7 @@
     "test:3d": "node three-d-webgl.mjs"
   },
   "dependencies": {
-    "playwright": "1.65.1",
+    "playwright": "1.65.2",
     "pngjs": "7.0.0"
   }
 }

@@ -140,8 +140,8 @@ public final class RemoteComposePlayerController {
   }
 
   /// Replaces the list a float-array variable holds.
-  /// Every value must be finite, and there may be no more of them than a float list holds
-  /// (AndroidX `DataListFloat.MAX_FLOAT_ARRAY`, 2000); other arrays are refused.
+  /// There may be no more values than a float list holds (AndroidX `DataListFloat.MAX_FLOAT_ARRAY`,
+  /// 2000); NaN and infinities are valid elements, while larger arrays are refused.
   @discardableResult
   public func setFloatArray(_ values: [Float], for name: String) -> Bool {
     backend.set(.floatArray(values), for: name)

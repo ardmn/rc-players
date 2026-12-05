@@ -25,17 +25,27 @@ extension NativeSwiftDocumentSession {
   ) throws -> NativeSwiftNodeSnapshot {
     let text: NativeSwiftTextSnapshot?
     if let source = node.text {
-      // `size > 0` used to be a parse-time guard. It still holds, but a computed size has no value
-      // to check until here, so the check moved with it rather than being dropped.
-      let size = try resolvedFloat(
-        source.sizeWord, NativeSwiftWireField.textSize, values: values, positive: true)
-      let weight = resolveOptionalFloat(source.weightWord, values: values) ?? 400
+      // A size Android's paint ignores draws at its default size, in pixels; a zero size is
+      // still refused, as before.
+      let resolvedSize = NativeSwiftFloatExpression.resolve(source.sizeWord, values: values)
+      let takesSize = NativeSwiftTextSnapshot.paintTakesTextSize(resolvedSize)
+      guard !takesSize || resolvedSize > 0 else {
+        throw NativeSwiftCoreError.malformed(
+          offset: 0, reason: "\(NativeSwiftWireField.textSize) resolved to 0, which is not positive")
+      }
+      let size = takesSize ? resolvedSize : NativeSwiftTextSnapshot.androidDefaultSize
+      // A weight variable with no value yet keeps the normal weight.
+      let resolvedWeight =
+        NativeSwiftFloatExpression.referenceID(source.weightWord).map {
+          values[$0] ?? NativeSwiftTextSnapshot.normalWeight
+        } ?? Float(bitPattern: source.weightWord)
+      let weight = NativeSwiftTextSnapshot.fontWeight(resolvedWeight)
       text = NativeSwiftTextSnapshot(
         value: texts[source.textID] ?? "",
         colorARGB: source.colorID.flatMap { resolvedColors[$0] } ?? source.colorARGB,
         size: size,
         style: source.style,
-        weight: min(max(weight, 1), 1_000),
+        weight: weight,
         familyID: source.familyID,
         familyName: texts[source.familyID],
         alignment: source.alignment,
@@ -58,8 +68,9 @@ extension NativeSwiftDocumentSession {
             maximumFontSize: resolvedMaximum)
         },
         fontSettings: fontSettings(source, values: values),
-        sizeIsDensityTyped: NativeSwiftTextSnapshot.isDensityTypedFontSize(
-          source.sizeWord, densityBehavior: document.densityBehavior))
+        sizeIsDensityTyped: takesSize
+          && NativeSwiftTextSnapshot.isDensityTypedFontSize(
+            source.sizeWord, densityBehavior: document.densityBehavior))
     } else {
       text = nil
     }
@@ -259,9 +270,8 @@ extension NativeSwiftDocumentSession {
       scrollMaxID: node.scrollMaxID,
       scrollNotchMaxID: node.scrollNotchMaxID,
       scrollHasTouchExpression: node.scrollHasTouchExpression,
-      // Refused as the Kotlin player's support check refuses it: every float finite and the
-      // velocity positive. A zero velocity would hold the content still while the document kept
-      // asking for frames.
+      // Refused as the Kotlin player's support check refuses it: the delays and spacing finite.
+      // Any velocity is taken; one that cannot sweep holds the content still.
       marquee: try node.marqueeVelocityWord.map {
         NativeSwiftMarqueeSnapshot(
           iterations: node.marqueeIterations, animationMode: node.marqueeAnimationMode,
@@ -271,8 +281,7 @@ extension NativeSwiftDocumentSession {
             node.marqueeInitialDelayWord, NativeSwiftWireField.marqueeInitialDelay, values: values),
           spacing: try resolvedFloat(
             node.marqueeSpacingWord, NativeSwiftWireField.marqueeSpacing, values: values),
-          velocity: try resolvedFloat(
-            $0, NativeSwiftWireField.marqueeVelocity, values: values, positive: true))
+          velocity: NativeSwiftFloatExpression.resolve($0, values: values))
       },
       text: text,
       custom: custom,
