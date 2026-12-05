@@ -20,7 +20,8 @@
       let wallClock = NativeSwiftWallClock(
         epochMillis: NativeSwiftWallClock.capture.epochMillis + Int64(timeSeconds * 1000))
       return try NativeAppKitWindowController.renderFrame(
-        data: NativeTestFixtures.data(name), timeSeconds: timeSeconds, wallClock: wallClock
+        data: NativeTestFixtures.data(name), timeSeconds: timeSeconds, wallClock: wallClock,
+        executionLimits: .init()
       ).png
     }
 

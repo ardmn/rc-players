@@ -48,7 +48,7 @@
     /// The host's absolute time at that instant, for the same reason: a calendar field must not
     /// jump when the refinement re-resolves.
     let wallClock: NativeSwiftWallClock?
-    private let limits: RemoteComposeNativeExecutionLimits
+    let limits: RemoteComposeNativeExecutionLimits
 
     init(
       frame: NativeSnapshotSessionHandle.Frame, timeSeconds: TimeInterval,
@@ -95,7 +95,6 @@
     ) throws {
       self.timeSeconds = timeSeconds
       self.wallClock = wallClock
-      try NativeFrameBudget.validate(limits)
       var budget = NativeFrameBudget(hostStrings: swiftSnapshot.hostStrings)
       var downloadableByID: [Int: NativeDownloadableFont] = [:]
       try budget.validateDocumentDimensions(
