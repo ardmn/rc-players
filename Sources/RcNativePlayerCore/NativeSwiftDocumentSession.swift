@@ -454,15 +454,16 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
       guard let shownSize = shownComponents[binding.componentID],
         !overriddenFloats.contains(binding.valueID)
       else { return nil }
-      let value: Float
+      let shownExtent: Float
       switch binding.type {
-      case NativeSwiftComponentValueType.width: value = shownSize.width
-      case NativeSwiftComponentValueType.height: value = shownSize.height
+      case NativeSwiftComponentValueType.width: shownExtent = shownSize.width
+      case NativeSwiftComponentValueType.height: shownExtent = shownSize.height
       default: return nil
       }
-      guard value.isFinite, value >= 0, floats[binding.valueID]?.bitPattern != value.bitPattern
+      guard shownExtent.isFinite, shownExtent >= 0,
+        floats[binding.valueID]?.bitPattern != shownExtent.bitPattern
       else { return nil }
-      return (binding.valueID, value)
+      return (binding.valueID, shownExtent)
     }
     guard !writes.isEmpty else { return [:] }
 

@@ -68,7 +68,8 @@
         }
 
         try await player.renderAndInstallFrame(
-          atSeconds: TimeInterval(Documents.slowFollowerMilliseconds) / 1_000)
+          atSeconds: TimeInterval(Documents.slowFollowerMilliseconds)
+            / SizeAnimationFrameClock.millisecondsPerSecond)
       }
 
       let settled = try drawnSize(of: canvas)

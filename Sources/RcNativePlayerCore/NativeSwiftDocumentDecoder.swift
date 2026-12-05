@@ -3286,7 +3286,7 @@ enum NativeSwiftDocumentDecoder {
       layoutReadsComponentValues: !componentValueIDs.isEmpty
         && root.references(where: componentValueIDs.contains),
       componentPaint: ParsedComponentPaintPlan(
-        root: root, candidates: paintCandidates, componentValues: componentValues,
+        candidates: paintCandidates, componentValues: componentValues,
         steps: resolutionSteps, idLists: idLists, matrices: matrixExpressions))
   }
 

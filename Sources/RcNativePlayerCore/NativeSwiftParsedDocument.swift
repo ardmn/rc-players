@@ -87,28 +87,14 @@ struct ParsedComponentPaintPlan {
   }
 
   init(
-    root: ParsedNode, candidates: [ParsedNode], componentValues: [ParsedComponentValue],
+    candidates: [ParsedNode], componentValues: [ParsedComponentValue],
     steps: [ParsedResolutionStep], idLists: [Int: [Int]], matrices: [Int: ParsedMatrixExpression]
   ) {
     guard !candidates.isEmpty else {
       self = Self()
       return
     }
-    var pendingNodes = [root]
-    var seen: Set<Int> = []
-    var repeated: Set<Int> = []
-    while let node = pendingNodes.popLast() {
-      if !seen.insert(node.componentID).inserted { repeated.insert(node.componentID) }
-      pendingNodes.append(contentsOf: node.children)
-    }
-    // Reused component IDs are legal. Their views and their actual drawing streams are distinct.
-    // Keep the existing target resolution for them, because the host cannot identify them by ID.
-    let availableBindings = componentValues.filter { !repeated.contains($0.componentID) }
-    guard !availableBindings.isEmpty else {
-      self = Self()
-      return
-    }
-    var reached = Set(availableBindings.map(\.valueID))
+    var reached = Set(componentValues.map(\.valueID))
 
     var readers: [Int: [Int]] = [:]
     for (index, step) in steps.enumerated() {
@@ -118,8 +104,8 @@ struct ParsedComponentPaintPlan {
     }
     var pendingIDs = Array(reached)
     var visitedSteps: Set<Int> = []
-    while let id = pendingIDs.popLast() {
-      for reader in readers.removeValue(forKey: id) ?? [] where visitedSteps.insert(reader).inserted
+    while let registerID = pendingIDs.popLast() {
+      for reader in readers.removeValue(forKey: registerID) ?? [] where visitedSteps.insert(reader).inserted
       {
         steps[reader].forEachPaintOutput {
           if reached.insert($0).inserted { pendingIDs.append($0) }
@@ -127,17 +113,16 @@ struct ParsedComponentPaintPlan {
       }
     }
     let paintNodes = candidates.filter { node in
-      !repeated.contains(node.componentID)
-        && node.commands.contains(where: {
-          $0.referencesPaintValue(where: reached.contains, matrices: matrices)
-        })
+      node.commands.contains(where: {
+        $0.referencesPaintValue(where: reached.contains, matrices: matrices)
+      })
     }
     guard !paintNodes.isEmpty else {
       self = Self()
       return
     }
 
-    bindings = availableBindings
+    bindings = componentValues
     self.steps = steps.filter { step in
       var writesReachedID = false
       step.forEachPaintOutput { if reached.contains($0) { writesReachedID = true } }
@@ -155,7 +140,7 @@ extension ParsedResolutionStep {
     switch self {
     case .floatExpression(let expression) where expression.animationWords != nil: break
     case .colorExpression(let expression): body(expression.outputID)
-    case .colorTheme(let id, _, _): body(id)
+    case .colorTheme(let outputID, _, _): body(outputID)
     case .text(let operation): body(operation.outputID)
     default: forEachNumericOutputID(body)
     }
@@ -165,8 +150,8 @@ extension ParsedResolutionStep {
     idLists: [Int: [Int]], matrices: [Int: ParsedMatrixExpression], _ body: (Int) -> Void
   ) {
     func words(_ words: [UInt32]) {
-      for word in words {
-        if let id = NativeSwiftFloatExpression.referenceID(word) { body(id) }
+      for operand in words {
+        if let inputID = NativeSwiftFloatExpression.referenceID(operand) { body(inputID) }
       }
     }
     switch self {

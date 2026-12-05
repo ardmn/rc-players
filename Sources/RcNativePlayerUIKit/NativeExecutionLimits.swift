@@ -154,21 +154,22 @@ struct NativeFrameBudget: Equatable, Sendable {
     _ commands: [NativeSwiftDrawCommandSnapshot], componentID: Int,
     limits: RemoteComposeNativeExecutionLimits
   ) throws {
+    let paintField = "paint"
     for command in commands {
-      for value in command.geometryValues {
-        try validateNumber(Double(value), componentID: componentID, field: "draw", limits: limits)
+      for coordinate in command.geometryValues {
+        try validateNumber(Double(coordinate), componentID: componentID, field: "draw", limits: limits)
       }
       try validateNumber(
-        Double(command.strokeWidth), componentID: componentID, field: "paint", limits: limits)
+        Double(command.strokeWidth), componentID: componentID, field: paintField, limits: limits)
       try validateNumber(
-        Double(command.alpha), componentID: componentID, field: "paint", limits: limits)
+        Double(command.alpha), componentID: componentID, field: paintField, limits: limits)
       if command.kind == NativeSwiftDrawKind.textOnCircle {
         try validateNumber(
-          Double(command.textSize), componentID: componentID, field: "paint", limits: limits)
+          Double(command.textSize), componentID: componentID, field: paintField, limits: limits)
       }
       for element in command.path {
-        for value in element.values {
-          try validateNumber(Double(value), componentID: componentID, field: "path", limits: limits)
+        for coordinate in element.values {
+          try validateNumber(Double(coordinate), componentID: componentID, field: "path", limits: limits)
         }
       }
     }

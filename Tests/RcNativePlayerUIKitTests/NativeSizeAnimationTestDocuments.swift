@@ -314,7 +314,7 @@ extension NativeTestWire {
       .int(1)
       .float(milliseconds)
       .int(Int(NativeSwiftFloatEasingType.cubicStandard.rawValue))
-      .float(300)
+      .float(NativeSwiftAnimationSpec.default.visibilityDuration)
       .int(Int(NativeSwiftFloatEasingType.cubicStandard.rawValue))
       .int(NativeSwiftLayoutAnimation.fadeIn)
       .int(NativeSwiftLayoutAnimation.fadeOut)

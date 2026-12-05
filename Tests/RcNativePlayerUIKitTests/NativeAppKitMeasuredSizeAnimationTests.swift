@@ -43,23 +43,18 @@
           #expect(follower == shown.width)
         }
 
-        try host.showFrame(atSeconds: TimeInterval(Documents.slowFollowerMilliseconds) / 1_000)
+        try host.showFrame(atSeconds: TimeInterval(Documents.slowFollowerMilliseconds)
+            / SizeAnimationFrameClock.millisecondsPerSecond)
         #expect(try drawnSize(in: host) == CGSize(width: finalSide, height: finalSide))
         #expect(try host.bounds(of: Documents.followingBoxID).width == finalSide)
         #expect(!host.requestsFrames)
       }
 
-      @Test func reusedCanvasIDsKeepTheirOwnCommands() throws {
-        let host = try AppKitSizeAnimationHost(
-          document: Documents.canvasDrawingAMeasuredSize(repeatsCanvasID: true))
-        defer { host.close() }
-        host.writeBoxWidth(Documents.resizedMeasuredBoxSide)
-        try host.showFrame(atSeconds: SizeAnimationFrameClock.defaultMotionSeconds / 2)
-
-        let widths = canvases(in: host).compactMap { canvas in
-          canvas.commands.first { $0.kind == NativeSwiftDrawKind.rect }?.geometryValues[2]
+      @Test func repeatedCanvasIDsAreRefusedBeforePainting() {
+        #expect(throws: NativeSwiftCoreError.self) {
+          try NativeSwiftDocumentSession.open(
+            data: Documents.canvasDrawingAMeasuredSize(repeatsCanvasID: true))
         }
-        #expect(widths == [Documents.resizedMeasuredBoxSide, Documents.boxHeight])
       }
 
       @Test func hostTextWriteInvalidatesTheIdentityOfTheTargetFrame() throws {
