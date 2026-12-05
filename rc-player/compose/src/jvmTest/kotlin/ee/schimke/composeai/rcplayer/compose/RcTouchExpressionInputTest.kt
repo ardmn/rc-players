@@ -274,7 +274,7 @@ class RcTouchExpressionInputTest {
     return RcDocument(
       RcHeader(RcVersion(1, 0, 0), legacyWidth = 100, legacyHeight = 100, modern = false),
       buildList {
-        add(RcTextData(50, "probe"))
+        add(RcTextData(PROBE_TEXT_ID, "probe"))
         if (namesTouch) {
           add(
             RcNamedVariable(TOUCH_ID, RcNamedVariable.FLOAT_TYPE, RcHostNames.userName(TOUCH_NAME)),
@@ -282,7 +282,14 @@ class RcTouchExpressionInputTest {
         }
         if (root && expression) add(touch)
         add(RcRootLayout(1))
-        add(RcCustomLayout(2, 0, 50, listOf(RcCustomProperty.float(1, reference(TOUCH_ID)))))
+        add(
+          RcCustomLayout(
+            2,
+            0,
+            PROBE_TEXT_ID,
+            listOf(RcCustomProperty.float(1, reference(TOUCH_ID))),
+          ),
+        )
         add(RcWidthModifier(RcDimensionType.EXACT, literal(100f)))
         add(RcHeightModifier(RcDimensionType.EXACT, literal(100f)))
         add(RcPaddingModifier(literal(20f), literal(0f), literal(20f), literal(0f)))
@@ -302,6 +309,7 @@ class RcTouchExpressionInputTest {
   private val end = RcNoArg(RcOpcodes.CONTAINER_END)
 
   private companion object {
+    const val PROBE_TEXT_ID = 50
     const val TOUCH_ID = 100
     const val TOUCH_NAME = "touchValue"
     const val HOST_POSITION = 7f

@@ -569,14 +569,14 @@ private constructor(
 
   /** Whether a stateful float tween or spring still needs another evaluation frame. */
   public val hasActiveFloatAnimations: Boolean
-    get() =
-      if (overriddenAnimationCount == 0) {
-        floatExpressionRuntimes.values.any { it.isAnimating(frameTimeSeconds) }
-      } else {
-        floatExpressionRuntimes.any { entry ->
-          entry.value.isAnimating(frameTimeSeconds) && entry.key !in overriddenFloats
-        }
-      }
+    get() {
+      if (overriddenAnimationCount != 0) return hasUnpinnedActiveFloatAnimations()
+      return floatExpressionRuntimes.values.any { it.isAnimating(frameTimeSeconds) }
+    }
+
+  private fun hasUnpinnedActiveFloatAnimations(): Boolean = floatExpressionRuntimes.any { entry ->
+    entry.value.isAnimating(frameTimeSeconds) && entry.key !in overriddenFloats
+  }
 
   /**
    * Variables the document itself keeps moving, as opposed to ones a host or an action pokes.
@@ -2327,22 +2327,23 @@ private constructor(
   public fun <T> withNamedFloatOverride(name: String, value: Float, buildFrame: () -> T): T {
     val variable = requireNotNull(namedVariable(name)) { "Unknown named float '$name'" }
     require(variable.type == RcNamedVariable.FLOAT_TYPE) { "'$name' is not a named float" }
-    val id = variable.id
-    val previousFloat = floats.peek(id)
-    val previousInteger = integers.peek(id)
-    val previousClockReads = expressionReservedReads[id]
-    val wasOverridden = id in overriddenFloats
-    val wasClaimed = id in claimedSystemIds
-    overrideFloat(id, value)
+    val variableId = variable.id
+    val previousFloat = floats.peek(variableId)
+    val previousInteger = integers.peek(variableId)
+    val previousClockReads = expressionReservedReads[variableId]
+    val wasOverridden = variableId in overriddenFloats
+    val wasClaimed = variableId in claimedSystemIds
+    overrideFloat(variableId, value)
     return try {
       buildFrame()
     } catch (error: IllegalArgumentException) {
-      if (previousFloat == null) floats.remove(id) else floats[id] = previousFloat
-      if (previousInteger == null) integers.remove(id) else integers[id] = previousInteger
-      if (previousClockReads == null) expressionReservedReads.remove(id)
-      else expressionReservedReads[id] = previousClockReads
-      setFloatOverride(id, enabled = wasOverridden)
-      if (wasClaimed) claimedSystemIds.add(id) else claimedSystemIds.remove(id)
+      if (previousFloat == null) floats.remove(variableId) else floats[variableId] = previousFloat
+      if (previousInteger == null) integers.remove(variableId)
+      else integers[variableId] = previousInteger
+      if (previousClockReads == null) expressionReservedReads.remove(variableId)
+      else expressionReservedReads[variableId] = previousClockReads
+      setFloatOverride(variableId, enabled = wasOverridden)
+      if (wasClaimed) claimedSystemIds.add(variableId) else claimedSystemIds.remove(variableId)
       throw error
     }
   }

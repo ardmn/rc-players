@@ -210,7 +210,8 @@
     func aRefusedFloatWriteRetainsThePreviousOwnerAcrossReopen(wasPinned: Bool) async throws {
       let inputName = "input"
       let widthName = "drawWidth"
-      let (inputID, widthID) = (650, 651)
+      let inputID = 650
+      let widthID = 651
       let initialWidth: Float = 10
       let acceptedWidth: Float = 30
       let nextInput: Float = 20
@@ -226,7 +227,8 @@
       wire.u8(Op.layoutRoot).int(1)
       wire.u8(Op.layoutCanvas).int(2).int(-1)
       wire.u8(Op.layoutCanvasContent).int(3)
-      wire.u8(Op.drawRect).float(0).float(0).int(NativeTestWire.reference(widthID)).float(10)
+      wire.u8(Op.drawRect).float(0).float(0).int(NativeTestWire.reference(widthID)).float(
+        initialWidth)
       for _ in 0..<3 { wire.u8(Op.containerEnd) }
 
       var limits = RemoteComposeNativeExecutionLimits.default

@@ -116,7 +116,8 @@ class RcNativeHostFloatOverrideTest {
     const val FIRST_DOCUMENT_ID = 60
     const val CHOSEN_NAME = "chosen"
     const val REFERENCE_BITS = 0x7fc00000
-    const val DRAW_ID_DEREFERENCE = 1 shl 30
+    const val DRAW_ID_SHIFT = 30
+    const val DRAW_ID_DEREFERENCE = 1 shl DRAW_ID_SHIFT
     const val CHOSEN_ID = FIRST_DOCUMENT_ID
     const val SHOWN_NAME = "shown"
     const val SHOWN_ID = FIRST_DOCUMENT_ID + 1

@@ -4,7 +4,7 @@ import Foundation
 @_spi(RemoteComposeController)
 public struct NativeSwiftNamedFloatCheckpoint: Sendable {
   let session: ObjectIdentifier
-  let id: Int
+  let variableID: Int
   let float: Float?
   let integer: Int?
   let isOverridden: Bool
@@ -89,10 +89,14 @@ extension NativeSwiftDocumentSession {
     guard let variable = namedVariableDeclarations.variables[name] else { return false }
     if let overridesFloat, case .float(let float) = value {
       guard NativeSwiftNamedVariableDeclarations.accepts(value, by: variable) else { return false }
-      let id = variable.id
-      if overridesFloat { overriddenFloats.insert(id) } else { overriddenFloats.remove(id) }
-      writeFloatClaimingSystem(id, float)
-      writtenFloatIDs.insert(id)
+      let variableID = variable.id
+      if overridesFloat {
+        overriddenFloats.insert(variableID)
+      } else {
+        overriddenFloats.remove(variableID)
+      }
+      writeFloatClaimingSystem(variableID, float)
+      writtenFloatIDs.insert(variableID)
       invalidateResolution()
       return true
     }
@@ -148,11 +152,14 @@ extension NativeSwiftDocumentSession {
     guard let variable = namedVariable(for: name),
       variable.type == NativeSwiftNamedVariableType.float
     else { return nil }
-    let id = variable.id
+    let variableID = variable.id
     return NativeSwiftNamedFloatCheckpoint(
-      session: ObjectIdentifier(self), id: id, float: floats[id], integer: integers[id],
-      isOverridden: overriddenFloats.contains(id), isClaimed: claimedSystemIDs.contains(id),
-      wasWritten: writtenFloatIDs.contains(id), settle: scrollSettles.settle(of: id))
+      session: ObjectIdentifier(self), variableID: variableID, float: floats[variableID],
+      integer: integers[variableID],
+      isOverridden: overriddenFloats.contains(variableID),
+      isClaimed: claimedSystemIDs.contains(variableID),
+      wasWritten: writtenFloatIDs.contains(variableID), settle: scrollSettles.settle(of: variableID)
+    )
   }
 
   @_spi(RemoteComposeController)
@@ -160,16 +167,28 @@ extension NativeSwiftDocumentSession {
     precondition(previous.session == ObjectIdentifier(self))
     stateLock.lock()
     defer { stateLock.unlock() }
-    let id = previous.id
-    floats[id] = previous.float
-    integers[id] = previous.integer
-    if previous.isOverridden { overriddenFloats.insert(id) } else { overriddenFloats.remove(id) }
-    if previous.isClaimed { claimedSystemIDs.insert(id) } else { claimedSystemIDs.remove(id) }
-    if previous.wasWritten { writtenFloatIDs.insert(id) } else { writtenFloatIDs.remove(id) }
-    if let settle = previous.settle {
-      scrollSettles.start(settle: settle, of: id)
+    let variableID = previous.variableID
+    floats[variableID] = previous.float
+    integers[variableID] = previous.integer
+    if previous.isOverridden {
+      overriddenFloats.insert(variableID)
     } else {
-      scrollSettles.end(of: id)
+      overriddenFloats.remove(variableID)
+    }
+    if previous.isClaimed {
+      claimedSystemIDs.insert(variableID)
+    } else {
+      claimedSystemIDs.remove(variableID)
+    }
+    if previous.wasWritten {
+      writtenFloatIDs.insert(variableID)
+    } else {
+      writtenFloatIDs.remove(variableID)
+    }
+    if let settle = previous.settle {
+      scrollSettles.start(settle: settle, of: variableID)
+    } else {
+      scrollSettles.end(of: variableID)
     }
     invalidateResolution()
   }
