@@ -98,6 +98,23 @@ struct NativeAnimationMeasurements<Owner> {
         width: Float(current.width), height: Float(current.height))
     }
   }
+
+  /// Coordinate changes can keep the frame's existing work accounting. A change in any canvas's
+  /// command, path, or text cost requires re-accounting the frame with the replacement commands.
+  func paintRequiresNewAccounting(
+    _ commands: [Int: [NativeSwiftDrawCommandSnapshot]], budget: NativeFrameBudget,
+    limits: RemoteComposeNativeExecutionLimits,
+    matchesOriginalCost: (Owner, [NativeSwiftDrawCommandSnapshot]) -> Bool
+  ) throws -> Bool {
+    var changedCost = false
+    for (componentID, replacement) in commands {
+      if let owner = paintOwners[componentID], !matchesOriginalCost(owner, replacement) {
+        changedCost = true
+      }
+      try budget.validatePaintGeometry(replacement, componentID: componentID, limits: limits)
+    }
+    return changedCost
+  }
 }
 
 extension NativeLayoutEngine {

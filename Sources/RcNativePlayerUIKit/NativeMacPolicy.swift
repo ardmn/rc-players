@@ -26,12 +26,6 @@ public struct NativeMacPolicyReport: Equatable, Sendable {
   public let diagnostics: RemoteComposeNativePlayerDiagnostics
   let budget: NativeFrameBudget
   let limits: RemoteComposeNativeExecutionLimits
-
-  func validatePaintGeometry(
-    _ commands: [NativeSwiftDrawCommandSnapshot], componentID: Int
-  ) throws {
-    try budget.validatePaintGeometry(commands, componentID: componentID, limits: limits)
-  }
 }
 
 public enum NativeMacPolicy {
@@ -158,7 +152,7 @@ public enum NativeMacPolicy {
         try budget.validateNumbers(
           ([command.alpha, command.strokeWidth] + command.typesetTextSizes).map(Double.init),
           componentID: node.componentID,
-          field: "paint", limits: limits)
+          field: NativeFrameBudget.paintField, limits: limits)
         for element in command.path {
           try budget.validateNumbers(
             element.values.map(Double.init), componentID: node.componentID, field: "path",

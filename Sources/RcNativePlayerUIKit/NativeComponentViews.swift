@@ -119,14 +119,10 @@
     ) throws -> [Int: [NativeSwiftDrawCommandSnapshot]] {
       guard let sessionCopy else { return [:] }
       let commands = try sessionCopy.paintCommands(shown: measured.shown)
-      var validateWholeBudget = false
-      for (id, replacement) in commands {
-        if measured.paintOwners[id]?.hasPaintCost(of: replacement) == false {
-          validateWholeBudget = true
-        }
-        try executionBudget.validatePaintGeometry(replacement, componentID: id, limits: limits)
-      }
-      if validateWholeBudget, let paintSnapshot {
+      let costChanged = try measured.paintRequiresNewAccounting(
+        commands, budget: executionBudget, limits: limits
+      ) { $0.hasPaintCost(of: $1) }
+      if costChanged, let paintSnapshot {
         let refined = try NativeDocument(
           swiftSnapshot: paintSnapshot.replacingPaint(with: commands), timeSeconds: timeSeconds,
           wallClock: wallClock, limits: limits, androidCompatibility: androidCompatibility)

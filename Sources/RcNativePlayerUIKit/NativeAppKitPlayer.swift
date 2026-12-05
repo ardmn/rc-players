@@ -2128,14 +2128,10 @@ private final class NativeMacDocumentView: NSView, NativeMacDocumentFrames {
   ) {
     do {
       let commands = try session.paintCommands(shownComponents: measurement.shown)
-      var validateWholeBudget = false
-      for (id, replacement) in commands {
-        if measurement.paintOwners[id]?.hasPaintCost(of: replacement) == false {
-          validateWholeBudget = true
-        }
-        try installedPolicy.validatePaintGeometry(replacement, componentID: id)
-      }
-      if validateWholeBudget {
+      let costChanged = try measurement.paintRequiresNewAccounting(
+        commands, budget: installedPolicy.budget, limits: installedPolicy.limits
+      ) { $0.hasPaintCost(of: $1) }
+      if costChanged {
         try NativeMacPolicy.validateRefinedPaint(
           snapshot.replacingPaint(with: commands), events: paintFrameEvents,
           against: installedPolicy)

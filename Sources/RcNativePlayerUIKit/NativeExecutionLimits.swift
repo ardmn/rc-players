@@ -101,6 +101,8 @@ public enum RemoteComposeNativeLimitError: Error, Equatable, LocalizedError, Sen
 }
 
 struct NativeFrameBudget: Equatable, Sendable {
+  static let paintField = "paint"
+
   private(set) var nodes = 0
   private(set) var drawCommands = 0
   private(set) var pathElements = 0
@@ -154,18 +156,17 @@ struct NativeFrameBudget: Equatable, Sendable {
     _ commands: [NativeSwiftDrawCommandSnapshot], componentID: Int,
     limits: RemoteComposeNativeExecutionLimits
   ) throws {
-    let paintField = "paint"
     for command in commands {
       for coordinate in command.geometryValues {
         try validateNumber(Double(coordinate), componentID: componentID, field: "draw", limits: limits)
       }
       try validateNumber(
-        Double(command.strokeWidth), componentID: componentID, field: paintField, limits: limits)
+        Double(command.strokeWidth), componentID: componentID, field: Self.paintField, limits: limits)
       try validateNumber(
-        Double(command.alpha), componentID: componentID, field: paintField, limits: limits)
+        Double(command.alpha), componentID: componentID, field: Self.paintField, limits: limits)
       if command.kind == NativeSwiftDrawKind.textOnCircle {
         try validateNumber(
-          Double(command.textSize), componentID: componentID, field: paintField, limits: limits)
+          Double(command.textSize), componentID: componentID, field: Self.paintField, limits: limits)
       }
       for element in command.path {
         for coordinate in element.values {
