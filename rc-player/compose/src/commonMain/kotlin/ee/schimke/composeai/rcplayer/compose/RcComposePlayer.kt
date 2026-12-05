@@ -5489,8 +5489,12 @@ private fun Modifier.applyDimensionConstraint(
   }
 
 private fun RcPlayerState.dimensionConstraintDp(value: Float, density: Density): Float =
+  // lint-ok: R36 the cap's four call sites are the existing boundary between remote values and
+  // Compose.
   if (value == -1f) value
-  else rcDimensionConstraintDp(value, density.density, document.header.densityBehavior)
+  else
+    rcDimensionConstraintDp(value, density.density, document.header.densityBehavior)
+      .capForComposeConstraints(density)
 
 private fun Modifier.applyWidthRange(
   minimum: Float,
@@ -5679,8 +5683,10 @@ private fun Modifier.applyWidth(
     // `DimensionModifierOperation.updateVariables` scales it — and as the embedded player reads it
     // since androidx/androidx@65a3bf206. Dividing it by the density regardless drew a DP document's
     // fixed-size components at 1/density.
-    RcDimensionType.EXACT -> width(state.dpTypedDp(state.resolve(width.value), density))
-    RcDimensionType.EXACT_DP -> width(state.resolve(width.value).dp)
+    RcDimensionType.EXACT ->
+      width(state.dpTypedDp(state.resolve(width.value), density).capForComposeConstraints(density))
+    RcDimensionType.EXACT_DP ->
+      width(state.resolve(width.value).dp.capForComposeConstraints(density))
     RcDimensionType.FILL,
     RcDimensionType.FILL_PARENT_MAX_WIDTH -> fillMaxWidth(state.fillFraction(width.value))
     // WRAP is the *absence* of a size modifier — Compose already sizes a component to its content,
@@ -5857,8 +5863,12 @@ private fun Modifier.applyHeight(
 ): Modifier =
   when (height.type) {
     // A dp-typed field, like EXACT width: see [applyWidth].
-    RcDimensionType.EXACT -> height(state.dpTypedDp(state.resolve(height.value), density))
-    RcDimensionType.EXACT_DP -> height(state.resolve(height.value).dp)
+    RcDimensionType.EXACT ->
+      height(
+        state.dpTypedDp(state.resolve(height.value), density).capForComposeConstraints(density),
+      )
+    RcDimensionType.EXACT_DP ->
+      height(state.resolve(height.value).dp.capForComposeConstraints(density))
     RcDimensionType.FILL,
     RcDimensionType.FILL_PARENT_MAX_HEIGHT -> fillMaxHeight(state.fillFraction(height.value))
     // See `applyWidth`: WRAP is Compose's default sizing, INTRINSIC_MIN/MAX are the unimplemented
@@ -9304,9 +9314,18 @@ private class RcFlatEngine(
 
   private fun Constraints.withWidth(width: RcWidthModifier): Constraints =
     when (width.type) {
-      RcDimensionType.EXACT -> fixWidth(px(state.resolve(width.value)).roundHalfUpToInt())
+      RcDimensionType.EXACT ->
+        fixWidth(
+          px(state.resolve(width.value))
+            .roundHalfUpToInt()
+            .coerceAtMost(RC_COMPOSE_CONSTRAINT_PX.toInt()),
+        )
       RcDimensionType.EXACT_DP ->
-        fixWidth((state.resolve(width.value) * scope.density).roundHalfUpToInt())
+        fixWidth(
+          (state.resolve(width.value) * scope.density)
+            .roundHalfUpToInt()
+            .coerceAtMost(RC_COMPOSE_CONSTRAINT_PX.toInt()),
+        )
       RcDimensionType.FILL,
       RcDimensionType.FILL_PARENT_MAX_WIDTH ->
         if (hasBoundedWidth)
@@ -9317,9 +9336,18 @@ private class RcFlatEngine(
 
   private fun Constraints.withHeight(height: RcHeightModifier): Constraints =
     when (height.type) {
-      RcDimensionType.EXACT -> fixHeight(px(state.resolve(height.value)).roundHalfUpToInt())
+      RcDimensionType.EXACT ->
+        fixHeight(
+          px(state.resolve(height.value))
+            .roundHalfUpToInt()
+            .coerceAtMost(RC_COMPOSE_CONSTRAINT_PX.toInt()),
+        )
       RcDimensionType.EXACT_DP ->
-        fixHeight((state.resolve(height.value) * scope.density).roundHalfUpToInt())
+        fixHeight(
+          (state.resolve(height.value) * scope.density)
+            .roundHalfUpToInt()
+            .coerceAtMost(RC_COMPOSE_CONSTRAINT_PX.toInt()),
+        )
       RcDimensionType.FILL,
       RcDimensionType.FILL_PARENT_MAX_HEIGHT ->
         if (hasBoundedHeight)
