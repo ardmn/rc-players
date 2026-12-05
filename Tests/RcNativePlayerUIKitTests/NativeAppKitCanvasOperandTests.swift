@@ -58,7 +58,7 @@
     func aFixedScaleBitmapPastAnIntRendersWithoutTrapping(_ scaleFactor: Float) throws {
       let document = try Self.fixedScaleBitmap(scaleFactor: scaleFactor)
 
-      let frame = try NativeAppKitWindowController.renderFrame(data: document)
+      let frame = try NativeAppKitWindowController.renderFrame(data: document, executionLimits: .init())
 
       #expect(!frame.png.isEmpty, "scale factor \(scaleFactor)")
     }
