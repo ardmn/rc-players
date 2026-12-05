@@ -716,6 +716,12 @@ public final class ee/schimke/composeai/rcplayer/runtime/RcLinkedNode$Operation 
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class ee/schimke/composeai/rcplayer/runtime/RcLoopBudgetKt {
+	public static final fun getRunsLoops (Lee/schimke/composeai/rcplayer/runtime/RcPlayerState;)Z
+	public static final fun inDrawingPass (Lee/schimke/composeai/rcplayer/runtime/RcPlayerState;Ljava/lang/Object;Lee/schimke/composeai/rcplayer/protocol/RcOperation;ZLkotlin/jvm/functions/Function0;)Ljava/lang/Object;
+	public static final fun releaseDrawing (Lee/schimke/composeai/rcplayer/runtime/RcPlayerState;Ljava/lang/Object;)V
+}
+
 public final class ee/schimke/composeai/rcplayer/runtime/RcMarqueeTimelineKt {
 	public static final fun androidXMarqueeOffset (FFFFF)F
 }
@@ -989,6 +995,7 @@ public final class ee/schimke/composeai/rcplayer/runtime/RcPlayerState {
 	public final fun getFrameWallClockMillis ()J
 	public final fun getHasActiveFloatAnimations ()Z
 	public final fun getHasAnyComponentValues ()Z
+	public final fun getOnLoopBudgetRepaint ()Lkotlin/jvm/functions/Function1;
 	public final fun getOnRepaint ()Lkotlin/jvm/functions/Function0;
 	public final fun getOnValuesChanged ()Lkotlin/jvm/functions/Function0;
 	public final fun getReadClockRecently ()Z
@@ -1030,6 +1037,7 @@ public final class ee/schimke/composeai/rcplayer/runtime/RcPlayerState {
 	public final fun setLoadedImageSize (III)V
 	public final fun setLong (IJ)V
 	public final fun setNamedValue (Ljava/lang/String;Lee/schimke/composeai/rcplayer/runtime/RcNamedValue;)V
+	public final fun setOnLoopBudgetRepaint (Lkotlin/jvm/functions/Function1;)V
 	public final fun setOnRepaint (Lkotlin/jvm/functions/Function0;)V
 	public final fun setOnValuesChanged (Lkotlin/jvm/functions/Function0;)V
 	public final fun setPath (ILee/schimke/composeai/rcplayer/protocol/RcPathData;)V

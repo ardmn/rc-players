@@ -451,9 +451,16 @@ private constructor(
 
   /**
    * Called instead of the invalidation callback when published geometry changed values that only
-   * drawing reads. Null, the default, keeps every change a full invalidation.
+   * drawing reads, or when a drawing's loop budget changed and [onLoopBudgetRepaint] is null. Null,
+   * the default, keeps every change a full invalidation.
    */
   public var onRepaint: (() -> Unit)? = null
+
+  /**
+   * Called, while drawing or from [releaseDrawing], with each [inDrawingPass] key that would draw
+   * differently now. Null calls [onRepaint] (else the invalidation callback) once.
+   */
+  public var onLoopBudgetRepaint: ((drawingKey: Any) -> Unit)? = null
 
   /**
    * Called instead of the invalidation callback when published geometry changed values something
@@ -979,8 +986,8 @@ private constructor(
   }
 
   /**
-   * Runs AndroidX's loop, `for (i = from; i < until; i += step)`, while the frame's loop budget
-   * ([RcLoopBudget]) lasts; a pass costs one plus its [bodyOperations].
+   * Runs AndroidX's loop, `for (i = from; i < until; i += step)`, while the loop budget, counted in
+   * paint order ([RcLoopBudget]), lasts; a pass costs one plus its [bodyOperations].
    */
   public fun forEachLoopValue(
     operation: RcLoopOperation,
@@ -991,7 +998,7 @@ private constructor(
     val step = resolve(operation.step)
     var index = resolve(operation.from)
     val passCost = 1 + bodyOperations.coerceAtLeast(0)
-    loopBudget.run(operation, passCost) { takePass ->
+    loopBudget.runLoop(operation = operation, passCost = passCost) { takePass ->
       while (index < until && takePass()) {
         if (operation.indexVariableId != 0) {
           setFloat(operation.indexVariableId, index)
@@ -1011,9 +1018,15 @@ private constructor(
   public fun forEachLoopValue(operation: RcLoopOperation, block: (Float) -> Unit): Unit =
     forEachLoopValue(operation, bodyOperations = 0, block)
 
-  private val loopBudget by lazy {
-    RcLoopBudget(document.operations.filterIsInstance<RcLoopOperation>())
-  }
+  internal val loopBudget: RcLoopBudget =
+    RcLoopBudget(
+      documentOperations = document.operations,
+      requestRepaint = { drawingKeys ->
+        val repaintDrawing = onLoopBudgetRepaint
+        if (repaintDrawing != null) drawingKeys.forEach(repaintDrawing)
+        else (onRepaint ?: onInvalidated)()
+      },
+    )
 
   private val loopDependentExpressions = mutableMapOf<Int, List<RcFloatExpression>>()
 
@@ -1400,8 +1413,8 @@ private constructor(
             // unset. Only that shape is replayed here (see [isThemedColorLoop]): colours that come
             // out the same however often the loop runs. Any other
             // loop is the draw pass's alone, so nothing stateful in it runs twice. Whatever its
-            // bounds, a loop here runs under the draw pass's cap ([forEachLoopValue]), and one
-            // under the other theme's marker does not run, as the draw pass skips it.
+            // bounds, a loop here runs within the budget outside drawing; one under the other
+            // theme's marker does not run, as the draw pass skips it.
             val theme = currentTheme
             val visible =
               requestedTheme == RcTheme.UNSPECIFIED ||
@@ -1443,7 +1456,11 @@ private constructor(
     // those out ids unset, so `color(outId)` answered 0 and a `CoreText` reading one rendered fully
     // transparent — while `composeSupportReport` counted the id as declared and passed the document
     // as renderable. Same shape as the canvas-scope bug the comment above records, one level up.
-    evaluating { applyScope(children, RcTheme.UNSPECIFIED, applyDirect = true) }
+    evaluating {
+      inOneLoopBudget {
+        applyScope(nodes = children, inheritedTheme = RcTheme.UNSPECIFIED, applyDirect = true)
+      }
+    }
   }
 
   /**

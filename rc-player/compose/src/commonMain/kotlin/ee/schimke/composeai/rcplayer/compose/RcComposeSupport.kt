@@ -1426,7 +1426,8 @@ private fun invalidLayoutComputeChild(
   return null
 }
 
-private fun RcLinkedNode.operation(): ee.schimke.composeai.rcplayer.protocol.RcOperation =
+/** The operation a linked node holds, whether it is a container or not. */
+internal fun RcLinkedNode.operation(): ee.schimke.composeai.rcplayer.protocol.RcOperation =
   when (this) {
     is RcLinkedNode.Operation -> operation
     is RcLinkedNode.Container -> operation

@@ -1,14 +1,8 @@
 package ee.schimke.composeai.rcplayer.runtime
 
-import ee.schimke.composeai.rcplayer.protocol.RcDocument
 import ee.schimke.composeai.rcplayer.protocol.RcDynamicFloatList
-import ee.schimke.composeai.rcplayer.protocol.RcFloatConstant
-import ee.schimke.composeai.rcplayer.protocol.RcFloatWord
-import ee.schimke.composeai.rcplayer.protocol.RcHeader
 import ee.schimke.composeai.rcplayer.protocol.RcLoopOperation
-import ee.schimke.composeai.rcplayer.protocol.RcOperation
 import ee.schimke.composeai.rcplayer.protocol.RcTextMerge
-import ee.schimke.composeai.rcplayer.protocol.RcVersion
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -100,38 +94,6 @@ class RcPlayerStateEdgeValueTest {
     }
 
     assertEquals(NEST_SIZE * NEST_SIZE, cells)
-  }
-
-  /**
-   * A document's loops share one frame's budget in document order, as AndroidX paints them, even
-   * when Compose redraws one loop's component alone.
-   */
-  @Test
-  fun aDocumentsLoopsShareOneBudgetInDocumentOrder() {
-    val first = loopUntil(UNTIL_ID)
-    val second = loopUntil(UNTIL_ID)
-    val third = loopUntil(UNTIL_ID)
-    val infiniteBound = RcFloatConstant(UNTIL_ID, RcFloatWord.literal(Float.POSITIVE_INFINITY))
-    val state = RcPlayerState(document(infiniteBound, first, second, third))
-    fun passes(loop: RcLoopOperation): Int {
-      var count = 0
-      state.forEachLoopValue(loop, bodyOperations = 1) { count++ }
-      return count
-    }
-    // A pass and its one body operation: two of the budget.
-    val passesInBudget = ANDROIDX_MAX_OP_COUNT / 2
-
-    assertEquals(listOf(passesInBudget, 0, 0), listOf(first, second, third).map(::passes))
-    // Redrawn alone, a loop still has only what the loops before it left.
-    assertEquals(0, passes(third))
-    assertEquals(0, passes(second))
-    assertEquals(passesInBudget, passes(first))
-
-    state.setFloat(UNTIL_ID, FIRST_LOOP_PASSES.toFloat())
-    assertEquals(FIRST_LOOP_PASSES, passes(first))
-    state.setFloat(UNTIL_ID, Float.POSITIVE_INFINITY)
-    assertEquals(passesInBudget - FIRST_LOOP_PASSES, passes(second))
-    assertEquals(0, passes(third))
   }
 
   /** v4.1.0 published `forEachLoopValue(operation, block)`; it still runs, a pass costing one. */
@@ -240,18 +202,8 @@ class RcPlayerStateEdgeValueTest {
     return indices
   }
 
-  /** A loop from 0 in steps of 1 up to the float variable [untilId]. */
-  private fun loopUntil(untilId: Int) =
-    RcLoopOperation(0, RcFloatWord.literal(0f), RcFloatWord.literal(1f), floatReference(untilId))
-
-  private fun emptyState() = RcPlayerState(document())
-
-  private fun document(vararg operations: RcOperation) =
-    RcDocument(RcHeader(RcVersion(1, 0, 0)), operations.toList())
+  private fun emptyState() = RcPlayerState(testDocument())
 }
-
-/** AndroidX `Limits.MAX_OP_COUNT` (Limits.java:24): the loop operations a frame may run. */
-private const val ANDROIDX_MAX_OP_COUNT = 20_000
 
 /** An outer pass and the inner loop it runs: two operations (LoopOperation.java:126-140). */
 private const val OUTER_PASS_COST = 2
@@ -278,5 +230,3 @@ private const val MERGED_TEXT_ID = 108
 private const val NEST_SIZE = 3
 /** A list length inside the cap, to show the next declaration replaces it. */
 private const val SMALL_LIST_LENGTH = 3
-/** A pass count far inside the budget. */
-private const val FIRST_LOOP_PASSES = 100

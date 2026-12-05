@@ -17,6 +17,12 @@ internal const val PAINT_LINEAR_GRADIENT_TYPE: Int = 0
 /** AndroidX `RowLayout.START` (RowLayout.java:50); ColumnLayout and BoxLayout use the same. */
 internal const val LAYOUT_START: Int = 1
 
+/** A loop with no index variable: id 0 (LoopOperation.java:123). */
+internal const val LOOP_NO_INDEX_VARIABLE: Int = 0
+
+/** Opaque red, ARGB. */
+internal const val OPAQUE_RED: Int = 0xffff0000.toInt()
+
 /** AndroidX `RowLayout.TOP` (RowLayout.java:53); ColumnLayout and BoxLayout use the same. */
 internal const val LAYOUT_TOP: Int = 4
 
