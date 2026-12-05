@@ -582,6 +582,7 @@ internal fun RcComposePlayerResolved(
   customComponents: RcCustomComponentRegistry,
   onStateChanged: ((RcPlayerState) -> Unit)? = null,
   observeNamedValues: Boolean = true,
+  drawOperationLimit: IntState? = null,
 ) {
   val document = prepared.document
   val latestEventSink by rememberUpdatedState(onEvent)
@@ -1042,8 +1043,11 @@ internal fun RcComposePlayerResolved(
     }
   val touchExpressions = prepared.touchExpressions
   val offscreenTargets =
-    remember(document) {
-      RcOffscreenTargetPool(componentBuffers = prepared.componentOffscreenBuffers)
+    remember(document, drawOperationLimit) {
+      RcOffscreenTargetPool(
+        componentBuffers = prepared.componentOffscreenBuffers,
+        drawOperationLimit = drawOperationLimit,
+      )
     }
   DisposableEffect(offscreenTargets) { onDispose { offscreenTargets.dispose() } }
   val playerExtensions = LocalRcPlayerExtensions.current
@@ -1176,11 +1180,12 @@ internal fun RcComposePlayerResolved(
       }
     val invalidate: () -> Unit = remember(state) { { invalidationVersion += 1 } }
     val embeddedHost =
-      remember(prepared) {
+      remember(prepared, drawOperationLimit) {
         RcEmbeddedHostContext(
           prepared = prepared,
           systemColors = { latestSystemColors(it) },
           onEvent = { latestEventSink(it) },
+          drawOperationLimit = drawOperationLimit,
         )
       }
     if (latestOnStateChanged != null) {
