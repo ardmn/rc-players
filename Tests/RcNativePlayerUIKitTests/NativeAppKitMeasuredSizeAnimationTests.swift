@@ -33,9 +33,9 @@
           #expect(shown.width > finalSide && shown.width < initialSide)
         }
         #expect(try drawnSize(in: host) == shown)
-        #expect(
-          host.session.currentValues().floats[Documents.measuredWidthVariableID] == Float(finalSide)
-        )
+        let canonicalFloats = host.session.currentValues().floats
+        #expect(canonicalFloats[Documents.measuredWidthVariableID] == Float(finalSide))
+        #expect(canonicalFloats[Documents.measuredContentHeightVariableID] == Float(finalSide))
         let follower = try host.bounds(of: Documents.followingBoxID).width
         if animatesLayout && slowFollower {
           #expect(follower > shown.width && follower < initialSide)
@@ -47,6 +47,25 @@
             / SizeAnimationFrameClock.millisecondsPerSecond)
         #expect(try drawnSize(in: host) == CGSize(width: finalSide, height: finalSide))
         #expect(try host.bounds(of: Documents.followingBoxID).width == finalSide)
+        #expect(!host.requestsFrames)
+      }
+
+      @Test func zeroSizeTargetDoesNotUseTheAncestorSize() throws {
+        let host = try AppKitSizeAnimationHost(document: Documents.canvasDrawingAMeasuredSize())
+        defer { host.close() }
+
+        host.writeBoxWidth(0)
+        try host.showFrame(atSeconds: 0)
+        try host.showFrame(atSeconds: SizeAnimationFrameClock.defaultMotionSeconds / 2)
+        let shown = try host.boxBounds().size
+        #expect(shown.width > 0)
+        #expect(try drawnSize(in: host) == shown)
+        let targetValues = host.session.currentValues().floats
+        #expect(targetValues[Documents.measuredWidthVariableID] == 0)
+        #expect(targetValues[Documents.measuredContentHeightVariableID] == 0)
+
+        try host.showFrame(SizeAnimationFrameClock.settledFrame)
+        #expect(try drawnSize(in: host) == .zero)
         #expect(!host.requestsFrames)
       }
 

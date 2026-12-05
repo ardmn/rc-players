@@ -1549,7 +1549,7 @@ private final class NativeMacDocumentView: NSView, NativeMacDocumentFrames {
   private let onDiagnostics: (RemoteComposeNativePlayerDiagnostics) -> Void
   private let onError: (String) -> Void
   private var snapshot: NativeSwiftDocumentSnapshot
-  private var installedBudget: NativeFrameBudget
+  private var installedPolicy: NativeMacPolicyReport
   private var paintFrameEvents: [NativeSwiftEvent] = []
   private let componentSizePaintIDs: Set<Int>
   private var paintWasRefined = false
@@ -1711,7 +1711,7 @@ private final class NativeMacDocumentView: NSView, NativeMacDocumentFrames {
         reducesMotion: hostConditions.reducesMotion, systemSeconds: hostConditions.systemSeconds)
       : nil
     self.snapshot = snapshot
-    installedBudget = report.budget
+    installedPolicy = report
     componentSizePaintIDs = session.componentSizePaintIDs
     snapshotTimeSeconds = timeSeconds
     snapshotWallClock = wallClock
@@ -1921,7 +1921,7 @@ private final class NativeMacDocumentView: NSView, NativeMacDocumentFrames {
     let changedStateLayoutIDs = changedStateLayouts(
       from: snapshot.root, to: next.root)
     snapshot = next
-    installedBudget = report.budget
+    installedPolicy = report
     if !componentSizePaintIDs.isEmpty { paintFrameEvents = events }
     paintWasRefined = false
     currentSnapshotUsesMeasurements = usesMeasurements
@@ -2133,13 +2133,12 @@ private final class NativeMacDocumentView: NSView, NativeMacDocumentFrames {
         if measurement.paintOwners[id]?.hasPaintCost(of: replacement) == false {
           validateWholeBudget = true
         }
-        try installedBudget.validatePaintGeometry(
-          replacement, componentID: id, limits: NativeMacPolicy.executionLimits)
+        try installedPolicy.validatePaintGeometry(replacement, componentID: id)
       }
       if validateWholeBudget {
-        let report = try NativeMacPolicy.evaluate(
-          snapshot.replacingPaint(with: commands), compatibility: compatibility)
-        try NativeMacPolicy.validate(events: paintFrameEvents, against: report)
+        try NativeMacPolicy.validateRefinedPaint(
+          snapshot.replacingPaint(with: commands), events: paintFrameEvents,
+          against: installedPolicy)
       }
       paintWasRefined = !commands.isEmpty
       for (id, owner) in measurement.paintOwners { owner.showPaintCommands(commands[id]) }
@@ -3098,7 +3097,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     inheritedTarget: CGSize? = nil, inheritedShown: CGSize? = nil
   ) {
     let arranged = arrangedBounds.size
-    let ownsSize = laidOutFrame != nil || arranged != .zero
+    let ownsSize = laidOutFrame != nil || (!isStructural && arranged != .zero)
     let target = ownsSize ? arranged : inheritedTarget
     let shown = result.paintIDs.isEmpty ? nil : (ownsSize ? bounds.size : inheritedShown)
     result.record(

@@ -1488,8 +1488,10 @@
     /// The size layout gave this view (the target while it animates); nil for a structural view
     /// flattened into its parent.
     ///
-    /// A sized structural view is trusted too: only the unsized ones need an ancestor's size.
+    /// A flattened wrapper is only given a frame for painting. Its layout size comes
+    /// from its sized ancestor unless the layout engine explicitly placed it.
     private var laidOutSize: CGSize? {
+      if isStructural, laidOutFrame == nil { return nil }
       let arranged = arrangedBounds
       return laidOutFrame == nil && arranged.isEmpty ? nil : arranged.size
     }

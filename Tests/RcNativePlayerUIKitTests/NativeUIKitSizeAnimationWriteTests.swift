@@ -78,6 +78,28 @@
       #expect(await !player.requestsNextFrameOnceDemandSettles())
     }
 
+    @Test func anAnimatingZeroTargetStillDrawsItsVisibleSize() async throws {
+      let player = try await RemoteComposeNativePlayerView.openedWithoutAWindow(
+        documentBytes: Documents.canvasDrawingAMeasuredSize())
+      let source = try #require(player.componentView(showing: NativeTestDocuments.boxID))
+      let follower = try #require(player.componentView(showing: Documents.followingBoxID))
+      let component = try #require(player.componentView(showing: Documents.measuredCanvasID))
+      let canvas = try #require(component.subviews.compactMap { $0 as? NativeCanvasView }.first)
+
+      try await player.writeHostValue(0, named: Documents.measuredBoxWidthName)
+      try await player.renderAndInstallFrame(atSeconds: SizeAnimationFrameClock.defaultMotionSeconds / 2)
+      let shown = source.bounds.size
+      #expect(shown.width > 0)
+      #expect(abs(follower.bounds.width - shown.width) <= sizeAnimationBoundsTolerance)
+      let drawn = try drawnSize(of: canvas)
+      #expect(abs(drawn.width - shown.width) <= sizeAnimationBoundsTolerance)
+      #expect(abs(drawn.height - shown.height) <= sizeAnimationBoundsTolerance)
+
+      try await player.renderSixtyHertzFrame(SizeAnimationFrameClock.settledFrame)
+      #expect(try drawnSize(of: canvas) == .zero)
+      #expect(follower.bounds.width == 0)
+    }
+
     private func drawnSize(of canvas: NativeCanvasView) throws -> CGSize {
       let rect = try #require(canvas.commands.first { $0.kind == NativeSwiftDrawKind.rect })
       return CGSize(width: rect.values[2], height: rect.values[3])

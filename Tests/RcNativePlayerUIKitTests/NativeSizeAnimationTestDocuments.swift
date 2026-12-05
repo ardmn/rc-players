@@ -24,6 +24,7 @@ enum NativeSizeAnimationTestDocuments {
   static let boxHeight: Float = 10
 
   static let measuredCanvasID = 16
+  static let measuredContentHeightVariableID = 577
   static let resizedMeasuredBoxSide: Float = 40
   static let slowFollowerMilliseconds: Float = 600
   static let paintTestTextID = 579
@@ -34,7 +35,6 @@ enum NativeSizeAnimationTestDocuments {
     slowFollower: Bool = false, repeatsCanvasID: Bool = false
   ) -> Data {
     typealias Op = NativeSwiftWireOpcode
-    let measuredHeightID = 577
     let derivedWidthID = 578
     let sourceContentID = NativeTestDocuments.boxID + NativeTestWire.contentIDOffset
     let canvasSide = Float(sizeAnimationDocumentSize.width)
@@ -42,7 +42,7 @@ enum NativeSizeAnimationTestDocuments {
       wire.declareHostWidth(name: measuredBoxWidthName, initialWidth: initialMeasuredBoxWidth)
       wire.storeMeasuredWidth(of: NativeTestDocuments.boxID, in: measuredWidthVariableID)
       wire.u8(Op.componentValue).int(NativeSwiftComponentValueType.height)
-        .int(sourceContentID).int(measuredHeightID)
+        .int(sourceContentID).int(measuredContentHeightVariableID)
       // One direct reference (inherited height) and one through an expression (width).
       wire.u8(Op.dataFloat).int(derivedWidthID).float(floatReading(measuredWidthVariableID))
       wire.u8(Op.dataText).int(paintTestTextID).utf8("")
@@ -58,7 +58,7 @@ enum NativeSizeAnimationTestDocuments {
         }
         wire.canvas(id: measuredCanvasID, extent: canvasSide) {
           wire.u8(Op.drawRect).float(0).float(0)
-            .float(floatReading(derivedWidthID)).float(floatReading(measuredHeightID))
+            .float(floatReading(derivedWidthID)).float(floatReading(measuredContentHeightVariableID))
         }
         if repeatsCanvasID {
           wire.canvas(id: measuredCanvasID, extent: canvasSide) {
