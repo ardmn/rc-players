@@ -64,9 +64,9 @@
     }
 
     private var lowTextLimit: RemoteComposeNativeExecutionLimits {
-      var limits = RemoteComposeNativeExecutionLimits.default
-      limits.maximumTextBytes = NativeTestDocuments.textLimitBytes
-      return limits
+      get throws {
+        try RemoteComposeNativeExecutionLimits(maximumTextBytes: NativeTestDocuments.textLimitBytes)
+      }
     }
 
     private let long = NativeTestDocuments.overLimitText()
@@ -77,7 +77,7 @@
     @Test func retryWithDeclaredSpellingDoesNotReplay() async throws {
       var errors: [RemoteComposeNativePlayerError] = []
       let view = RemoteComposeNativePlayerView(
-        data: Self.userLabel(), executionLimits: lowTextLimit, resourceResolver: nil,
+        data: Self.userLabel(), executionLimits: try lowTextLimit, resourceResolver: nil,
         onError: { errors.append($0) })
       try await settled(view, "opens")
       try #require(errors.isEmpty, "\(errors)")
@@ -95,7 +95,7 @@
     @Test func retryWithHostSpellingDoesNotReplay() async throws {
       var errors: [RemoteComposeNativePlayerError] = []
       let view = RemoteComposeNativePlayerView(
-        data: Self.userLabel(), executionLimits: lowTextLimit, resourceResolver: nil,
+        data: Self.userLabel(), executionLimits: try lowTextLimit, resourceResolver: nil,
         onError: { errors.append($0) })
       try await settled(view, "opens")
       try #require(errors.isEmpty, "\(errors)")
@@ -118,7 +118,7 @@
     @Test func aValueShownAfterARepairSurvivesARetryAfterALaterFailure() async throws {
       var errors: [RemoteComposeNativePlayerError] = []
       let view = RemoteComposeNativePlayerView(
-        data: NativeTestDocuments.label(), executionLimits: lowTextLimit, resourceResolver: nil,
+        data: NativeTestDocuments.label(), executionLimits: try lowTextLimit, resourceResolver: nil,
         onError: { errors.append($0) })
       try await settled(view, "opens")
       #expect(await view.setString(long, for: NativeTestDocuments.labelName) == false)
@@ -146,7 +146,7 @@
     @Test func aBatchedBadWriteIsRefusedNotTheNextOne() async throws {
       var errors: [RemoteComposeNativePlayerError] = []
       let view = RemoteComposeNativePlayerView(
-        data: NativeTestDocuments.label(), executionLimits: lowTextLimit, resourceResolver: nil,
+        data: NativeTestDocuments.label(), executionLimits: try lowTextLimit, resourceResolver: nil,
         onError: { errors.append($0) })
       try await settled(view, "opens")
       for _ in 0..<20 {
@@ -167,7 +167,7 @@
         bad == .refused, "the write that broke the limit was answered \(String(describing: bad))")
       #expect(good == .accepted || good == .refused)
       // Raise the limit: the retry starts from what the session held, less the failing write.
-      view.configureExecutionLimits(.default)
+      view.configureExecutionLimits(.init())
       try await settled(view, "retry settles")
       #expect(
         text(NativeTestDocuments.labelID + 1, in: view) == "T2" || good == .refused,
@@ -191,7 +191,7 @@
       view.namedValueSeed = {
         [(name: NativeTestDocuments.labelName, value: .text(NativeTestDocuments.overLimitText()))]
       }
-      view.configureExecutionLimits(lowTextLimit)
+      view.configureExecutionLimits(try lowTextLimit)
       try await waitUntil("left out and reported", within: 60) {
         !view.isOpeningDocument && !view.isBusy && !errors.isEmpty
       }
@@ -214,12 +214,12 @@
       try await settled(view, "opens")
       let long = self.long
       view.namedValueSeed = { [(name: NativeTestDocuments.labelName, value: .text(long))] }
-      view.configureExecutionLimits(lowTextLimit)
+      view.configureExecutionLimits(try lowTextLimit)
       try await waitUntil("left out", within: 60) {
         !view.isOpeningDocument && !view.isBusy && !errors.isEmpty
       }
       try #require(errors.count == 1)
-      view.configureExecutionLimits(.default)
+      view.configureExecutionLimits(.init())
       try await settled(view, "raised")
       #expect(text(NativeTestDocuments.labelID, in: view) == long)
       #expect(await view.submit(.text(long), for: NativeTestDocuments.labelName) == .accepted)
@@ -240,7 +240,7 @@
         onError: { errors.append($0) })
       try await settled(view, "opens")
       #expect(await view.setString(long, for: "label"))
-      view.configureExecutionLimits(lowTextLimit)
+      view.configureExecutionLimits(try lowTextLimit)
       try await waitUntil("left out and reported", within: 60) {
         !view.isOpeningDocument && !view.isBusy && !errors.isEmpty
       }
@@ -249,7 +249,7 @@
       #expect(await view.setString(long, for: "title") == false, "fails the session")
       try #require(errors.count == 2, "\(errors)")
       #expect(await view.clear("label") == false, "the frame still fails")
-      view.configureExecutionLimits(.default)
+      view.configureExecutionLimits(.init())
       try await settled(view, "raised")
       #expect(text(NativeTestDocuments.labelID, in: view) == "Idle")
     }
@@ -278,8 +278,7 @@
           await availability.wait(after: mark)
         }
       }
-      var tiny = RemoteComposeNativeExecutionLimits.default
-      tiny.maximumDocumentBytes = 8
+      let tiny = try RemoteComposeNativeExecutionLimits(maximumDocumentBytes: 8)
       view.configureExecutionLimits(tiny)
       try await waitUntil("the write is answered", within: 60) { answer != nil }
       #expect(answer == .refused)

@@ -1,0 +1,234 @@
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use rc_player_rune::model::{
+    RcAction, RcDocument, RcDrawCommand, RcHeader, RcModifier, RcNode, RcNodeKind, RcPaint,
+    RcTextProps,
+};
+use rc_player_rune::rune::{Env, Runtime};
+use rc_player_rune::wire::{FloatWord, dim_type, positioning};
+use rc_player_rune::{
+    LoadedRcDoc, RcPlayerState, RcThemeMode, RcWorkbenchState, decode_document, rc_player_view,
+    rc_workbench_view,
+};
+
+fn repo_root() -> PathBuf {
+    // CARGO_MANIFEST_DIR is rc-player-rune/crates/rc-player-rune
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .unwrap()
+        .parent()
+        .unwrap()
+        .parent()
+        .unwrap()
+        .to_path_buf()
+}
+
+fn load_sample(rel_path: &str) -> Arc<RcDocument> {
+    let full = repo_root().join(rel_path);
+    let bytes = std::fs::read(&full)
+        .unwrap_or_else(|e| panic!("failed to read sample {}: {e}", full.display()));
+    Arc::new(decode_document(&bytes).expect("valid sample .rc document"))
+}
+
+#[test]
+fn renders_sample_card_document_headlessly() {
+    let doc = load_sample("renders/swift-creation/card.rc");
+    let state = RcPlayerState::new(doc);
+    let size = state.logical_size();
+    let env = Env {
+        system_dark: false,
+        scale: 2.0,
+    };
+    let mut rt = Runtime::new(state, rc_player_view, size, env);
+    rt.frame(0.0);
+
+    let root_rect = rt.find("rc-document-root");
+    assert!(
+        root_rect.is_some(),
+        "expected rc-document-root in Rune tree"
+    );
+}
+
+#[test]
+fn renders_multiple_sample_rc_documents_without_panicking() {
+    let samples = [
+        "renders/swift-creation/background.rc",
+        "renders/swift-creation/border.rc",
+        "renders/swift-creation/state.rc",
+        "renders/swift-creation/hierarchical.rc",
+        "renders/ts-player-variable-spacing/quantity-stepper.rc",
+    ];
+    for sample in samples {
+        let doc = load_sample(sample);
+        let state = RcPlayerState::new(doc);
+        let size = state.logical_size();
+        let env = Env {
+            system_dark: false,
+            scale: 1.0,
+        };
+        let mut rt = Runtime::new(state, rc_player_view, size, env);
+        rt.frame(0.0);
+        assert!(
+            rt.find("rc-document-root").is_some(),
+            "missing root for {sample}"
+        );
+    }
+}
+
+#[test]
+fn click_modifier_mutates_int_state_and_emits_host_event() {
+    let mut doc = RcDocument {
+        header: RcHeader {
+            major: 1,
+            minor: 0,
+            patch: 0,
+            width: 240,
+            height: 120,
+            density_at_generation: 1.0,
+            ..RcHeader::default()
+        },
+        ..RcDocument::default()
+    };
+    doc.integers.insert(10, 0);
+    doc.texts.insert(1, "Tap me".to_string());
+
+    let mut btn = RcNode::new(
+        100,
+        RcNodeKind::Box {
+            h_pos: positioning::CENTER,
+            v_pos: positioning::CENTER,
+        },
+    );
+    btn.modifiers = vec![
+        RcModifier::Width {
+            dim_type: dim_type::EXACT,
+            value: FloatWord::literal(200.0),
+        },
+        RcModifier::Height {
+            dim_type: dim_type::EXACT,
+            value: FloatWord::literal(80.0),
+        },
+        RcModifier::Click {
+            actions: vec![
+                RcAction::ValueIntChange {
+                    target_id: 10,
+                    value: 42,
+                },
+                RcAction::HostAction { action_id: 7 },
+            ],
+        },
+    ];
+    btn.children.push(RcNode::new(
+        101,
+        RcNodeKind::Text(RcTextProps {
+            text_id: 1,
+            ..RcTextProps::default()
+        }),
+    ));
+
+    doc.root = RcNode::new(1, RcNodeKind::Root);
+    doc.root.children.push(btn);
+
+    let state = RcPlayerState::new(Arc::new(doc));
+    let env = Env {
+        system_dark: false,
+        scale: 1.0,
+    };
+    let mut rt = Runtime::new(state, rc_player_view, (240.0, 120.0), env);
+    rt.frame(0.0);
+
+    let (x, y) = rt.find("rc-100-r0.0").expect("button node laid out");
+    rt.pointer_down(x, y);
+    rt.pointer_up(x, y);
+    rt.frame(1.0 / 60.0);
+
+    assert_eq!(rt.state.store.integers.get(&10).copied(), Some(42));
+    assert_eq!(rt.state.store.host_actions.len(), 1);
+    assert_eq!(rt.state.events.len(), 2);
+}
+
+#[test]
+fn canvas_draw_commands_render_without_panicking() {
+    let mut doc = RcDocument {
+        header: RcHeader {
+            major: 1,
+            minor: 0,
+            patch: 0,
+            width: 200,
+            height: 200,
+            density_at_generation: 1.0,
+            ..RcHeader::default()
+        },
+        ..RcDocument::default()
+    };
+    doc.texts.insert(1, "Canvas".to_string());
+    doc.root.draw_commands = vec![
+        RcDrawCommand::DrawRoundRect {
+            left: FloatWord::literal(10.0),
+            top: FloatWord::literal(10.0),
+            right: FloatWord::literal(190.0),
+            bottom: FloatWord::literal(190.0),
+            rx: FloatWord::literal(16.0),
+            ry: FloatWord::literal(16.0),
+            paint: RcPaint {
+                color_argb: 0xff25_63eb,
+                ..RcPaint::default()
+            },
+        },
+        RcDrawCommand::DrawCircle {
+            cx: FloatWord::literal(100.0),
+            cy: FloatWord::literal(100.0),
+            radius: FloatWord::literal(48.0),
+            paint: RcPaint {
+                color_argb: 0xffff_ffff,
+                ..RcPaint::default()
+            },
+        },
+        RcDrawCommand::DrawTextAnchored {
+            text_id: 1,
+            x: FloatWord::literal(100.0),
+            y: FloatWord::literal(100.0),
+            pan_x: FloatWord::literal(0.0),
+            pan_y: FloatWord::literal(0.0),
+            flags: 0,
+            paint: RcPaint {
+                color_argb: 0xff11_1827,
+                text_size: FloatWord::literal(18.0),
+                ..RcPaint::default()
+            },
+        },
+    ];
+
+    let state = RcPlayerState::new(Arc::new(doc));
+    let env = Env {
+        system_dark: false,
+        scale: 2.0,
+    };
+    let mut rt = Runtime::new(state, rc_player_view, (200.0, 200.0), env);
+    rt.frame(0.0);
+    assert!(rt.find("rc-document-root").is_some());
+}
+
+#[test]
+fn workbench_view_toggles_theme_and_renders_inspector() {
+    let doc = load_sample("renders/swift-creation/card.rc");
+    let wb = RcWorkbenchState::new(
+        vec![LoadedRcDoc {
+            label: "card.rc".to_string(),
+            doc,
+        }],
+        RcThemeMode::Light,
+        true,
+        false,
+    );
+    let env = Env {
+        system_dark: false,
+        scale: 1.0,
+    };
+    let mut rt = Runtime::new(wb, rc_workbench_view, (900.0, 640.0), env);
+    rt.frame(0.0);
+    assert!(rt.find("wb-toolbar").is_some());
+    assert!(rt.find("wb-inspector").is_some());
+    assert!(rt.find("rc-document-root").is_some());
+}
