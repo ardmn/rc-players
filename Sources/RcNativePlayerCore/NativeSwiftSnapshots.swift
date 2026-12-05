@@ -182,7 +182,8 @@ public enum NativeSwiftTextFormatter {
     !negative ? value : parentheses ? "(\(value))" : "-\(value)"
   }
 
-  private static func characters(_ value: Float, before: Int, after: Int, rounding: Bool) -> String {
+  private static func characters(_ value: Float, before: Int, after: Int, rounding: Bool) -> String
+  {
     var adjusted = value
     // Kotlin's Long arithmetic wraps; a document asking for 19 or more places must not trap here.
     var power: Int64 = 1
@@ -291,7 +292,7 @@ public struct NativeSwiftDocumentSnapshot: Sendable {
   public let height: Int
   public let density: Float
   public let densityBehavior: Int
-  public let root: NativeSwiftNodeSnapshot
+  public internal(set) var root: NativeSwiftNodeSnapshot
   public let images: [NativeSwiftImageResourceSnapshot]
   public let clickAreas: [NativeSwiftClickAreaSnapshot]
   public let needsContinuousFrames: Bool
@@ -360,6 +361,19 @@ public struct NativeSwiftDocumentSnapshot: Sendable {
   /// however many texts, descriptions or events show it.
   /// An array, since hashing a long string costs its length.
   public let hostStrings: [String]
+
+  /// Within the same session, unchanged cached target snapshots retain this identity.
+  let componentPaintVersion: UInt64
+  @_spi(LayoutAnimation) public var componentPaintSnapshotVersion: UInt64 { componentPaintVersion }
+
+  /// Validates paint-only replacements against the frame's layout and existing budget.
+  @_spi(LayoutAnimation) public func replacingPaint(
+    with commands: [Int: [NativeSwiftDrawCommandSnapshot]]
+  ) -> Self {
+    var copy = self
+    copy.root.replacePaint(with: commands)
+    return copy
+  }
 
   /// The wake a host should schedule: the document's own request, or the once-a-second refresh a
   /// document reading a discrete wall-clock field needs, whichever comes first.
@@ -446,8 +460,8 @@ public struct NativeSwiftNodeSnapshot: Sendable {
   /// every child to itself, while one without lays its children out as a `BoxLayout` does.
   public let isCanvasContent: Bool
   public let componentID: Int
-  public let children: [NativeSwiftNodeSnapshot]
-  public let commands: [NativeSwiftDrawCommandSnapshot]
+  public internal(set) var children: [NativeSwiftNodeSnapshot]
+  public internal(set) var commands: [NativeSwiftDrawCommandSnapshot]
   public let isClickable: Bool
   public let supportedGestures: [NativeSwiftGestureKind]
   public let accessibility: NativeSwiftAccessibilitySnapshot?
@@ -534,6 +548,11 @@ public struct NativeSwiftNodeSnapshot: Sendable {
   /// `visibility` is the visibility the component lays out with — its old one while an exit holds
   /// its space — and the host draws the component as the transition says rather than as usual.
   public let visibilityTransition: NativeSwiftVisibilityTransitionSnapshot?
+
+  fileprivate mutating func replacePaint(with commands: [Int: [NativeSwiftDrawCommandSnapshot]]) {
+    if let replacement = commands[componentID] { self.commands = replacement }
+    for index in children.indices { children[index].replacePaint(with: commands) }
+  }
 }
 
 /// The 2D subset of MODIFIER_GRAPHICS_LAYER this player applies. Rotation about X and Y, Z

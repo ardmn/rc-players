@@ -74,10 +74,10 @@ import Testing
     tree.container.layoutNode.widthValue = Self.wideWidth
     tree.layOut(at: stoppedSeconds)
 
-    tree.systemSeconds = Self.defaultMotionSeconds / 2
+    tree.systemSeconds = SizeAnimationFrameClock.defaultMotionSeconds / 2
     tree.layOut(at: stoppedSeconds)
     let midMotionWidth = tree.container.frame.width
-    tree.systemSeconds = Self.defaultMotionSeconds
+    tree.systemSeconds = SizeAnimationFrameClock.defaultMotionSeconds
     tree.layOut(at: stoppedSeconds)
 
     #expect(midMotionWidth > Self.narrowWidth && midMotionWidth < Self.wideWidth)
@@ -88,8 +88,8 @@ import Testing
   /// A moving document clock alone times motions; system time between frames is not added.
   @Test func aMovingDocumentClockAloneTimesMotions() {
     var clock = NativeLayoutMotionClock()
-    let documentStepSeconds = Self.defaultMotionSeconds / 2
-    let systemStepSeconds = Self.defaultMotionSeconds
+    let documentStepSeconds = SizeAnimationFrameClock.defaultMotionSeconds / 2
+    let systemStepSeconds = SizeAnimationFrameClock.defaultMotionSeconds
 
     let first = clock.motionSeconds(documentSeconds: 0, systemSeconds: 0)
     let second = clock.motionSeconds(
@@ -99,12 +99,102 @@ import Testing
     #expect(second == documentStepSeconds)
   }
 
+  /// A scaled view (a graphics layer's scale) that is not animating arranges its children in its
+  /// own bounds: its frame is not its size there.
+  @Test func aScaledViewArrangesItsChildrenInItsOwnBounds() {
+    let laidOut = CGRect(origin: .zero, size: CGSize(width: Self.wideWidth, height: Self.boxHeight))
+    let item = NativeSizeAnimationLayoutItem(
+      node: NativeLayoutNode(kind: .box, componentID: Self.scaledBoxID))
+    item.transformScale = Self.graphicsLayerScale
+    item.frame = laidOut
+    item.laidOutFrame = laidOut
+    item.shownFrame = item.frame
+
+    let arranged = item.arrangedBounds
+
+    #expect(arranged == item.bounds)
+  }
+
+  /// Mid-animation a scaled view arranges its children in its laid-out size, in its own bounds'
+  /// units: AndroidX lays children out in the target size.
+  @Test func aScaledViewMidAnimationArrangesItsChildrenInItsLaidOutSize() {
+    let laidOut = CGRect(origin: .zero, size: CGSize(width: Self.wideWidth, height: Self.boxHeight))
+    let item = NativeSizeAnimationLayoutItem(
+      node: NativeLayoutNode(kind: .box, componentID: Self.scaledBoxID))
+    item.transformScale = Self.graphicsLayerScale
+    item.frame = CGRect(
+      origin: .zero, size: CGSize(width: Self.narrowWidth, height: Self.boxHeight))
+    item.laidOutFrame = laidOut
+    item.shownFrame = item.frame
+
+    let arranged = item.arrangedBounds
+
+    let laidOutInBounds = CGSize(
+      width: laidOut.width / Self.graphicsLayerScale,
+      height: laidOut.height / Self.graphicsLayerScale)
+    #expect(arranged == CGRect(origin: .zero, size: laidOutInBounds))
+  }
+
+  /// A settled rotated view arranges its children in its own bounds: its frame is the rotated
+  /// box's bounding box, not its size.
+  @Test func aRotatedViewArrangesItsChildrenInItsOwnBounds() {
+    let laidOut = CGRect(origin: .zero, size: CGSize(width: Self.wideWidth, height: Self.boxHeight))
+    let item = NativeSizeAnimationLayoutItem(
+      node: NativeLayoutNode(kind: .box, componentID: Self.scaledBoxID))
+    item.laidOutFrame = laidOut
+    item.shownFrame = laidOut
+    item.isTurnedAQuarter = true
+    item.frame = CGRect(origin: .zero, size: CGSize(width: laidOut.height, height: laidOut.width))
+
+    let arranged = item.arrangedBounds
+
+    #expect(arranged == CGRect(origin: .zero, size: laidOut.size))
+  }
+
+  /// A view growing from zero width arranges its children in its laid-out size, not in its empty
+  /// frame: AndroidX lays children out in the target size.
+  @Test func aViewGrowingFromZeroWidthArrangesItsChildrenInItsLaidOutSize() {
+    let laidOut = CGRect(origin: .zero, size: CGSize(width: Self.wideWidth, height: Self.boxHeight))
+    let item = NativeSizeAnimationLayoutItem(
+      node: NativeLayoutNode(kind: .box, componentID: Self.scaledBoxID))
+    item.frame = CGRect(origin: .zero, size: CGSize(width: 0, height: Self.boxHeight))
+    item.laidOutFrame = laidOut
+    item.shownFrame = item.frame
+
+    let arranged = item.arrangedBounds
+
+    #expect(arranged == CGRect(origin: .zero, size: laidOut.size))
+  }
+
+  /// A scaled view growing from zero width takes its scale from the axis that has an extent.
+  @Test func aScaledViewGrowingFromZeroWidthArrangesItsChildrenInItsLaidOutSize() {
+    let laidOut = CGRect(origin: .zero, size: CGSize(width: Self.wideWidth, height: Self.boxHeight))
+    let item = NativeSizeAnimationLayoutItem(
+      node: NativeLayoutNode(kind: .box, componentID: Self.scaledBoxID))
+    item.transformScale = Self.graphicsLayerScale
+    item.frame = CGRect(origin: .zero, size: CGSize(width: 0, height: Self.boxHeight))
+    item.laidOutFrame = laidOut
+    item.shownFrame = item.frame
+
+    let arranged = item.arrangedBounds
+
+    let laidOutInBounds = CGSize(
+      width: laidOut.width / Self.graphicsLayerScale,
+      height: laidOut.height / Self.graphicsLayerScale)
+    #expect(arranged == CGRect(origin: .zero, size: laidOutInBounds))
+  }
+
+  /// A graphics layer's scale; any value other than 1 tells frame and bounds apart.
+  private static let graphicsLayerScale: CGFloat = 0.5
+  /// The id of the only box in its document.
+  private static let scaledBoxID = 1
+
   /// A document clock frozen far from zero, where one Double ulp exceeds a display frame, still
   /// lets the system clock time motions.
   @Test func aFrozenDocumentClockFarFromZeroMovesOnTheSystemClock() {
     // At 1e17 s one Double ulp is 16 s, longer than a whole motion.
     let farFromZeroSeconds: TimeInterval = 1e17
-    let systemStepSeconds = Self.defaultMotionSeconds / 2
+    let systemStepSeconds = SizeAnimationFrameClock.defaultMotionSeconds / 2
     var clock = NativeLayoutMotionClock()
 
     let first = clock.motionSeconds(documentSeconds: farFromZeroSeconds, systemSeconds: 0)
@@ -118,7 +208,7 @@ import Testing
   /// and the next document step does not count that time again.
   @Test func aRepeatedDocumentTimeIsNotCountedTwice() {
     var clock = NativeLayoutMotionClock()
-    let frameSeconds = Self.defaultMotionSeconds / 2
+    let frameSeconds = SizeAnimationFrameClock.defaultMotionSeconds / 2
     let inputSeconds = frameSeconds / 2
 
     _ = clock.motionSeconds(documentSeconds: 0, systemSeconds: 0)
@@ -136,10 +226,11 @@ import Testing
     let motionsBeforeTheFiniteDocumentTime: TimeInterval = 10
     // Rounding of sums of seconds in Doubles.
     let clockRounding: TimeInterval = 1e-9
-    let systemStepSeconds = Self.defaultMotionSeconds / systemStepsPerMotion
+    let systemStepSeconds = SizeAnimationFrameClock.defaultMotionSeconds / systemStepsPerMotion
     let firstFiniteSystemSeconds = 2 * systemStepSeconds
     let nextSystemSeconds = firstFiniteSystemSeconds + systemStepSeconds
-    let firstFiniteDocumentSeconds = motionsBeforeTheFiniteDocumentTime * Self.defaultMotionSeconds
+    let firstFiniteDocumentSeconds =
+      motionsBeforeTheFiniteDocumentTime * SizeAnimationFrameClock.defaultMotionSeconds
     var clock = NativeLayoutMotionClock()
 
     _ = clock.motionSeconds(documentSeconds: .nan, systemSeconds: 0)
@@ -154,12 +245,6 @@ import Testing
     #expect(abs(firstFinite - firstFiniteSystemSeconds) < clockRounding)
     #expect(abs(next - nextSystemSeconds) < clockRounding)
   }
-
-  /// AndroidX's default motion duration (AnimationSpec.java:43).
-  private static let androidXDefaultMotionMilliseconds: TimeInterval = 300
-  private static let millisecondsPerSecond: TimeInterval = 1_000
-  private static let defaultMotionSeconds =
-    androidXDefaultMotionMilliseconds / millisecondsPerSecond
 
   /// The width oracle's clock: frames 100 ms apart over the default spec and past it.
   private static func oracleClockSeconds() throws -> [TimeInterval] {

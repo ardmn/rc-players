@@ -1,7 +1,7 @@
 #if canImport(UIKit)
   import CoreText
   #if canImport(RcNativePlayerCore)
-    import RcNativePlayerCore
+    @_spi(LayoutAnimation) import RcNativePlayerCore
   #endif
   #if canImport(RcPlayerAppleFonts)
     import RcPlayerAppleFonts
@@ -48,24 +48,36 @@
     /// The host's absolute time at that instant, for the same reason: a calendar field must not
     /// jump when the refinement re-resolves.
     let wallClock: NativeSwiftWallClock?
+    private var paintSnapshot: NativeSwiftDocumentSnapshot?
+    private var paintFrameEvents: [RemoteComposeNativePlayerEvent] = []
+    private(set) var componentSizePaintIDs: Set<Int> = []
+    private var heldComponentSizes: [Int: NativeSwiftMeasuredSize] = [:]
     let limits: RemoteComposeNativeExecutionLimits
 
     init(
       frame: NativeSnapshotSessionHandle.Frame, timeSeconds: TimeInterval,
       limits: RemoteComposeNativeExecutionLimits,
-      androidCompatibility: RemoteComposeNativePlayerAndroidCompatibility = .disabled
+      androidCompatibility: RemoteComposeNativePlayerAndroidCompatibility = .disabled,
+      frameEvents: [RemoteComposeNativePlayerEvent]? = nil
     ) throws {
       try self.init(
         swiftSnapshot: frame.snapshot, timeSeconds: timeSeconds, wallClock: frame.wallClock,
         limits: limits, androidCompatibility: androidCompatibility)
       sessionCopy = frame.sessionCopy
       heldScrollLayout = frame.heldScrollLayout
+      componentSizePaintIDs = sessionCopy?.componentSizePaintIDs ?? []
+      heldComponentSizes = frame.heldComponentSizes
+      if !componentSizePaintIDs.isEmpty {
+        paintSnapshot = frame.snapshot
+        paintFrameEvents = frameEvents ?? frame.effects
+      }
     }
 
     /// Whether refining against `measuredComponents` would change nothing: no size binding, and the
     /// same scroll layout this was resolved with (never the empty one an unarranged pass measures).
     func isResolved(from measuredComponents: [Int: NativeSwiftMeasuredSize]) -> Bool {
-      !bindsComponentSizes && !heldScrollLayout.isEmpty
+      if !heldComponentSizes.isEmpty { return measuredComponents == heldComponentSizes }
+      return !bindsComponentSizes && !heldScrollLayout.isEmpty
         && measuredComponents.compactMapValues(\.scroll) == heldScrollLayout
     }
 
@@ -83,9 +95,41 @@
           swiftSnapshot: snapshot, timeSeconds: timeSeconds, wallClock: wallClock, limits: limits,
           androidCompatibility: androidCompatibility)
       else { return nil }
+      if !paintFrameEvents.isEmpty {
+        do {
+          try RemoteComposeNativePlayerView.validateExecution(
+            document, events: paintFrameEvents)
+        } catch {
+          return nil
+        }
+      }
       document.sessionCopy = sessionCopy
+      document.componentSizePaintIDs = componentSizePaintIDs
+      if !componentSizePaintIDs.isEmpty {
+        document.heldComponentSizes = measuredComponents
+        document.paintSnapshot = snapshot
+        document.paintFrameEvents = paintFrameEvents
+      }
       document.heldScrollLayout = measuredComponents.compactMapValues(\.scroll)
       return document
+    }
+
+    @MainActor func paintCommands(
+      _ measured: NativeAnimationMeasurements<NativeComponentView>
+    ) throws -> [Int: [NativeSwiftDrawCommandSnapshot]] {
+      guard let sessionCopy else { return [:] }
+      let commands = try sessionCopy.paintCommands(shown: measured.shown)
+      let costChanged = try measured.paintRequiresNewAccounting(
+        commands, budget: executionBudget, limits: limits
+      ) { $0.hasPaintCost(of: $1) }
+      if costChanged, let paintSnapshot {
+        let refined = try NativeDocument(
+          swiftSnapshot: paintSnapshot.replacingPaint(with: commands), timeSeconds: timeSeconds,
+          wallClock: wallClock, limits: limits, androidCompatibility: androidCompatibility)
+        try RemoteComposeNativePlayerView.validateExecution(
+          refined, events: paintFrameEvents)
+      }
+      return commands
     }
 
     private init(
@@ -623,6 +667,33 @@
     private let customComponents: RemoteComposeNativeCustomComponentRegistry
     private let customComponentsRevision: UInt
     private let componentView: NativeComponentView
+    /// The sizes the host last measured this view at, newest last: a wrapping host laid out at one
+    /// follows the document's height, one laid out at another height pinned it. Several are kept
+    /// because a host may probe other proposals before it lays the view out.
+    private var sizesReportedToHost: [CGSize] = []
+    /// A cap on the remembered sizes, so a host that probes many proposals keeps a short list.
+    private static let rememberedReportedSizes = 8
+
+    /// Remembers `size` as an answer this view gave the host's `sizeThatFits`.
+    func recordSizeReportedToHost(_ size: CGSize) {
+      sizesReportedToHost.removeAll { $0 == size }
+      sizesReportedToHost.append(size)
+      if sizesReportedToHost.count > Self.rememberedReportedSizes {
+        sizesReportedToHost.removeFirst()
+      }
+    }
+
+    /// Whether the host laid this view out at a size it measured, to within a pixel of rounding.
+    private var isLaidOutAtAReportedSize: Bool {
+      let pixel = 1 / max(traitCollection.displayScale, 1)
+      return sizesReportedToHost.contains {
+        abs($0.width - bounds.width) <= pixel && abs($0.height - bounds.height) <= pixel
+      }
+    }
+    /// The open document's size and position animations; nil shows each layout unanimated.
+    var layoutAnimations: NativeLayoutAnimations? {
+      didSet { componentView.layoutAnimations = layoutAnimations }
+    }
     /// The document's `DrawToBitmap` targets, shared by every canvas in the component tree so a
     /// bitmap id is one target for the whole document, as the core's resource budget counts it.
     private let offscreenTargets: NativeOffscreenTargets
@@ -711,10 +782,16 @@
       self.resources = resources
       appliedMeasurements = [:]
       appliedMeasurementsAreShown = true
+      paintWasRefined = false
       if sessionChanged { scrollLayoutHandOver.forget() }
       publishAccessibilityElements()
       setNeedsLayout()
       return true
+    }
+
+    override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
+      super.traitCollectionDidChange(previousTraitCollection)
+      layoutAnimations?.traitsChanged(from: previousTraitCollection, to: traitCollection)
     }
 
     @objc private func handleClickArea(_ recognizer: UITapGestureRecognizer) {
@@ -811,6 +888,12 @@
       }
     }
 
+    /// Marks every component view of the shown tree for layout.
+    func setSubtreeNeedsLayout() {
+      setNeedsLayout()
+      componentView.setSubtreeNeedsLayout()
+    }
+
     override func layoutSubviews() {
       super.layoutSubviews()
       guard document.size.width > 0, document.size.height > 0 else {
@@ -847,9 +930,13 @@
         componentView.layoutDirection =
           effectiveUserInterfaceLayoutDirection == .rightToLeft ? .rightToLeft : .leftToRight
       }
+      layoutAnimations?.hostLaidOutRoot(
+        size: componentView.bounds.size, densityScale: componentView.layoutDensityScale,
+        heightFollowsDocument: contentSizing == .wrapContent && isLaidOutAtAReportedSize)
       // A scroll's extents exist only once its children are arranged in this pass.
-      if document.measuresScrolls { componentView.layoutIfNeeded() }
-      refineBoundGeometry()
+      let measuresPaint = layoutAnimations != nil && !document.componentSizePaintIDs.isEmpty
+      if document.measuresScrolls || measuresPaint { componentView.layoutIfNeeded() }
+      refineBoundGeometry(measuresPaint: measuresPaint)
       if var path = Self.dumpTreePath {
         if !path.hasPrefix("/") {
           let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)
@@ -886,21 +973,34 @@
     /// Once per layout, and only while the sizes keep changing. A refinement can change a size —
     /// that is the point — so this would otherwise oscillate; comparing against the sizes the
     /// current tree was built from is what terminates it.
-    private func refineBoundGeometry() {
+    private var paintWasRefined = false
+
+    private func refineBoundGeometry(measuresPaint: Bool) {
       guard !document.boundComponents.isEmpty, document.sessionCopy != nil else { return }
-      var measured: [Int: NativeSwiftMeasuredSize] = [:]
-      componentView.collectMeasuredSizes(of: document.boundComponents, into: &measured)
+      var presentation = NativeAnimationMeasurements<NativeComponentView>(
+        boundIDs: document.boundComponents,
+        paintIDs: measuresPaint ? document.componentSizePaintIDs : [])
+      componentView.collectMeasurements(into: &presentation)
+      let measured = presentation.targets
+      defer {
+        if measuresPaint, paintWasRefined || !presentation.shown.isEmpty {
+          let commands = (try? document.paintCommands(presentation)) ?? [:]
+          paintWasRefined = !commands.isEmpty
+          for (id, owner) in presentation.paintOwners { owner.showPaintCommands(commands[id]) }
+        }
+      }
       // Only a settled layout is handed over: an unrefined pass measures the estimate's extents,
       // and handing those over too would make the live session alternate between the two.
       guard measured != appliedMeasurements else {
-        scrollLayoutHandOver.offer(measured, isShown: appliedMeasurementsAreShown)
+        scrollLayoutHandOver.offer(
+          measured, isShown: appliedMeasurementsAreShown, sharesComponentSizes: measuresPaint)
         return
       }
       // A frame laid out to the extents its session held is settled as it is: no refinement.
       guard !document.isResolved(from: measured) else {
         appliedMeasurements = measured
         appliedMeasurementsAreShown = true
-        scrollLayoutHandOver.offer(measured, isShown: true)
+        scrollLayoutHandOver.offer(measured, isShown: true, sharesComponentSizes: measuresPaint)
         return
       }
       guard let refined = document.refined(measuredComponents: measured),
@@ -912,7 +1012,7 @@
         // session then sends a frame with the extents, since this one cannot show them.
         appliedMeasurements = measured
         appliedMeasurementsAreShown = false
-        scrollLayoutHandOver.offer(measured, isShown: false)
+        scrollLayoutHandOver.offer(measured, isShown: false, sharesComponentSizes: measuresPaint)
         return
       }
       appliedMeasurements = measured
@@ -920,6 +1020,9 @@
       document = refined
       componentView.update(
         node: refined.root, images: resources.images, fontNames: resources.fontNames)
+      if measuresPaint {
+        scrollLayoutHandOver.offer(measured, isShown: true, sharesComponentSizes: true)
+      }
       setNeedsLayout()
     }
   }
@@ -928,7 +1031,7 @@
   /// of Box, Row, and Column. Structural content wrappers remain visible in the UIKit hierarchy but
   /// are transparent to layout.
   final class NativeComponentView: UIView, UIGestureRecognizerDelegate,
-    @preconcurrency NativeLayoutItem
+    @preconcurrency NativeAnimatedLayoutItem
   {
     private var node: NativeNode
     private var canvasView: NativeCanvasView?
@@ -1377,15 +1480,15 @@
       }
     }
 
-    /// The laid-out size of each named component, gathered from this subtree.
-    /// This view's size, when layout actually gave it one.
+    /// The size layout gave this view (the target while it animates); nil for a structural view
+    /// flattened into its parent.
     ///
-    /// Empty bounds mean layout never sized this view — a structural view is flattened into its
-    /// parent's arrangement and never given a frame. Real bounds are trusted whether the view is
-    /// structural or not: distrusting them cost twelve exact matches when tried, because plenty of
-    /// structural views are sized perfectly well and only the unsized ones need an ancestor's size.
+    /// A flattened wrapper is only given a frame for painting. Its layout size comes
+    /// from its sized ancestor unless the layout engine explicitly placed it.
     private var laidOutSize: CGSize? {
-      bounds.isEmpty ? nil : bounds.size
+      if isStructural, laidOutFrame == nil { return nil }
+      let arranged = arrangedBounds
+      return laidOutFrame == nil && arranged.isEmpty ? nil : arranged.size
     }
 
     /// Prints this subtree's laid-out geometry, for comparing against the reference player's.
@@ -1409,33 +1512,44 @@
     /// What the last layout measured of this scroll; nil for a component that does not scroll.
     private var scrollMeasurement: NativeSwiftScrollMeasurement?
 
-    func collectMeasuredSizes(
-      of wanted: Set<Int>, into result: inout [Int: NativeSwiftMeasuredSize],
-      inherited: CGSize? = nil
+    func collectMeasurements(
+      into result: inout NativeAnimationMeasurements<NativeComponentView>,
+      inheritedTarget: CGSize? = nil, inheritedShown: CGSize? = nil
     ) {
       if node.visibility == NativeSwiftVisibility.gone, !ignoresOwnVisibility {
-        if wanted.contains(node.componentID) {
-          result[node.componentID] = NativeSwiftMeasuredSize(width: 0, height: 0)
-        }
+        result.record(node.componentID, owner: self, target: .zero, current: .zero, scroll: nil)
         return
       }
-      if wanted.contains(node.componentID) {
-        // A structural view is transparent to layout: its children are flattened into its parent's
-        // arrangement and it is never given a frame of its own, so its bounds are not a size. The
-        // size such a component *has* is the area it was flattened into, which is the nearest
-        // ancestor that layout did size. Reporting its own empty bounds instead resolves the binding
-        // to zero, and a scale of zero draws exactly as little as the pre-layout estimate did.
-        let measurable = laidOutSize ?? inherited
-        if let measurable {
-          result[node.componentID] = NativeSwiftMeasuredSize(
-            width: Float(measurable.width), height: Float(measurable.height),
-            scroll: scrollMeasurement)
-        }
-      }
-      let forChildren = laidOutSize ?? inherited
+      // A component flattened into its parent inherits its target and displayed sizes separately.
+      let ownTarget = laidOutSize
+      let target = ownTarget ?? inheritedTarget
+      let shown = result.paintIDs.isEmpty ? nil : (ownTarget == nil ? inheritedShown : bounds.size)
+      result.record(
+        node.componentID, owner: self, target: target, current: shown, scroll: scrollMeasurement)
       for child in componentChildren {
-        child.collectMeasuredSizes(of: wanted, into: &result, inherited: forChildren)
+        child.collectMeasurements(into: &result, inheritedTarget: target, inheritedShown: shown)
       }
+    }
+
+    func hasPaintCost(of commands: [NativeSwiftDrawCommandSnapshot]) -> Bool {
+      guard node.commands.count == commands.count else { return false }
+      return zip(node.commands, commands).allSatisfy { previous, next in
+        previous.path.count == next.path.count
+          && (next.kind != NativeSwiftDrawKind.textOnCircle
+            || NativeRedrawEquality.same(previous.text, next.text))
+      }
+    }
+
+    func showPaintCommands(_ commands: [NativeSwiftDrawCommandSnapshot]?) {
+      guard let canvasView else { return }
+      // Promoted text and intrinsic image measurement stay with the target snapshot.
+      let drawing =
+        commands?.compactMap { command -> NativeDrawCommand? in
+          if node.kind == .text, command.kind == NativeSwiftDrawKind.text { return nil }
+          if node.kind == .image, command.kind == NativeSwiftDrawKind.bitmap { return nil }
+          return NativeDrawCommand(command)
+        } ?? Self.localContent(for: node, images: images).drawing
+      canvasView.update(commands: drawing, images: images, fontNames: fontNames)
     }
 
     override func layoutSubviews() {
@@ -1464,7 +1578,7 @@
       // Rows, columns, flows, boxes, FitBoxes and the root: the shared engine decides, this view
       // only writes the result onto its children.
       default:
-        apply(layoutEngine.arrange(self, in: bounds))
+        apply(layoutEngine.arrange(self, in: arrangedBounds))
         placeUnplacedExits()
       }
       semanticElement?.frameInOwner = bounds
@@ -1485,9 +1599,11 @@
       guard !exits.isEmpty else { return }
       for child in exits { child.arrangesAsVisible = true }
       defer { for child in exits { child.arrangesAsVisible = false } }
-      let visible = layoutEngine.arrange(self, in: bounds)
+      let visible = layoutEngine.arrange(self, in: arrangedBounds)
       for placement in visible.placements where exits.contains(where: { $0 === placement.item }) {
         placement.item.frame = placement.frame
+        placement.item.laidOutFrame = placement.frame
+        placement.item.shownFrame = placement.frame
       }
     }
 
@@ -1516,7 +1632,10 @@
         overlay.documentScale = documentScale
         // The child's own order among its siblings, just above it.
         overlay.layer.zPosition = child.layer.zPosition
-        child.isHidden = true
+        if !child.isHidden {
+          child.isHidden = true
+          child.isHiddenForVisibilityOverlay = true
+        }
         child.layoutIfNeeded()
         overlay.showVisibilityTransition(
           of: child,
@@ -1635,6 +1754,33 @@
     }
 
     var layoutChildren: [NativeComponentView] { componentChildren }
+    var laidOutFrame: CGRect?
+    /// Set while its parent hides it only so a visibility overlay can draw it; any other write to
+    /// `isHidden` clears it.
+    private var isHiddenForVisibilityOverlay = false
+    var isHiddenFromLayout: Bool { isHidden && !isHiddenForVisibilityOverlay }
+    override var isHidden: Bool {
+      didSet { isHiddenForVisibilityOverlay = false }
+    }
+    var shownFrame: CGRect?
+    var layoutAnimations: NativeLayoutAnimations?
+
+    /// Placing a view under a graphics layer sets its bounds and center: UIKit leaves `frame`
+    /// undefined under a transform, and a rotated view would take its rotated box as its size.
+    override var frame: CGRect {
+      get { super.frame }
+      set {
+        guard !CATransform3DIsIdentity(layer.transform) else {
+          super.frame = newValue
+          return
+        }
+
+        bounds.size = newValue.size
+        center = CGPoint(
+          x: newValue.minX + newValue.width * layer.anchorPoint.x,
+          y: newValue.minY + newValue.height * layer.anchorPoint.y)
+      }
+    }
 
     /// What this view draws itself, for the engine's text, image and custom measurements.
     func layoutContentSize(fitting available: CGSize) -> CGSize {
@@ -1704,7 +1850,7 @@
       var changedItems: [NativeComponentView] = []
       for change in arrangement.visibilityChanges {
         var changed = false
-        if change.item.isHidden != change.isHidden {
+        if change.item.isHiddenFromLayout != change.isHidden {
           change.item.isHidden = change.isHidden
           changed = true
         }
@@ -1720,7 +1866,7 @@
         isHidden = containerIsHidden
         containerChanged = true
       }
-      for placement in arrangement.placements { placement.item.frame = placement.frame }
+      place(arrangement, engine: layoutEngine)
       guard !changedItems.isEmpty || containerChanged else { return }
       // An arranged item can sit below a structural wrapper, whose own element also resolves from
       // it, so the path from each changed item up to this container is refreshed too.
@@ -2234,7 +2380,7 @@
   }
 
   final class NativeCanvasView: UIView {
-    private var commands: [NativeDrawCommand]
+    private(set) var commands: [NativeDrawCommand]
     private var images: [Int: UIImage]
     private var fontNames: [Int: String]
     /// What the view last drew: `setNeedsDisplay()` runs only when the next update differs.

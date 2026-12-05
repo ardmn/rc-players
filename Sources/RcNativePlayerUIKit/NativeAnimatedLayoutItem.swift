@@ -18,17 +18,52 @@ protocol NativeAnimatedLayoutItem: NativeLayoutItem {
   var frame: CGRect { get set }
   var bounds: CGRect { get }
   var isHidden: Bool { get }
+  /// Whether layout hid it or the document made it gone; a view hidden only to be drawn
+  /// elsewhere (a visibility overlay) still counts as shown.
+  var isHiddenFromLayout: Bool { get }
   /// Where its container last placed it, before animation: AndroidX lays children out in the
   /// target size, not the animated one.
   var laidOutFrame: CGRect? { get set }
+  /// Where its container's animations last showed it; its frame reads differently under a
+  /// rotation.
+  var shownFrame: CGRect? { get set }
   /// The animations its container placed it through; nil for a host without them.
   var layoutAnimations: NativeLayoutAnimations? { get set }
   func setNeedsLayout()
 }
 
 extension NativeAnimatedLayoutItem {
-  /// The bounds this container arranges its children in.
-  var arrangedBounds: CGRect { CGRect(origin: .zero, size: laidOutFrame?.size ?? bounds.size) }
+  var isHiddenFromLayout: Bool { isHidden }
+
+  /// The bounds this container arranges its children in: its laid-out size, in its own bounds
+  /// units, which differ from its frame's under a transform such as a graphics layer's scale.
+  var arrangedBounds: CGRect {
+    // A settled view's bounds already are its laid-out size, under any transform.
+    guard let laidOutFrame, let shownFrame, laidOutFrame.size != shownFrame.size else {
+      return bounds
+    }
+
+    let boundsPerShownPoint = boundsPerFramePoint(shownFrame: shownFrame)
+    return CGRect(
+      origin: .zero,
+      size: CGSize(
+        width: laidOutFrame.width * boundsPerShownPoint.width,
+        height: laidOutFrame.height * boundsPerShownPoint.height))
+  }
+
+  /// Bounds units per shown frame point on each axis. An axis with no extent (a size animating
+  /// from zero) cannot tell its own scale, so it takes the other axis's, or 1.
+  private func boundsPerFramePoint(shownFrame: CGRect) -> CGSize {
+    let width = shownFrame.width > 0 ? bounds.width / shownFrame.width : nil
+    let height = shownFrame.height > 0 ? bounds.height / shownFrame.height : nil
+    return CGSize(width: width ?? height ?? 1, height: height ?? width ?? 1)
+  }
+
+  /// Marks this view and every component view below it for layout.
+  func setSubtreeNeedsLayout() {
+    setNeedsLayout()
+    for child in layoutChildren { child.setSubtreeNeedsLayout() }
+  }
 
   /// Writes `arrangement`'s placements onto its items, through the animations when it has them.
   func place(_ arrangement: NativeLayoutArrangement<Self>, engine: NativeLayoutEngine) {
@@ -38,6 +73,47 @@ extension NativeAnimatedLayoutItem {
     }
 
     layoutAnimations.place(arrangement, in: self, engine: engine)
+  }
+}
+
+/// Layout consumes the target size. A canvas can read the current bounds once its source's
+/// animation was placed. Keep the two samples together when walking the host's tree.
+struct NativeAnimationMeasurements<Owner> {
+  let boundIDs: Set<Int>
+  let paintIDs: Set<Int>
+  var targets: [Int: NativeSwiftMeasuredSize] = [:]
+  var shown: [Int: NativeSwiftMeasuredSize] = [:]
+  var paintOwners: [Int: Owner] = [:]
+
+  mutating func record(
+    _ componentID: Int, owner: Owner, target: CGSize?, current: CGSize?,
+    scroll: NativeSwiftScrollMeasurement?
+  ) {
+    if paintIDs.contains(componentID) { paintOwners[componentID] = owner }
+    guard boundIDs.contains(componentID), let target else { return }
+    targets[componentID] = NativeSwiftMeasuredSize(
+      width: Float(target.width), height: Float(target.height), scroll: scroll)
+    if !paintIDs.isEmpty, let current, current != target {
+      shown[componentID] = NativeSwiftMeasuredSize(
+        width: Float(current.width), height: Float(current.height))
+    }
+  }
+
+  /// Coordinate changes can keep the frame's existing work accounting. A change in any canvas's
+  /// command, path, or text cost requires re-accounting the frame with the replacement commands.
+  func paintRequiresNewAccounting(
+    _ commands: [Int: [NativeSwiftDrawCommandSnapshot]], budget: NativeFrameBudget,
+    limits: RemoteComposeNativeExecutionLimits,
+    matchesOriginalCost: (Owner, [NativeSwiftDrawCommandSnapshot]) -> Bool
+  ) throws -> Bool {
+    var changedCost = false
+    for (componentID, replacement) in commands {
+      if let owner = paintOwners[componentID], !matchesOriginalCost(owner, replacement) {
+        changedCost = true
+      }
+      try budget.validatePaintGeometry(replacement, componentID: componentID, limits: limits)
+    }
+    return changedCost
   }
 }
 

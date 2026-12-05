@@ -69,3 +69,10 @@ func expectSizeAnimationRunsOneFrameAheadOfOracle(
       expected: oracle.expectedBoundsWithWritesOnTheirOwnFrame, actual: laidOut) == [],
     "\(oracleName)", sourceLocation: sourceLocation)
 }
+
+/// Returns once the main queue has run everything queued before this call.
+func drainMainQueue() async {
+  await withCheckedContinuation { continuation in
+    DispatchQueue.main.async { continuation.resume() }
+  }
+}

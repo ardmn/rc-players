@@ -103,7 +103,14 @@ public enum NativeMacPolicy {
     events: [NativeSwiftEvent], against report: NativeMacPolicyReport,
     executionLimits: RemoteComposeNativeExecutionLimits
   ) throws {
-    var budget = report.budget
+    try validate(events: events, budget: report.budget, executionLimits: executionLimits)
+  }
+
+  private static func validate(
+    events: [NativeSwiftEvent], budget: NativeFrameBudget,
+    executionLimits: RemoteComposeNativeExecutionLimits
+  ) throws {
+    var budget = budget
     for event in events {
       let strings: [String?]
       switch event {
@@ -118,6 +125,14 @@ public enum NativeMacPolicy {
       }
       try budget.recordEvent(strings: strings, limits: executionLimits)
     }
+  }
+
+  static func validateRefinedPaint(
+    _ snapshot: NativeSwiftDocumentSnapshot, events: [NativeSwiftEvent],
+    executionLimits: RemoteComposeNativeExecutionLimits
+  ) throws {
+    let budget = try validateSnapshot(snapshot, executionLimits: executionLimits)
+    try validate(events: events, budget: budget, executionLimits: executionLimits)
   }
 
   private static func validateSnapshot(
@@ -154,7 +169,7 @@ public enum NativeMacPolicy {
         try budget.validateNumbers(
           ([command.alpha, command.strokeWidth] + command.typesetTextSizes).map(Double.init),
           componentID: node.componentID,
-          field: "paint", limits: executionLimits)
+          field: NativeFrameBudget.paintField, limits: executionLimits)
         for element in command.path {
           try budget.validateNumbers(
             element.values.map(Double.init), componentID: node.componentID, field: "path",

@@ -199,6 +199,8 @@ public enum RemoteComposeNativeLimitError: Error, Equatable, LocalizedError, Sen
 }
 
 struct NativeFrameBudget: Equatable, Sendable {
+  static let paintField = "paint"
+
   private(set) var nodes = 0
   private(set) var drawCommands = 0
   private(set) var pathElements = 0
@@ -228,6 +230,32 @@ struct NativeFrameBudget: Equatable, Sendable {
         actual: depth, maximum: limits.maximumNestingDepth)
     }
     try validateWork(limits)
+  }
+
+  /// A paint-only refinement with the same command, path, and typeset-string cost can validate
+  /// the changed coordinates against the already-accounted frame.
+  func validatePaintGeometry(
+    _ commands: [NativeSwiftDrawCommandSnapshot], componentID: Int,
+    limits: RemoteComposeNativeExecutionLimits
+  ) throws {
+    for command in commands {
+      for coordinate in command.geometryValues {
+        try validateNumber(Double(coordinate), componentID: componentID, field: "draw", limits: limits)
+      }
+      try validateNumber(
+        Double(command.strokeWidth), componentID: componentID, field: Self.paintField, limits: limits)
+      try validateNumber(
+        Double(command.alpha), componentID: componentID, field: Self.paintField, limits: limits)
+      if command.kind == NativeSwiftDrawKind.textOnCircle {
+        try validateNumber(
+          Double(command.textSize), componentID: componentID, field: Self.paintField, limits: limits)
+      }
+      for element in command.path {
+        for coordinate in element.values {
+          try validateNumber(Double(coordinate), componentID: componentID, field: "path", limits: limits)
+        }
+      }
+    }
   }
 
   mutating func recordCommand(
@@ -303,15 +331,21 @@ struct NativeFrameBudget: Equatable, Sendable {
     limits: RemoteComposeNativeExecutionLimits
   ) throws {
     for value in values {
-      guard value.isFinite else {
-        throw RemoteComposeNativeLimitError.nonFiniteValue(
-          componentID: componentID, field: field)
-      }
-      guard abs(value) <= limits.maximumCoordinateMagnitude else {
-        throw RemoteComposeNativeLimitError.coordinateTooLarge(
-          componentID: componentID, field: field, actual: value,
-          maximum: limits.maximumCoordinateMagnitude)
-      }
+      try validateNumber(value, componentID: componentID, field: field, limits: limits)
+    }
+  }
+
+  private func validateNumber(
+    _ value: Double, componentID: Int, field: String, limits: RemoteComposeNativeExecutionLimits
+  ) throws {
+    guard value.isFinite else {
+      throw RemoteComposeNativeLimitError.nonFiniteValue(
+        componentID: componentID, field: field)
+    }
+    guard abs(value) <= limits.maximumCoordinateMagnitude else {
+      throw RemoteComposeNativeLimitError.coordinateTooLarge(
+        componentID: componentID, field: field, actual: value,
+        maximum: limits.maximumCoordinateMagnitude)
     }
   }
 

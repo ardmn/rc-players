@@ -130,7 +130,7 @@ extension NativeSwiftDocumentSession {
 
   /// `RcPlayerState.applyContentStateOperation`, except that a missing lookup target keeps the
   /// output and a text index clamps (Kotlin refuses both), and `THEME` markers scope nothing.
-  private func applyStep(_ step: ParsedResolutionStep, resolveAnimatedValues: Bool = true) throws {
+  func applyStep(_ step: ParsedResolutionStep, resolveAnimatedValues: Bool = true) throws {
     switch step {
     case .floatExpression(let expression):
       try applyFloatExpression(expression, resolveAnimatedValues: resolveAnimatedValues)
