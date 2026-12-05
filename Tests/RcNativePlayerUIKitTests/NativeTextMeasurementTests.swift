@@ -32,6 +32,22 @@
         fontNames: [:])
     }
 
+    @Test func shrinkingCoreTextKeepsItsLineUntilTheShownBoxClipsIt() throws {
+      let label = makeLabel(overflow: NativeSwiftTextOverflow.clip, maximumLines: 1)
+      let owner = UIView()
+      owner.addSubview(label)
+      let shown = CGRect(x: 0, y: 0, width: Self.narrowBoxWidth, height: 12)
+      let target = CGRect(origin: .zero, size: CGSize(width: shown.width, height: 0))
+
+      label.layoutInComponent(
+        NativeSizeAnimatingText(laidOutContent: target, shownContent: shown),
+        isCoreText: true, documentScale: 1, layoutDensityScale: 1, layoutDirection: .leftToRight)
+
+      #expect(label.bounds.height > 0)
+      let mask = try #require(label.layer.mask)
+      #expect(mask.frame.height == shown.height)
+    }
+
     /// The RGBA bytes, row by row with no padding, that `label` draws on a transparent
     /// `drawnSize`, measured and then laid out in `layoutBounds` in the order its owner does both.
     private func drawnBitmap(
