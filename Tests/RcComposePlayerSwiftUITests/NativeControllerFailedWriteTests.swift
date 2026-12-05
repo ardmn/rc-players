@@ -15,9 +15,8 @@
     private var label: Int { NativeTestDocuments.labelID }
     private let long = NativeTestDocuments.overLimitText()
 
-    private func lowTextLimit() -> RemoteComposeNativeExecutionLimits {
-      let limits = RemoteComposeNativeExecutionLimits(maximumTextBytes: NativeTestDocuments.textLimitBytes)
-      return limits
+    private func lowTextLimit() throws -> RemoteComposeNativeExecutionLimits {
+      try RemoteComposeNativeExecutionLimits(maximumTextBytes: NativeTestDocuments.textLimitBytes)
     }
 
     private func queueDeclined(_ player: Player) async throws {

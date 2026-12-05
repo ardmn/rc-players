@@ -764,6 +764,7 @@ struct RemoteComposeMacApplication {
         // frame timeline, so keep an observation-only session for that channel.
         let particleSession = try? NativeSwiftDocumentSession.open(
           data: document, toleratingRootlessData: true)
+        let executionLimits = RemoteComposeNativeExecutionLimits()
         var results: [[String: Any]] = []
         for request in job.frames {
           // The values this frame's checks assert. A gold asks for the handful it names rather than
@@ -776,7 +777,8 @@ struct RemoteComposeMacApplication {
             let frame = try NativeAppKitWindowController.renderFrame(
               data: document, timeSeconds: request.time, wallClock: request.wallClock,
               theme: request.theme ?? NativeSwiftTheme.unspecified,
-              viewport: request.viewport, values: request.values, steps: request.steps,
+              viewport: request.viewport, executionLimits: executionLimits,
+              values: request.values, steps: request.steps,
               conformanceFontName: conformanceFontName, particleSession: particleSession,
               firstPaintTime: request.firstPaintTime)
             let path = URL(fileURLWithPath: job.output).appendingPathComponent(
@@ -814,9 +816,11 @@ struct RemoteComposeMacApplication {
         let input = URL(fileURLWithPath: CommandLine.arguments[2])
         let output = URL(fileURLWithPath: CommandLine.arguments[3])
         let data = try Data(contentsOf: input)
+        let executionLimits = RemoteComposeNativeExecutionLimits()
         var fonts: [String: RemoteComposeDownloadedFont] = [:]
         if CommandLine.arguments[1] == "--render-native-google-font-png" {
-          let families = try NativeAppKitWindowController.downloadableFontFamilies(data: data)
+          let families = try NativeAppKitWindowController.downloadableFontFamilies(
+            data: data, executionLimits: executionLimits)
           let blocking = BlockingResult<[String: RemoteComposeDownloadedFont]>()
           Task.detached {
             do {
@@ -833,8 +837,9 @@ struct RemoteComposeMacApplication {
           }
           fonts = try blocking.wait().get()
         }
-        try NativeAppKitWindowController.renderPNG(data: data, downloadedFonts: fonts).write(
-          to: output, options: .atomic)
+        try NativeAppKitWindowController.renderPNG(
+          data: data, downloadedFonts: fonts, executionLimits: executionLimits
+        ).write(to: output, options: .atomic)
         print(output.path)
       } catch {
         FileHandle.standardError.write(Data("native capture failed: \(error)\n".utf8))
@@ -851,7 +856,7 @@ struct RemoteComposeMacApplication {
         let output = URL(fileURLWithPath: CommandLine.arguments[3])
         let report = try NativeAppKitWindowController.measureEvidence(
           data: try Data(contentsOf: input),
-          fixture: input.deletingPathExtension().lastPathComponent)
+          fixture: input.deletingPathExtension().lastPathComponent, executionLimits: .init())
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         try encoder.encode(report).write(to: output, options: .atomic)
@@ -945,11 +950,11 @@ struct RemoteComposeMacApplication {
       CommandLine.arguments[1] == "--validate-native-safety-policy"
     {
       do {
-        let strategy = RemoteComposeNativeExecutionStrategy()
-        try NativeMacPolicy.validateDocument(Data(), executionStrategy: strategy)
-        let oversized = Data(count: strategy.limits.maximumDocumentBytes + 1)
+        let executionLimits = RemoteComposeNativeExecutionLimits()
+        try NativeMacPolicy.validateDocument(Data(), executionLimits: executionLimits)
+        let oversized = Data(count: executionLimits.maximumDocumentBytes + 1)
         do {
-          try NativeMacPolicy.validateDocument(oversized, executionStrategy: strategy)
+          try NativeMacPolicy.validateDocument(oversized, executionLimits: executionLimits)
           throw DesktopValidationError("oversized document was accepted")
         } catch is RemoteComposeNativeLimitError {
           // Expected hard failure in compatible and strict modes.

@@ -64,8 +64,9 @@
     }
 
     private var lowTextLimit: RemoteComposeNativeExecutionLimits {
-      let limits = RemoteComposeNativeExecutionLimits(maximumTextBytes: NativeTestDocuments.textLimitBytes)
-      return limits
+      get throws {
+        try RemoteComposeNativeExecutionLimits(maximumTextBytes: NativeTestDocuments.textLimitBytes)
+      }
     }
 
     private let long = NativeTestDocuments.overLimitText()
@@ -76,7 +77,7 @@
     @Test func retryWithDeclaredSpellingDoesNotReplay() async throws {
       var errors: [RemoteComposeNativePlayerError] = []
       let view = RemoteComposeNativePlayerView(
-        data: Self.userLabel(), executionLimits: lowTextLimit, resourceResolver: nil,
+        data: Self.userLabel(), executionLimits: try lowTextLimit, resourceResolver: nil,
         onError: { errors.append($0) })
       try await settled(view, "opens")
       try #require(errors.isEmpty, "\(errors)")
@@ -94,7 +95,7 @@
     @Test func retryWithHostSpellingDoesNotReplay() async throws {
       var errors: [RemoteComposeNativePlayerError] = []
       let view = RemoteComposeNativePlayerView(
-        data: Self.userLabel(), executionLimits: lowTextLimit, resourceResolver: nil,
+        data: Self.userLabel(), executionLimits: try lowTextLimit, resourceResolver: nil,
         onError: { errors.append($0) })
       try await settled(view, "opens")
       try #require(errors.isEmpty, "\(errors)")
@@ -117,7 +118,7 @@
     @Test func aValueShownAfterARepairSurvivesARetryAfterALaterFailure() async throws {
       var errors: [RemoteComposeNativePlayerError] = []
       let view = RemoteComposeNativePlayerView(
-        data: NativeTestDocuments.label(), executionLimits: lowTextLimit, resourceResolver: nil,
+        data: NativeTestDocuments.label(), executionLimits: try lowTextLimit, resourceResolver: nil,
         onError: { errors.append($0) })
       try await settled(view, "opens")
       #expect(await view.setString(long, for: NativeTestDocuments.labelName) == false)
@@ -145,7 +146,7 @@
     @Test func aBatchedBadWriteIsRefusedNotTheNextOne() async throws {
       var errors: [RemoteComposeNativePlayerError] = []
       let view = RemoteComposeNativePlayerView(
-        data: NativeTestDocuments.label(), executionLimits: lowTextLimit, resourceResolver: nil,
+        data: NativeTestDocuments.label(), executionLimits: try lowTextLimit, resourceResolver: nil,
         onError: { errors.append($0) })
       try await settled(view, "opens")
       for _ in 0..<20 {
@@ -190,7 +191,7 @@
       view.namedValueSeed = {
         [(name: NativeTestDocuments.labelName, value: .text(NativeTestDocuments.overLimitText()))]
       }
-      view.configureExecutionLimits(lowTextLimit)
+      view.configureExecutionLimits(try lowTextLimit)
       try await waitUntil("left out and reported", within: 60) {
         !view.isOpeningDocument && !view.isBusy && !errors.isEmpty
       }
@@ -213,7 +214,7 @@
       try await settled(view, "opens")
       let long = self.long
       view.namedValueSeed = { [(name: NativeTestDocuments.labelName, value: .text(long))] }
-      view.configureExecutionLimits(lowTextLimit)
+      view.configureExecutionLimits(try lowTextLimit)
       try await waitUntil("left out", within: 60) {
         !view.isOpeningDocument && !view.isBusy && !errors.isEmpty
       }
@@ -239,7 +240,7 @@
         onError: { errors.append($0) })
       try await settled(view, "opens")
       #expect(await view.setString(long, for: "label"))
-      view.configureExecutionLimits(lowTextLimit)
+      view.configureExecutionLimits(try lowTextLimit)
       try await waitUntil("left out and reported", within: 60) {
         !view.isOpeningDocument && !view.isBusy && !errors.isEmpty
       }
@@ -277,7 +278,7 @@
           await availability.wait(after: mark)
         }
       }
-      let tiny = RemoteComposeNativeExecutionLimits(maximumDocumentBytes: 8)
+      let tiny = try RemoteComposeNativeExecutionLimits(maximumDocumentBytes: 8)
       view.configureExecutionLimits(tiny)
       try await waitUntil("the write is answered", within: 60) { answer != nil }
       #expect(answer == .refused)

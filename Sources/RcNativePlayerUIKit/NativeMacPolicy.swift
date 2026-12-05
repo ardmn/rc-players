@@ -29,15 +29,13 @@ public struct NativeMacPolicyReport: Equatable, Sendable {
 
 public enum NativeMacPolicy {
   public static func validateDocument(_ data: Data) throws {
-    try validateDocument(data, executionStrategy: .init())
+    try validateDocument(data, executionLimits: .init())
   }
 
   @_disfavoredOverload
   public static func validateDocument(
-    _ data: Data, executionStrategy: RemoteComposeNativeExecutionStrategy = .init()
+    _ data: Data, executionLimits: RemoteComposeNativeExecutionLimits = .init()
   ) throws {
-    let executionLimits = executionStrategy.limits
-    try executionStrategy.validateLimits()
     let maximum = min(executionLimits.maximumDocumentBytes, Int(Int32.max))
     guard data.count <= maximum else {
       throw RemoteComposeNativeLimitError.documentTooLarge(actual: data.count, maximum: maximum)
@@ -47,18 +45,17 @@ public enum NativeMacPolicy {
   public static func evaluate(
     _ snapshot: NativeSwiftDocumentSnapshot, compatibility: NativeMacCompatibility
   ) throws -> NativeMacPolicyReport {
-    try evaluate(snapshot, compatibility: compatibility, executionStrategy: .init())
+    try evaluate(snapshot, compatibility: compatibility, executionLimits: .init())
   }
 
   @_disfavoredOverload
   public static func evaluate(
     _ snapshot: NativeSwiftDocumentSnapshot,
     compatibility: NativeMacCompatibility,
-    executionStrategy: RemoteComposeNativeExecutionStrategy = .init()
+    executionLimits: RemoteComposeNativeExecutionLimits = .init()
   ) throws -> NativeMacPolicyReport {
-    try executionStrategy.validateLimits()
     try validateImages(snapshot.images)
-    let budget = try validateSnapshot(snapshot, executionStrategy: executionStrategy)
+    let budget = try validateSnapshot(snapshot, executionLimits: executionLimits)
     let diagnostics = RemoteComposeNativePlayerDiagnostics(
       issues: [], unsupportedOpcodes: [], notes: [])
     guard
@@ -104,7 +101,7 @@ public enum NativeMacPolicy {
 
   static func validate(
     events: [NativeSwiftEvent], against report: NativeMacPolicyReport,
-    executionStrategy: RemoteComposeNativeExecutionStrategy
+    executionLimits: RemoteComposeNativeExecutionLimits
   ) throws {
     var budget = report.budget
     for event in events {
@@ -119,26 +116,25 @@ public enum NativeMacPolicy {
       case .action, .haptic, .playSound:
         strings = []
       }
-      try budget.recordEvent(strings: strings, strategy: executionStrategy)
+      try budget.recordEvent(strings: strings, limits: executionLimits)
     }
   }
 
   private static func validateSnapshot(
     _ snapshot: NativeSwiftDocumentSnapshot,
-    executionStrategy: RemoteComposeNativeExecutionStrategy
+    executionLimits: RemoteComposeNativeExecutionLimits
   ) throws -> NativeFrameBudget {
-    let executionLimits = executionStrategy.limits
     var budget = NativeFrameBudget(hostStrings: snapshot.hostStrings)
     try budget.validateDocumentDimensions(
       [Double(snapshot.width), Double(snapshot.height)], limits: executionLimits)
     var pending: [(NativeSwiftNodeSnapshot, Int)] = [(snapshot.root, 1)]
     while let (node, depth) = pending.popLast() {
-      try budget.recordNode(depth: depth, strategy: executionStrategy)
+      try budget.recordNode(depth: depth, limits: executionLimits)
       try budget.recordStrings(
         [
           node.text?.value, node.custom?.config, node.accessibility?.contentDescription,
           node.accessibility?.text, node.accessibility?.stateDescription,
-        ], strategy: executionStrategy)
+        ], limits: executionLimits)
       try budget.validateNumbers(
         [
           node.widthValue, node.heightValue, node.padding.left, node.padding.top,
@@ -150,7 +146,7 @@ public enum NativeMacPolicy {
       for command in node.commands {
         try budget.recordCommand(
           pathElementCount: command.path.count, strings: command.typesetStrings,
-          strategy: executionStrategy)
+          limits: executionLimits)
         try budget.validateNumbers(
           command.geometryValues.map(Double.init), componentID: node.componentID,
           field: "draw geometry",

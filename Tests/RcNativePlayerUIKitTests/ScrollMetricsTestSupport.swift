@@ -183,6 +183,7 @@ func firstScroll(in node: NativeSwiftNodeSnapshot) -> NativeSwiftNodeSnapshot? {
       let notchMaxID = try #require(scroll.scrollNotchMaxID)
       let frame = try NativeAppKitWindowController.renderFrame(
         data: document.encodedBytes, timeSeconds: timeSeconds, viewport: viewport,
+        executionLimits: .init(),
         values: NativeMacValueRequest(
           floats: [positionID, maxID, notchMaxID].map(String.init)),
         steps: try JSONDecoder().decode(
@@ -424,7 +425,7 @@ func firstScroll(in node: NativeSwiftNodeSnapshot) -> NativeSwiftNodeSnapshot? {
       view.layoutIfNeeded()
       let latest = try #require(handOffs.last)
       let frame = try #require(try await engine.apply(.scrollLayout(latest)).frame)
-      let model = try NativeDocument(frame: frame, timeSeconds: 0, executionStrategy: .init())
+      let model = try NativeDocument(frame: frame, timeSeconds: 0, limits: .init())
       try #require(
         view.update(
           document: model, resources: try resourceStore(of: model),
@@ -445,7 +446,7 @@ func firstScroll(in node: NativeSwiftNodeSnapshot) -> NativeSwiftNodeSnapshot? {
     customComponents: RemoteComposeNativeCustomComponentRegistry = .init(),
     onScrollLayout: @escaping (NativeScrollLayoutHandOff) -> Bool
   ) throws -> NativeDocumentView {
-    let model = try NativeDocument(frame: frame, timeSeconds: 0, executionStrategy: .init())
+    let model = try NativeDocument(frame: frame, timeSeconds: 0, limits: .init())
     let view = NativeDocumentView(
       document: model, resources: try resourceStore(of: model), customComponents: customComponents,
       contentSizing: contentSizing, onGesture: { _, _, _ in }, onClickArea: { _, _ in },

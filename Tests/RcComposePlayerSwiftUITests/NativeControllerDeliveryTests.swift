@@ -140,9 +140,9 @@
         data: NativeTestDocuments.shownBox(), controller: controller, resourceResolver: nil)
       host.loadViewIfNeeded()
       let native = try #require(host.children.first as? RemoteComposeNativePlayerViewController)
-      // Invalid limits fail the open before it starts; the declarations are still read.
-      let invalid = RemoteComposeNativeExecutionLimits(maximumFrameWork: 0)
-      native.playerView.configureExecutionLimits(invalid)
+      // A document over the size limit fails before decoding; the declarations are still read.
+      let tinyDocumentLimit = try RemoteComposeNativeExecutionLimits(maximumDocumentBytes: 1)
+      native.playerView.configureExecutionLimits(tinyDocumentLimit)
       #expect(!native.isOpeningDocument)
       try await waitUntil("the declarations are attached") { !controller.names.isEmpty }
       #expect(controller.setInteger(Self.visible, for: NativeTestDocuments.shownName))

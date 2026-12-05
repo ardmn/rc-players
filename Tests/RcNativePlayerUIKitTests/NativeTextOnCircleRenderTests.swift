@@ -539,10 +539,10 @@ import Testing
       textBudget: Int = RemoteComposeNativeExecutionLimits().maximumTextBytes
     ) throws {
       let session = try NativeSwiftDocumentSession.open(data: document)
-      let limits = RemoteComposeNativeExecutionLimits(maximumTextBytes: textBudget)
+      let limits = try RemoteComposeNativeExecutionLimits(maximumTextBytes: textBudget)
       _ = try NativeDocument(
         frame: .init(session: session, snapshot: try session.snapshot(), wallClock: nil),
-        timeSeconds: 0, executionStrategy: .init(limits: limits))
+        timeSeconds: 0, limits: limits)
     }
   #elseif canImport(AppKit)
     /// Renders the host's frame of `data` under the AppKit policy, throwing as the host does when

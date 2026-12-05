@@ -250,9 +250,9 @@
       view.namedValueSeed = {
         [(name: NativeTestDocuments.shownName, value: .integer(Self.visible))]
       }
-      // Invalid limits fail the open before it starts, so the first session never opens.
-      let invalid = RemoteComposeNativeExecutionLimits(maximumFrameWork: 0)
-      view.configureExecutionLimits(invalid)
+      // A document over the size limit is refused before its session opens.
+      let tinyDocumentLimit = try RemoteComposeNativeExecutionLimits(maximumDocumentBytes: 1)
+      view.configureExecutionLimits(tinyDocumentLimit)
       #expect(!view.isOpeningDocument && errors.count == 1)
       #expect(
         await view.submit(.integer(Self.visible), for: NativeTestDocuments.shownName) == .refused)
@@ -276,7 +276,8 @@
       policy: RemoteComposeNativePlayerCompatibilityPolicy
     ) async throws {
       var errors: [RemoteComposeNativePlayerError] = []
-      let limits = RemoteComposeNativeExecutionLimits(maximumTextBytes: NativeTestDocuments.textLimitBytes)
+      let limits = try RemoteComposeNativeExecutionLimits(
+        maximumTextBytes: NativeTestDocuments.textLimitBytes)
       let view = RemoteComposeNativePlayerView(
         data: NativeTestDocuments.label(), compatibilityPolicy: policy, executionLimits: limits,
         resourceResolver: nil, onError: { errors.append($0) })
@@ -306,7 +307,8 @@
     /// value would stay there and fail every later frame, refusing every later write.
     @Test func aSeedValueThatBreaksALimitIsLeftOutAndLaterWritesAreTaken() async throws {
       var errors: [RemoteComposeNativePlayerError] = []
-      let limits = RemoteComposeNativeExecutionLimits(maximumTextBytes: NativeTestDocuments.textLimitBytes)
+      let limits = try RemoteComposeNativeExecutionLimits(
+        maximumTextBytes: NativeTestDocuments.textLimitBytes)
       let view = RemoteComposeNativePlayerView(
         data: NativeTestDocuments.label(), executionLimits: limits, resourceResolver: nil,
         onError: { errors.append($0) })

@@ -154,7 +154,7 @@
     /// until a write replaces it — and a clear of its name replaces it too.
     @Test func aClearReplacesAValueLeftOutOfTheSession() async throws {
       var errors: [RemoteComposeNativePlayerError] = []
-      let limits = RemoteComposeNativeExecutionLimits(maximumTextBytes: 64)
+      let limits = try RemoteComposeNativeExecutionLimits(maximumTextBytes: 64)
       let view = RemoteComposeNativePlayerView(
         data: NativeTestDocuments.label(), executionLimits: limits, resourceResolver: nil,
         onError: { errors.append($0) })

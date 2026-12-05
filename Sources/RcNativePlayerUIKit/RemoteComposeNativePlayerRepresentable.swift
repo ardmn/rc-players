@@ -104,6 +104,7 @@
   public struct RemoteComposeNativePlayerRepresentable: NSViewRepresentable {
     public let data: Data
     public var compatibilityPolicy: RemoteComposeNativePlayerCompatibilityPolicy
+    public var executionLimits: RemoteComposeNativeExecutionLimits
     public var onEvent: (RemoteComposeNativePlayerEvent) -> Void
     public var onDiagnostics: (RemoteComposeNativePlayerDiagnostics) -> Void
 
@@ -113,8 +114,21 @@
       onEvent: @escaping (RemoteComposeNativePlayerEvent) -> Void = { _ in },
       onDiagnostics: @escaping (RemoteComposeNativePlayerDiagnostics) -> Void = { _ in }
     ) {
+      self.init(
+        data: data, compatibilityPolicy: compatibilityPolicy, executionLimits: .init(),
+        onEvent: onEvent, onDiagnostics: onDiagnostics)
+    }
+
+    public init(
+      data: Data,
+      compatibilityPolicy: RemoteComposeNativePlayerCompatibilityPolicy = .compatible,
+      executionLimits: RemoteComposeNativeExecutionLimits,
+      onEvent: @escaping (RemoteComposeNativePlayerEvent) -> Void = { _ in },
+      onDiagnostics: @escaping (RemoteComposeNativePlayerDiagnostics) -> Void = { _ in }
+    ) {
       self.data = data
       self.compatibilityPolicy = compatibilityPolicy
+      self.executionLimits = executionLimits
       self.onEvent = onEvent
       self.onDiagnostics = onDiagnostics
     }
@@ -124,30 +138,36 @@
     public func makeNSView(context: Context) -> NativeMacRepresentableHost {
       let host = NativeMacRepresentableHost()
       host.updateHandlers(onEvent: onEvent, onDiagnostics: onDiagnostics)
-      host.load(data: data, policy: compatibilityPolicy)
+      host.load(data: data, policy: compatibilityPolicy, executionLimits: executionLimits)
       context.coordinator.data = data
       context.coordinator.policy = compatibilityPolicy
+      context.coordinator.executionLimits = executionLimits
       return host
     }
 
     public func updateNSView(_ host: NativeMacRepresentableHost, context: Context) {
       host.updateHandlers(onEvent: onEvent, onDiagnostics: onDiagnostics)
-      guard context.coordinator.data != data || context.coordinator.policy != compatibilityPolicy
+      guard
+        context.coordinator.data != data || context.coordinator.policy != compatibilityPolicy
+          || context.coordinator.executionLimits != executionLimits
       else { return }
-      host.load(data: data, policy: compatibilityPolicy)
+      host.load(data: data, policy: compatibilityPolicy, executionLimits: executionLimits)
       context.coordinator.data = data
       context.coordinator.policy = compatibilityPolicy
+      context.coordinator.executionLimits = executionLimits
     }
 
     public final class Coordinator {
       fileprivate var data = Data()
       fileprivate var policy: RemoteComposeNativePlayerCompatibilityPolicy = .compatible
+      fileprivate var executionLimits: RemoteComposeNativeExecutionLimits?
     }
   }
 
   @MainActor
   public final class NativeMacRepresentableHost: NSView {
     private var player: NSView?
+    private var activeExecutionLimits: RemoteComposeNativeExecutionLimits?
     private var onEvent: (RemoteComposeNativePlayerEvent) -> Void = { _ in }
     private var onDiagnostics: (RemoteComposeNativePlayerDiagnostics) -> Void = { _ in }
 
@@ -161,20 +181,28 @@
       self.onDiagnostics = onDiagnostics
     }
 
-    func load(data: Data, policy: RemoteComposeNativePlayerCompatibilityPolicy) {
+    func load(
+      data: Data, policy: RemoteComposeNativePlayerCompatibilityPolicy,
+      executionLimits: RemoteComposeNativeExecutionLimits
+    ) {
       do {
         let compatibility: NativeMacCompatibility = policy == .strict ? .strict : .compatible
         let view = try NativeAppKitWindowController.makeView(
-          data: data, compatibility: compatibility,
+          data: data, compatibility: compatibility, executionLimits: executionLimits,
           onEvent: { [weak self] event in self?.onEvent(event) },
           onDiagnostics: { [weak self] diagnostics in self?.onDiagnostics(diagnostics) })
         player?.removeFromSuperview()
         player = view
+        activeExecutionLimits = executionLimits
         addSubview(view)
         needsLayout = true
       } catch {
-        // The UIKit host reports decode failures through its diagnostics path; retain the existing
-        // macOS view when a replacement document cannot be opened.
+        // Keep the old view for document failures only while it uses the requested limits.
+        if activeExecutionLimits != executionLimits {
+          player?.removeFromSuperview()
+          player = nil
+          activeExecutionLimits = nil
+        }
       }
     }
 
