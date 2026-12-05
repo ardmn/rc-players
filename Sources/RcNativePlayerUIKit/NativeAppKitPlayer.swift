@@ -3331,9 +3331,8 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
           label.stringValue, style: paintStyle, ascent: label.font?.ascender ?? 0,
           pointsPerDocumentUnit: 1
         ) { Self.unboundedWidth(of: label) }
-        let height = min(
-          Self.measuredText(label, text: text, maxWidth: paint.measuringWidth).height,
-          content.height)
+        let measured = Self.measuredText(label, text: text, maxWidth: paint.measuringWidth)
+        let height = paint.labelHeight(measured: measured.height, laidOut: content.height)
         if let marquee = node.marquee {
           // A marquee measures its content unbounded along x and slides it under the component's
           // clip, by the distance the content and its spacing overrun the box

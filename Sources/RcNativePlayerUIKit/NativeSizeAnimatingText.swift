@@ -72,6 +72,11 @@ struct NativeSizeAnimatingTextPaint: Equatable {
   /// The width to measure the label's height at: unbounded for one run, so its one-line
   /// measurement is reused every frame.
   var measuringWidth: CGFloat { isOneRun ? .greatestFiniteMagnitude : lineWidth }
+
+  /// A single line keeps its natural height until the shown box clips it.
+  func labelHeight(measured: CGFloat, laidOut: CGFloat) -> CGFloat {
+    isOneRun ? measured : min(measured, laidOut)
+  }
 }
 
 extension NativeSizeAnimatingTextPaint {
@@ -144,9 +149,11 @@ struct NativeTextRun {
   /// - Parameter oneLineWidth: Measures the whole text on one line; not called for a text laid
   ///   out as lines whatever its width.
   func oneRunWidth(laidOutIn laidOutWidth: CGFloat, oneLineWidth: () -> CGFloat) -> CGFloat? {
+    guard !forcesLineLayout else { return nil }
+
     let breaksLines =
       scansForLineBreaks && text.unicodeScalars.contains { $0 == "\n" || $0 == "\t" }
-    guard !forcesLineLayout, !breaksLines else { return nil }
+    guard !breaksLines else { return nil }
 
     let width = oneLineWidth()
     let wraps = maximumLines > 1 && laidOutWidth > 0 && width + roundedAscent > laidOutWidth
