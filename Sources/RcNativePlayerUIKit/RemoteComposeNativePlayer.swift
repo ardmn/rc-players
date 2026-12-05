@@ -1544,7 +1544,7 @@
         // after it, whatever happens to be queued.
         let model = try NativeDocument(
           frame: frame, timeSeconds: update.timeSeconds, limits: executionLimits,
-          androidCompatibility: androidCompatibility)
+          androidCompatibility: androidCompatibility, frameEvents: update.events)
         try validateExecution(model, events: update.events)
         try validate(model)
         guard generation == self.generation else { return outcome }
@@ -1600,7 +1600,7 @@
 
     /// Whether a frame's work and the events it raises fit `limits`, as the player checks every
     /// frame before installing it.
-    private nonisolated static func validateExecution(
+    nonisolated static func validateExecution(
       _ model: NativeDocument, events: [RemoteComposeNativePlayerEvent],
       limits: RemoteComposeNativeExecutionLimits
     ) throws {

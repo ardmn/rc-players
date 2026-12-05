@@ -29,6 +29,59 @@
       #expect(await !animated.player.requestsNextFrameOnceDemandSettles(), "the write has landed")
     }
 
+    @Test(arguments: [true, false], [true, false])
+    func aCanvasReadsTheSizeShownOnThatFrame(
+      hostRendersFrames: Bool, slowFollower: Bool
+    ) async throws {
+      let player = try await RemoteComposeNativePlayerView.openedWithoutAWindow(
+        documentBytes: Documents.canvasDrawingAMeasuredSize(slowFollower: slowFollower),
+        hostRendersFrames: hostRendersFrames)
+      let box = try #require(player.componentView(showing: NativeTestDocuments.boxID))
+      let follower = try #require(player.componentView(showing: Documents.followingBoxID))
+      let component = try #require(player.componentView(showing: Documents.measuredCanvasID))
+      let canvas = try #require(component.subviews.compactMap { $0 as? NativeCanvasView }.first)
+      let initialSide = CGFloat(Documents.initialMeasuredBoxWidth)
+      let finalSide = CGFloat(Documents.resizedMeasuredBoxSide)
+
+      let initial = try drawnSize(of: canvas)
+      #expect(initial == CGSize(width: initialSide, height: initialSide))
+      try await player.writeHostValue(
+        Documents.resizedMeasuredBoxSide, named: Documents.measuredBoxWidthName)
+      let writeSide = hostRendersFrames ? initialSide : finalSide
+      let atWrite = try drawnSize(of: canvas)
+      #expect(atWrite == CGSize(width: writeSide, height: writeSide))
+
+      if hostRendersFrames {
+        let work = try #require(player.sessionWorkCount)
+        let before = work.resolves
+        try await player.renderAndInstallFrame(
+          atSeconds: SizeAnimationFrameClock.defaultMotionSeconds / 2)
+        let shown = box.bounds.size
+        #expect(shown.width > finalSide && shown.width < initialSide)
+        let drawn = try drawnSize(of: canvas)
+        #expect(abs(drawn.width - shown.width) <= 1 && abs(drawn.height - shown.height) <= 1)
+        #expect(work.resolves - before == 1, "one target resolution for a stable layout")
+        if slowFollower {
+          #expect(follower.bounds.width > shown.width && follower.bounds.width < initialSide)
+        } else {
+          #expect(abs(follower.bounds.width - shown.width) <= sizeAnimationBoundsTolerance)
+        }
+
+        try await player.renderAndInstallFrame(
+          atSeconds: TimeInterval(Documents.slowFollowerMilliseconds) / 1_000)
+      }
+
+      let settled = try drawnSize(of: canvas)
+      #expect(settled == CGSize(width: finalSide, height: finalSide))
+      #expect(follower.bounds.width == finalSide)
+      #expect(await !player.requestsNextFrameOnceDemandSettles())
+    }
+
+    private func drawnSize(of canvas: NativeCanvasView) throws -> CGSize {
+      let rect = try #require(canvas.commands.first { $0.kind == NativeSwiftDrawKind.rect })
+      return CGSize(width: rect.values[2], height: rect.values[3])
+    }
+
     @Test func reloadingTheSameBytesMidAnimationDoesNotRestartIt() async throws {
       let animated = try await WidthOraclePlayer.opened()
       try await animated.writeTheOracleWidth()

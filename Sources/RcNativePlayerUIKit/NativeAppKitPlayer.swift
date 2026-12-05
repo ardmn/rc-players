@@ -4,7 +4,7 @@ import CoreText
 import Darwin
 import QuartzCore
 #if canImport(RcNativePlayerCore)
-  @_spi(Conformance) @_spi(RemoteComposeController) import RcNativePlayerCore
+  @_spi(Conformance) @_spi(RemoteComposeController) @_spi(LayoutAnimation) import RcNativePlayerCore
 #endif
 #if canImport(RcPlayerAppleFonts)
   import RcPlayerAppleFonts
@@ -1549,6 +1549,10 @@ private final class NativeMacDocumentView: NSView, NativeMacDocumentFrames {
   private let onDiagnostics: (RemoteComposeNativePlayerDiagnostics) -> Void
   private let onError: (String) -> Void
   private var snapshot: NativeSwiftDocumentSnapshot
+  private var installedBudget: NativeFrameBudget
+  private var paintFrameEvents: [NativeSwiftEvent] = []
+  private let componentSizePaintIDs: Set<Int>
+  private var paintWasRefined = false
   /// How long the document has been on screen, which a marquee's component reads during layout.
   var marqueeElapsedSeconds: TimeInterval { snapshot.marqueeElapsedSeconds }
 
@@ -1707,6 +1711,8 @@ private final class NativeMacDocumentView: NSView, NativeMacDocumentFrames {
         reducesMotion: hostConditions.reducesMotion, systemSeconds: hostConditions.systemSeconds)
       : nil
     self.snapshot = snapshot
+    installedBudget = report.budget
+    componentSizePaintIDs = session.componentSizePaintIDs
     snapshotTimeSeconds = timeSeconds
     snapshotWallClock = wallClock
     self.fonts = fonts
@@ -1851,6 +1857,16 @@ private final class NativeMacDocumentView: NSView, NativeMacDocumentFrames {
     layoutAnimations?.beginFrame(at: timeSeconds, framesFollow: framesFollow)
     snapshotTimeSeconds = timeSeconds
     snapshotWallClock = wallClock
+    if next.componentPaintSnapshotVersion != 0,
+      next.componentPaintSnapshotVersion == snapshot.componentPaintSnapshotVersion,
+      currentSnapshotUsesMeasurements, events.isEmpty, effects.isEmpty,
+      layoutAnimations != nil, !offscreenTargets.hasAnyTarget
+    {
+      paintFrameEvents = []
+      component.needsLayout = true
+      finishInstall()
+      return
+    }
     try install(next, events: events + effects, usesMeasurements: !appliedMeasurements.isEmpty)
     for event in effects { deliver(event) }
   }
@@ -1905,6 +1921,9 @@ private final class NativeMacDocumentView: NSView, NativeMacDocumentFrames {
     let changedStateLayoutIDs = changedStateLayouts(
       from: snapshot.root, to: next.root)
     snapshot = next
+    installedBudget = report.budget
+    if !componentSizePaintIDs.isEmpty { paintFrameEvents = events }
+    paintWasRefined = false
     currentSnapshotUsesMeasurements = usesMeasurements
     if reportedDiagnostics != report.diagnostics {
       reportedDiagnostics = report.diagnostics
@@ -2079,8 +2098,16 @@ private final class NativeMacDocumentView: NSView, NativeMacDocumentFrames {
   /// second session.
   private func refineBoundGeometry() {
     guard !isRefiningBoundGeometry, !snapshot.boundComponents.isEmpty else { return }
-    var measured: [Int: NativeSwiftMeasuredSize] = [:]
-    component.collectMeasuredSizes(of: snapshot.boundComponents, into: &measured)
+    var presentation = NativeAnimationMeasurements<NativeMacComponentView>(
+      boundIDs: snapshot.boundComponents,
+      paintIDs: layoutAnimations == nil ? [] : componentSizePaintIDs)
+    component.collectMeasurements(into: &presentation)
+    let measured = presentation.targets
+    defer {
+      if paintWasRefined || !presentation.shown.isEmpty {
+        refinePaintGeometry(presentation)
+      }
+    }
     guard !currentSnapshotUsesMeasurements || measured != appliedMeasurements else { return }
     appliedMeasurements = measured
     isRefiningBoundGeometry = true
@@ -2090,9 +2117,36 @@ private final class NativeMacDocumentView: NSView, NativeMacDocumentFrames {
         session.snapshot(
           timeSeconds: snapshotTimeSeconds, wallClock: snapshotWallClock,
           measuredComponents: measured),
-        usesMeasurements: true)
+        events: paintFrameEvents, usesMeasurements: true)
     } catch {
       onError("Native geometry refinement failed: \(error.localizedDescription)")
+    }
+  }
+
+  private func refinePaintGeometry(
+    _ measurement: NativeAnimationMeasurements<NativeMacComponentView>
+  ) {
+    do {
+      let commands = try session.paintCommands(shownComponents: measurement.shown)
+      var validateWholeBudget = false
+      for (id, replacement) in commands {
+        if measurement.paintOwners[id]?.hasPaintCost(of: replacement) == false {
+          validateWholeBudget = true
+        }
+        try installedBudget.validatePaintGeometry(
+          replacement, componentID: id, limits: NativeMacPolicy.executionLimits)
+      }
+      if validateWholeBudget {
+        let report = try NativeMacPolicy.evaluate(
+          snapshot.replacingPaint(with: commands), compatibility: compatibility)
+        try NativeMacPolicy.validate(events: paintFrameEvents, against: report)
+      }
+      paintWasRefined = !commands.isEmpty
+      for (id, owner) in measurement.paintOwners { owner.showPaintCommands(commands[id]) }
+    } catch {
+      paintWasRefined = false
+      for owner in measurement.paintOwners.values { owner.showPaintCommands(nil) }
+      onError("Native paint geometry refinement failed: \(error.localizedDescription)")
     }
   }
 
@@ -3039,21 +3093,37 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     return nil
   }
 
-  func collectMeasuredSizes(
-    of wanted: Set<Int>, into result: inout [Int: NativeSwiftMeasuredSize],
-    inherited: CGSize? = nil
+  func collectMeasurements(
+    into result: inout NativeAnimationMeasurements<NativeMacComponentView>,
+    inheritedTarget: CGSize? = nil, inheritedShown: CGSize? = nil
   ) {
-    // The target while it animates; AndroidX reports the animated size (a known difference).
-    let laidOut = arrangedBounds.size
-    let measurable = laidOut == .zero ? inherited : laidOut
-    if wanted.contains(node.componentID), let measurable {
-      result[node.componentID] = NativeSwiftMeasuredSize(
-        width: Float(measurable.width), height: Float(measurable.height),
-        scroll: scrollMeasurement)
-    }
+    let arranged = arrangedBounds.size
+    let ownsSize = laidOutFrame != nil || arranged != .zero
+    let target = ownsSize ? arranged : inheritedTarget
+    let shown = result.paintIDs.isEmpty ? nil : (ownsSize ? bounds.size : inheritedShown)
+    result.record(
+      node.componentID, owner: self, target: target, current: shown, scroll: scrollMeasurement)
     for child in componentChildren {
-      child.collectMeasuredSizes(of: wanted, into: &result, inherited: measurable)
+      child.collectMeasurements(into: &result, inheritedTarget: target, inheritedShown: shown)
     }
+  }
+
+  func hasPaintCost(of commands: [NativeSwiftDrawCommandSnapshot]) -> Bool {
+    guard node.commands.count == commands.count else { return false }
+    return zip(node.commands, commands).allSatisfy { previous, next in
+      previous.path.count == next.path.count
+        && (next.kind != NativeSwiftDrawKind.textOnCircle
+          || NativeRedrawEquality.same(previous.text, next.text))
+    }
+  }
+
+  func showPaintCommands(_ commands: [NativeSwiftDrawCommandSnapshot]?) {
+    guard let canvas else { return }
+    let drawing =
+      commands.map { commands in
+        commands.filter { !(node.kind == .image && $0.kind == NativeSwiftDrawKind.bitmap) }
+      } ?? Self.canvasCommands(for: node)
+    canvas.update(commands: drawing)
   }
 
   /// The elements VoiceOver reaches in this subtree, in document order, the same list the UIKit

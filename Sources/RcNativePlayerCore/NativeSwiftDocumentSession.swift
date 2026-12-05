@@ -94,6 +94,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   // complete parsed tree each time. Measurements remain part of the cache key because they are the
   // deliberate second pass of the layout contract.
   var staticSnapshotCache: StaticSnapshotCache?
+  private var componentPaintSnapshotVersion: UInt64 = 0
   /// The custom visibility animations playing, by component.
   var visibilityTracker = NativeSwiftVisibilityTracker()
   /// The scrolls settling after a release; under `stateLock`, like all the session's state.
@@ -255,6 +256,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     lastFrameEffectsTime = other.lastFrameEffectsTime
     firstPaintSeconds = other.firstPaintSeconds
     staticSnapshotCache = other.staticSnapshotCache
+    componentPaintSnapshotVersion = other.componentPaintSnapshotVersion
     visibilityTracker = other.visibilityTracker
     scrollSettles = other.scrollSettles
   }
@@ -378,6 +380,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     // and whether one is still playing decides `needsContinuousFrames`.
     let root = try resolve(
       document.root, values: values, colors: resolvedColors, timeSeconds: timeSeconds)
+    if !componentSizePaintIDs.isEmpty { componentPaintSnapshotVersion &+= 1 }
     let snapshot = NativeSwiftDocumentSnapshot(
       width: document.width,
       height: document.height,
@@ -423,12 +426,73 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
       conformancePathIDs: document.pathIDs, conformancePathTweenIDs: document.pathTweenIDs,
       conformanceShaderUniformNames: document.shaderUniformNames,
       conformanceConditionalTraces: document.conditionalTraces,
-      hostStrings: hostTextIDs.compactMap { texts[$0] })
+      hostStrings: hostTextIDs.compactMap { texts[$0] },
+      componentPaintVersion: componentPaintSnapshotVersion)
     if canReuseStaticSnapshot(timeSeconds: timeSeconds, wallClock: wallClock) {
       staticSnapshotCache = StaticSnapshotCache(
         measuredComponents: measuredComponents, snapshot: snapshot)
     }
     return snapshot
+  }
+
+  /// True only when a canvas can observe a component's animated dimensions.
+  @_spi(LayoutAnimation) public var componentSizePaintIDs: Set<Int> {
+    document.componentPaint.nodeIDs
+  }
+
+  /// Resolves the paint that can see shown dimensions after layout has placed the animated
+  /// components. The canonical snapshot and live session keep their target geometry.
+  @_spi(LayoutAnimation) public func paintCommands(
+    shownComponents: [Int: NativeSwiftMeasuredSize]
+  ) throws -> [Int: [NativeSwiftDrawCommandSnapshot]] {
+    guard !shownComponents.isEmpty, !componentSizePaintIDs.isEmpty else { return [:] }
+    stateLock.lock()
+    defer { stateLock.unlock() }
+
+    let plan = document.componentPaint
+    let writes = plan.bindings.compactMap { binding -> (Int, Float)? in
+      guard let shownSize = shownComponents[binding.componentID],
+        !overriddenFloats.contains(binding.valueID)
+      else { return nil }
+      let value: Float
+      switch binding.type {
+      case NativeSwiftComponentValueType.width: value = shownSize.width
+      case NativeSwiftComponentValueType.height: value = shownSize.height
+      default: return nil
+      }
+      guard value.isFinite, value >= 0, floats[binding.valueID]?.bitPattern != value.bitPattern
+      else { return nil }
+      return (binding.valueID, value)
+    }
+    guard !writes.isEmpty else { return [:] }
+
+    // Canvas changes must not become the next layout's inputs or alter any persistent clock,
+    // scroll settle, text reset or system-id ownership.
+    let saved = plan.valueIDs.map { id in (id, floats[id], integers[id], colors[id], texts[id]) }
+    let textWrites = textIDsWrittenSinceFrameStart
+    let claims = claimedSystemIDs
+    let settles = scrollSettles
+    defer {
+      for (id, float, integer, color, text) in saved {
+        if floats[id]?.bitPattern != float?.bitPattern { floats[id] = float }
+        if integers[id] != integer { integers[id] = integer }
+        if colors[id] != color { colors[id] = color }
+        if !NativeSwiftKotlinEquality.sameCodeUnits(texts[id], text) { texts[id] = text }
+      }
+      textIDsWrittenSinceFrameStart = textWrites
+      claimedSystemIDs = claims
+      scrollSettles = settles
+    }
+
+    for (id, value) in writes { writeFloatViews(variableID: id, value: value) }
+    for step in plan.steps { try applyStep(step, resolveAnimatedValues: false) }
+    var result: [Int: [NativeSwiftDrawCommandSnapshot]] = [:]
+    result.reserveCapacity(plan.nodes.count)
+    for node in plan.nodes {
+      result[node.componentID] = try resolvedPaintCommands(
+        of: node, values: floats, colors: colors)
+    }
+    return result
   }
 
   /// AndroidX `ImpulseOperation`: waiting before the window, initializing on the first frame inside

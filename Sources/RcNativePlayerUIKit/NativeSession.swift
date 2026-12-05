@@ -1,7 +1,7 @@
 #if canImport(Foundation)
   import Foundation
   #if canImport(RcNativePlayerCore)
-    @_spi(RemoteComposeController) import RcNativePlayerCore
+    @_spi(RemoteComposeController) @_spi(LayoutAnimation) import RcNativePlayerCore
   #endif
 
   public enum RemoteComposeNativePlayerActionValue: Equatable, Sendable {
@@ -103,6 +103,7 @@
       /// The scroll layout the session held when it resolved this frame: a layout that measures
       /// the same extents changes nothing a refinement would load.
       let heldScrollLayout: [Int: NativeSwiftScrollMeasurement]
+      let heldComponentSizes: [Int: NativeSwiftMeasuredSize]
 
       /// - Parameter engineInvalidatesCopy: whether the caller tells the copy before it changes
       ///   `session` (`liveSessionWillChange`), so it can be made lazily. Otherwise, and for a
@@ -111,6 +112,7 @@
         session: NativeSwiftDocumentSession, snapshot: NativeSwiftDocumentSnapshot,
         wallClock: NativeSwiftWallClock?,
         heldScrollLayout: [Int: NativeSwiftScrollMeasurement] = [:],
+        heldComponentSizes: [Int: NativeSwiftMeasuredSize] = [:],
         workCount: NativeSessionWorkCount = NativeSessionWorkCount(),
         engineInvalidatesCopy: Bool = false
       ) {
@@ -118,6 +120,7 @@
         effects = session.takeFrameEffects().map(remoteComposeNativeEvent)
         self.wallClock = wallClock
         self.heldScrollLayout = heldScrollLayout
+        self.heldComponentSizes = heldComponentSizes
         let copiesNow = !engineInvalidatesCopy || !snapshot.sizeBoundComponents.isEmpty
         sessionCopy =
           snapshot.boundComponents.isEmpty
@@ -142,6 +145,7 @@
     private var latestFrameCopy: NativeFrameSessionCopy?
     /// The scroll layout the live session last loaded, which its frames carry.
     private var heldScrollLayout: [Int: NativeSwiftScrollMeasurement] = [:]
+    private var heldComponentSizes: [Int: NativeSwiftMeasuredSize] = [:]
     /// The whole-document resolves and session copies this engine's frames cost, its own and its
     /// frames' refinements. Internal: tests and measurements read it.
     nonisolated let workCount: NativeSessionWorkCount
@@ -368,6 +372,7 @@
       _ handOff: NativeScrollLayoutHandOff, at timeSeconds: TimeInterval
     ) throws -> Update {
       let unchanged = Update(accepted: false, frame: nil, events: [], timeSeconds: timeSeconds)
+      if let componentSizes = handOff.componentSizes { heldComponentSizes = componentSizes }
       if handOff.isShown, handOff.measurements == heldScrollLayout { return unchanged }
       let loadedNewExtents = changingSession().publishScrollLayout(handOff.measurements)
       heldScrollLayout = handOff.latestMeasurements
@@ -389,11 +394,13 @@
       // A write since (a host's, an action's) may have replaced an extent the layout loads; AndroidX's
       // next layout pass loads it again. Changes nothing when the extents still hold.
       session.publishScrollLayout(heldScrollLayout)
-      let snapshot = try session.snapshot(timeSeconds: timeSeconds, wallClock: wallClock)
+      let snapshot = try session.snapshot(
+        timeSeconds: timeSeconds, wallClock: wallClock, measuredComponents: heldComponentSizes)
       workCount.recordResolve()
       let frame = Frame(
         session: liveSession, snapshot: snapshot, wallClock: wallClock,
-        heldScrollLayout: heldScrollLayout, workCount: workCount, engineInvalidatesCopy: true)
+        heldScrollLayout: heldScrollLayout, heldComponentSizes: heldComponentSizes,
+        workCount: workCount, engineInvalidatesCopy: true)
       latestFrameCopy = frame.sessionCopy
       return frame
     }
@@ -440,17 +447,28 @@
     /// holds, without a scroll an earlier layout measured and this one did not (one gone since).
     let latestMeasurements: [Int: NativeSwiftScrollMeasurement]
 
-    init(measurements: [Int: NativeSwiftScrollMeasurement], isShown: Bool) {
-      self.init(measurements: measurements, isShown: isShown, latestMeasurements: measurements)
+    /// A settled target for each size-bound component, included only when the frame needs
+    /// separate paint samples. Scroll extents flow through `measurements` as before.
+    let componentSizes: [Int: NativeSwiftMeasuredSize]?
+
+    init(
+      measurements: [Int: NativeSwiftScrollMeasurement], isShown: Bool,
+      componentSizes: [Int: NativeSwiftMeasuredSize]? = nil
+    ) {
+      self.init(
+        measurements: measurements, isShown: isShown, latestMeasurements: measurements,
+        componentSizes: componentSizes)
     }
 
     private init(
       measurements: [Int: NativeSwiftScrollMeasurement], isShown: Bool,
-      latestMeasurements: [Int: NativeSwiftScrollMeasurement]
+      latestMeasurements: [Int: NativeSwiftScrollMeasurement],
+      componentSizes: [Int: NativeSwiftMeasuredSize]?
     ) {
       self.measurements = measurements
       self.isShown = isShown
       self.latestMeasurements = latestMeasurements
+      self.componentSizes = componentSizes
     }
 
     /// This layout and a later one as one: each scroll's latest measurement, shown only if both
@@ -458,7 +476,8 @@
     func followed(by later: NativeScrollLayoutHandOff) -> NativeScrollLayoutHandOff {
       NativeScrollLayoutHandOff(
         measurements: measurements.merging(later.measurements) { _, latest in latest },
-        isShown: isShown && later.isShown, latestMeasurements: later.latestMeasurements)
+        isShown: isShown && later.isShown, latestMeasurements: later.latestMeasurements,
+        componentSizes: later.componentSizes ?? componentSizes)
     }
   }
 
@@ -476,14 +495,22 @@
     private let lock = NSLock()
     private var source: Source
     private let workCount: NativeSessionWorkCount
+    let componentSizePaintIDs: Set<Int>
 
     /// - Parameter copiesNow: make the copy at once, on the caller's thread.
     init(
       of session: NativeSwiftDocumentSession, workCount: NativeSessionWorkCount, copiesNow: Bool
     ) {
       source = .liveSession(session)
+      componentSizePaintIDs = session.componentSizePaintIDs
       self.workCount = workCount
       if copiesNow { _ = copiedSession() }
+    }
+
+    func paintCommands(shown: [Int: NativeSwiftMeasuredSize]) throws
+      -> [Int: [NativeSwiftDrawCommandSnapshot]]
+    {
+      try locked { copiedSession() }.paintCommands(shownComponents: shown)
     }
 
     /// The frame re-resolved against `measuredComponents` at its own instant. The view refines on

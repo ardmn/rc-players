@@ -23,6 +23,52 @@ enum NativeSizeAnimationTestDocuments {
   /// The height of every box these documents hold: any height that shows them.
   static let boxHeight: Float = 10
 
+  static let measuredCanvasID = 16
+  static let resizedMeasuredBoxSide: Float = 40
+  static let slowFollowerMilliseconds: Float = 600
+  static let paintTestTextID = 579
+  static let paintTestTextName = "paintNote"
+
+  /// A box drives both the sibling's target size and a fixed canvas's drawn rectangle.
+  static func canvasDrawingAMeasuredSize(
+    slowFollower: Bool = false, repeatsCanvasID: Bool = false
+  ) -> Data {
+    typealias Op = NativeSwiftWireOpcode
+    let measuredHeightID = 577
+    let derivedWidthID = 578
+    let sourceContentID = NativeTestDocuments.boxID + NativeTestWire.contentIDOffset
+    let canvasSide = Float(sizeAnimationDocumentSize.width)
+    return document { wire in
+      wire.declareHostWidth(name: measuredBoxWidthName, initialWidth: initialMeasuredBoxWidth)
+      wire.storeMeasuredWidth(of: NativeTestDocuments.boxID, in: measuredWidthVariableID)
+      wire.u8(Op.componentValue).int(NativeSwiftComponentValueType.height)
+        .int(sourceContentID).int(measuredHeightID)
+      // One direct reference (inherited height) and one through an expression (width).
+      wire.u8(Op.dataFloat).int(derivedWidthID).float(floatReading(measuredWidthVariableID))
+      wire.u8(Op.dataText).int(paintTestTextID).utf8("")
+      wire.named(paintTestTextID, NativeTestWire.NamedType.string, paintTestTextName)
+      wire.root {
+        wire.box(
+          id: NativeTestDocuments.boxID, size: floatReading(hostWidthVariableID),
+          content: sourceContentID)
+        wire.boxAtTheTopStart(id: followingBoxID) {
+          wire.exactSize(width: floatReading(derivedWidthID), height: boxHeight)
+          if slowFollower { wire.slowFollowerAnimation(milliseconds: slowFollowerMilliseconds) }
+          wire.content(id: followingBoxID + NativeTestWire.contentIDOffset) {}
+        }
+        wire.canvas(id: measuredCanvasID, extent: canvasSide) {
+          wire.u8(Op.drawRect).float(0).float(0)
+            .float(floatReading(derivedWidthID)).float(floatReading(measuredHeightID))
+        }
+        if repeatsCanvasID {
+          wire.canvas(id: measuredCanvasID, extent: canvasSide) {
+            wire.u8(Op.drawRect).float(0).float(0).float(boxHeight).float(boxHeight)
+          }
+        }
+      }
+    }
+  }
+
   /// Box `NativeTestDocuments.boxID` as wide as the float named `measuredBoxWidthName`, and box
   /// `followingBoxID` as wide as the first one measures.
   static func boxFollowingAMeasuredWidth() -> Data {
@@ -249,6 +295,29 @@ extension NativeTestWire {
   fileprivate func storeMeasuredWidth(of componentID: Int, in variableID: Int) {
     u8(NativeSwiftWireOpcode.componentValue).int(NativeSwiftComponentValueType.width)
       .int(componentID).int(variableID)
+  }
+
+  fileprivate func canvas(id: Int, extent: Float, drawing: () -> Void) {
+    typealias Op = NativeSwiftWireOpcode
+    u8(Op.layoutCanvas).int(id).int(Self.noLayoutAnimation)
+    exactSize(width: extent, height: extent)
+    u8(Op.canvasOperations)
+    u8(Op.paintValues).int(2).int(Self.PaintKey.color).int(NativeTestDocuments.opaqueBlack)
+    drawing()
+    end()
+    end()
+  }
+
+  /// A follower deliberately timed more slowly than the source's default motion.
+  fileprivate func slowFollowerAnimation(milliseconds: Float) {
+    u8(NativeSwiftWireOpcode.animationSpec)
+      .int(1)
+      .float(milliseconds)
+      .int(Int(NativeSwiftFloatEasingType.cubicStandard.rawValue))
+      .float(300)
+      .int(Int(NativeSwiftFloatEasingType.cubicStandard.rawValue))
+      .int(NativeSwiftLayoutAnimation.fadeIn)
+      .int(NativeSwiftLayoutAnimation.fadeOut)
   }
 
   /// The root component holding what `writeChildren` writes.

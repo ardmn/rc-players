@@ -3205,11 +3205,17 @@ enum NativeSwiftDocumentDecoder {
     // rather than on every frame. The walk is iterative: the tree is up to `maximumNestingDepth`
     // deep and decode may run on a small secondary-thread stack.
     let componentValueIDs = Set(componentValues.map(\.valueID))
+    var paintCandidates: [ParsedNode] = []
     if !componentValueIDs.isEmpty {
       var pending = [root]
       while let node = pending.popLast() {
         for index in node.commands.indices {
           node.commands[index].markComponentGeometry(componentValueIDs)
+        }
+        if node.commands.contains(where: {
+          $0.referencesPaintValue(where: { _ in true }, matrices: matrixExpressions)
+        }) {
+          paintCandidates.append(node)
         }
         pending.append(contentsOf: node.children)
       }
@@ -3278,7 +3284,10 @@ enum NativeSwiftDocumentDecoder {
       scrollsWithExtents: scrolls,
       floatExpressionsReadForward: floatExpressionsReadForward,
       layoutReadsComponentValues: !componentValueIDs.isEmpty
-        && root.references(where: componentValueIDs.contains))
+        && root.references(where: componentValueIDs.contains),
+      componentPaint: ParsedComponentPaintPlan(
+        root: root, candidates: paintCandidates, componentValues: componentValues,
+        steps: resolutionSteps, idLists: idLists, matrices: matrixExpressions))
   }
 
   private static func applyPaint(_ words: [Int], to paint: inout ParsedPaint, input: WireReader)

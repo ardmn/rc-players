@@ -4,13 +4,91 @@
   import RcNativePlayerTestDocuments
   import Testing
 
-  @testable import RcNativePlayerCore
+  @_spi(Conformance) @_spi(LayoutAnimation) @testable import RcNativePlayerCore
   @testable import RcNativePlayerUIKit
 
   extension NativeAppKitSizeAnimationTests {
-    /// The AppKit host reports a measured size from layout's target, not the animated bounds it
-    /// paints. AndroidX reports the animated size (Component.java `updateComponentValues`).
+    /// AndroidX publishes the target size for layout and the visible size for canvas commands.
     @MainActor @Suite struct MeasuredSize {
+      @Test(arguments: [true, false], [true, false])
+      func aCanvasReadsTheSizeShownOnThatFrame(
+        animatesLayout: Bool, slowFollower: Bool
+      ) throws {
+        let host = try AppKitSizeAnimationHost(
+          document: Documents.canvasDrawingAMeasuredSize(slowFollower: slowFollower),
+          inWindow: animatesLayout)
+        defer { host.close() }
+        let initialSide = CGFloat(Documents.initialMeasuredBoxWidth)
+        let finalSide = CGFloat(Documents.resizedMeasuredBoxSide)
+
+        #expect(try drawnSize(in: host) == CGSize(width: initialSide, height: initialSide))
+        host.writeBoxWidth(Documents.resizedMeasuredBoxSide)
+        try host.showFrame(atSeconds: 0)
+        let writeSide = animatesLayout ? initialSide : finalSide
+        #expect(try drawnSize(in: host) == CGSize(width: writeSide, height: writeSide))
+
+        try host.showFrame(atSeconds: SizeAnimationFrameClock.defaultMotionSeconds / 2)
+        let shown = try host.boxBounds().size
+        if animatesLayout {
+          #expect(shown.width > finalSide && shown.width < initialSide)
+        }
+        #expect(try drawnSize(in: host) == shown)
+        #expect(
+          host.session.currentValues().floats[Documents.measuredWidthVariableID] == Float(finalSide)
+        )
+        let follower = try host.bounds(of: Documents.followingBoxID).width
+        if animatesLayout && slowFollower {
+          #expect(follower > shown.width && follower < initialSide)
+        } else {
+          #expect(follower == shown.width)
+        }
+
+        try host.showFrame(atSeconds: TimeInterval(Documents.slowFollowerMilliseconds) / 1_000)
+        #expect(try drawnSize(in: host) == CGSize(width: finalSide, height: finalSide))
+        #expect(try host.bounds(of: Documents.followingBoxID).width == finalSide)
+        #expect(!host.requestsFrames)
+      }
+
+      @Test func reusedCanvasIDsKeepTheirOwnCommands() throws {
+        let host = try AppKitSizeAnimationHost(
+          document: Documents.canvasDrawingAMeasuredSize(repeatsCanvasID: true))
+        defer { host.close() }
+        host.writeBoxWidth(Documents.resizedMeasuredBoxSide)
+        try host.showFrame(atSeconds: SizeAnimationFrameClock.defaultMotionSeconds / 2)
+
+        let widths = canvases(in: host).compactMap { canvas in
+          canvas.commands.first { $0.kind == NativeSwiftDrawKind.rect }?.geometryValues[2]
+        }
+        #expect(widths == [Documents.resizedMeasuredBoxSide, Documents.boxHeight])
+      }
+
+      @Test func hostTextWriteInvalidatesTheIdentityOfTheTargetFrame() throws {
+        let session = try NativeSwiftDocumentSession.open(
+          data: Documents.canvasDrawingAMeasuredSize())
+        let first = try session.snapshot()
+        let cached = try session.snapshot()
+        #expect(first.componentPaintSnapshotVersion != 0)
+        #expect(cached.componentPaintSnapshotVersion == first.componentPaintSnapshotVersion)
+
+        let text = "host text"
+        #expect(session.setString(text, for: Documents.paintTestTextName))
+        let replaced = try session.snapshot()
+        #expect(replaced.componentPaintSnapshotVersion != first.componentPaintSnapshotVersion)
+        #expect(replaced.hostStrings.contains(text))
+      }
+
+      private func canvases(in host: AppKitSizeAnimationHost) -> [NativeMacCanvasView] {
+        host.view.subviews.flatMap(\.subviews).flatMap(\.subviews)
+          .compactMap { $0 as? NativeMacCanvasView }
+      }
+
+      private func drawnSize(in host: AppKitSizeAnimationHost) throws -> CGSize {
+        let canvas = try #require(canvases(in: host).first)
+        let rect = try #require(canvas.commands.first { $0.kind == NativeSwiftDrawKind.rect })
+        return CGSize(
+          width: CGFloat(rect.geometryValues[2]), height: CGFloat(rect.geometryValues[3]))
+      }
+
       /// A box bound to another box's width animates with it frame for frame instead of chasing it.
       @Test func aBoxBoundToAnotherBoxsWidthAnimatesWithIt() throws {
         let oracle = try NativeSizeAnimationOracle.load(sizeAnimationWidthOracle)

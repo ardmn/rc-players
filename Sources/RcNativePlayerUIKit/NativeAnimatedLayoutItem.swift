@@ -76,6 +76,30 @@ extension NativeAnimatedLayoutItem {
   }
 }
 
+/// Layout consumes the target size. A canvas can read the current bounds once its source's
+/// animation was placed. Keep the two samples together when walking the host's tree.
+struct NativeAnimationMeasurements<Owner> {
+  let boundIDs: Set<Int>
+  let paintIDs: Set<Int>
+  var targets: [Int: NativeSwiftMeasuredSize] = [:]
+  var shown: [Int: NativeSwiftMeasuredSize] = [:]
+  var paintOwners: [Int: Owner] = [:]
+
+  mutating func record(
+    _ componentID: Int, owner: Owner, target: CGSize?, current: CGSize?,
+    scroll: NativeSwiftScrollMeasurement?
+  ) {
+    if paintIDs.contains(componentID) { paintOwners[componentID] = owner }
+    guard boundIDs.contains(componentID), let target else { return }
+    targets[componentID] = NativeSwiftMeasuredSize(
+      width: Float(target.width), height: Float(target.height), scroll: scroll)
+    if !paintIDs.isEmpty, let current, current != target {
+      shown[componentID] = NativeSwiftMeasuredSize(
+        width: Float(current.width), height: Float(current.height))
+    }
+  }
+}
+
 extension NativeLayoutEngine {
   /// Calls `body` on every item a container's layout covers: its children, and through structural
   /// wrappers and FitBox content. Allocates nothing: it runs on every animated layout pass.
