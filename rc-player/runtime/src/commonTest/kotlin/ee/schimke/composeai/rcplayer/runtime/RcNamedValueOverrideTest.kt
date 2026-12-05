@@ -82,8 +82,7 @@ class RcNamedValueOverrideTest {
     assertEquals(listOf(5f, 6f), state.floatValues(NAN_MAP_START_ARRAY)?.toList())
   }
 
-  // AndroidX bounds only float, integer and data overrides (RemoteComposeState.java:267, 315, 367
-  // at 66ea9cc4); `overrideColor` (:439) keeps a colour at any id.
+  // The map-backed player keeps host values at declared ids beyond AndroidX's array-backed limit.
   @Test
   fun aColourOverridePastTheStateDataIdsIsKept() {
     val state =
@@ -101,7 +100,6 @@ class RcNamedValueOverrideTest {
     assertEquals(HOST_COLOR, state.color(FIRST_ID_PAST_STATE_DATA))
   }
 
-  // AndroidX's `RemoteContext.setNamedLong` (RemoteContext.java:402 at 66ea9cc4) has no id bound.
   @Test
   fun aLongOverridePastTheStateDataIdsIsKept() {
     val state =
@@ -119,15 +117,13 @@ class RcNamedValueOverrideTest {
     assertEquals(HOST_LONG, state.long(FIRST_ID_PAST_STATE_DATA))
   }
 
-  // `RemoteComposeState.overrideFloat` keeps an id below `Limits.MAX_STATE_DATA`
-  // (RemoteComposeState.java:315 at 66ea9cc4): the last one too.
   @Test
-  fun aFloatOverrideAtTheLastStateDataIdIsKept() {
+  fun aFloatOverridePastTheAndroidxStateDataBoundIsKept() {
     val state =
       stateDeclaring(
-        RcFloatConstant(id = LAST_STATE_DATA_ID, value = RcFloatWord.literal(DOCUMENT_FLOAT)),
+        RcFloatConstant(id = FIRST_ID_PAST_STATE_DATA, value = RcFloatWord.literal(DOCUMENT_FLOAT)),
         RcNamedVariable(
-          id = LAST_STATE_DATA_ID,
+          id = FIRST_ID_PAST_STATE_DATA,
           type = RcNamedVariable.FLOAT_TYPE,
           name = BOUNDS_NAME,
         ),
@@ -135,7 +131,7 @@ class RcNamedValueOverrideTest {
 
     state.setNamedValue(BOUNDS_NAME, RcNamedValue.FloatValue(HOST_FLOAT))
 
-    assertEquals(HOST_FLOAT, state.float(LAST_STATE_DATA_ID))
+    assertEquals(HOST_FLOAT, state.float(FIRST_ID_PAST_STATE_DATA))
   }
 
   private fun stateDeclaring(vararg operations: RcOperation) =
@@ -297,9 +293,8 @@ class RcNamedValueOverrideTest {
      */
     const val NAN_MAP_START_ARRAY = NAN_MAP_ID_REGION_ARRAY + NAN_MAP_START_VARIABLE_ID
 
-    /** The first id past `Limits.MAX_STATE_DATA`, and the last id below it. */
-    const val FIRST_ID_PAST_STATE_DATA = RcStateData.MAX_STATE_DATA
-    const val LAST_STATE_DATA_ID = RcStateData.MAX_STATE_DATA - 1
+    /** The first id past AndroidX's `Limits.MAX_STATE_DATA`. */
+    const val FIRST_ID_PAST_STATE_DATA = 10_000
 
     /** The host name the bounds documents declare, and the values document and host give it. */
     val BOUNDS_NAME = RcHostNames.userName("bounds")

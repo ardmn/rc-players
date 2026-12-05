@@ -11,16 +11,12 @@ import ee.schimke.composeai.rcplayer.protocol.RcFloatList
 import ee.schimke.composeai.rcplayer.protocol.RcOperationProfiles
 import ee.schimke.composeai.rcplayer.runtime.RcNamedValue
 import ee.schimke.composeai.rcplayer.runtime.RcPlayerEvent
-import ee.schimke.composeai.rcplayer.runtime.RcStateData
 import platform.Foundation.NSBundle
 import platform.Foundation.NSLog
 import platform.Foundation.NSNumber
 import platform.UIKit.UIViewController
 
-/**
- * Live named-variable state owned by an Apple host. Each `set*` also returns false for a variable
- * at an id [RcStateData.keepsHostOverride] refuses, which the player would drop.
- */
+/** Live named-variable state owned by an Apple host. */
 public class RcComposePlayerController {
   private val inputDrafts = ee.schimke.composeai.rcplayer.runtime.RcInputDrafts()
   internal var inputComponents: RcCustomComponentRegistry = rcInputComponents(inputDrafts)
@@ -94,8 +90,7 @@ public class RcComposePlayerController {
   /**
    * Stops overriding [name]: the value set for it is removed, and the player restores the value the
    * document recorded (`RcPlayerState.clearNamedValue`). Returns false when the attached document
-   * does not declare [name], or declares it at an id [RcStateData.keepsHostOverride] refuses;
-   * clearing a name with no value set changes nothing.
+   * does not declare [name]; clearing a name with no value set changes nothing.
    */
   public fun clear(name: String): Boolean = store.clear(name)
 

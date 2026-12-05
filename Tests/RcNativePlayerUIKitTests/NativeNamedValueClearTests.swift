@@ -90,7 +90,7 @@
       #expect(await view.setFloatArray([3, 4, 5], for: "series"))
       #expect(!(await view.setLong(1, for: "scalar")))
       #expect(!(await view.setFloatArray([1], for: "when")))
-      #expect(!(await view.setFloatArray([.nan], for: "series")))
+      #expect(await view.setFloatArray([.nan], for: "series"))
       #expect(await view.clear("series"))
       #expect(await view.clear("when"))
     }

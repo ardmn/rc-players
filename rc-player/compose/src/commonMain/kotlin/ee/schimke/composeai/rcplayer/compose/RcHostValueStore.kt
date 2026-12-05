@@ -1,10 +1,11 @@
 package ee.schimke.composeai.rcplayer.compose
 
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
+import ee.schimke.composeai.rcplayer.protocol.RcFloatList
 import ee.schimke.composeai.rcplayer.protocol.RcHostNames
 import ee.schimke.composeai.rcplayer.protocol.RcNamedVariable
 import ee.schimke.composeai.rcplayer.runtime.RcNamedValue
-import ee.schimke.composeai.rcplayer.runtime.RcStateData
+import ee.schimke.composeai.rcplayer.runtime.fitsWireType
 
 /**
  * The named values an Apple host has set: what `RcComposePlayerController` holds and hands the
@@ -16,24 +17,20 @@ internal class RcHostValueStore(val valuesByDeclaredName: MutableMap<String, RcN
     private set
 
   /**
-   * Stores [value] under the name [name] resolves to; false where `RcPlayerState` would not apply
-   * it ([RcStateData.acceptsHostValue]).
+   * Stores [value] under the name [name] resolves to; false when undeclared, of another type, or a
+   * float array no float list can hold ([RcFloatList.canHold]).
    */
   fun set(name: String, value: RcNamedValue): Boolean {
+    if (value is RcNamedValue.FloatArrayValue && !RcFloatList.canHold(value.values)) return false
     val declaredName =
       declaredVariables.acceptedHostName(name = name, value = value) ?: return false
     valuesByDeclaredName[declaredName] = value
     return true
   }
 
-  /**
-   * Removes the value set for [name]; false when the attached document does not declare it, or
-   * declares it at an id [RcStateData.keepsHostOverride] refuses.
-   */
+  /** Removes the value set for [name]; false when the attached document does not declare it. */
   fun clear(name: String): Boolean {
     val declaredName = declaredVariables.declaredHostName(name) ?: return false
-    if (!RcStateData.keepsHostOverride(declaredVariables.getValue(declaredName))) return false
-
     valuesByDeclaredName.remove(declaredName)
     return true
   }
@@ -76,4 +73,4 @@ internal fun Map<String, RcNamedVariable>.declaredHostName(name: String): String
 internal fun Map<String, RcNamedVariable>.acceptedHostName(
   name: String,
   value: RcNamedValue,
-): String? = declaredHostName(name)?.takeIf { RcStateData.acceptsHostValue(this[it], value) }
+): String? = declaredHostName(name)?.takeIf { value.fitsWireType(this[it]?.type) }

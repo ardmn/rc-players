@@ -440,7 +440,7 @@ public data class RcFloatList(val id: Int, val values: List<RcFloatWord>) : RcOp
     /**
      * Whether a host's float array fits a float list: at most [MAX_VALUES] values
      * (DataListFloat.java:115). NaN and the infinities fit, as `UpdateDynamicFloatList` writes any
-     * float. The native Swift player still refuses them.
+     * float.
      */
     public fun canHold(values: List<Float>): Boolean = values.size <= MAX_VALUES
   }

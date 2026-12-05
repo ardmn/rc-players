@@ -17,7 +17,6 @@ import ee.schimke.composeai.rcplayer.protocol.RcVersion
 import ee.schimke.composeai.rcplayer.runtime.RcNamedValue
 import ee.schimke.composeai.rcplayer.runtime.RcPlayerEvent
 import ee.schimke.composeai.rcplayer.runtime.RcPlayerState
-import ee.schimke.composeai.rcplayer.runtime.RcStateData
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -514,23 +513,19 @@ class RcComposeViewControllerTest {
     assertEquals(2, RcPlayerState(retyped, namedValues = controller.values).integer(3))
   }
 
-  /**
-   * A host value for a variable at an id AndroidX would not override is refused, as the player
-   * would drop it (`RemoteComposeState.overrideFloat`, RemoteComposeState.java:314 at androidx-main
-   * 66ea9cc4); a colour has no such bound (`overrideColor`).
-   */
+  /** A declared host value is accepted independently of AndroidX's array-backed state limit. */
   @Test
-  fun appleControllerRefusesAValueThePlayerWouldDropAtItsId() {
+  fun appleControllerAcceptsAValuePastTheAndroidxStateDataBound() {
     val controller = RcComposePlayerController()
     controller.attach(
       declaring(
         RcNamedVariable(
-          id = RcStateData.MAX_STATE_DATA,
+          id = PAST_ANDROIDX_STATE_DATA,
           type = RcNamedVariable.FLOAT_TYPE,
           name = "USER:pastTheBound",
         ),
         RcNamedVariable(
-          id = RcStateData.MAX_STATE_DATA + 1,
+          id = PAST_ANDROIDX_STATE_DATA + 1,
           type = RcNamedVariable.COLOR_TYPE,
           name = "USER:accent",
         ),
@@ -540,8 +535,8 @@ class RcComposeViewControllerTest {
     val floatAccepted = controller.setFloat("pastTheBound", 1f)
     val colorAccepted = controller.setColor("accent", OPAQUE_BLACK)
 
-    assertFalse(floatAccepted)
-    assertFalse(controller.clear("pastTheBound"))
+    assertTrue(floatAccepted)
+    assertTrue(controller.clear("pastTheBound"))
     assertTrue(colorAccepted)
     assertEquals(setOf("USER:accent"), controller.values.keys.toSet())
   }
@@ -556,6 +551,7 @@ class RcComposeViewControllerTest {
     const val SERIES_ID = 51
     const val PROGRESS_NAME = "progress"
     const val PROGRESS_ID = 53
+    const val PAST_ANDROIDX_STATE_DATA = 10_000
 
     /** NaN and the infinities, which AndroidX writes into a float and a list as given. */
     val NON_FINITE_FLOATS = listOf(Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY)

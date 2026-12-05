@@ -2224,7 +2224,7 @@ private constructor(
           RcComponentValue.CONTENT_HEIGHT -> componentContentHeights[componentId] ?: geometry.height
           else -> error("Unknown ComponentValue type ${binding.type}")
         }
-      if (RcStateData.changesFloat(held = floats[binding.valueId], written = value)) {
+      if (floats[binding.valueId] == null || floats[binding.valueId] != value) {
         storeFloat(binding.valueId, value)
         if (changedCount == changedIds.size) changedIds = changedIds.copyOf(changedCount * 2)
         changedIds[changedCount++] = binding.valueId
@@ -2307,14 +2307,11 @@ private constructor(
    * instead, and a long with no `LongConstant` to nothing.
    *
    * A name the document does not declare is a no-op, as it is for [setNamedValue]: there is no
-   * override to remove. So is a variable at an id [RcStateData.keepsHostOverride] refuses, as
-   * AndroidX's `clear*Override` returns early there.
+   * override to remove.
    */
   public fun clearNamedValue(hostName: String) {
     val name = resolveName(hostName)
     val variable = variableNames[name] ?: return
-    if (!RcStateData.keepsHostOverride(variable)) return
-
     when (variable.type) {
       // The override sits on top of whatever list the document keeps; removing it is the restore.
       RcNamedVariable.FLOAT_ARRAY_TYPE -> floatArrayOverrides.remove(variable.id)
@@ -2398,7 +2395,7 @@ private constructor(
    * document's `RcNamedVariable`s before handing it over. A declared name written with an
    * incompatible type is still an error — that is a host bug, not a document that happens not to
    * use the value. An array no float list holds ([RcFloatList.canHold]) is ignored, as a throw in
-   * composition crashes the app, and so is an id [RcStateData.keepsHostOverride] refuses.
+   * composition crashes the app.
    */
   public fun setNamedValue(hostName: String, value: RcNamedValue) {
     val name = resolveName(hostName)
@@ -2408,7 +2405,7 @@ private constructor(
         "Named variable '$name' has AndroidX type ${variable.type}, incompatible with ${value::class.simpleName}",
       )
     }
-    if (!RcStateData.acceptsHostValue(variable, value)) return
+    if (value is RcNamedValue.FloatArrayValue && !RcFloatList.canHold(value.values)) return
     when (value) {
       is RcNamedValue.Text -> setText(variable.id, value.value)
       // `setFloat`, not `storeFloat`: a host overriding a named *system* variable claims it, the

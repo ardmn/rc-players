@@ -3,10 +3,8 @@ package ee.schimke.composeai.rcplayer.compose
 import ee.schimke.composeai.rcplayer.protocol.RcHostNames
 import ee.schimke.composeai.rcplayer.protocol.RcNamedVariable
 import ee.schimke.composeai.rcplayer.runtime.RcNamedValue
-import ee.schimke.composeai.rcplayer.runtime.RcStateData
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -156,21 +154,20 @@ class RcHostValueStoreTest {
     )
   }
 
-  // AndroidX keeps no override of an integer past `MAX_STATE_DATA`, so neither a write nor a
-  // clear of one is accepted (`RcStateData.keepsHostOverride`).
+  // The map-backed player keeps a declared host value independently of AndroidX's array bound.
   @Test
-  fun aVariablePastTheStateDataBoundRefusesWritesAndClears() {
+  fun aVariablePastTheStateDataBoundAcceptsWritesAndClears() {
     val pastTheBound =
       RcNamedVariable(
-        id = RcStateData.MAX_STATE_DATA,
+        id = PAST_ANDROIDX_STATE_DATA,
         type = RcNamedVariable.INT_TYPE,
         name = COUNT,
       )
     val store = RcHostValueStore(mutableMapOf())
     store.attach(declared(pastTheBound))
 
-    assertFalse(store.set(name = COUNT, value = RcNamedValue.Integer(value = 1)))
-    assertFalse(store.clear(COUNT))
+    assertTrue(store.set(name = COUNT, value = RcNamedValue.Integer(value = 1)))
+    assertTrue(store.clear(COUNT))
   }
 
   private companion object {
@@ -187,6 +184,7 @@ class RcHostValueStoreTest {
     const val TITLE_ID = 3
     const val SYSTEM_SCALE_ID = 4
     const val SAMPLES_ID = 5
+    const val PAST_ANDROIDX_STATE_DATA = 10_000
 
     val BARE_INT_COUNT =
       RcNamedVariable(id = COUNT_ID, type = RcNamedVariable.INT_TYPE, name = COUNT)
