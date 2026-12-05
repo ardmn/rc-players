@@ -47,7 +47,7 @@ struct NativeSizeAnimatingText {
       ?? laidOutContent.width
     let clips = style.clips(oneRunWidth: oneRunWidth, shownWidth: shownContent.width)
     return NativeSizeAnimatingTextPaint(
-      lineWidth: lineWidth, isOneRun: oneRunWidth != nil,
+      lineWidth: lineWidth, oneRunWidth: oneRunWidth,
       alignmentShift: style.alignment.shareOfExtraWidth * (shownContent.width - lineWidth),
       clip: clips ? shownContent : nil)
   }
@@ -62,8 +62,9 @@ struct NativeSizeAnimatingText {
 struct NativeSizeAnimatingTextPaint: Equatable {
   /// The width the label lays its lines out in.
   var lineWidth: CGFloat
-  /// Whether AndroidX paints the text as one run, one line tall at any width it fits.
-  var isOneRun: Bool
+  /// The measured advance when AndroidX paints the text as one run.
+  var oneRunWidth: CGFloat?
+  var isOneRun: Bool { oneRunWidth != nil }
   /// How far right of the laid-out content box the label moves to sit aligned in the shown one.
   var alignmentShift: CGFloat
   /// The shown content box the text clips to, or nil when it does not clip.
@@ -82,7 +83,7 @@ struct NativeSizeAnimatingTextPaint: Equatable {
 extension NativeSizeAnimatingTextPaint {
   /// `laidOutContent`'s label, unmoved and unclipped.
   init(settledIn laidOutContent: CGRect) {
-    self.init(lineWidth: laidOutContent.width, isOneRun: false, alignmentShift: 0, clip: nil)
+    self.init(lineWidth: laidOutContent.width, oneRunWidth: nil, alignmentShift: 0, clip: nil)
   }
 }
 
