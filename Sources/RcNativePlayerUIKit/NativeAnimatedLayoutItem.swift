@@ -76,6 +76,47 @@ extension NativeAnimatedLayoutItem {
   }
 }
 
+/// Layout consumes the target size. A canvas can read the current bounds once its source's
+/// animation was placed. Keep the two samples together when walking the host's tree.
+struct NativeAnimationMeasurements<Owner> {
+  let boundIDs: Set<Int>
+  let paintIDs: Set<Int>
+  var targets: [Int: NativeSwiftMeasuredSize] = [:]
+  var shown: [Int: NativeSwiftMeasuredSize] = [:]
+  var paintOwners: [Int: Owner] = [:]
+
+  mutating func record(
+    _ componentID: Int, owner: Owner, target: CGSize?, current: CGSize?,
+    scroll: NativeSwiftScrollMeasurement?
+  ) {
+    if paintIDs.contains(componentID) { paintOwners[componentID] = owner }
+    guard boundIDs.contains(componentID), let target else { return }
+    targets[componentID] = NativeSwiftMeasuredSize(
+      width: Float(target.width), height: Float(target.height), scroll: scroll)
+    if !paintIDs.isEmpty, let current, current != target {
+      shown[componentID] = NativeSwiftMeasuredSize(
+        width: Float(current.width), height: Float(current.height))
+    }
+  }
+
+  /// Coordinate changes can keep the frame's existing work accounting. A change in any canvas's
+  /// command, path, or text cost requires re-accounting the frame with the replacement commands.
+  func paintRequiresNewAccounting(
+    _ commands: [Int: [NativeSwiftDrawCommandSnapshot]], budget: NativeFrameBudget,
+    limits: RemoteComposeNativeExecutionLimits,
+    matchesOriginalCost: (Owner, [NativeSwiftDrawCommandSnapshot]) -> Bool
+  ) throws -> Bool {
+    var changedCost = false
+    for (componentID, replacement) in commands {
+      if let owner = paintOwners[componentID], !matchesOriginalCost(owner, replacement) {
+        changedCost = true
+      }
+      try budget.validatePaintGeometry(replacement, componentID: componentID, limits: limits)
+    }
+    return changedCost
+  }
+}
+
 extension NativeLayoutEngine {
   /// Calls `body` on every item a container's layout covers: its children, and through structural
   /// wrappers and FitBox content. Allocates nothing: it runs on every animated layout pass.

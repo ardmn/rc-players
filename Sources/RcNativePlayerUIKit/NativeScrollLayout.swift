@@ -61,6 +61,7 @@ extension NativeLayoutEngine {
   private let deliver: (NativeScrollLayoutHandOff) -> Bool
   /// What `deliver` last took, so a settled layout is sent once.
   private var sentLayout: [Int: NativeSwiftScrollMeasurement] = [:]
+  private var sentComponentSizes: [Int: NativeSwiftMeasuredSize]?
   /// Whether the next layout handed over asks for a frame even if the view shows it.
   private var asksForAFrame = false
 
@@ -70,12 +71,19 @@ extension NativeLayoutEngine {
 
   /// Hands over the scroll extents of `measured` unless the session already holds them.
   /// `isShown`: whether the view shows a frame resolved from them.
-  func offer(_ measured: [Int: NativeSwiftMeasuredSize], isShown: Bool) {
+  func offer(
+    _ measured: [Int: NativeSwiftMeasuredSize], isShown: Bool,
+    sharesComponentSizes: Bool = false
+  ) {
     let layout = measured.compactMapValues(\.scroll)
-    if layout != sentLayout,
-      deliver(NativeScrollLayoutHandOff(measurements: layout, isShown: isShown && !asksForAFrame))
+    let componentSizes = sharesComponentSizes ? measured : nil
+    if layout != sentLayout || componentSizes != sentComponentSizes,
+      deliver(
+        NativeScrollLayoutHandOff(
+          measurements: layout, isShown: isShown && !asksForAFrame, componentSizes: componentSizes))
     {
       sentLayout = layout
+      sentComponentSizes = componentSizes
       asksForAFrame = false
     }
   }
@@ -85,6 +93,7 @@ extension NativeLayoutEngine {
   /// it may have been dropped too.
   func forget(askingForAFrame: Bool = false) {
     sentLayout = [:]
+    sentComponentSizes = nil
     asksForAFrame = askingForAFrame
   }
 }

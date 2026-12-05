@@ -25,6 +25,7 @@ public enum NativeMacCompatibility: String, CaseIterable, Identifiable, Sendable
 public struct NativeMacPolicyReport: Equatable, Sendable {
   public let diagnostics: RemoteComposeNativePlayerDiagnostics
   let budget: NativeFrameBudget
+  let limits: RemoteComposeNativeExecutionLimits
 }
 
 public enum NativeMacPolicy {
@@ -43,14 +44,14 @@ public enum NativeMacPolicy {
     compatibility: NativeMacCompatibility
   ) throws -> NativeMacPolicyReport {
     try validateImages(snapshot.images)
-    let budget = try validateSnapshot(snapshot)
+    let budget = try validateSnapshot(snapshot, limits: executionLimits)
     let diagnostics = RemoteComposeNativePlayerDiagnostics(
       issues: [], unsupportedOpcodes: [], notes: [])
     guard
       RemoteComposeNativeCompatibilityDecision.shouldRender(
         policy: compatibility.nativePolicy, diagnostics: diagnostics)
     else { throw RemoteComposeNativePlayerError.incompatible(diagnostics) }
-    return NativeMacPolicyReport(diagnostics: diagnostics, budget: budget)
+    return NativeMacPolicyReport(diagnostics: diagnostics, budget: budget, limits: executionLimits)
   }
 
   private static func validateImages(_ images: [NativeSwiftImageResourceSnapshot]) throws {
@@ -94,33 +95,44 @@ public enum NativeMacPolicy {
       case .namedAction(let name, let value):
         let text: String?
         if case .text(let value) = value { text = value } else { text = nil }
-        try budget.recordEvent(strings: [name, text], limits: executionLimits)
+        try budget.recordEvent(strings: [name, text], limits: report.limits)
       case .action:
-        try budget.recordEvent(limits: executionLimits)
+        try budget.recordEvent(limits: report.limits)
       case .actionWithMetadata(_, let metadata):
-        try budget.recordEvent(strings: [metadata], limits: executionLimits)
+        try budget.recordEvent(strings: [metadata], limits: report.limits)
       case .haptic:
-        try budget.recordEvent(limits: executionLimits)
+        try budget.recordEvent(limits: report.limits)
       case .playSound:
-        try budget.recordEvent(limits: executionLimits)
+        try budget.recordEvent(limits: report.limits)
       }
     }
   }
 
-  private static func validateSnapshot(_ snapshot: NativeSwiftDocumentSnapshot) throws
-    -> NativeFrameBudget
+  static func validateRefinedPaint(
+    _ snapshot: NativeSwiftDocumentSnapshot, events: [NativeSwiftEvent],
+    against report: NativeMacPolicyReport
+  ) throws {
+    let budget = try validateSnapshot(snapshot, limits: report.limits)
+    let refined = NativeMacPolicyReport(
+      diagnostics: report.diagnostics, budget: budget, limits: report.limits)
+    try validate(events: events, against: refined)
+  }
+
+  private static func validateSnapshot(
+    _ snapshot: NativeSwiftDocumentSnapshot, limits: RemoteComposeNativeExecutionLimits
+  ) throws -> NativeFrameBudget
   {
     var budget = NativeFrameBudget(hostStrings: snapshot.hostStrings)
     try budget.validateDocumentDimensions(
-      [Double(snapshot.width), Double(snapshot.height)], limits: executionLimits)
+      [Double(snapshot.width), Double(snapshot.height)], limits: limits)
     var pending: [(NativeSwiftNodeSnapshot, Int)] = [(snapshot.root, 1)]
     while let (node, depth) = pending.popLast() {
-      try budget.recordNode(depth: depth, limits: executionLimits)
+      try budget.recordNode(depth: depth, limits: limits)
       try budget.recordStrings(
         [
           node.text?.value, node.custom?.config, node.accessibility?.contentDescription,
           node.accessibility?.text, node.accessibility?.stateDescription,
-        ], limits: executionLimits)
+        ], limits: limits)
       try budget.validateNumbers(
         [
           node.widthValue, node.heightValue, node.padding.left, node.padding.top,
@@ -128,23 +140,23 @@ public enum NativeMacPolicy {
           node.minimumHeight, node.maximumHeight, node.cornerRadius,
           node.spacing,
         ].map(Double.init), componentID: node.componentID, field: "layout",
-        limits: executionLimits)
+        limits: limits)
       for command in node.commands {
         try budget.recordCommand(
           pathElementCount: command.path.count, strings: command.typesetStrings,
-          limits: executionLimits)
+          limits: limits)
         try budget.validateNumbers(
           command.geometryValues.map(Double.init), componentID: node.componentID,
           field: "draw geometry",
-          limits: executionLimits)
+          limits: limits)
         try budget.validateNumbers(
           ([command.alpha, command.strokeWidth] + command.typesetTextSizes).map(Double.init),
           componentID: node.componentID,
-          field: "paint", limits: executionLimits)
+          field: NativeFrameBudget.paintField, limits: limits)
         for element in command.path {
           try budget.validateNumbers(
             element.values.map(Double.init), componentID: node.componentID, field: "path",
-            limits: executionLimits)
+            limits: limits)
         }
       }
       pending.append(contentsOf: node.children.map { ($0, depth + 1) })

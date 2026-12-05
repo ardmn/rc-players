@@ -70,6 +70,128 @@ enum ParsedResolutionStep {
   }
 }
 
+/// The value operations and canvases that can read a displayed ComponentValue.
+struct ParsedComponentPaintPlan {
+  let steps: [ParsedResolutionStep]
+  let bindings: [ParsedComponentValue]
+  let valueIDs: Set<Int>
+  let nodes: [ParsedNode]
+  let nodeIDs: Set<Int>
+
+  private init() {
+    steps = []
+    bindings = []
+    valueIDs = []
+    nodes = []
+    nodeIDs = []
+  }
+
+  init(
+    candidates: [ParsedNode], componentValues: [ParsedComponentValue],
+    steps: [ParsedResolutionStep], idLists: [Int: [Int]], matrices: [Int: ParsedMatrixExpression]
+  ) {
+    guard !candidates.isEmpty else {
+      self = Self()
+      return
+    }
+    var reached = Set(componentValues.map(\.valueID))
+
+    var readers: [Int: [Int]] = [:]
+    for (index, step) in steps.enumerated() {
+      step.forEachPaintInput(idLists: idLists, matrices: matrices) {
+        readers[$0, default: []].append(index)
+      }
+    }
+    var pendingIDs = Array(reached)
+    var visitedSteps: Set<Int> = []
+    while let registerID = pendingIDs.popLast() {
+      for reader in readers.removeValue(forKey: registerID) ?? [] where visitedSteps.insert(reader).inserted
+      {
+        steps[reader].forEachPaintOutput {
+          if reached.insert($0).inserted { pendingIDs.append($0) }
+        }
+      }
+    }
+    let paintNodes = candidates.filter { node in
+      node.commands.contains(where: {
+        $0.referencesPaintValue(where: reached.contains, matrices: matrices)
+      })
+    }
+    guard !paintNodes.isEmpty else {
+      self = Self()
+      return
+    }
+
+    bindings = componentValues
+    self.steps = steps.filter { step in
+      var writesReachedID = false
+      step.forEachPaintOutput { if reached.contains($0) { writesReachedID = true } }
+      return writesReachedID
+    }
+    for step in self.steps { step.forEachPaintOutput { reached.insert($0) } }
+    valueIDs = reached
+    nodes = paintNodes
+    nodeIDs = Set(paintNodes.map(\.componentID))
+  }
+}
+
+extension ParsedResolutionStep {
+  fileprivate func forEachPaintOutput(_ body: (Int) -> Void) {
+    switch self {
+    case .floatExpression(let expression) where expression.animationWords != nil: break
+    case .colorExpression(let expression): body(expression.outputID)
+    case .colorTheme(let outputID, _, _): body(outputID)
+    case .text(let operation): body(operation.outputID)
+    default: forEachNumericOutputID(body)
+    }
+  }
+
+  fileprivate func forEachPaintInput(
+    idLists: [Int: [Int]], matrices: [Int: ParsedMatrixExpression], _ body: (Int) -> Void
+  ) {
+    func words(_ words: [UInt32]) {
+      for operand in words {
+        if let inputID = NativeSwiftFloatExpression.referenceID(operand) { body(inputID) }
+      }
+    }
+    switch self {
+    case .floatExpression(let expression):
+      if expression.animationWords == nil { words(expression.words) }
+    case .integerExpression(_, let expression):
+      _ = NativeSwiftIntegerExpression.references(
+        where: {
+          body($0)
+          return false
+        }, mask: expression.mask, tokens: expression.tokens)
+    case .colorExpression(let expression):
+      words(expression.floatWords)
+      let mode = expression.modeAndAlpha & 0xff
+      if mode <= NativeSwiftColorExpressionMode.idIDInterpolate {
+        if mode & NativeSwiftColorExpressionMode.idColorInterpolate != 0 { body(expression.first) }
+        if mode & NativeSwiftColorExpressionMode.colorIDInterpolate != 0 { body(expression.second) }
+      }
+    case .colorAttribute(let attribute): body(attribute.colorID)
+    case .idLookup(let lookup): words([lookup.index])
+    case .dataMapLookup(let lookup): body(lookup.keyTextID)
+    case .text(let operation):
+      operation.textInputs(idLists: idLists).forEach(body)
+      switch operation {
+      case .fromFloat(let conversion): words([conversion.value])
+      case .lookupInt(let lookup): body(lookup.indexID)
+      case .lookup(let lookup): words([lookup.index])
+      case .transform(let transform), .subtext(let transform):
+        words([transform.start, transform.length])
+      case .merge: break
+      }
+    case .textLength(let length): body(length.textID)
+    case .matrixVectorMath(let operation):
+      words(operation.inputWords)
+      if let matrix = matrices[operation.matrixID] { words(matrix.words) }
+    case .colorTheme, .imageSize, .timeAttribute: break
+    }
+  }
+}
+
 struct ParsedDocument {
   let width: Int
   let height: Int
@@ -169,6 +291,7 @@ struct ParsedDocument {
   /// Whether a layout word reads a component-value output, so writing one invalidates subtree
   /// estimates (see `publishComponentValues`).
   let layoutReadsComponentValues: Bool
+  let componentPaint: ParsedComponentPaintPlan
 }
 
 struct ParsedDynamicFloatList {
@@ -242,7 +365,8 @@ struct ParsedColorExpression {
   var floatWords: [UInt32] {
     func word(_ value: Int) -> UInt32 { UInt32(bitPattern: Int32(truncatingIfNeeded: value)) }
     switch modeAndAlpha & 0xff {
-    case NativeSwiftColorExpressionMode.colorColorInterpolate...NativeSwiftColorExpressionMode.idIDInterpolate:
+    case NativeSwiftColorExpressionMode
+      .colorColorInterpolate...NativeSwiftColorExpressionMode.idIDInterpolate:
       return [word(third)]
     case NativeSwiftColorExpressionMode.hsv, NativeSwiftColorExpressionMode.argb:
       return [word(first), word(second), word(third)]
@@ -465,7 +589,8 @@ struct ParsedDrawCommand {
     self.nanSentinelIndices = nanSentinelIndices.filter {
       words.indices.contains($0) && NativeSwiftFloatExpression.referenceID(words[$0]) == 0
     }
-    staticValues = words.contains { NativeSwiftFloatExpression.referenceID($0) != nil }
+    staticValues =
+      words.contains { NativeSwiftFloatExpression.referenceID($0) != nil }
       ? nil : words.map(Float.init(bitPattern:))
     self.paint = paint
     self.path = path
@@ -492,6 +617,35 @@ struct ParsedDrawCommand {
       reads(words) || reads(path?.words ?? []) || reads(image?.destination ?? [])
       || reads(paint.gradient?.coordinateWords ?? [])
       || (path?.sourceReferences(where: componentValueIDs.contains) ?? false)
+  }
+
+  func referencesPaintValue(
+    where matches: (Int) -> Bool, matrices: [Int: ParsedMatrixExpression]
+  ) -> Bool {
+    func reads(_ words: [UInt32]) -> Bool {
+      words.contains { word in NativeSwiftFloatExpression.referenceID(word).map(matches) ?? false }
+    }
+    if reads(words) || reads([paint.textSize, paint.strokeWidth, alphaWord ?? paint.alpha])
+      || (path?.references(where: matches) ?? false)
+      || [textID, paint.colorID, paint.colorFilterID].compactMap({ $0 }).contains(where: matches)
+    {
+      return true
+    }
+    if let image, reads(image.source) || reads(image.destination) || reads([image.scaleFactor]) {
+      return true
+    }
+    if let gradient = paint.gradient,
+      reads(gradient.coordinateWords) || reads(gradient.stopWords)
+        || gradient.colorWords.enumerated().contains(where: { index, word in
+          index < 16 && gradient.colorRegister & (1 << index) != 0 && matches(word)
+        })
+    {
+      return true
+    }
+    if let matrixID = paint.shaderMatrixID, let matrix = matrices[matrixID] {
+      return reads(matrix.words)
+    }
+    return false
   }
 
   func resolve(
