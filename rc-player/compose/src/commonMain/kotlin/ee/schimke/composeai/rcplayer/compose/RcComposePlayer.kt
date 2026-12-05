@@ -5492,18 +5492,7 @@ private fun RcPlayerState.dimensionConstraintDp(value: Float, density: Density):
   if (value == -1f) value
   else
     rcDimensionConstraintDp(value, density.density, document.header.densityBehavior)
-      .coerceAtMost(MAX_COMPOSE_CONSTRAINT_PX / density.density)
-
-/**
- * Compose packs both axes into one [Constraints]; this bound fits beside any valid other axis. Keep
- * the standard Compose size modifiers as the owner of all other sizing behavior.
- */
-private const val MAX_COMPOSE_CONSTRAINT_PX = 8_190f
-
-internal fun Dp.capForComposeConstraints(density: Density): Dp =
-  if (value * density.density > MAX_COMPOSE_CONSTRAINT_PX - 0.5f)
-    (MAX_COMPOSE_CONSTRAINT_PX / density.density).dp
-  else this
+      .capForComposeConstraints(density)
 
 private fun Modifier.applyWidthRange(
   minimum: Float,
@@ -9327,13 +9316,13 @@ private class RcFlatEngine(
         fixWidth(
           px(state.resolve(width.value))
             .roundHalfUpToInt()
-            .coerceAtMost(MAX_COMPOSE_CONSTRAINT_PX.toInt()),
+            .coerceAtMost(RC_COMPOSE_CONSTRAINT_PX.toInt()),
         )
       RcDimensionType.EXACT_DP ->
         fixWidth(
           (state.resolve(width.value) * scope.density)
             .roundHalfUpToInt()
-            .coerceAtMost(MAX_COMPOSE_CONSTRAINT_PX.toInt()),
+            .coerceAtMost(RC_COMPOSE_CONSTRAINT_PX.toInt()),
         )
       RcDimensionType.FILL,
       RcDimensionType.FILL_PARENT_MAX_WIDTH ->
@@ -9349,13 +9338,13 @@ private class RcFlatEngine(
         fixHeight(
           px(state.resolve(height.value))
             .roundHalfUpToInt()
-            .coerceAtMost(MAX_COMPOSE_CONSTRAINT_PX.toInt()),
+            .coerceAtMost(RC_COMPOSE_CONSTRAINT_PX.toInt()),
         )
       RcDimensionType.EXACT_DP ->
         fixHeight(
           (state.resolve(height.value) * scope.density)
             .roundHalfUpToInt()
-            .coerceAtMost(MAX_COMPOSE_CONSTRAINT_PX.toInt()),
+            .coerceAtMost(RC_COMPOSE_CONSTRAINT_PX.toInt()),
         )
       RcDimensionType.FILL,
       RcDimensionType.FILL_PARENT_MAX_HEIGHT ->
