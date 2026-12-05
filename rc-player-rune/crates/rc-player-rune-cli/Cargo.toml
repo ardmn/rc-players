@@ -1,0 +1,20 @@
+[package]
+name = "rc-player-rune-cli"
+description = "Standalone Rune desktop viewer, headless PNG renderer, and structural dumper for Remote Compose (.rc) documents"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+readme = "README.md"
+publish = false
+
+[[bin]]
+name = "rc-player-rune"
+path = "src/main.rs"
+
+[dependencies]
+rc-player-core.workspace = true
+rc-player-rune.workspace = true
+rune.workspace = true
