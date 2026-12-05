@@ -1549,7 +1549,7 @@ private final class NativeMacDocumentView: NSView, NativeMacDocumentFrames {
   private let onDiagnostics: (RemoteComposeNativePlayerDiagnostics) -> Void
   private let onError: (String) -> Void
   private var snapshot: NativeSwiftDocumentSnapshot
-  private var installedPolicy: NativeMacPolicyReport
+  private var installedPaintPolicy: NativeMacPolicyReport?
   private var paintFrameEvents: [NativeSwiftEvent] = []
   private let componentSizePaintIDs: Set<Int>
   private var paintWasRefined = false
@@ -1711,8 +1711,8 @@ private final class NativeMacDocumentView: NSView, NativeMacDocumentFrames {
         reducesMotion: hostConditions.reducesMotion, systemSeconds: hostConditions.systemSeconds)
       : nil
     self.snapshot = snapshot
-    installedPolicy = report
     componentSizePaintIDs = session.componentSizePaintIDs
+    installedPaintPolicy = componentSizePaintIDs.isEmpty ? nil : report
     snapshotTimeSeconds = timeSeconds
     snapshotWallClock = wallClock
     self.fonts = fonts
@@ -1921,8 +1921,10 @@ private final class NativeMacDocumentView: NSView, NativeMacDocumentFrames {
     let changedStateLayoutIDs = changedStateLayouts(
       from: snapshot.root, to: next.root)
     snapshot = next
-    installedPolicy = report
-    if !componentSizePaintIDs.isEmpty { paintFrameEvents = events }
+    if !componentSizePaintIDs.isEmpty {
+      installedPaintPolicy = report
+      paintFrameEvents = events
+    }
     paintWasRefined = false
     currentSnapshotUsesMeasurements = usesMeasurements
     if reportedDiagnostics != report.diagnostics {
@@ -2126,15 +2128,16 @@ private final class NativeMacDocumentView: NSView, NativeMacDocumentFrames {
   private func refinePaintGeometry(
     _ measurement: NativeAnimationMeasurements<NativeMacComponentView>
   ) {
+    guard let installedPaintPolicy else { return }
     do {
       let commands = try session.paintCommands(shownComponents: measurement.shown)
       let costChanged = try measurement.paintRequiresNewAccounting(
-        commands, budget: installedPolicy.budget, limits: installedPolicy.limits
+        commands, budget: installedPaintPolicy.budget, limits: installedPaintPolicy.limits
       ) { $0.hasPaintCost(of: $1) }
       if costChanged {
         try NativeMacPolicy.validateRefinedPaint(
           snapshot.replacingPaint(with: commands), events: paintFrameEvents,
-          against: installedPolicy)
+          against: installedPaintPolicy)
       }
       paintWasRefined = !commands.isEmpty
       for (id, owner) in measurement.paintOwners { owner.showPaintCommands(commands[id]) }
