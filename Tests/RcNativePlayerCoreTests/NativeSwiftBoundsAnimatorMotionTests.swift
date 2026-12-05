@@ -79,6 +79,21 @@ import Testing
     #expect(!host.animator.needsNextFrame)
   }
 
+  @Test func aFiniteTargetDoesNotProduceInfiniteOvershoot() {
+    var host = AnimatingHost(spec: .motion(easing: .cubicOvershoot))
+    var target = Bounds.wide
+    target.x = .greatestFiniteMagnitude
+    host.startAnimation(from: Bounds.narrow, to: target)
+
+    let overshootSeconds = 2 * Clock.oracleStepSeconds
+    let overshoot = host.frame(at: overshootSeconds, layingOut: target)
+    let retargeted = host.frame(
+      at: overshootSeconds + Clock.oracleStepSeconds / 2, layingOut: Bounds.wide)
+
+    #expect(overshoot.isFinite)
+    #expect(retargeted.isFinite)
+  }
+
   /// Mirrors the reference player's `anAnticipatingCurveNeverMakesASizeNegative`.
   @Test func anAnticipatingCurveNeverMakesASizeNegative() {
     var host = AnimatingHost(spec: .motion(easing: .cubicAnticipate))

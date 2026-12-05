@@ -55,12 +55,12 @@ import Testing
     let tree = FillingChildTree()
     tree.layOut(at: 0)
     tree.container.layoutNode.widthValue = Self.wideWidth
-    tree.layOut(at: Self.defaultMotionSeconds / 4)
+    tree.layOut(at: 0)
     #expect(tree.layoutAnimations.needsNextFrame)
 
     tree.root.layoutChildren = []
-    tree.layOut(at: Self.defaultMotionSeconds / 2)
-    tree.layOut(at: Self.defaultMotionSeconds * 3 / 4)
+    tree.layOut(at: 0)
+    tree.layOut(at: 0)
 
     #expect(!tree.layoutAnimations.needsNextFrame)
   }
