@@ -250,17 +250,16 @@
       view.namedValueSeed = {
         [(name: NativeTestDocuments.shownName, value: .integer(Self.visible))]
       }
-      // Invalid limits fail the open before it starts, so the first session never opens.
-      var invalid = RemoteComposeNativeExecutionLimits.default
-      invalid.maximumFrameWork = 0
-      view.configureExecutionLimits(invalid)
+      // A document over the size limit is refused before its session opens.
+      let tinyDocumentLimit = try RemoteComposeNativeExecutionLimits(maximumDocumentBytes: 1)
+      view.configureExecutionLimits(tinyDocumentLimit)
       #expect(!view.isOpeningDocument && errors.count == 1)
       #expect(
         await view.submit(.integer(Self.visible), for: NativeTestDocuments.shownName) == .refused)
 
       var firstFrames: [Bool?] = []
       view.onSessionOpened = { [unowned view] in firstFrames.append(isBoxShown(in: view)) }
-      view.configureExecutionLimits(.default)
+      view.configureExecutionLimits(.init())
       try await waitUntil("the reopen finishes") { !view.isOpeningDocument }
       #expect(errors.count == 1)
       #expect(firstFrames == [true])
@@ -277,8 +276,8 @@
       policy: RemoteComposeNativePlayerCompatibilityPolicy
     ) async throws {
       var errors: [RemoteComposeNativePlayerError] = []
-      var limits = RemoteComposeNativeExecutionLimits.default
-      limits.maximumTextBytes = NativeTestDocuments.textLimitBytes
+      let limits = try RemoteComposeNativeExecutionLimits(
+        maximumTextBytes: NativeTestDocuments.textLimitBytes)
       let view = RemoteComposeNativePlayerView(
         data: NativeTestDocuments.label(), compatibilityPolicy: policy, executionLimits: limits,
         resourceResolver: nil, onError: { errors.append($0) })
@@ -308,8 +307,8 @@
     /// value would stay there and fail every later frame, refusing every later write.
     @Test func aSeedValueThatBreaksALimitIsLeftOutAndLaterWritesAreTaken() async throws {
       var errors: [RemoteComposeNativePlayerError] = []
-      var limits = RemoteComposeNativeExecutionLimits.default
-      limits.maximumTextBytes = NativeTestDocuments.textLimitBytes
+      let limits = try RemoteComposeNativeExecutionLimits(
+        maximumTextBytes: NativeTestDocuments.textLimitBytes)
       let view = RemoteComposeNativePlayerView(
         data: NativeTestDocuments.label(), executionLimits: limits, resourceResolver: nil,
         onError: { errors.append($0) })

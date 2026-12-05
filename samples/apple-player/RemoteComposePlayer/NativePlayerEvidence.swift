@@ -130,7 +130,7 @@ private enum NativePlayerEvidence {
       let document = try NativeDocument(
         frame: NativeSnapshotSessionHandle.Frame(
           session: session, snapshot: snapshot, wallClock: nil),
-        timeSeconds: 0, limits: .default)
+        timeSeconds: 0, limits: .init())
       let cache = NativeImageCache(
         countLimit: RemoteComposeNativeResourceLimits.default.maximumResourceCount,
         totalCostLimit: RemoteComposeNativeResourceLimits.default.maximumDecodedImageBytes)
@@ -153,7 +153,7 @@ private enum NativePlayerEvidence {
       let updatedDocument = try NativeDocument(
         frame: NativeSnapshotSessionHandle.Frame(
           session: session, snapshot: updated, wallClock: nil),
-        timeSeconds: 0, limits: .default)
+        timeSeconds: 0, limits: .init())
       _ = view.update(
         document: updatedDocument, resources: resources, customComponents: customComponents)
       view.layoutIfNeeded()

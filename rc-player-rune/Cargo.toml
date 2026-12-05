@@ -1,0 +1,37 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/rc-player-rune",
+    "crates/rc-player-rune-cli",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.99"
+license = "Apache-2.0"
+repository = "https://github.com/yschimke/rc-players"
+homepage = "https://github.com/yschimke/rc-players/tree/main/rc-player-rune"
+
+[workspace.dependencies]
+rc-player-core = { path = "../rc-player-gpui/crates/rc-player-core" }
+rc-player-rune = { path = "crates/rc-player-rune" }
+rune = { git = "https://github.com/anomalyco/rune", rev = "ab1a2a6e3a92039e46d1c965fe9959026a90f5ad" }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
+
+[patch.crates-io]
+wgpu-hal = { git = "https://github.com/anomalyco/rune", rev = "ab1a2a6e3a92039e46d1c965fe9959026a90f5ad" }
+naga = { git = "https://github.com/anomalyco/rune", rev = "ab1a2a6e3a92039e46d1c965fe9959026a90f5ad" }
+winit = { git = "https://github.com/anomalyco/rune", rev = "ab1a2a6e3a92039e46d1c965fe9959026a90f5ad" }
+sctk-adwaita = { git = "https://github.com/anomalyco/rune", rev = "ab1a2a6e3a92039e46d1c965fe9959026a90f5ad" }
+parley_engine = { git = "https://github.com/anomalyco/rune", rev = "ab1a2a6e3a92039e46d1c965fe9959026a90f5ad" }
+accesskit_windows = { git = "https://github.com/anomalyco/rune", rev = "ab1a2a6e3a92039e46d1c965fe9959026a90f5ad" }
+accesskit_atspi_common = { git = "https://github.com/anomalyco/rune", rev = "ab1a2a6e3a92039e46d1c965fe9959026a90f5ad" }
+accesskit_unix = { git = "https://github.com/anomalyco/rune", rev = "ab1a2a6e3a92039e46d1c965fe9959026a90f5ad" }
+accesskit_macos = { git = "https://github.com/anomalyco/rune", rev = "ab1a2a6e3a92039e46d1c965fe9959026a90f5ad" }
+
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
