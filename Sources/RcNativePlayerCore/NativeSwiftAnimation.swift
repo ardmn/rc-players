@@ -294,6 +294,12 @@ final class NativeSwiftFloatAnimationRuntime {
   func evaluate(target: Float, at time: Float) -> Float {
     if let springStiffness {
       if target != lastTarget {
+        if !springIsFinite {
+          // A step towards a NaN or infinite target left the spring non-finite; it restarts at
+          // rest on the next target, as AndroidX CL 4474215 (b/591464230) does.
+          springPosition = target
+          springVelocity = 0
+        }
         springTarget = Double(target)
         lastTarget = target
         lastChange = time
@@ -329,7 +335,11 @@ final class NativeSwiftFloatAnimationRuntime {
   }
 
   func isAnimating(at time: Float) -> Bool {
-    if let springStiffness { return !springIsStopped(stiffness: springStiffness) }
+    if let springStiffness {
+      // Towards a NaN target no frame is needed (AndroidX `FloatExpression.apply`), nor once the
+      // state is NaN or infinite: no frame can change that.
+      return !springIsStopped(stiffness: springStiffness) && springIsFinite && !springTarget.isNaN
+    }
     return !initialValue.isNaN && !targetValue.isNaN && initialValue != targetValue
       && time - lastChange < duration
   }
@@ -368,6 +378,9 @@ final class NativeSwiftFloatAnimationRuntime {
     if delta < -wrap / 2 { delta += wrap } else if delta > wrap / 2 { delta -= wrap }
     return delta
   }
+
+  /// Whether the spring's position and velocity are finite (CL 4474215's `isFinite`).
+  private var springIsFinite: Bool { springPosition.isFinite && springVelocity.isFinite }
 
   private func springIsStopped(stiffness: Double) -> Bool {
     let displacement = Double(springPosition) - springTarget

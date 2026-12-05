@@ -79,10 +79,12 @@ public enum NativeTexturePolicy {
     let clip = context.boundingBoxOfClipPath
     guard !clip.isEmpty, !clip.isInfinite, !clip.isNull else { return }
     let clipInBitmap = clip.applying(shaderTransform.inverted())
-    let minX = Int(floor(clipInBitmap.minX / width))
-    let maxX = Int(floor(clipInBitmap.maxX / width))
-    let minY = Int(floor(clipInBitmap.minY / height))
-    let maxY = Int(floor(clipInBitmap.maxY / height))
+    // The tile range, in floating point until it is known to be small: a nearly singular matrix
+    // maps the clip past any `Int`, and `Int(_:)` traps on that and on NaN.
+    let minX = floor(clipInBitmap.minX / width)
+    let maxX = floor(clipInBitmap.maxX / width)
+    let minY = floor(clipInBitmap.minY / height)
+    let maxY = floor(clipInBitmap.maxY / height)
 
     func drawTile(_ x: Int, _ y: Int) {
       context.saveGState()
@@ -104,12 +106,16 @@ public enum NativeTexturePolicy {
     }
     let columns = maxX - minX + 1
     let rows = maxY - minY + 1
-    guard columns > 0, rows > 0, columns * rows <= maximumTiles else {
+    // `Int(_:)` traps on NaN and past `Int.max`; such a range paints one tile.
+    let largestTileIndex = CGFloat(Int.max).nextDown
+    guard columns > 0, rows > 0, columns * rows <= CGFloat(maximumTiles),
+      [minX, maxX, minY, maxY].allSatisfy({ abs($0) <= largestTileIndex })
+    else {
       drawTile(0, 0)
       return
     }
-    for y in minY...maxY {
-      for x in minX...maxX { drawTile(x, y) }
+    for y in Int(minY)...Int(maxY) {
+      for x in Int(minX)...Int(maxX) { drawTile(x, y) }
     }
   }
 }

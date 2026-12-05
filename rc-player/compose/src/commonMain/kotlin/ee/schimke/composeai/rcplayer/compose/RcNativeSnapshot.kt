@@ -70,6 +70,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcWidthInModifier
 import ee.schimke.composeai.rcplayer.protocol.RcWidthModifier
 import ee.schimke.composeai.rcplayer.protocol.RcZIndexModifier
 import ee.schimke.composeai.rcplayer.protocol.referencesMovingSystemVariable
+import ee.schimke.composeai.rcplayer.runtime.RC_NORMAL_TEXT_WEIGHT
 import ee.schimke.composeai.rcplayer.runtime.RcClickActionBlock
 import ee.schimke.composeai.rcplayer.runtime.RcClickActionType
 import ee.schimke.composeai.rcplayer.runtime.RcComponentGeometry
@@ -587,6 +588,13 @@ internal constructor(
   }
 }
 
+/** A `TextLayout`'s size in points: Android's size rule is in pixels, so it applies first. */
+private fun nativeTextSize(
+  operation: RcTextLayout,
+  state: RcPlayerState,
+  document: RcDocument,
+): Float = rcTextSizePixels(state.resolve(operation.fontSize)) / document.header.density
+
 private fun requireValidNativeTime(timeSeconds: Float) {
   require(timeSeconds.isFinite() && timeSeconds >= 0f) {
     "Native snapshot time must be finite and non-negative"
@@ -1032,7 +1040,7 @@ public object RcNativeSnapshotBridge {
               val childOperation = childContainers[index].operation
               return when (childOperation) {
                 is RcTextLayout -> {
-                  val fontSize = state.resolve(childOperation.fontSize) / document.header.density
+                  val fontSize = nativeTextSize(childOperation, state, document)
                   val text = state.text(childOperation.textId).orEmpty()
                   if (horizontal) text.length * fontSize * 0.55f
                   else fontSize * 1.2f * childOperation.maxLines.coerceAtMost(2)
@@ -1193,9 +1201,9 @@ public object RcNativeSnapshotBridge {
                 ),
             )
       } else if (operation is RcTextLayout) {
-        val size = state.resolve(operation.fontSize) / document.header.density
-        val weight = state.resolve(operation.fontWeight).coerceIn(1f, 1000f)
-        require(size.isFinite() && size > 0f) { "TextLayout font size must be finite and positive" }
+        val size = nativeTextSize(operation, state, document)
+        val weight = rcTextWeight(state.resolve(operation.fontWeight))
+        require(size > 0f) { "TextLayout font size must be positive" }
         require(operation.textAlign in 1..6) {
           "TextLayout alignment ${operation.textAlign} is invalid"
         }
@@ -1249,6 +1257,7 @@ public object RcNativeSnapshotBridge {
             .lastOrNull { it.id == 5 }
             ?.value
             ?.let(state::resolve)
+            ?.let(::rcTextSizePixels)
             ?.div(document.header.density) ?: 36f
         val weight =
           properties
@@ -1256,7 +1265,7 @@ public object RcNativeSnapshotBridge {
             .lastOrNull { it.id == 7 }
             ?.value
             ?.let(state::resolve)
-            ?.coerceIn(1f, 1000f) ?: 400f
+            ?.let(::rcTextWeight) ?: RC_NORMAL_TEXT_WEIGHT.toFloat()
         fun intProperty(id: Int, default: Int): Int =
           properties
             .filterIsInstance<RcTextStyleProperty.IntValue>()
@@ -1286,7 +1295,7 @@ public object RcNativeSnapshotBridge {
         val fontStyle = intProperty(6, 0)
         val fontFamilyId = intProperty(8, -1)
         val familyName = state.text(fontFamilyId)
-        val alignment = intProperty(9, RcTextLayout.ALIGN_LEFT)
+        val alignment = RcTextLayout.alignmentOf(intProperty(9, RcTextLayout.ALIGN_LEFT))
         val overflow = intProperty(10, RcTextLayout.OVERFLOW_CLIP)
         val maxLines = intProperty(11, Int.MAX_VALUE)
         val letterSpacing = floatProperty(12, 0f)
@@ -2272,7 +2281,12 @@ public object RcNativeSnapshotBridge {
         }
       require(index + argumentCount <= operation.words.size) { "Paint command $type is truncated" }
       when (type) {
-        1 -> paint.textSize = state.resolveWord(operation.words[index++])
+        1 ->
+          paint.textSize =
+            rcTextSizePixels(
+              size = state.resolveWord(operation.words[index++]),
+              previous = paint.textSize,
+            )
         4 -> paint.color = operation.words[index++]
         5 -> paint.strokeWidth = state.resolveWord(operation.words[index++])
         8 -> paint.stroke = command ushr 16 == 1

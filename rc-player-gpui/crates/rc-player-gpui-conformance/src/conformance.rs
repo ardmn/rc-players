@@ -544,7 +544,7 @@ pub fn run_conformance_daemon() -> Result<(), String> {
 
 /// Exact Porter-Duff SRC_OVER alpha recovery from two renders of the same scene over black
 /// `(0, 0, 0)` and white `(255, 255, 255)` backdrops.
-fn recover_alpha_from_black_and_white(
+pub fn recover_alpha_from_black_and_white(
     black: &image::RgbaImage,
     white: &image::RgbaImage,
 ) -> image::RgbaImage {

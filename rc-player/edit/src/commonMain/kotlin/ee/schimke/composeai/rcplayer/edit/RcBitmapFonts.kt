@@ -36,9 +36,11 @@ import ee.schimke.composeai.rcplayer.protocol.RcTextData
 import ee.schimke.composeai.rcplayer.protocol.RcTextLayout
 import ee.schimke.composeai.rcplayer.protocol.RcTextStyleProperty
 import ee.schimke.composeai.rcplayer.protocol.RcWidthModifier
+import ee.schimke.composeai.rcplayer.runtime.RC_NORMAL_TEXT_WEIGHT
 import ee.schimke.composeai.rcplayer.runtime.RcFloatExpressionEvaluator
 import ee.schimke.composeai.rcplayer.runtime.RcStyledText
 import ee.schimke.composeai.rcplayer.runtime.RcTextRasterizer
+import ee.schimke.composeai.rcplayer.runtime.rcFontWeight
 import kotlin.math.ceil
 import kotlin.math.round
 
@@ -792,7 +794,7 @@ private fun plan(
     return values.float(reference, at)?.takeIf { it.referencedId == null }?.value
   }
   val fontSize = float(P_FONT_SIZE, 36f) ?: return null
-  val weight = float(P_FONT_WEIGHT, 400f) ?: return null
+  val weight = rcFontWeight(float(P_FONT_WEIGHT, RC_NORMAL_TEXT_WEIGHT.toFloat()) ?: return null)
   val letterSpacing = float(P_LETTER_SPACING, 0f) ?: return null
   val lineHeightAdd = float(P_LINE_HEIGHT_ADD, 0f) ?: return null
   val lineHeightMultiplier = float(P_LINE_HEIGHT_MULTIPLIER, 1f) ?: return null
@@ -828,7 +830,7 @@ private fun plan(
       fontData = fontData[int(P_FONT_FAMILY, -1)]?.data,
       fontSize = fontSize,
       // The wire's style is an enum, not a typeface bitmask: italic is 1, and weight is its own.
-      weight = round(weight).toInt().coerceIn(1, 1000),
+      weight = weight,
       italic = style == FONT_STYLE_ITALIC,
       // A constant colour, with masks: a white mask its canvas tints, as a live colour's is.
       color = if (masks && tintable) WHITE else constantColor ?: WHITE,

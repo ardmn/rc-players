@@ -22,3 +22,12 @@ const h = new HeightModifier(HeightModifier.EXACT_DP, bits);
 h.updateVariables(ctx);
 assert.equal(h.getValue(), 24, 'height variable is read as raw dp');
 console.log('exact-dp ok');
+
+// A literal CoreText size is dp in a DP document, as AndroidX's remote-core reads it: drawn at the
+// host's density, not one pixel per sp.
+import { coreTextLiteralSize } from './core/operations/layout/managers/CoreText';
+assert.equal(coreTextLiteralSize(15, { getDensity: () => 2, getDensityBehavior: () => 2 }), 30, 'dp text is scaled');
+assert.equal(coreTextLiteralSize(15, { getDensity: () => 2, getDensityBehavior: () => 0 }), 15, 'legacy text is not');
+assert.equal(coreTextLiteralSize(15, { getDensity: () => 2, getDensityBehavior: () => 1 }), 15, 'pixel text is not');
+assert.equal(coreTextLiteralSize(15, { getDensity: () => NaN, getDensityBehavior: () => 2 }), 15);
+console.log('core-text-size ok');

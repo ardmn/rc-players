@@ -2684,7 +2684,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   /// constraint it was measured under gave — as Compose chooses it — so layout reuses it rather than
   /// searching again inside the box it produced, where "strictly shorter" would pick a smaller one.
   private var autosizedTexts: [MacAvailableSpace: MacAutosizedText] = [:]
-  /// Whether the marquee's content overflows, so it moves and needs frames.
+  /// Whether the marquee can sweep and its content overflows, so it moves and needs frames.
   private var marqueeMoves = false
   private(set) var componentChildren: [NativeMacComponentView]
   private var inputView: NativeMacInputView?
@@ -3345,7 +3345,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
               marquee.offset(
                 overflowDistance: max(overflow, 0), density: 1,
                 elapsedSeconds: documentView?.marqueeElapsedSeconds ?? 0)),
-            moves: overflow > 0 && overflow.isFinite)
+            moves: marquee.moves(overflowDistance: overflow, density: 1))
           label.frame = NSRect(
             x: content.minX + marqueeOffset - inset, y: content.minY,
             width: max(content.width, natural) + inset * 2, height: height)
@@ -3388,13 +3388,13 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
       marquee.offset(
         overflowDistance: max(overflow, 0), density: 1,
         elapsedSeconds: documentView?.marqueeElapsedSeconds ?? 0))
-    setMarquee(offset: offset, moves: overflow > 0 && overflow.isFinite)
+    setMarquee(offset: offset, moves: marquee.moves(overflowDistance: overflow, density: 1))
     guard offset != 0 else { return }
     for child in componentChildren { child.frame.origin.x += offset }
   }
 
   /// Records where the marquee is and whether it can move, telling the document view when the
-  /// latter changes: frames are requested only while some marquee overflows.
+  /// latter changes: frames are requested only while some marquee overflows and can sweep.
   private func setMarquee(offset: CGFloat, moves: Bool) {
     marqueeOffset = offset
     guard marqueeMoves != moves else { return }
@@ -3402,7 +3402,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     documentView?.frameDemandChanged()
   }
 
-  /// Whether this component or any below it has a marquee whose content overflows.
+  /// Whether this component or any below it has a marquee that moves.
   var hasMovingMarquee: Bool {
     marqueeMoves || componentChildren.contains { $0.hasMovingMarquee }
   }
@@ -3891,7 +3891,7 @@ final class NativeMacCanvasView: NSView {
     // overflow it, while a malformed or fixed draw must never leak outside it.
     context.saveGState()
     context.clip(to: destination)
-    let target = scaledImageDestination(
+    let target = NativeImageGeometry.destination(
       source: source, destination: destination, scaleType: draw.scaleType,
       scaleFactor: CGFloat(draw.scaleFactor))
     // The paint's filter quality, bilinear when it named none, as the reference players filter;
@@ -3928,51 +3928,6 @@ final class NativeMacCanvasView: NSView {
       return cgImage
     }
     return image.cgImage(forProposedRect: nil, context: nil, hints: nil)
-  }
-
-  private func scaledImageDestination(
-    source: NSRect, destination: NSRect, scaleType: Int, scaleFactor: CGFloat
-  ) -> NSRect {
-    guard source.width > 0, source.height > 0, destination.width >= 0, destination.height >= 0,
-      scaleFactor.isFinite
-    else { return .zero }
-    let sourceWidth = Int(source.width)
-    let sourceHeight = Int(source.height)
-    let destinationWidth = Int(destination.width)
-    let destinationHeight = Int(destination.height)
-    guard sourceWidth > 0, sourceHeight > 0, destinationWidth >= 0, destinationHeight >= 0 else {
-      return .zero
-    }
-    var width = destinationWidth
-    var height = destinationHeight
-    switch scaleType {
-    case NativeSwiftImageScaleType.none: width = sourceWidth; height = sourceHeight
-    case NativeSwiftImageScaleType.inside:
-      if !(destinationHeight > sourceHeight && destinationWidth > sourceWidth) {
-        if sourceWidth * destinationHeight > destinationWidth * sourceHeight {
-          height = destinationWidth * sourceHeight / sourceWidth
-        } else { width = destinationHeight * sourceWidth / sourceHeight }
-      } else { width = sourceWidth; height = sourceHeight }
-    case NativeSwiftImageScaleType.fitWidth: height = destinationWidth * sourceHeight / sourceWidth
-    case NativeSwiftImageScaleType.fitHeight: width = destinationHeight * sourceWidth / sourceHeight
-    case NativeSwiftImageScaleType.fit:
-      if sourceWidth * destinationHeight > destinationWidth * sourceHeight {
-        height = destinationWidth * sourceHeight / sourceWidth
-      } else { width = destinationHeight * sourceWidth / sourceHeight }
-    case NativeSwiftImageScaleType.crop:
-      if sourceWidth * destinationHeight < destinationWidth * sourceHeight {
-        height = destinationWidth * sourceHeight / sourceWidth
-      } else { width = destinationHeight * sourceWidth / sourceHeight }
-    case NativeSwiftImageScaleType.fillBounds: break
-    case NativeSwiftImageScaleType.fixed:
-      width = Int(CGFloat(sourceWidth) * scaleFactor)
-      height = Int(CGFloat(sourceHeight) * scaleFactor)
-    default: return .zero
-    }
-    return NSRect(
-      x: destination.minX + CGFloat((destinationWidth - width) / 2),
-      y: destination.minY + CGFloat((destinationHeight - height) / 2), width: CGFloat(width),
-      height: CGFloat(height))
   }
 
   private func path(_ commands: [NativeMacPathCommand]) -> CGPath {

@@ -106,7 +106,7 @@
     "nativeNesting": 256,
     "nativeDrawCommands": 50000,
     "nativePathElements": 100000,
-    "nativeTextBytes": 16384,
+    "nativeTextBytes": 196608,
     "nativeCanvasDimension": 16384,
     "nativeCoordinateMagnitude": 1000000,
     "nativeFrameWork": 200000,

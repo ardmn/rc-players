@@ -1035,7 +1035,7 @@ public enum NativeSwiftComponentOffscreenBuffer {
   }
 }
 
-/// A text's alignment: the low half of `TextLayout`'s alignment word, and the `CoreText` /
+/// A text's alignment: the low half of `TextLayout`'s alignment word and of the `CoreText` /
 /// `TextStyle` `textAlign` property. Every value `RcTextLayout.ALIGN_*` in `rc-player-protocol`'s
 /// `RcModel.kt` defines, which are AndroidX's `CoreText.TEXT_ALIGN_*` as the vendored
 /// `third_party/rc-embedded-player` `RcPlayerTextLayout.kt` and
@@ -1051,9 +1051,17 @@ public enum NativeSwiftTextAlignment: Int, Sendable, Equatable {
   case start = 5
   case end = 6
 
-  /// The alignment a wire value lays out with: its own case, or `start` for a value outside 1...6.
+  /// The bits of an alignment word that hold the alignment; flags sit above them, and AndroidX
+  /// reads `mTextAlign & 0xFFFF` (CoreText.java:173).
+  static let wireMask = 0xffff
+
+  /// How far the flags above the alignment sit in the word.
+  static let flagsShift = 16
+
+  /// The alignment a wire value lays out with: the case of its low 16 bits, or `start` for one
+  /// outside 1...6.
   public init(wireValue: Int) {
-    self = NativeSwiftTextAlignment(rawValue: wireValue) ?? .start
+    self = NativeSwiftTextAlignment(rawValue: wireValue & Self.wireMask) ?? .start
   }
 }
 

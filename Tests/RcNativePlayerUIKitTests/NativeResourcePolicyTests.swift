@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import RcNativePlayerCore
 import Testing
 
 @testable import RcNativePlayerUIKit
@@ -92,6 +93,87 @@ import Testing
         destination: CGRect(x: 0, y: 0, width: CGFloat.infinity, height: 1),
         scaleType: 6,
         scaleFactor: 1) == .zero)
+  }
+
+  /// `ImageScaling.adjustDrawToType` (ImageScaling.java:134-232) computes each size and offset in
+  /// `int`: a 3×2 bitmap fit into 100×101 is 100 × 2 / 3 = 66 high, centred (101 − 66) / 2 = 17
+  /// down, not 66.67 at 17.17.
+  @Test func aFitBitmapIsSizedAndCentredInWholePixels() {
+    let width = 100
+    let height = 101
+    let bitmap = CGRect(x: 0, y: 0, width: 3, height: 2)
+    let wholePixelFit = CGRect(x: 0, y: 17, width: width, height: 66)
+
+    let fit = NativeImageGeometry.destination(
+      source: bitmap, destination: CGRect(x: 0, y: 0, width: width, height: height),
+      scaleType: NativeSwiftImageScaleType.fit, scaleFactor: 1)
+
+    #expect(fit == wholePixelFit)
+  }
+
+  /// A fixed scale truncates too: a 3-pixel bitmap at 1.5× is `(int) 4.5` = 4 wide, centred
+  /// (11 − 4) / 2 = 3 in.
+  @Test func aFixedScaleBitmapIsSizedAndCentredInWholePixels() {
+    let side = 11
+    let bitmapSide = 3
+    let scaleFactor: CGFloat = 1.5
+    let wholePixelPlacement = CGRect(x: 3, y: 3, width: 4, height: 4)
+
+    let fixed = NativeImageGeometry.destination(
+      source: CGRect(x: 0, y: 0, width: bitmapSide, height: bitmapSide),
+      destination: CGRect(x: 0, y: 0, width: side, height: side),
+      scaleType: NativeSwiftImageScaleType.fixed, scaleFactor: scaleFactor)
+
+    #expect(fixed == wholePixelPlacement)
+  }
+
+  /// `ImageScaling` picks the dominant side from the `float` destination
+  /// (`sw * height > width * sh`, ImageScaling.java:190): a 3×2 bitmap in 7.9×5 is height
+  /// dominated (15 < 15.8), so it is 5 × 3 / 2 = 7 wide and 5 high, not 7 × 2 / 3 = 4 high.
+  @Test func aFitBitmapPicksItsDominantSideFromTheUnroundedDestination() {
+    let bitmap = CGRect(x: 0, y: 0, width: 3, height: 2)
+    let destination = CGRect(x: 0, y: 0, width: 7.9, height: 5)
+    let heightDominatedFit = CGRect(x: 0, y: 0, width: 7, height: 5)
+
+    let fit = NativeImageGeometry.destination(
+      source: bitmap, destination: destination, scaleType: NativeSwiftImageScaleType.fit,
+      scaleFactor: 1)
+
+    #expect(fit == heightDominatedFit)
+  }
+
+  /// `(int) (sw * mScaleFactor)` multiplies in `float` (ImageScaling.java:215-216): a 10-pixel
+  /// bitmap at 0.7f is exactly 7 wide, centred (10 − 7) / 2 = 1 in, where `Double` gives 6.99… = 6.
+  @Test func aFixedScaleMultipliesInSinglePrecision() {
+    let side = 10
+    let scaleFactorInexactInFloat = CGFloat(Float(0.7))
+    let singlePrecisionPlacement = CGRect(x: 1, y: 1, width: 7, height: 7)
+
+    let fixed = NativeImageGeometry.destination(
+      source: CGRect(x: 0, y: 0, width: side, height: side),
+      destination: CGRect(x: 0, y: 0, width: side, height: side),
+      scaleType: NativeSwiftImageScaleType.fixed, scaleFactor: scaleFactorInexactInFloat)
+
+    #expect(fixed == singlePrecisionPlacement)
+  }
+
+  /// Java's `(int)` cast saturates: a 3-pixel bitmap at a 1e30 fixed scale is `Integer.MAX_VALUE`
+  /// wide, centred (11 − MAX_VALUE) / 2 in, so AndroidX draws it hugely magnified, not nothing.
+  @Test func aFixedScalePastAnIntSaturatesAsAnIntCastDoes() {
+    let side = 11
+    let bitmapSide = 3
+    let scaleFactorPastAnInt: CGFloat = 1e30
+    let largestInt = CGFloat(Int32.max)
+    let centredOffset = ((CGFloat(side) - largestInt) / 2).rounded(.towardZero)
+    let saturatedPlacement = CGRect(
+      x: centredOffset, y: centredOffset, width: largestInt, height: largestInt)
+
+    let fixed = NativeImageGeometry.destination(
+      source: CGRect(x: 0, y: 0, width: bitmapSide, height: bitmapSide),
+      destination: CGRect(x: 0, y: 0, width: side, height: side),
+      scaleType: NativeSwiftImageScaleType.fixed, scaleFactor: scaleFactorPastAnInt)
+
+    #expect(fixed == saturatedPlacement)
   }
 
   private func expect(
