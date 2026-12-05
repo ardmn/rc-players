@@ -231,8 +231,8 @@
         initialWidth)
       for _ in 0..<3 { wire.u8(Op.containerEnd) }
 
-      var limits = RemoteComposeNativeExecutionLimits.default
-      limits.maximumCoordinateMagnitude = maximumCoordinate
+      let limits = try RemoteComposeNativeExecutionLimits(
+        maximumCoordinateMagnitude: maximumCoordinate)
       var errors: [RemoteComposeNativePlayerError] = []
       let view = RemoteComposeNativePlayerView(
         data: wire.data, executionLimits: limits, resourceResolver: nil,
