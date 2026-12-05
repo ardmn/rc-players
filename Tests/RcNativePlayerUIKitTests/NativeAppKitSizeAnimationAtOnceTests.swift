@@ -17,7 +17,7 @@
 
         let frame = try NativeAppKitWindowController.renderFrame(
           data: NativeTestDocuments.fillingBox(), viewport: sizeAnimationResizedViewport,
-          steps: [click], hostConditions: .activeAppWithMotion)
+          executionLimits: .init(), steps: [click], hostConditions: .activeAppWithMotion)
 
         #expect(
           try NativeSizeAnimationTree(frame.tree).bounds(of: NativeTestDocuments.boxID)
@@ -29,7 +29,7 @@
           at: Self.clickX, viewport: sizeAnimationDocumentSize)
 
         let frame = try NativeAppKitWindowController.renderFrame(
-          data: Documents.boxAsWideAsTheTouch(), steps: [click],
+          data: Documents.boxAsWideAsTheTouch(), executionLimits: .init(), steps: [click],
           hostConditions: .activeAppWithMotion)
 
         #expect(
@@ -55,7 +55,7 @@
           contentsOf: catalogCorpus.appendingPathComponent(edgeButtonDocumentName))
 
         let frame = try NativeAppKitWindowController.renderFrame(
-          data: edgeButton, timeSeconds: 0, hostConditions: .activeAppWithMotion)
+          data: edgeButton, timeSeconds: 0, executionLimits: .init(), hostConditions: .activeAppWithMotion)
 
         let tree = NativeSizeAnimationTree(frame.tree)
         let label = try tree.bounds(of: edgeButtonLabelID)
