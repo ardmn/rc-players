@@ -85,6 +85,24 @@
       #expect(try animated.showsTheWrittenWidth())
     }
 
+    @Test func aRejectedHostFrameDoesNotKeepTheDetachedPlayerAnimating() async throws {
+      let animated = try await WidthOraclePlayer.opened(hostRendersFrames: false)
+      let player = animated.player
+      let window = UIWindow.shown(holding: player)
+      defer { window.isHidden = true }
+      try await animated.writeTheOracleWidth()
+
+      player.displayLinkDidFire()
+      try #require(player.isBusy)
+      player.renderFrame(at: UIKitSizeAnimation.oracleStepSeconds)
+      let hostTookOver = player.hostRendersFrames
+      player.removeFromSuperview()
+      try await player.installThePendingFrame()
+
+      #expect(!hostTookOver)
+      #expect(try animated.showsTheWrittenWidth())
+    }
+
     /// The player's own display-link frames end the host's driving, even after the host rendered a
     /// frame: once it leaves its window, the next write shows at once.
     @Test func aPlayerThatAnimatedInAWindowShowsAWriteAtOnceAfterLeavingIt() async throws {

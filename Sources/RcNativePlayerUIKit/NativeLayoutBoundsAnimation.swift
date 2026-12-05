@@ -83,13 +83,14 @@ final class NativeLayoutAnimations {
   /// Records the root size and density; a change lands every component at once. With
   /// `heightFollowsDocument` (a host sized it to its measured height) only the width counts.
   func hostLaidOutRoot(size: CGSize, densityScale: CGFloat, heightFollowsDocument: Bool = false) {
-    let hostGivenSize = heightFollowsDocument ? CGSize(width: size.width, height: 0) : size
-    defer { hostLayout = (hostGivenSize, densityScale) }
-    guard let hostLayout,
-      hostLayout.rootSize != hostGivenSize || hostLayout.densityScale != densityScale
-    else { return }
+    defer { hostLayout = (size, densityScale) }
+    guard let hostLayout else { return }
 
-    hostChangedLayout()
+    let widthChanged = hostLayout.rootSize.width != size.width
+    let pinnedHeightChanged = !heightFollowsDocument && hostLayout.rootSize.height != size.height
+    if widthChanged || pinnedHeightChanged || hostLayout.densityScale != densityScale {
+      hostChangedLayout()
+    }
   }
 
   /// Lands this frame's layout without animating: the host itself changed it (text size, say).

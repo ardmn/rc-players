@@ -60,6 +60,22 @@
       #expect(await player.requestsNextFrameOnceDemandSettles(), "the animation is still running")
     }
 
+    @Test func aSameSizeProbeDoesNotLandAWidthAnimation() async throws {
+      let player = try await RemoteComposeNativePlayerView.openedWithoutAWindow(
+        documentBytes: Documents.boxWithAHostWidthFillingTheHeight())
+      player.contentSizing = .wrapContent
+      player.layoutIfNeeded()
+      try await player.writeHostValue(
+        UIKitSizeAnimation.otherWrittenWidth, named: Documents.measuredBoxWidthName)
+
+      let viewport = player.bounds.size
+      #expect(player.sizeThatFits(viewport) == viewport)
+      player.setNeedsLayout()
+      try await player.renderSixtyHertzFrame(SizeAnimationFrameClock.settledFrame / 2)
+
+      #expect(await player.requestsNextFrameOnceDemandSettles())
+    }
+
     /// A host that pins a wrapping player's height instead of taking its measured one changed the
     /// layout itself when it changes that height: it lands at once, as a width change does.
     @Test func aPinnedHeightChangeOfAWrappingPlayerLandsAtOnce() async throws {

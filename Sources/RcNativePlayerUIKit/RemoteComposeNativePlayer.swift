@@ -1181,8 +1181,7 @@
     /// Frames rendered this way drive size animations until the player's own frames take over,
     /// so a window-less player animates over them.
     public func renderFrame(at timeSeconds: TimeInterval) {
-      if resolvesFrames { hostRendersFrames = true }
-      requestFrame(at: timeSeconds)
+      requestFrame(at: timeSeconds, drivenByHost: true)
     }
 
     /// Whether a document is shown in an active scene, so a frame request is taken.
@@ -1193,9 +1192,10 @@
     }
 
     /// Resolves the frame at `timeSeconds`, for the host or the player's own frame driver.
-    private func requestFrame(at timeSeconds: TimeInterval) {
+    private func requestFrame(at timeSeconds: TimeInterval, drivenByHost: Bool = false) {
       guard resolvesFrames, case .presenting(let presentation) = state else { return }
       guard presentation.activity != .frame, presentation.pendingFrame == nil else { return }
+      if drivenByHost { hostRendersFrames = true }
       guard !presentation.hasOutstandingInput else {
         presentation.deferredFrameTime = timeSeconds
         return
@@ -1909,7 +1909,7 @@
       displayLink = nil
     }
 
-    fileprivate func displayLinkDidFire() {
+    func displayLinkDidFire() {
       // One frame for a one-shot request; the link is kept for the next request.
       if frameSchedule.requestsNextFrame, !frameSchedule.needsContinuousFrames {
         displayLink?.isPaused = true
