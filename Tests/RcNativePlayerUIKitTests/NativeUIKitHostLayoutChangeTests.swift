@@ -68,10 +68,12 @@
       try await player.writeHostValue(
         UIKitSizeAnimation.otherWrittenWidth, named: Documents.measuredBoxWidthName)
 
+      try #require(await player.requestsNextFrameOnceDemandSettles())
       let viewport = player.bounds.size
       #expect(player.sizeThatFits(viewport) == viewport)
       player.setNeedsLayout()
-      try await player.renderSixtyHertzFrame(SizeAnimationFrameClock.settledFrame / 2)
+      try await player.renderAndInstallFrame(
+        atSeconds: SizeAnimationFrameClock.defaultMotionSeconds / 2)
 
       #expect(await player.requestsNextFrameOnceDemandSettles())
     }
