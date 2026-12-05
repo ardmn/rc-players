@@ -76,7 +76,7 @@ final class NativeLayoutAnimations {
     let motionSeconds = motionClock.motionSeconds(
       documentSeconds: timeSeconds, systemSeconds: systemSeconds())
     updatingDemand { $0.beginFrame(at: motionSeconds) }
-    if !framesFollow { hostChangedLayout() }
+    if !framesFollow || motionClock.rebased { hostChangedLayout() }
   }
 
   /// Records the root size and density; a change lands every component at once. A wrapping
@@ -104,6 +104,7 @@ final class NativeLayoutAnimations {
     let containerNode = container.layoutNode
     let containerRunsLayoutComputes = NativeLayoutEngine.runsLayoutComputes(containerNode)
     updatingDemand { animator in
+      animator.recordLayoutPass()
       // A collapsible row or an empty FitBox hid itself: it shows again at once.
       if arrangement.containerIsHidden == true {
         animator.hideInCurrentFrame(componentID: containerNode.componentID)

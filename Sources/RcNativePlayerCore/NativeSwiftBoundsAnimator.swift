@@ -67,6 +67,11 @@ import Foundation
     componentsInCurrentFrame = 0
   }
 
+  /// Marks a layout pass so motions are pruned even when the container has no children.
+  public mutating func recordLayoutPass() {
+    hasLaidOutCurrentFrame = true
+  }
+
   /// Shows every component laid out until the next frame at its new bounds without animating: the
   /// host itself changed the layout (its size, density or text size).
   public mutating func landUntilNextFrame() {

@@ -204,7 +204,7 @@ func playSizeAnimationOracle(
 @MainActor
 final class NativeSizeAnimationLayoutItem: @preconcurrency NativeAnimatedLayoutItem {
   var layoutNode: NativeLayoutNode
-  let layoutChildren: [NativeSizeAnimationLayoutItem]
+  var layoutChildren: [NativeSizeAnimationLayoutItem]
   let layoutCache = NativeLayoutSizeCache()
   var frame: CGRect = .zero
   var bounds: CGRect { CGRect(origin: .zero, size: frame.size) }
