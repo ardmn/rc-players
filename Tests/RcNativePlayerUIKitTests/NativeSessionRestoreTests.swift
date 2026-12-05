@@ -30,9 +30,9 @@ import Testing
     let session = try Self.openDocument()
 
     let refusedNames = session.restoreNamedValues([
-      (name: Self.undeclaredName, value: .float(1)),
-      (name: Self.floatName, value: .float(2)),
-      (name: Self.floatName, value: .float(.nan)),
+      NativeStartingValue(name: Self.undeclaredName, namedValue: .float(1)),
+      NativeStartingValue(name: Self.floatName, namedValue: .float(2)),
+      NativeStartingValue(name: Self.floatName, namedValue: .float(.nan)),
     ])
 
     #expect(refusedNames == [Self.undeclaredName, Self.floatName])

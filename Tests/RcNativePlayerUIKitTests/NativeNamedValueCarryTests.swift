@@ -58,11 +58,21 @@
       let first = try await open()
       _ = try await first.apply(.setNamed("i", value: .integer(3)))
       _ = try await first.apply(.setNamed("s", value: .text("a")))
+      _ = try await first.apply(.setNamed("f", value: .float(2.5)))
       _ = try await first.apply(.setNamed("f", value: .float(1.5)))
       let carried = await written(first)
       #expect(carried == ["i": .integer(3), "s": .text("a"), "f": .float(1.5)])
-      let second = try await open(await first.writtenNamedValues())
+      let prepared = try NativeSwiftPreparedDocument.decode(
+        data: NativeTestDocuments.everyHostType())
+      let (second, _) = try await NativePlayerEngine.open(
+        prepared: prepared, startingValues: await first.carriedNamedValues())
       #expect(await written(second) == carried)
+    }
+
+    @Test func anEqualFloatWriteCreatesNoCarriedOverride() async throws {
+      let session = try await open()
+      _ = try await session.apply(.setNamed("f", value: .float(1.5)))
+      #expect(await written(session).isEmpty)
     }
 
     /// A named string the document computes (TextFromFloat) is never written, so it is not
@@ -194,6 +204,50 @@
       #expect(errors.count == 1, "the failed write was replayed: \(errors)")
       #expect(labelText(in: view) == NativeTestDocuments.labelInitial)
       #expect(await view.submit(.text("Ready"), for: NativeTestDocuments.labelName) == .accepted)
+    }
+
+    @Test(arguments: [false, true])
+    func aRefusedFloatWriteRetainsThePreviousOwnerAcrossReopen(wasPinned: Bool) async throws {
+      let inputName = "input"
+      let widthName = "drawWidth"
+      let (inputID, widthID) = (650, 651)
+      let initialWidth: Float = 10
+      let acceptedWidth: Float = 30
+      let nextInput: Float = 20
+      let maximumCoordinate: Double = 200
+      let refusedWidth = Float(maximumCoordinate) + 1
+      typealias Op = NativeSwiftWireOpcode
+      let wire = NativeTestWire()
+      wire.header(width: 100, height: 100)
+      wire.u8(Op.dataFloat).int(inputID).float(initialWidth)
+      wire.u8(Op.animatedFloat).int(widthID).int(1).int(NativeTestWire.reference(inputID))
+      wire.named(inputID, NativeTestWire.NamedType.float, inputName)
+      wire.named(widthID, NativeTestWire.NamedType.float, widthName)
+      wire.u8(Op.layoutRoot).int(1)
+      wire.u8(Op.layoutCanvas).int(2).int(-1)
+      wire.u8(Op.layoutCanvasContent).int(3)
+      wire.u8(Op.drawRect).float(0).float(0).int(NativeTestWire.reference(widthID)).float(10)
+      for _ in 0..<3 { wire.u8(Op.containerEnd) }
+
+      var limits = RemoteComposeNativeExecutionLimits.default
+      limits.maximumCoordinateMagnitude = maximumCoordinate
+      var errors: [RemoteComposeNativePlayerError] = []
+      let view = RemoteComposeNativePlayerView(
+        data: wire.data, executionLimits: limits, resourceResolver: nil,
+        onError: { errors.append($0) })
+      try await settled(view)
+      if wasPinned {
+        #expect(await view.setFloat(acceptedWidth, for: widthName))
+      }
+
+      #expect(await view.submit(.float(refusedWidth), for: widthName) == .refused)
+      try #require(errors.count == 1)
+      view.load(wire.data)
+      try await settled(view, "the retry settles")
+      #expect(errors.count == 1)
+      #expect(await view.setFloat(nextInput, for: inputName))
+      let afterRetry = await view.writtenNamedValues().first { $0.name == widthName }
+      #expect(afterRetry?.value == (wasPinned ? .float(acceptedWidth) : nil))
     }
 
     /// A starting value is checked against the first frame's whole budget, events included: one

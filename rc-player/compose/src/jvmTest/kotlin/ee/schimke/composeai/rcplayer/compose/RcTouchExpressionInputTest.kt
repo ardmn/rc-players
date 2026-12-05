@@ -1,6 +1,7 @@
 package ee.schimke.composeai.rcplayer.compose
 
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.input.pointer.pointerInput
@@ -11,6 +12,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.runSkikoComposeUiTest
 import androidx.compose.ui.unit.Density
 import ee.schimke.composeai.rcplayer.protocol.*
+import ee.schimke.composeai.rcplayer.runtime.RcNamedValue
 import ee.schimke.composeai.rcplayer.runtime.RcPlayerEvent
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -194,6 +196,38 @@ class RcTouchExpressionInputTest {
     }
 
   @Test
+  fun aDragTakesAHostPinnedTouchExpressionBack() =
+    runSkikoComposeUiTest(size = Size(PLAYER_SIDE, PLAYER_SIDE), density = Density(1f)) {
+      val hostValues =
+        mutableStateMapOf<String, RcNamedValue>(
+          TOUCH_NAME to RcNamedValue.FloatValue(HOST_POSITION),
+        )
+      val registry =
+        RcCustomComponentRegistry(
+          "probe" to { component, modifier -> BasicText(component.float(1).toString(), modifier) },
+        )
+      setContent {
+        RcComposePlayer(
+          document =
+            document(root = false, stopMode = RcTouchExpression.STOP_ENDS, namesTouch = true),
+          namedValues = hostValues,
+          customComponents = registry,
+        )
+      }
+      waitForIdle()
+      onNodeWithText(HOST_POSITION.toString()).assertExists()
+
+      onRoot().performTouchInput {
+        down(Offset(DRAG_START, PLAYER_SIDE / 2))
+        for (x in DRAG_POINTS) moveTo(Offset(x, PLAYER_SIDE / 2), delayMillis = FRAME_MILLIS)
+        up()
+      }
+      waitForIdle()
+
+      onNodeWithText(PLAYER_SIDE.toString()).assertExists()
+    }
+
+  @Test
   fun aFreeStandingGentleStopKeepsTheFallback() {
     // A component's expression settles snapping modes on release but has no fling yet.
     val report =
@@ -222,10 +256,11 @@ class RcTouchExpressionInputTest {
     expression: Boolean = true,
     touchReference: Int = 13,
     stopMode: Int = RcTouchExpression.STOP_ABSOLUTE_POS,
+    namesTouch: Boolean = false,
   ): RcDocument {
     val touch =
       RcTouchExpression(
-        100,
+        TOUCH_ID,
         literal(0f),
         literal(0f),
         literal(100f),
@@ -240,9 +275,14 @@ class RcTouchExpressionInputTest {
       RcHeader(RcVersion(1, 0, 0), legacyWidth = 100, legacyHeight = 100, modern = false),
       buildList {
         add(RcTextData(50, "probe"))
+        if (namesTouch) {
+          add(
+            RcNamedVariable(TOUCH_ID, RcNamedVariable.FLOAT_TYPE, RcHostNames.userName(TOUCH_NAME)),
+          )
+        }
         if (root && expression) add(touch)
         add(RcRootLayout(1))
-        add(RcCustomLayout(2, 0, 50, listOf(RcCustomProperty.float(1, reference(100)))))
+        add(RcCustomLayout(2, 0, 50, listOf(RcCustomProperty.float(1, reference(TOUCH_ID)))))
         add(RcWidthModifier(RcDimensionType.EXACT, literal(100f)))
         add(RcHeightModifier(RcDimensionType.EXACT, literal(100f)))
         add(RcPaddingModifier(literal(20f), literal(0f), literal(20f), literal(0f)))
@@ -260,4 +300,14 @@ class RcTouchExpressionInputTest {
   private fun reference(id: Int) = RcFloatWord(0x7fc00000 or id)
 
   private val end = RcNoArg(RcOpcodes.CONTAINER_END)
+
+  private companion object {
+    const val TOUCH_ID = 100
+    const val TOUCH_NAME = "touchValue"
+    const val HOST_POSITION = 7f
+    const val PLAYER_SIDE = 100f
+    const val DRAG_START = 30f
+    const val FRAME_MILLIS = 16L
+    val DRAG_POINTS = listOf(50f, 70f, 90f)
+  }
 }

@@ -285,7 +285,7 @@ private constructor(
   private val floatExpressionRuntimes = mutableMapOf<Int, RcFloatExpressionRuntime>()
 
   /**
-   * Ids a document action has written, which the document's own declarations must not rewrite.
+   * Ids a host or document action has overridden, which document outputs must leave alone.
    *
    * AndroidX's `RemoteComposeState.overrideFloat` / `overrideInteger` set a flag that makes every
    * later `updateFloat` / `updateInteger` on that id a no-op, and `ValueFloatChange`,
@@ -297,6 +297,8 @@ private constructor(
    * showed it.
    */
   private val overriddenFloats = mutableSetOf<Int>()
+  // The intersection of float overrides and initialized animations. Most host pins are inputs.
+  private var overriddenAnimationCount = 0
   private val overriddenIntegers = mutableSetOf<Int>()
   private val floatExpressions: Map<Int, RcFloatExpression> =
     seed?.floatExpressions
@@ -567,7 +569,14 @@ private constructor(
 
   /** Whether a stateful float tween or spring still needs another evaluation frame. */
   public val hasActiveFloatAnimations: Boolean
-    get() = floatExpressionRuntimes.values.any { it.isAnimating(frameTimeSeconds) }
+    get() =
+      if (overriddenAnimationCount == 0) {
+        floatExpressionRuntimes.values.any { it.isAnimating(frameTimeSeconds) }
+      } else {
+        floatExpressionRuntimes.any { entry ->
+          entry.value.isAnimating(frameTimeSeconds) && entry.key !in overriddenFloats
+        }
+      }
 
   /**
    * Variables the document itself keeps moving, as opposed to ones a host or an action pokes.
@@ -608,7 +617,8 @@ private constructor(
   }
 
   /** Whether [id] is one of the document's own moving values — see [continuouslyDrivenIds]. */
-  public fun isContinuouslyDriven(id: Int): Boolean = id in continuouslyDrivenIds
+  public fun isContinuouslyDriven(id: Int): Boolean =
+    id in continuouslyDrivenIds && acceptsDocumentFloat(id)
 
   public val rootContentBehavior: RcRootContentBehavior? =
     if (seed != null) seed.rootContentBehavior
@@ -683,7 +693,7 @@ private constructor(
         particleRandomSeed,
         particleLimits,
         ::resolve,
-        ::setFloat,
+        ::updateFloat,
       ) {
         effectSink(RcPlayerEffect.NextFrame)
       }
@@ -927,7 +937,7 @@ private constructor(
         15 -> selected.dayOfYear.toFloat()
         else -> return
       }
-    setFloat(operation.outId, value)
+    updateFloat(id = operation.outId, value = value)
   }
 
   /** A time attribute that measures from now reads the clock, and so needs a frame as it moves. */
@@ -1001,7 +1011,7 @@ private constructor(
     while (value < until) {
       require(iterations++ < MAX_LOOP_ITERATIONS) { "Loop exceeds $MAX_LOOP_ITERATIONS iterations" }
       if (operation.indexVariableId != 0) {
-        setFloat(operation.indexVariableId, value)
+        updateFloat(id = operation.indexVariableId, value = value)
         loopDependents(operation.indexVariableId).forEach(::applyFloatExpression)
       }
       block(value)
@@ -1071,7 +1081,10 @@ private constructor(
         texts[operation.outId] = value
       }
       is RcTextLength ->
-        setFloat(operation.outId, texts[operation.textId].orEmpty().length.toFloat())
+        updateFloat(
+          id = operation.outId,
+          value = texts[operation.textId].orEmpty().length.toFloat(),
+        )
       is RcTextSubtext -> {
         val value = texts[operation.textId].orEmpty()
         // Clamped to the text, as AndroidX's substring is: a range past a shorter value than the
@@ -1144,10 +1157,13 @@ private constructor(
           RcIdMap.TYPE_STRING -> texts[operation.outId] = requireNotNull(texts[entry.id])
           RcIdMap.TYPE_INT ->
             setInteger(operation.outId, requireNotNull(integers[entry.id.also(::noteValueRead)]))
-          RcIdMap.TYPE_FLOAT -> {
-            storeFloat(operation.outId, requireNotNull(floats[entry.id.also(::noteValueRead)]))
-            expressionReservedReads[entry.id]?.let { expressionReservedReads[operation.outId] = it }
-          }
+          RcIdMap.TYPE_FLOAT ->
+            if (acceptsDocumentFloat(operation.outId)) {
+              storeFloat(operation.outId, requireNotNull(floats[entry.id.also(::noteValueRead)]))
+              expressionReservedReads[entry.id]?.let {
+                expressionReservedReads[operation.outId] = it
+              }
+            }
           // A missing long (a host long cleared on an id with no `LongConstant`) reads 0, as on
           // the native Swift player; AndroidX would cast a null and throw.
           RcIdMap.TYPE_LONG -> setInteger(operation.outId, (longs[entry.id] ?: 0L).toInt())
@@ -1189,13 +1205,14 @@ private constructor(
     val bitmap =
       requireNotNull(bitmaps[operation.imageId]) { "Missing bitmap ${operation.imageId}" }
     val loaded = loadedImageSizes[operation.imageId]?.takeIf { bitmap.hasPlaceholderSize() }
-    setFloat(
-      operation.outId,
-      when (operation.type) {
-        RcImageAttribute.IMAGE_WIDTH -> (loaded?.ushr(32)?.toInt() ?: bitmap.width).toFloat()
-        RcImageAttribute.IMAGE_HEIGHT -> (loaded?.toInt() ?: bitmap.height).toFloat()
-        else -> error("Unknown AndroidX image attribute ${operation.type}")
-      },
+    updateFloat(
+      id = operation.outId,
+      value =
+        when (operation.type) {
+          RcImageAttribute.IMAGE_WIDTH -> (loaded?.ushr(32)?.toInt() ?: bitmap.width).toFloat()
+          RcImageAttribute.IMAGE_HEIGHT -> (loaded?.toInt() ?: bitmap.height).toFloat()
+          else -> error("Unknown AndroidX image attribute ${operation.type}")
+        },
     )
   }
 
@@ -1226,29 +1243,30 @@ private constructor(
     val maximum = maxOf(red, green, blue)
     val minimum = minOf(red, green, blue)
     val delta = maximum - minimum
-    setFloat(
-      operation.outId,
-      when (operation.type) {
-        RcColorAttribute.COLOR_HUE -> {
-          var sector =
-            when {
-              maximum == minimum -> 0f
-              maximum == red -> ((green - blue) / delta) % 6f
-              maximum == green -> (blue - red) / delta + 2f
-              else -> (red - green) / delta + 4f
-            }
-          var hue = (sector * 60f) % 360f
-          if (hue < 0f) hue += 360f
-          hue / 360f
-        }
-        RcColorAttribute.COLOR_SATURATION -> if (maximum == minimum) 0f else delta / maximum
-        RcColorAttribute.COLOR_BRIGHTNESS -> maximum
-        RcColorAttribute.COLOR_RED -> red
-        RcColorAttribute.COLOR_GREEN -> green
-        RcColorAttribute.COLOR_BLUE -> blue
-        RcColorAttribute.COLOR_ALPHA -> ((color shr 24) and 0xff) / 255f
-        else -> error("Unknown AndroidX color attribute ${operation.type}")
-      },
+    updateFloat(
+      id = operation.outId,
+      value =
+        when (operation.type) {
+          RcColorAttribute.COLOR_HUE -> {
+            var sector =
+              when {
+                maximum == minimum -> 0f
+                maximum == red -> ((green - blue) / delta) % 6f
+                maximum == green -> (blue - red) / delta + 2f
+                else -> (red - green) / delta + 4f
+              }
+            var hue = (sector * 60f) % 360f
+            if (hue < 0f) hue += 360f
+            hue / 360f
+          }
+          RcColorAttribute.COLOR_SATURATION -> if (maximum == minimum) 0f else delta / maximum
+          RcColorAttribute.COLOR_BRIGHTNESS -> maximum
+          RcColorAttribute.COLOR_RED -> red
+          RcColorAttribute.COLOR_GREEN -> green
+          RcColorAttribute.COLOR_BLUE -> blue
+          RcColorAttribute.COLOR_ALPHA -> ((color shr 24) and 0xff) / 255f
+          else -> error("Unknown AndroidX color attribute ${operation.type}")
+        },
     )
   }
 
@@ -1607,10 +1625,7 @@ private constructor(
     ) {
       return
     }
-    val runtime =
-      floatExpressionRuntimes.getOrPut(operation.id) {
-        RcFloatExpressionRuntime(operation, ::floatArray)
-      }
+    val runtime = floatExpressionRuntime(operation)
     val nested = evaluatingFloatExpression
     evaluatingFloatExpression = true
     if (!nested) expressionReadCount = 0
@@ -1636,6 +1651,13 @@ private constructor(
       memo.output = floats.peek(operation.id)?.toRawBits() ?: value.toRawBits()
     }
   }
+
+  private fun floatExpressionRuntime(operation: RcFloatExpression): RcFloatExpressionRuntime =
+    floatExpressionRuntimes.getOrPut(operation.id) {
+      RcFloatExpressionRuntime(operation, ::floatArray).also {
+        if (it.hasAnimation && operation.id in overriddenFloats) overriddenAnimationCount++
+      }
+    }
 
   /**
    * What an expression's value depends on, when that is only the values it names: none of its words
@@ -1695,7 +1717,7 @@ private constructor(
       }
       output.indices.forEach { output[it] = output4[it] / output4[3] }
     }
-    operation.outputs.forEachIndexed { index, id -> setFloat(id, output[index]) }
+    operation.outputs.forEachIndexed { index, id -> updateFloat(id = id, value = output[index]) }
   }
 
   public fun applyMatrixExpression(operation: RcMatrixExpression) {
@@ -1784,8 +1806,10 @@ private constructor(
    * for.
    */
   public fun publishTouchPosition(x: Float, y: Float): Boolean {
-    storeFloat(RcTouchExpressionRuntime.ID_TOUCH_POS_X, x)
-    storeFloat(RcTouchExpressionRuntime.ID_TOUCH_POS_Y, y)
+    val xId = RcTouchExpressionRuntime.ID_TOUCH_POS_X
+    val yId = RcTouchExpressionRuntime.ID_TOUCH_POS_Y
+    if (acceptsDocumentFloat(xId)) storeFloat(xId, x)
+    if (acceptsDocumentFloat(yId)) storeFloat(yId, y)
     return readsTouchPosition
   }
 
@@ -1889,10 +1913,7 @@ private constructor(
             requireNotNull(floatExpressions[operation.expressionId]) {
               "Missing float action expression ${operation.expressionId}"
             }
-          val runtime =
-            floatExpressionRuntimes.getOrPut(expression.id) {
-              RcFloatExpressionRuntime(expression, ::floatArray)
-            }
+          val runtime = floatExpressionRuntime(expression)
           overrideFloat(
             operation.targetValueId,
             runtime.evaluate(frameTimeSeconds, ::resolve),
@@ -2082,10 +2103,30 @@ private constructor(
 
   public fun long(id: Int): Long? = longs[id]
 
+  /** Writes a document float unless a host or action has overridden [id]. */
+  public fun updateFloat(id: Int, value: Float) {
+    if (acceptsDocumentFloat(id)) setFloat(id = id, value = value)
+  }
+
+  /** Moves the float controlled by the current gesture and takes over an existing override. */
+  public fun adoptFloat(id: Int, value: Float) {
+    if (setFloatOverride(id, enabled = false)) expressionMemos.remove(id)
+    setFloat(id, value)
+  }
+
+  private fun setFloatOverride(id: Int, enabled: Boolean): Boolean {
+    val changed = if (enabled) overriddenFloats.add(id) else overriddenFloats.remove(id)
+    if (changed && floatExpressionRuntimes[id]?.hasAnimation == true) {
+      overriddenAnimationCount += if (enabled) 1 else -1
+    }
+    return changed
+  }
+
+  private fun acceptsDocumentFloat(id: Int): Boolean =
+    overriddenFloats.isEmpty() || id !in overriddenFloats
+
+  /** Writes a float slot directly, without changing a float override's ownership. */
   public fun setFloat(id: Int, value: Float) {
-    // A write to a system id claims it — see [claimedSystemIds]. No conforming caller does this
-    // (the reserved range is not addressable as a named value), so this only ever fires for a
-    // hand-built document or a test.
     if (id in RcSystemVariables.ALL) claimedSystemIds.add(id)
     storeFloat(id, value)
   }
@@ -2212,6 +2253,7 @@ private constructor(
     var changed = false
     var changedCount = 0
     componentValues[componentId].orEmpty().forEach { binding ->
+      if (!acceptsDocumentFloat(binding.valueId)) return@forEach
       val value =
         when (binding.type) {
           RcComponentValue.WIDTH -> geometry.width
@@ -2270,12 +2312,39 @@ private constructor(
     floats[id] = value.toFloat()
   }
 
-  /**
-   * A document action's float write: it sticks, unlike a declaration replayed by the next frame.
-   */
+  /** An equal write leaves ownership and the value's bits alone, as AndroidX View does. */
   private fun overrideFloat(id: Int, value: Float) {
-    overriddenFloats += id
+    if (value == (floats.peek(id) ?: 0f)) return
+    setFloatOverride(id, enabled = true)
+    expressionReservedReads.remove(id)
     setFloat(id, value)
+  }
+
+  /**
+   * Writes a named float while constructing a frame. If the frame rejects the input with an
+   * [IllegalArgumentException], restores both numeric views and their ownership.
+   */
+  public fun <T> withNamedFloatOverride(name: String, value: Float, buildFrame: () -> T): T {
+    val variable = requireNotNull(namedVariable(name)) { "Unknown named float '$name'" }
+    require(variable.type == RcNamedVariable.FLOAT_TYPE) { "'$name' is not a named float" }
+    val id = variable.id
+    val previousFloat = floats.peek(id)
+    val previousInteger = integers.peek(id)
+    val previousClockReads = expressionReservedReads[id]
+    val wasOverridden = id in overriddenFloats
+    val wasClaimed = id in claimedSystemIds
+    overrideFloat(id, value)
+    return try {
+      buildFrame()
+    } catch (error: IllegalArgumentException) {
+      if (previousFloat == null) floats.remove(id) else floats[id] = previousFloat
+      if (previousInteger == null) integers.remove(id) else integers[id] = previousInteger
+      if (previousClockReads == null) expressionReservedReads.remove(id)
+      else expressionReservedReads[id] = previousClockReads
+      setFloatOverride(id, enabled = wasOverridden)
+      if (wasClaimed) claimedSystemIds.add(id) else claimedSystemIds.remove(id)
+      throw error
+    }
   }
 
   private fun overrideInteger(id: Int, value: Int) {
@@ -2342,10 +2411,16 @@ private constructor(
           longs.remove(variable.id)
         }
       }
-      RcNamedVariable.FLOAT_TYPE,
+      RcNamedVariable.FLOAT_TYPE -> {
+        if (setFloatOverride(variable.id, enabled = false)) expressionMemos.remove(variable.id)
+        if (variable.id in RcSystemVariables.ALL && variable.id !in documentClaimedSystemIds) {
+          claimedSystemIds.remove(variable.id)
+        } else {
+          val recorded = documentNamedValues[name] as? RcNamedValue.FloatValue
+          if (recorded != null) setFloat(variable.id, recorded.value)
+        }
+      }
       RcNamedVariable.INT_TYPE ->
-        // A named system variable: the value to go back to is the clock's, which the next frame
-        // loads once the host's claim is gone. Writing a remembered value back would re-claim it.
         if (variable.id in RcSystemVariables.ALL && variable.id !in documentClaimedSystemIds) {
           claimedSystemIds.remove(variable.id)
         } else {
@@ -2408,9 +2483,7 @@ private constructor(
     if (value is RcNamedValue.FloatArrayValue && !RcFloatList.canHold(value.values)) return
     when (value) {
       is RcNamedValue.Text -> setText(variable.id, value.value)
-      // `setFloat`, not `storeFloat`: a host overriding a named *system* variable claims it, the
-      // same as any other host write, or the next frame's clock would replace the override.
-      is RcNamedValue.FloatValue -> setFloat(variable.id, value.value)
+      is RcNamedValue.FloatValue -> overrideFloat(variable.id, value.value)
       is RcNamedValue.Color -> {
         colorOverrides.add(variable.id)
         colors[variable.id] = value.argb
