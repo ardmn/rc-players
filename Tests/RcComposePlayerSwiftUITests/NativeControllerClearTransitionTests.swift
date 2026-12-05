@@ -187,14 +187,13 @@
       #expect(text(NativeTestDocuments.labelID, in: player.view) == "Host")
     }
 
-    /// The float arrays the Kotlin controller refuses (`RcComposeViewControllerTest`) are refused
-    /// here too: one value more than a float list holds, or a value that is not finite.
+    /// Both controllers refuse only an array larger than a float list; any float element is valid.
     @Test func answersMatchTheKotlinController() async throws {
       let player = try await player(data: NativeTestDocuments.longAndFloatArray())
       let limit = NativeSwiftDocumentDecoder.maximumFloatListValues
       #expect(
         !player.controller.setFloatArray(Array(repeating: 1, count: limit + 1), for: "series"))
-      #expect(!player.controller.setFloatArray([.nan], for: "series"))
+      #expect(player.controller.setFloatArray([.nan], for: "series"))
       #expect(player.controller.setFloatArray(Array(repeating: 1, count: limit), for: "series"))
     }
   }

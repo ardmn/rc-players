@@ -316,7 +316,8 @@ internal class RcEmbeddedVariableSync(private val mappings: List<RcMapRcDocVaria
               !initialSynced[index] ||
               childVal.toRawBits() != lastFloat[index].toRawBits()
           ) {
-            if (hostState.float(localId)?.toRawBits() != childVal.toRawBits()) {
+            val heldHostValue = hostState.float(localId)
+            if (heldHostValue == null || heldHostValue != childVal) {
               hostState.setFloat(localId, childVal)
               anyHostChanged = true
             }
