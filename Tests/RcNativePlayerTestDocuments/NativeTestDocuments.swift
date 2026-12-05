@@ -136,19 +136,19 @@ public enum NativeTestDocuments {
     return wire.data
   }
 
-  /// The string variable ``hostStringTexts(count:)`` declares as ``hostStringName``.
+  /// The string variable ``hostStringTexts(count:text:)`` declares as ``hostStringName``.
   public static let hostStringVariableID = 700
-  /// The name of the string the texts of ``hostStringTexts(count:)`` read.
+  /// The name of the string the texts of ``hostStringTexts(count:text:)`` read.
   public static let hostStringName = "USER:s"
-  /// The id of the first text of ``hostStringTexts(count:)``; the others follow it.
+  /// The id of the first text of ``hostStringTexts(count:text:)``; the others follow it.
   public static let firstHostStringTextID = 3000
 
   /// A 100×100 document whose `count` texts all read the string named ``hostStringName``.
-  public static func hostStringTexts(count: Int) -> Data {
+  public static func hostStringTexts(count: Int, text: String = "short") -> Data {
     typealias Op = NativeSwiftWireOpcode
     let wire = NativeTestWire()
     wire.header(width: 100, height: 100)
-    wire.u8(Op.dataText).int(hostStringVariableID).utf8("short")
+    wire.u8(Op.dataText).int(hostStringVariableID).utf8(text)
       .named(hostStringVariableID, NativeTestWire.NamedType.string, hostStringName)
     wire.u8(Op.layoutRoot).int(1)
     for index in 0..<count {
