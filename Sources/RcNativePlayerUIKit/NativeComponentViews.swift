@@ -1498,7 +1498,8 @@
       case .text:
         // Lines break at the laid-out width, as the reference's text measures in its target size.
         let sizeAnimating = NativeSizeAnimatingText(
-          laidOutContent: arrangedBounds, shownContent: bounds)
+          laidOutContent: arrangedBounds, shownContent: bounds,
+          measurementWidth: layoutCache.placedTextWidth)
         textLabels.forEach {
           $0.layoutInComponent(
             sizeAnimating, isCoreText: node.componentKind == NativeSwiftComponentKind.coreText,

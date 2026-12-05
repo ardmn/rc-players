@@ -115,6 +115,23 @@
       #expect(text.midAnimation.label.width >= text.midAnimation.textBox.width)
     }
 
+    @Test(arguments: Documents.IntrinsicTextParent.allCases)
+    func aRunThatFitsTheTextProposalClipsWhileItsIntrinsicBoxGrows(
+      parent: Documents.IntrinsicTextParent
+    ) async throws {
+      let player = try await RemoteComposeNativePlayerView.openedWithoutAWindow(
+        documentBytes: Documents.intrinsicWidthText(in: parent))
+
+      #expect(
+        await player.setString(Documents.longerIntrinsicText, for: Documents.measuredTextName))
+      try await player.renderSixtyHertzFrame(Documents.textWidthWriteFrame)
+      let mid = try await player.textFrames(atFrame: Documents.textMidAnimationFrame)
+      let settled = try await player.textFrames(atFrame: SizeAnimationFrameClock.settledFrame)
+
+      #expect(mid.textBox.width < settled.textBox.width, "the intrinsic box is still growing")
+      #expect(mid.clip == CGRect(origin: .zero, size: mid.textBox.size))
+    }
+
     /// Wider than `Documents.initialMeasuredBoxWidth`, and still inside the document.
     private static let grownWidth = Float(sizeAnimationDocumentSize.width)
   }

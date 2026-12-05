@@ -137,8 +137,16 @@ final class NativeLayoutAnimations {
     of placement: NativeLayoutArrangement<Item>.Placement
   ) {
     let item = placement.item
-    if let previous = item.laidOutFrame, previous.size != placement.frame.size {
-      // The shown frame may not change yet, so the new size must ask for a layout itself.
+    let textWidthChanged: Bool
+    if let textWidth = placement.textMeasurementWidth, item.layoutCache.placedTextWidth != textWidth
+    {
+      item.layoutCache.placedTextWidth = textWidth
+      textWidthChanged = true
+    } else {
+      textWidthChanged = false
+    }
+    if textWidthChanged || item.laidOutFrame.map({ $0.size != placement.frame.size }) == true {
+      // The shown frame may be unchanged, so new target geometry still needs layout.
       item.setNeedsLayout()
     }
     item.laidOutFrame = placement.frame

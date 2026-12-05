@@ -159,6 +159,41 @@ enum NativeSizeAnimationTestDocuments {
     }
   }
 
+  // The larger run fits the parent's proposal, which exceeds the text's intrinsic width.
+  static let shorterIntrinsicText = "MM"
+  static let longerIntrinsicText = "MMMMM"
+
+  enum IntrinsicTextParent: CaseIterable {
+    case box
+    case row
+  }
+
+  static func intrinsicWidthText(in parent: IntrinsicTextParent) -> Data {
+    document { wire in
+      wire.u8(NativeSwiftWireOpcode.dataText).int(textStringID).utf8(shorterIntrinsicText)
+        .named(textStringID, NativeTestWire.NamedType.string, measuredTextName)
+      wire.root {
+        let parentID = NativeTestDocuments.boxID
+        let opcode =
+          parent == .box ? NativeSwiftWireOpcode.layoutBox : NativeSwiftWireOpcode.layoutRow
+        wire.u8(opcode).int(parentID).int(NativeTestWire.noLayoutAnimation)
+          .int(NativeSwiftPositioning.start).int(NativeSwiftPositioning.top)
+        if parent == .row { wire.float(0) }
+        wire.exactSize(width: Float(sizeAnimationDocumentSize.width), height: textBoxHeight)
+        wire.content(id: parentID + NativeTestWire.contentIDOffset) {
+          wire.text(
+            id: textID, stringID: textStringID, alignment: .left,
+            overflow: NativeSwiftTextOverflow.visible, maximumLines: wrappingTextLines,
+            fontSize: NativeTestWire.textSize)
+          wire.u8(NativeSwiftWireOpcode.modifierHeight)
+            .int(NativeSwiftDimensionType.exact).float(textBoxHeight)
+          wire.end()
+        }
+        wire.end()
+      }
+    }
+  }
+
   static let measuredTextName = "text"
   static let measuredTextSizeName = "textSize"
   private static let textSizeVariableID = 581

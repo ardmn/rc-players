@@ -20,6 +20,8 @@ struct NativeSizeAnimatingText {
   var laidOutContent: CGRect
   /// The text's content box this frame.
   var shownContent: CGRect
+  /// The constraint that chose one run or lines before placement and animation.
+  var measurementWidth: CGFloat? = nil
 
   /// Above the animator's `Float` rounding error and far below a pixel, so a box that only moves
   /// does not count as resizing.
@@ -42,7 +44,8 @@ struct NativeSizeAnimatingText {
       pointsPerDocumentUnit: pointsPerDocumentUnit,
       forcesLineLayout: style.forcesLineLayout, scansForLineBreaks: style.scansForLineBreaks)
     let oneRunWidth = run.oneRunWidth(
-      laidOutIn: laidOutContent.width, hasLineBreaks: hasLineBreaks, oneLineWidth: oneLineWidth)
+      laidOutIn: measurementWidth ?? laidOutContent.width, hasLineBreaks: hasLineBreaks,
+      oneLineWidth: oneLineWidth)
     let lineWidth =
       oneRunWidth.map { max(laidOutContent.width, shownContent.width, $0) }
       ?? laidOutContent.width

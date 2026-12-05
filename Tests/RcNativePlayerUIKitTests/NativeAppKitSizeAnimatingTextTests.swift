@@ -110,6 +110,25 @@
         #expect(text.midAnimation.label.width >= text.midAnimation.textBox.width)
       }
 
+      @Test(arguments: Documents.IntrinsicTextParent.allCases)
+      func aRunThatFitsTheTextProposalClipsWhileItsIntrinsicBoxGrows(
+        parent: Documents.IntrinsicTextParent
+      ) throws {
+        let host = try AppKitSizeAnimationHost(document: Documents.intrinsicWidthText(in: parent))
+        defer { host.close() }
+
+        #expect(
+          host.session.setString(Documents.longerIntrinsicText, for: Documents.measuredTextName))
+        try host.showFrame(Documents.textWidthWriteFrame)
+        let mid = try host.textFrames(
+          atFrame: Documents.textMidAnimationFrame, showing: Documents.longerIntrinsicText)
+        let settled = try host.textFrames(
+          atFrame: SizeAnimationFrameClock.settledFrame, showing: Documents.longerIntrinsicText)
+
+        #expect(mid.textBox.width < settled.textBox.width, "the intrinsic box is still growing")
+        #expect(mid.clip == CGRect(origin: .zero, size: mid.textBox.size))
+      }
+
       @Test func aReusedAnimatingLabelMeasuresTheNewTextFontAndTargetWidth() throws {
         let host = try AppKitSizeAnimationHost(document: Documents.textWithAHostWidth())
         defer { host.close() }

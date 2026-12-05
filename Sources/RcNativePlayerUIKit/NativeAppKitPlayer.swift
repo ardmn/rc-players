@@ -3297,7 +3297,8 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
       // label is placed in that same box; lines break at the laid-out width, as the reference does.
       let content = contentRect(in: arrangedBounds)
       let sizeAnimating = NativeSizeAnimatingText(
-        laidOutContent: content, shownContent: contentRect(in: bounds))
+        laidOutContent: content, shownContent: contentRect(in: bounds),
+        measurementWidth: layoutCache.placedTextWidth)
       if node.text?.autosize != nil, let label = labels.first, let font = label.font {
         // The size chosen for the space whose block fills this content box; searching afresh with
         // the box itself only when none was measured.
