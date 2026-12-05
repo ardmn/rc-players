@@ -115,14 +115,14 @@ required_limits = {
 assert required_limits == set(limits)
 assert all(isinstance(value, int) and value > 0 for value in limits.values())
 
-def integer_default(relative, pattern):
+def integer_default(relative, pattern, *, declarations=None):
     source = (repo / relative).read_text()
-    match = re.search(pattern, source)
+    match = re.search(pattern, source if declarations is None else declarations)
     assert match, f"profile drift: {pattern!r} missing from {relative}"
     # A default may name a `static let` constant of the same file, e.g. `4 * longestDocumentTextBytes`.
     expression = re.sub(
-        r"[A-Za-z]\w*",
-        lambda name: f"({constant_expression(source, name.group(0), relative)})",
+        r"(?<![\w.])(?:RemoteComposeNativeExecutionLimits\.)?([A-Za-z]\w*)(?![\w.])",
+        lambda name: f"({constant_expression(source, name.group(1), relative)})",
         match.group(1),
     )
     assert re.fullmatch(r"[\d_ *()]+", expression), f"unsupported limit expression: {expression}"
@@ -137,6 +137,31 @@ wire = "rc-player/protocol/src/commonMain/kotlin/ee/schimke/composeai/rcplayer/p
 linker = "rc-player/runtime/src/commonMain/kotlin/ee/schimke/composeai/rcplayer/runtime/RcDocumentLinker.kt"
 native = "Sources/RcNativePlayerUIKit/NativeExecutionLimits.swift"
 resources = "Sources/RcNativePlayerUIKit/NativeResources.swift"
+
+native_source = (repo / native).read_text()
+standard_init = re.search(r"(?ms)^  public init\(\) \{\n(.*?)^  \}", native_source)
+override_init = re.search(r"(?ms)^  public init\(\n(.*?)^  \) throws \{", native_source)
+native_defaults = re.search(r"(?ms)^  enum Defaults \{\n(.*?)^  \}", native_source)
+assert standard_init and override_init and native_defaults, (
+    f"profile drift: standard limits or their initializers missing from {native}"
+)
+
+def native_default(field, *, standard_argument=None):
+    default = rf"Defaults\.{field}"
+    argument = standard_argument or field
+    assert re.search(rf"(?m)^ +{argument}: {default}[,)][ \t]*(?://[^\n]*)?$", standard_init.group(1)), (
+        f"profile drift: standard initializer must use the default for {field}"
+    )
+    assert re.search(
+        rf"(?m)^ +{field}: (?:Int|Double) = {default},?[ \t]*(?://[^\n]*)?$", override_init.group(1)
+    ), f"profile drift: override initializer must use the default for {field}"
+    return integer_default(
+        native,
+        rf"(?m)^ *(?:@usableFromInline )?static let {field}(?:: (?:Int|Double))? =\s*"
+        r"([\w. *]+?)(?=[ \t]*(?://|$))",
+        declarations=native_defaults.group(1),
+    )
+
 implemented_limits = {
     "wireDocumentBytes": integer_default(wire, r"maxDocumentBytes: Int = ([\d_ *]+)"),
     "wireBlobBytes": integer_default(wire, r"maxBlobBytes: Int = ([\d_ *]+)"),
@@ -150,15 +175,15 @@ implemented_limits = {
     "containerNesting": integer_default(linker, r"MAX_NESTING_DEPTH = ([\d_ *]+)"),
     "expansionDepth": integer_default(linker, r"MAX_EXPANSION_DEPTH = ([\d_ *]+)"),
     "expandedNodes": integer_default(linker, r"MAX_EXPANDED_NODES = ([\d_ *]+)"),
-    "nativeDocumentBytes": integer_default(native, r"maximumDocumentBytes: Int = ([\d_ *]+)"),
-    "nativeNodes": integer_default(native, r"maximumNodeCount: Int = ([\d_ *]+)"),
-    "nativeNesting": integer_default(native, r"maximumNestingDepth: Int = ([\d_ *]+)"),
-    "nativeDrawCommands": integer_default(native, r"maximumDrawCommandCount: Int = ([\d_ *]+)"),
-    "nativePathElements": integer_default(native, r"maximumPathElementCount: Int = ([\d_ *]+)"),
-    "nativeTextBytes": integer_default(native, r"maximumTextBytes: Int = ([\w *]+)"),
-    "nativeCanvasDimension": integer_default(native, r"maximumCanvasDimension: Double = ([\d_ *]+)"),
-    "nativeCoordinateMagnitude": integer_default(native, r"maximumCoordinateMagnitude: Double = ([\d_ *]+)"),
-    "nativeFrameWork": integer_default(native, r"maximumFrameWork: Int = ([\d_ *]+)"),
+    "nativeDocumentBytes": native_default("maximumDocumentBytes", standard_argument="uncheckedDocumentBytes"),
+    "nativeNodes": native_default("maximumNodeCount"),
+    "nativeNesting": native_default("maximumNestingDepth"),
+    "nativeDrawCommands": native_default("maximumDrawCommandCount"),
+    "nativePathElements": native_default("maximumPathElementCount"),
+    "nativeTextBytes": native_default("maximumTextBytes"),
+    "nativeCanvasDimension": native_default("maximumCanvasDimension"),
+    "nativeCoordinateMagnitude": native_default("maximumCoordinateMagnitude"),
+    "nativeFrameWork": native_default("maximumFrameWork"),
     "nativeResourceBytes": integer_default(resources, r"maximumResourceBytes: Int = ([\d_ *]+)"),
     "nativeTotalResourceBytes": integer_default(resources, r"maximumTotalBytes: Int = ([\d_ *]+)"),
     "nativeResourceImageDimension": integer_default(resources, r"maximumImageDimension: Int = ([\d_ *]+)"),

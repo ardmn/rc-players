@@ -4,30 +4,130 @@ import Foundation
   import RcNativePlayerCore
 #endif
 
-/// Work limits applied before a native frame reaches UIKit or Core Graphics.
+/// Validated, immutable limits for native document execution.
 public struct RemoteComposeNativeExecutionLimits: Equatable, Sendable {
-  public var maximumDocumentBytes: Int
-  public var maximumNodeCount: Int
-  public var maximumNestingDepth: Int
-  public var maximumDrawCommandCount: Int
-  public var maximumPathElementCount: Int
-  /// The UTF-8 bytes of text one frame may lay out: a document's string at each text showing it,
-  /// a host's once and at most `longestDocumentTextBytes`.
-  public var maximumTextBytes: Int
-  public var maximumCanvasDimension: Double
-  public var maximumCoordinateMagnitude: Double
-  public var maximumFrameWork: Int
+  /// Encoded document size in bytes, checked before decoding.
+  public let maximumDocumentBytes: Int
+  /// Total number of nodes visited while preparing a frame.
+  public let maximumNodeCount: Int
+  /// Maximum node depth, with the document root at depth 1.
+  public let maximumNestingDepth: Int
+  /// Total number of drawing commands in a frame.
+  public let maximumDrawCommandCount: Int
+  /// Total number of path elements across the frame's drawing commands.
+  public let maximumPathElementCount: Int
+  /// Text budget in UTF-8 bytes per frame. Document text is charged at each placement.
+  /// Host strings are charged once per distinct value, up to `longestDocumentTextBytes` each.
+  /// The same accounting applies to strings longer than `longestDocumentTextBytes`.
+  public let maximumTextBytes: Int
+  /// Largest allowed document canvas width or height. UIKit also checks explicit layout sizes.
+  public let maximumCanvasDimension: Double
+  /// Largest allowed absolute value for checked coordinates and other geometry values.
+  public let maximumCoordinateMagnitude: Double
+  /// Work units per frame. Nodes, draw commands, path elements and events each add a base unit.
+  /// Operations may add more units, including for text at each placement.
+  public let maximumFrameWork: Int
 
+  @usableFromInline
+  enum Defaults {
+    @usableFromInline static let maximumDocumentBytes = 16_777_216  // 16 MiB
+    @usableFromInline static let maximumNodeCount: Int = 20_000
+    @usableFromInline static let maximumNestingDepth: Int = 256
+    @usableFromInline static let maximumDrawCommandCount: Int = 50_000
+    @usableFromInline static let maximumPathElementCount: Int = 100_000
+    @usableFromInline static let maximumTextBytes: Int =
+      4 * RemoteComposeNativeExecutionLimits.longestDocumentTextBytes
+    @usableFromInline static let maximumCanvasDimension: Double = 16_384
+    @usableFromInline static let maximumCoordinateMagnitude: Double = 1_000_000
+    @usableFromInline static let maximumFrameWork: Int = 200_000
+  }
+
+  /// The standard native execution limits.
+  public init() {
+    self.init(
+      uncheckedDocumentBytes: Defaults.maximumDocumentBytes,
+      maximumNodeCount: Defaults.maximumNodeCount,
+      maximumNestingDepth: Defaults.maximumNestingDepth,
+      maximumDrawCommandCount: Defaults.maximumDrawCommandCount,
+      maximumPathElementCount: Defaults.maximumPathElementCount,
+      maximumTextBytes: Defaults.maximumTextBytes,
+      maximumCanvasDimension: Defaults.maximumCanvasDimension,
+      maximumCoordinateMagnitude: Defaults.maximumCoordinateMagnitude,
+      maximumFrameWork: Defaults.maximumFrameWork)
+  }
+
+  /// Creates limits with custom thresholds. Throws `invalidLimits` for nonpositive or nonfinite values.
   public init(
-    maximumDocumentBytes: Int = 16 * 1024 * 1024,
-    maximumNodeCount: Int = 20_000,
-    maximumNestingDepth: Int = 256,
-    maximumDrawCommandCount: Int = 50_000,
-    maximumPathElementCount: Int = 100_000,
-    maximumTextBytes: Int = 4 * longestDocumentTextBytes,
-    maximumCanvasDimension: Double = 16_384,
-    maximumCoordinateMagnitude: Double = 1_000_000,
-    maximumFrameWork: Int = 200_000
+    maximumDocumentBytes: Int = Defaults.maximumDocumentBytes,
+    maximumNodeCount: Int = Defaults.maximumNodeCount,
+    maximumNestingDepth: Int = Defaults.maximumNestingDepth,
+    maximumDrawCommandCount: Int = Defaults.maximumDrawCommandCount,
+    maximumPathElementCount: Int = Defaults.maximumPathElementCount,
+    maximumTextBytes: Int = Defaults.maximumTextBytes,
+    maximumCanvasDimension: Double = Defaults.maximumCanvasDimension,
+    maximumCoordinateMagnitude: Double = Defaults.maximumCoordinateMagnitude,
+    maximumFrameWork: Int = Defaults.maximumFrameWork
+  ) throws {
+    guard
+      maximumDocumentBytes > 0,
+      maximumNodeCount > 0,
+      maximumNestingDepth > 0,
+      maximumDrawCommandCount > 0,
+      maximumPathElementCount > 0,
+      maximumTextBytes > 0,
+      maximumCanvasDimension.isFinite,
+      maximumCanvasDimension > 0,
+      maximumCoordinateMagnitude.isFinite,
+      maximumCoordinateMagnitude > 0,
+      maximumFrameWork > 0
+    else { throw RemoteComposeNativeLimitError.invalidLimits }
+    self.init(
+      uncheckedDocumentBytes: maximumDocumentBytes,
+      maximumNodeCount: maximumNodeCount,
+      maximumNestingDepth: maximumNestingDepth,
+      maximumDrawCommandCount: maximumDrawCommandCount,
+      maximumPathElementCount: maximumPathElementCount,
+      maximumTextBytes: maximumTextBytes,
+      maximumCanvasDimension: maximumCanvasDimension,
+      maximumCoordinateMagnitude: maximumCoordinateMagnitude,
+      maximumFrameWork: maximumFrameWork)
+  }
+
+  /// Returns a validated copy with the supplied thresholds. Omitted or `nil` values keep the
+  /// corresponding thresholds from this instance. Throws `invalidLimits` for invalid overrides.
+  public func copy(
+    maximumDocumentBytes: Int? = nil,
+    maximumNodeCount: Int? = nil,
+    maximumNestingDepth: Int? = nil,
+    maximumDrawCommandCount: Int? = nil,
+    maximumPathElementCount: Int? = nil,
+    maximumTextBytes: Int? = nil,
+    maximumCanvasDimension: Double? = nil,
+    maximumCoordinateMagnitude: Double? = nil,
+    maximumFrameWork: Int? = nil
+  ) throws -> Self {
+    try Self(
+      maximumDocumentBytes: maximumDocumentBytes ?? self.maximumDocumentBytes,
+      maximumNodeCount: maximumNodeCount ?? self.maximumNodeCount,
+      maximumNestingDepth: maximumNestingDepth ?? self.maximumNestingDepth,
+      maximumDrawCommandCount: maximumDrawCommandCount ?? self.maximumDrawCommandCount,
+      maximumPathElementCount: maximumPathElementCount ?? self.maximumPathElementCount,
+      maximumTextBytes: maximumTextBytes ?? self.maximumTextBytes,
+      maximumCanvasDimension: maximumCanvasDimension ?? self.maximumCanvasDimension,
+      maximumCoordinateMagnitude: maximumCoordinateMagnitude ?? self.maximumCoordinateMagnitude,
+      maximumFrameWork: maximumFrameWork ?? self.maximumFrameWork)
+  }
+
+  private init(
+    uncheckedDocumentBytes maximumDocumentBytes: Int,
+    maximumNodeCount: Int,
+    maximumNestingDepth: Int,
+    maximumDrawCommandCount: Int,
+    maximumPathElementCount: Int,
+    maximumTextBytes: Int,
+    maximumCanvasDimension: Double,
+    maximumCoordinateMagnitude: Double,
+    maximumFrameWork: Int
   ) {
     self.maximumDocumentBytes = maximumDocumentBytes
     self.maximumNodeCount = maximumNodeCount
@@ -40,14 +140,12 @@ public struct RemoteComposeNativeExecutionLimits: Equatable, Sendable {
     self.maximumFrameWork = maximumFrameWork
   }
 
-  public static let `default` = RemoteComposeNativeExecutionLimits()
-
   /// The longest UTF-8 text a document can make itself: a `TextMerge` result of at most 16K UTF-16
-  /// units (TextMerge.java:41), 3 bytes each. Any longer string is a host's.
+  /// units (TextMerge.java:41), 3 bytes each. Longer strings are charged as host strings.
   public static let longestDocumentTextBytes = 3 * 16 * 1024
 
-  /// The most work one place showing a host's string costs, so the document, which chooses how
-  /// often it is shown, gets about 48 places a frame.
+  /// Maximum work units charged for one host-string placement. Each UTF-8 byte adds one unit up to
+  /// this cap. Repeating the string at another placement adds work again.
   public static let hostStringPlacementWork = 4_096
 }
 
@@ -118,22 +216,6 @@ struct NativeFrameBudget: Equatable, Sendable {
     onceChargedStrings = NativeOnceChargedStrings(hostStrings)
   }
 
-  static func validate(_ limits: RemoteComposeNativeExecutionLimits) throws {
-    guard
-      limits.maximumDocumentBytes > 0,
-      limits.maximumNodeCount > 0,
-      limits.maximumNestingDepth > 0,
-      limits.maximumDrawCommandCount > 0,
-      limits.maximumPathElementCount > 0,
-      limits.maximumTextBytes > 0,
-      limits.maximumCanvasDimension.isFinite,
-      limits.maximumCanvasDimension > 0,
-      limits.maximumCoordinateMagnitude.isFinite,
-      limits.maximumCoordinateMagnitude > 0,
-      limits.maximumFrameWork > 0
-    else { throw RemoteComposeNativeLimitError.invalidLimits }
-  }
-
   mutating func recordNode(
     depth: Int, limits: RemoteComposeNativeExecutionLimits
   ) throws {
@@ -192,7 +274,6 @@ struct NativeFrameBudget: Equatable, Sendable {
         actual: pathElements, maximum: limits.maximumPathElementCount)
     }
     try recordStrings(strings, limits: limits)
-    try validateWork(limits)
   }
 
   mutating func recordStrings(
@@ -203,7 +284,7 @@ struct NativeFrameBudget: Equatable, Sendable {
     var addedWork = 0
     // The strings of one place (a node's text and the accessibility copies of it) lay out once.
     var onceChargedAtThisPlace: Set<NativeOnceChargedStrings.Position> = []
-    for string in strings.compactMap({ $0 }) {
+    for case let string? in strings {
       let bytes = string.utf8.count
       let onceChargedPosition =
         onceChargedStrings.position(of: string)
@@ -213,7 +294,7 @@ struct NativeFrameBudget: Equatable, Sendable {
         if countedOnceChargedStrings.insert(onceChargedPosition).inserted {
           addedBytes += min(bytes, longest)
         }
-        if onceChargedAtThisPlace.insert(onceChargedPosition).inserted {
+        if strings.count == 1 || onceChargedAtThisPlace.insert(onceChargedPosition).inserted {
           addedWork += min(bytes, RemoteComposeNativeExecutionLimits.hostStringPlacementWork)
         }
       } else {
@@ -236,7 +317,6 @@ struct NativeFrameBudget: Equatable, Sendable {
   ) throws {
     work += 1 + additionalWork
     try recordStrings(strings, limits: limits)
-    try validateWork(limits)
   }
 
   mutating func recordWork(

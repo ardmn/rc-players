@@ -52,7 +52,7 @@
     private var paintFrameEvents: [RemoteComposeNativePlayerEvent] = []
     private(set) var componentSizePaintIDs: Set<Int> = []
     private var heldComponentSizes: [Int: NativeSwiftMeasuredSize] = [:]
-    private let limits: RemoteComposeNativeExecutionLimits
+    let limits: RemoteComposeNativeExecutionLimits
 
     init(
       frame: NativeSnapshotSessionHandle.Frame, timeSeconds: TimeInterval,
@@ -98,7 +98,7 @@
       if !paintFrameEvents.isEmpty {
         do {
           try RemoteComposeNativePlayerView.validateExecution(
-            document, events: paintFrameEvents, limits: limits)
+            document, events: paintFrameEvents)
         } catch {
           return nil
         }
@@ -127,7 +127,7 @@
           swiftSnapshot: paintSnapshot.replacingPaint(with: commands), timeSeconds: timeSeconds,
           wallClock: wallClock, limits: limits, androidCompatibility: androidCompatibility)
         try RemoteComposeNativePlayerView.validateExecution(
-          refined, events: paintFrameEvents, limits: limits)
+          refined, events: paintFrameEvents)
       }
       return commands
     }
@@ -139,7 +139,6 @@
     ) throws {
       self.timeSeconds = timeSeconds
       self.wallClock = wallClock
-      try NativeFrameBudget.validate(limits)
       var budget = NativeFrameBudget(hostStrings: swiftSnapshot.hostStrings)
       var downloadableByID: [Int: NativeDownloadableFont] = [:]
       try budget.validateDocumentDimensions(
