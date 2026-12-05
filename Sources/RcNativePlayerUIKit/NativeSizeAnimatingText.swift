@@ -270,5 +270,18 @@ extension NativeSwiftTextSnapshot {
       naturalWidth = nil
       measurements.removeAll()
     }
+
+    /// The shared `NativeTextPolicy` line break. An `NSTextField` only wraps under a wrapping mode,
+    /// so a multi-line clipped label wraps and is clipped by its frame rather than being cut to one
+    /// line by `.byClipping`.
+    static func lineBreakMode(overflow: Int, maximumLines: Int) -> NSLineBreakMode {
+      switch NativeTextPolicy.lineBreak(overflow: overflow) {
+      case .clip: return maximumLines > 1 ? .byWordWrapping : .byClipping
+      case .wordWrap: return .byWordWrapping
+      case .tail: return maximumLines > 1 ? .byWordWrapping : .byTruncatingTail
+      case .head: return maximumLines > 1 ? .byWordWrapping : .byTruncatingHead
+      case .middle: return maximumLines > 1 ? .byWordWrapping : .byTruncatingMiddle
+      }
+    }
   }
 #endif

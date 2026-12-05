@@ -2936,7 +2936,8 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
       size: CGSize(width: maxWidth, height: .greatestFiniteMagnitude))
     container.lineFragmentPadding = 0
     container.maximumNumberOfLines = maximumLines
-    container.lineBreakMode = lineBreakMode(overflow: text.overflow, maximumLines: 1)
+    container.lineBreakMode = NativeMacTextLabel.lineBreakMode(
+      overflow: text.overflow, maximumLines: 1)
     if maximumLines != 1, NativeTextPolicy.lineBreak(overflow: text.overflow) == .clip {
       container.lineBreakMode = .byWordWrapping
     }
@@ -3555,7 +3556,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
       overflow: text.overflow, maximum: text.maximumLines)
     let maximumLinesChanged = label.maximumNumberOfLines != maximumLines
     if maximumLinesChanged { label.maximumNumberOfLines = maximumLines }
-    let lineBreakMode = Self.lineBreakMode(
+    let lineBreakMode = NativeMacTextLabel.lineBreakMode(
       overflow: text.overflow, maximumLines: text.maximumLines)
     let lineBreakModeChanged = label.lineBreakMode != lineBreakMode
     if lineBreakModeChanged { label.lineBreakMode = lineBreakMode }
@@ -3595,19 +3596,6 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     case .right: return .right
     case .center: return .center
     case .justified: return .justified
-    }
-  }
-
-  /// The shared `NativeTextPolicy` line break. An `NSTextField` only wraps under a wrapping mode,
-  /// so a multi-line clipped label wraps and is clipped by its frame rather than being cut to one
-  /// line by `.byClipping`.
-  private static func lineBreakMode(overflow: Int, maximumLines: Int) -> NSLineBreakMode {
-    switch NativeTextPolicy.lineBreak(overflow: overflow) {
-    case .clip: return maximumLines > 1 ? .byWordWrapping : .byClipping
-    case .wordWrap: return .byWordWrapping
-    case .tail: return maximumLines > 1 ? .byWordWrapping : .byTruncatingTail
-    case .head: return maximumLines > 1 ? .byWordWrapping : .byTruncatingHead
-    case .middle: return maximumLines > 1 ? .byWordWrapping : .byTruncatingMiddle
     }
   }
 
