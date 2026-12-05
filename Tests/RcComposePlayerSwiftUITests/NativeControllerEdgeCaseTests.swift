@@ -115,8 +115,8 @@
     /// seeded with it); an equal write in between changes nothing.
     @Test func aRefusedValueThenAnEqualWriteIsShownOnceTheLimitIsRaised() async throws {
       var errors: [RemoteComposePlayerError] = []
-      var limits = RemoteComposeNativeExecutionLimits.default
-      limits.maximumTextBytes = NativeTestDocuments.textLimitBytes
+      let limits = try RemoteComposeNativeExecutionLimits(
+        maximumTextBytes: NativeTestDocuments.textLimitBytes)
       let player = try await player(limits: limits, onError: { errors.append($0) })
       let long = NativeTestDocuments.overLimitText()
       #expect(player.controller.setString(long, for: NativeTestDocuments.labelName))
@@ -128,7 +128,7 @@
         "an equal write answers true")
       try await settle(player)
       #expect(errors.count == reported, "the equal write is not offered again")
-      player.view.configureExecutionLimits(.default)
+      player.view.configureExecutionLimits(.init())
       try await settle(player)
       #expect(text(label, in: player.view) == long)
     }
@@ -140,14 +140,14 @@
       let long = NativeTestDocuments.overLimitText()
       #expect(player.controller.setString(long, for: NativeTestDocuments.labelName))
       try await settle(player)
-      var limits = RemoteComposeNativeExecutionLimits.default
-      limits.maximumTextBytes = NativeTestDocuments.textLimitBytes
+      let limits = try RemoteComposeNativeExecutionLimits(
+        maximumTextBytes: NativeTestDocuments.textLimitBytes)
       player.view.configureExecutionLimits(limits)
       try await settle(player)
       try #require(text(label, in: player.view) == NativeTestDocuments.labelInitial)
       #expect(player.controller.setString(long, for: NativeTestDocuments.labelName))
       try await settle(player)
-      player.view.configureExecutionLimits(.default)
+      player.view.configureExecutionLimits(.init())
       try await settle(player)
       #expect(text(label, in: player.view) == long)
     }
@@ -157,12 +157,12 @@
       let long = NativeTestDocuments.overLimitText()
       #expect(player.controller.setString(long, for: NativeTestDocuments.labelName))
       try await settle(player)
-      var limits = RemoteComposeNativeExecutionLimits.default
-      limits.maximumTextBytes = NativeTestDocuments.textLimitBytes
+      let limits = try RemoteComposeNativeExecutionLimits(
+        maximumTextBytes: NativeTestDocuments.textLimitBytes)
       player.view.configureExecutionLimits(limits)
       try await settle(player)
       try await setLocally(player, "Doc", for: NativeTestDocuments.labelName)
-      player.view.configureExecutionLimits(.default)
+      player.view.configureExecutionLimits(.init())
       try await settle(player)
       #expect(text(label, in: player.view) == "Doc")
     }
@@ -174,8 +174,8 @@
     /// value, which the Kotlin player keeps, is lost.
     @Test func aRefusedHostWriteThenAReopenKeepsDocumentLocalState() async throws {
       var errors: [RemoteComposePlayerError] = []
-      var limits = RemoteComposeNativeExecutionLimits.default
-      limits.maximumTextBytes = NativeTestDocuments.textLimitBytes
+      let limits = try RemoteComposeNativeExecutionLimits(
+        maximumTextBytes: NativeTestDocuments.textLimitBytes)
       let player = try await player(limits: limits, onError: { errors.append($0) })
       #expect(player.controller.setInteger(Self.visible, for: NativeTestDocuments.shownName))
       try await settle(player)
@@ -199,8 +199,8 @@
     /// After that reopen the session takes writes again.
     @Test func aFailedSessionRetryTakesLaterWrites() async throws {
       var errors: [RemoteComposePlayerError] = []
-      var limits = RemoteComposeNativeExecutionLimits.default
-      limits.maximumTextBytes = NativeTestDocuments.textLimitBytes
+      let limits = try RemoteComposeNativeExecutionLimits(
+        maximumTextBytes: NativeTestDocuments.textLimitBytes)
       let player = try await player(limits: limits, onError: { errors.append($0) })
       #expect(
         player.controller.setString(
@@ -226,8 +226,8 @@
       try await setLocally(
         player, NativeTestDocuments.overLimitText(), for: NativeTestDocuments.labelName)
       try await setLocally(player, Self.visible, for: NativeTestDocuments.localName)
-      var limits = RemoteComposeNativeExecutionLimits.default
-      limits.maximumTextBytes = NativeTestDocuments.textLimitBytes
+      let limits = try RemoteComposeNativeExecutionLimits(
+        maximumTextBytes: NativeTestDocuments.textLimitBytes)
       player.view.configureExecutionLimits(limits)
       try #require(player.view.isOpeningDocument)
       player.view.configureHostDensity(2)

@@ -28,10 +28,14 @@ public struct NativeMacPolicyReport: Equatable, Sendable {
 }
 
 public enum NativeMacPolicy {
-  public static let executionLimits = RemoteComposeNativeExecutionLimits.default
-
   public static func validateDocument(_ data: Data) throws {
-    try NativeFrameBudget.validate(executionLimits)
+    try validateDocument(data, executionLimits: .init())
+  }
+
+  @_disfavoredOverload
+  public static func validateDocument(
+    _ data: Data, executionLimits: RemoteComposeNativeExecutionLimits = .init()
+  ) throws {
     let maximum = min(executionLimits.maximumDocumentBytes, Int(Int32.max))
     guard data.count <= maximum else {
       throw RemoteComposeNativeLimitError.documentTooLarge(actual: data.count, maximum: maximum)
@@ -39,11 +43,19 @@ public enum NativeMacPolicy {
   }
 
   public static func evaluate(
+    _ snapshot: NativeSwiftDocumentSnapshot, compatibility: NativeMacCompatibility
+  ) throws -> NativeMacPolicyReport {
+    try evaluate(snapshot, compatibility: compatibility, executionLimits: .init())
+  }
+
+  @_disfavoredOverload
+  public static func evaluate(
     _ snapshot: NativeSwiftDocumentSnapshot,
-    compatibility: NativeMacCompatibility
+    compatibility: NativeMacCompatibility,
+    executionLimits: RemoteComposeNativeExecutionLimits = .init()
   ) throws -> NativeMacPolicyReport {
     try validateImages(snapshot.images)
-    let budget = try validateSnapshot(snapshot)
+    let budget = try validateSnapshot(snapshot, executionLimits: executionLimits)
     let diagnostics = RemoteComposeNativePlayerDiagnostics(
       issues: [], unsupportedOpcodes: [], notes: [])
     guard
@@ -87,29 +99,31 @@ public enum NativeMacPolicy {
     }
   }
 
-  static func validate(events: [NativeSwiftEvent], against report: NativeMacPolicyReport) throws {
+  static func validate(
+    events: [NativeSwiftEvent], against report: NativeMacPolicyReport,
+    executionLimits: RemoteComposeNativeExecutionLimits
+  ) throws {
     var budget = report.budget
     for event in events {
+      let strings: [String?]
       switch event {
       case .namedAction(let name, let value):
         let text: String?
         if case .text(let value) = value { text = value } else { text = nil }
-        try budget.recordEvent(strings: [name, text], limits: executionLimits)
-      case .action:
-        try budget.recordEvent(limits: executionLimits)
+        strings = [name, text]
       case .actionWithMetadata(_, let metadata):
-        try budget.recordEvent(strings: [metadata], limits: executionLimits)
-      case .haptic:
-        try budget.recordEvent(limits: executionLimits)
-      case .playSound:
-        try budget.recordEvent(limits: executionLimits)
+        strings = [metadata]
+      case .action, .haptic, .playSound:
+        strings = []
       }
+      try budget.recordEvent(strings: strings, limits: executionLimits)
     }
   }
 
-  private static func validateSnapshot(_ snapshot: NativeSwiftDocumentSnapshot) throws
-    -> NativeFrameBudget
-  {
+  private static func validateSnapshot(
+    _ snapshot: NativeSwiftDocumentSnapshot,
+    executionLimits: RemoteComposeNativeExecutionLimits
+  ) throws -> NativeFrameBudget {
     var budget = NativeFrameBudget(hostStrings: snapshot.hostStrings)
     try budget.validateDocumentDimensions(
       [Double(snapshot.width), Double(snapshot.height)], limits: executionLimits)

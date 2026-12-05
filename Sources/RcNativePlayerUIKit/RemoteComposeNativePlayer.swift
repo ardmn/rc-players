@@ -65,7 +65,7 @@
       contentSizing: RemoteComposeNativePlayerContentSizing = .fitDocument,
       fontCompatibility: RemoteComposeAppleFontCompatibility = .standard,
       resourceLimits: RemoteComposeNativeResourceLimits = .default,
-      executionLimits: RemoteComposeNativeExecutionLimits = .default,
+      executionLimits: RemoteComposeNativeExecutionLimits = .init(),
       customComponents: RemoteComposeNativeCustomComponentRegistry? = nil,
       resourceResolver: (any RemoteComposeNativeResourceResolving)? =
         RemoteComposeNativeURLSessionResourceResolver.shared,
@@ -94,7 +94,7 @@
       contentSizing: RemoteComposeNativePlayerContentSizing = .fitDocument,
       fontCompatibility: RemoteComposeAppleFontCompatibility = .standard,
       resourceLimits: RemoteComposeNativeResourceLimits = .default,
-      executionLimits: RemoteComposeNativeExecutionLimits = .default,
+      executionLimits: RemoteComposeNativeExecutionLimits = .init(),
       customComponents: RemoteComposeNativeCustomComponentRegistry? = nil,
       resourceResolver: (any RemoteComposeNativeResourceResolving)? =
         RemoteComposeNativeURLSessionResourceResolver.shared,
@@ -522,7 +522,7 @@
       contentSizing: RemoteComposeNativePlayerContentSizing = .fitDocument,
       fontCompatibility: RemoteComposeAppleFontCompatibility = .standard,
       resourceLimits: RemoteComposeNativeResourceLimits = .default,
-      executionLimits: RemoteComposeNativeExecutionLimits = .default,
+      executionLimits: RemoteComposeNativeExecutionLimits = .init(),
       customComponents: RemoteComposeNativeCustomComponentRegistry? = nil,
       resourceResolver: (any RemoteComposeNativeResourceResolving)? =
         RemoteComposeNativeURLSessionResourceResolver.shared,
@@ -551,7 +551,7 @@
       contentSizing: RemoteComposeNativePlayerContentSizing = .fitDocument,
       fontCompatibility: RemoteComposeAppleFontCompatibility = .standard,
       resourceLimits: RemoteComposeNativeResourceLimits = .default,
-      executionLimits: RemoteComposeNativeExecutionLimits = .default,
+      executionLimits: RemoteComposeNativeExecutionLimits = .init(),
       customComponents: RemoteComposeNativeCustomComponentRegistry? = nil,
       resourceResolver: (any RemoteComposeNativeResourceResolving)? =
         RemoteComposeNativeURLSessionResourceResolver.shared,
@@ -870,7 +870,6 @@
       stopFrameDriver()
       state = .idle
       do {
-        try NativeFrameBudget.validate(executionLimits)
         guard data.count <= executionLimits.maximumDocumentBytes else {
           throw RemoteComposeNativeLimitError.documentTooLarge(
             actual: data.count, maximum: executionLimits.maximumDocumentBytes)
@@ -975,8 +974,7 @@
               RemoteComposeNativeCompatibilityDecision.shouldRender(
                 policy: compatibilityPolicy, diagnostics: opened.diagnostics)
             else { throw RemoteComposeNativePlayerError.incompatible(opened.diagnostics) }
-            try Self.validateExecution(
-              opened.model, events: opened.frame.effects, limits: executionLimits)
+            try Self.validateExecution(opened.model, events: opened.frame.effects)
           }
           /// Why `opened` will not be presented, or nil when it will.
           func renderingError(_ opened: NativeOpenedFirstFrame) -> (any Error)? {
@@ -1405,7 +1403,7 @@
           frame: frame, timeSeconds: request.time, limits: executionLimits,
           androidCompatibility: androidCompatibility)
         try validate(model)
-        try validateExecution(model, events: frame.effects)
+        try Self.validateExecution(model, events: frame.effects)
         guard generation == self.generation else { return }
         var installError: (any Error)?
         do {
@@ -1544,7 +1542,7 @@
         let model = try NativeDocument(
           frame: frame, timeSeconds: update.timeSeconds, limits: executionLimits,
           androidCompatibility: androidCompatibility)
-        try validateExecution(model, events: update.events)
+        try Self.validateExecution(model, events: update.events)
         try validate(model)
         guard generation == self.generation else { return outcome }
         // Checked again: `validate` calls the host's diagnostics handler, which may queue input.
@@ -1591,20 +1589,12 @@
       }
     }
 
-    private func validateExecution(
+    /// Account for effects using the same limits and budget as the frame.
+    private nonisolated static func validateExecution(
       _ model: NativeDocument, events: [RemoteComposeNativePlayerEvent]
     ) throws {
-      try Self.validateExecution(model, events: events, limits: executionLimits)
-    }
-
-    /// Whether a frame's work and the events it raises fit `limits`, as the player checks every
-    /// frame before installing it.
-    private nonisolated static func validateExecution(
-      _ model: NativeDocument, events: [RemoteComposeNativePlayerEvent],
-      limits: RemoteComposeNativeExecutionLimits
-    ) throws {
       var budget = model.executionBudget
-      try validateEvents(events, budget: &budget, limits: limits)
+      try validateEvents(events, budget: &budget, limits: model.limits)
     }
 
     private func validateEvents(
