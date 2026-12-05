@@ -48,7 +48,7 @@ extension NativeSwiftBoundsAnimator {
       var shown = NativeSwiftComponentBounds.interpolated(
         from: origin, to: target, progress: easedProgress(at: timeSeconds))
       guard shown.isFinite else { return target }
-    shown.width = max(shown.width, 0)
+      shown.width = max(shown.width, 0)
       shown.height = max(shown.height, 0)
       return shown
     }
