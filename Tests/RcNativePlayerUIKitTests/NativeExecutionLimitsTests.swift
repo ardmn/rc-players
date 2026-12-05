@@ -31,6 +31,33 @@ import Testing
     }
   }
 
+  @Test func copyReplacesOnlySpecifiedThresholds() throws {
+    let expected = try RemoteComposeNativeExecutionLimits(
+      maximumDocumentBytes: 1, maximumNodeCount: 2, maximumNestingDepth: 3,
+      maximumDrawCommandCount: 4, maximumPathElementCount: 5, maximumTextBytes: 6,
+      maximumCanvasDimension: 7, maximumCoordinateMagnitude: 8, maximumFrameWork: 9)
+    let configured = try RemoteComposeNativeExecutionLimits().copy(
+      maximumDocumentBytes: 1, maximumNodeCount: 2, maximumNestingDepth: 3,
+      maximumDrawCommandCount: 4, maximumPathElementCount: 5, maximumTextBytes: 6,
+      maximumCanvasDimension: 7, maximumCoordinateMagnitude: 8, maximumFrameWork: 9)
+    #expect(configured == expected)
+    #expect(try configured.copy() == configured)
+
+    let updated = try configured.copy(maximumTextBytes: 8, maximumFrameWork: 5)
+    #expect(updated.maximumTextBytes == 8)
+    #expect(updated.maximumFrameWork == 5)
+    let restored = try updated.copy(
+      maximumTextBytes: expected.maximumTextBytes, maximumFrameWork: expected.maximumFrameWork)
+    #expect(restored == expected)
+    #expect(configured == expected)
+  }
+
+  @Test func copyRejectsInvalidThresholds() {
+    let limits = RemoteComposeNativeExecutionLimits()
+    expect(.invalidLimits) { _ = try limits.copy(maximumTextBytes: 0) }
+    expect(.invalidLimits) { _ = try limits.copy(maximumCanvasDimension: .infinity) }
+  }
+
   @Test func aNewFrameChargesTheHostStringAgainAndStartsWithFreshWork() throws {
     let limits = try RemoteComposeNativeExecutionLimits(maximumTextBytes: 3, maximumFrameWork: 5)
     let hostString = "abc"

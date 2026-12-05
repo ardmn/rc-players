@@ -93,6 +93,31 @@ public struct RemoteComposeNativeExecutionLimits: Equatable, Sendable {
       maximumFrameWork: maximumFrameWork)
   }
 
+  /// Returns a validated copy with the supplied thresholds. Omitted or `nil` values keep the
+  /// corresponding thresholds from this instance. Throws `invalidLimits` for invalid overrides.
+  public func copy(
+    maximumDocumentBytes: Int? = nil,
+    maximumNodeCount: Int? = nil,
+    maximumNestingDepth: Int? = nil,
+    maximumDrawCommandCount: Int? = nil,
+    maximumPathElementCount: Int? = nil,
+    maximumTextBytes: Int? = nil,
+    maximumCanvasDimension: Double? = nil,
+    maximumCoordinateMagnitude: Double? = nil,
+    maximumFrameWork: Int? = nil
+  ) throws -> Self {
+    try Self(
+      maximumDocumentBytes: maximumDocumentBytes ?? self.maximumDocumentBytes,
+      maximumNodeCount: maximumNodeCount ?? self.maximumNodeCount,
+      maximumNestingDepth: maximumNestingDepth ?? self.maximumNestingDepth,
+      maximumDrawCommandCount: maximumDrawCommandCount ?? self.maximumDrawCommandCount,
+      maximumPathElementCount: maximumPathElementCount ?? self.maximumPathElementCount,
+      maximumTextBytes: maximumTextBytes ?? self.maximumTextBytes,
+      maximumCanvasDimension: maximumCanvasDimension ?? self.maximumCanvasDimension,
+      maximumCoordinateMagnitude: maximumCoordinateMagnitude ?? self.maximumCoordinateMagnitude,
+      maximumFrameWork: maximumFrameWork ?? self.maximumFrameWork)
+  }
+
   private init(
     uncheckedDocumentBytes maximumDocumentBytes: Int,
     maximumNodeCount: Int,
