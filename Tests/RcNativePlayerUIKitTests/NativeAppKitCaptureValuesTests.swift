@@ -50,7 +50,7 @@
       // A static document would reuse its snapshot and hide a second resolution.
       try #require(try session.snapshot(timeSeconds: 0).needsContinuousFrames)
       let frame = try NativeAppKitWindowController.renderFrame(
-        data: cycleDocument, timeSeconds: timeSeconds,
+        data: cycleDocument, timeSeconds: timeSeconds, executionLimits: .init(),
         values: NativeMacValueRequest(
           floats: [String(Self.cycleFloatID)], integers: [String(Self.cycleIntegerID)]))
       let floats = frame.values?["floats"] as? [String: Double]
