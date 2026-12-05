@@ -154,8 +154,8 @@ extension NativeSwiftDocumentSession {
     setNamedValue(.long(value), for: name)
   }
 
-  /// Replaces the list a named float array holds. The values must be finite, and no more than a
-  /// document's float list may hold.
+  /// Replaces the list a named float array holds. No more values than a document's float list may
+  /// hold; NaN and infinities are valid elements.
   public func setFloatArray(_ values: [Float], for name: String) -> Bool {
     setNamedValue(.floatArray(values), for: name)
   }

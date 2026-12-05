@@ -438,13 +438,11 @@ public data class RcFloatList(val id: Int, val values: List<RcFloatWord>) : RcOp
     public const val MAX_VALUES: Int = 2_000
 
     /**
-     * Whether a host's float array is one a float list could hold: at most [MAX_VALUES] values,
-     * every one finite. The one rule every Kotlin host path checks a float array against; the
-     * native Swift player's `NativeSwiftNamedVariableDeclarations.isWritableFloatArray` is its
-     * twin.
+     * Whether a host's float array fits a float list: at most [MAX_VALUES] values
+     * (DataListFloat.java:115). NaN and the infinities fit, as `UpdateDynamicFloatList` writes any
+     * float.
      */
-    public fun canHold(values: List<Float>): Boolean =
-      values.size <= MAX_VALUES && values.all { it.isFinite() }
+    public fun canHold(values: List<Float>): Boolean = values.size <= MAX_VALUES
   }
 }
 

@@ -5,7 +5,6 @@ import ee.schimke.composeai.rcplayer.protocol.RcNamedVariable
 import ee.schimke.composeai.rcplayer.runtime.RcNamedValue
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -13,27 +12,30 @@ import kotlin.test.assertTrue
 class RcHostValueStoreTest {
   @Test
   fun aBareNameResolvesToItsUserDeclaration() {
-    assertEquals(expected = USER_COUNT, actual = DECLARED_TYPES.declaredHostName(COUNT))
+    assertEquals(expected = USER_COUNT, actual = DECLARED_VARIABLES.declaredHostName(COUNT))
   }
 
   @Test
   fun aBareNameDeclaredBareStaysBare() {
-    assertEquals(expected = TITLE, actual = DECLARED_TYPES.declaredHostName(TITLE))
+    assertEquals(expected = TITLE, actual = DECLARED_VARIABLES.declaredHostName(TITLE))
   }
 
   @Test
   fun aNamespacedNameIsTakenAsWritten() {
-    assertEquals(expected = SYSTEM_SCALE, actual = DECLARED_TYPES.declaredHostName(SYSTEM_SCALE))
+    assertEquals(
+      expected = SYSTEM_SCALE,
+      actual = DECLARED_VARIABLES.declaredHostName(SYSTEM_SCALE),
+    )
   }
 
   @Test
   fun aNamespacedNameIsNotTriedBare() {
-    assertNull(DECLARED_TYPES.declaredHostName(RcHostNames.userName(TITLE)))
+    assertNull(DECLARED_VARIABLES.declaredHostName(RcHostNames.userName(TITLE)))
   }
 
   @Test
   fun anUndeclaredNameIsRefused() {
-    assertNull(DECLARED_TYPES.declaredHostName(UNDECLARED))
+    assertNull(DECLARED_VARIABLES.declaredHostName(UNDECLARED))
   }
 
   @Test
@@ -42,9 +44,9 @@ class RcHostValueStoreTest {
 
     assertEquals(
       expected = USER_COUNT,
-      actual = DECLARED_TYPES.acceptedHostName(name = COUNT, value = integer),
+      actual = DECLARED_VARIABLES.acceptedHostName(name = COUNT, value = integer),
     )
-    assertNull(DECLARED_TYPES.acceptedHostName(name = TITLE, value = integer))
+    assertNull(DECLARED_VARIABLES.acceptedHostName(name = TITLE, value = integer))
   }
 
   // Ported from
@@ -53,10 +55,15 @@ class RcHostValueStoreTest {
   @Test
   fun attachDropsAStoredValueTheNewDocumentDeclaresWithAnotherType() {
     val store = RcHostValueStore(mutableMapOf())
-    store.attach(mapOf(COUNT to RcNamedVariable.INT_TYPE))
+    store.attach(declared(BARE_INT_COUNT))
     store.set(name = COUNT, value = RcNamedValue.Integer(1))
 
-    store.attach(mapOf(COUNT to RcNamedVariable.INT_TYPE, USER_COUNT to RcNamedVariable.FLOAT_TYPE))
+    store.attach(
+      declared(
+        RcNamedVariable(id = COUNT_ID, type = RcNamedVariable.INT_TYPE, name = COUNT),
+        RcNamedVariable(id = USER_COUNT_ID, type = RcNamedVariable.FLOAT_TYPE, name = USER_COUNT),
+      ),
+    )
 
     assertEquals(expected = emptySet<String>(), actual = store.valuesByDeclaredName.keys)
   }
@@ -65,10 +72,10 @@ class RcHostValueStoreTest {
   @Test
   fun attachReKeysAStoredValueUnderTheNewDocumentsResolvedName() {
     val store = RcHostValueStore(mutableMapOf())
-    store.attach(mapOf(COUNT to RcNamedVariable.INT_TYPE))
+    store.attach(declared(BARE_INT_COUNT))
     store.set(name = COUNT, value = RcNamedValue.Integer(2))
 
-    store.attach(mapOf(USER_COUNT to RcNamedVariable.INT_TYPE))
+    store.attach(declared(USER_INT_COUNT))
 
     assertEquals(
       expected = mapOf<String, RcNamedValue>(USER_COUNT to RcNamedValue.Integer(2)),
@@ -87,7 +94,7 @@ class RcHostValueStoreTest {
         valuesByDeclaredName = mutableMapOf(COUNT to bareNameValue, USER_COUNT to userNameValue),
       )
 
-    store.attach(declaredTypes = mapOf(USER_COUNT to RcNamedVariable.INT_TYPE))
+    store.attach(declaredVariables = declared(USER_INT_COUNT))
 
     assertEquals(
       expected = mapOf<String, RcNamedValue>(USER_COUNT to bareNameValue),
@@ -100,11 +107,11 @@ class RcHostValueStoreTest {
   fun attachLeavesTheMapUnwrittenWhenNoStoredNameChanges() {
     val observedValues = WriteCountingMap()
     val store = RcHostValueStore(valuesByDeclaredName = observedValues)
-    store.attach(declaredTypes = mapOf(USER_COUNT to RcNamedVariable.INT_TYPE))
+    store.attach(declaredVariables = declared(USER_INT_COUNT))
     store.set(name = COUNT, value = RcNamedValue.Integer(value = 1))
     val writesBeforeAttach = observedValues.writes
 
-    store.attach(declaredTypes = mapOf(USER_COUNT to RcNamedVariable.INT_TYPE))
+    store.attach(declaredVariables = declared(USER_INT_COUNT))
 
     assertEquals(expected = writesBeforeAttach, actual = observedValues.writes)
   }
@@ -135,16 +142,32 @@ class RcHostValueStoreTest {
     }
   }
 
-  // The iOS controller's `setFloatArray` contract: a non-finite value fails `RcFloatList.canHold`.
+  // The iOS controller's `setFloatArray` contract: AndroidX writes any float into a list, so
+  // NaN and the infinities are taken (`RcFloatList.canHold`).
   @Test
-  fun aFloatArrayWithANonFiniteValueIsRefused() {
+  fun aFloatArrayWithANonFiniteValueIsTaken() {
     val store = RcHostValueStore(mutableMapOf())
-    store.attach(mapOf(SAMPLES to RcNamedVariable.FLOAT_ARRAY_TYPE))
+    store.attach(declared(SAMPLES_ARRAY))
 
-    assertFalse(
+    assertTrue(
       store.set(name = SAMPLES, value = RcNamedValue.FloatArrayValue(listOf(1f, Float.NaN))),
     )
-    assertTrue(store.set(name = SAMPLES, value = RcNamedValue.FloatArrayValue(listOf(1f, 2f))))
+  }
+
+  // The map-backed player keeps a declared host value independently of AndroidX's array bound.
+  @Test
+  fun aVariablePastTheStateDataBoundAcceptsWritesAndClears() {
+    val pastTheBound =
+      RcNamedVariable(
+        id = PAST_ANDROIDX_STATE_DATA,
+        type = RcNamedVariable.INT_TYPE,
+        name = COUNT,
+      )
+    val store = RcHostValueStore(mutableMapOf())
+    store.attach(declared(pastTheBound))
+
+    assertTrue(store.set(name = COUNT, value = RcNamedValue.Integer(value = 1)))
+    assertTrue(store.clear(COUNT))
   }
 
   private companion object {
@@ -155,11 +178,36 @@ class RcHostValueStoreTest {
     const val UNDECLARED = "missing"
     const val SAMPLES = "samples"
 
-    val DECLARED_TYPES =
-      mapOf(
-        USER_COUNT to RcNamedVariable.INT_TYPE,
-        TITLE to RcNamedVariable.STRING_TYPE,
-        SYSTEM_SCALE to RcNamedVariable.FLOAT_TYPE,
+    /** Distinct ids inside AndroidX's state data, which keeps every type's override. */
+    const val COUNT_ID = 1
+    const val USER_COUNT_ID = 2
+    const val TITLE_ID = 3
+    const val SYSTEM_SCALE_ID = 4
+    const val SAMPLES_ID = 5
+    const val PAST_ANDROIDX_STATE_DATA = 10_000
+
+    val BARE_INT_COUNT =
+      RcNamedVariable(id = COUNT_ID, type = RcNamedVariable.INT_TYPE, name = COUNT)
+    val USER_INT_COUNT =
+      RcNamedVariable(id = USER_COUNT_ID, type = RcNamedVariable.INT_TYPE, name = USER_COUNT)
+    val SAMPLES_ARRAY =
+      RcNamedVariable(id = SAMPLES_ID, type = RcNamedVariable.FLOAT_ARRAY_TYPE, name = SAMPLES)
+
+    val DECLARED_VARIABLES =
+      declared(
+        USER_INT_COUNT,
+        RcNamedVariable(id = TITLE_ID, type = RcNamedVariable.STRING_TYPE, name = TITLE),
+        RcNamedVariable(
+          id = SYSTEM_SCALE_ID,
+          type = RcNamedVariable.FLOAT_TYPE,
+          name = SYSTEM_SCALE,
+        ),
       )
+
+    /** [variables] as a document declares them, by name. */
+    fun declared(vararg variables: RcNamedVariable): Map<String, RcNamedVariable> =
+      variables.associateBy {
+        it.name
+      }
   }
 }
