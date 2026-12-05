@@ -192,6 +192,13 @@ Android's algorithms into the renderer. In particular:
   `interaction_click_button`, `interaction_click_toggle_visibility`,
   `interaction_touch_down_up_press` and `state_layout_state_switch` bind to that instant and stay
   failing on native-appkit; their settled frames match.
+- **Text whose size animates.** As in AndroidX `TextLayout` and `CoreText`, wrapped lines break at
+  the target width, a single run is drawn whole, and the block is aligned in, and clipped to, the
+  box it is animating through. Two differences remain. Whether a text allowed several lines wraps
+  is judged against its laid-out width, where AndroidX uses the width its measure was offered, so a
+  visible-overflow text that hugs its width counts as wrapped and is not clipped. And a component
+  text carries autosize but not `CoreText`'s letter spacing, line height or decorations, which
+  AndroidX also lays out as lines (`CoreText.java:800-810`), so such a text is drawn as one run.
 
 This is not an exemption for semantics. What a document *asks for* is still the player's job, and
 a regression there is a bug: component geometry that is not down to line breaking (a host's own

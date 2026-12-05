@@ -583,6 +583,8 @@
     let isJustified: Bool
     let isUnderlined: Bool
     let isStruckThrough: Bool
+    /// Whether `CoreText` autosizes the text, which lays it out as lines.
+    let isAutosized: Bool
     /// `CoreText`'s variation axes and layout features, in the one list the document wrote.
     let fontSettings: [NativeSwiftFontSetting]
 
@@ -607,6 +609,7 @@
       isJustified = false
       isUnderlined = false
       isStruckThrough = false
+      isAutosized = snapshot.autosizeForcesLineLayout
       fontSettings = snapshot.fontSettings
     }
   }
@@ -1493,10 +1496,14 @@
 
       switch node.kind {
       case .text:
+        // Lines break at the laid-out width, as the reference's text measures in its target size.
+        let sizeAnimating = NativeSizeAnimatingText(
+          laidOutContent: arrangedBounds, shownContent: bounds)
         textLabels.forEach {
           $0.layoutInComponent(
-            bounds: bounds, documentScale: documentScale,
-            layoutDensityScale: layoutDensityScale, layoutDirection: layoutDirection)
+            sizeAnimating, isCoreText: node.componentKind == NativeSwiftComponentKind.coreText,
+            documentScale: documentScale, layoutDensityScale: layoutDensityScale,
+            layoutDirection: layoutDirection)
         }
       case .image: imageViews.forEach { $0.frame = bounds }
       case .custom: customView?.frame = bounds

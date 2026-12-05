@@ -34,8 +34,8 @@
     // and flow layouts assign their final width. Keep the TextKit result only for an identical
     // width and drop every entry whenever the attributed string or its line limits change, so the
     // width is the whole key. Bounded: a label measured at many widths starts over, not grows.
-    private var measurementCache: [CGFloat: CGSize] = [:]
-    private static let measurementCacheLimit = 16
+    private var measurementCache = NativeTextMeasurementCache()
+    private var lineBreaks = NativeTextLineBreakCache()
     /// The TextKit stack the current text is measured with, built at the first measurement after
     /// the text changes and reused for every width until it changes again.
     private var textLayout: NativeTextKitLayout?
@@ -70,6 +70,9 @@
       if self.command == command, self.fontNames[fontID] == fontNames[fontID] {
         self.fontNames = fontNames
         return
+      }
+      if !NativeRedrawEquality.same(self.command.text, command.text) {
+        lineBreaks = NativeTextLineBreakCache()
       }
       self.command = command
       self.fontNames = fontNames
@@ -112,10 +115,7 @@
       let size = CGSize(
         width: min(ceil(measured.width), maximumWidth),
         height: ceil(measured.height))
-      if measurementCache.count >= Self.measurementCacheLimit {
-        measurementCache.removeAll(keepingCapacity: true)
-      }
-      measurementCache[maximumWidth] = size
+      measurementCache.store(size, at: maximumWidth)
       return size
     }
 
@@ -129,6 +129,42 @@
       frame = CGRect(
         origin: .zero,
         size: CGSize(width: bounds.width, height: min(preferred.height, bounds.height)))
+    }
+
+    /// Lays the text out in `contentBoxes`' laid-out content box and shows it in its shown one.
+    ///
+    /// - Parameter isCoreText: Whether the component is a `CoreText`, which clips differently.
+    func layoutInComponent(
+      _ contentBoxes: NativeSizeAnimatingText, isCoreText: Bool, documentScale: CGFloat,
+      layoutDensityScale: CGFloat, layoutDirection: NativeLayoutDirection
+    ) {
+      configureParagraph(layoutDirection: layoutDirection)
+      apply(documentScale: documentScale, layoutDensityScale: layoutDensityScale)
+      let style = command.textStyle
+      let paintStyle = NativeSizeAnimatingTextStyle(
+        alignment: style.alignment, overflow: style.overflow, maximumLines: style.maxLines,
+        isCoreText: isCoreText, hasLineLayoutProperty: style.hasLineLayoutProperty)
+      let laidOut = contentBoxes.laidOutContent
+      let paint = contentBoxes.paint(
+        style: paintStyle, ascent: font.ascender, pointsPerDocumentUnit: documentScale,
+        hasLineBreaks: { lineBreaks.hasBreaks(in: command.text ?? "") },
+        oneLineWidth: { preferredSize(maximumWidth: .greatestFiniteMagnitude).width })
+      let preferred = preferredSize(maximumWidth: paint.measuringWidth)
+      var labelX = laidOut.minX + paint.alignmentShift
+      if layoutDirection == .rightToLeft, let runWidth = paint.oneRunWidth,
+        style.alignment == .start || style.alignment == .end
+      {
+        // Offset the RTL paragraph's placement to AndroidX's physical edge. Keeping the label's
+        // width preserves UILabel's shaping and line breaking, including overhanging glyphs.
+        let shown = contentBoxes.shownContent
+        labelX =
+          style.alignment == .start
+          ? shown.minX - (paint.lineWidth - runWidth) : shown.maxX - runWidth
+      }
+      frame = CGRect(
+        x: labelX, y: laidOut.minY, width: paint.lineWidth,
+        height: paint.labelHeight(measured: preferred.height, laidOut: laidOut.height))
+      layer.mask(to: paint.clip.map { convert($0, from: superview) })
     }
 
     private func configureFont() {
@@ -179,8 +215,9 @@
 
     override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
       super.traitCollectionDidChange(previousTraitCollection)
-      guard traitCollection.preferredContentSizeCategory
-        != previousTraitCollection?.preferredContentSizeCategory
+      guard
+        traitCollection.preferredContentSizeCategory
+          != previousTraitCollection?.preferredContentSizeCategory
       else { return }
       invalidateTextLayout()
       setNeedsLayout()
@@ -194,7 +231,7 @@
 
     /// Forgets every measurement and the stack they came from, for a new string or line limits.
     private func discardMeasurements() {
-      measurementCache.removeAll(keepingCapacity: true)
+      measurementCache.removeAll()
       textLayout = nil
     }
   }
