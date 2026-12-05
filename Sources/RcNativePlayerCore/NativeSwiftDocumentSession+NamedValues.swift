@@ -84,10 +84,7 @@ extension NativeSwiftDocumentSession {
     // `RcPlayerState.setNamedValue`: holds until the document writes it; claims a system id.
     switch value {
     case .float(let float):
-      guard !hostWriteLeavesComputedValue(variableID, float) else { break }
-
-      setFloat(variableID, float)
-      writtenFloatIDs.insert(variableID)
+      overrideFloat(variableID, float)
     case .text(let text):
       setText(variableID, Self.nativeHostString(text))
       hostTextIDs.insert(variableID)
@@ -124,10 +121,13 @@ extension NativeSwiftDocumentSession {
   /// Writes one float slot by id, for a gesture that moves a document's own value — a scroll's
   /// offset is addressed by id rather than by name. Takes any float, as AndroidX's `touchDrag`
   /// loads a touch position (CoreDocument.java:2076).
+  /// The gesture takes a pinned id back (`RcPlayerState.adoptFloat`), as AndroidX's
+  /// `TouchExpression.apply` adopts an override (TouchExpression.java:438-449).
   @discardableResult
   public func setFloat(_ value: Float, forID id: Int) -> Bool {
     stateLock.lock()
     defer { stateLock.unlock() }
+    overriddenFloats.remove(id)
     setFloat(id, value)
     writtenFloatIDs.insert(id)
     invalidateResolution()
@@ -190,6 +190,8 @@ extension NativeSwiftDocumentSession {
       }
       writtenFloatIDs.remove(variableID)
       writtenIntegerAndTextIDs.remove(variableID)
+      // AndroidX's integer clear leaves the float pin alone (`clearNamedIntegerOverride`).
+      if variable.type == NativeSwiftNamedVariableType.float { overriddenFloats.remove(variableID) }
     case NativeSwiftNamedVariableType.string:
       // Drop the override instead of writing the text back, so the document can change it again.
       overrideText(textID: variableID, text: nil)

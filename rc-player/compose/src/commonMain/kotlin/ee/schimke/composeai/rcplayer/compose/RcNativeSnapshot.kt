@@ -76,6 +76,7 @@ import ee.schimke.composeai.rcplayer.runtime.RcClickActionType
 import ee.schimke.composeai.rcplayer.runtime.RcComponentGeometry
 import ee.schimke.composeai.rcplayer.runtime.RcDocumentLinker
 import ee.schimke.composeai.rcplayer.runtime.RcHostActionValue
+import ee.schimke.composeai.rcplayer.runtime.RcHostValueType
 import ee.schimke.composeai.rcplayer.runtime.RcLinkedDocument
 import ee.schimke.composeai.rcplayer.runtime.RcLinkedNode
 import ee.schimke.composeai.rcplayer.runtime.RcNamedValue
@@ -462,6 +463,37 @@ internal constructor(
     timeSeconds: Float = state.animationTimeSeconds,
   ): RcNativeSessionUpdate = setNamedValue(name, RcNamedValue.Color(argb), timeSeconds)
 
+  /**
+   * Hands [name] back to the document as `RcPlayerState.clearNamedValue` does, naming it as this
+   * session's setters do; refused for an undeclared or image name, and throws, value and pin
+   * restored, on a refused snapshot.
+   */
+  @Throws(IllegalArgumentException::class)
+  public fun clearNamedValue(
+    name: String,
+    timeSeconds: Float = state.animationTimeSeconds,
+  ): RcNativeSessionUpdate {
+    requireValidNativeTime(timeSeconds)
+    pendingEvents.clear()
+    beginScheduledWork()
+    val qualifiedName = RcHostNames.qualified(name)
+    val hostSuppliableVariable =
+      state.namedVariable(qualifiedName)?.takeIf {
+        RcHostValueType.ofWire(it.type)?.hostSuppliable == true
+      }
+    return if (hostSuppliableVariable != null) {
+      updateOrRollBack(
+        name = qualifiedName,
+        variableId = hostSuppliableVariable.id,
+        timeSeconds = timeSeconds,
+      ) {
+        state.clearNamedValue(qualifiedName)
+      }
+    } else {
+      updateResult(accepted = false, timeSeconds = timeSeconds)
+    }
+  }
+
   private fun setNamedValue(
     name: String,
     value: RcNamedValue,
@@ -471,15 +503,40 @@ internal constructor(
     pendingEvents.clear()
     beginScheduledWork()
     val qualifiedName = RcHostNames.qualified(name)
-    if (!RcStateData.acceptsHostValue(state.namedVariable(qualifiedName), value)) {
-      return updateResult(false, timeSeconds)
+    val acceptingVariable =
+      state.namedVariable(qualifiedName)?.takeIf { RcStateData.acceptsHostValue(it, value) }
+    return if (acceptingVariable != null) {
+      updateOrRollBack(
+        name = qualifiedName,
+        variableId = acceptingVariable.id,
+        timeSeconds = timeSeconds,
+      ) {
+        state.setNamedValue(hostName = qualifiedName, value = value)
+      }
+    } else {
+      updateResult(accepted = false, timeSeconds = timeSeconds)
     }
-    val previousValue = state.namedValue(qualifiedName)
-    state.setNamedValue(qualifiedName, value)
+  }
+
+  /**
+   * Applies [change] to the named value [name] (id [variableId]) and snapshots; a refused snapshot
+   * puts the old value and its pin back.
+   */
+  private inline fun updateOrRollBack(
+    name: String,
+    variableId: Int,
+    timeSeconds: Float,
+    change: () -> Unit,
+  ): RcNativeSessionUpdate {
+    val previousValue = state.namedValue(name)
+    val wasPinned = state.isFloatOverridden(variableId)
+    change()
     return try {
-      updateResult(true, timeSeconds)
+      updateResult(accepted = true, timeSeconds = timeSeconds)
     } catch (error: IllegalArgumentException) {
-      state.setNamedValue(qualifiedName, previousValue)
+      state.setNamedValue(hostName = name, value = previousValue)
+      // Restored directly: an equal value would not pin through `setNamedValue`'s rule.
+      state.restoreFloatOverride(id = variableId, pinned = wasPinned)
       pendingEvents.clear()
       throw error
     }

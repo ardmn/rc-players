@@ -1,16 +1,19 @@
 package ee.schimke.composeai.rcplayer.compose
 
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SkikoComposeUiTest
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.runSkikoComposeUiTest
 import androidx.compose.ui.unit.Density
 import ee.schimke.composeai.rcplayer.protocol.*
+import ee.schimke.composeai.rcplayer.runtime.RcNamedValue
 import ee.schimke.composeai.rcplayer.runtime.RcPlayerEvent
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -193,6 +196,56 @@ class RcTouchExpressionInputTest {
       )
     }
 
+  /**
+   * A touch expression adopts a host's override and owns its id again
+   * (TouchExpression.java:438-449), so a drag past halfway still ends at the far end.
+   */
+  @Test
+  fun aDragTakesAHostPinnedTouchExpressionBack() = runHostPinnedEndStopSlider {
+    onRoot().performTouchInput {
+      down(PAST_HALFWAY_DRAG.first())
+      for (position in PAST_HALFWAY_DRAG.drop(1)) moveTo(position, delayMillis = FRAME_MILLIS)
+      up()
+    }
+    waitForIdle()
+
+    onNodeWithText(END_STOP.toString()).assertExists()
+  }
+
+  /** A release with no drag takes it back too, settling the host's value at the nearer end. */
+  @Test
+  fun aTapReleaseTakesAHostPinnedTouchExpressionBack() = runHostPinnedEndStopSlider {
+    onRoot().performTouchInput {
+      down(PAST_HALFWAY_DRAG.first())
+      up()
+    }
+    waitForIdle()
+
+    onNodeWithText(START_STOP.toString()).assertExists()
+  }
+
+  /** Plays an end-stop slider whose value the host pinned at [HOST_TOUCH_VALUE], then [gesture]. */
+  private fun runHostPinnedEndStopSlider(gesture: SkikoComposeUiTest.() -> Unit) =
+    runSkikoComposeUiTest(
+      size = Size(width = PLAYER_SIDE_PX, height = PLAYER_SIDE_PX),
+      density = Density(1f),
+    ) {
+      val hostValues =
+        mutableStateMapOf<String, RcNamedValue>(
+          TOUCH_VALUE_NAME to RcNamedValue.FloatValue(HOST_TOUCH_VALUE),
+        )
+      setContent {
+        RcComposePlayer(
+          document =
+            document(root = false, stopMode = RcTouchExpression.STOP_ENDS, namesTouchValue = true),
+          namedValues = hostValues,
+          customComponents = probeRegistry,
+        )
+      }
+      waitForIdle()
+      gesture()
+    }
+
   @Test
   fun aFreeStandingGentleStopKeepsTheFallback() {
     // A component's expression settles snapping modes on release but has no fling yet.
@@ -201,6 +254,12 @@ class RcTouchExpressionInputTest {
         .composeSupportReport(availableCustomComponents = setOf("probe"))
     assertTrue(!report.fullyRenderable, report.toString())
   }
+
+  private val probeRegistry
+    get() =
+      RcCustomComponentRegistry(
+        "probe" to { component, modifier -> BasicText(component.float(1).toString(), modifier) },
+      )
 
   private val sliderActions
     get() =
@@ -222,10 +281,11 @@ class RcTouchExpressionInputTest {
     expression: Boolean = true,
     touchReference: Int = 13,
     stopMode: Int = RcTouchExpression.STOP_ABSOLUTE_POS,
+    namesTouchValue: Boolean = false,
   ): RcDocument {
     val touch =
       RcTouchExpression(
-        100,
+        TOUCH_EXPRESSION_ID,
         literal(0f),
         literal(0f),
         literal(100f),
@@ -239,10 +299,26 @@ class RcTouchExpressionInputTest {
     return RcDocument(
       RcHeader(RcVersion(1, 0, 0), legacyWidth = 100, legacyHeight = 100, modern = false),
       buildList {
-        add(RcTextData(50, "probe"))
+        add(RcTextData(PROBE_NAME_TEXT_ID, "probe"))
+        if (namesTouchValue) {
+          add(
+            RcNamedVariable(
+              id = TOUCH_EXPRESSION_ID,
+              type = RcNamedVariable.FLOAT_TYPE,
+              name = RcHostNames.userName(TOUCH_VALUE_NAME),
+            ),
+          )
+        }
         if (root && expression) add(touch)
         add(RcRootLayout(1))
-        add(RcCustomLayout(2, 0, 50, listOf(RcCustomProperty.float(1, reference(100)))))
+        add(
+          RcCustomLayout(
+            2,
+            0,
+            PROBE_NAME_TEXT_ID,
+            listOf(RcCustomProperty.float(1, reference(TOUCH_EXPRESSION_ID))),
+          ),
+        )
         add(RcWidthModifier(RcDimensionType.EXACT, literal(100f)))
         add(RcHeightModifier(RcDimensionType.EXACT, literal(100f)))
         add(RcPaddingModifier(literal(20f), literal(0f), literal(20f), literal(0f)))
@@ -260,4 +336,32 @@ class RcTouchExpressionInputTest {
   private fun reference(id: Int) = RcFloatWord(0x7fc00000 or id)
 
   private val end = RcNoArg(RcOpcodes.CONTAINER_END)
+
+  private companion object {
+    /** The id the touch expression writes and the probe shows. */
+    const val TOUCH_EXPRESSION_ID = 100
+
+    /** The text naming the custom component the probe draws. */
+    const val PROBE_NAME_TEXT_ID = 50
+
+    const val PLAYER_SIDE_PX = 100f
+    const val FRAME_MILLIS = 16L
+
+    /** Across the middle row from 30 to 90 px: past halfway of 0..100, so a release ends at 100. */
+    val PAST_HALFWAY_DRAG_X_PX = listOf(30f, 50f, 70f, 90f)
+    val PAST_HALFWAY_DRAG = PAST_HALFWAY_DRAG_X_PX.map { x ->
+      Offset(x = x, y = PLAYER_SIDE_PX / 2)
+    }
+
+    const val TOUCH_VALUE_NAME = "touchValue"
+
+    /** Neither end nor a drag position, so only the host can have written it. */
+    const val HOST_TOUCH_VALUE = 7f
+
+    /** The expression's maximum, where `STOP_ENDS` settles a drag past halfway. */
+    const val END_STOP = 100f
+
+    /** The expression's minimum, the end nearer [HOST_TOUCH_VALUE]. */
+    const val START_STOP = 0f
+  }
 }

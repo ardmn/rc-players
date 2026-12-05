@@ -31,7 +31,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   @exclusivity(unchecked) var floats: [Int: Float]
   /// Current integer value by id (`RcPlayerState.integers`).
   @exclusivity(unchecked) var integers: [Int: Int]
-  /// Ids whose float expression stops running after an action write (`overriddenFloats`).
+  /// Ids a host or an action pinned: the document's own steps leave them alone until a clear.
   var overriddenFloats: Set<Int> = []
   /// Ids whose integer expression stops running after an action write (`overriddenIntegers`).
   var overriddenIntegers: Set<Int> = []
@@ -43,8 +43,6 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   var writtenFloatIDs: Set<Int> = []
   /// Ids the document declares as a `FloatConstant`.
   let floatConstantIDs: Set<Int>
-  /// Ids a document step or component value computes a float for (`computedFloatIDs(of:)`).
-  let computedFloatIDs: Set<Int>
   /// The longs a host has set by name, over the document's `LongConstant`s.
   var longOverrides: [Int: Int64] = [:]
   /// The float arrays a host has set by name, over the lists the document keeps at those ids.
@@ -114,7 +112,6 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
       document.numericConstants.compactMap {
         if case .float(let constantID, _) = $0 { constantID } else { nil }
       })
-    computedFloatIDs = Self.computedFloatIDs(of: document)
     let claimed = Self.systemIDsClaimed(by: document)
     (claimedSystemIDs, documentClaimedSystemIDs) = (claimed, claimed)
     // As `RcPlayerState`'s init: input before the first frame must see the clock and density.
@@ -135,15 +132,6 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
       integers[binding.valueID] = 0
     }
     return (floats, integers)
-  }
-
-  /// Every id a resolution step or a component value writes a number to. O(steps), once per open.
-  private static func computedFloatIDs(of document: ParsedDocument) -> Set<Int> {
-    var computedIDs = Set(document.componentValues.map(\.valueID))
-    for step in document.resolutionSteps {
-      step.forEachNumericOutputID { computedIDs.insert($0) }
-    }
-    return computedIDs
   }
 
   /// System ids the document declares a value at, so the player never loads them
@@ -241,7 +229,6 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     documentClaimedSystemIDs = other.documentClaimedSystemIDs
     writtenFloatIDs = other.writtenFloatIDs
     floatConstantIDs = other.floatConstantIDs
-    computedFloatIDs = other.computedFloatIDs
     longOverrides = other.longOverrides
     floatArrayOverrides = other.floatArrayOverrides
     colors = other.colors
@@ -607,6 +594,8 @@ extension NativeSwiftDocumentSession {
 
     // A release ends the scroll's earlier settle even when it starts none, as `touchDown` would.
     scrollSettles.end(of: touchExpression.positionID)
+    // The settle's writes are the gesture's, so it takes the position back as a drag does.
+    overriddenFloats.remove(touchExpression.positionID)
     let layoutWrites = scrollExtentWrites { $0 == componentID ? measurement : nil }
     if loadLayoutFloats(layoutWrites) { invalidateResolution() }
     // The release reads variables, not animations: advancing those here would run them twice.

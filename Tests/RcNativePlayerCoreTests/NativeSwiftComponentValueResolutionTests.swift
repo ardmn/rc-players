@@ -21,9 +21,9 @@ import Testing
     }
   }
 
-  /// AndroidX `GraphContextComponentValueTest.componentValueTakesPrecedenceOverStoreFloatOverride`:
-  /// a host write to a component value's id is replaced by the measured width.
-  @Test func aComponentValueReplacesAHostWriteToItsID() throws {
+  /// `RcValueOrderReferenceTest.aComponentValueLeavesAHostWriteToItsIdAlone`: AndroidX's player
+  /// loads a measurement with `updateFloat`, which skips the id the host pinned.
+  @Test func aComponentValueLeavesAHostWriteToItsIDAlone() throws {
     let (widthName, boxSide, hostWrite): (String, Float, Float) = ("compWidth", 100, 999)
     let documentBytes = ResolutionTestDocument.data(side: ResolutionTestDocument.largeSide) {
       document in
@@ -43,6 +43,32 @@ import Testing
 
     #expect(session.setFloat(hostWrite, for: widthName))
     let widths = try session.snapshot(timeSeconds: 0).drawnWidths
+    #expect(widths == [hostWrite], "\(widths)")
+  }
+
+  /// `RcHostFloatPinTest.aHostValueOfZeroSeededAtAComponentValuesPlaceholderLeavesItDriven`: the
+  /// placeholder holds 0, so a host's 0 before the first layout is no write.
+  @Test func aHostZeroAtAComponentValuesPlaceholderLeavesItMeasured() throws {
+    let widthName = "compWidth"
+    let boxSide: Float = 100
+    let documentBytes = ResolutionTestDocument.data(side: ResolutionTestDocument.largeSide) {
+      document in
+      document.componentWidth(of: Self.measuredBoxID, into: Self.boxWidthID)
+      document.namedVariable(
+        id: Self.boxWidthID, type: NativeSwiftNamedVariableType.float, name: widthName)
+      document.root { root in
+        Self.measuredBox(root) { box in
+          box.width(.literal(boxSide))
+          box.height(.literal(boxSide))
+        }
+        root.drawRect(widthFrom: Self.boxWidthID)
+      }
+    }
+    let session = try NativeSwiftDocumentSession.open(data: documentBytes)
+
+    _ = session.setFloat(0, for: widthName)
+    let widths = try session.snapshot(timeSeconds: 0).drawnWidths
+
     #expect(widths == [boxSide], "\(widths)")
   }
 

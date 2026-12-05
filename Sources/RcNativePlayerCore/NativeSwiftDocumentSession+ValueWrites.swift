@@ -33,12 +33,25 @@ extension NativeSwiftDocumentSession {
     storeFloat(id, value)
   }
 
-  /// Whether a host's `value` for `id` is no write of the host's: AndroidX's `overrideFloat`
-  /// ignores a value equal to the one a computed id holds (RemoteComposeState.java:318-324), so a
-  /// reopen does not carry it. An id no document float seeds (a clock) counts as computed.
-  func hostWriteLeavesComputedValue(_ id: Int, _ value: Float) -> Bool {
-    let isComputed = computedFloatIDs.contains(id) || recordedFloats[id] == nil
-    return isComputed && value == floats[id]
+  /// A document step's float write (`RcPlayerState.updateFloat`), skipped at a pinned id or one
+  /// below 0, as AndroidX's `updateFloat` (RemoteComposeState.java:294-306).
+  func setComputedFloat(_ id: Int, _ value: Float) {
+    guard documentMayWriteFloat(id) else { return }
+
+    setFloat(id, value)
+  }
+
+  /// `storeFloat` for a document step's copy of a float, which claims no system id; skipped as
+  /// `setComputedFloat` is.
+  func storeComputedFloat(_ id: Int, _ value: Float) {
+    guard documentMayWriteFloat(id) else { return }
+
+    storeFloat(id, value)
+  }
+
+  /// `RcFloatPins.allowsDocumentWrite`.
+  private func documentMayWriteFloat(_ id: Int) -> Bool {
+    id >= 0 && !overriddenFloats.contains(id)
   }
 
   func claimIfSystem(_ id: Int) {
@@ -55,9 +68,13 @@ extension NativeSwiftDocumentSession {
     return true
   }
 
-  /// An action's float write; the id's float expression stops running
-  /// (`RcPlayerState.overrideFloat`).
+  /// A host's or an action's float write (`RcPlayerState.overrideFloat`): a value other than the
+  /// one held (0 if unset) pins `id`, so the document's own steps stop writing it until a clear;
+  /// an equal one is no write, as AndroidX `overrideFloat` (RemoteComposeState.java:314-324).
   func overrideFloat(_ id: Int, _ value: Float) {
+    let heldValue = floats[id] ?? 0
+    guard id >= 0, value != heldValue else { return }
+
     overriddenFloats.insert(id)
     setFloat(id, value)
     writtenFloatIDs.insert(id)

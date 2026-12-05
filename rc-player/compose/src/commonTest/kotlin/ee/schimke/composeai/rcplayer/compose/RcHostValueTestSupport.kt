@@ -11,6 +11,12 @@ import ee.schimke.composeai.rcplayer.runtime.RcFloatExpressionEvaluator
 /** The bits AndroidX's `Utils.asNan(id)` ORs into an id to box it in a float (Utils.java:35). */
 internal const val RC_NAN_BOXED_ID_BITS: Int = -0x800000
 
+/**
+ * AndroidX `PaintOperation.PTR_DEREFERENCE` (PaintOperation.java:76): a draw reads its id from the
+ * variable it names.
+ */
+internal const val DRAW_ID_DEREFERENCE: Int = 0x40000000
+
 /** AndroidX `PaintBundle.LINEAR_GRADIENT` (PaintBundle.java:879), in the tag's high half. */
 internal const val PAINT_LINEAR_GRADIENT_TYPE: Int = 0
 

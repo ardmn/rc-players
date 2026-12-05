@@ -30,7 +30,9 @@ import ee.schimke.composeai.rcplayer.protocol.RcFloatConstant
 import ee.schimke.composeai.rcplayer.protocol.RcFloatWord
 import ee.schimke.composeai.rcplayer.protocol.RcHeader
 import ee.schimke.composeai.rcplayer.protocol.RcHeightModifier
+import ee.schimke.composeai.rcplayer.protocol.RcHostNames
 import ee.schimke.composeai.rcplayer.protocol.RcLayoutContent
+import ee.schimke.composeai.rcplayer.protocol.RcNamedVariable
 import ee.schimke.composeai.rcplayer.protocol.RcNoArg
 import ee.schimke.composeai.rcplayer.protocol.RcOpcodes
 import ee.schimke.composeai.rcplayer.protocol.RcOperation
@@ -42,6 +44,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcTextLayout
 import ee.schimke.composeai.rcplayer.protocol.RcTouchExpression
 import ee.schimke.composeai.rcplayer.protocol.RcVersion
 import ee.schimke.composeai.rcplayer.protocol.RcWidthModifier
+import ee.schimke.composeai.rcplayer.runtime.RcNamedValue
 import ee.schimke.composeai.rcplayer.runtime.RcPlayerState
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -165,13 +168,56 @@ class RcScrollExtentInvalidationTest {
     )
   }
 
+  /**
+   * A scroll loads its extents as AndroidX's `loadFloat` (ScrollModifierOperation.java:285-286).
+   */
+  @Test
+  fun aHostPinnedScrollExtentKeepsTheHostsValueAsItsViewportChanges() {
+    val run = resizeWithHostScrollValues()
+
+    for (variable in listOf(MAXIMUM_NAME, CONTENT_LENGTH_NAME)) {
+      assertEquals(
+        expected = HOST_SCROLL_VALUES.getValue(variable),
+        actual = run.finalState?.float(ROW_IDS + SCROLL_VARIABLES.getValue(variable)),
+        message = variable,
+      )
+    }
+  }
+
+  /**
+   * The scroll owns its position, as AndroidX's ScrollModifier overrides it
+   * (ScrollModifier.kt:125).
+   */
+  @Test
+  fun aScrollTakesAHostPinnedPositionBack() {
+    val run = resizeWithHostScrollValues()
+    val positionId = ROW_IDS + POSITION
+
+    assertTrue(
+      run.finalState?.float(positionId) != HOST_SCROLL_VALUES.getValue(POSITION_NAME),
+      "the host's position",
+    )
+    assertEquals(expected = false, actual = run.finalState?.isFloatOverridden(positionId))
+  }
+
+  private fun resizeWithHostScrollValues(): Run =
+    resize(
+      document = document(scrolls = 1, namesFirstScrollsVariables = true),
+      widths = WIDTHS,
+      hostValues = HOST_SCROLL_VALUES,
+    )
+
   private class Run(
-    /** The first scroll's maximum offset once the last width has settled. */
-    val finalMaximum: Float?,
+    /** The player's state once the last width has settled. */
+    val finalState: RcPlayerState?,
     val topLevelPasses: Int,
     val recomposedScopes: Int,
     val details: String,
-  )
+  ) {
+    /** The first scroll's maximum offset once the last width has settled. */
+    val finalMaximum: Float?
+      get() = finalState?.float(ROW_IDS + MAXIMUM)
+  }
 
   /**
    * Plays [document] at the first of [widths], then one frame at each of the others (or, to
@@ -182,6 +228,7 @@ class RcScrollExtentInvalidationTest {
     document: RcDocument,
     widths: List<Int>,
     settle: Boolean = false,
+    hostValues: Map<String, Float> = emptyMap(),
     check: SkikoComposeUiTest.() -> Unit = {},
   ): Run {
     var topLevelPasses = 0
@@ -202,7 +249,12 @@ class RcScrollExtentInvalidationTest {
               layout(placeable.width, placeable.height) { placeable.place(0, 0) }
             },
           theme = RcPlayerTheme.System.resolve(),
-          namedValues = rememberRcNamedValues(),
+          namedValues =
+            rememberRcNamedValues(
+              *hostValues
+                .map { (name, value) -> name to RcNamedValue.FloatValue(value) }
+                .toTypedArray(),
+            ),
           onEvent = {},
           typefaces = RcTypefaceLoader.Default,
           systemColors = { null },
@@ -237,7 +289,7 @@ class RcScrollExtentInvalidationTest {
       }
     }
     return Run(
-      playerState?.float(ROW_IDS + MAXIMUM),
+      playerState,
       topLevelPasses,
       scopes.recomposed,
       scopes.details.joinToString("\n"),
@@ -260,12 +312,16 @@ class RcScrollExtentInvalidationTest {
   /** A width per frame, as a host animating the card's width would hand the player. */
   private fun animation(): List<Int> = (0..FRAMES).map { MIN_WIDTH + it * WIDTH_STEP }
 
-  /** [scrolls] full-width scroll rows; a text shows the first one's [reads] variable, if given. */
+  /**
+   * [scrolls] full-width scroll rows; a text shows the first one's [reads] variable, if given, and
+   * a host can write the first one's [SCROLL_VARIABLES] by name when [namesFirstScrollsVariables].
+   */
   private fun document(
     scrolls: Int,
     reads: Int? = null,
     touch: Boolean = false,
     startPosition: Float? = null,
+    namesFirstScrollsVariables: Boolean = false,
   ): RcDocument {
     val end = RcNoArg(RcOpcodes.CONTAINER_END)
     fun row(index: Int): List<RcOperation> {
@@ -308,11 +364,22 @@ class RcScrollExtentInvalidationTest {
         cells +
         listOf(end, end)
     }
+    val scrollNames: List<RcOperation> =
+      if (namesFirstScrollsVariables) {
+        SCROLL_VARIABLES.map { (name, variable) ->
+          RcNamedVariable(
+            id = ROW_IDS + variable,
+            type = RcNamedVariable.FLOAT_TYPE,
+            name = RcHostNames.userName(name),
+          )
+        }
+      } else emptyList()
     val readerText: List<RcOperation> =
-      listOfNotNull(
-        startPosition?.let { RcFloatConstant(ROW_IDS + POSITION, RcFloatWord.literal(it)) },
-        reads?.let { RcTextFromFloat(READER_TEXT_ID, reference(ROW_IDS + it), 4, 0, 0) },
-      )
+      scrollNames +
+        listOfNotNull(
+          startPosition?.let { RcFloatConstant(ROW_IDS + POSITION, RcFloatWord.literal(it)) },
+          reads?.let { RcTextFromFloat(READER_TEXT_ID, reference(ROW_IDS + it), 4, 0, 0) },
+        )
     val readerComponent: List<RcOperation> =
       if (reads != null) {
         listOf(
@@ -455,5 +522,29 @@ class RcScrollExtentInvalidationTest {
     const val POSITION = 41
     const val MAXIMUM = 42
     const val CONTENT_LENGTH = 43
+
+    /** A scroll's variables by the name a host writes them with. */
+    val SCROLL_VARIABLES =
+      mapOf(
+        POSITION_NAME to POSITION,
+        MAXIMUM_NAME to MAXIMUM,
+        CONTENT_LENGTH_NAME to CONTENT_LENGTH,
+      )
+    const val POSITION_NAME = "position"
+    const val MAXIMUM_NAME = "maximum"
+    const val CONTENT_LENGTH_NAME = "contentLength"
+
+    /**
+     * Values no layout of this document produces, one per scroll variable; the position is past the
+     * content, so the scroll it drives clamps it and its own write would differ.
+     */
+    val HOST_SCROLL_VALUES =
+      mapOf(
+        POSITION_NAME to 2f * CONTENT_PX,
+        MAXIMUM_NAME to HOST_MAXIMUM,
+        CONTENT_LENGTH_NAME to HOST_CONTENT_LENGTH,
+      )
+    const val HOST_MAXIMUM = 13f
+    const val HOST_CONTENT_LENGTH = 17f
   }
 }

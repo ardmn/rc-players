@@ -282,19 +282,8 @@ private constructor(
   private val particleRuntime: RcParticleRuntime
   private val floatExpressionRuntimes = mutableMapOf<Int, RcFloatExpressionRuntime>()
 
-  /**
-   * Ids a document action has written, which the document's own declarations must not rewrite.
-   *
-   * AndroidX's `RemoteComposeState.overrideFloat` / `overrideInteger` set a flag that makes every
-   * later `updateFloat` / `updateInteger` on that id a no-op, and `ValueFloatChange`,
-   * `ValueFloatExpressionChange` and their integer siblings write through the override. It is the
-   * whole mechanism behind a mutable remote value: `rememberMutableRemoteFloat(0.5f)` is *declared*
-   * as a constant `FloatExpression` that the flat operation list re-applies on every frame, so
-   * without the flag a click stores `value + step` and the very next frame's declaration puts `0.5`
-   * back — the stepper, slider and switch cells all "worked" for exactly one repaint and never
-   * showed it.
-   */
-  private val overriddenFloats = mutableSetOf<Int>()
+  /** Float ids a host or a document action pinned against the document's own writes. */
+  private val floatPins = RcFloatPins()
   private val overriddenIntegers = mutableSetOf<Int>()
   private val floatExpressions: Map<Int, RcFloatExpression> =
     seed?.floatExpressions
@@ -565,7 +554,9 @@ private constructor(
 
   /** Whether a stateful float tween or spring still needs another evaluation frame. */
   public val hasActiveFloatAnimations: Boolean
-    get() = floatExpressionRuntimes.values.any { it.isAnimating(frameTimeSeconds) }
+    get() = floatExpressionRuntimes.any { (id, runtime) ->
+      id !in floatPins && runtime.isAnimating(frameTimeSeconds)
+    }
 
   /**
    * Variables the document itself keeps moving, as opposed to ones a host or an action pokes.
@@ -677,11 +668,11 @@ private constructor(
     soundRuntime.prepare(document.operations)
     particleRuntime =
       RcParticleRuntime(
-        document.operations.filterIsInstance<RcParticleDefine>(),
-        particleRandomSeed,
-        particleLimits,
-        ::resolve,
-        ::setFloat,
+        definitions = document.operations.filterIsInstance<RcParticleDefine>(),
+        randomSeed = particleRandomSeed,
+        limits = particleLimits,
+        resolve = ::resolve,
+        publish = ::updateFloat,
       ) {
         effectSink(RcPlayerEffect.NextFrame)
       }
@@ -925,7 +916,7 @@ private constructor(
         15 -> selected.dayOfYear.toFloat()
         else -> return
       }
-    setFloat(operation.outId, value)
+    updateFloat(id = operation.outId, value = value)
   }
 
   /** A time attribute that measures from now reads the clock, and so needs a frame as it moves. */
@@ -994,7 +985,7 @@ private constructor(
     loopBudget.run(operation, passCost) { takePass ->
       while (index < until && takePass()) {
         if (operation.indexVariableId != 0) {
-          setFloat(operation.indexVariableId, index)
+          updateFloat(id = operation.indexVariableId, value = index)
           loopDependents(operation.indexVariableId).forEach(::applyFloatExpression)
         }
         block(index)
@@ -1075,7 +1066,10 @@ private constructor(
         if (value.length <= RcTextMerge.MAX_LENGTH) texts[operation.outId] = value
       }
       is RcTextLength ->
-        setFloat(operation.outId, texts[operation.textId].orEmpty().length.toFloat())
+        updateFloat(
+          id = operation.outId,
+          value = texts[operation.textId].orEmpty().length.toFloat(),
+        )
       is RcTextSubtext -> {
         val value = texts[operation.textId].orEmpty()
         // Clamped to the text, as AndroidX's substring is: a range past a shorter value than the
@@ -1148,10 +1142,16 @@ private constructor(
           RcIdMap.TYPE_STRING -> texts[operation.outId] = requireNotNull(texts[entry.id])
           RcIdMap.TYPE_INT ->
             setInteger(operation.outId, requireNotNull(integers[entry.id.also(::noteValueRead)]))
-          RcIdMap.TYPE_FLOAT -> {
-            storeFloat(operation.outId, requireNotNull(floats[entry.id.also(::noteValueRead)]))
-            expressionReservedReads[entry.id]?.let { expressionReservedReads[operation.outId] = it }
-          }
+          RcIdMap.TYPE_FLOAT ->
+            if (floatPins.allowsDocumentWrite(operation.outId)) {
+              storeFloat(
+                id = operation.outId,
+                value = requireNotNull(floats[entry.id.also(::noteValueRead)]),
+              )
+              expressionReservedReads[entry.id]?.let {
+                expressionReservedReads[operation.outId] = it
+              }
+            }
           // A missing long (a host long cleared on an id with no `LongConstant`) reads 0, as on
           // the native Swift player; AndroidX would cast a null and throw.
           RcIdMap.TYPE_LONG -> setInteger(operation.outId, (longs[entry.id] ?: 0L).toInt())
@@ -1194,13 +1194,14 @@ private constructor(
     val bitmap =
       requireNotNull(bitmaps[operation.imageId]) { "Missing bitmap ${operation.imageId}" }
     val loaded = loadedImageSizes[operation.imageId]?.takeIf { bitmap.hasPlaceholderSize() }
-    setFloat(
-      operation.outId,
-      when (operation.type) {
-        RcImageAttribute.IMAGE_WIDTH -> (loaded?.ushr(32)?.toInt() ?: bitmap.width).toFloat()
-        RcImageAttribute.IMAGE_HEIGHT -> (loaded?.toInt() ?: bitmap.height).toFloat()
-        else -> error("Unknown AndroidX image attribute ${operation.type}")
-      },
+    updateFloat(
+      id = operation.outId,
+      value =
+        when (operation.type) {
+          RcImageAttribute.IMAGE_WIDTH -> (loaded?.ushr(32)?.toInt() ?: bitmap.width).toFloat()
+          RcImageAttribute.IMAGE_HEIGHT -> (loaded?.toInt() ?: bitmap.height).toFloat()
+          else -> error("Unknown AndroidX image attribute ${operation.type}")
+        },
     )
   }
 
@@ -1231,29 +1232,30 @@ private constructor(
     val maximum = maxOf(red, green, blue)
     val minimum = minOf(red, green, blue)
     val delta = maximum - minimum
-    setFloat(
-      operation.outId,
-      when (operation.type) {
-        RcColorAttribute.COLOR_HUE -> {
-          var sector =
-            when {
-              maximum == minimum -> 0f
-              maximum == red -> ((green - blue) / delta) % 6f
-              maximum == green -> (blue - red) / delta + 2f
-              else -> (red - green) / delta + 4f
-            }
-          var hue = (sector * 60f) % 360f
-          if (hue < 0f) hue += 360f
-          hue / 360f
-        }
-        RcColorAttribute.COLOR_SATURATION -> if (maximum == minimum) 0f else delta / maximum
-        RcColorAttribute.COLOR_BRIGHTNESS -> maximum
-        RcColorAttribute.COLOR_RED -> red
-        RcColorAttribute.COLOR_GREEN -> green
-        RcColorAttribute.COLOR_BLUE -> blue
-        RcColorAttribute.COLOR_ALPHA -> ((color shr 24) and 0xff) / 255f
-        else -> error("Unknown AndroidX color attribute ${operation.type}")
-      },
+    updateFloat(
+      id = operation.outId,
+      value =
+        when (operation.type) {
+          RcColorAttribute.COLOR_HUE -> {
+            var sector =
+              when {
+                maximum == minimum -> 0f
+                maximum == red -> ((green - blue) / delta) % 6f
+                maximum == green -> (blue - red) / delta + 2f
+                else -> (red - green) / delta + 4f
+              }
+            var hue = (sector * 60f) % 360f
+            if (hue < 0f) hue += 360f
+            hue / 360f
+          }
+          RcColorAttribute.COLOR_SATURATION -> if (maximum == minimum) 0f else delta / maximum
+          RcColorAttribute.COLOR_BRIGHTNESS -> maximum
+          RcColorAttribute.COLOR_RED -> red
+          RcColorAttribute.COLOR_GREEN -> green
+          RcColorAttribute.COLOR_BLUE -> blue
+          RcColorAttribute.COLOR_ALPHA -> ((color shr 24) and 0xff) / 255f
+          else -> error("Unknown AndroidX color attribute ${operation.type}")
+        },
     )
   }
 
@@ -1599,9 +1601,8 @@ private constructor(
   }
 
   public fun applyFloatExpression(operation: RcFloatExpression) {
-    // Only a document action pins the id; a host write does not yet, unlike AndroidX's
-    // overrideFloat (a known limitation, on both players).
-    if (operation.id in overriddenFloats) return
+    // A pinned id is not evaluated at all, so its animation stops asking for frames too.
+    if (operation.id in floatPins) return
     // Inputs unchanged since its last evaluation: its value stands, as Compose's `derivedStateOf`
     // keeps a value whose dependencies did not move. The inputs are read through the observed maps,
     // so whatever evaluates this (a component's draw) still depends on them.
@@ -1638,7 +1639,7 @@ private constructor(
         recentReservedIdsRead = if (nested) recentBefore or read else recentBefore
       }
     if (!nested) recordExpressionInputs(operation.id)
-    setFloat(operation.id, value)
+    updateFloat(id = operation.id, value = value)
     if (memo != null) {
       memo.inputs = inputs
       memo.output = value.toRawBits()
@@ -1703,7 +1704,7 @@ private constructor(
       }
       output.indices.forEach { output[it] = output4[it] / output4[3] }
     }
-    operation.outputs.forEachIndexed { index, id -> setFloat(id, output[index]) }
+    operation.outputs.forEachIndexed { index, id -> updateFloat(id = id, value = output[index]) }
   }
 
   public fun applyMatrixExpression(operation: RcMatrixExpression) {
@@ -2091,11 +2092,10 @@ private constructor(
   public fun long(id: Int): Long? = longs[id]
 
   public fun setFloat(id: Int, value: Float) {
-    // A write to a system id claims it — see [claimedSystemIds]. No conforming caller does this
-    // (the reserved range is not addressable as a named value), so this only ever fires for a
-    // hand-built document or a test.
+    // A write to a system id claims it — see [claimedSystemIds]: a host overriding a named system
+    // variable ([overrideFloat]), or a hand-built document writing the reserved range.
     if (id in RcSystemVariables.ALL) claimedSystemIds.add(id)
-    storeFloat(id, value)
+    storeFloat(id = id, value = value)
   }
 
   // AndroidX RemoteComposeState.updateFloat publishes both numeric views. Integer expressions
@@ -2232,11 +2232,13 @@ private constructor(
           RcComponentValue.CONTENT_HEIGHT -> componentContentHeights[componentId] ?: geometry.height
           else -> error("Unknown ComponentValue type ${binding.type}")
         }
-      if (floats[binding.valueId]?.toRawBits() != value.toRawBits()) {
-        storeFloat(binding.valueId, value)
-        if (changedCount == changedIds.size) changedIds = changedIds.copyOf(changedCount * 2)
-        changedIds[changedCount++] = binding.valueId
-        changed = true
+      if (floatPins.allowsDocumentWrite(binding.valueId)) {
+        if (floats[binding.valueId]?.toRawBits() != value.toRawBits()) {
+          storeFloat(id = binding.valueId, value = value)
+          if (changedCount == changedIds.size) changedIds = changedIds.copyOf(changedCount * 2)
+          changedIds[changedCount++] = binding.valueId
+          changed = true
+        }
       }
     }
     if (changed && refreshExpressions) {
@@ -2279,11 +2281,46 @@ private constructor(
   }
 
   /**
-   * A document action's float write: it sticks, unlike a declaration replayed by the next frame.
+   * A host's or a document action's float write (AndroidX `overrideFloat`): a value other than the
+   * one held pins [id] ([RcFloatPins.pinIfChanged]); an equal one is no write.
    */
   private fun overrideFloat(id: Int, value: Float) {
-    overriddenFloats += id
-    setFloat(id, value)
+    if (!floatPins.pinIfChanged(id = id, value = value, heldValue = floats.peek(id) ?: 0f)) return
+
+    // The host's value reads no clock, so readers of the id stop redrawing with it.
+    expressionReservedReads.remove(id)
+    setFloat(id = id, value = value)
+  }
+
+  /**
+   * A document operation's float output (an expression, a text length, an attribute, a lookup),
+   * AndroidX `RemoteComposeState.updateFloat`: no write while [id] is pinned by [overrideFloat].
+   */
+  public fun updateFloat(id: Int, value: Float) {
+    if (floatPins.allowsDocumentWrite(id)) setFloat(id = id, value = value)
+  }
+
+  /** Whether [id] holds a pinned float, as AndroidX `RemoteComposeState.isFloatOverridden`. */
+  public fun isFloatOverridden(id: Int): Boolean = id in floatPins
+
+  /** Unpins [id], as AndroidX `RemoteComposeState.clearFloatOverride`; its value stands. */
+  public fun clearFloatOverride(id: Int) {
+    floatPins.unpin(id)
+  }
+
+  /** Puts [id]'s pin back to [pinned] when a host rolls a refused write back. */
+  public fun restoreFloatOverride(id: Int, pinned: Boolean) {
+    floatPins.restore(id = id, pinned = pinned)
+  }
+
+  /**
+   * A gesture's write to the id it moves (a touch expression, a scroll position): it takes a pinned
+   * [id] back, as AndroidX `TouchExpression.apply` adopts an override
+   * (TouchExpression.java:438-449).
+   */
+  public fun adoptFloat(id: Int, value: Float) {
+    floatPins.unpin(id)
+    setFloat(id = id, value = value)
   }
 
   private fun overrideInteger(id: Int, value: Int) {
@@ -2354,15 +2391,21 @@ private constructor(
         }
       }
       RcNamedVariable.FLOAT_TYPE,
-      RcNamedVariable.INT_TYPE ->
-        // A named system variable: the value to go back to is the clock's, which the next frame
-        // loads once the host's claim is gone. Writing a remembered value back would re-claim it.
-        if (variable.id in RcSystemVariables.ALL && variable.id !in documentClaimedSystemIds) {
-          claimedSystemIds.remove(variable.id)
-        } else {
-          documentNamedValues[name]?.let { setNamedValue(name, it) }
+      RcNamedVariable.INT_TYPE -> {
+        // A float is unpinned first, so the document's next writes land.
+        if (variable.type == RcNamedVariable.FLOAT_TYPE) clearFloatOverride(variable.id)
+        val documentValue = documentNamedValues[name]
+        when {
+          // A named system variable: the value to go back to is the clock's, which the next frame
+          // loads once the host's claim is gone. Writing a remembered value back would re-claim it.
+          variable.id in RcSystemVariables.ALL && variable.id !in documentClaimedSystemIds ->
+            claimedSystemIds.remove(variable.id)
+          documentValue is RcNamedValue.FloatValue ->
+            setFloat(id = variable.id, value = documentValue.value)
+          documentValue != null -> setNamedValue(hostName = name, value = documentValue)
         }
-      else -> documentNamedValues[name]?.let { setNamedValue(name, it) }
+      }
+      else -> documentNamedValues[name]?.let { setNamedValue(hostName = name, value = it) }
     }
   }
 
@@ -2422,9 +2465,9 @@ private constructor(
     if (!RcStateData.keepsHostOverride(variable)) return
     when (value) {
       is RcNamedValue.Text -> setText(variable.id, value.value)
-      // `setFloat`, not `storeFloat`: a host overriding a named *system* variable claims it, the
-      // same as any other host write, or the next frame's clock would replace the override.
-      is RcNamedValue.FloatValue -> setFloat(variable.id, value.value)
+      // A different value pins the id and claims a named system variable, so neither the document
+      // nor the clock replaces it; an equal one is no write.
+      is RcNamedValue.FloatValue -> overrideFloat(id = variable.id, value = value.value)
       is RcNamedValue.Color -> {
         colorOverrides.add(variable.id)
         colors[variable.id] = value.argb

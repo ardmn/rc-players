@@ -1028,6 +1028,7 @@ final class ee.schimke.composeai.rcplayer.compose/RcNativeSessionUpdate { // ee.
 final class ee.schimke.composeai.rcplayer.compose/RcNativeSnapshotSession { // ee.schimke.composeai.rcplayer.compose/RcNativeSnapshotSession|null[0]
     constructor <init>(kotlin/ByteArray) // ee.schimke.composeai.rcplayer.compose/RcNativeSnapshotSession.<init>|<init>(kotlin.ByteArray){}[0]
 
+    final fun clearNamedValue(kotlin/String, kotlin/Float = ...): ee.schimke.composeai.rcplayer.compose/RcNativeSessionUpdate // ee.schimke.composeai.rcplayer.compose/RcNativeSnapshotSession.clearNamedValue|clearNamedValue(kotlin.String;kotlin.Float){}[0]
     final fun click(kotlin/Int, kotlin/Float = ...): ee.schimke.composeai.rcplayer.compose/RcNativeSessionUpdate // ee.schimke.composeai.rcplayer.compose/RcNativeSnapshotSession.click|click(kotlin.Int;kotlin.Float){}[0]
     final fun returnCustomFloat(kotlin/Int, kotlin/Int, kotlin/Float, kotlin/Float = ...): ee.schimke.composeai.rcplayer.compose/RcNativeSessionUpdate // ee.schimke.composeai.rcplayer.compose/RcNativeSnapshotSession.returnCustomFloat|returnCustomFloat(kotlin.Int;kotlin.Int;kotlin.Float;kotlin.Float){}[0]
     final fun returnCustomText(kotlin/Int, kotlin/Int, kotlin/String, kotlin/Float = ...): ee.schimke.composeai.rcplayer.compose/RcNativeSessionUpdate // ee.schimke.composeai.rcplayer.compose/RcNativeSnapshotSession.returnCustomText|returnCustomText(kotlin.Int;kotlin.Int;kotlin.String;kotlin.Float){}[0]

@@ -151,21 +151,24 @@ extension NativeSwiftDocumentSession {
       setColor(outputID, requestedTheme == NativeSwiftTheme.dark ? dark : light)
     case .colorAttribute(let attribute):
       let color = colors[attribute.colorID] ?? 0
-      setFloat(attribute.outputID, NativeSwiftColorMath.colorAttribute(attribute.type, of: color))
+      setComputedFloat(
+        attribute.outputID, NativeSwiftColorMath.colorAttribute(attribute.type, of: color))
     case .imageSize(let outputID, let size):
-      setFloat(outputID, size)
+      setComputedFloat(outputID, size)
     case .idLookup(let lookup):
       guard let listedIDs = document.idLists[lookup.listID] else { return true }
       let position = NativeSwiftFloatExpression.resolve(lookup.index, values: floats)
       let index = nativeSwiftClampedInt(position)
-      if listedIDs.indices.contains(index) { setInteger(lookup.outputID, listedIDs[index]) }
+      if listedIDs.indices.contains(index) {
+        setInteger(lookup.outputID, listedIDs[index])
+      }
     case .dataMapLookup(let lookup):
       try applyDataMapLookup(lookup)
     case .text(let operation):
       applyTextOperation(operation)
     case .textLength(let length):
       // An unproduced text reads as empty, as in Kotlin.
-      setFloat(length.outputID, Float(texts[length.textID]?.utf16.count ?? 0))
+      setComputedFloat(length.outputID, Float(texts[length.textID]?.utf16.count ?? 0))
     case .timeAttribute(let attribute):
       applyTimeAttribute(attribute)
     case .matrixVectorMath(let operation):
@@ -181,15 +184,15 @@ extension NativeSwiftDocumentSession {
     if let interval = timeAttribute(
       attribute, timeSeconds: frameTimeSeconds, wallClock: frameWallClock)
     {
-      setFloat(attribute.outputID, interval)
-    } else if frameWallClock == nil {
+      setComputedFloat(attribute.outputID, interval)
+    } else if frameWallClock == nil, !overriddenFloats.contains(attribute.outputID) {
       // No wall clock: unset, like the calendar.
       floats[attribute.outputID] = nil
       integers[attribute.outputID] = nil
     }
   }
 
-  /// `RcPlayerState.applyFloatExpression`: an id a document action wrote is left as written.
+  /// `RcPlayerState.applyFloatExpression`: an id a host or an action pinned is left as written.
   /// Returns whether the value it stored is finite.
   private func applyFloatExpression(
     _ expression: ParsedFloatExpression, resolveAnimatedValues: Bool = true
@@ -224,9 +227,10 @@ extension NativeSwiftDocumentSession {
         writeText(textID: lookup.outputID, text: mappedText)
       }
     case NativeSwiftDataMapType.int, NativeSwiftDataMapType.long, NativeSwiftDataMapType.boolean:
-      setInteger(lookup.outputID, dataMapInteger(type: entry.type, valueID: entry.valueID))
+      setInteger(
+        lookup.outputID, dataMapInteger(type: entry.type, valueID: entry.valueID))
     case NativeSwiftDataMapType.float:
-      storeFloat(lookup.outputID, floats[entry.valueID] ?? 0)
+      storeComputedFloat(lookup.outputID, floats[entry.valueID] ?? 0)
     default:
       throw NativeSwiftCoreError.malformed(offset: lookup.offset, reason: "Unknown data-map type")
     }
@@ -257,7 +261,9 @@ extension NativeSwiftDocumentSession {
       guard output4[3] != 0 else { return }
       for index in output.indices { output[index] = output4[index] / output4[3] }
     }
-    for (outputID, value) in zip(operation.outputIDs, output) { setFloat(outputID, value) }
+    for (outputID, value) in zip(operation.outputIDs, output) {
+      setComputedFloat(outputID, value)
+    }
   }
 
   /// `RcPlayerState.publishComponentValues`: the host's measurement, else this core's estimate,
@@ -290,7 +296,7 @@ extension NativeSwiftDocumentSession {
         componentSize = documentSize
       }
       guard floats[binding.valueID]?.bitPattern != componentSize.bitPattern else { continue }
-      storeFloat(binding.valueID, componentSize)
+      storeComputedFloat(binding.valueID, componentSize)
       changed = true
     }
     return changed
@@ -331,8 +337,8 @@ extension NativeSwiftDocumentSession {
         definition: definition, values: floats)
     }
     particleCompareFired = false
-    // Wire order, each seeing what the ones before it left; registers go through `setFloat`, as in
-    // the reference runtime.
+    // Wire order, each seeing what the ones before it left; registers go through
+    // `setComputedFloat`, as Kotlin's through `updateFloat`, so a pinned register keeps its value.
     for operation in document.particleOperations {
       switch operation {
       case .loop(let loop):
@@ -342,7 +348,7 @@ extension NativeSwiftDocumentSession {
         // renderer replaces these for each child; publishing the last value is still the
         // reference's externally observable register state when no loop child is painted.
         for (index, variableID) in system.variableIDs.enumerated() {
-          setFloat(variableID, system.particles.last?[index] ?? 0)
+          setComputedFloat(variableID, system.particles.last?[index] ?? 0)
         }
       case .compare(let compare):
         guard let system = particleSystems[compare.id] else { continue }
@@ -353,7 +359,7 @@ extension NativeSwiftDocumentSession {
         // per particle (or pair) that passes.
         guard let published = result.published else { continue }
         for (index, variableID) in system.variableIDs.enumerated() {
-          setFloat(variableID, published[index])
+          setComputedFloat(variableID, published[index])
         }
       }
     }
