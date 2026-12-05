@@ -150,3 +150,28 @@ public final class RemoteComposeNativeInputAvailability: @unchecked Sendable {
     return body()
   }
 }
+
+#if canImport(UIKit)
+  extension RemoteComposeNativePlayerBackground {
+    /// The background a player has when the host does not choose one: `.opaque` on iOS, and
+    /// `.transparent` on visionOS, where an opaque system background paints over the window's
+    /// glass material.
+    public static var platformDefault: RemoteComposeNativePlayerBackground {
+      #if os(visionOS)
+        return .transparent
+      #else
+        return .opaque
+      #endif
+    }
+  }
+
+  /// How ``RemoteComposeNativePlayerView`` sizes and lays out a rendered document in its bounds.
+  public enum RemoteComposeNativePlayerContentSizing: Hashable, Sendable {
+    /// Scales the document uniformly to fit inside the view's bounds using the document's declared
+    /// size (the default).
+    case fitDocument
+    /// Lays the document out directly in the view's bounds at 1:1 points without root scaling, and
+    /// lets `sizeThatFits(_:)` wrap tightly around the laid-out content height.
+    case wrapContent
+  }
+#endif

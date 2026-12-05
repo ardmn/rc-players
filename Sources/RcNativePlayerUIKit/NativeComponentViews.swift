@@ -624,6 +624,33 @@
     private let customComponents: RemoteComposeNativeCustomComponentRegistry
     private let customComponentsRevision: UInt
     private let componentView: NativeComponentView
+    /// The sizes the host last measured this view at, newest last: a wrapping host laid out at one
+    /// follows the document's height, one laid out at another height pinned it. Several are kept
+    /// because a host may probe other proposals before it lays the view out.
+    private var sizesReportedToHost: [CGSize] = []
+    /// A cap on the remembered sizes, so a host that probes many proposals keeps a short list.
+    private static let rememberedReportedSizes = 8
+
+    /// Remembers `size` as an answer this view gave the host's `sizeThatFits`.
+    func recordSizeReportedToHost(_ size: CGSize) {
+      sizesReportedToHost.removeAll { $0 == size }
+      sizesReportedToHost.append(size)
+      if sizesReportedToHost.count > Self.rememberedReportedSizes {
+        sizesReportedToHost.removeFirst()
+      }
+    }
+
+    /// Whether the host laid this view out at a size it measured, to within a pixel of rounding.
+    private var isLaidOutAtAReportedSize: Bool {
+      let pixel = 1 / max(traitCollection.displayScale, 1)
+      return sizesReportedToHost.contains {
+        abs($0.width - bounds.width) <= pixel && abs($0.height - bounds.height) <= pixel
+      }
+    }
+    /// The open document's size and position animations; nil shows each layout unanimated.
+    var layoutAnimations: NativeLayoutAnimations? {
+      didSet { componentView.layoutAnimations = layoutAnimations }
+    }
     /// The document's `DrawToBitmap` targets, shared by every canvas in the component tree so a
     /// bitmap id is one target for the whole document, as the core's resource budget counts it.
     private let offscreenTargets: NativeOffscreenTargets
@@ -716,6 +743,11 @@
       publishAccessibilityElements()
       setNeedsLayout()
       return true
+    }
+
+    override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
+      super.traitCollectionDidChange(previousTraitCollection)
+      layoutAnimations?.traitsChanged(from: previousTraitCollection, to: traitCollection)
     }
 
     @objc private func handleClickArea(_ recognizer: UITapGestureRecognizer) {
@@ -812,6 +844,12 @@
       }
     }
 
+    /// Marks every component view of the shown tree for layout.
+    func setSubtreeNeedsLayout() {
+      setNeedsLayout()
+      componentView.setSubtreeNeedsLayout()
+    }
+
     override func layoutSubviews() {
       super.layoutSubviews()
       guard document.size.width > 0, document.size.height > 0 else {
@@ -848,6 +886,9 @@
         componentView.layoutDirection =
           effectiveUserInterfaceLayoutDirection == .rightToLeft ? .rightToLeft : .leftToRight
       }
+      layoutAnimations?.hostLaidOutRoot(
+        size: componentView.bounds.size, densityScale: componentView.layoutDensityScale,
+        heightFollowsDocument: contentSizing == .wrapContent && isLaidOutAtAReportedSize)
       // A scroll's extents exist only once its children are arranged in this pass.
       if document.measuresScrolls { componentView.layoutIfNeeded() }
       refineBoundGeometry()
@@ -929,7 +970,7 @@
   /// of Box, Row, and Column. Structural content wrappers remain visible in the UIKit hierarchy but
   /// are transparent to layout.
   final class NativeComponentView: UIView, UIGestureRecognizerDelegate,
-    @preconcurrency NativeLayoutItem
+    @preconcurrency NativeAnimatedLayoutItem
   {
     private var node: NativeNode
     private var canvasView: NativeCanvasView?
@@ -1378,15 +1419,13 @@
       }
     }
 
-    /// The laid-out size of each named component, gathered from this subtree.
-    /// This view's size, when layout actually gave it one.
+    /// The size layout gave this view (the target while it animates); nil for a structural view
+    /// flattened into its parent.
     ///
-    /// Empty bounds mean layout never sized this view — a structural view is flattened into its
-    /// parent's arrangement and never given a frame. Real bounds are trusted whether the view is
-    /// structural or not: distrusting them cost twelve exact matches when tried, because plenty of
-    /// structural views are sized perfectly well and only the unsized ones need an ancestor's size.
+    /// A sized structural view is trusted too: only the unsized ones need an ancestor's size.
     private var laidOutSize: CGSize? {
-      bounds.isEmpty ? nil : bounds.size
+      let arranged = arrangedBounds
+      return arranged.isEmpty ? nil : arranged.size
     }
 
     /// Prints this subtree's laid-out geometry, for comparing against the reference player's.
@@ -1420,22 +1459,21 @@
         }
         return
       }
+      let ownOrInheritedSize = laidOutSize ?? inherited
       if wanted.contains(node.componentID) {
         // A structural view is transparent to layout: its children are flattened into its parent's
         // arrangement and it is never given a frame of its own, so its bounds are not a size. The
         // size such a component *has* is the area it was flattened into, which is the nearest
         // ancestor that layout did size. Reporting its own empty bounds instead resolves the binding
         // to zero, and a scale of zero draws exactly as little as the pre-layout estimate did.
-        let measurable = laidOutSize ?? inherited
-        if let measurable {
+        if let measurable = ownOrInheritedSize {
           result[node.componentID] = NativeSwiftMeasuredSize(
             width: Float(measurable.width), height: Float(measurable.height),
             scroll: scrollMeasurement)
         }
       }
-      let forChildren = laidOutSize ?? inherited
       for child in componentChildren {
-        child.collectMeasuredSizes(of: wanted, into: &result, inherited: forChildren)
+        child.collectMeasuredSizes(of: wanted, into: &result, inherited: ownOrInheritedSize)
       }
     }
 
@@ -1465,7 +1503,7 @@
       // Rows, columns, flows, boxes, FitBoxes and the root: the shared engine decides, this view
       // only writes the result onto its children.
       default:
-        apply(layoutEngine.arrange(self, in: bounds))
+        apply(layoutEngine.arrange(self, in: arrangedBounds))
         placeUnplacedExits()
       }
       semanticElement?.frameInOwner = bounds
@@ -1486,9 +1524,11 @@
       guard !exits.isEmpty else { return }
       for child in exits { child.arrangesAsVisible = true }
       defer { for child in exits { child.arrangesAsVisible = false } }
-      let visible = layoutEngine.arrange(self, in: bounds)
+      let visible = layoutEngine.arrange(self, in: arrangedBounds)
       for placement in visible.placements where exits.contains(where: { $0 === placement.item }) {
         placement.item.frame = placement.frame
+        placement.item.laidOutFrame = placement.frame
+        placement.item.shownFrame = placement.frame
       }
     }
 
@@ -1517,7 +1557,10 @@
         overlay.documentScale = documentScale
         // The child's own order among its siblings, just above it.
         overlay.layer.zPosition = child.layer.zPosition
-        child.isHidden = true
+        if !child.isHidden {
+          child.isHidden = true
+          child.isHiddenForVisibilityOverlay = true
+        }
         child.layoutIfNeeded()
         overlay.showVisibilityTransition(
           of: child,
@@ -1636,6 +1679,33 @@
     }
 
     var layoutChildren: [NativeComponentView] { componentChildren }
+    var laidOutFrame: CGRect?
+    /// Set while its parent hides it only so a visibility overlay can draw it; any other write to
+    /// `isHidden` clears it.
+    private var isHiddenForVisibilityOverlay = false
+    var isHiddenFromLayout: Bool { isHidden && !isHiddenForVisibilityOverlay }
+    override var isHidden: Bool {
+      didSet { isHiddenForVisibilityOverlay = false }
+    }
+    var shownFrame: CGRect?
+    var layoutAnimations: NativeLayoutAnimations?
+
+    /// Placing a view under a graphics layer sets its bounds and center: UIKit leaves `frame`
+    /// undefined under a transform, and a rotated view would take its rotated box as its size.
+    override var frame: CGRect {
+      get { super.frame }
+      set {
+        guard !CATransform3DIsIdentity(layer.transform) else {
+          super.frame = newValue
+          return
+        }
+
+        bounds.size = newValue.size
+        center = CGPoint(
+          x: newValue.minX + newValue.width * layer.anchorPoint.x,
+          y: newValue.minY + newValue.height * layer.anchorPoint.y)
+      }
+    }
 
     /// What this view draws itself, for the engine's text, image and custom measurements.
     func layoutContentSize(fitting available: CGSize) -> CGSize {
@@ -1705,7 +1775,7 @@
       var changedItems: [NativeComponentView] = []
       for change in arrangement.visibilityChanges {
         var changed = false
-        if change.item.isHidden != change.isHidden {
+        if change.item.isHiddenFromLayout != change.isHidden {
           change.item.isHidden = change.isHidden
           changed = true
         }
@@ -1721,7 +1791,7 @@
         isHidden = containerIsHidden
         containerChanged = true
       }
-      for placement in arrangement.placements { placement.item.frame = placement.frame }
+      place(arrangement, engine: layoutEngine)
       guard !changedItems.isEmpty || containerChanged else { return }
       // An arranged item can sit below a structural wrapper, whose own element also resolves from
       // it, so the path from each changed item up to this container is refreshed too.
