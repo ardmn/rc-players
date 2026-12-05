@@ -85,6 +85,9 @@ struct NativeLayoutNode: Equatable {
   /// reference's `mHasCanvasLayoutContent`, which makes `CanvasLayout` fill every child to its
   /// content size instead of laying them out as a `BoxLayout`.
   var hasCanvasContent: Bool = false
+  /// The spec its size and position changes animate over; a nil spec means the default one.
+  var animationSpecID: Int? = nil
+  var animationSpec: NativeSwiftAnimationSpec? = nil
 }
 
 extension NativeLayoutNode {
@@ -127,6 +130,8 @@ extension NativeLayoutNode {
     let isEnabled = snapshot.accessibility?.isEnabled ?? true
     acceptsPointerAction = hasSemantics && isEnabled && !snapshot.supportedGestures.isEmpty
     layoutComputes = snapshot.layoutComputes
+    animationSpecID = snapshot.animationSpecID
+    animationSpec = snapshot.animationSpec
     hasCanvasContent =
       snapshot.kind == .canvas
       && snapshot.children.contains { child in
@@ -343,9 +348,14 @@ struct NativeLayoutEngine {
   }
 
   private func offsetFrame(_ node: NativeLayoutNode, _ frame: CGRect) -> CGRect {
-    frame.offsetBy(
-      dx: node.offset.x * context.documentScale,
-      dy: node.offset.y * context.documentScale)
+    let offset = placementOffset(of: node)
+    return frame.offsetBy(dx: offset.dx, dy: offset.dy)
+  }
+
+  /// How far `node`'s offset modifier moves it from where its container placed it.
+  func placementOffset(of node: NativeLayoutNode) -> CGVector {
+    CGVector(
+      dx: node.offset.x * context.documentScale, dy: node.offset.y * context.documentScale)
   }
 
   private func alignedFrame(size: CGSize, in rect: CGRect, container: NativeLayoutNode) -> CGRect {
