@@ -13,9 +13,9 @@ work="$(mktemp -d "${TMPDIR:-/tmp}/simulator-boot-test.XXXXXX")"
 trap 'rm -rf "$work"' EXIT
 mkdir -p "$work/bin"
 
-# `bootstatus` and `io` read their behaviour from a script of outcomes, one word per call: `ok` returns
-# immediately, `hang` sleeps past any deadline the caller sets. Every call is appended to a log so a
-# test can assert what was actually invoked, which is how "did it erase?" is answered.
+# `bootstatus` and `io` read their behaviour from a script of outcomes, one word per call: `ok`
+# returns immediately, `hang` sleeps past any deadline the caller sets. Every call is appended to a
+# log so a test can assert what was actually invoked, which is how "did it erase?" is answered.
 cat > "$work/bin/xcrun" <<'STUB'
 #!/usr/bin/env bash
 echo "$*" >> "$RC_STUB_LOG"
@@ -103,13 +103,19 @@ rc_run_bounded 1 sleep 20 2> "$work/err" || status=$?
 check "bounded hang times out" "$status" "1"
 check "bounded hang names the command" "$(grep -c 'timed out after 1s' "$work/err" || true)" "1"
 
-# A capture slower than the old fixed deadline but inside the one it is given still succeeds.
+# A slow capture that finishes inside its deadline succeeds rather than being cut off.
 run_case slow
 status=0
 rc_capture_screenshot SIM shot.png 6 2> "$work/err" || status=$?
 check "slow capture succeeds" "$status" "0"
 check "capture asks simctl for the screenshot" \
   "$(grep -cx 'simctl io SIM screenshot shot.png' "$work/log" || true)" "1"
+
+# The default deadline is generous: a slow capture also succeeds when the caller names none.
+run_case slow
+status=0
+rc_capture_screenshot SIM shot.png 2> "$work/err" || status=$?
+check "slow capture succeeds under the default deadline" "$status" "0"
 
 # A capture that never finishes fails at its deadline and names the command.
 run_case hang
