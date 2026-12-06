@@ -164,8 +164,8 @@ name.
   reset when the player leaves that state, as SwiftUI resets a removed branch.
 - **Invalid states are type errors.** `flexWeight` returns stack content, not a view, so only a
   stack's builder accepts it. Actions write `RemoteVariable`s or `RemoteBinding`s only, so an
-  expression or a constant cannot be a target. A literal colour (`RemoteColorValue`) is the only one with `opacity(_:)`.
-  Visibility is an enum. What only encoding can check (two variables with one name and different
+  expression or a constant cannot be a target. A literal colour (`RemoteColorValue`) is the only
+  one with `opacity(_:)`. Visibility is an enum. What only encoding can check (two variables with one name and different
   defaults, a font weight outside 1...1000, a non-positive flex weight, an expression longer than a
   `FloatExpression` holds) throws `RemoteEncodingError`; nothing traps.
 - **HIG defaults.** Text defaults to the `body` style in the `primary` colour, so it follows the

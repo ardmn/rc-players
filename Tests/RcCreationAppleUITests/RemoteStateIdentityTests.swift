@@ -20,7 +20,7 @@ import Testing
 
     try probe.tap("Row", occurrence: 0)
 
-    #expect(try probe.toggles() == ["Row: On", "Row: Off"])
+    #expect(try probe.controls() == ["Row: On", "Row: Off"])
   }
 
   /// SwiftUI: children given `$isOn` write the owner's state, which every reader sees.
@@ -30,7 +30,7 @@ import Testing
 
     try probe.tap("Second")
 
-    #expect(try probe.toggles() == ["First: On", "Second: On"])
+    #expect(try probe.controls() == ["First: On", "Second: On"])
     #expect(try probe.texts().contains("Owner sees on"))
   }
 
@@ -45,7 +45,7 @@ import Testing
     try probe.tap("Show")
 
     #expect(
-      try probe.toggles().filter { !$0.hasPrefix("Branch") } == [
+      try probe.controls().filter { !$0.hasPrefix("Branch") } == [
         "Show: On", "Sibling: On", "Parent: On",
       ])
   }
@@ -99,7 +99,7 @@ import Testing
     try probe.tap("Show")
     try probe.tap("Show")
 
-    let toggles = try probe.toggles()
+    let toggles = try probe.controls()
     withKnownIssue("StateLayout branch reset needs a player change on the native and CMP players") {
       #expect(toggles.contains("Branch: Off"))
     }
@@ -128,6 +128,31 @@ import Testing
     #expect(try probe.texts().contains("Flying"))
   }
 
+  /// SwiftUI: a toggle's label is one view, so its state survives flipping the switch.
+  @Test func toggleLabelKeepsItsStateWhenTheSwitchFlips() throws {
+    let airplane = RemoteVariable("airplane", default: false)
+    let probe = try ToggleSessionProbe(
+      RemoteDocument(width: 320, height: 200) {
+        RemoteVStack(spacing: 0) {
+          RemoteToggle(isOn: RemoteBinding(airplane)) { CounterLabel() }
+          RemoteToggle("Airplane", isOn: airplane)
+        }
+      })
+    // The first match is the toggle row, which reads its label; the second is the button in it.
+    try probe.tap("Count 0", occurrence: 1)
+
+    try probe.tap("Airplane")
+
+    #expect(try probe.texts().contains("Count 1"))
+    #expect(try probe.controls().contains("Airplane: On"))
+  }
+
+  @Test func computedInitialStateIsRefused() {
+    #expect(throws: RemoteEncodingError.nonConstantStateInitial) {
+      try RemoteDocument(width: 320, height: 100) { ComputedInitial() }.encode()
+    }
+  }
+
   /// A view modifier owns state as a view does.
   @Test func viewModifierStateIsPerInsertion() throws {
     let probe = try ToggleSessionProbe(
@@ -140,7 +165,7 @@ import Testing
 
     try probe.tap("Modifier", occurrence: 1)
 
-    #expect(try probe.toggles() == ["Modifier: Off", "Modifier: On"])
+    #expect(try probe.controls() == ["Modifier: Off", "Modifier: On"])
   }
 }
 
@@ -215,6 +240,21 @@ private struct Counters: RemoteView {
       RemoteText("Name \(name)")
     }
   }
+}
+
+/// A label with its own counter, tapped through its button.
+private struct CounterLabel: RemoteView {
+  @RemoteState private var count = 0
+
+  var body: some RemoteView {
+    RemoteButton("Count \(count)", action: .set($count, to: count + 1))
+  }
+}
+
+private struct ComputedInitial: RemoteView {
+  @RemoteState private var isOn = RemoteBool(RemoteVariable("host", default: true)) && true
+
+  var body: some RemoteView { RemoteToggle("Computed", isOn: $isOn) }
 }
 
 private struct LabelledSwitch: RemoteView {

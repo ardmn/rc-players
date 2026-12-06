@@ -16,7 +16,7 @@ import RcWireOperations
 /// ```
 ///
 /// Each insertion of a view gets its own storage, as in SwiftUI. Read the value in a remote
-/// condition or expression; pass `$isOn` to a control or to a child's ``RemoteBinding``.
+/// condition or expression; pass `$isOn` to ``RemoteAction``s, a toggle or a child's binding.
 ///
 /// The storage has no name, so hosts cannot see it: share host values through ``RemoteVariable``.
 @propertyWrapper
@@ -216,6 +216,94 @@ final class RemoteStateInstallations: @unchecked Sendable {
   func pop(_ storage: RemoteStateStorage) {
     slots[ObjectIdentifier(storage)]?.removeLast()
   }
+
+  /// The slots a shared insertion allocated on its first write, by scope, and how many of them
+  /// the write in progress has reused.
+  private var sharedInsertions: [ObjectIdentifier: (slots: [Int32], reused: Int?)] = [:]
+  /// The shared insertions being written, innermost last.
+  private var activeSharedInsertions: [ObjectIdentifier] = []
+
+  /// Starts a fresh shared insertion for one insertion of the view that owns `scope`.
+  func resetSharedInsertion(_ scope: RemoteSharedInsertionScope) {
+    sharedInsertions[ObjectIdentifier(scope)] = nil
+  }
+
+  /// Writes one copy of a shared insertion: the first copy allocates, later copies reuse the
+  /// first copy's slots in the same traversal order.
+  func writeSharedCopy(
+    _ scope: RemoteSharedInsertionScope, _ body: () throws(RemoteEncodingError) -> Void
+  ) throws(RemoteEncodingError) {
+    let key = ObjectIdentifier(scope)
+    if sharedInsertions[key] == nil {
+      sharedInsertions[key] = ([], nil)
+    } else {
+      sharedInsertions[key]?.reused = 0
+    }
+    activeSharedInsertions.append(key)
+    defer { activeSharedInsertions.removeLast() }
+    try body()
+  }
+
+  /// The next slot a replayed copy reuses, or `nil` when the copy allocates its own.
+  func nextReplayedSlot() -> Int32? {
+    guard let key = activeSharedInsertions.last, let shared = sharedInsertions[key],
+      let reused = shared.reused, shared.slots.indices.contains(reused)
+    else { return nil }
+    sharedInsertions[key]?.reused = reused + 1
+    return shared.slots[reused]
+  }
+
+  /// Notes a slot the first copy of the innermost shared insertion allocated.
+  func record(_ slot: Int32) {
+    guard let key = activeSharedInsertions.last, sharedInsertions[key]?.reused == nil else {
+      return
+    }
+    sharedInsertions[key]?.slots.append(slot)
+  }
+}
+
+/// The identity of content a built-in view writes more than once while it is one insertion to
+/// SwiftUI, such as a toggle's label in each of its on and off rows.
+package final class RemoteSharedInsertionScope: Sendable {
+  package init() {}
+}
+
+/// Marks where one insertion of a view that writes shared content begins.
+package struct RemoteSharedInsertionRoot<Content: RemoteView>: RemoteView, RemotePrimitive {
+  package typealias Body = Never
+
+  let scope: RemoteSharedInsertionScope
+  let content: Content
+
+  package init(_ scope: RemoteSharedInsertionScope, content: Content) {
+    self.scope = scope
+    self.content = content
+  }
+
+  package func write(to writer: RemoteWriter) throws(RemoteEncodingError) {
+    writer.stateInstallations.resetSharedInsertion(scope)
+    try writer.write(content)
+  }
+}
+
+/// One copy of content shared within a ``RemoteSharedInsertionRoot``: its state is the same slots
+/// in every copy.
+package struct RemoteSharedInsertionCopy<Content: RemoteView>: RemoteView, RemotePrimitive {
+  package typealias Body = Never
+
+  let scope: RemoteSharedInsertionScope
+  let content: Content
+
+  package init(_ scope: RemoteSharedInsertionScope, content: Content) {
+    self.scope = scope
+    self.content = content
+  }
+
+  package func write(to writer: RemoteWriter) throws(RemoteEncodingError) {
+    try writer.stateInstallations.writeSharedCopy(scope) { () throws(RemoteEncodingError) in
+      try writer.write(content)
+    }
+  }
 }
 
 extension RemoteWriter {
@@ -229,6 +317,10 @@ extension RemoteWriter {
       ($0.value as? any RemoteStateInstallable)?.installableStorage
     }
     for storage in storages {
+      if let replayed = stateInstallations.nextReplayedSlot() {
+        stateInstallations.push(replayed, for: storage)
+        continue
+      }
       let slotID = newDataID()
       switch storage.initial {
       case .integer(let integer):
@@ -240,6 +332,7 @@ extension RemoteWriter {
       case .notConstant:
         throw RemoteEncodingError.nonConstantStateInitial
       }
+      stateInstallations.record(slotID)
       stateInstallations.push(slotID, for: storage)
     }
     return storages

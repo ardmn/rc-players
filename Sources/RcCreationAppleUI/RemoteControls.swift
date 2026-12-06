@@ -136,6 +136,8 @@ public struct RemoteToggle<Label: RemoteView>: RemoteView {
   /// What VoiceOver reads: the title, or the label's own text when the label is a view.
   let accessibilityTitle: RemoteString?
   let isOn: RemoteBinding<RemoteBool>
+  /// The label is written in both the on and the off row, and keeps one state across them.
+  let labelScope = RemoteSharedInsertionScope()
 
   /// A switch whose label is `label`.
   public init(isOn: RemoteBinding<RemoteBool>, @RemoteViewBuilder label: () -> Label) {
@@ -153,24 +155,28 @@ public struct RemoteToggle<Label: RemoteView>: RemoteView {
     let label = label
     let accessibilityTitle = accessibilityTitle
     let isOn = isOn
-    return ThemedView { theme, _ in
-      // One row per state, which the player switches between as `isOn` changes: the knob's
-      // position, the track's colour and the value VoiceOver reads change together.
-      RemoteSwitch(isOn.wrappedValue) { on in
-        RemoteHStack(alignment: .center, spacing: 12) {
-          label.foregroundStyle(theme.label).flexWeight(1)
-          Self.track(
-            on ? theme.toggleOn : theme.fill, knob: theme.thumb,
-            alignment: on ? .trailing : .leading
-          )
-          .frame(width: Self.trackWidth, height: Self.trackHeight)
+    let labelScope = labelScope
+    return RemoteSharedInsertionRoot(
+      labelScope,
+      content: ThemedView { theme, _ in
+        // One row per state, which the player switches between as `isOn` changes: the knob's
+        // position, the track's colour and the value VoiceOver reads change together.
+        RemoteSwitch(isOn.wrappedValue) { on in
+          RemoteHStack(alignment: .center, spacing: 12) {
+            RemoteSharedInsertionCopy(labelScope, content: label.foregroundStyle(theme.label))
+              .flexWeight(1)
+            Self.track(
+              on ? theme.toggleOn : theme.fill, knob: theme.thumb,
+              alignment: on ? .trailing : .leading
+            )
+            .frame(width: Self.trackWidth, height: Self.trackHeight)
+          }
+          .onTapGestureIfEnabled(.toggle(isOn))
+          .accessibilitySummary(title: accessibilityTitle)
+          .accessibilityValue(on ? "On" : "Off")
+          .accessibilityRole(.toggle)
         }
-        .onTapGestureIfEnabled(.toggle(isOn))
-        .accessibilitySummary(title: accessibilityTitle)
-        .accessibilityValue(on ? "On" : "Off")
-        .accessibilityRole(.toggle)
-      }
-    }
+      })
   }
 
   private static func track(
