@@ -22,9 +22,11 @@ active document session. The custom control contract below provides a separate h
 On iOS, set `RemoteComposeNativePlayerView.allowsDocumentTextEditing` to enable a plain single-line
 field with a bound `CoreText`. UIKit presents a `UITextField` over that label and keeps marked IME
 text in the field until composition commits. Each completed edit is admitted against the entire
-candidate frame, and a rejected edit restores the last accepted value. The text stays with the active
-document session. Other text input options and layouts without a bound `CoreText` are outside this
-UIKit slice.
+candidate frame, and a rejected edit restores the last accepted value. A draft waiting for a full
+input queue stays in the field until it is admitted. The newest draft is queued before a document
+action, and closing or hiding the field commits its composition first. The text stays with the
+active document session. Other text input options and layouts without a bound `CoreText` are outside
+this UIKit slice.
 
 ## Custom input controls
 
