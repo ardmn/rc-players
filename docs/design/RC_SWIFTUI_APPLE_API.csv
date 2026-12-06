@@ -1860,7 +1860,7 @@ SwiftUI,DisplayProxy.safeAreaInsets,property,let safeAreaInsets: EdgeInsets,macO
 SwiftUI,DisplayProxy.visibleRect,property,let visibleRect: CGRect,macOS,Unreviewed,,,
 SwiftUI,Divider,struct,nonisolated struct Divider,"Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Unreviewed,,,
 SwiftUI,Divider.Body,typealias,typealias Body = Never,"Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Unreviewed,,,
-SwiftUI,Divider.init(),init,nonisolated init(),"Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Partial,RemoteDivider.init(_:); RemoteDivider.init(_:color:),No,
+SwiftUI,Divider.init(),init,nonisolated init(),"Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Partial,RemoteDivider.init(); RemoteDivider.init(_:); RemoteDivider.init(_:color:),Yes,aDividerTraversesTheSameAxisAsSwiftUI
 SwiftUI,Document,protocol,"protocol Document : ReadableDocument, WritableDocument","Mac Catalyst, iOS, macOS, visionOS",Unreviewed,,,
 SwiftUI,DocumentBaseBox,protocol,protocol DocumentBaseBox<Document> : AnyObject,"Mac Catalyst, iOS, macOS, visionOS",Unreviewed,,,
 SwiftUI,DocumentBaseBox.Document,associatedtype,associatedtype Document,"Mac Catalyst, iOS, macOS, visionOS",Unreviewed,,,

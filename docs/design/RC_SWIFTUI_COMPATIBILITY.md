@@ -23,12 +23,12 @@ This total includes app, scene and platform APIs alongside view authoring.
 | --- | ---: |
 | SDK families reviewed | 99/7714 (1.3%) |
 | Reviewed families with a documented Remote counterpart | 78/99 (78.8%) |
-| Reviewed cases linked to an automated test | 57/99 (57.6%) |
-| Reviewed cases with a direct Apple comparison | 31/99 (31.3%) |
+| Reviewed cases linked to an automated test | 58/99 (58.6%) |
+| Reviewed cases with a direct Apple comparison | 32/99 (32.3%) |
 
 These figures measure audit progress and linked evidence. A counterpart may support only
 some scenarios. An unreviewed family may already have an equivalent in the Remote API.
-21 distinct differential tests cover the direct Apple comparisons.
+22 distinct differential tests cover the direct Apple comparisons.
 
 **Matching labels** counts distinct declaration forms from the macOS SwiftUI SDK whose
 external labels match a mapped Remote declaration. Types and defaults have separate contracts.
@@ -51,7 +51,7 @@ See the [Apple SDK inventory](#apple-sdk-inventory) and
 | [`Spacer.init`](https://developer.apple.com/documentation/swiftui/spacer/init(minlength:)) | `RemoteSpacer.init()`<br>`RemoteSpacer.init(length:)` | Partial | 0/1 (0%) | The no-argument spacer takes leftover space. Length creates a fixed gap. SwiftUI minLength is a flexible minimum. | `aDecoratedSpacerLeavesRoomForFixedSiblings` |
 | [`Group`](https://developer.apple.com/documentation/swiftui/group) | `RemoteGroup` | Partial | — | Group members remain separate layout children. Frame, padding and the other authoring layout wrappers are applied to each member and preserve inherited environment values. Grouping scenes and toolbars remains outside the document model. | `groupModifiersEmitTheSameWireAsIndividualModifiers`<br>`aGroupKeepsWeightedChildrenAndTheirGaps`<br>`aGroupAppliesEachLayoutModifierToEveryMember` (Apple comparison)<br>`groupThroughAViewBodyOrErasureKeepsItsMembers` |
 | [`Group.init`](https://developer.apple.com/documentation/swiftui/group/init(content:)) | `RemoteGroup.init(content:)` | Partial | 1/3 (33.3%) | Builds a group from a view content closure. SwiftUI's subview and section introspection initializers remain open. | `groupModifiersEmitTheSameWireAsIndividualModifiers`<br>`aGroupKeepsWeightedChildrenAndTheirGaps`<br>`aGroupAppliesEachLayoutModifierToEveryMember` (Apple comparison)<br>`groupThroughAViewBodyOrErasureKeepsItsMembers` |
-| `Divider.init` | `RemoteDivider.init(_:)`<br>`RemoteDivider.init(_:color:)` | Partial | 0/1 (0%) | Separators can be horizontal or vertical and accept a document color. SwiftUI uses the container orientation. | — |
+| `Divider.init` | `RemoteDivider.init()`<br>`RemoteDivider.init(_:)`<br>`RemoteDivider.init(_:color:)` | Partial | 1/1 (100%) | The no-argument separator follows the enclosing stack axis through authoring modifiers and scroll views. Default color and thickness vary from SwiftUI. A RemoteIf runtime branch uses a separate layout box and resets the divider axis. | `aDividerAdoptsTheStackAxisThroughCustomViewsAndModifiers`<br>`aRealZStackRestoresTheHorizontalDefault`<br>`scrollViewsPreserveTheNearestRealStackAxis`<br>`aDividerTraversesTheSameAxisAsSwiftUI` (Apple comparison) |
 | `EmptyView.init` | `RemoteEmptyView.init()` | Comparable | 1/1 (100%) | An empty view authors no visible content. | — |
 | `LazyVStack` | — | Unavailable | — | There is no lazy vertical container in the authoring facade. | — |
 | `LazyHStack` | — | Unavailable | — | There is no lazy horizontal container in the authoring facade. | — |
@@ -180,6 +180,7 @@ These are scoped comparisons, so different rows can measure different behaviors.
 | `View.clipped` | 1/2 (50%) | Clip to the bounds | Select antialiasing via parameter |
 | `View.clipShape` | 2/4 (50%) | Use the facade rectangle shape<br>Use the .rect shorthand | Use a facade circle or ellipse as a mask<br>Choose the fill style |
 | `View.onTapGesture` | 1/3 (33.3%) | One tap runs an action | Choose a double-tap count<br>Receive the tap coordinate |
+| `Divider.init` | 3/5 (60%) | Cross the enclosing stack's minor axis<br>Preserve the axis through a custom view and layout modifiers<br>Preserve the axis through a scroll view and respect a nested stack | Match the platform's default color and thickness<br>Preserve the axis in a RemoteIf runtime branch |
 | `View.hidden` | 2/2 (100%) | Retain the child's space in an explicit stack<br>Exclude the child from tap hit testing |  |
 | `GraphicsContext.clip` | 1/3 (33.3%) | Intersect nonempty paths with default arguments | Intersect with an empty path<br>Select an alternate fill style or clip option |
 | `Path.init` | 2/3 (66.7%) | Create a rectangle from CGRect<br>Create an empty path from CGRect.null | Import a CGPath or create an ellipse or rounded rectangle |
@@ -955,7 +956,8 @@ The module column identifies the declaration owner when a name has several overl
 | `RemoteDivider.Axis.horizontal` | `case horizontal` | `RcCreationFoundation` |
 | `RemoteDivider.Axis.vertical` | `case vertical` | `RcCreationFoundation` |
 | `RemoteDivider.body` | `var body: some RemoteView { get }` | `RcCreationSwiftUI` |
-| `RemoteDivider.init(_:)` | `init(_ axis: RemoteDivider.Axis = .horizontal)` | `RcCreationSwiftUI` |
+| `RemoteDivider.init()` | `init()` | `RcCreationSwiftUI` |
+| `RemoteDivider.init(_:)` | `init(_ axis: RemoteDivider.Axis)` | `RcCreationSwiftUI` |
 | `RemoteDivider.init(_:color:)` | `init(_ axis: RemoteDivider.Axis = .horizontal, color: RemoteColor)` | `RcCreationSwiftUI` |
 | `RemoteDocument` | `typealias RemoteDocument = RemoteDocument` | `RcCreationSwiftUI` |
 | `RemoteDocument.accessibilityLabel` | `let accessibilityLabel: String?` | `RcCreation` |

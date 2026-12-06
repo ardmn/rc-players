@@ -21,17 +21,39 @@ public struct RemoteLabel: RemoteView {
 
 public struct RemoteDivider: RemoteView {
   public typealias Axis = RcCreationFoundation.RemoteDivider.Axis
-  private let divider: RcCreationFoundation.RemoteDivider
 
-  public init(_ axis: Axis = .horizontal) {
-    divider = RcCreationFoundation.RemoteDivider(axis)
+  private let axis: Axis?
+  private let color: RcCreation.RemoteColor
+
+  /// Separates items across the enclosing stack's minor axis. On its own it runs horizontally.
+  public init() {
+    axis = nil
+    color = .separator
+  }
+
+  public init(_ axis: Axis) {
+    self.axis = axis
+    color = .separator
   }
 
   public init(_ axis: Axis = .horizontal, color: RemoteColor) {
-    divider = RcCreationFoundation.RemoteDivider(axis, color: color.value)
+    self.axis = axis
+    self.color = color.value
   }
 
-  public var body: some RemoteView { AuthoredView(body: divider) }
+  public var body: some RemoteView { DividerLine(axis: axis, color: color) }
+}
+
+private struct DividerLine: RemoteView, RcCreation.RemotePrimitive {
+  typealias Body = Never
+
+  let axis: RemoteDivider.Axis?
+  let color: RcCreation.RemoteColor
+
+  package func write(to writer: RcCreation.RemoteWriter) throws(RemoteEncodingError) {
+    let axis = axis ?? (writer.authoringStackAxis == .horizontal ? .vertical : .horizontal)
+    try writer.write(RcCreationFoundation.RemoteDivider(axis, color: color))
+  }
 }
 
 public struct RemoteList<Content: RemoteView>: RemoteView {

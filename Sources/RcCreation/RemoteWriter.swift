@@ -60,13 +60,23 @@ package final class RemoteWriter {
   /// The modifiers the next built-in view applies, outermost first.
   private var pendingModifiers: [RemoteModifierElement] = []
   /// The layouts enclosing the view being written, innermost last.
-  private var parents: [ParentKind] = []
+  private var parents: [(kind: ParentKind, passesThroughAuthoringAxis: Bool)] = []
+  private var parentKind: ParentKind? { parents.last?.kind }
   private var authoringProposal = RemoteAuthoringProposal()
   /// The size of the canvas being drawn, as the ids of its `ComponentValue`s.
   private var canvasSize: (width: Int32, height: Int32)?
 
   enum ParentKind {
     case root, horizontalStack, verticalStack, zStack, leaf
+  }
+
+  /// Authoring modifiers and scroll views preserve the enclosing stack axis.
+  package var authoringStackAxis: RemoteAxis? {
+    switch parents.last(where: { !$0.passesThroughAuthoringAxis })?.kind {
+    case .horizontalStack: .horizontal
+    case .verticalStack: .vertical
+    default: nil
+    }
   }
 
   init(displayScale: Float) { self.displayScale = displayScale }
@@ -536,7 +546,7 @@ package final class RemoteWriter {
   /// The root: every view of the document, under `RootLayout`.
   func writeRoot(_ content: any RemoteView) throws(RemoteEncodingError) {
     emit(.rootLayout(RootLayout(componentId: newComponentID())))
-    parents.append(.root)
+    parents.append((.root, false))
     try write(content)
     parents.removeLast()
     emit(.containerEnd(ContainerEnd()))
@@ -547,7 +557,7 @@ package final class RemoteWriter {
   func writeLayout<Content: RemoteStackContent>(
     _ layout: WireOperation, kind: ParentKind, content: Content, rowGap: Double = 0,
     authoringGap: Float = 0, drawBehind: DrawBehind? = nil,
-    proposal: RemoteAuthoringProposal = .init()
+    proposal: RemoteAuthoringProposal = .init(), passesThroughAuthoringAxis: Bool = false
   ) throws(RemoteEncodingError) {
     let saved = pendingModifiers
     let modifiers = takeModifiers()
@@ -561,7 +571,7 @@ package final class RemoteWriter {
     let contentID = newComponentID()
     emit(.layoutContent(LayoutContent(componentId: contentID)))
     try writeDrawBehind(drawBehind.map { [$0] } ?? [], contentID: contentID)
-    parents.append(kind)
+    parents.append((kind, passesThroughAuthoringAxis))
     if kind == .horizontalStack { rowGaps.append((try pixels(rowGap), 0)) }
     if authoringGap > 0 { authoringGaps.append((parents.count, kind, authoringGap, false)) }
     let previousProposal = authoringProposal
@@ -616,7 +626,7 @@ package final class RemoteWriter {
     recordAuthoringStackChild()
     var modifiers = pendingModifiers
     pendingModifiers = []
-    if parents.last == .horizontalStack, let last = rowGaps.indices.last {
+    if parentKind == .horizontalStack, let last = rowGaps.indices.last {
       if rowGaps[last].children > 0, rowGaps[last].gap > 0 {
         let gap = RemoteFloat(rowGaps[last].gap / displayScale)
         modifiers.insert(.padding(RemoteEdgeInsets(leading: gap)), at: 0)
@@ -644,22 +654,24 @@ package final class RemoteWriter {
   /// out without them (a `StateLayout`). Without modifiers, `content` alone.
   func writeInOuterBox(
     alignment: RemoteAlignment = .center, content: some RemoteStackContent,
-    proposal: RemoteAuthoringProposal = .init()
+    proposal: RemoteAuthoringProposal = .init(), passesThroughAuthoringAxis: Bool = false
   ) throws(RemoteEncodingError) {
     // A row's gap is padding too, so a later child of a row gets the outer box for it.
     let takesRowGap =
-      parents.last == .horizontalStack
+      parentKind == .horizontalStack
       && rowGaps.last.map { $0.children > 0 && $0.gap > 0 } == true
     if pendingModifiers.isEmpty, !takesRowGap { return try write(content) }
     let box = BoxLayout(
       componentId: newComponentID(), animationId: IdEncoding.noId,
       horizontalPositioning: alignment.horizontal.wire,
       verticalPositioning: alignment.vertical.wire)
-    try writeLayout(.boxLayout(box), kind: .zStack, content: content, proposal: proposal)
+    try writeLayout(
+      .boxLayout(box), kind: .zStack, content: content, proposal: proposal,
+      passesThroughAuthoringAxis: passesThroughAuthoringAxis)
   }
 
   private func parentSharesSpace(on axes: RemoteAuthoringFlexAxes) -> Bool {
-    switch parents.last {
+    switch parentKind {
     case .horizontalStack?: axes.contains(.horizontal)
     case .verticalStack?: axes.contains(.vertical)
     default: false
@@ -680,10 +692,12 @@ package final class RemoteWriter {
   ) throws(RemoteEncodingError) {
     if parentSharesSpace(on: flexibleAxes) {
       try withModifier(.flexWeight(1)) { () throws(RemoteEncodingError) in
-        try writeInOuterBox(alignment: alignment, content: view, proposal: proposal)
+        try writeInOuterBox(
+          alignment: alignment, content: view, proposal: proposal, passesThroughAuthoringAxis: true)
       }
     } else {
-      try writeInOuterBox(alignment: alignment, content: view, proposal: proposal)
+      try writeInOuterBox(
+        alignment: alignment, content: view, proposal: proposal, passesThroughAuthoringAxis: true)
     }
   }
 
@@ -723,7 +737,7 @@ package final class RemoteWriter {
         widthFixed = widthFixed || width != nil
         heightFixed = heightFixed || height != nil
       case .flexWeight:
-        switch parents.last {
+        switch parentKind {
         case .horizontalStack?: widthFixed = true
         case .verticalStack?: heightFixed = true
         default: break
@@ -750,13 +764,17 @@ package final class RemoteWriter {
             componentId: newComponentID(), animationId: IdEncoding.noId,
             horizontalPositioning: scroll.alignment.wire, verticalPositioning: ColumnLayout.top,
             spacedBy: try pixels(scroll.spacing))
-          try writeLayout(.columnLayout(layout), kind: .verticalStack, content: content)
+          try writeLayout(
+            .columnLayout(layout), kind: .verticalStack, content: content,
+            passesThroughAuthoringAxis: true)
         case .horizontal:
           let layout = RowLayout(
             componentId: newComponentID(), animationId: IdEncoding.noId,
             horizontalPositioning: RowLayout.start, verticalPositioning: RowLayout.center,
             spacedBy: 0)
-          try writeLayout(.rowLayout(layout), kind: .horizontalStack, content: content)
+          try writeLayout(
+            .rowLayout(layout), kind: .horizontalStack, content: content,
+            passesThroughAuthoringAxis: true)
         }
       }
     }
@@ -872,7 +890,7 @@ package final class RemoteWriter {
   /// A spacer: flexible space along the enclosing stack, or a fixed gap.
   func writeSpacer(length: RemoteFloat?) throws(RemoteEncodingError) {
     let axisIsWidth: Bool?
-    switch parents.last {
+    switch parentKind {
     case .horizontalStack?: axisIsWidth = true
     case .verticalStack?: axisIsWidth = false
     default: axisIsWidth = nil
@@ -1213,7 +1231,7 @@ package final class RemoteWriter {
         throw RemoteEncodingError.invalidFlexWeight(weight)
       }
       // Only a stack's builder accepts a flex-weighted view, so the parent is a stack.
-      if parents.last == .verticalStack {
+      if parentKind == .verticalStack {
         emit(
           .heightModifierOperation(
             HeightModifierOperation(type: HeightModifierOperation.weight, value: Float(weight))))

@@ -763,10 +763,27 @@
     "section": "Containers",
     "apple": "Divider.init",
     "status": "Partial",
-    "behavior": "Separators can be horizontal or vertical and accept a document color. SwiftUI uses the container orientation.",
+    "behavior": "The no-argument separator follows the enclosing stack axis through authoring modifiers and scroll views. Default color and thickness vary from SwiftUI. A RemoteIf runtime branch uses a separate layout box and resets the divider axis.",
     "remote": [
+      "RemoteDivider.init()",
       "RemoteDivider.init(_:)",
       "RemoteDivider.init(_:color:)"
+    ],
+    "scenarios": {
+      "Cross the enclosing stack's minor axis": true,
+      "Preserve the axis through a custom view and layout modifiers": true,
+      "Preserve the axis through a scroll view and respect a nested stack": true,
+      "Match the platform's default color and thickness": false,
+      "Preserve the axis in a RemoteIf runtime branch": false
+    },
+    "tests": [
+      "aDividerAdoptsTheStackAxisThroughCustomViewsAndModifiers",
+      "aRealZStackRestoresTheHorizontalDefault",
+      "scrollViewsPreserveTheNearestRealStackAxis",
+      "aDividerTraversesTheSameAxisAsSwiftUI"
+    ],
+    "referenceTests": [
+      "aDividerTraversesTheSameAxisAsSwiftUI"
     ]
   },
   {
