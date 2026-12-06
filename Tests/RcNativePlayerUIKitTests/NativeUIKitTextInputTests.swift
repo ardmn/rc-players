@@ -296,6 +296,30 @@
 
     // MARK: Taps
 
+    @Test func aSecondOpenRequestReplacesTheFirstAndOpensOneField() async throws {
+      let (_, window, document) = try await openEditable(data: Document.named())
+      defer { window.isHidden = true }
+      let label = try label(in: document)
+      let labelCenter = try pointInRoot(center(of: label), of: label, in: document)
+      let loadEditorState = try #require(document.textEditor.loadEditorState)
+      var loadedStates = 0
+      document.textEditor.loadEditorState = { componentID in
+        let state = await loadEditorState(componentID)
+        loadedStates += 1
+        return state
+      }
+
+      document.textEditor.beginEditing(at: labelCenter)
+      document.textEditor.beginEditing(at: labelCenter)
+
+      try await waitUntil("both requests have read the editor state") { loadedStates == 2 }
+      try await waitUntil("a text field becomes first responder") {
+        descendants(of: document).contains { $0 is UITextField && $0.isFirstResponder }
+      }
+      #expect(descendants(of: document).filter { $0 is UITextField }.count == 1)
+      #expect(label.isHidden)
+    }
+
     @Test func aTapOnTheInputOutsideItsTextKeepsTheEditorAndCaret() async throws {
       let caretOffset = 2
       let (_, window, document) = try await openEditable(data: Document.named())

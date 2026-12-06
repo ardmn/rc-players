@@ -132,6 +132,8 @@
 
     private func beginEditing(on target: NativeComponentView) {
       guard let loadEditorState, target.hasEnabledTextInput else { return }
+      // One open request at a time: an earlier one would present a second, orphaned field.
+      pendingOpen?.cancel()
       pendingOpen = Task { [weak self, weak target] in
         guard let target, let state = await loadEditorState(target.textInputComponentID),
           !Task.isCancelled, let self,
