@@ -365,17 +365,31 @@ import Testing
     return document.data
   }
 
-  /// The reference writes an image size again on every pass, so neither a document action's
-  /// integer write nor a host's float write outlasts the next resolution.
-  @Test func anImageSizeComesBackAfterAWrite() throws {
+  /// The image publishes its size again after an integer action. A float override holds until clear.
+  @Test func anImageSizeRespectsAFloatOverride() throws {
+    let imageWidthID = 80
+    let readbackID = 81
+    let imageWidth = 8
+    let hostWidth = 3
     let session = try NativeSwiftDocumentSession.open(
-      data: Self.imageDocument { $0.u8(Op.valueIntegerChangeAction).int(80).int(3) })
+      data: Self.imageDocument {
+        $0.u8(Op.valueIntegerChangeAction).int(imageWidthID).int(hostWidth)
+      })
     _ = try session.click(componentID: 3, timeSeconds: 0)
     var values = try session.probeValues(timeSeconds: 0)
-    #expect(values.floats[80] == 8 && values.floats[81] == 8, "\(values.floats[81] as Any)")
-    #expect(session.setFloat(3, for: "w"))
+    #expect(
+      values.floats[imageWidthID] == Float(imageWidth)
+        && values.floats[readbackID] == Float(imageWidth), "\(values.floats[readbackID] as Any)")
+    #expect(session.setFloat(Float(hostWidth), for: "w"))
     values = try session.probeValues(timeSeconds: 0)
-    #expect(values.floats[80] == 8 && values.integers[80] == 8, "\(values.floats[80] as Any)")
+    #expect(
+      values.floats[imageWidthID] == Float(hostWidth) && values.integers[imageWidthID] == hostWidth)
+
+    #expect(session.clearNamedValue("w"))
+    values = try session.probeValues(timeSeconds: 0)
+    #expect(
+      values.floats[imageWidthID] == Float(imageWidth)
+        && values.integers[imageWidthID] == imageWidth)
   }
 
   /// A document action's integer write to a float variable is carried into a reopen, as a host's
@@ -415,7 +429,6 @@ import Testing
     let values = try session.probeValues(timeSeconds: 0.2)
     #expect(values.floats[80] == 3.7, "\(values.floats[80] as Any)")
   }
-
 
   /// A host float write onto an integer expression's output is replaced when it runs, before a
   /// later float expression reads it in the same resolution.

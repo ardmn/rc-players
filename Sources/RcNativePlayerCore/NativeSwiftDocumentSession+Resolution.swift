@@ -171,10 +171,11 @@ extension NativeSwiftDocumentSession {
   /// make every step's stack frame dynamically sized.
   @inline(never)
   private func applyTimeAttribute(_ attribute: ParsedTimeAttribute) {
+    guard !overriddenFloats.contains(attribute.outputID) else { return }
     if let interval = timeAttribute(
       attribute, timeSeconds: frameTimeSeconds, wallClock: frameWallClock)
     {
-      setFloat(attribute.outputID, interval)
+      writeFloatClaimingSystem(attribute.outputID, interval)
     } else if frameWallClock == nil {
       // No wall clock: unset, like the calendar.
       floats[attribute.outputID] = nil
@@ -182,12 +183,12 @@ extension NativeSwiftDocumentSession {
     }
   }
 
-  /// `RcPlayerState.applyFloatExpression`: an id a document action wrote is left as written.
+  /// `RcPlayerState.applyFloatExpression`: a float override also stops its animation.
   private func applyFloatExpression(
     _ expression: ParsedFloatExpression, resolveAnimatedValues: Bool = true
   ) throws {
     guard !overriddenFloats.contains(expression.id) else { return }
-    setFloat(
+    writeFloatClaimingSystem(
       expression.id, try evaluatedFloat(expression, resolveAnimatedValues: resolveAnimatedValues))
   }
 
@@ -259,6 +260,7 @@ extension NativeSwiftDocumentSession {
     // value, each binding's write invalidates them: O(bindings x subtree) on an unmeasured frame.
     var estimates: [NativeSwiftEstimateKey: Float] = [:]
     for binding in document.componentValues {
+      guard !overriddenFloats.contains(binding.valueID) else { continue }
       // The decoder accepts only width and height.
       let isWidth = binding.type == NativeSwiftComponentValueType.width
       let documentSize = Float(isWidth ? document.width : document.height)
@@ -279,7 +281,8 @@ extension NativeSwiftDocumentSession {
         componentSize = documentSize
       }
       guard floats[binding.valueID]?.bitPattern != componentSize.bitPattern else { continue }
-      storeFloat(binding.valueID, componentSize)
+      endSettleOnFloatOverride(of: binding.valueID, value: componentSize)
+      writeFloatViews(variableID: binding.valueID, value: componentSize)
       changed = true
     }
     return changed
