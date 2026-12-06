@@ -1,0 +1,49 @@
+import RcCreation
+
+/// A shape with geometry defined in the rectangle assigned by layout.
+public protocol RemoteShape: RemoteView {
+  func path(in rect: RemoteRect) -> RemoteDrawShape
+}
+
+extension RemoteShape {
+  public var body: some RemoteView {
+    FlexibleAuthoringView(
+      content: RemoteEnvironmentReader { environment in
+        fill(RemoteColor(environment.foregroundStyle))
+      })
+  }
+
+  public func fill(_ color: RemoteColor) -> some RemoteView {
+    FlexibleAuthoringView(
+      content: RemoteCanvas { context, size in
+        context.fill(path(in: size.bounds), with: color.value)
+      })
+  }
+
+  public func stroke(_ color: RemoteColor, lineWidth: Double = 1) -> some RemoteView {
+    FlexibleAuthoringView(
+      content: RemoteCanvas { context, size in
+        context.stroke(path(in: size.bounds), with: color.value, lineWidth: lineWidth)
+      })
+  }
+}
+
+public struct RemoteRectangle: RemoteShape {
+  public init() {}
+
+  public func path(in rect: RemoteRect) -> RemoteDrawShape { .rect(rect) }
+}
+
+public struct RemoteEllipse: RemoteShape {
+  public init() {}
+
+  public func path(in rect: RemoteRect) -> RemoteDrawShape { .ellipse(in: rect) }
+}
+
+public struct RemoteCircle: RemoteShape {
+  public init() {}
+
+  public func path(in rect: RemoteRect) -> RemoteDrawShape {
+    .circle(center: rect.center, radius: RemoteFloat.min(rect.size.width, rect.size.height) / 2)
+  }
+}

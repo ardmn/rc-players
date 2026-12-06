@@ -210,6 +210,7 @@ enum RemoteModifierElement: Sendable {
   case background(RemoteColor, RemoteShape)
   case border(RemoteColor, width: Double, cornerRadius: Double)
   case clip(RemoteShape)
+  case opacity(Double)
   case offset(x: RemoteFloat, y: RemoteFloat)
   case zIndex(Double)
   case visibility(RemoteVisibility)

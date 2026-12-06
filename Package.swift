@@ -59,6 +59,7 @@ var products: [Product] = [
   // system colours, symbols, icons and images; then HIG controls and WidgetKit-style widgets.
   .library(name: "RcCreationFoundation", targets: ["RcCreationFoundation"]),
   .library(name: "RcCreationAppleUI", targets: ["RcCreationAppleUI"]),
+  .library(name: "RcCreationSwiftUI", targets: ["RcCreationSwiftUI"]),
   // Typed host writes, `set(variable, to: value)`, on the players, for a host that authored its
   // document with RcCreation. Opt-in, so an app that only plays documents links no authoring code.
   .library(name: "RcCreationHost", targets: ["RcCreationHost"]),
@@ -92,6 +93,14 @@ if !coreOnly {
   creationHostDependencies += ["RcComposePlayerSwiftUI", "RcNativePlayerUIKit"]
 }
 
+var authoringUITestDependencies: [Target.Dependency] = [
+  "RcCreationSwiftUI", "RcWireOperations", "RcNativePlayerCore",
+]
+if !coreOnly {
+  authoringUITestDependencies.append(
+    .target(name: "RcNativePlayerUIKit", condition: .when(platforms: [.macOS])))
+}
+
 var targets: [Target] = [
   // Each shipping Apple target carries an App Store privacy manifest. `RcNativePlayerUIKit`
   // declares the system-boot-time reason because its AppKit host still reads
@@ -103,10 +112,14 @@ var targets: [Target] = [
   .target(name: "RcCreation", dependencies: ["RcWireOperations"]),
   .target(name: "RcCreationFoundation", dependencies: ["RcCreation"]),
   .target(name: "RcCreationAppleUI", dependencies: ["RcCreation", "RcCreationFoundation"]),
+  .target(
+    name: "RcCreationSwiftUI",
+    dependencies: ["RcCreation", "RcCreationFoundation", "RcCreationAppleUI"]),
   .target(name: "RcCreationHost", dependencies: creationHostDependencies),
   .testTarget(
     name: "RcCreationHostTests",
     dependencies: ["RcCreation", "RcCreationHost", "RcNativePlayerCore"]),
+  .testTarget(name: "RcCreationSwiftUITests", dependencies: authoringUITestDependencies),
   .testTarget(
     name: "RcCreationAppleUITests",
     dependencies: [
@@ -175,13 +188,14 @@ if coreOnly {
   let coreTargets: Set<String> = [
     "RcNativePlayerCore", "RcNativePlayerCoreTests", "RcCreation", "RcCreationTests",
     "RcCreationFoundation", "RcCreationAppleUI", "RcCreationAppleUITests",
+    "RcCreationSwiftUI", "RcCreationSwiftUITests",
     "RcCreationHost", "RcCreationHostTests",
     "RcWireOperations", "RcWireOperationsTests",
   ]
   products = products.filter {
     [
       "RcNativePlayerCore", "RcCreation", "RcCreationFoundation", "RcCreationAppleUI",
-      "RcCreationHost",
+      "RcCreationHost", "RcCreationSwiftUI",
     ].contains($0.name)
   }
   targets = targets.filter { coreTargets.contains($0.name) }

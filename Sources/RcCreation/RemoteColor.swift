@@ -121,7 +121,7 @@ public struct RemoteColor: Hashable, Sendable {
 
   /// This colour with its opacity multiplied by `factor`, as a hierarchical style dims the
   /// foreground: a variable's on the player, as its value is only known there.
-  func multiplyingOpacity(_ factor: Double) -> RemoteColor {
+  package func multiplyingOpacity(_ factor: Double) -> RemoteColor {
     switch storage {
     case .fixed(let value): RemoteColor(value.opacity(value.opacity * factor))
     case .adaptive(let light, let dark):

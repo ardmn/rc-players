@@ -2038,7 +2038,7 @@ private final class NativeMacDocumentView: NSView {
       if let transition = refreshingTransition,
         let incomingState = component.component(withID: transition.stateLayoutID)
       {
-        incomingState.alphaValue = CGFloat(presentationAlpha ?? 1)
+        incomingState.alphaValue = CGFloat(presentationAlpha ?? Float(incomingState.layerAlpha))
         addSubview(component)
         animateIncomingState(incomingState, transition: transition)
       } else {
@@ -2144,8 +2144,10 @@ private final class NativeMacDocumentView: NSView {
   override func layout() {
     super.layout()
     component.frame = bounds
-    // A scroll's extents exist only once its children are arranged in this pass.
-    if !snapshot.measuredScrolls.isEmpty { component.layoutSubtreeIfNeeded() }
+    // The first pass must measure the descendants before publishing their sizes or scroll extents.
+    if !snapshot.boundComponents.isEmpty || !snapshot.measuredScrolls.isEmpty {
+      component.layoutSubtreeIfNeeded()
+    }
     refineBoundGeometry()
   }
 
@@ -2181,7 +2183,7 @@ private final class NativeMacDocumentView: NSView {
       context.duration = transition.duration
       context.timingFunction = transition.timingFunction
       outgoing.animator().alphaValue = 0
-      incoming.layer?.opacity = 1
+      incoming.layer?.opacity = Float(incoming.layerAlpha)
     } completionHandler: { [weak self, weak outgoing] in
       // The SDK does not promise this block runs on the main actor, so it only captures the two
       // views — main-actor isolated, hence Sendable — and hops to the main queue to tear down.
@@ -2203,13 +2205,13 @@ private final class NativeMacDocumentView: NSView {
     let elapsed = ProcessInfo.processInfo.systemUptime - transition.startedAt
     let remaining = max(transition.duration - elapsed, 0)
     guard remaining > 0 else {
-      incoming.alphaValue = 1
+      incoming.alphaValue = incoming.layerAlpha
       return
     }
     NSAnimationContext.runAnimationGroup { context in
       context.duration = remaining
       context.timingFunction = transition.timingFunction
-      incoming.animator().alphaValue = 1
+      incoming.animator().alphaValue = incoming.layerAlpha
     }
   }
 
@@ -3070,7 +3072,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     // viewport by design, so the viewport has to clip them or the overflow paints outside it. A
     // marquee's text is wider than its box for the same reason.
     layer?.masksToBounds =
-      node.cornerRadius > 0 || node.scrollDirection != nil || node.marquee != nil
+      node.clipsToBounds || node.cornerRadius > 0 || node.scrollDirection != nil || node.marquee != nil
     layer?.cornerRadius = CGFloat(node.cornerRadius)
     layer?.backgroundColor = node.hasBackground ? Self.color(node.backgroundColor).cgColor : nil
     if let border = node.borderARGB, node.borderWidth > 0 {
@@ -3082,12 +3084,14 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     }
   }
 
+  var layerAlpha: CGFloat { CGFloat(max(0, min(1, node.graphicsLayer?.alpha ?? 1))) }
+
   /// The document's own visibility; containers (collapsible, flow, FitBox) override it during their
   /// layout. Written only when it changes, so an in-flight fade on this view is not reset.
   private func applyVisibility() {
     let hidden = node.visibility == NativeSwiftVisibility.gone
     if isHidden != hidden { isHidden = hidden }
-    let alpha: CGFloat = node.visibility == NativeSwiftVisibility.invisible ? 0 : 1
+    let alpha = node.visibility == NativeSwiftVisibility.invisible ? 0 : layerAlpha
     if alphaValue != alpha { alphaValue = alpha }
   }
 
@@ -3324,11 +3328,13 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     // offset. Convert once, here, and hand the children a point in *this* view's coordinates, which
     // is what their own hit test expects.
     let local = superview.map { convert(point, from: $0) } ?? point
-    guard !isHidden, alphaValue > 0.01, bounds.contains(local) else { return nil }
+    guard !isHidden, alphaValue > 0.01 else { return nil }
+    let isInside = bounds.contains(local)
+    if !isInside, layer?.masksToBounds == true { return nil }
     for child in componentChildren.reversed() {
       if let hit = child.hitTest(local) { return hit }
     }
-    return node.supportedGestures.isEmpty ? nil : self
+    return isInside && !node.supportedGestures.isEmpty ? self : nil
   }
 
   override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
@@ -3515,7 +3521,9 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     scrollMeasurement = arrangement.scrollMeasurement
     for change in arrangement.visibilityChanges {
       change.item.isHidden = change.isHidden
-      if change.resetsAlpha, change.item.alphaValue != 1 { change.item.alphaValue = 1 }
+      if change.resetsAlpha, change.item.alphaValue != change.item.layerAlpha {
+        change.item.alphaValue = change.item.layerAlpha
+      }
       if change.isFitBoxAlternative { change.item.ignoresOwnVisibility = true }
     }
     if let containerIsHidden = arrangement.containerIsHidden { isHidden = containerIsHidden }

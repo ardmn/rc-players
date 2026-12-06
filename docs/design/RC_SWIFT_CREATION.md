@@ -9,6 +9,9 @@ with alignment and spacing, points, string interpolation, accessibility modifier
 and text styles. Every operation it writes is a `WireOperation` from the generated
 [`RcWireOperations`](RC_CODEGEN.md) bindings, so no wire value is written by hand.
 
+For a SwiftUI-shaped opt-in API with independent sizing and decoration, see
+[the SwiftUI authoring product](RC_SWIFT_AUTHORING.md).
+
 ## Example
 
 ```swift

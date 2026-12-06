@@ -35,6 +35,7 @@ targets=(
   RcCreation
   RcCreationFoundation
   RcCreationAppleUI
+  RcCreationSwiftUI
   RcCreationHost
 )
 

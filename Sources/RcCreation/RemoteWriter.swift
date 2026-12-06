@@ -493,7 +493,7 @@ package final class RemoteWriter {
   // MARK: - Layouts
 
   /// Writes `content`: a built-in view's own operations, or anything else's `body`.
-  func write(_ content: some RemoteStackContent) throws(RemoteEncodingError) {
+  package func write(_ content: some RemoteStackContent) throws(RemoteEncodingError) {
     if let primitive = content as? any RemotePrimitive {
       try primitive.write(to: self)
     } else if let view = content as? any RemoteView {
@@ -529,7 +529,7 @@ package final class RemoteWriter {
   /// then two `ContainerEnd`s, as AndroidX's writer shapes a component.
   func writeLayout<Content: RemoteStackContent>(
     _ layout: WireOperation, kind: ParentKind, content: Content, rowGap: Double = 0,
-    drawBehind: DrawBehind? = nil
+    authoringGap: Float = 0, drawBehind: DrawBehind? = nil
   ) throws(RemoteEncodingError) {
     let saved = pendingModifiers
     let modifiers = takeModifiers()
@@ -545,7 +545,9 @@ package final class RemoteWriter {
     try writeDrawBehind(drawBehind.map { [$0] } ?? [], contentID: contentID)
     parents.append(kind)
     if kind == .horizontalStack { rowGaps.append((try pixels(rowGap), 0)) }
+    if authoringGap > 0 { authoringGaps.append((parents.count, kind, authoringGap, false)) }
     try write(content)
+    if authoringGap > 0 { authoringGaps.removeLast() }
     if kind == .horizontalStack { rowGaps.removeLast() }
     parents.removeLast()
     emit(.containerEnd(ContainerEnd()))
@@ -555,6 +557,33 @@ package final class RemoteWriter {
   /// Each open row's gap, in pixels, and how many children it has written.
   private var rowGaps: [(gap: Float, children: Int)] = []
 
+  private var authoringGaps: [(depth: Int, kind: ParentKind, gap: Float, hasChild: Bool)] = []
+
+  // An unweighted gap participates in measurement before the players divide the remaining space.
+  private func writeGap(_ length: Float, along axis: ParentKind) {
+    emit(.boxLayout(centeredBox()))
+    if axis == .horizontalStack {
+      emit(
+        .widthModifierOperation(
+          WidthModifierOperation(type: WidthModifierOperation.exact, value: length)))
+    } else {
+      emit(
+        .heightModifierOperation(
+          HeightModifierOperation(type: HeightModifierOperation.exact, value: length)))
+    }
+    emit(.layoutContent(LayoutContent(componentId: newComponentID())))
+    emit(.containerEnd(ContainerEnd()))
+    emit(.containerEnd(ContainerEnd()))
+  }
+
+  private func recordAuthoringStackChild() {
+    guard let index = authoringGaps.indices.last, authoringGaps[index].depth == parents.count
+    else { return }
+    let stack = authoringGaps[index]
+    if stack.hasChild { writeGap(stack.gap, along: stack.kind) }
+    authoringGaps[index].hasChild = true
+  }
+
   /// The modifiers the built-in view being written applies, leaving none for its children.
   ///
   /// A child of a row after the first also takes the row's gap, as leading padding outside its
@@ -563,6 +592,7 @@ package final class RemoteWriter {
   /// AndroidX's reference player does), so flexible children would push the last one out by the
   /// total gap.
   private func takeModifiers() -> [RemoteModifierElement] {
+    recordAuthoringStackChild()
     var modifiers = pendingModifiers
     pendingModifiers = []
     if parents.last == .horizontalStack, let last = rowGaps.indices.last {
@@ -604,6 +634,34 @@ package final class RemoteWriter {
       horizontalPositioning: alignment.horizontal.wire,
       verticalPositioning: alignment.vertical.wire)
     try writeLayout(.boxLayout(box), kind: .zStack, content: content)
+  }
+
+  private func parentSharesSpace(on axes: RemoteAuthoringFlexAxes) -> Bool {
+    switch parents.last {
+    case .horizontalStack?: axes.contains(.horizontal)
+    case .verticalStack?: axes.contains(.vertical)
+    default: false
+    }
+  }
+
+  package func writeFlexibleAuthoringView(_ view: some RemoteView) throws(RemoteEncodingError) {
+    if parentSharesSpace(on: .both) {
+      try writeAuthoringBox(view, alignment: .center, flexibleAxes: .both)
+    } else {
+      try write(view)
+    }
+  }
+
+  func writeAuthoringBox(
+    _ view: some RemoteView, alignment: RemoteAlignment, flexibleAxes: RemoteAuthoringFlexAxes
+  ) throws(RemoteEncodingError) {
+    if parentSharesSpace(on: flexibleAxes) {
+      try withModifier(.flexWeight(1)) { () throws(RemoteEncodingError) in
+        try writeInOuterBox(alignment: alignment, content: view)
+      }
+    } else {
+      try writeInOuterBox(alignment: alignment, content: view)
+    }
   }
 
   func centeredBox() -> BoxLayout {
@@ -1099,6 +1157,18 @@ package final class RemoteWriter {
               topStart: try pixels(topLeading), topEnd: try pixels(topTrailing),
               bottomStart: try pixels(bottomLeading), bottomEnd: try pixels(bottomTrailing))))
       }
+    case .opacity(let opacity):
+      let alpha = Swift.max(0, Swift.min(1, try Self.finite(Float(opacity))))
+      let floatDataType = Int32(WireExpressionConstants.graphicsLayerTypeFloat)
+      let tag =
+        GraphicsLayerAttribute.alpha
+        | (floatDataType << GraphicsLayerAttribute.BitLayout.tagDataTypeShift)
+      emit(
+        .graphicsLayerModifierOperation(
+          GraphicsLayerModifierOperation(
+            attributes: [
+              GraphicsLayerAttribute(tag: tag, value: Int32(bitPattern: alpha.bitPattern))
+            ])))
     case .offset(let x, let y):
       emit(
         .offsetModifierOperation(

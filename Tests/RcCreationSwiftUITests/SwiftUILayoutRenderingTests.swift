@@ -1,0 +1,277 @@
+#if canImport(AppKit)
+  import AppKit
+  import CoreGraphics
+  import Foundation
+  import ImageIO
+  import RcCreationSwiftUI
+  import RcNativePlayerUIKit
+  import Testing
+
+  @MainActor
+  @Suite struct SwiftUILayoutRenderingTests {
+    private let childWidth = 30
+    private let childHeight = 12
+
+    @Test func canvasShapesUseTheirMeasuredFrameOnTheFirstDraw() throws {
+      let document = RemoteDocument(width: 100, height: 100) {
+        RemoteRectangle().fill(.red).frame(width: 20, height: 30)
+      }
+      #expect(try redBounds(document) == CGRect(x: 0, y: 0, width: 20, height: 30))
+    }
+
+    @Test func repeatedOffsetsMoveWithoutResizingTheContent() throws {
+      let document = RemoteDocument(width: 100, height: 100) {
+        RemoteColor.red.frame(width: 20, height: 30)
+          .offset(x: 10, y: 5)
+          .offset(CGSize(width: 15, height: 7))
+      }
+      #expect(try redBounds(document) == CGRect(x: 25, y: 12, width: 20, height: 30))
+    }
+
+    @Test func flexibleRowSharesTheSpaceLeftAfterItsGap() throws {
+      let dimension = 50
+      let gap = 4
+      let share = (dimension - gap) / 2
+      let document = RemoteDocument(width: Double(dimension), height: Double(dimension)) {
+        RemoteHStack(spacing: CGFloat(gap)) {
+          RemoteColor.red
+          RemoteColor.blue
+        }
+        .frame(width: CGFloat(dimension), height: CGFloat(dimension))
+      }
+      #expect(try redBounds(document) == CGRect(x: 0, y: 0, width: share, height: dimension))
+      let rendered = try pixels(document)
+      let separator = ((dimension / 2) * dimension + share + gap / 2) * 4
+      let nextColor = ((dimension / 2) * dimension + share + gap) * 4
+      #expect(rendered[separator + 3] == 0)
+      #expect(rendered[nextColor + 2] > rendered[nextColor])
+    }
+
+    @Test func flexibleColumnSharesTheSpaceLeftAfterItsGap() throws {
+      let dimension = 50
+      let gap = 4
+      let document = RemoteDocument(width: Double(dimension), height: Double(dimension)) {
+        RemoteVStack(spacing: CGFloat(gap)) {
+          RemoteColor.red
+          RemoteColor.blue
+        }
+        .frame(width: CGFloat(dimension), height: CGFloat(dimension))
+      }
+      #expect(
+        try redBounds(document)
+          == CGRect(x: 0, y: 0, width: dimension, height: (dimension - gap) / 2))
+    }
+
+    @Test func aDecoratedSpacerLeavesRoomForFixedSiblings() throws {
+      let rowWidth = 100
+      let fixedWidth = 20
+      let document = RemoteDocument(width: Double(rowWidth), height: Double(fixedWidth)) {
+        RemoteHStack(spacing: 0) {
+          RemoteColor.blue.frame(width: CGFloat(fixedWidth), height: CGFloat(fixedWidth))
+          RemoteSpacer().background(.green).clipped()
+          RemoteColor.red.frame(width: CGFloat(fixedWidth), height: CGFloat(fixedWidth))
+        }
+        .frame(width: CGFloat(rowWidth), height: CGFloat(fixedWidth))
+      }
+      #expect(
+        try redBounds(document)
+          == CGRect(x: rowWidth - fixedWidth, y: 0, width: fixedWidth, height: fixedWidth))
+    }
+
+    @Test func aWeightedRowReservesBothSpacingAndChildPadding() throws {
+      let rowWidth = 100
+      let fixedWidth = 20
+      let gap = 10
+      let childPadding = 5
+      let document = RemoteDocument(width: Double(rowWidth), height: Double(fixedWidth)) {
+        RemoteHStack(spacing: CGFloat(gap)) {
+          RemoteColor.blue.frame(width: CGFloat(fixedWidth), height: CGFloat(fixedWidth))
+          RemoteColor.red.frame(width: CGFloat(fixedWidth), height: CGFloat(fixedWidth))
+            .padding(.leading, RemoteFloat(Double(childPadding)))
+          RemoteSpacer()
+        }
+        .frame(width: CGFloat(rowWidth), height: CGFloat(fixedWidth))
+      }
+      #expect(
+        try redBounds(document)
+          == CGRect(x: fixedWidth + gap + childPadding, y: 0, width: fixedWidth, height: fixedWidth)
+      )
+    }
+
+    @Test func fixedFramePlacesItsChildAtBottomTrailing() throws {
+      let frameWidth = 100
+      let frameHeight = 40
+      let document = RemoteDocument(width: Double(frameWidth), height: Double(frameHeight)) {
+        RemoteColor.red
+          .frame(width: CGFloat(childWidth), height: CGFloat(childHeight))
+          .frame(
+            width: CGFloat(frameWidth), height: CGFloat(frameHeight), alignment: .bottomTrailing)
+      }
+      #expect(
+        try redBounds(document)
+          == CGRect(
+            x: frameWidth - childWidth, y: frameHeight - childHeight,
+            width: childWidth, height: childHeight))
+    }
+
+    @Test func repeatedPaddingAddsBothInsets() throws {
+      let firstInset = 8
+      let secondInset = 12
+      let inset = firstInset + secondInset
+      let document = RemoteDocument(
+        width: Double(childWidth + 2 * inset), height: Double(childHeight + 2 * inset)
+      ) {
+        RemoteColor.red
+          .frame(width: CGFloat(childWidth), height: CGFloat(childHeight))
+          .padding(CGFloat(firstInset))
+          .padding(CGFloat(secondInset))
+      }
+      #expect(
+        try redBounds(document)
+          == CGRect(x: inset, y: inset, width: childWidth, height: childHeight))
+    }
+
+    @Test func backgroundCoversOnlyTheSpaceInsideItsModifier() throws {
+      let inset = 8
+      let width = childWidth + 2 * inset
+      let height = childHeight + 2 * inset
+      let covering = RemoteDocument(width: Double(width), height: Double(height)) {
+        RemoteColor.clear
+          .frame(width: CGFloat(childWidth), height: CGFloat(childHeight))
+          .padding(CGFloat(inset))
+          .background(.red)
+      }
+      let insetBackground = RemoteDocument(width: Double(width), height: Double(height)) {
+        RemoteColor.clear
+          .frame(width: CGFloat(childWidth), height: CGFloat(childHeight))
+          .background(.red)
+          .padding(CGFloat(inset))
+      }
+      #expect(try redBounds(covering) == CGRect(x: 0, y: 0, width: width, height: height))
+      #expect(
+        try redBounds(insetBackground)
+          == CGRect(x: inset, y: inset, width: childWidth, height: childHeight))
+    }
+
+    @Test func edgePaddingAccumulatesAcrossBothAxes() throws {
+      let horizontal = 12
+      let vertical = 6
+      let document = RemoteDocument(
+        width: Double(childWidth + 2 * horizontal), height: Double(childHeight + 2 * vertical)
+      ) {
+        RemoteColor.red
+          .frame(width: CGFloat(childWidth), height: CGFloat(childHeight))
+          .padding(.horizontal, RemoteFloat(Double(horizontal)))
+          .padding(.vertical, RemoteFloat(Double(vertical)))
+      }
+      #expect(
+        try redBounds(document)
+          == CGRect(x: horizontal, y: vertical, width: childWidth, height: childHeight))
+    }
+
+    @Test func stackedOpacityCompositesAnEntireView() throws {
+      let width = childWidth
+      let height = childHeight
+      let document = RemoteDocument(width: Double(width), height: Double(height)) {
+        RemoteRectangle().fill(.red).opacity(0.5).opacity(0.5)
+      }
+      let rendered = try pixels(document)
+      let centerAlpha = rendered[((height / 2) * width + width / 2) * 4 + 3]
+      let quarterOpacity = 0.25
+      #expect(abs(Double(centerAlpha) / 255 - quarterOpacity) < 0.02)
+    }
+
+    @Test func clippingMasksContentMovedOutsideTheFrame() throws {
+      let displacement = 20
+      let document = RemoteDocument(
+        width: Double(childWidth + displacement), height: Double(childHeight)
+      ) {
+        RemoteColor.red
+          .frame(width: CGFloat(childWidth), height: CGFloat(childHeight))
+          .offset(CGSize(width: displacement, height: 0))
+          .clipped()
+      }
+      #expect(
+        try redBounds(document)
+          == CGRect(x: displacement, y: 0, width: childWidth - displacement, height: childHeight))
+    }
+
+    @Test func onlyClippingBlocksAnOffsetButtonOutsideItsWrapper() throws {
+      func isClickable(clipped: Bool) throws -> Bool {
+        let document = RemoteDocument(width: 60, height: 40) {
+          let button = RemoteColor.red.frame(width: 20, height: 20)
+            .onTapGesture(.host("hit")).offset(CGSize(width: 10, height: 0)).opacity(1)
+          if clipped {
+            button.clipped()
+          } else {
+            button
+          }
+        }
+        let view = try NativeAppKitWindowController.makeView(data: Data(document.encode()))
+        let bounds = NSRect(x: 0, y: 0, width: 60, height: 40)
+        let window = NSWindow(
+          contentRect: bounds, styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer {
+          window.contentView = nil
+          window.close()
+        }
+        window.contentView = view
+        view.frame = bounds
+        view.layoutSubtreeIfNeeded()
+        let point = view.convert(NSPoint(x: 25, y: 10), to: view.superview)
+        guard let target = view.hitTest(point) else { return false }
+        return target !== view
+      }
+
+      #expect(try isClickable(clipped: false))
+      #expect(try !isClickable(clipped: true))
+    }
+
+    /// Reads the inclusive painted bounds of red pixels in top-left image coordinates.
+    private func redBounds(_ document: RemoteDocument) throws -> CGRect {
+      let width = Int(document.width)
+      let height = Int(document.height)
+      let channels = 4
+      let stride = width * channels
+      let bytes = try pixels(document)
+      let minimumRed: UInt8 = 150
+      let maximumOtherChannel: UInt8 = 100
+      var bounds = CGRect.null
+      for y in 0..<height {
+        for x in 0..<width {
+          let index = y * stride + x * channels
+          if bytes[index] > minimumRed && bytes[index + 1] < maximumOtherChannel
+            && bytes[index + 2] < maximumOtherChannel
+          {
+            bounds = bounds.union(CGRect(x: x, y: y, width: 1, height: 1))
+          }
+        }
+      }
+      return bounds
+    }
+    private func pixels(_ document: RemoteDocument) throws -> [UInt8] {
+      let width = Int(document.width)
+      let height = Int(document.height)
+      let png = try NativeAppKitWindowController.renderPNG(
+        data: Data(document.encode()), pixelWidth: width, pixelHeight: height, density: 1)
+      let source = try #require(CGImageSourceCreateWithData(png as CFData, nil))
+      let image = try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))
+      let channels = 4
+      let stride = width * channels
+      let bitDepth = 8
+      var bytes = [UInt8](repeating: 0, count: stride * height)
+      try bytes.withUnsafeMutableBytes { storage in
+        let context = try #require(
+          CGContext(
+            data: storage.baseAddress, width: width, height: height, bitsPerComponent: bitDepth,
+            bytesPerRow: stride, space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+      }
+
+      return bytes
+    }
+
+  }
+#endif

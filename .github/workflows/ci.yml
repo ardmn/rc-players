@@ -313,7 +313,9 @@ jobs:
               Tests/RcCreationTests \
               Sources/RcCreationFoundation \
               Sources/RcCreationAppleUI \
+              Sources/RcCreationSwiftUI \
               Tests/RcCreationAppleUITests \
+              Tests/RcCreationSwiftUITests \
               Sources/RcCreationHost \
               Tests/RcCreationHostTests \
               Sources/RcWireOperations \
@@ -329,7 +331,7 @@ jobs:
         if: steps.filter.outputs.required == 'true'
         run: >-
           swift test
-          --filter 'RcNativePlayerCoreTests|RcCreationTests|RcCreationAppleUITests|RcCreationHostTests|RcWireOperationsTests'
+          --filter 'RcNativePlayerCoreTests|RcCreationTests|RcCreationAppleUITests|RcCreationSwiftUITests|RcCreationHostTests|RcWireOperationsTests'
           --skip NativeSwiftFuzzTests
       - name: Build the staged rc-swift mirror package on Linux
         if: steps.filter.outputs.required == 'true'
