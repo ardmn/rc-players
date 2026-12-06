@@ -13,15 +13,21 @@ Reference signatures: `b827351a79b2`.
 **79 reviewed cases** (49 partial, 22 unavailable, 6 comparable, 2 different model).
 Comparable describes the stated scenario. Full SwiftUI parity requires broader verification.
 
+## Audit progress and test evidence
+
+The six Apple SDKs contain 7714 API families after grouping overloads by name.
+This total includes app, scene and platform APIs alongside view authoring.
+
 | Measure | Count |
 | --- | ---: |
-| Apple API families with a reviewed case | 79/7714 (1%) |
-| Apple API families with a mapped Remote API | 57/7714 (0.7%) |
-| Reviewed cases with an automated test | 33/79 (41.8%) |
+| SDK families reviewed | 79/7714 (1%) |
+| Reviewed families with a documented Remote counterpart | 57/79 (72.2%) |
+| Reviewed cases linked to an automated test | 33/79 (41.8%) |
 | Reviewed cases with a direct Apple comparison | 6/79 (7.6%) |
 
+These figures measure audit progress and linked evidence. A counterpart may support only
+some scenarios. An unreviewed family may already have an equivalent in the Remote API.
 5 distinct differential tests cover the direct Apple comparisons.
-The family counts group overloads with the same name. A mapping may be partial.
 
 **Matching labels** counts distinct declaration forms from the macOS SwiftUI SDK whose
 external labels match a mapped Remote declaration. Types and defaults have separate contracts.
