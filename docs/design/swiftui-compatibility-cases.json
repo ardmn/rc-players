@@ -1,0 +1,587 @@
+[
+  {
+    "section": "Containers",
+    "status": "Partial",
+    "behavior": "The labels match. Spacing is required and uniform. Automatic, pair-specific spacing and negative gaps with flexible children are unavailable.",
+    "apple": "HStack.init",
+    "remote": [
+      "RemoteHStack.init(alignment:spacing:content:)"
+    ],
+    "tests": [
+      "explicitSpacingAndAlignmentReachThePlayer",
+      "flexibleRowSharesTheSpaceLeftAfterItsGap"
+    ],
+    "documentation": "hstack/init(alignment:spacing:content:)"
+  },
+  {
+    "section": "Containers",
+    "status": "Partial",
+    "behavior": "The labels match. Spacing is required and uniform, and runtime visibility can leave reserved gaps in place.",
+    "apple": "VStack.init",
+    "remote": [
+      "RemoteVStack.init(alignment:spacing:content:)"
+    ],
+    "tests": [
+      "flexibleColumnSharesTheSpaceLeftAfterItsGap"
+    ],
+    "documentation": "vstack/init(alignment:spacing:content:)"
+  },
+  {
+    "section": "Containers",
+    "status": "Partial",
+    "behavior": "Default center alignment and stacking order are available. Custom SwiftUI alignment guides are outside the portable contract.",
+    "apple": "ZStack.init",
+    "remote": [
+      "RemoteZStack.init(alignment:content:)"
+    ],
+    "documentation": "zstack"
+  },
+  {
+    "section": "Containers",
+    "status": "Partial",
+    "behavior": "The document scrolls along one axis. Its named position and paging have document-specific parameters.",
+    "apple": "ScrollView.init",
+    "remote": [
+      "RemoteScrollView.init(_:position:initialOffset:pageCount:content:)"
+    ],
+    "documentation": "scrollview"
+  },
+  {
+    "section": "Containers",
+    "status": "Partial",
+    "behavior": "Vertical scrolling rows and sections. SwiftUI selection and editing overloads are unavailable.",
+    "apple": "List.init",
+    "remote": [
+      "RemoteList.init(content:)"
+    ],
+    "tests": [
+      "aListScrollsVertically"
+    ],
+    "documentation": "list"
+  },
+  {
+    "section": "Containers",
+    "status": "Partial",
+    "behavior": "Title, footer and row builder with document styling. The row builder is named rows.",
+    "apple": "Section.init",
+    "remote": [
+      "RemoteSection.init(_:footer:rows:)"
+    ],
+    "tests": [
+      "sectionSeparatesItsRows"
+    ],
+    "documentation": "section"
+  },
+  {
+    "section": "Containers",
+    "status": "Partial",
+    "behavior": "A Swift sequence expands while authoring. The document has no live collection or SwiftUI identity keyed by id.",
+    "apple": "ForEach.init",
+    "remote": [
+      "RemoteForEach.init(_:content:)"
+    ],
+    "documentation": "foreach"
+  },
+  {
+    "section": "Containers",
+    "status": "Partial",
+    "behavior": "The no-argument spacer takes leftover space. Length creates a fixed gap. SwiftUI minLength is a flexible minimum.",
+    "apple": "Spacer.init",
+    "remote": [
+      "RemoteSpacer.init()",
+      "RemoteSpacer.init(length:)"
+    ],
+    "tests": [
+      "aDecoratedSpacerLeavesRoomForFixedSiblings"
+    ],
+    "documentation": "spacer/init(minlength:)"
+  },
+  {
+    "section": "Containers",
+    "status": "Unavailable",
+    "behavior": "No transparent group with SwiftUI modifier distribution.",
+    "apple": "Group",
+    "missingRemote": [
+      "RemoteGroup"
+    ],
+    "documentation": "group"
+  },
+  {
+    "section": "Content and controls",
+    "status": "Partial",
+    "behavior": "A document string can contain runtime expressions. Apple localization and formatting overloads are outside this surface.",
+    "apple": "Text.init",
+    "remote": [
+      "RemoteText.init(_:)"
+    ],
+    "tests": [
+      "clientCanComposeAViewBodyAndPassTypedInputs"
+    ],
+    "documentation": "text"
+  },
+  {
+    "section": "Content and controls",
+    "status": "Partial",
+    "behavior": "Embeds PNG bytes with dimensions. SwiftUI asset lookup and initializer overloads differ.",
+    "apple": "Image.init",
+    "remote": [
+      "RemoteImage.init(png:pixelWidth:pixelHeight:)"
+    ],
+    "tests": [
+      "imagesAreDeclaredOnce"
+    ],
+    "documentation": "image"
+  },
+  {
+    "section": "Content and controls",
+    "status": "Partial",
+    "behavior": "Title and document symbol. The symbol parameter differs from SwiftUI image and systemImage.",
+    "apple": "Label.init",
+    "remote": [
+      "RemoteLabel.init(_:symbol:)"
+    ],
+    "documentation": "label"
+  },
+  {
+    "section": "Content and controls",
+    "status": "Partial",
+    "behavior": "Role and title or label forms are available. The action builder records portable instructions during authoring.",
+    "apple": "Button.init",
+    "remote": [
+      "RemoteButton.init(_:role:action:)",
+      "RemoteButton.init(role:action:label:)"
+    ],
+    "tests": [
+      "buttonBuilderEmitsAHostAction"
+    ],
+    "documentation": "button"
+  },
+  {
+    "section": "Content and controls",
+    "status": "Partial",
+    "behavior": "The isOn label matches. It takes a RemoteVariable<Bool> stored in the player session.",
+    "apple": "Toggle.init",
+    "remote": [
+      "RemoteToggle.init(_:isOn:)"
+    ],
+    "tests": [
+      "aToggleAndAnotherViewShareTheSameDocumentVariable",
+      "toggleFlipsWhenItsRowIsTapped"
+    ],
+    "documentation": "toggle"
+  },
+  {
+    "section": "Content and controls",
+    "status": "Partial",
+    "behavior": "The supported control changes a named numeric variable by a step within a range.",
+    "apple": "Stepper.init",
+    "remote": [
+      "RemoteStepper.init(_:value:in:step:)"
+    ],
+    "tests": [
+      "stepperStaysInItsRange"
+    ],
+    "documentation": "stepper"
+  },
+  {
+    "section": "Content and controls",
+    "status": "Partial",
+    "behavior": "Determinate and indeterminate variants use the document data and styles.",
+    "apple": "ProgressView.init",
+    "remote": [
+      "RemoteProgressView.init(_:value:total:)",
+      "RemoteProgressView.init(_:)"
+    ],
+    "tests": [
+      "gaugeAndProgressDrawLiveArcs"
+    ],
+    "documentation": "progressview"
+  },
+  {
+    "section": "Content and controls",
+    "status": "Partial",
+    "behavior": "A document number, range and string labels drive supported gauge styles.",
+    "apple": "Gauge.init",
+    "remote": [
+      "RemoteGauge.init(value:in:label:currentValueLabel:minimumValueLabel:maximumValueLabel:)"
+    ],
+    "tests": [
+      "gaugeAndProgressDrawLiveArcs"
+    ],
+    "documentation": "gauge"
+  },
+  {
+    "section": "Content and controls",
+    "status": "Partial",
+    "behavior": "The builder records graphics commands during authoring. The player resolves runtime parameters in these commands.",
+    "apple": "Canvas.init",
+    "remote": [
+      "RemoteCanvas.init(_:)"
+    ],
+    "tests": [
+      "typedColorsAreAcceptedByModifiersAndCanvasDrawing"
+    ],
+    "documentation": "canvas"
+  },
+  {
+    "section": "Color and shapes",
+    "status": "Partial",
+    "behavior": "Fixed RGB, light/dark pairs, and named color variables are available. Apple color space and asset initializers differ.",
+    "apple": "Color.init",
+    "remote": [
+      "RemoteColor.init(red:green:blue:opacity:)",
+      "RemoteColor.init(_:)",
+      "RemoteColor.adaptive(light:dark:)",
+      "RemoteColor.hex(_:opacity:)"
+    ],
+    "tests": [
+      "typedColorsAreAcceptedByModifiersAndCanvasDrawing",
+      "tapBuilderEmitsNamedEventsInOrderFromAClippedView"
+    ],
+    "documentation": "color"
+  },
+  {
+    "section": "Color and shapes",
+    "status": "Partial",
+    "behavior": "Fills rectangle, ellipse and circle with one color. The fill style overload is unavailable.",
+    "apple": "Shape.fill",
+    "remote": [
+      "RemoteShape.fill(_:)"
+    ],
+    "tests": [
+      "shapesSerializeAsCanvasDrawingCommands"
+    ],
+    "documentation": "shape/fill(_:style:)"
+  },
+  {
+    "section": "Color and shapes",
+    "status": "Partial",
+    "behavior": "Takes a color and line width. General stroke style and antialiasing arguments are unavailable.",
+    "apple": "Shape.stroke",
+    "remote": [
+      "RemoteShape.stroke(_:lineWidth:)"
+    ],
+    "tests": [
+      "shapesSerializeAsCanvasDrawingCommands"
+    ],
+    "documentation": "shape/stroke(_:linewidth:)"
+  },
+  {
+    "section": "Color and shapes",
+    "status": "Comparable",
+    "behavior": "Fills the allocated rectangular bounds in the supported case.",
+    "apple": "Rectangle",
+    "remote": [
+      "RemoteRectangle.init()"
+    ],
+    "tests": [
+      "canvasShapesUseTheirMeasuredFrameOnTheFirstDraw"
+    ],
+    "documentation": "rectangle"
+  },
+  {
+    "section": "Color and shapes",
+    "status": "Comparable",
+    "behavior": "Centers the circle with a diameter equal to its shorter dimension.",
+    "apple": "Circle",
+    "remote": [
+      "RemoteCircle.init()"
+    ],
+    "tests": [
+      "shapesSerializeAsCanvasDrawingCommands"
+    ],
+    "documentation": "circle"
+  },
+  {
+    "section": "Color and shapes",
+    "status": "Comparable",
+    "behavior": "Uses the allocated bounds for the ellipse.",
+    "apple": "Ellipse",
+    "remote": [
+      "RemoteEllipse.init()"
+    ],
+    "tests": [
+      "shapesSerializeAsCanvasDrawingCommands"
+    ],
+    "documentation": "ellipse"
+  },
+  {
+    "section": "View modifiers",
+    "status": "Partial",
+    "behavior": "Fixed width, height and alignment labels and defaults match. Tested nested frames place children like SwiftUI. Overflow and the full flexible constraint overload differ.",
+    "apple": "View.frame",
+    "remote": [
+      "RemoteView.frame(width:height:alignment:)",
+      "RemoteView.frame(maxWidth:maxHeight:)",
+      "RemoteView.frame(maxWidth:height:)",
+      "RemoteView.frame(width:maxHeight:)"
+    ],
+    "tests": [
+      "fixedFramePlacesItsChildAtBottomTrailing"
+    ],
+    "documentation": "view/frame(width:height:alignment:)"
+  },
+  {
+    "section": "View modifiers",
+    "status": "Partial",
+    "behavior": "Explicit edge insets compose in modifier order. Automatic padding uses 16 document points.",
+    "apple": "View.padding",
+    "remote": [
+      "RemoteView.padding(_:)",
+      "RemoteView.padding(_:_:)"
+    ],
+    "tests": [
+      "repeatedPaddingAddsBothInsets",
+      "backgroundCoversOnlyTheSpaceInsideItsModifier"
+    ],
+    "documentation": "view/padding(_:_:)"
+  },
+  {
+    "section": "View modifiers",
+    "status": "Comparable",
+    "behavior": "CGSize and x/y calls move drawing without resizing layout in the tested geometry. Remote scalar overloads also exist.",
+    "apple": "View.offset",
+    "remote": [
+      "RemoteView.offset(_:)",
+      "RemoteView.offset(x:y:)"
+    ],
+    "tests": [
+      "repeatedOffsetsMoveWithoutResizingTheContent"
+    ],
+    "documentation": "view/offset(x:y:)"
+  },
+  {
+    "section": "View modifiers",
+    "status": "Partial",
+    "behavior": "Color covers the size at that point in the chain. The base API also provides a shape-backed color background. General SwiftUI view and safe-area overloads differ.",
+    "apple": "View.background",
+    "remote": [
+      "RemoteView.background(_:)",
+      "RemoteView.background(_:in:)"
+    ],
+    "tests": [
+      "backgroundCoversOnlyTheSpaceInsideItsModifier"
+    ],
+    "documentation": "view/background(_:alignment:)"
+  },
+  {
+    "section": "View modifiers",
+    "status": "Partial",
+    "behavior": "One color or hierarchical style. SwiftUI supports arbitrary shape styles and multiple styles.",
+    "apple": "View.foregroundStyle",
+    "remote": [
+      "RemoteView.foregroundStyle(_:)"
+    ],
+    "tests": [
+      "typedColorsAreAcceptedByModifiersAndCanvasDrawing"
+    ],
+    "documentation": "view/foregroundstyle(_:)"
+  },
+  {
+    "section": "View modifiers",
+    "status": "Partial",
+    "behavior": "A remote color reaches supported controls. SwiftUI's optional and shape-style forms differ.",
+    "apple": "View.tint",
+    "remote": [
+      "RemoteView.tint(_:)"
+    ],
+    "tests": [
+      "themeAndTintReachTheControls"
+    ],
+    "documentation": "view/tint(_:)"
+  },
+  {
+    "section": "View modifiers",
+    "status": "Partial",
+    "behavior": "Supports document fonts. Passing nil in the facade selects body font.",
+    "apple": "View.font",
+    "remote": [
+      "RemoteView.font(_:)"
+    ],
+    "documentation": "view/font(_:)"
+  },
+  {
+    "section": "View modifiers",
+    "status": "Partial",
+    "behavior": "Color borders and explicit width. The base API also accepts a radius. SwiftUI accepts a shape style.",
+    "apple": "View.border",
+    "remote": [
+      "RemoteView.border(_:width:)",
+      "RemoteView.border(_:width:cornerRadius:)"
+    ],
+    "tests": [
+      "typedColorsAreAcceptedByModifiersAndCanvasDrawing"
+    ],
+    "documentation": "view/border(_:width:)"
+  },
+  {
+    "section": "View modifiers",
+    "status": "Partial",
+    "behavior": "Fixed alpha compounds. AppKit composites descendants together, which can differ from ungrouped SwiftUI overlap.",
+    "apple": "View.opacity",
+    "remote": [
+      "RemoteView.opacity(_:)"
+    ],
+    "tests": [
+      "stackedOpacityCompositesAnEntireView"
+    ],
+    "documentation": "view/opacity(_:)"
+  },
+  {
+    "section": "View modifiers",
+    "status": "Partial",
+    "behavior": "Native UIKit applies drawing order for supported containers. Native AppKit does not apply the z-index.",
+    "apple": "View.zIndex",
+    "remote": [
+      "RemoteView.zIndex(_:)"
+    ],
+    "documentation": "view/zindex(_:)"
+  },
+  {
+    "section": "View modifiers",
+    "status": "Partial",
+    "behavior": "Clips to the layout rectangle. The antialiased argument is unavailable. AppKit also clips overflow hit testing.",
+    "apple": "View.clipped",
+    "remote": [
+      "RemoteView.clipped()"
+    ],
+    "tests": [
+      "opacityLayersAndClipAreSerializedIndependently",
+      "onlyClippingBlocksAnOffsetButtonOutsideItsWrapper"
+    ],
+    "documentation": "view/clipped(antialiased:)"
+  },
+  {
+    "section": "View modifiers",
+    "status": "Partial",
+    "behavior": "The facade shape overload takes RemoteRectangle. The legacy overload takes the base document shape enum. There is no style argument or arbitrary shape mask.",
+    "apple": "View.clipShape",
+    "remote": [
+      "RemoteView.clipShape(_:)"
+    ],
+    "tests": [
+      "clippingMasksContentMovedOutsideTheFrame"
+    ],
+    "documentation": "view/clipshape(_:style:)"
+  },
+  {
+    "section": "View modifiers",
+    "status": "Unavailable",
+    "behavior": "Base-sized arbitrary overlay modifier is missing.",
+    "apple": "View.overlay",
+    "missingRemote": [
+      "RemoteView.overlay(_:alignment:)"
+    ],
+    "documentation": "view/overlay(_:alignment:)"
+  },
+  {
+    "section": "Interaction, state and animation",
+    "status": "Partial",
+    "behavior": "For one tap, records local document actions or named host events in order. Swift callback, tap count and coordinates are unavailable.",
+    "apple": "View.onTapGesture",
+    "remote": [
+      "RemoteView.onTapGesture(perform:)",
+      "RemoteView.onTapGesture(_:)"
+    ],
+    "tests": [
+      "tapBuilderEmitsNamedEventsInOrderFromAClippedView"
+    ],
+    "documentation": "view/ontapgesture(count:perform:)"
+  },
+  {
+    "section": "Interaction, state and animation",
+    "status": "Unavailable",
+    "behavior": "General SwiftUI recognizer composition is unavailable. Controls and scrolling handle their own supported input.",
+    "apple": "View.gesture",
+    "missingRemote": [
+      "RemoteView.gesture(_:)"
+    ],
+    "documentation": "view/gesture(_:including:)"
+  },
+  {
+    "section": "Interaction, state and animation",
+    "status": "Different model",
+    "behavior": "The document declares a named initial value. The player updates its dependencies. SwiftUI State lifetime and body reevaluation are unavailable.",
+    "apple": "State",
+    "remote": [
+      "RemoteVariable.init(_:default:)"
+    ],
+    "tests": [
+      "aToggleAndAnotherViewShareTheSameDocumentVariable"
+    ],
+    "missingRemote": [
+      "RemoteState"
+    ],
+    "documentation": "state",
+    "watchAlso": [
+      "State.init",
+      "State.projectedValue",
+      "State.wrappedValue"
+    ]
+  },
+  {
+    "section": "Interaction, state and animation",
+    "status": "Different model",
+    "behavior": "A control reads and writes a named variable in the session. A Swift Binding and its get/set closures cannot be serialized in the document.",
+    "apple": "Binding",
+    "remote": [
+      "RemoteToggle.init(_:isOn:)"
+    ],
+    "tests": [
+      "aToggleAndAnotherViewShareTheSameDocumentVariable"
+    ],
+    "missingRemote": [
+      "RemoteBinding"
+    ],
+    "documentation": "binding",
+    "watchAlso": [
+      "Binding.init",
+      "Binding.projectedValue",
+      "Binding.wrappedValue"
+    ]
+  },
+  {
+    "section": "Interaction, state and animation",
+    "status": "Unavailable",
+    "behavior": "No projection of Swift observable object properties into portable bindings.",
+    "apple": "Bindable",
+    "missingRemote": [
+      "RemoteBindable"
+    ],
+    "documentation": "bindable",
+    "watchAlso": [
+      "Bindable.init",
+      "Bindable.projectedValue"
+    ]
+  },
+  {
+    "section": "Interaction, state and animation",
+    "status": "Unavailable",
+    "behavior": "The wire has timing primitives. There is no general animation modifier triggered by an authored value change.",
+    "apple": "View.animation",
+    "missingRemote": [
+      "RemoteView.animation(_:value:)"
+    ],
+    "documentation": "view/animation(_:value:)"
+  },
+  {
+    "section": "Interaction, state and animation",
+    "status": "Unavailable",
+    "behavior": "No SwiftUI animation transaction in the document.",
+    "apple": "withAnimation",
+    "missingRemote": [
+      "withRemoteAnimation(_:_:)"
+    ],
+    "documentation": "withanimation(_:_:)"
+  },
+  {
+    "section": "Interaction, state and animation",
+    "status": "Unavailable",
+    "behavior": "No SwiftUI insertion/removal transition modifier.",
+    "apple": "View.transition",
+    "missingRemote": [
+      "RemoteView.transition(_:)"
+    ],
+    "documentation": "view/transition(_:)"
+  }
+]

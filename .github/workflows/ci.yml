@@ -159,6 +159,10 @@ jobs:
               scripts/update-package-swift.sh \
               scripts/validate-apple-player-screenshot.swift \
               scripts/validate-native-uikit-animation.swift \
+              scripts/swiftui-compatibility.py \
+              docs/design/RC_SWIFTUI_COMPATIBILITY.md \
+              docs/design/swiftui-apple-api.json \
+              docs/design/swiftui-compatibility-cases.json \
               docs/design/RC_PLAYER_SWIFT.md
           then
             required=false
@@ -190,6 +194,10 @@ jobs:
               ':(glob)scripts/*swift*' \
               scripts/simulator-boot.sh \
               scripts/rc-catalog-corpus \
+              scripts/swiftui-compatibility.py \
+              docs/design/RC_SWIFTUI_COMPATIBILITY.md \
+              docs/design/swiftui-apple-api.json \
+              docs/design/swiftui-compatibility-cases.json \
               docs/design/RC_PLAYER_SWIFT.md
           then
             lane=false
@@ -811,6 +819,9 @@ jobs:
         env:
           RC_COMPOSE_PLAYER_NATIVE_ONLY: 1
         run: swift test --skip NativeSwiftFuzzTests
+
+      - name: Check the SwiftUI authoring compatibility catalog
+        run: scripts/swiftui-compatibility.py --check
 
       # The same test targets built for, and run on, an iOS simulator: the only place the UIKit
       # renderer behind `#if canImport(UIKit)` is compiled as a package rather than through the

@@ -106,22 +106,41 @@ property wrappers, SwiftUI view identity, or arbitrary Swift `get`/`set` binding
 
 ## Compatibility with SwiftUI
 
-| Feature | Behavior in this product |
-| --- | --- |
-| [Fixed frame and alignment](https://developer.apple.com/documentation/swiftui/view/frame(width:height:alignment:)) | Independent outer frame and child placement. Overflow follows the player's constraints. |
-| [Stack spacing](https://developer.apple.com/documentation/swiftui/hstack/init(alignment:spacing:content:)) | Supply an explicit spacing in points. SwiftUI chooses automatic spacing per adjacent pair. The encoder reserves positive gaps before sharing space among flexible children. Negative gaps with flexible children are refused, and runtime visibility can leave a reserved gap in place. |
-| [Padding](https://developer.apple.com/documentation/swiftui/view/padding(_:_:)) | Insets compose in modifier order. Automatic padding is 16 document points. Directional insets still follow each player's padding rules. |
-| [Shape drawing](https://developer.apple.com/documentation/swiftui/circle) | Rectangle, ellipse and centered circle support fill and stroke. |
-| [Opacity](https://developer.apple.com/documentation/swiftui/view/opacity(_:)) | A fixed opacity compounds across modifiers. AppKit composites descendants as one group, so overlapping children match SwiftUI with a compositing group. |
-| [Clipping](https://developer.apple.com/documentation/swiftui/view/clipshape(_:style:)) | Rectangular clipping with the default call. The overload for the authoring shape accepts `RemoteRectangle` only and has no `style:` parameter. AppKit also limits hit testing of overflowing descendants to the clip. |
-| [Tap](https://developer.apple.com/documentation/swiftui/view/ontapgesture(count:perform:)) | The default single-tap call accepts a portable action builder. There is no `count:` argument or Swift callback in the document. |
-| [Toggle](https://developer.apple.com/documentation/swiftui/toggle) | The `isOn:` label takes a `RemoteVariable<Bool>`. SwiftUI uses `Binding<Bool>`. |
-| [Button](https://developer.apple.com/documentation/swiftui/button) | A builder records portable actions. Use a named action when the app supplies the behavior. |
-| [ScrollView](https://developer.apple.com/documentation/swiftui/scrollview) | A single scroll axis. The document's explicit paging is available through `RemoteScrollView`. |
-| [Spacer](https://developer.apple.com/documentation/swiftui/spacer/init(minlength:)) | The existing flexible spacer and fixed gap are available. A flexible minimum needs compatible space distribution in the players. |
-| [ForEach](https://developer.apple.com/documentation/swiftui/foreach) | Content expands when the document is authored. Persistent SwiftUI identity across document replacements needs an identity model in the player. |
-| [Animation](https://developer.apple.com/documentation/swiftui/view/animation(_:value:)) | There is no general `.animation(_:value:)`, `withAnimation`, or transition API. The generated wire timing operations are not a SwiftUI animation transaction model. |
-| [Group](https://developer.apple.com/documentation/swiftui/group), [overlay](https://developer.apple.com/documentation/swiftui/view/overlay(_:alignment:)) | These need modifier distribution and a base-sized overlay, respectively. |
+The [generated compatibility catalog](RC_SWIFTUI_COMPATIBILITY.md) lists the reviewed API
+families, how supported calls behave, the tests behind those claims and the public authoring
+declarations. The [Apple SDK snapshot](swiftui-apple-api.json) records the watched overloads
+from Apple's public SwiftUI and SwiftUICore modules. The
+[compatibility cases](swiftui-compatibility-cases.json) hold the behavior notes and test references.
+
+### Maintaining compatibility
+
+Run on macOS with Xcode selected.
+
+```sh
+# Rebuild the catalog after changing the authoring API or its compatibility cases.
+scripts/swiftui-compatibility.py
+
+# Verify the committed catalog against the current authoring API.
+scripts/swiftui-compatibility.py --check
+
+# Refresh the Apple reference when selecting a new Xcode or watching a new API family.
+scripts/swiftui-compatibility.py --refresh-apple
+git diff -- docs/design/swiftui-apple-api.json
+```
+
+The extractor uses public Swift symbol graphs. The Xcode selection determines the reference SDK
+for `--refresh-apple`. Review signature changes in the snapshot and update the compatibility case
+and tests when the behavior or supported call changes. The normal CI check uses the recorded
+Apple snapshot so upgrading the CI worker's Xcode does not silently change the reference.
+
+The native-only authoring tests compile representative public calls, decode their wire operations,
+and exercise actions and shared variables. On macOS, the layout suite also compares observed
+pixel bounds with Apple SwiftUI's `ImageRenderer` for fixed frame alignment, modifier order and
+rectangular clipping. Run those tests when changing a mapped scenario.
+
+```sh
+RC_COMPOSE_PLAYER_NATIVE_ONLY=1 swift test --filter RcCreationSwiftUITests
+```
 
 ## Migration
 
@@ -131,5 +150,5 @@ property wrappers, SwiftUI view identity, or arbitrary Swift `get`/`set` binding
    named events. Check the new document on the player targets you ship.
 
 The contract tests import the authoring product directly, decode its generated operations and
-exercise host actions and shared document state. The AppKit tests compare painted geometry for the stacked frame, padding,
-background order, clipping and opacity cases.
+exercise host actions and shared document state. The AppKit tests compare painted geometry for
+stacked frames, padding, background order, clipping and opacity.

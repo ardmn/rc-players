@@ -5,12 +5,14 @@
   import ImageIO
   import RcCreationSwiftUI
   import RcNativePlayerUIKit
+  import SwiftUI
   import Testing
 
   @MainActor
   @Suite struct SwiftUILayoutRenderingTests {
     private let childWidth = 30
     private let childHeight = 12
+    private let referenceRed = Color(red: 1, green: 0, blue: 0)
 
     @Test func canvasShapesUseTheirMeasuredFrameOnTheFirstDraw() throws {
       let document = RemoteDocument(width: 100, height: 100) {
@@ -124,11 +126,15 @@
           .frame(
             width: CGFloat(frameWidth), height: CGFloat(frameHeight), alignment: .bottomTrailing)
       }
-      #expect(
-        try redBounds(document)
-          == CGRect(
-            x: frameWidth - childWidth, y: frameHeight - childHeight,
-            width: childWidth, height: childHeight))
+      let reference =
+        referenceRed
+        .frame(width: CGFloat(childWidth), height: CGFloat(childHeight))
+        .frame(width: CGFloat(frameWidth), height: CGFloat(frameHeight), alignment: .bottomTrailing)
+      try expectMatchingRedBounds(
+        document, reference: reference,
+        expected: CGRect(
+          x: frameWidth - childWidth, y: frameHeight - childHeight,
+          width: childWidth, height: childHeight))
     }
 
     @Test func repeatedPaddingAddsBothInsets() throws {
@@ -164,10 +170,13 @@
           .background(.red)
           .padding(CGFloat(inset))
       }
-      #expect(try redBounds(covering) == CGRect(x: 0, y: 0, width: width, height: height))
-      #expect(
-        try redBounds(insetBackground)
-          == CGRect(x: inset, y: inset, width: childWidth, height: childHeight))
+      let reference = Color.clear.frame(width: CGFloat(childWidth), height: CGFloat(childHeight))
+      try expectMatchingRedBounds(
+        covering, reference: reference.padding(CGFloat(inset)).background(referenceRed),
+        expected: CGRect(x: 0, y: 0, width: width, height: height))
+      try expectMatchingRedBounds(
+        insetBackground, reference: reference.background(referenceRed).padding(CGFloat(inset)),
+        expected: CGRect(x: inset, y: inset, width: childWidth, height: childHeight))
     }
 
     @Test func edgePaddingAccumulatesAcrossBothAxes() throws {
@@ -208,9 +217,17 @@
           .offset(CGSize(width: displacement, height: 0))
           .clipShape(RemoteRectangle())
       }
-      #expect(
-        try redBounds(document)
-          == CGRect(x: displacement, y: 0, width: childWidth - displacement, height: childHeight))
+      let reference =
+        referenceRed
+        .frame(width: CGFloat(childWidth), height: CGFloat(childHeight))
+        .offset(CGSize(width: displacement, height: 0))
+        .clipShape(Rectangle())
+        .frame(
+          width: CGFloat(document.width), height: CGFloat(document.height), alignment: .topLeading)
+      try expectMatchingRedBounds(
+        document, reference: reference,
+        expected: CGRect(
+          x: displacement, y: 0, width: childWidth - displacement, height: childHeight))
     }
 
     @Test func onlyClippingBlocksAnOffsetButtonOutsideItsWrapper() throws {
@@ -245,13 +262,33 @@
       #expect(try !isClickable(clipped: true))
     }
 
-    /// Reads the inclusive painted bounds of red pixels in top-left image coordinates.
+    private func expectMatchingRedBounds(
+      _ document: RemoteDocument, reference: some View, expected: CGRect,
+      sourceLocation: SourceLocation = #_sourceLocation
+    ) throws {
+      let remoteBounds = try redBounds(document)
+      #expect(remoteBounds == expected, sourceLocation: sourceLocation)
+      if #available(macOS 13, *) {
+        let renderer = ImageRenderer(
+          content: reference.environment(\.layoutDirection, .leftToRight))
+        renderer.scale = 1
+        let image = try #require(renderer.cgImage, sourceLocation: sourceLocation)
+        #expect(image.width == Int(document.width), sourceLocation: sourceLocation)
+        #expect(image.height == Int(document.height), sourceLocation: sourceLocation)
+        let referenceBounds = try redBounds(
+          in: pixels(image), width: image.width, height: image.height)
+        #expect(remoteBounds == referenceBounds, sourceLocation: sourceLocation)
+      }
+    }
+
     private func redBounds(_ document: RemoteDocument) throws -> CGRect {
-      let width = Int(document.width)
-      let height = Int(document.height)
+      redBounds(in: try pixels(document), width: Int(document.width), height: Int(document.height))
+    }
+
+    /// Reads the inclusive painted bounds of red pixels in top-left image coordinates.
+    private func redBounds(in bytes: [UInt8], width: Int, height: Int) -> CGRect {
       let channels = 4
       let stride = width * channels
-      let bytes = try pixels(document)
       let minimumRed: UInt8 = 150
       let maximumOtherChannel: UInt8 = 100
       var bounds = CGRect.null
@@ -274,6 +311,13 @@
         data: Data(document.encode()), pixelWidth: width, pixelHeight: height, density: 1)
       let source = try #require(CGImageSourceCreateWithData(png as CFData, nil))
       let image = try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))
+      try #require(image.width == width && image.height == height)
+      return try pixels(image)
+    }
+
+    private func pixels(_ image: CGImage) throws -> [UInt8] {
+      let width = image.width
+      let height = image.height
       let channels = 4
       let stride = width * channels
       let bitDepth = 8
