@@ -182,16 +182,25 @@ mod tests {
 
         let (actual, _) = build_rc_path(translate, &store, &rc_path);
 
-        assert_eq!(actual, Path::from_svg("M12 23 L18 23"));
+        let expected = Path::new()
+            .move_to([2.0 + dx, 3.0 + dy])
+            .line_to([8.0 + dx, 3.0 + dy]);
+        assert_eq!(actual, expected);
     }
 
     #[test]
     fn even_odd_flag_selects_the_fill_rule() {
-        let rc_path = wire_path(&[(path_cmd::MOVE, &[2.0, 3.0])]);
+        let even_odd = wire_path(&[(path_cmd::MOVE, &[2.0, 3.0])]);
+        let non_zero = RcPath {
+            even_odd: false,
+            ..even_odd.clone()
+        };
 
-        let (_, rule) = decode(&rc_path);
+        let (_, even_odd_rule) = decode(&even_odd);
+        let (_, non_zero_rule) = decode(&non_zero);
 
-        assert_eq!(rule, FillRule::EvenOdd);
+        assert_eq!(even_odd_rule, FillRule::EvenOdd);
+        assert_eq!(non_zero_rule, FillRule::NonZero);
     }
 
     #[test]
