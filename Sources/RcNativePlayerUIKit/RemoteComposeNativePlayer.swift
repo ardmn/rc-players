@@ -866,9 +866,7 @@
       carriedNamedValues = Task {
         await pump?.value
         let failedWrites = failed ? presentation.failedWrites : [:]
-        let written = await presentation.engine.writtenNamedValues().map {
-          NativeStartingValue(name: $0.name, namedValue: $0.value)
-        }
+        let written = await presentation.engine.carriedNamedValues()
         // A write of a left-out name replaces it, even one that failed; then neither a written nor
         // a left-out value that failed the session is handed on.
         return NativeCarriedValues(
@@ -990,7 +988,7 @@
             let (engine, frame) = try await NativePlayerEngine.open(
               prepared: prepared, hostDensity: hostDensity, hostFontScale: hostFontScale,
               wallClock: wallClock, visibilityAnimations: visibilityAnimations,
-              namedValues: namedValues.map { (name: $0.name, value: $0.namedValue) })
+              startingValues: namedValues)
             try Task.checkCancellation()
             onFirstFrameModelBuilt?()
             let model = try NativeDocument(
@@ -1495,7 +1493,10 @@
           }
           dispatch(update.events, generation: generation)
         }
-        recordOutcome(outcome, of: pending, on: presentation)
+        let restoredFloat =
+          outcome == .failed
+          ? await presentation.engine.restoreNamedFloat(after: update) : false
+        recordOutcome(outcome, of: pending, on: presentation, restoredFloat: restoredFloat)
         pending.reply?(outcome == .accepted ? .accepted : .refused)
       case .failure(let error):
         if !(error is CancellationError) {
@@ -1503,7 +1504,9 @@
             report(error)
           } else {
             show(error: error, retaining: presentation)
-            recordOutcome(.failed, of: pending, on: presentation)
+            recordOutcome(
+              .failed, of: pending, on: presentation,
+              restoredFloat: Self.isNamedFloatWrite(pending.input, on: presentation))
           }
         }
         pending.reply?(.refused)
@@ -1527,7 +1530,7 @@
     /// - a write that failed it, whose value the next session is not handed (`failedWrites`).
     private func recordOutcome(
       _ outcome: NativeInputOutcome, of pending: NativePendingInput,
-      on presentation: NativePlayerPresentation
+      on presentation: NativePlayerPresentation, restoredFloat: Bool = false
     ) {
       let name: String
       let value: NativeSwiftNamedValue?
@@ -1554,6 +1557,7 @@
             writtenValue: value, writeNumber: writeNumber)
         }
       case .failed:
+        if restoredFloat { break }
         if let value {
           presentation.failedWrites[declared] = value
         } else {
@@ -1620,6 +1624,19 @@
         }
         return .failed
       }
+    }
+
+    private static func isNamedFloatWrite(
+      _ input: NativePlayerEngine.Input, on presentation: NativePlayerPresentation
+    ) -> Bool {
+      let name: String
+      switch input {
+      case .setNamed(let writtenName, _), .clearNamed(let writtenName):
+        name = writtenName
+      default:
+        return false
+      }
+      return presentation.engine.declarations.accepts(.float(0), for: name)
     }
 
     private static func isNamedWrite(_ input: NativePlayerEngine.Input) -> Bool {

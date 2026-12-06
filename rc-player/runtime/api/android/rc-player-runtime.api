@@ -937,6 +937,7 @@ public final class ee/schimke/composeai/rcplayer/runtime/RcPlayerState {
 	public synthetic fun <init> (Lee/schimke/composeai/rcplayer/protocol/RcDocument;Ljava/util/Map;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;Lee/schimke/composeai/rcplayer/runtime/RcTimeSource;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;JLee/schimke/composeai/rcplayer/runtime/RcParticleExecutionLimits;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun <init> (Lee/schimke/composeai/rcplayer/runtime/RcPlayerStateSeed;Ljava/util/Map;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;Lee/schimke/composeai/rcplayer/runtime/RcTimeSource;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;JLee/schimke/composeai/rcplayer/runtime/RcParticleExecutionLimits;)V
 	public synthetic fun <init> (Lee/schimke/composeai/rcplayer/runtime/RcPlayerStateSeed;Ljava/util/Map;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;Lee/schimke/composeai/rcplayer/runtime/RcTimeSource;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;JLee/schimke/composeai/rcplayer/runtime/RcParticleExecutionLimits;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun adoptFloat (IF)V
 	public final fun applyAddMesh2D (Lee/schimke/composeai/rcplayer/protocol/RcAddMesh2D;)Lee/schimke/composeai/rcplayer/runtime/RcMesh2DGeometry;
 	public final fun applyColorAttribute (Lee/schimke/composeai/rcplayer/protocol/RcColorAttribute;)V
 	public final fun applyColorExpression (Lee/schimke/composeai/rcplayer/protocol/RcColorExpression;)V
@@ -1035,7 +1036,9 @@ public final class ee/schimke/composeai/rcplayer/runtime/RcPlayerState {
 	public final fun setText (ILjava/lang/String;)V
 	public final fun setValueReadObserver (Lkotlin/jvm/functions/Function1;)V
 	public final fun text (I)Ljava/lang/String;
+	public final fun updateFloat (IF)V
 	public final fun valueSignature (I)Ljava/lang/Object;
+	public final fun withNamedFloatOverride (Ljava/lang/String;FLkotlin/jvm/functions/Function0;)Ljava/lang/Object;
 }
 
 public final class ee/schimke/composeai/rcplayer/runtime/RcPlayerStateKt {
