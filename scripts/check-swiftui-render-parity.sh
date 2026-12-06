@@ -39,7 +39,7 @@ if [ -z "${CHROMIUM_EXECUTABLE:-}" ]; then
   (cd scripts/wasm-smoke && npx playwright install chromium)
 fi
 
-RC_COMPOSE_PLAYER_NATIVE_ONLY=1 swift test --filter SwiftUICanvasParityTests
+RC_COMPOSE_PLAYER_NATIVE_ONLY=1 swift test --filter 'SwiftUICanvasParityTests|SwiftUIImageParityTests'
 comparison="$repo_root/scripts/design-artifacts/compare-swiftui-render.mjs"
 node "$comparison" manifest "$output"
 input="$output/input"

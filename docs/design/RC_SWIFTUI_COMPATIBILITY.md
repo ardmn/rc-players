@@ -28,7 +28,7 @@ This total includes app, scene and platform APIs alongside view authoring.
 
 These figures measure audit progress and linked evidence. A counterpart may support only
 some scenarios. An unreviewed family may already have an equivalent in the Remote API.
-15 distinct differential tests cover the direct Apple comparisons.
+17 distinct differential tests cover the direct Apple comparisons.
 
 **Matching labels** counts distinct declaration forms from the macOS SwiftUI SDK whose
 external labels match a mapped Remote declaration. Types and defaults have separate contracts.
@@ -76,8 +76,8 @@ See the [Apple SDK inventory](#apple-sdk-inventory) and
 | `TextField` | — | Unavailable | — | The wire schema defines TextInputLayout for editable strings. The Swift authoring facade and native Swift player do not expose a text input implementation. | — |
 | `Picker` | — | Unavailable | — | The authoring facade has no general SwiftUI-style picker. | — |
 | `Slider` | — | Unavailable | — | The authoring facade has no SwiftUI-style value binding slider. | — |
-| `View.aspectRatio` | `RemoteImage.aspectRatio(contentMode:)` | Partial | 0/1 (0%) | RemoteImage selects intrinsic fit or fill modes. A centered, resizable fit is covered. Arbitrary ratios and SwiftUI layout measurement need separate verification. | `resizableImagePaintFitsInACenteredFrame` (Apple comparison) |
-| `View.scaledToFit` | `RemoteImage.scaledToFit()` | Partial | 1/1 (100%) | A resizable image matches centered aspect-fit pixels in a fixed frame. A surrounding background still sees the full proposal in Remote Compose, where SwiftUI measures the fitted image bounds. | `scalingWithoutResizableKeepsIntrinsicSize` (Apple comparison)<br>`resizableImagePaintFitsInACenteredFrame` (Apple comparison) |
+| `View.aspectRatio` | `RemoteImage.aspectRatio(contentMode:)` | Partial | 0/1 (0%) | RemoteImage selects intrinsic fit or fill modes. Explicit two-axis proposals measure resizable aspect-fit images at the fitted bounds. Arbitrary ratios and runtime stack proposals remain open. | `resizableImagePaintFitsInACenteredFrame` (Apple comparison)<br>`aspectFitBackgroundUsesTheFittedBounds` (Apple comparison) |
+| `View.scaledToFit` | `RemoteImage.scaledToFit()` | Partial | 1/1 (100%) | A resizable image reports its fitted bounds when the authoring frame supplies both fixed axes. A solid-color background before the outer frame follows those bounds through fixed nonnegative padding. Dynamic or container-supplied proposals can still reserve the available height. | `scalingWithoutResizableKeepsIntrinsicSize` (Apple comparison)<br>`resizableImagePaintFitsInACenteredFrame` (Apple comparison)<br>`aspectFitBackgroundUsesTheFittedBounds` (Apple comparison)<br>`aspectFitRespectsPaddingInsideTheKnownFrame` (Apple comparison) |
 | `View.scaledToFill` | `RemoteImage.scaledToFill()` | Partial | 1/1 (100%) | Selects aspect fill. The AppKit ImageLayout crop path currently draws aspect fit for the checked fixture. | — |
 | [`Image.resizable`](https://developer.apple.com/documentation/swiftui/image/resizable(capinsets:resizingmode:)) | `RemoteImage.resizable()` | Partial | 0/1 (0%) | The no-argument form stretches a bitmap to the proposed frame. Cap insets and tiling are outside the current implementation. | `resizableImageStretchesToItsFrame` (Apple comparison) |
 

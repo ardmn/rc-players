@@ -39,6 +39,7 @@ public struct RemoteImage: RemoteView, RemotePrimitive {
   let pixelHeight: Int
   var contentMode: RemoteContentMode = .fit
   var opacity: Double = 1
+  private var resizesToProposal = false
 
   /// - Parameters:
   ///   - png: The encoded PNG.
@@ -63,6 +64,8 @@ public struct RemoteImage: RemoteView, RemotePrimitive {
   /// Draws the image at `opacity`, 0 to 1.
   public func opacity(_ opacity: Double) -> RemoteImage { with { $0.opacity = opacity } }
 
+  package func resizingToProposal() -> RemoteImage { with { $0.resizesToProposal = true } }
+
   private func with(_ change: (inout RemoteImage) -> Void) -> RemoteImage {
     var copy = self
     change(&copy)
@@ -79,6 +82,23 @@ public struct RemoteImage: RemoteView, RemotePrimitive {
     let layout = ImageLayout(
       componentId: componentID, animationId: IdEncoding.noId, bitmapId: bitmapID,
       scaleType: contentMode.wire, alpha: Float(Swift.min(Swift.max(opacity, 0), 1)))
-    try writer.writeLayout(.imageLayout(layout), kind: .leaf, content: EmptyRemoteView())
+    if resizesToProposal {
+      let frame = proposedFrame(in: writer.unshadowedAuthoringProposal)
+      try writer.withModifier(frame) { () throws(RemoteEncodingError) in
+        try writer.writeLayout(.imageLayout(layout), kind: .leaf, content: EmptyRemoteView())
+      }
+    } else {
+      try writer.writeLayout(.imageLayout(layout), kind: .leaf, content: EmptyRemoteView())
+    }
+  }
+
+  private func proposedFrame(in proposal: RemoteAuthoringProposal?) -> RemoteModifierElement {
+    guard contentMode == .fit, let width = proposal?.width, let height = proposal?.height else {
+      return .frame(width: .fill(1), height: .fill(1))
+    }
+    let ratio = Float(pixelWidth) / Float(pixelHeight)
+    return .frame(
+      width: .exact(RemoteFloat(Double(min(width, height * ratio)))),
+      height: .exact(RemoteFloat(Double(min(height, width / ratio)))))
   }
 }

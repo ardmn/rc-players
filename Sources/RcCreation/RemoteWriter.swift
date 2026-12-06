@@ -57,6 +57,7 @@ package final class RemoteWriter {
   private var pendingModifiers: [RemoteModifierElement] = []
   /// The layouts enclosing the view being written, innermost last.
   private var parents: [ParentKind] = []
+  private var authoringProposal = RemoteAuthoringProposal()
   /// The size of the canvas being drawn, as the ids of its `ComponentValue`s.
   private var canvasSize: (width: Int32, height: Int32)?
 
@@ -516,6 +517,17 @@ package final class RemoteWriter {
     try body()
   }
 
+  var unshadowedAuthoringProposal: RemoteAuthoringProposal? {
+    // Pending sizing modifiers share the next component's sizing slots with its own frame.
+    for modifier in pendingModifiers {
+      switch modifier {
+      case .frame, .padding, .flexWeight, .scroll: return nil
+      default: continue
+      }
+    }
+    return authoringProposal
+  }
+
   /// The root: every view of the document, under `RootLayout`.
   func writeRoot(_ content: any RemoteView) throws(RemoteEncodingError) {
     emit(.rootLayout(RootLayout(componentId: newComponentID())))
@@ -529,7 +541,8 @@ package final class RemoteWriter {
   /// then two `ContainerEnd`s, as AndroidX's writer shapes a component.
   func writeLayout<Content: RemoteStackContent>(
     _ layout: WireOperation, kind: ParentKind, content: Content, rowGap: Double = 0,
-    authoringGap: Float = 0, drawBehind: DrawBehind? = nil
+    authoringGap: Float = 0, drawBehind: DrawBehind? = nil,
+    proposal: RemoteAuthoringProposal = .init()
   ) throws(RemoteEncodingError) {
     let saved = pendingModifiers
     let modifiers = takeModifiers()
@@ -546,6 +559,9 @@ package final class RemoteWriter {
     parents.append(kind)
     if kind == .horizontalStack { rowGaps.append((try pixels(rowGap), 0)) }
     if authoringGap > 0 { authoringGaps.append((parents.count, kind, authoringGap, false)) }
+    let previousProposal = authoringProposal
+    authoringProposal = proposal
+    defer { authoringProposal = previousProposal }
     try write(content)
     if authoringGap > 0 { authoringGaps.removeLast() }
     if kind == .horizontalStack { rowGaps.removeLast() }
@@ -622,7 +638,8 @@ package final class RemoteWriter {
   /// on it: for a component whose own modifiers would change what it draws, or that a player lays
   /// out without them (a `StateLayout`). Without modifiers, `content` alone.
   func writeInOuterBox(
-    alignment: RemoteAlignment = .center, content: some RemoteStackContent
+    alignment: RemoteAlignment = .center, content: some RemoteStackContent,
+    proposal: RemoteAuthoringProposal = .init()
   ) throws(RemoteEncodingError) {
     // A row's gap is padding too, so a later child of a row gets the outer box for it.
     let takesRowGap =
@@ -633,7 +650,7 @@ package final class RemoteWriter {
       componentId: newComponentID(), animationId: IdEncoding.noId,
       horizontalPositioning: alignment.horizontal.wire,
       verticalPositioning: alignment.vertical.wire)
-    try writeLayout(.boxLayout(box), kind: .zStack, content: content)
+    try writeLayout(.boxLayout(box), kind: .zStack, content: content, proposal: proposal)
   }
 
   private func parentSharesSpace(on axes: RemoteAuthoringFlexAxes) -> Bool {
@@ -653,14 +670,15 @@ package final class RemoteWriter {
   }
 
   func writeAuthoringBox(
-    _ view: some RemoteView, alignment: RemoteAlignment, flexibleAxes: RemoteAuthoringFlexAxes
+    _ view: some RemoteView, alignment: RemoteAlignment, flexibleAxes: RemoteAuthoringFlexAxes,
+    proposal: RemoteAuthoringProposal = .init()
   ) throws(RemoteEncodingError) {
     if parentSharesSpace(on: flexibleAxes) {
       try withModifier(.flexWeight(1)) { () throws(RemoteEncodingError) in
-        try writeInOuterBox(alignment: alignment, content: view)
+        try writeInOuterBox(alignment: alignment, content: view, proposal: proposal)
       }
     } else {
-      try writeInOuterBox(alignment: alignment, content: view)
+      try writeInOuterBox(alignment: alignment, content: view, proposal: proposal)
     }
   }
 

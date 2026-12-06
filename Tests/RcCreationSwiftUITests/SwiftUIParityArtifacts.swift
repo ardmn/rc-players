@@ -2,10 +2,50 @@
   import CoreGraphics
   import Foundation
   import ImageIO
+  import RcNativePlayerUIKit
   import Testing
   import UniformTypeIdentifiers
 
+  #if os(iOS)
+    import UIKit
+  #endif
+
   enum SwiftUIParityArtifacts {
+    @available(iOS 16, macOS 13, *)
+    @MainActor static func render(_ documentBytes: Data, size: CGSize) async throws
+      -> CGImage
+    {
+      #if os(iOS)
+        let view = RemoteComposeNativePlayerView(
+          data: documentBytes, background: .transparent, compatibilityPolicy: .strict,
+          resourceResolver: nil)
+        view.overrideUserInterfaceStyle = .light
+        view.frame = CGRect(x: 0, y: 0, width: size.width, height: size.height)
+        let openingTimeoutSeconds = 10
+        let readinessPollMilliseconds = 10
+        let deadline = ContinuousClock.now + .seconds(openingTimeoutSeconds)
+        while view.isOpeningDocument && ContinuousClock.now < deadline {
+          try await Task.sleep(for: .milliseconds(readinessPollMilliseconds))
+        }
+        try #require(!view.isOpeningDocument)
+        try #require(view.subviews.contains { $0.accessibilityIdentifier == "rc-native-document" })
+        view.layoutIfNeeded()
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = false
+        let image = UIGraphicsImageRenderer(bounds: view.bounds, format: format).image { context in
+          view.layer.render(in: context.cgContext)
+        }
+        return try #require(image.cgImage)
+      #else
+        let png = try NativeAppKitWindowController.renderPNG(
+          data: documentBytes, pixelWidth: Int(size.width), pixelHeight: Int(size.height),
+          density: 1)
+        let source = try #require(CGImageSourceCreateWithData(png as CFData, nil))
+        return try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))
+      #endif
+    }
+
     static func record(
       _ id: String, document: Data, reference: CGImage, rendered: CGImage
     ) throws {

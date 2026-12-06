@@ -958,32 +958,38 @@
     "section": "Content and controls",
     "apple": "View.aspectRatio",
     "status": "Partial",
-    "behavior": "RemoteImage selects intrinsic fit or fill modes. A centered, resizable fit is covered. Arbitrary ratios and SwiftUI layout measurement need separate verification.",
+    "behavior": "RemoteImage selects intrinsic fit or fill modes. Explicit two-axis proposals measure resizable aspect-fit images at the fitted bounds. Arbitrary ratios and runtime stack proposals remain open.",
     "remote": [
       "RemoteImage.aspectRatio(contentMode:)"
     ],
     "tests": [
-      "resizableImagePaintFitsInACenteredFrame"
+      "resizableImagePaintFitsInACenteredFrame",
+      "aspectFitBackgroundUsesTheFittedBounds"
     ],
     "referenceTests": [
-      "resizableImagePaintFitsInACenteredFrame"
+      "resizableImagePaintFitsInACenteredFrame",
+      "aspectFitBackgroundUsesTheFittedBounds"
     ]
   },
   {
     "section": "Content and controls",
     "apple": "View.scaledToFit",
     "status": "Partial",
-    "behavior": "A resizable image matches centered aspect-fit pixels in a fixed frame. A surrounding background still sees the full proposal in Remote Compose, where SwiftUI measures the fitted image bounds.",
+    "behavior": "A resizable image reports its fitted bounds when the authoring frame supplies both fixed axes. A solid-color background before the outer frame follows those bounds through fixed nonnegative padding. Dynamic or container-supplied proposals can still reserve the available height.",
     "remote": [
       "RemoteImage.scaledToFit()"
     ],
     "tests": [
       "scalingWithoutResizableKeepsIntrinsicSize",
-      "resizableImagePaintFitsInACenteredFrame"
+      "resizableImagePaintFitsInACenteredFrame",
+      "aspectFitBackgroundUsesTheFittedBounds",
+      "aspectFitRespectsPaddingInsideTheKnownFrame"
     ],
     "referenceTests": [
       "scalingWithoutResizableKeepsIntrinsicSize",
-      "resizableImagePaintFitsInACenteredFrame"
+      "resizableImagePaintFitsInACenteredFrame",
+      "aspectFitBackgroundUsesTheFittedBounds",
+      "aspectFitRespectsPaddingInsideTheKnownFrame"
     ]
   },
   {

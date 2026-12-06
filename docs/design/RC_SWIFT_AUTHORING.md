@@ -172,7 +172,8 @@ Add `--rust` and set `RC_GPUI_RENDER` and `RC_RUNE_RENDER` to the existing
 `rc-gpui-render` and `rc-player-rune` executables to include both Rust renderers.
 
 The current corpus covers Canvas transforms, shared and nested clips, live size with fixed
-RGB, and live size with an adaptive color. The comparison checks the geometry of the red and
+RGB and adaptive color, and aspect-fit images with an explicit width and height proposal.
+The comparison checks the geometry of the red and
 blue marks and their opaque colors. It reports antialiasing alpha differences separately.
 Unknown ops, incomplete captures and visual mismatches fail the command. The output directory
 contains the generated inputs, Apple and Remote PNGs, and `swiftui-parity-results.json`. Adaptive

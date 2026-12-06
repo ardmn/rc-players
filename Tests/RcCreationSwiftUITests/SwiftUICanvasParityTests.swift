@@ -202,14 +202,7 @@ private func rectangularPath(x: Double, y: Double, width: Double, height: Double
 
 #if canImport(AppKit) || os(iOS)
   import CoreGraphics
-  import RcNativePlayerUIKit
   import SwiftUI
-
-  #if os(iOS)
-    import UIKit
-  #else
-    import ImageIO
-  #endif
 
   @MainActor
   @Suite struct SwiftUICanvasParityTests {
@@ -409,7 +402,8 @@ private func rectangularPath(x: Double, y: Double, width: Double, height: Double
       renderer.scale = 1
       let expected = try #require(renderer.cgImage)
       let documentBytes = Data(try document.encode())
-      let actual = try await renderDocument(document, bytes: documentBytes)
+      let actual = try await SwiftUIParityArtifacts.render(
+        documentBytes, size: CGSize(width: document.width, height: document.height))
       try SwiftUIParityArtifacts.record(
         fixture, document: documentBytes, reference: expected, rendered: actual)
       let expectedBounds = try colorBounds(expected)
@@ -417,41 +411,6 @@ private func rectangularPath(x: Double, y: Double, width: Double, height: Double
       #expect(actualBounds.red == expectedBounds.red)
       #expect(actualBounds.blue == expectedBounds.blue)
       return actualBounds
-    }
-
-    @available(iOS 16, macOS 13, *)
-    private func renderDocument(_ document: RemoteDocument, bytes documentBytes: Data) async throws
-      -> CGImage
-    {
-      #if os(iOS)
-        let view = RemoteComposeNativePlayerView(
-          data: documentBytes, background: .transparent, compatibilityPolicy: .strict,
-          resourceResolver: nil)
-        view.overrideUserInterfaceStyle = .light
-        view.frame = CGRect(x: 0, y: 0, width: document.width, height: document.height)
-        let openingTimeout = Duration.seconds(10)
-        let readinessPollInterval = Duration.milliseconds(10)
-        let deadline = ContinuousClock.now + openingTimeout
-        while view.isOpeningDocument && ContinuousClock.now < deadline {
-          try await Task.sleep(for: readinessPollInterval)
-        }
-        try #require(!view.isOpeningDocument)
-        try #require(view.subviews.contains { $0.accessibilityIdentifier == "rc-native-document" })
-        view.layoutIfNeeded()
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = 1
-        format.opaque = false
-        let image = UIGraphicsImageRenderer(bounds: view.bounds, format: format).image { context in
-          view.layer.render(in: context.cgContext)
-        }
-        return try #require(image.cgImage)
-      #else
-        let png = try NativeAppKitWindowController.renderPNG(
-          data: documentBytes, pixelWidth: Int(document.width), pixelHeight: Int(document.height),
-          density: 1)
-        let source = try #require(CGImageSourceCreateWithData(png as CFData, nil))
-        return try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))
-      #endif
     }
 
     private func colorBounds(_ image: CGImage) throws -> (red: CGRect, blue: CGRect) {

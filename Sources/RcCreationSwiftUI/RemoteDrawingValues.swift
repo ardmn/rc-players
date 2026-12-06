@@ -71,15 +71,14 @@ public struct RemoteImage: RemoteView {
 
   public func scaledToFill() -> RemoteImage { aspectRatio(contentMode: .fill) }
 
-  /// Selects how the bitmap scales within the image's layout bounds.
+  /// Selects fit, fill, or stretch for the image's proposed size.
   public func aspectRatio(contentMode: RemoteContentMode) -> RemoteImage {
     RemoteImage(image.aspectRatio(contentMode: contentMode), isResizable: isResizable)
   }
 
   public var body: some RemoteView {
     if isResizable {
-      FlexibleAuthoringView(
-        content: image.frame(maxWidth: .infinity, maxHeight: .infinity))
+      FlexibleAuthoringView(content: image.resizingToProposal())
     } else {
       AuthoredView(body: image)
     }

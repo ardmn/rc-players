@@ -1,13 +1,12 @@
-#if canImport(AppKit)
-  import AppKit
+#if os(macOS) || os(iOS)
   import CoreGraphics
   import Foundation
   import ImageIO
   import RcCreationSwiftUI
-  import RcNativePlayerUIKit
   import RcWireOperations
   import SwiftUI
   import Testing
+  import UniformTypeIdentifiers
 
   @MainActor
   @Suite struct SwiftUIImageParityTests {
@@ -15,17 +14,21 @@
     private let imageHeight = 12
     private let documentWidth = 100
     private let documentHeight = 80
+    private let solidBlue = Color(red: 0, green: 0, blue: 1)
 
-    @Test func imageKeepsIntrinsicSizeInLargerFrame() throws {
+    @available(iOS 16, macOS 13, *)
+    @Test func imageKeepsIntrinsicSizeInLargerFrame() async throws {
       let (bitmap, png) = try bitmap()
       let apple = Image(decorative: bitmap, scale: 1)
         .frame(width: 60, height: 40, alignment: .topLeading)
       let remote = RemoteImage(png: png, pixelWidth: imageWidth, pixelHeight: imageHeight)
         .frame(width: 60, height: 40, alignment: .topLeading)
-      try expectMatchingPaint(apple, remote, expected: CGRect(x: 0, y: 0, width: 28, height: 12))
+      try await expectMatchingPaint(
+        apple, remote, expected: CGRect(x: 0, y: 0, width: 28, height: 12))
     }
 
-    @Test func scalingWithoutResizableKeepsIntrinsicSize() throws {
+    @available(iOS 16, macOS 13, *)
+    @Test func scalingWithoutResizableKeepsIntrinsicSize() async throws {
       let (bitmap, png) = try bitmap()
       let apple = Image(decorative: bitmap, scale: 1)
         .scaledToFit()
@@ -33,10 +36,12 @@
       let remote = RemoteImage(png: png, pixelWidth: imageWidth, pixelHeight: imageHeight)
         .scaledToFit()
         .frame(width: 56, height: 40, alignment: .topLeading)
-      try expectMatchingPaint(apple, remote, expected: CGRect(x: 0, y: 0, width: 28, height: 12))
+      try await expectMatchingPaint(
+        apple, remote, expected: CGRect(x: 0, y: 0, width: 28, height: 12))
     }
 
-    @Test func resizableImageStretchesToItsFrame() throws {
+    @available(iOS 16, macOS 13, *)
+    @Test func resizableImageStretchesToItsFrame() async throws {
       let (bitmap, png) = try bitmap()
       let frameWidth = 56
       let frameHeight = 40
@@ -47,7 +52,7 @@
         .resizable()
       let remote = image.frame(
         width: CGFloat(frameWidth), height: CGFloat(frameHeight), alignment: .topLeading)
-      try expectMatchingPaint(
+      try await expectMatchingPaint(
         apple, remote, expected: CGRect(x: 0, y: 0, width: frameWidth, height: frameHeight))
 
       let document = RemoteDocument(width: Double(frameWidth), height: Double(frameHeight)) {
@@ -61,7 +66,8 @@
       #expect(scaleTypes == [ImageLayout.scaleFillBounds])
     }
 
-    @Test func resizableImagePaintFitsInACenteredFrame() throws {
+    @available(iOS 16, macOS 13, *)
+    @Test func resizableImagePaintFitsInACenteredFrame() async throws {
       let (bitmap, png) = try bitmap()
       let frameWidth = 56
       let frameHeight = 40
@@ -72,13 +78,82 @@
         .frame(width: CGFloat(frameWidth), height: CGFloat(frameHeight))
       let image = RemoteImage(png: png, pixelWidth: imageWidth, pixelHeight: imageHeight)
         .resizable()
-      try expectMatchingPaint(
+      try await expectMatchingPaint(
         apple,
         image.aspectRatio(contentMode: .fit)
           .frame(width: CGFloat(frameWidth), height: CGFloat(frameHeight)), expected: expected)
-      try expectMatchingPaint(
+      try await expectMatchingPaint(
         apple, image.scaledToFit().frame(width: CGFloat(frameWidth), height: CGFloat(frameHeight)),
         expected: expected)
+    }
+
+    @available(iOS 16, macOS 13, *)
+    @Test(arguments: [CGSize(width: 56, height: 40), CGSize(width: 70, height: 18)])
+    func aspectFitBackgroundUsesTheFittedBounds(frame: CGSize) async throws {
+      let (bitmap, png) = try bitmap()
+      let apple = Image(decorative: bitmap, scale: 1)
+        .resizable()
+        .scaledToFit()
+        .background(solidBlue)
+        .frame(width: frame.width, height: frame.height)
+      let remote = RemoteImage(png: png, pixelWidth: imageWidth, pixelHeight: imageHeight)
+        .resizable()
+        .scaledToFit()
+        .background(RemoteColor(red: 0, green: 0, blue: 1))
+        .frame(width: frame.width, height: frame.height)
+      let scale = min(frame.width / CGFloat(imageWidth), frame.height / CGFloat(imageHeight))
+      let fitted = CGSize(width: CGFloat(imageWidth) * scale, height: CGFloat(imageHeight) * scale)
+      try await expectMatchingPaint(
+        apple, remote,
+        expected: CGRect(
+          x: (frame.width - fitted.width) / 2, y: (frame.height - fitted.height) / 2,
+          width: fitted.width, height: fitted.height),
+        blue: .null, fixture: "image-aspect-fit-\(Int(frame.width))")
+    }
+
+    @available(iOS 16, macOS 13, *)
+    @Test func aspectFitRespectsPaddingInsideTheKnownFrame() async throws {
+      let (bitmap, png) = try bitmap()
+      let inset: CGFloat = 4
+      let frame = CGSize(width: 64, height: 48)
+      let apple = Image(decorative: bitmap, scale: 1)
+        .resizable().scaledToFit().background(solidBlue).padding(inset)
+        .frame(width: frame.width, height: frame.height)
+      let remote = RemoteImage(png: png, pixelWidth: imageWidth, pixelHeight: imageHeight)
+        .resizable().scaledToFit().background(RemoteColor(red: 0, green: 0, blue: 1)).padding(inset)
+        .frame(width: frame.width, height: frame.height)
+      try await expectMatchingPaint(
+        apple, remote, expected: CGRect(x: inset, y: 12, width: 56, height: 24),
+        blue: .null, fixture: "image-aspect-fit-padding")
+    }
+
+    @Test(arguments: [false, true])
+    func aspectFitPreservesLegacyFractionalFrameSizing(legacyIsOutside: Bool) throws {
+      let (_, png) = try bitmap()
+      let widthFraction = 0.5
+      let image = RemoteImage(png: png, pixelWidth: imageWidth, pixelHeight: imageHeight)
+        .resizable().scaledToFit()
+      let document = RemoteDocument(width: Double(documentWidth), height: Double(documentHeight)) {
+        if legacyIsOutside {
+          image.frame(width: 56, height: 40, alignment: .topLeading)
+            .frame(maxWidth: .fraction(widthFraction))
+        } else {
+          image.frame(maxWidth: .fraction(widthFraction))
+            .frame(width: 56, height: 40, alignment: .topLeading)
+        }
+      }
+      let operations = try WireDocument.load(from: document.encode()).operations
+      let imageIndex = try #require(operations.firstIndex { $0.opCode == .imageLayout })
+      let modifiers = operations.dropFirst(imageIndex + 1).prefix { $0.opCode != .layoutContent }
+      #expect(
+        operations.contains(
+          .widthModifierOperation(
+            WidthModifierOperation(type: WidthModifierOperation.fill, value: Float(widthFraction))))
+      )
+      #expect(
+        modifiers.contains(
+          .heightModifierOperation(
+            HeightModifierOperation(type: HeightModifierOperation.fill, value: 1))))
     }
 
     @Test func repeatedResizablePreservesSelectedBitmapScaling() throws {
@@ -108,39 +183,49 @@
       context.setFillColor(red: 1, green: 0, blue: 0, alpha: 1)
       context.fill(CGRect(x: 0, y: 0, width: imageWidth, height: imageHeight))
       let image = try #require(context.makeImage())
-      let data = try #require(
-        NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]))
-      return (image, Array(data))
+      let bytes = NSMutableData()
+      let png = try #require(
+        CGImageDestinationCreateWithData(bytes, UTType.png.identifier as CFString, 1, nil))
+      CGImageDestinationAddImage(png, image, nil)
+      try #require(CGImageDestinationFinalize(png))
+      return (image, Array(bytes as Data))
     }
 
+    @available(iOS 16, macOS 13, *)
     private func expectMatchingPaint(
       _ apple: some View, _ remote: some RemoteView, expected: CGRect,
+      blue: CGRect? = nil, fixture: String? = nil,
       sourceLocation: SourceLocation = #_sourceLocation
-    ) throws {
+    ) async throws {
       let document = RemoteDocument(width: Double(documentWidth), height: Double(documentHeight)) {
         remote
       }
-      let png = try NativeAppKitWindowController.renderPNG(
-        data: Data(document.encode()), pixelWidth: documentWidth, pixelHeight: documentHeight,
-        density: 1)
-      let source = try #require(CGImageSourceCreateWithData(png as CFData, nil))
-      let remoteImage = try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))
-      let remoteBounds = try redBounds(remoteImage)
+      let bytes = Data(try document.encode())
+      let viewport = CGSize(width: documentWidth, height: documentHeight)
+      let remoteImage = try await SwiftUIParityArtifacts.render(bytes, size: viewport)
+      let remoteBounds = try paintedBounds(remoteImage, channel: 0)
       #expect(remoteBounds == expected, sourceLocation: sourceLocation)
-      if #available(macOS 13, *) {
-        let renderer = ImageRenderer(
-          content: apple.frame(
-            width: CGFloat(documentWidth), height: CGFloat(documentHeight),
-            alignment: .topLeading))
-        renderer.scale = 1
-        let appleImage = try #require(renderer.cgImage)
-        let appleBounds = try redBounds(appleImage)
-        #expect(appleBounds == expected, sourceLocation: sourceLocation)
-        #expect(remoteBounds == appleBounds, sourceLocation: sourceLocation)
+      if let blue {
+        #expect(try paintedBounds(remoteImage, channel: 2) == blue, sourceLocation: sourceLocation)
+      }
+      let renderer = ImageRenderer(
+        content: apple.frame(width: viewport.width, height: viewport.height, alignment: .topLeading)
+      )
+      renderer.scale = 1
+      let appleImage = try #require(renderer.cgImage)
+      let appleBounds = try paintedBounds(appleImage, channel: 0)
+      #expect(appleBounds == expected, sourceLocation: sourceLocation)
+      #expect(remoteBounds == appleBounds, sourceLocation: sourceLocation)
+      if let blue {
+        #expect(try paintedBounds(appleImage, channel: 2) == blue, sourceLocation: sourceLocation)
+      }
+      if let fixture {
+        try SwiftUIParityArtifacts.record(
+          fixture, document: bytes, reference: appleImage, rendered: remoteImage)
       }
     }
 
-    private func redBounds(_ image: CGImage) throws -> CGRect {
+    private func paintedBounds(_ image: CGImage, channel: Int) throws -> CGRect {
       let stride = image.width * 4
       var bytes = [UInt8](repeating: 0, count: stride * image.height)
       try bytes.withUnsafeMutableBytes { storage in
@@ -152,10 +237,14 @@
         context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
       }
       var bounds = CGRect.null
+      let dominantChannel: UInt8 = 150
+      let secondaryChannelLimit: UInt8 = 100
       for y in 0..<image.height {
         for x in 0..<image.width {
           let pixel = y * stride + x * 4
-          if bytes[pixel] > 150 && bytes[pixel + 1] < 100 && bytes[pixel + 2] < 100 {
+          if bytes[pixel + channel] > dominantChannel && bytes[pixel + 1] < secondaryChannelLimit
+            && bytes[pixel + 2 - channel] < secondaryChannelLimit
+          {
             bounds = bounds.union(CGRect(x: x, y: y, width: 1, height: 1))
           }
         }

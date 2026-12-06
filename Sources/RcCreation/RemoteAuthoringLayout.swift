@@ -24,6 +24,44 @@ package func authoringFlexAxes(of view: some RemoteView) -> RemoteAuthoringFlexA
   return view is any RemotePrimitive ? [] : authoringFlexAxes(of: view.body)
 }
 
+/// The finite axes an explicit frame offers across layout-transparent authoring wrappers.
+struct RemoteAuthoringProposal {
+  let width: Float?
+  let height: Float?
+
+  init(width: Float? = nil, height: Float? = nil) {
+    self.width = width
+    self.height = height
+  }
+
+  func inside(_ modifier: RemoteModifierElement) -> Self {
+    func axis(_ length: RemoteModifierElement.Length?, inherited: Float?) -> Float? {
+      guard let length else { return inherited }
+      guard case .exact(let points) = length, let size = points.constant, size.isFinite
+      else { return nil }
+      return max(size, 0)
+    }
+    func inset(_ size: Float?, by start: RemoteFloat, _ end: RemoteFloat) -> Float? {
+      guard let size, let leading = start.constant, let trailing = end.constant,
+        leading.isFinite, leading >= 0, trailing.isFinite, trailing >= 0
+      else { return nil }
+      return max(0, size - leading - trailing)
+    }
+
+    switch modifier {
+    case .frame(let width, let height):
+      return Self(
+        width: axis(width, inherited: self.width), height: axis(height, inherited: self.height))
+    case .padding(let insets):
+      return Self(
+        width: inset(width, by: insets.leading, insets.trailing),
+        height: inset(height, by: insets.top, insets.bottom))
+    default:
+      return self
+    }
+  }
+}
+
 private struct AuthoringLayoutBox<Content: RemoteView>: RemoteView, RemotePrimitive,
   RemoteFlexWeightReporting, RemoteAuthoringFlexReporting
 {
@@ -45,8 +83,11 @@ private struct AuthoringLayoutBox<Content: RemoteView>: RemoteView, RemotePrimit
   package var containsFlexWeight: Bool { !authoringFlexAxes.isEmpty }
 
   package func write(to writer: RemoteWriter) throws(RemoteEncodingError) {
+    let proposal = writer.unshadowedAuthoringProposal?.inside(modifier) ?? .init()
     try writer.withModifier(modifier) { () throws(RemoteEncodingError) in
-      try writer.writeAuthoringBox(content, alignment: alignment, flexibleAxes: authoringFlexAxes)
+      try writer.writeAuthoringBox(
+        content, alignment: alignment, flexibleAxes: authoringFlexAxes,
+        proposal: proposal)
     }
   }
 }
