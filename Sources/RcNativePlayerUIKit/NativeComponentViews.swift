@@ -1,7 +1,7 @@
 #if canImport(UIKit)
   import CoreText
   #if canImport(RcNativePlayerCore)
-    import RcNativePlayerCore
+    @_spi(RemoteComposeController) import RcNativePlayerCore
   #endif
   #if canImport(RcPlayerAppleFonts)
     import RcPlayerAppleFonts
@@ -676,8 +676,10 @@
         didSet { if !allowsDocumentTextEditing { endTextInput(discarding: true) } }
       }
       var requestTextInput: ((Int) async -> NativePlayerEngine.TextInputEditorState?)?
-      var returnTextInput: ((String, Int, Bool, @escaping (Bool) -> Void) -> Void)?
+      var returnTextInput:
+        ((String, Int, @escaping (RemoteComposeNativeInputAdmission) -> Void) -> Void)?
       var hasActiveTextInput: Bool { textInputEdit != nil }
+      var activeTextInputField: UITextField? { textInputEdit?.field }
       private var textInputEdit: TextInputEdit?
       private var textInputRequest: Task<Void, Never>?
     #endif
@@ -947,7 +949,7 @@
           let label = edit.label, label.isDescendant(of: target),
           target.hasEnabledTextInput, textInputAnchorIsVisible(label.superview)
         else {
-          endTextInput(discarding: true)
+          endTextInput()
           return
         }
         let field = edit.field
@@ -972,7 +974,11 @@
         textInputRequest?.cancel()
         textInputRequest = nil
         guard let edit = textInputEdit else { return }
-        if !discarding { submitTextInput(edit, closing: true) }
+        if !discarding {
+          // UIKit would commit the composition on resign, after this editor has let go of it.
+          if edit.field.markedTextRange != nil { edit.field.unmarkText() }
+          submitTextInput(edit, ahead: true)
+        }
         textInputEdit = nil
         edit.owner = nil
         edit.field.delegate = nil
@@ -986,24 +992,30 @@
         if let edit = textInputEdit { submitTextInput(edit) }
       }
 
+      /// Queues the editor's newest draft ahead of a document action that may read it.
+      func offerTextInputDraft() {
+        if let edit = textInputEdit { submitTextInput(edit, ahead: true) }
+      }
+
       /// Submit the latest committed IME text only. Keep one write in flight so a slow engine
       /// does not fill its shared queue or let an intermediate frame restore an older draft.
-      private func submitTextInput(_ edit: TextInputEdit, closing: Bool = false) {
+      /// - Parameter ahead: queue the draft now, behind any write in flight, because the editor
+      ///   closes or a document action follows.
+      private func submitTextInput(_ edit: TextInputEdit, ahead: Bool = false) {
         guard let returnTextInput, edit.field.markedTextRange == nil,
           let submittedText = edit.field.text,
           !NativeRedrawEquality.same(submittedText, edit.lastOffered ?? edit.committed),
-          edit.lastOffered == nil || closing
+          edit.lastOffered == nil || ahead
         else { return }
-        // Give the closing draft a chance to enter behind the write already in flight before a
-        // later gesture can offer its own work.
-        if closing {
-          returnTextInput(submittedText, edit.componentID, true) { _ in }
+        if ahead {
+          returnTextInput(submittedText, edit.componentID) { _ in }
           return
         }
         edit.lastOffered = submittedText
-        returnTextInput(submittedText, edit.componentID, false) { accepted in
-          if accepted { edit.committed = submittedText }
-          guard let offered = edit.lastOffered, NativeRedrawEquality.same(offered, submittedText) else {
+        returnTextInput(submittedText, edit.componentID) { admission in
+          if admission == .accepted { edit.committed = submittedText }
+          guard let offered = edit.lastOffered, NativeRedrawEquality.same(offered, submittedText)
+          else {
             return
           }
           edit.lastOffered = nil
@@ -1011,7 +1023,10 @@
             edit.field.markedTextRange == nil
           else { return }
           if NativeRedrawEquality.same(current, submittedText) {
-            if !accepted { owner.restoreTextInput(edit, to: edit.label?.text ?? edit.committed) }
+            // A deferred draft stays in the field; a newer draft already carries it.
+            if admission == .refused {
+              owner.restoreTextInput(edit, to: edit.label?.text ?? edit.committed)
+            }
           } else {
             owner.submitTextInput(edit)
           }
@@ -1020,7 +1035,8 @@
 
       override func didMoveToWindow() {
         super.didMoveToWindow()
-        if window == nil { endTextInput(discarding: true) }
+        // The draft belongs to the same session; a new document already discarded the editor.
+        if window == nil { endTextInput() }
       }
     #endif
 
@@ -1031,9 +1047,6 @@
     /// hides or restores a child at layout changes which elements are listed.
     func publishAccessibilityElements() {
       var elements = componentView.accessibilityOrder
-      #if os(iOS)
-        if let field = textInputEdit?.field { elements.append(field) }
-      #endif
       for case let element as NativeSemanticElement in elements {
         element.accessibilityContainer = self
       }
@@ -1593,8 +1606,14 @@
       // than filtered out by the modifier the box deliberately ignored.
       guard !isHidden, alpha > 0.01 else { return [] }
       let descendants = componentChildren.flatMap(\.accessibilityOrder)
+      var editors: [Any] = []
+      #if os(iOS)
+        // The active editor stands where the label it hides is read.
+        if isTextInput { editors = subviews.filter { $0 is UITextField } }
+      #endif
       let local: [Any] =
-        textLabels.filter { $0.isAccessibilityElement && !$0.isHidden }.map { $0 as Any }
+        editors
+        + textLabels.filter { $0.isAccessibilityElement && !$0.isHidden }.map { $0 as Any }
         + imageViews.filter(\.isAccessibilityElement).map { $0 as Any }
         + (customView.map { [$0 as Any] } ?? [])
       guard let semanticElement, let descriptor = semanticBehavior?.descriptor else {

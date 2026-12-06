@@ -1755,6 +1755,9 @@
             self?.performGesture(gesture, componentID: componentID, sample: sample)
           },
           onClickArea: { [weak self] x, y in
+            #if os(iOS)
+              self?.documentView?.offerTextInputDraft()
+            #endif
             self?.enqueue(.clickAreas(x: x, y: y), reply: nil)
           },
           onCustomReturn: { [weak self] componentID, propertyID, value in
@@ -1773,13 +1776,12 @@
           nextView.requestTextInput = { [weak self] componentID in
             await self?.requestTextInput(componentID: componentID)
           }
-          nextView.returnTextInput = { [weak self] value, componentID, closing, completion in
+          nextView.returnTextInput = { [weak self] value, componentID, completion in
             guard let self else {
-              completion(false)
+              completion(.refused)
               return
             }
-            self.returnTextInput(
-              value, componentID: componentID, closing: closing, completion: completion)
+            self.returnTextInput(value, componentID: componentID, completion: completion)
           }
         #endif
         replaceDocumentView(with: nextView, preservingTextInput: !sessionChanged)
@@ -1819,6 +1821,9 @@
       _ gesture: NativeSwiftGestureKind, componentID: Int,
       sample: NativeSwiftPointerSample?
     ) {
+      #if os(iOS)
+        documentView?.offerTextInputDraft()
+      #endif
       enqueue(.gesture(gesture, componentID: componentID, sample: sample), reply: nil)
     }
 
@@ -1856,42 +1861,44 @@
       }
 
       private func returnTextInput(
-        _ value: String, componentID: Int, closing: Bool, completion: @escaping (Bool) -> Void
+        _ value: String, componentID: Int,
+        completion: @escaping (RemoteComposeNativeInputAdmission) -> Void
       ) {
         let input = NativePlayerEngine.Input.textInput(value, componentID: componentID)
         let generation = self.generation
         let availability = inputAvailability
-        let mark = closing ? availability.mark : nil
+        let mark = availability.mark
         let pending = TextInputAcknowledgement()
         pendingTextInput = pending
-        let finish: (Bool) -> Void = { [weak self] accepted in
+        let finish: (RemoteComposeNativeInputAdmission) -> Void = { [weak self] admission in
           if self?.pendingTextInput === pending { self?.pendingTextInput = nil }
           pending.signal()
-          completion(accepted)
+          completion(admission)
         }
 
         enqueue(input) { [weak self] admission in
-          guard admission == .deferred, let mark, let self, generation == self.generation,
+          guard admission == .deferred, let self, generation == self.generation,
             self.pendingTextInput === pending
           else {
-            finish(admission == .accepted)
+            finish(admission)
             return
           }
-          // Keep one final draft until the bounded queue has room. Normal edits enter the queue
-          // directly, so writes and gestures already enqueued keep their order.
+          // Keep the draft until the bounded queue has room, unless a newer draft replaces it.
           pending.retry = Task { [weak self] in
             var mark = mark
             while !Task.isCancelled {
               await availability.wait(after: mark)
-              guard !Task.isCancelled, let self, generation == self.generation else { break }
+              guard !Task.isCancelled, let self, generation == self.generation,
+                self.pendingTextInput === pending
+              else { break }
               mark = availability.mark
               let result = await self.admit(input)
               if result != .deferred {
-                finish(result == .accepted)
+                finish(result)
                 return
               }
             }
-            finish(false)
+            finish(.deferred)
           }
         }
       }
@@ -1960,7 +1967,11 @@
       // A replaced tree drops every element VoiceOver knew; tell it to re-read the screen. An
       // in-place update keeps the elements, so it does not announce anything.
       if UIAccessibility.isVoiceOverRunning {
-        UIAccessibility.post(notification: .layoutChanged, argument: nil)
+        var focus: Any?
+        #if os(iOS)
+          focus = nextView.activeTextInputField
+        #endif
+        UIAccessibility.post(notification: .layoutChanged, argument: focus)
       }
     }
 

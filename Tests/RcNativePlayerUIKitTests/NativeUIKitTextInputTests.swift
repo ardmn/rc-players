@@ -17,6 +17,7 @@
     private let labelWidth: Float = 100
     private let labelHeight: Float = 20
     private let labelFontSize: Float = 16
+    private let actionComponentID = 10
     private var documentBounds: CGRect {
       CGRect(x: 0, y: 0, width: CGFloat(documentWidth), height: CGFloat(documentHeight))
     }
@@ -55,6 +56,10 @@
       #expect(editor.isFirstResponder)
       #expect(first.isHidden)
       #expect(editor.text == "initial")
+      let readingOrder = (document.accessibilityElements ?? []).map { $0 as AnyObject }
+      let editorPosition = try #require(readingOrder.firstIndex { $0 === editor })
+      let mirrorPosition = try #require(readingOrder.firstIndex { $0 === second })
+      #expect(editorPosition < mirrorPosition)
 
       editor.text = "intermediate"
       document.textInputChanged()
@@ -180,9 +185,9 @@
         document, on: #require(textLabel(in: document, componentID: 4)))
       let send = try #require(document.returnTextInput)
       var complete: (() -> Void)?
-      document.returnTextInput = { value, id, closing, reply in
-        send(value, id, closing) { accepted in
-          complete = { reply(accepted) }
+      document.returnTextInput = { value, id, reply in
+        send(value, id) { admission in
+          complete = { reply(admission) }
         }
       }
       editor.text = "sent"
@@ -213,7 +218,7 @@
       #expect(descendants(of: view).allSatisfy { !($0 is UITextField) })
     }
 
-    @Test func switchingAwayFromTheInputBranchClosesItsEditor() async throws {
+    @Test func switchingAwayFromTheInputBranchClosesItsEditorAndKeepsItsDraft() async throws {
       let inputDocument = namedTextInput(stateLayout: true, inputInState: true)
       let (view, window, document) = try await openEditable(data: inputDocument)
       defer { window.isHidden = true }
@@ -225,7 +230,94 @@
       view.layoutIfNeeded()
       #expect(!editor.isFirstResponder)
       #expect(editor.superview == nil)
-      #expect(textLabel(in: document, componentID: 5)?.text == "initial")
+      try await waitUntil("the hidden input's committed composition reaches the document") {
+        textLabel(in: document, componentID: 5)?.text == "漢字"
+      }
+    }
+
+    @Test func closingDuringACompositionCommitsIt() async throws {
+      let (_, window, document) = try await openEditable(data: namedTextInput())
+      defer { window.isHidden = true }
+      let editor = try await startEditing(
+        document, on: #require(textLabel(in: document, componentID: 4)))
+      let mirror = try #require(textLabel(in: document, componentID: 5))
+      markText(in: editor)
+
+      document.handleTap(at: CGPoint(x: 150, y: 96))
+
+      #expect(!editor.isFirstResponder)
+      try await waitUntil("the composition is committed as the closing draft") {
+        mirror.text == "漢字"
+      }
+    }
+
+    @Test func aComponentActionIsQueuedBehindTheNewestDraft() async throws {
+      let (view, window, document) = try await openEditable(
+        data: namedTextInput(actionComponentID: actionComponentID))
+      defer { window.isHidden = true }
+      let editor = try await startEditing(
+        document, on: #require(textLabel(in: document, componentID: 4)))
+      var applied: [String] = []
+      view.onInputApplied = { input in
+        switch input {
+        case .textInput(let text, _): applied.append(text)
+        case .gesture(_, let componentID, _): applied.append("action \(componentID)")
+        default: break
+        }
+      }
+      let send = try #require(document.returnTextInput)
+      var heldReplies = 0
+      document.returnTextInput = { value, id, _ in
+        heldReplies += 1
+        send(value, id) { _ in }
+      }
+      editor.text = "first"
+      document.textInputChanged()
+      try await waitUntil("the first edit is applied while its reply is held") {
+        applied == ["first"]
+      }
+      editor.text = "newest"
+      document.textInputChanged()
+      let actionSuffix = "-\(actionComponentID)"
+      let elements: [UIAccessibilityElement] = (document.accessibilityElements ?? []).compactMap {
+        $0 as? UIAccessibilityElement
+      }
+      let actionElement = elements.first(where: { element in
+        element.accessibilityIdentifier?.hasSuffix(actionSuffix) == true
+      })
+      let action = try #require(actionElement)
+
+      #expect(action.accessibilityActivate())
+
+      try await waitUntil("the action is applied") { applied.count == 3 }
+      #expect(applied == ["first", "newest", "action \(actionComponentID)"])
+      #expect(heldReplies == 2)
+    }
+
+    @Test func aDeferredEditKeepsItsDraftUntilTheQueueHasRoom() async throws {
+      let (view, window, document) = try await openEditable(data: namedTextInput(stateLayout: true))
+      defer { window.isHidden = true }
+      let editor = try await startEditing(
+        document, on: #require(textLabel(in: document, componentID: 4)))
+      let mirror = try #require(textLabel(in: document, componentID: 5))
+      let requestsBeyondCapacity = 44
+      let writes = (0..<(inputQueueCapacity + requestsBeyondCapacity)).map { index in
+        Task { @MainActor in await view.setInteger(index % 2, for: "branch") }
+      }
+      let queuedAtEdit = await Task { @MainActor in
+        let queued = view.queuedInputCount
+        editor.text = "typed into a full queue"
+        document.textInputChanged()
+        return queued
+      }.value
+
+      #expect(queuedAtEdit == inputQueueCapacity)
+      for write in writes { _ = await write.value }
+      try await waitUntil("the deferred draft reaches the document as the queue drains") {
+        mirror.text == "typed into a full queue"
+      }
+      #expect(editor.text == "typed into a full queue")
+      #expect(editor.isFirstResponder)
     }
 
     @Test(arguments: [false, true])
@@ -411,7 +503,8 @@
     }
 
     private func namedTextInput(
-      stateLayout: Bool = false, inputInState: Bool = false, siblingDrawTime: Float? = nil
+      stateLayout: Bool = false, inputInState: Bool = false, siblingDrawTime: Float? = nil,
+      actionComponentID: Int? = nil
     ) -> Data {
       typealias Op = NativeSwiftWireOpcode
       typealias InputAttribute = NativeSwiftTextInputAttribute
@@ -452,6 +545,14 @@
         wire.u8(Op.layoutState).int(6).int(-1).int(1).int(1).int(branchIndexID)
         wire.text(id: 7, reading: firstBranchTextID)
         wire.text(id: 8, reading: secondBranchTextID)
+        wire.u8(Op.containerEnd)
+      }
+      if let actionComponentID {
+        let hostActionID = 30
+        wire.u8(Op.layoutBox).int(actionComponentID).int(-1).int(1).int(1)
+        wire.u8(Op.modifierWidth).int(NativeSwiftDimensionType.exact).float(labelHeight)
+        wire.u8(Op.modifierHeight).int(NativeSwiftDimensionType.exact).float(labelHeight)
+        wire.u8(Op.modifierClick).u8(Op.hostAction).int(hostActionID).u8(Op.containerEnd)
         wire.u8(Op.containerEnd)
       }
       if let siblingDrawTime {
