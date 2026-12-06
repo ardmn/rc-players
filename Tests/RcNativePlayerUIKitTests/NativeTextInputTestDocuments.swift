@@ -1,0 +1,240 @@
+import Foundation
+import RcNativePlayerTestDocuments
+
+@testable import RcNativePlayerCore
+
+/// `Fixtures/androidx-text-input-two-labels.rc`, bytes written by AndroidX itself.
+///
+/// Kept raw so the player reads the real writer's modern header and its `EditableText` default
+/// attributes, which the hand-built documents below do not reproduce. Written by
+/// `RcScope.EditableText` from androidx.compose.remote remote-creation-core 1.0.0-alpha25
+/// (1.0.0-alpha24, the version this repository pins, has no TextInputLayout writer); the program
+/// that wrote it was not kept.
+///
+/// A 160×100 document, header version 1.1.0 with profiles 0x201: string 42 is "initial"; the root
+/// holds Column 2, which holds TextInputLayout 3 (exactly 120×32, text keyboard, default IME
+/// action, single line) around CoreText 4 (16 sp, one line, 100 wide) and, after it, CoreText 5.
+/// Both texts read string 42.
+enum AndroidXTextInputDocument {
+  static let fileName = "androidx-text-input-two-labels.rc"
+  static let width = 160
+  static let height = 100
+  static let inputComponentID = 3
+  static let labelComponentID = 4
+  static let mirrorComponentID = 5
+  static let initialText = "initial"
+
+  static var bytes: Data {
+    get throws { try NativeTestFixtures.data(fileName) }
+  }
+}
+
+/// Text input documents the UIKit editor suite builds: a single-line TextInputLayout whose label
+/// and a second "mirror" text both read the edited string, in a 160×100 document.
+enum TextInputTestDocument {
+  /// The string the field edits.
+  static let inputTextID = 20
+  static let columnID = 2
+  static let inputComponentID = 3
+  /// The CoreText inside the input, which the open field covers.
+  static let labelComponentID = 4
+  /// A text outside the input that reads the same string.
+  static let mirrorComponentID = 5
+  /// The StateLayout in ``Branches/besideInput`` and ``Branches/aroundInput``.
+  static let stateLayoutID = 6
+  /// The box ``fixedText(mirror:)`` places after the mirror; no text binds it.
+  static let unrelatedBoxID = 6
+  static let firstBranchTextID = 7
+  static let secondBranchTextID = 8
+  static let canvasID = 9
+  static let initialText = "initial"
+  /// The name ``named(branches:siblingDrawTime:actionComponentID:)`` declares the input's
+  /// string under.
+  static let messageName = "message"
+  /// The name of the integer that picks the StateLayout's branch.
+  static let branchName = "branch"
+
+  static let documentWidth = 160
+  static let documentHeight = 100
+  static let inputWidth: Float = 120
+  static let inputHeight: Float = 32
+  static let labelWidth: Float = 100
+  static let labelHeight: Float = 20
+  static let labelFontSize: Float = 16
+  static let columnSpacing: Float = 8
+
+  /// Where ``named(branches:siblingDrawTime:actionComponentID:)`` puts a StateLayout whose
+  /// branch the integer ``branchName`` selects.
+  enum Branches {
+    case none
+    /// After the mirror, two texts unrelated to the input; the input stays when the branch
+    /// switches.
+    case besideInput
+    /// Around the input: branch 0 is the input, branch 1 a text, so switching hides the input.
+    case aroundInput
+  }
+
+  /// The input's string declared as ``messageName``, so a host can write it while it is edited.
+  /// The label is 100 wide and as high as its text.
+  /// - Parameters:
+  ///   - siblingDrawTime: when given, a canvas after the mirror that draws nothing until this
+  ///     time; its first drawing forces a fresh UIKit root in the same session.
+  ///   - actionComponentID: when given, a clickable box with that id after the mirror.
+  static func named(
+    branches: Branches = .none, siblingDrawTime: Float? = nil, actionComponentID: Int? = nil
+  ) -> Data {
+    let stringIDs = (input: inputTextID, firstBranch: 22, secondBranch: 23)
+    let branchIndexID = 21
+    let wire = NativeTestWire()
+    wire.header(width: documentWidth, height: documentHeight)
+    wire.string(id: stringIDs.input, initialText)
+    wire.named(stringIDs.input, NativeTestWire.NamedType.string, messageName)
+    if branches != .none {
+      wire.integer(id: branchIndexID, 0)
+      wire.named(branchIndexID, NativeTestWire.NamedType.int, branchName)
+      wire.string(id: stringIDs.firstBranch, "First branch")
+      wire.string(id: stringIDs.secondBranch, "Second branch")
+    }
+    wire.beginRoot()
+    wire.beginColumn(id: columnID, spacing: columnSpacing)
+    if branches == .aroundInput {
+      wire.beginStateLayout(id: stateLayoutID, showingIndexOf: branchIndexID)
+    }
+    wire.beginSingleLineTextInput(
+      id: inputComponentID, editing: inputTextID, width: inputWidth, height: inputHeight)
+    wire.singleLineCoreText(
+      id: labelComponentID, reading: inputTextID, fontSize: labelFontSize, width: labelWidth)
+    wire.end()
+    if branches == .aroundInput {
+      wire.text(id: secondBranchTextID, reading: stringIDs.secondBranch)
+      wire.end()
+    }
+    wire.text(id: mirrorComponentID, reading: inputTextID)
+    if branches == .besideInput {
+      wire.beginStateLayout(id: stateLayoutID, showingIndexOf: branchIndexID)
+      wire.text(id: firstBranchTextID, reading: stringIDs.firstBranch)
+      wire.text(id: secondBranchTextID, reading: stringIDs.secondBranch)
+      wire.end()
+    }
+    if let actionComponentID {
+      wire.clickableBox(id: actionComponentID, side: labelHeight, hostActionID: 30)
+    }
+    if let siblingDrawTime {
+      wire.canvasDrawingASquare(id: canvasID, side: 10, from: siblingDrawTime)
+    }
+    wire.end(2)
+    return wire.data
+  }
+
+  /// How the mirror lays out in ``fixedText(mirror:)``.
+  enum Mirror {
+    /// Exactly 100×20 and one line, like the label: an edit may update both in place.
+    case fixedSize
+    /// Sized by its text, so an edit can change the column's layout.
+    case wrapping
+  }
+
+  /// A static document whose label is exactly 100×20 and one line, followed by the mirror and a
+  /// 20-point box no text binds.
+  static func fixedText(mirror: Mirror = .fixedSize) -> Data {
+    let wire = NativeTestWire()
+    wire.header(width: documentWidth, height: documentHeight)
+    wire.string(id: inputTextID, initialText)
+    wire.beginRoot()
+    wire.beginColumn(id: columnID, spacing: columnSpacing)
+    wire.beginSingleLineTextInput(
+      id: inputComponentID, editing: inputTextID, width: inputWidth, height: inputHeight)
+    wire.singleLineCoreText(
+      id: labelComponentID, reading: inputTextID, fontSize: labelFontSize, width: labelWidth,
+      height: labelHeight)
+    wire.end()
+    switch mirror {
+    case .fixedSize:
+      wire.singleLineCoreText(
+        id: mirrorComponentID, reading: inputTextID, fontSize: labelFontSize, width: labelWidth,
+        height: labelHeight)
+    case .wrapping:
+      wire.text(id: mirrorComponentID, reading: inputTextID)
+    }
+    wire.box(id: unrelatedBoxID, size: labelHeight)
+    wire.end(2)
+    return wire.data
+  }
+}
+
+// MARK: - Wire operations
+
+/// The AndroidX operations the text input documents are written from, one builder per operation.
+extension NativeTestWire {
+  /// `TextData`: string `id` holding `value`.
+  func string(id: Int, _ value: String) { u8(Op.dataText).int(id).utf8(value) }
+
+  /// `IntegerConstant`: integer `id` holding `value`.
+  func integer(id: Int, _ value: Int) { u8(Op.dataInt).int(id).int(value) }
+
+  /// A `ColumnLayout` `id` at the start of both axes with `spacing` between its children; closed
+  /// by `end()`.
+  func beginColumn(id: Int, spacing: Float) {
+    u8(Op.layoutColumn).int(id).int(Self.noAnimationID)
+    int(NativeSwiftPositioning.start).int(NativeSwiftPositioning.start).float(spacing)
+  }
+
+  /// A `StateLayout` `id` showing the child the integer `indexID` selects; closed by `end()`.
+  func beginStateLayout(id: Int, showingIndexOf indexID: Int) {
+    u8(Op.layoutState).int(id).int(Self.noAnimationID)
+    int(NativeSwiftPositioning.start).int(NativeSwiftPositioning.start).int(indexID)
+  }
+
+  /// A `TextInputLayout` `id` editing string `textID`, exactly `width`×`height`, whose one
+  /// attribute makes it single-line; closed by `end()`.
+  func beginSingleLineTextInput(id: Int, editing textID: Int, width: Float, height: Float) {
+    typealias Attribute = NativeSwiftTextInputAttribute
+    u8(Op.layoutTextInput).int(id).int(Self.noAnimationID).int(textID)
+    u16(1).u8(Attribute.inputFlags.rawValue).int(Attribute.singleLine)
+    exactSize(width: width, height: height)
+  }
+
+  /// A `CoreText` `id` showing string `textID` in one line at `fontSize`, `width` wide and, when
+  /// given, `height` high; then its container end.
+  func singleLineCoreText(
+    id: Int, reading textID: Int, fontSize: Float, width: Float, height: Float? = nil
+  ) {
+    typealias Property = NativeSwiftTextProperty
+    let propertyCount = 3
+    u8(Op.coreText).int(textID).u16(propertyCount)
+    u8(Property.componentID).int(id)
+    u8(Property.fontSize).float(fontSize)
+    u8(Property.maxLines).int(1)
+    exactSize(width: width, height: height)
+    end()
+  }
+
+  /// A box `id` of exactly `side`×`side` whose click runs host action `hostActionID`.
+  func clickableBox(id: Int, side: Float, hostActionID: Int) {
+    u8(Op.layoutBox).int(id).int(Self.noAnimationID)
+    int(NativeSwiftPositioning.start).int(NativeSwiftPositioning.start)
+    exactSize(width: side, height: side)
+    u8(Op.modifierClick).u8(Op.hostAction).int(hostActionID).u8(Op.containerEnd)
+    end()
+  }
+
+  /// A `CanvasLayout` `id` that draws a `side`×`side` square for one second from `startTime` on
+  /// the animation clock, and nothing before.
+  func canvasDrawingASquare(id: Int, side: Float, from startTime: Float) {
+    let impulseDuration: Float = 1
+    u8(Op.layoutCanvas).int(id).int(Self.noAnimationID)
+    u8(Op.impulseStart).float(impulseDuration).float(startTime)
+    u8(Op.drawRect).float(0).float(0).float(side).float(side)
+    end(2)
+  }
+
+  /// Width and height modifiers of exact sizes; no height modifier when `height` is nil.
+  func exactSize(width: Float, height: Float?) {
+    u8(Op.modifierWidth).int(NativeSwiftDimensionType.exact).float(width)
+    if let height { u8(Op.modifierHeight).int(NativeSwiftDimensionType.exact).float(height) }
+  }
+
+  /// A big-endian 16-bit count.
+  @discardableResult
+  func u16(_ value: Int) -> Self { u8(value >> 8).u8(value) }
+}
