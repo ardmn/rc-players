@@ -418,8 +418,12 @@
     #if os(iOS)
       /// Allows a document's plain single-line TextInputLayout to present a platform text editor.
       public var allowsDocumentTextEditing = false {
-        didSet { documentView?.allowsDocumentTextEditing = allowsDocumentTextEditing }
+        didSet {
+          if !allowsDocumentTextEditing { cancelDeferredTextInput() }
+          documentView?.allowsDocumentTextEditing = allowsDocumentTextEditing
+        }
       }
+      private var deferredTextInput: Task<Void, Never>?
     #endif
 
     public var onDiagnostics: (RemoteComposeNativePlayerDiagnostics) -> Void
@@ -805,6 +809,10 @@
     /// input. Anything already awaiting the engine is discarded when it returns.
     private func abandonWork() {
       generation &+= 1
+      #if os(iOS)
+        cancelDeferredTextInput()
+        documentView?.endTextInput(discarding: true)
+      #endif
       switch state {
       case .loading(let task): task.cancel()
       case .presenting(let presentation): presentation.abandon()
@@ -1703,19 +1711,18 @@
         #if os(iOS)
           nextView.allowsDocumentTextEditing = allowsDocumentTextEditing
           nextView.requestTextInput = { [weak self] componentID in
-            guard let self, let presentation = self.openPresentation else { return nil }
-            let generation = self.generation
-            let input = await presentation.engine.textInput(componentID: componentID)
-            return generation == self.generation ? input : nil
+            await self?.requestTextInput(componentID: componentID)
           }
-          nextView.returnTextInput = { [weak self] value, componentID, completion in
-            guard let self else { completion(false); return }
-            self.enqueue(.textInput(value, componentID: componentID)) {
-              completion($0 == .accepted)
+          nextView.returnTextInput = { [weak self] value, componentID, closing, completion in
+            guard let self else {
+              completion(false)
+              return
             }
+            self.returnTextInput(
+              value, componentID: componentID, closing: closing, completion: completion)
           }
         #endif
-        replaceDocumentView(with: nextView)
+        replaceDocumentView(with: nextView, preservingTextInput: !sessionChanged)
       }
       invalidateIntrinsicContentSize()
       frameSchedule = model.frameSchedule
@@ -1772,6 +1779,63 @@
       }
     }
 
+    #if os(iOS)
+      private func requestTextInput(componentID: Int) async -> (
+        value: String, labelComponentID: Int?
+      )? {
+        guard let presentation = openPresentation else { return nil }
+        let generation = self.generation
+        // When a closing draft had to wait for queue space, read the value after it is resolved.
+        await deferredTextInput?.value
+        guard !Task.isCancelled, generation == self.generation, allowsDocumentTextEditing else {
+          return nil
+        }
+        let input = await presentation.engine.textInput(componentID: componentID)
+        return generation == self.generation ? input : nil
+      }
+
+      private func returnTextInput(
+        _ value: String, componentID: Int, closing: Bool, completion: @escaping (Bool) -> Void
+      ) {
+        let input = NativePlayerEngine.Input.textInput(value, componentID: componentID)
+        guard closing else {
+          enqueue(input) { completion($0 == .accepted) }
+          return
+        }
+        let generation = self.generation
+        let availability = inputAvailability
+        let mark = availability.mark
+        enqueue(input) { [weak self] admission in
+          guard admission == .deferred, let self, generation == self.generation else {
+            completion(admission == .accepted)
+            return
+          }
+          // Keep one final draft until the bounded queue has room. Normal edits enter the queue
+          // directly, so writes and gestures already enqueued keep their order.
+          self.deferredTextInput = Task { [weak self] in
+            var mark = mark
+            while !Task.isCancelled {
+              await availability.wait(after: mark)
+              guard !Task.isCancelled, let self, generation == self.generation else { break }
+              mark = availability.mark
+              let result = await self.admit(input)
+              if result != .deferred {
+                if !Task.isCancelled { self.deferredTextInput = nil }
+                completion(result == .accepted)
+                return
+              }
+            }
+            completion(false)
+          }
+        }
+      }
+
+      private func cancelDeferredTextInput() {
+        deferredTextInput?.cancel()
+        deferredTextInput = nil
+      }
+    #endif
+
     // MARK: - View
 
     public override func sizeThatFits(_ size: CGSize) -> CGSize {
@@ -1811,9 +1875,18 @@
       updateFrameDriver()
     }
 
-    private func replaceDocumentView(with nextView: NativeDocumentView) {
-      documentView?.removeFromSuperview()
-      insertSubview(nextView, belowSubview: errorLabel)
+    private func replaceDocumentView(with nextView: NativeDocumentView, preservingTextInput: Bool) {
+      let previous = documentView
+      #if os(iOS)
+        if preservingTextInput, let previous, previous.hasActiveTextInput {
+          insertSubview(nextView, belowSubview: errorLabel)
+          nextView.frame = bounds
+          nextView.layoutIfNeeded()
+          previous.transferTextInput(to: nextView)
+        }
+      #endif
+      previous?.removeFromSuperview()
+      if nextView.superview == nil { insertSubview(nextView, belowSubview: errorLabel) }
       documentView = nextView
       setNeedsLayout()
       // A replaced tree drops every element VoiceOver knew; tell it to re-read the screen. An

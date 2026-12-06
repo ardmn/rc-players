@@ -1,5 +1,7 @@
 #if os(iOS)
   import Foundation
+  @testable import RcNativePlayerCore
+  import RcNativePlayerTestDocuments
   import Testing
   import UIKit
 
@@ -83,7 +85,7 @@
     }
 
     @Test func aMarkedDraftStaysInTheNativeIMEUntilCommitted() async throws {
-      let (view, window, document) = try await openEditable()
+      let (view, window, document) = try await openEditable(data: namedTextInput())
       defer { window.isHidden = true }
       let labels = textLabels(in: document)
       let editor = try await startEditing(document, on: #require(labels.first))
@@ -95,19 +97,221 @@
       document.textInputChanged()
       #expect(view.queuedInputCount == 0)
       #expect(mirror.text == "initial")
+      #expect(await view.setString("host update", for: "message"))
+      #expect(mirror.text == "host update")
+      #expect(editor.text == "漢")
+      #expect(editor.markedTextRange != nil)
 
       editor.unmarkText()
-      document.textInputChanged()
       try await waitUntil("committed IME draft reaches the document") { mirror.text == "漢" }
       #expect(editor.isFirstResponder)
     }
 
+    @Test func aHostWriteRefreshesTheEditorAndItsRejectedEditBaseline() async throws {
+      let limits = try RemoteComposeNativeExecutionLimits(maximumTextBytes: 40)
+      var errors: [RemoteComposeNativePlayerError] = []
+      let (view, window, document) = try await openEditable(
+        data: namedTextInput(), limits: limits, onError: { errors.append($0) })
+      defer { window.isHidden = true }
+      let labels = textLabels(in: document)
+      let editor = try await startEditing(document, on: #require(labels.first))
+      let caret = try #require(editor.position(from: editor.beginningOfDocument, offset: 5))
+      editor.selectedTextRange = editor.textRange(from: caret, to: caret)
+
+      #expect(await view.setString("from host", for: "message"))
+      view.layoutIfNeeded()
+      try await waitUntil("an admitted host write appears in the editor") {
+        editor.text == "from host"
+      }
+      #expect(editor.isFirstResponder)
+      let selection = try #require(editor.selectedTextRange)
+      #expect(editor.offset(from: editor.beginningOfDocument, to: selection.start) == 5)
+
+      editor.text = String(repeating: "x", count: 64)
+      document.textInputChanged()
+      try await waitUntil("budget failure rolls back to the newest admitted host value") {
+        !errors.isEmpty && editor.text == "from host"
+      }
+      #expect(labels.last?.text == "from host")
+    }
+
+    @Test func switchingAnUnrelatedStateBranchPreservesAnOpenComposition() async throws {
+      let (view, window, document) = try await openEditable(data: namedTextInput(stateLayout: true))
+      defer { window.isHidden = true }
+      let anchor = try #require(textLabel(in: document, componentID: 4))
+      let editor = try await startEditing(document, on: anchor)
+      markText(in: editor)
+
+      #expect(await view.setInteger(1, for: "branch"))
+      view.layoutIfNeeded()
+      #expect(textLabel(in: document, componentID: 4) === anchor)
+      #expect(textLabel(in: document, componentID: 8)?.superview?.isHidden == false)
+      try checkComposition(in: document, editor: editor)
+
+      view.allowsDocumentTextEditing = false
+      #expect(!editor.isFirstResponder)
+      #expect(editor.superview == nil)
+      #expect(!anchor.isHidden)
+    }
+
+    @Test func aFrameThatRemountsTheRootKeepsTheEditorAndItsPendingText() async throws {
+      let siblingDrawTime: Float = 10_000
+      let data = namedTextInput(siblingDrawTime: siblingDrawTime)
+      let (view, window, document) = try await openEditable(data: data)
+      defer { window.isHidden = true }
+      let editor = try await startEditing(
+        document, on: #require(textLabel(in: document, componentID: 4)))
+      let send = try #require(document.returnTextInput)
+      var complete: (() -> Void)?
+      document.returnTextInput = { value, id, closing, reply in
+        send(value, id, closing) { accepted in
+          complete = { reply(accepted) }
+        }
+      }
+      editor.text = "sent"
+      document.textInputChanged()
+      try await waitUntil("the first edit is admitted with its reply held") { complete != nil }
+      markText(in: editor)
+
+      view.renderFrame(at: TimeInterval(siblingDrawTime))
+      try await waitUntil("the frame with newly present sibling drawing replaces the root") {
+        document.superview == nil
+      }
+      let next = try #require(view.subviews.compactMap { $0 as? NativeDocumentView }.first)
+      #expect(textLabel(in: next, componentID: 4)?.isHidden == true)
+      try checkComposition(in: next, editor: editor)
+
+      editor.unmarkText()
+      let completeFirstWrite = try #require(complete)
+      completeFirstWrite()
+      try await waitUntil("the real session and its new root receive the carried draft") {
+        textLabel(in: next, componentID: 5)?.text == "漢字"
+      }
+      #expect(editor.isFirstResponder)
+
+      view.load(androidXDocument)
+      #expect(editor.superview == nil)
+      #expect(!editor.isFirstResponder)
+      try await waitUntil("the replacement document opens") { !view.isOpeningDocument }
+      #expect(descendants(of: view).allSatisfy { !($0 is UITextField) })
+    }
+
+    @Test func switchingAwayFromTheInputBranchClosesItsEditor() async throws {
+      let data = namedTextInput(stateLayout: true, inputInState: true)
+      let (view, window, document) = try await openEditable(data: data)
+      defer { window.isHidden = true }
+      let editor = try await startEditing(
+        document, on: #require(textLabel(in: document, componentID: 4)))
+      markText(in: editor)
+
+      #expect(await view.setInteger(1, for: "branch"))
+      view.layoutIfNeeded()
+      #expect(!editor.isFirstResponder)
+      #expect(editor.superview == nil)
+      #expect(textLabel(in: document, componentID: 5)?.text == "initial")
+    }
+
+    @Test func closingWithAFullQueueRetainsTheFinalDraftUntilItIsAdmitted() async throws {
+      let (view, window, document) = try await openEditable(data: namedTextInput(stateLayout: true))
+      defer { window.isHidden = true }
+      let editor = try await startEditing(
+        document, on: #require(textLabel(in: document, componentID: 4)))
+      let mirror = try #require(textLabel(in: document, componentID: 5))
+      let writes = (0..<300).map { index in
+        Task { @MainActor in await view.setInteger(index % 2, for: "branch") }
+      }
+      let queuedAtDismissal = await Task { @MainActor in
+        let queued = view.queuedInputCount
+        editor.text = "last draft"
+        document.handleTap(at: CGPoint(x: 150, y: 96))
+        return queued
+      }.value
+      #expect(queuedAtDismissal == 256)
+      #expect(!editor.isFirstResponder)
+      #expect(editor.superview == nil)
+      for write in writes { _ = await write.value }
+      try await waitUntil("the closing draft reaches the document as the queue drains") {
+        mirror.text == "last draft"
+      }
+    }
+
+    private func markText(in editor: UITextField) {
+      editor.selectedTextRange = editor.textRange(
+        from: editor.beginningOfDocument, to: editor.endOfDocument)
+      editor.setMarkedText("漢字", selectedRange: NSRange(location: 1, length: 0))
+    }
+
+    private func checkComposition(in document: NativeDocumentView, editor: UITextField) throws {
+      #expect(editor.isDescendant(of: document))
+      #expect(editor.isFirstResponder)
+      #expect(editor.text == "漢字")
+      #expect(editor.markedTextRange != nil)
+      let selection = try #require(editor.selectedTextRange)
+      #expect(editor.offset(from: editor.beginningOfDocument, to: selection.start) == 1)
+    }
+
+    private func namedTextInput(
+      stateLayout: Bool = false, inputInState: Bool = false, siblingDrawTime: Float? = nil
+    ) -> Data {
+      typealias Op = NativeSwiftWireOpcode
+      typealias InputAttribute = NativeSwiftTextInputAttribute
+      let wire = NativeTestWire()
+      let inputTextID = 20
+      let branchIndexID = 21
+      let firstBranchTextID = 22
+      let secondBranchTextID = 23
+      wire.u8(Op.header).int(7).int(0).int(0).int(160).int(100).int(0).int(0)
+      wire.u8(Op.dataText).int(inputTextID).utf8("initial")
+      wire.named(inputTextID, NativeTestWire.NamedType.string, "message")
+      if stateLayout {
+        wire.u8(Op.dataInt).int(branchIndexID).int(0)
+        wire.named(branchIndexID, NativeTestWire.NamedType.int, "branch")
+        wire.u8(Op.dataText).int(firstBranchTextID).utf8("First branch")
+        wire.u8(Op.dataText).int(secondBranchTextID).utf8("Second branch")
+      }
+      wire.u8(Op.layoutRoot).int(1)
+      wire.u8(Op.layoutColumn).int(2).int(-1).int(1).int(1).float(8)
+      if inputInState { wire.u8(Op.layoutState).int(6).int(-1).int(1).int(1).int(branchIndexID) }
+      wire.u8(Op.layoutTextInput).int(3).int(-1).int(inputTextID).u8(0).u8(1)
+      wire.u8(InputAttribute.inputFlags.rawValue).int(InputAttribute.singleLine)
+      wire.u8(Op.modifierWidth).int(NativeSwiftDimensionType.exact).float(120)
+      wire.u8(Op.modifierHeight).int(NativeSwiftDimensionType.exact).float(32)
+      wire.u8(Op.coreText).int(inputTextID).u8(0).u8(3)
+      wire.u8(NativeSwiftTextProperty.componentID).int(4)
+      wire.u8(NativeSwiftTextProperty.fontSize).float(16)
+      wire.u8(NativeSwiftTextProperty.maxLines).int(1)
+      wire.u8(Op.modifierWidth).int(NativeSwiftDimensionType.exact).float(100)
+      wire.u8(Op.containerEnd).u8(Op.containerEnd)
+      if inputInState {
+        wire.text(id: 8, reading: secondBranchTextID)
+        wire.u8(Op.containerEnd)
+      }
+      wire.text(id: 5, reading: inputTextID)
+      if stateLayout, !inputInState {
+        wire.u8(Op.layoutState).int(6).int(-1).int(1).int(1).int(branchIndexID)
+        wire.text(id: 7, reading: firstBranchTextID)
+        wire.text(id: 8, reading: secondBranchTextID)
+        wire.u8(Op.containerEnd)
+      }
+      if let siblingDrawTime {
+        // The canvas view appears when this impulse contributes its first draw command, which
+        // forces a fresh UIKit root in the same document session.
+        wire.u8(Op.layoutCanvas).int(9).int(-1)
+        wire.u8(Op.impulseStart).float(1).float(siblingDrawTime)
+        wire.u8(Op.drawRect).float(0).float(0).float(10).float(10)
+        wire.u8(Op.containerEnd).u8(Op.containerEnd)
+      }
+      wire.u8(Op.containerEnd).u8(Op.containerEnd)
+      return wire.data
+    }
+
     private func openEditable(
-      limits: RemoteComposeNativeExecutionLimits = .init(),
+      data: Data? = nil, limits: RemoteComposeNativeExecutionLimits = .init(),
       onError: @escaping (RemoteComposeNativePlayerError) -> Void = { _ in }
     ) async throws -> (RemoteComposeNativePlayerView, UIWindow, NativeDocumentView) {
       let view = RemoteComposeNativePlayerView(
-        data: androidXDocument, executionLimits: limits, resourceResolver: nil, onError: onError)
+        data: data ?? androidXDocument, executionLimits: limits, resourceResolver: nil,
+        onError: onError)
       view.allowsDocumentTextEditing = true
       let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 160, height: 100))
       let controller = UIViewController()
@@ -131,6 +335,12 @@
         descendants(of: document).contains { $0 is UITextField && $0.isFirstResponder }
       }
       return try #require(descendants(of: document).compactMap { $0 as? UITextField }.first)
+    }
+
+    private func textLabel(in view: UIView, componentID: Int) -> UILabel? {
+      textLabels(in: view).first {
+        $0.accessibilityIdentifier?.hasPrefix("rc-native-text-\(componentID)-") == true
+      }
     }
 
     private func textLabels(in view: UIView) -> [UILabel] {
