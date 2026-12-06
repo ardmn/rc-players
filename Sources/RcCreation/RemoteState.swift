@@ -1,7 +1,6 @@
 import RcWireOperations
 
-/// A value the document owns at the place a view is inserted, as SwiftUI's `State`: the player
-/// keeps it and actions write it as the document plays, with no host round trip.
+/// A value a view owns where it is inserted, as SwiftUI's `State`, kept and written by the player.
 ///
 /// ```swift
 /// struct WiFiRow: RemoteView {
@@ -16,11 +15,10 @@ import RcWireOperations
 /// }
 /// ```
 ///
-/// The value is a ``RemoteBool``, ``RemoteInt``, ``RemoteFloat`` or ``RemoteString`` the player
-/// resolves; read it in a remote condition or expression, and pass `$isOn` to a control or a
-/// child's ``RemoteBinding``. Each insertion of a view gets its own storage, so two insertions of
-/// one view value are independent. The storage has no name, so a host cannot see or write it; use
-/// a ``RemoteVariable`` for a value the host shares.
+/// Each insertion of a view gets its own storage, as in SwiftUI. Read the value in a remote
+/// condition or expression; pass `$isOn` to a control or to a child's ``RemoteBinding``.
+///
+/// The storage has no name, so hosts cannot see it: share host values through ``RemoteVariable``.
 @propertyWrapper
 public struct RemoteState<Value: Hashable & Sendable>: Sendable {
   let storage: RemoteStateStorage
@@ -92,9 +90,8 @@ extension RemoteState where Value == RemoteString {
   public init(initialValue: RemoteString) { self.init(wrappedValue: initialValue) }
 }
 
-/// A reference to a value a view does not own: another view's ``RemoteState`` or a host's
-/// ``RemoteVariable``. Reads are what the player resolves, and actions that take the binding write
-/// the owner's storage. Receive one in a child view as SwiftUI's `Binding`:
+/// A view's access to a value it does not own, as SwiftUI's `Binding`: actions write the owner's
+/// ``RemoteState`` or the host's ``RemoteVariable``.
 ///
 /// ```swift
 /// struct WiFiSwitch: RemoteView {
@@ -218,6 +215,49 @@ final class RemoteStateInstallations: @unchecked Sendable {
 
   func pop(_ storage: RemoteStateStorage) {
     slots[ObjectIdentifier(storage)]?.removeLast()
+  }
+}
+
+extension RemoteWriter {
+  /// Gives each ``RemoteState`` that `view` holds a slot for this insertion, as SwiftUI installs a
+  /// view's state where it is inserted: a new data id holding the initial value.
+  func installStates(of view: some RemoteView) throws(RemoteEncodingError)
+    -> [RemoteStateStorage]
+  {
+    let owner: Any = (view as? any RemoteStateForwarding)?.forwardedStateOwner ?? view
+    let storages = Mirror(reflecting: owner).children.compactMap {
+      ($0.value as? any RemoteStateInstallable)?.installableStorage
+    }
+    for storage in storages {
+      let slotID = newDataID()
+      switch storage.initial {
+      case .integer(let integer):
+        declare(.integerConstant(IntegerConstant(id: slotID, value: try Self.int32(integer))))
+      case .float(let float):
+        declare(.floatConstant(FloatConstant(id: slotID, value: try Self.finite(float))))
+      case .string(let text):
+        declare(.textData(TextData(textId: slotID, text: text)))
+      case .notConstant:
+        throw RemoteEncodingError.nonConstantStateInitial
+      }
+      stateInstallations.push(slotID, for: storage)
+    }
+    return storages
+  }
+
+  /// Runs `body` with this writer's slots visible to the ``RemoteState`` reads it evaluates.
+  func withStateInstallations(_ body: () throws(RemoteEncodingError) -> Void)
+    throws(RemoteEncodingError)
+  {
+    let result = RemoteStateInstallations.$current.withValue(stateInstallations) {
+      () -> Result<Void, RemoteEncodingError> in
+      do throws(RemoteEncodingError) {
+        return .success(try body())
+      } catch {
+        return .failure(error)
+      }
+    }
+    try result.get()
   }
 }
 

@@ -187,6 +187,9 @@ private struct LeakedState {
 }
 
 private struct Counters: RemoteView {
+  /// A binary fraction, so two taps from 0.5 print exactly "1.00".
+  static let levelStep = 0.25
+
   @RemoteState private var count = 0
   @RemoteState private var level = 0.5
   @RemoteState private var name = "Initial"
@@ -194,7 +197,8 @@ private struct Counters: RemoteView {
   var body: some RemoteView {
     RemoteVStack(spacing: 0) {
       RemoteButton(
-        "Add", action: .set($count, to: count + 1), .set($level, to: level + 0.25),
+        "Add", action: .set($count, to: count + 1),
+        .set($level, to: level + RemoteFloat(Self.levelStep)),
         .set($name, to: "Updated"))
       RemoteText("Count \(count)")
       RemoteText("Level \(level, decimals: 2)")

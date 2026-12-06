@@ -71,12 +71,12 @@ package final class RemoteWriter {
     return nextComponentID
   }
 
-  private func newDataID() -> Int32 {
+  func newDataID() -> Int32 {
     defer { nextDataID += 1 }
     return nextDataID
   }
 
-  private func declare(_ operation: WireOperation) { declarations.append(operation) }
+  func declare(_ operation: WireOperation) { declarations.append(operation) }
 
   private func emit(_ operation: WireOperation) { body.append(operation) }
 
@@ -522,33 +522,7 @@ package final class RemoteWriter {
   }
 
   /// The slots of the views being written, which their ``RemoteState`` properties read.
-  private let stateInstallations = RemoteStateInstallations()
-
-  /// Gives each ``RemoteState`` that `view` holds a slot for this insertion, as SwiftUI installs a
-  /// view's state where it is inserted: a new data id holding the initial value.
-  private func installStates(of view: some RemoteView) throws(RemoteEncodingError)
-    -> [RemoteStateStorage]
-  {
-    let owner: Any = (view as? any RemoteStateForwarding)?.forwardedStateOwner ?? view
-    let storages = Mirror(reflecting: owner).children.compactMap {
-      ($0.value as? any RemoteStateInstallable)?.installableStorage
-    }
-    for storage in storages {
-      let id = newDataID()
-      switch storage.initial {
-      case .integer(let value):
-        declare(.integerConstant(IntegerConstant(id: id, value: try Self.int32(value))))
-      case .float(let value):
-        declare(.floatConstant(FloatConstant(id: id, value: try Self.finite(value))))
-      case .string(let text):
-        declare(.textData(TextData(textId: id, text: text)))
-      case .notConstant:
-        throw RemoteEncodingError.nonConstantStateInitial
-      }
-      stateInstallations.push(id, for: storage)
-    }
-    return storages
-  }
+  let stateInstallations = RemoteStateInstallations()
 
   /// Runs `body` with `modifier` applied to the next built-in view it writes.
   func withModifier(
@@ -563,15 +537,7 @@ package final class RemoteWriter {
   func writeRoot(_ content: any RemoteView) throws(RemoteEncodingError) {
     emit(.rootLayout(RootLayout(componentId: newComponentID())))
     parents.append(.root)
-    let result = RemoteStateInstallations.$current.withValue(stateInstallations) {
-      () -> Result<Void, RemoteEncodingError> in
-      do throws(RemoteEncodingError) {
-        return .success(try write(content))
-      } catch {
-        return .failure(error)
-      }
-    }
-    try result.get()
+    try withStateInstallations { () throws(RemoteEncodingError) in try write(content) }
     parents.removeLast()
     emit(.containerEnd(ContainerEnd()))
   }
