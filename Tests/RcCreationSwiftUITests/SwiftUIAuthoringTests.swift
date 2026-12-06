@@ -104,6 +104,55 @@ import Testing
     #expect(events.contains { if case .namedAction(name: "go", _) = $0 { true } else { false } })
   }
 
+  @Test func tapBuilderEmitsNamedEventsInOrderFromAClippedView() throws {
+    let document = RemoteDocument(width: 120, height: 60) {
+      RemoteText("Details")
+        .foregroundStyle(.adaptive(light: .hex(0x004784), dark: .hex(0xA5D2FF)))
+        .padding(8)
+        .background(.white)
+        .clipShape(RemoteRectangle())
+        .onTapGesture {
+          RemoteAction.host("openDetails")
+          RemoteAction.host("trackDetailsTap")
+        }
+    }
+    let bytes = try document.encode()
+    let operations = try WireDocument.load(from: bytes).operations
+    #expect(operations.filter { $0.opCode == .clipRectModifierOperation }.count == 1)
+
+    let session = try NativeSwiftDocumentSession.open(data: Data(bytes))
+    let root = try session.snapshot().root
+    let clickable = flatten(root).filter(\.isClickable)
+    let target = try #require(clickable.first)
+    let events = try #require(try session.click(componentID: target.componentID, timeSeconds: 0))
+    let names = events.compactMap { event -> String? in
+      if case .namedAction(let name, _) = event { name } else { nil }
+    }
+    #expect(names == ["openDetails", "trackDetailsTap"])
+  }
+
+  @Test func aToggleAndAnotherViewShareTheSameDocumentVariable() throws {
+    let wifi = RemoteVariable("wifi", default: false)
+    let document = RemoteDocument(width: 240, height: 100) {
+      RemoteVStack(alignment: .leading, spacing: 8) {
+        RemoteToggle("Wi-Fi", isOn: wifi)
+        RemoteText("Connected").visible(if: RemoteBool(wifi))
+      }
+    }
+    let session = try NativeSwiftDocumentSession.open(data: Data(document.encode()))
+    func visibleNodes(_ node: NativeSwiftNodeSnapshot) -> [NativeSwiftNodeSnapshot] {
+      guard node.visibility == NativeSwiftVisibility.visible else { return [] }
+      return [node] + node.children.flatMap(visibleNodes)
+    }
+
+    let before = visibleNodes(try session.snapshot().root)
+    #expect(!before.contains { $0.text?.value == "Connected" })
+    let toggle = try #require(before.first { $0.isClickable })
+    _ = try session.click(componentID: toggle.componentID, timeSeconds: 0)
+    let after = visibleNodes(try session.snapshot().root)
+    #expect(after.contains { $0.text?.value == "Connected" })
+  }
+
   private func renderedNodes(_ document: RemoteDocument) throws -> [NativeSwiftNodeSnapshot] {
     let session = try NativeSwiftDocumentSession.open(data: Data(document.encode()))
     return flatten(try session.snapshot().root)

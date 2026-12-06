@@ -206,7 +206,7 @@
         RemoteColor.red
           .frame(width: CGFloat(childWidth), height: CGFloat(childHeight))
           .offset(CGSize(width: displacement, height: 0))
-          .clipped()
+          .clipShape(RemoteRectangle())
       }
       #expect(
         try redBounds(document)

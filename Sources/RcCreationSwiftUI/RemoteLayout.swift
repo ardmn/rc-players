@@ -92,6 +92,11 @@ extension RemoteView {
     AuthoredView(body: RemoteAuthoringLayout.clipped(self))
   }
 
+  /// Clips drawing outside the rectangular bounds of the view.
+  public func clipShape(_: RemoteRectangle) -> some RemoteView {
+    clipped()
+  }
+
   public func opacity(_ opacity: Double) -> some RemoteView {
     AuthoredView(body: RemoteAuthoringLayout.opacity(self, opacity))
   }

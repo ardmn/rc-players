@@ -47,3 +47,12 @@ extension RemoteButton where Label == RemoteText {
     self.init(role: role, action: action) { RemoteText(title) }
   }
 }
+
+extension RemoteView {
+  /// Records actions for a single tap. The builder runs while authoring the document.
+  public func onTapGesture(
+    @RemoteActionBuilder perform: () -> [RemoteAction]
+  ) -> some RemoteView {
+    onTapGesture(perform())
+  }
+}
