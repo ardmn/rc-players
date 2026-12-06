@@ -156,9 +156,13 @@
       "RemoteImage.init(png:pixelWidth:pixelHeight:)"
     ],
     "tests": [
-      "imagesAreDeclaredOnce"
+      "imagesAreDeclaredOnce",
+      "imageKeepsIntrinsicSizeInLargerFrame"
     ],
-    "documentation": "image"
+    "documentation": "image",
+    "referenceTests": [
+      "imageKeepsIntrinsicSizeInLargerFrame"
+    ]
   },
   {
     "section": "Content and controls",
@@ -247,9 +251,15 @@
       "RemoteCanvas.init(_:)"
     ],
     "tests": [
-      "typedColorsAreAcceptedByModifiersAndCanvasDrawing"
+      "typedColorsAreAcceptedByModifiersAndCanvasDrawing",
+      "copiedCanvasContextTransformsOnlyItsDraws",
+      "canvasTranslationReadsEachCanvasLiveSize"
     ],
-    "documentation": "canvas"
+    "documentation": "canvas",
+    "referenceTests": [
+      "copiedCanvasContextTransformsOnlyItsDraws",
+      "canvasTranslationReadsEachCanvasLiveSize"
+    ]
   },
   {
     "section": "Color and shapes",
@@ -936,27 +946,107 @@
     "section": "Content and controls",
     "apple": "View.aspectRatio",
     "status": "Partial",
-    "behavior": "RemoteImage can preserve its intrinsic aspect ratio in fit or fill mode. Arbitrary ratios and the general view modifier are unavailable.",
+    "behavior": "RemoteImage selects intrinsic fit or fill modes. A centered, resizable fit is covered. Arbitrary ratios and SwiftUI layout measurement need separate verification.",
     "remote": [
       "RemoteImage.aspectRatio(contentMode:)"
+    ],
+    "tests": [
+      "resizableImagePaintFitsInACenteredFrame"
+    ],
+    "referenceTests": [
+      "resizableImagePaintFitsInACenteredFrame"
     ]
   },
   {
     "section": "Content and controls",
     "apple": "View.scaledToFit",
     "status": "Partial",
-    "behavior": "The image-specific API fits the image while preserving aspect ratio. SwiftUI makes this modifier available on View.",
+    "behavior": "A resizable image matches centered aspect-fit pixels in a fixed frame. A surrounding background still sees the full proposal in Remote Compose, where SwiftUI measures the fitted image bounds.",
     "remote": [
       "RemoteImage.scaledToFit()"
+    ],
+    "tests": [
+      "scalingWithoutResizableKeepsIntrinsicSize",
+      "resizableImagePaintFitsInACenteredFrame"
+    ],
+    "referenceTests": [
+      "scalingWithoutResizableKeepsIntrinsicSize",
+      "resizableImagePaintFitsInACenteredFrame"
     ]
   },
   {
     "section": "Content and controls",
     "apple": "View.scaledToFill",
     "status": "Partial",
-    "behavior": "The image-specific API fills the proposed area while preserving aspect ratio. SwiftUI makes this modifier available on View.",
+    "behavior": "Selects aspect fill. The AppKit ImageLayout crop path currently draws aspect fit for the checked fixture.",
     "remote": [
       "RemoteImage.scaledToFill()"
     ]
+  },
+  {
+    "section": "Content and controls",
+    "apple": "Image.resizable",
+    "status": "Partial",
+    "behavior": "The no-argument form stretches a bitmap to the proposed frame. Cap insets and tiling are outside the current implementation.",
+    "remote": [
+      "RemoteImage.resizable()"
+    ],
+    "tests": [
+      "resizableImageStretchesToItsFrame"
+    ],
+    "referenceTests": [
+      "resizableImageStretchesToItsFrame"
+    ],
+    "documentation": "image/resizable(capinsets:resizingmode:)"
+  },
+  {
+    "section": "View modifiers",
+    "apple": "View.environment",
+    "status": "Partial",
+    "behavior": "Document authoring inherits typed values. A scoped Apple palette can read a live named color variable and preserve a nested override.",
+    "remote": [
+      "RemoteView.environment(_:_:)"
+    ],
+    "tests": [
+      "hostColorChangesTheInheritedThemeWithoutChangingAnOverride",
+      "anAdaptiveThemeRoleFollowsThePlayersAppearance"
+    ],
+    "documentation": "view/environment(_:_:)"
+  },
+  {
+    "section": "Color and shapes",
+    "apple": "GraphicsContext.translateBy",
+    "status": "Comparable",
+    "behavior": "Point-based Canvas translation composes with later transforms. Copies retain separate transforms and draw into the same canvas. Remote coordinate expressions can read live canvas size.",
+    "remote": [
+      "RemoteGraphicsContext.translateBy(x:y:)"
+    ],
+    "tests": [
+      "canvasTransformsPreserveUnitsAndDrawingOrder",
+      "copiedCanvasContextTransformsOnlyItsDraws",
+      "canvasTranslationReadsEachCanvasLiveSize"
+    ],
+    "referenceTests": [
+      "copiedCanvasContextTransformsOnlyItsDraws",
+      "canvasTranslationReadsEachCanvasLiveSize"
+    ],
+    "documentation": "graphicscontext/translateby(x:y:)"
+  },
+  {
+    "section": "Color and shapes",
+    "apple": "GraphicsContext.scaleBy",
+    "status": "Comparable",
+    "behavior": "Scale about the current origin, in drawing order with translation. Scoped to the Canvas fixtures and wire transform order covered by the tests.",
+    "remote": [
+      "RemoteGraphicsContext.scaleBy(x:y:)"
+    ],
+    "tests": [
+      "canvasTransformsPreserveUnitsAndDrawingOrder",
+      "copiedCanvasContextTransformsOnlyItsDraws"
+    ],
+    "referenceTests": [
+      "copiedCanvasContextTransformsOnlyItsDraws"
+    ],
+    "documentation": "graphicscontext/scaleby(x:y:)"
   }
 ]

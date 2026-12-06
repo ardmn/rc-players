@@ -1,0 +1,392 @@
+[
+  {
+    "title": "1. Complete the existing authoring surface",
+    "description": "Close API and behavior gaps for the components already backed by the writer and players.",
+    "targets": [
+      {
+        "families": [
+          "View",
+          "View.body",
+          "ViewBuilder",
+          "View.modifier"
+        ],
+        "scope": "Compose custom views with body, a builder and ordered modifiers. Preserve authoring-time conditional and repeated composition.",
+        "wire": [
+          "BoxLayout",
+          "RowLayout",
+          "ColumnLayout"
+        ]
+      },
+      {
+        "families": [
+          "HStack.init",
+          "VStack.init"
+        ],
+        "scope": "Preserve alignment, spacing: CGFloat? = nil and the trailing builder. Match automatic spacing for each adjacent pair, explicit spacing, and space distribution with flexible children.",
+        "wire": [
+          "RowLayout",
+          "ColumnLayout"
+        ]
+      },
+      {
+        "families": [
+          "ZStack.init",
+          "Spacer.init",
+          "Divider.init",
+          "EmptyView.init"
+        ],
+        "scope": "Built-in alignment and drawing order. Spacer minLength remains a flexible minimum. Divider follows its container axis. EmptyView consumes no space.",
+        "wire": [
+          "BoxLayout",
+          "RowLayout",
+          "ColumnLayout",
+          "WidthModifierOperation",
+          "HeightModifierOperation"
+        ]
+      },
+      {
+        "families": [
+          "View.frame",
+          "View.padding",
+          "View.offset",
+          "View.zIndex"
+        ],
+        "scope": "Fixed and flexible frame forms, their alignment, automatic and explicit insets, offset without reflow, and sibling drawing order. Check modifier order and layout proposals.",
+        "wire": [
+          "WidthModifierOperation",
+          "HeightModifierOperation",
+          "PaddingModifierOperation",
+          "OffsetModifierOperation",
+          "ZIndexModifierOperation"
+        ]
+      },
+      {
+        "families": [
+          "ScrollView.init",
+          "ForEach.init"
+        ],
+        "scope": "Single-axis scrolling with explicit and default axes. Author a fixed set of rows or children from a local sequence and preserve their order.",
+        "wire": [
+          "ColumnLayout",
+          "RowLayout",
+          "ScrollModifierOperation",
+          "Loop"
+        ]
+      },
+      {
+        "families": [
+          "Text.init",
+          "Label.init",
+          "View.font",
+          "View.fontWeight",
+          "View.bold",
+          "View.italic"
+        ],
+        "scope": "Text and simple icon labels, default and explicit typography, and inherited styles. Compare geometry and fallback fonts in the tested environments.",
+        "wire": [
+          "TextData",
+          "TextLayout",
+          "TextStyle"
+        ]
+      },
+      {
+        "families": [
+          "View.lineLimit",
+          "View.multilineTextAlignment",
+          "View.truncationMode"
+        ],
+        "scope": "Single and multiple lines, optional limits, supported alignments and truncation modes. Verify line breaks and truncation against Apple renderings.",
+        "wire": [
+          "TextLayout",
+          "TextStyle"
+        ]
+      },
+      {
+        "families": [
+          "Color.init",
+          "Color.opacity",
+          "View.foregroundStyle",
+          "View.tint",
+          "View.background",
+          "View.opacity",
+          "View.border"
+        ],
+        "scope": "Solid and appearance-dependent colors, inheritance, background sizing, borders and alpha. Compare modifier order and overlapping descendants.",
+        "wire": [
+          "PaintData",
+          "BackgroundModifierOperation",
+          "BorderModifierOperation",
+          "GraphicsLayerModifierOperation"
+        ]
+      },
+      {
+        "families": [
+          "Image.init",
+          "View.scaledToFit",
+          "View.scaledToFill",
+          "View.aspectRatio"
+        ],
+        "scope": "Raster images from authored bitmap data and, after adding resource lookup, named assets. Cover decorative and labeled forms, measured size, aspect fit, aspect fill and cropping.",
+        "wire": [
+          "BitmapData",
+          "DrawBitmapScaled",
+          "CoreSemantics"
+        ]
+      },
+      {
+        "families": [
+          "Rectangle",
+          "Circle",
+          "Ellipse",
+          "Shape.fill",
+          "Shape.stroke",
+          "View.clipped"
+        ],
+        "scope": "Standard shape geometry, solid fill and line-width stroke, and clipping to the layout rectangle. Compare the visible edges and placement.",
+        "wire": [
+          "DrawRect",
+          "DrawCircle",
+          "DrawOval",
+          "PaintData",
+          "ClipRectModifierOperation"
+        ]
+      },
+      {
+        "families": [
+          "Button.init",
+          "Toggle.init",
+          "Stepper.init",
+          "ProgressView.init",
+          "Gauge.init",
+          "View.disabled",
+          "View.buttonStyle",
+          "View.controlSize"
+        ],
+        "scope": "Title and label builders for buttons, portable actions, two-way local toggle and stepper updates, and basic progress and gauge styles. Match role, enabled state and default control behavior.",
+        "wire": [
+          "ClickModifier",
+          "HostNamedAction",
+          "ValueIntegerChangeActionOperation",
+          "CoreSemantics",
+          "StateLayout"
+        ]
+      },
+      {
+        "families": [
+          "View.accessibilityLabel",
+          "View.accessibilityValue",
+          "View.accessibilityElement"
+        ],
+        "scope": "Labels, values and supported children modes in the player's accessibility tree.",
+        "wire": [
+          "CoreSemantics"
+        ]
+      },
+      {
+        "families": [
+          "View.environment",
+          "View.hidden"
+        ],
+        "scope": "Document-supported environment keys and inherited value lookup. Hidden views preserve their layout space.",
+        "wire": [
+          "TextStyle",
+          "CoreSemantics"
+        ]
+      }
+    ]
+  },
+  {
+    "title": "2. Build the higher-level APIs from existing operations",
+    "description": "Use or extend authoring compositions and verify their layout, drawing and interaction on the players.",
+    "targets": [
+      {
+        "families": [
+          "Group",
+          "Grid",
+          "GridRow",
+          "View.overlay"
+        ],
+        "scope": "Transparent grouping, explicitly authored grid rows and shared columns, and overlay placement within the base view's measured size.",
+        "wire": [
+          "RowLayout",
+          "ColumnLayout",
+          "BoxLayout",
+          "ComponentValue"
+        ]
+      },
+      {
+        "families": [
+          "View.fixedSize",
+          "View.position"
+        ],
+        "scope": "Use the view's intrinsic size on the selected axes and place its center at the specified point. Verify intrinsic measurements and parent layout.",
+        "wire": [
+          "WidthModifierOperation",
+          "HeightModifierOperation",
+          "OffsetModifierOperation",
+          "ComponentValue"
+        ]
+      },
+      {
+        "families": [
+          "RoundedRectangle",
+          "Path.init",
+          "Path.move",
+          "Path.addLine",
+          "Path.addQuadCurve",
+          "Path.addCurve",
+          "Path.closeSubpath"
+        ],
+        "scope": "Rounded shape geometry and path construction using move, line, quadratic and cubic segments and closure.",
+        "wire": [
+          "DrawRoundRect",
+          "PathData",
+          "DrawPath"
+        ]
+      },
+      {
+        "families": [
+          "LinearGradient.init",
+          "RadialGradient.init"
+        ],
+        "scope": "Authored color stops and linear or radial geometry resolved in the rendered bounds.",
+        "wire": [
+          "PaintData"
+        ]
+      },
+      {
+        "families": [
+          "Image.resizable",
+          "Image.interpolation"
+        ],
+        "scope": "Resizable bitmap geometry with cap insets, standard stretch and tile modes, and image interpolation. Verify scaling and seams with reference images.",
+        "wire": [
+          "BitmapData",
+          "DrawBitmapScaled",
+          "PaintData"
+        ]
+      },
+      {
+        "families": [
+          "Canvas.init"
+        ],
+        "scope": "The standard renderer closure form with default options. Encode its drawing commands and verify that geometry reads track the current canvas size.",
+        "wire": [
+          "CanvasLayout",
+          "ComponentValue"
+        ]
+      },
+      {
+        "families": [
+          "GraphicsContext.fill",
+          "GraphicsContext.stroke",
+          "GraphicsContext.draw",
+          "GraphicsContext.clip"
+        ],
+        "scope": "Solid path fills and strokes, image drawing into a rect, text at a point, and scoped path clipping with the supported fill rule.",
+        "wire": [
+          "PaintData",
+          "PathData",
+          "DrawPath",
+          "DrawBitmapScaled",
+          "DrawTextAnchored",
+          "ClipPath"
+        ]
+      },
+      {
+        "families": [
+          "GraphicsContext.translateBy",
+          "GraphicsContext.scaleBy",
+          "GraphicsContext.rotate"
+        ],
+        "scope": "Match transform order and coordinate conversion for Canvas commands.",
+        "wire": [
+          "MatrixSave",
+          "MatrixRestore",
+          "MatrixTranslate",
+          "MatrixScale",
+          "MatrixRotate"
+        ]
+      },
+      {
+        "families": [
+          "Picker.init",
+          "View.pickerStyle"
+        ],
+        "scope": "A segmented picker with fixed tagged options, a title or label, two-way local selection, and accessibility. Reuse the existing RemoteSegmentedPicker composition.",
+        "wire": [
+          "StateLayout",
+          "ValueIntegerChangeActionOperation",
+          "CoreSemantics"
+        ]
+      }
+    ]
+  },
+  {
+    "title": "3. Complete behavior in the players using existing wire support",
+    "description": "Treat these as open until the selected behavior works and is verified in the relevant players.",
+    "targets": [
+      {
+        "families": [
+          "View.clipShape",
+          "View.rotationEffect",
+          "View.scaleEffect"
+        ],
+        "scope": "Clip to the selected rectangle, rounded rectangle, circle or path, and apply static rotation or scale about the supplied anchor. Verify both painted and interactive geometry.",
+        "wire": [
+          "ClipRectModifierOperation",
+          "ClipPathModifierOperation",
+          "GraphicsLayerModifierOperation"
+        ]
+      },
+      {
+        "families": [
+          "View.onTapGesture",
+          "View.onLongPressGesture"
+        ],
+        "scope": "Single and double tap through the count form, plus basic long press. Compare delivery, defaults and cancellation on the selected overloads.",
+        "wire": [
+          "ClickModifier",
+          "MultiClickModifier",
+          "TouchCancelModifier"
+        ]
+      },
+      {
+        "families": [
+          "Slider",
+          "DragGesture.init",
+          "View.gesture"
+        ],
+        "scope": "A bounded single-value slider and one drag recognizer with a coordinate space, motion updates and release or cancellation.",
+        "wire": [
+          "TouchExpression",
+          "TouchModifier",
+          "TouchUpModifier",
+          "TouchCancelModifier"
+        ]
+      },
+      {
+        "families": [
+          "TextField.init"
+        ],
+        "scope": "The single-line editable string initializer with title, binding and optional prompt. Wire support exists. Connect the authoring and native editor, then verify focus, live edits, commit and value synchronization.",
+        "wire": [
+          "TextInputLayout",
+          "TextData",
+          "CoreSemantics"
+        ]
+      },
+      {
+        "families": [
+          "View.animation"
+        ],
+        "scope": "Start a supported animation when the observed value changes. Compare continuous interpolation, duration, completion and retargeting for scalar opacity and interpolable geometry.",
+        "wire": [
+          "FloatExpression",
+          "AnimationSpec",
+          "GraphicsLayerModifierOperation"
+        ]
+      }
+    ]
+  }
+]

@@ -4,13 +4,14 @@
 
 Apple signature reference: Xcode 27.2 (27B52), macOS SDK 27.2.
 The [full Apple API table](RC_SWIFTUI_APPLE_API.csv) contains 10130 public declarations.
+The [target API scope](RC_SWIFTUI_TARGET_API.md) lists the selected compatibility contracts.
 The full table uses SDKs for macOS 27.2, iOS 27.2, Mac Catalyst 27.2, tvOS 27.2, watchOS 27.2, visionOS 27.2.
 Overloads have separate rows in the CSV. Review describes the family, and Unreviewed
 means the family has not been assessed. The table includes public declarations emitted
 by the SwiftUI and SwiftUICore symbol graphs, excluding compiler-synthesized members.
 The [Apple snapshot](swiftui-apple-api.json) records the watched overload families.
-Reference signatures: `b827351a79b2`.
-**79 reviewed cases** (49 partial, 22 unavailable, 6 comparable, 2 different model).
+Reference signatures: `dcdf46a933c1`.
+**83 reviewed cases** (51 partial, 22 unavailable, 8 comparable, 2 different model).
 Comparable describes the stated scenario. Full SwiftUI parity requires broader verification.
 
 ## Audit progress and test evidence
@@ -20,14 +21,14 @@ This total includes app, scene and platform APIs alongside view authoring.
 
 | Measure | Count |
 | --- | ---: |
-| SDK families reviewed | 79/7714 (1%) |
-| Reviewed families with a documented Remote counterpart | 57/79 (72.2%) |
-| Reviewed cases linked to an automated test | 33/79 (41.8%) |
-| Reviewed cases with a direct Apple comparison | 6/79 (7.6%) |
+| SDK families reviewed | 83/7714 (1.1%) |
+| Reviewed families with a documented Remote counterpart | 61/83 (73.5%) |
+| Reviewed cases linked to an automated test | 39/83 (47%) |
+| Reviewed cases with a direct Apple comparison | 13/83 (15.7%) |
 
 These figures measure audit progress and linked evidence. A counterpart may support only
 some scenarios. An unreviewed family may already have an equivalent in the Remote API.
-5 distinct differential tests cover the direct Apple comparisons.
+11 distinct differential tests cover the direct Apple comparisons.
 
 **Matching labels** counts distinct declaration forms from the macOS SwiftUI SDK whose
 external labels match a mapped Remote declaration. Types and defaults have separate contracts.
@@ -64,20 +65,21 @@ See the [Apple SDK inventory](#apple-sdk-inventory) and
 | Apple SwiftUI | Remote Compose | Compatibility | Matching labels | Behavior | Tests |
 | --- | --- | --- | --- | --- | --- |
 | [`Text.init`](https://developer.apple.com/documentation/swiftui/text) | `RemoteText.init(_:)` | Partial | 1/7 (14.3%) | A document string can contain runtime expressions. Apple localization and formatting overloads are outside this surface. | `clientCanComposeAViewBodyAndPassTypedInputs` |
-| [`Image.init`](https://developer.apple.com/documentation/swiftui/image) | `RemoteImage.init(png:pixelWidth:pixelHeight:)` | Partial | 0/13 (0%) | Embeds PNG bytes with dimensions. SwiftUI asset lookup and initializer overloads differ. | `imagesAreDeclaredOnce` |
+| [`Image.init`](https://developer.apple.com/documentation/swiftui/image) | `RemoteImage.init(png:pixelWidth:pixelHeight:)` | Partial | 0/13 (0%) | Embeds PNG bytes with dimensions. SwiftUI asset lookup and initializer overloads differ. | `imagesAreDeclaredOnce`<br>`imageKeepsIntrinsicSizeInLargerFrame` (Apple comparison) |
 | [`Label.init`](https://developer.apple.com/documentation/swiftui/label) | `RemoteLabel.init(_:symbol:)` | Partial | 0/4 (0%) | Title and document symbol. The symbol parameter differs from SwiftUI image and systemImage. | — |
 | [`Button.init`](https://developer.apple.com/documentation/swiftui/button) | `RemoteButton.init(_:role:action:)`<br>`RemoteButton.init(role:action:label:)` | Partial | 2/10 (20%) | Role and title or label forms are available. The action builder records portable instructions during authoring. | `buttonBuilderEmitsAHostAction` |
 | [`Toggle.init`](https://developer.apple.com/documentation/swiftui/toggle) | `RemoteToggle.init(_:isOn:)` | Partial | 1/9 (11.1%) | The isOn label matches. It takes a RemoteVariable<Bool> stored in the player session. | `aToggleAndAnotherViewShareTheSameDocumentVariable`<br>`toggleFlipsWhenItsRowIsTapped` |
 | [`Stepper.init`](https://developer.apple.com/documentation/swiftui/stepper) | `RemoteStepper.init(_:value:in:step:)` | Partial | 0/13 (0%) | The supported control changes a named numeric variable by a step within a range. | `stepperStaysInItsRange` |
 | [`ProgressView.init`](https://developer.apple.com/documentation/swiftui/progressview) | `RemoteProgressView.init(_:value:total:)`<br>`RemoteProgressView.init(_:)` | Partial | 2/10 (20%) | Determinate and indeterminate variants use the document data and styles. | `gaugeAndProgressDrawLiveArcs` |
 | [`Gauge.init`](https://developer.apple.com/documentation/swiftui/gauge) | `RemoteGauge.init(value:in:label:currentValueLabel:minimumValueLabel:maximumValueLabel:)` | Partial | 1/5 (20%) | A document number, range and string labels drive supported gauge styles. | `gaugeAndProgressDrawLiveArcs` |
-| [`Canvas.init`](https://developer.apple.com/documentation/swiftui/canvas) | `RemoteCanvas.init(_:)` | Partial | 0/2 (0%) | The builder records graphics commands during authoring. The player resolves runtime parameters in these commands. | `typedColorsAreAcceptedByModifiersAndCanvasDrawing` |
+| [`Canvas.init`](https://developer.apple.com/documentation/swiftui/canvas) | `RemoteCanvas.init(_:)` | Partial | 0/2 (0%) | The builder records graphics commands during authoring. The player resolves runtime parameters in these commands. | `typedColorsAreAcceptedByModifiersAndCanvasDrawing`<br>`copiedCanvasContextTransformsOnlyItsDraws` (Apple comparison)<br>`canvasTranslationReadsEachCanvasLiveSize` (Apple comparison) |
 | `TextField` | — | Unavailable | — | The wire schema defines TextInputLayout for editable strings. The Swift authoring facade and native Swift player do not expose a text input implementation. | — |
 | `Picker` | — | Unavailable | — | The authoring facade has no general SwiftUI-style picker. | — |
 | `Slider` | — | Unavailable | — | The authoring facade has no SwiftUI-style value binding slider. | — |
-| `View.aspectRatio` | `RemoteImage.aspectRatio(contentMode:)` | Partial | 0/1 (0%) | RemoteImage can preserve its intrinsic aspect ratio in fit or fill mode. Arbitrary ratios and the general view modifier are unavailable. | — |
-| `View.scaledToFit` | `RemoteImage.scaledToFit()` | Partial | 1/1 (100%) | The image-specific API fits the image while preserving aspect ratio. SwiftUI makes this modifier available on View. | — |
-| `View.scaledToFill` | `RemoteImage.scaledToFill()` | Partial | 1/1 (100%) | The image-specific API fills the proposed area while preserving aspect ratio. SwiftUI makes this modifier available on View. | — |
+| `View.aspectRatio` | `RemoteImage.aspectRatio(contentMode:)` | Partial | 0/1 (0%) | RemoteImage selects intrinsic fit or fill modes. A centered, resizable fit is covered. Arbitrary ratios and SwiftUI layout measurement need separate verification. | `resizableImagePaintFitsInACenteredFrame` (Apple comparison) |
+| `View.scaledToFit` | `RemoteImage.scaledToFit()` | Partial | 1/1 (100%) | A resizable image matches centered aspect-fit pixels in a fixed frame. A surrounding background still sees the full proposal in Remote Compose, where SwiftUI measures the fitted image bounds. | `scalingWithoutResizableKeepsIntrinsicSize` (Apple comparison)<br>`resizableImagePaintFitsInACenteredFrame` (Apple comparison) |
+| `View.scaledToFill` | `RemoteImage.scaledToFill()` | Partial | 1/1 (100%) | Selects aspect fill. The AppKit ImageLayout crop path currently draws aspect fit for the checked fixture. | — |
+| [`Image.resizable`](https://developer.apple.com/documentation/swiftui/image/resizable(capinsets:resizingmode:)) | `RemoteImage.resizable()` | Partial | 0/1 (0%) | The no-argument form stretches a bitmap to the proposed frame. Cap insets and tiling are outside the current implementation. | `resizableImageStretchesToItsFrame` (Apple comparison) |
 
 ## Color and shapes
 
@@ -89,6 +91,8 @@ See the [Apple SDK inventory](#apple-sdk-inventory) and
 | [`Rectangle`](https://developer.apple.com/documentation/swiftui/rectangle) | `RemoteRectangle.init()` | Comparable | — | Fills the allocated rectangular bounds in the supported case. | `canvasShapesUseTheirMeasuredFrameOnTheFirstDraw` |
 | [`Circle`](https://developer.apple.com/documentation/swiftui/circle) | `RemoteCircle.init()` | Comparable | — | Centers the circle with a diameter equal to its shorter dimension. | `shapesSerializeAsCanvasDrawingCommands` |
 | [`Ellipse`](https://developer.apple.com/documentation/swiftui/ellipse) | `RemoteEllipse.init()` | Comparable | — | Uses the allocated bounds for the ellipse. | `shapesSerializeAsCanvasDrawingCommands` |
+| [`GraphicsContext.translateBy`](https://developer.apple.com/documentation/swiftui/graphicscontext/translateby(x:y:)) | `RemoteGraphicsContext.translateBy(x:y:)` | Comparable | 1/1 (100%) | Point-based Canvas translation composes with later transforms. Copies retain separate transforms and draw into the same canvas. Remote coordinate expressions can read live canvas size. | `canvasTransformsPreserveUnitsAndDrawingOrder`<br>`copiedCanvasContextTransformsOnlyItsDraws` (Apple comparison)<br>`canvasTranslationReadsEachCanvasLiveSize` (Apple comparison) |
+| [`GraphicsContext.scaleBy`](https://developer.apple.com/documentation/swiftui/graphicscontext/scaleby(x:y:)) | `RemoteGraphicsContext.scaleBy(x:y:)` | Comparable | 1/1 (100%) | Scale about the current origin, in drawing order with translation. Scoped to the Canvas fixtures and wire transform order covered by the tests. | `canvasTransformsPreserveUnitsAndDrawingOrder`<br>`copiedCanvasContextTransformsOnlyItsDraws` (Apple comparison) |
 
 ## View modifiers
 
@@ -122,6 +126,7 @@ See the [Apple SDK inventory](#apple-sdk-inventory) and
 | `View.mask` | — | Unavailable | 0/2 (0%) | There is no arbitrary alpha-mask modifier in the authoring facade. | — |
 | `View.rotationEffect` | — | Unavailable | 0/1 (0%) | Canvas supports drawing transformations. The authoring facade has no general view rotation modifier. | — |
 | `View.safeAreaInset` | — | Unavailable | 0/1 (0%) | The document layout has no SwiftUI safe-area inset modifier. | — |
+| [`View.environment`](https://developer.apple.com/documentation/swiftui/view/environment(_:_:)) | `RemoteView.environment(_:_:)` | Partial | 1/2 (50%) | Document authoring inherits typed values. A scoped Apple palette can read a live named color variable and preserve a nested override. | `hostColorChangesTheInheritedThemeWithoutChangingAnOverride`<br>`anAdaptiveThemeRoleFollowsThePlayersAppearance` |
 
 ## Interaction, state and animation
 
@@ -160,7 +165,7 @@ These are scoped comparisons, so different rows can measure different behaviors.
 ## Apple SDK inventory
 
 - View types with a reviewed case: 34/120 (28.3%).
-- View method families reviewed: 38/444 (8.6%).
+- View method families reviewed: 39/444 (8.8%).
 - The method families contain 629 distinct external label forms.
 
 View types are concrete top-level types whose SDK symbol graphs record a View conformance.
@@ -420,7 +425,7 @@ A reviewed type has at least one case above. APIs marked Unreviewed still need a
 | `View.dropPreviewsFormation` | 1 | Unreviewed |
 | `View.dynamicTypeSize` | 1 | Unreviewed |
 | `View.edgesIgnoringSafeArea` | 1 | Unreviewed |
-| `View.environment` | 2 | Unreviewed |
+| `View.environment` | 2 | Partial |
 | `View.environmentObject` | 1 | Unreviewed |
 | `View.equatable` | 1 | Unreviewed |
 | `View.exportableToServices` | 2 | Unreviewed |
@@ -800,6 +805,24 @@ The module column identifies the declaration owner when a name has several overl
 | `RemoteAlignment.topTrailing` | `static let topTrailing: RemoteAlignment` | `RcCreation` |
 | `RemoteAlignment.trailing` | `static let trailing: RemoteAlignment` | `RcCreation` |
 | `RemoteAlignment.vertical` | `var vertical: RemoteVerticalAlignment` | `RcCreation` |
+| `RemoteAppleTheme` | `typealias RemoteAppleTheme = RemoteAppleTheme` | `RcCreationSwiftUI` |
+| `RemoteAppleTheme.destructive` | `var destructive: RemoteColor` | `RcCreationAppleUI` |
+| `RemoteAppleTheme.fill` | `var fill: RemoteColor` | `RcCreationAppleUI` |
+| `RemoteAppleTheme.groupedBackground` | `var groupedBackground: RemoteColor` | `RcCreationAppleUI` |
+| `RemoteAppleTheme.groupedRowBackground` | `var groupedRowBackground: RemoteColor` | `RcCreationAppleUI` |
+| `RemoteAppleTheme.init(label:secondaryLabel:tertiaryLabel:separator:fill:tertiaryFill:groupedBackground:groupedRowBackground:widgetBackground:toggleOn:thumb:selectedSegment:destructive:onAccent:)` | `init(label: RemoteColor = .label, secondaryLabel: RemoteColor = .secondaryLabel, tertiaryLabel: RemoteColor = .tertiaryLabel, separator: RemoteColor = .separator, fill: RemoteColor = .systemFill, tertiaryFill: RemoteColor = .tertiarySystemFill, groupedBackground: RemoteColor = .systemGroupedBackground, groupedRowBackground: RemoteColor = .secondarySystemGroupedBackground, widgetBackground: RemoteColor = .systemBackground, toggleOn: RemoteColor = .systemGreen, thumb: RemoteColor = .white, selectedSegment: RemoteColor = .adaptive(light: .white, dark: .hex(0x636366)), destructive: RemoteColor = .systemRed, onAccent: RemoteColor = .white)` | `RcCreationAppleUI` |
+| `RemoteAppleTheme.label` | `var label: RemoteColor` | `RcCreationAppleUI` |
+| `RemoteAppleTheme.onAccent` | `var onAccent: RemoteColor` | `RcCreationAppleUI` |
+| `RemoteAppleTheme.secondaryLabel` | `var secondaryLabel: RemoteColor` | `RcCreationAppleUI` |
+| `RemoteAppleTheme.selectedSegment` | `var selectedSegment: RemoteColor` | `RcCreationAppleUI` |
+| `RemoteAppleTheme.separator` | `var separator: RemoteColor` | `RcCreationAppleUI` |
+| `RemoteAppleTheme.system` | `static let system: RemoteAppleTheme` | `RcCreationAppleUI` |
+| `RemoteAppleTheme.tertiaryFill` | `var tertiaryFill: RemoteColor` | `RcCreationAppleUI` |
+| `RemoteAppleTheme.tertiaryLabel` | `var tertiaryLabel: RemoteColor` | `RcCreationAppleUI` |
+| `RemoteAppleTheme.thumb` | `var thumb: RemoteColor` | `RcCreationAppleUI` |
+| `RemoteAppleTheme.toggleOn` | `var toggleOn: RemoteColor` | `RcCreationAppleUI` |
+| `RemoteAppleTheme.vibrant` | `static let vibrant: RemoteAppleTheme` | `RcCreationAppleUI` |
+| `RemoteAppleTheme.widgetBackground` | `var widgetBackground: RemoteColor` | `RcCreationAppleUI` |
 | `RemoteAxis` | `typealias RemoteAxis = RemoteAxis` | `RcCreationSwiftUI` |
 | `RemoteAxis.horizontal` | `case horizontal` | `RcCreation` |
 | `RemoteAxis.vertical` | `case vertical` | `RcCreation` |
@@ -826,9 +849,9 @@ The module column identifies the declaration owner when a name has several overl
 | `RemoteButtonStyle.borderless` | `static var borderless: RemoteBorderlessButtonStyle { get }` | `RcCreationAppleUI` |
 | `RemoteButtonStyle.makeBody(configuration:)` | `@RemoteViewBuilder func makeBody(configuration: Self.Configuration) -> Self.Body` | `RcCreation` |
 | `RemoteButtonStyle.plain` | `static var plain: RemotePlainButtonStyle { get }` | `RcCreation` |
-| `RemoteCanvas` | `typealias RemoteCanvas = RemoteCanvas` | `RcCreationSwiftUI` |
-| `RemoteCanvas.Body` | `typealias Body = Never` | `RcCreation` |
-| `RemoteCanvas.init(_:)` | `init(_ draw: (inout RemoteGraphicsContext, RemoteCanvasSize) -> Void)` | `RcCreation` |
+| `RemoteCanvas` | `struct RemoteCanvas` | `RcCreationSwiftUI` |
+| `RemoteCanvas.body` | `var body: some RemoteView { get }` | `RcCreationSwiftUI` |
+| `RemoteCanvas.init(_:)` | `init(_ draw: (inout RemoteGraphicsContext, RemoteCanvasSize) -> Void)` | `RcCreationSwiftUI` |
 | `RemoteCanvasSize` | `typealias RemoteCanvasSize = RemoteCanvasSize` | `RcCreationSwiftUI` |
 | `RemoteCanvasSize.bounds` | `var bounds: RemoteRect { get }` | `RcCreation` |
 | `RemoteCanvasSize.center` | `var center: RemotePoint { get }` | `RcCreation` |
@@ -1017,8 +1040,12 @@ The module column identifies the declaration owner when a name has several overl
 | `RemoteGraphicsContext` | `typealias RemoteGraphicsContext = RemoteGraphicsContext` | `RcCreationSwiftUI` |
 | `RemoteGraphicsContext.fill(_:with:)` | `mutating func fill(_ shape: RemoteDrawShape, with color: RemoteColor)` | `RcCreation` |
 | `RemoteGraphicsContext.fill(_:with:)` | `mutating func fill(_ shape: RemoteDrawShape, with color: RemoteColor)` | `RcCreationSwiftUI` |
+| `RemoteGraphicsContext.scaleBy(x:y:)` | `mutating func scaleBy(x: CGFloat, y: CGFloat)` | `RcCreation` |
+| `RemoteGraphicsContext.scaleBy(x:y:)` | `mutating func scaleBy(x: RemoteFloat, y: RemoteFloat)` | `RcCreation` |
 | `RemoteGraphicsContext.stroke(_:with:lineWidth:)` | `mutating func stroke(_ shape: RemoteDrawShape, with color: RemoteColor, lineWidth: Double = 1)` | `RcCreationSwiftUI` |
 | `RemoteGraphicsContext.stroke(_:with:lineWidth:lineCap:lineJoin:)` | `mutating func stroke(_ shape: RemoteDrawShape, with color: RemoteColor, lineWidth: Double = 1, lineCap: RemoteLineCap = .butt, lineJoin: RemoteLineJoin = .miter)` | `RcCreation` |
+| `RemoteGraphicsContext.translateBy(x:y:)` | `mutating func translateBy(x: CGFloat, y: CGFloat)` | `RcCreation` |
+| `RemoteGraphicsContext.translateBy(x:y:)` | `mutating func translateBy(x: RemoteFloat, y: RemoteFloat)` | `RcCreation` |
 | `RemoteHStack` | `struct RemoteHStack<Content> where Content : RemoteStackContent` | `RcCreationSwiftUI` |
 | `RemoteHStack.body` | `var body: some RemoteView { get }` | `RcCreationSwiftUI` |
 | `RemoteHStack.init(alignment:spacing:content:)` | `init(alignment: RemoteVerticalAlignment = .center, spacing: CGFloat, @RemoteViewBuilder content: () -> Content)` | `RcCreationSwiftUI` |
@@ -1030,6 +1057,7 @@ The module column identifies the declaration owner when a name has several overl
 | `RemoteImage.aspectRatio(contentMode:)` | `func aspectRatio(contentMode: RemoteContentMode) -> RemoteImage` | `RcCreationSwiftUI` |
 | `RemoteImage.body` | `var body: some RemoteView { get }` | `RcCreationSwiftUI` |
 | `RemoteImage.init(png:pixelWidth:pixelHeight:)` | `init(png: [UInt8], pixelWidth: Int, pixelHeight: Int)` | `RcCreationSwiftUI` |
+| `RemoteImage.resizable()` | `func resizable() -> RemoteImage` | `RcCreationSwiftUI` |
 | `RemoteImage.scaledToFill()` | `func scaledToFill() -> RemoteImage` | `RcCreationSwiftUI` |
 | `RemoteImage.scaledToFit()` | `func scaledToFit() -> RemoteImage` | `RcCreationSwiftUI` |
 | `RemoteInt` | `typealias RemoteInt = RemoteInt` | `RcCreationSwiftUI` |

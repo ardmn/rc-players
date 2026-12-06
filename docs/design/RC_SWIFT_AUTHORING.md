@@ -82,6 +82,21 @@ variable supplied by the host. `.clipped()` and `.clipShape(RemoteRectangle())` 
 rectangular clip. `onTapGesture` records one or more actions for one tap. Use `RemoteButton` for
 controls with button accessibility semantics.
 
+## Application theme
+
+Set the inherited control palette with `appleTheme(_:)` and the inherited accent with
+`tint(_:)`. A subtree can override its palette. The player resolves adaptive light and dark
+colors as it renders. For palette changes while the document is open, bind color roles
+to named variables and update them through the player controller.
+
+```swift
+let track = RemoteVariable("app.toggle.track", default: RemoteColorValue.hex(0x24806A))
+let wifi = RemoteVariable("wifi", default: false)
+
+RemoteToggle("Wi-Fi", isOn: wifi)
+  .appleTheme(RemoteAppleTheme(toggleOn: .variable(track)))
+```
+
 ## Shared state
 
 ```swift
@@ -119,6 +134,13 @@ label forms and the index from Apple's public SwiftUI and SwiftUICore modules. T
 Matching-label percentages count declaration forms. The scenario fractions count only the named
 behaviors in their row. Both measurements have independent denominators.
 
+### Target API
+
+The [target API scope](RC_SWIFTUI_TARGET_API.md) selects portable SwiftUI families and defines
+the supported contracts to complete. It groups existing authoring, new compositions, and
+player integration. The target covers SwiftUI-style components and drawing APIs through the
+existing writer and generated wire operations.
+
 ### Where compatibility work belongs
 
 Start with the existing Remote Compose operations and trace how each player handles them.
@@ -127,6 +149,18 @@ For example, `RemoteList` builds pre-authored rows using scrolling and stacks. S
 collection updates, lazy rows, identity, selection and editing are deferred.
 For text input, the existing `TextInputLayout` wire operation establishes a starting point
 for adding authoring and editing support in the native Swift player.
+
+### Changes to the generator
+
+The Swift target in [rc-codegen](RC_CODEGEN.md) is part of the implementation. Improve it when
+schema-derived Swift types, named fields or encoders are awkward for the writer. Use the
+`RemoteCodegenTarget` extension point for a reusable generated adapter when that is the
+appropriate output. Regenerate committed sources and run `:rc-codegen:check` and byte-level
+round-trip tests for codec changes.
+
+SwiftUI behavior stays in the authoring and player implementations, with Apple reference tests.
+For example, automatic stack spacing depends on the adjacent views, so a different constant in
+a generated row initializer cannot implement the SwiftUI contract.
 
 ### Maintaining compatibility
 

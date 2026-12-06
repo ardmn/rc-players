@@ -48,22 +48,42 @@ public struct RemoteColor: RemoteView {
 /// A PNG that travels with the document.
 public struct RemoteImage: RemoteView {
   private let image: RcCreation.RemoteImage
+  private let isResizable: Bool
 
   public init(png: [UInt8], pixelWidth: Int, pixelHeight: Int) {
-    image = RcCreation.RemoteImage(png: png, pixelWidth: pixelWidth, pixelHeight: pixelHeight)
+    self.init(
+      RcCreation.RemoteImage(png: png, pixelWidth: pixelWidth, pixelHeight: pixelHeight),
+      isResizable: false)
   }
 
-  private init(_ image: RcCreation.RemoteImage) { self.image = image }
+  private init(_ image: RcCreation.RemoteImage, isResizable: Bool) {
+    self.image = image
+    self.isResizable = isResizable
+  }
 
-  public func scaledToFit() -> RemoteImage { RemoteImage(image.scaledToFit()) }
+  /// Resizes the image to the proposed width and height.
+  public func resizable() -> RemoteImage {
+    guard !isResizable else { return self }
+    return RemoteImage(image.aspectRatio(contentMode: .stretch), isResizable: true)
+  }
 
-  public func scaledToFill() -> RemoteImage { RemoteImage(image.scaledToFill()) }
+  public func scaledToFit() -> RemoteImage { aspectRatio(contentMode: .fit) }
 
+  public func scaledToFill() -> RemoteImage { aspectRatio(contentMode: .fill) }
+
+  /// Selects how the bitmap scales within the image's layout bounds.
   public func aspectRatio(contentMode: RemoteContentMode) -> RemoteImage {
-    RemoteImage(image.aspectRatio(contentMode: contentMode))
+    RemoteImage(image.aspectRatio(contentMode: contentMode), isResizable: isResizable)
   }
 
-  public var body: some RemoteView { AuthoredView(body: image) }
+  public var body: some RemoteView {
+    if isResizable {
+      FlexibleAuthoringView(
+        content: image.frame(maxWidth: .infinity, maxHeight: .infinity))
+    } else {
+      AuthoredView(body: image)
+    }
+  }
 }
 
 extension RemoteGraphicsContext {

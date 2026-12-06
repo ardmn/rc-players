@@ -15,14 +15,14 @@ extension RemoteShape {
 
   public func fill(_ color: RemoteColor) -> some RemoteView {
     FlexibleAuthoringView(
-      content: RemoteCanvas { context, size in
+      content: RcCreation.RemoteCanvas { context, size in
         context.fill(path(in: size.bounds), with: color.value)
       })
   }
 
   public func stroke(_ color: RemoteColor, lineWidth: Double = 1) -> some RemoteView {
     FlexibleAuthoringView(
-      content: RemoteCanvas { context, size in
+      content: RcCreation.RemoteCanvas { context, size in
         context.stroke(path(in: size.bounds), with: color.value, lineWidth: lineWidth)
       })
   }

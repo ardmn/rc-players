@@ -93,6 +93,49 @@
         expected: CGRect(x: 0, y: 0, width: dimension, height: (dimension - gap) / 2))
     }
 
+    @available(macOS 13, *)
+    @Test func fixedSpacerNodesCanRepresentUnequalAppleStackGaps() throws {
+      let side = 10
+      let fixedSpacerHeight = 4
+      let implicitColorGap = ImageRenderer(
+        content: VStack {
+          Color.clear.frame(width: CGFloat(side), height: CGFloat(side))
+          Color.clear.frame(width: CGFloat(side), height: CGFloat(side))
+        })
+      implicitColorGap.scale = 1
+      let pair = try #require(implicitColorGap.cgImage)
+      let colorGap = pair.height - 2 * side
+      try #require(colorGap > 0)
+
+      // SwiftUI leaves no gap beside Spacer and gives the last pair its color-to-color gap.
+      let reference = VStack {
+        Color.clear.frame(width: CGFloat(side), height: CGFloat(side))
+        Spacer().frame(height: CGFloat(fixedSpacerHeight))
+        referenceRed.frame(width: CGFloat(side), height: CGFloat(side))
+        Color.blue.frame(width: CGFloat(side), height: CGFloat(side))
+      }
+      let document = RemoteDocument(
+        width: Double(side), height: Double(3 * side + fixedSpacerHeight + colorGap)
+      ) {
+        RemoteVStack(spacing: 0) {
+          RemoteColor.clear.frame(width: CGFloat(side), height: CGFloat(side))
+          RemoteSpacer(length: RemoteFloat(fixedSpacerHeight))
+          RemoteColor.red.frame(width: CGFloat(side), height: CGFloat(side))
+          RemoteSpacer(length: RemoteFloat(colorGap))
+          RemoteColor.blue.frame(width: CGFloat(side), height: CGFloat(side))
+        }
+      }
+      try expectMatchingRedBounds(
+        document, reference: reference,
+        expected: CGRect(x: 0, y: side + fixedSpacerHeight, width: side, height: side))
+      let rendered = try pixels(document)
+      let channels = 4
+      let gapStart = (2 * side + fixedSpacerHeight) * side * channels
+      let blueStart = gapStart + colorGap * side * channels
+      #expect(rendered[gapStart + 3] == 0)
+      #expect(rendered[blueStart + 2] > rendered[blueStart])
+    }
+
     @Test func aDecoratedSpacerLeavesRoomForFixedSiblings() throws {
       let rowWidth = 100
       let fixedWidth = 20

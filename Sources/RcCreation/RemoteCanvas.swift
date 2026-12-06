@@ -1,3 +1,4 @@
+import Foundation
 import RcWireOperations
 
 /// A point, in points from a canvas's top-leading corner.
@@ -140,12 +141,42 @@ public struct RemoteGraphicsContext: Sendable {
     case stroke(lineWidth: Double, cap: RemoteLineCap, join: RemoteLineJoin)
   }
 
-  struct Command: Hashable, Sendable {
+  final class Transform: Sendable {
+    enum Kind: Sendable {
+      case translate
+      case scale
+    }
+
+    let kind: Kind
+    let x: RemoteFloat
+    let y: RemoteFloat
+    let previous: Transform?
+    let readsCanvasSize: Bool
+
+    init(_ kind: Kind, x: RemoteFloat, y: RemoteFloat, previous: Transform?) {
+      self.kind = kind
+      self.x = x
+      self.y = y
+      self.previous = previous
+      readsCanvasSize = x.readsCanvasSize || y.readsCanvasSize || previous?.readsCanvasSize == true
+    }
+  }
+
+  struct Command: Sendable {
     let shape: RemoteDrawShape
     let color: RemoteColor
     let style: Style
+    let transform: Transform?
+
+    init(shape: RemoteDrawShape, color: RemoteColor, style: Style, transform: Transform? = nil) {
+      self.shape = shape
+      self.color = color
+      self.style = style
+      self.transform = transform
+    }
 
     var readsCanvasSize: Bool {
+      if transform?.readsCanvasSize == true { return true }
       let values: [RemoteFloat]
       switch shape.kind {
       case .rect(let rect), .roundedRect(let rect, _), .ellipse(let rect):
@@ -160,22 +191,69 @@ public struct RemoteGraphicsContext: Sendable {
     }
   }
 
-  private(set) var commands: [Command] = []
+  // SwiftUI-style context copies share the authoring recording and keep their own transforms.
+  // The lock protects reads and writes when a Sendable context copy crosses an executor.
+  private final class Recording: @unchecked Sendable {
+    private let lock = NSLock()
+    private var commands: [Command] = []
 
-  init() {}
+    func append(_ command: Command) {
+      lock.withLock { commands.append(command) }
+    }
+
+    var snapshot: [Command] { lock.withLock { commands } }
+  }
+
+  private let recording: Recording?
+  private var localCommands: [Command] = []
+  private var transform: Transform?
+
+  init(sharesDraws: Bool) {
+    recording = sharesDraws ? Recording() : nil
+  }
+
+  var commands: [Command] { recording?.snapshot ?? localCommands }
+
+  private mutating func append(_ command: Command) {
+    if let recording {
+      recording.append(command)
+    } else {
+      localCommands.append(command)
+    }
+  }
+
+  /// Translates subsequent drawing, in points from the current origin.
+  public mutating func translateBy(x: RemoteFloat, y: RemoteFloat) {
+    transform = Transform(.translate, x: x, y: y, previous: transform)
+  }
+
+  @_disfavoredOverload
+  public mutating func translateBy(x: CGFloat, y: CGFloat) {
+    translateBy(x: RemoteFloat(Double(x)), y: RemoteFloat(Double(y)))
+  }
+
+  /// Scales subsequent drawing about the current origin.
+  public mutating func scaleBy(x: RemoteFloat, y: RemoteFloat) {
+    transform = Transform(.scale, x: x, y: y, previous: transform)
+  }
+
+  @_disfavoredOverload
+  public mutating func scaleBy(x: CGFloat, y: CGFloat) {
+    scaleBy(x: RemoteFloat(Double(x)), y: RemoteFloat(Double(y)))
+  }
 
   public mutating func fill(_ shape: RemoteDrawShape, with color: RemoteColor) {
-    commands.append(Command(shape: shape, color: color, style: .fill))
+    append(Command(shape: shape, color: color, style: .fill, transform: transform))
   }
 
   public mutating func stroke(
     _ shape: RemoteDrawShape, with color: RemoteColor, lineWidth: Double = 1,
     lineCap: RemoteLineCap = .butt, lineJoin: RemoteLineJoin = .miter
   ) {
-    commands.append(
+    append(
       Command(
         shape: shape, color: color,
-        style: .stroke(lineWidth: lineWidth, cap: lineCap, join: lineJoin)))
+        style: .stroke(lineWidth: lineWidth, cap: lineCap, join: lineJoin), transform: transform))
   }
 }
 
@@ -198,7 +276,13 @@ public struct RemoteCanvas: RemoteView, RemotePrimitive {
   let commands: [RemoteGraphicsContext.Command]
 
   public init(_ draw: (inout RemoteGraphicsContext, RemoteCanvasSize) -> Void) {
-    var context = RemoteGraphicsContext()
+    self.init(sharesDraws: false, draw)
+  }
+
+  package init(
+    sharesDraws: Bool, _ draw: (inout RemoteGraphicsContext, RemoteCanvasSize) -> Void
+  ) {
+    var context = RemoteGraphicsContext(sharesDraws: sharesDraws)
     draw(
       &context,
       RemoteCanvasSize(

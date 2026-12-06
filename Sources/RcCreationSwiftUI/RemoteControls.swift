@@ -2,6 +2,8 @@ import RcCreation
 import RcCreationAppleUI
 import RcCreationFoundation
 
+public typealias RemoteAppleTheme = RcCreationAppleUI.RemoteAppleTheme
+
 public struct RemoteLabel: RemoteView {
   private let label: RcCreationFoundation.RemoteLabel
 

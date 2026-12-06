@@ -896,7 +896,12 @@ package final class RemoteWriter {
       defer { canvasSize = nil }
 
       var paint: [Int32]? = nil
+      var transform: RemoteGraphicsContext.Transform?
       for command in commands {
+        if transform !== command.transform {
+          try writeCanvasTransform(from: transform, to: command.transform)
+          transform = command.transform
+        }
         let words = try paintWords(command)
         if words != paint {
           emit(.paintData(PaintData(words: words)))
@@ -904,9 +909,38 @@ package final class RemoteWriter {
         }
         emit(try drawOperation(command))
       }
+      if transform != nil { emit(.matrixRestore(MatrixRestore())) }
       emit(.containerEnd(ContainerEnd()))
       emit(.containerEnd(ContainerEnd()))
       emit(.containerEnd(ContainerEnd()))
+    }
+  }
+
+  private func writeCanvasTransform(
+    from current: RemoteGraphicsContext.Transform?, to target: RemoteGraphicsContext.Transform?
+  ) throws(RemoteEncodingError) {
+    var pending: [RemoteGraphicsContext.Transform] = []
+    var ancestor = target
+    while let transform = ancestor, transform !== current {
+      pending.append(transform)
+      ancestor = transform.previous
+    }
+    // Append only the new operations in the same context. A different branch starts at the root.
+    if ancestor == nil {
+      if current != nil { emit(.matrixRestore(MatrixRestore())) }
+      if target != nil { emit(.matrixSave(MatrixSave())) }
+    }
+    for transform in pending.reversed() {
+      switch transform.kind {
+      case .translate:
+        emit(
+          .matrixTranslate(
+            MatrixTranslate(dx: try pixelWord(transform.x), dy: try pixelWord(transform.y))))
+      case .scale:
+        emit(
+          .matrixScale(
+            MatrixScale(scaleX: try floatWord(transform.x), scaleY: try floatWord(transform.y))))
+      }
     }
   }
 

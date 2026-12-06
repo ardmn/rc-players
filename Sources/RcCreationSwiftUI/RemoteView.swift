@@ -44,7 +44,6 @@ public typealias RemoteButtonStyle = RcCreation.RemoteButtonStyle
 public typealias RemotePlainButtonStyle = RcCreation.RemotePlainButtonStyle
 public typealias RemoteControlSize = RcCreation.RemoteControlSize
 
-public typealias RemoteCanvas = RcCreation.RemoteCanvas
 public typealias RemoteGraphicsContext = RcCreation.RemoteGraphicsContext
 public typealias RemoteCanvasSize = RcCreation.RemoteCanvasSize
 public typealias RemoteDrawShape = RcCreation.RemoteDrawShape
@@ -55,6 +54,18 @@ public typealias RemotePath = RcCreation.RemotePath
 public typealias RemoteContentMode = RcCreation.RemoteContentMode
 
 public typealias RemoteSymbol = RcCreationFoundation.RemoteSymbol
+
+/// Records drawing commands against the size the player gives this canvas.
+/// Copies of the drawing context share the canvas and carry their own transforms.
+public struct RemoteCanvas: RemoteView {
+  private let canvas: RcCreation.RemoteCanvas
+
+  public init(_ draw: (inout RemoteGraphicsContext, RemoteCanvasSize) -> Void) {
+    canvas = RcCreation.RemoteCanvas(sharesDraws: true, draw)
+  }
+
+  public var body: some RemoteView { canvas }
+}
 
 extension Never: RemoteView {}
 extension RcCreation.RemoteText: RemoteView {}

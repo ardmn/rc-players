@@ -163,6 +163,9 @@ jobs:
               docs/design/RC_SWIFTUI_COMPATIBILITY.md \
               docs/design/RC_SWIFTUI_APPLE_API.csv \
               docs/design/swiftui-apple-api.json \
+              docs/design/RC_SWIFTUI_TARGET_API.md \
+              docs/design/swiftui-target-scope.json \
+              third_party/remote-generator/src/main/resources/schema/operations.json \
               docs/design/swiftui-compatibility-cases.json \
               docs/design/RC_PLAYER_SWIFT.md
           then
@@ -199,6 +202,9 @@ jobs:
               docs/design/RC_SWIFTUI_COMPATIBILITY.md \
               docs/design/RC_SWIFTUI_APPLE_API.csv \
               docs/design/swiftui-apple-api.json \
+              docs/design/RC_SWIFTUI_TARGET_API.md \
+              docs/design/swiftui-target-scope.json \
+              third_party/remote-generator/src/main/resources/schema/operations.json \
               docs/design/swiftui-compatibility-cases.json \
               docs/design/RC_PLAYER_SWIFT.md
           then

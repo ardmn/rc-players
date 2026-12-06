@@ -124,6 +124,12 @@
     "GeometryReader": [
       "@frozen nonisolated struct GeometryReader<Content> where Content : View"
     ],
+    "GraphicsContext.scaleBy": [
+      "mutating func scaleBy(x: CGFloat, y: CGFloat)"
+    ],
+    "GraphicsContext.translateBy": [
+      "mutating func translateBy(x: CGFloat, y: CGFloat)"
+    ],
     "Grid": [
       "@frozen nonisolated struct Grid<Content> where Content : View"
     ],
@@ -147,6 +153,9 @@
       "init(systemName: String)",
       "init(systemName: String, variableValue: Double?)",
       "nonisolated init(nsImage: NSImage)"
+    ],
+    "Image.resizable": [
+      "func resizable(capInsets: EdgeInsets = EdgeInsets(), resizingMode: Image.ResizingMode = .stretch) -> Image"
     ],
     "Label.init": [
       "@export(implementation) nonisolated init(_ titleResource: LocalizedStringResource, image name: String)",
@@ -448,6 +457,10 @@
     "View.disabled": [
       "nonisolated func disabled(_ disabled: Bool) -> some View"
     ],
+    "View.environment": [
+      "nonisolated func environment<T>(_ object: T?) -> some View where T : AnyObject, T : Observable",
+      "nonisolated func environment<V>(_ keyPath: WritableKeyPath<EnvironmentValues, V>, _ value: V) -> some View"
+    ],
     "View.font": [
       "nonisolated func font(_ font: Font?) -> some View"
     ],
@@ -630,6 +643,12 @@
       "Gauge.init(value:in:label:currentValueLabel:minimumValueLabel:maximumValueLabel:markedValueLabels:)"
     ],
     "GeometryReader": [],
+    "GraphicsContext.scaleBy": [
+      "GraphicsContext.scaleBy(x:y:)"
+    ],
+    "GraphicsContext.translateBy": [
+      "GraphicsContext.translateBy(x:y:)"
+    ],
     "Grid": [],
     "Group": [],
     "HStack.init": [
@@ -649,6 +668,9 @@
       "Image.init(size:label:opaque:colorMode:renderer:)",
       "Image.init(systemName:)",
       "Image.init(systemName:variableValue:)"
+    ],
+    "Image.resizable": [
+      "Image.resizable(capInsets:resizingMode:)"
     ],
     "Label.init": [
       "Label.init(_:)",
@@ -821,6 +843,10 @@
     ],
     "View.disabled": [
       "View.disabled(_:)"
+    ],
+    "View.environment": [
+      "View.environment(_:)",
+      "View.environment(_:_:)"
     ],
     "View.font": [
       "View.font(_:)"
