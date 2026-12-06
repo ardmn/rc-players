@@ -206,8 +206,11 @@
       editor.unmarkText()
       let completeFirstWrite = try #require(complete)
       completeFirstWrite()
+      // Later frames can remount the root again, so read whichever tree is mounted.
       try await waitUntil("the real session and its new root receive the carried draft") {
-        textLabel(in: next, componentID: 5)?.text == "漢字"
+        view.subviews.contains { mounted in
+          mounted is NativeDocumentView && textLabel(in: mounted, componentID: 5)?.text == "漢字"
+        }
       }
       #expect(editor.isFirstResponder)
 
@@ -266,10 +269,9 @@
         }
       }
       let send = try #require(document.returnTextInput)
-      var heldReplies = 0
-      document.returnTextInput = { value, id, _ in
-        heldReplies += 1
-        send(value, id) { _ in }
+      var heldReplies: [() -> Void] = []
+      document.returnTextInput = { value, id, reply in
+        send(value, id) { admission in heldReplies.append { reply(admission) } }
       }
       editor.text = "first"
       document.textInputChanged()
@@ -290,8 +292,31 @@
       #expect(action.accessibilityActivate())
 
       try await waitUntil("the action is applied") { applied.count == 3 }
+      for reply in heldReplies { reply() }
+      try await waitUntil("the released replies settle") { !view.hasOutstandingInput }
       #expect(applied == ["first", "newest", "action \(actionComponentID)"])
-      #expect(heldReplies == 2)
+    }
+
+    @Test func aTapOnTheInputOutsideItsTextKeepsTheEditorAndCaret() async throws {
+      let (_, window, document) = try await openEditable(data: namedTextInput())
+      defer { window.isHidden = true }
+      let anchor = try #require(textLabel(in: document, componentID: 4))
+      let editor = try await startEditing(document, on: anchor)
+      let target = try #require(editor.superview)
+      let root = try #require(document.subviews.first)
+      let caretOffset = 2
+      let caret = try #require(
+        editor.position(from: editor.beginningOfDocument, offset: caretOffset))
+      editor.selectedTextRange = editor.textRange(from: caret, to: caret)
+      let besideTheText = CGPoint(x: target.bounds.maxX - 1, y: target.bounds.midY)
+      #expect(!editor.frame.contains(besideTheText))
+
+      document.handleTap(at: target.convert(besideTheText, to: root))
+
+      #expect(editor.isFirstResponder)
+      #expect(editor.superview === target)
+      let selection = try #require(editor.selectedTextRange)
+      #expect(editor.offset(from: editor.beginningOfDocument, to: selection.start) == caretOffset)
     }
 
     @Test func aDeferredEditKeepsItsDraftUntilTheQueueHasRoom() async throws {

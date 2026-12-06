@@ -785,8 +785,8 @@
     /// Receives tap coordinates in the document component tree.
     func handleTap(at point: CGPoint) {
       #if os(iOS)
-        if let edit = textInputEdit,
-          edit.field.bounds.contains(componentView.convert(point, to: edit.field))
+        if let target = textInputEdit?.target,
+          target.bounds.contains(componentView.convert(point, to: target))
         {
           return
         }
@@ -1007,10 +1007,6 @@
           !NativeRedrawEquality.same(submittedText, edit.lastOffered ?? edit.committed),
           edit.lastOffered == nil || ahead
         else { return }
-        if ahead {
-          returnTextInput(submittedText, edit.componentID) { _ in }
-          return
-        }
         edit.lastOffered = submittedText
         returnTextInput(submittedText, edit.componentID) { admission in
           if admission == .accepted { edit.committed = submittedText }

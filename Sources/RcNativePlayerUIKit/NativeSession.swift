@@ -128,7 +128,7 @@
       }
     }
 
-    struct TextInputEdit: Sendable {
+    struct StagedTextInput: Sendable {
       let session: NativeSwiftDocumentSession
       let frame: Frame
     }
@@ -140,7 +140,7 @@
       let events: [RemoteComposeNativePlayerEvent]
       /// The document time `frame` was resolved at.
       let timeSeconds: TimeInterval
-      var textInputEdit: TextInputEdit? = nil
+      var stagedTextInput: StagedTextInput? = nil
       var beforeNamedFloat: NativeSwiftNamedFloatCheckpoint?
     }
 
@@ -433,14 +433,14 @@
         heldScrollLayout: heldScrollLayout, workCount: workCount, engineInvalidatesCopy: true)
       return Update(
         accepted: true, frame: frame, events: frame.effects, timeSeconds: timeSeconds,
-        textInputEdit: TextInputEdit(session: session, frame: frame))
+        stagedTextInput: StagedTextInput(session: session, frame: frame))
     }
 
     /// The serial pump has installed this edit's admitted frame and has not begun its next item.
-    func acceptTextInput(_ edit: TextInputEdit) {
+    func acceptTextInput(_ staged: StagedTextInput) {
       _ = changingSession()
-      liveSession = edit.session
-      latestFrameCopy = edit.frame.sessionCopy
+      liveSession = staged.session
+      latestFrameCopy = staged.frame.sessionCopy
     }
 
     private func unchangedUpdate(timeSeconds: TimeInterval = 0) throws -> Update {

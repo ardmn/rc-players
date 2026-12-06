@@ -417,6 +417,7 @@
 
     #if os(iOS)
       /// Allows a document's plain single-line TextInputLayout to present a platform text editor.
+      /// Turning it off closes an open editor and discards a draft the document has not taken.
       public var allowsDocumentTextEditing = false {
         didSet {
           if !allowsDocumentTextEditing { cancelPendingTextInput() }
@@ -1481,12 +1482,12 @@
         // Evaluated first: an optional-chained call skips its argument when a gesture has no reply.
         let outcome = presentInput(
           update, of: pending.input, on: presentation, generation: generation)
-        if outcome == .accepted, let edit = update.textInputEdit {
+        if outcome == .accepted, let staged = update.stagedTextInput {
           guard generation == self.generation else {
             pending.reply?(.deferred)
             return
           }
-          await presentation.engine.acceptTextInput(edit)
+          await presentation.engine.acceptTextInput(staged)
           guard generation == self.generation else {
             pending.reply?(.deferred)
             return
@@ -1582,7 +1583,7 @@
       let outcome: NativeInputOutcome = update.accepted ? .accepted : .declined
       do {
         let supersededByQueuedInput = presentation.queuesInputThatInstallsAFrame
-        let isTextEdit = update.textInputEdit != nil
+        let isTextEdit = update.stagedTextInput != nil
         guard let frame = update.frame,
           !supersededByQueuedInput || Self.isNamedWrite(input) || isTextEdit
         else {
@@ -1959,6 +1960,10 @@
           nextView.layoutIfNeeded()
           previous.transferTextInput(to: nextView)
         }
+      #endif
+      #if os(iOS)
+        // A draft belongs to its session and is not replayed into another one.
+        if !preservingTextInput { previous?.endTextInput(discarding: true) }
       #endif
       previous?.removeFromSuperview()
       if nextView.superview == nil { insertSubview(nextView, belowSubview: errorLabel) }
