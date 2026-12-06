@@ -263,7 +263,7 @@ private class RcTouchExpressionNode(
         expressions.forEachIndexed { index, expression ->
           val value =
             runtimes[index].onDrag(position.x, position.y, speed.x, speed.y, state::resolve)
-          state.setFloat(expression.id, value)
+          state.adoptFloat(id = expression.id, value = value)
           touchEffect(index, expression, value)
         }
         last = position
@@ -304,7 +304,7 @@ private class RcTouchExpressionNode(
             state.resolve(expression.max),
             state::resolve,
           )
-        state.setFloat(expression.id, target)
+        state.adoptFloat(id = expression.id, value = target)
         touchEffect(index, expression, target)
         invalidate()
       }
