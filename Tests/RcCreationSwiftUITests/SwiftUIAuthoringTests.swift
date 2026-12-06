@@ -105,9 +105,10 @@ import Testing
   }
 
   @Test func tapBuilderEmitsNamedEventsInOrderFromAClippedView() throws {
+    let accent = RemoteColor.adaptive(light: .hex(0x004784), dark: .hex(0xA5D2FF))
     let document = RemoteDocument(width: 120, height: 60) {
       RemoteText("Details")
-        .foregroundStyle(.adaptive(light: .hex(0x004784), dark: .hex(0xA5D2FF)))
+        .foregroundStyle(accent)
         .padding(8)
         .background(.white)
         .clipShape(RemoteRectangle())

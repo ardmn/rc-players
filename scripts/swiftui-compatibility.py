@@ -19,9 +19,11 @@ CASES = DESIGN / "swiftui-compatibility-cases.json"
 APPLE_API = DESIGN / "swiftui-apple-api.json"
 CATALOG = DESIGN / "RC_SWIFTUI_COMPATIBILITY.md"
 AUTHORING = "RcCreationSwiftUI"
-AUTHORING_MODULES = (AUTHORING, "RcCreation", "RcCreationFoundation", "RcCreationAppleUI")
+BASE_AUTHORING = "RcCreation"
+AUTHORING_MODULES = (AUTHORING, BASE_AUTHORING, "RcCreationFoundation", "RcCreationAppleUI")
 APPLE_MODULES = ("SwiftUI", "SwiftUICore")
-SWIFT = ("xcrun", "--sdk", "macosx", "swift")
+MACOS_SDK = ("xcrun", "--sdk", "macosx")
+SWIFT = (*MACOS_SDK, "swift")
 ENV = dict(os.environ, RC_COMPOSE_PLAYER_NATIVE_ONLY="1")
 
 
@@ -44,7 +46,7 @@ def extract(modules, directory, sdk, imports=()):
 
 
 def graphs(directory):
-    for file in sorted(directory.glob("*.symbols.json")):
+    for file in directory.glob("*.symbols.json"):
         origin, _, extension_of = file.name.removesuffix(".symbols.json").partition("@")
         for symbol in json.loads(file.read_text())["symbols"]:
             if symbol.get("declarationFragments"):
@@ -91,7 +93,8 @@ def remote_inventory(directory):
 
     # RemoteView inherits the base authoring protocol. Exported typealiases expose the
     # members of their underlying type, which can be nested or extended by another module.
-    inherited = {"RemoteView": ("RcCreation", ("RemoteView",))}
+    view = "RemoteView"
+    inherited = {view: (BASE_AUTHORING, (view,))}
     for symbol in direct:
         if symbol["kind"]["identifier"] == "swift.typealias":
             nominal = aliased_nominal(symbol, nominal_types)
@@ -120,9 +123,10 @@ def apple_snapshot(directory, cases):
         family = path.split("(")[0]
         if family in watched:
             symbols[family].add(declaration(symbol))
+    # Canonical order makes snapshot diffs independent of compiler traversal. O(n log n).
     return {
         "xcode": output("xcodebuild", "-version").splitlines()[0].removeprefix("Xcode "),
-        "macosSDK": output("xcrun", "--sdk", "macosx", "--show-sdk-version"),
+        "macosSDK": output(*MACOS_SDK, "--show-sdk-version"),
         "declarations": {family: sorted(symbols[family]) for family in sorted(watched)},
     }
 
@@ -176,6 +180,7 @@ def render(inventory, cases, apple):
         "| API | Declaration | Module |",
         "| --- | --- | --- |",
     ])
+    # Stable order keeps generated diffs local to the changed API. O(n log n), off the player path.
     for path, declarations in sorted(inventory.items()):
         for module, signature in sorted(declarations):
             lines.append(f"| {code(path)} | {code(signature)} | {code(module)} |")
@@ -211,7 +216,7 @@ def main():
     mode.add_argument("--refresh-apple", action="store_true", help="refresh watched API from the selected Xcode SDK")
     args = parser.parse_args()
     cases = json.loads(CASES.read_text())
-    sdk = output("xcrun", "--sdk", "macosx", "--show-sdk-path")
+    sdk = output(*MACOS_SDK, "--show-sdk-path")
     run(*SWIFT, "build", "--target", AUTHORING)
     bin_path = Path(output(*SWIFT, "build", "--show-bin-path"))
     with TemporaryDirectory(prefix="rc-swiftui-api-") as temporary:
