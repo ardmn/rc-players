@@ -432,6 +432,8 @@ public struct NativeSwiftImageResourceSnapshot: Sendable {
 }
 
 public struct NativeSwiftNodeSnapshot: Sendable {
+  package static let textInputComponentKind = "TextInputLayout"
+
   public enum Kind: Sendable {
     case root, content, canvas, box, row, column, text, image, custom
   }
@@ -446,7 +448,7 @@ public struct NativeSwiftNodeSnapshot: Sendable {
   /// every child to itself, while one without lays its children out as a `BoxLayout` does.
   public let isCanvasContent: Bool
   public let componentID: Int
-  public let children: [NativeSwiftNodeSnapshot]
+  public private(set) var children: [NativeSwiftNodeSnapshot]
   public let commands: [NativeSwiftDrawCommandSnapshot]
   public let isClickable: Bool
   public let supportedGestures: [NativeSwiftGestureKind]
@@ -534,6 +536,12 @@ public struct NativeSwiftNodeSnapshot: Sendable {
   /// `visibility` is the visibility the component lays out with — its old one while an exit holds
   /// its space — and the host draws the component as the transition says rather than as usual.
   public let visibilityTransition: NativeSwiftVisibilityTransitionSnapshot?
+
+  /// Retains the component's own resolved state when a renderer already owns its child view tree.
+  @_spi(RemoteComposeController)
+  public mutating func discardChildSnapshots() {
+    children = []
+  }
 }
 
 /// The 2D subset of MODIFIER_GRAPHICS_LAYER this player applies. Rotation about X and Y, Z

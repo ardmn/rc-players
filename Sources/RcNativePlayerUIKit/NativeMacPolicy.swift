@@ -101,9 +101,10 @@ public enum NativeMacPolicy {
 
   static func validate(
     events: [NativeSwiftEvent], against report: NativeMacPolicyReport,
-    executionLimits: RemoteComposeNativeExecutionLimits
+    executionLimits: RemoteComposeNativeExecutionLimits, editorText: String? = nil
   ) throws {
     var budget = report.budget
+    if let editorText { try budget.recordStrings([editorText], limits: executionLimits) }
     for event in events {
       let strings: [String?]
       switch event {

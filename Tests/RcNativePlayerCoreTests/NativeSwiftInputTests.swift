@@ -1,7 +1,115 @@
 import Testing
-@testable import RcNativePlayerCore
+@testable @_spi(RemoteComposeController) import RcNativePlayerCore
 
 @Suite struct NativeSwiftInputTests {
+  private let textInputID = 10
+  private let boundLabelID = 11
+  private let textID = 20
+  private let derivedID = 21
+  private let suffixTextID = 22
+  private let nestedFieldID = 12
+  private let nestedLabelID = 13
+  private typealias Attribute = NativeSwiftTextInputAttribute
+  // AndroidX RcScope.EditableText / RcScope.TextInputLayout defaults.
+  private static let defaults: [(Attribute, Int)] = [
+    (.keyboardType, Attribute.textKeyboard),
+    (.imeAction, Attribute.defaultIMEAction),
+    (.inputFlags, Attribute.singleLine),
+  ]
+
+  private func openTextInput(
+    attributes: [(Attribute, Int)] = defaults, withText: Bool = true, computed: Bool = false,
+    nestedField: Bool = false, derivedText: Bool = true, fontFamilyReader: Bool = false
+  ) throws -> NativeSwiftDocumentSession {
+    typealias Op = NativeSwiftWireOpcode
+    return try ResolutionTestDocument.session { document in
+      if withText { document.text(id: textID, "initial") }
+      document.text(id: suffixTextID, " shown")
+      if derivedText { document.textMerge(into: derivedID, textID, suffixTextID) }
+      if computed { document.textFromFloat(textID, .literal(1)) }
+      document.root { root in
+        root.container({ field in
+          if nestedField {
+            // The nested input uses the same data id and has an earlier matching CoreText.
+            field.container({ nested in
+              nested.container({ _ in }) {
+                $0.u8(Op.coreText).int(textID).u16(1)
+                  .u8(NativeSwiftTextProperty.componentID).int(nestedLabelID)
+              }
+            }) {
+              $0.u8(Op.layoutTextInput).int(nestedFieldID).int(-1).int(textID).u16(1)
+                .u8(Attribute.inputFlags.rawValue).int(Attribute.singleLine)
+            }
+          }
+          field.container({ _ in }) {
+            $0.u8(Op.coreText).int(textID).u16(1)
+              .u8(NativeSwiftTextProperty.componentID).int(boundLabelID)
+          }
+        }) { field in
+          field.u8(Op.layoutTextInput).int(textInputID).int(-1).int(textID).u16(attributes.count)
+          for (id, value) in attributes { field.u8(id.rawValue).int(value) }
+        }
+        root.container({ _ in }) { mirror in
+          mirror.u8(Op.coreText).int(derivedText ? derivedID : textID).u16(fontFamilyReader ? 1 : 0)
+          if fontFamilyReader { mirror.u8(NativeSwiftTextProperty.fontFamily).int(textID) }
+        }
+      }
+    }
+  }
+
+  @Test func textInputKeepsItsWireIdentityAndUpdatesDependentText() throws {
+    let session = try openTextInput()
+    let before = try session.snapshot()
+    #expect(before.root.children.first?.componentKind == "TextInputLayout")
+    #expect(before.root.children.last?.text?.value == "initial shown")
+    #expect(session.textInput(componentID: textInputID)?.labelComponentID == boundLabelID)
+    #expect(session.textInputValue(componentID: textInputID) == "initial")
+
+    let decomposed = "e\u{301}"
+    #expect(session.editTextInput("é", componentID: textInputID))
+    #expect(session.editTextInput(decomposed, componentID: textInputID))
+    let after = try session.snapshot()
+    let visible = try #require(after.root.children.first?.children.first?.text?.value)
+    #expect(visible.utf8.elementsEqual(decomposed.utf8))
+    #expect(after.root.children.last?.text?.value == "é shown")
+  }
+
+  @Test func directTextPlacementPathsExcludeComputedAndFontConsumers() throws {
+    let direct = try openTextInput(derivedText: false)
+    let computed = try openTextInput()
+    let font = try openTextInput(derivedText: false, fontFamilyReader: true)
+
+    #expect(direct.fixedTextPlacementPaths(componentID: textInputID) == [[0, 0], [1]])
+    #expect(computed.fixedTextPlacementPaths(componentID: textInputID) == nil)
+    #expect(font.fixedTextPlacementPaths(componentID: textInputID) == nil)
+  }
+
+  @Test func nestedTextInputKeepsItsOwnLabelWhenTheTextIDIsShared() throws {
+    let session = try openTextInput(nestedField: true)
+    #expect(session.textInput(componentID: textInputID)?.labelComponentID == boundLabelID)
+    #expect(session.textInput(componentID: nestedFieldID)?.labelComponentID == nestedLabelID)
+  }
+
+  @Test func textInputRefusesUnboundedEditsAndNonEditableIDs() throws {
+    let session = try openTextInput()
+    #expect(!session.editTextInput("line one\nline two", componentID: textInputID))
+    #expect(!session.editTextInput(String(repeating: "🏡", count: 1001), componentID: textInputID))
+    #expect(!session.editTextInput("ignored", componentID: boundLabelID))
+    #expect(session.textInputValue(componentID: textInputID) == "initial")
+  }
+
+  @Test func unsupportedTextInputOptionsAndExpressionTargetsAreRefusedAtOpen() {
+    #expect(throws: NativeSwiftCoreError.self) { try openTextInput(attributes: []) }
+    #expect(throws: NativeSwiftCoreError.self) {
+      try openTextInput(attributes: [(.inputFlags, Attribute.singleLine), (.keyboardType, 7)])
+    }
+    #expect(throws: NativeSwiftCoreError.self) {
+      try openTextInput(attributes: [(.inputFlags, Attribute.singleLine), (.inputFlags, Attribute.singleLine)])
+    }
+    #expect(throws: NativeSwiftCoreError.self) { try openTextInput(withText: false) }
+    #expect(throws: NativeSwiftCoreError.self) { try openTextInput(computed: true) }
+  }
+
   @Test func oversizedUnicodeEditIsRejectedWithoutChangingDocumentText() throws {
     let session = try NativeSwiftDocumentSession.open(data: NativeTestFixtures.data("message-inputs.rc"))
     let before = try session.snapshot()

@@ -9,6 +9,108 @@ extension NativeSwiftDocumentSession {
     return try gesture(.tap, componentID: componentID, sample: nil, timeSeconds: timeSeconds)
   }
 
+  @_spi(RemoteComposeController)
+  public var hasTextInputs: Bool { document.hasTextInputs }
+
+  @_spi(RemoteComposeController)
+  public func textInputValue(componentID: Int) -> String? {
+    stateLock.lock()
+    defer { stateLock.unlock() }
+    return document.nodes[componentID]?.textInputID.flatMap { texts[$0] }
+  }
+
+  /// The text and first CoreText bound to it, if present, for a native editor to present.
+  @_spi(RemoteComposeController)
+  public func textInput(componentID: Int) -> (value: String, labelComponentID: Int?)? {
+    stateLock.lock()
+    defer { stateLock.unlock() }
+    guard let node = document.nodes[componentID], let textID = node.textInputID,
+      let currentText = texts[textID]
+    else { return nil }
+    // The wire reader caps both node count and depth. Traverse only on activation in wire order.
+    var pending = Array(node.children.reversed())
+    while let child = pending.popLast() {
+      if child.componentKind == "CoreText", child.text?.textID == textID {
+        return (currentText, child.componentID)
+      }
+      // A nested input owns the CoreText it wraps, even if the two layouts share a DATA_TEXT.
+      if child.textInputID == nil { pending.append(contentsOf: child.children.reversed()) }
+    }
+    return (currentText, nil)
+  }
+
+  /// Child indices for direct text consumers in a static, presentation-only document.
+  /// A renderer can cache these paths for this edit session and check its own geometry before
+  /// installing only the new labels. The caller still resolves and admits the complete candidate.
+  @_spi(RemoteComposeController)
+  public func fixedTextPlacementPaths(componentID: Int) -> [[Int]]? {
+    guard let textID = document.nodes[componentID]?.textInputID,
+      !document.needsContinuousFrames, !document.needsWallClockRefresh,
+      document.operationCensus.allSatisfy(Self.isStaticTextPlacementOperation)
+    else { return nil }
+
+    var path: [Int] = []
+    var placements: [[Int]] = []
+    // A sparse update is useful while its indexed visits cost fewer steps than a full tree walk.
+    // This also keeps storage linear in the node count when many labels share the edited text.
+    var remainingVisits = document.nodes.count
+    func collect(_ node: ParsedNode) -> Bool {
+      if let text = node.text {
+        // These text IDs change label style and host font registration, not just the visible value.
+        guard text.familyID != textID, !text.fontSettingTagIDs.contains(textID) else {
+          return false
+        }
+        if text.textID == textID {
+          guard node.commands.isEmpty, node.children.isEmpty, text.autosize == nil,
+            path.count < remainingVisits
+          else { return false }
+          remainingVisits -= path.count
+          placements.append(path)
+        }
+      }
+      for (index, child) in node.children.enumerated() {
+        path.append(index)
+        if !collect(child) { return false }
+        path.removeLast()
+      }
+      return true
+    }
+    return collect(document.root) && !placements.isEmpty ? placements : nil
+  }
+
+  private static func isStaticTextPlacementOperation(_ opcode: Int) -> Bool {
+    typealias Op = NativeSwiftWireOpcode
+    // This list describes a tree with stable child indices and no consumers of DATA_TEXT outside
+    // CoreText/TextLayout. Unknown/new operations use ordinary resolution and reconciliation.
+    return switch opcode {
+    case Op.header, Op.dataText, Op.colorConstant, Op.layoutRoot, Op.layoutContent,
+      Op.layoutBox, Op.layoutRow, Op.layoutColumn, Op.layoutTextInput, Op.coreText, Op.layoutText,
+      Op.modifierWidth, Op.modifierHeight, Op.modifierWidthIn, Op.modifierHeightIn,
+      Op.modifierPadding, Op.modifierBackground, Op.modifierBorder, Op.modifierClipRect,
+      Op.modifierRoundedClipRect, Op.containerEnd:
+      true
+    default:
+      false
+    }
+  }
+
+  /// Updates a text input's DATA_TEXT. The next resolution publishes its dependent values.
+  @_spi(RemoteComposeController)
+  public func editTextInput(_ editedText: String, componentID: Int) -> Bool {
+    stateLock.lock()
+    defer { stateLock.unlock() }
+    guard editedText.utf8.count <= NativeSwiftDocumentDecoder.maximumStringBytes,
+      !editedText.contains(where: \.isNewline),
+      let textID = document.nodes[componentID]?.textInputID, let previous = texts[textID]
+    else { return false }
+    if !editedText.utf8.elementsEqual(previous.utf8) {
+      setText(textID, editedText)
+      hostTextIDs.remove(textID)
+      invalidateResolution()
+    }
+    return true
+  }
+
   /// Effects emitted while resolving the latest frame. Draining prevents layout refinements from
   /// replaying a sound or haptic that belongs to the frame already presented.
   public func takeFrameEffects() -> [NativeSwiftEvent] {

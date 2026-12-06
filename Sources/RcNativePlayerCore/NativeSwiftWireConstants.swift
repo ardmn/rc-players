@@ -63,6 +63,7 @@ public enum NativeSwiftWireOpcode {
   public static let drawOval = 56
   public static let modifierPadding = 58
   public static let modifierClick = 59
+  public static let layoutTextInput = 60
   public static let theme = 63
   public static let clickArea = 64
   public static let rootContentBehavior = 65
@@ -1274,4 +1275,21 @@ enum NativeSwiftDecodeReason {
   static let floatExpressionWorkExceeded =
     "Float expression work exceeds \(maximumWords) words"
   private static let maximumWords = NativeSwiftDocumentDecoder.maximumDecodedExpressionWords
+}
+
+/// Sparse wire attributes and supported values of AndroidX `TextInputLayout` (60).
+enum NativeSwiftTextInputAttribute: Int {
+  case keyboardType = 1
+  case imeAction = 2
+  case inputFlags = 3
+  case maxLength = 4
+  case filter = 5
+  case hintID = 6
+  case contentType = 7
+
+  static let unspecifiedKeyboard = 0
+  static let textKeyboard = 1
+  static let noIMEAction = 0
+  static let defaultIMEAction = 1
+  static let singleLine = 1
 }
