@@ -202,7 +202,7 @@ internal class Rc3DSession(private val state: RcPlayerState, private val options
     }
     for (k in 0 until op.dimension) {
       val v = if (k < lanes) vectorOut[k] else 0f
-      state.setFloat(op.id + k, if (v.isFinite()) v else 0f)
+      state.updateFloat(id = op.id + k, value = if (v.isFinite()) v else 0f)
     }
   }
 

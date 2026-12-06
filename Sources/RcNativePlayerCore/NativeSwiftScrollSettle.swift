@@ -162,6 +162,8 @@ struct NativeSwiftSettlingScrolls: Sendable {
 
   var isSettling: Bool { !settlesByPositionID.isEmpty }
 
+  func settle(of positionID: Int) -> NativeSwiftScrollSettle? { settlesByPositionID[positionID] }
+
   mutating func start(settle: NativeSwiftScrollSettle, of positionID: Int) {
     settlesByPositionID[positionID] = settle
   }

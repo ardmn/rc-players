@@ -4543,11 +4543,17 @@ private fun Modifier.applyAndroidXScroll(
     // The viewport is watched too: content that fits can change it with the range unmoved.
     snapshotFlow { Triple(scrollState.value, scrollState.maxValue, scrollState.viewportSize) }
       .collect { (position, maximum, viewport) ->
-        operation.position.referencedId?.let { state.setFloat(it, position.toFloat()) }
-        operation.max.referencedId?.let { state.setFloat(it, maximum.toFloat()) }
-        // The scroll's touch expression asks for a haptic as the position crosses its stops.
         val moved = lastPosition != null && lastPosition != position
         val firstPosition = lastPosition == null
+        operation.position.referencedId?.let { positionId ->
+          if (moved && scrollState.isScrollInProgress) {
+            state.adoptFloat(id = positionId, value = position.toFloat())
+          } else {
+            state.updateFloat(id = positionId, value = position.toFloat())
+          }
+        }
+        operation.max.referencedId?.let { state.updateFloat(id = it, value = maximum.toFloat()) }
+        // The scroll's touch expression asks for a haptic as the position crosses its stops.
         lastPosition = position
         if (moved || firstPosition)
           touchRuntime
@@ -4560,7 +4566,9 @@ private fun Modifier.applyAndroidXScroll(
             )
             ?.takeIf { moved }
             ?.let { state.performHapticFeedback(RcHapticFeedback(it)) }
-        operation.notchMax.referencedId?.let { state.setFloat(it, (maximum + viewport).toFloat()) }
+        operation.notchMax.referencedId?.let {
+          state.updateFloat(id = it, value = (maximum + viewport).toFloat())
+        }
         val contentExtent = (maximum + viewport).toFloat()
         geometryComponentIds.forEach { componentId ->
           if (operation.direction == RcScrollModifier.VERTICAL) {
@@ -7695,7 +7703,7 @@ private fun DrawScope.measureTextOperation(
       descent = lineBottom - baseline,
     )
   selectTextMeasurement(type, left, top, right, bottom, text.length, supportsLength)?.let { value ->
-    state.setFloat(outId, value)
+    state.updateFloat(id = outId, value = value)
   }
 }
 
