@@ -41,7 +41,14 @@
         }
         .frame(width: CGFloat(dimension), height: CGFloat(dimension))
       }
-      #expect(try redBounds(document) == CGRect(x: 0, y: 0, width: share, height: dimension))
+      let reference = HStack(spacing: CGFloat(gap)) {
+        referenceRed
+        Color.blue
+      }
+      .frame(width: CGFloat(dimension), height: CGFloat(dimension))
+      try expectMatchingRedBounds(
+        document, reference: reference,
+        expected: CGRect(x: 0, y: 0, width: share, height: dimension))
       let rendered = try pixels(document)
       let separator = ((dimension / 2) * dimension + share + gap / 2) * 4
       let nextColor = ((dimension / 2) * dimension + share + gap) * 4
@@ -76,9 +83,14 @@
         }
         .frame(width: CGFloat(dimension), height: CGFloat(dimension))
       }
-      #expect(
-        try redBounds(document)
-          == CGRect(x: 0, y: 0, width: dimension, height: (dimension - gap) / 2))
+      let reference = VStack(spacing: CGFloat(gap)) {
+        referenceRed
+        Color.blue
+      }
+      .frame(width: CGFloat(dimension), height: CGFloat(dimension))
+      try expectMatchingRedBounds(
+        document, reference: reference,
+        expected: CGRect(x: 0, y: 0, width: dimension, height: (dimension - gap) / 2))
     }
 
     @Test func aDecoratedSpacerLeavesRoomForFixedSiblings() throws {

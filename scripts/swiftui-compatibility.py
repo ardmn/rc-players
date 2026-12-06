@@ -2,8 +2,10 @@
 """Generate the authoring API catalog from Swift symbol graphs."""
 
 import argparse
-from collections import defaultdict
+from collections import Counter, defaultdict
+import csv
 import hashlib
+import io
 import json
 import os
 from pathlib import Path
@@ -18,10 +20,21 @@ DESIGN = ROOT / "docs/design"
 CASES = DESIGN / "swiftui-compatibility-cases.json"
 APPLE_API = DESIGN / "swiftui-apple-api.json"
 CATALOG = DESIGN / "RC_SWIFTUI_COMPATIBILITY.md"
+APPLE_CSV = DESIGN / "RC_SWIFTUI_APPLE_API.csv"
 AUTHORING = "RcCreationSwiftUI"
 BASE_AUTHORING = "RcCreation"
 AUTHORING_MODULES = (AUTHORING, BASE_AUTHORING, "RcCreationFoundation", "RcCreationAppleUI")
 APPLE_MODULES = ("SwiftUI", "SwiftUICore")
+AUTHORING_TARGET = f"{platform.machine()}-apple-macosx14.0"
+APPLE_TARGETS = (
+    ("macOS", "macosx", "arm64-apple-macosx14.0"),
+    ("iOS", "iphoneos", "arm64-apple-ios17.0"),
+    ("Mac Catalyst", "macosx", "arm64-apple-ios17.0-macabi"),
+    ("tvOS", "appletvos", "arm64-apple-tvos17.0"),
+    ("watchOS", "watchos", "arm64_32-apple-watchos10.0"),
+    ("visionOS", "xros", "arm64-apple-xros1.0"),
+)
+APPLE_SOURCE_COLUMNS = ("Module", "Apple API", "Kind", "Declaration", "SDK platforms")
 MACOS_SDK = ("xcrun", "--sdk", "macosx")
 SWIFT = (*MACOS_SDK, "swift")
 ENV = dict(os.environ, RC_COMPOSE_PLAYER_NATIVE_ONLY="1")
@@ -35,20 +48,25 @@ def run(*command):
     subprocess.run(command, cwd=ROOT, env=ENV, check=True, stdout=sys.stderr)
 
 
-def extract(modules, directory, sdk, imports=()):
+def extract(modules, directory, sdk, imports=(), target=AUTHORING_TARGET):
     for module in modules:
         run(
             *SWIFT, "symbolgraph-extract", "-module-name", module,
-            "-target", f"{platform.machine()}-apple-macosx14.0",
+            "-target", target,
             "-sdk", sdk, "-output-dir", str(directory),
             "-minimum-access-level", "public", "-skip-synthesized-members", *imports,
         )
 
 
-def graphs(directory):
+def symbol_graphs(directory):
     for file in directory.glob("*.symbols.json"):
         origin, _, extension_of = file.name.removesuffix(".symbols.json").partition("@")
-        for symbol in json.loads(file.read_text())["symbols"]:
+        yield origin, extension_of, json.loads(file.read_text())
+
+
+def graphs(directory):
+    for origin, extension_of, graph in symbol_graphs(directory):
+        for symbol in graph["symbols"]:
             if symbol.get("declarationFragments"):
                 yield origin, extension_of, symbol
 
@@ -115,60 +133,284 @@ def watched_families(cases):
     }
 
 
-def apple_snapshot(directory, cases):
+def apple_inventory(directory, sdk_platform):
+    symbols = {}
+    conformances = defaultdict(set)
+    for origin, _, graph in symbol_graphs(directory):
+        for symbol in graph["symbols"]:
+            path = symbol["pathComponents"]
+            available = all(
+                item.get("domain") not in (None, sdk_platform)
+                or not (item.get("isUnconditionallyUnavailable") or item.get("obsoleted"))
+                for item in symbol.get("availability", [])
+            )
+            if available and symbol["accessLevel"] in ("public", "open"):
+                symbols[symbol["identifier"]["precise"]] = (origin, symbol)
+        for relationship in graph["relationships"]:
+            if relationship["kind"] == "conformsTo":
+                conformances[relationship["target"]].add(relationship["source"])
+    view_id = next(key for key, (_, symbol) in symbols.items() if symbol["pathComponents"] == ["View"])
+    return symbols, conformances[view_id]
+
+
+def apple_snapshot(symbols, view_conformers, cases):
     watched = watched_families(cases)
-    symbols = defaultdict(set)
-    for _, _, symbol in graphs(directory):
-        path = ".".join(symbol["pathComponents"])
+    declarations = defaultdict(set)
+    label_forms = defaultdict(set)
+    view_methods = defaultdict(set)
+    view_types = set()
+    concrete_kinds = {"swift.struct", "swift.class", "swift.enum"}
+    for identifier, (_, symbol) in symbols.items():
+        components = symbol["pathComponents"]
+        path = ".".join(components)
+        if any(name.startswith("_") for name in components):
+            continue
         family = path.split("(")[0]
-        if family in watched:
-            symbols[family].add(declaration(symbol))
+        kind = symbol["kind"]["identifier"]
+        if identifier in view_conformers and len(components) == 1 and kind in concrete_kinds:
+            view_types.add(path)
+        if kind == "swift.method" and len(components) == 2 and components[0] == "View":
+            view_methods[family].add(path)
+        if family in watched and symbol.get("declarationFragments"):
+            declarations[family].add(declaration(symbol))
+            if "(" in path:
+                label_forms[family].add(path)
+
     # Canonical order makes snapshot diffs independent of compiler traversal. O(n log n).
+    xcode, build = output("xcodebuild", "-version").splitlines()
     return {
-        "xcode": output("xcodebuild", "-version").splitlines()[0].removeprefix("Xcode "),
+        "xcode": xcode.removeprefix("Xcode "),
+        "xcodeBuild": build.removeprefix("Build version "),
         "macosSDK": output(*MACOS_SDK, "--show-sdk-version"),
-        "declarations": {family: sorted(symbols[family]) for family in sorted(watched)},
+        "declarations": {family: sorted(declarations[family]) for family in sorted(watched)},
+        "labelForms": {family: sorted(label_forms[family]) for family in sorted(watched)},
+        "viewTypes": sorted(view_types),
+        "viewMethods": {family: len(view_methods[family]) for family in sorted(view_methods)},
     }
+
+
+def capture_apple(directory, cases):
+    platform_versions = {}
+    declarations = defaultdict(set)
+    for sdk_platform, sdk_name, target in APPLE_TARGETS:
+        graph_dir = directory / target
+        graph_dir.mkdir()
+        sdk = output("xcrun", "--sdk", sdk_name, "--show-sdk-path")
+        platform_versions[sdk_platform] = output("xcrun", "--sdk", sdk_name, "--show-sdk-version")
+        # Catalyst headers and its SwiftUI interface live in the iOSSupport overlay.
+        framework_search = ()
+        if sdk_platform == "Mac Catalyst":
+            framework_search = ("-Fsystem", str(Path(sdk) / "System/iOSSupport/System/Library/Frameworks"))
+        extract(APPLE_MODULES, graph_dir, sdk, framework_search, target=target)
+        availability_platform = "macCatalyst" if sdk_platform == "Mac Catalyst" else sdk_platform
+        symbols, view_conformers = apple_inventory(graph_dir, availability_platform)
+        present_modules = {origin for origin, _ in symbols.values()}
+        if not set(APPLE_MODULES) <= present_modules:
+            raise ValueError(f"Incomplete SwiftUI symbol graph for {sdk_platform}: {present_modules}.")
+        if sdk_platform == "macOS":
+            snapshot = apple_snapshot(symbols, view_conformers, cases)
+        for origin, symbol in symbols.values():
+            if not symbol.get("declarationFragments"):
+                continue
+            path = ".".join(symbol["pathComponents"])
+            kind = symbol["kind"]["identifier"].removeprefix("swift.")
+            declarations[(origin, path, kind, declaration(symbol))].add(sdk_platform)
+
+    # Preserve one row for each distinct public declaration across the SDKs. O(n log n).
+    source = [
+        (*entry, ", ".join(sorted(platforms)))
+        for entry, platforms in sorted(declarations.items(), key=lambda item: (item[0][1], item[0]))
+    ]
+    snapshot["fullCatalog"] = {
+        "sdks": platform_versions,
+        "targets": {name: target for name, _, target in APPLE_TARGETS},
+        "rows": len(source),
+        "sha256": source_digest(source),
+    }
+    return snapshot, source
+
+
+def source_digest(rows):
+    return hashlib.sha256(json.dumps(rows, ensure_ascii=False).encode()).hexdigest()
+
+
+def full_catalog_csv(source, cases):
+    audited = {row["apple"]: row for row in cases if "apple" in row}
+    stream = io.StringIO()
+    writer = csv.writer(stream, lineterminator="\n")
+    writer.writerow((*APPLE_SOURCE_COLUMNS, "Family review", "Remote API", "Matching labels", "Apple comparison tests"))
+    for module, path, kind, signature, sdk_platforms in source:
+        case = audited.get(path.split("(")[0])
+        if case is None:
+            writer.writerow((module, path, kind, signature, sdk_platforms, "Unreviewed", "", "", ""))
+            continue
+        remote = case.get("remote", [])
+        signature_labels = path.rsplit(".", 1)[-1]
+        labels = ""
+        if "(" in signature_labels:
+            labels = "Yes" if any(signature_labels == api.rsplit(".", 1)[-1] for api in remote) else "No"
+        writer.writerow((
+            module, path, kind, signature, sdk_platforms, case["status"], "; ".join(remote),
+            labels, "; ".join(case.get("referenceTests", [])),
+        ))
+    return stream.getvalue()
+
+
+def recorded_catalog_source(apple):
+    catalog = apple.get("fullCatalog")
+    if catalog is None:
+        raise ValueError("Full Apple SDK catalog is missing. Run with --refresh-apple.")
+    with APPLE_CSV.open(newline="") as file:
+        rows = csv.DictReader(file)
+        source = [tuple(row[column] for column in APPLE_SOURCE_COLUMNS) for row in rows]
+    if len(source) != catalog["rows"] or source_digest(source) != catalog["sha256"]:
+        raise ValueError("Apple SDK catalog source changed. Run with --refresh-apple.")
+    return source
+
+
+def fraction(count, total):
+    if not total:
+        return "—"
+    percent = f"{100 * count / total:.1f}".removesuffix(".0")
+    return f"{count}/{total} ({percent}%)"
+
+
+def label_coverage(row, apple):
+    forms = apple["labelForms"].get(row.get("apple"), [])
+    remote_methods = {path.rsplit(".", 1)[-1] for path in row.get("remote", [])}
+    matches = sum(path.rsplit(".", 1)[-1] in remote_methods for path in forms)
+    return fraction(matches, len(forms))
+
+
+def render_scenarios(cases):
+    lines = [
+        "## Supported scenarios for partial APIs", "",
+        "Each score counts the scenarios listed in its row. Every scenario has equal weight.",
+        "These are scoped comparisons, so different rows can measure different behaviors.", "",
+        "| SwiftUI API | Supported | Works | Gap |",
+        "| --- | --- | --- | --- |",
+    ]
+    for row in cases:
+        scenarios = row.get("scenarios")
+        if scenarios:
+            supported = [scenario for scenario, works in scenarios.items() if works]
+            gaps = [scenario for scenario, works in scenarios.items() if not works]
+            lines.append(
+                f"| {code(row['apple'])} | {fraction(len(supported), len(scenarios))} "
+                f"| {'<br>'.join(supported)} | {'<br>'.join(gaps)} |"
+            )
+    return [*lines, ""]
+
+
+def render_apple_index(cases, apple):
+    reviews = {row["apple"]: row["status"] for row in cases if "apple" in row}
+    reviewed_types = {family.split(".")[0] for family in reviews}
+    view_types = apple["viewTypes"]
+    view_methods = apple["viewMethods"]
+    reviewed_method_count = sum(family in reviews for family in view_methods)
+    reviewed_type_count = sum(view in reviewed_types for view in view_types)
+    lines = [
+        "## Apple SDK inventory", "",
+        f"- View types with a reviewed case: {fraction(reviewed_type_count, len(view_types))}.",
+        f"- View method families reviewed: {fraction(reviewed_method_count, len(view_methods))}.",
+        f"- The method families contain {sum(view_methods.values())} distinct external label forms.",
+        "",
+        "View types are concrete top-level types whose SDK symbol graphs record a View conformance.",
+        "This includes public generic wrappers. View methods are instance methods declared on View.",
+        "The index uses the macOS SDK and excludes underscored and unavailable declarations.",
+        "A reviewed type has at least one case above. APIs marked Unreviewed still need an audit.",
+        "",
+        "<details>", "<summary>Apple View types</summary>", "",
+        "| Type | Review |", "| --- | --- |",
+    ]
+    for view in view_types:
+        review = "See cases above" if view in reviewed_types else "Unreviewed"
+        lines.append(f"| {code(view)} | {review} |")
+    lines.extend([
+        "", "</details>", "", "<details>", "<summary>Apple View methods</summary>", "",
+        "| API family | Label forms | Review |", "| --- | ---: | --- |",
+    ])
+    for family, forms in view_methods.items():
+        lines.append(f"| {code(family)} | {forms} | {reviews.get(family, 'Unreviewed')} |")
+    return [*lines, "", "</details>", ""]
 
 
 def code(text):
     return chr(96) + text.replace("|", r"\|") + chr(96)
 
 
-def render(inventory, cases, apple):
+def render(inventory, cases, apple, source):
     chapters = defaultdict(list)
     for row in cases:
         chapters[row["section"]].append(row)
 
-    apple_api = json.dumps(apple["declarations"], sort_keys=True)
+    apple_api = json.dumps(apple, sort_keys=True)
+    counts = Counter(row["status"] for row in cases)
+    case_summary = ", ".join(f"{count} {status.lower()}" for status, count in counts.items())
+    full_catalog = apple["fullCatalog"]
+    apple_families = {path.split("(")[0] for _, path, _, _, _ in source}
+    reviewed = [row for row in cases if row.get("apple") in apple_families]
+    with_remote = sum(bool(row.get("remote")) for row in reviewed)
+    with_tests = sum(bool(row.get("tests")) for row in reviewed)
+    with_reference = sum(bool(row.get("referenceTests")) for row in reviewed)
+    reference_tests = {test for row in reviewed for test in row.get("referenceTests", [])}
+    sdk_names = ", ".join(f"{name} {version}" for name, version in full_catalog["sdks"].items())
     reference_digest = hashlib.sha256(apple_api.encode()).hexdigest()[:12]
     lines = [
         "# SwiftUI authoring compatibility",
         "",
         "<!-- Generated by scripts/swiftui-compatibility.py. -->",
         "",
-        f"Apple signature reference: Xcode {apple['xcode']}, macOS SDK {apple['macosSDK']}.",
-        "The [Apple snapshot](swiftui-apple-api.json) contains the watched overload families.",
+        f"Apple signature reference: Xcode {apple['xcode']} ({apple['xcodeBuild']}), macOS SDK {apple['macosSDK']}.",
+        f"The [full Apple API table](RC_SWIFTUI_APPLE_API.csv) contains {full_catalog['rows']} public declarations.",
+        f"The full table uses SDKs for {sdk_names}.",
+        "Overloads have separate rows in the CSV. Review describes the family, and Unreviewed",
+        "means the family has not been assessed. The table includes public declarations emitted",
+        "by the SwiftUI and SwiftUICore symbol graphs, excluding compiler-synthesized members.",
+        "The [Apple snapshot](swiftui-apple-api.json) records the watched overload families.",
         f"Reference signatures: {code(reference_digest)}.",
-        "Supported scenarios are scoped by the behavior and evidence columns. Unlisted cases",
-        "have no parity claim. See [update and test instructions](RC_SWIFT_AUTHORING.md#maintaining-compatibility).",
+        f"**{len(cases)} reviewed cases** ({case_summary}).",
+        "Comparable describes the stated scenario. Full SwiftUI parity requires broader verification.",
+        "",
+        "| Measure | Count |",
+        "| --- | ---: |",
+        f"| Apple API families with a reviewed case | {fraction(len(reviewed), len(apple_families))} |",
+        f"| Apple API families with a mapped Remote API | {fraction(with_remote, len(apple_families))} |",
+        f"| Reviewed cases with an automated test | {fraction(with_tests, len(reviewed))} |",
+        f"| Reviewed cases with a direct Apple comparison | {fraction(with_reference, len(reviewed))} |",
+        "",
+        f"{len(reference_tests)} distinct differential tests cover the direct Apple comparisons.",
+        "The family counts group overloads with the same name. A mapping may be partial.",
+        "",
+        "**Matching labels** counts distinct declaration forms from the macOS SwiftUI SDK whose",
+        "external labels match a mapped Remote declaration. Types and defaults have separate contracts.",
+        "A call can still work through defaults or a different signature when this column reports zero.",
+        "",
+        "See the [Apple SDK inventory](#apple-sdk-inventory) and",
+        "[update and test instructions](RC_SWIFT_AUTHORING.md#maintaining-compatibility).",
         "",
     ]
     for chapter, rows in chapters.items():
         lines.extend([
             f"## {chapter}", "",
-            "| Apple SwiftUI | Remote Compose | Compatibility | Behavior | Tests |",
-            "| --- | --- | --- | --- | --- |",
+            "| Apple SwiftUI | Remote Compose | Compatibility | Matching labels | Behavior | Tests |",
+            "| --- | --- | --- | --- | --- | --- |",
         ])
         for row in rows:
             reference = code(row["apple"]) if "apple" in row else "—"
             if "documentation" in row:
                 reference = f"[{reference}](https://developer.apple.com/documentation/swiftui/{row['documentation']})"
             remote = "<br>".join(code(path) for path in row.get("remote", [])) or "—"
-            tests = "<br>".join(code(test) for test in row.get("tests", [])) or "—"
-            lines.append(f"| {reference} | {remote} | {row['status']} | {row['behavior']} | {tests} |")
+            reference_tests = set(row.get("referenceTests", []))
+            tests = "<br>".join(
+                f"{code(test)} (Apple comparison)" if test in reference_tests else code(test)
+                for test in row.get("tests", [])
+            ) or "—"
+            lines.append(f"| {reference} | {remote} | {row['status']} | {label_coverage(row, apple)} | {row['behavior']} | {tests} |")
         lines.append("")
 
+    lines.extend(render_scenarios(cases))
+    lines.extend(render_apple_index(cases, apple))
     lines.extend([
         "## Remote authoring declarations", "",
         "Compiler inventory for the authoring module, its exported aliases and the inherited",
@@ -198,7 +440,10 @@ def validate(inventory, cases, apple):
         for name in re.findall(r"@Test(?:\([^\n]*\))?\s+func\s+(\w+)", test_file.read_text())
     }
     for row in cases:
-        for name in row.get("tests", []):
+        tests = row.get("tests", [])
+        if not set(row.get("referenceTests", ())) <= set(tests):
+            raise ValueError(f"Apple comparison must be listed among case tests: {row['apple']}")
+        for name in tests:
             if name not in case_tests:
                 raise ValueError(f"Compatibility test disappeared: {name}")
         for path in row.get("remote", []):
@@ -213,8 +458,15 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--check", action="store_true", help="fail if the generated catalog is stale")
-    mode.add_argument("--refresh-apple", action="store_true", help="refresh watched API from the selected Xcode SDK")
+    mode.add_argument("--refresh-apple", action="store_true", help="refresh the public API from the selected Xcode SDKs")
+    mode.add_argument("--check-apple", action="store_true", help="re-extract the reference SDKs and verify the checked-in results")
     args = parser.parse_args()
+    recorded = None
+    if args.check_apple:
+        recorded = json.loads(APPLE_API.read_text())
+        selected = output("xcodebuild", "-version").splitlines()[-1].removeprefix("Build version ")
+        if selected != recorded["xcodeBuild"]:
+            raise ValueError(f"Select Xcode build {recorded['xcodeBuild']} to reproduce the Apple snapshot.")
     cases = json.loads(CASES.read_text())
     sdk = output(*MACOS_SDK, "--show-sdk-path")
     run(*SWIFT, "build", "--target", AUTHORING)
@@ -223,23 +475,29 @@ def main():
         directory = Path(temporary)
         extract(AUTHORING_MODULES, directory, sdk, ("-I", str(bin_path), "-I", str(bin_path / "Modules")))
         inventory = remote_inventory(directory)
-        if args.refresh_apple:
-            apple_dir = directory / "apple"
-            apple_dir.mkdir()
-            extract(APPLE_MODULES, apple_dir, sdk)
-            apple = apple_snapshot(apple_dir, cases)
+        if args.refresh_apple or args.check_apple:
+            apple, source = capture_apple(directory, cases)
         else:
             apple = json.loads(APPLE_API.read_text())
+            source = recorded_catalog_source(apple)
 
     validate(inventory, cases, apple)
-    catalog = render(inventory, cases, apple)
-    if args.check and CATALOG.read_text() != catalog:
+    catalog = render(inventory, cases, apple, source)
+    full_csv = full_catalog_csv(source, cases)
+    if args.check_apple and apple != recorded:
+        raise ValueError("Re-extracted Apple SDK declarations differ from the checked-in snapshot.")
+    checking = args.check or args.check_apple
+    if checking and (CATALOG.read_text() != catalog or APPLE_CSV.read_text() != full_csv):
         raise ValueError("Compatibility catalog is stale. Run scripts/swiftui-compatibility.py.")
     if args.refresh_apple:
         APPLE_API.write_text(json.dumps(apple, indent=2, ensure_ascii=False) + "\n")
-    if not args.check:
+    if not checking:
         CATALOG.write_text(catalog)
-    print(f"SwiftUI compatibility: {len(cases)} cases, {sum(map(len, inventory.values()))} declarations")
+        APPLE_CSV.write_text(full_csv)
+    print(
+        f"SwiftUI compatibility: {len(source)} Apple declarations, "
+        f"{len(cases)} reviewed cases, {sum(map(len, inventory.values()))} Remote declarations"
+    )
 
 
 if __name__ == "__main__":

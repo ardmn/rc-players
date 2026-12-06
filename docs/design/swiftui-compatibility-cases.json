@@ -11,7 +11,16 @@
       "explicitSpacingAndAlignmentReachThePlayer",
       "flexibleRowSharesTheSpaceLeftAfterItsGap"
     ],
-    "documentation": "hstack/init(alignment:spacing:content:)"
+    "documentation": "hstack/init(alignment:spacing:content:)",
+    "scenarios": {
+      "Explicit positive spacing between fixed children": true,
+      "Explicit positive spacing between flexible children": true,
+      "Choose spacing automatically for each pair": false,
+      "Negative spacing with flexible children": false
+    },
+    "referenceTests": [
+      "flexibleRowSharesTheSpaceLeftAfterItsGap"
+    ]
   },
   {
     "section": "Containers",
@@ -24,7 +33,16 @@
     "tests": [
       "flexibleColumnSharesTheSpaceLeftAfterItsGap"
     ],
-    "documentation": "vstack/init(alignment:spacing:content:)"
+    "documentation": "vstack/init(alignment:spacing:content:)",
+    "scenarios": {
+      "Explicit positive spacing with fixed children": true,
+      "Explicit positive spacing with flexible children": true,
+      "Choose spacing automatically for each pair": false,
+      "Recompute gaps when a child becomes gone": false
+    },
+    "referenceTests": [
+      "flexibleColumnSharesTheSpaceLeftAfterItsGap"
+    ]
   },
   {
     "section": "Containers",
@@ -44,7 +62,12 @@
     "remote": [
       "RemoteScrollView.init(_:position:initialOffset:pageCount:content:)"
     ],
-    "documentation": "scrollview"
+    "documentation": "scrollview",
+    "scenarios": {
+      "Scroll along one axis": true,
+      "Scroll along both axes in one container": false,
+      "Select scroll indicators through SwiftUI parameters": false
+    }
   },
   {
     "section": "Containers",
@@ -80,7 +103,12 @@
     "remote": [
       "RemoteForEach.init(_:content:)"
     ],
-    "documentation": "foreach"
+    "documentation": "foreach",
+    "scenarios": {
+      "Create a row per input element when authoring": true,
+      "Update the collection after opening": false,
+      "Preserve state by element identity": false
+    }
   },
   {
     "section": "Containers",
@@ -319,7 +347,16 @@
     "tests": [
       "fixedFramePlacesItsChildAtBottomTrailing"
     ],
-    "documentation": "view/frame(width:height:alignment:)"
+    "documentation": "view/frame(width:height:alignment:)",
+    "scenarios": {
+      "Fixed width or height": true,
+      "Alignment inside nested fixed frames": true,
+      "Full min/ideal/max constraints overload": false,
+      "SwiftUI overflow when a fixed child exceeds its parent": false
+    },
+    "referenceTests": [
+      "fixedFramePlacesItsChildAtBottomTrailing"
+    ]
   },
   {
     "section": "View modifiers",
@@ -334,7 +371,15 @@
       "repeatedPaddingAddsBothInsets",
       "backgroundCoversOnlyTheSpaceInsideItsModifier"
     ],
-    "documentation": "view/padding(_:_:)"
+    "documentation": "view/padding(_:_:)",
+    "scenarios": {
+      "Explicit directional padding": true,
+      "Repeated explicit insets in modifier order": true,
+      "Platform-specific automatic insets": false
+    },
+    "referenceTests": [
+      "backgroundCoversOnlyTheSpaceInsideItsModifier"
+    ]
   },
   {
     "section": "View modifiers",
@@ -362,7 +407,10 @@
     "tests": [
       "backgroundCoversOnlyTheSpaceInsideItsModifier"
     ],
-    "documentation": "view/background(_:alignment:)"
+    "documentation": "view/background(_:alignment:)",
+    "referenceTests": [
+      "backgroundCoversOnlyTheSpaceInsideItsModifier"
+    ]
   },
   {
     "section": "View modifiers",
@@ -449,12 +497,16 @@
       "opacityLayersAndClipAreSerializedIndependently",
       "onlyClippingBlocksAnOffsetButtonOutsideItsWrapper"
     ],
-    "documentation": "view/clipped(antialiased:)"
+    "documentation": "view/clipped(antialiased:)",
+    "scenarios": {
+      "Clip to the bounds": true,
+      "Select antialiasing via parameter": false
+    }
   },
   {
     "section": "View modifiers",
     "status": "Partial",
-    "behavior": "The facade shape overload takes RemoteRectangle. The legacy overload takes the base document shape enum. There is no style argument or arbitrary shape mask.",
+    "behavior": "The facade shape overload takes RemoteRectangle. The legacy shape enum can encode rectangular and rounded clips. There is no style argument or arbitrary shape mask.",
     "apple": "View.clipShape",
     "remote": [
       "RemoteView.clipShape(_:)"
@@ -462,7 +514,15 @@
     "tests": [
       "clippingMasksContentMovedOutsideTheFrame"
     ],
-    "documentation": "view/clipshape(_:style:)"
+    "documentation": "view/clipshape(_:style:)",
+    "scenarios": {
+      "Use the facade rectangle shape": true,
+      "Use a facade circle or ellipse as a mask": false,
+      "Choose the fill style": false
+    },
+    "referenceTests": [
+      "clippingMasksContentMovedOutsideTheFrame"
+    ]
   },
   {
     "section": "View modifiers",
@@ -486,7 +546,12 @@
     "tests": [
       "tapBuilderEmitsNamedEventsInOrderFromAClippedView"
     ],
-    "documentation": "view/ontapgesture(count:perform:)"
+    "documentation": "view/ontapgesture(count:perform:)",
+    "scenarios": {
+      "One tap runs an action": true,
+      "Choose a double-tap count": false,
+      "Receive the tap coordinate": false
+    }
   },
   {
     "section": "Interaction, state and animation",
@@ -583,5 +648,315 @@
       "RemoteView.transition(_:)"
     ],
     "documentation": "view/transition(_:)"
+  },
+  {
+    "section": "Containers",
+    "apple": "Divider.init",
+    "status": "Partial",
+    "behavior": "Separators can be horizontal or vertical and accept a document color. SwiftUI uses the container orientation.",
+    "remote": [
+      "RemoteDivider.init(_:)",
+      "RemoteDivider.init(_:color:)"
+    ]
+  },
+  {
+    "section": "Containers",
+    "apple": "EmptyView.init",
+    "status": "Comparable",
+    "behavior": "An empty view authors no visible content.",
+    "remote": [
+      "RemoteEmptyView.init()"
+    ]
+  },
+  {
+    "section": "Containers",
+    "apple": "LazyVStack",
+    "status": "Unavailable",
+    "behavior": "There is no lazy vertical container in the authoring facade.",
+    "missingRemote": [
+      "RemoteLazyVStack"
+    ]
+  },
+  {
+    "section": "Containers",
+    "apple": "LazyHStack",
+    "status": "Unavailable",
+    "behavior": "There is no lazy horizontal container in the authoring facade.",
+    "missingRemote": [
+      "RemoteLazyHStack"
+    ]
+  },
+  {
+    "section": "Containers",
+    "apple": "Grid",
+    "status": "Unavailable",
+    "behavior": "There is no SwiftUI-style row and column grid container.",
+    "missingRemote": [
+      "RemoteGrid"
+    ]
+  },
+  {
+    "section": "Containers",
+    "apple": "GeometryReader",
+    "status": "Unavailable",
+    "behavior": "Canvas can resolve its drawing size, but there is no general GeometryReader layout container.",
+    "missingRemote": [
+      "RemoteGeometryReader"
+    ]
+  },
+  {
+    "section": "Containers",
+    "apple": "NavigationStack",
+    "status": "Unavailable",
+    "behavior": "Navigation is handled by the app or named actions. The facade has no SwiftUI navigation stack.",
+    "missingRemote": [
+      "RemoteNavigationStack"
+    ]
+  },
+  {
+    "section": "Containers",
+    "apple": "TabView",
+    "status": "Unavailable",
+    "behavior": "The authoring facade has no tab view with SwiftUI selection or lifecycle.",
+    "missingRemote": [
+      "RemoteTabView"
+    ]
+  },
+  {
+    "section": "Content and controls",
+    "apple": "TextField",
+    "status": "Unavailable",
+    "behavior": "The authoring facade has no text field with editing and a two-way text binding.",
+    "missingRemote": [
+      "RemoteTextField"
+    ]
+  },
+  {
+    "section": "Content and controls",
+    "apple": "Picker",
+    "status": "Unavailable",
+    "behavior": "The authoring facade has no general SwiftUI-style picker.",
+    "missingRemote": [
+      "RemotePicker"
+    ]
+  },
+  {
+    "section": "Content and controls",
+    "apple": "Slider",
+    "status": "Unavailable",
+    "behavior": "The authoring facade has no SwiftUI-style value binding slider.",
+    "missingRemote": [
+      "RemoteSlider"
+    ]
+  },
+  {
+    "section": "View modifiers",
+    "apple": "View.lineLimit",
+    "status": "Partial",
+    "behavior": "There is an optional maximum line count. Range, fixed reservation and other overloads differ.",
+    "remote": [
+      "RemoteView.lineLimit(_:)"
+    ]
+  },
+  {
+    "section": "View modifiers",
+    "apple": "View.multilineTextAlignment",
+    "status": "Partial",
+    "behavior": "Sets document text alignment with the supported leading, center and trailing values.",
+    "remote": [
+      "RemoteView.multilineTextAlignment(_:)"
+    ]
+  },
+  {
+    "section": "View modifiers",
+    "apple": "View.truncationMode",
+    "status": "Partial",
+    "behavior": "Exposes the document's truncation modes. The player is responsible for line breaking and elision.",
+    "remote": [
+      "RemoteView.truncationMode(_:)"
+    ]
+  },
+  {
+    "section": "View modifiers",
+    "apple": "View.fontWeight",
+    "status": "Partial",
+    "behavior": "Sets a document font weight. Resolution is determined by the player and its fonts.",
+    "remote": [
+      "RemoteView.fontWeight(_:)"
+    ]
+  },
+  {
+    "section": "View modifiers",
+    "apple": "View.bold",
+    "status": "Partial",
+    "behavior": "The boolean form selects the document's bold weight when active.",
+    "remote": [
+      "RemoteView.bold(_:)"
+    ]
+  },
+  {
+    "section": "View modifiers",
+    "apple": "View.italic",
+    "status": "Partial",
+    "behavior": "The boolean form selects a document italic font when active.",
+    "remote": [
+      "RemoteView.italic(_:)"
+    ]
+  },
+  {
+    "section": "View modifiers",
+    "apple": "View.hidden",
+    "status": "Comparable",
+    "behavior": "Hides the authored content while retaining layout space.",
+    "remote": [
+      "RemoteView.hidden()"
+    ]
+  },
+  {
+    "section": "View modifiers",
+    "apple": "View.buttonStyle",
+    "status": "Partial",
+    "behavior": "Applies a remote button style from the supported document styles.",
+    "remote": [
+      "RemoteView.buttonStyle(_:)"
+    ]
+  },
+  {
+    "section": "View modifiers",
+    "apple": "View.controlSize",
+    "status": "Partial",
+    "behavior": "Adjusts the controls that read the document's control size.",
+    "remote": [
+      "RemoteView.controlSize(_:)"
+    ]
+  },
+  {
+    "section": "View modifiers",
+    "apple": "View.accessibilityLabel",
+    "status": "Partial",
+    "behavior": "Writes a remote string label into the document accessibility metadata.",
+    "remote": [
+      "RemoteView.accessibilityLabel(_:)"
+    ]
+  },
+  {
+    "section": "View modifiers",
+    "apple": "View.accessibilityValue",
+    "status": "Partial",
+    "behavior": "Writes a remote string accessibility value.",
+    "remote": [
+      "RemoteView.accessibilityValue(_:)"
+    ]
+  },
+  {
+    "section": "View modifiers",
+    "apple": "View.accessibilityElement",
+    "status": "Partial",
+    "behavior": "Writes a supported accessibility child behavior into the document.",
+    "remote": [
+      "RemoteView.accessibilityElement(children:)"
+    ]
+  },
+  {
+    "section": "View modifiers",
+    "apple": "View.mask",
+    "status": "Unavailable",
+    "behavior": "There is no arbitrary alpha-mask modifier in the authoring facade.",
+    "missingRemote": [
+      "RemoteView.mask(alignment:_:)"
+    ]
+  },
+  {
+    "section": "View modifiers",
+    "apple": "View.rotationEffect",
+    "status": "Unavailable",
+    "behavior": "Canvas supports drawing transformations. The authoring facade has no general view rotation modifier.",
+    "missingRemote": [
+      "RemoteView.rotationEffect(_:anchor:)"
+    ]
+  },
+  {
+    "section": "View modifiers",
+    "apple": "View.safeAreaInset",
+    "status": "Unavailable",
+    "behavior": "The document layout has no SwiftUI safe-area inset modifier.",
+    "missingRemote": [
+      "RemoteView.safeAreaInset(edge:alignment:spacing:content:)"
+    ]
+  },
+  {
+    "section": "Interaction, state and animation",
+    "apple": "View.disabled",
+    "status": "Partial",
+    "behavior": "Disables the controls that read the document's enabled state.",
+    "remote": [
+      "RemoteView.disabled(_:)"
+    ],
+    "tests": [
+      "disabledControlsTakeNoTaps"
+    ]
+  },
+  {
+    "section": "Interaction, state and animation",
+    "apple": "DragGesture",
+    "status": "Unavailable",
+    "behavior": "The authoring facade has no general drag recognizer. Scroll views handle their own drag.",
+    "missingRemote": [
+      "RemoteDragGesture"
+    ]
+  },
+  {
+    "section": "Interaction, state and animation",
+    "apple": "View.sheet",
+    "status": "Unavailable",
+    "behavior": "The authoring package can emit a host event to request presentation. It has no sheet binding or presentation lifecycle.",
+    "missingRemote": [
+      "RemoteView.sheet(isPresented:onDismiss:content:)"
+    ]
+  },
+  {
+    "section": "Interaction, state and animation",
+    "apple": "View.onChange",
+    "status": "Unavailable",
+    "behavior": "The player updates encoded dependencies. There is no general Swift closure invoked by the document when a value changes.",
+    "missingRemote": [
+      "RemoteView.onChange(of:initial:_:)"
+    ]
+  },
+  {
+    "section": "Containers",
+    "apple": "AnyView.init",
+    "status": "Partial",
+    "behavior": "Erases the authored view type for composition. SwiftUI may also use identity to reconcile a replacement view.",
+    "remote": [
+      "AnyRemoteView.init(_:)"
+    ]
+  },
+  {
+    "section": "Content and controls",
+    "apple": "View.aspectRatio",
+    "status": "Partial",
+    "behavior": "RemoteImage can preserve its intrinsic aspect ratio in fit or fill mode. Arbitrary ratios and the general view modifier are unavailable.",
+    "remote": [
+      "RemoteImage.aspectRatio(contentMode:)"
+    ]
+  },
+  {
+    "section": "Content and controls",
+    "apple": "View.scaledToFit",
+    "status": "Partial",
+    "behavior": "The image-specific API fits the image while preserving aspect ratio. SwiftUI makes this modifier available on View.",
+    "remote": [
+      "RemoteImage.scaledToFit()"
+    ]
+  },
+  {
+    "section": "Content and controls",
+    "apple": "View.scaledToFill",
+    "status": "Partial",
+    "behavior": "The image-specific API fills the proposed area while preserving aspect ratio. SwiftUI makes this modifier available on View.",
+    "remote": [
+      "RemoteImage.scaledToFill()"
+    ]
   }
 ]

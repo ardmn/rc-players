@@ -107,10 +107,17 @@ property wrappers, SwiftUI view identity, or arbitrary Swift `get`/`set` binding
 ## Compatibility with SwiftUI
 
 The [generated compatibility catalog](RC_SWIFTUI_COMPATIBILITY.md) lists the reviewed API
-families, how supported calls behave, the tests behind those claims and the public authoring
-declarations. The [Apple SDK snapshot](swiftui-apple-api.json) records the watched overloads
-from Apple's public SwiftUI and SwiftUICore modules. The
+families, their tested behavior and the public authoring declarations. The
+[full Apple API table](RC_SWIFTUI_APPLE_API.csv) includes the public declarations emitted by the
+SwiftUI and SwiftUICore SDK symbol graphs for macOS, iOS, Mac Catalyst, tvOS, watchOS and visionOS.
+Use the CSV to find any declaration, where the SDK emits it, and the review status of its family.
+The macOS overview counts the concrete top-level View types and the instance method families.
+
+The [Apple SDK snapshot](swiftui-apple-api.json) records the watched overloads, distinct argument
+label forms and the index from Apple's public SwiftUI and SwiftUICore modules. The
 [compatibility cases](swiftui-compatibility-cases.json) hold the behavior notes and test references.
+Matching-label percentages count declaration forms. The scenario fractions count only the named
+behaviors in their row. Both measurements have independent denominators.
 
 ### Maintaining compatibility
 
@@ -123,20 +130,31 @@ scripts/swiftui-compatibility.py
 # Verify the committed catalog against the current authoring API.
 scripts/swiftui-compatibility.py --check
 
-# Refresh the Apple reference when selecting a new Xcode or watching a new API family.
+# Reproduce the Apple catalog with the recorded Xcode build and installed SDKs.
+scripts/swiftui-compatibility.py --check-apple
+
+# Refresh after selecting a new Xcode or changing the watched API families.
 scripts/swiftui-compatibility.py --refresh-apple
-git diff -- docs/design/swiftui-apple-api.json
+git diff -- docs/design/swiftui-apple-api.json docs/design/RC_SWIFTUI_APPLE_API.csv
 ```
 
 The extractor uses public Swift symbol graphs. The Xcode selection determines the reference SDK
 for `--refresh-apple`. Review signature changes in the snapshot and update the compatibility case
-and tests when the behavior or supported call changes. The normal CI check uses the recorded
-Apple snapshot so upgrading the CI worker's Xcode does not silently change the reference.
+and tests when the behavior or supported call changes. CI checks the recorded snapshot and
+regenerates the Apple inputs in memory whenever the recorded Xcode build is installed on the
+runner. To reproduce locally with a specific Xcode, set `DEVELOPER_DIR` to that application's
+`Contents/Developer` directory before invoking the script.
 
-The native-only authoring tests compile representative public calls, decode their wire operations,
-and exercise actions and shared variables. On macOS, the layout suite also compares observed
-pixel bounds with Apple SwiftUI's `ImageRenderer` for fixed frame alignment, modifier order and
-rectangular clipping. Run those tests when changing a mapped scenario.
+CI verifies three parts of the contract.
+
+- **API.** Compiler declarations and label matches come from the symbol graphs. SwiftPM tests
+  compile representative authoring calls with only the facade imported.
+- **Behavior.** The authoring tests decode the wire and assert actions and shared state. On macOS,
+  the layout suite compares observed pixel bounds with SwiftUI's `ImageRenderer` for fixed frame
+  alignment, modifier order, clipping and explicit horizontal and vertical stack spacing.
+- **Coverage.** The generator checks that mapped declarations and named tests exist. The report
+  counts reviewed families, families with an API mapping, cases with tests and cases with a direct
+  Apple comparison. A runtime comparison covers its named scenario on the tested player.
 
 ```sh
 RC_COMPOSE_PLAYER_NATIVE_ONLY=1 swift test --filter RcCreationSwiftUITests

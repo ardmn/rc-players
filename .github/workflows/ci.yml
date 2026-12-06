@@ -161,6 +161,7 @@ jobs:
               scripts/validate-native-uikit-animation.swift \
               scripts/swiftui-compatibility.py \
               docs/design/RC_SWIFTUI_COMPATIBILITY.md \
+              docs/design/RC_SWIFTUI_APPLE_API.csv \
               docs/design/swiftui-apple-api.json \
               docs/design/swiftui-compatibility-cases.json \
               docs/design/RC_PLAYER_SWIFT.md
@@ -196,6 +197,7 @@ jobs:
               scripts/rc-catalog-corpus \
               scripts/swiftui-compatibility.py \
               docs/design/RC_SWIFTUI_COMPATIBILITY.md \
+              docs/design/RC_SWIFTUI_APPLE_API.csv \
               docs/design/swiftui-apple-api.json \
               docs/design/swiftui-compatibility-cases.json \
               docs/design/RC_PLAYER_SWIFT.md
@@ -822,6 +824,20 @@ jobs:
 
       - name: Check the SwiftUI authoring compatibility catalog
         run: scripts/swiftui-compatibility.py --check
+
+      - name: Reproduce the Apple SwiftUI SDK catalog
+        run: |
+          set -euo pipefail
+          build=$(python3 -c 'import json; print(json.load(open("docs/design/swiftui-apple-api.json"))["xcodeBuild"])')
+          for xcode in /Applications/Xcode*.app; do
+            developer_dir="$xcode/Contents/Developer"
+            if [ -d "$developer_dir" ] &&
+              DEVELOPER_DIR="$developer_dir" xcodebuild -version | grep -Fxq "Build version $build"; then
+              DEVELOPER_DIR="$developer_dir" scripts/swiftui-compatibility.py --check-apple
+              exit 0
+            fi
+          done
+          echo "::notice::Xcode build $build is not installed on this runner. The recorded Apple catalog was checked in the previous step."
 
       # The same test targets built for, and run on, an iOS simulator: the only place the UIKit
       # renderer behind `#if canImport(UIKit)` is compiled as a package rather than through the
