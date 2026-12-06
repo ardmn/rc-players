@@ -21,9 +21,8 @@ import Testing
     }
   }
 
-  /// AndroidX `GraphContextComponentValueTest.componentValueTakesPrecedenceOverStoreFloatOverride`:
-  /// a host write to a component value's id is replaced by the measured width.
-  @Test func aComponentValueReplacesAHostWriteToItsID() throws {
+  /// Kotlin `RcValueOrderReferenceTest.aComponentValueIsPinnedUntilTheHostClearsItsWrite`.
+  @Test func aComponentValueIsPinnedUntilTheHostClearsItsWrite() throws {
     let (widthName, boxSide, hostWrite): (String, Float, Float) = ("compWidth", 100, 999)
     let documentBytes = ResolutionTestDocument.data(side: ResolutionTestDocument.largeSide) {
       document in
@@ -42,8 +41,10 @@ import Testing
     #expect(try session.snapshot(timeSeconds: 0).drawnWidths == [boxSide])
 
     #expect(session.setFloat(hostWrite, for: widthName))
-    let widths = try session.snapshot(timeSeconds: 0).drawnWidths
-    #expect(widths == [boxSide], "\(widths)")
+    #expect(try session.snapshot(timeSeconds: 0).drawnWidths == [hostWrite])
+
+    #expect(session.clearNamedValue(widthName))
+    #expect(try session.snapshot(timeSeconds: 0).drawnWidths == [boxSide])
   }
 
   /// A measured width that moves re-evaluates the expressions over it in the same resolution

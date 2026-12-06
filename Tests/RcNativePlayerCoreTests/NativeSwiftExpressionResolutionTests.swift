@@ -60,20 +60,37 @@ import Testing
     #expect(doubled == Self.initialInput * 2, "Kotlin 6; Swift \(doubled as Any)")
   }
 
-  /// Kotlin's `setNamedValue` is `setFloat`, so the next evaluation replaces a named write too
-  /// (AndroidX keeps it; Kotlin is the spec).
-  @Test func aNamedWriteToAnExpressionsOutputIsReplacedByTheNextEvaluation() throws {
-    let sumID = 43
-    let (sumName, left, right, namedWrite): (String, Float, Float, Float) = ("sum", 2, 3, 42)
+  /// Kotlin `RcExpressionMemoTest.aNamedFloatOnlyPinsWhenItChangesAndClearingRestoresTheExpression`.
+  @Test func aNamedFloatOnlyPinsWhenItChangesAndClearingRestoresTheExpression() throws {
+    let name = "doubled"
+    let inputID = Self.inputID
+    let outputID = Self.doubledID
+    let initialInput = Self.initialInput
+    let movedInput: Float = 5
+    let hostOutput: Float = 22
     let session = try ResolutionTestDocument.dataOnlySession { document in
-      document.floatExpression(sumID, [.literal(left), .literal(right), .add])
-      document.namedVariable(id: sumID, type: NativeSwiftNamedVariableType.float, name: sumName)
+      document.floatConstant(inputID, initialInput)
+      document.floatExpression(outputID, [.variable(inputID), .literal(2), .multiply])
+      document.namedVariable(id: outputID, type: NativeSwiftNamedVariableType.float, name: name)
     }
-    #expect(try session.probeValues(timeSeconds: 0).floats[sumID] == left + right)
 
-    #expect(session.setFloat(namedWrite, for: sumName))
-    let sum = try session.probeValues(timeSeconds: 0).floats[sumID]
-    #expect(sum == left + right, "Kotlin 5; Swift \(sum as Any)")
+    #expect(session.setFloat(0, for: name))
+    #expect(try session.probeValues(timeSeconds: 0).floats[outputID] == initialInput * 2)
+    #expect(session.setFloat(initialInput * 2, for: name))
+    #expect(session.setFloat(movedInput, forID: inputID))
+    #expect(try session.probeValues(timeSeconds: 0).floats[outputID] == movedInput * 2)
+
+    #expect(session.setFloat(hostOutput, for: name))
+    #expect(session.setFloat(hostOutput, for: name))
+    #expect(session.setFloat(initialInput, forID: inputID))
+    #expect(try session.probeValues(timeSeconds: 0).floats[outputID] == hostOutput)
+
+    #expect(session.clearNamedValue(name))
+    #expect(try session.probeValues(timeSeconds: 0).floats[outputID] == initialInput * 2)
+
+    #expect(session.setFloat(hostOutput, for: name))
+    #expect(session.setFloat(hostOutput, forID: outputID))
+    #expect(try session.probeValues(timeSeconds: 0).floats[outputID] == initialInput * 2)
   }
 
   // MARK: - RcFloatExpressionEvaluatorRobustnessTest

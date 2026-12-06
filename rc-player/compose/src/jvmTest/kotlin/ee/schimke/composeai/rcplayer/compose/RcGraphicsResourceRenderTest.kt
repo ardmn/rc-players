@@ -19,6 +19,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcVersion
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNotSame
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import org.jetbrains.skia.Bitmap
@@ -105,6 +106,41 @@ class RcGraphicsResourceRenderTest {
     assertSame(outer, targets.boundComponentBuffer(820))
     targets.popScope(images)
     assertEquals(null, images[820])
+  }
+
+  @Test
+  fun onlyLiveBitmapCanvasesResetWhenANestedDrawFails() {
+    val images = mutableMapOf<Int, ImageBitmap>()
+    val targets = RcOffscreenTargetPool(RcOffscreenTargetLimits(maxTargets = 3))
+    val scopedId = 1
+    val resizedId = 2
+    targets.enterDraw()
+    targets.pushScope()
+    val outer = targets.componentBuffer(scopedId, width = 2, height = 2, images)
+    val outerCanvas = targets.canvasForDraw(outer)
+    targets.pushScope()
+    val inner = targets.componentBuffer(scopedId, width = 2, height = 2, images)
+    val innerCanvas = targets.canvasForDraw(inner)
+    val evicted = targets.componentBuffer(resizedId, width = 1, height = 1, images)
+    val evictedCanvas = targets.canvasForDraw(evicted)
+    val resized = targets.componentBuffer(resizedId, width = 3, height = 3, images)
+    val resizedCanvas = targets.canvasForDraw(resized)
+
+    targets.enterDraw()
+    targets.leaveDraw(failed = true)
+    assertSame(innerCanvas, inner.canvas)
+    targets.leaveDraw(failed = false)
+
+    assertNotSame(outerCanvas, outer.canvas)
+    assertNotSame(innerCanvas, inner.canvas)
+    assertNotSame(resizedCanvas, resized.canvas)
+    assertSame(evictedCanvas, evicted.canvas)
+    assertSame(inner.image, images[scopedId])
+    assertSame(resized.image, images[resizedId])
+    assertEquals(3, targets.allocationCount)
+    targets.popScope(images)
+    assertSame(outer.image, images[scopedId])
+    targets.popScope(images)
   }
 
   @Test
