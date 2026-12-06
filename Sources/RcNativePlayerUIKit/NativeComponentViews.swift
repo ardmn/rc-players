@@ -1,7 +1,7 @@
 #if canImport(UIKit)
   import CoreText
   #if canImport(RcNativePlayerCore)
-    @_spi(RemoteComposeController) import RcNativePlayerCore
+    import RcNativePlayerCore
   #endif
   #if canImport(RcPlayerAppleFonts)
     import RcPlayerAppleFonts
@@ -628,61 +628,16 @@
     private var appliedMeasurementsAreShown = true
     private let customComponents: RemoteComposeNativeCustomComponentRegistry
     private let customComponentsRevision: UInt
-    private let componentView: NativeComponentView
+    /// The root component's view.
+    let componentView: NativeComponentView
     /// The document's `DrawToBitmap` targets, shared by every canvas in the component tree so a
     /// bitmap id is one target for the whole document, as the core's resource budget counts it.
     private let offscreenTargets: NativeOffscreenTargets
     /// `RC_NATIVE_DUMP_TREE`, read once per process: `environment` rebuilds the whole dictionary on
     /// every access, and `layoutSubviews` runs every frame.
     private static let dumpTreePath = ProcessInfo.processInfo.environment["RC_NATIVE_DUMP_TREE"]
-    #if os(iOS)
-      private final class DocumentTextField: UITextField {
-        var onCompositionCommitted: (() -> Void)?
-
-        override func unmarkText() {
-          let wasMarked = markedTextRange != nil
-          super.unmarkText()
-          if wasMarked, markedTextRange == nil { onCompositionCommitted?() }
-        }
-      }
-
-      private final class TextInputEdit {
-        let field: DocumentTextField
-        let componentID: Int
-        let labelComponentID: Int
-        let fixedPlacementPaths: [[Int]]?
-        weak var owner: NativeDocumentView?
-        weak var target: NativeComponentView?
-        weak var label: NativeTextLabel?
-        var committed: String
-        var lastOffered: String?
-
-        init(
-          field: DocumentTextField, owner: NativeDocumentView, target: NativeComponentView,
-          label: NativeTextLabel, state: NativePlayerEngine.TextInputEditorState
-        ) {
-          self.field = field
-          self.owner = owner
-          componentID = target.textInputComponentID
-          labelComponentID = state.labelComponentID
-          fixedPlacementPaths = state.fixedPlacementPaths
-          self.target = target
-          self.label = label
-          committed = state.currentText
-        }
-      }
-
-      var allowsDocumentTextEditing = false {
-        didSet { if !allowsDocumentTextEditing { endTextInput(discarding: true) } }
-      }
-      var requestTextInput: ((Int) async -> NativePlayerEngine.TextInputEditorState?)?
-      var returnTextInput:
-        ((String, Int, @escaping (RemoteComposeNativeInputAdmission) -> Void) -> Void)?
-      var hasActiveTextInput: Bool { textInputEdit != nil }
-      var activeTextInputField: UITextField? { textInputEdit?.field }
-      private var textInputEdit: TextInputEdit?
-      private var textInputRequest: Task<Void, Never>?
-    #endif
+    /// The platform text editor for the document's text inputs.
+    let textEditor = NativeDocumentTextEditor()
     var contentSizing: RemoteComposeNativePlayerContentSizing {
       didSet {
         guard contentSizing != oldValue else { return }
@@ -728,6 +683,7 @@
         onCustomReturn: onCustomReturn)
       componentView.fontCompatibility = fontCompatibility
       super.init(frame: .zero)
+      textEditor.documentView = self
       isOpaque = false
       backgroundColor = .clear
       addSubview(componentView)
@@ -751,9 +707,7 @@
       customComponents: RemoteComposeNativeCustomComponentRegistry,
       sessionChanged: Bool = false
     ) -> Bool {
-      #if os(iOS)
-        if sessionChanged { endTextInput(discarding: true) }
-      #endif
+      if sessionChanged { textEditor.end(discardingDraft: true) }
       guard
         self.customComponents === customComponents,
         customComponentsRevision == customComponents.revision
@@ -769,9 +723,7 @@
       appliedMeasurements = [:]
       appliedMeasurementsAreShown = true
       if sessionChanged { scrollLayoutHandOver.forget() }
-      #if os(iOS)
-        synchronizeTextInput()
-      #endif
+      textEditor.documentDidUpdate()
       publishAccessibilityElements()
       setNeedsLayout()
       return true
@@ -782,259 +734,55 @@
       handleTap(at: recognizer.location(in: componentView))
     }
 
-    /// Receives tap coordinates in the document component tree.
+    /// Handles a tap at `point`, in the root component's coordinates: a click area takes it,
+    /// otherwise it may open the editor on a text input. A tap outside the open input closes it.
     func handleTap(at point: CGPoint) {
-      #if os(iOS)
-        if let target = textInputEdit?.target,
-          target.bounds.contains(componentView.convert(point, to: target))
-        {
-          return
-        }
-        if allowsDocumentTextEditing { endTextInput() }
-      #endif
+      guard !textEditor.keepsEditing(forTapAt: point) else { return }
+      textEditor.end()
       let x = Float(point.x)
       let y = Float(point.y)
       if document.clickAreas.contains(where: { $0.contains(x: x, y: y) }) {
         onClickArea(x, y)
       } else {
-        #if os(iOS)
-          if allowsDocumentTextEditing { beginTextInput(at: point) }
-        #endif
+        textEditor.beginEditing(at: point)
       }
     }
 
-    #if os(iOS)
-      private func beginTextInput(at point: CGPoint) {
-        var hit = componentView.hitTest(point, with: nil)
-        while let view = hit {
-          if view is UIControl { return }
-          if let target = view as? NativeComponentView {
-            if target.handlesTap { return }
-            if target.isTextInput {
-              beginTextInput(on: target)
-              return
-            }
-          }
-          hit = view.superview
+    /// Installs an already admitted text edit by updating only its fixed text leaves, without
+    /// invalidating unrelated layout. Returns false when the frame needs a full update.
+    func updateFixedText(
+      document next: NativeDocument, resources: NativeResourceStore,
+      customComponents: RemoteComposeNativeCustomComponentRegistry, componentID: Int
+    ) -> Bool {
+      guard let paths = textEditor.fixedPlacementPaths(forComponentID: componentID),
+        document.frameSchedule == .idle, next.frameSchedule == .idle,
+        document.boundComponents.isEmpty, next.boundComponents.isEmpty,
+        document.size == next.size, self.resources === resources,
+        self.customComponents === customComponents,
+        customComponentsRevision == customComponents.revision
+      else { return false }
+
+      // Check every leaf before touching any. The Core index excludes animation, calculated
+      // geometry, document semantics and any consumers other than directly bound text.
+      var placements: [(view: NativeComponentView, node: NativeNode)] = []
+      placements.reserveCapacity(paths.count)
+      for path in paths {
+        guard let placement = componentView.fixedTextPlacement(in: next.root, at: path) else {
+          return false
         }
+        placements.append(placement)
       }
+      document = next
+      for (view, node) in placements { view.updateFixedText(node) }
+      textEditor.layoutField()
+      return true
+    }
 
-      private func beginTextInput(on target: NativeComponentView) {
-        guard let requestTextInput, target.hasEnabledTextInput else { return }
-        textInputRequest = Task { [weak self, weak target] in
-          guard let target, let result = await requestTextInput(target.textInputComponentID),
-            !Task.isCancelled, let self, self.window != nil,
-            target.isDescendant(of: self), target.hasEnabledTextInput,
-            let label = target.textInputLabel(withID: result.labelComponentID),
-            self.textInputAnchorIsVisible(label.superview),
-            !result.currentText.contains(where: \.isNewline)
-          else { return }
-          let field = DocumentTextField()
-          field.text = result.currentText
-          field.delegate = self
-          field.autocorrectionType = .no
-          field.autocapitalizationType = .none
-          field.accessibilityIdentifier = "rc-native-text-input-\(target.textInputComponentID)"
-          field.accessibilityLabel = target.textInputAccessibilityLabel
-          field.addTarget(self, action: #selector(textInputChanged), for: .editingChanged)
-          let edit = TextInputEdit(
-            field: field, owner: self, target: target, label: label, state: result)
-          field.onCompositionCommitted = { [weak edit] in edit?.owner?.textInputChanged() }
-          self.textInputEdit = edit
-          target.addSubview(field)
-          self.layoutTextInput()
-          if field.becomeFirstResponder() {
-            label.isHidden = true
-            self.publishAccessibilityElements()
-          } else {
-            self.endTextInput()
-          }
-        }
-      }
-
-      /// Transfer before the old root leaves the window so UIKit keeps its live input session.
-      func transferTextInput(to nextView: NativeDocumentView) {
-        guard let edit = textInputEdit, let window, nextView.window === window,
-          nextView.allowsDocumentTextEditing,
-          let target = nextView.componentView.textInputTarget(withID: edit.componentID),
-          let label = target.textInputLabel(withID: edit.labelComponentID),
-          target.hasEnabledTextInput, nextView.textInputAnchorIsVisible(label.superview)
-        else { return }
-
-        textInputEdit = nil
-        edit.label?.isHidden = false
-        edit.owner = nextView
-        edit.target = target
-        edit.label = label
-        nextView.textInputEdit = edit
-        let field = edit.field
-        field.removeTarget(self, action: #selector(textInputChanged), for: .editingChanged)
-        field.addTarget(nextView, action: #selector(textInputChanged), for: .editingChanged)
-        field.delegate = nextView
-        field.accessibilityLabel = target.textInputAccessibilityLabel
-        target.addSubview(field)
-        label.isHidden = true
-        nextView.layoutTextInput()
-        nextView.synchronizeTextInput()
-        nextView.publishAccessibilityElements()
-      }
-
-      /// Install an already admitted candidate without invalidating unrelated view layout.
-      func updateFixedText(
-        document next: NativeDocument, resources: NativeResourceStore,
-        customComponents: RemoteComposeNativeCustomComponentRegistry, componentID: Int
-      ) -> Bool {
-        guard let edit = textInputEdit, edit.componentID == componentID,
-          let paths = edit.fixedPlacementPaths,
-          document.frameSchedule == .idle, next.frameSchedule == .idle,
-          document.boundComponents.isEmpty, next.boundComponents.isEmpty,
-          document.size == next.size, self.resources === resources,
-          self.customComponents === customComponents,
-          customComponentsRevision == customComponents.revision
-        else { return false }
-
-        var placements: [(view: NativeComponentView, node: NativeNode)] = []
-        placements.reserveCapacity(paths.count)
-        for path in paths {
-          guard let placement = componentView.fixedTextPlacement(in: next.root, at: path) else {
-            return false
-          }
-          placements.append(placement)
-        }
-        // Check all leaves before touching any. The Core index excludes animation, calculated
-        // geometry, document semantics and any consumers other than directly bound text.
-        document = next
-        for (view, node) in placements { view.updateFixedText(node) }
-        layoutTextInput()
-        return true
-      }
-
-      private func synchronizeTextInput() {
-        guard let edit = textInputEdit, let label = edit.label,
-          edit.lastOffered == nil, edit.field.markedTextRange == nil,
-          let current = edit.field.text, NativeRedrawEquality.same(current, edit.committed),
-          let admittedText = label.text, !NativeRedrawEquality.same(current, admittedText)
-        else { return }
-        restoreTextInput(edit, to: admittedText)
-      }
-
-      private func restoreTextInput(_ edit: TextInputEdit, to value: String) {
-        guard !value.contains(where: \.isNewline) else {
-          endTextInput(discarding: true)
-          return
-        }
-        let field = edit.field
-        let selection = field.selectedTextRange.map {
-          (
-            start: field.offset(from: field.beginningOfDocument, to: $0.start),
-            end: field.offset(from: field.beginningOfDocument, to: $0.end)
-          )
-        }
-        edit.committed = value
-        field.text = value
-        if let selection {
-          let start = field.beginningOfDocument
-          let length = field.offset(from: start, to: field.endOfDocument)
-          if let first = field.position(from: start, offset: min(selection.start, length)),
-            let last = field.position(from: start, offset: min(selection.end, length))
-          {
-            field.selectedTextRange = field.textRange(from: first, to: last)
-          }
-        }
-      }
-
-      private func layoutTextInput() {
-        guard let edit = textInputEdit else { return }
-        guard let target = edit.target, target.isDescendant(of: self),
-          let label = edit.label, label.isDescendant(of: target),
-          target.hasEnabledTextInput, textInputAnchorIsVisible(label.superview)
-        else {
-          endTextInput()
-          return
-        }
-        let field = edit.field
-        let anchor = label.convert(label.bounds, to: target)
-        field.frame = anchor.isEmpty ? target.bounds : anchor
-        field.font = label.font
-        field.textAlignment = label.textAlignment
-        field.textColor = label.textColor
-      }
-
-      private func textInputAnchorIsVisible(_ parent: UIView?) -> Bool {
-        var ancestor = parent
-        while let view = ancestor {
-          if view.isHidden || view.alpha <= 0.01 { return false }
-          if view === self { return true }
-          ancestor = view.superview
-        }
-        return false
-      }
-
-      func endTextInput(discarding: Bool = false) {
-        textInputRequest?.cancel()
-        textInputRequest = nil
-        guard let edit = textInputEdit else { return }
-        if !discarding {
-          // UIKit would commit the composition on resign, after this editor has let go of it.
-          if edit.field.markedTextRange != nil { edit.field.unmarkText() }
-          submitTextInput(edit, ahead: true)
-        }
-        textInputEdit = nil
-        edit.owner = nil
-        edit.field.delegate = nil
-        edit.field.resignFirstResponder()
-        edit.field.removeFromSuperview()
-        edit.label?.isHidden = false
-        publishAccessibilityElements()
-      }
-
-      @objc func textInputChanged() {
-        if let edit = textInputEdit { submitTextInput(edit) }
-      }
-
-      /// Queues the editor's newest draft ahead of a document action that may read it.
-      func offerTextInputDraft() {
-        if let edit = textInputEdit { submitTextInput(edit, ahead: true) }
-      }
-
-      /// Submit the latest committed IME text only. Keep one write in flight so a slow engine
-      /// does not fill its shared queue or let an intermediate frame restore an older draft.
-      /// - Parameter ahead: queue the draft now, behind any write in flight, because the editor
-      ///   closes or a document action follows.
-      private func submitTextInput(_ edit: TextInputEdit, ahead: Bool = false) {
-        guard let returnTextInput, edit.field.markedTextRange == nil,
-          let submittedText = edit.field.text,
-          !NativeRedrawEquality.same(submittedText, edit.lastOffered ?? edit.committed),
-          edit.lastOffered == nil || ahead
-        else { return }
-        edit.lastOffered = submittedText
-        returnTextInput(submittedText, edit.componentID) { admission in
-          if admission == .accepted { edit.committed = submittedText }
-          guard let offered = edit.lastOffered, NativeRedrawEquality.same(offered, submittedText)
-          else {
-            return
-          }
-          edit.lastOffered = nil
-          guard let owner = edit.owner, owner.textInputEdit === edit, let current = edit.field.text,
-            edit.field.markedTextRange == nil
-          else { return }
-          if NativeRedrawEquality.same(current, submittedText) {
-            // A deferred draft stays in the field; a newer draft already carries it.
-            if admission == .refused {
-              owner.restoreTextInput(edit, to: edit.label?.text ?? edit.committed)
-            }
-          } else {
-            owner.submitTextInput(edit)
-          }
-        }
-      }
-
-      override func didMoveToWindow() {
-        super.didMoveToWindow()
-        // The draft belongs to the same session; a new document already discarded the editor.
-        if window == nil { endTextInput() }
-      }
-    #endif
+    override func didMoveToWindow() {
+      super.didMoveToWindow()
+      // The draft belongs to the same session; a new document already discarded the editor.
+      if window == nil { textEditor.end() }
+    }
 
     /// The document is the one accessibility container: every semantic element it lists names it as
     /// its container, so VoiceOver and XCUITest walk the same parent chain they enumerate.
@@ -1160,12 +908,7 @@
       // A scroll's extents exist only once its children are arranged in this pass.
       if document.measuresScrolls { componentView.layoutIfNeeded() }
       refineBoundGeometry()
-      #if os(iOS)
-        if textInputEdit != nil {
-          componentView.layoutIfNeeded()
-          layoutTextInput()
-        }
-      #endif
+      textEditor.layoutIfEditing()
       if var path = Self.dumpTreePath {
         if !path.hasPrefix("/") {
           let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)
@@ -1236,9 +979,7 @@
       document = refined
       componentView.update(
         node: refined.root, images: resources.images, fontNames: resources.fontNames)
-      #if os(iOS)
-        synchronizeTextInput()
-      #endif
+      textEditor.documentDidUpdate()
       setNeedsLayout()
     }
   }
@@ -1246,28 +987,15 @@
   /// One UIView per Remote Compose component, with a deliberately small frame-based implementation
   /// of Box, Row, and Column. Structural content wrappers remain visible in the UIKit hierarchy but
   /// are transparent to layout.
-  #if os(iOS)
-    extension NativeDocumentView: UITextFieldDelegate {
-      func textFieldShouldReturn(_ textField: UITextField) -> Bool {
-        endTextInput()
-        return true
-      }
-
-      func textFieldDidEndEditing(_ textField: UITextField) {
-        if textInputEdit?.field === textField { endTextInput() }
-      }
-    }
-  #endif
-
   final class NativeComponentView: UIView, UIGestureRecognizerDelegate,
     @preconcurrency NativeLayoutItem
   {
-    private var node: NativeNode
+    private(set) var node: NativeNode
     private var canvasView: NativeCanvasView?
-    private var textLabels: [NativeTextLabel]
+    private(set) var textLabels: [NativeTextLabel]
     private var imageViews: [NativeImageView]
     private var customView: NativeCustomComponentView?
-    private var componentChildren: [NativeComponentView]
+    private(set) var componentChildren: [NativeComponentView]
     private var semanticElement: NativeSemanticElement?
     /// The document's offscreen targets and resources, for the canvases this view adds while a
     /// child plays a custom visibility animation.
@@ -1602,13 +1330,8 @@
       // than filtered out by the modifier the box deliberately ignored.
       guard !isHidden, alpha > 0.01 else { return [] }
       let descendants = componentChildren.flatMap(\.accessibilityOrder)
-      var editors: [Any] = []
-      #if os(iOS)
-        // The active editor stands where the label it hides is read.
-        if isTextInput { editors = subviews.filter { $0 is UITextField } }
-      #endif
       let local: [Any] =
-        editors
+        activeTextFields
         + textLabels.filter { $0.isAccessibilityElement && !$0.isHidden }.map { $0 as Any }
         + imageViews.filter(\.isAccessibilityElement).map { $0 as Any }
         + (customView.map { [$0 as Any] } ?? [])
@@ -1619,73 +1342,17 @@
       return descriptor.hidesDescendants ? owner : owner + local + descendants
     }
 
-    #if os(iOS)
-      func fixedTextPlacement(in next: NativeNode, at path: [Int])
-        -> (view: NativeComponentView, node: NativeNode)?
-      {
-        var view = self
-        var node = next
-        for index in path {
-          guard view.componentChildren.indices.contains(index),
-            node.children.indices.contains(index)
-          else { return nil }
-          view = view.componentChildren[index]
-          node = node.children[index]
-        }
-        func isExact(_ dimension: Int) -> Bool {
-          dimension == NativeSwiftDimensionType.exact
-            || dimension == NativeSwiftDimensionType.exactDp
-        }
-        guard view.node.kind == .text, node.kind == .text, view.node.layout == node.layout,
-          isExact(node.widthType), isExact(node.heightType),
-          view.node.semanticDescriptor == nil, node.semanticDescriptor == nil,
-          view.componentChildren.isEmpty, node.children.isEmpty,
-          view.textLabels.count == 1, view.node.commands.count == 1, node.commands.count == 1,
-          view.node.commands[0].textStyle.maxLines == 1, node.commands[0].textStyle.maxLines == 1
-        else { return nil }
-        return (view, node)
-      }
-
-      func updateFixedText(_ next: NativeNode) {
-        node = next
-        let label = textLabels[0]
-        label.update(command: next.commands[0], fontNames: fontNames)
-        // Exact leaf bounds keep the parent's measurements valid. The label itself still needs
-        // its regular layout, which determines its rendered line height and the editor's anchor.
-        label.layoutInComponent(
-          bounds: bounds, documentScale: documentScale, layoutDensityScale: layoutDensityScale,
-          layoutDirection: layoutDirection)
-      }
-
-      var isTextInput: Bool { node.componentKind == NativeSwiftNodeSnapshot.textInputComponentKind }
-      var hasEnabledTextInput: Bool {
-        isTextInput && !isHidden && alpha > 0.01 && node.semanticDescriptor?.isEnabled != false
-      }
-      var textInputComponentID: Int { node.componentID }
-      var textInputAccessibilityLabel: String? { node.semanticDescriptor?.contentDescription }
-      var handlesTap: Bool { node.gestureTypes.contains(.tap) }
-
-      func textInputTarget(withID id: Int) -> NativeComponentView? {
-        if isTextInput, node.componentID == id { return self }
-        return componentChildren.lazy.compactMap { $0.textInputTarget(withID: id) }.first
-      }
-
-      func textInputLabel(withID id: Int) -> NativeTextLabel? {
-        if node.componentID == id { return textLabels.first }
-        return componentChildren.lazy.compactMap { $0.textInputLabel(withID: id) }.first
-      }
-
-      private var documentAllowsTextInput: Bool {
-        var ancestor = superview
-        while let view = ancestor {
-          if let document = view as? NativeDocumentView {
-            return document.allowsDocumentTextEditing
-          }
-          ancestor = view.superview
-        }
-        return false
-      }
-    #endif
+    /// Shows an admitted edit in this exact-size, single-line text leaf without a relayout.
+    func updateFixedText(_ next: NativeNode) {
+      node = next
+      let label = textLabels[0]
+      label.update(command: next.commands[0], fontNames: fontNames)
+      // Exact leaf bounds keep the parent's measurements valid. The label itself still needs
+      // its regular layout, which determines its rendered line height and the editor's anchor.
+      label.layoutInComponent(
+        bounds: bounds, documentScale: documentScale, layoutDensityScale: layoutDensityScale,
+        layoutDirection: layoutDirection)
+    }
 
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
       guard isUserInteractionEnabled, !isHidden, alpha > 0.01 else { return nil }
@@ -1697,13 +1364,7 @@
         return nil
       }
 
-      #if os(iOS)
-        if isInside, isTextInput, let editor = subviews.last as? UITextField,
-          let hit = editor.hitTest(convert(point, to: editor), with: event)
-        {
-          return hit
-        }
-      #endif
+      if isInside, let hit = activeTextFieldHit(at: point, with: event) { return hit }
       // Core Animation zPosition controls painting, while UIView.hitTest normally only observes
       // subview insertion order. Follow the rendered ordering explicitly so overlapping Remote
       // Compose components activate the same top-most component that the user sees.
@@ -1721,9 +1382,7 @@
       {
         return hit
       }
-      #if os(iOS)
-        if isInside, hasEnabledTextInput, documentAllowsTextInput { return self }
-      #endif
+      if isInside, opensTextEditorOnTap { return self }
       return isInside && !node.gestureTypes.isEmpty ? self : nil
     }
 

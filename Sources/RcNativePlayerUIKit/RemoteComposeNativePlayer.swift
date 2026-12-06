@@ -415,36 +415,16 @@
       }
     }
 
-    #if os(iOS)
-      /// Allows a document's plain single-line TextInputLayout to present a platform text editor.
-      /// Turning it off closes an open editor and discards a draft the document has not taken.
-      public var allowsDocumentTextEditing = false {
-        didSet {
-          if !allowsDocumentTextEditing { cancelPendingTextInput() }
-          documentView?.allowsDocumentTextEditing = allowsDocumentTextEditing
-        }
+    /// Allows a document's plain single-line TextInputLayout to present a platform text editor.
+    /// Turning it off closes an open editor and discards a draft the document has not taken.
+    public var allowsDocumentTextEditing = false {
+      didSet {
+        if !allowsDocumentTextEditing { cancelPendingTextInput() }
+        documentView?.textEditor.isEnabled = allowsDocumentTextEditing
       }
-      private var pendingTextInput: TextInputAcknowledgement?
-
-      @MainActor
-      private final class TextInputAcknowledgement {
-        private var waiter: RemoteComposeNativeInputAvailability?
-        private var resolved = false
-        var retry: Task<Void, Never>?
-
-        func wait() async {
-          guard !resolved else { return }
-          let availability = waiter ?? RemoteComposeNativeInputAvailability()
-          waiter = availability
-          await availability.wait(after: 0)
-        }
-
-        func signal() {
-          resolved = true
-          waiter?.close()
-        }
-      }
-    #endif
+    }
+    /// The newest editor draft the document has not answered yet.
+    private var pendingTextInput: NativeTextDraftDelivery?
 
     public var onDiagnostics: (RemoteComposeNativePlayerDiagnostics) -> Void
     public var onEvent: (RemoteComposeNativePlayerEvent) -> Void
@@ -829,10 +809,8 @@
     /// input. Anything already awaiting the engine is discarded when it returns.
     private func abandonWork() {
       generation &+= 1
-      #if os(iOS)
-        cancelPendingTextInput()
-        documentView?.endTextInput(discarding: true)
-      #endif
+      cancelPendingTextInput()
+      documentView?.textEditor.end(discardingDraft: true)
       switch state {
       case .loading(let task): task.cancel()
       case .presenting(let presentation): presentation.abandon()
@@ -1605,13 +1583,11 @@
         guard generation == self.generation else { return outcome }
         // Checked again: `validate` calls the host's diagnostics handler, which may queue input.
         if !presentation.queuesInputThatInstallsAFrame || isTextEdit {
-          #if os(iOS)
-            if case .textInput(_, let componentID) = input, update.events.isEmpty,
-              installFixedTextEdit(model, for: presentation, componentID: componentID)
-            {
-              return outcome
-            }
-          #endif
+          if case .textInput(_, let componentID) = input, update.events.isEmpty,
+            installFixedTextEdit(model, for: presentation, componentID: componentID)
+          {
+            return outcome
+          }
           try install(model, for: presentation)
         }
         if !isTextEdit { dispatch(update.events, generation: generation) }
@@ -1715,22 +1691,22 @@
       }
     }
 
-    #if os(iOS)
-      private func installFixedTextEdit(
-        _ model: NativeDocument, for presentation: NativePlayerPresentation, componentID: Int
-      ) -> Bool {
-        guard openPresentation === presentation, installedResources === presentation.resources,
-          documentView?.updateFixedText(
-            document: model, resources: presentation.resources, customComponents: customComponents,
-            componentID: componentID) == true
-        else { return false }
-        state = .presenting(presentation)
-        presentation.failedWrites = [:]
-        errorLabel.isHidden = true
-        installedFrameCount += 1
-        return true
-      }
-    #endif
+    /// Installs an admitted text edit's frame by updating only its fixed text leaves; false when
+    /// the frame needs a full install.
+    private func installFixedTextEdit(
+      _ model: NativeDocument, for presentation: NativePlayerPresentation, componentID: Int
+    ) -> Bool {
+      guard openPresentation === presentation, installedResources === presentation.resources,
+        documentView?.updateFixedText(
+          document: model, resources: presentation.resources, customComponents: customComponents,
+          componentID: componentID) == true
+      else { return false }
+      state = .presenting(presentation)
+      presentation.failedWrites = [:]
+      errorLabel.isHidden = true
+      installedFrameCount += 1
+      return true
+    }
 
     private func install(
       _ model: NativeDocument, for presentation: NativePlayerPresentation
@@ -1756,9 +1732,7 @@
             self?.performGesture(gesture, componentID: componentID, sample: sample)
           },
           onClickArea: { [weak self] x, y in
-            #if os(iOS)
-              self?.documentView?.offerTextInputDraft()
-            #endif
+            self?.documentView?.textEditor.offerDraftAhead()
             self?.enqueue(.clickAreas(x: x, y: y), reply: nil)
           },
           onCustomReturn: { [weak self] componentID, propertyID, value in
@@ -1772,19 +1746,7 @@
           onScrollLayout: { [weak self] handOff in
             self?.enqueue(.scrollLayout(handOff), reply: nil) ?? false
           })
-        #if os(iOS)
-          nextView.allowsDocumentTextEditing = allowsDocumentTextEditing
-          nextView.requestTextInput = { [weak self] componentID in
-            await self?.requestTextInput(componentID: componentID)
-          }
-          nextView.returnTextInput = { [weak self] value, componentID, completion in
-            guard let self else {
-              completion(.refused)
-              return
-            }
-            self.returnTextInput(value, componentID: componentID, completion: completion)
-          }
-        #endif
+        configureTextEditor(of: nextView)
         replaceDocumentView(with: nextView, preservingTextInput: !sessionChanged)
       }
       invalidateIntrinsicContentSize()
@@ -1822,9 +1784,7 @@
       _ gesture: NativeSwiftGestureKind, componentID: Int,
       sample: NativeSwiftPointerSample?
     ) {
-      #if os(iOS)
-        documentView?.offerTextInputDraft()
-      #endif
+      documentView?.textEditor.offerDraftAhead()
       enqueue(.gesture(gesture, componentID: componentID, sample: sample), reply: nil)
     }
 
@@ -1845,72 +1805,105 @@
       }
     }
 
-    #if os(iOS)
-      private func requestTextInput(componentID: Int) async -> NativePlayerEngine
-        .TextInputEditorState?
-      {
-        guard let presentation = openPresentation else { return nil }
-        let generation = self.generation
-        // The previous editor's final draft may be queued or in flight. Sample the document
-        // after that transaction replies, even when it entered the queue immediately.
-        await pendingTextInput?.wait()
-        guard !Task.isCancelled, generation == self.generation, allowsDocumentTextEditing else {
-          return nil
-        }
-        let input = await presentation.engine.textInput(componentID: componentID)
-        return generation == self.generation ? input : nil
+    // MARK: - Document text editing
+
+    private func configureTextEditor(of view: NativeDocumentView) {
+      let editor = view.textEditor
+      editor.isEnabled = allowsDocumentTextEditing
+      editor.loadEditorState = { [weak self] componentID in
+        await self?.textInputEditorState(componentID: componentID)
       }
-
-      private func returnTextInput(
-        _ value: String, componentID: Int,
-        completion: @escaping (RemoteComposeNativeInputAdmission) -> Void
-      ) {
-        let input = NativePlayerEngine.Input.textInput(value, componentID: componentID)
-        let generation = self.generation
-        let availability = inputAvailability
-        let mark = availability.mark
-        let pending = TextInputAcknowledgement()
-        pendingTextInput = pending
-        let finish: (RemoteComposeNativeInputAdmission) -> Void = { [weak self] admission in
-          if self?.pendingTextInput === pending { self?.pendingTextInput = nil }
-          pending.signal()
-          completion(admission)
+      editor.submitDraft = { [weak self] draft, componentID, reply in
+        guard let self else {
+          reply(.refused)
+          return
         }
+        self.submitTextInput(draft, componentID: componentID, reply: reply)
+      }
+    }
 
-        enqueue(input) { [weak self] admission in
-          guard admission == .deferred, let self, generation == self.generation,
-            self.pendingTextInput === pending
-          else {
-            finish(admission)
+    /// The editor state of `componentID`, read once the previous editor's last draft is answered.
+    private func textInputEditorState(
+      componentID: Int
+    ) async -> NativePlayerEngine.TextInputEditorState? {
+      guard let presentation = openPresentation else { return nil }
+      let generation = self.generation
+      // The previous editor's final draft may be queued or in flight. Sample the document
+      // after that transaction replies, even when it entered the queue immediately.
+      await pendingTextInput?.waitUntilAnswered()
+      guard !Task.isCancelled, generation == self.generation, allowsDocumentTextEditing else {
+        return nil
+      }
+      let state = await presentation.engine.textInput(componentID: componentID)
+      return generation == self.generation ? state : nil
+    }
+
+    /// Queues an editor draft. A draft the full queue defers is offered again as the queue
+    /// drains, until a newer draft or another document replaces it.
+    private func submitTextInput(
+      _ draft: String, componentID: Int,
+      reply: @escaping @MainActor (RemoteComposeNativeInputAdmission) -> Void
+    ) {
+      let input = NativePlayerEngine.Input.textInput(draft, componentID: componentID)
+      let generation = self.generation
+      // Read before queueing, so room that opens while the reply is on its way is not missed.
+      let queueMark = inputAvailability.mark
+      let delivery = NativeTextDraftDelivery()
+      pendingTextInput = delivery
+      let answer: @MainActor (RemoteComposeNativeInputAdmission) -> Void = {
+        [weak self] admission in
+        if self?.pendingTextInput === delivery { self?.pendingTextInput = nil }
+        delivery.markAnswered()
+        reply(admission)
+      }
+      enqueue(input) { [weak self] admission in
+        guard admission == .deferred, let self,
+          self.isCurrent(delivery, generation: generation)
+        else {
+          answer(admission)
+          return
+        }
+        delivery.retry = self.retryWhenQueueHasRoom(
+          input, delivery: delivery, generation: generation, after: queueMark, answer: answer)
+      }
+    }
+
+    /// Offers a deferred draft again each time the input queue gains room, and answers
+    /// `.deferred` once a newer draft or another document replaced it.
+    private func retryWhenQueueHasRoom(
+      _ input: NativePlayerEngine.Input, delivery: NativeTextDraftDelivery, generation: UInt64,
+      after queueMark: UInt64,
+      answer: @escaping @MainActor (RemoteComposeNativeInputAdmission) -> Void
+    ) -> Task<Void, Never> {
+      let availability = inputAvailability
+      return Task { [weak self] in
+        var mark = queueMark
+        while !Task.isCancelled {
+          await availability.wait(after: mark)
+          // Weak across the wait: the view's deinit closes `availability`, which ends the loop.
+          guard !Task.isCancelled, let self, self.isCurrent(delivery, generation: generation)
+          else { break }
+          mark = availability.mark
+          let admission = await self.admit(input)
+          if admission != .deferred {
+            answer(admission)
             return
           }
-          // Keep the draft until the bounded queue has room, unless a newer draft replaces it.
-          pending.retry = Task { [weak self] in
-            var mark = mark
-            while !Task.isCancelled {
-              await availability.wait(after: mark)
-              guard !Task.isCancelled, let self, generation == self.generation,
-                self.pendingTextInput === pending
-              else { break }
-              mark = availability.mark
-              let result = await self.admit(input)
-              if result != .deferred {
-                finish(result)
-                return
-              }
-            }
-            finish(.deferred)
-          }
         }
+        answer(.deferred)
       }
+    }
 
-      private func cancelPendingTextInput() {
-        let pending = pendingTextInput
-        pendingTextInput = nil
-        pending?.retry?.cancel()
-        pending?.signal()
-      }
-    #endif
+    /// Whether `delivery` is still the newest draft of the open document.
+    private func isCurrent(_ delivery: NativeTextDraftDelivery, generation: UInt64) -> Bool {
+      generation == self.generation && pendingTextInput === delivery
+    }
+
+    private func cancelPendingTextInput() {
+      let delivery = pendingTextInput
+      pendingTextInput = nil
+      delivery?.cancel()
+    }
 
     // MARK: - View
 
@@ -1952,32 +1945,36 @@
     }
 
     private func replaceDocumentView(with nextView: NativeDocumentView, preservingTextInput: Bool) {
-      let previous = documentView
-      #if os(iOS)
-        if preservingTextInput, let previous, previous.hasActiveTextInput {
-          insertSubview(nextView, belowSubview: errorLabel)
-          nextView.frame = bounds
-          nextView.layoutIfNeeded()
-          previous.transferTextInput(to: nextView)
+      if let previous = documentView {
+        if preservingTextInput {
+          handOverTextInput(from: previous, to: nextView)
+        } else {
+          // A draft belongs to its session and is not replayed into another one.
+          previous.textEditor.end(discardingDraft: true)
         }
-      #endif
-      #if os(iOS)
-        // A draft belongs to its session and is not replayed into another one.
-        if !preservingTextInput { previous?.endTextInput(discarding: true) }
-      #endif
-      previous?.removeFromSuperview()
+        previous.removeFromSuperview()
+      }
       if nextView.superview == nil { insertSubview(nextView, belowSubview: errorLabel) }
       documentView = nextView
       setNeedsLayout()
       // A replaced tree drops every element VoiceOver knew; tell it to re-read the screen. An
       // in-place update keeps the elements, so it does not announce anything.
       if UIAccessibility.isVoiceOverRunning {
-        var focus: Any?
-        #if os(iOS)
-          focus = nextView.activeTextInputField
-        #endif
-        UIAccessibility.post(notification: .layoutChanged, argument: focus)
+        UIAccessibility.post(
+          notification: .layoutChanged, argument: nextView.textEditor.activeField)
       }
+    }
+
+    /// Mounts `nextView` before the old tree leaves the window and moves the open editor to it,
+    /// so UIKit keeps its live input session.
+    private func handOverTextInput(
+      from previous: NativeDocumentView, to nextView: NativeDocumentView
+    ) {
+      guard previous.textEditor.isEditing else { return }
+      insertSubview(nextView, belowSubview: errorLabel)
+      nextView.frame = bounds
+      nextView.layoutIfNeeded()
+      previous.textEditor.transfer(to: nextView.textEditor)
     }
 
     private func configureErrorLabel() {
