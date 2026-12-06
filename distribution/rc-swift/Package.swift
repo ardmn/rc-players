@@ -19,6 +19,7 @@ var products: [Product] = [
   .library(name: "RcCreation", targets: ["RcCreation"]),
   .library(name: "RcCreationFoundation", targets: ["RcCreationFoundation"]),
   .library(name: "RcCreationAppleUI", targets: ["RcCreationAppleUI"]),
+  .library(name: "RcCreationSwiftUI", targets: ["RcCreationSwiftUI"]),
   .library(name: "RcCreationHost", targets: ["RcCreationHost"]),
 ]
 
@@ -30,6 +31,9 @@ var targets: [Target] = [
   .target(name: "RcCreation", dependencies: ["RcWireOperations"]),
   .target(name: "RcCreationFoundation", dependencies: ["RcCreation"]),
   .target(name: "RcCreationAppleUI", dependencies: ["RcCreation", "RcCreationFoundation"]),
+  .target(
+    name: "RcCreationSwiftUI",
+    dependencies: ["RcCreation", "RcCreationFoundation", "RcCreationAppleUI"]),
 ]
 
 if !coreOnly {

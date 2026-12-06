@@ -12,6 +12,10 @@ package final class RemoteWriter {
 
   private(set) var declarations: [WireOperation] = []
   private(set) var body: [WireOperation] = []
+  private(set) var requiredProfiles: Int64 = 0
+
+  // RcProfiles.PROFILE_ANDROIDX adds ColorTheme to the v7 operation table.
+  private static let androidxProfile: Int64 = 0x200
 
   private var nextDataID = IdEncoding.startId
   private var nextComponentID: Int32 = 0
@@ -56,12 +60,23 @@ package final class RemoteWriter {
   /// The modifiers the next built-in view applies, outermost first.
   private var pendingModifiers: [RemoteModifierElement] = []
   /// The layouts enclosing the view being written, innermost last.
-  private var parents: [ParentKind] = []
+  private var parents: [(kind: ParentKind, passesThroughAuthoringAxis: Bool)] = []
+  private var parentKind: ParentKind? { parents.last?.kind }
+  private var authoringProposal = RemoteAuthoringProposal()
   /// The size of the canvas being drawn, as the ids of its `ComponentValue`s.
   private var canvasSize: (width: Int32, height: Int32)?
 
   enum ParentKind {
     case root, horizontalStack, verticalStack, zStack, leaf
+  }
+
+  /// Authoring modifiers and scroll views preserve the enclosing stack axis.
+  package var authoringStackAxis: RemoteAxis? {
+    switch parents.last(where: { !$0.passesThroughAuthoringAxis })?.kind {
+    case .horizontalStack: .horizontal
+    case .verticalStack: .vertical
+    default: nil
+    }
   }
 
   init(displayScale: Float) { self.displayScale = displayScale }
@@ -470,6 +485,7 @@ package final class RemoteWriter {
     case .adaptive(let light, let dark):
       if let id = colorIDs[value.storage] { return .id(id) }
       let id = newDataID()
+      requiredProfiles |= Self.androidxProfile
       // No colour group and no index into one: the player takes the fallback for its
       // appearance, as `GenerateBaselineFixture` writes a themed colour.
       declare(
@@ -493,7 +509,7 @@ package final class RemoteWriter {
   // MARK: - Layouts
 
   /// Writes `content`: a built-in view's own operations, or anything else's `body`.
-  func write(_ content: some RemoteStackContent) throws(RemoteEncodingError) {
+  package func write(_ content: some RemoteStackContent) throws(RemoteEncodingError) {
     if let primitive = content as? any RemotePrimitive {
       try primitive.write(to: self)
     } else if let view = content as? any RemoteView {
@@ -516,10 +532,21 @@ package final class RemoteWriter {
     try body()
   }
 
+  var unshadowedAuthoringProposal: RemoteAuthoringProposal? {
+    // Pending sizing modifiers share the next component's sizing slots with its own frame.
+    for modifier in pendingModifiers {
+      switch modifier {
+      case .frame, .padding, .flexWeight, .scroll: return nil
+      default: continue
+      }
+    }
+    return authoringProposal
+  }
+
   /// The root: every view of the document, under `RootLayout`.
   func writeRoot(_ content: any RemoteView) throws(RemoteEncodingError) {
     emit(.rootLayout(RootLayout(componentId: newComponentID())))
-    parents.append(.root)
+    parents.append((.root, false))
     try write(content)
     parents.removeLast()
     emit(.containerEnd(ContainerEnd()))
@@ -529,7 +556,8 @@ package final class RemoteWriter {
   /// then two `ContainerEnd`s, as AndroidX's writer shapes a component.
   func writeLayout<Content: RemoteStackContent>(
     _ layout: WireOperation, kind: ParentKind, content: Content, rowGap: Double = 0,
-    drawBehind: DrawBehind? = nil
+    authoringGap: Float = 0, drawBehind: DrawBehind? = nil,
+    proposal: RemoteAuthoringProposal = .init(), passesThroughAuthoringAxis: Bool = false
   ) throws(RemoteEncodingError) {
     let saved = pendingModifiers
     let modifiers = takeModifiers()
@@ -543,9 +571,14 @@ package final class RemoteWriter {
     let contentID = newComponentID()
     emit(.layoutContent(LayoutContent(componentId: contentID)))
     try writeDrawBehind(drawBehind.map { [$0] } ?? [], contentID: contentID)
-    parents.append(kind)
+    parents.append((kind, passesThroughAuthoringAxis))
     if kind == .horizontalStack { rowGaps.append((try pixels(rowGap), 0)) }
+    if authoringGap > 0 { authoringGaps.append((parents.count, kind, authoringGap, false)) }
+    let previousProposal = authoringProposal
+    authoringProposal = proposal
+    defer { authoringProposal = previousProposal }
     try write(content)
+    if authoringGap > 0 { authoringGaps.removeLast() }
     if kind == .horizontalStack { rowGaps.removeLast() }
     parents.removeLast()
     emit(.containerEnd(ContainerEnd()))
@@ -555,6 +588,33 @@ package final class RemoteWriter {
   /// Each open row's gap, in pixels, and how many children it has written.
   private var rowGaps: [(gap: Float, children: Int)] = []
 
+  private var authoringGaps: [(depth: Int, kind: ParentKind, gap: Float, hasChild: Bool)] = []
+
+  // An unweighted gap participates in measurement before the players divide the remaining space.
+  private func writeGap(_ length: Float, along axis: ParentKind) {
+    emit(.boxLayout(centeredBox()))
+    if axis == .horizontalStack {
+      emit(
+        .widthModifierOperation(
+          WidthModifierOperation(type: WidthModifierOperation.exact, value: length)))
+    } else {
+      emit(
+        .heightModifierOperation(
+          HeightModifierOperation(type: HeightModifierOperation.exact, value: length)))
+    }
+    emit(.layoutContent(LayoutContent(componentId: newComponentID())))
+    emit(.containerEnd(ContainerEnd()))
+    emit(.containerEnd(ContainerEnd()))
+  }
+
+  private func recordAuthoringStackChild() {
+    guard let index = authoringGaps.indices.last, authoringGaps[index].depth == parents.count
+    else { return }
+    let stack = authoringGaps[index]
+    if stack.hasChild { writeGap(stack.gap, along: stack.kind) }
+    authoringGaps[index].hasChild = true
+  }
+
   /// The modifiers the built-in view being written applies, leaving none for its children.
   ///
   /// A child of a row after the first also takes the row's gap, as leading padding outside its
@@ -563,9 +623,10 @@ package final class RemoteWriter {
   /// AndroidX's reference player does), so flexible children would push the last one out by the
   /// total gap.
   private func takeModifiers() -> [RemoteModifierElement] {
+    recordAuthoringStackChild()
     var modifiers = pendingModifiers
     pendingModifiers = []
-    if parents.last == .horizontalStack, let last = rowGaps.indices.last {
+    if parentKind == .horizontalStack, let last = rowGaps.indices.last {
       if rowGaps[last].children > 0, rowGaps[last].gap > 0 {
         let gap = RemoteFloat(rowGaps[last].gap / displayScale)
         modifiers.insert(.padding(RemoteEdgeInsets(leading: gap)), at: 0)
@@ -592,18 +653,52 @@ package final class RemoteWriter {
   /// on it: for a component whose own modifiers would change what it draws, or that a player lays
   /// out without them (a `StateLayout`). Without modifiers, `content` alone.
   func writeInOuterBox(
-    alignment: RemoteAlignment = .center, content: some RemoteStackContent
+    alignment: RemoteAlignment = .center, content: some RemoteStackContent,
+    proposal: RemoteAuthoringProposal = .init(), passesThroughAuthoringAxis: Bool = false
   ) throws(RemoteEncodingError) {
     // A row's gap is padding too, so a later child of a row gets the outer box for it.
     let takesRowGap =
-      parents.last == .horizontalStack
+      parentKind == .horizontalStack
       && rowGaps.last.map { $0.children > 0 && $0.gap > 0 } == true
     if pendingModifiers.isEmpty, !takesRowGap { return try write(content) }
     let box = BoxLayout(
       componentId: newComponentID(), animationId: IdEncoding.noId,
       horizontalPositioning: alignment.horizontal.wire,
       verticalPositioning: alignment.vertical.wire)
-    try writeLayout(.boxLayout(box), kind: .zStack, content: content)
+    try writeLayout(
+      .boxLayout(box), kind: .zStack, content: content, proposal: proposal,
+      passesThroughAuthoringAxis: passesThroughAuthoringAxis)
+  }
+
+  private func parentSharesSpace(on axes: RemoteAuthoringFlexAxes) -> Bool {
+    switch parentKind {
+    case .horizontalStack?: axes.contains(.horizontal)
+    case .verticalStack?: axes.contains(.vertical)
+    default: false
+    }
+  }
+
+  package func writeFlexibleAuthoringView(_ view: some RemoteView) throws(RemoteEncodingError) {
+    if parentSharesSpace(on: .both) {
+      try writeAuthoringBox(view, alignment: .center, flexibleAxes: .both)
+    } else {
+      try write(view)
+    }
+  }
+
+  func writeAuthoringBox(
+    _ view: some RemoteView, alignment: RemoteAlignment, flexibleAxes: RemoteAuthoringFlexAxes,
+    proposal: RemoteAuthoringProposal = .init()
+  ) throws(RemoteEncodingError) {
+    if parentSharesSpace(on: flexibleAxes) {
+      try withModifier(.flexWeight(1)) { () throws(RemoteEncodingError) in
+        try writeInOuterBox(
+          alignment: alignment, content: view, proposal: proposal, passesThroughAuthoringAxis: true)
+      }
+    } else {
+      try writeInOuterBox(
+        alignment: alignment, content: view, proposal: proposal, passesThroughAuthoringAxis: true)
+    }
   }
 
   func centeredBox() -> BoxLayout {
@@ -642,7 +737,7 @@ package final class RemoteWriter {
         widthFixed = widthFixed || width != nil
         heightFixed = heightFixed || height != nil
       case .flexWeight:
-        switch parents.last {
+        switch parentKind {
         case .horizontalStack?: widthFixed = true
         case .verticalStack?: heightFixed = true
         default: break
@@ -669,13 +764,17 @@ package final class RemoteWriter {
             componentId: newComponentID(), animationId: IdEncoding.noId,
             horizontalPositioning: scroll.alignment.wire, verticalPositioning: ColumnLayout.top,
             spacedBy: try pixels(scroll.spacing))
-          try writeLayout(.columnLayout(layout), kind: .verticalStack, content: content)
+          try writeLayout(
+            .columnLayout(layout), kind: .verticalStack, content: content,
+            passesThroughAuthoringAxis: true)
         case .horizontal:
           let layout = RowLayout(
             componentId: newComponentID(), animationId: IdEncoding.noId,
             horizontalPositioning: RowLayout.start, verticalPositioning: RowLayout.center,
             spacedBy: 0)
-          try writeLayout(.rowLayout(layout), kind: .horizontalStack, content: content)
+          try writeLayout(
+            .rowLayout(layout), kind: .horizontalStack, content: content,
+            passesThroughAuthoringAxis: true)
         }
       }
     }
@@ -791,7 +890,7 @@ package final class RemoteWriter {
   /// A spacer: flexible space along the enclosing stack, or a fixed gap.
   func writeSpacer(length: RemoteFloat?) throws(RemoteEncodingError) {
     let axisIsWidth: Bool?
-    switch parents.last {
+    switch parentKind {
     case .horizontalStack?: axisIsWidth = true
     case .verticalStack?: axisIsWidth = false
     default: axisIsWidth = nil
@@ -825,30 +924,110 @@ package final class RemoteWriter {
       try writeModifiers(modifiers)
       let layoutContentID = newComponentID()
       emit(.layoutContent(LayoutContent(componentId: layoutContentID)))
-      emit(.canvasContent(CanvasContent(componentId: newComponentID())))
 
-      // The size a drawing reads is the canvas's content area, bound as AndroidX binds a
-      // component's size: to its `LayoutContent`.
+      // AndroidX View flattens LayoutContent and binds its component values to the owning layout.
       if commands.contains(where: \.readsCanvasSize) {
         canvasSize = (
-          componentValue(ComponentValue.width, layoutContentID),
-          componentValue(ComponentValue.height, layoutContentID)
+          writeComponentValue(ComponentValue.width, of: layoutContentID, append: emit),
+          writeComponentValue(ComponentValue.height, of: layoutContentID, append: emit)
         )
       }
       defer { canvasSize = nil }
 
-      var paint: [Int32]? = nil
-      for command in commands {
-        let words = try paintWords(command)
-        if words != paint {
-          emit(.paintData(PaintData(words: words)))
-          paint = words
-        }
-        emit(try drawOperation(command))
+      emit(.canvasContent(CanvasContent(componentId: newComponentID())))
+      try writeCanvasCommands(commands)
+      emit(.containerEnd(ContainerEnd()))
+      emit(.containerEnd(ContainerEnd()))
+      emit(.containerEnd(ContainerEnd()))
+    }
+  }
+
+  private func writeCanvasCommands(_ commands: [RemoteGraphicsContext.Command])
+    throws(RemoteEncodingError)
+  {
+    typealias State = RemoteGraphicsContext.DrawingState
+    // Save only shared states that a later draw will revisit. A single chain needs only the root.
+    var lastRestore: [ObjectIdentifier: Int] = [:]
+    var previous: State?
+    for (index, command) in commands.enumerated() {
+      guard previous !== command.state else { continue }
+      if let shared = previous?.commonAncestor(with: command.state), shared !== previous {
+        lastRestore[ObjectIdentifier(shared)] = index
       }
-      emit(.containerEnd(ContainerEnd()))
-      emit(.containerEnd(ContainerEnd()))
-      emit(.containerEnd(ContainerEnd()))
+      previous = command.state
+    }
+
+    var checkpoints: [State] = []
+    func saveIfNeeded(_ state: State, after index: Int) {
+      if let restore = lastRestore[ObjectIdentifier(state)], restore > index {
+        emit(.matrixSave(MatrixSave()))
+        checkpoints.append(state)
+      }
+    }
+
+    func restore(to state: State?) {
+      while let saved = checkpoints.popLast() {
+        emit(.matrixRestore(MatrixRestore()))
+        if saved === state { return }
+      }
+      // The root save is active whenever drawing has left the root.
+      emit(.matrixRestore(MatrixRestore()))
+    }
+
+    var active: State?
+    var paint: [Int32]? = nil
+    for (index, command) in commands.enumerated() {
+      if active !== command.state {
+        let shared = active?.commonAncestor(with: command.state)
+        if active !== shared {
+          restore(to: shared)
+          if let shared { saveIfNeeded(shared, after: index) }
+        }
+        if shared == nil, command.state != nil { emit(.matrixSave(MatrixSave())) }
+
+        // The saved state already includes every transform and clip through the shared ancestor.
+        var pending: [State] = []
+        var next = command.state
+        while let state = next, state !== shared {
+          pending.append(state)
+          next = state.previous
+        }
+        for state in pending.reversed() {
+          try writeCanvasChange(state.change)
+          saveIfNeeded(state, after: index)
+        }
+        active = command.state
+      }
+      let words = try paintWords(command)
+      if words != paint {
+        emit(.paintData(PaintData(words: words)))
+        paint = words
+      }
+      emit(try drawOperation(command))
+    }
+    if active != nil { restore(to: nil) }
+  }
+
+  private func writeCanvasChange(_ change: RemoteGraphicsContext.DrawingState.Change)
+    throws(RemoteEncodingError)
+  {
+    switch change {
+    case .translate(let x, let y):
+      emit(.matrixTranslate(MatrixTranslate(dx: try pixelWord(x), dy: try pixelWord(y))))
+    case .scale(let x, let y):
+      emit(.matrixScale(MatrixScale(scaleX: try floatWord(x), scaleY: try floatWord(y))))
+    case .rotate(let angle):
+      emit(.matrixRotate(MatrixRotate(rotate: try Self.finite(Float(angle.drawingDegrees)))))
+    case .clip(let path):
+      let clipPathID = try pathID(path)
+      let layout = ClipPath.BitLayout.self
+      guard UInt32(bitPattern: clipPathID) <= layout.idAndRegionOpPathIdMask else {
+        throw RemoteEncodingError.wire(
+          .invalidFieldValue(
+            owner: "ClipPath", field: "pathId", detail: "\(clipPathID) exceeds 20 bits"))
+      }
+      let flags = ClipPath.intersect << layout.idAndRegionOpRegionOpShift
+      emit(.clipPath(ClipPath(idAndRegionOp: clipPathID | flags)))
     }
   }
 
@@ -893,9 +1072,11 @@ package final class RemoteWriter {
     return id
   }
 
-  private func componentValue(_ type: Int32, _ componentID: Int32) -> Int32 {
+  private func writeComponentValue(
+    _ type: Int32, of componentID: Int32, append: (WireOperation) -> Void
+  ) -> Int32 {
     let id = newDataID()
-    declare(.componentValue(ComponentValue(type: type, componentId: componentID, valueId: id)))
+    append(.componentValue(ComponentValue(type: type, componentId: componentID, valueId: id)))
     return id
   }
 
@@ -998,8 +1179,10 @@ package final class RemoteWriter {
   {
     guard !drawBehinds.isEmpty else { return }
     emit(.canvasOperations(CanvasOperations()))
-    let width = RemoteFloat(node: .declared(componentValue(ComponentValue.width, contentID)))
-    let height = RemoteFloat(node: .declared(componentValue(ComponentValue.height, contentID)))
+    let width = RemoteFloat(
+      node: .declared(writeComponentValue(ComponentValue.width, of: contentID, append: declare)))
+    let height = RemoteFloat(
+      node: .declared(writeComponentValue(ComponentValue.height, of: contentID, append: declare)))
     var paint: [Int32]? = nil
     for drawBehind in drawBehinds {
       let words = try paintWords(
@@ -1048,7 +1231,7 @@ package final class RemoteWriter {
         throw RemoteEncodingError.invalidFlexWeight(weight)
       }
       // Only a stack's builder accepts a flex-weighted view, so the parent is a stack.
-      if parents.last == .verticalStack {
+      if parentKind == .verticalStack {
         emit(
           .heightModifierOperation(
             HeightModifierOperation(type: HeightModifierOperation.weight, value: Float(weight))))
@@ -1099,6 +1282,18 @@ package final class RemoteWriter {
               topStart: try pixels(topLeading), topEnd: try pixels(topTrailing),
               bottomStart: try pixels(bottomLeading), bottomEnd: try pixels(bottomTrailing))))
       }
+    case .opacity(let opacity):
+      let alpha = Swift.max(0, Swift.min(1, try Self.finite(Float(opacity))))
+      let floatDataType = Int32(WireExpressionConstants.graphicsLayerTypeFloat)
+      let tag =
+        GraphicsLayerAttribute.alpha
+        | (floatDataType << GraphicsLayerAttribute.BitLayout.tagDataTypeShift)
+      emit(
+        .graphicsLayerModifierOperation(
+          GraphicsLayerModifierOperation(
+            attributes: [
+              GraphicsLayerAttribute(tag: tag, value: Int32(bitPattern: alpha.bitPattern))
+            ])))
     case .offset(let x, let y):
       emit(
         .offsetModifierOperation(

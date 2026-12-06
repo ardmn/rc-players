@@ -334,6 +334,19 @@ import Testing
     #expect(commands[1].values == [20 * scale, 20 * scale, 10 * scale])
   }
 
+  @Test func copiedCanvasContextsDiscardTheirOwnDraws() throws {
+    let document = RemoteDocument(width: 100, height: 100) {
+      RemoteCanvas { context, _ in
+        var discarded = context
+        discarded.fill(.rect(RemoteRect(x: 5, y: 5, width: 10, height: 10)), with: .red)
+        context.fill(.rect(RemoteRect(x: 20, y: 20, width: 10, height: 10)), with: .blue)
+      }
+    }
+
+    let draws = try operations(document).filter { $0.opCode == .drawRect }
+    #expect(draws == [.drawRect(DrawRect(left: 20, top: 20, right: 30, bottom: 30))])
+  }
+
   @Test func canvasSizeIsLive() throws {
     let scale: Float = 2
     let document = RemoteDocument(width: 100, height: 100, displayScale: Double(scale)) {

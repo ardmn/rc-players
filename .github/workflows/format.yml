@@ -62,8 +62,10 @@ jobs:
             Sources/RcCreation \
             Sources/RcCreationFoundation \
             Sources/RcCreationAppleUI \
+            Sources/RcCreationSwiftUI \
             Tests/RcCreationTests \
             Tests/RcCreationAppleUITests \
+            Tests/RcCreationSwiftUITests \
             Sources/RcCreationHost \
             Tests/RcCreationHostTests \
             Tests/RcNativePlayerCoreTests \

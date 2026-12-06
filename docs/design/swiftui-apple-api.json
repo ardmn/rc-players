@@ -1,0 +1,1683 @@
+{
+  "xcode": "27.2",
+  "xcodeBuild": "27B52",
+  "macosSDK": "27.2",
+  "declarations": {
+    "Angle": [
+      "@frozen struct Angle"
+    ],
+    "AnyView.init": [
+      "@export(implementation) nonisolated init<V>(erasing view: V) where V : View",
+      "nonisolated init<V>(_ view: V) where V : View"
+    ],
+    "Bindable": [
+      "@dynamicMemberLookup @propertyWrapper struct Bindable<Value>"
+    ],
+    "Bindable.init": [
+      "init(_ wrappedValue: Value)",
+      "init(projectedValue: Bindable<Value>)",
+      "init(wrappedValue: Value)"
+    ],
+    "Bindable.projectedValue": [
+      "var projectedValue: Bindable<Value> { get }"
+    ],
+    "Binding": [
+      "@frozen @propertyWrapper @dynamicMemberLookup struct Binding<Value>"
+    ],
+    "Binding.init": [
+      "@export(implementation) init(projectedValue: Binding<Value>)",
+      "@preconcurrency init(get: @escaping @isolated(any) @Sendable () -> Value, set: @escaping @isolated(any) @Sendable (Value) -> Void)",
+      "@preconcurrency init(get: @escaping @isolated(any) @Sendable () -> Value, set: @escaping @isolated(any) @Sendable (Value, Transaction) -> Void)",
+      "init<V>(_ base: Binding<V>) where Value == AnyHashable, V : Hashable",
+      "init<V>(_ base: Binding<V>) where Value == V?",
+      "init?(_ base: Binding<Value?>)"
+    ],
+    "Binding.projectedValue": [
+      "var projectedValue: Binding<Value> { get }"
+    ],
+    "Binding.wrappedValue": [
+      "var wrappedValue: Value { get nonmutating set }"
+    ],
+    "Button.init": [
+      "@export(implementation) nonisolated init(_ titleKey: LocalizedStringKey, systemImage: String, action: @escaping @MainActor () -> Void)",
+      "@export(implementation) nonisolated init(_ titleKey: LocalizedStringKey, systemImage: String, role: ButtonRole?, action: @escaping @MainActor () -> Void)",
+      "@export(implementation) nonisolated init(_ titleResource: LocalizedStringResource, systemImage: String, action: @escaping @MainActor () -> Void)",
+      "@export(implementation) nonisolated init(_ titleResource: LocalizedStringResource, systemImage: String, role: ButtonRole?, action: @escaping @MainActor () -> Void)",
+      "@export(implementation) nonisolated init<S>(_ title: S, systemImage: String, action: @escaping @MainActor () -> Void) where S : StringProtocol",
+      "@export(implementation) nonisolated init<S>(_ title: S, systemImage: String, role: ButtonRole?, action: @escaping @MainActor () -> Void) where S : StringProtocol",
+      "@preconcurrency @export(implementation) nonisolated init(_ titleResource: LocalizedStringResource, action: @escaping @MainActor () -> Void)",
+      "@preconcurrency @export(implementation) nonisolated init(_ titleResource: LocalizedStringResource, image: ImageResource, action: @escaping @MainActor () -> Void)",
+      "@preconcurrency @export(implementation) nonisolated init(_ titleResource: LocalizedStringResource, image: ImageResource, role: ButtonRole?, action: @escaping @MainActor () -> Void)",
+      "@preconcurrency @export(implementation) nonisolated init(_ titleResource: LocalizedStringResource, role: ButtonRole?, action: @escaping @MainActor () -> Void)",
+      "@preconcurrency nonisolated init(_ titleKey: LocalizedStringKey, action: @escaping @MainActor () -> Void)",
+      "@preconcurrency nonisolated init(_ titleKey: LocalizedStringKey, image: ImageResource, action: @escaping @MainActor () -> Void)",
+      "@preconcurrency nonisolated init(_ titleKey: LocalizedStringKey, image: ImageResource, role: ButtonRole?, action: @escaping @MainActor () -> Void)",
+      "@preconcurrency nonisolated init(_ titleKey: LocalizedStringKey, role: ButtonRole?, action: @escaping @MainActor () -> Void)",
+      "@preconcurrency nonisolated init(action: @escaping @MainActor () -> Void, @ContentBuilder label: () -> Label)",
+      "@preconcurrency nonisolated init(role: ButtonRole, action: @escaping @MainActor () -> Void)",
+      "@preconcurrency nonisolated init(role: ButtonRole?, action: @escaping @MainActor () -> Void, @ContentBuilder label: () -> Label)",
+      "@preconcurrency nonisolated init<S>(_ title: S, action: @escaping @MainActor () -> Void) where S : StringProtocol",
+      "@preconcurrency nonisolated init<S>(_ title: S, image: ImageResource, action: @escaping @MainActor () -> Void) where S : StringProtocol",
+      "@preconcurrency nonisolated init<S>(_ title: S, image: ImageResource, role: ButtonRole?, action: @escaping @MainActor () -> Void) where S : StringProtocol",
+      "@preconcurrency nonisolated init<S>(_ title: S, role: ButtonRole?, action: @escaping @MainActor () -> Void) where S : StringProtocol",
+      "nonisolated init(_ configuration: PrimitiveButtonStyleConfiguration)"
+    ],
+    "Canvas.init": [
+      "nonisolated init(opaque: Bool = false, colorMode: ColorRenderingMode = .nonLinear, rendersAsynchronously: Bool = false, renderer: @escaping (inout GraphicsContext, CGSize) -> Void)",
+      "nonisolated init(opaque: Bool = false, colorMode: ColorRenderingMode = .nonLinear, rendersAsynchronously: Bool = false, renderer: @escaping (inout GraphicsContext, CGSize) -> Void, @ContentBuilder symbols: () -> Symbols)"
+    ],
+    "Circle": [
+      "@frozen struct Circle"
+    ],
+    "Color.init": [
+      "init(_ cgColor: CGColor)",
+      "init(_ colorSpace: Color.RGBColorSpace = .sRGB, red: Double, green: Double, blue: Double, opacity: Double = 1)",
+      "init(_ colorSpace: Color.RGBColorSpace = .sRGB, white: Double, opacity: Double = 1)",
+      "init(_ name: String, bundle: Bundle? = nil)",
+      "init(_ resolved: Color.Resolved)",
+      "init(_ resolved: Color.ResolvedHDR)",
+      "init(_ resource: ColorResource)",
+      "init(cgColor: CGColor)",
+      "init(hue: Double, saturation: Double, brightness: Double, opacity: Double = 1)",
+      "init<T>(_ color: T) where T : Hashable, T : ShapeStyle, T.Resolved == Color.Resolved",
+      "init<T>(_ color: T) where T : Hashable, T : ShapeStyle, T.Resolved == Color.ResolvedHDR",
+      "nonisolated init(_ color: NSColor)",
+      "nonisolated init(nsColor: NSColor)"
+    ],
+    "Divider.init": [
+      "nonisolated init()"
+    ],
+    "DragGesture": [
+      "@MainActor @preconcurrency struct DragGesture"
+    ],
+    "Ellipse": [
+      "@frozen struct Ellipse"
+    ],
+    "EmptyView.init": [
+      "nonisolated init()"
+    ],
+    "ForEach.init": [
+      "@export(implementation) init(_ data: Data, @ContentBuilder content: @escaping (Data.Element) -> Content)",
+      "@export(implementation) init(_ data: Data, id: KeyPath<Data.Element, ID>, @ContentBuilder content: @escaping (Data.Element) -> Content)",
+      "@export(implementation) init(_ data: Range<Int>, @ContentBuilder content: @escaping (Int) -> Content)",
+      "@export(implementation) init<C>(_ data: Binding<C>, @ContentBuilder content: @escaping (Binding<C.Element>) -> Content) where Data == LazyMapSequence<C.Indices, (C.Index, ID)>, ID == C.Element.ID, C : MutableCollection, C : RandomAccessCollection, C.Element : Identifiable, C.Index : Hashable",
+      "@export(implementation) init<C>(_ data: Binding<C>, id: KeyPath<C.Element, ID>, @ContentBuilder content: @escaping (Binding<C.Element>) -> Content) where Data == LazyMapSequence<C.Indices, (C.Index, ID)>, C : MutableCollection, C : RandomAccessCollection, C.Index : Hashable",
+      "@export(implementation) nonisolated init(_ data: Data) where ID == Data.Element.ID, Content == TableRow<Data.Element>, Data.Element : Identifiable",
+      "@export(implementation) nonisolated init<V>(_ data: Data, @TableRowBuilder<V> content: @escaping (Data.Element) -> Content) where ID == Data.Element.ID, V == Content.TableRowValue, Data.Element : Identifiable",
+      "init<C, R>(_ data: Binding<C>, editActions: EditActions<C>, @ContentBuilder content: @escaping (Binding<C.Element>) -> R) where Data == IndexedIdentifierCollection<C, ID>, ID == C.Element.ID, Content == EditableCollectionContent<R, C>, C : MutableCollection, C : RandomAccessCollection, R : View, C.Element : Identifiable, C.Index : Hashable",
+      "init<C, R>(_ data: Binding<C>, id: KeyPath<C.Element, ID>, editActions: EditActions<C>, @ContentBuilder content: @escaping (Binding<C.Element>) -> R) where Data == IndexedIdentifierCollection<C, ID>, Content == EditableCollectionContent<R, C>, C : MutableCollection, C : RandomAccessCollection, R : View, C.Index : Hashable",
+      "init<V>(_ data: Data, @TabContentBuilder<V> content: @escaping (Data.Element) -> Content) where V == Content.TabValue",
+      "init<V>(_ data: Data, @TabContentBuilder<V?> content: @escaping (Data.Element) -> Content) where V : Hashable, Content.TabValue == V?",
+      "init<V>(_ data: Range<Int>, @TabContentBuilder<V> content: @escaping (Int) -> Content) where V == Content.TabValue",
+      "init<V>(_ data: Range<Int>, @TabContentBuilder<V?> content: @escaping (Int) -> Content) where V : Hashable, Content.TabValue == V?",
+      "init<V>(sections view: V, @ContentBuilder content: @escaping (SectionConfiguration) -> Content) where Data == ForEachSectionCollection<Content>, ID == SectionConfiguration.ID, Content : View, V : View",
+      "init<V>(subviews view: V, @ContentBuilder content: @escaping (Subview) -> Content) where Data == ForEachSubviewCollection<Content>, ID == Subview.ID, Content : View, V : View",
+      "nonisolated init<V>(_ data: Data, id: KeyPath<Data.Element, ID>, @TabContentBuilder<V> content: @escaping (Data.Element) -> Content) where V == Content.TabValue",
+      "nonisolated init<V>(_ data: Data, id: KeyPath<Data.Element, ID>, @TabContentBuilder<V?> content: @escaping (Data.Element) -> Content) where V : Hashable, Content.TabValue == V?",
+      "nonisolated init<V>(_ data: Data, id: KeyPath<Data.Element, ID>, @TableRowBuilder<V> content: @escaping (Data.Element) -> Content) where V == Content.TableRowValue",
+      "nonisolated init<V>(_ data: Range<Int>, @TableRowBuilder<V> content: @escaping (Int) -> Content) where Data == Range<Int>, ID == Int, V == Content.TableRowValue"
+    ],
+    "Gauge.init": [
+      "nonisolated init<V>(value: V, in bounds: ClosedRange<V> = 0...1, @ContentBuilder label: () -> Label) where CurrentValueLabel == EmptyView, BoundsLabel == EmptyView, MarkedValueLabels == EmptyView, V : BinaryFloatingPoint",
+      "nonisolated init<V>(value: V, in bounds: ClosedRange<V> = 0...1, @ContentBuilder label: () -> Label, @ContentBuilder currentValueLabel: () -> CurrentValueLabel) where BoundsLabel == EmptyView, MarkedValueLabels == EmptyView, V : BinaryFloatingPoint",
+      "nonisolated init<V>(value: V, in bounds: ClosedRange<V> = 0...1, @ContentBuilder label: () -> Label, @ContentBuilder currentValueLabel: () -> CurrentValueLabel, @ContentBuilder markedValueLabels: () -> MarkedValueLabels) where BoundsLabel == EmptyView, V : BinaryFloatingPoint",
+      "nonisolated init<V>(value: V, in bounds: ClosedRange<V> = 0...1, @ContentBuilder label: () -> Label, @ContentBuilder currentValueLabel: () -> CurrentValueLabel, @ContentBuilder minimumValueLabel: () -> BoundsLabel, @ContentBuilder maximumValueLabel: () -> BoundsLabel) where MarkedValueLabels == EmptyView, V : BinaryFloatingPoint",
+      "nonisolated init<V>(value: V, in bounds: ClosedRange<V> = 0...1, @ContentBuilder label: () -> Label, @ContentBuilder currentValueLabel: () -> CurrentValueLabel, @ContentBuilder minimumValueLabel: () -> BoundsLabel, @ContentBuilder maximumValueLabel: () -> BoundsLabel, @ContentBuilder markedValueLabels: () -> MarkedValueLabels) where V : BinaryFloatingPoint"
+    ],
+    "GeometryReader": [
+      "@frozen nonisolated struct GeometryReader<Content> where Content : View"
+    ],
+    "GraphicsContext.Shading.color": [
+      "static func color(_ color: Color) -> GraphicsContext.Shading",
+      "static func color(_ colorSpace: Color.RGBColorSpace = .sRGB, red: Double, green: Double, blue: Double, opacity: Double = 1) -> GraphicsContext.Shading",
+      "static func color(_ colorSpace: Color.RGBColorSpace = .sRGB, white: Double, opacity: Double = 1) -> GraphicsContext.Shading"
+    ],
+    "GraphicsContext.clip": [
+      "mutating func clip(to path: Path, style: FillStyle = FillStyle(), options: GraphicsContext.ClipOptions = ClipOptions())"
+    ],
+    "GraphicsContext.fill": [
+      "func fill(_ path: Path, with shading: GraphicsContext.Shading, style: FillStyle = FillStyle())"
+    ],
+    "GraphicsContext.rotate": [
+      "mutating func rotate(by angle: Angle)"
+    ],
+    "GraphicsContext.scaleBy": [
+      "mutating func scaleBy(x: CGFloat, y: CGFloat)"
+    ],
+    "GraphicsContext.stroke": [
+      "func stroke(_ path: Path, with shading: GraphicsContext.Shading, lineWidth: CGFloat = 1)",
+      "func stroke(_ path: Path, with shading: GraphicsContext.Shading, style: StrokeStyle)"
+    ],
+    "GraphicsContext.translateBy": [
+      "mutating func translateBy(x: CGFloat, y: CGFloat)"
+    ],
+    "Grid": [
+      "@frozen nonisolated struct Grid<Content> where Content : View"
+    ],
+    "Group": [
+      "@frozen struct Group<Content>"
+    ],
+    "Group.init": [
+      "@export(implementation) nonisolated init(@ContentBuilder content: () -> Content)",
+      "init<Base, Result>(sections view: Base, @ContentBuilder transform: @escaping (SectionCollection) -> Result) where Content == GroupSectionsOfContent<Base, Result>, Base : View, Result : View",
+      "init<Base, Result>(subviews view: Base, @ContentBuilder transform: @escaping (SubviewsCollection) -> Result) where Content == GroupElementsOfContent<Base, Result>, Base : View, Result : View",
+      "init<V>(@TabContentBuilder<V> content: () -> Content) where V == Content.TabValue",
+      "init<V>(@TabContentBuilder<V?> content: () -> Content) where V : Hashable, Content.TabValue == V?",
+      "nonisolated init(@SceneBuilder content: () -> Content)",
+      "nonisolated init<R, C>(@TableColumnBuilder<R, C> content: () -> Content) where R == Content.TableRowValue, C == Content.TableColumnSortComparator",
+      "nonisolated init<R>(@TableRowBuilder<R> content: () -> Content) where R == Content.TableRowValue"
+    ],
+    "HStack.init": [
+      "nonisolated init(alignment: VerticalAlignment = .center, spacing: CGFloat? = nil, @ContentBuilder content: () -> Content)"
+    ],
+    "Image.init": [
+      "init(_ cgImage: CGImage, scale: CGFloat, orientation: Image.Orientation = .up, label: Text)",
+      "init(_ name: String, bundle: Bundle? = nil)",
+      "init(_ name: String, bundle: Bundle? = nil, label: Text)",
+      "init(_ name: String, variableValue: Double?, bundle: Bundle? = nil)",
+      "init(_ name: String, variableValue: Double?, bundle: Bundle? = nil, label: Text)",
+      "init(_ resource: ImageResource)",
+      "init(decorative cgImage: CGImage, scale: CGFloat, orientation: Image.Orientation = .up)",
+      "init(decorative name: String, bundle: Bundle? = nil)",
+      "init(decorative name: String, variableValue: Double?, bundle: Bundle? = nil)",
+      "init(size: CGSize, label: Text? = nil, opaque: Bool = false, colorMode: ColorRenderingMode = .nonLinear, renderer: @escaping (inout GraphicsContext) -> Void)",
+      "init(systemName: String)",
+      "init(systemName: String, variableValue: Double?)",
+      "nonisolated init(nsImage: NSImage)"
+    ],
+    "Image.resizable": [
+      "func resizable(capInsets: EdgeInsets = EdgeInsets(), resizingMode: Image.ResizingMode = .stretch) -> Image"
+    ],
+    "Label.init": [
+      "@export(implementation) nonisolated init(_ titleResource: LocalizedStringResource, image name: String)",
+      "@export(implementation) nonisolated init(_ titleResource: LocalizedStringResource, image resource: ImageResource)",
+      "@export(implementation) nonisolated init(_ titleResource: LocalizedStringResource, systemImage name: String)",
+      "nonisolated init(@ContentBuilder title: () -> Title, @ContentBuilder icon: () -> Icon)",
+      "nonisolated init(_ configuration: LabelStyleConfiguration)",
+      "nonisolated init(_ titleKey: LocalizedStringKey, image name: String)",
+      "nonisolated init(_ titleKey: LocalizedStringKey, image resource: ImageResource)",
+      "nonisolated init(_ titleKey: LocalizedStringKey, systemImage name: String)",
+      "nonisolated init<S>(_ title: S, image name: String) where S : StringProtocol",
+      "nonisolated init<S>(_ title: S, image resource: ImageResource) where S : StringProtocol",
+      "nonisolated init<S>(_ title: S, systemImage name: String) where S : StringProtocol"
+    ],
+    "LazyHStack": [
+      "nonisolated struct LazyHStack<Content> where Content : View"
+    ],
+    "LazyVStack": [
+      "nonisolated struct LazyVStack<Content> where Content : View"
+    ],
+    "List.init": [
+      "@export(implementation) nonisolated init<Data, ID, RowContent>(_ data: Binding<Data>, id: KeyPath<Data.Element, ID>, @ContentBuilder rowContent: @escaping (Binding<Data.Element>) -> RowContent) where Content == ForEach<LazyMapSequence<Data.Indices, (Data.Index, ID)>, ID, RowContent>, Data : MutableCollection, Data : RandomAccessCollection, ID : Hashable, RowContent : View, Data.Index : Hashable",
+      "@export(implementation) nonisolated init<Data, ID, RowContent>(_ data: Binding<Data>, id: KeyPath<Data.Element, ID>, selection: Binding<SelectionValue?>?, @ContentBuilder rowContent: @escaping (Binding<Data.Element>) -> RowContent) where Content == ForEach<LazyMapSequence<Data.Indices, (Data.Index, ID)>, ID, RowContent>, Data : MutableCollection, Data : RandomAccessCollection, ID : Hashable, RowContent : View, Data.Index : Hashable",
+      "@export(implementation) nonisolated init<Data, ID, RowContent>(_ data: Binding<Data>, id: KeyPath<Data.Element, ID>, selection: Binding<Set<SelectionValue>>?, @ContentBuilder rowContent: @escaping (Binding<Data.Element>) -> RowContent) where Content == ForEach<LazyMapSequence<Data.Indices, (Data.Index, ID)>, ID, RowContent>, Data : MutableCollection, Data : RandomAccessCollection, ID : Hashable, RowContent : View, Data.Index : Hashable",
+      "@export(implementation) nonisolated init<Data, ID, RowContent>(_ data: Data, id: KeyPath<Data.Element, ID>, @ContentBuilder rowContent: @escaping (Data.Element) -> RowContent) where Content == ForEach<Data, ID, RowContent>, Data : RandomAccessCollection, ID : Hashable, RowContent : View",
+      "@export(implementation) nonisolated init<Data, ID, RowContent>(_ data: Data, id: KeyPath<Data.Element, ID>, selection: Binding<SelectionValue?>?, @ContentBuilder rowContent: @escaping (Data.Element) -> RowContent) where Content == ForEach<Data, ID, RowContent>, Data : RandomAccessCollection, ID : Hashable, RowContent : View",
+      "@export(implementation) nonisolated init<Data, ID, RowContent>(_ data: Data, id: KeyPath<Data.Element, ID>, selection: Binding<Set<SelectionValue>>?, @ContentBuilder rowContent: @escaping (Data.Element) -> RowContent) where Content == ForEach<Data, ID, RowContent>, Data : RandomAccessCollection, ID : Hashable, RowContent : View",
+      "@export(implementation) nonisolated init<Data, RowContent>(_ data: Binding<Data>, @ContentBuilder rowContent: @escaping (Binding<Data.Element>) -> RowContent) where Content == ForEach<LazyMapSequence<Data.Indices, (Data.Index, Data.Element.ID)>, Data.Element.ID, RowContent>, Data : MutableCollection, Data : RandomAccessCollection, RowContent : View, Data.Element : Identifiable, Data.Index : Hashable",
+      "@export(implementation) nonisolated init<Data, RowContent>(_ data: Binding<Data>, selection: Binding<SelectionValue?>?, @ContentBuilder rowContent: @escaping (Binding<Data.Element>) -> RowContent) where Content == ForEach<LazyMapSequence<Data.Indices, (Data.Index, Data.Element.ID)>, Data.Element.ID, RowContent>, Data : MutableCollection, Data : RandomAccessCollection, RowContent : View, Data.Element : Identifiable, Data.Index : Hashable",
+      "@export(implementation) nonisolated init<Data, RowContent>(_ data: Binding<Data>, selection: Binding<Set<SelectionValue>>?, @ContentBuilder rowContent: @escaping (Binding<Data.Element>) -> RowContent) where Content == ForEach<LazyMapSequence<Data.Indices, (Data.Index, Data.Element.ID)>, Data.Element.ID, RowContent>, Data : MutableCollection, Data : RandomAccessCollection, RowContent : View, Data.Element : Identifiable, Data.Index : Hashable",
+      "@export(implementation) nonisolated init<Data, RowContent>(_ data: Data, @ContentBuilder rowContent: @escaping (Data.Element) -> RowContent) where Content == ForEach<Data, Data.Element.ID, RowContent>, Data : RandomAccessCollection, RowContent : View, Data.Element : Identifiable",
+      "@export(implementation) nonisolated init<Data, RowContent>(_ data: Data, selection: Binding<SelectionValue?>?, @ContentBuilder rowContent: @escaping (Data.Element) -> RowContent) where Content == ForEach<Data, Data.Element.ID, RowContent>, Data : RandomAccessCollection, RowContent : View, Data.Element : Identifiable",
+      "@export(implementation) nonisolated init<Data, RowContent>(_ data: Data, selection: Binding<Set<SelectionValue>>?, @ContentBuilder rowContent: @escaping (Data.Element) -> RowContent) where Content == ForEach<Data, Data.Element.ID, RowContent>, Data : RandomAccessCollection, RowContent : View, Data.Element : Identifiable",
+      "@export(implementation) nonisolated init<RowContent>(_ data: Range<Int>, @ContentBuilder rowContent: @escaping (Int) -> RowContent) where Content == ForEach<Range<Int>, Int, RowContent>, RowContent : View",
+      "@export(implementation) nonisolated init<RowContent>(_ data: Range<Int>, selection: Binding<SelectionValue?>?, @ContentBuilder rowContent: @escaping (Int) -> RowContent) where Content == ForEach<Range<Int>, Int, RowContent>, RowContent : View",
+      "nonisolated init(@ContentBuilder content: () -> Content)",
+      "nonisolated init(selection: Binding<SelectionValue>, @ContentBuilder content: () -> Content)",
+      "nonisolated init(selection: Binding<SelectionValue?>?, @ContentBuilder content: () -> Content)",
+      "nonisolated init(selection: Binding<Set<SelectionValue>>?, @ContentBuilder content: () -> Content)",
+      "nonisolated init<Data, ID, RowContent>(_ data: Binding<Data>, id: KeyPath<Data.Element, ID>, children: WritableKeyPath<Data.Element, Data?>, @ContentBuilder rowContent: @escaping (Binding<Data.Element>) -> RowContent) where Content == OutlineGroup<Binding<Data>, ID, RowContent, RowContent, DisclosureGroup<RowContent, OutlineSubgroupChildren>>, Data : MutableCollection, Data : RandomAccessCollection, ID : Hashable, RowContent : View",
+      "nonisolated init<Data, ID, RowContent>(_ data: Binding<Data>, id: KeyPath<Data.Element, ID>, children: WritableKeyPath<Data.Element, Data?>, selection: Binding<SelectionValue>, @ContentBuilder rowContent: @escaping (Binding<Data.Element>) -> RowContent) where Content == OutlineGroup<Binding<Data>, ID, RowContent, RowContent, DisclosureGroup<RowContent, OutlineSubgroupChildren>>, Data : MutableCollection, Data : RandomAccessCollection, ID : Hashable, RowContent : View",
+      "nonisolated init<Data, ID, RowContent>(_ data: Binding<Data>, id: KeyPath<Data.Element, ID>, children: WritableKeyPath<Data.Element, Data?>, selection: Binding<SelectionValue?>?, @ContentBuilder rowContent: @escaping (Binding<Data.Element>) -> RowContent) where Content == OutlineGroup<Binding<Data>, ID, RowContent, RowContent, DisclosureGroup<RowContent, OutlineSubgroupChildren>>, Data : MutableCollection, Data : RandomAccessCollection, ID : Hashable, RowContent : View",
+      "nonisolated init<Data, ID, RowContent>(_ data: Binding<Data>, id: KeyPath<Data.Element, ID>, children: WritableKeyPath<Data.Element, Data?>, selection: Binding<Set<SelectionValue>>?, @ContentBuilder rowContent: @escaping (Binding<Data.Element>) -> RowContent) where Content == OutlineGroup<Binding<Data>, ID, RowContent, RowContent, DisclosureGroup<RowContent, OutlineSubgroupChildren>>, Data : MutableCollection, Data : RandomAccessCollection, ID : Hashable, RowContent : View",
+      "nonisolated init<Data, ID, RowContent>(_ data: Binding<Data>, id: KeyPath<Data.Element, ID>, editActions: EditActions<Data>, @ContentBuilder rowContent: @escaping (Binding<Data.Element>) -> RowContent) where Content == ForEach<IndexedIdentifierCollection<Data, ID>, ID, EditableCollectionContent<RowContent, Data>>, Data : MutableCollection, Data : RandomAccessCollection, ID : Hashable, RowContent : View, Data.Index : Hashable",
+      "nonisolated init<Data, ID, RowContent>(_ data: Binding<Data>, id: KeyPath<Data.Element, ID>, editActions: EditActions<Data>, selection: Binding<SelectionValue>, @ContentBuilder rowContent: @escaping (Binding<Data.Element>) -> RowContent) where Content == ForEach<IndexedIdentifierCollection<Data, ID>, ID, EditableCollectionContent<RowContent, Data>>, Data : MutableCollection, Data : RandomAccessCollection, ID : Hashable, RowContent : View, Data.Index : Hashable",
+      "nonisolated init<Data, ID, RowContent>(_ data: Binding<Data>, id: KeyPath<Data.Element, ID>, editActions: EditActions<Data>, selection: Binding<SelectionValue?>?, @ContentBuilder rowContent: @escaping (Binding<Data.Element>) -> RowContent) where Content == ForEach<IndexedIdentifierCollection<Data, ID>, ID, EditableCollectionContent<RowContent, Data>>, Data : MutableCollection, Data : RandomAccessCollection, ID : Hashable, RowContent : View, Data.Index : Hashable",
+      "nonisolated init<Data, ID, RowContent>(_ data: Binding<Data>, id: KeyPath<Data.Element, ID>, editActions: EditActions<Data>, selection: Binding<Set<SelectionValue>>?, @ContentBuilder rowContent: @escaping (Binding<Data.Element>) -> RowContent) where Content == ForEach<IndexedIdentifierCollection<Data, ID>, ID, EditableCollectionContent<RowContent, Data>>, Data : MutableCollection, Data : RandomAccessCollection, ID : Hashable, RowContent : View, Data.Index : Hashable",
+      "nonisolated init<Data, ID, RowContent>(_ data: Data, id: KeyPath<Data.Element, ID>, children: KeyPath<Data.Element, Data?>, @ContentBuilder rowContent: @escaping (Data.Element) -> RowContent) where Content == OutlineGroup<Data, ID, RowContent, RowContent, DisclosureGroup<RowContent, OutlineSubgroupChildren>>, Data : RandomAccessCollection, ID : Hashable, RowContent : View",
+      "nonisolated init<Data, ID, RowContent>(_ data: Data, id: KeyPath<Data.Element, ID>, children: KeyPath<Data.Element, Data?>, selection: Binding<SelectionValue>, @ContentBuilder rowContent: @escaping (Data.Element) -> RowContent) where Content == OutlineGroup<Data, ID, RowContent, RowContent, DisclosureGroup<RowContent, OutlineSubgroupChildren>>, Data : RandomAccessCollection, ID : Hashable, RowContent : View",
+      "nonisolated init<Data, ID, RowContent>(_ data: Data, id: KeyPath<Data.Element, ID>, children: KeyPath<Data.Element, Data?>, selection: Binding<SelectionValue?>?, @ContentBuilder rowContent: @escaping (Data.Element) -> RowContent) where Content == OutlineGroup<Data, ID, RowContent, RowContent, DisclosureGroup<RowContent, OutlineSubgroupChildren>>, Data : RandomAccessCollection, ID : Hashable, RowContent : View",
+      "nonisolated init<Data, ID, RowContent>(_ data: Data, id: KeyPath<Data.Element, ID>, children: KeyPath<Data.Element, Data?>, selection: Binding<Set<SelectionValue>>?, @ContentBuilder rowContent: @escaping (Data.Element) -> RowContent) where Content == OutlineGroup<Data, ID, RowContent, RowContent, DisclosureGroup<RowContent, OutlineSubgroupChildren>>, Data : RandomAccessCollection, ID : Hashable, RowContent : View",
+      "nonisolated init<Data, ID, RowContent>(_ data: Data, id: KeyPath<Data.Element, ID>, selection: Binding<SelectionValue>, @ContentBuilder rowContent: @escaping (Data.Element) -> RowContent) where Content == ForEach<Data, ID, RowContent>, Data : RandomAccessCollection, ID : Hashable, RowContent : View",
+      "nonisolated init<Data, RowContent>(_ data: Binding<Data>, children: WritableKeyPath<Data.Element, Data?>, @ContentBuilder rowContent: @escaping (Binding<Data.Element>) -> RowContent) where Content == OutlineGroup<Binding<Data>, Data.Element.ID, RowContent, RowContent, DisclosureGroup<RowContent, OutlineSubgroupChildren>>, Data : MutableCollection, Data : RandomAccessCollection, RowContent : View, Data.Element : Identifiable",
+      "nonisolated init<Data, RowContent>(_ data: Binding<Data>, children: WritableKeyPath<Data.Element, Data?>, selection: Binding<SelectionValue>, @ContentBuilder rowContent: @escaping (Binding<Data.Element>) -> RowContent) where Content == OutlineGroup<Binding<Data>, Data.Element.ID, RowContent, RowContent, DisclosureGroup<RowContent, OutlineSubgroupChildren>>, Data : MutableCollection, Data : RandomAccessCollection, RowContent : View, Data.Element : Identifiable",
+      "nonisolated init<Data, RowContent>(_ data: Binding<Data>, children: WritableKeyPath<Data.Element, Data?>, selection: Binding<SelectionValue?>?, @ContentBuilder rowContent: @escaping (Binding<Data.Element>) -> RowContent) where Content == OutlineGroup<Binding<Data>, Data.Element.ID, RowContent, RowContent, DisclosureGroup<RowContent, OutlineSubgroupChildren>>, Data : MutableCollection, Data : RandomAccessCollection, RowContent : View, Data.Element : Identifiable",
+      "nonisolated init<Data, RowContent>(_ data: Binding<Data>, children: WritableKeyPath<Data.Element, Data?>, selection: Binding<Set<SelectionValue>>?, @ContentBuilder rowContent: @escaping (Binding<Data.Element>) -> RowContent) where Content == OutlineGroup<Binding<Data>, Data.Element.ID, RowContent, RowContent, DisclosureGroup<RowContent, OutlineSubgroupChildren>>, Data : MutableCollection, Data : RandomAccessCollection, RowContent : View, Data.Element : Identifiable",
+      "nonisolated init<Data, RowContent>(_ data: Binding<Data>, editActions: EditActions<Data>, @ContentBuilder rowContent: @escaping (Binding<Data.Element>) -> RowContent) where Content == ForEach<IndexedIdentifierCollection<Data, Data.Element.ID>, Data.Element.ID, EditableCollectionContent<RowContent, Data>>, Data : MutableCollection, Data : RandomAccessCollection, RowContent : View, Data.Element : Identifiable, Data.Index : Hashable",
+      "nonisolated init<Data, RowContent>(_ data: Binding<Data>, editActions: EditActions<Data>, selection: Binding<SelectionValue>, @ContentBuilder rowContent: @escaping (Binding<Data.Element>) -> RowContent) where Content == ForEach<IndexedIdentifierCollection<Data, Data.Element.ID>, Data.Element.ID, EditableCollectionContent<RowContent, Data>>, Data : MutableCollection, Data : RandomAccessCollection, RowContent : View, Data.Element : Identifiable, Data.Index : Hashable",
+      "nonisolated init<Data, RowContent>(_ data: Binding<Data>, editActions: EditActions<Data>, selection: Binding<SelectionValue?>?, @ContentBuilder rowContent: @escaping (Binding<Data.Element>) -> RowContent) where Content == ForEach<IndexedIdentifierCollection<Data, Data.Element.ID>, Data.Element.ID, EditableCollectionContent<RowContent, Data>>, Data : MutableCollection, Data : RandomAccessCollection, RowContent : View, Data.Element : Identifiable, Data.Index : Hashable",
+      "nonisolated init<Data, RowContent>(_ data: Binding<Data>, editActions: EditActions<Data>, selection: Binding<Set<SelectionValue>>?, @ContentBuilder rowContent: @escaping (Binding<Data.Element>) -> RowContent) where Content == ForEach<IndexedIdentifierCollection<Data, Data.Element.ID>, Data.Element.ID, EditableCollectionContent<RowContent, Data>>, Data : MutableCollection, Data : RandomAccessCollection, RowContent : View, Data.Element : Identifiable, Data.Index : Hashable",
+      "nonisolated init<Data, RowContent>(_ data: Data, children: KeyPath<Data.Element, Data?>, @ContentBuilder rowContent: @escaping (Data.Element) -> RowContent) where Content == OutlineGroup<Data, Data.Element.ID, RowContent, RowContent, DisclosureGroup<RowContent, OutlineSubgroupChildren>>, Data : RandomAccessCollection, RowContent : View, Data.Element : Identifiable",
+      "nonisolated init<Data, RowContent>(_ data: Data, children: KeyPath<Data.Element, Data?>, selection: Binding<SelectionValue>, @ContentBuilder rowContent: @escaping (Data.Element) -> RowContent) where Content == OutlineGroup<Data, Data.Element.ID, RowContent, RowContent, DisclosureGroup<RowContent, OutlineSubgroupChildren>>, Data : RandomAccessCollection, RowContent : View, Data.Element : Identifiable",
+      "nonisolated init<Data, RowContent>(_ data: Data, children: KeyPath<Data.Element, Data?>, selection: Binding<SelectionValue?>?, @ContentBuilder rowContent: @escaping (Data.Element) -> RowContent) where Content == OutlineGroup<Data, Data.Element.ID, RowContent, RowContent, DisclosureGroup<RowContent, OutlineSubgroupChildren>>, Data : RandomAccessCollection, RowContent : View, Data.Element : Identifiable",
+      "nonisolated init<Data, RowContent>(_ data: Data, children: KeyPath<Data.Element, Data?>, selection: Binding<Set<SelectionValue>>?, @ContentBuilder rowContent: @escaping (Data.Element) -> RowContent) where Content == OutlineGroup<Data, Data.Element.ID, RowContent, RowContent, DisclosureGroup<RowContent, OutlineSubgroupChildren>>, Data : RandomAccessCollection, RowContent : View, Data.Element : Identifiable",
+      "nonisolated init<Data, RowContent>(_ data: Data, selection: Binding<SelectionValue>, @ContentBuilder rowContent: @escaping (Data.Element) -> RowContent) where Content == ForEach<Data, Data.Element.ID, RowContent>, Data : RandomAccessCollection, RowContent : View, Data.Element : Identifiable",
+      "nonisolated init<RowContent>(_ data: Range<Int>, selection: Binding<SelectionValue>, @ContentBuilder rowContent: @escaping (Int) -> RowContent) where Content == ForEach<Range<Int>, Int, HStack<RowContent>>, RowContent : View",
+      "nonisolated init<RowContent>(_ data: Range<Int>, selection: Binding<Set<SelectionValue>>?, @ContentBuilder rowContent: @escaping (Int) -> RowContent) where Content == ForEach<Range<Int>, Int, HStack<RowContent>>, RowContent : View"
+    ],
+    "NavigationStack": [
+      "nonisolated struct NavigationStack<Data, Root> where Root : View"
+    ],
+    "Path.addCurve": [
+      "mutating func addCurve(to end: CGPoint, control1: CGPoint, control2: CGPoint)"
+    ],
+    "Path.addLine": [
+      "mutating func addLine(to end: CGPoint)"
+    ],
+    "Path.addQuadCurve": [
+      "mutating func addQuadCurve(to end: CGPoint, control: CGPoint)"
+    ],
+    "Path.closeSubpath": [
+      "mutating func closeSubpath()"
+    ],
+    "Path.init": [
+      "init()",
+      "init(_ callback: (inout Path) -> ())",
+      "init(_ path: CGMutablePath)",
+      "init(_ path: CGPath)",
+      "init(_ rect: CGRect)",
+      "init(ellipseIn rect: CGRect)",
+      "init(roundedRect rect: CGRect, cornerRadii: RectangleCornerRadii, style: RoundedCornerStyle = .continuous)",
+      "init(roundedRect rect: CGRect, cornerRadius: CGFloat, style: RoundedCornerStyle = .continuous)",
+      "init(roundedRect rect: CGRect, cornerSize: CGSize, style: RoundedCornerStyle = .continuous)",
+      "init?(_ string: String)"
+    ],
+    "Path.move": [
+      "mutating func move(to end: CGPoint)"
+    ],
+    "Picker": [
+      "nonisolated struct Picker<Label, SelectionValue, Content> where Label : View, SelectionValue : Hashable, Content : View"
+    ],
+    "ProgressView.init": [
+      "@export(implementation) nonisolated init(_ titleResource: LocalizedStringResource) where Label == Text",
+      "@export(implementation) nonisolated init<V>(_ titleResource: LocalizedStringResource, value: V?, total: V = 1.0) where Label == Text, CurrentValueLabel == EmptyView, V : BinaryFloatingPoint",
+      "nonisolated init() where Label == EmptyView",
+      "nonisolated init(@ContentBuilder label: () -> Label)",
+      "nonisolated init(_ configuration: ProgressViewStyleConfiguration) where Label == ProgressViewStyleConfiguration.Label, CurrentValueLabel == ProgressViewStyleConfiguration.CurrentValueLabel",
+      "nonisolated init(_ progress: Progress) where Label == EmptyView, CurrentValueLabel == EmptyView",
+      "nonisolated init(_ titleKey: LocalizedStringKey) where Label == Text",
+      "nonisolated init(timerInterval: ClosedRange<Date>, countsDown: Bool = true)",
+      "nonisolated init(timerInterval: ClosedRange<Date>, countsDown: Bool = true, @ContentBuilder label: () -> Label)",
+      "nonisolated init(timerInterval: ClosedRange<Date>, countsDown: Bool = true, @ContentBuilder label: () -> Label, @ContentBuilder currentValueLabel: () -> CurrentValueLabel)",
+      "nonisolated init<S, V>(_ title: S, value: V?, total: V = 1.0) where Label == Text, CurrentValueLabel == EmptyView, S : StringProtocol, V : BinaryFloatingPoint",
+      "nonisolated init<S>(_ title: S) where Label == Text, S : StringProtocol",
+      "nonisolated init<V>(_ titleKey: LocalizedStringKey, value: V?, total: V = 1.0) where Label == Text, CurrentValueLabel == EmptyView, V : BinaryFloatingPoint",
+      "nonisolated init<V>(value: V?, total: V = 1.0) where Label == EmptyView, CurrentValueLabel == EmptyView, V : BinaryFloatingPoint",
+      "nonisolated init<V>(value: V?, total: V = 1.0, @ContentBuilder label: () -> Label) where CurrentValueLabel == EmptyView, V : BinaryFloatingPoint",
+      "nonisolated init<V>(value: V?, total: V = 1.0, @ContentBuilder label: () -> Label, @ContentBuilder currentValueLabel: () -> CurrentValueLabel) where V : BinaryFloatingPoint"
+    ],
+    "Rectangle": [
+      "@frozen struct Rectangle"
+    ],
+    "ScrollView.init": [
+      "@export(implementation) nonisolated init(_ axes: Axis.Set = .vertical, @ContentBuilder content: () -> Content)",
+      "nonisolated init(_ axes: Axis.Set = .vertical, showsIndicators: Bool = true, @ContentBuilder content: () -> Content)"
+    ],
+    "Section.init": [
+      "@export(implementation) init(@ContentBuilder content: () -> Content)",
+      "@export(implementation) init(@ContentBuilder content: () -> Content, @ContentBuilder footer: () -> Footer)",
+      "@export(implementation) init(@ContentBuilder content: () -> Content, @ContentBuilder header: () -> Parent)",
+      "@export(implementation) init(@ContentBuilder content: () -> Content, @ContentBuilder header: () -> Parent, @ContentBuilder footer: () -> Footer)",
+      "@export(implementation) init(_ titleKey: LocalizedStringKey, @ContentBuilder content: () -> Content)",
+      "@export(implementation) init(_ titleKey: LocalizedStringKey, isExpanded: Binding<Bool>, @ContentBuilder content: () -> Content)",
+      "@export(implementation) init(_ titleResource: LocalizedStringResource, @ContentBuilder content: () -> Content)",
+      "@export(implementation) init(_ titleResource: LocalizedStringResource, isExpanded: Binding<Bool>, @ContentBuilder content: () -> Content)",
+      "@export(implementation) init(isExpanded: Binding<Bool>, @ContentBuilder content: () -> Content, @ContentBuilder header: () -> Parent)",
+      "@export(implementation) init<S>(_ title: S, @ContentBuilder content: () -> Content) where S : StringProtocol",
+      "@export(implementation) init<S>(_ title: S, isExpanded: Binding<Bool>, @ContentBuilder content: () -> Content) where S : StringProtocol",
+      "@export(implementation) nonisolated init<V>(_ titleResource: LocalizedStringResource, @TableRowBuilder<V> content: () -> Content) where Parent == TableHeaderRowContent<V, Text>, Footer == EmptyTableRowContent<V>, V == Content.TableRowValue",
+      "@export(implementation) nonisolated init<V>(_ titleResource: LocalizedStringResource, isExpanded: Binding<Bool>, @TableRowBuilder<V> content: () -> Content) where Parent == TableHeaderRowContent<V, Text>, Footer == EmptyTableRowContent<V>, V == Content.TableRowValue",
+      "init(footer: Footer, @ContentBuilder content: () -> Content)",
+      "init(header: Parent, @ContentBuilder content: () -> Content)",
+      "init(header: Parent, footer: Footer, @ContentBuilder content: () -> Content)",
+      "nonisolated init<V, H>(@TableRowBuilder<V> content: () -> Content, @ContentBuilder header: () -> H) where Parent == TableHeaderRowContent<V, H>, Footer == EmptyTableRowContent<V>, V == Content.TableRowValue, H : View",
+      "nonisolated init<V, H>(isExpanded: Binding<Bool>, @TableRowBuilder<V> content: () -> Content, @ContentBuilder header: () -> H) where Parent == TableHeaderRowContent<V, H>, Footer == EmptyTableRowContent<V>, V == Content.TableRowValue, H : View",
+      "nonisolated init<V, S>(_ title: S, @TableRowBuilder<V> content: () -> Content) where Parent == TableHeaderRowContent<V, Text>, Footer == EmptyTableRowContent<V>, V == Content.TableRowValue, S : StringProtocol",
+      "nonisolated init<V, S>(_ title: S, isExpanded: Binding<Bool>, @TableRowBuilder<V> content: () -> Content) where Parent == TableHeaderRowContent<V, Text>, Footer == EmptyTableRowContent<V>, V == Content.TableRowValue, S : StringProtocol",
+      "nonisolated init<V>(@TableRowBuilder<V> content: () -> Content) where Parent == EmptyTableRowContent<V>, Footer == EmptyTableRowContent<V>, V == Content.TableRowValue",
+      "nonisolated init<V>(_ titleKey: LocalizedStringKey, @TableRowBuilder<V> content: () -> Content) where Parent == TableHeaderRowContent<V, Text>, Footer == EmptyTableRowContent<V>, V == Content.TableRowValue",
+      "nonisolated init<V>(_ titleKey: LocalizedStringKey, isExpanded: Binding<Bool>, @TableRowBuilder<V> content: () -> Content) where Parent == TableHeaderRowContent<V, Text>, Footer == EmptyTableRowContent<V>, V == Content.TableRowValue"
+    ],
+    "Shape.circle": [
+      "@export(implementation) static var circle: Circle { get }"
+    ],
+    "Shape.ellipse": [
+      "@export(implementation) static var ellipse: Ellipse { get }"
+    ],
+    "Shape.fill": [
+      "@export(implementation) nonisolated func fill<S>(_ content: S = .foreground, style: FillStyle = FillStyle()) -> _ShapeView<Self, S> where S : ShapeStyle",
+      "nonisolated func fill(style: FillStyle = FillStyle()) -> some View",
+      "nonisolated func fill<S>(_ content: S, style: FillStyle = FillStyle()) -> some View where S : ShapeStyle"
+    ],
+    "Shape.rect": [
+      "@export(implementation) static func rect(cornerRadii: RectangleCornerRadii, style: RoundedCornerStyle = .continuous) -> Self",
+      "@export(implementation) static func rect(cornerRadius: CGFloat, style: RoundedCornerStyle = .continuous) -> Self",
+      "@export(implementation) static func rect(cornerSize: CGSize, style: RoundedCornerStyle = .continuous) -> Self",
+      "@export(implementation) static func rect(corners: Edge.Corner.Style, isUniform: Bool = false) -> Self",
+      "@export(implementation) static func rect(topLeadingCorner: Edge.Corner.Style, topTrailingCorner: Edge.Corner.Style, bottomLeadingCorner: Edge.Corner.Style, bottomTrailingCorner: Edge.Corner.Style) -> Self",
+      "@export(implementation) static func rect(topLeadingRadius: CGFloat = 0, bottomLeadingRadius: CGFloat = 0, bottomTrailingRadius: CGFloat = 0, topTrailingRadius: CGFloat = 0, style: RoundedCornerStyle = .continuous) -> Self",
+      "@export(implementation) static func rect(uniformBottomCorners: Edge.Corner.Style, topLeadingCorner: Edge.Corner.Style, topTrailingCorner: Edge.Corner.Style) -> Self",
+      "@export(implementation) static func rect(uniformLeadingCorners: Edge.Corner.Style, topTrailingCorner: Edge.Corner.Style, bottomTrailingCorner: Edge.Corner.Style) -> Self",
+      "@export(implementation) static func rect(uniformLeadingCorners: Edge.Corner.Style, uniformTrailingCorners: Edge.Corner.Style) -> Self",
+      "@export(implementation) static func rect(uniformTopCorners: Edge.Corner.Style, bottomLeadingCorner: Edge.Corner.Style, bottomTrailingCorner: Edge.Corner.Style) -> Self",
+      "@export(implementation) static func rect(uniformTopCorners: Edge.Corner.Style, uniformBottomCorners: Edge.Corner.Style) -> Self",
+      "@export(implementation) static func rect(uniformTrailingCorners: Edge.Corner.Style, topLeadingCorner: Edge.Corner.Style, bottomLeadingCorner: Edge.Corner.Style) -> Self",
+      "@export(implementation) static var rect: Rectangle { get }"
+    ],
+    "Shape.stroke": [
+      "@export(implementation) nonisolated func stroke<S>(_ content: S, lineWidth: CGFloat = 1, antialiased: Bool = true) -> StrokeShapeView<Self, S, EmptyView> where S : ShapeStyle",
+      "@export(implementation) nonisolated func stroke<S>(_ content: S, style: StrokeStyle, antialiased: Bool = true) -> StrokeShapeView<Self, S, EmptyView> where S : ShapeStyle",
+      "nonisolated func stroke(lineWidth: CGFloat = 1) -> some Shape",
+      "nonisolated func stroke(style: StrokeStyle) -> some Shape",
+      "nonisolated func stroke<S>(_ content: S, lineWidth: CGFloat = 1) -> some View where S : ShapeStyle",
+      "nonisolated func stroke<S>(_ content: S, style: StrokeStyle) -> some View where S : ShapeStyle"
+    ],
+    "Slider": [
+      "nonisolated struct Slider<Label, ValueLabel> where Label : View, ValueLabel : View"
+    ],
+    "Spacer.init": [
+      "init(minLength: CGFloat? = nil)"
+    ],
+    "State": [
+      "@attached(accessor, names: named(init), named(get), named(set)) @attached(peer, names: prefixed(`_`), prefixed(__), prefixed(`$`)) macro State()",
+      "@attached(accessor, names: named(init), named(get), named(set)) @attached(peer, names: prefixed(`_`), prefixed(__), prefixed(`$`)) macro State<Value>(initialValue: Value)",
+      "@attached(accessor, names: named(init), named(get), named(set)) @attached(peer, names: prefixed(`_`), prefixed(__), prefixed(`$`)) macro State<Value>(wrappedValue: Value)",
+      "@frozen @propertyWrapper struct State<Value>"
+    ],
+    "State.init": [
+      "@export(implementation) init(initialValue value: Value)",
+      "init()",
+      "init(wrappedValue value: Value)"
+    ],
+    "State.projectedValue": [
+      "var projectedValue: Binding<Value> { get }"
+    ],
+    "State.wrappedValue": [
+      "var wrappedValue: Value { get nonmutating set }"
+    ],
+    "Stepper.init": [
+      "@export(implementation) nonisolated init(@ContentBuilder label: () -> Label, onIncrement: (() -> Void)?, onDecrement: (() -> Void)?, onEditingChanged: @escaping (Bool) -> Void = { _ in })",
+      "@export(implementation) nonisolated init(_ titleResource: LocalizedStringResource, onIncrement: (() -> Void)?, onDecrement: (() -> Void)?, onEditingChanged: @escaping (Bool) -> Void = { _ in })",
+      "@export(implementation) nonisolated init<F>(_ titleResource: LocalizedStringResource, value: Binding<F.FormatInput>, in bounds: ClosedRange<F.FormatInput>, step: F.FormatInput.Stride = 1, format: F, onEditingChanged: @escaping (Bool) -> Void = { _ in }) where F : ParseableFormatStyle, F.FormatInput : BinaryFloatingPoint, F.FormatOutput == String",
+      "@export(implementation) nonisolated init<F>(_ titleResource: LocalizedStringResource, value: Binding<F.FormatInput>, step: F.FormatInput.Stride = 1, format: F, onEditingChanged: @escaping (Bool) -> Void = { _ in }) where F : ParseableFormatStyle, F.FormatInput : BinaryFloatingPoint, F.FormatOutput == String",
+      "@export(implementation) nonisolated init<V>(_ titleResource: LocalizedStringResource, value: Binding<V>, in bounds: ClosedRange<V>, step: V.Stride = 1, onEditingChanged: @escaping (Bool) -> Void = { _ in }) where V : Strideable",
+      "@export(implementation) nonisolated init<V>(_ titleResource: LocalizedStringResource, value: Binding<V>, step: V.Stride = 1, onEditingChanged: @escaping (Bool) -> Void = { _ in }) where V : Strideable",
+      "@export(implementation) nonisolated init<V>(value: Binding<V>, in bounds: ClosedRange<V>, step: V.Stride = 1, @ContentBuilder label: () -> Label, onEditingChanged: @escaping (Bool) -> Void = { _ in }) where V : Strideable",
+      "@export(implementation) nonisolated init<V>(value: Binding<V>, step: V.Stride = 1, @ContentBuilder label: () -> Label, onEditingChanged: @escaping (Bool) -> Void = { _ in }) where V : Strideable",
+      "nonisolated init(_ titleKey: LocalizedStringKey, onIncrement: (() -> Void)?, onDecrement: (() -> Void)?, onEditingChanged: @escaping (Bool) -> Void = { _ in })",
+      "nonisolated init(onIncrement: (() -> Void)?, onDecrement: (() -> Void)?, onEditingChanged: @escaping (Bool) -> Void = { _ in }, @ContentBuilder label: () -> Label)",
+      "nonisolated init<F>(_ titleKey: LocalizedStringKey, value: Binding<F.FormatInput>, in bounds: ClosedRange<F.FormatInput>, step: F.FormatInput.Stride = 1, format: F, onEditingChanged: @escaping (Bool) -> Void = { _ in }) where F : ParseableFormatStyle, F.FormatInput : BinaryFloatingPoint, F.FormatOutput == String",
+      "nonisolated init<F>(_ titleKey: LocalizedStringKey, value: Binding<F.FormatInput>, step: F.FormatInput.Stride = 1, format: F, onEditingChanged: @escaping (Bool) -> Void = { _ in }) where F : ParseableFormatStyle, F.FormatInput : BinaryFloatingPoint, F.FormatOutput == String",
+      "nonisolated init<F>(value: Binding<F.FormatInput>, in bounds: ClosedRange<F.FormatInput>, step: F.FormatInput.Stride = 1, format: F, @ContentBuilder label: () -> Label, onEditingChanged: @escaping (Bool) -> Void = { _ in }) where F : ParseableFormatStyle, F.FormatInput : BinaryFloatingPoint, F.FormatOutput == String",
+      "nonisolated init<F>(value: Binding<F.FormatInput>, step: F.FormatInput.Stride = 1, format: F, @ContentBuilder label: () -> Label, onEditingChanged: @escaping (Bool) -> Void = { _ in }) where F : ParseableFormatStyle, F.FormatInput : BinaryFloatingPoint, F.FormatOutput == String",
+      "nonisolated init<S, F>(_ title: S, value: Binding<F.FormatInput>, in bounds: ClosedRange<F.FormatInput>, step: F.FormatInput.Stride = 1, format: F, onEditingChanged: @escaping (Bool) -> Void = { _ in }) where S : StringProtocol, F : ParseableFormatStyle, F.FormatInput : BinaryFloatingPoint, F.FormatOutput == String",
+      "nonisolated init<S, F>(_ title: S, value: Binding<F.FormatInput>, step: F.FormatInput.Stride = 1, format: F, onEditingChanged: @escaping (Bool) -> Void = { _ in }) where S : StringProtocol, F : ParseableFormatStyle, F.FormatInput : BinaryFloatingPoint, F.FormatOutput == String",
+      "nonisolated init<S, V>(_ title: S, value: Binding<V>, in bounds: ClosedRange<V>, step: V.Stride = 1, onEditingChanged: @escaping (Bool) -> Void = { _ in }) where S : StringProtocol, V : Strideable",
+      "nonisolated init<S, V>(_ title: S, value: Binding<V>, step: V.Stride = 1, onEditingChanged: @escaping (Bool) -> Void = { _ in }) where S : StringProtocol, V : Strideable",
+      "nonisolated init<S>(_ title: S, onIncrement: (() -> Void)?, onDecrement: (() -> Void)?, onEditingChanged: @escaping (Bool) -> Void = { _ in }) where S : StringProtocol",
+      "nonisolated init<V>(_ titleKey: LocalizedStringKey, value: Binding<V>, in bounds: ClosedRange<V>, step: V.Stride = 1, onEditingChanged: @escaping (Bool) -> Void = { _ in }) where V : Strideable",
+      "nonisolated init<V>(_ titleKey: LocalizedStringKey, value: Binding<V>, step: V.Stride = 1, onEditingChanged: @escaping (Bool) -> Void = { _ in }) where V : Strideable",
+      "nonisolated init<V>(value: Binding<V>, in bounds: ClosedRange<V>, step: V.Stride = 1, onEditingChanged: @escaping (Bool) -> Void = { _ in }, @ContentBuilder label: () -> Label) where V : Strideable",
+      "nonisolated init<V>(value: Binding<V>, step: V.Stride = 1, onEditingChanged: @escaping (Bool) -> Void = { _ in }, @ContentBuilder label: () -> Label) where V : Strideable"
+    ],
+    "TabView": [
+      "nonisolated struct TabView<SelectionValue, Content> where SelectionValue : Hashable, Content : View"
+    ],
+    "Text.init": [
+      "init(_ attributedContent: AttributedString)",
+      "init(_ date: Date, style: Text.DateStyle)",
+      "init(_ dates: ClosedRange<Date>)",
+      "init(_ image: Image)",
+      "init(_ interval: DateInterval)",
+      "init(_ key: LocalizedStringKey, tableName: String? = nil, bundle: Bundle? = nil, comment: StaticString? = nil)",
+      "init(_ resource: LocalizedStringResource)",
+      "init(timerInterval: ClosedRange<Date>, pauseTime: Date? = nil, countsDown: Bool = true, showsHours: Bool = true)",
+      "init(verbatim content: String)",
+      "init<F>(_ input: F.FormatInput, format: F) where F : FormatStyle, F.FormatInput : Equatable, F.FormatOutput == AttributedString",
+      "init<F>(_ input: F.FormatInput, format: F) where F : FormatStyle, F.FormatInput : Equatable, F.FormatOutput == String",
+      "init<S>(_ content: S) where S : StringProtocol",
+      "init<Subject>(_ subject: Subject, formatter: Formatter) where Subject : NSObject",
+      "init<Subject>(_ subject: Subject, formatter: Formatter) where Subject : ReferenceConvertible",
+      "init<V, F>(_ source: TimeDataSource<V>, format: F) where V == F.FormatInput, F : DiscreteFormatStyle, F.FormatOutput == AttributedString",
+      "init<V, F>(_ source: TimeDataSource<V>, format: F) where V == F.FormatInput, F : DiscreteFormatStyle, F.FormatOutput == String"
+    ],
+    "TextField": [
+      "nonisolated struct TextField<Label> where Label : View"
+    ],
+    "Toggle.init": [
+      "@export(implementation) nonisolated init(_ titleKey: LocalizedStringKey, systemImage: String, isOn: Binding<Bool>)",
+      "@export(implementation) nonisolated init(_ titleResource: LocalizedStringResource, image: ImageResource, isOn: Binding<Bool>)",
+      "@export(implementation) nonisolated init(_ titleResource: LocalizedStringResource, isOn: Binding<Bool>)",
+      "@export(implementation) nonisolated init(_ titleResource: LocalizedStringResource, systemImage: String, isOn: Binding<Bool>)",
+      "@export(implementation) nonisolated init<C>(_ titleKey: LocalizedStringKey, systemImage: String, sources: C, isOn: KeyPath<C.Element, Binding<Bool>>) where C : RandomAccessCollection",
+      "@export(implementation) nonisolated init<C>(_ titleResource: LocalizedStringResource, image: ImageResource, sources: C, isOn: KeyPath<C.Element, Binding<Bool>>) where C : RandomAccessCollection",
+      "@export(implementation) nonisolated init<C>(_ titleResource: LocalizedStringResource, sources: C, isOn: KeyPath<C.Element, Binding<Bool>>) where C : RandomAccessCollection",
+      "@export(implementation) nonisolated init<C>(_ titleResource: LocalizedStringResource, systemImage: String, sources: C, isOn: KeyPath<C.Element, Binding<Bool>>) where C : RandomAccessCollection",
+      "@export(implementation) nonisolated init<S, C>(_ title: S, systemImage: String, sources: C, isOn: KeyPath<C.Element, Binding<Bool>>) where S : StringProtocol, C : RandomAccessCollection",
+      "@export(implementation) nonisolated init<S>(_ title: S, systemImage: String, isOn: Binding<Bool>) where S : StringProtocol",
+      "nonisolated init(_ configuration: ToggleStyleConfiguration)",
+      "nonisolated init(_ titleKey: LocalizedStringKey, image: ImageResource, isOn: Binding<Bool>)",
+      "nonisolated init(_ titleKey: LocalizedStringKey, isOn: Binding<Bool>)",
+      "nonisolated init(isOn: Binding<Bool>, @ContentBuilder label: () -> Label)",
+      "nonisolated init<C>(_ titleKey: LocalizedStringKey, image: ImageResource, sources: C, isOn: KeyPath<C.Element, Binding<Bool>>) where C : RandomAccessCollection",
+      "nonisolated init<C>(_ titleKey: LocalizedStringKey, sources: C, isOn: KeyPath<C.Element, Binding<Bool>>) where C : RandomAccessCollection",
+      "nonisolated init<C>(sources: C, isOn: KeyPath<C.Element, Binding<Bool>>, @ContentBuilder label: () -> Label) where C : RandomAccessCollection",
+      "nonisolated init<S, C>(_ title: S, image: ImageResource, sources: C, isOn: KeyPath<C.Element, Binding<Bool>>) where S : StringProtocol, C : RandomAccessCollection",
+      "nonisolated init<S, C>(_ title: S, sources: C, isOn: KeyPath<C.Element, Binding<Bool>>) where S : StringProtocol, C : RandomAccessCollection",
+      "nonisolated init<S>(_ title: S, image: ImageResource, isOn: Binding<Bool>) where S : StringProtocol",
+      "nonisolated init<S>(_ title: S, isOn: Binding<Bool>) where S : StringProtocol"
+    ],
+    "VStack.init": [
+      "nonisolated init(alignment: HorizontalAlignment = .center, spacing: CGFloat? = nil, @ContentBuilder content: () -> Content)"
+    ],
+    "View.accessibilityElement": [
+      "nonisolated func accessibilityElement(children: AccessibilityChildBehavior = .ignore) -> some View"
+    ],
+    "View.accessibilityLabel": [
+      "@export(implementation) nonisolated func accessibilityLabel(_ label: LocalizedStringResource) -> ModifiedContent<Self, AccessibilityAttachmentModifier>",
+      "@export(implementation) nonisolated func accessibilityLabel(_ label: LocalizedStringResource, isEnabled: Bool) -> ModifiedContent<Self, AccessibilityAttachmentModifier>",
+      "nonisolated func accessibilityLabel(_ label: Text) -> ModifiedContent<Self, AccessibilityAttachmentModifier>",
+      "nonisolated func accessibilityLabel(_ label: Text, isEnabled: Bool) -> ModifiedContent<Self, AccessibilityAttachmentModifier>",
+      "nonisolated func accessibilityLabel(_ labelKey: LocalizedStringKey) -> ModifiedContent<Self, AccessibilityAttachmentModifier>",
+      "nonisolated func accessibilityLabel(_ labelKey: LocalizedStringKey, isEnabled: Bool) -> ModifiedContent<Self, AccessibilityAttachmentModifier>",
+      "nonisolated func accessibilityLabel<S>(_ label: S) -> ModifiedContent<Self, AccessibilityAttachmentModifier> where S : StringProtocol",
+      "nonisolated func accessibilityLabel<S>(_ label: S, isEnabled: Bool) -> ModifiedContent<Self, AccessibilityAttachmentModifier> where S : StringProtocol",
+      "nonisolated func accessibilityLabel<V>(@ContentBuilder content: (PlaceholderContentView<Self>) -> V) -> some View where V : View"
+    ],
+    "View.accessibilityValue": [
+      "@export(implementation) nonisolated func accessibilityValue(_ valueResource: LocalizedStringResource) -> ModifiedContent<Self, AccessibilityAttachmentModifier>",
+      "@export(implementation) nonisolated func accessibilityValue(_ valueResource: LocalizedStringResource, isEnabled: Bool) -> ModifiedContent<Self, AccessibilityAttachmentModifier>",
+      "nonisolated func accessibilityValue(_ valueDescription: Text) -> ModifiedContent<Self, AccessibilityAttachmentModifier>",
+      "nonisolated func accessibilityValue(_ valueDescription: Text, isEnabled: Bool) -> ModifiedContent<Self, AccessibilityAttachmentModifier>",
+      "nonisolated func accessibilityValue(_ valueKey: LocalizedStringKey) -> ModifiedContent<Self, AccessibilityAttachmentModifier>",
+      "nonisolated func accessibilityValue(_ valueKey: LocalizedStringKey, isEnabled: Bool) -> ModifiedContent<Self, AccessibilityAttachmentModifier>",
+      "nonisolated func accessibilityValue<S>(_ value: S) -> ModifiedContent<Self, AccessibilityAttachmentModifier> where S : StringProtocol",
+      "nonisolated func accessibilityValue<S>(_ value: S, isEnabled: Bool) -> ModifiedContent<Self, AccessibilityAttachmentModifier> where S : StringProtocol"
+    ],
+    "View.animation": [
+      "nonisolated func animation(_ animation: Animation?) -> some View",
+      "nonisolated func animation<V>(_ animation: Animation?, @ContentBuilder body: (PlaceholderContentView<Self>) -> V) -> some View where V : View",
+      "nonisolated func animation<V>(_ animation: Animation?, value: V) -> some View where V : Equatable"
+    ],
+    "View.aspectRatio": [
+      "nonisolated func aspectRatio(_ aspectRatio: CGFloat? = nil, contentMode: ContentMode) -> some View",
+      "nonisolated func aspectRatio(_ aspectRatio: CGSize, contentMode: ContentMode) -> some View"
+    ],
+    "View.background": [
+      "nonisolated func background(ignoresSafeAreaEdges edges: Edge.Set = .all) -> some View",
+      "nonisolated func background<Background>(_ background: Background, alignment: Alignment = .center) -> some View where Background : View",
+      "nonisolated func background<S, T>(_ style: S, in shape: T, fillStyle: FillStyle = FillStyle()) -> some View where S : ShapeStyle, T : InsettableShape",
+      "nonisolated func background<S, T>(_ style: S, in shape: T, fillStyle: FillStyle = FillStyle()) -> some View where S : ShapeStyle, T : Shape",
+      "nonisolated func background<S>(_ style: S, ignoresSafeAreaEdges edges: Edge.Set = .all) -> some View where S : ShapeStyle",
+      "nonisolated func background<S>(in shape: S, fillStyle: FillStyle = FillStyle()) -> some View where S : InsettableShape",
+      "nonisolated func background<S>(in shape: S, fillStyle: FillStyle = FillStyle()) -> some View where S : Shape",
+      "nonisolated func background<V>(alignment: Alignment = .center, @ContentBuilder content: () -> V) -> some View where V : View"
+    ],
+    "View.bold": [
+      "nonisolated func bold(_ isActive: Bool = true) -> some View"
+    ],
+    "View.border": [
+      "nonisolated func border<S>(_ content: S, width: CGFloat = 1) -> some View where S : ShapeStyle"
+    ],
+    "View.buttonStyle": [
+      "nonisolated func buttonStyle<S>(_ style: S) -> some View where S : ButtonStyle",
+      "nonisolated func buttonStyle<S>(_ style: S) -> some View where S : PrimitiveButtonStyle"
+    ],
+    "View.clipShape": [
+      "nonisolated func clipShape<S>(_ shape: S, style: FillStyle = FillStyle()) -> some View where S : Shape"
+    ],
+    "View.clipped": [
+      "nonisolated func clipped(antialiased: Bool = false) -> some View"
+    ],
+    "View.controlSize": [
+      "nonisolated func controlSize(_ controlSize: ControlSize) -> some View",
+      "nonisolated func controlSize<T>(_ range: T) -> some View where T : RangeExpression, T.Bound == ControlSize"
+    ],
+    "View.disabled": [
+      "nonisolated func disabled(_ disabled: Bool) -> some View"
+    ],
+    "View.environment": [
+      "nonisolated func environment<T>(_ object: T?) -> some View where T : AnyObject, T : Observable",
+      "nonisolated func environment<V>(_ keyPath: WritableKeyPath<EnvironmentValues, V>, _ value: V) -> some View"
+    ],
+    "View.font": [
+      "nonisolated func font(_ font: Font?) -> some View"
+    ],
+    "View.fontWeight": [
+      "nonisolated func fontWeight(_ weight: Font.Weight?) -> some View"
+    ],
+    "View.foregroundStyle": [
+      "nonisolated func foregroundStyle<S1, S2, S3>(_ primary: S1, _ secondary: S2, _ tertiary: S3) -> some View where S1 : ShapeStyle, S2 : ShapeStyle, S3 : ShapeStyle",
+      "nonisolated func foregroundStyle<S1, S2>(_ primary: S1, _ secondary: S2) -> some View where S1 : ShapeStyle, S2 : ShapeStyle",
+      "nonisolated func foregroundStyle<S>(_ style: S) -> some View where S : ShapeStyle"
+    ],
+    "View.frame": [
+      "nonisolated func frame() -> some View",
+      "nonisolated func frame(minWidth: CGFloat? = nil, idealWidth: CGFloat? = nil, maxWidth: CGFloat? = nil, minHeight: CGFloat? = nil, idealHeight: CGFloat? = nil, maxHeight: CGFloat? = nil, alignment: Alignment = .center) -> some View",
+      "nonisolated func frame(width: CGFloat? = nil, height: CGFloat? = nil, alignment: Alignment = .center) -> some View"
+    ],
+    "View.gesture": [
+      "@export(implementation) nonisolated func gesture<T>(_ gesture: T, isEnabled: Bool) -> some View where T : Gesture",
+      "nonisolated func gesture(_ representable: some NSGestureRecognizerRepresentable) -> some View",
+      "nonisolated func gesture<T>(_ gesture: T, including mask: GestureMask = .all) -> some View where T : Gesture",
+      "nonisolated func gesture<T>(_ gesture: T, name: String, isEnabled: Bool = true) -> some View where T : Gesture"
+    ],
+    "View.hidden": [
+      "nonisolated func hidden() -> some View"
+    ],
+    "View.italic": [
+      "nonisolated func italic(_ isActive: Bool = true) -> some View"
+    ],
+    "View.lineLimit": [
+      "nonisolated func lineLimit(_ limit: ClosedRange<Int>) -> some View",
+      "nonisolated func lineLimit(_ limit: Int, reservesSpace: Bool) -> some View",
+      "nonisolated func lineLimit(_ limit: PartialRangeFrom<Int>) -> some View",
+      "nonisolated func lineLimit(_ limit: PartialRangeThrough<Int>) -> some View",
+      "nonisolated func lineLimit(_ number: Int?) -> some View"
+    ],
+    "View.mask": [
+      "nonisolated func mask<Mask>(_ mask: Mask) -> some View where Mask : View",
+      "nonisolated func mask<Mask>(alignment: Alignment = .center, @ContentBuilder _ mask: () -> Mask) -> some View where Mask : View"
+    ],
+    "View.multilineTextAlignment": [
+      "nonisolated func multilineTextAlignment(_ alignment: TextAlignment) -> some View",
+      "nonisolated func multilineTextAlignment(strategy: Text.AlignmentStrategy) -> some View"
+    ],
+    "View.offset": [
+      "nonisolated func offset(_ offset: CGSize) -> some View",
+      "nonisolated func offset(x: CGFloat = 0, y: CGFloat = 0) -> some View"
+    ],
+    "View.onChange": [
+      "nonisolated func onChange<V>(of value: V, initial: Bool = false, _ action: @escaping () -> Void) -> some View where V : Equatable",
+      "nonisolated func onChange<V>(of value: V, initial: Bool = false, _ action: @escaping (V, V) -> Void) -> some View where V : Equatable",
+      "nonisolated func onChange<V>(of value: V, perform action: @escaping (V) -> Void) -> some View where V : Equatable"
+    ],
+    "View.onTapGesture": [
+      "nonisolated func onTapGesture(count: Int = 1, coordinateSpace: CoordinateSpace = .local, perform action: @escaping (CGPoint) -> Void) -> some View",
+      "nonisolated func onTapGesture(count: Int = 1, coordinateSpace: some CoordinateSpaceProtocol = .local, inputKinds: GestureInputKinds = .all, perform action: @escaping (CGPoint) -> Void) -> some View",
+      "nonisolated func onTapGesture(count: Int = 1, coordinateSpace: some CoordinateSpaceProtocol = .local, perform action: @escaping (CGPoint) -> Void) -> some View",
+      "nonisolated func onTapGesture(count: Int = 1, perform action: @escaping () -> Void) -> some View"
+    ],
+    "View.opacity": [
+      "nonisolated func opacity(_ opacity: Double) -> some View"
+    ],
+    "View.overlay": [
+      "nonisolated func overlay<Overlay>(_ overlay: Overlay, alignment: Alignment = .center) -> some View where Overlay : View",
+      "nonisolated func overlay<S, T>(_ style: S, in shape: T, fillStyle: FillStyle = FillStyle()) -> some View where S : ShapeStyle, T : Shape",
+      "nonisolated func overlay<S>(_ style: S, ignoresSafeAreaEdges edges: Edge.Set = .all) -> some View where S : ShapeStyle",
+      "nonisolated func overlay<V>(alignment: Alignment = .center, @ContentBuilder content: () -> V) -> some View where V : View"
+    ],
+    "View.padding": [
+      "nonisolated func padding(_ edges: Edge.Set = .all, _ length: CGFloat? = nil) -> some View",
+      "nonisolated func padding(_ insets: EdgeInsets) -> some View",
+      "nonisolated func padding(_ length: CGFloat) -> some View"
+    ],
+    "View.rotationEffect": [
+      "nonisolated func rotationEffect(_ angle: Angle, anchor: UnitPoint = .center) -> some View"
+    ],
+    "View.safeAreaInset": [
+      "nonisolated func safeAreaInset<V>(edge: HorizontalEdge, alignment: VerticalAlignment = .center, spacing: CGFloat? = nil, @ContentBuilder content: () -> V) -> some View where V : View",
+      "nonisolated func safeAreaInset<V>(edge: VerticalEdge, alignment: HorizontalAlignment = .center, spacing: CGFloat? = nil, @ContentBuilder content: () -> V) -> some View where V : View"
+    ],
+    "View.scaledToFill": [
+      "nonisolated func scaledToFill() -> some View"
+    ],
+    "View.scaledToFit": [
+      "nonisolated func scaledToFit() -> some View"
+    ],
+    "View.sheet": [
+      "nonisolated func sheet<Content>(isPresented: Binding<Bool>, onDismiss: (() -> Void)? = nil, @ContentBuilder content: @escaping () -> Content) -> some View where Content : View",
+      "nonisolated func sheet<Item, Content>(item: Binding<Item?>, onDismiss: (() -> Void)? = nil, @ContentBuilder content: @escaping (Item) -> Content) -> some View where Item : Identifiable, Content : View"
+    ],
+    "View.tint": [
+      "nonisolated func tint(_ tint: Color?) -> some View",
+      "nonisolated func tint<S>(_ tint: S?) -> some View where S : ShapeStyle"
+    ],
+    "View.transition": [
+      "@export(implementation) nonisolated func transition<T>(_ transition: T) -> some View where T : Transition",
+      "nonisolated func transition(_ t: AnyTransition) -> some View"
+    ],
+    "View.truncationMode": [
+      "nonisolated func truncationMode(_ mode: Text.TruncationMode) -> some View"
+    ],
+    "View.zIndex": [
+      "nonisolated func zIndex(_ value: Double) -> some View"
+    ],
+    "ZStack.init": [
+      "nonisolated init(alignment: Alignment = .center, @ContentBuilder content: () -> Content)"
+    ],
+    "withAnimation": [
+      "func withAnimation<Result>(_ animation: Animation? = .default, _ body: () throws -> Result) rethrows -> Result",
+      "func withAnimation<Result>(_ animation: Animation? = .default, completionCriteria: AnimationCompletionCriteria = .logicallyComplete, _ body: () throws -> Result, completion: @escaping () -> Void) rethrows -> Result"
+    ]
+  },
+  "labelForms": {
+    "Angle": [],
+    "AnyView.init": [
+      "AnyView.init(_:)",
+      "AnyView.init(erasing:)"
+    ],
+    "Bindable": [],
+    "Bindable.init": [
+      "Bindable.init(_:)",
+      "Bindable.init(projectedValue:)",
+      "Bindable.init(wrappedValue:)"
+    ],
+    "Bindable.projectedValue": [],
+    "Binding": [],
+    "Binding.init": [
+      "Binding.init(_:)",
+      "Binding.init(get:set:)",
+      "Binding.init(projectedValue:)"
+    ],
+    "Binding.projectedValue": [],
+    "Binding.wrappedValue": [],
+    "Button.init": [
+      "Button.init(_:)",
+      "Button.init(_:action:)",
+      "Button.init(_:image:action:)",
+      "Button.init(_:image:role:action:)",
+      "Button.init(_:role:action:)",
+      "Button.init(_:systemImage:action:)",
+      "Button.init(_:systemImage:role:action:)",
+      "Button.init(action:label:)",
+      "Button.init(role:action:)",
+      "Button.init(role:action:label:)"
+    ],
+    "Canvas.init": [
+      "Canvas.init(opaque:colorMode:rendersAsynchronously:renderer:)",
+      "Canvas.init(opaque:colorMode:rendersAsynchronously:renderer:symbols:)"
+    ],
+    "Circle": [],
+    "Color.init": [
+      "Color.init(_:)",
+      "Color.init(_:bundle:)",
+      "Color.init(_:red:green:blue:opacity:)",
+      "Color.init(_:white:opacity:)",
+      "Color.init(cgColor:)",
+      "Color.init(hue:saturation:brightness:opacity:)",
+      "Color.init(nsColor:)"
+    ],
+    "Divider.init": [
+      "Divider.init()"
+    ],
+    "DragGesture": [],
+    "Ellipse": [],
+    "EmptyView.init": [
+      "EmptyView.init()"
+    ],
+    "ForEach.init": [
+      "ForEach.init(_:)",
+      "ForEach.init(_:content:)",
+      "ForEach.init(_:editActions:content:)",
+      "ForEach.init(_:id:content:)",
+      "ForEach.init(_:id:editActions:content:)",
+      "ForEach.init(sections:content:)",
+      "ForEach.init(subviews:content:)"
+    ],
+    "Gauge.init": [
+      "Gauge.init(value:in:label:)",
+      "Gauge.init(value:in:label:currentValueLabel:)",
+      "Gauge.init(value:in:label:currentValueLabel:markedValueLabels:)",
+      "Gauge.init(value:in:label:currentValueLabel:minimumValueLabel:maximumValueLabel:)",
+      "Gauge.init(value:in:label:currentValueLabel:minimumValueLabel:maximumValueLabel:markedValueLabels:)"
+    ],
+    "GeometryReader": [],
+    "GraphicsContext.Shading.color": [
+      "GraphicsContext.Shading.color(_:)",
+      "GraphicsContext.Shading.color(_:red:green:blue:opacity:)",
+      "GraphicsContext.Shading.color(_:white:opacity:)"
+    ],
+    "GraphicsContext.clip": [
+      "GraphicsContext.clip(to:style:options:)"
+    ],
+    "GraphicsContext.fill": [
+      "GraphicsContext.fill(_:with:style:)"
+    ],
+    "GraphicsContext.rotate": [
+      "GraphicsContext.rotate(by:)"
+    ],
+    "GraphicsContext.scaleBy": [
+      "GraphicsContext.scaleBy(x:y:)"
+    ],
+    "GraphicsContext.stroke": [
+      "GraphicsContext.stroke(_:with:lineWidth:)",
+      "GraphicsContext.stroke(_:with:style:)"
+    ],
+    "GraphicsContext.translateBy": [
+      "GraphicsContext.translateBy(x:y:)"
+    ],
+    "Grid": [],
+    "Group": [],
+    "Group.init": [
+      "Group.init(content:)",
+      "Group.init(sections:transform:)",
+      "Group.init(subviews:transform:)"
+    ],
+    "HStack.init": [
+      "HStack.init(alignment:spacing:content:)"
+    ],
+    "Image.init": [
+      "Image.init(_:)",
+      "Image.init(_:bundle:)",
+      "Image.init(_:bundle:label:)",
+      "Image.init(_:scale:orientation:label:)",
+      "Image.init(_:variableValue:bundle:)",
+      "Image.init(_:variableValue:bundle:label:)",
+      "Image.init(decorative:bundle:)",
+      "Image.init(decorative:scale:orientation:)",
+      "Image.init(decorative:variableValue:bundle:)",
+      "Image.init(nsImage:)",
+      "Image.init(size:label:opaque:colorMode:renderer:)",
+      "Image.init(systemName:)",
+      "Image.init(systemName:variableValue:)"
+    ],
+    "Image.resizable": [
+      "Image.resizable(capInsets:resizingMode:)"
+    ],
+    "Label.init": [
+      "Label.init(_:)",
+      "Label.init(_:image:)",
+      "Label.init(_:systemImage:)",
+      "Label.init(title:icon:)"
+    ],
+    "LazyHStack": [],
+    "LazyVStack": [],
+    "List.init": [
+      "List.init(_:children:rowContent:)",
+      "List.init(_:children:selection:rowContent:)",
+      "List.init(_:editActions:rowContent:)",
+      "List.init(_:editActions:selection:rowContent:)",
+      "List.init(_:id:children:rowContent:)",
+      "List.init(_:id:children:selection:rowContent:)",
+      "List.init(_:id:editActions:rowContent:)",
+      "List.init(_:id:editActions:selection:rowContent:)",
+      "List.init(_:id:rowContent:)",
+      "List.init(_:id:selection:rowContent:)",
+      "List.init(_:rowContent:)",
+      "List.init(_:selection:rowContent:)",
+      "List.init(content:)",
+      "List.init(selection:content:)"
+    ],
+    "NavigationStack": [],
+    "Path.addCurve": [
+      "Path.addCurve(to:control1:control2:)"
+    ],
+    "Path.addLine": [
+      "Path.addLine(to:)"
+    ],
+    "Path.addQuadCurve": [
+      "Path.addQuadCurve(to:control:)"
+    ],
+    "Path.closeSubpath": [
+      "Path.closeSubpath()"
+    ],
+    "Path.init": [
+      "Path.init()",
+      "Path.init(_:)",
+      "Path.init(ellipseIn:)",
+      "Path.init(roundedRect:cornerRadii:style:)",
+      "Path.init(roundedRect:cornerRadius:style:)",
+      "Path.init(roundedRect:cornerSize:style:)"
+    ],
+    "Path.move": [
+      "Path.move(to:)"
+    ],
+    "Picker": [],
+    "ProgressView.init": [
+      "ProgressView.init()",
+      "ProgressView.init(_:)",
+      "ProgressView.init(_:value:total:)",
+      "ProgressView.init(label:)",
+      "ProgressView.init(timerInterval:countsDown:)",
+      "ProgressView.init(timerInterval:countsDown:label:)",
+      "ProgressView.init(timerInterval:countsDown:label:currentValueLabel:)",
+      "ProgressView.init(value:total:)",
+      "ProgressView.init(value:total:label:)",
+      "ProgressView.init(value:total:label:currentValueLabel:)"
+    ],
+    "Rectangle": [],
+    "ScrollView.init": [
+      "ScrollView.init(_:content:)",
+      "ScrollView.init(_:showsIndicators:content:)"
+    ],
+    "Section.init": [
+      "Section.init(_:content:)",
+      "Section.init(_:isExpanded:content:)",
+      "Section.init(content:)",
+      "Section.init(content:footer:)",
+      "Section.init(content:header:)",
+      "Section.init(content:header:footer:)",
+      "Section.init(footer:content:)",
+      "Section.init(header:content:)",
+      "Section.init(header:footer:content:)",
+      "Section.init(isExpanded:content:header:)"
+    ],
+    "Shape.circle": [],
+    "Shape.ellipse": [],
+    "Shape.fill": [
+      "Shape.fill(_:style:)",
+      "Shape.fill(style:)"
+    ],
+    "Shape.rect": [
+      "Shape.rect(cornerRadii:style:)",
+      "Shape.rect(cornerRadius:style:)",
+      "Shape.rect(cornerSize:style:)",
+      "Shape.rect(corners:isUniform:)",
+      "Shape.rect(topLeadingCorner:topTrailingCorner:bottomLeadingCorner:bottomTrailingCorner:)",
+      "Shape.rect(topLeadingRadius:bottomLeadingRadius:bottomTrailingRadius:topTrailingRadius:style:)",
+      "Shape.rect(uniformBottomCorners:topLeadingCorner:topTrailingCorner:)",
+      "Shape.rect(uniformLeadingCorners:topTrailingCorner:bottomTrailingCorner:)",
+      "Shape.rect(uniformLeadingCorners:uniformTrailingCorners:)",
+      "Shape.rect(uniformTopCorners:bottomLeadingCorner:bottomTrailingCorner:)",
+      "Shape.rect(uniformTopCorners:uniformBottomCorners:)",
+      "Shape.rect(uniformTrailingCorners:topLeadingCorner:bottomLeadingCorner:)"
+    ],
+    "Shape.stroke": [
+      "Shape.stroke(_:lineWidth:)",
+      "Shape.stroke(_:lineWidth:antialiased:)",
+      "Shape.stroke(_:style:)",
+      "Shape.stroke(_:style:antialiased:)",
+      "Shape.stroke(lineWidth:)",
+      "Shape.stroke(style:)"
+    ],
+    "Slider": [],
+    "Spacer.init": [
+      "Spacer.init(minLength:)"
+    ],
+    "State": [
+      "State()",
+      "State(initialValue:)",
+      "State(wrappedValue:)"
+    ],
+    "State.init": [
+      "State.init()",
+      "State.init(initialValue:)",
+      "State.init(wrappedValue:)"
+    ],
+    "State.projectedValue": [],
+    "State.wrappedValue": [],
+    "Stepper.init": [
+      "Stepper.init(_:onIncrement:onDecrement:onEditingChanged:)",
+      "Stepper.init(_:value:in:step:format:onEditingChanged:)",
+      "Stepper.init(_:value:in:step:onEditingChanged:)",
+      "Stepper.init(_:value:step:format:onEditingChanged:)",
+      "Stepper.init(_:value:step:onEditingChanged:)",
+      "Stepper.init(label:onIncrement:onDecrement:onEditingChanged:)",
+      "Stepper.init(onIncrement:onDecrement:onEditingChanged:label:)",
+      "Stepper.init(value:in:step:format:label:onEditingChanged:)",
+      "Stepper.init(value:in:step:label:onEditingChanged:)",
+      "Stepper.init(value:in:step:onEditingChanged:label:)",
+      "Stepper.init(value:step:format:label:onEditingChanged:)",
+      "Stepper.init(value:step:label:onEditingChanged:)",
+      "Stepper.init(value:step:onEditingChanged:label:)"
+    ],
+    "TabView": [],
+    "Text.init": [
+      "Text.init(_:)",
+      "Text.init(_:format:)",
+      "Text.init(_:formatter:)",
+      "Text.init(_:style:)",
+      "Text.init(_:tableName:bundle:comment:)",
+      "Text.init(timerInterval:pauseTime:countsDown:showsHours:)",
+      "Text.init(verbatim:)"
+    ],
+    "TextField": [],
+    "Toggle.init": [
+      "Toggle.init(_:)",
+      "Toggle.init(_:image:isOn:)",
+      "Toggle.init(_:image:sources:isOn:)",
+      "Toggle.init(_:isOn:)",
+      "Toggle.init(_:sources:isOn:)",
+      "Toggle.init(_:systemImage:isOn:)",
+      "Toggle.init(_:systemImage:sources:isOn:)",
+      "Toggle.init(isOn:label:)",
+      "Toggle.init(sources:isOn:label:)"
+    ],
+    "VStack.init": [
+      "VStack.init(alignment:spacing:content:)"
+    ],
+    "View.accessibilityElement": [
+      "View.accessibilityElement(children:)"
+    ],
+    "View.accessibilityLabel": [
+      "View.accessibilityLabel(_:)",
+      "View.accessibilityLabel(_:isEnabled:)",
+      "View.accessibilityLabel(content:)"
+    ],
+    "View.accessibilityValue": [
+      "View.accessibilityValue(_:)",
+      "View.accessibilityValue(_:isEnabled:)"
+    ],
+    "View.animation": [
+      "View.animation(_:)",
+      "View.animation(_:body:)",
+      "View.animation(_:value:)"
+    ],
+    "View.aspectRatio": [
+      "View.aspectRatio(_:contentMode:)"
+    ],
+    "View.background": [
+      "View.background(_:alignment:)",
+      "View.background(_:ignoresSafeAreaEdges:)",
+      "View.background(_:in:fillStyle:)",
+      "View.background(alignment:content:)",
+      "View.background(ignoresSafeAreaEdges:)",
+      "View.background(in:fillStyle:)"
+    ],
+    "View.bold": [
+      "View.bold(_:)"
+    ],
+    "View.border": [
+      "View.border(_:width:)"
+    ],
+    "View.buttonStyle": [
+      "View.buttonStyle(_:)"
+    ],
+    "View.clipShape": [
+      "View.clipShape(_:style:)"
+    ],
+    "View.clipped": [
+      "View.clipped(antialiased:)"
+    ],
+    "View.controlSize": [
+      "View.controlSize(_:)"
+    ],
+    "View.disabled": [
+      "View.disabled(_:)"
+    ],
+    "View.environment": [
+      "View.environment(_:)",
+      "View.environment(_:_:)"
+    ],
+    "View.font": [
+      "View.font(_:)"
+    ],
+    "View.fontWeight": [
+      "View.fontWeight(_:)"
+    ],
+    "View.foregroundStyle": [
+      "View.foregroundStyle(_:)",
+      "View.foregroundStyle(_:_:)",
+      "View.foregroundStyle(_:_:_:)"
+    ],
+    "View.frame": [
+      "View.frame()",
+      "View.frame(minWidth:idealWidth:maxWidth:minHeight:idealHeight:maxHeight:alignment:)",
+      "View.frame(width:height:alignment:)"
+    ],
+    "View.gesture": [
+      "View.gesture(_:)",
+      "View.gesture(_:including:)",
+      "View.gesture(_:isEnabled:)",
+      "View.gesture(_:name:isEnabled:)"
+    ],
+    "View.hidden": [
+      "View.hidden()"
+    ],
+    "View.italic": [
+      "View.italic(_:)"
+    ],
+    "View.lineLimit": [
+      "View.lineLimit(_:)",
+      "View.lineLimit(_:reservesSpace:)"
+    ],
+    "View.mask": [
+      "View.mask(_:)",
+      "View.mask(alignment:_:)"
+    ],
+    "View.multilineTextAlignment": [
+      "View.multilineTextAlignment(_:)",
+      "View.multilineTextAlignment(strategy:)"
+    ],
+    "View.offset": [
+      "View.offset(_:)",
+      "View.offset(x:y:)"
+    ],
+    "View.onChange": [
+      "View.onChange(of:initial:_:)",
+      "View.onChange(of:perform:)"
+    ],
+    "View.onTapGesture": [
+      "View.onTapGesture(count:coordinateSpace:inputKinds:perform:)",
+      "View.onTapGesture(count:coordinateSpace:perform:)",
+      "View.onTapGesture(count:perform:)"
+    ],
+    "View.opacity": [
+      "View.opacity(_:)"
+    ],
+    "View.overlay": [
+      "View.overlay(_:alignment:)",
+      "View.overlay(_:ignoresSafeAreaEdges:)",
+      "View.overlay(_:in:fillStyle:)",
+      "View.overlay(alignment:content:)"
+    ],
+    "View.padding": [
+      "View.padding(_:)",
+      "View.padding(_:_:)"
+    ],
+    "View.rotationEffect": [
+      "View.rotationEffect(_:anchor:)"
+    ],
+    "View.safeAreaInset": [
+      "View.safeAreaInset(edge:alignment:spacing:content:)"
+    ],
+    "View.scaledToFill": [
+      "View.scaledToFill()"
+    ],
+    "View.scaledToFit": [
+      "View.scaledToFit()"
+    ],
+    "View.sheet": [
+      "View.sheet(isPresented:onDismiss:content:)",
+      "View.sheet(item:onDismiss:content:)"
+    ],
+    "View.tint": [
+      "View.tint(_:)"
+    ],
+    "View.transition": [
+      "View.transition(_:)"
+    ],
+    "View.truncationMode": [
+      "View.truncationMode(_:)"
+    ],
+    "View.zIndex": [
+      "View.zIndex(_:)"
+    ],
+    "ZStack.init": [
+      "ZStack.init(alignment:content:)"
+    ],
+    "withAnimation": [
+      "withAnimation(_:_:)",
+      "withAnimation(_:completionCriteria:_:completion:)"
+    ]
+  },
+  "viewTypes": [
+    "AngularGradient",
+    "AnyShape",
+    "AnyView",
+    "ArrangementView",
+    "AsyncImage",
+    "Button",
+    "ButtonBorderShape",
+    "Canvas",
+    "Capsule",
+    "Circle",
+    "Color",
+    "ColorPicker",
+    "ConcentricRectangle",
+    "ContainerRelativeShape",
+    "ContentUnavailableView",
+    "ControlGroup",
+    "DatePicker",
+    "DebugReplaceableView",
+    "DefaultButtonLabel",
+    "DefaultDateProgressLabel",
+    "DefaultDocumentGroupLaunchActions",
+    "DefaultGlassEffectShape",
+    "DefaultNewDocumentButtonLabel",
+    "DefaultSettingsLinkLabel",
+    "DefaultShareLinkLabel",
+    "DefaultTabLabel",
+    "DefaultWindowVisibilityToggleLabel",
+    "DisclosureGroup",
+    "Divider",
+    "EditableCollectionContent",
+    "Ellipse",
+    "EllipticalGradient",
+    "EmptyView",
+    "EquatableView",
+    "FillShapeView",
+    "ForEach",
+    "Form",
+    "Gauge",
+    "GeometryReader",
+    "GlassEffectContainer",
+    "Grid",
+    "GridRow",
+    "Group",
+    "GroupBox",
+    "GroupElementsOfContent",
+    "GroupSectionsOfContent",
+    "HSplitView",
+    "HStack",
+    "HelpLink",
+    "Image",
+    "KeyframeAnimator",
+    "Label",
+    "LabeledContent",
+    "LabeledControlGroupContent",
+    "LabeledToolbarItemGroupContent",
+    "LazyHGrid",
+    "LazyHStack",
+    "LazyVGrid",
+    "LazyVStack",
+    "LinearGradient",
+    "Link",
+    "List",
+    "Menu",
+    "MenuButton",
+    "MeshGradient",
+    "ModifiedContent",
+    "NavigationLink",
+    "NavigationSplitView",
+    "NavigationStack",
+    "NavigationView",
+    "NewDocumentButton",
+    "OffsetShape",
+    "OutlineGroup",
+    "OutlineSubgroupChildren",
+    "PasteButton",
+    "Path",
+    "PhaseAnimator",
+    "Picker",
+    "PlaceholderContentView",
+    "PresentedWindowContent",
+    "PreviewModifierContent",
+    "ProgressView",
+    "RadialGradient",
+    "Rectangle",
+    "RenameButton",
+    "RotatedShape",
+    "RoundedRectangle",
+    "ScaledShape",
+    "ScrollView",
+    "ScrollViewReader",
+    "Section",
+    "SecureField",
+    "SettingsLink",
+    "ShareLink",
+    "Slider",
+    "Spacer",
+    "Stepper",
+    "StrokeBorderShapeView",
+    "StrokeShapeView",
+    "SubscriptionView",
+    "Subview",
+    "SubviewsCollection",
+    "SubviewsCollectionSlice",
+    "TabView",
+    "Table",
+    "Text",
+    "TextEditor",
+    "TextField",
+    "TextInputBorderShape",
+    "TimelineView",
+    "Toggle",
+    "TransformedShape",
+    "TupleContent",
+    "TupleView",
+    "UnevenRoundedRectangle",
+    "VSplitView",
+    "VStack",
+    "ViewThatFits",
+    "WindowVisibilityToggle",
+    "ZStack"
+  ],
+  "viewMethods": {
+    "View.accentColor": 1,
+    "View.accessibility": 11,
+    "View.accessibilityAction": 3,
+    "View.accessibilityActions": 2,
+    "View.accessibilityActivationPoint": 2,
+    "View.accessibilityAddTraits": 1,
+    "View.accessibilityAdjustableAction": 1,
+    "View.accessibilityChartDescriptor": 1,
+    "View.accessibilityChildren": 1,
+    "View.accessibilityCustomContent": 1,
+    "View.accessibilityDefaultFocus": 1,
+    "View.accessibilityDirectTouch": 1,
+    "View.accessibilityDragPoint": 2,
+    "View.accessibilityDropPoint": 2,
+    "View.accessibilityElement": 1,
+    "View.accessibilityFocused": 2,
+    "View.accessibilityHeading": 1,
+    "View.accessibilityHidden": 2,
+    "View.accessibilityHint": 2,
+    "View.accessibilityIdentifier": 2,
+    "View.accessibilityIgnoresInvertColors": 1,
+    "View.accessibilityInputLabels": 2,
+    "View.accessibilityLabel": 3,
+    "View.accessibilityLabeledPair": 1,
+    "View.accessibilityLinkedGroup": 1,
+    "View.accessibilityRemoveTraits": 1,
+    "View.accessibilityRepresentation": 1,
+    "View.accessibilityRespondsToUserInteraction": 2,
+    "View.accessibilityRotor": 4,
+    "View.accessibilityRotorEntry": 1,
+    "View.accessibilityScrollAction": 1,
+    "View.accessibilityScrollStatus": 1,
+    "View.accessibilityShowsLargeContentViewer": 2,
+    "View.accessibilitySortPriority": 1,
+    "View.accessibilityTextContentType": 1,
+    "View.accessibilityValue": 2,
+    "View.accessibilityZoomAction": 1,
+    "View.alert": 12,
+    "View.alignmentGuide": 1,
+    "View.allowedDynamicRange": 1,
+    "View.allowsHitTesting": 1,
+    "View.allowsTightening": 1,
+    "View.allowsWindowActivationEvents": 2,
+    "View.alternatingRowBackgrounds": 1,
+    "View.anchorPreference": 1,
+    "View.animation": 3,
+    "View.arrangementViewStyle": 1,
+    "View.aspectRatio": 1,
+    "View.assistiveAccessNavigationIcon": 2,
+    "View.asyncImageURLSession": 1,
+    "View.attributedTextFormattingDefinition": 1,
+    "View.autocorrectionDisabled": 1,
+    "View.background": 6,
+    "View.backgroundExtensionEffect": 2,
+    "View.backgroundPreferenceValue": 2,
+    "View.backgroundStyle": 1,
+    "View.badge": 1,
+    "View.badgeProminence": 1,
+    "View.baselineOffset": 1,
+    "View.blendMode": 1,
+    "View.blur": 1,
+    "View.bold": 1,
+    "View.border": 1,
+    "View.brightness": 1,
+    "View.buttonBorderShape": 1,
+    "View.buttonRepeatBehavior": 1,
+    "View.buttonSizing": 1,
+    "View.buttonStyle": 1,
+    "View.clipShape": 1,
+    "View.clipped": 1,
+    "View.colorEffect": 1,
+    "View.colorInvert": 1,
+    "View.colorMultiply": 1,
+    "View.colorScheme": 1,
+    "View.compositingGroup": 1,
+    "View.confirmationDialog": 6,
+    "View.containerBackground": 2,
+    "View.containerCornerOffset": 1,
+    "View.containerRelativeFrame": 3,
+    "View.containerShape": 1,
+    "View.containerValue": 1,
+    "View.contentMargins": 3,
+    "View.contentShape": 2,
+    "View.contentToolbar": 1,
+    "View.contentTransition": 1,
+    "View.contextMenu": 4,
+    "View.contrast": 1,
+    "View.controlGroupStyle": 1,
+    "View.controlSize": 1,
+    "View.coordinateSpace": 2,
+    "View.copyable": 1,
+    "View.cornerRadius": 1,
+    "View.cuttable": 1,
+    "View.datePickerStyle": 1,
+    "View.defaultAppStorage": 1,
+    "View.defaultFocus": 1,
+    "View.defaultScrollAnchor": 2,
+    "View.defaultTabBarPlacement": 1,
+    "View.deleteDisabled": 1,
+    "View.dialogIcon": 1,
+    "View.dialogPreventsAppTermination": 1,
+    "View.dialogSeverity": 1,
+    "View.dialogSuppressionToggle": 2,
+    "View.disableAutocorrection": 1,
+    "View.disabled": 1,
+    "View.disclosureGroupStyle": 1,
+    "View.dismissalConfirmationDialog": 2,
+    "View.distortionEffect": 1,
+    "View.dragConfiguration": 1,
+    "View.dragContainer": 2,
+    "View.dragContainerSelection": 1,
+    "View.dragPreviewsFormation": 1,
+    "View.draggable": 7,
+    "View.drawingGroup": 1,
+    "View.dropConfiguration": 1,
+    "View.dropDestination": 2,
+    "View.dropPreviewsFormation": 1,
+    "View.dynamicTypeSize": 1,
+    "View.edgesIgnoringSafeArea": 1,
+    "View.environment": 2,
+    "View.environmentObject": 1,
+    "View.equatable": 1,
+    "View.exportableToServices": 2,
+    "View.exportsItemProviders": 2,
+    "View.fileDialogBrowserOptions": 1,
+    "View.fileDialogConfirmationLabel": 1,
+    "View.fileDialogCustomizationID": 1,
+    "View.fileDialogDefaultDirectory": 1,
+    "View.fileDialogImportsUnresolvedAliases": 1,
+    "View.fileDialogMessage": 1,
+    "View.fileDialogURLEnabled": 1,
+    "View.fileExporter": 7,
+    "View.fileExporterFilenameLabel": 1,
+    "View.fileImporter": 3,
+    "View.fileMover": 4,
+    "View.findDisabled": 1,
+    "View.findNavigator": 1,
+    "View.fixedSize": 2,
+    "View.flipsForRightToLeftLayoutDirection": 1,
+    "View.focusEffectDisabled": 1,
+    "View.focusScope": 1,
+    "View.focusSection": 1,
+    "View.focusable": 3,
+    "View.focused": 2,
+    "View.focusedObject": 1,
+    "View.focusedSceneObject": 1,
+    "View.focusedSceneValue": 2,
+    "View.focusedValue": 2,
+    "View.font": 1,
+    "View.fontDesign": 1,
+    "View.fontWeight": 1,
+    "View.fontWidth": 1,
+    "View.foregroundColor": 1,
+    "View.foregroundStyle": 3,
+    "View.formStyle": 1,
+    "View.frame": 3,
+    "View.gaugeStyle": 1,
+    "View.geometryGroup": 1,
+    "View.gesture": 4,
+    "View.glassEffect": 1,
+    "View.glassEffectID": 1,
+    "View.glassEffectTransition": 1,
+    "View.glassEffectUnion": 1,
+    "View.grayscale": 1,
+    "View.gridCellAnchor": 1,
+    "View.gridCellColumns": 1,
+    "View.gridCellUnsizedAxes": 1,
+    "View.gridColumnAlignment": 1,
+    "View.groupBoxStyle": 1,
+    "View.handGestureShortcut": 1,
+    "View.handlesExternalEvents": 1,
+    "View.headerProminence": 1,
+    "View.help": 1,
+    "View.hidden": 1,
+    "View.highPriorityGesture": 3,
+    "View.horizontalRadioGroupLayout": 1,
+    "View.hueRotation": 1,
+    "View.id": 1,
+    "View.ignoresSafeArea": 2,
+    "View.imageScale": 1,
+    "View.importableFromServices": 1,
+    "View.importsItemProviders": 1,
+    "View.inspector": 1,
+    "View.inspectorColumnWidth": 2,
+    "View.interactionActivityTrackingTag": 1,
+    "View.interactiveDismissDisabled": 1,
+    "View.invalidatableContent": 1,
+    "View.italic": 1,
+    "View.itemProvider": 1,
+    "View.kerning": 1,
+    "View.keyboardShortcut": 3,
+    "View.keyframeAnimator": 2,
+    "View.labelIconToTitleSpacing": 1,
+    "View.labelReservedIconWidth": 1,
+    "View.labelStyle": 1,
+    "View.labeledContentStyle": 1,
+    "View.labelsHidden": 1,
+    "View.labelsVisibility": 1,
+    "View.layerEffect": 1,
+    "View.layoutDirectionBehavior": 1,
+    "View.layoutPriority": 1,
+    "View.layoutValue": 1,
+    "View.lineHeight": 1,
+    "View.lineLimit": 2,
+    "View.lineSpacing": 1,
+    "View.listItemTint": 1,
+    "View.listRowBackground": 1,
+    "View.listRowInsets": 2,
+    "View.listRowSeparator": 1,
+    "View.listRowSeparatorTint": 1,
+    "View.listSectionSeparator": 1,
+    "View.listSectionSeparatorTint": 1,
+    "View.listStyle": 1,
+    "View.luminanceToAlpha": 1,
+    "View.mask": 2,
+    "View.matchedGeometryEffect": 1,
+    "View.matchedTransitionSource": 2,
+    "View.materialActiveAppearance": 1,
+    "View.menuActionDismissBehavior": 1,
+    "View.menuButtonStyle": 1,
+    "View.menuIndicator": 1,
+    "View.menuOrder": 1,
+    "View.menuStyle": 1,
+    "View.minimumScaleFactor": 1,
+    "View.modifier": 1,
+    "View.modifierKeyAlternate": 1,
+    "View.monospaced": 1,
+    "View.monospacedDigit": 1,
+    "View.moveDisabled": 1,
+    "View.multilineTextAlignment": 2,
+    "View.navigationBarBackButtonHidden": 1,
+    "View.navigationDestination": 3,
+    "View.navigationDocument": 2,
+    "View.navigationLinkIndicatorVisibility": 1,
+    "View.navigationSplitViewColumnWidth": 2,
+    "View.navigationSplitViewStyle": 1,
+    "View.navigationSubtitle": 1,
+    "View.navigationTitle": 1,
+    "View.navigationTransition": 1,
+    "View.navigationViewStyle": 1,
+    "View.offset": 2,
+    "View.onAppear": 1,
+    "View.onChange": 2,
+    "View.onCommand": 1,
+    "View.onContinueUserActivity": 1,
+    "View.onContinuousHover": 1,
+    "View.onCopyCommand": 1,
+    "View.onCutCommand": 1,
+    "View.onDeleteCommand": 1,
+    "View.onDisappear": 1,
+    "View.onDrag": 2,
+    "View.onDragSessionUpdated": 1,
+    "View.onDrop": 2,
+    "View.onDropSessionUpdated": 1,
+    "View.onExitCommand": 1,
+    "View.onGeometryChange": 1,
+    "View.onHingeChange": 1,
+    "View.onHover": 1,
+    "View.onInteractiveResizeChange": 1,
+    "View.onKeyPress": 5,
+    "View.onLongPressGesture": 3,
+    "View.onModifierKeysChanged": 1,
+    "View.onMoveCommand": 1,
+    "View.onOpenURL": 2,
+    "View.onPasteCommand": 2,
+    "View.onPencilDoubleTap": 1,
+    "View.onPencilSqueeze": 1,
+    "View.onPreferenceChange": 1,
+    "View.onReceive": 1,
+    "View.onScrollGeometryChange": 1,
+    "View.onScrollPhaseChange": 1,
+    "View.onScrollTargetVisibilityChange": 1,
+    "View.onScrollVisibilityChange": 1,
+    "View.onSubmit": 1,
+    "View.onTapGesture": 3,
+    "View.opacity": 1,
+    "View.overlay": 4,
+    "View.overlayArrangementEdge": 1,
+    "View.overlayPreferenceValue": 2,
+    "View.padding": 2,
+    "View.paletteSelectionEffect": 1,
+    "View.pasteDestination": 1,
+    "View.persistentSystemOverlays": 1,
+    "View.phaseAnimator": 2,
+    "View.pickerStyle": 1,
+    "View.pointerStyle": 1,
+    "View.pointerVisibility": 1,
+    "View.popover": 2,
+    "View.position": 2,
+    "View.preference": 1,
+    "View.preferredColorScheme": 1,
+    "View.prefersDefaultFocus": 1,
+    "View.presentationBackground": 2,
+    "View.presentationBackgroundInteraction": 1,
+    "View.presentationCompactAdaptation": 2,
+    "View.presentationContentInteraction": 1,
+    "View.presentationCornerRadius": 1,
+    "View.presentationDetents": 2,
+    "View.presentationDragIndicator": 1,
+    "View.presentationPlacement": 1,
+    "View.presentationPreventsAppTermination": 1,
+    "View.presentationSizing": 1,
+    "View.presentedWindowStyle": 1,
+    "View.presentedWindowToolbarStyle": 1,
+    "View.previewContext": 1,
+    "View.previewDevice": 1,
+    "View.previewDisplayName": 1,
+    "View.previewInterfaceOrientation": 1,
+    "View.previewLayout": 1,
+    "View.privacySensitive": 1,
+    "View.progressViewStyle": 1,
+    "View.projectionEffect": 1,
+    "View.redacted": 1,
+    "View.refreshable": 1,
+    "View.renameAction": 1,
+    "View.reorderContainer": 4,
+    "View.replaceDisabled": 1,
+    "View.rotation3DEffect": 1,
+    "View.rotationEffect": 1,
+    "View.safeAreaBar": 1,
+    "View.safeAreaInset": 1,
+    "View.safeAreaPadding": 2,
+    "View.saturation": 1,
+    "View.scaleEffect": 2,
+    "View.scaledToFill": 1,
+    "View.scaledToFit": 1,
+    "View.scenePadding": 2,
+    "View.scrollBounceBehavior": 1,
+    "View.scrollClipDisabled": 1,
+    "View.scrollContentBackground": 1,
+    "View.scrollDisabled": 1,
+    "View.scrollDismissesKeyboard": 1,
+    "View.scrollEdgeEffectHidden": 1,
+    "View.scrollEdgeEffectStyle": 1,
+    "View.scrollIndicators": 1,
+    "View.scrollIndicatorsFlash": 2,
+    "View.scrollInputBehavior": 1,
+    "View.scrollPosition": 2,
+    "View.scrollTargetBehavior": 1,
+    "View.scrollTargetLayout": 1,
+    "View.scrollTransition": 2,
+    "View.searchCompletion": 1,
+    "View.searchFocused": 2,
+    "View.searchPresentationToolbarBehavior": 1,
+    "View.searchScopes": 2,
+    "View.searchSelection": 1,
+    "View.searchSuggestions": 2,
+    "View.searchToolbarBehavior": 1,
+    "View.searchable": 9,
+    "View.sectionActions": 1,
+    "View.sectionIndexLabel": 1,
+    "View.selectionDisabled": 1,
+    "View.sensoryFeedback": 3,
+    "View.shadow": 1,
+    "View.sheet": 2,
+    "View.simultaneousGesture": 3,
+    "View.sliderThumbVisibility": 1,
+    "View.speechAdjustedPitch": 1,
+    "View.speechAlwaysIncludesPunctuation": 1,
+    "View.speechAnnouncementsQueued": 1,
+    "View.speechSpellsOutCharacters": 1,
+    "View.splitArrangementFixedLayoutSize": 1,
+    "View.splitArrangementLayoutRatio": 2,
+    "View.splitArrangementLayoutSize": 1,
+    "View.springLoadingBehavior": 1,
+    "View.strikethrough": 1,
+    "View.submitLabel": 1,
+    "View.submitScope": 1,
+    "View.swipeActions": 2,
+    "View.swipeActionsContainer": 1,
+    "View.symbolColorRenderingMode": 1,
+    "View.symbolEffect": 2,
+    "View.symbolEffectsRemoved": 1,
+    "View.symbolRenderingMode": 1,
+    "View.symbolVariableValueMode": 1,
+    "View.symbolVariant": 1,
+    "View.tabBarMinimizeBehavior": 1,
+    "View.tabItem": 1,
+    "View.tabViewCustomization": 1,
+    "View.tabViewSearchActivation": 1,
+    "View.tabViewSidebarBottomBar": 1,
+    "View.tabViewSidebarFooter": 1,
+    "View.tabViewSidebarHeader": 1,
+    "View.tabViewStyle": 1,
+    "View.tableColumnHeaders": 1,
+    "View.tableStyle": 1,
+    "View.tag": 1,
+    "View.task": 4,
+    "View.textCase": 1,
+    "View.textContentType": 1,
+    "View.textEditorStyle": 1,
+    "View.textFieldStyle": 1,
+    "View.textInputBorderShape": 1,
+    "View.textInputCompletion": 1,
+    "View.textInputFormattingControlVisibility": 1,
+    "View.textInputSuggestions": 3,
+    "View.textRenderer": 1,
+    "View.textScale": 1,
+    "View.textSelection": 1,
+    "View.textSelectionAffinity": 1,
+    "View.tint": 1,
+    "View.toggleStyle": 1,
+    "View.toolbar": 4,
+    "View.toolbarBackground": 1,
+    "View.toolbarBackgroundVisibility": 1,
+    "View.toolbarColorScheme": 1,
+    "View.toolbarItemHidden": 1,
+    "View.toolbarMinimizationBehavior": 1,
+    "View.toolbarMinimizationRestoration": 1,
+    "View.toolbarMinimizationSafeAreaAdjustment": 1,
+    "View.toolbarRole": 1,
+    "View.toolbarTitleDisplayMode": 1,
+    "View.toolbarTitleMenu": 1,
+    "View.toolbarVerticalBehavior": 1,
+    "View.toolbarVerticalCompressionBehavior": 1,
+    "View.toolbarVisibility": 1,
+    "View.touchBar": 2,
+    "View.touchBarCustomizationLabel": 1,
+    "View.touchBarItemPresence": 1,
+    "View.touchBarItemPrincipal": 1,
+    "View.tracking": 1,
+    "View.transaction": 3,
+    "View.transformAnchorPreference": 1,
+    "View.transformEffect": 1,
+    "View.transformEnvironment": 1,
+    "View.transformPreference": 1,
+    "View.transition": 1,
+    "View.truncationMode": 1,
+    "View.typeSelectEquivalent": 1,
+    "View.typesettingLanguage": 1,
+    "View.underline": 1,
+    "View.unredacted": 1,
+    "View.userActivity": 2,
+    "View.visualEffect": 1,
+    "View.windowDismissBehavior": 1,
+    "View.windowFullScreenBehavior": 1,
+    "View.windowMinimizeBehavior": 1,
+    "View.windowResizeAnchor": 1,
+    "View.windowResizeBehavior": 1,
+    "View.windowToolbarFullScreenVisibility": 1,
+    "View.writingDirection": 1,
+    "View.writingToolsAffordanceVisibility": 1,
+    "View.writingToolsBehavior": 1,
+    "View.zIndex": 1
+  },
+  "fullCatalog": {
+    "sdks": {
+      "macOS": "27.2",
+      "iOS": "27.2",
+      "Mac Catalyst": "27.2",
+      "tvOS": "27.2",
+      "watchOS": "27.2",
+      "visionOS": "27.2"
+    },
+    "targets": {
+      "macOS": "arm64-apple-macosx14.0",
+      "iOS": "arm64-apple-ios17.0",
+      "Mac Catalyst": "arm64-apple-ios17.0-macabi",
+      "tvOS": "arm64-apple-tvos17.0",
+      "watchOS": "arm64_32-apple-watchos10.0",
+      "visionOS": "arm64-apple-xros1.0"
+    },
+    "rows": 10130,
+    "sha256": "bf22a83739444ca4306d33fe3868bdf1c10b11ab7ac70ff1861c527f3b5fd97f"
+  }
+}

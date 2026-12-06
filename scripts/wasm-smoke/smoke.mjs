@@ -32,7 +32,7 @@
 
 import { createServer } from 'node:http';
 import { createReadStream } from 'node:fs';
-import { stat } from 'node:fs/promises';
+import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { extname, join, normalize, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
@@ -598,10 +598,14 @@ function assertContractVersion(settled) {
  * `namedColour` and `namedExpectations` cases. It is held to what the header promises of every
  * case: the contract version, no uncaught exception, and nothing written to `console.error`.
  */
-async function renderOnce(browser, origin, query) {
-  const context = await browser.newContext({ viewport: VIEWPORT });
+async function renderOnce(browser, origin, query, { viewport = VIEWPORT, fixture } = {}) {
+  const context = await browser.newContext({ viewport });
   try {
     const page = await context.newPage();
+    if (fixture) {
+      await page.route(`${origin}/swiftui-fixture.rc`, (route) =>
+        route.fulfill({ path: fixture, contentType: 'application/octet-stream' }));
+    }
     const faults = [];
     page.on('console', (message) => {
       if (message.type() === 'error') faults.push(message.text());
@@ -613,7 +617,7 @@ async function renderOnce(browser, origin, query) {
     if (settled.state !== 'ready') {
       throw new Error(`the render of ?${query} failed: ${settled.error ?? 'unknown error'}`);
     }
-    const screenshot = PNG.sync.read(await page.screenshot());
+    const screenshot = PNG.sync.read(await page.screenshot({ omitBackground: fixture != null }));
     // One more frame, so an error logged just after the screenshot is still caught.
     await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => resolve())));
     if (faults.length > 0) {
@@ -623,6 +627,65 @@ async function renderOnce(browser, origin, query) {
   } finally {
     await context.close();
   }
+}
+
+async function renderTypeScriptFixture(browser, file, { width, height, density }) {
+  const page = await browser.newPage({ viewport: { width, height } });
+  try {
+    const faults = [];
+    page.on('pageerror', (error) => faults.push(String(error)));
+    page.on('console', (message) => {
+      if (message.type() === 'error' || /Unknown operation opcode/.test(message.text())) {
+        faults.push(message.text());
+      }
+    });
+    await page.setContent(`<canvas width="${width}" height="${height}"></canvas>`);
+    await page.addScriptTag({
+      path: join(REPO_ROOT, 'third_party', 'remote-compose-player', 'dist', 'bundle.js'),
+    });
+    const pixels = await page.evaluate(async ({ bytes, density }) => {
+      const canvas = document.querySelector('canvas');
+      const player = new RC.RcdPlayer(canvas);
+      try {
+        player.setTheme('light');
+        player.setDensity(density);
+        await player.loadFromArrayBuffer(new Uint8Array(bytes).buffer);
+        player.repaint();
+        return canvas.toDataURL('image/png').split(',')[1];
+      } finally {
+        player.destroy();
+      }
+    }, { bytes: Array.from(await readFile(file)), density });
+    if (faults.length > 0) throw new Error(faults.join('\n'));
+    return PNG.sync.read(Buffer.from(pixels, 'base64'));
+  } finally {
+    await page.close();
+  }
+}
+
+async function renderSwiftUIFixtures(browser, origin, root, lane) {
+  const input = join(root, 'input');
+  const output = join(root, lane);
+  const entries = JSON.parse(await readFile(join(input, 'manifest.json'), 'utf8'));
+  await mkdir(output, { recursive: true });
+  let failed = false;
+  for (const { id, width, height, density } of entries) {
+    if (!/^[a-z][a-z0-9-]*$/.test(id)) throw new Error(`Invalid render identifier: ${id}`);
+    try {
+      const fixture = join(input, `${id}.rc`);
+      const image = lane === 'camaelon-js'
+        ? await renderTypeScriptFixture(browser, fixture, { width, height, density })
+        : await renderOnce(
+          browser, origin, `src=swiftui-fixture.rc&density=${density}&${COMMON_QUERY}`,
+          { viewport: { width, height }, fixture },
+        );
+      await writeFile(join(output, `${id}.png`), PNG.sync.write(image));
+    } catch (error) {
+      await writeFile(join(output, `${id}.error`), error.message);
+      failed = true;
+    }
+  }
+  if (failed) process.exitCode = 1;
 }
 
 /** Hold [a] to [b]: the same pixels covered, in nearly the same colours. */
@@ -1118,6 +1181,15 @@ async function main() {
 
   const failures = [];
   try {
+    const swiftUIParity = process.env.RC_SWIFTUI_PARITY_OUTPUT;
+    if (swiftUIParity) {
+      const lane = process.env.RC_SWIFTUI_BROWSER_BACKEND ?? 'cmp-wasm';
+      if (lane !== 'cmp-wasm' && lane !== 'camaelon-js') {
+        throw new Error(`Unknown SwiftUI browser capture backend: ${lane}`);
+      }
+      await renderSwiftUIFixtures(browser, origin, swiftUIParity, lane);
+      return;
+    }
     for (const testCase of cases) {
       const started = Date.now();
       try {

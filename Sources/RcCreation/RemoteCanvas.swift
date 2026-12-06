@@ -1,3 +1,4 @@
+import Foundation
 import RcWireOperations
 
 /// A point, in points from a canvas's top-leading corner.
@@ -53,6 +54,45 @@ public struct RemoteCanvasSize: Hashable, Sendable {
   /// The whole canvas.
   public var bounds: RemoteRect {
     RemoteRect(origin: .zero, size: RemoteSize(width: width, height: height))
+  }
+}
+
+/// A geometric angle expressed in radians or degrees.
+public struct RemoteAngle: Comparable, Codable, Hashable, Sendable {
+  private static let degreesPerHalfTurn: Double = 180
+
+  public var radians: Double
+
+  public var degrees: Double {
+    get { radians * (Self.degreesPerHalfTurn / .pi) }
+    set { radians = newValue * (.pi / Self.degreesPerHalfTurn) }
+  }
+
+  var drawingDegrees: Double {
+    let degrees = self.degrees
+    guard abs(degrees) > 360, radians.isFinite else { return degrees }
+    // Keep the geometric rotation when many full turns would lose precision in the wire Float.
+    return atan2(sin(radians), cos(radians)) * (Self.degreesPerHalfTurn / .pi)
+  }
+
+  public static var zero: Self { Self() }
+
+  public init() { self.init(radians: 0) }
+  public init(radians: Double) { self.radians = radians }
+  public init(degrees: Double) { self.init(radians: degrees * (.pi / Self.degreesPerHalfTurn)) }
+
+  public static func radians(_ value: Double) -> Self { Self(radians: value) }
+  public static func degrees(_ value: Double) -> Self { Self(degrees: value) }
+
+  public static func < (lhs: Self, rhs: Self) -> Bool { lhs.radians < rhs.radians }
+
+  public init(from decoder: any Decoder) throws {
+    radians = try decoder.singleValueContainer().decode(Double.self)
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.singleValueContainer()
+    try container.encode(radians)
   }
 }
 
@@ -140,12 +180,62 @@ public struct RemoteGraphicsContext: Sendable {
     case stroke(lineWidth: Double, cap: RemoteLineCap, join: RemoteLineJoin)
   }
 
-  struct Command: Hashable, Sendable {
+  final class DrawingState: Sendable {
+    enum Change: Sendable {
+      case translate(x: RemoteFloat, y: RemoteFloat)
+      case scale(x: RemoteFloat, y: RemoteFloat)
+      case rotate(RemoteAngle)
+      case clip(RemotePath)
+
+      var readsCanvasSize: Bool {
+        switch self {
+        case .translate(let x, let y), .scale(let x, let y): x.readsCanvasSize || y.readsCanvasSize
+        case .rotate, .clip: false
+        }
+      }
+    }
+
+    let change: Change
+    let previous: DrawingState?
+    let depth: Int
+    let readsCanvasSize: Bool
+
+    init(_ change: Change, previous: DrawingState?) {
+      self.change = change
+      self.previous = previous
+      depth = (previous?.depth ?? 0) + 1
+      readsCanvasSize = change.readsCanvasSize || previous?.readsCanvasSize == true
+    }
+
+    func commonAncestor(with other: DrawingState?) -> DrawingState? {
+      guard let other else { return nil }
+      var first: DrawingState? = self
+      var second: DrawingState? = other
+      while let state = first, state.depth > other.depth { first = state.previous }
+      while let state = second, state.depth > depth { second = state.previous }
+      while first !== second {
+        first = first?.previous
+        second = second?.previous
+      }
+      return first
+    }
+  }
+
+  struct Command: Sendable {
     let shape: RemoteDrawShape
     let color: RemoteColor
     let style: Style
+    let state: DrawingState?
+
+    init(shape: RemoteDrawShape, color: RemoteColor, style: Style, state: DrawingState? = nil) {
+      self.shape = shape
+      self.color = color
+      self.style = style
+      self.state = state
+    }
 
     var readsCanvasSize: Bool {
+      if state?.readsCanvasSize == true { return true }
       let values: [RemoteFloat]
       switch shape.kind {
       case .rect(let rect), .roundedRect(let rect, _), .ellipse(let rect):
@@ -160,22 +250,106 @@ public struct RemoteGraphicsContext: Sendable {
     }
   }
 
-  private(set) var commands: [Command] = []
+  // SwiftUI-style context copies share the authoring recording and keep their own drawing state.
+  // The lock protects reads and writes when a Sendable context copy crosses an executor.
+  private final class Recording: @unchecked Sendable {
+    private let lock = NSLock()
+    private var commands: [Command] = []
 
-  init() {}
+    func append(_ command: Command) {
+      lock.withLock { commands.append(command) }
+    }
+
+    var snapshot: [Command] { lock.withLock { commands } }
+  }
+
+  private let recording: Recording?
+  private var localCommands: [Command] = []
+  private var state: DrawingState?
+
+  init(sharesDraws: Bool) {
+    recording = sharesDraws ? Recording() : nil
+  }
+
+  var commands: [Command] { recording?.snapshot ?? localCommands }
+
+  private mutating func append(_ command: Command) {
+    if let recording {
+      recording.append(command)
+    } else {
+      localCommands.append(command)
+    }
+  }
+
+  /// Translates subsequent drawing, in points from the current origin.
+  public mutating func translateBy(x: RemoteFloat, y: RemoteFloat) {
+    state = DrawingState(.translate(x: x, y: y), previous: state)
+  }
+
+  @_disfavoredOverload
+  public mutating func translateBy(x: CGFloat, y: CGFloat) {
+    translateBy(x: RemoteFloat(Double(x)), y: RemoteFloat(Double(y)))
+  }
+
+  /// Scales subsequent drawing about the current origin.
+  public mutating func scaleBy(x: RemoteFloat, y: RemoteFloat) {
+    state = DrawingState(.scale(x: x, y: y), previous: state)
+  }
+
+  @_disfavoredOverload
+  public mutating func scaleBy(x: CGFloat, y: CGFloat) {
+    scaleBy(x: RemoteFloat(Double(x)), y: RemoteFloat(Double(y)))
+  }
+
+  /// Rotates subsequent drawing about the current origin.
+  public mutating func rotate(by angle: RemoteAngle) {
+    state = DrawingState(.rotate(angle), previous: state)
+  }
+
+  /// Intersects the current clip with `path` using the non-zero winding rule.
+  public mutating func clip(to path: RemotePath) {
+    state = DrawingState(.clip(path), previous: state)
+  }
+
+  private func fillCommand(_ shape: RemoteDrawShape, color: RemoteColor) -> Command {
+    Command(shape: shape, color: color, style: .fill, state: state)
+  }
+
+  private func strokeCommand(
+    _ shape: RemoteDrawShape, color: RemoteColor, lineWidth: Double,
+    lineCap: RemoteLineCap, lineJoin: RemoteLineJoin
+  ) -> Command {
+    Command(
+      shape: shape, color: color,
+      style: .stroke(lineWidth: lineWidth, cap: lineCap, join: lineJoin),
+      state: state)
+  }
+
+  // The SwiftUI facade always receives a context from the shared-recording Canvas initializer.
+  package func recordSharedFill(_ shape: RemoteDrawShape, color: RemoteColor) {
+    recording?.append(fillCommand(shape, color: color))
+  }
+
+  package func recordSharedStroke(
+    _ shape: RemoteDrawShape, color: RemoteColor, lineWidth: Double,
+    lineCap: RemoteLineCap, lineJoin: RemoteLineJoin
+  ) {
+    recording?.append(
+      strokeCommand(shape, color: color, lineWidth: lineWidth, lineCap: lineCap, lineJoin: lineJoin)
+    )
+  }
 
   public mutating func fill(_ shape: RemoteDrawShape, with color: RemoteColor) {
-    commands.append(Command(shape: shape, color: color, style: .fill))
+    append(fillCommand(shape, color: color))
   }
 
   public mutating func stroke(
     _ shape: RemoteDrawShape, with color: RemoteColor, lineWidth: Double = 1,
     lineCap: RemoteLineCap = .butt, lineJoin: RemoteLineJoin = .miter
   ) {
-    commands.append(
-      Command(
-        shape: shape, color: color,
-        style: .stroke(lineWidth: lineWidth, cap: lineCap, join: lineJoin)))
+    append(
+      strokeCommand(shape, color: color, lineWidth: lineWidth, lineCap: lineCap, lineJoin: lineJoin)
+    )
   }
 }
 
@@ -198,7 +372,13 @@ public struct RemoteCanvas: RemoteView, RemotePrimitive {
   let commands: [RemoteGraphicsContext.Command]
 
   public init(_ draw: (inout RemoteGraphicsContext, RemoteCanvasSize) -> Void) {
-    var context = RemoteGraphicsContext()
+    self.init(sharesDraws: false, draw)
+  }
+
+  package init(
+    sharesDraws: Bool, _ draw: (inout RemoteGraphicsContext, RemoteCanvasSize) -> Void
+  ) {
+    var context = RemoteGraphicsContext(sharesDraws: sharesDraws)
     draw(
       &context,
       RemoteCanvasSize(

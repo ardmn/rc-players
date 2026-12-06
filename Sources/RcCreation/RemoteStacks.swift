@@ -109,6 +109,7 @@ public struct RemoteHStack<Content: RemoteStackContent>: RemoteView, RemotePrimi
   let spacing: Double
   let distribution: RemoteHorizontalDistribution
   let content: Content
+  private var reservesAuthoringSpacing = false
 
   /// - Parameters:
   ///   - alignment: Where each child sits across the stack's height.
@@ -125,6 +126,14 @@ public struct RemoteHStack<Content: RemoteStackContent>: RemoteView, RemotePrimi
     self.content = content()
   }
 
+  package init(
+    alignment: RemoteVerticalAlignment, spacing: Double,
+    @RemoteViewBuilder authoringContent: () -> Content
+  ) {
+    self.init(alignment: alignment, spacing: spacing, content: authoringContent)
+    reservesAuthoringSpacing = true
+  }
+
   package func write(to writer: RemoteWriter) throws(RemoteEncodingError) {
     let componentID = writer.newComponentID()
     // A row with flexible children writes its spacing as each later child's leading padding (see
@@ -132,13 +141,14 @@ public struct RemoteHStack<Content: RemoteStackContent>: RemoteView, RemotePrimi
     // row's `spacedBy`, so the gaps would push the last child out. Any other row uses
     // `spacedBy`, which leaves no gap beside a gone child.
     let weighted = containsFlexWeight(content)
+    let authoredGap = reservesAuthoringSpacing && weighted ? try authoringGap(spacing, writer) : 0
     let layout = RowLayout(
       componentId: componentID, animationId: IdEncoding.noId,
       horizontalPositioning: distribution.wire, verticalPositioning: alignment.wire,
       spacedBy: weighted ? 0 : try writer.pixels(spacing))
     try writer.writeLayout(
       .rowLayout(layout), kind: .horizontalStack, content: content,
-      rowGap: weighted ? spacing : 0)
+      rowGap: weighted && !reservesAuthoringSpacing ? spacing : 0, authoringGap: authoredGap)
   }
 }
 
@@ -150,6 +160,7 @@ public struct RemoteVStack<Content: RemoteStackContent>: RemoteView, RemotePrimi
   let spacing: Double
   let distribution: RemoteVerticalDistribution
   let content: Content
+  private var reservesAuthoringSpacing = false
 
   /// - Parameters:
   ///   - alignment: Where each child sits across the stack's width.
@@ -166,14 +177,35 @@ public struct RemoteVStack<Content: RemoteStackContent>: RemoteView, RemotePrimi
     self.content = content()
   }
 
+  package init(
+    alignment: RemoteHorizontalAlignment, spacing: Double,
+    @RemoteViewBuilder authoringContent: () -> Content
+  ) {
+    self.init(alignment: alignment, spacing: spacing, content: authoringContent)
+    reservesAuthoringSpacing = true
+  }
+
   package func write(to writer: RemoteWriter) throws(RemoteEncodingError) {
     let componentID = writer.newComponentID()
+    let authoredGap =
+      reservesAuthoringSpacing && containsFlexWeight(content)
+      ? try authoringGap(spacing, writer) : 0
     let layout = ColumnLayout(
       componentId: componentID, animationId: IdEncoding.noId,
       horizontalPositioning: alignment.wire, verticalPositioning: distribution.wire,
-      spacedBy: try writer.pixels(spacing))
-    try writer.writeLayout(.columnLayout(layout), kind: .verticalStack, content: content)
+      spacedBy: authoredGap > 0 ? 0 : try writer.pixels(spacing))
+    try writer.writeLayout(
+      .columnLayout(layout), kind: .verticalStack, content: content, authoringGap: authoredGap)
   }
+}
+
+private func authoringGap(_ spacing: Double, _ writer: RemoteWriter) throws(RemoteEncodingError)
+  -> Float
+{
+  guard spacing >= 0 else {
+    throw .unsupportedContent("negative spacing in a stack with flexible children")
+  }
+  return try writer.pixels(spacing)
 }
 
 /// Children on top of each other, later ones in front, as SwiftUI's `ZStack` (a Compose `Box`).
