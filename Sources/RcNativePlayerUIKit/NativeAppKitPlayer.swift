@@ -2870,9 +2870,12 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     guard imageViews.count == nextImages.count, currentImages.count == nextImages.count else {
       return false
     }
-    // An image view only ever gains an accessibility label; one that should lose it is rebuilt.
+    // A different crop mode may need a different image view class. A change in whether there is
+    // an accessibility label also requires a new view.
     return zip(currentImages, nextImages).allSatisfy {
       ($0.draw.contentDescription == nil) == ($1.draw.contentDescription == nil)
+        && ($0.draw.scaleType == NativeSwiftImageScaleType.crop)
+          == ($1.draw.scaleType == NativeSwiftImageScaleType.crop)
     }
   }
 
@@ -3669,7 +3672,13 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   private static func makeImageView(
     _ image: NSImage, draw: NativeSwiftImageDrawSnapshot, alpha: Float
   ) -> NSImageView {
-    let view = NSImageView(image: image)
+    let view: NSImageView
+    if draw.scaleType == NativeSwiftImageScaleType.crop {
+      view = NativeMacCroppedImageView(frame: .zero)
+      view.layerContentsRedrawPolicy = .duringViewResize
+    } else {
+      view = NSImageView(image: image)
+    }
     view.imageFrameStyle = .none
     view.imageAlignment = .alignCenter
     configure(view, image: image, draw: draw, alpha: alpha)
