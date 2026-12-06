@@ -5955,6 +5955,7 @@ private class RcPaintState(
 ) {
   var color: Int = 0xff000000.toInt()
   var strokeWidth: Float = 1f
+  var strokeMiter: Float = Stroke.DefaultMiter
   var stroke: Boolean = false
   var strokeCap: StrokeCap = StrokeCap.Butt
   var strokeJoin: StrokeJoin = StrokeJoin.Miter
@@ -6014,7 +6015,11 @@ private class RcPaintState(
     RcGlyphPaint(effectiveAlpha(), colorFilter, blendMode, filterQuality)
 
   fun style() =
-    if (stroke) Stroke(width = strokeWidth, cap = strokeCap, join = strokeJoin) else Fill
+    if (stroke) {
+      Stroke(width = strokeWidth, miter = strokeMiter, cap = strokeCap, join = strokeJoin)
+    } else {
+      Fill
+    }
 }
 
 /**
@@ -8335,6 +8340,8 @@ private fun applyPaint(
           values.resolve(
             ee.schimke.composeai.rcplayer.protocol.RcFloatWord(operation.words[index++]),
           )
+      PAINT_STROKE_MITER ->
+        state.strokeMiter = values.resolve(RcFloatWord(operation.words[index++]))
       7 ->
         state.strokeCap =
           when (command ushr 16) {
