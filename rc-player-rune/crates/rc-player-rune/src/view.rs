@@ -48,7 +48,7 @@ pub fn render_rc_player<S: HasRcPlayer>(state: &S) -> El {
 
     // Component layout tree root (also hosts top-level draw_commands).
     if let Some(child) = render_node::<S>(player, &player.doc.root, doc_w, doc_h, "r0") {
-        root = root.child(child);
+        root = root.child(child.element);
     }
 
     // Legacy click areas (pre-modifier click regions).
@@ -129,13 +129,23 @@ fn unwrap_content_children<'a>(
     (children, draws, comp_ids)
 }
 
+enum WeightAxis {
+    Width,
+    Height,
+}
+
+struct RenderedNode {
+    element: El,
+    weight_axis: Option<WeightAxis>,
+}
+
 fn render_node<S: HasRcPlayer>(
     player: &RcPlayerState,
     node: &RcNode,
     parent_w: f32,
     parent_h: f32,
     path_key: &str,
-) -> Option<El> {
+) -> Option<RenderedNode> {
     if !player.theme.matches_filter(node.theme_filter) {
         return None;
     }
@@ -177,7 +187,7 @@ fn render_node<S: HasRcPlayer>(
                 if let Some(c) =
                     render_node::<S>(player, child, est_w, est_h, &format!("{path_key}.{i}"))
                 {
-                    container = container.child(c);
+                    container = container.child(c.element);
                 }
             }
             container
@@ -195,17 +205,22 @@ fn render_node<S: HasRcPlayer>(
             h_pos,
             v_pos,
             spaced_by,
-            ..
+            collapsible,
         } => {
             let gap = player.store.resolve_word_finite(*spaced_by).max(0.0) * unit_scale;
             let mut container = row().gap(gap);
             container = apply_row_alignment(container, *h_pos, *v_pos);
+            let mut fills_width = false;
             for (i, child) in flat_children.iter().enumerate() {
                 if let Some(c) =
                     render_node::<S>(player, child, est_w, est_h, &format!("{path_key}.{i}"))
                 {
-                    container = container.child(c);
+                    fills_width |= !collapsible && matches!(c.weight_axis, Some(WeightAxis::Width));
+                    container = container.child(c.element);
                 }
+            }
+            if fills_width {
+                container = container.w_full();
             }
             container
         }
@@ -213,17 +228,23 @@ fn render_node<S: HasRcPlayer>(
             h_pos,
             v_pos,
             spaced_by,
-            ..
+            collapsible,
         } => {
             let gap = player.store.resolve_word_finite(*spaced_by).max(0.0) * unit_scale;
             let mut container = col().gap(gap);
             container = apply_col_alignment(container, *h_pos, *v_pos);
+            let mut fills_height = false;
             for (i, child) in flat_children.iter().enumerate() {
                 if let Some(c) =
                     render_node::<S>(player, child, est_w, est_h, &format!("{path_key}.{i}"))
                 {
-                    container = container.child(c);
+                    fills_height |=
+                        !collapsible && matches!(c.weight_axis, Some(WeightAxis::Height));
+                    container = container.child(c.element);
                 }
+            }
+            if fills_height {
+                container = container.h_full();
             }
             container
         }
@@ -240,7 +261,7 @@ fn render_node<S: HasRcPlayer>(
                 if let Some(c) =
                     render_node::<S>(player, child, est_w, est_h, &format!("{path_key}.{i}"))
                 {
-                    container = container.child(c);
+                    container = container.child(c.element);
                 }
             }
             container
@@ -263,7 +284,7 @@ fn render_node<S: HasRcPlayer>(
                 && let Some(c) =
                     render_node::<S>(player, child, est_w, est_h, &format!("{path_key}.s{idx}"))
             {
-                container = container.child(c);
+                container = container.child(c.element);
             }
             container
         }
@@ -274,7 +295,7 @@ fn render_node<S: HasRcPlayer>(
                 && let Some(c) =
                     render_node::<S>(player, child, est_w, est_h, &format!("{path_key}.f0"))
             {
-                container = container.child(c);
+                container = container.child(c.element);
             }
             container
         }
@@ -284,7 +305,7 @@ fn render_node<S: HasRcPlayer>(
                 if let Some(c) =
                     render_node::<S>(player, child, est_w, est_h, &format!("{path_key}.{i}"))
                 {
-                    child_els.push(c);
+                    child_els.push(c.element);
                 }
             }
             render_canvas_commands(player, &owned_draws, est_w, est_h, &comp_ids, child_els)
@@ -341,8 +362,9 @@ fn render_node<S: HasRcPlayer>(
     }
 
     // Apply ordered modifier chain from innermost to outermost.
-    let wrapped = apply_modifiers::<S>(player, node, content, &node_key, unit_scale);
-    Some(wrapped)
+    Some(apply_modifiers::<S>(
+        player, node, content, &node_key, unit_scale,
+    ))
 }
 
 fn render_box<S: HasRcPlayer>(
@@ -357,7 +379,7 @@ fn render_box<S: HasRcPlayer>(
     let mut rendered = Vec::new();
     for (i, child) in children.iter().enumerate() {
         if let Some(c) = render_node::<S>(player, child, est_w, est_h, &format!("{path_key}.{i}")) {
-            rendered.push(c);
+            rendered.push(c.element);
         }
     }
 
@@ -488,7 +510,9 @@ fn apply_modifiers<S: HasRcPlayer>(
     mut current: El,
     node_key: &str,
     unit_scale: f32,
-) -> El {
+) -> RenderedNode {
+    let mut weight_axis = None;
+    let is_state_layout = matches!(node.kind, RcNodeKind::State { .. });
     // Process modifiers in reverse order so earlier (outer) modifiers wrap later (inner) ones,
     // matching Compose's Modifier chain semantics.
     for (idx, modifier) in node.modifiers.iter().enumerate().rev() {
@@ -502,7 +526,10 @@ fn apply_modifiers<S: HasRcPlayer>(
                     dim_type::EXACT => current.w((v * unit_scale).max(0.0)),
                     dim_type::EXACT_DP => current.w(v.max(0.0)),
                     dim_type::FILL | dim_type::FILL_PARENT_MAX_WIDTH => current.w_full(),
-                    dim_type::WEIGHT => current.grow(v.max(0.0)).min_w(0.0),
+                    dim_type::WEIGHT if !is_state_layout => {
+                        weight_axis = (v > 0.0).then_some(WeightAxis::Width);
+                        current.grow(v.max(0.0)).min_w(0.0)
+                    }
                     dim_type::WRAP | dim_type::INTRINSIC_MIN | dim_type::INTRINSIC_MAX => {
                         current.w_fit()
                     }
@@ -518,7 +545,10 @@ fn apply_modifiers<S: HasRcPlayer>(
                     dim_type::EXACT => current.h((v * unit_scale).max(0.0)),
                     dim_type::EXACT_DP => current.h(v.max(0.0)),
                     dim_type::FILL | dim_type::FILL_PARENT_MAX_HEIGHT => current.h_full(),
-                    dim_type::WEIGHT => current.grow(v.max(0.0)).min_h(0.0),
+                    dim_type::WEIGHT if !is_state_layout => {
+                        weight_axis = (v > 0.0).then_some(WeightAxis::Height);
+                        current.grow(v.max(0.0)).min_h(0.0)
+                    }
                     dim_type::WRAP | dim_type::INTRINSIC_MIN | dim_type::INTRINSIC_MAX => {
                         current.h_fit()
                     }
@@ -579,6 +609,7 @@ fn apply_modifiers<S: HasRcPlayer>(
                 let r = player.store.resolve_word_finite(*right).max(0.0) * unit_scale;
                 let b = player.store.resolve_word_finite(*bottom).max(0.0) * unit_scale;
                 current = el().pl(l).pt(t).pr(r).pb(b).child(current);
+                weight_axis = None;
             }
             RcModifier::Background {
                 flags,
@@ -728,6 +759,7 @@ fn apply_modifiers<S: HasRcPlayer>(
                 }
                 let _pos_var = position.reference_id();
                 current = scroller.child(current);
+                weight_axis = None;
             }
             RcModifier::Click { actions } => {
                 let actions = actions.clone();
@@ -774,7 +806,10 @@ fn apply_modifiers<S: HasRcPlayer>(
         }
     }
 
-    current.key(node_key.to_string())
+    RenderedNode {
+        element: current.key(node_key.to_string()),
+        weight_axis,
+    }
 }
 
 fn resolve_modifier_color(

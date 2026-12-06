@@ -63,6 +63,7 @@ jobs:
         run: |
           cargo build --locked -p rc-player-gpui-conformance --bin rc-gpui-render
           ../scripts/check-gpui-render.sh target/debug/rc-gpui-render
+          cargo test --locked -p rc-player-gpui-conformance --test weighted_stack
 
       - name: Verify crates.io packaging
         run: cargo package --workspace --exclude rc-player-gpui-conformance --locked
