@@ -415,6 +415,36 @@
       }
     }
 
+    #if os(iOS)
+      /// Allows a document's plain single-line TextInputLayout to present a platform text editor.
+      public var allowsDocumentTextEditing = false {
+        didSet {
+          if !allowsDocumentTextEditing { cancelPendingTextInput() }
+          documentView?.allowsDocumentTextEditing = allowsDocumentTextEditing
+        }
+      }
+      private var pendingTextInput: TextInputAcknowledgement?
+
+      @MainActor
+      private final class TextInputAcknowledgement {
+        private var waiter: RemoteComposeNativeInputAvailability?
+        private var resolved = false
+        var retry: Task<Void, Never>?
+
+        func wait() async {
+          guard !resolved else { return }
+          let availability = waiter ?? RemoteComposeNativeInputAvailability()
+          waiter = availability
+          await availability.wait(after: 0)
+        }
+
+        func signal() {
+          resolved = true
+          waiter?.close()
+        }
+      }
+    #endif
+
     public var onDiagnostics: (RemoteComposeNativePlayerDiagnostics) -> Void
     public var onEvent: (RemoteComposeNativePlayerEvent) -> Void
     public var soundPlayer: any RemoteComposeNativeSoundPlaying = RemoteComposeNativeAVSoundPlayer()
@@ -798,6 +828,10 @@
     /// input. Anything already awaiting the engine is discarded when it returns.
     private func abandonWork() {
       generation &+= 1
+      #if os(iOS)
+        cancelPendingTextInput()
+        documentView?.endTextInput(discarding: true)
+      #endif
       switch state {
       case .loading(let task): task.cancel()
       case .presenting(let presentation): presentation.abandon()
@@ -1449,12 +1483,28 @@
         // Evaluated first: an optional-chained call skips its argument when a gesture has no reply.
         let outcome = presentInput(
           update, of: pending.input, on: presentation, generation: generation)
+        if outcome == .accepted, let edit = update.textInputEdit {
+          guard generation == self.generation else {
+            pending.reply?(.deferred)
+            return
+          }
+          await presentation.engine.acceptTextInput(edit)
+          guard generation == self.generation else {
+            pending.reply?(.deferred)
+            return
+          }
+          dispatch(update.events, generation: generation)
+        }
         recordOutcome(outcome, of: pending, on: presentation)
         pending.reply?(outcome == .accepted ? .accepted : .refused)
       case .failure(let error):
         if !(error is CancellationError) {
-          show(error: error, retaining: presentation)
-          recordOutcome(.failed, of: pending, on: presentation)
+          if case .textInput = pending.input {
+            report(error)
+          } else {
+            show(error: error, retaining: presentation)
+            recordOutcome(.failed, of: pending, on: presentation)
+          }
         }
         pending.reply?(.refused)
       }
@@ -1528,7 +1578,10 @@
       let outcome: NativeInputOutcome = update.accepted ? .accepted : .declined
       do {
         let supersededByQueuedInput = presentation.queuesInputThatInstallsAFrame
-        guard let frame = update.frame, !supersededByQueuedInput || Self.isNamedWrite(input) else {
+        let isTextEdit = update.textInputEdit != nil
+        guard let frame = update.frame,
+          !supersededByQueuedInput || Self.isNamedWrite(input) || isTextEdit
+        else {
           // No frame (a scroll layout the screen already shows), or a queued input will install
           // its own: deliver the events without building this frame.
           var budget = NativeFrameBudget(hostStrings: update.frame?.snapshot.hostStrings ?? [])
@@ -1546,14 +1599,25 @@
         try validate(model)
         guard generation == self.generation else { return outcome }
         // Checked again: `validate` calls the host's diagnostics handler, which may queue input.
-        if !presentation.queuesInputThatInstallsAFrame {
+        if !presentation.queuesInputThatInstallsAFrame || isTextEdit {
+          #if os(iOS)
+            if case .textInput(_, let componentID) = input, update.events.isEmpty,
+              installFixedTextEdit(model, for: presentation, componentID: componentID)
+            {
+              return outcome
+            }
+          #endif
           try install(model, for: presentation)
         }
-        dispatch(update.events, generation: generation)
+        if !isTextEdit { dispatch(update.events, generation: generation) }
         return outcome
       } catch {
         guard generation == self.generation else { return .declined }
-        show(error: error, retaining: presentation)
+        if case .textInput = input {
+          report(error)
+        } else {
+          show(error: error, retaining: presentation)
+        }
         return .failed
       }
     }
@@ -1633,6 +1697,23 @@
       }
     }
 
+    #if os(iOS)
+      private func installFixedTextEdit(
+        _ model: NativeDocument, for presentation: NativePlayerPresentation, componentID: Int
+      ) -> Bool {
+        guard openPresentation === presentation, installedResources === presentation.resources,
+          documentView?.updateFixedText(
+            document: model, resources: presentation.resources, customComponents: customComponents,
+            componentID: componentID) == true
+        else { return false }
+        state = .presenting(presentation)
+        presentation.failedWrites = [:]
+        errorLabel.isHidden = true
+        installedFrameCount += 1
+        return true
+      }
+    #endif
+
     private func install(
       _ model: NativeDocument, for presentation: NativePlayerPresentation
     ) throws {
@@ -1670,7 +1751,21 @@
           onScrollLayout: { [weak self] handOff in
             self?.enqueue(.scrollLayout(handOff), reply: nil) ?? false
           })
-        replaceDocumentView(with: nextView)
+        #if os(iOS)
+          nextView.allowsDocumentTextEditing = allowsDocumentTextEditing
+          nextView.requestTextInput = { [weak self] componentID in
+            await self?.requestTextInput(componentID: componentID)
+          }
+          nextView.returnTextInput = { [weak self] value, componentID, closing, completion in
+            guard let self else {
+              completion(false)
+              return
+            }
+            self.returnTextInput(
+              value, componentID: componentID, closing: closing, completion: completion)
+          }
+        #endif
+        replaceDocumentView(with: nextView, preservingTextInput: !sessionChanged)
       }
       invalidateIntrinsicContentSize()
       frameSchedule = model.frameSchedule
@@ -1727,6 +1822,71 @@
       }
     }
 
+    #if os(iOS)
+      private func requestTextInput(componentID: Int) async -> NativePlayerEngine
+        .TextInputEditorState?
+      {
+        guard let presentation = openPresentation else { return nil }
+        let generation = self.generation
+        // The previous editor's final draft may be queued or in flight. Sample the document
+        // after that transaction replies, even when it entered the queue immediately.
+        await pendingTextInput?.wait()
+        guard !Task.isCancelled, generation == self.generation, allowsDocumentTextEditing else {
+          return nil
+        }
+        let input = await presentation.engine.textInput(componentID: componentID)
+        return generation == self.generation ? input : nil
+      }
+
+      private func returnTextInput(
+        _ value: String, componentID: Int, closing: Bool, completion: @escaping (Bool) -> Void
+      ) {
+        let input = NativePlayerEngine.Input.textInput(value, componentID: componentID)
+        let generation = self.generation
+        let availability = inputAvailability
+        let mark = closing ? availability.mark : nil
+        let pending = TextInputAcknowledgement()
+        pendingTextInput = pending
+        let finish: (Bool) -> Void = { [weak self] accepted in
+          if self?.pendingTextInput === pending { self?.pendingTextInput = nil }
+          pending.signal()
+          completion(accepted)
+        }
+
+        enqueue(input) { [weak self] admission in
+          guard admission == .deferred, let mark, let self, generation == self.generation,
+            self.pendingTextInput === pending
+          else {
+            finish(admission == .accepted)
+            return
+          }
+          // Keep one final draft until the bounded queue has room. Normal edits enter the queue
+          // directly, so writes and gestures already enqueued keep their order.
+          pending.retry = Task { [weak self] in
+            var mark = mark
+            while !Task.isCancelled {
+              await availability.wait(after: mark)
+              guard !Task.isCancelled, let self, generation == self.generation else { break }
+              mark = availability.mark
+              let result = await self.admit(input)
+              if result != .deferred {
+                finish(result == .accepted)
+                return
+              }
+            }
+            finish(false)
+          }
+        }
+      }
+
+      private func cancelPendingTextInput() {
+        let pending = pendingTextInput
+        pendingTextInput = nil
+        pending?.retry?.cancel()
+        pending?.signal()
+      }
+    #endif
+
     // MARK: - View
 
     public override func sizeThatFits(_ size: CGSize) -> CGSize {
@@ -1766,9 +1926,18 @@
       updateFrameDriver()
     }
 
-    private func replaceDocumentView(with nextView: NativeDocumentView) {
-      documentView?.removeFromSuperview()
-      insertSubview(nextView, belowSubview: errorLabel)
+    private func replaceDocumentView(with nextView: NativeDocumentView, preservingTextInput: Bool) {
+      let previous = documentView
+      #if os(iOS)
+        if preservingTextInput, let previous, previous.hasActiveTextInput {
+          insertSubview(nextView, belowSubview: errorLabel)
+          nextView.frame = bounds
+          nextView.layoutIfNeeded()
+          previous.transferTextInput(to: nextView)
+        }
+      #endif
+      previous?.removeFromSuperview()
+      if nextView.superview == nil { insertSubview(nextView, belowSubview: errorLabel) }
       documentView = nextView
       setNeedsLayout()
       // A replaced tree drops every element VoiceOver knew; tell it to re-read the screen. An
