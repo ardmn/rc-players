@@ -419,11 +419,30 @@
       /// Allows a document's plain single-line TextInputLayout to present a platform text editor.
       public var allowsDocumentTextEditing = false {
         didSet {
-          if !allowsDocumentTextEditing { cancelDeferredTextInput() }
+          if !allowsDocumentTextEditing { cancelPendingTextInput() }
           documentView?.allowsDocumentTextEditing = allowsDocumentTextEditing
         }
       }
-      private var deferredTextInput: Task<Void, Never>?
+      private var pendingTextInput: TextInputAcknowledgement?
+
+      @MainActor
+      private final class TextInputAcknowledgement {
+        private var waiter: RemoteComposeNativeInputAvailability?
+        private var resolved = false
+        var retry: Task<Void, Never>?
+
+        func wait() async {
+          guard !resolved else { return }
+          let availability = waiter ?? RemoteComposeNativeInputAvailability()
+          waiter = availability
+          await availability.wait(after: 0)
+        }
+
+        func signal() {
+          resolved = true
+          waiter?.close()
+        }
+      }
     #endif
 
     public var onDiagnostics: (RemoteComposeNativePlayerDiagnostics) -> Void
@@ -810,7 +829,7 @@
     private func abandonWork() {
       generation &+= 1
       #if os(iOS)
-        cancelDeferredTextInput()
+        cancelPendingTextInput()
         documentView?.endTextInput(discarding: true)
       #endif
       switch state {
@@ -1785,8 +1804,9 @@
       )? {
         guard let presentation = openPresentation else { return nil }
         let generation = self.generation
-        // When a closing draft had to wait for queue space, read the value after it is resolved.
-        await deferredTextInput?.value
+        // The previous editor's final draft may be queued or in flight. Sample the document
+        // after that transaction replies, even when it entered the queue immediately.
+        await pendingTextInput?.wait()
         guard !Task.isCancelled, generation == self.generation, allowsDocumentTextEditing else {
           return nil
         }
@@ -1798,21 +1818,27 @@
         _ value: String, componentID: Int, closing: Bool, completion: @escaping (Bool) -> Void
       ) {
         let input = NativePlayerEngine.Input.textInput(value, componentID: componentID)
-        guard closing else {
-          enqueue(input) { completion($0 == .accepted) }
-          return
-        }
         let generation = self.generation
         let availability = inputAvailability
-        let mark = availability.mark
+        let mark = closing ? availability.mark : nil
+        let pending = TextInputAcknowledgement()
+        pendingTextInput = pending
+        let finish: (Bool) -> Void = { [weak self] accepted in
+          if self?.pendingTextInput === pending { self?.pendingTextInput = nil }
+          pending.signal()
+          completion(accepted)
+        }
+
         enqueue(input) { [weak self] admission in
-          guard admission == .deferred, let self, generation == self.generation else {
-            completion(admission == .accepted)
+          guard admission == .deferred, let mark, let self, generation == self.generation,
+            self.pendingTextInput === pending
+          else {
+            finish(admission == .accepted)
             return
           }
           // Keep one final draft until the bounded queue has room. Normal edits enter the queue
           // directly, so writes and gestures already enqueued keep their order.
-          self.deferredTextInput = Task { [weak self] in
+          pending.retry = Task { [weak self] in
             var mark = mark
             while !Task.isCancelled {
               await availability.wait(after: mark)
@@ -1820,19 +1846,20 @@
               mark = availability.mark
               let result = await self.admit(input)
               if result != .deferred {
-                if !Task.isCancelled { self.deferredTextInput = nil }
-                completion(result == .accepted)
+                finish(result == .accepted)
                 return
               }
             }
-            completion(false)
+            finish(false)
           }
         }
       }
 
-      private func cancelDeferredTextInput() {
-        deferredTextInput?.cancel()
-        deferredTextInput = nil
+      private func cancelPendingTextInput() {
+        let pending = pendingTextInput
+        pendingTextInput = nil
+        pending?.retry?.cancel()
+        pending?.signal()
       }
     #endif
 

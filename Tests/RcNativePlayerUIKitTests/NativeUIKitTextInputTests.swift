@@ -211,6 +211,47 @@
       #expect(textLabel(in: document, componentID: 5)?.text == "initial")
     }
 
+    @Test(arguments: [false, true])
+    func reopeningWaitsForThePreviousEditorWrite(alreadyOffered: Bool) async throws {
+      let (view, window, document) = try await openEditable(data: namedTextInput(stateLayout: true))
+      defer { window.isHidden = true }
+      let anchor = try #require(textLabel(in: document, componentID: 4))
+      let mirror = try #require(textLabel(in: document, componentID: 5))
+      let editor = try await startEditing(document, on: anchor)
+      let request = try #require(document.requestTextInput)
+      var valueAtOpen: String?
+      var mirrorAtOpen: String?
+      document.requestTextInput = { id in
+        let result = await request(id)
+        valueAtOpen = result?.value
+        mirrorAtOpen = mirror.text
+        return result
+      }
+
+      // Keep the final edit behind outstanding work, while leaving room for immediate enqueue.
+      let writes = (0..<32).map { index in
+        Task { @MainActor in await view.setInteger(index % 2, for: "branch") }
+      }
+      let queuedAtDismissal = await Task { @MainActor in
+        let queued = view.queuedInputCount
+        editor.text = "final draft"
+        if alreadyOffered { document.textInputChanged() }
+        document.handleTap(at: CGPoint(x: 150, y: 96))
+        if let root = document.subviews.first {
+          let center = CGPoint(x: anchor.bounds.midX, y: anchor.bounds.midY)
+          document.handleTap(at: anchor.convert(center, to: root))
+        }
+        return queued
+      }.value
+      #expect(queuedAtDismissal > 0 && queuedAtDismissal < 256)
+      #expect(!editor.isFirstResponder)
+      for write in writes { #expect(await write.value) }
+      try await waitUntil("the second editor opens") { valueAtOpen != nil }
+      #expect(valueAtOpen == "final draft")
+      #expect(mirrorAtOpen == "final draft")
+      #expect(descendants(of: document).contains { $0 is UITextField && $0.isFirstResponder })
+    }
+
     @Test func closingWithAFullQueueRetainsTheFinalDraftUntilItIsAdmitted() async throws {
       let (view, window, document) = try await openEditable(data: namedTextInput(stateLayout: true))
       defer { window.isHidden = true }
