@@ -2229,7 +2229,7 @@ fn render_node(
                         false,
                         false,
                     );
-                    fill_main_axis |= gap == 0.0 && rendered.has_flex_grow;
+                    fill_main_axis |= rendered.has_flex_grow;
                     element = element.child(rendered.element);
                 }
                 if (horizontal && fill_main_axis) || needs_fill_w {
@@ -2672,24 +2672,8 @@ fn render_collapsible_container(
             let weight = child
                 .modifiers
                 .iter()
-                .find_map(|m| match (is_row, m) {
-                    (
-                        true,
-                        RcModifier::Width {
-                            dim_type: dim_type::WEIGHT,
-                            value,
-                        },
-                    )
-                    | (
-                        false,
-                        RcModifier::Height {
-                            dim_type: dim_type::WEIGHT,
-                            value,
-                        },
-                    ) => Some(snap.float(*value).max(0.0)),
-                    _ => None,
-                })
-                .unwrap_or(0.0);
+                .find_map(|modifier| layout_weight(is_row, modifier))
+                .map_or(0.0, |value| snap.float(value).max(0.0));
             let el = render_node(
                 child,
                 snap,

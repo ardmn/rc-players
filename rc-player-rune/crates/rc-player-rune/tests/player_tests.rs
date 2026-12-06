@@ -76,6 +76,14 @@ fn renders_multiple_sample_rc_documents_without_panicking() {
     }
 }
 
+/// Mark centres on the stack axis when the spacer takes the remaining space. The 10-point marks
+/// start at 0, 42 and 52 in the 62-point frame, as on AppKit and AndroidX View.
+const FILLED_CENTERS: [f32; 3] = [5.0, 47.0, 57.0];
+/// Mark centres the inner-weight fixtures already had before weighted stacks filled.
+const INNER_WEIGHT_CENTERS: [f32; 3] = [18.0, 34.0, 44.0];
+/// Centre of every 10-point fixture mark on the cross axis.
+const CROSS_CENTER: f32 = 5.0;
+
 #[test]
 fn framed_stacks_give_a_spacer_the_remaining_space() {
     let fixtures = repo_root().join("rc-player-gpui/crates/rc-player-core/tests/fixtures");
@@ -84,19 +92,19 @@ fn framed_stacks_give_a_spacer_the_remaining_space() {
     for (fixture, centers) in [
         (
             "weighted-row-in-frame",
-            [(5.0, 5.0), (47.0, 5.0), (57.0, 5.0)],
+            FILLED_CENTERS.map(|x| (x, CROSS_CENTER)),
         ),
         (
             "weighted-column-in-frame",
-            [(5.0, 5.0), (5.0, 47.0), (5.0, 57.0)],
+            FILLED_CENTERS.map(|y| (CROSS_CENTER, y)),
         ),
         (
             "weighted-row-padded-clip",
-            [(18.0, 5.0), (34.0, 5.0), (44.0, 5.0)],
+            INNER_WEIGHT_CENTERS.map(|x| (x, CROSS_CENTER)),
         ),
         (
             "weighted-state-in-row",
-            [(18.0, 5.0), (34.0, 5.0), (44.0, 5.0)],
+            INNER_WEIGHT_CENTERS.map(|x| (x, CROSS_CENTER)),
         ),
     ] {
         let bytes = std::fs::read(fixtures.join(format!("{fixture}.rc")))
@@ -117,6 +125,24 @@ fn framed_stacks_give_a_spacer_the_remaining_space() {
     }
 }
 
+/// Width of the sized row in the weighted-row tests.
+const ROW_WIDTH: f32 = 62.0;
+/// Side of each fixed square mark in the weighted-row tests.
+const MARK_SIZE: f32 = 10.0;
+
+/// A fixed `MARK_SIZE` square box.
+fn mark_node(id: i32) -> RcNode {
+    sized_node(
+        id,
+        RcNodeKind::Box {
+            h_pos: positioning::START,
+            v_pos: positioning::START,
+        },
+        (dim_type::EXACT, MARK_SIZE),
+        (dim_type::EXACT, MARK_SIZE),
+    )
+}
+
 /// A node with literal width and height modifiers of the given dimension types.
 fn sized_node(id: i32, kind: RcNodeKind, width: (i32, f32), height: (i32, f32)) -> RcNode {
     let mut node = RcNode::new(id, kind);
@@ -135,20 +161,7 @@ fn sized_node(id: i32, kind: RcNodeKind, width: (i32, f32), height: (i32, f32)) 
 
 #[test]
 fn weighted_state_layout_still_grows_in_a_sized_row() {
-    const ROW_WIDTH: f32 = 62.0;
-    const MARK_SIZE: f32 = 10.0;
     const STATE_INDEX_ID: i32 = 50;
-    let mark = |id| {
-        sized_node(
-            id,
-            RcNodeKind::Box {
-                h_pos: positioning::START,
-                v_pos: positioning::START,
-            },
-            (dim_type::EXACT, MARK_SIZE),
-            (dim_type::EXACT, MARK_SIZE),
-        )
-    };
     let mut state_layout = sized_node(
         4,
         RcNodeKind::State {
@@ -159,7 +172,7 @@ fn weighted_state_layout_still_grows_in_a_sized_row() {
         (dim_type::WEIGHT, 1.0),
         (dim_type::EXACT, MARK_SIZE),
     );
-    state_layout.children.push(mark(5));
+    state_layout.children.push(mark_node(5));
     let mut row = sized_node(
         2,
         RcNodeKind::Row {
@@ -171,10 +184,64 @@ fn weighted_state_layout_still_grows_in_a_sized_row() {
         (dim_type::EXACT, ROW_WIDTH),
         (dim_type::EXACT, MARK_SIZE),
     );
-    row.children = vec![mark(3), state_layout, mark(6)];
+    row.children = vec![mark_node(3), state_layout, mark_node(6)];
     let mut doc = RcDocument::default();
     doc.integers.insert(STATE_INDEX_ID, 0);
     doc.root = RcNode::new(1, RcNodeKind::Root);
+    doc.root.children.push(row);
+    let env = Env {
+        system_dark: false,
+        scale: 1.0,
+    };
+    let mut runtime = Runtime::new(
+        RcPlayerState::new(Arc::new(doc)),
+        rc_player_view,
+        (ROW_WIDTH, MARK_SIZE),
+        env,
+    );
+
+    runtime.frame(0.0);
+
+    let half_mark = MARK_SIZE / 2.0;
+    assert_eq!(
+        runtime.find("rc-6-r0.0.2"),
+        Some((ROW_WIDTH - half_mark, half_mark))
+    );
+}
+
+#[test]
+fn height_weight_before_width_weight_still_fills_a_row() {
+    let mut spacer = RcNode::new(
+        4,
+        RcNodeKind::Box {
+            h_pos: positioning::START,
+            v_pos: positioning::START,
+        },
+    );
+    spacer.modifiers = vec![
+        RcModifier::Height {
+            dim_type: dim_type::WEIGHT,
+            value: FloatWord::literal(1.0),
+        },
+        RcModifier::Width {
+            dim_type: dim_type::WEIGHT,
+            value: FloatWord::literal(1.0),
+        },
+    ];
+    let mut row = RcNode::new(
+        2,
+        RcNodeKind::Row {
+            h_pos: positioning::START,
+            v_pos: positioning::START,
+            spaced_by: FloatWord::literal(0.0),
+            collapsible: false,
+        },
+    );
+    row.children = vec![mark_node(3), spacer, mark_node(6)];
+    let mut doc = RcDocument {
+        root: RcNode::new(1, RcNodeKind::Root),
+        ..RcDocument::default()
+    };
     doc.root.children.push(row);
     let env = Env {
         system_dark: false,

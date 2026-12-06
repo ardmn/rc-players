@@ -129,14 +129,12 @@ fn unwrap_content_children<'a>(
     (children, draws, comp_ids)
 }
 
-enum WeightAxis {
-    Width,
-    Height,
-}
-
 struct RenderedNode {
     element: El,
-    weight_axis: Option<WeightAxis>,
+    /// The outermost layer carries a positive width weight, so a Row should fill.
+    grows_width: bool,
+    /// The outermost layer carries a positive height weight, so a Column should fill.
+    grows_height: bool,
 }
 
 fn render_node<S: HasRcPlayer>(
@@ -215,7 +213,7 @@ fn render_node<S: HasRcPlayer>(
                 if let Some(c) =
                     render_node::<S>(player, child, est_w, est_h, &format!("{path_key}.{i}"))
                 {
-                    fills_width |= !collapsible && matches!(c.weight_axis, Some(WeightAxis::Width));
+                    fills_width |= !collapsible && c.grows_width;
                     container = container.child(c.element);
                 }
             }
@@ -238,8 +236,7 @@ fn render_node<S: HasRcPlayer>(
                 if let Some(c) =
                     render_node::<S>(player, child, est_w, est_h, &format!("{path_key}.{i}"))
                 {
-                    fills_height |=
-                        !collapsible && matches!(c.weight_axis, Some(WeightAxis::Height));
+                    fills_height |= !collapsible && c.grows_height;
                     container = container.child(c.element);
                 }
             }
@@ -511,7 +508,8 @@ fn apply_modifiers<S: HasRcPlayer>(
     node_key: &str,
     unit_scale: f32,
 ) -> RenderedNode {
-    let mut weight_axis = None;
+    let mut grows_width = false;
+    let mut grows_height = false;
     // A weighted StateLayout keeps its previous grow but does not make its stack fill.
     let is_state_layout = matches!(node.kind, RcNodeKind::State { .. });
     // Process modifiers in reverse order so earlier (outer) modifiers wrap later (inner) ones,
@@ -529,7 +527,7 @@ fn apply_modifiers<S: HasRcPlayer>(
                     dim_type::FILL | dim_type::FILL_PARENT_MAX_WIDTH => current.w_full(),
                     dim_type::WEIGHT => {
                         if !is_state_layout {
-                            weight_axis = (v > 0.0).then_some(WeightAxis::Width);
+                            grows_width = v > 0.0;
                         }
                         current.grow(v.max(0.0)).min_w(0.0)
                     }
@@ -550,7 +548,7 @@ fn apply_modifiers<S: HasRcPlayer>(
                     dim_type::FILL | dim_type::FILL_PARENT_MAX_HEIGHT => current.h_full(),
                     dim_type::WEIGHT => {
                         if !is_state_layout {
-                            weight_axis = (v > 0.0).then_some(WeightAxis::Height);
+                            grows_height = v > 0.0;
                         }
                         current.grow(v.max(0.0)).min_h(0.0)
                     }
@@ -614,7 +612,8 @@ fn apply_modifiers<S: HasRcPlayer>(
                 let r = player.store.resolve_word_finite(*right).max(0.0) * unit_scale;
                 let b = player.store.resolve_word_finite(*bottom).max(0.0) * unit_scale;
                 current = el().pl(l).pt(t).pr(r).pb(b).child(current);
-                weight_axis = None;
+                grows_width = false;
+                grows_height = false;
             }
             RcModifier::Background {
                 flags,
@@ -764,7 +763,8 @@ fn apply_modifiers<S: HasRcPlayer>(
                 }
                 let _pos_var = position.reference_id();
                 current = scroller.child(current);
-                weight_axis = None;
+                grows_width = false;
+                grows_height = false;
             }
             RcModifier::Click { actions } => {
                 let actions = actions.clone();
@@ -813,7 +813,8 @@ fn apply_modifiers<S: HasRcPlayer>(
 
     RenderedNode {
         element: current.key(node_key.to_string()),
-        weight_axis,
+        grows_width,
+        grows_height,
     }
 }
 

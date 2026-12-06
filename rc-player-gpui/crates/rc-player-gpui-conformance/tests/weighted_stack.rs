@@ -4,11 +4,31 @@ use std::process::{self, Command};
 
 use image::RgbaImage;
 
+/// Mark centres on the stack axis when the spacer takes the remaining space. The 10 px marks
+/// start at 0, 42 and 52 in the 62 px frame, as on AppKit and AndroidX View.
+const FILLED_CENTERS: [u32; 3] = [5, 47, 57];
+/// Mark centres when the 30 px stack is packed and centred in the 62 px frame.
+const PACKED_CENTERS: [u32; 3] = [21, 31, 41];
+/// Mark centres the inner-weight fixtures already had before weighted stacks filled.
+const INNER_WEIGHT_CENTERS: [u32; 3] = [18, 34, 44];
+/// Centre of every 10 px mark on the cross axis.
+const CROSS_CENTER: u32 = 5;
+
+/// Pixel centres of marks laid out along a row.
+fn in_row(centers: [u32; 3]) -> [(u32, u32); 3] {
+    centers.map(|x| (x, CROSS_CENTER))
+}
+
+/// Pixel centres of marks laid out along a column.
+fn in_column(centers: [u32; 3]) -> [(u32, u32); 3] {
+    centers.map(|y| (CROSS_CENTER, y))
+}
+
 #[test]
 fn framed_stacks_give_a_spacer_the_remaining_space() {
     for (axis, width, height, centers) in [
-        ("row", "62", "10", [(5, 5), (47, 5), (57, 5)]),
-        ("column", "10", "62", [(5, 5), (5, 47), (5, 57)]),
+        ("row", "62", "10", in_row(FILLED_CENTERS)),
+        ("column", "10", "62", in_column(FILLED_CENTERS)),
     ] {
         let fixture = format!("weighted-{axis}-in-frame");
         let pixels = render(&fixture, width, height);
@@ -18,8 +38,8 @@ fn framed_stacks_give_a_spacer_the_remaining_space() {
 
 #[test]
 fn weighted_stacks_keep_invisible_space_and_omit_inactive_children() {
-    let full = [(5, 5), (47, 5), (57, 5)];
-    let collapsed = [(21, 5), (31, 5), (41, 5)];
+    let full = in_row(FILLED_CENTERS);
+    let collapsed = in_row(PACKED_CENTERS);
     for (fixture, centers, child_drawn) in [
         ("weighted-row-visible", full, true),
         ("weighted-row-invisible", full, false),
@@ -34,13 +54,13 @@ fn weighted_stacks_keep_invisible_space_and_omit_inactive_children() {
 
     let fixture = "weighted-column-invisible";
     let pixels = render(fixture, "10", "62");
-    assert_marks(&pixels, [(5, 5), (5, 47), (5, 57)], fixture);
+    assert_marks(&pixels, in_column(FILLED_CENTERS), fixture);
     assert!(!has_yellow(&pixels), "{fixture}");
 }
 
 #[test]
 fn inner_weights_do_not_expand_the_stack() {
-    let centers = [(18, 5), (34, 5), (44, 5)];
+    let centers = in_row(INNER_WEIGHT_CENTERS);
     for (fixture, child_drawn) in [
         ("weighted-row-padded-clip", false),
         ("weighted-state-in-row", true),
