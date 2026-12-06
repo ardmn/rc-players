@@ -19,14 +19,15 @@ active document session. The custom control contract below provides a separate h
 
 ### UIKit hosts
 
-On iOS, set `RemoteComposeNativePlayerView.allowsDocumentTextEditing` to enable a plain single-line
-field with a bound `CoreText`. UIKit presents a `UITextField` over that label and keeps marked IME
-text in the field until composition commits. Each completed edit is admitted against the entire
-candidate frame, and a rejected edit restores the last accepted value. A draft waiting for a full
-input queue stays in the field until it is admitted. The newest draft is queued before a document
-action, and closing or hiding the field commits its composition first. The text stays with the
-active document session. Other text input options and layouts without a bound `CoreText` are outside
-this UIKit slice.
+Set `RemoteComposeNativePlayerView.allowsDocumentTextEditing` to enable a plain single-line field
+with a bound `CoreText`. The property exists on every UIKit platform the package builds (iOS, Mac
+Catalyst, visionOS); the editor is tested on iOS. UIKit presents a `UITextField` over that label and
+keeps marked IME text in the field until composition commits. Each completed edit is admitted
+against the entire candidate frame, and a rejected edit restores the last accepted value. A draft
+waiting for a full input queue stays in the field until it is admitted. The newest draft is queued
+before a document action, and closing or hiding the field commits its composition first. The text
+stays with the active document session. Other text input options and layouts without a bound
+`CoreText` are outside this UIKit slice.
 
 ## Custom input controls
 
