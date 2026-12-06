@@ -340,11 +340,9 @@ class RcValueOrderReferenceTest {
     assertEquals(LOOP_PASSES * LOOP_FLOAT_STEP, state.float(ACCUMULATOR_ID))
   }
 
-  /**
-   * AndroidX `GraphContextComponentValueTest.componentValueTakesPrecedenceOverStoreFloatOverride`.
-   */
+  /** The View's float override takes precedence over the layout's ordinary float output. */
   @Test
-  fun aComponentValueAgainstAHostWriteToItsId() {
+  fun aComponentValueIsPinnedUntilTheHostClearsItsWrite() {
     val state =
       RcPlayerState(
         valueDocument(
@@ -365,7 +363,10 @@ class RcValueOrderReferenceTest {
     state.publishComponentGeometry(MEASURED_COMPONENT_ID, geometry)
     state.setNamedValue(HOST_NAME, RcNamedValue.FloatValue(HOST_FLOAT))
     state.publishComponentGeometry(MEASURED_COMPONENT_ID, geometry)
+    assertEquals(HOST_FLOAT, state.float(COMPONENT_WIDTH_ID))
 
+    state.clearNamedValue(HOST_NAME)
+    state.publishComponentGeometry(MEASURED_COMPONENT_ID, geometry)
     assertEquals(COMPONENT_SIDE, state.float(COMPONENT_WIDTH_ID))
   }
 
@@ -388,7 +389,7 @@ class RcValueOrderReferenceTest {
   }
 
   @Test
-  fun aNamedWriteToAnExpressionsOutputIsReplacedByTheNextEvaluation() {
+  fun aNamedWritePinsTheExpressionsOutput() {
     val sum = floatSum(SUM_ID, RcFloatWord.literal(LEFT_ADDEND), RcFloatWord.literal(RIGHT_ADDEND))
     val state =
       RcPlayerState(
@@ -399,7 +400,7 @@ class RcValueOrderReferenceTest {
     state.setNamedValue(HOST_NAME, RcNamedValue.FloatValue(HOST_FLOAT))
     state.runPass(sum)
 
-    assertEquals(LEFT_ADDEND + RIGHT_ADDEND, state.float(SUM_ID))
+    assertEquals(HOST_FLOAT, state.float(SUM_ID))
   }
 
   @Test

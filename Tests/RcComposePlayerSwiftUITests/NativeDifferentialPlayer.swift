@@ -152,8 +152,8 @@ final class NativeDifferentialPlayer {
     let seed = NativeHostValue.seedWrites(
       controller.backend.seedValues(for: ObjectIdentifier(self)), by: declarations,
       hostWriteCounts: hostWriteCounts)
-    let writtenValues = session.writtenNamedValues().map {
-      NativeStartingValue(name: $0.name, namedValue: $0.value)
+    let writtenValues = session.carriedNamedValues().map {
+      NativeStartingValue(name: $0.name, namedValue: $0.value, overridesFloat: $0.overridesFloat)
     }
     let carried = NativeCarriedValues(values: writtenValues, takenHostWrites: takenHostWrites)
     // Not `reopened`: its `keyed(by:)` moves a document's bare `count` onto `USER:count` (tracked
@@ -161,8 +161,7 @@ final class NativeDifferentialPlayer {
     let startingValues = carried.seeded(with: seed)
     takenHostWrites = startingValues.takenHostWrites
     session = NativeSwiftDocumentSession.open(prepared: preparedDocument)
-    let refusedNames = session.restoreNamedValues(
-      startingValues.values.map { ($0.name, $0.namedValue) })
+    let refusedNames = session.restoreNamedValues(startingValues.values)
     guard refusedNames.isEmpty else {
       throw ReplayFailure(reason: "reopen did not restore \(refusedNames)")
     }
