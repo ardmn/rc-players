@@ -75,11 +75,8 @@
     }
   }
 
-  /// Presents a `UITextField` over a document's plain single-line TextInputLayout and offers its
-  /// committed text to the document, one draft at a time.
-  ///
-  /// Owned by one ``NativeDocumentView``. Everything runs on the main actor: UIKit delegate
-  /// callbacks, target actions, the open request's task and the replies the player delivers.
+  /// Presents a `UITextField` over a document's single-line TextInputLayout and offers its
+  /// committed text to the document, one draft at a time. Main-actor only, like UIKit.
   @MainActor
   final class NativeDocumentTextEditor: NSObject, UITextFieldDelegate {
     /// Reads a TextInputLayout's current text and label after the previous editor's last draft.
@@ -380,6 +377,108 @@
     func cancel() {
       retry?.cancel()
       markAnswered()
+    }
+  }
+
+  // MARK: - Player
+
+  extension RemoteComposeNativePlayerView {
+    func configureTextEditor(of view: NativeDocumentView) {
+      let editor = view.textEditor
+      editor.isEnabled = allowsDocumentTextEditing
+      editor.loadEditorState = { [weak self] componentID in
+        await self?.textInputEditorState(componentID: componentID)
+      }
+      editor.submitDraft = { [weak self] draft, componentID, reply in
+        guard let self else {
+          reply(.refused)
+          return
+        }
+        self.submitTextInput(draft, componentID: componentID, reply: reply)
+      }
+    }
+
+    /// The editor state of `componentID`, read once the previous editor's last draft is answered.
+    private func textInputEditorState(
+      componentID: Int
+    ) async -> NativePlayerEngine.TextInputEditorState? {
+      guard let engine = openEngine else { return nil }
+      let generation = self.generation
+      // The previous editor's final draft may be queued or in flight. Sample the document
+      // after that transaction replies, even when it entered the queue immediately.
+      await pendingTextInput?.waitUntilAnswered()
+      guard !Task.isCancelled, generation == self.generation, allowsDocumentTextEditing else {
+        return nil
+      }
+      let state = await engine.textInput(componentID: componentID)
+      return generation == self.generation ? state : nil
+    }
+
+    /// Queues an editor draft. A draft the full queue defers is offered again as the queue
+    /// drains, until a newer draft or another document replaces it.
+    private func submitTextInput(
+      _ draft: String, componentID: Int,
+      reply: @escaping @MainActor (RemoteComposeNativeInputAdmission) -> Void
+    ) {
+      let input = NativePlayerEngine.Input.textInput(draft, componentID: componentID)
+      let generation = self.generation
+      // Read before queueing, so room that opens while the reply is on its way is not missed.
+      let queueMark = inputAvailability.mark
+      let delivery = NativeTextDraftDelivery()
+      pendingTextInput = delivery
+      let answer: @MainActor (RemoteComposeNativeInputAdmission) -> Void = {
+        [weak self] admission in
+        if self?.pendingTextInput === delivery { self?.pendingTextInput = nil }
+        delivery.markAnswered()
+        reply(admission)
+      }
+      enqueue(input) { [weak self] admission in
+        guard admission == .deferred, let self,
+          self.isCurrent(delivery, generation: generation)
+        else {
+          answer(admission)
+          return
+        }
+        delivery.retry = self.retryWhenQueueHasRoom(
+          input, delivery: delivery, generation: generation, after: queueMark, answer: answer)
+      }
+    }
+
+    /// Offers a deferred draft again each time the input queue gains room, and answers
+    /// `.deferred` once a newer draft or another document replaced it.
+    private func retryWhenQueueHasRoom(
+      _ input: NativePlayerEngine.Input, delivery: NativeTextDraftDelivery, generation: UInt64,
+      after queueMark: UInt64,
+      answer: @escaping @MainActor (RemoteComposeNativeInputAdmission) -> Void
+    ) -> Task<Void, Never> {
+      let availability = inputAvailability
+      return Task { [weak self] in
+        var mark = queueMark
+        while !Task.isCancelled {
+          await availability.wait(after: mark)
+          // Weak across the wait: the view's deinit closes `availability`, which ends the loop.
+          guard !Task.isCancelled, let self, self.isCurrent(delivery, generation: generation)
+          else { break }
+          mark = availability.mark
+          let admission = await self.admit(input)
+          if admission != .deferred {
+            answer(admission)
+            return
+          }
+        }
+        answer(.deferred)
+      }
+    }
+
+    /// Whether `delivery` is still the newest draft of the open document.
+    private func isCurrent(_ delivery: NativeTextDraftDelivery, generation: UInt64) -> Bool {
+      generation == self.generation && pendingTextInput === delivery
+    }
+
+    func cancelPendingTextInput() {
+      let delivery = pendingTextInput
+      pendingTextInput = nil
+      delivery?.cancel()
     }
   }
 
