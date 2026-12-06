@@ -510,7 +510,7 @@ fn apply_modifiers<S: HasRcPlayer>(
 ) -> RenderedNode {
     let mut grows_width = false;
     let mut grows_height = false;
-    // A weighted StateLayout keeps its previous grow but does not make its stack fill.
+    // A weighted StateLayout grows but does not make its stack fill.
     let is_state_layout = matches!(node.kind, RcNodeKind::State { .. });
     // Process modifiers in reverse order so earlier (outer) modifiers wrap later (inner) ones,
     // matching Compose's Modifier chain semantics.

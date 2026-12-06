@@ -159,6 +159,78 @@ fn sized_node(id: i32, kind: RcNodeKind, width: (i32, f32), height: (i32, f32)) 
     node
 }
 
+/// A zero-gap Row arranged by `h_pos` holding a mark, `middle` and a last mark with id 6.
+fn row_around(middle: RcNode, width: Option<f32>, h_pos: i32) -> RcNode {
+    let mut row = RcNode::new(
+        2,
+        RcNodeKind::Row {
+            h_pos,
+            v_pos: positioning::START,
+            spaced_by: FloatWord::literal(0.0),
+            collapsible: false,
+        },
+    );
+    if let Some(width) = width {
+        row.modifiers = vec![RcModifier::Width {
+            dim_type: dim_type::EXACT,
+            value: FloatWord::literal(width),
+        }];
+    }
+    row.children = vec![mark_node(3), middle, mark_node(6)];
+    row
+}
+
+/// Lays out `row` in a `ROW_WIDTH` by `MARK_SIZE` viewport; returns the centre of its last mark.
+fn last_mark_center(row: RcNode, integers: &[(i32, i32)]) -> Option<(f32, f32)> {
+    let mut doc = RcDocument {
+        root: RcNode::new(1, RcNodeKind::Root),
+        ..RcDocument::default()
+    };
+    doc.integers.extend(integers.iter().copied());
+    doc.root.children.push(row);
+    let env = Env {
+        system_dark: false,
+        scale: 1.0,
+    };
+    let mut runtime = Runtime::new(
+        RcPlayerState::new(Arc::new(doc)),
+        rc_player_view,
+        (ROW_WIDTH, MARK_SIZE),
+        env,
+    );
+    runtime.frame(0.0);
+    runtime.find("rc-6-r0.0.2")
+}
+
+/// A content-free Box with the given modifiers.
+fn spacer_node(modifiers: Vec<RcModifier>) -> RcNode {
+    let mut spacer = RcNode::new(
+        4,
+        RcNodeKind::Box {
+            h_pos: positioning::START,
+            v_pos: positioning::START,
+        },
+    );
+    spacer.modifiers = modifiers;
+    spacer
+}
+
+/// A width weight of one.
+fn width_weight() -> RcModifier {
+    RcModifier::Width {
+        dim_type: dim_type::WEIGHT,
+        value: FloatWord::literal(1.0),
+    }
+}
+
+/// A height weight of one.
+fn height_weight() -> RcModifier {
+    RcModifier::Height {
+        dim_type: dim_type::WEIGHT,
+        value: FloatWord::literal(1.0),
+    }
+}
+
 #[test]
 fn weighted_state_layout_still_grows_in_a_sized_row() {
     const STATE_INDEX_ID: i32 = 50;
@@ -173,94 +245,46 @@ fn weighted_state_layout_still_grows_in_a_sized_row() {
         (dim_type::EXACT, MARK_SIZE),
     );
     state_layout.children.push(mark_node(5));
-    let mut row = sized_node(
-        2,
-        RcNodeKind::Row {
-            h_pos: positioning::START,
-            v_pos: positioning::START,
-            spaced_by: FloatWord::literal(0.0),
-            collapsible: false,
-        },
-        (dim_type::EXACT, ROW_WIDTH),
-        (dim_type::EXACT, MARK_SIZE),
-    );
-    row.children = vec![mark_node(3), state_layout, mark_node(6)];
-    let mut doc = RcDocument::default();
-    doc.integers.insert(STATE_INDEX_ID, 0);
-    doc.root = RcNode::new(1, RcNodeKind::Root);
-    doc.root.children.push(row);
-    let env = Env {
-        system_dark: false,
-        scale: 1.0,
-    };
-    let mut runtime = Runtime::new(
-        RcPlayerState::new(Arc::new(doc)),
-        rc_player_view,
-        (ROW_WIDTH, MARK_SIZE),
-        env,
-    );
+    let row = row_around(state_layout, Some(ROW_WIDTH), positioning::START);
 
-    runtime.frame(0.0);
+    let center = last_mark_center(row, &[(STATE_INDEX_ID, 0)]);
 
     let half_mark = MARK_SIZE / 2.0;
-    assert_eq!(
-        runtime.find("rc-6-r0.0.2"),
-        Some((ROW_WIDTH - half_mark, half_mark))
-    );
+    assert_eq!(center, Some((ROW_WIDTH - half_mark, half_mark)));
 }
 
 #[test]
 fn height_weight_before_width_weight_still_fills_a_row() {
-    let mut spacer = RcNode::new(
-        4,
-        RcNodeKind::Box {
-            h_pos: positioning::START,
-            v_pos: positioning::START,
-        },
-    );
-    spacer.modifiers = vec![
-        RcModifier::Height {
-            dim_type: dim_type::WEIGHT,
-            value: FloatWord::literal(1.0),
-        },
-        RcModifier::Width {
-            dim_type: dim_type::WEIGHT,
-            value: FloatWord::literal(1.0),
-        },
-    ];
-    let mut row = RcNode::new(
-        2,
-        RcNodeKind::Row {
-            h_pos: positioning::START,
-            v_pos: positioning::START,
-            spaced_by: FloatWord::literal(0.0),
-            collapsible: false,
-        },
-    );
-    row.children = vec![mark_node(3), spacer, mark_node(6)];
-    let mut doc = RcDocument {
-        root: RcNode::new(1, RcNodeKind::Root),
-        ..RcDocument::default()
-    };
-    doc.root.children.push(row);
-    let env = Env {
-        system_dark: false,
-        scale: 1.0,
-    };
-    let mut runtime = Runtime::new(
-        RcPlayerState::new(Arc::new(doc)),
-        rc_player_view,
-        (ROW_WIDTH, MARK_SIZE),
-        env,
+    let row = row_around(
+        spacer_node(vec![height_weight(), width_weight()]),
+        None,
+        positioning::START,
     );
 
-    runtime.frame(0.0);
+    let center = last_mark_center(row, &[]);
 
     let half_mark = MARK_SIZE / 2.0;
-    assert_eq!(
-        runtime.find("rc-6-r0.0.2"),
-        Some((ROW_WIDTH - half_mark, half_mark))
+    assert_eq!(center, Some((ROW_WIDTH - half_mark, half_mark)));
+}
+
+#[test]
+fn weight_inside_a_scroll_keeps_the_row_wrapped() {
+    let scroll = RcModifier::Scroll {
+        direction: 1,
+        position: FloatWord::literal(0.0),
+        max: FloatWord::literal(0.0),
+        notch_max: FloatWord::literal(0.0),
+    };
+    let row = row_around(
+        spacer_node(vec![scroll, width_weight()]),
+        None,
+        positioning::END,
     );
+
+    let center = last_mark_center(row, &[]);
+
+    let half_mark = MARK_SIZE / 2.0;
+    assert_eq!(center, Some((MARK_SIZE + half_mark, half_mark)));
 }
 
 #[test]
