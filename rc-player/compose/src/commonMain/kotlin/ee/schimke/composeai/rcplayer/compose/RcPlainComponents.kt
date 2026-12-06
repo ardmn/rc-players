@@ -60,7 +60,7 @@ internal fun rcPlainComponents(
 
 private fun RcLayoutNode.isPlainKind(): Boolean =
   when (this) {
-    is RcLayoutNode.Box -> !drawsCanvasOperations(canvasOperations)
+    is RcLayoutNode.BoxContainer -> !drawsCanvasOperations(canvasOperations)
     is RcLayoutNode.Row -> !drawsCanvasOperations(canvasOperations)
     is RcLayoutNode.Column -> !drawsCanvasOperations(canvasOperations)
     is RcLayoutNode.Content -> true
@@ -120,7 +120,7 @@ internal fun RcLayoutNode.layoutChildren(): List<RcLayoutNode> =
   when (this) {
     is RcLayoutNode.Root -> children
     is RcLayoutNode.Content -> children
-    is RcLayoutNode.Box -> listOfNotNull(content)
+    is RcLayoutNode.BoxContainer -> listOfNotNull(content)
     is RcLayoutNode.Row -> listOf(content)
     is RcLayoutNode.Column -> listOf(content)
     is RcLayoutNode.Flow -> listOf(content)

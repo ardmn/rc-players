@@ -16,6 +16,8 @@ import ee.schimke.composeai.rcplayer.protocol.RcHeader
 import ee.schimke.composeai.rcplayer.protocol.RcHeightModifier
 import ee.schimke.composeai.rcplayer.protocol.RcIntegerConstant
 import ee.schimke.composeai.rcplayer.protocol.RcLayoutContent
+import ee.schimke.composeai.rcplayer.protocol.RcMacroCall
+import ee.schimke.composeai.rcplayer.protocol.RcMacroDefine
 import ee.schimke.composeai.rcplayer.protocol.RcMapRcDocVariables
 import ee.schimke.composeai.rcplayer.protocol.RcNamedVariable
 import ee.schimke.composeai.rcplayer.protocol.RcNoArg
@@ -23,10 +25,12 @@ import ee.schimke.composeai.rcplayer.protocol.RcOpcodes
 import ee.schimke.composeai.rcplayer.protocol.RcPaddingModifier
 import ee.schimke.composeai.rcplayer.protocol.RcRootLayout
 import ee.schimke.composeai.rcplayer.protocol.RcTextData
+import ee.schimke.composeai.rcplayer.protocol.RcTextInputLayout
 import ee.schimke.composeai.rcplayer.protocol.RcTextLayout
 import ee.schimke.composeai.rcplayer.protocol.RcValueIntegerChangeAction
 import ee.schimke.composeai.rcplayer.protocol.RcVersion
 import ee.schimke.composeai.rcplayer.protocol.RcWidthModifier
+import ee.schimke.composeai.rcplayer.protocol.RcWireWriter
 import ee.schimke.composeai.rcplayer.runtime.RcDocumentLinker
 import ee.schimke.composeai.rcplayer.runtime.RcLayoutTree
 import kotlin.test.Test
@@ -292,6 +296,59 @@ class RcInlineEmbeddedDocumentsTest {
   }
 
   @Test
+  fun leavesForwardMappedChildTextInputIsolated() {
+    val end = RcNoArg(RcOpcodes.CONTAINER_END)
+    val textBinding =
+      listOf(
+        RcTextData(FORWARDED_TEXT_ID, "child"),
+        RcNamedVariable(FORWARDED_TEXT_ID, RcNamedVariable.STRING_TYPE, "USER:label"),
+      )
+    val layout = listOf(RcRootLayout(1), RcLayoutContent(2))
+    val field = RcTextInputLayout(CHILD_FIELD_ID, -1, FORWARDED_TEXT_ID, emptyList())
+    val child = RcDocument(childDoc().header, textBinding + layout + listOf(field, end, end, end))
+    val parent = parentDoc(RcDocumentCodec.encode(child))
+
+    assertEquals(parent.operations, parent.inlineEmbeddedDocuments().operations)
+  }
+
+  @Test
+  fun leavesForwardMappedChildTextInputExpandedFromAMacroIsolated() {
+    val end = RcNoArg(RcOpcodes.CONTAINER_END)
+    val macro =
+      RcMacroDefine(
+        FIELD_MACRO_ID,
+        listOf(FIELD_PARAMETER_ID),
+        RcWireWriter()
+          .apply {
+            RcDocumentCodec.encodeOperation(
+              this,
+              RcTextInputLayout(MACRO_FIELD_ID, -1, FIELD_PARAMETER_ID, emptyList()),
+            )
+            RcDocumentCodec.encodeOperation(this, end)
+          }
+          .toByteArray(),
+      )
+    val child =
+      RcDocument(
+        childDoc().header,
+        listOf(
+          RcTextData(FORWARDED_TEXT_ID, "child"),
+          RcNamedVariable(FORWARDED_TEXT_ID, RcNamedVariable.STRING_TYPE, "USER:label"),
+          macro,
+          RcRootLayout(1),
+          RcLayoutContent(2),
+          RcMacroCall(FIELD_MACRO_ID, listOf(FORWARDED_TEXT_ID)),
+          end,
+          end,
+          end,
+        ),
+      )
+    val parent = parentDoc(RcDocumentCodec.encode(child))
+
+    assertEquals(parent.operations, parent.inlineEmbeddedDocuments().operations)
+  }
+
+  @Test
   fun preservesChildRootModifiersWhenInlining() {
     val childWithRootPadding =
       RcDocument(
@@ -542,5 +599,13 @@ class RcInlineEmbeddedDocumentsTest {
     assertEquals(floatDecl.id, expr.expression[1].referencedId)
     // Arithmetic operator ADD (0x7ff10001) must remain untouched.
     assertEquals(addOperatorWord, expr.expression[2])
+  }
+
+  private companion object {
+    const val CHILD_FIELD_ID = 3
+    const val FIELD_MACRO_ID = 9
+    const val FORWARDED_TEXT_ID = 42
+    const val MACRO_FIELD_ID = 51
+    const val FIELD_PARAMETER_ID = 100
   }
 }

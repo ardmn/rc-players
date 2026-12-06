@@ -41,6 +41,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcRoundedClipRectModifier
 import ee.schimke.composeai.rcplayer.protocol.RcRowLayout
 import ee.schimke.composeai.rcplayer.protocol.RcScrollModifier
 import ee.schimke.composeai.rcplayer.protocol.RcStateLayout
+import ee.schimke.composeai.rcplayer.protocol.RcTextInputLayout
 import ee.schimke.composeai.rcplayer.protocol.RcTextLayout
 import ee.schimke.composeai.rcplayer.protocol.RcTextStyle
 import ee.schimke.composeai.rcplayer.protocol.RcTextStyleProperty
@@ -186,14 +187,42 @@ public sealed interface RcLayoutNode {
       "Custom(operation=$operation, modifiers=$modifiers, children=$children)"
   }
 
+  /** A container measured and aligned with the existing BoxLayout rules. */
+  public sealed interface BoxContainer : RcLayoutNode {
+    public val content: Content?
+    public val canvasOperations: List<RcLinkedNode>?
+    public val horizontalPositioning: Int
+    public val verticalPositioning: Int
+  }
+
   public data class Box(
     val operation: RcBoxLayout,
     override val modifiers: RcLayoutModifiers,
-    val content: Content?,
-    val canvasOperations: List<RcLinkedNode>?,
-  ) : RcLayoutNode {
+    override val content: Content?,
+    override val canvasOperations: List<RcLinkedNode>?,
+  ) : BoxContainer {
     override val componentId: Int = operation.componentId
     override val animationId: Int = operation.animationId
+    override val horizontalPositioning: Int
+      get() = operation.horizontalPositioning
+
+    override val verticalPositioning: Int
+      get() = operation.verticalPositioning
+  }
+
+  public data class TextInput(
+    val operation: RcTextInputLayout,
+    override val modifiers: RcLayoutModifiers,
+    override val content: Content?,
+    override val canvasOperations: List<RcLinkedNode>?,
+  ) : BoxContainer {
+    override val componentId: Int = operation.componentId
+    override val animationId: Int = operation.animationId
+    override val horizontalPositioning: Int
+      get() = 1 // BoxLayout.START
+
+    override val verticalPositioning: Int
+      get() = 4 // BoxLayout.TOP
   }
 
   public data class Row(
@@ -413,6 +442,14 @@ public object RcLayoutTree {
             boxContent(container, seenIds, styles),
             canvasOperations(container),
           )
+        is RcTextInputLayout ->
+          RcLayoutNode.TextInput(
+            operation,
+            modifiers,
+            optionalContent(container, seenIds, styles)
+              ?: directContent(container, seenIds, styles),
+            canvasOperations(container),
+          )
         is RcRowLayout ->
           RcLayoutNode.Row(
             operation,
@@ -547,6 +584,7 @@ public object RcLayoutTree {
   ): RcLayoutNode.Content? {
     val componentId =
       when (val operation = container.operation) {
+        is RcTextInputLayout -> operation.componentId
         is RcRowLayout -> operation.componentId
         is RcColumnLayout -> operation.componentId
         is RcFlowLayout -> operation.componentId
@@ -748,6 +786,7 @@ public object RcLayoutTree {
       this is RcCanvasContent ||
       this is RcCustomLayout ||
       this is RcBoxLayout ||
+      this is RcTextInputLayout ||
       this is RcRowLayout ||
       this is RcColumnLayout ||
       this is RcFlowLayout ||

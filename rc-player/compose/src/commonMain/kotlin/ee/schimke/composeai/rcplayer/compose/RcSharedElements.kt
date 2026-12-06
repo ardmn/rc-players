@@ -313,7 +313,7 @@ private fun RcLayoutNode.sharedElementChildren(): List<RcLayoutNode> =
     is RcLayoutNode.Root -> children
     is RcLayoutNode.Content -> children
     is RcLayoutNode.Canvas -> listOfNotNull(content)
-    is RcLayoutNode.Box -> listOfNotNull(content)
+    is RcLayoutNode.BoxContainer -> listOfNotNull(content)
     is RcLayoutNode.Row -> listOf(content)
     is RcLayoutNode.Column -> listOf(content)
     is RcLayoutNode.Flow -> listOf(content)
