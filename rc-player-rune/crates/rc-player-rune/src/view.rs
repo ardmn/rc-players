@@ -512,6 +512,7 @@ fn apply_modifiers<S: HasRcPlayer>(
     unit_scale: f32,
 ) -> RenderedNode {
     let mut weight_axis = None;
+    // A weighted StateLayout keeps its previous grow but does not make its stack fill.
     let is_state_layout = matches!(node.kind, RcNodeKind::State { .. });
     // Process modifiers in reverse order so earlier (outer) modifiers wrap later (inner) ones,
     // matching Compose's Modifier chain semantics.
@@ -526,8 +527,10 @@ fn apply_modifiers<S: HasRcPlayer>(
                     dim_type::EXACT => current.w((v * unit_scale).max(0.0)),
                     dim_type::EXACT_DP => current.w(v.max(0.0)),
                     dim_type::FILL | dim_type::FILL_PARENT_MAX_WIDTH => current.w_full(),
-                    dim_type::WEIGHT if !is_state_layout => {
-                        weight_axis = (v > 0.0).then_some(WeightAxis::Width);
+                    dim_type::WEIGHT => {
+                        if !is_state_layout {
+                            weight_axis = (v > 0.0).then_some(WeightAxis::Width);
+                        }
                         current.grow(v.max(0.0)).min_w(0.0)
                     }
                     dim_type::WRAP | dim_type::INTRINSIC_MIN | dim_type::INTRINSIC_MAX => {
@@ -545,8 +548,10 @@ fn apply_modifiers<S: HasRcPlayer>(
                     dim_type::EXACT => current.h((v * unit_scale).max(0.0)),
                     dim_type::EXACT_DP => current.h(v.max(0.0)),
                     dim_type::FILL | dim_type::FILL_PARENT_MAX_HEIGHT => current.h_full(),
-                    dim_type::WEIGHT if !is_state_layout => {
-                        weight_axis = (v > 0.0).then_some(WeightAxis::Height);
+                    dim_type::WEIGHT => {
+                        if !is_state_layout {
+                            weight_axis = (v > 0.0).then_some(WeightAxis::Height);
+                        }
                         current.grow(v.max(0.0)).min_h(0.0)
                     }
                     dim_type::WRAP | dim_type::INTRINSIC_MIN | dim_type::INTRINSIC_MAX => {

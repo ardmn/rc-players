@@ -117,6 +117,85 @@ fn framed_stacks_give_a_spacer_the_remaining_space() {
     }
 }
 
+/// A node with literal width and height modifiers of the given dimension types.
+fn sized_node(id: i32, kind: RcNodeKind, width: (i32, f32), height: (i32, f32)) -> RcNode {
+    let mut node = RcNode::new(id, kind);
+    node.modifiers = vec![
+        RcModifier::Width {
+            dim_type: width.0,
+            value: FloatWord::literal(width.1),
+        },
+        RcModifier::Height {
+            dim_type: height.0,
+            value: FloatWord::literal(height.1),
+        },
+    ];
+    node
+}
+
+#[test]
+fn weighted_state_layout_still_grows_in_a_sized_row() {
+    const ROW_WIDTH: f32 = 62.0;
+    const MARK_SIZE: f32 = 10.0;
+    const STATE_INDEX_ID: i32 = 50;
+    let mark = |id| {
+        sized_node(
+            id,
+            RcNodeKind::Box {
+                h_pos: positioning::START,
+                v_pos: positioning::START,
+            },
+            (dim_type::EXACT, MARK_SIZE),
+            (dim_type::EXACT, MARK_SIZE),
+        )
+    };
+    let mut state_layout = sized_node(
+        4,
+        RcNodeKind::State {
+            h_pos: positioning::START,
+            v_pos: positioning::START,
+            index_id: STATE_INDEX_ID,
+        },
+        (dim_type::WEIGHT, 1.0),
+        (dim_type::EXACT, MARK_SIZE),
+    );
+    state_layout.children.push(mark(5));
+    let mut row = sized_node(
+        2,
+        RcNodeKind::Row {
+            h_pos: positioning::START,
+            v_pos: positioning::START,
+            spaced_by: FloatWord::literal(0.0),
+            collapsible: false,
+        },
+        (dim_type::EXACT, ROW_WIDTH),
+        (dim_type::EXACT, MARK_SIZE),
+    );
+    row.children = vec![mark(3), state_layout, mark(6)];
+    let mut doc = RcDocument::default();
+    doc.integers.insert(STATE_INDEX_ID, 0);
+    doc.root = RcNode::new(1, RcNodeKind::Root);
+    doc.root.children.push(row);
+    let env = Env {
+        system_dark: false,
+        scale: 1.0,
+    };
+    let mut runtime = Runtime::new(
+        RcPlayerState::new(Arc::new(doc)),
+        rc_player_view,
+        (ROW_WIDTH, MARK_SIZE),
+        env,
+    );
+
+    runtime.frame(0.0);
+
+    let half_mark = MARK_SIZE / 2.0;
+    assert_eq!(
+        runtime.find("rc-6-r0.0.2"),
+        Some((ROW_WIDTH - half_mark, half_mark))
+    );
+}
+
 #[test]
 fn click_modifier_mutates_int_state_and_emits_host_event() {
     let mut doc = RcDocument {
