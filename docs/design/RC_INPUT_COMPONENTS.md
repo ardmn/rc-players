@@ -1,5 +1,22 @@
 # Input controls contract v1
 
+## AndroidX `TextInputLayout`
+
+The native AppKit host supports the version 7 `TextInputLayout` operation for plain single-line
+fields. Pass `inputs: .init(editable: true)` when creating the view to allow editing. A click on
+unhandled content opens one AppKit editor at the first `CoreText` bound to the field’s `DATA_TEXT`.
+Without a matching label, the editor fills the layout. Typing updates the document string and its
+other bindings. Enter, losing focus, or clicking elsewhere in the window dismisses the editor. An
+active editor keeps its focus and selection in an unrelated StateLayout transition.
+The native host validates edits against the same text and frame work budgets as other updates.
+
+Set `inputFlags` to the single-line flag. The keyboard type can be unspecified or plain text, and the IME action can be
+none or default. Other non-default options, including hints, multiline editing, and secure entry, fail decoding. A native
+host without editing support plays the box and its content without an editor. Edits belong to the
+active document session. The custom control contract below provides a separate host draft API.
+
+## Custom input controls
+
 Inputs use `LAYOUT_CUSTOM` (93), typed custom properties and the existing `TEXT_RETURN` channel.
 There is no new wire opcode. The portable producer declares API 1.2 and the AndroidX experimental
 profile required by `LAYOUT_CUSTOM`; capture writers must check their operation profile and author an

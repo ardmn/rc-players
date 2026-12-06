@@ -9,6 +9,53 @@ extension NativeSwiftDocumentSession {
     return try gesture(.tap, componentID: componentID, sample: nil, timeSeconds: timeSeconds)
   }
 
+  @_spi(RemoteComposeController)
+  public var hasTextInputs: Bool { document.hasTextInputs }
+
+  @_spi(RemoteComposeController)
+  public func textInputValue(componentID: Int) -> String? {
+    stateLock.lock()
+    defer { stateLock.unlock() }
+    return document.nodes[componentID]?.textInputID.flatMap { texts[$0] }
+  }
+
+  /// The text and first CoreText bound to it, if present, for a native editor to present.
+  @_spi(RemoteComposeController)
+  public func textInput(componentID: Int) -> (value: String, labelComponentID: Int?)? {
+    stateLock.lock()
+    defer { stateLock.unlock() }
+    guard let node = document.nodes[componentID], let id = node.textInputID,
+      let value = texts[id]
+    else { return nil }
+    // The wire reader caps both node count and depth. Traverse only on activation in wire order.
+    var pending = Array(node.children.reversed())
+    while let child = pending.popLast() {
+      if child.componentKind == "CoreText", child.text?.textID == id {
+        return (value, child.componentID)
+      }
+      // A nested input owns the CoreText it wraps, even if the two layouts share a DATA_TEXT.
+      if child.textInputID == nil { pending.append(contentsOf: child.children.reversed()) }
+    }
+    return (value, nil)
+  }
+
+  /// Updates a text input's DATA_TEXT. The next resolution publishes its dependent values.
+  @_spi(RemoteComposeController)
+  public func editTextInput(_ value: String, componentID: Int) -> Bool {
+    stateLock.lock()
+    defer { stateLock.unlock() }
+    guard value.utf8.count <= NativeSwiftDocumentDecoder.maximumStringBytes,
+      !value.contains(where: \.isNewline),
+      let id = document.nodes[componentID]?.textInputID, let previous = texts[id]
+    else { return false }
+    if !value.utf8.elementsEqual(previous.utf8) {
+      setText(id, value)
+      hostTextIDs.remove(id)
+      invalidateResolution()
+    }
+    return true
+  }
+
   /// Effects emitted while resolving the latest frame. Draining prevents layout refinements from
   /// replaying a sound or haptic that belongs to the frame already presented.
   public func takeFrameEffects() -> [NativeSwiftEvent] {

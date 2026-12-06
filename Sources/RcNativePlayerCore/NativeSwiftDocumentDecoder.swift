@@ -135,6 +135,7 @@ enum NativeSwiftDocumentDecoder {
     }
 
     var texts: [Int: String] = [:]
+    var textInputNodes: [(node: ParsedNode, offset: Int)] = []
     var floats: [Int: Float] = [:]
     var colors: [Int: UInt32] = [:]
     var integers: [Int: Int] = [:]
@@ -1010,6 +1011,7 @@ enum NativeSwiftDocumentDecoder {
           linkedTopLevelOperationCount += 1
         case NativeSwiftWireOpcode.layoutContent...NativeSwiftWireOpcode.layoutCanvas,
           NativeSwiftWireOpcode.layoutCanvasContent, NativeSwiftWireOpcode.layoutText,
+          NativeSwiftWireOpcode.layoutTextInput,
           NativeSwiftWireOpcode.layoutState, NativeSwiftWireOpcode.layoutCollapsibleColumn,
           NativeSwiftWireOpcode.layoutFlow, NativeSwiftWireOpcode.macroDefine,
           NativeSwiftWireOpcode.macroCall, NativeSwiftWireOpcode.macroBlock,
@@ -2158,6 +2160,35 @@ enum NativeSwiftDocumentDecoder {
         node.horizontalPositioning = try input.int("box horizontal positioning")
         node.verticalPositioning = try input.int("box vertical positioning")
         try begin(node)
+      case NativeSwiftWireOpcode.layoutTextInput:
+        let node = ParsedNode(kind: .box, componentID: try input.int("text input component id"))
+        node.componentKind = "TextInputLayout"
+        node.animationID = try input.int("text input animation id")
+        node.textInputID = try input.int("text input data id")
+        typealias Attribute = NativeSwiftTextInputAttribute
+        let attributeCount = Int(try input.u16("text input attribute count"))
+        var attributes: [Attribute: Int] = [:]
+        for _ in 0..<attributeCount {
+          let key = try input.u8("text input attribute id")
+          let value = try input.int("text input attribute value")
+          guard let attribute = Attribute(rawValue: key),
+            attributes.updateValue(value, forKey: attribute) == nil
+          else { throw input.malformed("Invalid or duplicate text input attribute \(key)") }
+        }
+        let keyboard = attributes.removeValue(forKey: .keyboardType) ?? Attribute.unspecifiedKeyboard
+        let ime = attributes.removeValue(forKey: .imeAction) ?? Attribute.noIMEAction
+        let flags = attributes.removeValue(forKey: .inputFlags)
+        guard flags == Attribute.singleLine,
+          keyboard == Attribute.unspecifiedKeyboard || keyboard == Attribute.textKeyboard,
+          ime == Attribute.noIMEAction || ime == Attribute.defaultIMEAction,
+          attributes.values.allSatisfy({ $0 == 0 })
+        else {
+          throw NativeSwiftCoreError.unsupported(
+            opcode: opcode, offset: opcodeOffset,
+            reason: "Only plain single-line text input is supported")
+        }
+        try begin(node)
+        textInputNodes.append((node, opcodeOffset))
       case NativeSwiftWireOpcode.layoutRow:  // Row
         let node = ParsedNode(kind: .row, componentID: try input.int("row component id"))
         node.componentKind = "RowLayout"
@@ -3074,6 +3105,17 @@ enum NativeSwiftDocumentDecoder {
         NativeSwiftOperationSpan(
           opcode: opcode, offset: opcodeOffset, endOffset: input.offset))
     }
+    if !textInputNodes.isEmpty {
+      let producedTextIDs = Set(textOperations.map(\.outputID))
+      for (node, offset) in textInputNodes {
+        guard let id = node.textInputID, let text = texts[id], !producedTextIDs.contains(id),
+          !text.contains(where: \.isNewline)
+        else {
+          throw NativeSwiftCoreError.malformed(
+            offset: offset, reason: "TextInputLayout requires single-line DATA_TEXT")
+        }
+      }
+    }
     guard impulseScopes.isEmpty else { throw input.malformed("Unclosed impulse") }
     guard functionScope == nil else { throw input.malformed("Unclosed FloatFunctionDefine") }
     guard stack.isEmpty else { throw input.malformed("Unclosed layout container") }
@@ -3241,7 +3283,7 @@ enum NativeSwiftDocumentDecoder {
     }
     return ParsedDocument(
       width: width, height: height, density: density, densityBehavior: densityBehavior,
-      root: root, nodes: nodes, texts: texts, floats: floats,
+      root: root, nodes: nodes, hasTextInputs: !textInputNodes.isEmpty, texts: texts, floats: floats,
       colors: colors, integers: integers, numericConstants: numericConstants,
       resolutionSteps: resolutionSteps, integerExpressions: integerExpressions,
       namedVariables: namedVariables, expressions: expressions,
@@ -3533,6 +3575,7 @@ final class ParsedNode {
   fileprivate(set) var collapsiblePriorityWord: UInt32?
   fileprivate(set) var collapsiblePriorityOrientation: Int?
   fileprivate(set) var text: ParsedText?
+  fileprivate(set) var textInputID: Int?
   fileprivate(set) var custom: ParsedCustom?
   /// The component's `LayoutComputeOperation` modifiers, in wire order.
   fileprivate(set) var layoutComputes: [ParsedLayoutCompute] = []

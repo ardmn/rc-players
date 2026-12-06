@@ -1,5 +1,6 @@
 #if canImport(AppKit) && !targetEnvironment(macCatalyst)
   import AppKit
+  import Foundation
   import RcNativePlayerTestDocuments
   import Testing
 
@@ -8,7 +9,7 @@
 
   /// The macOS input view's editors follow the document's value by code units, as Kotlin's
   /// `String.equals` compares it.
-  @MainActor @Suite struct NativeAppKitInputTextTests {
+  @MainActor @Suite(.serialized) struct NativeAppKitInputTextTests {
     private func textInput(value: String) -> NativeSwiftCustomSnapshot {
       NativeSwiftCustomSnapshot(
         config: NativeSwiftInput.text,
@@ -35,6 +36,197 @@
 
       #expect(field.stringValue.utf8.elementsEqual(decomposed.utf8))
       #expect(multiline.string.utf8.elementsEqual(decomposed.utf8))
+    }
+
+    @Test func wireTextInputShowsAnEditorAndUpdatesBothLabels() throws {
+      let expectedAction = 80
+      var receivedActions: [Int] = []
+      let document = try NativeAppKitWindowController.makeView(
+        data: wireTextInput(mirrorAction: expectedAction), inputs: .init(editable: true),
+        onEvent: { event in
+          if case .action(let id) = event { receivedActions.append(id) }
+        })
+      let window = NSWindow(
+        contentRect: document.bounds, styleMask: [.titled], backing: .buffered, defer: false)
+      defer { window.orderOut(nil) }
+      window.contentView = document
+      window.makeKeyAndOrderFront(nil)
+      document.layoutSubtreeIfNeeded()
+      let fieldLabel = try #require(label(in: document, withComponentID: 4))
+      let mirroredLabel = try #require(label(in: document, withComponentID: 5))
+      #expect(fieldLabel.stringValue == "initial")
+      #expect(mirroredLabel.stringValue == "initial")
+      click(in: window, on: fieldLabel)
+      let field = try #require(activeEditor(in: document))
+      let editor = try #require(field.currentEditor() as? NSTextView)
+      #expect(fieldLabel.isHidden)
+      #expect(window.firstResponder === editor)
+
+      replaceText(in: editor, with: "edited")
+
+      #expect(fieldLabel.stringValue == "edited")
+      #expect(mirroredLabel.stringValue == "edited")
+      #expect(window.firstResponder === editor)
+      click(in: window, on: mirroredLabel)
+      #expect(field.superview == nil)
+      #expect(!fieldLabel.isHidden)
+      #expect(receivedActions == [expectedAction])
+
+      click(in: window, on: fieldLabel)
+      let reopened = try #require(activeEditor(in: document))
+      #expect(reopened !== field)
+      #expect(reopened.stringValue == "edited")
+      #expect(window.makeFirstResponder(nil))
+      #expect(reopened.superview == nil)
+    }
+
+    @Test func stateLayoutRebuildKeepsTheActiveEditorAndItsSelection() throws {
+      let document = try NativeAppKitWindowController.makeView(
+        data: wireTextInput(stateLayout: true), inputs: .init(editable: true))
+      let window = NSWindow(
+        contentRect: document.bounds, styleMask: [.titled], backing: .buffered, defer: false)
+      defer { window.orderOut(nil) }
+      window.contentView = document
+      window.makeKeyAndOrderFront(nil)
+      document.layoutSubtreeIfNeeded()
+      let firstLabel = try #require(label(in: document, withComponentID: 4))
+      click(in: window, on: firstLabel)
+      let field = try #require(activeEditor(in: document))
+      let editor = try #require(field.currentEditor() as? NSTextView)
+
+      // The sibling StateLayout shows the first branch on empty input, the second otherwise.
+      replaceText(in: editor, with: "")
+      document.layoutSubtreeIfNeeded()
+
+      let nextLabel = try #require(label(in: document, withComponentID: 4))
+      #expect(firstLabel !== nextLabel)
+      #expect(nextLabel.isHidden)
+      #expect(window.firstResponder === editor)
+      #expect(field.currentEditor() === editor)
+      #expect(editor.selectedRange() == NSRange(location: 0, length: 0))
+      replaceText(in: editor, with: "retyped")
+      #expect(window.firstResponder === editor)
+      #expect(editor.selectedRange() == NSRange(location: 7, length: 0))
+    }
+
+    @Test func rejectedEditDoesNotChangeTheVisibleDocumentOrTheNextAcceptedEdit() throws {
+      let limits = try RemoteComposeNativeExecutionLimits(maximumTextBytes: 20)
+      var errors: [String] = []
+      let document = try NativeAppKitWindowController.makeView(
+        data: wireTextInput(), executionLimits: limits, inputs: .init(editable: true),
+        onError: { errors.append($0) })
+      let window = NSWindow(
+        contentRect: document.bounds, styleMask: [.titled], backing: .buffered, defer: false)
+      defer { window.orderOut(nil) }
+      window.contentView = document
+      window.makeKeyAndOrderFront(nil)
+      document.layoutSubtreeIfNeeded()
+      let fieldLabel = try #require(label(in: document, withComponentID: 4))
+      let mirroredLabel = try #require(label(in: document, withComponentID: 5))
+      click(in: window, on: fieldLabel)
+      let field = try #require(activeEditor(in: document))
+      let editor = try #require(field.currentEditor() as? NSTextView)
+
+      let rejected = String(repeating: "abc", count: 4)
+      replaceText(in: editor, with: rejected)
+
+      #expect(errors.count == 1)
+      #expect(editor.string == "initial")
+      #expect(mirroredLabel.stringValue == "initial")
+      replaceText(in: editor, with: "edited")
+      #expect(mirroredLabel.stringValue == "edited")
+    }
+
+    @Test func readOnlyHostRendersTheBoundContentWithoutEnteringEditMode() throws {
+      let document = try NativeAppKitWindowController.makeView(data: wireTextInput())
+      let window = NSWindow(
+        contentRect: document.bounds, styleMask: [.titled], backing: .buffered, defer: false)
+      defer { window.orderOut(nil) }
+      window.contentView = document
+      window.makeKeyAndOrderFront(nil)
+      document.layoutSubtreeIfNeeded()
+      let fieldLabel = try #require(label(in: document, withComponentID: 4))
+      click(in: window, on: fieldLabel)
+      #expect(activeEditor(in: document) == nil)
+      #expect(!fieldLabel.isHidden)
+      #expect(fieldLabel.stringValue == "initial")
+    }
+
+    private func replaceText(in editor: NSTextView, with value: String) {
+      editor.insertText(
+        value, replacementRange: NSRange(location: 0, length: editor.string.utf16.count))
+    }
+
+    private func activeEditor(in view: NSView) -> NSTextField? {
+      if let field = view as? NSTextField, field.isEditable { return field }
+      return view.subviews.lazy.compactMap { self.activeEditor(in: $0) }.first
+    }
+
+    private func label(in view: NSView, withComponentID id: Int) -> NSTextField? {
+      if view.accessibilityIdentifier() == "rc-native-component-\(id)" {
+        return view.subviews.compactMap { $0 as? NSTextField }.first
+      }
+      return view.subviews.reversed().lazy.compactMap { self.label(in: $0, withComponentID: id) }
+        .first
+    }
+
+    private func click(in window: NSWindow, on target: NSView) {
+      let center = NSPoint(x: target.bounds.midX, y: target.bounds.midY)
+      let point = target.convert(center, to: nil)
+      for kind in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+        guard
+          let event = NSEvent.mouseEvent(
+            with: kind, location: point, modifierFlags: [],
+            timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+            context: nil, eventNumber: 0, clickCount: 1, pressure: 1)
+        else { return }
+        NSApplication.shared.sendEvent(event)
+      }
+      RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.02))
+    }
+
+    private func wireTextInput(stateLayout: Bool = false, mirrorAction: Int? = nil) -> Data {
+      typealias Op = NativeSwiftWireOpcode
+      let textID = 20
+      let lengthID = 110
+      let emptyID = 111
+      let nonemptyID = 112
+      let wire = NativeTestWire()
+      wire.u8(Op.header).int(7).int(0).int(0).int(160).int(100).int(0).int(0)
+      wire.u8(Op.dataText).int(textID).utf8("initial")
+      if stateLayout {
+        wire.u8(Op.dataText).int(emptyID).utf8("Empty")
+        wire.u8(Op.dataText).int(nonemptyID).utf8("Nonempty")
+        wire.u8(Op.textLength).int(lengthID).int(textID)
+      }
+      wire.u8(Op.layoutRoot).int(1)
+      wire.u8(Op.layoutColumn).int(2).int(-1).int(1).int(1).float(8)
+      // AndroidX EditableText defaults: a plain text keyboard, default IME action and single line.
+      typealias Attribute = NativeSwiftTextInputAttribute
+      wire.u8(Op.layoutTextInput).int(3).int(-1).int(textID).u8(0).u8(3)
+      wire.u8(Attribute.keyboardType.rawValue).int(Attribute.textKeyboard)
+      wire.u8(Attribute.imeAction.rawValue).int(Attribute.defaultIMEAction)
+      wire.u8(Attribute.inputFlags.rawValue).int(Attribute.singleLine)
+      wire.u8(Op.modifierWidth).int(NativeSwiftDimensionType.exact).float(120)
+      wire.u8(Op.modifierHeight).int(NativeSwiftDimensionType.exact).float(32)
+      // CoreText: component id, font size and maximum lines.
+      wire.u8(Op.coreText).int(textID).u8(0).u8(3).u8(1).int(4).u8(5).float(16).u8(11).int(1)
+      wire.u8(Op.modifierWidth).int(NativeSwiftDimensionType.exact).float(100)
+      wire.u8(Op.containerEnd).u8(Op.containerEnd)
+      if let mirrorAction {
+        wire.u8(Op.layoutBox).int(9).int(-1).int(1).int(1)
+        wire.u8(Op.modifierClick).u8(Op.hostAction).int(mirrorAction).u8(Op.containerEnd)
+      }
+      wire.text(id: 5, reading: textID)
+      if mirrorAction != nil { wire.u8(Op.containerEnd) }
+      if stateLayout {
+        wire.u8(Op.layoutState).int(6).int(-1).int(1).int(1).int(lengthID)
+        wire.text(id: 7, reading: emptyID)
+        wire.text(id: 8, reading: nonemptyID)
+        wire.u8(Op.containerEnd)
+      }
+      wire.u8(Op.containerEnd).u8(Op.containerEnd)
+      return wire.data
     }
   }
 #endif
