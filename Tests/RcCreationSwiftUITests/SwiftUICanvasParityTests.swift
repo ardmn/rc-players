@@ -15,6 +15,21 @@ private func rectangularPath(x: Double, y: Double, width: Double, height: Double
 }
 
 @Suite struct SwiftUICanvasWireTests {
+  @Test func rectangleClipShorthandUsesTheExistingWireShape() throws {
+    let red = RemoteColor(red: 1, green: 0, blue: 0).frame(width: 40, height: 20)
+    let shorthand = RemoteDocument(width: 32, height: 16) {
+      red.frame(width: 32, height: 16).clipShape(.rect)
+    }
+    let explicit = RemoteDocument(width: 32, height: 16) {
+      red.frame(width: 32, height: 16).clipShape(RemoteRectangle())
+    }
+
+    let bytes = try shorthand.encode()
+    #expect(try bytes == explicit.encode())
+    let wire = try WireDocument.load(from: bytes)
+    #expect(wire.operations.filter { $0.opCode == .clipRectModifierOperation }.count == 1)
+  }
+
   @Test func pointBasedPathAndShadingUseTheExistingWireOperations() throws {
     let origin = CGPoint(x: 4, y: 5)
     let lineEnd = CGPoint(x: 15, y: 5)
@@ -313,6 +328,42 @@ private func rectangularPath(x: Double, y: Double, width: Double, height: Double
     private let mark = CGRect(x: 4, y: 2, width: 7, height: 5)
     private let red = Color(red: 1, green: 0, blue: 0)
     private let blue = Color(red: 0, green: 0, blue: 1)
+
+    @available(iOS 16, macOS 13, *)
+    @Test func nestedRectangleClipShorthandMatchesSwiftUI() async throws {
+      let red = RemoteColor(red: 1, green: 0, blue: 0)
+      let blue = RemoteColor(red: 0, green: 0, blue: 1)
+      let document = RemoteDocument(width: size.width, height: size.height) {
+        RemoteZStack(alignment: .topLeading) {
+          red.frame(width: 60, height: 40)
+            .frame(width: 44, height: 27, alignment: .topLeading)
+            .clipShape(.rect)
+            .offset(x: 12, y: 5)
+          blue.frame(width: 8, height: 9).offset(x: 2, y: 30)
+        }
+        .frame(width: 52, height: 36, alignment: .topLeading)
+        .clipShape(.rect)
+        .offset(x: 5, y: 4)
+        .frame(width: size.width, height: size.height, alignment: .topLeading)
+        .background(RemoteColor(red: 0, green: 0, blue: 0))
+      }
+      let reference = ZStack(alignment: .topLeading) {
+        self.red.frame(width: 60, height: 40)
+          .frame(width: 44, height: 27, alignment: .topLeading)
+          .clipShape(.rect)
+          .offset(x: 12, y: 5)
+        self.blue.frame(width: 8, height: 9).offset(x: 2, y: 30)
+      }
+      .frame(width: 52, height: 36, alignment: .topLeading)
+      .clipShape(.rect)
+      .offset(x: 5, y: 4)
+      .frame(width: size.width, height: size.height, alignment: .topLeading)
+      .background(Color.black)
+
+      let bounds = try await matchingBounds("layout-rectangle-clip", document, reference)
+      #expect(bounds.red == CGRect(x: 17, y: 9, width: 40, height: 27))
+      #expect(bounds.blue == CGRect(x: 7, y: 34, width: 8, height: 6))
+    }
 
     @available(iOS 16, macOS 13, *)
     @Test func pointBasedPathsMatchSwiftUICanvasGeometry() async throws {

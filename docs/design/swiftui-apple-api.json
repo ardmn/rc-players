@@ -333,6 +333,21 @@
       "nonisolated func fill(style: FillStyle = FillStyle()) -> some View",
       "nonisolated func fill<S>(_ content: S, style: FillStyle = FillStyle()) -> some View where S : ShapeStyle"
     ],
+    "Shape.rect": [
+      "@export(implementation) static func rect(cornerRadii: RectangleCornerRadii, style: RoundedCornerStyle = .continuous) -> Self",
+      "@export(implementation) static func rect(cornerRadius: CGFloat, style: RoundedCornerStyle = .continuous) -> Self",
+      "@export(implementation) static func rect(cornerSize: CGSize, style: RoundedCornerStyle = .continuous) -> Self",
+      "@export(implementation) static func rect(corners: Edge.Corner.Style, isUniform: Bool = false) -> Self",
+      "@export(implementation) static func rect(topLeadingCorner: Edge.Corner.Style, topTrailingCorner: Edge.Corner.Style, bottomLeadingCorner: Edge.Corner.Style, bottomTrailingCorner: Edge.Corner.Style) -> Self",
+      "@export(implementation) static func rect(topLeadingRadius: CGFloat = 0, bottomLeadingRadius: CGFloat = 0, bottomTrailingRadius: CGFloat = 0, topTrailingRadius: CGFloat = 0, style: RoundedCornerStyle = .continuous) -> Self",
+      "@export(implementation) static func rect(uniformBottomCorners: Edge.Corner.Style, topLeadingCorner: Edge.Corner.Style, topTrailingCorner: Edge.Corner.Style) -> Self",
+      "@export(implementation) static func rect(uniformLeadingCorners: Edge.Corner.Style, topTrailingCorner: Edge.Corner.Style, bottomTrailingCorner: Edge.Corner.Style) -> Self",
+      "@export(implementation) static func rect(uniformLeadingCorners: Edge.Corner.Style, uniformTrailingCorners: Edge.Corner.Style) -> Self",
+      "@export(implementation) static func rect(uniformTopCorners: Edge.Corner.Style, bottomLeadingCorner: Edge.Corner.Style, bottomTrailingCorner: Edge.Corner.Style) -> Self",
+      "@export(implementation) static func rect(uniformTopCorners: Edge.Corner.Style, uniformBottomCorners: Edge.Corner.Style) -> Self",
+      "@export(implementation) static func rect(uniformTrailingCorners: Edge.Corner.Style, topLeadingCorner: Edge.Corner.Style, bottomLeadingCorner: Edge.Corner.Style) -> Self",
+      "@export(implementation) static var rect: Rectangle { get }"
+    ],
     "Shape.stroke": [
       "@export(implementation) nonisolated func stroke<S>(_ content: S, lineWidth: CGFloat = 1, antialiased: Bool = true) -> StrokeShapeView<Self, S, EmptyView> where S : ShapeStyle",
       "@export(implementation) nonisolated func stroke<S>(_ content: S, style: StrokeStyle, antialiased: Bool = true) -> StrokeShapeView<Self, S, EmptyView> where S : ShapeStyle",
@@ -820,6 +835,20 @@
     "Shape.fill": [
       "Shape.fill(_:style:)",
       "Shape.fill(style:)"
+    ],
+    "Shape.rect": [
+      "Shape.rect(cornerRadii:style:)",
+      "Shape.rect(cornerRadius:style:)",
+      "Shape.rect(cornerSize:style:)",
+      "Shape.rect(corners:isUniform:)",
+      "Shape.rect(topLeadingCorner:topTrailingCorner:bottomLeadingCorner:bottomTrailingCorner:)",
+      "Shape.rect(topLeadingRadius:bottomLeadingRadius:bottomTrailingRadius:topTrailingRadius:style:)",
+      "Shape.rect(uniformBottomCorners:topLeadingCorner:topTrailingCorner:)",
+      "Shape.rect(uniformLeadingCorners:topTrailingCorner:bottomTrailingCorner:)",
+      "Shape.rect(uniformLeadingCorners:uniformTrailingCorners:)",
+      "Shape.rect(uniformTopCorners:bottomLeadingCorner:bottomTrailingCorner:)",
+      "Shape.rect(uniformTopCorners:uniformBottomCorners:)",
+      "Shape.rect(uniformTrailingCorners:topLeadingCorner:bottomLeadingCorner:)"
     ],
     "Shape.stroke": [
       "Shape.stroke(_:lineWidth:)",

@@ -319,6 +319,27 @@
   },
   {
     "section": "Color and shapes",
+    "status": "Partial",
+    "behavior": "The .rect property creates a rectangle that fills its layout bounds. The rounded rectangle factory methods remain open.",
+    "apple": "Shape.rect",
+    "remote": [
+      "RemoteShape.rect"
+    ],
+    "tests": [
+      "rectangleClipShorthandUsesTheExistingWireShape",
+      "nestedRectangleClipShorthandMatchesSwiftUI"
+    ],
+    "documentation": "shape/rect",
+    "scenarios": {
+      "Create a rectangle with .rect": true,
+      "Use a rounded rectangle factory": false
+    },
+    "referenceTests": [
+      "nestedRectangleClipShorthandMatchesSwiftUI"
+    ]
+  },
+  {
+    "section": "Color and shapes",
     "status": "Comparable",
     "behavior": "Centers the circle with a diameter equal to its shorter dimension.",
     "apple": "Circle",
@@ -516,22 +537,25 @@
   {
     "section": "View modifiers",
     "status": "Partial",
-    "behavior": "The facade shape overload takes RemoteRectangle. The legacy shape enum can encode rectangular and rounded clips. There is no style argument or arbitrary shape mask.",
+    "behavior": "The facade clips to a RemoteRectangle or its .rect shorthand. The legacy shape enum can encode rounded clips. Rounded rectangles, arbitrary shape masks and the fill style argument remain open in the facade.",
     "apple": "View.clipShape",
     "remote": [
       "RemoteView.clipShape(_:)"
     ],
     "tests": [
-      "clippingMasksContentMovedOutsideTheFrame"
+      "clippingMasksContentMovedOutsideTheFrame",
+      "nestedRectangleClipShorthandMatchesSwiftUI"
     ],
     "documentation": "view/clipshape(_:style:)",
     "scenarios": {
       "Use the facade rectangle shape": true,
+      "Use the .rect shorthand": true,
       "Use a facade circle or ellipse as a mask": false,
       "Choose the fill style": false
     },
     "referenceTests": [
-      "clippingMasksContentMovedOutsideTheFrame"
+      "clippingMasksContentMovedOutsideTheFrame",
+      "nestedRectangleClipShorthandMatchesSwiftUI"
     ]
   },
   {

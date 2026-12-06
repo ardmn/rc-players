@@ -10,8 +10,8 @@ Overloads have separate rows in the CSV. Review describes the family, and Unrevi
 means the family has not been assessed. The table includes public declarations emitted
 by the SwiftUI and SwiftUICore symbol graphs, excluding compiler-synthesized members.
 The [Apple snapshot](swiftui-apple-api.json) records the watched overload families.
-Reference signatures: `dc7568119b8d`.
-**95 reviewed cases** (60 partial, 22 unavailable, 11 comparable, 2 different model).
+Reference signatures: `726026db896a`.
+**96 reviewed cases** (61 partial, 22 unavailable, 11 comparable, 2 different model).
 Comparable describes the stated scenario. Full SwiftUI parity requires broader verification.
 
 ## Audit progress and test evidence
@@ -21,14 +21,14 @@ This total includes app, scene and platform APIs alongside view authoring.
 
 | Measure | Count |
 | --- | ---: |
-| SDK families reviewed | 95/7714 (1.2%) |
-| Reviewed families with a documented Remote counterpart | 73/95 (76.8%) |
-| Reviewed cases linked to an automated test | 52/95 (54.7%) |
-| Reviewed cases with a direct Apple comparison | 26/95 (27.4%) |
+| SDK families reviewed | 96/7714 (1.2%) |
+| Reviewed families with a documented Remote counterpart | 74/96 (77.1%) |
+| Reviewed cases linked to an automated test | 53/96 (55.2%) |
+| Reviewed cases with a direct Apple comparison | 27/96 (28.1%) |
 
 These figures measure audit progress and linked evidence. A counterpart may support only
 some scenarios. An unreviewed family may already have an equivalent in the Remote API.
-18 distinct differential tests cover the direct Apple comparisons.
+19 distinct differential tests cover the direct Apple comparisons.
 
 **Matching labels** counts distinct declaration forms from the macOS SwiftUI SDK whose
 external labels match a mapped Remote declaration. Types and defaults have separate contracts.
@@ -89,6 +89,7 @@ See the [Apple SDK inventory](#apple-sdk-inventory) and
 | [`Shape.fill`](https://developer.apple.com/documentation/swiftui/shape/fill(_:style:)) | `RemoteShape.fill(_:)` | Partial | 0/2 (0%) | Fills rectangle, ellipse and circle with one color. The fill style overload is unavailable. | `shapesSerializeAsCanvasDrawingCommands` |
 | [`Shape.stroke`](https://developer.apple.com/documentation/swiftui/shape/stroke(_:linewidth:)) | `RemoteShape.stroke(_:lineWidth:)` | Partial | 1/6 (16.7%) | Takes a color and line width. General stroke style and antialiasing arguments are unavailable. | `shapesSerializeAsCanvasDrawingCommands` |
 | [`Rectangle`](https://developer.apple.com/documentation/swiftui/rectangle) | `RemoteRectangle.init()` | Comparable | — | Fills the allocated rectangular bounds in the supported case. | `canvasShapesUseTheirMeasuredFrameOnTheFirstDraw` |
+| [`Shape.rect`](https://developer.apple.com/documentation/swiftui/shape/rect) | `RemoteShape.rect` | Partial | 0/12 (0%) | The .rect property creates a rectangle that fills its layout bounds. The rounded rectangle factory methods remain open. | `rectangleClipShorthandUsesTheExistingWireShape`<br>`nestedRectangleClipShorthandMatchesSwiftUI` (Apple comparison) |
 | [`Circle`](https://developer.apple.com/documentation/swiftui/circle) | `RemoteCircle.init()` | Comparable | — | Centers the circle with a diameter equal to its shorter dimension. | `shapesSerializeAsCanvasDrawingCommands` |
 | [`Ellipse`](https://developer.apple.com/documentation/swiftui/ellipse) | `RemoteEllipse.init()` | Comparable | — | Uses the allocated bounds for the ellipse. | `shapesSerializeAsCanvasDrawingCommands` |
 | [`GraphicsContext.translateBy`](https://developer.apple.com/documentation/swiftui/graphicscontext/translateby(x:y:)) | `RemoteGraphicsContext.translateBy(x:y:)` | Comparable | 1/1 (100%) | Point-based Canvas translation composes with later transforms. Copies retain separate transforms and draw into the same canvas. Remote coordinate expressions can read live canvas size. | `canvasTransformsPreserveUnitsAndDrawingOrder`<br>`copiedCanvasContextTransformsOnlyItsDraws` (Apple comparison)<br>`canvasTranslationReadsEachCanvasLiveSize` (Apple comparison)<br>`canvasSizeBindingsBelongToLayoutContent` |
@@ -121,7 +122,7 @@ See the [Apple SDK inventory](#apple-sdk-inventory) and
 | [`View.opacity`](https://developer.apple.com/documentation/swiftui/view/opacity(_:)) | `RemoteView.opacity(_:)` | Partial | 1/1 (100%) | Fixed alpha compounds. AppKit composites descendants together, which can differ from ungrouped SwiftUI overlap. | `stackedOpacityCompositesAnEntireView` |
 | [`View.zIndex`](https://developer.apple.com/documentation/swiftui/view/zindex(_:)) | `RemoteView.zIndex(_:)` | Partial | 1/1 (100%) | Native UIKit applies drawing order for supported containers. Native AppKit does not apply the z-index. | — |
 | [`View.clipped`](https://developer.apple.com/documentation/swiftui/view/clipped(antialiased:)) | `RemoteView.clipped()` | Partial | 0/1 (0%) | Clips to the layout rectangle. The antialiased argument is unavailable. AppKit also clips overflow hit testing. | `opacityLayersAndClipAreSerializedIndependently`<br>`onlyClippingBlocksAnOffsetButtonOutsideItsWrapper` |
-| [`View.clipShape`](https://developer.apple.com/documentation/swiftui/view/clipshape(_:style:)) | `RemoteView.clipShape(_:)` | Partial | 0/1 (0%) | The facade shape overload takes RemoteRectangle. The legacy shape enum can encode rectangular and rounded clips. There is no style argument or arbitrary shape mask. | `clippingMasksContentMovedOutsideTheFrame` (Apple comparison) |
+| [`View.clipShape`](https://developer.apple.com/documentation/swiftui/view/clipshape(_:style:)) | `RemoteView.clipShape(_:)` | Partial | 0/1 (0%) | The facade clips to a RemoteRectangle or its .rect shorthand. The legacy shape enum can encode rounded clips. Rounded rectangles, arbitrary shape masks and the fill style argument remain open in the facade. | `clippingMasksContentMovedOutsideTheFrame` (Apple comparison)<br>`nestedRectangleClipShorthandMatchesSwiftUI` (Apple comparison) |
 | [`View.overlay`](https://developer.apple.com/documentation/swiftui/view/overlay(_:alignment:)) | — | Unavailable | 0/4 (0%) | Base-sized arbitrary overlay modifier is missing. | — |
 | `View.lineLimit` | `RemoteView.lineLimit(_:)` | Partial | 1/2 (50%) | There is an optional maximum line count. Range, fixed reservation and other overloads differ. | — |
 | `View.multilineTextAlignment` | `RemoteView.multilineTextAlignment(_:)` | Partial | 1/2 (50%) | Sets document text alignment with the supported leading, center and trailing values. | — |
@@ -168,10 +169,11 @@ These are scoped comparisons, so different rows can measure different behaviors.
 | `VStack.init` | 2/4 (50%) | Explicit positive spacing with fixed children<br>Explicit positive spacing with flexible children | Choose spacing automatically for each pair<br>Recompute gaps when a child becomes gone |
 | `ScrollView.init` | 1/3 (33.3%) | Scroll along one axis | Scroll along both axes in one container<br>Select scroll indicators through SwiftUI parameters |
 | `ForEach.init` | 1/3 (33.3%) | Create a row per input element when authoring | Update the collection after opening<br>Preserve state by element identity |
+| `Shape.rect` | 1/2 (50%) | Create a rectangle with .rect | Use a rounded rectangle factory |
 | `View.frame` | 2/4 (50%) | Fixed width or height<br>Alignment inside nested fixed frames | Full min/ideal/max constraints overload<br>SwiftUI overflow when a fixed child exceeds its parent |
 | `View.padding` | 2/3 (66.7%) | Explicit directional padding<br>Repeated explicit insets in modifier order | Platform-specific automatic insets |
 | `View.clipped` | 1/2 (50%) | Clip to the bounds | Select antialiasing via parameter |
-| `View.clipShape` | 1/3 (33.3%) | Use the facade rectangle shape | Use a facade circle or ellipse as a mask<br>Choose the fill style |
+| `View.clipShape` | 2/4 (50%) | Use the facade rectangle shape<br>Use the .rect shorthand | Use a facade circle or ellipse as a mask<br>Choose the fill style |
 | `View.onTapGesture` | 1/3 (33.3%) | One tap runs an action | Choose a double-tap count<br>Receive the tap coordinate |
 | `View.hidden` | 2/2 (100%) | Retain the child's space in an explicit stack<br>Exclude the child from tap hit testing |  |
 | `GraphicsContext.clip` | 1/3 (33.3%) | Intersect nonempty paths with default arguments | Intersect with an empty path<br>Select an alternate fill style or clip option |
@@ -1207,6 +1209,7 @@ The module column identifies the declaration owner when a name has several overl
 | `RemoteShape.body` | `var body: some RemoteView { get }` | `RcCreationSwiftUI` |
 | `RemoteShape.fill(_:)` | `func fill(_ color: RemoteColor) -> some RemoteView` | `RcCreationSwiftUI` |
 | `RemoteShape.path(in:)` | `func path(in rect: RemoteRect) -> RemoteDrawShape` | `RcCreationSwiftUI` |
+| `RemoteShape.rect` | `static var rect: RemoteRectangle { get }` | `RcCreationSwiftUI` |
 | `RemoteShape.stroke(_:lineWidth:)` | `func stroke(_ color: RemoteColor, lineWidth: Double = 1) -> some RemoteView` | `RcCreationSwiftUI` |
 | `RemoteSize` | `typealias RemoteSize = RemoteSize` | `RcCreationSwiftUI` |
 | `RemoteSize.height` | `var height: RemoteFloat` | `RcCreation` |

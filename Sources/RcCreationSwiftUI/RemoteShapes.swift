@@ -36,6 +36,11 @@ public struct RemoteRectangle: RemoteShape {
   public func path(in rect: RemoteRect) -> RemoteDrawShape { .rect(rect) }
 }
 
+extension RemoteShape where Self == RemoteRectangle {
+  /// A rectangle that fills its layout bounds.
+  public static var rect: RemoteRectangle { RemoteRectangle() }
+}
+
 public struct RemoteEllipse: RemoteShape {
   public init() {}
 
