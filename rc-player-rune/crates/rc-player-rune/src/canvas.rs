@@ -614,61 +614,120 @@ fn build_rc_path(matrix: Affine2D, store: &RcRuntimeStore, rc_path: &RcPath) -> 
     } else {
         FillRule::NonZero
     };
-    let words = &rc_path.words;
-    let mut i = 0;
+    let point = |x, y| matrix.map_point(store.resolve_word_finite(x), store.resolve_word_finite(y));
     let mut path = Path::new();
-    while i < words.len() {
-        let cmd = words[i].path_command();
-        i += 1;
-        match cmd {
-            Some(path_cmd::MOVE) if i + 1 < words.len() => {
-                let x = store.resolve_word_finite(words[i]);
-                let y = store.resolve_word_finite(words[i + 1]);
-                i += 2;
-                path = path.move_to(matrix.map_point(x, y));
+    let mut words = rc_path.words.as_slice();
+    let mut subpath_start = None;
+    let mut restart_at = None;
+    let resume = |path: Path, restart_at: &mut Option<[f32; 2]>| match restart_at.take() {
+        Some(start) => path.move_to(start),
+        None => path,
+    };
+    while let Some((tag, operands)) = words.split_first() {
+        // LINE and the curve commands repeat the current point before their own operands.
+        // Rune tracks it within a contour. A segment after close must resume at its start.
+        let command = tag.path_command();
+        match (command, operands) {
+            (Some(path_cmd::MOVE), [x, y, rest @ ..]) => {
+                let start = point(*x, *y);
+                subpath_start = Some(start);
+                restart_at = None;
+                path = path.move_to(start);
+                words = rest;
             }
-            Some(path_cmd::LINE) if i + 1 < words.len() => {
-                let x = store.resolve_word_finite(words[i]);
-                let y = store.resolve_word_finite(words[i + 1]);
-                i += 2;
-                path = path.line_to(matrix.map_point(x, y));
+            (Some(path_cmd::LINE), [_, _, x, y, rest @ ..]) => {
+                path = resume(path, &mut restart_at).line_to(point(*x, *y));
+                words = rest;
             }
-            Some(path_cmd::QUADRATIC) if i + 3 < words.len() => {
-                let cx = store.resolve_word_finite(words[i]);
-                let cy = store.resolve_word_finite(words[i + 1]);
-                let x = store.resolve_word_finite(words[i + 2]);
-                let y = store.resolve_word_finite(words[i + 3]);
-                i += 4;
-                path = path.quad_to(matrix.map_point(cx, cy), matrix.map_point(x, y));
+            (Some(path_cmd::QUADRATIC), [_, _, cx, cy, x, y, rest @ ..]) => {
+                path = resume(path, &mut restart_at).quad_to(point(*cx, *cy), point(*x, *y));
+                words = rest;
             }
-            Some(path_cmd::CONIC) if i + 4 < words.len() => {
-                let cx = store.resolve_word_finite(words[i]);
-                let cy = store.resolve_word_finite(words[i + 1]);
-                let x = store.resolve_word_finite(words[i + 2]);
-                let y = store.resolve_word_finite(words[i + 3]);
-                i += 5;
-                path = path.quad_to(matrix.map_point(cx, cy), matrix.map_point(x, y));
+            (Some(path_cmd::CONIC), [_, _, cx, cy, x, y, _weight, rest @ ..]) => {
+                // Preserve the existing approximation of a rational conic as a quadratic.
+                path = resume(path, &mut restart_at).quad_to(point(*cx, *cy), point(*x, *y));
+                words = rest;
             }
-            Some(path_cmd::CUBIC) if i + 5 < words.len() => {
-                let c1x = store.resolve_word_finite(words[i]);
-                let c1y = store.resolve_word_finite(words[i + 1]);
-                let c2x = store.resolve_word_finite(words[i + 2]);
-                let c2y = store.resolve_word_finite(words[i + 3]);
-                let x = store.resolve_word_finite(words[i + 4]);
-                let y = store.resolve_word_finite(words[i + 5]);
-                i += 6;
-                path = path.cubic_to(
-                    matrix.map_point(c1x, c1y),
-                    matrix.map_point(c2x, c2y),
-                    matrix.map_point(x, y),
+            (Some(path_cmd::CUBIC), [_, _, c1x, c1y, c2x, c2y, x, y, rest @ ..]) => {
+                path = resume(path, &mut restart_at).cubic_to(
+                    point(*c1x, *c1y),
+                    point(*c2x, *c2y),
+                    point(*x, *y),
                 );
+                words = rest;
             }
-            Some(path_cmd::CLOSE) => path = path.close(),
-            Some(path_cmd::DONE) => break,
-            _ => {}
+            (Some(path_cmd::CLOSE), _) => {
+                path = path.close();
+                restart_at = subpath_start;
+                words = operands;
+            }
+            (Some(path_cmd::DONE), _) => break,
+            (
+                Some(
+                    path_cmd::MOVE
+                    | path_cmd::LINE
+                    | path_cmd::QUADRATIC
+                    | path_cmd::CONIC
+                    | path_cmd::CUBIC,
+                ),
+                _,
+            ) => break,
+            _ => words = operands,
         }
     }
     (path, rule)
+}
+
+#[cfg(test)]
+mod path_tests {
+    use super::*;
+
+    fn wire_path(segments: &[(i32, &[f32])]) -> RcPath {
+        let mut words = Vec::new();
+        for &(command, operands) in segments {
+            words.push(FloatWord::path_command_word(command));
+            words.extend(operands.iter().copied().map(FloatWord::literal));
+        }
+        RcPath {
+            id: 1,
+            even_odd: true,
+            words,
+        }
+    }
+
+    #[test]
+    fn wire_segments_skip_the_repeated_start_point() {
+        let rc_path = wire_path(&[
+            (path_cmd::MOVE, &[2.0, 3.0]),
+            (path_cmd::LINE, &[2.0, 3.0, 8.0, 3.0]),
+            (path_cmd::QUADRATIC, &[8.0, 3.0, 10.0, 4.0, 8.0, 6.0]),
+            (path_cmd::CONIC, &[8.0, 6.0, 10.0, 9.0, 8.0, 10.0, 1.0]),
+            (
+                path_cmd::CUBIC,
+                &[8.0, 10.0, 6.0, 10.0, 4.0, 12.0, 2.0, 10.0],
+            ),
+            (path_cmd::CLOSE, &[]),
+            (path_cmd::LINE, &[2.0, 3.0, 6.0, 8.0]),
+            (path_cmd::DONE, &[]),
+        ]);
+        let store = RcRuntimeStore::from_doc(&RcDocument::default(), 0);
+        let (actual, winding) = build_rc_path(Affine2D::IDENTITY, &store, &rc_path);
+        let expected = Path::from_svg("M2 3 L8 3 Q10 4 8 6 Q10 9 8 10 C6 10 4 12 2 10 Z M2 3 L6 8");
+        assert_eq!(actual, expected);
+        assert_eq!(winding, FillRule::EvenOdd);
+    }
+
+    #[test]
+    fn truncated_path_retains_the_complete_prefix() {
+        let rc_path = wire_path(&[
+            (path_cmd::MOVE, &[2.0, 3.0]),
+            (path_cmd::LINE, &[2.0, 3.0, 8.0, 3.0]),
+            (path_cmd::CUBIC, &[8.0, 3.0, 2.0, 3.0]),
+        ]);
+        let store = RcRuntimeStore::from_doc(&RcDocument::default(), 0);
+        let (actual, _) = build_rc_path(Affine2D::IDENTITY, &store, &rc_path);
+        assert_eq!(actual, Path::from_svg("M2 3 L8 3"));
+    }
 }
 
 struct CanvasBuilder<'a> {
@@ -957,7 +1016,7 @@ impl<'a> CanvasBuilder<'a> {
                     .or_else(|| self.player.doc.paths.get(path_id))
                     .cloned()
                 {
-                    let (path, rule) = self.build_rc_path(&rc_path);
+                    let (path, rule) = build_rc_path(self.matrix, &self.store, &rc_path);
                     self.apply_path_paint(&path, rule, paint);
                 }
             }
@@ -985,7 +1044,7 @@ impl<'a> CanvasBuilder<'a> {
                     let floats_ref = &self.store.floats;
                     let resolve = |w: FloatWord| resolve_float(w, floats_ref);
                     let blended = tween_paths(-1, &a, &b, t, &resolve);
-                    let (path, rule) = self.build_rc_path(&blended);
+                    let (path, rule) = build_rc_path(self.matrix, &self.store, &blended);
                     self.apply_path_paint(&path, rule, paint);
                 }
             }
@@ -1433,71 +1492,5 @@ impl<'a> CanvasBuilder<'a> {
             p = p.close();
         }
         p
-    }
-
-    fn build_rc_path(&self, rc_path: &RcPath) -> (Path, FillRule) {
-        let rule = if rc_path.even_odd {
-            FillRule::EvenOdd
-        } else {
-            FillRule::NonZero
-        };
-        let words = &rc_path.words;
-        let mut i = 0;
-        let mut path = Path::new();
-        while i < words.len() {
-            let cmd = words[i].path_command();
-            i += 1;
-            match cmd {
-                Some(path_cmd::MOVE) if i + 1 < words.len() => {
-                    let x = self.resolve(words[i]);
-                    let y = self.resolve(words[i + 1]);
-                    i += 2;
-                    path = path.move_to(self.matrix.map_point(x, y));
-                }
-                Some(path_cmd::LINE) if i + 1 < words.len() => {
-                    let x = self.resolve(words[i]);
-                    let y = self.resolve(words[i + 1]);
-                    i += 2;
-                    path = path.line_to(self.matrix.map_point(x, y));
-                }
-                Some(path_cmd::QUADRATIC) if i + 3 < words.len() => {
-                    let cx = self.resolve(words[i]);
-                    let cy = self.resolve(words[i + 1]);
-                    let x = self.resolve(words[i + 2]);
-                    let y = self.resolve(words[i + 3]);
-                    i += 4;
-                    path = path.quad_to(self.matrix.map_point(cx, cy), self.matrix.map_point(x, y));
-                }
-                Some(path_cmd::CONIC) if i + 4 < words.len() => {
-                    let cx = self.resolve(words[i]);
-                    let cy = self.resolve(words[i + 1]);
-                    let x = self.resolve(words[i + 2]);
-                    let y = self.resolve(words[i + 3]);
-                    // Approximate rational quadratic conic with quadratic Bezier
-                    i += 5;
-                    path = path.quad_to(self.matrix.map_point(cx, cy), self.matrix.map_point(x, y));
-                }
-                Some(path_cmd::CUBIC) if i + 5 < words.len() => {
-                    let c1x = self.resolve(words[i]);
-                    let c1y = self.resolve(words[i + 1]);
-                    let c2x = self.resolve(words[i + 2]);
-                    let c2y = self.resolve(words[i + 3]);
-                    let x = self.resolve(words[i + 4]);
-                    let y = self.resolve(words[i + 5]);
-                    i += 6;
-                    path = path.cubic_to(
-                        self.matrix.map_point(c1x, c1y),
-                        self.matrix.map_point(c2x, c2y),
-                        self.matrix.map_point(x, y),
-                    );
-                }
-                Some(path_cmd::CLOSE) => {
-                    path = path.close();
-                }
-                Some(path_cmd::DONE) => break,
-                _ => {}
-            }
-        }
-        (path, rule)
     }
 }
