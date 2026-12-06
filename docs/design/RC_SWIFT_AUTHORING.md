@@ -244,13 +244,22 @@ scripts/swiftui-compatibility.py --check-apple
 # Refresh after selecting a new Xcode or changing the watched API families.
 scripts/swiftui-compatibility.py --refresh-apple
 git diff -- docs/design/swiftui-apple-api.json docs/design/RC_SWIFTUI_APPLE_API.csv
+
+# Generate the same update in a scratch directory and report the SDK changes.
+scripts/swiftui-compatibility.py --refresh-apple --output-dir /tmp/rc-swiftui-sdk-refresh
 ```
 
 The extractor uses public Swift symbol graphs. The Xcode selection determines the reference SDK
 for `--refresh-apple`. Review signature changes in the snapshot and update the compatibility case
 and tests when the behavior or supported call changes. CI checks the recorded snapshot and
 regenerates the Apple inputs in memory whenever the recorded Xcode build is installed on the
-runner. To reproduce locally with a specific Xcode, set `DEVELOPER_DIR` to that application's
+runner. A separate `xcode-27` job does this on the existing nightly schedule or a manual CI
+dispatch. If the runner has a newer Xcode with all required SDKs, the job uploads a
+`swiftui-sdk-refresh` artifact with the four refreshed files. Its `swiftui-sdk-changes.json`
+lists additions, removals, changes in platform membership, and watched families that disappeared.
+The job keeps the checked-in snapshot pinned until the candidate is reviewed. Advance the runner
+label when adopting a new major Xcode version.
+To reproduce locally with a specific Xcode, set `DEVELOPER_DIR` to that application's
 `Contents/Developer` directory before invoking the script.
 
 CI verifies three parts of the contract.

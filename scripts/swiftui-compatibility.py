@@ -38,6 +38,11 @@ APPLE_TARGETS = (
     ("visionOS", "xros", "arm64-apple-xros1.0"),
 )
 APPLE_SOURCE_COLUMNS = ("Module", "Apple API", "Kind", "Declaration", "SDK platforms")
+APPLE_DECLARATIONS = "declarations"
+SDK_VERSIONS = "sdks"
+MISSING_WATCHED_FAMILIES = "missingWatchedFamilies"
+BEFORE = "before"
+AFTER = "after"
 MACOS_SDK = ("xcrun", "--sdk", "macosx")
 SWIFT = (*MACOS_SDK, "swift")
 ENV = dict(os.environ, RC_COMPOSE_PLAYER_NATIVE_ONLY="1")
@@ -185,7 +190,7 @@ def apple_snapshot(symbols, view_conformers, cases):
         "xcode": xcode.removeprefix("Xcode "),
         "xcodeBuild": build.removeprefix("Build version "),
         "macosSDK": output(*MACOS_SDK, "--show-sdk-version"),
-        "declarations": {family: sorted(declarations[family]) for family in sorted(watched)},
+        APPLE_DECLARATIONS: {family: sorted(declarations[family]) for family in sorted(watched)},  # lint-ok: canonical SDK replays, O(n log n)
         "labelForms": {family: sorted(label_forms[family]) for family in sorted(watched)},
         "viewTypes": sorted(view_types),
         "viewMethods": {family: len(view_methods[family]) for family in sorted(view_methods)},
@@ -225,7 +230,7 @@ def capture_apple(directory, cases):
         for entry, platforms in sorted(declarations.items(), key=lambda item: (item[0][1], item[0]))
     ]
     snapshot["fullCatalog"] = {
-        "sdks": platform_versions,
+        SDK_VERSIONS: platform_versions,
         "targets": {name: target for name, _, target in APPLE_TARGETS},
         "rows": len(source),
         "sha256": source_digest(source),
@@ -269,6 +274,47 @@ def recorded_catalog_source(apple):
     if len(source) != catalog["rows"] or source_digest(source) != catalog["sha256"]:
         raise ValueError("Apple SDK catalog source changed. Run with --refresh-apple.")
     return source
+
+
+def apple_catalog_changes(previous, previous_source, current, current_source):
+    def by_declaration(source):
+        return {tuple(row[:4]): row[4] for row in source}
+
+    def sdk_info(snapshot):
+        return {
+            **{key: snapshot[key] for key in ("xcode", "xcodeBuild")},
+            SDK_VERSIONS: snapshot["fullCatalog"][SDK_VERSIONS],
+        }
+
+    before = by_declaration(previous_source)
+    after = by_declaration(current_source)
+    added = []
+    removed = []
+    platform_changes = []
+    for entry in sorted(before.keys() | after.keys()):  # lint-ok: reproducible SDK diffs, O(n log n)
+        if entry not in before:
+            added.append((*entry, after[entry]))
+        elif entry not in after:
+            removed.append((*entry, before[entry]))
+        elif before[entry] != after[entry]:
+            platform_changes.append({
+                **dict(zip(APPLE_SOURCE_COLUMNS[:4], entry)),
+                BEFORE: before[entry],
+                AFTER: after[entry],
+            })
+    return {
+        BEFORE: sdk_info(previous),
+        AFTER: sdk_info(current),
+        "added": added,
+        "removed": removed,
+        MISSING_WATCHED_FAMILIES: missing_watched_families(current),
+        "platformMembershipChanged": platform_changes,
+    }
+
+
+def missing_watched_families(apple):
+    # The snapshot already stores watched declarations in canonical order.
+    return [name for name, overloads in apple[APPLE_DECLARATIONS].items() if not overloads]
 
 
 def fraction(count, total):
@@ -525,12 +571,13 @@ def render(inventory, cases, apple, source):
     return "\n".join([*lines, "", "</details>", ""])
 
 
-def validate(inventory, cases, apple):
-    if watched_families(cases) != apple["declarations"].keys():
+def validate(inventory, cases, apple, *, preview=False):
+    if watched_families(cases) != apple[APPLE_DECLARATIONS].keys():
         raise ValueError("Apple watch list changed. Run with --refresh-apple.")
-    for family, overloads in apple["declarations"].items():
-        if not overloads:
-            raise ValueError(f"Apple SDK declares no {family}. Check the selected SDK and case.")
+    if not preview:
+        missing = missing_watched_families(apple)
+        if missing:
+            raise ValueError(f"Apple SDK declares no {missing[0]}. Check the selected SDK and case.")
     case_tests = {
         name for test_file in (ROOT / "Tests").rglob("*.swift")
         for name in re.findall(r"@Test(?:\([^\n]*\))?\s+func\s+(\w+)", test_file.read_text())
@@ -556,10 +603,24 @@ def main():
     mode.add_argument("--check", action="store_true", help="fail if the generated catalog is stale")
     mode.add_argument("--refresh-apple", action="store_true", help="refresh the public API from the selected Xcode SDKs")
     mode.add_argument("--check-apple", action="store_true", help="re-extract the reference SDKs and verify the checked-in results")
+    parser.add_argument("--output-dir", type=Path, help="write a refreshed catalog and SDK changes to this directory")
     args = parser.parse_args()
+    if args.output_dir is not None and not args.refresh_apple:
+        parser.error("--output-dir requires --refresh-apple")
+    preview = args.output_dir is not None
+    destination = args.output_dir.resolve() if preview else DESIGN
+    changes_name = "swiftui-sdk-changes.json"
+    if preview and destination == DESIGN.resolve():
+        parser.error("--output-dir must leave docs/design unchanged")
+    if preview and any(
+        (destination / name).is_symlink()
+        for name in (CATALOG.name, TARGET_CATALOG.name, APPLE_CSV.name, APPLE_API.name, changes_name)
+    ):
+        parser.error("--output-dir contains a generated file symlink")
     recorded = None
-    if args.check_apple:
+    if not args.refresh_apple or preview:
         recorded = json.loads(APPLE_API.read_text())
+    if args.check_apple:
         selected = output("xcodebuild", "-version").splitlines()[-1].removeprefix("Build version ")
         if selected != recorded["xcodeBuild"]:
             raise ValueError(f"Select Xcode build {recorded['xcodeBuild']} to reproduce the Apple snapshot.")
@@ -574,24 +635,38 @@ def main():
         if args.refresh_apple or args.check_apple:
             apple, source = capture_apple(directory, cases)
         else:
-            apple = json.loads(APPLE_API.read_text())
+            apple = recorded
             source = recorded_catalog_source(apple)
 
-    validate(inventory, cases, apple)
+    validate(inventory, cases, apple, preview=preview)
     catalog = render(inventory, cases, apple, source)
     target_catalog = render_target_scope(json.loads(TARGET_SCOPE.read_text()), cases, source)
     full_csv = full_catalog_csv(source, cases)
     if args.check_apple and apple != recorded:
         raise ValueError("Re-extracted Apple SDK declarations differ from the checked-in snapshot.")
     checking = args.check or args.check_apple
+    if preview:
+        changes = apple_catalog_changes(recorded, recorded_catalog_source(recorded), apple, source)
+        destination.mkdir(parents=True, exist_ok=True)
+        (destination / changes_name).write_text(
+            json.dumps(changes, indent=2, ensure_ascii=False) + "\n"
+        )
+        print(
+            f"Apple SDK changes ({recorded['xcodeBuild']} → {apple['xcodeBuild']}): "
+            f"{len(changes['added'])} added, {len(changes['removed'])} removed, "
+            f"{len(changes['platformMembershipChanged'])} with platform membership changes"
+        )
+        missing = changes[MISSING_WATCHED_FAMILIES]
+        if missing:
+            print("Watched families requiring review: " + ", ".join(missing))
     if args.refresh_apple:
-        APPLE_API.write_text(json.dumps(apple, indent=2, ensure_ascii=False) + "\n")
+        (destination / APPLE_API.name).write_text(json.dumps(apple, indent=2, ensure_ascii=False) + "\n")
     for file, content in ((CATALOG, catalog), (TARGET_CATALOG, target_catalog), (APPLE_CSV, full_csv)):
         if checking:
             if file.read_text() != content:
                 raise ValueError(f"{file.name} is stale. Run scripts/swiftui-compatibility.py.")
         else:
-            file.write_text(content)
+            (destination / file.name).write_text(content)
     print(
         f"SwiftUI compatibility: {len(source)} Apple declarations, "
         f"{len(cases)} reviewed cases, {sum(map(len, inventory.values()))} Remote declarations"

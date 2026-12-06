@@ -769,6 +769,100 @@ jobs:
             rc-player/**/build/test-results/**
           retention-days: 7
 
+  swiftui-sdk-catalog:
+    name: Reproduce and refresh the Apple SwiftUI SDK catalog
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    # The catalog is pinned to Xcode 27. Update this runner label for the next major SDK.
+    runs-on: xcode-27
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Reproduce the Apple SwiftUI SDK catalog
+        run: |
+          set -euo pipefail
+          build=$(python3 -c 'import json; print(json.load(open("docs/design/swiftui-apple-api.json"))["xcodeBuild"])')
+          for xcode in /Applications/Xcode*.app; do
+            developer_dir="$xcode/Contents/Developer"
+            if [ -d "$developer_dir" ] &&
+              DEVELOPER_DIR="$developer_dir" xcodebuild -version | grep -Fxq "Build version $build"; then
+              DEVELOPER_DIR="$developer_dir" scripts/swiftui-compatibility.py --check-apple
+              exit 0
+            fi
+          done
+          echo "::notice::Xcode build $build is not installed on this runner. The checked-in catalog remains pinned to this build."
+
+      - name: Generate an updated SwiftUI catalog when the runner upgrades Xcode
+        id: preview-swiftui-sdk
+        run: |
+          set -euo pipefail
+          developer_dir=$(python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          import re
+          import subprocess
+          import sys
+
+          def version(number):
+              parts = tuple(map(int, number.split()[0].split(".")))
+              return parts + (0,) * (3 - len(parts))
+
+          def build_order(build):
+              return tuple(int(part) if part.isdecimal() else part for part in re.findall(r"\d+|\D+", build))
+
+          with open("docs/design/swiftui-apple-api.json") as stream:
+              recorded = json.load(stream)
+          baseline = (version(recorded["xcode"]), build_order(recorded["xcodeBuild"]))
+          candidates = []
+          for app in Path("/Applications").glob("Xcode*.app"):
+              developer = app / "Contents" / "Developer"
+              environment = {**os.environ, "DEVELOPER_DIR": str(developer)}
+              selected = subprocess.run(
+                  ["xcodebuild", "-version"], env=environment, capture_output=True, text=True
+              )
+              if selected.returncode != 0:
+                  continue
+              release, build = selected.stdout.splitlines()
+              toolchain = (version(release.removeprefix("Xcode ")), build_order(build.split()[-1]))
+              if toolchain > baseline:
+                  candidates.append((toolchain, developer))
+          for _, developer in sorted(candidates, reverse=True):
+              environment = {**os.environ, "DEVELOPER_DIR": str(developer)}
+              available = all(
+                  subprocess.run(
+                      ["xcrun", "--sdk", sdk, "--show-sdk-path"],
+                      env=environment, capture_output=True, text=True,
+                  ).returncode == 0
+                  for sdk in ("macosx", "iphoneos", "appletvos", "watchos", "xros")
+              )
+              if available:
+                  print(developer)
+                  break
+          else:
+              if candidates:
+                  print("::notice::Newer Xcode installations lack one or more SDKs.", file=sys.stderr)
+          PY
+          )
+          if [ -z "$developer_dir" ]; then
+            exit 0
+          fi
+          export DEVELOPER_DIR="$developer_dir"
+          output="$RUNNER_TEMP/swiftui-sdk-refresh"
+          scripts/swiftui-compatibility.py --refresh-apple --output-dir "$output" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "generated=true" >> "$GITHUB_OUTPUT"
+
+      - name: Upload the generated SwiftUI catalog and SDK changes
+        if: steps.preview-swiftui-sdk.outputs.generated == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: swiftui-sdk-refresh
+          path: ${{ runner.temp }}/swiftui-sdk-refresh
+          if-no-files-found: error
+          retention-days: 14
+
   # Pure-Swift and native-only checks: none of these depend on `RcComposePlayer.xcframework`, so
   # they start immediately alongside the framework links instead of waiting for them.
   apple-native-swift:
@@ -842,20 +936,6 @@ jobs:
 
       - name: Check the SwiftUI authoring compatibility catalog
         run: scripts/swiftui-compatibility.py --check
-
-      - name: Reproduce the Apple SwiftUI SDK catalog
-        run: |
-          set -euo pipefail
-          build=$(python3 -c 'import json; print(json.load(open("docs/design/swiftui-apple-api.json"))["xcodeBuild"])')
-          for xcode in /Applications/Xcode*.app; do
-            developer_dir="$xcode/Contents/Developer"
-            if [ -d "$developer_dir" ] &&
-              DEVELOPER_DIR="$developer_dir" xcodebuild -version | grep -Fxq "Build version $build"; then
-              DEVELOPER_DIR="$developer_dir" scripts/swiftui-compatibility.py --check-apple
-              exit 0
-            fi
-          done
-          echo "::notice::Xcode build $build is not installed on this runner. The recorded Apple catalog was checked in the previous step."
 
       # The same test targets built for, and run on, an iOS simulator: the only place the UIKit
       # renderer behind `#if canImport(UIKit)` is compiled as a package rather than through the
