@@ -1210,15 +1210,15 @@ package final class RemoteWriter {
         ValueIntegerExpressionChangeActionOperation(
           targetValueId: Self.longID(try intID(current.int.node)),
           valueExpressionId: Self.longID(try intID((!current).int.node))))
-    case .setFloatTo(let variable, let value):
+    case .setFloatTo(let variable, let newFloat):
       let target = try floatID(variable)
-      if let constant = value.constant {
+      if let constant = newFloat.constant {
         return .valueFloatChangeActionOperation(
           ValueFloatChangeActionOperation(targetValueId: target, value: try Self.finite(constant)))
       }
       return .valueFloatExpressionChangeActionOperation(
         ValueFloatExpressionChangeActionOperation(
-          targetValueId: target, valueExpressionId: try floatExpressionID(value.node)))
+          targetValueId: target, valueExpressionId: try floatExpressionID(newFloat.node)))
     case .setIntTo(let variable, let value):
       let target = try intID(variable)
       if case .constant(let constant) = value.node {
