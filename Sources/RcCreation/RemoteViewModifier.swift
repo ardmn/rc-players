@@ -47,6 +47,10 @@ public struct RemoteModifiedByViewModifier<Content: RemoteView, Modifier: Remote
   }
 }
 
+extension RemoteModifiedByViewModifier: RemoteStateForwarding {
+  var forwardedStateOwner: any Sendable { modifier }
+}
+
 extension RemoteView {
   /// Applies `modifier` to this view.
   public func modifier<Modifier: RemoteViewModifier>(_ modifier: Modifier)

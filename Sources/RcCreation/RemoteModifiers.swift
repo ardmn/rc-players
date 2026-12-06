@@ -68,11 +68,13 @@ public struct RemoteAction: Hashable, Sendable {
     case hostNamed(String, HostValue)
     case setDouble(RemoteVariable<Double>, Double)
     case setInt(RemoteVariable<Int>, Int)
-    case setString(RemoteVariable<String>, String)
+    /// Writes a string variable or a ``RemoteState`` slot.
+    case setString(RemoteString.Node, String)
     case setVisibility(RemoteVariable<RemoteVisibility>, RemoteVisibility)
     case setBool(RemoteVariable<Bool>, Bool)
     case toggle(RemoteVariable<Bool>)
-    case setDoubleTo(RemoteVariable<Double>, RemoteFloat)
+    /// Writes a float variable or a ``RemoteState`` slot from an expression.
+    case setFloatTo(RemoteFloat.Node, RemoteFloat)
     /// Writes an integer variable (an `Int`, a `Bool` or a state enum's case) from an expression.
     case setIntTo(RemoteInt.Node, RemoteInt)
   }
@@ -118,7 +120,7 @@ public struct RemoteAction: Hashable, Sendable {
   }
 
   public static func set(_ variable: RemoteVariable<String>, to value: String) -> RemoteAction {
-    RemoteAction(kind: .setString(variable, value))
+    RemoteAction(kind: .setString(RemoteString(variable).node, value))
   }
 
   public static func set(
@@ -140,7 +142,7 @@ public struct RemoteAction: Hashable, Sendable {
   public static func set(_ variable: RemoteVariable<Double>, to value: RemoteFloat)
     -> RemoteAction
   {
-    RemoteAction(kind: .setDoubleTo(variable, value))
+    RemoteAction(kind: .setFloatTo(RemoteFloat(variable).node, value))
   }
 
   public static func set(_ variable: RemoteVariable<Int>, to value: RemoteInt) -> RemoteAction {

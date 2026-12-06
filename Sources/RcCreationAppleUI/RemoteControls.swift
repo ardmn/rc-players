@@ -120,36 +120,45 @@ struct HIGButton: RemoteView {
   }
 }
 
-/// An on/off switch with its title, as SwiftUI's `Toggle`: tapping the row flips `isOn`, in the
+/// An on/off switch with its label, as SwiftUI's `Toggle`: tapping the row flips `isOn`, in the
 /// document, without a round trip to the host.
 ///
 /// ```swift
+/// @RemoteState private var isOn = false
+/// RemoteToggle("Wi-Fi", isOn: $isOn)
+/// RemoteToggle(isOn: $isOn) { RemoteText("Wi-Fi") }
+///
 /// let wifi = RemoteVariable("wifi", default: true)
 /// RemoteToggle("Wi-Fi", isOn: wifi)
 /// ```
-public struct RemoteToggle: RemoteView {
-  let title: RemoteString
-  let isOn: RemoteVariable<Bool>
+public struct RemoteToggle<Label: RemoteView>: RemoteView {
+  let label: Label
+  /// What VoiceOver reads: the title, or the label's own text when the label is a view.
+  let accessibilityTitle: RemoteString?
+  let isOn: RemoteBinding<RemoteBool>
 
-  public init(_ title: RemoteString, isOn: RemoteVariable<Bool>) {
-    self.title = title
+  /// A switch whose label is `label`.
+  public init(isOn: RemoteBinding<RemoteBool>, @RemoteViewBuilder label: () -> Label) {
+    self.label = label()
+    accessibilityTitle = nil
     self.isOn = isOn
   }
 
   /// The switch's size: iOS's 51 by 31 points, with a 27-point knob.
-  static let trackWidth: RemoteFloat = 51
-  static let trackHeight: RemoteFloat = 31
-  static let knobInset: RemoteFloat = 2
+  static var trackWidth: RemoteFloat { 51 }
+  static var trackHeight: RemoteFloat { 31 }
+  static var knobInset: RemoteFloat { 2 }
 
   public var body: some RemoteView {
-    let title = title
+    let label = label
+    let accessibilityTitle = accessibilityTitle
     let isOn = isOn
     return ThemedView { theme, _ in
       // One row per state, which the player switches between as `isOn` changes: the knob's
       // position, the track's colour and the value VoiceOver reads change together.
-      RemoteSwitch(isOn) { on in
+      RemoteSwitch(isOn.wrappedValue) { on in
         RemoteHStack(alignment: .center, spacing: 12) {
-          RemoteText(title).foregroundStyle(theme.label).flexWeight(1)
+          label.foregroundStyle(theme.label).flexWeight(1)
           Self.track(
             on ? theme.toggleOn : theme.fill, knob: theme.thumb,
             alignment: on ? .trailing : .leading
@@ -157,8 +166,7 @@ public struct RemoteToggle: RemoteView {
           .frame(width: Self.trackWidth, height: Self.trackHeight)
         }
         .onTapGestureIfEnabled(.toggle(isOn))
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(title)
+        .accessibilitySummary(title: accessibilityTitle)
         .accessibilityValue(on ? "On" : "Off")
         .accessibilityRole(.toggle)
       }
@@ -178,6 +186,40 @@ public struct RemoteToggle: RemoteView {
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity)
     .clipShape(.roundedRectangle(cornerRadius: 15.5))
+  }
+}
+
+extension RemoteToggle where Label == RemoteText {
+  /// A switch titled `title`: `RemoteToggle("Wi-Fi", isOn: $isOn)`.
+  public init(_ title: RemoteString, isOn: RemoteBinding<RemoteBool>) {
+    label = RemoteText(title)
+    accessibilityTitle = title
+    self.isOn = isOn
+  }
+
+  /// A switch titled `title` that writes the host's named variable `isOn`.
+  public init(_ title: RemoteString, isOn: RemoteVariable<Bool>) {
+    self.init(title, isOn: RemoteBinding(isOn))
+  }
+}
+
+extension RemoteView {
+  /// One accessibility element read as `title`, or as the text inside when there is no title.
+  fileprivate func accessibilitySummary(title: RemoteString?) -> some RemoteView {
+    RemoteAccessibilitySummary(content: self, title: title)
+  }
+}
+
+private struct RemoteAccessibilitySummary<Content: RemoteView>: RemoteView {
+  let content: Content
+  let title: RemoteString?
+
+  var body: some RemoteView {
+    if let title {
+      content.accessibilityElement(children: .ignore).accessibilityLabel(title)
+    } else {
+      content.accessibilityElement(children: .combine)
+    }
   }
 }
 

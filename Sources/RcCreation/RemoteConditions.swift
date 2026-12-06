@@ -25,6 +25,10 @@ public struct RemoteInt: Hashable, Sendable, ExpressibleByIntegerLiteral {
     case variable(name: String, declaration: Declaration)
     /// A float read through its integer view: truncated toward zero, as the players read one.
     case floatView(RemoteFloat.Node)
+    /// A value already declared under this id: a ``RemoteState`` slot.
+    case declared(Int32)
+    /// A ``RemoteState`` read where no insertion of its view is being written.
+    case stateOutsideView
     case unary(Operator, Node)
     case binary(Operator, Node, Node)
   }
