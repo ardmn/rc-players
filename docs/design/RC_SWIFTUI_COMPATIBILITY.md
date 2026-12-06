@@ -10,8 +10,8 @@ Overloads have separate rows in the CSV. Review describes the family, and Unrevi
 means the family has not been assessed. The table includes public declarations emitted
 by the SwiftUI and SwiftUICore symbol graphs, excluding compiler-synthesized members.
 The [Apple snapshot](swiftui-apple-api.json) records the watched overload families.
-Reference signatures: `726026db896a`.
-**96 reviewed cases** (61 partial, 22 unavailable, 11 comparable, 2 different model).
+Reference signatures: `9b197121fa15`.
+**97 reviewed cases** (63 partial, 11 comparable, 21 unavailable, 2 different model).
 Comparable describes the stated scenario. Full SwiftUI parity requires broader verification.
 
 ## Audit progress and test evidence
@@ -21,14 +21,14 @@ This total includes app, scene and platform APIs alongside view authoring.
 
 | Measure | Count |
 | --- | ---: |
-| SDK families reviewed | 96/7714 (1.2%) |
-| Reviewed families with a documented Remote counterpart | 74/96 (77.1%) |
-| Reviewed cases linked to an automated test | 53/96 (55.2%) |
-| Reviewed cases with a direct Apple comparison | 27/96 (28.1%) |
+| SDK families reviewed | 97/7714 (1.3%) |
+| Reviewed families with a documented Remote counterpart | 76/97 (78.4%) |
+| Reviewed cases linked to an automated test | 55/97 (56.7%) |
+| Reviewed cases with a direct Apple comparison | 29/97 (29.9%) |
 
 These figures measure audit progress and linked evidence. A counterpart may support only
 some scenarios. An unreviewed family may already have an equivalent in the Remote API.
-19 distinct differential tests cover the direct Apple comparisons.
+20 distinct differential tests cover the direct Apple comparisons.
 
 **Matching labels** counts distinct declaration forms from the macOS SwiftUI SDK whose
 external labels match a mapped Remote declaration. Types and defaults have separate contracts.
@@ -49,7 +49,8 @@ See the [Apple SDK inventory](#apple-sdk-inventory) and
 | [`Section.init`](https://developer.apple.com/documentation/swiftui/section) | `RemoteSection.init(_:footer:rows:)` | Partial | 0/10 (0%) | Title, footer and row builder with document styling. The row builder is named rows. | `sectionSeparatesItsRows` |
 | [`ForEach.init`](https://developer.apple.com/documentation/swiftui/foreach) | `RemoteForEach.init(_:content:)` | Partial | 1/7 (14.3%) | A Swift sequence expands while authoring. The wire format also has Loop, which the native Swift decoder expands for known bounds when opening the document. This ForEach initializer has no live collection or identity keyed by id. | — |
 | [`Spacer.init`](https://developer.apple.com/documentation/swiftui/spacer/init(minlength:)) | `RemoteSpacer.init()`<br>`RemoteSpacer.init(length:)` | Partial | 0/1 (0%) | The no-argument spacer takes leftover space. Length creates a fixed gap. SwiftUI minLength is a flexible minimum. | `aDecoratedSpacerLeavesRoomForFixedSiblings` |
-| [`Group`](https://developer.apple.com/documentation/swiftui/group) | — | Unavailable | — | No transparent group with SwiftUI modifier distribution. | — |
+| [`Group`](https://developer.apple.com/documentation/swiftui/group) | `RemoteGroup` | Partial | — | Group members remain separate layout children. Frame, padding and the other authoring layout wrappers are applied to each member and preserve inherited environment values. Grouping scenes and toolbars remains outside the document model. | `groupModifiersEmitTheSameWireAsIndividualModifiers`<br>`aGroupKeepsWeightedChildrenAndTheirGaps`<br>`aGroupAppliesEachLayoutModifierToEveryMember` (Apple comparison)<br>`groupThroughAViewBodyOrErasureKeepsItsMembers` |
+| [`Group.init`](https://developer.apple.com/documentation/swiftui/group/init(content:)) | `RemoteGroup.init(content:)` | Partial | 1/3 (33.3%) | Builds a group from a view content closure. SwiftUI's subview and section introspection initializers remain open. | `groupModifiersEmitTheSameWireAsIndividualModifiers`<br>`aGroupKeepsWeightedChildrenAndTheirGaps`<br>`aGroupAppliesEachLayoutModifierToEveryMember` (Apple comparison)<br>`groupThroughAViewBodyOrErasureKeepsItsMembers` |
 | `Divider.init` | `RemoteDivider.init(_:)`<br>`RemoteDivider.init(_:color:)` | Partial | 0/1 (0%) | Separators can be horizontal or vertical and accept a document color. SwiftUI uses the container orientation. | — |
 | `EmptyView.init` | `RemoteEmptyView.init()` | Comparable | 1/1 (100%) | An empty view authors no visible content. | — |
 | `LazyVStack` | — | Unavailable | — | There is no lazy vertical container in the authoring facade. | — |
@@ -169,6 +170,8 @@ These are scoped comparisons, so different rows can measure different behaviors.
 | `VStack.init` | 2/4 (50%) | Explicit positive spacing with fixed children<br>Explicit positive spacing with flexible children | Choose spacing automatically for each pair<br>Recompute gaps when a child becomes gone |
 | `ScrollView.init` | 1/3 (33.3%) | Scroll along one axis | Scroll along both axes in one container<br>Select scroll indicators through SwiftUI parameters |
 | `ForEach.init` | 1/3 (33.3%) | Create a row per input element when authoring | Update the collection after opening<br>Preserve state by element identity |
+| `Group` | 4/5 (80%) | Keep nested views separate in a stack<br>Apply layout modifiers to each member<br>Preserve existing flexible spacers and explicit stack spacing<br>Keep group members through a custom view, erasure or availability | Build scenes and toolbar content |
+| `Group.init` | 1/2 (50%) | Initialize from a view builder | Transform a SubviewsCollection or SectionCollection |
 | `Shape.rect` | 1/2 (50%) | Create a rectangle with .rect | Use a rounded rectangle factory |
 | `View.frame` | 2/4 (50%) | Fixed width or height<br>Alignment inside nested fixed frames | Full min/ideal/max constraints overload<br>SwiftUI overflow when a fixed child exceeds its parent |
 | `View.padding` | 2/3 (66.7%) | Explicit directional padding<br>Repeated explicit insets in modifier order | Platform-specific automatic insets |
@@ -1086,6 +1089,9 @@ The module column identifies the declaration owner when a name has several overl
 | `RemoteGraphicsContext.stroke(_:with:lineWidth:lineCap:lineJoin:)` | `func stroke(_ shape: RemoteDrawShape, with color: RemoteColor, lineWidth: Double = 1, lineCap: RemoteLineCap = .butt, lineJoin: RemoteLineJoin = .miter)` | `RcCreationSwiftUI` |
 | `RemoteGraphicsContext.translateBy(x:y:)` | `mutating func translateBy(x: CGFloat, y: CGFloat)` | `RcCreationSwiftUI` |
 | `RemoteGraphicsContext.translateBy(x:y:)` | `mutating func translateBy(x: RemoteFloat, y: RemoteFloat)` | `RcCreationSwiftUI` |
+| `RemoteGroup` | `struct RemoteGroup<Content> where Content : RemoteView` | `RcCreationSwiftUI` |
+| `RemoteGroup.Body` | `typealias Body = Never` | `RcCreationSwiftUI` |
+| `RemoteGroup.init(content:)` | `init(@RemoteViewBuilder content: () -> Content)` | `RcCreationSwiftUI` |
 | `RemoteHStack` | `struct RemoteHStack<Content> where Content : RemoteStackContent` | `RcCreationSwiftUI` |
 | `RemoteHStack.body` | `var body: some RemoteView { get }` | `RcCreationSwiftUI` |
 | `RemoteHStack.init(alignment:spacing:content:)` | `init(alignment: RemoteVerticalAlignment = .center, spacing: CGFloat, @RemoteViewBuilder content: () -> Content)` | `RcCreationSwiftUI` |

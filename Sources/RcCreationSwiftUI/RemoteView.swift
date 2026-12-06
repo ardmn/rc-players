@@ -113,7 +113,7 @@ extension RcCreation.RemoteModifiedContent: RemoteView {}
 extension RcCreation.RemoteCanvas: RemoteView {}
 
 struct AuthoredView<Content: RcCreation.RemoteView>: RemoteView, RcCreation.RemotePrimitive,
-  RcCreation.RemoteContentWrapping
+  RcCreation.RemoteContentWrapping, RcCreation.RemoteAuthoringGroup
 {
   typealias Body = Never
 
@@ -122,6 +122,12 @@ struct AuthoredView<Content: RcCreation.RemoteView>: RemoteView, RcCreation.Remo
   init(body: Content) { content = body }
 
   package var wrappedContent: any RcCreation.RemoteStackContent { content }
+
+  package func visitGroupMembers(
+    _ visit: RemoteAuthoringGroupVisitor, inGroupBuilder: Bool
+  ) throws(RemoteEncodingError) {
+    try visitAuthoringViews(content, inGroupBuilder: inGroupBuilder, visit)
+  }
 
   package func write(to writer: RcCreation.RemoteWriter) throws(RemoteEncodingError) {
     try writer.write(content)

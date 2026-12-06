@@ -64,6 +64,22 @@ RemoteColor.clear.frame(width: 30, height: 12)
 The authoring product also compounds repeated padding, offsets, and opacity. `RemoteCircle` centers the
 circle in its frame and uses half of the shorter side as its radius.
 
+### Transparent groups
+
+Use a group when a builder needs to collect several views and their parent should keep laying them
+out as separate children. The frame in this example applies to both letters, and the stack
+still inserts one gap between them.
+
+```swift
+RemoteHStack(spacing: 4) {
+  RemoteGroup {
+    RemoteText("A")
+    RemoteText("B")
+  }
+  .frame(width: 24, height: 24)
+}
+```
+
 ## Color, taps and clipping
 
 ```swift

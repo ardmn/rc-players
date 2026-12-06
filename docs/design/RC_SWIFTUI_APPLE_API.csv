@@ -3370,7 +3370,7 @@ SwiftUI,GridLayout.verticalSpacing,property,var verticalSpacing: CGFloat?,"Mac C
 SwiftUI,GridRow,struct,@frozen nonisolated struct GridRow<Content> where Content : View,"Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Unreviewed,,,
 SwiftUI,GridRow.Body,typealias,typealias Body = Never,"Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Unreviewed,,,
 SwiftUI,GridRow.init(alignment:content:),init,"nonisolated init(alignment: VerticalAlignment? = nil, @ContentBuilder content: () -> Content)","Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Unreviewed,,,
-SwiftUICore,Group,struct,@frozen struct Group<Content>,"Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Unavailable,,,
+SwiftUICore,Group,struct,@frozen struct Group<Content>,"Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Partial,RemoteGroup,,aGroupAppliesEachLayoutModifierToEveryMember
 SwiftUI,Group.Body,typealias,typealias Body = Group<Content>,"Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Unreviewed,,,
 SwiftUICore,Group.Body,typealias,typealias Body = Never,"Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Unreviewed,,,
 SwiftUI,Group.TabValue,typealias,typealias TabValue = Content.TabValue,"Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Unreviewed,,,
@@ -3380,14 +3380,14 @@ SwiftUI,Group.TableRowBody,typealias,typealias TableRowBody = Never,"Mac Catalys
 SwiftUI,Group.TableRowValue,typealias,typealias TableRowValue = Content.TableRowValue,"Mac Catalyst, iOS, macOS, visionOS",Unreviewed,,,
 SwiftUI,Group.body,property,@MainActor @preconcurrency var body: Group<Content> { get },"Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Unreviewed,,,
 SwiftUI,Group.body,property,@MainActor @preconcurrency var body: Never { get },"Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Unreviewed,,,
-SwiftUI,Group.init(content:),init,init<V>(@TabContentBuilder<V> content: () -> Content) where V == Content.TabValue,"Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Unreviewed,,,
-SwiftUI,Group.init(content:),init,"init<V>(@TabContentBuilder<V?> content: () -> Content) where V : Hashable, Content.TabValue == V?","Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Unreviewed,,,
-SwiftUI,Group.init(content:),init,nonisolated init(@SceneBuilder content: () -> Content),"Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Unreviewed,,,
-SwiftUI,Group.init(content:),init,"nonisolated init<R, C>(@TableColumnBuilder<R, C> content: () -> Content) where R == Content.TableRowValue, C == Content.TableColumnSortComparator","Mac Catalyst, iOS, macOS, visionOS",Unreviewed,,,
-SwiftUI,Group.init(content:),init,nonisolated init<R>(@TableRowBuilder<R> content: () -> Content) where R == Content.TableRowValue,"Mac Catalyst, iOS, macOS, visionOS",Unreviewed,,,
-SwiftUICore,Group.init(content:),init,@export(implementation) nonisolated init(@ContentBuilder content: () -> Content),"Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Unreviewed,,,
-SwiftUICore,Group.init(sections:transform:),init,"init<Base, Result>(sections view: Base, @ContentBuilder transform: @escaping (SectionCollection) -> Result) where Content == GroupSectionsOfContent<Base, Result>, Base : View, Result : View","Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Unreviewed,,,
-SwiftUICore,Group.init(subviews:transform:),init,"init<Base, Result>(subviews view: Base, @ContentBuilder transform: @escaping (SubviewsCollection) -> Result) where Content == GroupElementsOfContent<Base, Result>, Base : View, Result : View","Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Unreviewed,,,
+SwiftUI,Group.init(content:),init,init<V>(@TabContentBuilder<V> content: () -> Content) where V == Content.TabValue,"Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Partial,RemoteGroup.init(content:),Yes,aGroupAppliesEachLayoutModifierToEveryMember
+SwiftUI,Group.init(content:),init,"init<V>(@TabContentBuilder<V?> content: () -> Content) where V : Hashable, Content.TabValue == V?","Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Partial,RemoteGroup.init(content:),Yes,aGroupAppliesEachLayoutModifierToEveryMember
+SwiftUI,Group.init(content:),init,nonisolated init(@SceneBuilder content: () -> Content),"Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Partial,RemoteGroup.init(content:),Yes,aGroupAppliesEachLayoutModifierToEveryMember
+SwiftUI,Group.init(content:),init,"nonisolated init<R, C>(@TableColumnBuilder<R, C> content: () -> Content) where R == Content.TableRowValue, C == Content.TableColumnSortComparator","Mac Catalyst, iOS, macOS, visionOS",Partial,RemoteGroup.init(content:),Yes,aGroupAppliesEachLayoutModifierToEveryMember
+SwiftUI,Group.init(content:),init,nonisolated init<R>(@TableRowBuilder<R> content: () -> Content) where R == Content.TableRowValue,"Mac Catalyst, iOS, macOS, visionOS",Partial,RemoteGroup.init(content:),Yes,aGroupAppliesEachLayoutModifierToEveryMember
+SwiftUICore,Group.init(content:),init,@export(implementation) nonisolated init(@ContentBuilder content: () -> Content),"Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Partial,RemoteGroup.init(content:),Yes,aGroupAppliesEachLayoutModifierToEveryMember
+SwiftUICore,Group.init(sections:transform:),init,"init<Base, Result>(sections view: Base, @ContentBuilder transform: @escaping (SectionCollection) -> Result) where Content == GroupSectionsOfContent<Base, Result>, Base : View, Result : View","Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Partial,RemoteGroup.init(content:),No,aGroupAppliesEachLayoutModifierToEveryMember
+SwiftUICore,Group.init(subviews:transform:),init,"init<Base, Result>(subviews view: Base, @ContentBuilder transform: @escaping (SubviewsCollection) -> Result) where Content == GroupElementsOfContent<Base, Result>, Base : View, Result : View","Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Partial,RemoteGroup.init(content:),No,aGroupAppliesEachLayoutModifierToEveryMember
 SwiftUI,GroupBox,struct,"nonisolated struct GroupBox<Label, Content> where Label : View, Content : View","Mac Catalyst, iOS, macOS, visionOS",Unreviewed,,,
 SwiftUI,GroupBox.Body,typealias,typealias Body = some View,"Mac Catalyst, iOS, macOS, visionOS",Unreviewed,,,
 SwiftUI,GroupBox.body,property,nonisolated var body: some View { get },"Mac Catalyst, iOS, macOS, visionOS",Unreviewed,,,

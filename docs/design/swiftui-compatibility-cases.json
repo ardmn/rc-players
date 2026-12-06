@@ -126,13 +126,52 @@
   },
   {
     "section": "Containers",
-    "status": "Unavailable",
-    "behavior": "No transparent group with SwiftUI modifier distribution.",
+    "status": "Partial",
     "apple": "Group",
-    "missingRemote": [
+    "remote": [
       "RemoteGroup"
     ],
-    "documentation": "group"
+    "behavior": "Group members remain separate layout children. Frame, padding and the other authoring layout wrappers are applied to each member and preserve inherited environment values. Grouping scenes and toolbars remains outside the document model.",
+    "tests": [
+      "groupModifiersEmitTheSameWireAsIndividualModifiers",
+      "aGroupKeepsWeightedChildrenAndTheirGaps",
+      "aGroupAppliesEachLayoutModifierToEveryMember",
+      "groupThroughAViewBodyOrErasureKeepsItsMembers"
+    ],
+    "referenceTests": [
+      "aGroupAppliesEachLayoutModifierToEveryMember"
+    ],
+    "documentation": "group",
+    "scenarios": {
+      "Keep nested views separate in a stack": true,
+      "Apply layout modifiers to each member": true,
+      "Preserve existing flexible spacers and explicit stack spacing": true,
+      "Build scenes and toolbar content": false,
+      "Keep group members through a custom view, erasure or availability": true
+    }
+  },
+  {
+    "section": "Containers",
+    "status": "Partial",
+    "apple": "Group.init",
+    "remote": [
+      "RemoteGroup.init(content:)"
+    ],
+    "behavior": "Builds a group from a view content closure. SwiftUI's subview and section introspection initializers remain open.",
+    "tests": [
+      "groupModifiersEmitTheSameWireAsIndividualModifiers",
+      "aGroupKeepsWeightedChildrenAndTheirGaps",
+      "aGroupAppliesEachLayoutModifierToEveryMember",
+      "groupThroughAViewBodyOrErasureKeepsItsMembers"
+    ],
+    "referenceTests": [
+      "aGroupAppliesEachLayoutModifierToEveryMember"
+    ],
+    "documentation": "group/init(content:)",
+    "scenarios": {
+      "Initialize from a view builder": true,
+      "Transform a SubviewsCollection or SectionCollection": false
+    }
   },
   {
     "section": "Content and controls",

@@ -63,7 +63,7 @@ struct RemoteAuthoringProposal {
 }
 
 private struct AuthoringLayoutBox<Content: RemoteView>: RemoteView, RemotePrimitive,
-  RemoteFlexWeightReporting, RemoteAuthoringFlexReporting
+  RemoteFlexWeightReporting, RemoteAuthoringFlexReporting, RemoteAuthoringGroup
 {
   typealias Body = Never
 
@@ -71,8 +71,10 @@ private struct AuthoringLayoutBox<Content: RemoteView>: RemoteView, RemotePrimit
   let modifier: RemoteModifierElement
   var alignment: RemoteAlignment = .center
 
-  var authoringFlexAxes: RemoteAuthoringFlexAxes {
-    var axes = RcCreation.authoringFlexAxes(of: content)
+  var authoringFlexAxes: RemoteAuthoringFlexAxes { flexibleAxes(of: content) }
+
+  private func flexibleAxes(of member: some RemoteView) -> RemoteAuthoringFlexAxes {
+    var axes = RcCreation.authoringFlexAxes(of: member)
     if case .frame(let width, let height) = modifier {
       if width != nil { axes.remove(.horizontal) }
       if height != nil { axes.remove(.vertical) }
@@ -82,12 +84,30 @@ private struct AuthoringLayoutBox<Content: RemoteView>: RemoteView, RemotePrimit
 
   package var containsFlexWeight: Bool { !authoringFlexAxes.isEmpty }
 
+  package func visitGroupMembers(
+    _ visit: RemoteAuthoringGroupVisitor, inGroupBuilder: Bool
+  ) throws(RemoteEncodingError) {
+    try visitAuthoringViews(content) { member throws(RemoteEncodingError) in
+      try visit(
+        AuthoringLayoutBox<AnyRemoteView>(
+          content: AnyRemoteView(member), modifier: modifier, alignment: alignment))
+    }
+  }
+
   package func write(to writer: RemoteWriter) throws(RemoteEncodingError) {
+    try visitAuthoringViews(content) { member throws(RemoteEncodingError) in
+      try writeSingle(member, to: writer)
+    }
+  }
+
+  private func writeSingle(_ member: some RemoteView, to writer: RemoteWriter)
+    throws(RemoteEncodingError)
+  {
     let proposal = writer.unshadowedAuthoringProposal?.inside(modifier) ?? .init()
+    let axes = flexibleAxes(of: member)
     try writer.withModifier(modifier) { () throws(RemoteEncodingError) in
       try writer.writeAuthoringBox(
-        content, alignment: alignment, flexibleAxes: authoringFlexAxes,
-        proposal: proposal)
+        member, alignment: alignment, flexibleAxes: axes, proposal: proposal)
     }
   }
 }

@@ -157,6 +157,16 @@
     "Group": [
       "@frozen struct Group<Content>"
     ],
+    "Group.init": [
+      "@export(implementation) nonisolated init(@ContentBuilder content: () -> Content)",
+      "init<Base, Result>(sections view: Base, @ContentBuilder transform: @escaping (SectionCollection) -> Result) where Content == GroupSectionsOfContent<Base, Result>, Base : View, Result : View",
+      "init<Base, Result>(subviews view: Base, @ContentBuilder transform: @escaping (SubviewsCollection) -> Result) where Content == GroupElementsOfContent<Base, Result>, Base : View, Result : View",
+      "init<V>(@TabContentBuilder<V> content: () -> Content) where V == Content.TabValue",
+      "init<V>(@TabContentBuilder<V?> content: () -> Content) where V : Hashable, Content.TabValue == V?",
+      "nonisolated init(@SceneBuilder content: () -> Content)",
+      "nonisolated init<R, C>(@TableColumnBuilder<R, C> content: () -> Content) where R == Content.TableRowValue, C == Content.TableColumnSortComparator",
+      "nonisolated init<R>(@TableRowBuilder<R> content: () -> Content) where R == Content.TableRowValue"
+    ],
     "HStack.init": [
       "nonisolated init(alignment: VerticalAlignment = .center, spacing: CGFloat? = nil, @ContentBuilder content: () -> Content)"
     ],
@@ -733,6 +743,11 @@
     ],
     "Grid": [],
     "Group": [],
+    "Group.init": [
+      "Group.init(content:)",
+      "Group.init(sections:transform:)",
+      "Group.init(subviews:transform:)"
+    ],
     "HStack.init": [
       "HStack.init(alignment:spacing:content:)"
     ],
