@@ -1,5 +1,24 @@
 # Changelog
 
+## [4.6.0](https://github.com/yschimke/rc-players/compare/v4.5.2...v4.6.0) (2026-12-06)
+
+
+### Features
+
+* **rune:** add Rune-native Remote Compose player and share core runtime state ([#1056](https://github.com/yschimke/rc-players/issues/1056)) ([1f18315](https://github.com/yschimke/rc-players/commit/1f18315b6aba5db1a1949b485b27c78775091fa9))
+
+
+### Bug Fixes
+
+* **compose:** bound operations per outermost draw ([#1059](https://github.com/yschimke/rc-players/issues/1059)) ([dffc7c6](https://github.com/yschimke/rc-players/commit/dffc7c6d59d302d207fe2dc60c336446364d174d))
+* **compose:** cap remote sizes before Compose Constraints ([#1035](https://github.com/yschimke/rc-players/issues/1035)) ([d4dba09](https://github.com/yschimke/rc-players/commit/d4dba09b8e5685d9860ed5943335fd520e0a2b08))
+* **deps:** pin rust crate image to =0.25.10 ([#1057](https://github.com/yschimke/rc-players/issues/1057)) ([1aa1cc5](https://github.com/yschimke/rc-players/commit/1aa1cc589d66efb13e135ce7dd374278b2905637))
+* **deps:** update rune digest to 2fb3f3e ([#1061](https://github.com/yschimke/rc-players/issues/1061)) ([b64c5db](https://github.com/yschimke/rc-players/commit/b64c5db7cd745d999e0e516557047343c551b85f))
+* **deps:** update rune digest to 6787ae4 ([#1058](https://github.com/yschimke/rc-players/issues/1058)) ([84619b3](https://github.com/yschimke/rc-players/commit/84619b3b9d62c431561edf303ed969da9a57dbbd))
+* **deps:** update rune digest to 9e142df ([#1062](https://github.com/yschimke/rc-players/issues/1062)) ([399071e](https://github.com/yschimke/rc-players/commit/399071e719de6bc7875c6c3b687382fefc588605))
+* **players:** preserve named float override ownership ([#1060](https://github.com/yschimke/rc-players/issues/1060)) ([c653274](https://github.com/yschimke/rc-players/commit/c653274409e68aa1355880f6e40063b3fc61b549))
+* **runtime:** accept non-finite float-array elements and keep signed-zero float semantics ([#1040](https://github.com/yschimke/rc-players/issues/1040)) ([fa27acc](https://github.com/yschimke/rc-players/commit/fa27acce663375260cdfa46dcc6a1621c7c0ff34))
+
 ## [4.5.2](https://github.com/yschimke/rc-players/compare/v4.5.1...v4.5.2) (2026-12-04)
 
 
