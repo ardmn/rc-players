@@ -35,8 +35,12 @@
     private static let nonemptyStateTextID = 112
     private static let documentVersion = 7
     private static let documentSize = (width: 160, height: 100)
-    private static let fieldSize: (width: Float, height: Float) = (120, 32)
-    private static let labelSize: (width: Float, height: Float) = (100, 20)
+    /// Any exact field size that holds the label below with room around it.
+    private static let fieldWidth: Float = 120
+    private static let fieldHeight: Float = 32
+    /// Wide and tall enough for one 16-point line of `initialText` and the edits.
+    private static let labelWidth: Float = 100
+    private static let labelHeight: Float = 20
     private static let labelFontSize: Float = 16
     private static let columnSpacing: Float = 8
     private static let columnID = 2
@@ -60,10 +64,11 @@
       wire.beginRoot()
       wire.u8(Op.layoutColumn).int(columnID).int(NativeTestWire.noAnimationID).int(1).int(1)
         .float(columnSpacing)
-      wire.editableTextInput(id: fieldID, textID: textID, size: fieldSize)
+      wire.editableTextInput(
+        id: fieldID, textID: textID, size: (width: fieldWidth, height: fieldHeight))
       wire.fixedLabel(
-        id: fieldLabelID, textID: textID, fontSize: labelFontSize, width: labelSize.width,
-        height: options.labelsHaveFixedSize ? labelSize.height : nil)
+        id: fieldLabelID, textID: textID, fontSize: labelFontSize, width: labelWidth,
+        height: options.labelsHaveFixedSize ? labelHeight : nil)
       wire.end(2)
       if let action = options.mirrorClickAction {
         wire.u8(Op.layoutBox).int(mirrorClickBoxID).int(NativeTestWire.noAnimationID).int(1).int(1)
@@ -71,8 +76,8 @@
       }
       if options.labelsHaveFixedSize {
         wire.fixedLabel(
-          id: mirrorLabelID, textID: textID, fontSize: labelFontSize, width: labelSize.width,
-          height: labelSize.height)
+          id: mirrorLabelID, textID: textID, fontSize: labelFontSize, width: labelWidth,
+          height: labelHeight)
         wire.end()
       } else {
         wire.text(id: mirrorLabelID, reading: textID)

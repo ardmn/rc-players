@@ -3113,7 +3113,9 @@ enum NativeSwiftDocumentDecoder {
           !producedTextIDs.contains(textID), !initialText.contains(where: \.isNewline)
         else {
           throw NativeSwiftCoreError.malformed(
-            offset: offset, reason: "TextInputLayout requires single-line DATA_TEXT")
+            offset: offset,
+            reason:
+              "\(NativeSwiftNodeSnapshot.textInputComponentKind) requires single-line DATA_TEXT")
         }
       }
     }
