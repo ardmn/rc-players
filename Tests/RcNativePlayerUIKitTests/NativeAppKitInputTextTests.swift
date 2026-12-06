@@ -82,7 +82,8 @@
 
     @Test func stateLayoutRebuildKeepsTheActiveEditorAndItsSelection() throws {
       let document = try NativeAppKitWindowController.makeView(
-        data: wireTextInput(stateLayout: true), inputs: .init(editable: true))
+        data: wireTextInput(stateLayout: true, fixedPlacements: true), inputs: .init(editable: true)
+      )
       let window = NSWindow(
         contentRect: document.bounds, styleMask: [.titled], backing: .buffered, defer: false)
       defer { window.orderOut(nil) }
@@ -109,11 +110,15 @@
       #expect(editor.selectedRange() == NSRange(location: 7, length: 0))
     }
 
-    @Test func rejectedEditDoesNotChangeTheVisibleDocumentOrTheNextAcceptedEdit() throws {
-      let limits = try RemoteComposeNativeExecutionLimits(maximumTextBytes: 20)
+    @Test(arguments: [false, true])
+    func rejectedEditDoesNotChangeTheVisibleDocumentOrTheNextAcceptedEdit(limitWork: Bool) throws {
+      let limits = try RemoteComposeNativeExecutionLimits().copy(
+        maximumTextBytes: limitWork ? nil : 20,
+        maximumFrameWork: limitWork ? 24 : nil)
       var errors: [String] = []
       let document = try NativeAppKitWindowController.makeView(
-        data: wireTextInput(), executionLimits: limits, inputs: .init(editable: true),
+        data: wireTextInput(fixedPlacements: true), executionLimits: limits,
+        inputs: .init(editable: true),
         onError: { errors.append($0) })
       let window = NSWindow(
         contentRect: document.bounds, styleMask: [.titled], backing: .buffered, defer: false)
@@ -135,6 +140,44 @@
       #expect(mirroredLabel.stringValue == "initial")
       replaceText(in: editor, with: "edited")
       #expect(mirroredLabel.stringValue == "edited")
+    }
+
+    @Test(arguments: [true, false])
+    func reflowsOnlyWhenTextCanChangeTheEnclosingGeometry(fixedPlacements: Bool) throws {
+      let document = try NativeAppKitWindowController.makeView(
+        data: wireTextInput(fixedPlacements: fixedPlacements), inputs: .init(editable: true))
+      let window = NSWindow(
+        contentRect: document.bounds, styleMask: [.titled], backing: .buffered, defer: false)
+      defer { window.orderOut(nil) }
+      window.contentView = document
+      window.makeKeyAndOrderFront(nil)
+      document.layoutSubtreeIfNeeded()
+      let primary = try #require(label(in: document, withComponentID: 4))
+      let mirror = try #require(label(in: document, withComponentID: 5))
+      let sibling = try #require(component(in: document, withID: 90))
+      let initialSiblingFrame = sibling.frame
+      click(in: window, on: primary)
+      let field = try #require(activeEditor(in: document))
+      let editor = try #require(field.currentEditor() as? NSTextView)
+      #expect(!sibling.needsLayout)
+
+      replaceText(in: editor, with: "")
+
+      #expect(mirror.stringValue == "")
+      #expect(window.firstResponder === editor)
+      #expect(editor.selectedRange() == NSRange(location: 0, length: 0))
+      #expect(sibling.needsLayout == !fixedPlacements)
+      document.layoutSubtreeIfNeeded()
+      #expect((sibling.frame == initialSiblingFrame) == fixedPlacements)
+
+      let retyped = "retyped"
+      replaceText(in: editor, with: retyped)
+
+      #expect(mirror.stringValue == retyped)
+      #expect(field.currentEditor() === editor)
+      #expect(window.firstResponder === editor)
+      #expect(editor.selectedRange() == NSRange(location: retyped.utf16.count, length: 0))
+      #expect(sibling.needsLayout == !fixedPlacements)
     }
 
     @Test func readOnlyHostRendersTheBoundContentWithoutEnteringEditMode() throws {
@@ -162,12 +205,13 @@
       return view.subviews.lazy.compactMap { self.activeEditor(in: $0) }.first
     }
 
+    private func component(in view: NSView, withID id: Int) -> NSView? {
+      if view.accessibilityIdentifier() == "rc-native-component-\(id)" { return view }
+      return view.subviews.reversed().lazy.compactMap { self.component(in: $0, withID: id) }.first
+    }
+
     private func label(in view: NSView, withComponentID id: Int) -> NSTextField? {
-      if view.accessibilityIdentifier() == "rc-native-component-\(id)" {
-        return view.subviews.compactMap { $0 as? NSTextField }.first
-      }
-      return view.subviews.reversed().lazy.compactMap { self.label(in: $0, withComponentID: id) }
-        .first
+      component(in: view, withID: id)?.subviews.compactMap { $0 as? NSTextField }.first
     }
 
     private func click(in window: NSWindow, on target: NSView) {
@@ -185,7 +229,9 @@
       RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.02))
     }
 
-    private func wireTextInput(stateLayout: Bool = false, mirrorAction: Int? = nil) -> Data {
+    private func wireTextInput(
+      stateLayout: Bool = false, mirrorAction: Int? = nil, fixedPlacements: Bool = false
+    ) -> Data {
       typealias Op = NativeSwiftWireOpcode
       let textID = 20
       let lengthID = 110
@@ -212,12 +258,22 @@
       // CoreText: component id, font size and maximum lines.
       wire.u8(Op.coreText).int(textID).u8(0).u8(3).u8(1).int(4).u8(5).float(16).u8(11).int(1)
       wire.u8(Op.modifierWidth).int(NativeSwiftDimensionType.exact).float(100)
+      if fixedPlacements {
+        wire.u8(Op.modifierHeight).int(NativeSwiftDimensionType.exact).float(20)
+      }
       wire.u8(Op.containerEnd).u8(Op.containerEnd)
       if let mirrorAction {
         wire.u8(Op.layoutBox).int(9).int(-1).int(1).int(1)
         wire.u8(Op.modifierClick).u8(Op.hostAction).int(mirrorAction).u8(Op.containerEnd)
       }
-      wire.text(id: 5, reading: textID)
+      if fixedPlacements {
+        wire.u8(Op.coreText).int(textID).u8(0).u8(3).u8(1).int(5).u8(5).float(16).u8(11).int(1)
+        wire.u8(Op.modifierWidth).int(NativeSwiftDimensionType.exact).float(100)
+        wire.u8(Op.modifierHeight).int(NativeSwiftDimensionType.exact).float(20)
+        wire.u8(Op.containerEnd)
+      } else {
+        wire.text(id: 5, reading: textID)
+      }
       if mirrorAction != nil { wire.u8(Op.containerEnd) }
       if stateLayout {
         wire.u8(Op.layoutState).int(6).int(-1).int(1).int(1).int(lengthID)
@@ -225,6 +281,7 @@
         wire.text(id: 8, reading: nonemptyID)
         wire.u8(Op.containerEnd)
       }
+      wire.box(id: 90, size: 10)
       wire.u8(Op.containerEnd).u8(Op.containerEnd)
       return wire.data
     }

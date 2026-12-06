@@ -16,13 +16,13 @@ import Testing
 
   private func openTextInput(
     attributes: [(Attribute, Int)] = defaults, withText: Bool = true, computed: Bool = false,
-    nestedField: Bool = false
+    nestedField: Bool = false, derivedText: Bool = true, fontFamilyReader: Bool = false
   ) throws -> NativeSwiftDocumentSession {
     typealias Op = NativeSwiftWireOpcode
     return try ResolutionTestDocument.session { document in
       if withText { document.text(id: textID, "initial") }
       document.text(id: 22, " shown")
-      document.textMerge(into: derivedID, textID, 22)
+      if derivedText { document.textMerge(into: derivedID, textID, 22) }
       if computed { document.textFromFloat(textID, .literal(1)) }
       document.root { root in
         root.container({ field in
@@ -46,7 +46,10 @@ import Testing
           field.u8(Op.layoutTextInput).int(textInputID).int(-1).int(textID).u16(attributes.count)
           for (id, value) in attributes { field.u8(id.rawValue).int(value) }
         }
-        root.container({ _ in }) { $0.u8(Op.coreText).int(derivedID).u16(0) }
+        root.container({ _ in }) { mirror in
+          mirror.u8(Op.coreText).int(derivedText ? derivedID : textID).u16(fontFamilyReader ? 1 : 0)
+          if fontFamilyReader { mirror.u8(NativeSwiftTextProperty.fontFamily).int(textID) }
+        }
       }
     }
   }
@@ -66,6 +69,16 @@ import Testing
     let visible = try #require(after.root.children.first?.children.first?.text?.value)
     #expect(visible.utf8.elementsEqual(decomposed.utf8))
     #expect(after.root.children.last?.text?.value == "é shown")
+  }
+
+  @Test func directTextPlacementPathsExcludeComputedAndFontConsumers() throws {
+    let direct = try openTextInput(derivedText: false)
+    let computed = try openTextInput()
+    let font = try openTextInput(derivedText: false, fontFamilyReader: true)
+
+    #expect(direct.fixedTextPlacementPaths(componentID: textInputID) == [[0, 0], [1]])
+    #expect(computed.fixedTextPlacementPaths(componentID: textInputID) == nil)
+    #expect(font.fixedTextPlacementPaths(componentID: textInputID) == nil)
   }
 
   @Test func nestedTextInputKeepsItsOwnLabelWhenTheTextIDIsShared() throws {

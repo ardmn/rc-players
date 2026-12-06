@@ -1647,6 +1647,7 @@ private final class NativeMacDocumentView: NSView, NSTextFieldDelegate {
     let field: NSTextField
     let componentID: Int
     let labelComponentID: Int?
+    let fixedPlacementPaths: [[Int]]?
     weak var target: NativeMacComponentView?
     weak var anchor: NativeMacComponentView?
     weak var label: NSTextField?
@@ -1961,6 +1962,7 @@ private final class NativeMacDocumentView: NSView, NSTextFieldDelegate {
     field.setAccessibilityLabel(target.node.accessibility?.contentDescription)
     textInputEditor = TextInputEditor(
       field: field, componentID: id, labelComponentID: input.labelComponentID,
+      fixedPlacementPaths: session.fixedTextPlacementPaths(componentID: id),
       target: target, anchor: anchor, label: label)
     target.addSubview(field, positioned: .above, relativeTo: nil)
     updateTextInputLayout()
@@ -2084,7 +2086,9 @@ private final class NativeMacDocumentView: NSView, NSTextFieldDelegate {
         timeSeconds: timeSeconds, wallClock: wallClock, measuredComponents: appliedMeasurements)
       let effects = candidate.takeFrameEffects()
       session = candidate
-      try install(next, events: effects, usesMeasurements: !appliedMeasurements.isEmpty)
+      try install(
+        next, events: effects, usesMeasurements: !appliedMeasurements.isEmpty,
+        fixedTextEdit: editor.fixedPlacementPaths)
       snapshotTimeSeconds = timeSeconds
       snapshotWallClock = wallClock
       for effect in effects { deliver(effect) }
@@ -2173,7 +2177,8 @@ private final class NativeMacDocumentView: NSView, NSTextFieldDelegate {
     _ next: NativeSwiftDocumentSnapshot,
     events: [NativeSwiftEvent] = [],
     report suppliedReport: NativeMacPolicyReport? = nil,
-    usesMeasurements: Bool = false
+    usesMeasurements: Bool = false,
+    fixedTextEdit: [[Int]]? = nil
   ) throws {
     let report: NativeMacPolicyReport
     if let suppliedReport {
@@ -2188,6 +2193,13 @@ private final class NativeMacDocumentView: NSView, NSTextFieldDelegate {
     }
     try NativeMacPolicy.validate(
       events: events, against: report, executionLimits: executionLimits, editorText: standaloneText)
+    if let fixedTextEdit, events.isEmpty, !usesMeasurements, stateTransition == nil,
+      !next.needsContinuousFrames, !next.needsWallClockRefresh, next.hostWakeAfter == nil,
+      next.boundComponents.isEmpty, reportedDiagnostics == report.diagnostics,
+      installFixedTextEdit(next, paths: fixedTextEdit)
+    {
+      return
+    }
     let outgoing = component
     let changedStateLayoutIDs = changedStateLayouts(
       from: snapshot.root, to: next.root)
@@ -2254,6 +2266,36 @@ private final class NativeMacDocumentView: NSView, NSTextFieldDelegate {
       outgoing?.removeFromSuperview()
     }
     finishInstall()
+  }
+
+  private func installFixedTextEdit(_ next: NativeSwiftDocumentSnapshot, paths: [[Int]]) -> Bool {
+    var placements: [(view: NativeMacComponentView, node: NativeMacNode)] = []
+    placements.reserveCapacity(paths.count)
+    for path in paths {
+      var view: NativeMacComponentView = component
+      var node = next.root
+      for index in path {
+        guard view.componentChildren.indices.contains(index), node.children.indices.contains(index)
+        else { return false }
+        view = view.componentChildren[index]
+        node = node.children[index]
+      }
+      guard view.canUpdateFixedText(with: node) else { return false }
+      placements.append((view, node))
+    }
+    // The admitted snapshot remains authoritative. Fixed leaf dimensions let the current host
+    // layout and its ancestor caches stand: parent size resolution ignores intrinsic text size
+    // on both axes, while the label still gets its usual leaf layout and accessibility update.
+    snapshot = next
+    currentSnapshotUsesMeasurements = false
+    for (view, node) in placements {
+      view.update(
+        node: node, images: images, fontNames: fonts.namesByID,
+        conformanceFontName: conformanceFontName)
+      view.layoutSubtreeIfNeeded()
+    }
+    updateTextInputLayout()
+    return true
   }
 
   private func finishInstall() {
@@ -2967,7 +3009,8 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   /// conformance corpus's `tree` probe reads.
   ///
   /// Replaced in place when the document view reconciles a newer snapshot onto this view (see
-  /// `canUpdate(with:images:)`), so gesture handlers always dispatch against the current node.
+  /// `canUpdate(with:images:)`). This view owns its child views; retaining their snapshots here
+  /// would keep obsolete trees alive when an edit updates only a few descendants.
   private(set) var node: NativeMacNode
   /// What the shared layout engine reads of `node`, kept in step with it.
   private(set) var layoutNode: NativeLayoutNode
@@ -3018,6 +3061,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     onGesture: @escaping (Int, NativeSwiftGestureKind, NativeSwiftPointerSample?) -> Void
   ) {
     self.node = node
+    self.node.discardChildSnapshots()
     layoutNode = NativeLayoutNode(snapshot: node)
     self.onGesture = onGesture
     self.offscreenTargets = offscreenTargets
@@ -3088,6 +3132,17 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     }
   }
 
+  func canUpdateFixedText(with next: NativeMacNode) -> Bool {
+    func isExact(_ type: Int) -> Bool {
+      type == NativeSwiftDimensionType.exact || type == NativeSwiftDimensionType.exactDp
+    }
+    return node.componentID == next.componentID && node.kind == .text && next.kind == .text
+      && node.widthType == next.widthType && node.heightType == next.heightType
+      && isExact(next.widthType) && isExact(next.heightType)
+      && node.widthValue == next.widthValue && node.heightValue == next.heightValue
+      && labels.count == 1 && componentChildren.isEmpty && next.children.isEmpty
+  }
+
   /// Applies a newer snapshot of the same component to this view and reconciles its children.
   ///
   /// Everything the initializer derives from the node is re-derived here; frames are left to the
@@ -3100,6 +3155,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     conformanceFontName: String?
   ) {
     node = next
+    node.discardChildSnapshots()
     layoutNode = NativeLayoutNode(snapshot: next)
     // A FitBox parent sets this again during its layout, exactly as it does on a fresh view.
     ignoresOwnVisibility = false

@@ -8,7 +8,9 @@ unhandled content opens one AppKit editor at the first `CoreText` bound to the f
 Without a matching label, the editor fills the layout. Typing updates the document string and its
 other bindings. Enter, losing focus, or clicking elsewhere in the window dismisses the editor. An
 active editor keeps its focus and selection in an unrelated StateLayout transition.
-The native host validates edits against the same text and frame work budgets as other updates.
+The native host resolves and validates the whole candidate against the same budgets as other
+updates. For static documents with sparse direct text bindings and fixed-size text components,
+AppKit updates only those labels. Layout-dependent bindings use ordinary reconciliation.
 
 Set `inputFlags` to the single-line flag. The keyboard type can be unspecified or plain text, and the IME action can be
 none or default. Other non-default options, including hints, multiline editing, and secure entry, fail decoding. A native

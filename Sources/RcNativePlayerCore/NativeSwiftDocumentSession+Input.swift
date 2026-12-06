@@ -39,6 +39,59 @@ extension NativeSwiftDocumentSession {
     return (value, nil)
   }
 
+  /// Child indices for direct text consumers in a static, presentation-only document.
+  /// A renderer can cache these paths for this edit session and check its own geometry before
+  /// installing only the new labels. The caller still resolves and admits the complete candidate.
+  @_spi(RemoteComposeController)
+  public func fixedTextPlacementPaths(componentID: Int) -> [[Int]]? {
+    guard let id = document.nodes[componentID]?.textInputID,
+      !document.needsContinuousFrames, !document.needsWallClockRefresh,
+      document.operationCensus.allSatisfy(Self.isStaticTextPlacementOperation)
+    else { return nil }
+
+    var path: [Int] = []
+    var placements: [[Int]] = []
+    // A sparse update is useful while its indexed visits cost fewer steps than a full tree walk.
+    // This also keeps storage linear in the node count when many labels share the edited text.
+    var remainingVisits = document.nodes.count
+    func collect(_ node: ParsedNode) -> Bool {
+      if let text = node.text {
+        // These text IDs change label style and host font registration, not just the visible value.
+        guard text.familyID != id, !text.fontSettingTagIDs.contains(id) else { return false }
+        if text.textID == id {
+          guard node.commands.isEmpty, node.children.isEmpty, text.autosize == nil,
+            path.count < remainingVisits
+          else { return false }
+          remainingVisits -= path.count
+          placements.append(path)
+        }
+      }
+      for (index, child) in node.children.enumerated() {
+        path.append(index)
+        if !collect(child) { return false }
+        path.removeLast()
+      }
+      return true
+    }
+    return collect(document.root) && !placements.isEmpty ? placements : nil
+  }
+
+  private static func isStaticTextPlacementOperation(_ opcode: Int) -> Bool {
+    typealias Op = NativeSwiftWireOpcode
+    // This list describes a tree with stable child indices and no consumers of DATA_TEXT outside
+    // CoreText/TextLayout. Unknown/new operations use ordinary resolution and reconciliation.
+    return switch opcode {
+    case Op.header, Op.dataText, Op.colorConstant, Op.layoutRoot, Op.layoutContent,
+      Op.layoutBox, Op.layoutRow, Op.layoutColumn, Op.layoutTextInput, Op.coreText, Op.layoutText,
+      Op.modifierWidth, Op.modifierHeight, Op.modifierWidthIn, Op.modifierHeightIn,
+      Op.modifierPadding, Op.modifierBackground, Op.modifierBorder, Op.modifierClipRect,
+      Op.modifierRoundedClipRect, Op.containerEnd:
+      true
+    default:
+      false
+    }
+  }
+
   /// Updates a text input's DATA_TEXT. The next resolution publishes its dependent values.
   @_spi(RemoteComposeController)
   public func editTextInput(_ value: String, componentID: Int) -> Bool {
