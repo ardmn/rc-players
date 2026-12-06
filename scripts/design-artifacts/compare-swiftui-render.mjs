@@ -73,7 +73,89 @@ function hasUnmarkedPaint(png, offset, mark) {
   return png.data[offset] !== 255 || png.data[offset + 1] !== 255 || png.data[offset + 2] !== 255;
 }
 
-function compareMasks(apple, remote) {
+function measureShapeFactories(png) {
+  if (png.width !== 92 || png.height !== 84) {
+    throw new Error(`Shape fixture requires 92×84, rendered ${png.width}×${png.height}`);
+  }
+  const shapes = [
+    { channel: 0, x: 12, y: 0, width: 16, height: 16 },
+    { channel: 2, x: 52, y: 0, width: 30, height: 22 },
+    { channel: 0, x: 0, y: 42, width: 16, height: 16 },
+    { channel: 2, x: 28, y: 30, width: 22, height: 30 },
+  ];
+  const maxExteriorIntensity = 8;
+  const minCoveredIntensity = 211;
+  const bounds = shapes.map(() => [Infinity, Infinity, -Infinity, -Infinity]);
+  const coverage = shapes.map(() => 0);
+  for (let y = 0; y < png.height; y++) {
+    for (let x = 0; x < png.width; x++) {
+      const offset = 4 * (y * png.width + x);
+      const inside = (shape, margin) => {
+        const rx = shape.width / 2;
+        const ry = shape.height / 2;
+        // Nearest or farthest point of the square footprint; 0.5 means one physical pixel.
+        const dx = Math.max(0, Math.abs(x + 0.5 - shape.x - rx) - margin);
+        const dy = Math.max(0, Math.abs(y + 0.5 - shape.y - ry) - margin);
+        return Math.hypot(dx / rx, dy / ry) <= 1;
+      };
+      const index = shapes.findIndex((shape) => inside(shape, 1));
+      const shape = shapes[index];
+      const [red, green, blue, alpha] = png.data.subarray(offset, offset + 4);
+      const intensity = !shape ? 0 : shape.channel === 0 ? red : blue;
+      if (alpha !== 255 || green !== 0 || red + blue !== intensity ||
+          (shape && ((inside(shape, -1) && intensity !== 255) ||
+                     (inside(shape, -0.5) && intensity < minCoveredIntensity) ||
+                     (!inside(shape, 0.5) && intensity > maxExteriorIntensity)))) {
+        throw new Error(`Unexpected shape color or opacity at (${x}, ${y})`);
+      }
+      if (shape) coverage[index] += intensity;
+      if (intensity > 150) {
+        const box = bounds[index];
+        box[0] = Math.min(box[0], x);
+        box[1] = Math.min(box[1], y);
+        box[2] = Math.max(box[2], x);
+        box[3] = Math.max(box[3], y);
+      }
+    }
+  }
+  for (const [index, { x, y, width, height }] of shapes.entries()) {
+    const expected = [x, y, x + width - 1, y + height - 1];
+    if (bounds[index].some((value, edge) => value !== expected[edge])) {
+      throw new Error(`Expected shape bounds ${expected}, rendered ${bounds[index]}`);
+    }
+  }
+  return coverage;
+}
+
+function checkShapeFactories(apple, remote) {
+  const expectedCoverage = measureShapeFactories(apple);
+  const actualCoverage = measureShapeFactories(remote);
+  // Measured across all 13 backends: exterior spill ≤6, fully covered edge intensity ≥211,
+  // paired contour difference ≤96 and per-shape intensity sum difference ≤5.24%.
+  const maxContourDifference = 96;
+  const maxCoverageDifference = 0.06;
+  for (let offset = 0; offset < apple.data.length; offset += 4) {
+    const expected = apple.data[offset] + apple.data[offset + 2];
+    const actual = remote.data[offset] + remote.data[offset + 2];
+    if (Math.abs(expected - actual) > maxContourDifference) {
+      const x = (offset / 4) % apple.width;
+      const y = Math.floor(offset / 4 / apple.width);
+      throw new Error(`Shape contour intensity differs at (${x}, ${y}): ${expected} vs ${actual}`);
+    }
+  }
+  for (const [index, expected] of expectedCoverage.entries()) {
+    const difference = Math.abs(expected - actualCoverage[index]) / expected;
+    if (difference > maxCoverageDifference) {
+      throw new Error(`Shape ${index + 1} coverage differs by ${(difference * 100).toFixed(1)}%`);
+    }
+  }
+}
+
+function compareMasks(apple, remote, id) {
+  if (id === "shape-factories") {
+    checkShapeFactories(apple, remote);
+    return 0;
+  }
   if (apple.width !== remote.width || apple.height !== remote.height) {
     throw new Error(`Expected ${apple.width}×${apple.height}, rendered ${remote.width}×${remote.height}`);
   }
@@ -128,7 +210,7 @@ function check(root, lanes) {
           }
         }
         const alphaDifferencePixels = compareMasks(
-          capture(root, referenceLane, id), capture(root, lane, id),
+          capture(root, referenceLane, id), capture(root, lane, id), id,
         );
         results.push({ lane, id, status: "pass", alphaDifferencePixels });
       } catch (error) {

@@ -338,6 +338,12 @@
       "nonisolated init<V>(_ titleKey: LocalizedStringKey, @TableRowBuilder<V> content: () -> Content) where Parent == TableHeaderRowContent<V, Text>, Footer == EmptyTableRowContent<V>, V == Content.TableRowValue",
       "nonisolated init<V>(_ titleKey: LocalizedStringKey, isExpanded: Binding<Bool>, @TableRowBuilder<V> content: () -> Content) where Parent == TableHeaderRowContent<V, Text>, Footer == EmptyTableRowContent<V>, V == Content.TableRowValue"
     ],
+    "Shape.circle": [
+      "@export(implementation) static var circle: Circle { get }"
+    ],
+    "Shape.ellipse": [
+      "@export(implementation) static var ellipse: Ellipse { get }"
+    ],
     "Shape.fill": [
       "@export(implementation) nonisolated func fill<S>(_ content: S = .foreground, style: FillStyle = FillStyle()) -> _ShapeView<Self, S> where S : ShapeStyle",
       "nonisolated func fill(style: FillStyle = FillStyle()) -> some View",
@@ -847,6 +853,8 @@
       "Section.init(header:footer:content:)",
       "Section.init(isExpanded:content:header:)"
     ],
+    "Shape.circle": [],
+    "Shape.ellipse": [],
     "Shape.fill": [
       "Shape.fill(_:style:)",
       "Shape.fill(style:)"

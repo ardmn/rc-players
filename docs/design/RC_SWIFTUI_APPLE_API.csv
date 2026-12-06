@@ -6429,9 +6429,9 @@ SwiftUICore,Shape.body,property,"nonisolated var body: _ShapeView<Self, Foregrou
 SwiftUI,Shape.buttonBorder,type.property,static var buttonBorder: ButtonBorderShape { get },"Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Unreviewed,,,
 SwiftUICore,Shape.capsule,type.property,@export(implementation) static var capsule: Capsule { get },"Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Unreviewed,,,
 SwiftUICore,Shape.capsule(style:),type.method,@export(implementation) static func capsule(style: RoundedCornerStyle) -> Self,"Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Unreviewed,,,
-SwiftUICore,Shape.circle,type.property,@export(implementation) static var circle: Circle { get },"Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Unreviewed,,,
+SwiftUICore,Shape.circle,type.property,@export(implementation) static var circle: Circle { get },"Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Comparable,RemoteShape.circle,,circleAndEllipseFactoriesMatchSwiftUIGeometry
 SwiftUICore,Shape.containerRelative,type.property,@export(implementation) static var containerRelative: ContainerRelativeShape { get },"Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Unreviewed,,,
-SwiftUICore,Shape.ellipse,type.property,@export(implementation) static var ellipse: Ellipse { get },"Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Unreviewed,,,
+SwiftUICore,Shape.ellipse,type.property,@export(implementation) static var ellipse: Ellipse { get },"Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Comparable,RemoteShape.ellipse,,circleAndEllipseFactoriesMatchSwiftUIGeometry
 SwiftUICore,Shape.fill(_:style:),method,"@export(implementation) nonisolated func fill<S>(_ content: S = .foreground, style: FillStyle = FillStyle()) -> _ShapeView<Self, S> where S : ShapeStyle","Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Partial,RemoteShape.fill(_:),No,
 SwiftUICore,Shape.fill(_:style:),method,"nonisolated func fill<S>(_ content: S, style: FillStyle = FillStyle()) -> some View where S : ShapeStyle","Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Partial,RemoteShape.fill(_:),No,
 SwiftUICore,Shape.fill(style:),method,nonisolated func fill(style: FillStyle = FillStyle()) -> some View,"Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Partial,RemoteShape.fill(_:),No,

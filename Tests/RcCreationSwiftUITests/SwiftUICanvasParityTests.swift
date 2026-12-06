@@ -15,6 +15,62 @@ private func rectangularPath(x: Double, y: Double, width: Double, height: Double
 }
 
 @Suite struct SwiftUICanvasWireTests {
+  @Test func circleAndEllipseFactoriesPreserveTheWireOperations() throws {
+    let paint = RemoteColor(red: 1, green: 0, blue: 0)
+    func fill(_ shape: some RemoteShape) -> some RemoteView { shape.fill(paint) }
+    let shorthand = RemoteDocument(width: 40, height: 20) {
+      RemoteHStack(spacing: 0) {
+        fill(.circle)
+        fill(.ellipse)
+      }
+    }
+    let explicit = RemoteDocument(width: 40, height: 20) {
+      RemoteHStack(spacing: 0) {
+        fill(RemoteCircle())
+        fill(RemoteEllipse())
+      }
+    }
+
+    #expect(try shorthand.encode() == explicit.encode())
+  }
+
+  @Test func circleAndEllipseFollowLiveFrameWidth() throws {
+    let wideWidth: Float = 40
+    let narrowWidth: Float = 14
+    let circleHeight: Float = 20
+    let ellipseHeight: Float = 16
+    let widthName = "shapeWidth"
+    let width = RemoteFloat(RemoteVariable(widthName, default: Double(wideWidth)))
+    let paint = RemoteColor(red: 1, green: 0, blue: 0)
+    let document = RemoteDocument(width: 104, height: 44) {
+      RemoteHStack(alignment: .top, spacing: 12) {
+        RemoteCircle.circle.fill(paint).frame(
+          width: width, height: RemoteFloat(Double(circleHeight)))
+        RemoteEllipse.ellipse.fill(paint).frame(
+          width: width, height: RemoteFloat(Double(ellipseHeight)))
+      }
+      .frame(width: 104, height: 44, alignment: .topLeading)
+    }
+    let session = try NativeSwiftDocumentSession.open(data: Data(document.encode()))
+    func shapeValues(_ node: NativeSwiftNodeSnapshot) -> [[Float]] {
+      node.commands.filter {
+        $0.kind == NativeSwiftDrawKind.circle || $0.kind == NativeSwiftDrawKind.oval
+      }.map(\.values) + node.children.flatMap(shapeValues)
+    }
+
+    let wide = [
+      [wideWidth / 2, circleHeight / 2, circleHeight / 2], [0, 0, wideWidth, ellipseHeight],
+    ]
+    let narrow = [
+      [narrowWidth / 2, circleHeight / 2, narrowWidth / 2], [0, 0, narrowWidth, ellipseHeight],
+    ]
+    #expect(try shapeValues(session.snapshot().root) == wide)
+    #expect(session.setFloat(narrowWidth, for: widthName))
+    #expect(try shapeValues(session.snapshot(timeSeconds: 1).root) == narrow)
+    #expect(session.setFloat(wideWidth, for: widthName))
+    #expect(try shapeValues(session.snapshot(timeSeconds: 2).root) == wide)
+  }
+
   @Test func rectangleClipShorthandUsesTheExistingWireShape() throws {
     let red = RemoteColor(red: 1, green: 0, blue: 0).frame(width: 40, height: 20)
     let shorthand = RemoteDocument(width: 32, height: 16) {
@@ -324,6 +380,48 @@ private func rectangularPath(x: Double, y: Double, width: Double, height: Double
 
   @MainActor
   @Suite struct SwiftUICanvasParityTests {
+    @available(iOS 16, macOS 13, *)
+    @Test func circleAndEllipseFactoriesMatchSwiftUIGeometry() async throws {
+      let red = RemoteColor(red: 1, green: 0, blue: 0)
+      let blue = RemoteColor(red: 0, green: 0, blue: 1)
+      let appleRed = Color(red: 1, green: 0, blue: 0)
+      let appleBlue = Color(red: 0, green: 0, blue: 1)
+      func remoteFill(_ shape: some RemoteShape, _ color: RemoteColor) -> some RemoteView {
+        shape.fill(color)
+      }
+      func appleFill(_ shape: some Shape, _ color: Color) -> some View { shape.fill(color) }
+      let document = RemoteDocument(width: 92, height: 84) {
+        RemoteVStack(alignment: .leading, spacing: 8) {
+          RemoteHStack(alignment: .top, spacing: 12) {
+            remoteFill(.circle, red).frame(width: 40, height: 16)
+            remoteFill(.ellipse, blue).frame(width: 30, height: 22)
+          }
+          RemoteHStack(alignment: .top, spacing: 12) {
+            remoteFill(.circle, red).frame(width: 16, height: 40)
+            remoteFill(.ellipse, blue).frame(width: 22, height: 30)
+          }
+        }
+        .frame(width: 92, height: 84, alignment: .topLeading)
+        .background(RemoteColor.black)
+      }
+      let reference = VStack(alignment: .leading, spacing: 8) {
+        HStack(alignment: .top, spacing: 12) {
+          appleFill(.circle, appleRed).frame(width: 40, height: 16)
+          appleFill(.ellipse, appleBlue).frame(width: 30, height: 22)
+        }
+        HStack(alignment: .top, spacing: 12) {
+          appleFill(.circle, appleRed).frame(width: 16, height: 40)
+          appleFill(.ellipse, appleBlue).frame(width: 22, height: 30)
+        }
+      }
+      .frame(width: 92, height: 84, alignment: .topLeading)
+      .background(Color.black)
+
+      let bounds = try await matchingBounds("shape-factories", document, reference)
+      #expect(bounds.red == CGRect(x: 0, y: 0, width: 28, height: 58))
+      #expect(bounds.blue == CGRect(x: 28, y: 0, width: 54, height: 60))
+    }
+
     private let size = CGSize(width: 80, height: 60)
     private let mark = CGRect(x: 4, y: 2, width: 7, height: 5)
     private let red = Color(red: 1, green: 0, blue: 0)

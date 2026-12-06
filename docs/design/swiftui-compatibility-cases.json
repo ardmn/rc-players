@@ -404,6 +404,42 @@
     "documentation": "ellipse"
   },
   {
+    "section": "Color and shapes",
+    "status": "Comparable",
+    "behavior": "Infers a circle in a generic shape context. Opaque fills in wide and tall frames match SwiftUI geometry; antialiasing varies by renderer.",
+    "apple": "Shape.circle",
+    "remote": [
+      "RemoteShape.circle"
+    ],
+    "tests": [
+      "circleAndEllipseFactoriesPreserveTheWireOperations",
+      "circleAndEllipseFactoriesMatchSwiftUIGeometry",
+      "circleAndEllipseFollowLiveFrameWidth"
+    ],
+    "documentation": "shape/circle",
+    "referenceTests": [
+      "circleAndEllipseFactoriesMatchSwiftUIGeometry"
+    ]
+  },
+  {
+    "section": "Color and shapes",
+    "status": "Comparable",
+    "behavior": "Infers an ellipse in a generic shape context. Opaque fills in wide and tall frames match SwiftUI geometry; antialiasing varies by renderer.",
+    "apple": "Shape.ellipse",
+    "remote": [
+      "RemoteShape.ellipse"
+    ],
+    "tests": [
+      "circleAndEllipseFactoriesPreserveTheWireOperations",
+      "circleAndEllipseFactoriesMatchSwiftUIGeometry",
+      "circleAndEllipseFollowLiveFrameWidth"
+    ],
+    "documentation": "shape/ellipse",
+    "referenceTests": [
+      "circleAndEllipseFactoriesMatchSwiftUIGeometry"
+    ]
+  },
+  {
     "section": "View modifiers",
     "status": "Partial",
     "behavior": "Fixed width, height and alignment labels and defaults match. Tested nested frames place children like SwiftUI. Overflow and the full flexible constraint overload differ.",

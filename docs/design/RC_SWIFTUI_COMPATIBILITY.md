@@ -10,8 +10,8 @@ Overloads have separate rows in the CSV. Review describes the family, and Unrevi
 means the family has not been assessed. The table includes public declarations emitted
 by the SwiftUI and SwiftUICore symbol graphs, excluding compiler-synthesized members.
 The [Apple snapshot](swiftui-apple-api.json) records the watched overload families.
-Reference signatures: `9b197121fa15`.
-**97 reviewed cases** (63 partial, 11 comparable, 21 unavailable, 2 different model).
+Reference signatures: `4969856512df`.
+**99 reviewed cases** (63 partial, 13 comparable, 21 unavailable, 2 different model).
 Comparable describes the stated scenario. Full SwiftUI parity requires broader verification.
 
 ## Audit progress and test evidence
@@ -21,14 +21,14 @@ This total includes app, scene and platform APIs alongside view authoring.
 
 | Measure | Count |
 | --- | ---: |
-| SDK families reviewed | 97/7714 (1.3%) |
-| Reviewed families with a documented Remote counterpart | 76/97 (78.4%) |
-| Reviewed cases linked to an automated test | 55/97 (56.7%) |
-| Reviewed cases with a direct Apple comparison | 29/97 (29.9%) |
+| SDK families reviewed | 99/7714 (1.3%) |
+| Reviewed families with a documented Remote counterpart | 78/99 (78.8%) |
+| Reviewed cases linked to an automated test | 57/99 (57.6%) |
+| Reviewed cases with a direct Apple comparison | 31/99 (31.3%) |
 
 These figures measure audit progress and linked evidence. A counterpart may support only
 some scenarios. An unreviewed family may already have an equivalent in the Remote API.
-20 distinct differential tests cover the direct Apple comparisons.
+21 distinct differential tests cover the direct Apple comparisons.
 
 **Matching labels** counts distinct declaration forms from the macOS SwiftUI SDK whose
 external labels match a mapped Remote declaration. Types and defaults have separate contracts.
@@ -93,6 +93,8 @@ See the [Apple SDK inventory](#apple-sdk-inventory) and
 | [`Shape.rect`](https://developer.apple.com/documentation/swiftui/shape/rect) | `RemoteShape.rect` | Partial | 0/12 (0%) | The .rect property creates a rectangle that fills its layout bounds. The rounded rectangle factory methods remain open. | `rectangleClipShorthandUsesTheExistingWireShape`<br>`nestedRectangleClipShorthandMatchesSwiftUI` (Apple comparison) |
 | [`Circle`](https://developer.apple.com/documentation/swiftui/circle) | `RemoteCircle.init()` | Comparable | — | Centers the circle with a diameter equal to its shorter dimension. | `shapesSerializeAsCanvasDrawingCommands` |
 | [`Ellipse`](https://developer.apple.com/documentation/swiftui/ellipse) | `RemoteEllipse.init()` | Comparable | — | Uses the allocated bounds for the ellipse. | `shapesSerializeAsCanvasDrawingCommands` |
+| [`Shape.circle`](https://developer.apple.com/documentation/swiftui/shape/circle) | `RemoteShape.circle` | Comparable | — | Infers a circle in a generic shape context. Opaque fills in wide and tall frames match SwiftUI geometry; antialiasing varies by renderer. | `circleAndEllipseFactoriesPreserveTheWireOperations`<br>`circleAndEllipseFactoriesMatchSwiftUIGeometry` (Apple comparison)<br>`circleAndEllipseFollowLiveFrameWidth` |
+| [`Shape.ellipse`](https://developer.apple.com/documentation/swiftui/shape/ellipse) | `RemoteShape.ellipse` | Comparable | — | Infers an ellipse in a generic shape context. Opaque fills in wide and tall frames match SwiftUI geometry; antialiasing varies by renderer. | `circleAndEllipseFactoriesPreserveTheWireOperations`<br>`circleAndEllipseFactoriesMatchSwiftUIGeometry` (Apple comparison)<br>`circleAndEllipseFollowLiveFrameWidth` |
 | [`GraphicsContext.translateBy`](https://developer.apple.com/documentation/swiftui/graphicscontext/translateby(x:y:)) | `RemoteGraphicsContext.translateBy(x:y:)` | Comparable | 1/1 (100%) | Point-based Canvas translation composes with later transforms. Copies retain separate transforms and draw into the same canvas. Remote coordinate expressions can read live canvas size. | `canvasTransformsPreserveUnitsAndDrawingOrder`<br>`copiedCanvasContextTransformsOnlyItsDraws` (Apple comparison)<br>`canvasTranslationReadsEachCanvasLiveSize` (Apple comparison)<br>`canvasSizeBindingsBelongToLayoutContent` |
 | [`GraphicsContext.scaleBy`](https://developer.apple.com/documentation/swiftui/graphicscontext/scaleby(x:y:)) | `RemoteGraphicsContext.scaleBy(x:y:)` | Comparable | 1/1 (100%) | Scale about the current origin, in drawing order with translation. Scoped to the Canvas fixtures and wire transform order covered by the tests. | `canvasTransformsPreserveUnitsAndDrawingOrder`<br>`copiedCanvasContextTransformsOnlyItsDraws` (Apple comparison) |
 | [`Angle`](https://developer.apple.com/documentation/swiftui/angle) | `RemoteAngle` | Partial | — | Constructs and compares angles in radians or degrees. Numeric JSON encoding matches the reference where Apple exposes Codable. | `angleUnitsAndCodingAgreeWithApple` (Apple comparison) |
@@ -1213,6 +1215,8 @@ The module column identifies the declaration owner when a name has several overl
 | `RemoteSection.init(_:footer:rows:)` | `init(_ header: RemoteString? = nil, footer: RemoteString? = nil, @RemoteRowsBuilder rows: () -> [AnyRemoteView])` | `RcCreationSwiftUI` |
 | `RemoteShape` | `protocol RemoteShape : RemoteView` | `RcCreationSwiftUI` |
 | `RemoteShape.body` | `var body: some RemoteView { get }` | `RcCreationSwiftUI` |
+| `RemoteShape.circle` | `static var circle: RemoteCircle { get }` | `RcCreationSwiftUI` |
+| `RemoteShape.ellipse` | `static var ellipse: RemoteEllipse { get }` | `RcCreationSwiftUI` |
 | `RemoteShape.fill(_:)` | `func fill(_ color: RemoteColor) -> some RemoteView` | `RcCreationSwiftUI` |
 | `RemoteShape.path(in:)` | `func path(in rect: RemoteRect) -> RemoteDrawShape` | `RcCreationSwiftUI` |
 | `RemoteShape.rect` | `static var rect: RemoteRectangle { get }` | `RcCreationSwiftUI` |

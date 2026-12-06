@@ -47,10 +47,20 @@ public struct RemoteEllipse: RemoteShape {
   public func path(in rect: RemoteRect) -> RemoteDrawShape { .ellipse(in: rect) }
 }
 
+extension RemoteShape where Self == RemoteEllipse {
+  /// An ellipse that fills its layout bounds.
+  public static var ellipse: RemoteEllipse { RemoteEllipse() }
+}
+
 public struct RemoteCircle: RemoteShape {
   public init() {}
 
   public func path(in rect: RemoteRect) -> RemoteDrawShape {
     .circle(center: rect.center, radius: RemoteFloat.min(rect.size.width, rect.size.height) / 2)
   }
+}
+
+extension RemoteShape where Self == RemoteCircle {
+  /// A centered circle with a diameter equal to the shorter layout dimension.
+  public static var circle: RemoteCircle { RemoteCircle() }
 }
