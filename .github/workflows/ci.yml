@@ -818,9 +818,21 @@ jobs:
       # because its elapsed-time budget was calibrated against an `-O` build. Native-only mode keeps
       # the Kotlin binary target out of the package graph; nothing here needs the XCFramework.
       - name: Test the native Swift player on macOS
+        id: native-swift-tests-macos
         env:
           RC_COMPOSE_PLAYER_NATIVE_ONLY: 1
-        run: swift test --skip NativeSwiftFuzzTests
+        run: |
+          mkdir -p "$RUNNER_TEMP/native-swift-test-attachments"
+          swift test --skip NativeSwiftFuzzTests --attachments-path "$RUNNER_TEMP/native-swift-test-attachments"
+
+      - name: Upload macOS Swift test attachments on failure
+        if: failure() && steps.native-swift-tests-macos.outcome == 'failure'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: native-swift-macos-test-attachments
+          path: ${{ runner.temp }}/native-swift-test-attachments
+          if-no-files-found: ignore
+          retention-days: 7
 
       - name: Check the SwiftUI authoring compatibility catalog
         run: scripts/swiftui-compatibility.py --check

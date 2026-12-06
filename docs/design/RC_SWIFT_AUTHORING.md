@@ -156,8 +156,18 @@ CI verifies three parts of the contract.
   counts reviewed families, families with an API mapping, cases with tests and cases with a direct
   Apple comparison. A runtime comparison covers its named scenario on the tested player.
 
+Once both frames have rendered, the layout tests attach them if the red bounds or the SwiftUI
+reference dimensions differ. The evidence uses the same OS and scale as the failed comparison.
+CI uploads the attachments from a failed macOS Swift test run. The test organization follows
+the separation of behavior, snapshots and input evidence in the
+[OpenSwiftUI test guide](https://github.com/OpenSwiftUIProject/OpenSwiftUI/blob/381e239902729de1a7fdd2e5887fbcd642271335/Example/Tests/README.md).
+
+SwiftPM attachment export requires Swift 6.2 or later.
+
 ```sh
-RC_COMPOSE_PLAYER_NATIVE_ONLY=1 swift test --filter RcCreationSwiftUITests
+attachments="$(mktemp -d)"
+RC_COMPOSE_PLAYER_NATIVE_ONLY=1 swift test \
+  --filter RcCreationSwiftUITests --attachments-path "$attachments"
 ```
 
 ## Migration

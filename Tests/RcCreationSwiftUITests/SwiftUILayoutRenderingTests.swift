@@ -278,7 +278,9 @@
       _ document: RemoteDocument, reference: some View, expected: CGRect,
       sourceLocation: SourceLocation = #_sourceLocation
     ) throws {
-      let remoteBounds = try redBounds(document)
+      let remote = try renderedImage(document)
+      let remoteBounds = try redBounds(
+        in: pixels(remote.image), width: remote.image.width, height: remote.image.height)
       #expect(remoteBounds == expected, sourceLocation: sourceLocation)
       if #available(macOS 13, *) {
         let renderer = ImageRenderer(
@@ -290,6 +292,19 @@
         let referenceBounds = try redBounds(
           in: pixels(image), width: image.width, height: image.height)
         #expect(remoteBounds == referenceBounds, sourceLocation: sourceLocation)
+        #if compiler(>=6.2)
+          if remoteBounds != expected || remoteBounds != referenceBounds
+            || image.width != remote.image.width || image.height != remote.image.height
+          {
+            Attachment.record(
+              remote.png, named: "RemoteCompose.png", sourceLocation: sourceLocation)
+            if let png = NSBitmapImageRep(cgImage: image).representation(
+              using: .png, properties: [:])
+            {
+              Attachment.record(png, named: "AppleSwiftUI.png", sourceLocation: sourceLocation)
+            }
+          }
+        #endif
       }
     }
 
@@ -317,6 +332,10 @@
       return bounds
     }
     private func pixels(_ document: RemoteDocument) throws -> [UInt8] {
+      try pixels(renderedImage(document).image)
+    }
+
+    private func renderedImage(_ document: RemoteDocument) throws -> (png: Data, image: CGImage) {
       let width = Int(document.width)
       let height = Int(document.height)
       let png = try NativeAppKitWindowController.renderPNG(
@@ -324,7 +343,7 @@
       let source = try #require(CGImageSourceCreateWithData(png as CFData, nil))
       let image = try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))
       try #require(image.width == width && image.height == height)
-      return try pixels(image)
+      return (png, image)
     }
 
     private func pixels(_ image: CGImage) throws -> [UInt8] {
