@@ -1643,18 +1643,28 @@ private final class NativeMacDocumentView: NSView, NSTextFieldDelegate {
     return true
   }
 
+  /// The native field overlaid on a `TextInputLayout` while the user edits it.
   private struct TextInputEditor {
     let field: NSTextField
     let componentID: Int
+    /// The CoreText the field replaces on screen, when the input has one.
     let labelComponentID: Int?
+    /// Where the edited text's fixed-size labels sit, if an edit may update only them.
     let fixedPlacementPaths: [[Int]]?
+    /// The input's view, which hosts the field.
     weak var target: NativeMacComponentView?
+    /// The view whose label frame the field takes: the bound CoreText's, or the target itself.
     weak var anchor: NativeMacComponentView?
+    /// The label hidden under the field while editing.
     weak var label: NSTextField?
   }
 
+  /// The active edit, if any.
   private var textInputEditor: TextInputEditor?
+  /// Ends the edit on a click outside the field; installed only while editing.
   private var textInputPointerMonitor: Any?
+  /// Whether a click may start editing a `TextInputLayout`.
+  private var acceptsTextInput: Bool { inputConfiguration.editable && session.hasTextInputs }
   private var session: NativeSwiftDocumentSession
   private let compatibility: NativeMacCompatibility
   private let executionLimits: RemoteComposeNativeExecutionLimits
@@ -1892,14 +1902,14 @@ private final class NativeMacDocumentView: NSView, NSTextFieldDelegate {
   }
 
   @objc private func handleClickArea(_ recognizer: NSClickGestureRecognizer) {
-    guard recognizer.state == .ended,
-      !snapshot.clickAreas.isEmpty || inputConfiguration.editable && session.hasTextInputs
-    else { return }
+    guard recognizer.state == .ended, !snapshot.clickAreas.isEmpty || acceptsTextInput else {
+      return
+    }
     let point = recognizer.location(in: self)
     let x = Float(point.x)
     let y = Float(point.y)
     guard snapshot.clickAreas.contains(where: { $0.contains(x: x, y: y) }) else {
-      if inputConfiguration.editable, session.hasTextInputs { beginTextInput(at: point) }
+      if acceptsTextInput { beginTextInput(at: point) }
       return
     }
     do {
@@ -1950,17 +1960,8 @@ private final class NativeMacDocumentView: NSView, NSTextFieldDelegate {
       }
     }
     endTextInput()
-    let field = NSTextField(string: input.value)
-    field.isBordered = false
-    field.isBezeled = false
-    field.drawsBackground = false
-    field.focusRingType = .none
-    field.usesSingleLineMode = true
-    field.cell?.isScrollable = true
-    field.delegate = self
-    field.target = self
-    field.action = #selector(acceptTextInput)
-    field.setAccessibilityLabel(target.node.accessibility?.contentDescription)
+    let field = makeTextInputField(
+      text: input.value, accessibilityLabel: target.node.accessibility?.contentDescription)
     textInputEditor = TextInputEditor(
       field: field, componentID: componentID, labelComponentID: input.labelComponentID,
       fixedPlacementPaths: session.fixedTextPlacementPaths(componentID: componentID),
@@ -1980,6 +1981,22 @@ private final class NativeMacDocumentView: NSView, NSTextFieldDelegate {
     } else {
       endTextInput()
     }
+  }
+
+  /// A borderless single-line field that draws only its text over the hidden label.
+  private func makeTextInputField(text: String, accessibilityLabel: String?) -> NSTextField {
+    let field = NSTextField(string: text)
+    field.isBordered = false
+    field.isBezeled = false
+    field.drawsBackground = false
+    field.focusRingType = .none
+    field.usesSingleLineMode = true
+    field.cell?.isScrollable = true
+    field.delegate = self
+    field.target = self
+    field.action = #selector(acceptTextInput)
+    field.setAccessibilityLabel(accessibilityLabel)
+    return field
   }
 
   private func didPressPointer(_ event: NSEvent) {

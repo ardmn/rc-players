@@ -1277,7 +1277,8 @@ enum NativeSwiftDecodeReason {
   private static let maximumWords = NativeSwiftDocumentDecoder.maximumDecodedExpressionWords
 }
 
-/// Sparse wire attributes and supported values of AndroidX `TextInputLayout` (60).
+/// Sparse wire attributes and supported values of AndroidX `TextInputLayout` (60), from its `P_*`
+/// and `KEYBOARD_*`/`IME_ACTION_*`/`FLAG_*` constants (<https://android.googlesource.com/platform/frameworks/support/+/66ea9cc404a424fed77dbc050d7e6d3143ec8a6f/compose/remote/remote-core/src/main/java/androidx/compose/remote/core/operations/layout/managers/TextInputLayout.java#73>).
 enum NativeSwiftTextInputAttribute: Int {
   case keyboardType = 1
   case imeAction = 2

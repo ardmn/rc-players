@@ -30,7 +30,9 @@ extension NativeSwiftDocumentSession {
     // The wire reader caps both node count and depth. Traverse only on activation in wire order.
     var pending = Array(node.children.reversed())
     while let child = pending.popLast() {
-      if child.componentKind == "CoreText", child.text?.textID == textID {
+      if child.componentKind == NativeSwiftNodeSnapshot.coreTextComponentKind,
+        child.text?.textID == textID
+      {
         return (currentText, child.componentID)
       }
       // A nested input owns the CoreText it wraps, even if the two layouts share a DATA_TEXT.
