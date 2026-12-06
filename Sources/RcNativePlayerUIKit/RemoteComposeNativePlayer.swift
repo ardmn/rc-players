@@ -1600,6 +1600,13 @@
         guard generation == self.generation else { return outcome }
         // Checked again: `validate` calls the host's diagnostics handler, which may queue input.
         if !presentation.queuesInputThatInstallsAFrame || isTextEdit {
+          #if os(iOS)
+            if case .textInput(_, let componentID) = input, update.events.isEmpty,
+              installFixedTextEdit(model, for: presentation, componentID: componentID)
+            {
+              return outcome
+            }
+          #endif
           try install(model, for: presentation)
         }
         if !isTextEdit { dispatch(update.events, generation: generation) }
@@ -1689,6 +1696,23 @@
         }
       }
     }
+
+    #if os(iOS)
+      private func installFixedTextEdit(
+        _ model: NativeDocument, for presentation: NativePlayerPresentation, componentID: Int
+      ) -> Bool {
+        guard openPresentation === presentation, installedResources === presentation.resources,
+          documentView?.updateFixedText(
+            document: model, resources: presentation.resources, customComponents: customComponents,
+            componentID: componentID) == true
+        else { return false }
+        state = .presenting(presentation)
+        presentation.failedWrites = [:]
+        errorLabel.isHidden = true
+        installedFrameCount += 1
+        return true
+      }
+    #endif
 
     private func install(
       _ model: NativeDocument, for presentation: NativePlayerPresentation
@@ -1799,9 +1823,9 @@
     }
 
     #if os(iOS)
-      private func requestTextInput(componentID: Int) async -> (
-        value: String, labelComponentID: Int?
-      )? {
+      private func requestTextInput(componentID: Int) async -> NativePlayerEngine
+        .TextInputEditorState?
+      {
         guard let presentation = openPresentation else { return nil }
         let generation = self.generation
         // The previous editor's final draft may be queued or in flight. Sample the document

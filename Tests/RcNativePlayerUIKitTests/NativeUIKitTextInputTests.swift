@@ -12,6 +12,11 @@
     private let documentWidth = 160
     private let documentHeight = 100
     private let inputQueueCapacity = 256
+    private let inputWidth: Float = 120
+    private let inputHeight: Float = 32
+    private let labelWidth: Float = 100
+    private let labelHeight: Float = 20
+    private let labelFontSize: Float = 16
     private var documentBounds: CGRect {
       CGRect(x: 0, y: 0, width: CGFloat(documentWidth), height: CGFloat(documentHeight))
     }
@@ -235,7 +240,7 @@
       var mirrorAtOpen: String?
       document.requestTextInput = { id in
         let result = await request(id)
-        valueAtOpen = result?.value
+        valueAtOpen = result?.currentText
         mirrorAtOpen = mirror.text
         return result
       }
@@ -263,6 +268,70 @@
       #expect(valueAtOpen == "final draft")
       #expect(mirrorAtOpen == "final draft")
       #expect(descendants(of: document).contains { $0 is UITextField && $0.isFirstResponder })
+    }
+
+    @Test(arguments: [false, true])
+    func successiveEditsPreserveUnrelatedLayoutOnlyForFixedText(wrappingMirror: Bool) async throws {
+      let inputDocument = staticTextInput(wrappingMirror: wrappingMirror)
+      let (view, window, document) = try await openEditable(data: inputDocument)
+      defer { window.isHidden = true }
+      let anchor = try #require(textLabel(in: document, componentID: 4))
+      let mirror = try #require(textLabel(in: document, componentID: 5))
+      let editor = try await startEditing(document, on: anchor)
+      let root = try #require(document.subviews.first as? NativeComponentView)
+      let unrelated = try #require(root.descendant(withID: 6))
+      let originalFrame = unrelated.frame
+      let originalWidth = try #require(mirror.superview).frame.width
+      let unusedProposal = CGSize(width: 3_141, height: 2_718)
+      let cachedSize = CGSize(width: 12, height: 34)
+
+      for draft in ["s", "longer draft"] {
+        unrelated.layoutCache.store(cachedSize, for: unusedProposal)
+        editor.text = draft
+        document.textInputChanged()
+        try await waitUntil("the ordinary text input path admits this edit") {
+          mirror.text == draft && !view.hasOutstandingInput
+        }
+        view.layoutIfNeeded()
+        #expect(editor.isFirstResponder)
+        #expect(anchor.isHidden)
+        #expect(document.accessibilityElements?.contains { ($0 as? UIView) === mirror } == true)
+        #expect(
+          unrelated.layoutCache.size(for: unusedProposal) == (wrappingMirror ? nil : cachedSize))
+        if !wrappingMirror {
+          #expect(unrelated.frame == originalFrame)
+          #expect(mirror.superview?.frame.width == originalWidth)
+        }
+      }
+      if wrappingMirror {
+        #expect(mirror.superview?.frame.width != originalWidth)
+      }
+    }
+
+    @Test func budgetRefusalLeavesEveryFixedTextPlacementUntouched() async throws {
+      let inputDocument = staticTextInput()
+      let limits = try RemoteComposeNativeExecutionLimits(maximumTextBytes: 40)
+      var errors: [RemoteComposeNativePlayerError] = []
+      let (view, window, document) = try await openEditable(
+        data: inputDocument, limits: limits, onError: { errors.append($0) })
+      defer { window.isHidden = true }
+      let anchor = try #require(textLabel(in: document, componentID: 4))
+      let mirror = try #require(textLabel(in: document, componentID: 5))
+      let editor = try await startEditing(document, on: anchor)
+      let installed = view.installedFrameCount
+
+      editor.text = String(repeating: "x", count: 30)
+      document.textInputChanged()
+      try await waitUntil("candidate rejection rolls the real editor back") {
+        !errors.isEmpty && editor.text == "initial"
+      }
+      #expect(view.installedFrameCount == installed)
+      #expect(anchor.text == "initial")
+      #expect(mirror.text == "initial")
+      editor.text = "accepted"
+      document.textInputChanged()
+      try await waitUntil("the next edit commits") { mirror.text == "accepted" }
+      #expect(editor.isFirstResponder)
     }
 
     @Test func closingWithAFullQueueRetainsTheFinalDraftUntilItIsAdmitted() async throws {
@@ -305,6 +374,42 @@
       #expect(editor.offset(from: editor.beginningOfDocument, to: selection.start) == 1)
     }
 
+    private func staticTextInput(wrappingMirror: Bool = false) -> Data {
+      typealias Op = NativeSwiftWireOpcode
+      typealias Attribute = NativeSwiftTextInputAttribute
+      let textID = 20
+      let wire = NativeTestWire()
+      wire.u8(Op.header).int(7).int(0).int(0).int(documentWidth).int(documentHeight).int(0).int(0)
+      wire.u8(Op.dataText).int(textID).utf8("initial")
+      wire.u8(Op.layoutRoot).int(1)
+      wire.u8(Op.layoutColumn).int(2).int(-1).int(1).int(1).float(8)
+      wire.u8(Op.layoutTextInput).int(3).int(-1).int(textID).u8(0).u8(1)
+      wire.u8(Attribute.inputFlags.rawValue).int(Attribute.singleLine)
+      wire.u8(Op.modifierWidth).int(NativeSwiftDimensionType.exact).float(inputWidth)
+      wire.u8(Op.modifierHeight).int(NativeSwiftDimensionType.exact).float(inputHeight)
+      fixedTextLabel(id: 4, reading: textID, wire: wire)
+      wire.u8(Op.containerEnd)
+      if wrappingMirror {
+        wire.text(id: 5, reading: textID)
+      } else {
+        fixedTextLabel(id: 5, reading: textID, wire: wire)
+      }
+      wire.box(id: 6, size: labelHeight)
+      wire.u8(Op.containerEnd).u8(Op.containerEnd)
+      return wire.data
+    }
+
+    private func fixedTextLabel(id: Int, reading textID: Int, wire: NativeTestWire) {
+      typealias Op = NativeSwiftWireOpcode
+      wire.u8(Op.coreText).int(textID).u8(0).u8(3)
+      wire.u8(NativeSwiftTextProperty.componentID).int(id)
+      wire.u8(NativeSwiftTextProperty.fontSize).float(labelFontSize)
+      wire.u8(NativeSwiftTextProperty.maxLines).int(1)
+      wire.u8(Op.modifierWidth).int(NativeSwiftDimensionType.exact).float(labelWidth)
+      wire.u8(Op.modifierHeight).int(NativeSwiftDimensionType.exact).float(labelHeight)
+      wire.u8(Op.containerEnd)
+    }
+
     private func namedTextInput(
       stateLayout: Bool = false, inputInState: Bool = false, siblingDrawTime: Float? = nil
     ) -> Data {
@@ -312,10 +417,6 @@
       typealias InputAttribute = NativeSwiftTextInputAttribute
       let wire = NativeTestWire()
       let inputTextID = 20
-      let inputWidth: Float = 120
-      let inputHeight: Float = 32
-      let labelWidth: Float = 100
-      let labelFontSize: Float = 16
       let siblingDrawSize: Float = 10
       let branchIndexID = 21
       let firstBranchTextID = 22

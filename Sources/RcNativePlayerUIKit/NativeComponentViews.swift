@@ -255,7 +255,7 @@
     let kind: Kind
     let componentID: Int
     let commands: [NativeDrawCommand]
-    let children: [NativeNode]
+    private(set) var children: [NativeNode]
     /// What the shared accessibility policy reads of this node, resolved by the document core's
     /// snapshot so both hosts start from the same descriptor, labels and actions.
     let semanticDescriptor: NativeAccessibilityDescriptor?
@@ -363,6 +363,10 @@
       custom = snapshot.custom.map(NativeCustomComponent.init)
       self.densityBehavior = densityBehavior
     }
+
+    /// A mounted component's subviews own their own nodes. Keeping its original child snapshots
+    /// would retain a stale document tree when a later edit only updates individual leaves.
+    mutating func discardChildSnapshots() { children = [] }
 
     var firstText: String? {
       commands.lazy.compactMap(\.text).first ?? children.lazy.compactMap(\.firstText).first
@@ -646,6 +650,7 @@
         let field: DocumentTextField
         let componentID: Int
         let labelComponentID: Int
+        let fixedPlacementPaths: [[Int]]?
         weak var owner: NativeDocumentView?
         weak var target: NativeComponentView?
         weak var label: NativeTextLabel?
@@ -654,22 +659,23 @@
 
         init(
           field: DocumentTextField, owner: NativeDocumentView, target: NativeComponentView,
-          label: NativeTextLabel, labelComponentID: Int, value: String
+          label: NativeTextLabel, state: NativePlayerEngine.TextInputEditorState
         ) {
           self.field = field
           self.owner = owner
           componentID = target.textInputComponentID
-          self.labelComponentID = labelComponentID
+          labelComponentID = state.labelComponentID
+          fixedPlacementPaths = state.fixedPlacementPaths
           self.target = target
           self.label = label
-          committed = value
+          committed = state.currentText
         }
       }
 
       var allowsDocumentTextEditing = false {
         didSet { if !allowsDocumentTextEditing { endTextInput(discarding: true) } }
       }
-      var requestTextInput: ((Int) async -> (value: String, labelComponentID: Int?)?)?
+      var requestTextInput: ((Int) async -> NativePlayerEngine.TextInputEditorState?)?
       var returnTextInput: ((String, Int, Bool, @escaping (Bool) -> Void) -> Void)?
       var hasActiveTextInput: Bool { textInputEdit != nil }
       private var textInputEdit: TextInputEdit?
@@ -817,13 +823,12 @@
           guard let target, let result = await requestTextInput(target.textInputComponentID),
             !Task.isCancelled, let self, self.window != nil,
             target.isDescendant(of: self), target.hasEnabledTextInput,
-            let labelID = result.labelComponentID,
-            let label = target.textInputLabel(withID: labelID),
+            let label = target.textInputLabel(withID: result.labelComponentID),
             self.textInputAnchorIsVisible(label.superview),
-            !result.value.contains(where: \.isNewline)
+            !result.currentText.contains(where: \.isNewline)
           else { return }
           let field = DocumentTextField()
-          field.text = result.value
+          field.text = result.currentText
           field.delegate = self
           field.autocorrectionType = .no
           field.autocapitalizationType = .none
@@ -831,8 +836,7 @@
           field.accessibilityLabel = target.textInputAccessibilityLabel
           field.addTarget(self, action: #selector(textInputChanged), for: .editingChanged)
           let edit = TextInputEdit(
-            field: field, owner: self, target: target, label: label,
-            labelComponentID: labelID, value: result.value)
+            field: field, owner: self, target: target, label: label, state: result)
           field.onCompositionCommitted = { [weak edit] in edit?.owner?.textInputChanged() }
           self.textInputEdit = edit
           target.addSubview(field)
@@ -871,6 +875,36 @@
         nextView.layoutTextInput()
         nextView.synchronizeTextInput()
         nextView.publishAccessibilityElements()
+      }
+
+      /// Install an already admitted candidate without invalidating unrelated view layout.
+      func updateFixedText(
+        document next: NativeDocument, resources: NativeResourceStore,
+        customComponents: RemoteComposeNativeCustomComponentRegistry, componentID: Int
+      ) -> Bool {
+        guard let edit = textInputEdit, edit.componentID == componentID,
+          let paths = edit.fixedPlacementPaths,
+          document.frameSchedule == .idle, next.frameSchedule == .idle,
+          document.boundComponents.isEmpty, next.boundComponents.isEmpty,
+          document.size == next.size, self.resources === resources,
+          self.customComponents === customComponents,
+          customComponentsRevision == customComponents.revision
+        else { return false }
+
+        var placements: [(view: NativeComponentView, node: NativeNode)] = []
+        placements.reserveCapacity(paths.count)
+        for path in paths {
+          guard let placement = componentView.fixedTextPlacement(in: next.root, at: path) else {
+            return false
+          }
+          placements.append(placement)
+        }
+        // Check all leaves before touching any. The Core index excludes animation, calculated
+        // geometry, document semantics and any consumers other than directly bound text.
+        document = next
+        for (view, node) in placements { view.updateFixedText(node) }
+        layoutTextInput()
+        return true
       }
 
       private func synchronizeTextInput() {
@@ -1296,6 +1330,7 @@
       onCustomReturn: @escaping (Int, Int, NativeCustomReturnValue) -> Void
     ) {
       self.node = node
+      self.node.discardChildSnapshots()
       self.onGesture = onGesture
       self.offscreenTargets = offscreenTargets
       self.images = images
@@ -1494,6 +1529,7 @@
     ) {
       let local = Self.localContent(for: next, images: images)
       node = next
+      node.discardChildSnapshots()
       self.images = images
       self.fontNames = fontNames
       // A FitBox parent sets this again during its layout, exactly as it does on a fresh view.
@@ -1569,6 +1605,43 @@
     }
 
     #if os(iOS)
+      func fixedTextPlacement(in next: NativeNode, at path: [Int])
+        -> (view: NativeComponentView, node: NativeNode)?
+      {
+        var view = self
+        var node = next
+        for index in path {
+          guard view.componentChildren.indices.contains(index),
+            node.children.indices.contains(index)
+          else { return nil }
+          view = view.componentChildren[index]
+          node = node.children[index]
+        }
+        func isExact(_ dimension: Int) -> Bool {
+          dimension == NativeSwiftDimensionType.exact
+            || dimension == NativeSwiftDimensionType.exactDp
+        }
+        guard view.node.kind == .text, node.kind == .text, view.node.layout == node.layout,
+          isExact(node.widthType), isExact(node.heightType),
+          view.node.semanticDescriptor == nil, node.semanticDescriptor == nil,
+          view.componentChildren.isEmpty, node.children.isEmpty,
+          view.textLabels.count == 1, view.node.commands.count == 1, node.commands.count == 1,
+          view.node.commands[0].textStyle.maxLines == 1, node.commands[0].textStyle.maxLines == 1
+        else { return nil }
+        return (view, node)
+      }
+
+      func updateFixedText(_ next: NativeNode) {
+        node = next
+        let label = textLabels[0]
+        label.update(command: next.commands[0], fontNames: fontNames)
+        // Exact leaf bounds keep the parent's measurements valid. The label itself still needs
+        // its regular layout, which determines its rendered line height and the editor's anchor.
+        label.layoutInComponent(
+          bounds: bounds, documentScale: documentScale, layoutDensityScale: layoutDensityScale,
+          layoutDirection: layoutDirection)
+      }
+
       var isTextInput: Bool { node.componentKind == NativeSwiftNodeSnapshot.textInputComponentKind }
       var hasEnabledTextInput: Bool {
         isTextInput && !isHidden && alpha > 0.01 && node.semanticDescriptor?.isEnabled != false

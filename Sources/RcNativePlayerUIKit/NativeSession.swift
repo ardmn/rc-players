@@ -365,8 +365,19 @@
       return try update(accepted: accepted, timeSeconds: timeSeconds)
     }
 
-    func textInput(componentID: Int) -> (value: String, labelComponentID: Int?)? {
-      liveSession.textInput(componentID: componentID)
+    struct TextInputEditorState: Sendable {
+      let currentText: String
+      let labelComponentID: Int
+      let fixedPlacementPaths: [[Int]]?
+    }
+
+    func textInput(componentID: Int) -> TextInputEditorState? {
+      guard let input = liveSession.textInput(componentID: componentID),
+        let labelComponentID = input.labelComponentID
+      else { return nil }
+      return TextInputEditorState(
+        currentText: input.value, labelComponentID: labelComponentID,
+        fixedPlacementPaths: liveSession.fixedTextPlacementPaths(componentID: componentID))
     }
 
     /// The UIKit pump admits this frame before replacing the live session. An oversized edit
