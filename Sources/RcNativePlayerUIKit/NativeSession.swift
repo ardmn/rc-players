@@ -82,6 +82,7 @@
       case clickAreas(x: Float, y: Float)
       case customFloat(Float, componentID: Int, propertyID: Int)
       case customText(String, componentID: Int, propertyID: Int)
+      case textInput(String, componentID: Int)
       /// A settled scroll layout a document view handed over.
       case scrollLayout(NativeScrollLayoutHandOff)
     }
@@ -126,6 +127,11 @@
       }
     }
 
+    struct TextInputEdit: Sendable {
+      let session: NativeSwiftDocumentSession
+      let frame: Frame
+    }
+
     struct Update: Sendable {
       let accepted: Bool
       /// Nil only for a scroll layout that loaded nothing new into a frame the view shows.
@@ -133,11 +139,14 @@
       let events: [RemoteComposeNativePlayerEvent]
       /// The document time `frame` was resolved at.
       let timeSeconds: TimeInterval
+      var textInputEdit: TextInputEdit? = nil
     }
 
     /// The open document's state. Read through `changingSession()` by anything that may change
     /// it, so the latest frame's copy is taken first when its view may still need it.
-    private let liveSession: NativeSwiftDocumentSession
+    private var liveSession: NativeSwiftDocumentSession
+    /// A candidate edit retains the same declaration table.
+    nonisolated let declarations: NativeSwiftNamedVariableDeclarations
     /// The latest frame's copy of the session, until the session next changes.
     private var latestFrameCopy: NativeFrameSessionCopy?
     /// The scroll layout the live session last loaded, which its frames carry.
@@ -157,6 +166,7 @@
       workCount: NativeSessionWorkCount, firstFrameCopy: NativeFrameSessionCopy?
     ) {
       liveSession = session
+      declarations = session.namedVariableDeclarations
       self.wallClock = wallClock
       self.workCount = workCount
       latestFrameCopy = firstFrameCopy
@@ -241,11 +251,6 @@
       }
     }
 
-    /// What a host may write by name; immutable, so it is read without the actor.
-    nonisolated var declarations: NativeSwiftNamedVariableDeclarations {
-      liveSession.namedVariableDeclarations
-    }
-
     /// The named values a write set since this session opened — the host's or the document's own
     /// — for the session that replaces it to start from. See `writtenNamedValues` on the core.
     func writtenNamedValues() -> [(name: String, value: NativeSwiftNamedValue)] {
@@ -298,6 +303,8 @@
       case .customText(let value, let componentID, let propertyID):
         return try returnCustomText(
           value, componentID: componentID, propertyID: propertyID, at: time)
+      case .textInput(let value, let componentID):
+        return try stageTextInput(value, componentID: componentID, at: time)
       case .scrollLayout(let handOff):
         return try applyScrollLayout(handOff, at: time)
       }
@@ -356,6 +363,38 @@
       let accepted = changingSession().returnCustomText(
         value, componentID: componentID, propertyID: propertyID)
       return try update(accepted: accepted, timeSeconds: timeSeconds)
+    }
+
+    func textInput(componentID: Int) -> (value: String, labelComponentID: Int?)? {
+      liveSession.textInput(componentID: componentID)
+    }
+
+    /// The UIKit pump admits this frame before replacing the live session. An oversized edit
+    /// therefore cannot poison later frames, queued input or state carried into a reopen.
+    private func stageTextInput(
+      _ value: String, componentID: Int, at timeSeconds: TimeInterval
+    ) throws -> Update {
+      let session = liveSession.detachedCopy()
+      workCount.recordCopy()
+      guard session.editTextInput(value, componentID: componentID) else {
+        return Update(accepted: false, frame: nil, events: [], timeSeconds: timeSeconds)
+      }
+      session.publishScrollLayout(heldScrollLayout)
+      let snapshot = try session.snapshot(timeSeconds: timeSeconds, wallClock: wallClock)
+      workCount.recordResolve()
+      let frame = Frame(
+        session: session, snapshot: snapshot, wallClock: wallClock,
+        heldScrollLayout: heldScrollLayout, workCount: workCount, engineInvalidatesCopy: true)
+      return Update(
+        accepted: true, frame: frame, events: frame.effects, timeSeconds: timeSeconds,
+        textInputEdit: TextInputEdit(session: session, frame: frame))
+    }
+
+    /// The serial pump has installed this edit's admitted frame and has not begun its next item.
+    func acceptTextInput(_ edit: TextInputEdit) {
+      _ = changingSession()
+      liveSession = edit.session
+      latestFrameCopy = edit.frame.sessionCopy
     }
 
     private func unchangedUpdate(timeSeconds: TimeInterval = 0) throws -> Update {

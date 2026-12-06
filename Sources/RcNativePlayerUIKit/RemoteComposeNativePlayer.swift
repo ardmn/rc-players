@@ -415,6 +415,13 @@
       }
     }
 
+    #if os(iOS)
+      /// Allows a document's plain single-line TextInputLayout to present a platform text editor.
+      public var allowsDocumentTextEditing = false {
+        didSet { documentView?.allowsDocumentTextEditing = allowsDocumentTextEditing }
+      }
+    #endif
+
     public var onDiagnostics: (RemoteComposeNativePlayerDiagnostics) -> Void
     public var onEvent: (RemoteComposeNativePlayerEvent) -> Void
     public var soundPlayer: any RemoteComposeNativeSoundPlaying = RemoteComposeNativeAVSoundPlayer()
@@ -1449,12 +1456,28 @@
         // Evaluated first: an optional-chained call skips its argument when a gesture has no reply.
         let outcome = presentInput(
           update, of: pending.input, on: presentation, generation: generation)
+        if outcome == .accepted, let edit = update.textInputEdit {
+          guard generation == self.generation else {
+            pending.reply?(.deferred)
+            return
+          }
+          await presentation.engine.acceptTextInput(edit)
+          guard generation == self.generation else {
+            pending.reply?(.deferred)
+            return
+          }
+          dispatch(update.events, generation: generation)
+        }
         recordOutcome(outcome, of: pending, on: presentation)
         pending.reply?(outcome == .accepted ? .accepted : .refused)
       case .failure(let error):
         if !(error is CancellationError) {
-          show(error: error, retaining: presentation)
-          recordOutcome(.failed, of: pending, on: presentation)
+          if case .textInput = pending.input {
+            report(error)
+          } else {
+            show(error: error, retaining: presentation)
+            recordOutcome(.failed, of: pending, on: presentation)
+          }
         }
         pending.reply?(.refused)
       }
@@ -1528,7 +1551,10 @@
       let outcome: NativeInputOutcome = update.accepted ? .accepted : .declined
       do {
         let supersededByQueuedInput = presentation.queuesInputThatInstallsAFrame
-        guard let frame = update.frame, !supersededByQueuedInput || Self.isNamedWrite(input) else {
+        let isTextEdit = update.textInputEdit != nil
+        guard let frame = update.frame,
+          !supersededByQueuedInput || Self.isNamedWrite(input) || isTextEdit
+        else {
           // No frame (a scroll layout the screen already shows), or a queued input will install
           // its own: deliver the events without building this frame.
           var budget = NativeFrameBudget(hostStrings: update.frame?.snapshot.hostStrings ?? [])
@@ -1546,14 +1572,18 @@
         try validate(model)
         guard generation == self.generation else { return outcome }
         // Checked again: `validate` calls the host's diagnostics handler, which may queue input.
-        if !presentation.queuesInputThatInstallsAFrame {
+        if !presentation.queuesInputThatInstallsAFrame || isTextEdit {
           try install(model, for: presentation)
         }
-        dispatch(update.events, generation: generation)
+        if !isTextEdit { dispatch(update.events, generation: generation) }
         return outcome
       } catch {
         guard generation == self.generation else { return .declined }
-        show(error: error, retaining: presentation)
+        if case .textInput = input {
+          report(error)
+        } else {
+          show(error: error, retaining: presentation)
+        }
         return .failed
       }
     }
@@ -1670,6 +1700,21 @@
           onScrollLayout: { [weak self] handOff in
             self?.enqueue(.scrollLayout(handOff), reply: nil) ?? false
           })
+        #if os(iOS)
+          nextView.allowsDocumentTextEditing = allowsDocumentTextEditing
+          nextView.requestTextInput = { [weak self] componentID in
+            guard let self, let presentation = self.openPresentation else { return nil }
+            let generation = self.generation
+            let input = await presentation.engine.textInput(componentID: componentID)
+            return generation == self.generation ? input : nil
+          }
+          nextView.returnTextInput = { [weak self] value, componentID, completion in
+            guard let self else { completion(false); return }
+            self.enqueue(.textInput(value, componentID: componentID)) {
+              completion($0 == .accepted)
+            }
+          }
+        #endif
         replaceDocumentView(with: nextView)
       }
       invalidateIntrinsicContentSize()

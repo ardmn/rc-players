@@ -17,6 +17,15 @@ none or default. Other non-default options, including hints, multiline editing, 
 host without editing support plays the box and its content without an editor. Edits belong to the
 active document session. The custom control contract below provides a separate host draft API.
 
+### UIKit hosts
+
+On iOS, set `RemoteComposeNativePlayerView.allowsDocumentTextEditing` to enable a plain single-line
+field with a bound `CoreText`. UIKit presents a `UITextField` over that label and keeps marked IME
+text in the field until composition commits. Each completed edit is admitted against the entire
+candidate frame, and a rejected edit restores the last accepted value. The text stays with the active
+document session. Other text input options and layouts without a bound `CoreText` are outside this
+UIKit slice.
+
 ## Custom input controls
 
 Inputs use `LAYOUT_CUSTOM` (93), typed custom properties and the existing `TEXT_RETURN` channel.
