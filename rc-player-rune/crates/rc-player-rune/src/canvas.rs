@@ -608,6 +608,12 @@ fn build_arc_path(
     p
 }
 
+/// Decodes AndroidX `PathData` words into a Rune path in canvas coordinates.
+///
+/// Every segment after a move repeats the current point before its own operands, as AndroidX
+/// [`FloatsToPath`](https://cs.android.com/androidx/platform/frameworks/support/+/androidx-main:compose/remote/remote-player-core/src/main/java/androidx/compose/remote/player/core/platform/FloatsToPath.java)
+/// reads them. A segment after a close starts at the closed contour's origin, as in SVG 2 and
+/// Skia. A truncated segment ends the path and keeps every complete segment before it.
 fn build_rc_path(matrix: Affine2D, store: &RcRuntimeStore, rc_path: &RcPath) -> (Path, FillRule) {
     let rule = if rc_path.even_odd {
         FillRule::EvenOdd
@@ -624,8 +630,6 @@ fn build_rc_path(matrix: Affine2D, store: &RcRuntimeStore, rc_path: &RcPath) -> 
         None => path,
     };
     while let Some((tag, operands)) = words.split_first() {
-        // LINE and the curve commands repeat the current point before their own operands.
-        // Rune tracks it within a contour. A segment after close must resume at its start.
         let command = tag.path_command();
         match (command, operands) {
             (Some(path_cmd::MOVE), [x, y, rest @ ..]) => {
@@ -644,7 +648,7 @@ fn build_rc_path(matrix: Affine2D, store: &RcRuntimeStore, rc_path: &RcPath) -> 
                 words = rest;
             }
             (Some(path_cmd::CONIC), [_, _, cx, cy, x, y, _weight, rest @ ..]) => {
-                // Preserve the existing approximation of a rational conic as a quadratic.
+                // Rune has no conic, so the weight is ignored.
                 path = resume(path, &mut restart_at).quad_to(point(*cx, *cy), point(*x, *y));
                 words = rest;
             }
@@ -661,10 +665,10 @@ fn build_rc_path(matrix: Affine2D, store: &RcRuntimeStore, rc_path: &RcPath) -> 
                 restart_at = subpath_start;
                 words = operands;
             }
-            (Some(path_cmd::DONE), _) => break,
             (
                 Some(
-                    path_cmd::MOVE
+                    path_cmd::DONE
+                    | path_cmd::MOVE
                     | path_cmd::LINE
                     | path_cmd::QUADRATIC
                     | path_cmd::CONIC
