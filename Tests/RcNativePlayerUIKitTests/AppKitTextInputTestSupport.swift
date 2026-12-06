@@ -1,0 +1,233 @@
+#if canImport(AppKit) && !targetEnvironment(macCatalyst)
+  import AppKit
+  import Foundation
+  import RcNativePlayerTestDocuments
+  import Testing
+
+  @testable import RcNativePlayerCore
+  @testable import RcNativePlayerUIKit
+
+  /// A column with a plain single-line `TextInputLayout`, the CoreText inside it, a mirror text
+  /// reading the same DATA_TEXT, and a fixed sibling box, as AndroidX `EditableText` writes it.
+  enum EditableTextDocument {
+    static let initialText = "initial"
+    static let fieldLabelID = 4
+    static let mirrorLabelID = 5
+    static let siblingBoxID = 90
+
+    /// The optional parts of the document.
+    struct Options {
+      /// Labels with an exact height, so an edit cannot change any enclosing geometry.
+      var labelsHaveFixedSize = false
+      /// The host action a click on the mirror sends; `nil` leaves the mirror unclickable.
+      var mirrorClickAction: Int?
+      /// A sibling StateLayout that switches branch when the edited text becomes empty.
+      var hasStateLayoutOnTextLength = false
+    }
+
+    private static let fieldID = 3
+    private static let textID = 20
+    /// The StateLayout labels read these while the edited text is empty or not.
+    private static let emptyStateText = "Empty"
+    private static let nonemptyStateText = "Nonempty"
+    private static let textLengthID = 110
+    private static let emptyStateTextID = 111
+    private static let nonemptyStateTextID = 112
+    private static let documentVersion = 7
+    private static let documentSize = (width: 160, height: 100)
+    private static let fieldSize: (width: Float, height: Float) = (120, 32)
+    private static let labelSize: (width: Float, height: Float) = (100, 20)
+    private static let labelFontSize: Float = 16
+    private static let columnSpacing: Float = 8
+    private static let columnID = 2
+    private static let mirrorClickBoxID = 9
+    private static let stateLayoutID = 6
+    private static let emptyStateLabelID = 7
+    private static let nonemptyStateLabelID = 8
+    private static let siblingBoxSize: Float = 10
+
+    static func data(_ options: Options = Options()) -> Data {
+      typealias Op = NativeSwiftWireOpcode
+      let wire = NativeTestWire()
+      wire.u8(Op.header).int(documentVersion).int(0).int(0)
+        .int(documentSize.width).int(documentSize.height).int(0).int(0)
+      wire.u8(Op.dataText).int(textID).utf8(initialText)
+      if options.hasStateLayoutOnTextLength {
+        wire.u8(Op.dataText).int(emptyStateTextID).utf8(emptyStateText)
+        wire.u8(Op.dataText).int(nonemptyStateTextID).utf8(nonemptyStateText)
+        wire.u8(Op.textLength).int(textLengthID).int(textID)
+      }
+      wire.beginRoot()
+      wire.u8(Op.layoutColumn).int(columnID).int(NativeTestWire.noAnimationID).int(1).int(1)
+        .float(columnSpacing)
+      wire.editableTextInput(id: fieldID, textID: textID, size: fieldSize)
+      wire.fixedLabel(
+        id: fieldLabelID, textID: textID, fontSize: labelFontSize, width: labelSize.width,
+        height: options.labelsHaveFixedSize ? labelSize.height : nil)
+      wire.end(2)
+      if let action = options.mirrorClickAction {
+        wire.u8(Op.layoutBox).int(mirrorClickBoxID).int(NativeTestWire.noAnimationID).int(1).int(1)
+        wire.u8(Op.modifierClick).u8(Op.hostAction).int(action).u8(Op.containerEnd)
+      }
+      if options.labelsHaveFixedSize {
+        wire.fixedLabel(
+          id: mirrorLabelID, textID: textID, fontSize: labelFontSize, width: labelSize.width,
+          height: labelSize.height)
+        wire.end()
+      } else {
+        wire.text(id: mirrorLabelID, reading: textID)
+      }
+      if options.mirrorClickAction != nil { wire.end() }
+      if options.hasStateLayoutOnTextLength {
+        wire.u8(Op.layoutState).int(stateLayoutID).int(NativeTestWire.noAnimationID).int(1).int(1)
+          .int(textLengthID)
+        wire.text(id: emptyStateLabelID, reading: emptyStateTextID)
+        wire.text(id: nonemptyStateLabelID, reading: nonemptyStateTextID)
+        wire.end()
+      }
+      wire.box(id: siblingBoxID, size: siblingBoxSize)
+      wire.end(2)
+      return wire.data
+    }
+  }
+
+  extension NativeTestWire {
+    /// Opens a `TextInputLayout` of `size` with AndroidX `EditableText`'s defaults: a text
+    /// keyboard, the default IME action and a single line.
+    fileprivate func editableTextInput(
+      id: Int, textID: Int, size: (width: Float, height: Float)
+    ) {
+      typealias Attribute = NativeSwiftTextInputAttribute
+      let defaults: [(Attribute, Int)] = [
+        (.keyboardType, Attribute.textKeyboard),
+        (.imeAction, Attribute.defaultIMEAction),
+        (.inputFlags, Attribute.singleLine),
+      ]
+      u8(Op.layoutTextInput).int(id).int(Self.noAnimationID).int(textID)
+        .u16(defaults.count)
+      for (attribute, value) in defaults { u8(attribute.rawValue).int(value) }
+      u8(Op.modifierWidth).int(NativeSwiftDimensionType.exact).float(size.width)
+      u8(Op.modifierHeight).int(NativeSwiftDimensionType.exact).float(size.height)
+    }
+
+    /// Opens a one-line CoreText `id` reading `textID`, `width` wide and, when given, `height`
+    /// high; closed by `end()`.
+    fileprivate func fixedLabel(id: Int, textID: Int, fontSize: Float, width: Float, height: Float?)
+    {
+      let properties: [(Int, (NativeTestWire) -> Void)] = [
+        (NativeSwiftTextProperty.componentID, { $0.int(id) }),
+        (NativeSwiftTextProperty.fontSize, { $0.float(fontSize) }),
+        (NativeSwiftTextProperty.maxLines, { $0.int(1) }),
+      ]
+      u8(Op.coreText).int(textID).u16(properties.count)
+      for (property, write) in properties { write(u8(property)) }
+      u8(Op.modifierWidth).int(NativeSwiftDimensionType.exact).float(width)
+      if let height { u8(Op.modifierHeight).int(NativeSwiftDimensionType.exact).float(height) }
+    }
+  }
+
+  /// An AppKit document view in an offscreen window, with the clicks and edits a user makes.
+  @MainActor final class AppKitTextInputHost {
+    let window: NSWindow
+    let document: NSView
+    /// The errors the player reported, in order.
+    var errors: [String] { events.errors }
+    /// The host action ids the document sent, in order.
+    var actions: [Int] { events.actions }
+    private let events: EventLog
+    private let offscreenOrigin = NSPoint(x: -10_000, y: -10_000)
+
+    private final class EventLog {
+      var errors: [String] = []
+      var actions: [Int] = []
+    }
+
+    init(
+      _ data: Data, editable: Bool = true,
+      executionLimits: RemoteComposeNativeExecutionLimits = .init()
+    ) throws {
+      let events = EventLog()
+      self.events = events
+      document = try NativeAppKitWindowController.makeView(
+        data: data, executionLimits: executionLimits,
+        inputs: editable ? .init(editable: true) : nil,
+        onEvent: { event in
+          if case .action(let actionID) = event { events.actions.append(actionID) }
+        },
+        onError: { events.errors.append($0) })
+      window = NSWindow(
+        contentRect: document.bounds, styleMask: [.titled], backing: .buffered, defer: false)
+      window.isReleasedWhenClosed = false
+      window.contentView = document
+      // AppKit routes mouse events only to an ordered window; one far off screen stays unseen and
+      // never activates the test process.
+      window.setFrameOrigin(offscreenOrigin)
+      window.orderFrontRegardless()
+      document.layoutSubtreeIfNeeded()
+    }
+
+    deinit {
+      // Swift Testing releases a main-actor test's locals on the main thread.
+      MainActor.assumeIsolated { window.orderOut(nil) }
+    }
+
+    /// The label AppKit shows for the CoreText or TextLayout component `componentID`.
+    func label(_ componentID: Int, sourceLocation: SourceLocation = #_sourceLocation) throws
+      -> NSTextField
+    {
+      let label = try component(componentID, sourceLocation: sourceLocation).subviews
+        .lazy.compactMap { $0 as? NSTextField }.first
+      return try #require(label, sourceLocation: sourceLocation)
+    }
+
+    /// The view of document component `componentID`.
+    func component(_ componentID: Int, sourceLocation: SourceLocation = #_sourceLocation) throws
+      -> NSView
+    {
+      try #require(view(withComponentID: componentID, in: document), sourceLocation: sourceLocation)
+    }
+
+    /// The field the player overlays while editing, or `nil` when no edit is active.
+    var activeField: NSTextField? { editableField(in: document) }
+
+    /// Clicks the field's label and returns the window's field editor that took focus.
+    func beginEditing(sourceLocation: SourceLocation = #_sourceLocation) throws -> NSTextView {
+      click(try label(EditableTextDocument.fieldLabelID, sourceLocation: sourceLocation))
+      let field = try #require(activeField, sourceLocation: sourceLocation)
+      return try #require(field.currentEditor() as? NSTextView, sourceLocation: sourceLocation)
+    }
+
+    /// Sends a left mouse down and up at the centre of `target`, as a user's click arrives.
+    func click(_ target: NSView) {
+      let center = NSPoint(x: target.bounds.midX, y: target.bounds.midY)
+      let location = target.convert(center, to: nil)
+      for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+        guard
+          let event = NSEvent.mouseEvent(
+            with: type, location: location, modifierFlags: [],
+            timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+            context: nil, eventNumber: 0, clickCount: 1, pressure: 1)
+        else { return }
+        NSApplication.shared.sendEvent(event)
+      }
+    }
+
+    private func editableField(in view: NSView) -> NSTextField? {
+      if let field = view as? NSTextField, field.isEditable { return field }
+      return view.subviews.lazy.compactMap { self.editableField(in: $0) }.first
+    }
+
+    private func view(withComponentID componentID: Int, in view: NSView) -> NSView? {
+      if view.accessibilityIdentifier() == "rc-native-component-\(componentID)" { return view }
+      return view.subviews.reversed().lazy
+        .compactMap { self.view(withComponentID: componentID, in: $0) }.first
+    }
+  }
+
+  extension NSTextView {
+    /// Types `text` over the whole current string, as one edit through the input system.
+    func replaceAllText(with text: String) {
+      insertText(text, replacementRange: NSRange(location: 0, length: string.utf16.count))
+    }
+  }
+#endif
