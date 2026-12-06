@@ -42,6 +42,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcRowLayout
 import ee.schimke.composeai.rcplayer.protocol.RcStateLayout
 import ee.schimke.composeai.rcplayer.protocol.RcTextData
 import ee.schimke.composeai.rcplayer.protocol.RcTextFromFloat
+import ee.schimke.composeai.rcplayer.protocol.RcTextInputLayout
 import ee.schimke.composeai.rcplayer.protocol.RcTextLayout
 import ee.schimke.composeai.rcplayer.protocol.RcTextMerge
 import ee.schimke.composeai.rcplayer.protocol.RcTextStyleProperty
@@ -491,6 +492,7 @@ private fun MutableList<RcOperation>.setAnimationId(componentId: Int, animationI
 private fun RcOperation.componentIdOrNull(): Int? =
   when (this) {
     is RcBoxLayout -> componentId
+    is RcTextInputLayout -> componentId
     is RcRowLayout -> componentId
     is RcColumnLayout -> componentId
     is RcFlowLayout -> componentId
@@ -509,6 +511,7 @@ private fun RcOperation.componentIdOrNull(): Int? =
 private fun RcOperation.withAnimationId(id: Int): RcOperation? =
   when (this) {
     is RcBoxLayout -> copy(animationId = id)
+    is RcTextInputLayout -> copy(animationId = id)
     is RcRowLayout -> copy(animationId = id)
     is RcColumnLayout -> copy(animationId = id)
     is RcFlowLayout -> copy(animationId = id)
@@ -542,6 +545,7 @@ private fun animationIds(operations: List<RcOperation>): Int =
 private fun RcOperation.withAnimationIdValue(): Int =
   when (this) {
     is RcBoxLayout -> animationId
+    is RcTextInputLayout -> animationId
     is RcRowLayout -> animationId
     is RcColumnLayout -> animationId
     is RcFlowLayout -> animationId

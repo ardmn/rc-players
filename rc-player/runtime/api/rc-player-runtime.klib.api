@@ -155,7 +155,18 @@ sealed interface ee.schimke.composeai.rcplayer.runtime/RcLayoutNode { // ee.schi
     abstract val modifiers // ee.schimke.composeai.rcplayer.runtime/RcLayoutNode.modifiers|{}modifiers[0]
         abstract fun <get-modifiers>(): ee.schimke.composeai.rcplayer.runtime/RcLayoutModifiers // ee.schimke.composeai.rcplayer.runtime/RcLayoutNode.modifiers.<get-modifiers>|<get-modifiers>(){}[0]
 
-    final class Box : ee.schimke.composeai.rcplayer.runtime/RcLayoutNode { // ee.schimke.composeai.rcplayer.runtime/RcLayoutNode.Box|null[0]
+    sealed interface BoxContainer : ee.schimke.composeai.rcplayer.runtime/RcLayoutNode { // ee.schimke.composeai.rcplayer.runtime/RcLayoutNode.BoxContainer|null[0]
+        abstract val canvasOperations // ee.schimke.composeai.rcplayer.runtime/RcLayoutNode.BoxContainer.canvasOperations|{}canvasOperations[0]
+            abstract fun <get-canvasOperations>(): kotlin.collections/List<ee.schimke.composeai.rcplayer.runtime/RcLinkedNode>? // ee.schimke.composeai.rcplayer.runtime/RcLayoutNode.BoxContainer.canvasOperations.<get-canvasOperations>|<get-canvasOperations>(){}[0]
+        abstract val content // ee.schimke.composeai.rcplayer.runtime/RcLayoutNode.BoxContainer.content|{}content[0]
+            abstract fun <get-content>(): ee.schimke.composeai.rcplayer.runtime/RcLayoutNode.Content? // ee.schimke.composeai.rcplayer.runtime/RcLayoutNode.BoxContainer.content.<get-content>|<get-content>(){}[0]
+        abstract val horizontalPositioning // ee.schimke.composeai.rcplayer.runtime/RcLayoutNode.BoxContainer.horizontalPositioning|{}horizontalPositioning[0]
+            abstract fun <get-horizontalPositioning>(): kotlin/Int // ee.schimke.composeai.rcplayer.runtime/RcLayoutNode.BoxContainer.horizontalPositioning.<get-horizontalPositioning>|<get-horizontalPositioning>(){}[0]
+        abstract val verticalPositioning // ee.schimke.composeai.rcplayer.runtime/RcLayoutNode.BoxContainer.verticalPositioning|{}verticalPositioning[0]
+            abstract fun <get-verticalPositioning>(): kotlin/Int // ee.schimke.composeai.rcplayer.runtime/RcLayoutNode.BoxContainer.verticalPositioning.<get-verticalPositioning>|<get-verticalPositioning>(){}[0]
+    }
+
+    final class Box : ee.schimke.composeai.rcplayer.runtime/RcLayoutNode.BoxContainer { // ee.schimke.composeai.rcplayer.runtime/RcLayoutNode.Box|null[0]
         constructor <init>(ee.schimke.composeai.rcplayer.protocol/RcBoxLayout, ee.schimke.composeai.rcplayer.runtime/RcLayoutModifiers, ee.schimke.composeai.rcplayer.runtime/RcLayoutNode.Content?, kotlin.collections/List<ee.schimke.composeai.rcplayer.runtime/RcLinkedNode>?) // ee.schimke.composeai.rcplayer.runtime/RcLayoutNode.Box.<init>|<init>(ee.schimke.composeai.rcplayer.protocol.RcBoxLayout;ee.schimke.composeai.rcplayer.runtime.RcLayoutModifiers;ee.schimke.composeai.rcplayer.runtime.RcLayoutNode.Content?;kotlin.collections.List<ee.schimke.composeai.rcplayer.runtime.RcLinkedNode>?){}[0]
 
         final val animationId // ee.schimke.composeai.rcplayer.runtime/RcLayoutNode.Box.animationId|{}animationId[0]
@@ -166,10 +177,14 @@ sealed interface ee.schimke.composeai.rcplayer.runtime/RcLayoutNode { // ee.schi
             final fun <get-componentId>(): kotlin/Int // ee.schimke.composeai.rcplayer.runtime/RcLayoutNode.Box.componentId.<get-componentId>|<get-componentId>(){}[0]
         final val content // ee.schimke.composeai.rcplayer.runtime/RcLayoutNode.Box.content|{}content[0]
             final fun <get-content>(): ee.schimke.composeai.rcplayer.runtime/RcLayoutNode.Content? // ee.schimke.composeai.rcplayer.runtime/RcLayoutNode.Box.content.<get-content>|<get-content>(){}[0]
+        final val horizontalPositioning // ee.schimke.composeai.rcplayer.runtime/RcLayoutNode.Box.horizontalPositioning|{}horizontalPositioning[0]
+            final fun <get-horizontalPositioning>(): kotlin/Int // ee.schimke.composeai.rcplayer.runtime/RcLayoutNode.Box.horizontalPositioning.<get-horizontalPositioning>|<get-horizontalPositioning>(){}[0]
         final val modifiers // ee.schimke.composeai.rcplayer.runtime/RcLayoutNode.Box.modifiers|{}modifiers[0]
             final fun <get-modifiers>(): ee.schimke.composeai.rcplayer.runtime/RcLayoutModifiers // ee.schimke.composeai.rcplayer.runtime/RcLayoutNode.Box.modifiers.<get-modifiers>|<get-modifiers>(){}[0]
         final val operation // ee.schimke.composeai.rcplayer.runtime/RcLayoutNode.Box.operation|{}operation[0]
             final fun <get-operation>(): ee.schimke.composeai.rcplayer.protocol/RcBoxLayout // ee.schimke.composeai.rcplayer.runtime/RcLayoutNode.Box.operation.<get-operation>|<get-operation>(){}[0]
+        final val verticalPositioning // ee.schimke.composeai.rcplayer.runtime/RcLayoutNode.Box.verticalPositioning|{}verticalPositioning[0]
+            final fun <get-verticalPositioning>(): kotlin/Int // ee.schimke.composeai.rcplayer.runtime/RcLayoutNode.Box.verticalPositioning.<get-verticalPositioning>|<get-verticalPositioning>(){}[0]
 
         final fun component1(): ee.schimke.composeai.rcplayer.protocol/RcBoxLayout // ee.schimke.composeai.rcplayer.runtime/RcLayoutNode.Box.component1|component1(){}[0]
         final fun component2(): ee.schimke.composeai.rcplayer.runtime/RcLayoutModifiers // ee.schimke.composeai.rcplayer.runtime/RcLayoutNode.Box.component2|component2(){}[0]
@@ -569,6 +584,36 @@ sealed interface ee.schimke.composeai.rcplayer.runtime/RcLayoutNode { // ee.schi
         final fun equals(kotlin/Any?): kotlin/Boolean // ee.schimke.composeai.rcplayer.runtime/RcLayoutNode.Text.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // ee.schimke.composeai.rcplayer.runtime/RcLayoutNode.Text.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // ee.schimke.composeai.rcplayer.runtime/RcLayoutNode.Text.toString|toString(){}[0]
+    }
+
+    final class TextInput : ee.schimke.composeai.rcplayer.runtime/RcLayoutNode.BoxContainer { // ee.schimke.composeai.rcplayer.runtime/RcLayoutNode.TextInput|null[0]
+        constructor <init>(ee.schimke.composeai.rcplayer.protocol/RcTextInputLayout, ee.schimke.composeai.rcplayer.runtime/RcLayoutModifiers, ee.schimke.composeai.rcplayer.runtime/RcLayoutNode.Content?, kotlin.collections/List<ee.schimke.composeai.rcplayer.runtime/RcLinkedNode>?) // ee.schimke.composeai.rcplayer.runtime/RcLayoutNode.TextInput.<init>|<init>(ee.schimke.composeai.rcplayer.protocol.RcTextInputLayout;ee.schimke.composeai.rcplayer.runtime.RcLayoutModifiers;ee.schimke.composeai.rcplayer.runtime.RcLayoutNode.Content?;kotlin.collections.List<ee.schimke.composeai.rcplayer.runtime.RcLinkedNode>?){}[0]
+
+        final val animationId // ee.schimke.composeai.rcplayer.runtime/RcLayoutNode.TextInput.animationId|{}animationId[0]
+            final fun <get-animationId>(): kotlin/Int // ee.schimke.composeai.rcplayer.runtime/RcLayoutNode.TextInput.animationId.<get-animationId>|<get-animationId>(){}[0]
+        final val canvasOperations // ee.schimke.composeai.rcplayer.runtime/RcLayoutNode.TextInput.canvasOperations|{}canvasOperations[0]
+            final fun <get-canvasOperations>(): kotlin.collections/List<ee.schimke.composeai.rcplayer.runtime/RcLinkedNode>? // ee.schimke.composeai.rcplayer.runtime/RcLayoutNode.TextInput.canvasOperations.<get-canvasOperations>|<get-canvasOperations>(){}[0]
+        final val componentId // ee.schimke.composeai.rcplayer.runtime/RcLayoutNode.TextInput.componentId|{}componentId[0]
+            final fun <get-componentId>(): kotlin/Int // ee.schimke.composeai.rcplayer.runtime/RcLayoutNode.TextInput.componentId.<get-componentId>|<get-componentId>(){}[0]
+        final val content // ee.schimke.composeai.rcplayer.runtime/RcLayoutNode.TextInput.content|{}content[0]
+            final fun <get-content>(): ee.schimke.composeai.rcplayer.runtime/RcLayoutNode.Content? // ee.schimke.composeai.rcplayer.runtime/RcLayoutNode.TextInput.content.<get-content>|<get-content>(){}[0]
+        final val horizontalPositioning // ee.schimke.composeai.rcplayer.runtime/RcLayoutNode.TextInput.horizontalPositioning|{}horizontalPositioning[0]
+            final fun <get-horizontalPositioning>(): kotlin/Int // ee.schimke.composeai.rcplayer.runtime/RcLayoutNode.TextInput.horizontalPositioning.<get-horizontalPositioning>|<get-horizontalPositioning>(){}[0]
+        final val modifiers // ee.schimke.composeai.rcplayer.runtime/RcLayoutNode.TextInput.modifiers|{}modifiers[0]
+            final fun <get-modifiers>(): ee.schimke.composeai.rcplayer.runtime/RcLayoutModifiers // ee.schimke.composeai.rcplayer.runtime/RcLayoutNode.TextInput.modifiers.<get-modifiers>|<get-modifiers>(){}[0]
+        final val operation // ee.schimke.composeai.rcplayer.runtime/RcLayoutNode.TextInput.operation|{}operation[0]
+            final fun <get-operation>(): ee.schimke.composeai.rcplayer.protocol/RcTextInputLayout // ee.schimke.composeai.rcplayer.runtime/RcLayoutNode.TextInput.operation.<get-operation>|<get-operation>(){}[0]
+        final val verticalPositioning // ee.schimke.composeai.rcplayer.runtime/RcLayoutNode.TextInput.verticalPositioning|{}verticalPositioning[0]
+            final fun <get-verticalPositioning>(): kotlin/Int // ee.schimke.composeai.rcplayer.runtime/RcLayoutNode.TextInput.verticalPositioning.<get-verticalPositioning>|<get-verticalPositioning>(){}[0]
+
+        final fun component1(): ee.schimke.composeai.rcplayer.protocol/RcTextInputLayout // ee.schimke.composeai.rcplayer.runtime/RcLayoutNode.TextInput.component1|component1(){}[0]
+        final fun component2(): ee.schimke.composeai.rcplayer.runtime/RcLayoutModifiers // ee.schimke.composeai.rcplayer.runtime/RcLayoutNode.TextInput.component2|component2(){}[0]
+        final fun component3(): ee.schimke.composeai.rcplayer.runtime/RcLayoutNode.Content? // ee.schimke.composeai.rcplayer.runtime/RcLayoutNode.TextInput.component3|component3(){}[0]
+        final fun component4(): kotlin.collections/List<ee.schimke.composeai.rcplayer.runtime/RcLinkedNode>? // ee.schimke.composeai.rcplayer.runtime/RcLayoutNode.TextInput.component4|component4(){}[0]
+        final fun copy(ee.schimke.composeai.rcplayer.protocol/RcTextInputLayout = ..., ee.schimke.composeai.rcplayer.runtime/RcLayoutModifiers = ..., ee.schimke.composeai.rcplayer.runtime/RcLayoutNode.Content? = ..., kotlin.collections/List<ee.schimke.composeai.rcplayer.runtime/RcLinkedNode>? = ...): ee.schimke.composeai.rcplayer.runtime/RcLayoutNode.TextInput // ee.schimke.composeai.rcplayer.runtime/RcLayoutNode.TextInput.copy|copy(ee.schimke.composeai.rcplayer.protocol.RcTextInputLayout;ee.schimke.composeai.rcplayer.runtime.RcLayoutModifiers;ee.schimke.composeai.rcplayer.runtime.RcLayoutNode.Content?;kotlin.collections.List<ee.schimke.composeai.rcplayer.runtime.RcLinkedNode>?){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // ee.schimke.composeai.rcplayer.runtime/RcLayoutNode.TextInput.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // ee.schimke.composeai.rcplayer.runtime/RcLayoutNode.TextInput.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // ee.schimke.composeai.rcplayer.runtime/RcLayoutNode.TextInput.toString|toString(){}[0]
     }
 }
 

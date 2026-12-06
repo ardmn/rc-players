@@ -2751,6 +2751,7 @@ public final class ee/schimke/composeai/rcplayer/protocol/RcOpcodes {
 	public static final field LAYOUT_ROW I
 	public static final field LAYOUT_STATE I
 	public static final field LAYOUT_TEXT I
+	public static final field LAYOUT_TEXT_INPUT I
 	public static final field LOOP_START I
 	public static final field MACRO_ARGUMENT I
 	public static final field MACRO_BLOCK I
@@ -3574,6 +3575,49 @@ public final class ee/schimke/composeai/rcplayer/protocol/RcTextFromFloat : ee/s
 	public final fun getValue-tGZKRUM ()I
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class ee/schimke/composeai/rcplayer/protocol/RcTextInputLayout : ee/schimke/composeai/rcplayer/protocol/RcOperation {
+	public static final field CONTENT_TYPE I
+	public static final field Companion Lee/schimke/composeai/rcplayer/protocol/RcTextInputLayout$Companion;
+	public static final field FILTER I
+	public static final field HINT_ID I
+	public static final field IME_ACTION I
+	public static final field INPUT_FLAGS I
+	public static final field KEYBOARD_TYPE I
+	public static final field MAX_LENGTH I
+	public fun <init> (IIILjava/util/List;)V
+	public final fun attribute (I)I
+	public final fun component1 ()I
+	public final fun component2 ()I
+	public final fun component3 ()I
+	public final fun component4 ()Ljava/util/List;
+	public final fun copy (IIILjava/util/List;)Lee/schimke/composeai/rcplayer/protocol/RcTextInputLayout;
+	public static synthetic fun copy$default (Lee/schimke/composeai/rcplayer/protocol/RcTextInputLayout;IIILjava/util/List;ILjava/lang/Object;)Lee/schimke/composeai/rcplayer/protocol/RcTextInputLayout;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAnimationId ()I
+	public final fun getAttributes ()Ljava/util/List;
+	public final fun getComponentId ()I
+	public fun getOpcode ()I
+	public final fun getTextId ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class ee/schimke/composeai/rcplayer/protocol/RcTextInputLayout$Attribute {
+	public fun <init> (II)V
+	public final fun component1 ()I
+	public final fun component2 ()I
+	public final fun copy (II)Lee/schimke/composeai/rcplayer/protocol/RcTextInputLayout$Attribute;
+	public static synthetic fun copy$default (Lee/schimke/composeai/rcplayer/protocol/RcTextInputLayout$Attribute;IIILjava/lang/Object;)Lee/schimke/composeai/rcplayer/protocol/RcTextInputLayout$Attribute;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getId ()I
+	public final fun getValue ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class ee/schimke/composeai/rcplayer/protocol/RcTextInputLayout$Companion {
 }
 
 public final class ee/schimke/composeai/rcplayer/protocol/RcTextLayout : ee/schimke/composeai/rcplayer/protocol/RcOperation {

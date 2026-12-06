@@ -27,6 +27,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcImageLayout
 import ee.schimke.composeai.rcplayer.protocol.RcIntegerConstant
 import ee.schimke.composeai.rcplayer.protocol.RcLayoutContent
 import ee.schimke.composeai.rcplayer.protocol.RcLongConstant
+import ee.schimke.composeai.rcplayer.protocol.RcMacroDefine
 import ee.schimke.composeai.rcplayer.protocol.RcMapRcDocVariables
 import ee.schimke.composeai.rcplayer.protocol.RcNamedVariable
 import ee.schimke.composeai.rcplayer.protocol.RcNoArg
@@ -37,6 +38,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcRootLayout
 import ee.schimke.composeai.rcplayer.protocol.RcRowLayout
 import ee.schimke.composeai.rcplayer.protocol.RcStateLayout
 import ee.schimke.composeai.rcplayer.protocol.RcTextData
+import ee.schimke.composeai.rcplayer.protocol.RcTextInputLayout
 import ee.schimke.composeai.rcplayer.protocol.RcTextLayout
 import ee.schimke.composeai.rcplayer.protocol.RcTextStyleProperty
 import ee.schimke.composeai.rcplayer.protocol.RcTheme
@@ -49,6 +51,8 @@ import ee.schimke.composeai.rcplayer.protocol.RcValueStringChangeAction
 import ee.schimke.composeai.rcplayer.protocol.RcWidthModifier
 import ee.schimke.composeai.rcplayer.protocol.RcWireLimits
 import ee.schimke.composeai.rcplayer.protocol.RcWireWriter
+import ee.schimke.composeai.rcplayer.runtime.RcDocumentLinker
+import ee.schimke.composeai.rcplayer.runtime.RcLinkedNode
 
 /**
  * Inlines statically resolvable `LAYOUT_RC_DOC` components into this document, up to [maxDepth]
@@ -275,11 +279,10 @@ private fun inlineChild(
     }
   }
 
-  // Keep forward-mapped child writes isolated from the parent: if any child action or nested
-  // mapping writes to a forward-mapped variable, aliasing it to parentLocalId would leak writes
-  // back into parent state. Leave such children un-inlined.
+  // A child action, text editor, or nested mapping can change a forward-mapped value in the
+  // child. Keep that write isolated instead of aliasing its slot to the parent's variable.
   if (mappedChildVarIds.isNotEmpty()) {
-    val writtenChildIds = childWrittenVariableIds(child.operations)
+    val writtenChildIds = childWrittenVariableIds(child) ?: return null
     if (mappedChildVarIds.keys.any { (it and INLINE_ID_MASK) in writtenChildIds }) {
       return null
     }
@@ -468,12 +471,13 @@ private fun inlineChild(
   return InlinedChild(hoistedDefs = hoistedDefs, replacementOps = replacementOps)
 }
 
-private fun childWrittenVariableIds(operations: List<RcOperation>): Set<Int> {
+private fun childWrittenVariableIds(child: RcDocument): Set<Int>? {
   val written = mutableSetOf<Int>()
-  for (op in operations) {
+  fun record(op: RcOperation) {
     when (op) {
       is RcValueIntegerChangeAction -> written += (op.targetValueId and INLINE_ID_MASK)
       is RcValueStringChangeAction -> written += (op.targetValueId and INLINE_ID_MASK)
+      is RcTextInputLayout -> written += (op.textId and INLINE_ID_MASK)
       is RcValueFloatChangeAction -> written += (op.targetValueId and INLINE_ID_MASK)
       is RcValueFloatExpressionChangeAction -> written += (op.targetValueId and INLINE_ID_MASK)
       is RcValueIntegerExpressionChangeAction ->
@@ -485,6 +489,21 @@ private fun childWrittenVariableIds(operations: List<RcOperation>): Set<Int> {
         }
       else -> Unit
     }
+  }
+  child.operations.forEach(::record)
+  if (child.operations.any { it is RcMacroDefine }) {
+    // A macro can use a mapped ID through a parameter, which the raw body cannot reveal.
+    val linked = runCatching { RcDocumentLinker.link(child) }.getOrNull() ?: return null
+    fun visit(node: RcLinkedNode) {
+      when (node) {
+        is RcLinkedNode.Operation -> record(node.operation)
+        is RcLinkedNode.Container -> {
+          record(node.operation)
+          node.children.forEach(::visit)
+        }
+      }
+    }
+    linked.operations.forEach(::visit)
   }
   return written
 }
@@ -511,6 +530,7 @@ private fun remapComponentIds(
       is RcCanvasContent -> op.copy(componentId = map(op.componentId))
       is RcCustomLayout -> op.copy(componentId = map(op.componentId))
       is RcBoxLayout -> op.copy(componentId = map(op.componentId))
+      is RcTextInputLayout -> op.copy(componentId = map(op.componentId))
       is RcRowLayout -> op.copy(componentId = map(op.componentId))
       is RcColumnLayout -> op.copy(componentId = map(op.componentId))
       is RcFlowLayout -> op.copy(componentId = map(op.componentId))

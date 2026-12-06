@@ -80,11 +80,8 @@ import ee.schimke.composeai.rcplayer.runtime.isLayoutComputeExecutable
 /**
  * How much of a document an issue costs, and therefore whether a lenient host can play it anyway.
  *
- * The line is drawn by what the *renderer* does when it meets the operation, not by how serious the
- * gap looks. `drawOperations` ends in `else -> Unit`, so an operation it has no branch for is
- * silently skipped and the rest of the document draws normally — that is [SKIPPABLE]. An operation
- * it does have a branch for, handed data that branch cannot execute, throws from inside the draw
- * pass and takes the whole composition with it — that is [BLOCKING], and no mode can play it.
+ * An omitted operation or a fallback preserves the rest of the document's playback and is
+ * [SKIPPABLE]. Data the renderer cannot execute would fail playback and is [BLOCKING].
  */
 public enum class RcComposeSupportSeverity {
   /**
@@ -94,8 +91,8 @@ public enum class RcComposeSupportSeverity {
   BLOCKING,
 
   /**
-   * The operation decodes and is known, but this backend draws nothing for it. A strict host
-   * refuses the document; a lenient one plays it with that operation skipped.
+   * The operation decodes and is known. A lenient host plays the document without the reported
+   * behavior. A strict host refuses the document.
    */
   SKIPPABLE,
 }
@@ -114,8 +111,7 @@ public data class RcComposeSupportReport(val issues: List<RcComposeSupportIssue>
   /**
    * The issues that survive lenient mode — the ones no host can skip its way past.
    *
-   * Everything else is an operation the player knows but this backend does not draw, which a
-   * lenient host renders as a hole rather than as a refused document.
+   * A lenient host can play through other issues by using the backend's supported behavior.
    */
   public val blockingIssues: List<RcComposeSupportIssue>
     get() = issues.filter { it.severity == RcComposeSupportSeverity.BLOCKING }
@@ -135,7 +131,7 @@ public data class RcComposeSupportReport(val issues: List<RcComposeSupportIssue>
 
   /**
    * The lenient counterpart of [requireFullyRenderable]: accept the document as long as every
-   * operation it carries is one the player *knows*, even where this backend draws nothing for it.
+   * operation it carries can be executed, omitted or rendered with a supported fallback.
    *
    * This is what a host wants when a document is worth seeing incomplete — a catalog page, a
    * preview, a diff lane — rather than not at all. It is the gate for documents written against a
@@ -219,7 +215,8 @@ public fun RcDocument.composeSupportReport(
   // failure itself (`ContainerStructure`, below). The raw stream is the fallback there, which is no
   // worse than what these checks would otherwise see.
   val linkResult = runCatching { RcDocumentLinker.link(this) }
-  val reachable = reachableOperations(this, linkResult.getOrNull())
+  val linkedOperations = linkResult.getOrNull()?.let(::flattenLinkedOperations)
+  val reachable = reachableOperations(this, linkedOperations)
   val fontIds = operations.filterIsInstance<RcFontData>().mapTo(mutableSetOf()) { it.fontId }
   val paintedShaderIds = referencedShaderIds(reachable, shaderIds, fontIds)
   val particleDefinitionGroups = operations.filterIsInstance<RcParticleDefine>().groupBy { it.id }
@@ -613,7 +610,7 @@ public fun RcDocument.composeSupportReport(
                 fontFamilyIssue(operation.fontFamilyId, texts, fontIds, availableFontFamilies),
               ),
             )
-        operation.textAlign !in RcTextLayout.ALIGN_LEFT..RcTextLayout.ALIGN_END ->
+        operation.textAlign !in 0..RcTextLayout.ALIGN_END ->
           issues +=
             RcComposeSupportIssue(
               index,
@@ -634,7 +631,7 @@ public fun RcDocument.composeSupportReport(
               "TextLayout",
               "dynamic color id ${operation.color} is not declared",
             )
-        operation.overflow !in RcTextLayout.OVERFLOW_CLIP..RcTextLayout.OVERFLOW_MIDDLE_ELLIPSIS ->
+        operation.overflow !in 0..RcTextLayout.OVERFLOW_MIDDLE_ELLIPSIS ->
           issues +=
             RcComposeSupportIssue(
               index,
@@ -1130,17 +1127,20 @@ public fun RcDocument.composeSupportReport(
       issues += RcComposeSupportIssue(-1, "ContainerStructure", it.message ?: "invalid")
     },
   )
+  issues += textInputIssues(linkedOperations.orEmpty(), operations)
   issues += offscreenAllocationIssues(reachable, operations)
   return RcComposeSupportReport(issues)
 }
 
-/**
- * Flattens the linked tree back to the order the renderer executes it in: a container's own
- * operation, then its children.
- *
- * The order is what the shader walk needs — which declaration is live at a paint is a fact about
- * position, not about the document as a set.
- */
+/** Flattens the linked tree in pre-order so checks can inspect expanded operations. */
+private fun flattenLinkedOperations(linked: RcLinkedDocument): List<RcOperation> = buildList {
+  fun visit(node: RcLinkedNode) {
+    add(node.operation())
+    if (node is RcLinkedNode.Container) node.children.forEach(::visit)
+  }
+  linked.operations.forEach(::visit)
+}
+
 /**
  * Every operation the renderer COULD reach, over-approximated on purpose.
  *
@@ -1169,17 +1169,9 @@ public fun RcDocument.composeSupportReport(
  */
 private fun reachableOperations(
   document: RcDocument,
-  linked: RcLinkedDocument?,
-): List<RcOperation> {
-  if (linked == null) return document.operations
-  val flat = mutableListOf<RcOperation>()
-  fun visit(node: RcLinkedNode) {
-    flat += node.operation()
-    if (node is RcLinkedNode.Container) node.children.forEach(::visit)
-  }
-  linked.operations.forEach(::visit)
-  return document.operations + flat
-}
+  linkedOperations: List<RcOperation>?,
+): List<RcOperation> =
+  if (linkedOperations == null) document.operations else document.operations + linkedOperations
 
 /**
  * Which declared shaders any reachable paint names.
@@ -1406,7 +1398,8 @@ private fun hasUndispatchedAccessibilityClick(
       is ee.schimke.composeai.rcplayer.runtime.RcLayoutNode.Root -> node.children
       is ee.schimke.composeai.rcplayer.runtime.RcLayoutNode.Content -> node.children
       is ee.schimke.composeai.rcplayer.runtime.RcLayoutNode.Canvas -> listOfNotNull(node.content)
-      is ee.schimke.composeai.rcplayer.runtime.RcLayoutNode.Box -> listOfNotNull(node.content)
+      is ee.schimke.composeai.rcplayer.runtime.RcLayoutNode.BoxContainer ->
+        listOfNotNull(node.content)
       is ee.schimke.composeai.rcplayer.runtime.RcLayoutNode.Row -> listOf(node.content)
       is ee.schimke.composeai.rcplayer.runtime.RcLayoutNode.Column -> listOf(node.content)
       is ee.schimke.composeai.rcplayer.runtime.RcLayoutNode.Flow -> listOf(node.content)
@@ -1472,11 +1465,11 @@ private fun textStyleIssue(
     return it
   }
   val alignment = RcTextLayout.alignmentOf(int(9, RcTextLayout.ALIGN_LEFT))
-  if (alignment !in RcTextLayout.ALIGN_LEFT..RcTextLayout.ALIGN_END) {
+  if (alignment !in 0..RcTextLayout.ALIGN_END) {
     return "text alignment $alignment is not implemented"
   }
   val overflow = int(10, RcTextLayout.OVERFLOW_CLIP)
-  if (overflow !in RcTextLayout.OVERFLOW_CLIP..RcTextLayout.OVERFLOW_MIDDLE_ELLIPSIS) {
+  if (overflow !in 0..RcTextLayout.OVERFLOW_MIDDLE_ELLIPSIS) {
     return "overflow $overflow is not implemented"
   }
   val maxLines = int(11, Int.MAX_VALUE)
@@ -1552,6 +1545,7 @@ private fun hasInvalidDrawContent(
             setOf(
               RcOpcodes.LAYOUT_ROOT,
               RcOpcodes.LAYOUT_BOX,
+              RcOpcodes.LAYOUT_TEXT_INPUT,
               RcOpcodes.LAYOUT_ROW,
               RcOpcodes.LAYOUT_COLUMN,
               RcOpcodes.LAYOUT_FLOW,

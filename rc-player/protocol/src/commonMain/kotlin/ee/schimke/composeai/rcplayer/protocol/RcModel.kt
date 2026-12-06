@@ -1986,6 +1986,7 @@ public object RcOpcodes {
   public const val DRAW_LINE: Int = 47
   public const val DRAW_ROUND_RECT: Int = 51
   public const val MODIFIER_CLICK: Int = 59
+  public const val LAYOUT_TEXT_INPUT: Int = 60
   public const val CLICK_AREA: Int = 64
   public const val MODIFIER_MULTI_CLICK: Int = 83
   public const val DRAW_SECTOR: Int = 52
@@ -2167,6 +2168,7 @@ public object RcOpcodes {
       LAYOUT_CONTENT,
       LAYOUT_CUSTOM,
       LAYOUT_BOX,
+      LAYOUT_TEXT_INPUT,
       LAYOUT_ROW,
       LAYOUT_COLUMN,
       LAYOUT_STATE,

@@ -50,3 +50,10 @@ and nothing else that moves, which is what the same test's idle check needs.
 every coordinate of the gauge from them. A player that draws the canvas content without publishing
 its geometry draws the ring and needle at zero radius and every label at the origin, which is what
 `RcCanvasContentGeometryRenderTest` catches.
+
+`TextInputLayout-160x100.rc` is the experimental AndroidX `RemoteComposeWriter` output from
+androidx-main `4cd983e99fe1`. It declares the string `initial`, a fixed 120×32 top-start text input
+with keyboard type text and a single-line flag, then a second CoreText outside the field bound to
+the same string. CMP renders the original wire in `RcStandardTextInputRenderTest`.
+The direct composable renders this fixture. Apple and web hosts that use strict support validation
+can select their existing lenient playback mode for the read-only fallback.
