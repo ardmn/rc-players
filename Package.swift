@@ -98,7 +98,7 @@ var authoringUITestDependencies: [Target.Dependency] = [
 ]
 if !coreOnly {
   authoringUITestDependencies.append(
-    .target(name: "RcNativePlayerUIKit", condition: .when(platforms: [.macOS])))
+    .target(name: "RcNativePlayerUIKit", condition: .when(platforms: [.iOS, .macOS])))
 }
 
 var targets: [Target] = [

@@ -30,6 +30,34 @@
       #expect(try redBounds(document) == CGRect(x: 25, y: 12, width: 20, height: 30))
     }
 
+    @Test func hiddenContentKeepsItsSpaceBetweenVisibleSiblings() throws {
+      let width: CGFloat = 12
+      let height: CGFloat = 10
+      let spacing: CGFloat = 3
+      let documentWidth = 3 * width + 2 * spacing
+      let reference = HStack(spacing: spacing) {
+        referenceRed.frame(width: width, height: height)
+        Color.blue.frame(width: width, height: height).hidden()
+        referenceRed.frame(width: width, height: height)
+      }
+      let document = RemoteDocument(width: Double(documentWidth), height: Double(height)) {
+        RemoteHStack(spacing: spacing) {
+          RemoteColor.red.frame(width: width, height: height)
+          RemoteColor.blue.frame(width: width, height: height).hidden()
+          RemoteColor.red.frame(width: width, height: height)
+        }
+      }
+      try expectMatchingRedBounds(
+        document, reference: reference,
+        expected: CGRect(x: 0, y: 0, width: documentWidth, height: height))
+      let rendered = try pixels(document)
+      let rowStart = Int(height / 2) * Int(documentWidth) * 4
+      let rowAlpha = (0..<Int(documentWidth)).map { rendered[rowStart + $0 * 4 + 3] }
+      let painted = Array(repeating: UInt8.max, count: Int(width))
+      let gap = Array(repeating: UInt8.zero, count: Int(width + 2 * spacing))
+      #expect(rowAlpha == painted + gap + painted)
+    }
+
     @Test func flexibleRowSharesTheSpaceLeftAfterItsGap() throws {
       let dimension = 50
       let gap = 4
@@ -296,25 +324,44 @@
             button
           }
         }
-        let view = try NativeAppKitWindowController.makeView(data: Data(document.encode()))
-        let bounds = NSRect(x: 0, y: 0, width: 60, height: 40)
-        let window = NSWindow(
-          contentRect: bounds, styleMask: .borderless, backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        defer {
-          window.contentView = nil
-          window.close()
-        }
-        window.contentView = view
-        view.frame = bounds
-        view.layoutSubtreeIfNeeded()
-        let point = view.convert(NSPoint(x: 25, y: 10), to: view.superview)
-        guard let target = view.hitTest(point) else { return false }
-        return target !== view
+        return try hasInteractiveContent(in: document, at: NSPoint(x: 25, y: 10))
       }
 
       #expect(try isClickable(clipped: false))
       #expect(try !isClickable(clipped: true))
+    }
+
+    @Test func hiddenContentDoesNotReceiveATap() throws {
+      let dimension: CGFloat = 20
+      func document(hidesContent: Bool) -> RemoteDocument {
+        RemoteDocument(width: Double(dimension), height: Double(dimension)) {
+          let target = RemoteColor.red.frame(width: dimension, height: dimension)
+            .onTapGesture(.host("hit"))
+          if hidesContent { target.hidden() } else { target }
+        }
+      }
+      let center = NSPoint(x: dimension / 2, y: dimension / 2)
+      #expect(try hasInteractiveContent(in: document(hidesContent: false), at: center))
+      #expect(try !hasInteractiveContent(in: document(hidesContent: true), at: center))
+    }
+
+    private func hasInteractiveContent(in document: RemoteDocument, at point: NSPoint) throws
+      -> Bool
+    {
+      let view = try NativeAppKitWindowController.makeView(data: Data(document.encode()))
+      let bounds = NSRect(x: 0, y: 0, width: document.width, height: document.height)
+      let window = NSWindow(
+        contentRect: bounds, styleMask: .borderless, backing: .buffered, defer: false)
+      window.isReleasedWhenClosed = false
+      defer {
+        window.contentView = nil
+        window.close()
+      }
+      window.contentView = view
+      view.frame = bounds
+      view.layoutSubtreeIfNeeded()
+      guard let target = view.hitTest(view.convert(point, to: view.superview)) else { return false }
+      return target !== view
     }
 
     private func expectMatchingRedBounds(

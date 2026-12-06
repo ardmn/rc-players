@@ -817,10 +817,22 @@
     "section": "View modifiers",
     "apple": "View.hidden",
     "status": "Comparable",
-    "behavior": "Hides the authored content while retaining layout space.",
+    "behavior": "AppKit retains layout space for the invisible child and excludes it from tap hit testing.",
     "remote": [
       "RemoteView.hidden()"
-    ]
+    ],
+    "tests": [
+      "hiddenContentKeepsItsSpaceBetweenVisibleSiblings",
+      "hiddenContentDoesNotReceiveATap"
+    ],
+    "referenceTests": [
+      "hiddenContentKeepsItsSpaceBetweenVisibleSiblings"
+    ],
+    "documentation": "view/hidden()",
+    "scenarios": {
+      "Retain the child's space in an explicit stack": true,
+      "Exclude the child from tap hit testing": true
+    }
   },
   {
     "section": "View modifiers",
@@ -1024,7 +1036,8 @@
     "tests": [
       "canvasTransformsPreserveUnitsAndDrawingOrder",
       "copiedCanvasContextTransformsOnlyItsDraws",
-      "canvasTranslationReadsEachCanvasLiveSize"
+      "canvasTranslationReadsEachCanvasLiveSize",
+      "canvasSizeBindingsBelongToLayoutContent"
     ],
     "referenceTests": [
       "copiedCanvasContextTransformsOnlyItsDraws",
@@ -1048,5 +1061,63 @@
       "copiedCanvasContextTransformsOnlyItsDraws"
     ],
     "documentation": "graphicscontext/scaleby(x:y:)"
+  },
+  {
+    "section": "Color and shapes",
+    "apple": "Angle",
+    "status": "Partial",
+    "behavior": "Constructs and compares angles in radians or degrees. Numeric JSON encoding matches the reference where Apple exposes Codable.",
+    "remote": [
+      "RemoteAngle"
+    ],
+    "tests": [
+      "angleUnitsAndCodingAgreeWithApple"
+    ],
+    "referenceTests": [
+      "angleUnitsAndCodingAgreeWithApple"
+    ],
+    "documentation": "angle"
+  },
+  {
+    "section": "Color and shapes",
+    "apple": "GraphicsContext.rotate",
+    "status": "Comparable",
+    "behavior": "Rotates subsequent drawing about the current origin. Copied contexts draw into the same canvas while retaining their own transforms.",
+    "remote": [
+      "RemoteGraphicsContext.rotate(by:)"
+    ],
+    "tests": [
+      "canvasRotationsEncodeDegreesAtAnyDisplayScale",
+      "canvasRejectsANonFiniteRotation",
+      "canvasPreservesTheRotationAfterManyFullTurns",
+      "copiedCanvasContextRotatesAboutItsTranslatedOrigin"
+    ],
+    "referenceTests": [
+      "copiedCanvasContextRotatesAboutItsTranslatedOrigin"
+    ],
+    "documentation": "graphicscontext/rotate(by:)"
+  },
+  {
+    "section": "Color and shapes",
+    "apple": "GraphicsContext.clip",
+    "status": "Partial",
+    "behavior": "Intersects a copied drawing context with a nonempty path using the default nonzero winding rule. Fill style and options are unavailable. The AppKit player ignores an empty clip path.",
+    "remote": [
+      "RemoteGraphicsContext.clip(to:)"
+    ],
+    "tests": [
+      "canvasReappliesClipAfterDrawingFromItsParentContext",
+      "canvasSiblingContextsReuseTheirSharedClip",
+      "copiedCanvasContextIntersectsClipsInTheirOwnCoordinateSpaces"
+    ],
+    "referenceTests": [
+      "copiedCanvasContextIntersectsClipsInTheirOwnCoordinateSpaces"
+    ],
+    "documentation": "graphicscontext/clip(to:style:options:)",
+    "scenarios": {
+      "Intersect nonempty paths with default arguments": true,
+      "Intersect with an empty path": false,
+      "Select an alternate fill style or clip option": false
+    }
   }
 ]

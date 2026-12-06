@@ -4,8 +4,8 @@
 # `RC_COMPOSE_PLAYER_NATIVE_ONLY=1 swift test` covers the macOS host. This is the UIKit half: it
 # compiles `RcNativePlayerCore`, `RcNativePlayerUIKit` and the SwiftUI overlay for the iOS
 # Simulator — including the `#if canImport(UIKit)` renderer a macOS build never sees — and runs
-# `RcNativePlayerCoreTests`, `RcNativePlayerUIKitTests` and `RcComposePlayerSwiftUITests` there. No
-# app host is involved; the simulator UI checks stay in their own scripts.
+# core, UIKit, SwiftUI playback and SwiftUI authoring tests there. The simulator app checks stay
+# in their own scripts.
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -47,7 +47,11 @@ cleanup() {
   fi
 }
 trap cleanup EXIT
-rc_await_boot "$udid"
+rc_run_bounded 300 xcrun simctl bootstatus "$udid" -b
+
+if [ -n "${RC_SWIFTUI_PARITY_OUTPUT:-}" ]; then
+  export TEST_RUNNER_RC_SWIFTUI_PARITY_OUTPUT="$RC_SWIFTUI_PARITY_OUTPUT"
+fi
 
 # The root manifest in native-only mode, so the Kotlin binary target is never resolved. SwiftPM's
 # generated `<package>-Package` scheme is the one that carries the test targets.
@@ -63,6 +67,7 @@ if ! RC_COMPOSE_PLAYER_NATIVE_ONLY=1 xcodebuild test -quiet \
   -only-testing:RcNativePlayerCoreTests \
   -only-testing:RcNativePlayerUIKitTests \
   -only-testing:RcComposePlayerSwiftUITests \
+  -only-testing:RcCreationSwiftUITests \
   CODE_SIGNING_ALLOWED=NO; then
   echo "native Swift iOS simulator tests failed; summary:" >&2
   xcrun xcresulttool get test-results summary --path "$result" >&2 || true

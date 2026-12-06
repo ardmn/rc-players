@@ -3,6 +3,9 @@
   "xcodeBuild": "27B52",
   "macosSDK": "27.2",
   "declarations": {
+    "Angle": [
+      "@frozen struct Angle"
+    ],
     "AnyView.init": [
       "@export(implementation) nonisolated init<V>(erasing view: V) where V : View",
       "nonisolated init<V>(_ view: V) where V : View"
@@ -123,6 +126,12 @@
     ],
     "GeometryReader": [
       "@frozen nonisolated struct GeometryReader<Content> where Content : View"
+    ],
+    "GraphicsContext.clip": [
+      "mutating func clip(to path: Path, style: FillStyle = FillStyle(), options: GraphicsContext.ClipOptions = ClipOptions())"
+    ],
+    "GraphicsContext.rotate": [
+      "mutating func rotate(by angle: Angle)"
     ],
     "GraphicsContext.scaleBy": [
       "mutating func scaleBy(x: CGFloat, y: CGFloat)"
@@ -573,6 +582,7 @@
     ]
   },
   "labelForms": {
+    "Angle": [],
     "AnyView.init": [
       "AnyView.init(_:)",
       "AnyView.init(erasing:)"
@@ -643,6 +653,12 @@
       "Gauge.init(value:in:label:currentValueLabel:minimumValueLabel:maximumValueLabel:markedValueLabels:)"
     ],
     "GeometryReader": [],
+    "GraphicsContext.clip": [
+      "GraphicsContext.clip(to:style:options:)"
+    ],
+    "GraphicsContext.rotate": [
+      "GraphicsContext.rotate(by:)"
+    ],
     "GraphicsContext.scaleBy": [
       "GraphicsContext.scaleBy(x:y:)"
     ],

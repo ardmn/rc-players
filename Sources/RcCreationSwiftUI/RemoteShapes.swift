@@ -1,5 +1,7 @@
 import RcCreation
 
+public typealias RemoteAngle = RcCreation.RemoteAngle
+
 /// A shape with geometry defined in the rectangle assigned by layout.
 public protocol RemoteShape: RemoteView {
   func path(in rect: RemoteRect) -> RemoteDrawShape

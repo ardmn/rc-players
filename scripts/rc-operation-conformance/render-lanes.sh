@@ -87,13 +87,14 @@ gradle_line=()
 if [ "$primary_line" = "snapshot" ]; then
   gradle_line=(-Pcomposeai.remoteCompose=snapshot)
 fi
+# Bash 3.2 treats an empty array as unset under set -u.
 
 echo "==> Android View + vendored embedded + upstream embedded ($primary_line)"
 ./gradlew --quiet :third-party-rc-embedded-player:testDebugUnitTest --rerun \
   --tests '*RcViewPlayerRenderHarness*' \
   --tests '*RcEmbeddedRenderHarness*' \
   --tests '*RcAndroidxEmbeddedRenderHarness*' \
-  "${gradle_line[@]}" \
+  ${gradle_line[@]+"${gradle_line[@]}"} \
   "-Prc.embedded.input=$input_dir" \
   "-Prc.view.output=$lanes_dir/view" \
   "-Prc.embedded.output=$lanes_dir/vendored-android" \
@@ -112,7 +113,7 @@ fi
 echo "==> CMP JVM"
 ./gradlew --quiet :rc-player-compose:jvmTest --rerun \
   --tests '*RcCmpRenderHarness*' \
-  "${gradle_line[@]}" \
+  ${gradle_line[@]+"${gradle_line[@]}"} \
   "-Prc.cmp.input=$input_dir" \
   "-Prc.cmp.output=$lanes_dir/cmp-jvm"
 

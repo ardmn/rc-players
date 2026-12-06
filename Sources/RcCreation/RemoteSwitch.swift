@@ -113,13 +113,23 @@ public struct RemoteSwitch<Content: RemoteView>: RemoteView, RemotePrimitive {
   }
 
   /// One view for each integer in `range`: the integer, less the range's start, is the index.
-  /// An index outside the states shows the first state on both the CMP and native players; use
-  /// `clamped(to:)` to choose another.
+  /// The CMP and native players clamp that index to the first and last available states.
   public init(
     _ selection: RemoteInt, in range: Range<Int>, alignment: RemoteAlignment = .topLeading,
     @RemoteViewBuilder content: (Int) -> Content
   ) {
-    index = range.lowerBound == 0 ? selection : selection - RemoteInt(range.lowerBound)
+    let start = range.lowerBound
+    if range.isEmpty || start == 0 {
+      index = selection
+    } else {
+      // Clamp the end whose subtraction can overflow. The player still clamps the final index.
+      let first = RemoteInt(start)
+      let bounded =
+        start > 0
+        ? RemoteInt.max(selection, first)
+        : RemoteInt.min(selection, RemoteInt(range.upperBound - 1))
+      index = bounded - first
+    }
     self.alignment = alignment
     states = range.map(content)
   }

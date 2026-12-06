@@ -119,6 +119,26 @@ managed by SwiftUI. Its `$` projection supplies a [Binding](https://developer.ap
 that reads and writes that same storage. A binding can also point to other sources of truth. This authoring product currently has no corresponding
 property wrappers, SwiftUI view identity, or arbitrary Swift `get`/`set` binding closures in `.rc`.
 
+### Conditional content during playback
+
+Use a Swift condition in a builder for content chosen during authoring. Use
+`RemoteIf` or `RemoteSwitch` for branches selected by a document value during playback.
+The writer emits `StateLayout` and includes each branch in the document. The player
+reads the current selection when it resolves the tree.
+
+A single-branch `RemoteIf` still occupies a stack entry when false. With explicit
+stack spacing, the gaps around that entry may remain even when it draws nothing.
+
+```swift
+let expanded = RemoteVariable("expanded", default: false)
+
+RemoteIf(RemoteBool(expanded)) {
+  RemoteText("Details")
+} else: {
+  RemoteText("Summary")
+}
+```
+
 ## Compatibility with SwiftUI
 
 The [generated compatibility catalog](RC_SWIFTUI_COMPATIBILITY.md) lists the reviewed API
@@ -133,6 +153,27 @@ label forms and the index from Apple's public SwiftUI and SwiftUICore modules. T
 [compatibility cases](swiftui-compatibility-cases.json) hold the behavior notes and test references.
 Matching-label percentages count declaration forms. The scenario fractions count only the named
 behaviors in their row. Both measurements have independent denominators.
+
+### Compare rendered documents
+
+On a Mac with Xcode, an iOS simulator runtime and the repository's Gradle toolchain:
+
+```sh
+scripts/check-swiftui-render-parity.sh --references
+```
+
+The Swift tests build each reference with Apple SwiftUI's `ImageRenderer` and generate the
+equivalent document through the public authoring API. The command passes those exact document
+bytes to native AppKit and UIKit, and to CMP Android, Desktop JVM, iOS Simulator, macOS and
+Chromium Wasm. The reference option also runs the AndroidX View and Embedded lanes and the
+vendored TypeScript browser player.
+
+The current corpus covers Canvas transforms, shared and nested clips, live size with fixed
+RGB, and live size with an adaptive color. The comparison checks the geometry of the red and
+blue marks and their opaque colors. It reports antialiasing alpha differences separately.
+Unknown ops, incomplete captures and visual mismatches fail the command. The output directory
+contains the generated inputs, Apple and Remote PNGs, and `swiftui-parity-results.json`. Adaptive
+system colors still differ from macOS SwiftUI and some AndroidX players reject `ColorTheme`.
 
 ### Target API
 

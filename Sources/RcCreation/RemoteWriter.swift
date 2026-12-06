@@ -883,64 +883,110 @@ package final class RemoteWriter {
       try writeModifiers(modifiers)
       let layoutContentID = newComponentID()
       emit(.layoutContent(LayoutContent(componentId: layoutContentID)))
-      emit(.canvasContent(CanvasContent(componentId: newComponentID())))
 
-      // The size a drawing reads is the canvas's content area, bound as AndroidX binds a
-      // component's size: to its `LayoutContent`.
+      // AndroidX View flattens LayoutContent and binds its component values to the owning layout.
       if commands.contains(where: \.readsCanvasSize) {
         canvasSize = (
-          componentValue(ComponentValue.width, layoutContentID),
-          componentValue(ComponentValue.height, layoutContentID)
+          writeComponentValue(ComponentValue.width, of: layoutContentID, append: emit),
+          writeComponentValue(ComponentValue.height, of: layoutContentID, append: emit)
         )
       }
       defer { canvasSize = nil }
 
-      var paint: [Int32]? = nil
-      var transform: RemoteGraphicsContext.Transform?
-      for command in commands {
-        if transform !== command.transform {
-          try writeCanvasTransform(from: transform, to: command.transform)
-          transform = command.transform
-        }
-        let words = try paintWords(command)
-        if words != paint {
-          emit(.paintData(PaintData(words: words)))
-          paint = words
-        }
-        emit(try drawOperation(command))
-      }
-      if transform != nil { emit(.matrixRestore(MatrixRestore())) }
+      emit(.canvasContent(CanvasContent(componentId: newComponentID())))
+      try writeCanvasCommands(commands)
       emit(.containerEnd(ContainerEnd()))
       emit(.containerEnd(ContainerEnd()))
       emit(.containerEnd(ContainerEnd()))
     }
   }
 
-  private func writeCanvasTransform(
-    from current: RemoteGraphicsContext.Transform?, to target: RemoteGraphicsContext.Transform?
-  ) throws(RemoteEncodingError) {
-    var pending: [RemoteGraphicsContext.Transform] = []
-    var ancestor = target
-    while let transform = ancestor, transform !== current {
-      pending.append(transform)
-      ancestor = transform.previous
-    }
-    // Append only the new operations in the same context. A different branch starts at the root.
-    if ancestor == nil {
-      if current != nil { emit(.matrixRestore(MatrixRestore())) }
-      if target != nil { emit(.matrixSave(MatrixSave())) }
-    }
-    for transform in pending.reversed() {
-      switch transform.kind {
-      case .translate:
-        emit(
-          .matrixTranslate(
-            MatrixTranslate(dx: try pixelWord(transform.x), dy: try pixelWord(transform.y))))
-      case .scale:
-        emit(
-          .matrixScale(
-            MatrixScale(scaleX: try floatWord(transform.x), scaleY: try floatWord(transform.y))))
+  private func writeCanvasCommands(_ commands: [RemoteGraphicsContext.Command])
+    throws(RemoteEncodingError)
+  {
+    typealias State = RemoteGraphicsContext.DrawingState
+    // Save only shared states that a later draw will revisit. A single chain needs only the root.
+    var lastRestore: [ObjectIdentifier: Int] = [:]
+    var previous: State?
+    for (index, command) in commands.enumerated() {
+      guard previous !== command.state else { continue }
+      if let shared = previous?.commonAncestor(with: command.state), shared !== previous {
+        lastRestore[ObjectIdentifier(shared)] = index
       }
+      previous = command.state
+    }
+
+    var checkpoints: [State] = []
+    func saveIfNeeded(_ state: State, after index: Int) {
+      if let restore = lastRestore[ObjectIdentifier(state)], restore > index {
+        emit(.matrixSave(MatrixSave()))
+        checkpoints.append(state)
+      }
+    }
+
+    func restore(to state: State?) {
+      while let saved = checkpoints.popLast() {
+        emit(.matrixRestore(MatrixRestore()))
+        if saved === state { return }
+      }
+      // The root save is active whenever drawing has left the root.
+      emit(.matrixRestore(MatrixRestore()))
+    }
+
+    var active: State?
+    var paint: [Int32]? = nil
+    for (index, command) in commands.enumerated() {
+      if active !== command.state {
+        let shared = active?.commonAncestor(with: command.state)
+        if active !== shared {
+          restore(to: shared)
+          if let shared { saveIfNeeded(shared, after: index) }
+        }
+        if shared == nil, command.state != nil { emit(.matrixSave(MatrixSave())) }
+
+        // The saved state already includes every transform and clip through the shared ancestor.
+        var pending: [State] = []
+        var next = command.state
+        while let state = next, state !== shared {
+          pending.append(state)
+          next = state.previous
+        }
+        for state in pending.reversed() {
+          try writeCanvasChange(state.change)
+          saveIfNeeded(state, after: index)
+        }
+        active = command.state
+      }
+      let words = try paintWords(command)
+      if words != paint {
+        emit(.paintData(PaintData(words: words)))
+        paint = words
+      }
+      emit(try drawOperation(command))
+    }
+    if active != nil { restore(to: nil) }
+  }
+
+  private func writeCanvasChange(_ change: RemoteGraphicsContext.DrawingState.Change)
+    throws(RemoteEncodingError)
+  {
+    switch change {
+    case .translate(let x, let y):
+      emit(.matrixTranslate(MatrixTranslate(dx: try pixelWord(x), dy: try pixelWord(y))))
+    case .scale(let x, let y):
+      emit(.matrixScale(MatrixScale(scaleX: try floatWord(x), scaleY: try floatWord(y))))
+    case .rotate(let angle):
+      emit(.matrixRotate(MatrixRotate(rotate: try Self.finite(Float(angle.drawingDegrees)))))
+    case .clip(let path):
+      let clipPathID = try pathID(path)
+      let layout = ClipPath.BitLayout.self
+      guard UInt32(bitPattern: clipPathID) <= layout.idAndRegionOpPathIdMask else {
+        throw RemoteEncodingError.wire(
+          .invalidFieldValue(
+            owner: "ClipPath", field: "pathId", detail: "\(clipPathID) exceeds 20 bits"))
+      }
+      let flags = ClipPath.intersect << layout.idAndRegionOpRegionOpShift
+      emit(.clipPath(ClipPath(idAndRegionOp: clipPathID | flags)))
     }
   }
 
@@ -985,9 +1031,11 @@ package final class RemoteWriter {
     return id
   }
 
-  private func componentValue(_ type: Int32, _ componentID: Int32) -> Int32 {
+  private func writeComponentValue(
+    _ type: Int32, of componentID: Int32, append: (WireOperation) -> Void
+  ) -> Int32 {
     let id = newDataID()
-    declare(.componentValue(ComponentValue(type: type, componentId: componentID, valueId: id)))
+    append(.componentValue(ComponentValue(type: type, componentId: componentID, valueId: id)))
     return id
   }
 
@@ -1090,8 +1138,10 @@ package final class RemoteWriter {
   {
     guard !drawBehinds.isEmpty else { return }
     emit(.canvasOperations(CanvasOperations()))
-    let width = RemoteFloat(node: .declared(componentValue(ComponentValue.width, contentID)))
-    let height = RemoteFloat(node: .declared(componentValue(ComponentValue.height, contentID)))
+    let width = RemoteFloat(
+      node: .declared(writeComponentValue(ComponentValue.width, of: contentID, append: declare)))
+    let height = RemoteFloat(
+      node: .declared(writeComponentValue(ComponentValue.height, of: contentID, append: declare)))
     var paint: [Int32]? = nil
     for drawBehind in drawBehinds {
       let words = try paintWords(

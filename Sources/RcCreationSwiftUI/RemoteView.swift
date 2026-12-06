@@ -19,6 +19,8 @@ public typealias RemoteTruncationMode = RcCreation.RemoteTruncationMode
 public typealias RemoteZStack<Content: RcCreation.RemoteView> = RcCreation.RemoteZStack<Content>
 public typealias RemoteForEach<Content: RemoteStackContent> = RcCreation.RemoteForEach<Content>
 public typealias RemoteSpacer = RcCreation.RemoteSpacer
+public typealias RemoteStateValue = RcCreation.RemoteStateValue
+public typealias RemoteSwitch<Content: RcCreation.RemoteView> = RcCreation.RemoteSwitch<Content>
 public typealias RemoteScrollView<Content: RemoteStackContent> = RcCreation.RemoteScrollView<
   Content
 >
@@ -56,7 +58,7 @@ public typealias RemoteContentMode = RcCreation.RemoteContentMode
 public typealias RemoteSymbol = RcCreationFoundation.RemoteSymbol
 
 /// Records drawing commands against the size the player gives this canvas.
-/// Copies of the drawing context share the canvas and carry their own transforms.
+/// Copies of the drawing context share the canvas and carry their own drawing state.
 public struct RemoteCanvas: RemoteView {
   private let canvas: RcCreation.RemoteCanvas
 
@@ -67,10 +69,31 @@ public struct RemoteCanvas: RemoteView {
   public var body: some RemoteView { canvas }
 }
 
+/// Selects one of two authored branches using a condition resolved by the player.
+public struct RemoteIf<Then: RemoteView, Else: RemoteView>: RemoteView {
+  private let content: RcCreation.RemoteIf<Then, Else>
+
+  public init(
+    _ condition: RemoteBool, @RemoteViewBuilder then: () -> Then,
+    @RemoteViewBuilder else otherwise: () -> Else
+  ) {
+    content = RcCreation.RemoteIf(condition, then: then, else: otherwise)
+  }
+
+  public var body: some RemoteView { AuthoredView(body: content) }
+}
+
+extension RemoteIf where Else == RemoteEmptyView {
+  public init(_ condition: RemoteBool, @RemoteViewBuilder then: () -> Then) {
+    self.init(condition, then: then, else: { RemoteEmptyView() })
+  }
+}
+
 extension Never: RemoteView {}
 extension RcCreation.RemoteText: RemoteView {}
 extension RcCreation.RemoteZStack: RemoteView {}
 extension RcCreation.RemoteSpacer: RemoteView {}
+extension RcCreation.RemoteSwitch: RemoteView {}
 extension RcCreation.RemoteScrollView: RemoteView {}
 extension RcCreation.RemoteForEach: RemoteView where Content: RcCreation.RemoteView {}
 extension RcCreation.RemoteTupleView: RemoteView

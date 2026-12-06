@@ -346,7 +346,7 @@ SwiftUI,Anchor.Source.unitPoint3D(_:),type.method,@backDeployed(before: visionOS
 SwiftUICore,Anchor.hash(into:),method,func hash(into hasher: inout Hasher),"Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Unreviewed,,,
 SwiftUICore,Anchor.hashValue,property,var hashValue: Int { get },"Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Unreviewed,,,
 SwiftUI,Anchor.resolve(in:),method,func resolve<Space>(in otherSpace: Space) throws -> Value where Space : CoordinateSpace3D,visionOS,Unreviewed,,,
-SwiftUICore,Angle,struct,@frozen struct Angle,"Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Unreviewed,,,
+SwiftUICore,Angle,struct,@frozen struct Angle,"Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Partial,RemoteAngle,,angleUnitsAndCodingAgreeWithApple
 SwiftUICore,Angle.*(_:_:),func.op,"static func * (lhs: Self, rhs: Double) -> Self","Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Unreviewed,,,
 SwiftUICore,Angle.*=(_:_:),func.op,"static func *= (lhs: inout Self, rhs: Double)","Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Unreviewed,,,
 SwiftUICore,Angle.+(_:_:),func.op,"static func + (lhs: Self, rhs: Self) -> Self","Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Unreviewed,,,
@@ -3305,7 +3305,7 @@ SwiftUICore,GraphicsContext.ShadowOptions.shadowAbove,type.property,static var s
 SwiftUICore,GraphicsContext.ShadowOptions.shadowOnly,type.property,static var shadowOnly: GraphicsContext.ShadowOptions { get },"Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Unreviewed,,,
 SwiftUICore,GraphicsContext.addFilter(_:options:),method,"mutating func addFilter(_ filter: GraphicsContext.Filter, options: GraphicsContext.FilterOptions = FilterOptions())","Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Unreviewed,,,
 SwiftUICore,GraphicsContext.blendMode,property,var blendMode: GraphicsContext.BlendMode { get set },"Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Unreviewed,,,
-SwiftUICore,GraphicsContext.clip(to:style:options:),method,"mutating func clip(to path: Path, style: FillStyle = FillStyle(), options: GraphicsContext.ClipOptions = ClipOptions())","Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Unreviewed,,,
+SwiftUICore,GraphicsContext.clip(to:style:options:),method,"mutating func clip(to path: Path, style: FillStyle = FillStyle(), options: GraphicsContext.ClipOptions = ClipOptions())","Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Partial,RemoteGraphicsContext.clip(to:),No,copiedCanvasContextIntersectsClipsInTheirOwnCoordinateSpaces
 SwiftUICore,GraphicsContext.clipBoundingRect,property,var clipBoundingRect: CGRect { get },"Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Unreviewed,,,
 SwiftUICore,GraphicsContext.clipToLayer(opacity:options:content:),method,"mutating func clipToLayer(opacity: Double = 1, options: GraphicsContext.ClipOptions = ClipOptions(), content: (inout GraphicsContext) throws -> Void) rethrows","Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Unreviewed,,,
 SwiftUICore,GraphicsContext.concatenate(_:),method,mutating func concatenate(_ matrix: CGAffineTransform),"Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Unreviewed,,,
@@ -3330,7 +3330,7 @@ SwiftUICore,GraphicsContext.resolve(_:),method,func resolve(_ image: Image) -> G
 SwiftUICore,GraphicsContext.resolve(_:),method,func resolve(_ shading: GraphicsContext.Shading) -> GraphicsContext.Shading,"Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Unreviewed,,,
 SwiftUICore,GraphicsContext.resolve(_:),method,func resolve(_ text: Text) -> GraphicsContext.ResolvedText,"Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Unreviewed,,,
 SwiftUICore,GraphicsContext.resolveSymbol(id:),method,func resolveSymbol<ID>(id: ID) -> GraphicsContext.ResolvedSymbol? where ID : Hashable,"Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Unreviewed,,,
-SwiftUICore,GraphicsContext.rotate(by:),method,mutating func rotate(by angle: Angle),"Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Unreviewed,,,
+SwiftUICore,GraphicsContext.rotate(by:),method,mutating func rotate(by angle: Angle),"Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Comparable,RemoteGraphicsContext.rotate(by:),Yes,copiedCanvasContextRotatesAboutItsTranslatedOrigin
 SwiftUICore,GraphicsContext.scaleBy(x:y:),method,"mutating func scaleBy(x: CGFloat, y: CGFloat)","Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Comparable,RemoteGraphicsContext.scaleBy(x:y:),Yes,copiedCanvasContextTransformsOnlyItsDraws
 SwiftUICore,GraphicsContext.stroke(_:with:lineWidth:),method,"func stroke(_ path: Path, with shading: GraphicsContext.Shading, lineWidth: CGFloat = 1)","Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Unreviewed,,,
 SwiftUICore,GraphicsContext.stroke(_:with:style:),method,"func stroke(_ path: Path, with shading: GraphicsContext.Shading, style: StrokeStyle)","Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Unreviewed,,,
@@ -9241,7 +9241,7 @@ SwiftUI,View.help(_:),method,@export(implementation) nonisolated func help(_ tex
 SwiftUI,View.help(_:),method,nonisolated func help(_ text: Text) -> some View,"Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Unreviewed,,,
 SwiftUI,View.help(_:),method,nonisolated func help(_ textKey: LocalizedStringKey) -> some View,"Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Unreviewed,,,
 SwiftUI,View.help(_:),method,nonisolated func help<S>(_ text: S) -> some View where S : StringProtocol,"Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Unreviewed,,,
-SwiftUI,View.hidden(),method,nonisolated func hidden() -> some View,"Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Comparable,RemoteView.hidden(),Yes,
+SwiftUI,View.hidden(),method,nonisolated func hidden() -> some View,"Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Comparable,RemoteView.hidden(),Yes,hiddenContentKeepsItsSpaceBetweenVisibleSiblings
 SwiftUICore,View.highPriorityGesture(_:including:),method,"nonisolated func highPriorityGesture<T>(_ gesture: T, including mask: GestureMask = .all) -> some View where T : Gesture","Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Unreviewed,,,
 SwiftUICore,View.highPriorityGesture(_:isEnabled:),method,"@export(implementation) nonisolated func highPriorityGesture<T>(_ gesture: T, isEnabled: Bool) -> some View where T : Gesture","Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Unreviewed,,,
 SwiftUICore,View.highPriorityGesture(_:name:isEnabled:),method,"nonisolated func highPriorityGesture<T>(_ gesture: T, name: String, isEnabled: Bool = true) -> some View where T : Gesture","Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Unreviewed,,,

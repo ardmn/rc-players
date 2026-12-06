@@ -154,6 +154,76 @@ import Testing
     #expect(after.contains { $0.text?.value == "Connected" })
   }
 
+  @Test func aSwitchSelectsAnAuthoredBranchAfterAPlayerAction() throws {
+    enum Page: RemoteStateValue { case summary, details }
+    let page = RemoteVariable("page", default: Page.summary)
+    let document = RemoteDocument(width: 160, height: 100) {
+      RemoteVStack(spacing: 8) {
+        RemoteSwitch(page) { selected in
+          switch selected {
+          case .summary: RemoteText("Summary")
+          case .details: RemoteText("Details")
+          }
+        }
+        RemoteButton("Show details") { RemoteAction.set(page, to: .details) }
+      }
+    }
+    let bytes = try document.encode()
+    let operations = try WireDocument.load(from: bytes).operations
+    #expect(operations.filter { $0.opCode == .stateLayout }.count == 1)
+
+    let session = try NativeSwiftDocumentSession.open(data: Data(bytes))
+    let initial = try visibleNodes(session.snapshot().root)
+    #expect(initial.compactMap(\.text?.value) == ["Summary", "Show details"])
+    let button = try #require(initial.first { $0.isClickable })
+    _ = try session.click(componentID: button.componentID, timeSeconds: 0)
+    #expect(
+      try visibleNodes(session.snapshot().root).compactMap(\.text?.value) == [
+        "Details", "Show details",
+      ])
+  }
+
+  @Test func conditionalBranchesRespondToAHostWrite() throws {
+    let expanded = RemoteVariable("expanded", default: false)
+    let document = RemoteDocument(width: 160, height: 100) {
+      RemoteVStack(spacing: 8) {
+        RemoteIf(RemoteBool(expanded)) {
+          RemoteText("Details")
+        } else: {
+          RemoteText("Summary")
+        }
+        RemoteIf(RemoteBool(expanded)) {
+          RemoteText("More")
+        }
+      }
+    }
+    let session = try NativeSwiftDocumentSession.open(data: Data(document.encode()))
+    #expect(try visibleNodes(session.snapshot().root).compactMap(\.text?.value) == ["Summary"])
+    #expect(session.setInteger(1, for: expanded.name))
+    #expect(
+      try visibleNodes(session.snapshot().root).compactMap(\.text?.value) == ["Details", "More"])
+  }
+
+  @Test(arguments: [10, -10])
+  func integerSwitchClampsBothEndsOfAnOffsetRange(start: Int) throws {
+    let selection = RemoteVariable("selection", default: start)
+    let document = RemoteDocument(width: 100, height: 40) {
+      RemoteSwitch(RemoteInt(selection), in: start..<(start + 2)) { index in
+        RemoteText(index == start ? "First" : "Last")
+      }
+    }
+    let session = try NativeSwiftDocumentSession.open(data: Data(document.encode()))
+    #expect(session.setInteger(Int(Int32.min), for: selection.name))
+    #expect(try visibleNodes(session.snapshot().root).compactMap(\.text?.value) == ["First"])
+    #expect(session.setInteger(Int(Int32.max), for: selection.name))
+    #expect(try visibleNodes(session.snapshot().root).compactMap(\.text?.value) == ["Last"])
+  }
+
+  private func visibleNodes(_ node: NativeSwiftNodeSnapshot) -> [NativeSwiftNodeSnapshot] {
+    guard node.visibility == NativeSwiftVisibility.visible else { return [] }
+    return [node] + node.children.flatMap(visibleNodes)
+  }
+
   private func renderedNodes(_ document: RemoteDocument) throws -> [NativeSwiftNodeSnapshot] {
     let session = try NativeSwiftDocumentSession.open(data: Data(document.encode()))
     return flatten(try session.snapshot().root)

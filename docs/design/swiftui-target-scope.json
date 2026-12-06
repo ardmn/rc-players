@@ -295,11 +295,12 @@
       },
       {
         "families": [
+          "Angle",
           "GraphicsContext.translateBy",
           "GraphicsContext.scaleBy",
           "GraphicsContext.rotate"
         ],
-        "scope": "Match transform order and coordinate conversion for Canvas commands.",
+        "scope": "Match transform order and coordinate conversion for Canvas commands. Match Angle construction in radians or degrees and use the result in rotation.",
         "wire": [
           "MatrixSave",
           "MatrixRestore",

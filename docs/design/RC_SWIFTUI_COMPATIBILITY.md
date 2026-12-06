@@ -10,8 +10,8 @@ Overloads have separate rows in the CSV. Review describes the family, and Unrevi
 means the family has not been assessed. The table includes public declarations emitted
 by the SwiftUI and SwiftUICore symbol graphs, excluding compiler-synthesized members.
 The [Apple snapshot](swiftui-apple-api.json) records the watched overload families.
-Reference signatures: `dcdf46a933c1`.
-**83 reviewed cases** (51 partial, 22 unavailable, 8 comparable, 2 different model).
+Reference signatures: `97655be17c70`.
+**86 reviewed cases** (53 partial, 22 unavailable, 9 comparable, 2 different model).
 Comparable describes the stated scenario. Full SwiftUI parity requires broader verification.
 
 ## Audit progress and test evidence
@@ -21,14 +21,14 @@ This total includes app, scene and platform APIs alongside view authoring.
 
 | Measure | Count |
 | --- | ---: |
-| SDK families reviewed | 83/7714 (1.1%) |
-| Reviewed families with a documented Remote counterpart | 61/83 (73.5%) |
-| Reviewed cases linked to an automated test | 39/83 (47%) |
-| Reviewed cases with a direct Apple comparison | 13/83 (15.7%) |
+| SDK families reviewed | 86/7714 (1.1%) |
+| Reviewed families with a documented Remote counterpart | 64/86 (74.4%) |
+| Reviewed cases linked to an automated test | 43/86 (50%) |
+| Reviewed cases with a direct Apple comparison | 17/86 (19.8%) |
 
 These figures measure audit progress and linked evidence. A counterpart may support only
 some scenarios. An unreviewed family may already have an equivalent in the Remote API.
-11 distinct differential tests cover the direct Apple comparisons.
+15 distinct differential tests cover the direct Apple comparisons.
 
 **Matching labels** counts distinct declaration forms from the macOS SwiftUI SDK whose
 external labels match a mapped Remote declaration. Types and defaults have separate contracts.
@@ -91,8 +91,11 @@ See the [Apple SDK inventory](#apple-sdk-inventory) and
 | [`Rectangle`](https://developer.apple.com/documentation/swiftui/rectangle) | `RemoteRectangle.init()` | Comparable | — | Fills the allocated rectangular bounds in the supported case. | `canvasShapesUseTheirMeasuredFrameOnTheFirstDraw` |
 | [`Circle`](https://developer.apple.com/documentation/swiftui/circle) | `RemoteCircle.init()` | Comparable | — | Centers the circle with a diameter equal to its shorter dimension. | `shapesSerializeAsCanvasDrawingCommands` |
 | [`Ellipse`](https://developer.apple.com/documentation/swiftui/ellipse) | `RemoteEllipse.init()` | Comparable | — | Uses the allocated bounds for the ellipse. | `shapesSerializeAsCanvasDrawingCommands` |
-| [`GraphicsContext.translateBy`](https://developer.apple.com/documentation/swiftui/graphicscontext/translateby(x:y:)) | `RemoteGraphicsContext.translateBy(x:y:)` | Comparable | 1/1 (100%) | Point-based Canvas translation composes with later transforms. Copies retain separate transforms and draw into the same canvas. Remote coordinate expressions can read live canvas size. | `canvasTransformsPreserveUnitsAndDrawingOrder`<br>`copiedCanvasContextTransformsOnlyItsDraws` (Apple comparison)<br>`canvasTranslationReadsEachCanvasLiveSize` (Apple comparison) |
+| [`GraphicsContext.translateBy`](https://developer.apple.com/documentation/swiftui/graphicscontext/translateby(x:y:)) | `RemoteGraphicsContext.translateBy(x:y:)` | Comparable | 1/1 (100%) | Point-based Canvas translation composes with later transforms. Copies retain separate transforms and draw into the same canvas. Remote coordinate expressions can read live canvas size. | `canvasTransformsPreserveUnitsAndDrawingOrder`<br>`copiedCanvasContextTransformsOnlyItsDraws` (Apple comparison)<br>`canvasTranslationReadsEachCanvasLiveSize` (Apple comparison)<br>`canvasSizeBindingsBelongToLayoutContent` |
 | [`GraphicsContext.scaleBy`](https://developer.apple.com/documentation/swiftui/graphicscontext/scaleby(x:y:)) | `RemoteGraphicsContext.scaleBy(x:y:)` | Comparable | 1/1 (100%) | Scale about the current origin, in drawing order with translation. Scoped to the Canvas fixtures and wire transform order covered by the tests. | `canvasTransformsPreserveUnitsAndDrawingOrder`<br>`copiedCanvasContextTransformsOnlyItsDraws` (Apple comparison) |
+| [`Angle`](https://developer.apple.com/documentation/swiftui/angle) | `RemoteAngle` | Partial | — | Constructs and compares angles in radians or degrees. Numeric JSON encoding matches the reference where Apple exposes Codable. | `angleUnitsAndCodingAgreeWithApple` (Apple comparison) |
+| [`GraphicsContext.rotate`](https://developer.apple.com/documentation/swiftui/graphicscontext/rotate(by:)) | `RemoteGraphicsContext.rotate(by:)` | Comparable | 1/1 (100%) | Rotates subsequent drawing about the current origin. Copied contexts draw into the same canvas while retaining their own transforms. | `canvasRotationsEncodeDegreesAtAnyDisplayScale`<br>`canvasRejectsANonFiniteRotation`<br>`canvasPreservesTheRotationAfterManyFullTurns`<br>`copiedCanvasContextRotatesAboutItsTranslatedOrigin` (Apple comparison) |
+| [`GraphicsContext.clip`](https://developer.apple.com/documentation/swiftui/graphicscontext/clip(to:style:options:)) | `RemoteGraphicsContext.clip(to:)` | Partial | 0/1 (0%) | Intersects a copied drawing context with a nonempty path using the default nonzero winding rule. Fill style and options are unavailable. The AppKit player ignores an empty clip path. | `canvasReappliesClipAfterDrawingFromItsParentContext`<br>`canvasSiblingContextsReuseTheirSharedClip`<br>`copiedCanvasContextIntersectsClipsInTheirOwnCoordinateSpaces` (Apple comparison) |
 
 ## View modifiers
 
@@ -117,7 +120,7 @@ See the [Apple SDK inventory](#apple-sdk-inventory) and
 | `View.fontWeight` | `RemoteView.fontWeight(_:)` | Partial | 1/1 (100%) | Sets a document font weight. Resolution is determined by the player and its fonts. | — |
 | `View.bold` | `RemoteView.bold(_:)` | Partial | 1/1 (100%) | The boolean form selects the document's bold weight when active. | — |
 | `View.italic` | `RemoteView.italic(_:)` | Partial | 1/1 (100%) | The boolean form selects a document italic font when active. | — |
-| `View.hidden` | `RemoteView.hidden()` | Comparable | 1/1 (100%) | Hides the authored content while retaining layout space. | — |
+| [`View.hidden`](https://developer.apple.com/documentation/swiftui/view/hidden()) | `RemoteView.hidden()` | Comparable | 1/1 (100%) | AppKit retains layout space for the invisible child and excludes it from tap hit testing. | `hiddenContentKeepsItsSpaceBetweenVisibleSiblings` (Apple comparison)<br>`hiddenContentDoesNotReceiveATap` |
 | `View.buttonStyle` | `RemoteView.buttonStyle(_:)` | Partial | 1/1 (100%) | Applies a remote button style from the supported document styles. | — |
 | `View.controlSize` | `RemoteView.controlSize(_:)` | Partial | 1/1 (100%) | Adjusts the controls that read the document's control size. | — |
 | `View.accessibilityLabel` | `RemoteView.accessibilityLabel(_:)` | Partial | 1/3 (33.3%) | Writes a remote string label into the document accessibility metadata. | — |
@@ -161,6 +164,8 @@ These are scoped comparisons, so different rows can measure different behaviors.
 | `View.clipped` | 1/2 (50%) | Clip to the bounds | Select antialiasing via parameter |
 | `View.clipShape` | 1/3 (33.3%) | Use the facade rectangle shape | Use a facade circle or ellipse as a mask<br>Choose the fill style |
 | `View.onTapGesture` | 1/3 (33.3%) | One tap runs an action | Choose a double-tap count<br>Receive the tap coordinate |
+| `View.hidden` | 2/2 (100%) | Retain the child's space in an explicit stack<br>Exclude the child from tap hit testing |  |
+| `GraphicsContext.clip` | 1/3 (33.3%) | Intersect nonempty paths with default arguments | Intersect with an empty path<br>Select an alternate fill style or clip option |
 
 ## Apple SDK inventory
 
@@ -805,6 +810,18 @@ The module column identifies the declaration owner when a name has several overl
 | `RemoteAlignment.topTrailing` | `static let topTrailing: RemoteAlignment` | `RcCreation` |
 | `RemoteAlignment.trailing` | `static let trailing: RemoteAlignment` | `RcCreation` |
 | `RemoteAlignment.vertical` | `var vertical: RemoteVerticalAlignment` | `RcCreation` |
+| `RemoteAngle` | `typealias RemoteAngle = RemoteAngle` | `RcCreationSwiftUI` |
+| `RemoteAngle.<(_:_:)` | `static func < (lhs: RemoteAngle, rhs: RemoteAngle) -> Bool` | `RcCreation` |
+| `RemoteAngle.degrees` | `var degrees: Double { get set }` | `RcCreation` |
+| `RemoteAngle.degrees(_:)` | `static func degrees(_ value: Double) -> RemoteAngle` | `RcCreation` |
+| `RemoteAngle.encode(to:)` | `func encode(to encoder: any Encoder) throws` | `RcCreation` |
+| `RemoteAngle.init()` | `init()` | `RcCreation` |
+| `RemoteAngle.init(degrees:)` | `init(degrees: Double)` | `RcCreation` |
+| `RemoteAngle.init(from:)` | `init(from decoder: any Decoder) throws` | `RcCreation` |
+| `RemoteAngle.init(radians:)` | `init(radians: Double)` | `RcCreation` |
+| `RemoteAngle.radians` | `var radians: Double` | `RcCreation` |
+| `RemoteAngle.radians(_:)` | `static func radians(_ value: Double) -> RemoteAngle` | `RcCreation` |
+| `RemoteAngle.zero` | `static var zero: RemoteAngle { get }` | `RcCreation` |
 | `RemoteAppleTheme` | `typealias RemoteAppleTheme = RemoteAppleTheme` | `RcCreationSwiftUI` |
 | `RemoteAppleTheme.destructive` | `var destructive: RemoteColor` | `RcCreationAppleUI` |
 | `RemoteAppleTheme.fill` | `var fill: RemoteColor` | `RcCreationAppleUI` |
@@ -1038,8 +1055,10 @@ The module column identifies the declaration owner when a name has several overl
 | `RemoteGaugeStyle.accessoryCircularCapacity` | `case accessoryCircularCapacity` | `RcCreationAppleUI` |
 | `RemoteGaugeStyle.linearCapacity` | `case linearCapacity` | `RcCreationAppleUI` |
 | `RemoteGraphicsContext` | `typealias RemoteGraphicsContext = RemoteGraphicsContext` | `RcCreationSwiftUI` |
+| `RemoteGraphicsContext.clip(to:)` | `mutating func clip(to path: RemotePath)` | `RcCreation` |
 | `RemoteGraphicsContext.fill(_:with:)` | `mutating func fill(_ shape: RemoteDrawShape, with color: RemoteColor)` | `RcCreation` |
 | `RemoteGraphicsContext.fill(_:with:)` | `mutating func fill(_ shape: RemoteDrawShape, with color: RemoteColor)` | `RcCreationSwiftUI` |
+| `RemoteGraphicsContext.rotate(by:)` | `mutating func rotate(by angle: RemoteAngle)` | `RcCreation` |
 | `RemoteGraphicsContext.scaleBy(x:y:)` | `mutating func scaleBy(x: CGFloat, y: CGFloat)` | `RcCreation` |
 | `RemoteGraphicsContext.scaleBy(x:y:)` | `mutating func scaleBy(x: RemoteFloat, y: RemoteFloat)` | `RcCreation` |
 | `RemoteGraphicsContext.stroke(_:with:lineWidth:)` | `mutating func stroke(_ shape: RemoteDrawShape, with color: RemoteColor, lineWidth: Double = 1)` | `RcCreationSwiftUI` |
@@ -1053,6 +1072,10 @@ The module column identifies the declaration owner when a name has several overl
 | `RemoteHorizontalAlignment.center` | `case center` | `RcCreation` |
 | `RemoteHorizontalAlignment.leading` | `case leading` | `RcCreation` |
 | `RemoteHorizontalAlignment.trailing` | `case trailing` | `RcCreation` |
+| `RemoteIf` | `struct RemoteIf<Then, Else> where Then : RemoteView, Else : RemoteView` | `RcCreationSwiftUI` |
+| `RemoteIf.body` | `var body: some RemoteView { get }` | `RcCreationSwiftUI` |
+| `RemoteIf.init(_:then:)` | `init(_ condition: RemoteBool, @RemoteViewBuilder then: () -> Then)` | `RcCreationSwiftUI` |
+| `RemoteIf.init(_:then:else:)` | `init(_ condition: RemoteBool, @RemoteViewBuilder then: () -> Then, @RemoteViewBuilder else otherwise: () -> Else)` | `RcCreationSwiftUI` |
 | `RemoteImage` | `struct RemoteImage` | `RcCreationSwiftUI` |
 | `RemoteImage.aspectRatio(contentMode:)` | `func aspectRatio(contentMode: RemoteContentMode) -> RemoteImage` | `RcCreationSwiftUI` |
 | `RemoteImage.body` | `var body: some RemoteView { get }` | `RcCreationSwiftUI` |
@@ -1163,6 +1186,9 @@ The module column identifies the declaration owner when a name has several overl
 | `RemoteSpacer.init()` | `init()` | `RcCreation` |
 | `RemoteSpacer.init(length:)` | `init(length: RemoteFloat)` | `RcCreation` |
 | `RemoteStackContent` | `typealias RemoteStackContent = RemoteStackContent` | `RcCreationSwiftUI` |
+| `RemoteStateValue` | `typealias RemoteStateValue = RemoteStateValue` | `RcCreationSwiftUI` |
+| `RemoteStateValue.ordinal` | `var ordinal: Int { get }` | `RcCreation` |
+| `RemoteStateValue.remoteHostValue` | `var remoteHostValue: RemoteHostValue { get }` | `RcCreation` |
 | `RemoteStepper` | `struct RemoteStepper` | `RcCreationSwiftUI` |
 | `RemoteStepper.body` | `var body: some RemoteView { get }` | `RcCreationSwiftUI` |
 | `RemoteStepper.init(_:value:in:step:)` | `init(_ title: RemoteString, value: RemoteVariable<Double>, in range: ClosedRange<Double>, step: Double = 1)` | `RcCreationSwiftUI` |
@@ -1184,6 +1210,12 @@ The module column identifies the declaration owner when a name has several overl
 | `RemoteString.init(_:decimals:integerDigits:zeroPadded:)` | `init(_ number: RemoteFloat, decimals: Int = 0, integerDigits: Int = 9, zeroPadded: Bool = false)` | `RcCreation` |
 | `RemoteString.init(stringInterpolation:)` | `init(stringInterpolation: RemoteString.StringInterpolation)` | `RcCreation` |
 | `RemoteString.init(stringLiteral:)` | `init(stringLiteral value: String)` | `RcCreation` |
+| `RemoteSwitch` | `typealias RemoteSwitch<Content> = RemoteSwitch<Content> where Content : RemoteView` | `RcCreationSwiftUI` |
+| `RemoteSwitch.Body` | `typealias Body = Never` | `RcCreation` |
+| `RemoteSwitch.init(_:alignment:content:)` | `init(_ condition: RemoteBool, alignment: RemoteAlignment = .topLeading, @RemoteViewBuilder content: (Bool) -> Content)` | `RcCreation` |
+| `RemoteSwitch.init(_:alignment:content:)` | `init(_ variable: RemoteVariable<Bool>, alignment: RemoteAlignment = .topLeading, @RemoteViewBuilder content: (Bool) -> Content)` | `RcCreation` |
+| `RemoteSwitch.init(_:alignment:content:)` | `init<State>(_ variable: RemoteVariable<State>, alignment: RemoteAlignment = .topLeading, @RemoteViewBuilder content: (State) -> Content) where State : RemoteStateValue` | `RcCreation` |
+| `RemoteSwitch.init(_:in:alignment:content:)` | `init(_ selection: RemoteInt, in range: Range<Int>, alignment: RemoteAlignment = .topLeading, @RemoteViewBuilder content: (Int) -> Content)` | `RcCreation` |
 | `RemoteSymbol` | `typealias RemoteSymbol = RemoteSymbol` | `RcCreationSwiftUI` |
 | `RemoteSymbol.Part` | `struct Part` | `RcCreationFoundation` |
 | `RemoteSymbol.Part.init(_:style:)` | `init(_ path: RemotePath, style: RemoteSymbol.Style)` | `RcCreationFoundation` |
