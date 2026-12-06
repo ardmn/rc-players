@@ -1460,6 +1460,12 @@ mod path_tests {
         }
     }
 
+    /// Decodes `rc_path` with literal operands and no canvas transform.
+    fn decode(rc_path: &RcPath) -> (Path, FillRule) {
+        let store = RcRuntimeStore::from_doc(&RcDocument::default(), 0);
+        build_rc_path(Affine2D::IDENTITY, &store, rc_path)
+    }
+
     #[test]
     fn wire_segments_skip_the_repeated_start_point() {
         let rc_path = wire_path(&[
@@ -1475,11 +1481,27 @@ mod path_tests {
             (path_cmd::LINE, &[2.0, 3.0, 6.0, 8.0]),
             (path_cmd::DONE, &[]),
         ]);
-        let store = RcRuntimeStore::from_doc(&RcDocument::default(), 0);
-        let (actual, winding) = build_rc_path(Affine2D::IDENTITY, &store, &rc_path);
+
+        let (actual, winding) = decode(&rc_path);
+
         let expected = Path::from_svg("M2 3 L8 3 Q10 4 8 6 Q10 9 8 10 C6 10 4 12 2 10 Z M2 3 L6 8");
         assert_eq!(actual, expected);
         assert_eq!(winding, FillRule::EvenOdd);
+    }
+
+    #[test]
+    fn move_after_close_starts_at_the_move_point() {
+        let rc_path = wire_path(&[
+            (path_cmd::MOVE, &[2.0, 3.0]),
+            (path_cmd::LINE, &[2.0, 3.0, 8.0, 3.0]),
+            (path_cmd::CLOSE, &[]),
+            (path_cmd::MOVE, &[5.0, 5.0]),
+            (path_cmd::LINE, &[5.0, 5.0, 6.0, 8.0]),
+        ]);
+
+        let (actual, _) = decode(&rc_path);
+
+        assert_eq!(actual, Path::from_svg("M2 3 L8 3 Z M5 5 L6 8"));
     }
 
     #[test]
@@ -1489,8 +1511,9 @@ mod path_tests {
             (path_cmd::LINE, &[2.0, 3.0, 8.0, 3.0]),
             (path_cmd::CUBIC, &[8.0, 3.0, 2.0, 3.0]),
         ]);
-        let store = RcRuntimeStore::from_doc(&RcDocument::default(), 0);
-        let (actual, _) = build_rc_path(Affine2D::IDENTITY, &store, &rc_path);
+
+        let (actual, _) = decode(&rc_path);
+
         assert_eq!(actual, Path::from_svg("M2 3 L8 3"));
     }
 }
