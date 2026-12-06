@@ -13,13 +13,13 @@ work="$(mktemp -d "${TMPDIR:-/tmp}/simulator-boot-test.XXXXXX")"
 trap 'rm -rf "$work"' EXIT
 mkdir -p "$work/bin"
 
-# `bootstatus` reads its behaviour from a script of outcomes, one word per call: `ok` returns
+# `bootstatus` and `io` read their behaviour from a script of outcomes, one word per call: `ok` returns
 # immediately, `hang` sleeps past any deadline the caller sets. Every call is appended to a log so a
 # test can assert what was actually invoked, which is how "did it erase?" is answered.
 cat > "$work/bin/xcrun" <<'STUB'
 #!/usr/bin/env bash
 echo "$*" >> "$RC_STUB_LOG"
-if [ "${2:-}" = "bootstatus" ]; then
+if [ "${2:-}" = "bootstatus" ] || [ "${2:-}" = "io" ]; then
   outcome="$(head -n 1 "$RC_STUB_PLAN")"
   tail -n +2 "$RC_STUB_PLAN" > "$RC_STUB_PLAN.rest" && mv "$RC_STUB_PLAN.rest" "$RC_STUB_PLAN"
   case "$outcome" in
@@ -102,6 +102,22 @@ status=0
 rc_run_bounded 1 sleep 20 2> "$work/err" || status=$?
 check "bounded hang times out" "$status" "1"
 check "bounded hang names the command" "$(grep -c 'timed out after 1s' "$work/err" || true)" "1"
+
+# A capture slower than the old fixed deadline but inside the one it is given still succeeds.
+run_case slow
+status=0
+rc_capture_screenshot SIM shot.png 6 2> "$work/err" || status=$?
+check "slow capture succeeds" "$status" "0"
+check "capture asks simctl for the screenshot" \
+  "$(grep -cx 'simctl io SIM screenshot shot.png' "$work/log" || true)" "1"
+
+# A capture that never finishes fails at its deadline and names the command.
+run_case hang
+status=0
+rc_capture_screenshot SIM shot.png 2 2> "$work/err" || status=$?
+check "wedged capture fails" "$status" "1"
+check "wedged capture names the command" \
+  "$(grep -c 'timed out after 2s: xcrun simctl io SIM screenshot shot.png' "$work/err" || true)" "1"
 
 if [ "$failures" -ne 0 ]; then
   echo "$failures simulator-boot expectation(s) failed" >&2

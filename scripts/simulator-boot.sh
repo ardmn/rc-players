@@ -30,6 +30,18 @@ rc_run_bounded() {
   wait "$pid"
 }
 
+# Captures the simulator's screen to a PNG, under a deadline sized from measured captures.
+#
+# The first capture after a launch took 4-187s across 35 hosted macos-26 jobs, almost all of it
+# before `simctl` printed anything: slow, not wedged. A 120s deadline failed 5 of those jobs while
+# the unbounded steps beside it passed at up to 187s; 300s covers that with room to spare.
+rc_capture_screenshot() {
+  local udid="$1"
+  local path="$2"
+  local timeout="${3:-300}"
+  rc_run_bounded "$timeout" xcrun simctl io "$udid" screenshot "$path" > /dev/null
+}
+
 # Waits for a simulator to finish booting, and escalates once if it will not.
 #
 # The deadline stays — a boot that never completes must not eat the whole job — but a first failure
