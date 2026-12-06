@@ -4534,11 +4534,17 @@ private fun Modifier.applyAndroidXScroll(
     // The viewport is watched too: content that fits can change it with the range unmoved.
     snapshotFlow { Triple(scrollState.value, scrollState.maxValue, scrollState.viewportSize) }
       .collect { (position, maximum, viewport) ->
-        operation.position.referencedId?.let { state.setFloat(it, position.toFloat()) }
-        operation.max.referencedId?.let { state.setFloat(it, maximum.toFloat()) }
-        // The scroll's touch expression asks for a haptic as the position crosses its stops.
         val moved = lastPosition != null && lastPosition != position
         val firstPosition = lastPosition == null
+        operation.position.referencedId?.let { positionId ->
+          if (moved && scrollState.isScrollInProgress) {
+            state.adoptFloat(id = positionId, value = position.toFloat())
+          } else {
+            state.updateFloat(id = positionId, value = position.toFloat())
+          }
+        }
+        operation.max.referencedId?.let { state.updateFloat(id = it, value = maximum.toFloat()) }
+        // The scroll's touch expression asks for a haptic as the position crosses its stops.
         lastPosition = position
         if (moved || firstPosition)
           touchRuntime
@@ -4551,7 +4557,9 @@ private fun Modifier.applyAndroidXScroll(
             )
             ?.takeIf { moved }
             ?.let { state.performHapticFeedback(RcHapticFeedback(it)) }
-        operation.notchMax.referencedId?.let { state.setFloat(it, (maximum + viewport).toFloat()) }
+        operation.notchMax.referencedId?.let {
+          state.updateFloat(id = it, value = (maximum + viewport).toFloat())
+        }
         val contentExtent = (maximum + viewport).toFloat()
         geometryComponentIds.forEach { componentId ->
           if (operation.direction == RcScrollModifier.VERTICAL) {
@@ -6137,9 +6145,12 @@ internal class RcVisibilityFunctions(
             Rect(0f, 0f, scope.size.width, scope.size.height),
             Paint().apply { alpha = paint.effectiveAlpha() },
           )
-          scope.drawContent()
-          target.restore()
-          target.restore()
+          try {
+            scope.drawContent()
+          } finally {
+            target.restore()
+            target.restore()
+          }
         },
         offscreenTargets = offscreenTargets,
         // The animating component is the active one: a buffer it is captured into is sized to it,
@@ -6188,7 +6199,7 @@ private class RcDrawTargetState(
   private val captures: RcComponentCaptures?,
   var functionDepth: Int = 0,
 ) {
-  private var depth = 0
+  private var mainCanvasSaves = 0
 
   /** The component this pass draws, or -1 for the document root; see [RcExtensionDrawScope]. */
   val activeComponentId: Int
@@ -6210,18 +6221,31 @@ private class RcDrawTargetState(
    */
   fun onMainCanvas(scope: DrawScope): Boolean = scope.drawContext.canvas === mainCanvas
 
-  fun enter() {
-    depth++
-  }
+  fun enter() = offscreenTargets.enterDraw()
 
-  fun leave(scope: DrawScope) {
-    depth--
-    check(depth >= 0) { "Unbalanced bitmap draw-target scope" }
-    if (depth == 0) {
+  fun countOperation() = offscreenTargets.countDrawOperation()
+
+  fun leave(scope: DrawScope, failed: Boolean) {
+    var unwound = false
+    try {
       // A stream that never returned to the main canvas still leaves every buffer unclipped.
       while (offscreen.isNotEmpty()) popOffscreen()
+      if (failed) repeat(mainCanvasSaves) { mainCanvas.restore() }
+      unwound = true
+    } finally {
       restoreMain(scope)
+      offscreenTargets.leaveDraw(failed || !unwound)
     }
+  }
+
+  fun saveCanvas(canvas: androidx.compose.ui.graphics.Canvas) {
+    canvas.save()
+    if (canvas === mainCanvas) mainCanvasSaves++
+  }
+
+  fun restoreCanvas(canvas: androidx.compose.ui.graphics.Canvas) {
+    canvas.restore()
+    if (canvas === mainCanvas && mainCanvasSaves > 0) mainCanvasSaves--
   }
 
   fun redirect(scope: DrawScope, operation: RcDrawToBitmap, bitmapId: Int) {
@@ -6253,10 +6277,11 @@ private class RcDrawTargetState(
     if (buffer != null) {
       val bound = ensureComponentBuffer(bitmapId, buffer, target)
       val size = Size(bound.image.width.toFloat(), bound.image.height.toFloat())
-      redirectTo(scope, bound.canvas, size, mode, color)
-      bound.canvas.save()
-      bound.canvas.clipRect(0f, 0f, size.width, size.height)
-      offscreen += Offscreen(target, bound.canvas, size, clipped = true)
+      val canvas = offscreenTargets.canvasForDraw(bound)
+      redirectTo(scope, canvas, size, mode, color)
+      canvas.save()
+      canvas.clipRect(0f, 0f, size.width, size.height)
+      offscreen += Offscreen(target, canvas, size, clipped = true)
       return
     }
     val source =
@@ -6403,8 +6428,9 @@ private fun DrawScope.drawOperations(
         captures,
         functionDepth = if (inFunction) 1 else 0,
       )
-  activeTargets.enter()
+  if (targets == null) activeTargets.enter()
   state.beginPaint()
+  var completed = false
   try {
     drawOperationsRouted(
       operations,
@@ -6419,12 +6445,14 @@ private fun DrawScope.drawOperations(
       drawContent,
       activeTargets,
     )
+    completed = true
   } finally {
     state.endPaint()
-    activeTargets.leave(this)
-    // A top-level pass is one complete drawing of this stream: extensions that drew in it learn
-    // it is over, so a host mirroring the drawing elsewhere can drop what this pass did not draw.
-    if (targets == null) paint.extensions?.endPass(activeTargets.activeComponentId)
+    if (targets == null) {
+      activeTargets.leave(this, failed = !completed)
+      // Extensions learn which content to keep after one complete drawing of this stream.
+      paint.extensions?.endPass(activeTargets.activeComponentId)
+    }
   }
 }
 
@@ -6442,7 +6470,9 @@ private fun DrawScope.drawOperationsRouted(
   targets: RcDrawTargetState,
 ) {
   var currentTheme = RcTheme.UNSPECIFIED
-  for (node in operations) {
+  for (operationIndex in operations.indices) {
+    val node = operations[operationIndex]
+    targets.countOperation()
     if (node is RcLinkedNode.Container) {
       val functionDefinition = node.operation as? RcFloatFunctionDefine
       if (functionDefinition != null) {
@@ -6496,6 +6526,7 @@ private fun DrawScope.drawOperationsRouted(
           RcOpcodes.LOOP_START -> {
             val loop = node.operation as RcLoopOperation
             state.forEachLoopValue(loop) {
+              targets.countOperation()
               drawOperations(
                 node.children,
                 state,
@@ -6779,8 +6810,8 @@ private fun DrawScope.drawOperationsRouted(
       is RcMatrixFromMesh2D -> applyMatrixFromMesh2D(operation, state)
       is RcNoArg ->
         when (operation.opcode) {
-          RcOpcodes.MATRIX_SAVE -> drawContext.canvas.save()
-          RcOpcodes.MATRIX_RESTORE -> drawContext.canvas.restore()
+          RcOpcodes.MATRIX_SAVE -> targets.saveCanvas(drawContext.canvas)
+          RcOpcodes.MATRIX_RESTORE -> targets.restoreCanvas(drawContext.canvas)
           RcOpcodes.DRAW_CONTENT -> targets.drawContent(this, drawContent)
         }
       is RcExtensionOperation ->
@@ -7664,7 +7695,7 @@ private fun DrawScope.measureTextOperation(
       descent = lineBottom - baseline,
     )
   selectTextMeasurement(type, left, top, right, bottom, text.length, supportsLength)?.let { value ->
-    state.setFloat(outId, value)
+    state.updateFloat(id = outId, value = value)
   }
 }
 

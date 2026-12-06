@@ -474,6 +474,16 @@ internal constructor(
     val qualifiedName = RcHostNames.qualified(name)
     val accepted = value.fitsWireType(state.namedVariable(qualifiedName)?.type)
     if (!accepted) return updateResult(false, timeSeconds)
+    if (value is RcNamedValue.FloatValue) {
+      return try {
+        state.withNamedFloatOverride(name = qualifiedName, value = value.value) {
+          updateResult(accepted = true, timeSeconds = timeSeconds)
+        }
+      } catch (error: IllegalArgumentException) {
+        pendingEvents.clear()
+        throw error
+      }
+    }
     val previousValue = state.namedValue(qualifiedName)
     state.setNamedValue(qualifiedName, value)
     return try {
