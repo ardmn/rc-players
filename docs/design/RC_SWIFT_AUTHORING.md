@@ -168,6 +168,9 @@ bytes to native AppKit and UIKit, and to CMP Android, Desktop JVM, iOS Simulator
 Chromium Wasm. The reference option also runs the AndroidX View and Embedded lanes and the
 vendored TypeScript browser player.
 
+Add `--rust` and set `RC_GPUI_RENDER` and `RC_RUNE_RENDER` to the existing
+`rc-gpui-render` and `rc-player-rune` executables to include both Rust renderers.
+
 The current corpus covers Canvas transforms, shared and nested clips, live size with fixed
 RGB, and live size with an adaptive color. The comparison checks the geometry of the red and
 blue marks and their opaque colors. It reports antialiasing alpha differences separately.

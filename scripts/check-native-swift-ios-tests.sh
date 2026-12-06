@@ -47,7 +47,11 @@ cleanup() {
   fi
 }
 trap cleanup EXIT
-rc_run_bounded 300 xcrun simctl bootstatus "$udid" -b
+if [ "${GITHUB_ACTIONS:-}" = "true" ]; then
+  rc_await_boot "$udid"
+else
+  rc_run_bounded 300 xcrun simctl bootstatus "$udid" -b
+fi
 
 if [ -n "${RC_SWIFTUI_PARITY_OUTPUT:-}" ]; then
   export TEST_RUNNER_RC_SWIFTUI_PARITY_OUTPUT="$RC_SWIFTUI_PARITY_OUTPUT"

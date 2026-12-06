@@ -8,12 +8,18 @@ cd "$repo_root"
 . "$repo_root/scripts/simulator-boot.sh"
 
 references=false
-case "${1:-}" in
-  --references) references=true ;;
-  "") ;;
-  *) echo "usage: $0 [--references]" >&2; exit 2 ;;
-esac
-if [ "$#" -gt 1 ]; then echo "usage: $0 [--references]" >&2; exit 2; fi
+rust=false
+for option in "$@"; do
+  case "$option" in
+    --references) references=true ;;
+    --rust) rust=true ;;
+    *) echo "usage: $0 [--references] [--rust]" >&2; exit 2 ;;
+  esac
+done
+if [ "$rust" = true ]; then
+  : "${RC_GPUI_RENDER:?Set RC_GPUI_RENDER to the built rc-gpui-render binary}"
+  : "${RC_RUNE_RENDER:?Set RC_RUNE_RENDER to the built rc-player-rune binary}"
+fi
 
 output="$(mktemp -d "${TMPDIR:-/tmp}/rc-swiftui-parity.XXXXXX")"
 export RC_SWIFTUI_PARITY_OUTPUT="$output"
@@ -91,6 +97,41 @@ SIMCTL_CHILD_RC_CMP_APPLE_INPUT="$input" SIMCTL_CHILD_RC_CMP_APPLE_OUTPUT="$outp
 RC_CMP_APPLE_INPUT="$input" RC_CMP_APPLE_OUTPUT="$output/cmp-macos" \
   run "$test_binary/macosArm64/debugTest/test.kexe" "$filter"
 
-run node "$comparison" check "$output" "${lanes[@]}"
+if [ "$rust" = true ]; then
+  lanes+=(gpui rune)
+  run python3 - "$output" "$RC_GPUI_RENDER" "$RC_RUNE_RENDER" <<'PY'
+import json
+from pathlib import Path
+import subprocess
+import sys
+
+root = Path(sys.argv[1])
+input_dir = root / "input"
+entries = json.loads((input_dir / "manifest.json").read_text())
+for lane, binary in zip(("gpui", "rune"), sys.argv[2:]):
+    captures = root / lane
+    captures.mkdir()
+    for entry in entries:
+        name = entry["id"]
+        source = input_dir / f"{name}.rc"
+        png = captures / f"{name}.png"
+        width, height, density = (entry[key] for key in ("width", "height", "density"))
+        if lane == "gpui":
+            flags = ["--input", str(source), "--output", str(png),
+                     "--width", str(width), "--height", str(height), "--density", str(density)]
+        else:
+            logical_size = f"{width / density:g}x{height / density:g}"
+            flags = ["--bare", "--size", logical_size, "--scale", str(density),
+                     "--at", "0", "--snap", str(png), str(source)]
+        try:
+            subprocess.run([binary, "--theme", "light", *flags], capture_output=True, check=True)
+        except subprocess.CalledProcessError as error:
+            (captures / f"{name}.error").write_bytes(error.stderr or error.stdout)
+        except OSError as error:
+            (captures / f"{name}.error").write_text(str(error))
+PY
+fi
+
+if ! node "$comparison" check "$output" "${lanes[@]}"; then status=1; fi
 echo "SwiftUI parity report: $output/swiftui-parity-results.json"
 exit "$status"
