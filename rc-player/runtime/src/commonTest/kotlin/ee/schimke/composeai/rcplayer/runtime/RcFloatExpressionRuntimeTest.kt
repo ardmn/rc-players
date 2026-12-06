@@ -1,11 +1,18 @@
 package ee.schimke.composeai.rcplayer.runtime
 
+import ee.schimke.composeai.rcplayer.protocol.RcDocument
+import ee.schimke.composeai.rcplayer.protocol.RcFloatConstant
 import ee.schimke.composeai.rcplayer.protocol.RcFloatExpression
 import ee.schimke.composeai.rcplayer.protocol.RcFloatWord
+import ee.schimke.composeai.rcplayer.protocol.RcHeader
+import ee.schimke.composeai.rcplayer.protocol.RcNamedVariable
+import ee.schimke.composeai.rcplayer.protocol.RcValueFloatExpressionChangeAction
+import ee.schimke.composeai.rcplayer.protocol.RcVersion
 import kotlin.math.abs
 import kotlin.math.sqrt
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -41,6 +48,116 @@ class RcFloatExpressionRuntimeTest {
     assertEquals(middle, at(1.5f), 0.01f)
     assertEquals(25f, at(2f), 0.01f)
     assertEquals(0f, at(2.5f))
+  }
+
+  @Test
+  fun pinningOneTweenLeavesTheOtherTweenRequestingFrames() {
+    val sourceName = "target"
+    val firstName = "first"
+    val secondName = "second"
+    val sourceId = 58
+    val firstId = 59
+    val secondId = 60
+    val initial = 0f
+    val target = 100f
+    val pinned = 25f
+    val linear = RcFloatWord(4)
+    val animation = listOf(RcFloatWord.literal(1f), linear)
+    val first = RcFloatExpression(firstId, listOf(RcFloatWord(SOURCE_REFERENCE)), animation)
+    val second = RcFloatExpression(secondId, listOf(RcFloatWord(SOURCE_REFERENCE)), animation)
+    val state =
+      RcPlayerState(
+        RcDocument(
+          RcHeader(RcVersion(1, 0, 0)),
+          listOf(
+            RcFloatConstant(id = sourceId, value = RcFloatWord.literal(initial)),
+            RcNamedVariable(id = sourceId, type = RcNamedVariable.FLOAT_TYPE, name = sourceName),
+            RcNamedVariable(id = firstId, type = RcNamedVariable.FLOAT_TYPE, name = firstName),
+            RcNamedVariable(id = secondId, type = RcNamedVariable.FLOAT_TYPE, name = secondName),
+            first,
+            second,
+          ),
+        ),
+      )
+
+    state.beginFrame(timeSeconds = 0f)
+    state.applyFloatExpression(first)
+    state.applyFloatExpression(second)
+    state.setNamedValue(sourceName, RcNamedValue.FloatValue(target))
+    state.beginFrame(timeSeconds = 1f)
+    state.applyFloatExpression(first)
+    state.applyFloatExpression(second)
+    assertTrue(state.hasActiveFloatAnimations)
+    state.setNamedValue(firstName, RcNamedValue.FloatValue(pinned))
+    assertTrue(state.hasActiveFloatAnimations)
+    state.beginFrame(timeSeconds = 1.5f)
+    state.applyFloatExpression(first)
+    state.applyFloatExpression(second)
+    assertEquals(pinned, state.float(firstId))
+    assertEquals(target / 2, state.float(secondId))
+    assertFailsWith<IllegalArgumentException> {
+      state.withNamedFloatOverride(name = secondName, value = pinned) {
+        throw IllegalArgumentException("frame refused")
+      }
+    }
+    assertTrue(state.hasActiveFloatAnimations)
+    assertEquals(target / 2, state.float(secondId))
+
+    state.setNamedValue(secondName, RcNamedValue.FloatValue(pinned))
+    assertFalse(state.hasActiveFloatAnimations)
+    state.clearNamedValue(firstName)
+    assertTrue(state.hasActiveFloatAnimations)
+    state.setNamedValue(firstName, RcNamedValue.FloatValue(pinned))
+    assertFalse(state.hasActiveFloatAnimations)
+    state.adoptFloat(id = firstId, value = pinned)
+    assertTrue(state.hasActiveFloatAnimations)
+  }
+
+  @Test
+  fun aTweenFirstEvaluatedByAnActionRetainsItsExistingPin() {
+    val tweenName = "tween"
+    val actionOutputId = 61
+    val sourceId = 58
+    val pinned = 10f
+    val tween =
+      RcFloatExpression(
+        id = ANIMATED_ID,
+        expression = listOf(RcFloatWord(SOURCE_REFERENCE)),
+        animation = listOf(RcFloatWord.literal(1f), RcFloatWord(4)),
+      )
+    val state =
+      RcPlayerState(
+        RcDocument(
+          RcHeader(RcVersion(1, 0, 0)),
+          listOf(
+            tween,
+            RcNamedVariable(id = ANIMATED_ID, type = RcNamedVariable.FLOAT_TYPE, name = tweenName),
+            RcFloatConstant(id = sourceId, value = RcFloatWord.literal(0f)),
+          ),
+        ),
+      )
+    val action =
+      RcClickActionBlock(
+        children =
+          listOf(
+            RcLinkedNode.Operation(
+              RcValueFloatExpressionChangeAction(
+                targetValueId = actionOutputId,
+                expressionId = ANIMATED_ID,
+              ),
+            ),
+          ),
+      )
+
+    state.setNamedValue(tweenName, RcNamedValue.FloatValue(pinned))
+    state.executeClick(action)
+    state.setFloat(id = sourceId, value = pinned)
+    state.beginFrame(timeSeconds = 1f)
+    state.executeClick(action)
+
+    assertFalse(state.hasActiveFloatAnimations)
+    state.clearNamedValue(tweenName)
+    assertTrue(state.hasActiveFloatAnimations)
   }
 
   private var source = 1f
