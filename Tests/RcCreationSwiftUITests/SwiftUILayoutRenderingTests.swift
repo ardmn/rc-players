@@ -47,6 +47,23 @@
       #expect(rendered[nextColor + 2] > rendered[nextColor])
     }
 
+    @Test func paddingKeepsAFillFlexibleInARow() throws {
+      let dimension = 50
+      let gap = 4
+      let inset = 2
+      let share = (dimension - gap) / 2
+      let document = RemoteDocument(width: Double(dimension), height: Double(dimension)) {
+        RemoteHStack(spacing: CGFloat(gap)) {
+          RemoteColor.red.padding(CGFloat(inset))
+          RemoteColor.blue
+        }
+        .frame(width: CGFloat(dimension), height: CGFloat(dimension))
+      }
+      #expect(
+        try redBounds(document)
+          == CGRect(x: inset, y: inset, width: share - 2 * inset, height: dimension - 2 * inset))
+    }
+
     @Test func flexibleColumnSharesTheSpaceLeftAfterItsGap() throws {
       let dimension = 50
       let gap = 4
