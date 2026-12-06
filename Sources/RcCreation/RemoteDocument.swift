@@ -112,7 +112,8 @@ public struct RemoteDocument: Sendable {
           key: HeaderProperty.docContentDescription, value: .string(accessibilityLabel)))
     }
     let document = WireDocument(
-      width: Int32(pixelWidth), height: Int32(pixelHeight), isModernHeader: true,
+      width: Int32(pixelWidth), height: Int32(pixelHeight), capabilities: writer.requiredProfiles,
+      isModernHeader: true,
       properties: properties, operations: writer.declarations + writer.body)
     do {
       return try document.save()

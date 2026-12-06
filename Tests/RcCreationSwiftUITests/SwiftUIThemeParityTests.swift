@@ -1,9 +1,25 @@
 import Foundation
 import RcCreationSwiftUI
 import RcNativePlayerCore
+import RcWireOperations
 import Testing
 
 @Suite struct SwiftUIThemeParityTests {
+  @Test func colorThemeDeclaresTheAndroidXOperationProfile() throws {
+    let adaptiveThemeProfile: Int64 = 0x200
+    let color = RemoteColor.adaptive(light: .black, dark: .white)
+    let adaptive = RemoteDocument(width: 24, height: 24) { color }
+    let fixed = RemoteDocument(width: 24, height: 24) { RemoteColor.black }
+    let adaptiveWire = try WireDocument.load(from: adaptive.encode())
+    let fixedWire = try WireDocument.load(from: fixed.encode())
+
+    #expect(adaptiveWire.minorVersion == HeaderConstants.defaultMinorVersion)
+    #expect(adaptiveWire.capabilities == adaptiveThemeProfile)
+    #expect(adaptiveWire.operations.contains { if case .colorTheme = $0 { true } else { false } })
+    #expect(fixedWire.capabilities == 0)
+    #expect(!fixedWire.properties.contains { $0.key == HeaderProperty.docProfiles })
+  }
+
   @Test func hostColorChangesTheInheritedThemeWithoutChangingAnOverride() throws {
     let initialTrack: UInt32 = 0xFF12_3456
     let updatedTrack: UInt32 = 0xFF56_3412

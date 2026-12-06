@@ -12,6 +12,10 @@ package final class RemoteWriter {
 
   private(set) var declarations: [WireOperation] = []
   private(set) var body: [WireOperation] = []
+  private(set) var requiredProfiles: Int64 = 0
+
+  // RcProfiles.PROFILE_ANDROIDX adds ColorTheme to the v7 operation table.
+  private static let androidxProfile: Int64 = 0x200
 
   private var nextDataID = IdEncoding.startId
   private var nextComponentID: Int32 = 0
@@ -471,6 +475,7 @@ package final class RemoteWriter {
     case .adaptive(let light, let dark):
       if let id = colorIDs[value.storage] { return .id(id) }
       let id = newDataID()
+      requiredProfiles |= Self.androidxProfile
       // No colour group and no index into one: the player takes the fallback for its
       // appearance, as `GenerateBaselineFixture` writes a themed colour.
       declare(

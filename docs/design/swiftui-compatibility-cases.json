@@ -303,7 +303,7 @@
   {
     "section": "Color and shapes",
     "status": "Partial",
-    "behavior": "Fixed RGB, light/dark pairs, and named color variables are available. Apple color space and asset initializers differ.",
+    "behavior": "Fixed RGB, light/dark pairs, and named color variables are available. Light/dark pairs declare the AndroidX v7 profile needed to read ColorTheme. Apple color spaces, asset initializers, and default system palettes still differ.",
     "apple": "Color.init",
     "remote": [
       "RemoteColor.init(red:green:blue:opacity:)",
@@ -313,7 +313,8 @@
     ],
     "tests": [
       "typedColorsAreAcceptedByModifiersAndCanvasDrawing",
-      "tapBuilderEmitsNamedEventsInOrderFromAClippedView"
+      "tapBuilderEmitsNamedEventsInOrderFromAClippedView",
+      "colorThemeDeclaresTheAndroidXOperationProfile"
     ],
     "documentation": "color"
   },
