@@ -118,6 +118,16 @@ import Testing
     #expect(try probe.texts().contains("Flipped off"))
   }
 
+  /// SwiftUI's `Toggle(isOn:label:)`: the label is a view, and the switch writes the binding.
+  @Test func labelledToggleWritesItsBinding() throws {
+    let probe = try ToggleSessionProbe(
+      RemoteDocument(width: 320, height: 200) { LabelledSwitch() })
+
+    try probe.tap("Airplane Mode")
+
+    #expect(try probe.texts().contains("Flying"))
+  }
+
   /// A view modifier owns state as a view does.
   @Test func viewModifierStateIsPerInsertion() throws {
     let probe = try ToggleSessionProbe(
@@ -203,6 +213,17 @@ private struct Counters: RemoteView {
       RemoteText("Count \(count)")
       RemoteText("Level \(level, decimals: 2)")
       RemoteText("Name \(name)")
+    }
+  }
+}
+
+private struct LabelledSwitch: RemoteView {
+  @RemoteState private var isOn = false
+
+  var body: some RemoteView {
+    RemoteVStack(spacing: 0) {
+      RemoteToggle(isOn: $isOn) { RemoteText("Airplane Mode") }
+      RemoteIf(isOn) { RemoteText("Flying") }
     }
   }
 }
