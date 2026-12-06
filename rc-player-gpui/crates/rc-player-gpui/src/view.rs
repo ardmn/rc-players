@@ -32,7 +32,7 @@ use crate::state::{
     RcDocumentState, RcFrameSnapshot, RcLaidOutComponent, RcVisibility, argb_to_hsla,
     argb_with_alpha,
 };
-use crate::wire::{click_type, dim_type, positioning, visibility};
+use crate::wire::{FloatWord, click_type, dim_type, positioning, visibility};
 
 #[derive(Debug, Default)]
 struct LongPressTracker {
@@ -137,7 +137,8 @@ impl Render for RcPlayerView {
             RcVisibility::Visible,
             true,
             false,
-        );
+        )
+        .element;
 
         let (w, h) = if self.conformance_mode {
             (snap.viewport_width.max(1.0), snap.viewport_height.max(1.0))
@@ -1850,6 +1851,11 @@ fn align_offset(container: Pixels, child: Pixels, pos: i32) -> Pixels {
 // Node rendering
 // ---------------------------------------------------------------------------
 
+struct RenderedNode {
+    element: AnyElement,
+    has_flex_grow: bool,
+}
+
 #[allow(clippy::too_many_arguments)]
 fn render_node(
     node: &RcNode,
@@ -1861,9 +1867,12 @@ fn render_node(
     inherited_vis: RcVisibility,
     is_root: bool,
     ignore_own_visibility: bool,
-) -> AnyElement {
+) -> RenderedNode {
     if !snap.theme_matches(node.theme_filter) {
-        return div().into_any_element();
+        return RenderedNode {
+            element: div().into_any_element(),
+            has_flex_grow: false,
+        };
     }
 
     if let Some((uid, cond_type, left, right)) = node.conditional_guard {
@@ -1874,11 +1883,14 @@ fn render_node(
         if !ok {
             let mut entries = Vec::new();
             collect_subtree_ids(node, 0, &mut entries);
-            return RcGoneMarker {
-                entries,
-                snap: snap.clone(),
-            }
-            .into_any_element();
+            return RenderedNode {
+                element: RcGoneMarker {
+                    entries,
+                    snap: snap.clone(),
+                }
+                .into_any_element(),
+                has_flex_grow: false,
+            };
         }
     }
 
@@ -1912,11 +1924,14 @@ fn render_node(
     if effective_vis == RcVisibility::Gone {
         let mut entries = Vec::new();
         collect_subtree_ids(node, 0, &mut entries);
-        return RcGoneMarker {
-            entries,
-            snap: snap.clone(),
-        }
-        .into_any_element();
+        return RenderedNode {
+            element: RcGoneMarker {
+                entries,
+                snap: snap.clone(),
+            }
+            .into_any_element(),
+            has_flex_grow: false,
+        };
     }
 
     // Flatten bare `LayoutContent` wrappers that have no visual/layout modifiers or draw commands.
@@ -1951,8 +1966,8 @@ fn render_node(
             RcModifier::Height { dim_type, .. } if *dim_type != dim_type::WRAP
         )
     });
-    let needs_fill_w = has_explicit_w || (!has_explicit_w && children_request_fill_width(node));
-    let needs_fill_h = has_explicit_h || (!has_explicit_h && children_request_fill_height(node));
+    let needs_fill_w = has_explicit_w || children_request_fill(node, true);
+    let needs_fill_h = has_explicit_h || children_request_fill(node, false);
 
     let (bg_draws, owner_ids) = collect_container_draws(node);
 
@@ -1975,17 +1990,20 @@ fn render_node(
                 ));
             }
             for child in flattened_children(node) {
-                el = el.child(render_node(
-                    child,
-                    snap,
-                    state,
-                    handles,
-                    counter,
-                    ParentAxis::Column,
-                    effective_vis,
-                    false,
-                    false,
-                ));
+                el = el.child(
+                    render_node(
+                        child,
+                        snap,
+                        state,
+                        handles,
+                        counter,
+                        ParentAxis::Column,
+                        effective_vis,
+                        false,
+                        false,
+                    )
+                    .element,
+                );
             }
             el.into_any_element()
         }
@@ -2008,17 +2026,20 @@ fn render_node(
                 ));
             }
             for child in flattened_children(node) {
-                el = el.child(render_node(
-                    child,
-                    snap,
-                    state,
-                    handles,
-                    counter,
-                    ParentAxis::Column,
-                    effective_vis,
-                    false,
-                    false,
-                ));
+                el = el.child(
+                    render_node(
+                        child,
+                        snap,
+                        state,
+                        handles,
+                        counter,
+                        ParentAxis::Column,
+                        effective_vis,
+                        false,
+                        false,
+                    )
+                    .element,
+                );
             }
             el.into_any_element()
         }
@@ -2068,7 +2089,8 @@ fn render_node(
                         effective_vis,
                         false,
                         true,
-                    );
+                    )
+                    .element;
                     (el, c.clone())
                 })
                 .collect();
@@ -2135,97 +2157,27 @@ fn render_node(
             v_pos,
             spaced_by,
             collapsible: false,
-        } => {
-            let gap = snap.coord(*spaced_by).max(0.0);
-            let has_weighted_child = gap > 0.0
-                && flattened_children(node).iter().any(|c| {
-                    c.modifiers.iter().any(|m| {
-                        matches!(
-                            m,
-                            RcModifier::Width {
-                                dim_type: dim_type::WEIGHT,
-                                ..
-                            }
-                        )
-                    })
-                });
-            if has_weighted_child {
-                render_collapsible_container(
-                    node,
-                    true,
-                    false,
-                    *h_pos,
-                    *v_pos,
-                    *spaced_by,
-                    needs_fill_w,
-                    needs_fill_h,
-                    bg_draws,
-                    owner_ids,
-                    snap,
-                    state,
-                    handles,
-                    counter,
-                    effective_vis,
-                )
-            } else {
-                let mut el = div().relative().flex().flex_row().gap(px(gap));
-                if needs_fill_w {
-                    el = el.w_full();
-                }
-                if needs_fill_h {
-                    el = el.h_full();
-                }
-                el = apply_main_axis_alignment(el, *h_pos);
-                el = apply_cross_axis_alignment(el, *v_pos);
-                if !bg_draws.is_empty() {
-                    el = el.child(make_overlay_canvas(
-                        node.component_id,
-                        owner_ids,
-                        bg_draws,
-                        snap,
-                        counter,
-                    ));
-                }
-                for child in flattened_children(node) {
-                    el = el.child(render_node(
-                        child,
-                        snap,
-                        state,
-                        handles,
-                        counter,
-                        ParentAxis::Row,
-                        effective_vis,
-                        false,
-                        false,
-                    ));
-                }
-                el.into_any_element()
-            }
         }
-
-        RcNodeKind::Column {
+        | RcNodeKind::Column {
             h_pos,
             v_pos,
             spaced_by,
             collapsible: false,
         } => {
+            let horizontal = matches!(node.kind, RcNodeKind::Row { .. });
             let gap = snap.coord(*spaced_by).max(0.0);
-            let has_weighted_child = gap > 0.0
-                && flattened_children(node).iter().any(|c| {
-                    c.modifiers.iter().any(|m| {
-                        matches!(
-                            m,
-                            RcModifier::Height {
-                                dim_type: dim_type::WEIGHT,
-                                ..
-                            }
-                        )
-                    })
+            let children = flattened_children(node);
+            let needs_weighted_layout = gap > 0.0
+                && children.iter().any(|child| {
+                    child
+                        .modifiers
+                        .iter()
+                        .any(|modifier| layout_weight(horizontal, modifier).is_some())
                 });
-            if has_weighted_child {
+            if needs_weighted_layout {
                 render_collapsible_container(
                     node,
-                    false,
+                    horizontal,
                     false,
                     *h_pos,
                     *v_pos,
@@ -2241,17 +2193,18 @@ fn render_node(
                     effective_vis,
                 )
             } else {
-                let mut el = div().relative().flex().flex_col().gap(px(gap));
-                if needs_fill_w {
-                    el = el.w_full();
-                }
-                if needs_fill_h {
-                    el = el.h_full();
-                }
-                el = apply_main_axis_alignment(el, *v_pos);
-                el = apply_cross_axis_alignment(el, *h_pos);
+                let mut element = div().relative().flex().gap(px(gap));
+                let (main_position, cross_position, axis) = if horizontal {
+                    element = element.flex_row();
+                    (*h_pos, *v_pos, ParentAxis::Row)
+                } else {
+                    element = element.flex_col();
+                    (*v_pos, *h_pos, ParentAxis::Column)
+                };
+                element = apply_main_axis_alignment(element, main_position);
+                element = apply_cross_axis_alignment(element, cross_position);
                 if !bg_draws.is_empty() {
-                    el = el.child(make_overlay_canvas(
+                    element = element.child(make_overlay_canvas(
                         node.component_id,
                         owner_ids,
                         bg_draws,
@@ -2259,20 +2212,33 @@ fn render_node(
                         counter,
                     ));
                 }
-                for child in flattened_children(node) {
-                    el = el.child(render_node(
+                let mut fill_main_axis = if horizontal {
+                    needs_fill_w
+                } else {
+                    needs_fill_h
+                };
+                for child in children {
+                    let rendered = render_node(
                         child,
                         snap,
                         state,
                         handles,
                         counter,
-                        ParentAxis::Column,
+                        axis,
                         effective_vis,
                         false,
                         false,
-                    ));
+                    );
+                    fill_main_axis |= gap == 0.0 && rendered.has_flex_grow;
+                    element = element.child(rendered.element);
                 }
-                el.into_any_element()
+                if (horizontal && fill_main_axis) || needs_fill_w {
+                    element = element.w_full();
+                }
+                if (!horizontal && fill_main_axis) || needs_fill_h {
+                    element = element.h_full();
+                }
+                element.into_any_element()
             }
         }
 
@@ -2313,6 +2279,7 @@ fn render_node(
                         false,
                         false,
                     )
+                    .element
                 })
                 .collect();
             RcFlowElement {
@@ -2361,7 +2328,8 @@ fn render_node(
                         effective_vis,
                         false,
                         true,
-                    );
+                    )
+                    .element;
                     (el, child.component_id)
                 })
                 .collect();
@@ -2420,15 +2388,25 @@ fn render_node(
     let (wrapped, meta_summary) = if skip_mod_wrapper {
         (inner, ModifierSummary::default())
     } else {
-        apply_modifier_chain(inner, node, snap, state, handles, counter, parent_axis)
+        apply_modifier_chain(
+            inner,
+            node,
+            snap,
+            state,
+            handles,
+            counter,
+            parent_axis,
+            effective_vis,
+        )
     };
-    let visible_el = if effective_vis == RcVisibility::Invisible {
+    let has_flex_grow = meta_summary.has_flex_grow;
+    let visible_el = if effective_vis == RcVisibility::Invisible && !has_flex_grow {
         div().opacity(0.0).child(wrapped).into_any_element()
     } else {
         wrapped
     };
 
-    if is_root || node.component_id != 0 {
+    let element = if is_root || node.component_id != 0 {
         let (anim_enabled, anim_duration_ms, anim_easing) = match &node.animation_spec {
             Some(spec) => (
                 spec.is_enabled(),
@@ -2469,6 +2447,10 @@ fn render_node(
         .into_any_element()
     } else {
         visible_el
+    };
+    RenderedNode {
+        element,
+        has_flex_grow,
     }
 }
 
@@ -2495,7 +2477,8 @@ fn render_embedded_rc_doc(
             RcVisibility::Visible,
             false,
             false,
-        );
+        )
+        .element;
     }
     div().into_any_element()
 }
@@ -2574,17 +2557,20 @@ fn render_box_container(
             ));
         }
         if let Some(child) = children.first() {
-            el = el.child(render_node(
-                child,
-                snap,
-                state,
-                handles,
-                counter,
-                ParentAxis::Column,
-                effective_vis,
-                false,
-                false,
-            ));
+            el = el.child(
+                render_node(
+                    child,
+                    snap,
+                    state,
+                    handles,
+                    counter,
+                    ParentAxis::Column,
+                    effective_vis,
+                    false,
+                    false,
+                )
+                .element,
+            );
         }
         return el.into_any_element();
     }
@@ -2620,6 +2606,7 @@ fn render_box_container(
                 false,
                 false,
             )
+            .element
         })
         .collect();
     RcBoxElement {
@@ -2713,7 +2700,8 @@ fn render_collapsible_container(
                 effective_vis,
                 false,
                 false,
-            );
+            )
+            .element;
             (el, prio, weight, child.clone())
         })
         .collect();
@@ -2776,12 +2764,8 @@ fn render_canvas_node(
     } else {
         let mut container = div().relative().size_full().child(canvas_el);
         for child in non_canvas_children {
-            let overlay = div()
-                .absolute()
-                .inset_0()
-                .flex()
-                .flex_col()
-                .child(render_node(
+            let overlay = div().absolute().inset_0().flex().flex_col().child(
+                render_node(
                     child,
                     snap,
                     state,
@@ -2791,7 +2775,9 @@ fn render_canvas_node(
                     effective_vis,
                     false,
                     false,
-                ));
+                )
+                .element,
+            );
             container = container.child(overlay);
         }
         container.into_any_element()
@@ -2981,6 +2967,7 @@ fn render_image_node(
 
 #[derive(Default)]
 struct ModifierSummary {
+    has_flex_grow: bool,
     pad_left_doc: f32,
     pad_top_doc: f32,
     offset_x_doc: f32,
@@ -3000,6 +2987,7 @@ struct ModifierSummary {
 
 /// Applies Remote Compose's ordered modifier chain around `inner` using composable GPUI `div()`
 /// layers so padding/background/clip/border ordering matches Jetpack Compose semantics.
+#[allow(clippy::too_many_arguments)]
 fn apply_modifier_chain(
     inner: AnyElement,
     node: &RcNode,
@@ -3008,6 +2996,7 @@ fn apply_modifier_chain(
     handles: &mut ViewHandles,
     counter: &mut usize,
     parent_axis: ParentAxis,
+    visibility: RcVisibility,
 ) -> (AnyElement, ModifierSummary) {
     let mut summary = ModifierSummary::default();
     if node.modifiers.is_empty() {
@@ -3109,6 +3098,9 @@ fn apply_modifier_chain(
                         dim_type::WEIGHT => {
                             if parent_axis == ParentAxis::Row {
                                 layer_div = layer_div.flex_grow(v.max(0.0)).flex_basis(px(0.0));
+                                if is_outermost {
+                                    summary.has_flex_grow = v > 0.0;
+                                }
                             } else {
                                 layer_div = layer_div.w_full();
                             }
@@ -3134,6 +3126,9 @@ fn apply_modifier_chain(
                         dim_type::WEIGHT => {
                             if parent_axis == ParentAxis::Column {
                                 layer_div = layer_div.flex_grow(v.max(0.0)).flex_basis(px(0.0));
+                                if is_outermost {
+                                    summary.has_flex_grow = v > 0.0;
+                                }
                             } else {
                                 layer_div = layer_div.h_full();
                             }
@@ -3390,6 +3385,11 @@ fn apply_modifier_chain(
             }
         }
 
+        if is_outermost && summary.has_flex_grow && visibility == RcVisibility::Invisible {
+            // Hide the flex item itself so its weight stays on the outer layer.
+            layer_div = layer_div.opacity(0.0);
+        }
+
         if has_pad {
             layer_div = layer_div
                 .pl(px(pad_l))
@@ -3534,40 +3534,47 @@ fn apply_modifier_chain(
     (current, summary)
 }
 
-fn children_request_fill_width(node: &RcNode) -> bool {
-    flattened_children(node).iter().any(|child| {
-        child.modifiers.iter().any(|m| {
-            matches!(
-                m,
-                RcModifier::Width {
-                    dim_type: dim_type::FILL | dim_type::FILL_PARENT_MAX_WIDTH,
-                    ..
-                }
-            )
-        }) || (!child
-            .modifiers
-            .iter()
-            .any(|m| matches!(m, RcModifier::Width { .. }))
-            && children_request_fill_width(child))
+fn children_request_fill(node: &RcNode, horizontal: bool) -> bool {
+    let fill_parent = if horizontal {
+        dim_type::FILL_PARENT_MAX_WIDTH
+    } else {
+        dim_type::FILL_PARENT_MAX_HEIGHT
+    };
+    flattened_children(node).into_iter().any(|child| {
+        let mut has_dimension = false;
+        for modifier in &child.modifiers {
+            let dimension = match (horizontal, modifier) {
+                (true, RcModifier::Width { dim_type, .. })
+                | (false, RcModifier::Height { dim_type, .. }) => *dim_type,
+                _ => continue,
+            };
+            if dimension == dim_type::FILL || dimension == fill_parent {
+                return true;
+            }
+            has_dimension = true;
+        }
+        !has_dimension && children_request_fill(child, horizontal)
     })
 }
 
-fn children_request_fill_height(node: &RcNode) -> bool {
-    flattened_children(node).iter().any(|child| {
-        child.modifiers.iter().any(|m| {
-            matches!(
-                m,
-                RcModifier::Height {
-                    dim_type: dim_type::FILL | dim_type::FILL_PARENT_MAX_HEIGHT,
-                    ..
-                }
-            )
-        }) || (!child
-            .modifiers
-            .iter()
-            .any(|m| matches!(m, RcModifier::Height { .. }))
-            && children_request_fill_height(child))
-    })
+fn layout_weight(horizontal: bool, modifier: &RcModifier) -> Option<FloatWord> {
+    match (horizontal, modifier) {
+        (
+            true,
+            RcModifier::Width {
+                dim_type: dim_type::WEIGHT,
+                value,
+            },
+        )
+        | (
+            false,
+            RcModifier::Height {
+                dim_type: dim_type::WEIGHT,
+                value,
+            },
+        ) => Some(*value),
+        _ => None,
+    }
 }
 
 fn flattened_children(node: &RcNode) -> Vec<&RcNode> {

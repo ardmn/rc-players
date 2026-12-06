@@ -77,6 +77,47 @@ fn renders_multiple_sample_rc_documents_without_panicking() {
 }
 
 #[test]
+fn framed_stacks_give_a_spacer_the_remaining_space() {
+    let fixtures = repo_root().join("rc-player-gpui/crates/rc-player-core/tests/fixtures");
+    let labels = ["rc--6-r0.0.0.0", "rc--12-r0.0.0.2", "rc--16-r0.0.0.3"];
+
+    for (fixture, centers) in [
+        (
+            "weighted-row-in-frame",
+            [(5.0, 5.0), (47.0, 5.0), (57.0, 5.0)],
+        ),
+        (
+            "weighted-column-in-frame",
+            [(5.0, 5.0), (5.0, 47.0), (5.0, 57.0)],
+        ),
+        (
+            "weighted-row-padded-clip",
+            [(18.0, 5.0), (34.0, 5.0), (44.0, 5.0)],
+        ),
+        (
+            "weighted-state-in-row",
+            [(18.0, 5.0), (34.0, 5.0), (44.0, 5.0)],
+        ),
+    ] {
+        let bytes = std::fs::read(fixtures.join(format!("{fixture}.rc")))
+            .expect("read the weighted stack fixture");
+        let document = decode_document(&bytes).expect("decode the weighted stack fixture");
+        let state = RcPlayerState::new(Arc::new(document));
+        let size = state.logical_size();
+        let env = Env {
+            system_dark: false,
+            scale: 1.0,
+        };
+        let mut runtime = Runtime::new(state, rc_player_view, size, env);
+        runtime.frame(0.0);
+
+        for (label, center) in labels.into_iter().zip(centers) {
+            assert_eq!(runtime.find(label), Some(center), "{fixture} {label}");
+        }
+    }
+}
+
+#[test]
 fn click_modifier_mutates_int_state_and_emits_host_event() {
     let mut doc = RcDocument {
         header: RcHeader {
