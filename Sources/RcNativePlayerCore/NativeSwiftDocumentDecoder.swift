@@ -2162,7 +2162,7 @@ enum NativeSwiftDocumentDecoder {
         try begin(node)
       case NativeSwiftWireOpcode.layoutTextInput:
         let node = ParsedNode(kind: .box, componentID: try input.int("text input component id"))
-        node.componentKind = "TextInputLayout"
+        node.componentKind = NativeSwiftNodeSnapshot.textInputComponentKind
         node.animationID = try input.int("text input animation id")
         node.textInputID = try input.int("text input data id")
         typealias Attribute = NativeSwiftTextInputAttribute
@@ -2170,12 +2170,13 @@ enum NativeSwiftDocumentDecoder {
         var attributes: [Attribute: Int] = [:]
         for _ in 0..<attributeCount {
           let key = try input.u8("text input attribute id")
-          let value = try input.int("text input attribute value")
+          let attributeValue = try input.int("text input attribute value")
           guard let attribute = Attribute(rawValue: key),
-            attributes.updateValue(value, forKey: attribute) == nil
+            attributes.updateValue(attributeValue, forKey: attribute) == nil
           else { throw input.malformed("Invalid or duplicate text input attribute \(key)") }
         }
-        let keyboard = attributes.removeValue(forKey: .keyboardType) ?? Attribute.unspecifiedKeyboard
+        let keyboard =
+          attributes.removeValue(forKey: .keyboardType) ?? Attribute.unspecifiedKeyboard
         let ime = attributes.removeValue(forKey: .imeAction) ?? Attribute.noIMEAction
         let flags = attributes.removeValue(forKey: .inputFlags)
         guard flags == Attribute.singleLine,
@@ -3108,8 +3109,8 @@ enum NativeSwiftDocumentDecoder {
     if !textInputNodes.isEmpty {
       let producedTextIDs = Set(textOperations.map(\.outputID))
       for (node, offset) in textInputNodes {
-        guard let id = node.textInputID, let text = texts[id], !producedTextIDs.contains(id),
-          !text.contains(where: \.isNewline)
+        guard let textID = node.textInputID, let initialText = texts[textID],
+          !producedTextIDs.contains(textID), !initialText.contains(where: \.isNewline)
         else {
           throw NativeSwiftCoreError.malformed(
             offset: offset, reason: "TextInputLayout requires single-line DATA_TEXT")
@@ -3283,7 +3284,8 @@ enum NativeSwiftDocumentDecoder {
     }
     return ParsedDocument(
       width: width, height: height, density: density, densityBehavior: densityBehavior,
-      root: root, nodes: nodes, hasTextInputs: !textInputNodes.isEmpty, texts: texts, floats: floats,
+      root: root, nodes: nodes, hasTextInputs: !textInputNodes.isEmpty, texts: texts,
+      floats: floats,
       colors: colors, integers: integers, numericConstants: numericConstants,
       resolutionSteps: resolutionSteps, integerExpressions: integerExpressions,
       namedVariables: namedVariables, expressions: expressions,

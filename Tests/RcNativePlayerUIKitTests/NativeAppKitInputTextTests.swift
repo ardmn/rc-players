@@ -44,7 +44,7 @@
       let document = try NativeAppKitWindowController.makeView(
         data: wireTextInput(mirrorAction: expectedAction), inputs: .init(editable: true),
         onEvent: { event in
-          if case .action(let id) = event { receivedActions.append(id) }
+          if case .action(let actionID) = event { receivedActions.append(actionID) }
         })
       let window = NSWindow(
         contentRect: document.bounds, styleMask: [.titled], backing: .buffered, defer: false)
@@ -112,9 +112,11 @@
 
     @Test(arguments: [false, true])
     func rejectedEditDoesNotChangeTheVisibleDocumentOrTheNextAcceptedEdit(limitWork: Bool) throws {
+      let textBytesAllowingTwoShortLabels = 20
+      let workAllowingTwoShortLabels = 24
       let limits = try RemoteComposeNativeExecutionLimits().copy(
-        maximumTextBytes: limitWork ? nil : 20,
-        maximumFrameWork: limitWork ? 24 : nil)
+        maximumTextBytes: limitWork ? nil : textBytesAllowingTwoShortLabels,
+        maximumFrameWork: limitWork ? workAllowingTwoShortLabels : nil)
       var errors: [String] = []
       let document = try NativeAppKitWindowController.makeView(
         data: wireTextInput(fixedPlacements: true), executionLimits: limits,
@@ -234,11 +236,18 @@
     ) -> Data {
       typealias Op = NativeSwiftWireOpcode
       let textID = 20
+      let documentWidth = 160
+      let documentHeight = 100
+      let fieldWidth: Float = 120
+      let fieldHeight: Float = 32
+      let labelWidth: Float = 100
+      let labelHeight: Float = 20
+      let labelFontSize: Float = 16
       let lengthID = 110
       let emptyID = 111
       let nonemptyID = 112
       let wire = NativeTestWire()
-      wire.u8(Op.header).int(7).int(0).int(0).int(160).int(100).int(0).int(0)
+      wire.u8(Op.header).int(7).int(0).int(0).int(documentWidth).int(documentHeight).int(0).int(0)
       wire.u8(Op.dataText).int(textID).utf8("initial")
       if stateLayout {
         wire.u8(Op.dataText).int(emptyID).utf8("Empty")
@@ -253,13 +262,16 @@
       wire.u8(Attribute.keyboardType.rawValue).int(Attribute.textKeyboard)
       wire.u8(Attribute.imeAction.rawValue).int(Attribute.defaultIMEAction)
       wire.u8(Attribute.inputFlags.rawValue).int(Attribute.singleLine)
-      wire.u8(Op.modifierWidth).int(NativeSwiftDimensionType.exact).float(120)
-      wire.u8(Op.modifierHeight).int(NativeSwiftDimensionType.exact).float(32)
+      wire.u8(Op.modifierWidth).int(NativeSwiftDimensionType.exact).float(fieldWidth)
+      wire.u8(Op.modifierHeight).int(NativeSwiftDimensionType.exact).float(fieldHeight)
       // CoreText: component id, font size and maximum lines.
-      wire.u8(Op.coreText).int(textID).u8(0).u8(3).u8(1).int(4).u8(5).float(16).u8(11).int(1)
-      wire.u8(Op.modifierWidth).int(NativeSwiftDimensionType.exact).float(100)
+      wire.u8(Op.coreText).int(textID).u8(0).u8(3)
+        .u8(NativeSwiftTextProperty.componentID).int(4)
+        .u8(NativeSwiftTextProperty.fontSize).float(labelFontSize)
+        .u8(NativeSwiftTextProperty.maxLines).int(1)
+      wire.u8(Op.modifierWidth).int(NativeSwiftDimensionType.exact).float(labelWidth)
       if fixedPlacements {
-        wire.u8(Op.modifierHeight).int(NativeSwiftDimensionType.exact).float(20)
+        wire.u8(Op.modifierHeight).int(NativeSwiftDimensionType.exact).float(labelHeight)
       }
       wire.u8(Op.containerEnd).u8(Op.containerEnd)
       if let mirrorAction {
@@ -267,9 +279,12 @@
         wire.u8(Op.modifierClick).u8(Op.hostAction).int(mirrorAction).u8(Op.containerEnd)
       }
       if fixedPlacements {
-        wire.u8(Op.coreText).int(textID).u8(0).u8(3).u8(1).int(5).u8(5).float(16).u8(11).int(1)
-        wire.u8(Op.modifierWidth).int(NativeSwiftDimensionType.exact).float(100)
-        wire.u8(Op.modifierHeight).int(NativeSwiftDimensionType.exact).float(20)
+        wire.u8(Op.coreText).int(textID).u8(0).u8(3)
+          .u8(NativeSwiftTextProperty.componentID).int(5)
+          .u8(NativeSwiftTextProperty.fontSize).float(labelFontSize)
+          .u8(NativeSwiftTextProperty.maxLines).int(1)
+        wire.u8(Op.modifierWidth).int(NativeSwiftDimensionType.exact).float(labelWidth)
+        wire.u8(Op.modifierHeight).int(NativeSwiftDimensionType.exact).float(labelHeight)
         wire.u8(Op.containerEnd)
       } else {
         wire.text(id: 5, reading: textID)

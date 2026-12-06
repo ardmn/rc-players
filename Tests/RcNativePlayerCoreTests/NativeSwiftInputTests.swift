@@ -6,6 +6,9 @@ import Testing
   private let boundLabelID = 11
   private let textID = 20
   private let derivedID = 21
+  private let suffixTextID = 22
+  private let nestedFieldID = 12
+  private let nestedLabelID = 13
   private typealias Attribute = NativeSwiftTextInputAttribute
   // AndroidX RcScope.EditableText / RcScope.TextInputLayout defaults.
   private static let defaults: [(Attribute, Int)] = [
@@ -21,8 +24,8 @@ import Testing
     typealias Op = NativeSwiftWireOpcode
     return try ResolutionTestDocument.session { document in
       if withText { document.text(id: textID, "initial") }
-      document.text(id: 22, " shown")
-      if derivedText { document.textMerge(into: derivedID, textID, 22) }
+      document.text(id: suffixTextID, " shown")
+      if derivedText { document.textMerge(into: derivedID, textID, suffixTextID) }
       if computed { document.textFromFloat(textID, .literal(1)) }
       document.root { root in
         root.container({ field in
@@ -31,10 +34,10 @@ import Testing
             field.container({ nested in
               nested.container({ _ in }) {
                 $0.u8(Op.coreText).int(textID).u16(1)
-                  .u8(NativeSwiftTextProperty.componentID).int(13)
+                  .u8(NativeSwiftTextProperty.componentID).int(nestedLabelID)
               }
             }) {
-              $0.u8(Op.layoutTextInput).int(12).int(-1).int(textID).u16(1)
+              $0.u8(Op.layoutTextInput).int(nestedFieldID).int(-1).int(textID).u16(1)
                 .u8(Attribute.inputFlags.rawValue).int(Attribute.singleLine)
             }
           }
@@ -84,7 +87,7 @@ import Testing
   @Test func nestedTextInputKeepsItsOwnLabelWhenTheTextIDIsShared() throws {
     let session = try openTextInput(nestedField: true)
     #expect(session.textInput(componentID: textInputID)?.labelComponentID == boundLabelID)
-    #expect(session.textInput(componentID: 12)?.labelComponentID == 13)
+    #expect(session.textInput(componentID: nestedFieldID)?.labelComponentID == nestedLabelID)
   }
 
   @Test func textInputRefusesUnboundedEditsAndNonEditableIDs() throws {

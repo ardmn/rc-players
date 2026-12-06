@@ -920,7 +920,7 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
     NativeSwiftWireOpcode.modifierAlignBy: ["AlignByModifierOperation", "ModifierAlignBy"],
     NativeSwiftWireOpcode.layoutCompute: ["LayoutComputeOperation", "LayoutCompute"],
     NativeSwiftWireOpcode.coreText: ["CoreText"],
-    NativeSwiftWireOpcode.layoutTextInput: ["TextInputLayout"],
+    NativeSwiftWireOpcode.layoutTextInput: [NativeSwiftNodeSnapshot.textInputComponentKind],
     NativeSwiftWireOpcode.layoutFlow: ["FlowLayout", "LayoutFlow"],
     NativeSwiftWireOpcode.skip: ["Skip"],
     NativeSwiftWireOpcode.textStyle: ["TextStyle"],
@@ -1930,10 +1930,11 @@ private final class NativeMacDocumentView: NSView, NSTextFieldDelegate {
   }
 
   private func beginTextInput(_ target: NativeMacComponentView) {
-    let id = target.node.componentID
+    let componentID = target.node.componentID
     guard target.node.accessibility?.isEnabled != false,
-      let window, textInputEditor?.componentID != id,
-      let input = session.textInput(componentID: id), !input.value.contains(where: \.isNewline)
+      let window, textInputEditor?.componentID != componentID,
+      let input = session.textInput(componentID: componentID),
+      !input.value.contains(where: \.isNewline)
     else { return }
     let anchor = input.labelComponentID.flatMap { target.component(withID: $0) } ?? target
     let label = anchor.textInputLabel
@@ -1961,8 +1962,8 @@ private final class NativeMacDocumentView: NSView, NSTextFieldDelegate {
     field.action = #selector(acceptTextInput)
     field.setAccessibilityLabel(target.node.accessibility?.contentDescription)
     textInputEditor = TextInputEditor(
-      field: field, componentID: id, labelComponentID: input.labelComponentID,
-      fixedPlacementPaths: session.fixedTextPlacementPaths(componentID: id),
+      field: field, componentID: componentID, labelComponentID: input.labelComponentID,
+      fixedPlacementPaths: session.fixedTextPlacementPaths(componentID: componentID),
       target: target, anchor: anchor, label: label)
     target.addSubview(field, positioned: .above, relativeTo: nil)
     updateTextInputLayout()
@@ -2032,10 +2033,10 @@ private final class NativeMacDocumentView: NSView, NSTextFieldDelegate {
     }
     if field.frame != frame { field.frame = frame }
     if let active = field.currentEditor() as? NSTextView, !active.hasMarkedText(),
-      let value = session.textInputValue(componentID: editor.componentID),
-      !NativeRedrawEquality.same(active.string, value)
+      let documentText = session.textInputValue(componentID: editor.componentID),
+      !NativeRedrawEquality.same(active.string, documentText)
     {
-      active.string = value
+      active.string = documentText
     }
   }
 
@@ -2067,12 +2068,12 @@ private final class NativeMacDocumentView: NSView, NSTextFieldDelegate {
     guard let editor = textInputEditor, notification.object as? NSTextField === editor.field,
       let fieldEditor = editor.field.currentEditor() as? NSTextView, !fieldEditor.hasMarkedText()
     else { return }
-    let value = fieldEditor.string
+    let editedText = fieldEditor.string
     guard let previous = session.textInputValue(componentID: editor.componentID),
-      !NativeRedrawEquality.same(previous, value)
+      !NativeRedrawEquality.same(previous, editedText)
     else { return }
     let candidate = session.detachedCopy()
-    guard candidate.editTextInput(value, componentID: editor.componentID) else {
+    guard candidate.editTextInput(editedText, componentID: editor.componentID) else {
       fieldEditor.string = previous
       return
     }
@@ -3585,7 +3586,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
       velocityY: Float(velocity.y))
   }
 
-  var isTextInput: Bool { node.componentKind == "TextInputLayout" }
+  var isTextInput: Bool { node.componentKind == NativeSwiftNodeSnapshot.textInputComponentKind }
 
   private var receivesTextInput: Bool {
     isTextInput && documentView?.inputConfiguration.editable == true

@@ -24,19 +24,19 @@ extension NativeSwiftDocumentSession {
   public func textInput(componentID: Int) -> (value: String, labelComponentID: Int?)? {
     stateLock.lock()
     defer { stateLock.unlock() }
-    guard let node = document.nodes[componentID], let id = node.textInputID,
-      let value = texts[id]
+    guard let node = document.nodes[componentID], let textID = node.textInputID,
+      let currentText = texts[textID]
     else { return nil }
     // The wire reader caps both node count and depth. Traverse only on activation in wire order.
     var pending = Array(node.children.reversed())
     while let child = pending.popLast() {
-      if child.componentKind == "CoreText", child.text?.textID == id {
-        return (value, child.componentID)
+      if child.componentKind == "CoreText", child.text?.textID == textID {
+        return (currentText, child.componentID)
       }
       // A nested input owns the CoreText it wraps, even if the two layouts share a DATA_TEXT.
       if child.textInputID == nil { pending.append(contentsOf: child.children.reversed()) }
     }
-    return (value, nil)
+    return (currentText, nil)
   }
 
   /// Child indices for direct text consumers in a static, presentation-only document.
@@ -44,7 +44,7 @@ extension NativeSwiftDocumentSession {
   /// installing only the new labels. The caller still resolves and admits the complete candidate.
   @_spi(RemoteComposeController)
   public func fixedTextPlacementPaths(componentID: Int) -> [[Int]]? {
-    guard let id = document.nodes[componentID]?.textInputID,
+    guard let textID = document.nodes[componentID]?.textInputID,
       !document.needsContinuousFrames, !document.needsWallClockRefresh,
       document.operationCensus.allSatisfy(Self.isStaticTextPlacementOperation)
     else { return nil }
@@ -57,8 +57,10 @@ extension NativeSwiftDocumentSession {
     func collect(_ node: ParsedNode) -> Bool {
       if let text = node.text {
         // These text IDs change label style and host font registration, not just the visible value.
-        guard text.familyID != id, !text.fontSettingTagIDs.contains(id) else { return false }
-        if text.textID == id {
+        guard text.familyID != textID, !text.fontSettingTagIDs.contains(textID) else {
+          return false
+        }
+        if text.textID == textID {
           guard node.commands.isEmpty, node.children.isEmpty, text.autosize == nil,
             path.count < remainingVisits
           else { return false }
@@ -94,16 +96,16 @@ extension NativeSwiftDocumentSession {
 
   /// Updates a text input's DATA_TEXT. The next resolution publishes its dependent values.
   @_spi(RemoteComposeController)
-  public func editTextInput(_ value: String, componentID: Int) -> Bool {
+  public func editTextInput(_ editedText: String, componentID: Int) -> Bool {
     stateLock.lock()
     defer { stateLock.unlock() }
-    guard value.utf8.count <= NativeSwiftDocumentDecoder.maximumStringBytes,
-      !value.contains(where: \.isNewline),
-      let id = document.nodes[componentID]?.textInputID, let previous = texts[id]
+    guard editedText.utf8.count <= NativeSwiftDocumentDecoder.maximumStringBytes,
+      !editedText.contains(where: \.isNewline),
+      let textID = document.nodes[componentID]?.textInputID, let previous = texts[textID]
     else { return false }
-    if !value.utf8.elementsEqual(previous.utf8) {
-      setText(id, value)
-      hostTextIDs.remove(id)
+    if !editedText.utf8.elementsEqual(previous.utf8) {
+      setText(textID, editedText)
+      hostTextIDs.remove(textID)
       invalidateResolution()
     }
     return true
