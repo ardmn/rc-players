@@ -9,18 +9,27 @@
 
   @MainActor @Suite(.serialized) struct NativeUIKitTextInputTests {
     // Produced by AndroidX RemoteComposeWriter with the EditableText defaults and two bindings.
-    private let androidXDocument = Data(
-      base64Encoded: [
+    private let documentWidth = 160
+    private let documentHeight = 100
+    private let inputQueueCapacity = 256
+    private var documentBounds: CGRect {
+      CGRect(x: 0, y: 0, width: CGFloat(documentWidth), height: CGFloat(documentHeight))
+    }
+
+    private func androidXDocument() throws -> Data {
+      let fixture = [
         "AASMAAEAAAABAAAAAAAAAAMABQAEAAAAoAAGAAQAAABkAA4ABAAAAgFmAAAAKgAAAAdpbml0aWFs",
         "yP////7MAAAAAv////8AAAABAAAAAQAAAADJ/////TwAAAAD/////wAAACoAAwEAAAABAgAAAAED",
         "AAAAARAAAAAAQvAAAEMAAAAAQgAAAMn////87wAAACoABwEAAAAEBUGAAAAZAAAAABoAAAAACQAA",
         "AAAKAAAAAAsAAAABEAAAAABCyAAAyf////vW1tbW7wAAACoABwEAAAAFBUGAAAAZAAAAABoAAAAA",
         "CQAAAAAKAAAAAAsAAAABEAAAAABCyAAAyf////rW1tbW1g==",
-      ].joined())!
+      ].joined()
+      return try #require(Data(base64Encoded: fixture))
+    }
 
     @Test func androidXDocumentPlaysBothBindingsInAReadOnlyHost() async throws {
-      let view = RemoteComposeNativePlayerView(data: androidXDocument, resourceResolver: nil)
-      view.frame = CGRect(x: 0, y: 0, width: 160, height: 100)
+      let view = RemoteComposeNativePlayerView(data: try androidXDocument(), resourceResolver: nil)
+      view.frame = documentBounds
       try await waitUntil("AndroidX-authored TextInputLayout opens") {
         view.installedFrameCount > 0
       }
@@ -59,8 +68,11 @@
 
     @Test(arguments: [false, true])
     func aBudgetRejectedEditLeavesTheFrameAndSessionIntact(limitWork: Bool) async throws {
+      let textCapacityForInitialLabels = 20
+      let workCapacityForInitialLabels = 30
       let limits = try RemoteComposeNativeExecutionLimits().copy(
-        maximumTextBytes: limitWork ? nil : 20, maximumFrameWork: limitWork ? 30 : nil)
+        maximumTextBytes: limitWork ? nil : textCapacityForInitialLabels,
+        maximumFrameWork: limitWork ? workCapacityForInitialLabels : nil)
       var errors: [RemoteComposeNativePlayerError] = []
       let (view, window, document) = try await openEditable(
         limits: limits, onError: { errors.append($0) })
@@ -156,8 +168,8 @@
 
     @Test func aFrameThatRemountsTheRootKeepsTheEditorAndItsPendingText() async throws {
       let siblingDrawTime: Float = 10_000
-      let data = namedTextInput(siblingDrawTime: siblingDrawTime)
-      let (view, window, document) = try await openEditable(data: data)
+      let inputDocument = namedTextInput(siblingDrawTime: siblingDrawTime)
+      let (view, window, document) = try await openEditable(data: inputDocument)
       defer { window.isHidden = true }
       let editor = try await startEditing(
         document, on: #require(textLabel(in: document, componentID: 4)))
@@ -189,7 +201,7 @@
       }
       #expect(editor.isFirstResponder)
 
-      view.load(androidXDocument)
+      view.load(try androidXDocument())
       #expect(editor.superview == nil)
       #expect(!editor.isFirstResponder)
       try await waitUntil("the replacement document opens") { !view.isOpeningDocument }
@@ -197,8 +209,8 @@
     }
 
     @Test func switchingAwayFromTheInputBranchClosesItsEditor() async throws {
-      let data = namedTextInput(stateLayout: true, inputInState: true)
-      let (view, window, document) = try await openEditable(data: data)
+      let inputDocument = namedTextInput(stateLayout: true, inputInState: true)
+      let (view, window, document) = try await openEditable(data: inputDocument)
       defer { window.isHidden = true }
       let editor = try await startEditing(
         document, on: #require(textLabel(in: document, componentID: 4)))
@@ -229,7 +241,8 @@
       }
 
       // Keep the final edit behind outstanding work, while leaving room for immediate enqueue.
-      let writes = (0..<32).map { index in
+      let pendingRequests = 32
+      let writes = (0..<pendingRequests).map { index in
         Task { @MainActor in await view.setInteger(index % 2, for: "branch") }
       }
       let queuedAtDismissal = await Task { @MainActor in
@@ -243,7 +256,7 @@
         }
         return queued
       }.value
-      #expect(queuedAtDismissal > 0 && queuedAtDismissal < 256)
+      #expect(queuedAtDismissal > 0 && queuedAtDismissal < inputQueueCapacity)
       #expect(!editor.isFirstResponder)
       for write in writes { #expect(await write.value) }
       try await waitUntil("the second editor opens") { valueAtOpen != nil }
@@ -258,7 +271,8 @@
       let editor = try await startEditing(
         document, on: #require(textLabel(in: document, componentID: 4)))
       let mirror = try #require(textLabel(in: document, componentID: 5))
-      let writes = (0..<300).map { index in
+      let requestsBeyondCapacity = 44
+      let writes = (0..<(inputQueueCapacity + requestsBeyondCapacity)).map { index in
         Task { @MainActor in await view.setInteger(index % 2, for: "branch") }
       }
       let queuedAtDismissal = await Task { @MainActor in
@@ -267,7 +281,7 @@
         document.handleTap(at: CGPoint(x: 150, y: 96))
         return queued
       }.value
-      #expect(queuedAtDismissal == 256)
+      #expect(queuedAtDismissal == inputQueueCapacity)
       #expect(!editor.isFirstResponder)
       #expect(editor.superview == nil)
       for write in writes { _ = await write.value }
@@ -298,10 +312,15 @@
       typealias InputAttribute = NativeSwiftTextInputAttribute
       let wire = NativeTestWire()
       let inputTextID = 20
+      let inputWidth: Float = 120
+      let inputHeight: Float = 32
+      let labelWidth: Float = 100
+      let labelFontSize: Float = 16
+      let siblingDrawSize: Float = 10
       let branchIndexID = 21
       let firstBranchTextID = 22
       let secondBranchTextID = 23
-      wire.u8(Op.header).int(7).int(0).int(0).int(160).int(100).int(0).int(0)
+      wire.u8(Op.header).int(7).int(0).int(0).int(documentWidth).int(documentHeight).int(0).int(0)
       wire.u8(Op.dataText).int(inputTextID).utf8("initial")
       wire.named(inputTextID, NativeTestWire.NamedType.string, "message")
       if stateLayout {
@@ -315,13 +334,13 @@
       if inputInState { wire.u8(Op.layoutState).int(6).int(-1).int(1).int(1).int(branchIndexID) }
       wire.u8(Op.layoutTextInput).int(3).int(-1).int(inputTextID).u8(0).u8(1)
       wire.u8(InputAttribute.inputFlags.rawValue).int(InputAttribute.singleLine)
-      wire.u8(Op.modifierWidth).int(NativeSwiftDimensionType.exact).float(120)
-      wire.u8(Op.modifierHeight).int(NativeSwiftDimensionType.exact).float(32)
+      wire.u8(Op.modifierWidth).int(NativeSwiftDimensionType.exact).float(inputWidth)
+      wire.u8(Op.modifierHeight).int(NativeSwiftDimensionType.exact).float(inputHeight)
       wire.u8(Op.coreText).int(inputTextID).u8(0).u8(3)
       wire.u8(NativeSwiftTextProperty.componentID).int(4)
-      wire.u8(NativeSwiftTextProperty.fontSize).float(16)
+      wire.u8(NativeSwiftTextProperty.fontSize).float(labelFontSize)
       wire.u8(NativeSwiftTextProperty.maxLines).int(1)
-      wire.u8(Op.modifierWidth).int(NativeSwiftDimensionType.exact).float(100)
+      wire.u8(Op.modifierWidth).int(NativeSwiftDimensionType.exact).float(labelWidth)
       wire.u8(Op.containerEnd).u8(Op.containerEnd)
       if inputInState {
         wire.text(id: 8, reading: secondBranchTextID)
@@ -339,7 +358,7 @@
         // forces a fresh UIKit root in the same document session.
         wire.u8(Op.layoutCanvas).int(9).int(-1)
         wire.u8(Op.impulseStart).float(1).float(siblingDrawTime)
-        wire.u8(Op.drawRect).float(0).float(0).float(10).float(10)
+        wire.u8(Op.drawRect).float(0).float(0).float(siblingDrawSize).float(siblingDrawSize)
         wire.u8(Op.containerEnd).u8(Op.containerEnd)
       }
       wire.u8(Op.containerEnd).u8(Op.containerEnd)
@@ -351,10 +370,10 @@
       onError: @escaping (RemoteComposeNativePlayerError) -> Void = { _ in }
     ) async throws -> (RemoteComposeNativePlayerView, UIWindow, NativeDocumentView) {
       let view = RemoteComposeNativePlayerView(
-        data: data ?? androidXDocument, executionLimits: limits, resourceResolver: nil,
+        data: try data ?? androidXDocument(), executionLimits: limits, resourceResolver: nil,
         onError: onError)
       view.allowsDocumentTextEditing = true
-      let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 160, height: 100))
+      let window = UIWindow(frame: documentBounds)
       let controller = UIViewController()
       controller.view = view
       window.rootViewController = controller

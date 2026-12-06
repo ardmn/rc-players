@@ -877,9 +877,9 @@
         guard let edit = textInputEdit, let label = edit.label,
           edit.lastOffered == nil, edit.field.markedTextRange == nil,
           let current = edit.field.text, NativeRedrawEquality.same(current, edit.committed),
-          let value = label.text, !NativeRedrawEquality.same(current, value)
+          let admittedText = label.text, !NativeRedrawEquality.same(current, admittedText)
         else { return }
-        restoreTextInput(edit, to: value)
+        restoreTextInput(edit, to: admittedText)
       }
 
       private func restoreTextInput(_ edit: TextInputEdit, to value: String) {
@@ -956,27 +956,27 @@
       /// does not fill its shared queue or let an intermediate frame restore an older draft.
       private func submitTextInput(_ edit: TextInputEdit, closing: Bool = false) {
         guard let returnTextInput, edit.field.markedTextRange == nil,
-          let value = edit.field.text,
-          !NativeRedrawEquality.same(value, edit.lastOffered ?? edit.committed),
+          let submittedText = edit.field.text,
+          !NativeRedrawEquality.same(submittedText, edit.lastOffered ?? edit.committed),
           edit.lastOffered == nil || closing
         else { return }
         // Give the closing draft a chance to enter behind the write already in flight before a
         // later gesture can offer its own work.
         if closing {
-          returnTextInput(value, edit.componentID, true) { _ in }
+          returnTextInput(submittedText, edit.componentID, true) { _ in }
           return
         }
-        edit.lastOffered = value
-        returnTextInput(value, edit.componentID, false) { accepted in
-          if accepted { edit.committed = value }
-          guard let offered = edit.lastOffered, NativeRedrawEquality.same(offered, value) else {
+        edit.lastOffered = submittedText
+        returnTextInput(submittedText, edit.componentID, false) { accepted in
+          if accepted { edit.committed = submittedText }
+          guard let offered = edit.lastOffered, NativeRedrawEquality.same(offered, submittedText) else {
             return
           }
           edit.lastOffered = nil
           guard let owner = edit.owner, owner.textInputEdit === edit, let current = edit.field.text,
             edit.field.markedTextRange == nil
           else { return }
-          if NativeRedrawEquality.same(current, value) {
+          if NativeRedrawEquality.same(current, submittedText) {
             if !accepted { owner.restoreTextInput(edit, to: edit.label?.text ?? edit.committed) }
           } else {
             owner.submitTextInput(edit)

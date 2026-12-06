@@ -303,8 +303,8 @@
       case .customText(let value, let componentID, let propertyID):
         return try returnCustomText(
           value, componentID: componentID, propertyID: propertyID, at: time)
-      case .textInput(let value, let componentID):
-        return try stageTextInput(value, componentID: componentID, at: time)
+      case .textInput(let editedText, let componentID):
+        return try stageTextInput(editedText, componentID: componentID, at: time)
       case .scrollLayout(let handOff):
         return try applyScrollLayout(handOff, at: time)
       }
