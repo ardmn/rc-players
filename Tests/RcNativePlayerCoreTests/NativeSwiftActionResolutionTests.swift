@@ -126,9 +126,8 @@ import Testing
     #expect(session.currentValues().floats[targetID] == last)
   }
 
-  /// `RcPlayerState.clearNamedValue` writes the recorded value (0, none recorded) and keeps the
-  /// action's override over the expression.
-  @Test func aClearKeepsADocumentActionsOverride() throws {
+  /// Clearing the named float returns ownership to its expression.
+  @Test func aClearGivesTheExpressionBackItsValueAfterAnAction() throws {
     let targetName = "v"
     let session = try NativeSwiftDocumentSession.open(
       data: Self.overriddenExpressionDocument(named: targetName))
@@ -139,7 +138,7 @@ import Testing
     let afterClear = try [0.0, 1.0].map {
       try session.probeValues(timeSeconds: $0).floats[Self.overriddenID]
     }
-    #expect(afterClear == [0, 0], "\(afterClear)")
+    #expect(afterClear == [Self.expressionValue, Self.expressionValue])
   }
 
   /// A detached copy keeps a document action's override over its expression.

@@ -44,6 +44,45 @@ internal class RcOffscreenTargetPool(
   private var componentAllocations = 0
   private var allocatedPixels = 0L
 
+  // The player shares this pool between its canvases. DrawContent can call another canvas before
+  // the current draw returns; only those nested draws share its count.
+  private var drawDepth = 0
+  private var drawGeneration = 0L
+  private var remainingDrawOperations = MAX_DRAW_OPERATIONS
+  private var drawFailed = false
+
+  fun enterDraw() {
+    if (drawDepth++ == 0) drawGeneration++
+  }
+
+  fun leaveDraw(failed: Boolean) {
+    if (failed) drawFailed = true
+    if (--drawDepth != 0) return
+    remainingDrawOperations = MAX_DRAW_OPERATIONS
+    if (drawFailed) invalidateTouchedCanvases()
+    drawFailed = false
+  }
+
+  private fun invalidateTouchedCanvases() {
+    // Visit only buffers the pool still owns so paint cannot keep evicted bitmaps alive.
+    // A touched wrapper may hold an interrupted transform; the bitmap keeps its pixels.
+    fun invalidate(target: Target) {
+      if (target.lastDrawGeneration == drawGeneration) target.invalidateCanvas()
+    }
+    targets.values.forEach(::invalidate)
+    bindings.values.forEach { invalidate(it.target) }
+    spare.forEach(::invalidate)
+    for (scope in scopes) {
+      for ((_, binding) in scope.saved) invalidate(binding.target)
+    }
+  }
+
+  fun countDrawOperation() {
+    val remaining = remainingDrawOperations
+    if (remaining == 0) throw IllegalArgumentException("Too many operations executed")
+    remainingDrawOperations = remaining - 1
+  }
+
   val allocationCount: Int
     get() = targets.size + componentAllocations
 
@@ -53,16 +92,22 @@ internal class RcOffscreenTargetPool(
     images: MutableMap<Int, ImageBitmap>,
   ): Canvas {
     targets[bitmapId]?.let {
-      return it.canvas
+      return canvasForDraw(it)
     }
     reserve(source.width, source.height)
     val mutableImage = ImageBitmap(source.width, source.height)
     val canvas = GraphicsCanvas(mutableImage)
     canvas.drawImage(source, Offset.Zero, Paint())
-    targets[bitmapId] = Target(mutableImage, canvas)
+    val target = Target(mutableImage, canvas)
+    targets[bitmapId] = target
     allocatedPixels += source.width.toLong() * source.height.toLong()
     images[bitmapId] = mutableImage
-    return canvas
+    return canvasForDraw(target)
+  }
+
+  fun canvasForDraw(target: Target): Canvas {
+    if (drawDepth > 0) target.lastDrawGeneration = drawGeneration
+    return target.canvas
   }
 
   /** The buffer component offscreen bitmap [bitmapId] is bound to now, if it has been sized. */
@@ -177,7 +222,17 @@ internal class RcOffscreenTargetPool(
     }
   }
 
-  class Target(val image: ImageBitmap, val canvas: Canvas) {
+  class Target(val image: ImageBitmap, canvas: Canvas) {
+    private var cachedCanvas: Canvas? = canvas
+    internal var lastDrawGeneration = 0L
+
+    val canvas: Canvas
+      get() = cachedCanvas ?: GraphicsCanvas(image).also { cachedCanvas = it }
+
+    fun invalidateCanvas() {
+      cachedCanvas = null
+    }
+
     fun matches(width: Int, height: Int): Boolean = image.width == width && image.height == height
   }
 
@@ -191,5 +246,8 @@ internal class RcOffscreenTargetPool(
   private companion object {
     /** Core's `Limits.MAX_BITMAP_POOL_SIZE`. */
     const val MAX_SPARE_BUFFERS = 8
+
+    /** Default `Limits.MAX_OP_COUNT` in AndroidX's `RemoteContext.incrementOpCount`. */
+    const val MAX_DRAW_OPERATIONS = 20_000
   }
 }

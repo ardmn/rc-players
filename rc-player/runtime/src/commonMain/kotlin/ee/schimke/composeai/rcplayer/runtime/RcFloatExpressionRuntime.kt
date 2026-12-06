@@ -43,6 +43,9 @@ internal class RcFloatExpressionRuntime(
     return tween?.value(timeSeconds - lastChange) ?: spring!!.value(timeSeconds)
   }
 
+  val hasAnimation: Boolean
+    get() = tween != null || spring != null
+
   fun isAnimating(timeSeconds: Float): Boolean =
     tween?.let { !lastChange.isNaN() && it.isRunning(timeSeconds - lastChange) }
       ?: spring?.isRunning()

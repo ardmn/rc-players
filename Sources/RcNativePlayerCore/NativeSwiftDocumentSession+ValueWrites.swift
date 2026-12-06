@@ -7,6 +7,7 @@ extension NativeSwiftDocumentSession {
   /// Writes the float and its truncated integer, as AndroidX `RemoteComposeState.updateFloat`
   /// publishes both (`RcPlayerState.storeFloat`). It ends the variable's settle.
   func storeFloat(_ id: Int, _ value: Float) {
+    guard !overriddenFloats.contains(id) else { return }
     endSettleOnFloatOverride(of: id, value: value)
     writeFloatViews(variableID: id, value: value)
   }
@@ -26,8 +27,14 @@ extension NativeSwiftDocumentSession {
   /// A float write that claims a system id so the clock stops overwriting it
   /// (`RcPlayerState.setFloat`).
   func setFloat(_ id: Int, _ value: Float) {
+    guard !overriddenFloats.contains(id) else { return }
+    writeFloatClaimingSystem(id, value)
+  }
+
+  func writeFloatClaimingSystem(_ id: Int, _ value: Float) {
     claimIfSystem(id)
-    storeFloat(id, value)
+    endSettleOnFloatOverride(of: id, value: value)
+    writeFloatViews(variableID: id, value: value)
   }
 
   func claimIfSystem(_ id: Int) {
@@ -44,12 +51,14 @@ extension NativeSwiftDocumentSession {
     return true
   }
 
-  /// An action's float write; the id's float expression stops running
-  /// (`RcPlayerState.overrideFloat`).
-  func overrideFloat(_ id: Int, _ value: Float) {
+  /// An equal write leaves ownership and the value's bits alone, as AndroidX View does.
+  @discardableResult
+  func overrideFloat(_ id: Int, _ value: Float) -> Bool {
+    guard value != (floats[id] ?? 0) else { return false }
     overriddenFloats.insert(id)
-    setFloat(id, value)
+    writeFloatClaimingSystem(id, value)
     writtenFloatIDs.insert(id)
+    return true
   }
 
   /// An action's integer write; the id's integer expression stops running

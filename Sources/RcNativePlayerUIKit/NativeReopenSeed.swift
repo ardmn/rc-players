@@ -8,6 +8,14 @@ import Foundation
 struct NativeStartingValue: Equatable {
   let name: String
   let namedValue: NativeSwiftNamedValue
+  /// Nil for an incoming host value. Carried float values keep their previous owner.
+  let overridesFloat: Bool?
+
+  init(name: String, namedValue: NativeSwiftNamedValue, overridesFloat: Bool? = nil) {
+    self.name = name
+    self.namedValue = namedValue
+    self.overridesFloat = overridesFloat
+  }
 
   /// `values`, then `later`, without an earlier entry for a name `later` sets again; the last
   /// entry of a name wins. Linear: one set of the later names, one pass over each list.
@@ -65,7 +73,8 @@ struct NativeCarriedValues {
     return NativeCarriedValues(
       values: values.map {
         NativeStartingValue(
-          name: NativeHostNameKey.key($0.name, by: declarations), namedValue: $0.namedValue)
+          name: NativeHostNameKey.key($0.name, by: declarations), namedValue: $0.namedValue,
+          overridesFloat: $0.overridesFloat)
       },
       takenHostWrites: keyedHostWrites)
   }

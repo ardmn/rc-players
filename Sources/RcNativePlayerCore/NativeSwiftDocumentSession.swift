@@ -31,7 +31,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   @exclusivity(unchecked) var floats: [Int: Float]
   /// Current integer value by id (`RcPlayerState.integers`).
   @exclusivity(unchecked) var integers: [Int: Int]
-  /// Ids whose float expression stops running after an action write (`overriddenFloats`).
+  /// Float overrides take precedence over ordinary document writes.
   var overriddenFloats: Set<Int> = []
   /// Ids whose integer expression stops running after an action write (`overriddenIntegers`).
   var overriddenIntegers: Set<Int> = []
@@ -604,6 +604,7 @@ extension NativeSwiftDocumentSession {
       let settle = touchExpression.settle(releasedWith: sample, values: floats, at: timeSeconds)
     else { return false }
 
+    overriddenFloats.remove(touchExpression.positionID)
     scrollSettles.start(settle: settle, of: touchExpression.positionID)
     invalidateResolution()
     return true
