@@ -10,8 +10,8 @@ Overloads have separate rows in the CSV. Review describes the family, and Unrevi
 means the family has not been assessed. The table includes public declarations emitted
 by the SwiftUI and SwiftUICore symbol graphs, excluding compiler-synthesized members.
 The [Apple snapshot](swiftui-apple-api.json) records the watched overload families.
-Reference signatures: `97655be17c70`.
-**86 reviewed cases** (53 partial, 22 unavailable, 9 comparable, 2 different model).
+Reference signatures: `dc7568119b8d`.
+**95 reviewed cases** (60 partial, 22 unavailable, 11 comparable, 2 different model).
 Comparable describes the stated scenario. Full SwiftUI parity requires broader verification.
 
 ## Audit progress and test evidence
@@ -21,14 +21,14 @@ This total includes app, scene and platform APIs alongside view authoring.
 
 | Measure | Count |
 | --- | ---: |
-| SDK families reviewed | 86/7714 (1.1%) |
-| Reviewed families with a documented Remote counterpart | 64/86 (74.4%) |
-| Reviewed cases linked to an automated test | 43/86 (50%) |
-| Reviewed cases with a direct Apple comparison | 17/86 (19.8%) |
+| SDK families reviewed | 95/7714 (1.2%) |
+| Reviewed families with a documented Remote counterpart | 73/95 (76.8%) |
+| Reviewed cases linked to an automated test | 52/95 (54.7%) |
+| Reviewed cases with a direct Apple comparison | 26/95 (27.4%) |
 
 These figures measure audit progress and linked evidence. A counterpart may support only
 some scenarios. An unreviewed family may already have an equivalent in the Remote API.
-17 distinct differential tests cover the direct Apple comparisons.
+18 distinct differential tests cover the direct Apple comparisons.
 
 **Matching labels** counts distinct declaration forms from the macOS SwiftUI SDK whose
 external labels match a mapped Remote declaration. Types and defaults have separate contracts.
@@ -96,6 +96,15 @@ See the [Apple SDK inventory](#apple-sdk-inventory) and
 | [`Angle`](https://developer.apple.com/documentation/swiftui/angle) | `RemoteAngle` | Partial | — | Constructs and compares angles in radians or degrees. Numeric JSON encoding matches the reference where Apple exposes Codable. | `angleUnitsAndCodingAgreeWithApple` (Apple comparison) |
 | [`GraphicsContext.rotate`](https://developer.apple.com/documentation/swiftui/graphicscontext/rotate(by:)) | `RemoteGraphicsContext.rotate(by:)` | Comparable | 1/1 (100%) | Rotates subsequent drawing about the current origin. Copied contexts draw into the same canvas while retaining their own transforms. | `canvasRotationsEncodeDegreesAtAnyDisplayScale`<br>`canvasRejectsANonFiniteRotation`<br>`canvasPreservesTheRotationAfterManyFullTurns`<br>`copiedCanvasContextRotatesAboutItsTranslatedOrigin` (Apple comparison) |
 | [`GraphicsContext.clip`](https://developer.apple.com/documentation/swiftui/graphicscontext/clip(to:style:options:)) | `RemoteGraphicsContext.clip(to:)` | Partial | 0/1 (0%) | Intersects a copied drawing context with a nonempty path using the default nonzero winding rule. Fill style and options are unavailable. The AppKit player ignores an empty clip path. | `canvasReappliesClipAfterDrawingFromItsParentContext`<br>`canvasSiblingContextsReuseTheirSharedClip`<br>`copiedCanvasContextIntersectsClipsInTheirOwnCoordinateSpaces` (Apple comparison) |
+| [`Path.init`](https://developer.apple.com/documentation/swiftui/path) | `RemotePath.init(_:)` | Partial | 1/6 (16.7%) | Creates a rectangular path from CGRect. Ellipse and rounded rectangle initializers, CGPath import and string serialization remain open. | `pointBasedPathAndShadingUseTheExistingWireOperations`<br>`pointBasedPathsMatchSwiftUICanvasGeometry` (Apple comparison)<br>`aNullRectangleAndSegmentsWithoutAMoveRemainEmpty` |
+| [`Path.move`](https://developer.apple.com/documentation/swiftui/path/move(to:)) | `RemotePath.move(to:)` | Comparable | 1/1 (100%) | Starts a subpath at a CGPoint using Canvas coordinates. | `pointBasedPathAndShadingUseTheExistingWireOperations`<br>`pointBasedPathsMatchSwiftUICanvasGeometry` (Apple comparison) |
+| [`Path.addLine`](https://developer.apple.com/documentation/swiftui/path/addline(to:)) | `RemotePath.addLine(to:)` | Partial | 1/1 (100%) | Adds a straight segment to a CGPoint. Begin the subpath with move(to:) or a shape initializer for portable rendering. | `pointBasedPathAndShadingUseTheExistingWireOperations`<br>`pointBasedPathsMatchSwiftUICanvasGeometry` (Apple comparison) |
+| [`Path.addQuadCurve`](https://developer.apple.com/documentation/swiftui/path/addquadcurve(to:control:)) | `RemotePath.addQuadCurve(to:control:)` | Partial | 1/1 (100%) | Adds a quadratic Bézier segment with a CGPoint endpoint and one control point. Begin the subpath with move(to:) or a shape initializer for portable rendering. | `pointBasedPathAndShadingUseTheExistingWireOperations`<br>`pointBasedPathsMatchSwiftUICanvasGeometry` (Apple comparison) |
+| [`Path.addCurve`](https://developer.apple.com/documentation/swiftui/path/addcurve(to:control1:control2:)) | `RemotePath.addCurve(to:control1:control2:)` | Partial | 1/1 (100%) | Adds a cubic Bézier segment with a CGPoint endpoint and two control points. Begin the subpath with move(to:) or a shape initializer for portable rendering. | `pointBasedPathAndShadingUseTheExistingWireOperations`<br>`pointBasedPathsMatchSwiftUICanvasGeometry` (Apple comparison) |
+| [`Path.closeSubpath`](https://developer.apple.com/documentation/swiftui/path/closesubpath()) | `RemotePath.closeSubpath()` | Partial | 1/1 (100%) | Closes the current subpath by connecting its endpoint to its start. Begin the subpath with move(to:) or a shape initializer for portable rendering. | `pointBasedPathAndShadingUseTheExistingWireOperations`<br>`pointBasedPathsMatchSwiftUICanvasGeometry` (Apple comparison) |
+| [`GraphicsContext.fill`](https://developer.apple.com/documentation/swiftui/graphicscontext/fill(_:with:style:)) | `RemoteGraphicsContext.fill(_:with:)` | Partial | 0/1 (0%) | Fills a closed path using a solid color and the default nonzero winding rule. Fill styles and gradient shading remain open. | `pointBasedPathAndShadingUseTheExistingWireOperations`<br>`pointBasedPathsMatchSwiftUICanvasGeometry` (Apple comparison)<br>`pathShadingFollowsTheDocumentColor` |
+| [`GraphicsContext.stroke`](https://developer.apple.com/documentation/swiftui/graphicscontext/stroke(_:with:linewidth:)) | `RemoteGraphicsContext.stroke(_:with:lineWidth:)` | Partial | 1/2 (50%) | Strokes a path with a solid color and a line width. Ignores nonpositive or nonfinite widths. Custom StrokeStyle and gradient shading remain open. Very acute joins and subpixel widths can differ between renderers. | `pointBasedPathAndShadingUseTheExistingWireOperations`<br>`pointBasedPathsMatchSwiftUICanvasGeometry` (Apple comparison)<br>`nonPositiveAndNonFinitePathStrokeWidthsDoNotDraw`<br>`pathShadingFollowsTheDocumentColor` |
+| [`GraphicsContext.Shading.color`](https://developer.apple.com/documentation/swiftui/graphicscontext/shading/color(_:)) | `RemoteGraphicsContext.Shading.color(_:)` | Comparable | 1/3 (33.3%) | Creates a solid shading for a path fill or stroke. A named document color can change while the document is open. | `pathShadingFollowsTheDocumentColor`<br>`pointBasedPathsMatchSwiftUICanvasGeometry` (Apple comparison) |
 
 ## View modifiers
 
@@ -166,10 +175,17 @@ These are scoped comparisons, so different rows can measure different behaviors.
 | `View.onTapGesture` | 1/3 (33.3%) | One tap runs an action | Choose a double-tap count<br>Receive the tap coordinate |
 | `View.hidden` | 2/2 (100%) | Retain the child's space in an explicit stack<br>Exclude the child from tap hit testing |  |
 | `GraphicsContext.clip` | 1/3 (33.3%) | Intersect nonempty paths with default arguments | Intersect with an empty path<br>Select an alternate fill style or clip option |
+| `Path.init` | 2/3 (66.7%) | Create a rectangle from CGRect<br>Create an empty path from CGRect.null | Import a CGPath or create an ellipse or rounded rectangle |
+| `Path.addLine` | 1/2 (50%) | Append after an explicit start | Render the segment without a current subpath |
+| `Path.addQuadCurve` | 1/2 (50%) | Append after an explicit start | Render the segment without a current subpath |
+| `Path.addCurve` | 1/2 (50%) | Append after an explicit start | Render the segment without a current subpath |
+| `Path.closeSubpath` | 1/2 (50%) | Append after an explicit start | Render the segment without a current subpath |
+| `GraphicsContext.fill` | 1/2 (50%) | Fill a path with solid color and the default fill style | Use an alternate fill style or gradient shading |
+| `GraphicsContext.stroke` | 2/3 (66.7%) | Stroke a path with a solid color and an explicit line width<br>Leave no mark when the width is nonpositive or nonfinite | Use a full StrokeStyle or gradient shading |
 
 ## Apple SDK inventory
 
-- View types with a reviewed case: 34/120 (28.3%).
+- View types with a reviewed case: 35/120 (29.2%).
 - View method families reviewed: 39/444 (8.8%).
 - The method families contain 629 distinct external label forms.
 
@@ -258,7 +274,7 @@ A reviewed type has at least one case above. APIs marked Unreviewed still need a
 | `OutlineGroup` | Unreviewed |
 | `OutlineSubgroupChildren` | Unreviewed |
 | `PasteButton` | Unreviewed |
-| `Path` | Unreviewed |
+| `Path` | See cases above |
 | `PhaseAnimator` | Unreviewed |
 | `Picker` | See cases above |
 | `PlaceholderContentView` | Unreviewed |
@@ -1054,17 +1070,20 @@ The module column identifies the declaration owner when a name has several overl
 | `RemoteGaugeStyle.accessoryCircular` | `case accessoryCircular` | `RcCreationAppleUI` |
 | `RemoteGaugeStyle.accessoryCircularCapacity` | `case accessoryCircularCapacity` | `RcCreationAppleUI` |
 | `RemoteGaugeStyle.linearCapacity` | `case linearCapacity` | `RcCreationAppleUI` |
-| `RemoteGraphicsContext` | `typealias RemoteGraphicsContext = RemoteGraphicsContext` | `RcCreationSwiftUI` |
-| `RemoteGraphicsContext.clip(to:)` | `mutating func clip(to path: RemotePath)` | `RcCreation` |
-| `RemoteGraphicsContext.fill(_:with:)` | `mutating func fill(_ shape: RemoteDrawShape, with color: RemoteColor)` | `RcCreation` |
-| `RemoteGraphicsContext.fill(_:with:)` | `mutating func fill(_ shape: RemoteDrawShape, with color: RemoteColor)` | `RcCreationSwiftUI` |
-| `RemoteGraphicsContext.rotate(by:)` | `mutating func rotate(by angle: RemoteAngle)` | `RcCreation` |
-| `RemoteGraphicsContext.scaleBy(x:y:)` | `mutating func scaleBy(x: CGFloat, y: CGFloat)` | `RcCreation` |
-| `RemoteGraphicsContext.scaleBy(x:y:)` | `mutating func scaleBy(x: RemoteFloat, y: RemoteFloat)` | `RcCreation` |
-| `RemoteGraphicsContext.stroke(_:with:lineWidth:)` | `mutating func stroke(_ shape: RemoteDrawShape, with color: RemoteColor, lineWidth: Double = 1)` | `RcCreationSwiftUI` |
-| `RemoteGraphicsContext.stroke(_:with:lineWidth:lineCap:lineJoin:)` | `mutating func stroke(_ shape: RemoteDrawShape, with color: RemoteColor, lineWidth: Double = 1, lineCap: RemoteLineCap = .butt, lineJoin: RemoteLineJoin = .miter)` | `RcCreation` |
-| `RemoteGraphicsContext.translateBy(x:y:)` | `mutating func translateBy(x: CGFloat, y: CGFloat)` | `RcCreation` |
-| `RemoteGraphicsContext.translateBy(x:y:)` | `mutating func translateBy(x: RemoteFloat, y: RemoteFloat)` | `RcCreation` |
+| `RemoteGraphicsContext` | `struct RemoteGraphicsContext` | `RcCreationSwiftUI` |
+| `RemoteGraphicsContext.Shading` | `struct Shading` | `RcCreationSwiftUI` |
+| `RemoteGraphicsContext.Shading.color(_:)` | `static func color(_ color: RemoteColor) -> RemoteGraphicsContext.Shading` | `RcCreationSwiftUI` |
+| `RemoteGraphicsContext.clip(to:)` | `mutating func clip(to path: RemotePath)` | `RcCreationSwiftUI` |
+| `RemoteGraphicsContext.fill(_:with:)` | `func fill(_ path: RemotePath, with shading: RemoteGraphicsContext.Shading)` | `RcCreationSwiftUI` |
+| `RemoteGraphicsContext.fill(_:with:)` | `func fill(_ shape: RemoteDrawShape, with color: RemoteColor)` | `RcCreationSwiftUI` |
+| `RemoteGraphicsContext.rotate(by:)` | `mutating func rotate(by angle: RemoteAngle)` | `RcCreationSwiftUI` |
+| `RemoteGraphicsContext.scaleBy(x:y:)` | `mutating func scaleBy(x: CGFloat, y: CGFloat)` | `RcCreationSwiftUI` |
+| `RemoteGraphicsContext.scaleBy(x:y:)` | `mutating func scaleBy(x: RemoteFloat, y: RemoteFloat)` | `RcCreationSwiftUI` |
+| `RemoteGraphicsContext.stroke(_:with:lineWidth:)` | `func stroke(_ path: RemotePath, with shading: RemoteGraphicsContext.Shading, lineWidth: CGFloat = 1)` | `RcCreationSwiftUI` |
+| `RemoteGraphicsContext.stroke(_:with:lineWidth:)` | `func stroke(_ shape: RemoteDrawShape, with color: RemoteColor, lineWidth: Double = 1)` | `RcCreationSwiftUI` |
+| `RemoteGraphicsContext.stroke(_:with:lineWidth:lineCap:lineJoin:)` | `func stroke(_ shape: RemoteDrawShape, with color: RemoteColor, lineWidth: Double = 1, lineCap: RemoteLineCap = .butt, lineJoin: RemoteLineJoin = .miter)` | `RcCreationSwiftUI` |
+| `RemoteGraphicsContext.translateBy(x:y:)` | `mutating func translateBy(x: CGFloat, y: CGFloat)` | `RcCreationSwiftUI` |
+| `RemoteGraphicsContext.translateBy(x:y:)` | `mutating func translateBy(x: RemoteFloat, y: RemoteFloat)` | `RcCreationSwiftUI` |
 | `RemoteHStack` | `struct RemoteHStack<Content> where Content : RemoteStackContent` | `RcCreationSwiftUI` |
 | `RemoteHStack.body` | `var body: some RemoteView { get }` | `RcCreationSwiftUI` |
 | `RemoteHStack.init(alignment:spacing:content:)` | `init(alignment: RemoteVerticalAlignment = .center, spacing: CGFloat, @RemoteViewBuilder content: () -> Content)` | `RcCreationSwiftUI` |
@@ -1110,19 +1129,32 @@ The module column identifies the declaration owner when a name has several overl
 | `RemoteLabel.body` | `var body: some RemoteView { get }` | `RcCreationSwiftUI` |
 | `RemoteLabel.init(_:symbol:)` | `init(_ title: RemoteString, symbol: RemoteSymbol)` | `RcCreationSwiftUI` |
 | `RemoteLabel.init(_:symbol:)` | `init(_ title: some StringProtocol, symbol: RemoteSymbol)` | `RcCreationSwiftUI` |
+| `RemoteLineCap` | `typealias RemoteLineCap = RemoteLineCap` | `RcCreationSwiftUI` |
+| `RemoteLineCap.butt` | `case butt` | `RcCreation` |
+| `RemoteLineCap.round` | `case round` | `RcCreation` |
+| `RemoteLineCap.square` | `case square` | `RcCreation` |
+| `RemoteLineJoin` | `typealias RemoteLineJoin = RemoteLineJoin` | `RcCreationSwiftUI` |
+| `RemoteLineJoin.bevel` | `case bevel` | `RcCreation` |
+| `RemoteLineJoin.miter` | `case miter` | `RcCreation` |
+| `RemoteLineJoin.round` | `case round` | `RcCreation` |
 | `RemoteList` | `struct RemoteList<Content> where Content : RemoteView` | `RcCreationSwiftUI` |
 | `RemoteList.body` | `var body: some RemoteView { get }` | `RcCreationSwiftUI` |
 | `RemoteList.init(content:)` | `init(@RemoteViewBuilder content: () -> Content)` | `RcCreationSwiftUI` |
 | `RemotePath` | `typealias RemotePath = RemotePath` | `RcCreationSwiftUI` |
 | `RemotePath.addCurve(to:_:control1:_:control2:_:)` | `mutating func addCurve(to x: Double, _ y: Double, control1 c1x: Double, _ c1y: Double, control2 c2x: Double, _ c2y: Double)` | `RcCreation` |
+| `RemotePath.addCurve(to:control1:control2:)` | `mutating func addCurve(to point: CGPoint, control1: CGPoint, control2: CGPoint)` | `RcCreationSwiftUI` |
+| `RemotePath.addLine(to:)` | `mutating func addLine(to point: CGPoint)` | `RcCreationSwiftUI` |
 | `RemotePath.addLine(to:_:)` | `mutating func addLine(to x: Double, _ y: Double)` | `RcCreation` |
 | `RemotePath.addQuadCurve(to:_:control:_:)` | `mutating func addQuadCurve(to x: Double, _ y: Double, control cx: Double, _ cy: Double)` | `RcCreation` |
+| `RemotePath.addQuadCurve(to:control:)` | `mutating func addQuadCurve(to point: CGPoint, control: CGPoint)` | `RcCreationSwiftUI` |
 | `RemotePath.applying(scale:dx:dy:)` | `func applying(scale: Double, dx: Double = 0, dy: Double = 0) -> RemotePath` | `RcCreation` |
 | `RemotePath.closeSubpath()` | `mutating func closeSubpath()` | `RcCreation` |
 | `RemotePath.init()` | `init()` | `RcCreation` |
 | `RemotePath.init(_:)` | `init(_ build: (inout RemotePath) -> Void)` | `RcCreation` |
+| `RemotePath.init(_:)` | `init(_ rect: CGRect)` | `RcCreationSwiftUI` |
 | `RemotePath.init(svg:)` | `init?(svg data: String)` | `RcCreation` |
 | `RemotePath.isEmpty` | `var isEmpty: Bool { get }` | `RcCreation` |
+| `RemotePath.move(to:)` | `mutating func move(to point: CGPoint)` | `RcCreationSwiftUI` |
 | `RemotePath.move(to:_:)` | `mutating func move(to x: Double, _ y: Double)` | `RcCreation` |
 | `RemotePlainButtonStyle` | `typealias RemotePlainButtonStyle = RemotePlainButtonStyle` | `RcCreationSwiftUI` |
 | `RemotePlainButtonStyle.init()` | `init()` | `RcCreation` |

@@ -127,14 +127,26 @@
     "GeometryReader": [
       "@frozen nonisolated struct GeometryReader<Content> where Content : View"
     ],
+    "GraphicsContext.Shading.color": [
+      "static func color(_ color: Color) -> GraphicsContext.Shading",
+      "static func color(_ colorSpace: Color.RGBColorSpace = .sRGB, red: Double, green: Double, blue: Double, opacity: Double = 1) -> GraphicsContext.Shading",
+      "static func color(_ colorSpace: Color.RGBColorSpace = .sRGB, white: Double, opacity: Double = 1) -> GraphicsContext.Shading"
+    ],
     "GraphicsContext.clip": [
       "mutating func clip(to path: Path, style: FillStyle = FillStyle(), options: GraphicsContext.ClipOptions = ClipOptions())"
+    ],
+    "GraphicsContext.fill": [
+      "func fill(_ path: Path, with shading: GraphicsContext.Shading, style: FillStyle = FillStyle())"
     ],
     "GraphicsContext.rotate": [
       "mutating func rotate(by angle: Angle)"
     ],
     "GraphicsContext.scaleBy": [
       "mutating func scaleBy(x: CGFloat, y: CGFloat)"
+    ],
+    "GraphicsContext.stroke": [
+      "func stroke(_ path: Path, with shading: GraphicsContext.Shading, lineWidth: CGFloat = 1)",
+      "func stroke(_ path: Path, with shading: GraphicsContext.Shading, style: StrokeStyle)"
     ],
     "GraphicsContext.translateBy": [
       "mutating func translateBy(x: CGFloat, y: CGFloat)"
@@ -235,6 +247,33 @@
     ],
     "NavigationStack": [
       "nonisolated struct NavigationStack<Data, Root> where Root : View"
+    ],
+    "Path.addCurve": [
+      "mutating func addCurve(to end: CGPoint, control1: CGPoint, control2: CGPoint)"
+    ],
+    "Path.addLine": [
+      "mutating func addLine(to end: CGPoint)"
+    ],
+    "Path.addQuadCurve": [
+      "mutating func addQuadCurve(to end: CGPoint, control: CGPoint)"
+    ],
+    "Path.closeSubpath": [
+      "mutating func closeSubpath()"
+    ],
+    "Path.init": [
+      "init()",
+      "init(_ callback: (inout Path) -> ())",
+      "init(_ path: CGMutablePath)",
+      "init(_ path: CGPath)",
+      "init(_ rect: CGRect)",
+      "init(ellipseIn rect: CGRect)",
+      "init(roundedRect rect: CGRect, cornerRadii: RectangleCornerRadii, style: RoundedCornerStyle = .continuous)",
+      "init(roundedRect rect: CGRect, cornerRadius: CGFloat, style: RoundedCornerStyle = .continuous)",
+      "init(roundedRect rect: CGRect, cornerSize: CGSize, style: RoundedCornerStyle = .continuous)",
+      "init?(_ string: String)"
+    ],
+    "Path.move": [
+      "mutating func move(to end: CGPoint)"
     ],
     "Picker": [
       "nonisolated struct Picker<Label, SelectionValue, Content> where Label : View, SelectionValue : Hashable, Content : View"
@@ -653,14 +692,26 @@
       "Gauge.init(value:in:label:currentValueLabel:minimumValueLabel:maximumValueLabel:markedValueLabels:)"
     ],
     "GeometryReader": [],
+    "GraphicsContext.Shading.color": [
+      "GraphicsContext.Shading.color(_:)",
+      "GraphicsContext.Shading.color(_:red:green:blue:opacity:)",
+      "GraphicsContext.Shading.color(_:white:opacity:)"
+    ],
     "GraphicsContext.clip": [
       "GraphicsContext.clip(to:style:options:)"
+    ],
+    "GraphicsContext.fill": [
+      "GraphicsContext.fill(_:with:style:)"
     ],
     "GraphicsContext.rotate": [
       "GraphicsContext.rotate(by:)"
     ],
     "GraphicsContext.scaleBy": [
       "GraphicsContext.scaleBy(x:y:)"
+    ],
+    "GraphicsContext.stroke": [
+      "GraphicsContext.stroke(_:with:lineWidth:)",
+      "GraphicsContext.stroke(_:with:style:)"
     ],
     "GraphicsContext.translateBy": [
       "GraphicsContext.translateBy(x:y:)"
@@ -713,6 +764,29 @@
       "List.init(selection:content:)"
     ],
     "NavigationStack": [],
+    "Path.addCurve": [
+      "Path.addCurve(to:control1:control2:)"
+    ],
+    "Path.addLine": [
+      "Path.addLine(to:)"
+    ],
+    "Path.addQuadCurve": [
+      "Path.addQuadCurve(to:control:)"
+    ],
+    "Path.closeSubpath": [
+      "Path.closeSubpath()"
+    ],
+    "Path.init": [
+      "Path.init()",
+      "Path.init(_:)",
+      "Path.init(ellipseIn:)",
+      "Path.init(roundedRect:cornerRadii:style:)",
+      "Path.init(roundedRect:cornerRadius:style:)",
+      "Path.init(roundedRect:cornerSize:style:)"
+    ],
+    "Path.move": [
+      "Path.move(to:)"
+    ],
     "Picker": [],
     "ProgressView.init": [
       "ProgressView.init()",

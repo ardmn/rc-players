@@ -1,5 +1,6 @@
 import Foundation
 import RcCreationSwiftUI
+import RcNativePlayerCore
 import RcWireOperations
 import Testing
 
@@ -14,6 +15,108 @@ private func rectangularPath(x: Double, y: Double, width: Double, height: Double
 }
 
 @Suite struct SwiftUICanvasWireTests {
+  @Test func pointBasedPathAndShadingUseTheExistingWireOperations() throws {
+    let origin = CGPoint(x: 4, y: 5)
+    let lineEnd = CGPoint(x: 15, y: 5)
+    let quadEnd = CGPoint(x: 17, y: 13)
+    let quadControl = CGPoint(x: 18, y: 5)
+    let curveEnd = CGPoint(x: 4, y: 15)
+    let curveFirstControl = CGPoint(x: 14, y: 15)
+    let curveSecondControl = CGPoint(x: 10, y: 15)
+    let points = RemotePath { path in
+      path.move(to: origin)
+      path.addLine(to: lineEnd)
+      path.addQuadCurve(to: quadEnd, control: quadControl)
+      path.addCurve(to: curveEnd, control1: curveFirstControl, control2: curveSecondControl)
+      path.closeSubpath()
+    }
+    let numeric = RemotePath { path in
+      path.move(to: Double(origin.x), Double(origin.y))
+      path.addLine(to: Double(lineEnd.x), Double(lineEnd.y))
+      path.addQuadCurve(
+        to: Double(quadEnd.x), Double(quadEnd.y), control: Double(quadControl.x),
+        Double(quadControl.y))
+      path.addCurve(
+        to: Double(curveEnd.x), Double(curveEnd.y), control1: Double(curveFirstControl.x),
+        Double(curveFirstControl.y), control2: Double(curveSecondControl.x),
+        Double(curveSecondControl.y))
+      path.closeSubpath()
+    }
+    let paint = RemoteColor(red: 1, green: 0, blue: 0)
+    func draw(_ context: RemoteGraphicsContext) {
+      context.fill(points, with: .color(paint))
+      context.stroke(points, with: .color(paint), lineWidth: 2)
+    }
+    let pointBased = RemoteDocument(width: 30, height: 20, displayScale: 2) {
+      RemoteCanvas { context, _ in
+        draw(context)
+      }
+    }
+    let control = RemoteDocument(width: 30, height: 20, displayScale: 2) {
+      RemoteCanvas { context, _ in
+        context.fill(.path(numeric), with: paint)
+        context.stroke(.path(numeric), with: paint, lineWidth: 2)
+      }
+    }
+    #expect(try pointBased.encode() == control.encode())
+  }
+
+  @Test func aNullRectangleAndSegmentsWithoutAMoveRemainEmpty() {
+    var path = RemotePath(CGRect.null)
+    let point = CGPoint(x: 4, y: 5)
+    path.addLine(to: point)
+    path.addQuadCurve(to: point, control: .zero)
+    path.addCurve(to: point, control1: .zero, control2: .zero)
+    #expect(path.isEmpty)
+    path.closeSubpath()
+    let closed = path
+    path.addLine(to: point)
+    path.addQuadCurve(to: point, control: .zero)
+    #expect(path == closed)
+  }
+
+  @Test func nonPositiveAndNonFinitePathStrokeWidthsDoNotDraw() throws {
+    let empty = RemoteDocument(width: 20, height: 20) {
+      RemoteCanvas { _, _ in }
+    }
+    let path = RemotePath(CGRect(x: 4, y: 4, width: 8, height: 8))
+    let invalid = RemoteDocument(width: 20, height: 20) {
+      RemoteCanvas { context, _ in
+        let widths: [CGFloat] = [0, -1, .infinity, -.infinity, .nan]
+        for width in widths {
+          context.stroke(path, with: .color(.red), lineWidth: width)
+        }
+      }
+    }
+    #expect(try invalid.encode() == empty.encode())
+  }
+
+  @Test func pathShadingFollowsTheDocumentColor() throws {
+    let initialColor = RemoteColorValue(red: 1, green: 0, blue: 0)
+    let initialARGB: UInt32 = 0xFFFF_0000
+    let updatedARGB: UInt32 = 0xFF00_00FF
+    let ink = RemoteVariable("ink", default: initialColor)
+    let fillPath = RemotePath(CGRect(x: 4, y: 4, width: 8, height: 8))
+    let strokePath = RemotePath(CGRect(x: 20, y: 4, width: 8, height: 8))
+    let document = RemoteDocument(width: 32, height: 16) {
+      RemoteCanvas { context, _ in
+        let shading = RemoteGraphicsContext.Shading.color(RemoteColor(ink))
+        context.fill(fillPath, with: shading)
+        context.stroke(strokePath, with: shading)
+      }
+    }
+    let session = try NativeSwiftDocumentSession.open(data: Data(document.encode()))
+    func pathCommands(_ node: NativeSwiftNodeSnapshot) -> [NativeSwiftDrawCommandSnapshot] {
+      node.commands.filter { !$0.path.isEmpty } + node.children.flatMap(pathCommands)
+    }
+    let initial = pathCommands(try session.snapshot().root)
+    #expect(initial.map(\.colorARGB) == [initialARGB, initialARGB])
+    #expect(initial.last?.strokeWidth == 1)
+    #expect(session.setColor(updatedARGB, for: "ink"))
+    #expect(
+      pathCommands(try session.snapshot().root).map(\.colorARGB) == [updatedARGB, updatedARGB])
+  }
+
   @Test func canvasSizeBindingsBelongToLayoutContent() throws {
     let document = RemoteDocument(width: 80, height: 60) {
       RemoteCanvas { context, size in
@@ -210,6 +313,53 @@ private func rectangularPath(x: Double, y: Double, width: Double, height: Double
     private let mark = CGRect(x: 4, y: 2, width: 7, height: 5)
     private let red = Color(red: 1, green: 0, blue: 0)
     private let blue = Color(red: 0, green: 0, blue: 1)
+
+    @available(iOS 16, macOS 13, *)
+    @Test func pointBasedPathsMatchSwiftUICanvasGeometry() async throws {
+      let start = CGPoint(x: 10, y: 10)
+      let topRight = CGPoint(x: 40, y: 10)
+      let right = CGPoint(x: 40, y: 30)
+      let bottom = CGPoint(x: 20, y: 35)
+      let bottomLeft = CGPoint(x: 10, y: 35)
+      let quad = CGPoint(x: 36, y: 20)
+      let firstControl = CGPoint(x: 36, y: 35)
+      let secondControl = CGPoint(x: 28, y: 35)
+      let outline = CGRect(x: 55, y: 10, width: 12, height: 15)
+      let strokeWidth: CGFloat = 2
+      let document = RemoteDocument(width: size.width, height: size.height) {
+        RemoteCanvas { context, _ in
+          let path = RemotePath { path in
+            path.move(to: start)
+            path.addLine(to: topRight)
+            path.addQuadCurve(to: right, control: quad)
+            path.addCurve(to: bottom, control1: firstControl, control2: secondControl)
+            path.addLine(to: bottomLeft)
+            path.closeSubpath()
+          }
+          context.fill(path, with: .color(RemoteColor(red: 1, green: 0, blue: 0)))
+          context.stroke(
+            RemotePath(outline), with: .color(RemoteColor(red: 0, green: 0, blue: 1)),
+            lineWidth: strokeWidth)
+        }
+        .frame(width: size.width, height: size.height)
+      }
+      let reference = Canvas { context, _ in
+        let path = Path { path in
+          path.move(to: start)
+          path.addLine(to: topRight)
+          path.addQuadCurve(to: right, control: quad)
+          path.addCurve(to: bottom, control1: firstControl, control2: secondControl)
+          path.addLine(to: bottomLeft)
+          path.closeSubpath()
+        }
+        context.fill(path, with: .color(red))
+        context.stroke(Path(outline), with: .color(blue), lineWidth: strokeWidth)
+      }
+      .frame(width: size.width, height: size.height)
+      let bounds = try await matchingBounds("canvas-point-path", document, reference)
+      #expect(bounds.red == CGRect(x: 10, y: 10, width: 30, height: 25))
+      #expect(bounds.blue == outline.insetBy(dx: -strokeWidth / 2, dy: -strokeWidth / 2))
+    }
 
     @Test func angleUnitsAndCodingAgreeWithApple() throws {
       var remote = RemoteAngle()

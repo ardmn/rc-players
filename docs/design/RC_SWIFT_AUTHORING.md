@@ -171,13 +171,33 @@ vendored TypeScript browser player.
 Add `--rust` and set `RC_GPUI_RENDER` and `RC_RUNE_RENDER` to the existing
 `rc-gpui-render` and `rc-player-rune` executables to include both Rust renderers.
 
-The current corpus covers Canvas transforms, shared and nested clips, live size with fixed
-RGB and adaptive color, and aspect-fit images with an explicit width and height proposal.
+The current corpus covers Canvas transforms, shared and nested clips, filled curves, rectangular
+strokes, live size with fixed RGB and adaptive color, and aspect-fit images with an explicit width and height proposal.
 The comparison checks the geometry of the red and
 blue marks and their opaque colors. It reports antialiasing alpha differences separately.
 Unknown ops, incomplete captures and visual mismatches fail the command. The output directory
 contains the generated inputs, Apple and Remote PNGs, and `swiftui-parity-results.json`. Adaptive
 system colors still differ from macOS SwiftUI and some AndroidX players reject `ColorTheme`.
+
+### Canvas paths
+
+```swift
+RemoteCanvas { context, _ in
+  let path = RemotePath { path in
+    path.move(to: CGPoint(x: 8, y: 28))
+    path.addQuadCurve(to: CGPoint(x: 32, y: 28), control: CGPoint(x: 20, y: 4))
+    path.closeSubpath()
+  }
+  context.fill(path, with: .color(.blue))
+  context.stroke(path, with: .color(.white), lineWidth: 2)
+}
+.frame(width: 40, height: 36)
+```
+
+Begin a subpath with `move(to:)` or a shape initializer. Point-based paths record the same
+wire operations as the scalar RcCreation APIs. Copies of `RemoteGraphicsContext` share
+the drawing output and own their own transforms and clips. The facade's context can be passed
+by value to helpers that only draw. The low-level RcCreation canvas keeps its own context type.
 
 ### Target API
 

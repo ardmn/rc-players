@@ -1125,5 +1125,192 @@
       "Intersect with an empty path": false,
       "Select an alternate fill style or clip option": false
     }
+  },
+  {
+    "section": "Color and shapes",
+    "apple": "Path.init",
+    "status": "Partial",
+    "behavior": "Creates a rectangular path from CGRect. Ellipse and rounded rectangle initializers, CGPath import and string serialization remain open.",
+    "remote": [
+      "RemotePath.init(_:)"
+    ],
+    "tests": [
+      "pointBasedPathAndShadingUseTheExistingWireOperations",
+      "pointBasedPathsMatchSwiftUICanvasGeometry",
+      "aNullRectangleAndSegmentsWithoutAMoveRemainEmpty"
+    ],
+    "referenceTests": [
+      "pointBasedPathsMatchSwiftUICanvasGeometry"
+    ],
+    "documentation": "path",
+    "scenarios": {
+      "Create a rectangle from CGRect": true,
+      "Import a CGPath or create an ellipse or rounded rectangle": false,
+      "Create an empty path from CGRect.null": true
+    }
+  },
+  {
+    "section": "Color and shapes",
+    "apple": "Path.move",
+    "status": "Comparable",
+    "behavior": "Starts a subpath at a CGPoint using Canvas coordinates.",
+    "remote": [
+      "RemotePath.move(to:)"
+    ],
+    "tests": [
+      "pointBasedPathAndShadingUseTheExistingWireOperations",
+      "pointBasedPathsMatchSwiftUICanvasGeometry"
+    ],
+    "referenceTests": [
+      "pointBasedPathsMatchSwiftUICanvasGeometry"
+    ],
+    "documentation": "path/move(to:)"
+  },
+  {
+    "section": "Color and shapes",
+    "apple": "Path.addLine",
+    "status": "Partial",
+    "behavior": "Adds a straight segment to a CGPoint. Begin the subpath with move(to:) or a shape initializer for portable rendering.",
+    "remote": [
+      "RemotePath.addLine(to:)"
+    ],
+    "tests": [
+      "pointBasedPathAndShadingUseTheExistingWireOperations",
+      "pointBasedPathsMatchSwiftUICanvasGeometry"
+    ],
+    "referenceTests": [
+      "pointBasedPathsMatchSwiftUICanvasGeometry"
+    ],
+    "documentation": "path/addline(to:)",
+    "scenarios": {
+      "Append after an explicit start": true,
+      "Render the segment without a current subpath": false
+    }
+  },
+  {
+    "section": "Color and shapes",
+    "apple": "Path.addQuadCurve",
+    "status": "Partial",
+    "behavior": "Adds a quadratic Bézier segment with a CGPoint endpoint and one control point. Begin the subpath with move(to:) or a shape initializer for portable rendering.",
+    "remote": [
+      "RemotePath.addQuadCurve(to:control:)"
+    ],
+    "tests": [
+      "pointBasedPathAndShadingUseTheExistingWireOperations",
+      "pointBasedPathsMatchSwiftUICanvasGeometry"
+    ],
+    "referenceTests": [
+      "pointBasedPathsMatchSwiftUICanvasGeometry"
+    ],
+    "documentation": "path/addquadcurve(to:control:)",
+    "scenarios": {
+      "Append after an explicit start": true,
+      "Render the segment without a current subpath": false
+    }
+  },
+  {
+    "section": "Color and shapes",
+    "apple": "Path.addCurve",
+    "status": "Partial",
+    "behavior": "Adds a cubic Bézier segment with a CGPoint endpoint and two control points. Begin the subpath with move(to:) or a shape initializer for portable rendering.",
+    "remote": [
+      "RemotePath.addCurve(to:control1:control2:)"
+    ],
+    "tests": [
+      "pointBasedPathAndShadingUseTheExistingWireOperations",
+      "pointBasedPathsMatchSwiftUICanvasGeometry"
+    ],
+    "referenceTests": [
+      "pointBasedPathsMatchSwiftUICanvasGeometry"
+    ],
+    "documentation": "path/addcurve(to:control1:control2:)",
+    "scenarios": {
+      "Append after an explicit start": true,
+      "Render the segment without a current subpath": false
+    }
+  },
+  {
+    "section": "Color and shapes",
+    "apple": "Path.closeSubpath",
+    "status": "Partial",
+    "behavior": "Closes the current subpath by connecting its endpoint to its start. Begin the subpath with move(to:) or a shape initializer for portable rendering.",
+    "remote": [
+      "RemotePath.closeSubpath()"
+    ],
+    "tests": [
+      "pointBasedPathAndShadingUseTheExistingWireOperations",
+      "pointBasedPathsMatchSwiftUICanvasGeometry"
+    ],
+    "referenceTests": [
+      "pointBasedPathsMatchSwiftUICanvasGeometry"
+    ],
+    "documentation": "path/closesubpath()",
+    "scenarios": {
+      "Append after an explicit start": true,
+      "Render the segment without a current subpath": false
+    }
+  },
+  {
+    "section": "Color and shapes",
+    "apple": "GraphicsContext.fill",
+    "status": "Partial",
+    "behavior": "Fills a closed path using a solid color and the default nonzero winding rule. Fill styles and gradient shading remain open.",
+    "remote": [
+      "RemoteGraphicsContext.fill(_:with:)"
+    ],
+    "tests": [
+      "pointBasedPathAndShadingUseTheExistingWireOperations",
+      "pointBasedPathsMatchSwiftUICanvasGeometry",
+      "pathShadingFollowsTheDocumentColor"
+    ],
+    "referenceTests": [
+      "pointBasedPathsMatchSwiftUICanvasGeometry"
+    ],
+    "documentation": "graphicscontext/fill(_:with:style:)",
+    "scenarios": {
+      "Fill a path with solid color and the default fill style": true,
+      "Use an alternate fill style or gradient shading": false
+    }
+  },
+  {
+    "section": "Color and shapes",
+    "apple": "GraphicsContext.stroke",
+    "status": "Partial",
+    "behavior": "Strokes a path with a solid color and a line width. Ignores nonpositive or nonfinite widths. Custom StrokeStyle and gradient shading remain open. Very acute joins and subpixel widths can differ between renderers.",
+    "remote": [
+      "RemoteGraphicsContext.stroke(_:with:lineWidth:)"
+    ],
+    "tests": [
+      "pointBasedPathAndShadingUseTheExistingWireOperations",
+      "pointBasedPathsMatchSwiftUICanvasGeometry",
+      "nonPositiveAndNonFinitePathStrokeWidthsDoNotDraw",
+      "pathShadingFollowsTheDocumentColor"
+    ],
+    "referenceTests": [
+      "pointBasedPathsMatchSwiftUICanvasGeometry"
+    ],
+    "documentation": "graphicscontext/stroke(_:with:linewidth:)",
+    "scenarios": {
+      "Stroke a path with a solid color and an explicit line width": true,
+      "Use a full StrokeStyle or gradient shading": false,
+      "Leave no mark when the width is nonpositive or nonfinite": true
+    }
+  },
+  {
+    "section": "Color and shapes",
+    "apple": "GraphicsContext.Shading.color",
+    "status": "Comparable",
+    "behavior": "Creates a solid shading for a path fill or stroke. A named document color can change while the document is open.",
+    "remote": [
+      "RemoteGraphicsContext.Shading.color(_:)"
+    ],
+    "tests": [
+      "pathShadingFollowsTheDocumentColor",
+      "pointBasedPathsMatchSwiftUICanvasGeometry"
+    ],
+    "referenceTests": [
+      "pointBasedPathsMatchSwiftUICanvasGeometry"
+    ],
+    "documentation": "graphicscontext/shading/color(_:)"
   }
 ]

@@ -11,9 +11,9 @@ Apple SwiftUI supplies the reference for comparisons.
 
 | Evidence in the existing audit | Selected families |
 | --- | ---: |
-| Reviewed | 66/93 |
-| Linked to an automated test | 39/93 |
-| Linked to a direct Apple comparison | 17/93 |
+| Reviewed | 74/93 |
+| Linked to an automated test | 47/93 |
+| Linked to a direct Apple comparison | 25/93 |
 
 The counts describe existing evidence. Each row below defines the promised portion of the
 named API families. Acceptance requires all scenarios in that portion to pass.

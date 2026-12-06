@@ -3276,9 +3276,9 @@ SwiftUICore,GraphicsContext.ResolvedText.measure(in:),method,func measure(in siz
 SwiftUICore,GraphicsContext.ResolvedText.shading,property,var shading: GraphicsContext.Shading,"Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Unreviewed,,,
 SwiftUICore,GraphicsContext.Shading,struct,struct Shading,"Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Unreviewed,,,
 SwiftUICore,GraphicsContext.Shading.backdrop,type.property,static var backdrop: GraphicsContext.Shading { get },"Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Unreviewed,,,
-SwiftUICore,GraphicsContext.Shading.color(_:),type.method,static func color(_ color: Color) -> GraphicsContext.Shading,"Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Unreviewed,,,
-SwiftUICore,GraphicsContext.Shading.color(_:red:green:blue:opacity:),type.method,"static func color(_ colorSpace: Color.RGBColorSpace = .sRGB, red: Double, green: Double, blue: Double, opacity: Double = 1) -> GraphicsContext.Shading","Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Unreviewed,,,
-SwiftUICore,GraphicsContext.Shading.color(_:white:opacity:),type.method,"static func color(_ colorSpace: Color.RGBColorSpace = .sRGB, white: Double, opacity: Double = 1) -> GraphicsContext.Shading","Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Unreviewed,,,
+SwiftUICore,GraphicsContext.Shading.color(_:),type.method,static func color(_ color: Color) -> GraphicsContext.Shading,"Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Comparable,RemoteGraphicsContext.Shading.color(_:),Yes,pointBasedPathsMatchSwiftUICanvasGeometry
+SwiftUICore,GraphicsContext.Shading.color(_:red:green:blue:opacity:),type.method,"static func color(_ colorSpace: Color.RGBColorSpace = .sRGB, red: Double, green: Double, blue: Double, opacity: Double = 1) -> GraphicsContext.Shading","Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Comparable,RemoteGraphicsContext.Shading.color(_:),No,pointBasedPathsMatchSwiftUICanvasGeometry
+SwiftUICore,GraphicsContext.Shading.color(_:white:opacity:),type.method,"static func color(_ colorSpace: Color.RGBColorSpace = .sRGB, white: Double, opacity: Double = 1) -> GraphicsContext.Shading","Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Comparable,RemoteGraphicsContext.Shading.color(_:),No,pointBasedPathsMatchSwiftUICanvasGeometry
 SwiftUICore,GraphicsContext.Shading.conicGradient(_:center:angle:options:),type.method,"static func conicGradient(_ gradient: AnyGradient, center: CGPoint, angle: Angle = Angle(), options: GraphicsContext.GradientOptions = GradientOptions()) -> GraphicsContext.Shading","Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Unreviewed,,,
 SwiftUICore,GraphicsContext.Shading.conicGradient(_:center:angle:options:),type.method,"static func conicGradient(_ gradient: Gradient, center: CGPoint, angle: Angle = Angle(), options: GraphicsContext.GradientOptions = GradientOptions()) -> GraphicsContext.Shading","Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Unreviewed,,,
 SwiftUICore,GraphicsContext.Shading.foreground,type.property,static var foreground: GraphicsContext.Shading { get },"Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Unreviewed,,,
@@ -3324,7 +3324,7 @@ SwiftUICore,GraphicsContext.draw(_:options:),method,"func draw(_ run: Text.Layou
 SwiftUICore,GraphicsContext.draw(_:options:),method,"func draw(_ slice: Text.Layout.RunSlice, options: Text.Layout.DrawingOptions = .init())","Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Unreviewed,,,
 SwiftUICore,GraphicsContext.drawLayer(content:),method,func drawLayer(content: (inout GraphicsContext) throws -> Void) rethrows,"Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Unreviewed,,,
 SwiftUICore,GraphicsContext.environment,property,var environment: EnvironmentValues { get set },"Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Unreviewed,,,
-SwiftUICore,GraphicsContext.fill(_:with:style:),method,"func fill(_ path: Path, with shading: GraphicsContext.Shading, style: FillStyle = FillStyle())","Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Unreviewed,,,
+SwiftUICore,GraphicsContext.fill(_:with:style:),method,"func fill(_ path: Path, with shading: GraphicsContext.Shading, style: FillStyle = FillStyle())","Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Partial,RemoteGraphicsContext.fill(_:with:),No,pointBasedPathsMatchSwiftUICanvasGeometry
 SwiftUICore,GraphicsContext.opacity,property,var opacity: Double { get set },"Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Unreviewed,,,
 SwiftUICore,GraphicsContext.resolve(_:),method,func resolve(_ image: Image) -> GraphicsContext.ResolvedImage,"Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Unreviewed,,,
 SwiftUICore,GraphicsContext.resolve(_:),method,func resolve(_ shading: GraphicsContext.Shading) -> GraphicsContext.Shading,"Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Unreviewed,,,
@@ -3332,8 +3332,8 @@ SwiftUICore,GraphicsContext.resolve(_:),method,func resolve(_ text: Text) -> Gra
 SwiftUICore,GraphicsContext.resolveSymbol(id:),method,func resolveSymbol<ID>(id: ID) -> GraphicsContext.ResolvedSymbol? where ID : Hashable,"Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Unreviewed,,,
 SwiftUICore,GraphicsContext.rotate(by:),method,mutating func rotate(by angle: Angle),"Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Comparable,RemoteGraphicsContext.rotate(by:),Yes,copiedCanvasContextRotatesAboutItsTranslatedOrigin
 SwiftUICore,GraphicsContext.scaleBy(x:y:),method,"mutating func scaleBy(x: CGFloat, y: CGFloat)","Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Comparable,RemoteGraphicsContext.scaleBy(x:y:),Yes,copiedCanvasContextTransformsOnlyItsDraws
-SwiftUICore,GraphicsContext.stroke(_:with:lineWidth:),method,"func stroke(_ path: Path, with shading: GraphicsContext.Shading, lineWidth: CGFloat = 1)","Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Unreviewed,,,
-SwiftUICore,GraphicsContext.stroke(_:with:style:),method,"func stroke(_ path: Path, with shading: GraphicsContext.Shading, style: StrokeStyle)","Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Unreviewed,,,
+SwiftUICore,GraphicsContext.stroke(_:with:lineWidth:),method,"func stroke(_ path: Path, with shading: GraphicsContext.Shading, lineWidth: CGFloat = 1)","Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Partial,RemoteGraphicsContext.stroke(_:with:lineWidth:),Yes,pointBasedPathsMatchSwiftUICanvasGeometry
+SwiftUICore,GraphicsContext.stroke(_:with:style:),method,"func stroke(_ path: Path, with shading: GraphicsContext.Shading, style: StrokeStyle)","Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Partial,RemoteGraphicsContext.stroke(_:with:lineWidth:),No,pointBasedPathsMatchSwiftUICanvasGeometry
 SwiftUICore,GraphicsContext.transform,property,var transform: CGAffineTransform { get set },"Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Unreviewed,,,
 SwiftUICore,GraphicsContext.translateBy(x:y:),method,"mutating func translateBy(x: CGFloat, y: CGFloat)","Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Comparable,RemoteGraphicsContext.translateBy(x:y:),Yes,copiedCanvasContextTransformsOnlyItsDraws; canvasTranslationReadsEachCanvasLiveSize
 SwiftUICore,GraphicsContext.withCGContext(content:),method,func withCGContext(content: (CGContext) throws -> Void) rethrows,"Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Unreviewed,,,
@@ -5136,12 +5136,12 @@ SwiftUICore,Path.Element.move(to:),enum.case,case move(to: CGPoint),"Mac Catalys
 SwiftUICore,Path.Element.quadCurve(to:control:),enum.case,"case quadCurve(to: CGPoint, control: CGPoint)","Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Unreviewed,,,
 SwiftUICore,Path.addArc(center:radius:startAngle:endAngle:clockwise:transform:),method,"mutating func addArc(center: CGPoint, radius: CGFloat, startAngle: Angle, endAngle: Angle, clockwise: Bool, transform: CGAffineTransform = .identity)","Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Unreviewed,,,
 SwiftUICore,Path.addArc(tangent1End:tangent2End:radius:transform:),method,"mutating func addArc(tangent1End: CGPoint, tangent2End: CGPoint, radius: CGFloat, transform: CGAffineTransform = .identity)","Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Unreviewed,,,
-SwiftUICore,Path.addCurve(to:control1:control2:),method,"mutating func addCurve(to end: CGPoint, control1: CGPoint, control2: CGPoint)","Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Unreviewed,,,
+SwiftUICore,Path.addCurve(to:control1:control2:),method,"mutating func addCurve(to end: CGPoint, control1: CGPoint, control2: CGPoint)","Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Partial,RemotePath.addCurve(to:control1:control2:),Yes,pointBasedPathsMatchSwiftUICanvasGeometry
 SwiftUICore,Path.addEllipse(in:transform:),method,"mutating func addEllipse(in rect: CGRect, transform: CGAffineTransform = .identity)","Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Unreviewed,,,
-SwiftUICore,Path.addLine(to:),method,mutating func addLine(to end: CGPoint),"Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Unreviewed,,,
+SwiftUICore,Path.addLine(to:),method,mutating func addLine(to end: CGPoint),"Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Partial,RemotePath.addLine(to:),Yes,pointBasedPathsMatchSwiftUICanvasGeometry
 SwiftUICore,Path.addLines(_:),method,mutating func addLines(_ lines: [CGPoint]),"Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Unreviewed,,,
 SwiftUICore,Path.addPath(_:transform:),method,"mutating func addPath(_ path: Path, transform: CGAffineTransform = .identity)","Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Unreviewed,,,
-SwiftUICore,Path.addQuadCurve(to:control:),method,"mutating func addQuadCurve(to end: CGPoint, control: CGPoint)","Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Unreviewed,,,
+SwiftUICore,Path.addQuadCurve(to:control:),method,"mutating func addQuadCurve(to end: CGPoint, control: CGPoint)","Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Partial,RemotePath.addQuadCurve(to:control:),Yes,pointBasedPathsMatchSwiftUICanvasGeometry
 SwiftUICore,Path.addRect(_:transform:),method,"mutating func addRect(_ rect: CGRect, transform: CGAffineTransform = .identity)","Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Unreviewed,,,
 SwiftUICore,Path.addRects(_:transform:),method,"mutating func addRects(_ rects: [CGRect], transform: CGAffineTransform = .identity)","Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Unreviewed,,,
 SwiftUICore,Path.addRelativeArc(center:radius:startAngle:delta:transform:),method,"mutating func addRelativeArc(center: CGPoint, radius: CGFloat, startAngle: Angle, delta: Angle, transform: CGAffineTransform = .identity)","Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Unreviewed,,,
@@ -5150,26 +5150,26 @@ SwiftUICore,Path.addRoundedRect(in:cornerSize:style:transform:),method,"mutating
 SwiftUICore,Path.applying(_:),method,func applying(_ transform: CGAffineTransform) -> Path,"Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Unreviewed,,,
 SwiftUICore,Path.boundingRect,property,var boundingRect: CGRect { get },"Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Unreviewed,,,
 SwiftUICore,Path.cgPath,property,var cgPath: CGPath { get },"Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Unreviewed,,,
-SwiftUICore,Path.closeSubpath(),method,mutating func closeSubpath(),"Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Unreviewed,,,
+SwiftUICore,Path.closeSubpath(),method,mutating func closeSubpath(),"Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Partial,RemotePath.closeSubpath(),Yes,pointBasedPathsMatchSwiftUICanvasGeometry
 SwiftUICore,Path.contains(_:eoFill:),method,"func contains(_ p: CGPoint, eoFill: Bool = false) -> Bool","Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Unreviewed,,,
 SwiftUICore,Path.currentPoint,property,var currentPoint: CGPoint? { get },"Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Unreviewed,,,
 SwiftUICore,Path.description,property,var description: String { get },"Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Unreviewed,,,
 SwiftUICore,Path.forEach(_:),method,func forEach(_ body: (Path.Element) -> Void),"Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Unreviewed,,,
-SwiftUICore,Path.init(),init,init(),"Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Unreviewed,,,
-SwiftUICore,Path.init(_:),init,init(_ callback: (inout Path) -> ()),"Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Unreviewed,,,
-SwiftUICore,Path.init(_:),init,init(_ path: CGMutablePath),"Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Unreviewed,,,
-SwiftUICore,Path.init(_:),init,init(_ path: CGPath),"Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Unreviewed,,,
-SwiftUICore,Path.init(_:),init,init(_ rect: CGRect),"Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Unreviewed,,,
-SwiftUICore,Path.init(_:),init,init?(_ string: String),"Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Unreviewed,,,
-SwiftUICore,Path.init(ellipseIn:),init,init(ellipseIn rect: CGRect),"Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Unreviewed,,,
-SwiftUICore,Path.init(roundedRect:cornerRadii:style:),init,"init(roundedRect rect: CGRect, cornerRadii: RectangleCornerRadii, style: RoundedCornerStyle = .continuous)","Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Unreviewed,,,
-SwiftUICore,Path.init(roundedRect:cornerRadius:style:),init,"init(roundedRect rect: CGRect, cornerRadius: CGFloat, style: RoundedCornerStyle = .continuous)","Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Unreviewed,,,
-SwiftUICore,Path.init(roundedRect:cornerSize:style:),init,"init(roundedRect rect: CGRect, cornerSize: CGSize, style: RoundedCornerStyle = .continuous)","Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Unreviewed,,,
+SwiftUICore,Path.init(),init,init(),"Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Partial,RemotePath.init(_:),No,pointBasedPathsMatchSwiftUICanvasGeometry
+SwiftUICore,Path.init(_:),init,init(_ callback: (inout Path) -> ()),"Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Partial,RemotePath.init(_:),Yes,pointBasedPathsMatchSwiftUICanvasGeometry
+SwiftUICore,Path.init(_:),init,init(_ path: CGMutablePath),"Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Partial,RemotePath.init(_:),Yes,pointBasedPathsMatchSwiftUICanvasGeometry
+SwiftUICore,Path.init(_:),init,init(_ path: CGPath),"Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Partial,RemotePath.init(_:),Yes,pointBasedPathsMatchSwiftUICanvasGeometry
+SwiftUICore,Path.init(_:),init,init(_ rect: CGRect),"Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Partial,RemotePath.init(_:),Yes,pointBasedPathsMatchSwiftUICanvasGeometry
+SwiftUICore,Path.init(_:),init,init?(_ string: String),"Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Partial,RemotePath.init(_:),Yes,pointBasedPathsMatchSwiftUICanvasGeometry
+SwiftUICore,Path.init(ellipseIn:),init,init(ellipseIn rect: CGRect),"Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Partial,RemotePath.init(_:),No,pointBasedPathsMatchSwiftUICanvasGeometry
+SwiftUICore,Path.init(roundedRect:cornerRadii:style:),init,"init(roundedRect rect: CGRect, cornerRadii: RectangleCornerRadii, style: RoundedCornerStyle = .continuous)","Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Partial,RemotePath.init(_:),No,pointBasedPathsMatchSwiftUICanvasGeometry
+SwiftUICore,Path.init(roundedRect:cornerRadius:style:),init,"init(roundedRect rect: CGRect, cornerRadius: CGFloat, style: RoundedCornerStyle = .continuous)","Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Partial,RemotePath.init(_:),No,pointBasedPathsMatchSwiftUICanvasGeometry
+SwiftUICore,Path.init(roundedRect:cornerSize:style:),init,"init(roundedRect rect: CGRect, cornerSize: CGSize, style: RoundedCornerStyle = .continuous)","Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Partial,RemotePath.init(_:),No,pointBasedPathsMatchSwiftUICanvasGeometry
 SwiftUICore,Path.intersection(_:eoFill:),method,"func intersection(_ other: Path, eoFill: Bool = false) -> Path","Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Unreviewed,,,
 SwiftUICore,Path.isEmpty,property,var isEmpty: Bool { get },"Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Unreviewed,,,
 SwiftUICore,Path.lineIntersection(_:eoFill:),method,"func lineIntersection(_ other: Path, eoFill: Bool = false) -> Path","Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Unreviewed,,,
 SwiftUICore,Path.lineSubtraction(_:eoFill:),method,"func lineSubtraction(_ other: Path, eoFill: Bool = false) -> Path","Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Unreviewed,,,
-SwiftUICore,Path.move(to:),method,mutating func move(to end: CGPoint),"Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Unreviewed,,,
+SwiftUICore,Path.move(to:),method,mutating func move(to end: CGPoint),"Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Comparable,RemotePath.move(to:),Yes,pointBasedPathsMatchSwiftUICanvasGeometry
 SwiftUICore,Path.normalized(eoFill:),method,func normalized(eoFill: Bool = true) -> Path,"Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Unreviewed,,,
 SwiftUICore,Path.offsetBy(dx:dy:),method,"func offsetBy(dx: CGFloat, dy: CGFloat) -> Path","Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Unreviewed,,,
 SwiftUICore,Path.path(in:),method,nonisolated func path(in _: CGRect) -> Path,"Mac Catalyst, iOS, macOS, tvOS, visionOS, watchOS",Unreviewed,,,

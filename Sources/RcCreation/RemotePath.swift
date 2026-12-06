@@ -32,6 +32,7 @@ public struct RemotePath: Hashable, Sendable {
   }
 
   private(set) var elements: [Element] = []
+  package private(set) var hasCurrentSubpath = false
 
   public init() {}
 
@@ -39,7 +40,10 @@ public struct RemotePath: Hashable, Sendable {
 
   public var isEmpty: Bool { elements.isEmpty }
 
-  public mutating func move(to x: Double, _ y: Double) { elements.append(.move(x, y)) }
+  public mutating func move(to x: Double, _ y: Double) {
+    elements.append(.move(x, y))
+    hasCurrentSubpath = true
+  }
 
   public mutating func addLine(to x: Double, _ y: Double) { elements.append(.line(x, y)) }
 
@@ -71,6 +75,7 @@ public struct RemotePath: Hashable, Sendable {
       case .close: .close
       }
     }
+    copy.hasCurrentSubpath = hasCurrentSubpath
     return copy
   }
 

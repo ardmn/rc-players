@@ -311,8 +311,36 @@ public struct RemoteGraphicsContext: Sendable {
     state = DrawingState(.clip(path), previous: state)
   }
 
+  private func fillCommand(_ shape: RemoteDrawShape, color: RemoteColor) -> Command {
+    Command(shape: shape, color: color, style: .fill, state: state)
+  }
+
+  private func strokeCommand(
+    _ shape: RemoteDrawShape, color: RemoteColor, lineWidth: Double,
+    lineCap: RemoteLineCap, lineJoin: RemoteLineJoin
+  ) -> Command {
+    Command(
+      shape: shape, color: color,
+      style: .stroke(lineWidth: lineWidth, cap: lineCap, join: lineJoin),
+      state: state)
+  }
+
+  // The SwiftUI facade always receives a context from the shared-recording Canvas initializer.
+  package func recordSharedFill(_ shape: RemoteDrawShape, color: RemoteColor) {
+    recording?.append(fillCommand(shape, color: color))
+  }
+
+  package func recordSharedStroke(
+    _ shape: RemoteDrawShape, color: RemoteColor, lineWidth: Double,
+    lineCap: RemoteLineCap, lineJoin: RemoteLineJoin
+  ) {
+    recording?.append(
+      strokeCommand(shape, color: color, lineWidth: lineWidth, lineCap: lineCap, lineJoin: lineJoin)
+    )
+  }
+
   public mutating func fill(_ shape: RemoteDrawShape, with color: RemoteColor) {
-    append(Command(shape: shape, color: color, style: .fill, state: state))
+    append(fillCommand(shape, color: color))
   }
 
   public mutating func stroke(
@@ -320,9 +348,8 @@ public struct RemoteGraphicsContext: Sendable {
     lineCap: RemoteLineCap = .butt, lineJoin: RemoteLineJoin = .miter
   ) {
     append(
-      Command(
-        shape: shape, color: color,
-        style: .stroke(lineWidth: lineWidth, cap: lineCap, join: lineJoin), state: state))
+      strokeCommand(shape, color: color, lineWidth: lineWidth, lineCap: lineCap, lineJoin: lineJoin)
+    )
   }
 }
 

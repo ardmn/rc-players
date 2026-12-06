@@ -84,17 +84,3 @@ public struct RemoteImage: RemoteView {
     }
   }
 }
-
-extension RemoteGraphicsContext {
-  @_disfavoredOverload
-  public mutating func fill(_ shape: RemoteDrawShape, with color: RemoteColor) {
-    fill(shape, with: color.value)
-  }
-
-  @_disfavoredOverload
-  public mutating func stroke(
-    _ shape: RemoteDrawShape, with color: RemoteColor, lineWidth: Double = 1
-  ) {
-    stroke(shape, with: color.value, lineWidth: lineWidth)
-  }
-}

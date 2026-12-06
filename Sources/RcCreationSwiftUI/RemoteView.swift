@@ -46,9 +46,10 @@ public typealias RemoteButtonStyle = RcCreation.RemoteButtonStyle
 public typealias RemotePlainButtonStyle = RcCreation.RemotePlainButtonStyle
 public typealias RemoteControlSize = RcCreation.RemoteControlSize
 
-public typealias RemoteGraphicsContext = RcCreation.RemoteGraphicsContext
 public typealias RemoteCanvasSize = RcCreation.RemoteCanvasSize
 public typealias RemoteDrawShape = RcCreation.RemoteDrawShape
+public typealias RemoteLineCap = RcCreation.RemoteLineCap
+public typealias RemoteLineJoin = RcCreation.RemoteLineJoin
 public typealias RemotePoint = RcCreation.RemotePoint
 public typealias RemoteSize = RcCreation.RemoteSize
 public typealias RemoteRect = RcCreation.RemoteRect
@@ -63,7 +64,10 @@ public struct RemoteCanvas: RemoteView {
   private let canvas: RcCreation.RemoteCanvas
 
   public init(_ draw: (inout RemoteGraphicsContext, RemoteCanvasSize) -> Void) {
-    canvas = RcCreation.RemoteCanvas(sharesDraws: true, draw)
+    canvas = RcCreation.RemoteCanvas(sharesDraws: true) { context, size in
+      var drawingContext = RemoteGraphicsContext(context)
+      draw(&drawingContext, size)
+    }
   }
 
   public var body: some RemoteView { canvas }
