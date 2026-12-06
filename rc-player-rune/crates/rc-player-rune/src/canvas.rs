@@ -678,58 +678,6 @@ fn build_rc_path(matrix: Affine2D, store: &RcRuntimeStore, rc_path: &RcPath) -> 
     (path, rule)
 }
 
-#[cfg(test)]
-mod path_tests {
-    use super::*;
-
-    fn wire_path(segments: &[(i32, &[f32])]) -> RcPath {
-        let mut words = Vec::new();
-        for &(command, operands) in segments {
-            words.push(FloatWord::path_command_word(command));
-            words.extend(operands.iter().copied().map(FloatWord::literal));
-        }
-        RcPath {
-            id: 1,
-            even_odd: true,
-            words,
-        }
-    }
-
-    #[test]
-    fn wire_segments_skip_the_repeated_start_point() {
-        let rc_path = wire_path(&[
-            (path_cmd::MOVE, &[2.0, 3.0]),
-            (path_cmd::LINE, &[2.0, 3.0, 8.0, 3.0]),
-            (path_cmd::QUADRATIC, &[8.0, 3.0, 10.0, 4.0, 8.0, 6.0]),
-            (path_cmd::CONIC, &[8.0, 6.0, 10.0, 9.0, 8.0, 10.0, 1.0]),
-            (
-                path_cmd::CUBIC,
-                &[8.0, 10.0, 6.0, 10.0, 4.0, 12.0, 2.0, 10.0],
-            ),
-            (path_cmd::CLOSE, &[]),
-            (path_cmd::LINE, &[2.0, 3.0, 6.0, 8.0]),
-            (path_cmd::DONE, &[]),
-        ]);
-        let store = RcRuntimeStore::from_doc(&RcDocument::default(), 0);
-        let (actual, winding) = build_rc_path(Affine2D::IDENTITY, &store, &rc_path);
-        let expected = Path::from_svg("M2 3 L8 3 Q10 4 8 6 Q10 9 8 10 C6 10 4 12 2 10 Z M2 3 L6 8");
-        assert_eq!(actual, expected);
-        assert_eq!(winding, FillRule::EvenOdd);
-    }
-
-    #[test]
-    fn truncated_path_retains_the_complete_prefix() {
-        let rc_path = wire_path(&[
-            (path_cmd::MOVE, &[2.0, 3.0]),
-            (path_cmd::LINE, &[2.0, 3.0, 8.0, 3.0]),
-            (path_cmd::CUBIC, &[8.0, 3.0, 2.0, 3.0]),
-        ]);
-        let store = RcRuntimeStore::from_doc(&RcDocument::default(), 0);
-        let (actual, _) = build_rc_path(Affine2D::IDENTITY, &store, &rc_path);
-        assert_eq!(actual, Path::from_svg("M2 3 L8 3"));
-    }
-}
-
 struct CanvasBuilder<'a> {
     player: &'a RcPlayerState,
     store: RcRuntimeStore,
@@ -1492,5 +1440,57 @@ impl<'a> CanvasBuilder<'a> {
             p = p.close();
         }
         p
+    }
+}
+
+#[cfg(test)]
+mod path_tests {
+    use super::*;
+
+    fn wire_path(segments: &[(i32, &[f32])]) -> RcPath {
+        let mut words = Vec::new();
+        for &(command, operands) in segments {
+            words.push(FloatWord::path_command_word(command));
+            words.extend(operands.iter().copied().map(FloatWord::literal));
+        }
+        RcPath {
+            id: 1,
+            even_odd: true,
+            words,
+        }
+    }
+
+    #[test]
+    fn wire_segments_skip_the_repeated_start_point() {
+        let rc_path = wire_path(&[
+            (path_cmd::MOVE, &[2.0, 3.0]),
+            (path_cmd::LINE, &[2.0, 3.0, 8.0, 3.0]),
+            (path_cmd::QUADRATIC, &[8.0, 3.0, 10.0, 4.0, 8.0, 6.0]),
+            (path_cmd::CONIC, &[8.0, 6.0, 10.0, 9.0, 8.0, 10.0, 1.0]),
+            (
+                path_cmd::CUBIC,
+                &[8.0, 10.0, 6.0, 10.0, 4.0, 12.0, 2.0, 10.0],
+            ),
+            (path_cmd::CLOSE, &[]),
+            (path_cmd::LINE, &[2.0, 3.0, 6.0, 8.0]),
+            (path_cmd::DONE, &[]),
+        ]);
+        let store = RcRuntimeStore::from_doc(&RcDocument::default(), 0);
+        let (actual, winding) = build_rc_path(Affine2D::IDENTITY, &store, &rc_path);
+        let expected = Path::from_svg("M2 3 L8 3 Q10 4 8 6 Q10 9 8 10 C6 10 4 12 2 10 Z M2 3 L6 8");
+        assert_eq!(actual, expected);
+        assert_eq!(winding, FillRule::EvenOdd);
+    }
+
+    #[test]
+    fn truncated_path_retains_the_complete_prefix() {
+        let rc_path = wire_path(&[
+            (path_cmd::MOVE, &[2.0, 3.0]),
+            (path_cmd::LINE, &[2.0, 3.0, 8.0, 3.0]),
+            (path_cmd::CUBIC, &[8.0, 3.0, 2.0, 3.0]),
+        ]);
+        let store = RcRuntimeStore::from_doc(&RcDocument::default(), 0);
+        let (actual, _) = build_rc_path(Affine2D::IDENTITY, &store, &rc_path);
+        assert_eq!(actual, Path::from_svg("M2 3 L8 3"));
     }
 }
