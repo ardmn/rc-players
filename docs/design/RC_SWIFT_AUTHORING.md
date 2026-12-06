@@ -119,6 +119,15 @@ label forms and the index from Apple's public SwiftUI and SwiftUICore modules. T
 Matching-label percentages count declaration forms. The scenario fractions count only the named
 behaviors in their row. Both measurements have independent denominators.
 
+### Where compatibility work belongs
+
+Start with the existing Remote Compose operations and trace how each player handles them.
+An authoring gap may need only a facade API and a verified translation to the document.
+For example, `RemoteList` builds pre-authored rows using scrolling and stacks. SwiftUI-style
+collection updates, lazy rows, identity, selection and editing are deferred.
+For text input, the existing `TextInputLayout` wire operation establishes a starting point
+for adding authoring and editing support in the native Swift player.
+
 ### Maintaining compatibility
 
 Run on macOS with Xcode selected.
