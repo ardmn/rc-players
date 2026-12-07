@@ -25,6 +25,10 @@ public struct RemoteInt: Hashable, Sendable, ExpressibleByIntegerLiteral {
     case variable(name: String, declaration: Declaration)
     /// A float read through its integer view: truncated toward zero, as the players read one.
     case floatView(RemoteFloat.Node)
+    /// A value already declared under this id: a ``RemoteState`` slot.
+    case declared(Int32)
+    /// A ``RemoteState`` read where no insertion of its view is being written.
+    case stateOutsideView(declaredAt: String)
     case unary(Operator, Node)
     case binary(Operator, Node, Node)
   }
@@ -209,6 +213,15 @@ public struct RemoteBool: Hashable, Sendable, ExpressibleByBooleanLiteral {
 
   public static func || (lhs: RemoteBool, rhs: RemoteBool) -> RemoteBool {
     RemoteBool(int: .max(lhs.int, rhs.int))
+  }
+
+  /// `ifTrue` while this is 1, `ifFalse` while it is 0, as the player reads it; a changing text is
+  /// read again when the condition changes. Ported from AndroidX `RemoteBoolean.select`
+  /// (remote-creation-expression RemoteBoolean.kt:323, androidx-main 63b65cc).
+  public func select(ifTrue: RemoteString, ifFalse: RemoteString) -> RemoteString {
+    if case .constant(let constant) = int.node { return constant != 0 ? ifTrue : ifFalse }
+    if ifTrue == ifFalse { return ifTrue }
+    return RemoteString(node: .lookup(int.node, in: [ifFalse.node, ifTrue.node]))
   }
 }
 

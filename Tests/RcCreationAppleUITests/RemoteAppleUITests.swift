@@ -30,7 +30,7 @@ import Testing
   /// Whether each node painted `argb` is shown: neither it nor an ancestor is gone.
   private func shown(_ argb: UInt32, in session: NativeSwiftDocumentSession) throws -> [Bool] {
     func walk(_ node: NativeSwiftNodeSnapshot, hidden: Bool) -> [Bool] {
-      let hidden = hidden || node.visibility == NativeSwiftVisibility.gone
+      let hidden = hidden || node.visibility != NativeSwiftVisibility.visible
       return (node.backgroundARGB == argb ? [!hidden] : [])
         + node.children.flatMap { walk($0, hidden: hidden) }
     }
@@ -44,14 +44,12 @@ import Testing
     }
   }
 
-  /// The nodes the player shows: none under a gone node, as a switch's other states are.
+  /// The nodes the player shows: none under an invisible or gone node, as a switch's other
+  /// states are.
   private func shownNodes(_ session: NativeSwiftDocumentSession) throws
     -> [NativeSwiftNodeSnapshot]
   {
-    func walk(_ node: NativeSwiftNodeSnapshot) -> [NativeSwiftNodeSnapshot] {
-      node.visibility == NativeSwiftVisibility.gone ? [] : [node] + node.children.flatMap(walk)
-    }
-    return walk(try session.snapshot().root)
+    try session.snapshot().root.shownNodes
   }
 
   private func texts(_ session: NativeSwiftDocumentSession) throws -> [String] {
@@ -69,6 +67,10 @@ import Testing
     // state as the toggle's value.
     let green: UInt32 = 0xFF34_C759
     #expect(try shown(green, in: session) == [false])
+    // One switch element whose children merge into it, as AndroidX's RemoteSwitchButton row
+    // (wear/compose/remote/remote-material3 RemoteSelectionButton.kt:129, androidx-main 63b65cc).
+    #expect(try row().accessibility?.mode == Int(CoreSemantics.modeMerge))
+    #expect(try row().accessibility?.role == Int(CoreSemantics.roleSwitch))
     #expect(try row().accessibility?.stateDescription == "Off")
     _ = try session.click(componentID: try row().componentID, timeSeconds: 0)
     #expect(try shown(green, in: session) == [true])

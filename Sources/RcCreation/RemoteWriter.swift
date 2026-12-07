@@ -71,12 +71,12 @@ package final class RemoteWriter {
     return nextComponentID
   }
 
-  private func newDataID() -> Int32 {
+  func newDataID() -> Int32 {
     defer { nextDataID += 1 }
     return nextDataID
   }
 
-  private func declare(_ operation: WireOperation) { declarations.append(operation) }
+  func declare(_ operation: WireOperation) { declarations.append(operation) }
 
   private func emit(_ operation: WireOperation) { body.append(operation) }
 
@@ -171,6 +171,8 @@ package final class RemoteWriter {
       return declared
     case .canvasSize, .canvasPixels:
       throw RemoteEncodingError.canvasSizeOutsideCanvas
+    case .stateOutsideView(let declaredAt):
+      throw RemoteEncodingError.stateOutsideView(declaredAt: declaredAt)
     case .scroll(let position, let value):
       let pixels = RemoteFloat.Node.declared(scrollIDs(position).id(value))
       id = try floatID(
@@ -211,7 +213,8 @@ package final class RemoteWriter {
   {
     switch node {
     case .constant(let literal): words.append(try Self.finite(literal))
-    case .variable, .declared, .system, .canvasSize, .canvasPixels, .scroll, .integerView:
+    case .variable, .declared, .system, .canvasSize, .canvasPixels, .scroll, .integerView,
+      .stateOutsideView:
       words.append(Self.reference(try floatID(node)))
     case .unary(let operation, let operand):
       try appendRPN(operand, to: &words)
@@ -236,7 +239,7 @@ package final class RemoteWriter {
     case .canvasPixels(let axis): return .declared(try axisID(axis))
     case .canvasSize(let axis):
       return .binary(.divide, .declared(try axisID(axis)), .constant(displayScale))
-    case .constant, .variable, .system, .declared, .scroll: return node
+    case .constant, .variable, .system, .declared, .scroll, .stateOutsideView: return node
     case .integerView(let integer): return .integerView(try resolvingCanvasSize(integer))
     case .unary(let operation, let operand):
       return .unary(operation, try resolvingCanvasSize(operand))
@@ -249,7 +252,7 @@ package final class RemoteWriter {
     -> RemoteInt.Node
   {
     switch node {
-    case .constant, .variable: return node
+    case .constant, .variable, .declared, .stateOutsideView: return node
     case .floatView(let float): return .floatView(try resolvingCanvasSize(float))
     case .unary(let operation, let operand):
       return .unary(operation, try resolvingCanvasSize(operand))
@@ -270,6 +273,10 @@ package final class RemoteWriter {
     switch value.node {
     case .constant(let literal):
       return textID(literal)
+    case .declared(let declared):
+      return declared
+    case .stateOutsideView(let declaredAt):
+      throw RemoteEncodingError.stateOutsideView(declaredAt: declaredAt)
     case .variable(let name, let defaultValue):
       // A variable's text needs a definition of its own: a constant shared with another view
       // would change both when the host writes the name.
@@ -297,6 +304,16 @@ package final class RemoteWriter {
       let second = try stringID(RemoteString(node: rhs))
       id = newDataID()
       declare(.textMerge(TextMerge(textId: id, srcId1: first, srcId2: second)))
+    case .lookup(let index, let texts):
+      // AndroidX's encoding of `select`: a list of the texts, indexed by `index`.
+      let textIDs = try texts.map { (text) throws(RemoteEncodingError) in
+        try stringID(RemoteString(node: text))
+      }
+      let listID = newDataID()
+      declare(.idListData(IdListData(id: listID, ids: textIDs)))
+      id = newDataID()
+      declare(
+        .textLookupInt(TextLookupInt(textId: id, dataSetId: listID, indexId: try intID(index))))
     }
     stringIDs[value.node] = id
     return id
@@ -336,6 +353,10 @@ package final class RemoteWriter {
       id = try variableID(name, declared, type: NamedVariable.int) { id in
         declare(.integerConstant(IntegerConstant(id: id, value: value)))
       }
+    case .declared(let declared):
+      return declared
+    case .stateOutsideView(let declaredAt):
+      throw RemoteEncodingError.stateOutsideView(declaredAt: declaredAt)
     case .floatView(let float):
       // An integer reader reads a float's id through its integer view.
       id = try floatID(float)
@@ -386,7 +407,8 @@ package final class RemoteWriter {
   ) throws(RemoteEncodingError) {
     switch node {
     case .constant(let value): words.append((try Self.int32(value), false))
-    case .variable, .floatView: words.append((try intID(node), true))
+    case .variable, .floatView, .declared, .stateOutsideView:
+      words.append((try intID(node), true))
     case .unary(let operation, let operand):
       try appendIntegerRPN(operand, to: &words)
       words.append((operation.code, true))
@@ -402,7 +424,7 @@ package final class RemoteWriter {
   }
 
   func intID(_ variable: RemoteVariable<RemoteVisibility>) throws(RemoteEncodingError) -> Int32 {
-    try intID(.variable(name: variable.name, declaration: .visibility(variable.defaultValue)))
+    try intID(.visibilityVariable(variable))
   }
 
   /// An integer id's long form, as the integer actions take it (`IdEncoding.longIdOffset` + id).
@@ -504,8 +526,16 @@ package final class RemoteWriter {
   }
 
   private func writeBody(of view: some RemoteView) throws(RemoteEncodingError) {
+    let installed = try installStates(of: view)
+    defer { installed.forEach(stateInstallations.pop) }
     try write(view.body)
   }
+
+  /// The slots of the views being written, which their ``RemoteState`` properties read.
+  let stateInstallations = RemoteStateInstallations()
+
+  /// View types found to hold no ``RemoteState``, so their later insertions skip reflection.
+  var statelessViewTypes: Set<ObjectIdentifier> = []
 
   /// Runs `body` with `modifier` applied to the next built-in view it writes.
   func withModifier(
@@ -520,7 +550,7 @@ package final class RemoteWriter {
   func writeRoot(_ content: any RemoteView) throws(RemoteEncodingError) {
     emit(.rootLayout(RootLayout(componentId: newComponentID())))
     parents.append(.root)
-    try write(content)
+    try withStateInstallations { () throws(RemoteEncodingError) in try write(content) }
     parents.removeLast()
     emit(.containerEnd(ContainerEnd()))
   }
@@ -1171,52 +1201,30 @@ package final class RemoteWriter {
         (type, valueID) = (HostNamedAction.stringType, try stringID(string))
       }
       return .hostNamedAction(HostNamedAction(textId: nameID, type: type, valueId: valueID))
-    case .setDouble(let variable, let value):
-      return .valueFloatChangeActionOperation(
-        ValueFloatChangeActionOperation(
-          targetValueId: try floatID(RemoteFloat(variable).node),
-          value: try Self.finite(Float(value))))
-    case .setInt(let variable, let value):
-      return .valueIntegerChangeActionOperation(
-        ValueIntegerChangeActionOperation(
-          targetValueId: try intID(variable), value: try Self.int32(value)))
-    case .setVisibility(let variable, let value):
-      return .valueIntegerChangeActionOperation(
-        ValueIntegerChangeActionOperation(targetValueId: try intID(variable), value: value.wire))
-    case .setBool(let variable, let value):
-      return .valueIntegerChangeActionOperation(
-        ValueIntegerChangeActionOperation(
-          targetValueId: try intID(RemoteBool(variable).int.node), value: value ? 1 : 0))
-    case .toggle(let variable):
-      let current = RemoteBool(variable)
-      return .valueIntegerExpressionChangeActionOperation(
-        ValueIntegerExpressionChangeActionOperation(
-          targetValueId: Self.longID(try intID(current.int.node)),
-          valueExpressionId: Self.longID(try intID((!current).int.node))))
-    case .setDoubleTo(let variable, let value):
-      let target = try floatID(RemoteFloat(variable).node)
-      if let constant = value.constant {
+    case .setFloatTo(let targetNode, let newFloat):
+      let target = try floatID(targetNode)
+      if let constant = newFloat.constant {
         return .valueFloatChangeActionOperation(
           ValueFloatChangeActionOperation(targetValueId: target, value: try Self.finite(constant)))
       }
       return .valueFloatExpressionChangeActionOperation(
         ValueFloatExpressionChangeActionOperation(
-          targetValueId: target, valueExpressionId: try floatExpressionID(value.node)))
-    case .setIntTo(let variable, let value):
-      let target = try intID(variable)
-      if case .constant(let constant) = value.node {
+          targetValueId: target, valueExpressionId: try floatExpressionID(newFloat.node)))
+    case .setIntTo(let targetNode, let newInt):
+      let target = try intID(targetNode)
+      if case .constant(let constant) = newInt.node {
         return .valueIntegerChangeActionOperation(
           ValueIntegerChangeActionOperation(targetValueId: target, value: try Self.int32(constant)))
       }
       return .valueIntegerExpressionChangeActionOperation(
         ValueIntegerExpressionChangeActionOperation(
           targetValueId: Self.longID(target),
-          valueExpressionId: Self.longID(try intExpressionID(value.node)))
+          valueExpressionId: Self.longID(try intExpressionID(newInt.node)))
       )
-    case .setString(let variable, let value):
-      let target = try stringID(RemoteString(variable))
+    case .setString(let targetNode, let newText):
+      let target = try stringID(RemoteString(node: targetNode))
       return .valueStringChangeActionOperation(
-        ValueStringChangeActionOperation(targetValueId: target, valueId: textID(value)))
+        ValueStringChangeActionOperation(targetValueId: target, valueId: try stringID(newText)))
     }
   }
 
