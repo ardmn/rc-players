@@ -28,6 +28,9 @@ private struct TextInputsBetweenPlatformFields: UIViewRepresentable {
   private static let firstFieldID = "keyboard-check-field-a"
   /// Below the player, the stop after the document's inputs.
   private static let lastFieldID = "keyboard-check-field-b"
+  /// Room between the fields and the player, and above the first field, so each is easy to tap.
+  private static let spacing: CGFloat = 12
+  private static let topMargin: CGFloat = 40
 
   /// The bytes of `TextInputTestDocument.twoInputs()` from the UIKit package tests.
   let document: Data
@@ -41,11 +44,11 @@ private struct TextInputsBetweenPlatformFields: UIViewRepresentable {
     ])
     stack.axis = .vertical
     stack.alignment = .center
-    stack.spacing = 12
+    stack.spacing = Self.spacing
     stack.isLayoutMarginsRelativeArrangement = true
-    stack.directionalLayoutMargins.top = 40
+    stack.directionalLayoutMargins.top = Self.topMargin
     // The trailing empty view takes the height left over, so the fields keep their own.
-    stack.arrangedSubviews.last?.setContentHuggingPriority(.defaultLow, for: .vertical)
+    stack.arrangedSubviews.last?.setContentHuggingPriority(.defaultLow - 1, for: .vertical)
     return stack
   }
 

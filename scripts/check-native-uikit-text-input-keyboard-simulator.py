@@ -22,6 +22,7 @@ import pathlib
 import plistlib
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import time
@@ -53,16 +54,21 @@ STARTING_TEXT = {STOP_A: "field A", STOP_1: "initial", STOP_2: "second", STOP_B:
 
 SIMCTL = ["xcrun", "simctl"]
 
-# Deadlines. Each step's measured time is printed, to size these from CI logs.
+# Deadlines. Each step's measured time is printed, to size these from CI logs. The whole run
+# stops at OVERALL_SECONDS with the step log, inside the CI step's 30-minute timeout.
+OVERALL_SECONDS = 25 * 60
 LAUNCH_SECONDS = 180
 INSTALL_SECONDS = 300
 BOOT_SECONDS = 300
 STEP_SECONDS = 30
-CRASH_LOG_LINES = 15
 COMMAND_SECONDS = 60
-# Covers rc_await_boot's own two deadlines (300 s, then 420 s after an erase) and its erase.
-AWAIT_BOOT_SECONDS = 900
 POLL_INTERVAL_SECONDS = 0.2
+CRASH_LOG_LINES = 15
+
+
+# Shown for a field the screen lacks: the app shows another screen, or the ids above drifted from
+# TextInputTestDocument.twoInputs().
+MISSING = "no element with that accessibility identifier"
 
 
 class CheckFailed(Exception):
@@ -84,7 +90,7 @@ class Screen:
     def differences(self, other: Screen) -> list[str]:
         pairs = ((field.name, getattr(self, field.name), getattr(other, field.name))
                  for field in dataclasses.fields(self))
-        return [f"{name}: expected {wanted!r}, saw {seen!r}"
+        return [f"{name}: expected {wanted!r}, saw {seen or MISSING!r}"
                 for name, wanted, seen in pairs if wanted != seen]
 
 
@@ -97,25 +103,37 @@ def editing(text: str) -> str:
     return f"editing {text}"
 
 
-def run(command: list[str], seconds: int = COMMAND_SECONDS) -> str:
+def run(command: list[str], seconds: int | None = COMMAND_SECONDS) -> str:
+    """`command`'s output; a non-zero exit or a missed deadline raises. The command runs in a
+    process group of its own, so a timeout also stops what it started (simctl under bash)."""
+    process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                               start_new_session=True)
     try:
-        result = subprocess.run(command, capture_output=True, text=True, timeout=seconds)
-    except subprocess.TimeoutExpired:
-        raise CheckFailed(f"timed out after {seconds}s: {' '.join(command)}") from None
-    if result.returncode != 0:
-        raise CheckFailed(
-            f"exit {result.returncode}: {' '.join(command)}\n{result.stdout}{result.stderr}"
-        )
-    return result.stdout
+        stdout, stderr = process.communicate(timeout=seconds)
+    except BaseException as interruption:
+        os.killpg(process.pid, signal.SIGKILL)
+        process.communicate()
+        if isinstance(interruption, subprocess.TimeoutExpired):
+            raise CheckFailed(f"timed out after {seconds}s: {' '.join(command)}") from None
+        raise
+    if process.returncode != 0:
+        raise CheckFailed(f"exit {process.returncode}: {' '.join(command)}\n{stdout}{stderr}")
+    return stdout
+
+
+def overall_deadline_passed(signal_number: int, frame: object) -> None:
+    raise CheckFailed(f"the whole check took over {OVERALL_SECONDS}s")
 
 
 class Simulator:
-    """A fresh iPad simulator, deleted on exit."""
+    """A fresh iPad simulator for this run."""
+
+    # Unique to this run, so cleanup finds the device even when `create` timed out.
+    name = f"rc-keyboard-check-{os.getpid()}"
 
     def __init__(self, minimum_os: str):
         runtime, device_type = self.ipad_on_newest_runtime(minimum_os)
-        self.udid = run([*SIMCTL, "create", f"rc-keyboard-check-{os.getpid()}", device_type,
-                         runtime]).strip()
+        self.udid = run([*SIMCTL, "create", self.name, device_type, runtime]).strip()
 
     @staticmethod
     def ipad_on_newest_runtime(minimum_os: str) -> tuple[str, str]:
@@ -143,15 +161,30 @@ class Simulator:
 
     def boot(self) -> None:
         run([*SIMCTL, "boot", self.udid], seconds=BOOT_SECONDS)
-        # The shared boot wait: its deadline and erase-and-retry live in simulator-boot.sh.
+        # The shared boot wait owns its deadlines and erase-and-retry (simulator-boot.sh); the
+        # overall deadline bounds it here.
         run(["bash", "-c", '. "$1/scripts/simulator-boot.sh" && rc_await_boot "$2"',
-             "rc_await_boot", str(REPO), self.udid], seconds=AWAIT_BOOT_SECONDS)
+             "rc_await_boot", str(REPO), self.udid], seconds=None)
 
-    def delete(self) -> None:
-        for command in ([*SIMCTL, "shutdown", self.udid], [*SIMCTL, "delete", self.udid]):
-            subprocess.run(command, capture_output=True, timeout=COMMAND_SECONDS)
-        # idb starts a companion per simulator; it would outlive the deleted device.
-        subprocess.run(["pkill", "-f", f"idb_companion.*{self.udid}"], capture_output=True)
+    @classmethod
+    def delete_all(cls) -> list[str]:
+        """Shuts down and deletes every device this run created; returns what could not be."""
+        problems = []
+        try:
+            listing = json.loads(run([*SIMCTL, "list", "devices", "--json"]))
+        except (CheckFailed, json.JSONDecodeError) as unreadable:
+            return [f"could not list simulators to delete {cls.name}: {unreadable}"]
+        udids = [device["udid"] for devices in listing["devices"].values() for device in devices
+                 if device["name"] == cls.name]
+        for udid in udids:
+            for command in ([*SIMCTL, "shutdown", udid], [*SIMCTL, "delete", udid]):
+                try:
+                    run(command)
+                except CheckFailed as failure:
+                    problems.append(str(failure))
+            # idb starts a companion per simulator; it would outlive the deleted device.
+            subprocess.run(["pkill", "-f", f"idb_companion.*{udid}"], capture_output=True)
+        return problems
 
 
 def bundle_info(bundle: pathlib.Path) -> dict:
@@ -215,13 +248,19 @@ class Keyboard:
         self.idb("ui", "text", text)
 
     def elements(self) -> list[dict]:
-        return json.loads(self.idb("ui", "describe-all"))
+        output = self.idb("ui", "describe-all")
+        try:
+            return json.loads(output)
+        except json.JSONDecodeError:
+            raise CheckFailed(f"idb ui describe-all printed no JSON: {output[:500]!r}") from None
 
     def tap(self, identifier: str, prefix: bool = False) -> None:
         element = find(self.elements(), identifier, prefix)
         if element is None:
             raise CheckFailed(f"no element {identifier} to tap")
-        frame = element["frame"]
+        frame = element.get("frame")
+        if not frame:
+            raise CheckFailed(f"element {identifier} has no frame to tap: {element}")
         self.idb("ui", "tap", str(round(frame["x"] + frame["width"] / 2)),
                  str(round(frame["y"] + frame["height"] / 2)))
 
@@ -374,7 +413,6 @@ def main() -> int:
             return 2
 
     minimum_os = bundle_info(arguments.app)["MinimumOSVersion"]
-    simulator = None
     log: list[str] = []
 
     def report(line: str) -> None:
@@ -382,26 +420,34 @@ def main() -> int:
         print(line, flush=True)
 
     current = "create and boot a simulator, then launch the app"
+    signal.signal(signal.SIGALRM, overall_deadline_passed)
+    signal.alarm(OVERALL_SECONDS)
     try:
         simulator = Simulator(minimum_os)
         report(f"simulator {simulator.udid}")
         simulator.boot()
         keyboard = Keyboard(simulator.udid)
         app = App(simulator, arguments.app)
-        for index, (name, action, expected) in enumerate(journey(keyboard), start=1):
+        steps = journey(keyboard)
+        for index, (name, action, expected) in enumerate(steps, start=1):
             current = f"{index} {name}"
             started = time.monotonic()
             action()
             await_screen(app, keyboard, expected,
                          LAUNCH_SECONDS if index == 1 else STEP_SECONDS)
             report(f"ok   {index:2} {name} ({time.monotonic() - started:.1f}s)")
+        # Another read waits for the app's main thread again, which by then has run the work
+        # the last key deferred to a later turn, such as removing a closed field.
+        current = "the app outlives the last step"
+        await_screen(app, keyboard, steps[-1][2], STEP_SECONDS)
     except CheckFailed as failure:
         print(f"FAIL {current}: {failure}", file=sys.stderr)
         print("step log:\n" + "\n".join(log), file=sys.stderr)
         return 1
     finally:
-        if simulator is not None:
-            simulator.delete()
+        signal.alarm(0)
+        for problem in Simulator.delete_all():
+            print(f"cleanup: {problem}", file=sys.stderr)
     print("native UIKit text input keyboard journey: ok")
     return 0
 

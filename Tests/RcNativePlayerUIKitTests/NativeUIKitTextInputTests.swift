@@ -15,7 +15,8 @@
     private let writesBeyondQueueCapacity = 44
     /// Writes that keep a draft queued behind outstanding work, with room left in the queue.
     private let writesThatKeepADraftQueued = 32
-    /// Below every component of both documents, so a tap there closes the editor.
+    /// Right of every input (120 wide) and below the one-input documents' components, so a tap
+    /// there closes the editor.
     let pointOutsideEveryComponent = CGPoint(x: 150, y: 96)
     private let compositionText = "漢字"
     /// When the sibling canvas of ``Document/named(branches:siblingDrawTime:actionComponentID:)``

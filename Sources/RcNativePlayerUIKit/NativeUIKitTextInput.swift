@@ -556,8 +556,8 @@
     var textInputAccessibilityLabel: String? { node.semanticDescriptor?.contentDescription }
     var handlesTap: Bool { node.gestureTypes.contains(.tap) }
 
-    /// The open text field, when this is the input being edited. A closed field waiting for its
-    /// focus update to end is not.
+    /// The open text field, when this is the input being edited. A closed field waiting to be
+    /// removed on the next main-queue turn is not.
     var activeTextField: UITextField? {
       guard isTextInput, let field = documentTextEditor?.activeField, field.superview === self
       else { return nil }

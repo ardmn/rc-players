@@ -57,6 +57,7 @@
       try close(editor, by: closing, in: view, document: document)
 
       #expect(editor.superview === input)
+      #expect(editor.window === window)
       #expect(editor.alpha == 0)
       #expect(!editor.isFirstResponder)
       #expect(input.activeTextField == nil)
@@ -166,9 +167,11 @@
       #expect(try Data(contentsOf: sample) == Document.twoInputs())
     }
 
-    /// Every way the open editor closes while its field may still be first responder.
+    /// Every way the open editor closes while its field is first responder and stays in the window.
+    /// (The host taking the player out of its window, and a field that never became first
+    /// responder, close through the same `end()`.)
     enum EditorClosing: CaseIterable, CustomTestStringConvertible {
-      /// Tab, Shift-Tab or Escape: UIKit resigns the field, inside a focus update for Tab.
+      /// Tab or Shift-Tab: UIKit resigns the field inside a focus update.
       case uikitEndsEditing
       case returnKey
       case tapOutsideTheInput

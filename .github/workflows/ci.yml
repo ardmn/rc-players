@@ -1072,7 +1072,8 @@ jobs:
     needs: [apple-changes, apple-xcframework]
     if: ${{ needs.apple-xcframework.result == 'success' }}
     runs-on: macos-26
-    timeout-minutes: 60
+    # About 30 minutes on passing PR runs, plus up to 30 for the keyboard journey's own deadline.
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -1147,9 +1148,12 @@ jobs:
           command -v pipx > /dev/null || brew install pipx
           pipx install fb-idb==1.5.7
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          # The tap's companion is not pinned; its version goes in the log.
+          idb_companion --version
 
+      # The check stops itself after 25 minutes with its step log; this bound only backs it up.
       - name: Validate native UIKit text input keyboard journey
-        timeout-minutes: 25
+        timeout-minutes: 30
         run: scripts/check-native-uikit-text-input-keyboard-simulator.py
 
       - name: Stage AppKit performance evidence
