@@ -118,6 +118,19 @@
       #expect(reopenedField.stringValue == "edited")
     }
 
+    @Test func returnEndsEditingAndKeepsTheEditedText() throws {
+      let host = try AppKitTextInputHost(EditableTextDocument.data())
+      let fieldLabel = try host.label(EditableTextDocument.fieldLabelID)
+      let editor = try host.beginEditing()
+      editor.replaceAllText(with: "edited")
+
+      editor.insertNewline(nil)
+
+      #expect(host.activeField == nil)
+      #expect(!fieldLabel.isHidden)
+      #expect(fieldLabel.stringValue == "edited")
+    }
+
     @Test func resigningFirstResponderRemovesTheField() throws {
       let host = try AppKitTextInputHost(EditableTextDocument.data())
       _ = try host.beginEditing()
@@ -210,6 +223,35 @@
       #expect(host.activeField === field)
       #expect(host.window.firstResponder === editor)
       #expect(editor.selectedRange() == caret)
+    }
+
+    @Test func tabAndShiftTabMoveEditingAlongTheKeyViewLoop() throws {
+      let host = try AppKitTextInputHost(EditableTextDocument.data(.init(hasSecondField: true)))
+      _ = try host.beginEditing()
+
+      try host.pressTab()
+
+      let second = try #require(host.activeField)
+      #expect(second.stringValue == EditableTextDocument.secondFieldInitialText)
+      #expect(host.window.firstResponder === second.currentEditor())
+
+      try host.pressShiftTab()
+
+      let first = try #require(host.activeField)
+      #expect(first.stringValue == EditableTextDocument.initialText)
+      #expect(host.window.firstResponder === first.currentEditor())
+    }
+
+    @Test func tabFromAnInputOutsideTheKeyViewLoopKeepsEditingIt() throws {
+      let host = try AppKitTextInputHost(EditableTextDocument.data())
+      host.removeKeyViewLoop()
+      _ = try host.beginEditing()
+
+      try host.pressTab()
+
+      let field = try #require(host.activeField)
+      #expect(field.stringValue == EditableTextDocument.initialText)
+      #expect(host.window.firstResponder === field.currentEditor())
     }
 
     @Test func anEditPastTheStringLimitIsReportedAndKeepsTheAdmittedText() throws {

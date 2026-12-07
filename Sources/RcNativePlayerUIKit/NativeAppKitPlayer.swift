@@ -1998,8 +1998,6 @@ private final class NativeMacDocumentView: NSView, NSTextFieldDelegate {
     field.usesSingleLineMode = true
     field.cell?.isScrollable = true
     field.delegate = self
-    field.target = self
-    field.action = #selector(acceptTextInput)
     field.setAccessibilityLabel(accessibilityLabel)
     return field
   }
@@ -2114,8 +2112,6 @@ private final class NativeMacDocumentView: NSView, NSTextFieldDelegate {
     return editor.field.hitTest(point)
   }
 
-  @objc private func acceptTextInput() { endTextInput() }
-
   private func endTextInput() {
     guard let editor = textInputEditor else { return }
     textInputEditor = nil
@@ -2132,6 +2128,27 @@ private final class NativeMacDocumentView: NSView, NSTextFieldDelegate {
       return
     }
     endTextInput()
+  }
+
+  /// Tab and Shift-Tab move along the key-view loop from the input the field covers: the overlay
+  /// is not in the loop, so AppKit's own move from it would leave the window first responder.
+  func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+    guard let editor = textInputEditor, control === editor.field, let target = editor.target,
+      let window
+    else { return false }
+    switch selector {
+    case #selector(NSResponder.insertTab(_:)):
+      endTextInput()
+      window.selectKeyView(following: target)
+    case #selector(NSResponder.insertBacktab(_:)):
+      endTextInput()
+      window.selectKeyView(preceding: target)
+    default:
+      return false
+    }
+    // An input added after the window built its loop has no neighbours; it keeps the focus then.
+    if window.firstResponder === window { beginTextInput(target) }
+    return true
   }
 
   func controlTextDidChange(_ notification: Notification) {
