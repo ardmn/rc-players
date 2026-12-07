@@ -1933,14 +1933,14 @@ private final class NativeMacDocumentView: NSView, NSTextFieldDelegate {
     hitTest(superview.map { convert(point, to: $0) } ?? point)
   }
 
-  /// The innermost input under `point` (this view's coordinates), enabled or not, unless a tap or
-  /// a control other than the open editor is nearer: AndroidX `Component.onClick`, top-most first.
+  /// The innermost input under `point` (this view's coordinates), unless a tap or a control other
+  /// than the open editor is nearer: AndroidX `Component.onClick`, top-most first.
   func textInputTakingClick(at point: NSPoint) -> NativeMacComponentView? {
     guard let hit = deepestView(at: point) else { return nil }
     for view in hit.selfAndSuperviews {
       if view is NSControl, view !== textInputEditor?.field { return nil }
       guard let component = view as? NativeMacComponentView else { continue }
-      if component.takesClickAsTextInput { return component }
+      if component.opensTextEditor { return component }
       if component.node.supportedGestures.contains(.tap) { return nil }
     }
     return nil
@@ -1949,8 +1949,7 @@ private final class NativeMacDocumentView: NSView, NSTextFieldDelegate {
   /// Opens the editor on `target`, from a click, the key-view loop or an accessibility action.
   func beginTextInput(_ target: NativeMacComponentView) {
     let componentID = target.node.componentID
-    guard target.node.accessibility?.isEnabled != false,
-      let window, textInputEditor?.componentID != componentID,
+    guard let window, textInputEditor?.componentID != componentID,
       let input = session.textInput(componentID: componentID)
     else { return }
     if let refusal = NativeSwiftDocumentSession.textInputRefusal(input.value) {
@@ -2049,7 +2048,7 @@ private final class NativeMacDocumentView: NSView, NSTextFieldDelegate {
   private func reanchorTextInput(in root: NativeMacComponentView) {
     guard var editor = textInputEditor else { return }
     guard let target = root.component(withID: editor.componentID), target.isTextInput,
-      target.node.accessibility?.isEnabled != false, !target.isHiddenOrHasHiddenAncestor
+      !target.isHiddenOrHasHiddenAncestor
     else {
       endTextInput()
       return
@@ -3722,15 +3721,11 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     isTextInput && documentView?.inputConfiguration.editable == true
   }
 
-  /// Whether a click on this view is the input's, as AndroidX `TextInputLayout.onClick` takes it
-  /// whether or not the input is enabled. An input with a tap of its own runs the tap instead.
-  var takesClickAsTextInput: Bool {
+  /// Whether focusing, pressing or clicking this view opens a text editor. An input with a tap of
+  /// its own runs the tap instead; like AndroidX `TextInputLayout.onClick`, semantics' enabled flag
+  /// plays no part.
+  var opensTextEditor: Bool {
     receivesTextInput && !node.supportedGestures.contains(.tap)
-  }
-
-  /// Whether focusing or pressing this view opens a text editor.
-  private var opensTextEditor: Bool {
-    takesClickAsTextInput && node.accessibility?.isEnabled != false
   }
 
   /// Whether this input can open an editor and has none open: AppKit's key-view loop and VoiceOver

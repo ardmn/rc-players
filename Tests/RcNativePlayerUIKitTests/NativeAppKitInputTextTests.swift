@@ -141,14 +141,14 @@
       #expect(host.actions.isEmpty)
     }
 
-    @Test func aClickOnADisabledInputInAClickableParentRunsNoAction() throws {
+    @Test func aDisabledInputInAClickableParentStillOpensItsEditorAndTakesTheClick() throws {
       let columnClickAction = 82
       let host = try AppKitTextInputHost(
         EditableTextDocument.data(.init(columnClickAction: columnClickAction, fieldIsDisabled: true)))
 
       try host.click(host.label(EditableTextDocument.fieldLabelID))
 
-      #expect(host.activeField == nil)
+      #expect(host.activeField?.stringValue == EditableTextDocument.initialText)
       #expect(host.actions.isEmpty)
     }
 
@@ -161,18 +161,31 @@
       #expect(host.activeField?.stringValue == EditableTextDocument.initialText)
     }
 
-    @Test func aClickOnADisabledInputInsideAnotherOpensNoEditor() throws {
+    @Test func aDisabledInputKeepsItsEditorWhenAnEditRebuildsTheTree() throws {
+      let host = try AppKitTextInputHost(
+        EditableTextDocument.data(.init(hasStateLayoutOnTextLength: true, fieldIsDisabled: true)))
+      let editor = try host.beginEditing()
+      let field = try #require(host.activeField)
+
+      editor.replaceAllText(with: "")
+      host.document.layoutSubtreeIfNeeded()
+
+      #expect(host.activeField === field)
+      #expect(host.window.firstResponder === editor)
+    }
+
+    @Test func aDisabledInputInsideAnotherStillOpensItsOwnEditor() throws {
       let host = try AppKitTextInputHost(
         EditableTextDocument.data(.init(fieldIsDisabled: true, nestsFieldInOuterInput: true)))
 
       try host.click(host.label(EditableTextDocument.fieldLabelID))
 
-      #expect(host.activeField == nil)
+      #expect(host.activeField?.stringValue == EditableTextDocument.initialText)
     }
 
     @Test func aClickOnTheOuterInputBesideTheInnerOneOpensTheOuterEditor() throws {
       let host = try AppKitTextInputHost(
-        EditableTextDocument.data(.init(fieldIsDisabled: true, nestsFieldInOuterInput: true)))
+        EditableTextDocument.data(.init(nestsFieldInOuterInput: true)))
       let outer = try host.component(EditableTextDocument.outerFieldID)
       let inner = try host.component(EditableTextDocument.fieldID)
       let besideInner = NSPoint(x: outer.bounds.maxX - 1, y: outer.bounds.midY)
