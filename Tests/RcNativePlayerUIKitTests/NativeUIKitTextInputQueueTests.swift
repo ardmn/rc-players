@@ -231,8 +231,48 @@
 
       type(draftOverTheLimit, into: editor)
 
-      try await waitUntil("the retyped draft is refused again") { errors.count == 2 }
-      #expect(editor.text == Document.initialText)
+      try await waitUntil("the retyped draft is refused again and gives way again") {
+        errors.count == 2 && editor.text == Document.initialText
+      }
+    }
+
+    @Test func aWriteWaitingForRoomIsNotWokenWhileADraftKeepsTheQueueFull() async throws {
+      let (view, window, document) = try await openEditable(
+        data: Document.named(branches: .besideInput))
+      defer { window.isHidden = true }
+      let editor = try await startEditing(document, on: label(in: document))
+      let writes = switchBranches(of: view, times: inputQueueCapacity + writesBeyondQueueCapacity)
+
+      let queuedAtWake = await Task { @MainActor in
+        let availability = view.inputAvailability
+        let mark = availability.mark
+        type("typed into a full queue", into: editor)
+        return Task { @MainActor in
+          await availability.wait(after: mark)
+          return view.queuedInputCount
+        }
+      }.value.value
+
+      #expect(queuedAtWake < inputQueueCapacity)
+      for write in writes { _ = await write.value }
+      try await waitUntil("the queue drains") { !view.hasOutstandingInput }
+    }
+
+    @Test func eachAcceptedDraftCopiesTheSessionOnceToStageIt() async throws {
+      let drafts = ["a", "ab", "abc"]
+      let (view, window, document) = try await openEditable(data: Document.named())
+      defer { window.isHidden = true }
+      let editor = try await startEditing(document, on: label(in: document))
+      let workCount = try #require(view.sessionWorkCount)
+      let copiesBefore = workCount.copies
+
+      for draft in drafts {
+        type(draft, into: editor)
+        try await waitUntil("the draft is answered") { !view.hasOutstandingInput }
+      }
+
+      #expect(workCount.copies - copiesBefore == drafts.count)
+      #expect(try mirror(in: mountedDocument(in: view)).text == "abc")
     }
 
     @Test func closingWithAFullQueueRetainsTheFinalDraftUntilItIsAdmitted() async throws {

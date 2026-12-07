@@ -1406,9 +1406,10 @@
           // The queue has room for one more input: wake one write waiting for it, not every one,
           // or `n` waiting writes would cost about `n²/2` offers. Once it is empty, wake them all,
           // so a woken write that gave up instead cannot leave the others waiting.
+          // A draft queued past the capacity can leave it full: then there is no room to offer.
           if presentation.inputs.isEmpty {
             inputAvailability.signal()
-          } else {
+          } else if presentation.inputs.count < presentation.inputs.capacity {
             inputAvailability.signalOne()
           }
           await applyInput(pending, to: presentation, generation: generation)
