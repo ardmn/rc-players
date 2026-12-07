@@ -128,19 +128,17 @@ public struct RemoteHStack<Content: RemoteStackContent>: RemoteView, RemotePrimi
     self.content = content()
   }
 
-  func spacingKind(facing edge: RemoteStackEdge, along axis: RemoteStackAxis)
-    -> RemoteSpacingKind
-  {
-    stackSpacingKind(
-      members: stackMembers(content), stackAxis: .horizontal, facing: edge, along: axis)
+  func memberLayout(along axis: RemoteStackAxis) -> RemoteMemberLayout {
+    stackLayout(members: stackMembers(content), stackAxis: .horizontal, along: axis)
   }
 
   package func write(to writer: RemoteWriter) throws(RemoteEncodingError) {
     let componentID = writer.newComponentID()
     let members = stackMembers(content)
+    let layouts = members.map { RcCreation.memberLayout(of: $0, along: .horizontal) }
     let gaps = RemoteStackGapLayout(
-      gaps: try stackGaps(members: members, explicit: spacing, axis: .horizontal),
-      isWeightedRow: members.contains(where: isFlexible))
+      gaps: try stackGaps(layouts: layouts, explicit: spacing, axis: .horizontal),
+      hasFlexibleMember: layouts.contains(where: \.isFlexible))
     let layout = RowLayout(
       componentId: componentID, animationId: IdEncoding.noId,
       horizontalPositioning: distribution.wire, verticalPositioning: alignment.wire,
@@ -178,19 +176,17 @@ public struct RemoteVStack<Content: RemoteStackContent>: RemoteView, RemotePrimi
     self.content = content()
   }
 
-  func spacingKind(facing edge: RemoteStackEdge, along axis: RemoteStackAxis)
-    -> RemoteSpacingKind
-  {
-    stackSpacingKind(
-      members: stackMembers(content), stackAxis: .vertical, facing: edge, along: axis)
+  func memberLayout(along axis: RemoteStackAxis) -> RemoteMemberLayout {
+    stackLayout(members: stackMembers(content), stackAxis: .vertical, along: axis)
   }
 
   package func write(to writer: RemoteWriter) throws(RemoteEncodingError) {
     let componentID = writer.newComponentID()
     let members = stackMembers(content)
+    let layouts = members.map { RcCreation.memberLayout(of: $0, along: .vertical) }
     let gaps = RemoteStackGapLayout(
-      gaps: try stackGaps(members: members, explicit: spacing, axis: .vertical),
-      isWeightedRow: false)
+      gaps: try stackGaps(layouts: layouts, explicit: spacing, axis: .vertical),
+      hasFlexibleMember: layouts.contains(where: \.isFlexible))
     let layout = ColumnLayout(
       componentId: componentID, animationId: IdEncoding.noId,
       horizontalPositioning: alignment.wire, verticalPositioning: distribution.wire,
@@ -218,10 +214,8 @@ public struct RemoteZStack<Content: RemoteView>: RemoteView, RemotePrimitive,
   }
 
   /// Its members overlap, so all of them face every neighbour.
-  func spacingKind(facing edge: RemoteStackEdge, along axis: RemoteStackAxis)
-    -> RemoteSpacingKind
-  {
-    .union(stackMembers(content).map { RcCreation.spacingKind(of: $0, facing: edge, along: axis) })
+  func memberLayout(along axis: RemoteStackAxis) -> RemoteMemberLayout {
+    overlappingLayout(members: stackMembers(content), along: axis)
   }
 
   package func write(to writer: RemoteWriter) throws(RemoteEncodingError) {
@@ -236,13 +230,8 @@ public struct RemoteZStack<Content: RemoteView>: RemoteView, RemotePrimitive,
 
 /// Space, as SwiftUI's `Spacer`: in a stack it shares the leftover space, or with `length:` is a
 /// fixed gap; the stack's automatic spacing leaves no gap beside it.
-public struct RemoteSpacer: RemoteView, RemotePrimitive, RemoteFlexWeightReporting,
-  RemoteSpacingReporting
-{
+public struct RemoteSpacer: RemoteView, RemotePrimitive, RemoteSpacingReporting {
   public typealias Body = Never
-
-  /// A flexible spacer shares a stack's leftover space, as a flex-weighted child does.
-  package var containsFlexWeight: Bool { length == nil }
 
   let length: RemoteFloat?
   let minLength: Double
@@ -260,10 +249,9 @@ public struct RemoteSpacer: RemoteView, RemotePrimitive, RemoteFlexWeightReporti
     minLength = 0
   }
 
-  func spacingKind(facing edge: RemoteStackEdge, along axis: RemoteStackAxis)
-    -> RemoteSpacingKind
-  {
-    .spacer
+  /// A flexible spacer shares a stack's leftover space, as a flex-weighted child does.
+  func memberLayout(along axis: RemoteStackAxis) -> RemoteMemberLayout {
+    RemoteMemberLayout(isFlexible: length == nil, spacing: .spacer)
   }
 
   package func write(to writer: RemoteWriter) throws(RemoteEncodingError) {

@@ -54,18 +54,6 @@ func stackMembers(_ content: any RemoteStackContent) -> [any RemoteStackContent]
 
 private func body(of view: some RemoteView) -> any RemoteStackContent { view.body }
 
-/// Whether a stack member shares the stack's leftover space: one given a
-/// ``RemoteView/flexWeight(_:)``, or a flexible ``RemoteSpacer``, however modified.
-func isFlexible(_ member: any RemoteStackContent) -> Bool {
-  if let reporting = member as? any RemoteFlexWeightReporting {
-    return reporting.containsFlexWeight
-  }
-  if let wrapper = member as? any RemoteContentWrapping {
-    return stackMembers(wrapper.wrappedContent).contains(where: isFlexible)
-  }
-  return false
-}
-
 /// How a stack member asks to be spaced from its neighbours, as SwiftUI's `ViewSpacing`.
 enum RemoteSpacingKind: Equatable {
   /// A spacer: no automatic gap on either side.
@@ -96,70 +84,94 @@ enum RemoteStackAxis: Equatable {
   case horizontal, vertical
 }
 
-/// The side of a member that faces a neighbour along its parent stack's axis.
-enum RemoteStackEdge: Equatable {
-  /// The side facing the previous member: leading in a row, top in a column.
-  case start
-  /// The side facing the next member.
-  case end
+/// What a stack needs to know about one member, read in one pass over the member's content.
+struct RemoteMemberLayout: Equatable {
+  /// Whether the member shares the stack's leftover space: a flexible ``RemoteSpacer`` or a view
+  /// given a ``RemoteView/flexWeight(_:)``, however modified.
+  var isFlexible: Bool
+  /// The spacing the member asks for on the side facing the previous member.
+  var start: RemoteSpacingKind
+  /// The spacing the member asks for on the side facing the next member.
+  var end: RemoteSpacingKind
+
+  init(isFlexible: Bool, start: RemoteSpacingKind, end: RemoteSpacingKind) {
+    self.isFlexible = isFlexible
+    self.start = start
+    self.end = end
+  }
+
+  init(isFlexible: Bool, spacing: RemoteSpacingKind) {
+    self.init(isFlexible: isFlexible, start: spacing, end: spacing)
+  }
 }
 
-/// A view that states its own spacing preference: the built-in views whose preference is not the
-/// standard one, and the stacks, which take theirs from their members.
+/// A view that states its own layout in a stack: the built-in views whose spacing is not the
+/// standard one, the stacks, which take theirs from their members, and modifiers that change it.
 protocol RemoteSpacingReporting {
-  func spacingKind(facing edge: RemoteStackEdge, along axis: RemoteStackAxis) -> RemoteSpacingKind
+  func memberLayout(along axis: RemoteStackAxis) -> RemoteMemberLayout
 }
 
-/// `member`'s spacing preference on `edge`, looking through wrappers to the view they modify.
-func spacingKind(
-  of member: any RemoteStackContent, facing edge: RemoteStackEdge, along axis: RemoteStackAxis
-) -> RemoteSpacingKind {
+/// `member`'s layout in a stack along `axis`, looking through wrappers to the view they modify.
+func memberLayout(of member: any RemoteStackContent, along axis: RemoteStackAxis)
+  -> RemoteMemberLayout
+{
   if let reporting = member as? any RemoteSpacingReporting {
-    return reporting.spacingKind(facing: edge, along: axis)
+    return reporting.memberLayout(along: axis)
   }
+  let flexWeight = (member as? any RemoteFlexWeightReporting)?.containsFlexWeight
   if let wrapper = member as? any RemoteContentWrapping {
-    return wrappedSpacingKind(of: wrapper.wrappedContent, facing: edge, along: axis)
+    var layout = wrappedLayout(of: wrapper.wrappedContent, along: axis)
+    layout.isFlexible = flexWeight ?? layout.isFlexible
+    return layout
   }
-  return .standard
+  return RemoteMemberLayout(isFlexible: flexWeight ?? false, spacing: .standard)
 }
 
-/// The spacing preference a wrapper takes from the content it wraps.
-func wrappedSpacingKind(
-  of content: any RemoteStackContent, facing edge: RemoteStackEdge, along axis: RemoteStackAxis
-) -> RemoteSpacingKind {
-  edgeSpacingKind(members: stackMembers(content), facing: edge, along: axis)
+/// The layout a wrapper takes from the content it wraps.
+func wrappedLayout(of content: any RemoteStackContent, along axis: RemoteStackAxis)
+  -> RemoteMemberLayout
+{
+  edgeLayout(stackMembers(content).map { memberLayout(of: $0, along: axis) })
 }
 
-/// The spacing preference of the member on `edge`; no member is no preference, as a spacer's.
-private func edgeSpacingKind(
-  members: [any RemoteStackContent], facing edge: RemoteStackEdge, along axis: RemoteStackAxis
-) -> RemoteSpacingKind {
-  let edgeMember = edge == .start ? members.first : members.last
-  return edgeMember.map { spacingKind(of: $0, facing: edge, along: axis) } ?? .spacer
+/// Members in a line, as one: flexible if any of them is, and spaced as the member on each edge.
+/// No member asks for no spacing, as a spacer does.
+private func edgeLayout(_ inner: [RemoteMemberLayout]) -> RemoteMemberLayout {
+  RemoteMemberLayout(
+    isFlexible: inner.contains(where: \.isFlexible), start: inner.first?.start ?? .spacer,
+    end: inner.last?.end ?? .spacer)
 }
 
-/// A stack's spacing preference on `edge`, as SwiftUI derives it from the members: along the
-/// stack's own axis the member on that edge decides; across it, all of them do.
-func stackSpacingKind(
-  members: [any RemoteStackContent], stackAxis: RemoteStackAxis, facing edge: RemoteStackEdge,
-  along axis: RemoteStackAxis
-) -> RemoteSpacingKind {
-  if stackAxis == axis { return edgeSpacingKind(members: members, facing: edge, along: axis) }
-  return .union(members.map { spacingKind(of: $0, facing: edge, along: axis) })
+/// A stack's own layout as a member of another stack, as SwiftUI derives its spacing from the
+/// members: along the stack's own axis the member on each edge decides; across it, all of them do.
+/// The stack itself never shares its parent's leftover space.
+func stackLayout(
+  members: [any RemoteStackContent], stackAxis: RemoteStackAxis, along axis: RemoteStackAxis
+) -> RemoteMemberLayout {
+  guard stackAxis == axis else { return overlappingLayout(members: members, along: axis) }
+
+  let edges = edgeLayout(members.map { memberLayout(of: $0, along: axis) })
+  return RemoteMemberLayout(isFlexible: false, start: edges.start, end: edges.end)
+}
+
+/// The layout of members that all face the same neighbours, as a z-stack's overlapping views do.
+func overlappingLayout(members: [any RemoteStackContent], along axis: RemoteStackAxis)
+  -> RemoteMemberLayout
+{
+  let inner = members.map { memberLayout(of: $0, along: axis) }
+  return RemoteMemberLayout(
+    isFlexible: false, start: .union(inner.map(\.start)), end: .union(inner.map(\.end)))
 }
 
 /// The gap before each member, in points: `explicit` between every pair, or SwiftUI's automatic
 /// spacing for each adjacent pair when `explicit` is `nil`. The first member's gap is 0.
 func stackGaps(
-  members: [any RemoteStackContent], explicit: Double?, axis: RemoteStackAxis
+  layouts: [RemoteMemberLayout], explicit: Double?, axis: RemoteStackAxis
 ) throws(RemoteEncodingError) -> [Double] {
   if let explicit, !explicit.isFinite { throw .nonFiniteValue }
-  return members.indices.map { index in
+  return layouts.indices.map { index in
     guard index > 0 else { return 0 }
-    if let explicit { return explicit }
-    let previous = spacingKind(of: members[index - 1], facing: .end, along: axis)
-    let next = spacingKind(of: members[index], facing: .start, along: axis)
-    return previous.distance(to: next, along: axis)
+    return explicit ?? layouts[index - 1].end.distance(to: layouts[index].start, along: axis)
   }
 }
 
@@ -171,14 +183,15 @@ enum RemoteStackGapLayout {
   /// no `spacedBy`.
   case perMember([Double])
 
-  /// The layout for `gaps`. A row with a flexible member writes its gaps per member even when they
-  /// are equal: the players divide a weighted row's leftover space before adding `spacedBy`, so
-  /// the flexible members would push the last one out.
-  init(gaps: [Double], isWeightedRow: Bool) {
+  /// The layout for `gaps`. A stack with a flexible member writes nonzero gaps per member even
+  /// when they are equal: AndroidX's `RowLayout` and `ColumnLayout` share out the leftover space
+  /// without counting `spacedBy`, so the gaps would push the last member out.
+  init(gaps: [Double], hasFlexibleMember: Bool) {
     let between = gaps.dropFirst()
     let first = between.first ?? 0
     let isUniform = between.allSatisfy { $0 == first }
-    self = isUniform && !(isWeightedRow && first != 0) ? .uniform(first) : .perMember(gaps)
+    let spacedByOverflows = hasFlexibleMember && first != 0
+    self = isUniform && !spacedByOverflows ? .uniform(first) : .perMember(gaps)
   }
 
   /// The points the layout's `spacedBy` puts between members.
@@ -200,7 +213,8 @@ enum RemoteStackGapLayout {
 }
 
 /// A stack's members, each with its gap as padding outside its own modifiers, so a gone member
-/// takes its gap with it as `spacedBy` would.
+/// takes its own gap with it; unlike `spacedBy`, the next member keeps its gap. Padding cannot
+/// be negative, so a negative gap overlaps nothing here.
 struct RemoteSpacedMembers: RemoteStackContent, RemotePrimitive {
   let members: [any RemoteStackContent]
   let gaps: [Double]
@@ -208,7 +222,7 @@ struct RemoteSpacedMembers: RemoteStackContent, RemotePrimitive {
 
   package func write(to writer: RemoteWriter) throws(RemoteEncodingError) {
     for (member, gap) in zip(members, gaps) {
-      guard gap != 0 else {
+      guard gap > 0 else {
         try writer.write(member)
         continue
       }

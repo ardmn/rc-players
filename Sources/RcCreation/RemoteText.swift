@@ -137,10 +137,8 @@ public enum RemoteTruncationMode: Hashable, Sendable {
 public struct RemoteText: RemoteView, RemotePrimitive, RemoteSpacingReporting {
   public typealias Body = Never
 
-  func spacingKind(facing edge: RemoteStackEdge, along axis: RemoteStackAxis)
-    -> RemoteSpacingKind
-  {
-    .text
+  func memberLayout(along axis: RemoteStackAxis) -> RemoteMemberLayout {
+    RemoteMemberLayout(isFlexible: false, spacing: .text)
   }
 
   let text: RemoteString

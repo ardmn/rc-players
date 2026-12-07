@@ -6,7 +6,7 @@ import Testing
 @testable import RcCreation
 
 /// A stack without a spacing spaces its children as SwiftUI does, and a spacer keeps SwiftUI's
-/// minimum length. Every expected length is SwiftUI's, as `SwiftUIMetricsProbeTests` measures it.
+/// minimum length. The two lengths are SwiftUI's, as `SwiftUIMetricsProbeTests` measures them.
 @Suite struct RemoteStackSpacingTests {
   /// SwiftUI's automatic spacing between two adjacent views that are not both text lines.
   private static let swiftUIStandardSpacing: Float = 8
@@ -167,24 +167,88 @@ import Testing
     #expect(try spacerMinimum(spacer) == (Self.swiftUISpacerMinLength, Self.swiftUISpacerMinLength))
   }
 
-  @Test func aStackReadsEachCustomViewsBodyOnce() throws {
-    final class BodyReads: @unchecked Sendable { var count = 0 }
-    struct Counted: RemoteView {
-      let reads: BodyReads
-      var body: some RemoteView {
-        reads.count += 1
-        return RemoteText("Counted")
-      }
+  @Test func aColumnWithAFlexibleMemberWritesEachGapOnItsMember() throws {
+    let column = RemoteVStack {
+      square
+      square.flexWeight(1)
+      square
     }
+
+    #expect(try stackSpacing(column) == 0)
+    #expect(
+      try memberGaps(column, along: .vertical)
+        == [0, Self.swiftUIStandardSpacing, Self.swiftUIStandardSpacing])
+  }
+
+  @Test func aNegativeSpacingOverlapsTheMembers() throws {
+    let stack = RemoteHStack(spacing: -Double(Self.explicitLength)) {
+      square
+      square
+    }
+
+    #expect(try stackSpacing(stack) == -Self.explicitLength)
+  }
+
+  @Test func aRowWithAFlexibleMemberDropsANegativeSpacing() throws {
+    let row = RemoteHStack(spacing: -Double(Self.explicitLength)) {
+      square
+      RemoteSpacer()
+      square
+    }
+
+    #expect(try memberGaps(row, along: .horizontal) == [0, 0, 0])
+  }
+
+  @Test func aNonFiniteSpacingOrMinimumIsRejected() {
+    let nonFiniteSpacing = RemoteHStack(spacing: .nan) { square }
+    let nonFiniteMinimum = RemoteHStack { RemoteSpacer(minLength: .nan) }
+
+    #expect(throws: RemoteEncodingError.nonFiniteValue) { try document(nonFiniteSpacing).encode() }
+    #expect(throws: RemoteEncodingError.nonFiniteValue) { try document(nonFiniteMinimum).encode() }
+  }
+
+  @Test func aModifierOtherThanPaddingKeepsTheTextSpacing() throws {
+    let column = RemoteVStack {
+      RemoteText("First").background(.red)
+      RemoteText("Second")
+    }
+
+    #expect(try stackSpacing(column) == 0)
+  }
+
+  @Test(arguments: [true, false])
+  func theTakenBranchIsTheMember(spacerBranch: Bool) throws {
+    let row = RemoteHStack {
+      square
+      if spacerBranch { RemoteSpacer() } else { square }
+    }
+
+    #expect(try stackSpacing(row) == (spacerBranch ? 0 : Self.swiftUIStandardSpacing))
+  }
+
+  @Test func aStackReadsAPlainCustomViewsBodyOnce() throws {
     let reads = BodyReads()
     let stack = RemoteHStack {
-      Counted(reads: reads)
+      CountedText(reads: reads)
       RemoteSpacer()
     }
 
     _ = try document(stack).encode()
 
     #expect(reads.count == 1)
+  }
+
+  @Test func aStackReadsAModifiedCustomViewsBodyOnceToLayOutAndOnceToWrite() throws {
+    let reads = BodyReads()
+    let stack = RemoteHStack {
+      square
+      CountedText(reads: reads).background(.blue)
+      square
+    }
+
+    _ = try document(stack).encode()
+
+    #expect(reads.count == 2)
   }
 
   // MARK: Reading the documents
@@ -225,5 +289,18 @@ import Testing
 
   private func children(of node: NativeSwiftNodeSnapshot) -> [NativeSwiftNodeSnapshot] {
     node.children.flatMap { child in child.kind == .content ? children(of: child) : [child] }
+  }
+}
+
+/// How many times the stacks read a ``CountedText``'s body.
+private final class BodyReads: @unchecked Sendable { var count = 0 }
+
+/// A custom view that counts the reads of its body.
+private struct CountedText: RemoteView {
+  let reads: BodyReads
+
+  var body: some RemoteView {
+    reads.count += 1
+    return RemoteText("Counted")
   }
 }

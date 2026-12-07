@@ -244,11 +244,11 @@ public struct RemoteModifiedContent<Content: RemoteView>: RemoteView, RemotePrim
 
   /// Padding gives the view SwiftUI's standard spacing, whatever its content asked for; any other
   /// modifier keeps the content's.
-  func spacingKind(facing edge: RemoteStackEdge, along axis: RemoteStackAxis)
-    -> RemoteSpacingKind
-  {
-    if case .padding = modifier { return .standard }
-    return wrappedSpacingKind(of: content, facing: edge, along: axis)
+  func memberLayout(along axis: RemoteStackAxis) -> RemoteMemberLayout {
+    let layout = wrappedLayout(of: content, along: axis)
+    guard case .padding = modifier else { return layout }
+
+    return RemoteMemberLayout(isFlexible: layout.isFlexible, spacing: .standard)
   }
 
   package func write(to writer: RemoteWriter) throws(RemoteEncodingError) {

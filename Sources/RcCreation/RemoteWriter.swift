@@ -511,9 +511,7 @@ package final class RemoteWriter {
   func withModifier(
     _ modifier: RemoteModifierElement, _ body: () throws(RemoteEncodingError) -> Void
   ) throws(RemoteEncodingError) {
-    pendingModifiers.append(modifier)
-    defer { pendingModifiers.removeLast() }
-    try body()
+    try withModifiers([modifier], body)
   }
 
   /// The root: every view of the document, under `RootLayout`.
@@ -783,17 +781,21 @@ package final class RemoteWriter {
     case (nil, nil): modifiers = [.frame(width: .fill(1), height: .fill(1))]
     case (_, nil): modifiers = [.flexWeight(1)]
     }
+    guard minLength.isFinite else { throw .nonFiniteValue }
+
     if length == nil, minLength > 0 {
       let bound = RemoteModifierElement.SizeBounds(min: minLength, max: nil)
+      // Outside a stack (`nil`) the minimum holds on both axes.
+      let boundsWidth = axisIsWidth ?? true
+      let boundsHeight = !(axisIsWidth ?? false)
       modifiers.append(
-        .sizeBounds(
-          width: axisIsWidth != false ? bound : nil, height: axisIsWidth != true ? bound : nil))
+        .sizeBounds(width: boundsWidth ? bound : nil, height: boundsHeight ? bound : nil))
     }
     try withModifiers(modifiers) { () throws(RemoteEncodingError) in try writeBox() }
   }
 
   /// Runs `body` with `modifiers`, outermost first, applied to the next built-in view it writes.
-  private func withModifiers(
+  func withModifiers(
     _ modifiers: [RemoteModifierElement], _ body: () throws(RemoteEncodingError) -> Void
   ) throws(RemoteEncodingError) {
     pendingModifiers.append(contentsOf: modifiers)

@@ -157,6 +157,21 @@
         }
         .frame(width: 120)
       },
+      ParityFixture("vstack-flexible-member-automatic-spacing", width: 40, height: 140) {
+        VStack {
+          red.swiftUI.frame(width: 20, height: 20)
+          green.swiftUI.frame(width: 20)
+          blue.swiftUI.frame(width: 20, height: 20)
+        }
+        .frame(height: 120)
+      } remote: {
+        RemoteVStack {
+          red.remote.frame(width: 20, height: 20)
+          green.remote.frame(width: 20).flexWeight(1)
+          blue.remote.frame(width: 20, height: 20)
+        }
+        .frame(height: 120)
+      },
       ParityFixture("vstack-spacer-no-automatic-gap", width: 40, height: 140) {
         VStack {
           red.swiftUI.frame(width: 20, height: 20)

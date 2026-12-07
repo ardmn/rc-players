@@ -20,10 +20,11 @@
     /// How much less of a colour's bounds a renderer may paint than SwiftUI: a pixel's border.
     static let coverageTolerance = 0.05
     /// Fixtures whose stack writes a gap as a member's padding on one edge. The native players drop
-    /// a one-edge padding from the box's size (AndroidX View and CMP keep it), and did before this
-    /// spacing too. A player fix, tracked separately.
+    /// a one-edge padding from the box's size (AndroidX View and CMP keep it): a player fix, tracked
+    /// separately.
     static let oneEdgePaddingFixtures: Set = [
       "hstack-spacer-no-automatic-gap", "vstack-spacer-no-automatic-gap",
+      "vstack-flexible-member-automatic-spacing",
     ]
 
     @available(iOS 16, macOS 13, *)
