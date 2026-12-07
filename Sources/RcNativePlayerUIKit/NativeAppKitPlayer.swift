@@ -2096,7 +2096,7 @@ private final class NativeMacDocumentView: NSView, NSTextFieldDelegate {
 
   /// The elements VoiceOver reaches in a text input: the field (the editor's while editing), then
   /// the input's other content, unless its semantics hide descendants. The bound label's text is
-  /// the field's value, so it is not repeated.
+  /// the field's value, so it is not repeated; its semantic element, if any, stays.
   func textInputAccessibilityOrder(of target: NativeMacComponentView) -> [Any] {
     let field: Any = textInputField(of: target) ?? target.textInputElement
     guard target.semanticBehavior?.descriptor.hidesDescendants != true else { return [field] }
@@ -3778,7 +3778,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     let documentSetsRole = descriptor.role != nil && descriptor.role != .unknown
     let boundLabelComponentID = documentView?.boundLabelComponentID(ofInput: node.componentID)
     var semantics = NativeMacTextInputSemantics(
-      label: resolvedSemanticLabel(excluding: boundLabelComponentID),
+      label: resolvedSemanticLabel(omittingTextOf: boundLabelComponentID),
       identifier: NativeAppKitAccessibility.identifier(
         for: descriptor, componentID: node.componentID),
       isEnabled: descriptor.isEnabled)

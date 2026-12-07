@@ -20,6 +20,7 @@
     static let secondFieldLabelID = 31
     static let fieldCaptionLabelID = 40
     static let fieldDescription = "Name"
+    static let fieldLabelDescription = "Email"
     static let overlayBoxID = 50
     static let copyLabelID = 60
     static let outerFieldID = 70
@@ -60,6 +61,9 @@
       /// Whether the first input's semantics carry `fieldDescription`; without it a merging node
       /// takes its label from its content.
       var fieldSemanticsAreDescribed = true
+      /// Whether the CoreText bound to the first input's text carries semantics described as
+      /// `fieldLabelDescription`.
+      var fieldLabelIsDescribed = false
       /// Whether the first input sits inside a larger, label-less input that edits its own text.
       var nestsFieldInOuterInput = false
       /// The host action of a document click area over the whole document; `nil` writes none.
@@ -80,6 +84,7 @@
       width: fieldWidth + outerInputMargin, height: fieldHeight + outerInputMargin
     )
     private static let fieldDescriptionTextID = 42
+    private static let fieldLabelDescriptionTextID = 43
     private static let overlayStackID = 51
     /// Smaller than the label, so the overlay covers only part of the editor's field.
     private static let overlaySize: Float = 10
@@ -125,6 +130,9 @@
       }
       if options.nestsFieldInOuterInput {
         wire.u8(Op.dataText).int(outerTextID).utf8(outerText)
+      }
+      if options.fieldLabelIsDescribed {
+        wire.u8(Op.dataText).int(fieldLabelDescriptionTextID).utf8(fieldLabelDescription)
       }
       if let action = options.documentClickAreaAction {
         let noMetadata = -1
@@ -173,6 +181,10 @@
         wire.fixedLabel(
           id: fieldLabelID, textID: textID, fontSize: labelFontSize, width: labelWidth,
           height: options.labelsHaveFixedSize ? labelHeight : nil)
+        if options.fieldLabelIsDescribed {
+          wire.semantics(
+            describedBy: fieldLabelDescriptionTextID, mode: NativeSwiftAccessibilityMode.set)
+        }
         wire.end()
       }
       if options.hasFieldCaption {

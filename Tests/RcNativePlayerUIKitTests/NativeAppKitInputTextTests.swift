@@ -437,6 +437,38 @@
       #expect(idle.accessibilityLabel() == EditableTextDocument.fieldCaptionText)
     }
 
+    @Test func aMergedInputAnnouncesItsBoundLabelsDescription() throws {
+      let host = try AppKitTextInputHost(
+        EditableTextDocument.data(
+          .init(
+            fieldSemanticsMode: NativeSwiftAccessibilityMode.merge,
+            fieldSemanticsAreDescribed: false, fieldLabelIsDescribed: true)))
+      #expect(
+        try host.idleTextFieldElement().accessibilityLabel()
+          == EditableTextDocument.fieldLabelDescription)
+
+      _ = try host.beginEditing()
+
+      #expect(
+        try #require(host.activeField).accessibilityLabel()
+          == EditableTextDocument.fieldLabelDescription)
+    }
+
+    @Test func voiceOverReadsTheBoundLabelsDescriptionAfterTheField() throws {
+      let host = try AppKitTextInputHost(
+        EditableTextDocument.data(.init(fieldLabelIsDescribed: true)))
+      let field = try host.idleTextFieldElement()
+
+      let labelElement = try host.semanticElement(ofComponent: EditableTextDocument.fieldLabelID)
+
+      #expect(
+        labelElement.accessibilityLabel()?.contains(EditableTextDocument.fieldLabelDescription)
+          == true)
+      let fieldIndex = try #require(host.accessibilityElements.firstIndex { $0 === field })
+      let labelIndex = try #require(host.accessibilityElements.firstIndex { $0 === labelElement })
+      #expect(fieldIndex < labelIndex)
+    }
+
     @Test func theOpenEditorOfADisabledInputReportsItEnabledAsItAcceptsTyping() throws {
       let host = try AppKitTextInputHost(
         EditableTextDocument.data(InputSemantics.describedAndDisabled.options))

@@ -86,6 +86,13 @@ struct NativeAccessibilityDescriptor: Equatable, Sendable {
       isClickable: isClickable || descendant.isClickable)
   }
 
+  /// The descriptor without its text, for a node whose text another element announces.
+  var withoutText: Self {
+    NativeAccessibilityDescriptor(
+      role: role, mode: mode, contentDescription: contentDescription, text: nil,
+      stateDescription: stateDescription, isEnabled: isEnabled, isClickable: isClickable)
+  }
+
   private var mergeRole: NativeAccessibilityRole? {
     role == .unknown ? nil : role
   }
@@ -141,43 +148,47 @@ protocol NativeAccessibilityNode {
 
 extension NativeAccessibilityNode {
   /// The labels this subtree contributes to an ancestor that merges or derives its label.
-  var effectiveSemanticLabels: [String] { effectiveSemanticLabels(excluding: nil) }
+  var effectiveSemanticLabels: [String] { effectiveSemanticLabels(omittingTextOf: nil) }
 
-  /// The labels this subtree contributes, leaving out the subtree of the component `excluded`.
-  func effectiveSemanticLabels(excluding excluded: Int?) -> [String] {
-    guard isSemanticallyVisible, semanticComponentID != excluded else { return [] }
-    let descendants = descendantSemanticLabels(excluding: excluded)
-    guard let descriptor = semanticDescriptor else {
-      return semanticLocalLabels + descendants
+  /// The labels this subtree contributes, without the text the component `textComponentID` draws;
+  /// that component's semantics still count.
+  func effectiveSemanticLabels(omittingTextOf textComponentID: Int?) -> [String] {
+    guard isSemanticallyVisible else { return [] }
+    let omitsText = semanticComponentID == textComponentID
+    let localLabels = omitsText ? [] : semanticLocalLabels
+    let descendants = descendantSemanticLabels(omittingTextOf: textComponentID)
+    guard let descriptor = omitsText ? semanticDescriptor?.withoutText : semanticDescriptor else {
+      return localLabels + descendants
     }
     switch descriptor.mode {
     case .clearAndSet:
       return [descriptor.resolvedLabel(descendantLabels: [])].compactMap { $0 }
     case .merge:
-      return [descriptor.resolvedLabel(descendantLabels: semanticLocalLabels + descendants)]
+      return [descriptor.resolvedLabel(descendantLabels: localLabels + descendants)]
         .compactMap { $0 }
     case .set:
       return [descriptor.resolvedLabel(descendantLabels: [])].compactMap { $0 }
-        + semanticLocalLabels + descendants
+        + localLabels + descendants
     }
   }
 
-  var descendantSemanticLabels: [String] { descendantSemanticLabels(excluding: nil) }
+  var descendantSemanticLabels: [String] { descendantSemanticLabels(omittingTextOf: nil) }
 
-  func descendantSemanticLabels(excluding excluded: Int?) -> [String] {
-    semanticChildren.flatMap { $0.effectiveSemanticLabels(excluding: excluded) }
+  func descendantSemanticLabels(omittingTextOf textComponentID: Int?) -> [String] {
+    semanticChildren.flatMap { $0.effectiveSemanticLabels(omittingTextOf: textComponentID) }
   }
 
   /// The label the node's own element announces, or nil when it has no semantic behavior or
   /// nothing to say.
-  var resolvedSemanticLabel: String? { resolvedSemanticLabel(excluding: nil) }
+  var resolvedSemanticLabel: String? { resolvedSemanticLabel(omittingTextOf: nil) }
 
-  /// The node's label without the subtree of the component `excluded`, as a text field leaves out
-  /// the label that shows its value.
-  func resolvedSemanticLabel(excluding excluded: Int?) -> String? {
+  /// The node's label without the text the component `textComponentID` draws, as a text field
+  /// leaves out the label that shows its value.
+  func resolvedSemanticLabel(omittingTextOf textComponentID: Int?) -> String? {
     guard let descriptor = semanticBehavior?.descriptor else { return nil }
     return descriptor.resolvedLabel(
-      descendantLabels: semanticLocalLabels + descendantSemanticLabels(excluding: excluded))
+      descendantLabels: semanticLocalLabels
+        + descendantSemanticLabels(omittingTextOf: textComponentID))
   }
 
   /// The node's semantic element, if it has one: its own descriptor, or for a merging node, the
