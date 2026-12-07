@@ -64,6 +64,14 @@ HEADER_CHUNK, DATA_CHUNK, END_CHUNK = b"IHDR", b"IDAT", b"IEND"
 # The variables the Swift parity tests read: native-only package mode and the capture directory.
 NATIVE_ONLY = "RC_COMPOSE_PLAYER_NATIVE_ONLY"
 PARITY_OUTPUT = "RC_SWIFTUI_PARITY_OUTPUT"
+# The manifest entry fields the Swift parity tests write per fixture: pixel size and pixels per point.
+ID, WIDTH, HEIGHT, DENSITY = "id", "width", "height", "density"
+GRADLE_RERUN_TESTS = ["--rerun", "--tests"]
+
+
+def capture(directory: Path, lane: str, fixture: str, suffix: str = ".png") -> Path:
+    """Where `lane` keeps its capture of `fixture`, or with `suffix` ".error" its renderer error."""
+    return directory / lane / f"{fixture}{suffix}"
 
 
 # PNG ---------------------------------------------------------------------------------------------
@@ -223,8 +231,8 @@ def compare(directory: Path, reference_lane: str, lanes: list[str]) -> dict:
     """Each lane's result per fixture: "ok", or the reasons it differs from the reference."""
     results: dict[str, dict[str, list[str] | str]] = {}
     for entry in manifest(directory):
-        fixture, point_width = entry["id"], entry["width"] / entry["density"]
-        reference_png = directory / reference_lane / f"{fixture}.png"
+        fixture, point_width = entry[ID], entry[WIDTH] / entry[DENSITY]
+        reference_png = capture(directory, reference_lane, fixture)
         if not reference_png.exists():
             results[fixture] = {lane: ["no reference capture"] for lane in lanes}
             continue
@@ -233,7 +241,7 @@ def compare(directory: Path, reference_lane: str, lanes: list[str]) -> dict:
         if not reference:
             row = {lane: ["reference paints no palette colour"] for lane in lanes}
         for lane in lanes if reference else []:
-            png, error = directory / lane / f"{fixture}.png", directory / lane / f"{fixture}.error"
+            png, error = capture(directory, lane, fixture), capture(directory, lane, fixture, ".error")
             if error.exists():
                 row[lane] = [f"renderer error: {error.read_text().strip()[:200]}"]
             elif not png.exists():
@@ -260,23 +268,23 @@ def sheet(directory: Path, output: Path, lanes: list[str]) -> None:
     """Each fixture's captures side by side, resampled to the reference's pixel size."""
     entries = manifest(directory)
     gutter = 4
-    cell_width = max(entry["width"] for entry in entries)
-    cell_height = max(entry["height"] for entry in entries)
+    cell_width = max(entry[WIDTH] for entry in entries)
+    cell_height = max(entry[HEIGHT] for entry in entries)
     width = len(lanes) * (cell_width + gutter) + gutter
     height = len(entries) * (cell_height + gutter) + gutter
     canvas = bytearray(bytes((FULL,)) * 4 * width * height)
     for row, entry in enumerate(entries):
         for column, lane in enumerate(lanes):
-            png = directory / lane / f"{entry['id']}.png"
+            png = capture(directory, lane, entry[ID])
             if not png.exists():
                 continue
             image = read_png(png)
             left = gutter + column * (cell_width + gutter)
             top = gutter + row * (cell_height + gutter)
-            for y in range(entry["height"]):
-                source_y = y * image.height // entry["height"]
-                for x in range(entry["width"]):
-                    source_x = x * image.width // entry["width"]
+            for y in range(entry[HEIGHT]):
+                source_y = y * image.height // entry[HEIGHT]
+                for x in range(entry[WIDTH]):
+                    source_x = x * image.width // entry[WIDTH]
                     red, green, blue, alpha = image.pixel(source_x, source_y)
                     # Composite over a light grey checker so transparent and white differ.
                     backdrop = 235 if (x // 8 + y // 8) % 2 else 250
@@ -324,13 +332,13 @@ def run(output: Path, simulator: str | None) -> int:
     inputs = str(output / INPUT)
     ok &= run_step(
         "AndroidX View",
-        [gradle, ":third-party-rc-embedded-player:testDebugUnitTest", "--rerun",
-         "--tests", "*RcViewPlayerRenderHarness*",
+        [gradle, ":third-party-rc-embedded-player:testDebugUnitTest", *GRADLE_RERUN_TESTS,
+         "*RcViewPlayerRenderHarness*",
          f"-Prc.embedded.input={inputs}", f"-Prc.view.output={output / 'view'}"],
     )
     ok &= run_step(
         "CMP JVM",
-        [gradle, ":rc-player-compose:jvmTest", "--rerun", "--tests", "*RcCmpRenderHarness*",
+        [gradle, ":rc-player-compose:jvmTest", *GRADLE_RERUN_TESTS, "*RcCmpRenderHarness*",
          f"-Prc.cmp.input={inputs}", f"-Prc.cmp.output={output / 'cmp-jvm'}"],
     )
     lanes = [lane for lane in LANES if (output / lane).is_dir()]
@@ -350,6 +358,8 @@ def run(output: Path, simulator: str | None) -> int:
 def selftest() -> int:
     """The comparator must fail each broken capture, not only pass a good one."""
     side, point_width = 20, 10.0
+    # The lane under test, and the one case it must pass.
+    tested, matching = "lane", "matching"
 
     def square(alpha: int = FULL, stray: bool = False) -> Image:
         pixels = bytearray(side * side * 4)
@@ -363,23 +373,22 @@ def selftest() -> int:
     with tempfile.TemporaryDirectory() as temporary:
         root = Path(temporary)
         (root / INPUT).mkdir()
-        cases = {"good": square(), "translucent": square(alpha=128), "stray": square(stray=True),
+        cases = {matching: square(), "translucent": square(alpha=128), "stray": square(stray=True),
                  "missing": None, "error": None}
-        entries = [{"id": name, "width": side, "height": side, "density": side / point_width}
+        entries = [{ID: name, WIDTH: side, HEIGHT: side, DENSITY: side / point_width}
                    for name in cases]
         (root / INPUT / MANIFEST).write_text(json.dumps(entries))
-        for lane in (REFERENCE_LANE, "lane"):
+        for lane in (REFERENCE_LANE, tested):
             (root / lane).mkdir()
         for name, image in cases.items():
-            write_png(root / REFERENCE_LANE / f"{name}.png", square())
+            write_png(capture(root, REFERENCE_LANE, name), square())
             if image is not None:
-                write_png(root / "lane" / f"{name}.png", image)
-        (root / "lane" / "error.error").write_text("unknown operation 255")
-        results = compare(root, REFERENCE_LANE, ["lane"])
-    expected_ok = {"good"}
-    failures = [name for name, row in results.items() if (row["lane"] == "ok") != (name in expected_ok)]
+                write_png(capture(root, tested, name), image)
+        capture(root, tested, "error", ".error").write_text("unknown operation")
+        results = compare(root, REFERENCE_LANE, [tested])
+    failures = [name for name, row in results.items() if (row[tested] == "ok") != (name == matching)]
     for name, row in results.items():
-        print(f"{name}: {row['lane']}")
+        print(f"{name}: {row[tested]}")
     if failures:
         print(f"selftest failed: {failures}", file=sys.stderr)
         return 1
