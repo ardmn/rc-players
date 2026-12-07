@@ -365,6 +365,13 @@
         (try? mirror(in: mountedDocument(in: view)).text) == compositionText
       }
       #expect(editor.isFirstResponder)
+      try await waitUntil("the carried draft is answered") { !view.hasOutstandingInput }
+
+      type("typed after the remount", into: editor)
+
+      try await waitUntil("the remounted editor receives later typing") {
+        (try? mirror(in: mountedDocument(in: view)).text) == "typed after the remount"
+      }
 
       view.load(try AndroidXTextInputDocument.bytes)
 
