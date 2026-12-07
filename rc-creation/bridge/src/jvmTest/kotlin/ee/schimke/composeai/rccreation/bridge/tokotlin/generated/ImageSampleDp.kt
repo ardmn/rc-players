@@ -4,6 +4,7 @@
 package ee.schimke.composeai.rccreation.bridge.tokotlin.generated
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import ee.schimke.composeai.rccreation.compose.layout.RemoteAlignment
 import ee.schimke.composeai.rccreation.compose.layout.RemoteBox
@@ -13,8 +14,9 @@ import ee.schimke.composeai.rccreation.compose.layout.RemoteImage
 import ee.schimke.composeai.rccreation.compose.modifier.RemoteModifier
 import ee.schimke.composeai.rccreation.compose.modifier.fillMaxSize
 import ee.schimke.composeai.rccreation.compose.modifier.size
+import ee.schimke.composeai.rccreation.compose.state.RemoteImageBitmap
+import ee.schimke.composeai.rccreation.compose.state.createNamedRemoteImageBitmap
 import ee.schimke.composeai.rccreation.compose.state.rdp
-import ee.schimke.composeai.rccreation.compose.state.rememberNamedRemoteImageBitmap
 import ee.schimke.composeai.rccreation.compose.state.rf
 import kotlin.io.encoding.Base64
 import org.jetbrains.skia.Image
@@ -29,10 +31,12 @@ private val Image42Png: String =
 @Composable
 @RemoteComposable
 fun ImageSampleDp() {
-  val image42 =
-    rememberNamedRemoteImageBitmap("hero") {
-      Image.makeFromEncoded(Base64.decode(Image42Png)).toComposeImageBitmap()
-    }
+  val image42 = remember {
+    RemoteImageBitmap.createNamedRemoteImageBitmap(
+      "hero",
+      Image.makeFromEncoded(Base64.decode(Image42Png)).toComposeImageBitmap(),
+    )
+  }
   RemoteBox(modifier = RemoteModifier.fillMaxSize(), contentAlignment = RemoteAlignment.Center) {
     RemoteImage(
       image42,

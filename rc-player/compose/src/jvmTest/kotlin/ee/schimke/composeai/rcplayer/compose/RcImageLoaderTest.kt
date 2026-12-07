@@ -259,6 +259,41 @@ class RcImageLoaderTest {
     assertTrue(document.composeSupportReport(availableImageIds = setOf(42)).fullyRenderable)
   }
 
+  @Test
+  fun aPlaceholderIsNotTakenForTheLoadReplacingIt() =
+    runSkikoComposeUiTest(size = Size(8f, 8f), density = Density(1f)) {
+      val second = CompletableDeferred<ImageBitmap?>()
+      val loader = RcImageLoader { bitmap ->
+        if (bitmap.data.decodeToString().endsWith("a.png")) redImage() else second.await()
+      }
+      val draw = RcDrawBitmapInt(42, 0, 0, 8, 8, 0, 0, 8, 8, 0)
+      val current = mutableStateOf(document(listOf(externalBitmap("a.png"), draw)))
+      setContent { RcComposePlayer(current.value, loader, Modifier.testTag("player")) }
+      waitForIdle()
+      // B loads with A drawn in its place; another document names B before that load finishes.
+      runOnIdle { current.value = document(listOf(externalBitmap("b.png"), draw)) }
+      waitForIdle()
+      runOnIdle { current.value = document(listOf(externalBitmap("b.png"), draw, draw)) }
+      waitForIdle()
+      second.complete(solidImage(Color.Blue))
+      waitForIdle()
+      assertEquals(Color.Blue, onNodeWithTag("player").captureToImage().toPixelMap()[4, 4])
+    }
+
+  @Test
+  fun aNewLoaderLoadsAgain() =
+    runSkikoComposeUiTest(size = Size(8f, 8f), density = Density(1f)) {
+      val current = mutableStateOf(RcImageLoader { redImage() })
+      val document =
+        document(listOf(externalBitmap(), RcDrawBitmapInt(42, 0, 0, 8, 8, 0, 0, 8, 8, 0)))
+      setContent { RcComposePlayer(document, current.value, Modifier.testTag("player")) }
+      waitForIdle()
+      assertEquals(Color.Red, onNodeWithTag("player").captureToImage().toPixelMap()[4, 4])
+      runOnIdle { current.value = RcImageLoader { solidImage(Color.Blue) } }
+      waitForIdle()
+      assertEquals(Color.Blue, onNodeWithTag("player").captureToImage().toPixelMap()[4, 4])
+    }
+
   private fun externalBitmap(name: String = "image.png") =
     RcBitmapData(
       42,

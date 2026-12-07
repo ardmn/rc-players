@@ -820,10 +820,17 @@ private class RcKotlinWriter(
         val variable = named[id]?.takeIf { it.type == RcNamedVariable.IMAGE_TYPE }
         if (variable != null) {
           // A named image keeps its name, so the host can still replace it.
-          import("ee.schimke.composeai.rccreation.compose.state.rememberNamedRemoteImageBitmap")
+          import(
+            "androidx.compose.runtime.remember",
+            "ee.schimke.composeai.rccreation.compose.state.RemoteImageBitmap",
+            "ee.schimke.composeai.rccreation.compose.state.createNamedRemoteImageBitmap",
+          )
           reportComputed(id, variable.name)
           val (name, domain) = domainOf(variable.name)
-          hoist("image$id", "rememberNamedRemoteImageBitmap(${quote(name)}$domain) { $decode }")
+          hoist(
+            "image$id",
+            "remember { RemoteImageBitmap.createNamedRemoteImageBitmap(${quote(name)}, $decode$domain) }",
+          )
         } else {
           import(
             "androidx.compose.runtime.remember",
@@ -1642,8 +1649,8 @@ private class RcKotlinWriter(
     return when (full.substring(0, separator)) {
       "USER" -> name to ""
       "SYSTEM" -> {
-        import("ee.schimke.composeai.rccreation.compose.state.RemoteState")
-        name to ", domain = RemoteState.Domain.System"
+        import("ee.schimke.composeai.rccreation.compose.state.RemoteValue")
+        name to ", domain = RemoteValue.Domain.System"
       }
       else -> {
         gap(

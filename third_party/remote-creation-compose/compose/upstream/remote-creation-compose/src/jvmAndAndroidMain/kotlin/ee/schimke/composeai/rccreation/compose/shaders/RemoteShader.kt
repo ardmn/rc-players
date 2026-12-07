@@ -17,23 +17,23 @@
 package ee.schimke.composeai.rccreation.compose.shaders
 
 import androidx.annotation.RestrictTo
-import ee.schimke.composeai.rccreation.common.PaintBundle
 import ee.schimke.composeai.rccreation.compose.capture.RemoteComposeCreationState
 import ee.schimke.composeai.rccreation.compose.state.RemoteMatrix3x3
 import ee.schimke.composeai.rccreation.compose.state.RemoteMatrix3x3.Companion.createIdentity
+import ee.schimke.composeai.rccreation.document.RemotePaintWriter
 
-/** A remote representation of a shader that can be serialized and applied to a paint bundle. */
+/** A remote representation of a shader that can be serialized and applied to a paint writer. */
 @RestrictTo(RestrictTo.Scope.LIBRARY_GROUP)
 public abstract class RemoteShader {
     /**
-     * Applies this shader to the [paintBundle] using the provided [creationState].
+     * Applies this shader to the [paintWriter] using the provided [creationState].
      *
      * @param creationState The state of the remote creation session.
-     * @param paintBundle The paint bundle to configure with this shader.
+     * @param paintWriter The paint writer to configure with this shader.
      */
     public abstract fun apply(
         creationState: RemoteComposeCreationState,
-        paintBundle: PaintBundle,
+        paintWriter: RemotePaintWriter,
     )
 
     /**

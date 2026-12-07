@@ -16,6 +16,7 @@
 
 package ee.schimke.composeai.rccreation.compose.modifier
 
+import androidx.compose.runtime.Stable
 import ee.schimke.composeai.rccreation.compose.shapes.RemoteRectangleShape
 import ee.schimke.composeai.rccreation.compose.state.RemoteFloat
 
@@ -32,6 +33,7 @@ import ee.schimke.composeai.rccreation.compose.state.RemoteFloat
  * @return a [RemoteModifier] that scales content by [scaleX] and [scaleY]
  * @see graphicsLayer
  */
+@Stable
 public fun RemoteModifier.scale(scaleX: RemoteFloat, scaleY: RemoteFloat): RemoteModifier =
     graphicsLayer(scaleX = scaleX, scaleY = scaleY, shape = RemoteRectangleShape)
 
@@ -45,5 +47,6 @@ public fun RemoteModifier.scale(scaleX: RemoteFloat, scaleY: RemoteFloat): Remot
  * @return a [RemoteModifier] that uniformly scales content by [scale]
  * @see graphicsLayer
  */
+@Stable
 public fun RemoteModifier.scale(scale: RemoteFloat): RemoteModifier =
     scale(scaleX = scale, scaleY = scale)

@@ -1,6 +1,7 @@
 package ee.schimke.composeai.rccreation.bridge
 
 import ee.schimke.composeai.rccreation.common.RemoteDocumentWriter
+import ee.schimke.composeai.rccreation.compose.capture.RemoteComposeWriterAdapter
 import ee.schimke.composeai.rccreation.compose.state.RemoteFloat
 import ee.schimke.composeai.rccreation.compose.vector.RemoteAnimatedVector
 import ee.schimke.composeai.rccreation.compose.vector.RemoteAnimatedVectorGroup
@@ -71,7 +72,7 @@ class AnimatedVectorEvaluationTest {
   /** `RemoteAnimatedVector.draw(writer, progress)`: evaluated as it is written. */
   private fun written(vector: RemoteAnimatedVector, progress: Float): Drawn {
     val writer = RemoteDocumentWriter(48, 48)
-    writer.root { vector.draw(this, progress) }
+    writer.root { vector.draw(RemoteComposeWriterAdapter(this), progress) }
     return drawn(writer.encodeToByteArray())
   }
 

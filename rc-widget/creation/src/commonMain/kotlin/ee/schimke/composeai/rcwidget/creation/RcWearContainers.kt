@@ -11,7 +11,7 @@ import ee.schimke.composeai.rccreation.compose.modifier.fillMaxSize
 import ee.schimke.composeai.rccreation.compose.modifier.padding
 import ee.schimke.composeai.rccreation.compose.state.RemoteColor
 import ee.schimke.composeai.rccreation.compose.state.RemoteDp
-import ee.schimke.composeai.rccreation.compose.state.RemoteState
+import ee.schimke.composeai.rccreation.compose.state.RemoteValue
 import ee.schimke.composeai.rcwidget.RcWearContainer
 import ee.schimke.composeai.rcwidget.RcWearFrame
 import ee.schimke.composeai.rcwidget.RcWearHost
@@ -60,14 +60,14 @@ public fun RcWearTemplateContainer(
   content: @Composable () -> Unit,
 ) {
   fun named(name: String, default: Float) =
-    RemoteDp.createNamedRemoteDp(name, default, RemoteState.Domain.User)
+    RemoteDp.createNamedRemoteDp(name, default, RemoteValue.Domain.User)
   val defaultFill = background?.base ?: Color(RcWearContainer.DEFAULT_SURFACE_ARGB)
   RcWearContainerFrame(
     fill =
       RemoteColor.createNamedRemoteColor(
         RcWearContainer.COLOR,
         defaultFill.toArgb(),
-        RemoteState.Domain.User,
+        RemoteValue.Domain.User,
       ),
     cornerRadius = named(RcWearContainer.CORNER_RADIUS, defaults.cornerRadiusDp),
     horizontalPadding = named(RcWearContainer.HORIZONTAL_PADDING, defaults.horizontalPaddingDp),

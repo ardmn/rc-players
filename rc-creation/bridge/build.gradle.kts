@@ -36,8 +36,8 @@ kotlin {
     commonTest.dependencies { implementation(kotlin("test")) }
     getByName("jvmTest").dependencies {
       implementation(libs.kotlinx.coroutines.core)
-      // AndroidX alpha22: its writer for byte-equality tests of what the fork writes, and its
-      // reader (remote-core) for read-back tests.
+      // AndroidX at the fork's baseline (see below): its writer for byte-equality tests of what
+      // the fork writes, and its reader (remote-core) for read-back tests.
       implementation(libs.compose.remote.creation.core)
       // The `toRemoteComposeKotlin` round trip: its generated sources are creation-API code, so
       // they compile here, against the fork, beside the samples they were generated from.
@@ -74,3 +74,17 @@ composeAiMavenPublishing {
       "RcHostBridge: one creation-side contract for host-owned values, actions and Compose content, written into a document or fed straight to an in-process player. Experimental.",
   )
 }
+
+// The byte-equality tests compare the fork with the AndroidX release it was synced to, which can
+// trail the release the published modules build against (`compose-remote` in the catalog). Only
+// jvmTest resolves AndroidX here; pin it to the fork's baseline.
+configurations
+  .matching { it.name.startsWith("jvmTest") }
+  .configureEach {
+    resolutionStrategy.eachDependency {
+      if (requested.group == "androidx.compose.remote") {
+        useVersion(libs.versions.rc.creation.fork.remote.compose.get())
+        because("the fork is synced to this AndroidX release (third_party/remote-creation-compose)")
+      }
+    }
+  }

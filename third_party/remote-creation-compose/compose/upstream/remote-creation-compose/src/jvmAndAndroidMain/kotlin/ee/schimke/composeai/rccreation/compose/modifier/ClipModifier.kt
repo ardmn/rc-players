@@ -16,6 +16,7 @@
 
 package ee.schimke.composeai.rccreation.compose.modifier
 
+import androidx.compose.runtime.Stable
 import ee.schimke.composeai.rccreation.common.RemoteModifierOperation
 import ee.schimke.composeai.rccreation.compose.capture.RemoteDensityBehavior
 import ee.schimke.composeai.rccreation.compose.layout.RemoteLayoutDirection
@@ -26,52 +27,54 @@ import ee.schimke.composeai.rccreation.compose.shapes.RemoteRectangleShape
 import ee.schimke.composeai.rccreation.compose.shapes.RemoteRoundedCornerShape
 import ee.schimke.composeai.rccreation.compose.shapes.RemoteShape
 import ee.schimke.composeai.rccreation.compose.shapes.toDimension
+import ee.schimke.composeai.rccreation.compose.state.InternalRemoteStateScope
 import ee.schimke.composeai.rccreation.compose.state.RemoteStateScope
 import ee.schimke.composeai.rccreation.compose.state.min
 
-internal class ClipModifier(val shape: RemoteShape = RemoteRectangleShape) :
+internal data class ClipModifier(val shape: RemoteShape = RemoteRectangleShape) :
     RemoteModifier.Element {
     // KMP (rc-players): `RemoteWriter` takes a `RemoteModifierOperation`, where upstream builds
     // `remote-creation-core`'s `RecordingModifier.Element`.
-    override fun RemoteStateScope.toRemoteModifierOperation(): RemoteModifierOperation {
-        if (shape == RemoteRectangleShape) return RemoteModifierOperation.ClipRect
-        if (shape == RemoteCircleShape) {
-            val component = remoteComponent()
-            val remoteSize = RemoteSize(component.width, component.height)
-            val radius =
-                if (densityBehavior == RemoteDensityBehavior.Dp) {
-                    min(remoteSize.width, remoteSize.height) / remoteDensity.density / 2f
-                } else {
-                    min(remoteSize.width, remoteSize.height) / 2f
-                }
-            return RemoteModifierOperation.RoundedClipRect(
-                radius.floatId,
-                radius.floatId,
-                radius.floatId,
-                radius.floatId,
-            )
+    override fun RemoteStateScope.toRemoteModifierOperation(): RemoteModifierOperation =
+        with(this as InternalRemoteStateScope) {
+            if (shape == RemoteRectangleShape) return RemoteModifierOperation.ClipRect
+            if (shape == RemoteCircleShape) {
+                val component = remoteComponent()
+                val remoteSize = RemoteSize(component.width, component.height)
+                val radius =
+                    if (densityBehavior == RemoteDensityBehavior.Dp) {
+                        min(remoteSize.width, remoteSize.height) / density.density / 2f
+                    } else {
+                        min(remoteSize.width, remoteSize.height) / 2f
+                    }
+                return RemoteModifierOperation.RoundedClipRect(
+                    radius.floatId,
+                    radius.floatId,
+                    radius.floatId,
+                    radius.floatId,
+                )
+            }
+            if (shape is RemoteRoundedCornerShape) {
+                val component = remoteComponent()
+                val remoteSize = RemoteSize(component.width, component.height)
+                val isRtl = layoutDirection == RemoteLayoutDirection.Rtl
+                return RemoteModifierOperation.RoundedClipRect(
+                    (if (isRtl) shape.topEnd else shape.topStart)
+                        .toDimension(remoteSize, density, densityBehavior)
+                        .floatId,
+                    (if (isRtl) shape.topStart else shape.topEnd)
+                        .toDimension(remoteSize, density, densityBehavior)
+                        .floatId,
+                    (if (isRtl) shape.bottomEnd else shape.bottomStart)
+                        .toDimension(remoteSize, density, densityBehavior)
+                        .floatId,
+                    (if (isRtl) shape.bottomStart else shape.bottomEnd)
+                        .toDimension(remoteSize, density, densityBehavior)
+                        .floatId,
+                )
+            }
+            return RemoteModifierOperation.ClipRect
         }
-        if (shape is RemoteRoundedCornerShape) {
-            val component = remoteComponent()
-            val remoteSize = RemoteSize(component.width, component.height)
-            val isRtl = layoutDirection == RemoteLayoutDirection.Rtl
-            return RemoteModifierOperation.RoundedClipRect(
-                (if (isRtl) shape.topEnd else shape.topStart)
-                    .toDimension(remoteSize, remoteDensity, densityBehavior)
-                    .floatId,
-                (if (isRtl) shape.topStart else shape.topEnd)
-                    .toDimension(remoteSize, remoteDensity, densityBehavior)
-                    .floatId,
-                (if (isRtl) shape.bottomEnd else shape.bottomStart)
-                    .toDimension(remoteSize, remoteDensity, densityBehavior)
-                    .floatId,
-                (if (isRtl) shape.bottomStart else shape.bottomEnd)
-                    .toDimension(remoteSize, remoteDensity, densityBehavior)
-                    .floatId,
-            )
-        }
-        return RemoteModifierOperation.ClipRect
-    }
 }
 
 /**
@@ -83,5 +86,6 @@ internal class ClipModifier(val shape: RemoteShape = RemoteRectangleShape) :
  * @param shape The [RemoteShape] to clip the content to.
  * @return a [RemoteModifier] that clips the content to [shape]
  */
+@Stable
 public fun RemoteModifier.clip(shape: RemoteShape = RemoteRectangleShape): RemoteModifier =
     then(ClipModifier(shape))

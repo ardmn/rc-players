@@ -16,6 +16,7 @@
 
 package ee.schimke.composeai.rccreation.compose.modifier
 
+import androidx.compose.runtime.Stable
 import ee.schimke.composeai.rccreation.compose.shapes.RemoteRectangleShape
 import ee.schimke.composeai.rccreation.compose.state.RemoteFloat
 
@@ -29,5 +30,6 @@ import ee.schimke.composeai.rccreation.compose.state.RemoteFloat
  * @return a [RemoteModifier] that draws content with the modified [alpha]
  * @see graphicsLayer
  */
+@Stable
 public fun RemoteModifier.alpha(alpha: RemoteFloat): RemoteModifier =
     graphicsLayer(alpha = alpha, shape = RemoteRectangleShape)

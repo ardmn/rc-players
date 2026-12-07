@@ -60,11 +60,11 @@ internal data class DrawMesh2DWriterOp(
                 red = arrays[5],
                 green = arrays[6],
                 blue = arrays[7],
-                antialiasWidth = antialiasWidth?.getFloatIdForCreationState(creationState),
+                antialiasWidth = antialiasWidth?.let { creationState.getFloatId(it) },
             )
         writer.drawMesh2D(
             meshId,
-            imageId = image?.getIdForCreationState(creationState) ?: 0,
+            imageId = image?.let { creationState.getId(it) } ?: 0,
             blend = Mesh2D.BLEND_MODULATE,
         )
     }

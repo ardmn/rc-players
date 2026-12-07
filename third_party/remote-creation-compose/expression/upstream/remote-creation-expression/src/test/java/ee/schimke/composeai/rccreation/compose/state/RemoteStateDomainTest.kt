@@ -18,11 +18,14 @@ package ee.schimke.composeai.rccreation.compose.state
 
 import androidx.compose.remote.core.CoreDocument
 import androidx.compose.remote.core.RemoteComposeBuffer
+import androidx.compose.remote.core.operations.FloatConstant
 import androidx.compose.remote.core.operations.NamedVariable
 import com.google.common.truth.Truth.assertThat
 import ee.schimke.composeai.rccreation.compose.capture.RemoteComposeCreationState
 import ee.schimke.composeai.rccreation.compose.capture.RemoteDensity
+import ee.schimke.composeai.rccreation.document.RemoteDocumentWriter
 import java.io.ByteArrayInputStream
+import java.lang.reflect.Proxy
 import kotlin.test.assertFailsWith
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -31,61 +34,102 @@ import org.junit.runners.JUnit4
 @RunWith(JUnit4::class)
 class RemoteStateDomainTest {
 
-    private object HomeDomain : RemoteState.Domain("HOME")
+    private object HomeDomain : RemoteValue.Domain("HOME")
 
     @Test
     fun builtInAndCustomDomains_toStringAndPrefixed() {
-        val home = RemoteState.Domain("HOME")
+        val home = RemoteValue.Domain("HOME")
 
-        assertThat(RemoteState.Domain.User.toString()).isEqualTo("USER")
-        assertThat(RemoteState.Domain.System.toString()).isEqualTo("SYSTEM")
-        assertThat(RemoteState.Domain.None.toString()).isEqualTo("")
+        assertThat(RemoteValue.Domain.User.toString()).isEqualTo("USER")
+        assertThat(RemoteValue.Domain.System.toString()).isEqualTo("SYSTEM")
+        assertThat(RemoteValue.Domain.None.toString()).isEqualTo("")
         assertThat(home.toString()).isEqualTo("HOME")
         assertThat(HomeDomain.toString()).isEqualTo("HOME")
 
-        assertThat(RemoteState.Domain.User.prefixed("shutter.is_open"))
+        assertThat(RemoteValue.Domain.User.prefixed("shutter.is_open"))
             .isEqualTo("USER:shutter.is_open")
-        assertThat(RemoteState.Domain.System.prefixed("heart_rate_bpm"))
+        assertThat(RemoteValue.Domain.System.prefixed("heart_rate_bpm"))
             .isEqualTo("SYSTEM:heart_rate_bpm")
-        assertThat(RemoteState.Domain.None.prefixed("raw_value")).isEqualTo("raw_value")
+        assertThat(RemoteValue.Domain.None.prefixed("raw_value")).isEqualTo("raw_value")
         assertThat(home.prefixed("sun.elevation")).isEqualTo("HOME:sun.elevation")
     }
 
     @Test
     fun domainEqualityAndHashCode() {
-        val home = RemoteState.Domain("HOME")
-        val homeDuplicate = RemoteState.Domain("HOME")
+        val home = RemoteValue.Domain("HOME")
+        val homeDuplicate = RemoteValue.Domain("HOME")
 
-        assertThat(RemoteState.Domain("USER")).isEqualTo(RemoteState.Domain.User)
-        assertThat(RemoteState.Domain("USER").hashCode())
-            .isEqualTo(RemoteState.Domain.User.hashCode())
-        assertThat(RemoteState.Domain("SYSTEM")).isEqualTo(RemoteState.Domain.System)
-        assertThat(RemoteState.Domain(null)).isEqualTo(RemoteState.Domain.None)
-        assertThat(RemoteState.Domain(null).hashCode())
-            .isEqualTo(RemoteState.Domain.None.hashCode())
+        assertThat(RemoteValue.Domain("USER")).isEqualTo(RemoteValue.Domain.User)
+        assertThat(RemoteValue.Domain("USER").hashCode())
+            .isEqualTo(RemoteValue.Domain.User.hashCode())
+        assertThat(RemoteValue.Domain("SYSTEM")).isEqualTo(RemoteValue.Domain.System)
+        assertThat(RemoteValue.Domain(null)).isEqualTo(RemoteValue.Domain.None)
+        assertThat(RemoteValue.Domain(null).hashCode())
+            .isEqualTo(RemoteValue.Domain.None.hashCode())
         assertThat(home).isEqualTo(homeDuplicate)
         assertThat(home).isEqualTo(HomeDomain)
         assertThat(home.hashCode()).isEqualTo(HomeDomain.hashCode())
-        assertThat(home).isNotEqualTo(RemoteState.Domain.User)
-        assertThat(home).isNotEqualTo(RemoteState.Domain.System)
-        assertThat(home).isNotEqualTo(RemoteState.Domain.None)
+        assertThat(home).isNotEqualTo(RemoteValue.Domain.User)
+        assertThat(home).isNotEqualTo(RemoteValue.Domain.System)
+        assertThat(home).isNotEqualTo(RemoteValue.Domain.None)
     }
 
     @Test
     fun invalidDomainNamespace_throwsIllegalArgumentException() {
-        assertFailsWith<IllegalArgumentException> { RemoteState.Domain("") }
-        assertFailsWith<IllegalArgumentException> { RemoteState.Domain("HOME:SUB") }
-        assertFailsWith<IllegalArgumentException> { RemoteState.Domain(":HOME") }
+        assertFailsWith<IllegalArgumentException> { RemoteValue.Domain("") }
+        assertFailsWith<IllegalArgumentException> { RemoteValue.Domain("HOME:SUB") }
+        assertFailsWith<IllegalArgumentException> { RemoteValue.Domain(":HOME") }
     }
 
     @Test
     fun namedStatesAcrossDomains_writeDistinctQualifiedVariables() {
-        val home = RemoteState.Domain("HOME")
+        val home = RemoteValue.Domain("HOME")
+        val rawBuffer = RemoteComposeBuffer().apply { header(100, 100, 1f, 0L) }
+        var nextId = 42
+        val testWriter =
+            Proxy.newProxyInstance(
+                RemoteDocumentWriter::class.java.classLoader,
+                arrayOf(RemoteDocumentWriter::class.java),
+            ) { _, method, args ->
+                when {
+                    method.name == "allocateId" -> nextId++
+                    method.name == "setNamedVariable" -> {
+                        rawBuffer.setNamedVariable(
+                            args[0] as Int,
+                            args[1] as String,
+                            args[2] as Int,
+                        )
+                        Unit
+                    }
+                    method.name.startsWith("addNamedFloat") -> {
+                        val id = nextId++
+                        rawBuffer.setNamedVariable(id, args[0] as String, NamedVariable.FLOAT_TYPE)
+                        FloatConstant.apply(rawBuffer.buffer, id, args[1] as Float)
+                        id
+                    }
+                    method.name.startsWith("addNamedInt") -> {
+                        val id = nextId++
+                        rawBuffer.setNamedVariable(id, args[0] as String, NamedVariable.INT_TYPE)
+                        rawBuffer.addInteger(id, args[1] as Int)
+                        id
+                    }
+                    method.name.startsWith("addIntConstant") -> {
+                        val id = nextId++
+                        rawBuffer.addInteger(id, args[0] as Int)
+                        id
+                    }
+                    method.name.startsWith("addNamedString") -> {
+                        val id = nextId++
+                        rawBuffer.setNamedVariable(id, args[0] as String, NamedVariable.STRING_TYPE)
+                        rawBuffer.addText(id, args[1] as String)
+                        id
+                    }
+                    else -> throw UnsupportedOperationException(method.name)
+                }
+            } as RemoteDocumentWriter
         val creationState =
             RemoteComposeCreationState().apply {
-                // KMP (rc-players): the fork's writer for
-                // `RemoteComposeWriter(RcPlatformServices.None)`.
-                document = testDocumentWriter()
+                document = testWriter
                 remoteDensity = RemoteDensity(1f.rf, 1f.rf)
             }
 
@@ -100,7 +144,7 @@ class RemoteStateDomainTest {
             RemoteFloat.createNamedRemoteFloat(
                 "temperature",
                 20.0f,
-                domain = RemoteState.Domain.None,
+                domain = RemoteValue.Domain.None,
             )
         val sunAboveHorizon =
             RemoteBoolean.createNamedRemoteBoolean("sun.above_horizon", true, domain = home)
@@ -108,24 +152,23 @@ class RemoteStateDomainTest {
             RemoteInt.createNamedRemoteInt(
                 "heart_rate_bpm",
                 72,
-                domain = RemoteState.Domain.System,
+                domain = RemoteValue.Domain.System,
             )
         val roomLabel = RemoteString.createNamedRemoteString("room.label", "Living Room")
 
-        val cardTempId = cardTemperature.getIdForCreationState(creationState)
-        val homeTempId = homeOutdoorTemperature.getIdForCreationState(creationState)
-        val homeTempAgainId = homeOutdoorTemperatureAgain.getIdForCreationState(creationState)
-        val rawTempId = rawTemperature.getIdForCreationState(creationState)
-        val sunUpId = sunAboveHorizon.getIdForCreationState(creationState)
-        val heartRateId = heartRate.getIdForCreationState(creationState)
-        val roomLabelId = roomLabel.getIdForCreationState(creationState)
+        val cardTempId = creationState.getId(cardTemperature)
+        val homeTempId = creationState.getId(homeOutdoorTemperature)
+        val homeTempAgainId = creationState.getId(homeOutdoorTemperatureAgain)
+        val rawTempId = creationState.getId(rawTemperature)
+        val sunUpId = creationState.getId(sunAboveHorizon)
+        val heartRateId = creationState.getId(heartRate)
+        val roomLabelId = creationState.getId(roomLabel)
 
         assertThat(homeTempAgainId).isEqualTo(homeTempId)
         assertThat(setOf(cardTempId, homeTempId, rawTempId, sunUpId, heartRateId)).hasSize(5)
         assertThat(roomLabelId).isGreaterThan(0)
 
-        // KMP (rc-players): the Kotlin writer has no `RemoteComposeBuffer`; the bytes it wrote.
-        val bytes = creationState.documentBytes()
+        val bytes = rawBuffer.buffer.cloneBytes()
         val decoded =
             CoreDocument().apply {
                 initFromBuffer(RemoteComposeBuffer.fromInputStream(ByteArrayInputStream(bytes)))

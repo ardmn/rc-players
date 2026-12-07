@@ -33,6 +33,7 @@ import ee.schimke.composeai.rccreation.compose.state.RemoteStateScope
 import ee.schimke.composeai.rccreation.compose.state.RemoteString
 import ee.schimke.composeai.rccreation.compose.state.RemoteTextUnit
 import ee.schimke.composeai.rccreation.compose.state.RemoteTextUnitType
+import ee.schimke.composeai.rccreation.compose.state.densityBehavior
 import ee.schimke.composeai.rccreation.compose.state.rf
 import ee.schimke.composeai.rccreation.compose.state.rsp
 import ee.schimke.composeai.rccreation.compose.state.toDp
@@ -47,6 +48,8 @@ import ee.schimke.composeai.rccreation.compose.text.RemoteTextDecoration
 import ee.schimke.composeai.rccreation.compose.text.RemoteTextOverflow
 import ee.schimke.composeai.rccreation.compose.text.RemoteTextStyle
 import ee.schimke.composeai.rccreation.compose.text.combineFontSettings
+import ee.schimke.composeai.rccreation.document.MaybeVariableFloat
+import ee.schimke.composeai.rccreation.document.mvf
 
 /**
  * Creates a text component that displays [text].
@@ -216,26 +219,27 @@ internal class RemoteTextNode : RemoteComposeNode() {
     var fontVariationSettings: RemoteFontVariation.Settings? = null
     var fontFeatureSettings: String? = null
 
+    @Suppress("PrimitiveInCollection")
     private fun extractFontSettings(
         settings: List<RemoteFontVariation.Setting>?,
         creationState: RemoteComposeCreationState,
-    ): Pair<Array<String>?, FloatArray?> {
+    ): Pair<Array<String>?, List<MaybeVariableFloat>?> {
         val size = settings?.size ?: return Pair(null, null)
 
         val fontAxisNames = Array(size) { settings[it].axisName }
-        val fontAxisValues =
-            FloatArray(size) { settings[it].value.getFloatIdForCreationState(creationState) }
+        val fontAxisValues = List(size) { creationState.getMaybeVariableFloat(settings[it].value) }
 
         return Pair(fontAxisNames, fontAxisValues)
     }
 
+    @Suppress("PrimitiveInCollection")
     override fun render(creationState: RemoteComposeCreationState, remoteCanvas: RemoteCanvas) {
-        val textIdValue = text.getIdForCreationState(creationState)
+        val textIdValue = creationState.getId(text)
 
         val colorInt = color.constantValueOrNull ?: BlackArgb
         val colorId =
             if (!color.hasConstantValue) {
-                color.getIdForCreationState(creationState)
+                creationState.getId(color)
             } else {
                 -1
             }
@@ -253,11 +257,11 @@ internal class RemoteTextNode : RemoteComposeNode() {
         // density squared. A size that is not constant stays the pixel expression the core reads
         // unscaled.
         val fontSizePxId =
-            dpDocumentFontSizeDp(scope)?.getFloatIdForCreationState(creationState)
-                ?: fontSize.toPx(remoteDensity).getFloatIdForCreationState(creationState)
+            dpDocumentFontSizeDp(scope)?.let { creationState.getFloatId(it) }
+                ?: creationState.getFloatId(fontSize.toPx(remoteDensity))
 
-        val letterSpacingId = letterSpacing.getFloatIdForCreationState(creationState)
-        val lineHeightMultiplyId = lineHeightMultiply.getFloatIdForCreationState(creationState)
+        val letterSpacingValue = creationState.getMaybeVariableFloat(letterSpacing)
+        val lineHeightMultiplyValue = creationState.getMaybeVariableFloat(lineHeightMultiply)
 
         val resolvedTextAlign =
             when (textAlign) {
@@ -276,15 +280,18 @@ internal class RemoteTextNode : RemoteComposeNode() {
                 else -> textAlign
             }
 
-        val unadjustedFontWeight = fontWeight.getFloatIdForCreationState(creationState)
+        val unadjustedFontWeight = creationState.getMaybeVariableFloat(fontWeight)
         val adjustedFontWeight =
-            if (unadjustedFontWeight.isNaN()) {
+            if (unadjustedFontWeight.isVariable) {
                 // If it's a variable, we currently don't support host-side adjustment.
                 unadjustedFontWeight
             } else {
-                unadjustedFontWeight
-                    .plus(fontWeightAdjustment)
-                    .coerceIn(FONT_WEIGHT_MIN, FONT_WEIGHT_MAX)
+                (unadjustedFontWeight.floatValue + fontWeightAdjustment)
+                    .coerceIn(
+                        FONT_WEIGHT_MIN,
+                        FONT_WEIGHT_MAX,
+                    )
+                    .mvf
             }
 
         // KMP (rc-players): written through a `WriterOp`, where upstream calls `document` here.
@@ -299,22 +306,24 @@ internal class RemoteTextNode : RemoteComposeNode() {
                     minFontSize = minFontSize ?: -1f,
                     maxFontSize = maxFontSize ?: -1f,
                     fontStyle = fontStyle.value,
-                    fontWeight = adjustedFontWeight,
-                    fontFamilyId = fontFamily?.let { creationState.document.addText(it) } ?: -1,
+                    fontWeight = adjustedFontWeight.floatValue,
+                    fontFamilyId = fontFamily?.let { creationState.document.addText(it).id } ?: -1,
                     textAlign = resolvedTextAlign.value,
                     overflow = overflow.value,
                     maxLines = maxLines,
-                    letterSpacing = letterSpacingId,
+                    letterSpacing = letterSpacingValue.floatValue,
                     lineHeightAdd = lineHeightAdd ?: 0f,
-                    lineHeightMultiplier = lineHeightMultiplyId,
+                    lineHeightMultiplier = lineHeightMultiplyValue.floatValue,
                     lineBreakStrategy = lineBreakStrategy,
                     hyphenationFrequency = hyphenationFrequency,
                     underline = textDecoration.contains(RemoteTextDecoration.Underline),
                     strikethrough = textDecoration.contains(RemoteTextDecoration.LineThrough),
                     fontAxisIds =
-                        fontAxisNames?.map { creationState.document.addText(it) }?.toIntArray()
+                        fontAxisNames?.map { creationState.document.addText(it).id }?.toIntArray()
                             ?: intArrayOf(),
-                    fontAxisValues = fontAxisValues ?: floatArrayOf(),
+                    fontAxisValues =
+                        fontAxisValues?.let { v -> FloatArray(v.size) { v[it].floatValue } }
+                            ?: floatArrayOf(),
                 ),
             ),
         )

@@ -23,8 +23,10 @@ import androidx.compose.runtime.remember
 import ee.schimke.composeai.rccreation.compose.action.RemoteAction
 import ee.schimke.composeai.rccreation.compose.modifier.RemoteModifier
 import ee.schimke.composeai.rccreation.compose.modifier.drawWithContent
+import ee.schimke.composeai.rccreation.compose.state.InternalRemoteStateScope
 import ee.schimke.composeai.rccreation.compose.state.RemoteFloat
 import ee.schimke.composeai.rccreation.compose.state.RemoteStateScope
+import ee.schimke.composeai.rccreation.compose.state.resolveComponentToken
 
 internal val LocalRemoteComponentToken: ProvidableCompositionLocal<RemoteComponentToken?> =
     compositionLocalOf {
@@ -42,6 +44,7 @@ internal val LocalRemoteComponentToken: ProvidableCompositionLocal<RemoteCompone
  *   draw commands).
  *
  * @return [RemoteComponent] bound to the current layout component in composition
+ * @throws IllegalStateException if called outside a RemoteCompose layout component
  */
 @Composable
 @RemoteComposable
@@ -67,5 +70,6 @@ public fun remoteComponent(): RemoteComponent {
  */
 public fun RemoteStateScope.remoteComponent(): RemoteComponent {
     val token = resolveComponentToken()
-    return if (token != null) RemoteComponent(token) else RemoteComponent(this)
+    return if (token != null) RemoteComponent(token)
+    else RemoteComponent(this as InternalRemoteStateScope)
 }

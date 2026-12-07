@@ -20,7 +20,6 @@ package ee.schimke.composeai.rccreation.wear.material3
 import androidx.annotation.RestrictTo
 import androidx.compose.runtime.ProvidableCompositionLocal
 import androidx.compose.runtime.compositionLocalOf
-import androidx.compose.ui.graphics.Color
 import ee.schimke.composeai.rccreation.compose.state.RemoteColor
 
 /**
@@ -33,8 +32,8 @@ import ee.schimke.composeai.rccreation.compose.state.RemoteColor
  * adjusts when the background color changes. For example, on a dark background, text should be
  * light, and on a light background, text should be dark.
  *
- * Defaults to [Color.White] if no color has been explicitly set.
+ * Defaults to [RemoteColor.White] if no color has been explicitly set.
  */
 public val LocalRemoteContentColor: ProvidableCompositionLocal<RemoteColor> = compositionLocalOf {
-    RemoteColor(Color.White)
+    RemoteColor.White
 }

@@ -16,23 +16,31 @@
 
 package ee.schimke.composeai.rccreation.compose.modifier
 
+import androidx.compose.runtime.Stable
 import ee.schimke.composeai.rccreation.common.RemoteModifierOperation
+import ee.schimke.composeai.rccreation.compose.state.InternalRemoteStateScope
 import ee.schimke.composeai.rccreation.compose.state.RemoteInt
 import ee.schimke.composeai.rccreation.compose.state.RemoteStateScope
 
-internal class VisibilityModifier(public val visible: RemoteInt) : RemoteModifier.Element {
+internal data class VisibilityModifier(public val visible: RemoteInt) : RemoteModifier.Element {
     // KMP (rc-players): `RemoteWriter` takes a `RemoteModifierOperation`, where upstream builds
     // `remote-creation-core`'s `RecordingModifier.Element`.
     override fun RemoteStateScope.toRemoteModifierOperation(): RemoteModifierOperation =
-        RemoteModifierOperation.Visibility(visible.id)
+        with(this as InternalRemoteStateScope) {
+            RemoteModifierOperation.Visibility(visible.id)
+        }
 }
+
+// KMP (rc-players): no `visibility(RemoteEnum<RemoteVisibility>)`; `RemoteVisibility` is not in
+// the sources the fork is made from.
 
 /**
  * Sets the visibility of the element.
  *
- * @param visible A [RemoteInt] indicating visibility (`Component.Visibility.VISIBLE`, `INVISIBLE`,
- *   or `GONE`).
+ * @param visible A [RemoteInt] indicating visibility (e.g. [RemoteVisibility.Visible],
+ *   [RemoteVisibility.Invisible], or [RemoteVisibility.Gone]).
  * @return a [RemoteModifier] that sets visibility to [visible]
  */
+@Stable
 public fun RemoteModifier.visibility(visible: RemoteInt): RemoteModifier =
     then(VisibilityModifier(visible))

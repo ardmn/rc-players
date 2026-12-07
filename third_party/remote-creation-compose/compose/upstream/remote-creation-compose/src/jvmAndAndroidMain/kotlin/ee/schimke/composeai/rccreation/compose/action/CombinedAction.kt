@@ -16,6 +16,7 @@
 
 package ee.schimke.composeai.rccreation.compose.action
 
+import androidx.compose.runtime.Stable
 import ee.schimke.composeai.rccreation.common.RemoteActionData
 import ee.schimke.composeai.rccreation.compose.state.RemoteStateScope
 
@@ -28,6 +29,7 @@ import ee.schimke.composeai.rccreation.compose.state.RemoteStateScope
  * @param actions The actions to combine.
  * @return a [RemoteAction] that runs all [actions] in order
  */
+@Stable
 public fun combinedAction(vararg actions: RemoteAction): RemoteAction = CombinedAction(*actions)
 
 internal class CombinedAction(public vararg val actions: RemoteAction) : RemoteAction {
@@ -36,4 +38,14 @@ internal class CombinedAction(public vararg val actions: RemoteAction) : RemoteA
     override fun RemoteStateScope.toRemoteActionData(): List<RemoteActionData> = actions.flatMap {
         resolveAction(it)
     }
+
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is CombinedAction) return false
+        return actions.contentEquals(other.actions)
+    }
+
+    override fun hashCode(): Int = actions.contentHashCode()
+
+    override fun toString(): String = "CombinedAction(actions=${actions.contentToString()})"
 }

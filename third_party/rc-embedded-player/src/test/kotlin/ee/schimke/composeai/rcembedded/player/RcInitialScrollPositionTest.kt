@@ -30,6 +30,7 @@ import androidx.compose.remote.creation.compose.modifier.RemoteScrollState
 import androidx.compose.remote.creation.compose.modifier.background
 import androidx.compose.remote.creation.compose.modifier.horizontalScroll
 import androidx.compose.remote.creation.compose.modifier.size
+import androidx.compose.remote.creation.compose.state.MutableRemoteFloat
 import androidx.compose.remote.creation.compose.state.rc
 import androidx.compose.remote.creation.compose.state.rdp
 import androidx.compose.runtime.remember
@@ -76,7 +77,9 @@ class RcInitialScrollPositionTest {
             captureSingleRemoteDocument(
                 context = context,
                 content = {
-                    val scrollState = remember { RemoteScrollState(position = 100f, notches = 2) }
+                    val scrollState = remember {
+                        RemoteScrollState(positionState = MutableRemoteFloat(100f), notches = 2)
+                    }
                     RemoteRow(
                         modifier = RemoteModifier.size(100.rdp).horizontalScroll(scrollState),
                     ) {

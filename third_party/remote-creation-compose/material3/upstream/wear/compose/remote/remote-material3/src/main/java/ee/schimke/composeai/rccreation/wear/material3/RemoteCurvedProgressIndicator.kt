@@ -16,7 +16,6 @@
 package ee.schimke.composeai.rccreation.wear.material3
 
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.graphics.Color
 import ee.schimke.composeai.rccreation.compose.layout.RemoteCanvas
 import ee.schimke.composeai.rccreation.compose.layout.RemoteComposable
 import ee.schimke.composeai.rccreation.compose.layout.RemoteDrawScope
@@ -25,6 +24,7 @@ import ee.schimke.composeai.rccreation.compose.layout.RemoteSize
 import ee.schimke.composeai.rccreation.compose.modifier.RemoteModifier
 import ee.schimke.composeai.rccreation.compose.modifier.fillMaxSize
 import ee.schimke.composeai.rccreation.compose.state.RemoteBoolean
+import ee.schimke.composeai.rccreation.compose.state.RemoteColor
 import ee.schimke.composeai.rccreation.compose.state.RemoteDp
 import ee.schimke.composeai.rccreation.compose.state.RemoteFloat
 import ee.schimke.composeai.rccreation.compose.state.RemotePaint
@@ -36,7 +36,6 @@ import ee.schimke.composeai.rccreation.compose.state.lerp
 import ee.schimke.composeai.rccreation.compose.state.max
 import ee.schimke.composeai.rccreation.compose.state.min
 import ee.schimke.composeai.rccreation.compose.state.rb
-import ee.schimke.composeai.rccreation.compose.state.rc
 import ee.schimke.composeai.rccreation.compose.state.rdp
 import ee.schimke.composeai.rccreation.compose.state.remoteSpring
 import ee.schimke.composeai.rccreation.compose.state.rf
@@ -534,7 +533,7 @@ private fun RemoteDrawScope.drawCurvedProgressArcs(
         strokeCap = RemoteStrokeCap.Round
         with(colors.trackBrush(enabled)) { applyTo(this@RemotePaint, size) }
         this.color = this.color.copy(alpha = this.color.alpha * remainingAlpha)
-        this.color = params.isRemainingHidden.select(Color.Transparent.rc, this.color)
+        this.color = params.isRemainingHidden.select(RemoteColor.Transparent, this.color)
     }
 
     drawArc(
@@ -552,7 +551,7 @@ private fun RemoteDrawScope.drawCurvedProgressArcs(
         strokeCap = RemoteStrokeCap.Round
         with(colors.indicatorBrush(enabled)) { applyTo(this@RemotePaint, size) }
         this.color = this.color.copy(alpha = this.color.alpha * activeAlpha)
-        this.color = params.isActiveHidden.select(Color.Transparent.rc, this.color)
+        this.color = params.isActiveHidden.select(RemoteColor.Transparent, this.color)
     }
 
     drawArc(

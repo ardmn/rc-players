@@ -572,6 +572,24 @@ class RcComposeSupportTest {
   }
 
   @Test
+  fun strokeMiterConsumesExactlyOneOperandWord() {
+    val strokeMiter = 6
+    val color = 4
+    val valid =
+      RcDocument(
+        header,
+        listOf(RcPaintData(listOf(strokeMiter, 10f.toBits(), color, 0xff123456.toInt()))),
+      )
+    val truncated = RcDocument(header, listOf(RcPaintData(listOf(strokeMiter))))
+
+    assertTrue(valid.composeSupportReport().fullyRenderable)
+    assertEquals(
+      "paint command 6 is truncated",
+      truncated.composeSupportReport().issues.single().detail,
+    )
+  }
+
+  @Test
   fun acceptsTheSamplingHintsThatCarryNoOperandWord() {
     // IMAGE_FILTER_QUALITY, ANTI_ALIAS and FILTER_BITMAP pack their value in the command's high
     // bits. Compose owns anti-aliasing and bitmap filtering, so the renderer consumes and ignores

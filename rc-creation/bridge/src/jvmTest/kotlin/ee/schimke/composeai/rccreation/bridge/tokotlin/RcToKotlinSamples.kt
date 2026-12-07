@@ -44,13 +44,14 @@ import ee.schimke.composeai.rccreation.compose.modifier.wrapContentHeight
 import ee.schimke.composeai.rccreation.compose.shapes.RemoteRoundedCornerShape
 import ee.schimke.composeai.rccreation.compose.state.RemoteColor
 import ee.schimke.composeai.rccreation.compose.state.RemoteFloat
+import ee.schimke.composeai.rccreation.compose.state.RemoteImageBitmap
 import ee.schimke.composeai.rccreation.compose.state.RemoteString
 import ee.schimke.composeai.rccreation.compose.state.asRemoteDp
 import ee.schimke.composeai.rccreation.compose.state.asRemoteTextUnit
+import ee.schimke.composeai.rccreation.compose.state.createNamedRemoteImageBitmap
 import ee.schimke.composeai.rccreation.compose.state.rb
 import ee.schimke.composeai.rccreation.compose.state.rdp
 import ee.schimke.composeai.rccreation.compose.state.rememberNamedRemoteColor
-import ee.schimke.composeai.rccreation.compose.state.rememberNamedRemoteImageBitmap
 import ee.schimke.composeai.rccreation.compose.state.rememberNamedRemoteInt
 import ee.schimke.composeai.rccreation.compose.state.rf
 import ee.schimke.composeai.rccreation.compose.state.ri
@@ -216,7 +217,7 @@ fun ImageSample() {
     )
     // A named image keeps its name, so a host can still replace it.
     RemoteImage(
-      rememberNamedRemoteImageBitmap("hero") { sampleBitmap },
+      remember { RemoteImageBitmap.createNamedRemoteImageBitmap("hero", sampleBitmap) },
       contentDescription = null,
       modifier = RemoteModifier.size(24.rdp),
       contentScale = RemoteContentScale.Fit,

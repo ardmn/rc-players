@@ -129,6 +129,22 @@ public final class ee/schimke/composeai/rcplayer/edit/RcDisplay$Companion {
 	public final fun getDEFAULT ()Lee/schimke/composeai/rcplayer/edit/RcDisplay;
 }
 
+public final class ee/schimke/composeai/rcplayer/edit/RcEditDerivationKt {
+	public static final fun editsTo (Lee/schimke/composeai/rcplayer/editstream/RcWireIndex;Lee/schimke/composeai/rcplayer/editstream/RcWireIndex;I)[B
+	public static synthetic fun editsTo$default (Lee/schimke/composeai/rcplayer/editstream/RcWireIndex;Lee/schimke/composeai/rcplayer/editstream/RcWireIndex;IILjava/lang/Object;)[B
+	public static final fun rcEdits ([B[B)[B
+}
+
+public final class ee/schimke/composeai/rcplayer/edit/RcEditEncoder {
+	public fun <init> ()V
+	public fun <init> (I)V
+	public synthetic fun <init> (IILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun encode (Lee/schimke/composeai/rcplayer/editstream/RcWireIndex;)[B
+	public final fun encode ([B)[B
+	public final fun getPrevious ()Lee/schimke/composeai/rcplayer/editstream/RcWireIndex;
+	public final fun reset ()V
+}
+
 public final class ee/schimke/composeai/rcplayer/edit/RcEmbedBitmapsKt {
 	public static final fun embedBitmapUrls (Lee/schimke/composeai/rcplayer/protocol/RcDocument;Ljava/util/Map;)Lee/schimke/composeai/rcplayer/protocol/RcDocument;
 	public static final fun embedBitmapUrls (Lee/schimke/composeai/rcplayer/protocol/RcDocument;Lkotlin/jvm/functions/Function1;)Lee/schimke/composeai/rcplayer/protocol/RcDocument;

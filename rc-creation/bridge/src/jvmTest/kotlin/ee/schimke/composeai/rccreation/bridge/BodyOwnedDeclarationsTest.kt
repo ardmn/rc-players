@@ -25,6 +25,7 @@ import ee.schimke.composeai.rccreation.compose.state.RemotePaint
 import ee.schimke.composeai.rccreation.compose.state.lerp
 import ee.schimke.composeai.rccreation.compose.state.rf
 import ee.schimke.composeai.rccreation.compose.state.rs
+import ee.schimke.composeai.rccreation.compose.state.toRemoteString
 import ee.schimke.composeai.rcplayer.protocol.RcColorExpression
 import ee.schimke.composeai.rcplayer.protocol.RcDocumentCodec
 import ee.schimke.composeai.rcplayer.protocol.RcFloatExpression
@@ -183,7 +184,7 @@ class BodyOwnedDeclarationsTest {
   fun aPathBuiltFromTheParameter() {
     assertOwned(
       body = { value ->
-        val x = value.getFloatIdForCreationState(remoteComposeCreationState)
+        val x = remoteComposeCreationState.getFloatId(value)
         val path =
           RemotePath().apply {
             moveTo(0f, 0f)
@@ -270,7 +271,7 @@ class BodyOwnedDeclarationsTest {
         bytes {
           val pattern =
             remoteCanvas.definePattern<RemoteFloat> { value ->
-              val x = (value * 2f).getFloatIdForCreationState(remoteComposeCreationState)
+              val x = remoteComposeCreationState.getFloatId(value * 2f)
               drawRect(RemotePaint { color = RemoteColor(Color.Red) })
               check(x.isNaN())
             }

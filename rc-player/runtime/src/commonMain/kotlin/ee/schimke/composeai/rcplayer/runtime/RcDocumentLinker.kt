@@ -59,7 +59,11 @@ public object RcDocumentLinker {
         references,
         macros,
         arrays,
-        idRemapper = RcIdRemapper.expanding(reservedIds = reservedIds(document.operations)),
+        // Only a macro or a loop allocates ids, and reserving them re-encodes every operation:
+        // a document with neither (every canvas document) never pays for it.
+        newIdRemapper = {
+          RcIdRemapper.expanding(reservedIds = reservedIds(document.operations))
+        },
         limits = limits,
         operationBudget = RcOperationBudget(limits.maxOperations - document.operations.size),
       )
@@ -315,11 +319,13 @@ public object RcDocumentLinker {
     val references: MutableMap<Int, RcLinkedNode.Container>,
     val macros: MutableMap<Int, RcMacroDefine>,
     val arrays: MutableMap<Int, List<Int>>,
-    val idRemapper: RcIdRemapper,
+    private val newIdRemapper: () -> RcIdRemapper,
     val limits: RcWireLimits,
     val operationBudget: RcOperationBudget,
     var expandedNodes: Int = 0,
-  )
+  ) {
+    val idRemapper: RcIdRemapper by lazy(LazyThreadSafetyMode.NONE, newIdRemapper)
+  }
 
   private sealed interface DefinitionKey {
     data class Reference(val id: Int) : DefinitionKey

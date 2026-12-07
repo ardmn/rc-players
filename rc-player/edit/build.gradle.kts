@@ -66,8 +66,17 @@ kotlin {
       // contract `coreTextAsImages` takes — and carries no Compose either.
       api(project(":rc-player-protocol"))
       api(project(":rc-player-runtime"))
+      // The edit list's encoding and replay, which `editsTo` derives edits in.
+      api(project(":rc-player-edit-stream"))
     }
     commonTest.dependencies { implementation(kotlin("test")) }
+    // AndroidX's writer, for edit-stream sequences written the way a streaming host writes them.
+    // The sequences are their own directory because `:rc-player-compose`'s tests measure its
+    // player on the same ones.
+    getByName("jvmTest") {
+      kotlin.srcDir("src/jvmTestScenarios/kotlin")
+      dependencies { implementation(libs.compose.remote.creation.core) }
+    }
   }
 }
 
