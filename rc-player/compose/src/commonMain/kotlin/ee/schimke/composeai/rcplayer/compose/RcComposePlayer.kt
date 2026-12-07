@@ -720,11 +720,11 @@ internal fun RcComposePlayerResolved(
   // it still animates. Once that change's animations have ended it defers the pass again, until the
   // next.
   val deferLayoutAnimations = LocalRcDeferLayoutAnimations.current
-  val defersLookahead = deferLayoutAnimations && !prepared.changesLayoutOnItsOwn
   // A document every component of which has animation turned off (`animationSpec(enabled = false)`,
   // what rc-player-edit's `withoutDefaultAnimations` writes) has no bounds to animate, and never
-  // takes the pass.
+  // takes the pass, so has nothing to defer.
   val animatesBounds = prepared.animatesLayout
+  val defersLookahead = animatesBounds && deferLayoutAnimations && !prepared.changesLayoutOnItsOwn
   var lookahead by remember(state) { mutableStateOf(animatesBounds && !defersLookahead) }
   var hostChanges by remember(state) { mutableIntStateOf(0) }
   val layoutAnimationActivity = remember(state) { RcLayoutAnimationActivity() }

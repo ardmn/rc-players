@@ -384,6 +384,25 @@ public final class ee/schimke/composeai/rcplayer/compose/RcLayoutAnimationsKt {
 	public static final fun getLocalRcLayoutAnimations ()Landroidx/compose/runtime/ProvidableCompositionLocal;
 }
 
+public final class ee/schimke/composeai/rcplayer/compose/RcLiveDocument {
+	public static final field $stable I
+	public static final field Companion Lee/schimke/composeai/rcplayer/compose/RcLiveDocument$Companion;
+	public fun <init> ([B)V
+	public final fun applyEdits ([B)V
+	public final fun getBytes ()[B
+	public final fun getContentHash ()I
+	public final fun getPrepared ()Lee/schimke/composeai/rcplayer/compose/RcPreparedDocument;
+	public final fun replace ([B)V
+}
+
+public final class ee/schimke/composeai/rcplayer/compose/RcLiveDocument$Companion {
+	public final fun fromEdits ([B)Lee/schimke/composeai/rcplayer/compose/RcLiveDocument;
+}
+
+public final class ee/schimke/composeai/rcplayer/compose/RcLiveDocumentKt {
+	public static final fun RcComposePlayer (Lee/schimke/composeai/rcplayer/compose/RcLiveDocument;Landroidx/compose/ui/Modifier;Lee/schimke/composeai/rcplayer/compose/RcPlayerTheme;Landroidx/compose/runtime/snapshots/SnapshotStateMap;Lkotlin/jvm/functions/Function1;Lee/schimke/composeai/rcplayer/compose/RcTypefaceLoader;Lkotlin/jvm/functions/Function1;Lee/schimke/composeai/rcplayer/compose/RcCustomComponentRegistry;Landroidx/compose/runtime/Composer;II)V
+}
+
 public final class ee/schimke/composeai/rcplayer/compose/RcManifestTypefaceLoader {
 	public static final field $stable I
 	public fun <init> (Lkotlin/jvm/functions/Function2;)V
