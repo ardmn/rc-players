@@ -619,11 +619,13 @@ enum NativeSwiftHeaderKey {
   static let densityBehavior = 27
 }
 
-/// `BackgroundModifierOperation`'s `shapeType`: every value AndroidX defines. The native core draws
-/// only the rectangle and reports a circle as unsupported.
-enum NativeSwiftBackgroundShape {
+/// AndroidX `ShapeType`, the `shapeType` of `BackgroundModifierOperation` and
+/// `BorderModifierOperation`. The native core draws a background only as a rectangle and reports a
+/// circle as unsupported.
+enum NativeSwiftShapeType {
   static let rectangle = 0
   static let circle = 1
+  static let roundedRectangle = 2
 }
 
 /// Background and border modifier `flags` (`BackgroundModifierOperation`,
@@ -1210,6 +1212,7 @@ enum NativeSwiftWireField {
   static let minimumWidth = "minimum width"
   static let minimumHeight = "minimum height"
   static let borderWidth = "border width"
+  static let borderCorner = "border corner"
   static let collapsiblePriority = "collapsible priority"
   static let marqueeRepeatDelay = "marquee repeat delay"
   static let marqueeInitialDelay = "marquee initial delay"

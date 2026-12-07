@@ -647,11 +647,19 @@ struct ParsedImageDraw {
 let nativeSwiftNegativeOneWord = Float(-1).bitPattern
 
 /// Padding held as it arrived on the wire. `NativeSwiftInsets` stays the resolved, public shape.
-struct ParsedInsetWords {
+struct ParsedInsetWords: Equatable {
   var left: UInt32 = 0
   var top: UInt32 = 0
   var right: UInt32 = 0
   var bottom: UInt32 = 0
+}
+
+/// A modifier whose position among a component's paddings matters; its values stay on the node.
+enum ParsedChainModifier: Equatable {
+  case padding(ParsedInsetWords)
+  case width, height, background, border
+  /// A rectangular or rounded clip.
+  case clip
 }
 
 // `ParsedNode` itself is declared in NativeSwiftDocumentDecoder.swift, beside the only code that
@@ -673,13 +681,16 @@ extension ParsedNode {
       NativeSwiftFloatExpression.referenceID(word).map(isTarget) ?? false
     }
     if matches(widthWord) || matches(heightWord) || matches(spacingWord)
-      || matches(borderWidthWord)
+      || matches(borderWidthWord) || matches(borderCornerWord)
     {
       return true
     }
-    if matches(paddingWords.left) || matches(paddingWords.top) || matches(paddingWords.right)
-      || matches(paddingWords.bottom)
-    {
+    if orderedModifiers.contains(where: { modifier in
+      guard case .padding(let words) = modifier else { return false }
+
+      return matches(words.left) || matches(words.top) || matches(words.right)
+        || matches(words.bottom)
+    }) {
       return true
     }
     if matches(minimumWidthWord) || matches(maximumWidthWord) || matches(minimumHeightWord)

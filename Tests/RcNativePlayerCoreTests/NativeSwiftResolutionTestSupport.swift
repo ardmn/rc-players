@@ -161,6 +161,12 @@ extension Writer {
       .int(componentID).int(valueID)
   }
 
+  /// A component value: `valueID` holds the measured height of `componentID`.
+  func componentHeight(of componentID: Int, into valueID: Int) {
+    u8(NativeSwiftWireOpcode.componentValue).int(NativeSwiftComponentValueType.height)
+      .int(componentID).int(valueID)
+  }
+
   // MARK: Containers: each writes its opening operation, `body`, then `CONTAINER_END`.
 
   func root(componentID: Int = ResolutionTestDocument.rootComponentID, _ body: (Writer) -> Void) {
@@ -186,6 +192,25 @@ extension Writer {
   ) {
     box(componentID: componentID) { box in
       box.container(actions) { $0.u8(NativeSwiftWireOpcode.modifierClick) }
+    }
+  }
+
+  /// A row with no layout animation at the top start, no spacing between its children.
+  func row(componentID: Int, _ body: (Writer) -> Void) {
+    let spacing: Float = 0
+    container(body) {
+      $0.u8(NativeSwiftWireOpcode.layoutRow).int(componentID)
+        .int(ResolutionTestDocument.noLayoutAnimation)
+        .int(NativeSwiftPositioning.start).int(NativeSwiftPositioning.top).float(spacing)
+    }
+  }
+
+  /// A state layout at the top start showing the child that `[indexID]` names.
+  func stateLayout(componentID: Int, indexID: Int, _ body: (Writer) -> Void) {
+    container(body) {
+      $0.u8(NativeSwiftWireOpcode.layoutState).int(componentID)
+        .int(ResolutionTestDocument.noLayoutAnimation)
+        .int(NativeSwiftPositioning.start).int(NativeSwiftPositioning.top).int(indexID)
     }
   }
 
@@ -255,6 +280,39 @@ extension Writer {
   func height(_ size: FloatWord, type: Int = NativeSwiftDimensionType.exact) {
     u8(NativeSwiftWireOpcode.modifierHeight).int(type).int(size.wireWord)
   }
+
+  /// A padding modifier: AndroidX `PaddingModifierOperation`, left, top, right, bottom.
+  func padding(
+    left: FloatWord = .literal(0), top: FloatWord = .literal(0),
+    right: FloatWord = .literal(0), bottom: FloatWord = .literal(0)
+  ) {
+    u8(NativeSwiftWireOpcode.modifierPadding).int(left.wireWord).int(top.wireWord)
+      .int(right.wireWord).int(bottom.wireWord)
+  }
+
+  /// A background's or border's flags, color id and two reserved words: all 0 for a literal color.
+  private static let literalColorHeader = [0, 0, 0, 0]
+
+  /// A red rectangular background: AndroidX `BackgroundModifierOperation` with a literal color.
+  func redBackground() {
+    u8(NativeSwiftWireOpcode.modifierBackground)
+    for headerWord in Self.literalColorHeader { int(headerWord) }
+    float(1).float(0).float(0).float(1).int(NativeSwiftShapeType.rectangle)
+  }
+
+  /// A red border `width` wide in `shape` (`NativeSwiftShapeType`) with `corner`, which only
+  /// a rounded rectangle reads: AndroidX `BorderModifierOperation`.
+  func redBorder(
+    width: Float, shape: Int = NativeSwiftShapeType.rectangle, corner: FloatWord = .literal(0)
+  ) {
+    u8(NativeSwiftWireOpcode.modifierBorder)
+    for headerWord in Self.literalColorHeader { int(headerWord) }
+    float(width).int(corner.wireWord)
+    float(1).float(0).float(0).float(1).int(shape)
+  }
+
+  /// A clip to the component's own bounds: AndroidX `ClipRectModifierOperation`.
+  func clip() { u8(NativeSwiftWireOpcode.modifierClipRect) }
 
   // MARK: Actions
 

@@ -455,7 +455,10 @@ public struct NativeSwiftNodeSnapshot: Sendable {
   public let widthValue: Float
   public let heightType: Int
   public let heightValue: Float
+  /// Every padding modifier, summed: the component's insets.
   public let padding: NativeSwiftInsets
+  /// Where the ordered modifier chain puts the size and the decorations inside the box.
+  public let modifierInsets: NativeSwiftModifierChainInsets
   public let minimumWidth: Float
   public let maximumWidth: Float
   public let minimumHeight: Float
@@ -472,6 +475,9 @@ public struct NativeSwiftNodeSnapshot: Sendable {
   public let backgroundARGB: UInt32?
   public let borderARGB: UInt32?
   public let borderWidth: Float
+  /// The border's corner radius as AndroidX `BorderModifierOperation` draws it: 0 for a rectangle,
+  /// infinite for a circle, whose radius the host clamps to half the shorter side.
+  public let borderCornerRadius: Float
   public let horizontalPositioning: Int
   public let verticalPositioning: Int
   /// The animation specification this component names, if it has one.
@@ -1035,7 +1041,7 @@ public enum NativeSwiftActionValue: Equatable, Sendable {
   case text(String)
 }
 
-public struct NativeSwiftInsets: Sendable {
+public struct NativeSwiftInsets: Sendable, Equatable {
   public var left: Float = 0
   public var top: Float = 0
   public var right: Float = 0

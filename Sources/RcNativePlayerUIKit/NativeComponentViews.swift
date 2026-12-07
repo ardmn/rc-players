@@ -113,7 +113,8 @@
             node.padding.left, node.padding.top, node.padding.right, node.padding.bottom,
             node.spacing,
           ]
-          .map(Double.init), componentID: node.componentID, field: "layout", limits: limits)
+          .map(Double.init) + node.modifierInsets.edges.map(Double.init),
+          componentID: node.componentID, field: "layout", limits: limits)
         if let text = node.text {
           try budget.recordCommand(pathElementCount: 0, strings: [text.value], limits: limits)
           try budget.validateFinite(
@@ -273,6 +274,7 @@
     let clipsToBounds: Bool
     let graphicsLayer: NativeSwiftGraphicsLayerSnapshot?
     let backgroundColor: UIColor?
+    let modifierInsets: NativeSwiftModifierChainInsets
     let horizontalPositioning: Int
     let verticalPositioning: Int
     let spacing: CGFloat
@@ -347,6 +349,7 @@
       clipsToBounds = snapshot.clipsToBounds
       graphicsLayer = snapshot.graphicsLayer
       backgroundColor = snapshot.backgroundARGB.map(UIColor.init(remoteComposeARGB:))
+      modifierInsets = snapshot.modifierInsets
       horizontalPositioning = snapshot.horizontalPositioning
       verticalPositioning = snapshot.verticalPositioning
       spacing = CGFloat(snapshot.spacing)
@@ -1058,15 +1061,9 @@
       super.init(frame: .zero)
       semanticElement = makeSemanticElement()
       isOpaque = false
-      backgroundColor = node.backgroundColor ?? .clear
       isHidden = node.visibility == NativeSwiftVisibility.gone
       alpha = node.visibility == NativeSwiftVisibility.invisible ? 0 : 1
-      // A scrolled container's children are laid out against their content, which is larger than the
-      // viewport by design, so the viewport has to clip them or the overflow paints outside it.
-      // A marquee's content is laid out wider than its box, as a scroll's is, so both clip.
-      clipsToBounds =
-        node.cornerRadius > 0 || node.clipsToBounds || node.scrollDirection != nil
-        || node.layout.marquee
+      decorations.apply(to: layer)
       accessibilityIdentifier = "rc-native-component-\(node.componentID)"
       canvasView?.owner = self
       if let canvasView { addSubview(canvasView) }
@@ -1226,12 +1223,9 @@
       // After the children: a merging or unlabeled node resolves its label, role and action from
       // its descendants' views, which now hold the new node.
       configureSemanticElement()
-      backgroundColor = next.backgroundColor ?? .clear
       isHidden = next.visibility == NativeSwiftVisibility.gone
       alpha = next.visibility == NativeSwiftVisibility.invisible ? 0 : 1
-      clipsToBounds =
-        next.cornerRadius > 0 || next.clipsToBounds || next.scrollDirection != nil
-        || next.layout.marquee
+      decorations.apply(to: layer)
       setNeedsLayout()
     }
 
@@ -1281,7 +1275,8 @@
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
       guard isUserInteractionEnabled, !isHidden, alpha > 0.01 else { return nil }
       let isInside = self.point(inside: point, with: event)
-      if clipsToBounds, !isInside { return nil }
+      // An inset clip is a mask, not `clipsToBounds`, and still keeps touches inside the box.
+      if clipsToBounds || decorations.clipIsInset, !isInside { return nil }
       if clipsToBounds, layer.cornerRadius > 0,
         !UIBezierPath(roundedRect: bounds, cornerRadius: layer.cornerRadius).contains(point)
       {
@@ -1441,9 +1436,7 @@
     override func layoutSubviews() {
       super.layoutSubviews()
       applyGraphicsLayer()
-      layer.cornerRadius = min(
-        node.cornerRadius * layoutUnitScale,
-        max(min(bounds.width, bounds.height) / 2, 0))
+      decorations.layout(layer)
       canvasView?.frame = bounds
       prepareStructuralChildren()
       if isStructural {
@@ -1772,6 +1765,17 @@
 
     private var flattenedLayoutItems: [NativeComponentView] {
       NativeLayoutEngine.flattenedLayoutItems(of: self)
+    }
+
+    /// The node's background and clip; a scroll's or marquee's content is larger than its box by
+    /// design, so the box clips it.
+    private var decorations: NativeModifierDecorations {
+      NativeModifierDecorations(
+        background: node.backgroundColor?.cgColor,
+        cornerRadius: node.cornerRadius * layoutUnitScale,
+        clips: node.cornerRadius > 0 || node.clipsToBounds,
+        clipsContentToBox: node.scrollDirection != nil || node.layout.marquee,
+        insets: node.modifierInsets, insetScale: layoutUnitScale)
     }
 
     private var layoutUnitScale: CGFloat {
