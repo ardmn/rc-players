@@ -300,8 +300,6 @@
     var actions: [Int] { events.actions }
     private let events: EventLog
     private let placement: Placement
-    /// The test process's activation policy before an `.activeKeyWindow` host made it regular.
-    private var previousActivationPolicy: NSApplication.ActivationPolicy?
     private let offscreenOrigin = NSPoint(x: -10_000, y: -10_000)
 
     private final class EventLog {
@@ -355,7 +353,8 @@
     private static let activationRetryInterval: TimeInterval = 0.25
 
     private func becomeTheActiveKeyWindow(sourceLocation: SourceLocation) throws {
-      previousActivationPolicy = NSApplication.shared.activationPolicy()
+      // Left regular on teardown: switching back makes HIToolbox queue a run-loop stop after the
+      // host's last drain, which ends the test process before its summary.
       NSApplication.shared.setActivationPolicy(.regular)
       let deadline = Date().addingTimeInterval(Self.activationDeadline)
       while !window.isKeyWindow, Date() < deadline {
@@ -395,9 +394,6 @@
       MainActor.assumeIsolated {
         window.orderOut(nil)
         guard placement == .activeKeyWindow else { return }
-        if let previousActivationPolicy {
-          NSApplication.shared.setActivationPolicy(previousActivationPolicy)
-        }
         Self.runBlocksQueuedOnTheMainRunLoop()
       }
     }
