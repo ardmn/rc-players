@@ -98,7 +98,8 @@ final class NativeLayoutAnimations {
       for placement in arrangement.placements {
         Self.recordLaidOutFrame(of: placement)
         placement.item.frame = Self.layOut(
-          placement, inContainerShownAtOnce: containerShownAtOnce,
+          placement, inHiddenContainer: container.isHidden,
+          inContainerShownAtOnce: containerShownAtOnce,
           containerRunsLayoutComputes: containerRunsLayoutComputes, animator: &animator,
           engine: engine)
         placesAMotion =
@@ -132,7 +133,8 @@ final class NativeLayoutAnimations {
 
   /// Lays `placement` out through `animator` and returns the frame to show for it.
   private static func layOut<Item: NativeAnimatedLayoutItem>(
-    _ placement: NativeLayoutArrangement<Item>.Placement, inContainerShownAtOnce: Bool,
+    _ placement: NativeLayoutArrangement<Item>.Placement, inHiddenContainer: Bool,
+    inContainerShownAtOnce: Bool,
     containerRunsLayoutComputes: Bool, animator: inout NativeSwiftBoundsAnimator,
     engine: NativeLayoutEngine
   ) -> CGRect {
@@ -143,7 +145,9 @@ final class NativeLayoutAnimations {
       placement.frame.offsetBy(dx: -offset.dx, dy: -offset.dy))
     let shown = animator.layOut(
       NativeSwiftLaidOutComponent(
-        componentID: node.componentID, bounds: laidOut, isHidden: placement.item.isHidden,
+        componentID: node.componentID, bounds: laidOut,
+        // A gone container's children enter with it at once (Component.java:1387-1405).
+        isHidden: placement.item.isHidden || inHiddenContainer,
         animationSpecID: node.animationSpecID, animationSpec: node.animationSpec,
         allowsAnimation: !node.isLayoutContent
           && node.allowsBoundsAnimation(

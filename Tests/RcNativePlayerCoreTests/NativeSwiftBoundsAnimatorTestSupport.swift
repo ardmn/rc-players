@@ -93,7 +93,7 @@ struct AnimatingHost {
     timesSeconds.map { frame(at: $0, layingOut: bounds).width }
   }
 
-  /// Starts a frame that lays out a sibling but not this component, as when it is gone or hidden.
+  /// Starts a frame that lays out a sibling but not this component, as when its container is not laid out.
   mutating func layOutOnlyAnotherComponent(at timeSeconds: TimeInterval) {
     animator.beginFrame(at: timeSeconds)
     _ = animator.layOut(

@@ -30,13 +30,12 @@ import Foundation
 
   public init() {}
 
-  /// Starts the next frame at `timeSeconds`. A component a frame does not lay out keeps its state,
-  /// as AndroidX keeps it on the component, and asks for frames until its motion's time is over.
+  /// Starts the next frame at `timeSeconds`, the host's display time, which advances while frames
+  /// are drawn, as AndroidX's system clock. A component a frame does not lay out keeps its state
+  /// and asks for frames until its motion's time is over.
   public mutating func beginFrame(at timeSeconds: TimeInterval) {
-    if timeSeconds.isFinite {
-      clockWentBack = timeSeconds < frameTimeSeconds
-      frameTimeSeconds = timeSeconds
-    }
+    clockWentBack = timeSeconds < frameTimeSeconds
+    if timeSeconds.isFinite { frameTimeSeconds = timeSeconds }
     frameNumber += 1
     landing = landing.afterFrame
     movingComponentIDs = movingComponentIDs.filter { componentID in

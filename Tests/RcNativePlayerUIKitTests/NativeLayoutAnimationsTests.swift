@@ -131,6 +131,26 @@ import Testing
     #expect(!tree.layoutAnimations.needsNextFrame)
   }
 
+  /// A gone wrapper's children are shown again at once with it, as AndroidX resets the subtree
+  /// of a component entering from gone (Component.java:1387-1405).
+  @Test func aChildOfAWrapperShownAgainLandsAtOnce() throws {
+    let tree = FillingChildTree(underStructuralWrapper: true)
+    let wrapper = try #require(tree.wrapper)
+    let laterSeconds = try #require(Self.oracleClockSeconds().dropFirst().first)
+    tree.layOut(at: 0)
+    wrapper.layoutNode.visibility = NativeSwiftVisibility.gone
+    wrapper.isHidden = true
+    tree.layOut(at: 0)
+
+    tree.container.layoutNode.widthValue = Self.wideWidth
+    wrapper.layoutNode.visibility = NativeSwiftVisibility.visible
+    wrapper.isHidden = false
+    tree.layOut(at: laterSeconds)
+
+    #expect(tree.container.frame.width == Self.wideWidth)
+    #expect(!tree.layoutAnimations.needsNextFrame)
+  }
+
   /// A host lays out only dirty containers, so each frame asks the container of a moving item to
   /// place it again, as AndroidX re-applies every motion on each paint (CoreDocument.java:2468).
   @Test func aFrameMarksTheContainerOfAMovingItemForLayout() throws {
