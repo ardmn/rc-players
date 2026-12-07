@@ -749,7 +749,9 @@
     }
 
     /// Installs an already admitted text edit by updating only its fixed text leaves, without
-    /// invalidating unrelated layout. Returns false when the frame needs a full update.
+    /// invalidating unrelated layout.
+    ///
+    /// - Returns: `false` when the frame needs a full update.
     func updateFixedText(
       document next: NativeDocument, resources: NativeResourceStore,
       customComponents: RemoteComposeNativeCustomComponentRegistry, componentID: Int

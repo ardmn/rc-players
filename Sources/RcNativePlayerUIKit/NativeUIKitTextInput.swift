@@ -44,15 +44,16 @@
       field.markedTextRange == nil ? field.text : nil
     }
 
-    /// Whether the user has nothing the document has not answered yet.
+    /// Whether the document has answered everything the user typed.
     var hasNoPendingDraft: Bool {
       guard offeredDraft == nil, let text = committedFieldText else { return false }
       return NativeRedrawEquality.same(text, acceptedText)
     }
 
-    /// Records the document's reply to `draft`. Returns whether `draft` was still the outstanding
-    /// offer, so the caller may follow up; a later offer made ahead of a document action
-    /// supersedes it.
+    /// Records the document's reply to `draft`.
+    ///
+    /// - Returns: Whether `draft` was still the outstanding offer, so the caller may follow up; a
+    ///   later offer made ahead of a document action supersedes it.
     func recordReply(_ admission: RemoteComposeNativeInputAdmission, to draft: String) -> Bool {
       if admission == .accepted { acceptedText = draft }
       guard let offeredDraft, NativeRedrawEquality.same(offeredDraft, draft) else { return false }
@@ -292,8 +293,11 @@
 
     // MARK: Drafts
 
-    /// Closes the editor. Unless `discardingDraft`, the marked text is committed first and the
-    /// newest draft is queued, since UIKit would commit it on resign after the editor let go.
+    /// Closes the editor.
+    ///
+    /// - Parameter discardingDraft: Drop the field's text. Otherwise the marked text is committed
+    ///   first and the newest draft is queued, since UIKit would commit it on resign after the
+    ///   editor let go.
     func end(discardingDraft: Bool = false) {
       pendingOpen?.task.cancel()
       pendingOpen = nil
@@ -372,8 +376,8 @@
     /// Closed once the draft is answered. Its cancellable wait serves as a one-shot latch.
     private var answeredSignal: RemoteComposeNativeInputAvailability?
 
-    /// Returns once the document answered the draft, the delivery was cancelled, or the calling
-    /// task is cancelled.
+    /// Waits until the document answers the draft, the delivery is cancelled, or the calling task
+    /// is cancelled.
     func waitUntilAnswered() async {
       guard !isAnswered else { return }
       let signal = answeredSignal ?? RemoteComposeNativeInputAvailability()
@@ -549,7 +553,8 @@
     }
 
     /// Opens the editor for an accessibility activation of this input's content, as a tap does.
-    /// Returns false when a tap would not open it either, so UIKit's default handling runs.
+    ///
+    /// - Returns: `false` when a tap would not open it either, so UIKit's default handling runs.
     func activateTextInputForAccessibility() -> Bool {
       guard opensTextEditorOnTap, !handlesTap, let documentTextEditor else { return false }
       documentTextEditor.beginEditing(on: self)

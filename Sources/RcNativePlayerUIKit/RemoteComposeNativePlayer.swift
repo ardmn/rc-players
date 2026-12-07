@@ -1714,8 +1714,9 @@
       }
     }
 
-    /// Installs an admitted text edit's frame by updating only its fixed text leaves; false when
-    /// the frame needs a full install.
+    /// Installs an admitted text edit's frame by updating only its fixed text leaves.
+    ///
+    /// - Returns: `false` when the frame needs a full install.
     private func installFixedTextEdit(
       _ model: NativeDocument, for presentation: NativePlayerPresentation, componentID: Int
     ) -> Bool {
