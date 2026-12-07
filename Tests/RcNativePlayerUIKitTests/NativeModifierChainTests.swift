@@ -37,6 +37,12 @@ enum ModifierChainDocument {
     var channels: [Float] { self == .red ? [1, 0, 0] : [0, 0, 1] }
   }
 
+  /// A border's AndroidX `ShapeType`, with a rounded rectangle's corner radius.
+  enum BorderShape {
+    case rectangle, circle
+    case rounded(Float)
+  }
+
   /// A modifier of the padded or decorated box, in wire order.
   enum Modifier {
     case padding(left: Float = 0, top: Float = 0, right: Float = 0, bottom: Float = 0)
@@ -45,8 +51,7 @@ enum ModifierChainDocument {
     case weightedWidth
     case minimumWidth(Float)
     case background(Color)
-    /// A rectangular border, or a rounded one with a positive `cornerRadius`.
-    case border(width: Float, Color, cornerRadius: Float = 0)
+    case border(width: Float, Color, shape: BorderShape = .rectangle)
     case roundedClip(radius: Float)
     /// A click that writes `tapCountID`, which makes the component take taps.
     case click
@@ -175,14 +180,18 @@ extension NativeTestWire {
     case .background(let color):
       u8(Op.modifierBackground)
       for headerWord in Self.literalColorHeader { int(headerWord) }
-      opaque(color).int(NativeSwiftBackgroundShape.rectangle)
-    case .border(let width, let color, let cornerRadius):
+      opaque(color).int(NativeSwiftShapeType.rectangle)
+    case .border(let width, let color, let shape):
+      let (shapeType, corner): (Int, Float) =
+        switch shape {
+        case .rectangle: (NativeSwiftShapeType.rectangle, 0)
+        case .circle: (NativeSwiftShapeType.circle, 0)
+        case .rounded(let radius): (NativeSwiftShapeType.roundedRectangle, radius)
+        }
       u8(Op.modifierBorder)
       for headerWord in Self.literalColorHeader { int(headerWord) }
-      float(width).float(cornerRadius)
-      opaque(color).int(
-        cornerRadius > 0
-          ? NativeSwiftBackgroundShape.roundedRectangle : NativeSwiftBackgroundShape.rectangle)
+      float(width).float(corner)
+      opaque(color).int(shapeType)
     case .roundedClip(let radius):
       u8(Op.modifierRoundedClipRect).float(radius).float(radius).float(radius).float(radius)
     case .click:
@@ -462,20 +471,37 @@ extension NativeTestWire {
       #expect(!pixels.isPainted(.red, x: onTheStroke, y: onTheStroke))
     }
 
-    /// A rounded border keeps its own corner arcs under a clip of the same shape and inset, as
-    /// AndroidX `BorderModifierOperation` strokes its rounded rectangle.
+    /// A rounded border keeps its own corner arcs under a clip of the same shape and inset. The
+    /// sampled point lies in both AndroidX `BorderModifierOperation` strokes: the legacy one
+    /// centred on the edge, which the clip halves, and the default one inside the edge.
     @Test func aRoundedBorderUnderARoundedClipKeepsItsCorners() throws {
       let (borderWidth, radius) = (Float(4), Self.side / 2)
       let pixels = try ModifierChainPixels(
         Document.decorated([
-          .padding(Self.outer), .border(width: borderWidth, .red, cornerRadius: radius),
+          .padding(Self.outer), .border(width: borderWidth, .red, shape: .rounded(radius)),
           .roundedClip(radius: radius), .width(Self.side), .height(Self.side),
         ]))
       let center: Float = Self.outer + radius
-      let strokeMiddleRadius: Float = radius - borderWidth / 2
-      let onTheArcAt45Degrees = Int(center - strokeMiddleRadius / Float(2).squareRoot())
+      let insideBothStrokes: Float = radius - borderWidth / 4
+      let onTheArcAt45Degrees = Int(center - insideBothStrokes / Float(2).squareRoot())
 
       #expect(pixels.isPainted(.red, x: onTheArcAt45Degrees, y: onTheArcAt45Degrees))
+    }
+
+    /// AndroidX `BorderModifierOperation` rounds a circle border with half the shorter side. The
+    /// stroke point lies in both its legacy and default strokes; the corner point in neither.
+    @Test func aCircleBorderAtAnInsetIsRound() throws {
+      let borderWidth: Float = 4
+      let pixels = try ModifierChainPixels(
+        Document.decorated([
+          .padding(Self.outer), .border(width: borderWidth, .red, shape: .circle),
+          .width(Self.side), .height(Self.side),
+        ]))
+      let insideBothStrokes = Int(Self.outer + borderWidth / 4)
+      let middle = Int(Self.outer + Self.side / 2)
+
+      #expect(pixels.isPainted(.red, x: insideBothStrokes, y: middle))
+      #expect(!pixels.isPainted(.red, x: insideBothStrokes, y: insideBothStrokes))
     }
   #endif
 }

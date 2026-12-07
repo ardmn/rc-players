@@ -297,13 +297,13 @@ extension Writer {
   func redBackground() {
     u8(NativeSwiftWireOpcode.modifierBackground)
     for headerWord in Self.literalColorHeader { int(headerWord) }
-    float(1).float(0).float(0).float(1).int(NativeSwiftBackgroundShape.rectangle)
+    float(1).float(0).float(0).float(1).int(NativeSwiftShapeType.rectangle)
   }
 
-  /// A red border `width` wide in `shape` (`NativeSwiftBackgroundShape`) with `corner`, which only
+  /// A red border `width` wide in `shape` (`NativeSwiftShapeType`) with `corner`, which only
   /// a rounded rectangle reads: AndroidX `BorderModifierOperation`.
   func redBorder(
-    width: Float, shape: Int = NativeSwiftBackgroundShape.rectangle, corner: FloatWord = .literal(0)
+    width: Float, shape: Int = NativeSwiftShapeType.rectangle, corner: FloatWord = .literal(0)
   ) {
     u8(NativeSwiftWireOpcode.modifierBorder)
     for headerWord in Self.literalColorHeader { int(headerWord) }

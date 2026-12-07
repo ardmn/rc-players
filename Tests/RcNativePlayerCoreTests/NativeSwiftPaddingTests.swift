@@ -322,18 +322,20 @@ import Testing
       try session.snapshot(timeSeconds: 0).root.node(withComponentID: Self.paddedBoxID))
   }
 
-  /// AndroidX `BorderModifierOperation` strokes a rectangle square, a rounded rectangle with its
-  /// corner, and a circle with half the shorter side, to which an infinite radius clamps.
+  /// AndroidX `BorderModifierOperation` strokes a rectangle square, a circle with half the shorter
+  /// side, to which an infinite radius clamps, and any other shape with its corner.
   @Test func aBorderPublishesTheCornerItsShapeDraws() throws {
     let corner: Float = 6
+    let shapeAndroidXDoesNotName = NativeSwiftShapeType.roundedRectangle + 1
     func borderCorner(shape: Int) throws -> Float {
       try Self.paddedBox { $0.redBorder(width: 1, shape: shape, corner: .literal(corner)) }
         .borderCornerRadius
     }
 
-    #expect(try borderCorner(shape: NativeSwiftBackgroundShape.rectangle) == 0)
-    #expect(try borderCorner(shape: NativeSwiftBackgroundShape.roundedRectangle) == corner)
-    #expect(try borderCorner(shape: NativeSwiftBackgroundShape.circle) == .infinity)
+    #expect(try borderCorner(shape: NativeSwiftShapeType.rectangle) == 0)
+    #expect(try borderCorner(shape: NativeSwiftShapeType.roundedRectangle) == corner)
+    #expect(try borderCorner(shape: NativeSwiftShapeType.circle) == .infinity)
+    #expect(try borderCorner(shape: shapeAndroidXDoesNotName) == corner)
   }
 
   /// A clock read by a rounded border's corner keeps the frames coming.
@@ -343,7 +345,7 @@ import Testing
       document.root { root in
         root.box(componentID: Self.paddedBoxID) { box in
           box.redBorder(
-            width: 1, shape: NativeSwiftBackgroundShape.roundedRectangle,
+            width: 1, shape: NativeSwiftShapeType.roundedRectangle,
             corner: .variable(NativeSwiftSystemVariables.animationTime))
           box.content(componentID: Self.anonymousContentID) { _ in }
         }

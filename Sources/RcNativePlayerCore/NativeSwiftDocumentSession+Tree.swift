@@ -484,14 +484,15 @@ extension NativeSwiftDocumentSession {
     )
   }
 
-  /// `NativeSwiftNodeSnapshot.borderCornerRadius`; a corner that does not resolve reads as none.
+  /// `NativeSwiftNodeSnapshot.borderCornerRadius`: AndroidX rounds every shape but a rectangle
+  /// with the corner, and a circle with half the shorter side. An unresolved corner reads as none.
   private static func borderCornerRadius(of node: ParsedNode, values: [Int: Float]) -> Float {
     switch node.borderShape {
-    case NativeSwiftBackgroundShape.circle: return .infinity
-    case NativeSwiftBackgroundShape.roundedRectangle:
+    case NativeSwiftShapeType.rectangle: return 0
+    case NativeSwiftShapeType.circle: return .infinity
+    default:
       let radius = NativeSwiftFloatExpression.resolve(node.borderCornerWord, values: values)
       return radius.isFinite ? max(radius, 0) : 0
-    default: return 0
     }
   }
 

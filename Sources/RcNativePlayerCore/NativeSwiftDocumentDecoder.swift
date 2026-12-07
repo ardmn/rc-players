@@ -1584,7 +1584,7 @@ enum NativeSwiftDocumentDecoder {
         let alpha = try input.floatWord(
           "background alpha", requireLiteral: !usesColorID, opcode: opcode)
         let shape = try input.int("background shape")
-        guard shape == NativeSwiftBackgroundShape.rectangle else {
+        guard shape == NativeSwiftShapeType.rectangle else {
           throw NativeSwiftCoreError.unsupported(
             opcode: opcode, offset: opcodeOffset, reason: "non-rectangular backgrounds")
         }
@@ -2497,7 +2497,7 @@ enum NativeSwiftDocumentDecoder {
         _ = try input.int("border reserved 1")
         _ = try input.int("border reserved 2")
         let width = try input.word(NativeSwiftWireField.borderWidth)
-        let corner = try input.word("border corner")
+        let corner = try input.word(NativeSwiftWireField.borderCorner)
         let usesColorID = flags & NativeSwiftModifierColorFlag.colorID != 0
         let red = try input.floatWord(
           "border red", requireLiteral: !usesColorID, opcode: opcode)
@@ -3497,7 +3497,7 @@ final class ParsedNode {
   fileprivate(set) var borderColorID: Int?
   fileprivate(set) var borderWidthWord: UInt32 = 0
   fileprivate(set) var borderCornerWord: UInt32 = 0
-  fileprivate(set) var borderShape = NativeSwiftBackgroundShape.rectangle
+  fileprivate(set) var borderShape = NativeSwiftShapeType.rectangle
   fileprivate(set) var horizontalPositioning = NativeSwiftPositioning.start
   fileprivate(set) var verticalPositioning = NativeSwiftPositioning.top
   fileprivate(set) var animationID: Int?

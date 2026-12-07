@@ -11,7 +11,8 @@ struct NativeModifierDecorations {
   var border: CGColor?
   /// The border's width in points.
   var borderWidth: CGFloat = 0
-  /// The border's own corner radius in points, at most half its shorter side.
+  /// The border's own corner radius in points, infinite for a circle; drawn at most half its
+  /// shorter side.
   var borderCornerRadius: CGFloat = 0
   /// The clip's corner radius in points: 0 for a rectangle.
   var cornerRadius: CGFloat = 0
