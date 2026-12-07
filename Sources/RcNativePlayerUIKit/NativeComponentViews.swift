@@ -1342,7 +1342,9 @@
         return local + descendants
       }
       let owner = semanticElement.isAccessibilityElement ? [semanticElement] : []
-      return descriptor.hidesDescendants ? owner : owner + local + descendants
+      // The open field stays reachable while the user types, even under merged semantics.
+      let openField: [Any] = activeTextField.map { [$0] } ?? []
+      return descriptor.hidesDescendants ? owner + openField : owner + local + descendants
     }
 
     /// Shows an admitted edit in this exact-size, single-line text leaf without a relayout.
