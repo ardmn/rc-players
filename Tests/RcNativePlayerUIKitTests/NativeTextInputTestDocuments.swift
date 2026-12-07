@@ -370,8 +370,9 @@ extension NativeTestWire {
   /// DATA_TEXT `descriptionID` and merged by `mode` (`NativeSwiftAccessibilityMode`).
   func semantics(describedBy descriptionID: Int, mode: Int) {
     let noText = -1
+    let (enabled, notClickable) = (1, 0)
     u8(Op.accessibilitySemantics).int(descriptionID).u8(NativeSwiftAccessibilityRole.unknown)
-      .int(noText).int(noText).u8(mode).u8(1).u8(0)
+      .int(noText).int(noText).u8(mode).u8(enabled).u8(notClickable)
   }
 
   /// A `CanvasLayout` `id` that draws a `side`×`side` square for one second from `startTime` on
@@ -381,6 +382,7 @@ extension NativeTestWire {
     u8(Op.layoutCanvas).int(id).int(Self.noAnimationID)
     u8(Op.impulseStart).float(impulseDuration).float(startTime)
     u8(Op.drawRect).float(0).float(0).float(side).float(side)
+    // Closes the impulse and the canvas.
     end(2)
   }
 
