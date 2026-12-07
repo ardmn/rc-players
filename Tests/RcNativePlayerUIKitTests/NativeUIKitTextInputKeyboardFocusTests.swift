@@ -64,6 +64,12 @@
       #expect(!label.isHidden)
       #expect(!readingOrder(of: document).contains { $0 === editor })
       try await waitUntil("the closed field leaves its input") { editor.superview == nil }
+      if closing == .anotherInputOpens {
+        // Its open must not land in a later test's window.
+        try await waitUntil("the other input's editor opens") {
+          document.textEditor.activeField != nil
+        }
+      }
     }
 
     @Test func aFieldUIKitEndsQueuesItsDraft() async throws {

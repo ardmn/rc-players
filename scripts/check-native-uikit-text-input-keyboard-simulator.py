@@ -16,6 +16,7 @@ is created for this run and deleted afterwards.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import dataclasses
 import json
 import os
@@ -110,7 +111,8 @@ def run(command: list[str], seconds: int | None = COMMAND_SECONDS) -> str:
     try:
         stdout, stderr = process.communicate(timeout=seconds)
     except BaseException as interruption:
-        os.killpg(process.pid, signal.SIGKILL)
+        with contextlib.suppress(ProcessLookupError):
+            os.killpg(process.pid, signal.SIGKILL)
         process.communicate()
         if isinstance(interruption, subprocess.TimeoutExpired):
             raise CheckFailed(f"timed out after {seconds}s: {' '.join(command)}") from None
