@@ -206,9 +206,10 @@
 
     // MARK: Document updates
 
-    /// Serves `next`, a remount of the same session, and moves the open field to its matching
-    /// input, so UIKit keeps its live input session (marked text, selection). Call it while both
-    /// trees are in the window. A waiting open request presents on whichever view is mounted.
+    /// Serves `next`, the tree that replaces the current one. An open field, which belongs to the
+    /// same session, moves to its matching input, so UIKit keeps its live input session (marked
+    /// text, selection). Call it while both trees are in the window. A waiting open request
+    /// presents on whichever view is mounted.
     func reanchor(in next: NativeDocumentView) {
       let window = documentView?.window
       documentView = next

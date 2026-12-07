@@ -1787,7 +1787,7 @@
           onScrollLayout: { [weak self] handOff in
             self?.enqueue(.scrollLayout(handOff), reply: nil) ?? false
           })
-        replaceDocumentView(with: nextView, preservingTextInput: !sessionChanged)
+        replaceDocumentView(with: nextView)
       }
       invalidateIntrinsicContentSize()
       frameSchedule = model.frameSchedule
@@ -1883,9 +1883,11 @@
       updateFrameDriver()
     }
 
-    private func replaceDocumentView(with nextView: NativeDocumentView, preservingTextInput: Bool) {
+    /// Mounts `nextView` in place of the current tree. An open editor here belongs to the same
+    /// session: `NativeDocumentView.update(sessionChanged:)` has already closed one from another.
+    private func replaceDocumentView(with nextView: NativeDocumentView) {
       if let previous = documentView {
-        if preservingTextInput, textEditor.isEditingOrOpening {
+        if textEditor.isEditingOrOpening {
           // Mounted and laid out before the old tree leaves the window, so UIKit keeps the field's
           // live input session.
           insertSubview(nextView, belowSubview: errorLabel)

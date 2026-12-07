@@ -197,9 +197,14 @@
       let editor = try await startEditing(document, on: label(in: document))
       type("a", into: editor)
       try await waitUntil("the first draft is answered") { !view.hasOutstandingInput }
+      var hostWriteApplied = false
       var fieldTextWhenTheDraftApplies: String?
       view.onInputApplied = { input in
-        if input.isTextInput { fieldTextWhenTheDraftApplies = editor.text }
+        if input.isTextInput {
+          fieldTextWhenTheDraftApplies = hostWriteApplied ? editor.text : nil
+        } else {
+          hostWriteApplied = true
+        }
       }
       let hostWriteQueued = await Task { @MainActor in
         let hostWrite = NativePlayerEngine.Input.setNamed(

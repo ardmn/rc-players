@@ -700,14 +700,15 @@
     }
 
     /// `sessionChanged`: the document comes from a new session, which has no scroll layout yet.
+    /// The open editor and its draft are dropped first, even when this tree cannot take the
+    /// document and the player replaces it.
     func update(
       document: NativeDocument,
       resources: NativeResourceStore,
       customComponents: RemoteComposeNativeCustomComponentRegistry,
       sessionChanged: Bool = false
     ) -> Bool {
-      // A draft belongs to its session and is not replayed into another one; this runs before a
-      // new session's tree replaces this one, too.
+      // A draft belongs to its session and is not replayed into another one.
       if sessionChanged { textEditor?.end(discardingDraft: true) }
       guard
         self.customComponents === customComponents,
