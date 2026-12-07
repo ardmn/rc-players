@@ -216,6 +216,9 @@ final class RemoteStateInstallations: @unchecked Sendable {
   func pop(_ storage: RemoteStateStorage) {
     slots[ObjectIdentifier(storage)]?.removeLast()
   }
+
+  /// View types found to hold no ``RemoteState``, so their later insertions skip reflection.
+  var statelessTypes: Set<ObjectIdentifier> = []
 }
 
 extension RemoteWriter {
@@ -225,9 +228,12 @@ extension RemoteWriter {
     -> [RemoteStateStorage]
   {
     let owner: Any = (view as? any RemoteStateForwarding)?.forwardedStateOwner ?? view
+    let ownerType = ObjectIdentifier(type(of: owner))
+    if stateInstallations.statelessTypes.contains(ownerType) { return [] }
     let storages = Mirror(reflecting: owner).children.compactMap {
       ($0.value as? any RemoteStateInstallable)?.installableStorage
     }
+    if storages.isEmpty { stateInstallations.statelessTypes.insert(ownerType) }
     for storage in storages {
       let slotID = newDataID()
       switch storage.initial {
