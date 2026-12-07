@@ -85,13 +85,24 @@
     var submitDraft: SubmitDraft?
     /// Reports why an input cannot be edited, such as text the field cannot hold.
     var reportRefusal: (@MainActor (_ reason: String) -> Void)?
-    private var edit: NativeTextInputEdit?
-    /// The open request waiting for the editor state, and the input it opens; cancelled when the
-    /// editor closes.
-    private var pendingOpen: (componentID: Int, task: Task<Void, Never>)?
+    /// What the editor is doing. One value, so a waiting open request and an open field never
+    /// coexist.
+    private enum State {
+      case idle
+      /// An open request on `componentID` waiting for its editor state; cancelled on close.
+      case opening(componentID: Int, task: Task<Void, Never>)
+      case editing(NativeTextInputEdit)
+    }
+    private var state = State.idle
+    /// The open edit, if the editor is editing.
+    private var edit: NativeTextInputEdit? {
+      if case .editing(let edit) = state { edit } else { nil }
+    }
 
     /// Whether the editor is open or an open request is waiting for the editor state.
-    var isEditingOrOpening: Bool { edit != nil || pendingOpen != nil }
+    var isEditingOrOpening: Bool {
+      if case .idle = state { false } else { true }
+    }
     var activeField: UITextField? { edit?.field }
 
     // MARK: Taps
@@ -133,28 +144,27 @@
 
     /// Cancels the open request waiting for `componentID`'s editor state, if there is one.
     func cancelOpen(ofComponentID componentID: Int) {
-      guard let pendingOpen, pendingOpen.componentID == componentID else { return }
-      pendingOpen.task.cancel()
-      self.pendingOpen = nil
+      guard case .opening(componentID, let task) = state else { return }
+      task.cancel()
+      state = .idle
     }
 
     /// Reads the editor state of `componentID`, then presents the field on whichever view shows
-    /// that input by then, since a frame may rebuild the tree while the state loads.
+    /// that input by then, since a frame may rebuild the tree while the state loads. Callers end
+    /// the editor first, which cancels an earlier request.
     private func open(componentID: Int) {
       guard let loadEditorState else { return }
-      // One open request at a time: an earlier one would present a second, orphaned field.
-      pendingOpen?.task.cancel()
       let task = Task { [weak self] in
-        let state = await loadEditorState(componentID)
+        let editorState = await loadEditorState(componentID)
         guard !Task.isCancelled, let self else { return }
-        self.pendingOpen = nil
-        guard let state,
+        self.state = .idle
+        guard let editorState,
           let target = self.documentView?.componentView.textInputTarget(withID: componentID),
-          let label = self.editableLabel(in: target, for: state)
+          let label = self.editableLabel(in: target, for: editorState)
         else { return }
-        self.present(on: target, over: label, state: state)
+        self.present(on: target, over: label, state: editorState)
       }
-      pendingOpen = (componentID, task)
+      state = .opening(componentID: componentID, task: task)
     }
 
     /// `target`'s label for `state`, while the target is still mounted, enabled and visible and
@@ -188,7 +198,7 @@
       field.addTarget(self, action: #selector(fieldTextDidChange), for: .editingChanged)
       let edit = NativeTextInputEdit(
         field: field, editor: self, target: target, label: label, state: state)
-      self.edit = edit
+      self.state = .editing(edit)
       target.addSubview(field)
       field.joinFocusGroup(of: target)
       layoutField()
@@ -206,8 +216,8 @@
     /// UIKit keeps its live input session (marked text, selection) and a tap is not lost when a
     /// same-session frame remounts the tree. Call it before the old tree leaves the window.
     func transfer(to next: NativeDocumentTextEditor) {
-      if edit == nil, let pendingOpen, next.isEnabled {
-        next.open(componentID: pendingOpen.componentID)
+      if case .opening(let componentID, _) = state {
+        if next.isEnabled { next.open(componentID: componentID) }
         return
       }
       guard let edit, let window = documentView?.window,
@@ -217,12 +227,12 @@
         target.hasEnabledTextInput, next.isVisibleInDocument(label.superview)
       else { return }
 
-      self.edit = nil
+      state = .idle
       edit.label?.isHidden = false
       edit.editor = next
       edit.target = target
       edit.label = label
-      next.edit = edit
+      next.state = .editing(edit)
       let field = edit.field
       field.removeTarget(self, action: #selector(fieldTextDidChange), for: .editingChanged)
       field.addTarget(next, action: #selector(fieldTextDidChange), for: .editingChanged)
@@ -314,14 +324,16 @@
     ///   first and the newest draft is queued, since UIKit would commit it on resign after the
     ///   editor let go.
     func end(discardingDraft: Bool = false) {
-      pendingOpen?.task.cancel()
-      pendingOpen = nil
-      guard let edit else { return }
+      if case .opening(_, let task) = state { task.cancel() }
+      guard let edit else {
+        state = .idle
+        return
+      }
       if !discardingDraft {
         if edit.field.markedTextRange != nil { edit.field.unmarkText() }
         offer(edit, ahead: true)
       }
-      self.edit = nil
+      state = .idle
       edit.editor = nil
       edit.field.delegate = nil
       edit.field.resignFirstResponder()
