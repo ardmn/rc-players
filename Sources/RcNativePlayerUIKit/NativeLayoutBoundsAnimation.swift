@@ -35,7 +35,7 @@ final class NativeLayoutAnimations {
   /// Whether the host lets a layout change start or retarget an animation; off, running motions
   /// play on to their old targets. Setting it re-reads Reduce Motion.
   var animationsEnabled = true {
-    didSet { followReduceMotion() }
+    didSet { applyHostSettings() }
   }
 
   /// Whether a later frame would show something else with nothing new written.
@@ -47,13 +47,13 @@ final class NativeLayoutAnimations {
     onFrameDemandChange: @escaping @MainActor (Bool) -> Void
   ) {
     self.onFrameDemandChange = onFrameDemandChange
-    followReduceMotion()
+    applyHostSettings()
     beginFrame(at: timeSeconds, framesFollow: framesFollow)
   }
 
   /// Applies the host switch and re-reads Reduce Motion, which while on lands every frame, running
   /// motions included: an accessibility exception to AndroidX parity, which ignores the setting.
-  func followReduceMotion() {
+  func applyHostSettings() {
     landsEveryFrame = reducesMotion()
     animator.animationsEnabled = animationsEnabled
   }

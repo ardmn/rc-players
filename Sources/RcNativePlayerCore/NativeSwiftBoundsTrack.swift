@@ -62,7 +62,7 @@ extension NativeSwiftBoundsAnimator {
     }
 
     /// Ends every motion whose time is over at `timeSeconds`, laid out this frame or not, as
-    /// AndroidX drops a done `AnimateMeasure` (Component.java:843-852).
+    /// AndroidX drops a done `AnimateMeasure` (Component.java:846-861).
     mutating func endMotionsDone(at timeSeconds: TimeInterval) {
       for componentID in movingComponentIDs
       where states[componentID]?.track.motion?.isDone(at: timeSeconds) != false {
@@ -77,11 +77,6 @@ extension NativeSwiftBoundsAnimator.Track {
   init(settledAt component: NativeSwiftLaidOutComponent) {
     self.init(shownBounds: component.bounds, isHidden: component.isHidden, motion: nil)
   }
-
-  /// Whether `component`, laid out after this track, shows at once instead of animating.
-  func showsAtOnce(
-    _ component: NativeSwiftLaidOutComponent, isFirstFrame: Bool, landsAtOnce: Bool
-  ) -> Bool { isFirstFrame || landsAtOnce || component.isHidden || isHidden }
 
   /// This track after `frame` laid the component out as `component`: at once when `showsAtOnce`,
   /// else through a motion when the host allows one. After the clock went back a retarget starts
@@ -163,10 +158,12 @@ extension NativeSwiftBoundsAnimator.ComponentState {
 
     updated.enter(frame.number)
     let previous = updated.trackBeforeFrame ?? NativeSwiftBoundsAnimator.Track(settledAt: component)
-    updated.isShownAtOnce = previous.showsAtOnce(
-      component, isFirstFrame: updated.trackBeforeFrame == nil, landsAtOnce: landsAtOnce)
+    // At once in its first frame, a landed frame, or when hidden now or before.
+    let showsAtOnce =
+      updated.trackBeforeFrame == nil || landsAtOnce || component.isHidden || previous.isHidden
+    updated.isShownAtOnce = showsAtOnce
     updated.track = previous.next(
-      laidOut: component, in: frame, showsAtOnce: updated.isShownAtOnce, startsMotion: startsMotion)
+      laidOut: component, in: frame, showsAtOnce: showsAtOnce, startsMotion: startsMotion)
     state = updated
     return updated.track.shownBounds
   }

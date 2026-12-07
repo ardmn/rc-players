@@ -14,7 +14,7 @@ import Foundation
 
   /// Whether a layout change may start or retarget an animation (AndroidX `isAnimationEnabled`).
   /// Off, a running motion plays on to its old target (Component.java:776-821); when it ends, the
-  /// next layout shows the new bounds, where AndroidX keeps the stale target (bug).
+  /// next layout shows the new bounds; AndroidX keeps the stale target (bug, Component.java:846-861).
   public var animationsEnabled = true
 
   /// Whether a later frame would show something else with nothing new written. On that frame the

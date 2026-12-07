@@ -235,7 +235,8 @@ final class NativeSizeAnimationLayoutItem: @preconcurrency NativeAnimatedLayoutI
 
   func setNeedsLayout() { needsLayout = true }
 
-  /// Lays this subtree out, parents first.
+  /// Lays this subtree out, parents first: every child, more than UIKit's marked-only layout,
+  /// which these tests do not depend on.
   func layOutTree(engine: NativeLayoutEngine) {
     needsLayout = false
     for child in layoutChildren where NativeLayoutEngine.isStructural(child.layoutNode) {

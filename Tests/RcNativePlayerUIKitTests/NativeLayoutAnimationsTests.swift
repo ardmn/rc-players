@@ -131,7 +131,7 @@ import Testing
     tree.layOut(at: 0)
 
     reducesMotion.isOn = true
-    tree.layoutAnimations.followReduceMotion()
+    tree.layoutAnimations.applyHostSettings()
     tree.layOut(at: laterSeconds)
 
     #expect(tree.container.frame.width == Self.wideWidth)
@@ -160,7 +160,7 @@ import Testing
 
   /// With animations off, a change mid-motion plays on to the old target; on the frame the motion
   /// ends, with nothing new written, its container is laid out again and shows the new bounds.
-  /// AndroidX keeps the stale old target there until another layout (bug, Component.java:843-860).
+  /// AndroidX keeps the stale old target there until another layout (bug, Component.java:846-861).
   @Test func theFrameAMotionEndsOnShowsTheNewBoundsThroughItsContainersRelayout() throws {
     let tree = FillingChildTree()
     let clockSeconds = try Self.oracleClockSeconds()

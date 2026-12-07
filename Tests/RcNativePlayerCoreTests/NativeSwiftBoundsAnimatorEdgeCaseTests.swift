@@ -224,7 +224,7 @@ import Testing
   }
 
   /// A motion whose time ended on a frame that did not lay its component out is over, as AndroidX
-  /// drops a done `AnimateMeasure` (Component.java:843-852): a clock going back does not replay it.
+  /// drops a done `AnimateMeasure` (Component.java:846-861): a clock going back does not replay it.
   @Test func aMotionThatEndedUnlaidOutIsNotReplayedWhenTheClockGoesBack() {
     var host = AnimatingHost()
     host.startAnimation(from: Bounds.narrow, to: Bounds.wide)
