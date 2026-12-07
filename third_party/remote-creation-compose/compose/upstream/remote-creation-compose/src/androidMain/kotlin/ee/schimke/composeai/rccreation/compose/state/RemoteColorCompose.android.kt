@@ -18,6 +18,7 @@
 
 package ee.schimke.composeai.rccreation.compose.state
 
+import androidx.compose.runtime.Stable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 
@@ -27,32 +28,28 @@ import androidx.compose.ui.graphics.toArgb
  * @param color The [Color] value.
  * @return A [RemoteColor] representing the constant color.
  */
-public fun RemoteColor(color: Color): RemoteColor = color.asRemoteColor()
+@Stable public fun RemoteColor(color: Color): RemoteColor = RemoteColor(color.toArgb())
 
 // KMP (rc-players): `createThemedRemoteColor(@ColorRes …)` is not carried: it reads Android
 // resources.
 
 /** Extension property to convert a [Color] to a [RemoteColor]. */
+@Stable
 public val Color.rc: RemoteColor
-    get() = asRemoteColor()
-
-/**
- * Extension function to convert a [Color] to a [RemoteColor].
- *
- * @return a [RemoteColor] representing this [Color]
- */
-public fun Color.asRemoteColor(): RemoteColor = RemoteColor(this.toArgb())
+    get() = RemoteColor(this.toArgb())
 
 /**
  * Converts this [RemoteColor] to a [Color] if it has a constant value.
  *
  * @return the constant [Color] value of this [RemoteColor]
+ * @throws IllegalStateException if this state does not have a constant value.
  */
-public fun RemoteColor.asConstantColor(): Color = Color(constantValue)
+@Stable public fun RemoteColor.toConstantColor(): Color = Color(constantValue)
 
 /**
  * Converts this [RemoteColor] to a [Color] if it has a constant value, or null otherwise.
  *
  * @return the constant [Color] value of this [RemoteColor], or `null` if it is dynamic
  */
-public fun RemoteColor.asConstantColorOrNull(): Color? = constantValueOrNull?.let { Color(it) }
+@Stable
+public fun RemoteColor.toConstantColorOrNull(): Color? = constantValueOrNull?.let { Color(it) }

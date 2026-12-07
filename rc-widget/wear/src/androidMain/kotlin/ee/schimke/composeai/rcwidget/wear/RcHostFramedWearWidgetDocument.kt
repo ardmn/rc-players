@@ -13,7 +13,7 @@ import androidx.compose.remote.creation.compose.modifier.padding
 import androidx.compose.remote.creation.compose.state.RemoteColor
 import androidx.compose.remote.creation.compose.state.RemoteFloat
 import androidx.compose.remote.creation.compose.state.RemotePaint
-import androidx.compose.remote.creation.compose.state.RemoteState
+import androidx.compose.remote.creation.compose.state.RemoteValue
 import androidx.compose.remote.creation.compose.state.asRemoteDp
 import androidx.compose.remote.creation.compose.state.rc
 import androidx.compose.runtime.Composable
@@ -123,7 +123,7 @@ private fun HostFramedWearWidgetContainer(
   content: @RemoteComposable @Composable () -> Unit,
 ) {
   fun named(frame: RcHostFramedWearWidgetDocument.HostFrame): RemoteFloat =
-    RemoteFloat.createNamedRemoteFloat(frame.valueName, frame.of(params), RemoteState.Domain.User)
+    RemoteFloat.createNamedRemoteFloat(frame.valueName, frame.of(params), RemoteValue.Domain.User)
   val horizontalPadding = named(RcHostFramedWearWidgetDocument.HostFrame.HorizontalPadding)
   val verticalPadding = named(RcHostFramedWearWidgetDocument.HostFrame.VerticalPadding)
   val cornerRadius = named(RcHostFramedWearWidgetDocument.HostFrame.CornerRadius).asRemoteDp()
@@ -148,7 +148,8 @@ private fun HostFramedWearWidgetContainer(
             horizontal = horizontalPadding.asRemoteDp(),
             vertical = verticalPadding.asRemoteDp(),
           ),
-      content = content,
-    )
+    ) {
+      content()
+    }
   }
 }

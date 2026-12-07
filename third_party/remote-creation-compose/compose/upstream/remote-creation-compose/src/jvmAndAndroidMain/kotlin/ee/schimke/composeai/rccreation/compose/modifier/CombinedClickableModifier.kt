@@ -20,17 +20,19 @@ import androidx.annotation.RestrictTo
 import ee.schimke.composeai.rccreation.common.MultiClickModifier
 import ee.schimke.composeai.rccreation.compose.action.CombinedAction
 import ee.schimke.composeai.rccreation.compose.action.RemoteAction
+import ee.schimke.composeai.rccreation.compose.state.RemoteBoolean
+import ee.schimke.composeai.rccreation.compose.state.rb
 
 @RestrictTo(RestrictTo.Scope.LIBRARY_GROUP)
 public fun RemoteModifier.combinedClickable(
     onClick: RemoteAction = RemoteAction.None,
     onLongClick: RemoteAction = RemoteAction.None,
     onDoubleClick: RemoteAction = RemoteAction.None,
-    enabled: Boolean = true,
+    enabled: RemoteBoolean = true.rb,
     role: RemoteRole? = null,
 ): RemoteModifier =
     then(
-            if (enabled) {
+            if (enabled.constantValueOrNull == null || enabled.constantValue) {
                 var modifier: RemoteModifier = RemoteModifier
 
                 fun RemoteAction?.getActions(): List<RemoteAction> =
@@ -81,7 +83,7 @@ public fun RemoteModifier.combinedClickable(
             if (role != null)
                 RemoteModifier.semantics {
                     this.role = role
-                    this.enabled = enabled
+                    this.isEnabled = enabled
                 }
             else RemoteModifier,
         )

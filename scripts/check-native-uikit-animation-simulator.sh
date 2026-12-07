@@ -44,7 +44,7 @@ rc_run_bounded 120 xcrun simctl launch --terminate-running-process "$udid" "$bun
   --native-player '--fixture=Progress'
 mkdir -p "$(dirname "$first")" "$(dirname "$second")"
 sleep 2
-rc_run_bounded 120 xcrun simctl io "$udid" screenshot "$first" > /dev/null
+rc_capture_screenshot "$udid" "$first"
 sleep 0.35
-rc_run_bounded 120 xcrun simctl io "$udid" screenshot "$second" > /dev/null
+rc_capture_screenshot "$udid" "$second"
 xcrun swift "$repo_root/scripts/validate-native-uikit-animation.swift" "$first" "$second"

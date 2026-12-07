@@ -19,7 +19,7 @@ import ee.schimke.composeai.rccreation.compose.layout.RemoteColumn
 import ee.schimke.composeai.rccreation.compose.layout.RemoteOffset
 import ee.schimke.composeai.rccreation.compose.layout.RemoteRow
 import ee.schimke.composeai.rccreation.compose.layout.RemoteSize
-import ee.schimke.composeai.rccreation.compose.layout.RemoteStateLayout
+import ee.schimke.composeai.rccreation.compose.layout.RemoteAllStatesLayout
 import ee.schimke.composeai.rccreation.compose.layout.RemoteText
 import ee.schimke.composeai.rccreation.compose.modifier.RemoteModifier
 import ee.schimke.composeai.rccreation.compose.modifier.border
@@ -75,7 +75,7 @@ class PlatformPlayerAdaptedDocumentTest {
     RemoteColumn(RemoteModifier.fillMaxSize()) {
       // A canvas that reads its measured width (CanvasContent and its ComponentValue, level 7).
       RemoteBox(RemoteModifier.fillMaxWidth().height(20.rdp)) {
-        RemoteStateLayout(show.toRemoteInt(), 0, 1, modifier = RemoteModifier.fillMaxSize()) { shown ->
+        RemoteAllStatesLayout(show.toRemoteInt(), 2, modifier = RemoteModifier.fillMaxSize()) { shown ->
           if (shown == 1) {
             RemoteCanvas(RemoteModifier.fillMaxSize()) {
               drawRect(

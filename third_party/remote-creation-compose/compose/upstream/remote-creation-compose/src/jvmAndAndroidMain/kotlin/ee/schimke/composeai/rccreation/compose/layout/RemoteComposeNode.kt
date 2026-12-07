@@ -34,6 +34,7 @@ import ee.schimke.composeai.rccreation.compose.modifier.drawWithContent
 import ee.schimke.composeai.rccreation.compose.modifier.hasDrawWithContent
 import ee.schimke.composeai.rccreation.compose.modifier.requestedComponentId
 import ee.schimke.composeai.rccreation.compose.modifier.toRemoteModifierData
+import ee.schimke.composeai.rccreation.compose.state.InternalRemoteStateScope
 import ee.schimke.composeai.rccreation.compose.state.RemoteStateScope
 import ee.schimke.composeai.rccreation.compose.util.fastForEach
 import ee.schimke.composeai.rccreation.compose.util.fastForEachReversed
@@ -42,6 +43,7 @@ internal abstract class RemoteComposeNode : RemoteComponentTokenProvider {
     val children = mutableListOf<RemoteComposeNode>()
     var modifier: RemoteModifier = RemoteModifier
     var remoteDensity: RemoteDensity = RemoteDensity.Host
+    var layoutDirection: RemoteLayoutDirection = RemoteLayoutDirection.Ltr
     var componentToken: RemoteComponentToken? = null
     private var renderedComponentId: Int = 0
 
@@ -82,8 +84,8 @@ internal abstract class RemoteComposeNode : RemoteComponentTokenProvider {
     fun overriddenScope(scope: RemoteStateScope): RemoteStateScope {
         return OverriddenScope(
             parentScope = scope,
-            remoteDensity = remoteDensity,
-            layoutDirection = scope.layoutDirection,
+            density = remoteDensity,
+            layoutDirection = layoutDirection,
             node = this,
         )
     }
@@ -195,9 +197,7 @@ internal class RemoteRootNode : RemoteComposeNode() {
     }
 }
 
-internal abstract class RemoteLayoutNode : RemoteComposeNode() {
-    var layoutDirection: RemoteLayoutDirection = RemoteLayoutDirection.Ltr
-}
+internal abstract class RemoteLayoutNode : RemoteComposeNode()
 
 @Composable
 internal inline fun <T : RemoteComposeNode> RemoteComposeNode(
@@ -205,9 +205,11 @@ internal inline fun <T : RemoteComposeNode> RemoteComposeNode(
     update: @DisallowComposableCalls Updater<T>.() -> Unit,
 ) {
     val remoteDensity = LocalRemoteDensity.current
+    val layoutDirection = LocalRemoteLayoutDirection.current
     ComposeNode<T, RemoteComposeApplier>(factory) {
         update()
         set(remoteDensity) { this.remoteDensity = it }
+        set(layoutDirection) { this.layoutDirection = it }
     }
 }
 
@@ -218,12 +220,14 @@ internal inline fun <T : RemoteComposeNode> RemoteComposeNode(
     noinline content: @Composable @RemoteComposable () -> Unit,
 ) {
     val remoteDensity = LocalRemoteDensity.current
+    val layoutDirection = LocalRemoteLayoutDirection.current
     val componentToken = remember { RemoteComponentToken() }
     ComposeNode<T, RemoteComposeApplier>(
         factory,
         {
             update()
             set(remoteDensity) { this.remoteDensity = it }
+            set(layoutDirection) { this.layoutDirection = it }
             set(componentToken) { this.componentToken = it }
         },
     ) {
@@ -240,13 +244,9 @@ internal inline fun <T : RemoteLayoutNode> RemoteLayoutNode(
     update: @DisallowComposableCalls Updater<T>.() -> Unit,
     noinline content: @Composable @RemoteComposable () -> Unit,
 ) {
-    val layoutDirection = LocalRemoteLayoutDirection.current
     RemoteComposeNode(
         factory = factory,
-        update = {
-            update()
-            set(layoutDirection) { this.layoutDirection = it }
-        },
+        update = update,
         content = content,
     )
 }
@@ -270,9 +270,9 @@ internal fun shouldReverse(
 
 internal class OverriddenScope(
     override val parentScope: RemoteStateScope,
-    override val remoteDensity: RemoteDensity,
+    override val density: RemoteDensity,
     override val layoutDirection: RemoteLayoutDirection,
     val node: RemoteComposeNode,
-) : RemoteStateScope {
+) : InternalRemoteStateScope {
     override fun resolveComponentToken(): RemoteComponentToken? = node.getOrCreateComponentToken()
 }

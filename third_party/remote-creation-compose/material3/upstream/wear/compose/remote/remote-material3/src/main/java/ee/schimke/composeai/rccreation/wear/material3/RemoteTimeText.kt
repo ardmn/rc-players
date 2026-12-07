@@ -16,7 +16,9 @@
 package ee.schimke.composeai.rccreation.wear.material3
 
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.text.font.FontVariation
+import ee.schimke.composeai.rccreation.common.TextFromFloat.PAD_PRE_NONE
+import ee.schimke.composeai.rccreation.common.TextFromFloat.PAD_PRE_ZERO
+import ee.schimke.composeai.rccreation.compose.capture.LocalIs24HourFormat
 import ee.schimke.composeai.rccreation.compose.layout.RemoteBox
 import ee.schimke.composeai.rccreation.compose.layout.RemoteCanvas
 import ee.schimke.composeai.rccreation.compose.layout.RemoteComposable
@@ -27,6 +29,7 @@ import ee.schimke.composeai.rccreation.compose.layout.rememberRemoteTextMeasurer
 import ee.schimke.composeai.rccreation.compose.modifier.RemoteModifier
 import ee.schimke.composeai.rccreation.compose.modifier.clearAndSetSemantics
 import ee.schimke.composeai.rccreation.compose.modifier.fillMaxSize
+import ee.schimke.composeai.rccreation.compose.state.RemoteBoolean
 import ee.schimke.composeai.rccreation.compose.state.RemoteColor
 import ee.schimke.composeai.rccreation.compose.state.RemoteFloat
 import ee.schimke.composeai.rccreation.compose.state.RemotePaint
@@ -34,15 +37,14 @@ import ee.schimke.composeai.rccreation.compose.state.RemotePaintingStyle
 import ee.schimke.composeai.rccreation.compose.state.RemoteString
 import ee.schimke.composeai.rccreation.compose.state.RemoteStrokeCap
 import ee.schimke.composeai.rccreation.compose.state.RemoteTextUnit
+import ee.schimke.composeai.rccreation.compose.state.RemoteTimeVariables
 import ee.schimke.composeai.rccreation.compose.state.rf
 import ee.schimke.composeai.rccreation.compose.state.rs
 import ee.schimke.composeai.rccreation.compose.state.rsp
 import ee.schimke.composeai.rccreation.compose.text.RemoteFontFamily
 import ee.schimke.composeai.rccreation.compose.text.RemoteFontVariation
 import ee.schimke.composeai.rccreation.compose.text.RemoteTextStyle
-import ee.schimke.composeai.rccreation.compose.text.RemoteTimeDefaults
 import ee.schimke.composeai.rccreation.compose.text.RemoteTypeface
-import ee.schimke.composeai.rccreation.compose.text.toRemoteFontVariationSettings
 import ee.schimke.composeai.rccreation.compose.text.toRemoteTypeface
 import ee.schimke.composeai.rccreation.wear.material3.internal.setLuminance
 
@@ -51,7 +53,7 @@ import ee.schimke.composeai.rccreation.wear.material3.internal.setLuminance
  * screen.
  *
  * [RemoteTimeText] is typically placed at the top of the screen and is the remote equivalent of
- * [androidx.wear.compose.material3.TimeText].
+ * `androidx.wear.compose.material3.TimeText`.
  *
  * Commonly used properties from [RemoteTextStyle] are also exposed directly as parameters: when
  * non-`null`, a styling parameter overrides the corresponding property in [style]; when `null`, the
@@ -77,7 +79,7 @@ import ee.schimke.composeai.rccreation.wear.material3.internal.setLuminance
  *   Defaults to `"·"`.
  * @param color The color of the text. If `null`, uses [RemoteTextStyle.color] from [style], or
  *   [RemoteColorScheme.onBackground] from [RemoteMaterialTheme.colorScheme] with its luminance set
- *   to 80 (matching [androidx.wear.compose.material3.TimeText]) if also `null` in [style].
+ *   to 80 (matching `androidx.wear.compose.material3.TimeText`) if also `null` in [style].
  * @param backgroundColor The color of the arc drawn behind the text, so it stays visible on top of
  *   other content. Defaults to [RemoteTimeTextDefaults.backgroundColor].
  * @param style The [RemoteTextStyle] to be applied to the text. Defaults to
@@ -95,7 +97,7 @@ import ee.schimke.composeai.rccreation.wear.material3.internal.setLuminance
 @Composable
 public fun RemoteTimeText(
     modifier: RemoteModifier = RemoteModifier,
-    time: RemoteString = RemoteTimeDefaults.defaultTimeString(),
+    time: RemoteString = RemoteTimeTextDefaults.defaultTimeString(),
     fontSize: RemoteTextUnit? = null,
     fontFamily: RemoteFontFamily? = null,
     leadingText: RemoteString? = null,
@@ -105,7 +107,7 @@ public fun RemoteTimeText(
     backgroundColor: RemoteColor = RemoteTimeTextDefaults.backgroundColor,
     style: RemoteTextStyle = RemoteTimeTextDefaults.TimeTextStyle,
     fontFeatureSettings: String? = null,
-    fontVariationSettings: FontVariation.Settings? = null,
+    fontVariationSettings: RemoteFontVariation.Settings? = null,
 ) {
     val text =
         buildTimeTextString(
@@ -114,14 +116,13 @@ public fun RemoteTimeText(
             trailingText = trailingText ?: "".rs,
             separator = separator,
         )
-    @Suppress("RestrictedApiAndroidX")
     val mergedStyle =
         style.merge(
             color = color,
             fontSize = fontSize,
             fontFamily = fontFamily,
             fontFeatureSettings = fontFeatureSettings,
-            fontVariationSettings = fontVariationSettings?.toRemoteFontVariationSettings(),
+            fontVariationSettings = fontVariationSettings,
         )
     val resolvedFontSize = mergedStyle.fontSize ?: 14.rsp
     val resolvedColor =
@@ -221,8 +222,7 @@ private fun RemoteDrawScope.drawTimeText(
 
     drawTextOnCircle(
         text,
-        width / 2f.rf,
-        height / 2f.rf,
+        RemoteOffset(width / 2f.rf, height / 2f.rf),
         width / 2f.rf - fontSize,
         270f.rf,
         0f.rf,
@@ -253,7 +253,7 @@ public object RemoteTimeTextDefaults {
     public val FontFeatureSettings: String? = "tnum"
 
     /** Default font variation settings used by [RemoteTimeText]. */
-    public val FontVariationSettings: FontVariation.Settings? = null
+    public val FontVariationSettings: RemoteFontVariation.Settings? = null
 
     /**
      * Default background color used by [RemoteTimeText], so the text stays visible on top of other
@@ -265,12 +265,53 @@ public object RemoteTimeTextDefaults {
         get() = RemoteMaterialTheme.colorScheme.background.copy(alpha = 0.85f.rf)
 
     /** Default text style used by [RemoteTimeText]. */
-    @Suppress("RestrictedApiAndroidX")
     public val TimeTextStyle: RemoteTextStyle =
         RemoteTextStyle(
             fontSize = 14.rsp,
             fontFamily = FontFamily,
             fontFeatureSettings = FontFeatureSettings,
-            fontVariationSettings = FontVariationSettings?.toRemoteFontVariationSettings(),
+            fontVariationSettings = FontVariationSettings,
         )
+
+    /**
+     * Returns a [RemoteBoolean] indicating whether the time should be displayed in 24-hour format.
+     * Currently captured at recording time.
+     *
+     * @return a [RemoteBoolean] that is `true` when 24-hour format is enabled
+     */
+    @Suppress("RestrictedApiAndroidX")
+    @RemoteComposable
+    @Composable
+    public fun is24HourFormat(): RemoteBoolean = LocalIs24HourFormat.current
+
+    /**
+     * Creates a [RemoteString] representing the current time in either 12-hour or 24-hour format.
+     *
+     * The 24-hour format is represented as "HH:mm", while the 12-hour format is represented as
+     * "h:mm".
+     *
+     * @param is24HourFormat A [RemoteBoolean] indicating whether to use 24-hour format. Defaults to
+     *   the system's current setting at the time of recording.
+     * @return A [RemoteString] that evaluates to the formatted time string.
+     */
+    @RemoteComposable
+    @Composable
+    @Suppress("RestrictedApiAndroidX")
+    public fun defaultTimeString(is24HourFormat: RemoteBoolean = is24HourFormat()): RemoteString {
+        val mins =
+            (RemoteTimeVariables.minuteOfDay.toRemoteFloat() % 60f).toRemoteStringOptions(
+                2,
+                0,
+                PAD_PRE_ZERO,
+            )
+        val currentHour = RemoteTimeVariables.hourOfDay.toRemoteFloat()
+        val hours24String: RemoteString = currentHour.toRemoteStringOptions(2, 0, PAD_PRE_ZERO)
+        val hour12: RemoteFloat =
+            ((currentHour % 12f).isEqualTo(0.rf)).select(RemoteFloat(12f), currentHour % 12f)
+        val hours12String: RemoteString = hour12.toRemoteStringOptions(2, 0, PAD_PRE_NONE)
+
+        val time24 = hours24String + ":" + mins
+        val time12 = hours12String + ":" + mins
+        return is24HourFormat.select(time24, time12)
+    }
 }

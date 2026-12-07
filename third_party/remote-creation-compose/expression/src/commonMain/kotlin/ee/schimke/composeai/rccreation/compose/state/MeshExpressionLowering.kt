@@ -61,7 +61,7 @@ public class MeshExpressionLowering(public val base: RemoteComposeCreationState)
         }
         val array = base.lowering(this) { value.arrayForCreationState(base) }
         if (array.size == 1 || array.readsMeshVariables()) return array
-        return floatArrayOf(base.lowering(null) { value.getFloatIdForCreationState(base) })
+        return floatArrayOf(base.lowering(null) { base.getFloatId(value) })
     }
 
     public fun combine(remoteFloats: Array<RemoteFloat>, extras: FloatArray): FloatArray {

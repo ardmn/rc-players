@@ -18,7 +18,7 @@ package ee.schimke.composeai.rccreation.compose.layout
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.Stable
 import ee.schimke.composeai.rccreation.common.DimensionModifierOperation.Type
 import ee.schimke.composeai.rccreation.compose.capture.RemoteComposeCreationState
 import ee.schimke.composeai.rccreation.compose.capture.WriterOp
@@ -29,19 +29,22 @@ import ee.schimke.composeai.rccreation.compose.state.RemoteFloat
 /** Receiver scope used by [RemoteColumn] for its content. */
 @RemoteLayoutScopeMarker
 @Immutable
-public class RemoteColumnScope {
+public sealed interface RemoteColumnScope {
     /**
      * Sets the vertical weight of this element relative to its siblings in the [RemoteColumn].
      *
-     * Example of distributing height proportionally across children using [weight]:
+     * Example of distributing height proportionally across children using `weight`:
      *
      * @sample ee.schimke.composeai.rccreation.compose.samples.RemoteColumnWeightSample
-     * @param weight The proportional height to allocate to this element.
-     * @return a [RemoteModifier] that allocates height proportional to [weight]
+     * @param weight proportional height to allocate to this element
+     * @return a [RemoteModifier] that allocates height proportional to `weight`
      */
+    @Stable
     public fun RemoteModifier.weight(weight: RemoteFloat): RemoteModifier =
         then(HeightModifier(Type.WEIGHT, weight))
 }
+
+internal object RemoteColumnScopeInstance : RemoteColumnScope
 
 internal class RemoteColumnNode : RemoteLayoutNode() {
     var verticalArrangement: RemoteArrangement.Vertical = RemoteArrangement.Top
@@ -52,7 +55,7 @@ internal class RemoteColumnNode : RemoteLayoutNode() {
         // KMP (rc-players): written through a `WriterOp`, where upstream calls `document` here.
         val remoteModifier = resolveModifier(scope, creationState)
         (verticalArrangement as? RemoteSpaced)?.let {
-            remoteModifier.spacedBy = it.getSpacingFloatId(scope)
+            remoteModifier.spacedBy = it.getSpacing(scope).floatValue
         }
         remoteCanvas.writeLayout(
             WriterOp.StartColumn(
@@ -80,10 +83,10 @@ internal class RemoteColumnNode : RemoteLayoutNode() {
  * Example of distributing vertical space using [RemoteColumnScope.weight]:
  *
  * @sample ee.schimke.composeai.rccreation.compose.samples.RemoteColumnWeightSample
- * @param modifier The modifier to be applied to this column.
- * @param verticalArrangement The vertical arrangement of the children.
- * @param horizontalAlignment The horizontal alignment of the children.
- * @param content The content of the column, which has access to [RemoteColumnScope].
+ * @param modifier modifier to be applied to this column
+ * @param verticalArrangement vertical arrangement of the children
+ * @param horizontalAlignment horizontal alignment of the children
+ * @param content content of the column, which has access to [RemoteColumnScope]
  */
 @RemoteComposable
 @Composable
@@ -93,7 +96,6 @@ public fun RemoteColumn(
     horizontalAlignment: RemoteAlignment.Horizontal = RemoteAlignment.Start,
     content: @RemoteComposable @Composable RemoteColumnScope.() -> Unit,
 ) {
-    val scope = remember { RemoteColumnScope() }
     RemoteLayoutNode(
         factory = ::RemoteColumnNode,
         update = {
@@ -105,6 +107,6 @@ public fun RemoteColumn(
                 this.horizontalAlignment = nodeHorizontalAlignment
             }
         },
-        content = { scope.content() },
+        content = { RemoteColumnScopeInstance.content() },
     )
 }

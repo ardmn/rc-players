@@ -16,6 +16,7 @@
 
 package ee.schimke.composeai.rccreation.compose.modifier
 
+import androidx.compose.runtime.Stable
 import ee.schimke.composeai.rccreation.common.RemoteModifierOperation
 import ee.schimke.composeai.rccreation.compose.capture.RemoteDensityBehavior
 import ee.schimke.composeai.rccreation.compose.layout.RemoteSize
@@ -25,42 +26,50 @@ import ee.schimke.composeai.rccreation.compose.shapes.RemoteRectangleShape
 import ee.schimke.composeai.rccreation.compose.shapes.RemoteRoundedCornerShape
 import ee.schimke.composeai.rccreation.compose.shapes.RemoteShape
 import ee.schimke.composeai.rccreation.compose.shapes.toDimension
+import ee.schimke.composeai.rccreation.compose.state.InternalRemoteStateScope
 import ee.schimke.composeai.rccreation.compose.state.RemoteColor
 import ee.schimke.composeai.rccreation.compose.state.RemoteDp
 import ee.schimke.composeai.rccreation.compose.state.RemoteStateScope
+import ee.schimke.composeai.rccreation.compose.state.densityBehavior
 
-internal class BorderModifier(
+internal data class BorderModifier(
     public val width: RemoteDp,
     public val color: RemoteColor,
     public val shape: RemoteShape = RemoteRectangleShape,
 ) : RemoteModifier.Element {
     // KMP (rc-players): `RemoteWriter` takes a `RemoteModifierOperation`, where upstream builds
     // `remote-creation-core`'s `RecordingModifier.Element`.
-    override fun RemoteStateScope.toRemoteModifierOperation(): RemoteModifierOperation {
-        var shapeType = 0
-        var roundedCorner = 0f
-        if (shape === RemoteCircleShape) {
-            shapeType = 1
-        } else if (shape is RemoteRoundedCornerShape) {
-            val component = remoteComponent()
-            shapeType = 2
+    override fun RemoteStateScope.toRemoteModifierOperation(): RemoteModifierOperation =
+        with(this as InternalRemoteStateScope) {
+            var shapeType = 0
+            var roundedCorner = 0f
+            if (shape === RemoteCircleShape) {
+                shapeType = 1
+            } else if (shape is RemoteRoundedCornerShape) {
+                val component = remoteComponent()
+                shapeType = 2
 
-            val remoteSize = RemoteSize(component.width, component.height)
-            roundedCorner =
-                shape.topStart.toDimension(remoteSize, remoteDensity, densityBehavior).floatId
+                val remoteSize = RemoteSize(component.width, component.height)
+                roundedCorner =
+                    shape.topStart.toDimension(remoteSize, density, densityBehavior).floatId
+            }
+
+            val resolvedWidth =
+                if (densityBehavior == RemoteDensityBehavior.Dp) {
+                    width.value.floatId
+                } else {
+                    width.toPx().floatId
+                }
+
+            val constantColor = color.constantValueOrNull
+            RemoteModifierOperation.Border(
+                resolvedWidth,
+                roundedCorner,
+                constantColor ?: color.id,
+                constantColor == null,
+                shapeType,
+            )
         }
-        val resolvedWidth =
-            if (densityBehavior == RemoteDensityBehavior.Dp) width.value.floatId
-            else width.toPx().floatId
-        val constantColor = color.constantValueOrNull
-        return RemoteModifierOperation.Border(
-            resolvedWidth,
-            roundedCorner,
-            constantColor ?: color.id,
-            constantColor == null,
-            shapeType,
-        )
-    }
 }
 
 /**
@@ -76,6 +85,7 @@ internal class BorderModifier(
  *   corners.
  * @return a [RemoteModifier] that draws a border around the element
  */
+@Stable
 public fun RemoteModifier.border(
     width: RemoteDp,
     color: RemoteColor,

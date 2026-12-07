@@ -18,21 +18,30 @@ package ee.schimke.composeai.rccreation.compose.capture
 
 import androidx.annotation.RestrictTo
 import androidx.collection.MutableObjectIntMap
-import ee.schimke.composeai.rccreation.common.RemoteComposeWriter
 import ee.schimke.composeai.rccreation.common.Utils
 import ee.schimke.composeai.rccreation.compose.layout.RemoteComponentToken
 import ee.schimke.composeai.rccreation.compose.state.BaseRemoteStateCacheKey
 import ee.schimke.composeai.rccreation.compose.state.MeshExpressionLowering
 import ee.schimke.composeai.rccreation.compose.state.MutableRemoteFloat
 import ee.schimke.composeai.rccreation.compose.state.MutableRemoteInt
+import ee.schimke.composeai.rccreation.compose.state.MutableRemoteValue
 import ee.schimke.composeai.rccreation.compose.state.RemoteConstantCacheKey
 import ee.schimke.composeai.rccreation.compose.state.RemoteFloat
 import ee.schimke.composeai.rccreation.compose.state.RemoteInt
+import ee.schimke.composeai.rccreation.compose.state.RemoteNamedCacheKey
 import ee.schimke.composeai.rccreation.compose.state.RemoteOperationCacheKey
 import ee.schimke.composeai.rccreation.compose.state.RemoteStateCacheKey
 import ee.schimke.composeai.rccreation.compose.state.RemoteStateIdKey
+import ee.schimke.composeai.rccreation.compose.state.RemoteValue
 import ee.schimke.composeai.rccreation.compose.state.nanIdContentEquals
 import ee.schimke.composeai.rccreation.compose.state.nanIdContentHashCode
+import ee.schimke.composeai.rccreation.compose.state.requireRemoteValueAccess
+import ee.schimke.composeai.rccreation.document.MaybeVariableFloat
+import ee.schimke.composeai.rccreation.document.RemoteDocumentWriter
+import ee.schimke.composeai.rccreation.document.RemoteFloatId
+import ee.schimke.composeai.rccreation.document.RemoteIntId
+import ee.schimke.composeai.rccreation.document.isRetired
+import kotlin.jvm.JvmName
 
 /** Provider for resolving a layout component's [RemoteComponentToken] during rendering. */
 @RestrictTo(RestrictTo.Scope.LIBRARY_GROUP)
@@ -41,27 +50,20 @@ public fun interface RemoteComponentTokenProvider {
     public fun getOrCreateComponentToken(): RemoteComponentToken?
 }
 
-/** Scope providing access to a [RemoteComposeWriter] document. */
+/** Scope providing access to a [RemoteDocumentWriter] document. */
 @RestrictTo(RestrictTo.Scope.LIBRARY_GROUP)
 public interface RemoteDocumentScope {
-    @get:RestrictTo(RestrictTo.Scope.LIBRARY_GROUP) public val document: RemoteComposeWriter
+    @get:RestrictTo(RestrictTo.Scope.LIBRARY_GROUP) public val document: RemoteDocumentWriter
 
     /** Resolves the active [RemoteComponentToken] for this scope, or `null` if none is bound. */
     @RestrictTo(RestrictTo.Scope.LIBRARY_GROUP)
     public fun resolveComponentToken(): RemoteComponentToken? = null
-
-    // KMP (rc-players): upstream reads `document.buffer.lastComponentId`, which the Kotlin writer
-    // does not have; the creation state behind a scope tracks it, and a scope that is not one
-    // answers with its parent's. Declared on this interface, beside `document`, so that
-    // `RemoteFloatContext` needs no type of `remote-creation-compose` to reach it.
-    /** The last component recorded so far; see [RemoteComposeCreationState.lastComponentId]. */
-    @get:RestrictTo(RestrictTo.Scope.LIBRARY_GROUP) public val lastComponentId: Int
 }
 
 /** Base state for remote creation, holding expression caches and variable ID mappings. */
 @RestrictTo(RestrictTo.Scope.LIBRARY_GROUP)
 public open class RemoteComposeCreationState : RemoteDocumentScope {
-    public override lateinit var document: RemoteComposeWriter
+    public override lateinit var document: RemoteDocumentWriter
     public open lateinit var remoteDensity: RemoteDensity
 
     /**
@@ -81,6 +83,7 @@ public open class RemoteComposeCreationState : RemoteDocumentScope {
     public val remoteVariableToId: MutableObjectIntMap<RemoteStateCacheKey> = MutableObjectIntMap()
     public val floatArrayCache: HashMap<RemoteStateCacheKey, FloatArray> = HashMap()
     public val longArrayCache: HashMap<RemoteStateCacheKey, LongArray> = HashMap()
+    private val emittedNamedVariables: HashMap<String, RemoteStateCacheKey> = HashMap()
 
     /**
      * Per-document emission state for a [RemoteComponentToken] during a single render pass.
@@ -106,16 +109,18 @@ public open class RemoteComposeCreationState : RemoteDocumentScope {
 
         /**
          * `true` while the [document] writer cursor is directly inside the owning component's body
-         * (before any child components are emitted). Set back to `false` by
+         * (before any child components are emitted), when `document.addComponent*Value()` binds to
+         * the owning component's `lastComponentId`. Set back to `false` by
          * [disableDirectComponentEmission] before child nodes render and by [endComponentContent].
          */
         var canEmitDirectly: Boolean = false
 
-        // KMP (rc-players): the Kotlin writer takes the component's id for each `ComponentValue`,
-        // where `RemoteComposeBuffer` writes its own `lastComponentId`; so this is always the
-        // owning component's id once it has begun, and never -1.
-        /** The owning component's wire id, or [NO_COMPONENT_ID] before it has begun. */
-        var componentId: Int = NO_COMPONENT_ID
+        /**
+         * Explicit wire component ID to target if `document.buffer.lastComponentId` has moved away
+         * from the owning component when [endComponentContent] flushes deferred values, or `-1`
+         * when `LayoutComponent.inflate()` rewrites `ComponentValue` IDs from the container body.
+         */
+        var componentId: Int = -1
 
         // LOCAL PATCH (rc-players): whether the writer is in the owning component, between a
         // [beginComponentContent] and its [endComponentContent]; see [getComponentValue].
@@ -123,7 +128,6 @@ public open class RemoteComposeCreationState : RemoteDocumentScope {
 
         companion object {
             const val NO_VARIABLE_ID: Int = -1
-            const val NO_COMPONENT_ID: Int = 0
         }
     }
 
@@ -138,16 +142,16 @@ public open class RemoteComposeCreationState : RemoteDocumentScope {
     public override fun resolveComponentToken(): RemoteComponentToken? =
         currentRenderingNode?.getOrCreateComponentToken()
 
-    // KMP (rc-players): [componentId] is required: the Kotlin writer has no `lastComponentId` that
-    // names the component being written, so the node says which one it is.
     /**
      * Marks the start of [token]'s component body in [document] and emits `ComponentValue`
      * operations for any properties already requested on [token] (either from an earlier expression
      * evaluation in this render pass or recorded on [token] during a prior pass).
      */
-    public fun beginComponentContent(token: RemoteComponentToken, componentId: Int) {
+    public fun beginComponentContent(token: RemoteComponentToken, componentId: Int = -1) {
         val state = tokenComponentStates.getOrPut(token) { TokenComponentState() }
-        state.componentId = componentId
+        if (componentId != -1) {
+            state.componentId = componentId
+        }
         state.canEmitDirectly = true
         state.inside = true
         for (propIndex in 0 until RemoteComponentToken.PROP_COUNT) {
@@ -155,15 +159,16 @@ public open class RemoteComposeCreationState : RemoteDocumentScope {
             if ((state.emittedMask and bit) != 0) continue
             val existingId = state.variableIds[propIndex]
             if (existingId != TokenComponentState.NO_VARIABLE_ID) {
-                document.addComponentValue(
+                // KMP (rc-players): the component's id, as `endComponentContent` passes it: the
+                // fork's writer has no `lastComponentId` of its own to bind to.
+                document.bindComponentValue(
+                    RemoteFloatId(existingId),
                     RemoteComponentToken.toComponentValueType(propIndex),
-                    componentId,
-                    Utils.asNan(existingId),
+                    state.componentId,
                 )
                 state.emittedMask = state.emittedMask or bit
             } else if (token.isRequested(propIndex)) {
-                state.variableIds[propIndex] =
-                    Utils.idFromNan(componentValue(componentId, propIndex))
+                state.variableIds[propIndex] = emitDirectComponentValueId(state, propIndex)
                 state.emittedMask = state.emittedMask or bit
             }
         }
@@ -172,9 +177,8 @@ public open class RemoteComposeCreationState : RemoteDocumentScope {
     /**
      * Disables direct `ComponentValue` emission for [token] before child components are rendered.
      *
-     * A value written while a descendant is being written would be that descendant's to a player
-     * (`LayoutComponent.inflate` gives a `ComponentValue` to the component it is written in), so
-     * any [getComponentValue] call for [token] triggered lazily while rendering descendants must
+     * Rendering child components updates `document.lastComponentId` to each child's ID, so any
+     * [getComponentValue] call for [token] triggered lazily while rendering descendants must
      * reserve a float variable ID instead of emitting directly, leaving the `ComponentValue`
      * operation to be emitted in [endComponentContent] inside [token]'s own container body.
      */
@@ -195,11 +199,8 @@ public open class RemoteComposeCreationState : RemoteDocumentScope {
             if ((state.emittedMask and bit) != 0) continue
             val reservedId = state.variableIds[propIndex]
             if (reservedId != TokenComponentState.NO_VARIABLE_ID) {
-                document.addComponentValue(
-                    RemoteComponentToken.toComponentValueType(propIndex),
-                    state.componentId,
-                    Utils.asNan(reservedId),
-                )
+                val type = RemoteComponentToken.toComponentValueType(propIndex)
+                document.bindComponentValue(RemoteFloatId(reservedId), type, state.componentId)
                 state.emittedMask = state.emittedMask or bit
             }
         }
@@ -212,8 +213,9 @@ public open class RemoteComposeCreationState : RemoteDocumentScope {
      * Reuses the existing variable ID if already allocated in this [document]. Otherwise, if the
      * writer is currently directly inside [token]'s body ([TokenComponentState.canEmitDirectly]),
      * emits the `ComponentValue` operation immediately; if called before [beginComponentContent] or
-     * while rendering descendants, reserves a float variable via `reserveFloatVariable()` so
-     * [beginComponentContent] or [endComponentContent] binds it to [token]'s component body.
+     * while rendering descendants, reserves a float variable via
+     * [RemoteDocumentWriter.allocateFloatId] so [beginComponentContent] or [endComponentContent]
+     * binds it to [token]'s component body.
      */
     internal fun getComponentValue(token: RemoteComponentToken, propIndex: Int): Float {
         token.markRequested(propIndex)
@@ -225,22 +227,43 @@ public open class RemoteComposeCreationState : RemoteDocumentScope {
         val allocatedId =
             if (state.canEmitDirectly) {
                 state.emittedMask = state.emittedMask or (1 shl propIndex)
-                Utils.idFromNan(componentValue(state.componentId, propIndex))
-            } else if (state.componentId != TokenComponentState.NO_COMPONENT_ID && !state.inside) {
+                emitDirectComponentValueId(state, propIndex)
+            } else if (state.componentId != -1 && !state.inside) {
                 // LOCAL PATCH (rc-players): asked for after the component has been written (a later
                 // sibling sized from it). Nothing more can be written in it, and written where it
                 // is asked for it would be another component's. It is written after the root
                 // ([writeLateComponentValues]), where a player finds its component by the id it
                 // names. Upstream reserves a variable no `ComponentValue` ever binds.
                 state.emittedMask = state.emittedMask or (1 shl propIndex)
-                val reserved = Utils.idFromNan(document.reserveFloatVariable())
+                val reserved = document.allocateFloatId().id
                 lateComponentValues.add(LateComponentValue(state.componentId, propIndex, reserved))
                 reserved
             } else {
-                Utils.idFromNan(document.reserveFloatVariable())
+                document.allocateFloatId().id
             }
         state.variableIds[propIndex] = allocatedId
         return Utils.asNan(allocatedId)
+    }
+
+    /**
+     * Emits the `ComponentValue` operation for [propIndex] onto [document]'s current component via
+     * [RemoteDocumentWriter.addComponentValue] and returns its integer variable ID.
+     */
+    // KMP (rc-players): bound to the owning component by its id, where upstream's
+    // `addComponentValue` binds to the Java buffer's `lastComponentId`.
+    private fun emitDirectComponentValueId(state: TokenComponentState, propIndex: Int): Int =
+        Utils.idFromNan(componentValue(state.componentId, propIndex))
+
+    // KMP (rc-players): writes the `ComponentValue` [propIndex] of [componentId] and returns its
+    // variable, for `RemoteFloatContext`, which names the component by its id; see there.
+    internal fun componentValue(componentId: Int, propIndex: Int): Float {
+        val id = document.allocateFloatId()
+        document.bindComponentValue(
+            id,
+            RemoteComponentToken.toComponentValueType(propIndex),
+            componentId,
+        )
+        return Utils.asNan(id.id)
     }
 
     // LOCAL PATCH (rc-players): see [getComponentValue].
@@ -257,26 +280,14 @@ public open class RemoteComposeCreationState : RemoteDocumentScope {
     @RestrictTo(RestrictTo.Scope.LIBRARY_GROUP)
     public fun writeLateComponentValues() {
         for (value in lateComponentValues) {
-            document.addComponentValue(
+            document.bindComponentValue(
+                RemoteFloatId(value.variableId),
                 RemoteComponentToken.toComponentValueType(value.propIndex),
                 value.componentId,
-                Utils.asNan(value.variableId),
             )
         }
         lateComponentValues.clear()
     }
-
-    /** Writes (once) the `ComponentValue` [propIndex] of [componentId] and returns its variable. */
-    internal fun componentValue(componentId: Int, propIndex: Int): Float =
-        when (propIndex) {
-            RemoteComponentToken.PROP_WIDTH -> document.addComponentWidthValue(componentId)
-            RemoteComponentToken.PROP_HEIGHT -> document.addComponentHeightValue(componentId)
-            RemoteComponentToken.PROP_X -> document.addComponentXValue(componentId)
-            RemoteComponentToken.PROP_Y -> document.addComponentYValue(componentId)
-            RemoteComponentToken.PROP_ROOT_X -> document.addComponentRootXValue(componentId)
-            RemoteComponentToken.PROP_ROOT_Y -> document.addComponentRootYValue(componentId)
-            else -> throw IllegalArgumentException("Unknown property index: $propIndex")
-        }
 
     // KMP (rc-players): the Kotlin writer takes a component's id from its caller and has no
     // `buffer.lastComponentId` to read while a render is being recorded, so the ids are allocated
@@ -286,11 +297,12 @@ public open class RemoteComposeCreationState : RemoteDocumentScope {
     /**
      * The last component (a layout's content section) recorded so far, in document order: the
      * component a size expression bound to no component token refers to, as
-     * `RemoteComposeBuffer.lastComponentId` is upstream.
+     * `RemoteComposeBuffer.lastComponentId` is upstream. The fork's [RemoteDocumentWriter] answers
+     * its `lastComponentId` from this.
      */
     @get:RestrictTo(RestrictTo.Scope.LIBRARY_GROUP)
     @set:RestrictTo(RestrictTo.Scope.LIBRARY_GROUP)
-    public override var lastComponentId: Int = -1
+    public var lastComponentId: Int = -1
 
     /** Allocates the id of the next component recorded in this render. */
     @RestrictTo(RestrictTo.Scope.LIBRARY_GROUP)
@@ -322,6 +334,134 @@ public open class RemoteComposeCreationState : RemoteDocumentScope {
     // `u`/`v` inline and bypasses the array cache; see `MeshExpressionLowering.kt`.
     @PublishedApi internal var meshExpressionLowering: MeshExpressionLowering? = null
 
+    @PublishedApi
+    internal fun recordNamedVariable(key: RemoteStateCacheKey) {
+        if (key is RemoteNamedCacheKey) {
+            val prefixedName = key.domain.prefixed(key.name)
+            val existing = emittedNamedVariables[prefixedName]
+            check(existing == null || existing === key) {
+                "Duplicate named variable: $prefixedName"
+            }
+            emittedNamedVariables[prefixedName] = key
+        }
+    }
+
+    /**
+     * Returns the cached [FloatArray] for [key], or computes and caches it using [compute].
+     *
+     * @param key cache key identifying the float expression
+     * @param compute provider invoked on cache miss
+     */
+    public inline fun getOrPutFloatArray(
+        key: RemoteStateCacheKey,
+        crossinline compute: () -> FloatArray,
+    ): FloatArray {
+        // LOCAL PATCH (rc-players): a 2D mesh channel's arrays are never cached.
+        if (meshExpressionLowering != null) return compute()
+        // LOCAL PATCH (rc-players): an array that reads an id of a body that has ended is lowered
+        // again; see [readsRetiredId].
+        floatArrayCache[key]?.let { if (!readsRetiredId(it)) return it }
+        recordNamedVariable(key)
+        val computed = compute()
+        floatArrayCache[key] = computed
+        recordScopedFloatArrayKey(key)
+        return computed
+    }
+
+    /**
+     * Returns the cached [LongArray] for [key], or computes and caches it using [compute].
+     *
+     * @param key cache key identifying the integer expression
+     * @param compute provider invoked on cache miss
+     */
+    public inline fun getOrPutLongArray(
+        key: RemoteStateCacheKey,
+        crossinline compute: () -> LongArray,
+    ): LongArray {
+        // LOCAL PATCH (rc-players): as for a float array; see [readsRetiredId].
+        longArrayCache[key]?.let { if (!readsRetiredId(it)) return it }
+        recordNamedVariable(key)
+        val computed = compute()
+        longArrayCache[key] = computed
+        recordScopedLongArrayKey(key)
+        return computed
+    }
+
+    /**
+     * Returns the id of a float expression with the same lowered [array] and [animation] that was
+     * already written to [document], or calls [write] to write it and caches the resulting id.
+     */
+    internal inline fun getOrPutFloatExpressionId(
+        array: FloatArray,
+        animation: FloatArray?,
+        crossinline write: () -> RemoteFloatId,
+    ): Int {
+        val key = LoweredFloatExpressionKey(array, animation)
+        val existing = floatExpressionIds.getOrDefault(key, -1)
+        // LOCAL PATCH (rc-players): not an id of a body that has ended; see [readsRetiredId].
+        if (existing != -1 && !document.isRetired(existing)) return existing
+        val id = write().id
+        floatExpressionIds.put(key, id)
+        recordScopedFloatExpressionKey(key)
+        return id
+    }
+
+    /**
+     * Returns the id of an integer expression with the same lowered [array] that was already
+     * written to [document], or calls [write] to write it and caches the resulting id.
+     */
+    internal inline fun getOrPutIntExpressionId(
+        array: LongArray,
+        crossinline write: () -> RemoteIntId,
+    ): Int {
+        val key = LoweredIntExpressionKey(array)
+        val existing = intExpressionIds.getOrDefault(key, -1)
+        // LOCAL PATCH (rc-players): not an id of a body that has ended; see [readsRetiredId].
+        if (existing != -1 && !document.isRetired(existing)) return existing
+        val id = write().id
+        intExpressionIds.put(key, id)
+        recordScopedIntExpressionKey(key)
+        return id
+    }
+
+    /**
+     * LOCAL PATCH (rc-players): whether a lowered expression reads an id the writer has retired.
+     *
+     * What a loop, pattern or for-each body computes from its own ids (its index, parameters or
+     * item) is declared in that body, and the writer retires those ids when the body ends: a player
+     * computes them in the body only, or gives them new ids each time it expands it. These caches
+     * are not scoped to a body, so an entry made in one is checked before it is answered outside
+     * it, and made again there. Upstream's caches have no such check, and its writer declares in
+     * place, so an id a nested body declared is answered for the body around it.
+     */
+    @PublishedApi
+    internal fun readsRetiredId(array: FloatArray): Boolean {
+        for (value in array) {
+            if (value.isNaN() && document.isRetired(Utils.idFromNan(value))) return true
+        }
+        return false
+    }
+
+    @PublishedApi
+    internal fun readsRetiredId(array: LongArray): Boolean {
+        for (value in array) {
+            if (
+                value >= INTEGER_ID_OFFSET &&
+                    document.isRetired((value - INTEGER_ID_OFFSET).toInt())
+            ) {
+                return true
+            }
+        }
+        return false
+    }
+
+    // LOCAL PATCH (rc-players): alpha25 dropped upstream's canvas scope frames; the fork keeps
+    // them. Its writer declares an expression where it is first asked for, so one first asked for
+    // in a canvas's drawing is evaluated only when that canvas paints. Evicting what a canvas
+    // cached
+    // when it ends keeps a later layout, modifier or canvas from reading that paint-only id: it
+    // declares the expression again where it is. Named variables are not evicted; they stay
+    // document-wide, declared once.
     private class CanvasOperationsScopeFrame {
         val floatExpressionKeys: ArrayList<LoweredFloatExpressionKey> = ArrayList()
         val intExpressionKeys: ArrayList<LoweredIntExpressionKey> = ArrayList()
@@ -392,14 +532,14 @@ public open class RemoteComposeCreationState : RemoteDocumentScope {
 
     @RestrictTo(RestrictTo.Scope.LIBRARY_GROUP)
     public fun recordScopedFloatArrayKey(key: RemoteStateCacheKey) {
-        if (canvasOperationsScopes.isNotEmpty()) {
+        if (canvasOperationsScopes.isNotEmpty() && key !is RemoteNamedCacheKey) {
             canvasOperationsScopes[canvasOperationsScopes.lastIndex].floatArrayKeys.add(key)
         }
     }
 
     @RestrictTo(RestrictTo.Scope.LIBRARY_GROUP)
     public fun recordScopedLongArrayKey(key: RemoteStateCacheKey) {
-        if (canvasOperationsScopes.isNotEmpty()) {
+        if (canvasOperationsScopes.isNotEmpty() && key !is RemoteNamedCacheKey) {
             canvasOperationsScopes[canvasOperationsScopes.lastIndex].longArrayKeys.add(key)
         }
     }
@@ -423,117 +563,6 @@ public open class RemoteComposeCreationState : RemoteDocumentScope {
         }
     }
 
-    /**
-     * Returns the cached [FloatArray] for [key], or computes and caches it using [compute].
-     *
-     * @param key cache key identifying the float expression
-     * @param compute provider invoked on cache miss
-     */
-    public inline fun getOrPutFloatArray(
-        key: RemoteStateCacheKey,
-        crossinline compute: () -> FloatArray,
-    ): FloatArray {
-        // LOCAL PATCH (rc-players): a 2D mesh channel's arrays are never cached.
-        if (meshExpressionLowering != null) return compute()
-        // LOCAL PATCH (rc-players): an array that reads an id of a body that has ended is lowered
-        // again; see [readsRetiredId].
-        floatArrayCache[key]?.let { if (!readsRetiredId(it)) return it }
-        val computed = compute()
-        floatArrayCache[key] = computed
-        recordScopedFloatArrayKey(key)
-        return computed
-    }
-
-    /**
-     * Returns the cached [LongArray] for [key], or computes and caches it using [compute].
-     *
-     * @param key cache key identifying the integer expression
-     * @param compute provider invoked on cache miss
-     */
-    public inline fun getOrPutLongArray(
-        key: RemoteStateCacheKey,
-        crossinline compute: () -> LongArray,
-    ): LongArray {
-        // LOCAL PATCH (rc-players): as for a float array; see [readsRetiredId].
-        longArrayCache[key]?.let { if (!readsRetiredId(it)) return it }
-        val computed = compute()
-        longArrayCache[key] = computed
-        recordScopedLongArrayKey(key)
-        return computed
-    }
-
-    /**
-     * Returns the id of a float expression with the same lowered [array] and [animation] that was
-     * already written to [document], or calls [write] to write it and caches the resulting id.
-     */
-    internal inline fun getOrPutFloatExpressionId(
-        array: FloatArray,
-        animation: FloatArray?,
-        crossinline write: () -> Int,
-    ): Int {
-        val key = LoweredFloatExpressionKey(array, animation)
-        val existing = floatExpressionIds.getOrDefault(key, -1)
-        // LOCAL PATCH (rc-players): not an id of a body that has ended; see [readsRetiredId].
-        if (existing != -1 && !document.isRetired(existing)) {
-            return existing
-        }
-        val id = write()
-        floatExpressionIds.put(key, id)
-        recordScopedFloatExpressionKey(key)
-        return id
-    }
-
-    /**
-     * Returns the id of an integer expression with the same lowered [array] that was already
-     * written to [document], or calls [write] to write it and caches the resulting id.
-     */
-    internal inline fun getOrPutIntExpressionId(
-        array: LongArray,
-        crossinline write: () -> Int,
-    ): Int {
-        val key = LoweredIntExpressionKey(array)
-        val existing = intExpressionIds.getOrDefault(key, -1)
-        // LOCAL PATCH (rc-players): not an id of a body that has ended; see [readsRetiredId].
-        if (existing != -1 && !document.isRetired(existing)) {
-            return existing
-        }
-        val id = write()
-        intExpressionIds.put(key, id)
-        recordScopedIntExpressionKey(key)
-        return id
-    }
-
-    /**
-     * LOCAL PATCH (rc-players): whether a lowered expression reads an id the writer has retired.
-     *
-     * What a loop, pattern or for-each body computes from its own ids (its index, parameters or
-     * item) is declared in that body, and the writer retires those ids when the body ends: a player
-     * computes them in the body only, or gives them new ids each time it expands it. These caches
-     * are not scoped to a body, so an entry made in one is checked before it is answered outside
-     * it, and made again there. Upstream's caches have no such check, and its writer declares in
-     * place, so an id a nested body declared is answered for the body around it.
-     */
-    @PublishedApi
-    internal fun readsRetiredId(array: FloatArray): Boolean {
-        for (value in array) {
-            if (value.isNaN() && document.isRetired(Utils.idFromNan(value))) return true
-        }
-        return false
-    }
-
-    @PublishedApi
-    internal fun readsRetiredId(array: LongArray): Boolean {
-        for (value in array) {
-            if (
-                value >= INTEGER_ID_OFFSET &&
-                    document.isRetired((value - INTEGER_ID_OFFSET).toInt())
-            ) {
-                return true
-            }
-        }
-        return false
-    }
-
     /** Clears all caches tied to the current [document]. */
     @RestrictTo(RestrictTo.Scope.LIBRARY_GROUP)
     public fun clearDocumentCaches() {
@@ -542,6 +571,7 @@ public open class RemoteComposeCreationState : RemoteDocumentScope {
         remoteVariableToId.clear()
         floatArrayCache.clear()
         longArrayCache.clear()
+        emittedNamedVariables.clear()
         tokenComponentStates.clear()
         canvasOperationsScopes.clear()
         currentRenderingNode = null
@@ -561,23 +591,66 @@ public open class RemoteComposeCreationState : RemoteDocumentScope {
         // LOCAL PATCH (rc-players): not an id of a body that has ended; see [readsRetiredId].
         if (id == -1 || document.isRetired(id)) {
             val nextId = compute()
+            if (key !in floatArrayCache && key !in longArrayCache) {
+                recordNamedVariable(key)
+            }
             remoteVariableToId.put(key, nextId)
             recordScopedVariableKey(key)
             return nextId
         }
         return id
     }
-}
 
-// LOCAL PATCH (rc-players): where an integer expression's ids start; see `readsRetiredId`.
-@PublishedApi internal const val INTEGER_ID_OFFSET: Long = 0x100000000L
+    /**
+     * Returns a new or cached id for [value] within this [RemoteComposeCreationState].
+     *
+     * @param value The [RemoteValue] for which the ID will be generated.
+     * @return The ID of [value] for this [RemoteComposeCreationState].
+     */
+    // Avoid JVM signature clash with InternalRemoteStateScope's RemoteValue.id extension getter.
+    @JvmName("getCreationStateId")
+    public fun getId(value: RemoteValue<*>): Int = value.requireRemoteValueAccess().getId(this)
 
-private fun RemoteStateCacheKey.isCanvasScopedExpressionKey(): Boolean {
-    if (this is RemoteOperationCacheKey) return true
-    if (this is RemoteConstantCacheKey || this is RemoteStateIdKey) return false
-    val state = (this as? BaseRemoteStateCacheKey)?.getState() ?: return false
-    return (state is RemoteFloat && state !is MutableRemoteFloat) ||
-        (state is RemoteInt && state !is MutableRemoteInt)
+    /**
+     * Returns a new or cached long id for [value] within this [RemoteComposeCreationState].
+     *
+     * @param value The [RemoteValue] for which the ID will be generated.
+     * @return The ID of [value] for this [RemoteComposeCreationState] as a long.
+     */
+    // Avoid JVM signature clash with InternalRemoteStateScope's RemoteValue.longId extension
+    // getter.
+    @JvmName("getCreationStateLongId")
+    public fun getLongId(value: RemoteValue<*>): Long =
+        value.requireRemoteValueAccess().getLongId(this)
+
+    /**
+     * Returns a new or cached NaN-encoded float id for [value] within this
+     * [RemoteComposeCreationState].
+     *
+     * @param value The [RemoteValue] for which the ID will be generated.
+     * @return The ID of [value] encoded in a Float NaN for this [RemoteComposeCreationState].
+     */
+    // Avoid JVM signature clash with InternalRemoteStateScope's RemoteValue.floatId extension
+    // getter.
+    @JvmName("getCreationStateFloatId")
+    public fun getFloatId(value: RemoteValue<*>): Float =
+        value.requireRemoteValueAccess().getFloatId(this)
+
+    /**
+     * Returns [value] as a [MaybeVariableFloat] (either a literal float or a variable reference)
+     * for this [RemoteComposeCreationState].
+     */
+    @JvmName("getCreationStateMaybeVariableFloat")
+    public fun getMaybeVariableFloat(value: RemoteValue<*>): MaybeVariableFloat =
+        value.requireRemoteValueAccess().getMaybeVariableFloat(this)
+
+    /** Returns the underlying encoded [RemoteValue] representation for [value]. */
+    public fun asEncoded(value: RemoteValue<*>): RemoteValue<*> =
+        value.requireRemoteValueAccess().asEncoded
+
+    /** Returns the underlying encoded [MutableRemoteValue] representation for [value]. */
+    public fun asEncodedMutable(value: MutableRemoteValue<*>): MutableRemoteValue<*> =
+        value.requireRemoteValueAccess().asEncodedMutable
 }
 
 /**
@@ -614,4 +687,19 @@ internal class LoweredIntExpressionKey(private val array: LongArray) {
     }
 
     override fun hashCode(): Int = hashCode
+}
+
+// LOCAL PATCH (rc-players): where an integer expression's ids start; see `readsRetiredId`.
+@PublishedApi internal const val INTEGER_ID_OFFSET: Long = 0x100000000L
+
+// LOCAL PATCH (rc-players): what a canvas scope evicts; see [CanvasOperationsScopeFrame]. A named
+// variable stays document-wide.
+private fun RemoteStateCacheKey.isCanvasScopedExpressionKey(): Boolean {
+    if (this is RemoteOperationCacheKey) return true
+    if (this is RemoteConstantCacheKey || this is RemoteStateIdKey || this is RemoteNamedCacheKey) {
+        return false
+    }
+    val state = (this as? BaseRemoteStateCacheKey)?.getState() ?: return false
+    return (state is RemoteFloat && state !is MutableRemoteFloat) ||
+        (state is RemoteInt && state !is MutableRemoteInt)
 }

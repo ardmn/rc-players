@@ -164,6 +164,9 @@ public fun RemoteStateScope.toRemoteModifierData(modifier: RemoteModifier): Remo
     return result
 }
 
+// KMP (rc-players): no `prepareModifiers`; a layout's modifier is resolved to the fork writer's
+// `RemoteModifierData` (`resolveModifier`) and written with its `WriterOp`.
+
 // Workaround for b/563261712: Modifier element types that do not support multiple instances
 // on the same component. When chained, the outer (first) modifier takes precedence and
 // subsequent duplicates are stripped with a logged warning.

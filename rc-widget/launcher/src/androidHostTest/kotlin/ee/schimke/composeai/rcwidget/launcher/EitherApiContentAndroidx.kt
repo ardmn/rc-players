@@ -12,7 +12,7 @@ import androidx.compose.remote.creation.compose.layout.RemoteColumn
 import androidx.compose.remote.creation.compose.layout.RemoteOffset
 import androidx.compose.remote.creation.compose.layout.RemoteRow
 import androidx.compose.remote.creation.compose.layout.RemoteSize
-import androidx.compose.remote.creation.compose.layout.RemoteStateLayout
+import androidx.compose.remote.creation.compose.layout.RemoteAllStatesLayout
 import androidx.compose.remote.creation.compose.layout.RemoteText
 import androidx.compose.remote.creation.compose.modifier.RemoteModifier
 import androidx.compose.remote.creation.compose.modifier.border
@@ -40,7 +40,7 @@ internal fun AndroidxContent() {
   RemoteColumn(RemoteModifier.fillMaxSize().clickable(tap)) {
     // A canvas that reads its measured width (CanvasContent and its ComponentValue, level 7).
     RemoteBox(RemoteModifier.fillMaxWidth().height(20.rdp)) {
-      RemoteStateLayout(show.toRemoteInt(), 0, 1, modifier = RemoteModifier.fillMaxSize()) { shown ->
+      RemoteAllStatesLayout(show.toRemoteInt(), 2, modifier = RemoteModifier.fillMaxSize()) { shown ->
         if (shown == 1) {
           RemoteCanvas(RemoteModifier.fillMaxSize()) {
             drawRect(

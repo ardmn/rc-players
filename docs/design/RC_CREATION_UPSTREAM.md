@@ -572,7 +572,7 @@ holds, `Component.getData`'s selection: `TextData`, `BitmapData` and the operati
 The creation library writes a declaration where its value is first resolved, and a component's
 modifiers are resolved just before the component starts, which is inside its parent's content. So
 a named state first read by a modifier, or as a state layout's index, is declared in a box's
-content: `RemoteStateLayout(RemoteInt.createNamedRemoteInt("mode", 0), 0, 1) { … }` inside a
+content: `RemoteAllStatesLayout(RemoteInt.createNamedRemoteInt("mode", 0), 2) { … }` inside a
 `RemoteBox` writes `NamedVariable` and `IntegerConstant` after the box's `LayoutContent`. The
 player then has no name `USER:mode`, and `RemoteComposePlayer.setUserLocalInt("mode", 1)` does
 nothing. A path first used by a clip or border modifier, a float list and a time attribute go the
@@ -652,6 +652,9 @@ and declares it ahead of the root.
 (`:rc-creation-coexistence-check`) compares the fork's document with alpha23's. The two variables
 were seen in the fork's own documents before the writer kept one, in Home Assistant's
 `CardDesignParityTest`; androidx-main's writer was read, not run.*
+
+**Fixed in 1.0.0-alpha25**, which writes one variable again; the parity test now plays AndroidX's
+document as well as the fork's.
 
 ### An operation outside the declared profile fails without saying which profile is missing
 

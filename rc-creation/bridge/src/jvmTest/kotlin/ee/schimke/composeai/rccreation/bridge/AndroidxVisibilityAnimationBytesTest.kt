@@ -175,7 +175,7 @@ class AndroidxVisibilityAnimationBytesTest {
     val androidxProfile =
       RcProfile(
         Profile(8, ProfileAndroidx, RcPlatformServices.None) { _, _, _ -> error("not used") },
-        experimental = true,
+        isExperimental = true,
       )
     val ADD = AnimatedFloatExpression.ADD
     val SUB = AnimatedFloatExpression.SUB

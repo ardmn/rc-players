@@ -22,7 +22,9 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.annotation.RememberInComposition
 import androidx.compose.runtime.remember
 import ee.schimke.composeai.rccreation.common.RemoteModifierOperation
+import ee.schimke.composeai.rccreation.compose.capture.writer
 import ee.schimke.composeai.rccreation.compose.layout.RemoteComposable
+import ee.schimke.composeai.rccreation.compose.state.InternalRemoteStateScope
 import ee.schimke.composeai.rccreation.compose.state.MutableRemoteFloat
 import ee.schimke.composeai.rccreation.compose.state.RemoteStateScope
 import ee.schimke.composeai.rccreation.compose.state.creationState
@@ -43,33 +45,9 @@ import ee.schimke.composeai.rccreation.compose.state.creationState
 public class RemoteScrollState
 @RememberInComposition
 constructor(
-    public val positionState: MutableRemoteFloat,
-    @IntRange(from = 0) public val notches: Int,
+    public val positionState: MutableRemoteFloat = MutableRemoteFloat.createReserved(),
+    @IntRange(from = 0) public val notches: Int = 0,
 ) {
-    /**
-     * Creates a [RemoteScrollState] with an initial [position] and number of [notches].
-     *
-     * @param position Initial scroll position in pixels.
-     * @param notches The number of equally spaced snap points along the scroll range, or 0 for
-     *   continuous scrolling.
-     */
-    @RememberInComposition
-    public constructor(
-        position: Float,
-        @IntRange(from = 0) notches: Int,
-    ) : this(MutableRemoteFloat(position), notches)
-
-    /**
-     * Creates a [RemoteScrollState] with an optional number of [notches].
-     *
-     * @param notches The number of equally spaced snap points along the scroll range, or 0 for
-     *   continuous scrolling.
-     */
-    @RememberInComposition
-    public constructor(
-        @IntRange(from = 0) notches: Int = 0,
-    ) : this(MutableRemoteFloat.createReserved(), notches)
-
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
         if (other !is RemoteScrollState) return false
@@ -103,7 +81,7 @@ constructor(
 @RemoteComposable
 @Composable
 public fun rememberRemoteScrollState(@IntRange(from = 0) notches: Int = 0): RemoteScrollState {
-    return remember(notches) { RemoteScrollState(notches) }
+    return remember(notches) { RemoteScrollState(notches = notches) }
 }
 
 internal data class ScrollModifier(val direction: Int, val state: RemoteScrollState) :
@@ -113,13 +91,15 @@ internal data class ScrollModifier(val direction: Int, val state: RemoteScrollSt
     // KMP (rc-players): `RemoteWriter` takes a `RemoteModifierOperation`, where upstream builds
     // `remote-creation-core`'s `RecordingModifier.Element`.
     override fun RemoteStateScope.toRemoteModifierOperation(): RemoteModifierOperation =
-        RemoteModifierOperation.Scroll(
-            direction,
-            state.positionState.floatId,
-            creationState.document.reserveFloatVariable(),
-            creationState.document.reserveFloatVariable(),
-            state.notches,
-        )
+        with(this as InternalRemoteStateScope) {
+            RemoteModifierOperation.Scroll(
+                direction,
+                state.positionState.floatId,
+                creationState.writer.reserveFloatVariable(),
+                creationState.writer.reserveFloatVariable(),
+                state.notches,
+            )
+        }
 }
 
 /**
@@ -134,6 +114,7 @@ internal data class ScrollModifier(val direction: Int, val state: RemoteScrollSt
  * @return The modified [RemoteModifier].
  * @see rememberRemoteScrollState
  */
+@Stable
 public fun RemoteModifier.verticalScroll(state: RemoteScrollState): RemoteModifier {
     // KMP (rc-players): the port's own constant; see `Vertical`, below.
     return this.then(ClipModifier()).then(ScrollModifier(Vertical, state))
@@ -152,6 +133,7 @@ public fun RemoteModifier.verticalScroll(state: RemoteScrollState): RemoteModifi
  * @return The modified [RemoteModifier].
  * @see rememberRemoteScrollState
  */
+@Stable
 public fun RemoteModifier.horizontalScroll(state: RemoteScrollState): RemoteModifier {
     return this.then(ClipModifier()).then(ScrollModifier(Horizontal, state))
 }

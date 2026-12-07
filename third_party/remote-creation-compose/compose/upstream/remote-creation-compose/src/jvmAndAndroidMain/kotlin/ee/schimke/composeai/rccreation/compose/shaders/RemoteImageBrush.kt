@@ -21,7 +21,6 @@ package ee.schimke.composeai.rccreation.compose.shaders
 import androidx.annotation.RestrictTo
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
-import ee.schimke.composeai.rccreation.common.PaintBundle
 import ee.schimke.composeai.rccreation.common.Rc
 import ee.schimke.composeai.rccreation.compose.capture.RemoteComposeCreationState
 import ee.schimke.composeai.rccreation.compose.layout.RemoteContentScale
@@ -36,18 +35,20 @@ import ee.schimke.composeai.rccreation.compose.state.RemoteMatrix3x3.Companion.c
 import ee.schimke.composeai.rccreation.compose.state.RemoteStateScope
 import ee.schimke.composeai.rccreation.compose.state.RemoteTileMode
 import ee.schimke.composeai.rccreation.compose.state.rf
+import ee.schimke.composeai.rccreation.document.RemoteBitmapId
+import ee.schimke.composeai.rccreation.document.RemotePaintWriter
 
 internal class RemoteImageShader(
     public val bitmap: RemoteImageBitmap,
     public val tileModeX: RemoteTileMode,
     public val tileModeY: RemoteTileMode,
 ) : RemoteShader() {
-    override fun apply(creationState: RemoteComposeCreationState, paintBundle: PaintBundle) {
-        paintBundle.setTextureShader(
-            bitmap.getIdForCreationState(creationState),
-            tileModeX.value.toShort(),
-            tileModeY.value.toShort(),
-            Rc.Texture.FILTER_DEFAULT,
+    override fun apply(creationState: RemoteComposeCreationState, paintWriter: RemotePaintWriter) {
+        paintWriter.setTextureShader(
+            RemoteBitmapId(creationState.getId(bitmap)),
+            tileModeX.value,
+            tileModeY.value,
+            Rc.Texture.FILTER_DEFAULT.toInt(),
             0,
         )
     }

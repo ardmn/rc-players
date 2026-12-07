@@ -16,43 +16,44 @@
 
 package ee.schimke.composeai.rccreation.compose.modifier
 
+import androidx.compose.runtime.Stable
 import ee.schimke.composeai.rccreation.common.RemoteModifierOperation
 import ee.schimke.composeai.rccreation.compose.capture.RemoteDensityBehavior
+import ee.schimke.composeai.rccreation.compose.state.InternalRemoteStateScope
 import ee.schimke.composeai.rccreation.compose.state.RemoteDp
 import ee.schimke.composeai.rccreation.compose.state.RemoteFloat
 import ee.schimke.composeai.rccreation.compose.state.RemoteStateScope
+import ee.schimke.composeai.rccreation.compose.state.densityBehavior
 import ee.schimke.composeai.rccreation.compose.state.rdp
 
-internal class OffsetModifier(
-    public val x: RemoteFloat,
-    public val y: RemoteFloat,
+internal data class OffsetModifier(
+    public val x: RemoteFloat? = null,
+    public val y: RemoteFloat? = null,
     private val xDp: RemoteDp? = null,
     private val yDp: RemoteDp? = null,
 ) : RemoteModifier.Element {
 
-    public constructor(
-        x: RemoteDp,
-        y: RemoteDp,
-    ) : this(
-        x = x.toPx(),
-        y = y.toPx(),
-        xDp = x,
-        yDp = y,
-    )
+    public constructor(x: RemoteDp, y: RemoteDp) : this(xDp = x, yDp = y)
 
     // KMP (rc-players): `RemoteWriter` takes a `RemoteModifierOperation`, where upstream builds
     // `remote-creation-core`'s `RecordingModifier.Element`.
-    override fun RemoteStateScope.toRemoteModifierOperation(): RemoteModifierOperation {
-        val resolvedX =
-            if (densityBehavior == RemoteDensityBehavior.Dp) {
-                xDp?.value ?: (x / remoteDensity.density)
-            } else x
-        val resolvedY =
-            if (densityBehavior == RemoteDensityBehavior.Dp) {
-                yDp?.value ?: (y / remoteDensity.density)
-            } else y
-        return RemoteModifierOperation.Offset(resolvedX.floatId, resolvedY.floatId)
-    }
+    override fun RemoteStateScope.toRemoteModifierOperation(): RemoteModifierOperation =
+        with(this as InternalRemoteStateScope) {
+            val resolvedX =
+                if (densityBehavior == RemoteDensityBehavior.Dp) {
+                    xDp?.value ?: (x!! / density.density)
+                } else {
+                    xDp?.toPx(density) ?: x!!
+                }
+            val resolvedY =
+                if (densityBehavior == RemoteDensityBehavior.Dp) {
+                    yDp?.value ?: (y!! / density.density)
+                } else {
+                    yDp?.toPx(density) ?: y!!
+                }
+            // KMP (rc-players): the fork writer's modifier data, for upstream's recording modifier.
+            RemoteModifierOperation.Offset(resolvedX.floatId, resolvedY.floatId)
+        }
 }
 
 /**
@@ -62,5 +63,6 @@ internal class OffsetModifier(
  * @param y The vertical offset in [RemoteDp].
  * @return a [RemoteModifier] that offsets the content by ([x], [y])
  */
+@Stable
 public fun RemoteModifier.offset(x: RemoteDp = 0.rdp, y: RemoteDp = 0.rdp): RemoteModifier =
     then(OffsetModifier(x, y))

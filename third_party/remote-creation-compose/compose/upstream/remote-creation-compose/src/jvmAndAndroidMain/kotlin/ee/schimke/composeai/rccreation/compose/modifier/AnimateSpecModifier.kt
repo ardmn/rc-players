@@ -17,6 +17,8 @@
 package ee.schimke.composeai.rccreation.compose.modifier
 
 import androidx.annotation.RestrictTo
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.Stable
 import ee.schimke.composeai.rccreation.common.AnimationSpec.ANIMATION
 import ee.schimke.composeai.rccreation.common.AnimationSpec.SEQUENCE
 import ee.schimke.composeai.rccreation.common.GeneralEasing
@@ -81,6 +83,7 @@ internal constructor(internal val animation: ANIMATION, internal val functionId:
 }
 
 /** Transition effect applied when a component exits a state layout. */
+@Immutable
 public class RemoteExitTransition
 internal constructor(internal val animation: ANIMATION, internal val functionId: Int = -1) {
     public companion object {
@@ -128,21 +131,7 @@ internal constructor(internal val animation: ANIMATION, internal val functionId:
         else "RemoteExitTransition.${animation.name}"
 }
 
-/**
- * Creates a fade-in enter transition for Remote Compose state layouts.
- *
- * @return a fade-in [RemoteEnterTransition]
- */
-public fun remoteFadeIn(): RemoteEnterTransition = RemoteEnterTransition.FadeIn
-
-/**
- * Creates a fade-out exit transition for Remote Compose state layouts.
- *
- * @return a fade-out [RemoteExitTransition]
- */
-public fun remoteFadeOut(): RemoteExitTransition = RemoteExitTransition.FadeOut
-
-internal class AnimateSpecModifier(
+internal data class AnimateSpecModifier(
     val animationId: Int,
     val motionDuration: Float,
     val motionEasingType: Int,
@@ -171,9 +160,6 @@ internal class AnimateSpecModifier(
         )
 }
 
-private fun extractDurationAndEasing(spec: RemoteTweenSpec): Pair<Float, Int> =
-    Pair(spec.durationMillis.toFloat(), spec.easing.type)
-
 /**
  * Marks this component as a shared element that smoothly transitions its bounds, position, and
  * styling between states in a state layout.
@@ -184,6 +170,7 @@ private fun extractDurationAndEasing(spec: RemoteTweenSpec): Pair<Float, Int> =
  * @param exit transition effect when component exits the layout
  * @return a [RemoteModifier] that marks this component as a shared element
  */
+@Stable
 public fun RemoteModifier.sharedElement(
     key: Int,
     spec: RemoteTweenSpec = remoteTween(),
@@ -191,7 +178,8 @@ public fun RemoteModifier.sharedElement(
     exit: RemoteExitTransition = RemoteExitTransition.FadeOut,
 ): RemoteModifier {
     require(key != 0) { "Shared element key cannot be 0 (reserved for disabled animations)" }
-    val (duration, easing) = extractDurationAndEasing(spec)
+    val duration = spec.durationMillis.toFloat()
+    val easing = spec.easing.type
     return then(
         AnimateSpecModifier(
             animationId = key,
@@ -217,6 +205,7 @@ public fun RemoteModifier.sharedElement(
  * @param exit transition effect when component exits the layout
  * @return a [RemoteModifier] that marks this component as a shared bounds container
  */
+@Stable
 public fun RemoteModifier.sharedBounds(
     key: Int,
     spec: RemoteTweenSpec = remoteTween(),
@@ -233,6 +222,7 @@ public fun RemoteModifier.sharedBounds(
  * @param animationId non-zero identifier for the animation (-1 for default non-shared transition)
  * @return a [RemoteModifier] that applies [enter] and [exit] transitions
  */
+@Stable
 public fun RemoteModifier.animateEnterExit(
     enter: RemoteEnterTransition = RemoteEnterTransition.FadeIn,
     exit: RemoteExitTransition = RemoteExitTransition.FadeOut,
@@ -240,7 +230,8 @@ public fun RemoteModifier.animateEnterExit(
     animationId: Int = -1,
 ): RemoteModifier {
     require(animationId != 0) { "Animation ID cannot be 0 (reserved for disabled animations)" }
-    val (duration, easing) = extractDurationAndEasing(spec)
+    val duration = spec.durationMillis.toFloat()
+    val easing = spec.easing.type
     return then(
         AnimateSpecModifier(
             animationId = animationId,
@@ -264,24 +255,25 @@ public fun RemoteModifier.animateEnterExit(
  * @param visibilitySpec animation specification for enter/exit visibility transitions
  * @param enter transition effect when component enters the layout
  * @param exit transition effect when component exits the layout
+ * @param enabled whether animation transitions are enabled for this component
  * @return a [RemoteModifier] that applies the animation specification
  */
+@Stable
 public fun RemoteModifier.animationSpec(
     animationId: Int = -1,
     motionSpec: RemoteTweenSpec = remoteTween(),
     visibilitySpec: RemoteTweenSpec = motionSpec,
     enter: RemoteEnterTransition = RemoteEnterTransition.FadeIn,
     exit: RemoteExitTransition = RemoteExitTransition.FadeOut,
+    enabled: Boolean = true,
 ): RemoteModifier {
-    val (motionDuration, motionEasing) = extractDurationAndEasing(motionSpec)
-    val (visibilityDuration, visibilityEasing) = extractDurationAndEasing(visibilitySpec)
     return then(
         AnimateSpecModifier(
-            animationId = animationId,
-            motionDuration = motionDuration,
-            motionEasingType = motionEasing,
-            visibilityDuration = visibilityDuration,
-            visibilityEasingType = visibilityEasing,
+            animationId = if (enabled) animationId else 0,
+            motionDuration = motionSpec.durationMillis.toFloat(),
+            motionEasingType = motionSpec.easing.type,
+            visibilityDuration = visibilitySpec.durationMillis.toFloat(),
+            visibilityEasingType = visibilitySpec.easing.type,
             enterAnimation = enter.animation,
             exitAnimation = exit.animation,
             enterFunctionId = enter.functionId,
@@ -289,27 +281,6 @@ public fun RemoteModifier.animationSpec(
         ),
     )
 }
-
-/**
- * Applies an animation specification to match elements for shared transitions across states.
- *
- * @param animationId identifier used to match elements for shared transitions
- * @param enabled whether animation transitions are enabled for this component
- * @return a [RemoteModifier] that applies the animation specification
- */
-public fun RemoteModifier.animationSpec(
-    animationId: Int,
-    enabled: Boolean,
-): RemoteModifier = animationSpec(animationId = if (enabled) animationId else 0)
-
-/**
- * Enables or disables animation transitions for this component.
- *
- * @param enabled whether animation transitions are enabled for this component
- * @return a [RemoteModifier] that enables or disables animation transitions
- */
-public fun RemoteModifier.animationSpec(enabled: Boolean): RemoteModifier =
-    animationSpec(animationId = -1, enabled = enabled)
 
 /**
  * Applies an animation specification to match elements for shared transitions across states.

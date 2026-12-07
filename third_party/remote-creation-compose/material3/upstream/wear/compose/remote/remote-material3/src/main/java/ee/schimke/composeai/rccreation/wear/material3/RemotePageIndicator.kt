@@ -20,7 +20,6 @@ import androidx.annotation.IntRange
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.remember
-import androidx.compose.ui.graphics.Color
 import ee.schimke.composeai.rccreation.compose.layout.RemoteCanvas
 import ee.schimke.composeai.rccreation.compose.layout.RemoteComposable
 import ee.schimke.composeai.rccreation.compose.layout.RemoteDrawScope
@@ -40,7 +39,6 @@ import ee.schimke.composeai.rccreation.compose.state.cos
 import ee.schimke.composeai.rccreation.compose.state.floor
 import ee.schimke.composeai.rccreation.compose.state.lerp
 import ee.schimke.composeai.rccreation.compose.state.max
-import ee.schimke.composeai.rccreation.compose.state.rc
 import ee.schimke.composeai.rccreation.compose.state.rdp
 import ee.schimke.composeai.rccreation.compose.state.rf
 import ee.schimke.composeai.rccreation.compose.state.ri
@@ -454,7 +452,7 @@ private fun RemoteDrawScope.drawPageIndicators(
             val y = height / 2f.rf + bigRadius * sin(angleRad)
 
             val slotPaint = RemotePaint {
-                this.color = isValidPage.select(inactivePaint.color, Color.Transparent.rc)
+                this.color = isValidPage.select(inactivePaint.color, RemoteColor.Transparent)
                 style = RemotePaintingStyle.Fill
             }
 

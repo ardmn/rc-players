@@ -286,9 +286,11 @@ private object DrawBitmapTextAnchoredCodec : RcOperationCodec<RcDrawBitmapTextAn
 
 private fun RcWireReader.readFlaggedSpacing(field: String, idMask: Int): Pair<Int, RcFloatWord> {
   val flaggedId = readInt(field)
+  val at = offset - 4
   return if (flaggedId < 0) {
-    resolveId(flaggedId and idMask) to readFloatWord("glyphSpacing")
-  } else resolveId(flaggedId) to RcFloatWord.literal(0f)
+    val kind = if (idMask == 0xffff) RcWireIdField.LOW16 else RcWireIdField.LOW31
+    resolveId(flaggedId and idMask, at, kind) to readFloatWord("glyphSpacing")
+  } else resolveId(flaggedId, at, RcWireIdField.FULL) to RcFloatWord.literal(0f)
 }
 
 private fun RcWireWriter.writeFlaggedSpacing(id: Int, spacing: RcFloatWord) {
