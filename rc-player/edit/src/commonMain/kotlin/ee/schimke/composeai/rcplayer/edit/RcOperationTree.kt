@@ -20,6 +20,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcOperation
 import ee.schimke.composeai.rcplayer.protocol.RcRootLayout
 import ee.schimke.composeai.rcplayer.protocol.RcRowLayout
 import ee.schimke.composeai.rcplayer.protocol.RcStateLayout
+import ee.schimke.composeai.rcplayer.protocol.RcTextInputLayout
 import ee.schimke.composeai.rcplayer.protocol.RcTextLayout
 import ee.schimke.composeai.rcplayer.protocol.RcTheme
 
@@ -84,6 +85,7 @@ internal fun RcOperation.isLayoutComponent(): Boolean =
     this is RcCanvasContent ||
     this is RcCustomLayout ||
     this is RcBoxLayout ||
+    this is RcTextInputLayout ||
     this is RcRowLayout ||
     this is RcColumnLayout ||
     this is RcFlowLayout ||
@@ -105,6 +107,7 @@ internal fun RcOperation.declaredComponentId(): Int? =
     is RcCanvasContent -> componentId
     is RcCustomLayout -> componentId
     is RcBoxLayout -> componentId
+    is RcTextInputLayout -> componentId
     is RcRowLayout -> componentId
     is RcColumnLayout -> componentId
     is RcFlowLayout -> componentId

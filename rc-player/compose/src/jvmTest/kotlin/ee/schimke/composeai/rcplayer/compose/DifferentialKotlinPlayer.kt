@@ -28,7 +28,7 @@ internal class DifferentialKotlinPlayer(documentBytes: ByteArray) {
       when (node) {
         is RcLayoutNode.Root -> node.children.forEach(::visit)
         is RcLayoutNode.Content -> node.children.forEach(::visit)
-        is RcLayoutNode.Box -> node.content?.let(::visit)
+        is RcLayoutNode.BoxContainer -> node.content?.let(::visit)
         else -> error("Unexpected node in the differential document: $node")
       }
     }

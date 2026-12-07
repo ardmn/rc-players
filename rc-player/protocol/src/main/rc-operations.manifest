@@ -7,6 +7,8 @@
 # 41, 121 and 122 (BINARY_DATA, LAYOUT_RC_DOC, MAP_RC_DOC_VARIABLES: an embedded document) are new in
 # 1.0.0-alpha24, again only in the experimental V7 reader set. They are implemented (codec and opt-in
 # CMP renderer) and listed in RcOperationProfiles' experimental-only set.
+# 60 (LAYOUT_TEXT_INPUT) is a newer AndroidX experimental reader than the resolved alpha24.
+# CMP lays out its content as a read-only box and reports unsupported editor and hint behavior.
 # alpha24 also names 100 MODIFIER_EVENT_HANDLER (EVENT_ACTION until fcdee239693, now a modifier,
 # EventHandlerModifierOperation) and reserves 110-118 and 120 for the 3D protocol (PROTOCOL_3D.md):
 # constants with no reader in any AndroidX profile, so unavailable here. :rc-player-3d decodes them
@@ -37,6 +39,7 @@
 57|DRAW_TEXT_ON_CIRCLE|3|implemented_upstream_unavailable|DrawTextOnCircle
 58|MODIFIER_PADDING|6|implemented|PaddingModifierOperation
 59|MODIFIER_CLICK|6|implemented|ClickModifierOperation
+60|LAYOUT_TEXT_INPUT|7|implemented_upstream_unavailable|TextInputLayout
 63|THEME|1|implemented|Theme
 64|CLICK_AREA|7|implemented|ClickArea
 65|ROOT_CONTENT_BEHAVIOR|1|implemented|RootContentBehavior

@@ -267,6 +267,11 @@ still route to `onError`: those throw from inside the draw pass, and no mode pla
 overload and not a defaulted parameter precisely because of the paragraph above — a default
 argument would have rewritten the five-argument selector out from under every existing caller.
 
+Use `lenient: true` to display standard AndroidX `TextInputLayout` content read-only with CMP. The
+strict wrapper reports the missing editor through `onError`. The Compose renderer preserves the
+field's child layout and text bindings. The support report also identifies a declared empty-value
+hint, which this fallback omits.
+
 **A seventh argument selects renderer opacity.** The additive
 `RcComposeViewController(bytes:theme:onEvent:typefaces:onError:lenient:opaque:)` overload preserves
 alpha in Compose's Metal surface when `opaque: false`. The containing UIKit views must also be

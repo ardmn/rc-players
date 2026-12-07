@@ -53,6 +53,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcRoundedClipRectModifier
 import ee.schimke.composeai.rcplayer.protocol.RcRowLayout
 import ee.schimke.composeai.rcplayer.protocol.RcStateLayout
 import ee.schimke.composeai.rcplayer.protocol.RcTextFromFloat
+import ee.schimke.composeai.rcplayer.protocol.RcTextInputLayout
 import ee.schimke.composeai.rcplayer.protocol.RcTextLayout
 import ee.schimke.composeai.rcplayer.protocol.RcTextLength
 import ee.schimke.composeai.rcplayer.protocol.RcTextLookup
@@ -645,6 +646,7 @@ private fun nativeComponentId(operation: RcOperation): Int? =
     is RcCanvasLayout -> operation.componentId
     is RcCanvasContent -> operation.componentId
     is RcBoxLayout -> operation.componentId
+    is RcTextInputLayout -> operation.componentId
     is RcRowLayout -> operation.componentId
     is RcColumnLayout -> operation.componentId
     is RcStateLayout -> operation.componentId

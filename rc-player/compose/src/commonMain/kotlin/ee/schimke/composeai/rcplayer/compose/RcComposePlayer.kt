@@ -1859,7 +1859,7 @@ private fun RenderLayoutNodeContent(
               )
           }
         }
-        is RcLayoutNode.Box ->
+        is RcLayoutNode.BoxContainer ->
           Box(
             effectiveModifier.applyComponentModifiers(
               node.modifiers,
@@ -1872,11 +1872,7 @@ private fun RenderLayoutNodeContent(
               theme,
               nodeModulateAlphaLayer,
             ),
-            contentAlignment =
-              boxAlignment(
-                node.operation.horizontalPositioning,
-                node.operation.verticalPositioning,
-              ),
+            contentAlignment = boxAlignment(node.horizontalPositioning, node.verticalPositioning),
           ) {
             node.content?.let { content ->
               RenderLayoutNode(
@@ -3157,6 +3153,8 @@ private fun RcTextLayout.composeTextAlign(): TextAlign = androidXTextAlign(textA
 
 internal fun androidXTextAlign(alignmentAndFlags: Int): TextAlign =
   when (val alignment = RcTextLayout.alignmentOf(alignmentAndFlags)) {
+    // An unset alignment reaches the default left-origin branch in AndroidX.
+    0,
     RcTextLayout.ALIGN_LEFT -> TextAlign.Left
     RcTextLayout.ALIGN_RIGHT -> TextAlign.Right
     RcTextLayout.ALIGN_CENTER -> TextAlign.Center
@@ -3172,6 +3170,7 @@ private fun RcTextLayout.composeTextOverflow(): TextOverflow = androidXTextOverf
 
 internal fun androidXTextOverflow(value: Int): TextOverflow =
   when (value) {
+    0,
     RcTextLayout.OVERFLOW_CLIP -> TextOverflow.Clip
     RcTextLayout.OVERFLOW_VISIBLE -> TextOverflow.Visible
     RcTextLayout.OVERFLOW_ELLIPSIS -> TextOverflow.Ellipsis
@@ -3181,10 +3180,7 @@ internal fun androidXTextOverflow(value: Int): TextOverflow =
   }
 
 internal fun androidXMaxLines(overflow: Int, maxLines: Int): Int =
-  if (
-    maxLines > 1 &&
-      (overflow == RcTextLayout.OVERFLOW_CLIP || overflow == RcTextLayout.OVERFLOW_VISIBLE)
-  ) {
+  if (maxLines > 1 && overflow in 0..RcTextLayout.OVERFLOW_VISIBLE) {
     Int.MAX_VALUE
   } else {
     maxLines
@@ -4707,7 +4703,7 @@ internal fun RcLayoutNode.geometryComponentIds(): List<Int> =
       listOf(componentId) + children.filterIsInstance<RcLayoutNode.Content>().map { it.componentId }
     is RcLayoutNode.Canvas -> listOfNotNull(componentId, content?.componentId)
     is RcLayoutNode.CanvasContent -> listOf(componentId)
-    is RcLayoutNode.Box -> listOfNotNull(componentId, content?.componentId)
+    is RcLayoutNode.BoxContainer -> listOfNotNull(componentId, content?.componentId)
     is RcLayoutNode.Row -> listOf(componentId, content.componentId)
     is RcLayoutNode.Column -> listOf(componentId, content.componentId)
     is RcLayoutNode.Flow -> listOf(componentId, content.componentId)
@@ -5180,6 +5176,7 @@ private fun RcLayoutNode.androidXComponentKind(): String? =
   when (this) {
     is RcLayoutNode.Root -> "RootLayoutComponent"
     is RcLayoutNode.Box -> "BoxLayout"
+    is RcLayoutNode.TextInput -> RC_TEXT_INPUT_LAYOUT_NAME
     is RcLayoutNode.Row -> "RowLayout"
     is RcLayoutNode.Column -> "ColumnLayout"
     is RcLayoutNode.Flow -> "FlowLayout"
@@ -8936,7 +8933,7 @@ private fun rcFlatChildren(
       listOf(RcFlat.Group(child, rcFlatChildren(child.content.children, plain, decided, spec)))
     is RcLayoutNode.Column ->
       listOf(RcFlat.Group(child, rcFlatChildren(child.content.children, plain, decided, spec)))
-    is RcLayoutNode.Box ->
+    is RcLayoutNode.BoxContainer ->
       listOf(
         RcFlat.Group(
           child,
@@ -8952,7 +8949,7 @@ private fun RcLayoutNode.flatContainerChildren(): List<RcLayoutNode>? =
   when (this) {
     is RcLayoutNode.Row -> content.children
     is RcLayoutNode.Column -> content.children
-    is RcLayoutNode.Box -> listOfNotNull(content)
+    is RcLayoutNode.BoxContainer -> listOfNotNull(content)
     else -> null
   }
 
@@ -9491,11 +9488,11 @@ private class RcFlatEngine(
     when (container) {
       is RcLayoutNode.Row -> linear(container, items, constraints, horizontal = true)
       is RcLayoutNode.Column -> linear(container, items, constraints, horizontal = false)
-      else -> box(container as RcLayoutNode.Box, items, constraints)
+      else -> box(container as RcLayoutNode.BoxContainer, items, constraints)
     }
 
   private fun box(
-    node: RcLayoutNode.Box,
+    node: RcLayoutNode.BoxContainer,
     items: List<RcFlat>,
     constraints: Constraints,
   ): RcFlatMeasured {
@@ -9503,8 +9500,7 @@ private class RcFlatEngine(
     val children = items.mapNotNull { measure(it, loose) }
     val width = constraints.constrainWidth(children.maxOfOrNull { it.width } ?: 0)
     val height = constraints.constrainHeight(children.maxOfOrNull { it.height } ?: 0)
-    val alignment =
-      boxAlignment(node.operation.horizontalPositioning, node.operation.verticalPositioning)
+    val alignment = boxAlignment(node.horizontalPositioning, node.verticalPositioning)
     return RcFlatMeasured(width, height) { x, y, out ->
       children.forEach { child ->
         val offset =
@@ -9645,7 +9641,7 @@ private fun RcLayoutNode.flatCanvasOperations(): List<RcLinkedNode>? =
   when (this) {
     is RcLayoutNode.Row -> canvasOperations
     is RcLayoutNode.Column -> canvasOperations
-    is RcLayoutNode.Box -> canvasOperations
+    is RcLayoutNode.BoxContainer -> canvasOperations
     else -> null
   }
 
@@ -9805,7 +9801,7 @@ private fun rcFlattensDecided(
     return false
   }
   if (container is RcLayoutNode.Row && children.any { it.modifiers.alignBy != null }) return false
-  if (container is RcLayoutNode.Box) {
+  if (container is RcLayoutNode.BoxContainer) {
     fun inline(nodes: List<RcLayoutNode>): List<RcLayoutNode> = nodes.flatMap {
       if (it is RcLayoutNode.Content && it.componentId in plain) inline(it.children) else listOf(it)
     }

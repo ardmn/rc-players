@@ -128,6 +128,7 @@ public object RcDocumentCodec {
         CanvasLayoutCodec,
         CustomLayoutCodec,
         BoxLayoutCodec,
+        TextInputLayoutCodec,
         RowLayoutCodec,
         ColumnLayoutCodec,
         StateLayoutCodec,

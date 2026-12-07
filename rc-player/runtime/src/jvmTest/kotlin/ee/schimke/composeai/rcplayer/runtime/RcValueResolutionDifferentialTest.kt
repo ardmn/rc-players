@@ -415,7 +415,7 @@ class RcValueResolutionDifferentialTest {
         when (node) {
           is RcLayoutNode.Root -> node.children.forEach(::visit)
           is RcLayoutNode.Content -> node.children.forEach(::visit)
-          is RcLayoutNode.Box -> node.content?.let(::visit)
+          is RcLayoutNode.BoxContainer -> node.content?.let(::visit)
           else -> Unit
         }
       }

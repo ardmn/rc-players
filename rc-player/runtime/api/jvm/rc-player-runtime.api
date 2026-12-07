@@ -360,7 +360,7 @@ public abstract interface class ee/schimke/composeai/rcplayer/runtime/RcLayoutNo
 	public abstract fun getModifiers ()Lee/schimke/composeai/rcplayer/runtime/RcLayoutModifiers;
 }
 
-public final class ee/schimke/composeai/rcplayer/runtime/RcLayoutNode$Box : ee/schimke/composeai/rcplayer/runtime/RcLayoutNode {
+public final class ee/schimke/composeai/rcplayer/runtime/RcLayoutNode$Box : ee/schimke/composeai/rcplayer/runtime/RcLayoutNode$BoxContainer {
 	public fun <init> (Lee/schimke/composeai/rcplayer/protocol/RcBoxLayout;Lee/schimke/composeai/rcplayer/runtime/RcLayoutModifiers;Lee/schimke/composeai/rcplayer/runtime/RcLayoutNode$Content;Ljava/util/List;)V
 	public final fun component1 ()Lee/schimke/composeai/rcplayer/protocol/RcBoxLayout;
 	public final fun component2 ()Lee/schimke/composeai/rcplayer/runtime/RcLayoutModifiers;
@@ -370,13 +370,22 @@ public final class ee/schimke/composeai/rcplayer/runtime/RcLayoutNode$Box : ee/s
 	public static synthetic fun copy$default (Lee/schimke/composeai/rcplayer/runtime/RcLayoutNode$Box;Lee/schimke/composeai/rcplayer/protocol/RcBoxLayout;Lee/schimke/composeai/rcplayer/runtime/RcLayoutModifiers;Lee/schimke/composeai/rcplayer/runtime/RcLayoutNode$Content;Ljava/util/List;ILjava/lang/Object;)Lee/schimke/composeai/rcplayer/runtime/RcLayoutNode$Box;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getAnimationId ()Ljava/lang/Integer;
-	public final fun getCanvasOperations ()Ljava/util/List;
+	public fun getCanvasOperations ()Ljava/util/List;
 	public fun getComponentId ()I
-	public final fun getContent ()Lee/schimke/composeai/rcplayer/runtime/RcLayoutNode$Content;
+	public fun getContent ()Lee/schimke/composeai/rcplayer/runtime/RcLayoutNode$Content;
+	public fun getHorizontalPositioning ()I
 	public fun getModifiers ()Lee/schimke/composeai/rcplayer/runtime/RcLayoutModifiers;
 	public final fun getOperation ()Lee/schimke/composeai/rcplayer/protocol/RcBoxLayout;
+	public fun getVerticalPositioning ()I
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class ee/schimke/composeai/rcplayer/runtime/RcLayoutNode$BoxContainer : ee/schimke/composeai/rcplayer/runtime/RcLayoutNode {
+	public abstract fun getCanvasOperations ()Ljava/util/List;
+	public abstract fun getContent ()Lee/schimke/composeai/rcplayer/runtime/RcLayoutNode$Content;
+	public abstract fun getHorizontalPositioning ()I
+	public abstract fun getVerticalPositioning ()I
 }
 
 public final class ee/schimke/composeai/rcplayer/runtime/RcLayoutNode$Canvas : ee/schimke/composeai/rcplayer/runtime/RcLayoutNode {
@@ -663,6 +672,27 @@ public final class ee/schimke/composeai/rcplayer/runtime/RcLayoutNode$Text : ee/
 	public final fun getContentComponentId ()Ljava/lang/Integer;
 	public fun getModifiers ()Lee/schimke/composeai/rcplayer/runtime/RcLayoutModifiers;
 	public final fun getOperation ()Lee/schimke/composeai/rcplayer/protocol/RcTextLayout;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class ee/schimke/composeai/rcplayer/runtime/RcLayoutNode$TextInput : ee/schimke/composeai/rcplayer/runtime/RcLayoutNode$BoxContainer {
+	public fun <init> (Lee/schimke/composeai/rcplayer/protocol/RcTextInputLayout;Lee/schimke/composeai/rcplayer/runtime/RcLayoutModifiers;Lee/schimke/composeai/rcplayer/runtime/RcLayoutNode$Content;Ljava/util/List;)V
+	public final fun component1 ()Lee/schimke/composeai/rcplayer/protocol/RcTextInputLayout;
+	public final fun component2 ()Lee/schimke/composeai/rcplayer/runtime/RcLayoutModifiers;
+	public final fun component3 ()Lee/schimke/composeai/rcplayer/runtime/RcLayoutNode$Content;
+	public final fun component4 ()Ljava/util/List;
+	public final fun copy (Lee/schimke/composeai/rcplayer/protocol/RcTextInputLayout;Lee/schimke/composeai/rcplayer/runtime/RcLayoutModifiers;Lee/schimke/composeai/rcplayer/runtime/RcLayoutNode$Content;Ljava/util/List;)Lee/schimke/composeai/rcplayer/runtime/RcLayoutNode$TextInput;
+	public static synthetic fun copy$default (Lee/schimke/composeai/rcplayer/runtime/RcLayoutNode$TextInput;Lee/schimke/composeai/rcplayer/protocol/RcTextInputLayout;Lee/schimke/composeai/rcplayer/runtime/RcLayoutModifiers;Lee/schimke/composeai/rcplayer/runtime/RcLayoutNode$Content;Ljava/util/List;ILjava/lang/Object;)Lee/schimke/composeai/rcplayer/runtime/RcLayoutNode$TextInput;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getAnimationId ()Ljava/lang/Integer;
+	public fun getCanvasOperations ()Ljava/util/List;
+	public fun getComponentId ()I
+	public fun getContent ()Lee/schimke/composeai/rcplayer/runtime/RcLayoutNode$Content;
+	public fun getHorizontalPositioning ()I
+	public fun getModifiers ()Lee/schimke/composeai/rcplayer/runtime/RcLayoutModifiers;
+	public final fun getOperation ()Lee/schimke/composeai/rcplayer/protocol/RcTextInputLayout;
+	public fun getVerticalPositioning ()I
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
