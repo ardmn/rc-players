@@ -38,9 +38,9 @@ public enum RemoteEncodingError: Error, Sendable, Hashable {
   case unsupportedContent(String)
   /// A canvas's size was used outside that canvas's own drawing.
   case canvasSizeOutsideCanvas
-  /// A ``RemoteState`` was read where no insertion of its view was being written: outside the
-  /// view's `body`.
-  case stateOutsideView
+  /// A ``RemoteState``, declared at `file:line`, was read where no insertion of its view was being
+  /// written: outside the view's `body`, or held where the writer does not install state.
+  case stateOutsideView(declaredAt: String)
   /// A ``RemoteState`` property, named `Type.property`, started from a value the player computes; a
   /// slot starts from a constant.
   case nonConstantInitialState(property: String)

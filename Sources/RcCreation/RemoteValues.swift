@@ -80,7 +80,7 @@ public struct RemoteFloat: Hashable, Sendable, ExpressibleByFloatLiteral,
     /// An integer read through its float view: the players keep each integer as a float as well.
     case integerView(RemoteInt.Node)
     /// A ``RemoteState`` read where no insertion of its view is being written.
-    case stateOutsideView
+    case stateOutsideView(declaredAt: String)
     case unary(Operator, Node)
     case binary(Operator, Node, Node)
   }
@@ -267,7 +267,7 @@ public struct RemoteString: Hashable, Sendable, ExpressibleByStringInterpolation
     /// Text already declared under this id: a ``RemoteState`` slot.
     case declared(Int32)
     /// A ``RemoteState`` read where no insertion of its view is being written.
-    case stateOutsideView
+    case stateOutsideView(declaredAt: String)
   }
 
   let node: Node

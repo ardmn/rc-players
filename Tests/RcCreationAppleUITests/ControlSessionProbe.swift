@@ -57,6 +57,11 @@ extension NativeSwiftNodeSnapshot {
 extension RemoteDocument {
   /// A phone-width screen tall enough for the few rows each state test builds.
   static func stateTestScreen(@RemoteViewBuilder content: () -> some RemoteView) -> RemoteDocument {
-    RemoteDocument(width: 320, height: 300, content: content)
+    RemoteDocument(width: stateTestScreenWidth, height: stateTestScreenHeight, content: content)
   }
+
+  /// The narrowest iPhone width, in points.
+  static let stateTestScreenWidth = 320.0
+  /// Room for the tallest screen the suite builds: three rows and a few texts.
+  static let stateTestScreenHeight = 300.0
 }

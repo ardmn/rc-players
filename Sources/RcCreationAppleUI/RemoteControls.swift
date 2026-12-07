@@ -135,7 +135,8 @@ public struct RemoteToggle<Label: RemoteView>: RemoteView {
   let label: Label
   let isOn: RemoteBinding<RemoteBool>
 
-  /// A switch whose label is `label`.
+  /// A switch whose label is `label`. The row is one tap target and one accessibility element,
+  /// as AndroidX's `RemoteSwitchButton`, so VoiceOver does not reach a control inside the label.
   public init(isOn: RemoteBinding<RemoteBool>, @RemoteViewBuilder label: () -> Label) {
     self.label = label()
     self.isOn = isOn

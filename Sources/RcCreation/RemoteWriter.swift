@@ -171,8 +171,8 @@ package final class RemoteWriter {
       return declared
     case .canvasSize, .canvasPixels:
       throw RemoteEncodingError.canvasSizeOutsideCanvas
-    case .stateOutsideView:
-      throw RemoteEncodingError.stateOutsideView
+    case .stateOutsideView(let declaredAt):
+      throw RemoteEncodingError.stateOutsideView(declaredAt: declaredAt)
     case .scroll(let position, let value):
       let pixels = RemoteFloat.Node.declared(scrollIDs(position).id(value))
       id = try floatID(
@@ -275,8 +275,8 @@ package final class RemoteWriter {
       return textID(literal)
     case .declared(let declared):
       return declared
-    case .stateOutsideView:
-      throw RemoteEncodingError.stateOutsideView
+    case .stateOutsideView(let declaredAt):
+      throw RemoteEncodingError.stateOutsideView(declaredAt: declaredAt)
     case .variable(let name, let defaultValue):
       // A variable's text needs a definition of its own: a constant shared with another view
       // would change both when the host writes the name.
@@ -355,8 +355,8 @@ package final class RemoteWriter {
       }
     case .declared(let declared):
       return declared
-    case .stateOutsideView:
-      throw RemoteEncodingError.stateOutsideView
+    case .stateOutsideView(let declaredAt):
+      throw RemoteEncodingError.stateOutsideView(declaredAt: declaredAt)
     case .floatView(let float):
       // An integer reader reads a float's id through its integer view.
       id = try floatID(float)

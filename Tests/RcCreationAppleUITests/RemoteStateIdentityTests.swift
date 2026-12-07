@@ -72,10 +72,16 @@ import Testing
   @Test func stateReadOutsideItsViewsBodyIsRefused() {
     let leaked = LeakedState().binding
 
-    #expect(throws: RemoteEncodingError.stateOutsideView) {
+    let error = #expect(throws: RemoteEncodingError.self) {
       try RemoteDocument.stateTestScreen { RemoteToggle("Leaked", isOn: leaked) }
         .encode()
     }
+
+    guard case .stateOutsideView(let declaredAt) = error else {
+      Issue.record("expected stateOutsideView, got \(String(describing: error))")
+      return
+    }
+    #expect(declaredAt.hasPrefix("\(#fileID):"))
   }
 
   /// An integer slot is written from an expression over its own value.
@@ -124,12 +130,14 @@ import Testing
     #expect(try probe.texts().contains("Case 1"))
   }
 
-  /// Only a stored `RemoteState` is installed; one inside an optional is refused when read.
+  /// Only a stored `RemoteState` is installed; one inside an optional is refused when read, and
+  /// the error names where it was declared.
   @Test func stateInsideAnOptionalIsRefused() {
-    #expect(throws: RemoteEncodingError.stateOutsideView) {
-      try RemoteDocument.stateTestScreen {
-        MaybeCounter(counter: RemoteState(wrappedValue: 0))
-      }.encode()
+    let counter = RemoteState(wrappedValue: RemoteInt(0))
+    let declaredAt = "\(#fileID):\(#line - 1)"
+
+    #expect(throws: RemoteEncodingError.stateOutsideView(declaredAt: declaredAt)) {
+      try RemoteDocument.stateTestScreen { MaybeCounter(counter: counter) }.encode()
     }
   }
 

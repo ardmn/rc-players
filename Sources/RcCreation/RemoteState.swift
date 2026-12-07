@@ -20,7 +20,7 @@ import RcWireOperations
 ///
 /// The storage has no name, so hosts cannot see it: share host values through ``RemoteVariable``.
 @propertyWrapper
-public struct RemoteState<Value: Hashable & Sendable>: Sendable {
+public struct RemoteState<Value: RemoteSlotValue>: Sendable {
   let storage: RemoteStateStorage
   private let read: @Sendable (RemoteStateSlot) -> Value
 
@@ -38,25 +38,28 @@ public struct RemoteState<Value: Hashable & Sendable>: Sendable {
 
 extension RemoteState where Value == RemoteBool {
   /// Storage that starts as `wrappedValue` in each insertion: `@RemoteState var isOn = false`.
-  public init(wrappedValue: RemoteBool) {
-    let initial = RemoteStateStorage.Initial(wrappedValue.int)
-    self.init(storage: RemoteStateStorage(initial)) { slot in
-      RemoteBool(int: RemoteInt(node: RemoteInt.Node(slot)))
+  public init(wrappedValue: RemoteBool, fileID: String = #fileID, line: Int = #line) {
+    let storage = RemoteStateStorage(.init(wrappedValue.int), declaredAt: "\(fileID):\(line)")
+    self.init(storage: storage) { slot in
+      RemoteBool(int: RemoteInt(node: RemoteInt.Node(slot, of: storage)))
     }
   }
 
-  public init(initialValue: RemoteBool) { self.init(wrappedValue: initialValue) }
+  public init(initialValue: RemoteBool, fileID: String = #fileID, line: Int = #line) {
+    self.init(wrappedValue: initialValue, fileID: fileID, line: line)
+  }
 }
 
 extension RemoteState where Value == RemoteInt {
   /// Storage that starts as `wrappedValue` in each insertion: `@RemoteState var count = 0`.
-  public init(wrappedValue: RemoteInt) {
-    self.init(storage: RemoteStateStorage(.init(wrappedValue))) { slot in
-      RemoteInt(node: RemoteInt.Node(slot))
-    }
+  public init(wrappedValue: RemoteInt, fileID: String = #fileID, line: Int = #line) {
+    let storage = RemoteStateStorage(.init(wrappedValue), declaredAt: "\(fileID):\(line)")
+    self.init(storage: storage) { slot in RemoteInt(node: RemoteInt.Node(slot, of: storage)) }
   }
 
-  public init(initialValue: RemoteInt) { self.init(wrappedValue: initialValue) }
+  public init(initialValue: RemoteInt, fileID: String = #fileID, line: Int = #line) {
+    self.init(wrappedValue: initialValue, fileID: fileID, line: line)
+  }
 }
 
 extension RemoteState where Value == RemoteFloat {
@@ -65,29 +68,33 @@ extension RemoteState where Value == RemoteFloat {
   /// Disfavoured so that an integer literal (`= 0`) makes a ``RemoteInt``, as Swift's own
   /// default literal type would.
   @_disfavoredOverload
-  public init(wrappedValue: RemoteFloat) {
+  public init(wrappedValue: RemoteFloat, fileID: String = #fileID, line: Int = #line) {
     let initial: RemoteStateStorage.Initial =
       wrappedValue.constant.map { .float($0) } ?? .notConstant
-    self.init(storage: RemoteStateStorage(initial)) { slot in
-      RemoteFloat(node: RemoteFloat.Node(slot))
-    }
+    let storage = RemoteStateStorage(initial, declaredAt: "\(fileID):\(line)")
+    self.init(storage: storage) { slot in RemoteFloat(node: RemoteFloat.Node(slot, of: storage)) }
   }
 
   @_disfavoredOverload
-  public init(initialValue: RemoteFloat) { self.init(wrappedValue: initialValue) }
+  public init(initialValue: RemoteFloat, fileID: String = #fileID, line: Int = #line) {
+    self.init(wrappedValue: initialValue, fileID: fileID, line: line)
+  }
 }
 
 extension RemoteState where Value == RemoteString {
   /// Storage that starts as `wrappedValue` in each insertion: `@RemoteState var name = "Home"`.
-  public init(wrappedValue: RemoteString) {
+  public init(wrappedValue: RemoteString, fileID: String = #fileID, line: Int = #line) {
     let initial: RemoteStateStorage.Initial =
       if case .constant(let text) = wrappedValue.node { .string(text) } else { .notConstant }
-    self.init(storage: RemoteStateStorage(initial)) { slot in
-      RemoteString(node: RemoteString.Node(slot))
+    let storage = RemoteStateStorage(initial, declaredAt: "\(fileID):\(line)")
+    self.init(storage: storage) { slot in
+      RemoteString(node: RemoteString.Node(slot, of: storage))
     }
   }
 
-  public init(initialValue: RemoteString) { self.init(wrappedValue: initialValue) }
+  public init(initialValue: RemoteString, fileID: String = #fileID, line: Int = #line) {
+    self.init(wrappedValue: initialValue, fileID: fileID, line: line)
+  }
 }
 
 /// A view's access to a value it does not own, as SwiftUI's `Binding`: actions write the owner's
@@ -102,7 +109,7 @@ extension RemoteState where Value == RemoteString {
 /// WiFiSwitch(isOn: $isOn)
 /// ```
 @propertyWrapper
-public struct RemoteBinding<Value: Hashable & Sendable>: Hashable, Sendable {
+public struct RemoteBinding<Value: RemoteSlotValue>: Hashable, Sendable {
   /// The owner's value, as the player reads it.
   public var wrappedValue: Value { ownerValue }
 
@@ -170,6 +177,15 @@ extension RemoteAction {
   }
 }
 
+/// A value a ``RemoteState`` slot holds and a ``RemoteBinding`` writes: ``RemoteBool``,
+/// ``RemoteInt``, ``RemoteFloat`` or ``RemoteString``.
+public protocol RemoteSlotValue: Hashable, Sendable {}
+
+extension RemoteBool: RemoteSlotValue {}
+extension RemoteInt: RemoteSlotValue {}
+extension RemoteFloat: RemoteSlotValue {}
+extension RemoteString: RemoteSlotValue {}
+
 /// One ``RemoteState`` property's identity and initial value. Copies of a view share it; the writer
 /// gives each insertion that holds it a slot of its own.
 final class RemoteStateStorage: Sendable {
@@ -188,8 +204,13 @@ final class RemoteStateStorage: Sendable {
   }
 
   let initial: Initial
+  /// Where the property is declared, `file:line`, for errors about it.
+  let declaredAt: String
 
-  init(_ initial: Initial) { self.initial = initial }
+  init(_ initial: Initial, declaredAt: String) {
+    self.initial = initial
+    self.declaredAt = declaredAt
+  }
 }
 
 /// The slot a read resolved to: its wire id, or `nil` when no insertion of the view is being
@@ -214,7 +235,9 @@ final class RemoteStateInstallations: @unchecked Sendable {
   }
 
   func pop(_ storage: RemoteStateStorage) {
-    slots[ObjectIdentifier(storage)]?.removeLast()
+    let key = ObjectIdentifier(storage)
+    slots[key]?.removeLast()
+    if slots[key]?.isEmpty == true { slots[key] = nil }
   }
 }
 
@@ -292,13 +315,19 @@ protocol RemoteStateForwarding {
 }
 
 extension RemoteInt.Node {
-  init(_ slot: RemoteStateSlot) { self = slot.map { .declared($0) } ?? .stateOutsideView }
+  init(_ slot: RemoteStateSlot, of storage: RemoteStateStorage) {
+    self = slot.map { .declared($0) } ?? .stateOutsideView(declaredAt: storage.declaredAt)
+  }
 }
 
 extension RemoteFloat.Node {
-  init(_ slot: RemoteStateSlot) { self = slot.map { .declared($0) } ?? .stateOutsideView }
+  init(_ slot: RemoteStateSlot, of storage: RemoteStateStorage) {
+    self = slot.map { .declared($0) } ?? .stateOutsideView(declaredAt: storage.declaredAt)
+  }
 }
 
 extension RemoteString.Node {
-  init(_ slot: RemoteStateSlot) { self = slot.map { .declared($0) } ?? .stateOutsideView }
+  init(_ slot: RemoteStateSlot, of storage: RemoteStateStorage) {
+    self = slot.map { .declared($0) } ?? .stateOutsideView(declaredAt: storage.declaredAt)
+  }
 }

@@ -44,7 +44,8 @@ import Testing
     }
   }
 
-  /// The nodes the player shows: none under an invisible or gone node, as a switch's other states are.
+  /// The nodes the player shows: none under an invisible or gone node, as a switch's other
+  /// states are.
   private func shownNodes(_ session: NativeSwiftDocumentSession) throws
     -> [NativeSwiftNodeSnapshot]
   {
