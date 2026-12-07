@@ -118,7 +118,7 @@ enum TextInputTestDocument {
       wire.end()
     }
     if let actionComponentID {
-      wire.clickableBox(id: actionComponentID, side: labelHeight, hostActionID: 30)
+      wire.clickableBox(id: actionComponentID, side: labelHeight, hostActionID: clickHostActionID)
     }
     if let siblingDrawTime {
       wire.canvasDrawingASquare(id: canvasID, side: 10, from: siblingDrawTime)
@@ -148,6 +148,52 @@ enum TextInputTestDocument {
       id: secondLabelComponentID, reading: secondInputTextID, fontSize: labelFontSize,
       width: labelWidth)
     wire.end(3)
+    return wire.data
+  }
+
+  /// The description ``describedInput(mode:)`` gives the input, and its string.
+  static let inputDescription = "Name"
+  static let inputDescriptionTextID = 25
+  /// The clickable box ``labelInsideClickableBox()`` puts between the input and its label.
+  static let clickableBoxID = 13
+  /// The host action every clickable box in these documents runs.
+  static let clickHostActionID = 30
+
+  /// The input described as ``inputDescription`` by semantics merged by `mode`
+  /// (`NativeSwiftAccessibilityMode`), its label inside it and the mirror after it.
+  static func describedInput(mode: Int) -> Data {
+    let wire = NativeTestWire()
+    wire.header(width: documentWidth, height: documentHeight)
+    wire.string(id: inputTextID, initialText)
+    wire.string(id: inputDescriptionTextID, inputDescription)
+    wire.beginRoot()
+    wire.beginColumn(id: columnID, spacing: columnSpacing)
+    wire.beginSingleLineTextInput(
+      id: inputComponentID, editing: inputTextID, width: inputWidth, height: inputHeight)
+    wire.semantics(describedBy: inputDescriptionTextID, mode: mode)
+    wire.singleLineCoreText(
+      id: labelComponentID, reading: inputTextID, fontSize: labelFontSize, width: labelWidth)
+    wire.end()
+    wire.text(id: mirrorComponentID, reading: inputTextID)
+    wire.end(2)
+    return wire.data
+  }
+
+  /// The input whose label sits inside a box with its own click, so the box takes the tap.
+  static func labelInsideClickableBox() -> Data {
+    let wire = NativeTestWire()
+    wire.header(width: documentWidth, height: documentHeight)
+    wire.string(id: inputTextID, initialText)
+    wire.beginRoot()
+    wire.beginColumn(id: columnID, spacing: columnSpacing)
+    wire.beginSingleLineTextInput(
+      id: inputComponentID, editing: inputTextID, width: inputWidth, height: inputHeight)
+    wire.beginClickableBox(id: clickableBoxID, hostActionID: clickHostActionID)
+    wire.singleLineCoreText(
+      id: labelComponentID, reading: inputTextID, fontSize: labelFontSize, width: labelWidth)
+    wire.end(2)
+    wire.text(id: mirrorComponentID, reading: inputTextID)
+    wire.end(2)
     return wire.data
   }
 
@@ -236,11 +282,36 @@ extension NativeTestWire {
 
   /// A box `id` of exactly `side`×`side` whose click runs host action `hostActionID`.
   func clickableBox(id: Int, side: Float, hostActionID: Int) {
+    beginBox(id: id)
+    exactSize(width: side, height: side)
+    clickRunning(hostActionID: hostActionID)
+    end()
+  }
+
+  /// A box `id` sized by its content whose click runs host action `hostActionID`; closed by
+  /// `end()`.
+  func beginClickableBox(id: Int, hostActionID: Int) {
+    beginBox(id: id)
+    clickRunning(hostActionID: hostActionID)
+  }
+
+  /// A `BoxLayout` `id` at the start of both axes; closed by `end()`.
+  private func beginBox(id: Int) {
     u8(Op.layoutBox).int(id).int(Self.noAnimationID)
     int(NativeSwiftPositioning.start).int(NativeSwiftPositioning.start)
-    exactSize(width: side, height: side)
+  }
+
+  /// A click modifier that runs host action `hostActionID`.
+  private func clickRunning(hostActionID: Int) {
     u8(Op.modifierClick).u8(Op.hostAction).int(hostActionID).u8(Op.containerEnd)
-    end()
+  }
+
+  /// `ACCESSIBILITY_SEMANTICS`: enabled, non-clickable, no role or state, described by the
+  /// DATA_TEXT `descriptionID` and merged by `mode` (`NativeSwiftAccessibilityMode`).
+  func semantics(describedBy descriptionID: Int, mode: Int) {
+    let noText = -1
+    u8(Op.accessibilitySemantics).int(descriptionID).u8(NativeSwiftAccessibilityRole.unknown)
+      .int(noText).int(noText).u8(mode).u8(1).u8(0)
   }
 
   /// A `CanvasLayout` `id` that draws a `side`×`side` square for one second from `startTime` on

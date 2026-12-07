@@ -417,8 +417,7 @@
       let (_, window, document) = try await openEditable(data: Document.named())
       defer { window.isHidden = true }
       let label = try label(in: document)
-      let readingOrder = (document.accessibilityElements ?? []).map { $0 as AnyObject }
-      #expect(readingOrder.contains { $0 === label })
+      #expect(readingOrder(of: document).contains { $0 === label })
 
       #expect(label.accessibilityActivate())
 
@@ -456,6 +455,27 @@
       #expect(try !mirror(in: document).accessibilityActivate())
 
       #expect(!descendants(of: document).contains { $0 is UITextField })
+    }
+
+    @Test func activatingALabelInsideAClickableBoxInTheInputKeepsUIKitsDefault() async throws {
+      let (_, window, document) = try await openEditable(data: Document.labelInsideClickableBox())
+      defer { window.isHidden = true }
+
+      #expect(try !label(in: document).accessibilityActivate())
+
+      #expect(!descendants(of: document).contains { $0 is UITextField })
+    }
+
+    @Test func theOpenFieldStaysInTheReadingOrderUnderMergedSemantics() async throws {
+      let (_, window, document) = try await openEditable(
+        data: Document.describedInput(mode: NativeSwiftAccessibilityMode.merge))
+      defer { window.isHidden = true }
+      let label = try label(in: document)
+      #expect(!readingOrder(of: document).contains { $0 === label })
+
+      let editor = try await startEditing(document, on: label)
+
+      #expect(readingOrder(of: document).contains { $0 === editor })
     }
 
     @Test func aSecondOpenRequestReplacesTheFirstAndOpensOneField() async throws {
@@ -827,6 +847,11 @@
 
     private func mirror(in document: NativeDocumentView) throws -> UILabel {
       try #require(textLabel(in: document, componentID: Document.mirrorComponentID))
+    }
+
+    /// The elements VoiceOver reads in `document`, in order.
+    private func readingOrder(of document: NativeDocumentView) -> [AnyObject] {
+      (document.accessibilityElements ?? []).map { $0 as AnyObject }
     }
 
     private func accessibilityElement(
