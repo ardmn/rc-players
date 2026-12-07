@@ -20,16 +20,23 @@ import Testing
     #expect(!host.animator.needsNextFrame)
   }
 
-  /// A change with animations off does not wait for a running animation to end. AndroidX plays on
-  /// to the old target and shows the new one only on a later layout (Component.java:776-821).
-  @Test func withAnimationsOffAChangeMidAnimationShowsAtOnce() {
+  /// With animations off, a change mid-animation lets the running one play on to its old target,
+  /// as AndroidX keeps applying its `AnimateMeasure` (Component.java:776-821); the new bounds show
+  /// once it ends.
+  @Test func withAnimationsOffAChangeMidAnimationPlaysOnToTheOldTargetFirst() {
     var host = AnimatingHost()
     host.startAnimation(from: Bounds.zeroWidth, to: WidthStep100Oracle.target)
     host.animator.animationsEnabled = false
 
-    let shown = host.frame(at: Clock.oracleStepSeconds, layingOut: Bounds.wider)
+    let midAnimation = host.frame(at: Clock.oracleStepSeconds, layingOut: Bounds.wider)
+    let midAnimationAsksForFrames = host.animator.needsNextFrame
+    let atTheEnd = host.frame(at: Clock.motionEndSeconds, layingOut: Bounds.wider)
 
-    #expect(shown == Bounds.wider)
+    #expect(
+      WidthStep100Oracle.matches(midAnimation.width, expected: WidthStep100Oracle.widthAfterOneStep)
+    )
+    #expect(midAnimationAsksForFrames)
+    #expect(atTheEnd == Bounds.wider)
     #expect(!host.animator.needsNextFrame)
   }
 

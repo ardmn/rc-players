@@ -116,6 +116,26 @@ import Testing
     #expect(widths.dropFirst().allSatisfy { $0.container == Self.wideWidth }, "\(widths)")
   }
 
+  /// Reduce Motion turned on mid-motion lands the running motion on the next frame, where a host
+  /// switch lets it play on (AndroidX has no Reduce Motion; R40 accessibility exception).
+  @Test func reduceMotionTurnedOnMidMotionLandsItOnTheNextFrame() throws {
+    let reducesMotion = ReduceMotionSetting()
+    let tree = FillingChildTree(
+      layoutAnimations: NativeLayoutAnimations(reducesMotion: { reducesMotion.isOn }))
+    let laterSeconds = try #require(Self.oracleClockSeconds().dropFirst().first)
+    tree.layoutAnimations.start(at: 0, framesFollow: true) { _ in }
+    tree.layOut(at: 0)
+    tree.container.layoutNode.widthValue = Self.wideWidth
+    tree.layOut(at: 0)
+
+    reducesMotion.isOn = true
+    tree.layoutAnimations.followReduceMotion()
+    tree.layOut(at: laterSeconds)
+
+    #expect(tree.container.frame.width == Self.wideWidth)
+    #expect(!tree.layoutAnimations.needsNextFrame)
+  }
+
   /// Without later frames no motion could finish, so the layout lands.
   @Test func aFrameNoOtherFrameFollowsShowsItsChangeAtOnce() throws {
     let tree = FillingChildTree()
@@ -231,6 +251,11 @@ import Testing
   }
 
   /// A root box holding a fixed-size box whose child fills it, directly or through a wrapper.
+  /// A Reduce Motion setting a test turns on and off.
+  @MainActor private final class ReduceMotionSetting {
+    var isOn = false
+  }
+
   @MainActor private final class FillingChildTree {
     let layoutAnimations: NativeLayoutAnimations
     let child: NativeSizeAnimationLayoutItem

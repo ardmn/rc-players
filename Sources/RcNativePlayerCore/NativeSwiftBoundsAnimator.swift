@@ -13,7 +13,7 @@ import Foundation
   private var components = ComponentTable()
 
   /// Whether a layout change may start or retarget an animation (AndroidX `isAnimationEnabled`).
-  /// Off, a change shows at once; AndroidX plays on to the old target (Component.java:776-821).
+  /// Off, a running motion plays on to its old target, as AndroidX's (Component.java:776-821).
   public var animationsEnabled = true
 
   /// Whether a later frame would show something else with nothing new written. On that frame the

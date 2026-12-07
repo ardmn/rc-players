@@ -20,6 +20,8 @@ final class NativeLayoutAnimations {
 
   /// Reads the Reduce Motion setting; injectable for tests.
   private let reducesMotion: @MainActor () -> Bool
+  /// The Reduce Motion setting as last read: on, every frame lands, running motions included.
+  private var landsEveryFrame = false
 
   init(
     reducesMotion: @escaping @MainActor () -> Bool = NativeLayoutAnimations.systemReducesMotion
@@ -30,10 +32,10 @@ final class NativeLayoutAnimations {
   /// Called with `needsNextFrame` each time it changes; set by `start`.
   private(set) var onFrameDemandChange: @MainActor (Bool) -> Void = { _ in }
 
-  /// Whether the host lets a layout change start or retarget an animation; Reduce Motion also
-  /// turns them off.
+  /// Whether the host lets a layout change start or retarget an animation; off, running motions
+  /// play on, as AndroidX's do.
   var animationsEnabled = true {
-    didSet { followReduceMotion() }
+    didSet { animator.animationsEnabled = animationsEnabled }
   }
 
   /// Whether a later frame would show something else with nothing new written.
@@ -49,9 +51,10 @@ final class NativeLayoutAnimations {
     beginFrame(at: timeSeconds, framesFollow: framesFollow)
   }
 
-  /// Turns animations off while Reduce Motion is on, or the host turned them off.
+  /// Reads Reduce Motion: while it is on, each frame shows its layout at once and running motions
+  /// land, though AndroidX ignores the setting (an accessibility exception to AndroidX parity).
   func followReduceMotion() {
-    animator.animationsEnabled = animationsEnabled && !reducesMotion()
+    landsEveryFrame = reducesMotion()
   }
 
   /// Whether the system's Reduce Motion is on.
@@ -69,7 +72,7 @@ final class NativeLayoutAnimations {
   func beginFrame(at timeSeconds: TimeInterval, framesFollow: Bool = true) {
     updatingDemand { $0.beginFrame(at: timeSeconds) }
     containersOfMovingItems.markForLayout()
-    if !framesFollow { hostChangedLayout() }
+    if !framesFollow || landsEveryFrame { hostChangedLayout() }
   }
 
   /// Lands the next layout pass's frame without animating: for an Android configuration change
@@ -83,30 +86,40 @@ final class NativeLayoutAnimations {
   func place<Item: NativeAnimatedLayoutItem>(
     _ arrangement: NativeLayoutArrangement<Item>, in container: Item, engine: NativeLayoutEngine
   ) {
-    let containerID = container.layoutNode.componentID
+    let containerNode = container.layoutNode
     updatingDemand { animator in
       // A collapsible row or an empty FitBox hid itself: it shows again at once.
-      if arrangement.containerIsHidden == true { animator.hide(componentID: containerID) }
-      let placesAMotion = Self.layOut(
-        arrangement.placements, in: container, animator: &animator, engine: engine)
-      if placesAMotion { containersOfMovingItems.insert(container) }
-      NativeLayoutEngine.forEachCoveredLayoutItem(of: container) { item in
-        // Even unplaced, so a reused view never keeps a closed session's animations.
-        if item.layoutAnimations !== self { item.layoutAnimations = self }
-        // A gone item is not placed but must still show again at once.
-        if item.isHidden { animator.hide(componentID: item.layoutNode.componentID) }
+      if arrangement.containerIsHidden == true {
+        animator.hide(componentID: containerNode.componentID)
       }
+      let placesAMotion = Self.layOut(
+        arrangement.placements, in: container, node: containerNode, animator: &animator,
+        engine: engine)
+      if placesAMotion { containersOfMovingItems.insert(container) }
+      adoptCoveredItems(of: container, animator: &animator)
+    }
+  }
+
+  /// Attaches these animations to every item `container` covers, and hides its gone items.
+  private func adoptCoveredItems<Item: NativeAnimatedLayoutItem>(
+    of container: Item, animator: inout NativeSwiftBoundsAnimator
+  ) {
+    NativeLayoutEngine.forEachCoveredLayoutItem(of: container) { item in
+      // Even unplaced, so a reused view never keeps a closed session's animations.
+      if item.layoutAnimations !== self { item.layoutAnimations = self }
+      // A gone item is not placed but must still show again at once.
+      if item.isHidden { animator.hide(componentID: item.layoutNode.componentID) }
     }
   }
 
   /// Writes each placement's frame as `animator` shows it; returns whether one of them moves.
   private static func layOut<Item: NativeAnimatedLayoutItem>(
     _ placements: [NativeLayoutArrangement<Item>.Placement], in container: Item,
-    animator: inout NativeSwiftBoundsAnimator, engine: NativeLayoutEngine
+    node containerNode: NativeLayoutNode, animator: inout NativeSwiftBoundsAnimator,
+    engine: NativeLayoutEngine
   ) -> Bool {
-    let containerShownAtOnce = animator.isShownAtOnce(
-      componentID: container.layoutNode.componentID)
-    let containerRunsLayoutComputes = NativeLayoutEngine.runsLayoutComputes(container.layoutNode)
+    let containerShownAtOnce = animator.isShownAtOnce(componentID: containerNode.componentID)
+    let containerRunsLayoutComputes = NativeLayoutEngine.runsLayoutComputes(containerNode)
     var placesAMotion = false
     for placement in placements {
       recordLaidOutFrame(of: placement)

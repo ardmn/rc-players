@@ -118,10 +118,11 @@ import Testing
     #expect(!host.animator.needsNextFrame)
   }
 
-  /// A clock that goes back before the motion's start shows bounds on the motion's path, never
-  /// beyond its ends or non-finite (the eased progress of AnimateMeasure.java:287 stays in 0...1
-  /// for the standard curve), and the motion still lands once the clock passes its end.
-  @Test func aClockGoingBackBeforeTheStartStaysOnThePathAndStillLands() {
+  /// A clock that goes back before the motion's start shows the motion's origin until the clock
+  /// reaches the start again, then replays it and lands, as AndroidX's oracle
+  /// `clock-back-mid-clock` does: its elapsed time is negative and the eased progress 0
+  /// (AnimateMeasure.java:284-287).
+  @Test func aClockGoingBackBeforeTheStartShowsTheOriginUntilTheStartAndStillLands() {
     let start = Clock.laterMotionStartSeconds
     var host = AnimatingHost()
     host.frame(at: start, layingOut: Bounds.narrow)
@@ -129,11 +130,11 @@ import Testing
     host.frame(at: start + Clock.oracleStepSeconds, layingOut: Bounds.wide)
 
     let afterGoingBack = host.widths(at: Self.framesAfterTheStart, layingOut: Bounds.wide)
+    let stillMoving = host.animator.needsNextFrame
     let pastTheEnd = host.frame(at: start + Clock.motionEndSeconds, layingOut: Bounds.wide)
 
-    #expect(
-      afterGoingBack.allSatisfy { $0 >= Bounds.narrow.width && $0 <= Bounds.wide.width },
-      "\(afterGoingBack)")
+    #expect(afterGoingBack.allSatisfy { $0 == Bounds.narrow.width }, "\(afterGoingBack)")
+    #expect(stillMoving)
     #expect(pastTheEnd == Bounds.wide)
     #expect(!host.animator.needsNextFrame)
   }
@@ -222,6 +223,19 @@ import Testing
     #expect(snapped == Bounds.wide)
     #expect(!snappedAsksForFrames)
     #expect(animated.width > Bounds.wide.width && animated.width < Bounds.wider.width)
+  }
+
+  /// A motion whose time ended on a frame that did not lay its component out is over, as AndroidX
+  /// drops a done `AnimateMeasure` (Component.java:843-852): a clock going back does not replay it.
+  @Test func aMotionThatEndedUnlaidOutIsNotReplayedWhenTheClockGoesBack() {
+    var host = AnimatingHost()
+    host.startAnimation(from: Bounds.narrow, to: Bounds.wide)
+    host.layOutOnlyAnotherComponent(at: Clock.motionEndSeconds)
+
+    let shown = host.frame(at: Clock.oracleStepSeconds, layingOut: Bounds.wide)
+
+    #expect(shown == Bounds.wide)
+    #expect(!host.animator.needsNextFrame)
   }
 
   // MARK: - Stacked retargets

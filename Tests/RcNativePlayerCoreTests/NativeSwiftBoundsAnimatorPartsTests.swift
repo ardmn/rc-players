@@ -64,6 +64,15 @@ import Testing
     #expect(!table.hasMovingComponent && !table.isMoving(componentID: Self.componentID))
   }
 
+  @Test func aMotionWhoseTimeIsOverLeavesTheTrackAtItsTarget() {
+    var table = Self.tableMovingComponent(from: Bounds.narrow, to: Bounds.wide)
+
+    table.endMotionsDone(at: Clock.motionEndSeconds)
+
+    #expect(table[Self.componentID]?.track.motion == nil)
+    #expect(table[Self.componentID]?.track.shownBounds == Bounds.wide)
+  }
+
   @Test func aComponentWhoseStateEndsItsMotionStopsMoving() {
     var table = Self.tableMovingComponent(from: Bounds.narrow, to: Bounds.wide)
 
@@ -116,6 +125,16 @@ import Testing
     host.animator.beginFrame(at: Clock.oracleStepSeconds)
 
     #expect(!host.animator.isShownAtOnce(componentID: Self.componentID))
+  }
+
+  /// Every pass of a component's first frame shows it at once, so its children land with it.
+  @Test func aComponentLaidOutAgainInItsFirstFrameIsStillShownAtOnce() {
+    var host = AnimatingHost()
+    host.frame(at: 0, layingOut: Bounds.narrow)
+
+    host.layOutAgain(bounds: Bounds.wide)
+
+    #expect(host.animator.isShownAtOnce(componentID: Self.componentID))
   }
 
   /// A frame of number 1 at `timeSeconds`.
