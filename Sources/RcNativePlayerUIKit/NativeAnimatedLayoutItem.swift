@@ -1,6 +1,5 @@
 import CoreGraphics
 import Foundation
-import QuartzCore
 
 #if canImport(UIKit)
   import UIKit
@@ -33,11 +32,11 @@ extension NativeAnimatedLayoutItem {
   /// Writes `arrangement`'s placements onto its items, through the animations when it has them.
   func place(_ arrangement: NativeLayoutArrangement<Self>, engine: NativeLayoutEngine) {
     guard let layoutAnimations else {
-      for placement in arrangement.placements {
-        // Nothing an earlier session left on a reused view may outlive it.
-        placement.item.laidOutFrame = nil
-        placement.item.layoutAnimations = nil
-        placement.item.frame = placement.frame
+      for placement in arrangement.placements { placement.item.frame = placement.frame }
+      // Nothing an earlier session left on a reused view may outlive it, placed or gone.
+      NativeLayoutEngine.forEachCoveredLayoutItem(of: self) { item in
+        item.laidOutFrame = nil
+        item.layoutAnimations = nil
       }
       return
     }
@@ -64,7 +63,8 @@ extension NativeLayoutEngine {
 }
 
 extension NativeLayoutNode {
-  /// A layout's content component, which AndroidX never animates (Component.java:780).
+  /// A layout's content component, which AndroidX never animates (Component.java:1103 at
+  /// androidx-main 2aaa8d5aa2cf).
   var isLayoutContent: Bool { kind == .content && !isCanvasContent }
 
   /// False when the last LayoutCompute applied to this node turns animation off

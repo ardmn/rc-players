@@ -16,8 +16,6 @@ import Foundation
 @MainActor
 final class NativeLayoutAnimations {
   private var animator = NativeSwiftBoundsAnimator()
-  /// The root size and density the host last laid the document out in.
-  private var hostLayout: (rootSize: CGSize, densityScale: CGFloat)?
 
   /// Reads the Reduce Motion setting; injectable for tests.
   private let reducesMotion: @MainActor () -> Bool
@@ -72,19 +70,9 @@ final class NativeLayoutAnimations {
     if !framesFollow { hostChangedLayout() }
   }
 
-  /// Records the root size and density; a change lands every component at once. A wrapping
-  /// player's height follows the document, so only its width counts.
-  func hostLaidOutRoot(size: CGSize, densityScale: CGFloat, heightFollowsDocument: Bool = false) {
-    let hostGivenSize = heightFollowsDocument ? CGSize(width: size.width, height: 0) : size
-    defer { hostLayout = (hostGivenSize, densityScale) }
-    guard let hostLayout,
-      hostLayout.rootSize != hostGivenSize || hostLayout.densityScale != densityScale
-    else { return }
-
-    hostChangedLayout()
-  }
-
-  /// Lands this frame's layout without animating: the host itself changed it (text size, say).
+  /// Lands this frame's layout without animating. A host calls it for what Android delivers as a
+  /// configuration change (density, text size, rotation), which recreates AndroidX's view so it lays
+  /// out from scratch; a plain resize animates there, and here.
   func hostChangedLayout() {
     animator.landUntilNextFrame()
   }
@@ -149,7 +137,7 @@ final class NativeLayoutAnimations {
           && node.allowsBoundsAnimation(
             inContainerRunningLayoutComputes: containerRunsLayoutComputes)
       ),
-      placedBy: ObjectIdentifier(placement.item), inContainerShownAtOnce: inContainerShownAtOnce)
+      inContainerShownAtOnce: inContainerShownAtOnce)
     // A settled frame keeps the CGFloat layout values instead of the animator's Float round trip.
     return shown == laidOut
       ? placement.frame : CGRect(shown).offsetBy(dx: offset.dx, dy: offset.dy)

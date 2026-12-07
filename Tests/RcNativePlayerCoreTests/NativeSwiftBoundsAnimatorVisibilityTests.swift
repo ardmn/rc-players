@@ -3,8 +3,8 @@ import Testing
 
 @_spi(LayoutAnimation) @testable import RcNativePlayerCore
 
-/// Components that are hidden, not laid out, or placed by two views: they show as laid out at once
-/// instead of animating.
+/// Components that are hidden or not laid out: hidden ones show as laid out at once instead of
+/// animating.
 @Suite struct NativeSwiftBoundsAnimatorVisibilityTests {
   private typealias Bounds = AnimatorTestBounds
   private typealias Clock = AnimatorTestClock
@@ -86,61 +86,5 @@ import Testing
 
     #expect(asksMidMotion)
     #expect(!host.animator.needsNextFrame)
-  }
-
-  @Test func componentsSharingAnIDShowAsLaidOut() {
-    var views = TwoViewsSharingAComponent()
-    views.frameInBothViews(at: 0, layingOut: Bounds.narrow)
-
-    let shown = views.frameInBothViews(at: Clock.oracleStepSeconds, layingOut: Bounds.wide)
-
-    #expect(shown == [Bounds.wide, Bounds.wide])
-    #expect(!views.animator.needsNextFrame)
-  }
-
-  /// A component whose id is shared is shown at once, so its children land with it rather than
-  /// move inside a box that jumped.
-  @Test func componentsSharingAnIDAreShownAtOnce() {
-    var views = TwoViewsSharingAComponent()
-    views.frameInBothViews(at: 0, layingOut: Bounds.narrow)
-
-    views.frameInBothViews(at: Clock.oracleStepSeconds, layingOut: Bounds.wide)
-
-    #expect(views.animator.isShownAtOnce(componentID: Self.componentID))
-  }
-
-  /// A second view placing the id mid-change leaves the first at its motion's start; one more frame
-  /// shows both as laid out.
-  @Test func anIDSharedMidChangeAsksForTheFrameThatShowsBothAsLaidOut() {
-    var views = TwoViewsSharingAComponent()
-    views.animator.beginFrame(at: 0)
-    views.layOut(Bounds.narrow, inView: views.firstView)
-    views.animator.beginFrame(at: Clock.oracleStepSeconds)
-    views.layOut(Bounds.wide, inView: views.firstView)
-    views.layOut(Bounds.wide, inView: views.secondView)
-    let askedForAFrame = views.animator.needsNextFrame
-
-    let shown = views.frameInBothViews(at: 2 * Clock.oracleStepSeconds, layingOut: Bounds.wide)
-
-    #expect(askedForAFrame)
-    #expect(shown == [Bounds.wide, Bounds.wide])
-    #expect(!views.animator.needsNextFrame)
-  }
-
-  /// A view that hid the id does not place it, so a new view placing it in the same frame keeps
-  /// its motion: AndroidX keeps the motion on the component (Component.java:82).
-  @Test func anIDHiddenByOneViewAndPlacedByAnotherKeepsItsMotion() {
-    var views = TwoViewsSharingAComponent()
-    views.animator.beginFrame(at: 0)
-    views.layOut(Bounds.narrow, inView: views.firstView)
-    views.animator.beginFrame(at: Clock.oracleStepSeconds)
-    views.layOut(Bounds.wide, inView: views.firstView)
-    views.animator.beginFrame(at: 2 * Clock.oracleStepSeconds)
-    views.animator.hide(componentID: Self.componentID)
-
-    let shown = views.layOut(Bounds.wide, inView: views.secondView)
-
-    #expect(shown.width > Bounds.narrow.width && shown.width < Bounds.wide.width)
-    #expect(views.animator.needsNextFrame)
   }
 }

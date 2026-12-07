@@ -54,9 +54,6 @@ enum WidthStep100Oracle {
   }
 }
 
-/// The layout item that places a component, as a host's view is.
-final class LayoutOwner {}
-
 /// A host that lays one component out per frame through an animator.
 struct AnimatingHost {
   static let componentID = 10
@@ -65,8 +62,6 @@ struct AnimatingHost {
   var animator = NativeSwiftBoundsAnimator()
   let spec: NativeSwiftAnimationSpec?
   let allowsAnimation: Bool
-  private let owner = LayoutOwner()
-  private let siblingOwner = LayoutOwner()
 
   init(spec: NativeSwiftAnimationSpec? = nil, allowsAnimation: Bool = true) {
     self.spec = spec
@@ -88,8 +83,7 @@ struct AnimatingHost {
     animator.layOut(
       NativeSwiftLaidOutComponent(
         componentID: Self.componentID, bounds: bounds, isHidden: false, animationSpecID: nil,
-        animationSpec: spec, allowsAnimation: allowsAnimation),
-      placedBy: ObjectIdentifier(owner))
+        animationSpec: spec, allowsAnimation: allowsAnimation))
   }
 
   /// The widths shown on frames at `timesSeconds`, each laying the component out at `bounds`.
@@ -105,8 +99,7 @@ struct AnimatingHost {
     _ = animator.layOut(
       NativeSwiftLaidOutComponent(
         componentID: Self.siblingID, bounds: AnimatorTestBounds.empty, isHidden: false,
-        animationSpecID: nil, animationSpec: spec),
-      placedBy: ObjectIdentifier(siblingOwner))
+        animationSpecID: nil, animationSpec: spec))
   }
 
   /// Shows `origin`, then lays out `target` at time 0, which starts the animation from `origin`.
@@ -125,43 +118,6 @@ struct AnimatingHost {
   ) -> NativeSwiftComponentBounds {
     frame(at: 0, layingOut: origin)
     return frame(at: changeSeconds, layingOut: target)
-  }
-}
-
-/// Two host views that both place `AnimatingHost.componentID`, as a document sharing an id does.
-struct TwoViewsSharingAComponent {
-  var animator = NativeSwiftBoundsAnimator()
-  let firstView = LayoutOwner()
-  let secondView = LayoutOwner()
-
-  /// Lays the component out at `bounds` in `view`; returns what that view shows.
-  @discardableResult
-  mutating func layOut(
-    _ bounds: NativeSwiftComponentBounds, inView view: LayoutOwner
-  ) -> NativeSwiftComponentBounds {
-    animator.layOut(
-      NativeSwiftLaidOutComponent(
-        componentID: AnimatingHost.componentID, bounds: bounds, isHidden: false,
-        animationSpecID: nil, animationSpec: nil),
-      placedBy: ObjectIdentifier(view))
-  }
-
-  /// Lays out a sibling of the shared component in the current frame, in the first view.
-  mutating func layOutSibling() {
-    _ = animator.layOut(
-      NativeSwiftLaidOutComponent(
-        componentID: AnimatingHost.siblingID, bounds: AnimatorTestBounds.narrow, isHidden: false,
-        animationSpecID: nil, animationSpec: nil),
-      placedBy: ObjectIdentifier(firstView))
-  }
-
-  /// Starts a frame at `timeSeconds` and lays the component out at `bounds` in both views.
-  @discardableResult
-  mutating func frameInBothViews(
-    at timeSeconds: TimeInterval, layingOut bounds: NativeSwiftComponentBounds
-  ) -> [NativeSwiftComponentBounds] {
-    animator.beginFrame(at: timeSeconds)
-    return [firstView, secondView].map { layOut(bounds, inView: $0) }
   }
 }
 

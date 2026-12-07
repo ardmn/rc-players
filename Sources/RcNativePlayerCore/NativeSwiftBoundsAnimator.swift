@@ -13,18 +13,19 @@ import Foundation
   private var frameNumber: UInt64 = 0
   /// The current frame's time; the last finite one when the host passed a non-finite time.
   private var frameTimeSeconds: TimeInterval = 0
+  /// Whether the current frame's time is before the last one's.
+  private var clockWentBack = false
   /// Where a host's request to show its own layout change at once stands.
   private var landing = Landing.none
   /// Components whose track is still moving.
   private var movingComponentIDs: Set<Int> = []
-  /// Component ids two views share in the current frame: they cannot be animated apart.
-  private var sharedComponentIDs: Set<Int> = []
 
   /// Whether a layout change may start or retarget an animation (AndroidX `isAnimationEnabled`).
   /// Off, a change shows at once; AndroidX plays on to the old target (Component.java:776-821).
   public var animationsEnabled = true
 
-  /// Whether a later frame would show something else with nothing new written.
+  /// Whether a later frame would show something else with nothing new written. On that frame the
+  /// host lays out each moving component again, as AndroidX re-applies every motion per paint.
   public var needsNextFrame: Bool { !movingComponentIDs.isEmpty }
 
   public init() {}
@@ -32,10 +33,12 @@ import Foundation
   /// Starts the next frame at `timeSeconds`. A component a frame does not lay out keeps its state,
   /// as AndroidX keeps it on the component, and asks for frames until its motion's time is over.
   public mutating func beginFrame(at timeSeconds: TimeInterval) {
-    if timeSeconds.isFinite { frameTimeSeconds = timeSeconds }
+    if timeSeconds.isFinite {
+      clockWentBack = timeSeconds < frameTimeSeconds
+      frameTimeSeconds = timeSeconds
+    }
     frameNumber += 1
     landing = landing.afterFrame
-    sharedComponentIDs.removeAll(keepingCapacity: true)
     movingComponentIDs = movingComponentIDs.filter { componentID in
       states[componentID]?.track.motion?.isDone(at: frameTimeSeconds) == false
     }
@@ -55,40 +58,37 @@ import Foundation
     movingComponentIDs.remove(componentID)
   }
 
-  /// Whether `componentID` showed its laid-out bounds at once in the current frame; a shared id
-  /// always does.
+  /// Whether `componentID` showed its laid-out bounds at once in the current frame.
   public func isShownAtOnce(componentID: Int) -> Bool {
-    guard let state = states[componentID] else { return isShared(componentID) }
+    guard let state = states[componentID] else { return false }
 
     return state.frameNumber == frameNumber && state.isShownAtOnce
   }
 
-  /// The bounds to show for `component` in the current frame. `owner` is the host view showing it;
+  /// The bounds to show for `component` in the current frame. Component ids are unique in a
+  /// document (the decoder refuses duplicates), so whichever view places it, it is one component;
   /// every pass over a frame starts from the state the frame began with.
   public mutating func layOut(
-    _ component: NativeSwiftLaidOutComponent, placedBy owner: ObjectIdentifier,
+    _ component: NativeSwiftLaidOutComponent,
     inContainerShownAtOnce containerShownAtOnce: Bool = false
   ) -> NativeSwiftComponentBounds {
     let componentID = component.componentID
     landing = landing.afterLayout
-    if states[componentID]?.isPlaced(inFrame: frameNumber, byAnotherThan: owner) == true {
-      sharedComponentIDs.insert(componentID)
-    }
-    guard component.bounds.isFinite, !isShared(componentID) else {
-      stopTracking(componentID)
+    guard component.bounds.isFinite else {
+      // Bounds that cannot be compared are shown as laid out, and the next finite ones land.
+      states.removeValue(forKey: componentID)
+      movingComponentIDs.remove(componentID)
       return component.bounds
     }
     guard var state = states[componentID] else {
-      states[componentID] = ComponentState(
-        firstLaidOut: component, inFrame: frameNumber, placedBy: owner)
-      movingComponentIDs.remove(componentID)
+      states[componentID] = ComponentState(firstLaidOut: component, inFrame: frameNumber)
       return component.bounds
     }
 
     let track = state.layOut(
-      component, inFrame: frameNumber, placedBy: owner,
+      component, inFrame: frameNumber,
       landsAtOnce: landing != .none || containerShownAtOnce, timeSeconds: frameTimeSeconds,
-      startsMotion: animationsEnabled)
+      startsMotion: animationsEnabled, clockWentBack: clockWentBack)
     states[componentID] = state
     if track.isMoving {
       movingComponentIDs.insert(componentID)
@@ -96,25 +96,6 @@ import Foundation
       movingComponentIDs.remove(componentID)
     }
     return track.shownBounds
-  }
-
-  /// Forgets a component that cannot be animated (shared id or non-finite bounds).
-  private mutating func stopTracking(_ componentID: Int) {
-    guard let state = states.removeValue(forKey: componentID) else { return }
-
-    // An earlier view with this id may show other bounds: one more frame settles both.
-    let earlierOwnerIsOff =
-      state.frameNumber == frameNumber && state.track.shownBounds != state.track.laidOutBounds
-    if earlierOwnerIsOff {
-      movingComponentIDs.insert(componentID)
-    } else {
-      movingComponentIDs.remove(componentID)
-    }
-  }
-
-  /// Whether two views laid `componentID` out in the current frame.
-  private func isShared(_ componentID: Int) -> Bool {
-    !sharedComponentIDs.isEmpty && sharedComponentIDs.contains(componentID)
   }
 }
 

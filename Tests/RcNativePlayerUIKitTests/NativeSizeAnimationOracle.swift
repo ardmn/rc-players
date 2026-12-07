@@ -137,7 +137,7 @@ func playSizeAnimationOracle(
   hostSteps: NativeSizeAnimationHostSteps = NativeSizeAnimationHostSteps()
 ) throws -> [[Int: CGRect]] {
   var session = try NativeSwiftDocumentSession.open(data: oracle.documentData())
-  var layoutAnimations = NativeLayoutAnimations()
+  var layoutAnimations = NativeLayoutAnimations(reducesMotion: { false })
   var root: NativeSizeAnimationLayoutItem?
   var density = sizeAnimationDefaultDensity
   session.setHostDensity(density)
@@ -149,8 +149,6 @@ func playSizeAnimationOracle(
     item.update(snapshot.root)
     root = item
     layoutAnimations.beginFrame(at: timeSeconds)
-    // Density reaches the document only, as the oracle writes it, so the host reports no change.
-    layoutAnimations.hostLaidOutRoot(size: sizeAnimationDocumentSize, densityScale: 1)
     item.frame = CGRect(origin: .zero, size: sizeAnimationDocumentSize)
     item.layoutAnimations = layoutAnimations
     let engine = NativeLayoutEngine(
@@ -166,7 +164,7 @@ func playSizeAnimationOracle(
       session = try NativeSwiftDocumentSession.open(
         data: NativeSizeAnimationOracle.documentData(named: swap.documentName))
       session.setHostDensity(density)
-      layoutAnimations = NativeLayoutAnimations()
+      layoutAnimations = NativeLayoutAnimations(reducesMotion: { false })
       root = nil
     }
     let animationsOff = hostSteps.layoutAnimationsOffFromFrame.map { frame >= $0 } ?? false

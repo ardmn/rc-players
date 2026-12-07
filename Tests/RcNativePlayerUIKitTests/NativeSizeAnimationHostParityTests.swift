@@ -10,7 +10,7 @@ import Testing
   private typealias OracleName = SizeAnimationOracleName
 
   /// A density the document reads through `setHostDensity` animates, as in the oracle; a host's
-  /// own density change lands instead (`hostLaidOutRoot`).
+  /// own density change lands instead (`hostChangedLayout`).
   @Test func aDensityChangeBetweenFramesAnimatesToTheNewSize() throws {
     try expectSizeAnimationMatchesOracle(OracleName.densityBetweenFrames)
   }

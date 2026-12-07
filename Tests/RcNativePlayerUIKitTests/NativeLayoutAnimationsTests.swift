@@ -11,12 +11,6 @@ import Testing
   private static let narrowWidth: CGFloat = 50
   private static let wideWidth: CGFloat = 100
   private static let boxHeight: CGFloat = 10
-  /// The oracle documents' root, wider: a host resize.
-  private static let resizedRoot = CGSize(
-    width: sizeAnimationDocumentSize.width * 2, height: sizeAnimationDocumentSize.height)
-  /// The oracle documents' root, taller: a wrapping player following its document.
-  private static let tallerRoot = CGSize(
-    width: sizeAnimationDocumentSize.width, height: sizeAnimationDocumentSize.height * 2)
 
   /// AndroidX measures children in the target size and paints the box at its animated bounds
   /// (Component.layout, RootLayoutComponent.layout), so a filling child moves with the box.
@@ -135,35 +129,34 @@ import Testing
     #expect(!tree.layoutAnimations.needsNextFrame)
   }
 
-  /// The host resized the root: what moves with it lands instead of animating.
-  @Test func aChangeOnTheFrameTheRootIsResizedShowsAtOnce() throws {
+  /// A change Android delivers as a configuration change recreates AndroidX's view, which lays out
+  /// from scratch; the host lands it.
+  @Test func aChangeOnTheFrameTheHostChangedItsLayoutShowsAtOnce() throws {
     let tree = FillingChildTree()
     let laterSeconds = try #require(Self.oracleClockSeconds().dropFirst().first)
-    tree.layoutAnimations.hostLaidOutRoot(size: sizeAnimationDocumentSize, densityScale: 1)
     tree.layOut(at: 0)
 
     tree.container.layoutNode.widthValue = Self.wideWidth
-    tree.layoutAnimations.hostLaidOutRoot(size: Self.resizedRoot, densityScale: 1)
+    tree.layoutAnimations.hostChangedLayout()
     tree.layOut(at: laterSeconds)
 
     #expect(tree.container.frame.width == Self.wideWidth)
+    #expect(!tree.layoutAnimations.needsNextFrame)
   }
 
-  /// A wrapping player's height follows the document, so a new height is not a host resize.
-  @Test func aWrappingRootsNewHeightStillAnimatesTheChange() throws {
+  /// A gone item is not placed, but still drops an earlier session's animations.
+  @Test func placingWithoutAnimationsDropsAnEarlierSessionFromAGoneChild() {
     let tree = FillingChildTree()
-    let laterSeconds = try #require(Self.oracleClockSeconds().dropFirst().first)
-    tree.layoutAnimations.hostLaidOutRoot(
-      size: sizeAnimationDocumentSize, densityScale: 1, heightFollowsDocument: true)
     tree.layOut(at: 0)
+    tree.root.layoutAnimations = nil
+    tree.container.layoutNode.visibility = NativeSwiftVisibility.gone
+    tree.container.isHidden = true
+    tree.root.layoutCache.removeAll()
 
-    tree.container.layoutNode.widthValue = Self.wideWidth
-    tree.layoutAnimations.hostLaidOutRoot(
-      size: Self.tallerRoot, densityScale: 1, heightFollowsDocument: true)
-    tree.layOut(at: laterSeconds)
+    tree.root.layOutTree(engine: NativeLayoutEngine())
 
-    #expect(tree.container.frame.width == Self.narrowWidth)
-    #expect(tree.layoutAnimations.needsNextFrame)
+    #expect(tree.container.layoutAnimations == nil)
+    #expect(tree.container.laidOutFrame == nil)
   }
 
   /// A container without animations drops what an earlier session left on its children, so a

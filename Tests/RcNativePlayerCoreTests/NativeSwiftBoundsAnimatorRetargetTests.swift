@@ -65,4 +65,41 @@ import Testing
     #expect(landed == Bounds.wide)
     #expect(!host.animator.needsNextFrame)
   }
+
+  /// After the clock went back before the motion's start, a retarget restarts from the last shown
+  /// bounds: AndroidX's retarget origin is the bounds it last applied (AnimateMeasure.java:610-620).
+  @Test func aRetargetAfterTheClockWentBackRestartsFromTheShownBounds() {
+    var host = AnimatingHost()
+    let shownBeforeClockWentBack = host.showOneStepOfALaterWidthOracleMove()
+
+    let retargetFrame = host.frame(at: 0, layingOut: Bounds.wider)
+
+    #expect(
+      WidthStep100Oracle.matches(
+        shownBeforeClockWentBack.width, expected: WidthStep100Oracle.widthAfterOneStep))
+    #expect(retargetFrame == shownBeforeClockWentBack)
+  }
+
+  /// After the clock went back inside the motion, a retarget restarts from the last shown bounds,
+  /// not from where the motion was at that earlier time.
+  @Test func aRetargetAfterTheClockWentBackInsideTheMotionRestartsFromTheShownBounds() {
+    let halfAStepAfterTheStart = Clock.laterMotionStartSeconds + Clock.oracleStepSeconds / 2
+    var host = AnimatingHost()
+    let shownBeforeClockWentBack = host.showOneStepOfALaterWidthOracleMove()
+
+    let retargetFrame = host.frame(at: halfAStepAfterTheStart, layingOut: Bounds.wider)
+
+    #expect(retargetFrame == shownBeforeClockWentBack)
+  }
+}
+
+extension AnimatingHost {
+  /// Starts `width-step100`'s move at `laterMotionStartSeconds` and returns its frame a step later.
+  fileprivate mutating func showOneStepOfALaterWidthOracleMove() -> NativeSwiftComponentBounds {
+    frame(at: AnimatorTestClock.laterMotionStartSeconds, layingOut: AnimatorTestBounds.zeroWidth)
+    frame(at: AnimatorTestClock.laterMotionStartSeconds, layingOut: WidthStep100Oracle.target)
+    return frame(
+      at: AnimatorTestClock.laterMotionStartSeconds + AnimatorTestClock.oracleStepSeconds,
+      layingOut: WidthStep100Oracle.target)
+  }
 }

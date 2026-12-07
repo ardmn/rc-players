@@ -46,14 +46,14 @@ extension NativeSwiftBoundsAnimator {
       return shown
     }
 
-    /// A new motion to `target` from the bounds shown at `timeSeconds`. AndroidX keeps the old
-    /// start time instead: bug D42, fixed in CL 4474075.
+    /// A new motion to `target` from `origin`, by default the bounds shown at `timeSeconds`.
+    /// AndroidX keeps the old start time instead: bug D42, fixed in CL 4474075.
     func restarted(
       towards target: NativeSwiftComponentBounds, at timeSeconds: TimeInterval,
-      spec newSpec: NativeSwiftAnimationSpec?
+      from origin: NativeSwiftComponentBounds? = nil, spec newSpec: NativeSwiftAnimationSpec?
     ) -> Motion {
       Motion(
-        origin: bounds(at: timeSeconds), target: target, startSeconds: timeSeconds,
+        origin: origin ?? bounds(at: timeSeconds), target: target, startSeconds: timeSeconds,
         spec: newSpec ?? .default)
     }
 
