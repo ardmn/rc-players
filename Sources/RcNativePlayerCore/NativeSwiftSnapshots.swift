@@ -455,7 +455,10 @@ public struct NativeSwiftNodeSnapshot: Sendable {
   public let widthValue: Float
   public let heightType: Int
   public let heightValue: Float
+  /// Every padding modifier, summed: the component's insets.
   public let padding: NativeSwiftInsets
+  /// Where the ordered modifier chain puts the size and the decorations inside the box.
+  public let modifierInsets: NativeSwiftModifierChainInsets
   public let minimumWidth: Float
   public let maximumWidth: Float
   public let minimumHeight: Float
@@ -1035,11 +1038,51 @@ public enum NativeSwiftActionValue: Equatable, Sendable {
   case text(String)
 }
 
-public struct NativeSwiftInsets: Sendable {
+public struct NativeSwiftInsets: Sendable, Equatable {
   public var left: Float = 0
   public var top: Float = 0
   public var right: Float = 0
   public var bottom: Float = 0
+}
+
+/// The paddings a component's ordered modifier chain writes before its size and its decorations.
+///
+/// AndroidX lays the paddings before the first width (height) modifier outside an exact size
+/// (`LayoutComponent.computeModifierDefinedWidth`), and paints each background, border and clip
+/// inset by the paddings before it (`ComponentModifiers.paint` and `layout`). A component carries
+/// one of each decoration, the last written, so each inset is that one's.
+///
+/// A class, so a snapshot holds one reference: the recursive resolve that builds snapshots
+/// overflowed a cooperative thread's stack in debug builds with these 66 bytes inline.
+public final class NativeSwiftModifierChainInsets: Sendable {
+  /// The paddings before the first width modifier (left, right) and first height modifier (top,
+  /// bottom).
+  public let outerPadding: NativeSwiftInsets
+  public let background: NativeSwiftInsets
+  public let border: NativeSwiftInsets
+  public let clip: NativeSwiftInsets
+  /// Whether the background is written before the clip, which then does not clip it.
+  public let backgroundPrecedesClip: Bool
+  /// Whether the border is written before the clip, which then does not clip it.
+  public let borderPrecedesClip: Bool
+
+  /// Shared by every component with no padding and no clip, which most are, so they allocate
+  /// nothing.
+  static let none = NativeSwiftModifierChainInsets()
+
+  init(
+    outerPadding: NativeSwiftInsets = NativeSwiftInsets(),
+    background: NativeSwiftInsets = NativeSwiftInsets(),
+    border: NativeSwiftInsets = NativeSwiftInsets(), clip: NativeSwiftInsets = NativeSwiftInsets(),
+    backgroundPrecedesClip: Bool = false, borderPrecedesClip: Bool = false
+  ) {
+    self.outerPadding = outerPadding
+    self.background = background
+    self.border = border
+    self.clip = clip
+    self.backgroundPrecedesClip = backgroundPrecedesClip
+    self.borderPrecedesClip = borderPrecedesClip
+  }
 }
 
 public struct NativeSwiftTextSnapshot: Sendable {

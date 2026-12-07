@@ -49,6 +49,8 @@ struct NativeLayoutNode: Equatable {
   var minimumHeight: CGFloat = 0
   var maximumHeight: CGFloat? = nil
   var padding: NativeLayoutInsets = .zero
+  /// The part of `padding` outside an exact size: `NativeSwiftModifierChainInsets.outerPadding`.
+  var outerPadding: NativeLayoutInsets = .zero
   var horizontalPositioning: Int = NativeSwiftPositioning.start
   var verticalPositioning: Int = NativeSwiftPositioning.top
   var spacing: CGFloat = 0
@@ -103,6 +105,10 @@ extension NativeLayoutNode {
     padding = NativeLayoutInsets(
       top: CGFloat(snapshot.padding.top), left: CGFloat(snapshot.padding.left),
       bottom: CGFloat(snapshot.padding.bottom), right: CGFloat(snapshot.padding.right))
+    let outer = snapshot.modifierInsets.outerPadding
+    outerPadding = NativeLayoutInsets(
+      top: CGFloat(outer.top), left: CGFloat(outer.left), bottom: CGFloat(outer.bottom),
+      right: CGFloat(outer.right))
     horizontalPositioning = snapshot.horizontalPositioning
     verticalPositioning = snapshot.verticalPositioning
     spacing = CGFloat(snapshot.spacing)
@@ -321,7 +327,8 @@ struct NativeLayoutEngine {
         * (node.widthType == NativeSwiftDimensionType.exactDp
           ? context.layoutDensityScale : context.documentScale),
       minimum: node.minimumWidth * context.dimensionConstraintScale,
-      maximum: node.maximumWidth.map { $0 * context.dimensionConstraintScale })
+      maximum: node.maximumWidth.map { $0 * context.dimensionConstraintScale },
+      outerPadding: (node.outerPadding.left + node.outerPadding.right) * context.layoutUnitScale)
   }
 
   private func heightDimension(_ node: NativeLayoutNode) -> NativeLayoutDimension {
@@ -331,7 +338,8 @@ struct NativeLayoutEngine {
         * (node.heightType == NativeSwiftDimensionType.exactDp
           ? context.layoutDensityScale : context.documentScale),
       minimum: node.minimumHeight * context.dimensionConstraintScale,
-      maximum: node.maximumHeight.map { $0 * context.dimensionConstraintScale })
+      maximum: node.maximumHeight.map { $0 * context.dimensionConstraintScale },
+      outerPadding: (node.outerPadding.top + node.outerPadding.bottom) * context.layoutUnitScale)
   }
 
   func applyDimensions(_ node: NativeLayoutNode, to intrinsic: CGSize, available: CGSize) -> CGSize

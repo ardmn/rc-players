@@ -647,16 +647,32 @@ struct ParsedImageDraw {
 let nativeSwiftNegativeOneWord = Float(-1).bitPattern
 
 /// Padding held as it arrived on the wire. `NativeSwiftInsets` stays the resolved, public shape.
-struct ParsedInsetWords {
+struct ParsedInsetWords: Equatable {
   var left: UInt32 = 0
   var top: UInt32 = 0
   var right: UInt32 = 0
   var bottom: UInt32 = 0
 }
 
+/// A modifier whose position among a component's paddings matters; its values stay on the node.
+enum ParsedLayoutModifier: Equatable {
+  case padding(ParsedInsetWords)
+  case width, height, background, border
+  /// A rectangular or rounded clip.
+  case clip
+}
+
 // `ParsedNode` itself is declared in NativeSwiftDocumentDecoder.swift, beside the only code that
 // may build it; see the ownership note there. What reads a node lives here.
 extension ParsedNode {
+  /// Every padding modifier's words, in wire order.
+  var paddingWords: [ParsedInsetWords] {
+    layoutModifiers.compactMap { modifier in
+      if case .padding(let words) = modifier { return words }
+      return nil
+    }
+  }
+
   /// Whether any word in this subtree reads a variable `isTarget` accepts.
   ///
   /// A player that publishes a value the document reads has to refresh it: a frame that resolves a
@@ -677,9 +693,9 @@ extension ParsedNode {
     {
       return true
     }
-    if matches(paddingWords.left) || matches(paddingWords.top) || matches(paddingWords.right)
-      || matches(paddingWords.bottom)
-    {
+    if paddingWords.contains(where: { words in
+      matches(words.left) || matches(words.top) || matches(words.right) || matches(words.bottom)
+    }) {
       return true
     }
     if matches(minimumWidthWord) || matches(maximumWidthWord) || matches(minimumHeightWord)
