@@ -206,6 +206,7 @@ enum RemoteModifierElement: Sendable {
   }
 
   case frame(width: Length?, height: Length?)
+  case sizeBounds(width: SizeBounds?, height: SizeBounds?)
   case padding(RemoteEdgeInsets)
   case background(RemoteColor, RemoteShape)
   case border(RemoteColor, width: Double, cornerRadius: Double)
@@ -232,7 +233,7 @@ enum RemoteModifierElement: Sendable {
 /// A concrete type rather than `some RemoteView`, so a modified view's type can be inferred
 /// inside a `for` loop in a builder.
 public struct RemoteModifiedContent<Content: RemoteView>: RemoteView, RemotePrimitive,
-  RemoteContentWrapping
+  RemoteContentWrapping, RemoteSpacingReporting
 {
   public typealias Body = Never
 
@@ -240,6 +241,15 @@ public struct RemoteModifiedContent<Content: RemoteView>: RemoteView, RemotePrim
 
   let content: Content
   let modifier: RemoteModifierElement
+
+  /// Padding gives the view SwiftUI's standard spacing, whatever its content asked for; any other
+  /// modifier keeps the content's.
+  func spacingKind(facing edge: RemoteStackEdge, along axis: RemoteStackAxis)
+    -> RemoteSpacingKind
+  {
+    if case .padding = modifier { return .standard }
+    return wrappedSpacingKind(of: content, facing: edge, along: axis)
+  }
 
   package func write(to writer: RemoteWriter) throws(RemoteEncodingError) {
     // A rounded background is drawn behind its content, which is a child of the background, so
@@ -273,9 +283,10 @@ struct RoundedBackgroundBox<Content: RemoteView>: RemoteView, RemotePrimitive {
 /// A view a stack shares its leftover space with: what ``RemoteView/flexWeight(_:)`` makes. It is
 /// stack content, not a view, so only a stack's builder accepts it.
 public struct RemoteFlexWeightedContent<Content: RemoteView>: RemoteStackContent, RemotePrimitive,
-  RemoteFlexWeightReporting
+  RemoteFlexWeightReporting, RemoteContentWrapping
 {
   package var containsFlexWeight: Bool { true }
+  package var wrappedContent: any RemoteStackContent { content }
 
   let content: Content
   let weight: Double

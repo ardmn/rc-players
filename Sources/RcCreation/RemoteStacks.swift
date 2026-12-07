@@ -102,20 +102,23 @@ public enum RemoteVerticalDistribution: Hashable, Sendable {
 ///   RemoteText("Title").flexWeight(1)
 /// }
 /// ```
-public struct RemoteHStack<Content: RemoteStackContent>: RemoteView, RemotePrimitive {
+public struct RemoteHStack<Content: RemoteStackContent>: RemoteView, RemotePrimitive,
+  RemoteSpacingReporting
+{
   public typealias Body = Never
 
   let alignment: RemoteVerticalAlignment
-  let spacing: Double
+  let spacing: Double?
   let distribution: RemoteHorizontalDistribution
   let content: Content
 
   /// - Parameters:
   ///   - alignment: Where each child sits across the stack's height.
-  ///   - spacing: Points between adjacent children.
+  ///   - spacing: Points between adjacent children, or `nil` for SwiftUI's automatic spacing:
+  ///     8 points, and none beside a spacer.
   ///   - distribution: Where the children sit when they leave width over.
   public init(
-    alignment: RemoteVerticalAlignment = .center, spacing: Double = 0,
+    alignment: RemoteVerticalAlignment = .center, spacing: Double? = nil,
     distribution: RemoteHorizontalDistribution = .leading,
     @RemoteViewBuilder content: () -> Content
   ) {
@@ -125,38 +128,47 @@ public struct RemoteHStack<Content: RemoteStackContent>: RemoteView, RemotePrimi
     self.content = content()
   }
 
+  func spacingKind(facing edge: RemoteStackEdge, along axis: RemoteStackAxis)
+    -> RemoteSpacingKind
+  {
+    stackSpacingKind(
+      members: stackMembers(content), stackAxis: .horizontal, facing: edge, along: axis)
+  }
+
   package func write(to writer: RemoteWriter) throws(RemoteEncodingError) {
     let componentID = writer.newComponentID()
-    // A row with flexible children writes its spacing as each later child's leading padding (see
-    // the writer's `takeModifiers`): the reference players measure weighted children without a
-    // row's `spacedBy`, so the gaps would push the last child out. Any other row uses
-    // `spacedBy`, which leaves no gap beside a gone child.
-    let weighted = containsFlexWeight(content)
+    let members = stackMembers(content)
+    let gaps = RemoteStackGapLayout(
+      gaps: try stackGaps(members: members, explicit: spacing, axis: .horizontal),
+      isWeightedRow: members.contains(where: isFlexible))
     let layout = RowLayout(
       componentId: componentID, animationId: IdEncoding.noId,
       horizontalPositioning: distribution.wire, verticalPositioning: alignment.wire,
-      spacedBy: weighted ? 0 : try writer.pixels(spacing))
+      spacedBy: try writer.pixels(gaps.spacedBy))
     try writer.writeLayout(
-      .rowLayout(layout), kind: .horizontalStack, content: content,
-      rowGap: weighted ? spacing : 0)
+      .rowLayout(layout), kind: .horizontalStack,
+      content: gaps.children(members: members, axis: .horizontal))
   }
 }
 
 /// Children one above another, as SwiftUI's `VStack` (a Compose `Column`).
-public struct RemoteVStack<Content: RemoteStackContent>: RemoteView, RemotePrimitive {
+public struct RemoteVStack<Content: RemoteStackContent>: RemoteView, RemotePrimitive,
+  RemoteSpacingReporting
+{
   public typealias Body = Never
 
   let alignment: RemoteHorizontalAlignment
-  let spacing: Double
+  let spacing: Double?
   let distribution: RemoteVerticalDistribution
   let content: Content
 
   /// - Parameters:
   ///   - alignment: Where each child sits across the stack's width.
-  ///   - spacing: Points between adjacent children.
+  ///   - spacing: Points between adjacent children, or `nil` for SwiftUI's automatic spacing:
+  ///     8 points, none beside a spacer, and none between two text lines.
   ///   - distribution: Where the children sit when they leave height over.
   public init(
-    alignment: RemoteHorizontalAlignment = .center, spacing: Double = 0,
+    alignment: RemoteHorizontalAlignment = .center, spacing: Double? = nil,
     distribution: RemoteVerticalDistribution = .top,
     @RemoteViewBuilder content: () -> Content
   ) {
@@ -166,18 +178,33 @@ public struct RemoteVStack<Content: RemoteStackContent>: RemoteView, RemotePrimi
     self.content = content()
   }
 
+  func spacingKind(facing edge: RemoteStackEdge, along axis: RemoteStackAxis)
+    -> RemoteSpacingKind
+  {
+    stackSpacingKind(
+      members: stackMembers(content), stackAxis: .vertical, facing: edge, along: axis)
+  }
+
   package func write(to writer: RemoteWriter) throws(RemoteEncodingError) {
     let componentID = writer.newComponentID()
+    let members = stackMembers(content)
+    let gaps = RemoteStackGapLayout(
+      gaps: try stackGaps(members: members, explicit: spacing, axis: .vertical),
+      isWeightedRow: false)
     let layout = ColumnLayout(
       componentId: componentID, animationId: IdEncoding.noId,
       horizontalPositioning: alignment.wire, verticalPositioning: distribution.wire,
-      spacedBy: try writer.pixels(spacing))
-    try writer.writeLayout(.columnLayout(layout), kind: .verticalStack, content: content)
+      spacedBy: try writer.pixels(gaps.spacedBy))
+    try writer.writeLayout(
+      .columnLayout(layout), kind: .verticalStack,
+      content: gaps.children(members: members, axis: .vertical))
   }
 }
 
 /// Children on top of each other, later ones in front, as SwiftUI's `ZStack` (a Compose `Box`).
-public struct RemoteZStack<Content: RemoteView>: RemoteView, RemotePrimitive {
+public struct RemoteZStack<Content: RemoteView>: RemoteView, RemotePrimitive,
+  RemoteSpacingReporting
+{
   public typealias Body = Never
 
   let alignment: RemoteAlignment
@@ -190,6 +217,13 @@ public struct RemoteZStack<Content: RemoteView>: RemoteView, RemotePrimitive {
     self.content = content()
   }
 
+  /// Its members overlap, so all of them face every neighbour.
+  func spacingKind(facing edge: RemoteStackEdge, along axis: RemoteStackAxis)
+    -> RemoteSpacingKind
+  {
+    .union(stackMembers(content).map { RcCreation.spacingKind(of: $0, facing: edge, along: axis) })
+  }
+
   package func write(to writer: RemoteWriter) throws(RemoteEncodingError) {
     let componentID = writer.newComponentID()
     let layout = BoxLayout(
@@ -200,23 +234,41 @@ public struct RemoteZStack<Content: RemoteView>: RemoteView, RemotePrimitive {
   }
 }
 
-/// Space. In a stack, `RemoteSpacer()` takes the space the other children leave, shared with any
-/// other spacers and flex-weighted views; `RemoteSpacer(length:)` is a fixed gap along the stack.
-public struct RemoteSpacer: RemoteView, RemotePrimitive, RemoteFlexWeightReporting {
+/// Space, as SwiftUI's `Spacer`. In a stack, `RemoteSpacer()` takes the space the other children
+/// leave, shared with any other spacers and flex-weighted views, and never less than its minimum
+/// length; `RemoteSpacer(length:)` is a fixed gap along the stack. A stack's automatic spacing
+/// leaves no gap beside either.
+public struct RemoteSpacer: RemoteView, RemotePrimitive, RemoteFlexWeightReporting,
+  RemoteSpacingReporting
+{
   public typealias Body = Never
 
   /// A flexible spacer shares a stack's leftover space, as a flex-weighted child does.
   package var containsFlexWeight: Bool { length == nil }
 
   let length: RemoteFloat?
+  let minLength: Double
 
-  /// Flexible space.
-  public init() { length = nil }
+  /// Flexible space, at least `minLength` points along the stack, or SwiftUI's default minimum
+  /// (8 points) when `nil`.
+  public init(minLength: Double? = nil) {
+    length = nil
+    self.minLength = minLength ?? RemoteLayoutMetrics.spacerMinLength
+  }
 
   /// A gap of `length` points along the enclosing stack.
-  public init(length: RemoteFloat) { self.length = length }
+  public init(length: RemoteFloat) {
+    self.length = length
+    minLength = 0
+  }
+
+  func spacingKind(facing edge: RemoteStackEdge, along axis: RemoteStackAxis)
+    -> RemoteSpacingKind
+  {
+    .spacer
+  }
 
   package func write(to writer: RemoteWriter) throws(RemoteEncodingError) {
-    try writer.writeSpacer(length: length)
+    try writer.writeSpacer(length: length, minLength: minLength)
   }
 }

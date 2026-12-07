@@ -52,8 +52,8 @@ package protocol RemotePrimitive: RemoteStackContent {
   func write(to writer: RemoteWriter) throws(RemoteEncodingError)
 }
 
-/// Content that can tell whether it holds a flex-weighted child, through the builder's own
-/// types: `flexWeight` is stack content, so it is only ever a stack's direct child.
+/// A stack member that can tell whether it shares the stack's leftover space: `flexWeight` is
+/// stack content, so it is only ever a stack's direct member.
 package protocol RemoteFlexWeightReporting {
   var containsFlexWeight: Bool { get }
 }
@@ -64,52 +64,11 @@ package protocol RemoteContentWrapping {
   var wrappedContent: any RemoteStackContent { get }
 }
 
-/// Whether `content` holds a child that shares a stack's leftover space: one given a
-/// ``RemoteView/flexWeight(_:)``, or a flexible ``RemoteSpacer``, however modified.
-func containsFlexWeight(_ content: some RemoteStackContent) -> Bool {
-  if let reporting = content as? any RemoteFlexWeightReporting {
-    return reporting.containsFlexWeight
-  }
-  if let wrapper = content as? any RemoteContentWrapping {
-    return containsFlexWeight(wrapper.wrappedContent)
-  }
-  // A view of your own is what its body is.
-  if !(content is any RemotePrimitive), let view = content as? any RemoteView {
-    return containsFlexWeight(body(of: view))
-  }
-  return false
-}
-
-private func body(of view: some RemoteView) -> any RemoteStackContent { view.body }
-
 /// Whether `content` is a ``RemoteSpacer``, however modified: it has no children to draw.
 func isSpacer(_ content: some RemoteStackContent) -> Bool {
   if content is RemoteSpacer { return true }
   if let wrapper = content as? any RemoteContentWrapping { return isSpacer(wrapper.wrappedContent) }
   return false
-}
-
-extension RemoteTupleView: RemoteFlexWeightReporting {
-  package var containsFlexWeight: Bool {
-    RcCreation.containsFlexWeight(first) || RcCreation.containsFlexWeight(second)
-  }
-}
-
-extension RemoteConditionalContent: RemoteFlexWeightReporting {
-  package var containsFlexWeight: Bool {
-    switch storage {
-    case .first(let content): RcCreation.containsFlexWeight(content)
-    case .second(let content): RcCreation.containsFlexWeight(content)
-    }
-  }
-}
-
-extension Optional: RemoteFlexWeightReporting where Wrapped: RemoteStackContent {
-  package var containsFlexWeight: Bool { map { RcCreation.containsFlexWeight($0) } ?? false }
-}
-
-extension RemoteForEach: RemoteFlexWeightReporting {
-  package var containsFlexWeight: Bool { contents.contains { RcCreation.containsFlexWeight($0) } }
 }
 
 /// No view: what an empty builder produces.
