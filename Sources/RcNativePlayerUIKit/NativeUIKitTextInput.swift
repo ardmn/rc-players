@@ -365,8 +365,11 @@
       unansweredDrafts -= 1
       draftAnswered.signal()
       if admission == .accepted { edit.acceptedText = draft }
-      guard admission == .refused, unansweredDrafts == 0, self.edit === edit,
-        let fieldText = edit.committedFieldText, NativeRedrawEquality.same(fieldText, draft)
+      guard admission == .refused, unansweredDrafts == 0 else { return }
+      // Nothing newer is queued, so the field's text is offered again even when it is this draft.
+      edit.newestDraft = edit.acceptedText
+      guard self.edit === edit, let fieldText = edit.committedFieldText,
+        NativeRedrawEquality.same(fieldText, draft)
       else { return }
       replaceFieldText(of: edit, with: edit.label?.text ?? edit.acceptedText)
     }

@@ -162,6 +162,10 @@
       try await waitUntil("the host's text replaces the answered draft in the editor") {
         editor.text == "from host"
       }
+      type("typed", into: editor)
+      try await waitUntil("the earlier draft typed again reaches the document") {
+        (try? mirror(in: mountedDocument(in: view)).text) == "typed"
+      }
     }
 
     @Test func budgetRefusalLeavesEveryFixedTextPlacementUntouched() async throws {
@@ -766,7 +770,7 @@
 
     /// Selects all of the field's text and replaces it with marked (uncommitted IME) `text`, the
     /// caret after its first character.
-    private func markText(_ text: String, in editor: UITextField) {
+    func markText(_ text: String, in editor: UITextField) {
       editor.selectedTextRange = editor.textRange(
         from: editor.beginningOfDocument, to: editor.endOfDocument)
       editor.setMarkedText(text, selectedRange: NSRange(location: 1, length: 0))
@@ -802,7 +806,7 @@
 
     /// The editor's draft replies, held until ``release()`` so a test can act while a draft is
     /// still in flight.
-    private final class HeldReplies {
+    final class HeldReplies {
       fileprivate var replies: [() -> Void] = []
       var count: Int { replies.count }
 
@@ -812,7 +816,7 @@
       }
     }
 
-    private func holdReplies(of view: RemoteComposeNativePlayerView) throws -> HeldReplies {
+    func holdReplies(of view: RemoteComposeNativePlayerView) throws -> HeldReplies {
       let submitDraft = try #require(view.textEditor.submitDraft)
       let held = HeldReplies()
       view.textEditor.submitDraft = { draft, componentID, reply in

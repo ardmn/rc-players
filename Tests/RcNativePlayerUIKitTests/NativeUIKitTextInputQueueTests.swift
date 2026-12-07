@@ -275,6 +275,29 @@
       #expect(try mirror(in: mountedDocument(in: view)).text == "abc")
     }
 
+    @Test func aDraftRefusedDuringACompositionIsQueuedAgainWhenRetyped() async throws {
+      let limits = try RemoteComposeNativeExecutionLimits(maximumTextBytes: 40)
+      let draftOverTheLimit = String(repeating: "x", count: 64)
+      var errors: [RemoteComposeNativePlayerError] = []
+      let (view, window, document) = try await openEditable(
+        data: Document.named(), limits: limits, onError: { errors.append($0) })
+      defer { window.isHidden = true }
+      let editor = try await startEditing(document, on: label(in: document))
+      let heldReplies = try holdReplies(of: view)
+      type(draftOverTheLimit, into: editor)
+      try await waitUntil("the draft is refused, its reply held") { heldReplies.count == 1 }
+      markText("漢", in: editor)
+      heldReplies.release()
+
+      type(draftOverTheLimit, into: editor)
+
+      try await waitUntil("the retyped draft is refused again, its reply held") {
+        errors.count == 2 && heldReplies.count == 1
+      }
+      heldReplies.release()
+      #expect(editor.text == Document.initialText)
+    }
+
     @Test func closingWithAFullQueueRetainsTheFinalDraftUntilItIsAdmitted() async throws {
       let (view, window, document) = try await openEditable(
         data: Document.named(branches: .besideInput))
