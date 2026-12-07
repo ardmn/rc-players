@@ -91,24 +91,26 @@ extension NativeSwiftBoundsAnimator.Track {
       startsMotion && component.allowsAnimation
       && component.animationSpecID != NativeSwiftAnimationSpec.disabledID
     let spec = component.animationSpec ?? .default
-    let next: NativeSwiftBoundsAnimator.Motion?
+    let nextMotion: NativeSwiftBoundsAnimator.Motion?
     switch motion {
     case .some(let running) where running.target == laidOut:
       // AndroidX lets a running motion finish even after animations were turned off.
-      next = running
+      nextMotion = running
     case .some(let running) where mayAnimate:
-      next = running.restarted(
+      nextMotion = running.restarted(
         towards: laidOut, at: timeSeconds, from: frame.clockWentBack ? shownBounds : nil,
         spec: spec)
     case .none where mayAnimate && laidOut != shownBounds:
-      next = NativeSwiftBoundsAnimator.Motion(
+      nextMotion = NativeSwiftBoundsAnimator.Motion(
         origin: shownBounds, target: laidOut, startSeconds: timeSeconds, spec: spec)
     default:
       // Nothing to animate, or animations are off: the change shows on this frame.
-      next = nil
+      nextMotion = nil
     }
     // A motion already at its target (done, or restarted back to where it shows) has ended.
-    let running = next.flatMap { $0.isDone(at: timeSeconds) || $0.origin == $0.target ? nil : $0 }
+    let running = nextMotion.flatMap {
+      $0.isDone(at: timeSeconds) || $0.origin == $0.target ? nil : $0
+    }
     return Self(
       shownBounds: running?.bounds(at: timeSeconds) ?? laidOut, isHidden: false, motion: running)
   }
@@ -142,19 +144,19 @@ extension NativeSwiftBoundsAnimator.ComponentState {
       state = nil
       return component.bounds
     }
-    guard var next = state else {
+    guard var updated = state else {
       state = Self(firstLaidOut: component, inFrame: frame.number)
       return component.bounds
     }
 
-    next.enter(frame.number)
-    let previous = next.trackBeforeFrame ?? NativeSwiftBoundsAnimator.Track(settledAt: component)
-    next.isShownAtOnce =
-      landsAtOnce || component.isHidden || previous.isHidden || next.trackBeforeFrame == nil
-    next.track = previous.next(
-      laidOut: component, in: frame, showsAtOnce: next.isShownAtOnce, startsMotion: startsMotion)
-    state = next
-    return next.track.shownBounds
+    updated.enter(frame.number)
+    let previous = updated.trackBeforeFrame ?? NativeSwiftBoundsAnimator.Track(settledAt: component)
+    updated.isShownAtOnce =
+      landsAtOnce || component.isHidden || previous.isHidden || updated.trackBeforeFrame == nil
+    updated.track = previous.next(
+      laidOut: component, in: frame, showsAtOnce: updated.isShownAtOnce, startsMotion: startsMotion)
+    state = updated
+    return updated.track.shownBounds
   }
 
   /// Starts frame `frameNumber` from the last frame's track, once per frame.
