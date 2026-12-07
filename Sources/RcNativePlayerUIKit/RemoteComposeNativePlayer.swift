@@ -1479,8 +1479,7 @@
       case .success(let update):
         onInputApplied?(pending.input)
         // Evaluated first: an optional-chained call skips its argument when a gesture has no reply.
-        let outcome = presentInput(
-          update, of: pending.input, on: presentation, generation: generation)
+        let outcome = presentInput(update, of: pending, on: presentation, generation: generation)
         if outcome == .accepted, let staged = update.stagedTextInput {
           guard generation == self.generation else {
             pending.reply?(.deferred)
@@ -1582,9 +1581,10 @@
     /// Install the frame an input produced and deliver its events, and say how the session took
     /// the input.
     private func presentInput(
-      _ update: NativePlayerEngine.Update, of input: NativePlayerEngine.Input,
+      _ update: NativePlayerEngine.Update, of pending: NativePendingInput,
       on presentation: NativePlayerPresentation, generation: UInt64
     ) -> NativeInputOutcome {
+      let input = pending.input
       let outcome: NativeInputOutcome = update.accepted ? .accepted : .declined
       do {
         let supersededByQueuedInput = presentation.queuesInputThatInstallsAFrame
@@ -1608,7 +1608,9 @@
         try Self.validateExecution(model, events: update.events)
         try validate(model)
         guard generation == self.generation else { return outcome }
-        // Checked again: `validate` calls the host's diagnostics handler, which may queue input.
+        // `validate` calls the host's diagnostics handler, which may turn text editing off.
+        if isDraftFromBeforeEditingWasTurnedOff(pending) { return .declined }
+        // Checked again: the diagnostics handler may also queue input.
         if !presentation.queuesInputThatInstallsAFrame || isTextEdit {
           if case .textInput(_, let componentID) = input, update.events.isEmpty,
             installFixedTextEdit(model, for: presentation, componentID: componentID)

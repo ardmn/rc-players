@@ -616,6 +616,21 @@
       #expect(!descendants(of: view).contains { $0 is UITextField })
     }
 
+    @Test func turningEditingOffWhileADraftsFrameIsValidatedAppliesNoDraft() async throws {
+      let (view, window, document) = try await openEditable(data: Document.named())
+      defer { window.isHidden = true }
+      let mirror = try mirror(in: document)
+      let editor = try await startEditing(document, on: label(in: document))
+      view.onDiagnostics = { _ in view.allowsDocumentTextEditing = false }
+
+      type("draft validated as editing turns off", into: editor)
+
+      try await waitUntil("the draft is answered") {
+        !view.allowsDocumentTextEditing && !view.hasOutstandingInput
+      }
+      #expect(mirror.text == Document.initialText)
+    }
+
     @Test func aDeferredEditKeepsItsDraftUntilTheQueueHasRoom() async throws {
       let (view, window, document) = try await openEditable(
         data: Document.named(branches: .besideInput))
