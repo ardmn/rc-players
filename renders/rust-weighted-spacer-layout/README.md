@@ -19,11 +19,12 @@ second child (cyan) after the weighted child.
 | `row-weight`, `column-weight`, `collapsible-row-weight` | fills |
 | `row-state-layout-weight` (a weighted StateLayout) | fills; the StateLayout takes the space |
 | `row-padding-before-weight`, `row-weight-before-padding`, `row-padding-clip-before-weight`, `row-scroll-before-weight` | fills; the item takes the space |
-| `row-background-weight`, `row-padded-weight`, `column-padded-weight` (a background or padding on the stack) | fills, padding inside |
+| `row-background-weight`, `row-padded-weight`, `column-padded-weight`, `row-double-padding-weight` (a background or padding on the stack) | fills, padding inside |
 | `row-exact-width-weight` (a 250 wide Row) | keeps its width; the weighted child takes the rest |
 | `row-min-width-before-weight`, `row-weight-before-min-width` (`widthIn(min = 200)`) | fills; the weighted child gets its 150 share, not its minimum |
 | `column-both-weights` (width weight 1, height weight 3, then a height weight 1) | the height weights share 3:1; the width weight is ignored |
 | `row-cross-axis-weight` (a child with only a height weight) | that child wraps and is not drawn |
 | `row-invisible-weight`, `column-invisible-weight` | fills; the space stays empty |
-| `row-gone-weight` | packed |
+| `row-gone-weight`, `row-zero-weight` (weight 0) | packed |
 | `row-conditional-weight-on`, `row-conditional-weight-off` (weighted child inside `ConditionalOperations`) | packed |
+| `row-in-wrapped-column-weight` (the Row inside a wrap-content Column) | fills; both Rust players still pack it (tracked separately) |

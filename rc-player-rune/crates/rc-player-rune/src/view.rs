@@ -187,9 +187,6 @@ fn render_node<S: HasRcPlayer>(
     if visibility.is_gone() {
         return None;
     }
-    let is_gone = |child: &RcNode| node_visibility(player, child).is_gone();
-    let weights_fill_width = node.weights_fill_width(is_gone);
-    let weights_fill_height = node.weights_fill_height(is_gone);
 
     let unit_scale = player.unit_scale();
     let (est_w, est_h) = estimate_node_size(player, node, parent_w, parent_h, unit_scale);
@@ -227,9 +224,6 @@ fn render_node<S: HasRcPlayer>(
             let gap = player.store.resolve_word_finite(*spaced_by).max(0.0) * unit_scale;
             let mut container = row().gap(gap);
             container = apply_row_alignment(container, *h_pos, *v_pos);
-            if weights_fill_width {
-                container = container.w_full();
-            }
             for (i, child) in flat_children.iter().enumerate() {
                 if let Some(c) =
                     render_node::<S>(player, child, est_w, est_h, &format!("{path_key}.{i}"))
@@ -372,14 +366,7 @@ fn render_node<S: HasRcPlayer>(
 
     // Apply ordered modifier chain from innermost to outermost.
     let wrapped = apply_modifiers::<S>(player, node, content, &node_key, unit_scale);
-    // A stack filled by weights fills with its padding and background (RowLayout.java:133-134).
-    Some(if weights_fill_width {
-        wrapped.w_full()
-    } else if weights_fill_height {
-        wrapped.h_full()
-    } else {
-        wrapped
-    })
+    Some(wrapped)
 }
 
 fn render_box<S: HasRcPlayer>(
@@ -526,6 +513,21 @@ fn apply_modifiers<S: HasRcPlayer>(
     node_key: &str,
     unit_scale: f32,
 ) -> El {
+    // A stack filled by weights fills through every wrapper its padding or scroll adds.
+    let weights_fill = node.weights_fill(
+        |child| node_visibility(player, child).is_gone(),
+        |weight| player.store.resolve_word_finite(weight),
+    );
+    let fill = |element: El| {
+        if weights_fill.width {
+            element.w_full()
+        } else if weights_fill.height {
+            element.h_full()
+        } else {
+            element
+        }
+    };
+    current = fill(current);
     // Process modifiers in reverse order so earlier (outer) modifiers wrap later (inner) ones,
     // matching Compose's Modifier chain semantics.
     for (idx, modifier) in node.modifiers.iter().enumerate().rev() {
@@ -810,6 +812,7 @@ fn apply_modifiers<S: HasRcPlayer>(
             | RcModifier::AlignBy { .. }
             | RcModifier::CollapsiblePriority { .. } => {}
         }
+        current = fill(current);
     }
 
     current.key(node_key.to_string())

@@ -4,6 +4,13 @@ use std::collections::HashMap;
 
 use crate::wire::{FloatWord, dim_type};
 
+/// The axes a Row or Column fills because of its children's weights (`RcNode::weights_fill`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct WeightsFill {
+    pub width: bool,
+    pub height: bool,
+}
+
 #[derive(Debug, Clone)]
 pub struct RcHeader {
     pub major: i32,
@@ -757,34 +764,40 @@ impl RcNode {
         }
     }
 
-    /// Whether this Row fills its parent's width, padding included, because a laid-out child's
-    /// width is a weight and the Row sets no width of its own. AndroidX `RowLayout.isInHorizontalFill`
-    /// (RowLayout.java:133-134); `is_gone` reports a child's resolved visibility.
-    pub fn weights_fill_width(&self, is_gone: impl Fn(&RcNode) -> bool) -> bool {
-        matches!(self.kind, RcNodeKind::Row { .. })
-            && self.wraps(true)
-            && self.children_have_horizontal_weights(is_gone)
+    /// The axes this Row or Column fills, padding included, because it sets no size of its own
+    /// along the stack and a laid-out child that is not gone has a positive weight there. Mirrors
+    /// AndroidX `RowLayout.isInHorizontalFill` (RowLayout.java:133-134) and
+    /// `ColumnLayout.isInVerticalFill` (ColumnLayout.java:135-136) as the View player renders them
+    /// (`renders/rust-weighted-spacer-layout`). `is_gone` reports a child's resolved visibility and
+    /// `resolve` a weight's current value.
+    pub fn weights_fill(
+        &self,
+        is_gone: impl Fn(&RcNode) -> bool,
+        resolve: impl Fn(FloatWord) -> f32,
+    ) -> WeightsFill {
+        let fills = |horizontal| {
+            self.wraps(horizontal) && self.children_have_weights(horizontal, &is_gone, &resolve)
+        };
+        WeightsFill {
+            width: matches!(self.kind, RcNodeKind::Row { .. }) && fills(true),
+            height: matches!(self.kind, RcNodeKind::Column { .. }) && fills(false),
+        }
     }
 
-    /// Whether this Column fills its parent's height, as `weights_fill_width` does for a Row
-    /// (ColumnLayout.java:135-136).
-    pub fn weights_fill_height(&self, is_gone: impl Fn(&RcNode) -> bool) -> bool {
-        matches!(self.kind, RcNodeKind::Column { .. })
-            && self.wraps(false)
-            && self.children_have_vertical_weights(is_gone)
-    }
-
-    /// Whether a laid-out child that is not gone has a width weight. AndroidX
-    /// `RowLayout.computeWrapSize` sums only those weights (RowLayout.java:178-190).
-    pub fn children_have_horizontal_weights(&self, is_gone: impl Fn(&RcNode) -> bool) -> bool {
-        self.layout_children()
-            .any(|child| child.weight(true).is_some() && !is_gone(child))
-    }
-
-    /// Whether a laid-out child that is not gone has a height weight (ColumnLayout.java:154-166).
-    pub fn children_have_vertical_weights(&self, is_gone: impl Fn(&RcNode) -> bool) -> bool {
-        self.layout_children()
-            .any(|child| child.weight(false).is_some() && !is_gone(child))
+    /// Whether a laid-out child that is not gone has a positive width (or height) weight: the
+    /// weights AndroidX `RowLayout.computeWrapSize` sums (RowLayout.java:178-190).
+    fn children_have_weights(
+        &self,
+        horizontal: bool,
+        is_gone: impl Fn(&RcNode) -> bool,
+        resolve: impl Fn(FloatWord) -> f32,
+    ) -> bool {
+        self.layout_children().any(|child| {
+            child
+                .weight(horizontal)
+                .is_some_and(|weight| resolve(weight) > 0.0)
+                && !is_gone(child)
+        })
     }
 
     /// Children AndroidX lays out: a bare `Content` wrapper is looked through, and only layout

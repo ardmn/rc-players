@@ -1951,11 +1951,7 @@ fn render_node(
             RcModifier::Height { dim_type, .. } if *dim_type != dim_type::WRAP
         )
     });
-    let is_gone = |child: &RcNode| resolve_visibility(child, snap) == visibility::GONE;
-    let weights_fill = WeightsFill {
-        width: node.weights_fill_width(is_gone),
-        height: node.weights_fill_height(is_gone),
-    };
+    let weights_fill = weights_fill(node, snap);
     let needs_fill_w = has_explicit_w || weights_fill.width || children_request_fill_width(node);
     let needs_fill_h = has_explicit_h || weights_fill.height || children_request_fill_height(node);
 
@@ -2425,16 +2421,7 @@ fn render_node(
     let (wrapped, meta_summary) = if skip_mod_wrapper {
         (inner, ModifierSummary::default())
     } else {
-        apply_modifier_chain(
-            inner,
-            node,
-            snap,
-            state,
-            handles,
-            counter,
-            parent_axis,
-            weights_fill,
-        )
+        apply_modifier_chain(inner, node, snap, state, handles, counter, parent_axis)
     };
     let visible_el = if effective_vis == RcVisibility::Invisible {
         // An invisible weighted item keeps its share of the stack (AndroidX skips only gone ones).
@@ -3034,12 +3021,12 @@ fn apply_modifier_chain(
     handles: &mut ViewHandles,
     counter: &mut usize,
     parent_axis: ParentAxis,
-    weights_fill: WeightsFill,
 ) -> (AnyElement, ModifierSummary) {
     let mut summary = ModifierSummary::default();
     if node.modifiers.is_empty() {
         return (inner, summary);
     }
+    let weights_fill = weights_fill(node, snap);
     let stack_weight = stack_is_horizontal(parent_axis)
         .filter(|&horizontal| node.weight(horizontal).is_some())
         .and_then(|horizontal| node.size_modifier(horizontal));
@@ -3622,11 +3609,12 @@ fn children_request_fill_height(node: &RcNode) -> bool {
     })
 }
 
-/// The axes a Row or Column fills because a laid-out child has a weight along them.
-#[derive(Clone, Copy)]
-struct WeightsFill {
-    width: bool,
-    height: bool,
+/// The axes `node` fills because of its children's weights in this frame.
+fn weights_fill(node: &RcNode, snap: &RcFrameSnapshot) -> WeightsFill {
+    node.weights_fill(
+        |child| resolve_visibility(child, snap) == visibility::GONE,
+        |weight| snap.float(weight),
+    )
 }
 
 /// Whether an item's parent stack, collapsible or not, runs horizontally or vertically.

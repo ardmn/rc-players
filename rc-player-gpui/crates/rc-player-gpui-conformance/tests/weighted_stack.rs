@@ -23,6 +23,8 @@ const FILLED: &[([u8; 4], u32)] = &[(RED, 0), (BLUE, 200), (GREEN, 250)];
 const PACKED: &[([u8; 4], u32)] = &[(RED, 75), (BLUE, 125), (GREEN, 175)];
 /// The stack's 5 px padding sits inside the space it fills.
 const FILLED_INSIDE_PADDING: &[([u8; 4], u32)] = &[(RED, 5), (BLUE, 195), (GREEN, 245)];
+/// Two 5 px paddings around the Row's background sit inside the space it fills.
+const FILLED_INSIDE_TWO_PADDINGS: &[([u8; 4], u32)] = &[(RED, 10), (BLUE, 190), (GREEN, 240)];
 /// A Row 250 px wide keeps its own width, centred: the weighted child takes the rest of it.
 const FILLED_EXACT_ROW: &[([u8; 4], u32)] = &[(RED, 25), (BLUE, 175), (GREEN, 225)];
 /// The weighted child before the magenta mark takes 75 px, so the mark starts at 50 + 75.
@@ -43,16 +45,26 @@ fn a_stack_fills_when_a_child_that_is_laid_out_has_a_weight() {
         ("row-background-weight", FILLED),
         ("row-padded-weight", FILLED_INSIDE_PADDING),
         ("column-padded-weight", FILLED_INSIDE_PADDING),
+        ("row-double-padding-weight", FILLED_INSIDE_TWO_PADDINGS),
         // row-min-width-*: GPUI keeps a weighted child's minimum width; AndroidX does not
         // (tracked separately).
         ("row-invisible-weight", FILLED),
         ("column-invisible-weight", FILLED),
         ("row-exact-width-weight", FILLED_EXACT_ROW),
-        ("row-gone-weight", PACKED),
-        ("row-conditional-weight-on", PACKED),
-        ("row-conditional-weight-off", PACKED),
     ] {
         assert_marks(fixture, marks);
+    }
+}
+
+#[test]
+fn a_stack_stays_packed_without_a_positive_weight_on_a_laid_out_child() {
+    for fixture in [
+        "row-gone-weight",
+        "row-conditional-weight-on",
+        "row-conditional-weight-off",
+        "row-zero-weight",
+    ] {
+        assert_marks(fixture, PACKED);
     }
 }
 

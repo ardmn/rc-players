@@ -16,6 +16,8 @@ const FILLED: &[(usize, f32)] = &[(0, 0.0), (2, 200.0), (3, 250.0)];
 const PACKED: &[(usize, f32)] = &[(0, 75.0), (2, 125.0), (3, 175.0)];
 /// The stack's 5-point padding sits inside the space it fills.
 const FILLED_INSIDE_PADDING: &[(usize, f32)] = &[(0, 5.0), (2, 195.0), (3, 245.0)];
+/// Two 5-point paddings around the Row's background sit inside the space it fills.
+const FILLED_INSIDE_TWO_PADDINGS: &[(usize, f32)] = &[(0, 10.0), (2, 190.0), (3, 240.0)];
 /// A Row 250 points wide keeps its own width, centred: the weighted child takes the rest of it.
 const FILLED_EXACT_ROW: &[(usize, f32)] = &[(0, 25.0), (2, 175.0), (3, 225.0)];
 /// The weighted child 1 takes 75 points, so the magenta mark (child 2) starts at 50 + 75; blue and
@@ -36,16 +38,26 @@ fn a_stack_fills_when_a_child_that_is_laid_out_has_a_weight() {
         ("row-background-weight", FILLED),
         ("row-padded-weight", FILLED_INSIDE_PADDING),
         ("column-padded-weight", FILLED_INSIDE_PADDING),
+        ("row-double-padding-weight", FILLED_INSIDE_TWO_PADDINGS),
         ("row-min-width-before-weight", FILLED),
         ("row-weight-before-min-width", FILLED),
         ("row-invisible-weight", FILLED),
         ("column-invisible-weight", FILLED),
         ("row-exact-width-weight", FILLED_EXACT_ROW),
-        ("row-gone-weight", PACKED),
-        ("row-conditional-weight-on", PACKED),
-        ("row-conditional-weight-off", PACKED),
     ] {
         assert_marks(fixture, marks);
+    }
+}
+
+#[test]
+fn a_stack_stays_packed_without_a_positive_weight_on_a_laid_out_child() {
+    for fixture in [
+        "row-gone-weight",
+        "row-conditional-weight-on",
+        "row-conditional-weight-off",
+        "row-zero-weight",
+    ] {
+        assert_marks(fixture, PACKED);
     }
 }
 
