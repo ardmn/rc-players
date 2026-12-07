@@ -342,18 +342,22 @@ import Testing
 
   /// A decoration written before the clip is painted before it, so the clip leaves it whole.
   @Test func onlyADecorationWrittenBeforeTheClipPrecedesIt() throws {
+    // A padding first, as without one every inset is zero and the order cannot matter.
     let backgroundFirst = try Self.chainInsets { box in
+      box.padding(left: .literal(Self.side))
       box.redBackground()
       box.clip()
       box.redBorder(width: 1)
     }
     let clipFirst = try Self.chainInsets { box in
+      box.padding(left: .literal(Self.side))
       box.redBorder(width: 1)
       box.clip()
       box.redBackground()
     }
     // The last background is the one painted, and it follows the clip.
     let backgroundAgainAfterTheClip = try Self.chainInsets { box in
+      box.padding(left: .literal(Self.side))
       box.redBackground()
       box.clip()
       box.redBackground()

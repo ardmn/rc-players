@@ -20,6 +20,8 @@ enum ModifierChainDocument {
   typealias Op = NativeSwiftWireOpcode
 
   static let (rowID, paddedBoxID, neighbourID, paddedChildID) = (2, 3, 4, 5)
+  /// The float variable a click writes, which gives the clicked component a tap action.
+  static let tapCountID = 6
   /// Added to a component's id to give its content wrapper an id no other component has.
   static let contentIDOffset = 100
   /// The row document's width: the row's.
@@ -47,6 +49,9 @@ enum ModifierChainDocument {
     case background(Color)
     case border(width: Float, Color)
     case roundedClip(radius: Float)
+    /// A click that writes `tapCountID`, which makes the component take taps.
+    case click
+    case offset(x: Float)
 
     /// The same padding on every edge.
     static func padding(_ inset: Float) -> Modifier {
@@ -85,16 +90,19 @@ enum ModifierChainDocument {
   /// A `canvasSide`-square document with the box `paddedBoxID` at its top left, laid out with
   /// `modifiers`; with `child`, the box's content starts with a square child of that side and
   /// color.
-  static func decorated(_ modifiers: [Modifier], child: (side: Float, color: Color)? = nil)
-    -> Data
-  {
+  static func decorated(
+    _ modifiers: [Modifier], child: (side: Float, color: Color)? = nil,
+    childModifiers: [Modifier] = []
+  ) -> Data {
     let wire = NativeTestWire()
     wire.header(width: canvasSide, height: canvasSide)
+    wire.u8(Op.dataFloat).int(tapCountID).float(0)
     wire.beginRoot()
     wire.box(paddedBoxID, modifiers) {
       if let child {
         wire.box(
-          paddedChildID, [.width(child.side), .height(child.side), .background(child.color)])
+          paddedChildID,
+          [.width(child.side), .height(child.side), .background(child.color)] + childModifiers)
       }
     }
     wire.end()
@@ -129,12 +137,10 @@ extension NativeTestWire {
   /// `BackgroundModifierOperation` and `BorderModifierOperation`: flags, color id and two
   /// reserved words, all 0 for a literal color.
   private static let literalColorHeader = [0, 0, 0, 0]
-  /// `ShapeType.RECTANGLE`, the shape of every background and border here.
-  private static let rectangleShape = 0
   /// A border's corner radius, unused for a rectangle.
   private static let squareBorderCorner: Float = 0
-  /// No `widthIn` maximum: the decoder's "none".
-  private static let noMaximumWidth: Float = -1
+  /// No `widthIn` maximum: the decoder's "none", `nativeSwiftNegativeOneWord`.
+  private static let noMaximumWidth = Float(bitPattern: nativeSwiftNegativeOneWord)
 
   private func modifier(_ modifier: ModifierChainDocument.Modifier) {
     switch modifier {
@@ -151,14 +157,20 @@ extension NativeTestWire {
     case .background(let color):
       u8(Op.modifierBackground)
       for word in Self.literalColorHeader { int(word) }
-      opaque(color).int(Self.rectangleShape)
+      opaque(color).int(NativeSwiftBackgroundShape.rectangle)
     case .border(let width, let color):
       u8(Op.modifierBorder)
       for word in Self.literalColorHeader { int(word) }
       float(width).float(Self.squareBorderCorner)
-      opaque(color).int(Self.rectangleShape)
+      opaque(color).int(NativeSwiftBackgroundShape.rectangle)
     case .roundedClip(let radius):
       u8(Op.modifierRoundedClipRect).float(radius).float(radius).float(radius).float(radius)
+    case .click:
+      u8(Op.modifierClick)
+      u8(Op.valueFloatChangeAction).int(ModifierChainDocument.tapCountID).float(1)
+      u8(Op.containerEnd)
+    case .offset(let x):
+      u8(Op.modifierOffset).float(x).float(0)
     }
   }
 
@@ -204,7 +216,10 @@ extension NativeTestWire {
   }
 
   #if canImport(UIKit)
-    private static func frame(_ document: Data, side: Int) throws -> CGImage {
+    /// The root view of `document`, laid out in a `side`-point square.
+    static func view(_ document: Data, side: Int = ModifierChainDocument.canvasSide) throws
+      -> NativeComponentView
+    {
       let snapshot = try NativeSwiftDocumentSession.open(data: document).snapshot()
       let view = NativeComponentView(
         node: NativeNode(swiftSnapshot: snapshot.root, densityBehavior: snapshot.densityBehavior),
@@ -213,6 +228,11 @@ extension NativeTestWire {
         onGesture: { _, _, _ in }, onCustomReturn: { _, _, _ in })
       view.frame = CGRect(x: 0, y: 0, width: side, height: side)
       view.layoutIfNeeded()
+      return view
+    }
+
+    private static func frame(_ document: Data, side: Int) throws -> CGImage {
+      let view = try view(document, side: side)
       let format = UIGraphicsImageRendererFormat()
       format.scale = 1
       format.preferredRange = .standard
@@ -309,7 +329,7 @@ extension NativeTestWire {
     #expect(!pixels.isPainted(.red, x: Self.inOuterPadding.x, y: Self.inOuterPadding.y))
   }
 
-  /// A child larger than the content shows only inside the clip, which the outer padding insets.
+  /// A child offset past the content shows only inside the clip, which the outer padding insets.
   @Test func anInsetClipClipsTheContent() throws {
     let smallRadius: Float = 2
     let pixels = try ModifierChainPixels(
@@ -318,7 +338,7 @@ extension NativeTestWire {
           .padding(Self.outer), .roundedClip(radius: smallRadius), .width(Self.side),
           .height(Self.side),
         ],
-        child: (side: Self.avatarSide, color: .blue)))
+        child: (side: Self.side, color: .blue), childModifiers: [.offset(x: Self.side / 2)]))
     let insideClip = Int(Self.outer + Self.side) - 2
     let inRightPadding = Int(Self.outer + Self.side) + 2
 
@@ -362,6 +382,34 @@ extension NativeTestWire {
         ]))
 
       #expect(pixels.isPainted(.red, x: Int(borderWidth / 2), y: Self.insideSize.y))
+    }
+
+    @Test func aBorderPaintsOverABackgroundAtTheSameInset() throws {
+      let borderWidth: Float = 2
+      let pixels = try ModifierChainPixels(
+        Document.decorated([
+          .padding(Self.outer), .background(.red), .border(width: borderWidth, .blue),
+          .width(Self.side), .height(Self.side),
+        ]))
+      let onTheBorder = Int(Self.outer + borderWidth / 2)
+
+      #expect(pixels.isPainted(.blue, x: onTheBorder, y: Self.insideSize.y))
+    }
+
+    /// A border at an inset rounded clip follows the clip's corners rather than being cut by them.
+    @Test func aBorderAtAnInsetRoundedClipFollowsItsCorners() throws {
+      let borderWidth: Float = 2
+      let radius = Self.side / 2
+      let pixels = try ModifierChainPixels(
+        Document.decorated([
+          .padding(Self.outer), .roundedClip(radius: radius), .border(width: borderWidth, .red),
+          .width(Self.side), .height(Self.side),
+        ]))
+      // Halfway through the stroke, on the diagonal through the top-left corner's arc.
+      let center = Self.outer + radius
+      let onTheArc = Int(center - (radius - borderWidth / 2) / Float(2).squareRoot())
+
+      #expect(pixels.isPainted(.red, x: onTheArc, y: onTheArc))
     }
   #endif
 }
@@ -565,8 +613,27 @@ extension NativeTestWire {
 #endif
 
 #if canImport(UIKit)
-  @MainActor @Suite struct NativeUIKitOuterPaddingLimitTests {
+  @MainActor @Suite struct NativeUIKitModifierChainTests {
     private typealias Document = ModifierChainDocument
+
+    /// A mask hides a child outside an inset clip, so a tap there does not reach it either.
+    @Test func aChildOutsideAnInsetClipTakesNoTap() throws {
+      let (outer, side): (CGFloat, CGFloat) = (8, 20)
+      // Offset by half its side, the child overflows the clip into the right padding.
+      let view = try ModifierChainPixels.view(
+        Document.decorated(
+          [
+            .padding(Float(outer)), .roundedClip(radius: 2), .width(Float(side)),
+            .height(Float(side)),
+          ],
+          child: (side: Float(side), color: .blue),
+          childModifiers: [.offset(x: Float(side / 2)), .click]))
+      let insideClip = CGPoint(x: outer + side - 2, y: outer + side / 2)
+      let inRightPadding = CGPoint(x: outer + side + 2, y: outer + side / 2)
+
+      #expect(view.hitTest(insideClip, with: nil) != nil)
+      #expect(view.hitTest(inRightPadding, with: nil) == nil)
+    }
 
     /// Paddings that cancel out in the insets can still put a large padding outside the size, so
     /// the outer padding is held to the coordinate limit as the insets are.

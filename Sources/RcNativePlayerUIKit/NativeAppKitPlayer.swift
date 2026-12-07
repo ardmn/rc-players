@@ -3068,21 +3068,22 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     return MacAutosizedText(fontSize: CGFloat(fontSize), size: block(fontSize))
   }
 
-  /// The node's background, border and clip, where its modifier chain puts them. A scrolled
-  /// container's children are laid out against their content, which is larger than the viewport by
-  /// design, so the viewport has to clip them; a marquee's text is wider than its box, so it clips
-  /// too.
+  /// The node's decorations, rebuilt with the node and re-applied when the bounds change.
+  private var decorations: NativeModifierDecorations?
+
   private func applyLayerStyle() {
     guard let layer else { return }
     let border = node.borderWidth > 0 ? node.borderARGB : nil
-    NativeModifierDecorations(
+    // A scroll's or marquee's content is larger than its box by design, so the box clips it.
+    let decorations = NativeModifierDecorations(
       background: node.hasBackground ? Self.color(node.backgroundColor).cgColor : nil,
       border: border.map { Self.color(Int32(bitPattern: $0)).cgColor },
       borderWidth: CGFloat(node.borderWidth), cornerRadius: CGFloat(node.cornerRadius),
       clips: node.cornerRadius > 0,
       clipsContentToBox: node.scrollDirection != nil || node.marquee != nil,
-      insets: node.modifierInsets
-    ).apply(to: layer)
+      insets: node.modifierInsets)
+    self.decorations = decorations
+    decorations.apply(to: layer)
   }
 
   /// The document's own visibility; containers (collapsible, flow, FitBox) override it during their
@@ -3377,7 +3378,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
 
   override func layout() {
     super.layout()
-    applyLayerStyle()
+    if let layer { decorations?.apply(to: layer) }
     inputView?.frame = contentRect
     inputView?.refresh()
     canvas?.frame = bounds

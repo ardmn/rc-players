@@ -142,15 +142,6 @@ extension NativeSwiftDocumentSession {
       try resolvedFloat($0, NativeSwiftWireField.cornerRadius, values: values)
     }
     let cornerRadius = cornerRadii.max() ?? 0
-    // A state layout takes the active child's size, so its own padding is dropped with its fill:
-    // the reference reports an 80x80 container for an 80x80 child behind a 20pt padding modifier,
-    // not 120x120, and the child sits at the container's origin. Keeping the padding made the
-    // container's background and border cover 40 points more than the branch.
-    let modifierChain =
-      node.stateIndexID != nil
-      ? (padding: NativeSwiftInsets(), insets: NativeSwiftModifierChainInsets.none)
-      : try resolvedModifierChain(of: node, values: values)
-
     let resolvedWidth = try resolvedDimension(
       node.widthWord, type: stateLayoutDimension(node, isWidth: true), NativeSwiftWireField.width,
       values: values)
@@ -158,6 +149,14 @@ extension NativeSwiftDocumentSession {
       node.heightWord, type: stateLayoutDimension(node, isWidth: false),
       NativeSwiftWireField.height,
       values: values)
+    // A state layout takes the active child's size, so its own padding is dropped with its fill:
+    // the reference reports an 80x80 container for an 80x80 child behind a 20pt padding modifier,
+    // not 120x120, and the child sits at the container's origin. Keeping the padding made the
+    // container's background and border cover 40 points more than the branch.
+    let modifierChain =
+      node.stateIndexID != nil
+      ? (padding: NativeSwiftInsets(), insets: NativeSwiftModifierChainInsets.none)
+      : try Self.modifierChain(of: node) { try resolvedFloat($0, $1, values: values) }
 
     return NativeSwiftNodeSnapshot(
       kind: node.kind,
@@ -433,17 +432,17 @@ extension NativeSwiftDocumentSession {
   }
 
   /// Every padding summed, and the paddings each size and decoration modifier follows, in one
-  /// walk of the chain.
-  private func resolvedModifierChain(of node: ParsedNode, values: [Int: Float]) throws
-    -> (padding: NativeSwiftInsets, insets: NativeSwiftModifierChainInsets)
-  {
-    // Without a padding every inset is zero, and without a clip nothing can precede one.
-    guard
-      node.layoutModifiers.contains(where: { modifier in
-        if case .padding = modifier { return true }
-        return modifier == .clip
-      })
-    else { return (NativeSwiftInsets(), NativeSwiftModifierChainInsets.none) }
+  /// walk of the chain: the one owner of that rule for the snapshot, the estimate and flattening.
+  /// `resolve` reads a padding word for its wire field.
+  private static func modifierChain(
+    of node: ParsedNode, resolve: (UInt32, String) throws -> Float
+  ) rethrows -> (padding: NativeSwiftInsets, insets: NativeSwiftModifierChainInsets) {
+    // Without a padding every inset is zero, so no decoration can sit outside the clip.
+    let hasPadding = node.layoutModifiers.contains { modifier in
+      if case .padding = modifier { return true }
+      return false
+    }
+    guard hasPadding else { return (NativeSwiftInsets(), NativeSwiftModifierChainInsets.none) }
     var (sum, outer) = (NativeSwiftInsets(), NativeSwiftInsets())
     var (background, border, clip) = (NativeSwiftInsets(), NativeSwiftInsets(), NativeSwiftInsets())
     var (widthSeen, heightSeen, backgroundSeen, borderSeen) = (false, false, false, false)
@@ -451,12 +450,10 @@ extension NativeSwiftDocumentSession {
     for modifier in node.layoutModifiers {
       switch modifier {
       case .padding(let words):
-        sum.left += try resolvedFloat(words.left, NativeSwiftWireField.paddingLeft, values: values)
-        sum.top += try resolvedFloat(words.top, NativeSwiftWireField.paddingTop, values: values)
-        sum.right += try resolvedFloat(
-          words.right, NativeSwiftWireField.paddingRight, values: values)
-        sum.bottom += try resolvedFloat(
-          words.bottom, NativeSwiftWireField.paddingBottom, values: values)
+        sum.left += try resolve(words.left, NativeSwiftWireField.paddingLeft)
+        sum.top += try resolve(words.top, NativeSwiftWireField.paddingTop)
+        sum.right += try resolve(words.right, NativeSwiftWireField.paddingRight)
+        sum.bottom += try resolve(words.bottom, NativeSwiftWireField.paddingBottom)
       case .width where !widthSeen:
         widthSeen = true
         (outer.left, outer.right) = (sum.left, sum.right)
@@ -560,24 +557,16 @@ extension NativeSwiftDocumentSession {
     let dimensionWord =
       type == NativeSwiftComponentValueType.width ? node.widthWord : node.heightWord
     let dimensionValue = float(dimensionWord)
-    // Every padding along this dimension, and those before its first size modifier.
-    let sizeModifier: ParsedLayoutModifier =
-      type == NativeSwiftComponentValueType.width ? .width : .height
-    var (padding, outerPadding): (Float, Float?) = (0, nil)
-    for modifier in node.layoutModifiers {
-      switch modifier {
-      case .padding(let words):
-        padding +=
-          type == NativeSwiftComponentValueType.width
-          ? float(words.left) + float(words.right) : float(words.top) + float(words.bottom)
-      case sizeModifier where outerPadding == nil: outerPadding = padding
-      default: break
-      }
-    }
+    let chain = Self.modifierChain(of: node) { word, _ in float(word) }
+    let isWidth = type == NativeSwiftComponentValueType.width
+    let padding =
+      isWidth ? chain.padding.left + chain.padding.right : chain.padding.top + chain.padding.bottom
+    let outer = chain.insets.outerPadding
     if dimensionType == NativeSwiftDimensionType.exact
       || dimensionType == NativeSwiftDimensionType.exactDp
     {
-      return (outerPadding ?? 0) + max(dimensionValue, 0)
+      return (isWidth ? outer.left + outer.right : outer.top + outer.bottom)
+        + max(dimensionValue, 0)
     }
     if NativeSwiftDimensionType.isFill(dimensionType) {
       // A bare fill writes the canonical NaN, which `float` would resolve to 0; the reference
@@ -665,18 +654,18 @@ extension NativeSwiftDocumentSession {
   /// The padding test runs on resolved values, not on words: a wrapper whose padding is computed
   /// and comes out zero is just as bare as one that says `0`, and comparing the encoded words
   /// would keep it — and so measure a row's grandchildren as one child's maximum rather than
-  /// their sum. The paddings are summed per edge, as the host's structural test sums them.
+  /// their sum. The paddings are summed per edge, as the host's structural test sums them; a
+  /// non-finite sum is not zero, so it keeps the wrapper.
   private func flattenedChildren(of node: ParsedNode, values: [Int: Float]) -> [ParsedNode] {
     return node.children.flatMap { child in
-      let paddings = child.paddingWords
-      func sum(_ edge: KeyPath<ParsedInsetWords, UInt32>) -> Float {
-        paddings.reduce(0) { sum, words in
-          sum + NativeSwiftFloatExpression.resolve(words[keyPath: edge], values: values)
-        }
-      }
       if child.kind == .content, child.widthType == NativeSwiftDimensionType.wrap,
         child.heightType == NativeSwiftDimensionType.wrap,
-        sum(\.left) == 0, sum(\.top) == 0, sum(\.right) == 0, sum(\.bottom) == 0
+        Self.modifierChain(
+          of: child,
+          resolve: { word, _ in
+            NativeSwiftFloatExpression.resolve(word, values: values)
+          }
+        ).padding == NativeSwiftInsets()
       {
         return flattenedChildren(of: child, values: values)
       }

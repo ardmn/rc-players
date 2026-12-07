@@ -4,12 +4,8 @@ import QuartzCore
   import RcNativePlayerCore
 #endif
 
-/// A component's background, border and clip, painted where its ordered modifier chain puts them.
-///
-/// AndroidX paints each decoration inset by the paddings written before it, and a clip clips what
-/// is painted after it (`ComponentModifiers.paint` and `layout`). A decoration at the box's edge
-/// stays on the component's own layer; an inset one gets a sublayer, and an inset clip a mask. The
-/// UIKit and AppKit component views both apply it to their layer whenever their bounds change.
+/// A component's background, border and clip, each inset by the paddings written before it, as
+/// AndroidX `ComponentModifiers.paint` paints them; shared by the UIKit and AppKit views.
 struct NativeModifierDecorations {
   var background: CGColor?
   var border: CGColor?
@@ -25,8 +21,9 @@ struct NativeModifierDecorations {
   /// Points per document unit of padding.
   var insetScale: CGFloat = 1
 
-  private static let backgroundLayerName = "rc.modifier.background"
-  private static let borderLayerName = "rc.modifier.border"
+  /// Keys under which the layer holds its inset decoration sublayers (CALayer stores any key).
+  private static let backgroundLayerKey = "rc.modifier.background"
+  private static let borderLayerKey = "rc.modifier.border"
 
   /// Whether the clip is inset from the box. A mask would also cut a decoration written before
   /// the clip at a smaller inset, which AndroidX leaves whole, so the clip then stays on the box.
@@ -44,22 +41,30 @@ struct NativeModifierDecorations {
     let borderIsInset = !insets.border.isZero
     let clipFrame = clipIsInset ? frame(in: layer.bounds, insetBy: insets.clip) : layer.bounds
     let radius = max(min(cornerRadius, min(clipFrame.width, clipFrame.height) / 2), 0)
-    CATransaction.begin()
-    CATransaction.setDisableActions(true)
     layer.backgroundColor = backgroundIsInset ? nil : background
     layer.borderColor = borderIsInset ? nil : border
     layer.borderWidth = borderIsInset || border == nil ? 0 : borderWidth
     layer.cornerRadius = clipIsInset ? 0 : radius
     layer.masksToBounds = clipsContentToBox || (clips && !clipIsInset)
-    updateSublayer(
-      named: Self.backgroundLayerName, in: layer, at: 0,
+    let hasInsetLayers =
+      layer.mask != nil || layer.value(forKey: Self.backgroundLayerKey) != nil
+      || layer.value(forKey: Self.borderLayerKey) != nil
+    // Most components have no inset decoration: their layer's own properties are all they need.
+    guard backgroundIsInset || borderIsInset || clipIsInset || hasInsetLayers else { return }
+    // Sublayers and masks are not a view's own layer, so they would animate every change.
+    CATransaction.begin()
+    CATransaction.setDisableActions(true)
+    let backgroundLayer = updateSublayer(
+      Self.backgroundLayerKey, in: layer, above: nil,
       frame: frame(in: layer.bounds, insetBy: insets.background),
-      color: backgroundIsInset ? background : nil, borderWidth: 0)
+      color: backgroundIsInset ? background : nil, borderWidth: 0, cornerRadius: 0)
+    // A border at the clip's inset follows its corners, which the mask would otherwise cut.
+    let borderFollowsClip = clipIsInset && insets.border == insets.clip
     updateSublayer(
-      named: Self.borderLayerName, in: layer,
-      at: Self.sublayer(named: Self.backgroundLayerName, in: layer) == nil ? 0 : 1,
+      Self.borderLayerKey, in: layer, above: backgroundLayer,
       frame: frame(in: layer.bounds, insetBy: insets.border),
-      color: borderIsInset ? border : nil, borderWidth: borderWidth)
+      color: borderIsInset ? border : nil, borderWidth: borderWidth,
+      cornerRadius: borderFollowsClip ? radius : 0)
     if clipIsInset {
       let mask = layer.mask as? CAShapeLayer ?? CAShapeLayer()
       mask.path = CGPath(
@@ -81,29 +86,35 @@ struct NativeModifierDecorations {
       height: max(bounds.height - top - CGFloat(insets.bottom) * insetScale, 0))
   }
 
-  /// Shows `color` in `frame` on the sublayer `name` as a fill, or as a border when `borderWidth`
-  /// is positive. The sublayer exists only while there is a color.
+  /// Shows `color` in `frame` on the sublayer held under `key`, as a fill, or as a border when
+  /// `borderWidth` is positive, above `lowerLayer` or at the back; removes it when there is no color.
+  /// - Returns: The sublayer, if there is a color.
+  @discardableResult
   private func updateSublayer(
-    named name: String, in layer: CALayer, at index: UInt32, frame: CGRect, color: CGColor?,
-    borderWidth: CGFloat
-  ) {
+    _ key: String, in layer: CALayer, above lowerLayer: CALayer?, frame: CGRect, color: CGColor?,
+    borderWidth: CGFloat, cornerRadius: CGFloat
+  ) -> CALayer? {
+    let existing = layer.value(forKey: key) as? CALayer
     guard let color else {
-      Self.sublayer(named: name, in: layer)?.removeFromSuperlayer()
-      return
+      existing?.removeFromSuperlayer()
+      layer.setValue(nil, forKey: key)
+      return nil
     }
-    let sublayer = Self.sublayer(named: name, in: layer) ?? CALayer()
-    if sublayer.superlayer == nil {
-      sublayer.name = name
-      layer.insertSublayer(sublayer, at: index)
+    let sublayer = existing ?? CALayer()
+    if existing == nil {
+      layer.setValue(sublayer, forKey: key)
+      if let lowerLayer {
+        layer.insertSublayer(sublayer, above: lowerLayer)
+      } else {
+        layer.insertSublayer(sublayer, at: 0)
+      }
     }
     sublayer.frame = frame
     sublayer.backgroundColor = borderWidth > 0 ? nil : color
     sublayer.borderColor = borderWidth > 0 ? color : nil
     sublayer.borderWidth = borderWidth
-  }
-
-  private static func sublayer(named name: String, in layer: CALayer) -> CALayer? {
-    layer.sublayers?.first { $0.name == name }
+    sublayer.cornerRadius = cornerRadius
+    return sublayer
   }
 }
 

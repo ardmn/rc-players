@@ -182,7 +182,8 @@ public enum NativeSwiftTextFormatter {
     !negative ? value : parentheses ? "(\(value))" : "-\(value)"
   }
 
-  private static func characters(_ value: Float, before: Int, after: Int, rounding: Bool) -> String {
+  private static func characters(_ value: Float, before: Int, after: Int, rounding: Bool) -> String
+  {
     var adjusted = value
     // Kotlin's Long arithmetic wraps; a document asking for 19 or more places must not trap here.
     var power: Int64 = 1
@@ -1045,15 +1046,10 @@ public struct NativeSwiftInsets: Sendable, Equatable {
   public var bottom: Float = 0
 }
 
-/// The paddings a component's ordered modifier chain writes before its size and its decorations.
+/// The paddings a component's modifier chain writes before its size and each decoration, as
+/// AndroidX `LayoutComponent.computeModifierDefinedWidth` and `ComponentModifiers.paint` read them.
 ///
-/// AndroidX lays the paddings before the first width (height) modifier outside an exact size
-/// (`LayoutComponent.computeModifierDefinedWidth`), and paints each background, border and clip
-/// inset by the paddings before it (`ComponentModifiers.paint` and `layout`). A component carries
-/// one of each decoration, the last written, so each inset is that one's.
-///
-/// A class, so a snapshot holds one reference: the recursive resolve that builds snapshots
-/// overflowed a cooperative thread's stack in debug builds with these 66 bytes inline.
+/// A class, to keep the snapshot small for the recursive resolve's stack.
 public final class NativeSwiftModifierChainInsets: Sendable {
   /// The paddings before the first width modifier (left, right) and first height modifier (top,
   /// bottom).
@@ -1066,8 +1062,7 @@ public final class NativeSwiftModifierChainInsets: Sendable {
   /// Whether the border is written before the clip, which then does not clip it.
   public let borderPrecedesClip: Bool
 
-  /// Shared by every component with no padding and no clip, which most are, so they allocate
-  /// nothing.
+  /// Shared by every component with no padding, which most are, so they allocate nothing.
   static let none = NativeSwiftModifierChainInsets()
 
   init(

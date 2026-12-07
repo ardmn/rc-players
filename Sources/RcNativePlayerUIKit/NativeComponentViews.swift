@@ -126,7 +126,8 @@
             let name = String(family.dropFirst("google:".count)).trimmingCharacters(
               in: .whitespacesAndNewlines)
             if !name.isEmpty {
-              downloadableByID[text.familyID] = NativeDownloadableFont(id: text.familyID, family: name)
+              downloadableByID[text.familyID] = NativeDownloadableFont(
+                id: text.familyID, family: name)
             }
           }
         }
@@ -198,7 +199,8 @@
         if let custom = node.custom, !availableCustomComponents.contains(custom.config) {
           issues.append(
             RemoteComposeNativePlayerDiagnostic(
-              severity: .unsupported, opcode: NativeSwiftWireOpcode.layoutCustom, operationName: "Custom",
+              severity: .unsupported, opcode: NativeSwiftWireOpcode.layoutCustom,
+              operationName: "Custom",
               componentID: node.componentID,
               reason: "Host custom component '\(custom.config)' is not registered"))
         }
@@ -1083,7 +1085,8 @@
     private func installGestureRecognizers() {
       var doubleTapRecognizer: UITapGestureRecognizer?
       if node.gestureTypes.contains(.doubleTap) {
-        let recognizer = UITapGestureRecognizer(target: self, action: #selector(handleDoubleTap(_:)))
+        let recognizer = UITapGestureRecognizer(
+          target: self, action: #selector(handleDoubleTap(_:)))
         recognizer.numberOfTapsRequired = 2
         recognizer.delegate = self
         addGestureRecognizer(recognizer)
@@ -1291,10 +1294,12 @@
         }
         return left.element.layer.zPosition > right.element.layer.zPosition
       }
-      for (_, child) in frontToBack {
+      // An inset clip is a mask, which hides the content outside it but does not stop its touches.
+      let isInsideClip = (layer.mask as? CAShapeLayer)?.path?.contains(point) ?? true
+      for (_, child) in frontToBack where isInsideClip {
         if let hit = child.hitTest(convert(point, to: child), with: event) { return hit }
       }
-      if isInside, let customView,
+      if isInside, isInsideClip, let customView,
         let hit = customView.hitTest(convert(point, to: customView), with: event)
       {
         return hit
@@ -1346,7 +1351,8 @@
         rotationAngle: CGFloat(graphicsLayer.rotationZ) * .pi / 180
       ).scaledBy(x: CGFloat(graphicsLayer.scaleX), y: CGFloat(graphicsLayer.scaleY))
       let origin = Self.graphicsLayerTransformOrigin(of: graphicsLayer, in: bounds.size)
-      let dx = origin.x - anchor.x, dy = origin.y - anchor.y
+      let dx = origin.x - anchor.x
+      let dy = origin.y - anchor.y
       let originX = dx - (linear.a * dx + linear.c * dy)
       let originY = dy - (linear.b * dx + linear.d * dy)
       layer.transform = CATransform3DMakeAffineTransform(
@@ -1766,9 +1772,8 @@
       NativeLayoutEngine.flattenedLayoutItems(of: self)
     }
 
-    /// The node's background and clip, where its modifier chain puts them. A scrolled container's
-    /// children are laid out against their content, which is larger than the viewport by design,
-    /// so the viewport has to clip them; a marquee's content is wider than its box, so it clips too.
+    /// The node's background and clip; a scroll's or marquee's content is larger than its box by
+    /// design, so the box clips it.
     private var decorations: NativeModifierDecorations {
       NativeModifierDecorations(
         background: node.backgroundColor?.cgColor,
