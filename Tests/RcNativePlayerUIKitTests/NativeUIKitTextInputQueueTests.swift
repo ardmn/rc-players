@@ -192,26 +192,28 @@
     }
 
     @Test func aHostWriteAppliedAheadOfAQueuedDraftLeavesTheFieldAlone() async throws {
-      let (view, window, document) = try await openEditable(
-        data: Document.named(branches: .besideInput))
+      let (view, window, document) = try await openEditable(data: Document.named())
       defer { window.isHidden = true }
       let editor = try await startEditing(document, on: label(in: document))
       type("a", into: editor)
       try await waitUntil("the first draft is answered") { !view.hasOutstandingInput }
-      let writes = switchBranches(of: view, times: writesThatKeepADraftQueued)
-      let hostWrite = Task { @MainActor in
-        await view.setString("from host", for: Document.messageName)
+      var fieldTextWhenTheDraftApplies: String?
+      view.onInputApplied = { input in
+        if input.isTextInput { fieldTextWhenTheDraftApplies = editor.text }
       }
-
-      await Task { @MainActor in
+      let hostWriteQueued = await Task { @MainActor in
+        let hostWrite = NativePlayerEngine.Input.setNamed(
+          Document.messageName, value: .text("from host"))
+        let queued = view.enqueueForTesting(hostWrite)
         // Back to the accepted text, with that draft queued behind the host's write.
         type("ab", into: editor)
         type("a", into: editor)
+        return queued
       }.value
 
-      #expect(await hostWrite.value)
-      for write in writes { #expect(await write.value) }
+      #expect(hostWriteQueued)
       try await waitUntil("the queued draft is answered") { !view.hasOutstandingInput }
+      #expect(fieldTextWhenTheDraftApplies == "a")
       #expect(editor.text == "a")
       #expect(try mirror(in: mountedDocument(in: view)).text == "a")
     }
