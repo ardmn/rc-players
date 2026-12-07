@@ -12,7 +12,7 @@ import Foundation
 #endif
 
 /// Animates the size and position changes of one document session's views as their containers
-/// place them. Main-actor isolated, like the views.
+/// place them; a host makes one per document, as AndroidX's components are new per document.
 @MainActor
 final class NativeLayoutAnimations {
   private var animator = NativeSwiftBoundsAnimator()

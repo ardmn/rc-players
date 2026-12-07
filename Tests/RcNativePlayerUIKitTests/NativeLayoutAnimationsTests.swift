@@ -33,7 +33,8 @@ import Testing
     #expect(widths.contains { $0.container > Self.narrowWidth && $0.container < Self.wideWidth })
   }
 
-  /// A GONE child is not placed; shown again, it appears at that frame's bounds with its visibility.
+  /// A GONE child is not placed; shown again, it and its subtree appear at that frame's bounds, as
+  /// AndroidX resets a subtree entering from gone (Component.java:1387-1405).
   @Test func aChildShownAgainAtAnotherSizeLandsAtOnce() throws {
     let tree = FillingChildTree()
     let laterSeconds = try #require(Self.oracleClockSeconds().dropFirst().first)
@@ -126,6 +127,7 @@ import Testing
     tree.layOut(at: laterSeconds)
 
     #expect(tree.container.frame.width == Self.wideWidth)
+    #expect(tree.child.frame.width == Self.wideWidth)
     #expect(!tree.layoutAnimations.needsNextFrame)
   }
 
