@@ -1276,7 +1276,7 @@
       guard isUserInteractionEnabled, !isHidden, alpha > 0.01 else { return nil }
       let isInside = self.point(inside: point, with: event)
       // An inset clip is a mask, not `clipsToBounds`, and still keeps touches inside the box.
-      if clipsToBounds || layer.mask != nil, !isInside { return nil }
+      if clipsToBounds || decorations.clipIsInset, !isInside { return nil }
       if clipsToBounds, layer.cornerRadius > 0,
         !UIBezierPath(roundedRect: bounds, cornerRadius: layer.cornerRadius).contains(point)
       {

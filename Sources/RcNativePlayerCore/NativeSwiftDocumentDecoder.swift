@@ -1457,7 +1457,7 @@ enum NativeSwiftDocumentDecoder {
         // component clips at all.
         let node = try currentNode(stack, input: input)
         node.clipsToBounds = true
-        node.layoutModifiers.append(.clip)
+        node.orderedModifiers.append(.clip)
       case NativeSwiftWireOpcode.modifierGraphicsLayer:  // Graphics layer
         // INT length, then that many [INT tag, value] pairs. The tag's low 10 bits are the
         // attribute id and bits 10-11 its data type: 1 is a float, anything else an int.
@@ -1479,7 +1479,7 @@ enum NativeSwiftDocumentDecoder {
           try input.word(
             NativeSwiftWireField.cornerRadius)
         }
-        node.layoutModifiers.append(.clip)
+        node.orderedModifiers.append(.clip)
       case NativeSwiftWireOpcode.modifierClick:  // Click modifier encloses its action operations.
         let node = try currentNode(stack, input: input)
         node.isClickable = true
@@ -1556,7 +1556,7 @@ enum NativeSwiftDocumentDecoder {
         let node = try currentNode(stack, input: input)
         let widthType = try input.dimensionType("width type")
         let widthWord = try input.word(NativeSwiftWireField.width)
-        node.layoutModifiers.append(.width)
+        node.orderedModifiers.append(.width)
         // First one wins, because these are a Compose modifier *chain*, not a property. AndroidX
         // emits `width(172.dp)` followed by `fillMaxWidth()` on every title card: the outer
         // modifier fixes the constraint at 172dp and the inner fill then fills exactly that, so the
@@ -1591,10 +1591,10 @@ enum NativeSwiftDocumentDecoder {
         node.backgroundARGB =
           !usesColorID ? argb(red: red, green: green, blue: blue, alpha: alpha) : nil
         node.backgroundColorID = usesColorID ? colorID : nil
-        node.layoutModifiers.append(.background)
+        node.orderedModifiers.append(.background)
       case NativeSwiftWireOpcode.modifierPadding:  // Padding
         let node = try currentNode(stack, input: input)
-        node.layoutModifiers.append(
+        node.orderedModifiers.append(
           .padding(
             ParsedInsetWords(
               left: try input.word(NativeSwiftWireField.paddingLeft),
@@ -1605,7 +1605,7 @@ enum NativeSwiftDocumentDecoder {
         let node = try currentNode(stack, input: input)
         let heightType = try input.dimensionType("height type")
         let heightWord = try input.word(NativeSwiftWireField.height)
-        node.layoutModifiers.append(.height)
+        node.orderedModifiers.append(.height)
         // See `modifierWidth`: the outer modifier of a chain decides, and `WRAP` is not a modifier.
         if node.heightType == NativeSwiftDimensionType.wrap {
           node.heightType = heightType
@@ -2512,7 +2512,7 @@ enum NativeSwiftDocumentDecoder {
           !usesColorID ? argb(red: red, green: green, blue: blue, alpha: alpha) : nil
         node.borderColorID = usesColorID ? colorID : nil
         node.borderWidthWord = width
-        node.layoutModifiers.append(.border)
+        node.orderedModifiers.append(.border)
       case NativeSwiftWireOpcode.layoutCollapsibleRow:  // Collapsible row
         // The row half of the same family as 233, and the same wire shape as the row at 203.
         let node = ParsedNode(
@@ -3473,7 +3473,7 @@ final class ParsedNode {
   fileprivate(set) var heightWord: UInt32 = 0
   /// The paddings, sizes and decorations in wire order: where each sits relative to the paddings
   /// decides where AndroidX lays it out or paints it (`NativeSwiftModifierChainInsets`).
-  fileprivate(set) var layoutModifiers: [ParsedLayoutModifier] = []
+  fileprivate(set) var orderedModifiers: [ParsedChainModifier] = []
   fileprivate(set) var minimumWidthWord: UInt32 = 0
   fileprivate(set) var maximumWidthWord: UInt32 = nativeSwiftNegativeOneWord
   fileprivate(set) var minimumHeightWord: UInt32 = 0

@@ -50,6 +50,7 @@ enum ModifierChainDocument {
     /// A click that writes `tapCountID`, which makes the component take taps.
     case click
     case offset(x: Float)
+    case zIndex(Float)
 
     /// The same padding on every edge.
     static func padding(_ inset: Float) -> Modifier {
@@ -187,6 +188,8 @@ extension NativeTestWire {
       u8(Op.containerEnd)
     case .offset(let x):
       u8(Op.modifierOffset).float(x).float(0)
+    case .zIndex(let zIndex):
+      u8(Op.modifierZindex).float(zIndex)
     }
   }
 
@@ -292,6 +295,15 @@ extension NativeTestWire {
 
     #expect(pixels.isPainted(.red, x: Self.insideSize.x, y: Self.insideSize.y))
     #expect(!pixels.isPainted(.red, x: Self.inOuterPadding.x, y: Self.inOuterPadding.y))
+  }
+
+  @Test func aChildBelowZeroZIndexPaintsOverAnInsetBackground() throws {
+    let pixels = try ModifierChainPixels(
+      Document.decorated(
+        [.padding(Self.outer), .width(Self.side), .height(Self.side), .background(.red)],
+        child: (side: Self.side, color: .blue), childModifiers: [.zIndex(-1)]))
+
+    #expect(pixels.isPainted(.blue, x: Self.insideSize.x, y: Self.insideSize.y))
   }
 
   @Test func aBackgroundBeforeThePaddingCoversTheWholeBox() throws {

@@ -655,7 +655,7 @@ struct ParsedInsetWords: Equatable {
 }
 
 /// A modifier whose position among a component's paddings matters; its values stay on the node.
-enum ParsedLayoutModifier: Equatable {
+enum ParsedChainModifier: Equatable {
   case padding(ParsedInsetWords)
   case width, height, background, border
   /// A rectangular or rounded clip.
@@ -667,7 +667,7 @@ enum ParsedLayoutModifier: Equatable {
 extension ParsedNode {
   /// Every padding modifier's words, in wire order.
   var paddingWords: [ParsedInsetWords] {
-    layoutModifiers.compactMap { modifier in
+    orderedModifiers.compactMap { modifier in
       if case .padding(let words) = modifier { return words }
       return nil
     }

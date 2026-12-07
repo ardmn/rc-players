@@ -83,6 +83,9 @@ struct NativeModifierDecorations {
       height: max(bounds.height - top - CGFloat(insets.bottom) * insetScale, 0))
   }
 
+  /// A zPosition below every child's, whose zPosition is its `Float` zIndex.
+  private static let belowEveryChild = -CGFloat(Float.greatestFiniteMagnitude)
+
   /// Shows `color` in `frame` on the sublayer held under `key`, as a fill, or as a border when
   /// `borderWidth` is positive, above `lowerLayer` or at the back; removes it when there is no color.
   /// - Returns: The sublayer, if there is a color.
@@ -100,6 +103,8 @@ struct NativeModifierDecorations {
     let sublayer = existing ?? CALayer()
     if existing == nil {
       layer.setValue(sublayer, forKey: key)
+      // Children are sibling layers sorted by zIndex; AndroidX paints modifiers under all of them.
+      sublayer.zPosition = Self.belowEveryChild
       if let lowerLayer {
         layer.insertSublayer(sublayer, above: lowerLayer)
       } else {
