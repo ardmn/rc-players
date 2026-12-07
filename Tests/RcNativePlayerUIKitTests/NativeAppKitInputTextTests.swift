@@ -129,6 +129,71 @@
       #expect(host.activeField == nil)
     }
 
+    @Test func theKeyViewLoopReachesTheFieldAndStartsEditing() throws {
+      let host = try AppKitTextInputHost(EditableTextDocument.data())
+      #expect(host.window.makeFirstResponder(nil))
+
+      host.window.selectNextKeyView(nil)
+
+      let field = try #require(host.activeField)
+      #expect(field.stringValue == EditableTextDocument.initialText)
+      #expect(host.window.firstResponder === field.currentEditor())
+    }
+
+    @Test func voiceOverReadsTheIdleFieldAsOneTextField() throws {
+      let host = try AppKitTextInputHost(EditableTextDocument.data())
+      #expect(host.window.makeFirstResponder(nil))
+      let fieldLabel = try host.label(EditableTextDocument.fieldLabelID)
+      let mirror = try host.label(EditableTextDocument.mirrorLabelID)
+      // With no accessibility client in the test process, AppKit reports labels as non-elements.
+      for label in [fieldLabel, mirror] { label.setAccessibilityElement(true) }
+
+      let element = try host.idleTextFieldElement()
+
+      #expect(element.accessibilityValue() as? String == EditableTextDocument.initialText)
+      #expect(host.activeField == nil)
+      #expect(!host.accessibilityElements.contains { $0 === fieldLabel })
+      #expect(host.accessibilityElements.contains { $0 === mirror })
+    }
+
+    @Test func anAccessibilityPressStartsEditing() throws {
+      let host = try AppKitTextInputHost(EditableTextDocument.data())
+      #expect(host.window.makeFirstResponder(nil))
+      let element = try host.idleTextFieldElement()
+
+      #expect(element.accessibilityPerformPress())
+
+      let field = try #require(host.activeField)
+      #expect(host.window.firstResponder === field.currentEditor())
+      #expect(host.accessibilityElements.contains { $0 === field })
+      #expect(!host.accessibilityElements.contains { $0 === element })
+    }
+
+    @Test func accessibilityFocusStartsEditing() throws {
+      let host = try AppKitTextInputHost(EditableTextDocument.data())
+      #expect(host.window.makeFirstResponder(nil))
+      let element = try host.idleTextFieldElement()
+
+      element.setAccessibilityFocused(true)
+
+      let field = try #require(host.activeField)
+      #expect(host.window.firstResponder === field.currentEditor())
+    }
+
+    @Test func anInputWithItsOwnClickKeepsItForKeyboardAndVoiceOver() throws {
+      let fieldClickAction = 81
+      let host = try AppKitTextInputHost(
+        EditableTextDocument.data(.init(fieldClickAction: fieldClickAction)))
+      #expect(host.window.makeFirstResponder(nil))
+
+      host.window.selectNextKeyView(nil)
+      try host.click(host.label(EditableTextDocument.fieldLabelID))
+
+      #expect(host.activeField == nil)
+      #expect(!host.accessibilityElements.contains { $0.accessibilityRole() == .textField })
+      #expect(host.actions == [fieldClickAction])
+    }
+
     @Test func aClickInTheFieldPaddingKeepsTheEditorAndCaret() throws {
       let host = try AppKitTextInputHost(EditableTextDocument.data())
       let input = try host.component(EditableTextDocument.fieldID)

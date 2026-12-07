@@ -1939,7 +1939,8 @@ private final class NativeMacDocumentView: NSView, NSTextFieldDelegate {
     }
   }
 
-  private func beginTextInput(_ target: NativeMacComponentView) {
+  /// Opens the editor on `target`, from a click, the key-view loop or an accessibility action.
+  func beginTextInput(_ target: NativeMacComponentView) {
     let componentID = target.node.componentID
     guard target.node.accessibility?.isEnabled != false,
       let window, textInputEditor?.componentID != componentID,
@@ -2086,6 +2087,26 @@ private final class NativeMacDocumentView: NSView, NSTextFieldDelegate {
     {
       resetFieldEditor(active, to: documentText)
     }
+  }
+
+  /// The field editing `target`, if it is the input being edited.
+  func textInputField(of target: NativeMacComponentView) -> NSTextField? {
+    textInputEditor.flatMap { $0.target === target ? $0.field : nil }
+  }
+
+  /// The elements VoiceOver reaches in a text input: the field (the editor's while editing), then
+  /// the input's other content. The bound label's text is the field's value, so it is not repeated.
+  func textInputAccessibilityOrder(of target: NativeMacComponentView) -> [Any] {
+    let boundLabel = session.textInput(componentID: target.node.componentID)?.labelComponentID
+      .flatMap { target.component(withID: $0)?.textInputLabel }
+    let content = target.componentChildren.flatMap(\.accessibilityOrder)
+      .filter { $0 as AnyObject !== boundLabel }
+    return [textInputField(of: target) ?? target.textInputElement] + content
+  }
+
+  /// The document's current value of the text input `componentID`.
+  func textInputValue(componentID: Int) -> String? {
+    session.textInputValue(componentID: componentID)
   }
 
   func textInputHit(in target: NativeMacComponentView, at point: NSPoint) -> NSView? {
@@ -2403,8 +2424,7 @@ private final class NativeMacDocumentView: NSView, NSTextFieldDelegate {
   /// transient presentation and is not listed, as it is not in the tree dump.
   override func accessibilityChildren() -> [Any]? {
     var children = component?.accessibilityOrder ?? []
-    if let editor = textInputEditor { children.append(editor.field) }
-    for case let element as NativeMacSemanticElement in children {
+    for case let element as NSAccessibilityElement in children {
       element.setAccessibilityParent(self)
     }
     for area in snapshot.clickAreas where area.right > area.left && area.bottom > area.top {
@@ -2835,6 +2855,44 @@ enum NativeAppKitAccessibility {
     case .button, .checkbox, .toggle, .radioButton, .tab, .image, .dropdownList: return true
     case .picker, .carousel, .generic: return false
     }
+  }
+}
+
+/// An idle `TextInputLayout`'s VoiceOver identity: a text field whose value is the document's text.
+/// Pressing or focusing it opens the editor, which then stands in its place.
+private final class NativeMacTextInputElement: NSAccessibilityElement {
+  private weak var owner: NativeMacComponentView?
+
+  init(owner: NativeMacComponentView) {
+    self.owner = owner
+    super.init()
+    setAccessibilityRole(.textField)
+  }
+
+  override func accessibilityFrame() -> NSRect {
+    let owner = self.owner
+    return MainActor.assumeIsolated { owner?.semanticScreenFrame ?? .zero }
+  }
+
+  override func accessibilityLabel() -> String? {
+    let owner = self.owner
+    return MainActor.assumeIsolated { owner?.node.accessibility?.contentDescription }
+  }
+
+  override func accessibilityValue() -> Any? {
+    let owner = self.owner
+    return MainActor.assumeIsolated { owner?.textInputValue }
+  }
+
+  override func accessibilityPerformPress() -> Bool {
+    let owner = self.owner
+    return MainActor.assumeIsolated { owner?.beginTextInputForAccessibility() ?? false }
+  }
+
+  override func setAccessibilityFocused(_ focused: Bool) {
+    guard focused else { return }
+    let owner = self.owner
+    MainActor.assumeIsolated { _ = owner?.beginTextInputForAccessibility() }
   }
 }
 
@@ -3480,6 +3538,9 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     // visibility modifier is GONE, and a displayed button has to be reachable by VoiceOver rather
     // than filtered out by the modifier the box deliberately ignored.
     guard !isHidden, alphaValue > 0.01 else { return [] }
+    if opensTextEditor, let documentView {
+      return documentView.textInputAccessibilityOrder(of: self)
+    }
     let descendants = componentChildren.flatMap { $0.accessibilityOrder }
     let local: [Any] =
       labels.filter { !$0.isHidden && $0.isAccessibilityElement() }.map { $0 as Any }
@@ -3653,6 +3714,42 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   private var receivesTextInput: Bool {
     isTextInput && documentView?.inputConfiguration.editable == true
   }
+
+  /// Whether focusing or pressing this view opens a text editor. An input with a tap of its own
+  /// runs the tap instead, as a click on it does.
+  private var opensTextEditor: Bool {
+    receivesTextInput && node.accessibility?.isEnabled != false
+      && !node.supportedGestures.contains(.tap)
+  }
+
+  /// Whether this input can open an editor and has none open: AppKit's key-view loop and VoiceOver
+  /// reach it as a text field, and focusing it opens the editor, as an NSTextField does.
+  private var isIdleTextInput: Bool {
+    guard opensTextEditor, let documentView else { return false }
+    return documentView.textInputField(of: self) == nil
+  }
+
+  /// The idle input's text field element.
+  private(set) lazy var textInputElement = NativeMacTextInputElement(owner: self)
+
+  override var acceptsFirstResponder: Bool { isIdleTextInput }
+
+  override func becomeFirstResponder() -> Bool {
+    guard isIdleTextInput, let documentView else { return false }
+    // The editor's field editor takes first responder from here, as NSTextField's does.
+    documentView.beginTextInput(self)
+    return true
+  }
+
+  /// Opens the editor for an accessibility press or focus; returns whether one is open.
+  func beginTextInputForAccessibility() -> Bool {
+    guard isIdleTextInput, let documentView else { return false }
+    documentView.beginTextInput(self)
+    return documentView.textInputField(of: self) != nil
+  }
+
+  /// The input's text, read by its accessibility element.
+  var textInputValue: String? { documentView?.textInputValue(componentID: node.componentID) }
 
   var textInputLabel: NSTextField? { labels.first }
 
