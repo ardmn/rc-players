@@ -21,6 +21,12 @@
     case debug(message: String, value: Float, flags: Int)
   }
 
+  /// Why the document refused an editor draft, in the core's words (`textInputRefusal`).
+  struct NativeTextInputRefusal: LocalizedError {
+    let reason: String
+    var errorDescription: String? { reason }
+  }
+
   extension RemoteComposeNativeNamedValue {
     /// This value as the core reads and writes it.
     var coreValue: NativeSwiftNamedValue {
@@ -422,8 +428,12 @@
     ) throws -> Update {
       let session = liveSession.detachedCopy()
       workCount.recordCopy()
-      // A refusal throws, and the pump reports it through `onError` as it does a budget refusal.
-      try session.editTextInput(value, componentID: componentID)
+      do {
+        try session.editTextInput(value, componentID: componentID)
+      } catch NativeSwiftCoreError.malformed(_, let reason) {
+        // Reported through `onError` with the same words as a refused open.
+        throw NativeTextInputRefusal(reason: reason)
+      }
       session.publishScrollLayout(heldScrollLayout)
       let snapshot = try session.snapshot(timeSeconds: timeSeconds, wallClock: wallClock)
       workCount.recordResolve()

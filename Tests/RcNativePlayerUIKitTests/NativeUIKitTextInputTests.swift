@@ -189,6 +189,7 @@
         editor.text == Document.initialText
       }
       #expect(errors.count == 1)
+      #expect(try errors.first?.errorDescription == refusal(of: draftPastTheStringLimit))
 
       editor.undoManager?.undo()
 
@@ -209,6 +210,7 @@
       document.handleTap(at: try pointInRoot(center(of: label), of: label, in: document))
 
       try await waitUntil("the refusal is reported through onError") { !errors.isEmpty }
+      #expect(try errors.first?.errorDescription == refusal(of: "two\nlines"))
       #expect(!descendants(of: view).contains { $0 is UITextField })
     }
 
@@ -832,6 +834,12 @@
     ) -> UIAccessibilityElement? {
       (document.accessibilityElements ?? []).lazy.compactMap { $0 as? UIAccessibilityElement }
         .first { $0.accessibilityIdentifier?.hasSuffix("-\(componentID)") == true }
+    }
+
+    /// The message `onError` carries when the core's text input rule refuses `text`.
+    private func refusal(of text: String) throws -> String? {
+      let reason = try #require(NativeSwiftDocumentSession.textInputRefusal(text))
+      return RemoteComposeNativePlayerError.decode(reason).errorDescription
     }
 
     private func center(of view: UIView) -> CGPoint {
