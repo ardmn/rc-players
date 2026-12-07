@@ -3074,7 +3074,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     // marquee's text is wider than its box for the same reason.
     layer?.masksToBounds =
       node.cornerRadius > 0 || node.scrollDirection != nil || node.marquee != nil
-    layer?.cornerRadius = CGFloat(node.cornerRadius)
+    applyCornerRadius()
     layer?.backgroundColor = node.hasBackground ? Self.color(node.backgroundColor).cgColor : nil
     if let border = node.borderARGB, node.borderWidth > 0 {
       layer?.borderColor = Self.color(Int32(bitPattern: border)).cgColor
@@ -3083,6 +3083,15 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
       layer?.borderColor = nil
       layer?.borderWidth = 0
     }
+  }
+
+  private func applyCornerRadius() {
+    guard let layer else { return }
+    let requested = CGFloat(node.cornerRadius)
+    // Match the UIKit clip. The bounds can change independently of the document snapshot.
+    let radius =
+      requested > 0 ? min(requested, max(min(bounds.width, bounds.height) / 2, 0)) : requested
+    if layer.cornerRadius != radius { layer.cornerRadius = radius }
   }
 
   /// The document's own visibility; containers (collapsible, flow, FitBox) override it during their
@@ -3377,6 +3386,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
 
   override func layout() {
     super.layout()
+    if node.cornerRadius > 0 { applyCornerRadius() }
     inputView?.frame = contentRect
     inputView?.refresh()
     canvas?.frame = bounds
