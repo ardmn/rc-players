@@ -2,14 +2,7 @@
 
 use std::collections::HashMap;
 
-use crate::wire::{FloatWord, dim_type};
-
-/// The axes a Row or Column fills because of its children's weights (`RcNode::weights_fill`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub struct WeightsFill {
-    pub width: bool,
-    pub height: bool,
-}
+use crate::wire::FloatWord;
 
 #[derive(Debug, Clone)]
 pub struct RcHeader {
@@ -762,97 +755,6 @@ impl RcNode {
             RcNodeKind::Custom { .. } => "Custom",
             RcNodeKind::RcDoc { .. } => "RcDocLayout",
         }
-    }
-
-    /// The axes this Row or Column fills, padding included, because it sets no size of its own
-    /// along the stack and a laid-out child that is not gone has a positive weight there. Mirrors
-    /// AndroidX `RowLayout.isInHorizontalFill` (RowLayout.java:133-134) and
-    /// `ColumnLayout.isInVerticalFill` (ColumnLayout.java:135-136) as the View player renders them
-    /// (`renders/rust-weighted-spacer-layout`). `is_gone` reports a child's resolved visibility and
-    /// `resolve` a weight's current value.
-    pub fn weights_fill(
-        &self,
-        is_gone: impl Fn(&RcNode) -> bool,
-        resolve: impl Fn(FloatWord) -> f32,
-    ) -> WeightsFill {
-        let fills = |horizontal| {
-            self.wraps(horizontal) && self.children_have_weights(horizontal, &is_gone, &resolve)
-        };
-        WeightsFill {
-            width: matches!(self.kind, RcNodeKind::Row { .. }) && fills(true),
-            height: matches!(self.kind, RcNodeKind::Column { .. }) && fills(false),
-        }
-    }
-
-    /// Whether a laid-out child that is not gone has a positive width (or height) weight: the
-    /// weights AndroidX `RowLayout.computeWrapSize` sums (RowLayout.java:178-190).
-    fn children_have_weights(
-        &self,
-        horizontal: bool,
-        is_gone: impl Fn(&RcNode) -> bool,
-        resolve: impl Fn(FloatWord) -> f32,
-    ) -> bool {
-        self.layout_children().any(|child| {
-            child
-                .weight(horizontal)
-                .is_some_and(|weight| resolve(weight) > 0.0)
-                && !is_gone(child)
-        })
-    }
-
-    /// Children AndroidX lays out: a bare `Content` wrapper is looked through, and only layout
-    /// kinds outside `ConditionalOperations` are components of the stack (LayoutComponent.java:465).
-    fn layout_children(&self) -> impl Iterator<Item = &RcNode> {
-        self.children
-            .iter()
-            .flat_map(|child| {
-                if matches!(child.kind, RcNodeKind::Content) && child.modifiers.is_empty() {
-                    child.children.iter()
-                } else {
-                    std::slice::from_ref(child).iter()
-                }
-            })
-            .filter(|child| {
-                child.conditional_guard.is_none()
-                    && !matches!(
-                        child.kind,
-                        RcNodeKind::Root | RcNodeKind::Content | RcNodeKind::CanvasContent
-                    )
-            })
-    }
-
-    /// The node's first width (or height) modifier; AndroidX keeps only that one
-    /// (LayoutComponent.java:552).
-    pub fn size_modifier(&self, horizontal: bool) -> Option<&RcModifier> {
-        self.modifiers.iter().find(|modifier| match modifier {
-            RcModifier::Width { .. } => horizontal,
-            RcModifier::Height { .. } => !horizontal,
-            _ => false,
-        })
-    }
-
-    /// The value of the node's width (or height) weight; a weight after another size does not count.
-    pub fn weight(&self, horizontal: bool) -> Option<FloatWord> {
-        match self.size_modifier(horizontal)? {
-            RcModifier::Width {
-                dim_type: dim_type::WEIGHT,
-                value,
-            }
-            | RcModifier::Height {
-                dim_type: dim_type::WEIGHT,
-                value,
-            } => Some(*value),
-            _ => None,
-        }
-    }
-
-    /// Whether the node's width (or height) wraps its content: no size, or a WRAP one.
-    fn wraps(&self, horizontal: bool) -> bool {
-        !matches!(
-            self.size_modifier(horizontal),
-            Some(RcModifier::Width { dim_type, .. } | RcModifier::Height { dim_type, .. })
-                if *dim_type != dim_type::WRAP
-        )
     }
 }
 

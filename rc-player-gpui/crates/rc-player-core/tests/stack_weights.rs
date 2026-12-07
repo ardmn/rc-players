@@ -1,7 +1,8 @@
 //! Model-level cases of `RcNode::weights_fill` that the AndroidX writer cannot produce; the
 //! writer-produced cases are rendered against AndroidX in the backends' `weighted_stack` tests.
 
-use rc_player_core::model::{RcModifier, RcNode, RcNodeKind, WeightsFill};
+use rc_player_core::model::{RcModifier, RcNode, RcNodeKind};
+use rc_player_core::stack_weights::WeightsFill;
 use rc_player_core::wire::{FloatWord, dim_type, positioning};
 
 /// A Box child with the given modifiers.

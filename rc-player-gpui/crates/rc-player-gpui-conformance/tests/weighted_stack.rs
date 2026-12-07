@@ -90,6 +90,15 @@ fn only_the_weight_along_the_stack_shares_the_space() {
     }
 }
 
+#[test]
+fn a_collapsible_row_stretches_its_weighted_child_over_its_share() {
+    // AndroidX draws the yellow weighted child from 50 to 200 (`collapsible-row-weight.png`).
+    let pixels = render("collapsible-row-weight", true);
+
+    let share: Vec<u32> = (MARK_SIZE..STACK_LENGTH - 2 * MARK_SIZE).collect();
+    assert_eq!(covered(&pixels, YELLOW, true), share);
+}
+
 /// Renders `fixture` and checks that each mark covers exactly `MARK_SIZE` px from its start, along
 /// the stack's centre line.
 fn assert_marks(fixture: &str, marks: &[([u8; 4], u32)]) {
