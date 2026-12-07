@@ -1,5 +1,45 @@
 # Changelog
 
+## [4.7.0](https://github.com/yschimke/rc-players/compare/v4.6.0...v4.7.0) (2026-12-07)
+
+
+### Features
+
+* **compose:** accept per-player draw execution limits ([#1072](https://github.com/yschimke/rc-players/issues/1072)) ([00cfff1](https://github.com/yschimke/rc-players/commit/00cfff16336c386a6b14bf714e4232d786ec1dd1))
+* **edit-stream:** stream RC documents as edits with byte-exact replay ([#1074](https://github.com/yschimke/rc-players/issues/1074)) ([0af60c8](https://github.com/yschimke/rc-players/commit/0af60c8d9286dbec42588f8aa9ef1497d4a3d923))
+
+
+### Bug Fixes
+
+* **ci:** make the native UIKit package's Kotlin guard run without rg ([#1071](https://github.com/yschimke/rc-players/issues/1071)) ([2f6c076](https://github.com/yschimke/rc-players/commit/2f6c07695334bec2d067930581bb27722731986b))
+* **compose:** handle nested same-axis scroll containers under unbounded constraints ([#1086](https://github.com/yschimke/rc-players/issues/1086)) ([968276e](https://github.com/yschimke/rc-players/commit/968276ed7a88c40d305022ca3d79ccec2167e3ff))
+* **compose:** honor explicit stroke miter limits ([#1075](https://github.com/yschimke/rc-players/issues/1075)) ([ed8b264](https://github.com/yschimke/rc-players/commit/ed8b2649b5ce27997458bd4dc72beffbe554bc6e))
+* **deps:** build the widget modules against Remote Compose alpha25 ([#1093](https://github.com/yschimke/rc-players/issues/1093)) ([8c0a368](https://github.com/yschimke/rc-players/commit/8c0a3689808267f27df1c819e4dd6f524d609e76))
+* **deps:** move rc-player-rune's Rune patches to the same revision as rune ([#1079](https://github.com/yschimke/rc-players/issues/1079)) ([a226d97](https://github.com/yschimke/rc-players/commit/a226d970f67457836007602bddcd0de5857952e5))
+* **deps:** re-sync the creation fork to Remote Compose alpha25 ([#1096](https://github.com/yschimke/rc-players/issues/1096)) ([e287e26](https://github.com/yschimke/rc-players/commit/e287e26fb814744bef298b918d7195318e8afce6))
+* **deps:** update rune digest to 0e096b5 ([#1081](https://github.com/yschimke/rc-players/issues/1081)) ([c3bfed1](https://github.com/yschimke/rc-players/commit/c3bfed198353bd3a4280b24bafe3db33ca2c7e5d))
+* **deps:** update rune digest to 1542468 ([#1087](https://github.com/yschimke/rc-players/issues/1087)) ([571f29b](https://github.com/yschimke/rc-players/commit/571f29bfcb30845770791deb5056e618f4c9af98))
+* **deps:** update rune digest to 2bf132a ([#1063](https://github.com/yschimke/rc-players/issues/1063)) ([92a7cb8](https://github.com/yschimke/rc-players/commit/92a7cb8a76cd95a2831f16a61137aab4440366a5))
+* **deps:** update rune digest to 587a9e3 ([#1089](https://github.com/yschimke/rc-players/issues/1089)) ([a1fde11](https://github.com/yschimke/rc-players/commit/a1fde116b67c4fb2385cf78f9601955de50bbb68))
+* **deps:** update rune digest to 86c9e3d ([#1090](https://github.com/yschimke/rc-players/issues/1090)) ([a4d479c](https://github.com/yschimke/rc-players/commit/a4d479ccd85843ccd8cc0d68319564bb48d75733))
+* **deps:** update rune digest to 8a154c0 ([#1080](https://github.com/yschimke/rc-players/issues/1080)) ([0a4b878](https://github.com/yschimke/rc-players/commit/0a4b878899602283442b02ea638fe2d33c4516f5))
+* **deps:** update rune digest to a047e57 ([#1067](https://github.com/yschimke/rc-players/issues/1067)) ([e0b6238](https://github.com/yschimke/rc-players/commit/e0b62382085677e663a7ef4d4ce3a0b3cc1e10c2))
+* **deps:** update rune digest to a498c07 ([#1076](https://github.com/yschimke/rc-players/issues/1076)) ([b72ff1b](https://github.com/yschimke/rc-players/commit/b72ff1b49b1041f67e4d937b466696feb696d1f0))
+* **deps:** update rune digest to a6a4541 ([#1082](https://github.com/yschimke/rc-players/issues/1082)) ([ef4702e](https://github.com/yschimke/rc-players/commit/ef4702ef73a900cbf30224e4ab43b0be1e9517cd))
+* **deps:** update rune digest to ac29a92 ([#1065](https://github.com/yschimke/rc-players/issues/1065)) ([3838960](https://github.com/yschimke/rc-players/commit/383896025e96618155d3043192b5695cec400368))
+* **deps:** update rune to 5b1deb9 ([#1094](https://github.com/yschimke/rc-players/issues/1094)) ([e5e4ab6](https://github.com/yschimke/rc-players/commit/e5e4ab6faa1240a1d05a3c40c8420f55e450dfa1))
+* **deps:** update rune to 7a7976a ([#1095](https://github.com/yschimke/rc-players/issues/1095)) ([ada4735](https://github.com/yschimke/rc-players/commit/ada473587e708c7a64f00a8a9b533a4772f252a9))
+* **deps:** update rune to 86c9e3d ([#1092](https://github.com/yschimke/rc-players/issues/1092)) ([412fbfb](https://github.com/yschimke/rc-players/commit/412fbfb98f57b98a7ae1b8e2c3a5b2fb59fdfb56))
+* **deps:** update rune to dd91cc3 ([#1097](https://github.com/yschimke/rc-players/issues/1097)) ([db029fa](https://github.com/yschimke/rc-players/commit/db029fac0833449b96252744b1ba9d8832a69383))
+* **deps:** update rust crate gpui to v0.3.16 ([#1083](https://github.com/yschimke/rc-players/issues/1083)) ([87da079](https://github.com/yschimke/rc-players/commit/87da07933d81406567ea5fea79056f332d660243))
+* **deps:** update rust crate gpui_platform to v0.3.16 ([#1084](https://github.com/yschimke/rc-players/issues/1084)) ([2eab288](https://github.com/yschimke/rc-players/commit/2eab28862fbc47fd472f34a20c0d10c54e898738))
+* **deps:** update rust crate serde_json to v1.0.156 ([#1077](https://github.com/yschimke/rc-players/issues/1077)) ([6586820](https://github.com/yschimke/rc-players/commit/658682083e713b61a4ddfd3dbbb5f7eb5c602180))
+* **deps:** update rust crate serde_json to v1.0.157 ([#1085](https://github.com/yschimke/rc-players/issues/1085)) ([c9d2fe5](https://github.com/yschimke/rc-players/commit/c9d2fe548ab2b856ab09d24865b4b95d436634dc))
+* **rune:** read full operands of PathData segments ([#1098](https://github.com/yschimke/rc-players/issues/1098)) ([2929b53](https://github.com/yschimke/rc-players/commit/2929b53fe15e5fbc65be5a94eb4f6a60563bdd8c))
+* **swift:** clamp AppKit clip radii to the current bounds ([#1078](https://github.com/yschimke/rc-players/issues/1078)) ([b7e60ad](https://github.com/yschimke/rc-players/commit/b7e60ad97f40444364e90f886bef8dd023f1b604))
+* **swift:** clip drawing for empty intersecting paths ([#1070](https://github.com/yschimke/rc-players/issues/1070)) ([4e4486e](https://github.com/yschimke/rc-players/commit/4e4486e30eac9f3b8e441c3039db997a80e8a2e3))
+* **swift:** honor ImageLayout crop in AppKit ([#1069](https://github.com/yschimke/rc-players/issues/1069)) ([5b38b85](https://github.com/yschimke/rc-players/commit/5b38b851e27d449728ea8a8fe7a5ab9bacd18ccf))
+
 ## [4.6.0](https://github.com/yschimke/rc-players/compare/v4.5.2...v4.6.0) (2026-12-06)
 
 
