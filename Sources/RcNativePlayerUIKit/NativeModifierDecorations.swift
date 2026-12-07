@@ -40,7 +40,7 @@ struct NativeModifierDecorations {
     let backgroundIsInset = !insets.background.isZero
     let borderIsInset = !insets.border.isZero
     let clipFrame = clipIsInset ? frame(in: layer.bounds, insetBy: insets.clip) : layer.bounds
-    let radius = max(min(cornerRadius, min(clipFrame.width, clipFrame.height) / 2), 0)
+    let radius = cornerRadius(in: clipFrame)
     layer.backgroundColor = backgroundIsInset ? nil : background
     layer.borderColor = borderIsInset ? nil : border
     layer.borderWidth = borderIsInset || border == nil ? 0 : borderWidth
@@ -73,6 +73,19 @@ struct NativeModifierDecorations {
     CATransaction.commit()
   }
 
+  /// Refits `layer` after its bounds change. With no padding only the corner radius depends on
+  /// the bounds, so a layout pass skips the rest of `apply(to:)`.
+  func layout(_ layer: CALayer) {
+    guard insets === NativeSwiftModifierChainInsets.none else { return apply(to: layer) }
+
+    layer.cornerRadius = cornerRadius(in: layer.bounds)
+  }
+
+  /// The corner radius, at most half the shorter side of `frame`.
+  private func cornerRadius(in frame: CGRect) -> CGFloat {
+    max(min(cornerRadius, min(frame.width, frame.height) / 2), 0)
+  }
+
   /// `bounds` less `insets` in points, never negative.
   private func frame(in bounds: CGRect, insetBy insets: NativeSwiftInsets) -> CGRect {
     let left = CGFloat(insets.left) * insetScale
@@ -82,9 +95,6 @@ struct NativeModifierDecorations {
       width: max(bounds.width - left - CGFloat(insets.right) * insetScale, 0),
       height: max(bounds.height - top - CGFloat(insets.bottom) * insetScale, 0))
   }
-
-  /// A zPosition below every child's, whose zPosition is its `Float` zIndex.
-  private static let belowEveryChild = -CGFloat(Float.greatestFiniteMagnitude)
 
   /// Shows `color` in `frame` on the sublayer held under `key`, as a fill, or as a border when
   /// `borderWidth` is positive, above `lowerLayer` or at the back; removes it when there is no color.
@@ -103,8 +113,6 @@ struct NativeModifierDecorations {
     let sublayer = existing ?? CALayer()
     if existing == nil {
       layer.setValue(sublayer, forKey: key)
-      // Children are sibling layers sorted by zIndex; AndroidX paints modifiers under all of them.
-      sublayer.zPosition = Self.belowEveryChild
       if let lowerLayer {
         layer.insertSublayer(sublayer, above: lowerLayer)
       } else {

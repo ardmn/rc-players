@@ -18,7 +18,7 @@ public final class NativeSwiftModifierChainInsets: Sendable {
   public let borderPrecedesClip: Bool
 
   /// Shared by every component with no padding, which most are, so they allocate nothing.
-  static let none = NativeSwiftModifierChainInsets()
+  public static let none = NativeSwiftModifierChainInsets()
 
   init(
     outerPadding: NativeSwiftInsets = NativeSwiftInsets(),

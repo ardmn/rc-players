@@ -1436,7 +1436,7 @@
     override func layoutSubviews() {
       super.layoutSubviews()
       applyGraphicsLayer()
-      decorations.apply(to: layer)
+      decorations.layout(layer)
       canvasView?.frame = bounds
       prepareStructuralChildren()
       if isStructural {

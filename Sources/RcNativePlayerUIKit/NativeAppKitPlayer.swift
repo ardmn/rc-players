@@ -3378,7 +3378,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
 
   override func layout() {
     super.layout()
-    if let layer { decorations?.apply(to: layer) }
+    if let layer { decorations?.layout(layer) }
     inputView?.frame = contentRect
     inputView?.refresh()
     canvas?.frame = bounds
