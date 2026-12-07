@@ -10,6 +10,8 @@ import Testing
 @MainActor @Suite struct NativeLayoutAnimationsTests {
   private static let narrowWidth: CGFloat = 50
   private static let wideWidth: CGFloat = 100
+  /// A third width, below `narrowWidth`, so a change to it is not on the narrow-to-wide path.
+  private static let narrowestWidth: CGFloat = 20
   private static let boxHeight: CGFloat = 10
 
   /// AndroidX measures children in the target size and paints the box at its animated bounds
@@ -136,6 +138,48 @@ import Testing
     #expect(!tree.layoutAnimations.needsNextFrame)
   }
 
+  /// Setting the host switch re-reads Reduce Motion, so a host that only toggles its switch still
+  /// lands running motions once Reduce Motion is on.
+  @Test func settingTheHostSwitchRereadsReduceMotion() throws {
+    let reducesMotion = ReduceMotionSetting()
+    let tree = FillingChildTree(
+      layoutAnimations: NativeLayoutAnimations(reducesMotion: { reducesMotion.isOn }))
+    let laterSeconds = try #require(Self.oracleClockSeconds().dropFirst().first)
+    tree.layoutAnimations.start(at: 0, framesFollow: true) { _ in }
+    tree.layOut(at: 0)
+    tree.container.layoutNode.widthValue = Self.wideWidth
+    tree.layOut(at: 0)
+
+    reducesMotion.isOn = true
+    tree.layoutAnimations.animationsEnabled = true
+    tree.layOut(at: laterSeconds)
+
+    #expect(tree.container.frame.width == Self.wideWidth)
+    #expect(!tree.layoutAnimations.needsNextFrame)
+  }
+
+  /// With animations off, a change mid-motion plays on to the old target; on the frame the motion
+  /// ends, with nothing new written, its container is laid out again and shows the new bounds.
+  /// AndroidX keeps the stale old target there until another layout (bug, Component.java:843-860).
+  @Test func theFrameAMotionEndsOnShowsTheNewBoundsThroughItsContainersRelayout() throws {
+    let tree = FillingChildTree()
+    let clockSeconds = try Self.oracleClockSeconds()
+    let endSeconds = try #require(clockSeconds.last)
+    tree.layOut(at: 0)
+    tree.container.layoutNode.widthValue = Self.wideWidth
+    tree.layOut(at: 0)
+    tree.layoutAnimations.animationsEnabled = false
+    tree.container.layoutNode.widthValue = Self.narrowestWidth
+    tree.layOut(at: clockSeconds[1])
+    let playingOn = tree.container.frame.width
+
+    tree.layOutMarkedItems(at: endSeconds)
+
+    #expect(playingOn > Self.narrowWidth && playingOn < Self.wideWidth)
+    #expect(tree.container.frame.width == Self.narrowestWidth)
+    #expect(!tree.layoutAnimations.needsNextFrame)
+  }
+
   /// Without later frames no motion could finish, so the layout lands.
   @Test func aFrameNoOtherFrameFollowsShowsItsChangeAtOnce() throws {
     let tree = FillingChildTree()
@@ -250,12 +294,12 @@ import Testing
     }
   }
 
-  /// A root box holding a fixed-size box whose child fills it, directly or through a wrapper.
   /// A Reduce Motion setting a test turns on and off.
   @MainActor private final class ReduceMotionSetting {
     var isOn = false
   }
 
+  /// A root box holding a fixed-size box whose child fills it, directly or through a wrapper.
   @MainActor private final class FillingChildTree {
     let layoutAnimations: NativeLayoutAnimations
     let child: NativeSizeAnimationLayoutItem
@@ -294,6 +338,15 @@ import Testing
       root = NativeSizeAnimationLayoutItem(
         node: NativeLayoutNode(kind: .box, componentID: Self.rootID),
         children: [wrapper ?? container])
+    }
+
+    /// Starts a frame at `timeSeconds` and lays out only the items marked for layout, as a host
+    /// lays out only dirty views.
+    func layOutMarkedItems(at timeSeconds: TimeInterval) {
+      layoutAnimations.beginFrame(at: timeSeconds)
+      for item in [root, wrapper, container, child].compactMap({ $0 }) where item.needsLayout {
+        item.layOutTree(engine: NativeLayoutEngine())
+      }
     }
 
     /// Starts a frame at `timeSeconds` and lays the tree out in the oracle documents' size.

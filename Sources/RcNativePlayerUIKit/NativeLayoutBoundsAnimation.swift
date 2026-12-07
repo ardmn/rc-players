@@ -33,9 +33,9 @@ final class NativeLayoutAnimations {
   private(set) var onFrameDemandChange: @MainActor (Bool) -> Void = { _ in }
 
   /// Whether the host lets a layout change start or retarget an animation; off, running motions
-  /// play on, as AndroidX's do.
+  /// play on to their old targets. Setting it re-reads Reduce Motion.
   var animationsEnabled = true {
-    didSet { animator.animationsEnabled = animationsEnabled }
+    didSet { followReduceMotion() }
   }
 
   /// Whether a later frame would show something else with nothing new written.
@@ -51,10 +51,11 @@ final class NativeLayoutAnimations {
     beginFrame(at: timeSeconds, framesFollow: framesFollow)
   }
 
-  /// Reads Reduce Motion: while it is on, each frame shows its layout at once and running motions
-  /// land, though AndroidX ignores the setting (an accessibility exception to AndroidX parity).
+  /// Applies the host switch and re-reads Reduce Motion, which while on lands every frame, running
+  /// motions included: an accessibility exception to AndroidX parity, which ignores the setting.
   func followReduceMotion() {
     landsEveryFrame = reducesMotion()
+    animator.animationsEnabled = animationsEnabled
   }
 
   /// Whether the system's Reduce Motion is on.
@@ -86,6 +87,7 @@ final class NativeLayoutAnimations {
   func place<Item: NativeAnimatedLayoutItem>(
     _ arrangement: NativeLayoutArrangement<Item>, in container: Item, engine: NativeLayoutEngine
   ) {
+    // Read once: a host view's layoutNode is computed, a copy of its node.
     let containerNode = container.layoutNode
     updatingDemand { animator in
       // A collapsible row or an empty FitBox hid itself: it shows again at once.

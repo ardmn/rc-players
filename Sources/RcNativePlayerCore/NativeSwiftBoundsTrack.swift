@@ -9,8 +9,9 @@ extension NativeSwiftBoundsAnimator {
     var isHidden: Bool
     var motion: Motion?
 
-    /// Where layout last put the component.
-    var laidOutBounds: NativeSwiftComponentBounds { motion?.target ?? shownBounds }
+    /// The bounds it shows once its motion, if any, ends; while a motion plays on with animations
+    /// off, its old target rather than the latest layout.
+    var settledBounds: NativeSwiftComponentBounds { motion?.target ?? shownBounds }
     /// Whether a later frame would show other bounds with nothing new laid out.
     var isMoving: Bool { motion != nil }
   }
@@ -77,6 +78,11 @@ extension NativeSwiftBoundsAnimator.Track {
     self.init(shownBounds: component.bounds, isHidden: component.isHidden, motion: nil)
   }
 
+  /// Whether `component`, laid out after this track, shows at once instead of animating.
+  func showsAtOnce(
+    _ component: NativeSwiftLaidOutComponent, isFirstFrame: Bool, landsAtOnce: Bool
+  ) -> Bool { isFirstFrame || landsAtOnce || component.isHidden || isHidden }
+
   /// This track after `frame` laid the component out as `component`: at once when `showsAtOnce`,
   /// else through a motion when the host allows one. After the clock went back a retarget starts
   /// from the shown bounds, as AndroidX's does (AnimateMeasure.java:610-620).
@@ -129,14 +135,14 @@ extension NativeSwiftBoundsAnimator.ComponentState {
   /// Shows the end of its motion, with nothing running.
   mutating func endMotion() {
     track = NativeSwiftBoundsAnimator.Track(
-      shownBounds: track.laidOutBounds, isHidden: track.isHidden, motion: nil)
+      shownBounds: track.settledBounds, isHidden: track.isHidden, motion: nil)
   }
 
   /// Hides the component in `frame`: it shows at its laid-out bounds, at once.
   mutating func hide(in frame: NativeSwiftBoundsAnimator.Frame) {
     enter(frame.number)
     track = NativeSwiftBoundsAnimator.Track(
-      shownBounds: track.laidOutBounds, isHidden: true, motion: nil)
+      shownBounds: track.settledBounds, isHidden: true, motion: nil)
     isShownAtOnce = true
   }
 
@@ -157,22 +163,12 @@ extension NativeSwiftBoundsAnimator.ComponentState {
 
     updated.enter(frame.number)
     let previous = updated.trackBeforeFrame ?? NativeSwiftBoundsAnimator.Track(settledAt: component)
-    updated.isShownAtOnce = showsAtOnce(
-      component, after: previous, isFirstFrame: updated.trackBeforeFrame == nil,
-      landsAtOnce: landsAtOnce)
+    updated.isShownAtOnce = previous.showsAtOnce(
+      component, isFirstFrame: updated.trackBeforeFrame == nil, landsAtOnce: landsAtOnce)
     updated.track = previous.next(
       laidOut: component, in: frame, showsAtOnce: updated.isShownAtOnce, startsMotion: startsMotion)
     state = updated
     return updated.track.shownBounds
-  }
-
-  /// Whether `component` shows its laid-out bounds at once instead of animating: in the frame that
-  /// first laid it out, when the host lands the frame, and when it is hidden now or was before.
-  private static func showsAtOnce(
-    _ component: NativeSwiftLaidOutComponent, after previous: NativeSwiftBoundsAnimator.Track,
-    isFirstFrame: Bool, landsAtOnce: Bool
-  ) -> Bool {
-    isFirstFrame || landsAtOnce || component.isHidden || previous.isHidden
   }
 
   /// Starts frame `frameNumber` from the last frame's track, once per frame.
