@@ -18,6 +18,7 @@ import coil3.fetch.Fetcher
 import coil3.network.ktor3.KtorNetworkFetcherFactory
 import coil3.request.ImageRequest
 import coil3.request.SuccessResult
+import coil3.size.Precision
 import coil3.size.Size
 import ee.schimke.composeai.rcplayer.protocol.RcBitmapData
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
@@ -119,8 +120,15 @@ private fun coilRcImageLoader(
   val request =
     ImageRequest.Builder(context)
       .data(source)
-      .size(Size.ORIGINAL)
-      .apply { if (fetcher != null) fetcherFactory(fetcher, Uri::class) }
+      .apply {
+        if (bitmap.width > 0 && bitmap.height > 0) {
+          size(bitmap.width, bitmap.height)
+          precision(Precision.INEXACT)
+        } else {
+          size(Size.ORIGINAL)
+        }
+        if (fetcher != null) fetcherFactory(fetcher, Uri::class)
+      }
       .build()
   (coil.execute(request) as? SuccessResult)?.image?.toRcImageBitmap()
 }
