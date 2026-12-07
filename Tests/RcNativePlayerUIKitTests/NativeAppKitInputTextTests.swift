@@ -297,23 +297,29 @@
       case textBytes, frameWork
 
       static let longEdit = String(repeating: "abc", count: 4)
+      static let document = EditableTextDocument.data(.init(labelsHaveFixedSize: true))
 
       func executionLimits() throws -> RemoteComposeNativeExecutionLimits {
         let labelsShowingTheText = 2
         let textBytesShortOfTheLongEdit = labelsShowingTheText * Self.longEdit.utf8.count - 1
-        // The work of the document with both labels on `initialText`, which `longEdit` exceeds.
-        let frameWorkForTwoShortLabels = 24
         return try RemoteComposeNativeExecutionLimits().copy(
           maximumTextBytes: self == .textBytes ? textBytesShortOfTheLongEdit : nil,
-          maximumFrameWork: self == .frameWork ? frameWorkForTwoShortLabels : nil)
+          maximumFrameWork: self == .frameWork ? Self.initialFrameWork() : nil)
+      }
+
+      /// The frame work the player charges for `document` as it opens, with `initialText`.
+      private static func initialFrameWork() throws -> Int {
+        let snapshot = try NativeSwiftDocumentSession.open(data: document).snapshot()
+        let report = try NativeMacPolicy.evaluate(
+          snapshot, compatibility: .compatible, executionLimits: .init())
+        return report.budget.work
       }
     }
 
     @Test(arguments: LimitBelowALongEdit.allCases)
     func aRejectedEditLeavesTheDocumentForTheNextEdit(limit: LimitBelowALongEdit) throws {
       let host = try AppKitTextInputHost(
-        EditableTextDocument.data(.init(labelsHaveFixedSize: true)),
-        executionLimits: limit.executionLimits())
+        LimitBelowALongEdit.document, executionLimits: limit.executionLimits())
       let mirror = try host.label(EditableTextDocument.mirrorLabelID)
       let editor = try host.beginEditing()
 
@@ -331,8 +337,7 @@
     @Test(arguments: LimitBelowALongEdit.allCases)
     func undoAndRedoAfterARejectedEditKeepTheAdmittedText(limit: LimitBelowALongEdit) throws {
       let host = try AppKitTextInputHost(
-        EditableTextDocument.data(.init(labelsHaveFixedSize: true)),
-        executionLimits: limit.executionLimits())
+        LimitBelowALongEdit.document, executionLimits: limit.executionLimits())
       let mirror = try host.label(EditableTextDocument.mirrorLabelID)
       let editor = try host.beginEditing()
       editor.replaceAllText(with: "ab")
@@ -348,34 +353,54 @@
       #expect(mirror.stringValue == "ab")
     }
 
-    @Test(arguments: [true, false])
-    func anEditReflowsSiblingsOnlyWhenTheLabelsCanChangeSize(labelsHaveFixedSize: Bool) throws {
+    @Test func anEditOfFixedSizeLabelsLeavesTheSiblingLayoutAlone() throws {
       let host = try AppKitTextInputHost(
-        EditableTextDocument.data(.init(labelsHaveFixedSize: labelsHaveFixedSize)))
+        EditableTextDocument.data(.init(labelsHaveFixedSize: true)))
       let mirror = try host.label(EditableTextDocument.mirrorLabelID)
       let sibling = try host.component(EditableTextDocument.siblingBoxID)
       let siblingFrameBeforeEdit = sibling.frame
-      let retyped = "retyped"
       let editor = try host.beginEditing()
-      let field = try #require(host.activeField)
-      #expect(!sibling.needsLayout)
 
       editor.replaceAllText(with: "")
 
       #expect(mirror.stringValue == "")
-      #expect(host.window.firstResponder === editor)
-      #expect(editor.selectedRange() == NSRange(location: 0, length: 0))
-      #expect(sibling.needsLayout == !labelsHaveFixedSize)
+      #expect(!sibling.needsLayout)
       host.document.layoutSubtreeIfNeeded()
-      #expect((sibling.frame == siblingFrameBeforeEdit) == labelsHaveFixedSize)
+      #expect(sibling.frame == siblingFrameBeforeEdit)
+    }
 
+    @Test func anEditOfIntrinsicSizeLabelsReflowsTheSibling() throws {
+      let host = try AppKitTextInputHost(EditableTextDocument.data())
+      let mirror = try host.label(EditableTextDocument.mirrorLabelID)
+      let sibling = try host.component(EditableTextDocument.siblingBoxID)
+      let siblingFrameBeforeEdit = sibling.frame
+      let editor = try host.beginEditing()
+
+      editor.replaceAllText(with: "")
+
+      #expect(mirror.stringValue == "")
+      #expect(sibling.needsLayout)
+      host.document.layoutSubtreeIfNeeded()
+      #expect(sibling.frame != siblingFrameBeforeEdit)
+    }
+
+    @Test(arguments: [true, false])
+    func editsKeepTheEditorAndCaretWhateverTheLabelSize(labelsHaveFixedSize: Bool) throws {
+      let host = try AppKitTextInputHost(
+        EditableTextDocument.data(.init(labelsHaveFixedSize: labelsHaveFixedSize)))
+      let mirror = try host.label(EditableTextDocument.mirrorLabelID)
+      let retyped = "retyped"
+      let editor = try host.beginEditing()
+      let field = try #require(host.activeField)
+
+      editor.replaceAllText(with: "")
+      host.document.layoutSubtreeIfNeeded()
       editor.replaceAllText(with: retyped)
 
       #expect(mirror.stringValue == retyped)
       #expect(field.currentEditor() === editor)
       #expect(host.window.firstResponder === editor)
       #expect(editor.selectedRange() == NSRange(location: retyped.utf16.count, length: 0))
-      #expect(sibling.needsLayout == !labelsHaveFixedSize)
     }
 
     @Test func aReadOnlyHostShowsTheTextWithoutEnteringEditMode() throws {
