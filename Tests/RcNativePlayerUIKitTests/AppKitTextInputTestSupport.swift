@@ -69,7 +69,11 @@
     private static let copyTextID = 61
     private static let rootWidthID = 62
     private static let outerTextID = 71
-    private static let outerFieldSize = (width: Float(150), height: Float(48))
+    /// How far the outer input reaches past the inner one, so a click can land beside it.
+    private static let outerInputMargin: Float = 16
+    private static let outerFieldSize = (
+      width: fieldWidth + outerInputMargin, height: fieldHeight + outerInputMargin
+    )
     private static let fieldDescriptionTextID = 42
     private static let overlayStackID = 51
     /// Smaller than the label, so the overlay covers only part of the editor's field.

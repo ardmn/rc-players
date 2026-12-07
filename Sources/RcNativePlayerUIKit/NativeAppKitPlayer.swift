@@ -1933,11 +1933,8 @@ private final class NativeMacDocumentView: NSView, NSTextFieldDelegate {
     hitTest(superview.map { convert(point, to: $0) } ?? point)
   }
 
-  /// The text input a click at `point`, in this view's coordinates, belongs to, enabled or not.
-  ///
-  /// AndroidX offers a click to the top-most component first (`Component.onClick`) and
-  /// `TextInputLayout.onClick` takes it, so the innermost input under the point wins, unless a
-  /// component with a tap of its own, or a control other than the open editor, is nearer.
+  /// The innermost input under `point` (this view's coordinates), enabled or not, unless a tap or
+  /// a control other than the open editor is nearer: AndroidX `Component.onClick`, top-most first.
   func textInputTakingClick(at point: NSPoint) -> NativeMacComponentView? {
     guard let hit = deepestView(at: point) else { return nil }
     for view in hit.selfAndSuperviews {
