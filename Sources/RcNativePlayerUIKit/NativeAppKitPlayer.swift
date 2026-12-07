@@ -1970,6 +1970,7 @@ private final class NativeMacDocumentView: NSView, NSTextFieldDelegate {
     updateTextInputLayout()
     if textInputEditor != nil, window.makeFirstResponder(field) {
       label?.isHidden = true
+      observeUndo(of: field.currentEditor())
       // AppKit's window field editor can keep a click away from the document's recognizer.
       // Observe pointer downs before dispatch only while editing. The click still reaches its target.
       textInputPointerMonitor = NSEvent.addLocalMonitorForEvents(
@@ -2004,6 +2005,29 @@ private final class NativeMacDocumentView: NSView, NSTextFieldDelegate {
     let point = editor.field.convert(event.locationInWindow, from: nil)
     if !editor.field.bounds.contains(point) { endTextInput() }
   }
+
+  /// What the field editor's undo manager posts after an undo or a redo.
+  private static let undoNotifications: [Notification.Name] = [
+    .NSUndoManagerDidUndoChange, .NSUndoManagerDidRedoChange,
+  ]
+
+  /// Field-editor undo and redo change the text without `didChangeText()`, so AppKit sends no
+  /// `controlTextDidChange` for them; admit their result after they finish instead.
+  private func observeUndo(of fieldEditor: NSText?) {
+    guard let undoManager = fieldEditor?.undoManager else { return }
+    for name in Self.undoNotifications {
+      NotificationCenter.default.addObserver(
+        self, selector: #selector(fieldEditorDidUndoOrRedo), name: name, object: undoManager)
+    }
+  }
+
+  private func stopObservingUndo() {
+    for name in Self.undoNotifications {
+      NotificationCenter.default.removeObserver(self, name: name, object: nil)
+    }
+  }
+
+  @objc private func fieldEditorDidUndoOrRedo(_ notification: Notification) { admitFieldText() }
 
   private func removeTextInputPointerMonitor() {
     guard let monitor = textInputPointerMonitor else { return }
@@ -2053,7 +2077,7 @@ private final class NativeMacDocumentView: NSView, NSTextFieldDelegate {
       let documentText = session.textInputValue(componentID: editor.componentID),
       !NativeRedrawEquality.same(active.string, documentText)
     {
-      active.string = documentText
+      show(documentText, in: active)
     }
   }
 
@@ -2068,6 +2092,7 @@ private final class NativeMacDocumentView: NSView, NSTextFieldDelegate {
     guard let editor = textInputEditor else { return }
     textInputEditor = nil
     removeTextInputPointerMonitor()
+    stopObservingUndo()
     editor.field.delegate = nil
     if editor.field.currentEditor() != nil { window?.makeFirstResponder(nil) }
     editor.field.removeFromSuperview()
@@ -2082,7 +2107,14 @@ private final class NativeMacDocumentView: NSView, NSTextFieldDelegate {
   }
 
   func controlTextDidChange(_ notification: Notification) {
-    guard let editor = textInputEditor, notification.object as? NSTextField === editor.field,
+    guard notification.object as? NSTextField === textInputEditor?.field else { return }
+    admitFieldText()
+  }
+
+  /// Applies the field's text to the document, or shows the document's text again when the
+  /// document refuses it. Every change to the field's text comes here.
+  private func admitFieldText() {
+    guard let editor = textInputEditor,
       let fieldEditor = editor.field.currentEditor() as? NSTextView, !fieldEditor.hasMarkedText()
     else { return }
     let editedText = fieldEditor.string
@@ -2091,7 +2123,7 @@ private final class NativeMacDocumentView: NSView, NSTextFieldDelegate {
     else { return }
     let candidate = session.detachedCopy()
     guard candidate.editTextInput(editedText, componentID: editor.componentID) else {
-      fieldEditor.string = previous
+      show(previous, in: fieldEditor)
       return
     }
     // Snapshot on an isolated copy so budget violations cannot leave the live document mutated.
@@ -2112,9 +2144,16 @@ private final class NativeMacDocumentView: NSView, NSTextFieldDelegate {
       for effect in effects { deliver(effect) }
     } catch {
       session = previousSession
-      fieldEditor.string = previous
+      show(previous, in: fieldEditor)
       onError("Native text edit failed: \(error.localizedDescription)")
     }
+  }
+
+  /// Replaces the field editor's text with the document's. Its undo history described the replaced
+  /// text, and AppKit cannot drop single entries, so the history starts over.
+  private func show(_ documentText: String, in fieldEditor: NSTextView) {
+    fieldEditor.string = documentText
+    fieldEditor.undoManager?.removeAllActions()
   }
 
   private func activateClickArea(_ area: NativeSwiftClickAreaSnapshot) {

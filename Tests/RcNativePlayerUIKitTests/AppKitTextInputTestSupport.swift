@@ -217,6 +217,27 @@
       }
     }
 
+    /// Sends the Edit menu's Undo action (Cmd-Z) up the responder chain from the focused view.
+    func undo(sourceLocation: SourceLocation = #_sourceLocation) {
+      sendEditAction(Self.undoAction, sourceLocation: sourceLocation)
+    }
+
+    /// Sends the Edit menu's Redo action (Shift-Cmd-Z) up the responder chain from the focused view.
+    func redo(sourceLocation: SourceLocation = #_sourceLocation) {
+      sendEditAction(Self.redoAction, sourceLocation: sourceLocation)
+    }
+
+    /// Ends the current pass of the main run loop, where AppKit closes the event's undo group.
+    func finishEvent() { RunLoop.main.run(mode: .default, before: Date()) }
+
+    private static let undoAction = Selector(("undo:"))
+    private static let redoAction = Selector(("redo:"))
+
+    private func sendEditAction(_ action: Selector, sourceLocation: SourceLocation) {
+      let handled = window.firstResponder?.tryToPerform(action, with: nil) ?? false
+      #expect(handled, "No responder handled \(action)", sourceLocation: sourceLocation)
+    }
+
     private func editableField(in view: NSView) -> NSTextField? {
       if let field = view as? NSTextField, field.isEditable { return field }
       return view.subviews.lazy.compactMap { self.editableField(in: $0) }.first

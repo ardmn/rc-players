@@ -54,6 +54,40 @@
       #expect(host.window.firstResponder === editor)
     }
 
+    @Test func undoAndRedoUpdateTheFieldLabelAndItsMirror() throws {
+      let host = try AppKitTextInputHost(EditableTextDocument.data())
+      let fieldLabel = try host.label(EditableTextDocument.fieldLabelID)
+      let mirror = try host.label(EditableTextDocument.mirrorLabelID)
+      let editor = try host.beginEditing()
+      editor.replaceAllText(with: "edited")
+      host.finishEvent()
+
+      host.undo()
+
+      #expect(editor.string == EditableTextDocument.initialText)
+      #expect(fieldLabel.stringValue == EditableTextDocument.initialText)
+      #expect(mirror.stringValue == EditableTextDocument.initialText)
+
+      host.redo()
+
+      #expect(editor.string == "edited")
+      #expect(fieldLabel.stringValue == "edited")
+      #expect(mirror.stringValue == "edited")
+    }
+
+    @Test func anUndoneEditIsTheTextTheReopenedFieldShows() throws {
+      let host = try AppKitTextInputHost(EditableTextDocument.data())
+      let editor = try host.beginEditing()
+      editor.replaceAllText(with: "edited")
+      host.finishEvent()
+      host.undo()
+      try host.click(host.label(EditableTextDocument.mirrorLabelID))
+
+      _ = try host.beginEditing()
+
+      #expect(try #require(host.activeField).stringValue == EditableTextDocument.initialText)
+    }
+
     @Test func aClickOutsideTheFieldEndsEditingAndReachesItsTarget() throws {
       let mirrorClickAction = 80
       let host = try AppKitTextInputHost(
@@ -150,6 +184,30 @@
       #expect(host.errors.count == 1)
       #expect(editor.string == EditableTextDocument.initialText)
       #expect(mirror.stringValue == EditableTextDocument.initialText)
+
+      editor.replaceAllText(with: "edited")
+
+      #expect(mirror.stringValue == "edited")
+    }
+
+    @Test(arguments: LimitBelowALongEdit.allCases)
+    func undoAfterARejectedEditKeepsTheFieldAndTheDocumentInStep(limit: LimitBelowALongEdit) throws {
+      let host = try AppKitTextInputHost(
+        EditableTextDocument.data(.init(labelsHaveFixedSize: true)),
+        executionLimits: limit.executionLimits())
+      let mirror = try host.label(EditableTextDocument.mirrorLabelID)
+      let editor = try host.beginEditing()
+      editor.replaceAllText(with: "ab")
+      host.finishEvent()
+      editor.replaceAllText(with: LimitBelowALongEdit.longEdit)
+      host.finishEvent()
+
+      host.undo()
+      host.redo()
+
+      #expect(host.errors.count == 1)
+      #expect(editor.string == "ab")
+      #expect(mirror.stringValue == "ab")
 
       editor.replaceAllText(with: "edited")
 
