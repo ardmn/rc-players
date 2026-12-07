@@ -75,10 +75,8 @@ final class NativeLayoutAnimations {
     if !framesFollow { hostChangedLayout() }
   }
 
-  /// Lands the changes of the next layout pass, and of the rest of its frame, without animating. A
-  /// host calls it for what Android delivers as a
-  /// configuration change (density, text size, rotation), which recreates AndroidX's view so it lays
-  /// out from scratch; a plain resize animates there, and here.
+  /// Lands the next layout pass's frame without animating: for an Android configuration change
+  /// (density, text size, rotation), which recreates AndroidX's view; a plain resize animates.
   func hostChangedLayout() {
     animator.landUntilNextFrame()
   }
