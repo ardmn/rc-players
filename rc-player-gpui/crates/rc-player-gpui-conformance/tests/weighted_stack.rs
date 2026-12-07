@@ -4,92 +4,63 @@ use std::process::{self, Command};
 
 use image::RgbaImage;
 
-/// Mark centres on the stack axis when the spacer takes the remaining space. The 10 px marks
-/// start at 0, 42 and 52 in the 62 px frame, as on AppKit and AndroidX View.
-const FILLED_CENTERS: [u32; 3] = [5, 47, 57];
-/// Mark centres when the 30 px stack is packed and centred in the 62 px frame.
-const PACKED_CENTERS: [u32; 3] = [21, 31, 41];
-/// Mark centres the inner-weight fixtures already had before weighted stacks filled.
-const INNER_WEIGHT_CENTERS: [u32; 3] = [18, 34, 44];
-/// Centre of every 10 px mark on the cross axis.
-const CROSS_CENTER: u32 = 5;
-
-/// Pixel centres of marks laid out along a row.
-fn in_row(centers: [u32; 3]) -> [(u32, u32); 3] {
-    centers.map(|x| (x, CROSS_CENTER))
-}
-
-/// Pixel centres of marks laid out along a column.
-fn in_column(centers: [u32; 3]) -> [(u32, u32); 3] {
-    centers.map(|y| (CROSS_CENTER, y))
-}
+/// Long side of every fixture viewport: 300 px along the stack.
+const STACK_LENGTH: u32 = 300;
+/// Side of each square mark, and the fixture's cross-axis size.
+const MARK_SIZE: u32 = 50;
+/// Mark centres along the stack when the weighted child takes the remaining space. The AndroidX
+/// View player draws the marks at 0, 200 and 250 (`renders/rust-weighted-spacer-layout`).
+const FILLED_CENTERS: [u32; 3] = [25, 225, 275];
+/// Mark centres when the 150 px stack stays packed and centred: AndroidX draws 75, 125 and 175.
+const PACKED_CENTERS: [u32; 3] = [100, 150, 200];
 
 #[test]
-fn framed_stacks_give_a_spacer_the_remaining_space() {
-    for (axis, width, height, centers) in [
-        ("row", "62", "10", in_row(FILLED_CENTERS)),
-        ("column", "10", "62", in_column(FILLED_CENTERS)),
+fn a_stack_fills_when_a_child_that_is_laid_out_has_a_weight() {
+    for (fixture, centers) in [
+        ("row-weight", FILLED_CENTERS),
+        ("column-weight", FILLED_CENTERS),
+        ("collapsible-row-weight", FILLED_CENTERS),
+        ("row-state-layout-weight", FILLED_CENTERS),
+        ("row-padding-before-weight", FILLED_CENTERS),
+        ("row-weight-before-padding", FILLED_CENTERS),
+        ("row-padding-clip-before-weight", FILLED_CENTERS),
+        ("row-scroll-before-weight", FILLED_CENTERS),
+        ("row-invisible-weight", FILLED_CENTERS),
+        ("column-invisible-weight", FILLED_CENTERS),
+        ("row-gone-weight", PACKED_CENTERS),
+        ("row-conditional-weight-on", PACKED_CENTERS),
+        ("row-conditional-weight-off", PACKED_CENTERS),
     ] {
-        let fixture = format!("weighted-{axis}-in-frame");
-        let pixels = render(&fixture, width, height);
-        assert_marks(&pixels, centers, &fixture);
+        let horizontal = !fixture.starts_with("column");
+
+        let pixels = render(fixture, horizontal);
+
+        let colors = [[255, 0, 0, 255], [0, 0, 255, 255], [0, 255, 0, 255]];
+        for (center, color) in centers.into_iter().zip(colors) {
+            let (x, y) = if horizontal {
+                (center, MARK_SIZE / 2)
+            } else {
+                (MARK_SIZE / 2, center)
+            };
+            assert_eq!(
+                pixels.get_pixel(x, y).0,
+                color,
+                "{fixture} pixel at ({x}, {y})"
+            );
+        }
     }
 }
 
-#[test]
-fn weighted_stacks_keep_invisible_space_and_omit_inactive_children() {
-    let full = in_row(FILLED_CENTERS);
-    let collapsed = in_row(PACKED_CENTERS);
-    for (fixture, centers, child_drawn) in [
-        ("weighted-row-visible", full, true),
-        ("weighted-row-invisible", full, false),
-        ("weighted-row-gone", collapsed, false),
-        ("weighted-row-condition-on", full, false),
-        ("weighted-row-condition-off", collapsed, false),
-    ] {
-        let pixels = render(fixture, "62", "10");
-        assert_marks(&pixels, centers, fixture);
-        assert_eq!(has_yellow(&pixels), child_drawn, "{fixture}");
-    }
-
-    let fixture = "weighted-column-invisible";
-    let pixels = render(fixture, "10", "62");
-    assert_marks(&pixels, in_column(FILLED_CENTERS), fixture);
-    assert!(!has_yellow(&pixels), "{fixture}");
-}
-
-#[test]
-fn inner_weights_do_not_expand_the_stack() {
-    let centers = in_row(INNER_WEIGHT_CENTERS);
-    for (fixture, child_drawn) in [
-        ("weighted-row-padded-clip", false),
-        ("weighted-state-in-row", true),
-    ] {
-        let pixels = render(fixture, "62", "10");
-        assert_marks(&pixels, centers, fixture);
-        assert_eq!(has_yellow(&pixels), child_drawn, "{fixture}");
-    }
-}
-
-fn assert_marks(pixels: &RgbaImage, centers: [(u32, u32); 3], fixture: &str) {
-    let colors = [[255, 0, 0, 255], [0, 0, 255, 255], [0, 255, 0, 255]];
-    for ((x, y), color) in centers.into_iter().zip(colors) {
-        assert_eq!(
-            pixels.get_pixel(x, y).0,
-            color,
-            "{fixture} pixel at ({x}, {y})"
-        );
-    }
-}
-
-fn has_yellow(pixels: &RgbaImage) -> bool {
-    // The weighted component contains an explicitly visible yellow child.
-    pixels.pixels().any(|p| p.0 == [255, 255, 0, 255])
-}
-
-fn render(fixture: &str, width: &str, height: &str) -> RgbaImage {
-    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("../rc-player-core/tests/fixtures");
-    let input = fixtures.join(format!("{fixture}.rc"));
+/// Renders an AndroidX-written fixture at its own viewport size.
+fn render(fixture: &str, horizontal: bool) -> RgbaImage {
+    let (width, height) = if horizontal {
+        (STACK_LENGTH, MARK_SIZE)
+    } else {
+        (MARK_SIZE, STACK_LENGTH)
+    };
+    let input = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../renders/rust-weighted-spacer-layout/androidx")
+        .join(format!("{fixture}.rc"));
     let png = std::env::temp_dir().join(format!("rc-gpui-{fixture}-{}.png", process::id()));
     let mut renderer = Command::new(env!("CARGO_BIN_EXE_rc-gpui-render"));
     if cfg!(target_os = "linux") && std::env::var_os("VK_ICD_FILENAMES").is_none() {
@@ -110,7 +81,12 @@ fn render(fixture: &str, width: &str, height: &str) -> RgbaImage {
         .arg(&input)
         .arg("--output")
         .arg(&png)
-        .args(["--width", width, "--height", height])
+        .args([
+            "--width",
+            &width.to_string(),
+            "--height",
+            &height.to_string(),
+        ])
         .output()
         .expect("start the headless GPUI renderer");
     assert!(

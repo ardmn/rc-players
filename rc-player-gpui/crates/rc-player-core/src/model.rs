@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 
-use crate::wire::FloatWord;
+use crate::wire::{FloatWord, dim_type};
 
 #[derive(Debug, Clone)]
 pub struct RcHeader {
@@ -755,6 +755,58 @@ impl RcNode {
             RcNodeKind::Custom { .. } => "Custom",
             RcNodeKind::RcDoc { .. } => "RcDocLayout",
         }
+    }
+
+    /// Whether a laid-out child's width is a weight, so a Row fills its parent's width.
+    ///
+    /// AndroidX `RowLayout.computeWrapSize` (RowLayout.java:178-190) sums the weights of the
+    /// children that are not gone; `is_gone` reports a child's resolved visibility.
+    pub fn children_have_horizontal_weights(&self, is_gone: impl Fn(&RcNode) -> bool) -> bool {
+        self.layout_children()
+            .any(|child| child.weight(true).is_some() && !is_gone(child))
+    }
+
+    /// Whether a laid-out child's height is a weight, so a Column fills its parent's height.
+    ///
+    /// AndroidX `ColumnLayout.computeWrapSize` (ColumnLayout.java:154-166), as for a Row.
+    pub fn children_have_vertical_weights(&self, is_gone: impl Fn(&RcNode) -> bool) -> bool {
+        self.layout_children()
+            .any(|child| child.weight(false).is_some() && !is_gone(child))
+    }
+
+    /// Children AndroidX lays out: a bare `Content` wrapper is looked through, and only layout
+    /// kinds outside `ConditionalOperations` are components of the stack (LayoutComponent.java:465).
+    fn layout_children(&self) -> impl Iterator<Item = &RcNode> {
+        self.children
+            .iter()
+            .flat_map(|child| {
+                if matches!(child.kind, RcNodeKind::Content) && child.modifiers.is_empty() {
+                    child.children.iter()
+                } else {
+                    std::slice::from_ref(child).iter()
+                }
+            })
+            .filter(|child| {
+                child.conditional_guard.is_none()
+                    && !matches!(
+                        child.kind,
+                        RcNodeKind::Root | RcNodeKind::Content | RcNodeKind::CanvasContent
+                    )
+            })
+    }
+
+    /// The value of the node's width (or height) weight. AndroidX keeps only the first width
+    /// (or height) modifier, so a weight after an exact size does not count (LayoutComponent.java:552).
+    pub fn weight(&self, horizontal: bool) -> Option<FloatWord> {
+        self.modifiers
+            .iter()
+            .find_map(|modifier| match modifier {
+                RcModifier::Width { dim_type, value } if horizontal => Some((*dim_type, *value)),
+                RcModifier::Height { dim_type, value } if !horizontal => Some((*dim_type, *value)),
+                _ => None,
+            })
+            .filter(|(dim_type, _)| *dim_type == dim_type::WEIGHT)
+            .map(|(_, value)| value)
     }
 }
 

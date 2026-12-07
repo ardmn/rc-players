@@ -48,7 +48,7 @@ pub fn render_rc_player<S: HasRcPlayer>(state: &S) -> El {
 
     // Component layout tree root (also hosts top-level draw_commands).
     if let Some(child) = render_node::<S>(player, &player.doc.root, doc_w, doc_h, "r0") {
-        root = root.child(child.element);
+        root = root.child(child);
     }
 
     // Legacy click areas (pre-modifier click regions).
@@ -129,12 +129,23 @@ fn unwrap_content_children<'a>(
     (children, draws, comp_ids)
 }
 
-struct RenderedNode {
-    element: El,
-    /// The outermost layer carries a positive width weight, so a Row should fill.
-    grows_width: bool,
-    /// The outermost layer carries a positive height weight, so a Column should fill.
-    grows_height: bool,
+/// The visibility the node's last Visibility modifier resolves to.
+fn node_visibility(player: &RcPlayerState, node: &RcNode) -> RcVisibility {
+    node.modifiers
+        .iter()
+        .rev()
+        .find_map(|modifier| match modifier {
+            RcModifier::Visibility { visibility_id } => Some(RcVisibility::from_int(
+                player
+                    .store
+                    .integers
+                    .get(visibility_id)
+                    .copied()
+                    .unwrap_or(1),
+            )),
+            _ => None,
+        })
+        .unwrap_or(RcVisibility::Visible)
 }
 
 fn render_node<S: HasRcPlayer>(
@@ -143,7 +154,7 @@ fn render_node<S: HasRcPlayer>(
     parent_w: f32,
     parent_h: f32,
     path_key: &str,
-) -> Option<RenderedNode> {
+) -> Option<El> {
     if !player.theme.matches_filter(node.theme_filter) {
         return None;
     }
@@ -156,18 +167,7 @@ fn render_node<S: HasRcPlayer>(
     }
 
     // Check visibility modifier early so GONE nodes are omitted from layout.
-    let mut visibility = RcVisibility::Visible;
-    for m in &node.modifiers {
-        if let RcModifier::Visibility { visibility_id } = m {
-            let v = player
-                .store
-                .integers
-                .get(visibility_id)
-                .copied()
-                .unwrap_or(1);
-            visibility = RcVisibility::from_int(v);
-        }
-    }
+    let visibility = node_visibility(player, node);
     if visibility.is_gone() {
         return None;
     }
@@ -185,7 +185,7 @@ fn render_node<S: HasRcPlayer>(
                 if let Some(c) =
                     render_node::<S>(player, child, est_w, est_h, &format!("{path_key}.{i}"))
                 {
-                    container = container.child(c.element);
+                    container = container.child(c);
                 }
             }
             container
@@ -203,22 +203,22 @@ fn render_node<S: HasRcPlayer>(
             h_pos,
             v_pos,
             spaced_by,
-            collapsible,
+            ..
         } => {
             let gap = player.store.resolve_word_finite(*spaced_by).max(0.0) * unit_scale;
             let mut container = row().gap(gap);
             container = apply_row_alignment(container, *h_pos, *v_pos);
-            let mut fills_width = false;
+            if node
+                .children_have_horizontal_weights(|child| node_visibility(player, child).is_gone())
+            {
+                container = container.w_full();
+            }
             for (i, child) in flat_children.iter().enumerate() {
                 if let Some(c) =
                     render_node::<S>(player, child, est_w, est_h, &format!("{path_key}.{i}"))
                 {
-                    fills_width |= !collapsible && c.grows_width;
-                    container = container.child(c.element);
+                    container = container.child(c);
                 }
-            }
-            if fills_width {
-                container = container.w_full();
             }
             container
         }
@@ -226,22 +226,21 @@ fn render_node<S: HasRcPlayer>(
             h_pos,
             v_pos,
             spaced_by,
-            collapsible,
+            ..
         } => {
             let gap = player.store.resolve_word_finite(*spaced_by).max(0.0) * unit_scale;
             let mut container = col().gap(gap);
             container = apply_col_alignment(container, *h_pos, *v_pos);
-            let mut fills_height = false;
+            if node.children_have_vertical_weights(|child| node_visibility(player, child).is_gone())
+            {
+                container = container.h_full();
+            }
             for (i, child) in flat_children.iter().enumerate() {
                 if let Some(c) =
                     render_node::<S>(player, child, est_w, est_h, &format!("{path_key}.{i}"))
                 {
-                    fills_height |= !collapsible && c.grows_height;
-                    container = container.child(c.element);
+                    container = container.child(c);
                 }
-            }
-            if fills_height {
-                container = container.h_full();
             }
             container
         }
@@ -258,7 +257,7 @@ fn render_node<S: HasRcPlayer>(
                 if let Some(c) =
                     render_node::<S>(player, child, est_w, est_h, &format!("{path_key}.{i}"))
                 {
-                    container = container.child(c.element);
+                    container = container.child(c);
                 }
             }
             container
@@ -281,7 +280,7 @@ fn render_node<S: HasRcPlayer>(
                 && let Some(c) =
                     render_node::<S>(player, child, est_w, est_h, &format!("{path_key}.s{idx}"))
             {
-                container = container.child(c.element);
+                container = container.child(c);
             }
             container
         }
@@ -292,7 +291,7 @@ fn render_node<S: HasRcPlayer>(
                 && let Some(c) =
                     render_node::<S>(player, child, est_w, est_h, &format!("{path_key}.f0"))
             {
-                container = container.child(c.element);
+                container = container.child(c);
             }
             container
         }
@@ -302,7 +301,7 @@ fn render_node<S: HasRcPlayer>(
                 if let Some(c) =
                     render_node::<S>(player, child, est_w, est_h, &format!("{path_key}.{i}"))
                 {
-                    child_els.push(c.element);
+                    child_els.push(c);
                 }
             }
             render_canvas_commands(player, &owned_draws, est_w, est_h, &comp_ids, child_els)
@@ -359,9 +358,8 @@ fn render_node<S: HasRcPlayer>(
     }
 
     // Apply ordered modifier chain from innermost to outermost.
-    Some(apply_modifiers::<S>(
-        player, node, content, &node_key, unit_scale,
-    ))
+    let wrapped = apply_modifiers::<S>(player, node, content, &node_key, unit_scale);
+    Some(wrapped)
 }
 
 fn render_box<S: HasRcPlayer>(
@@ -376,7 +374,7 @@ fn render_box<S: HasRcPlayer>(
     let mut rendered = Vec::new();
     for (i, child) in children.iter().enumerate() {
         if let Some(c) = render_node::<S>(player, child, est_w, est_h, &format!("{path_key}.{i}")) {
-            rendered.push(c.element);
+            rendered.push(c);
         }
     }
 
@@ -507,11 +505,7 @@ fn apply_modifiers<S: HasRcPlayer>(
     mut current: El,
     node_key: &str,
     unit_scale: f32,
-) -> RenderedNode {
-    let mut grows_width = false;
-    let mut grows_height = false;
-    // A weighted StateLayout grows but does not make its stack fill.
-    let is_state_layout = matches!(node.kind, RcNodeKind::State { .. });
+) -> El {
     // Process modifiers in reverse order so earlier (outer) modifiers wrap later (inner) ones,
     // matching Compose's Modifier chain semantics.
     for (idx, modifier) in node.modifiers.iter().enumerate().rev() {
@@ -525,12 +519,8 @@ fn apply_modifiers<S: HasRcPlayer>(
                     dim_type::EXACT => current.w((v * unit_scale).max(0.0)),
                     dim_type::EXACT_DP => current.w(v.max(0.0)),
                     dim_type::FILL | dim_type::FILL_PARENT_MAX_WIDTH => current.w_full(),
-                    dim_type::WEIGHT => {
-                        if !is_state_layout {
-                            grows_width = v > 0.0;
-                        }
-                        current.grow(v.max(0.0)).min_w(0.0)
-                    }
+                    // The weight sizes the whole item below, outside any padding or scroll.
+                    dim_type::WEIGHT => current,
                     dim_type::WRAP | dim_type::INTRINSIC_MIN | dim_type::INTRINSIC_MAX => {
                         current.w_fit()
                     }
@@ -546,12 +536,7 @@ fn apply_modifiers<S: HasRcPlayer>(
                     dim_type::EXACT => current.h((v * unit_scale).max(0.0)),
                     dim_type::EXACT_DP => current.h(v.max(0.0)),
                     dim_type::FILL | dim_type::FILL_PARENT_MAX_HEIGHT => current.h_full(),
-                    dim_type::WEIGHT => {
-                        if !is_state_layout {
-                            grows_height = v > 0.0;
-                        }
-                        current.grow(v.max(0.0)).min_h(0.0)
-                    }
+                    dim_type::WEIGHT => current,
                     dim_type::WRAP | dim_type::INTRINSIC_MIN | dim_type::INTRINSIC_MAX => {
                         current.h_fit()
                     }
@@ -612,8 +597,6 @@ fn apply_modifiers<S: HasRcPlayer>(
                 let r = player.store.resolve_word_finite(*right).max(0.0) * unit_scale;
                 let b = player.store.resolve_word_finite(*bottom).max(0.0) * unit_scale;
                 current = el().pl(l).pt(t).pr(r).pb(b).child(current);
-                grows_width = false;
-                grows_height = false;
             }
             RcModifier::Background {
                 flags,
@@ -763,8 +746,6 @@ fn apply_modifiers<S: HasRcPlayer>(
                 }
                 let _pos_var = position.reference_id();
                 current = scroller.child(current);
-                grows_width = false;
-                grows_height = false;
             }
             RcModifier::Click { actions } => {
                 let actions = actions.clone();
@@ -811,11 +792,18 @@ fn apply_modifiers<S: HasRcPlayer>(
         }
     }
 
-    RenderedNode {
-        element: current.key(node_key.to_string()),
-        grows_width,
-        grows_height,
+    for (horizontal, weight) in [(false, node.weight(false)), (true, node.weight(true))] {
+        if let Some(weight) = weight {
+            current = current.grow(player.store.resolve_word_finite(weight).max(0.0));
+            current = if horizontal {
+                current.min_w(0.0)
+            } else {
+                current.min_h(0.0)
+            };
+        }
     }
+
+    current.key(node_key.to_string())
 }
 
 fn resolve_modifier_color(
