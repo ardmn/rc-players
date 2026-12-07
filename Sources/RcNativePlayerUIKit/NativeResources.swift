@@ -6,6 +6,10 @@ import Foundation
   import RcNativePlayerCore
 #endif
 
+#if canImport(AppKit) && !targetEnvironment(macCatalyst)
+  import AppKit
+#endif
+
 /// Resource limits applied before UIKit or Core Graphics decodes document-controlled bytes.
 public struct RemoteComposeNativeResourceLimits: Equatable, Sendable {
   public var maximumResourceBytes: Int
@@ -301,6 +305,25 @@ enum NativeImageGeometry {
     return result
   }
 }
+
+#if canImport(AppKit) && !targetEnvironment(macCatalyst)
+  /// NSImageView has no proportional-fill mode. Apply the shared crop geometry and clip it to
+  /// the component's bounds. NSImageView still owns layout and accessibility.
+  final class NativeMacCroppedImageView: NSImageView {
+    override func draw(_ dirtyRect: NSRect) {
+      guard let image, let context = NSGraphicsContext.current?.cgContext else { return }
+      let target = NativeImageGeometry.destination(
+        source: CGRect(origin: .zero, size: image.size), destination: bounds,
+        scaleType: NativeUIKitImageScaleType.crop, scaleFactor: 1)
+      context.saveGState()
+      context.clip(to: bounds)
+      image.draw(
+        in: target, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true,
+        hints: nil)
+      context.restoreGState()
+    }
+  }
+#endif
 
 /// Process-wide ownership of fonts registered for native document resources.
 ///
