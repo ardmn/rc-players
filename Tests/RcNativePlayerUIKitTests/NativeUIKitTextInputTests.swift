@@ -16,7 +16,7 @@
     /// Writes that keep a draft queued behind outstanding work, with room left in the queue.
     private let writesThatKeepADraftQueued = 32
     /// Below every component of both documents, so a tap there closes the editor.
-    private let pointOutsideEveryComponent = CGPoint(x: 150, y: 96)
+    let pointOutsideEveryComponent = CGPoint(x: 150, y: 96)
     private let compositionText = "漢字"
     /// When the sibling canvas of ``Document/named(branches:siblingDrawTime:actionComponentID:)``
     /// starts drawing, so a frame at that time remounts the root.
@@ -82,7 +82,6 @@
       document.handleTap(at: pointOutsideEveryComponent)
 
       #expect(!editor.isFirstResponder)
-      #expect(editor.superview == nil)
       #expect(!label.isHidden)
       #expect(label.text == "edited")
     }
@@ -319,7 +318,6 @@
       view.allowsDocumentTextEditing = false
 
       #expect(!editor.isFirstResponder)
-      #expect(editor.superview == nil)
       #expect(!label.isHidden)
     }
 
@@ -334,7 +332,6 @@
       view.layoutIfNeeded()
 
       #expect(!editor.isFirstResponder)
-      #expect(editor.superview == nil)
       try await waitUntil("the hidden input's committed composition reaches the document") {
         textLabel(in: document, componentID: Document.mirrorComponentID)?.text == compositionText
       }
@@ -379,7 +376,6 @@
 
       view.load(try AndroidXTextInputDocument.bytes)
 
-      #expect(editor.superview == nil)
       #expect(!editor.isFirstResponder)
       try await waitUntil("the replacement document opens") { !view.isOpeningDocument }
       #expect(!descendants(of: view).contains { $0 is UITextField })
@@ -633,7 +629,6 @@
 
       #expect(queuedAtDismissal == inputQueueCapacity)
       #expect(!editor.isFirstResponder)
-      #expect(editor.superview == nil)
       for write in writes { _ = await write.value }
       try await waitUntil("the closing draft reaches the document as the queue drains") {
         mirror.text == "last draft"

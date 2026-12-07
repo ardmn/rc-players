@@ -305,14 +305,15 @@
 
     // MARK: Drafts
 
-    /// Closes the editor.
+    /// Closes the editor now and removes its field on the next main-queue turn, hidden meanwhile.
     ///
-    /// - Parameters:
-    ///   - discardingDraft: Drop the field's text. Otherwise the marked text is committed first and
-    ///     the newest draft is queued, since UIKit would commit it on resign after the editor let go.
-    ///   - removingFieldAfterFocusUpdate: Leave the field in place until the current focus update
-    ///     ends, because the focus system raises when its focused item leaves the window mid-update.
-    func end(discardingDraft: Bool = false, removingFieldAfterFocusUpdate: Bool = false) {
+    /// Callers run inside UIKit callbacks (delegate, gesture, focus, layout) or host calls made from
+    /// them, and the focus system raises when its focused item leaves the window mid-update.
+    ///
+    /// - Parameter discardingDraft: Drop the field's text. Otherwise the marked text is committed
+    ///   first and the newest draft is queued, since UIKit would commit it on resign after the
+    ///   editor let go.
+    func end(discardingDraft: Bool = false) {
       pendingOpen?.task.cancel()
       pendingOpen = nil
       guard let edit else { return }
@@ -324,13 +325,9 @@
       edit.editor = nil
       edit.field.delegate = nil
       edit.field.resignFirstResponder()
-      if removingFieldAfterFocusUpdate {
-        // Not drawn over the label meanwhile. A focus update runs within one main-queue turn.
-        edit.field.alpha = 0
-        DispatchQueue.main.async { [field = edit.field] in field.removeFromSuperview() }
-      } else {
-        edit.field.removeFromSuperview()
-      }
+      // Not drawn over the label meanwhile. A focus update runs within one main-queue turn.
+      edit.field.alpha = 0
+      DispatchQueue.main.async { [field = edit.field] in field.removeFromSuperview() }
       edit.label?.isHidden = false
       documentView?.publishAccessibilityElements()
     }
@@ -384,7 +381,7 @@
     /// UIKit ends editing when the field resigns, from inside a focus update when Tab or Shift-Tab
     /// moves focus off it.
     func textFieldDidEndEditing(_ textField: UITextField) {
-      if edit?.field === textField { end(removingFieldAfterFocusUpdate: true) }
+      if edit?.field === textField { end() }
     }
   }
 
