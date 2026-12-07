@@ -149,12 +149,9 @@ extension NativeSwiftDocumentSession {
       node.heightWord, type: stateLayoutDimension(node, isWidth: false),
       NativeSwiftWireField.height,
       values: values)
-    // A state layout takes the active child's size, so it drops its own padding: the reference
-    // reports an 80x80 container for an 80x80 child behind a 20pt padding, not 120x120.
-    let modifierChain =
-      node.stateIndexID != nil
-      ? (padding: NativeSwiftInsets(), insets: NativeSwiftModifierChainInsets.none)
-      : try Self.modifierChain(of: node) { try resolvedFloat($0, $1, values: values) }
+    let modifierChain = try Self.modifierChain(of: node) {
+      try resolvedFloat($0, $1, values: values)
+    }
 
     return NativeSwiftNodeSnapshot(
       kind: node.kind,
@@ -435,12 +432,16 @@ extension NativeSwiftDocumentSession {
   private static func modifierChain(
     of node: ParsedNode, resolve: (UInt32, String) throws -> Float
   ) rethrows -> (padding: NativeSwiftInsets, insets: NativeSwiftModifierChainInsets) {
-    // Without a padding every inset is zero, so no decoration can sit outside the clip.
+    // Without a padding every inset is zero, so no decoration can sit outside the clip. A state
+    // layout takes its active child's size, so it drops its own padding: the reference reports
+    // an 80x80 container for an 80x80 child behind a 20pt padding, not 120x120.
     let hasPadding = node.layoutModifiers.contains { modifier in
       if case .padding = modifier { return true }
       return false
     }
-    guard hasPadding else { return (NativeSwiftInsets(), NativeSwiftModifierChainInsets.none) }
+    guard hasPadding, node.stateIndexID == nil else {
+      return (NativeSwiftInsets(), NativeSwiftModifierChainInsets.none)
+    }
     var (sum, outer) = (NativeSwiftInsets(), NativeSwiftInsets())
     var (background, border, clip) = (NativeSwiftInsets(), NativeSwiftInsets(), NativeSwiftInsets())
     var (widthSeen, heightSeen, backgroundSeen, borderSeen) = (false, false, false, false)
@@ -460,12 +461,17 @@ extension NativeSwiftDocumentSession {
         (outer.top, outer.bottom) = (sum.top, sum.bottom)
       case .width, .height: break
       case .background:
-        (backgroundSeen, background, backgroundPrecedesClip) = (true, sum, false)
+        background = sum
+        backgroundSeen = true
+        backgroundPrecedesClip = false
       case .border:
-        (borderSeen, border, borderPrecedesClip) = (true, sum, false)
+        border = sum
+        borderSeen = true
+        borderPrecedesClip = false
       case .clip:
         clip = sum
-        (backgroundPrecedesClip, borderPrecedesClip) = (backgroundSeen, borderSeen)
+        backgroundPrecedesClip = backgroundSeen
+        borderPrecedesClip = borderSeen
       }
     }
     return (

@@ -1275,7 +1275,8 @@
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
       guard isUserInteractionEnabled, !isHidden, alpha > 0.01 else { return nil }
       let isInside = self.point(inside: point, with: event)
-      if clipsToBounds, !isInside { return nil }
+      // An inset clip is a mask, not `clipsToBounds`, and still keeps touches inside the box.
+      if clipsToBounds || layer.mask != nil, !isInside { return nil }
       if clipsToBounds, layer.cornerRadius > 0,
         !UIBezierPath(roundedRect: bounds, cornerRadius: layer.cornerRadius).contains(point)
       {

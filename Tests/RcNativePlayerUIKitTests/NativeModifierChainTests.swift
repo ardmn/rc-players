@@ -85,24 +85,27 @@ enum ModifierChainDocument {
       ])
   }
 
-  /// A `canvasSide`-square document with the box `paddedBoxID` at its top left, laid out with
-  /// `modifiers`; with `child`, the box's content starts with a square child of that side and
-  /// color.
-  /// The padding before a rounded clip whose box holds a clickable child offset by half its side,
-  /// so the child overflows the clip into the right padding.
+  /// The padding before a rounded clip, in a box whose clickable child is offset past the clip's
+  /// right edge, across the padding and out of the box.
   static let clipInset = side / 2
+  static let childOffset = clipInset * 3 / 2
   static var childOverflowingAnInsetClip: Data {
     decorated(
       [.padding(clipInset), .roundedClip(radius: 2), .width(side), .height(side)],
-      child: (side: side, color: .blue), childModifiers: [.offset(x: side / 2), .click])
+      child: (side: side, color: .blue), childModifiers: [.offset(x: childOffset), .click])
   }
-  /// Points on the overflowing child: 2 points inside the clip's right edge, and 2 points past it
-  /// in the padding, which still takes touches: AndroidX `Component.onTouchDown` tests only the box.
+  /// Points on that child, 2 points from each edge: inside the clip, in the padding past the clip
+  /// (which still takes touches), and past the box.
   static let insideInsetClip = CGPoint(
     x: CGFloat(clipInset + side - 2), y: CGFloat(clipInset + side / 2))
   static let pastInsetClip = CGPoint(
     x: CGFloat(clipInset + side + 2), y: CGFloat(clipInset + side / 2))
+  static let pastTheBox = CGPoint(
+    x: CGFloat(clipInset * 2 + side + 2), y: CGFloat(clipInset + side / 2))
 
+  /// A `canvasSide`-square document with the box `paddedBoxID` at its top left, laid out with
+  /// `modifiers`; with `child`, the box's content starts with a square child of that side and
+  /// color.
   static func decorated(
     _ modifiers: [Modifier], child: (side: Float, color: Color)? = nil,
     childModifiers: [Modifier] = []
@@ -513,6 +516,7 @@ extension NativeTestWire {
     @Test func aChildOutsideAnInsetClipStillTakesAClick() throws {
       #expect(try Self.tapCount(afterClickingAt: Document.insideInsetClip) == 1)
       #expect(try Self.tapCount(afterClickingAt: Document.pastInsetClip) == 1)
+      #expect(try Self.tapCount(afterClickingAt: Document.pastTheBox) == 0)
     }
 
     /// Each component's laid-out frame, by component id, as the conformance tree reports it.
@@ -654,48 +658,11 @@ extension NativeTestWire {
       #expect(view.hitTest(Document.pastInsetClip, with: nil) != nil)
     }
 
-    /// Paddings that cancel out in the insets can still put a large padding outside the size, so
-    /// the outer padding is held to the coordinate limit as the insets are.
-    @Test func anOuterPaddingBeyondTheCoordinateLimitIsRefused() throws {
-      let outsideLeft: Float = 1_000
-      let limit = Double(outsideLeft) / 2
-      let document = Document.cancellingPaddings(outsideLeft: outsideLeft)
-      let limits = try RemoteComposeNativeExecutionLimits(maximumCoordinateMagnitude: limit)
+    /// AndroidX `Component.onTouchDown` refuses a point outside the clipped component's box.
+    @Test func aChildPastAnInsetClippedBoxTakesNoTap() throws {
+      let view = try ModifierChainPixels.view(Document.childOverflowingAnInsetClip)
 
-      #expect(
-        throws: RemoteComposeNativeLimitError.coordinateTooLarge(
-          componentID: Document.paddedBoxID, field: "layout", actual: Double(outsideLeft),
-          maximum: limit)
-      ) {
-        try NativeAppKitWindowController.renderFrame(data: document, executionLimits: limits)
-      }
-    }
-  }
-#endif
-
-#if canImport(UIKit)
-  @MainActor @Suite struct NativeUIKitModifierChainTests {
-    private typealias Document = ModifierChainDocument
-
-    /// A mask hides a child outside an inset clip, so a tap there does not reach it either.
-    @Test func aChildOutsideAnInsetClipTakesNoTap() throws {
-      let side = CGFloat(Document.side)
-      // Wider than the 2-point probe step below; offset by half its side, the child overflows
-      // the clip into the right padding.
-      let outer = side / 2
-      let view = try ModifierChainPixels.view(
-        Document.decorated(
-          [
-            .padding(Float(outer)), .roundedClip(radius: 2), .width(Float(side)),
-            .height(Float(side)),
-          ],
-          child: (side: Float(side), color: .blue),
-          childModifiers: [.offset(x: Float(side / 2)), .click]))
-      let insideClip = CGPoint(x: outer + side - 2, y: outer + side / 2)
-      let inRightPadding = CGPoint(x: outer + side + 2, y: outer + side / 2)
-
-      #expect(view.hitTest(insideClip, with: nil) != nil)
-      #expect(view.hitTest(inRightPadding, with: nil) == nil)
+      #expect(view.hitTest(Document.pastTheBox, with: nil) == nil)
     }
 
     /// Paddings that cancel out in the insets can still put a large padding outside the size, so
