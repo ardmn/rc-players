@@ -1198,28 +1198,9 @@ package final class RemoteWriter {
         (type, valueID) = (HostNamedAction.stringType, try stringID(string))
       }
       return .hostNamedAction(HostNamedAction(textId: nameID, type: type, valueId: valueID))
-    case .setDouble(let variable, let value):
-      return .valueFloatChangeActionOperation(
-        ValueFloatChangeActionOperation(
-          targetValueId: try floatID(RemoteFloat(variable).node),
-          value: try Self.finite(Float(value))))
-    case .setInt(let variable, let value):
-      return .valueIntegerChangeActionOperation(
-        ValueIntegerChangeActionOperation(
-          targetValueId: try intID(variable), value: try Self.int32(value)))
     case .setVisibility(let variable, let value):
       return .valueIntegerChangeActionOperation(
         ValueIntegerChangeActionOperation(targetValueId: try intID(variable), value: value.wire))
-    case .setBool(let variable, let value):
-      return .valueIntegerChangeActionOperation(
-        ValueIntegerChangeActionOperation(
-          targetValueId: try intID(RemoteBool(variable).int.node), value: value ? 1 : 0))
-    case .toggle(let variable):
-      let current = RemoteBool(variable)
-      return .valueIntegerExpressionChangeActionOperation(
-        ValueIntegerExpressionChangeActionOperation(
-          targetValueId: Self.longID(try intID(current.int.node)),
-          valueExpressionId: Self.longID(try intID((!current).int.node))))
     case .setFloatTo(let variable, let newFloat):
       let target = try floatID(variable)
       if let constant = newFloat.constant {
