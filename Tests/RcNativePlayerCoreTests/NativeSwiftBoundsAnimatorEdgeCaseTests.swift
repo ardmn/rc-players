@@ -118,10 +118,8 @@ import Testing
     #expect(!host.animator.needsNextFrame)
   }
 
-  /// A clock that goes back before the motion's start shows the motion's origin until the clock
-  /// reaches the start again, then replays it and lands, as AndroidX's oracle
-  /// `clock-back-mid-clock` does: its elapsed time is negative and the eased progress 0
-  /// (AnimateMeasure.java:284-287).
+  /// Before the motion's start the eased progress is 0, so the origin shows until the clock reaches
+  /// the start again: AndroidX's `clock-back-mid-clock` oracle (AnimateMeasure.java:284-287).
   @Test func aClockGoingBackBeforeTheStartShowsTheOriginUntilTheStartAndStillLands() {
     let start = Clock.laterMotionStartSeconds
     var host = AnimatingHost()
