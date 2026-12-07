@@ -50,11 +50,11 @@ extension NativeSwiftBoundsAnimator {
     /// AndroidX keeps the old start time instead: bug D42, fixed by CL 4474075.
     func restarted(
       towards target: NativeSwiftComponentBounds, at timeSeconds: TimeInterval,
-      from origin: NativeSwiftComponentBounds? = nil, spec newSpec: NativeSwiftAnimationSpec?
+      from origin: NativeSwiftComponentBounds? = nil, spec newSpec: NativeSwiftAnimationSpec
     ) -> Motion {
       Motion(
         origin: origin ?? bounds(at: timeSeconds), target: target, startSeconds: timeSeconds,
-        spec: newSpec ?? .default)
+        spec: newSpec)
     }
 
     private static let millisecondsPerSecond = TimeInterval(

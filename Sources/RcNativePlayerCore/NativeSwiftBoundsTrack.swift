@@ -40,6 +40,7 @@ extension NativeSwiftBoundsAnimator {
     let mayAnimate =
       startsMotion && component.allowsAnimation
       && component.animationSpecID != NativeSwiftAnimationSpec.disabledID
+    let spec = component.animationSpec ?? .default
     let motion: Motion?
     switch previous.motion {
     case .some(let running) where running.target == laidOut:
@@ -48,11 +49,11 @@ extension NativeSwiftBoundsAnimator {
     case .some(let running) where mayAnimate:
       motion = running.restarted(
         towards: laidOut, at: timeSeconds, from: clockWentBack ? previous.shownBounds : nil,
-        spec: component.animationSpec)
+        spec: spec)
     case .none where mayAnimate && laidOut != previous.shownBounds:
       motion = Motion(
         origin: previous.shownBounds, target: laidOut, startSeconds: timeSeconds,
-        spec: component.animationSpec ?? .default)
+        spec: spec)
     default:
       // Nothing to animate, or animations are off: the change shows on this frame.
       motion = nil

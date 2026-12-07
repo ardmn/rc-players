@@ -34,7 +34,7 @@ import Foundation
   /// are drawn, as AndroidX's system clock. A component a frame does not lay out keeps its state
   /// and asks for frames until its motion's time is over.
   public mutating func beginFrame(at timeSeconds: TimeInterval) {
-    clockWentBack = timeSeconds < frameTimeSeconds
+    clockWentBack = timeSeconds.isFinite && timeSeconds < frameTimeSeconds
     if timeSeconds.isFinite { frameTimeSeconds = timeSeconds }
     frameNumber += 1
     landing = landing.afterFrame
