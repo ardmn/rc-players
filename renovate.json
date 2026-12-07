@@ -3,7 +3,25 @@
   "extends": [
     "github>yschimke/renovate-config"
   ],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "rc-player-rune's `[patch.crates-io]` entries, which Renovate's cargo manager does not read. Each names a crate Rune vendors and patches in its own repository; they must sit on the same revision as the `rune` dependency, or a new `rune` calls into an older patched crate (#1076 broke `parley_engine` that way; #1079 fixed it). Matched only inside the `[patch.crates-io]` table so the `rune` line itself stays with the cargo manager, and modelled as that manager models a git `rev` (git-refs, the URL as packageName, the rev as currentDigest), so the packageRule below groups all ten into one PR.",
+      "managerFilePatterns": ["/^rc-player-rune/Cargo\\.toml$/"],
+      "matchStringsStrategy": "recursive",
+      "matchStrings": [
+        "\\[patch\\.crates-io\\]\\n(?:[^\\[\\n][^\\n]*\\n|\\n)*",
+        "(?<depName>[A-Za-z0-9_-]+) = \\{ git = \"(?<packageName>https://github\\.com/anomalyco/rune)\", rev = \"(?<currentDigest>[0-9a-f]{40})\" \\}"
+      ],
+      "datasourceTemplate": "git-refs"
+    }
+  ],
   "packageRules": [
+    {
+      "description": "Move `rune` and its `[patch.crates-io]` crates (the custom manager above) in one PR, on one revision: Rune's own manifest patches the same crates from that same commit, so a `rune` bump without them can stop compiling (#1076).",
+      "matchPackageNames": ["https://github.com/anomalyco/rune"],
+      "groupName": "rune"
+    },
     {
       "matchUpdateTypes": ["major"],
       "minimumReleaseAge": "14 days"
