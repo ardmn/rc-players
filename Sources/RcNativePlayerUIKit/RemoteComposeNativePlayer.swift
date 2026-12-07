@@ -243,6 +243,8 @@
     /// of that host's writes to the name it is (`hostWriteCounts`). Nil for a `set*` call or a
     /// gesture.
     var hostWrite: UInt64?
+    /// How many times text editing had been turned off when this input was queued.
+    var textEditingRevision: UInt64 = 0
   }
 
   private struct NativeFrameRequest {
@@ -416,14 +418,18 @@
     }
 
     /// Allows a document's plain single-line TextInputLayout to present a platform text editor.
-    /// Turning it off closes an open editor and discards its unsent draft; a draft already in the
-    /// input queue is still applied.
+    /// Turning it off closes an open editor; no draft is applied after that, queued ones included.
     public var allowsDocumentTextEditing = false {
       didSet {
-        if !allowsDocumentTextEditing { cancelPendingTextInput() }
+        if !allowsDocumentTextEditing {
+          textEditingRevision &+= 1
+          cancelPendingTextInput()
+        }
         documentView?.textEditor.isEnabled = allowsDocumentTextEditing
       }
     }
+    /// How many times text editing was turned off; a draft queued before the latest is dropped.
+    private var textEditingRevision: UInt64 = 0
     /// The newest editor draft the document has not answered yet.
     var pendingTextInput: NativeTextDraftDelivery?
 
@@ -1335,7 +1341,9 @@
       }
       guard isSceneActive,
         presentation.inputs.append(
-          NativePendingInput(input: input, reply: reply, hostWrite: hostWrite),
+          NativePendingInput(
+            input: input, reply: reply, hostWrite: hostWrite,
+            textEditingRevision: textEditingRevision),
           mergingWithLast: Self.coalescedScrollLayouts)
       else {
         reply?(.deferred)
@@ -1458,6 +1466,11 @@
         pending.reply?(.deferred)
         return
       }
+      // Checked after staging, so a draft in flight when editing was turned off is dropped too.
+      if isDraftFromBeforeEditingWasTurnedOff(pending) {
+        pending.reply?(.refused)
+        return
+      }
       switch result {
       case .success(let update):
         onInputApplied?(pending.input)
@@ -1494,6 +1507,12 @@
         }
         pending.reply?(.refused)
       }
+    }
+
+    /// Whether `pending` is an editor draft queued before text editing was last turned off.
+    private func isDraftFromBeforeEditingWasTurnedOff(_ pending: NativePendingInput) -> Bool {
+      guard case .textInput = pending.input else { return false }
+      return pending.textEditingRevision != textEditingRevision
     }
 
     /// How the open session took one input.

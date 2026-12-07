@@ -13,6 +13,8 @@
     private let inputQueueCapacity = nativePlayerInputCapacity
     /// Writes queued past a full queue, so some wait for room while the edit is offered.
     private let writesBeyondQueueCapacity = 44
+    /// Writes that keep a draft queued behind outstanding work, with room left in the queue.
+    private let writesThatKeepADraftQueued = 32
     /// Below every component of both documents, so a tap there closes the editor.
     private let pointOutsideEveryComponent = CGPoint(x: 150, y: 96)
     private let compositionText = "漢字"
@@ -501,6 +503,29 @@
 
     // MARK: Queued input
 
+    @Test(arguments: [false, true])
+    func turningEditingOffAppliesNoDraftThatIsAlreadyQueued(turnedBackOn: Bool) async throws {
+      let (view, window, document) = try await openEditable(
+        data: Document.named(branches: .besideInput))
+      defer { window.isHidden = true }
+      let editor = try await startEditing(document, on: label(in: document))
+      let writes = switchBranches(of: view, times: writesThatKeepADraftQueued)
+
+      let queuedAtDisable = await Task { @MainActor in
+        let queued = view.queuedInputCount
+        type("queued draft", into: editor)
+        view.allowsDocumentTextEditing = false
+        if turnedBackOn { view.allowsDocumentTextEditing = true }
+        return queued
+      }.value
+
+      #expect(queuedAtDisable > 0)
+      for write in writes { #expect(await write.value) }
+      try await waitUntil("the queue drains") { !view.hasOutstandingInput }
+      #expect(try mirror(in: mountedDocument(in: view)).text == Document.initialText)
+      #expect(!descendants(of: view).contains { $0 is UITextField })
+    }
+
     @Test func aDeferredEditKeepsItsDraftUntilTheQueueHasRoom() async throws {
       let (view, window, document) = try await openEditable(
         data: Document.named(branches: .besideInput))
@@ -565,8 +590,7 @@
         mirrorAtReopen = mirror.text
         return state
       }
-      // Keeps the final draft behind outstanding work, with room to queue it at once.
-      let writes = switchBranches(of: view, times: 32)
+      let writes = switchBranches(of: view, times: writesThatKeepADraftQueued)
 
       let queuedAtDismissal = await Task { @MainActor in
         let queued = view.queuedInputCount
