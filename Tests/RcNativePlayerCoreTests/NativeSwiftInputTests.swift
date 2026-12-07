@@ -1,7 +1,155 @@
 import Testing
-@testable import RcNativePlayerCore
+@testable @_spi(RemoteComposeController) import RcNativePlayerCore
 
 @Suite struct NativeSwiftInputTests {
+  private let textInputID = 10
+  private let boundLabelID = 11
+  private let textID = 20
+  private let derivedID = 21
+  private let suffixTextID = 22
+  private let nestedFieldID = 12
+  private let nestedLabelID = 13
+  private typealias Attribute = NativeSwiftTextInputAttribute
+  /// AndroidX `RcScope.EditableText` / `RcScope.TextInputLayout` defaults.
+  private static let editableTextDefaults: [(Attribute, Int)] = [
+    (.keyboardType, Attribute.textKeyboard),
+    (.imeAction, Attribute.defaultIMEAction),
+    (.inputFlags, Attribute.singleLine),
+  ]
+
+  /// A text input over `textID` whose CoreText is `boundLabelID`, then a mirror CoreText reading
+  /// `textID` merged with a suffix (`derivedText`) or `textID` itself.
+  private func openTextInput(
+    attributes: [(Attribute, Int)] = editableTextDefaults, initialText: String? = "initial",
+    computed: Bool = false, nestedField: Bool = false, namedText: String? = nil
+  ) throws -> NativeSwiftDocumentSession {
+    try ResolutionTestDocument.session { document in
+      if let initialText { document.text(id: textID, initialText) }
+      if let namedText {
+        document.namedVariable(
+          id: textID, type: NativeSwiftNamedVariableType.string, name: namedText)
+      }
+      document.text(id: suffixTextID, " shown")
+      document.textMerge(into: derivedID, textID, suffixTextID)
+      if computed { document.textFromFloat(textID, .literal(1)) }
+      document.root { root in
+        root.textInput(componentID: textInputID, textID: textID, attributes: attributes) { field in
+          if nestedField {
+            // The nested input uses the same data id and has an earlier matching CoreText.
+            field.textInput(
+              componentID: nestedFieldID, textID: textID,
+              attributes: [(.inputFlags, Attribute.singleLine)]
+            ) { $0.coreText(textID, componentID: nestedLabelID) }
+          }
+          field.coreText(textID, componentID: boundLabelID)
+        }
+        root.coreText(derivedID)
+      }
+    }
+  }
+
+  @Test func textInputKeepsItsWireIdentityAndUpdatesDependentText() throws {
+    let session = try openTextInput()
+    let decomposed = "e\u{301}"
+    let before = try session.snapshot()
+    #expect(before.root.children.first?.componentKind == "TextInputLayout")
+    #expect(before.root.children.last?.text?.value == "initial shown")
+    #expect(session.textInput(componentID: textInputID)?.labelComponentID == boundLabelID)
+    #expect(session.textInputValue(componentID: textInputID) == "initial")
+
+    try session.editTextInput("é", componentID: textInputID)
+    try session.editTextInput(decomposed, componentID: textInputID)
+
+    let after = try session.snapshot()
+    let visible = try #require(after.root.children.first?.children.first?.text?.value)
+    #expect(visible.utf8.elementsEqual(decomposed.utf8))
+    #expect(after.root.children.last?.text?.value == "é shown")
+  }
+
+  @Test func aRestoredEditShowsThePreviousTextAgain() throws {
+    let session = try openTextInput()
+    _ = try session.snapshot()
+
+    let checkpoint = try session.editTextInput("typed", componentID: textInputID)
+    _ = try session.snapshot()
+    session.restoreTextInput(checkpoint)
+
+    #expect(session.textInputValue(componentID: textInputID) == "initial")
+    #expect(try session.snapshot().root.children.last?.text?.value == "initial shown")
+  }
+
+  @Test func aRestoredEditLeavesTheNamedTextUnwritten() throws {
+    let session = try openTextInput(namedText: "USER:name")
+
+    let checkpoint = try session.editTextInput("typed", componentID: textInputID)
+    session.restoreTextInput(checkpoint)
+
+    #expect(session.writtenNamedValues().isEmpty)
+  }
+
+  @Test func aRestoredEditGivesTheTextBackToTheHostThatSetIt() throws {
+    let name = "USER:name"
+    let hostText = "from host"
+    let session = try openTextInput(namedText: name)
+    #expect(session.setNamedValue(.text(hostText), for: name))
+
+    let checkpoint = try session.editTextInput("typed", componentID: textInputID)
+    session.restoreTextInput(checkpoint)
+
+    #expect(try session.snapshot().hostStrings == [hostText])
+    #expect(session.textInputValue(componentID: textInputID) == hostText)
+  }
+
+  @Test func nestedTextInputKeepsItsOwnLabelWhenTheTextIDIsShared() throws {
+    let session = try openTextInput(nestedField: true)
+
+    #expect(session.textInput(componentID: textInputID)?.labelComponentID == boundLabelID)
+    #expect(session.textInput(componentID: nestedFieldID)?.labelComponentID == nestedLabelID)
+  }
+
+  @Test func textInputRefusesUnboundedEditsAndNonEditableIDs() throws {
+    let session = try openTextInput()
+    let emojiCountPastTheStringLimit =
+      NativeSwiftDocumentDecoder.maximumStringBytes / "🏡".utf8.count + 1
+
+    #expect(throws: NativeSwiftCoreError.self) {
+      try session.editTextInput("line one\nline two", componentID: textInputID)
+    }
+    #expect(throws: NativeSwiftCoreError.self) {
+      try session.editTextInput(
+        String(repeating: "🏡", count: emojiCountPastTheStringLimit), componentID: textInputID)
+    }
+    #expect(throws: NativeSwiftCoreError.self) {
+      try session.editTextInput("ignored", componentID: boundLabelID)
+    }
+    #expect(session.textInputValue(componentID: textInputID) == "initial")
+  }
+
+  /// A text input the player cannot present as a plain single-line field.
+  enum UnsupportedTextInput: CaseIterable {
+    case withoutSingleLineFlag, passwordKeyboard, duplicateAttribute, withoutDataText,
+      computedText, multiLineText
+  }
+
+  @Test(arguments: UnsupportedTextInput.allCases)
+  func unsupportedTextInputIsRefusedAtOpen(_ input: UnsupportedTextInput) {
+    let singleLine: (Attribute, Int) = (.inputFlags, Attribute.singleLine)
+    // AndroidX `TextInputLayout.KEYBOARD_PASSWORD` (<https://android.googlesource.com/platform/frameworks/support/+/66ea9cc404a424fed77dbc050d7e6d3143ec8a6f/compose/remote/remote-core/src/main/java/androidx/compose/remote/core/operations/layout/managers/TextInputLayout.java#80>).
+    let passwordKeyboard = 7
+
+    #expect(throws: NativeSwiftCoreError.self) {
+      switch input {
+      case .withoutSingleLineFlag: _ = try openTextInput(attributes: [])
+      case .passwordKeyboard:
+        _ = try openTextInput(attributes: [singleLine, (.keyboardType, passwordKeyboard)])
+      case .duplicateAttribute: _ = try openTextInput(attributes: [singleLine, singleLine])
+      case .withoutDataText: _ = try openTextInput(initialText: nil)
+      case .computedText: _ = try openTextInput(computed: true)
+      case .multiLineText: _ = try openTextInput(initialText: "line one\nline two")
+      }
+    }
+  }
+
   @Test func oversizedUnicodeEditIsRejectedWithoutChangingDocumentText() throws {
     let session = try NativeSwiftDocumentSession.open(data: NativeTestFixtures.data("message-inputs.rc"))
     let before = try session.snapshot()
@@ -81,4 +229,29 @@ import Testing
     }
   }
 
+}
+
+extension Writer {
+  /// Writes a `TextInputLayout` over `textID` with its sparse `attributes`, then `body`, then
+  /// its container end.
+  fileprivate func textInput(
+    componentID: Int, textID: Int, attributes: [(NativeSwiftTextInputAttribute, Int)],
+    _ body: (Writer) -> Void
+  ) {
+    container(body) { field in
+      field.u8(NativeSwiftWireOpcode.layoutTextInput).int(componentID)
+        .int(ResolutionTestDocument.noLayoutAnimation).int(textID).u16(attributes.count)
+      for (attribute, value) in attributes { field.u8(attribute.rawValue).int(value) }
+    }
+  }
+
+  /// A CoreText reading `textID`, with its component id when given.
+  fileprivate func coreText(_ textID: Int, componentID: Int? = nil) {
+    let properties = [(NativeSwiftTextProperty.componentID, componentID)]
+      .compactMap { property, value in value.map { (property, $0) } }
+    container({ _ in }) { text in
+      text.u8(NativeSwiftWireOpcode.coreText).int(textID).u16(properties.count)
+      for (property, value) in properties { text.u8(property).int(value) }
+    }
+  }
 }

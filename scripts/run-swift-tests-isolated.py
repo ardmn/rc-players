@@ -9,9 +9,11 @@ lists them, and runs each with an exact `--filter`, so every result stands on it
     scripts/run-swift-tests-isolated.py                          # every test except the fuzz suite
     scripts/run-swift-tests-isolated.py --filter NativeLayout    # only ids matching a regex
     scripts/run-swift-tests-isolated.py --skip ''                # include the fuzz suite too
+    scripts/run-swift-tests-isolated.py --filter Journey --require-ran  # a skipped test fails
 
 Writes `results.tsv`, `summary.md` and one log per test under `--out`, appends the summary to
-`$GITHUB_STEP_SUMMARY` when set, and exits non-zero if any test failed, timed out or matched nothing.
+`$GITHUB_STEP_SUMMARY` when set, and exits non-zero if any test failed, timed out or matched nothing,
+or, with `--require-ran`, was skipped.
 """
 import argparse
 import os
@@ -35,6 +37,9 @@ def parse_args():
     )
     parser.add_argument("--timeout", type=int, default=600, help="seconds per test (default 600)")
     parser.add_argument("--out", default=str(REPO / "build" / "swift-tests-isolated"))
+    parser.add_argument(
+        "--require-ran", action="store_true",
+        help="fail a skipped test, such as one gated on an environment variable that is unset")
     return parser.parse_args()
 
 
@@ -82,6 +87,9 @@ def classify(code, timed_out, log):
         return "timeout"
     if code != 0:
         return "fail"
+    # swift-testing prints `➜ Test name() skipped.` (or `skipped: "reason"`) and exits 0.
+    if re.search(r"^\S+ Test .*\) skipped[.:]", log, re.MULTILINE):
+        return "skipped"
     # An exact filter that matched nothing still exits 0; that is a runner problem, not a pass.
     ran_swift_testing = re.search(r"Test run with [1-9]\d* tests?", log)
     ran_xctest = re.search(r"Executed [1-9]\d* tests?", log)
@@ -123,8 +131,10 @@ def main():
         for test, status, elapsed, log_path in results:
             tsv.write(f"{test}\t{status}\t{elapsed:.2f}\t{log_path.relative_to(out)}\n")
 
-    counts = {s: sum(1 for r in results if r[1] == s) for s in ("pass", "fail", "timeout", "empty")}
-    problems = [r for r in results if r[1] != "pass"]
+    statuses = ("pass", "skipped", "fail", "timeout", "empty")
+    counts = {s: sum(1 for r in results if r[1] == s) for s in statuses}
+    accepted = {"pass"} if args.require_ran else {"pass", "skipped"}
+    problems = [r for r in results if r[1] not in accepted]
     lines = [
         "## Swift tests, one process each",
         "",

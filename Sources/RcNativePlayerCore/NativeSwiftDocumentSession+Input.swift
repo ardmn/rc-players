@@ -1,5 +1,15 @@
 import Foundation
 
+/// A text input's DATA_TEXT before an edit whose frame the host might refuse.
+@_spi(RemoteComposeController)
+public struct NativeSwiftTextInputCheckpoint: Sendable {
+  let session: ObjectIdentifier
+  let textID: Int
+  let override: String?
+  let wasWritten: Bool
+  let wasHostText: Bool
+}
+
 // Taps, gestures, events and the document actions they run.
 extension NativeSwiftDocumentSession {
   /// A tap on `componentID`; see `gesture`.
@@ -7,6 +17,97 @@ extension NativeSwiftDocumentSession {
     stateLock.lock()
     defer { stateLock.unlock() }
     return try gesture(.tap, componentID: componentID, sample: nil, timeSeconds: timeSeconds)
+  }
+
+  @_spi(RemoteComposeController)
+  public var hasTextInputs: Bool { document.hasTextInputs }
+
+  @_spi(RemoteComposeController)
+  public func textInputValue(componentID: Int) -> String? {
+    stateLock.lock()
+    defer { stateLock.unlock() }
+    return document.nodes[componentID]?.textInputID.flatMap { texts[$0] }
+  }
+
+  /// The text and first CoreText bound to it, if present, for a native editor to present.
+  @_spi(RemoteComposeController)
+  public func textInput(componentID: Int) -> (value: String, labelComponentID: Int?)? {
+    stateLock.lock()
+    defer { stateLock.unlock() }
+    guard let node = document.nodes[componentID], let textID = node.textInputID,
+      let currentText = texts[textID]
+    else { return nil }
+    // The wire reader caps both node count and depth. Traverse only on activation in wire order.
+    var pending = Array(node.children.reversed())
+    while let child = pending.popLast() {
+      if child.componentKind == NativeSwiftNodeSnapshot.coreTextComponentKind,
+        child.text?.textID == textID
+      {
+        return (currentText, child.componentID)
+      }
+      // A nested input owns the CoreText it wraps, even if the two layouts share a DATA_TEXT.
+      if child.textInputID == nil { pending.append(contentsOf: child.children.reversed()) }
+    }
+    return (currentText, nil)
+  }
+
+  /// Why a plain single-line text input cannot hold `text`, or `nil` when it can.
+  @_spi(RemoteComposeController)
+  public static func textInputRefusal(_ text: String) -> String? {
+    if text.utf8.count > NativeSwiftDocumentDecoder.maximumStringBytes {
+      return "Text input exceeds \(NativeSwiftDocumentDecoder.maximumStringBytes) UTF-8 bytes"
+    }
+    if text.contains(where: \.isNewline) {
+      return "\(NativeSwiftNodeSnapshot.textInputComponentKind) requires single-line text"
+    }
+    return nil
+  }
+
+  /// Updates a text input's DATA_TEXT. The next resolution publishes its dependent values.
+  ///
+  /// - Returns: The DATA_TEXT as it was, for `restoreTextInput(_:)` if the host refuses the frame
+  ///   the edit resolves to.
+  /// - Throws: `NativeSwiftCoreError` when `componentID` is not a text input or the input cannot
+  ///   hold `editedText`; the DATA_TEXT keeps its value.
+  @_spi(RemoteComposeController)
+  @discardableResult
+  public func editTextInput(_ editedText: String, componentID: Int) throws
+    -> NativeSwiftTextInputCheckpoint
+  {
+    stateLock.lock()
+    defer { stateLock.unlock() }
+    guard let textID = document.nodes[componentID]?.textInputID, let previous = texts[textID]
+    else {
+      throw NativeSwiftCoreError.malformed(
+        offset: 0, reason: "Component \(componentID) is not an editable text input")
+    }
+    if let refusal = Self.textInputRefusal(editedText) {
+      throw NativeSwiftCoreError.malformed(offset: 0, reason: refusal)
+    }
+
+    let checkpoint = NativeSwiftTextInputCheckpoint(
+      session: ObjectIdentifier(self), textID: textID, override: textOverrides[textID],
+      wasWritten: writtenIntegerAndTextIDs.contains(textID),
+      wasHostText: hostTextIDs.contains(textID))
+    if !editedText.utf8.elementsEqual(previous.utf8) {
+      setText(textID, editedText)
+      hostTextIDs.remove(textID)
+      invalidateResolution()
+    }
+    return checkpoint
+  }
+
+  /// Puts a text input's DATA_TEXT back as `editTextInput(_:componentID:)` found it.
+  @_spi(RemoteComposeController)
+  public func restoreTextInput(_ previous: NativeSwiftTextInputCheckpoint) {
+    precondition(previous.session == ObjectIdentifier(self))
+    stateLock.lock()
+    defer { stateLock.unlock() }
+    let textID = previous.textID
+    overrideText(textID: textID, text: previous.override)
+    if !previous.wasWritten { writtenIntegerAndTextIDs.remove(textID) }
+    if previous.wasHostText { hostTextIDs.insert(textID) }
+    invalidateResolution()
   }
 
   /// Effects emitted while resolving the latest frame. Draining prevents layout refinements from

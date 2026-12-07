@@ -380,7 +380,11 @@ platform layer and `RcComposePlayerSwiftUITests` for the SwiftUI overlay's contr
 the native fallback. Run them on the Mac with `RC_COMPOSE_PLAYER_NATIVE_ONLY=1 swift test` —
 native-only mode keeps the Kotlin binary target out of the package graph — and on an iOS simulator
 with `scripts/check-native-swift-ios-tests.sh`. On Linux the manifest declares only the core and its
-tests, so `swift test --filter RcNativePlayerCoreTests` runs there too.
+tests, so `swift test --filter RcNativePlayerCoreTests` runs there too. The AppKit keyboard journey
+takes the Mac's focus, so it is skipped unless you ask for it:
+`RC_APPKIT_KEYBOARD_JOURNEY=1 scripts/run-swift-tests-isolated.py --filter NativeAppKitKeyboardJourneyTests --require-ran`
+runs each journey test in its own process. It fails a test that exits non-zero, that exits before
+swift-testing's summary of at least one test, or that was skipped because the variable is unset.
 
 [`samples/apple-player`](samples/apple-player/) is the full application check: a SwiftUI document
 player linked against the current release XCFramework build, built in CI for the arm64 iOS
