@@ -23,6 +23,11 @@
       "groupName": "rune"
     },
     {
+      "description": "Rune moves on nearly every upstream commit, and each digest bump is a PR that rebuilds the native player. Take it once a week (Renovate's `schedule:weekly` window) rather than as each commit lands; the PR carries the latest revision when the window opens.",
+      "matchPackageNames": ["https://github.com/anomalyco/rune"],
+      "schedule": ["* 0-3 * * 1"]
+    },
+    {
       "matchUpdateTypes": ["major"],
       "minimumReleaseAge": "14 days"
     },
