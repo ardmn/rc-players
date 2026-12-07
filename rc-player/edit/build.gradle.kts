@@ -84,6 +84,15 @@ kotlin {
 // change would pass CI silently. Wire it explicitly — the gate is only worth having if it runs.
 tasks.named("check") { dependsOn("checkKotlinAbi") }
 
+// `RcEditStreamBrowserFixturesTest` writes `build/edit-stream-fixtures/`, which CI's Wasm replay
+// (`scripts/rc-edit-stream/replay.test.mjs`) reads. Declared as an output so a `jvmTest` taken from
+// the build cache restores the fixtures too; undeclared, a cache hit left the directory missing.
+tasks.named<Test>("jvmTest") {
+  outputs
+    .dir(layout.buildDirectory.dir("edit-stream-fixtures"))
+    .withPropertyName("editStreamFixtures")
+}
+
 composeAiMavenPublishing {
   coordinates(
     artifactId = "rc-player-edit",
