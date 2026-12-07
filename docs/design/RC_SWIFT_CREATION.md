@@ -116,7 +116,7 @@ name.
 | Local state | `@RemoteState private var isOn = false` (`RemoteBool`, `RemoteInt`, `RemoteFloat`, `RemoteString`), `$isOn` and `@RemoteBinding` | one unnamed `IntegerConstant`, `FloatConstant` or `TextData` per insertion of the view |
 | Conditions | `RemoteBool` and `RemoteInt`: `== != < <= > >=`, `&&`, `\|\|`, `!`, `+ - * / %` over variables; `RemoteInt(.hour)` and the other player values; `RemoteInt(truncating:)` a float; `< <= > >=` on `RemoteFloat` | `IntegerExpression`, a float read through its integer view |
 | Expressions | `+ - * /`, `min`, `max`, `magnitude`, `clamped(to:)` on `RemoteFloat` and on `Double` variables | one `FloatExpression` per expression, in reverse-Polish order |
-| Text from values | interpolation: `"\(x, decimals: 2)"`, `"\(variable)"`, `"\(count + 1)"` for a `RemoteInt`; `RemoteFloat(_:)` of a `RemoteInt` | `TextFromFloat` (an integer through its float view), `TextMerge` |
+| Text from values | interpolation: `"\(x, decimals: 2)"`, `"\(variable)"`, `"\(count + 1)"` for a `RemoteInt`; `RemoteFloat(_:)` of a `RemoteInt`; `isOn.select("On", "Off")` | `TextFromFloat` (an integer through its float view), `TextMerge`; `IdList` + `TextLookupInt` for `select`, as AndroidX writes it |
 | Actions | `.host(id:)`, `.host(_:value:)`, `.set(_:to:)` on a variable or a state, `.toggle(_:)`, `.increment(_:by:in:)` | `HostAction`, `HostNamedAction`, value-change actions |
 
 ## Decisions
@@ -165,9 +165,9 @@ name.
 - **Invalid states are type errors.** `flexWeight` returns stack content, not a view, so only a
   stack's builder accepts it. Actions write `RemoteVariable`s or `RemoteBinding`s only, so an
   expression or a constant cannot be a target. A literal colour (`RemoteColorValue`) is the only
-  one with `opacity(_:)`. Visibility is an enum. What only encoding can check (two variables with one name and different
-  defaults, a font weight outside 1...1000, a non-positive flex weight, an expression longer than a
-  `FloatExpression` holds) throws `RemoteEncodingError`; nothing traps.
+  one with `opacity(_:)`. Visibility is an enum. What only encoding can check (two variables with
+  one name and different defaults, a font weight outside 1...1000, a non-positive flex weight, an
+  expression longer than a `FloatExpression` holds) throws `RemoteEncodingError`; nothing traps.
 - **HIG defaults.** Text defaults to the `body` style in the `primary` colour, so it follows the
   reader's text size and appearance. A text style's size is an expression over the player's font
   size (`RemoteContextIds.idFontSize` over `idDensity` and AndroidX's base size of 14), so it scales

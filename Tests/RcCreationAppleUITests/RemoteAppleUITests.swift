@@ -69,6 +69,9 @@ import Testing
     // state as the toggle's value.
     let green: UInt32 = 0xFF34_C759
     #expect(try shown(green, in: session) == [false])
+    // One switch element whose children merge into it, as AndroidX's RemoteSwitchButton row.
+    #expect(try row().accessibility?.mode == Int(CoreSemantics.modeMerge))
+    #expect(try row().accessibility?.role == Int(CoreSemantics.roleSwitch))
     #expect(try row().accessibility?.stateDescription == "Off")
     _ = try session.click(componentID: try row().componentID, timeSeconds: 0)
     #expect(try shown(green, in: session) == [true])

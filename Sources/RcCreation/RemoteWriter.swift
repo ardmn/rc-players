@@ -304,6 +304,16 @@ package final class RemoteWriter {
       let second = try stringID(RemoteString(node: rhs))
       id = newDataID()
       declare(.textMerge(TextMerge(textId: id, srcId1: first, srcId2: second)))
+    case .selected(let condition, let ifTrue, let ifFalse):
+      // AndroidX's encoding: a list of the two texts, false first, indexed by the condition.
+      let falseText = try stringID(RemoteString(node: ifFalse))
+      let trueText = try stringID(RemoteString(node: ifTrue))
+      let listID = newDataID()
+      declare(.idListData(IdListData(id: listID, ids: [falseText, trueText])))
+      id = newDataID()
+      declare(
+        .textLookupInt(
+          TextLookupInt(textId: id, dataSetId: listID, indexId: try intID(condition))))
     }
     stringIDs[value.node] = id
     return id

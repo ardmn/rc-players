@@ -14,8 +14,7 @@ struct ToggleSessionProbe {
   /// The shown tappable controls, top to bottom, with their state: `["Wi-Fi: On", "Add: ?"]`.
   func controls() throws -> [String] {
     try shownControls().map { toggle in
-      "\(toggle.accessibility?.contentDescription ?? "?"): "
-        + "\(toggle.accessibility?.stateDescription ?? "?")"
+      "\(title(of: toggle) ?? "?"): \(toggle.accessibility?.stateDescription ?? "?")"
     }
   }
 
@@ -27,10 +26,7 @@ struct ToggleSessionProbe {
   /// Taps the `occurrence`th shown control titled `title`, counting from 0: its accessibility
   /// label, or the first text inside it.
   func tap(_ title: String, occurrence: Int = 0) throws {
-    let matches = try shownControls().filter {
-      ($0.accessibility?.contentDescription ?? shownNodes($0).lazy.compactMap(\.text?.value).first)
-        == title
-    }
+    let matches = try shownControls().filter { self.title(of: $0) == title }
     guard matches.indices.contains(occurrence) else {
       throw ProbeError.noToggle(title: title, occurrence: occurrence)
     }
@@ -38,6 +34,12 @@ struct ToggleSessionProbe {
   }
 
   enum ProbeError: Error { case noToggle(title: String, occurrence: Int) }
+
+  /// What VoiceOver reads first for `control`: its accessibility label, or the first text inside.
+  private func title(of control: NativeSwiftNodeSnapshot) -> String? {
+    control.accessibility?.contentDescription
+      ?? shownNodes(control).lazy.compactMap(\.text?.value).first
+  }
 
   private func shownControls() throws -> [NativeSwiftNodeSnapshot] {
     try shownNodes(session.snapshot().root).filter(\.isClickable)

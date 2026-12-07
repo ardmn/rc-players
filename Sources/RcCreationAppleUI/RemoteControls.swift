@@ -133,16 +133,11 @@ struct HIGButton: RemoteView {
 /// ```
 public struct RemoteToggle<Label: RemoteView>: RemoteView {
   let label: Label
-  /// What VoiceOver reads: the title, or the label's own text when the label is a view.
-  let accessibilityTitle: RemoteString?
   let isOn: RemoteBinding<RemoteBool>
-  /// The label is written in both the on and the off row, and keeps one state across them.
-  let labelScope = RemoteSharedInsertionScope()
 
   /// A switch whose label is `label`.
   public init(isOn: RemoteBinding<RemoteBool>, @RemoteViewBuilder label: () -> Label) {
     self.label = label()
-    accessibilityTitle = nil
     self.isOn = isOn
   }
 
@@ -153,30 +148,25 @@ public struct RemoteToggle<Label: RemoteView>: RemoteView {
 
   public var body: some RemoteView {
     let label = label
-    let accessibilityTitle = accessibilityTitle
     let isOn = isOn
-    let labelScope = labelScope
-    return RemoteSharedInsertionRoot(
-      labelScope,
-      content: ThemedView { theme, _ in
-        // One row per state, which the player switches between as `isOn` changes: the knob's
-        // position, the track's colour and the value VoiceOver reads change together.
+    return ThemedView { theme, _ in
+      // The label is written once, as AndroidX's RowSwitch does; only the track has a row per
+      // state, which the player switches between as `isOn` changes.
+      RemoteHStack(alignment: .center, spacing: 12) {
+        label.foregroundStyle(theme.label).flexWeight(1)
         RemoteSwitch(isOn.wrappedValue) { on in
-          RemoteHStack(alignment: .center, spacing: 12) {
-            RemoteSharedInsertionCopy(labelScope, content: label.foregroundStyle(theme.label))
-              .flexWeight(1)
-            Self.track(
-              on ? theme.toggleOn : theme.fill, knob: theme.thumb,
-              alignment: on ? .trailing : .leading
-            )
-            .frame(width: Self.trackWidth, height: Self.trackHeight)
-          }
-          .onTapGestureIfEnabled(.toggle(isOn))
-          .accessibilitySummary(title: accessibilityTitle)
-          .accessibilityValue(on ? "On" : "Off")
-          .accessibilityRole(.toggle)
+          Self.track(
+            on ? theme.toggleOn : theme.fill, knob: theme.thumb,
+            alignment: on ? .trailing : .leading
+          )
+          .frame(width: Self.trackWidth, height: Self.trackHeight)
         }
-      })
+      }
+      .onTapGestureIfEnabled(.toggle(isOn))
+      .accessibilityElement(children: .combine)
+      .accessibilityValue(isOn.wrappedValue.select("On", "Off"))
+      .accessibilityRole(.toggle)
+    }
   }
 
   private static func track(
@@ -198,34 +188,12 @@ public struct RemoteToggle<Label: RemoteView>: RemoteView {
 extension RemoteToggle where Label == RemoteText {
   /// A switch titled `title`: `RemoteToggle("Wi-Fi", isOn: $isOn)`.
   public init(_ title: RemoteString, isOn: RemoteBinding<RemoteBool>) {
-    label = RemoteText(title)
-    accessibilityTitle = title
-    self.isOn = isOn
+    self.init(isOn: isOn) { RemoteText(title) }
   }
 
   /// A switch titled `title` that writes the host's named variable `isOn`.
   public init(_ title: RemoteString, isOn: RemoteVariable<Bool>) {
     self.init(title, isOn: RemoteBinding(isOn))
-  }
-}
-
-extension RemoteView {
-  /// One accessibility element read as `title`, or as the text inside when there is no title.
-  fileprivate func accessibilitySummary(title: RemoteString?) -> some RemoteView {
-    RemoteAccessibilitySummary(content: self, title: title)
-  }
-}
-
-private struct RemoteAccessibilitySummary<Content: RemoteView>: RemoteView {
-  let content: Content
-  let title: RemoteString?
-
-  var body: some RemoteView {
-    if let title {
-      content.accessibilityElement(children: .ignore).accessibilityLabel(title)
-    } else {
-      content.accessibilityElement(children: .combine)
-    }
   }
 }
 

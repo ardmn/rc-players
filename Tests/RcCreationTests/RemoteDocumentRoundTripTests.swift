@@ -160,6 +160,28 @@ import Testing
     #expect(components(try session.snapshot().root).first?.text?.value == "Items: 12 of 10")
   }
 
+  @Test func selectedTextFollowsItsCondition() throws {
+    let isOn = RemoteVariable("isOn", default: false)
+    let document = RemoteDocument(width: 200, height: 50) {
+      RemoteText(RemoteBool(isOn).select("On", "Off"))
+    }
+    let session = try open(document)
+
+    #expect(components(try session.snapshot().root).first?.text?.value == "Off")
+    #expect(session.setInteger(1, for: isOn.name))
+    #expect(components(try session.snapshot().root).first?.text?.value == "On")
+  }
+
+  /// AndroidX `RemoteBoolean.select` picks a constant condition's text when writing.
+  @Test func aConstantConditionSelectsItsTextWhenWritten() throws {
+    let document = RemoteDocument(width: 200, height: 50) {
+      RemoteText(RemoteBool(true).select("On", "Off"))
+    }
+
+    #expect(try !operations(document).contains { $0.opCode == .textLookupInt })
+    #expect(try first(document).text?.value == "On")
+  }
+
   @Test func decimalsAreZeroPadded() throws {
     let price = RemoteVariable("price", default: 1.5)
     let document = RemoteDocument(width: 200, height: 50) { RemoteText("\(price, decimals: 2)") }
