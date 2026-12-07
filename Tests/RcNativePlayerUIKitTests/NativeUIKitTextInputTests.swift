@@ -5,7 +5,7 @@
   import Testing
   import UIKit
 
-  @testable import RcNativePlayerUIKit
+  @_spi(RemoteComposeController) @testable import RcNativePlayerUIKit
 
   @MainActor @Suite(.serialized) struct NativeUIKitTextInputTests {
     typealias Document = TextInputTestDocument
@@ -345,7 +345,7 @@
         data: Document.named(siblingDrawTime: siblingDrawTime))
       defer { window.isHidden = true }
       let editor = try await startEditing(document, on: label(in: document))
-      let heldReplies = try holdReplies(of: document)
+      let heldReplies = try holdReplies(of: view)
       type("sent", into: editor)
       try await waitUntil("the first edit is admitted with its reply held") {
         heldReplies.count == 1
@@ -384,15 +384,33 @@
       #expect(!descendants(of: view).contains { $0 is UITextField })
     }
 
+    @Test func aRemountMovesThePlayersOneEditorToTheNewTree() async throws {
+      let (view, window, document) = try await openEditable(
+        data: Document.named(siblingDrawTime: siblingDrawTime))
+      defer { window.isHidden = true }
+      let editor = try await startEditing(document, on: label(in: document))
+
+      view.renderFrame(at: TimeInterval(siblingDrawTime))
+
+      try await waitUntil("the frame with newly present sibling drawing replaces the root") {
+        document.superview == nil
+      }
+      #expect(try mountedDocument(in: view).textEditor === view.textEditor)
+      #expect(document.textEditor == nil)
+      document.handleTap(at: pointOutsideEveryComponent)
+      #expect(editor.isFirstResponder)
+      #expect(view.textEditor.activeField === editor)
+    }
+
     // MARK: Taps
 
     @Test func aTapWaitingForTheEditorOpensItAfterTheTreeIsRemounted() async throws {
       let (view, window, document) = try await openEditable(
         data: Document.named(siblingDrawTime: siblingDrawTime))
       defer { window.isHidden = true }
-      let loadEditorState = try #require(document.textEditor.loadEditorState)
+      let loadEditorState = try #require(view.textEditor.loadEditorState)
       var heldOpen: CheckedContinuation<Void, Never>?
-      document.textEditor.loadEditorState = { componentID in
+      view.textEditor.loadEditorState = { componentID in
         await withCheckedContinuation { heldOpen = $0 }
         return await loadEditorState(componentID)
       }
@@ -484,20 +502,20 @@
     }
 
     @Test func aSecondOpenRequestReplacesTheFirstAndOpensOneField() async throws {
-      let (_, window, document) = try await openEditable(data: Document.named())
+      let (view, window, document) = try await openEditable(data: Document.named())
       defer { window.isHidden = true }
       let label = try label(in: document)
       let labelCenter = try pointInRoot(center(of: label), of: label, in: document)
-      let loadEditorState = try #require(document.textEditor.loadEditorState)
+      let loadEditorState = try #require(view.textEditor.loadEditorState)
       var loadedStates = 0
-      document.textEditor.loadEditorState = { componentID in
+      view.textEditor.loadEditorState = { componentID in
         let state = await loadEditorState(componentID)
         loadedStates += 1
         return state
       }
 
-      document.textEditor.beginEditing(at: labelCenter)
-      document.textEditor.beginEditing(at: labelCenter)
+      view.textEditor.beginEditing(at: labelCenter)
+      view.textEditor.beginEditing(at: labelCenter)
 
       try await waitUntil("both requests have read the editor state") { loadedStates == 2 }
       try await waitUntil("a text field becomes first responder") {
@@ -568,7 +586,7 @@
         default: break
         }
       }
-      let heldReplies = try holdReplies(of: document)
+      let heldReplies = try holdReplies(of: view)
       type("first", into: editor)
       try await waitUntil("the first edit is applied while its reply is held") {
         applied == ["first"]
@@ -649,7 +667,7 @@
       #expect(mirror.text == Document.initialText)
     }
 
-    @Test func aDeferredEditKeepsItsDraftUntilTheQueueHasRoom() async throws {
+    @Test func anEditIntoAFullQueueIsQueuedOneBeyondItsCapacity() async throws {
       let (view, window, document) = try await openEditable(
         data: Document.named(branches: .besideInput))
       defer { window.isHidden = true }
@@ -657,19 +675,107 @@
       let mirror = try mirror(in: document)
       let writes = switchBranches(of: view, times: inputQueueCapacity + writesBeyondQueueCapacity)
 
-      let queuedAtEdit = await Task { @MainActor in
+      let (queuedAtEdit, queuedAfterEdits) = await Task { @MainActor in
         let queued = view.queuedInputCount
+        type("typed", into: editor)
         type("typed into a full queue", into: editor)
-        return queued
+        return (queued, view.queuedInputCount)
       }.value
 
       #expect(queuedAtEdit == inputQueueCapacity)
+      #expect(queuedAfterEdits == inputQueueCapacity + 1)
       for write in writes { _ = await write.value }
       try await waitUntil("the deferred draft reaches the document as the queue drains") {
         mirror.text == "typed into a full queue"
       }
       #expect(editor.text == "typed into a full queue")
       #expect(editor.isFirstResponder)
+    }
+
+    @Test func aDraftTypedIntoAFullQueueIsAppliedBeforeInputQueuedAfterIt() async throws {
+      let actionComponentID = 10
+      let (view, window, document) = try await openEditable(
+        data: Document.named(branches: .besideInput, actionComponentID: actionComponentID))
+      defer { window.isHidden = true }
+      let editor = try await startEditing(document, on: label(in: document))
+      let writes = switchBranches(of: view, times: inputQueueCapacity + writesBeyondQueueCapacity)
+      var applied: [String] = []
+      view.onInputApplied = { input in
+        switch input {
+        case .textInput(let text, _): applied.append(text)
+        case .gesture: applied.append("action")
+        default: break
+        }
+      }
+
+      let offering = await Task { @MainActor in
+        // Created first, so it is the first to wait for room and takes the first freed slot.
+        let offering = Task { @MainActor in
+          await self.offerAction(
+            componentID: actionComponentID, in: view,
+            maximumOffers: inputQueueCapacity + writesBeyondQueueCapacity)
+        }
+        type("typed into a full queue", into: editor)
+        return offering
+      }.value
+
+      #expect(await offering.value)
+      for write in writes { _ = await write.value }
+      try await waitUntil("the queue drains") { !view.hasOutstandingInput }
+      #expect(applied == ["typed into a full queue", "action"])
+    }
+
+    @Test func draftsTypedWhileOneIsQueuedMergeIntoTheNewest() async throws {
+      let (view, window, document) = try await openEditable(
+        data: Document.named(branches: .besideInput))
+      defer { window.isHidden = true }
+      let label = try label(in: document)
+      let editor = try await startEditing(document, on: label)
+      var appliedDrafts: [String] = []
+      view.onInputApplied = { input in
+        if case .textInput(let text, _) = input { appliedDrafts.append(text) }
+      }
+      let writes = switchBranches(of: view, times: writesThatKeepADraftQueued)
+
+      let (queuedBefore, queuedAfter) = await Task { @MainActor in
+        let queued = view.queuedInputCount
+        for draft in ["a", "ab", "abc"] { type(draft, into: editor) }
+        return (queued, view.queuedInputCount)
+      }.value
+
+      #expect(queuedAfter == queuedBefore + 1)
+      for write in writes { #expect(await write.value) }
+      try await waitUntil("the newest draft is answered") { !view.hasOutstandingInput }
+      #expect(appliedDrafts == ["abc"])
+
+      document.handleTap(at: pointOutsideEveryComponent)
+      let reopened = try await startEditing(document, on: label)
+
+      #expect(reopened.text == "abc")
+      #expect(appliedDrafts == ["abc"])
+    }
+
+    @Test func aRefusedDraftKeepsTheNewerDraftQueuedBehindIt() async throws {
+      let limits = try RemoteComposeNativeExecutionLimits(maximumTextBytes: 40)
+      let draftOverTheLimit = String(repeating: "x", count: 64)
+      var errors: [RemoteComposeNativePlayerError] = []
+      let (view, window, document) = try await openEditable(
+        data: Document.named(), limits: limits, onError: { errors.append($0) })
+      defer { window.isHidden = true }
+      let mirror = try mirror(in: document)
+      let editor = try await startEditing(document, on: label(in: document))
+      view.onInputApplied = { input in
+        guard case .textInput(let text, _) = input, text == draftOverTheLimit else { return }
+        type("newer", into: editor)
+      }
+
+      type(draftOverTheLimit, into: editor)
+
+      try await waitUntil("the refusal is reported and the newer draft is answered") {
+        !errors.isEmpty && !view.hasOutstandingInput
+      }
+      #expect(editor.text == "newer")
+      #expect(mirror.text == "newer")
     }
 
     @Test func closingWithAFullQueueRetainsTheFinalDraftUntilItIsAdmitted() async throws {
@@ -703,10 +809,10 @@
       let label = try label(in: document)
       let mirror = try mirror(in: document)
       let editor = try await startEditing(document, on: label)
-      let loadEditorState = try #require(document.textEditor.loadEditorState)
+      let loadEditorState = try #require(view.textEditor.loadEditorState)
       var textAtReopen: String?
       var mirrorAtReopen: String?
-      document.textEditor.loadEditorState = { componentID in
+      view.textEditor.loadEditorState = { componentID in
         let state = await loadEditorState(componentID)
         textAtReopen = state?.currentText
         mirrorAtReopen = mirror.text
@@ -878,13 +984,35 @@
       }
     }
 
-    private func holdReplies(of document: NativeDocumentView) throws -> HeldReplies {
-      let submitDraft = try #require(document.textEditor.submitDraft)
+    private func holdReplies(of view: RemoteComposeNativePlayerView) throws -> HeldReplies {
+      let submitDraft = try #require(view.textEditor.submitDraft)
       let held = HeldReplies()
-      document.textEditor.submitDraft = { draft, componentID, reply in
+      view.textEditor.submitDraft = { draft, componentID, reply in
         submitDraft(draft, componentID) { admission in held.replies.append { reply(admission) } }
       }
       return held
+    }
+
+    /// Activates `componentID`'s action each time the input queue gains room, until the action
+    /// is queued.
+    ///
+    /// - Returns: Whether it was queued within `maximumOffers`.
+    private func offerAction(
+      componentID: Int, in view: RemoteComposeNativePlayerView, maximumOffers: Int
+    ) async -> Bool {
+      let availability = view.inputAvailability
+      var mark = availability.mark
+      for _ in 0..<maximumOffers where !availability.isClosed {
+        await availability.wait(after: mark)
+        mark = availability.mark
+        guard let document = try? mountedDocument(in: view),
+          let action = accessibilityElement(in: document, forComponentID: componentID)
+        else { continue }
+        let queuedBefore = view.queuedInputCount
+        _ = action.accessibilityActivate()
+        if view.queuedInputCount > queuedBefore { return true }
+      }
+      return false
     }
 
     /// Writes `branch` `times` times, alternating 0 and 1, each as its own task, to fill the

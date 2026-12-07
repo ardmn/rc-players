@@ -636,8 +636,8 @@
     /// `RC_NATIVE_DUMP_TREE`, read once per process: `environment` rebuilds the whole dictionary on
     /// every access, and `layoutSubviews` runs every frame.
     private static let dumpTreePath = ProcessInfo.processInfo.environment["RC_NATIVE_DUMP_TREE"]
-    /// The platform text editor for the document's text inputs.
-    let textEditor = NativeDocumentTextEditor()
+    /// The player's text editor while it serves this view; nil once a remount moved it on.
+    weak var textEditor: NativeDocumentTextEditor?
     var contentSizing: RemoteComposeNativePlayerContentSizing {
       didSet {
         guard contentSizing != oldValue else { return }
@@ -683,7 +683,6 @@
         onCustomReturn: onCustomReturn)
       componentView.fontCompatibility = fontCompatibility
       super.init(frame: .zero)
-      textEditor.documentView = self
       isOpaque = false
       backgroundColor = .clear
       addSubview(componentView)
@@ -707,7 +706,7 @@
       customComponents: RemoteComposeNativeCustomComponentRegistry,
       sessionChanged: Bool = false
     ) -> Bool {
-      if sessionChanged { textEditor.end(discardingDraft: true) }
+      if sessionChanged { textEditor?.end(discardingDraft: true) }
       guard
         self.customComponents === customComponents,
         customComponentsRevision == customComponents.revision
@@ -723,7 +722,7 @@
       appliedMeasurements = [:]
       appliedMeasurementsAreShown = true
       if sessionChanged { scrollLayoutHandOver.forget() }
-      textEditor.documentDidUpdate()
+      textEditor?.documentDidUpdate()
       publishAccessibilityElements()
       setNeedsLayout()
       return true
@@ -740,7 +739,7 @@
       let x = Float(point.x)
       let y = Float(point.y)
       let inClickArea = document.clickAreas.contains { $0.contains(x: x, y: y) }
-      if !textEditor.keepsEditing(forTapAt: point) {
+      if let textEditor, !textEditor.keepsEditing(forTapAt: point) {
         textEditor.end()
         if !inClickArea { textEditor.beginEditing(at: point) }
       }
@@ -755,7 +754,7 @@
       document next: NativeDocument, resources: NativeResourceStore,
       customComponents: RemoteComposeNativeCustomComponentRegistry, componentID: Int
     ) -> Bool {
-      guard let paths = textEditor.fixedPlacementPaths(forComponentID: componentID),
+      guard let paths = textEditor?.fixedPlacementPaths(forComponentID: componentID),
         document.frameSchedule == .idle, next.frameSchedule == .idle,
         document.boundComponents.isEmpty, next.boundComponents.isEmpty,
         document.size == next.size, self.resources === resources,
@@ -775,14 +774,14 @@
       }
       document = next
       for (view, node) in placements { view.updateFixedText(node) }
-      textEditor.layoutField()
+      textEditor?.layoutField()
       return true
     }
 
     override func didMoveToWindow() {
       super.didMoveToWindow()
       // The draft belongs to the same session; a new document already discarded the editor.
-      if window == nil { textEditor.end() }
+      if window == nil { textEditor?.end() }
     }
 
     /// The document is the one accessibility container: every semantic element it lists names it as
@@ -909,7 +908,7 @@
       // A scroll's extents exist only once its children are arranged in this pass.
       if document.measuresScrolls { componentView.layoutIfNeeded() }
       refineBoundGeometry()
-      textEditor.layoutIfEditing()
+      textEditor?.layoutIfEditing()
       if var path = Self.dumpTreePath {
         if !path.hasPrefix("/") {
           let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)
@@ -980,7 +979,7 @@
       document = refined
       componentView.update(
         node: refined.root, images: resources.images, fontNames: resources.fontNames)
-      textEditor.documentDidUpdate()
+      textEditor?.documentDidUpdate()
       setNeedsLayout()
     }
   }

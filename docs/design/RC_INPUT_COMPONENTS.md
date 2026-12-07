@@ -31,11 +31,13 @@ Catalyst, visionOS); the editor is tested on iOS. UIKit presents a `UITextField`
 keeps marked IME text in the field until composition commits. Each completed edit is admitted
 against the entire candidate frame. A refused edit, such as one past the player's string limit,
 restores the last accepted value and reports the reason through `onError`, as does a tap on an
-input whose text the field cannot hold. A draft waiting for a full input queue stays in the field
-until it is admitted. The newest draft is queued before a document action, and closing or hiding
-the field commits its composition first. A tap waiting for the editor still opens it when a frame
-rebuilds the tree, and VoiceOver activation of the input's label opens it as a tap does. With a
-hardware keyboard, an idle input takes focus as a `UITextField` does: Tab or Shift-Tab onto it
+input whose text the field cannot hold. Every committed change is queued in order with the
+player's other input; a newer draft replaces a queued draft of the same input. Drafts are the one
+input exempt from the queue's capacity (`set*` calls and gestures are deferred when it is full),
+so the queue holds at most one input beyond it. A field opens only after every earlier draft is
+answered. Closing or hiding the field commits its composition first. A tap waiting for the
+editor still opens it when a frame rebuilds the tree, and VoiceOver activation of the input's
+label opens it as a tap does. With a hardware keyboard, an idle input takes focus as a `UITextField` does: Tab or Shift-Tab onto it
 opens the editor, and Tab or Shift-Tab from the field moves on to its neighbours. Turning
 editing off closes the field, and no draft is applied after that, queued ones included. The text
 stays with the active document session. Other text input options and layouts without a bound

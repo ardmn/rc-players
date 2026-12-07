@@ -15,58 +15,40 @@
     /// Paths of the fixed text leaves an accepted edit may update in place; nil when the edit
     /// needs a full view update.
     let fixedPlacementPaths: [[Int]]?
-    /// The editor that owns the field now; it changes when a remount carries the field over.
-    weak var editor: NativeDocumentTextEditor?
     weak var target: NativeComponentView?
     weak var label: NativeTextLabel?
     /// The newest text the document accepted from this field or showed in its label.
     var acceptedText: String
-    /// The draft whose reply is outstanding, if any.
-    var offeredDraft: String?
+    /// The newest text queued for the document or accepted by it, so an unchanged field is not
+    /// queued twice.
+    var newestDraft: String
 
     init(
-      field: UITextField, editor: NativeDocumentTextEditor,
-      target: NativeComponentView, label: NativeTextLabel,
+      field: UITextField, target: NativeComponentView, label: NativeTextLabel,
       state: NativePlayerEngine.TextInputEditorState
     ) {
       self.field = field
-      self.editor = editor
       componentID = target.textInputComponentID
       labelComponentID = state.labelComponentID
       fixedPlacementPaths = state.fixedPlacementPaths
       self.target = target
       self.label = label
       acceptedText = state.currentText
+      newestDraft = state.currentText
     }
 
     /// The field's text once composition has committed; nil while IME text is still marked.
     var committedFieldText: String? {
       field.markedTextRange == nil ? field.text : nil
     }
-
-    /// Whether the document has answered everything the user typed.
-    var hasNoPendingDraft: Bool {
-      guard offeredDraft == nil, let text = committedFieldText else { return false }
-      return NativeRedrawEquality.same(text, acceptedText)
-    }
-
-    /// Records the document's reply to `draft`.
-    ///
-    /// - Returns: Whether `draft` was still the outstanding offer, so the caller may follow up; a
-    ///   later offer made ahead of a document action supersedes it.
-    func recordReply(_ admission: RemoteComposeNativeInputAdmission, to draft: String) -> Bool {
-      if admission == .accepted { acceptedText = draft }
-      guard let offeredDraft, NativeRedrawEquality.same(offeredDraft, draft) else { return false }
-      self.offeredDraft = nil
-      return true
-    }
   }
 
-  /// Presents a `UITextField` over a document's single-line TextInputLayout and offers its
-  /// committed text to the document, one draft at a time. Main-actor only, like UIKit.
+  /// Presents a `UITextField` over a document's single-line TextInputLayout and queues each
+  /// committed change for the document. The player owns one, which follows its mounted document
+  /// view. Main-actor only, like UIKit.
   @MainActor
   final class NativeDocumentTextEditor: NSObject, UITextFieldDelegate {
-    /// Reads a TextInputLayout's current text and label after the previous editor's last draft.
+    /// Reads a TextInputLayout's current text and label.
     typealias LoadEditorState =
       @MainActor (_ componentID: Int) async -> NativePlayerEngine.TextInputEditorState?
     /// Queues a draft for the document; `reply` is called exactly once with the admission.
@@ -76,7 +58,14 @@
         _ reply: @escaping @MainActor (RemoteComposeNativeInputAdmission) -> Void
       ) -> Void
 
-    weak var documentView: NativeDocumentView?
+    /// The mounted document view the editor serves; the view's `textEditor` points back here.
+    weak var documentView: NativeDocumentView? {
+      didSet {
+        guard documentView !== oldValue else { return }
+        if oldValue?.textEditor === self { oldValue?.textEditor = nil }
+        documentView?.textEditor = self
+      }
+    }
     /// Whether the host allows document text editing. Turning it off discards an open draft.
     var isEnabled = false {
       didSet { if !isEnabled { end(discardingDraft: true) } }
@@ -98,6 +87,11 @@
     private var edit: NativeTextInputEdit? {
       if case .editing(let edit) = state { edit } else { nil }
     }
+    /// Drafts queued for the document and not answered yet. An editor opens only at zero, so it
+    /// reads the text its predecessor's last draft left.
+    private var unansweredDrafts = 0
+    /// Signalled whenever a draft is answered, for an open request waiting on `unansweredDrafts`.
+    private let draftAnswered = RemoteComposeNativeInputAvailability()
 
     /// Whether the editor is open or an open request is waiting for the editor state.
     var isEditingOrOpening: Bool {
@@ -149,12 +143,13 @@
       state = .idle
     }
 
-    /// Reads the editor state of `componentID`, then presents the field on whichever view shows
-    /// that input by then, since a frame may rebuild the tree while the state loads. Callers end
-    /// the editor first, which cancels an earlier request.
+    /// Waits until every draft is answered, then reads the editor state of `componentID` and
+    /// presents the field on whichever view shows that input by then, since a frame may rebuild
+    /// the tree meanwhile. Callers end the editor first, which cancels an earlier request.
     private func open(componentID: Int) {
       guard let loadEditorState else { return }
       let task = Task { [weak self] in
+        await self?.waitUntilDraftsAreAnswered()
         let editorState = await loadEditorState(componentID)
         guard !Task.isCancelled, let self else { return }
         self.state = .idle
@@ -196,8 +191,7 @@
       field.accessibilityIdentifier = "rc-native-text-input-\(target.textInputComponentID)"
       field.accessibilityLabel = target.textInputAccessibilityLabel
       field.addTarget(self, action: #selector(fieldTextDidChange), for: .editingChanged)
-      let edit = NativeTextInputEdit(
-        field: field, editor: self, target: target, label: label, state: state)
+      let edit = NativeTextInputEdit(field: field, target: target, label: label, state: state)
       self.state = .editing(edit)
       target.addSubview(field)
       field.joinFocusGroup(of: target)
@@ -212,38 +206,32 @@
 
     // MARK: Document updates
 
-    /// Moves the open field, or the open request still waiting, to `next`'s matching input, so
-    /// UIKit keeps its live input session (marked text, selection) and a tap is not lost when a
-    /// same-session frame remounts the tree. Call it before the old tree leaves the window.
-    func transfer(to next: NativeDocumentTextEditor) {
-      if case .opening(let componentID, _) = state {
-        if next.isEnabled { next.open(componentID: componentID) }
-        return
-      }
-      guard let edit, let window = documentView?.window,
-        let nextDocument = next.documentView, nextDocument.window === window, next.isEnabled,
-        let target = nextDocument.componentView.textInputTarget(withID: edit.componentID),
+    /// Serves `next`, a remount of the same session, and moves the open field to its matching
+    /// input, so UIKit keeps its live input session (marked text, selection). Call it while both
+    /// trees are in the window. A waiting open request presents on whichever view is mounted.
+    func reanchor(in next: NativeDocumentView) {
+      let window = documentView?.window
+      documentView = next
+      guard let edit else { return }
+      // Otherwise the old tree's removal resigns the field, which ends the edit and queues its
+      // draft.
+      guard next.window != nil, next.window === window,
+        let target = next.componentView.textInputTarget(withID: edit.componentID),
         let label = target.textInputLabel(withID: edit.labelComponentID),
-        target.hasEnabledTextInput, next.isVisibleInDocument(label.superview)
+        target.hasEnabledTextInput, isVisibleInDocument(label.superview)
       else { return }
 
-      state = .idle
       edit.label?.isHidden = false
-      edit.editor = next
       edit.target = target
       edit.label = label
-      next.state = .editing(edit)
       let field = edit.field
-      field.removeTarget(self, action: #selector(fieldTextDidChange), for: .editingChanged)
-      field.addTarget(next, action: #selector(fieldTextDidChange), for: .editingChanged)
-      field.delegate = next
       field.accessibilityLabel = target.textInputAccessibilityLabel
       target.addSubview(field)
       field.joinFocusGroup(of: target)
       label.isHidden = true
-      next.layoutField()
-      next.documentDidUpdate()
-      nextDocument.publishAccessibilityElements()
+      layoutField()
+      documentDidUpdate()
+      next.publishAccessibilityElements()
     }
 
     /// The fixed text leaves an accepted edit of `componentID` may update in place.
@@ -255,10 +243,17 @@
     /// Shows text the document now holds (a host write, for example) in the field, unless the
     /// user has a draft the document has not answered yet.
     func documentDidUpdate() {
-      guard let edit, edit.hasNoPendingDraft, let admittedText = edit.label?.text,
+      guard let edit, !holdsUnacceptedText(edit), let admittedText = edit.label?.text,
         !NativeRedrawEquality.same(edit.field.text, admittedText)
       else { return }
       replaceFieldText(of: edit, with: admittedText)
+    }
+
+    /// Whether `edit`'s field shows text the document has not accepted: a draft still queued, a
+    /// composition, or a draft it did not take.
+    private func holdsUnacceptedText(_ edit: NativeTextInputEdit) -> Bool {
+      guard unansweredDrafts == 0, let fieldText = edit.committedFieldText else { return true }
+      return !NativeRedrawEquality.same(fieldText, edit.acceptedText)
     }
 
     /// Replaces the field's text and keeps the caret or selection at the same offsets.
@@ -270,6 +265,7 @@
       let field = edit.field
       let selection = field.selectedTextRange.map { field.offsets(of: $0) }
       edit.acceptedText = text
+      edit.newestDraft = text
       field.text = text
       if let selection { field.select(offsets: selection) }
     }
@@ -331,10 +327,9 @@
       }
       if !discardingDraft {
         if edit.field.markedTextRange != nil { edit.field.unmarkText() }
-        offer(edit, ahead: true)
+        offer(edit)
       }
       state = .idle
-      edit.editor = nil
       edit.field.delegate = nil
       edit.field.resignFirstResponder()
       // Not drawn over the label meanwhile. A focus update runs within one main-queue turn.
@@ -348,38 +343,40 @@
       if let edit { offer(edit) }
     }
 
-    /// Queues the newest draft ahead of a document action that may read it.
-    func offerDraftAhead() {
-      if let edit { offer(edit, ahead: true) }
-    }
-
-    /// Offers the field's committed text. One offer is outstanding at a time, so a slow engine
-    /// neither fills the shared queue nor installs a frame that restores an older draft.
-    /// - Parameter ahead: offer now, even behind an outstanding offer, because the editor closes
-    ///   or a document action follows.
-    private func offer(_ edit: NativeTextInputEdit, ahead: Bool = false) {
+    /// Queues the field's committed text, unless it is the newest draft already.
+    private func offer(_ edit: NativeTextInputEdit) {
       guard let submitDraft, let draft = edit.committedFieldText,
-        !NativeRedrawEquality.same(draft, edit.offeredDraft ?? edit.acceptedText),
-        edit.offeredDraft == nil || ahead
+        !NativeRedrawEquality.same(draft, edit.newestDraft)
       else { return }
-      edit.offeredDraft = draft
-      submitDraft(draft, edit.componentID) { admission in
-        guard edit.recordReply(admission, to: draft) else { return }
-        edit.editor?.followUp(on: edit, afterReplyTo: draft, admission: admission)
+      edit.newestDraft = draft
+      unansweredDrafts += 1
+      submitDraft(draft, edit.componentID) { [weak self] admission in
+        self?.recordReply(admission, to: draft, of: edit)
       }
     }
 
-    /// After the reply to the outstanding draft: offer what the user typed since, or restore the
-    /// document's text when the draft was refused. A deferred draft stays in the field.
-    private func followUp(
-      on edit: NativeTextInputEdit, afterReplyTo draft: String,
-      admission: RemoteComposeNativeInputAdmission
+    /// Counts the reply to `draft`. A refused last draft that the field still shows gives way to
+    /// the document's text; a deferred one was replaced by a newer draft or dropped with its
+    /// session.
+    private func recordReply(
+      _ admission: RemoteComposeNativeInputAdmission, to draft: String,
+      of edit: NativeTextInputEdit
     ) {
-      guard self.edit === edit, let current = edit.committedFieldText else { return }
-      if !NativeRedrawEquality.same(current, draft) {
-        offer(edit)
-      } else if admission == .refused {
-        replaceFieldText(of: edit, with: edit.label?.text ?? edit.acceptedText)
+      unansweredDrafts -= 1
+      draftAnswered.signal()
+      if admission == .accepted { edit.acceptedText = draft }
+      guard admission == .refused, unansweredDrafts == 0, self.edit === edit,
+        let fieldText = edit.committedFieldText, NativeRedrawEquality.same(fieldText, draft)
+      else { return }
+      replaceFieldText(of: edit, with: edit.label?.text ?? edit.acceptedText)
+    }
+
+    /// Returns once every queued draft is answered, or the calling task is cancelled.
+    private func waitUntilDraftsAreAnswered() async {
+      var mark = draftAnswered.mark
+      while unansweredDrafts > 0, !Task.isCancelled {
+        await draftAnswered.wait(after: mark)
+        mark = draftAnswered.mark
       }
     }
 
@@ -397,41 +394,12 @@
     }
   }
 
-  /// One editor draft on its way to the document: the retry of a draft a full queue deferred, and
-  /// the fence the next editor waits on before it reads the document's text.
-  @MainActor
-  final class NativeTextDraftDelivery {
-    /// Offers the deferred draft again as the queue drains; cancelled with the delivery.
-    var retry: Task<Void, Never>?
-    private var isAnswered = false
-    /// Closed once the draft is answered. Its cancellable wait serves as a one-shot latch.
-    private var answeredSignal: RemoteComposeNativeInputAvailability?
-
-    /// Waits until the document answers the draft, the delivery is cancelled, or the calling task
-    /// is cancelled.
-    func waitUntilAnswered() async {
-      guard !isAnswered else { return }
-      let signal = answeredSignal ?? RemoteComposeNativeInputAvailability()
-      answeredSignal = signal
-      await signal.wait(after: signal.mark)
-    }
-
-    func markAnswered() {
-      isAnswered = true
-      answeredSignal?.close()
-    }
-
-    func cancel() {
-      retry?.cancel()
-      markAnswered()
-    }
-  }
-
   // MARK: - Player
 
   extension RemoteComposeNativePlayerView {
-    func configureTextEditor(of view: NativeDocumentView) {
-      let editor = view.textEditor
+    /// The player's one text editor, wired to this player.
+    func makeTextEditor() -> NativeDocumentTextEditor {
+      let editor = NativeDocumentTextEditor()
       editor.isEnabled = allowsDocumentTextEditing
       editor.loadEditorState = { [weak self] componentID in
         await self?.textInputEditorState(componentID: componentID)
@@ -442,91 +410,18 @@
           reply(.refused)
           return
         }
-        self.submitTextInput(draft, componentID: componentID, reply: reply)
+        self.enqueue(.textInput(draft, componentID: componentID), reply: reply)
       }
+      return editor
     }
 
-    /// The editor state of `componentID`, read once the previous editor's last draft is answered.
     private func textInputEditorState(
       componentID: Int
     ) async -> NativePlayerEngine.TextInputEditorState? {
-      guard let engine = openEngine else { return nil }
+      guard let engine = openEngine, allowsDocumentTextEditing else { return nil }
       let generation = self.generation
-      // The previous editor's final draft may be queued or in flight. Sample the document
-      // after that transaction replies, even when it entered the queue immediately.
-      await pendingTextInput?.waitUntilAnswered()
-      guard !Task.isCancelled, generation == self.generation, allowsDocumentTextEditing else {
-        return nil
-      }
       let state = await engine.textInput(componentID: componentID)
       return generation == self.generation ? state : nil
-    }
-
-    /// Queues an editor draft. A draft the full queue defers is offered again as the queue
-    /// drains, until a newer draft or another document replaces it.
-    private func submitTextInput(
-      _ draft: String, componentID: Int,
-      reply: @escaping @MainActor (RemoteComposeNativeInputAdmission) -> Void
-    ) {
-      let input = NativePlayerEngine.Input.textInput(draft, componentID: componentID)
-      let generation = self.generation
-      // Read before queueing, so room that opens while the reply is on its way is not missed.
-      let queueMark = inputAvailability.mark
-      let delivery = NativeTextDraftDelivery()
-      pendingTextInput = delivery
-      let answer: @MainActor (RemoteComposeNativeInputAdmission) -> Void = {
-        [weak self] admission in
-        if self?.pendingTextInput === delivery { self?.pendingTextInput = nil }
-        delivery.markAnswered()
-        reply(admission)
-      }
-      enqueue(input) { [weak self] admission in
-        guard admission == .deferred, let self,
-          self.isCurrent(delivery, generation: generation)
-        else {
-          answer(admission)
-          return
-        }
-        delivery.retry = self.retryWhenQueueHasRoom(
-          input, delivery: delivery, generation: generation, after: queueMark, answer: answer)
-      }
-    }
-
-    /// Offers a deferred draft again each time the input queue gains room, and answers
-    /// `.deferred` once a newer draft or another document replaced it.
-    private func retryWhenQueueHasRoom(
-      _ input: NativePlayerEngine.Input, delivery: NativeTextDraftDelivery, generation: UInt64,
-      after queueMark: UInt64,
-      answer: @escaping @MainActor (RemoteComposeNativeInputAdmission) -> Void
-    ) -> Task<Void, Never> {
-      let availability = inputAvailability
-      return Task { [weak self] in
-        var mark = queueMark
-        while !Task.isCancelled {
-          await availability.wait(after: mark)
-          // Weak across the wait: the view's deinit closes `availability`, which ends the loop.
-          guard !Task.isCancelled, let self, self.isCurrent(delivery, generation: generation)
-          else { break }
-          mark = availability.mark
-          let admission = await self.admit(input)
-          if admission != .deferred {
-            answer(admission)
-            return
-          }
-        }
-        answer(.deferred)
-      }
-    }
-
-    /// Whether `delivery` is still the newest draft of the open document.
-    private func isCurrent(_ delivery: NativeTextDraftDelivery, generation: UInt64) -> Bool {
-      generation == self.generation && pendingTextInput === delivery
-    }
-
-    func cancelPendingTextInput() {
-      let delivery = pendingTextInput
-      pendingTextInput = nil
-      delivery?.cancel()
     }
   }
 

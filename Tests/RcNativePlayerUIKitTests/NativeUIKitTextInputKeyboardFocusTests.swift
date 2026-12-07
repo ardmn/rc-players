@@ -67,7 +67,7 @@
       if closing == .anotherInputOpens {
         // Its open must not land in a later test's window.
         try await waitUntil("the other input's editor opens") {
-          document.textEditor.activeField != nil
+          view.textEditor.activeField != nil
         }
       }
     }
@@ -102,21 +102,21 @@
     }
 
     @Test func focusLandingOnAnInputWithoutTabLeavesItIdle() async throws {
-      let (_, window, document) = try await openEditable(data: Document.named())
+      let (view, window, document) = try await openEditable(data: Document.named())
       defer { window.isHidden = true }
       let input = try input(around: label(in: document))
 
       input.focusDidArrive(heading: [])
 
-      #expect(!document.textEditor.isEditingOrOpening)
+      #expect(!view.textEditor.isEditingOrOpening)
     }
 
     @Test func focusMovingOnBeforeTheEditorShowsOpensNoField() async throws {
-      let (_, window, document) = try await openEditable(data: Document.named())
+      let (view, window, document) = try await openEditable(data: Document.named())
       defer { window.isHidden = true }
-      let loadEditorState = try #require(document.textEditor.loadEditorState)
+      let loadEditorState = try #require(view.textEditor.loadEditorState)
       var stateLoads = 0
-      document.textEditor.loadEditorState = { componentID in
+      view.textEditor.loadEditorState = { componentID in
         defer { stateLoads += 1 }
         return await loadEditorState(componentID)
       }
@@ -125,7 +125,7 @@
 
       input.focusDidLeave()
 
-      #expect(!document.textEditor.isEditingOrOpening)
+      #expect(!view.textEditor.isEditingOrOpening)
       try await waitUntil("the cancelled open has read the editor state") { stateLoads == 1 }
       #expect(input.activeTextField == nil)
       #expect(!descendants(of: document).contains { $0 is UITextField })
@@ -217,7 +217,7 @@
         document.layoutIfNeeded()
       case .hostTextTheFieldCannotHold:
         try label(in: document).text = textTheFieldCannotHold
-        document.textEditor.documentDidUpdate()
+        view.textEditor.documentDidUpdate()
       case .hostLoadsAnotherDocument:
         view.load(Document.named())
       case .sceneEntersBackground:

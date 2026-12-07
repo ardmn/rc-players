@@ -662,16 +662,19 @@
 
     /// Appends `element`, or replaces the last element with `merge`'s combination of the two when
     /// it gives one, which needs no room. Returns false and leaves the queue unchanged when it is
-    /// full and nothing merged.
+    /// full and nothing merged, unless `exceedingCapacity`.
     @discardableResult
     mutating func append(
-      _ element: Element, mergingWithLast merge: (_ last: Element, _ next: Element) -> Element?
+      _ element: Element, exceedingCapacity: Bool = false,
+      mergingWithLast merge: (_ last: Element, _ next: Element) -> Element?
     ) -> Bool {
       if count > 0, let merged = merge(storage[storage.count - 1], element) {
         storage[storage.count - 1] = merged
         return true
       }
-      return append(element)
+      guard exceedingCapacity else { return append(element) }
+      storage.append(element)
+      return true
     }
 
     func contains(where predicate: (Element) -> Bool) -> Bool {

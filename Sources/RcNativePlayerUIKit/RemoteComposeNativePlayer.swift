@@ -425,17 +425,14 @@
     /// Turning it off closes an open editor; no draft is applied after that, queued ones included.
     public var allowsDocumentTextEditing = false {
       didSet {
-        if !allowsDocumentTextEditing {
-          textEditingRevision &+= 1
-          cancelPendingTextInput()
-        }
-        documentView?.textEditor.isEnabled = allowsDocumentTextEditing
+        if !allowsDocumentTextEditing { textEditingRevision &+= 1 }
+        textEditor.isEnabled = allowsDocumentTextEditing
       }
     }
     /// How many times text editing was turned off; a draft queued before the latest is dropped.
     private var textEditingRevision: UInt64 = 0
-    /// The newest editor draft the document has not answered yet.
-    var pendingTextInput: NativeTextDraftDelivery?
+    /// The one platform text editor, which follows the mounted document view across remounts.
+    private(set) lazy var textEditor = makeTextEditor()
 
     public var onDiagnostics: (RemoteComposeNativePlayerDiagnostics) -> Void
     public var onEvent: (RemoteComposeNativePlayerEvent) -> Void
@@ -823,8 +820,7 @@
     /// input. Anything already awaiting the engine is discarded when it returns.
     private func abandonWork() {
       generation &+= 1
-      cancelPendingTextInput()
-      documentView?.textEditor.end(discardingDraft: true)
+      textEditor.end(discardingDraft: true)
       switch state {
       case .loading(let task): task.cancel()
       case .presenting(let presentation): presentation.abandon()
@@ -1319,7 +1315,7 @@
       await admit(input) == .accepted
     }
 
-    func admit(
+    private func admit(
       _ input: NativePlayerEngine.Input, hostWrite: UInt64? = nil
     ) async -> RemoteComposeNativeInputAdmission {
       await withCheckedContinuation {
@@ -1331,8 +1327,9 @@
     }
 
     /// Queue `input` behind the open session's pending work. `reply` is called exactly once:
-    /// `.deferred` while the document is opening, the scene is in the background or the queue is
-    /// full, and `.refused` when no document will open.
+    /// `.deferred` while the document is opening, the scene is in the background, the queue is
+    /// full (never for an editor draft) or a newer draft of the same input replaced it, and
+    /// `.refused` when no document will open.
     /// Returns whether the input was queued.
     @discardableResult
     func enqueue(
@@ -1343,18 +1340,42 @@
         reply?(isOpeningDocument ? .deferred : .refused)
         return false
       }
-      guard isSceneActive,
-        presentation.inputs.append(
-          NativePendingInput(
-            input: input, reply: reply, hostWrite: hostWrite,
-            textEditingRevision: textEditingRevision),
-          mergingWithLast: Self.coalescedScrollLayouts)
-      else {
+      guard isSceneActive else {
         reply?(.deferred)
         return false
       }
+      var replacedDraft: NativePendingInput?
+      // A draft is never deferred for room. One editor is open at a time and its drafts merge at
+      // the tail, so the queue holds at most one input beyond its capacity.
+      let queued = presentation.inputs.append(
+        NativePendingInput(
+          input: input, reply: reply, hostWrite: hostWrite,
+          textEditingRevision: textEditingRevision),
+        exceedingCapacity: input.isTextInput
+      ) { last, next in
+        if Self.isDraft(next, replacing: last) {
+          replacedDraft = last
+          return next
+        }
+        return Self.coalescedScrollLayouts(last, next)
+      }
+      guard queued else {
+        reply?(.deferred)
+        return false
+      }
+      replacedDraft?.reply?(.deferred)
       startPump(for: presentation)
       return true
+    }
+
+    /// Whether `later` is a newer draft of the input `earlier` drafts, so only `later` is applied.
+    private static func isDraft(
+      _ later: NativePendingInput, replacing earlier: NativePendingInput
+    ) -> Bool {
+      guard case .textInput(_, let laterComponentID) = later.input,
+        case .textInput(_, let earlierComponentID) = earlier.input
+      else { return false }
+      return laterComponentID == earlierComponentID
     }
 
     /// `earlier` and `later` as one queued input when both are scroll layouts, which nobody
@@ -1762,7 +1783,6 @@
             self?.performGesture(gesture, componentID: componentID, sample: sample)
           },
           onClickArea: { [weak self] x, y in
-            self?.documentView?.textEditor.offerDraftAhead()
             self?.enqueue(.clickAreas(x: x, y: y), reply: nil)
           },
           onCustomReturn: { [weak self] componentID, propertyID, value in
@@ -1776,7 +1796,6 @@
           onScrollLayout: { [weak self] handOff in
             self?.enqueue(.scrollLayout(handOff), reply: nil) ?? false
           })
-        configureTextEditor(of: nextView)
         replaceDocumentView(with: nextView, preservingTextInput: !sessionChanged)
       }
       invalidateIntrinsicContentSize()
@@ -1814,7 +1833,6 @@
       _ gesture: NativeSwiftGestureKind, componentID: Int,
       sample: NativeSwiftPointerSample?
     ) {
-      documentView?.textEditor.offerDraftAhead()
       enqueue(.gesture(gesture, componentID: componentID, sample: sample), reply: nil)
     }
 
@@ -1876,13 +1894,20 @@
 
     private func replaceDocumentView(with nextView: NativeDocumentView, preservingTextInput: Bool) {
       if let previous = documentView {
-        if preservingTextInput {
-          handOverTextInput(from: previous, to: nextView)
-        } else {
+        if preservingTextInput, textEditor.isEditingOrOpening {
+          // Mounted and laid out before the old tree leaves the window, so UIKit keeps the field's
+          // live input session.
+          insertSubview(nextView, belowSubview: errorLabel)
+          nextView.frame = bounds
+          nextView.layoutIfNeeded()
+        } else if !preservingTextInput {
           // A draft belongs to its session and is not replayed into another one.
-          previous.textEditor.end(discardingDraft: true)
+          textEditor.end(discardingDraft: true)
         }
+        textEditor.reanchor(in: nextView)
         previous.removeFromSuperview()
+      } else {
+        textEditor.documentView = nextView
       }
       if nextView.superview == nil { insertSubview(nextView, belowSubview: errorLabel) }
       documentView = nextView
@@ -1891,20 +1916,8 @@
       // in-place update keeps the elements, so it does not announce anything.
       if UIAccessibility.isVoiceOverRunning {
         UIAccessibility.post(
-          notification: .layoutChanged, argument: nextView.textEditor.activeField)
+          notification: .layoutChanged, argument: textEditor.activeField)
       }
-    }
-
-    /// Mounts `nextView` before the old tree leaves the window and moves the open editor to it,
-    /// so UIKit keeps its live input session.
-    private func handOverTextInput(
-      from previous: NativeDocumentView, to nextView: NativeDocumentView
-    ) {
-      guard previous.textEditor.isEditingOrOpening else { return }
-      insertSubview(nextView, belowSubview: errorLabel)
-      nextView.frame = bounds
-      nextView.layoutIfNeeded()
-      previous.textEditor.transfer(to: nextView.textEditor)
     }
 
     private func configureErrorLabel() {
