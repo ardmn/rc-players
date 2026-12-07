@@ -129,6 +129,24 @@
       #expect(host.activeField == nil)
     }
 
+    @Test func aClickInTheFieldPaddingKeepsTheEditorAndCaret() throws {
+      let host = try AppKitTextInputHost(EditableTextDocument.data())
+      let input = try host.component(EditableTextDocument.fieldID)
+      let editor = try host.beginEditing()
+      let field = try #require(host.activeField)
+      let caret = NSRange(location: 2, length: 0)
+      editor.setSelectedRange(caret)
+      let paddingInset: CGFloat = 1
+      let padding = NSPoint(x: input.bounds.maxX - paddingInset, y: input.bounds.midY)
+      #expect(!field.frame.contains(padding))
+
+      try host.click(input, at: padding)
+
+      #expect(host.activeField === field)
+      #expect(host.window.firstResponder === editor)
+      #expect(editor.selectedRange() == caret)
+    }
+
     @Test func anEditPastTheStringLimitIsReportedAndKeepsTheAdmittedText() throws {
       let host = try AppKitTextInputHost(EditableTextDocument.data())
       let mirror = try host.label(EditableTextDocument.mirrorLabelID)

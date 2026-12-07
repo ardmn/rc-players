@@ -2003,10 +2003,14 @@ private final class NativeMacDocumentView: NSView, NSTextFieldDelegate {
     return field
   }
 
+  /// Ends the edit on a press outside the edited input. A press in the input's padding keeps the
+  /// editor and its caret, as a press in an NSTextField's bezel does.
   private func didPressPointer(_ event: NSEvent) {
     guard let editor = textInputEditor, let window, event.window === window else { return }
-    let point = editor.field.convert(event.locationInWindow, from: nil)
-    if !editor.field.bounds.contains(point) { endTextInput() }
+    let isInsideInput = editor.target.map {
+      $0.bounds.contains($0.convert(event.locationInWindow, from: nil))
+    }
+    if isInsideInput != true { endTextInput() }
   }
 
   /// What the field editor's undo manager posts after an undo or a redo.
