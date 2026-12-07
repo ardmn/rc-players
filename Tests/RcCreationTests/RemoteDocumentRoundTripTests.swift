@@ -163,7 +163,7 @@ import Testing
   @Test func selectedTextFollowsItsCondition() throws {
     let isOn = RemoteVariable("isOn", default: false)
     let document = RemoteDocument(width: 200, height: 50) {
-      RemoteText(RemoteBool(isOn).select("On", "Off"))
+      RemoteText(RemoteBool(isOn).select(ifTrue: "On", ifFalse: "Off"))
     }
     let session = try open(document)
 
@@ -175,11 +175,22 @@ import Testing
   /// AndroidX `RemoteBoolean.select` picks a constant condition's text when writing.
   @Test func aConstantConditionSelectsItsTextWhenWritten() throws {
     let document = RemoteDocument(width: 200, height: 50) {
-      RemoteText(RemoteBool(true).select("On", "Off"))
+      RemoteText(RemoteBool(true).select(ifTrue: "On", ifFalse: "Off"))
     }
 
     #expect(try !operations(document).contains { $0.opCode == .textLookupInt })
     #expect(try first(document).text?.value == "On")
+  }
+
+  /// AndroidX `RemoteBoolean.select` writes one text when both branches are the same.
+  @Test func equalBranchesSelectTheirTextWhenWritten() throws {
+    let isOn = RemoteVariable("isOn", default: false)
+    let document = RemoteDocument(width: 200, height: 50) {
+      RemoteText(RemoteBool(isOn).select(ifTrue: "Same", ifFalse: "Same"))
+    }
+
+    #expect(try !operations(document).contains { $0.opCode == .textLookupInt })
+    #expect(try first(document).text?.value == "Same")
   }
 
   @Test func decimalsAreZeroPadded() throws {

@@ -217,8 +217,9 @@ public struct RemoteBool: Hashable, Sendable, ExpressibleByBooleanLiteral {
 
   /// `ifTrue` while this is true, else `ifFalse`, as the player reads it; AndroidX
   /// `RemoteBoolean.select`.
-  public func select(_ ifTrue: RemoteString, _ ifFalse: RemoteString) -> RemoteString {
+  public func select(ifTrue: RemoteString, ifFalse: RemoteString) -> RemoteString {
     if case .constant(let constant) = int.node { return constant != 0 ? ifTrue : ifFalse }
+    if ifTrue == ifFalse { return ifTrue }
     return RemoteString(node: .selected(int.node, ifTrue: ifTrue.node, ifFalse: ifFalse.node))
   }
 }

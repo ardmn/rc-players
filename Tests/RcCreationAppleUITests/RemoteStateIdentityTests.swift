@@ -10,8 +10,8 @@ import Testing
   /// SwiftUI: one view value inserted twice keeps two states.
   @Test func twoInsertionsOfOneViewValueAreIndependent() throws {
     let row = SwitchRow(title: "Row")
-    let probe = try ToggleSessionProbe(
-      RemoteDocument(width: 320, height: 200) {
+    let probe = try ControlSessionProbe(
+      RemoteDocument.stateTestScreen {
         RemoteVStack(spacing: 0) {
           row
           row
@@ -25,8 +25,8 @@ import Testing
 
   /// SwiftUI: children given `$isOn` write the owner's state, which every reader sees.
   @Test func passedBindingsShareTheOwnersState() throws {
-    let probe = try ToggleSessionProbe(
-      RemoteDocument(width: 320, height: 200) { SharedSwitchRows() })
+    let probe = try ControlSessionProbe(
+      RemoteDocument.stateTestScreen { SharedSwitchRows() })
 
     try probe.tap("Second")
 
@@ -36,8 +36,8 @@ import Testing
 
   /// SwiftUI: hiding and showing a branch leaves the parent's and a mounted sibling's state alone.
   @Test func parentAndMountedSiblingKeepStateAcrossBranchChanges() throws {
-    let probe = try ToggleSessionProbe(
-      RemoteDocument(width: 320, height: 300) { BranchingScreen() })
+    let probe = try ControlSessionProbe(
+      RemoteDocument.stateTestScreen { BranchingScreen() })
     try probe.tap("Sibling")
     try probe.tap("Parent")
 
@@ -53,7 +53,7 @@ import Testing
   /// The slot has no name, so a host can neither see nor write it, and encoding is deterministic.
   @Test func localStateIsUnnamedAndEncodesDeterministically() throws {
     func document() -> RemoteDocument {
-      RemoteDocument(width: 320, height: 200) {
+      RemoteDocument.stateTestScreen {
         RemoteVStack(spacing: 0) {
           SwitchRow(title: "Left")
           SwitchRow(title: "Right")
@@ -73,27 +73,61 @@ import Testing
     let leaked = LeakedState().binding
 
     #expect(throws: RemoteEncodingError.stateOutsideView) {
-      try RemoteDocument(width: 320, height: 100) { RemoteToggle("Leaked", isOn: leaked) }
+      try RemoteDocument.stateTestScreen { RemoteToggle("Leaked", isOn: leaked) }
         .encode()
     }
   }
 
-  @Test func integerFloatAndStringStateUpdateFromActions() throws {
-    let probe = try ToggleSessionProbe(
-      RemoteDocument(width: 320, height: 300) { Counters() })
+  /// An integer slot is written from an expression over its own value.
+  @Test func integerStateIsSetFromAnExpression() throws {
+    let probe = try ControlSessionProbe(RemoteDocument.stateTestScreen { Counters() })
 
     try probe.tap("Add")
     try probe.tap("Add")
 
     #expect(try probe.texts().contains("Count 2"))
+  }
+
+  /// A float slot is written from an expression over its own value.
+  @Test func floatStateIsSetFromAnExpression() throws {
+    let probe = try ControlSessionProbe(RemoteDocument.stateTestScreen { Counters() })
+
+    try probe.tap("Add")
+    try probe.tap("Add")
+
     #expect(try probe.texts().contains("Level 1.00"))
-    #expect(try probe.texts().contains("Name Updated"))
+  }
+
+  /// A string slot takes the text the player builds when the action runs, and keeps it after.
+  @Test func stringStateIsSetFromPlayTimeText() throws {
+    let probe = try ControlSessionProbe(RemoteDocument.stateTestScreen { Counters() })
+
+    try probe.tap("Add")
+    try probe.tap("Copy")
+    try probe.tap("Add")
+
+    #expect(try probe.texts().contains("Name after 1"))
+  }
+
+  /// A view type whose optional property holds state only in some values still installs it there.
+  @Test func optionalStateInstallsWhenPresent() throws {
+    let probe = try ControlSessionProbe(
+      RemoteDocument.stateTestScreen {
+        RemoteVStack(spacing: 0) {
+          MaybeCounter(counter: nil)
+          MaybeCounter(counter: RemoteState(wrappedValue: 0))
+        }
+      })
+
+    try probe.tap("Maybe 0")
+
+    #expect(try probe.texts().contains("Maybe 1"))
   }
 
   /// SwiftUI: a removed branch's state is destroyed, so the reinserted child starts fresh.
   @Test func branchReinsertedAtPlayTimeStartsFresh() throws {
-    let probe = try ToggleSessionProbe(
-      RemoteDocument(width: 320, height: 300) { BranchingScreen() })
+    let probe = try ControlSessionProbe(
+      RemoteDocument.stateTestScreen { BranchingScreen() })
     try probe.tap("Branch")
 
     try probe.tap("Show")
@@ -107,8 +141,8 @@ import Testing
 
   /// Local state drives play-time switches and expressions, and actions write it.
   @Test func stateComposesWithPlayTimeSwitchesAndExpressions() throws {
-    let probe = try ToggleSessionProbe(
-      RemoteDocument(width: 320, height: 300) { TabsAndNegation() })
+    let probe = try ControlSessionProbe(
+      RemoteDocument.stateTestScreen { TabsAndNegation() })
 
     try probe.tap("Next")
     try probe.tap("Flip")
@@ -120,8 +154,8 @@ import Testing
 
   /// SwiftUI's `Toggle(isOn:label:)`: the label is a view, and the switch writes the binding.
   @Test func labelledToggleWritesItsBinding() throws {
-    let probe = try ToggleSessionProbe(
-      RemoteDocument(width: 320, height: 200) { LabelledSwitch() })
+    let probe = try ControlSessionProbe(
+      RemoteDocument.stateTestScreen { LabelledSwitch() })
 
     try probe.tap("Airplane Mode")
 
@@ -131,8 +165,8 @@ import Testing
   /// SwiftUI: a toggle's label is one view, so its state survives flipping the switch.
   @Test func toggleLabelKeepsItsStateWhenTheSwitchFlips() throws {
     let airplane = RemoteVariable("airplane", default: false)
-    let probe = try ToggleSessionProbe(
-      RemoteDocument(width: 320, height: 200) {
+    let probe = try ControlSessionProbe(
+      RemoteDocument.stateTestScreen {
         RemoteVStack(spacing: 0) {
           RemoteToggle(isOn: RemoteBinding(airplane)) { CounterLabel() }
           RemoteToggle("Airplane", isOn: airplane)
@@ -147,16 +181,17 @@ import Testing
     #expect(try probe.controls().contains("Airplane: On"))
   }
 
+  /// A slot starts from a constant; the error names the property that did not.
   @Test func computedInitialStateIsRefused() {
-    #expect(throws: RemoteEncodingError.nonConstantStateInitial) {
-      try RemoteDocument(width: 320, height: 100) { ComputedInitial() }.encode()
+    #expect(throws: RemoteEncodingError.nonConstantInitialState(property: "ComputedInitial.isOn")) {
+      try RemoteDocument.stateTestScreen { ComputedInitial() }.encode()
     }
   }
 
   /// A view modifier owns state as a view does.
   @Test func viewModifierStateIsPerInsertion() throws {
-    let probe = try ToggleSessionProbe(
-      RemoteDocument(width: 320, height: 200) {
+    let probe = try ControlSessionProbe(
+      RemoteDocument.stateTestScreen {
         RemoteVStack(spacing: 0) {
           RemoteText("A").modifier(SwitchBelow(title: "Modifier"))
           RemoteText("B").modifier(SwitchBelow(title: "Modifier"))
@@ -233,11 +268,26 @@ private struct Counters: RemoteView {
     RemoteVStack(spacing: 0) {
       RemoteButton(
         "Add", action: .set($count, to: count + 1),
-        .set($level, to: level + RemoteFloat(Self.levelStep)),
-        .set($name, to: "Updated"))
+        .set($level, to: level + RemoteFloat(Self.levelStep)))
+      RemoteButton("Copy", action: .set($name, to: "after \(count)"))
       RemoteText("Count \(count)")
       RemoteText("Level \(level, decimals: 2)")
       RemoteText("Name \(name)")
+    }
+  }
+}
+
+/// A view whose counter state exists only in the values that hold one.
+private struct MaybeCounter: RemoteView {
+  let counter: RemoteState<RemoteInt>?
+
+  var body: some RemoteView {
+    if let counter {
+      RemoteButton(
+        "Maybe \(counter.wrappedValue)",
+        action: .set(counter.projectedValue, to: counter.wrappedValue + 1))
+    } else {
+      RemoteText("No counter")
     }
   }
 }

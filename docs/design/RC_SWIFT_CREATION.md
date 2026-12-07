@@ -116,7 +116,7 @@ name.
 | Local state | `@RemoteState private var isOn = false` (`RemoteBool`, `RemoteInt`, `RemoteFloat`, `RemoteString`), `$isOn` and `@RemoteBinding` | one unnamed `IntegerConstant`, `FloatConstant` or `TextData` per insertion of the view |
 | Conditions | `RemoteBool` and `RemoteInt`: `== != < <= > >=`, `&&`, `\|\|`, `!`, `+ - * / %` over variables; `RemoteInt(.hour)` and the other player values; `RemoteInt(truncating:)` a float; `< <= > >=` on `RemoteFloat` | `IntegerExpression`, a float read through its integer view |
 | Expressions | `+ - * /`, `min`, `max`, `magnitude`, `clamped(to:)` on `RemoteFloat` and on `Double` variables | one `FloatExpression` per expression, in reverse-Polish order |
-| Text from values | interpolation: `"\(x, decimals: 2)"`, `"\(variable)"`, `"\(count + 1)"` for a `RemoteInt`; `RemoteFloat(_:)` of a `RemoteInt`; `isOn.select("On", "Off")` | `TextFromFloat` (an integer through its float view), `TextMerge`; `IdList` + `TextLookupInt` for `select`, as AndroidX writes it |
+| Text from values | interpolation: `"\(x, decimals: 2)"`, `"\(variable)"`, `"\(count + 1)"` for a `RemoteInt`; `RemoteFloat(_:)` of a `RemoteInt`; `isOn.select(ifTrue: "On", ifFalse: "Off")` | `TextFromFloat` (an integer through its float view), `TextMerge`; `IdList` + `TextLookupInt` for `select`, as AndroidX writes it |
 | Actions | `.host(id:)`, `.host(_:value:)`, `.set(_:to:)` on a variable or a state, `.toggle(_:)`, `.increment(_:by:in:)` | `HostAction`, `HostNamedAction`, value-change actions |
 
 ## Decisions
@@ -160,8 +160,9 @@ name.
   owner's slot. The value is what the player resolves (a `RemoteBool`, not a `Bool`): read it in
   `RemoteIf`, `visible(if:)` or an expression. Having no `NamedVariable`, a slot is invisible to
   the host; share a value with the host through `RemoteVariable`. A read outside the view's `body`
-  throws `RemoteEncodingError.stateOutsideView`. A slot under a `RemoteSwitch` state is not yet
-  reset when the player leaves that state, as SwiftUI resets a removed branch.
+  throws `RemoteEncodingError.stateOutsideView`. Known limitation: SwiftUI resets a removed
+  branch's state, but a slot under a `RemoteSwitch` state keeps its value when the player leaves
+  that state and comes back.
 - **Invalid states are type errors.** `flexWeight` returns stack content, not a view, so only a
   stack's builder accepts it. Actions write `RemoteVariable`s or `RemoteBinding`s only, so an
   expression or a constant cannot be a target. A literal colour (`RemoteColorValue`) is the only

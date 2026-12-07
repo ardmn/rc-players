@@ -33,7 +33,7 @@ public struct RemoteState<Value: Hashable & Sendable>: Sendable {
   public var wrappedValue: Value { read(RemoteStateInstallations.current?.slot(for: storage)) }
 
   /// A binding to this view's storage, to pass to a control or a child view.
-  public var projectedValue: RemoteBinding<Value> { RemoteBinding(read: wrappedValue) }
+  public var projectedValue: RemoteBinding<Value> { RemoteBinding(value: wrappedValue) }
 }
 
 extension RemoteState where Value == RemoteBool {
@@ -104,14 +104,14 @@ extension RemoteState where Value == RemoteString {
 @propertyWrapper
 public struct RemoteBinding<Value: Hashable & Sendable>: Hashable, Sendable {
   /// The owner's value, as the player reads it.
-  public var wrappedValue: Value { read }
+  public var wrappedValue: Value { value }
 
   /// This binding, as `$isOn` in a view that received it.
   public var projectedValue: RemoteBinding<Value> { self }
 
-  private let read: Value
+  private let value: Value
 
-  init(read: Value) { self.read = read }
+  init(value: Value) { self.value = value }
 
   /// The binding a view received as `$isOn`, as SwiftUI's `Binding.init(projectedValue:)`.
   public init(projectedValue: RemoteBinding<Value>) { self = projectedValue }
@@ -119,22 +119,22 @@ public struct RemoteBinding<Value: Hashable & Sendable>: Hashable, Sendable {
 
 extension RemoteBinding where Value == RemoteBool {
   /// A binding to a host's named variable.
-  public init(_ variable: RemoteVariable<Bool>) { self.init(read: RemoteBool(variable)) }
+  public init(_ variable: RemoteVariable<Bool>) { self.init(value: RemoteBool(variable)) }
 }
 
 extension RemoteBinding where Value == RemoteInt {
   /// A binding to a host's named variable.
-  public init(_ variable: RemoteVariable<Int>) { self.init(read: RemoteInt(variable)) }
+  public init(_ variable: RemoteVariable<Int>) { self.init(value: RemoteInt(variable)) }
 }
 
 extension RemoteBinding where Value == RemoteFloat {
   /// A binding to a host's named variable.
-  public init(_ variable: RemoteVariable<Double>) { self.init(read: RemoteFloat(variable)) }
+  public init(_ variable: RemoteVariable<Double>) { self.init(value: RemoteFloat(variable)) }
 }
 
 extension RemoteBinding where Value == RemoteString {
   /// A binding to a host's named variable.
-  public init(_ variable: RemoteVariable<String>) { self.init(read: RemoteString(variable)) }
+  public init(_ variable: RemoteVariable<String>) { self.init(value: RemoteString(variable)) }
 }
 
 extension RemoteAction {
@@ -163,7 +163,7 @@ extension RemoteAction {
     RemoteAction(kind: .setFloatTo(binding.wrappedValue.node, value))
   }
 
-  public static func set(_ binding: RemoteBinding<RemoteString>, to value: String)
+  public static func set(_ binding: RemoteBinding<RemoteString>, to value: RemoteString)
     -> RemoteAction
   {
     RemoteAction(kind: .setString(binding.wrappedValue.node, value))
@@ -216,9 +216,6 @@ final class RemoteStateInstallations: @unchecked Sendable {
   func pop(_ storage: RemoteStateStorage) {
     slots[ObjectIdentifier(storage)]?.removeLast()
   }
-
-  /// View types found to hold no ``RemoteState``, so their later insertions skip reflection.
-  var statelessTypes: Set<ObjectIdentifier> = []
 }
 
 extension RemoteWriter {
@@ -227,14 +224,17 @@ extension RemoteWriter {
   func installStates(of view: some RemoteView) throws(RemoteEncodingError)
     -> [RemoteStateStorage]
   {
+    // Keyed by the view's own type: a forwarding view's type names its owner's type too.
+    let viewType = ObjectIdentifier(type(of: view))
+    if statelessViewTypes.contains(viewType) { return [] }
     let owner: Any = (view as? any RemoteStateForwarding)?.forwardedStateOwner ?? view
-    let ownerType = ObjectIdentifier(type(of: owner))
-    if stateInstallations.statelessTypes.contains(ownerType) { return [] }
-    let storages = Mirror(reflecting: owner).children.compactMap {
-      ($0.value as? any RemoteStateInstallable)?.installableStorage
+    let mirror = Mirror(reflecting: owner)
+    let properties = mirror.children.compactMap { child in
+      (child.value as? any RemoteStateInstallable).map { (child.label, $0.installableStorage) }
     }
-    if storages.isEmpty { stateInstallations.statelessTypes.insert(ownerType) }
-    for storage in storages {
+    if properties.isEmpty, Self.hasFixedShape(mirror) { statelessViewTypes.insert(viewType) }
+    // Every initial value is checked before any slot is pushed, so a refusal leaves none behind.
+    let slotIDs = try properties.map { (label, storage) throws(RemoteEncodingError) in
       let slotID = newDataID()
       switch storage.initial {
       case .integer(let integer):
@@ -244,11 +244,23 @@ extension RemoteWriter {
       case .string(let text):
         declare(.textData(TextData(textId: slotID, text: text)))
       case .notConstant:
-        throw RemoteEncodingError.nonConstantStateInitial
+        // The wrapper's stored property is `_name`; the error names the declared `name`.
+        let name = label.map { String($0.drop { $0 == "_" }) } ?? "?"
+        throw RemoteEncodingError.nonConstantInitialState(property: "\(type(of: owner)).\(name)")
       }
+      return slotID
+    }
+    for ((_, storage), slotID) in zip(properties, slotIDs) {
       stateInstallations.push(slotID, for: storage)
     }
-    return storages
+    return properties.map(\.1)
+  }
+
+  /// Whether every value of `mirror`'s type has the same stored properties, so one value without
+  /// state proves the type has none: not an enum, and no optional property that could hold one.
+  private static func hasFixedShape(_ mirror: Mirror) -> Bool {
+    mirror.displayStyle != .enum
+      && mirror.children.allSatisfy { Mirror(reflecting: $0.value).displayStyle != .optional }
   }
 
   /// Runs `body` with this writer's slots visible to the ``RemoteState`` reads it evaluates.

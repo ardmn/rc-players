@@ -150,8 +150,8 @@ public struct RemoteToggle<Label: RemoteView>: RemoteView {
     let label = label
     let isOn = isOn
     return ThemedView { theme, _ in
-      // The label is written once, as AndroidX's RowSwitch does; only the track has a row per
-      // state, which the player switches between as `isOn` changes.
+      // The label is written once, so its own state survives a flip; only the track has a row per
+      // state (AndroidX RowSwitch, SwitchWidget.kt:153, androidx-main 63b65cc).
       RemoteHStack(alignment: .center, spacing: 12) {
         label.foregroundStyle(theme.label).flexWeight(1)
         RemoteSwitch(isOn.wrappedValue) { on in
@@ -164,7 +164,7 @@ public struct RemoteToggle<Label: RemoteView>: RemoteView {
       }
       .onTapGestureIfEnabled(.toggle(isOn))
       .accessibilityElement(children: .combine)
-      .accessibilityValue(isOn.wrappedValue.select("On", "Off"))
+      .accessibilityValue(isOn.wrappedValue.select(ifTrue: "On", ifFalse: "Off"))
       .accessibilityRole(.toggle)
     }
   }

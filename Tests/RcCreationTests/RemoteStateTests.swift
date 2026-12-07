@@ -20,6 +20,25 @@ import Testing
     try WireDocument.load(from: document.encode()).operations
   }
 
+  /// A tap writes the visibility its action names.
+  @Test func setVisibilityShowsAGoneView() throws {
+    let shown = RemoteVariable("shown", default: RemoteVisibility.gone)
+    let document = RemoteDocument(width: 100, height: 100) {
+      RemoteVStack {
+        RemoteColor.green.frame(width: 10, height: 10).visibility(shown)
+        RemoteColor.blue.frame(width: 40, height: 20).onTapGesture(.set(shown, to: .visible))
+      }
+    }
+    let session = try open(document)
+    let stack = try #require(components(try session.snapshot().root).first)
+    let button = try #require(components(stack).last)
+
+    _ = try session.click(componentID: button.componentID, timeSeconds: 0)
+
+    let shownStack = try #require(components(try session.snapshot().root).first)
+    #expect(components(shownStack).first?.visibility == NativeSwiftVisibility.visible)
+  }
+
   @Test func toggleFlipsABoolAndConditionsFollow() throws {
     let isOn = RemoteVariable("wifi", default: false)
     let document = RemoteDocument(width: 100, height: 100) {

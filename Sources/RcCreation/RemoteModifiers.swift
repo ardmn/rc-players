@@ -67,8 +67,7 @@ public struct RemoteAction: Hashable, Sendable {
     case host(id: Int)
     case hostNamed(String, HostValue)
     /// Writes a string variable or a ``RemoteState`` slot.
-    case setString(RemoteString.Node, String)
-    case setVisibility(RemoteVariable<RemoteVisibility>, RemoteVisibility)
+    case setString(RemoteString.Node, RemoteString)
     /// Writes a float variable or a ``RemoteState`` slot from an expression.
     case setFloatTo(RemoteFloat.Node, RemoteFloat)
     /// Writes an integer variable (an `Int`, a `Bool` or a state enum's case) from an expression.
@@ -115,14 +114,18 @@ public struct RemoteAction: Hashable, Sendable {
     .set(RemoteBinding(variable), to: RemoteInt(value))
   }
 
-  public static func set(_ variable: RemoteVariable<String>, to value: String) -> RemoteAction {
+  public static func set(_ variable: RemoteVariable<String>, to value: RemoteString) -> RemoteAction
+  {
     .set(RemoteBinding(variable), to: value)
   }
 
   public static func set(
     _ variable: RemoteVariable<RemoteVisibility>, to value: RemoteVisibility
   ) -> RemoteAction {
-    RemoteAction(kind: .setVisibility(variable, value))
+    RemoteAction(
+      kind: .setIntTo(
+        .variable(name: variable.name, declaration: .visibility(variable.defaultValue)),
+        RemoteInt(Int(value.wire))))
   }
 
   public static func set(_ variable: RemoteVariable<Bool>, to value: Bool) -> RemoteAction {

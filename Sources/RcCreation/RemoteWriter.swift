@@ -534,6 +534,9 @@ package final class RemoteWriter {
   /// The slots of the views being written, which their ``RemoteState`` properties read.
   let stateInstallations = RemoteStateInstallations()
 
+  /// View types found to hold no ``RemoteState``, so their later insertions skip reflection.
+  var statelessViewTypes: Set<ObjectIdentifier> = []
+
   /// Runs `body` with `modifier` applied to the next built-in view it writes.
   func withModifier(
     _ modifier: RemoteModifierElement, _ body: () throws(RemoteEncodingError) -> Void
@@ -1198,9 +1201,6 @@ package final class RemoteWriter {
         (type, valueID) = (HostNamedAction.stringType, try stringID(string))
       }
       return .hostNamedAction(HostNamedAction(textId: nameID, type: type, valueId: valueID))
-    case .setVisibility(let variable, let value):
-      return .valueIntegerChangeActionOperation(
-        ValueIntegerChangeActionOperation(targetValueId: try intID(variable), value: value.wire))
     case .setFloatTo(let variable, let newFloat):
       let target = try floatID(variable)
       if let constant = newFloat.constant {
@@ -1224,7 +1224,7 @@ package final class RemoteWriter {
     case .setString(let variable, let value):
       let target = try stringID(RemoteString(node: variable))
       return .valueStringChangeActionOperation(
-        ValueStringChangeActionOperation(targetValueId: target, valueId: textID(value)))
+        ValueStringChangeActionOperation(targetValueId: target, valueId: try stringID(value)))
     }
   }
 

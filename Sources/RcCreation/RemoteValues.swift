@@ -261,7 +261,8 @@ public struct RemoteString: Hashable, Sendable, ExpressibleByStringInterpolation
     case variable(name: String, defaultValue: String)
     case number(RemoteFloat.Node, integerDigits: Int, decimals: Int, zeroPadded: Bool)
     case concatenation(Node, Node)
-    /// `ifTrue` while the condition is nonzero, else `ifFalse`: ``RemoteBool/select(_:_:)``.
+    /// `ifTrue` while the condition is 1, `ifFalse` while it is 0: the condition indexes a two-text
+    /// list, ``RemoteBool/select(ifTrue:ifFalse:)``.
     case selected(RemoteInt.Node, ifTrue: Node, ifFalse: Node)
     /// Text already declared under this id: a ``RemoteState`` slot.
     case declared(Int32)

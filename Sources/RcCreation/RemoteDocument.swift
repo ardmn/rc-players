@@ -41,8 +41,9 @@ public enum RemoteEncodingError: Error, Sendable, Hashable {
   /// A ``RemoteState`` was read where no insertion of its view was being written: outside the
   /// view's `body`.
   case stateOutsideView
-  /// A ``RemoteState`` started from a value the player computes; a slot starts from a constant.
-  case nonConstantStateInitial
+  /// A ``RemoteState`` property, named `Type.property`, started from a value the player computes; a
+  /// slot starts from a constant.
+  case nonConstantInitialState(property: String)
   /// The bindings refused an operation.
   case wire(WireError)
 }
