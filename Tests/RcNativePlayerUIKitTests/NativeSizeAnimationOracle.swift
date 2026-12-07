@@ -149,7 +149,7 @@ func playSizeAnimationOracle(
     item.update(snapshot.root)
     root = item
     layoutAnimations.beginFrame(at: timeSeconds)
-    // A host whose density changes reopens the session (S9), so only the root's size is reported.
+    // Density reaches the document only, as the oracle writes it, so the host reports no change.
     layoutAnimations.hostLaidOutRoot(size: sizeAnimationDocumentSize, densityScale: 1)
     item.frame = CGRect(origin: .zero, size: sizeAnimationDocumentSize)
     item.layoutAnimations = layoutAnimations

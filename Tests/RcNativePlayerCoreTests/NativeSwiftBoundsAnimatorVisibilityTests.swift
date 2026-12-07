@@ -59,19 +59,6 @@ import Testing
     #expect(!host.animator.needsNextFrame)
   }
 
-  /// A frame without the component means it was gone or hidden; its visibility change shows on its
-  /// own frame, so its bounds land with it.
-  @Test func aComponentShownAfterAFrameWithoutItLandsAtItsNewBoundsAtOnce() {
-    var host = AnimatingHost()
-    host.frame(at: 0, layingOut: Bounds.narrow)
-    host.layOutOnlyAnotherComponent(at: 0)
-
-    let shown = host.frame(at: Clock.oracleStepSeconds, layingOut: Bounds.wide)
-
-    #expect(shown == Bounds.wide)
-    #expect(!host.animator.needsNextFrame)
-  }
-
   /// A gone component is hidden on every frame without being laid out: hiding it ends its motion,
   /// so the host stops asking for frames.
   @Test func aComponentHiddenMidAnimationStopsAskingForFramesAtOnce() {
@@ -86,13 +73,18 @@ import Testing
     #expect(!host.animator.needsNextFrame)
   }
 
-  @Test func aComponentNoLongerLaidOutStopsAskingForFrames() {
+  /// AndroidX repaints while any component's motion runs, laid out on that frame or not
+  /// (CoreDocument.java:2468-2470); it stops once the motion's time is over.
+  @Test func aComponentNoLongerLaidOutAsksForFramesUntilItsMotionEnds() {
     var host = AnimatingHost()
     host.startAnimation(from: Bounds.narrow, to: Bounds.wide)
 
     host.layOutOnlyAnotherComponent(at: Clock.oracleStepSeconds)
-    host.layOutOnlyAnotherComponent(at: Clock.oracleStepSeconds)
+    host.layOutOnlyAnotherComponent(at: 2 * Clock.oracleStepSeconds)
+    let asksMidMotion = host.animator.needsNextFrame
+    host.layOutOnlyAnotherComponent(at: Clock.motionEndSeconds)
 
+    #expect(asksMidMotion)
     #expect(!host.animator.needsNextFrame)
   }
 
@@ -133,5 +125,22 @@ import Testing
     #expect(askedForAFrame)
     #expect(shown == [Bounds.wide, Bounds.wide])
     #expect(!views.animator.needsNextFrame)
+  }
+
+  /// A view that hid the id does not place it, so a new view placing it in the same frame keeps
+  /// its motion: AndroidX keeps the motion on the component (Component.java:82).
+  @Test func anIDHiddenByOneViewAndPlacedByAnotherKeepsItsMotion() {
+    var views = TwoViewsSharingAComponent()
+    views.animator.beginFrame(at: 0)
+    views.layOut(Bounds.narrow, inView: views.firstView)
+    views.animator.beginFrame(at: Clock.oracleStepSeconds)
+    views.layOut(Bounds.wide, inView: views.firstView)
+    views.animator.beginFrame(at: 2 * Clock.oracleStepSeconds)
+    views.animator.hide(componentID: Self.componentID)
+
+    let shown = views.layOut(Bounds.wide, inView: views.secondView)
+
+    #expect(shown.width > Bounds.narrow.width && shown.width < Bounds.wide.width)
+    #expect(views.animator.needsNextFrame)
   }
 }

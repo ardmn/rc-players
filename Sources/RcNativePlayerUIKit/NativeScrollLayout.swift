@@ -49,9 +49,8 @@ extension NativeLayoutEngine {
 
   /// Where `offsetFrame` placed `frame` from.
   private func removingOffset(_ node: NativeLayoutNode, from frame: CGRect) -> CGRect {
-    frame.offsetBy(
-      dx: -node.offset.x * context.documentScale,
-      dy: -node.offset.y * context.documentScale)
+    let offset = placementOffset(of: node)
+    return frame.offsetBy(dx: -offset.dx, dy: -offset.dy)
   }
 }
 

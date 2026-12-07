@@ -33,7 +33,12 @@ extension NativeAnimatedLayoutItem {
   /// Writes `arrangement`'s placements onto its items, through the animations when it has them.
   func place(_ arrangement: NativeLayoutArrangement<Self>, engine: NativeLayoutEngine) {
     guard let layoutAnimations else {
-      for placement in arrangement.placements { placement.item.frame = placement.frame }
+      for placement in arrangement.placements {
+        // Nothing an earlier session left on a reused view may outlive it.
+        placement.item.laidOutFrame = nil
+        placement.item.layoutAnimations = nil
+        placement.item.frame = placement.frame
+      }
       return
     }
 
@@ -59,6 +64,9 @@ extension NativeLayoutEngine {
 }
 
 extension NativeLayoutNode {
+  /// A layout's content component, which AndroidX never animates (Component.java:780).
+  var isLayoutContent: Bool { kind == .content && !isCanvasContent }
+
   /// False when the last LayoutCompute applied to this node turns animation off
   /// (LayoutComputeOperation.java:226-274: position ones win over measure ones).
   func allowsBoundsAnimation(inContainerRunningLayoutComputes containerRunsLayoutComputes: Bool)

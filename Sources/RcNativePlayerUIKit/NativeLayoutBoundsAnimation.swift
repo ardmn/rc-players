@@ -31,10 +31,10 @@ final class NativeLayoutAnimations {
   /// Called with `needsNextFrame` each time it changes; set by `start`.
   private(set) var onFrameDemandChange: @MainActor (Bool) -> Void = { _ in }
 
-  /// Whether a layout change may start or retarget an animation; off under Reduce Motion.
-  var animationsEnabled: Bool {
-    get { animator.animationsEnabled }
-    set { animator.animationsEnabled = newValue }
+  /// Whether the host lets a layout change start or retarget an animation; Reduce Motion also
+  /// turns them off.
+  var animationsEnabled = true {
+    didSet { followReduceMotion() }
   }
 
   /// Whether a later frame would show something else with nothing new written.
@@ -50,9 +50,9 @@ final class NativeLayoutAnimations {
     beginFrame(at: timeSeconds, framesFollow: framesFollow)
   }
 
-  /// Turns animations off while Reduce Motion is on.
+  /// Turns animations off while Reduce Motion is on, or the host turned them off.
   func followReduceMotion() {
-    animationsEnabled = !reducesMotion()
+    animator.animationsEnabled = animationsEnabled && !reducesMotion()
   }
 
   /// Whether the system's Reduce Motion is on.
@@ -97,7 +97,6 @@ final class NativeLayoutAnimations {
     let containerNode = container.layoutNode
     let containerRunsLayoutComputes = NativeLayoutEngine.runsLayoutComputes(containerNode)
     updatingDemand { animator in
-      animator.recordLayoutPass()
       // A collapsible row or an empty FitBox hid itself: it shows again at once.
       if arrangement.containerIsHidden == true {
         animator.hide(componentID: containerNode.componentID)
@@ -146,8 +145,10 @@ final class NativeLayoutAnimations {
       NativeSwiftLaidOutComponent(
         componentID: node.componentID, bounds: laidOut, isHidden: placement.item.isHidden,
         animationSpecID: node.animationSpecID, animationSpec: node.animationSpec,
-        allowsAnimation: node.allowsBoundsAnimation(
-          inContainerRunningLayoutComputes: containerRunsLayoutComputes)),
+        allowsAnimation: !node.isLayoutContent
+          && node.allowsBoundsAnimation(
+            inContainerRunningLayoutComputes: containerRunsLayoutComputes)
+      ),
       placedBy: ObjectIdentifier(placement.item), inContainerShownAtOnce: inContainerShownAtOnce)
     // A settled frame keeps the CGFloat layout values instead of the animator's Float round trip.
     return shown == laidOut

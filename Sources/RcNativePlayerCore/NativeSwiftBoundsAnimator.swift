@@ -3,13 +3,9 @@ import Foundation
 // Restates AndroidX remote-core's layout animation (androidx-main eea249910d72, Component.java
 // `layout`, animation/AnimateMeasure.java) in our own words.
 
-/// The size and position animations of one document's components: a layout change starts
-/// animating over the component's spec on the frame it is laid out. A host calls `beginFrame(at:)`
-/// once per frame, then `layOut` for each placed component, all on one isolation.
-///
-/// Motions run on the frame times the host passes, as AndroidX's run on its player clock
-/// (RemoteComposeView.java:1348-1362): a frozen clock holds them. State is keyed by component id,
-/// as AndroidX keeps it on the component, so it survives a host rebuilding its views.
+/// Animates one document's layout changes over each component's spec on the host's frame times, as
+/// AndroidX on its player clock (RemoteComposeView.java:1348-1362). Keyed by component id, so a
+/// motion survives a view rebuild. Per frame: `beginFrame(at:)`, then `layOut` per component.
 @_spi(LayoutAnimation) public struct NativeSwiftBoundsAnimator: Sendable {
   /// Each component's state, by component id.
   private var states: [Int: ComponentState] = [:]
@@ -17,8 +13,6 @@ import Foundation
   private var frameNumber: UInt64 = 0
   /// The current frame's time; the last finite one when the host passed a non-finite time.
   private var frameTimeSeconds: TimeInterval = 0
-  /// Whether a component was laid out in the current frame; an unused frame is not counted.
-  private var hasLaidOutCurrentFrame = false
   /// Where a host's request to show its own layout change at once stands.
   private var landing = Landing.none
   /// Components whose track is still moving.
@@ -30,37 +24,21 @@ import Foundation
   /// Off, a change shows at once; AndroidX plays on to the old target (Component.java:776-821).
   public var animationsEnabled = true
 
-  /// How many components it keeps state for; stale ones are dropped on the next frame.
-  var trackedComponentCount: Int { states.count }
-
   /// Whether a later frame would show something else with nothing new written.
   public var needsNextFrame: Bool { !movingComponentIDs.isEmpty }
 
   public init() {}
 
-  /// Starts the next frame at `timeSeconds`. A component no container lays out on a frame counts
-  /// as hidden on it.
+  /// Starts the next frame at `timeSeconds`. A component a frame does not lay out keeps its state,
+  /// as AndroidX keeps it on the component, and asks for frames until its motion's time is over.
   public mutating func beginFrame(at timeSeconds: TimeInterval) {
     if timeSeconds.isFinite { frameTimeSeconds = timeSeconds }
-    guard hasLaidOutCurrentFrame else { return }
-
-    hasLaidOutCurrentFrame = false
-    let previousFrame = frameNumber
     frameNumber += 1
     landing = landing.afterFrame
     sharedComponentIDs.removeAll(keepingCapacity: true)
-    // A component the last frame did not lay out stops asking for frames, and its track is dropped.
-    if states.values.contains(where: { $0.frameNumber != previousFrame }) {
-      states = states.filter { $0.value.frameNumber == previousFrame }
+    movingComponentIDs = movingComponentIDs.filter { componentID in
+      states[componentID]?.track.motion?.isDone(at: frameTimeSeconds) == false
     }
-    if movingComponentIDs.contains(where: { states[$0] == nil }) {
-      movingComponentIDs = movingComponentIDs.filter { states[$0] != nil }
-    }
-  }
-
-  /// Marks a layout pass so motions are pruned even when the container has no children.
-  public mutating func recordLayoutPass() {
-    hasLaidOutCurrentFrame = true
   }
 
   /// Shows every component laid out until the next frame at its new bounds without animating: the
@@ -72,14 +50,8 @@ import Foundation
   /// Records that `componentID` is hidden in the current frame: it hid itself after it was placed
   /// (a collapsible container, an empty FitBox), or is gone and not placed. It shows again at once.
   public mutating func hide(componentID: Int) {
-    hasLaidOutCurrentFrame = true
-    guard var state = states[componentID] else { return }
-
-    state.frameNumber = frameNumber
-    let laidOut = state.track.laidOutBounds
-    state.track = Track(shownBounds: laidOut, laidOutBounds: laidOut, isHidden: true, motion: nil)
-    state.isShownAtOnce = true
-    states[componentID] = state
+    landing = landing.afterLayout
+    states[componentID]?.hide(inFrame: frameNumber)
     movingComponentIDs.remove(componentID)
   }
 
@@ -92,13 +64,12 @@ import Foundation
   }
 
   /// The bounds to show for `component` in the current frame. `owner` is the host view showing it;
-  /// a second pass over the same frame starts from the first pass's result.
+  /// every pass over a frame starts from the state the frame began with.
   public mutating func layOut(
     _ component: NativeSwiftLaidOutComponent, placedBy owner: ObjectIdentifier,
     inContainerShownAtOnce containerShownAtOnce: Bool = false
   ) -> NativeSwiftComponentBounds {
     let componentID = component.componentID
-    hasLaidOutCurrentFrame = true
     landing = landing.afterLayout
     if states[componentID]?.isPlaced(inFrame: frameNumber, byAnotherThan: owner) == true {
       sharedComponentIDs.insert(componentID)

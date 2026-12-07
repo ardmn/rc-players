@@ -88,6 +88,8 @@ struct NativeLayoutNode: Equatable {
   /// The spec its size and position changes animate over; a nil spec means the default one.
   var animationSpecID: Int? = nil
   var animationSpec: NativeSwiftAnimationSpec? = nil
+  /// A `CanvasContent`, which shares the content kind but animates like any component.
+  var isCanvasContent = false
 }
 
 extension NativeLayoutNode {
@@ -132,6 +134,7 @@ extension NativeLayoutNode {
     layoutComputes = snapshot.layoutComputes
     animationSpecID = snapshot.animationSpecID
     animationSpec = snapshot.animationSpec
+    isCanvasContent = snapshot.isCanvasContent
     hasCanvasContent =
       snapshot.kind == .canvas
       && snapshot.children.contains { child in

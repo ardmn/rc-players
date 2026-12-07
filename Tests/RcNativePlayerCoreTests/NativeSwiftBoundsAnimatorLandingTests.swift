@@ -156,4 +156,19 @@ import Testing
     #expect(nextChange == Bounds.wide, "the new animation starts on this frame, at its origin")
     #expect(host.animator.needsNextFrame)
   }
+
+  /// A layout pass that only hid components still shows the host's change, so the next frame's
+  /// own change animates.
+  @Test func aHostChangeShownByAPassThatOnlyHidEndsWithItsFrame() {
+    var host = AnimatingHost()
+    host.frame(at: 0, layingOut: Bounds.narrow)
+    host.animator.landUntilNextFrame()
+    host.animator.beginFrame(at: 0)
+    host.animator.hide(componentID: AnimatingHost.siblingID)
+
+    let shown = host.frame(at: Clock.oracleStepSeconds, layingOut: Bounds.wide)
+
+    #expect(shown == Bounds.narrow)
+    #expect(host.animator.needsNextFrame)
+  }
 }

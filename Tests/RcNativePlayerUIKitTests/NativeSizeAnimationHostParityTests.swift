@@ -9,8 +9,8 @@ import Testing
 @MainActor @Suite struct NativeSizeAnimationHostParityTests {
   private typealias OracleName = SizeAnimationOracleName
 
-  /// Checks the animator through `setHostDensity`: both shipped hosts land their own density
-  /// change at once.
+  /// A density the document reads through `setHostDensity` animates, as in the oracle; a host's
+  /// own density change lands instead (`hostLaidOutRoot`).
   @Test func aDensityChangeBetweenFramesAnimatesToTheNewSize() throws {
     try expectSizeAnimationMatchesOracle(OracleName.densityBetweenFrames)
   }

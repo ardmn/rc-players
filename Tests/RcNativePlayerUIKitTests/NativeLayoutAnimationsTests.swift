@@ -11,6 +11,12 @@ import Testing
   private static let narrowWidth: CGFloat = 50
   private static let wideWidth: CGFloat = 100
   private static let boxHeight: CGFloat = 10
+  /// The oracle documents' root, wider: a host resize.
+  private static let resizedRoot = CGSize(
+    width: sizeAnimationDocumentSize.width * 2, height: sizeAnimationDocumentSize.height)
+  /// The oracle documents' root, taller: a wrapping player following its document.
+  private static let tallerRoot = CGSize(
+    width: sizeAnimationDocumentSize.width, height: sizeAnimationDocumentSize.height * 2)
 
   /// AndroidX measures children in the target size and paints the box at its animated bounds
   /// (Component.layout, RootLayoutComponent.layout), so a filling child moves with the box.
@@ -51,18 +57,130 @@ import Testing
     #expect(!tree.layoutAnimations.needsNextFrame)
   }
 
-  @Test func removingTheOnlyMovingChildStopsFrameDemand() {
+  /// AndroidX repaints only while a motion runs (CoreDocument.java:2468-2470).
+  @Test func removingTheOnlyMovingChildStopsFrameDemandWhenItsMotionEnds() throws {
     let tree = FillingChildTree()
+    let afterTheMotionSeconds = try #require(Self.oracleClockSeconds().last)
     tree.layOut(at: 0)
     tree.container.layoutNode.widthValue = Self.wideWidth
     tree.layOut(at: 0)
     #expect(tree.layoutAnimations.needsNextFrame)
 
     tree.root.layoutChildren = []
-    tree.layOut(at: 0)
-    tree.layOut(at: 0)
+    tree.layOut(at: afterTheMotionSeconds)
 
     #expect(!tree.layoutAnimations.needsNextFrame)
+  }
+
+  /// AndroidX never animates a layout's content component (Component.java:780), even one placed
+  /// on its own because it draws a background.
+  @Test func aContentComponentShowsItsNewSizeAtOnce() throws {
+    let tree = FillingChildTree(underStructuralWrapper: true)
+    tree.wrapper?.layoutNode.hasBackground = true
+    let laterSeconds = try #require(Self.oracleClockSeconds().dropFirst().first)
+    tree.layOut(at: 0)
+
+    tree.container.layoutNode.widthValue = Self.wideWidth
+    tree.layOut(at: laterSeconds)
+
+    #expect(tree.wrapper?.frame.width == Self.wideWidth)
+  }
+
+  /// A `CanvasContent` is an ordinary component in AndroidX, so it animates.
+  @Test func aCanvasContentAnimatesItsNewSize() throws {
+    let tree = FillingChildTree(underStructuralWrapper: true)
+    tree.wrapper?.layoutNode.hasBackground = true
+    tree.wrapper?.layoutNode.isCanvasContent = true
+    let laterSeconds = try #require(Self.oracleClockSeconds().dropFirst().first)
+    tree.layOut(at: 0)
+
+    tree.container.layoutNode.widthValue = Self.wideWidth
+    tree.layOut(at: laterSeconds)
+
+    #expect(tree.wrapper?.frame.width == Self.narrowWidth)
+    #expect(tree.layoutAnimations.needsNextFrame)
+  }
+
+  /// A host's own switch stays off when the session starts and reads Reduce Motion.
+  @Test func animationsTheHostTurnedOffStayOffAfterStart() throws {
+    let tree = FillingChildTree()
+    tree.layoutAnimations.animationsEnabled = false
+    tree.layoutAnimations.start(at: 0, framesFollow: true) { _ in }
+
+    let widths = try Self.containerAndChildWidthsWhileWidening(tree)
+
+    #expect(widths.dropFirst().allSatisfy { $0.container == Self.wideWidth }, "\(widths)")
+  }
+
+  @Test func underReduceMotionAChangeShowsAtOnce() throws {
+    let tree = FillingChildTree(layoutAnimations: NativeLayoutAnimations(reducesMotion: { true }))
+    tree.layoutAnimations.start(at: 0, framesFollow: true) { _ in }
+
+    let widths = try Self.containerAndChildWidthsWhileWidening(tree)
+
+    #expect(widths.dropFirst().allSatisfy { $0.container == Self.wideWidth }, "\(widths)")
+  }
+
+  /// Without later frames no motion could finish, so the layout lands.
+  @Test func aFrameNoOtherFrameFollowsShowsItsChangeAtOnce() throws {
+    let tree = FillingChildTree()
+    let laterSeconds = try #require(Self.oracleClockSeconds().dropFirst().first)
+    tree.layOut(at: 0)
+
+    tree.container.layoutNode.widthValue = Self.wideWidth
+    tree.layoutAnimations.beginFrame(at: laterSeconds, framesFollow: false)
+    tree.layOut(at: laterSeconds)
+
+    #expect(tree.container.frame.width == Self.wideWidth)
+    #expect(!tree.layoutAnimations.needsNextFrame)
+  }
+
+  /// The host resized the root: what moves with it lands instead of animating.
+  @Test func aChangeOnTheFrameTheRootIsResizedShowsAtOnce() throws {
+    let tree = FillingChildTree()
+    let laterSeconds = try #require(Self.oracleClockSeconds().dropFirst().first)
+    tree.layoutAnimations.hostLaidOutRoot(size: sizeAnimationDocumentSize, densityScale: 1)
+    tree.layOut(at: 0)
+
+    tree.container.layoutNode.widthValue = Self.wideWidth
+    tree.layoutAnimations.hostLaidOutRoot(size: Self.resizedRoot, densityScale: 1)
+    tree.layOut(at: laterSeconds)
+
+    #expect(tree.container.frame.width == Self.wideWidth)
+  }
+
+  /// A wrapping player's height follows the document, so a new height is not a host resize.
+  @Test func aWrappingRootsNewHeightStillAnimatesTheChange() throws {
+    let tree = FillingChildTree()
+    let laterSeconds = try #require(Self.oracleClockSeconds().dropFirst().first)
+    tree.layoutAnimations.hostLaidOutRoot(
+      size: sizeAnimationDocumentSize, densityScale: 1, heightFollowsDocument: true)
+    tree.layOut(at: 0)
+
+    tree.container.layoutNode.widthValue = Self.wideWidth
+    tree.layoutAnimations.hostLaidOutRoot(
+      size: Self.tallerRoot, densityScale: 1, heightFollowsDocument: true)
+    tree.layOut(at: laterSeconds)
+
+    #expect(tree.container.frame.width == Self.narrowWidth)
+    #expect(tree.layoutAnimations.needsNextFrame)
+  }
+
+  /// A container without animations drops what an earlier session left on its children, so a
+  /// view first placed through animations neither arranges its children in its old size nor
+  /// places them through the old session.
+  @Test func placingWithoutAnimationsDropsAnEarlierSessionsLayout() {
+    let tree = FillingChildTree()
+    tree.layOut(at: 0)
+    tree.root.layoutAnimations = nil
+    tree.container.layoutNode.widthValue = Self.wideWidth
+    tree.container.layoutCache.removeAll()
+    tree.root.layoutCache.removeAll()
+
+    tree.root.layOutTree(engine: NativeLayoutEngine())
+
+    #expect(tree.container.layoutAnimations == nil)
+    #expect(tree.child.frame.width == Self.wideWidth)
   }
 
   /// The width oracle's clock: frames 100 ms apart over the default spec and past it.
@@ -85,18 +203,22 @@ import Testing
 
   /// A root box holding a fixed-size box whose child fills it, directly or through a wrapper.
   @MainActor private final class FillingChildTree {
-    let layoutAnimations = NativeLayoutAnimations()
+    let layoutAnimations: NativeLayoutAnimations
     let child: NativeSizeAnimationLayoutItem
     let container: NativeSizeAnimationLayoutItem
     let root: NativeSizeAnimationLayoutItem
-    private let wrapper: NativeSizeAnimationLayoutItem?
+    let wrapper: NativeSizeAnimationLayoutItem?
 
     private static let rootID = 1
     private static let containerID = 2
     private static let childID = 3
     private static let wrapperID = 4
 
-    init(underStructuralWrapper: Bool = false) {
+    init(
+      underStructuralWrapper: Bool = false,
+      layoutAnimations: NativeLayoutAnimations = NativeLayoutAnimations(reducesMotion: { false })
+    ) {
+      self.layoutAnimations = layoutAnimations
       var childNode = NativeLayoutNode(kind: .box, componentID: Self.childID)
       childNode.widthType = NativeSwiftDimensionType.fill
       childNode.widthValue = 1

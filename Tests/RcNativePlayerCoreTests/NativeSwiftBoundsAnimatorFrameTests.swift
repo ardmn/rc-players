@@ -56,17 +56,45 @@ import Testing
     #expect(host.animator.needsNextFrame)
   }
 
-  /// A component the last frame did not lay out is forgotten, also when that frame stopped
-  /// tracking an id two views share.
-  @Test func aComponentTheLastFrameDidNotLayOutIsForgottenAfterASharedIDIsDropped() {
-    var views = TwoViewsSharingAComponent()
-    views.animator.beginFrame(at: 0)
-    views.layOut(Bounds.narrow, inView: views.firstView)
-    views.layOutSibling()
-    views.frameInBothViews(at: Clock.oracleStepSeconds, layingOut: Bounds.narrow)
+  /// AndroidX sees only a frame's last layout, so a pass that returns to the running target keeps
+  /// the motion and its start time (AnimateMeasure.java:627-650).
+  @Test func aSecondPassBackOntoTheRunningTargetKeepsTheMotionsEnd() {
+    var host = AnimatingHost()
+    host.change(from: Bounds.narrow, to: Bounds.wider)
+    host.frame(at: 2 * Clock.oracleStepSeconds, layingOut: Bounds.wide)
+    host.layOutAgain(bounds: Bounds.wider)
 
-    views.animator.beginFrame(at: Clock.oracleStepSeconds * 2)
+    let shown = host.frame(
+      at: Clock.oracleStepSeconds + Clock.motionEndSeconds, layingOut: Bounds.wider)
 
-    #expect(views.animator.trackedComponentCount == 0)
+    #expect(shown == Bounds.wider)
+    #expect(!host.animator.needsNextFrame)
+  }
+
+  /// A pass that hid the component and a later pass of the same frame that shows it are one
+  /// visible-to-visible change, which AndroidX animates (Component.java:776-819).
+  @Test func aComponentHiddenThenLaidOutAgainInOneFrameAnimates() {
+    var host = AnimatingHost()
+    host.frame(at: 0, layingOut: Bounds.narrow)
+    host.animator.beginFrame(at: Clock.oracleStepSeconds)
+    host.animator.hide(componentID: AnimatingHost.componentID)
+
+    let shown = host.layOutAgain(bounds: Bounds.wide)
+
+    #expect(shown == Bounds.narrow)
+    #expect(host.animator.needsNextFrame)
+  }
+
+  /// A host re-lays out only the containers that changed, so a frame may skip a component that is
+  /// still shown; AndroidX keeps its bounds on the component (Component.java:776-833).
+  @Test func aComponentAFrameDidNotLayOutAnimatesItsNextChange() {
+    var host = AnimatingHost()
+    host.frame(at: 0, layingOut: Bounds.narrow)
+    host.layOutOnlyAnotherComponent(at: Clock.oracleStepSeconds)
+
+    let shown = host.frame(at: 2 * Clock.oracleStepSeconds, layingOut: Bounds.wide)
+
+    #expect(shown == Bounds.narrow)
+    #expect(host.animator.needsNextFrame)
   }
 }
