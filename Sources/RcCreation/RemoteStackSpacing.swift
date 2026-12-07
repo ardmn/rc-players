@@ -41,15 +41,27 @@ extension RemoteForEach: RemoteBuilderContent {
 
 /// The children a stack lays out: `content`'s statements, with builder blocks, branches, loops
 /// and the bodies of your own views opened up, as SwiftUI's stacks see them. A wrapper (a modifier,
-/// an environment value) stays one member, so what it adds still applies when it is written.
+/// an environment value) around several views becomes one member per view, each wrapped alike.
 func stackMembers(_ content: any RemoteStackContent) -> [any RemoteStackContent] {
   if let builder = content as? any RemoteBuilderContent {
     return builder.builderMembers.flatMap(stackMembers)
+  }
+  if let wrapper = content as? any RemoteContentWrapping {
+    return wrappedMembers(of: wrapper) ?? [content]
   }
   if !(content is any RemotePrimitive), let view = content as? any RemoteView {
     return stackMembers(body(of: view))
   }
   return [content]
+}
+
+/// `wrapper` around each view it wraps, or `nil` when it writes its content as one view.
+private func wrappedMembers(of wrapper: any RemoteContentWrapping) -> [any RemoteStackContent]? {
+  let members = stackMembers(wrapper.wrappedContent)
+  let wrapped = members.compactMap { member in
+    (member as? any RemoteView).flatMap(wrapper.wrapping)
+  }
+  return wrapped.count == members.count ? wrapped : nil
 }
 
 private func body(of view: some RemoteView) -> any RemoteStackContent { view.body }

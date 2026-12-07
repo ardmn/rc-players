@@ -242,6 +242,25 @@ public struct RemoteModifiedContent<Content: RemoteView>: RemoteView, RemotePrim
   let content: Content
   let modifier: RemoteModifierElement
 
+  /// A rounded background draws one box around all of its content; any other modifier is
+  /// written on each view.
+  package func wrapping(_ view: any RemoteView) -> (any RemoteStackContent)? {
+    guard roundedBackground == nil else { return nil }
+
+    return RemoteModifiedContent<AnyRemoteView>(content: AnyRemoteView(view), modifier: modifier)
+  }
+
+  /// The colour and corner radius of a background drawn in a box behind the content: a rounded
+  /// one with even corners, as a `DrawRoundRect` takes one radius. A spacer has no children to
+  /// clip, and drawing behind would move its stack sizing off it.
+  private var roundedBackground: (color: RemoteColor, cornerRadius: Double)? {
+    guard case .background(let color, .roundedCorners(let a, let b, let c, let d)) = modifier,
+      a == b, b == c, c == d, !isSpacer(content)
+    else { return nil }
+
+    return (color, a)
+  }
+
   /// Padding gives the view SwiftUI's standard spacing, whatever its content asked for; any other
   /// modifier keeps the content's.
   func memberLayout(along axis: RemoteStackAxis) -> RemoteMemberLayout {
@@ -253,13 +272,9 @@ public struct RemoteModifiedContent<Content: RemoteView>: RemoteView, RemotePrim
 
   package func write(to writer: RemoteWriter) throws(RemoteEncodingError) {
     // A rounded background is drawn behind its content, which is a child of the background, so
-    // the background never clips it. A shape with uneven corners still clips, as one radius is
-    // all a `DrawRoundRect` takes.
-    // A spacer has no children to clip, and drawing behind would move its stack sizing off it.
-    if case .background(let color, .roundedCorners(let a, let b, let c, let d)) = modifier,
-      a == b, b == c, c == d, !isSpacer(content)
-    {
-      return try writer.writeRoundedBackground(color, cornerRadius: a, content: content)
+    // the background never clips it. A shape with uneven corners still clips.
+    if let (color, cornerRadius) = roundedBackground {
+      return try writer.writeRoundedBackground(color, cornerRadius: cornerRadius, content: content)
     }
     try writer.withModifier(modifier) { () throws(RemoteEncodingError) in
       try writer.write(content)
@@ -290,6 +305,10 @@ public struct RemoteFlexWeightedContent<Content: RemoteView>: RemoteStackContent
 
   let content: Content
   let weight: Double
+
+  package func wrapping(_ view: any RemoteView) -> (any RemoteStackContent)? {
+    RemoteFlexWeightedContent<AnyRemoteView>(content: AnyRemoteView(view), weight: weight)
+  }
 
   package func write(to writer: RemoteWriter) throws(RemoteEncodingError) {
     try writer.withModifier(.flexWeight(weight)) { () throws(RemoteEncodingError) in

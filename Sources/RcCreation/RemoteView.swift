@@ -62,6 +62,11 @@ package protocol RemoteFlexWeightReporting {
 /// what the stacks look through to find a spacer.
 package protocol RemoteContentWrapping {
   var wrappedContent: any RemoteStackContent { get }
+
+  /// The same wrapper around `view` alone, so a stack can lay out each view of the wrapped
+  /// content as its own member, as SwiftUI applies a modifier to each; `nil` when the wrapper
+  /// writes all of its content as one view.
+  func wrapping(_ view: any RemoteView) -> (any RemoteStackContent)?
 }
 
 /// Whether `content` is a ``RemoteSpacer``, however modified: it has no children to draw.
@@ -173,6 +178,8 @@ public struct AnyRemoteView: RemoteView, RemotePrimitive, RemoteContentWrapping 
   package var wrappedContent: any RemoteStackContent { view }
 
   public init(_ view: some RemoteView) { self.view = view }
+
+  package func wrapping(_ view: any RemoteView) -> (any RemoteStackContent)? { view }
 
   package func write(to writer: RemoteWriter) throws(RemoteEncodingError) {
     try writer.write(view)

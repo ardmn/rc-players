@@ -16,6 +16,8 @@ import Testing
   private static let explicitLength: Float = 6
 
   private static let side: RemoteFloat = 10
+  /// Any radius: a rounded background with even corners is drawn in one box.
+  private static let cornerRadius = 4.0
 
   private var square: some RemoteView { RemoteColor.red.frame(width: Self.side, height: Self.side) }
 
@@ -238,7 +240,7 @@ import Testing
     #expect(reads.count == 1)
   }
 
-  @Test func aStackReadsAModifiedCustomViewsBodyOnceToLayOutAndOnceToWrite() throws {
+  @Test func aStackReadsAModifiedCustomViewsBodyOnce() throws {
     let reads = BodyReads()
     let stack = RemoteHStack {
       square
@@ -248,7 +250,26 @@ import Testing
 
     _ = try document(stack).encode()
 
-    #expect(reads.count == 2)
+    #expect(reads.count == 1)
+  }
+
+  @Test func aModifierOnSeveralViewsSpacesEachViewAsAMember() throws {
+    let column = RemoteVStack {
+      square
+      TwoTextLines().foregroundStyle(.red)
+    }
+
+    #expect(try memberGaps(column, along: .vertical) == [0, Self.swiftUIStandardSpacing, 0])
+  }
+
+  @Test func aRoundedBackgroundOnSeveralViewsIsOneMember() throws {
+    let column = RemoteVStack {
+      square
+      TwoTextLines().background(.red, in: .roundedRectangle(cornerRadius: Self.cornerRadius))
+    }
+
+    #expect(try stackSpacing(column) == Self.swiftUIStandardSpacing)
+    #expect(try memberGaps(column, along: .vertical) == [0, 0])
   }
 
   // MARK: Reading the documents
@@ -302,5 +323,13 @@ private struct CountedText: RemoteView {
   var body: some RemoteView {
     reads.count += 1
     return RemoteText("Counted")
+  }
+}
+
+/// A custom view whose body is two text lines, one above the other in a column.
+private struct TwoTextLines: RemoteView {
+  var body: some RemoteView {
+    RemoteText("First")
+    RemoteText("Second")
   }
 }
