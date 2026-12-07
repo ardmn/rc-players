@@ -440,7 +440,7 @@ extension NativeSwiftDocumentSession {
       return false
     }
     guard hasPadding, node.stateIndexID == nil else {
-      return (NativeSwiftInsets(), NativeSwiftModifierChainInsets.none)
+      return (NativeSwiftInsets(), NativeSwiftModifierChainInsets.empty)
     }
     var (sum, outer) = (NativeSwiftInsets(), NativeSwiftInsets())
     var (background, border, clip) = (NativeSwiftInsets(), NativeSwiftInsets(), NativeSwiftInsets())

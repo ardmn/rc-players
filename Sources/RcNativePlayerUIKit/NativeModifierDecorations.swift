@@ -17,16 +17,20 @@ struct NativeModifierDecorations {
   var clips = false
   /// Whether the host clips the content to the box whatever the modifiers say: a scroll or marquee.
   var clipsContentToBox = false
+  /// The paddings written before each decoration and the clip, from the modifier chain.
   var insets: NativeSwiftModifierChainInsets
   /// Points per document unit of padding.
   var insetScale: CGFloat = 1
 
+  /// A zPosition below every child's, which is its `Float` zIndex.
+  private static let belowEveryChild = -CGFloat(Float.greatestFiniteMagnitude)
   /// Keys under which the layer holds its inset decoration sublayers (CALayer stores any key).
-  private static let backgroundLayerKey = "rc.modifier.background"
+  static let backgroundLayerKey = "rc.modifier.background"
   private static let borderLayerKey = "rc.modifier.border"
 
-  /// Whether the clip is inset from the box. A mask would also cut a decoration written before
-  /// the clip at a smaller inset, which AndroidX leaves whole, so the clip then stays on the box.
+  /// Whether the clip is inset from the box. A mask also cuts the layer's own decorations, so when
+  /// one written before the clip sits at another inset the clip stays on the box: a compromise
+  /// that rounds that decoration's corners, which AndroidX leaves square.
   var clipIsInset: Bool {
     let backgroundOutsideClip =
       background != nil && insets.backgroundPrecedesClip && insets.background != insets.clip
@@ -36,9 +40,11 @@ struct NativeModifierDecorations {
       && !borderOutsideClip
   }
 
+  /// Whether a drawn background or border sits inside the box, on a sublayer of its own.
+  private var backgroundIsInset: Bool { background != nil && !insets.background.isZero }
+  private var borderIsInset: Bool { border != nil && !insets.border.isZero }
+
   func apply(to layer: CALayer) {
-    let backgroundIsInset = !insets.background.isZero
-    let borderIsInset = !insets.border.isZero
     let clipFrame = clipIsInset ? frame(in: layer.bounds, insetBy: insets.clip) : layer.bounds
     let radius = cornerRadius(in: clipFrame)
     layer.backgroundColor = backgroundIsInset ? nil : background
@@ -76,7 +82,7 @@ struct NativeModifierDecorations {
   /// Refits `layer` after its bounds change. With no inset decoration only the corner radius
   /// depends on the bounds, so a layout pass skips the rest of `apply(to:)`.
   func layout(_ layer: CALayer) {
-    guard insets.background.isZero, insets.border.isZero, !clipIsInset else {
+    guard !backgroundIsInset, !borderIsInset, !clipIsInset else {
       return apply(to: layer)
     }
 
@@ -115,6 +121,9 @@ struct NativeModifierDecorations {
     let sublayer = existing ?? CALayer()
     if existing == nil {
       layer.setValue(sublayer, forKey: key)
+      // A child placed directly in the layout is a sibling layer sorted by its zIndex; AndroidX
+      // paints the modifiers under every child.
+      sublayer.zPosition = Self.belowEveryChild
       if let lowerLayer {
         layer.insertSublayer(sublayer, above: lowerLayer)
       } else {

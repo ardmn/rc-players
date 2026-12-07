@@ -62,10 +62,12 @@ import Testing
   }
 
   @Test func aPaddingAfterTheExactSizeStaysInsideIt() throws {
+    let (leading, top): (Float, Float) = (8, 6)
+
     let (width, height) = try Self.measuredSize { box in
       box.width(.literal(Self.side))
       box.height(.literal(Self.side))
-      box.padding(left: .literal(8), top: .literal(6))
+      box.padding(left: .literal(leading), top: .literal(top))
     }
 
     #expect(width == Self.side)

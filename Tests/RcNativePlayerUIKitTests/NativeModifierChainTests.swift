@@ -50,6 +50,7 @@ enum ModifierChainDocument {
     /// A click that writes `tapCountID`, which makes the component take taps.
     case click
     case offset(x: Float)
+    case zIndex(Float)
 
     /// The same padding on every edge.
     static func padding(_ inset: Float) -> Modifier {
@@ -108,13 +109,13 @@ enum ModifierChainDocument {
   /// color.
   static func decorated(
     _ modifiers: [Modifier], child: (side: Float, color: Color)? = nil,
-    childModifiers: [Modifier] = []
+    childModifiers: [Modifier] = [], childInContentWrapper: Bool = true
   ) -> Data {
     let wire = NativeTestWire()
     wire.header(width: canvasSide, height: canvasSide)
     wire.u8(Op.dataFloat).int(tapCountID).float(0)
     wire.beginRoot()
-    wire.box(paddedBoxID, modifiers) {
+    wire.box(paddedBoxID, modifiers, wrapsContent: childInContentWrapper) {
       if let child {
         wire.box(
           paddedChildID,
@@ -127,16 +128,18 @@ enum ModifierChainDocument {
 }
 
 extension NativeTestWire {
-  /// A box `boxID` with `modifiers`, then its content, which `content` writes.
+  /// A box `boxID` with `modifiers`, then its children, which `content` writes in a content
+  /// wrapper or, as AndroidX `LayoutComponent.inflate` also reads them, straight in the box.
   fileprivate func box(
-    _ boxID: Int, _ modifiers: [ModifierChainDocument.Modifier], content: () -> Void = {}
+    _ boxID: Int, _ modifiers: [ModifierChainDocument.Modifier], wrapsContent: Bool = true,
+    content: () -> Void = {}
   ) {
     u8(Op.layoutBox).int(boxID).int(Self.noAnimationID)
       .int(NativeSwiftPositioning.start).int(NativeSwiftPositioning.top)
     for modifier in modifiers { self.modifier(modifier) }
-    u8(Op.layoutContent).int(boxID + ModifierChainDocument.contentIDOffset)
+    if wrapsContent { u8(Op.layoutContent).int(boxID + ModifierChainDocument.contentIDOffset) }
     content()
-    end(2)
+    end(wrapsContent ? 2 : 1)
   }
 
   /// A box `boxID` that fills its parent's content on both axes, with empty content.
@@ -187,6 +190,8 @@ extension NativeTestWire {
       u8(Op.containerEnd)
     case .offset(let x):
       u8(Op.modifierOffset).float(x).float(0)
+    case .zIndex(let zIndex):
+      u8(Op.modifierZindex).float(zIndex)
     }
   }
 
@@ -281,6 +286,9 @@ extension NativeTestWire {
   /// A point inside the padded box's size, and one in its outer padding.
   private static let insideSize = (x: 18, y: 18)
   private static let inOuterPadding = (x: 4, y: 18)
+  /// Why a decoration written before an inset clip loses its corners, tracked separately.
+  private static let boxClipFallback: Comment =
+    "the clip falls back to the box and rounds the decoration's corners"
   /// A point inside an avatar's square but outside its circle, near the top-left corner.
   private static let avatarCorner = (x: 10, y: 10)
   /// The same for an avatar at the document's top left, with no padding before it.
@@ -387,6 +395,9 @@ extension NativeTestWire {
       ]))
 
     #expect(pixels.isPainted(.red, x: Self.inOuterPadding.x, y: Self.inOuterPadding.y))
+    withKnownIssue(Self.boxClipFallback) {
+      #expect(pixels.isPainted(.red, x: 0, y: 0))
+    }
   }
 
   #if !canImport(UIKit)
@@ -414,6 +425,9 @@ extension NativeTestWire {
         ]))
 
       #expect(pixels.isPainted(.red, x: Int(borderWidth / 2), y: Self.insideSize.y))
+      withKnownIssue(Self.boxClipFallback) {
+        #expect(pixels.isPainted(.red, x: 0, y: 0))
+      }
     }
 
     @Test func aBorderPaintsOverABackgroundAtTheSameInset() throws {
@@ -514,7 +528,7 @@ extension NativeTestWire {
 #if canImport(AppKit) && !targetEnvironment(macCatalyst)
   import AppKit
 
-  @MainActor @Suite struct NativeAppKitOuterPaddingLayoutTests {
+  @MainActor @Suite struct NativeAppKitModifierChainTests {
     private typealias Document = ModifierChainDocument
 
     /// The value the child's click writes after one click at `point`, in document coordinates.
@@ -664,6 +678,22 @@ extension NativeTestWire {
 #endif
 
 #if canImport(UIKit)
+  extension UIView {
+    /// The first layer in this view's tree, this view's included, holding a value for `key`.
+    fileprivate func firstLayer(holding key: String) -> CALayer? {
+      layer.value(forKey: key) != nil
+        ? layer : subviews.lazy.compactMap { $0.firstLayer(holding: key) }.first
+    }
+  }
+
+  extension [CALayer] {
+    /// These sibling layers in the order Core Animation paints them: by zPosition, then by index.
+    fileprivate var paintOrder: [CALayer] {
+      enumerated().sorted { ($0.element.zPosition, $0.offset) < ($1.element.zPosition, $1.offset) }
+        .map(\.element)
+    }
+  }
+
   @MainActor @Suite struct NativeUIKitModifierChainTests {
     private typealias Document = ModifierChainDocument
 
@@ -679,6 +709,26 @@ extension NativeTestWire {
       let view = try ModifierChainPixels.view(Document.childOverflowingAnInsetClip)
 
       #expect(view.hitTest(Document.pastTheBox, with: nil) == nil)
+    }
+
+    /// AndroidX `ComponentModifiers.paint` paints the modifiers before every child; Core Animation
+    /// paints sibling layers by zPosition, then in sublayer order.
+    @Test func anInsetBackgroundPaintsBelowADirectChildWithANegativeZIndex() throws {
+      let document = Document.decorated(
+        [
+          .padding(Document.side / 2), .width(Document.side), .height(Document.side),
+          .background(.red),
+        ],
+        child: (side: Document.side, color: .blue), childModifiers: [.zIndex(-1)],
+        childInContentWrapper: false)
+      let backgroundKey = NativeModifierDecorations.backgroundLayerKey
+      let box = try #require(
+        try ModifierChainPixels.view(document).firstLayer(holding: backgroundKey))
+      let background = try #require(box.value(forKey: backgroundKey) as? CALayer)
+      let siblings = try #require(box.sublayers)
+
+      #expect(siblings.contains { $0.zPosition < 0 && $0 !== background })
+      #expect(siblings.paintOrder.first === background)
     }
 
     /// Paddings that cancel out in the insets can still put a large padding outside the size, so
