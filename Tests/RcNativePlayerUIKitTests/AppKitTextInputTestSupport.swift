@@ -11,9 +11,12 @@
   /// reading the same DATA_TEXT, and a fixed sibling box, as AndroidX `EditableText` writes it.
   enum EditableTextDocument {
     static let initialText = "initial"
+    static let fieldID = 3
     static let fieldLabelID = 4
     static let mirrorLabelID = 5
     static let siblingBoxID = 90
+    static let secondFieldInitialText = "second"
+    static let secondFieldLabelID = 31
 
     /// The optional parts of the document.
     struct Options {
@@ -23,10 +26,15 @@
       var mirrorClickAction: Int?
       /// A sibling StateLayout that switches branch when the edited text becomes empty.
       var hasStateLayoutOnTextLength = false
+      /// A second input, below the first, editing its own DATA_TEXT.
+      var hasSecondField = false
+      /// The host action a click on the first input itself sends; `nil` leaves it unclickable.
+      var fieldClickAction: Int?
     }
 
-    private static let fieldID = 3
     private static let textID = 20
+    private static let secondFieldID = 30
+    private static let secondFieldTextID = 32
     /// The StateLayout labels read these while the edited text is empty or not.
     private static let emptyStateText = "Empty"
     private static let nonemptyStateText = "Nonempty"
@@ -34,7 +42,7 @@
     private static let emptyStateTextID = 111
     private static let nonemptyStateTextID = 112
     private static let documentVersion = 7
-    private static let documentSize = (width: 160, height: 100)
+    private static let documentSize = (width: 160, height: 160)
     /// Any exact field size that holds the label below with room around it.
     private static let fieldWidth: Float = 120
     private static let fieldHeight: Float = 32
@@ -56,6 +64,9 @@
       wire.u8(Op.header).int(documentVersion).int(0).int(0)
         .int(documentSize.width).int(documentSize.height).int(0).int(0)
       wire.u8(Op.dataText).int(textID).utf8(initialText)
+      if options.hasSecondField {
+        wire.u8(Op.dataText).int(secondFieldTextID).utf8(secondFieldInitialText)
+      }
       if options.hasStateLayoutOnTextLength {
         wire.u8(Op.dataText).int(emptyStateTextID).utf8(emptyStateText)
         wire.u8(Op.dataText).int(nonemptyStateTextID).utf8(nonemptyStateText)
@@ -66,10 +77,22 @@
         .float(columnSpacing)
       wire.editableTextInput(
         id: fieldID, textID: textID, size: (width: fieldWidth, height: fieldHeight))
+      if let action = options.fieldClickAction {
+        wire.u8(Op.modifierClick).u8(Op.hostAction).int(action).u8(Op.containerEnd)
+      }
       wire.fixedLabel(
         id: fieldLabelID, textID: textID, fontSize: labelFontSize, width: labelWidth,
         height: options.labelsHaveFixedSize ? labelHeight : nil)
       wire.end(2)
+      if options.hasSecondField {
+        wire.editableTextInput(
+          id: secondFieldID, textID: secondFieldTextID,
+          size: (width: fieldWidth, height: fieldHeight))
+        wire.fixedLabel(
+          id: secondFieldLabelID, textID: secondFieldTextID, fontSize: labelFontSize,
+          width: labelWidth, height: nil)
+        wire.end(2)
+      }
       if let action = options.mirrorClickAction {
         wire.u8(Op.layoutBox).int(mirrorClickBoxID).int(NativeTestWire.noAnimationID).int(1).int(1)
         wire.u8(Op.modifierClick).u8(Op.hostAction).int(action).u8(Op.containerEnd)
@@ -169,6 +192,8 @@
       window.setFrameOrigin(offscreenOrigin)
       window.orderFrontRegardless()
       document.layoutSubtreeIfNeeded()
+      // AppKit builds the default key-view loop from view geometry; build it once views have it.
+      window.recalculateKeyViewLoop()
     }
 
     deinit {
@@ -204,10 +229,33 @@
       return try #require(field.currentEditor() as? NSTextView, sourceLocation: sourceLocation)
     }
 
+    /// The text field element VoiceOver reaches for the first input while no editor is open.
+    func idleTextFieldElement(sourceLocation: SourceLocation = #_sourceLocation) throws
+      -> NSAccessibilityElement
+    {
+      let element = accessibilityElements.lazy
+        .compactMap { $0 as? NSAccessibilityElement }
+        .first { $0.accessibilityRole() == .textField }
+      return try #require(element, sourceLocation: sourceLocation)
+    }
+
+    /// The elements VoiceOver reaches in the document, in order.
+    var accessibilityElements: [AnyObject] {
+      (document.accessibilityChildren() ?? []).map { $0 as AnyObject }
+    }
+
     /// Sends a left mouse down and up at the centre of `target`, as a user's click arrives.
     func click(_ target: NSView, sourceLocation: SourceLocation = #_sourceLocation) throws {
-      let center = NSPoint(x: target.bounds.midX, y: target.bounds.midY)
-      let location = target.convert(center, to: nil)
+      try click(
+        target, at: NSPoint(x: target.bounds.midX, y: target.bounds.midY),
+        sourceLocation: sourceLocation)
+    }
+
+    /// Sends a left mouse down and up at `point` in `target`'s coordinates.
+    func click(
+      _ target: NSView, at point: NSPoint, sourceLocation: SourceLocation = #_sourceLocation
+    ) throws {
+      let location = target.convert(point, to: nil)
       for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
         let event = NSEvent.mouseEvent(
           with: type, location: location, modifierFlags: [],
@@ -215,6 +263,42 @@
           context: nil, eventNumber: 0, clickCount: 1, pressure: 1)
         NSApplication.shared.sendEvent(try #require(event, sourceLocation: sourceLocation))
       }
+    }
+
+    /// Unlinks every view's next key view, as for views a window gained after building its loop.
+    func removeKeyViewLoop() {
+      func unlink(_ view: NSView) {
+        view.nextKeyView = nil
+        view.subviews.forEach(unlink)
+      }
+      unlink(document)
+    }
+
+    /// Presses Tab, as the keyboard delivers it to the focused view.
+    func pressTab(sourceLocation: SourceLocation = #_sourceLocation) throws {
+      try pressKey(Self.tab, modifiers: [], sourceLocation: sourceLocation)
+    }
+
+    /// Presses Shift-Tab, which AppKit reports as the back-tab character.
+    func pressShiftTab(sourceLocation: SourceLocation = #_sourceLocation) throws {
+      try pressKey(Self.backTab, modifiers: .shift, sourceLocation: sourceLocation)
+    }
+
+    /// The Tab key's characters and virtual key code (`kVK_Tab`).
+    private static let tab = (characters: "\t", keyCode: UInt16(0x30))
+    private static let backTab = (characters: "\u{19}", keyCode: tab.keyCode)
+
+    private func pressKey(
+      _ key: (characters: String, keyCode: UInt16), modifiers: NSEvent.ModifierFlags,
+      sourceLocation: SourceLocation
+    ) throws {
+      let event = NSEvent.keyEvent(
+        with: .keyDown, location: .zero, modifierFlags: modifiers,
+        timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+        context: nil, characters: key.characters, charactersIgnoringModifiers: key.characters,
+        isARepeat: false, keyCode: key.keyCode)
+      // NSApplication routes key events to the key window; this window never becomes key.
+      window.sendEvent(try #require(event, sourceLocation: sourceLocation))
     }
 
     /// Sends the Edit menu's Undo action (Cmd-Z) up the responder chain from the focused view.
