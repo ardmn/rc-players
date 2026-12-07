@@ -1663,7 +1663,6 @@ private final class NativeMacDocumentView: NSView, NSTextFieldDelegate {
   private var boundLabelComponentIDs: [Int: Int?] = [:]
   /// Ends the edit on a click outside the field; installed only while editing.
   private var textInputPointerMonitor: Any?
-  /// Whether a click may start editing a `TextInputLayout`.
   /// Whether the host lets this document's text inputs edit.
   var acceptsTextInput: Bool { inputConfiguration.editable && session.hasTextInputs }
   private let session: NativeSwiftDocumentSession
@@ -1970,8 +1969,7 @@ private final class NativeMacDocumentView: NSView, NSTextFieldDelegate {
       }
     }
     endTextInput()
-    let field = makeTextInputField(
-      text: input.value, accessibilityLabel: target.node.accessibility?.contentDescription)
+    let field = makeTextInputField(text: input.value, semantics: target.textInputSemantics)
     textInputEditor = TextInputEditor(
       field: field, componentID: componentID, labelComponentID: input.labelComponentID,
       target: target, anchor: anchor, label: label)
@@ -1994,7 +1992,9 @@ private final class NativeMacDocumentView: NSView, NSTextFieldDelegate {
   }
 
   /// A borderless single-line field that draws only its text over the hidden label.
-  private func makeTextInputField(text: String, accessibilityLabel: String?) -> NSTextField {
+  private func makeTextInputField(
+    text: String, semantics: NativeMacTextInputSemantics
+  ) -> NSTextField {
     let field = NSTextField(string: text)
     field.isBordered = false
     field.isBezeled = false
@@ -2003,7 +2003,7 @@ private final class NativeMacDocumentView: NSView, NSTextFieldDelegate {
     field.usesSingleLineMode = true
     field.cell?.isScrollable = true
     field.delegate = self
-    field.setAccessibilityLabel(accessibilityLabel)
+    semantics.apply(to: field)
     return field
   }
 
@@ -2860,6 +2860,25 @@ enum NativeAppKitAccessibility {
   }
 }
 
+/// What VoiceOver hears for a text input's field, idle or editing: the label, identifier, enabled
+/// state and role description of the semantic element the field stands in for.
+struct NativeMacTextInputSemantics {
+  var label: String?
+  var identifier: String?
+  var isEnabled = true
+  /// The document's role, described on a text field: AndroidX `applyRole` sets only the
+  /// description, and the role stays a text field so VoiceOver still offers editing.
+  var roleDescription: String?
+
+  /// Writes these onto the editor's field, so it keeps what the idle element announced.
+  @MainActor func apply(to field: NSTextField) {
+    field.setAccessibilityLabel(label)
+    field.setAccessibilityIdentifier(identifier)
+    field.setAccessibilityEnabled(isEnabled)
+    if let roleDescription { field.setAccessibilityRoleDescription(roleDescription) }
+  }
+}
+
 /// An idle `TextInputLayout`'s VoiceOver identity: a text field whose value is the document's text.
 /// Pressing or focusing it opens the editor, which then stands in its place.
 private final class NativeMacTextInputElement: NSAccessibilityElement {
@@ -2876,29 +2895,25 @@ private final class NativeMacTextInputElement: NSAccessibilityElement {
     return MainActor.assumeIsolated { owner?.semanticScreenFrame ?? .zero }
   }
 
-  override func accessibilityLabel() -> String? {
-    let owner = self.owner
-    return MainActor.assumeIsolated { owner?.node.accessibility?.contentDescription }
-  }
+  override func accessibilityLabel() -> String? { semantics.label }
 
   override func accessibilityValue() -> Any? {
     let owner = self.owner
     return MainActor.assumeIsolated { owner?.textInputValue }
   }
 
-  /// The semantic element's enabled state; an `NSAccessibilityElement` reports disabled by default.
-  override func isAccessibilityEnabled() -> Bool {
-    let owner = self.owner
-    return MainActor.assumeIsolated { owner?.semanticBehavior?.descriptor.isEnabled ?? true }
+  /// An `NSAccessibilityElement` reports disabled by default; this one reports its semantics'.
+  override func isAccessibilityEnabled() -> Bool { semantics.isEnabled }
+
+  override func accessibilityIdentifier() -> String? { semantics.identifier }
+
+  override func accessibilityRoleDescription() -> String? {
+    semantics.roleDescription ?? super.accessibilityRoleDescription()
   }
 
-  override func accessibilityIdentifier() -> String {
+  private var semantics: NativeMacTextInputSemantics {
     let owner = self.owner
-    return MainActor.assumeIsolated {
-      guard let owner, let behavior = owner.semanticBehavior else { return "" }
-      return NativeAppKitAccessibility.identifier(
-        for: behavior.descriptor, componentID: owner.node.componentID)
-    }
+    return MainActor.assumeIsolated { owner?.textInputSemantics ?? NativeMacTextInputSemantics() }
   }
 
   override func accessibilityPerformPress() -> Bool {
@@ -3749,6 +3764,20 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   private var isIdleTextInput: Bool {
     guard opensTextEditor, let documentView else { return false }
     return documentView.textInputField(of: self) == nil
+  }
+
+  /// The semantics this input's field announces, from the same resolution as its semantic element.
+  var textInputSemantics: NativeMacTextInputSemantics {
+    guard let descriptor = semanticBehavior?.descriptor else { return NativeMacTextInputSemantics() }
+    let documentSetsRole = descriptor.role != nil && descriptor.role != .unknown
+    return NativeMacTextInputSemantics(
+      label: resolvedSemanticLabel,
+      identifier: NativeAppKitAccessibility.identifier(
+        for: descriptor, componentID: node.componentID),
+      isEnabled: descriptor.isEnabled,
+      roleDescription: documentSetsRole
+        ? NativeAppKitAccessibility.role(for: descriptor).description(
+          with: NativeAppKitAccessibility.subrole(for: descriptor.elementKind)) : nil)
   }
 
   /// The idle input's text field element.

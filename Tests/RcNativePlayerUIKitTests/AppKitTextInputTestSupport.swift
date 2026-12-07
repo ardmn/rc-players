@@ -55,6 +55,11 @@
       var copiesTextEachFrameAndBindsGeometry = false
       /// Whether the first input's semantics say it is disabled.
       var fieldIsDisabled = false
+      /// The first input's semantic role (`NativeSwiftAccessibilityRole`); `nil` writes unknown.
+      var fieldSemanticsRole: Int?
+      /// Whether the first input's semantics carry `fieldDescription`; without it a merging node
+      /// takes its label from its content.
+      var fieldSemanticsAreDescribed = true
       /// Whether the first input sits inside a larger, label-less input that edits its own text.
       var nestsFieldInOuterInput = false
       /// The host action of a document click area over the whole document; `nil` writes none.
@@ -156,11 +161,13 @@
       if let action = options.fieldClickAction {
         wire.u8(Op.modifierClick).u8(Op.hostAction).int(action).u8(Op.containerEnd)
       }
-      if options.fieldSemanticsMode != nil || options.fieldIsDisabled {
+      if options.fieldSemanticsMode != nil || options.fieldIsDisabled
+        || options.fieldSemanticsRole != nil
+      {
         wire.semantics(
-          describedBy: fieldDescriptionTextID,
+          describedBy: options.fieldSemanticsAreDescribed ? fieldDescriptionTextID : nil,
           mode: options.fieldSemanticsMode ?? NativeSwiftAccessibilityMode.set,
-          isEnabled: !options.fieldIsDisabled)
+          role: options.fieldSemanticsRole, isEnabled: !options.fieldIsDisabled)
       }
       if options.fieldHasLabel {
         wire.fixedLabel(
@@ -246,11 +253,15 @@
       u8(Op.modifierHeight).int(NativeSwiftDimensionType.exact).float(size.height)
     }
 
-    /// Writes non-clickable semantics with no role or state, described by the DATA_TEXT
-    /// `descriptionID`, merged by `mode` and enabled unless `isEnabled` is false.
-    fileprivate func semantics(describedBy descriptionID: Int, mode: Int, isEnabled: Bool = true) {
+    /// Writes non-clickable semantics with no state, described by the DATA_TEXT `descriptionID`
+    /// when given, with `role` (unknown when `nil`), merged by `mode` and enabled unless
+    /// `isEnabled` is false.
+    fileprivate func semantics(
+      describedBy descriptionID: Int?, mode: Int, role: Int? = nil, isEnabled: Bool = true
+    ) {
       let noText = -1
-      u8(Op.accessibilitySemantics).int(descriptionID).u8(NativeSwiftAccessibilityRole.unknown)
+      u8(Op.accessibilitySemantics).int(descriptionID ?? noText)
+        .u8(role ?? NativeSwiftAccessibilityRole.unknown)
         .int(noText).int(noText).u8(mode).u8(isEnabled ? 1 : 0).u8(0)
     }
 
@@ -288,6 +299,9 @@
     /// The host action ids the document sent, in order, click areas' included.
     var actions: [Int] { events.actions }
     private let events: EventLog
+    private let placement: Placement
+    /// The test process's activation policy before an `.activeKeyWindow` host made it regular.
+    private var previousActivationPolicy: NSApplication.ActivationPolicy?
     private let offscreenOrigin = NSPoint(x: -10_000, y: -10_000)
 
     private final class EventLog {
@@ -303,6 +317,7 @@
     ) throws {
       let events = EventLog()
       self.events = events
+      self.placement = placement
       document = try NativeAppKitWindowController.makeView(
         data: data, executionLimits: executionLimits,
         inputs: editable ? .init(editable: true) : nil,
@@ -340,6 +355,7 @@
     private static let activationRetryInterval: TimeInterval = 0.25
 
     private func becomeTheActiveKeyWindow(sourceLocation: SourceLocation) throws {
+      previousActivationPolicy = NSApplication.shared.activationPolicy()
       NSApplication.shared.setActivationPolicy(.regular)
       let deadline = Date().addingTimeInterval(Self.activationDeadline)
       while !window.isKeyWindow, Date() < deadline {
@@ -378,6 +394,10 @@
       // Hosts live only as locals of `@MainActor` tests, so the last release is on the main thread.
       MainActor.assumeIsolated {
         window.orderOut(nil)
+        guard placement == .activeKeyWindow else { return }
+        if let previousActivationPolicy {
+          NSApplication.shared.setActivationPolicy(previousActivationPolicy)
+        }
         Self.runBlocksQueuedOnTheMainRunLoop()
       }
     }
@@ -417,6 +437,15 @@
       let element = accessibilityElements.lazy
         .compactMap { $0 as? NSAccessibilityElement }
         .first { $0.accessibilityRole() == .textField }
+      return try #require(element, sourceLocation: sourceLocation)
+    }
+
+    /// The semantic element the document publishes for the component `componentID`.
+    func semanticElement(
+      ofComponent componentID: Int, sourceLocation: SourceLocation = #_sourceLocation
+    ) throws -> NSAccessibilityElement {
+      let element = accessibilityElements.lazy.compactMap { $0 as? NSAccessibilityElement }
+        .first { $0.accessibilityIdentifier()?.hasSuffix("-\(componentID)") == true }
       return try #require(element, sourceLocation: sourceLocation)
     }
 

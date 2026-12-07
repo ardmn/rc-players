@@ -7,7 +7,7 @@
   @testable import RcNativePlayerUIKit
 
   /// A user's keyboard session in the active key window. It takes the user's focus, so it runs only
-  /// with `RC_APPKIT_KEYBOARD_JOURNEY=1`.
+  /// with `RC_APPKIT_KEYBOARD_JOURNEY=1`, which `scripts/run-appkit-keyboard-journey.py` sets.
   @MainActor @Suite(
     .serialized,
     .enabled(if: ProcessInfo.processInfo.environment["RC_APPKIT_KEYBOARD_JOURNEY"] == "1"))
