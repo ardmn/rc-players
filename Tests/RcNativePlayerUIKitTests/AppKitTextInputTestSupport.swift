@@ -1,5 +1,6 @@
 #if canImport(AppKit) && !targetEnvironment(macCatalyst)
   import AppKit
+  import Carbon.HIToolbox
   import Foundation
   import RcNativePlayerTestDocuments
   import Testing
@@ -284,8 +285,8 @@
       try pressKey(Self.backTab, modifiers: .shift, sourceLocation: sourceLocation)
     }
 
-    /// The Tab key's characters and virtual key code (`kVK_Tab`).
-    private static let tab = (characters: "\t", keyCode: UInt16(0x30))
+    /// The Tab key's characters and virtual key code.
+    private static let tab = (characters: "\t", keyCode: UInt16(kVK_Tab))
     private static let backTab = (characters: "\u{19}", keyCode: tab.keyCode)
 
     private func pressKey(
