@@ -49,8 +49,8 @@ enum TextInputTestDocument {
   static let secondInputTextID = 24
   static let secondInitialText = "second"
   static let initialText = "initial"
-  /// The name ``named(branches:siblingDrawTime:actionComponentID:clickAreaOverInput:)`` declares the input's
-  /// string under.
+  /// The name ``named(branches:siblingDrawTime:actionComponentID:clickAreaOverInput:)`` declares
+  /// the input's string under.
   static let messageName = "message"
   /// The name of the integer that picks the StateLayout's branch.
   static let branchName = "branch"
@@ -64,8 +64,8 @@ enum TextInputTestDocument {
   static let labelFontSize: Float = 16
   static let columnSpacing: Float = 8
 
-  /// Where ``named(branches:siblingDrawTime:actionComponentID:clickAreaOverInput:)`` puts a StateLayout whose
-  /// branch the integer ``branchName`` selects.
+  /// Where ``named(branches:siblingDrawTime:actionComponentID:clickAreaOverInput:)`` puts a
+  /// StateLayout whose branch the integer ``branchName`` selects.
   enum Branches {
     case none
     /// After the mirror, two texts unrelated to the input; the input stays when the branch

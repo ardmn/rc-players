@@ -37,11 +37,11 @@ input exempt from the queue's capacity (`set*` calls and gestures are deferred w
 so the queue holds at most one input beyond it. A field opens only after every earlier draft is
 answered. Closing or hiding the field commits its composition first. A tap waiting for the
 editor still opens it when a frame rebuilds the tree, and VoiceOver activation of the input's
-label opens it as a tap does. With a hardware keyboard, an idle input takes focus as a `UITextField` does: Tab or Shift-Tab onto it
-opens the editor, and Tab or Shift-Tab from the field moves on to its neighbours. Turning
-editing off closes the field, and no draft is applied after that, queued ones included. The text
-stays with the active document session. Other text input options and layouts without a bound
-`CoreText` are outside this UIKit slice.
+label opens it as a tap does. With a hardware keyboard, an idle input takes focus as a
+`UITextField` does: Tab or Shift-Tab onto it opens the editor, and Tab or Shift-Tab from the field
+moves on to its neighbours. Turning editing off closes the field, and no draft is applied after
+that, queued ones included. The text stays with the active document session. Other text input
+options and layouts without a bound `CoreText` are outside this UIKit slice.
 
 ## Custom input controls
 
