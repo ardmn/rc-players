@@ -567,6 +567,30 @@
       #expect(applied == ["first", "newest", "action \(actionComponentID)"])
     }
 
+    @Test func anActionsChangeStaysOnScreenWhenTheDraftQueuedBehindItIsRefused() async throws {
+      let draftPastTheStringLimit = String(
+        repeating: "x", count: nativeSwiftMaximumStringBytes + 1)
+      var errors: [RemoteComposeNativePlayerError] = []
+      let (view, window, document) = try await openEditable(
+        data: Document.statusButton(), onError: { errors.append($0) })
+      defer { window.isHidden = true }
+      let editor = try await startEditing(document, on: label(in: document))
+      let button = try #require(
+        accessibilityElement(in: document, forComponentID: Document.statusButtonID))
+      view.onInputApplied = { input in
+        if case .gesture = input { type(draftPastTheStringLimit, into: editor) }
+      }
+
+      #expect(button.accessibilityActivate())
+
+      try await waitUntil("the action applies and the draft is refused") {
+        !errors.isEmpty && !view.hasOutstandingInput
+      }
+      let status = textLabel(
+        in: try mountedDocument(in: view), componentID: Document.statusComponentID)
+      #expect(status?.text == Document.tappedStatus)
+    }
+
     // MARK: Queued input
 
     @Test(arguments: [false, true])

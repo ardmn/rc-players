@@ -251,6 +251,39 @@ enum TextInputTestDocument {
     wire.end(2)
     return wire.data
   }
+
+  /// The text ``statusButton()`` shows after the input, and its string.
+  static let statusComponentID = 14
+  static let statusTextID = 26
+  static let initialStatus = "not tapped"
+  /// The button whose click writes ``tappedStatus`` (string ``tappedStatusTextID``) into
+  /// ``statusTextID``.
+  static let statusButtonID = 15
+  static let tappedStatusTextID = 27
+  static let tappedStatus = "tapped"
+
+  /// The input, then a status text and a 20-point button whose click changes the status: a
+  /// change a draft of the input does not show.
+  static func statusButton() -> Data {
+    let wire = NativeTestWire()
+    wire.header(width: documentWidth, height: documentHeight)
+    wire.string(id: inputTextID, initialText)
+    wire.string(id: statusTextID, initialStatus)
+    wire.string(id: tappedStatusTextID, tappedStatus)
+    wire.beginRoot()
+    wire.beginColumn(id: columnID, spacing: columnSpacing)
+    wire.beginSingleLineTextInput(
+      id: inputComponentID, editing: inputTextID, width: inputWidth, height: inputHeight)
+    wire.singleLineCoreText(
+      id: labelComponentID, reading: inputTextID, fontSize: labelFontSize, width: labelWidth)
+    wire.end()
+    wire.text(id: statusComponentID, reading: statusTextID)
+    wire.beginBox(id: statusButtonID)
+    wire.exactSize(width: labelHeight, height: labelHeight)
+    wire.clickWriting(textID: tappedStatusTextID, into: statusTextID)
+    wire.end(3)
+    return wire.data
+  }
 }
 
 // MARK: - Wire operations
@@ -316,7 +349,7 @@ extension NativeTestWire {
   }
 
   /// A `BoxLayout` `id` at the start of both axes; closed by `end()`.
-  private func beginBox(id: Int) {
+  fileprivate func beginBox(id: Int) {
     u8(Op.layoutBox).int(id).int(Self.noAnimationID)
     int(NativeSwiftPositioning.start).int(NativeSwiftPositioning.start)
   }
@@ -324,6 +357,13 @@ extension NativeTestWire {
   /// A click modifier that runs host action `hostActionID`.
   func clickRunning(hostActionID: Int) {
     u8(Op.modifierClick).u8(Op.hostAction).int(hostActionID).u8(Op.containerEnd)
+  }
+
+  /// A click modifier that writes string `textID`'s value into string `targetID`
+  /// (`VALUE_STRING_CHANGE_ACTION`).
+  func clickWriting(textID: Int, into targetID: Int) {
+    u8(Op.modifierClick).u8(Op.valueStringChangeAction).int(targetID).int(textID)
+      .u8(Op.containerEnd)
   }
 
   /// `ACCESSIBILITY_SEMANTICS`: enabled, non-clickable, no role or state, described by the

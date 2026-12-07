@@ -314,11 +314,15 @@
     /// Whether a move to the background must reopen the bytes: input other than a scroll layout is
     /// queued or applying. The document view offers a dropped scroll layout again on activation.
     var needsReopenAfterBackground: Bool {
-      (activity == .input && !isApplyingScrollLayout) || queuesInputThatInstallsAFrame
+      (activity == .input && !isApplyingScrollLayout)
+        || inputs.contains { !$0.input.isScrollLayout }
     }
-    /// Whether queued input will install a frame of its own. A scroll layout may bring none, so a
-    /// frame queued behind only scroll layouts is installed rather than skipped.
-    var queuesInputThatInstallsAFrame: Bool { inputs.contains { !$0.input.isScrollLayout } }
+    /// Whether queued input will install a whole frame of its own. A scroll layout may bring none,
+    /// and a text draft may update only its own text or be dropped, so a frame queued behind only
+    /// those is installed rather than skipped.
+    var queuesInputThatInstallsAFrame: Bool {
+      inputs.contains { !$0.input.isScrollLayout && !$0.input.isTextInput }
+    }
     /// Whether the input being applied is a scroll layout.
     var isApplyingScrollLayout = false
 

@@ -72,6 +72,10 @@
         if case .scrollLayout = self { true } else { false }
       }
 
+      var isTextInput: Bool {
+        if case .textInput = self { true } else { false }
+      }
+
       /// This input and `next` as one, when both are scroll layouts, so queued layouts cost one
       /// apply; see `NativeScrollLayoutHandOff.followed(by:)`.
       func coalescing(_ next: Input) -> Input? {
