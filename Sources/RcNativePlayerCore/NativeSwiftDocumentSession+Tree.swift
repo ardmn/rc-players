@@ -149,10 +149,8 @@ extension NativeSwiftDocumentSession {
       node.heightWord, type: stateLayoutDimension(node, isWidth: false),
       NativeSwiftWireField.height,
       values: values)
-    // A state layout takes the active child's size, so its own padding is dropped with its fill:
-    // the reference reports an 80x80 container for an 80x80 child behind a 20pt padding modifier,
-    // not 120x120, and the child sits at the container's origin. Keeping the padding made the
-    // container's background and border cover 40 points more than the branch.
+    // A state layout takes the active child's size, so it drops its own padding: the reference
+    // reports an 80x80 container for an 80x80 child behind a 20pt padding, not 120x120.
     let modifierChain =
       node.stateIndexID != nil
       ? (padding: NativeSwiftInsets(), insets: NativeSwiftModifierChainInsets.none)

@@ -12,10 +12,8 @@ import Testing
   import UIKit
 #endif
 
-/// Documents whose box takes the modifiers a test chooses, in wire order. AndroidX measures a
-/// padding before an exact size outside it (`LayoutComponent.computeModifierDefinedWidth`) and
-/// paints each background, border and clip inset by the paddings before it
-/// (`ComponentModifiers.paint` and `layout`), as Compose's chain does.
+/// Documents whose box takes the modifiers a test chooses, in wire order, for AndroidX
+/// `LayoutComponent.computeModifierDefinedWidth` and `ComponentModifiers.paint` expectations.
 enum ModifierChainDocument {
   typealias Op = NativeSwiftWireOpcode
 
@@ -156,11 +154,11 @@ extension NativeTestWire {
       u8(Op.modifierWidthIn).float(minimum).float(Self.noMaximumWidth)
     case .background(let color):
       u8(Op.modifierBackground)
-      for word in Self.literalColorHeader { int(word) }
+      for headerWord in Self.literalColorHeader { int(headerWord) }
       opaque(color).int(NativeSwiftBackgroundShape.rectangle)
     case .border(let width, let color):
       u8(Op.modifierBorder)
-      for word in Self.literalColorHeader { int(word) }
+      for headerWord in Self.literalColorHeader { int(headerWord) }
       float(width).float(Self.squareBorderCorner)
       opaque(color).int(NativeSwiftBackgroundShape.rectangle)
     case .roundedClip(let radius):
@@ -564,7 +562,8 @@ extension NativeTestWire {
     /// `computeModifierDefinedWidth` raises the size to the `widthIn` minimum inside the outer
     /// padding: `s + max(w, min) + e`.
     @Test func aMinimumWidthRaisesTheSizeInsideTheOuterPadding() throws {
-      let (leading, minimum): (Float, Float) = (8, 30)
+      // A minimum above the declared width, so it decides the size.
+      let (leading, minimum): (Float, Float) = (8, Document.side * 2)
       let document = Document.row(
         positioning: NativeSwiftPositioning.start,
         padded: [
@@ -618,8 +617,10 @@ extension NativeTestWire {
 
     /// A mask hides a child outside an inset clip, so a tap there does not reach it either.
     @Test func aChildOutsideAnInsetClipTakesNoTap() throws {
-      let (outer, side): (CGFloat, CGFloat) = (8, 20)
-      // Offset by half its side, the child overflows the clip into the right padding.
+      let side = CGFloat(Document.side)
+      // Wider than the 2-point probe step below; offset by half its side, the child overflows
+      // the clip into the right padding.
+      let outer = side / 2
       let view = try ModifierChainPixels.view(
         Document.decorated(
           [

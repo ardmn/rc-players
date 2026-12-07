@@ -53,6 +53,7 @@
 		1000000000000000000000F6 /* NativeSwiftKotlinEquality.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2000000000000000000000F6 /* NativeSwiftKotlinEquality.swift */; };
 		1000000000000000000000A1 /* NativeSwiftNamedVariableDeclarations.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2000000000000000000000A1 /* NativeSwiftNamedVariableDeclarations.swift */; };
 		100000000000000000000041 /* NativeSwiftSnapshots.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000041 /* NativeSwiftSnapshots.swift */; };
+		100000000000000000000118 /* NativeSwiftModifierChainInsets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000118 /* NativeSwiftModifierChainInsets.swift */; };
 		100000000000000000000101 /* NativeSwiftScrollExtents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000101 /* NativeSwiftScrollExtents.swift */; };
 		100000000000000000000103 /* NativeSwiftScrollSettle.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000103 /* NativeSwiftScrollSettle.swift */; };
 		100000000000000000000104 /* NativeSwiftVelocityEasing.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000104 /* NativeSwiftVelocityEasing.swift */; };
@@ -163,6 +164,7 @@
 		2000000000000000000000F6 /* NativeSwiftKotlinEquality.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = NativeSwiftKotlinEquality.swift; path = "../../Sources/RcNativePlayerCore/NativeSwiftKotlinEquality.swift"; sourceTree = "<group>"; };
 		2000000000000000000000A1 /* NativeSwiftNamedVariableDeclarations.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = NativeSwiftNamedVariableDeclarations.swift; path = "../../Sources/RcNativePlayerCore/NativeSwiftNamedVariableDeclarations.swift"; sourceTree = "<group>"; };
 		200000000000000000000041 /* NativeSwiftSnapshots.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = NativeSwiftSnapshots.swift; path = "../../Sources/RcNativePlayerCore/NativeSwiftSnapshots.swift"; sourceTree = "<group>"; };
+		200000000000000000000118 /* NativeSwiftModifierChainInsets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = NativeSwiftModifierChainInsets.swift; path = "../../Sources/RcNativePlayerCore/NativeSwiftModifierChainInsets.swift"; sourceTree = "<group>"; };
 		200000000000000000000101 /* NativeSwiftScrollExtents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = NativeSwiftScrollExtents.swift; path = "../../Sources/RcNativePlayerCore/NativeSwiftScrollExtents.swift"; sourceTree = "<group>"; };
 		200000000000000000000103 /* NativeSwiftScrollSettle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = NativeSwiftScrollSettle.swift; path = "../../Sources/RcNativePlayerCore/NativeSwiftScrollSettle.swift"; sourceTree = "<group>"; };
 		200000000000000000000104 /* NativeSwiftVelocityEasing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = NativeSwiftVelocityEasing.swift; path = "../../Sources/RcNativePlayerCore/NativeSwiftVelocityEasing.swift"; sourceTree = "<group>"; };
@@ -314,6 +316,7 @@
 				2000000000000000000000F6 /* NativeSwiftKotlinEquality.swift */,
 				2000000000000000000000A1 /* NativeSwiftNamedVariableDeclarations.swift */,
 				200000000000000000000041 /* NativeSwiftSnapshots.swift */,
+				200000000000000000000118 /* NativeSwiftModifierChainInsets.swift */,
 				200000000000000000000101 /* NativeSwiftScrollExtents.swift */,
 				200000000000000000000103 /* NativeSwiftScrollSettle.swift */,
 				200000000000000000000104 /* NativeSwiftVelocityEasing.swift */,
@@ -489,6 +492,7 @@
 				1000000000000000000000F6 /* NativeSwiftKotlinEquality.swift in Sources */,
 				1000000000000000000000A1 /* NativeSwiftNamedVariableDeclarations.swift in Sources */,
 				100000000000000000000041 /* NativeSwiftSnapshots.swift in Sources */,
+				100000000000000000000118 /* NativeSwiftModifierChainInsets.swift in Sources */,
 				100000000000000000000101 /* NativeSwiftScrollExtents.swift in Sources */,
 				100000000000000000000103 /* NativeSwiftScrollSettle.swift in Sources */,
 				100000000000000000000104 /* NativeSwiftVelocityEasing.swift in Sources */,
