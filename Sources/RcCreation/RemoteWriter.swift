@@ -511,9 +511,7 @@ package final class RemoteWriter {
   func withModifier(
     _ modifier: RemoteModifierElement, _ body: () throws(RemoteEncodingError) -> Void
   ) throws(RemoteEncodingError) {
-    pendingModifiers.append(modifier)
-    defer { pendingModifiers.removeLast() }
-    try body()
+    try withModifiers([modifier], body)
   }
 
   /// The root: every view of the document, under `RootLayout`.
@@ -528,8 +526,7 @@ package final class RemoteWriter {
   /// A built-in view: `layout`, the modifiers waiting for it, `LayoutContent`, its children,
   /// then two `ContainerEnd`s, as AndroidX's writer shapes a component.
   func writeLayout<Content: RemoteStackContent>(
-    _ layout: WireOperation, kind: ParentKind, content: Content, rowGap: Double = 0,
-    drawBehind: DrawBehind? = nil
+    _ layout: WireOperation, kind: ParentKind, content: Content, drawBehind: DrawBehind? = nil
   ) throws(RemoteEncodingError) {
     let saved = pendingModifiers
     let modifiers = takeModifiers()
@@ -544,34 +541,16 @@ package final class RemoteWriter {
     emit(.layoutContent(LayoutContent(componentId: contentID)))
     try writeDrawBehind(drawBehind.map { [$0] } ?? [], contentID: contentID)
     parents.append(kind)
-    if kind == .horizontalStack { rowGaps.append((try pixels(rowGap), 0)) }
     try write(content)
-    if kind == .horizontalStack { rowGaps.removeLast() }
     parents.removeLast()
     emit(.containerEnd(ContainerEnd()))
     emit(.containerEnd(ContainerEnd()))
   }
 
-  /// Each open row's gap, in pixels, and how many children it has written.
-  private var rowGaps: [(gap: Float, children: Int)] = []
-
   /// The modifiers the built-in view being written applies, leaving none for its children.
-  ///
-  /// A child of a row after the first also takes the row's gap, as leading padding outside its
-  /// own modifiers. A row writes its spacing this way rather than as `spacedBy`, because a
-  /// weighted row measures its children without the gaps and adds them as it places them (as
-  /// AndroidX's reference player does), so flexible children would push the last one out by the
-  /// total gap.
   private func takeModifiers() -> [RemoteModifierElement] {
-    var modifiers = pendingModifiers
+    let modifiers = pendingModifiers
     pendingModifiers = []
-    if parents.last == .horizontalStack, let last = rowGaps.indices.last {
-      if rowGaps[last].children > 0, rowGaps[last].gap > 0 {
-        let gap = RemoteFloat(rowGaps[last].gap / displayScale)
-        modifiers.insert(.padding(RemoteEdgeInsets(leading: gap)), at: 0)
-      }
-      rowGaps[last].children += 1
-    }
     return modifiers
   }
 
@@ -588,17 +567,13 @@ package final class RemoteWriter {
     try writeInOuterBox(content: background)
   }
 
-  /// `content`, with the modifiers waiting for it (and a row's gap) on a box around it rather than
+  /// `content`, with the modifiers waiting for it on a box around it rather than
   /// on it: for a component whose own modifiers would change what it draws, or that a player lays
   /// out without them (a `StateLayout`). Without modifiers, `content` alone.
   func writeInOuterBox(
     alignment: RemoteAlignment = .center, content: some RemoteStackContent
   ) throws(RemoteEncodingError) {
-    // A row's gap is padding too, so a later child of a row gets the outer box for it.
-    let takesRowGap =
-      parents.last == .horizontalStack
-      && rowGaps.last.map { $0.children > 0 && $0.gap > 0 } == true
-    if pendingModifiers.isEmpty, !takesRowGap { return try write(content) }
+    if pendingModifiers.isEmpty { return try write(content) }
     let box = BoxLayout(
       componentId: newComponentID(), animationId: IdEncoding.noId,
       horizontalPositioning: alignment.horizontal.wire,
@@ -788,28 +763,44 @@ package final class RemoteWriter {
     static let notchesSingleEven: Int32 = 7
   }
 
-  /// A spacer: flexible space along the enclosing stack, or a fixed gap.
-  func writeSpacer(length: RemoteFloat?) throws(RemoteEncodingError) {
+  /// A spacer: flexible space along the enclosing stack, at least `minLength` points, or a fixed
+  /// gap.
+  func writeSpacer(length: RemoteFloat?, minLength: Double) throws(RemoteEncodingError) {
     let axisIsWidth: Bool?
     switch parents.last {
     case .horizontalStack?: axisIsWidth = true
     case .verticalStack?: axisIsWidth = false
     default: axisIsWidth = nil
     }
-    let modifier: RemoteModifierElement
+    var modifiers: [RemoteModifierElement]
     switch (axisIsWidth, length) {
-    case (true?, let length?): modifier = .frame(width: .exact(length), height: nil)
-    case (false?, let length?): modifier = .frame(width: nil, height: .exact(length))
-    case (nil, let length?): modifier = .frame(width: .exact(length), height: .exact(length))
-    case (_, nil): modifier = .flexWeight(1)
+    case (true?, let length?): modifiers = [.frame(width: .exact(length), height: nil)]
+    case (false?, let length?): modifiers = [.frame(width: nil, height: .exact(length))]
+    case (nil, let length?): modifiers = [.frame(width: .exact(length), height: .exact(length))]
+    // Outside a stack there is nothing to share: the spacer takes what it is offered.
+    case (nil, nil): modifiers = [.frame(width: .fill(1), height: .fill(1))]
+    case (_, nil): modifiers = [.flexWeight(1)]
     }
-    if axisIsWidth == nil, length == nil {
-      // Outside a stack there is nothing to share: the spacer takes what it is offered.
-      return try withModifier(.frame(width: .fill(1), height: .fill(1))) {
-        () throws(RemoteEncodingError) in try writeBox()
-      }
+    guard minLength.isFinite else { throw .nonFiniteValue }
+
+    if length == nil, minLength > 0 {
+      let bound = RemoteModifierElement.SizeBounds(min: minLength, max: nil)
+      // Outside a stack (`nil`) the minimum holds on both axes.
+      let boundsWidth = axisIsWidth ?? true
+      let boundsHeight = !(axisIsWidth ?? false)
+      modifiers.append(
+        .sizeBounds(width: boundsWidth ? bound : nil, height: boundsHeight ? bound : nil))
     }
-    try withModifier(modifier) { () throws(RemoteEncodingError) in try writeBox() }
+    try withModifiers(modifiers) { () throws(RemoteEncodingError) in try writeBox() }
+  }
+
+  /// Runs `body` with `modifiers`, outermost first, applied to the next built-in view it writes.
+  func withModifiers(
+    _ modifiers: [RemoteModifierElement], _ body: () throws(RemoteEncodingError) -> Void
+  ) throws(RemoteEncodingError) {
+    pendingModifiers.append(contentsOf: modifiers)
+    defer { pendingModifiers.removeLast(modifiers.count) }
+    try body()
   }
 
   /// A canvas: `CanvasLayout`, its modifiers, `LayoutContent`, then `CanvasContent` with the
@@ -1057,6 +1048,9 @@ package final class RemoteWriter {
           .widthModifierOperation(
             WidthModifierOperation(type: WidthModifierOperation.weight, value: Float(weight))))
       }
+    case .sizeBounds(let width, let height):
+      if let width { emit(.widthInModifierOperation(try width.widthIn(pixels))) }
+      if let height { emit(.heightInModifierOperation(try height.heightIn(pixels))) }
     case .padding(let insets):
       emit(
         .paddingModifierOperation(

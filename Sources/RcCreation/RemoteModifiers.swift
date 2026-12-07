@@ -206,6 +206,7 @@ enum RemoteModifierElement: Sendable {
   }
 
   case frame(width: Length?, height: Length?)
+  case sizeBounds(width: SizeBounds?, height: SizeBounds?)
   case padding(RemoteEdgeInsets)
   case background(RemoteColor, RemoteShape)
   case border(RemoteColor, width: Double, cornerRadius: Double)
@@ -232,7 +233,7 @@ enum RemoteModifierElement: Sendable {
 /// A concrete type rather than `some RemoteView`, so a modified view's type can be inferred
 /// inside a `for` loop in a builder.
 public struct RemoteModifiedContent<Content: RemoteView>: RemoteView, RemotePrimitive,
-  RemoteContentWrapping
+  RemoteContentWrapping, RemoteSpacingReporting
 {
   public typealias Body = Never
 
@@ -241,15 +242,39 @@ public struct RemoteModifiedContent<Content: RemoteView>: RemoteView, RemotePrim
   let content: Content
   let modifier: RemoteModifierElement
 
+  /// A rounded background draws one box around all of its content; any other modifier is
+  /// written on each view.
+  package func wrapping(_ view: any RemoteView) -> (any RemoteStackContent)? {
+    guard roundedBackground == nil else { return nil }
+
+    return RemoteModifiedContent<AnyRemoteView>(content: AnyRemoteView(view), modifier: modifier)
+  }
+
+  /// The colour and corner radius of a background drawn in a box behind the content: a rounded
+  /// one with even corners, as a `DrawRoundRect` takes one radius. A spacer has no children to
+  /// clip, and drawing behind would move its stack sizing off it.
+  private var roundedBackground: (color: RemoteColor, cornerRadius: Double)? {
+    guard case .background(let color, .roundedCorners(let a, let b, let c, let d)) = modifier,
+      a == b, b == c, c == d, !isSpacer(content)
+    else { return nil }
+
+    return (color, a)
+  }
+
+  /// Padding gives the view SwiftUI's standard spacing, whatever its content asked for; any other
+  /// modifier keeps the content's.
+  func memberLayout(along axis: RemoteStackAxis) -> RemoteMemberLayout {
+    let layout = wrappedLayout(of: content, along: axis)
+    guard case .padding = modifier else { return layout }
+
+    return RemoteMemberLayout(isFlexible: layout.isFlexible, spacing: .standard)
+  }
+
   package func write(to writer: RemoteWriter) throws(RemoteEncodingError) {
     // A rounded background is drawn behind its content, which is a child of the background, so
-    // the background never clips it. A shape with uneven corners still clips, as one radius is
-    // all a `DrawRoundRect` takes.
-    // A spacer has no children to clip, and drawing behind would move its stack sizing off it.
-    if case .background(let color, .roundedCorners(let a, let b, let c, let d)) = modifier,
-      a == b, b == c, c == d, !isSpacer(content)
-    {
-      return try writer.writeRoundedBackground(color, cornerRadius: a, content: content)
+    // the background never clips it. A shape with uneven corners still clips.
+    if let (color, cornerRadius) = roundedBackground {
+      return try writer.writeRoundedBackground(color, cornerRadius: cornerRadius, content: content)
     }
     try writer.withModifier(modifier) { () throws(RemoteEncodingError) in
       try writer.write(content)
@@ -273,12 +298,17 @@ struct RoundedBackgroundBox<Content: RemoteView>: RemoteView, RemotePrimitive {
 /// A view a stack shares its leftover space with: what ``RemoteView/flexWeight(_:)`` makes. It is
 /// stack content, not a view, so only a stack's builder accepts it.
 public struct RemoteFlexWeightedContent<Content: RemoteView>: RemoteStackContent, RemotePrimitive,
-  RemoteFlexWeightReporting
+  RemoteFlexWeightReporting, RemoteContentWrapping
 {
   package var containsFlexWeight: Bool { true }
+  package var wrappedContent: any RemoteStackContent { content }
 
   let content: Content
   let weight: Double
+
+  package func wrapping(_ view: any RemoteView) -> (any RemoteStackContent)? {
+    RemoteFlexWeightedContent<AnyRemoteView>(content: AnyRemoteView(view), weight: weight)
+  }
 
   package func write(to writer: RemoteWriter) throws(RemoteEncodingError) {
     try writer.withModifier(.flexWeight(weight)) { () throws(RemoteEncodingError) in

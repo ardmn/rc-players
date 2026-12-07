@@ -148,6 +148,12 @@ var targets: [Target] = [
     dependencies: ["RcNativePlayerCore"],
     path: "Tests/RcNativePlayerTestDocuments"
   ),
+  // RcCreation's layouts against Apple SwiftUI: the same code rendered by SwiftUI and, from the
+  // bytes it writes, by the native player. Apple-only: its sources compile empty elsewhere.
+  .testTarget(
+    name: "RcCreationSwiftUIParityTests",
+    dependencies: ["RcCreation", "RcNativePlayerUIKit"]
+  ),
   .testTarget(
     name: "RcNativePlayerUIKitTests",
     dependencies: [

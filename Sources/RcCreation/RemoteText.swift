@@ -134,8 +134,12 @@ public enum RemoteTruncationMode: Hashable, Sendable {
 ///
 /// Without one it is the ``RemoteFont/body`` style in the ``RemoteColor/primary`` colour, so it
 /// follows the reader's text size and appearance.
-public struct RemoteText: RemoteView, RemotePrimitive {
+public struct RemoteText: RemoteView, RemotePrimitive, RemoteSpacingReporting {
   public typealias Body = Never
+
+  func memberLayout(along axis: RemoteStackAxis) -> RemoteMemberLayout {
+    RemoteMemberLayout(isFlexible: false, spacing: .text)
+  }
 
   let text: RemoteString
 
