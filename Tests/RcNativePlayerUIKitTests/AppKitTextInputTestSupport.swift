@@ -20,6 +20,7 @@
     static let secondFieldLabelID = 31
     static let fieldCaptionLabelID = 40
     static let fieldDescription = "Name"
+    static let overlayBoxID = 50
 
     /// The optional parts of the document.
     struct Options {
@@ -40,6 +41,10 @@
       /// The first input's semantics merge mode (`NativeSwiftAccessibilityMode`), described as
       /// `fieldDescription`; `nil` writes no semantics.
       var fieldSemanticsMode: Int?
+      /// The column's semantics merge mode, described as `fieldDescription`; `nil` writes none.
+      var columnSemanticsMode: Int?
+      /// The host action of a box drawn over the first input's top leading corner; `nil` draws none.
+      var overlayClickAction: Int?
     }
 
     private static let textID = 20
@@ -48,6 +53,9 @@
     private static let fieldCaptionText = "caption"
     private static let fieldCaptionTextID = 41
     private static let fieldDescriptionTextID = 42
+    private static let overlayStackID = 51
+    /// Smaller than the label, so the overlay covers only part of the editor's field.
+    private static let overlaySize: Float = 10
     /// The StateLayout labels read these while the edited text is empty or not.
     private static let emptyStateText = "Empty"
     private static let nonemptyStateText = "Nonempty"
@@ -83,7 +91,7 @@
       if options.hasFieldCaption {
         wire.u8(Op.dataText).int(fieldCaptionTextID).utf8(fieldCaptionText)
       }
-      if options.fieldSemanticsMode != nil {
+      if options.fieldSemanticsMode != nil || options.columnSemanticsMode != nil {
         wire.u8(Op.dataText).int(fieldDescriptionTextID).utf8(fieldDescription)
       }
       if options.hasStateLayoutOnTextLength {
@@ -94,6 +102,12 @@
       wire.beginRoot()
       wire.u8(Op.layoutColumn).int(columnID).int(NativeTestWire.noAnimationID).int(1).int(1)
         .float(columnSpacing)
+      if let mode = options.columnSemanticsMode {
+        wire.semantics(describedBy: fieldDescriptionTextID, mode: mode)
+      }
+      if options.overlayClickAction != nil {
+        wire.u8(Op.layoutBox).int(overlayStackID).int(NativeTestWire.noAnimationID).int(1).int(1)
+      }
       wire.editableTextInput(
         id: fieldID, textID: textID, size: (width: fieldWidth, height: fieldHeight))
       if let action = options.fieldClickAction {
@@ -115,6 +129,14 @@
         wire.end()
       }
       wire.end()
+      if let action = options.overlayClickAction {
+        wire.u8(Op.layoutBox).int(overlayBoxID).int(NativeTestWire.noAnimationID).int(1).int(1)
+        wire.u8(Op.modifierClick).u8(Op.hostAction).int(action).u8(Op.containerEnd)
+        for opcode in [Op.modifierWidth, Op.modifierHeight] {
+          wire.u8(opcode).int(NativeSwiftDimensionType.exact).float(overlaySize)
+        }
+        wire.end(2)
+      }
       if options.hasSecondField {
         wire.editableTextInput(
           id: secondFieldID, textID: secondFieldTextID,

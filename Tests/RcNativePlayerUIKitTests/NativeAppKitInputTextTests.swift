@@ -271,6 +271,43 @@
       #expect(editor.selectedRange() == caret)
     }
 
+    @Test func aPressOnAComponentDrawnOverTheInputEndsEditingAndReachesIt() throws {
+      let overlayClickAction = 82
+      let host = try AppKitTextInputHost(
+        EditableTextDocument.data(.init(overlayClickAction: overlayClickAction)))
+      let fieldLabel = try host.label(EditableTextDocument.fieldLabelID)
+      _ = try host.beginEditing()
+      let field = try #require(host.activeField)
+
+      try host.click(host.component(EditableTextDocument.overlayBoxID))
+
+      #expect(field.superview == nil)
+      #expect(!fieldLabel.isHidden)
+      #expect(host.actions == [overlayClickAction])
+    }
+
+    @Test func aDirectFocusRequestLeavesOpeningTheEditorToAClick() throws {
+      let host = try AppKitTextInputHost(EditableTextDocument.data())
+      let input = try host.component(EditableTextDocument.fieldID)
+
+      // When the view refuses, AppKit makes the window first responder and still returns true.
+      _ = host.window.makeFirstResponder(input)
+
+      #expect(host.activeField == nil)
+      #expect(host.window.firstResponder !== input)
+    }
+
+    @Test func voiceOverKeepsTheEditedFieldUnderAnAncestorThatHidesDescendants() throws {
+      let host = try AppKitTextInputHost(
+        EditableTextDocument.data(
+          .init(columnSemanticsMode: NativeSwiftAccessibilityMode.clearAndSet)))
+
+      _ = try host.beginEditing()
+
+      let field = try #require(host.activeField)
+      #expect(host.accessibilityElements.contains { $0 === field })
+    }
+
     @Test func tabAndShiftTabMoveEditingAlongTheKeyViewLoop() throws {
       let host = try AppKitTextInputHost(EditableTextDocument.data(.init(hasSecondField: true)))
       _ = try host.beginEditing()

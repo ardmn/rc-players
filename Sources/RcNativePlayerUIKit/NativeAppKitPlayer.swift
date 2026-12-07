@@ -2139,18 +2139,25 @@ private final class NativeMacDocumentView: NSView, NSTextFieldDelegate {
     guard let editor = textInputEditor, control === editor.field, let target = editor.target,
       let window
     else { return false }
+    let movesForward: Bool
     switch selector {
-    case #selector(NSResponder.insertTab(_:)):
-      endTextInput()
-      window.selectKeyView(following: target)
-    case #selector(NSResponder.insertBacktab(_:)):
-      endTextInput()
-      window.selectKeyView(preceding: target)
-    default:
-      return false
+    case #selector(NSResponder.insertTab(_:)): movesForward = true
+    case #selector(NSResponder.insertBacktab(_:)): movesForward = false
+    default: return false
     }
-    // An input added after the window built its loop has no neighbours; it keeps the focus then.
-    if window.firstResponder === window { beginTextInput(target) }
+    // Read while editing, when the input itself is not a valid key view.
+    let neighbour = movesForward ? target.nextValidKeyView : target.previousValidKeyView
+    endTextInput()
+    guard neighbour != nil else {
+      // An input added after the window built its loop has no neighbours; it keeps the focus.
+      beginTextInput(target)
+      return true
+    }
+    if movesForward {
+      window.selectKeyView(following: target)
+    } else {
+      window.selectKeyView(preceding: target)
+    }
     return true
   }
 
@@ -2444,6 +2451,10 @@ private final class NativeMacDocumentView: NSView, NSTextFieldDelegate {
   /// transient presentation and is not listed, as it is not in the tree dump.
   override func accessibilityChildren() -> [Any]? {
     var children = component?.accessibilityOrder ?? []
+    // An ancestor whose semantics hide descendants must not hide the field being typed into.
+    if let field = textInputEditor?.field, !children.contains(where: { $0 as AnyObject === field }) {
+      children.append(field)
+    }
     for case let element as NSAccessibilityElement in children {
       element.setAccessibilityParent(self)
     }
