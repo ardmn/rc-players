@@ -468,6 +468,9 @@ def main() -> int:
         print("step log:\n" + "\n".join(log), file=sys.stderr)
         return 1
     finally:
+        # A CI timeout sends SIGINT and then SIGTERM; the second must not cut the cleanup short.
+        for stopping in (signal.SIGTERM, signal.SIGINT):
+            signal.signal(stopping, signal.SIG_IGN)
         for problem in Simulator.delete_all():
             print(f"cleanup: {problem}", file=sys.stderr)
     print("native UIKit text input keyboard journey: ok")
