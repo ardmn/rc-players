@@ -60,6 +60,10 @@ INPUT = "input"
 MANIFEST = "manifest.json"
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 IHDR_LAYOUT = ">IIBBBBB"
+HEADER_CHUNK, DATA_CHUNK, END_CHUNK = b"IHDR", b"IDAT", b"IEND"
+# The variables the Swift parity tests read: native-only package mode and the capture directory.
+NATIVE_ONLY = "RC_COMPOSE_PLAYER_NATIVE_ONLY"
+PARITY_OUTPUT = "RC_SWIFTUI_PARITY_OUTPUT"
 
 
 # PNG ---------------------------------------------------------------------------------------------
@@ -86,11 +90,11 @@ def read_png(path: Path) -> Image:
         kind = data[position + 4 : position + 8]
         chunk = data[position + 8 : position + 8 + length]
         position += 12 + length
-        if kind == b"IHDR":
+        if kind == HEADER_CHUNK:
             header = struct.unpack(IHDR_LAYOUT, chunk)
-        elif kind == b"IDAT":
+        elif kind == DATA_CHUNK:
             idat += chunk
-        elif kind == b"IEND":
+        elif kind == END_CHUNK:
             break
     if header is None:
         raise ValueError(f"{path}: no IHDR")
@@ -135,9 +139,9 @@ def write_png(path: Path, image: Image) -> None:
     raw = b"".join(b"\x00" + image.rgba[y * stride : (y + 1) * stride] for y in range(image.height))
     path.write_bytes(
         PNG_SIGNATURE
-        + chunk(b"IHDR", struct.pack(IHDR_LAYOUT, image.width, image.height, 8, 6, 0, 0, 0))
-        + chunk(b"IDAT", zlib.compress(raw, 9))
-        + chunk(b"IEND", b"")
+        + chunk(HEADER_CHUNK, struct.pack(IHDR_LAYOUT, image.width, image.height, 8, 6, 0, 0, 0))
+        + chunk(DATA_CHUNK, zlib.compress(raw, 9))
+        + chunk(END_CHUNK, b"")
     )
 
 
@@ -297,7 +301,7 @@ def run(output: Path, simulator: str | None) -> int:
     # Gradle resolves a relative property against the module, not this directory.
     output = output.resolve()
     output.mkdir(parents=True, exist_ok=True)
-    native = {"RC_COMPOSE_PLAYER_NATIVE_ONLY": "1", "RC_SWIFTUI_PARITY_OUTPUT": str(output)}
+    native = {NATIVE_ONLY: "1", PARITY_OUTPUT: str(output)}
     ok = run_step(
         "macOS: author fixtures, SwiftUI and AppKit",
         ["swift", "test", "--filter", "SwiftUILayoutParityTests"],
@@ -313,7 +317,7 @@ def run(output: Path, simulator: str | None) -> int:
                 "-only-testing:RcCreationSwiftUIParityTests/SwiftUILayoutParityTests",
                 "CODE_SIGNING_ALLOWED=NO",
             ],
-            {"RC_COMPOSE_PLAYER_NATIVE_ONLY": "1", "TEST_RUNNER_RC_SWIFTUI_PARITY_OUTPUT": str(output)},
+            {NATIVE_ONLY: "1", f"TEST_RUNNER_{PARITY_OUTPUT}": str(output)},
         )
     manifest(output)
     gradle = str(REPO / "scripts" / "agent-gradle.sh")

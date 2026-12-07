@@ -98,7 +98,7 @@
             (expected.bounds.minX, actual.bounds.minX), (expected.bounds.minY, actual.bounds.minY),
             (expected.bounds.maxX, actual.bounds.maxX), (expected.bounds.maxY, actual.bounds.maxY),
           ]
-          if edges.contains(where: { abs($0.0 - $0.1) > tolerance }) {
+          if edges.contains(where: { expected, actual in abs(expected - actual) > tolerance }) {
             problems.append("\(color.rawValue) at \(actual.bounds), expected \(expected.bounds)")
           }
           if expected.coverage - actual.coverage > coverageTolerance {

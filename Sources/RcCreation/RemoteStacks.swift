@@ -234,10 +234,8 @@ public struct RemoteZStack<Content: RemoteView>: RemoteView, RemotePrimitive,
   }
 }
 
-/// Space, as SwiftUI's `Spacer`. In a stack, `RemoteSpacer()` takes the space the other children
-/// leave, shared with any other spacers and flex-weighted views, and never less than its minimum
-/// length; `RemoteSpacer(length:)` is a fixed gap along the stack. A stack's automatic spacing
-/// leaves no gap beside either.
+/// Space, as SwiftUI's `Spacer`: in a stack it shares the leftover space, or with `length:` is a
+/// fixed gap; the stack's automatic spacing leaves no gap beside it.
 public struct RemoteSpacer: RemoteView, RemotePrimitive, RemoteFlexWeightReporting,
   RemoteSpacingReporting
 {
