@@ -132,10 +132,9 @@ extension NativeSwiftBoundsAnimator.ComponentState {
     isShownAtOnce = true
   }
 
-  /// The bounds to show for `component` laid out in `frame`, updating `state` from the track the
-  /// frame started with. A first finite layout shows at once; bounds that cannot be compared show
-  /// as laid out and forget the state, so that the next finite ones land. It shows at once too when
-  /// the host lands the frame, and when it is hidden now or was before this frame.
+  /// The bounds to show for `component` in `frame`, from the track the frame started with. Shows
+  /// at once on a first layout, a landed frame, or when hidden now or before; non-finite bounds
+  /// forget `state`, so that the next finite ones land.
   static func layOut(
     _ component: NativeSwiftLaidOutComponent, updating state: inout Self?,
     in frame: NativeSwiftBoundsAnimator.Frame, landsAtOnce: Bool, startsMotion: Bool
