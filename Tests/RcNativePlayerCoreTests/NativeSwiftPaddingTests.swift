@@ -74,8 +74,8 @@ import Testing
     #expect(height == Self.side)
   }
 
-  /// SwiftUI's `.padding(.trailing, 4).frame(width: 20).padding(.leading, 8)` writes the leading
-  /// padding first, so only it is outside; here it is written twice, and both count.
+  /// Every padding written before the first width is outside it, however many there are; one
+  /// written after the width stays inside.
   @Test func onlyThePaddingsBeforeTheFirstWidthAreOutsideIt() throws {
     let (leading, trailing): (Float, Float) = (8, 4)
 

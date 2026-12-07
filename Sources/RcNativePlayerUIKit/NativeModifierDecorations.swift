@@ -13,7 +13,7 @@ struct NativeModifierDecorations {
   var borderWidth: CGFloat = 0
   /// The clip's corner radius in points: 0 for a rectangle.
   var cornerRadius: CGFloat = 0
-  /// Whether the component has a clip modifier.
+  /// Whether the host clips for the component's clip modifier (AppKit honours only a rounded one).
   var clips = false
   /// Whether the host clips the content to the box whatever the modifiers say: a scroll or marquee.
   var clipsContentToBox = false
@@ -22,15 +22,15 @@ struct NativeModifierDecorations {
   /// Points per document unit of padding.
   var insetScale: CGFloat = 1
 
-  /// A zPosition below every child's, which is its `Float` zIndex.
-  private static let belowEveryChild = -CGFloat(Float.greatestFiniteMagnitude)
+  /// A zPosition no child's zIndex is below; a tie keeps the decorations first in sublayer order.
+  private static let belowEveryChild = -CGFloat.infinity
   /// Keys under which the layer holds its inset decoration sublayers (CALayer stores any key).
   static let backgroundLayerKey = "rc.modifier.background"
   private static let borderLayerKey = "rc.modifier.border"
 
   /// Whether the clip is inset from the box. A mask also cuts the layer's own decorations, so when
   /// one written before the clip sits at another inset the clip stays on the box: a compromise
-  /// that rounds that decoration's corners, which AndroidX leaves square.
+  /// that rounds that decoration's corners and lets content reach the padding, unlike AndroidX.
   var clipIsInset: Bool {
     let backgroundOutsideClip =
       background != nil && insets.backgroundPrecedesClip && insets.background != insets.clip
@@ -124,6 +124,7 @@ struct NativeModifierDecorations {
       // A child placed directly in the layout is a sibling layer sorted by its zIndex; AndroidX
       // paints the modifiers under every child.
       sublayer.zPosition = Self.belowEveryChild
+      // Both decorations share one zPosition, so the sublayer order keeps the border on top.
       if let lowerLayer {
         layer.insertSublayer(sublayer, above: lowerLayer)
       } else {

@@ -142,6 +142,7 @@ extension NativeSwiftDocumentSession {
       try resolvedFloat($0, NativeSwiftWireField.cornerRadius, values: values)
     }
     let cornerRadius = cornerRadii.max() ?? 0
+
     let resolvedWidth = try resolvedDimension(
       node.widthWord, type: stateLayoutDimension(node, isWidth: true), NativeSwiftWireField.width,
       values: values)

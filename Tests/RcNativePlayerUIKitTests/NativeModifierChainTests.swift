@@ -284,15 +284,18 @@ extension NativeTestWire {
   private static let avatarSide: Float = 40
   private static let avatarRadius = avatarSide / 2
   /// A point inside the padded box's size, and one in its outer padding.
-  private static let insideSize = (x: 18, y: 18)
-  private static let inOuterPadding = (x: 4, y: 18)
+  private static let insideSize = (x: Int(outer + side / 2), y: Int(outer + side / 2))
+  private static let inOuterPadding = (x: Int(outer / 2), y: Int(outer + side / 2))
   /// Why a decoration written before an inset clip loses its corners, tracked separately.
   private static let boxClipFallback: Comment =
     "the clip falls back to the box and rounds the decoration's corners"
+  /// How far inside a square's corner a point still lies outside the circle the square holds, for
+  /// any radius above `cornerMargin / (1 - 1/√2)`, about 7.
+  private static let cornerMargin: Float = 2
   /// A point inside an avatar's square but outside its circle, near the top-left corner.
-  private static let avatarCorner = (x: 10, y: 10)
+  private static let avatarCorner = (x: Int(outer + cornerMargin), y: Int(outer + cornerMargin))
   /// The same for an avatar at the document's top left, with no padding before it.
-  private static let unpaddedAvatarCorner = (x: 2, y: 2)
+  private static let unpaddedAvatarCorner = (x: Int(cornerMargin), y: Int(cornerMargin))
 
   @Test func aBackgroundAfterAnOuterPaddingPaintsOnlyTheSize() throws {
     let pixels = try ModifierChainPixels(
@@ -704,7 +707,7 @@ extension NativeTestWire {
       #expect(view.hitTest(Document.pastInsetClip, with: nil) != nil)
     }
 
-    /// AndroidX `Component.onTouchDown` refuses a point outside the clipped component's box.
+    /// AndroidX `Component.onTouchDown` refuses a point outside the component's box, clip or not.
     @Test func aChildPastAnInsetClippedBoxTakesNoTap() throws {
       let view = try ModifierChainPixels.view(Document.childOverflowingAnInsetClip)
 
@@ -713,22 +716,25 @@ extension NativeTestWire {
 
     /// AndroidX `ComponentModifiers.paint` paints the modifiers before every child; Core Animation
     /// paints sibling layers by zPosition, then in sublayer order.
-    @Test func anInsetBackgroundPaintsBelowADirectChildWithANegativeZIndex() throws {
+    @Test(arguments: [-1, -Float.infinity])
+    func anInsetBackgroundPaintsBelowADirectChildWithANegativeZIndex(zIndex: Float) throws {
       let document = Document.decorated(
         [
           .padding(Document.side / 2), .width(Document.side), .height(Document.side),
           .background(.red),
         ],
-        child: (side: Document.side, color: .blue), childModifiers: [.zIndex(-1)],
+        child: (side: Document.side, color: .blue), childModifiers: [.zIndex(zIndex)],
         childInContentWrapper: false)
       let backgroundKey = NativeModifierDecorations.backgroundLayerKey
-      let box = try #require(
-        try ModifierChainPixels.view(document).firstLayer(holding: backgroundKey))
+      // The root view keeps the box's child views, whose layers are the siblings under test.
+      let root = try ModifierChainPixels.view(document)
+      let box = try #require(root.firstLayer(holding: backgroundKey))
       let background = try #require(box.value(forKey: backgroundKey) as? CALayer)
       let siblings = try #require(box.sublayers)
 
       #expect(siblings.contains { $0.zPosition < 0 && $0 !== background })
       #expect(siblings.paintOrder.first === background)
+      withExtendedLifetime(root) {}
     }
 
     /// Paddings that cancel out in the insets can still put a large padding outside the size, so

@@ -12,9 +12,9 @@ public final class NativeSwiftModifierChainInsets: Sendable {
   public let border: NativeSwiftInsets
   /// The clip's inset.
   public let clip: NativeSwiftInsets
-  /// Whether the background is written before the clip, which then does not clip it.
+  /// Whether the background is written before the clip, which AndroidX then paints unclipped.
   public let backgroundPrecedesClip: Bool
-  /// Whether the border is written before the clip, which then does not clip it.
+  /// Whether the border is written before the clip, which AndroidX then paints unclipped.
   public let borderPrecedesClip: Bool
 
   /// Shared by every component with no padding, which most are, so they allocate nothing.
