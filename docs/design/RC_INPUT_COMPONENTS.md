@@ -29,9 +29,13 @@ Set `RemoteComposeNativePlayerView.allowsDocumentTextEditing` to enable a plain 
 with a bound `CoreText`. The property exists on every UIKit platform the package builds (iOS, Mac
 Catalyst, visionOS); the editor is tested on iOS. UIKit presents a `UITextField` over that label and
 keeps marked IME text in the field until composition commits. Each completed edit is admitted
-against the entire candidate frame, and a rejected edit restores the last accepted value. A draft
-waiting for a full input queue stays in the field until it is admitted. The newest draft is queued
-before a document action, and closing or hiding the field commits its composition first. The text
+against the entire candidate frame. A refused edit, such as one past the player's string limit,
+restores the last accepted value and reports the reason through `onError`, as does a tap on an
+input whose text the field cannot hold. A draft waiting for a full input queue stays in the field
+until it is admitted. The newest draft is queued before a document action, and closing or hiding
+the field commits its composition first. A tap waiting for the editor still opens it when a frame
+rebuilds the tree, and VoiceOver activation of the input's label opens it as a tap does. Turning
+editing off closes the field, and no draft is applied after that, queued ones included. The text
 stays with the active document session. Other text input options and layouts without a bound
 `CoreText` are outside this UIKit slice.
 
