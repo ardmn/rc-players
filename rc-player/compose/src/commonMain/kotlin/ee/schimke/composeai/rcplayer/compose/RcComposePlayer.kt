@@ -582,6 +582,7 @@ internal fun RcComposePlayerResolved(
   customComponents: RcCustomComponentRegistry,
   onStateChanged: ((RcPlayerState) -> Unit)? = null,
   observeNamedValues: Boolean = true,
+  drawOperationLimit: IntState? = null,
 ) {
   val document = prepared.document
   val latestEventSink by rememberUpdatedState(onEvent)
@@ -1042,8 +1043,11 @@ internal fun RcComposePlayerResolved(
     }
   val touchExpressions = prepared.touchExpressions
   val offscreenTargets =
-    remember(document) {
-      RcOffscreenTargetPool(componentBuffers = prepared.componentOffscreenBuffers)
+    remember(document, drawOperationLimit) {
+      RcOffscreenTargetPool(
+        componentBuffers = prepared.componentOffscreenBuffers,
+        drawOperationLimit = drawOperationLimit,
+      )
     }
   DisposableEffect(offscreenTargets) { onDispose { offscreenTargets.dispose() } }
   val playerExtensions = LocalRcPlayerExtensions.current
@@ -1176,11 +1180,12 @@ internal fun RcComposePlayerResolved(
       }
     val invalidate: () -> Unit = remember(state) { { invalidationVersion += 1 } }
     val embeddedHost =
-      remember(prepared) {
+      remember(prepared, drawOperationLimit) {
         RcEmbeddedHostContext(
           prepared = prepared,
           systemColors = { latestSystemColors(it) },
           onEvent = { latestEventSink(it) },
+          drawOperationLimit = drawOperationLimit,
         )
       }
     if (latestOnStateChanged != null) {
@@ -4629,9 +4634,10 @@ private fun Modifier.applyAndroidXScroll(
         scrollState.maxValue in 1 until Int.MAX_VALUE
       }
     }
-  val boundary = nestedScroll(connection)
+  val isVertical = operation.direction == RcScrollModifier.VERTICAL
+  val boundary = nestedScroll(connection).boundInfiniteScrollAxis(isVertical)
   val scrolled =
-    if (operation.direction == RcScrollModifier.VERTICAL) {
+    if (isVertical) {
       boundary.verticalScroll(scrollState, flingBehavior = flingBehavior)
     } else {
       boundary.horizontalScroll(scrollState, flingBehavior = flingBehavior)
@@ -4653,6 +4659,22 @@ private fun Modifier.applyAndroidXScroll(
     }
   return scrolled.semantics { rcScrollOffset = scrollOffset }
 }
+
+/**
+ * Bounds an unbounded scroll-axis constraint before Compose's `verticalScroll` or
+ * `horizontalScroll` runs.
+ *
+ * When a scrollable container without a fixed size of its own sits inside a same-axis scroller, the
+ * outer scroller measures it with `Constraints.Infinity` on that axis, which Compose's `ScrollNode`
+ * rejects with `IllegalStateException`. Capping the incoming bound to [boundUnboundedAxis] lets
+ * `ScrollNode` still measure the child with `Constraints.Infinity`, wrap the child's content height
+ * or width, and report `maxValue == 0` so drags pass through to the enclosing scroller.
+ */
+private fun Modifier.boundInfiniteScrollAxis(vertical: Boolean): Modifier =
+  layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints.boundUnboundedAxis(vertical))
+    layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+  }
 
 /** Keep a scrollable remote container's same-axis remainder inside the player. */
 internal class RcScrollBoundaryConnection(
@@ -5963,6 +5985,7 @@ private class RcPaintState(
 ) {
   var color: Int = 0xff000000.toInt()
   var strokeWidth: Float = 1f
+  var strokeMiter: Float = Stroke.DefaultMiter
   var stroke: Boolean = false
   var strokeCap: StrokeCap = StrokeCap.Butt
   var strokeJoin: StrokeJoin = StrokeJoin.Miter
@@ -6022,7 +6045,11 @@ private class RcPaintState(
     RcGlyphPaint(effectiveAlpha(), colorFilter, blendMode, filterQuality)
 
   fun style() =
-    if (stroke) Stroke(width = strokeWidth, cap = strokeCap, join = strokeJoin) else Fill
+    if (stroke) {
+      Stroke(width = strokeWidth, miter = strokeMiter, cap = strokeCap, join = strokeJoin)
+    } else {
+      Fill
+    }
 }
 
 /**
@@ -8366,6 +8393,8 @@ private fun applyPaint(
           values.resolve(
             ee.schimke.composeai.rcplayer.protocol.RcFloatWord(operation.words[index++]),
           )
+      PAINT_STROKE_MITER ->
+        state.strokeMiter = values.resolve(RcFloatWord(operation.words[index++]))
       7 ->
         state.strokeCap =
           when (command ushr 16) {

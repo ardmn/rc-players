@@ -46,7 +46,11 @@ test -f "$package/Package.swift"
 test -f "$package/Sources/RcNativePlayerCore/NativeSwiftCore.swift"
 test -f "$package/Sources/RcNativePlayerUIKit/RemoteComposeNativePlayer.swift"
 test ! -e "$package/Artifacts"
-if rg -n 'RcComposePlayer|Kotlin' "$package/Package.swift" "$package/Sources"; then
+# The package must not link the Kotlin/CMP framework: no such target in the manifest, no import in
+# the sources. Comments may still cite the Kotlin player. grep, not rg, which CI runners lack.
+kotlin_import='^[[:space:]]*(@[A-Za-z_]+[[:space:]]+)*import[[:space:]]+([a-z]+[[:space:]]+)?(RcComposePlayer|Kotlin)([^[:alnum:]_]|$)'
+if grep -nE 'RcComposePlayer|Kotlin' "$package/Package.swift" \
+  || grep -rnE "$kotlin_import" "$package/Sources"; then
   echo "native UIKit release package still references the Kotlin/CMP implementation" >&2
   exit 1
 fi
