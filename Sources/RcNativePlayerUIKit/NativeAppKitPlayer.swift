@@ -1943,9 +1943,12 @@ private final class NativeMacDocumentView: NSView, NSTextFieldDelegate {
     let componentID = target.node.componentID
     guard target.node.accessibility?.isEnabled != false,
       let window, textInputEditor?.componentID != componentID,
-      let input = session.textInput(componentID: componentID),
-      !input.value.contains(where: \.isNewline)
+      let input = session.textInput(componentID: componentID)
     else { return }
+    if let refusal = NativeSwiftDocumentSession.textInputRefusal(input.value) {
+      onError("Native text input failed: \(refusal)")
+      return
+    }
     let anchor = input.labelComponentID.flatMap { target.component(withID: $0) } ?? target
     let label = anchor.textInputLabel
     if label == nil {
@@ -2123,15 +2126,12 @@ private final class NativeMacDocumentView: NSView, NSTextFieldDelegate {
     guard let previous = session.textInputValue(componentID: editor.componentID),
       !NativeRedrawEquality.same(previous, editedText)
     else { return }
-    let candidate = session.detachedCopy()
-    guard candidate.editTextInput(editedText, componentID: editor.componentID) else {
-      resetFieldEditor(fieldEditor, to: previous)
-      return
-    }
-    // Snapshot on an isolated copy so budget violations cannot leave the live document mutated.
+    // Edit and snapshot an isolated copy so a refusal cannot leave the live document mutated.
     // This runs on edit only, and the accepted snapshot is the one we present.
+    let candidate = session.detachedCopy()
     let previousSession = session
     do {
+      try candidate.editTextInput(editedText, componentID: editor.componentID)
       let timeSeconds = sampleTime()
       let wallClock = nativeSystemWallClock()
       let next = try candidate.snapshot(

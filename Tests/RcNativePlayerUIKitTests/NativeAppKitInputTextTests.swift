@@ -129,6 +129,19 @@
       #expect(host.activeField == nil)
     }
 
+    @Test func anEditPastTheStringLimitIsReportedAndKeepsTheAdmittedText() throws {
+      let host = try AppKitTextInputHost(EditableTextDocument.data())
+      let mirror = try host.label(EditableTextDocument.mirrorLabelID)
+      let editor = try host.beginEditing()
+
+      editor.replaceAllText(
+        with: String(repeating: "a", count: NativeSwiftDocumentDecoder.maximumStringBytes + 1))
+
+      #expect(host.errors.count == 1)
+      #expect(editor.string == EditableTextDocument.initialText)
+      #expect(mirror.stringValue == EditableTextDocument.initialText)
+    }
+
     @Test func aStateLayoutRebuildKeepsTheActiveEditorAndItsSelection() throws {
       let host = try AppKitTextInputHost(
         EditableTextDocument.data(

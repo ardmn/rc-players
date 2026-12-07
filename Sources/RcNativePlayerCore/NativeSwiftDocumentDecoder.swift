@@ -3110,12 +3110,14 @@ enum NativeSwiftDocumentDecoder {
       let producedTextIDs = Set(textOperations.map(\.outputID))
       for (node, offset) in textInputNodes {
         guard let textID = node.textInputID, let initialText = texts[textID],
-          !producedTextIDs.contains(textID), !initialText.contains(where: \.isNewline)
+          !producedTextIDs.contains(textID)
         else {
           throw NativeSwiftCoreError.malformed(
             offset: offset,
-            reason:
-              "\(NativeSwiftNodeSnapshot.textInputComponentKind) requires single-line DATA_TEXT")
+            reason: "\(NativeSwiftNodeSnapshot.textInputComponentKind) requires a constant DATA_TEXT")
+        }
+        if let refusal = NativeSwiftDocumentSession.textInputRefusal(initialText) {
+          throw NativeSwiftCoreError.malformed(offset: offset, reason: refusal)
         }
       }
     }

@@ -20,12 +20,12 @@ import Testing
   /// A text input over `textID` whose CoreText is `boundLabelID`, then a mirror CoreText reading
   /// `textID` merged with a suffix (`derivedText`) or `textID` itself.
   private func openTextInput(
-    attributes: [(Attribute, Int)] = editableTextDefaults, withText: Bool = true,
+    attributes: [(Attribute, Int)] = editableTextDefaults, initialText: String? = "initial",
     computed: Bool = false, nestedField: Bool = false, derivedText: Bool = true,
     fontFamilyReader: Bool = false
   ) throws -> NativeSwiftDocumentSession {
     try ResolutionTestDocument.session { document in
-      if withText { document.text(id: textID, "initial") }
+      if let initialText { document.text(id: textID, initialText) }
       document.text(id: suffixTextID, " shown")
       if derivedText { document.textMerge(into: derivedID, textID, suffixTextID) }
       if computed { document.textFromFloat(textID, .literal(1)) }
@@ -55,8 +55,8 @@ import Testing
     #expect(session.textInput(componentID: textInputID)?.labelComponentID == boundLabelID)
     #expect(session.textInputValue(componentID: textInputID) == "initial")
 
-    #expect(session.editTextInput("é", componentID: textInputID))
-    #expect(session.editTextInput(decomposed, componentID: textInputID))
+    try session.editTextInput("é", componentID: textInputID)
+    try session.editTextInput(decomposed, componentID: textInputID)
 
     let after = try session.snapshot()
     let visible = try #require(after.root.children.first?.children.first?.text?.value)
@@ -89,18 +89,23 @@ import Testing
     let emojiCountPastTheStringLimit =
       NativeSwiftDocumentDecoder.maximumStringBytes / "🏡".utf8.count + 1
 
-    #expect(!session.editTextInput("line one\nline two", componentID: textInputID))
-    #expect(
-      !session.editTextInput(
-        String(repeating: "🏡", count: emojiCountPastTheStringLimit), componentID: textInputID))
-    #expect(!session.editTextInput("ignored", componentID: boundLabelID))
+    #expect(throws: NativeSwiftCoreError.self) {
+      try session.editTextInput("line one\nline two", componentID: textInputID)
+    }
+    #expect(throws: NativeSwiftCoreError.self) {
+      try session.editTextInput(
+        String(repeating: "🏡", count: emojiCountPastTheStringLimit), componentID: textInputID)
+    }
+    #expect(throws: NativeSwiftCoreError.self) {
+      try session.editTextInput("ignored", componentID: boundLabelID)
+    }
     #expect(session.textInputValue(componentID: textInputID) == "initial")
   }
 
   /// A text input the player cannot present as a plain single-line field.
   enum UnsupportedTextInput: CaseIterable {
     case withoutSingleLineFlag, passwordKeyboard, duplicateAttribute, withoutDataText,
-      computedText
+      computedText, multiLineText
   }
 
   @Test(arguments: UnsupportedTextInput.allCases)
@@ -115,8 +120,9 @@ import Testing
       case .passwordKeyboard:
         _ = try openTextInput(attributes: [singleLine, (.keyboardType, passwordKeyboard)])
       case .duplicateAttribute: _ = try openTextInput(attributes: [singleLine, singleLine])
-      case .withoutDataText: _ = try openTextInput(withText: false)
+      case .withoutDataText: _ = try openTextInput(initialText: nil)
       case .computedText: _ = try openTextInput(computed: true)
+      case .multiLineText: _ = try openTextInput(initialText: "line one\nline two")
       }
     }
   }

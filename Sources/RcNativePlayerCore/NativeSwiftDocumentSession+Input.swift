@@ -96,21 +96,40 @@ extension NativeSwiftDocumentSession {
     }
   }
 
-  /// Updates a text input's DATA_TEXT. The next resolution publishes its dependent values.
+  /// Why a plain single-line text input cannot hold `text`, or `nil` when it can.
   @_spi(RemoteComposeController)
-  public func editTextInput(_ editedText: String, componentID: Int) -> Bool {
+  public static func textInputRefusal(_ text: String) -> String? {
+    if text.utf8.count > NativeSwiftDocumentDecoder.maximumStringBytes {
+      return "Text input exceeds \(NativeSwiftDocumentDecoder.maximumStringBytes) UTF-8 bytes"
+    }
+    if text.contains(where: \.isNewline) {
+      return "\(NativeSwiftNodeSnapshot.textInputComponentKind) requires single-line text"
+    }
+    return nil
+  }
+
+  /// Updates a text input's DATA_TEXT. The next resolution publishes its dependent values.
+  ///
+  /// - Throws: `NativeSwiftCoreError` when `componentID` is not a text input or the input cannot
+  ///   hold `editedText`; the DATA_TEXT keeps its value.
+  @_spi(RemoteComposeController)
+  public func editTextInput(_ editedText: String, componentID: Int) throws {
     stateLock.lock()
     defer { stateLock.unlock() }
-    guard editedText.utf8.count <= NativeSwiftDocumentDecoder.maximumStringBytes,
-      !editedText.contains(where: \.isNewline),
-      let textID = document.nodes[componentID]?.textInputID, let previous = texts[textID]
-    else { return false }
+    guard let textID = document.nodes[componentID]?.textInputID, let previous = texts[textID]
+    else {
+      throw NativeSwiftCoreError.malformed(
+        offset: 0, reason: "Component \(componentID) is not an editable text input")
+    }
+    if let refusal = Self.textInputRefusal(editedText) {
+      throw NativeSwiftCoreError.malformed(offset: 0, reason: refusal)
+    }
+
     if !editedText.utf8.elementsEqual(previous.utf8) {
       setText(textID, editedText)
       hostTextIDs.remove(textID)
       invalidateResolution()
     }
-    return true
   }
 
   /// Effects emitted while resolving the latest frame. Draining prevents layout refinements from
