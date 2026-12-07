@@ -34,7 +34,9 @@ restores the last accepted value and reports the reason through `onError`, as do
 input whose text the field cannot hold. A draft waiting for a full input queue stays in the field
 until it is admitted. The newest draft is queued before a document action, and closing or hiding
 the field commits its composition first. A tap waiting for the editor still opens it when a frame
-rebuilds the tree, and VoiceOver activation of the input's label opens it as a tap does. Turning
+rebuilds the tree, and VoiceOver activation of the input's label opens it as a tap does. With a
+hardware keyboard, an idle input takes focus as a `UITextField` does: Tab or Shift-Tab onto it
+opens the editor, and Tab or Shift-Tab from the field moves on to its neighbours. Turning
 editing off closes the field, and no draft is applied after that, queued ones included. The text
 stays with the active document session. Other text input options and layouts without a bound
 `CoreText` are outside this UIKit slice.

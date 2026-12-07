@@ -180,6 +180,25 @@ enum TextInputTestDocument {
     return wire.data
   }
 
+  /// The input with a click of its own, which a tap, an activation or keyboard focus runs
+  /// instead of opening the editor; its label inside it and the mirror after it.
+  static func inputWithItsOwnClick() -> Data {
+    let wire = NativeTestWire()
+    wire.header(width: documentWidth, height: documentHeight)
+    wire.string(id: inputTextID, initialText)
+    wire.beginRoot()
+    wire.beginColumn(id: columnID, spacing: columnSpacing)
+    wire.beginSingleLineTextInput(
+      id: inputComponentID, editing: inputTextID, width: inputWidth, height: inputHeight)
+    wire.clickRunning(hostActionID: clickHostActionID)
+    wire.singleLineCoreText(
+      id: labelComponentID, reading: inputTextID, fontSize: labelFontSize, width: labelWidth)
+    wire.end()
+    wire.text(id: mirrorComponentID, reading: inputTextID)
+    wire.end(2)
+    return wire.data
+  }
+
   /// The input whose label sits inside a box with its own click, so the box takes the tap.
   static func labelInsideClickableBox() -> Data {
     let wire = NativeTestWire()
@@ -303,7 +322,7 @@ extension NativeTestWire {
   }
 
   /// A click modifier that runs host action `hostActionID`.
-  private func clickRunning(hostActionID: Int) {
+  func clickRunning(hostActionID: Int) {
     u8(Op.modifierClick).u8(Op.hostAction).int(hostActionID).u8(Op.containerEnd)
   }
 

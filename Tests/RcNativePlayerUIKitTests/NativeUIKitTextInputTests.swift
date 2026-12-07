@@ -483,6 +483,40 @@
       #expect(readingOrder(of: document).contains { $0 === editor })
     }
 
+    @Test func anIdleInputTakesKeyboardFocusUntilItsFieldOpens() async throws {
+      let (_, window, document) = try await openEditable(data: Document.named())
+      defer { window.isHidden = true }
+      let label = try label(in: document)
+      let input = try #require(enclosingComponents(of: label).first { $0.isTextInput })
+      #expect(input.canBecomeFocused)
+
+      _ = try await startEditing(document, on: label)
+
+      #expect(!input.canBecomeFocused)
+    }
+
+    @Test func turningEditingOffTakesTheInputOutOfKeyboardFocus() async throws {
+      let (view, window, document) = try await openEditable(data: Document.named())
+      defer { window.isHidden = true }
+      let input = try #require(
+        enclosingComponents(of: try label(in: document)).first { $0.isTextInput })
+
+      view.allowsDocumentTextEditing = false
+
+      #expect(!input.canBecomeFocused)
+    }
+
+    @Test func anInputWithItsOwnClickTakesNoKeyboardFocus() async throws {
+      let (_, window, document) = try await openEditable(data: Document.inputWithItsOwnClick())
+      defer { window.isHidden = true }
+
+      let input = try #require(
+        enclosingComponents(of: try label(in: document)).first { $0.isTextInput })
+
+      #expect(input.handlesTap)
+      #expect(!input.canBecomeFocused)
+    }
+
     @Test func aSecondOpenRequestReplacesTheFirstAndOpensOneField() async throws {
       let (_, window, document) = try await openEditable(data: Document.named())
       defer { window.isHidden = true }

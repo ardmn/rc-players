@@ -183,6 +183,7 @@
         field: field, editor: self, target: target, label: label, state: state)
       self.edit = edit
       target.addSubview(field)
+      field.joinFocusGroup(of: target)
       layoutField()
       guard field.becomeFirstResponder() else {
         end()
@@ -221,6 +222,7 @@
       field.delegate = next
       field.accessibilityLabel = target.textInputAccessibilityLabel
       target.addSubview(field)
+      field.joinFocusGroup(of: target)
       label.isHidden = true
       next.layoutField()
       next.documentDidUpdate()
@@ -503,6 +505,14 @@
   }
 
   extension UITextField {
+    /// Puts the field in `input`'s focus group instead of a group of its own, so Tab from the
+    /// field moves past the input rather than back onto the field.
+    fileprivate func joinFocusGroup(of input: UIView) {
+      #if !os(tvOS)
+        if #available(iOS 14.0, *) { focusGroupIdentifier = input.focusGroupIdentifier }
+      #endif
+    }
+
     /// The UTF-16 offsets of `range` from the start of the text.
     fileprivate func offsets(of range: UITextRange) -> (start: Int, end: Int) {
       (
@@ -555,13 +565,48 @@
       return nil
     }
 
+    /// Whether an accessibility activation or keyboard focus opens the editor: a tap on the input
+    /// would, and the input has no tap action of its own to run instead.
+    private var opensTextEditorWithoutTap: Bool { opensTextEditorOnTap && !handlesTap }
+
     /// Opens the editor for an accessibility activation of this input's content, as a tap does.
     ///
     /// - Returns: `false` when a tap would not open it either, so UIKit's default handling runs.
     func activateTextInputForAccessibility() -> Bool {
-      guard opensTextEditorOnTap, !handlesTap, let documentTextEditor else { return false }
+      guard opensTextEditorWithoutTap, let documentTextEditor else { return false }
       documentTextEditor.beginEditing(on: self)
       return true
+    }
+
+    /// An idle input joins keyboard navigation as a `UITextField` does, so Tab reaches it. While
+    /// it is being edited, its field holds the focus instead.
+    override var canBecomeFocused: Bool { opensTextEditorWithoutTap && activeTextField == nil }
+
+    #if !os(tvOS)
+      /// Each input is a focus group of its own, as each `UITextField` is: Tab moves between
+      /// groups, so inputs left in their document's group would share one stop.
+      @available(iOS 14.0, *)
+      override var focusGroupIdentifier: String? {
+        get { isTextInput ? textInputFocusGroupIdentifier : super.focusGroupIdentifier }
+        set { super.focusGroupIdentifier = newValue }
+      }
+
+      /// Unique to this view for its lifetime.
+      private var textInputFocusGroupIdentifier: String {
+        "rc-native-text-input-\(UInt(bitPattern: ObjectIdentifier(self).hashValue))"
+      }
+    #endif
+
+    /// Tab or Shift-Tab onto an idle input starts editing, as onto a `UITextField`. Focus that
+    /// lands here with no heading, such as UIKit's own after the editor closes, does not.
+    override func didUpdateFocus(
+      in context: UIFocusUpdateContext, with coordinator: UIFocusAnimationCoordinator
+    ) {
+      super.didUpdateFocus(in: context, with: coordinator)
+      let movedByTab = !context.focusHeading.isDisjoint(with: [.next, .previous])
+      if context.nextFocusedItem === self, movedByTab {
+        _ = activateTextInputForAccessibility()
+      }
     }
 
     func textInputTarget(withID id: Int) -> NativeComponentView? {
