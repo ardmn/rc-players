@@ -210,7 +210,7 @@
         document.setNeedsLayout()
         document.layoutIfNeeded()
       case .hostTextTheFieldCannotHold:
-        try label(in: document).text = "two\nlines"
+        try label(in: document).text = textTheFieldCannotHold
         document.textEditor.documentDidUpdate()
       case .hostLoadsAnotherDocument:
         view.load(Document.named())

@@ -5,11 +5,12 @@ Package tests cannot build a UIKit focus update, and XCUITest detaches the hardw
 each key, so this sends HID keys through idb instead: Tab, Shift-Tab, Return, Escape and typing
 across two platform fields and the two inputs of the sample app's keyboard check screen. Each step
 waits for its expected screen under a deadline and the app must stay alive throughout; a mismatch
-or a crash exits 1 with the step log (and the crash reason when the app died).
+or a crash exits 1 with the step log (and the crash reason when the app died). Each step's line is
+printed as it passes; SIGTERM or SIGINT (a CI step's timeout) also ends with the FAIL line.
 
-Needs the packaged simulator app (scripts/package-apple-player.sh), `idb` (pip install fb-idb) and
-`idb_companion` (brew install facebook/fb/idb-companion). The simulator is created for this run and
-deleted afterwards.
+Needs the packaged simulator app (scripts/package-apple-player.sh), `idb` (pip install
+fb-idb==1.5.7, as CI) and `idb_companion` (brew install facebook/fb/idb-companion). The simulator
+is created for this run and deleted afterwards.
 """
 
 from __future__ import annotations
@@ -54,9 +55,7 @@ STARTING_TEXT = {STOP_A: "field A", STOP_1: "initial", STOP_2: "second", STOP_B:
 
 SIMCTL = ["xcrun", "simctl"]
 
-# Deadlines. Each step's measured time is printed, to size these from CI logs. The whole run
-# stops at OVERALL_SECONDS with the step log, inside the CI step's 30-minute timeout.
-OVERALL_SECONDS = 25 * 60
+# Deadlines. Each step's measured time is printed as it passes, to size these from CI logs.
 LAUNCH_SECONDS = 180
 INSTALL_SECONDS = 300
 BOOT_SECONDS = 300
@@ -90,7 +89,7 @@ class Screen:
     def differences(self, other: Screen) -> list[str]:
         pairs = ((field.name, getattr(self, field.name), getattr(other, field.name))
                  for field in dataclasses.fields(self))
-        return [f"{name}: expected {wanted!r}, saw {seen or MISSING!r}"
+        return [f"{name}: expected {wanted!r}, saw {MISSING if seen is None else seen!r}"
                 for name, wanted, seen in pairs if wanted != seen]
 
 
@@ -121,8 +120,12 @@ def run(command: list[str], seconds: int | None = COMMAND_SECONDS) -> str:
     return stdout
 
 
-def overall_deadline_passed(signal_number: int, frame: object) -> None:
-    raise CheckFailed(f"the whole check took over {OVERALL_SECONDS}s")
+class Stopped(Exception):
+    """SIGTERM or SIGINT, which is how a CI step's timeout ends the check."""
+
+
+def stop(signal_number: int, frame: object) -> None:
+    raise Stopped(f"stopped by signal {signal.Signals(signal_number).name}")
 
 
 class Simulator:
@@ -161,8 +164,7 @@ class Simulator:
 
     def boot(self) -> None:
         run([*SIMCTL, "boot", self.udid], seconds=BOOT_SECONDS)
-        # The shared boot wait owns its deadlines and erase-and-retry (simulator-boot.sh); the
-        # overall deadline bounds it here.
+        # The shared boot wait owns its deadlines and erase-and-retry (simulator-boot.sh).
         run(["bash", "-c", '. "$1/scripts/simulator-boot.sh" && rc_await_boot "$2"',
              "rc_await_boot", str(REPO), self.udid], seconds=None)
 
@@ -174,10 +176,14 @@ class Simulator:
             listing = json.loads(run([*SIMCTL, "list", "devices", "--json"]))
         except (CheckFailed, json.JSONDecodeError) as unreadable:
             return [f"could not list simulators to delete {cls.name}: {unreadable}"]
-        udids = [device["udid"] for devices in listing["devices"].values() for device in devices
-                 if device["name"] == cls.name]
-        for udid in udids:
-            for command in ([*SIMCTL, "shutdown", udid], [*SIMCTL, "delete", udid]):
+        created = [device for devices in listing["devices"].values() for device in devices
+                   if device["name"] == cls.name]
+        for device in created:
+            udid = device["udid"]
+            commands = [[*SIMCTL, "delete", udid]]
+            if device["state"] != "Shutdown":
+                commands.insert(0, [*SIMCTL, "shutdown", udid])
+            for command in commands:
                 try:
                     run(command)
                 except CheckFailed as failure:
@@ -233,8 +239,8 @@ class Keyboard:
     def __init__(self, udid: str):
         self.udid = udid
 
-    def idb(self, *arguments: str) -> str:
-        return run(["idb", *arguments, "--udid", self.udid])
+    def idb(self, *arguments: str, seconds: float = COMMAND_SECONDS) -> str:
+        return run(["idb", *arguments, "--udid", self.udid], seconds=seconds)
 
     def connect_hardware_keyboard(self) -> None:
         """A simulator with no window on screen has none, so UIKit shows the software keyboard
@@ -244,11 +250,11 @@ class Keyboard:
     def key(self, code: int, shift: bool = False) -> None:
         self.idb("ui", "key", *(["--shift"] if shift else []), str(code))
 
-    def type(self, text: str) -> None:
+    def type_text(self, text: str) -> None:
         self.idb("ui", "text", text)
 
-    def elements(self) -> list[dict]:
-        output = self.idb("ui", "describe-all")
+    def elements(self, seconds: float = COMMAND_SECONDS) -> list[dict]:
+        output = self.idb("ui", "describe-all", seconds=seconds)
         try:
             return json.loads(output)
         except json.JSONDecodeError:
@@ -297,8 +303,8 @@ def input_state(elements: list[dict], input_id: int, label_id: int) -> str | Non
     return None if label is None else idle(text_of(label) or "")
 
 
-def read_screen(keyboard: Keyboard) -> Screen:
-    elements = keyboard.elements()
+def read_screen(keyboard: Keyboard, seconds: float) -> Screen:
+    elements = keyboard.elements(seconds)
     return Screen(
         field_a=field_state(find(elements, FIELD_A)),
         first_input=input_state(elements, FIRST_INPUT, FIRST_LABEL),
@@ -314,7 +320,7 @@ def await_screen(app: App, keyboard: Keyboard, expected: Screen, seconds: float)
         if not app.is_running():
             raise CheckFailed(f"the app died (pid {app.pid})\n{app.crash_reason()}")
         try:
-            seen = read_screen(keyboard)
+            seen = read_screen(keyboard, seconds=max(1.0, deadline - time.monotonic()))
             mismatch = "; ".join(expected.differences(seen))
         except CheckFailed as unreadable:
             # The accessibility service answers only once the app is frontmost.
@@ -339,10 +345,11 @@ class Journey:
         self.focus = focus
         self.steps.append((name, action, self.screen()))
 
-    def type(self, probe: str, keyboard: Keyboard) -> None:
-        """Types `probe`, which must land in the focused field."""
+    def probe(self, probe: str, keyboard: Keyboard) -> None:
+        """Types `probe`, which must land in the focused field. It also pins a step before it
+        that changes nothing on screen (Escape), whose read may come before the key."""
         self.texts[self.focus] += probe
-        self.steps.append((f"type {probe} into {self.focus}", lambda: keyboard.type(probe),
+        self.steps.append((f"type {probe} into {self.focus}", lambda: keyboard.type_text(probe),
                            self.screen()))
 
     def screen(self) -> Screen:
@@ -373,28 +380,28 @@ def journey(keyboard: Keyboard) -> list[tuple[str, Callable[[], object], Screen]
     route.step("connect the hardware keyboard and tap field A", connect_and_tap_field_a,
                focus=STOP_A)
     route.step("Tab from field A opens input 1", tab, focus=STOP_1)
-    route.type("X", keyboard)
+    route.probe("X", keyboard)
     route.step("Tab from input 1 opens input 2", tab, focus=STOP_2)
     route.step("Tab from input 2 reaches field B", tab, focus=STOP_B)
-    route.type("B", keyboard)
+    route.probe("B", keyboard)
     route.step("Shift-Tab from field B opens input 2", shift_tab, focus=STOP_2)
     route.step("Shift-Tab from input 2 opens input 1", shift_tab, focus=STOP_1)
     route.step("Shift-Tab from input 1 reaches field A", shift_tab, focus=STOP_A)
-    route.type("A", keyboard)
+    route.probe("A", keyboard)
     route.step("Tab from field A opens input 1 again", tab, focus=STOP_1)
     route.step("Return closes input 1 and leaves no focus", lambda: keyboard.key(RETURN),
                focus=None)
     route.step("Tab after Return starts again at field A", tab, focus=STOP_A)
     route.step("Tab from field A opens input 1 once more", tab, focus=STOP_1)
     route.step("Escape keeps input 1 open", lambda: keyboard.key(ESCAPE), focus=STOP_1)
-    route.type("E", keyboard)
+    route.probe("E", keyboard)
     route.step("Tab from input 1 opens input 2 again", tab, focus=STOP_2)
-    route.type("S", keyboard)
+    route.probe("S", keyboard)
     route.step("tap input 1's label: input 2 closes and input 1 opens",
                lambda: keyboard.tap(f"{LABEL_PREFIX}{FIRST_LABEL}-", prefix=True),
                focus=STOP_1)
     route.step("Tab from the tapped-open input 1 opens input 2", tab, focus=STOP_2)
-    route.type("T", keyboard)
+    route.probe("T", keyboard)
     return route.steps
 
 
@@ -406,7 +413,7 @@ def main() -> int:
         print(f"expected the packaged simulator app at: {arguments.app}\n"
               "run scripts/package-apple-player.sh first", file=sys.stderr)
         return 2
-    for tool, install in (("idb", "pip install fb-idb"),
+    for tool, install in (("idb", "pip install fb-idb==1.5.7"),
                           ("idb_companion", "brew install facebook/fb/idb-companion")):
         if shutil.which(tool) is None:
             print(f"{tool} is not installed: {install}", file=sys.stderr)
@@ -420,8 +427,8 @@ def main() -> int:
         print(line, flush=True)
 
     current = "create and boot a simulator, then launch the app"
-    signal.signal(signal.SIGALRM, overall_deadline_passed)
-    signal.alarm(OVERALL_SECONDS)
+    for stopping in (signal.SIGTERM, signal.SIGINT):
+        signal.signal(stopping, stop)
     try:
         simulator = Simulator(minimum_os)
         report(f"simulator {simulator.udid}")
@@ -440,12 +447,11 @@ def main() -> int:
         # the last key deferred to a later turn, such as removing a closed field.
         current = "the app outlives the last step"
         await_screen(app, keyboard, steps[-1][2], STEP_SECONDS)
-    except CheckFailed as failure:
+    except (CheckFailed, Stopped) as failure:
         print(f"FAIL {current}: {failure}", file=sys.stderr)
         print("step log:\n" + "\n".join(log), file=sys.stderr)
         return 1
     finally:
-        signal.alarm(0)
         for problem in Simulator.delete_all():
             print(f"cleanup: {problem}", file=sys.stderr)
     print("native UIKit text input keyboard journey: ok")

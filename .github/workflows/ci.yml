@@ -1072,7 +1072,7 @@ jobs:
     needs: [apple-changes, apple-xcframework]
     if: ${{ needs.apple-xcframework.result == 'success' }}
     runs-on: macos-26
-    # About 30 minutes on passing PR runs, plus up to 30 for the keyboard journey's own deadline.
+    # About 30 minutes on passing PR runs, plus up to 30 for the keyboard journey step.
     timeout-minutes: 75
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -1151,7 +1151,8 @@ jobs:
           # The tap's companion is not pinned; its version goes in the log.
           idb_companion --version
 
-      # The check stops itself after 25 minutes with its step log; this bound only backs it up.
+      # Each step's line streams as it passes, and the timeout's signal still ends with the FAIL
+      # line and deletes the check's simulator.
       - name: Validate native UIKit text input keyboard journey
         timeout-minutes: 30
         run: scripts/check-native-uikit-text-input-keyboard-simulator.py

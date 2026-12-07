@@ -19,6 +19,8 @@
     /// there closes the editor.
     let pointOutsideEveryComponent = CGPoint(x: 150, y: 96)
     private let compositionText = "漢字"
+    /// Text the single-line field cannot hold, which the core's text input rule refuses.
+    let textTheFieldCannotHold = "two\nlines"
     /// When the sibling canvas of ``Document/named(branches:siblingDrawTime:actionComponentID:)``
     /// starts drawing, so a frame at that time remounts the root.
     let siblingDrawTime: Float = 10_000
@@ -205,7 +207,7 @@
       let (view, window, _) = try await openEditable(
         data: Document.named(), onError: { errors.append($0) })
       defer { window.isHidden = true }
-      #expect(await view.setString("two\nlines", for: Document.messageName))
+      #expect(await view.setString(textTheFieldCannotHold, for: Document.messageName))
       view.layoutIfNeeded()
       let document = try mountedDocument(in: view)
       let label = try label(in: document)
@@ -213,7 +215,7 @@
       document.handleTap(at: try pointInRoot(center(of: label), of: label, in: document))
 
       try await waitUntil("the refusal is reported through onError") { !errors.isEmpty }
-      #expect(try errors.first?.errorDescription == refusal(of: "two\nlines"))
+      #expect(try errors.first?.errorDescription == refusal(of: textTheFieldCannotHold))
       #expect(!descendants(of: view).contains { $0 is UITextField })
     }
 
@@ -222,7 +224,7 @@
       defer { window.isHidden = true }
       let editor = try await startEditing(document, on: label(in: document))
 
-      #expect(await view.setString("two\nlines", for: Document.messageName))
+      #expect(await view.setString(textTheFieldCannotHold, for: Document.messageName))
       view.layoutIfNeeded()
 
       try await waitUntil("the editor closes") { editor.superview == nil }
