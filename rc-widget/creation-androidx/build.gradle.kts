@@ -20,7 +20,8 @@ plugins {
 
 /**
  * Copies Kotlin sources, replacing each package prefix in [packages] (where an identifier starts
- * and the prefix is not part of a longer name) with its value.
+ * and the prefix is not part of a longer name) with its value, then each whole name in
+ * [identifiers] with its value.
  */
 @CacheableTask
 abstract class RewritePackages : DefaultTask() {
@@ -32,6 +33,12 @@ abstract class RewritePackages : DefaultTask() {
   @get:Internal abstract val sourceRoot: DirectoryProperty
 
   @get:Input abstract val packages: MapProperty<String, String>
+
+  /**
+   * Simple names AndroidX has renamed and the fork has not caught up with yet, matched as whole
+   * identifiers (also after a `.`, so imports follow).
+   */
+  @get:Input abstract val identifiers: MapProperty<String, String>
 
   /** The package directory of [sourceRoot] and the one its files are written under. */
   @get:Input abstract val fromDirectory: Property<String>
@@ -48,7 +55,10 @@ abstract class RewritePackages : DefaultTask() {
     val rules =
       packages.get().map { (from, to) ->
         Regex("(?<![A-Za-z0-9_.])" + Regex.escape(from) + "(?![A-Za-z0-9_])") to to
-      }
+      } +
+        identifiers.get().map { (from, to) ->
+          Regex("(?<![A-Za-z0-9_])" + Regex.escape(from) + "(?![A-Za-z0-9_])") to to
+        }
     sources.files.sorted().forEach { file ->
       val relative = file.relativeTo(root).invariantSeparatorsPath
       check(relative.startsWith(fromDirectory.get() + "/")) { "$relative is outside the package" }
@@ -86,6 +96,10 @@ val generateAndroidxBinding by
       "ee.schimke.composeai.rcwidget.creation",
       "ee.schimke.composeai.rcwidget.creation.androidx",
     )
+    // AndroidX 1.0.0-alpha25 renamed these; the vendored fork under third_party/ still has the
+    // alpha24 names. Drop each entry once the fork is re-synced past the rename.
+    identifiers.put("RemoteStateLayout", "RemoteAllStatesLayout")
+    identifiers.put("RemoteState", "RemoteValue")
     fromDirectory.set("ee/schimke/composeai/rcwidget/creation")
     toDirectory.set("ee/schimke/composeai/rcwidget/creation/androidx")
     outputDirectory.set(layout.buildDirectory.dir("generated/androidxBinding/kotlin"))

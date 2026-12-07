@@ -137,11 +137,16 @@ wear = "1.4.0"
 #    together when they were, and matching them by hand has gone wrong before (a runtime
 #    `NoClassDefFoundError` inside `RemoteButtonImpl` after alpha09 dropped a class
 #    `remote-material3` still called; a pin of a `wear-compose-remote` that did not exist yet).
-#    Check the POMs before landing a bump: `remote-material3:1.0.0-alpha16`,
-#    `androidx.compose.remote.foundation:foundation:1.0.0-alpha07` and
-#    `androidx.glance.wear:*:1.0.0-alpha23` all declare `remote-creation*` `1.0.0-alpha24`, and
-#    `remote-material3:1.0.0-alpha16` declares `foundation` `1.0.0-alpha07`, which is what makes the
+#    Check the POMs before landing a bump: `remote-material3:1.0.0-alpha17`,
+#    `androidx.compose.remote.foundation:foundation:1.0.0-alpha08` and
+#    `androidx.glance.wear:*:1.0.0-alpha24` all declare `remote-creation*` `1.0.0-alpha25`, and
+#    `remote-material3:1.0.0-alpha17` declares `foundation` `1.0.0-alpha08`, which is what makes the
 #    current set consistent.
+#  * A bump changes the ABI consumers link against, not just the API: alpha25 made
+#    `RemoteDensityBehavior` a value class, which renamed the `RemoteCreationDisplayInfo` factory
+#    (`RemoteCreationDisplayInfo-0WTOtow`). An app that moves to a newer alpha than this ref fails
+#    at runtime with `NoSuchMethodError` inside these modules, so publish a release on each new
+#    alpha promptly.
 #  * To try an API that has landed on androidx-main but is not released yet, run
 #    with `-Pcomposeai.remoteCompose=snapshot`: `settings.gradle.kts` then adds
 #    the build-id-pinned androidx.dev repository and rewrites the whole set — `compose-remote`,
@@ -157,9 +162,9 @@ wear = "1.4.0"
 #    `RemoteCreationDisplayInfo` + `RemoteDensity` + `LayoutDirection`; `RemotePreview` became
 #    `RemoteContentPreview`. Expect the same class of fix when these pins move — verify a render,
 #    not just a compile.
-compose-remote = "1.0.0-alpha24"
+compose-remote = "1.0.0-alpha25"
 # `androidx.compose.remote.foundation:foundation`, for the widget lane. Moves with `compose-remote`.
-compose-remote-foundation = "1.0.0-alpha07"
+compose-remote-foundation = "1.0.0-alpha08"
 # Matches what the `compose-bom-compat` Compose artifacts already resolve collection to; pinned
 # explicitly because `:third-party-rc-embedded-player` names `ObjectIntMap`/`IntObjectMap` directly.
 androidx-collection = "1.7.0"
@@ -171,9 +176,16 @@ androidx-core = "1.19.1"
 # the set above stays recorded in one place, and because the out-of-tree `remote-m3` catalog in
 # yschimke/wear-m3-catalog resolves the same coordinate. Its POM declares the `remote-creation*`
 # and `foundation` versions it was compiled against, so bump it with `compose-remote` above.
-wear-compose-remote = "1.0.0-alpha16"
+wear-compose-remote = "1.0.0-alpha17"
+# The AndroidX release the vendored creation fork (third_party/remote-creation-compose) was last
+# synced to; see its PROVENANCE.md. `:rc-creation-coexistence-check` compares the fork with AndroidX
+# byte for byte, so it resolves AndroidX at this set, not at the refs above. Move these with the
+# fork's next re-sync; they may trail the refs above until then.
+rc-creation-fork-remote-compose = "1.0.0-alpha24"
+rc-creation-fork-remote-foundation = "1.0.0-alpha07"
+rc-creation-fork-wear-remote = "1.0.0-alpha16"
 # Glance Wear, for `rc-widget/wear`. Moves with `compose-remote`.
-glance-wear = "1.0.0-alpha23"
+glance-wear = "1.0.0-alpha24"
 kotlinx-coroutines = "1.11.0"
 kotlinx-datetime = "0.8.0"
 kotlinx-serialization = "1.13.0"
