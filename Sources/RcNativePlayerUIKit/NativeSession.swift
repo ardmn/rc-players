@@ -422,11 +422,8 @@
     ) throws -> Update {
       let session = liveSession.detachedCopy()
       workCount.recordCopy()
-      do {
-        try session.editTextInput(value, componentID: componentID)
-      } catch {
-        return Update(accepted: false, frame: nil, events: [], timeSeconds: timeSeconds)
-      }
+      // A refusal throws, and the pump reports it through `onError` as it does a budget refusal.
+      try session.editTextInput(value, componentID: componentID)
       session.publishScrollLayout(heldScrollLayout)
       let snapshot = try session.snapshot(timeSeconds: timeSeconds, wallClock: wallClock)
       workCount.recordResolve()

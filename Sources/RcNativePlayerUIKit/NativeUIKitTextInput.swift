@@ -96,6 +96,8 @@
     }
     var loadEditorState: LoadEditorState?
     var submitDraft: SubmitDraft?
+    /// Reports why an input cannot be edited, such as text the field cannot hold.
+    var reportRefusal: (@MainActor (_ reason: String) -> Void)?
     private var edit: NativeTextInputEdit?
     /// The tap that is waiting for the editor state; cancelled when the editor closes.
     private var pendingOpen: Task<Void, Never>?
@@ -144,15 +146,19 @@
     }
 
     /// `target`'s label for `state`, while the target is still mounted, enabled and visible and
-    /// its text fits a single-line field.
+    /// the field can hold its text. Text it cannot hold is reported.
     private func editableLabel(
       in target: NativeComponentView, for state: NativePlayerEngine.TextInputEditorState
     ) -> NativeTextLabel? {
       guard let documentView, documentView.window != nil, target.isDescendant(of: documentView),
-        target.hasEnabledTextInput, !state.currentText.contains(where: \.isNewline),
+        target.hasEnabledTextInput,
         let label = target.textInputLabel(withID: state.labelComponentID),
         isVisibleInDocument(label.superview)
       else { return nil }
+      if let refusal = NativeSwiftDocumentSession.textInputRefusal(state.currentText) {
+        reportRefusal?(refusal)
+        return nil
+      }
       return label
     }
 
@@ -230,7 +236,7 @@
 
     /// Replaces the field's text and keeps the caret or selection at the same offsets.
     private func replaceFieldText(of edit: NativeTextInputEdit, with text: String) {
-      guard !text.contains(where: \.isNewline) else {
+      guard NativeSwiftDocumentSession.textInputRefusal(text) == nil else {
         end(discardingDraft: true)
         return
       }
@@ -391,6 +397,7 @@
       editor.loadEditorState = { [weak self] componentID in
         await self?.textInputEditorState(componentID: componentID)
       }
+      editor.reportRefusal = { [weak self] reason in self?.onError(.decode(reason)) }
       editor.submitDraft = { [weak self] draft, componentID, reply in
         guard let self else {
           reply(.refused)

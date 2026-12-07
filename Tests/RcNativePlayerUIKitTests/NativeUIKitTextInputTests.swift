@@ -170,6 +170,46 @@
       #expect(editor.isFirstResponder)
     }
 
+    @Test func anEditPastTheStringLimitIsReportedAndUndoCannotBringItBack() async throws {
+      let draftPastTheStringLimit = String(
+        repeating: "x", count: nativeSwiftMaximumStringBytes + 1)
+      var errors: [RemoteComposeNativePlayerError] = []
+      let (_, window, document) = try await openEditable(
+        data: Document.named(), onError: { errors.append($0) })
+      defer { window.isHidden = true }
+      let mirror = try mirror(in: document)
+      let editor = try await startEditing(document, on: label(in: document))
+
+      type(draftPastTheStringLimit, into: editor)
+
+      try await waitUntil("the refusal is reported through onError") { !errors.isEmpty }
+      try await waitUntil("the field shows the document's text again") {
+        editor.text == Document.initialText
+      }
+      #expect(errors.count == 1)
+
+      editor.undoManager?.undo()
+
+      #expect(editor.text == Document.initialText)
+      #expect(mirror.text == Document.initialText)
+    }
+
+    @Test func anInputHoldingMultilineTextReportsWhyItDoesNotOpen() async throws {
+      var errors: [RemoteComposeNativePlayerError] = []
+      let (view, window, _) = try await openEditable(
+        data: Document.named(), onError: { errors.append($0) })
+      defer { window.isHidden = true }
+      #expect(await view.setString("two\nlines", for: Document.messageName))
+      view.layoutIfNeeded()
+      let document = try mountedDocument(in: view)
+      let label = try label(in: document)
+
+      document.handleTap(at: try pointInRoot(center(of: label), of: label, in: document))
+
+      try await waitUntil("the refusal is reported through onError") { !errors.isEmpty }
+      #expect(!descendants(of: view).contains { $0 is UITextField })
+    }
+
     // MARK: IME composition
 
     @Test func aMarkedDraftStaysInTheNativeIMEUntilCommitted() async throws {
