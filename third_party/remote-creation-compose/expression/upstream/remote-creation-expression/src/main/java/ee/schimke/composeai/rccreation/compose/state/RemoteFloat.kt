@@ -21,11 +21,8 @@ import androidx.annotation.RestrictTo
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.annotation.RememberInComposition
 import ee.schimke.composeai.rccreation.common.AnimatedFloatExpression
-import ee.schimke.composeai.rccreation.common.RemoteContext
-import ee.schimke.composeai.rccreation.common.StringUtils
+import ee.schimke.composeai.rccreation.common.NamedVariable
 import ee.schimke.composeai.rccreation.common.TextFromFloat.GROUPING_BY3
-import ee.schimke.composeai.rccreation.common.TextFromFloat.GROUPING_BY32
-import ee.schimke.composeai.rccreation.common.TextFromFloat.GROUPING_BY4
 import ee.schimke.composeai.rccreation.common.TextFromFloat.PAD_AFTER_NONE
 import ee.schimke.composeai.rccreation.common.TextFromFloat.PAD_AFTER_SPACE
 import ee.schimke.composeai.rccreation.common.TextFromFloat.PAD_AFTER_ZERO
@@ -33,17 +30,16 @@ import ee.schimke.composeai.rccreation.common.TextFromFloat.PAD_PRE_NONE
 import ee.schimke.composeai.rccreation.common.TextFromFloat.PAD_PRE_SPACE
 import ee.schimke.composeai.rccreation.common.TextFromFloat.PAD_PRE_ZERO
 import ee.schimke.composeai.rccreation.common.TextFromFloat.SEPARATOR_COMMA_PERIOD
-import ee.schimke.composeai.rccreation.common.TextFromFloat.SEPARATOR_PERIOD_COMMA
-import ee.schimke.composeai.rccreation.common.TextFromFloat.SEPARATOR_SPACE_COMMA
-import ee.schimke.composeai.rccreation.common.TextFromFloat.SEPARATOR_UNDER_PERIOD
 import ee.schimke.composeai.rccreation.common.TimeAttribute
 import ee.schimke.composeai.rccreation.common.Utils
 import ee.schimke.composeai.rccreation.common.Utils.asNan
 import ee.schimke.composeai.rccreation.compose.capture.RemoteComposeCreationState
-import ee.schimke.composeai.rccreation.compose.state.RemoteFloat.OperationKey
-import kotlin.jvm.JvmInline
-import kotlin.jvm.JvmOverloads
+import ee.schimke.composeai.rccreation.document.MaybeVariableFloat
+import ee.schimke.composeai.rccreation.document.RemoteFloatId
+import ee.schimke.composeai.rccreation.document.RemoteLongId
+import ee.schimke.composeai.rccreation.document.floatArrayOf
 import kotlin.jvm.JvmStatic
+import kotlin.reflect.KClass
 
 /**
  * Read-only supertype for all remote float representations.
@@ -54,306 +50,15 @@ import kotlin.jvm.JvmStatic
  *
  * Operations on [RemoteFloat] are evaluated dynamically on the remote player at runtime unless all
  * inputs are known constants, in which case constant folding evaluates the result immediately at
- * creation time (see [RemoteState]).
+ * creation time (see [RemoteValue]).
+ *
+ * Comparing [RemoteFloat] values with `==` checks structural equality (matching constant values or
+ * expression DAGs), whereas [MutableRemoteFloat] instances compare by identity; see [RemoteValue].
+ * For runtime equality on the remote player, use [isEqualTo].
  */
 @Stable
-public open class RemoteFloat
-@RememberInComposition
-internal constructor(
-    @get:Suppress("AutoBoxing") public override val constantValueOrNull: Float?,
-    cacheKey: RemoteStateCacheKey,
-    /** Provides the RPN [FloatArray] expression for the given [RemoteComposeCreationState]. */
-    internal open val arrayProvider: (creationState: RemoteComposeCreationState) -> FloatArray,
-) : BaseRemoteState<Float>(cacheKey) {
-
-    init {
-        if (constantValueOrNull?.isNaN() == true) {
-            throw IllegalArgumentException("constantValueOrNull cannot be NaN")
-        }
-    }
-
-    internal constructor(
-        cacheKey: RemoteStateCacheKey,
-    ) : this(
-        constantValueOrNull = null,
-        cacheKey = cacheKey,
-        arrayProvider = { FloatArray(0) },
-    )
-
-    internal override fun writeToDocument(creationState: RemoteComposeCreationState): Int {
-        val array = arrayForCreationState(creationState)
-        // In case we have a single element array, check if the element is a variable id
-        // (and not a 0-argument math operator like RAND); if it is an existing id, just
-        // return this one, no need to create a new floatExpression.
-        if (
-            array.size == 1 && array[0].isNaN() && !AnimatedFloatExpression.isMathOperator(array[0])
-        ) {
-            return Utils.idFromNan(array[0])
-        }
-
-        return creationState.getOrPutFloatExpressionId(array, animation = null) {
-            Utils.idFromNan(creationState.document.floatExpression(*array))
-        }
-    }
-
-    internal enum class OperationKey(
-        internal val opCode: Float,
-        override val precedence: Int = 100,
-        internal val symbol: String? = null,
-    ) : RemoteOperation {
-        ToRemoteInt(Float.NaN),
-        ToRemoteString(Float.NaN),
-        UnaryMinus(AnimatedFloatExpression.MUL, 4),
-        Plus(AnimatedFloatExpression.ADD, 2, "+"),
-        Minus(AnimatedFloatExpression.SUB, 2, "-"),
-        Times(AnimatedFloatExpression.MUL, 3, "*"),
-        Div(AnimatedFloatExpression.DIV, 3, "/"),
-        Rem(AnimatedFloatExpression.MOD, 3, "%"),
-        Min(AnimatedFloatExpression.MIN),
-        Max(AnimatedFloatExpression.MAX),
-        Abs(AnimatedFloatExpression.ABS),
-        Clamp(AnimatedFloatExpression.CLAMP),
-        Reference(Float.NaN),
-        SelectIfLT(AnimatedFloatExpression.IFELSE, 0),
-        SelectIfLE(AnimatedFloatExpression.IFELSE, 0),
-        SelectIfGT(AnimatedFloatExpression.IFELSE, 0),
-        SelectIfGE(AnimatedFloatExpression.IFELSE, 0),
-        ComparisonOp(AnimatedFloatExpression.IFELSE),
-        Mad(AnimatedFloatExpression.MAD),
-        Lerp(AnimatedFloatExpression.LERP),
-        Floor(AnimatedFloatExpression.FLOOR),
-        Ceil(AnimatedFloatExpression.CEIL),
-        Log(AnimatedFloatExpression.LOG),
-        Ln(AnimatedFloatExpression.LN),
-        Rand(AnimatedFloatExpression.RAND),
-        RandInRange(AnimatedFloatExpression.RAND_IN_RANGE),
-        Round(AnimatedFloatExpression.ROUND),
-        Sin(AnimatedFloatExpression.SIN),
-        Cos(AnimatedFloatExpression.COS),
-        Tan(AnimatedFloatExpression.TAN),
-        Asin(AnimatedFloatExpression.ASIN),
-        Acos(AnimatedFloatExpression.ACOS),
-        Atan(AnimatedFloatExpression.ATAN),
-        Atan2(AnimatedFloatExpression.ATAN2),
-        Cbrt(AnimatedFloatExpression.CBRT),
-        ToDeg(AnimatedFloatExpression.DEG),
-        ToRad(AnimatedFloatExpression.RAD),
-        Sqrt(AnimatedFloatExpression.SQRT),
-        Exp(AnimatedFloatExpression.EXP),
-        Pow(AnimatedFloatExpression.POW),
-        CopySign(AnimatedFloatExpression.COPY_SIGN),
-        Sign(AnimatedFloatExpression.SIGN),
-        TimeOfReferenceInSeconds(Float.NaN),
-        TimeOfReferenceInMinutes(Float.NaN),
-        TimeOfReferenceInHours(Float.NaN),
-        DeltaFromReferenceInSeconds(Float.NaN),
-        DeltaFromReferenceInMinutes(Float.NaN),
-        DeltaFromReferenceInHours(Float.NaN),
-        DayOfMonthForReference(Float.NaN),
-        MonthOfYearForReference(Float.NaN),
-        DayOfWeekForReference(Float.NaN),
-        YearForReference(Float.NaN),
-        ToInt(Float.NaN),
-        CompareEQ(Float.NaN, 1, "=="),
-        CompareNE(Float.NaN, 1, "!="),
-        CompareLT(Float.NaN, 1, "<"),
-        CompareLE(Float.NaN, 1, "<="),
-        CompareGT(Float.NaN, 1, ">"),
-        CompareGE(Float.NaN, 1, ">="),
-        Anim(Float.NaN) {
-            override fun toDebugString(args: List<RemoteStateCacheKey>): String =
-                "animate(${args[0].toDebugString()})"
-        },
-        Cubic(AnimatedFloatExpression.CUBIC) {
-            override fun toDebugString(args: List<RemoteStateCacheKey>): String =
-                "cubicEasing(${args.joinToDebugString()})"
-        },
-        Spline(AnimatedFloatExpression.A_SPLINE) {
-            override fun toDebugString(args: List<RemoteStateCacheKey>): String =
-                "evalSpline(${args.joinToDebugString()})"
-        },
-        SplineLoop(AnimatedFloatExpression.A_SPLINE_LOOP) {
-            override fun toDebugString(args: List<RemoteStateCacheKey>): String =
-                "evalSpline(${args.joinToDebugString()}, loop=true)"
-        };
-
-        override fun toDebugString(args: List<RemoteStateCacheKey>): String {
-            if (symbol != null && args.size == 2) {
-                return args.formatOp(symbol, precedence)
-            }
-            return when (this) {
-                UnaryMinus -> "-${args[0].toOperandString(precedence)}"
-                ToRemoteInt,
-                ToInt -> "${args[0].toOperandString(precedence)}.toRemoteInt()"
-                ToRemoteString -> formatToRemoteString(args, precedence)
-                SelectIfLT -> args.formatSelect("<")
-                SelectIfLE -> args.formatSelect("<=")
-                SelectIfGT -> args.formatSelect(">")
-                SelectIfGE -> args.formatSelect(">=")
-                else -> formatCamelCaseFunction(args)
-            }
-        }
-
-        override fun reconstruct(args: List<BaseRemoteState<*>>): BaseRemoteState<*> {
-            return when (this) {
-                Plus -> (args[0] as RemoteFloat) + (args[1] as RemoteFloat)
-                Minus -> (args[0] as RemoteFloat) - (args[1] as RemoteFloat)
-                Times -> (args[0] as RemoteFloat) * (args[1] as RemoteFloat)
-                Div -> (args[0] as RemoteFloat) / (args[1] as RemoteFloat)
-                Rem -> (args[0] as RemoteFloat) % (args[1] as RemoteFloat)
-                UnaryMinus -> -(args[0] as RemoteFloat)
-                Min -> min(args[0] as RemoteFloat, args[1] as RemoteFloat)
-                Max -> max(args[0] as RemoteFloat, args[1] as RemoteFloat)
-                Abs -> abs(args[0] as RemoteFloat)
-                Clamp ->
-                    clamp(args[0] as RemoteFloat, args[1] as RemoteFloat, args[2] as RemoteFloat)
-                SelectIfLT ->
-                    selectIfLt(
-                        args[0] as RemoteFloat,
-                        args[1] as RemoteFloat,
-                        args[2] as RemoteFloat,
-                        args[3] as RemoteFloat,
-                    )
-                SelectIfLE ->
-                    selectIfLe(
-                        args[0] as RemoteFloat,
-                        args[1] as RemoteFloat,
-                        args[2] as RemoteFloat,
-                        args[3] as RemoteFloat,
-                    )
-                SelectIfGT ->
-                    selectIfGt(
-                        args[0] as RemoteFloat,
-                        args[1] as RemoteFloat,
-                        args[2] as RemoteFloat,
-                        args[3] as RemoteFloat,
-                    )
-                SelectIfGE ->
-                    selectIfGe(
-                        args[0] as RemoteFloat,
-                        args[1] as RemoteFloat,
-                        args[2] as RemoteFloat,
-                        args[3] as RemoteFloat,
-                    )
-                Mad -> mad(args[0] as RemoteFloat, args[1] as RemoteFloat, args[2] as RemoteFloat)
-                Lerp -> lerp(args[0] as RemoteFloat, args[1] as RemoteFloat, args[2] as RemoteFloat)
-                Floor -> floor(args[0] as RemoteFloat)
-                Ceil -> ceil(args[0] as RemoteFloat)
-                Log -> log(args[0] as RemoteFloat)
-                Ln -> ln(args[0] as RemoteFloat)
-                Rand -> rand()
-                RandInRange -> randRange(args[0] as RemoteFloat, args[1] as RemoteFloat)
-                Round -> round(args[0] as RemoteFloat)
-                Sin -> sin(args[0] as RemoteFloat)
-                Cos -> cos(args[0] as RemoteFloat)
-                Tan -> tan(args[0] as RemoteFloat)
-                Asin -> asin(args[0] as RemoteFloat)
-                Acos -> acos(args[0] as RemoteFloat)
-                Atan -> atan(args[0] as RemoteFloat)
-                Atan2 -> atan2(args[0] as RemoteFloat, args[1] as RemoteFloat)
-                Cbrt -> cbrt(args[0] as RemoteFloat)
-                ToDeg -> toDeg(args[0] as RemoteFloat)
-                ToRad -> toRad(args[0] as RemoteFloat)
-                Sqrt -> sqrt(args[0] as RemoteFloat)
-                Exp -> exp(args[0] as RemoteFloat)
-                Pow -> pow(args[0] as RemoteFloat, args[1] as RemoteFloat)
-                CopySign -> copySign(args[0] as RemoteFloat, args[1] as RemoteFloat)
-                Sign -> sign(args[0] as RemoteFloat)
-                ToInt,
-                ToRemoteInt -> (args[0] as RemoteFloat).toRemoteInt()
-                ToRemoteString ->
-                    (args[0] as RemoteFloat).toRemoteStringOptions(
-                        ((args.getOrNull(1) as? RemoteInt)?.constantValueOrNull ?: 0).toShort(),
-                        ((args.getOrNull(2) as? RemoteInt)?.constantValueOrNull ?: 0).toShort(),
-                        (args.getOrNull(3) as? RemoteInt)?.constantValueOrNull ?: 0,
-                    )
-                CompareEQ -> (args[0] as RemoteFloat).isEqualTo(args[1] as RemoteFloat)
-                CompareNE -> (args[0] as RemoteFloat).isNotEqualTo(args[1] as RemoteFloat)
-                CompareLT -> (args[0] as RemoteFloat).isLessThan(args[1] as RemoteFloat)
-                CompareLE -> (args[0] as RemoteFloat).isLessThanOrEqualTo(args[1] as RemoteFloat)
-                CompareGT -> (args[0] as RemoteFloat).isGreaterThan(args[1] as RemoteFloat)
-                CompareGE -> (args[0] as RemoteFloat).isGreaterThanOrEqualTo(args[1] as RemoteFloat)
-                Reference ->
-                    (args[0] as RemoteFloat).createReference(
-                        (args.getOrNull(1) as? RemoteBoolean)?.constantValueOrNull ?: false,
-                    )
-                DeltaFromReferenceInSeconds -> deltaFromReferenceInSeconds(args[0] as RemoteLong)
-                DeltaFromReferenceInMinutes -> deltaFromReferenceInMinutes(args[0] as RemoteLong)
-                DeltaFromReferenceInHours -> deltaFromReferenceInHours(args[0] as RemoteLong)
-                TimeOfReferenceInSeconds -> timeOfReferenceInSeconds(args[0] as RemoteLong)
-                TimeOfReferenceInMinutes -> timeOfReferenceInMinutes(args[0] as RemoteLong)
-                TimeOfReferenceInHours -> timeOfReferenceInHours(args[0] as RemoteLong)
-                DayOfMonthForReference -> dayOfMonthForReference(args[0] as RemoteLong)
-                MonthOfYearForReference -> monthOfYearForReference(args[0] as RemoteLong)
-                DayOfWeekForReference -> dayOfWeekForReference(args[0] as RemoteLong)
-                YearForReference -> yearForReference(args[0] as RemoteLong)
-                Anim ->
-                    animatedRemoteFloat(
-                        args[0] as RemoteFloat,
-                        (args[1] as? FloatArrayRemoteState)?.floatArray
-                            ?: (args[1].cacheKey as FloatArrayCacheKey).floatArray,
-                    )
-                Cubic ->
-                    cubicEasing(
-                        args[0] as RemoteFloat,
-                        args[1] as RemoteFloat,
-                        args[2] as RemoteFloat,
-                        args[3] as RemoteFloat,
-                        args[4] as RemoteFloat,
-                    )
-                Spline ->
-                    evalSpline(
-                        args[0] as RemoteFloatArray,
-                        loop = false,
-                        progress = args[1] as RemoteFloat,
-                    )
-                SplineLoop ->
-                    evalSpline(
-                        args[0] as RemoteFloatArray,
-                        loop = true,
-                        progress = args[1] as RemoteFloat,
-                    )
-                ComparisonOp ->
-                    selectIfLt(
-                        args[0] as RemoteFloat,
-                        args[1] as RemoteFloat,
-                        args[2] as RemoteFloat,
-                        args[3] as RemoteFloat,
-                    )
-            }
-        }
-    }
-
-    /**
-     * Returns the cached RPN [FloatArray] for [creationState], computing it if needed.
-     *
-     * @param creationState state holding the expression cache
-     * @return RPN [FloatArray] for this [RemoteFloat]
-     */
-    @RestrictTo(RestrictTo.Scope.LIBRARY_GROUP)
-    public fun arrayForCreationState(creationState: RemoteComposeCreationState): FloatArray {
-        return creationState.getOrPutFloatArray(cacheKey) { arrayProvider(creationState) }
-    }
-
-    /**
-     * Returns `true` if this [RemoteFloat] already has a variable ID in [creationState].
-     *
-     * @param creationState state tracking written variable IDs
-     */
-    internal fun hasBeenWrittenToDoc(creationState: RemoteComposeCreationState): Boolean =
-        creationState.remoteVariableToId.contains(cacheKey)
-
-    @RestrictTo(RestrictTo.Scope.LIBRARY_GROUP)
-    override fun getFloatIdForCreationState(creationState: RemoteComposeCreationState): Float {
-        constantValueOrNull?.let {
-            return it
-        }
-        val array = arrayForCreationState(creationState)
-        if (array.size == 1) {
-            return array[0]
-        }
-        return super.getFloatIdForCreationState(creationState)
-    }
+public sealed interface RemoteFloat : RemoteValue<Float> {
+    @get:Suppress("AutoBoxing") public override val constantValueOrNull: Float?
 
     /**
      * Converts this [RemoteFloat] to a [RemoteInt] by truncating any fractional part toward zero
@@ -363,42 +68,14 @@ internal constructor(
      *
      * @return A [RemoteInt] that evaluates to the truncated integer value of this [RemoteFloat].
      */
-    public fun toRemoteInt(): RemoteInt {
-        constantValueOrNull?.let {
-            return RemoteInt(it.toInt())
-        }
-        return RemoteInt(
-            constantValueOrNull = null,
-            cacheKey = RemoteOperationCacheKey.create(OperationKey.ToInt, this),
-        ) { creationState ->
-            longArrayOf(getLongIdForCreationState(creationState))
-        }
-    }
+    public fun toRemoteInt(): RemoteInt
 
     /**
      * Converts this [RemoteFloat] to a [RemoteString] using the default localized decimal format.
      *
      * @return A [RemoteString] representing the formatted float.
      */
-    public fun toRemoteString(): RemoteString =
-        toRemoteStringWithPadding(
-            before = 40,
-            after = 3,
-            flags = SEPARATOR_COMMA_PERIOD or GROUPING_BY3 or PAD_AFTER_NONE or PAD_PRE_NONE,
-        )
-
-    // LOCAL PATCH (rc-players): upstream's `toRemoteString(DecimalFormat)` is an Android extension
-    // over Java's and ICU's DecimalFormat (`RemoteFormatting.android.kt`); this member takes the
-    // fork's common `DecimalFormat` (`RemoteDecimalFormat.kt`).
-    /**
-     * Returns a [RemoteString] that evaluates to the result of this [RemoteFloat] formatted
-     * according to the provided [DecimalFormat].
-     *
-     * @param format The [DecimalFormat] to use for determining separators, grouping, and padding.
-     * @return A [RemoteString] representing the formatted float.
-     */
-    public fun toRemoteString(format: DecimalFormat): RemoteString =
-        formatRemoteFloatJvm(this, format)
+    public fun toRemoteString(): RemoteString
 
     /**
      * Formats this [RemoteFloat] as a [RemoteString] with integer padding options.
@@ -419,38 +96,7 @@ internal constructor(
         minimumIntegerDigits: Int = 0,
         formatWidth: Int = 0,
         padCharacter: Char = ' ',
-    ): RemoteString {
-        val padPre = minimumIntegerDigits > 1 || formatWidth > 0
-        if (padPre) {
-            val padWidth = if (formatWidth > 0) formatWidth else minimumIntegerDigits
-
-            // Support scenarios where max digits was not restricted (before == 255)
-            if (before.toInt() == 255) {
-                val flagsWithoutPrePadding = flags and PAD_PRE_ZERO.inv()
-                val flagsPreNone = flagsWithoutPrePadding or PAD_PRE_NONE
-                val unpadded = toRemoteStringOptions(before, after, flagsPreNone)
-                val isSpacePadded = formatWidth > 0 && padCharacter == ' '
-                val flagsPadded =
-                    flagsWithoutPrePadding or if (isSpacePadded) PAD_PRE_SPACE else PAD_PRE_ZERO
-
-                var threshold = 1f
-                for (i in 1 until padWidth) {
-                    threshold *= 10f
-                }
-
-                val isNegative = this.isLessThan(0f.rf)
-                val absValue = isNegative.select(-this, this)
-                val paddedBefore = padWidth.coerceIn(0, Short.MAX_VALUE.toInt()).toShort()
-
-                return (absValue.isLessThan(threshold.rf)).select(
-                    toRemoteStringOptions(paddedBefore, after, flagsPadded),
-                    unpadded,
-                )
-            }
-        }
-
-        return toRemoteStringOptions(before, after, flags)
-    }
+    ): RemoteString
 
     /**
      * Formats this [RemoteFloat] as a [RemoteString] with explicit digit counts and [flags].
@@ -461,95 +107,14 @@ internal constructor(
      * @return formatted [RemoteString]
      */
     @RestrictTo(RestrictTo.Scope.LIBRARY_GROUP)
-    public fun toRemoteStringOptions(before: Short, after: Short, flags: Int): RemoteString {
-        constantValueOrNull?.let {
-            return RemoteString(floatToString(it, before = before, after = after, flags = flags))
-        }
-        return MutableRemoteString(
-            constantValueOrNull = null,
-            cacheKey =
-                RemoteOperationCacheKey.create(
-                    OperationKey.ToRemoteString,
-                    this,
-                    before,
-                    after,
-                    flags,
-                ),
-            lazyRemoteString =
-                object : LazyRemoteString {
-                    override fun reserveTextId(creationState: RemoteComposeCreationState): Int {
-                        return creationState.document.createTextFromFloat(
-                            asNan(getIdForCreationState(creationState)),
-                            before,
-                            after,
-                            flags,
-                        )
-                    }
-
-                    override fun computeRequiredCodePointSet(
-                        creationState: RemoteComposeCreationState,
-                    ): Set<String> {
-                        val preFlags = flags and PAD_PRE_ZERO
-                        val afterFlags = flags and PAD_AFTER_ZERO
-                        if (after.toInt() == 0) {
-                            if (before.toInt() == 1 || preFlags != PAD_PRE_SPACE) {
-                                return setOf("0", "1", "2", "3", "4", "5", "6", "7", "8", "9")
-                            } else {
-                                return setOf("0", "1", "2", "3", "4", "5", "6", "7", "8", "9", " ")
-                            }
-                        }
-
-                        // If flags is non-zero then we may pad with a space.
-                        if (
-                            (before.toInt() == 1 && after.toInt() == 1) ||
-                                (preFlags != PAD_PRE_SPACE && afterFlags != PAD_AFTER_SPACE)
-                        ) {
-                            return setOf("0", "1", "2", "3", "4", "5", "6", "7", "8", "9", ".")
-                        } else {
-                            return setOf("0", "1", "2", "3", "4", "5", "6", "7", "8", "9", ".", " ")
-                        }
-                    }
-                },
-        )
-    }
-
-    /**
-     * Boilerplate for implementing an unary operation.
-     *
-     * @param opCode The opcode to insert in the generated [FloatArray] if the source isn\'t a const
-     *   int.
-     * @param directEval When the source is a const int, this lambda will be called to evaluate the
-     *   result directly.
-     */
-    internal fun unaryOp(
-        op: OperationKey,
-        opCode: Float = op.opCode,
-        directEval: (Float) -> Float,
-    ): RemoteFloat {
-        constantValueOrNull?.let {
-            return RemoteFloat(directEval(it))
-        }
-
-        return RemoteFloat(
-            constantValueOrNull = null,
-            cacheKey = RemoteOperationCacheKey.create(op, this),
-        ) { creationState ->
-            combineToFloatArray(creationState, arrayOf(this), opCode)
-        }
-    }
+    public fun toRemoteStringOptions(before: Short, after: Short, flags: Int): RemoteString
 
     /**
      * Returns a new [RemoteFloat] that evaluates to the negative of this [RemoteFloat].
      *
      * @return A new [RemoteFloat] representing `-this`.
      */
-    public operator fun unaryMinus(): RemoteFloat {
-        constantValueOrNull?.let {
-            return RemoteFloat(-it)
-        }
-
-        return binaryOp(this, -1f, OperationKey.UnaryMinus, directEval = { a, b -> a * b })
-    }
+    public operator fun unaryMinus(): RemoteFloat
 
     /**
      * Returns a new [RemoteFloat] that evaluates to this [RemoteFloat] modulo [other].
@@ -557,9 +122,7 @@ internal constructor(
      * @param other The divisor [Float].
      * @return A new [RemoteFloat] representing `this % other`.
      */
-    @RestrictTo(RestrictTo.Scope.LIBRARY_GROUP)
-    public operator fun rem(other: Float): RemoteFloat =
-        binaryOp(this, other, OperationKey.Rem) { a, b -> a % b }
+    @RestrictTo(RestrictTo.Scope.LIBRARY_GROUP) public operator fun rem(other: Float): RemoteFloat
 
     /**
      * Returns a new [RemoteFloat] that evaluates to this [RemoteFloat] modulo [other].
@@ -567,8 +130,7 @@ internal constructor(
      * @param other The divisor [RemoteFloat].
      * @return A new [RemoteFloat] representing `this % other`.
      */
-    public operator fun rem(other: RemoteFloat): RemoteFloat =
-        binaryOp(this, other, OperationKey.Rem) { a, b -> a % b }
+    public operator fun rem(other: RemoteFloat): RemoteFloat
 
     /**
      * Returns a new [RemoteFloat] that evaluates to the minimum of this [RemoteFloat] and [other].
@@ -576,9 +138,7 @@ internal constructor(
      * @param other The [Float] to compare with.
      * @return A new [RemoteFloat] representing the smaller of `this` and [other].
      */
-    @RestrictTo(RestrictTo.Scope.LIBRARY_GROUP)
-    public fun min(other: Float): RemoteFloat =
-        binaryOp(this, other, OperationKey.Min, directEval = { a, b -> kotlin.math.min(a, b) })
+    @RestrictTo(RestrictTo.Scope.LIBRARY_GROUP) public fun min(other: Float): RemoteFloat
 
     /**
      * Returns a new [RemoteFloat] that evaluates to the minimum of this [RemoteFloat] and [other].
@@ -586,8 +146,7 @@ internal constructor(
      * @param other The [RemoteFloat] to compare with.
      * @return A new [RemoteFloat] representing the smaller of `this` and [other].
      */
-    public fun min(other: RemoteFloat): RemoteFloat =
-        binaryOp(this, other, OperationKey.Min) { a, b -> kotlin.math.min(a, b) }
+    public fun min(other: RemoteFloat): RemoteFloat
 
     /**
      * Returns a new [RemoteFloat] that evaluates to this [RemoteFloat] plus [other].
@@ -595,13 +154,7 @@ internal constructor(
      * @param other The [Float] to add.
      * @return A new [RemoteFloat] representing `this + other`.
      */
-    @RestrictTo(RestrictTo.Scope.LIBRARY_GROUP)
-    public operator fun plus(other: Float): RemoteFloat {
-        if (other == 0f) {
-            return this
-        }
-        return binaryOp(this, other, OperationKey.Plus, directEval = { a, b -> a + b })
-    }
+    @RestrictTo(RestrictTo.Scope.LIBRARY_GROUP) public operator fun plus(other: Float): RemoteFloat
 
     /**
      * Returns a new [RemoteFloat] that evaluates to this [RemoteFloat] plus [other].
@@ -609,15 +162,7 @@ internal constructor(
      * @param other The [RemoteFloat] to add.
      * @return A new [RemoteFloat] representing `this + other`.
      */
-    public operator fun plus(other: RemoteFloat): RemoteFloat {
-        other.constantValueOrNull?.let {
-            return plus(it)
-        }
-        constantValueOrNull?.let {
-            return other.plus(it)
-        }
-        return binaryOp(this, other, OperationKey.Plus) { a, b -> a + b }
-    }
+    public operator fun plus(other: RemoteFloat): RemoteFloat
 
     /**
      * Returns a new [RemoteFloat] that evaluates to this [RemoteFloat] minus [other].
@@ -625,13 +170,7 @@ internal constructor(
      * @param other The [Float] to subtract.
      * @return A new [RemoteFloat] representing `this - other`.
      */
-    @RestrictTo(RestrictTo.Scope.LIBRARY_GROUP)
-    public operator fun minus(other: Float): RemoteFloat {
-        if (other == 0f) {
-            return this
-        }
-        return binaryOp(this, other, OperationKey.Minus, directEval = { a, b -> a - b })
-    }
+    @RestrictTo(RestrictTo.Scope.LIBRARY_GROUP) public operator fun minus(other: Float): RemoteFloat
 
     /**
      * Returns a new [RemoteFloat] that evaluates to this [RemoteFloat] minus [other].
@@ -639,15 +178,7 @@ internal constructor(
      * @param other The [RemoteFloat] to subtract.
      * @return A new [RemoteFloat] representing `this - other`.
      */
-    public operator fun minus(other: RemoteFloat): RemoteFloat {
-        other.constantValueOrNull?.let {
-            return minus(it)
-        }
-        constantValueOrNull?.let {
-            return (-other).plus(it)
-        }
-        return binaryOp(this, other, OperationKey.Minus) { a, b -> a - b }
-    }
+    public operator fun minus(other: RemoteFloat): RemoteFloat
 
     /**
      * Returns a new [RemoteFloat] that evaluates to this [RemoteFloat] times [other].
@@ -655,19 +186,7 @@ internal constructor(
      * @param other The [Float] to multiply by.
      * @return A new [RemoteFloat] representing `this * other`.
      */
-    @RestrictTo(RestrictTo.Scope.LIBRARY_GROUP)
-    public operator fun times(other: Float): RemoteFloat {
-        if (other == 0f) {
-            return RemoteFloat(0f)
-        }
-        if (other == 1f) {
-            return this
-        }
-        if (constantValueOrNull != null && constantValueOrNull == 1f) {
-            return RemoteFloat(other)
-        }
-        return binaryOp(this, other, OperationKey.Times, directEval = { a, b -> a * b })
-    }
+    @RestrictTo(RestrictTo.Scope.LIBRARY_GROUP) public operator fun times(other: Float): RemoteFloat
 
     /**
      * Returns a new [RemoteFloat] that evaluates to this [RemoteFloat] times [other].
@@ -675,15 +194,7 @@ internal constructor(
      * @param other The [RemoteFloat] to multiply by.
      * @return A new [RemoteFloat] representing `this * other`.
      */
-    public operator fun times(other: RemoteFloat): RemoteFloat {
-        other.constantValueOrNull?.let {
-            return times(it)
-        }
-        constantValueOrNull?.let {
-            return other.times(it)
-        }
-        return binaryOp(this, other, OperationKey.Times) { a, b -> a * b }
-    }
+    public operator fun times(other: RemoteFloat): RemoteFloat
 
     /**
      * Returns a new [RemoteFloat] that evaluates to this [RemoteFloat] divided by [other].
@@ -691,16 +202,7 @@ internal constructor(
      * @param other The divisor [Float].
      * @return A new [RemoteFloat] representing `this / other`.
      */
-    @RestrictTo(RestrictTo.Scope.LIBRARY_GROUP)
-    public operator fun div(other: Float): RemoteFloat {
-        if (constantValueOrNull != null && constantValueOrNull == 0f) {
-            return RemoteFloat(0f)
-        }
-        if (other == 1f) {
-            return this
-        }
-        return binaryOp(this, other, OperationKey.Div, directEval = { a, b -> a / b })
-    }
+    @RestrictTo(RestrictTo.Scope.LIBRARY_GROUP) public operator fun div(other: Float): RemoteFloat
 
     /**
      * Returns a new [RemoteFloat] that evaluates to this [RemoteFloat] divided by [other].
@@ -708,15 +210,7 @@ internal constructor(
      * @param other The divisor [RemoteFloat].
      * @return A new [RemoteFloat] representing `this / other`.
      */
-    public operator fun div(other: RemoteFloat): RemoteFloat {
-        if (constantValueOrNull != null && constantValueOrNull == 0f) {
-            return RemoteFloat(0f)
-        }
-        other.constantValueOrNull?.let {
-            return div(it)
-        }
-        return binaryOp(this, other, OperationKey.Div) { aVal: Float, bVal: Float -> aVal / bVal }
-    }
+    public operator fun div(other: RemoteFloat): RemoteFloat
 
     /**
      * Returns a [RemoteFloat] that is a reference of this RemoteFloat.
@@ -726,16 +220,8 @@ internal constructor(
      * @param forceRemote If true, forces the creation of a remote reference even if the value is
      *   constant.
      */
-    @JvmOverloads
     @RestrictTo(RestrictTo.Scope.LIBRARY_GROUP)
-    public fun createReference(forceRemote: Boolean = false): RemoteFloat {
-        return RemoteFloat(
-            constantValueOrNull = if (forceRemote) null else constantValueOrNull,
-            cacheKey = RemoteOperationCacheKey.create(OperationKey.Reference, this, forceRemote),
-        ) { creationState ->
-            floatArrayOf(asNan(getIdForCreationState(creationState)))
-        }
-    }
+    public fun createReference(forceRemote: Boolean = false): RemoteFloat
 
     /**
      * Returns a [RemoteBoolean] that evaluates to `true` if the evaluated value of this
@@ -744,26 +230,7 @@ internal constructor(
      * @param other The [RemoteFloat] to compare with.
      * @return A [RemoteBoolean] representing `this == other`.
      */
-    public fun isEqualTo(other: RemoteFloat): RemoteBoolean =
-        comparisonOp(
-            this,
-            other,
-            OperationKey.CompareEQ,
-            { a, b ->
-                floatArrayOf(
-                    1f,
-                    0f,
-                    *b,
-                    *a,
-                    AnimatedFloatExpression.SUB,
-                    AnimatedFloatExpression.ABS,
-                    AnimatedFloatExpression.IFELSE,
-                )
-            },
-            FloatComparisonOp.EQ,
-        ) { a, b ->
-            a == b
-        }
+    public fun isEqualTo(other: RemoteFloat): RemoteBoolean
 
     /**
      * Returns a [RemoteBoolean] that evaluates to `true` if the evaluated value of this
@@ -772,26 +239,7 @@ internal constructor(
      * @param other The [RemoteFloat] to compare with.
      * @return A [RemoteBoolean] representing `this != other`.
      */
-    public fun isNotEqualTo(other: RemoteFloat): RemoteBoolean =
-        comparisonOp(
-            this,
-            other,
-            OperationKey.CompareNE,
-            { a, b ->
-                floatArrayOf(
-                    0f,
-                    1f,
-                    *b,
-                    *a,
-                    AnimatedFloatExpression.SUB,
-                    AnimatedFloatExpression.ABS,
-                    AnimatedFloatExpression.IFELSE,
-                )
-            },
-            FloatComparisonOp.NE,
-        ) { a, b ->
-            a != b
-        }
+    public fun isNotEqualTo(other: RemoteFloat): RemoteBoolean
 
     /**
      * Returns a [RemoteBoolean] that evaluates to `true` if the evaluated value of this
@@ -800,25 +248,7 @@ internal constructor(
      * @param other The [RemoteFloat] to compare with.
      * @return A [RemoteBoolean] representing `this < other`.
      */
-    public fun isLessThan(other: RemoteFloat): RemoteBoolean =
-        comparisonOp(
-            this,
-            other,
-            OperationKey.CompareLT,
-            { a, b ->
-                floatArrayOf(
-                    0f,
-                    1f,
-                    *b,
-                    *a,
-                    AnimatedFloatExpression.SUB,
-                    AnimatedFloatExpression.IFELSE,
-                )
-            },
-            FloatComparisonOp.LT,
-        ) { a, b ->
-            a < b
-        }
+    public fun isLessThan(other: RemoteFloat): RemoteBoolean
 
     /**
      * Returns a [RemoteBoolean] that evaluates to `true` if the evaluated value of this
@@ -827,25 +257,7 @@ internal constructor(
      * @param other The [RemoteFloat] to compare with.
      * @return A [RemoteBoolean] representing `this <= other`.
      */
-    public fun isLessThanOrEqualTo(other: RemoteFloat): RemoteBoolean =
-        comparisonOp(
-            this,
-            other,
-            OperationKey.CompareLE,
-            { a, b ->
-                floatArrayOf(
-                    1f,
-                    0f,
-                    *a,
-                    *b,
-                    AnimatedFloatExpression.SUB,
-                    AnimatedFloatExpression.IFELSE,
-                )
-            },
-            FloatComparisonOp.LE,
-        ) { a, b ->
-            a <= b
-        }
+    public fun isLessThanOrEqualTo(other: RemoteFloat): RemoteBoolean
 
     /**
      * Returns a [RemoteBoolean] that evaluates to `true` if the evaluated value of this
@@ -854,25 +266,7 @@ internal constructor(
      * @param other The [RemoteFloat] to compare with.
      * @return A [RemoteBoolean] representing `this > other`.
      */
-    public fun isGreaterThan(other: RemoteFloat): RemoteBoolean =
-        comparisonOp(
-            this,
-            other,
-            OperationKey.CompareGT,
-            { a, b ->
-                floatArrayOf(
-                    0f,
-                    1f,
-                    *a,
-                    *b,
-                    AnimatedFloatExpression.SUB,
-                    AnimatedFloatExpression.IFELSE,
-                )
-            },
-            FloatComparisonOp.GT,
-        ) { a, b ->
-            a > b
-        }
+    public fun isGreaterThan(other: RemoteFloat): RemoteBoolean
 
     /**
      * Returns a [RemoteBoolean] that evaluates to `true` if the evaluated value of this
@@ -881,25 +275,7 @@ internal constructor(
      * @param other The [RemoteFloat] to compare with.
      * @return A [RemoteBoolean] representing `this >= other`.
      */
-    public fun isGreaterThanOrEqualTo(other: RemoteFloat): RemoteBoolean =
-        comparisonOp(
-            this,
-            other,
-            OperationKey.CompareGE,
-            { a, b ->
-                floatArrayOf(
-                    1f,
-                    0f,
-                    *b,
-                    *a,
-                    AnimatedFloatExpression.SUB,
-                    AnimatedFloatExpression.IFELSE,
-                )
-            },
-            FloatComparisonOp.GE,
-        ) { a, b ->
-            a >= b
-        }
+    public fun isGreaterThanOrEqualTo(other: RemoteFloat): RemoteBoolean
 
     public companion object {
         internal fun formatAnimationType(type: Int): String =
@@ -951,6 +327,18 @@ internal constructor(
          * @return A [RemoteFloat] referencing the ID.
          */
         @RestrictTo(RestrictTo.Scope.LIBRARY_GROUP)
+        public operator fun invoke(id: RemoteFloatId): RemoteFloat =
+            RemoteFloat(constantValueOrNull = null, cacheKey = RemoteStateIdKey(id.id)) { _ ->
+                floatArrayOf(id)
+            }
+
+        /**
+         * Creates a [RemoteFloat] referencing a remote ID.
+         *
+         * @param id The remote ID.
+         * @return A [RemoteFloat] referencing the ID.
+         */
+        @RestrictTo(RestrictTo.Scope.LIBRARY_GROUP)
         public fun createForId(id: Float): RemoteFloat = RemoteFloat(id)
 
         /**
@@ -960,7 +348,7 @@ internal constructor(
          *
          * @param name The name of the remote float.
          * @param defaultValue The initial value of the remote float.
-         * @param domain The domain of the named float (defaults to [RemoteState.Domain.User]). This
+         * @param domain The domain of the named float (defaults to [RemoteValue.Domain.User]). This
          *   helps avoid name collisions.
          * @return A [RemoteFloat] representing the named float.
          */
@@ -968,7 +356,7 @@ internal constructor(
         public fun createNamedRemoteFloat(
             name: String,
             defaultValue: Float,
-            domain: RemoteState.Domain = RemoteState.Domain.User,
+            domain: RemoteValue.Domain = RemoteValue.Domain.User,
         ): RemoteFloat {
             return RemoteFloat(
                 constantValueOrNull = null,
@@ -987,7 +375,7 @@ internal constructor(
          *
          * @param name A unique name to identify this state within its [domain].
          * @param defaultValue The initial [RemoteFloat] value or expression of the named float.
-         * @param domain The domain of the named float (defaults to [RemoteState.Domain.User]). This
+         * @param domain The domain of the named float (defaults to [RemoteValue.Domain.User]). This
          *   helps avoid name collisions.
          * @return A [RemoteFloat] representing the named float.
          */
@@ -995,18 +383,19 @@ internal constructor(
         public fun createNamedRemoteFloat(
             name: String,
             defaultValue: RemoteFloat,
-            domain: RemoteState.Domain = RemoteState.Domain.User,
+            domain: RemoteValue.Domain = RemoteValue.Domain.User,
         ): RemoteFloat {
             return RemoteFloat(
                 constantValueOrNull = null,
                 cacheKey = RemoteNamedCacheKey(domain, name),
             ) { creationState ->
-                val initialValueId = defaultValue.getFloatIdForCreationState(creationState)
+                val initialValueId = creationState.getFloatId(defaultValue)
                 if (Utils.isVariable(initialValueId)) {
-                    val floatId = creationState.document.floatExpression(initialValueId)
-                    creationState.document.setFloatName(
-                        Utils.idFromNan(floatId),
+                    val floatId = creationState.document.addFloatExpression(initialValueId)
+                    creationState.document.setNamedVariable(
+                        floatId.id,
                         domain.prefixed(name),
+                        NamedVariable.FLOAT_TYPE,
                     )
                     floatArrayOf(floatId)
                 } else {
@@ -1019,226 +408,769 @@ internal constructor(
     }
 }
 
-internal fun floatToString(v: Float, before: Short, after: Short, flags: Int) =
-    StringUtils.floatToString(
-        v,
-        before.toInt(),
-        after.toInt(),
-        when (flags and 12) {
-            PAD_PRE_SPACE -> ' '
-            PAD_PRE_NONE -> 0.toChar()
-            PAD_PRE_ZERO -> '0'
-            else -> ' '
-        },
-        when (flags and 3) {
-            PAD_AFTER_SPACE -> ' '
-            PAD_AFTER_NONE -> 0.toChar()
-            PAD_AFTER_ZERO -> '0'
-            else -> ' '
-        },
-        when (flags and (3 shl 6)) {
-            SEPARATOR_PERIOD_COMMA -> StringUtils.SEPARATOR_PERIOD_COMMA
-            SEPARATOR_COMMA_PERIOD -> StringUtils.SEPARATOR_COMMA_PERIOD
-            SEPARATOR_SPACE_COMMA -> StringUtils.SEPARATOR_SPACE_COMMA
-            SEPARATOR_UNDER_PERIOD -> StringUtils.SEPARATOR_UNDER_PERIOD
-            else -> StringUtils.SEPARATOR_PERIOD_COMMA
-        },
-        when (flags and (3 shl 4)) {
-            GROUPING_BY3 -> StringUtils.GROUPING_BY3
-            GROUPING_BY4 -> StringUtils.GROUPING_BY4
-            GROUPING_BY32 -> StringUtils.GROUPING_BY32
-            else -> StringUtils.GROUPING_NONE
-        },
-        flags shr 8,
-    )
+/**
+ * Operation keys identifying [RemoteFloat] AST nodes in [RemoteOperationCacheKey].
+ *
+ * @property opCode [AnimatedFloatExpression] opcode emitted to RPN bytecode, or [Float.NaN] for
+ *   operations without a single float expression opcode
+ * @property precedence operator precedence controlling parentheses in [toDebugString]
+ * @property symbol infix operator symbol used by [toDebugString], or `null` for non-infix ops
+ * @property isDeterministic whether evaluating this operation with identical inputs always yields
+ *   the same result
+ */
+internal enum class RemoteFloatOperationKey(
+    internal val opCode: Float,
+    override val precedence: Int = 100,
+    internal val symbol: String? = null,
+    override val isDeterministic: Boolean = true,
+) : RemoteOperation {
+    ToRemoteInt(Float.NaN),
+    ToRemoteString(Float.NaN),
+    UnaryMinus(AnimatedFloatExpression.MUL, 4),
+    Plus(AnimatedFloatExpression.ADD, 2, "+"),
+    Minus(AnimatedFloatExpression.SUB, 2, "-"),
+    Times(AnimatedFloatExpression.MUL, 3, "*"),
+    Div(AnimatedFloatExpression.DIV, 3, "/"),
+    Rem(AnimatedFloatExpression.MOD, 3, "%"),
+    Min(AnimatedFloatExpression.MIN),
+    Max(AnimatedFloatExpression.MAX),
+    Abs(AnimatedFloatExpression.ABS),
+    Clamp(AnimatedFloatExpression.CLAMP),
+    Reference(Float.NaN),
+    SelectIfLT(AnimatedFloatExpression.IFELSE, 0),
+    SelectIfLE(AnimatedFloatExpression.IFELSE, 0),
+    SelectIfGT(AnimatedFloatExpression.IFELSE, 0),
+    SelectIfGE(AnimatedFloatExpression.IFELSE, 0),
+    ComparisonOp(AnimatedFloatExpression.IFELSE),
+    Mad(AnimatedFloatExpression.MAD),
+    Lerp(AnimatedFloatExpression.LERP),
+    Floor(AnimatedFloatExpression.FLOOR),
+    Ceil(AnimatedFloatExpression.CEIL),
+    Log(AnimatedFloatExpression.LOG),
+    Ln(AnimatedFloatExpression.LN),
+    Rand(AnimatedFloatExpression.RAND, isDeterministic = false),
+    RandInRange(AnimatedFloatExpression.RAND_IN_RANGE, isDeterministic = false),
+    Round(AnimatedFloatExpression.ROUND),
+    Sin(AnimatedFloatExpression.SIN),
+    Cos(AnimatedFloatExpression.COS),
+    Tan(AnimatedFloatExpression.TAN),
+    Asin(AnimatedFloatExpression.ASIN),
+    Acos(AnimatedFloatExpression.ACOS),
+    Atan(AnimatedFloatExpression.ATAN),
+    Atan2(AnimatedFloatExpression.ATAN2),
+    Cbrt(AnimatedFloatExpression.CBRT),
+    ToDeg(AnimatedFloatExpression.DEG),
+    ToRad(AnimatedFloatExpression.RAD),
+    Sqrt(AnimatedFloatExpression.SQRT),
+    Exp(AnimatedFloatExpression.EXP),
+    Pow(AnimatedFloatExpression.POW),
+    CopySign(AnimatedFloatExpression.COPY_SIGN),
+    Sign(AnimatedFloatExpression.SIGN),
+    TimeOfReferenceInSeconds(Float.NaN),
+    TimeOfReferenceInMinutes(Float.NaN),
+    TimeOfReferenceInHours(Float.NaN),
+    DeltaFromReferenceInSeconds(Float.NaN),
+    DeltaFromReferenceInMinutes(Float.NaN),
+    DeltaFromReferenceInHours(Float.NaN),
+    DayOfMonthForReference(Float.NaN),
+    MonthOfYearForReference(Float.NaN),
+    DayOfWeekForReference(Float.NaN),
+    YearForReference(Float.NaN),
+    ToInt(Float.NaN),
+    CompareEQ(Float.NaN, 1, "=="),
+    CompareNE(Float.NaN, 1, "!="),
+    CompareLT(Float.NaN, 1, "<"),
+    CompareLE(Float.NaN, 1, "<="),
+    CompareGT(Float.NaN, 1, ">"),
+    CompareGE(Float.NaN, 1, ">="),
+    Anim(Float.NaN, isDeterministic = false) {
+        override fun toDebugString(args: List<RemoteStateCacheKey>): String =
+            "animate(${args[0].toDebugString()})"
+    },
+    Cubic(AnimatedFloatExpression.CUBIC) {
+        override fun toDebugString(args: List<RemoteStateCacheKey>): String =
+            "cubicEasing(${args.joinToDebugString()})"
+    },
+    Spline(AnimatedFloatExpression.A_SPLINE) {
+        override fun toDebugString(args: List<RemoteStateCacheKey>): String =
+            "evalSpline(${args.joinToDebugString()})"
+    },
+    SplineLoop(AnimatedFloatExpression.A_SPLINE_LOOP) {
+        override fun toDebugString(args: List<RemoteStateCacheKey>): String =
+            "evalSpline(${args.joinToDebugString()}, loop=true)"
+    };
+
+    override fun toDebugString(args: List<RemoteStateCacheKey>): String {
+        if (symbol != null && args.size == 2) {
+            return args.formatOp(symbol, precedence)
+        }
+        return when (this) {
+            UnaryMinus -> "-${args[0].toOperandString(precedence)}"
+            ToRemoteInt,
+            ToInt -> "${args[0].toOperandString(precedence)}.toRemoteInt()"
+            ToRemoteString -> RemoteFloat.formatToRemoteString(args, precedence)
+            SelectIfLT -> args.formatSelect("<")
+            SelectIfLE -> args.formatSelect("<=")
+            SelectIfGT -> args.formatSelect(">")
+            SelectIfGE -> args.formatSelect(">=")
+            else -> formatCamelCaseFunction(args)
+        }
+    }
+
+    override fun mayProduceNonFiniteFloatForArgs(args: List<RemoteStateCacheKey>): Boolean =
+        when (this) {
+            Div,
+            Rem -> {
+                val divisor = (args.getOrNull(1) as? RemoteConstantCacheKey)?.value as? Float
+                divisor == null || !divisor.isFinite() || divisor == 0f
+            }
+            Log,
+            Ln,
+            Sqrt,
+            Cbrt,
+            Asin,
+            Acos,
+            Exp,
+            Pow -> true
+            else -> false
+        }
+
+    override fun reconstruct(args: List<RemoteValue<*>>): RemoteValue<*> {
+        return when (this) {
+            Plus -> (args[0] as RemoteFloat) + (args[1] as RemoteFloat)
+            Minus -> (args[0] as RemoteFloat) - (args[1] as RemoteFloat)
+            Times -> (args[0] as RemoteFloat) * (args[1] as RemoteFloat)
+            Div -> (args[0] as RemoteFloat) / (args[1] as RemoteFloat)
+            Rem -> (args[0] as RemoteFloat) % (args[1] as RemoteFloat)
+            UnaryMinus -> -(args[0] as RemoteFloat)
+            Min -> min(args[0] as RemoteFloat, args[1] as RemoteFloat)
+            Max -> max(args[0] as RemoteFloat, args[1] as RemoteFloat)
+            Abs -> abs(args[0] as RemoteFloat)
+            Clamp ->
+                clamp(
+                    value = args[2] as RemoteFloat,
+                    min = args[0] as RemoteFloat,
+                    max = args[1] as RemoteFloat,
+                )
+            SelectIfLT ->
+                selectIfLt(
+                    args[0] as RemoteFloat,
+                    args[1] as RemoteFloat,
+                    args[2] as RemoteFloat,
+                    args[3] as RemoteFloat,
+                )
+            SelectIfLE ->
+                selectIfLe(
+                    args[0] as RemoteFloat,
+                    args[1] as RemoteFloat,
+                    args[2] as RemoteFloat,
+                    args[3] as RemoteFloat,
+                )
+            SelectIfGT ->
+                selectIfGt(
+                    args[0] as RemoteFloat,
+                    args[1] as RemoteFloat,
+                    args[2] as RemoteFloat,
+                    args[3] as RemoteFloat,
+                )
+            SelectIfGE ->
+                selectIfGe(
+                    args[0] as RemoteFloat,
+                    args[1] as RemoteFloat,
+                    args[2] as RemoteFloat,
+                    args[3] as RemoteFloat,
+                )
+            Mad -> mad(args[0] as RemoteFloat, args[1] as RemoteFloat, args[2] as RemoteFloat)
+            Lerp -> lerp(args[0] as RemoteFloat, args[1] as RemoteFloat, args[2] as RemoteFloat)
+            Floor -> floor(args[0] as RemoteFloat)
+            Ceil -> ceil(args[0] as RemoteFloat)
+            Log -> log(args[0] as RemoteFloat)
+            Ln -> ln(args[0] as RemoteFloat)
+            Rand -> rand()
+            RandInRange -> randRange(args[0] as RemoteFloat, args[1] as RemoteFloat)
+            Round -> round(args[0] as RemoteFloat)
+            Sin -> sin(args[0] as RemoteFloat)
+            Cos -> cos(args[0] as RemoteFloat)
+            Tan -> tan(args[0] as RemoteFloat)
+            Asin -> asin(args[0] as RemoteFloat)
+            Acos -> acos(args[0] as RemoteFloat)
+            Atan -> atan(args[0] as RemoteFloat)
+            Atan2 -> atan2(args[0] as RemoteFloat, args[1] as RemoteFloat)
+            Cbrt -> cbrt(args[0] as RemoteFloat)
+            ToDeg -> toDeg(args[0] as RemoteFloat)
+            ToRad -> toRad(args[0] as RemoteFloat)
+            Sqrt -> sqrt(args[0] as RemoteFloat)
+            Exp -> exp(args[0] as RemoteFloat)
+            Pow -> pow(args[0] as RemoteFloat, args[1] as RemoteFloat)
+            CopySign -> copySign(args[0] as RemoteFloat, args[1] as RemoteFloat)
+            Sign -> sign(args[0] as RemoteFloat)
+            ToInt,
+            ToRemoteInt -> (args[0] as RemoteFloat).toRemoteInt()
+            ToRemoteString ->
+                (args[0] as RemoteFloat).toRemoteStringOptions(
+                    ((args.getOrNull(1) as? RemoteInt)?.constantValueOrNull ?: 0).toShort(),
+                    ((args.getOrNull(2) as? RemoteInt)?.constantValueOrNull ?: 0).toShort(),
+                    (args.getOrNull(3) as? RemoteInt)?.constantValueOrNull ?: 0,
+                )
+            CompareEQ -> (args[0] as RemoteFloat).isEqualTo(args[1] as RemoteFloat)
+            CompareNE -> (args[0] as RemoteFloat).isNotEqualTo(args[1] as RemoteFloat)
+            CompareLT -> (args[0] as RemoteFloat).isLessThan(args[1] as RemoteFloat)
+            CompareLE -> (args[0] as RemoteFloat).isLessThanOrEqualTo(args[1] as RemoteFloat)
+            CompareGT -> (args[0] as RemoteFloat).isGreaterThan(args[1] as RemoteFloat)
+            CompareGE -> (args[0] as RemoteFloat).isGreaterThanOrEqualTo(args[1] as RemoteFloat)
+            Reference ->
+                (args[0] as RemoteFloat).createReference(
+                    (args.getOrNull(1) as? RemoteBoolean)?.constantValueOrNull ?: false,
+                )
+            DeltaFromReferenceInSeconds -> deltaFromReferenceInSeconds(args[0] as RemoteLong)
+            DeltaFromReferenceInMinutes -> deltaFromReferenceInMinutes(args[0] as RemoteLong)
+            DeltaFromReferenceInHours -> deltaFromReferenceInHours(args[0] as RemoteLong)
+            TimeOfReferenceInSeconds -> timeOfReferenceInSeconds(args[0] as RemoteLong)
+            TimeOfReferenceInMinutes -> timeOfReferenceInMinutes(args[0] as RemoteLong)
+            TimeOfReferenceInHours -> timeOfReferenceInHours(args[0] as RemoteLong)
+            DayOfMonthForReference -> dayOfMonthForReference(args[0] as RemoteLong)
+            MonthOfYearForReference -> monthOfYearForReference(args[0] as RemoteLong)
+            DayOfWeekForReference -> dayOfWeekForReference(args[0] as RemoteLong)
+            YearForReference -> yearForReference(args[0] as RemoteLong)
+            Anim ->
+                animatedRemoteFloat(
+                    args[0] as RemoteFloat,
+                    (args[1] as? FloatArrayRemoteValue)?.floatArray
+                        ?: (args[1].cacheKey as FloatArrayCacheKey).floatArray,
+                )
+            Cubic ->
+                cubicEasing(
+                    args[0] as RemoteFloat,
+                    args[1] as RemoteFloat,
+                    args[2] as RemoteFloat,
+                    args[3] as RemoteFloat,
+                    args[4] as RemoteFloat,
+                )
+            Spline ->
+                evalSpline(
+                    args[0] as RemoteFloatArray,
+                    loop = false,
+                    progress = args[1] as RemoteFloat,
+                )
+            SplineLoop ->
+                evalSpline(
+                    args[0] as RemoteFloatArray,
+                    loop = true,
+                    progress = args[1] as RemoteFloat,
+                )
+            ComparisonOp ->
+                selectIfLt(
+                    args[0] as RemoteFloat,
+                    args[1] as RemoteFloat,
+                    args[2] as RemoteFloat,
+                    args[3] as RemoteFloat,
+                )
+        }
+    }
+
+    override fun isResultWholeNumber(args: List<RemoteStateCacheKey>): Boolean =
+        when (this) {
+            Floor,
+            Ceil,
+            Round,
+            ToInt,
+            ToRemoteInt,
+            Sign,
+            CompareEQ,
+            CompareNE,
+            CompareLT,
+            CompareLE,
+            CompareGT,
+            CompareGE,
+            TimeOfReferenceInSeconds,
+            TimeOfReferenceInMinutes,
+            TimeOfReferenceInHours,
+            DayOfMonthForReference,
+            MonthOfYearForReference,
+            DayOfWeekForReference,
+            YearForReference -> true
+            Reference,
+            UnaryMinus,
+            Abs,
+            CopySign -> args.isNotEmpty() && args[0].isResultWholeNumber
+            Plus,
+            Minus,
+            Times,
+            Rem,
+            Min,
+            Max -> args.size >= 2 && args[0].isResultWholeNumber && args[1].isResultWholeNumber
+            Clamp,
+            Mad,
+            Lerp ->
+                args.size >= 3 &&
+                    args[0].isResultWholeNumber &&
+                    args[1].isResultWholeNumber &&
+                    args[2].isResultWholeNumber
+            SelectIfLT,
+            SelectIfLE,
+            SelectIfGT,
+            SelectIfGE,
+            ComparisonOp ->
+                args.size >= 4 && args[2].isResultWholeNumber && args[3].isResultWholeNumber
+            ToRemoteString,
+            Div,
+            Log,
+            Ln,
+            Rand,
+            RandInRange,
+            Sin,
+            Cos,
+            Tan,
+            Asin,
+            Acos,
+            Atan,
+            Atan2,
+            Cbrt,
+            ToDeg,
+            ToRad,
+            Sqrt,
+            Exp,
+            Pow,
+            DeltaFromReferenceInSeconds,
+            DeltaFromReferenceInMinutes,
+            DeltaFromReferenceInHours,
+            Anim,
+            Cubic,
+            Spline,
+            SplineLoop -> false
+        }
+
+    override fun canConstantFoldWithArgs(args: List<RemoteStateCacheKey>): Boolean {
+        if (!isDeterministic) return false
+        if (
+            this == Reference &&
+                args.size >= 2 &&
+                (args[1] as? RemoteConstantCacheKey)?.value == true
+        ) {
+            return false
+        }
+        return true
+    }
+
+    override fun requiresConstantForOperandIndex(operandIndex: Int): Boolean =
+        when (this) {
+            ToRemoteString -> operandIndex >= 1
+            Reference,
+            Anim -> operandIndex == 1
+            else -> false
+        }
+
+    override val resultKind: RemoteValueKind
+        get() =
+            when (this) {
+                ToInt,
+                ToRemoteInt -> RemoteValueKind.INT
+                CompareEQ,
+                CompareNE,
+                CompareLT,
+                CompareLE,
+                CompareGT,
+                CompareGE -> RemoteValueKind.BOOLEAN
+                ToRemoteString -> RemoteValueKind.STRING
+                else -> RemoteValueKind.FLOAT
+            }
+}
+
+internal fun RemoteFloat(
+    constantValueOrNull: Float?,
+    cacheKey: RemoteStateCacheKey,
+    arrayProvider: (creationState: RemoteComposeCreationState) -> FloatArray,
+): RemoteFloat = RemoteFloatImpl(constantValueOrNull, cacheKey, arrayProvider)
+
+internal val RemoteFloat.arrayProvider: (creationState: RemoteComposeCreationState) -> FloatArray
+    get() = (this as BaseRemoteFloat).arrayProvider
 
 /**
- * Boilerplate for implementing a binary arithmetic operation.
+ * Returns the cached RPN [FloatArray] for [creationState], computing it if needed.
  *
- * @param a The left hand side value of the binary operation
- * @param b The right hand side value of the binary operation
- * @param opCode The opcode to insert in the generated [FloatArray] if both sources aren\'t a const
- *   float.
- * @param directEval When the source is a const float, this lambda will be called to evaluate the
- *   result directly.
+ * @param creationState state holding the expression cache
+ * @return RPN [FloatArray] for this [RemoteFloat]
  */
+@RestrictTo(RestrictTo.Scope.LIBRARY_GROUP)
+public fun RemoteFloat.arrayForCreationState(
+    creationState: RemoteComposeCreationState,
+): FloatArray = creationState.getOrPutFloatArray(cacheKey) { arrayProvider(creationState) }
+
+/**
+ * Returns `true` if this [RemoteFloat] already has a variable ID in [creationState].
+ *
+ * @param creationState state tracking written variable IDs
+ */
+internal fun RemoteFloat.hasBeenWrittenToDoc(creationState: RemoteComposeCreationState): Boolean =
+    creationState.remoteVariableToId.contains(cacheKey)
+
+/** Simplifies and constructs a unary [RemoteFloat] operation via [FloatPeepholeOptimizer]. */
+internal fun unaryOp(
+    a: RemoteFloat,
+    op: RemoteFloatOperationKey,
+    directEval: (Float) -> Float,
+): RemoteFloat = FloatPeepholeOptimizer.simplifyUnaryOp(op, a, directEval)
+
+internal abstract class BaseRemoteFloat(cacheKey: RemoteStateCacheKey) :
+    BaseRemoteValue<Float>(cacheKey), RemoteFloat {
+    override val equalityType: KClass<*>
+        get() = RemoteFloat::class
+
+    override val valueKind: RemoteValueKind
+        get() = RemoteValueKind.FLOAT
+
+    override fun createForIdOrNull(id: Int): RemoteValue<*> = RemoteFloat.createForId(asNan(id))
+
+    override fun adaptToType(candidate: RemoteValue<*>): RemoteValue<*> =
+        when (candidate) {
+            is RemoteFloat -> candidate
+            is RemoteInt -> candidate.toRemoteFloat()
+            is RemoteBoolean -> candidate.toRemoteInt().toRemoteFloat()
+            else -> this
+        }
+
+    abstract val arrayProvider: (creationState: RemoteComposeCreationState) -> FloatArray
+
+    override fun toRemoteInt(): RemoteInt {
+        constantValueOrNull?.let {
+            return RemoteInt(it.toInt())
+        }
+        return RemoteInt(
+            constantValueOrNull = null,
+            cacheKey = RemoteOperationCacheKey.create(RemoteFloatOperationKey.ToInt, this),
+        ) { creationState ->
+            longArrayOf(getLongId(creationState))
+        }
+    }
+
+    override fun toRemoteString(): RemoteString =
+        toRemoteStringWithPadding(
+            before = 40,
+            after = 3,
+            flags = SEPARATOR_COMMA_PERIOD or GROUPING_BY3 or PAD_AFTER_NONE or PAD_PRE_NONE,
+        )
+
+    override fun toRemoteStringWithPadding(
+        before: Short,
+        after: Short,
+        flags: Int,
+        minimumIntegerDigits: Int,
+        formatWidth: Int,
+        padCharacter: Char,
+    ): RemoteString {
+        val padPre = minimumIntegerDigits > 1 || formatWidth > 0
+        if (padPre) {
+            val padWidth = if (formatWidth > 0) formatWidth else minimumIntegerDigits
+
+            // Support scenarios where max digits was not restricted (before == 255)
+            if (before.toInt() == 255) {
+                val flagsWithoutPrePadding = flags and PAD_PRE_ZERO.inv()
+                val flagsPreNone = flagsWithoutPrePadding or PAD_PRE_NONE
+                val unpadded = toRemoteStringOptions(before, after, flagsPreNone)
+                val isSpacePadded = formatWidth > 0 && padCharacter == ' '
+                val flagsPadded =
+                    flagsWithoutPrePadding or if (isSpacePadded) PAD_PRE_SPACE else PAD_PRE_ZERO
+
+                var threshold = 1f
+                for (i in 1 until padWidth) {
+                    threshold *= 10f
+                }
+
+                val isNegative = this.isLessThan(0f.rf)
+                val absValue = isNegative.select(-this, this)
+                val paddedBefore = padWidth.coerceIn(0, Short.MAX_VALUE.toInt()).toShort()
+
+                return (absValue.isLessThan(threshold.rf)).select(
+                    toRemoteStringOptions(paddedBefore, after, flagsPadded),
+                    unpadded,
+                )
+            }
+        }
+
+        return toRemoteStringOptions(before, after, flags)
+    }
+
+    override fun toRemoteStringOptions(before: Short, after: Short, flags: Int): RemoteString {
+        constantValueOrNull?.let {
+            return RemoteString(floatToString(it, before = before, after = after, flags = flags))
+        }
+        return RemoteString(
+            constantValueOrNull = null,
+            cacheKey =
+                RemoteOperationCacheKey.create(
+                    RemoteFloatOperationKey.ToRemoteString,
+                    this,
+                    before,
+                    after,
+                    flags,
+                ),
+            lazyRemoteString =
+                object : LazyRemoteString {
+                    override fun reserveTextId(creationState: RemoteComposeCreationState): Int {
+                        return creationState.document
+                            .textFromFloat(
+                                MaybeVariableFloat.variable(getId(creationState)),
+                                before.toInt(),
+                                after.toInt(),
+                                flags,
+                            )
+                            .id
+                    }
+
+                    override fun computeRequiredCodePointSet(
+                        creationState: RemoteComposeCreationState,
+                    ): Set<String> {
+                        val preFlags = flags and PAD_PRE_ZERO
+                        val afterFlags = flags and PAD_AFTER_ZERO
+                        if (after.toInt() == 0) {
+                            if (before.toInt() == 1 || preFlags != PAD_PRE_SPACE) {
+                                return setOf("0", "1", "2", "3", "4", "5", "6", "7", "8", "9")
+                            } else {
+                                return setOf("0", "1", "2", "3", "4", "5", "6", "7", "8", "9", " ")
+                            }
+                        }
+
+                        // If flags is non-zero then we may pad with a space.
+                        if (
+                            (before.toInt() == 1 && after.toInt() == 1) ||
+                                (preFlags != PAD_PRE_SPACE && afterFlags != PAD_AFTER_SPACE)
+                        ) {
+                            return setOf("0", "1", "2", "3", "4", "5", "6", "7", "8", "9", ".")
+                        } else {
+                            return setOf("0", "1", "2", "3", "4", "5", "6", "7", "8", "9", ".", " ")
+                        }
+                    }
+                },
+        )
+    }
+
+    override fun unaryMinus(): RemoteFloat =
+        unaryOp(this, RemoteFloatOperationKey.UnaryMinus) { v -> -v }
+
+    override fun rem(other: Float): RemoteFloat =
+        binaryOp(this, other, RemoteFloatOperationKey.Rem) { a, b -> a % b }
+
+    override fun rem(other: RemoteFloat): RemoteFloat =
+        binaryOp(this, other, RemoteFloatOperationKey.Rem) { a, b -> a % b }
+
+    override fun min(other: Float): RemoteFloat =
+        binaryOp(this, other, RemoteFloatOperationKey.Min) { a, b -> kotlin.math.min(a, b) }
+
+    override fun min(other: RemoteFloat): RemoteFloat =
+        binaryOp(this, other, RemoteFloatOperationKey.Min) { a, b -> kotlin.math.min(a, b) }
+
+    override fun plus(other: Float): RemoteFloat =
+        binaryOp(this, other, RemoteFloatOperationKey.Plus) { a, b -> a + b }
+
+    override fun plus(other: RemoteFloat): RemoteFloat =
+        binaryOp(this, other, RemoteFloatOperationKey.Plus) { a, b -> a + b }
+
+    override fun minus(other: Float): RemoteFloat =
+        binaryOp(this, other, RemoteFloatOperationKey.Minus) { a, b -> a - b }
+
+    override fun minus(other: RemoteFloat): RemoteFloat =
+        binaryOp(this, other, RemoteFloatOperationKey.Minus) { a, b -> a - b }
+
+    override fun times(other: Float): RemoteFloat =
+        binaryOp(this, other, RemoteFloatOperationKey.Times) { a, b -> a * b }
+
+    override fun times(other: RemoteFloat): RemoteFloat =
+        binaryOp(this, other, RemoteFloatOperationKey.Times) { a, b -> a * b }
+
+    override fun div(other: Float): RemoteFloat =
+        binaryOp(this, other, RemoteFloatOperationKey.Div) { a, b -> a / b }
+
+    override fun div(other: RemoteFloat): RemoteFloat =
+        binaryOp(this, other, RemoteFloatOperationKey.Div) { a, b -> a / b }
+
+    override fun createReference(forceRemote: Boolean): RemoteFloat {
+        return RemoteFloat(
+            constantValueOrNull = if (forceRemote) null else constantValueOrNull,
+            cacheKey =
+                RemoteOperationCacheKey.create(
+                    RemoteFloatOperationKey.Reference,
+                    this,
+                    forceRemote,
+                ),
+        ) { creationState ->
+            floatArrayOf(asNan(getId(creationState)))
+        }
+    }
+
+    override fun isEqualTo(other: RemoteFloat): RemoteBoolean =
+        comparisonOp(
+            this,
+            other,
+            RemoteFloatOperationKey.CompareEQ,
+            { a, b ->
+                floatArrayOf(
+                    1f,
+                    0f,
+                    *b,
+                    *a,
+                    AnimatedFloatExpression.SUB,
+                    AnimatedFloatExpression.ABS,
+                    AnimatedFloatExpression.IFELSE,
+                )
+            },
+            FloatComparisonOp.EQ,
+        ) { a, b ->
+            a == b
+        }
+
+    override fun isNotEqualTo(other: RemoteFloat): RemoteBoolean =
+        comparisonOp(
+            this,
+            other,
+            RemoteFloatOperationKey.CompareNE,
+            { a, b ->
+                floatArrayOf(
+                    0f,
+                    1f,
+                    *b,
+                    *a,
+                    AnimatedFloatExpression.SUB,
+                    AnimatedFloatExpression.ABS,
+                    AnimatedFloatExpression.IFELSE,
+                )
+            },
+            FloatComparisonOp.NE,
+        ) { a, b ->
+            a != b
+        }
+
+    override fun isLessThan(other: RemoteFloat): RemoteBoolean =
+        comparisonOp(
+            this,
+            other,
+            RemoteFloatOperationKey.CompareLT,
+            { a, b ->
+                floatArrayOf(
+                    0f,
+                    1f,
+                    *b,
+                    *a,
+                    AnimatedFloatExpression.SUB,
+                    AnimatedFloatExpression.IFELSE,
+                )
+            },
+            FloatComparisonOp.LT,
+        ) { a, b ->
+            a < b
+        }
+
+    override fun isLessThanOrEqualTo(other: RemoteFloat): RemoteBoolean =
+        comparisonOp(
+            this,
+            other,
+            RemoteFloatOperationKey.CompareLE,
+            { a, b ->
+                floatArrayOf(
+                    1f,
+                    0f,
+                    *a,
+                    *b,
+                    AnimatedFloatExpression.SUB,
+                    AnimatedFloatExpression.IFELSE,
+                )
+            },
+            FloatComparisonOp.LE,
+        ) { a, b ->
+            a <= b
+        }
+
+    override fun isGreaterThan(other: RemoteFloat): RemoteBoolean =
+        comparisonOp(
+            this,
+            other,
+            RemoteFloatOperationKey.CompareGT,
+            { a, b ->
+                floatArrayOf(
+                    0f,
+                    1f,
+                    *a,
+                    *b,
+                    AnimatedFloatExpression.SUB,
+                    AnimatedFloatExpression.IFELSE,
+                )
+            },
+            FloatComparisonOp.GT,
+        ) { a, b ->
+            a > b
+        }
+
+    override fun isGreaterThanOrEqualTo(other: RemoteFloat): RemoteBoolean =
+        comparisonOp(
+            this,
+            other,
+            RemoteFloatOperationKey.CompareGE,
+            { a, b ->
+                floatArrayOf(
+                    1f,
+                    0f,
+                    *b,
+                    *a,
+                    AnimatedFloatExpression.SUB,
+                    AnimatedFloatExpression.IFELSE,
+                )
+            },
+            FloatComparisonOp.GE,
+        ) { a, b ->
+            a >= b
+        }
+
+    override fun writeToDocument(creationState: RemoteComposeCreationState): Int =
+        writeFloatToDocument(creationState)
+
+    override fun getFloatId(creationState: RemoteComposeCreationState): Float =
+        floatIdForCreationState(creationState)
+}
+
+private class RemoteFloatImpl(
+    override val constantValueOrNull: Float?,
+    cacheKey: RemoteStateCacheKey,
+    override val arrayProvider: (creationState: RemoteComposeCreationState) -> FloatArray,
+) : BaseRemoteFloat(cacheKey) {
+    init {
+        if (constantValueOrNull?.isNaN() == true) {
+            throw IllegalArgumentException("constantValueOrNull cannot be NaN")
+        }
+    }
+}
+
+/** Simplifies and constructs a binary [RemoteFloat] operation with a literal left-hand operand. */
 internal fun binaryOp(
     a: Float,
     b: RemoteFloat,
-    op: OperationKey,
-    opCode: Float = op.opCode,
+    op: RemoteFloatOperationKey,
     directEval: (Float, Float) -> Float,
-): RemoteFloat {
-    val bConst = b.constantValueOrNull
-    if (!a.isNaN() && bConst != null) {
-        return RemoteFloat(directEval(a, bConst))
+): RemoteFloat =
+    if (a.isNaN()) {
+        FloatPeepholeOptimizer.simplifyBinaryOp(op, RemoteFloat(a), b, directEval)
+    } else {
+        FloatPeepholeOptimizer.simplifyBinaryOpLeftConst(op, a, b, directEval)
     }
 
-    return RemoteFloat(
-        constantValueOrNull = null,
-        cacheKey = RemoteOperationCacheKey.create(op, a, b),
-    ) { creationState ->
-        combineToFloatArray(creationState, arrayOf(RemoteFloat(a), b), opCode)
-    }
-}
-
-/**
- * Boilerplate for implementing a binary arithmetic operation. Supports peephole optmizations
- * potentially folding this operation into the previous one (e.g. folding several additions into
- * one).
- *
- * @param a The left hand side value of the binary operation
- * @param b The right hand side value of the binary operation
- * @param opCode The opcode to insert in the generated [FloatArray] if both sources aren\'t a const
- *   float.
- * @param directEval When the source is a const float, this lambda will be called to evaluate the
- *   result directly.
- */
+/** Simplifies and constructs a binary [RemoteFloat] operation with a literal right-hand operand. */
 internal fun binaryOp(
     a: RemoteFloat,
     b: Float,
-    op: OperationKey,
-    opCode: Float = op.opCode,
+    op: RemoteFloatOperationKey,
     directEval: (Float, Float) -> Float,
-): RemoteFloat {
-    val aConst = a.constantValueOrNull
-    if (aConst != null && !b.isNaN()) {
-        return RemoteFloat(directEval(aConst, b))
-    }
-
-    // 1. Principled Ternary Peephole: operate directly on the RemoteFloat AST
-    if (a is RemoteFloatSelect && a.hasConstantBranches) {
-        val newTrue = directEval(a.ifTrue.constantValueOrNull!!, b)
-        val newFalse = directEval(a.ifFalse.constantValueOrNull!!, b)
-        if (!newTrue.isNaN() && !newFalse.isNaN()) {
-            return RemoteFloatSelect(
-                condition = a.condition,
-                ifTrue = RemoteFloat(newTrue),
-                ifFalse = RemoteFloat(newFalse),
-                cacheKey = RemoteOperationCacheKey.create(op, a, b),
-            )
-        }
-    }
-
-    return RemoteFloat(
-        constantValueOrNull = null,
-        cacheKey = RemoteOperationCacheKey.create(op, a, b),
-    ) { creationState ->
-        // 2. Trailing Constant Peephole (associativity): only evaluate aArray when needed
-        val aArray = a.arrayForCreationState(creationState)
-        val last = aArray.last()
-        if (aArray.size > 2 && last.isNaN()) {
-            foldTrailingConstantForOp(aArray, Utils.idFromNan(last), op, b)
-                ?: combineToFloatArray(creationState, arrayOf(a), b, opCode)
-        } else {
-            combineToFloatArray(creationState, arrayOf(a), b, opCode)
-        }
-    }
-}
-
-private fun foldTrailingConstantForOp(
-    array: FloatArray,
-    lastOp: Int,
-    op: OperationKey,
-    v: Float,
-): FloatArray? {
-    val addId = Utils.idFromNan(AnimatedFloatExpression.ADD)
-    val subId = Utils.idFromNan(AnimatedFloatExpression.SUB)
-    val mulId = Utils.idFromNan(AnimatedFloatExpression.MUL)
-    val divId = Utils.idFromNan(AnimatedFloatExpression.DIV)
-    return when (op) {
-        OperationKey.Plus ->
-            when (lastOp) {
-                addId -> array.foldTrailingConstant({ it + v }, ::maybeTrimIfZero)
-                subId -> array.foldTrailingConstant({ it - v }, ::maybeTrimIfZero)
-                else -> null
-            }
-        OperationKey.Minus ->
-            when (lastOp) {
-                addId -> array.foldTrailingConstant({ it - v }, ::maybeTrimIfZero)
-                subId -> array.foldTrailingConstant({ it + v }, ::maybeTrimIfZero)
-                else -> null
-            }
-        OperationKey.Times ->
-            when (lastOp) {
-                mulId -> array.foldTrailingConstant({ it * v }, ::maybeTrimIfOne)
-                divId -> array.foldTrailingConstant({ it / v }, ::maybeTrimIfOne)
-                else -> null
-            }
-        OperationKey.Div ->
-            when (lastOp) {
-                mulId -> array.foldTrailingConstant({ it / v }, ::maybeTrimIfOne)
-                divId -> array.foldTrailingConstant({ it * v }, ::maybeTrimIfOne)
-                else -> null
-            }
-        OperationKey.UnaryMinus ->
-            when (lastOp) {
-                mulId,
-                divId -> array.foldTrailingConstant({ -it }, ::maybeTrimIfOne)
-                else -> null
-            }
-        else -> null
-    }
-}
-
-private inline fun FloatArray.foldTrailingConstant(
-    update: (Float) -> Float,
-    trim: (FloatArray) -> FloatArray = { it },
-): FloatArray? {
-    val idx = size - 2
-    if (idx < 0 || get(idx).isNaN()) return null
-    // KMP (rc-players): `FloatArray.clone()` is JVM-only.
-    val copy = copyOf()
-    val updatedValue = update(copy[idx])
-    if (updatedValue.isNaN()) return null
-    copy[idx] = updatedValue
-    return trim(copy)
-}
-
-private fun maybeTrimIfZero(array: FloatArray) =
-    if (array[array.size - 2] == 0f) {
-        array.copyOfRange(0, array.size - 2)
+): RemoteFloat =
+    if (b.isNaN()) {
+        FloatPeepholeOptimizer.simplifyBinaryOp(op, a, RemoteFloat(b), directEval)
     } else {
-        array
+        FloatPeepholeOptimizer.simplifyBinaryOpRightConst(op, a, b, directEval)
     }
 
-private fun maybeTrimIfOne(array: FloatArray) =
-    if (array[array.size - 2] == 1f) {
-        array.copyOfRange(0, array.size - 2)
-    } else {
-        array
-    }
-
-/**
- * Boilerplate for implementing a binary arithmetic operation.
- *
- * @param a The left hand side value of the binary operation
- * @param b The right hand side value of the binary operation
- * @param opCode The opcode to insert in the generated [FloatArray] if both sources aren\'t a const
- *   float.
- * @param directEval When the sources are const float, this lambda will be called to evaluate the
- *   result directly.
- */
+/** Simplifies and constructs a binary [RemoteFloat] operation via [FloatPeepholeOptimizer]. */
 internal fun binaryOp(
     a: RemoteFloat,
     b: RemoteFloat,
-    op: OperationKey,
-    opCode: Float = op.opCode,
+    op: RemoteFloatOperationKey,
     directEval: (Float, Float) -> Float,
-): RemoteFloat {
-    val aConst = a.constantValueOrNull
-    val bConst = b.constantValueOrNull
-    if (aConst != null && bConst != null) {
-        return RemoteFloat(directEval(aConst, bConst))
-    }
-
-    return RemoteFloat(
-        constantValueOrNull = null,
-        cacheKey = RemoteOperationCacheKey.create(op, a, b),
-    ) { creationState ->
-        combineToFloatArray(creationState, arrayOf(a, b), opCode)
-    }
-}
+): RemoteFloat = FloatPeepholeOptimizer.simplifyBinaryOp(op, a, b, directEval)
 
 /**
  * Boilerplate for implementing a binary comparison operation.
@@ -1253,7 +1185,7 @@ internal fun binaryOp(
 internal fun comparisonOp(
     a: RemoteFloat,
     b: RemoteFloat,
-    op: OperationKey,
+    op: RemoteFloatOperationKey,
     expressionGenerator: (FloatArray, FloatArray) -> FloatArray,
     floatComparisonOp: FloatComparisonOp? = null,
     directEval: (Float, Float) -> Boolean,
@@ -1264,32 +1196,38 @@ internal fun comparisonOp(
         return RemoteBoolean(directEval(aConst, bConst))
     }
 
+    val boolKey = RemoteOperationCacheKey.create(op, a, b)
     return RemoteBoolean(
-        RemoteInt(
-            constantValueOrNull = null,
-            cacheKey = RemoteOperationCacheKey.create(op, a, b),
-        ) { creationState ->
-            val aArray = a.arrayForCreationState(creationState)
-            val bArray = b.arrayForCreationState(creationState)
+        intValue =
+            RemoteInt(
+                constantValueOrNull = null,
+                cacheKey =
+                    RemoteOperationCacheKey(BooleanOperationKey.ToRemoteInt, listOf(boolKey)),
+            ) { creationState ->
+                val aArray = a.arrayForCreationState(creationState)
+                val bArray = b.arrayForCreationState(creationState)
 
-            // A comparisonOp adds five op codes
-            val combinedSize = aArray.size + bArray.size + 5
-            val (finalAArray, finalBArray) =
-                if (combinedSize > MAX_SAFE_FLOAT_ARRAY) { // Check if new array would exceed limit
-                    Pair(
-                        floatArrayOf(a.getFloatIdForCreationState(creationState)),
-                        floatArrayOf(b.getFloatIdForCreationState(creationState)),
+                // A comparisonOp adds five op codes
+                val combinedSize = aArray.size + bArray.size + 5
+                val (finalAArray, finalBArray) =
+                    if (
+                        combinedSize > MAX_SAFE_FLOAT_ARRAY
+                    ) { // Check if new array would exceed limit
+                        Pair(
+                            floatArrayOf(creationState.getFloatId(a)),
+                            floatArrayOf(creationState.getFloatId(b)),
+                        )
+                    } else {
+                        Pair(aArray, bArray)
+                    }
+
+                val id =
+                    creationState.document.addFloatExpression(
+                        *expressionGenerator(finalAArray, finalBArray),
                     )
-                } else {
-                    Pair(aArray, bArray)
-                }
-
-            val id =
-                creationState.document.floatExpression(
-                    *expressionGenerator(finalAArray, finalBArray),
-                )
-            longArrayOf(0x100000000 + Utils.idFromNan(id).toLong())
-        },
+                longArrayOf(0x100000000L + id.id.toLong())
+            },
+        cacheKey = boolKey,
         floatComparison = floatComparisonOp?.let { SelectFloatCondition.FloatComparison(a, b, it) },
     )
 }
@@ -1305,23 +1243,10 @@ public fun selectIfLt(
     val aConst = a.constantValueOrNull
     val bConst = b.constantValueOrNull
     if (aConst != null && bConst != null) {
-        return if (aConst < bConst) {
-            ifTrue
-        } else {
-            ifFalse
-        }
+        return if (aConst < bConst) ifTrue else ifFalse
     }
-
-    if (ifTrue.cacheKey == ifFalse.cacheKey) {
-        return ifTrue
-    }
-
-    return RemoteFloatSelect(
-        condition = SelectFloatCondition.FloatComparison(a, b, FloatComparisonOp.LT),
-        ifTrue = ifTrue,
-        ifFalse = ifFalse,
-        cacheKey = RemoteOperationCacheKey.create(OperationKey.SelectIfLT, a, b, ifTrue, ifFalse),
-    )
+    return SelectFloatCondition.FloatComparison(a, b, FloatComparisonOp.LT)
+        .createSelect(ifTrue, ifFalse)
 }
 
 /** Returns [ifTrue] if [a] <= [b], otherwise returns [ifFalse]. */
@@ -1335,23 +1260,10 @@ public fun selectIfLe(
     val aConst = a.constantValueOrNull
     val bConst = b.constantValueOrNull
     if (aConst != null && bConst != null) {
-        return if (aConst <= bConst) {
-            ifTrue
-        } else {
-            ifFalse
-        }
+        return if (aConst <= bConst) ifTrue else ifFalse
     }
-
-    if (ifTrue.cacheKey == ifFalse.cacheKey) {
-        return ifTrue
-    }
-
-    return RemoteFloatSelect(
-        condition = SelectFloatCondition.FloatComparison(a, b, FloatComparisonOp.LE),
-        ifTrue = ifTrue,
-        ifFalse = ifFalse,
-        cacheKey = RemoteOperationCacheKey.create(OperationKey.SelectIfLE, a, b, ifTrue, ifFalse),
-    )
+    return SelectFloatCondition.FloatComparison(a, b, FloatComparisonOp.LE)
+        .createSelect(ifTrue, ifFalse)
 }
 
 /** Returns [ifTrue] if [a] > [b], otherwise returns [ifFalse]. */
@@ -1365,23 +1277,10 @@ public fun selectIfGt(
     val aConst = a.constantValueOrNull
     val bConst = b.constantValueOrNull
     if (aConst != null && bConst != null) {
-        return if (aConst > bConst) {
-            ifTrue
-        } else {
-            ifFalse
-        }
+        return if (aConst > bConst) ifTrue else ifFalse
     }
-
-    if (ifTrue.cacheKey == ifFalse.cacheKey) {
-        return ifTrue
-    }
-
-    return RemoteFloatSelect(
-        condition = SelectFloatCondition.FloatComparison(a, b, FloatComparisonOp.GT),
-        ifTrue = ifTrue,
-        ifFalse = ifFalse,
-        cacheKey = RemoteOperationCacheKey.create(OperationKey.SelectIfGT, a, b, ifTrue, ifFalse),
-    )
+    return SelectFloatCondition.FloatComparison(a, b, FloatComparisonOp.GT)
+        .createSelect(ifTrue, ifFalse)
 }
 
 /** Returns [ifTrue] if [a] >= [b], otherwise returns [ifFalse]. */
@@ -1395,23 +1294,10 @@ public fun selectIfGe(
     val aConst = a.constantValueOrNull
     val bConst = b.constantValueOrNull
     if (aConst != null && bConst != null) {
-        return if (aConst >= bConst) {
-            ifTrue
-        } else {
-            ifFalse
-        }
+        return if (aConst >= bConst) ifTrue else ifFalse
     }
-
-    if (ifTrue.cacheKey == ifFalse.cacheKey) {
-        return ifTrue
-    }
-
-    return RemoteFloatSelect(
-        condition = SelectFloatCondition.FloatComparison(a, b, FloatComparisonOp.GE),
-        ifTrue = ifTrue,
-        ifFalse = ifFalse,
-        cacheKey = RemoteOperationCacheKey.create(OperationKey.SelectIfGE, a, b, ifTrue, ifFalse),
-    )
+    return SelectFloatCondition.FloatComparison(a, b, FloatComparisonOp.GE)
+        .createSelect(ifTrue, ifFalse)
 }
 
 /**
@@ -1428,14 +1314,14 @@ public fun deltaFromReferenceInSeconds(referenceEpochMillis: RemoteLong): Remote
         constantValueOrNull = null,
         cacheKey =
             RemoteOperationCacheKey.create(
-                OperationKey.DeltaFromReferenceInSeconds,
+                RemoteFloatOperationKey.DeltaFromReferenceInSeconds,
                 referenceEpochMillis,
             ),
     ) { creationState ->
         floatArrayOf(
             creationState.document.timeAttribute(
-                referenceEpochMillis.getIdForCreationState(creationState),
-                TimeAttribute.TIME_FROM_NOW_SEC,
+                RemoteLongId(creationState.getId(referenceEpochMillis)),
+                TimeAttribute.TIME_FROM_NOW_SEC.toInt(),
             ),
         )
     }
@@ -1455,14 +1341,14 @@ public fun deltaFromReferenceInMinutes(referenceEpochMillis: RemoteLong): Remote
         constantValueOrNull = null,
         cacheKey =
             RemoteOperationCacheKey.create(
-                OperationKey.DeltaFromReferenceInMinutes,
+                RemoteFloatOperationKey.DeltaFromReferenceInMinutes,
                 referenceEpochMillis,
             ),
     ) { creationState ->
         floatArrayOf(
             creationState.document.timeAttribute(
-                referenceEpochMillis.getIdForCreationState(creationState),
-                TimeAttribute.TIME_FROM_NOW_MIN,
+                RemoteLongId(creationState.getId(referenceEpochMillis)),
+                TimeAttribute.TIME_FROM_NOW_MIN.toInt(),
             ),
         )
     }
@@ -1482,14 +1368,14 @@ public fun deltaFromReferenceInHours(referenceEpochMillis: RemoteLong): RemoteFl
         constantValueOrNull = null,
         cacheKey =
             RemoteOperationCacheKey.create(
-                OperationKey.DeltaFromReferenceInHours,
+                RemoteFloatOperationKey.DeltaFromReferenceInHours,
                 referenceEpochMillis,
             ),
     ) { creationState ->
         floatArrayOf(
             creationState.document.timeAttribute(
-                referenceEpochMillis.getIdForCreationState(creationState),
-                TimeAttribute.TIME_FROM_NOW_HR,
+                RemoteLongId(creationState.getId(referenceEpochMillis)),
+                TimeAttribute.TIME_FROM_NOW_HR.toInt(),
             ),
         )
     }
@@ -1509,14 +1395,14 @@ public fun timeOfReferenceInSeconds(referenceEpochMillis: RemoteLong): RemoteFlo
         constantValueOrNull = null,
         cacheKey =
             RemoteOperationCacheKey.create(
-                OperationKey.TimeOfReferenceInSeconds,
+                RemoteFloatOperationKey.TimeOfReferenceInSeconds,
                 referenceEpochMillis,
             ),
     ) { creationState ->
         floatArrayOf(
             creationState.document.timeAttribute(
-                referenceEpochMillis.getIdForCreationState(creationState),
-                TimeAttribute.TIME_IN_SEC,
+                RemoteLongId(creationState.getId(referenceEpochMillis)),
+                TimeAttribute.TIME_IN_SEC.toInt(),
             ),
         )
     }
@@ -1536,14 +1422,14 @@ public fun timeOfReferenceInMinutes(referenceEpochMillis: RemoteLong): RemoteFlo
         constantValueOrNull = null,
         cacheKey =
             RemoteOperationCacheKey.create(
-                OperationKey.TimeOfReferenceInMinutes,
+                RemoteFloatOperationKey.TimeOfReferenceInMinutes,
                 referenceEpochMillis,
             ),
     ) { creationState ->
         floatArrayOf(
             creationState.document.timeAttribute(
-                referenceEpochMillis.getIdForCreationState(creationState),
-                TimeAttribute.TIME_IN_MIN,
+                RemoteLongId(creationState.getId(referenceEpochMillis)),
+                TimeAttribute.TIME_IN_MIN.toInt(),
             ),
         )
     }
@@ -1563,14 +1449,14 @@ public fun timeOfReferenceInHours(referenceEpochMillis: RemoteLong): RemoteFloat
         constantValueOrNull = null,
         cacheKey =
             RemoteOperationCacheKey.create(
-                OperationKey.TimeOfReferenceInHours,
+                RemoteFloatOperationKey.TimeOfReferenceInHours,
                 referenceEpochMillis,
             ),
     ) { creationState ->
         floatArrayOf(
             creationState.document.timeAttribute(
-                referenceEpochMillis.getIdForCreationState(creationState),
-                TimeAttribute.TIME_IN_HR,
+                RemoteLongId(creationState.getId(referenceEpochMillis)),
+                TimeAttribute.TIME_IN_HR.toInt(),
             ),
         )
     }
@@ -1589,14 +1475,14 @@ public fun dayOfMonthForReference(referenceEpochMillis: RemoteLong): RemoteFloat
         constantValueOrNull = null,
         cacheKey =
             RemoteOperationCacheKey.create(
-                OperationKey.DayOfMonthForReference,
+                RemoteFloatOperationKey.DayOfMonthForReference,
                 referenceEpochMillis,
             ),
     ) { creationState ->
         floatArrayOf(
             creationState.document.timeAttribute(
-                referenceEpochMillis.getIdForCreationState(creationState),
-                TimeAttribute.TIME_DAY_OF_MONTH,
+                RemoteLongId(creationState.getId(referenceEpochMillis)),
+                TimeAttribute.TIME_DAY_OF_MONTH.toInt(),
             ),
         )
     }
@@ -1615,14 +1501,14 @@ public fun monthOfYearForReference(referenceEpochMillis: RemoteLong): RemoteFloa
         constantValueOrNull = null,
         cacheKey =
             RemoteOperationCacheKey.create(
-                OperationKey.MonthOfYearForReference,
+                RemoteFloatOperationKey.MonthOfYearForReference,
                 referenceEpochMillis,
             ),
     ) { creationState ->
         floatArrayOf(
             creationState.document.timeAttribute(
-                referenceEpochMillis.getIdForCreationState(creationState),
-                TimeAttribute.TIME_MONTH_VALUE,
+                RemoteLongId(creationState.getId(referenceEpochMillis)),
+                TimeAttribute.TIME_MONTH_VALUE.toInt(),
             ),
         )
     }
@@ -1637,15 +1523,15 @@ public fun monthOfYearForReference(referenceEpochMillis: RemoteLong): RemoteFloa
  */
 @RestrictTo(RestrictTo.Scope.LIBRARY_GROUP)
 public fun dayOfWeekForReference(referenceEpochMillis: RemoteLong): RemoteFloat {
-    val opKey = OperationKey.DayOfWeekForReference
+    val opKey = RemoteFloatOperationKey.DayOfWeekForReference
     return RemoteFloat(
         constantValueOrNull = null,
         cacheKey = RemoteOperationCacheKey.create(opKey, referenceEpochMillis),
     ) { creationState ->
         floatArrayOf(
             creationState.document.timeAttribute(
-                referenceEpochMillis.getIdForCreationState(creationState),
-                TimeAttribute.TIME_DAY_OF_WEEK,
+                RemoteLongId(creationState.getId(referenceEpochMillis)),
+                TimeAttribute.TIME_DAY_OF_WEEK.toInt(),
             ),
         )
     }
@@ -1663,50 +1549,32 @@ public fun yearForReference(referenceEpochMillis: RemoteLong): RemoteFloat {
     return RemoteFloat(
         constantValueOrNull = null,
         cacheKey =
-            RemoteOperationCacheKey.create(OperationKey.YearForReference, referenceEpochMillis),
+            RemoteOperationCacheKey.create(
+                RemoteFloatOperationKey.YearForReference,
+                referenceEpochMillis,
+            ),
     ) { creationState ->
         floatArrayOf(
             creationState.document.timeAttribute(
-                referenceEpochMillis.getIdForCreationState(creationState),
-                TimeAttribute.TIME_YEAR,
+                RemoteLongId(creationState.getId(referenceEpochMillis)),
+                TimeAttribute.TIME_YEAR.toInt(),
             ),
         )
     }
 }
 
-/** A mutable implementation of [RemoteFloat]. It also implements [MutableRemoteState<Float>]. */
-public class MutableRemoteFloat
-@RememberInComposition
-internal constructor(
-    cacheKey: RemoteStateCacheKey,
-    private val idProvider: (creationState: RemoteComposeCreationState) -> Float,
-) : RemoteFloat(cacheKey), MutableRemoteState<Float> {
+internal fun interface FloatIdProvider {
+    fun provide(creationState: RemoteComposeCreationState): RemoteFloatId
+}
 
-    @RememberInComposition
-    internal constructor(
-        id: Int,
-    ) : this(cacheKey = RemoteStateIdKey(id), idProvider = { asNan(id) })
-
-    @get:Suppress("AutoBoxing")
-    public override val constantValueOrNull: Float?
-        get() = null
-
-    internal override val arrayProvider: (creationState: RemoteComposeCreationState) -> FloatArray
-        get() = { creationState ->
-            // idProvider returns the allocated ID encoded as a NaN Float. We decode it
-            // to a raw Int using idFromNan because getOrPutVariableId tracks integer IDs.
-            // Caching this ID ensures that the same ID is shared when the variable is
-            // used in expressions (via arrayProvider) and actions (via getIdForCreationState).
-            val id =
-                creationState.getOrPutVariableId(cacheKey) {
-                    Utils.idFromNan(idProvider(creationState))
-                }
-            floatArrayOf(asNan(id))
-        }
-
-    internal override fun writeToDocument(creationState: RemoteComposeCreationState): Int =
-        Utils.idFromNan(idProvider(creationState))
-
+/**
+ * A mutable implementation of [RemoteFloat]. It also implements [MutableRemoteValue<Float>].
+ *
+ * Distinct [MutableRemoteFloat] instances represent separate mutable variables and compare by
+ * identity with `==`.
+ */
+@Stable
+public sealed interface MutableRemoteFloat : RemoteFloat, MutableRemoteValue<Float> {
     @RestrictTo(RestrictTo.Scope.LIBRARY_GROUP)
     public companion object {
         /**
@@ -1716,22 +1584,47 @@ internal constructor(
          * @return A [MutableRemoteFloat] instance mapping to the ID.
          */
         internal fun createMutableForId(id: Float): MutableRemoteFloat =
-            MutableRemoteFloat(Utils.idFromNan(id))
+            MutableRemoteFloatImpl(Utils.idFromNan(id))
 
         /**
          * Creates a [MutableRemoteFloat] backed by a reserved float variable ID with no initial
          * value.
          *
-         * @return A [MutableRemoteFloat] whose ID is allocated via `reserveFloatVariable()`.
+         * @return A [MutableRemoteFloat] whose ID is allocated via `allocateFloatId()`.
          */
         @RememberInComposition
         @RestrictTo(RestrictTo.Scope.LIBRARY_GROUP)
         public fun createReserved(): MutableRemoteFloat =
-            MutableRemoteFloat(
+            MutableRemoteFloatImpl(
                 cacheKey = RemoteStateInstanceKey(),
-                idProvider = { creationState -> creationState.document.reserveFloatVariable() },
+                idProvider = { creationState -> creationState.document.allocateFloatId() },
             )
     }
+}
+
+private class MutableRemoteFloatImpl(
+    cacheKey: RemoteStateCacheKey,
+    private val idProvider: FloatIdProvider,
+) : BaseRemoteFloat(cacheKey), MutableRemoteFloat {
+    constructor(id: Int) : this(cacheKey = RemoteStateIdKey(id), idProvider = { RemoteFloatId(id) })
+
+    override val constantValueOrNull: Float?
+        get() = null
+
+    override fun adaptToType(candidate: RemoteValue<*>): RemoteValue<*> =
+        if (candidate is MutableRemoteFloat) candidate else this
+
+    override val arrayProvider: (creationState: RemoteComposeCreationState) -> FloatArray
+        get() = { creationState ->
+            // Caching this ID ensures that the same ID is shared when the variable is
+            // used in expressions (via arrayProvider) and actions (via getId).
+            val id =
+                creationState.getOrPutVariableId(cacheKey) { idProvider.provide(creationState).id }
+            floatArrayOf(RemoteFloatId(id))
+        }
+
+    override fun writeToDocument(creationState: RemoteComposeCreationState): Int =
+        idProvider.provide(creationState).id
 }
 
 /**
@@ -1763,7 +1656,7 @@ public fun RemoteFloat(value: Float): RemoteFloat =
 @RememberInComposition
 @RestrictTo(RestrictTo.Scope.LIBRARY_GROUP)
 public fun RemoteFloat(
-    cacheKey: RemoteStateCacheKey = RemoteStateInstanceKey(),
+    cacheKey: RemoteStateCacheKey = RemoteStateInstanceKey(isDeterministicInstance = false),
     value: RemoteComposeCreationState.() -> RemoteFloat,
 ): RemoteFloat =
     RemoteFloat(
@@ -1782,9 +1675,9 @@ public fun RemoteFloat(
  */
 @RememberInComposition
 public fun MutableRemoteFloat(initialValue: Float): MutableRemoteFloat =
-    MutableRemoteFloat(
+    MutableRemoteFloatImpl(
         cacheKey = RemoteStateInstanceKey(),
-        idProvider = { creationState -> creationState.document.floatExpression(initialValue) },
+        idProvider = { creationState -> creationState.document.addMutableFloat(initialValue) },
     )
 
 /**
@@ -1795,147 +1688,14 @@ public fun MutableRemoteFloat(initialValue: Float): MutableRemoteFloat =
  */
 @RememberInComposition
 public fun MutableRemoteFloat(initialValue: RemoteFloat): MutableRemoteFloat =
-    MutableRemoteFloat(
+    MutableRemoteFloatImpl(
         cacheKey = RemoteStateInstanceKey(),
         idProvider = { creationState ->
-            creationState.document.floatExpression(
+            creationState.document.addFloatExpression(
                 *initialValue.arrayForCreationState(creationState),
             )
         },
     )
-
-/** Comparison operators for evaluating [RemoteFloat] select conditions. */
-internal enum class FloatComparisonOp {
-    LT,
-    LE,
-    GT,
-    GE,
-    EQ,
-    NE,
-}
-
-/** Condition determining branch selection in a [RemoteFloatSelect]. */
-internal sealed class SelectFloatCondition {
-    /**
-     * Builds the [FloatArray] bytecode for selecting between [ifFalse] and [ifTrue].
-     *
-     * @param creationState creation state used to resolve variable IDs
-     * @param ifFalse value selected when the condition evaluates to false
-     * @param ifTrue value selected when the condition evaluates to true
-     * @return float array encoding the selection expression in RPN
-     */
-    abstract fun buildFloatArray(
-        creationState: RemoteComposeCreationState,
-        ifFalse: RemoteFloat,
-        ifTrue: RemoteFloat,
-    ): FloatArray
-
-    /**
-     * Direct comparison between two [RemoteFloat] instances.
-     *
-     * @property a left-hand operand
-     * @property b right-hand operand
-     * @property op comparison operator
-     */
-    data class FloatComparison(val a: RemoteFloat, val b: RemoteFloat, val op: FloatComparisonOp) :
-        SelectFloatCondition() {
-        override fun buildFloatArray(
-            creationState: RemoteComposeCreationState,
-            ifFalse: RemoteFloat,
-            ifTrue: RemoteFloat,
-        ): FloatArray =
-            when (op) {
-                FloatComparisonOp.LT ->
-                    combineToFloatArray(
-                        creationState,
-                        arrayOf(ifFalse, ifTrue, b, a),
-                        AnimatedFloatExpression.SUB,
-                        AnimatedFloatExpression.IFELSE,
-                    )
-                FloatComparisonOp.GT ->
-                    combineToFloatArray(
-                        creationState,
-                        arrayOf(ifFalse, ifTrue, a, b),
-                        AnimatedFloatExpression.SUB,
-                        AnimatedFloatExpression.IFELSE,
-                    )
-                FloatComparisonOp.LE ->
-                    combineToFloatArray(
-                        creationState,
-                        arrayOf(ifTrue, ifFalse, a, b),
-                        AnimatedFloatExpression.SUB,
-                        AnimatedFloatExpression.IFELSE,
-                    )
-                FloatComparisonOp.GE ->
-                    combineToFloatArray(
-                        creationState,
-                        arrayOf(ifTrue, ifFalse, b, a),
-                        AnimatedFloatExpression.SUB,
-                        AnimatedFloatExpression.IFELSE,
-                    )
-                FloatComparisonOp.EQ ->
-                    combineToFloatArray(
-                        creationState,
-                        arrayOf(ifTrue, ifFalse, b, a),
-                        AnimatedFloatExpression.SUB,
-                        AnimatedFloatExpression.ABS,
-                        AnimatedFloatExpression.IFELSE,
-                    )
-                FloatComparisonOp.NE ->
-                    combineToFloatArray(
-                        creationState,
-                        arrayOf(ifFalse, ifTrue, b, a),
-                        AnimatedFloatExpression.SUB,
-                        AnimatedFloatExpression.ABS,
-                        AnimatedFloatExpression.IFELSE,
-                    )
-            }
-    }
-
-    /**
-     * Boolean condition wrapping a [RemoteBoolean].
-     *
-     * @property bool boolean expression driving the branch selection
-     */
-    data class BooleanCondition(val bool: RemoteBoolean) : SelectFloatCondition() {
-        override fun buildFloatArray(
-            creationState: RemoteComposeCreationState,
-            ifFalse: RemoteFloat,
-            ifTrue: RemoteFloat,
-        ): FloatArray =
-            combineToFloatArray(
-                creationState,
-                arrayOf(ifFalse, ifTrue, bool.intValue.toRemoteFloat()),
-                AnimatedFloatExpression.IFELSE,
-            )
-    }
-}
-
-internal typealias SealedFloatCondition = SelectFloatCondition
-
-/**
- * Select expression choosing between [ifTrue] and [ifFalse] based on [condition].
- *
- * @property condition selection condition, either direct float comparison or a boolean
- * @property ifTrue value returned when [condition] evaluates to true
- * @property ifFalse value returned when [condition] evaluates to false
- */
-internal class RemoteFloatSelect(
-    val condition: SelectFloatCondition,
-    val ifTrue: RemoteFloat,
-    val ifFalse: RemoteFloat,
-    cacheKey: RemoteStateCacheKey,
-) :
-    RemoteFloat(
-        constantValueOrNull = null,
-        cacheKey = cacheKey,
-        arrayProvider = { creationState ->
-            condition.buildFloatArray(creationState, ifFalse, ifTrue)
-        },
-    ) {
-    val hasConstantBranches: Boolean
-        get() = ifTrue.constantValueOrNull != null && ifFalse.constantValueOrNull != null
-}
 
 /**
  * Creates an animated [RemoteFloat] combining an [input] [RemoteFloat] with an animation definition
@@ -1945,12 +1705,16 @@ internal fun animatedRemoteFloat(input: RemoteFloat, anim: FloatArray): RemoteFl
     RemoteFloat(
         constantValueOrNull = null,
         cacheKey =
-            RemoteOperationCacheKey.create(OperationKey.Anim, input, FloatArrayCacheKey(anim)),
+            RemoteOperationCacheKey.create(
+                RemoteFloatOperationKey.Anim,
+                input,
+                FloatArrayCacheKey(anim),
+            ),
     ) { creationState ->
         val array = input.arrayForCreationState(creationState)
         val id =
             creationState.getOrPutFloatExpressionId(array, anim) {
-                Utils.idFromNan(creationState.document.floatExpression(array, anim))
+                creationState.document.addAnimatedFloat(array, anim)
             }
         floatArrayOf(asNan(id))
     }
@@ -1985,124 +1749,6 @@ internal fun animatedRemoteFloat(input: RemoteFloat, anim: FloatArray): RemoteFl
 )
 internal annotation class AnimationType
 
-/**
- * Converts a [Number] to a [FloatArray]. If the number is a [RemoteFloat], its
- * `arrayForCreationState` is used. Otherwise, it\'s converted to a single-element [FloatArray].
- *
- * @param a The number to convert.
- * @return A [FloatArray] representation of the number.
- */
-internal fun toArray(a: Number): FloatArray =
-    when (a) {
-        is Float -> floatArrayOf(a)
-        else -> floatArrayOf(a.toFloat())
-    }
-
-/**
- * Converts a [RemoteFloat] to a [FloatArray] using a specific [RemoteComposeCreationState].
- *
- * @param a The [RemoteFloat] to convert.
- * @param creationState The [RemoteComposeCreationState] to use for conversion.
- * @return A [FloatArray] representation of [a].
- */
-internal fun toArray(a: RemoteFloat, creationState: RemoteComposeCreationState): FloatArray =
-    a.arrayForCreationState(creationState)
-
-/**
- * Checks if a given float represents a time variable.
- *
- * @param fl The float to check.
- * @return `true` if the float is a time variable, `false` otherwise.
- */
-internal fun isTimeVar(fl: Float): Boolean {
-    return RemoteContext.isTime(fl)
-}
-
-/**
- * Converts a [FloatArray] expression to a human-readable string representation. It includes labels
- * for NaN values, which typically represent IDs.
- *
- * @param array The [FloatArray] representing the expression.
- * @return A string representation of the expression.
- */
-internal fun toString(array: FloatArray): String {
-    val labels = arrayOfNulls<String>(array.size)
-    for (i in array.indices) {
-        if (array[i].isNaN()) {
-            labels[i] = "[" + Utils.idStringFromNan(array[i]) + "]"
-        }
-    }
-    return AnimatedFloatExpression.toString(array, labels)
-}
-
-/**
- * Constructs a floatArray that either inlines or references the contents of [remoteFloats] followed
- * by [extras]. Inlining is preferred as long as the resulting array length is less than
- * [MAX_SAFE_FLOAT_ARRAY].
- */
-internal fun combineToFloatArray(
-    creationState: RemoteComposeCreationState,
-    remoteFloats: Array<RemoteFloat>,
-    vararg extras: Float,
-): FloatArray {
-    // LOCAL PATCH (rc-players): a 2D mesh channel keeps what reads `u`/`v` inline; see
-    // `MeshExpressionLowering.kt`.
-    creationState.meshExpressionLowering?.let {
-        return it.combine(remoteFloats, extras)
-    }
-    var totalSizeInline = extras.size
-    val totalSizeReference = extras.size + remoteFloats.size
-    val arrays =
-        Array<FloatArray>(remoteFloats.size) { i ->
-            val remoteFloat = remoteFloats[i]
-            // If remoteFloat has already been written to the document then use a reference
-            // rather than inlining the expression. This results in smaller documents.
-            if (remoteFloat.hasBeenWrittenToDoc(creationState)) {
-                totalSizeInline += 1
-                floatArrayOf(remoteFloat.getFloatIdForCreationState(creationState))
-            } else {
-                val array = remoteFloat.arrayForCreationState(creationState)
-                totalSizeInline += array.size
-                array
-            }
-        }
-
-    val combinedArray: FloatArray
-    var idx = 0
-
-    if (totalSizeInline > MAX_SAFE_FLOAT_ARRAY) {
-        // Add references for the RemoteFloat values.
-        combinedArray = FloatArray(totalSizeReference)
-        for (i in remoteFloats.indices) {
-            combinedArray[i] = remoteFloats[i].getFloatIdForCreationState(creationState)
-        }
-        idx = remoteFloats.size
-    } else {
-        // Inline the RemoteFloat arrays.
-        combinedArray = FloatArray(totalSizeInline)
-        for (array in arrays) {
-            array.copyInto(
-                combinedArray,
-                destinationOffset = idx,
-                startIndex = 0,
-                endIndex = array.size,
-            )
-            idx += array.size
-        }
-    }
-
-    for (extra in extras) {
-        combinedArray[idx++] = extra
-    }
-
-    return combinedArray
-}
-
-private const val MAX_SAFE_FLOAT_ARRAY = 30
-
-/** An inline value class representing a reference to a remote float. */
-@JvmInline internal value class RemoteFloatReference(private val v: Float)
-
 /** Extension property to convert an [Int] to a [RemoteFloat]. */
 public val Int.rf: RemoteFloat
     get() = RemoteFloat(this.toFloat())
@@ -2110,10 +1756,3 @@ public val Int.rf: RemoteFloat
 /** Extension property to convert a [Float] to a [RemoteFloat]. */
 public val Float.rf: RemoteFloat
     get() = RemoteFloat(this)
-
-/** Extension function to get either a Float ID or a Float literal from a [Number]. */
-internal fun Number.getFloatIdForCreationState(creationState: RemoteComposeCreationState): Float =
-    when (this) {
-        is Float -> this
-        else -> toFloat()
-    }

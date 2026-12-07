@@ -16,6 +16,7 @@
 
 package ee.schimke.composeai.rccreation.compose.painter
 
+import androidx.compose.runtime.Stable
 import ee.schimke.composeai.rccreation.compose.layout.RemoteDrawScope
 import ee.schimke.composeai.rccreation.compose.layout.RemoteSize
 import ee.schimke.composeai.rccreation.compose.state.RemoteColor
@@ -26,7 +27,7 @@ import ee.schimke.composeai.rccreation.compose.state.RemotePaint
  *
  * @param color The [RemoteColor] to draw.
  */
-internal class RemoteColorPainter(private val color: RemoteColor) : RemotePainter() {
+internal data class RemoteColorPainter(private val color: RemoteColor) : RemotePainter() {
 
     override val intrinsicSize: RemoteSize? = null
 
@@ -43,4 +44,5 @@ internal class RemoteColorPainter(private val color: RemoteColor) : RemotePainte
  * @param color The [RemoteColor] to create the painter for.
  * @return a [RemotePainter] that draws [color]
  */
+@Stable
 public fun painterRemoteColor(color: RemoteColor): RemotePainter = RemoteColorPainter(color = color)

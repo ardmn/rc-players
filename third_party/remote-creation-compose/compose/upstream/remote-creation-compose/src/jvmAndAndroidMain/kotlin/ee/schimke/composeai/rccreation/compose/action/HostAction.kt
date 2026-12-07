@@ -17,14 +17,16 @@
 package ee.schimke.composeai.rccreation.compose.action
 
 import androidx.annotation.RestrictTo
+import androidx.compose.runtime.Stable
 import ee.schimke.composeai.rccreation.common.HostNamedActionOperation
 import ee.schimke.composeai.rccreation.common.RemoteActionData
+import ee.schimke.composeai.rccreation.compose.state.InternalRemoteStateScope
 import ee.schimke.composeai.rccreation.compose.state.RemoteBoolean
 import ee.schimke.composeai.rccreation.compose.state.RemoteFloat
 import ee.schimke.composeai.rccreation.compose.state.RemoteInt
-import ee.schimke.composeai.rccreation.compose.state.RemoteState
 import ee.schimke.composeai.rccreation.compose.state.RemoteStateScope
 import ee.schimke.composeai.rccreation.compose.state.RemoteString
+import ee.schimke.composeai.rccreation.compose.state.RemoteValue
 
 /**
  * Creates a [RemoteAction] that triggers a named action on the host.
@@ -41,6 +43,7 @@ import ee.schimke.composeai.rccreation.compose.state.RemoteString
  * @param name The name of the action.
  * @return a [RemoteAction] that triggers the named [name] action on the host
  */
+@Stable
 public fun hostAction(name: RemoteString): RemoteAction = HostAction(name, HostAction.Type.NONE)
 
 /**
@@ -50,6 +53,7 @@ public fun hostAction(name: RemoteString): RemoteAction = HostAction(name, HostA
  * @param value The float value to pass with the action, delivered to the host as a [Float].
  * @return a [RemoteAction] that triggers the named [name] action with [value] on the host
  */
+@Stable
 public fun hostAction(name: RemoteString, value: RemoteFloat): RemoteAction =
     HostAction(name, value)
 
@@ -60,6 +64,7 @@ public fun hostAction(name: RemoteString, value: RemoteFloat): RemoteAction =
  * @param value The int value to pass with the action, delivered to the host as an [Int].
  * @return a [RemoteAction] that triggers the named [name] action with [value] on the host
  */
+@Stable
 public fun hostAction(name: RemoteString, value: RemoteInt): RemoteAction = HostAction(name, value)
 
 /**
@@ -69,6 +74,7 @@ public fun hostAction(name: RemoteString, value: RemoteInt): RemoteAction = Host
  * @param value The string value to pass with the action, delivered to the host as a [String].
  * @return a [RemoteAction] that triggers the named [name] action with [value] on the host
  */
+@Stable
 public fun hostAction(name: RemoteString, value: RemoteString): RemoteAction =
     HostAction(name, value)
 
@@ -82,6 +88,7 @@ public fun hostAction(name: RemoteString, value: RemoteString): RemoteAction =
  * @param value The boolean value to pass with the action.
  * @return a [RemoteAction] that triggers the named [name] action with [value] on the host
  */
+@Stable
 public fun hostAction(name: RemoteString, value: RemoteBoolean): RemoteAction =
     HostAction(name, value.toRemoteInt())
 
@@ -106,16 +113,17 @@ public fun hostAction(name: RemoteString, value: RemoteBoolean): RemoteAction =
  *   from touch positions or other remote state, and is resolved when the action runs.
  * @return a [RemoteAction] that triggers the host action for [id]
  */
+@Stable
 public fun hostAction(id: Int, metadata: RemoteString? = null): RemoteAction {
     require(id != -1) { "-1 is the default component id and cannot be used as a host action id" }
     return HostIdAction(id, metadata)
 }
 
 /** Run the named host action when invoked. */
-internal class HostAction(
+internal data class HostAction(
     public val name: RemoteString,
     public val type: Type = Type.NONE,
-    public val value: RemoteState<*>? = null,
+    public val value: RemoteValue<*>? = null,
 ) : RemoteAction {
 
     @RestrictTo(RestrictTo.Scope.LIBRARY_GROUP)
@@ -136,33 +144,36 @@ internal class HostAction(
 
     // KMP (rc-players): `RemoteWriter` takes `RemoteActionData`, where upstream builds
     // `remote-creation-core`'s `Action`.
-    override fun RemoteStateScope.toRemoteActionData(): List<RemoteActionData> {
-        val valueId = value?.id ?: -1
-        val constantName = name.constantValueOrNull
-        if (constantName != null) {
-            return listOf(RemoteActionData.HostNamedText(constantName, type.value, valueId))
+    override fun RemoteStateScope.toRemoteActionData(): List<RemoteActionData> =
+        with(this as InternalRemoteStateScope) {
+            val valueId = value?.id ?: -1
+            val constantName = name.constantValueOrNull
+            if (constantName != null) {
+                return listOf(RemoteActionData.HostNamedText(constantName, type.value, valueId))
+            }
+            // A dynamic name is referenced by its text id, which players resolve to the current
+            // value
+            // when the action runs. This keeps the action a named action (with its typed value)
+            // rather than an id action keyed on an unstable, writer-allocated variable id.
+            return listOf(RemoteActionData.HostNamed(name.id, type.value, valueId))
         }
-        // A dynamic name is referenced by its text id, which players resolve to the current value
-        // when the action runs. This keeps the action a named action (with its typed value)
-        // rather than an id action keyed on an unstable, writer-allocated variable id.
-        return listOf(RemoteActionData.HostNamed(name.id, type.value, valueId))
-    }
 }
 
 /** Run the host action with a stable integer [id], and optional [metadata], when invoked. */
-internal class HostIdAction(public val id: Int, public val metadata: RemoteString? = null) :
+internal data class HostIdAction(public val id: Int, public val metadata: RemoteString? = null) :
     RemoteAction {
 
     // KMP (rc-players): `RemoteWriter` takes `RemoteActionData`, where upstream builds
     // `remote-creation-core`'s `Action`.
-    override fun RemoteStateScope.toRemoteActionData(): List<RemoteActionData> {
-        val metadataId = metadata?.id
-        return listOf(
-            if (metadataId == null) {
-                RemoteActionData.Host(id)
-            } else {
-                RemoteActionData.HostMetadata(id, metadataId)
-            },
-        )
-    }
+    override fun RemoteStateScope.toRemoteActionData(): List<RemoteActionData> =
+        with(this as InternalRemoteStateScope) {
+            val metadataId = metadata?.id
+            return listOf(
+                if (metadataId == null) {
+                    RemoteActionData.Host(id)
+                } else {
+                    RemoteActionData.HostMetadata(id, metadataId)
+                },
+            )
+        }
 }

@@ -17,6 +17,7 @@
 package ee.schimke.composeai.rccreation.compose.layout
 
 import androidx.annotation.RestrictTo
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
 import ee.schimke.composeai.rccreation.common.ColumnLayout
 import ee.schimke.composeai.rccreation.compose.layout.RemoteAlignment.Companion.Bottom
@@ -35,7 +36,7 @@ import ee.schimke.composeai.rccreation.compose.layout.RemoteAlignment.Companion.
  * - Vertical: [Top], [CenterVertically], [Bottom]
  */
 @Stable
-public interface RemoteAlignment {
+public sealed interface RemoteAlignment {
     @get:Suppress("HiddenAbstractMethodInInterface")
     @get:RestrictTo(RestrictTo.Scope.LIBRARY_GROUP)
     public val horizontal: Horizontal
@@ -126,6 +127,7 @@ public interface RemoteAlignment {
 }
 
 /** A collection of common [RemoteAlignment]s unaware of the layout direction. */
+@Immutable
 public object RemoteAbsoluteAlignment {
     // 2D AbsoluteAlignments.
 

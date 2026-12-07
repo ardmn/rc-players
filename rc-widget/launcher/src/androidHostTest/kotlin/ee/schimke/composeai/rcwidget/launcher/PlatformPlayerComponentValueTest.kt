@@ -20,7 +20,7 @@ import ee.schimke.composeai.rccreation.compose.layout.RemoteCanvas
 import ee.schimke.composeai.rccreation.compose.layout.RemoteColumn
 import ee.schimke.composeai.rccreation.compose.layout.RemoteOffset
 import ee.schimke.composeai.rccreation.compose.layout.RemoteSize
-import ee.schimke.composeai.rccreation.compose.layout.RemoteStateLayout
+import ee.schimke.composeai.rccreation.compose.layout.RemoteAllStatesLayout
 import ee.schimke.composeai.rccreation.compose.modifier.RemoteModifier
 import ee.schimke.composeai.rccreation.compose.modifier.fillMaxSize
 import ee.schimke.composeai.rccreation.compose.modifier.fillMaxWidth
@@ -81,7 +81,7 @@ class PlatformPlayerComponentValueTest {
     val show = RemoteBoolean.createNamedRemoteBoolean("show_bar", false)
     RemoteColumn(RemoteModifier.fillMaxSize()) {
       RemoteBox(RemoteModifier.fillMaxWidth().height(BAR_HEIGHT.rdp)) {
-        RemoteStateLayout(show.toRemoteInt(), 0, 1, modifier = RemoteModifier.fillMaxSize()) { shown ->
+        RemoteAllStatesLayout(show.toRemoteInt(), 2, modifier = RemoteModifier.fillMaxSize()) { shown ->
           if (shown == 1) {
             RemoteCanvas(RemoteModifier.fillMaxSize()) {
               drawRect(

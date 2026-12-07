@@ -19,7 +19,6 @@ package ee.schimke.composeai.rccreation.wear.material3
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
-import androidx.compose.ui.graphics.Color
 import ee.schimke.composeai.rccreation.compose.action.RemoteAction
 import ee.schimke.composeai.rccreation.compose.layout.RemoteComposable
 import ee.schimke.composeai.rccreation.compose.layout.RemotePaddingValues
@@ -34,7 +33,6 @@ import ee.schimke.composeai.rccreation.compose.state.RemoteDp
 import ee.schimke.composeai.rccreation.compose.state.RemoteFloat
 import ee.schimke.composeai.rccreation.compose.state.lerp
 import ee.schimke.composeai.rccreation.compose.state.rb
-import ee.schimke.composeai.rccreation.compose.state.rc
 import ee.schimke.composeai.rccreation.compose.state.rdp
 import ee.schimke.composeai.rccreation.compose.state.rf
 
@@ -517,11 +515,11 @@ public class RemoteSwitchButtonColors(
     ): RemoteColor =
         enabled.select(
             ifTrue =
-                progress?.let { lerp(Color.Transparent.rc, checkedThumbIconColor, it) }
-                    ?: checked.select(checkedThumbIconColor, Color.Transparent.rc),
+                progress?.let { lerp(RemoteColor.Transparent, checkedThumbIconColor, it) }
+                    ?: checked.select(checkedThumbIconColor, RemoteColor.Transparent),
             ifFalse =
-                progress?.let { lerp(Color.Transparent.rc, disabledCheckedThumbIconColor, it) }
-                    ?: checked.select(disabledCheckedThumbIconColor, Color.Transparent.rc),
+                progress?.let { lerp(RemoteColor.Transparent, disabledCheckedThumbIconColor, it) }
+                    ?: checked.select(disabledCheckedThumbIconColor, RemoteColor.Transparent),
         )
 
     @Stable
@@ -535,8 +533,8 @@ public class RemoteSwitchButtonColors(
                 progress?.let { lerp(uncheckedTrackColor, checkedTrackColor, it) }
                     ?: checked.select(checkedTrackColor, uncheckedTrackColor),
             ifFalse =
-                progress?.let { lerp(Color.Transparent.rc, disabledCheckedTrackColor, it) }
-                    ?: checked.select(disabledCheckedTrackColor, Color.Transparent.rc),
+                progress?.let { lerp(RemoteColor.Transparent, disabledCheckedTrackColor, it) }
+                    ?: checked.select(disabledCheckedTrackColor, RemoteColor.Transparent),
         )
 
     @Stable

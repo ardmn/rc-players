@@ -22,8 +22,7 @@ import ee.schimke.composeai.rccreation.compose.capture.WriterOp
 import ee.schimke.composeai.rccreation.compose.modifier.RemoteModifier
 
 internal class RemoteFitBoxNode : RemoteLayoutNode() {
-    var horizontalAlignment: RemoteAlignment.Horizontal = RemoteAlignment.Start
-    var verticalArrangement: RemoteArrangement.Vertical = RemoteArrangement.Top
+    var contentAlignment: RemoteAlignment = RemoteAlignment.Center
 
     override fun render(creationState: RemoteComposeCreationState, remoteCanvas: RemoteCanvas) {
         val scope = overriddenScope(remoteCanvas)
@@ -31,8 +30,8 @@ internal class RemoteFitBoxNode : RemoteLayoutNode() {
         remoteCanvas.writeLayout(
             WriterOp.StartFitBox(
                 resolveModifier(scope, creationState),
-                horizontalAlignment.toRemote(layoutDirection),
-                verticalArrangement.toRemote(),
+                contentAlignment.horizontal.toRemote(layoutDirection),
+                contentAlignment.vertical.toRemote(),
             ),
         )
         renderChildren(creationState, remoteCanvas)
@@ -52,33 +51,29 @@ internal class RemoteFitBoxNode : RemoteLayoutNode() {
  * - Matches container dimensions to the measured size of the selected child.
  * - Hides completely (`GONE`) if no child fits within the constraints.
  *
- * Interactive example switching container constraints so [RemoteFitBox] selects the fitting child:
+ * Interactive example switching container constraints so `RemoteFitBox` selects the fitting child:
  *
  * @sample ee.schimke.composeai.rccreation.compose.samples.RemoteFitBoxSample
  * @param modifier modifier applied to this layout
- * @param horizontalAlignment horizontal alignment for children
- * @param verticalArrangement vertical arrangement for children
- * @param content composable children to lay out inside this [RemoteFitBox]
+ * @param contentAlignment default alignment inside the layout
+ * @param content composable children to lay out inside this `RemoteFitBox`, which have access to
+ *   [RemoteBoxScope]
  */
 @RemoteComposable
 @Composable
 public fun RemoteFitBox(
     modifier: RemoteModifier = RemoteModifier,
-    horizontalAlignment: RemoteAlignment.Horizontal = RemoteAlignment.CenterHorizontally,
-    verticalArrangement: RemoteArrangement.Vertical = RemoteArrangement.Center,
-    content: @RemoteComposable @Composable () -> Unit = {},
+    contentAlignment: RemoteAlignment = RemoteAlignment.Center,
+    content: @RemoteComposable @Composable RemoteBoxScope.() -> Unit,
 ) {
     RemoteLayoutNode(
         factory = ::RemoteFitBoxNode,
         update = {
             set(modifier) { nodeModifier -> this.modifier = nodeModifier }
-            set(horizontalAlignment) { nodeHorizontalAlignment ->
-                this.horizontalAlignment = nodeHorizontalAlignment
-            }
-            set(verticalArrangement) { nodeVerticalArrangement ->
-                this.verticalArrangement = nodeVerticalArrangement
+            set(contentAlignment) { nodeContentAlignment ->
+                this.contentAlignment = nodeContentAlignment
             }
         },
-        content = content,
+        content = { RemoteBoxScopeInstance.content() },
     )
 }

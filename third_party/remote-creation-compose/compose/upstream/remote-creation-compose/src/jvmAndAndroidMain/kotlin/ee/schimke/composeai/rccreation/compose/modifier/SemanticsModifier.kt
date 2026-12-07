@@ -16,10 +16,12 @@
 
 package ee.schimke.composeai.rccreation.compose.modifier
 
-import androidx.annotation.RestrictTo
 import ee.schimke.composeai.rccreation.common.RemoteModifierOperation
+import ee.schimke.composeai.rccreation.compose.state.InternalRemoteStateScope
+import ee.schimke.composeai.rccreation.compose.state.RemoteBoolean
 import ee.schimke.composeai.rccreation.compose.state.RemoteStateScope
 import ee.schimke.composeai.rccreation.compose.state.RemoteString
+import ee.schimke.composeai.rccreation.compose.state.rb
 
 /**
  * [RemoteSemanticsPropertyKey] is the infrastructure for setting key/value pairs inside semantics
@@ -49,7 +51,7 @@ internal constructor(
  * [RemoteSemanticsPropertyReceiver] is the scope provided by semantics {} blocks, letting you set
  * key/value pairs primarily via extension functions.
  */
-public interface RemoteSemanticsPropertyReceiver {
+public sealed interface RemoteSemanticsPropertyReceiver {
     /**
      * Sets the semantics property [key] to [value].
      *
@@ -57,11 +59,14 @@ public interface RemoteSemanticsPropertyReceiver {
      * @param value The value to associate with [key].
      */
     public operator fun <T> set(key: RemoteSemanticsPropertyKey<T>, value: T?)
-
-    @Suppress("HiddenAbstractMethodInInterface")
-    @RestrictTo(RestrictTo.Scope.LIBRARY_GROUP)
-    public operator fun <T> get(key: RemoteSemanticsPropertyKey<T>): T?
 }
+
+internal operator fun <T> RemoteSemanticsPropertyReceiver.get(
+    key: RemoteSemanticsPropertyKey<T>,
+): T? =
+    when (this) {
+        is AccessibilitySemantics -> get(key)
+    }
 
 /** General semantics properties, mainly used for accessibility and testing. */
 public object RemoteSemanticsProperties {
@@ -79,8 +84,9 @@ public object RemoteSemanticsProperties {
     public val StateDescription: RemoteSemanticsPropertyKey<RemoteString> =
         RemoteSemanticsPropertyKey("StateDescription")
 
-    /** Semantics property key for [RemoteSemanticsPropertyReceiver.enabled]. */
-    public val Enabled: RemoteSemanticsPropertyKey<Boolean> = RemoteSemanticsPropertyKey("Enabled")
+    /** Semantics property key for [RemoteSemanticsPropertyReceiver.isEnabled]. */
+    public val Enabled: RemoteSemanticsPropertyKey<RemoteBoolean> =
+        RemoteSemanticsPropertyKey("Enabled")
 }
 
 /**
@@ -114,8 +120,8 @@ public var RemoteSemanticsPropertyReceiver.stateDescription: RemoteString?
     }
 
 /** Whether the component is enabled. */
-public var RemoteSemanticsPropertyReceiver.enabled: Boolean
-    get() = get(RemoteSemanticsProperties.Enabled) ?: true
+public var RemoteSemanticsPropertyReceiver.isEnabled: RemoteBoolean
+    get() = get(RemoteSemanticsProperties.Enabled) ?: true.rb
     set(value) {
         set(RemoteSemanticsProperties.Enabled, value)
     }
@@ -130,21 +136,27 @@ internal data class SemanticsModifier(
     // KMP (rc-players): `RemoteWriter` takes a `RemoteModifierOperation`, where upstream builds
     // `remote-creation-core`'s `RecordingModifier.Element`.
     override fun RemoteStateScope.toRemoteModifierOperation(): RemoteModifierOperation =
-        RemoteModifierOperation.Semantics(
-            contentDescriptionId =
-                (properties[RemoteSemanticsProperties.ContentDescription] as? RemoteString)?.id
-                    ?: 0,
-            role =
-                (properties[RemoteSemanticsProperties.Role] as? RemoteRole)
-                    ?.toAccessibleRole()
-                    ?.ordinal ?: -1,
-            textId = (properties[RemoteSemanticsProperties.Text] as? RemoteString)?.id ?: 0,
-            stateDescriptionId =
-                (properties[RemoteSemanticsProperties.StateDescription] as? RemoteString)?.id ?: 0,
-            mode = mergeMode,
-            enabled = properties[RemoteSemanticsProperties.Enabled] as? Boolean ?: true,
-            clickable = false,
-        )
+        with(this as InternalRemoteStateScope) {
+            RemoteModifierOperation.Semantics(
+                contentDescriptionId =
+                    (properties[RemoteSemanticsProperties.ContentDescription] as? RemoteString)?.id
+                        ?: 0,
+                role =
+                    (properties[RemoteSemanticsProperties.Role] as? RemoteRole)
+                        ?.toAccessibleRole()
+                        ?.ordinal ?: -1,
+                textId = (properties[RemoteSemanticsProperties.Text] as? RemoteString)?.id ?: 0,
+                stateDescriptionId =
+                    (properties[RemoteSemanticsProperties.StateDescription] as? RemoteString)?.id
+                        ?: 0,
+                mode = mergeMode,
+                enabled =
+                    (properties[RemoteSemanticsProperties.Enabled] as? RemoteBoolean).let {
+                        it == null || it.constantValueOrNull == null || it.constantValue
+                    },
+                clickable = false,
+            )
+        }
 }
 
 private const val SET = 0
@@ -163,7 +175,7 @@ internal class AccessibilitySemantics : RemoteSemanticsPropertyReceiver {
     }
 
     @Suppress("UNCHECKED_CAST")
-    override fun <T> get(key: RemoteSemanticsPropertyKey<T>): T? {
+    internal operator fun <T> get(key: RemoteSemanticsPropertyKey<T>): T? {
         return props[key] as T?
     }
 

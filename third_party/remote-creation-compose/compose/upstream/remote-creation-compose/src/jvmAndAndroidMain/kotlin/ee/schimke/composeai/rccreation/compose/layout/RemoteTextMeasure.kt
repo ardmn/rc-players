@@ -25,9 +25,11 @@ import ee.schimke.composeai.rccreation.common.TextAttribute
 import ee.schimke.composeai.rccreation.compose.capture.LocalRemoteDensity
 import ee.schimke.composeai.rccreation.compose.capture.RemoteComposeCaptureState
 import ee.schimke.composeai.rccreation.compose.capture.RemoteDensity
+import ee.schimke.composeai.rccreation.compose.capture.writer
 import ee.schimke.composeai.rccreation.compose.state.RemoteFloat
 import ee.schimke.composeai.rccreation.compose.state.RemoteString
 import ee.schimke.composeai.rccreation.compose.state.RemoteTextUnit
+import ee.schimke.composeai.rccreation.compose.state.cacheKey
 import ee.schimke.composeai.rccreation.compose.state.rf
 import ee.schimke.composeai.rccreation.compose.state.rs
 import ee.schimke.composeai.rccreation.compose.state.rsp
@@ -316,14 +318,17 @@ public class RemoteTextMeasurer(
         val resolvedStyle = style.fontStyle ?: this.style.fontStyle
 
         return RemoteFloat {
-            val textSizePxId = textSize.getFloatIdForCreationState(this)
+            val textSizePxId = getFloatId(textSize)
+            // KMP (rc-players): the fork's writer, under the document interface, takes the paint
+            // and the measurement.
+            val writer = this.writer
             // LOCAL PATCH (rc-players): a measurement first read outside a canvas's drawing (by a
             // layout modifier) is written ahead of the root, with its paint: among a layout's
             // operations a player keeps the paint and drops the measurement
             // (`LayoutComponent.inflate` keeps `ComponentData` only, which `TextAttribute` is not).
             val global = !isInCanvasOperationsScope
-            if (global) document.beginGlobal()
-            document.rcPaint
+            if (global) writer.beginGlobal()
+            writer.rcPaint
                 .setTextSize(textSizePxId)
                 .setTypeface(
                     0,
@@ -336,8 +341,8 @@ public class RemoteTextMeasurer(
             // nothing told the canvas whose draw is being written: it would draw with this size and
             // weight, and send later paints as differences from one the player no longer has. It is
             // told once the measurement is written, and sends its own paint again.
-            val attribute = document.textAttribute(text.getIdForCreationState(this), attributeType)
-            if (global) document.endGlobal()
+            val attribute = writer.textAttribute(getId(text), attributeType)
+            if (global) writer.endGlobal()
             (this as? RemoteComposeCaptureState)?.onPaintWrittenOutsideCanvas?.invoke()
             RemoteFloat(attribute)
         }
@@ -372,9 +377,9 @@ public class RemoteSingleLineTextBounds(
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
         if (other !is RemoteSingleLineTextBounds) return false
-        return size.width.isStructurallyEqual(other.size.width) &&
-            size.height.isStructurallyEqual(other.size.height) &&
-            baseline.isStructurallyEqual(other.baseline)
+        return size.width == other.size.width &&
+            size.height == other.size.height &&
+            baseline == other.baseline
     }
 
     override fun hashCode(): Int {
@@ -415,8 +420,7 @@ public class RemoteFontMetrics(
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
         if (other !is RemoteFontMetrics) return false
-        return ascent.isStructurallyEqual(other.ascent) &&
-            descent.isStructurallyEqual(other.descent)
+        return ascent == other.ascent && descent == other.descent
     }
 
     override fun hashCode(): Int {
@@ -482,10 +486,10 @@ public class RemotePaintBounds(
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
         if (other !is RemotePaintBounds) return false
-        return left.isStructurallyEqual(other.left) &&
-            top.isStructurallyEqual(other.top) &&
-            right.isStructurallyEqual(other.right) &&
-            bottom.isStructurallyEqual(other.bottom)
+        return left == other.left &&
+            top == other.top &&
+            right == other.right &&
+            bottom == other.bottom
     }
 
     override fun hashCode(): Int {

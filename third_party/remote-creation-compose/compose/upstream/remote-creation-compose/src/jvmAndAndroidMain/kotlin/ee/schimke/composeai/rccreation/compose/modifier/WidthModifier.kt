@@ -20,15 +20,17 @@
 package ee.schimke.composeai.rccreation.compose.modifier
 
 import androidx.annotation.RestrictTo
+import androidx.compose.runtime.Stable
 import ee.schimke.composeai.rccreation.common.DimensionModifierOperation.Type
 import ee.schimke.composeai.rccreation.common.RemoteModifierOperation
 import ee.schimke.composeai.rccreation.compose.layout.RemoteIntrinsicSize
+import ee.schimke.composeai.rccreation.compose.state.InternalRemoteStateScope
 import ee.schimke.composeai.rccreation.compose.state.RemoteDp
 import ee.schimke.composeai.rccreation.compose.state.RemoteFloat
 import ee.schimke.composeai.rccreation.compose.state.RemoteStateScope
 import ee.schimke.composeai.rccreation.compose.state.rf
 
-internal class WidthModifier(public val type: Type, public val value: RemoteFloat) :
+internal data class WidthModifier(public val type: Type, public val value: RemoteFloat) :
     RemoteModifier.Element {
     internal constructor(
         typeInt: Int,
@@ -38,7 +40,9 @@ internal class WidthModifier(public val type: Type, public val value: RemoteFloa
     // KMP (rc-players): `RemoteWriter` takes a `RemoteModifierOperation`, where upstream builds
     // `remote-creation-core`'s `RecordingModifier.Element`.
     override fun RemoteStateScope.toRemoteModifierOperation(): RemoteModifierOperation =
-        RemoteModifierOperation.Width(type.ordinal, value.floatId)
+        with(this as InternalRemoteStateScope) {
+            RemoteModifierOperation.Width(type.ordinal, value.floatId)
+        }
 
     override fun toString(): String = "WidthModifier(type=$type, value=$value)"
 }
@@ -49,6 +53,7 @@ internal class WidthModifier(public val type: Type, public val value: RemoteFloa
  * @param width The width to apply in [RemoteDp].
  * @return a [RemoteModifier] that sets the width to [width]
  */
+@Stable
 public fun RemoteModifier.width(width: RemoteDp): RemoteModifier =
     then(WidthModifier(Type.EXACT_DP, width.value))
 
@@ -58,6 +63,7 @@ public fun RemoteModifier.width(width: RemoteDp): RemoteModifier =
  * @param width The width to apply in pixels.
  * @return a [RemoteModifier] that sets the width to [width]
  */
+@Stable
 public fun RemoteModifier.width(width: RemoteFloat): RemoteModifier =
     then(WidthModifier(Type.EXACT, width))
 
@@ -67,6 +73,7 @@ public fun RemoteModifier.width(width: RemoteFloat): RemoteModifier =
  * @param fraction The fraction of the maximum width to use.
  * @return a [RemoteModifier] that fills [fraction] of the maximum available width
  */
+@Stable
 public fun RemoteModifier.fillMaxWidth(fraction: RemoteFloat = RemoteFloat(1f)): RemoteModifier =
     then(WidthModifier(Type.FILL, fraction))
 
@@ -90,6 +97,7 @@ public fun RemoteModifier.fillParentMaxWidth(fraction: Float): RemoteModifier =
  * @param fraction The fraction of the parent's maximum width to use.
  * @return a [RemoteModifier] that fills [fraction] of the parent's maximum width
  */
+@Stable
 public fun RemoteModifier.fillParentMaxWidth(fraction: RemoteFloat = 1f.rf): RemoteModifier =
     then(WidthModifier(Type.FILL_PARENT_MAX_WIDTH, fraction))
 

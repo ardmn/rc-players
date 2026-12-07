@@ -17,7 +17,6 @@
 package ee.schimke.composeai.rccreation.wear.material3
 
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import ee.schimke.composeai.rccreation.compose.layout.RemoteCanvas
@@ -29,6 +28,7 @@ import ee.schimke.composeai.rccreation.compose.modifier.fillMaxWidth
 import ee.schimke.composeai.rccreation.compose.modifier.height
 import ee.schimke.composeai.rccreation.compose.modifier.scale
 import ee.schimke.composeai.rccreation.compose.state.RemoteBoolean
+import ee.schimke.composeai.rccreation.compose.state.RemoteColor
 import ee.schimke.composeai.rccreation.compose.state.RemoteDp
 import ee.schimke.composeai.rccreation.compose.state.RemoteFloat
 import ee.schimke.composeai.rccreation.compose.state.RemotePaint
@@ -37,7 +37,6 @@ import ee.schimke.composeai.rccreation.compose.state.RemoteStrokeCap
 import ee.schimke.composeai.rccreation.compose.state.clamp
 import ee.schimke.composeai.rccreation.compose.state.max
 import ee.schimke.composeai.rccreation.compose.state.rb
-import ee.schimke.composeai.rccreation.compose.state.rc
 import ee.schimke.composeai.rccreation.compose.state.rdp
 import ee.schimke.composeai.rccreation.compose.state.rf
 
@@ -166,7 +165,7 @@ private fun RemoteDrawScope.drawLinearIndicator(
         this.strokeWidth = strokePx
         strokeCap = RemoteStrokeCap.Round
         with(colors.trackBrush(enabled)) { applyTo(this@RemotePaint, size) }
-        this.color = isZeroStroke.select(Color.Transparent.rc, this.color)
+        this.color = isZeroStroke.select(RemoteColor.Transparent, this.color)
     }
     drawLine(
         paint = trackPaint,
@@ -181,7 +180,7 @@ private fun RemoteDrawScope.drawLinearIndicator(
         this.strokeWidth = strokePx
         strokeCap = RemoteStrokeCap.Round
         with(colors.indicatorBrush(enabled)) { applyTo(this@RemotePaint, size) }
-        this.color = isZero.select(Color.Transparent.rc, this.color)
+        this.color = isZero.select(RemoteColor.Transparent, this.color)
     }
     drawLine(
         paint = indicatorPaint,
@@ -204,7 +203,7 @@ private fun RemoteDrawScope.drawLinearIndicator(
     val dotPaint = RemotePaint {
         style = RemotePaintingStyle.Fill
         with(colors.indicatorBrush(enabled)) { applyTo(this@RemotePaint, size) }
-        this.color = isDotHidden.select(Color.Transparent.rc, this.color)
+        this.color = isDotHidden.select(RemoteColor.Transparent, this.color)
     }
     drawCircle(
         paint = dotPaint,

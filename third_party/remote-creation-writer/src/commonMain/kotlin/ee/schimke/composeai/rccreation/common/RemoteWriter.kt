@@ -216,6 +216,13 @@ public interface RemoteWriter {
 
   public fun addNamedFloat(name: String, initialValue: Float): Float
 
+  /**
+   * A float [value] under an id of its own, as `RemoteComposeWriter.addFloatConstant`
+   * (`DATA_FLOAT`, 80): unlike an expression it is not evaluated, and unlike [addText] it is never
+   * shared with an equal one, so a body can assign to it.
+   */
+  public fun addFloatConstant(value: Float): Float
+
   public fun reserveFloatVariable(): Float
 
   public fun addFloatArray(values: FloatArray): Float
@@ -330,6 +337,12 @@ public interface RemoteWriter {
   public fun addColorExpression(alpha: Float, red: Float, green: Float, blue: Float): Short
 
   public fun addText(value: String): Int
+
+  /**
+   * A text under an id of its own, holding [initialValue], as `RemoteComposeBuffer.addText(int,
+   * String)` with a fresh id: never shared with an equal text, so it can be changed.
+   */
+  public fun addMutableText(initialValue: String): Int
 
   /** [addText], under the other name `RemoteComposeWriter` has for it. */
   public fun textCreateId(text: String): Int = addText(text)

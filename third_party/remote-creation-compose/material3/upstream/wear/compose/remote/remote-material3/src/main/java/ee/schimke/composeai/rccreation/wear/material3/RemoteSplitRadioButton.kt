@@ -19,7 +19,6 @@ package ee.schimke.composeai.rccreation.wear.material3
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
-import androidx.compose.ui.graphics.Color
 import ee.schimke.composeai.rccreation.compose.action.RemoteAction
 import ee.schimke.composeai.rccreation.compose.layout.RemoteAlignment
 import ee.schimke.composeai.rccreation.compose.layout.RemoteArrangement
@@ -50,7 +49,6 @@ import ee.schimke.composeai.rccreation.compose.state.RemoteFloat
 import ee.schimke.composeai.rccreation.compose.state.RemoteString
 import ee.schimke.composeai.rccreation.compose.state.lerp
 import ee.schimke.composeai.rccreation.compose.state.rb
-import ee.schimke.composeai.rccreation.compose.state.rc
 import ee.schimke.composeai.rccreation.compose.state.rdp
 import ee.schimke.composeai.rccreation.compose.state.rf
 import ee.schimke.composeai.rccreation.compose.text.RemoteTextAlign
@@ -137,9 +135,7 @@ public fun RemoteSplitRadioButton(
                     .clip(startSectionShape)
                     .clickable(
                         onClick = onContainerClick,
-                        enabled =
-                            (enabled.constantValueOrNull ?: false) &&
-                                onContainerClick != RemoteAction.None,
+                        enabled = if (onContainerClick != RemoteAction.None) enabled else false.rb,
                     )
                     .drawWithContent {
                         drawSolidColorShape(startSectionShape, containerColor)
@@ -195,14 +191,12 @@ public fun RemoteSplitRadioButton(
                     .clip(endSectionShape)
                     .clickable(
                         onClick = onSelectionClick,
-                        enabled =
-                            (enabled.constantValueOrNull ?: false) &&
-                                onSelectionClick != RemoteAction.None,
+                        enabled = if (onSelectionClick != RemoteAction.None) enabled else false.rb,
                     )
                     .drawWithContent {
                         drawSolidColorShape(
                             endSectionShape,
-                            enabled.select(containerColor, Color.Black.rc),
+                            enabled.select(containerColor, RemoteColor.Black),
                         )
                         drawSolidColorShape(endSectionShape, splitContainerColor)
                         drawContent()

@@ -17,6 +17,7 @@
 package ee.schimke.composeai.rccreation.compose.modifier
 
 import androidx.annotation.RestrictTo
+import androidx.compose.runtime.Stable
 import ee.schimke.composeai.rccreation.common.DimensionModifierOperation.Type
 import ee.schimke.composeai.rccreation.compose.state.RemoteDp
 import ee.schimke.composeai.rccreation.compose.state.RemoteFloat
@@ -29,6 +30,7 @@ import ee.schimke.composeai.rccreation.compose.state.rf
  * @param height The height to apply.
  * @return a [RemoteModifier] that sets the size to [width] by [height]
  */
+@Stable
 public fun RemoteModifier.size(width: RemoteDp, height: RemoteDp): RemoteModifier =
     width(width).height(height)
 
@@ -38,7 +40,7 @@ public fun RemoteModifier.size(width: RemoteDp, height: RemoteDp): RemoteModifie
  * @param size The width and height to apply in [RemoteDp].
  * @return a [RemoteModifier] that sets both width and height to [size]
  */
-public fun RemoteModifier.size(size: RemoteDp): RemoteModifier = width(size).height(size)
+@Stable public fun RemoteModifier.size(size: RemoteDp): RemoteModifier = width(size).height(size)
 
 @RestrictTo(RestrictTo.Scope.LIBRARY_GROUP)
 public fun RemoteModifier.fillMaxSize(fraction: Float): RemoteModifier =
@@ -55,11 +57,12 @@ public fun RemoteModifier.fillParentMaxSize(fraction: Float): RemoteModifier =
     fillParentMaxWidth(fraction).fillParentMaxHeight(fraction)
 
 /**
- * Fills the parent's maximum available width and height.
+ * Fills the maximum available width and height.
  *
- * @param fraction The fraction of the parent's maximum size to use.
+ * @param fraction The fraction of the maximum available size to use.
  * @return a [RemoteModifier] that fills [fraction] of the maximum available size
  */
+@Stable
 public fun RemoteModifier.fillMaxSize(fraction: RemoteFloat = 1f.rf): RemoteModifier =
     fillMaxWidth(fraction).fillMaxHeight(fraction)
 
@@ -68,6 +71,7 @@ public fun RemoteModifier.fillMaxSize(fraction: RemoteFloat = 1f.rf): RemoteModi
  *
  * @return a [RemoteModifier] that wraps the content width
  */
+@Stable
 public fun RemoteModifier.wrapContentWidth(): RemoteModifier =
     then(WidthModifier(Type.WRAP, RemoteFloat(1f)))
 
@@ -76,6 +80,7 @@ public fun RemoteModifier.wrapContentWidth(): RemoteModifier =
  *
  * @return a [RemoteModifier] that wraps the content height
  */
+@Stable
 public fun RemoteModifier.wrapContentHeight(): RemoteModifier =
     then(HeightModifier(Type.WRAP, RemoteFloat(1f)))
 
@@ -84,4 +89,5 @@ public fun RemoteModifier.wrapContentHeight(): RemoteModifier =
  *
  * @return a [RemoteModifier] that wraps the content size
  */
+@Stable
 public fun RemoteModifier.wrapContentSize(): RemoteModifier = wrapContentWidth().wrapContentHeight()

@@ -181,9 +181,9 @@ wear-compose-remote = "1.0.0-alpha17"
 # synced to; see its PROVENANCE.md. `:rc-creation-coexistence-check` compares the fork with AndroidX
 # byte for byte, so it resolves AndroidX at this set, not at the refs above. Move these with the
 # fork's next re-sync; they may trail the refs above until then.
-rc-creation-fork-remote-compose = "1.0.0-alpha24"
-rc-creation-fork-remote-foundation = "1.0.0-alpha07"
-rc-creation-fork-wear-remote = "1.0.0-alpha16"
+rc-creation-fork-remote-compose = "1.0.0-alpha25"
+rc-creation-fork-remote-foundation = "1.0.0-alpha08"
+rc-creation-fork-wear-remote = "1.0.0-alpha17"
 # Glance Wear, for `rc-widget/wear`. Moves with `compose-remote`.
 glance-wear = "1.0.0-alpha24"
 kotlinx-coroutines = "1.11.0"

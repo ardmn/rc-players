@@ -20,7 +20,6 @@ package ee.schimke.composeai.rccreation.wear.material3
 
 import androidx.annotation.RestrictTo
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import ee.schimke.composeai.rccreation.compose.action.RemoteAction
@@ -56,7 +55,7 @@ import ee.schimke.composeai.rccreation.compose.state.animateRemoteFloatAsState
 import ee.schimke.composeai.rccreation.compose.state.clamp
 import ee.schimke.composeai.rccreation.compose.state.cos
 import ee.schimke.composeai.rccreation.compose.state.lerp
-import ee.schimke.composeai.rccreation.compose.state.rc
+import ee.schimke.composeai.rccreation.compose.state.rb
 import ee.schimke.composeai.rccreation.compose.state.rdp
 import ee.schimke.composeai.rccreation.compose.state.rf
 import ee.schimke.composeai.rccreation.compose.state.sin
@@ -123,7 +122,7 @@ internal fun RemoteSelectionButtonImpl(
             // the player's generic click haptic.
             .clickable(
                 onClick = onClick,
-                enabled = (enabled.constantValueOrNull ?: false) && onClick != RemoteAction.None,
+                enabled = if (onClick != RemoteAction.None) enabled else false.rb,
             )
             .padding(contentPadding)
             .semantics(mergeDescendants = true) { this.role = role }
@@ -150,7 +149,7 @@ internal fun RemoteSelectionButtonImpl(
             RemoteBox(
                 modifier = RemoteModifier.wrapContentSize(),
                 contentAlignment = RemoteAlignment.Center,
-                content = provideScopeContent(contentColor = iconColor, content = icon),
+                content = { provideScopeContent(contentColor = iconColor, content = icon)() },
             )
             RemoteBox(RemoteModifier.size(6.rdp))
         }
@@ -191,7 +190,7 @@ internal fun RemoteSelectionButtonImpl(
         RemoteBox(
             modifier = RemoteModifier.wrapContentSize(),
             contentAlignment = RemoteAlignment.Center,
-            content = selectionControl,
+            content = { selectionControl() },
         )
     }
 }
@@ -215,7 +214,7 @@ internal fun RemoteCheckboxControl(
         val strokePaint = RemotePaint {
             style = RemotePaintingStyle.Stroke
             strokeWidth = strokeWidthPx
-            color = lerp(boxColor, Color.Transparent.rc, progress)
+            color = lerp(boxColor, RemoteColor.Transparent, progress)
         }
         drawRoundRect(
             paint = strokePaint,
@@ -231,7 +230,7 @@ internal fun RemoteCheckboxControl(
 
         val fillPaint = RemotePaint {
             style = RemotePaintingStyle.Fill
-            color = lerp(Color.Transparent.rc, boxColor, progress)
+            color = lerp(RemoteColor.Transparent, boxColor, progress)
         }
         drawRoundRect(
             paint = fillPaint,
@@ -244,7 +243,7 @@ internal fun RemoteCheckboxControl(
             style = RemotePaintingStyle.Stroke
             strokeWidth = strokeWidthPx
             strokeCap = RemoteStrokeCap.Round
-            color = lerp(Color.Transparent.rc, checkmarkColor, progress)
+            color = lerp(RemoteColor.Transparent, checkmarkColor, progress)
         }
         val tickCenter =
             RemoteOffset(TICK_DESIGN_CENTER_DP.rdp.toPx(), TICK_DESIGN_CENTER_DP.rdp.toPx())
@@ -309,7 +308,7 @@ internal fun RemoteRadioControl(
 
         val dotPaint = RemotePaint {
             style = RemotePaintingStyle.Fill
-            color = lerp(Color.Transparent.rc, controlColor, progress)
+            color = lerp(RemoteColor.Transparent, controlColor, progress)
         }
         drawCircle(paint = dotPaint, radius = innerRadiusPx, center = centerOffset)
     }

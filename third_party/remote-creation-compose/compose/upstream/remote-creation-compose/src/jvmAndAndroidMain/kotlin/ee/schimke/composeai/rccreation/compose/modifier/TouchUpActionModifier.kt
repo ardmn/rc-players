@@ -16,6 +16,7 @@
 
 package ee.schimke.composeai.rccreation.compose.modifier
 
+import androidx.compose.runtime.Stable
 import ee.schimke.composeai.rccreation.common.RemoteModifierOperation
 import ee.schimke.composeai.rccreation.compose.action.RemoteAction
 import ee.schimke.composeai.rccreation.compose.action.resolveAction
@@ -34,5 +35,6 @@ internal class TouchUpActionModifier(public val action: RemoteAction) : RemoteMo
  * @param action The [RemoteAction] to perform on touch up.
  * @return a [RemoteModifier] that runs [action] on touch up
  */
+@Stable
 public fun RemoteModifier.onTouchUp(action: RemoteAction): RemoteModifier =
     then(TouchUpActionModifier(action))
