@@ -150,3 +150,25 @@ internal fun formatRemoteIntJvm(value: RemoteInt, format: DecimalFormat): Remote
             format.minimumIntegerDigits,
         )
 }
+
+// Upstream's `toRemoteString(DecimalFormat)` is an Android extension over Java's and ICU's
+// DecimalFormat (`RemoteFormatting.android.kt`); these take the fork's common [DecimalFormat].
+
+/**
+ * Returns a [RemoteString] that evaluates to the result of this [RemoteFloat] formatted according
+ * to the provided [DecimalFormat].
+ *
+ * @param format The [DecimalFormat] to use for determining separators, grouping, and padding.
+ * @return A [RemoteString] representing the formatted float.
+ */
+public fun RemoteFloat.toRemoteString(format: DecimalFormat): RemoteString =
+    formatRemoteFloatJvm(this, format)
+
+/**
+ * Converts this [RemoteInt] to a [RemoteString] using the specified [format].
+ *
+ * @param format The [DecimalFormat] to use for determining separators, grouping, and padding.
+ * @return A [RemoteString] representing the formatted integer.
+ */
+public fun RemoteInt.toRemoteString(format: DecimalFormat): RemoteString =
+    formatRemoteIntJvm(this, format)

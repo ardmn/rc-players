@@ -20,24 +20,26 @@
 package ee.schimke.composeai.rccreation.compose.modifier
 
 import androidx.annotation.RestrictTo
+import androidx.compose.runtime.Stable
 import ee.schimke.composeai.rccreation.common.DimensionModifierOperation.Type
 import ee.schimke.composeai.rccreation.common.RemoteModifierOperation
 import ee.schimke.composeai.rccreation.compose.layout.RemoteIntrinsicSize
+import ee.schimke.composeai.rccreation.compose.state.InternalRemoteStateScope
 import ee.schimke.composeai.rccreation.compose.state.RemoteDp
 import ee.schimke.composeai.rccreation.compose.state.RemoteFloat
 import ee.schimke.composeai.rccreation.compose.state.RemoteStateScope
 import ee.schimke.composeai.rccreation.compose.state.rf
 
-internal class HeightModifier(val type: Type, val value: RemoteFloat) : RemoteModifier.Element {
-    internal constructor(
-        typeInt: Int,
-        value: RemoteFloat,
-    ) : this(Type.fromInt(typeInt), value)
+internal data class HeightModifier(val type: Type, val value: RemoteFloat) :
+    RemoteModifier.Element {
+    internal constructor(typeInt: Int, value: RemoteFloat) : this(Type.fromInt(typeInt), value)
 
     // KMP (rc-players): `RemoteWriter` takes a `RemoteModifierOperation`, where upstream builds
     // `remote-creation-core`'s `RecordingModifier.Element`.
     override fun RemoteStateScope.toRemoteModifierOperation(): RemoteModifierOperation =
-        RemoteModifierOperation.Height(type.ordinal, value.floatId)
+        with(this as InternalRemoteStateScope) {
+            RemoteModifierOperation.Height(type.ordinal, value.floatId)
+        }
 
     override fun toString(): String = "HeightModifier(type=$type, value=$value)"
 }
@@ -48,6 +50,7 @@ internal class HeightModifier(val type: Type, val value: RemoteFloat) : RemoteMo
  * @param height The height to apply in [RemoteDp].
  * @return a [RemoteModifier] that sets the height to [height]
  */
+@Stable
 public fun RemoteModifier.height(height: RemoteDp): RemoteModifier =
     then(HeightModifier(Type.EXACT_DP, height.value))
 
@@ -57,6 +60,7 @@ public fun RemoteModifier.height(height: RemoteDp): RemoteModifier =
  * @param height The height to apply in pixels.
  * @return a [RemoteModifier] that sets the height to [height]
  */
+@Stable
 public fun RemoteModifier.height(height: RemoteFloat): RemoteModifier =
     then(HeightModifier(Type.EXACT, height))
 
@@ -66,6 +70,7 @@ public fun RemoteModifier.height(height: RemoteFloat): RemoteModifier =
  * @param fraction The fraction of the maximum height to use.
  * @return a [RemoteModifier] that fills [fraction] of the maximum available height
  */
+@Stable
 public fun RemoteModifier.fillMaxHeight(fraction: RemoteFloat = 1f.rf): RemoteModifier =
     then(HeightModifier(Type.FILL, fraction))
 
@@ -83,6 +88,7 @@ public fun RemoteModifier.fillParentMaxHeight(fraction: Float): RemoteModifier =
  * @param fraction The fraction of the parent's maximum height to use.
  * @return a [RemoteModifier] that fills [fraction] of the parent's maximum height
  */
+@Stable
 public fun RemoteModifier.fillParentMaxHeight(fraction: RemoteFloat = 1f.rf): RemoteModifier =
     then(HeightModifier(Type.FILL_PARENT_MAX_HEIGHT, fraction))
 

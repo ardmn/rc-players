@@ -18,6 +18,7 @@ import ee.schimke.composeai.rccreation.compose.state.RemotePaint
 import ee.schimke.composeai.rccreation.compose.state.lerp
 import ee.schimke.composeai.rccreation.compose.state.rf
 import ee.schimke.composeai.rccreation.compose.state.rs
+import ee.schimke.composeai.rccreation.compose.state.toRemoteString
 import kotlin.reflect.KClass
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -66,7 +67,7 @@ class LoopOwnedDeclarationsTest {
   @Test
   fun aPathBuiltFromTheIndex() =
     assertInLoop(PathData::class) { index ->
-      val x = index.getFloatIdForCreationState(remoteComposeCreationState)
+      val x = remoteComposeCreationState.getFloatId(index)
       val path =
         RemotePath().apply {
           moveTo(0f, 0f)

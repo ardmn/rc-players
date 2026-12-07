@@ -136,7 +136,7 @@ name.
   `RemoteEnvironmentContent`), as SwiftUI's return `ModifiedContent`. The writer is `package`, so
   the public API is views and modifiers only, with no underscored types.
 - **Swift names, not Compose ones.** `RemoteHStack` / `RemoteVStack` / `RemoteZStack` rather
-  than Row / Column / Box, `RemoteSwitch` rather than `RemoteStateLayout`, `RemoteButton` and
+  than Row / Column / Box, `RemoteSwitch` rather than `RemoteAllStatesLayout`, `RemoteButton` and
   `onTapGesture` rather than `clickable`, `hidden()` and `visible(if:)` rather than `GONE`. The
   wire names stay AndroidX's. `visibility(_:)` remains for a `RemoteVisibility` the host writes,
   and `flexWeight` has no SwiftUI equivalent, so it keeps its name.

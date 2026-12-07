@@ -19,7 +19,13 @@ package ee.schimke.composeai.rccreation.compose.vector
 import androidx.annotation.RestrictTo
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.unit.dp
 import ee.schimke.composeai.rccreation.compose.layout.RemoteDrawScope
 import ee.schimke.composeai.rccreation.compose.layout.RemoteSize
 import ee.schimke.composeai.rccreation.compose.painter.RemotePainter
@@ -121,6 +127,10 @@ public fun rememberRemoteAnimatedVectorPainter(
     }
 }
 
+// KMP (rc-players): no `painterRemoteAnimatedVector(Context, Int)` or
+// `rememberRemoteAnimatedVectorPainter(Int)`: the fork compiles this source into common code, which
+// has no Android resources to read an Animated Vector Drawable from.
+
 internal fun RemoteAnimatedVector.toDynamicGroupComponent(
     progress: RemoteFloat,
 ): RemoteGroupComponent {
@@ -135,6 +145,90 @@ internal fun RemoteAnimatedVector.toDynamicGroupComponent(
         list.add(target)
     }
     return buildDynamicGroup(rootGroup, targetMap, totalDuration, progress)
+}
+
+/**
+ * Converts a [RemoteVectorSnapshot] to a standard Compose [ImageVector].
+ *
+ * This allows rendering the evaluated state of an animated vector in standard Compose.
+ *
+ * @return an [ImageVector] representing this snapshot
+ */
+internal fun RemoteVectorSnapshot.toImageVector(): ImageVector {
+    val builder =
+        ImageVector.Builder(
+            defaultWidth = width.dp,
+            defaultHeight = height.dp,
+            viewportWidth = viewportWidth,
+            viewportHeight = viewportHeight,
+        )
+
+    fun addPath(b: ImageVector.Builder, path: RemoteEvaluatedPath) {
+        b.addPath(
+            pathData =
+                if (path.pathData.isNotEmpty()) {
+                    PathParser().parsePathString(path.pathData).toNodes()
+                } else {
+                    emptyList()
+                },
+            name = path.name,
+            fill = path.fillColor?.let { SolidColor(Color(it)) },
+            fillAlpha = path.fillAlpha,
+            stroke = path.strokeColor?.let { SolidColor(Color(it)) },
+            strokeAlpha = path.strokeAlpha,
+            strokeLineWidth = path.strokeWidth,
+            strokeLineCap =
+                when (path.strokeLineCap) {
+                    1 -> StrokeCap.Round
+                    2 -> StrokeCap.Square
+                    else -> StrokeCap.Butt
+                },
+            strokeLineJoin =
+                when (path.strokeLineJoin) {
+                    1 -> StrokeJoin.Round
+                    2 -> StrokeJoin.Bevel
+                    else -> StrokeJoin.Miter
+                },
+            strokeLineMiter = path.strokeLineMiter,
+            trimPathStart = path.trimPathStart,
+            trimPathEnd = path.trimPathEnd,
+            trimPathOffset = path.trimPathOffset,
+        )
+    }
+
+    fun addGroup(b: ImageVector.Builder, group: RemoteEvaluatedGroup) {
+        b.addGroup(
+            name = group.name,
+            rotate = group.rotation,
+            pivotX = group.pivotX,
+            pivotY = group.pivotY,
+            scaleX = group.scaleX,
+            scaleY = group.scaleY,
+            translationX = group.translationX,
+            translationY = group.translationY,
+            clipPathData =
+                if (group.clipPathData.isNotEmpty()) {
+                    PathParser().parsePathString(group.clipPathData).toNodes()
+                } else {
+                    emptyList()
+                },
+        )
+        for (i in group.children.indices) {
+            when (val child = group.children[i]) {
+                is RemoteEvaluatedGroup -> addGroup(b, child)
+                is RemoteEvaluatedPath -> addPath(b, child)
+            }
+        }
+        b.clearGroup()
+    }
+
+    for (i in rootGroup.children.indices) {
+        when (val child = rootGroup.children[i]) {
+            is RemoteEvaluatedGroup -> addGroup(builder, child)
+            is RemoteEvaluatedPath -> addPath(builder, child)
+        }
+    }
+    return builder.build()
 }
 
 private fun buildDynamicGroup(

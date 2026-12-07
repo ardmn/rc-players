@@ -20,7 +20,11 @@ import androidx.annotation.RestrictTo
 import ee.schimke.composeai.rccreation.common.BitmapFontGlyph
 import ee.schimke.composeai.rccreation.common.BitmapTextMeasure
 import ee.schimke.composeai.rccreation.compose.capture.RemoteComposeCreationState
+import ee.schimke.composeai.rccreation.compose.capture.writer
 import ee.schimke.composeai.rccreation.compose.util.fastFirstOrNull
+import ee.schimke.composeai.rccreation.document.RemoteFontId
+import ee.schimke.composeai.rccreation.document.RemoteStringId
+import ee.schimke.composeai.rccreation.document.mvf
 import kotlin.math.max
 import kotlin.math.min
 
@@ -46,7 +50,16 @@ public class RemoteBitmapFont
 constructor(
     glyphs: List<Glyph>,
     @Suppress("PrimitiveInCollection") public val kerningTable: Map<String, Short> = emptyMap(),
-) : BaseRemoteState<Any>(RemoteStateInstanceKey()) {
+) : RemoteValue<Any>, RemoteValueAccess {
+    @get:RestrictTo(RestrictTo.Scope.LIBRARY_GROUP)
+    override val cacheKey: RemoteStateCacheKey =
+        RemoteStateInstanceKey().apply { setState(this@RemoteBitmapFont) }
+
+    override fun toString(): String = cacheKey.toDebugString()
+
+    override fun adaptToType(candidate: RemoteValue<*>): RemoteValue<*> =
+        if (candidate is RemoteBitmapFont) candidate else this
+
     public val glyphs: List<Glyph> =
         if (glyphs.size <= 1) {
             glyphs
@@ -59,9 +72,38 @@ constructor(
             mutableGlyphs
         }
 
-    internal enum class OperationKey {
+    internal enum class OperationKey : RemoteOperation {
         MeasureWidth,
-        MeasureHeight,
+        MeasureHeight;
+
+        override fun toDebugString(args: List<RemoteStateCacheKey>): String =
+            when (this) {
+                MeasureWidth ->
+                    "${args[0].toDebugString()}.measureWidth(" +
+                        "${args[1].toDebugString()}, ${args[2].toDebugString()})"
+                MeasureHeight ->
+                    "${args[0].toDebugString()}.measureHeight(${args[1].toDebugString()})"
+            }
+
+        override fun reconstruct(args: List<RemoteValue<*>>): RemoteValue<*> =
+            when (this) {
+                MeasureWidth ->
+                    (args[0] as RemoteBitmapFont).measureWidth(
+                        args[1] as RemoteString,
+                        args[2] as RemoteFloat,
+                    )
+                MeasureHeight ->
+                    (args[0] as RemoteBitmapFont).measureHeight(args[1] as RemoteString)
+            }
+
+        override val resultKind: RemoteValueKind
+            get() = RemoteValueKind.FLOAT
+
+        override fun isResultWholeNumber(args: List<RemoteStateCacheKey>): Boolean =
+            when (this) {
+                MeasureHeight -> true
+                MeasureWidth -> args.size >= 3 && args[2].isResultWholeNumber
+            }
     }
 
     /** A Glyph from a [RemoteBitmapFont] which may represent one or more characters. */
@@ -95,16 +137,16 @@ constructor(
         get() = null
 
     @RestrictTo(RestrictTo.Scope.LIBRARY_GROUP)
-    public override fun getIdForCreationState(creationState: RemoteComposeCreationState): Int {
+    public override fun getId(creationState: RemoteComposeCreationState): Int {
         return creationState.getOrPutVariableId(cacheKey) {
             // KMP (rc-players): `RemoteWriter.addBitmapFont` takes a list of its own glyph type,
             // where `RemoteComposeWriter` takes an array of `BitmapFontData.Glyph`.
-            creationState.document.addBitmapFont(
+            creationState.writer.addBitmapFont(
                 List(glyphs.size) { index ->
                     val glyph = glyphs[index]
                     BitmapFontGlyph(
                         glyph.chars,
-                        glyph.bitmap?.getIdForCreationState(creationState) ?: -1,
+                        glyph.bitmap?.let { creationState.getId(it) } ?: -1,
                         glyph.marginLeft,
                         glyph.marginTop,
                         glyph.marginRight,
@@ -185,14 +227,15 @@ constructor(
             return RemoteFloat(measure(text.constantValue, glyphSpacing.constantValue).width())
         }
         return RemoteFloat(
-            cacheKey = RemoteOperationCacheKey.create(OperationKey.MeasureWidth, this, text),
+            cacheKey =
+                RemoteOperationCacheKey.create(OperationKey.MeasureWidth, this, text, glyphSpacing),
         ) {
             RemoteFloat(
                 document.bitmapTextMeasure(
-                    text.getIdForCreationState(this),
-                    getIdForCreationState(this),
+                    RemoteStringId(this.getId(text)),
+                    RemoteFontId(this@RemoteBitmapFont.getId(this)),
                     BitmapTextMeasure.MEASURE_WIDTH,
-                    glyphSpacing.getFloatIdForCreationState(this),
+                    this.getMaybeVariableFloat(glyphSpacing),
                 ),
             )
         }
@@ -214,10 +257,10 @@ constructor(
         ) {
             RemoteFloat(
                 document.bitmapTextMeasure(
-                    text.getIdForCreationState(this),
-                    getIdForCreationState(this),
+                    RemoteStringId(this.getId(text)),
+                    RemoteFontId(this@RemoteBitmapFont.getId(this)),
                     BitmapTextMeasure.MEASURE_HEIGHT,
-                    0f,
+                    0f.mvf,
                 ),
             )
         }

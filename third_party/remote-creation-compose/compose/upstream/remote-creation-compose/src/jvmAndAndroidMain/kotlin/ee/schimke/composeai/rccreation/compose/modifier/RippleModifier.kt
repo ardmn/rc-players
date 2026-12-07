@@ -21,7 +21,7 @@ import androidx.annotation.RestrictTo
 import ee.schimke.composeai.rccreation.common.RemoteModifierOperation
 import ee.schimke.composeai.rccreation.compose.state.RemoteStateScope
 
-internal class RippleModifier : RemoteModifier.Element {
+internal data object RippleModifier : RemoteModifier.Element {
 
     // KMP (rc-players): `RemoteWriter` takes a `RemoteModifierOperation`, where upstream builds
     // `remote-creation-core`'s `RecordingModifier.Element`.
@@ -30,4 +30,4 @@ internal class RippleModifier : RemoteModifier.Element {
 }
 
 @RestrictTo(RestrictTo.Scope.LIBRARY_GROUP)
-public fun RemoteModifier.rippleEffect(): RemoteModifier = then(RippleModifier())
+public fun RemoteModifier.rippleEffect(): RemoteModifier = then(RippleModifier)

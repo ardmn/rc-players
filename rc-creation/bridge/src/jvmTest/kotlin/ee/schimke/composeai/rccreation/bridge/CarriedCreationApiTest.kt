@@ -28,6 +28,7 @@ import ee.schimke.composeai.rccreation.common.RcPlatformProfiles
 import ee.schimke.composeai.rccreation.common.RemoteDocumentWriter
 import ee.schimke.composeai.rccreation.common.RemoteModifierData
 import ee.schimke.composeai.rccreation.compose.capture.Profile
+import ee.schimke.composeai.rccreation.compose.capture.RemoteComposeWriterAdapter
 import ee.schimke.composeai.rccreation.compose.capture.RemoteCreationDisplayInfo
 import ee.schimke.composeai.rccreation.compose.capture.captureCommonRemoteDocumentInto
 import ee.schimke.composeai.rccreation.compose.capture.currentProfileSupports
@@ -35,12 +36,12 @@ import ee.schimke.composeai.rccreation.compose.capture.currentProfileSupportsPat
 import ee.schimke.composeai.rccreation.compose.capture.currentProfileSupportsThemedColors
 import ee.schimke.composeai.rccreation.compose.capture.currentProfileSupportsTouchModifiers
 import ee.schimke.composeai.rccreation.compose.capture.wireValue
+import ee.schimke.composeai.rccreation.compose.layout.RemoteAllStatesLayout
 import ee.schimke.composeai.rccreation.compose.layout.RemoteBox
 import ee.schimke.composeai.rccreation.compose.layout.RemoteCanvas
 import ee.schimke.composeai.rccreation.compose.layout.RemoteColumn
 import ee.schimke.composeai.rccreation.compose.layout.RemoteComposable
 import ee.schimke.composeai.rccreation.compose.layout.RemoteDrawScope
-import ee.schimke.composeai.rccreation.compose.layout.RemoteStateLayout
 import ee.schimke.composeai.rccreation.compose.layout.RemoteText
 import ee.schimke.composeai.rccreation.compose.layout.rememberRemoteTextMeasurer
 import ee.schimke.composeai.rccreation.compose.modifier.RemoteModifier
@@ -202,7 +203,7 @@ class CarriedCreationApiTest {
       val label = remember(level) { level.toRemoteString() }
       RemoteColumn {
         if (hoist) Hoist(label)
-        RemoteStateLayout(flag) { on ->
+        RemoteAllStatesLayout(flag) { on ->
           if (on && read) {
             RemoteText(label, fontSize = 12.rsp, overflow = RemoteTextOverflow.Clip)
           } else {
@@ -296,7 +297,7 @@ class CarriedCreationApiTest {
     val vector = fadingTriangle
     assertEquals(100, vector.totalDuration)
     val writer = RemoteDocumentWriter(48, 48)
-    writer.root { vector.draw(this, 0.5f) }
+    writer.root { vector.draw(RemoteComposeWriterAdapter(this), 0.5f) }
     val operations = androidxOperations(writer.encodeToByteArray())
     val scale = operations.only<MatrixScale>()
     assertEquals(listOf(2f, 2f), listOf(scale.field<Float>("mX1Value"), scale.field("mY1Value")))

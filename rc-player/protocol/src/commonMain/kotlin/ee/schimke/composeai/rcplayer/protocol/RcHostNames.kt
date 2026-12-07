@@ -4,7 +4,7 @@ package ee.schimke.composeai.rcplayer.protocol
 public object RcHostNames {
   /**
    * The namespace of the variables a document's author declares (`USER:count`): AndroidX
-   * `RemoteState.Domain.User`, vendored as `state/RemoteState.kt` under
+   * `RemoteValue.Domain.User`, vendored as `state/RemoteValue.kt` under
    * `third_party/remote-creation-compose/expression/upstream/remote-creation-expression`.
    */
   public const val USER_NAMESPACE: String = "USER"

@@ -1151,6 +1151,20 @@ private constructor(
 
   override fun reserveFloatVariable(): Float = Utils.asNan(reservedId())
 
+  override fun addFloatConstant(value: Float): Float {
+    val id = newId()
+    declaration(DataFloat, id, readsBody = false)
+    wire.writeInt(id)
+    wire.writeFloat(value)
+    return Utils.asNan(id)
+  }
+
+  override fun addMutableText(initialValue: String): Int {
+    val id = newId()
+    writeText(id, initialValue)
+    return id
+  }
+
   override fun addFloatArray(values: FloatArray): Float {
     val id = newId()
     declaration(FloatList, id, inBody(values))

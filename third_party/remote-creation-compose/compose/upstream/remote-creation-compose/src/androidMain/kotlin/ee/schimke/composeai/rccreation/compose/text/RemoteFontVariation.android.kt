@@ -14,9 +14,6 @@
  * limitations under the License.
  */
 
-@file:kotlin.jvm.JvmName("RemoteFontVariationKt")
-@file:kotlin.jvm.JvmMultifileClass
-
 package ee.schimke.composeai.rccreation.compose.text
 
 import androidx.annotation.RestrictTo
@@ -35,6 +32,8 @@ import ee.schimke.composeai.rccreation.compose.state.rf
  *   axis value is written to the document, and then throws an [IllegalArgumentException].
  * @return the converted [RemoteFontVariation.Settings]
  */
+// LOCAL PATCH (rc-players): public, where upstream's is internal: the fork's wear material3
+// typography (`RemoteTypographyTokens`) converts its axes with it.
 @RestrictTo(RestrictTo.Scope.LIBRARY_GROUP)
 public fun FontVariation.Settings.toRemoteFontVariationSettings(
     density: Density? = null,

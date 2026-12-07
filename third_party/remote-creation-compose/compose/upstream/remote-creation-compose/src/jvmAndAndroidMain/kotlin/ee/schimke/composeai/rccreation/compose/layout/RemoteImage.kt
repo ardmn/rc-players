@@ -40,10 +40,8 @@ internal class RemoteImageNode : RemoteComposeNode() {
 
     override fun render(creationState: RemoteComposeCreationState, remoteCanvas: RemoteCanvas) {
         val bitmapId =
-            remoteBitmap?.getIdForCreationState(creationState)
-                ?: (image as? androidx.compose.ui.graphics.ImageBitmap)?.let {
-                    creationState.addBitmap(it)
-                }
+            remoteBitmap?.let { creationState.getId(it) }
+                ?: image?.let { creationState.document.addBitmap(it).id }
                 ?: 0
         val scope = overriddenScope(remoteCanvas)
         // KMP (rc-players): written through a `WriterOp`, where upstream calls `document` here.
@@ -53,7 +51,7 @@ internal class RemoteImageNode : RemoteComposeNode() {
                     resolveModifier(scope, creationState),
                     bitmapId,
                     contentScale.value,
-                    alpha.getFloatIdForCreationState(creationState),
+                    creationState.getFloatId(alpha),
                 ),
             ),
         )

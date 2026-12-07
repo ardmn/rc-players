@@ -901,11 +901,13 @@ public final class ee/schimke/composeai/rccreation/common/RemoteDocumentWriter :
 	public fun addComponentYValue (I)F
 	public fun addDynamicFloatArray (F)F
 	public fun addFloatArray ([F)F
+	public fun addFloatConstant (F)F
 	public fun addInteger (I)J
 	public fun addList ([I)F
 	public fun addLong (J)I
 	public fun addMesh2D (III[F[F[F[F[F[F[F[F[FILjava/lang/Float;)I
 	public fun addMesh2DValues ([I[F[F[IZIII)I
+	public fun addMutableText (Ljava/lang/String;)I
 	public final fun addNamedBitmapPng (Ljava/lang/String;[BII)I
 	public fun addNamedBitmapUrl (Ljava/lang/String;Ljava/lang/String;)I
 	public fun addNamedColor (Ljava/lang/String;I)I
@@ -1564,6 +1566,7 @@ public abstract interface class ee/schimke/composeai/rccreation/common/RemoteWri
 	public abstract fun addComponentYValue (I)F
 	public abstract fun addDynamicFloatArray (F)F
 	public abstract fun addFloatArray ([F)F
+	public abstract fun addFloatConstant (F)F
 	public abstract fun addInteger (I)J
 	public abstract fun addList ([I)F
 	public abstract fun addLong (J)I
@@ -1571,6 +1574,7 @@ public abstract interface class ee/schimke/composeai/rccreation/common/RemoteWri
 	public static synthetic fun addMesh2D$default (Lee/schimke/composeai/rccreation/common/RemoteWriter;III[F[F[F[F[F[F[F[F[FILjava/lang/Float;ILjava/lang/Object;)I
 	public abstract fun addMesh2DValues ([I[F[F[IZIII)I
 	public static synthetic fun addMesh2DValues$default (Lee/schimke/composeai/rccreation/common/RemoteWriter;[I[F[F[IZIIIILjava/lang/Object;)I
+	public abstract fun addMutableText (Ljava/lang/String;)I
 	public abstract fun addNamedBitmapUrl (Ljava/lang/String;Ljava/lang/String;)I
 	public abstract fun addNamedColor (Ljava/lang/String;I)I
 	public abstract fun addNamedFloat (Ljava/lang/String;F)F

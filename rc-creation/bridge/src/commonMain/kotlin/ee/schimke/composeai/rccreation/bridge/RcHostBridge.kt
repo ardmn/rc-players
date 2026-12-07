@@ -14,8 +14,8 @@ import ee.schimke.composeai.rccreation.compose.modifier.RemoteModifier
 import ee.schimke.composeai.rccreation.compose.state.RemoteBoolean
 import ee.schimke.composeai.rccreation.compose.state.RemoteColor
 import ee.schimke.composeai.rccreation.compose.state.RemoteFloat
-import ee.schimke.composeai.rccreation.compose.state.RemoteState
 import ee.schimke.composeai.rccreation.compose.state.RemoteString
+import ee.schimke.composeai.rccreation.compose.state.RemoteValue
 import ee.schimke.composeai.rccreation.compose.state.rs
 
 /**
@@ -92,7 +92,7 @@ public val LocalRcHostBridge: ProvidableCompositionLocal<RcHostBridge> = staticC
 
 /** The name a bridged value has in the document and in the player's named values. */
 @ExperimentalRcCreationApi
-public fun rcBridgeName(name: String): String = RemoteState.Domain.User.prefixed(name)
+public fun rcBridgeName(name: String): String = RemoteValue.Domain.User.prefixed(name)
 
 /** The `LAYOUT_CUSTOM` config name a bridged [RcHostBridge.HostContent] slot is written under. */
 @ExperimentalRcCreationApi public fun rcHostContentConfig(name: String): String = "rc-host:$name"

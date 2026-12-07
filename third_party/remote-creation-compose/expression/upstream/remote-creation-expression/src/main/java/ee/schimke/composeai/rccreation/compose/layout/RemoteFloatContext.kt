@@ -16,10 +16,10 @@
 package ee.schimke.composeai.rccreation.compose.layout
 
 import ee.schimke.composeai.rccreation.common.AnimatedFloatExpression
-import ee.schimke.composeai.rccreation.common.RemoteComposeWriter
 import ee.schimke.composeai.rccreation.compose.capture.RemoteDocumentScope
 import ee.schimke.composeai.rccreation.compose.state.RemoteComponentCacheKey
 import ee.schimke.composeai.rccreation.compose.state.RemoteFloat
+import ee.schimke.composeai.rccreation.document.RemoteDocumentWriter
 
 /** Exposes component-relative [RemoteFloat] bounds for remote float expressions. */
 internal class RemoteFloatContext
@@ -30,7 +30,7 @@ private constructor(
     /**
      * Creates a [RemoteFloatContext] backed by [scope].
      *
-     * @param scope scope providing the target [RemoteComposeWriter]
+     * @param scope scope providing the target [RemoteDocumentWriter]
      */
     internal constructor(scope: RemoteDocumentScope) : this(scope = scope, token = null)
 
@@ -41,29 +41,22 @@ private constructor(
      */
     internal constructor(token: RemoteComponentToken?) : this(scope = null, token = token)
 
-    internal val document: RemoteComposeWriter
+    internal val document: RemoteDocumentWriter
         get() = requireDocument("unknown")
 
     private fun activeToken(): RemoteComponentToken? = token ?: scope?.resolveComponentToken()
 
-    private fun requireDocument(type: String): RemoteComposeWriter =
+    private fun requireDocument(type: String): RemoteDocumentWriter =
         checkNotNull(scope) {
                 "Component value '$type' requires an enclosing RemoteCompose layout component " +
                     "or RemoteStateScope."
             }
             .document
 
-    // KMP (rc-players): the Kotlin writer has no `buffer.lastComponentId` while a render is being
-    // recorded and takes a component's id from its caller, so without a token a value is written
-    // for the last component the creation state recorded, when the expression is lowered. It is
-    // asked of the scope, as upstream asks the scope's `document`:
-    // [RemoteDocumentScope.lastComponentId].
-    private fun lastComponentId(type: String): Int =
-        checkNotNull(scope) {
-                "Component value '$type' requires an enclosing RemoteCompose layout component " +
-                    "or RemoteStateScope."
-            }
-            .lastComponentId
+    // KMP (rc-players): the fork records layouts and writes them when the canvas flushes, so a
+    // value is not written here, where upstream writes it to `document` at once: it is written for
+    // the component that was last recorded now, when the expression is lowered.
+    private fun lastComponentId(type: String): Int = requireDocument(type).lastComponentId
 
     private fun tokenComponentFloat(
         capturedToken: RemoteComponentToken,

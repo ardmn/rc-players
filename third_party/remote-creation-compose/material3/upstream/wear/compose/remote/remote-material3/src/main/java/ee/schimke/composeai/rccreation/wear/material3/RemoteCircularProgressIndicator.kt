@@ -16,7 +16,6 @@
 package ee.schimke.composeai.rccreation.wear.material3
 
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.graphics.Color
 import ee.schimke.composeai.rccreation.compose.layout.RemoteCanvas
 import ee.schimke.composeai.rccreation.compose.layout.RemoteComposable
 import ee.schimke.composeai.rccreation.compose.layout.RemoteDrawScope
@@ -25,6 +24,7 @@ import ee.schimke.composeai.rccreation.compose.modifier.fillMaxSize
 import ee.schimke.composeai.rccreation.compose.modifier.size
 import ee.schimke.composeai.rccreation.compose.shaders.RemoteBrush
 import ee.schimke.composeai.rccreation.compose.state.RemoteBoolean
+import ee.schimke.composeai.rccreation.compose.state.RemoteColor
 import ee.schimke.composeai.rccreation.compose.state.RemoteDp
 import ee.schimke.composeai.rccreation.compose.state.RemoteFloat
 import ee.schimke.composeai.rccreation.compose.state.RemotePaint
@@ -36,7 +36,6 @@ import ee.schimke.composeai.rccreation.compose.state.lerp
 import ee.schimke.composeai.rccreation.compose.state.max
 import ee.schimke.composeai.rccreation.compose.state.min
 import ee.schimke.composeai.rccreation.compose.state.rb
-import ee.schimke.composeai.rccreation.compose.state.rc
 import ee.schimke.composeai.rccreation.compose.state.rf
 
 /**
@@ -253,7 +252,7 @@ private fun RemoteDrawScope.drawIndicatorSegment(
         strokeWidth = geometry.strokePx * fill
         with(brush) { applyTo(this@RemotePaint, size) }
         // A stroke width of 0 still draws a hairline, and an arc a dot, so hide them instead.
-        color = isVisible.select(color, Color.Transparent.rc)
+        color = isVisible.select(color, RemoteColor.Transparent)
     }
     drawArc(
         paint = paint,

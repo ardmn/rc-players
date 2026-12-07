@@ -17,33 +17,41 @@
 package ee.schimke.composeai.rccreation.compose.action
 
 import androidx.annotation.RestrictTo
+import androidx.compose.runtime.Stable
 import ee.schimke.composeai.rccreation.common.RemoteActionData
 import ee.schimke.composeai.rccreation.compose.modifier.RemoteScrollState
+import ee.schimke.composeai.rccreation.compose.state.InternalRemoteStateScope
 import ee.schimke.composeai.rccreation.compose.state.RemoteFloat
 import ee.schimke.composeai.rccreation.compose.state.RemoteStateScope
 
-internal class ScrollByAction(
-    public val scrollState: RemoteScrollState,
-    public val value: RemoteFloat,
-) : RemoteAction {
-    // KMP (rc-players): `RemoteWriter` takes `RemoteActionData`, where upstream builds
-    // `remote-creation-core`'s `Action`.
-    override fun RemoteStateScope.toRemoteActionData(): List<RemoteActionData> {
-        val positionState = scrollState.positionState
-        return listOf(
-            RemoteActionData.FloatExpressionChange(positionState.id, (positionState + value).id),
-        )
-    }
-}
-
-internal class ScrollToAction(
+internal data class ScrollByAction(
     public val scrollState: RemoteScrollState,
     public val value: RemoteFloat,
 ) : RemoteAction {
     // KMP (rc-players): `RemoteWriter` takes `RemoteActionData`, where upstream builds
     // `remote-creation-core`'s `Action`.
     override fun RemoteStateScope.toRemoteActionData(): List<RemoteActionData> =
-        listOf(RemoteActionData.FloatExpressionChange(scrollState.positionState.id, value.id))
+        with(this as InternalRemoteStateScope) {
+            val positionState = scrollState.positionState
+            return listOf(
+                RemoteActionData.FloatExpressionChange(
+                    positionState.id,
+                    (positionState + value).id,
+                ),
+            )
+        }
+}
+
+internal data class ScrollToAction(
+    public val scrollState: RemoteScrollState,
+    public val value: RemoteFloat,
+) : RemoteAction {
+    // KMP (rc-players): `RemoteWriter` takes `RemoteActionData`, where upstream builds
+    // `remote-creation-core`'s `Action`.
+    override fun RemoteStateScope.toRemoteActionData(): List<RemoteActionData> =
+        with(this as InternalRemoteStateScope) {
+            listOf(RemoteActionData.FloatExpressionChange(scrollState.positionState.id, value.id))
+        }
 }
 
 /**
@@ -53,6 +61,7 @@ internal class ScrollToAction(
  * @return An [RemoteAction] representing the scroll change.
  */
 @RestrictTo(RestrictTo.Scope.LIBRARY_GROUP)
+@Stable
 public fun RemoteScrollState.scrollBy(value: RemoteFloat): RemoteAction =
     ScrollByAction(this, value)
 
@@ -63,5 +72,6 @@ public fun RemoteScrollState.scrollBy(value: RemoteFloat): RemoteAction =
  * @return An [RemoteAction] representing the scroll change.
  */
 @RestrictTo(RestrictTo.Scope.LIBRARY_GROUP)
+@Stable
 public fun RemoteScrollState.scrollTo(value: RemoteFloat): RemoteAction =
     ScrollToAction(this, value)

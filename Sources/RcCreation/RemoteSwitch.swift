@@ -54,7 +54,7 @@ extension RemoteAction {
 }
 
 /// One view per state, of which the player shows the one the current state selects: a Swift
-/// `switch` or `if` over a value the player holds (AndroidX's `RemoteStateLayout`).
+/// `switch` or `if` over a value the player holds (AndroidX's `RemoteAllStatesLayout`).
 ///
 /// ```swift
 /// RemoteSwitch(tab) { tab in

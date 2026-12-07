@@ -5,6 +5,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcBitmapData
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
 import ee.schimke.composeai.rcplayer.protocol.RcDrawToBitmap
 import ee.schimke.composeai.rcplayer.protocol.RcFloatExpression
+import ee.schimke.composeai.rcplayer.protocol.RcFontData
 import ee.schimke.composeai.rcplayer.protocol.RcTouchExpression
 import ee.schimke.composeai.rcplayer.runtime.RcDocumentLinker
 import ee.schimke.composeai.rcplayer.runtime.RcLayoutNode
@@ -29,14 +30,26 @@ import ee.schimke.composeai.rcplayer.runtime.RcPlayerStateSeed
  * layout cache on font identity. That cache is filled during composition, so share a prepared
  * document between players on one composition thread.
  */
-public class RcPreparedDocument(public val document: RcDocument) {
+public class RcPreparedDocument
+internal constructor(
+  public val document: RcDocument,
+  /**
+   * The document this one is the next version of ([RcLiveDocument]): its decoded images and its
+   * fonts are taken over wherever this document still holds the same bytes, rather than decoded
+   * again. Null for a document prepared from scratch.
+   */
+  previous: RcPreparedDocument?,
+) {
+  public constructor(document: RcDocument) : this(document, null)
+
   internal val linked: RcLinkedDocument = RcDocumentLinker.link(document)
   internal val layout: RcLayoutNode.Root? = RcLayoutTree.build(linked)
   internal val touchExpressions: Map<Int?, List<RcTouchExpression>> =
     rcTouchExpressions(linked.operations)
   internal val declaresFloatAnimation: Boolean =
     document.operations.filterIsInstance<RcFloatExpression>().any { it.animation != null }
-  internal val fonts: RcDocumentFonts = decodeInlineFonts(document)
+  internal val fonts: RcDocumentFonts =
+    previous?.takeIf { sameFonts(it.document, document) }?.fonts ?: decodeInlineFonts(document)
 
   /**
    * What each player's [RcPlayerState] starts from, scanned once: a card's state copies it rather
@@ -60,13 +73,15 @@ public class RcPreparedDocument(public val document: RcDocument) {
    * only at paint time (a rounded clip's corners), where a size published from the measure pass is
    * enough: see [rcGeometryReachesLayout].
    */
-  internal val settlesFirstLayout: Boolean = rcGeometryReachesLayout(document.operations)
+  internal val settlesFirstLayout: Boolean =
+    layout != null && rcGeometryReachesLayout(document.operations)
 
   /**
    * Scroll variables the document reads, at least one per read scroll ([rcReadScrollVariables]):
    * only a scroll with one tells the document, per value, when its range or viewport changes.
    */
-  internal val readScrollVariables: Set<Int> = rcReadScrollVariables(document.operations)
+  internal val readScrollVariables: Set<Int> =
+    if (layout != null) rcReadScrollVariables(document.operations) else emptySet()
 
   /**
    * Whether the document can change its layout on its own, and so needs the lookahead pass behind
@@ -74,7 +89,10 @@ public class RcPreparedDocument(public val document: RcDocument) {
    * value changes or someone touches the document. See [rcChangesLayoutOnItsOwn].
    */
   internal val changesLayoutOnItsOwn: Boolean =
-    rcChangesLayoutOnItsOwn(document.operations) || touchExpressions.isNotEmpty()
+    // Only a layout tree's lookahead pass reads it; a canvas document, which a streaming host
+    // replaces on every frame, does not pay for the analysis.
+    layout != null &&
+      (rcChangesLayoutOnItsOwn(document.operations) || touchExpressions.isNotEmpty())
 
   /**
    * Whether any layout component can animate its bounds or visibility: one with no animation spec
@@ -93,11 +111,51 @@ public class RcPreparedDocument(public val document: RcDocument) {
       it.encoding == RcBitmapData.ENCODING_EMPTY
     }
   // Only the decoded images are shared; a blank canvas is allocated per player, never here.
+  /** How many inline images this document took over from the one before it, for measurement. */
+  internal var reusedImageCount: Int = 0
+    private set
+
   private val decodedImages: Map<Int, ImageBitmap> =
-    decodeInlineImages(
-      if (emptyBitmaps.isEmpty()) document
-      else RcDocument(document.header, document.operations.filter { it !in emptyBitmaps }),
-    )
+    if (previous != null) reuseInlineImages(previous)
+    else
+      decodeInlineImages(
+        if (emptyBitmaps.isEmpty()) document
+        else RcDocument(document.header, document.operations.filter { it !in emptyBitmaps }),
+      )
+
+  /**
+   * [decodedImages], taking over each of [previous]'s decoded images whose bitmap this document
+   * still holds, under whatever id it holds it now: an image decodes again only when its bytes
+   * changed.
+   */
+  private fun reuseInlineImages(previous: RcPreparedDocument): Map<Int, ImageBitmap> {
+    val inline =
+      document.operations.filterIsInstance<RcBitmapData>().filter {
+        it.encoding == RcBitmapData.ENCODING_INLINE
+      }
+    if (inline.isEmpty()) return emptyMap()
+    // Only the declaration that produced each of [previous]'s images: of two under one id, the
+    // last one decoded wins, so an earlier one's bytes are not what that id's image shows.
+    val old =
+      previous.document.operations
+        .filterIsInstance<RcBitmapData>()
+        .filter { it.encoding == RcBitmapData.ENCODING_INLINE }
+        .associateBy { it.imageId }
+        .values
+    val images = HashMap<Int, ImageBitmap>()
+    // In declaration order, so that here too the last declaration of an id wins.
+    for (bitmap in inline) {
+      val same =
+        old.firstOrNull { it === bitmap }
+          ?: old.firstOrNull { it.copy(imageId = bitmap.imageId) == bitmap }
+      val reused = same?.let { previous.decodedImages[it.imageId] }
+      if (reused != null) reusedImageCount++
+      val image =
+        reused ?: decodeInlineImages(RcDocument(document.header, listOf(bitmap)))[bitmap.imageId]
+      if (image != null) images[bitmap.imageId] = image
+    }
+    return images
+  }
 
   /**
    * One player's inline images: the decoded ones shared, and a fresh blank bitmap for each one the
@@ -183,6 +241,14 @@ public class RcPreparedDocument(public val document: RcDocument) {
     public fun decode(bytes: ByteArray): RcPreparedDocument =
       RcPreparedDocument(decodeCmpDocument(bytes))
   }
+}
+
+/** Whether [a] and [b] embed the same fonts under the same ids, so one's instances serve both. */
+private fun sameFonts(a: RcDocument, b: RcDocument): Boolean {
+  val before = a.operations.filterIsInstance<RcFontData>()
+  val after = b.operations.filterIsInstance<RcFontData>()
+  return before.size == after.size &&
+    before.indices.all { before[it] === after[it] || before[it] == after[it] }
 }
 
 /**

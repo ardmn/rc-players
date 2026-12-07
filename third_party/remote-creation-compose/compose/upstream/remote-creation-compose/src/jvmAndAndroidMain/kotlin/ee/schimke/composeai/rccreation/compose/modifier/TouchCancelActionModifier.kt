@@ -16,6 +16,7 @@
 
 package ee.schimke.composeai.rccreation.compose.modifier
 
+import androidx.compose.runtime.Stable
 import ee.schimke.composeai.rccreation.common.RemoteModifierOperation
 import ee.schimke.composeai.rccreation.compose.action.RemoteAction
 import ee.schimke.composeai.rccreation.compose.action.resolveAction
@@ -34,5 +35,6 @@ internal class TouchCancelActionModifier(public val action: RemoteAction) : Remo
  * @param action The [RemoteAction] to perform when the touch is cancelled.
  * @return a [RemoteModifier] that runs [action] when a touch is cancelled
  */
+@Stable
 public fun RemoteModifier.onTouchCancel(action: RemoteAction): RemoteModifier =
     then(TouchCancelActionModifier(action))
