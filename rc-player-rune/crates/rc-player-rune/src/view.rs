@@ -129,6 +129,41 @@ fn unwrap_content_children<'a>(
     (children, draws, comp_ids)
 }
 
+/// The visibility the node's last Visibility modifier resolves to.
+fn node_visibility(player: &RcPlayerState, node: &RcNode) -> RcVisibility {
+    node.modifiers
+        .iter()
+        .rev()
+        .find_map(|modifier| match modifier {
+            RcModifier::Visibility { visibility_id } => Some(RcVisibility::from_int(
+                player
+                    .store
+                    .integers
+                    .get(visibility_id)
+                    .copied()
+                    .unwrap_or(1),
+            )),
+            _ => None,
+        })
+        .unwrap_or(RcVisibility::Visible)
+}
+
+/// Gives a stack item its weighted share along the stack, outside any padding or scroll the item
+/// draws; `horizontal` is the stack's axis (RowLayout.java:501-511).
+fn grow_by_weight(player: &RcPlayerState, child: &RcNode, item: El, horizontal: bool) -> El {
+    match child.weight(horizontal) {
+        Some(weight) => {
+            let item = item.grow(player.store.resolve_word_finite(weight).max(0.0));
+            if horizontal {
+                item.min_w(0.0)
+            } else {
+                item.min_h(0.0)
+            }
+        }
+        None => item,
+    }
+}
+
 fn render_node<S: HasRcPlayer>(
     player: &RcPlayerState,
     node: &RcNode,
@@ -148,18 +183,7 @@ fn render_node<S: HasRcPlayer>(
     }
 
     // Check visibility modifier early so GONE nodes are omitted from layout.
-    let mut visibility = RcVisibility::Visible;
-    for m in &node.modifiers {
-        if let RcModifier::Visibility { visibility_id } = m {
-            let v = player
-                .store
-                .integers
-                .get(visibility_id)
-                .copied()
-                .unwrap_or(1);
-            visibility = RcVisibility::from_int(v);
-        }
-    }
+    let visibility = node_visibility(player, node);
     if visibility.is_gone() {
         return None;
     }
@@ -204,7 +228,7 @@ fn render_node<S: HasRcPlayer>(
                 if let Some(c) =
                     render_node::<S>(player, child, est_w, est_h, &format!("{path_key}.{i}"))
                 {
-                    container = container.child(c);
+                    container = container.child(grow_by_weight(player, child, c, true));
                 }
             }
             container
@@ -222,7 +246,7 @@ fn render_node<S: HasRcPlayer>(
                 if let Some(c) =
                     render_node::<S>(player, child, est_w, est_h, &format!("{path_key}.{i}"))
                 {
-                    container = container.child(c);
+                    container = container.child(grow_by_weight(player, child, c, false));
                 }
             }
             container
@@ -240,7 +264,7 @@ fn render_node<S: HasRcPlayer>(
                 if let Some(c) =
                     render_node::<S>(player, child, est_w, est_h, &format!("{path_key}.{i}"))
                 {
-                    container = container.child(c);
+                    container = container.child(grow_by_weight(player, child, c, true));
                 }
             }
             container
@@ -489,6 +513,21 @@ fn apply_modifiers<S: HasRcPlayer>(
     node_key: &str,
     unit_scale: f32,
 ) -> El {
+    // A stack filled by weights fills through every wrapper its padding or scroll adds.
+    let weights_fill = node.weights_fill(
+        |child| node_visibility(player, child).is_gone(),
+        |weight| player.store.resolve_word_finite(weight),
+    );
+    let fill = |element: El| {
+        if weights_fill.width {
+            element.w_full()
+        } else if weights_fill.height {
+            element.h_full()
+        } else {
+            element
+        }
+    };
+    current = fill(current);
     // Process modifiers in reverse order so earlier (outer) modifiers wrap later (inner) ones,
     // matching Compose's Modifier chain semantics.
     for (idx, modifier) in node.modifiers.iter().enumerate().rev() {
@@ -502,7 +541,8 @@ fn apply_modifiers<S: HasRcPlayer>(
                     dim_type::EXACT => current.w((v * unit_scale).max(0.0)),
                     dim_type::EXACT_DP => current.w(v.max(0.0)),
                     dim_type::FILL | dim_type::FILL_PARENT_MAX_WIDTH => current.w_full(),
-                    dim_type::WEIGHT => current.grow(v.max(0.0)).min_w(0.0),
+                    // The stack gives the whole item its share (`grow_by_weight`).
+                    dim_type::WEIGHT => current,
                     dim_type::WRAP | dim_type::INTRINSIC_MIN | dim_type::INTRINSIC_MAX => {
                         current.w_fit()
                     }
@@ -518,7 +558,7 @@ fn apply_modifiers<S: HasRcPlayer>(
                     dim_type::EXACT => current.h((v * unit_scale).max(0.0)),
                     dim_type::EXACT_DP => current.h(v.max(0.0)),
                     dim_type::FILL | dim_type::FILL_PARENT_MAX_HEIGHT => current.h_full(),
-                    dim_type::WEIGHT => current.grow(v.max(0.0)).min_h(0.0),
+                    dim_type::WEIGHT => current,
                     dim_type::WRAP | dim_type::INTRINSIC_MIN | dim_type::INTRINSIC_MAX => {
                         current.h_fit()
                     }
@@ -772,6 +812,7 @@ fn apply_modifiers<S: HasRcPlayer>(
             | RcModifier::AlignBy { .. }
             | RcModifier::CollapsiblePriority { .. } => {}
         }
+        current = fill(current);
     }
 
     current.key(node_key.to_string())

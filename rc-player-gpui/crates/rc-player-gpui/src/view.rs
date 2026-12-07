@@ -33,6 +33,7 @@ use crate::state::{
     argb_with_alpha,
 };
 use crate::wire::{click_type, dim_type, positioning, visibility};
+use rc_player_core::stack_weights::WeightsFill;
 
 #[derive(Debug, Default)]
 struct LongPressTracker {
@@ -1951,8 +1952,9 @@ fn render_node(
             RcModifier::Height { dim_type, .. } if *dim_type != dim_type::WRAP
         )
     });
-    let needs_fill_w = has_explicit_w || (!has_explicit_w && children_request_fill_width(node));
-    let needs_fill_h = has_explicit_h || (!has_explicit_h && children_request_fill_height(node));
+    let weights_fill = weights_fill(node, snap);
+    let needs_fill_w = has_explicit_w || weights_fill.width || children_request_fill_width(node);
+    let needs_fill_h = has_explicit_h || weights_fill.height || children_request_fill_height(node);
 
     let (bg_draws, owner_ids) = collect_container_draws(node);
 
@@ -2420,10 +2422,21 @@ fn render_node(
     let (wrapped, meta_summary) = if skip_mod_wrapper {
         (inner, ModifierSummary::default())
     } else {
-        apply_modifier_chain(inner, node, snap, state, handles, counter, parent_axis)
+        apply_modifier_chain(
+            inner,
+            node,
+            snap,
+            state,
+            handles,
+            counter,
+            parent_axis,
+            weights_fill,
+        )
     };
     let visible_el = if effective_vis == RcVisibility::Invisible {
-        div().opacity(0.0).child(wrapped).into_any_element()
+        // An invisible weighted item keeps its share of the stack (AndroidX skips only gone ones).
+        let hidden = size_by_stack_weight(div().opacity(0.0), node, parent_axis, snap);
+        hidden.child(wrapped).into_any_element()
     } else {
         wrapped
     };
@@ -3000,6 +3013,7 @@ struct ModifierSummary {
 
 /// Applies Remote Compose's ordered modifier chain around `inner` using composable GPUI `div()`
 /// layers so padding/background/clip/border ordering matches Jetpack Compose semantics.
+#[allow(clippy::too_many_arguments)]
 fn apply_modifier_chain(
     inner: AnyElement,
     node: &RcNode,
@@ -3008,6 +3022,7 @@ fn apply_modifier_chain(
     handles: &mut ViewHandles,
     counter: &mut usize,
     parent_axis: ParentAxis,
+    weights_fill: WeightsFill,
 ) -> (AnyElement, ModifierSummary) {
     let mut summary = ModifierSummary::default();
     if node.modifiers.is_empty() {
@@ -3028,6 +3043,20 @@ fn apply_modifier_chain(
     let mut current_has_padding = false;
 
     for m in &node.modifiers {
+        // The stack sizes the whole item by its weight (`size_by_stack_weight` on the outermost
+        // layer), wherever padding or a clip sits; any other weight leaves the item wrapped.
+        if matches!(
+            m,
+            RcModifier::Width {
+                dim_type: dim_type::WEIGHT,
+                ..
+            } | RcModifier::Height {
+                dim_type: dim_type::WEIGHT,
+                ..
+            }
+        ) {
+            continue;
+        }
         // AndroidX `StateLayout.measure` ignores its own Width/Height/Padding modifiers and wraps
         // its active branch directly.
         if is_state_layout
@@ -3065,8 +3094,15 @@ fn apply_modifier_chain(
         let is_innermost = layer_idx + 1 == total_layers;
 
         let mut layer_div = div().flex().flex_col().items_start();
+        if is_outermost {
+            layer_div = size_by_stack_weight(layer_div, node, parent_axis, snap);
+        }
         if !is_outermost {
             layer_div = layer_div.size_full();
+        } else if weights_fill.width {
+            layer_div = layer_div.w_full();
+        } else if weights_fill.height {
+            layer_div = layer_div.h_full();
         } else if let RcNodeKind::Text(props) = &node.kind {
             if !has_explicit_w {
                 layer_div = layer_div.max_w_full();
@@ -3106,13 +3142,6 @@ fn apply_modifier_chain(
                             let frac = if v > 0.0 && v <= 1.0 { v } else { 1.0 };
                             layer_div = layer_div.w(relative(frac));
                         }
-                        dim_type::WEIGHT => {
-                            if parent_axis == ParentAxis::Row {
-                                layer_div = layer_div.flex_grow(v.max(0.0)).flex_basis(px(0.0));
-                            } else {
-                                layer_div = layer_div.w_full();
-                            }
-                        }
                         _ => {}
                     }
                 }
@@ -3130,13 +3159,6 @@ fn apply_modifier_chain(
                         dim_type::FILL | dim_type::FILL_PARENT_MAX_HEIGHT => {
                             let frac = if v > 0.0 && v <= 1.0 { v } else { 1.0 };
                             layer_div = layer_div.h(relative(frac));
-                        }
-                        dim_type::WEIGHT => {
-                            if parent_axis == ParentAxis::Column {
-                                layer_div = layer_div.flex_grow(v.max(0.0)).flex_basis(px(0.0));
-                            } else {
-                                layer_div = layer_div.h_full();
-                            }
                         }
                         _ => {}
                     }
@@ -3568,6 +3590,40 @@ fn children_request_fill_height(node: &RcNode) -> bool {
             .any(|m| matches!(m, RcModifier::Height { .. }))
             && children_request_fill_height(child))
     })
+}
+
+/// The axes `node` fills because of its children's weights in this frame.
+fn weights_fill(node: &RcNode, snap: &RcFrameSnapshot) -> WeightsFill {
+    node.weights_fill(
+        |child| resolve_visibility(child, snap) == visibility::GONE,
+        |weight| snap.float(weight),
+    )
+}
+
+/// Sizes an item along its parent stack by the item's weight there: a Row or Column grows it by
+/// its share (RowLayout.java:501-511), and a collapsible stack sizes the slot itself, so the item
+/// fills it.
+fn size_by_stack_weight(
+    item: Div,
+    node: &RcNode,
+    parent_axis: ParentAxis,
+    snap: &RcFrameSnapshot,
+) -> Div {
+    let (horizontal, collapsible) = match parent_axis {
+        ParentAxis::Row => (true, false),
+        ParentAxis::Column => (false, false),
+        ParentAxis::CollapsibleRow => (true, true),
+        ParentAxis::CollapsibleColumn => (false, true),
+        ParentAxis::None | ParentAxis::BoxOverlay => return item,
+    };
+    match node.weight(horizontal) {
+        None => item,
+        Some(_) if collapsible && horizontal => item.w_full(),
+        Some(_) if collapsible => item.h_full(),
+        Some(weight) => item
+            .flex_grow(snap.float(weight).max(0.0))
+            .flex_basis(px(0.0)),
+    }
 }
 
 fn flattened_children(node: &RcNode) -> Vec<&RcNode> {

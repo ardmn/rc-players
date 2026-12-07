@@ -1,0 +1,128 @@
+use std::path::Path;
+use std::sync::Arc;
+
+use rc_player_rune::rune::{Env, Runtime};
+use rc_player_rune::{RcPlayerState, decode_document, rc_player_view};
+
+/// Long side of every fixture viewport: 300 points along the stack.
+const STACK_LENGTH: f32 = 300.0;
+/// Side of each square mark, and the fixture's cross-axis size.
+const MARK_SIZE: f32 = 50.0;
+/// Where the red, blue and green marks (children 0, 2 and 3) start along the stack on the AndroidX
+/// View player (`renders/rust-weighted-spacer-layout/androidx`): the weighted child takes the
+/// remaining space.
+const FILLED: &[(usize, f32)] = &[(0, 0.0), (2, 200.0), (3, 250.0)];
+/// The 150 points of marks stay packed and centred.
+const PACKED: &[(usize, f32)] = &[(0, 75.0), (2, 125.0), (3, 175.0)];
+/// The stack's 5-point padding sits inside the space it fills.
+const FILLED_INSIDE_PADDING: &[(usize, f32)] = &[(0, 5.0), (2, 195.0), (3, 245.0)];
+/// Two 5-point paddings around the Row's background sit inside the space it fills.
+const FILLED_INSIDE_TWO_PADDINGS: &[(usize, f32)] = &[(0, 10.0), (2, 190.0), (3, 240.0)];
+/// A Row 250 points wide keeps its own width, centred: the weighted child takes the rest of it.
+const FILLED_EXACT_ROW: &[(usize, f32)] = &[(0, 25.0), (2, 175.0), (3, 225.0)];
+/// The weighted child 1 takes 75 points, so the magenta mark (child 2) starts at 50 + 75; blue and
+/// green are children 4 and 5.
+const FIRST_WEIGHTED_CHILD_75: &[(usize, f32)] = &[(0, 0.0), (2, 125.0), (4, 200.0), (5, 250.0)];
+
+#[test]
+fn a_stack_fills_when_a_child_that_is_laid_out_has_a_weight() {
+    for (fixture, marks) in [
+        ("row-weight", FILLED),
+        ("column-weight", FILLED),
+        ("collapsible-row-weight", FILLED),
+        ("row-state-layout-weight", FILLED),
+        ("row-padding-before-weight", FILLED),
+        ("row-weight-before-padding", FILLED),
+        ("row-padding-clip-before-weight", FILLED),
+        ("row-scroll-before-weight", FILLED),
+        ("row-background-weight", FILLED),
+        ("row-padded-weight", FILLED_INSIDE_PADDING),
+        ("column-padded-weight", FILLED_INSIDE_PADDING),
+        ("row-double-padding-weight", FILLED_INSIDE_TWO_PADDINGS),
+        ("row-min-width-before-weight", FILLED),
+        ("row-weight-before-min-width", FILLED),
+        ("row-invisible-weight", FILLED),
+        ("column-invisible-weight", FILLED),
+        ("row-exact-width-weight", FILLED_EXACT_ROW),
+    ] {
+        assert_marks(fixture, marks);
+    }
+}
+
+#[test]
+fn a_stack_stays_packed_without_a_positive_weight_on_a_laid_out_child() {
+    for fixture in [
+        "row-gone-weight",
+        "row-conditional-weight-on",
+        "row-conditional-weight-off",
+        "row-zero-weight",
+    ] {
+        assert_marks(fixture, PACKED);
+    }
+}
+
+#[test]
+fn only_the_weight_along_the_stack_shares_the_space() {
+    // A Column child with width weight 1 and height weight 3 shares 100 points with a height
+    // weight 1. A Row child with width weight 1 takes all 75 points next to a 25-point child with a
+    // height weight.
+    for fixture in ["column-both-weights", "row-cross-axis-weight"] {
+        assert_marks(fixture, FIRST_WEIGHTED_CHILD_75);
+    }
+}
+
+/// Lays out `fixture` and checks where each mark's centre sits along the stack. Only the stack axis
+/// is compared: Rune puts padding outside an item's size, so a padded item grows the cross axis
+/// (tracked separately).
+fn assert_marks(fixture: &str, marks: &[(usize, f32)]) {
+    let horizontal = !fixture.starts_with("column");
+
+    let runtime = lay_out(fixture, horizontal);
+
+    for &(index, start) in marks {
+        let center = mark_center(&runtime, index).map(|(x, y)| if horizontal { x } else { y });
+        assert_eq!(
+            center,
+            Some(start + MARK_SIZE / 2.0),
+            "{fixture} child {index}"
+        );
+    }
+}
+
+/// Lays out an AndroidX-written fixture at its own viewport size.
+fn lay_out(fixture: &str, horizontal: bool) -> Runtime<RcPlayerState> {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../renders/rust-weighted-spacer-layout/androidx")
+        .join(format!("{fixture}.rc"));
+    let bytes = std::fs::read(&path).expect("read the AndroidX fixture");
+    let document = decode_document(&bytes).expect("decode the AndroidX fixture");
+    let viewport = if horizontal {
+        (STACK_LENGTH, MARK_SIZE)
+    } else {
+        (MARK_SIZE, STACK_LENGTH)
+    };
+    let env = Env {
+        system_dark: false,
+        scale: 1.0,
+    };
+    let mut runtime = Runtime::new(
+        RcPlayerState::new(Arc::new(document)),
+        rc_player_view,
+        viewport,
+        env,
+    );
+    runtime.frame(0.0);
+
+    runtime
+}
+
+/// The centre of the stack's child `index`, found by its layout key.
+fn mark_center(runtime: &Runtime<RcPlayerState>, index: usize) -> Option<(f32, f32)> {
+    let suffix = format!("-r0.0.0.{index}");
+    runtime
+        .elements()
+        .into_iter()
+        .filter_map(|element| element.key)
+        .find(|key| key.ends_with(&suffix))
+        .and_then(|key| runtime.find(&key))
+}

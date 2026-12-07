@@ -1,0 +1,179 @@
+use std::fs;
+use std::path::Path;
+use std::process::{self, Command};
+
+use image::RgbaImage;
+
+/// Long side of every fixture viewport: 300 px along the stack.
+const STACK_LENGTH: u32 = 300;
+/// Side of each square mark, and the fixture's cross-axis size.
+const MARK_SIZE: u32 = 50;
+
+const RED: [u8; 4] = [255, 0, 0, 255];
+const BLUE: [u8; 4] = [0, 0, 255, 255];
+const GREEN: [u8; 4] = [0, 255, 0, 255];
+const MAGENTA: [u8; 4] = [255, 0, 255, 255];
+const YELLOW: [u8; 4] = [255, 255, 0, 255];
+const CYAN: [u8; 4] = [0, 255, 255, 255];
+
+/// Where each mark starts along the stack on the AndroidX View player
+/// (`renders/rust-weighted-spacer-layout/androidx`): the weighted child takes the remaining space.
+const FILLED: &[([u8; 4], u32)] = &[(RED, 0), (BLUE, 200), (GREEN, 250)];
+/// The 150 px of marks stay packed and centred.
+const PACKED: &[([u8; 4], u32)] = &[(RED, 75), (BLUE, 125), (GREEN, 175)];
+/// The stack's 5 px padding sits inside the space it fills.
+const FILLED_INSIDE_PADDING: &[([u8; 4], u32)] = &[(RED, 5), (BLUE, 195), (GREEN, 245)];
+/// Two 5 px paddings around the Row's background sit inside the space it fills.
+const FILLED_INSIDE_TWO_PADDINGS: &[([u8; 4], u32)] = &[(RED, 10), (BLUE, 190), (GREEN, 240)];
+/// A Row 250 px wide keeps its own width, centred: the weighted child takes the rest of it.
+const FILLED_EXACT_ROW: &[([u8; 4], u32)] = &[(RED, 25), (BLUE, 175), (GREEN, 225)];
+/// The weighted child before the magenta mark takes 75 px, so the mark starts at 50 + 75.
+const FIRST_WEIGHTED_CHILD_75: &[([u8; 4], u32)] =
+    &[(RED, 0), (MAGENTA, 125), (BLUE, 200), (GREEN, 250)];
+
+#[test]
+fn a_stack_fills_when_a_child_that_is_laid_out_has_a_weight() {
+    for (fixture, marks) in [
+        ("row-weight", FILLED),
+        ("column-weight", FILLED),
+        ("collapsible-row-weight", FILLED),
+        ("row-state-layout-weight", FILLED),
+        ("row-padding-before-weight", FILLED),
+        ("row-weight-before-padding", FILLED),
+        ("row-padding-clip-before-weight", FILLED),
+        ("row-scroll-before-weight", FILLED),
+        ("row-background-weight", FILLED),
+        ("row-padded-weight", FILLED_INSIDE_PADDING),
+        ("column-padded-weight", FILLED_INSIDE_PADDING),
+        ("row-double-padding-weight", FILLED_INSIDE_TWO_PADDINGS),
+        // row-min-width-*: GPUI keeps a weighted child's minimum width; AndroidX does not
+        // (tracked separately).
+        ("row-invisible-weight", FILLED),
+        ("column-invisible-weight", FILLED),
+        ("row-exact-width-weight", FILLED_EXACT_ROW),
+    ] {
+        assert_marks(fixture, marks);
+    }
+}
+
+#[test]
+fn a_stack_stays_packed_without_a_positive_weight_on_a_laid_out_child() {
+    for fixture in [
+        "row-gone-weight",
+        "row-conditional-weight-on",
+        "row-conditional-weight-off",
+        "row-zero-weight",
+    ] {
+        assert_marks(fixture, PACKED);
+    }
+}
+
+#[test]
+fn only_the_weight_along_the_stack_shares_the_space() {
+    // A Column child with width weight 1 and height weight 3 shares 100 px with a height weight 1.
+    // A Row child with width weight 1 takes all 75 px next to a 25 px child with a height weight.
+    // AndroidX leaves the child with only a cross-axis weight empty: yellow and cyan are not drawn.
+    for (fixture, color_not_drawn) in [
+        ("column-both-weights", YELLOW),
+        ("row-cross-axis-weight", CYAN),
+    ] {
+        assert_marks(fixture, FIRST_WEIGHTED_CHILD_75);
+
+        let horizontal = !fixture.starts_with("column");
+        let pixels = render(fixture, horizontal);
+
+        assert_eq!(
+            covered(&pixels, color_not_drawn, horizontal),
+            Vec::<u32>::new(),
+            "{fixture}"
+        );
+    }
+}
+
+#[test]
+fn a_collapsible_row_stretches_its_weighted_child_over_its_share() {
+    // AndroidX draws the yellow weighted child from 50 to 200 (`collapsible-row-weight.png`).
+    let pixels = render("collapsible-row-weight", true);
+
+    let share: Vec<u32> = (MARK_SIZE..STACK_LENGTH - 2 * MARK_SIZE).collect();
+    assert_eq!(covered(&pixels, YELLOW, true), share);
+}
+
+/// Renders `fixture` and checks that each mark covers exactly `MARK_SIZE` px from its start, along
+/// the stack's centre line.
+fn assert_marks(fixture: &str, marks: &[([u8; 4], u32)]) {
+    let horizontal = !fixture.starts_with("column");
+
+    let pixels = render(fixture, horizontal);
+
+    for &(color, start) in marks {
+        let expected: Vec<u32> = (start..start + MARK_SIZE).collect();
+        assert_eq!(
+            covered(&pixels, color, horizontal),
+            expected,
+            "{fixture} mark {color:?}"
+        );
+    }
+}
+
+/// The positions along the stack's centre line where `color` is drawn.
+fn covered(pixels: &RgbaImage, color: [u8; 4], horizontal: bool) -> Vec<u32> {
+    (0..STACK_LENGTH)
+        .filter(|&along| {
+            let (x, y) = if horizontal {
+                (along, MARK_SIZE / 2)
+            } else {
+                (MARK_SIZE / 2, along)
+            };
+            pixels.get_pixel(x, y).0 == color
+        })
+        .collect()
+}
+
+/// Renders an AndroidX-written fixture at its own viewport size.
+fn render(fixture: &str, horizontal: bool) -> RgbaImage {
+    let (width, height) = if horizontal {
+        (STACK_LENGTH, MARK_SIZE)
+    } else {
+        (MARK_SIZE, STACK_LENGTH)
+    };
+    let input = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../renders/rust-weighted-spacer-layout/androidx")
+        .join(format!("{fixture}.rc"));
+    let png = std::env::temp_dir().join(format!("rc-gpui-{fixture}-{}.png", process::id()));
+    let mut renderer = Command::new(env!("CARGO_BIN_EXE_rc-gpui-render"));
+    if cfg!(target_os = "linux") && std::env::var_os("VK_ICD_FILENAMES").is_none() {
+        for driver in [
+            "lvp_icd.json",
+            "lvp_icd.x86_64.json",
+            "lvp_icd.aarch64.json",
+        ] {
+            let path = Path::new("/usr/share/vulkan/icd.d").join(driver);
+            if path.is_file() {
+                renderer.env("VK_ICD_FILENAMES", path);
+                break;
+            }
+        }
+    }
+    let result = renderer
+        .arg("--input")
+        .arg(&input)
+        .arg("--output")
+        .arg(&png)
+        .args([
+            "--width",
+            &width.to_string(),
+            "--height",
+            &height.to_string(),
+        ])
+        .output()
+        .expect("start the headless GPUI renderer");
+    assert!(
+        result.status.success(),
+        "{fixture}: {}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    let image = image::open(&png);
+    fs::remove_file(png).expect("remove the temporary render");
+    image.expect("read the rendered PNG").to_rgba8()
+}
