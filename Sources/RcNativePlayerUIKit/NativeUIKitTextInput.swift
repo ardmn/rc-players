@@ -121,9 +121,13 @@
       }
     }
 
-    /// Opens an editor on `target`, from a tap or an accessibility activation.
+    /// Opens an editor on `target`, from a tap or an accessibility activation. An editor open on
+    /// another input closes first and queues its draft, as a tap elsewhere does.
     func beginEditing(on target: NativeComponentView) {
-      guard isEnabled, target.hasEnabledTextInput else { return }
+      guard isEnabled, target.hasEnabledTextInput,
+        edit?.componentID != target.textInputComponentID
+      else { return }
+      end()
       open(componentID: target.textInputComponentID)
     }
 

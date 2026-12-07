@@ -43,6 +43,11 @@ enum TextInputTestDocument {
   static let firstBranchTextID = 7
   static let secondBranchTextID = 8
   static let canvasID = 9
+  /// The second input ``twoInputs()`` adds after the mirror, its label and its string.
+  static let secondInputComponentID = 11
+  static let secondLabelComponentID = 12
+  static let secondInputTextID = 24
+  static let secondInitialText = "second"
   static let initialText = "initial"
   /// The name ``named(branches:siblingDrawTime:actionComponentID:)`` declares the input's
   /// string under.
@@ -119,6 +124,30 @@ enum TextInputTestDocument {
       wire.canvasDrawingASquare(id: canvasID, side: 10, from: siblingDrawTime)
     }
     wire.end(2)
+    return wire.data
+  }
+
+  /// The input, its label and the mirror, then a second input with its own string and label.
+  static func twoInputs() -> Data {
+    let wire = NativeTestWire()
+    wire.header(width: documentWidth, height: documentHeight)
+    wire.string(id: inputTextID, initialText)
+    wire.string(id: secondInputTextID, secondInitialText)
+    wire.beginRoot()
+    wire.beginColumn(id: columnID, spacing: columnSpacing)
+    wire.beginSingleLineTextInput(
+      id: inputComponentID, editing: inputTextID, width: inputWidth, height: inputHeight)
+    wire.singleLineCoreText(
+      id: labelComponentID, reading: inputTextID, fontSize: labelFontSize, width: labelWidth)
+    wire.end()
+    wire.text(id: mirrorComponentID, reading: inputTextID)
+    wire.beginSingleLineTextInput(
+      id: secondInputComponentID, editing: secondInputTextID, width: inputWidth,
+      height: inputHeight)
+    wire.singleLineCoreText(
+      id: secondLabelComponentID, reading: secondInputTextID, fontSize: labelFontSize,
+      width: labelWidth)
+    wire.end(3)
     return wire.data
   }
 

@@ -426,6 +426,27 @@
       #expect(label.isHidden)
     }
 
+    @Test func activatingAnotherInputsLabelMovesTheEditorAndKeepsTheFirstDraft() async throws {
+      let (_, window, document) = try await openEditable(data: Document.twoInputs())
+      defer { window.isHidden = true }
+      let firstLabel = try label(in: document)
+      let secondLabel = try #require(
+        textLabel(in: document, componentID: Document.secondLabelComponentID))
+      let firstEditor = try await startEditing(document, on: firstLabel)
+      firstEditor.text = "first draft"
+
+      #expect(secondLabel.accessibilityActivate())
+
+      try await waitUntil("the editor opens over the second input") { secondLabel.isHidden }
+      let fields = descendants(of: document).compactMap { $0 as? UITextField }
+      #expect(fields.count == 1)
+      #expect(fields.first?.text == Document.secondInitialText)
+      #expect(!firstLabel.isHidden)
+      try await waitUntil("the first input's draft reaches the document") {
+        firstLabel.text == "first draft"
+      }
+    }
+
     @Test func activatingALabelOutsideAnInputKeepsUIKitsDefault() async throws {
       let (_, window, document) = try await openEditable(data: Document.named())
       defer { window.isHidden = true }
