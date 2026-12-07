@@ -172,17 +172,19 @@ import Testing
     #expect(components(try session.snapshot().root).first?.text?.value == "On")
   }
 
-  /// AndroidX `RemoteBoolean.select` picks a constant condition's text when writing.
-  @Test func aConstantConditionSelectsItsTextWhenWritten() throws {
+  /// A constant condition's text is picked when writing: AndroidX RemoteBooleanTest
+  /// `stringSelect_true` / `stringSelect_false` (remote-creation-expression, androidx-main 63b65cc).
+  @Test(arguments: [(true, "true"), (false, "false")])
+  func aConstantConditionSelectsItsTextWhenWritten(condition: Bool, expectedText: String) throws {
     let document = RemoteDocument(width: 200, height: 50) {
-      RemoteText(RemoteBool(true).select(ifTrue: "On", ifFalse: "Off"))
+      RemoteText(RemoteBool(condition).select(ifTrue: "true", ifFalse: "false"))
     }
 
     #expect(try !operations(document).contains { $0.opCode == .textLookupInt })
-    #expect(try first(document).text?.value == "On")
+    #expect(try first(document).text?.value == expectedText)
   }
 
-  /// AndroidX `RemoteBoolean.select` writes one text when both branches are the same.
+  /// Equal branches write one text: AndroidX RemoteBooleanTest `peepholeOptimization_sameBranch`.
   @Test func equalBranchesSelectTheirTextWhenWritten() throws {
     let isOn = RemoteVariable("isOn", default: false)
     let document = RemoteDocument(width: 200, height: 50) {

@@ -30,7 +30,7 @@ import Testing
   /// Whether each node painted `argb` is shown: neither it nor an ancestor is gone.
   private func shown(_ argb: UInt32, in session: NativeSwiftDocumentSession) throws -> [Bool] {
     func walk(_ node: NativeSwiftNodeSnapshot, hidden: Bool) -> [Bool] {
-      let hidden = hidden || node.visibility == NativeSwiftVisibility.gone
+      let hidden = hidden || node.visibility != NativeSwiftVisibility.visible
       return (node.backgroundARGB == argb ? [!hidden] : [])
         + node.children.flatMap { walk($0, hidden: hidden) }
     }
@@ -44,7 +44,7 @@ import Testing
     }
   }
 
-  /// The nodes the player shows: none under a gone node, as a switch's other states are.
+  /// The nodes the player shows: none under an invisible or gone node, as a switch's other states are.
   private func shownNodes(_ session: NativeSwiftDocumentSession) throws
     -> [NativeSwiftNodeSnapshot]
   {

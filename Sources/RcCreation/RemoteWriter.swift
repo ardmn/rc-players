@@ -304,16 +304,16 @@ package final class RemoteWriter {
       let second = try stringID(RemoteString(node: rhs))
       id = newDataID()
       declare(.textMerge(TextMerge(textId: id, srcId1: first, srcId2: second)))
-    case .selected(let condition, let ifTrue, let ifFalse):
-      // AndroidX's encoding: a list of the two texts, false first, indexed by the condition.
-      let falseText = try stringID(RemoteString(node: ifFalse))
-      let trueText = try stringID(RemoteString(node: ifTrue))
+    case .lookup(let index, let texts):
+      // AndroidX's encoding of `select`: a list of the texts, indexed by `index`.
+      let textIDs = try texts.map { (text) throws(RemoteEncodingError) in
+        try stringID(RemoteString(node: text))
+      }
       let listID = newDataID()
-      declare(.idListData(IdListData(id: listID, ids: [falseText, trueText])))
+      declare(.idListData(IdListData(id: listID, ids: textIDs)))
       id = newDataID()
       declare(
-        .textLookupInt(
-          TextLookupInt(textId: id, dataSetId: listID, indexId: try intID(condition))))
+        .textLookupInt(TextLookupInt(textId: id, dataSetId: listID, indexId: try intID(index))))
     }
     stringIDs[value.node] = id
     return id
@@ -424,7 +424,7 @@ package final class RemoteWriter {
   }
 
   func intID(_ variable: RemoteVariable<RemoteVisibility>) throws(RemoteEncodingError) -> Int32 {
-    try intID(.variable(name: variable.name, declaration: .visibility(variable.defaultValue)))
+    try intID(.visibilityVariable(variable))
   }
 
   /// An integer id's long form, as the integer actions take it (`IdEncoding.longIdOffset` + id).
@@ -1201,8 +1201,8 @@ package final class RemoteWriter {
         (type, valueID) = (HostNamedAction.stringType, try stringID(string))
       }
       return .hostNamedAction(HostNamedAction(textId: nameID, type: type, valueId: valueID))
-    case .setFloatTo(let variable, let newFloat):
-      let target = try floatID(variable)
+    case .setFloatTo(let targetNode, let newFloat):
+      let target = try floatID(targetNode)
       if let constant = newFloat.constant {
         return .valueFloatChangeActionOperation(
           ValueFloatChangeActionOperation(targetValueId: target, value: try Self.finite(constant)))
@@ -1210,8 +1210,8 @@ package final class RemoteWriter {
       return .valueFloatExpressionChangeActionOperation(
         ValueFloatExpressionChangeActionOperation(
           targetValueId: target, valueExpressionId: try floatExpressionID(newFloat.node)))
-    case .setIntTo(let variable, let value):
-      let target = try intID(variable)
+    case .setIntTo(let targetNode, let value):
+      let target = try intID(targetNode)
       if case .constant(let constant) = value.node {
         return .valueIntegerChangeActionOperation(
           ValueIntegerChangeActionOperation(targetValueId: target, value: try Self.int32(constant)))
@@ -1221,8 +1221,8 @@ package final class RemoteWriter {
           targetValueId: Self.longID(target),
           valueExpressionId: Self.longID(try intExpressionID(value.node)))
       )
-    case .setString(let variable, let value):
-      let target = try stringID(RemoteString(node: variable))
+    case .setString(let targetNode, let value):
+      let target = try stringID(RemoteString(node: targetNode))
       return .valueStringChangeActionOperation(
         ValueStringChangeActionOperation(targetValueId: target, valueId: try stringID(value)))
     }

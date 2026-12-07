@@ -215,12 +215,13 @@ public struct RemoteBool: Hashable, Sendable, ExpressibleByBooleanLiteral {
     RemoteBool(int: .max(lhs.int, rhs.int))
   }
 
-  /// `ifTrue` while this is true, else `ifFalse`, as the player reads it; AndroidX
-  /// `RemoteBoolean.select`.
+  /// `ifTrue` while this is true, else `ifFalse`, as the player reads it. A changing text is read
+  /// again when the condition changes. Ported from AndroidX `RemoteBoolean.select`
+  /// (compose/remote/remote-creation-expression RemoteBoolean.kt:323, androidx-main 63b65cc).
   public func select(ifTrue: RemoteString, ifFalse: RemoteString) -> RemoteString {
     if case .constant(let constant) = int.node { return constant != 0 ? ifTrue : ifFalse }
     if ifTrue == ifFalse { return ifTrue }
-    return RemoteString(node: .selected(int.node, ifTrue: ifTrue.node, ifFalse: ifFalse.node))
+    return RemoteString(node: .lookup(int.node, in: [ifFalse.node, ifTrue.node]))
   }
 }
 

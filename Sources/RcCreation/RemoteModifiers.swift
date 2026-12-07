@@ -70,7 +70,8 @@ public struct RemoteAction: Hashable, Sendable {
     case setString(RemoteString.Node, RemoteString)
     /// Writes a float variable or a ``RemoteState`` slot from an expression.
     case setFloatTo(RemoteFloat.Node, RemoteFloat)
-    /// Writes an integer variable (an `Int`, a `Bool` or a state enum's case) from an expression.
+    /// Writes an integer variable or ``RemoteState`` slot (an `Int`, a `Bool` or a state enum's
+    /// case) from an expression.
     case setIntTo(RemoteInt.Node, RemoteInt)
   }
 
@@ -124,7 +125,7 @@ public struct RemoteAction: Hashable, Sendable {
   ) -> RemoteAction {
     RemoteAction(
       kind: .setIntTo(
-        .variable(name: variable.name, declaration: .visibility(variable.defaultValue)),
+        .visibilityVariable(variable),
         RemoteInt(Int(value.wire))))
   }
 

@@ -109,19 +109,28 @@ import Testing
     #expect(try probe.texts().contains("Name after 1"))
   }
 
-  /// A view type whose optional property holds state only in some values still installs it there.
-  @Test func optionalStateInstallsWhenPresent() throws {
+  /// An enum view's cases hold different values, so a stateless case does not hide another's state.
+  @Test func enumCaseStateInstallsAfterAStatelessCase() throws {
     let probe = try ControlSessionProbe(
       RemoteDocument.stateTestScreen {
         RemoteVStack(spacing: 0) {
-          MaybeCounter(counter: nil)
-          MaybeCounter(counter: RemoteState(wrappedValue: 0))
+          CounterOrText.text
+          CounterOrText.counter(RemoteState(wrappedValue: 0))
         }
       })
 
-    try probe.tap("Maybe 0")
+    try probe.tap("Case 0")
 
-    #expect(try probe.texts().contains("Maybe 1"))
+    #expect(try probe.texts().contains("Case 1"))
+  }
+
+  /// Only a stored `RemoteState` is installed; one inside an optional is refused when read.
+  @Test func stateInsideAnOptionalIsRefused() {
+    #expect(throws: RemoteEncodingError.stateOutsideView) {
+      try RemoteDocument.stateTestScreen {
+        MaybeCounter(counter: RemoteState(wrappedValue: 0))
+      }.encode()
+    }
   }
 
   /// SwiftUI: a removed branch's state is destroyed, so the reinserted child starts fresh.
@@ -277,7 +286,23 @@ private struct Counters: RemoteView {
   }
 }
 
-/// A view whose counter state exists only in the values that hold one.
+/// A view whose counter state exists only in its `counter` case.
+private enum CounterOrText: RemoteView {
+  case text
+  case counter(RemoteState<RemoteInt>)
+
+  var body: some RemoteView {
+    switch self {
+    case .text: RemoteText("No counter")
+    case .counter(let count):
+      RemoteButton(
+        "Case \(count.wrappedValue)",
+        action: .set(count.projectedValue, to: count.wrappedValue + 1))
+    }
+  }
+}
+
+/// A view holding its counter in an optional, which is not a state declaration.
 private struct MaybeCounter: RemoteView {
   let counter: RemoteState<RemoteInt>?
 
