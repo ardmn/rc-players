@@ -161,18 +161,18 @@
         },
         onError: { events.errors.append($0) })
       window = NSWindow(
-        contentRect: document.bounds, styleMask: [.titled], backing: .buffered, defer: false)
+        contentRect: document.bounds, styleMask: .borderless, backing: .buffered, defer: false)
       window.isReleasedWhenClosed = false
       window.contentView = document
-      // AppKit routes mouse events only to an ordered window; one far off screen stays unseen and
-      // never activates the test process.
+      // AppKit routes mouse events only to an ordered window. A borderless one far off screen stays
+      // there unseen and never activates the test process.
       window.setFrameOrigin(offscreenOrigin)
       window.orderFrontRegardless()
       document.layoutSubtreeIfNeeded()
     }
 
     deinit {
-      // Swift Testing releases a main-actor test's locals on the main thread.
+      // Hosts live only as locals of `@MainActor` tests, so the last release is on the main thread.
       MainActor.assumeIsolated { window.orderOut(nil) }
     }
 
@@ -197,23 +197,23 @@
 
     /// Clicks the field's label and returns the window's field editor that took focus.
     func beginEditing(sourceLocation: SourceLocation = #_sourceLocation) throws -> NSTextView {
-      click(try label(EditableTextDocument.fieldLabelID, sourceLocation: sourceLocation))
+      try click(
+        label(EditableTextDocument.fieldLabelID, sourceLocation: sourceLocation),
+        sourceLocation: sourceLocation)
       let field = try #require(activeField, sourceLocation: sourceLocation)
       return try #require(field.currentEditor() as? NSTextView, sourceLocation: sourceLocation)
     }
 
     /// Sends a left mouse down and up at the centre of `target`, as a user's click arrives.
-    func click(_ target: NSView) {
+    func click(_ target: NSView, sourceLocation: SourceLocation = #_sourceLocation) throws {
       let center = NSPoint(x: target.bounds.midX, y: target.bounds.midY)
       let location = target.convert(center, to: nil)
       for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
-        guard
-          let event = NSEvent.mouseEvent(
-            with: type, location: location, modifierFlags: [],
-            timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
-            context: nil, eventNumber: 0, clickCount: 1, pressure: 1)
-        else { return }
-        NSApplication.shared.sendEvent(event)
+        let event = NSEvent.mouseEvent(
+          with: type, location: location, modifierFlags: [],
+          timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+          context: nil, eventNumber: 0, clickCount: 1, pressure: 1)
+        NSApplication.shared.sendEvent(try #require(event, sourceLocation: sourceLocation))
       }
     }
 

@@ -63,7 +63,7 @@
       let field = try #require(host.activeField)
       editor.replaceAllText(with: "edited")
 
-      host.click(try host.label(EditableTextDocument.mirrorLabelID))
+      try host.click(host.label(EditableTextDocument.mirrorLabelID))
 
       #expect(field.superview == nil)
       #expect(!fieldLabel.isHidden)
@@ -75,14 +75,24 @@
       let firstEditor = try host.beginEditing()
       let firstField = try #require(host.activeField)
       firstEditor.replaceAllText(with: "edited")
-      #expect(host.window.makeFirstResponder(nil))
-      #expect(firstField.superview == nil)
+      try host.click(host.label(EditableTextDocument.mirrorLabelID))
 
       _ = try host.beginEditing()
 
       let reopenedField = try #require(host.activeField)
       #expect(reopenedField !== firstField)
       #expect(reopenedField.stringValue == "edited")
+    }
+
+    @Test func resigningFirstResponderRemovesTheField() throws {
+      let host = try AppKitTextInputHost(EditableTextDocument.data())
+      _ = try host.beginEditing()
+      let field = try #require(host.activeField)
+
+      #expect(host.window.makeFirstResponder(nil))
+
+      #expect(field.superview == nil)
+      #expect(host.activeField == nil)
     }
 
     @Test func aStateLayoutRebuildKeepsTheActiveEditorAndItsSelection() throws {
@@ -110,16 +120,19 @@
       #expect(editor.selectedRange() == NSRange(location: retyped.utf16.count, length: 0))
     }
 
-    /// An execution limit that admits the two initial labels but not a 12-character edit shown
-    /// in both of them.
+    /// An execution limit that admits the initial text in both labels but not `longEdit`.
     enum LimitBelowALongEdit: CaseIterable {
       case textBytes, frameWork
 
+      static let longEdit = String(repeating: "abc", count: 4)
+
       func executionLimits() throws -> RemoteComposeNativeExecutionLimits {
-        let textBytesForTwoShortLabels = 20
+        let labelsShowingTheText = 2
+        let textBytesShortOfTheLongEdit = labelsShowingTheText * Self.longEdit.utf8.count - 1
+        // The work of the document with both labels on `initialText`, which `longEdit` exceeds.
         let frameWorkForTwoShortLabels = 24
         return try RemoteComposeNativeExecutionLimits().copy(
-          maximumTextBytes: self == .textBytes ? textBytesForTwoShortLabels : nil,
+          maximumTextBytes: self == .textBytes ? textBytesShortOfTheLongEdit : nil,
           maximumFrameWork: self == .frameWork ? frameWorkForTwoShortLabels : nil)
       }
     }
@@ -132,7 +145,7 @@
       let mirror = try host.label(EditableTextDocument.mirrorLabelID)
       let editor = try host.beginEditing()
 
-      editor.replaceAllText(with: String(repeating: "abc", count: 4))
+      editor.replaceAllText(with: LimitBelowALongEdit.longEdit)
 
       #expect(host.errors.count == 1)
       #expect(editor.string == EditableTextDocument.initialText)
@@ -177,7 +190,7 @@
       let host = try AppKitTextInputHost(EditableTextDocument.data(), editable: false)
       let fieldLabel = try host.label(EditableTextDocument.fieldLabelID)
 
-      host.click(fieldLabel)
+      try host.click(fieldLabel)
 
       #expect(host.activeField == nil)
       #expect(!fieldLabel.isHidden)

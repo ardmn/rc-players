@@ -86,13 +86,13 @@ import Testing
 
   @Test func textInputRefusesUnboundedEditsAndNonEditableIDs() throws {
     let session = try openTextInput()
-    let emojiPastTheStringLimit =
+    let emojiCountPastTheStringLimit =
       NativeSwiftDocumentDecoder.maximumStringBytes / "🏡".utf8.count + 1
 
     #expect(!session.editTextInput("line one\nline two", componentID: textInputID))
     #expect(
       !session.editTextInput(
-        String(repeating: "🏡", count: emojiPastTheStringLimit), componentID: textInputID))
+        String(repeating: "🏡", count: emojiCountPastTheStringLimit), componentID: textInputID))
     #expect(!session.editTextInput("ignored", componentID: boundLabelID))
     #expect(session.textInputValue(componentID: textInputID) == "initial")
   }
@@ -106,7 +106,7 @@ import Testing
   @Test(arguments: UnsupportedTextInput.allCases)
   func unsupportedTextInputIsRefusedAtOpen(_ input: UnsupportedTextInput) {
     let singleLine: (Attribute, Int) = (.inputFlags, Attribute.singleLine)
-    // AndroidX TextInputLayout.KEYBOARD_PASSWORD.
+    // AndroidX `TextInputLayout.KEYBOARD_PASSWORD` (<https://android.googlesource.com/platform/frameworks/support/+/66ea9cc404a424fed77dbc050d7e6d3143ec8a6f/compose/remote/remote-core/src/main/java/androidx/compose/remote/core/operations/layout/managers/TextInputLayout.java#80>).
     let passwordKeyboard = 7
 
     #expect(throws: NativeSwiftCoreError.self) {
