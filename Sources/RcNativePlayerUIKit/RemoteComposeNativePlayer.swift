@@ -1353,7 +1353,7 @@
           textEditingRevision: textEditingRevision),
         exceedingCapacity: input.isTextInput
       ) { last, next in
-        if Self.isDraft(next, replacing: last) {
+        if next.input.replacesDraft(last.input) {
           replacedDraft = last
           return next
         }
@@ -1366,16 +1366,6 @@
       replacedDraft?.reply?(.deferred)
       startPump(for: presentation)
       return true
-    }
-
-    /// Whether `later` is a newer draft of the input `earlier` drafts, so only `later` is applied.
-    private static func isDraft(
-      _ later: NativePendingInput, replacing earlier: NativePendingInput
-    ) -> Bool {
-      guard case .textInput(_, let laterComponentID) = later.input,
-        case .textInput(_, let earlierComponentID) = earlier.input
-      else { return false }
-      return laterComponentID == earlierComponentID
     }
 
     /// `earlier` and `later` as one queued input when both are scroll layouts, which nobody

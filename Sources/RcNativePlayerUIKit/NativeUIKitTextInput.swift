@@ -425,6 +425,17 @@
     }
   }
 
+  extension NativePlayerEngine.Input {
+    /// Whether this is a newer draft of the input `earlier` drafts, so it replaces `earlier` in the
+    /// queue.
+    func replacesDraft(_ earlier: Self) -> Bool {
+      guard case .textInput(_, let componentID) = self,
+        case .textInput(_, let earlierComponentID) = earlier
+      else { return false }
+      return componentID == earlierComponentID
+    }
+  }
+
   extension UITextField {
     /// Puts the field in `input`'s focus group instead of a group of its own, so Tab from the
     /// field moves past the input rather than back onto the field.
