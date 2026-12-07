@@ -158,6 +158,39 @@
       #expect(mirror.text == "newer")
     }
 
+    @Test func aRefusedDraftLeavesTheFieldAloneWhileANewerDraftIsUnanswered() async throws {
+      let limits = try RemoteComposeNativeExecutionLimits(maximumTextBytes: 40)
+      let draftOverTheLimit = String(repeating: "x", count: 64)
+      let (view, window, document) = try await openEditable(
+        data: Document.named(), limits: limits)
+      defer { window.isHidden = true }
+      let editor = try await startEditing(document, on: label(in: document))
+      let submitDraft = try #require(view.textEditor.submitDraft)
+      var heldReplies: [(admission: RemoteComposeNativeInputAdmission, release: () -> Void)] = []
+      view.textEditor.submitDraft = { draft, componentID, reply in
+        submitDraft(draft, componentID) { admission in
+          heldReplies.append((admission, { reply(admission) }))
+        }
+      }
+      view.onInputApplied = { input in
+        guard case .textInput(let text, _) = input, text == draftOverTheLimit else { return }
+        view.onInputApplied = nil
+        type("newer", into: editor)
+        type(draftOverTheLimit, into: editor)
+      }
+      type(draftOverTheLimit, into: editor)
+      try await waitUntil("all three drafts are answered, their replies held") {
+        heldReplies.count == 3
+      }
+      let firstRefusal = try #require(heldReplies.firstIndex { $0.admission == .refused })
+
+      heldReplies.remove(at: firstRefusal).release()
+
+      #expect(editor.text == draftOverTheLimit)
+      for held in heldReplies { held.release() }
+      #expect(editor.text == Document.initialText)
+    }
+
     @Test func closingWithAFullQueueRetainsTheFinalDraftUntilItIsAdmitted() async throws {
       let (view, window, document) = try await openEditable(
         data: Document.named(branches: .besideInput))
