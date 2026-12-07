@@ -20,6 +20,7 @@ import androidx.annotation.RestrictTo
 import androidx.compose.runtime.ProvidableCompositionLocal
 import androidx.compose.runtime.staticCompositionLocalOf
 import ee.schimke.composeai.rccreation.compose.layout.RemoteLayoutDirection
+import ee.schimke.composeai.rccreation.compose.state.RemoteBoolean
 
 /** Composition local for [RemoteDensity]. */
 @get:RestrictTo(RestrictTo.Scope.LIBRARY_GROUP)
@@ -28,8 +29,13 @@ public val LocalRemoteDensity: ProvidableCompositionLocal<RemoteDensity> =
         RemoteDensity.Host
     }
 
-/** Composition local for [RemoteLayoutDirection]. */
-@get:RestrictTo(RestrictTo.Scope.LIBRARY_GROUP)
+/**
+ * The [ProvidableCompositionLocal] providing the [RemoteLayoutDirection] for remote composables,
+ * defaulting to [RemoteLayoutDirection.Ltr].
+ *
+ * Document capture provides the root layout direction; subtrees can override it with
+ * [androidx.compose.runtime.CompositionLocalProvider].
+ */
 public val LocalRemoteLayoutDirection: ProvidableCompositionLocal<RemoteLayoutDirection> =
     staticCompositionLocalOf {
         RemoteLayoutDirection.Ltr
@@ -41,6 +47,8 @@ internal val LocalFontWeightAdjustment: ProvidableCompositionLocal<Int> = static
 }
 
 /** Composition local for 24-hour time format setting. */
-internal val LocalIs24HourFormat: ProvidableCompositionLocal<Boolean> = staticCompositionLocalOf {
-    false
-}
+@get:RestrictTo(RestrictTo.Scope.LIBRARY_GROUP)
+public val LocalIs24HourFormat: ProvidableCompositionLocal<RemoteBoolean> =
+    staticCompositionLocalOf {
+        RemoteBoolean(false)
+    }

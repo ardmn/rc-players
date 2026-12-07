@@ -959,6 +959,8 @@ public final class ee/schimke/composeai/rcplayer/protocol/RcDocumentCodec {
 	public final fun encodeOperation (Lee/schimke/composeai/rcplayer/protocol/RcWireWriter;Lee/schimke/composeai/rcplayer/protocol/RcOperation;Lee/schimke/composeai/rcplayer/protocol/RcWireExtensions;)V
 	public final fun getSupportedOperations ()Ljava/util/List;
 	public final fun isBuiltIn (I)Z
+	public final fun scan ([BLee/schimke/composeai/rcplayer/protocol/RcWireScanSink;IILee/schimke/composeai/rcplayer/protocol/RcWireLimits;)V
+	public static synthetic fun scan$default (Lee/schimke/composeai/rcplayer/protocol/RcDocumentCodec;[BLee/schimke/composeai/rcplayer/protocol/RcWireScanSink;IILee/schimke/composeai/rcplayer/protocol/RcWireLimits;ILjava/lang/Object;)V
 }
 
 public final class ee/schimke/composeai/rcplayer/protocol/RcDocumentSupport {
@@ -4162,6 +4164,19 @@ public final class ee/schimke/composeai/rcplayer/protocol/RcWireExtensions$Compa
 	public final fun getNone ()Lee/schimke/composeai/rcplayer/protocol/RcWireExtensions;
 }
 
+public final class ee/schimke/composeai/rcplayer/protocol/RcWireIdField {
+	public static final field FULL I
+	public static final field HIGH16 I
+	public static final field INSTANCE Lee/schimke/composeai/rcplayer/protocol/RcWireIdField;
+	public static final field LOW16 I
+	public static final field LOW22 I
+	public static final field LOW24 I
+	public static final field LOW31 I
+	public final fun mask (I)I
+	public final fun read ([BII)I
+	public final fun write ([BIII)V
+}
+
 public final class ee/schimke/composeai/rcplayer/protocol/RcWireLimits {
 	public fun <init> ()V
 	public fun <init> (IIIIIIII)V
@@ -4228,6 +4243,11 @@ public final class ee/schimke/composeai/rcplayer/protocol/RcWireReader {
 	public static synthetic fun readUtf8$default (Lee/schimke/composeai/rcplayer/protocol/RcWireReader;Ljava/lang/String;IILjava/lang/Object;)Ljava/lang/String;
 	public final fun setOperation (Ljava/lang/Integer;Ljava/lang/String;)V
 	public final fun skipRawBytes (ILjava/lang/String;)V
+}
+
+public abstract interface class ee/schimke/composeai/rcplayer/protocol/RcWireScanSink {
+	public abstract fun idField (II)V
+	public abstract fun operation (IILee/schimke/composeai/rcplayer/protocol/RcOperation;)V
 }
 
 public final class ee/schimke/composeai/rcplayer/protocol/RcWireWriter {

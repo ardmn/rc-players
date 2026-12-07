@@ -138,7 +138,7 @@ public fun RemoteEdgeButton(
                 .height(buttonSize.maximumHeight)
                 .semantics(mergeDescendants = true) { role = RemoteRole.Button }
                 .clip(shape = shape)
-                .clickable(onClick, enabled = enabled.constantValueOrNull ?: false)
+                .clickable(onClick, enabled = enabled)
                 .drawWithContent {
                     drawShapedBackground(
                         shape = shape,
@@ -482,9 +482,9 @@ public object RemoteEdgeButtonDefaults {
     /** The default content padding used by [RemoteEdgeButton]. */
     public val ContentPadding: RemotePaddingValues =
         RemotePaddingValues(
-            leftPadding = HorizontalContentPadding,
+            startPadding = HorizontalContentPadding,
             topPadding = TopContentPadding,
-            rightPadding = HorizontalContentPadding,
+            endPadding = HorizontalContentPadding,
             bottomPadding = BottomContentPadding,
         )
 }

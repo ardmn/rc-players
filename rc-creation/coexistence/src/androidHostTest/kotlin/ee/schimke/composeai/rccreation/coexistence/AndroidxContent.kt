@@ -7,7 +7,7 @@ import androidx.compose.remote.core.operations.utilities.AnimatedFloatExpression
 import androidx.compose.remote.core.RemoteContext
 import androidx.compose.remote.core.operations.Utils
 import androidx.compose.remote.creation.compose.action.hostAction
-import androidx.compose.remote.creation.compose.capture.RemoteComposeCreationState
+import androidx.compose.remote.creation.compose.capture.RemoteComposeWriterAdapter
 import androidx.compose.remote.creation.compose.layout.RemoteBox
 import androidx.compose.remote.creation.compose.layout.RemoteArrangement
 import androidx.compose.remote.creation.compose.modifier.background
@@ -23,7 +23,7 @@ import androidx.compose.remote.creation.compose.layout.RemoteColumn
 import androidx.compose.remote.creation.compose.layout.RemoteFlowRow
 import androidx.compose.remote.creation.compose.layout.RemoteOffset
 import androidx.compose.remote.creation.compose.layout.RemoteSize
-import androidx.compose.remote.creation.compose.layout.RemoteStateLayout
+import androidx.compose.remote.creation.compose.layout.RemoteAllStatesLayout
 import androidx.compose.remote.creation.compose.layout.RemoteText
 import androidx.compose.remote.creation.compose.modifier.RemoteModifier
 import androidx.compose.remote.creation.compose.modifier.clickable
@@ -32,13 +32,10 @@ import androidx.compose.remote.creation.compose.modifier.fillMaxWidth
 import androidx.compose.remote.creation.compose.modifier.height
 import androidx.compose.remote.creation.compose.modifier.onTouchDown
 import androidx.compose.remote.creation.compose.modifier.onTouchUp
-import androidx.compose.remote.creation.compose.state.LazyRemoteString
 import androidx.compose.remote.creation.compose.state.MutableRemoteFloat
-import androidx.compose.remote.creation.compose.state.MutableRemoteString
 import androidx.compose.remote.creation.compose.state.RemoteFloat
 import androidx.compose.remote.creation.compose.state.RemoteInt
 import androidx.compose.remote.creation.compose.state.RemotePaint
-import androidx.compose.remote.creation.compose.state.RemoteStateInstanceKey
 import androidx.compose.remote.creation.compose.state.animateRemoteFloatAsState
 import androidx.compose.remote.creation.compose.state.rdp
 import androidx.compose.remote.creation.compose.state.remoteTween
@@ -48,38 +45,15 @@ import androidx.compose.remote.creation.compose.state.rsp
 
 /** The parity content, on AndroidX's creation API. [RcContent] is the same text. */
 internal object AndroidxContent {
-  /** An id reserved in a document before the operation that defines it is written. */
-  private class Slot {
-    private val ids = HashMap<Any, Int>()
-
-    fun id(state: RemoteComposeCreationState): Int =
-      ids.getOrPut(state.document) { state.document.nextId() }
-  }
-
   /**
    * A slider, as a consumer writes one: a canvas whose touch expression moves a value by half a
-   * unit per pixel dragged from 30, text made from the value in the canvas, a bar twice the value
-   * wide, and a touch-up that sends the text.
+   * unit per pixel dragged from 30, text made from the value, a bar twice the value wide, and a
+   * touch-up that sends the text.
    */
   @Composable
   fun Slider() {
-    val valueSlot = Slot()
-    val labelSlot = Slot()
-    val value =
-      MutableRemoteFloat(RemoteStateInstanceKey()) { state -> Utils.asNan(valueSlot.id(state)) }
-    val label =
-      MutableRemoteString(
-        null,
-        RemoteStateInstanceKey(),
-        object : LazyRemoteString {
-          override fun reserveTextId(creationState: RemoteComposeCreationState): Int =
-            labelSlot.id(creationState)
-
-          override fun computeRequiredCodePointSet(
-            creationState: RemoteComposeCreationState
-          ): Set<String>? = null
-        },
-      )
+    val value = MutableRemoteFloat.createReserved()
+    val label = value.toRemoteStringWithPadding(3, 0, 0)
     RemoteBox(modifier = RemoteModifier.fillMaxSize()) {
       RemoteCanvas(
         modifier =
@@ -89,8 +63,8 @@ internal object AndroidxContent {
             .onTouchUp(hostAction("set".rs, label))
       ) {
         val state = remoteComposeCreationState
-        state.document.buffer.addTouchExpression(
-          valueSlot.id(state),
+        (state.document as RemoteComposeWriterAdapter).delegate.buffer.addTouchExpression(
+          Utils.idFromNan(state.getFloatId(value)),
           30f,
           0f,
           100f,
@@ -100,11 +74,6 @@ internal object AndroidxContent {
           0,
           null,
           null,
-        )
-        state.document.buffer.textMerge(
-          labelSlot.id(state),
-          state.document.createTextFromFloat(Utils.asNan(valueSlot.id(state)), 3, 0, 0),
-          state.document.addText(""),
         )
         drawRect(RemotePaint(), RemoteOffset(0f.rf, 0f.rf), RemoteSize(value * 2f, 40f.rf))
       }
@@ -130,7 +99,7 @@ internal object AndroidxContent {
   fun MeasuredInStateLayout() {
     val mode = RemoteInt.createNamedRemoteInt("mode", 0)
     RemoteBox(modifier = RemoteModifier.fillMaxSize()) {
-      RemoteStateLayout(mode, 0, 1, modifier = RemoteModifier.fillMaxSize()) { branch ->
+      RemoteAllStatesLayout(mode, 2, modifier = RemoteModifier.fillMaxSize()) { branch ->
         if (branch == 0) {
           RemoteCanvas(modifier = RemoteModifier.fillMaxWidth().height(40.rdp)) {
             val grown = animateRemoteFloatAsState(width * 0.25f, remoteTween(200))
@@ -197,7 +166,7 @@ internal object AndroidxContent {
     RemoteColumn(modifier = RemoteModifier.fillMaxSize()) {
       val width = androidxNamedComponentWidth("measured")
       RemoteText(width.toRemoteStringWithPadding(4, 0, 0))
-      RemoteStateLayout(width.isGreaterThanOrEqualTo(200f.rf)) { wide ->
+      RemoteAllStatesLayout(width.isGreaterThanOrEqualTo(200f.rf)) { wide ->
         RemoteText(if (wide) "WIDE".rs else "NARROW".rs)
       }
     }

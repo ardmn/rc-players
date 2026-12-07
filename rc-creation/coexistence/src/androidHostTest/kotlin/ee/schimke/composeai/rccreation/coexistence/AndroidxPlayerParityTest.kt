@@ -28,7 +28,6 @@ import ee.schimke.composeai.rcplayer.protocol.RcRootLayout
 import ee.schimke.composeai.rcplayer.protocol.RcStateLayout
 import ee.schimke.composeai.rcplayer.protocol.RcTextData
 import ee.schimke.composeai.rcplayer.protocol.RcTextFromFloat
-import ee.schimke.composeai.rcplayer.protocol.RcTextMerge
 import ee.schimke.composeai.rcplayer.protocol.RcTouchExpression
 import java.io.ByteArrayOutputStream
 import kotlin.test.Test
@@ -83,13 +82,13 @@ class AndroidxPlayerParityTest {
       wireText(androidx { AndroidxContent.Slider() }),
       wireText(ours),
     )
-    // The touch expression, then the text made from its value, in the canvas.
+    // The text made from the value where the touch-up first reads it, then the canvas with the
+    // touch expression that sets the value.
     val operations = wireOperations(ours)
+    val text = operations.indexOfFirst { it is RcTextFromFloat }
     val canvas = operations.indexOfFirst { it is RcCanvasLayout }
     val touch = operations.indexOfFirst { it is RcTouchExpression }
-    val text = operations.indexOfFirst { it is RcTextFromFloat }
-    val merge = operations.indexOfFirst { it is RcTextMerge }
-    assertTrue(canvas < touch && touch < text && text < merge, "$canvas $touch $text $merge")
+    assertTrue(text in 0 until canvas && canvas < touch, "$text $canvas $touch")
   }
 
   @Test
@@ -183,22 +182,16 @@ class AndroidxPlayerParityTest {
   }
 
   /**
-   * A named value two canvases read is one variable, declared ahead of the root, and both bars
-   * follow it when the host sets it. AndroidX 1.0.0-alpha23 wrote one variable too, in the first
-   * canvas. Since 1.0.0-alpha24 AndroidX's creation state forgets what a canvas declared when the
-   * canvas ends and declares it again in the second, two variables of one name, so a host that sets
-   * the name reaches only one bar. This library keeps one (PROVENANCE.md, "Upstream follow-ups"),
-   * and the test notes when AndroidX stops writing two.
+   * A named value two canvases read is one variable, and both bars follow it when the host sets
+   * it. AndroidX 1.0.0-alpha24 forgot what a canvas declared when the canvas ended and declared it
+   * again in the second, two variables of one name, so a host that set the name reached only one
+   * bar; 1.0.0-alpha25 writes one again. This library declares it ahead of the root.
    */
   @Test
   fun aNamedValueReadByTwoCanvasesIsOneVariable() {
     val theirs = androidx { AndroidxContent.NamedInTwoCanvases() }
     val ours = rcDocument { RcContent.NamedInTwoCanvases() }
-    assertEquals(
-      2,
-      wireOperations(theirs).count { it is RcNamedVariable },
-      "AndroidX declares the name once per canvas; if this is 1, the follow-up is fixed upstream",
-    )
+    assertEquals(1, wireOperations(theirs).count { it is RcNamedVariable }, "AndroidX")
     val operations = wireOperations(ours)
     assertEquals(1, operations.count { it is RcNamedVariable })
     assertTrue(
@@ -206,7 +199,7 @@ class AndroidxPlayerParityTest {
         operations.indexOfFirst { it is RcRootLayout }
     )
 
-    for ((writer, bytes) in listOf("rc-players" to ours)) {
+    for ((writer, bytes) in listOf("AndroidX" to theirs, "rc-players" to ours)) {
       val played = Played(context, bytes)
       fun bars(): List<Int> {
         val image = played.frame()

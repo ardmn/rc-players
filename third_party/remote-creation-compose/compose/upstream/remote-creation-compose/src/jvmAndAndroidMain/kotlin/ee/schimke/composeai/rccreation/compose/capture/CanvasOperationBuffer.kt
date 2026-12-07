@@ -17,17 +17,21 @@
 package ee.schimke.composeai.rccreation.compose.capture
 
 import androidx.collection.MutableObjectIntMap
+import ee.schimke.composeai.rccreation.common.Custom
 import ee.schimke.composeai.rccreation.common.RemoteComposeWriter
 import ee.schimke.composeai.rccreation.compose.layout.CustomPropertyEntry
 import ee.schimke.composeai.rccreation.compose.modifier.RemoteModifier
 import ee.schimke.composeai.rccreation.compose.modifier.toRemoteModifierData
-import ee.schimke.composeai.rccreation.compose.state.BaseRemoteState
 import ee.schimke.composeai.rccreation.compose.state.RemoteBoolean
 import ee.schimke.composeai.rccreation.compose.state.RemoteFloat
 import ee.schimke.composeai.rccreation.compose.state.RemoteOperationCacheKey
 import ee.schimke.composeai.rccreation.compose.state.RemoteStateCacheKey
+import ee.schimke.composeai.rccreation.compose.state.RemoteValue
+import ee.schimke.composeai.rccreation.compose.state.cacheKey
 import ee.schimke.composeai.rccreation.compose.state.nanIdContentEquals
 import ee.schimke.composeai.rccreation.compose.state.nanIdContentHashCode
+import ee.schimke.composeai.rccreation.document.RemoteCustomProperty
+import ee.schimke.composeai.rccreation.document.RemoteDocumentWriter
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -57,8 +61,8 @@ internal sealed class PendingOp {
         // call.
         override fun write(writer: RemoteComposeWriter, creationState: RemoteComposeCreationState) {
             writer.translate(
-                dx.getFloatIdForCreationState(creationState),
-                dy.getFloatIdForCreationState(creationState),
+                creationState.getFloatId(dx),
+                creationState.getFloatId(dy),
             )
         }
     }
@@ -77,10 +81,10 @@ internal sealed class PendingOp {
         // call.
         override fun write(writer: RemoteComposeWriter, creationState: RemoteComposeCreationState) {
             writer.scale(
-                sx.getFloatIdForCreationState(creationState),
-                sy.getFloatIdForCreationState(creationState),
-                px?.getFloatIdForCreationState(creationState) ?: Float.NaN,
-                py?.getFloatIdForCreationState(creationState) ?: Float.NaN,
+                creationState.getFloatId(sx),
+                creationState.getFloatId(sy),
+                px?.let { creationState.getFloatId(it) } ?: Float.NaN,
+                py?.let { creationState.getFloatId(it) } ?: Float.NaN,
             )
         }
     }
@@ -94,9 +98,9 @@ internal sealed class PendingOp {
         // call.
         override fun write(writer: RemoteComposeWriter, creationState: RemoteComposeCreationState) {
             writer.rotate(
-                angle.getFloatIdForCreationState(creationState),
-                px?.getFloatIdForCreationState(creationState) ?: Float.NaN,
-                py?.getFloatIdForCreationState(creationState) ?: Float.NaN,
+                creationState.getFloatId(angle),
+                px?.let { creationState.getFloatId(it) } ?: Float.NaN,
+                py?.let { creationState.getFloatId(it) } ?: Float.NaN,
             )
         }
     }
@@ -110,8 +114,8 @@ internal sealed class PendingOp {
         // call.
         override fun write(writer: RemoteComposeWriter, creationState: RemoteComposeCreationState) {
             writer.skew(
-                sx.getFloatIdForCreationState(creationState),
-                sy.getFloatIdForCreationState(creationState),
+                creationState.getFloatId(sx),
+                creationState.getFloatId(sy),
             )
         }
     }
@@ -121,10 +125,12 @@ internal sealed class PendingOp {
  * Represents an operation in the structured canvas recording buffer.
  *
  * These operations are optimized (elided, flattened, fused) before being flushed to the actual
- * [RemoteComposeWriter] during serialization.
+ * [RemoteDocumentWriter] during serialization.
  */
 internal sealed class CanvasOp {
     /** Flushes this operation (and its children, if any) to the [writer]. */
+    // KMP (rc-players): the operations write to the fork's writer, which the creation state's
+    // `document` adapts.
     abstract fun write(writer: RemoteComposeWriter, creationState: RemoteComposeCaptureState)
 
     /** Returns true if this operation modifies the canvas transform or clip state. */
@@ -156,7 +162,7 @@ internal sealed class CanvasOp {
 
     /**
      * Returns true if this operation is or encloses any operation that emits wire commands
-     * (`writer.xxx()`) to the [RemoteComposeWriter] (such as [Draw], [Clip], or [Transform]).
+     * (`writer.xxx()`) to the [RemoteDocumentWriter] (such as [Draw], [Clip], or [Transform]).
      *
      * This returns false for non-operational metadata or variable declarations ([Expression]) and
      * empty scopes. During optimization, conditional blocks ([DrawConditionally]) check
@@ -221,12 +227,14 @@ internal sealed class CanvasOp {
     }
 
     /** Represents an actual drawing or state-setting operation (e.g., drawRect). */
-    class Draw(val switchesCanvas: Boolean = false, val action: (RemoteComposeWriter) -> Unit) :
+    class Draw(val switchesCanvas: Boolean = false, val action: (RemoteDocumentWriter) -> Unit) :
         CanvasOp() {
-        constructor(action: (RemoteComposeWriter) -> Unit) : this(false, action)
+        constructor(action: (RemoteDocumentWriter) -> Unit) : this(false, action)
 
+        // KMP (rc-players): the action draws through the document's interface, which wraps the
+        // fork's writer.
         override fun write(writer: RemoteComposeWriter, creationState: RemoteComposeCaptureState) {
-            action(writer)
+            action(creationState.document)
         }
 
         // Visual drawing primitive that renders content directly to the canvas.
@@ -241,9 +249,11 @@ internal sealed class CanvasOp {
     }
 
     /** Represents a clipping operation. */
-    class Clip(val action: (RemoteComposeWriter) -> Unit) : CanvasOp() {
+    class Clip(val action: (RemoteDocumentWriter) -> Unit) : CanvasOp() {
+        // KMP (rc-players): the action draws through the document's interface, which wraps the
+        // fork's writer.
         override fun write(writer: RemoteComposeWriter, creationState: RemoteComposeCaptureState) {
-            action(writer)
+            action(creationState.document)
         }
 
         override fun hasTransformsOrClips(): Boolean = true
@@ -263,8 +273,9 @@ internal sealed class CanvasOp {
      * @property op The underlying [PendingOp] transformation.
      */
     class Transform(val op: PendingOp) : CanvasOp() {
+        // KMP (rc-players): the fork's writer; see [CanvasOp.write].
         override fun write(writer: RemoteComposeWriter, creationState: RemoteComposeCaptureState) {
-            op.write(writer.buffer, creationState)
+            op.write(writer, creationState)
         }
 
         override fun hasTransformsOrClips(): Boolean = true
@@ -272,15 +283,15 @@ internal sealed class CanvasOp {
         // State modification only; does not draw pixels directly.
         override fun containsDrawingPrimitives(): Boolean = false
 
-        // Emits a matrix transformation wire command (`writer.buffer.addXxx()`) to the document.
+        // Emits a matrix transformation wire command (`writer.translate()` etc.) to the document.
         override fun emitsWireCommands(): Boolean = true
 
         override fun toString(): String = "Transform(${op::class.simpleName})"
     }
 
     /**
-     * Represents a save/restore group (corresponding to [RemoteComposeWriter.save] and
-     * [RemoteComposeWriter.restore]).
+     * Represents a save/restore group (corresponding to [RemoteDocumentWriter.save] and
+     * [RemoteDocumentWriter.restore]).
      *
      * @property parent The parent [SaveRestore] scope, or null if this is the root scope.
      * @property children The list of child operations inside this save/restore block.
@@ -427,6 +438,7 @@ internal sealed class CanvasOp {
             }
         }
 
+        // KMP (rc-players): the fork's writer; see [CanvasOp.write].
         override fun write(writer: RemoteComposeWriter, creationState: RemoteComposeCaptureState) {
             when (elisionMode) {
                 ElisionMode.DISCARD -> {}
@@ -449,9 +461,10 @@ internal sealed class CanvasOp {
     }
 
     /** Represents an expression evaluation (hoisted variable assignment). */
-    class Expression(val key: RemoteOperationCacheKey, val state: BaseRemoteState<*>) : CanvasOp() {
+    class Expression(val key: RemoteOperationCacheKey, val state: RemoteValue<*>) : CanvasOp() {
+        // KMP (rc-players): the fork's writer; see [CanvasOp.write].
         override fun write(writer: RemoteComposeWriter, creationState: RemoteComposeCaptureState) {
-            state.getIdForCreationState(creationState)
+            creationState.getId(state)
         }
 
         // Variable/expression definition only; does not draw pixels directly.
@@ -474,10 +487,12 @@ internal sealed class CanvasOp {
     class DrawConditionally(
         val condition: RemoteBoolean,
         val childSpan: CanvasOperationBuffer.Span,
-        val action: (RemoteComposeWriter, RemoteComposeCaptureState) -> Unit,
+        val action: (RemoteDocumentWriter, RemoteComposeCaptureState) -> Unit,
     ) : CanvasOp() {
+        // KMP (rc-players): the fork's writer (see [CanvasOp.write]); the action draws through the
+        // document's interface, which wraps it.
         override fun write(writer: RemoteComposeWriter, creationState: RemoteComposeCaptureState) {
-            action(writer, creationState)
+            action(creationState.document, creationState)
         }
 
         override fun hasTransformsOrClips(): Boolean = childSpan.hasTransformsOrClips()
@@ -497,7 +512,7 @@ internal sealed class CanvasOp {
         // Conditional block can be pruned if its child span emits no wire commands when executed.
         override fun shouldPrune(buffer: CanvasOperationBuffer) = !childSpan.emitsWireCommands()
 
-        override fun toString(): String = "DrawConditionally(${condition.toDebugString()})"
+        override fun toString(): String = "DrawConditionally($condition)"
     }
 
     /**
@@ -515,14 +530,15 @@ internal sealed class CanvasOp {
         val properties: List<CustomPropertyEntry>,
         val childSpan: CanvasOperationBuffer.Span?,
     ) : CanvasOp() {
+        // KMP (rc-players): the fork's writer; see [CanvasOp.write].
         override fun write(writer: RemoteComposeWriter, creationState: RemoteComposeCaptureState) {
             // KMP (rc-players): the Kotlin writer takes the modifier as data and the name as a
             // text id, and numbers the component itself, where upstream builds a
             // `RecordingModifier` and takes its id from `writer.nextId()`.
             writer.startCustom(
                 creationState.toRemoteModifierData(modifier),
-                creationState.document.addText(config),
-                properties.map { it.toCustomProperty(creationState) },
+                creationState.document.addText(config).id,
+                properties.map { it.toCustomProperty(creationState).toForkCustomProperty() },
             )
             childSpan?.record(writer, creationState)
             writer.endCustom()
@@ -632,9 +648,13 @@ internal class CanvasOperationBuffer(val enableOptimizations: Boolean = false) {
          * to [writer] on first use, and later uses with identical path data and winding reuse its
          * ID.
          */
-        fun getOrPutPathData(writer: RemoteComposeWriter, pathData: FloatArray, winding: Int): Int =
+        fun getOrPutPathData(
+            writer: RemoteDocumentWriter,
+            pathData: FloatArray,
+            winding: Int,
+        ): Int =
             pathDataIds.getOrPut(PathDataKey(pathData, winding)) {
-                writer.addPathData(pathData, winding)
+                writer.addPathData(pathData, winding).id
             }
 
         fun createChildSpan(): Span {
@@ -669,6 +689,12 @@ internal class CanvasOperationBuffer(val enableOptimizations: Boolean = false) {
             for (i in 0 until operations.size) {
                 operations[i].op.write(writer, creationState)
             }
+        }
+
+        // KMP (rc-players): the operations write to the fork's writer, which [writer], the creation
+        // state's document, adapts; a draw lambda that records a child span passes the document.
+        fun record(writer: RemoteDocumentWriter, creationState: RemoteComposeCaptureState) {
+            record(creationState.writer, creationState)
         }
 
         fun hasTransformsOrClips(): Boolean {
@@ -790,7 +816,7 @@ internal class CanvasOperationBuffer(val enableOptimizations: Boolean = false) {
     internal var insertPoint = spanTreeRoot
     private val operationMap = HashMap<RemoteStateCacheKey, SpanOp>()
     private val usageMap = LinkedHashMap<RemoteStateCacheKey, ArrayList<SpanOp>>()
-    private val expressionMap = LinkedHashMap<RemoteStateCacheKey, BaseRemoteState<*>>()
+    private val expressionMap = LinkedHashMap<RemoteStateCacheKey, RemoteValue<*>>()
     private var globalSaveCounter: Int = 0
     internal var initialSpanSaveCount: Int = 0
     internal var currentSaveRestoreNode: CanvasOp.SaveRestore? = null
@@ -952,7 +978,7 @@ internal class CanvasOperationBuffer(val enableOptimizations: Boolean = false) {
      */
     public fun addRoots(op: SpanOp, vararg states: Any?) {
         for (state in states) {
-            if (state is BaseRemoteState<*>) {
+            if (state is RemoteValue<*>) {
                 expressionMap[state.cacheKey] = state
                 usageMap.getOrPut(state.cacheKey) { ArrayList() }.add(op)
             }
@@ -1493,7 +1519,7 @@ internal class CanvasOperationBuffer(val enableOptimizations: Boolean = false) {
         val idealSpan = keyToIdealSpan[key] ?: return
 
         val state = expressionMap[key] ?: key.getState()
-        if (state is BaseRemoteState<*>) {
+        if (state is RemoteValue<*>) {
             // Recurse on children first!
             for (i in 0 until key.args.size) {
                 val arg = key.args[i]
@@ -1652,3 +1678,12 @@ internal class CanvasOperationBuffer(val enableOptimizations: Boolean = false) {
         }
     }
 }
+
+// KMP (rc-players): the fork's writer takes its own `Custom.CustomProperty`, not the document
+// interface's `RemoteCustomProperty`.
+private fun RemoteCustomProperty.toForkCustomProperty(): Custom.CustomProperty =
+    if (type == RemoteCustomProperty.FLOAT_PROP || type == RemoteCustomProperty.FLOAT_RETURN) {
+        Custom.CustomProperty(id, type, floatValue.floatValue)
+    } else {
+        Custom.CustomProperty(id, type, intValue)
+    }

@@ -16,6 +16,7 @@
 
 package ee.schimke.composeai.rccreation.compose.shapes
 
+import androidx.compose.runtime.Immutable
 import ee.schimke.composeai.rccreation.compose.capture.RemoteDensity
 import ee.schimke.composeai.rccreation.compose.layout.RemoteLayoutDirection
 import ee.schimke.composeai.rccreation.compose.layout.RemoteOffset
@@ -33,6 +34,7 @@ import ee.schimke.composeai.rccreation.compose.state.rf
  * @param bottomStart a size of the bottom start corner
  * @see RemoteRoundedCornerShape for an example of the usage.
  */
+@Immutable
 public abstract class RemoteCornerBasedShape(
     public val topStart: RemoteCornerSize,
     public val topEnd: RemoteCornerSize,

@@ -17,7 +17,6 @@
 package ee.schimke.composeai.rccreation.compose.state
 
 import androidx.annotation.RestrictTo
-import ee.schimke.composeai.rccreation.common.RemoteComposeWriter
 import ee.schimke.composeai.rccreation.compose.capture.RemoteComposeCreationState
 import ee.schimke.composeai.rccreation.compose.capture.RemoteDensity
 import ee.schimke.composeai.rccreation.compose.capture.RemoteDensityBehavior
@@ -27,60 +26,70 @@ import ee.schimke.composeai.rccreation.compose.layout.RemoteComponentToken
 import ee.schimke.composeai.rccreation.compose.layout.RemoteLayoutDirection
 import ee.schimke.composeai.rccreation.compose.path.RemotePath
 import ee.schimke.composeai.rccreation.compose.vector.RemotePathScope
+import ee.schimke.composeai.rccreation.document.MaybeVariableFloat
+import ee.schimke.composeai.rccreation.document.RemoteDocumentWriter
 
-/** Scope for accessing remote state IDs. */
-@Suppress("HiddenSuperclass")
-public interface RemoteStateScope : RemoteDocumentScope {
-    /** The parent [RemoteStateScope] associated with the document being drawn into. */
-    @get:Suppress("HiddenAbstractMethodInInterface")
-    @get:RestrictTo(RestrictTo.Scope.LIBRARY_GROUP)
-    public val parentScope: RemoteStateScope
-
+/**
+ * Scope providing access to remote environment properties ([density] and [layoutDirection]) during
+ * document capture.
+ */
+public sealed interface RemoteStateScope {
     /** The [RemoteDensity] associated with the document being drawn into. */
-    public val remoteDensity: RemoteDensity
+    public val density: RemoteDensity
 
     /** The [RemoteLayoutDirection] associated with the document being drawn into. */
     public val layoutDirection: RemoteLayoutDirection
+}
 
-    /** The [RemoteComposeWriter] associated with the document being drawn into. */
+internal interface InternalRemoteStateScope : RemoteStateScope, RemoteDocumentScope {
+    val parentScope: RemoteStateScope
+
     @get:RestrictTo(RestrictTo.Scope.LIBRARY_GROUP)
-    override val document: RemoteComposeWriter
-        get() = parentScope.document
+    override val document: RemoteDocumentWriter
+        get() = (parentScope as InternalRemoteStateScope).document
 
-    /**
-     * Resolves the active [RemoteComponentToken] for this scope, or `null` if none is bound.
-     *
-     * @return the active [RemoteComponentToken], or `null` if none is bound
-     */
-    @RestrictTo(RestrictTo.Scope.LIBRARY_GROUP)
     override fun resolveComponentToken(): RemoteComponentToken? =
-        parentScope.resolveComponentToken()
+        (parentScope as InternalRemoteStateScope).resolveComponentToken()
 
-    // KMP (rc-players): see [RemoteDocumentScope.lastComponentId].
-    @get:RestrictTo(RestrictTo.Scope.LIBRARY_GROUP)
-    override val lastComponentId: Int
-        get() = parentScope.lastComponentId
-
-    /** The density behavior associated with the document being drawn into. */
-    @get:RestrictTo(RestrictTo.Scope.LIBRARY_GROUP)
-    public val densityBehavior: RemoteDensityBehavior
-        get() = parentScope.densityBehavior
+    val densityBehavior: RemoteDensityBehavior
+        get() = (parentScope as InternalRemoteStateScope).densityBehavior
 
     /** Returns the ID for this state within the scope. */
-    @get:RestrictTo(RestrictTo.Scope.LIBRARY_GROUP)
-    public val RemoteState<*>.id: Int
-        get() = (this as BaseRemoteState<*>).getIdForCreationState(creationState)
+    val RemoteValue<*>.id: Int
+        get() = creationState.getId(this)
 
     /** Returns the float ID for this state within the scope. */
+    val RemoteValue<*>.floatId: Float
+        get() = creationState.getFloatId(this)
+
+    /** Returns this state as a [MaybeVariableFloat] within the scope. */
     @get:RestrictTo(RestrictTo.Scope.LIBRARY_GROUP)
-    public val RemoteState<*>.floatId: Float
-        get() = (this as BaseRemoteState<*>).getFloatIdForCreationState(creationState)
+    val RemoteValue<*>.maybeVariableFloat: MaybeVariableFloat
+        get() = creationState.getMaybeVariableFloat(this)
 
     /** Returns the long ID for this state within the scope. */
-    @get:RestrictTo(RestrictTo.Scope.LIBRARY_GROUP)
-    public val RemoteState<*>.longId: Long
-        get() = (this as BaseRemoteState<*>).getLongIdForCreationState(creationState)
+    val RemoteValue<*>.longId: Long
+        get() = creationState.getLongId(this)
 }
+
+/** The [RemoteDocumentWriter] associated with the document being drawn into. */
+@get:RestrictTo(RestrictTo.Scope.LIBRARY_GROUP)
+public val RemoteStateScope.document: RemoteDocumentWriter
+    get() = (this as InternalRemoteStateScope).document
+
+/**
+ * Resolves the active [RemoteComponentToken] for this scope, or `null` if none is bound.
+ *
+ * @return the active [RemoteComponentToken], or `null` if none is bound
+ */
+@RestrictTo(RestrictTo.Scope.LIBRARY_GROUP)
+public fun RemoteStateScope.resolveComponentToken(): RemoteComponentToken? =
+    (this as InternalRemoteStateScope).resolveComponentToken()
+
+/** The density behavior associated with the document being drawn into. */
+@get:RestrictTo(RestrictTo.Scope.LIBRARY_GROUP)
+public val RemoteStateScope.densityBehavior: RemoteDensityBehavior
+    get() = (this as InternalRemoteStateScope).densityBehavior
 
 /**
  * Build the [RemotePath], encoding using this [RemoteStateScope].
@@ -95,7 +104,9 @@ public fun RemoteStateScope.remotePath(fn: RemotePathScope.() -> Unit): RemotePa
 /** The [RemoteComposeCreationState] associated with the document being drawn into. */
 @get:RestrictTo(RestrictTo.Scope.LIBRARY_GROUP)
 public val RemoteStateScope.creationState: RemoteComposeCreationState
-    get() = this as? RemoteComposeCreationState ?: parentScope.creationState
+    get() =
+        this as? RemoteComposeCreationState
+            ?: (this as InternalRemoteStateScope).parentScope.creationState
 
 // KMP (rc-players): `withGlobalScope` is not carried: `RemoteWriter` has no `beginGlobal` /
 // `endGlobal`, as it hoists every declaration ahead of the layout itself.

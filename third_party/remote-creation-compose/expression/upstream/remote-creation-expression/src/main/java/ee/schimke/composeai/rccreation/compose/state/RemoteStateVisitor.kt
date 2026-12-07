@@ -17,12 +17,13 @@
 package ee.schimke.composeai.rccreation.compose.state
 
 import androidx.annotation.RestrictTo
+import ee.schimke.composeai.rccreation.compose.capture.RemoteComposeCreationState
 
 /**
- * Traverses a [BaseRemoteState] expression DAG to inspect, collect, or rewrite nodes.
+ * Traverses a [RemoteValue] expression DAG to inspect, collect, or rewrite nodes.
  *
  * Implementations process nodes bottom-up (post-order). Shared sub-expressions in the DAG are
- * visited once per traversal via the memoization map in [BaseRemoteState.accept].
+ * visited once per traversal via the memoization map in [RemoteStateCacheKey.accept].
  *
  * @param R The return type produced by visiting each node.
  */
@@ -31,30 +32,29 @@ internal fun interface RemoteStateVisitor<R> {
      * Visits a [RemoteStateCacheKey] node in the AST DAG.
      *
      * @param key The cache key being visited.
-     * @param state The associated [BaseRemoteState], or `null` if not yet instantiated.
+     * @param state The associated [RemoteValue], or `null` if not yet instantiated.
      * @param visitedArgs The results from visiting each child argument in
      *   [RemoteStateCacheKey.args] (empty for leaf nodes).
      * @return The result of visiting this node.
      */
-    fun visit(key: RemoteStateCacheKey, state: BaseRemoteState<*>?, visitedArgs: List<R>): R
+    fun visit(key: RemoteStateCacheKey, state: RemoteValue<*>?, visitedArgs: List<R>): R
 }
 
 /**
- * Transforms this [BaseRemoteState] expression DAG bottom-up.
+ * Transforms this [RemoteValue] expression DAG bottom-up.
  *
- * Wrappers ([RemoteBoolean], [RemoteDp], [RemoteEnum]) are automatically unwrapped and re-wrapped.
- * If [transform] returns `null` for a node, default transformation behavior is applied (preserving
- * unchanged nodes, reconstructing operations with transformed arguments, resolving constants,
- * etc.).
+ * Wrappers ([RemoteDp]) are automatically unwrapped and re-wrapped. If [transform] returns `null`
+ * for a node, default transformation behavior is applied (preserving unchanged nodes,
+ * reconstructing operations with transformed arguments, resolving constants, etc.).
  *
- * @param transform A lambda that inspects each [BaseRemoteState] node in the AST DAG and returns a
- *   replacement [BaseRemoteState], or `null` to preserve the node or use default reconstruction.
- * @return The transformed [BaseRemoteState] instance.
+ * @param transform A lambda that inspects each [RemoteValue] node in the AST DAG and returns a
+ *   replacement [RemoteValue], or `null` to preserve the node or use default reconstruction.
+ * @return The transformed [RemoteValue] instance.
  */
 @Suppress("UNCHECKED_CAST")
 @RestrictTo(RestrictTo.Scope.LIBRARY_GROUP)
-public fun <S : BaseRemoteState<*>> S.transform(
-    transform: (state: BaseRemoteState<*>) -> BaseRemoteState<*>?,
+public fun <S : RemoteValue<*>> S.transform(
+    transform: (state: RemoteValue<*>) -> RemoteValue<*>?,
 ): S {
     if (hasConstantValue) {
         val replaced = transform(this)
@@ -62,60 +62,45 @@ public fun <S : BaseRemoteState<*>> S.transform(
     }
 
     return (when (this) {
-        is RemoteBoolean -> {
-            val newInt = intValue.transform(transform)
-            if (newInt === intValue) this else RemoteBoolean(newInt)
-        }
         is RemoteDp -> {
             val newValue = value.transform(transform)
             if (newValue === value) this else RemoteDp(newValue)
         }
-        is RemoteEnum<*> -> {
-            val newInt = intValue.transform(transform)
-            if (newInt === intValue) this else RemoteEnum(newInt, enumEntries)
-        }
         else -> {
-            accept<BaseRemoteState<*>> { key, state, visitedArgs ->
-                val node =
-                    state
-                        ?: when (key) {
-                            is RemoteConstantCacheKey -> resolveConstantState(key)
-                            is RemoteColorConstantCacheKey -> RemoteColor(key.color)
-                            is FloatArrayCacheKey -> FloatArrayRemoteState(key.floatArray, key)
-                            else -> null
-                        }
-                val custom = if (node != null) transform(node) else null
+            accept<RemoteValue<*>> { key, state, visitedArgs ->
+                val node = state ?: key.getOrCreateValueOrNull { null }
+                val custom =
+                    if (node != null) {
+                        transform(node)
+                            ?: if (key is RemoteNamedCacheKey && node is RemoteEnum<*>) {
+                                (transform(node.intValue) as? RemoteInt)?.let {
+                                    RemoteEnum(it, node.enumEntries)
+                                }
+                            } else {
+                                null
+                            }
+                    } else {
+                        null
+                    }
                 if (custom != null) {
-                    when (custom) {
-                        is RemoteBoolean -> custom.intValue
-                        is RemoteDp -> custom.value
-                        is RemoteEnum<*> -> custom.intValue
-                        else -> custom
+                    unwrapWrapper(custom)
+                } else if (key is RemoteOperationCacheKey) {
+                    if (node != null && !hasArgsChanged(key.args, visitedArgs)) {
+                        node
+                    } else if (key.op == EnumOperationKey.RemoteEnum && node is RemoteEnum<*>) {
+                        RemoteEnum(visitedArgs[0] as RemoteInt, node.enumEntries)
+                    } else {
+                        unwrapWrapper((key.op as RemoteOperation).reconstruct(visitedArgs))
                     }
                 } else {
-                    when (key) {
-                        is RemoteOperationCacheKey -> {
-                            if (node != null && !hasArgsChanged(key.args, visitedArgs)) {
-                                node
-                            } else {
-                                (key.op as RemoteOperation).reconstruct(visitedArgs)
-                            }
+                    node
+                        ?: when (key) {
+                            is RemoteNamedCacheKey ->
+                                throw IllegalStateException("Named cache key missing state: $key")
+                            is BaseRemoteStateCacheKey ->
+                                throw IllegalStateException("Cache key missing state: $key")
+                            else -> throw UnsupportedOperationException("Unknown cache key: $key")
                         }
-                        is RemoteConstantCacheKey -> node ?: resolveConstantState(key)
-                        is RemoteColorConstantCacheKey -> node ?: RemoteColor(key.color)
-                        is FloatArrayCacheKey -> node ?: FloatArrayRemoteState(key.floatArray, key)
-                        is RemoteNamedCacheKey ->
-                            node
-                                ?: throw IllegalStateException(
-                                    "Named cache key missing state: $key",
-                                )
-                        is RemoteStateIdKey,
-                        is RemoteStateInstanceKey,
-                        is RemoteStateArrayKey,
-                        is RemoteComponentCacheKey ->
-                            node ?: throw IllegalStateException("Cache key missing state: $key")
-                        else -> throw UnsupportedOperationException("Unknown cache key: $key")
-                    }
                 }
             }
         }
@@ -123,9 +108,15 @@ public fun <S : BaseRemoteState<*>> S.transform(
         as S
 }
 
+private fun unwrapWrapper(value: RemoteValue<*>): RemoteValue<*> =
+    when (value) {
+        is RemoteDp -> value.value
+        else -> value
+    }
+
 private fun hasArgsChanged(
     original: List<RemoteStateCacheKey>,
-    visited: List<BaseRemoteState<*>>,
+    visited: List<RemoteValue<*>>,
 ): Boolean {
     for (i in 0 until original.size) {
         if (visited[i].cacheKey != original[i]) return true
@@ -133,11 +124,13 @@ private fun hasArgsChanged(
     return false
 }
 
-/** Resolves or creates a [BaseRemoteState] corresponding to the given [RemoteConstantCacheKey]. */
-internal fun resolveConstantState(key: RemoteConstantCacheKey): BaseRemoteState<*> {
+/** Resolves or creates a [RemoteValue] corresponding to the given [RemoteConstantCacheKey]. */
+internal fun resolveConstantState(key: RemoteConstantCacheKey): RemoteValue<*> {
     return when (val v = key.value) {
         is Float -> RemoteFloat(v)
         is Int -> RemoteInt(v)
+        is Short -> RemoteInt(v.toInt())
+        is Byte -> RemoteInt(v.toInt())
         is Boolean -> RemoteBoolean(v)
         is String -> RemoteString(v)
         is Double -> RemoteFloat(v.toFloat())
@@ -148,3 +141,9 @@ internal fun resolveConstantState(key: RemoteConstantCacheKey): BaseRemoteState<
         else -> throw IllegalArgumentException("Unsupported constant type: ${v::class}")
     }
 }
+
+internal fun <R> RemoteValue<*>.accept(visitor: RemoteStateVisitor<R>): R =
+    (this as BaseRemoteValue<*>).accept(visitor)
+
+internal fun RemoteValue<*>.writeToDocument(creationState: RemoteComposeCreationState): Int =
+    (this as BaseRemoteValue<*>).writeToDocument(creationState)

@@ -24,5 +24,6 @@ package ee.schimke.composeai.rccreation.compose
     AnnotationTarget.FUNCTION,
     AnnotationTarget.CONSTRUCTOR,
     AnnotationTarget.FIELD,
+    AnnotationTarget.PROPERTY,
 )
 public annotation class ExperimentalRemoteCreationComposeApi

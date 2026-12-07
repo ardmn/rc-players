@@ -14,8 +14,6 @@
  * limitations under the License.
  */
 
-@file:kotlin.jvm.JvmName("RemoteStateKt")
-
 package ee.schimke.composeai.rccreation.compose.state
 
 import androidx.annotation.RestrictTo
@@ -38,21 +36,21 @@ import kotlin.enums.enumEntries
 // ==============================================================================================
 
 /**
- * Remembers a named remote boolean expression.
+ * Remembers a named [RemoteBoolean] initialized with [defaultValue].
  *
- * @param name A unique name to identify this state within its [domain].
- * @param initialValue The initial [Boolean] value.
- * @param domain The domain for the named state. Defaults to [RemoteState.Domain.User].
- * @return A [RemoteBoolean] instance representing the named expression.
+ * @param name unique name identifying this state within its [domain]
+ * @param defaultValue initial [Boolean] value
+ * @param domain domain for the named state, defaulting to [RemoteValue.Domain.User]
+ * @return [RemoteBoolean] bound to the named boolean state
  */
 @Composable
 @RemoteComposable
 public fun rememberNamedRemoteBoolean(
     name: String,
-    initialValue: Boolean,
-    domain: RemoteState.Domain = RemoteState.Domain.User,
+    defaultValue: Boolean,
+    domain: RemoteValue.Domain = RemoteValue.Domain.User,
 ): RemoteBoolean {
-    return remember(name, domain) { createNamedRemoteBoolean(name, initialValue, domain) }
+    return remember(name, domain) { createNamedRemoteBoolean(name, defaultValue, domain) }
 }
 
 // ==============================================================================================
@@ -60,19 +58,19 @@ public fun rememberNamedRemoteBoolean(
 // ==============================================================================================
 
 /**
- * Remembers a named remote string expression.
+ * Remembers a named [RemoteString] initialized with [defaultValue].
  *
- * @param name The unique name for this remote string.
- * @param defaultValue The initial [String] value for this remote string.
- * @param domain The domain of the named string (defaults to [RemoteState.Domain.User]).
- * @return A [RemoteString] representing the named remote string expression.
+ * @param name unique name identifying this state within its [domain]
+ * @param defaultValue initial [String] value
+ * @param domain domain for the named state, defaulting to [RemoteValue.Domain.User]
+ * @return [RemoteString] bound to the named string state
  */
 @RemoteComposable
 @Composable
 public fun rememberNamedRemoteString(
     name: String,
     defaultValue: String,
-    domain: RemoteState.Domain = RemoteState.Domain.User,
+    domain: RemoteValue.Domain = RemoteValue.Domain.User,
 ): RemoteString {
     return remember(name, domain) { createNamedRemoteString(name, defaultValue, domain) }
 }
@@ -82,19 +80,19 @@ public fun rememberNamedRemoteString(
 // ==============================================================================================
 
 /**
- * Remembers a named remote long expression.
+ * Remembers a named [RemoteLong] initialized with [defaultValue].
  *
- * @param name The unique name for this remote long.
- * @param defaultValue The initial long value.
- * @param domain The domain of the named long (defaults to [RemoteState.Domain.User]).
- * @return A [RemoteLong] representing the named remote long expression.
+ * @param name unique name identifying this state within its [domain]
+ * @param defaultValue initial [Long] value
+ * @param domain domain for the named state, defaulting to [RemoteValue.Domain.User]
+ * @return [RemoteLong] bound to the named long state
  */
 @RemoteComposable
 @Composable
 public fun rememberNamedRemoteLong(
     name: String,
     defaultValue: Long,
-    domain: RemoteState.Domain = RemoteState.Domain.User,
+    domain: RemoteValue.Domain = RemoteValue.Domain.User,
 ): RemoteLong {
     return remember(name, domain) { createNamedRemoteLong(name, defaultValue, domain) }
 }
@@ -104,42 +102,50 @@ public fun rememberNamedRemoteLong(
 // ==============================================================================================
 
 /**
- * Remembers a named remote enum expression.
+ * Remembers a named [RemoteEnum] initialized with [defaultValue].
  *
- * @param name A unique name to identify this state within its [domain].
- * @param initialValue The initial [Enum] value.
- * @param domain The domain for the named state. Defaults to [RemoteState.Domain.User].
- * @return A [RemoteEnum] instance representing the named expression.
+ * The enum value is stored in the remote document as a named integer holding the enum entry's
+ * [Enum.ordinal]. Hosts updating this value by [name] should supply the target entry's ordinal.
+ *
+ * @param T the [Enum] type represented by this state
+ * @param name unique name identifying this state within its [domain]
+ * @param defaultValue initial [Enum] value
+ * @param domain domain for the named state, defaulting to [RemoteValue.Domain.User]
+ * @return [RemoteEnum] backed by the named integer ordinal state
  */
 @Composable
 @RemoteComposable
 public inline fun <reified T : Enum<T>> rememberNamedRemoteEnum(
     name: String,
-    initialValue: T,
-    domain: RemoteState.Domain = RemoteState.Domain.User,
+    defaultValue: T,
+    domain: RemoteValue.Domain = RemoteValue.Domain.User,
 ): RemoteEnum<T> {
-    return rememberNamedRemoteEnum(name, initialValue, enumEntries(), domain)
+    return rememberNamedRemoteEnum(name, defaultValue, enumEntries(), domain)
 }
 
 /**
- * Remembers a named [RemoteEnum] expression using the given [enumEntries].
+ * Remembers a named [RemoteEnum] using the given [enumEntries].
  *
+ * The enum value is stored in the remote document as a named integer holding the enum entry's
+ * [Enum.ordinal]. Hosts updating this value by [name] should supply the target entry's ordinal.
+ *
+ * @param T the [Enum] type represented by this state
  * @param name unique name identifying this state within its [domain]
- * @param initialValue initial [Enum] value
+ * @param defaultValue initial [Enum] value
  * @param enumEntries [EnumEntries] containing all values of [T]
- * @param domain domain for the named state, defaulting to [RemoteState.Domain.User]
- * @return a [RemoteEnum] backed by the named state
+ * @param domain domain for the named state, defaulting to [RemoteValue.Domain.User]
+ * @return [RemoteEnum] backed by the named integer ordinal state
  */
 @Composable
 @RemoteComposable
 public fun <T : Enum<T>> rememberNamedRemoteEnum(
     name: String,
-    initialValue: T,
+    defaultValue: T,
     enumEntries: EnumEntries<T>,
-    domain: RemoteState.Domain = RemoteState.Domain.User,
+    domain: RemoteValue.Domain = RemoteValue.Domain.User,
 ): RemoteEnum<T> {
     return remember(name, domain) {
-        RemoteEnum(createNamedRemoteInt(name, initialValue.ordinal, domain), enumEntries)
+        RemoteEnum(createNamedRemoteInt(name, defaultValue.ordinal, domain), enumEntries)
     }
 }
 
@@ -153,7 +159,7 @@ public fun <T : Enum<T>> rememberNamedRemoteEnum(
  * @sample ee.schimke.composeai.rccreation.compose.samples.RemoteTextDynamicFontSizeSample
  * @param name unique name identifying this state within its [domain]
  * @param defaultValue initial [RemoteFloat] constant or expression
- * @param domain domain for the named state, defaulting to [RemoteState.Domain.User]
+ * @param domain domain for the named state, defaulting to [RemoteValue.Domain.User]
  * @return [RemoteFloat] bound to the named float state
  */
 @Composable
@@ -161,7 +167,7 @@ public fun <T : Enum<T>> rememberNamedRemoteEnum(
 public fun rememberNamedRemoteFloat(
     name: String,
     defaultValue: RemoteFloat,
-    domain: RemoteState.Domain = RemoteState.Domain.User,
+    domain: RemoteValue.Domain = RemoteValue.Domain.User,
 ): RemoteFloat {
     return remember(name, domain) { createNamedRemoteFloat(name, defaultValue, domain) }
 }
@@ -175,7 +181,7 @@ public fun rememberNamedRemoteFloat(
  *
  * @param name unique name identifying this state within its [domain]
  * @param defaultValue initial [RemoteColor] constant or expression
- * @param domain domain for the named state, defaulting to [RemoteState.Domain.User]
+ * @param domain domain for the named state, defaulting to [RemoteValue.Domain.User]
  * @return [RemoteColor] bound to the named color state
  */
 @Composable
@@ -183,7 +189,7 @@ public fun rememberNamedRemoteFloat(
 public fun rememberNamedRemoteColor(
     name: String,
     defaultValue: RemoteColor,
-    domain: RemoteState.Domain = RemoteState.Domain.User,
+    domain: RemoteValue.Domain = RemoteValue.Domain.User,
 ): RemoteColor =
     remember(name, domain) { RemoteColor.createNamedRemoteColor(name, defaultValue, domain) }
 
@@ -196,7 +202,7 @@ public fun rememberNamedRemoteColor(
  *
  * @param name unique name identifying this state within its [domain]
  * @param defaultValue initial [RemoteDp] constant or expression
- * @param domain domain for the named state, defaulting to [RemoteState.Domain.User]
+ * @param domain domain for the named state, defaulting to [RemoteValue.Domain.User]
  * @return [RemoteDp] bound to the named Dp state
  */
 @Composable
@@ -204,7 +210,7 @@ public fun rememberNamedRemoteColor(
 public fun rememberNamedRemoteDp(
     name: String,
     defaultValue: RemoteDp,
-    domain: RemoteState.Domain = RemoteState.Domain.User,
+    domain: RemoteValue.Domain = RemoteValue.Domain.User,
 ): RemoteDp {
     return remember(name, domain) { RemoteDp.createNamedRemoteDp(name, domain) { defaultValue } }
 }
@@ -230,7 +236,7 @@ public fun rememberRemoteImageBitmap(url: String): RemoteImageBitmap {
  *
  * @param name unique name identifying this state within its [domain]
  * @param url URL where the bitmap can be fetched
- * @param domain domain for the named state, defaulting to [RemoteState.Domain.User]
+ * @param domain domain for the named state, defaulting to [RemoteValue.Domain.User]
  * @return [RemoteImageBitmap] bound to the named bitmap state loaded from [url]
  */
 @RemoteComposable
@@ -238,7 +244,7 @@ public fun rememberRemoteImageBitmap(url: String): RemoteImageBitmap {
 public fun rememberNamedRemoteImageBitmap(
     name: String,
     url: String,
-    domain: RemoteState.Domain = RemoteState.Domain.User,
+    domain: RemoteValue.Domain = RemoteValue.Domain.User,
 ): RemoteImageBitmap {
     return remember(name, domain) {
         RemoteImageBitmap.createNamedRemoteImageBitmap(name, url, domain)
@@ -250,29 +256,29 @@ public fun rememberNamedRemoteImageBitmap(
 // ==============================================================================================
 
 /**
- * Remembers a named remote integer expression.
+ * Remembers a named [RemoteInt] initialized with [defaultValue].
  *
- * @param name A unique name to identify this state within its [domain].
- * @param domain The domain for the named state. Defaults to [RemoteState.Domain.User].
- * @param defaultValue The initial [Int] value.
- * @return A [RemoteInt] instance representing the named expression.
+ * @param name unique name identifying this state within its [domain]
+ * @param defaultValue initial [Int] value
+ * @param domain domain for the named state, defaulting to [RemoteValue.Domain.User]
+ * @return [RemoteInt] bound to the named integer state
  */
 @Composable
 @RemoteComposable
 public fun rememberNamedRemoteInt(
     name: String,
     defaultValue: Int,
-    domain: RemoteState.Domain = RemoteState.Domain.User,
+    domain: RemoteValue.Domain = RemoteValue.Domain.User,
 ): RemoteInt {
     return remember(name, domain) { createNamedRemoteInt(name, defaultValue, domain) }
 }
 
 // ==============================================================================================
-// RemoteState Hoisting Composables
+// RemoteValue Hoisting Composables
 // ==============================================================================================
 
 internal class RemoteHoistNode : RemoteComposeNode() {
-    var states: Array<out RemoteState<*>> = emptyArray()
+    var states: Array<out RemoteValue<*>> = emptyArray()
 
     override val supportsComponentToken: Boolean
         get() = false
@@ -285,8 +291,8 @@ internal class RemoteHoistNode : RemoteComposeNode() {
         val states = states
         remoteCanvas.recordRenderingOp {
             for (state in states) {
-                if (state is BaseRemoteState<*>) {
-                    state.getIdForCreationState(creationState)
+                if (state is RemoteValue<*>) {
+                    creationState.getId(state)
                 }
             }
         }
@@ -294,19 +300,20 @@ internal class RemoteHoistNode : RemoteComposeNode() {
 }
 
 /**
- * Explicitly registers one or more [RemoteState] expressions to be hoisted and evaluated at the
+ * Explicitly registers one or more [RemoteValue] expressions to be hoisted and evaluated at the
  * current container level in the document hierarchy.
  *
- * This ensures the operations underlying the given states (such as string formatting or
+ * This ensures the operations underlying the given values (such as string formatting or
  * mathematical operations) are emitted at this container level, so that they are evaluated whenever
  * this container is rendered, rather than being trapped inside a conditionally hidden child
- * container (such as an inactive branch of a RemoteStateLayout).
+ * container (such as an inactive branch of a
+ * [ee.schimke.composeai.rccreation.compose.layout.RemoteAllStatesLayout]).
  *
- * @param states The remote state expressions to hoist to the current container scope.
+ * @param values The [RemoteValue] expressions to hoist to the current container scope.
  */
 @RestrictTo(RestrictTo.Scope.LIBRARY_GROUP)
 @RemoteComposable
 @Composable
-public fun Hoist(vararg states: RemoteState<*>) {
-    RemoteComposeNode(factory = ::RemoteHoistNode, update = { set(states) { this.states = it } })
+public fun Hoist(vararg values: RemoteValue<*>) {
+    RemoteComposeNode(factory = ::RemoteHoistNode, update = { set(values) { this.states = it } })
 }

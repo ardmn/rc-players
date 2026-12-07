@@ -23,7 +23,7 @@ import ee.schimke.composeai.rccreation.compose.layout.RemoteCanvas
 import ee.schimke.composeai.rccreation.compose.layout.RemoteComposable
 import ee.schimke.composeai.rccreation.compose.layout.RemoteComposeApplier
 import ee.schimke.composeai.rccreation.compose.layout.RemoteRootNode
-import ee.schimke.composeai.rccreation.compose.layout.toRemoteLayoutDirection
+import ee.schimke.composeai.rccreation.compose.state.RemoteBoolean
 import ee.schimke.composeai.rccreation.compose.text.platformUses24HourTime
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
@@ -169,7 +169,7 @@ public suspend fun captureCommonRemoteDocumentInto(
                 CompositionLocalProvider(
                     LocalRemoteComposeCreationState provides creationState,
                     LocalRemoteDensity provides remoteDensity,
-                    LocalIs24HourFormat provides platformUses24HourTime(),
+                    LocalIs24HourFormat provides RemoteBoolean(platformUses24HourTime()),
                     LocalDensity provides
                         Density(creationDisplayInfo.density, creationDisplayInfo.fontScale),
                     LocalInspectionMode provides creationDisplayInfo.isInspectionMode,

@@ -18,6 +18,7 @@
 
 package ee.schimke.composeai.rccreation.compose.state
 
+import androidx.compose.runtime.Stable
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.TextUnitType
@@ -27,9 +28,16 @@ import androidx.compose.ui.unit.sp
 /**
  * Creates a [RemoteTextUnit] from a [RemoteFloat] and a Compose [TextUnitType].
  *
+ * @param value The [RemoteFloat] value of the text unit.
+ * @param textUnitType The [TextUnitType] (only [TextUnitType.Sp] is supported).
  * @return a [RemoteTextUnit] with the given [value] and [textUnitType]
+ * @throws IllegalArgumentException if [textUnitType] is not [TextUnitType.Sp].
  */
-public fun RemoteTextUnit(value: RemoteFloat, textUnitType: TextUnitType): RemoteTextUnit =
+@Stable
+public fun RemoteTextUnit(
+    value: RemoteFloat,
+    textUnitType: TextUnitType,
+): RemoteTextUnit =
     RemoteTextUnit(
         value,
         when (textUnitType) {
@@ -47,7 +55,8 @@ public fun RemoteTextUnit(value: RemoteFloat, textUnitType: TextUnitType): Remot
  * @return the constant [TextUnit] value of this [RemoteTextUnit]
  * @throws IllegalStateException if this state does not have a constant value.
  */
-public fun RemoteTextUnit.asConstantTextUnit(): TextUnit =
+@Stable
+public fun RemoteTextUnit.toConstantTextUnit(): TextUnit =
     when (type) {
         RemoteTextUnitType.Sp -> constantValue.sp
     }
@@ -57,7 +66,8 @@ public fun RemoteTextUnit.asConstantTextUnit(): TextUnit =
  *
  * @return the constant [TextUnit] value of this [RemoteTextUnit], or `null` if it is dynamic
  */
-public fun RemoteTextUnit.asConstantTextUnitOrNull(): TextUnit? {
+@Stable
+public fun RemoteTextUnit.toConstantTextUnitOrNull(): TextUnit? {
     val constValue = constantValueOrNull ?: return null
     return when (type) {
         RemoteTextUnitType.Sp -> constValue.sp
@@ -69,6 +79,7 @@ public fun RemoteTextUnit.asConstantTextUnitOrNull(): TextUnit? {
  *
  * @return a [RemoteTextUnit] representing this [TextUnit]
  */
+@Stable
 public fun TextUnit.asRemoteTextUnit(): RemoteTextUnit {
     val unitType =
         when (type) {
@@ -83,6 +94,7 @@ public fun TextUnit.asRemoteTextUnit(): RemoteTextUnit {
  *
  * @return a [RemoteTextUnit] in SP converted from this [Dp]
  */
+@Stable
 public fun Dp.toRsp(): RemoteTextUnit {
     check(isSpecified) { "Dp conversion not possible for unspecified Dp" }
     return value.rdp.toRsp()

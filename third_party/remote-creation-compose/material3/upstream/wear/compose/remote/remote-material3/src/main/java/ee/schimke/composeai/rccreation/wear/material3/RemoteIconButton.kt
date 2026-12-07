@@ -19,7 +19,6 @@ package ee.schimke.composeai.rccreation.wear.material3
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
-import androidx.compose.ui.graphics.Color
 import ee.schimke.composeai.rccreation.compose.action.RemoteAction
 import ee.schimke.composeai.rccreation.compose.layout.RemoteComposable
 import ee.schimke.composeai.rccreation.compose.modifier.RemoteModifier
@@ -442,9 +441,9 @@ public object RemoteIconButtonDefaults {
         @RemoteComposable
         get() =
             RemoteIconButtonColors(
-                containerColor = RemoteColor(Color.Transparent),
+                containerColor = RemoteColor.Transparent,
                 contentColor = primary,
-                disabledContainerColor = RemoteColor(Color.Transparent),
+                disabledContainerColor = RemoteColor.Transparent,
                 disabledContentColor = onSurface.toDisabledColor(disabledAlpha = 0.38f.rf),
             )
 
@@ -453,9 +452,9 @@ public object RemoteIconButtonDefaults {
         @RemoteComposable
         get() =
             RemoteIconButtonColors(
-                containerColor = RemoteColor(Color.Transparent),
+                containerColor = RemoteColor.Transparent,
                 contentColor = primary,
-                disabledContainerColor = RemoteColor(Color.Transparent),
+                disabledContainerColor = RemoteColor.Transparent,
                 disabledContentColor = onSurface.toDisabledColor(disabledAlpha = 0.38f.rf),
             )
 }

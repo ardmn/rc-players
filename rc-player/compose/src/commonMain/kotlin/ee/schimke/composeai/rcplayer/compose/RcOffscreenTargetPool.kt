@@ -1,5 +1,6 @@
 package ee.schimke.composeai.rcplayer.compose
 
+import androidx.compose.runtime.IntState
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Canvas as GraphicsCanvas
 import androidx.compose.ui.graphics.Canvas
@@ -36,6 +37,7 @@ internal class RcOffscreenTargetPool(
   private val limits: RcOffscreenTargetLimits = RcOffscreenTargetLimits(),
   /** The document's component offscreen buffers, by bitmap id. */
   val componentBuffers: Map<Int, RcBitmapData> = emptyMap(),
+  private val drawOperationLimit: IntState? = null,
 ) {
   private val targets = mutableMapOf<Int, Target>()
   private val bindings = mutableMapOf<Int, Binding>()
@@ -48,17 +50,20 @@ internal class RcOffscreenTargetPool(
   // the current draw returns; only those nested draws share its count.
   private var drawDepth = 0
   private var drawGeneration = 0L
-  private var remainingDrawOperations = MAX_DRAW_OPERATIONS
+  private var remainingDrawOperations = DEFAULT_MAXIMUM_DRAW_OPERATIONS
   private var drawFailed = false
 
   fun enterDraw() {
-    if (drawDepth++ == 0) drawGeneration++
+    if (drawDepth++ == 0) {
+      drawGeneration++
+      if (drawOperationLimit != null) remainingDrawOperations = drawOperationLimit.intValue
+    }
   }
 
   fun leaveDraw(failed: Boolean) {
     if (failed) drawFailed = true
     if (--drawDepth != 0) return
-    remainingDrawOperations = MAX_DRAW_OPERATIONS
+    remainingDrawOperations = DEFAULT_MAXIMUM_DRAW_OPERATIONS
     if (drawFailed) invalidateTouchedCanvases()
     drawFailed = false
   }
@@ -246,8 +251,5 @@ internal class RcOffscreenTargetPool(
   private companion object {
     /** Core's `Limits.MAX_BITMAP_POOL_SIZE`. */
     const val MAX_SPARE_BUFFERS = 8
-
-    /** Default `Limits.MAX_OP_COUNT` in AndroidX's `RemoteContext.incrementOpCount`. */
-    const val MAX_DRAW_OPERATIONS = 20_000
   }
 }

@@ -27,6 +27,7 @@ import androidx.compose.remote.core.RemoteClock
 import androidx.compose.remote.core.RemoteComposeBuffer
 import androidx.compose.remote.core.RemoteContext
 import androidx.compose.remote.core.operations.utilities.MatrixOperations
+import androidx.compose.remote.creation.compose.capture.RemoteComposeWriterAdapter
 import androidx.compose.remote.creation.compose.capture.captureSingleRemoteDocument
 import androidx.compose.remote.creation.compose.layout.RemoteCanvas
 import androidx.compose.remote.creation.compose.layout.RemoteOffset
@@ -36,6 +37,8 @@ import androidx.compose.remote.creation.compose.modifier.size
 import androidx.compose.remote.creation.compose.state.RemoteColor
 import androidx.compose.remote.creation.compose.state.RemoteFloat
 import androidx.compose.remote.creation.compose.state.RemotePaint
+import androidx.compose.remote.creation.compose.state.creationState
+import androidx.compose.remote.creation.compose.state.document
 import androidx.compose.remote.creation.compose.state.rdp
 import androidx.compose.remote.creation.compose.state.rf
 import androidx.compose.ui.Modifier
@@ -81,9 +84,20 @@ class RcMatrixVectorMathTest {
                         RemoteCanvas(RemoteModifier.size(200.rdp)) {
                             val angle = RemoteFloat(RemoteContext.FLOAT_ANIMATION_TIME) * 90f
                             val matrix =
-                                document.matrixExpression(angle.floatId, MatrixOperations.ROT_Y)
+                                document.matrixExpression(
+                                    creationState.getFloatId(angle),
+                                    MatrixOperations.ROT_Y,
+                                )
                             val rotated = FloatArray(3)
-                            document.addMatrixMultiply(matrix, floatArrayOf(1f, 0f, 0f), rotated)
+                            // alpha25's `RemoteDocumentWriter` has no vector multiply; the Java
+                            // writer still does.
+                            (document as RemoteComposeWriterAdapter)
+                                .delegate
+                                .addMatrixMultiply(
+                                    matrix.toNanFloat(),
+                                    floatArrayOf(1f, 0f, 0f),
+                                    rotated,
+                                )
                             val x = RemoteFloat(rotated[0])
                             drawRect(
                                 RemotePaint { color = RemoteColor(Color.Red) },

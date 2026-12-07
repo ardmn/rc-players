@@ -21,76 +21,31 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.annotation.RememberInComposition
 import ee.schimke.composeai.rccreation.compose.capture.RemoteComposeCreationState
 import ee.schimke.composeai.rccreation.compose.state.RemoteInt.Companion.createNamedRemoteInt
+import ee.schimke.composeai.rccreation.document.NanEncoding
+import ee.schimke.composeai.rccreation.document.RemoteIntId
 import kotlin.enums.EnumEntries
 import kotlin.enums.enumEntries
 import kotlin.jvm.JvmStatic
+import kotlin.reflect.KClass
 
 /**
  * A class representing a remote enum value.
  *
  * [RemoteEnum] internally stores its state as a [RemoteInt], using the Enum ordinal.
  *
+ * Comparing [RemoteEnum] values with `==` checks structural equality (matching constant values or
+ * expression DAGs, as well as [enumEntries] and mutability), whereas [MutableRemoteEnum] instances
+ * compare by their underlying mutable variable and [enumEntries]; see [RemoteValue].
+ *
  * @param T The enum type.
  * @property enumEntries The [EnumEntries] containing all values of the enum.
  */
 @Stable
-public open class RemoteEnum<T : Enum<T>>
-/**
- * Constructs a [RemoteEnum] instance.
- *
- * @param intValue The [RemoteInt] representing the enum ordinal.
- * @param enumEntries The [EnumEntries] containing all values of the enum.
- * @param cacheKey The [RemoteStateCacheKey] identifying this state.
- */
-internal constructor(
-    internal val intValue: RemoteInt,
+public sealed interface RemoteEnum<T : Enum<T>> : RemoteValue<T> {
     /** All entries of the enum type [T]. */
-    public val enumEntries: EnumEntries<T>,
-    cacheKey: RemoteStateCacheKey,
-) : BaseRemoteState<T>(cacheKey) {
-    @get:RestrictTo(RestrictTo.Scope.LIBRARY_GROUP)
-    public override val cacheKey: RemoteStateCacheKey
-        get() = constantValueOrNull?.let { RemoteConstantCacheKey(it) } ?: intValue.cacheKey
+    public val enumEntries: EnumEntries<T>
 
-    @get:Suppress("AutoBoxing")
-    public override val constantValueOrNull: T?
-        get() = intValue.constantValueOrNull?.let { enumEntries[it] }
-
-    @RestrictTo(RestrictTo.Scope.LIBRARY_GROUP)
-    override fun toDebugString(): String = constantValueOrNull?.name ?: super.toDebugString()
-
-    @get:RestrictTo(RestrictTo.Scope.LIBRARY_GROUP)
-    override val asEncoded: RemoteInt
-        get() = intValue
-
-    internal override fun writeToDocument(creationState: RemoteComposeCreationState): Int =
-        intValue.writeToDocument(creationState)
-
-    internal enum class OperationKey : RemoteOperation {
-        ToString;
-
-        override val precedence: Int
-            get() = 100
-
-        override fun toDebugString(args: List<RemoteStateCacheKey>): String {
-            return "${args[0].toOperandString(precedence)}.toRemoteString()"
-        }
-
-        override fun reconstruct(args: List<BaseRemoteState<*>>): BaseRemoteState<*> {
-            return when (this) {
-                ToString -> {
-                    val index =
-                        when (val arg = args[0]) {
-                            is RemoteEnum<*> -> arg.intValue
-                            is RemoteInt -> arg
-                            else -> throw IllegalArgumentException("Unsupported index: $arg")
-                        }
-                    val stringArray = args[1] as RemoteStringArray
-                    stringArray[index]
-                }
-            }
-        }
-    }
+    @get:Suppress("AutoBoxing") public override val constantValueOrNull: T?
 
     /**
      * Converts this [RemoteEnum] to its underlying [RemoteInt] representation, using the Enum
@@ -99,7 +54,6 @@ internal constructor(
      * @return The [RemoteInt] that holds the enum's value.
      */
     public val ordinal: RemoteInt
-        get() = intValue
 
     /**
      * Converts this [RemoteEnum] to a [RemoteString] representation.
@@ -112,25 +66,147 @@ internal constructor(
      *   [RemoteString].
      * @return A [RemoteString] that tracks the string value of this enum.
      */
-    public fun toRemoteString(mapping: (T) -> RemoteString = { it.toString().rs }): RemoteString {
+    public fun toRemoteString(mapping: (T) -> RemoteString = { it.toString().rs }): RemoteString
+
+    /**
+     * Converts this [RemoteEnum] to a [RemoteInt] representation using a provided mapping.
+     *
+     * This method maps each possible enum entry to a [RemoteInt] using the provided [mapping]
+     * function. At runtime, the resulting [RemoteInt] will resolve to the value corresponding to
+     * the current state of the enum.
+     *
+     * @param mapping A function that defines how each enum constant should be converted to a
+     *   [RemoteInt].
+     * @return A [RemoteInt] that tracks the integer value associated with this enum.
+     */
+    public fun toRemoteInt(mapping: (T) -> RemoteInt): RemoteInt
+
+    public companion object {
+        /**
+         * Creates a [RemoteEnum] referencing a remote ID.
+         *
+         * @param id The remote ID (stored as a [RemoteInt]).
+         * @return A [RemoteEnum] referencing the ID.
+         */
+        internal inline fun <reified T : Enum<T>> createForId(id: Int): RemoteEnum<T> =
+            RemoteEnum(
+                intValue = RemoteInt.createForId(NanEncoding.encodeLongId(id)),
+                enumEntries = enumEntries(),
+                cacheKey = RemoteStateIdKey(id),
+            )
+
+        /**
+         * Creates a named [RemoteEnum] with an initial value.
+         *
+         * @param name The unique name for this remote enum.
+         * @param domain The domain of the named enum (defaults to [RemoteValue.Domain.User]).
+         * @param defaultValue The initial [Enum] value for the named remote enum.
+         * @return A [RemoteEnum] representing the named enum.
+         */
+        @JvmStatic
+        public inline fun <reified T : Enum<T>> createNamedRemoteEnum(
+            name: String,
+            defaultValue: T,
+            domain: RemoteValue.Domain = RemoteValue.Domain.User,
+        ): RemoteEnum<T> {
+            return RemoteEnum(
+                createNamedRemoteInt(
+                    name = name,
+                    defaultValue = defaultValue.ordinal,
+                    domain = domain,
+                ),
+                enumEntries(),
+            )
+        }
+    }
+}
+
+internal fun <T : Enum<T>> RemoteEnum(
+    intValue: RemoteInt,
+    enumEntries: EnumEntries<T>,
+    cacheKey: RemoteStateCacheKey,
+): RemoteEnum<T> = RemoteEnumImpl(intValue, enumEntries, cacheKey)
+
+internal val <T : Enum<T>> RemoteEnum<T>.intValue: RemoteInt
+    get() = (this as BaseRemoteEnum<T>).intValue
+
+private abstract class BaseRemoteEnum<T : Enum<T>>(
+    override val enumEntries: EnumEntries<T>,
+    cacheKey: RemoteStateCacheKey,
+) : BaseRemoteValue<T>(cacheKey), RemoteEnum<T> {
+    override val equalityType: KClass<*>
+        get() = RemoteEnum::class
+
+    override val valueKind: RemoteValueKind
+        get() = RemoteValueKind.ENUM
+
+    override fun createForIdOrNull(id: Int): RemoteValue<*> =
+        RemoteEnum(
+            intValue = RemoteInt.createForId(NanEncoding.encodeLongId(id)),
+            enumEntries = enumEntries,
+            cacheKey = RemoteStateIdKey(id),
+        )
+
+    override fun adaptToType(candidate: RemoteValue<*>): RemoteValue<*> =
+        when (candidate) {
+            is RemoteEnum<*> -> if (candidate.enumEntries == enumEntries) candidate else this
+            is RemoteInt -> {
+                val constOrdinal = candidate.constantValueOrNull
+                if (constOrdinal == null || constOrdinal in enumEntries.indices) {
+                    RemoteEnum(candidate, enumEntries)
+                } else {
+                    this
+                }
+            }
+            else -> this
+        }
+
+    abstract val intValue: RemoteInt
+
+    override fun equals(other: Any?): Boolean =
+        super.equals(other) && other is BaseRemoteEnum<*> && enumEntries == other.enumEntries
+
+    override fun hashCode(): Int = 31 * super.hashCode() + enumEntries.hashCode()
+
+    override val asEncoded: RemoteInt
+        get() = intValue
+
+    override val constantValueOrNull: T?
+        get() = intValue.constantValueOrNull?.let { enumEntries[it] }
+
+    override val ordinal: RemoteInt
+        get() {
+            constantValueOrNull?.let {
+                return RemoteInt(it.ordinal)
+            }
+            return RemoteInt(
+                constantValueOrNull = null,
+                cacheKey = RemoteOperationCacheKey.create(EnumOperationKey.Ordinal, this),
+            ) { creationState ->
+                intValue.arrayForCreationState(creationState)
+            }
+        }
+
+    override fun toRemoteString(mapping: (T) -> RemoteString): RemoteString {
         constantValueOrNull?.let {
             return mapping(it)
         }
 
         val stringArray = RemoteStringArray(enumEntries.fastMap(mapping))
 
-        return MutableRemoteString(
+        return RemoteString(
             constantValueOrNull = null,
-            cacheKey = RemoteOperationCacheKey.create(OperationKey.ToString, this, stringArray),
+            cacheKey = RemoteOperationCacheKey.create(EnumOperationKey.ToString, this, stringArray),
             object : LazyRemoteString {
                 override fun reserveTextId(creationState: RemoteComposeCreationState): Int {
                     val strings = stringArray.constantValueOrNull!!
-                    val stringIds =
-                        IntArray(strings.size) { strings[it].getIdForCreationState(creationState) }
-                    return creationState.document.textLookup(
-                        creationState.document.addStringList(*stringIds),
-                        intValue.getIdForCreationState(creationState),
-                    )
+                    val stringIds = IntArray(strings.size) { creationState.getId(strings[it]) }
+                    return creationState.document
+                        .textLookup(
+                            creationState.document.addIdList(stringIds),
+                            RemoteIntId(creationState.getId(intValue)),
+                        )
+                        .id
                 }
 
                 override fun computeRequiredCodePointSet(
@@ -149,75 +225,98 @@ internal constructor(
         )
     }
 
-    /**
-     * Converts this [RemoteEnum] to a [RemoteInt] representation using a provided mapping.
-     *
-     * This method maps each possible enum entry to a [RemoteInt] using the provided [mapping]
-     * function. At runtime, the resulting [RemoteInt] will resolve to the value corresponding to
-     * the current state of the enum.
-     *
-     * @param mapping A function that defines how each enum constant should be converted to a
-     *   [RemoteInt].
-     * @return A [RemoteInt] that tracks the integer value associated with this enum.
-     */
-    public fun toRemoteInt(mapping: (T) -> RemoteInt): RemoteInt {
+    override fun toRemoteInt(mapping: (T) -> RemoteInt): RemoteInt {
         constantValueOrNull?.let {
             return mapping(it)
         }
 
         return enumEntries.fastFold((-1).ri) { acc, value ->
-            intValue.isEqualTo(value.ordinal.ri).select(mapping(value), acc)
+            ordinal.isEqualTo(value.ordinal.ri).select(mapping(value), acc)
         }
     }
 
-    public companion object {
-        /**
-         * Creates a [RemoteEnum] referencing a remote ID.
-         *
-         * @param id The remote ID (stored as a [RemoteInt]).
-         * @return A [RemoteEnum] referencing the ID.
-         */
-        internal inline fun <reified T : Enum<T>> createForId(id: Int): RemoteEnum<T> =
-            RemoteEnum(RemoteInt.createForId(0x100000000L + id), enumEntries())
+    override fun toString(): String = constantValueOrNull?.name ?: cacheKey.toDebugString()
 
-        /**
-         * Creates a named [RemoteEnum] with an initial value.
-         *
-         * @param name The unique name for this remote enum.
-         * @param domain The domain of the named enum (defaults to [RemoteState.Domain.User]).
-         * @param defaultValue The initial [Enum] value for the named remote enum.
-         * @return A [RemoteEnum] representing the named enum.
-         */
-        @JvmStatic
-        public inline fun <reified T : Enum<T>> createNamedRemoteEnum(
-            name: String,
-            defaultValue: T,
-            domain: RemoteState.Domain = RemoteState.Domain.User,
-        ): RemoteEnum<T> {
-            return RemoteEnum(
-                createNamedRemoteInt(
-                    name = name,
-                    defaultValue = defaultValue.ordinal,
-                    domain = domain,
-                ),
-                enumEntries(),
-            )
+    override fun getId(creationState: RemoteComposeCreationState): Int =
+        creationState.getId(intValue)
+
+    override fun writeToDocument(creationState: RemoteComposeCreationState): Int =
+        intValue.writeToDocument(creationState)
+}
+
+private class RemoteEnumImpl<T : Enum<T>>(
+    override val intValue: RemoteInt,
+    enumEntries: EnumEntries<T>,
+    cacheKey: RemoteStateCacheKey,
+) : BaseRemoteEnum<T>(enumEntries, cacheKey)
+
+internal enum class EnumOperationKey : RemoteOperation {
+    ToString,
+    Ordinal,
+    RemoteEnum;
+
+    override val precedence: Int
+        get() = 100
+
+    override fun toDebugString(args: List<RemoteStateCacheKey>): String =
+        when (this) {
+            ToString -> "${args[0].toOperandString(precedence)}.toRemoteString()"
+            Ordinal -> "${args[0].toOperandString(precedence)}.ordinal"
+            RemoteEnum -> "RemoteEnum(${args[0].toDebugString()})"
+        }
+
+    override fun reconstruct(args: List<RemoteValue<*>>): RemoteValue<*> {
+        return when (this) {
+            ToString -> {
+                val index =
+                    when (val arg = args[0]) {
+                        is RemoteEnum<*> -> arg.intValue
+                        is RemoteInt -> arg
+                        else -> throw IllegalArgumentException("Unsupported index: $arg")
+                    }
+                val stringArray = args[1] as RemoteStringArray
+                stringArray[index]
+            }
+            Ordinal -> (args[0] as RemoteEnum<*>).ordinal
+            RemoteEnum ->
+                throw UnsupportedOperationException(
+                    "RemoteEnum reconstruction requires enumEntries",
+                )
         }
     }
+
+    override fun canFailOnOperandIndex(operandIndex: Int): Boolean =
+        this == ToString && operandIndex == 0
+
+    override val resultKind: RemoteValueKind
+        get() =
+            when (this) {
+                ToString -> RemoteValueKind.STRING
+                Ordinal -> RemoteValueKind.INT
+                RemoteEnum -> RemoteValueKind.ENUM
+            }
 }
 
 /**
  * Creates a [RemoteEnum] backed by [intValue] and [enumEntries].
  *
- * @param T The enum type.
  * @param intValue The [RemoteInt] representing the enum ordinal.
  * @param enumEntries The [EnumEntries] containing all values of the enum.
- * @return A [RemoteEnum] wrapping the given [RemoteInt].
  */
 public fun <T : Enum<T>> RemoteEnum(
     intValue: RemoteInt,
     enumEntries: EnumEntries<T>,
-): RemoteEnum<T> = RemoteEnum(intValue, enumEntries, RemoteStateInstanceKey())
+): RemoteEnum<T> =
+    RemoteEnumImpl(
+        intValue = intValue,
+        enumEntries = enumEntries,
+        cacheKey =
+            intValue.constantValueOrNull?.let { RemoteConstantCacheKey(enumEntries[it]) }
+                ?: when (val key = intValue.cacheKey) {
+                    is RemoteNamedCacheKey -> RemoteNamedCacheKey(key.domain, key.name)
+                    else -> RemoteOperationCacheKey.create(EnumOperationKey.RemoteEnum, intValue)
+                },
+    )
 
 /**
  * Creates a [RemoteEnum] from a literal constant.
@@ -232,21 +331,19 @@ public inline fun <reified T : Enum<T>> RemoteEnum(value: T): RemoteEnum<T> =
 /**
  * A mutable implementation of [RemoteEnum].
  *
+ * Two [MutableRemoteEnum] instances are `==` if and only if they have the same [enumEntries] and
+ * reference the same underlying mutable variable (for example, wrapping the same [remoteInt]);
+ * separately created instances (e.g., via `MutableRemoteEnum(initialValue)`) represent distinct
+ * mutable variables and are never `==`.
+ *
  * @param T The enum type.
  */
-public class MutableRemoteEnum<T : Enum<T>>
-@RememberInComposition
-internal constructor(
-    public val remoteInt: MutableRemoteInt,
-    enumEntries: EnumEntries<T>,
-    cacheKey: RemoteStateCacheKey,
-) : RemoteEnum<T>(remoteInt, enumEntries, cacheKey), MutableRemoteState<T> {
+@Stable
+public sealed interface MutableRemoteEnum<T : Enum<T>> : RemoteEnum<T>, MutableRemoteValue<T> {
+    public val remoteInt: MutableRemoteInt
 
-    @get:RestrictTo(RestrictTo.Scope.LIBRARY_GROUP)
-    override val asEncodedMutable: MutableRemoteInt
-        get() = intValue as MutableRemoteInt
-
-    internal companion object {
+    @RestrictTo(RestrictTo.Scope.LIBRARY_GROUP)
+    public companion object {
         /**
          * Creates a [MutableRemoteEnum] for a given ID.
          *
@@ -260,19 +357,40 @@ internal constructor(
     }
 }
 
+private class MutableRemoteEnumImpl<T : Enum<T>>(
+    override val remoteInt: MutableRemoteInt,
+    enumEntries: EnumEntries<T>,
+) :
+    BaseRemoteEnum<T>(
+        enumEntries,
+        RemoteOperationCacheKey.create(EnumOperationKey.RemoteEnum, remoteInt),
+    ),
+    MutableRemoteEnum<T> {
+    override val intValue: RemoteInt
+        get() = remoteInt
+
+    override val asEncodedMutable: MutableRemoteInt
+        get() = remoteInt
+
+    override fun adaptToType(candidate: RemoteValue<*>): RemoteValue<*> =
+        if (candidate is MutableRemoteEnum<*> && candidate.enumEntries == enumEntries) {
+            candidate
+        } else {
+            this
+        }
+}
+
 /**
  * Creates a [MutableRemoteEnum] backed by [remoteInt] and [enumEntries].
  *
- * @param T The enum type.
  * @param remoteInt The [MutableRemoteInt] representing the mutable enum ordinal.
  * @param enumEntries The [EnumEntries] containing all values of the enum.
- * @return A [MutableRemoteEnum] wrapping the given [MutableRemoteInt].
  */
 @RememberInComposition
 public fun <T : Enum<T>> MutableRemoteEnum(
     remoteInt: MutableRemoteInt,
     enumEntries: EnumEntries<T>,
-): MutableRemoteEnum<T> = MutableRemoteEnum(remoteInt, enumEntries, RemoteStateInstanceKey())
+): MutableRemoteEnum<T> = MutableRemoteEnumImpl(remoteInt, enumEntries)
 
 /**
  * Creates a [MutableRemoteEnum] with an initial value.

@@ -18,8 +18,9 @@ import ee.schimke.composeai.rccreation.common.RemoteWriter
 import ee.schimke.composeai.rccreation.compose.layout.RemoteCanvas
 import ee.schimke.composeai.rccreation.compose.layout.RemoteComposable
 import ee.schimke.composeai.rccreation.compose.layout.RemoteComposeApplier
+import ee.schimke.composeai.rccreation.compose.layout.RemoteLayoutDirection
 import ee.schimke.composeai.rccreation.compose.layout.RemoteRootNode
-import ee.schimke.composeai.rccreation.compose.layout.toRemoteLayoutDirection
+import ee.schimke.composeai.rccreation.compose.state.RemoteBoolean
 import ee.schimke.composeai.rccreation.compose.text.platformUses24HourTime
 import kotlin.concurrent.Volatile
 import kotlin.concurrent.atomics.AtomicReference
@@ -84,6 +85,8 @@ public class RemoteDocumentSession(
             platformImageProvider =
                 encodePng?.let { SessionPngImageProvider(it) } ?: NoOpPlatformImageProvider,
         )
+    // KMP (rc-players): the composition writer as the document interface, put back after a render.
+    private val compositionDocument = creationState.document
 
     /**
      * Called after every batch of changes is applied to the retained tree — the point at which a
@@ -145,7 +148,7 @@ public class RemoteDocumentSession(
             CompositionLocalProvider(
                 LocalRemoteComposeCreationState provides creationState,
                 LocalRemoteDensity provides remoteDensity,
-                LocalIs24HourFormat provides platformUses24HourTime(),
+                LocalIs24HourFormat provides RemoteBoolean(platformUses24HourTime()),
                 LocalDensity provides
                     Density(creationDisplayInfo.density, creationDisplayInfo.fontScale),
                 LocalInspectionMode provides creationDisplayInfo.isInspectionMode,
@@ -166,7 +169,8 @@ public class RemoteDocumentSession(
             "The document was written to during composition"
         }
         val state = creationState
-        state.document = writer
+        // KMP (rc-players): the document interface over the fork's writer.
+        state.document = RemoteComposeWriterAdapter(writer) { state.lastComponentId }
         state.clearDocumentCaches()
         state.resetComponentIds()
         // Changes applied from here on are seen by this render or held for it.
@@ -199,7 +203,7 @@ public class RemoteDocumentSession(
         } finally {
             changedWhileRendering.store(null)
             snapshot.dispose()
-            creationState.document = compositionWriter
+            creationState.document = compositionDocument
         }
         return writer
     }
@@ -236,3 +240,10 @@ public class RemoteDocumentSession(
             png(image)?.let { writer?.addNamedBitmapPng(name, it, image.width, image.height) } ?: -1
     }
 }
+
+// KMP (rc-players): upstream's is private to its Android capture; the common captures share it.
+internal fun LayoutDirection.toRemoteLayoutDirection(): RemoteLayoutDirection =
+    when (this) {
+        LayoutDirection.Ltr -> RemoteLayoutDirection.Ltr
+        LayoutDirection.Rtl -> RemoteLayoutDirection.Rtl
+    }

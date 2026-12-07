@@ -18,6 +18,7 @@ package ee.schimke.composeai.rccreation.compose.modifier
 
 import androidx.annotation.RestrictTo
 import ee.schimke.composeai.rccreation.common.RemoteModifierOperation
+import ee.schimke.composeai.rccreation.compose.state.InternalRemoteStateScope
 import ee.schimke.composeai.rccreation.compose.state.RemoteInt
 import ee.schimke.composeai.rccreation.compose.state.RemoteStateScope
 
@@ -27,7 +28,9 @@ internal class IncludeMacroModifier(val id: Int, val args: Array<out RemoteInt>?
     // KMP (rc-players): `RemoteWriter` takes a `RemoteModifierOperation`, where upstream builds
     // `remote-creation-core`'s `RecordingModifier.Element`.
     override fun RemoteStateScope.toRemoteModifierOperation(): RemoteModifierOperation =
-        RemoteModifierOperation.MacroCall(id, args?.map { it.id }?.toIntArray() ?: intArrayOf())
+        with(this as InternalRemoteStateScope) {
+            RemoteModifierOperation.MacroCall(id, args?.map { it.id }?.toIntArray() ?: intArrayOf())
+        }
 }
 
 /**
