@@ -157,6 +157,15 @@
       #expect(editor.focusGroupIdentifier == remounted.focusGroupIdentifier)
     }
 
+    /// The sample app's keyboard check screen, which a simulator check drives with real keys.
+    @Test func theKeyboardCheckScreenPlaysTheTwoInputsDocument() throws {
+      let sample = URL(fileURLWithPath: #filePath)
+        .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        .appendingPathComponent("samples/apple-player/RemoteComposePlayer/two-text-inputs.rc")
+
+      #expect(try Data(contentsOf: sample) == Document.twoInputs())
+    }
+
     /// Every way the open editor closes while its field may still be first responder.
     enum EditorClosing: CaseIterable, CustomTestStringConvertible {
       /// Tab, Shift-Tab or Escape: UIKit resigns the field, inside a focus update for Tab.
