@@ -50,6 +50,7 @@
       _ = editor.resignFirstResponder()
 
       #expect(editor.superview === input)
+      #expect(editor.alpha == 0)
       #expect(input.activeTextField == nil)
       #expect(input.canBecomeFocused)
       #expect(!label.isHidden)
@@ -94,6 +95,26 @@
       input.focusDidArrive(heading: [])
 
       #expect(!document.textEditor.isEditingOrOpening)
+    }
+
+    @Test func focusMovingOnBeforeTheEditorShowsOpensNoField() async throws {
+      let (_, window, document) = try await openEditable(data: Document.named())
+      defer { window.isHidden = true }
+      let loadEditorState = try #require(document.textEditor.loadEditorState)
+      var stateLoads = 0
+      document.textEditor.loadEditorState = { componentID in
+        defer { stateLoads += 1 }
+        return await loadEditorState(componentID)
+      }
+      let input = try input(around: label(in: document))
+      input.focusDidArrive(heading: .next)
+
+      input.focusDidLeave()
+
+      #expect(!document.textEditor.isEditingOrOpening)
+      try await waitUntil("the cancelled open has read the editor state") { stateLoads == 1 }
+      #expect(input.activeTextField == nil)
+      #expect(!descendants(of: document).contains { $0 is UITextField })
     }
 
     @Test func eachInputIsAFocusGroupOfItsOwnThatItsOpenFieldJoins() async throws {

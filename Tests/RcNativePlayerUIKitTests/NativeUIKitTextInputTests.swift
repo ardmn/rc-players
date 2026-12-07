@@ -753,7 +753,8 @@
       try await waitUntil("UIKit text field becomes first responder") {
         descendants(of: document).contains { $0 is UITextField && $0.isFirstResponder }
       }
-      return try #require(descendants(of: document).compactMap { $0 as? UITextField }.first)
+      return try #require(
+        descendants(of: document).compactMap { $0 as? UITextField }.first { $0.isFirstResponder })
     }
 
     /// Replaces all of the field's text through `UITextInput`, as the keyboard does.

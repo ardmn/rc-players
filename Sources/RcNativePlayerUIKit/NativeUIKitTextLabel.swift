@@ -72,7 +72,7 @@
       while let view = ancestor {
         if let component = view as? NativeComponentView {
           if component.isTextInput {
-            return component.activateTextInputForAccessibility() || super.accessibilityActivate()
+            return component.openTextEditorWithoutTap() || super.accessibilityActivate()
           }
           if component.handlesTap { break }
         }

@@ -131,6 +131,13 @@
       open(componentID: target.textInputComponentID)
     }
 
+    /// Cancels the open request waiting for `componentID`'s editor state, if there is one.
+    func cancelOpen(ofComponentID componentID: Int) {
+      guard let pendingOpen, pendingOpen.componentID == componentID else { return }
+      pendingOpen.task.cancel()
+      self.pendingOpen = nil
+    }
+
     /// Reads the editor state of `componentID`, then presents the field on whichever view shows
     /// that input by then, since a frame may rebuild the tree while the state loads.
     private func open(componentID: Int) {
@@ -318,7 +325,8 @@
       edit.field.delegate = nil
       edit.field.resignFirstResponder()
       if removingFieldAfterFocusUpdate {
-        // A focus update runs within one main-queue turn, so the next turn is after it.
+        // Not drawn over the label meanwhile. A focus update runs within one main-queue turn.
+        edit.field.alpha = 0
         DispatchQueue.main.async { [field = edit.field] in field.removeFromSuperview() }
       } else {
         edit.field.removeFromSuperview()
@@ -580,10 +588,10 @@
     /// would, and the input has no tap action of its own to run instead.
     private var opensTextEditorWithoutTap: Bool { opensTextEditorOnTap && !handlesTap }
 
-    /// Opens the editor for an accessibility activation of this input's content, as a tap does.
+    /// Opens the editor for an accessibility activation or keyboard focus, as a tap does.
     ///
     /// - Returns: `false` when a tap would not open it either, so UIKit's default handling runs.
-    func activateTextInputForAccessibility() -> Bool {
+    func openTextEditorWithoutTap() -> Bool {
       guard opensTextEditorWithoutTap, let documentTextEditor else { return false }
       documentTextEditor.beginEditing(on: self)
       return true
@@ -604,7 +612,7 @@
 
       /// Unique to this view for its lifetime.
       private var textInputFocusGroupIdentifier: String {
-        "rc-native-text-input-\(UInt(bitPattern: ObjectIdentifier(self).hashValue))"
+        "rc-native-text-input-focus-group-\(UInt(bitPattern: ObjectIdentifier(self)))"
       }
     #endif
 
@@ -612,15 +620,25 @@
       in context: UIFocusUpdateContext, with coordinator: UIFocusAnimationCoordinator
     ) {
       super.didUpdateFocus(in: context, with: coordinator)
-      if context.nextFocusedItem === self { focusDidArrive(heading: context.focusHeading) }
+      if context.nextFocusedItem === self {
+        focusDidArrive(heading: context.focusHeading)
+      } else if context.previouslyFocusedItem === self {
+        focusDidLeave()
+      }
     }
 
     /// Tab or Shift-Tab onto an idle input starts editing, as onto a `UITextField`. Focus that
     /// lands here with no heading, such as UIKit's own after the editor closes, does not.
     func focusDidArrive(heading: UIFocusHeading) {
       if !heading.isDisjoint(with: [.next, .previous]) {
-        _ = activateTextInputForAccessibility()
+        _ = openTextEditorWithoutTap()
       }
+    }
+
+    /// Focus that moves on before the editor shows takes the open with it, as a quick second Tab
+    /// passes a `UITextField` without leaving the caret there.
+    func focusDidLeave() {
+      documentTextEditor?.cancelOpen(ofComponentID: textInputComponentID)
     }
 
     func textInputTarget(withID id: Int) -> NativeComponentView? {
