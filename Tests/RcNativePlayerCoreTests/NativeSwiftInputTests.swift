@@ -26,7 +26,8 @@ import Testing
     try ResolutionTestDocument.session { document in
       if let initialText { document.text(id: textID, initialText) }
       if let namedText {
-        document.namedVariable(id: textID, type: NativeSwiftNamedVariableType.string, name: namedText)
+        document.namedVariable(
+          id: textID, type: NativeSwiftNamedVariableType.string, name: namedText)
       }
       document.text(id: suffixTextID, " shown")
       document.textMerge(into: derivedID, textID, suffixTextID)

@@ -104,6 +104,30 @@
       #expect(host.actions == [mirrorClickAction])
     }
 
+    /// AndroidX asks the top-most component first (`Component.onClick`), and a text input handles
+    /// the click, so its clickable parent never sees it.
+    @Test func aClickOnAnInputInAClickableParentOpensOnlyTheEditor() throws {
+      let columnClickAction = 82
+      let host = try AppKitTextInputHost(
+        EditableTextDocument.data(.init(columnClickAction: columnClickAction)))
+
+      try host.click(host.label(EditableTextDocument.fieldLabelID))
+
+      #expect(host.activeField != nil)
+      #expect(host.actions.isEmpty)
+    }
+
+    @Test func aClickBesideTheInputStillReachesItsClickableParent() throws {
+      let columnClickAction = 82
+      let host = try AppKitTextInputHost(
+        EditableTextDocument.data(.init(columnClickAction: columnClickAction)))
+
+      try host.click(host.label(EditableTextDocument.mirrorLabelID))
+
+      #expect(host.activeField == nil)
+      #expect(host.actions == [columnClickAction])
+    }
+
     @Test func reopeningTheFieldStartsANewEditorWithTheEditedText() throws {
       let host = try AppKitTextInputHost(EditableTextDocument.data())
       let firstEditor = try host.beginEditing()
@@ -448,6 +472,39 @@
       let element = try host.idleTextFieldElement()
       #expect(element.accessibilityValue() as? String == EditableTextDocument.initialText)
       #expect(try host.beginEditing().string == EditableTextDocument.initialText)
+    }
+
+    @Test func anEditorWithoutALabelCountsItsTextAgainstTheStringLimit() throws {
+      let mirrorAndEditor = 2
+      let host = try AppKitTextInputHost(
+        EditableTextDocument.data(.init(fieldHasLabel: false)),
+        executionLimits: RemoteComposeNativeExecutionLimits().copy(
+          maximumTextBytes: mirrorAndEditor * LimitBelowALongEdit.longEdit.utf8.count - 1))
+      let mirror = try host.label(EditableTextDocument.mirrorLabelID)
+      try host.click(host.component(EditableTextDocument.fieldID))
+      let editor = try #require(host.activeField?.currentEditor() as? NSTextView)
+
+      editor.replaceAllText(with: LimitBelowALongEdit.longEdit)
+
+      #expect(host.errors.count == 1)
+      #expect(mirror.stringValue == EditableTextDocument.initialText)
+    }
+
+    @Test func aFrameRefinedAfterARejectedEditShowsTheAdmittedText() throws {
+      let labelsShowingTheText = 3
+      let host = try AppKitTextInputHost(
+        EditableTextDocument.data(
+          .init(labelsHaveFixedSize: true, copiesTextEachFrameAndBindsGeometry: true)),
+        executionLimits: RemoteComposeNativeExecutionLimits().copy(
+          maximumTextBytes: labelsShowingTheText * LimitBelowALongEdit.longEdit.utf8.count - 1))
+      let copy = try host.label(EditableTextDocument.copyLabelID)
+      let editor = try host.beginEditing()
+      editor.replaceAllText(with: LimitBelowALongEdit.longEdit)
+
+      host.widenWindow()
+
+      #expect(host.errors.count == 1)
+      #expect(copy.stringValue == EditableTextDocument.initialText)
     }
 
     @Test func anEditOfFixedSizeLabelsLeavesTheSiblingLayoutAlone() throws {

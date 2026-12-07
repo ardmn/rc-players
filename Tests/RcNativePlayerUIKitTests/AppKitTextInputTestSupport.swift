@@ -21,6 +21,7 @@
     static let fieldCaptionLabelID = 40
     static let fieldDescription = "Name"
     static let overlayBoxID = 50
+    static let copyLabelID = 60
 
     /// The optional parts of the document.
     struct Options {
@@ -45,6 +46,11 @@
       var columnSemanticsMode: Int?
       /// The host action of a box drawn over the first input's top leading corner; `nil` draws none.
       var overlayClickAction: Int?
+      /// The host action a click on the column of inputs sends; `nil` leaves it unclickable.
+      var columnClickAction: Int?
+      /// A RUN_ACTION copying the edited text, every frame, into a text a fixed label shows, and a
+      /// binding of the root's measured width, so a layout change re-resolves the frame.
+      var copiesTextEachFrameAndBindsGeometry = false
     }
 
     private static let textID = 20
@@ -52,6 +58,8 @@
     private static let secondFieldTextID = 32
     private static let fieldCaptionText = "caption"
     private static let fieldCaptionTextID = 41
+    private static let copyTextID = 61
+    private static let rootWidthID = 62
     private static let fieldDescriptionTextID = 42
     private static let overlayStackID = 51
     /// Smaller than the label, so the overlay covers only part of the editor's field.
@@ -94,6 +102,11 @@
       if options.fieldSemanticsMode != nil || options.columnSemanticsMode != nil {
         wire.u8(Op.dataText).int(fieldDescriptionTextID).utf8(fieldDescription)
       }
+      if options.copiesTextEachFrameAndBindsGeometry {
+        wire.u8(Op.dataText).int(copyTextID).utf8("")
+        wire.u8(Op.componentValue).int(NativeSwiftComponentValueType.width)
+          .int(NativeTestWire.rootComponentID).int(rootWidthID)
+      }
       if options.hasStateLayoutOnTextLength {
         wire.u8(Op.dataText).int(emptyStateTextID).utf8(emptyStateText)
         wire.u8(Op.dataText).int(nonemptyStateTextID).utf8(nonemptyStateText)
@@ -102,6 +115,9 @@
       wire.beginRoot()
       wire.u8(Op.layoutColumn).int(columnID).int(NativeTestWire.noAnimationID).int(1).int(1)
         .float(columnSpacing)
+      if let action = options.columnClickAction {
+        wire.u8(Op.modifierClick).u8(Op.hostAction).int(action).u8(Op.containerEnd)
+      }
       if let mode = options.columnSemanticsMode {
         wire.semantics(describedBy: fieldDescriptionTextID, mode: mode)
       }
@@ -164,6 +180,14 @@
           .int(textLengthID)
         wire.text(id: emptyStateLabelID, reading: emptyStateTextID)
         wire.text(id: nonemptyStateLabelID, reading: nonemptyStateTextID)
+        wire.end()
+      }
+      if options.copiesTextEachFrameAndBindsGeometry {
+        wire.u8(Op.runAction).u8(Op.valueStringChangeAction).int(copyTextID).int(textID)
+          .u8(Op.containerEnd)
+        wire.fixedLabel(
+          id: copyLabelID, textID: copyTextID, fontSize: labelFontSize, width: labelWidth,
+          height: labelHeight)
         wire.end()
       }
       wire.box(id: siblingBoxID, size: siblingBoxSize)
@@ -324,6 +348,14 @@
           context: nil, eventNumber: 0, clickCount: 1, pressure: 1)
         NSApplication.shared.sendEvent(try #require(event, sourceLocation: sourceLocation))
       }
+    }
+
+    /// Makes the window wider and lays it out, which changes the root's measured width.
+    func widenWindow() {
+      let widening: CGFloat = 20
+      let size = window.frame.size
+      window.setContentSize(NSSize(width: size.width + widening, height: size.height))
+      document.layoutSubtreeIfNeeded()
     }
 
     /// Unlinks every view's next key view, as for views a window gained after building its loop.

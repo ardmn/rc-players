@@ -1659,6 +1659,8 @@ private final class NativeMacDocumentView: NSView, NSTextFieldDelegate {
 
   /// The active edit, if any.
   private var textInputEditor: TextInputEditor?
+  /// Each text input's bound CoreText, by input, once looked up; `.some(nil)` when it has none.
+  private var boundLabelComponentIDs: [Int: Int?] = [:]
   /// Ends the edit on a click outside the field; installed only while editing.
   private var textInputPointerMonitor: Any?
   /// Whether a click may start editing a `TextInputLayout`.
@@ -1954,8 +1956,7 @@ private final class NativeMacDocumentView: NSView, NSTextFieldDelegate {
       do {
         let report = try NativeMacPolicy.evaluate(
           snapshot, compatibility: compatibility, executionLimits: executionLimits)
-        try NativeMacPolicy.validate(
-          events: [], against: report, executionLimits: executionLimits, editorText: input.value)
+        try validate(events: [], against: report, editing: (componentID, label))
       } catch {
         onError("Native text input failed: \(error.localizedDescription)")
         return
@@ -2095,11 +2096,20 @@ private final class NativeMacDocumentView: NSView, NSTextFieldDelegate {
   func textInputAccessibilityOrder(of target: NativeMacComponentView) -> [Any] {
     let field: Any = textInputField(of: target) ?? target.textInputElement
     guard target.semanticBehavior?.descriptor.hidesDescendants != true else { return [field] }
-    let boundLabel = session.textInput(componentID: target.node.componentID)?.labelComponentID
+    let boundLabel = boundLabelComponentID(ofInput: target.node.componentID)
       .flatMap { target.component(withID: $0)?.textInputLabel }
     let content = target.componentChildren.flatMap(\.accessibilityOrder)
       .filter { $0 as AnyObject !== boundLabel }
     return [field] + content
+  }
+
+  /// The CoreText bound to the text input `componentID`. The session's document never changes, so
+  /// each input's subtree is searched once, not on every accessibility query.
+  private func boundLabelComponentID(ofInput componentID: Int) -> Int? {
+    if let cached = boundLabelComponentIDs[componentID] { return cached }
+    let labelComponentID = session.textInput(componentID: componentID)?.labelComponentID
+    boundLabelComponentIDs[componentID] = .some(labelComponentID)
+    return labelComponentID
   }
 
   /// The document's current value of the text input `componentID`.
@@ -2229,9 +2239,16 @@ private final class NativeMacDocumentView: NSView, NSTextFieldDelegate {
     let next = try session.snapshot(
       timeSeconds: timeSeconds, wallClock: wallClock, measuredComponents: appliedMeasurements)
     let effects = session.takeFrameEffects()
+    let shown = (timeSeconds: snapshotTimeSeconds, wallClock: snapshotWallClock)
     snapshotTimeSeconds = timeSeconds
     snapshotWallClock = wallClock
-    try install(next, events: events + effects, usesMeasurements: !appliedMeasurements.isEmpty)
+    do {
+      try install(next, events: events + effects, usesMeasurements: !appliedMeasurements.isEmpty)
+    } catch {
+      // A refinement re-resolves the shown frame's instant, never the refused one's.
+      (snapshotTimeSeconds, snapshotWallClock) = shown
+      throw error
+    }
     for event in effects { deliver(event) }
   }
 
@@ -2281,12 +2298,9 @@ private final class NativeMacDocumentView: NSView, NSTextFieldDelegate {
       report = try NativeMacPolicy.evaluate(
         next, compatibility: compatibility, executionLimits: executionLimits)
     }
-    // A bound CoreText is already in the budget. Only the fallback editor adds a text placement.
-    let standaloneText = textInputEditor.flatMap { editor in
-      editor.label == nil ? session.textInputValue(componentID: editor.componentID) : nil
-    }
-    try NativeMacPolicy.validate(
-      events: events, against: report, executionLimits: executionLimits, editorText: standaloneText)
+    try validate(
+      events: events, against: report,
+      editing: textInputEditor.map { ($0.componentID, $0.label) })
     let outgoing = component
     let changedStateLayoutIDs = changedStateLayouts(
       from: snapshot.root, to: next.root)
@@ -2353,6 +2367,19 @@ private final class NativeMacDocumentView: NSView, NSTextFieldDelegate {
       outgoing?.removeFromSuperview()
     }
     finishInstall()
+  }
+
+  /// Checks a frame's events and strings against the host's limits. A bound CoreText is already in
+  /// the frame; an editor without one draws the input's text itself, so that text counts too.
+  private func validate(
+    events: [NativeSwiftEvent], against report: NativeMacPolicyReport,
+    editing input: (componentID: Int, label: NSTextField?)?
+  ) throws {
+    let editorText = input.flatMap { input in
+      input.label == nil ? session.textInputValue(componentID: input.componentID) : nil
+    }
+    try NativeMacPolicy.validate(
+      events: events, against: report, executionLimits: executionLimits, editorText: editorText)
   }
 
   private func finishInstall() {
@@ -3630,6 +3657,21 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     shouldRecognizeSimultaneouslyWith otherGestureRecognizer: NSGestureRecognizer
   ) -> Bool {
     !isClickPair(gestureRecognizer, otherGestureRecognizer)
+  }
+
+  /// AndroidX offers a click to the top-most component first (`Component.onClick`), and a text
+  /// input takes it, so an ancestor's tap does not begin on a press that lands on one.
+  func gestureRecognizerShouldBegin(_ gestureRecognizer: NSGestureRecognizer) -> Bool {
+    guard gestureRecognizer === tapRecognizer, let window else { return true }
+    // The frame view's coordinates are the window's, so it hit-tests the location as is.
+    var view = window.contentView?.superview?.hitTest(gestureRecognizer.location(in: nil))
+    while let current = view, current !== self {
+      if let component = current as? NativeMacComponentView, component.opensTextEditor {
+        return false
+      }
+      view = current.superview
+    }
+    return true
   }
 
   func gestureRecognizer(
