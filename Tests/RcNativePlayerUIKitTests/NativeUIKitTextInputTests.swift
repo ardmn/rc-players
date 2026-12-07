@@ -460,8 +460,13 @@
     @Test func activatingALabelInsideAClickableBoxInTheInputKeepsUIKitsDefault() async throws {
       let (_, window, document) = try await openEditable(data: Document.labelInsideClickableBox())
       defer { window.isHidden = true }
+      let label = try label(in: document)
+      let enclosing = enclosingComponents(of: label)
+      let boxDepth = try #require(enclosing.firstIndex { $0.handlesTap })
+      let inputDepth = try #require(enclosing.firstIndex { $0.isTextInput })
+      #expect(boxDepth < inputDepth)
 
-      #expect(try !label(in: document).accessibilityActivate())
+      #expect(!label.accessibilityActivate())
 
       #expect(!descendants(of: document).contains { $0 is UITextField })
     }
@@ -887,6 +892,11 @@
     private func textLabels(in view: UIView) -> [UILabel] {
       descendants(of: view).compactMap { $0 as? UILabel }
         .filter { $0.accessibilityIdentifier?.hasPrefix("rc-native-text-") == true }
+    }
+
+    /// The component views that contain `view`, nearest first.
+    private func enclosingComponents(of view: UIView) -> [NativeComponentView] {
+      sequence(first: view, next: \.superview).compactMap { $0 as? NativeComponentView }
     }
 
     private func descendants(of view: UIView) -> [UIView] {

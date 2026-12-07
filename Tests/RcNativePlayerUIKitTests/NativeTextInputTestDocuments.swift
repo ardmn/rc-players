@@ -151,8 +151,9 @@ enum TextInputTestDocument {
     return wire.data
   }
 
-  /// The description ``describedInput(mode:)`` gives the input, and its string.
+  /// The description ``describedInput(mode:)`` gives the input.
   static let inputDescription = "Name"
+  /// The string holding ``inputDescription``.
   static let inputDescriptionTextID = 25
   /// The clickable box ``labelInsideClickableBox()`` puts between the input and its label.
   static let clickableBoxID = 13
