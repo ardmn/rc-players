@@ -706,6 +706,8 @@
       customComponents: RemoteComposeNativeCustomComponentRegistry,
       sessionChanged: Bool = false
     ) -> Bool {
+      // A draft belongs to its session and is not replayed into another one; this runs before a
+      // new session's tree replaces this one, too.
       if sessionChanged { textEditor?.end(discardingDraft: true) }
       guard
         self.customComponents === customComponents,

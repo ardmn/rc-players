@@ -1891,9 +1891,6 @@
           insertSubview(nextView, belowSubview: errorLabel)
           nextView.frame = bounds
           nextView.layoutIfNeeded()
-        } else if !preservingTextInput {
-          // A draft belongs to its session and is not replayed into another one.
-          textEditor.end(discardingDraft: true)
         }
         textEditor.reanchor(in: nextView)
         previous.removeFromSuperview()
