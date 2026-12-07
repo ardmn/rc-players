@@ -422,7 +422,9 @@
     ) throws -> Update {
       let session = liveSession.detachedCopy()
       workCount.recordCopy()
-      guard session.editTextInput(value, componentID: componentID) else {
+      do {
+        try session.editTextInput(value, componentID: componentID)
+      } catch {
         return Update(accepted: false, frame: nil, events: [], timeSeconds: timeSeconds)
       }
       session.publishScrollLayout(heldScrollLayout)

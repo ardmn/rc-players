@@ -1,0 +1,404 @@
+#if canImport(AppKit) && !targetEnvironment(macCatalyst)
+  import AppKit
+  import Carbon.HIToolbox
+  import Foundation
+  import RcNativePlayerTestDocuments
+  import Testing
+
+  @testable import RcNativePlayerCore
+  @testable import RcNativePlayerUIKit
+
+  /// A column with a plain single-line `TextInputLayout`, the CoreText inside it, a mirror text
+  /// reading the same DATA_TEXT, and a fixed sibling box, as AndroidX `EditableText` writes it.
+  enum EditableTextDocument {
+    static let initialText = "initial"
+    static let fieldID = 3
+    static let fieldLabelID = 4
+    static let mirrorLabelID = 5
+    static let siblingBoxID = 90
+    static let secondFieldInitialText = "second"
+    static let secondFieldLabelID = 31
+    static let fieldCaptionLabelID = 40
+    static let fieldDescription = "Name"
+    static let overlayBoxID = 50
+
+    /// The optional parts of the document.
+    struct Options {
+      /// Labels with an exact height, so an edit cannot change any enclosing geometry.
+      var labelsHaveFixedSize = false
+      /// The host action a click on the mirror sends; `nil` leaves the mirror unclickable.
+      var mirrorClickAction: Int?
+      /// A sibling StateLayout that switches branch when the edited text becomes empty.
+      var hasStateLayoutOnTextLength = false
+      /// A second input, below the first, editing its own DATA_TEXT.
+      var hasSecondField = false
+      /// The host action a click on the first input itself sends; `nil` leaves it unclickable.
+      var fieldClickAction: Int?
+      /// Whether the first input holds a CoreText bound to its text; without one the editor fills it.
+      var fieldHasLabel = true
+      /// A second CoreText inside the first input, reading a caption of its own.
+      var hasFieldCaption = false
+      /// The first input's semantics merge mode (`NativeSwiftAccessibilityMode`), described as
+      /// `fieldDescription`; `nil` writes no semantics.
+      var fieldSemanticsMode: Int?
+      /// The column's semantics merge mode, described as `fieldDescription`; `nil` writes none.
+      var columnSemanticsMode: Int?
+      /// The host action of a box drawn over the first input's top leading corner; `nil` draws none.
+      var overlayClickAction: Int?
+    }
+
+    private static let textID = 20
+    private static let secondFieldID = 30
+    private static let secondFieldTextID = 32
+    private static let fieldCaptionText = "caption"
+    private static let fieldCaptionTextID = 41
+    private static let fieldDescriptionTextID = 42
+    private static let overlayStackID = 51
+    /// Smaller than the label, so the overlay covers only part of the editor's field.
+    private static let overlaySize: Float = 10
+    /// The StateLayout labels read these while the edited text is empty or not.
+    private static let emptyStateText = "Empty"
+    private static let nonemptyStateText = "Nonempty"
+    private static let textLengthID = 110
+    private static let emptyStateTextID = 111
+    private static let nonemptyStateTextID = 112
+    private static let documentVersion = 7
+    private static let documentSize = (width: 160, height: 160)
+    /// Any exact field size that holds the label below with room around it.
+    private static let fieldWidth: Float = 120
+    private static let fieldHeight: Float = 32
+    /// Wide and tall enough for one 16-point line of `initialText` and the edits.
+    private static let labelWidth: Float = 100
+    private static let labelHeight: Float = 20
+    private static let labelFontSize: Float = 16
+    private static let columnSpacing: Float = 8
+    private static let columnID = 2
+    private static let mirrorClickBoxID = 9
+    private static let stateLayoutID = 6
+    private static let emptyStateLabelID = 7
+    private static let nonemptyStateLabelID = 8
+    private static let siblingBoxSize: Float = 10
+
+    static func data(_ options: Options = Options()) -> Data {
+      typealias Op = NativeSwiftWireOpcode
+      let wire = NativeTestWire()
+      wire.u8(Op.header).int(documentVersion).int(0).int(0)
+        .int(documentSize.width).int(documentSize.height).int(0).int(0)
+      wire.u8(Op.dataText).int(textID).utf8(initialText)
+      if options.hasSecondField {
+        wire.u8(Op.dataText).int(secondFieldTextID).utf8(secondFieldInitialText)
+      }
+      if options.hasFieldCaption {
+        wire.u8(Op.dataText).int(fieldCaptionTextID).utf8(fieldCaptionText)
+      }
+      if options.fieldSemanticsMode != nil || options.columnSemanticsMode != nil {
+        wire.u8(Op.dataText).int(fieldDescriptionTextID).utf8(fieldDescription)
+      }
+      if options.hasStateLayoutOnTextLength {
+        wire.u8(Op.dataText).int(emptyStateTextID).utf8(emptyStateText)
+        wire.u8(Op.dataText).int(nonemptyStateTextID).utf8(nonemptyStateText)
+        wire.u8(Op.textLength).int(textLengthID).int(textID)
+      }
+      wire.beginRoot()
+      wire.u8(Op.layoutColumn).int(columnID).int(NativeTestWire.noAnimationID).int(1).int(1)
+        .float(columnSpacing)
+      if let mode = options.columnSemanticsMode {
+        wire.semantics(describedBy: fieldDescriptionTextID, mode: mode)
+      }
+      if options.overlayClickAction != nil {
+        wire.u8(Op.layoutBox).int(overlayStackID).int(NativeTestWire.noAnimationID).int(1).int(1)
+      }
+      wire.editableTextInput(
+        id: fieldID, textID: textID, size: (width: fieldWidth, height: fieldHeight))
+      if let action = options.fieldClickAction {
+        wire.u8(Op.modifierClick).u8(Op.hostAction).int(action).u8(Op.containerEnd)
+      }
+      if let mode = options.fieldSemanticsMode {
+        wire.semantics(describedBy: fieldDescriptionTextID, mode: mode)
+      }
+      if options.fieldHasLabel {
+        wire.fixedLabel(
+          id: fieldLabelID, textID: textID, fontSize: labelFontSize, width: labelWidth,
+          height: options.labelsHaveFixedSize ? labelHeight : nil)
+        wire.end()
+      }
+      if options.hasFieldCaption {
+        wire.fixedLabel(
+          id: fieldCaptionLabelID, textID: fieldCaptionTextID, fontSize: labelFontSize,
+          width: labelWidth, height: nil)
+        wire.end()
+      }
+      wire.end()
+      if let action = options.overlayClickAction {
+        wire.u8(Op.layoutBox).int(overlayBoxID).int(NativeTestWire.noAnimationID).int(1).int(1)
+        wire.u8(Op.modifierClick).u8(Op.hostAction).int(action).u8(Op.containerEnd)
+        for opcode in [Op.modifierWidth, Op.modifierHeight] {
+          wire.u8(opcode).int(NativeSwiftDimensionType.exact).float(overlaySize)
+        }
+        wire.end(2)
+      }
+      if options.hasSecondField {
+        wire.editableTextInput(
+          id: secondFieldID, textID: secondFieldTextID,
+          size: (width: fieldWidth, height: fieldHeight))
+        wire.fixedLabel(
+          id: secondFieldLabelID, textID: secondFieldTextID, fontSize: labelFontSize,
+          width: labelWidth, height: nil)
+        wire.end(2)
+      }
+      if let action = options.mirrorClickAction {
+        wire.u8(Op.layoutBox).int(mirrorClickBoxID).int(NativeTestWire.noAnimationID).int(1).int(1)
+        wire.u8(Op.modifierClick).u8(Op.hostAction).int(action).u8(Op.containerEnd)
+      }
+      if options.labelsHaveFixedSize {
+        wire.fixedLabel(
+          id: mirrorLabelID, textID: textID, fontSize: labelFontSize, width: labelWidth,
+          height: labelHeight)
+        wire.end()
+      } else {
+        wire.text(id: mirrorLabelID, reading: textID)
+      }
+      if options.mirrorClickAction != nil { wire.end() }
+      if options.hasStateLayoutOnTextLength {
+        wire.u8(Op.layoutState).int(stateLayoutID).int(NativeTestWire.noAnimationID).int(1).int(1)
+          .int(textLengthID)
+        wire.text(id: emptyStateLabelID, reading: emptyStateTextID)
+        wire.text(id: nonemptyStateLabelID, reading: nonemptyStateTextID)
+        wire.end()
+      }
+      wire.box(id: siblingBoxID, size: siblingBoxSize)
+      wire.end(2)
+      return wire.data
+    }
+  }
+
+  extension NativeTestWire {
+    /// Opens a `TextInputLayout` of `size` with AndroidX `EditableText`'s defaults: a text
+    /// keyboard, the default IME action and a single line.
+    fileprivate func editableTextInput(
+      id: Int, textID: Int, size: (width: Float, height: Float)
+    ) {
+      typealias Attribute = NativeSwiftTextInputAttribute
+      let defaults: [(Attribute, Int)] = [
+        (.keyboardType, Attribute.textKeyboard),
+        (.imeAction, Attribute.defaultIMEAction),
+        (.inputFlags, Attribute.singleLine),
+      ]
+      u8(Op.layoutTextInput).int(id).int(Self.noAnimationID).int(textID)
+        .u16(defaults.count)
+      for (attribute, value) in defaults { u8(attribute.rawValue).int(value) }
+      u8(Op.modifierWidth).int(NativeSwiftDimensionType.exact).float(size.width)
+      u8(Op.modifierHeight).int(NativeSwiftDimensionType.exact).float(size.height)
+    }
+
+    /// Writes enabled, non-clickable semantics with no role or state, described by the DATA_TEXT
+    /// `descriptionID` and merged by `mode`.
+    fileprivate func semantics(describedBy descriptionID: Int, mode: Int) {
+      let noText = -1
+      u8(Op.accessibilitySemantics).int(descriptionID).u8(NativeSwiftAccessibilityRole.unknown)
+        .int(noText).int(noText).u8(mode).u8(1).u8(0)
+    }
+
+    /// Opens a one-line CoreText `id` reading `textID`, `width` wide and, when given, `height`
+    /// high; closed by `end()`.
+    fileprivate func fixedLabel(id: Int, textID: Int, fontSize: Float, width: Float, height: Float?)
+    {
+      let properties: [(Int, (NativeTestWire) -> Void)] = [
+        (NativeSwiftTextProperty.componentID, { $0.int(id) }),
+        (NativeSwiftTextProperty.fontSize, { $0.float(fontSize) }),
+        (NativeSwiftTextProperty.maxLines, { $0.int(1) }),
+      ]
+      u8(Op.coreText).int(textID).u16(properties.count)
+      for (property, write) in properties { write(u8(property)) }
+      u8(Op.modifierWidth).int(NativeSwiftDimensionType.exact).float(width)
+      if let height { u8(Op.modifierHeight).int(NativeSwiftDimensionType.exact).float(height) }
+    }
+  }
+
+  /// An AppKit document view in an offscreen window, with the clicks and edits a user makes.
+  @MainActor final class AppKitTextInputHost {
+    let window: NSWindow
+    let document: NSView
+    /// The errors the player reported, in order.
+    var errors: [String] { events.errors }
+    /// The host action ids the document sent, in order.
+    var actions: [Int] { events.actions }
+    private let events: EventLog
+    private let offscreenOrigin = NSPoint(x: -10_000, y: -10_000)
+
+    private final class EventLog {
+      var errors: [String] = []
+      var actions: [Int] = []
+    }
+
+    init(
+      _ data: Data, editable: Bool = true,
+      executionLimits: RemoteComposeNativeExecutionLimits = .init()
+    ) throws {
+      let events = EventLog()
+      self.events = events
+      document = try NativeAppKitWindowController.makeView(
+        data: data, executionLimits: executionLimits,
+        inputs: editable ? .init(editable: true) : nil,
+        onEvent: { event in
+          if case .action(let actionID) = event { events.actions.append(actionID) }
+        },
+        onError: { events.errors.append($0) })
+      window = NSWindow(
+        contentRect: document.bounds, styleMask: .borderless, backing: .buffered, defer: false)
+      window.isReleasedWhenClosed = false
+      window.contentView = document
+      // AppKit routes mouse events only to an ordered window. A borderless one far off screen stays
+      // there unseen and never activates the test process.
+      window.setFrameOrigin(offscreenOrigin)
+      window.orderFrontRegardless()
+      document.layoutSubtreeIfNeeded()
+      // AppKit builds the default key-view loop from view geometry; build it once views have it.
+      window.recalculateKeyViewLoop()
+    }
+
+    deinit {
+      // Hosts live only as locals of `@MainActor` tests, so the last release is on the main thread.
+      MainActor.assumeIsolated { window.orderOut(nil) }
+    }
+
+    /// The label AppKit shows for the CoreText or TextLayout component `componentID`.
+    func label(_ componentID: Int, sourceLocation: SourceLocation = #_sourceLocation) throws
+      -> NSTextField
+    {
+      let label = try component(componentID, sourceLocation: sourceLocation).subviews
+        .lazy.compactMap { $0 as? NSTextField }.first
+      return try #require(label, sourceLocation: sourceLocation)
+    }
+
+    /// The view of document component `componentID`.
+    func component(_ componentID: Int, sourceLocation: SourceLocation = #_sourceLocation) throws
+      -> NSView
+    {
+      try #require(view(withComponentID: componentID, in: document), sourceLocation: sourceLocation)
+    }
+
+    /// The field the player overlays while editing, or `nil` when no edit is active.
+    var activeField: NSTextField? { editableField(in: document) }
+
+    /// Clicks the field's label and returns the window's field editor that took focus.
+    func beginEditing(sourceLocation: SourceLocation = #_sourceLocation) throws -> NSTextView {
+      try click(
+        label(EditableTextDocument.fieldLabelID, sourceLocation: sourceLocation),
+        sourceLocation: sourceLocation)
+      let field = try #require(activeField, sourceLocation: sourceLocation)
+      return try #require(field.currentEditor() as? NSTextView, sourceLocation: sourceLocation)
+    }
+
+    /// The text field element VoiceOver reaches for the first input while no editor is open.
+    func idleTextFieldElement(sourceLocation: SourceLocation = #_sourceLocation) throws
+      -> NSAccessibilityElement
+    {
+      let element = accessibilityElements.lazy
+        .compactMap { $0 as? NSAccessibilityElement }
+        .first { $0.accessibilityRole() == .textField }
+      return try #require(element, sourceLocation: sourceLocation)
+    }
+
+    /// The elements VoiceOver reaches in the document, in order.
+    var accessibilityElements: [AnyObject] {
+      (document.accessibilityChildren() ?? []).map { $0 as AnyObject }
+    }
+
+    /// Sends a left mouse down and up at the centre of `target`, as a user's click arrives.
+    func click(_ target: NSView, sourceLocation: SourceLocation = #_sourceLocation) throws {
+      try click(
+        target, at: NSPoint(x: target.bounds.midX, y: target.bounds.midY),
+        sourceLocation: sourceLocation)
+    }
+
+    /// Sends a left mouse down and up at `point` in `target`'s coordinates.
+    func click(
+      _ target: NSView, at point: NSPoint, sourceLocation: SourceLocation = #_sourceLocation
+    ) throws {
+      let location = target.convert(point, to: nil)
+      for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+        let event = NSEvent.mouseEvent(
+          with: type, location: location, modifierFlags: [],
+          timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+          context: nil, eventNumber: 0, clickCount: 1, pressure: 1)
+        NSApplication.shared.sendEvent(try #require(event, sourceLocation: sourceLocation))
+      }
+    }
+
+    /// Unlinks every view's next key view, as for views a window gained after building its loop.
+    func removeKeyViewLoop() {
+      func unlink(_ view: NSView) {
+        view.nextKeyView = nil
+        view.subviews.forEach(unlink)
+      }
+      unlink(document)
+    }
+
+    /// Presses Tab, as the keyboard delivers it to the focused view.
+    func pressTab(sourceLocation: SourceLocation = #_sourceLocation) throws {
+      try pressKey(Self.tab, modifiers: [], sourceLocation: sourceLocation)
+    }
+
+    /// Presses Shift-Tab, which AppKit reports as the back-tab character.
+    func pressShiftTab(sourceLocation: SourceLocation = #_sourceLocation) throws {
+      try pressKey(Self.backTab, modifiers: .shift, sourceLocation: sourceLocation)
+    }
+
+    /// The Tab key's characters and virtual key code.
+    private static let tab = (characters: "\t", keyCode: UInt16(kVK_Tab))
+    private static let backTab = (characters: "\u{19}", keyCode: tab.keyCode)
+
+    private func pressKey(
+      _ key: (characters: String, keyCode: UInt16), modifiers: NSEvent.ModifierFlags,
+      sourceLocation: SourceLocation
+    ) throws {
+      let event = NSEvent.keyEvent(
+        with: .keyDown, location: .zero, modifierFlags: modifiers,
+        timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+        context: nil, characters: key.characters, charactersIgnoringModifiers: key.characters,
+        isARepeat: false, keyCode: key.keyCode)
+      // NSApplication routes key events to the key window; this window never becomes key.
+      window.sendEvent(try #require(event, sourceLocation: sourceLocation))
+    }
+
+    /// Sends the Edit menu's Undo action (Cmd-Z) up the responder chain from the focused view.
+    func undo(sourceLocation: SourceLocation = #_sourceLocation) {
+      sendEditAction(Self.undoAction, sourceLocation: sourceLocation)
+    }
+
+    /// Sends the Edit menu's Redo action (Shift-Cmd-Z) up the responder chain from the focused view.
+    func redo(sourceLocation: SourceLocation = #_sourceLocation) {
+      sendEditAction(Self.redoAction, sourceLocation: sourceLocation)
+    }
+
+    /// Ends the current pass of the main run loop, where AppKit closes the event's undo group.
+    func finishEvent() { RunLoop.main.run(mode: .default, before: Date()) }
+
+    private static let undoAction = Selector(("undo:"))
+    private static let redoAction = Selector(("redo:"))
+
+    private func sendEditAction(_ action: Selector, sourceLocation: SourceLocation) {
+      let handled = window.firstResponder?.tryToPerform(action, with: nil) ?? false
+      #expect(handled, "No responder handled \(action)", sourceLocation: sourceLocation)
+    }
+
+    private func editableField(in view: NSView) -> NSTextField? {
+      if let field = view as? NSTextField, field.isEditable { return field }
+      return view.subviews.lazy.compactMap { self.editableField(in: $0) }.first
+    }
+
+    private func view(withComponentID componentID: Int, in view: NSView) -> NSView? {
+      if view.accessibilityIdentifier() == "rc-native-component-\(componentID)" { return view }
+      return view.subviews.reversed().lazy
+        .compactMap { self.view(withComponentID: componentID, in: $0) }.first
+    }
+  }
+
+  extension NSTextView {
+    /// Types `text` over the whole current string, as one edit through the input system.
+    func replaceAllText(with text: String) {
+      insertText(text, replacementRange: NSRange(location: 0, length: string.utf16.count))
+    }
+  }
+#endif

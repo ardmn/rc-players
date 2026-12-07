@@ -2751,7 +2751,7 @@ enum NativeSwiftDocumentDecoder {
         let floats = properties.floats
         let componentID = integers[NativeSwiftTextProperty.componentID] ?? -(textID + 1)
         let node = ParsedNode(kind: .text, componentID: componentID)
-        node.componentKind = "CoreText"
+        node.componentKind = NativeSwiftNodeSnapshot.coreTextComponentKind
         let color =
           integers[NativeSwiftTextProperty.colorID].flatMap { colors[$0] }
           ?? UInt32(bitPattern: Int32(integers[NativeSwiftTextProperty.color] ?? -16_777_216))
@@ -3110,10 +3110,15 @@ enum NativeSwiftDocumentDecoder {
       let producedTextIDs = Set(textOperations.map(\.outputID))
       for (node, offset) in textInputNodes {
         guard let textID = node.textInputID, let initialText = texts[textID],
-          !producedTextIDs.contains(textID), !initialText.contains(where: \.isNewline)
+          !producedTextIDs.contains(textID)
         else {
           throw NativeSwiftCoreError.malformed(
-            offset: offset, reason: "TextInputLayout requires single-line DATA_TEXT")
+            offset: offset,
+            reason:
+              "\(NativeSwiftNodeSnapshot.textInputComponentKind) requires a constant DATA_TEXT")
+        }
+        if let refusal = NativeSwiftDocumentSession.textInputRefusal(initialText) {
+          throw NativeSwiftCoreError.malformed(offset: offset, reason: refusal)
         }
       }
     }

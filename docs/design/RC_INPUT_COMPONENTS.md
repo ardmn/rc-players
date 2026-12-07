@@ -5,17 +5,23 @@
 The native AppKit host supports the version 7 `TextInputLayout` operation for plain single-line
 fields. Pass `inputs: .init(editable: true)` when creating the view to allow editing. A click on
 unhandled content opens one AppKit editor at the first `CoreText` bound to the field’s `DATA_TEXT`.
-Without a matching label, the editor fills the layout. Typing updates the document string and its
-other bindings. Enter, losing focus, or clicking elsewhere in the window dismisses the editor. An
-active editor keeps its focus and selection in an unrelated StateLayout transition.
-The native host resolves and validates the whole candidate against the same budgets as other
-updates. For static documents with sparse direct text bindings and fixed-size text components,
-AppKit updates only those labels. Layout-dependent bindings use ordinary reconciliation.
+Without a matching label, the editor fills the layout. Like an `NSTextField`, an idle input is in
+the window’s key-view loop and VoiceOver reads it as a text field with the text as its value. Tab,
+Shift-Tab, VoiceOver focus or press open the editor; as in AndroidX, showing the window does not.
+Typing updates the document string and its other bindings. Enter, losing focus, or clicking
+outside the input dismisses the editor; a click in the input’s padding keeps it. Tab and Shift-Tab
+move to the next and previous key view. An active editor keeps its focus and selection in an
+unrelated StateLayout transition. The native host resolves and validates the whole candidate
+against the same budgets as other updates. A refused edit, such as one past the player’s string
+limit, keeps the last admitted text and reports the reason through `onError`. For static documents
+with sparse direct text bindings and fixed-size text components, AppKit updates only those labels.
+Layout-dependent bindings use ordinary reconciliation.
 
-Set `inputFlags` to the single-line flag. The keyboard type can be unspecified or plain text, and the IME action can be
-none or default. Other non-default options, including hints, multiline editing, and secure entry, fail decoding. A native
-host without editing support plays the box and its content without an editor. Edits belong to the
-active document session. The custom control contract below provides a separate host draft API.
+Set `inputFlags` to the single-line flag. The keyboard type can be unspecified or plain text, and
+the IME action can be none or default. Other non-default options, including hints, multiline
+editing, and secure entry, fail decoding. A native host without editing support plays the box and
+its content without an editor. Edits belong to the active document session. The custom control
+contract below provides a separate host draft API.
 
 ### UIKit hosts
 
