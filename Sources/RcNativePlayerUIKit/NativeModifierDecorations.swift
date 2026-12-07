@@ -11,6 +11,8 @@ struct NativeModifierDecorations {
   var border: CGColor?
   /// The border's width in points.
   var borderWidth: CGFloat = 0
+  /// The border's own corner radius in points, at most half its shorter side.
+  var borderCornerRadius: CGFloat = 0
   /// The clip's corner radius in points: 0 for a rectangle.
   var cornerRadius: CGFloat = 0
   /// Whether the host clips for the component's clip modifier (AppKit honours only a rounded one).
@@ -63,11 +65,12 @@ struct NativeModifierDecorations {
     let backgroundLayer = updateSublayer(
       Self.backgroundLayerKey, in: layer, above: nil,
       frame: frame(in: layer.bounds, insetBy: insets.background),
-      color: backgroundIsInset ? background : nil, borderWidth: 0)
+      color: backgroundIsInset ? background : nil, borderWidth: 0, cornerRadius: 0)
+    let borderFrame = frame(in: layer.bounds, insetBy: insets.border)
     updateSublayer(
-      Self.borderLayerKey, in: layer, above: backgroundLayer,
-      frame: frame(in: layer.bounds, insetBy: insets.border),
-      color: borderIsInset ? border : nil, borderWidth: borderWidth)
+      Self.borderLayerKey, in: layer, above: backgroundLayer, frame: borderFrame,
+      color: borderIsInset ? border : nil, borderWidth: borderWidth,
+      cornerRadius: Self.radius(borderCornerRadius, fittingIn: borderFrame))
     if clipIsInset {
       let mask = layer.mask as? CAShapeLayer ?? CAShapeLayer()
       mask.path = CGPath(
@@ -89,9 +92,14 @@ struct NativeModifierDecorations {
     layer.cornerRadius = cornerRadius(in: layer.bounds)
   }
 
-  /// The corner radius, at most half the shorter side of `frame`.
+  /// The clip's corner radius, at most half the shorter side of `frame`.
   private func cornerRadius(in frame: CGRect) -> CGFloat {
-    max(min(cornerRadius, min(frame.width, frame.height) / 2), 0)
+    Self.radius(cornerRadius, fittingIn: frame)
+  }
+
+  /// `radius`, at most half the shorter side of `frame` and never negative.
+  private static func radius(_ radius: CGFloat, fittingIn frame: CGRect) -> CGFloat {
+    max(min(radius, min(frame.width, frame.height) / 2), 0)
   }
 
   /// `bounds` less `insets` in points, never negative.
@@ -104,13 +112,14 @@ struct NativeModifierDecorations {
       height: max(bounds.height - top - CGFloat(insets.bottom) * insetScale, 0))
   }
 
-  /// Shows `color` in `frame` on the sublayer held under `key`, as a fill, or as a border when
-  /// `borderWidth` is positive, above `lowerLayer` or at the back; removes it when there is no color.
+  /// Shows `color` in `frame`, with `cornerRadius` corners, on the sublayer held under `key`, as a
+  /// fill, or as a border when `borderWidth` is positive, above `lowerLayer` or at the back; removes
+  /// it when there is no color.
   /// - Returns: The sublayer, if there is a color.
   @discardableResult
   private func updateSublayer(
     _ key: String, in layer: CALayer, above lowerLayer: CALayer?, frame: CGRect, color: CGColor?,
-    borderWidth: CGFloat
+    borderWidth: CGFloat, cornerRadius: CGFloat
   ) -> CALayer? {
     let existing = layer.value(forKey: key) as? CALayer
     guard let color else {
@@ -135,6 +144,7 @@ struct NativeModifierDecorations {
     sublayer.backgroundColor = borderWidth > 0 ? nil : color
     sublayer.borderColor = borderWidth > 0 ? color : nil
     sublayer.borderWidth = borderWidth
+    sublayer.cornerRadius = cornerRadius
     return sublayer
   }
 }

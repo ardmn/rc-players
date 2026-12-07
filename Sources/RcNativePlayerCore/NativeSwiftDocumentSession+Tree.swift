@@ -227,6 +227,7 @@ extension NativeSwiftDocumentSession {
       borderARGB: node.borderColorID.flatMap { resolvedColors[$0] } ?? node.borderARGB,
       borderWidth: try resolvedFloat(
         node.borderWidthWord, NativeSwiftWireField.borderWidth, values: values),
+      borderCornerRadius: Self.borderCornerRadius(of: node, values: values),
       horizontalPositioning: node.horizontalPositioning,
       verticalPositioning: node.verticalPositioning,
       animationID: node.animationID,
@@ -481,6 +482,17 @@ extension NativeSwiftDocumentSession {
         outerPadding: outer, background: background, border: border, clip: clip,
         backgroundPrecedesClip: backgroundPrecedesClip, borderPrecedesClip: borderPrecedesClip)
     )
+  }
+
+  /// `NativeSwiftNodeSnapshot.borderCornerRadius`; a corner that does not resolve reads as none.
+  private static func borderCornerRadius(of node: ParsedNode, values: [Int: Float]) -> Float {
+    switch node.borderShape {
+    case NativeSwiftBackgroundShape.circle: return .infinity
+    case NativeSwiftBackgroundShape.roundedRectangle:
+      let radius = NativeSwiftFloatExpression.resolve(node.borderCornerWord, values: values)
+      return radius.isFinite ? max(radius, 0) : 0
+    default: return 0
+    }
   }
 
   private func resolvedFloat(

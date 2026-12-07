@@ -292,8 +292,6 @@ extension Writer {
 
   /// A background's or border's flags, color id and two reserved words: all 0 for a literal color.
   private static let literalColorHeader = [0, 0, 0, 0]
-  /// A border's corner radius, unused for a rectangle.
-  private static let squareBorderCorner: Float = 0
 
   /// A red rectangular background: AndroidX `BackgroundModifierOperation` with a literal color.
   func redBackground() {
@@ -302,12 +300,15 @@ extension Writer {
     float(1).float(0).float(0).float(1).int(NativeSwiftBackgroundShape.rectangle)
   }
 
-  /// A red rectangular border `width` wide: AndroidX `BorderModifierOperation`.
-  func redBorder(width: Float) {
+  /// A red border `width` wide in `shape` (`NativeSwiftBackgroundShape`) with `corner`, which only
+  /// a rounded rectangle reads: AndroidX `BorderModifierOperation`.
+  func redBorder(
+    width: Float, shape: Int = NativeSwiftBackgroundShape.rectangle, corner: FloatWord = .literal(0)
+  ) {
     u8(NativeSwiftWireOpcode.modifierBorder)
     for headerWord in Self.literalColorHeader { int(headerWord) }
-    float(width).float(Self.squareBorderCorner)
-    float(1).float(0).float(0).float(1).int(NativeSwiftBackgroundShape.rectangle)
+    float(width).int(corner.wireWord)
+    float(1).float(0).float(0).float(1).int(shape)
   }
 
   /// A clip to the component's own bounds: AndroidX `ClipRectModifierOperation`.

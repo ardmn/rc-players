@@ -475,6 +475,9 @@ public struct NativeSwiftNodeSnapshot: Sendable {
   public let backgroundARGB: UInt32?
   public let borderARGB: UInt32?
   public let borderWidth: Float
+  /// The border's corner radius as AndroidX `BorderModifierOperation` draws it: 0 for a rectangle,
+  /// infinite for a circle, whose radius the host clamps to half the shorter side.
+  public let borderCornerRadius: Float
   public let horizontalPositioning: Int
   public let verticalPositioning: Int
   /// The animation specification this component names, if it has one.

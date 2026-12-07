@@ -45,7 +45,8 @@ enum ModifierChainDocument {
     case weightedWidth
     case minimumWidth(Float)
     case background(Color)
-    case border(width: Float, Color)
+    /// A rectangular border, or a rounded one with a positive `cornerRadius`.
+    case border(width: Float, Color, cornerRadius: Float = 0)
     case roundedClip(radius: Float)
     /// A click that writes `tapCountID`, which makes the component take taps.
     case click
@@ -156,8 +157,6 @@ extension NativeTestWire {
   /// `BackgroundModifierOperation` and `BorderModifierOperation`: flags, color id and two
   /// reserved words, all 0 for a literal color.
   private static let literalColorHeader = [0, 0, 0, 0]
-  /// A border's corner radius, unused for a rectangle.
-  private static let squareBorderCorner: Float = 0
   /// No `widthIn` maximum: the decoder's "none", `nativeSwiftNegativeOneWord`.
   private static let noMaximumWidth = Float(bitPattern: nativeSwiftNegativeOneWord)
 
@@ -177,11 +176,13 @@ extension NativeTestWire {
       u8(Op.modifierBackground)
       for headerWord in Self.literalColorHeader { int(headerWord) }
       opaque(color).int(NativeSwiftBackgroundShape.rectangle)
-    case .border(let width, let color):
+    case .border(let width, let color, let cornerRadius):
       u8(Op.modifierBorder)
       for headerWord in Self.literalColorHeader { int(headerWord) }
-      float(width).float(Self.squareBorderCorner)
-      opaque(color).int(NativeSwiftBackgroundShape.rectangle)
+      float(width).float(cornerRadius)
+      opaque(color).int(
+        cornerRadius > 0
+          ? NativeSwiftBackgroundShape.roundedRectangle : NativeSwiftBackgroundShape.rectangle)
     case .roundedClip(let radius):
       u8(Op.modifierRoundedClipRect).float(radius).float(radius).float(radius).float(radius)
     case .click:
@@ -459,6 +460,22 @@ extension NativeTestWire {
 
       #expect(pixels.isPainted(.red, x: onTheStroke, y: middle))
       #expect(!pixels.isPainted(.red, x: onTheStroke, y: onTheStroke))
+    }
+
+    /// A rounded border keeps its own corner arcs under a clip of the same shape and inset, as
+    /// AndroidX `BorderModifierOperation` strokes its rounded rectangle.
+    @Test func aRoundedBorderUnderARoundedClipKeepsItsCorners() throws {
+      let (borderWidth, radius) = (Float(4), Self.side / 2)
+      let pixels = try ModifierChainPixels(
+        Document.decorated([
+          .padding(Self.outer), .border(width: borderWidth, .red, cornerRadius: radius),
+          .roundedClip(radius: radius), .width(Self.side), .height(Self.side),
+        ]))
+      let center: Float = Self.outer + radius
+      let strokeMiddleRadius: Float = radius - borderWidth / 2
+      let onTheArcAt45Degrees = Int(center - strokeMiddleRadius / Float(2).squareRoot())
+
+      #expect(pixels.isPainted(.red, x: onTheArcAt45Degrees, y: onTheArcAt45Degrees))
     }
   #endif
 }

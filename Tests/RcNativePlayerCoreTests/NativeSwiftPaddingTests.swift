@@ -304,6 +304,11 @@ import Testing
   private static func chainInsets(_ modifiers: (Writer) -> Void) throws
     -> NativeSwiftModifierChainInsets
   {
+    try paddedBox(modifiers).modifierInsets
+  }
+
+  /// The snapshot of a box laid out with `modifiers`, at time 0.
+  private static func paddedBox(_ modifiers: (Writer) -> Void) throws -> NativeSwiftNodeSnapshot {
     let session = try ResolutionTestDocument.session(side: ResolutionTestDocument.largeSide) {
       document in
       document.root { root in
@@ -313,9 +318,39 @@ import Testing
         }
       }
     }
-    let box = try #require(
+    return try #require(
       try session.snapshot(timeSeconds: 0).root.node(withComponentID: Self.paddedBoxID))
-    return box.modifierInsets
+  }
+
+  /// AndroidX `BorderModifierOperation` strokes a rectangle square, a rounded rectangle with its
+  /// corner, and a circle with half the shorter side, to which an infinite radius clamps.
+  @Test func aBorderPublishesTheCornerItsShapeDraws() throws {
+    let corner: Float = 6
+    func borderCorner(shape: Int) throws -> Float {
+      try Self.paddedBox { $0.redBorder(width: 1, shape: shape, corner: .literal(corner)) }
+        .borderCornerRadius
+    }
+
+    #expect(try borderCorner(shape: NativeSwiftBackgroundShape.rectangle) == 0)
+    #expect(try borderCorner(shape: NativeSwiftBackgroundShape.roundedRectangle) == corner)
+    #expect(try borderCorner(shape: NativeSwiftBackgroundShape.circle) == .infinity)
+  }
+
+  /// A clock read by a rounded border's corner keeps the frames coming.
+  @Test func aClockInABorderCornerAsksForContinuousFrames() throws {
+    let session = try ResolutionTestDocument.session(side: ResolutionTestDocument.largeSide) {
+      document in
+      document.root { root in
+        root.box(componentID: Self.paddedBoxID) { box in
+          box.redBorder(
+            width: 1, shape: NativeSwiftBackgroundShape.roundedRectangle,
+            corner: .variable(NativeSwiftSystemVariables.animationTime))
+          box.content(componentID: Self.anonymousContentID) { _ in }
+        }
+      }
+    }
+
+    #expect(try session.snapshot(timeSeconds: 0).needsContinuousFrames)
   }
 
   /// AndroidX `ComponentModifiers.paint`: each decoration is inset by the paddings before it.

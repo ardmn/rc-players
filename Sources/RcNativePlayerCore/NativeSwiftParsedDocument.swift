@@ -681,7 +681,7 @@ extension ParsedNode {
       NativeSwiftFloatExpression.referenceID(word).map(isTarget) ?? false
     }
     if matches(widthWord) || matches(heightWord) || matches(spacingWord)
-      || matches(borderWidthWord)
+      || matches(borderWidthWord) || matches(borderCornerWord)
     {
       return true
     }
