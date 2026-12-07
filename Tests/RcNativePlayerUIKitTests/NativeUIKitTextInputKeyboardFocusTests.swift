@@ -46,7 +46,7 @@
       let input = try input(around: label)
       let editor = try await startEditing(document, on: label)
 
-      // UIKit ends editing this way when Tab moves focus off the field, inside a focus update.
+      // How UIKit ends editing when Tab moves focus off the field; it does so inside a focus update.
       _ = editor.resignFirstResponder()
 
       #expect(editor.superview === input)

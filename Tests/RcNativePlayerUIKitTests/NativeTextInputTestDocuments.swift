@@ -180,8 +180,8 @@ enum TextInputTestDocument {
     return wire.data
   }
 
-  /// The input with a click of its own, which a tap, an activation or keyboard focus runs
-  /// instead of opening the editor; its label inside it and the mirror after it.
+  /// The input with a click of its own, which a tap or an activation runs instead of opening the
+  /// editor; its label inside it and the mirror after it.
   static func inputWithItsOwnClick() -> Data {
     let wire = NativeTestWire()
     wire.header(width: documentWidth, height: documentHeight)

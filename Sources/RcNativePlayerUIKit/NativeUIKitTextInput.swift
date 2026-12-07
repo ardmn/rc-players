@@ -381,7 +381,8 @@
       return true
     }
 
-    /// UIKit ends editing inside a focus update when Tab or Shift-Tab moves focus off the field.
+    /// UIKit ends editing when the field resigns, from inside a focus update when Tab or Shift-Tab
+    /// moves focus off it.
     func textFieldDidEndEditing(_ textField: UITextField) {
       if edit?.field === textField { end(removingFieldAfterFocusUpdate: true) }
     }
@@ -630,7 +631,7 @@
     /// Tab or Shift-Tab onto an idle input starts editing, as onto a `UITextField`. Focus that
     /// lands here with no heading, such as UIKit's own after the editor closes, does not.
     func focusDidArrive(heading: UIFocusHeading) {
-      if !heading.isDisjoint(with: [.next, .previous]) {
+      if heading.contains(.next) || heading.contains(.previous) {
         _ = openTextEditorWithoutTap()
       }
     }
