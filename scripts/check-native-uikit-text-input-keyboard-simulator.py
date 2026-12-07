@@ -312,8 +312,7 @@ def input_state(elements: list[dict], input_id: int, label_id: int) -> str | Non
     return None if label is None else idle(text_of(label) or "")
 
 
-def read_screen(keyboard: Keyboard, seconds: float) -> Screen:
-    elements = keyboard.elements(seconds)
+def screen_of(elements: list[dict]) -> Screen:
     return Screen(
         field_a=field_state(find(elements, FIELD_A)),
         first_input=input_state(elements, FIRST_INPUT, FIRST_LABEL),
@@ -330,8 +329,11 @@ def await_screen(app: App, keyboard: Keyboard, expected: Screen, seconds: float)
         if not app.is_running():
             raise CheckFailed(f"the app died (pid {app.pid})\n{app.crash_reason()}")
         try:
-            seen = read_screen(keyboard, seconds=max(1.0, deadline - time.monotonic()))
-            mismatch = "; ".join(expected.differences(seen))
+            elements = keyboard.elements(seconds=max(1.0, deadline - time.monotonic()))
+            seen = screen_of(elements)
+            mismatch = "; ".join(expected.differences(seen)) + "\nscreen: " + "; ".join(
+                f"{element.get('type')} {element.get('AXUniqueId')!r} {text_of(element)!r}"
+                for element in elements)
         except CheckFailed as unreadable:
             # The accessibility service answers only once the app is frontmost.
             seen, mismatch = None, f"the screen could not be read: {unreadable}"
@@ -383,12 +385,15 @@ def journey(keyboard: Keyboard) -> list[tuple[str, Callable[[], object], Screen]
     def shift_tab() -> None:
         keyboard.key(TAB, shift=True)
 
-    def connect_and_tap_field_a() -> None:
-        keyboard.connect_hardware_keyboard()
+    def tap_field_a_and_connect() -> None:
+        # The keyboard is attached after the run's first touch, and the focus system then moves
+        # to field A, which the step waits for. Attached before it, under load, the focus system
+        # never came on (1 run in 9) or Tab moved like a software keyboard's (1 in 7).
         keyboard.tap(FIELD_A)
+        keyboard.connect_hardware_keyboard()
 
     route.step("the app starts with no focus", lambda: None, focus=None)
-    route.step("connect the hardware keyboard and tap field A", connect_and_tap_field_a,
+    route.step("tap field A and connect the hardware keyboard", tap_field_a_and_connect,
                focus=STOP_A)
     route.step("Tab from field A opens input 1", tab, focus=STOP_1)
     route.probe("X", keyboard)
