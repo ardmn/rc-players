@@ -7,18 +7,10 @@ import Foundation
 /// AndroidX on its player clock (RemoteComposeView.java:1348-1362). Keyed by component id, so a
 /// motion survives a view rebuild. Per frame: `beginFrame(at:)`, then `layOut` per component.
 @_spi(LayoutAnimation) public struct NativeSwiftBoundsAnimator: Sendable {
-  /// Each component's state, by component id.
-  private var states: [Int: ComponentState] = [:]
-  /// The frame being laid out, counted by `beginFrame(at:)`.
-  private var frameNumber: UInt64 = 0
-  /// The current frame's time; the last finite one when the host passed a non-finite time.
-  private var frameTimeSeconds: TimeInterval = 0
-  /// Whether the current frame's time is before the last one's.
-  private var clockWentBack = false
+  private var frame = Frame()
   /// Where a host's request to show its own layout change at once stands.
   private var landing = Landing.none
-  /// Components whose track is still moving.
-  private var movingComponentIDs: Set<Int> = []
+  private var components = ComponentTable()
 
   /// Whether a layout change may start or retarget an animation (AndroidX `isAnimationEnabled`).
   /// Off, a change shows at once; AndroidX plays on to the old target (Component.java:776-821).
@@ -26,7 +18,7 @@ import Foundation
 
   /// Whether a later frame would show something else with nothing new written. On that frame the
   /// host lays out each moving component again, as AndroidX re-applies every motion per paint.
-  public var needsNextFrame: Bool { !movingComponentIDs.isEmpty }
+  public var needsNextFrame: Bool { components.hasMovingComponent }
 
   public init() {}
 
@@ -34,13 +26,9 @@ import Foundation
   /// are drawn, as AndroidX's system clock. A component a frame does not lay out keeps its state
   /// and asks for frames until its motion's time is over.
   public mutating func beginFrame(at timeSeconds: TimeInterval) {
-    clockWentBack = timeSeconds.isFinite && timeSeconds < frameTimeSeconds
-    if timeSeconds.isFinite { frameTimeSeconds = timeSeconds }
-    frameNumber += 1
+    frame = frame.next(at: timeSeconds)
     landing = landing.afterFrame
-    movingComponentIDs = movingComponentIDs.filter { componentID in
-      states[componentID]?.track.motion?.isDone(at: frameTimeSeconds) == false
-    }
+    components.endMotionsDone(at: frame.timeSeconds)
   }
 
   /// Shows every component laid out until the next frame at its new bounds without animating: the
@@ -53,18 +41,15 @@ import Foundation
   /// (a collapsible container, an empty FitBox), or is gone and not placed. It shows again at once.
   public mutating func hide(componentID: Int) {
     landing = landing.afterLayout
-    states[componentID]?.hide(inFrame: frameNumber)
-    movingComponentIDs.remove(componentID)
+    components.update(componentID: componentID) { [frame] state in state?.hide(in: frame) }
   }
 
   /// Whether `componentID`'s motion runs on: a later frame would show it elsewhere.
-  public func isMoving(componentID: Int) -> Bool { movingComponentIDs.contains(componentID) }
+  public func isMoving(componentID: Int) -> Bool { components.isMoving(componentID: componentID) }
 
   /// Whether `componentID` showed its laid-out bounds at once in the current frame.
   public func isShownAtOnce(componentID: Int) -> Bool {
-    guard let state = states[componentID] else { return false }
-
-    return state.frameNumber == frameNumber && state.isShownAtOnce
+    components[componentID]?.isShownAtOnce(in: frame) ?? false
   }
 
   /// The bounds to show for `component` in the current frame. Component ids are unique in a
@@ -74,34 +59,37 @@ import Foundation
     _ component: NativeSwiftLaidOutComponent,
     inContainerShownAtOnce containerShownAtOnce: Bool = false
   ) -> NativeSwiftComponentBounds {
-    let componentID = component.componentID
     landing = landing.afterLayout
-    guard component.bounds.isFinite else {
-      // Bounds that cannot be compared are shown as laid out, and the next finite ones land.
-      states.removeValue(forKey: componentID)
-      movingComponentIDs.remove(componentID)
-      return component.bounds
+    let landsAtOnce = landing != .none || containerShownAtOnce
+    return components.update(componentID: component.componentID) {
+      [frame, animationsEnabled] state in
+      ComponentState.layOut(
+        component, updating: &state, in: frame, landsAtOnce: landsAtOnce,
+        startsMotion: animationsEnabled)
     }
-    guard var state = states[componentID] else {
-      states[componentID] = ComponentState(firstLaidOut: component, inFrame: frameNumber)
-      return component.bounds
-    }
-
-    let track = state.layOut(
-      component, inFrame: frameNumber,
-      landsAtOnce: landing != .none || containerShownAtOnce, timeSeconds: frameTimeSeconds,
-      startsMotion: animationsEnabled, clockWentBack: clockWentBack)
-    states[componentID] = state
-    if track.isMoving {
-      movingComponentIDs.insert(componentID)
-    } else {
-      movingComponentIDs.remove(componentID)
-    }
-    return track.shownBounds
   }
 }
 
 extension NativeSwiftBoundsAnimator {
+  /// The frame being laid out on the host's display clock, as AndroidX sets `currentTime` per
+  /// paint (RemoteComposeView.java:1351).
+  struct Frame: Equatable, Sendable {
+    /// Counts frames, so that every layout pass of one frame starts from the same state.
+    var number: UInt64 = 0
+    /// The frame's time; the last finite one when the host passed a non-finite time.
+    var timeSeconds: TimeInterval = 0
+    /// Whether the frame's time is before the last frame's.
+    var clockWentBack = false
+
+    /// The frame after this one, at the host's `timeSeconds`.
+    func next(at timeSeconds: TimeInterval) -> Frame {
+      let isFinite = timeSeconds.isFinite
+      return Frame(
+        number: number + 1, timeSeconds: isFinite ? timeSeconds : self.timeSeconds,
+        clockWentBack: isFinite && timeSeconds < self.timeSeconds)
+    }
+  }
+
   /// Where a host's request to land its own layout change stands: it holds until the frame after
   /// a layout pass showed it.
   enum Landing: Sendable {

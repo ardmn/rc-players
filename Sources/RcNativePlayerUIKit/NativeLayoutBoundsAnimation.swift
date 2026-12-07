@@ -16,8 +16,7 @@ import Foundation
 @MainActor
 final class NativeLayoutAnimations {
   private var animator = NativeSwiftBoundsAnimator()
-  /// Marks for layout each container that placed a moving item; the next frame calls them.
-  private var containersPlacingMotions: [ObjectIdentifier: @MainActor () -> Void] = [:]
+  private var containersOfMovingItems = ContainersOfMovingItems()
 
   /// Reads the Reduce Motion setting; injectable for tests.
   private let reducesMotion: @MainActor () -> Bool
@@ -69,9 +68,7 @@ final class NativeLayoutAnimations {
   /// would finish an animation.
   func beginFrame(at timeSeconds: TimeInterval, framesFollow: Bool = true) {
     updatingDemand { $0.beginFrame(at: timeSeconds) }
-    // A host lays out only dirty views; AndroidX re-applies every motion per paint.
-    for setNeedsLayout in containersPlacingMotions.values { setNeedsLayout() }
-    containersPlacingMotions.removeAll(keepingCapacity: true)
+    containersOfMovingItems.markForLayout()
     if !framesFollow { hostChangedLayout() }
   }
 
@@ -86,30 +83,13 @@ final class NativeLayoutAnimations {
   func place<Item: NativeAnimatedLayoutItem>(
     _ arrangement: NativeLayoutArrangement<Item>, in container: Item, engine: NativeLayoutEngine
   ) {
-    let containerNode = container.layoutNode
-    let containerRunsLayoutComputes = NativeLayoutEngine.runsLayoutComputes(containerNode)
+    let containerID = container.layoutNode.componentID
     updatingDemand { animator in
       // A collapsible row or an empty FitBox hid itself: it shows again at once.
-      if arrangement.containerIsHidden == true {
-        animator.hide(componentID: containerNode.componentID)
-      }
-      let containerShownAtOnce = animator.isShownAtOnce(componentID: containerNode.componentID)
-      var placesAMotion = false
-      for placement in arrangement.placements {
-        Self.recordLaidOutFrame(of: placement)
-        placement.item.frame = Self.layOut(
-          placement, inHiddenContainer: container.isHidden,
-          inContainerShownAtOnce: containerShownAtOnce,
-          containerRunsLayoutComputes: containerRunsLayoutComputes, animator: &animator,
-          engine: engine)
-        placesAMotion =
-          placesAMotion || animator.isMoving(componentID: placement.item.layoutNode.componentID)
-      }
-      if placesAMotion {
-        containersPlacingMotions[ObjectIdentifier(container)] = { [weak container] in
-          container?.setNeedsLayout()
-        }
-      }
+      if arrangement.containerIsHidden == true { animator.hide(componentID: containerID) }
+      let placesAMotion = Self.layOut(
+        arrangement.placements, in: container, animator: &animator, engine: engine)
+      if placesAMotion { containersOfMovingItems.insert(container) }
       NativeLayoutEngine.forEachCoveredLayoutItem(of: container) { item in
         // Even unplaced, so a reused view never keeps a closed session's animations.
         if item.layoutAnimations !== self { item.layoutAnimations = self }
@@ -117,6 +97,28 @@ final class NativeLayoutAnimations {
         if item.isHidden { animator.hide(componentID: item.layoutNode.componentID) }
       }
     }
+  }
+
+  /// Writes each placement's frame as `animator` shows it; returns whether one of them moves.
+  private static func layOut<Item: NativeAnimatedLayoutItem>(
+    _ placements: [NativeLayoutArrangement<Item>.Placement], in container: Item,
+    animator: inout NativeSwiftBoundsAnimator, engine: NativeLayoutEngine
+  ) -> Bool {
+    let containerShownAtOnce = animator.isShownAtOnce(
+      componentID: container.layoutNode.componentID)
+    let containerRunsLayoutComputes = NativeLayoutEngine.runsLayoutComputes(container.layoutNode)
+    var placesAMotion = false
+    for placement in placements {
+      recordLaidOutFrame(of: placement)
+      placement.item.frame = layOut(
+        placement, inHiddenContainer: container.isHidden,
+        inContainerShownAtOnce: containerShownAtOnce,
+        containerRunsLayoutComputes: containerRunsLayoutComputes, animator: &animator,
+        engine: engine)
+      placesAMotion =
+        placesAMotion || animator.isMoving(componentID: placement.item.layoutNode.componentID)
+    }
+    return placesAMotion
   }
 
   /// Remembers where layout put `placement`'s item: its children are arranged in that size.
@@ -164,6 +166,28 @@ final class NativeLayoutAnimations {
     let neededNextFrame = animator.needsNextFrame
     change(&animator)
     if animator.needsNextFrame != neededNextFrame { onFrameDemandChange(animator.needsNextFrame) }
+  }
+}
+
+extension NativeLayoutAnimations {
+  /// The containers that placed a moving item since the last frame. A host lays out only dirty
+  /// views, so the next frame marks them for layout, as AndroidX re-applies every motion per paint.
+  @MainActor
+  struct ContainersOfMovingItems {
+    private var setNeedsLayoutByContainer: [ObjectIdentifier: @MainActor () -> Void] = [:]
+
+    /// Adds `container`, held weakly.
+    mutating func insert(_ container: some NativeAnimatedLayoutItem) {
+      setNeedsLayoutByContainer[ObjectIdentifier(container)] = { [weak container] in
+        container?.setNeedsLayout()
+      }
+    }
+
+    /// Marks every container for layout and forgets them.
+    mutating func markForLayout() {
+      for setNeedsLayout in setNeedsLayoutByContainer.values { setNeedsLayout() }
+      setNeedsLayoutByContainer.removeAll(keepingCapacity: true)
+    }
   }
 }
 
