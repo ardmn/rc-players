@@ -14,7 +14,7 @@ import Testing
     var host = AnimatingHost()
     host.change(from: Bounds.narrow, to: Bounds.wide)
 
-    host.animator.hideInCurrentFrame(componentID: Self.componentID)
+    host.animator.hide(componentID: Self.componentID)
 
     #expect(host.animator.isShownAtOnce(componentID: Self.componentID))
   }
@@ -26,7 +26,7 @@ import Testing
     host.frame(at: 0, layingOut: Bounds.narrow)
     host.layOutOnlyAnotherComponent(at: Clock.oracleStepSeconds)
 
-    host.animator.hideUnplaced(componentID: Self.componentID)
+    host.animator.hide(componentID: Self.componentID)
 
     #expect(host.animator.isShownAtOnce(componentID: Self.componentID))
   }
@@ -37,7 +37,7 @@ import Testing
     var host = AnimatingHost()
     host.frame(at: 0, layingOut: Bounds.narrow)
     host.frame(at: 0, layingOut: Bounds.narrow)
-    host.animator.hideInCurrentFrame(componentID: Self.componentID)
+    host.animator.hide(componentID: Self.componentID)
 
     let shown = host.frame(at: Clock.oracleStepSeconds, layingOut: Bounds.wide)
 
@@ -51,7 +51,7 @@ import Testing
     var host = AnimatingHost()
     host.frame(at: 0, layingOut: Bounds.narrow)
     host.frame(at: 0, layingOut: Bounds.narrow)
-    host.animator.hideUnplaced(componentID: Self.componentID)
+    host.animator.hide(componentID: Self.componentID)
 
     let shown = host.frame(at: Clock.oracleStepSeconds, layingOut: Bounds.wide)
 
@@ -69,6 +69,20 @@ import Testing
     let shown = host.frame(at: Clock.oracleStepSeconds, layingOut: Bounds.wide)
 
     #expect(shown == Bounds.wide)
+    #expect(!host.animator.needsNextFrame)
+  }
+
+  /// A gone component is hidden on every frame without being laid out: hiding it ends its motion,
+  /// so the host stops asking for frames.
+  @Test func aComponentHiddenMidAnimationStopsAskingForFramesAtOnce() {
+    var host = AnimatingHost()
+    host.startAnimation(from: Bounds.narrow, to: Bounds.wide)
+
+    host.animator.beginFrame(at: Clock.oracleStepSeconds)
+    host.animator.hide(componentID: Self.componentID)
+    host.animator.beginFrame(at: 2 * Clock.oracleStepSeconds)
+    host.animator.hide(componentID: Self.componentID)
+
     #expect(!host.animator.needsNextFrame)
   }
 

@@ -142,4 +142,18 @@ import Testing
     #expect(resized == Bounds.wider)
     #expect(!host.animator.needsNextFrame)
   }
+
+  /// A host change lands only until the frame after the pass that showed it; the next change
+  /// animates again.
+  @Test func aChangeAfterALandedHostChangeAnimatesAgain() {
+    var host = AnimatingHost()
+    host.frame(at: 0, layingOut: Bounds.narrow)
+    host.animator.landUntilNextFrame()
+    host.frame(at: Clock.oracleStepSeconds, layingOut: Bounds.wide)
+
+    let nextChange = host.frame(at: 2 * Clock.oracleStepSeconds, layingOut: Bounds.wider)
+
+    #expect(nextChange == Bounds.wide, "the new animation starts on this frame, at its origin")
+    #expect(host.animator.needsNextFrame)
+  }
 }

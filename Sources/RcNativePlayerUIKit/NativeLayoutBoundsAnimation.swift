@@ -1,6 +1,5 @@
 import CoreGraphics
 import Foundation
-import QuartzCore
 
 #if canImport(UIKit)
   import UIKit
@@ -17,21 +16,16 @@ import QuartzCore
 @MainActor
 final class NativeLayoutAnimations {
   private var animator = NativeSwiftBoundsAnimator()
-  private var motionClock = NativeLayoutMotionClock()
   /// The root size and density the host last laid the document out in.
   private var hostLayout: (rootSize: CGSize, densityScale: CGFloat)?
 
   /// Reads the Reduce Motion setting; injectable for tests.
   private let reducesMotion: @MainActor () -> Bool
-  /// Reads monotonic system time, which keeps moving when the document clock stops; injectable.
-  private let systemSeconds: @MainActor () -> TimeInterval
 
   init(
-    reducesMotion: @escaping @MainActor () -> Bool = NativeLayoutAnimations.systemReducesMotion,
-    systemSeconds: @escaping @MainActor () -> TimeInterval = CACurrentMediaTime
+    reducesMotion: @escaping @MainActor () -> Bool = NativeLayoutAnimations.systemReducesMotion
   ) {
     self.reducesMotion = reducesMotion
-    self.systemSeconds = systemSeconds
   }
 
   /// Called with `needsNextFrame` each time it changes; set by `start`.
@@ -70,13 +64,12 @@ final class NativeLayoutAnimations {
     #endif
   }
 
-  /// Starts the next frame at document time `timeSeconds`. Without `framesFollow` the layout lands
-  /// at once, since no later frame would finish an animation.
+  /// Starts the next frame at document time `timeSeconds`, which times the motions as AndroidX's
+  /// player clock does. Without `framesFollow` the layout lands at once, since no later frame
+  /// would finish an animation.
   func beginFrame(at timeSeconds: TimeInterval, framesFollow: Bool = true) {
-    let motionSeconds = motionClock.motionSeconds(
-      documentSeconds: timeSeconds, systemSeconds: systemSeconds())
-    updatingDemand { $0.beginFrame(at: motionSeconds) }
-    if !framesFollow || motionClock.rebased { hostChangedLayout() }
+    updatingDemand { $0.beginFrame(at: timeSeconds) }
+    if !framesFollow { hostChangedLayout() }
   }
 
   /// Records the root size and density; a change lands every component at once. A wrapping
@@ -107,7 +100,7 @@ final class NativeLayoutAnimations {
       animator.recordLayoutPass()
       // A collapsible row or an empty FitBox hid itself: it shows again at once.
       if arrangement.containerIsHidden == true {
-        animator.hideInCurrentFrame(componentID: containerNode.componentID)
+        animator.hide(componentID: containerNode.componentID)
       }
       let containerShownAtOnce = animator.isShownAtOnce(componentID: containerNode.componentID)
       for placement in arrangement.placements {
@@ -121,7 +114,7 @@ final class NativeLayoutAnimations {
         // Even unplaced, so a reused view never keeps a closed session's animations.
         if item.layoutAnimations !== self { item.layoutAnimations = self }
         // A gone item is not placed but must still show again at once.
-        if item.isHidden { animator.hideUnplaced(componentID: item.layoutNode.componentID) }
+        if item.isHidden { animator.hide(componentID: item.layoutNode.componentID) }
       }
     }
   }

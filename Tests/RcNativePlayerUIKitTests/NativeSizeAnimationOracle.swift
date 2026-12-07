@@ -127,9 +127,6 @@ struct NativeSizeAnimationHostSteps {
   /// Hands idle inputs over a frame late, as AndroidX lays them out (CoreDocument.java:103), so the
   /// oracle's frames line up with this player's.
   var writesWhileIdleLandAFrameLate = true
-  /// The fallback clock while the document's clock stands still; still by default, as the oracles
-  /// run on one injected clock.
-  var systemSeconds: @MainActor () -> TimeInterval = { 0 }
 }
 
 /// Plays `oracle` without a window, laying each frame out as a host's views do; returns each
@@ -140,7 +137,7 @@ func playSizeAnimationOracle(
   hostSteps: NativeSizeAnimationHostSteps = NativeSizeAnimationHostSteps()
 ) throws -> [[Int: CGRect]] {
   var session = try NativeSwiftDocumentSession.open(data: oracle.documentData())
-  var layoutAnimations = NativeLayoutAnimations(systemSeconds: hostSteps.systemSeconds)
+  var layoutAnimations = NativeLayoutAnimations()
   var root: NativeSizeAnimationLayoutItem?
   var density = sizeAnimationDefaultDensity
   session.setHostDensity(density)
@@ -169,7 +166,7 @@ func playSizeAnimationOracle(
       session = try NativeSwiftDocumentSession.open(
         data: NativeSizeAnimationOracle.documentData(named: swap.documentName))
       session.setHostDensity(density)
-      layoutAnimations = NativeLayoutAnimations(systemSeconds: hostSteps.systemSeconds)
+      layoutAnimations = NativeLayoutAnimations()
       root = nil
     }
     let animationsOff = hostSteps.layoutAnimationsOffFromFrame.map { frame >= $0 } ?? false
