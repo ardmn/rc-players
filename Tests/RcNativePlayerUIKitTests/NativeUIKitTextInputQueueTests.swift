@@ -222,10 +222,11 @@
 
     // MARK: - Test utilities
 
-    /// Activates `componentID`'s action each time the input queue gains room, until the action
-    /// is queued.
+    /// Activates `componentID`'s action each time the input queue gives up an input, until the
+    /// action is queued. A full queue always has an input to give up, so this never waits on an
+    /// idle player.
     ///
-    /// - Returns: Whether it was queued within `maximumOffers`.
+    /// - Returns: Whether the action was queued; false as soon as it is not queued into room.
     private func offerAction(
       componentID: Int, in view: RemoteComposeNativePlayerView, maximumOffers: Int
     ) async -> Bool {
@@ -236,10 +237,11 @@
         mark = availability.mark
         guard let document = try? mountedDocument(in: view),
           let action = accessibilityElement(in: document, forComponentID: componentID)
-        else { continue }
+        else { return false }
         let queuedBefore = view.queuedInputCount
         _ = action.accessibilityActivate()
         if view.queuedInputCount > queuedBefore { return true }
+        if queuedBefore < inputQueueCapacity { return false }
       }
       return false
     }
