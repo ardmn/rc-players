@@ -1874,7 +1874,7 @@
     private func handOverTextInput(
       from previous: NativeDocumentView, to nextView: NativeDocumentView
     ) {
-      guard previous.textEditor.isEditing else { return }
+      guard previous.textEditor.isEditingOrOpening else { return }
       insertSubview(nextView, belowSubview: errorLabel)
       nextView.frame = bounds
       nextView.layoutIfNeeded()

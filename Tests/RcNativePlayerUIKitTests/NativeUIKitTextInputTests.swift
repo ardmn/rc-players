@@ -363,6 +363,34 @@
 
     // MARK: Taps
 
+    @Test func aTapWaitingForTheEditorOpensItAfterTheTreeIsRemounted() async throws {
+      let siblingDrawTime: Float = 10_000
+      let (view, window, document) = try await openEditable(
+        data: Document.named(siblingDrawTime: siblingDrawTime))
+      defer { window.isHidden = true }
+      let loadEditorState = try #require(document.textEditor.loadEditorState)
+      var heldOpen: CheckedContinuation<Void, Never>?
+      document.textEditor.loadEditorState = { componentID in
+        await withCheckedContinuation { heldOpen = $0 }
+        return await loadEditorState(componentID)
+      }
+      let label = try label(in: document)
+      document.handleTap(at: try pointInRoot(center(of: label), of: label, in: document))
+      try await waitUntil("the open request waits for the editor state") { heldOpen != nil }
+
+      view.renderFrame(at: TimeInterval(siblingDrawTime))
+
+      try await waitUntil("the frame with newly present sibling drawing replaces the root") {
+        document.superview == nil
+      }
+      heldOpen?.resume()
+      try await waitUntil("the remounted tree opens the editor") {
+        guard let remounted = try? mountedDocument(in: view) else { return false }
+        return descendants(of: remounted).contains { $0 is UITextField && $0.isFirstResponder }
+      }
+      #expect(try self.label(in: mountedDocument(in: view)).isHidden)
+    }
+
     @Test func aSecondOpenRequestReplacesTheFirstAndOpensOneField() async throws {
       let (_, window, document) = try await openEditable(data: Document.named())
       defer { window.isHidden = true }
