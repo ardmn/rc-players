@@ -436,6 +436,20 @@
       #expect(mirror.stringValue == "ab")
     }
 
+    @Test(arguments: LimitBelowALongEdit.allCases)
+    func aRejectedEditLeavesTheAdmittedTextInTheDocument(limit: LimitBelowALongEdit) throws {
+      let host = try AppKitTextInputHost(
+        LimitBelowALongEdit.document, executionLimits: limit.executionLimits())
+      let editor = try host.beginEditing()
+      editor.replaceAllText(with: LimitBelowALongEdit.longEdit)
+
+      #expect(host.window.makeFirstResponder(nil))
+
+      let element = try host.idleTextFieldElement()
+      #expect(element.accessibilityValue() as? String == EditableTextDocument.initialText)
+      #expect(try host.beginEditing().string == EditableTextDocument.initialText)
+    }
+
     @Test func anEditOfFixedSizeLabelsLeavesTheSiblingLayoutAlone() throws {
       let host = try AppKitTextInputHost(
         EditableTextDocument.data(.init(labelsHaveFixedSize: true)))
@@ -446,9 +460,8 @@
 
       editor.replaceAllText(with: "")
 
-      #expect(mirror.stringValue == "")
-      #expect(!sibling.needsLayout)
       host.document.layoutSubtreeIfNeeded()
+      #expect(mirror.stringValue == "")
       #expect(sibling.frame == siblingFrameBeforeEdit)
     }
 

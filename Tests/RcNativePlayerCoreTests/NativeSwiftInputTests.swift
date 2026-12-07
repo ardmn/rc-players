@@ -21,13 +21,15 @@ import Testing
   /// `textID` merged with a suffix (`derivedText`) or `textID` itself.
   private func openTextInput(
     attributes: [(Attribute, Int)] = editableTextDefaults, initialText: String? = "initial",
-    computed: Bool = false, nestedField: Bool = false, derivedText: Bool = true,
-    fontFamilyReader: Bool = false
+    computed: Bool = false, nestedField: Bool = false, namedText: String? = nil
   ) throws -> NativeSwiftDocumentSession {
     try ResolutionTestDocument.session { document in
       if let initialText { document.text(id: textID, initialText) }
+      if let namedText {
+        document.namedVariable(id: textID, type: NativeSwiftNamedVariableType.string, name: namedText)
+      }
       document.text(id: suffixTextID, " shown")
-      if derivedText { document.textMerge(into: derivedID, textID, suffixTextID) }
+      document.textMerge(into: derivedID, textID, suffixTextID)
       if computed { document.textFromFloat(textID, .literal(1)) }
       document.root { root in
         root.textInput(componentID: textInputID, textID: textID, attributes: attributes) { field in
@@ -40,8 +42,7 @@ import Testing
           }
           field.coreText(textID, componentID: boundLabelID)
         }
-        root.coreText(
-          derivedText ? derivedID : textID, fontFamilyID: fontFamilyReader ? textID : nil)
+        root.coreText(derivedID)
       }
     }
   }
@@ -64,17 +65,38 @@ import Testing
     #expect(after.root.children.last?.text?.value == "é shown")
   }
 
-  @Test func directTextPlacementPathsExcludeComputedAndFontConsumers() throws {
-    let direct = try openTextInput(derivedText: false)
-    let computed = try openTextInput()
-    let font = try openTextInput(derivedText: false, fontFamilyReader: true)
-    let fieldLabelPath = [0, 0]
-    let mirrorPath = [1]
+  @Test func aRestoredEditShowsThePreviousTextAgain() throws {
+    let session = try openTextInput()
+    _ = try session.snapshot()
 
-    #expect(
-      direct.fixedTextPlacementPaths(componentID: textInputID) == [fieldLabelPath, mirrorPath])
-    #expect(computed.fixedTextPlacementPaths(componentID: textInputID) == nil)
-    #expect(font.fixedTextPlacementPaths(componentID: textInputID) == nil)
+    let checkpoint = try session.editTextInput("typed", componentID: textInputID)
+    _ = try session.snapshot()
+    session.restoreTextInput(checkpoint)
+
+    #expect(session.textInputValue(componentID: textInputID) == "initial")
+    #expect(try session.snapshot().root.children.last?.text?.value == "initial shown")
+  }
+
+  @Test func aRestoredEditLeavesTheNamedTextUnwritten() throws {
+    let session = try openTextInput(namedText: "USER:name")
+
+    let checkpoint = try session.editTextInput("typed", componentID: textInputID)
+    session.restoreTextInput(checkpoint)
+
+    #expect(session.writtenNamedValues().isEmpty)
+  }
+
+  @Test func aRestoredEditGivesTheTextBackToTheHostThatSetIt() throws {
+    let name = "USER:name"
+    let hostText = "from host"
+    let session = try openTextInput(namedText: name)
+    #expect(session.setNamedValue(.text(hostText), for: name))
+
+    let checkpoint = try session.editTextInput("typed", componentID: textInputID)
+    session.restoreTextInput(checkpoint)
+
+    #expect(try session.snapshot().hostStrings == [hostText])
+    #expect(session.textInputValue(componentID: textInputID) == hostText)
   }
 
   @Test func nestedTextInputKeepsItsOwnLabelWhenTheTextIDIsShared() throws {
@@ -222,12 +244,10 @@ extension Writer {
     }
   }
 
-  /// A CoreText reading `textID`, with its component id and font family when given.
-  fileprivate func coreText(_ textID: Int, componentID: Int? = nil, fontFamilyID: Int? = nil) {
-    let properties = [
-      (NativeSwiftTextProperty.componentID, componentID),
-      (NativeSwiftTextProperty.fontFamily, fontFamilyID),
-    ].compactMap { property, value in value.map { (property, $0) } }
+  /// A CoreText reading `textID`, with its component id when given.
+  fileprivate func coreText(_ textID: Int, componentID: Int? = nil) {
+    let properties = [(NativeSwiftTextProperty.componentID, componentID)]
+      .compactMap { property, value in value.map { (property, $0) } }
     container({ _ in }) { text in
       text.u8(NativeSwiftWireOpcode.coreText).int(textID).u16(properties.count)
       for (property, value) in properties { text.u8(property).int(value) }
