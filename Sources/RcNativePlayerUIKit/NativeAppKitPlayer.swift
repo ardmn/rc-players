@@ -2077,7 +2077,7 @@ private final class NativeMacDocumentView: NSView, NSTextFieldDelegate {
       let documentText = session.textInputValue(componentID: editor.componentID),
       !NativeRedrawEquality.same(active.string, documentText)
     {
-      show(documentText, in: active)
+      resetFieldEditor(active, to: documentText)
     }
   }
 
@@ -2107,7 +2107,9 @@ private final class NativeMacDocumentView: NSView, NSTextFieldDelegate {
   }
 
   func controlTextDidChange(_ notification: Notification) {
-    guard notification.object as? NSTextField === textInputEditor?.field else { return }
+    guard let field = textInputEditor?.field, notification.object as? NSTextField === field else {
+      return
+    }
     admitFieldText()
   }
 
@@ -2123,7 +2125,7 @@ private final class NativeMacDocumentView: NSView, NSTextFieldDelegate {
     else { return }
     let candidate = session.detachedCopy()
     guard candidate.editTextInput(editedText, componentID: editor.componentID) else {
-      show(previous, in: fieldEditor)
+      resetFieldEditor(fieldEditor, to: previous)
       return
     }
     // Snapshot on an isolated copy so budget violations cannot leave the live document mutated.
@@ -2144,14 +2146,14 @@ private final class NativeMacDocumentView: NSView, NSTextFieldDelegate {
       for effect in effects { deliver(effect) }
     } catch {
       session = previousSession
-      show(previous, in: fieldEditor)
+      resetFieldEditor(fieldEditor, to: previous)
       onError("Native text edit failed: \(error.localizedDescription)")
     }
   }
 
   /// Replaces the field editor's text with the document's. Its undo history described the replaced
   /// text, and AppKit cannot drop single entries, so the history starts over.
-  private func show(_ documentText: String, in fieldEditor: NSTextView) {
+  private func resetFieldEditor(_ fieldEditor: NSTextView, to documentText: String) {
     fieldEditor.string = documentText
     fieldEditor.undoManager?.removeAllActions()
   }

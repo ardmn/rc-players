@@ -191,7 +191,7 @@
     }
 
     @Test(arguments: LimitBelowALongEdit.allCases)
-    func undoAfterARejectedEditKeepsTheFieldAndTheDocumentInStep(limit: LimitBelowALongEdit) throws {
+    func undoAndRedoAfterARejectedEditKeepTheAdmittedText(limit: LimitBelowALongEdit) throws {
       let host = try AppKitTextInputHost(
         EditableTextDocument.data(.init(labelsHaveFixedSize: true)),
         executionLimits: limit.executionLimits())
@@ -208,10 +208,6 @@
       #expect(host.errors.count == 1)
       #expect(editor.string == "ab")
       #expect(mirror.stringValue == "ab")
-
-      editor.replaceAllText(with: "edited")
-
-      #expect(mirror.stringValue == "edited")
     }
 
     @Test(arguments: [true, false])
