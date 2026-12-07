@@ -18,6 +18,8 @@
     static let siblingBoxID = 90
     static let secondFieldInitialText = "second"
     static let secondFieldLabelID = 31
+    static let fieldCaptionLabelID = 40
+    static let fieldDescription = "Name"
 
     /// The optional parts of the document.
     struct Options {
@@ -31,11 +33,21 @@
       var hasSecondField = false
       /// The host action a click on the first input itself sends; `nil` leaves it unclickable.
       var fieldClickAction: Int?
+      /// Whether the first input holds a CoreText bound to its text; without one the editor fills it.
+      var fieldHasLabel = true
+      /// A second CoreText inside the first input, reading a caption of its own.
+      var hasFieldCaption = false
+      /// The first input's semantics merge mode (`NativeSwiftAccessibilityMode`), described as
+      /// `fieldDescription`; `nil` writes no semantics.
+      var fieldSemanticsMode: Int?
     }
 
     private static let textID = 20
     private static let secondFieldID = 30
     private static let secondFieldTextID = 32
+    private static let fieldCaptionText = "caption"
+    private static let fieldCaptionTextID = 41
+    private static let fieldDescriptionTextID = 42
     /// The StateLayout labels read these while the edited text is empty or not.
     private static let emptyStateText = "Empty"
     private static let nonemptyStateText = "Nonempty"
@@ -68,6 +80,12 @@
       if options.hasSecondField {
         wire.u8(Op.dataText).int(secondFieldTextID).utf8(secondFieldInitialText)
       }
+      if options.hasFieldCaption {
+        wire.u8(Op.dataText).int(fieldCaptionTextID).utf8(fieldCaptionText)
+      }
+      if options.fieldSemanticsMode != nil {
+        wire.u8(Op.dataText).int(fieldDescriptionTextID).utf8(fieldDescription)
+      }
       if options.hasStateLayoutOnTextLength {
         wire.u8(Op.dataText).int(emptyStateTextID).utf8(emptyStateText)
         wire.u8(Op.dataText).int(nonemptyStateTextID).utf8(nonemptyStateText)
@@ -81,10 +99,22 @@
       if let action = options.fieldClickAction {
         wire.u8(Op.modifierClick).u8(Op.hostAction).int(action).u8(Op.containerEnd)
       }
-      wire.fixedLabel(
-        id: fieldLabelID, textID: textID, fontSize: labelFontSize, width: labelWidth,
-        height: options.labelsHaveFixedSize ? labelHeight : nil)
-      wire.end(2)
+      if let mode = options.fieldSemanticsMode {
+        wire.semantics(describedBy: fieldDescriptionTextID, mode: mode)
+      }
+      if options.fieldHasLabel {
+        wire.fixedLabel(
+          id: fieldLabelID, textID: textID, fontSize: labelFontSize, width: labelWidth,
+          height: options.labelsHaveFixedSize ? labelHeight : nil)
+        wire.end()
+      }
+      if options.hasFieldCaption {
+        wire.fixedLabel(
+          id: fieldCaptionLabelID, textID: fieldCaptionTextID, fontSize: labelFontSize,
+          width: labelWidth, height: nil)
+        wire.end()
+      }
+      wire.end()
       if options.hasSecondField {
         wire.editableTextInput(
           id: secondFieldID, textID: secondFieldTextID,
@@ -137,6 +167,14 @@
       for (attribute, value) in defaults { u8(attribute.rawValue).int(value) }
       u8(Op.modifierWidth).int(NativeSwiftDimensionType.exact).float(size.width)
       u8(Op.modifierHeight).int(NativeSwiftDimensionType.exact).float(size.height)
+    }
+
+    /// Writes enabled, non-clickable semantics with no role or state, described by the DATA_TEXT
+    /// `descriptionID` and merged by `mode`.
+    fileprivate func semantics(describedBy descriptionID: Int, mode: Int) {
+      let noText = -1
+      u8(Op.accessibilitySemantics).int(descriptionID).u8(NativeSwiftAccessibilityRole.unknown)
+        .int(noText).int(noText).u8(mode).u8(1).u8(0)
     }
 
     /// Opens a one-line CoreText `id` reading `textID`, `width` wide and, when given, `height`

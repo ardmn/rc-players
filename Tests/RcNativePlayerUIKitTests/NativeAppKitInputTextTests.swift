@@ -142,9 +142,16 @@
       #expect(host.activeField == nil)
     }
 
+    @Test func showingTheWindowLeavesTheFieldIdle() throws {
+      let host = try AppKitTextInputHost(EditableTextDocument.data())
+
+      #expect(host.activeField == nil)
+      #expect(!(try host.label(EditableTextDocument.fieldLabelID).isHidden))
+      #expect(host.errors.isEmpty)
+    }
+
     @Test func theKeyViewLoopReachesTheFieldAndStartsEditing() throws {
       let host = try AppKitTextInputHost(EditableTextDocument.data())
-      #expect(host.window.makeFirstResponder(nil))
 
       host.window.selectNextKeyView(nil)
 
@@ -155,7 +162,6 @@
 
     @Test func voiceOverReadsTheIdleFieldAsOneTextField() throws {
       let host = try AppKitTextInputHost(EditableTextDocument.data())
-      #expect(host.window.makeFirstResponder(nil))
       let fieldLabel = try host.label(EditableTextDocument.fieldLabelID)
       let mirror = try host.label(EditableTextDocument.mirrorLabelID)
       // With no accessibility client in the test process, AppKit reports labels as non-elements.
@@ -171,7 +177,6 @@
 
     @Test func anAccessibilityPressStartsEditing() throws {
       let host = try AppKitTextInputHost(EditableTextDocument.data())
-      #expect(host.window.makeFirstResponder(nil))
       let element = try host.idleTextFieldElement()
 
       #expect(element.accessibilityPerformPress())
@@ -184,7 +189,6 @@
 
     @Test func accessibilityFocusStartsEditing() throws {
       let host = try AppKitTextInputHost(EditableTextDocument.data())
-      #expect(host.window.makeFirstResponder(nil))
       let element = try host.idleTextFieldElement()
 
       element.setAccessibilityFocused(true)
@@ -193,11 +197,53 @@
       #expect(host.window.firstResponder === field.currentEditor())
     }
 
+    @Test func voiceOverReadsTheInputsOtherContentAfterTheField() throws {
+      let host = try AppKitTextInputHost(EditableTextDocument.data(.init(hasFieldCaption: true)))
+      let caption = try host.label(EditableTextDocument.fieldCaptionLabelID)
+      caption.setAccessibilityElement(true)
+
+      let element = try host.idleTextFieldElement()
+
+      let fieldIndex = try #require(host.accessibilityElements.firstIndex { $0 === element })
+      let captionIndex = try #require(host.accessibilityElements.firstIndex { $0 === caption })
+      #expect(fieldIndex < captionIndex)
+    }
+
+    @Test func semanticsThatHideDescendantsLeaveOnlyTheDescribedField() throws {
+      let host = try AppKitTextInputHost(
+        EditableTextDocument.data(
+          .init(
+            hasFieldCaption: true,
+            fieldSemanticsMode: NativeSwiftAccessibilityMode.clearAndSet)))
+      let caption = try host.label(EditableTextDocument.fieldCaptionLabelID)
+      caption.setAccessibilityElement(true)
+
+      let element = try host.idleTextFieldElement()
+
+      #expect(element.accessibilityLabel() == EditableTextDocument.fieldDescription)
+      #expect(!host.accessibilityElements.contains { $0 === caption })
+    }
+
+    @Test func focusThatCannotOpenAnEditorIsRefusedAndReported() throws {
+      let textBytesForOneCopy = EditableTextDocument.initialText.utf8.count
+      let host = try AppKitTextInputHost(
+        EditableTextDocument.data(.init(fieldHasLabel: false)),
+        executionLimits: RemoteComposeNativeExecutionLimits().copy(
+          maximumTextBytes: textBytesForOneCopy))
+      let input = try host.component(EditableTextDocument.fieldID)
+      let errorsBeforeFocus = host.errors.count
+
+      host.window.selectNextKeyView(nil)
+
+      #expect(host.activeField == nil)
+      #expect(host.window.firstResponder !== input)
+      #expect(host.errors.count == errorsBeforeFocus + 1)
+    }
+
     @Test func anInputWithItsOwnClickKeepsItForKeyboardAndVoiceOver() throws {
       let fieldClickAction = 81
       let host = try AppKitTextInputHost(
         EditableTextDocument.data(.init(fieldClickAction: fieldClickAction)))
-      #expect(host.window.makeFirstResponder(nil))
 
       host.window.selectNextKeyView(nil)
       try host.click(host.label(EditableTextDocument.fieldLabelID))

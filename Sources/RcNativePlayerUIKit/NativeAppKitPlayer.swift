@@ -2002,14 +2002,14 @@ private final class NativeMacDocumentView: NSView, NSTextFieldDelegate {
     return field
   }
 
-  /// Ends the edit on a press outside the edited input. A press in the input's padding keeps the
-  /// editor and its caret, as a press in an NSTextField's bezel does.
+  /// Ends the edit on a press that does not land on the edited input. A press in the input's
+  /// padding keeps the editor and its caret, as a press in an NSTextField's bezel does.
   private func didPressPointer(_ event: NSEvent) {
     guard let editor = textInputEditor, let window, event.window === window else { return }
-    let isInsideInput = editor.target.map {
-      $0.bounds.contains($0.convert(event.locationInWindow, from: nil))
-    }
-    if isInsideInput != true { endTextInput() }
+    // The frame view's coordinates are the window's, so it hit-tests the event location as is.
+    let pressed = window.contentView?.superview?.hitTest(event.locationInWindow)
+    let landsOnInput = editor.target.map { pressed?.isDescendant(of: $0) == true } ?? false
+    if !landsOnInput { endTextInput() }
   }
 
   /// What the field editor's undo manager posts after an undo or a redo.
@@ -2093,13 +2093,16 @@ private final class NativeMacDocumentView: NSView, NSTextFieldDelegate {
   }
 
   /// The elements VoiceOver reaches in a text input: the field (the editor's while editing), then
-  /// the input's other content. The bound label's text is the field's value, so it is not repeated.
+  /// the input's other content, unless its semantics hide descendants. The bound label's text is
+  /// the field's value, so it is not repeated.
   func textInputAccessibilityOrder(of target: NativeMacComponentView) -> [Any] {
+    let field: Any = textInputField(of: target) ?? target.textInputElement
+    guard target.semanticBehavior?.descriptor.hidesDescendants != true else { return [field] }
     let boundLabel = session.textInput(componentID: target.node.componentID)?.labelComponentID
       .flatMap { target.component(withID: $0)?.textInputLabel }
     let content = target.componentChildren.flatMap(\.accessibilityOrder)
       .filter { $0 as AnyObject !== boundLabel }
-    return [textInputField(of: target) ?? target.textInputElement] + content
+    return [field] + content
   }
 
   /// The document's current value of the text input `componentID`.
@@ -2903,13 +2906,13 @@ private final class NativeMacTextInputElement: NSAccessibilityElement {
 
   override func accessibilityPerformPress() -> Bool {
     let owner = self.owner
-    return MainActor.assumeIsolated { owner?.beginTextInputForAccessibility() ?? false }
+    return MainActor.assumeIsolated { owner?.openTextEditor() ?? false }
   }
 
   override func setAccessibilityFocused(_ focused: Bool) {
     guard focused else { return }
     let owner = self.owner
-    MainActor.assumeIsolated { _ = owner?.beginTextInputForAccessibility() }
+    MainActor.assumeIsolated { _ = owner?.openTextEditor() }
   }
 }
 
@@ -3751,15 +3754,18 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
 
   override var acceptsFirstResponder: Bool { isIdleTextInput }
 
+  /// Tab and Shift-Tab in a shown window open the editor, whose field editor takes first responder
+  /// from here as NSTextField's does. The focus a window picks before it shows and a mouse down's
+  /// direct selection are refused: AndroidX opens its editor only on a click, which the click
+  /// recognizer handles.
   override func becomeFirstResponder() -> Bool {
-    guard isIdleTextInput, let documentView else { return false }
-    // The editor's field editor takes first responder from here, as NSTextField's does.
-    documentView.beginTextInput(self)
-    return true
+    guard let window, window.isVisible, window.keyViewSelectionDirection != .directSelection
+    else { return false }
+    return openTextEditor()
   }
 
   /// Opens the editor for an accessibility press or focus; returns whether one is open.
-  func beginTextInputForAccessibility() -> Bool {
+  func openTextEditor() -> Bool {
     guard isIdleTextInput, let documentView else { return false }
     documentView.beginTextInput(self)
     return documentView.textInputField(of: self) != nil
