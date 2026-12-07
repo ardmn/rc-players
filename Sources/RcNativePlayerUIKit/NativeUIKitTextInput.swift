@@ -4,24 +4,10 @@
   #endif
   import UIKit
 
-  /// A text field that reports when UIKit commits its marked (IME) text.
-  ///
-  /// Committing a composition changes the text without an `.editingChanged` event, so the editor
-  /// would otherwise not offer the committed text to the document.
-  final class NativeDocumentTextField: UITextField {
-    var onCompositionCommitted: (() -> Void)?
-
-    override func unmarkText() {
-      let wasMarked = markedTextRange != nil
-      super.unmarkText()
-      if wasMarked, markedTextRange == nil { onCompositionCommitted?() }
-    }
-  }
-
   /// One open editor: the text field over a TextInputLayout's label, and what the document took.
   @MainActor
   final class NativeTextInputEdit {
-    let field: NativeDocumentTextField
+    let field: UITextField
     /// The TextInputLayout being edited.
     let componentID: Int
     /// The label the field covers while it is open.
@@ -39,7 +25,7 @@
     var offeredDraft: String?
 
     init(
-      field: NativeDocumentTextField, editor: NativeDocumentTextEditor,
+      field: UITextField, editor: NativeDocumentTextEditor,
       target: NativeComponentView, label: NativeTextLabel,
       state: NativePlayerEngine.TextInputEditorState
     ) {
@@ -181,7 +167,7 @@
       on target: NativeComponentView, over label: NativeTextLabel,
       state: NativePlayerEngine.TextInputEditorState
     ) {
-      let field = NativeDocumentTextField()
+      let field = UITextField()
       field.text = state.currentText
       field.delegate = self
       field.autocorrectionType = .no
@@ -191,7 +177,6 @@
       field.addTarget(self, action: #selector(fieldTextDidChange), for: .editingChanged)
       let edit = NativeTextInputEdit(
         field: field, editor: self, target: target, label: label, state: state)
-      field.onCompositionCommitted = { [weak edit] in edit?.editor?.fieldTextDidChange() }
       self.edit = edit
       target.addSubview(field)
       layoutField()

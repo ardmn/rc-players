@@ -234,7 +234,6 @@
       let editor = try await startEditing(document, on: label(in: document))
 
       markText(singleCharacterComposition, in: editor)
-      document.textEditor.fieldTextDidChange()
 
       #expect(view.queuedInputCount == 0)
       #expect(mirror.text == Document.initialText)
@@ -245,7 +244,7 @@
       #expect(editor.text == singleCharacterComposition)
       #expect(editor.markedTextRange != nil)
 
-      editor.unmarkText()
+      commitComposition(in: editor)
 
       try await waitUntil("committed IME draft reaches the document") {
         mirror.text == singleCharacterComposition
@@ -358,7 +357,7 @@
       #expect(try label(in: remounted).isHidden)
       try expectOpenComposition(in: editor, mountedIn: remounted)
 
-      editor.unmarkText()
+      commitComposition(in: editor)
       heldReplies.release()
 
       // Later frames can remount the root again, so read whichever tree is mounted.
@@ -607,7 +606,7 @@
       let queuedAtDismissal = await Task { @MainActor in
         let queued = view.queuedInputCount
         editor.text = "final draft"
-        if alreadyOffered { document.textEditor.fieldTextDidChange() }
+        if alreadyOffered { deliverEditingChanged(of: editor) }
         document.handleTap(at: pointOutsideEveryComponent)
         if let labelCenter = try? pointInRoot(center(of: label), of: label, in: document) {
           document.handleTap(at: labelCenter)
@@ -725,6 +724,13 @@
       editor.selectedTextRange = editor.textRange(
         from: editor.beginningOfDocument, to: editor.endOfDocument)
       editor.setMarkedText(text, selectedRange: NSRange(location: 1, length: 0))
+      deliverEditingChanged(of: editor)
+    }
+
+    /// Commits the marked text, as the IME does when the user confirms it.
+    private func commitComposition(in editor: UITextField) {
+      editor.unmarkText()
+      deliverEditingChanged(of: editor)
     }
 
     private func expectOpenComposition(
