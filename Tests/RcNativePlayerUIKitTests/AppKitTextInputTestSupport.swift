@@ -69,7 +69,7 @@
     private static let textID = 20
     private static let secondFieldID = 30
     private static let secondFieldTextID = 32
-    private static let fieldCaptionText = "caption"
+    static let fieldCaptionText = "caption"
     private static let fieldCaptionTextID = 41
     private static let copyTextID = 61
     private static let rootWidthID = 62

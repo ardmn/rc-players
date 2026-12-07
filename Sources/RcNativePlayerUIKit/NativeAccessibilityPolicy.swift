@@ -141,9 +141,12 @@ protocol NativeAccessibilityNode {
 
 extension NativeAccessibilityNode {
   /// The labels this subtree contributes to an ancestor that merges or derives its label.
-  var effectiveSemanticLabels: [String] {
-    guard isSemanticallyVisible else { return [] }
-    let descendants = descendantSemanticLabels
+  var effectiveSemanticLabels: [String] { effectiveSemanticLabels(excluding: nil) }
+
+  /// The labels this subtree contributes, leaving out the subtree of the component `excluded`.
+  func effectiveSemanticLabels(excluding excluded: Int?) -> [String] {
+    guard isSemanticallyVisible, semanticComponentID != excluded else { return [] }
+    let descendants = descendantSemanticLabels(excluding: excluded)
     guard let descriptor = semanticDescriptor else {
       return semanticLocalLabels + descendants
     }
@@ -159,16 +162,22 @@ extension NativeAccessibilityNode {
     }
   }
 
-  var descendantSemanticLabels: [String] {
-    semanticChildren.flatMap { $0.effectiveSemanticLabels }
+  var descendantSemanticLabels: [String] { descendantSemanticLabels(excluding: nil) }
+
+  func descendantSemanticLabels(excluding excluded: Int?) -> [String] {
+    semanticChildren.flatMap { $0.effectiveSemanticLabels(excluding: excluded) }
   }
 
   /// The label the node's own element announces, or nil when it has no semantic behavior or
   /// nothing to say.
-  var resolvedSemanticLabel: String? {
+  var resolvedSemanticLabel: String? { resolvedSemanticLabel(excluding: nil) }
+
+  /// The node's label without the subtree of the component `excluded`, as a text field leaves out
+  /// the label that shows its value.
+  func resolvedSemanticLabel(excluding excluded: Int?) -> String? {
     guard let descriptor = semanticBehavior?.descriptor else { return nil }
     return descriptor.resolvedLabel(
-      descendantLabels: semanticLocalLabels + descendantSemanticLabels)
+      descendantLabels: semanticLocalLabels + descendantSemanticLabels(excluding: excluded))
   }
 
   /// The node's semantic element, if it has one: its own descriptor, or for a merging node, the

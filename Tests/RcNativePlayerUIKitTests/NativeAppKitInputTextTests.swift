@@ -324,6 +324,10 @@
             fieldSemanticsAreDescribed: false)
         }
       }
+
+      /// Whether the semantic element's label is the input's text, which the field announces as
+      /// its value instead.
+      var labelIsTheFieldsText: Bool { self == .mergedWithoutDescription }
     }
 
     @Test(arguments: InputSemantics.allCases)
@@ -339,7 +343,9 @@
 
       #expect(field.accessibilityRole() == .textField)
       #expect(field.accessibilityValue() as? String == EditableTextDocument.initialText)
-      #expect(field.accessibilityLabel() == semantic.accessibilityLabel())
+      #expect(
+        field.accessibilityLabel()
+          == (semantics.labelIsTheFieldsText ? nil : semantic.accessibilityLabel()))
       #expect(field.isAccessibilityEnabled() == semantic.isAccessibilityEnabled())
       #expect(field.isAccessibilityFocused() == semantic.isAccessibilityFocused())
       #expect(field.isAccessibilityElement() == semantic.isAccessibilityElement())
@@ -366,20 +372,92 @@
     }
 
     @Test(arguments: InputSemantics.allCases)
-    func theOpenEditorKeepsTheIdleFieldsAttributes(semantics: InputSemantics) throws {
+    func theOpenEditorAnnouncesWhatTheIdleFieldDid(semantics: InputSemantics) throws {
       let host = try AppKitTextInputHost(EditableTextDocument.data(semantics.options))
       let idle = try host.idleTextFieldElement()
-      let idleAttributes = (
-        label: idle.accessibilityLabel(), identifier: idle.accessibilityIdentifier(),
-        isEnabled: idle.isAccessibilityEnabled()
-      )
+      let announced = AnnouncedAttributes(idle)
 
       _ = try host.beginEditing()
 
+      #expect(AnnouncedAttributes(try #require(host.activeField)) == announced)
+    }
+
+    @Test func theOpenEditorKeepsItsAttributesWhenAnEditRebuildsTheTree() throws {
+      let host = try AppKitTextInputHost(
+        EditableTextDocument.data(
+          .init(
+            hasStateLayoutOnTextLength: true,
+            fieldSemanticsMode: NativeSwiftAccessibilityMode.set)))
+      let announced = AnnouncedAttributes(try host.idleTextFieldElement())
+      let editor = try host.beginEditing()
+
+      editor.replaceAllText(with: "")
+      host.document.layoutSubtreeIfNeeded()
+
+      #expect(AnnouncedAttributes(try #require(host.activeField)) == announced)
+    }
+
+    @Test func theOpenEditorKeepsItsAttributesAfterARefusedEdit() throws {
+      let host = try AppKitTextInputHost(
+        EditableTextDocument.data(
+          .init(labelsHaveFixedSize: true, fieldSemanticsMode: NativeSwiftAccessibilityMode.set)),
+        executionLimits: LimitBelowALongEdit.textBytes.executionLimits())
+      let announced = AnnouncedAttributes(try host.idleTextFieldElement())
+      let editor = try host.beginEditing()
+
+      editor.replaceAllText(with: LimitBelowALongEdit.longEdit)
+
+      #expect(!host.errors.isEmpty)
+      #expect(AnnouncedAttributes(try #require(host.activeField)) == announced)
+    }
+
+    @Test func aMergedInputWithoutADescriptionDoesNotAnnounceItsTextAsTheLabel() throws {
+      let host = try AppKitTextInputHost(
+        EditableTextDocument.data(InputSemantics.mergedWithoutDescription.options))
+      let idle = try host.idleTextFieldElement()
+      #expect(idle.accessibilityLabel() == nil)
+      let editor = try host.beginEditing()
+
+      editor.replaceAllText(with: "typed")
+
       let field = try #require(host.activeField)
-      #expect(field.accessibilityLabel() == idleAttributes.label)
-      #expect(field.accessibilityIdentifier() == idleAttributes.identifier)
-      #expect(field.isAccessibilityEnabled() == idleAttributes.isEnabled)
+      #expect(field.accessibilityValue() as? String == "typed")
+      #expect(field.accessibilityLabel() == nil)
+    }
+
+    @Test func aMergedInputAnnouncesItsOtherContentAsTheLabel() throws {
+      let host = try AppKitTextInputHost(
+        EditableTextDocument.data(
+          .init(
+            hasFieldCaption: true, fieldSemanticsMode: NativeSwiftAccessibilityMode.merge,
+            fieldSemanticsAreDescribed: false)))
+
+      let idle = try host.idleTextFieldElement()
+
+      #expect(idle.accessibilityLabel() == EditableTextDocument.fieldCaptionText)
+    }
+
+    @Test func theOpenEditorOfADisabledInputReportsItEnabledAsItAcceptsTyping() throws {
+      let host = try AppKitTextInputHost(
+        EditableTextDocument.data(InputSemantics.describedAndDisabled.options))
+      #expect(try !host.idleTextFieldElement().isAccessibilityEnabled())
+
+      _ = try host.beginEditing()
+
+      #expect(try #require(host.activeField).isAccessibilityEnabled())
+    }
+
+    /// What VoiceOver announces about a text field besides its value.
+    struct AnnouncedAttributes: Equatable {
+      let label: String?
+      let identifier: String?
+      let roleDescription: String?
+
+      init(_ element: NSObject & NSAccessibilityProtocol) {
+        label = element.accessibilityLabel()
+        identifier = element.accessibilityIdentifier()
+        roleDescription = element.accessibilityRoleDescription()
+      }
     }
 
     @Test func anAccessibilityPressStartsEditing() throws {
