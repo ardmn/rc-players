@@ -69,8 +69,12 @@ ID, WIDTH, HEIGHT, DENSITY = "id", "width", "height", "density"
 GRADLE_RERUN_TESTS = ["--rerun", "--tests"]
 
 
+# What a lane writes instead of a capture when its renderer fails.
+ERROR_SUFFIX = ".error"
+
+
 def capture(directory: Path, lane: str, fixture: str, suffix: str = ".png") -> Path:
-    """Where `lane` keeps its capture of `fixture`, or with `suffix` ".error" its renderer error."""
+    """Where `lane` keeps its capture of `fixture`, or with `ERROR_SUFFIX` its renderer error."""
     return directory / lane / f"{fixture}{suffix}"
 
 
@@ -220,7 +224,8 @@ def manifest(directory: Path) -> list[dict]:
     path = directory / INPUT / MANIFEST
     if path.exists():
         return json.loads(path.read_text())
-    # Sorted so the manifest and every report list the fixtures in one stable order.
+    # Sorted so the manifest and every report list the fixtures in one stable order: n log n over
+    # a dozen fixtures.
     sidecars = sorted(p for p in (directory / INPUT).glob("*.json") if p.name != MANIFEST)
     entries = [json.loads(p.read_text()) for p in sidecars]
     path.write_text(json.dumps(entries, indent=1))
@@ -241,7 +246,7 @@ def compare(directory: Path, reference_lane: str, lanes: list[str]) -> dict:
         if not reference:
             row = {lane: ["reference paints no palette colour"] for lane in lanes}
         for lane in lanes if reference else []:
-            png, error = capture(directory, lane, fixture), capture(directory, lane, fixture, ".error")
+            png, error = capture(directory, lane, fixture), capture(directory, lane, fixture, ERROR_SUFFIX)
             if error.exists():
                 row[lane] = [f"renderer error: {error.read_text().strip()[:200]}"]
             elif not png.exists():
@@ -384,7 +389,7 @@ def selftest() -> int:
             write_png(capture(root, REFERENCE_LANE, name), square())
             if image is not None:
                 write_png(capture(root, tested, name), image)
-        capture(root, tested, "error", ".error").write_text("unknown operation")
+        capture(root, tested, "error", ERROR_SUFFIX).write_text("unknown operation")
         results = compare(root, REFERENCE_LANE, [tested])
     failures = [name for name, row in results.items() if (row[tested] == "ok") != (name == matching)]
     for name, row in results.items():
