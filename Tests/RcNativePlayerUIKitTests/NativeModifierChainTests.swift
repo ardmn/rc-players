@@ -88,6 +88,21 @@ enum ModifierChainDocument {
   /// A `canvasSide`-square document with the box `paddedBoxID` at its top left, laid out with
   /// `modifiers`; with `child`, the box's content starts with a square child of that side and
   /// color.
+  /// The padding before a rounded clip whose box holds a clickable child offset by half its side,
+  /// so the child overflows the clip into the right padding.
+  static let clipInset = side / 2
+  static var childOverflowingAnInsetClip: Data {
+    decorated(
+      [.padding(clipInset), .roundedClip(radius: 2), .width(side), .height(side)],
+      child: (side: side, color: .blue), childModifiers: [.offset(x: side / 2), .click])
+  }
+  /// Points on the overflowing child: 2 points inside the clip's right edge, and 2 points past it
+  /// in the padding, which still takes touches: AndroidX `Component.onTouchDown` tests only the box.
+  static let insideInsetClip = CGPoint(
+    x: CGFloat(clipInset + side - 2), y: CGFloat(clipInset + side / 2))
+  static let pastInsetClip = CGPoint(
+    x: CGFloat(clipInset + side + 2), y: CGFloat(clipInset + side / 2))
+
   static func decorated(
     _ modifiers: [Modifier], child: (side: Float, color: Color)? = nil,
     childModifiers: [Modifier] = []
@@ -394,20 +409,20 @@ extension NativeTestWire {
       #expect(pixels.isPainted(.blue, x: onTheBorder, y: Self.insideSize.y))
     }
 
-    /// A border at an inset rounded clip follows the clip's corners rather than being cut by them.
-    @Test func aBorderAtAnInsetRoundedClipFollowsItsCorners() throws {
+    /// A rounded clip written before a square border cuts the border's corners, as AndroidX
+    /// `ComponentModifiers.paint` clips everything painted after the clip.
+    @Test func aRoundedClipBeforeABorderCutsItsCorners() throws {
       let borderWidth: Float = 2
-      let radius = Self.side / 2
       let pixels = try ModifierChainPixels(
         Document.decorated([
-          .padding(Self.outer), .roundedClip(radius: radius), .border(width: borderWidth, .red),
-          .width(Self.side), .height(Self.side),
+          .padding(Self.outer), .roundedClip(radius: Self.side / 2),
+          .border(width: borderWidth, .red), .width(Self.side), .height(Self.side),
         ]))
-      // Halfway through the stroke, on the diagonal through the top-left corner's arc.
-      let center = Self.outer + radius
-      let onTheArc = Int(center - (radius - borderWidth / 2) / Float(2).squareRoot())
+      let onTheStroke = Int(Self.outer + borderWidth / 2)
+      let middle = Int(Self.outer + Self.side / 2)
 
-      #expect(pixels.isPainted(.red, x: onTheArc, y: onTheArc))
+      #expect(pixels.isPainted(.red, x: onTheStroke, y: middle))
+      #expect(!pixels.isPainted(.red, x: onTheStroke, y: onTheStroke))
     }
   #endif
 }
@@ -482,6 +497,23 @@ extension NativeTestWire {
 
   @MainActor @Suite struct NativeAppKitOuterPaddingLayoutTests {
     private typealias Document = ModifierChainDocument
+
+    /// The value the child's click writes after one click at `point`, in document coordinates.
+    private static func tapCount(afterClickingAt point: CGPoint) throws -> Float? {
+      let click: [String: Any] = ["kind": "click", "x": point.x, "y": point.y, "at": 0]
+      let frame = try NativeAppKitWindowController.renderFrame(
+        data: Document.childOverflowingAnInsetClip, executionLimits: .init(),
+        values: NativeMacValueRequest(floats: [String(Document.tapCountID)]),
+        steps: try JSONDecoder().decode(
+          [NativeMacInputStep].self, from: JSONSerialization.data(withJSONObject: [click])))
+      let floats = frame.values?["floats"] as? [String: Any]
+      return (floats?[String(Document.tapCountID)] as? NSNumber)?.floatValue
+    }
+
+    @Test func aChildOutsideAnInsetClipStillTakesAClick() throws {
+      #expect(try Self.tapCount(afterClickingAt: Document.insideInsetClip) == 1)
+      #expect(try Self.tapCount(afterClickingAt: Document.pastInsetClip) == 1)
+    }
 
     /// Each component's laid-out frame, by component id, as the conformance tree reports it.
     private static func frames(of document: Data) throws -> [Int: CGRect] {
@@ -590,6 +622,36 @@ extension NativeTestWire {
       let paddedWidth = leading + Document.side
       #expect(frames[Document.neighbourID]?.minX == CGFloat(paddedWidth))
       #expect(frames[Document.neighbourID]?.width == CGFloat(Document.rowWidth - paddedWidth))
+    }
+
+    /// Paddings that cancel out in the insets can still put a large padding outside the size, so
+    /// the outer padding is held to the coordinate limit as the insets are.
+    @Test func anOuterPaddingBeyondTheCoordinateLimitIsRefused() throws {
+      let outsideLeft: Float = 1_000
+      let limit = Double(outsideLeft) / 2
+      let document = Document.cancellingPaddings(outsideLeft: outsideLeft)
+      let limits = try RemoteComposeNativeExecutionLimits(maximumCoordinateMagnitude: limit)
+
+      #expect(
+        throws: RemoteComposeNativeLimitError.coordinateTooLarge(
+          componentID: Document.paddedBoxID, field: "layout", actual: Double(outsideLeft),
+          maximum: limit)
+      ) {
+        try NativeAppKitWindowController.renderFrame(data: document, executionLimits: limits)
+      }
+    }
+  }
+#endif
+
+#if canImport(UIKit)
+  @MainActor @Suite struct NativeUIKitModifierChainTests {
+    private typealias Document = ModifierChainDocument
+
+    @Test func aChildOutsideAnInsetClipStillTakesATap() throws {
+      let view = try ModifierChainPixels.view(Document.childOverflowingAnInsetClip)
+
+      #expect(view.hitTest(Document.insideInsetClip, with: nil) != nil)
+      #expect(view.hitTest(Document.pastInsetClip, with: nil) != nil)
     }
 
     /// Paddings that cancel out in the insets can still put a large padding outside the size, so

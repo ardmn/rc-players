@@ -290,15 +290,23 @@ extension Writer {
       .int(right.wireWord).int(bottom.wireWord)
   }
 
+  /// A background's or border's flags, color id and two reserved words: all 0 for a literal color.
+  private static let literalColorHeader = [0, 0, 0, 0]
+  /// A border's corner radius, unused for a rectangle.
+  private static let squareBorderCorner: Float = 0
+
   /// A red rectangular background: AndroidX `BackgroundModifierOperation` with a literal color.
   func redBackground() {
-    u8(NativeSwiftWireOpcode.modifierBackground).int(0).int(0).int(0).int(0)
+    u8(NativeSwiftWireOpcode.modifierBackground)
+    for headerWord in Self.literalColorHeader { int(headerWord) }
     float(1).float(0).float(0).float(1).int(NativeSwiftBackgroundShape.rectangle)
   }
 
-  /// A red rectangular border `width` wide: AndroidX `BorderModifierOperation`, corner radius 0.
+  /// A red rectangular border `width` wide: AndroidX `BorderModifierOperation`.
   func redBorder(width: Float) {
-    u8(NativeSwiftWireOpcode.modifierBorder).int(0).int(0).int(0).int(0).float(width).float(0)
+    u8(NativeSwiftWireOpcode.modifierBorder)
+    for headerWord in Self.literalColorHeader { int(headerWord) }
+    float(width).float(Self.squareBorderCorner)
     float(1).float(0).float(0).float(1).int(NativeSwiftBackgroundShape.rectangle)
   }
 

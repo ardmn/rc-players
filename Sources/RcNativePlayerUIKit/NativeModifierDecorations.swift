@@ -57,14 +57,11 @@ struct NativeModifierDecorations {
     let backgroundLayer = updateSublayer(
       Self.backgroundLayerKey, in: layer, above: nil,
       frame: frame(in: layer.bounds, insetBy: insets.background),
-      color: backgroundIsInset ? background : nil, borderWidth: 0, cornerRadius: 0)
-    // A border at the clip's inset follows its corners, which the mask would otherwise cut.
-    let borderFollowsClip = clipIsInset && insets.border == insets.clip
+      color: backgroundIsInset ? background : nil, borderWidth: 0)
     updateSublayer(
       Self.borderLayerKey, in: layer, above: backgroundLayer,
       frame: frame(in: layer.bounds, insetBy: insets.border),
-      color: borderIsInset ? border : nil, borderWidth: borderWidth,
-      cornerRadius: borderFollowsClip ? radius : 0)
+      color: borderIsInset ? border : nil, borderWidth: borderWidth)
     if clipIsInset {
       let mask = layer.mask as? CAShapeLayer ?? CAShapeLayer()
       mask.path = CGPath(
@@ -92,7 +89,7 @@ struct NativeModifierDecorations {
   @discardableResult
   private func updateSublayer(
     _ key: String, in layer: CALayer, above lowerLayer: CALayer?, frame: CGRect, color: CGColor?,
-    borderWidth: CGFloat, cornerRadius: CGFloat
+    borderWidth: CGFloat
   ) -> CALayer? {
     let existing = layer.value(forKey: key) as? CALayer
     guard let color else {
@@ -113,7 +110,6 @@ struct NativeModifierDecorations {
     sublayer.backgroundColor = borderWidth > 0 ? nil : color
     sublayer.borderColor = borderWidth > 0 ? color : nil
     sublayer.borderWidth = borderWidth
-    sublayer.cornerRadius = cornerRadius
     return sublayer
   }
 }

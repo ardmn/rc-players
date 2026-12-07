@@ -126,8 +126,7 @@
             let name = String(family.dropFirst("google:".count)).trimmingCharacters(
               in: .whitespacesAndNewlines)
             if !name.isEmpty {
-              downloadableByID[text.familyID] = NativeDownloadableFont(
-                id: text.familyID, family: name)
+              downloadableByID[text.familyID] = NativeDownloadableFont(id: text.familyID, family: name)
             }
           }
         }
@@ -199,8 +198,7 @@
         if let custom = node.custom, !availableCustomComponents.contains(custom.config) {
           issues.append(
             RemoteComposeNativePlayerDiagnostic(
-              severity: .unsupported, opcode: NativeSwiftWireOpcode.layoutCustom,
-              operationName: "Custom",
+              severity: .unsupported, opcode: NativeSwiftWireOpcode.layoutCustom, operationName: "Custom",
               componentID: node.componentID,
               reason: "Host custom component '\(custom.config)' is not registered"))
         }
@@ -1085,8 +1083,7 @@
     private func installGestureRecognizers() {
       var doubleTapRecognizer: UITapGestureRecognizer?
       if node.gestureTypes.contains(.doubleTap) {
-        let recognizer = UITapGestureRecognizer(
-          target: self, action: #selector(handleDoubleTap(_:)))
+        let recognizer = UITapGestureRecognizer(target: self, action: #selector(handleDoubleTap(_:)))
         recognizer.numberOfTapsRequired = 2
         recognizer.delegate = self
         addGestureRecognizer(recognizer)
@@ -1294,12 +1291,10 @@
         }
         return left.element.layer.zPosition > right.element.layer.zPosition
       }
-      // An inset clip is a mask, which hides the content outside it but does not stop its touches.
-      let isInsideClip = (layer.mask as? CAShapeLayer)?.path?.contains(point) ?? true
-      for (_, child) in frontToBack where isInsideClip {
+      for (_, child) in frontToBack {
         if let hit = child.hitTest(convert(point, to: child), with: event) { return hit }
       }
-      if isInside, isInsideClip, let customView,
+      if isInside, let customView,
         let hit = customView.hitTest(convert(point, to: customView), with: event)
       {
         return hit
@@ -1351,8 +1346,7 @@
         rotationAngle: CGFloat(graphicsLayer.rotationZ) * .pi / 180
       ).scaledBy(x: CGFloat(graphicsLayer.scaleX), y: CGFloat(graphicsLayer.scaleY))
       let origin = Self.graphicsLayerTransformOrigin(of: graphicsLayer, in: bounds.size)
-      let dx = origin.x - anchor.x
-      let dy = origin.y - anchor.y
+      let dx = origin.x - anchor.x, dy = origin.y - anchor.y
       let originX = dx - (linear.a * dx + linear.c * dy)
       let originY = dy - (linear.b * dx + linear.d * dy)
       layer.transform = CATransform3DMakeAffineTransform(

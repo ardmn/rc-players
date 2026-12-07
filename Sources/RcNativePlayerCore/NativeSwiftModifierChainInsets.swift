@@ -6,8 +6,11 @@ public final class NativeSwiftModifierChainInsets: Sendable {
   /// The paddings before the first width modifier (left, right) and first height modifier (top,
   /// bottom).
   public let outerPadding: NativeSwiftInsets
+  /// The background's inset.
   public let background: NativeSwiftInsets
+  /// The border's inset.
   public let border: NativeSwiftInsets
+  /// The clip's inset.
   public let clip: NativeSwiftInsets
   /// Whether the background is written before the clip, which then does not clip it.
   public let backgroundPrecedesClip: Bool
