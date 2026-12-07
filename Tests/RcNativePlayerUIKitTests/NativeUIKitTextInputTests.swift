@@ -212,6 +212,18 @@
       #expect(!descendants(of: view).contains { $0 is UITextField })
     }
 
+    @Test func aHostWriteTheFieldCannotHoldClosesTheEditor() async throws {
+      let (view, window, document) = try await openEditable(data: Document.named())
+      defer { window.isHidden = true }
+      let editor = try await startEditing(document, on: label(in: document))
+
+      #expect(await view.setString("two\nlines", for: Document.messageName))
+      view.layoutIfNeeded()
+
+      try await waitUntil("the editor closes") { editor.superview == nil }
+      #expect(!editor.isFirstResponder)
+    }
+
     // MARK: IME composition
 
     @Test func aMarkedDraftStaysInTheNativeIMEUntilCommitted() async throws {
