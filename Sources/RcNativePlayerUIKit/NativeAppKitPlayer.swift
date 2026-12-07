@@ -3754,10 +3754,8 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
 
   override var acceptsFirstResponder: Bool { isIdleTextInput }
 
-  /// Tab and Shift-Tab in a shown window open the editor, whose field editor takes first responder
-  /// from here as NSTextField's does. The focus a window picks before it shows and a mouse down's
-  /// direct selection are refused: AndroidX opens its editor only on a click, which the click
-  /// recognizer handles.
+  /// Tab and Shift-Tab in a shown window open the editor, as NSTextField hands focus to its field
+  /// editor. Other focus is refused: like AndroidX, only a click (the recognizer) opens it.
   override func becomeFirstResponder() -> Bool {
     guard let window, window.isVisible, window.keyViewSelectionDirection != .directSelection
     else { return false }

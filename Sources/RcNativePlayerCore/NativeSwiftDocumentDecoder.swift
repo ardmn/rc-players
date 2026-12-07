@@ -3114,7 +3114,8 @@ enum NativeSwiftDocumentDecoder {
         else {
           throw NativeSwiftCoreError.malformed(
             offset: offset,
-            reason: "\(NativeSwiftNodeSnapshot.textInputComponentKind) requires a constant DATA_TEXT")
+            reason:
+              "\(NativeSwiftNodeSnapshot.textInputComponentKind) requires a constant DATA_TEXT")
         }
         if let refusal = NativeSwiftDocumentSession.textInputRefusal(initialText) {
           throw NativeSwiftCoreError.malformed(offset: offset, reason: refusal)
