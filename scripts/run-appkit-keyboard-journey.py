@@ -19,6 +19,8 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
 SUITE = "NativeAppKitKeyboardJourneyTests"
+# Passed through to `swift test` unchanged.
+SCRATCH_PATH_OPTION = "--scratch-path"
 # swift-testing's last line for a run whose tests all passed.
 PASSED_SUMMARY = re.compile(r"Test run with (\d+) tests? in \d+ suites? passed")
 
@@ -26,7 +28,7 @@ PASSED_SUMMARY = re.compile(r"Test run with (\d+) tests? in \d+ suites? passed")
 def run_once(scratch_path):
     command = ["swift", "test", "--filter", SUITE]
     if scratch_path:
-        command += ["--scratch-path", scratch_path]
+        command += [SCRATCH_PATH_OPTION, scratch_path]
     env = dict(os.environ, RC_APPKIT_KEYBOARD_JOURNEY="1", RC_COMPOSE_PLAYER_NATIVE_ONLY="1")
     result = subprocess.run(command, cwd=REPO, env=env, capture_output=True, text=True)
     output = result.stdout + result.stderr
@@ -38,7 +40,7 @@ def run_once(scratch_path):
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--runs", type=int, default=1, help="runs in a row (default 1)")
-    parser.add_argument("--scratch-path", default="", help="passed to swift test")
+    parser.add_argument(SCRATCH_PATH_OPTION, default="", help="passed to swift test")
     args = parser.parse_args()
     failures = 0
     for run in range(1, args.runs + 1):
