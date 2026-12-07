@@ -8,14 +8,15 @@ unhandled content opens one AppKit editor at the first `CoreText` bound to the f
 Without a matching label, the editor fills the layout. Like an `NSTextField`, an idle input is in
 the window’s key-view loop and VoiceOver reads it as a text field with the text as its value. Tab,
 Shift-Tab, VoiceOver focus or press open the editor; as in AndroidX, showing the window does not.
-Typing updates the document string and its other bindings. Enter, losing focus, or clicking
-outside the input dismisses the editor; a click in the input’s padding keeps it. As in AndroidX,
-the input takes a click before a clickable ancestor does. Tab and Shift-Tab move to the next and
-previous key view. An active editor keeps its focus and selection in an unrelated StateLayout
-transition. Each keystroke writes the document string and installs the resolved frame through
-ordinary reconciliation, against the same budgets as other updates. A refused edit, such as one
-past the player’s string limit, puts the last admitted text back and reports the reason through
-`onError`.
+Typing updates the document string and its other bindings. Enter, losing focus, or clicking outside
+the input dismisses the editor; a click in the input’s padding keeps it. As in AndroidX, the
+innermost input under a click takes it before a clickable ancestor or an enclosing input does, even
+when disabled, and a document click area under it runs too. A disabled input opens no editor. Tab
+and Shift-Tab move to the next and previous key view. An active editor keeps its focus and selection
+in an unrelated StateLayout transition. Each keystroke writes the document string and installs the
+resolved frame through ordinary reconciliation, against the same budgets as other updates. A refused
+edit, such as one past the player’s string limit, puts the last admitted text back and reports the
+reason through `onError`.
 
 Set `inputFlags` to the single-line flag. The keyboard type can be unspecified or plain text, and
 the IME action can be none or default. Other non-default options, including hints, multiline

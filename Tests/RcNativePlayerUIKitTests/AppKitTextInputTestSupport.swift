@@ -22,6 +22,8 @@
     static let fieldDescription = "Name"
     static let overlayBoxID = 50
     static let copyLabelID = 60
+    static let outerFieldID = 70
+    static let outerText = "outer"
 
     /// The optional parts of the document.
     struct Options {
@@ -51,6 +53,12 @@
       /// A RUN_ACTION copying the edited text, every frame, into a text a fixed label shows, and a
       /// binding of the root's measured width, so a layout change re-resolves the frame.
       var copiesTextEachFrameAndBindsGeometry = false
+      /// Whether the first input's semantics say it is disabled.
+      var fieldIsDisabled = false
+      /// Whether the first input sits inside a larger, label-less input that edits its own text.
+      var nestsFieldInOuterInput = false
+      /// The host action of a document click area over the whole document; `nil` writes none.
+      var documentClickAreaAction: Int?
     }
 
     private static let textID = 20
@@ -60,6 +68,8 @@
     private static let fieldCaptionTextID = 41
     private static let copyTextID = 61
     private static let rootWidthID = 62
+    private static let outerTextID = 71
+    private static let outerFieldSize = (width: Float(150), height: Float(48))
     private static let fieldDescriptionTextID = 42
     private static let overlayStackID = 51
     /// Smaller than the label, so the overlay covers only part of the editor's field.
@@ -99,8 +109,18 @@
       if options.hasFieldCaption {
         wire.u8(Op.dataText).int(fieldCaptionTextID).utf8(fieldCaptionText)
       }
-      if options.fieldSemanticsMode != nil || options.columnSemanticsMode != nil {
+      if options.fieldSemanticsMode != nil || options.columnSemanticsMode != nil
+        || options.fieldIsDisabled || options.documentClickAreaAction != nil
+      {
         wire.u8(Op.dataText).int(fieldDescriptionTextID).utf8(fieldDescription)
+      }
+      if options.nestsFieldInOuterInput {
+        wire.u8(Op.dataText).int(outerTextID).utf8(outerText)
+      }
+      if let action = options.documentClickAreaAction {
+        let noMetadata = -1
+        wire.u8(Op.clickArea).int(action).int(fieldDescriptionTextID).float(0).float(0)
+          .float(Float(documentSize.width)).float(Float(documentSize.height)).int(noMetadata)
       }
       if options.copiesTextEachFrameAndBindsGeometry {
         wire.u8(Op.dataText).int(copyTextID).utf8("")
@@ -124,13 +144,19 @@
       if options.overlayClickAction != nil {
         wire.u8(Op.layoutBox).int(overlayStackID).int(NativeTestWire.noAnimationID).int(1).int(1)
       }
+      if options.nestsFieldInOuterInput {
+        wire.editableTextInput(id: outerFieldID, textID: outerTextID, size: outerFieldSize)
+      }
       wire.editableTextInput(
         id: fieldID, textID: textID, size: (width: fieldWidth, height: fieldHeight))
       if let action = options.fieldClickAction {
         wire.u8(Op.modifierClick).u8(Op.hostAction).int(action).u8(Op.containerEnd)
       }
-      if let mode = options.fieldSemanticsMode {
-        wire.semantics(describedBy: fieldDescriptionTextID, mode: mode)
+      if options.fieldSemanticsMode != nil || options.fieldIsDisabled {
+        wire.semantics(
+          describedBy: fieldDescriptionTextID,
+          mode: options.fieldSemanticsMode ?? NativeSwiftAccessibilityMode.set,
+          isEnabled: !options.fieldIsDisabled)
       }
       if options.fieldHasLabel {
         wire.fixedLabel(
@@ -145,6 +171,7 @@
         wire.end()
       }
       wire.end()
+      if options.nestsFieldInOuterInput { wire.end() }
       if let action = options.overlayClickAction {
         wire.u8(Op.layoutBox).int(overlayBoxID).int(NativeTestWire.noAnimationID).int(1).int(1)
         wire.u8(Op.modifierClick).u8(Op.hostAction).int(action).u8(Op.containerEnd)
@@ -215,12 +242,12 @@
       u8(Op.modifierHeight).int(NativeSwiftDimensionType.exact).float(size.height)
     }
 
-    /// Writes enabled, non-clickable semantics with no role or state, described by the DATA_TEXT
-    /// `descriptionID` and merged by `mode`.
-    fileprivate func semantics(describedBy descriptionID: Int, mode: Int) {
+    /// Writes non-clickable semantics with no role or state, described by the DATA_TEXT
+    /// `descriptionID`, merged by `mode` and enabled unless `isEnabled` is false.
+    fileprivate func semantics(describedBy descriptionID: Int, mode: Int, isEnabled: Bool = true) {
       let noText = -1
       u8(Op.accessibilitySemantics).int(descriptionID).u8(NativeSwiftAccessibilityRole.unknown)
-        .int(noText).int(noText).u8(mode).u8(1).u8(0)
+        .int(noText).int(noText).u8(mode).u8(isEnabled ? 1 : 0).u8(0)
     }
 
     /// Opens a one-line CoreText `id` reading `textID`, `width` wide and, when given, `height`
@@ -245,7 +272,7 @@
     let document: NSView
     /// The errors the player reported, in order.
     var errors: [String] { events.errors }
-    /// The host action ids the document sent, in order.
+    /// The host action ids the document sent, in order, click areas' included.
     var actions: [Int] { events.actions }
     private let events: EventLog
     private let offscreenOrigin = NSPoint(x: -10_000, y: -10_000)
@@ -265,7 +292,11 @@
         data: data, executionLimits: executionLimits,
         inputs: editable ? .init(editable: true) : nil,
         onEvent: { event in
-          if case .action(let actionID) = event { events.actions.append(actionID) }
+          switch event {
+          case .action(let actionID), .actionWithMetadata(let actionID, _):
+            events.actions.append(actionID)
+          default: break
+          }
         },
         onError: { events.errors.append($0) })
       window = NSWindow(

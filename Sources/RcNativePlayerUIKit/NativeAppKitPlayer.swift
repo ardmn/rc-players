@@ -1901,17 +1901,21 @@ private final class NativeMacDocumentView: NSView, NSTextFieldDelegate {
     layoutSubtreeIfNeeded()
   }
 
+  /// Runs the document's click areas under the click, then offers it to the components, as
+  /// AndroidX `CoreDocument.onClick` does.
   @objc private func handleClickArea(_ recognizer: NSClickGestureRecognizer) {
-    guard recognizer.state == .ended, !snapshot.clickAreas.isEmpty || acceptsTextInput else {
-      return
-    }
+    guard recognizer.state == .ended else { return }
     let point = recognizer.location(in: self)
+    runClickAreas(at: point)
+    if acceptsTextInput, let target = textInputTakingClick(at: point) {
+      beginTextInput(target)
+    }
+  }
+
+  private func runClickAreas(at point: NSPoint) {
     let x = Float(point.x)
     let y = Float(point.y)
-    guard snapshot.clickAreas.contains(where: { $0.contains(x: x, y: y) }) else {
-      if acceptsTextInput { beginTextInput(at: point) }
-      return
-    }
+    guard snapshot.clickAreas.contains(where: { $0.contains(x: x, y: y) }) else { return }
     do {
       guard let events = try session.clickAreas(x: x, y: y, timeSeconds: sampleTime()) else {
         return
@@ -1923,20 +1927,26 @@ private final class NativeMacDocumentView: NSView, NSTextFieldDelegate {
     }
   }
 
-  private func beginTextInput(at point: NSPoint) {
-    let hitPoint = superview.map { convert(point, to: $0) } ?? point
-    var hit = hitTest(hitPoint)
-    while let view = hit {
-      if view is NSControl { return }
-      if let target = view as? NativeMacComponentView {
-        if target.node.supportedGestures.contains(.tap) { return }
-        if target.isTextInput {
-          beginTextInput(target)
-          return
-        }
-      }
-      hit = view.superview
+  /// The deepest view under a point in this view's coordinates.
+  func deepestView(at point: NSPoint) -> NSView? {
+    // `hitTest` wants the superview's coordinates; converting keeps a flipped y from missing.
+    hitTest(superview.map { convert(point, to: $0) } ?? point)
+  }
+
+  /// The text input a click at `point`, in this view's coordinates, belongs to, enabled or not.
+  ///
+  /// AndroidX offers a click to the top-most component first (`Component.onClick`) and
+  /// `TextInputLayout.onClick` takes it, so the innermost input under the point wins, unless a
+  /// component with a tap of its own, or a control other than the open editor, is nearer.
+  func textInputTakingClick(at point: NSPoint) -> NativeMacComponentView? {
+    guard let hit = deepestView(at: point) else { return nil }
+    for view in hit.selfAndSuperviews {
+      if view is NSControl, view !== textInputEditor?.field { return nil }
+      guard let component = view as? NativeMacComponentView else { continue }
+      if component.takesClickAsTextInput { return component }
+      if component.node.supportedGestures.contains(.tap) { return nil }
     }
+    return nil
   }
 
   /// Opens the editor on `target`, from a click, the key-view loop or an accessibility action.
@@ -2263,19 +2273,10 @@ private final class NativeMacDocumentView: NSView, NSTextFieldDelegate {
   /// gesture is the one the reference would have delivered to, and one that merely contains the point
   /// is not.
   func gestureTarget(at point: CGPoint, for kind: NativeSwiftGestureKind) -> Int? {
-    // `point` is in this view's (document) coordinates; `hitTest` wants its superview's, and the
-    // flip between them is the difference between a click landing and missing by a mirrored y.
-    let hitPoint = superview.map { convert(point, to: $0) } ?? point
-    var view: NSView? = hitTest(hitPoint)
-    while let current = view {
-      if let component = current as? NativeMacComponentView,
-        component.node.supportedGestures.contains(kind)
-      {
-        return component.node.componentID
-      }
-      view = current.superview
-    }
-    return nil
+    deepestView(at: point)?.selfAndSuperviews.lazy
+      .compactMap { $0 as? NativeMacComponentView }
+      .first { $0.node.supportedGestures.contains(kind) }?
+      .node.componentID
   }
 
   /// The innermost scrolled component under a document-space point. Scroll handling belongs to the
@@ -3662,16 +3663,8 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   /// AndroidX offers a click to the top-most component first (`Component.onClick`), and a text
   /// input takes it, so an ancestor's tap does not begin on a press that lands on one.
   func gestureRecognizerShouldBegin(_ gestureRecognizer: NSGestureRecognizer) -> Bool {
-    guard gestureRecognizer === tapRecognizer, let window else { return true }
-    // The frame view's coordinates are the window's, so it hit-tests the location as is.
-    var view = window.contentView?.superview?.hitTest(gestureRecognizer.location(in: nil))
-    while let current = view, current !== self {
-      if let component = current as? NativeMacComponentView, component.opensTextEditor {
-        return false
-      }
-      view = current.superview
-    }
-    return true
+    guard gestureRecognizer === tapRecognizer, let documentView else { return true }
+    return documentView.textInputTakingClick(at: gestureRecognizer.location(in: documentView)) == nil
   }
 
   func gestureRecognizer(
@@ -3732,11 +3725,15 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     isTextInput && documentView?.inputConfiguration.editable == true
   }
 
-  /// Whether focusing or pressing this view opens a text editor. An input with a tap of its own
-  /// runs the tap instead, as a click on it does.
+  /// Whether a click on this view is the input's, as AndroidX `TextInputLayout.onClick` takes it
+  /// whether or not the input is enabled. An input with a tap of its own runs the tap instead.
+  var takesClickAsTextInput: Bool {
+    receivesTextInput && !node.supportedGestures.contains(.tap)
+  }
+
+  /// Whether focusing or pressing this view opens a text editor.
   private var opensTextEditor: Bool {
-    receivesTextInput && node.accessibility?.isEnabled != false
-      && !node.supportedGestures.contains(.tap)
+    takesClickAsTextInput && node.accessibility?.isEnabled != false
   }
 
   /// Whether this input can open an editor and has none open: AppKit's key-view loop and VoiceOver
@@ -4664,5 +4661,12 @@ private func nativeSystemWallClock() -> NativeSwiftWallClock {
   return NativeSwiftWallClock(
     epochMillis: Int64((date.timeIntervalSince1970 * 1000).rounded()),
     offsetSeconds: TimeZone.current.secondsFromGMT(for: date), timeZone: .current)
+}
+
+extension NSView {
+  /// This view, then each of its superviews out to the window's.
+  fileprivate var selfAndSuperviews: UnfoldFirstSequence<NSView> {
+    sequence(first: self, next: \.superview)
+  }
 }
 #endif

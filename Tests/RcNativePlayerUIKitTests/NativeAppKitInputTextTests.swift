@@ -128,6 +128,72 @@
       #expect(host.actions == [columnClickAction])
     }
 
+    @Test func aClickInTheOpenEditorInAClickableParentRunsNoAction() throws {
+      let columnClickAction = 82
+      let host = try AppKitTextInputHost(
+        EditableTextDocument.data(.init(columnClickAction: columnClickAction)))
+      _ = try host.beginEditing()
+      let field = try #require(host.activeField)
+
+      try host.click(field)
+
+      #expect(host.activeField === field)
+      #expect(host.actions.isEmpty)
+    }
+
+    @Test func aClickOnADisabledInputInAClickableParentRunsNoAction() throws {
+      let columnClickAction = 82
+      let host = try AppKitTextInputHost(
+        EditableTextDocument.data(.init(columnClickAction: columnClickAction, fieldIsDisabled: true)))
+
+      try host.click(host.label(EditableTextDocument.fieldLabelID))
+
+      #expect(host.activeField == nil)
+      #expect(host.actions.isEmpty)
+    }
+
+    @Test func aClickOnAnInputInsideAnotherOpensOnlyTheInnerEditor() throws {
+      let host = try AppKitTextInputHost(
+        EditableTextDocument.data(.init(nestsFieldInOuterInput: true)))
+
+      try host.click(host.label(EditableTextDocument.fieldLabelID))
+
+      #expect(host.activeField?.stringValue == EditableTextDocument.initialText)
+    }
+
+    @Test func aClickOnADisabledInputInsideAnotherOpensNoEditor() throws {
+      let host = try AppKitTextInputHost(
+        EditableTextDocument.data(.init(fieldIsDisabled: true, nestsFieldInOuterInput: true)))
+
+      try host.click(host.label(EditableTextDocument.fieldLabelID))
+
+      #expect(host.activeField == nil)
+    }
+
+    @Test func aClickOnTheOuterInputBesideTheInnerOneOpensTheOuterEditor() throws {
+      let host = try AppKitTextInputHost(
+        EditableTextDocument.data(.init(fieldIsDisabled: true, nestsFieldInOuterInput: true)))
+      let outer = try host.component(EditableTextDocument.outerFieldID)
+      let inner = try host.component(EditableTextDocument.fieldID)
+      let besideInner = NSPoint(x: outer.bounds.maxX - 1, y: outer.bounds.midY)
+      #expect(!outer.convert(inner.bounds, from: inner).contains(besideInner))
+
+      try host.click(outer, at: besideInner)
+
+      #expect(host.activeField?.stringValue == EditableTextDocument.outerText)
+    }
+
+    @Test func aClickOnAnInputUnderADocumentClickAreaRunsTheAreaAndOpensTheEditor() throws {
+      let clickAreaAction = 83
+      let host = try AppKitTextInputHost(
+        EditableTextDocument.data(.init(documentClickAreaAction: clickAreaAction)))
+
+      try host.click(host.label(EditableTextDocument.fieldLabelID))
+
+      #expect(host.actions == [clickAreaAction])
+      #expect(host.activeField != nil)
+    }
+
     @Test func reopeningTheFieldStartsANewEditorWithTheEditedText() throws {
       let host = try AppKitTextInputHost(EditableTextDocument.data())
       let firstEditor = try host.beginEditing()
