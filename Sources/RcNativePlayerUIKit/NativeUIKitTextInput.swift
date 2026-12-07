@@ -90,7 +90,6 @@
     /// editor closes.
     private var pendingOpen: (componentID: Int, task: Task<Void, Never>)?
 
-    var isEditing: Bool { edit != nil }
     /// Whether the editor is open or an open request is waiting for the editor state.
     var isEditingOrOpening: Bool { edit != nil || pendingOpen != nil }
     var activeField: UITextField? { edit?.field }
