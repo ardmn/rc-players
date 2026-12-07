@@ -67,8 +67,8 @@
       let mirrorPosition = try #require(readingOrder.firstIndex { $0 === mirror })
       #expect(editorPosition < mirrorPosition)
 
-      type("intermediate", into: editor, of: document)
-      type("edited", into: editor, of: document)
+      type("intermediate", into: editor)
+      type("edited", into: editor)
 
       try await waitUntil("the mirror shows the newest draft") { mirror.text == "edited" }
       #expect(editor.isFirstResponder)
@@ -101,7 +101,7 @@
       let installedBeforeEdit = view.installedFrameCount
       let initial = AndroidXTextInputDocument.initialText
 
-      type("over the text budget", into: editor, of: document)
+      type("over the text budget", into: editor)
 
       try await waitUntil("budget rejection is reported") { !errors.isEmpty }
       try await waitUntil("rejected draft is restored") { editor.text == initial }
@@ -109,7 +109,7 @@
       #expect(labels.map(\.text) == [initial, initial])
       #expect(editor.isFirstResponder)
 
-      type("valid", into: editor, of: document)
+      type("valid", into: editor)
 
       try await waitUntil("next valid draft is admitted") { mirror.text == "valid" }
       #expect(errors.count == 1)
@@ -135,7 +135,7 @@
       #expect(editor.isFirstResponder)
       #expect(self.caretOffset(in: editor) == caretOffset)
 
-      type(draftOverTheLimit, into: editor, of: document)
+      type(draftOverTheLimit, into: editor)
 
       try await waitUntil("budget failure rolls back to the newest admitted host value") {
         !errors.isEmpty && editor.text == "from host"
@@ -155,7 +155,7 @@
       let editor = try await startEditing(document, on: label)
       let installedBeforeEdit = view.installedFrameCount
 
-      type(draftOverTheLimit, into: editor, of: document)
+      type(draftOverTheLimit, into: editor)
 
       try await waitUntil("candidate rejection rolls the real editor back") {
         !errors.isEmpty && editor.text == Document.initialText
@@ -164,7 +164,7 @@
       #expect(label.text == Document.initialText)
       #expect(mirror.text == Document.initialText)
 
-      type("accepted", into: editor, of: document)
+      type("accepted", into: editor)
 
       try await waitUntil("the next edit commits") { mirror.text == "accepted" }
       #expect(editor.isFirstResponder)
@@ -212,6 +212,32 @@
       try await waitUntil("the composition is committed as the closing draft") {
         mirror.text == compositionText
       }
+    }
+
+    // MARK: Undo
+
+    @Test func undoAndRedoReachTheDocument() async throws {
+      let (view, window, document) = try await openEditable(data: Document.named())
+      defer { window.isHidden = true }
+      let mirror = try mirror(in: document)
+      let editor = try await startEditing(document, on: label(in: document))
+      let undoManager = try #require(editor.undoManager)
+      type("typed", into: editor)
+      try await waitUntil("the typed draft is answered") {
+        mirror.text == "typed" && !view.hasOutstandingInput
+      }
+
+      undoManager.undo()
+      deliverEditingChanged(of: editor)
+
+      try await waitUntil("undo reaches the document") { mirror.text == Document.initialText }
+      #expect(editor.text == Document.initialText)
+      try await waitUntil("the undone draft is answered") { !view.hasOutstandingInput }
+
+      undoManager.redo()
+      deliverEditingChanged(of: editor)
+
+      try await waitUntil("redo reaches the document") { mirror.text == "typed" }
     }
 
     // MARK: Document changes while editing
@@ -263,7 +289,7 @@
       defer { window.isHidden = true }
       let editor = try await startEditing(document, on: label(in: document))
       let heldReplies = try holdReplies(of: document)
-      type("sent", into: editor, of: document)
+      type("sent", into: editor)
       try await waitUntil("the first edit is admitted with its reply held") {
         heldReplies.count == 1
       }
@@ -365,11 +391,11 @@
         }
       }
       let heldReplies = try holdReplies(of: document)
-      type("first", into: editor, of: document)
+      type("first", into: editor)
       try await waitUntil("the first edit is applied while its reply is held") {
         applied == ["first"]
       }
-      type("newest", into: editor, of: document)
+      type("newest", into: editor)
       let action = try #require(
         accessibilityElement(in: document, forComponentID: actionComponentID))
 
@@ -393,7 +419,7 @@
 
       let queuedAtEdit = await Task { @MainActor in
         let queued = view.queuedInputCount
-        type("typed into a full queue", into: editor, of: document)
+        type("typed into a full queue", into: editor)
         return queued
       }.value
 
@@ -493,7 +519,7 @@
       for draft in ["s", "longer draft"] {
         unrelated.layoutCache.store(cachedSize, for: unusedProposal)
 
-        type(draft, into: editor, of: document)
+        type(draft, into: editor)
 
         try await waitUntil("the ordinary text input path admits this edit") {
           mirror.text == draft && !view.hasOutstandingInput
@@ -547,10 +573,22 @@
       return try #require(descendants(of: document).compactMap { $0 as? UITextField }.first)
     }
 
-    /// Replaces the field's text as typing does, which UIKit reports as `.editingChanged`.
-    private func type(_ text: String, into editor: UITextField, of document: NativeDocumentView) {
-      editor.text = text
-      document.textEditor.fieldTextDidChange()
+    /// Replaces all of the field's text through `UITextInput`, as the keyboard does.
+    private func type(_ text: String, into editor: UITextField) {
+      editor.selectedTextRange = editor.textRange(
+        from: editor.beginningOfDocument, to: editor.endOfDocument)
+      editor.insertText(text)
+      deliverEditingChanged(of: editor)
+    }
+
+    /// Runs the field's `.editingChanged` actions. UIKit sends that event for typing, undo and
+    /// redo through `UIApplication.sendAction`, which delivers nothing in this hostless process.
+    private func deliverEditingChanged(of editor: UITextField) {
+      for case let target as NSObject in editor.allTargets {
+        for action in editor.actions(forTarget: target, forControlEvent: .editingChanged) ?? [] {
+          target.perform(NSSelectorFromString(action))
+        }
+      }
     }
 
     /// Selects all of the field's text and replaces it with marked (uncommitted IME) `text`, the
