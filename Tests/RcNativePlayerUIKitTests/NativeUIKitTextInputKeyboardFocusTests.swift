@@ -1,0 +1,137 @@
+#if canImport(UIKit)
+  import RcNativePlayerTestDocuments
+  import Testing
+  import UIKit
+
+  @testable import RcNativePlayerUIKit
+
+  /// Hardware-keyboard focus: Tab and Shift-Tab reach an idle input as they reach a `UITextField`.
+  extension NativeUIKitTextInputTests {
+    @Test func anIdleInputTakesKeyboardFocusUntilItsFieldOpens() async throws {
+      let (_, window, document) = try await openEditable(data: Document.named())
+      defer { window.isHidden = true }
+      let label = try label(in: document)
+      let input = try input(around: label)
+      #expect(input.canBecomeFocused)
+
+      _ = try await startEditing(document, on: label)
+
+      #expect(!input.canBecomeFocused)
+    }
+
+    @Test func turningEditingOffTakesTheInputOutOfKeyboardFocus() async throws {
+      let (view, window, document) = try await openEditable(data: Document.named())
+      defer { window.isHidden = true }
+      let input = try input(around: label(in: document))
+
+      view.allowsDocumentTextEditing = false
+
+      #expect(!input.canBecomeFocused)
+    }
+
+    @Test func anInputWithItsOwnClickTakesNoKeyboardFocus() async throws {
+      let (_, window, document) = try await openEditable(data: Document.inputWithItsOwnClick())
+      defer { window.isHidden = true }
+
+      let input = try input(around: label(in: document))
+
+      #expect(input.handlesTap)
+      #expect(!input.canBecomeFocused)
+    }
+
+    @Test func aFieldUIKitEndsClosesNowAndLeavesItsInputAfterTheTurn() async throws {
+      let (_, window, document) = try await openEditable(data: Document.named())
+      defer { window.isHidden = true }
+      let label = try label(in: document)
+      let input = try input(around: label)
+      let editor = try await startEditing(document, on: label)
+
+      // UIKit ends editing this way when Tab moves focus off the field, inside a focus update.
+      _ = editor.resignFirstResponder()
+
+      #expect(editor.superview === input)
+      #expect(input.activeTextField == nil)
+      #expect(input.canBecomeFocused)
+      #expect(!label.isHidden)
+      #expect(!readingOrder(of: document).contains { $0 === editor })
+      try await waitUntil("the closed field leaves its input") { editor.superview == nil }
+    }
+
+    @Test func aFieldUIKitEndsQueuesItsDraft() async throws {
+      let (view, window, document) = try await openEditable(data: Document.named())
+      defer { window.isHidden = true }
+      let mirror = try mirror(in: document)
+      let editor = try await startEditing(document, on: label(in: document))
+      type("typed", into: editor)
+      try await waitUntil("the typed draft is answered") { !view.hasOutstandingInput }
+
+      editor.insertText(" more")
+      _ = editor.resignFirstResponder()
+
+      try await waitUntil("the closing draft reaches the document") { mirror.text == "typed more" }
+    }
+
+    @Test(arguments: [UIFocusHeading.next, .previous])
+    func tabOrShiftTabOntoAnIdleInputOpensItsEditor(heading: UIFocusHeading) async throws {
+      let (_, window, document) = try await openEditable(data: Document.named())
+      defer { window.isHidden = true }
+      let label = try label(in: document)
+      let input = try input(around: label)
+
+      input.focusDidArrive(heading: heading)
+
+      try await waitUntil("the editor opens over the input") {
+        input.activeTextField?.isFirstResponder == true
+      }
+      #expect(label.isHidden)
+    }
+
+    @Test func focusLandingOnAnInputWithoutTabLeavesItIdle() async throws {
+      let (_, window, document) = try await openEditable(data: Document.named())
+      defer { window.isHidden = true }
+      let input = try input(around: label(in: document))
+
+      input.focusDidArrive(heading: [])
+
+      #expect(!document.textEditor.isEditingOrOpening)
+    }
+
+    @Test func eachInputIsAFocusGroupOfItsOwnThatItsOpenFieldJoins() async throws {
+      guard #available(iOS 14.0, *) else { return }
+      let (_, window, document) = try await openEditable(data: Document.twoInputs())
+      defer { window.isHidden = true }
+      let firstLabel = try label(in: document)
+      let first = try input(around: firstLabel)
+      let second = try input(
+        around: try #require(textLabel(in: document, componentID: Document.secondLabelComponentID)))
+      #expect(first.focusGroupIdentifier != nil)
+      #expect(first.focusGroupIdentifier != second.focusGroupIdentifier)
+
+      let editor = try await startEditing(document, on: firstLabel)
+
+      #expect(editor.focusGroupIdentifier == first.focusGroupIdentifier)
+    }
+
+    @Test func aFieldCarriedToARemountedInputJoinsThatInputsFocusGroup() async throws {
+      guard #available(iOS 14.0, *) else { return }
+      let (view, window, document) = try await openEditable(
+        data: Document.named(siblingDrawTime: siblingDrawTime))
+      defer { window.isHidden = true }
+      let editor = try await startEditing(document, on: label(in: document))
+
+      view.renderFrame(at: TimeInterval(siblingDrawTime))
+
+      try await waitUntil("the frame with newly present sibling drawing replaces the root") {
+        document.superview == nil
+      }
+      let remounted = try input(around: label(in: mountedDocument(in: view)))
+      #expect(editor.superview === remounted)
+      #expect(editor.focusGroupIdentifier == remounted.focusGroupIdentifier)
+    }
+
+    /// The text input component that encloses `label`.
+    private func input(around label: UIView) throws -> NativeComponentView {
+      try #require(enclosingComponents(of: label).first { $0.isTextInput })
+    }
+  }
+#endif

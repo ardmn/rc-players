@@ -8,7 +8,7 @@
   @testable import RcNativePlayerUIKit
 
   @MainActor @Suite(.serialized) struct NativeUIKitTextInputTests {
-    private typealias Document = TextInputTestDocument
+    typealias Document = TextInputTestDocument
 
     private let inputQueueCapacity = nativePlayerInputCapacity
     /// Writes queued past a full queue, so some wait for room while the edit is offered.
@@ -18,6 +18,9 @@
     /// Below every component of both documents, so a tap there closes the editor.
     private let pointOutsideEveryComponent = CGPoint(x: 150, y: 96)
     private let compositionText = "漢字"
+    /// When the sibling canvas of ``Document/named(branches:siblingDrawTime:actionComponentID:)``
+    /// starts drawing, so a frame at that time remounts the root.
+    let siblingDrawTime: Float = 10_000
     private var documentBounds: CGRect {
       CGRect(x: 0, y: 0, width: Document.documentWidth, height: Document.documentHeight)
     }
@@ -338,7 +341,6 @@
     }
 
     @Test func aFrameThatRemountsTheRootKeepsTheEditorAndItsPendingText() async throws {
-      let siblingDrawTime: Float = 10_000
       let (view, window, document) = try await openEditable(
         data: Document.named(siblingDrawTime: siblingDrawTime))
       defer { window.isHidden = true }
@@ -386,7 +388,6 @@
     // MARK: Taps
 
     @Test func aTapWaitingForTheEditorOpensItAfterTheTreeIsRemounted() async throws {
-      let siblingDrawTime: Float = 10_000
       let (view, window, document) = try await openEditable(
         data: Document.named(siblingDrawTime: siblingDrawTime))
       defer { window.isHidden = true }
@@ -481,72 +482,6 @@
       let editor = try await startEditing(document, on: label)
 
       #expect(readingOrder(of: document).contains { $0 === editor })
-    }
-
-    @Test func anIdleInputTakesKeyboardFocusUntilItsFieldOpens() async throws {
-      let (_, window, document) = try await openEditable(data: Document.named())
-      defer { window.isHidden = true }
-      let label = try label(in: document)
-      let input = try #require(enclosingComponents(of: label).first { $0.isTextInput })
-      #expect(input.canBecomeFocused)
-
-      _ = try await startEditing(document, on: label)
-
-      #expect(!input.canBecomeFocused)
-    }
-
-    @Test func turningEditingOffTakesTheInputOutOfKeyboardFocus() async throws {
-      let (view, window, document) = try await openEditable(data: Document.named())
-      defer { window.isHidden = true }
-      let input = try #require(
-        enclosingComponents(of: try label(in: document)).first { $0.isTextInput })
-
-      view.allowsDocumentTextEditing = false
-
-      #expect(!input.canBecomeFocused)
-    }
-
-    @Test func anInputWithItsOwnClickTakesNoKeyboardFocus() async throws {
-      let (_, window, document) = try await openEditable(data: Document.inputWithItsOwnClick())
-      defer { window.isHidden = true }
-
-      let input = try #require(
-        enclosingComponents(of: try label(in: document)).first { $0.isTextInput })
-
-      #expect(input.handlesTap)
-      #expect(!input.canBecomeFocused)
-    }
-
-    @Test func aFieldUIKitEndsClosesNowAndLeavesItsInputAfterTheTurn() async throws {
-      let (_, window, document) = try await openEditable(data: Document.named())
-      defer { window.isHidden = true }
-      let label = try label(in: document)
-      let input = try #require(enclosingComponents(of: label).first { $0.isTextInput })
-      let editor = try await startEditing(document, on: label)
-
-      // UIKit ends editing this way when Tab moves focus off the field, inside a focus update.
-      _ = editor.resignFirstResponder()
-
-      #expect(editor.superview === input)
-      #expect(input.activeTextField == nil)
-      #expect(input.canBecomeFocused)
-      #expect(!label.isHidden)
-      #expect(!readingOrder(of: document).contains { $0 === editor })
-      try await waitUntil("the closed field leaves its input") { editor.superview == nil }
-    }
-
-    @Test func aFieldUIKitEndsQueuesItsDraft() async throws {
-      let (view, window, document) = try await openEditable(data: Document.named())
-      defer { window.isHidden = true }
-      let mirror = try mirror(in: document)
-      let editor = try await startEditing(document, on: label(in: document))
-      type("typed", into: editor)
-      try await waitUntil("the typed draft is answered") { !view.hasOutstandingInput }
-
-      editor.insertText(" more")
-      _ = editor.resignFirstResponder()
-
-      try await waitUntil("the closing draft reaches the document") { mirror.text == "typed more" }
     }
 
     @Test func aSecondOpenRequestReplacesTheFirstAndOpensOneField() async throws {
@@ -791,7 +726,7 @@
 
     /// Opens `data` editable in a key window and returns the player, its window (hide it when
     /// done) and the mounted document view.
-    private func openEditable(
+    func openEditable(
       data: Data, limits: RemoteComposeNativeExecutionLimits = .init(),
       onError: @escaping (RemoteComposeNativePlayerError) -> Void = { _ in }
     ) async throws -> (RemoteComposeNativePlayerView, UIWindow, NativeDocumentView) {
@@ -811,7 +746,7 @@
     }
 
     /// Taps the centre of `label` and returns the text field that opens over it.
-    private func startEditing(_ document: NativeDocumentView, on label: UILabel) async throws
+    func startEditing(_ document: NativeDocumentView, on label: UILabel) async throws
       -> UITextField
     {
       document.handleTap(at: try pointInRoot(center(of: label), of: label, in: document))
@@ -822,7 +757,7 @@
     }
 
     /// Replaces all of the field's text through `UITextInput`, as the keyboard does.
-    private func type(_ text: String, into editor: UITextField) {
+    func type(_ text: String, into editor: UITextField) {
       editor.selectedTextRange = editor.textRange(
         from: editor.beginningOfDocument, to: editor.endOfDocument)
       editor.insertText(text)
@@ -831,7 +766,7 @@
 
     /// Runs the field's `.editingChanged` actions. UIKit sends that event for typing, undo and
     /// redo through `UIApplication.sendAction`, which delivers nothing in this hostless process.
-    private func deliverEditingChanged(of editor: UITextField) {
+    func deliverEditingChanged(of editor: UITextField) {
       for case let target as NSObject in editor.allTargets {
         for action in editor.actions(forTarget: target, forControlEvent: .editingChanged) ?? [] {
           target.perform(NSSelectorFromString(action))
@@ -906,22 +841,22 @@
       }
     }
 
-    private func mountedDocument(in view: RemoteComposeNativePlayerView) throws
+    func mountedDocument(in view: RemoteComposeNativePlayerView) throws
       -> NativeDocumentView
     {
       try #require(view.subviews.compactMap { $0 as? NativeDocumentView }.first)
     }
 
-    private func label(in document: NativeDocumentView) throws -> UILabel {
+    func label(in document: NativeDocumentView) throws -> UILabel {
       try #require(textLabel(in: document, componentID: Document.labelComponentID))
     }
 
-    private func mirror(in document: NativeDocumentView) throws -> UILabel {
+    func mirror(in document: NativeDocumentView) throws -> UILabel {
       try #require(textLabel(in: document, componentID: Document.mirrorComponentID))
     }
 
     /// The elements VoiceOver reads in `document`, in order.
-    private func readingOrder(of document: NativeDocumentView) -> [AnyObject] {
+    func readingOrder(of document: NativeDocumentView) -> [AnyObject] {
       (document.accessibilityElements ?? []).map { $0 as AnyObject }
     }
 
@@ -949,7 +884,7 @@
       view.convert(point, to: try #require(document.subviews.first))
     }
 
-    private func textLabel(in view: UIView, componentID: Int) -> UILabel? {
+    func textLabel(in view: UIView, componentID: Int) -> UILabel? {
       textLabels(in: view).first {
         $0.accessibilityIdentifier?.hasPrefix("rc-native-text-\(componentID)-") == true
       }
@@ -961,11 +896,11 @@
     }
 
     /// The component views that contain `view`, nearest first.
-    private func enclosingComponents(of view: UIView) -> [NativeComponentView] {
+    func enclosingComponents(of view: UIView) -> [NativeComponentView] {
       sequence(first: view, next: \.superview).compactMap { $0 as? NativeComponentView }
     }
 
-    private func descendants(of view: UIView) -> [UIView] {
+    func descendants(of view: UIView) -> [UIView] {
       view.subviews.flatMap { [$0] + descendants(of: $0) }
     }
   }

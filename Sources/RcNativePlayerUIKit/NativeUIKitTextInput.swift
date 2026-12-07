@@ -608,14 +608,17 @@
       }
     #endif
 
-    /// Tab or Shift-Tab onto an idle input starts editing, as onto a `UITextField`. Focus that
-    /// lands here with no heading, such as UIKit's own after the editor closes, does not.
     override func didUpdateFocus(
       in context: UIFocusUpdateContext, with coordinator: UIFocusAnimationCoordinator
     ) {
       super.didUpdateFocus(in: context, with: coordinator)
-      let movedByTab = !context.focusHeading.isDisjoint(with: [.next, .previous])
-      if context.nextFocusedItem === self, movedByTab {
+      if context.nextFocusedItem === self { focusDidArrive(heading: context.focusHeading) }
+    }
+
+    /// Tab or Shift-Tab onto an idle input starts editing, as onto a `UITextField`. Focus that
+    /// lands here with no heading, such as UIKit's own after the editor closes, does not.
+    func focusDidArrive(heading: UIFocusHeading) {
+      if !heading.isDisjoint(with: [.next, .previous]) {
         _ = activateTextInputForAccessibility()
       }
     }
