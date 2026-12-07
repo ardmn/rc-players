@@ -10,8 +10,9 @@
   @MainActor @Suite(.serialized) struct NativeUIKitTextInputTests {
     private typealias Document = TextInputTestDocument
 
-    /// The player's input queue capacity (`nativePlayerInputCapacity`).
-    private let inputQueueCapacity = 256
+    private let inputQueueCapacity = nativePlayerInputCapacity
+    /// Writes queued past a full queue, so some wait for room while the edit is offered.
+    private let writesBeyondQueueCapacity = 44
     /// Below every component of both documents, so a tap there closes the editor.
     private let pointOutsideEveryComponent = CGPoint(x: 150, y: 96)
     private let compositionText = "漢字"
@@ -337,6 +338,18 @@
       #expect(self.caretOffset(in: editor) == caretOffset)
     }
 
+    @Test func aTapInsideTheFieldReachesItWhenTheInputGainsALaterSubview() async throws {
+      let (_, window, document) = try await openEditable(data: Document.named())
+      defer { window.isHidden = true }
+      let editor = try await startEditing(document, on: label(in: document))
+      let input = try #require(editor.superview)
+      input.addSubview(UIView())
+
+      let hit = input.hitTest(editor.convert(center(of: editor), to: input), with: nil)
+
+      #expect(hit?.isDescendant(of: editor) == true)
+    }
+
     @Test func aComponentActionIsQueuedBehindTheNewestDraft() async throws {
       let actionComponentID = 10
       let (view, window, document) = try await openEditable(
@@ -376,7 +389,7 @@
       defer { window.isHidden = true }
       let editor = try await startEditing(document, on: label(in: document))
       let mirror = try mirror(in: document)
-      let writes = switchBranches(of: view, times: inputQueueCapacity + 44)
+      let writes = switchBranches(of: view, times: inputQueueCapacity + writesBeyondQueueCapacity)
 
       let queuedAtEdit = await Task { @MainActor in
         let queued = view.queuedInputCount
@@ -399,7 +412,7 @@
       defer { window.isHidden = true }
       let editor = try await startEditing(document, on: label(in: document))
       let mirror = try mirror(in: document)
-      let writes = switchBranches(of: view, times: inputQueueCapacity + 44)
+      let writes = switchBranches(of: view, times: inputQueueCapacity + writesBeyondQueueCapacity)
 
       let queuedAtDismissal = await Task { @MainActor in
         let queued = view.queuedInputCount

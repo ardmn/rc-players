@@ -514,14 +514,14 @@
     var textInputAccessibilityLabel: String? { node.semanticDescriptor?.contentDescription }
     var handlesTap: Bool { node.gestureTypes.contains(.tap) }
 
-    /// The open text field, read where the label it hides would be read.
-    var activeTextFields: [Any] {
-      isTextInput ? subviews.filter { $0 is UITextField } : []
+    /// The open text field, when this is the input being edited.
+    var activeTextField: UITextField? {
+      isTextInput ? subviews.lazy.compactMap { $0 as? UITextField }.last : nil
     }
 
     /// The open text field's hit for `point`, so a tap inside it reaches UIKit's caret handling.
     func activeTextFieldHit(at point: CGPoint, with event: UIEvent?) -> UIView? {
-      guard isTextInput, let field = subviews.last as? UITextField else { return nil }
+      guard let field = activeTextField else { return nil }
       return field.hitTest(convert(point, to: field), with: event)
     }
 

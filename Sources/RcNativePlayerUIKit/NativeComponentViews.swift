@@ -1330,8 +1330,9 @@
       // than filtered out by the modifier the box deliberately ignored.
       guard !isHidden, alpha > 0.01 else { return [] }
       let descendants = componentChildren.flatMap(\.accessibilityOrder)
+      // The open field is read where the label it hides would be read.
       let local: [Any] =
-        activeTextFields
+        (activeTextField.map { [$0 as Any] } ?? [])
         + textLabels.filter { $0.isAccessibilityElement && !$0.isHidden }.map { $0 as Any }
         + imageViews.filter(\.isAccessibilityElement).map { $0 as Any }
         + (customView.map { [$0 as Any] } ?? [])

@@ -3,25 +3,21 @@ import RcNativePlayerTestDocuments
 
 @testable import RcNativePlayerCore
 
-/// `Fixtures/androidx-text-input-two-labels.rc`, bytes written by AndroidX itself.
-///
-/// Kept raw so the player reads the real writer's modern header and its `EditableText` default
-/// attributes, which the hand-built documents below do not reproduce. Written by
-/// `RcScope.EditableText` from androidx.compose.remote remote-creation-core 1.0.0-alpha25
-/// (1.0.0-alpha24, the version this repository pins, has no TextInputLayout writer); the program
-/// that wrote it was not kept.
-///
-/// A 160×100 document, header version 1.1.0 with profiles 0x201: string 42 is "initial"; the root
-/// holds Column 2, which holds TextInputLayout 3 (exactly 120×32, text keyboard, default IME
-/// action, single line) around CoreText 4 (16 sp, one line, 100 wide) and, after it, CoreText 5.
-/// Both texts read string 42.
+/// Bytes AndroidX `RcScope.EditableText` wrote (remote-creation-core 1.0.0-alpha25; the pinned
+/// alpha24 has no TextInputLayout writer), kept raw for the real header and default attributes.
 enum AndroidXTextInputDocument {
   static let fileName = "androidx-text-input-two-labels.rc"
+  /// The document size; the modern header is version 1.1.0 with profiles 0x201.
   static let width = 160
   static let height = 100
+  /// The TextInputLayout inside Column 2: exactly 120×32, text keyboard, default IME action,
+  /// single line.
   static let inputComponentID = 3
+  /// The input's CoreText (16 sp, one line, 100 wide) reading string 42.
   static let labelComponentID = 4
+  /// A second CoreText after the input, reading string 42 too.
   static let mirrorComponentID = 5
+  /// String 42's value.
   static let initialText = "initial"
 
   static var bytes: Data {

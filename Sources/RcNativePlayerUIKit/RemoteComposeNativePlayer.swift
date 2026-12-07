@@ -226,7 +226,7 @@
 
   /// How many host inputs may wait behind the one in flight. Beyond this an input is deferred
   /// (`set*` returns false, a gesture is dropped) rather than queued without bound.
-  private let nativePlayerInputCapacity = 256
+  let nativePlayerInputCapacity = 256
 
   /// What a presentation's pump is waiting on.
   private enum NativePumpActivity {
@@ -416,7 +416,8 @@
     }
 
     /// Allows a document's plain single-line TextInputLayout to present a platform text editor.
-    /// Turning it off closes an open editor and discards a draft the document has not taken.
+    /// Turning it off closes an open editor and discards its unsent draft; a draft already in the
+    /// input queue is still applied.
     public var allowsDocumentTextEditing = false {
       didSet {
         if !allowsDocumentTextEditing { cancelPendingTextInput() }
@@ -785,10 +786,10 @@
     /// A test hook: it counts what a scroll layout costs.
     var sessionWorkCount: NativeSessionWorkCount? { openPresentation?.engine.workCount }
 
-    /// The open session that accepts input, whether or not an error is showing.
     /// The open session's engine, if a document is open.
     var openEngine: NativePlayerEngine? { openPresentation?.engine }
 
+    /// The open session that accepts input, whether or not an error is showing.
     private var openPresentation: NativePlayerPresentation? {
       switch state {
       case .presenting(let presentation): return presentation
