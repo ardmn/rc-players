@@ -1664,7 +1664,8 @@ private final class NativeMacDocumentView: NSView, NSTextFieldDelegate {
   /// Ends the edit on a click outside the field; installed only while editing.
   private var textInputPointerMonitor: Any?
   /// Whether a click may start editing a `TextInputLayout`.
-  private var acceptsTextInput: Bool { inputConfiguration.editable && session.hasTextInputs }
+  /// Whether the host lets this document's text inputs edit.
+  var acceptsTextInput: Bool { inputConfiguration.editable && session.hasTextInputs }
   private let session: NativeSwiftDocumentSession
   private let compatibility: NativeMacCompatibility
   private let executionLimits: RemoteComposeNativeExecutionLimits
@@ -2047,7 +2048,7 @@ private final class NativeMacDocumentView: NSView, NSTextFieldDelegate {
 
   private func reanchorTextInput(in root: NativeMacComponentView) {
     guard var editor = textInputEditor else { return }
-    guard let target = root.component(withID: editor.componentID), target.isTextInput,
+    guard let target = root.component(withID: editor.componentID), target.opensTextEditor,
       !target.isHiddenOrHasHiddenAncestor
     else {
       endTextInput()
@@ -2885,6 +2886,21 @@ private final class NativeMacTextInputElement: NSAccessibilityElement {
     return MainActor.assumeIsolated { owner?.textInputValue }
   }
 
+  /// The semantic element's enabled state; an `NSAccessibilityElement` reports disabled by default.
+  override func isAccessibilityEnabled() -> Bool {
+    let owner = self.owner
+    return MainActor.assumeIsolated { owner?.semanticBehavior?.descriptor.isEnabled ?? true }
+  }
+
+  override func accessibilityIdentifier() -> String {
+    let owner = self.owner
+    return MainActor.assumeIsolated {
+      guard let owner, let behavior = owner.semanticBehavior else { return "" }
+      return NativeAppKitAccessibility.identifier(
+        for: behavior.descriptor, componentID: owner.node.componentID)
+    }
+  }
+
   override func accessibilityPerformPress() -> Bool {
     let owner = self.owner
     return MainActor.assumeIsolated { owner?.openTextEditor() ?? false }
@@ -3718,7 +3734,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   var isTextInput: Bool { node.componentKind == NativeSwiftNodeSnapshot.textInputComponentKind }
 
   private var receivesTextInput: Bool {
-    isTextInput && documentView?.inputConfiguration.editable == true
+    isTextInput && documentView?.acceptsTextInput == true
   }
 
   /// Whether focusing, pressing or clicking this view opens a text editor. An input with a tap of

@@ -270,8 +270,17 @@
     }
   }
 
-  /// An AppKit document view in an offscreen window, with the clicks and edits a user makes.
+  /// An AppKit document view in an offscreen window, or the active key window, with the clicks and
+  /// edits a user makes.
   @MainActor final class AppKitTextInputHost {
+    /// Where the host's window is.
+    enum Placement {
+      /// Borderless, far off screen and never key: no test takes the user's focus.
+      case offscreen
+      /// Titled, on screen and key in the active app, as a user's window is.
+      case activeKeyWindow
+    }
+
     let window: NSWindow
     let document: NSView
     /// The errors the player reported, in order.
@@ -288,7 +297,9 @@
 
     init(
       _ data: Data, editable: Bool = true,
-      executionLimits: RemoteComposeNativeExecutionLimits = .init()
+      executionLimits: RemoteComposeNativeExecutionLimits = .init(),
+      placement: Placement = .offscreen,
+      sourceLocation: SourceLocation = #_sourceLocation
     ) throws {
       let events = EventLog()
       self.events = events
@@ -304,21 +315,71 @@
         },
         onError: { events.errors.append($0) })
       window = NSWindow(
-        contentRect: document.bounds, styleMask: .borderless, backing: .buffered, defer: false)
+        contentRect: document.bounds,
+        styleMask: placement == .offscreen ? .borderless : .titled, backing: .buffered,
+        defer: false)
       window.isReleasedWhenClosed = false
       window.contentView = document
-      // AppKit routes mouse events only to an ordered window. A borderless one far off screen stays
-      // there unseen and never activates the test process.
-      window.setFrameOrigin(offscreenOrigin)
-      window.orderFrontRegardless()
+      switch placement {
+      case .offscreen:
+        // AppKit routes mouse events only to an ordered window. A borderless one far off screen
+        // stays there unseen and never activates the test process.
+        window.setFrameOrigin(offscreenOrigin)
+        window.orderFrontRegardless()
+      case .activeKeyWindow:
+        try becomeTheActiveKeyWindow(sourceLocation: sourceLocation)
+      }
       document.layoutSubtreeIfNeeded()
       // AppKit builds the default key-view loop from view geometry; build it once views have it.
       window.recalculateKeyViewLoop()
     }
 
+    /// How long the user's app may keep activation before the host gives up.
+    private static let activationDeadline: TimeInterval = 10
+    /// How often the host asks again: macOS may refuse a request while the user is typing.
+    private static let activationRetryInterval: TimeInterval = 0.25
+
+    private func becomeTheActiveKeyWindow(sourceLocation: SourceLocation) throws {
+      NSApplication.shared.setActivationPolicy(.regular)
+      let deadline = Date().addingTimeInterval(Self.activationDeadline)
+      while !window.isKeyWindow, Date() < deadline {
+        NSApplication.shared.activate(ignoringOtherApps: true)
+        window.makeKeyAndOrderFront(nil)
+        dispatchEvents(until: Date().addingTimeInterval(Self.activationRetryInterval))
+      }
+      Self.runBlocksQueuedOnTheMainRunLoop()
+      try #require(
+        window.isKeyWindow, "activation refused: another app kept the key window",
+        sourceLocation: sourceLocation)
+    }
+
+    /// Runs the blocks queued on the main run loop so far. HIToolbox's event wait queues one that
+    /// stops the run loop; left queued, it stops the test runner's own loop, which then exits 0.
+    private static func runBlocksQueuedOnTheMainRunLoop() {
+      final class Sentinel: @unchecked Sendable { var hasRun = false }
+      let sentinel = Sentinel()
+      let mainRunLoop = CFRunLoopGetMain()
+      CFRunLoopPerformBlock(mainRunLoop, CFRunLoopMode.defaultMode.rawValue) { sentinel.hasRun = true }
+      while !sentinel.hasRun {
+        _ = CFRunLoopRunInMode(.defaultMode, activationRetryInterval, true)
+      }
+    }
+
+    /// Hands queued events, activation's included, to NSApplication until `date`.
+    private func dispatchEvents(until date: Date) {
+      while let event = NSApplication.shared.nextEvent(
+        matching: .any, until: date, inMode: .default, dequeue: true)
+      {
+        NSApplication.shared.sendEvent(event)
+      }
+    }
+
     deinit {
       // Hosts live only as locals of `@MainActor` tests, so the last release is on the main thread.
-      MainActor.assumeIsolated { window.orderOut(nil) }
+      MainActor.assumeIsolated {
+        window.orderOut(nil)
+        Self.runBlocksQueuedOnTheMainRunLoop()
+      }
     }
 
     /// The label AppKit shows for the CoreText or TextLayout component `componentID`.
@@ -427,6 +488,31 @@
         isARepeat: false, keyCode: key.keyCode)
       // NSApplication routes key events to the key window; this window never becomes key.
       window.sendEvent(try #require(event, sourceLocation: sourceLocation))
+    }
+
+    /// Presses `keyCode` through NSApplication, as the keyboard does: it reaches the key window's
+    /// first responder, so it needs the `.activeKeyWindow` placement.
+    func pressOnKeyboard(
+      keyCode: Int, characters: String, modifiers: NSEvent.ModifierFlags = [],
+      sourceLocation: SourceLocation = #_sourceLocation
+    ) throws {
+      for type in [NSEvent.EventType.keyDown, .keyUp] {
+        let event = NSEvent.keyEvent(
+          with: type, location: .zero, modifierFlags: modifiers,
+          timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+          context: nil, characters: characters, charactersIgnoringModifiers: characters,
+          isARepeat: false, keyCode: UInt16(keyCode))
+        NSApplication.shared.sendEvent(try #require(event, sourceLocation: sourceLocation))
+      }
+    }
+
+    /// Types `text` one key press per character. The field editor inserts the characters, so every
+    /// press can use one letter key's code.
+    func typeOnKeyboard(_ text: String, sourceLocation: SourceLocation = #_sourceLocation) throws {
+      for character in text {
+        try pressOnKeyboard(
+          keyCode: kVK_ANSI_A, characters: String(character), sourceLocation: sourceLocation)
+      }
     }
 
     /// Sends the Edit menu's Undo action (Cmd-Z) up the responder chain from the focused view.

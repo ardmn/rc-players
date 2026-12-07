@@ -278,6 +278,50 @@
       #expect(host.accessibilityElements.contains { $0 === mirror })
     }
 
+    @Test(arguments: [true, false])
+    func theIdleFieldReportsTheInputsEnabledSemanticsAndStillEdits(isEnabled: Bool) throws {
+      let host = try AppKitTextInputHost(
+        EditableTextDocument.data(
+          .init(fieldSemanticsMode: NativeSwiftAccessibilityMode.set, fieldIsDisabled: !isEnabled)))
+      let element = try host.idleTextFieldElement()
+
+      #expect(element.isAccessibilityEnabled() == isEnabled)
+      #expect(element.accessibilityPerformPress())
+      #expect(host.activeField != nil)
+    }
+
+    @Test func theIdleFieldOfAnInputWithoutSemanticsIsEnabled() throws {
+      let host = try AppKitTextInputHost(EditableTextDocument.data())
+
+      let element = try host.idleTextFieldElement()
+
+      #expect(element.isAccessibilityEnabled())
+    }
+
+    @Test(arguments: [true, false])
+    func theIdleFieldKeepsTheAttributesOfTheSemanticElementItReplaces(isEnabled: Bool) throws {
+      let document = EditableTextDocument.data(
+        .init(fieldSemanticsMode: NativeSwiftAccessibilityMode.set, fieldIsDisabled: !isEnabled))
+      let editable = try AppKitTextInputHost(document)
+      let readOnly = try AppKitTextInputHost(document, editable: false)
+
+      let field = try editable.idleTextFieldElement()
+      let semantic = try #require(
+        readOnly.accessibilityElements.lazy.compactMap { $0 as? NSAccessibilityElement }
+          .first { $0.accessibilityLabel() == EditableTextDocument.fieldDescription })
+
+      #expect(field.accessibilityRole() == .textField)
+      #expect(field.accessibilityValue() as? String == EditableTextDocument.initialText)
+      #expect(field.accessibilityLabel() == semantic.accessibilityLabel())
+      #expect(field.isAccessibilityEnabled() == semantic.isAccessibilityEnabled())
+      #expect(field.isAccessibilityFocused() == semantic.isAccessibilityFocused())
+      #expect(field.isAccessibilityElement() == semantic.isAccessibilityElement())
+      #expect(field.accessibilityIdentifier() == semantic.accessibilityIdentifier())
+      #expect(field.accessibilityFrame() == semantic.accessibilityFrame())
+      #expect(field.accessibilityParent() as AnyObject === editable.document)
+      #expect(semantic.accessibilityParent() as AnyObject === readOnly.document)
+    }
+
     @Test func anAccessibilityPressStartsEditing() throws {
       let host = try AppKitTextInputHost(EditableTextDocument.data())
       let element = try host.idleTextFieldElement()
