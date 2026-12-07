@@ -17,14 +17,14 @@ extension NativeSwiftBoundsAnimator {
 
   /// One component's track, and what the current frame did with it.
   struct ComponentState: Sendable {
-    var track: Track
+    private(set) var track: Track
     /// The track the frame `frameNumber` started from; nil in the frame that first laid it out.
     /// Every pass of a frame starts from it, as AndroidX sees only a frame's last layout.
-    var trackBeforeFrame: Track?
+    private(set) var trackBeforeFrame: Track?
     /// The last frame that laid it out or hid it.
-    var frameNumber: UInt64
+    private(set) var frameNumber: UInt64
     /// Whether it showed its laid-out bounds at once in that frame.
-    var isShownAtOnce: Bool
+    private(set) var isShownAtOnce: Bool
 
     /// Whether it showed its laid-out bounds at once in `frame`.
     func isShownAtOnce(in frame: Frame) -> Bool { frameNumber == frame.number && isShownAtOnce }
