@@ -91,6 +91,21 @@ import Testing
 
     #expect(retargetFrame == shownBeforeClockWentBack)
   }
+
+  /// A frame time of minus infinity holds the last finite time, so it is not a clock going back: a
+  /// retarget restarts where the motion is at the held time, as the same frame at that time does.
+  @Test func aRetargetOnAMinusInfinityFrameRestartsLikeTheHeldTime() {
+    let heldSeconds = 3 * Clock.oracleStepSeconds
+    var host = AnimatingHost()
+    host.moveSkippedByTheFrameAt(heldSeconds)
+    var heldClockHost = AnimatingHost()
+    heldClockHost.moveSkippedByTheFrameAt(heldSeconds)
+
+    let afterMinusInfinity = host.frame(at: -.infinity, layingOut: Bounds.wider)
+    let atTheHeldTime = heldClockHost.frame(at: heldSeconds, layingOut: Bounds.wider)
+
+    #expect(afterMinusInfinity == atTheHeldTime)
+  }
 }
 
 extension AnimatingHost {
@@ -101,5 +116,13 @@ extension AnimatingHost {
     return frame(
       at: AnimatorTestClock.laterMotionStartSeconds + AnimatorTestClock.oracleStepSeconds,
       layingOut: WidthStep100Oracle.target)
+  }
+
+  /// Starts a narrow-to-wide motion, shows one step of it, then a frame at `skippingSeconds` that
+  /// lays out only a sibling, so the last shown bounds are older than the frame time.
+  mutating func moveSkippedByTheFrameAt(_ skippingSeconds: TimeInterval) {
+    startAnimation(from: AnimatorTestBounds.narrow, to: AnimatorTestBounds.wide)
+    frame(at: AnimatorTestClock.oracleStepSeconds, layingOut: AnimatorTestBounds.wide)
+    layOutOnlyAnotherComponent(at: skippingSeconds)
   }
 }
