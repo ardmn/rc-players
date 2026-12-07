@@ -140,9 +140,9 @@ import Testing
 
   // MARK: - Hiding
 
-  /// A component hidden mid-motion stops asking for frames once the motion's time is over: a gone
-  /// to gone layout starts no motion (Component.java:781), so nothing keeps the host animating.
-  @Test func aComponentHiddenMidAnimationStopsAskingForFrames() {
+  /// A component no frame lays out after mid-motion stops asking for frames once the motion's time
+  /// is over, so nothing keeps the host animating.
+  @Test func aComponentLeftOutMidAnimationStopsAskingForFramesAfterItsEnd() {
     var host = AnimatingHost()
     host.startAnimation(from: Bounds.narrow, to: Bounds.wide)
     host.frame(at: Clock.oracleStepSeconds, layingOut: Bounds.wide)

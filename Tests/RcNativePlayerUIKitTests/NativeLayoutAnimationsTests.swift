@@ -129,6 +129,20 @@ import Testing
     #expect(!tree.layoutAnimations.needsNextFrame)
   }
 
+  /// A host lays out only dirty containers, so each frame asks the container of a moving item to
+  /// place it again, as AndroidX re-applies every motion on each paint (CoreDocument.java:2468).
+  @Test func aFrameMarksTheContainerOfAMovingItemForLayout() throws {
+    let tree = FillingChildTree()
+    let laterSeconds = try #require(Self.oracleClockSeconds().dropFirst().first)
+    tree.layOut(at: 0)
+    tree.container.layoutNode.widthValue = Self.wideWidth
+    tree.layOut(at: 0)
+
+    tree.layoutAnimations.beginFrame(at: laterSeconds)
+
+    #expect(tree.root.needsLayout)
+  }
+
   /// A change Android delivers as a configuration change recreates AndroidX's view, which lays out
   /// from scratch; the host lands it.
   @Test func aChangeOnTheFrameTheHostChangedItsLayoutShowsAtOnce() throws {

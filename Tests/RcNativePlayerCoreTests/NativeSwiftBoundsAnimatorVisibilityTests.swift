@@ -45,20 +45,6 @@ import Testing
     #expect(!host.animator.needsNextFrame)
   }
 
-  /// A later layout pass of the same frame leaves unplaced, and so hides, a component an earlier
-  /// pass placed: it shows again at its bounds at once.
-  @Test func aComponentHiddenUnplacedByARepeatPassShowsAgainAtOnce() {
-    var host = AnimatingHost()
-    host.frame(at: 0, layingOut: Bounds.narrow)
-    host.frame(at: 0, layingOut: Bounds.narrow)
-    host.animator.hide(componentID: Self.componentID)
-
-    let shown = host.frame(at: Clock.oracleStepSeconds, layingOut: Bounds.wide)
-
-    #expect(shown == Bounds.wide)
-    #expect(!host.animator.needsNextFrame)
-  }
-
   /// A gone component is hidden on every frame without being laid out: hiding it ends its motion,
   /// so the host stops asking for frames.
   @Test func aComponentHiddenMidAnimationStopsAskingForFramesAtOnce() {

@@ -230,10 +230,14 @@ final class NativeSizeAnimationLayoutItem: @preconcurrency NativeAnimatedLayoutI
   /// The oracle documents hold boxes only: nothing to measure.
   func layoutContentSize(fitting available: CGSize) -> CGSize { .zero }
 
-  func setNeedsLayout() {}
+  /// Whether something asked to lay this item out again since `layOutTree` last ran.
+  private(set) var needsLayout = false
+
+  func setNeedsLayout() { needsLayout = true }
 
   /// Lays this subtree out, parents first.
   func layOutTree(engine: NativeLayoutEngine) {
+    needsLayout = false
     for child in layoutChildren where NativeLayoutEngine.isStructural(child.layoutNode) {
       child.frame = arrangedBounds
     }
@@ -277,7 +281,8 @@ func sizeAnimationMismatches(
   return frameCountMismatch + frameMismatches
 }
 
-/// The oracles round AndroidX's float bounds to two decimals: a correct frame is off by <= 0.005 px.
+/// The oracles round AndroidX's float bounds to two decimals (off by <= 0.005 px), and Float
+/// arithmetic adds its own rounding, so a correct frame is within 0.01 px.
 let sizeAnimationBoundsTolerance: CGFloat = 0.01
 
 /// The oracle of one width change animating over the default spec, frames 100 ms apart.

@@ -58,6 +58,9 @@ import Foundation
     movingComponentIDs.remove(componentID)
   }
 
+  /// Whether `componentID`'s motion runs on: a later frame would show it elsewhere.
+  public func isMoving(componentID: Int) -> Bool { movingComponentIDs.contains(componentID) }
+
   /// Whether `componentID` showed its laid-out bounds at once in the current frame.
   public func isShownAtOnce(componentID: Int) -> Bool {
     guard let state = states[componentID] else { return false }

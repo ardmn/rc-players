@@ -16,6 +16,8 @@ import Foundation
 @MainActor
 final class NativeLayoutAnimations {
   private var animator = NativeSwiftBoundsAnimator()
+  /// Marks for layout each container that placed a moving item; the next frame calls them.
+  private var containersPlacingMotions: [ObjectIdentifier: @MainActor () -> Void] = [:]
 
   /// Reads the Reduce Motion setting; injectable for tests.
   private let reducesMotion: @MainActor () -> Bool
@@ -67,10 +69,14 @@ final class NativeLayoutAnimations {
   /// would finish an animation.
   func beginFrame(at timeSeconds: TimeInterval, framesFollow: Bool = true) {
     updatingDemand { $0.beginFrame(at: timeSeconds) }
+    // A host lays out only dirty views; AndroidX re-applies every motion per paint.
+    for setNeedsLayout in containersPlacingMotions.values { setNeedsLayout() }
+    containersPlacingMotions.removeAll(keepingCapacity: true)
     if !framesFollow { hostChangedLayout() }
   }
 
-  /// Lands this frame's layout without animating. A host calls it for what Android delivers as a
+  /// Lands the changes of the next layout pass, and of the rest of its frame, without animating. A
+  /// host calls it for what Android delivers as a
   /// configuration change (density, text size, rotation), which recreates AndroidX's view so it lays
   /// out from scratch; a plain resize animates there, and here.
   func hostChangedLayout() {
@@ -90,12 +96,20 @@ final class NativeLayoutAnimations {
         animator.hide(componentID: containerNode.componentID)
       }
       let containerShownAtOnce = animator.isShownAtOnce(componentID: containerNode.componentID)
+      var placesAMotion = false
       for placement in arrangement.placements {
         Self.recordLaidOutFrame(of: placement)
         placement.item.frame = Self.layOut(
           placement, inContainerShownAtOnce: containerShownAtOnce,
           containerRunsLayoutComputes: containerRunsLayoutComputes, animator: &animator,
           engine: engine)
+        placesAMotion =
+          placesAMotion || animator.isMoving(componentID: placement.item.layoutNode.componentID)
+      }
+      if placesAMotion {
+        containersPlacingMotions[ObjectIdentifier(container)] = { [weak container] in
+          container?.setNeedsLayout()
+        }
       }
       NativeLayoutEngine.forEachCoveredLayoutItem(of: container) { item in
         // Even unplaced, so a reused view never keeps a closed session's animations.

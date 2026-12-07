@@ -9,7 +9,7 @@ extension NativeSwiftBoundsAnimator {
     let spec: NativeSwiftAnimationSpec
 
     /// Whether the whole duration has passed. AndroidX ends on eased progress instead, cutting an
-    /// overshoot short: bug D43, fixed in CL 4474075.
+    /// overshoot short: bug D43, fixed by CL 4474075 (not on androidx-main yet).
     func isDone(at timeSeconds: TimeInterval) -> Bool {
       guard hasDuration else { return true }
 
@@ -47,7 +47,7 @@ extension NativeSwiftBoundsAnimator {
     }
 
     /// A new motion to `target` from `origin`, by default the bounds shown at `timeSeconds`.
-    /// AndroidX keeps the old start time instead: bug D42, fixed in CL 4474075.
+    /// AndroidX keeps the old start time instead: bug D42, fixed by CL 4474075.
     func restarted(
       towards target: NativeSwiftComponentBounds, at timeSeconds: TimeInterval,
       from origin: NativeSwiftComponentBounds? = nil, spec newSpec: NativeSwiftAnimationSpec?
@@ -57,6 +57,7 @@ extension NativeSwiftBoundsAnimator {
         spec: newSpec ?? .default)
     }
 
-    private static let millisecondsPerSecond: TimeInterval = 1_000
+    private static let millisecondsPerSecond = TimeInterval(
+      NativeSwiftDocumentSession.millisecondsPerSecond)
   }
 }
