@@ -21,7 +21,7 @@
     private let compositionText = "漢字"
     /// Text the single-line field cannot hold, which the core's text input rule refuses.
     let textTheFieldCannotHold = "two\nlines"
-    /// When the sibling canvas of ``Document/named(branches:siblingDrawTime:actionComponentID:)``
+    /// When the sibling canvas of ``Document/named(branches:siblingDrawTime:actionComponentID:clickAreaOverInput:)``
     /// starts drawing, so a frame at that time remounts the root.
     let siblingDrawTime: Float = 10_000
     private var documentBounds: CGRect {
@@ -522,6 +522,24 @@
       #expect(editor.isFirstResponder)
       #expect(editor.superview === input)
       #expect(self.caretOffset(in: editor) == caretOffset)
+    }
+
+    @Test func aTapOnTheOpenInputStillReachesTheClickAreaOverIt() async throws {
+      let (view, window, document) = try await openEditable(
+        data: Document.named(clickAreaOverInput: true))
+      defer { window.isHidden = true }
+      let label = try label(in: document)
+      #expect(label.accessibilityActivate())
+      try await waitUntil("activation opens the editor") { label.isHidden }
+      var clickAreaTaps = 0
+      view.onInputApplied = { input in
+        if case .clickAreas = input { clickAreaTaps += 1 }
+      }
+
+      document.handleTap(at: try pointInRoot(center(of: label), of: label, in: document))
+
+      try await waitUntil("the click area takes the tap") { clickAreaTaps == 1 }
+      #expect(label.isHidden)
     }
 
     @Test func aTapInsideTheFieldReachesItWhenTheInputGainsALaterSubview() async throws {

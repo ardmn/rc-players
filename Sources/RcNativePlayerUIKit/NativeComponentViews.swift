@@ -737,15 +737,14 @@
     /// Handles a tap at `point`, in the root component's coordinates: a click area takes it,
     /// otherwise it may open the editor on a text input. A tap outside the open input closes it.
     func handleTap(at point: CGPoint) {
-      guard !textEditor.keepsEditing(forTapAt: point) else { return }
-      textEditor.end()
       let x = Float(point.x)
       let y = Float(point.y)
-      if document.clickAreas.contains(where: { $0.contains(x: x, y: y) }) {
-        onClickArea(x, y)
-      } else {
-        textEditor.beginEditing(at: point)
+      let inClickArea = document.clickAreas.contains { $0.contains(x: x, y: y) }
+      if !textEditor.keepsEditing(forTapAt: point) {
+        textEditor.end()
+        if !inClickArea { textEditor.beginEditing(at: point) }
       }
+      if inClickArea { onClickArea(x, y) }
     }
 
     /// Installs an already admitted text edit by updating only its fixed text leaves, without

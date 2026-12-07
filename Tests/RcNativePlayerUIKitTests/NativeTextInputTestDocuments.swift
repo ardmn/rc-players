@@ -49,7 +49,7 @@ enum TextInputTestDocument {
   static let secondInputTextID = 24
   static let secondInitialText = "second"
   static let initialText = "initial"
-  /// The name ``named(branches:siblingDrawTime:actionComponentID:)`` declares the input's
+  /// The name ``named(branches:siblingDrawTime:actionComponentID:clickAreaOverInput:)`` declares the input's
   /// string under.
   static let messageName = "message"
   /// The name of the integer that picks the StateLayout's branch.
@@ -64,7 +64,7 @@ enum TextInputTestDocument {
   static let labelFontSize: Float = 16
   static let columnSpacing: Float = 8
 
-  /// Where ``named(branches:siblingDrawTime:actionComponentID:)`` puts a StateLayout whose
+  /// Where ``named(branches:siblingDrawTime:actionComponentID:clickAreaOverInput:)`` puts a StateLayout whose
   /// branch the integer ``branchName`` selects.
   enum Branches {
     case none
@@ -81,8 +81,10 @@ enum TextInputTestDocument {
   ///   - siblingDrawTime: when given, a canvas after the mirror that draws nothing until this
   ///     time; its first drawing forces a fresh UIKit root in the same session.
   ///   - actionComponentID: when given, a clickable box with that id after the mirror.
+  ///   - clickAreaOverInput: a document click area covering the input.
   static func named(
-    branches: Branches = .none, siblingDrawTime: Float? = nil, actionComponentID: Int? = nil
+    branches: Branches = .none, siblingDrawTime: Float? = nil, actionComponentID: Int? = nil,
+    clickAreaOverInput: Bool = false
   ) -> Data {
     let stringIDs = (input: inputTextID, firstBranch: 22, secondBranch: 23)
     let branchIndexID = 21
@@ -95,6 +97,9 @@ enum TextInputTestDocument {
       wire.named(branchIndexID, NativeTestWire.NamedType.int, branchName)
       wire.string(id: stringIDs.firstBranch, "First branch")
       wire.string(id: stringIDs.secondBranch, "Second branch")
+    }
+    if clickAreaOverInput {
+      wire.clickArea(id: clickAreaID, width: inputWidth, height: inputHeight)
     }
     wire.beginRoot()
     wire.beginColumn(id: columnID, spacing: columnSpacing)
@@ -157,6 +162,9 @@ enum TextInputTestDocument {
   static let inputDescriptionTextID = 25
   /// The clickable box ``labelInsideClickableBox()`` puts between the input and its label.
   static let clickableBoxID = 13
+  /// The click area ``named(branches:siblingDrawTime:actionComponentID:clickAreaOverInput:)``
+  /// places over the input.
+  static let clickAreaID = 31
   /// The host action every clickable box in these documents runs.
   static let clickHostActionID = 30
 
@@ -352,6 +360,13 @@ extension NativeTestWire {
   fileprivate func beginBox(id: Int) {
     u8(Op.layoutBox).int(id).int(Self.noAnimationID)
     int(NativeSwiftPositioning.start).int(NativeSwiftPositioning.start)
+  }
+
+  /// `CLICK_AREA` `id` from the document's origin, `width`×`height`, with no description or
+  /// metadata.
+  func clickArea(id: Int, width: Float, height: Float) {
+    let noText = -1
+    u8(Op.clickArea).int(id).int(noText).float(0).float(0).float(width).float(height).int(noText)
   }
 
   /// A click modifier that runs host action `hostActionID`.
