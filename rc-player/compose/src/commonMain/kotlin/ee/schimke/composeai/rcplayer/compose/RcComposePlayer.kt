@@ -4629,9 +4629,10 @@ private fun Modifier.applyAndroidXScroll(
         scrollState.maxValue in 1 until Int.MAX_VALUE
       }
     }
-  val boundary = nestedScroll(connection)
+  val isVertical = operation.direction == RcScrollModifier.VERTICAL
+  val boundary = nestedScroll(connection).boundInfiniteScrollAxis(isVertical)
   val scrolled =
-    if (operation.direction == RcScrollModifier.VERTICAL) {
+    if (isVertical) {
       boundary.verticalScroll(scrollState, flingBehavior = flingBehavior)
     } else {
       boundary.horizontalScroll(scrollState, flingBehavior = flingBehavior)
@@ -4653,6 +4654,22 @@ private fun Modifier.applyAndroidXScroll(
     }
   return scrolled.semantics { rcScrollOffset = scrollOffset }
 }
+
+/**
+ * Bounds an unbounded scroll-axis constraint before Compose's `verticalScroll` or
+ * `horizontalScroll` runs.
+ *
+ * When a scrollable container without a fixed size of its own sits inside a same-axis scroller, the
+ * outer scroller measures it with `Constraints.Infinity` on that axis, which Compose's `ScrollNode`
+ * rejects with `IllegalStateException`. Capping the incoming bound to [boundUnboundedAxis] lets
+ * `ScrollNode` still measure the child with `Constraints.Infinity`, wrap the child's content height
+ * or width, and report `maxValue == 0` so drags pass through to the enclosing scroller.
+ */
+private fun Modifier.boundInfiniteScrollAxis(vertical: Boolean): Modifier =
+  layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints.boundUnboundedAxis(vertical))
+    layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+  }
 
 /** Keep a scrollable remote container's same-axis remainder inside the player. */
 internal class RcScrollBoundaryConnection(
