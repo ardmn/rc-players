@@ -73,10 +73,12 @@ struct NativeModifierDecorations {
     CATransaction.commit()
   }
 
-  /// Refits `layer` after its bounds change. With no padding only the corner radius depends on
-  /// the bounds, so a layout pass skips the rest of `apply(to:)`.
+  /// Refits `layer` after its bounds change. With no inset decoration only the corner radius
+  /// depends on the bounds, so a layout pass skips the rest of `apply(to:)`.
   func layout(_ layer: CALayer) {
-    guard insets === NativeSwiftModifierChainInsets.none else { return apply(to: layer) }
+    guard insets.background.isZero, insets.border.isZero, !clipIsInset else {
+      return apply(to: layer)
+    }
 
     layer.cornerRadius = cornerRadius(in: layer.bounds)
   }

@@ -665,14 +665,6 @@ enum ParsedChainModifier: Equatable {
 // `ParsedNode` itself is declared in NativeSwiftDocumentDecoder.swift, beside the only code that
 // may build it; see the ownership note there. What reads a node lives here.
 extension ParsedNode {
-  /// Every padding modifier's words, in wire order.
-  var paddingWords: [ParsedInsetWords] {
-    orderedModifiers.compactMap { modifier in
-      if case .padding(let words) = modifier { return words }
-      return nil
-    }
-  }
-
   /// Whether any word in this subtree reads a variable `isTarget` accepts.
   ///
   /// A player that publishes a value the document reads has to refresh it: a frame that resolves a
@@ -693,8 +685,11 @@ extension ParsedNode {
     {
       return true
     }
-    if paddingWords.contains(where: { words in
-      matches(words.left) || matches(words.top) || matches(words.right) || matches(words.bottom)
+    if orderedModifiers.contains(where: { modifier in
+      guard case .padding(let words) = modifier else { return false }
+
+      return matches(words.left) || matches(words.top) || matches(words.right)
+        || matches(words.bottom)
     }) {
       return true
     }

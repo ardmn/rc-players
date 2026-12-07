@@ -283,6 +283,8 @@ extension NativeTestWire {
   private static let inOuterPadding = (x: 4, y: 18)
   /// A point inside an avatar's square but outside its circle, near the top-left corner.
   private static let avatarCorner = (x: 10, y: 10)
+  /// The same for an avatar at the document's top left, with no padding before it.
+  private static let unpaddedAvatarCorner = (x: 2, y: 2)
 
   @Test func aBackgroundAfterAnOuterPaddingPaintsOnlyTheSize() throws {
     let pixels = try ModifierChainPixels(
@@ -315,6 +317,20 @@ extension NativeTestWire {
 
     #expect(!pixels.isPainted(.red, x: betweenThePaddings, y: Self.insideSize.y))
     #expect(pixels.isPainted(.red, x: Self.insideSize.x, y: Self.insideSize.y))
+  }
+
+  /// `clip(CircleShape).background(red).size(40)`: with no padding the circle is the whole box,
+  /// refitted when layout gives the box its size.
+  @Test func anAvatarClipWithNoPaddingRoundsTheBox() throws {
+    let pixels = try ModifierChainPixels(
+      Document.decorated([
+        .roundedClip(radius: Self.avatarRadius), .background(.red), .width(Self.avatarSide),
+        .height(Self.avatarSide),
+      ]))
+    let center = Int(Self.avatarRadius)
+
+    #expect(pixels.isPainted(.red, x: center, y: center))
+    #expect(!pixels.isPainted(.red, x: Self.unpaddedAvatarCorner.x, y: Self.unpaddedAvatarCorner.y))
   }
 
   /// `padding(8).clip(CircleShape).background(red).size(40)`: the circle is the 40 size, not the
