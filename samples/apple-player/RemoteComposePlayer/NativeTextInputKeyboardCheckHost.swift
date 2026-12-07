@@ -39,7 +39,7 @@ private struct TextInputsBetweenPlatformFields: UIViewRepresentable {
 
   func makeUIView(context: Context) -> UIStackView {
     let focusedItem = UILabel()
-    focusedItem.text = "none"
+    focusedItem.text = FocusReportingStack.noFocusedItem
     focusedItem.accessibilityIdentifier = Self.focusedItemID
     let stack = FocusReportingStack(arrangedSubviews: [
       focusedItem,
@@ -86,12 +86,15 @@ private struct TextInputsBetweenPlatformFields: UIViewRepresentable {
 /// Reports each keyboard focus move below it, so the check can wait until UIKit's focus system,
 /// not only the first responder, is on a field before it sends Tab.
 private final class FocusReportingStack: UIStackView {
+  /// What the label shows while nothing below has keyboard focus.
+  static let noFocusedItem = "none"
   var focusedItem: UILabel?
 
   override func didUpdateFocus(
     in context: UIFocusUpdateContext, with coordinator: UIFocusAnimationCoordinator
   ) {
     super.didUpdateFocus(in: context, with: coordinator)
-    focusedItem?.text = (context.nextFocusedItem as? UIView)?.accessibilityIdentifier ?? "none"
+    let focusedView = context.nextFocusedItem as? UIView
+    focusedItem?.text = focusedView?.accessibilityIdentifier ?? Self.noFocusedItem
   }
 }
