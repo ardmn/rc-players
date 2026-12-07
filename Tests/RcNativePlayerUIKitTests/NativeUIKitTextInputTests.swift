@@ -150,6 +150,20 @@
       #expect(try mirror(in: document).text == "from host")
     }
 
+    @Test func aHostWriteAfterAnAnsweredEditReachesTheEditor() async throws {
+      let (view, window, document) = try await openEditable(data: Document.named())
+      defer { window.isHidden = true }
+      let editor = try await startEditing(document, on: label(in: document))
+      type("typed", into: editor)
+      try await waitUntil("the typed draft is answered") { !view.hasOutstandingInput }
+
+      #expect(await view.setString("from host", for: Document.messageName))
+
+      try await waitUntil("the host's text replaces the answered draft in the editor") {
+        editor.text == "from host"
+      }
+    }
+
     @Test func budgetRefusalLeavesEveryFixedTextPlacementUntouched() async throws {
       let limits = try RemoteComposeNativeExecutionLimits(maximumTextBytes: 40)
       let draftOverTheLimit = String(repeating: "x", count: 30)
@@ -400,6 +414,33 @@
       document.handleTap(at: pointOutsideEveryComponent)
       #expect(editor.isFirstResponder)
       #expect(view.textEditor.activeField === editor)
+    }
+
+    @Test func aTapOnTheOutgoingDocumentOpensNoEditorInTheNextOne() async throws {
+      let (view, window, document) = try await openEditable(data: Document.named())
+      defer { window.isHidden = true }
+      let loadEditorState = try #require(view.textEditor.loadEditorState)
+      var heldOpen: CheckedContinuation<Void, Never>?
+      var finishedLoads = 0
+      view.textEditor.loadEditorState = { componentID in
+        await withCheckedContinuation { heldOpen = $0 }
+        defer { finishedLoads += 1 }
+        return await loadEditorState(componentID)
+      }
+      let label = try label(in: document)
+      let installedBeforeLoad = view.installedFrameCount
+      view.load(Document.twoInputs())
+      document.handleTap(at: try pointInRoot(center(of: label), of: label, in: document))
+      try await waitUntil("the open request waits for the editor state") { heldOpen != nil }
+      try await waitUntil("the next document replaces the outgoing tree") {
+        view.installedFrameCount > installedBeforeLoad && document.superview == nil
+      }
+
+      heldOpen?.resume()
+
+      try await waitUntil("the open request reads the editor state") { finishedLoads == 1 }
+      #expect(!view.textEditor.isEditingOrOpening)
+      #expect(!descendants(of: view).contains { $0 is UITextField })
     }
 
     // MARK: Taps

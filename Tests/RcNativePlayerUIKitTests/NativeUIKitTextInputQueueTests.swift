@@ -191,6 +191,50 @@
       #expect(editor.text == Document.initialText)
     }
 
+    @Test func aHostWriteAppliedAheadOfAQueuedDraftLeavesTheFieldAlone() async throws {
+      let (view, window, document) = try await openEditable(
+        data: Document.named(branches: .besideInput))
+      defer { window.isHidden = true }
+      let editor = try await startEditing(document, on: label(in: document))
+      type("a", into: editor)
+      try await waitUntil("the first draft is answered") { !view.hasOutstandingInput }
+      let writes = switchBranches(of: view, times: writesThatKeepADraftQueued)
+      let hostWrite = Task { @MainActor in
+        await view.setString("from host", for: Document.messageName)
+      }
+
+      await Task { @MainActor in
+        // Back to the accepted text, with that draft queued behind the host's write.
+        type("ab", into: editor)
+        type("a", into: editor)
+      }.value
+
+      #expect(await hostWrite.value)
+      for write in writes { #expect(await write.value) }
+      try await waitUntil("the queued draft is answered") { !view.hasOutstandingInput }
+      #expect(editor.text == "a")
+      #expect(try mirror(in: mountedDocument(in: view)).text == "a")
+    }
+
+    @Test func retypingARefusedDraftQueuesItAgain() async throws {
+      let limits = try RemoteComposeNativeExecutionLimits(maximumTextBytes: 40)
+      let draftOverTheLimit = String(repeating: "x", count: 64)
+      var errors: [RemoteComposeNativePlayerError] = []
+      let (_, window, document) = try await openEditable(
+        data: Document.named(), limits: limits, onError: { errors.append($0) })
+      defer { window.isHidden = true }
+      let editor = try await startEditing(document, on: label(in: document))
+      type(draftOverTheLimit, into: editor)
+      try await waitUntil("the refused draft gives way to the document's text") {
+        errors.count == 1 && editor.text == Document.initialText
+      }
+
+      type(draftOverTheLimit, into: editor)
+
+      try await waitUntil("the retyped draft is refused again") { errors.count == 2 }
+      #expect(editor.text == Document.initialText)
+    }
+
     @Test func closingWithAFullQueueRetainsTheFinalDraftUntilItIsAdmitted() async throws {
       let (view, window, document) = try await openEditable(
         data: Document.named(branches: .besideInput))
