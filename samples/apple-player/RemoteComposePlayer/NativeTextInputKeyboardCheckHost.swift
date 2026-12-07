@@ -28,6 +28,8 @@ private struct TextInputsBetweenPlatformFields: UIViewRepresentable {
   private static let firstFieldID = "keyboard-check-field-a"
   /// Below the player, the stop after the document's inputs.
   private static let lastFieldID = "keyboard-check-field-b"
+  /// Shows the accessibility identifier of the view UIKit's focus system last focused.
+  private static let focusedItemID = "keyboard-check-focused-item"
   /// Room between the fields and the player, and above the first field, so each is easy to tap.
   private static let spacing: CGFloat = 12
   private static let topMargin: CGFloat = 40
@@ -36,12 +38,17 @@ private struct TextInputsBetweenPlatformFields: UIViewRepresentable {
   let document: Data
 
   func makeUIView(context: Context) -> UIStackView {
-    let stack = UIStackView(arrangedSubviews: [
+    let focusedItem = UILabel()
+    focusedItem.text = "none"
+    focusedItem.accessibilityIdentifier = Self.focusedItemID
+    let stack = FocusReportingStack(arrangedSubviews: [
+      focusedItem,
       platformField(text: "field A", identifier: Self.firstFieldID),
       editablePlayer(),
       platformField(text: "field B", identifier: Self.lastFieldID),
       UIView(),
     ])
+    stack.focusedItem = focusedItem
     stack.axis = .vertical
     stack.alignment = .center
     stack.spacing = Self.spacing
@@ -73,5 +80,18 @@ private struct TextInputsBetweenPlatformFields: UIViewRepresentable {
     field.autocapitalizationType = .none
     field.widthAnchor.constraint(equalToConstant: Self.playerSize.width).isActive = true
     return field
+  }
+}
+
+/// Reports each keyboard focus move below it, so the check can wait until UIKit's focus system,
+/// not only the first responder, is on a field before it sends Tab.
+private final class FocusReportingStack: UIStackView {
+  var focusedItem: UILabel?
+
+  override func didUpdateFocus(
+    in context: UIFocusUpdateContext, with coordinator: UIFocusAnimationCoordinator
+  ) {
+    super.didUpdateFocus(in: context, with: coordinator)
+    focusedItem?.text = (context.nextFocusedItem as? UIView)?.accessibilityIdentifier ?? "none"
   }
 }

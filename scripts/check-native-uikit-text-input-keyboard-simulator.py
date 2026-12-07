@@ -53,6 +53,12 @@ SECOND_INPUT, SECOND_LABEL = 11, 12
 # fields and the document's strings.
 STOP_A, STOP_1, STOP_2, STOP_B = "platform field A", "input 1", "input 2", "platform field B"
 STARTING_TEXT = {STOP_A: "field A", STOP_1: "initial", STOP_2: "second", STOP_B: "field B"}
+# The check screen's label naming the view UIKit's focus system last focused, and what it names
+# for each stop. Keyboard focus, not only first responder, decides where Tab goes.
+FOCUSED_ITEM = "keyboard-check-focused-item"
+NO_FOCUSED_ITEM = "none"
+FOCUSED_ITEM_AT = {STOP_A: FIELD_A, STOP_1: f"{EDITOR_PREFIX}{FIRST_INPUT}",
+                   STOP_2: f"{EDITOR_PREFIX}{SECOND_INPUT}", STOP_B: FIELD_B}
 
 SIMCTL = ["xcrun", "simctl"]
 
@@ -86,6 +92,7 @@ class Screen:
     mirror: str | None
     second_input: str | None
     field_b: str | None
+    focused_item: str | None
 
     def differences(self, other: Screen) -> list[str]:
         pairs = ((field.name, getattr(self, field.name), getattr(other, field.name))
@@ -313,6 +320,7 @@ def read_screen(keyboard: Keyboard, seconds: float) -> Screen:
         mirror=text_of(find(elements, f"{LABEL_PREFIX}{MIRROR}-", prefix=True)),
         second_input=input_state(elements, SECOND_INPUT, SECOND_LABEL),
         field_b=field_state(find(elements, FIELD_B)),
+        focused_item=text_of(find(elements, FOCUSED_ITEM)),
     )
 
 
@@ -360,7 +368,8 @@ class Journey:
 
         return Screen(field_a=shown(STOP_A), first_input=shown(STOP_1),
                       mirror=self.texts[STOP_1], second_input=shown(STOP_2),
-                      field_b=shown(STOP_B))
+                      field_b=shown(STOP_B),
+                      focused_item=FOCUSED_ITEM_AT.get(self.focus, NO_FOCUSED_ITEM))
 
 
 def journey(keyboard: Keyboard) -> list[tuple[str, Callable[[], object], Screen]]:
