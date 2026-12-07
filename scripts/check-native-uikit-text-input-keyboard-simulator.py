@@ -435,7 +435,6 @@ def main() -> int:
             print(f"{tool} is not installed: {install}", file=sys.stderr)
             return 2
 
-    minimum_os = bundle_info(arguments.app)["MinimumOSVersion"]
     log: list[str] = []
 
     def report(line: str) -> None:
@@ -446,7 +445,7 @@ def main() -> int:
     for stopping in (signal.SIGTERM, signal.SIGINT):
         signal.signal(stopping, stop)
     try:
-        simulator = Simulator(minimum_os)
+        simulator = Simulator(bundle_info(arguments.app)["MinimumOSVersion"])
         report(f"simulator {simulator.udid}")
         simulator.boot()
         keyboard = Keyboard(simulator.udid)
@@ -463,8 +462,10 @@ def main() -> int:
         # the last key deferred to a later turn, such as removing a closed field.
         current = "the app outlives the last step"
         await_screen(app, keyboard, steps[-1][2], STEP_SECONDS)
-    except (CheckFailed, Stopped) as failure:
-        print(f"FAIL {current}: {failure}", file=sys.stderr)
+    except Exception as failure:
+        # An unexpected error (unreadable simctl output, a missing tool) shows its type too.
+        reason = failure if isinstance(failure, (CheckFailed, Stopped)) else repr(failure)
+        print(f"FAIL {current}: {reason}", file=sys.stderr)
         print("step log:\n" + "\n".join(log), file=sys.stderr)
         return 1
     finally:
