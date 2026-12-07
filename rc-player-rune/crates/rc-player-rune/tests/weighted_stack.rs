@@ -8,44 +8,77 @@ use rc_player_rune::{RcPlayerState, decode_document, rc_player_view};
 const STACK_LENGTH: f32 = 300.0;
 /// Side of each square mark, and the fixture's cross-axis size.
 const MARK_SIZE: f32 = 50.0;
-/// Mark centres along the stack when the weighted child takes the remaining space. The AndroidX
-/// View player draws the marks at 0, 200 and 250 (`renders/rust-weighted-spacer-layout`).
-const FILLED_CENTERS: [f32; 3] = [25.0, 225.0, 275.0];
-/// Mark centres when the 150-point stack stays packed and centred: AndroidX draws 75, 125 and 175.
-const PACKED_CENTERS: [f32; 3] = [100.0, 150.0, 200.0];
-/// Positions of the red, blue and green marks among the stack's children; the weighted child is 1.
-const MARK_INDICES: [usize; 3] = [0, 2, 3];
+/// Where the red, blue and green marks (children 0, 2 and 3) start along the stack on the AndroidX
+/// View player (`renders/rust-weighted-spacer-layout/androidx`): the weighted child takes the
+/// remaining space.
+const FILLED: &[(usize, f32)] = &[(0, 0.0), (2, 200.0), (3, 250.0)];
+/// The 150 points of marks stay packed and centred.
+const PACKED: &[(usize, f32)] = &[(0, 75.0), (2, 125.0), (3, 175.0)];
+/// The stack's 5-point padding sits inside the space it fills.
+const FILLED_INSIDE_PADDING: &[(usize, f32)] = &[(0, 5.0), (2, 195.0), (3, 245.0)];
+/// A Row 250 points wide keeps its own width, centred: the weighted child takes the rest of it.
+const FILLED_EXACT_ROW: &[(usize, f32)] = &[(0, 25.0), (2, 175.0), (3, 225.0)];
+/// The weighted child 1 takes 75 points, so the magenta mark (child 2) starts at 50 + 75; blue and
+/// green are children 4 and 5.
+const FIRST_WEIGHTED_CHILD_75: &[(usize, f32)] = &[(0, 0.0), (2, 125.0), (4, 200.0), (5, 250.0)];
 
 #[test]
 fn a_stack_fills_when_a_child_that_is_laid_out_has_a_weight() {
-    for (fixture, centers) in [
-        ("row-weight", FILLED_CENTERS),
-        ("column-weight", FILLED_CENTERS),
-        ("collapsible-row-weight", FILLED_CENTERS),
-        ("row-state-layout-weight", FILLED_CENTERS),
-        ("row-padding-before-weight", FILLED_CENTERS),
-        ("row-weight-before-padding", FILLED_CENTERS),
-        ("row-padding-clip-before-weight", FILLED_CENTERS),
-        ("row-scroll-before-weight", FILLED_CENTERS),
-        ("row-invisible-weight", FILLED_CENTERS),
-        ("column-invisible-weight", FILLED_CENTERS),
-        ("row-gone-weight", PACKED_CENTERS),
-        ("row-conditional-weight-on", PACKED_CENTERS),
-        ("row-conditional-weight-off", PACKED_CENTERS),
+    for (fixture, marks) in [
+        ("row-weight", FILLED),
+        ("column-weight", FILLED),
+        ("collapsible-row-weight", FILLED),
+        ("row-state-layout-weight", FILLED),
+        ("row-padding-before-weight", FILLED),
+        ("row-weight-before-padding", FILLED),
+        ("row-padding-clip-before-weight", FILLED),
+        ("row-scroll-before-weight", FILLED),
+        ("row-background-weight", FILLED),
+        ("row-padded-weight", FILLED_INSIDE_PADDING),
+        ("column-padded-weight", FILLED_INSIDE_PADDING),
+        ("row-min-width-before-weight", FILLED),
+        ("row-weight-before-min-width", FILLED),
+        ("row-invisible-weight", FILLED),
+        ("column-invisible-weight", FILLED),
+        ("row-exact-width-weight", FILLED_EXACT_ROW),
+        ("row-gone-weight", PACKED),
+        ("row-conditional-weight-on", PACKED),
+        ("row-conditional-weight-off", PACKED),
     ] {
-        let horizontal = !fixture.starts_with("column");
-
-        let marks = mark_centers(fixture, horizontal);
-
-        let along_stack = marks.map(|center| center.map(|(x, y)| if horizontal { x } else { y }));
-        assert_eq!(along_stack, centers.map(Some), "{fixture}");
+        assert_marks(fixture, marks);
     }
 }
 
-/// Lays out an AndroidX-written fixture at its own viewport size and returns the centres of its
-/// red, blue and green marks. Only the stack axis is compared: Rune puts padding outside an item's
-/// size, so a padded item grows the cross axis (tracked separately).
-fn mark_centers(fixture: &str, horizontal: bool) -> [Option<(f32, f32)>; 3] {
+#[test]
+fn only_the_weight_along_the_stack_shares_the_space() {
+    // A Column child with width weight 1 and height weight 3 shares 100 points with a height
+    // weight 1. A Row child with width weight 1 takes all 75 points next to a 25-point child with a
+    // height weight.
+    for fixture in ["column-both-weights", "row-cross-axis-weight"] {
+        assert_marks(fixture, FIRST_WEIGHTED_CHILD_75);
+    }
+}
+
+/// Lays out `fixture` and checks where each mark's centre sits along the stack. Only the stack axis
+/// is compared: Rune puts padding outside an item's size, so a padded item grows the cross axis
+/// (tracked separately).
+fn assert_marks(fixture: &str, marks: &[(usize, f32)]) {
+    let horizontal = !fixture.starts_with("column");
+
+    let runtime = lay_out(fixture, horizontal);
+
+    for &(index, start) in marks {
+        let center = mark_center(&runtime, index).map(|(x, y)| if horizontal { x } else { y });
+        assert_eq!(
+            center,
+            Some(start + MARK_SIZE / 2.0),
+            "{fixture} child {index}"
+        );
+    }
+}
+
+/// Lays out an AndroidX-written fixture at its own viewport size.
+fn lay_out(fixture: &str, horizontal: bool) -> Runtime<RcPlayerState> {
     let path = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../../renders/rust-weighted-spacer-layout/androidx")
         .join(format!("{fixture}.rc"));
@@ -68,15 +101,16 @@ fn mark_centers(fixture: &str, horizontal: bool) -> [Option<(f32, f32)>; 3] {
     );
     runtime.frame(0.0);
 
-    let keys: Vec<String> = runtime
+    runtime
+}
+
+/// The centre of the stack's child `index`, found by its layout key.
+fn mark_center(runtime: &Runtime<RcPlayerState>, index: usize) -> Option<(f32, f32)> {
+    let suffix = format!("-r0.0.0.{index}");
+    runtime
         .elements()
         .into_iter()
         .filter_map(|element| element.key)
-        .collect();
-    MARK_INDICES.map(|index| {
-        let suffix = format!("-r0.0.0.{index}");
-        keys.iter()
-            .find(|key| key.ends_with(&suffix))
-            .and_then(|key| runtime.find(key))
-    })
+        .find(|key| key.ends_with(&suffix))
+        .and_then(|key| runtime.find(&key))
 }

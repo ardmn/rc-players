@@ -757,18 +757,31 @@ impl RcNode {
         }
     }
 
-    /// Whether a laid-out child's width is a weight, so a Row fills its parent's width.
-    ///
-    /// AndroidX `RowLayout.computeWrapSize` (RowLayout.java:178-190) sums the weights of the
-    /// children that are not gone; `is_gone` reports a child's resolved visibility.
+    /// Whether this Row fills its parent's width, padding included, because a laid-out child's
+    /// width is a weight and the Row sets no width of its own. AndroidX `RowLayout.isInHorizontalFill`
+    /// (RowLayout.java:133-134); `is_gone` reports a child's resolved visibility.
+    pub fn weights_fill_width(&self, is_gone: impl Fn(&RcNode) -> bool) -> bool {
+        matches!(self.kind, RcNodeKind::Row { .. })
+            && self.wraps(true)
+            && self.children_have_horizontal_weights(is_gone)
+    }
+
+    /// Whether this Column fills its parent's height, as `weights_fill_width` does for a Row
+    /// (ColumnLayout.java:135-136).
+    pub fn weights_fill_height(&self, is_gone: impl Fn(&RcNode) -> bool) -> bool {
+        matches!(self.kind, RcNodeKind::Column { .. })
+            && self.wraps(false)
+            && self.children_have_vertical_weights(is_gone)
+    }
+
+    /// Whether a laid-out child that is not gone has a width weight. AndroidX
+    /// `RowLayout.computeWrapSize` sums only those weights (RowLayout.java:178-190).
     pub fn children_have_horizontal_weights(&self, is_gone: impl Fn(&RcNode) -> bool) -> bool {
         self.layout_children()
             .any(|child| child.weight(true).is_some() && !is_gone(child))
     }
 
-    /// Whether a laid-out child's height is a weight, so a Column fills its parent's height.
-    ///
-    /// AndroidX `ColumnLayout.computeWrapSize` (ColumnLayout.java:154-166), as for a Row.
+    /// Whether a laid-out child that is not gone has a height weight (ColumnLayout.java:154-166).
     pub fn children_have_vertical_weights(&self, is_gone: impl Fn(&RcNode) -> bool) -> bool {
         self.layout_children()
             .any(|child| child.weight(false).is_some() && !is_gone(child))
@@ -795,18 +808,38 @@ impl RcNode {
             })
     }
 
-    /// The value of the node's width (or height) weight. AndroidX keeps only the first width
-    /// (or height) modifier, so a weight after an exact size does not count (LayoutComponent.java:552).
+    /// The node's first width (or height) modifier; AndroidX keeps only that one
+    /// (LayoutComponent.java:552).
+    pub fn size_modifier(&self, horizontal: bool) -> Option<&RcModifier> {
+        self.modifiers.iter().find(|modifier| match modifier {
+            RcModifier::Width { .. } => horizontal,
+            RcModifier::Height { .. } => !horizontal,
+            _ => false,
+        })
+    }
+
+    /// The value of the node's width (or height) weight; a weight after another size does not count.
     pub fn weight(&self, horizontal: bool) -> Option<FloatWord> {
-        self.modifiers
-            .iter()
-            .find_map(|modifier| match modifier {
-                RcModifier::Width { dim_type, value } if horizontal => Some((*dim_type, *value)),
-                RcModifier::Height { dim_type, value } if !horizontal => Some((*dim_type, *value)),
-                _ => None,
-            })
-            .filter(|(dim_type, _)| *dim_type == dim_type::WEIGHT)
-            .map(|(_, value)| value)
+        match self.size_modifier(horizontal)? {
+            RcModifier::Width {
+                dim_type: dim_type::WEIGHT,
+                value,
+            }
+            | RcModifier::Height {
+                dim_type: dim_type::WEIGHT,
+                value,
+            } => Some(*value),
+            _ => None,
+        }
+    }
+
+    /// Whether the node's width (or height) wraps its content: no size, or a WRAP one.
+    fn wraps(&self, horizontal: bool) -> bool {
+        !matches!(
+            self.size_modifier(horizontal),
+            Some(RcModifier::Width { dim_type, .. } | RcModifier::Height { dim_type, .. })
+                if *dim_type != dim_type::WRAP
+        )
     }
 }
 

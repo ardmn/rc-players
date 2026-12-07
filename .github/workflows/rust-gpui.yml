@@ -5,12 +5,14 @@ on:
     branches: [main]
     paths:
       - "rc-player-gpui/**"
+      - "renders/rust-weighted-spacer-layout/androidx/**"
       - "scripts/check-gpui-render.sh"
       - "scripts/package-gpui-render.sh"
       - ".github/workflows/rust-gpui.yml"
   pull_request:
     paths:
       - "rc-player-gpui/**"
+      - "renders/rust-weighted-spacer-layout/androidx/**"
       - "scripts/check-gpui-render.sh"
       - "scripts/package-gpui-render.sh"
       - ".github/workflows/rust-gpui.yml"

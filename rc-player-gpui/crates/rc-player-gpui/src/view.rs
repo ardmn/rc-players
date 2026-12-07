@@ -1951,16 +1951,13 @@ fn render_node(
             RcModifier::Height { dim_type, .. } if *dim_type != dim_type::WRAP
         )
     });
-    let row_has_weights = matches!(node.kind, RcNodeKind::Row { .. })
-        && node.children_have_horizontal_weights(|child| {
-            resolve_visibility(child, snap) == visibility::GONE
-        });
-    let column_has_weights = matches!(node.kind, RcNodeKind::Column { .. })
-        && node.children_have_vertical_weights(|child| {
-            resolve_visibility(child, snap) == visibility::GONE
-        });
-    let needs_fill_w = has_explicit_w || row_has_weights || children_request_fill_width(node);
-    let needs_fill_h = has_explicit_h || column_has_weights || children_request_fill_height(node);
+    let is_gone = |child: &RcNode| resolve_visibility(child, snap) == visibility::GONE;
+    let weights_fill = WeightsFill {
+        width: node.weights_fill_width(is_gone),
+        height: node.weights_fill_height(is_gone),
+    };
+    let needs_fill_w = has_explicit_w || weights_fill.width || children_request_fill_width(node);
+    let needs_fill_h = has_explicit_h || weights_fill.height || children_request_fill_height(node);
 
     let (bg_draws, owner_ids) = collect_container_draws(node);
 
@@ -2428,7 +2425,16 @@ fn render_node(
     let (wrapped, meta_summary) = if skip_mod_wrapper {
         (inner, ModifierSummary::default())
     } else {
-        apply_modifier_chain(inner, node, snap, state, handles, counter, parent_axis)
+        apply_modifier_chain(
+            inner,
+            node,
+            snap,
+            state,
+            handles,
+            counter,
+            parent_axis,
+            weights_fill,
+        )
     };
     let visible_el = if effective_vis == RcVisibility::Invisible {
         // An invisible weighted item keeps its share of the stack (AndroidX skips only gone ones).
@@ -3028,11 +3034,15 @@ fn apply_modifier_chain(
     handles: &mut ViewHandles,
     counter: &mut usize,
     parent_axis: ParentAxis,
+    weights_fill: WeightsFill,
 ) -> (AnyElement, ModifierSummary) {
     let mut summary = ModifierSummary::default();
     if node.modifiers.is_empty() {
         return (inner, summary);
     }
+    let stack_weight = stack_is_horizontal(parent_axis)
+        .filter(|&horizontal| node.weight(horizontal).is_some())
+        .and_then(|horizontal| node.size_modifier(horizontal));
 
     let is_state_layout = matches!(node.kind, RcNodeKind::State { .. });
     let has_explicit_w = node
@@ -3058,20 +3068,22 @@ fn apply_modifier_chain(
                 ..
             }
         );
+        // The stack sizes the whole item by its weight along the stack, wherever padding or a
+        // clip sits; any other weight leaves the item wrapped, as on AndroidX (a StateLayout too).
+        if is_weight {
+            if stack_weight.is_some_and(|weight| std::ptr::eq(weight, m)) {
+                layers[0].push(m);
+            }
+            continue;
+        }
         // AndroidX `StateLayout.measure` ignores its own Width/Height/Padding modifiers and wraps
-        // its active branch directly, but its stack still gives it a weight's share.
+        // its active branch directly.
         if is_state_layout
-            && !is_weight
             && matches!(
                 m,
                 RcModifier::Width { .. } | RcModifier::Height { .. } | RcModifier::Padding { .. }
             )
         {
-            continue;
-        }
-        // The stack sizes the whole item by its weight, wherever padding or a clip sits.
-        if is_weight {
-            layers[0].push(m);
             continue;
         }
         let is_visual = matches!(
@@ -3103,6 +3115,10 @@ fn apply_modifier_chain(
         let mut layer_div = div().flex().flex_col().items_start();
         if !is_outermost {
             layer_div = layer_div.size_full();
+        } else if weights_fill.width {
+            layer_div = layer_div.w_full();
+        } else if weights_fill.height {
+            layer_div = layer_div.h_full();
         } else if let RcNodeKind::Text(props) = &node.kind {
             if !has_explicit_w {
                 layer_div = layer_div.max_w_full();
@@ -3604,6 +3620,22 @@ fn children_request_fill_height(node: &RcNode) -> bool {
             .any(|m| matches!(m, RcModifier::Height { .. }))
             && children_request_fill_height(child))
     })
+}
+
+/// The axes a Row or Column fills because a laid-out child has a weight along them.
+#[derive(Clone, Copy)]
+struct WeightsFill {
+    width: bool,
+    height: bool,
+}
+
+/// Whether an item's parent stack, collapsible or not, runs horizontally or vertically.
+fn stack_is_horizontal(parent_axis: ParentAxis) -> Option<bool> {
+    match parent_axis {
+        ParentAxis::Row | ParentAxis::CollapsibleRow => Some(true),
+        ParentAxis::Column | ParentAxis::CollapsibleColumn => Some(false),
+        _ => None,
+    }
 }
 
 fn flattened_children(node: &RcNode) -> Vec<&RcNode> {

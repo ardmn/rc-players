@@ -85,3 +85,17 @@ fn a_content_wrapper_with_modifiers_is_not_a_layout_child() {
 
     assert!(!row.children_have_horizontal_weights(never_gone));
 }
+
+#[test]
+fn a_row_fills_through_a_wrap_width_but_not_through_its_own_size() {
+    // RowLayout.isInHorizontalFill: a WRAP width is not a fill, so the weights decide
+    // (RowLayout.java:133-134); an exact width keeps the Row at that width.
+    let mut wrapped_row = row_holding(box_with(vec![width(dim_type::WEIGHT)]));
+    wrapped_row.modifiers.push(width(dim_type::WRAP));
+    let mut sized_row = row_holding(box_with(vec![width(dim_type::WEIGHT)]));
+    sized_row.modifiers.push(width(dim_type::EXACT));
+
+    assert!(wrapped_row.weights_fill_width(never_gone));
+    assert!(!sized_row.weights_fill_width(never_gone));
+    assert!(!wrapped_row.weights_fill_height(never_gone));
+}

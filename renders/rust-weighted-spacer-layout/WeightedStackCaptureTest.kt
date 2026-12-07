@@ -101,7 +101,9 @@ class WeightedStackCaptureTest {
         var laidOut = false
         while (!laidOut && System.currentTimeMillis() < deadline) {
             InstrumentationRegistry.getInstrumentation().waitForIdleSync()
-            activityScenarioRule.scenario.onActivity { laidOut = player.width == w && player.height == h }
+            activityScenarioRule.scenario.onActivity {
+                laidOut = player.width == w && player.height == h
+            }
         }
         check(laidOut) { "$name was not laid out at ${w}x$h" }
         activityScenarioRule.scenario.onActivity {
@@ -194,10 +196,13 @@ class WeightedStackCaptureTest {
         capture(
             "collapsible-row-weight",
             true,
-            { content -> collapsibleRow(RecordingModifier(), RowLayout.START, RowLayout.TOP) { content() } },
+            { content ->
+                collapsibleRow(RecordingModifier(), RowLayout.START, RowLayout.TOP) { content() }
+            },
         ) {
             box(RecordingModifier().horizontalWeight(1f).height(mark).background(Color.YELLOW))
         }
+
     @Test
     fun rowInvisibleWeight() =
         capture("row-invisible-weight", true, row) {
@@ -248,5 +253,90 @@ class WeightedStackCaptureTest {
                     .height(mark)
                     .background(Color.YELLOW)
             )
+        }
+
+    @Test
+    fun columnBothWeights() =
+        capture("column-both-weights", false, column) {
+            box(
+                RecordingModifier()
+                    .horizontalWeight(1f)
+                    .verticalWeight(3f)
+                    .background(Color.YELLOW)
+            )
+            box(RecordingModifier().size(mark).background(Color.MAGENTA))
+            box(RecordingModifier().verticalWeight(1f).width(mark).background(Color.CYAN))
+        }
+
+    @Test
+    fun rowCrossAxisWeight() =
+        capture("row-cross-axis-weight", true, row) {
+            box(RecordingModifier().horizontalWeight(1f).height(mark).background(Color.YELLOW))
+            box(RecordingModifier().size(mark).background(Color.MAGENTA))
+            box(RecordingModifier().verticalWeight(1f).width(mark / 2).background(Color.CYAN))
+        }
+
+    @Test
+    fun rowBackgroundWeight() =
+        capture(
+            "row-background-weight",
+            true,
+            { content -> row(RecordingModifier().background(Color.GRAY), content = content) },
+        ) {
+            box(RecordingModifier().horizontalWeight(1f).height(mark).background(Color.YELLOW))
+        }
+
+    @Test
+    fun rowPaddedWeight() =
+        capture(
+            "row-padded-weight",
+            true,
+            { content -> row(RecordingModifier().padding(5f), content = content) },
+        ) {
+            box(RecordingModifier().horizontalWeight(1f).height(mark).background(Color.YELLOW))
+        }
+
+    @Test
+    fun rowMinWidthBeforeWeight() =
+        capture("row-min-width-before-weight", true, row) {
+            box(
+                RecordingModifier()
+                    .widthIn(2 * long / 3f, -1f)
+                    .horizontalWeight(1f)
+                    .height(mark)
+                    .background(Color.YELLOW)
+            )
+        }
+
+    @Test
+    fun rowWeightBeforeMinWidth() =
+        capture("row-weight-before-min-width", true, row) {
+            box(
+                RecordingModifier()
+                    .horizontalWeight(1f)
+                    .widthIn(2 * long / 3f, -1f)
+                    .height(mark)
+                    .background(Color.YELLOW)
+            )
+        }
+
+    @Test
+    fun rowExactWidthWeight() =
+        capture(
+            "row-exact-width-weight",
+            true,
+            { content -> row(RecordingModifier().width(long - mark), content = content) },
+        ) {
+            box(RecordingModifier().horizontalWeight(1f).height(mark).background(Color.YELLOW))
+        }
+
+    @Test
+    fun columnPaddedWeight() =
+        capture(
+            "column-padded-weight",
+            false,
+            { content -> column(RecordingModifier().padding(5f), content = content) },
+        ) {
+            box(RecordingModifier().verticalWeight(1f).width(mark).background(Color.YELLOW))
         }
 }

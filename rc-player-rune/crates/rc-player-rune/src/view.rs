@@ -148,6 +148,22 @@ fn node_visibility(player: &RcPlayerState, node: &RcNode) -> RcVisibility {
         .unwrap_or(RcVisibility::Visible)
 }
 
+/// Gives a stack item its weighted share along the stack, outside any padding or scroll the item
+/// draws; `horizontal` is the stack's axis (RowLayout.java:501-511).
+fn grow_by_weight(player: &RcPlayerState, child: &RcNode, item: El, horizontal: bool) -> El {
+    match child.weight(horizontal) {
+        Some(weight) => {
+            let item = item.grow(player.store.resolve_word_finite(weight).max(0.0));
+            if horizontal {
+                item.min_w(0.0)
+            } else {
+                item.min_h(0.0)
+            }
+        }
+        None => item,
+    }
+}
+
 fn render_node<S: HasRcPlayer>(
     player: &RcPlayerState,
     node: &RcNode,
@@ -171,6 +187,9 @@ fn render_node<S: HasRcPlayer>(
     if visibility.is_gone() {
         return None;
     }
+    let is_gone = |child: &RcNode| node_visibility(player, child).is_gone();
+    let weights_fill_width = node.weights_fill_width(is_gone);
+    let weights_fill_height = node.weights_fill_height(is_gone);
 
     let unit_scale = player.unit_scale();
     let (est_w, est_h) = estimate_node_size(player, node, parent_w, parent_h, unit_scale);
@@ -208,16 +227,14 @@ fn render_node<S: HasRcPlayer>(
             let gap = player.store.resolve_word_finite(*spaced_by).max(0.0) * unit_scale;
             let mut container = row().gap(gap);
             container = apply_row_alignment(container, *h_pos, *v_pos);
-            if node
-                .children_have_horizontal_weights(|child| node_visibility(player, child).is_gone())
-            {
+            if weights_fill_width {
                 container = container.w_full();
             }
             for (i, child) in flat_children.iter().enumerate() {
                 if let Some(c) =
                     render_node::<S>(player, child, est_w, est_h, &format!("{path_key}.{i}"))
                 {
-                    container = container.child(c);
+                    container = container.child(grow_by_weight(player, child, c, true));
                 }
             }
             container
@@ -231,15 +248,11 @@ fn render_node<S: HasRcPlayer>(
             let gap = player.store.resolve_word_finite(*spaced_by).max(0.0) * unit_scale;
             let mut container = col().gap(gap);
             container = apply_col_alignment(container, *h_pos, *v_pos);
-            if node.children_have_vertical_weights(|child| node_visibility(player, child).is_gone())
-            {
-                container = container.h_full();
-            }
             for (i, child) in flat_children.iter().enumerate() {
                 if let Some(c) =
                     render_node::<S>(player, child, est_w, est_h, &format!("{path_key}.{i}"))
                 {
-                    container = container.child(c);
+                    container = container.child(grow_by_weight(player, child, c, false));
                 }
             }
             container
@@ -257,7 +270,7 @@ fn render_node<S: HasRcPlayer>(
                 if let Some(c) =
                     render_node::<S>(player, child, est_w, est_h, &format!("{path_key}.{i}"))
                 {
-                    container = container.child(c);
+                    container = container.child(grow_by_weight(player, child, c, true));
                 }
             }
             container
@@ -359,7 +372,14 @@ fn render_node<S: HasRcPlayer>(
 
     // Apply ordered modifier chain from innermost to outermost.
     let wrapped = apply_modifiers::<S>(player, node, content, &node_key, unit_scale);
-    Some(wrapped)
+    // A stack filled by weights fills with its padding and background (RowLayout.java:133-134).
+    Some(if weights_fill_width {
+        wrapped.w_full()
+    } else if weights_fill_height {
+        wrapped.h_full()
+    } else {
+        wrapped
+    })
 }
 
 fn render_box<S: HasRcPlayer>(
@@ -519,7 +539,7 @@ fn apply_modifiers<S: HasRcPlayer>(
                     dim_type::EXACT => current.w((v * unit_scale).max(0.0)),
                     dim_type::EXACT_DP => current.w(v.max(0.0)),
                     dim_type::FILL | dim_type::FILL_PARENT_MAX_WIDTH => current.w_full(),
-                    // The weight sizes the whole item below, outside any padding or scroll.
+                    // The stack gives the whole item its share (`grow_by_weight`).
                     dim_type::WEIGHT => current,
                     dim_type::WRAP | dim_type::INTRINSIC_MIN | dim_type::INTRINSIC_MAX => {
                         current.w_fit()
@@ -789,17 +809,6 @@ fn apply_modifiers<S: HasRcPlayer>(
             | RcModifier::Ripple
             | RcModifier::AlignBy { .. }
             | RcModifier::CollapsiblePriority { .. } => {}
-        }
-    }
-
-    for (horizontal, weight) in [(false, node.weight(false)), (true, node.weight(true))] {
-        if let Some(weight) = weight {
-            current = current.grow(player.store.resolve_word_finite(weight).max(0.0));
-            current = if horizontal {
-                current.min_w(0.0)
-            } else {
-                current.min_h(0.0)
-            };
         }
     }
 
