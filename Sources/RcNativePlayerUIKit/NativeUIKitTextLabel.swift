@@ -65,11 +65,20 @@
       fatalError("init(coder:) is not supported")
     }
 
-    /// Inside an editable text input, activation opens its editor, as a tap on the label does.
+    /// Inside an editable text input, activation opens its editor, as a tap on the label does. A
+    /// component with its own tap between the label and the input takes the tap instead.
     override func accessibilityActivate() -> Bool {
-      let input = sequence(first: superview, next: { $0?.superview }).lazy
-        .compactMap { $0 as? NativeComponentView }.first { $0.isTextInput }
-      return input?.activateTextInputForAccessibility() ?? super.accessibilityActivate()
+      var ancestor = superview
+      while let view = ancestor {
+        if let component = view as? NativeComponentView {
+          if component.isTextInput {
+            return component.activateTextInputForAccessibility() || super.accessibilityActivate()
+          }
+          if component.handlesTap { break }
+        }
+        ancestor = view.superview
+      }
+      return super.accessibilityActivate()
     }
 
     func update(command: NativeDrawCommand, fontNames: [Int: String]) {
