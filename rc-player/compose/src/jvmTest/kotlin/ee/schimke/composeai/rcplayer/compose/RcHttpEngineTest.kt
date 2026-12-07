@@ -124,4 +124,79 @@ class RcHttpEngineTest {
       SingletonImageLoader.reset()
     }
   }
+
+  @Test
+  fun largeImageDecodesWithinDeclaredSlotBounds() {
+    val png =
+      Image.makeFromBitmap(Bitmap().apply { allocN32Pixels(256, 256) })
+        .encodeToData(EncodedImageFormat.PNG)!!
+        .bytes
+    val client =
+      HttpClient(MockEngine) {
+        engine {
+          addHandler { respond(png, headers = headersOf(HttpHeaders.ContentType, "image/png")) }
+        }
+      }
+    var loader: RcImageLoader? = null
+    val scene =
+      ImageComposeScene(width = 10, height = 10, density = Density(1f)) {
+        loader = rememberCoilRcImageLoader(client)
+      }
+    try {
+      scene.render()
+    } finally {
+      scene.close()
+    }
+    val url = "https://images.example/large-${java.util.UUID.randomUUID()}.png"
+    val image = runBlocking {
+      assertNotNull(loader)
+        .load(RcBitmapData(1, 32, 32, 0, RcBitmapData.ENCODING_URL, url.encodeToByteArray()))
+    }
+    assertNotNull(image)
+    assertEquals(32, image.width)
+    assertEquals(32, image.height)
+  }
+
+  @Test
+  fun smallImageIsNotUpscaledAndZeroDimensionsKeepOriginalSize() {
+    val png =
+      Image.makeFromBitmap(Bitmap().apply { allocN32Pixels(6, 4) })
+        .encodeToData(EncodedImageFormat.PNG)!!
+        .bytes
+    val client =
+      HttpClient(MockEngine) {
+        engine {
+          addHandler { respond(png, headers = headersOf(HttpHeaders.ContentType, "image/png")) }
+        }
+      }
+    var loader: RcImageLoader? = null
+    val scene =
+      ImageComposeScene(width = 10, height = 10, density = Density(1f)) {
+        loader = rememberCoilRcImageLoader(client)
+      }
+    try {
+      scene.render()
+    } finally {
+      scene.close()
+    }
+    val smallUrl = "https://images.example/small-${java.util.UUID.randomUUID()}.png"
+    val small = runBlocking {
+      assertNotNull(loader)
+        .load(RcBitmapData(1, 64, 64, 0, RcBitmapData.ENCODING_URL, smallUrl.encodeToByteArray()))
+    }
+    assertNotNull(small)
+    assertEquals(6, small.width)
+    assertEquals(4, small.height)
+
+    val unboundedUrl = "https://images.example/unbounded-${java.util.UUID.randomUUID()}.png"
+    val unbounded = runBlocking {
+      assertNotNull(loader)
+        .load(
+          RcBitmapData(2, 0, 0, 0, RcBitmapData.ENCODING_URL, unboundedUrl.encodeToByteArray()),
+        )
+    }
+    assertNotNull(unbounded)
+    assertEquals(6, unbounded.width)
+    assertEquals(4, unbounded.height)
+  }
 }
