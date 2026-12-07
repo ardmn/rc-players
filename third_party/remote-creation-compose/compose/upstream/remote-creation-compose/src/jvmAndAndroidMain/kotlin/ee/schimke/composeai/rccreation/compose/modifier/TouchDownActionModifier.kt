@@ -16,6 +16,7 @@
 
 package ee.schimke.composeai.rccreation.compose.modifier
 
+import androidx.compose.runtime.Stable
 import ee.schimke.composeai.rccreation.common.RemoteModifierOperation
 import ee.schimke.composeai.rccreation.compose.action.RemoteAction
 import ee.schimke.composeai.rccreation.compose.action.resolveAction
@@ -34,5 +35,6 @@ internal class TouchDownActionModifier(public val action: RemoteAction) : Remote
  * @param action The [RemoteAction] to perform on touch down.
  * @return a [RemoteModifier] that runs [action] on touch down
  */
+@Stable
 public fun RemoteModifier.onTouchDown(action: RemoteAction): RemoteModifier =
     then(TouchDownActionModifier(action))

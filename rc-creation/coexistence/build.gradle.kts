@@ -70,6 +70,25 @@ val rcCreationJars by configurations.creating {
   }
 }
 
+// The parity check compares the fork with the AndroidX release it was synced to, which can trail
+// the release the published modules build against (`compose-remote` in the catalog). Pin every
+// AndroidX Remote Compose module this project resolves to the fork's baseline.
+val forkBaseline =
+  mapOf(
+    "androidx.compose.remote" to libs.versions.rc.creation.fork.remote.compose.get(),
+    "androidx.compose.remote.foundation" to libs.versions.rc.creation.fork.remote.foundation.get(),
+    "androidx.wear.compose.remote" to libs.versions.rc.creation.fork.wear.remote.get(),
+  )
+
+configurations.configureEach {
+  resolutionStrategy.eachDependency {
+    forkBaseline[requested.group]?.let { version ->
+      useVersion(version)
+      because("the fork is synced to AndroidX $version (third_party/remote-creation-compose)")
+    }
+  }
+}
+
 dependencies {
   androidxCreationAars(libs.compose.remote.creation.compose)
   androidxCreationAars(libs.compose.remote.foundation)

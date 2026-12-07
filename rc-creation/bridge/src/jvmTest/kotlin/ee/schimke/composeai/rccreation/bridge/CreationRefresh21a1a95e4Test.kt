@@ -15,7 +15,7 @@ import ee.schimke.composeai.rccreation.compose.shapes.RemoteCircleShape
 import ee.schimke.composeai.rccreation.compose.state.RemoteColor
 import ee.schimke.composeai.rccreation.compose.state.RemoteCompositingStrategy
 import ee.schimke.composeai.rccreation.compose.state.RemoteFloat
-import ee.schimke.composeai.rccreation.compose.state.RemoteState
+import ee.schimke.composeai.rccreation.compose.state.RemoteValue
 import ee.schimke.composeai.rccreation.compose.state.rdp
 import ee.schimke.composeai.rccreation.compose.state.rememberNamedRemoteColor
 import ee.schimke.composeai.rccreation.compose.state.rememberNamedRemoteDp
@@ -50,56 +50,56 @@ class CreationRefresh21a1a95e4Test {
   private fun operations(content: @Composable @RemoteComposable () -> Unit): List<RcOperation> =
     RcDocumentCodec.decode(capture(content)).operations
 
-  // de4a9909e: custom RemoteState.Domain namespaces.
+  // de4a9909e: custom RemoteValue.Domain namespaces.
 
-  private object HomeDomain : RemoteState.Domain("HOME")
+  private object HomeDomain : RemoteValue.Domain("HOME")
 
   @Test
   fun domainsNameAndPrefixTheirVariables() {
-    val home = RemoteState.Domain("HOME")
-    assertEquals("USER", RemoteState.Domain.User.toString())
-    assertEquals("SYSTEM", RemoteState.Domain.System.toString())
-    assertEquals("", RemoteState.Domain.None.toString())
+    val home = RemoteValue.Domain("HOME")
+    assertEquals("USER", RemoteValue.Domain.User.toString())
+    assertEquals("SYSTEM", RemoteValue.Domain.System.toString())
+    assertEquals("", RemoteValue.Domain.None.toString())
     assertEquals("HOME", home.toString())
     assertEquals("HOME", HomeDomain.toString())
 
-    assertEquals("USER:shutter.is_open", RemoteState.Domain.User.prefixed("shutter.is_open"))
-    assertEquals("SYSTEM:heart_rate_bpm", RemoteState.Domain.System.prefixed("heart_rate_bpm"))
-    assertEquals("raw_value", RemoteState.Domain.None.prefixed("raw_value"))
+    assertEquals("USER:shutter.is_open", RemoteValue.Domain.User.prefixed("shutter.is_open"))
+    assertEquals("SYSTEM:heart_rate_bpm", RemoteValue.Domain.System.prefixed("heart_rate_bpm"))
+    assertEquals("raw_value", RemoteValue.Domain.None.prefixed("raw_value"))
     assertEquals("HOME:sun.elevation", home.prefixed("sun.elevation"))
   }
 
   @Test
   fun domainsAreEqualByNamespace() {
-    val home = RemoteState.Domain("HOME")
-    assertEquals<RemoteState.Domain>(RemoteState.Domain.User, RemoteState.Domain("USER"))
-    assertEquals(RemoteState.Domain.User.hashCode(), RemoteState.Domain("USER").hashCode())
-    assertEquals<RemoteState.Domain>(RemoteState.Domain.System, RemoteState.Domain("SYSTEM"))
-    assertEquals<RemoteState.Domain>(RemoteState.Domain.None, RemoteState.Domain(null))
-    assertEquals(RemoteState.Domain.None.hashCode(), RemoteState.Domain(null).hashCode())
-    assertEquals(home, RemoteState.Domain("HOME"))
+    val home = RemoteValue.Domain("HOME")
+    assertEquals<RemoteValue.Domain>(RemoteValue.Domain.User, RemoteValue.Domain("USER"))
+    assertEquals(RemoteValue.Domain.User.hashCode(), RemoteValue.Domain("USER").hashCode())
+    assertEquals<RemoteValue.Domain>(RemoteValue.Domain.System, RemoteValue.Domain("SYSTEM"))
+    assertEquals<RemoteValue.Domain>(RemoteValue.Domain.None, RemoteValue.Domain(null))
+    assertEquals(RemoteValue.Domain.None.hashCode(), RemoteValue.Domain(null).hashCode())
+    assertEquals(home, RemoteValue.Domain("HOME"))
     assertEquals(home, HomeDomain)
     assertEquals(home.hashCode(), HomeDomain.hashCode())
-    assertNotEquals<RemoteState.Domain>(RemoteState.Domain.User, home)
-    assertNotEquals<RemoteState.Domain>(RemoteState.Domain.System, home)
-    assertNotEquals<RemoteState.Domain>(RemoteState.Domain.None, home)
+    assertNotEquals<RemoteValue.Domain>(RemoteValue.Domain.User, home)
+    assertNotEquals<RemoteValue.Domain>(RemoteValue.Domain.System, home)
+    assertNotEquals<RemoteValue.Domain>(RemoteValue.Domain.None, home)
   }
 
   @Test
   fun aDomainNamespaceIsNeitherEmptyNorQualified() {
-    assertFailsWith<IllegalArgumentException> { RemoteState.Domain("") }
-    assertFailsWith<IllegalArgumentException> { RemoteState.Domain("HOME:SUB") }
-    assertFailsWith<IllegalArgumentException> { RemoteState.Domain(":HOME") }
+    assertFailsWith<IllegalArgumentException> { RemoteValue.Domain("") }
+    assertFailsWith<IllegalArgumentException> { RemoteValue.Domain("HOME:SUB") }
+    assertFailsWith<IllegalArgumentException> { RemoteValue.Domain(":HOME") }
   }
 
   @Test
   fun namedStatesAcrossDomainsWriteDistinctQualifiedVariables() {
     val names = operations {
       val card = RemoteFloat.createNamedRemoteFloat("temperature", 21.5f)
-      val home = RemoteFloat.createNamedRemoteFloat("temperature", 14f, RemoteState.Domain("HOME"))
+      val home = RemoteFloat.createNamedRemoteFloat("temperature", 14f, RemoteValue.Domain("HOME"))
       // The same (domain, name) read again is the same variable, whichever instance names it.
       val homeAgain = RemoteFloat.createNamedRemoteFloat("temperature", 14f, HomeDomain)
-      val raw = RemoteFloat.createNamedRemoteFloat("temperature", 20f, RemoteState.Domain.None)
+      val raw = RemoteFloat.createNamedRemoteFloat("temperature", 20f, RemoteValue.Domain.None)
       RemoteBox(
         RemoteModifier.size(40.rdp)
           .graphicsLayer(translationX = card + home, translationY = homeAgain + raw),
@@ -188,7 +188,7 @@ class CreationRefresh21a1a95e4Test {
         RemoteColor.createNamedRemoteColor(
           "accent",
           RemoteColor.rgb(red, 0.4f.rf, 0.6f.rf),
-          RemoteState.Domain("HOME"),
+          RemoteValue.Domain("HOME"),
         )
       RemoteBox(RemoteModifier.size(40.rdp).background(fill)) {}
     }

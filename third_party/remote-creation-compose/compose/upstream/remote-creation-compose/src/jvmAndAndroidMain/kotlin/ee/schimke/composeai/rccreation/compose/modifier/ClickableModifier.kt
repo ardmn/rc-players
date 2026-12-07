@@ -16,14 +16,17 @@
 
 package ee.schimke.composeai.rccreation.compose.modifier
 
+import androidx.compose.runtime.Stable
 import ee.schimke.composeai.rccreation.common.MultiClickModifier
 import ee.schimke.composeai.rccreation.common.RemoteModifierOperation
 import ee.schimke.composeai.rccreation.compose.action.CombinedAction
 import ee.schimke.composeai.rccreation.compose.action.RemoteAction
 import ee.schimke.composeai.rccreation.compose.action.resolveAction
+import ee.schimke.composeai.rccreation.compose.state.RemoteBoolean
 import ee.schimke.composeai.rccreation.compose.state.RemoteStateScope
+import ee.schimke.composeai.rccreation.compose.state.rb
 
-internal class ClickableModifier(
+internal data class ClickableModifier(
     public val actions: List<RemoteAction>,
     public val clickType: Int = MultiClickModifier.CLICK_TYPE_SINGLE,
 ) : RemoteModifier.Element {
@@ -39,26 +42,24 @@ internal class ClickableModifier(
  *
  * Add this modifier to the element to make it clickable within its bounds.
  *
- * If you need to support double click or long click alongside the single click, consider using
- * [combinedClickable].
- *
  * Example of toggling remote state when an element is clicked:
  *
  * @sample ee.schimke.composeai.rccreation.compose.samples.ClickableValueChangeSample
  * @param onClick will be called when user clicks on the element
  * @param enabled Controls the enabled state. When `false`, [onClick], and this modifier will appear
- *   disabled for accessibility services
+ *   disabled for accessibility services. Non-constant values currently default to `true`.
  * @param role the type of user interface element. Accessibility services might use this to describe
  *   the element or do customizations. By default, no role is set (`null`).
  * @return a [RemoteModifier] that makes the component clickable
  */
+@Stable
 public fun RemoteModifier.clickable(
     onClick: RemoteAction,
-    enabled: Boolean = true,
+    enabled: RemoteBoolean = true.rb,
     role: RemoteRole? = null,
 ): RemoteModifier =
     then(
-            if (enabled) {
+            if (enabled.constantValueOrNull == null || enabled.constantValue) {
                 val actions =
                     when (onClick) {
                         is CombinedAction -> onClick.actions.toList()
@@ -73,7 +74,7 @@ public fun RemoteModifier.clickable(
             if (role != null)
                 RemoteModifier.semantics {
                     this.role = role
-                    this.enabled = enabled
+                    this.isEnabled = enabled
                 }
             else RemoteModifier,
         )

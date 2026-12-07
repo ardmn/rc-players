@@ -17,10 +17,11 @@
 package ee.schimke.composeai.rccreation.compose.modifier
 
 import ee.schimke.composeai.rccreation.common.RemoteModifierOperation
+import ee.schimke.composeai.rccreation.compose.state.InternalRemoteStateScope
 import ee.schimke.composeai.rccreation.compose.state.RemoteFloat
 import ee.schimke.composeai.rccreation.compose.state.RemoteStateScope
 
-internal class CollapsiblePriorityModifier(
+internal data class CollapsiblePriorityModifier(
     val orientation: Int,
     val priority: RemoteFloat,
 ) : RemoteModifier.Element {
@@ -28,5 +29,7 @@ internal class CollapsiblePriorityModifier(
     // KMP (rc-players): `RemoteWriter` takes a `RemoteModifierOperation`, where upstream builds
     // `remote-creation-core`'s `RecordingModifier.Element`.
     override fun RemoteStateScope.toRemoteModifierOperation(): RemoteModifierOperation =
-        RemoteModifierOperation.CollapsiblePriority(orientation, priority.floatId)
+        with(this as InternalRemoteStateScope) {
+            RemoteModifierOperation.CollapsiblePriority(orientation, priority.floatId)
+        }
 }

@@ -16,85 +16,92 @@
 
 package ee.schimke.composeai.rccreation.compose.action
 
+import androidx.compose.runtime.Stable
 import ee.schimke.composeai.rccreation.common.RemoteActionData
+import ee.schimke.composeai.rccreation.compose.state.InternalRemoteStateScope
 import ee.schimke.composeai.rccreation.compose.state.MutableRemoteFloat
 import ee.schimke.composeai.rccreation.compose.state.MutableRemoteInt
-import ee.schimke.composeai.rccreation.compose.state.MutableRemoteState
+import ee.schimke.composeai.rccreation.compose.state.MutableRemoteValue
 import ee.schimke.composeai.rccreation.compose.state.RemoteFloat
 import ee.schimke.composeai.rccreation.compose.state.RemoteInt
-import ee.schimke.composeai.rccreation.compose.state.RemoteState
 import ee.schimke.composeai.rccreation.compose.state.RemoteStateScope
 import ee.schimke.composeai.rccreation.compose.state.RemoteString
+import ee.schimke.composeai.rccreation.compose.state.RemoteValue
+import ee.schimke.composeai.rccreation.compose.state.arrayForCreationState
 import ee.schimke.composeai.rccreation.compose.state.creationState
 import ee.schimke.composeai.rccreation.compose.state.isLiteral
 
 /** Update a value on click. */
-internal class ValueChangeAction<T>(
-    public val remoteValue: MutableRemoteState<T>,
-    public val updatedValue: RemoteState<T>,
+internal data class ValueChangeAction<T>(
+    public val remoteValue: MutableRemoteValue<T>,
+    public val updatedValue: RemoteValue<T>,
 ) : RemoteAction {
     // KMP (rc-players): `RemoteWriter` takes `RemoteActionData`, where upstream builds
     // `remote-creation-core`'s `Action`.
-    override fun RemoteStateScope.toRemoteActionData(): List<RemoteActionData> {
-        val actualMutable = remoteValue.asEncodedMutable
-        val actualValue = updatedValue.asEncoded
-        val action =
-            when (actualMutable) {
-                is MutableRemoteInt -> {
-                    actualValue as RemoteInt
-                    val array = actualValue.arrayForCreationState(creationState)
-                    if (array.isLiteral()) {
-                        RemoteActionData.IntegerChange(actualMutable.id, array[0].toInt())
-                    } else {
-                        RemoteActionData.IntegerExpressionChange(
-                            actualMutable.longId,
-                            actualValue.longId,
-                        )
+    override fun RemoteStateScope.toRemoteActionData(): List<RemoteActionData> =
+        with(this as InternalRemoteStateScope) {
+            val actualMutable = creationState.asEncodedMutable(remoteValue)
+            val actualValue = creationState.asEncoded(updatedValue)
+            val action =
+                when (actualMutable) {
+                    is MutableRemoteInt -> {
+                        actualValue as RemoteInt
+                        val array = actualValue.arrayForCreationState(creationState)
+                        if (array.isLiteral()) {
+                            RemoteActionData.IntegerChange(actualMutable.id, array[0].toInt())
+                        } else {
+                            RemoteActionData.IntegerExpressionChange(
+                                actualMutable.longId,
+                                actualValue.longId,
+                            )
+                        }
                     }
-                }
-                is MutableRemoteFloat -> {
-                    actualValue as RemoteFloat
-                    RemoteActionData.FloatExpressionChange(actualMutable.id, actualValue.id)
-                }
-                is RemoteString -> {
-                    actualValue as RemoteString
-                    // KMP (rc-players): a value that is not constant is named by its id, where
-                    // upstream takes `constantValue` and fails without one.
-                    val constantValue = actualValue.constantValueOrNull
-                    if (constantValue != null) {
-                        RemoteActionData.StringChangeText(actualMutable.id, constantValue)
-                    } else {
-                        RemoteActionData.StringChange(actualMutable.id, actualValue.id)
+                    is MutableRemoteFloat -> {
+                        actualValue as RemoteFloat
+                        RemoteActionData.FloatExpressionChange(actualMutable.id, actualValue.id)
                     }
+                    is RemoteString -> {
+                        actualValue as RemoteString
+                        // KMP (rc-players): a value that is not constant is named by its id, where
+                        // upstream takes `constantValue` and fails without one.
+                        val constantValue = actualValue.constantValueOrNull
+                        if (constantValue != null) {
+                            RemoteActionData.StringChangeText(actualMutable.id, constantValue)
+                        } else {
+                            RemoteActionData.StringChange(actualMutable.id, actualValue.id)
+                        }
+                    }
+                    else -> error("Unsupported value change type $actualMutable")
                 }
-                else -> error("Unsupported value change type $actualMutable")
-            }
-        return listOf(action)
-    }
+            listOf(action)
+        }
 }
 
-internal class ValueFloatChangeAction(
+internal data class ValueFloatChangeAction(
     public val value: MutableRemoteFloat,
     public val updatedValue: Float,
 ) : RemoteAction {
     // KMP (rc-players): `RemoteWriter` takes `RemoteActionData`, where upstream builds
     // `remote-creation-core`'s `Action`.
     override fun RemoteStateScope.toRemoteActionData(): List<RemoteActionData> =
-        listOf(RemoteActionData.FloatChange(value.id, updatedValue))
+        with(this as InternalRemoteStateScope) {
+            listOf(RemoteActionData.FloatChange(value.id, updatedValue))
+        }
 }
 
 /**
- * Creates an [RemoteAction] that updates the value of a [MutableRemoteState] to a new
- * [RemoteState].
+ * Creates an [RemoteAction] that updates the value of a [MutableRemoteValue] to a new
+ * [RemoteValue].
  *
- * Example of toggling a [MutableRemoteState] boolean value on click:
+ * Example of toggling a [MutableRemoteValue] boolean value on click:
  *
  * @sample ee.schimke.composeai.rccreation.compose.samples.ClickableValueChangeSample
- * @param remoteState The mutable remote state to be updated.
- * @param updatedValue The new remote state value to apply.
+ * @param remoteValue The mutable remote value to be updated.
+ * @param updatedValue The new remote value to apply.
  * @return An [RemoteAction] representing the value change.
  */
+@Stable
 public fun <T> valueChangeAction(
-    remoteState: MutableRemoteState<T>,
-    updatedValue: RemoteState<T>,
-): RemoteAction = ValueChangeAction(remoteState, updatedValue)
+    remoteValue: MutableRemoteValue<T>,
+    updatedValue: RemoteValue<T>,
+): RemoteAction = ValueChangeAction(remoteValue, updatedValue)

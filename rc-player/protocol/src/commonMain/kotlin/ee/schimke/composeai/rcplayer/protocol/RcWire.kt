@@ -28,6 +28,10 @@ internal constructor(
   internal val libraryApiLevel: Int,
   internal val profile: Int,
   internal val extensions: RcWireExtensions = RcWireExtensions.None,
+  /** Where this reader starts in [bytes]; a scan of part of a document starts past its start. */
+  startOffset: Int = 0,
+  /** Where this reader stops in [bytes]: [remaining] counts to here, not to the array's end. */
+  private val endOffset: Int = bytes.size,
 ) {
   /** Retains the original public constructor and its baseline AndroidX reader semantics. */
   public constructor(
@@ -41,11 +45,22 @@ internal constructor(
     profile = RcWireProfiles.ANDROIDX_BASELINE,
   )
 
-  public var offset: Int = 0
+  public var offset: Int = startOffset
     private set
 
   public val remaining: Int
-    get() = bytes.size - offset
+    get() = endOffset - offset
+
+  /**
+   * Told where each id field the codecs read sits (see [RcWireIdField]): what
+   * [RcDocumentCodec.scan] reports, so an id can be found and moved in the bytes without decoding
+   * them again. Null, the default, costs one null check per id.
+   */
+  internal var idObserver: RcWireScanSink? = null
+
+  private fun noteId(wordOffset: Int, kind: Int) {
+    idObserver?.idField(wordOffset, kind)
+  }
 
   private var opcode: Int? = null
   private var operationName: String? = null
@@ -87,14 +102,27 @@ internal constructor(
   }
 
   /** Reads an integer resource id and applies the active macro-expansion mapping. */
-  public fun readId(field: String): Int = readInt(field).let { idRemapper?.resolve(it) ?: it }
+  public fun readId(field: String): Int =
+    readInt(field).let {
+      noteId(offset - 4, RcWireIdField.FULL)
+      idRemapper?.resolve(it) ?: it
+    }
 
-  /** Applies the active mapping to an id already unpacked from an operation-specific flag word. */
-  internal fun resolveId(id: Int): Int = idRemapper?.resolve(id) ?: id
+  /**
+   * Applies the active mapping to an id already unpacked from an operation-specific flag word, the
+   * word at [wordOffset] that holds it as [kind] ([RcWireIdField]) says.
+   */
+  internal fun resolveId(id: Int, wordOffset: Int, kind: Int): Int {
+    noteId(wordOffset, kind)
+    return idRemapper?.resolve(id) ?: id
+  }
 
   /** Reads an id declaration, allocating a collision-free macro-local id when expanding. */
   public fun readDeclaredId(field: String): Int =
-    readInt(field).let { idRemapper?.declare(it) ?: it }
+    readInt(field).let {
+      noteId(offset - 4, RcWireIdField.FULL)
+      idRemapper?.declare(it) ?: it
+    }
 
   public fun readLong(field: String): Long {
     requireAvailable(8, field)
@@ -108,6 +136,8 @@ internal constructor(
     val value = readLong(field)
     if (value !in 0x100000000L..0x1003fffffL) return value
     val id = (value - 0x100000000L).toInt()
+    // The id is the long's low word; its high word stays 1 whatever the id.
+    noteId(offset - 4, RcWireIdField.FULL)
     val mapped = idRemapper?.resolve(id) ?: return value
     return 0x100000000L + mapped
   }
@@ -116,6 +146,7 @@ internal constructor(
   public fun readFloatWord(field: String): RcFloatWord {
     val word = RcFloatWord(readInt(field))
     val id = word.referencedId ?: return word
+    noteId(offset - 4, RcWireIdField.LOW22)
     val mapped = idRemapper?.resolve(id) ?: return word
     return RcFloatWord((word.bits and 0xffc00000.toInt()) or (mapped and 0x003fffff))
   }

@@ -19,9 +19,6 @@ package ee.schimke.composeai.rccreation.wear.material3
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.DefaultAlpha
-import androidx.compose.ui.layout.ContentScale
 import ee.schimke.composeai.rccreation.compose.action.RemoteAction
 import ee.schimke.composeai.rccreation.compose.capture.currentProfileSupportsPathClip
 import ee.schimke.composeai.rccreation.compose.layout.RemoteAlignment
@@ -29,6 +26,7 @@ import ee.schimke.composeai.rccreation.compose.layout.RemoteArrangement
 import ee.schimke.composeai.rccreation.compose.layout.RemoteBox
 import ee.schimke.composeai.rccreation.compose.layout.RemoteColumn
 import ee.schimke.composeai.rccreation.compose.layout.RemoteComposable
+import ee.schimke.composeai.rccreation.compose.layout.RemoteContentScale
 import ee.schimke.composeai.rccreation.compose.layout.RemoteDrawScope
 import ee.schimke.composeai.rccreation.compose.layout.RemoteOffset
 import ee.schimke.composeai.rccreation.compose.layout.RemotePaddingValues
@@ -65,9 +63,7 @@ import ee.schimke.composeai.rccreation.compose.state.RemoteFloat
 import ee.schimke.composeai.rccreation.compose.state.RemoteImageBitmap
 import ee.schimke.composeai.rccreation.compose.state.RemotePaint
 import ee.schimke.composeai.rccreation.compose.state.RemotePaintingStyle
-import ee.schimke.composeai.rccreation.compose.state.asConstantColorOrNull
 import ee.schimke.composeai.rccreation.compose.state.rb
-import ee.schimke.composeai.rccreation.compose.state.rc
 import ee.schimke.composeai.rccreation.compose.state.rdp
 import ee.schimke.composeai.rccreation.compose.state.rf
 import ee.schimke.composeai.rccreation.compose.text.RemoteTextAlign
@@ -75,8 +71,6 @@ import ee.schimke.composeai.rccreation.compose.text.RemoteTextOverflow
 import ee.schimke.composeai.rccreation.compose.text.RemoteTextStyle
 import ee.schimke.composeai.rccreation.wear.material3.RemoteButtonDefaults.buttonColors
 import ee.schimke.composeai.rccreation.wear.material3.RemoteButtonDefaults.defaultButtonWithContainerPainterColors
-import ee.schimke.composeai.rccreation.wear.material3.wearcompose.ButtonDefaults.scrimGradientEndColor
-import ee.schimke.composeai.rccreation.wear.material3.wearcompose.ButtonDefaults.scrimGradientStartColor
 
 /**
  * Base level Wear Material3 [RemoteButton] that offers a single slot to take any content. Used as
@@ -387,7 +381,7 @@ public fun RemoteCompactButton(
                 .clip(shape = shape)
                 .clickable(
                     onClick,
-                    enabled = enabled.constantValueOrNull ?: false && onClick != RemoteAction.None,
+                    enabled = if (onClick != RemoteAction.None) enabled else false.rb,
                 ),
         contentAlignment = RemoteAlignment.Center,
     ) {
@@ -413,7 +407,9 @@ public fun RemoteCompactButton(
                     RemoteBox(
                         modifier = RemoteModifier.wrapContentSize(),
                         contentAlignment = RemoteAlignment.Center,
-                        content = provideScopeContent(colors.iconColor(enabled = enabled), icon),
+                        content = {
+                            provideScopeContent(colors.iconColor(enabled = enabled), icon)()
+                        },
                     )
                     RemoteBox(RemoteModifier.size(RemoteButtonDefaults.CompactButtonIconSpacing))
                 }
@@ -489,7 +485,7 @@ private fun RemoteButtonImpl(
         RemoteModifier.clip(shape = shape)
             .clickable(
                 onClick = onClick,
-                enabled = enabled.constantValueOrNull ?: false && onClick != RemoteAction.None,
+                enabled = if (onClick != RemoteAction.None) enabled else false.rb,
             )
             .padding(contentPadding)
             .let {
@@ -575,7 +571,7 @@ private fun RemoteButtonImpl(
             RemoteBox(
                 modifier = RemoteModifier.wrapContentSize(),
                 contentAlignment = RemoteAlignment.Center,
-                content = provideScopeContent(colors.iconColor(enabled = enabled), icon),
+                content = { provideScopeContent(colors.iconColor(enabled = enabled), icon)() },
             )
             RemoteBox(RemoteModifier.size(iconSpacing))
         }
@@ -654,8 +650,10 @@ public object RemoteButtonDefaults {
             iconColor = iconColor ?: default.iconColor,
             disabledContainerColor =
                 disabledContainerColor
-                    ?: if (containerColor?.asConstantColorOrNull() == Color.Transparent) {
-                        Color.Transparent.rc
+                    ?: if (
+                        containerColor?.constantValueOrNull == RemoteColor.Transparent.constantValue
+                    ) {
+                        RemoteColor.Transparent
                     } else {
                         default.disabledContainerColor
                     },
@@ -1024,9 +1022,9 @@ public object RemoteButtonDefaults {
     /** The default content padding used by [RemoteCompactButton] */
     public val CompactButtonContentPadding: RemotePaddingValues =
         RemotePaddingValues(
-            leftPadding = CompactButtonHorizontalPadding,
+            startPadding = CompactButtonHorizontalPadding,
             topPadding = CompactButtonVerticalPadding,
-            rightPadding = CompactButtonHorizontalPadding,
+            endPadding = CompactButtonHorizontalPadding,
             bottomPadding = CompactButtonVerticalPadding,
         )
 
@@ -1054,11 +1052,11 @@ public object RemoteButtonDefaults {
         @RemoteComposable
         get() {
             return RemoteButtonColors(
-                containerColor = Color.Transparent.rc,
+                containerColor = RemoteColor.Transparent,
                 contentColor = onBackground,
                 secondaryContentColor = onBackground.copy(alpha = 0.8f.rf),
                 iconColor = onBackground,
-                disabledContainerColor = Color.Transparent.rc,
+                disabledContainerColor = RemoteColor.Transparent,
                 disabledContentColor = onSurface.toDisabledColor(disabledAlpha = 0.38f.rf),
                 disabledSecondaryContentColor = onSurface.toDisabledColor(disabledAlpha = 0.38f.rf),
                 disabledIconColor = onSurface.toDisabledColor(disabledAlpha = 0.38f.rf),
@@ -1102,11 +1100,11 @@ public object RemoteButtonDefaults {
         @RemoteComposable
         get() {
             return RemoteButtonColors(
-                containerColor = Color.Transparent.rc,
+                containerColor = RemoteColor.Transparent,
                 contentColor = onSurface,
                 secondaryContentColor = onSurfaceVariant,
                 iconColor = primary,
-                disabledContainerColor = Color.Transparent.rc,
+                disabledContainerColor = RemoteColor.Transparent,
                 disabledContentColor = onSurface.toDisabledColor(disabledAlpha = 0.38f.rf),
                 disabledSecondaryContentColor = onSurface.toDisabledColor(disabledAlpha = 0.38f.rf),
                 disabledIconColor = onSurface.toDisabledColor(disabledAlpha = 0.38f.rf),
@@ -1118,11 +1116,11 @@ public object RemoteButtonDefaults {
         @RemoteComposable
         get() {
             return RemoteButtonColors(
-                containerColor = Color.Transparent.rc,
+                containerColor = RemoteColor.Transparent,
                 contentColor = onSurface,
                 secondaryContentColor = onSurfaceVariant,
                 iconColor = primary,
-                disabledContainerColor = Color.Transparent.rc,
+                disabledContainerColor = RemoteColor.Transparent,
                 disabledContentColor = onSurface.toDisabledColor(disabledAlpha = 0.38f.rf),
                 disabledSecondaryContentColor = onSurface.toDisabledColor(disabledAlpha = 0.38f.rf),
                 disabledIconColor = onSurface.toDisabledColor(disabledAlpha = 0.38f.rf),
@@ -1154,9 +1152,9 @@ public object RemoteButtonDefaults {
     public fun containerPainter(
         image: RemoteImageBitmap,
         scrim: RemoteBrush? = scrimBrush(),
-        alpha: RemoteFloat = DefaultAlpha.rf,
+        alpha: RemoteFloat = 1f.rf,
         shape: RemoteShape = this.shape,
-        contentScale: ContentScale = ContentScale.Crop,
+        contentScale: RemoteContentScale = RemoteContentScale.Crop,
     ): RemotePainter {
         return remoteContainerPainter(image, alpha, shape, contentScale, scrim)
     }
@@ -1189,11 +1187,7 @@ public object RemoteButtonDefaults {
      */
     @Composable
     @RemoteComposable
-    public fun scrimBrush(): RemoteBrush {
-        val startColor = scrimGradientStartColor.rc
-        val endColor = scrimGradientEndColor.rc
-        return RemoteBrush.linearGradient(colors = listOf(startColor, endColor))
-    }
+    public fun scrimBrush(): RemoteBrush = RemoteBrush.linearGradient(colors = scrimColors())
 
     /**
      * Creates a [RemoteBrush] for the recommended scrim drawn on top of image container
@@ -1205,14 +1199,18 @@ public object RemoteButtonDefaults {
      */
     @Composable
     @RemoteComposable
-    public fun scrimBrush(size: RemoteSize): RemoteBrush {
-        val startColor = scrimGradientStartColor.rc
-        val endColor = scrimGradientEndColor.rc
-        return RemoteBrush.linearGradient(
-            colors = listOf(startColor, endColor),
+    public fun scrimBrush(size: RemoteSize): RemoteBrush =
+        RemoteBrush.linearGradient(
+            colors = scrimColors(),
             RemoteOffset.Zero,
             RemoteOffset(size.width, size.height),
         )
+
+    @Composable
+    @RemoteComposable
+    private fun scrimColors(): List<RemoteColor> {
+        val surfaceContainer = RemoteMaterialTheme.colorScheme.surfaceContainer
+        return listOf(surfaceContainer.copy(alpha = 1f.rf), surfaceContainer.copy(alpha = 0f.rf))
     }
 }
 
@@ -1336,7 +1334,7 @@ private fun RemoteDrawScope.drawBorder(
                 shape.createOutline(
                     size = RemoteSize(width, height),
                     layoutDirection = layoutDirection,
-                    density = remoteDensity,
+                    density = density,
                     strokeWidth = strokeWidthPx,
                 )
             }
@@ -1344,7 +1342,7 @@ private fun RemoteDrawScope.drawBorder(
                 shape.createOutline(
                     size = RemoteSize(width, height),
                     layoutDirection = layoutDirection,
-                    density = remoteDensity,
+                    density = density,
                     strokeWidth = strokeWidthPx,
                 )
             }
@@ -1352,7 +1350,7 @@ private fun RemoteDrawScope.drawBorder(
                 shape.createOutline(
                     size = RemoteSize(width, height),
                     layoutDirection = layoutDirection,
-                    density = remoteDensity,
+                    density = density,
                 )
             }
         }
@@ -1360,7 +1358,9 @@ private fun RemoteDrawScope.drawBorder(
         strokeWidth = strokeWidthPx
         style = RemotePaintingStyle.Stroke
     }
-    with(border.brush) { applyTo(paint, RemoteSize(width, height)) }
+    with(border.brush) {
+        applyTo(paint, RemoteSize(width, height))
+    }
     drawOutline(outline, paint)
 }
 
@@ -1370,7 +1370,7 @@ private fun RemoteDrawScope.drawBorder(
  */
 internal fun RemoteDrawScope.clipToShape(shape: RemoteShape, block: RemoteDrawScope.() -> Unit) =
     clipOutline(
-        shape.createOutline(RemoteSize(width, height), layoutDirection, remoteDensity),
+        shape.createOutline(RemoteSize(width, height), layoutDirection, density),
         block,
     )
 
@@ -1379,7 +1379,7 @@ private fun RemoteDrawScope.drawSolidColorShape(shape: RemoteShape, color: Remot
         shape.createOutline(
             size = RemoteSize(width, height),
             layoutDirection = layoutDirection,
-            density = remoteDensity,
+            density = density,
         ),
         RemotePaint {
             style = RemotePaintingStyle.Fill

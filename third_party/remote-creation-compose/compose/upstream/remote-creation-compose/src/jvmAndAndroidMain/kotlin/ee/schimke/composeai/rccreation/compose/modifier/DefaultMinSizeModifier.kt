@@ -16,6 +16,7 @@
 
 package ee.schimke.composeai.rccreation.compose.modifier
 
+import androidx.compose.runtime.Stable
 import ee.schimke.composeai.rccreation.common.DimensionModifierOperation.Type
 import ee.schimke.composeai.rccreation.compose.state.RemoteDp
 
@@ -36,6 +37,7 @@ private fun RemoteModifier.Element.isHeightConstrained(): Boolean =
  * @param minHeight The minimum height to be used if height is otherwise unconstrained.
  * @return a [RemoteModifier] that constrains the default minimum size
  */
+@Stable
 public fun RemoteModifier.defaultMinSize(
     minWidth: RemoteDp? = null,
     minHeight: RemoteDp? = null,

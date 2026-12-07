@@ -7,7 +7,7 @@ import ee.schimke.composeai.rccreation.common.AnimatedFloatExpression
 import ee.schimke.composeai.rccreation.common.RemoteContext
 import ee.schimke.composeai.rccreation.common.Utils
 import ee.schimke.composeai.rccreation.compose.action.hostAction
-import ee.schimke.composeai.rccreation.compose.capture.RemoteComposeCreationState
+import ee.schimke.composeai.rccreation.compose.capture.RemoteComposeWriterAdapter
 import ee.schimke.composeai.rccreation.compose.layout.RemoteBox
 import ee.schimke.composeai.rccreation.compose.layout.RemoteArrangement
 import ee.schimke.composeai.rccreation.compose.modifier.background
@@ -23,7 +23,7 @@ import ee.schimke.composeai.rccreation.compose.layout.RemoteColumn
 import ee.schimke.composeai.rccreation.compose.layout.RemoteFlowRow
 import ee.schimke.composeai.rccreation.compose.layout.RemoteOffset
 import ee.schimke.composeai.rccreation.compose.layout.RemoteSize
-import ee.schimke.composeai.rccreation.compose.layout.RemoteStateLayout
+import ee.schimke.composeai.rccreation.compose.layout.RemoteAllStatesLayout
 import ee.schimke.composeai.rccreation.compose.layout.RemoteText
 import ee.schimke.composeai.rccreation.compose.layout.remoteComponent
 import ee.schimke.composeai.rccreation.compose.modifier.RemoteModifier
@@ -33,13 +33,10 @@ import ee.schimke.composeai.rccreation.compose.modifier.fillMaxWidth
 import ee.schimke.composeai.rccreation.compose.modifier.height
 import ee.schimke.composeai.rccreation.compose.modifier.onTouchDown
 import ee.schimke.composeai.rccreation.compose.modifier.onTouchUp
-import ee.schimke.composeai.rccreation.compose.state.LazyRemoteString
 import ee.schimke.composeai.rccreation.compose.state.MutableRemoteFloat
-import ee.schimke.composeai.rccreation.compose.state.MutableRemoteString
 import ee.schimke.composeai.rccreation.compose.state.RemoteFloat
 import ee.schimke.composeai.rccreation.compose.state.RemoteInt
 import ee.schimke.composeai.rccreation.compose.state.RemotePaint
-import ee.schimke.composeai.rccreation.compose.state.RemoteStateInstanceKey
 import ee.schimke.composeai.rccreation.compose.state.animateRemoteFloatAsState
 import ee.schimke.composeai.rccreation.compose.state.rdp
 import ee.schimke.composeai.rccreation.compose.state.remoteTween
@@ -49,38 +46,15 @@ import ee.schimke.composeai.rccreation.compose.state.rsp
 
 /** The parity content, on rc-players' creation API. [AndroidxContent] is the same text. */
 internal object RcContent {
-  /** An id reserved in a document before the operation that defines it is written. */
-  private class Slot {
-    private val ids = HashMap<Any, Int>()
-
-    fun id(state: RemoteComposeCreationState): Int =
-      ids.getOrPut(state.document) { state.document.nextId() }
-  }
-
   /**
    * A slider, as a consumer writes one: a canvas whose touch expression moves a value by half a
-   * unit per pixel dragged from 30, text made from the value in the canvas, a bar twice the value
-   * wide, and a touch-up that sends the text.
+   * unit per pixel dragged from 30, text made from the value, a bar twice the value wide, and a
+   * touch-up that sends the text.
    */
   @Composable
   fun Slider() {
-    val valueSlot = Slot()
-    val labelSlot = Slot()
-    val value =
-      MutableRemoteFloat(RemoteStateInstanceKey()) { state -> Utils.asNan(valueSlot.id(state)) }
-    val label =
-      MutableRemoteString(
-        null,
-        RemoteStateInstanceKey(),
-        object : LazyRemoteString {
-          override fun reserveTextId(creationState: RemoteComposeCreationState): Int =
-            labelSlot.id(creationState)
-
-          override fun computeRequiredCodePointSet(
-            creationState: RemoteComposeCreationState
-          ): Set<String>? = null
-        },
-      )
+    val value = MutableRemoteFloat.createReserved()
+    val label = value.toRemoteStringWithPadding(3, 0, 0)
     RemoteBox(modifier = RemoteModifier.fillMaxSize()) {
       RemoteCanvas(
         modifier =
@@ -90,8 +64,8 @@ internal object RcContent {
             .onTouchUp(hostAction("set".rs, label))
       ) {
         val state = remoteComposeCreationState
-        state.document.addTouchExpression(
-          valueSlot.id(state),
+        (state.document as RemoteComposeWriterAdapter).delegate.addTouchExpression(
+          Utils.idFromNan(state.getFloatId(value)),
           30f,
           0f,
           100f,
@@ -101,11 +75,6 @@ internal object RcContent {
           0,
           null,
           null,
-        )
-        state.document.textMerge(
-          labelSlot.id(state),
-          state.document.createTextFromFloat(Utils.asNan(valueSlot.id(state)), 3, 0, 0),
-          state.document.addText(""),
         )
         drawRect(RemotePaint(), RemoteOffset(0f.rf, 0f.rf), RemoteSize(value * 2f, 40f.rf))
       }
@@ -131,7 +100,7 @@ internal object RcContent {
   fun MeasuredInStateLayout() {
     val mode = RemoteInt.createNamedRemoteInt("mode", 0)
     RemoteBox(modifier = RemoteModifier.fillMaxSize()) {
-      RemoteStateLayout(mode, 0, 1, modifier = RemoteModifier.fillMaxSize()) { branch ->
+      RemoteAllStatesLayout(mode, 2, modifier = RemoteModifier.fillMaxSize()) { branch ->
         if (branch == 0) {
           RemoteCanvas(modifier = RemoteModifier.fillMaxWidth().height(40.rdp)) {
             val grown = animateRemoteFloatAsState(width * 0.25f, remoteTween(200))
@@ -197,7 +166,7 @@ internal object RcContent {
     RemoteColumn(modifier = RemoteModifier.fillMaxSize()) {
       val width = RemoteFloat.createNamedRemoteFloat("measured", remoteComponent().width)
       RemoteText(width.toRemoteStringWithPadding(4, 0, 0))
-      RemoteStateLayout(width.isGreaterThanOrEqualTo(200f.rf)) { wide ->
+      RemoteAllStatesLayout(width.isGreaterThanOrEqualTo(200f.rf)) { wide ->
         RemoteText(if (wide) "WIDE".rs else "NARROW".rs)
       }
     }

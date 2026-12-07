@@ -111,6 +111,8 @@ kotlin {
   sourceSets {
     commonMain.dependencies {
       api(project(":rc-player-runtime"))
+      // `RcLiveDocument` takes edit lists and replays them onto the document it shows.
+      api(project(":rc-player-edit-stream"))
       // `api`, not `implementation`, for the two that appear in this module's public surface —
       // the ABI dump names `androidx.compose.runtime` (`Composer`, `SnapshotStateMap`) and
       // `androidx.compose.ui` (`Modifier`, `Color`, `FontFamily`, `FontVariation.Settings`) in
@@ -164,7 +166,11 @@ kotlin {
       implementation(libs.androidx.compose.ui.test.junit4.cmp)
       implementation(libs.androidx.compose.ui.test.manifest.cmp)
     }
+    // `RcLiveDocument` is measured on `:rc-player-edit`'s edit-stream sequences, written by
+    // AndroidX's writer as a streaming host writes each frame.
+    getByName("jvmTest").kotlin.srcDir("../edit/src/jvmTestScenarios/kotlin")
     jvmTest.dependencies {
+      implementation(libs.compose.remote.creation.core)
       @Suppress("DEPRECATION") implementation(compose.desktop.currentOs)
       implementation(libs.jetbrains.compose.ui.test)
       // `RcHttpEngineTest`: a document's image fetched through the app's injected Ktor client.

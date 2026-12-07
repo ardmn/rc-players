@@ -16,9 +16,9 @@
 
 package ee.schimke.composeai.rccreation.compose.state
 
+import androidx.compose.remote.core.RemoteContext
+import androidx.compose.remote.core.operations.Utils
 import com.google.common.truth.Truth.assertThat
-import ee.schimke.composeai.rccreation.common.RemoteContext
-import ee.schimke.composeai.rccreation.common.Utils
 import kotlin.test.assertFails
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -59,10 +59,10 @@ class RemoteStateCacheKeyTest {
 
     @Test
     fun remoteNamedCacheKey_Equality() {
-        val key1 = RemoteNamedCacheKey(RemoteState.Domain.User, "width")
-        val key1Dup = RemoteNamedCacheKey(RemoteState.Domain.User, "width")
-        val key2 = RemoteNamedCacheKey(RemoteState.Domain.User, "height")
-        val key3 = RemoteNamedCacheKey(RemoteState.Domain.System, "width")
+        val key1 = RemoteNamedCacheKey(RemoteValue.Domain.User, "width")
+        val key1Dup = RemoteNamedCacheKey(RemoteValue.Domain.User, "width")
+        val key2 = RemoteNamedCacheKey(RemoteValue.Domain.User, "height")
+        val key3 = RemoteNamedCacheKey(RemoteValue.Domain.System, "width")
 
         assertThat(key1).isEqualTo(key1Dup)
         assertThat(key1.hashCode()).isEqualTo(key1Dup.hashCode())
@@ -87,12 +87,12 @@ class RemoteStateCacheKeyTest {
 
     @Test
     fun remoteOperationCacheKey_Equality() {
-        val op = RemoteFloat.OperationKey.Plus
+        val op = RemoteFloatOperationKey.Plus
         val key1 = RemoteOperationCacheKey.create(op, 10f.rf, 5f.rf)
         val key1Dup = RemoteOperationCacheKey.create(op, 10f.rf, 5f.rf)
         val key2 = RemoteOperationCacheKey.create(op, 10f.rf, 6f.rf)
         val keyDifferentOp =
-            RemoteOperationCacheKey.create(RemoteFloat.OperationKey.Minus, 10f.rf, 5f.rf)
+            RemoteOperationCacheKey.create(RemoteFloatOperationKey.Minus, 10f.rf, 5f.rf)
 
         assertThat(key1).isEqualTo(key1Dup)
         assertThat(key1.hashCode()).isEqualTo(key1Dup.hashCode())
@@ -103,7 +103,7 @@ class RemoteStateCacheKeyTest {
 
     @Test
     fun remoteOperationCacheKey_EqualityWithDifferentStateInstances() {
-        val op = RemoteFloat.OperationKey.Plus
+        val op = RemoteFloatOperationKey.Plus
         // Create two different RemoteFloat instances with the same constant value
         // They will have the same RemoteConstantCacheKey
         val state1 = RemoteFloat(10f)
@@ -129,8 +129,8 @@ class RemoteStateCacheKeyTest {
 
     @Test
     fun crossTypeCollisions_ToString() {
-        val intOp = RemoteInt.OperationKey.ToRemoteString
-        val floatOp = RemoteFloat.OperationKey.ToRemoteString
+        val intOp = RemoteIntOperationKey.ToRemoteString
+        val floatOp = RemoteFloatOperationKey.ToRemoteString
 
         val intKey = RemoteOperationCacheKey.create(intOp, 10.ri)
         val floatKey = RemoteOperationCacheKey.create(floatOp, 10f.rf)
@@ -141,8 +141,8 @@ class RemoteStateCacheKeyTest {
 
     @Test
     fun crossTypeCollisions_Plus() {
-        val intOp = RemoteInt.OperationKey.Add
-        val floatOp = RemoteFloat.OperationKey.Plus
+        val intOp = RemoteIntOperationKey.Add
+        val floatOp = RemoteFloatOperationKey.Plus
 
         val intKey = RemoteOperationCacheKey.create(intOp, 10.ri, 5.ri)
         val floatKey = RemoteOperationCacheKey.create(floatOp, 10f.rf, 5f.rf)
@@ -270,10 +270,10 @@ class RemoteStateCacheKeyTest {
         val keys =
             listOf(
                 RemoteConstantCacheKey(10f),
-                RemoteNamedCacheKey(RemoteState.Domain.User, "test"),
+                RemoteNamedCacheKey(RemoteValue.Domain.User, "test"),
                 RemoteStateIdKey(123),
                 RemoteComponentCacheKey(1, "width"),
-                RemoteOperationCacheKey.create(RemoteFloat.OperationKey.Plus, 1f.rf, 2f.rf),
+                RemoteOperationCacheKey.create(RemoteFloatOperationKey.Plus, 1f.rf, 2f.rf),
                 FloatArrayCacheKey(floatArrayOf(1f)),
             )
 
@@ -304,7 +304,7 @@ class RemoteStateCacheKeyTest {
      */
     @Test
     fun remoteOperationCacheKey_HashCode_IsDeterministic() {
-        val op = RemoteFloat.OperationKey.Plus
+        val op = RemoteFloatOperationKey.Plus
         val key = RemoteOperationCacheKey.create(op, 10f.rf, 5f.rf)
         // KMP (rc-players): the fork's key hashes the enum's simple class name, where upstream's
         // hashes `declaringJavaClass.name`, which is JVM-only (`RemoteStateCacheKey.kt`).
@@ -319,11 +319,238 @@ class RemoteStateCacheKeyTest {
      */
     @Test
     fun remoteConstantCacheKey_Enum_HashCode_IsDeterministic() {
-        val op = RemoteFloat.OperationKey.Plus
+        val op = RemoteFloatOperationKey.Plus
         val key = RemoteConstantCacheKey(op)
         // KMP (rc-players): the fork's key hashes the enum's simple class name; see above.
         val expectedHash =
             (op::class.simpleName.hashCode() + op.name.hashCode()).let { if (it == 0) 1 else it }
         assertThat(key.hashCode()).isEqualTo(expectedHash)
+    }
+
+    private enum class PlainNonRemoteOperationEnum {
+        Alpha,
+        Beta,
+    }
+
+    private class CustomTestCacheKey(
+        private val deterministic: Boolean,
+        private val finiteFloats: Boolean = true,
+    ) : RemoteStateCacheKey {
+        override fun toDebugString(): String = "custom($deterministic, $finiteFloats)"
+
+        override fun isDeterministic(requireFiniteFloats: Boolean): Boolean =
+            deterministic && (!requireFiniteFloats || finiteFloats)
+    }
+
+    @Test
+    fun computeExpressionFlags_synthesizesDeterminismAndNonFiniteFlags() {
+        val finiteConst = RemoteConstantCacheKey(4f)
+        val zeroConst = RemoteConstantCacheKey(0f)
+        val infConst = RemoteConstantCacheKey(Float.POSITIVE_INFINITY)
+        val nanIdKey = RemoteStateIdKey(0)
+        val nanEncodingInvalidIdKey = RemoteStateIdKey(-1)
+        val varIdKey = RemoteStateIdKey(42)
+        val detFiniteMask = FLAG_DETERMINISTIC or FLAG_HAS_NON_FINITE_FLOAT
+
+        // Standard deterministic, finite arithmetic op
+        assertThat(
+                RemoteOperationCacheKey.computeExpressionFlags(
+                    RemoteFloatOperationKey.Plus,
+                    listOf(varIdKey, finiteConst),
+                ) and detFiniteMask,
+            )
+            .isEqualTo(FLAG_DETERMINISTIC)
+
+        // Non-deterministic op clears FLAG_DETERMINISTIC
+        assertThat(
+                RemoteOperationCacheKey.computeExpressionFlags(
+                    RemoteFloatOperationKey.Rand,
+                    emptyList(),
+                ) and detFiniteMask,
+            )
+            .isEqualTo(0)
+
+        // Plain Enum not implementing RemoteOperation defaults to deterministic & finite
+        assertThat(
+                RemoteOperationCacheKey.computeExpressionFlags(
+                    PlainNonRemoteOperationEnum.Alpha,
+                    listOf(varIdKey, finiteConst),
+                ) and detFiniteMask,
+            )
+            .isEqualTo(FLAG_DETERMINISTIC)
+
+        // mayProduceNonFiniteFloatForArgs sets FLAG_HAS_NON_FINITE_FLOAT for Div by 0f, dynamic
+        // Div, and Ln
+        assertThat(
+                RemoteOperationCacheKey.computeExpressionFlags(
+                    RemoteFloatOperationKey.Div,
+                    listOf(varIdKey, finiteConst),
+                ) and detFiniteMask,
+            )
+            .isEqualTo(FLAG_DETERMINISTIC)
+        assertThat(
+                RemoteOperationCacheKey.computeExpressionFlags(
+                    RemoteFloatOperationKey.Div,
+                    listOf(varIdKey, zeroConst),
+                ) and detFiniteMask,
+            )
+            .isEqualTo(FLAG_DETERMINISTIC or FLAG_HAS_NON_FINITE_FLOAT)
+        assertThat(
+                RemoteOperationCacheKey.computeExpressionFlags(
+                    RemoteFloatOperationKey.Div,
+                    listOf(varIdKey, varIdKey),
+                ) and detFiniteMask,
+            )
+            .isEqualTo(FLAG_DETERMINISTIC or FLAG_HAS_NON_FINITE_FLOAT)
+        assertThat(
+                RemoteOperationCacheKey.computeExpressionFlags(
+                    RemoteFloatOperationKey.Ln,
+                    listOf(varIdKey),
+                ) and detFiniteMask,
+            )
+            .isEqualTo(FLAG_DETERMINISTIC or FLAG_HAS_NON_FINITE_FLOAT)
+        assertThat(
+                RemoteOperationCacheKey.computeExpressionFlags(
+                    RemoteFloatOperationKey.Cbrt,
+                    listOf(varIdKey),
+                ) and detFiniteMask,
+            )
+            .isEqualTo(FLAG_DETERMINISTIC or FLAG_HAS_NON_FINITE_FLOAT)
+
+        // Propagates FLAG_HAS_NON_FINITE_FLOAT from Infinity constant and literal NaN ID (id == 0)
+        assertThat(
+                RemoteOperationCacheKey.computeExpressionFlags(
+                    RemoteFloatOperationKey.Plus,
+                    listOf(varIdKey, infConst),
+                ) and detFiniteMask,
+            )
+            .isEqualTo(FLAG_DETERMINISTIC or FLAG_HAS_NON_FINITE_FLOAT)
+        assertThat(
+                RemoteOperationCacheKey.computeExpressionFlags(
+                    RemoteFloatOperationKey.Plus,
+                    listOf(varIdKey, nanIdKey),
+                ) and detFiniteMask,
+            )
+            .isEqualTo(FLAG_DETERMINISTIC or FLAG_HAS_NON_FINITE_FLOAT)
+        assertThat(
+                RemoteOperationCacheKey.computeExpressionFlags(
+                    RemoteFloatOperationKey.Plus,
+                    listOf(varIdKey, nanEncodingInvalidIdKey),
+                ) and detFiniteMask,
+            )
+            .isEqualTo(FLAG_DETERMINISTIC or FLAG_HAS_NON_FINITE_FLOAT)
+
+        // Both non-deterministic AND non-finite combines to FLAG_HAS_NON_FINITE_FLOAT (det == 0)
+        val randKey = RemoteOperationCacheKey.create(RemoteFloatOperationKey.Rand)
+        assertThat(
+                RemoteOperationCacheKey.computeExpressionFlags(
+                    RemoteFloatOperationKey.Plus,
+                    listOf(randKey, infConst),
+                ) and detFiniteMask,
+            )
+            .isEqualTo(FLAG_HAS_NON_FINITE_FLOAT)
+
+        // Custom RemoteStateCacheKey not extending BaseRemoteStateCacheKey falls back to
+        // isDeterministic(requireFiniteFloats = false/true)
+        assertThat(
+                RemoteOperationCacheKey.computeExpressionFlags(
+                    RemoteFloatOperationKey.Plus,
+                    listOf(CustomTestCacheKey(deterministic = true), finiteConst),
+                ) and detFiniteMask,
+            )
+            .isEqualTo(FLAG_DETERMINISTIC)
+        assertThat(
+                RemoteOperationCacheKey.computeExpressionFlags(
+                    RemoteFloatOperationKey.Plus,
+                    listOf(
+                        CustomTestCacheKey(deterministic = true, finiteFloats = false),
+                        finiteConst,
+                    ),
+                ) and detFiniteMask,
+            )
+            .isEqualTo(FLAG_DETERMINISTIC or FLAG_HAS_NON_FINITE_FLOAT)
+        assertThat(
+                RemoteOperationCacheKey.computeExpressionFlags(
+                    RemoteFloatOperationKey.Plus,
+                    listOf(CustomTestCacheKey(deterministic = false), finiteConst),
+                ) and detFiniteMask,
+            )
+            .isEqualTo(0)
+    }
+
+    @Test
+    fun computeExpressionFlags_synthesizesConstantFoldAndStateIdFlags() {
+        val namedKey = RemoteNamedCacheKey(RemoteValue.Domain.User, "x")
+        val constKey = RemoteConstantCacheKey(4.5f)
+        val varIdKey = RemoteStateIdKey(42)
+        val instanceKey = RemoteStateInstanceKey()
+        val arrayKey = RemoteStateArrayKey(4)
+        val foldAndIdMask = FLAG_CAN_CONSTANT_FOLD or FLAG_HAS_STATE_ID
+
+        // Pure named/constant op is foldable with no state IDs
+        assertThat(
+                RemoteOperationCacheKey.computeExpressionFlags(
+                    RemoteFloatOperationKey.Plus,
+                    listOf(namedKey, constKey),
+                ) and foldAndIdMask,
+            )
+            .isEqualTo(FLAG_CAN_CONSTANT_FOLD)
+
+        // State ID propagates FLAG_HAS_STATE_ID while remaining structurally foldable
+        assertThat(
+                RemoteOperationCacheKey.computeExpressionFlags(
+                    RemoteFloatOperationKey.Plus,
+                    listOf(varIdKey, constKey),
+                ) and foldAndIdMask,
+            )
+            .isEqualTo(FLAG_CAN_CONSTANT_FOLD or FLAG_HAS_STATE_ID)
+
+        // Plain non-RemoteOperation enum is conservatively non-foldable
+        assertThat(
+                RemoteOperationCacheKey.computeExpressionFlags(
+                    PlainNonRemoteOperationEnum.Alpha,
+                    listOf(namedKey, constKey),
+                ) and foldAndIdMask,
+            )
+            .isEqualTo(0)
+
+        // forceRemote = true Reference, Anim, Rand, instance keys, and array keys cannot fold
+        assertThat(
+                RemoteOperationCacheKey.computeExpressionFlags(
+                    RemoteFloatOperationKey.Reference,
+                    listOf(namedKey, RemoteConstantCacheKey(true)),
+                ) and foldAndIdMask,
+            )
+            .isEqualTo(0)
+        assertThat(
+                RemoteOperationCacheKey.computeExpressionFlags(
+                    RemoteFloatOperationKey.Anim,
+                    listOf(namedKey, FloatArrayCacheKey(floatArrayOf(0.5f))),
+                ) and foldAndIdMask,
+            )
+            .isEqualTo(0)
+        assertThat(
+                RemoteOperationCacheKey.computeExpressionFlags(
+                    RemoteFloatOperationKey.Plus,
+                    listOf(instanceKey, constKey),
+                ) and foldAndIdMask,
+            )
+            .isEqualTo(0)
+        assertThat(
+                RemoteOperationCacheKey.computeExpressionFlags(
+                    RemoteFloatOperationKey.Plus,
+                    listOf(arrayKey, constKey),
+                ) and foldAndIdMask,
+            )
+            .isEqualTo(0)
+
+        // Custom non-Base key marks FLAG_HAS_STATE_ID so custom predicates are still consulted
+        assertThat(
+                RemoteOperationCacheKey.computeExpressionFlags(
+                    RemoteFloatOperationKey.Plus,
+                    listOf(CustomTestCacheKey(deterministic = true), constKey),
+                ) and foldAndIdMask,
+            )
+            .isEqualTo(FLAG_CAN_CONSTANT_FOLD or FLAG_HAS_STATE_ID)
     }
 }

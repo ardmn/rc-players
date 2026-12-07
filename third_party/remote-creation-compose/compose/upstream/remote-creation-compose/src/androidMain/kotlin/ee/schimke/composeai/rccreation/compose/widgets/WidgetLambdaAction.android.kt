@@ -16,15 +16,12 @@
 
 package ee.schimke.composeai.rccreation.compose.widgets
 
-import androidx.annotation.RestrictTo
 import ee.schimke.composeai.rccreation.common.RemoteActionData
 import ee.schimke.composeai.rccreation.compose.action.RemoteAction
 import ee.schimke.composeai.rccreation.compose.state.RemoteStateScope
 
 /** Keep track of lambda to be run when the corresponding id is sent back by the widget */
-@RestrictTo(RestrictTo.Scope.LIBRARY_GROUP)
-internal class WidgetLambdaAction(public val widgetId: Int, public val content: () -> Unit) :
-    RemoteAction {
+internal class WidgetLambdaAction(val widgetId: Int, val content: () -> Unit) : RemoteAction {
 
     // KMP (rc-players): `RemoteWriter` takes `RemoteActionData`, where upstream builds
     // `remote-creation-core`'s `Action`.
@@ -35,18 +32,18 @@ internal class WidgetLambdaAction(public val widgetId: Int, public val content: 
         return listOf(RemoteActionData.HostMetadata(actionId, -1))
     }
 
-    public companion object {
-        public var counter: Int = 0
+    companion object {
+        var counter: Int = 0
 
-        public fun clear() {
+        fun clear() {
             counter = 0
             map.clear()
         }
 
         @Suppress("PrimitiveInCollection")
-        public val map: HashMap<Int, WidgetLambdaAction> = HashMap<Int, WidgetLambdaAction>()
+        val map: HashMap<Int, WidgetLambdaAction> = HashMap<Int, WidgetLambdaAction>()
 
-        public fun run(id: Int) {
+        fun run(id: Int) {
             if (map.contains(id)) {
                 map[id]?.content?.invoke()
             }

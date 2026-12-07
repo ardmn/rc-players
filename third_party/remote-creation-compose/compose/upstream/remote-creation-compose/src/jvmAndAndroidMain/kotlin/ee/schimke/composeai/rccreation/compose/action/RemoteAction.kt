@@ -17,10 +17,12 @@
 package ee.schimke.composeai.rccreation.compose.action
 
 import androidx.annotation.RestrictTo
+import androidx.compose.runtime.Stable
 import ee.schimke.composeai.rccreation.common.RemoteActionData
 import ee.schimke.composeai.rccreation.compose.state.RemoteStateScope
 
 /** A RemoteCompose frontend model of Actions that can be converted to RemoteCompose operations. */
+@Stable
 public interface RemoteAction {
     // The fork writes through the common `RemoteWriter`, so an action encodes to
     // `RemoteActionData` rather than upstream's `toRemoteAction(): CreationAction`.

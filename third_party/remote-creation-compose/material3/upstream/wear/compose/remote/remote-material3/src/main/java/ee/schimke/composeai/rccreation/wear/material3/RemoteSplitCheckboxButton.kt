@@ -19,7 +19,6 @@ package ee.schimke.composeai.rccreation.wear.material3
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
-import androidx.compose.ui.graphics.Color
 import ee.schimke.composeai.rccreation.compose.action.RemoteAction
 import ee.schimke.composeai.rccreation.compose.layout.RemoteAlignment
 import ee.schimke.composeai.rccreation.compose.layout.RemoteArrangement
@@ -56,7 +55,6 @@ import ee.schimke.composeai.rccreation.compose.state.RemotePaintingStyle
 import ee.schimke.composeai.rccreation.compose.state.RemoteString
 import ee.schimke.composeai.rccreation.compose.state.lerp
 import ee.schimke.composeai.rccreation.compose.state.rb
-import ee.schimke.composeai.rccreation.compose.state.rc
 import ee.schimke.composeai.rccreation.compose.state.rdp
 import ee.schimke.composeai.rccreation.compose.state.rf
 import ee.schimke.composeai.rccreation.compose.text.RemoteTextAlign
@@ -140,9 +138,7 @@ public fun RemoteSplitCheckboxButton(
                     .clip(startSectionShape)
                     .clickable(
                         onClick = onContainerClick,
-                        enabled =
-                            (enabled.constantValueOrNull ?: false) &&
-                                onContainerClick != RemoteAction.None,
+                        enabled = if (onContainerClick != RemoteAction.None) enabled else false.rb,
                     )
                     .drawWithContent {
                         drawSolidColorShape(startSectionShape, containerColor)
@@ -198,14 +194,12 @@ public fun RemoteSplitCheckboxButton(
                     .clip(endSectionShape)
                     .clickable(
                         onClick = onCheckedChange,
-                        enabled =
-                            (enabled.constantValueOrNull ?: false) &&
-                                onCheckedChange != RemoteAction.None,
+                        enabled = if (onCheckedChange != RemoteAction.None) enabled else false.rb,
                     )
                     .drawWithContent {
                         drawSolidColorShape(
                             endSectionShape,
-                            enabled.select(containerColor, Color.Black.rc),
+                            enabled.select(containerColor, RemoteColor.Black),
                         )
                         drawSolidColorShape(endSectionShape, splitContainerColor)
                         drawContent()
@@ -603,8 +597,9 @@ public class RemoteSplitCheckboxButtonColors(
     ): RemoteColor =
         enabled.select(
             ifTrue =
-                progress?.let { lerp(uncheckedSplitContainerColor, checkedSplitContainerColor, it) }
-                    ?: checked.select(checkedSplitContainerColor, uncheckedSplitContainerColor),
+                progress?.let {
+                    lerp(uncheckedSplitContainerColor, checkedSplitContainerColor, it)
+                } ?: checked.select(checkedSplitContainerColor, uncheckedSplitContainerColor),
             ifFalse =
                 checked.select(
                     disabledCheckedSplitContainerColor,
@@ -700,7 +695,7 @@ internal fun RemoteDrawScope.drawSolidColorShape(shape: RemoteShape, color: Remo
         shape.createOutline(
             size = RemoteSize(width, height),
             layoutDirection = layoutDirection,
-            density = remoteDensity,
+            density = density,
         ),
         RemotePaint {
             style = RemotePaintingStyle.Fill

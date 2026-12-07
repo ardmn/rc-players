@@ -48,7 +48,8 @@ the plan, and the feedback for AndroidX are in
   (2026-11-08), then to androidx-main `21a1a95e4` (2026-11-10), then to androidx-main `cb8e6388acf`
   (2026-11-12). `1.0.0-alpha24` was cut one merge later, at `a9dc564e55c` (its `remote-core`
   `-sources.jar` matches that tree file for file); the only change between them, `fcdee239693`,
-  touches no carried source.
+  touches no carried source, then to the `1.0.0-alpha25` release (`remote-creation-*` `1.0.0-alpha25`,
+  `foundation` `1.0.0-alpha08`, `remote-material3` `1.0.0-alpha17`, from their `-sources.jar`s).
 - License: Apache-2.0
 - Paths:
 
@@ -707,6 +708,108 @@ differing, 48 not carried; 259 differing hunks, 174 marked, 66 import-only, 19 u
 `21a1a95e4`, against that tree; the two that went were in `vector/RemoteVector.kt`, which upstream
 brought into line with the fork).
 
+## Refresh 1.0.0-alpha24 → 1.0.0-alpha25
+
+A three-way merge per carried file, as the alpha24 refresh was, with the released `-sources.jar`s
+as base (alpha24, foundation alpha07, Wear Material 3 alpha16) and theirs (alpha25, foundation
+alpha08, Wear Material 3 alpha17), both through the package map, onto the fork's file: 87 files
+merged clean, 76 had conflicts, 82 were unchanged upstream and 18 are new. The biggest change is on
+the write side: `remote-creation-expression` gains `document/RemoteDocumentWriter`, an interface
+over the document a creation state writes to, with id value classes (`RemoteIds.kt`),
+`MaybeVariableFloat` and `RemotePaintWriter`, and the carried sources now write through it rather
+than through `RemoteComposeWriter`.
+
+Taken:
+
+- Renames: `RemoteState` is `RemoteValue`, and `RemoteStateLayout` is `RemoteAllStatesLayout`, whose
+  int overload takes a state count rather than a first and last state
+  (`RemoteAllStatesLayout(index, stateCount, modifier) { … }`). `:rc-widget-creation-androidx` no
+  longer renames either name when it generates its AndroidX binding, and the fork's callers (the
+  bridge, the coexistence check, `:rc-widget-*`, `:rc-player-edit`'s generated source) use the new
+  names.
+- `getFloatIdForCreationState(cs)` and its siblings are `cs.getFloatId(x)`, `getId`, `getLongId` and
+  `getMaybeVariableFloat`; `getSpacingFloatId` is `getSpacing(scope)`. `RemoteStateScope`'s `floatId`,
+  `id`, `longId` and `densityBehavior` members move to `InternalRemoteStateScope`, which the
+  modifiers' `write` bodies enter with `with(this as InternalRemoteStateScope)`, as upstream's do.
+- `remoteDensity` is `density`; `RemoteFitBox` takes a `RemoteAlignment`; `LocalIs24HourFormat` is
+  a `RemoteBoolean`; the modifier classes are data classes.
+- The new expression sources (`state/RemoteValue.kt`, `RemoteValueAccess.kt`, the RPN lowering and
+  `ScalarPeepholeOptimizer`, `document/intervals/`, `TextFromFloatFormatter`) are carried as they
+  are.
+
+Kept as the fork had it:
+
+- `RemoteComposeCreationState.document` is upstream's `RemoteDocumentWriter`, implemented by
+  `capture/RemoteComposeWriterAdapter.kt` over the fork's common `RemoteComposeWriter`. Upstream
+  has a file of that name, an adapter over its Java writer; the fork's is its own, under
+  `compose/src/commonMain`, so the upstream one counts as not carried. Fork code that needs the
+  writer itself reads `creationState.writer`. The adapter forwards what the fork's writer has
+  (path strings parsed as `RemotePath` does); layouts stay recorded as `WriterOp`s through
+  `RemoteCanvas` (its layout methods throw), and operations the fork's writer has no counterpart
+  for (bitmap data, two-point conical gradients and the bitmap draws that take them) throw rather
+  than write something else. `CanvasOp.write` keeps the fork writer, and `Span.record` has an
+  overload for the document so the draw lambdas keep upstream's text.
+- The fork's writer retires what a body declared when the body ends (local patch below). Upstream's
+  interface has no such query, so the adapter also implements the fork-only `document/RetiredIds`
+  and the creation state asks the document through it; a document that does not implement it,
+  such as the proxies upstream's tests write through, retires nothing.
+- `document/RemoteProtocol.kt` is generated upstream and committed unformatted. The fork keeps it
+  as upstream has it, with one marked hunk, and leaves it out of ktfmt.
+- `RemoteAllStatesLayout`'s node writes `WriterOp.StartStateLayout`/`EndStateLayout`, as
+  `RemoteStateLayout`'s did.
+- `RemoteComposeNode`, `RemoteTextMeasure`, `CaptureRemoteDocument`, `RemoteCanvasComposable` and
+  the `Clip` and `GraphicsLayer` modifiers keep the fork's structure with upstream's alpha25 changes
+  applied by hand.
+- `toRemoteFontVariationSettings` stays public (local patch below): the fork's Wear Material 3
+  typography calls it from another module.
+- `RemoteComposeCreationState`'s canvas scope frames (`enterCanvasOperationsScope`,
+  `exitCanvasOperationsScope` and the `recordScoped*Key` calls). alpha25 drops them and keeps only
+  whether a canvas is being drawn; the fork's writer declares an expression where it is first asked
+  for, so without them an expression first asked for in a canvas's drawing, evaluated only when
+  that canvas paints, would be answered from the cache to a later layout, modifier or canvas
+  (`CanvasScopedExpressionsTest`). A named value is not evicted: it stays one variable for the
+  document, as alpha25 checks with its duplicate-name guard.
+
+Also:
+
+- AndroidX's own tests that the fork carries (`RemoteExpressionJvmTest`, `RemoteFloatOperationTest`,
+  `RemoteStateCacheKeyTest`, `RemoteStateDomainTest`) are taken from androidx-main `72d1b1f9e0a`,
+  whose main sources are alpha25's. They now write through a `java.lang.reflect.Proxy` over the
+  document interface into `remote-core`'s buffer, which the fork's JVM tests have, so they need
+  the fork's writer no more and `src/jvmTest/.../AndroidxReadBack.kt` is gone. The cache-key
+  hash hunks stay.
+- AndroidX 1.0.0-alpha25 declares a named state read in two canvases once again; the follow-up
+  that asked for it is gone, and `AndroidxPlayerParityTest` now plays both lanes.
+- `:rc-creation-coexistence-check` resolves AndroidX at alpha25, so its parity content moves to
+  the alpha25 API: the slider reserves its value with `MutableRemoteFloat.createReserved()` and
+  writes its touch expression through `RemoteComposeWriterAdapter.delegate`, as AndroidX's
+  `LazyRemoteString` and reserved-id constructors are no longer reachable.
+- `rc-player-protocol`'s `RcProfileOperations` takes alpha25's operation tables (the clip-path
+  modifier and the 3D operations in both experimental sets, text input and property bundles in
+  AndroidX's), which the writer's profiles read.
+- `rc-player-edit`'s Kotlin source writes a named image as
+  `RemoteImageBitmap.createNamedRemoteImageBitmap(name, bitmap)`; alpha25 dropped the
+  `rememberNamedRemoteImageBitmap(name) { bitmap }` overload.
+
+Not carried:
+
+- Upstream's `capture/RemoteComposeWriterAdapter.kt`: see above.
+- `RemoteModifier.prepareModifiers`: a layout's modifier is resolved to the fork writer's
+  `RemoteModifierData` (`resolveModifier`) and written with its `WriterOp`.
+- The `RemoteEnum<RemoteVisibility>` overload of `visibility`: `RemoteVisibility` is not in the
+  sources the fork is made from.
+- `painterRemoteAnimatedVector(Context, Int)` and `rememberRemoteAnimatedVectorPainter(Int)`: the
+  fork compiles that source into common code, which has no Android resources to read from.
+
+Each place has a `KMP (rc-players)` comment.
+
+`scripts/diff-upstream.sh --summary`, against the alpha25 `-sources.jar`s with
+`remote-creation-expression/src/test` from `72d1b1f9e0a` (the jars have no tests): 300 upstream
+files (29 of them tests), 152 identical, 92 differing, 56 not carried; 252 differing hunks, 171
+marked, 69 import-only, 12 unmarked. Against the alpha24 `-sources.jar`s (no tests) the fork
+before this refresh had 28 unmarked, so 16 went: the alpha25 copies carry the fork's changes as
+marked hunks, and upstream took the rest.
+
 ## alpha22 write side: component offscreen buffers and visibility functions
 
 Not a refresh: `b34eed8a88b` ("Add custom visibility animation support", in the alpha22 cut
@@ -1316,6 +1419,7 @@ to offer upstream, and the list is meant to shrink. Paths are package-relative (
 | `../remote-creation-writer/.../RemoteWriter.kt` + `RemoteDocumentWriter.kt` (`addTouchExpression`, `textMerge(outputId, …)`) + `ProtocolConstants.kt` (`TouchStop`) | A free-standing `TouchExpression` (opcode 157) into a reserved float, and a `TextMerge` into a reserved text id, as AndroidX's `RemoteComposeBuffer.addTouchExpression` / `textMerge(id, left, right)` write them; `Scroll`'s own touch expression is written through it, byte for byte as before | The fork wrote a touch expression only inside `Scroll`, so a drag control (a slider following `Touch.POSITION_X`, its value as a label) could be authored only against AndroidX's writer. `TouchExpressionWriteTest` (with AndroidX read-back) covers it. |
 | `layout/RemoteText.kt` (`dpDocumentFontSizeDp`) | In a `RemoteDensityBehavior.Dp` document a constant font size is written in dp, not the capture's pixels | **Upstream bug.** remote-core alpha22's `CoreText`/`TextLayout` multiply a literal font size by the host density in a DP document, as they do padding, so the pixels upstream writes drew text at density squared in the View player and the CMP player alike. A non-constant size stays the pixel expression, which the core reads unscaled. `DpDocumentFontSizeTest` covers it. |
 | `../remote-creation-writer/.../RemoteDocumentWriter.kt` (`startCanvas`, `endCanvas`, `valueComponentId`, `componentValue`, `addComponentValue`) | A `ComponentValue` written directly in a canvas's `CanvasContent` for the canvas names the content, as AndroidX's writer does (`lastComponentId`). Only where the writer writes a `CanvasContent`: documents up to API level 7, which is every profile for Android's platform players (`WIDGETS_V6`, `WIDGETS_V7`, `RcCaptureProfiles.launcherWidgets`) and `ANDROIDX7`; level 8 and above name the canvas, as before | **Port bug.** The port's canvas node passed its own id. Android 16's platform player draws a canvas that reads its measured size as nothing when the value names the canvas (Cadence's notification progress bar: 0 pixels) and draws it when it names the content; Android 17's, AndroidX's and rc-players' players read either. `PlatformPlayerComponentValueTest` (`:rc-widget-launcher`, on API 36 and 37) and `AndroidxPlayerParityTest.aCanvasSizeInALevel7DocumentNamesTheCanvasContent` cover it. |
+| `text/RemoteFontVariation.android.kt` (`toRemoteFontVariationSettings`) | Public (`@RestrictTo`), where upstream's is internal | The fork's Wear Material 3 typography (`RemoteTypographyTokens`) converts its font variations with it from another module; upstream's modules see each other's internals. |
 
 ## Upstream follow-ups
 
@@ -1336,10 +1440,6 @@ the structural feedback, in
   by the host density in a DP document. The fork writes dp there (local patch above); upstream
   should do the same, or the core should stop scaling. Upstream: `layout/RemoteText.kt`.
 
-- **A named state is declared once per canvas.** `withCanvasOperationsScope` restores the
-  variable cache at a canvas's end, named states included, so a name read in two canvases is two
-  variables with one name, and `setUserLocal*` reaches one. The fork's writer keeps one id per name
-  and type. Upstream: `capture/RemoteComposeCreationState.kt`.
 - **What a layout's content declares, AndroidX's player drops**, and **a component's size asked
   for after the component is never bound**: both in RC_CREATION_UPSTREAM.md.
 

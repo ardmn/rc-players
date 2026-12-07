@@ -18,6 +18,7 @@
 
 package ee.schimke.composeai.rccreation.compose.modifier
 
+import androidx.compose.runtime.Stable
 import ee.schimke.composeai.rccreation.common.RemoteLayerAttribute
 import ee.schimke.composeai.rccreation.common.RemoteModifierOperation
 import ee.schimke.composeai.rccreation.compose.layout.RemoteSize
@@ -27,13 +28,14 @@ import ee.schimke.composeai.rccreation.compose.shapes.RemoteRectangleShape
 import ee.schimke.composeai.rccreation.compose.shapes.RemoteRoundedCornerShape
 import ee.schimke.composeai.rccreation.compose.shapes.RemoteShape
 import ee.schimke.composeai.rccreation.compose.shapes.toDimension
+import ee.schimke.composeai.rccreation.compose.state.InternalRemoteStateScope
 import ee.schimke.composeai.rccreation.compose.state.RemoteCompositingStrategy
 import ee.schimke.composeai.rccreation.compose.state.RemoteFloat
 import ee.schimke.composeai.rccreation.compose.state.RemoteStateScope
 import ee.schimke.composeai.rccreation.compose.state.RemoteTileMode
 import ee.schimke.composeai.rccreation.compose.state.rf
 
-internal class GraphicsLayerModifier(
+internal data class GraphicsLayerModifier(
     val scaleX: RemoteFloat,
     val scaleY: RemoteFloat,
     val rotationX: RemoteFloat,
@@ -53,87 +55,88 @@ internal class GraphicsLayerModifier(
 
     // KMP (rc-players): `RemoteWriter` takes a `RemoteModifierOperation`, where upstream builds
     // `remote-creation-core`'s `RecordingModifier.Element`.
-    override fun RemoteStateScope.toRemoteModifierOperation(): RemoteModifierOperation {
-        val attributes = mutableListOf<RemoteLayerAttribute>()
-        fun float(id: Int, value: RemoteFloat, default: Float) {
-            if (value.floatId != default) {
-                attributes += RemoteLayerAttribute.FloatValue(id, value.floatId)
-            }
-        }
-        fun int(id: Int, value: Int, default: Int) {
-            if (value != default) attributes += RemoteLayerAttribute.IntValue(id, value)
-        }
-        float(Layer.SCALE_X, scaleX, 1f)
-        float(Layer.SCALE_Y, scaleY, 1f)
-        float(Layer.ROTATION_X, rotationX, 0f)
-        float(Layer.ROTATION_Y, rotationY, 0f)
-        float(Layer.ROTATION_Z, rotationZ, 0f)
-        float(Layer.TRANSFORM_ORIGIN_X, transformOriginX, 0f)
-        float(Layer.TRANSFORM_ORIGIN_Y, transformOriginY, 0f)
-        float(Layer.TRANSLATION_X, translationX, 0f)
-        float(Layer.TRANSLATION_Y, translationY, 0f)
-        float(Layer.SHADOW_ELEVATION, shadowElevation, 0f)
-        float(Layer.ALPHA, alpha, 1f)
-        float(Layer.CAMERA_DISTANCE, cameraDistance, 8f)
-        int(Layer.COMPOSITING_STRATEGY, compositingStrategy.value, 0)
-        if (renderEffect is RemoteBlurEffect) {
-            attributes +=
-                RemoteLayerAttribute.FloatValue(
-                    Layer.BLUR_RADIUS_X,
-                    renderEffect.radiusX,
-                )
-            attributes +=
-                RemoteLayerAttribute.FloatValue(
-                    Layer.BLUR_RADIUS_Y,
-                    renderEffect.radiusY,
-                )
-            val tileMode =
-                when (renderEffect.edgeTreatment) {
-                    RemoteTileMode.Clamp -> Layer.TILE_MODE_CLAMP
-                    RemoteTileMode.Repeated -> Layer.TILE_MODE_REPEATED
-                    RemoteTileMode.Mirror -> Layer.TILE_MODE_MIRROR
-                    RemoteTileMode.Decal -> Layer.TILE_MODE_DECAL
-                    else -> Layer.TILE_MODE_CLAMP
+    override fun RemoteStateScope.toRemoteModifierOperation(): RemoteModifierOperation =
+        with(this as InternalRemoteStateScope) {
+            val attributes = mutableListOf<RemoteLayerAttribute>()
+            fun float(id: Int, value: RemoteFloat, default: Float) {
+                if (value.floatId != default) {
+                    attributes += RemoteLayerAttribute.FloatValue(id, value.floatId)
                 }
-            attributes +=
-                RemoteLayerAttribute.IntValue(
-                    Layer.BLUR_TILE_MODE,
-                    tileMode,
-                )
-        }
-        when (shape) {
-            RemoteCircleShape ->
+            }
+            fun int(id: Int, value: Int, default: Int) {
+                if (value != default) attributes += RemoteLayerAttribute.IntValue(id, value)
+            }
+            float(Layer.SCALE_X, scaleX, 1f)
+            float(Layer.SCALE_Y, scaleY, 1f)
+            float(Layer.ROTATION_X, rotationX, 0f)
+            float(Layer.ROTATION_Y, rotationY, 0f)
+            float(Layer.ROTATION_Z, rotationZ, 0f)
+            float(Layer.TRANSFORM_ORIGIN_X, transformOriginX, 0f)
+            float(Layer.TRANSFORM_ORIGIN_Y, transformOriginY, 0f)
+            float(Layer.TRANSLATION_X, translationX, 0f)
+            float(Layer.TRANSLATION_Y, translationY, 0f)
+            float(Layer.SHADOW_ELEVATION, shadowElevation, 0f)
+            float(Layer.ALPHA, alpha, 1f)
+            float(Layer.CAMERA_DISTANCE, cameraDistance, 8f)
+            int(Layer.COMPOSITING_STRATEGY, compositingStrategy.value, 0)
+            if (renderEffect is RemoteBlurEffect) {
                 attributes +=
-                    RemoteLayerAttribute.IntValue(
-                        Layer.SHAPE,
-                        Layer.SHAPE_CIRCLE,
-                    )
-            RemoteRectangleShape ->
-                attributes +=
-                    RemoteLayerAttribute.IntValue(
-                        Layer.SHAPE,
-                        Layer.SHAPE_RECT,
-                    )
-            is RemoteRoundedCornerShape -> {
-                val component = remoteComponent()
-                val remoteSize = RemoteSize(component.width, component.height)
-                attributes +=
-                    RemoteLayerAttribute.IntValue(
-                        Layer.SHAPE,
-                        Layer.SHAPE_ROUND_RECT,
+                    RemoteLayerAttribute.FloatValue(
+                        Layer.BLUR_RADIUS_X,
+                        renderEffect.radiusX,
                     )
                 attributes +=
                     RemoteLayerAttribute.FloatValue(
-                        Layer.SHAPE_RADIUS,
-                        shape.topStart
-                            .toDimension(remoteSize, remoteDensity, densityBehavior)
-                            .floatId,
+                        Layer.BLUR_RADIUS_Y,
+                        renderEffect.radiusY,
+                    )
+                val tileMode =
+                    when (renderEffect.edgeTreatment) {
+                        RemoteTileMode.Clamp -> Layer.TILE_MODE_CLAMP
+                        RemoteTileMode.Repeated -> Layer.TILE_MODE_REPEATED
+                        RemoteTileMode.Mirror -> Layer.TILE_MODE_MIRROR
+                        RemoteTileMode.Decal -> Layer.TILE_MODE_DECAL
+                        else -> Layer.TILE_MODE_CLAMP
+                    }
+                attributes +=
+                    RemoteLayerAttribute.IntValue(
+                        Layer.BLUR_TILE_MODE,
+                        tileMode,
                     )
             }
-            else -> Unit
+            when (shape) {
+                RemoteCircleShape ->
+                    attributes +=
+                        RemoteLayerAttribute.IntValue(
+                            Layer.SHAPE,
+                            Layer.SHAPE_CIRCLE,
+                        )
+                RemoteRectangleShape ->
+                    attributes +=
+                        RemoteLayerAttribute.IntValue(
+                            Layer.SHAPE,
+                            Layer.SHAPE_RECT,
+                        )
+                is RemoteRoundedCornerShape -> {
+                    val component = remoteComponent()
+                    val remoteSize = RemoteSize(component.width, component.height)
+                    attributes +=
+                        RemoteLayerAttribute.IntValue(
+                            Layer.SHAPE,
+                            Layer.SHAPE_ROUND_RECT,
+                        )
+                    attributes +=
+                        RemoteLayerAttribute.FloatValue(
+                            Layer.SHAPE_RADIUS,
+                            shape.topStart
+                                .toDimension(remoteSize, density, densityBehavior)
+                                .floatId,
+                        )
+                }
+                else -> Unit
+            }
+            return RemoteModifierOperation.GraphicsLayer(attributes)
         }
-        return RemoteModifierOperation.GraphicsLayer(attributes)
-    }
 }
 
 /**
@@ -164,6 +167,7 @@ internal class GraphicsLayerModifier(
  * @param renderEffect [RemoteRenderEffect] to apply, or null
  * @return a [RemoteModifier] that applies the graphics layer effects
  */
+@Stable
 public fun RemoteModifier.graphicsLayer(
     scaleX: RemoteFloat = 1f.rf,
     scaleY: RemoteFloat = 1f.rf,

@@ -298,6 +298,53 @@ public object RcDocumentCodec {
       RcDocument(header, operations.drop(1))
     }
 
+  /**
+   * Decodes the top-level operations in [bytes] from [start] until [end], as [decode] does
+   * (built-in table, this player's API level and profile), and reports each one's byte span and the
+   * id fields inside it to [sink]. Unlike [decode], the header is not required: any whole run of a
+   * document's operations can be scanned, which is what lets an edited document be indexed by
+   * scanning only its new bytes.
+   */
+  public fun scan(
+    bytes: ByteArray,
+    sink: RcWireScanSink,
+    start: Int = 0,
+    end: Int = bytes.size,
+    limits: RcWireLimits = RcWireLimits(),
+  ) {
+    require(start in 0..end && end <= bytes.size) { "Invalid scan range $start..$end" }
+    if (bytes.size > limits.maxDocumentBytes) {
+      throw RcWireException(0, message = "Document exceeds ${limits.maxDocumentBytes} bytes")
+    }
+    val input =
+      RcWireReader(
+        bytes,
+        limits,
+        idRemapper = null,
+        libraryApiLevel = 8,
+        profile = RcWireProfiles.ANDROIDX_EXPERIMENTAL,
+        startOffset = start,
+        endOffset = end,
+      )
+    input.idObserver = sink
+    val operationBudget = RcOperationBudget(limits.maxOperations)
+    while (input.remaining > 0) {
+      val opcodeOffset = input.offset
+      val opcode = input.readU8("opcode")
+      operationBudget.consume(opcodeOffset, opcode, "Document")
+      val codec =
+        codecs[opcode]
+          ?: throw RcWireException(
+            opcodeOffset,
+            opcode,
+            fieldName = "opcode",
+            message = "Unsupported operation",
+          )
+      val operation = input.inOperation(opcode, codec.spec.name) { decodeUnchecked(codec, this) }
+      sink.operation(opcodeOffset, input.offset, operation)
+    }
+  }
+
   /** Decodes an unframed operation body used by macro definitions. */
   public fun decodeOperations(
     bytes: ByteArray,
@@ -790,7 +837,10 @@ private fun RcWireReader.readTextStyleProperties(field: String): List<RcTextStyl
     val propertyField = "$field[$index]"
     when (val id = readU8("$propertyField.id")) {
       in textStyleIdProperties ->
-        RcTextStyleProperty.IntValue(id, resolveId(readInt("$propertyField.value")))
+        RcTextStyleProperty.IntValue(
+          id,
+          readInt("$propertyField.value").let { resolveId(it, offset - 4, RcWireIdField.FULL) },
+        )
       in textStyleIntProperties -> RcTextStyleProperty.IntValue(id, readInt("$propertyField.value"))
       in textStyleFloatProperties ->
         RcTextStyleProperty.FloatValue(id, readFloatWord("$propertyField.value"))
@@ -1774,6 +1824,7 @@ private object ColorExpressionCodec : RcOperationCodec<RcColorExpression> {
    */
   override fun decode(input: RcWireReader): RcColorExpression {
     val outId = input.readDeclaredId("outId")
+    val modeOffset = input.offset
     var modeAndAlpha = input.readInt("modeAndAlpha")
     val mode = modeAndAlpha and 0xff
     fun color(field: String, isId: Boolean) =
@@ -1790,7 +1841,9 @@ private object ColorExpressionCodec : RcOperationCodec<RcColorExpression> {
         )
       else -> {
         if (mode == 6) {
-          modeAndAlpha = (input.resolveId(modeAndAlpha shr 16) shl 16) or (modeAndAlpha and 0xffff)
+          modeAndAlpha =
+            (input.resolveId(modeAndAlpha shr 16, modeOffset, RcWireIdField.HIGH16) shl 16) or
+              (modeAndAlpha and 0xffff)
         }
         RcColorExpression(outId, modeAndAlpha, float("first"), float("second"), float("third"))
       }
@@ -1862,7 +1915,8 @@ private object IntegerExpressionCodec : RcOperationCodec<RcIntegerExpression> {
       mask,
       List(count) {
         val value = input.readInt("values[$it]")
-        if (it < 32 && (1 shl it) and mask != 0 && value < 0x10000) input.resolveId(value)
+        if (it < 32 && (1 shl it) and mask != 0 && value < 0x10000)
+          input.resolveId(value, input.offset - 4, RcWireIdField.FULL)
         else value
       },
     )
@@ -2095,14 +2149,18 @@ private object IdLookupCodec : RcOperationCodec<RcIdLookup> {
 /**
  * AndroidX `PaintBundle.resolveIds`: the ids a paint bundle names — colour, colour filter, shader,
  * typeface and texture ids, gradient colour registers, font-axis tags — and the NaN-boxed float ids
- * in its stroke, alpha, text size, matrix, gradient and path-effect values, moved by [resolve] as a
- * remapping reader reads them. A bundle that runs short is left as far as it was read.
+ * in its stroke, alpha, text size, matrix, gradient and path-effect values, moved by [resolveAt] as
+ * a remapping reader reads them. A bundle that runs short is left as far as it was read.
  */
-private fun resolvePaintIds(words: IntArray, resolve: (Int) -> Int) {
+private fun resolvePaintIds(words: IntArray, resolveAt: (id: Int, index: Int, kind: Int) -> Int) {
   fun resolveFloat(at: Int) {
     val word = RcFloatWord(words[at])
     val id = word.referencedId ?: return
-    words[at] = (word.bits and 0xffc00000.toInt()) or (resolve(id) and 0x003fffff)
+    words[at] =
+      (word.bits and 0xffc00000.toInt()) or (resolveAt(id, at, RcWireIdField.LOW22) and 0x003fffff)
+  }
+  fun resolveWord(at: Int) {
+    words[at] = resolveAt(words[at], at, RcWireIdField.FULL)
   }
   var i = 0
   try {
@@ -2119,13 +2177,12 @@ private fun resolvePaintIds(words: IntArray, resolve: (Int) -> Int) {
         19,
         20,
         24,
-        26 -> words[i] = resolve(words[i]).also { i++ }
+        26 -> resolveWord(i++)
         4,
         13 -> i++
         23 ->
           repeat(command shr 16) {
-            words[i] = resolve(words[i])
-            i++
+            resolveWord(i++)
             resolveFloat(i++)
           }
         11 -> {
@@ -2133,7 +2190,7 @@ private fun resolvePaintIds(words: IntArray, resolve: (Int) -> Int) {
           val control = words[i++]
           val registers = 0xffff and (control shr 16)
           repeat(0xff and control) { j ->
-            if (registers and (1 shl j) != 0) words[i] = resolve(words[i])
+            if (registers and (1 shl j) != 0) resolveWord(i)
             i++
           }
           repeat(words[i++]) { resolveFloat(i++) }
@@ -2160,8 +2217,9 @@ private object PaintDataCodec : RcOperationCodec<RcPaintData> {
   override fun decode(input: RcWireReader): RcPaintData {
     val count = input.readCount("words.count", input.limits.maxPaintWords)
     if (count == 0) input.fail("words.count", "AndroidX PaintBundle requires at least one word")
+    val wordsOffset = input.offset
     val words = IntArray(count) { input.readInt("words[$it]") }
-    resolvePaintIds(words, input::resolveId)
+    resolvePaintIds(words) { id, index, kind -> input.resolveId(id, wordsOffset + 4 * index, kind) }
     return RcPaintData(words.toList())
   }
 
@@ -2228,7 +2286,9 @@ private object PathDataCodec : RcOperationCodec<RcPathData> {
     // The id shares its word with the winding rule; a remapping reader moves only the id.
     val packed = input.readInt("idAndWinding")
     val idAndWinding =
-      (packed and 0xff000000.toInt()) or (input.resolveId(packed and 0x00ffffff) and 0x00ffffff)
+      (packed and 0xff000000.toInt()) or
+        (input.resolveId(packed and 0x00ffffff, input.offset - 4, RcWireIdField.LOW24) and
+          0x00ffffff)
     val count = input.readCount("words.count", input.limits.maxPathWords)
     return RcPathData(idAndWinding, List(count) { input.readFloatWord("words[$it]") })
   }

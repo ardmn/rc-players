@@ -21,7 +21,6 @@ import androidx.compose.runtime.Composable
 import ee.schimke.composeai.rccreation.common.Custom.CustomProperty
 import ee.schimke.composeai.rccreation.compose.capture.RemoteComposeCreationState
 import ee.schimke.composeai.rccreation.compose.modifier.RemoteModifier
-import ee.schimke.composeai.rccreation.compose.state.BaseRemoteState
 import ee.schimke.composeai.rccreation.compose.state.RemoteBoolean
 import ee.schimke.composeai.rccreation.compose.state.RemoteColor
 import ee.schimke.composeai.rccreation.compose.state.RemoteDp
@@ -29,6 +28,9 @@ import ee.schimke.composeai.rccreation.compose.state.RemoteFloat
 import ee.schimke.composeai.rccreation.compose.state.RemoteImageBitmap
 import ee.schimke.composeai.rccreation.compose.state.RemoteInt
 import ee.schimke.composeai.rccreation.compose.state.RemoteString
+import ee.schimke.composeai.rccreation.compose.state.RemoteValue
+import ee.schimke.composeai.rccreation.document.RemoteCustomProperty
+import ee.schimke.composeai.rccreation.document.mvf
 
 internal class RemoteCustomComponentNode : RemoteComposeNode() {
     var name: String = ""
@@ -84,53 +86,57 @@ public fun RemoteCustomComponent(
 /** An entry representing a single custom property or return binding. */
 internal sealed class CustomPropertyEntry {
     abstract val id: Short
-    open val state: BaseRemoteState<*>?
+    open val state: RemoteValue<*>?
         get() = null
 
-    abstract fun toCustomProperty(creationState: RemoteComposeCreationState): CustomProperty
+    abstract fun toCustomProperty(creationState: RemoteComposeCreationState): RemoteCustomProperty
 }
 
 internal class IntPropertyEntry(
     override val id: Short,
     val value: Int,
 ) : CustomPropertyEntry() {
-    override fun toCustomProperty(creationState: RemoteComposeCreationState): CustomProperty =
-        CustomProperty(id, CustomProperty.INT_PROP, value)
+    override fun toCustomProperty(creationState: RemoteComposeCreationState): RemoteCustomProperty =
+        RemoteCustomProperty(id, CustomProperty.INT_PROP, value)
 }
 
 internal class FloatPropertyEntry(
     override val id: Short,
     val value: Float,
 ) : CustomPropertyEntry() {
-    override fun toCustomProperty(creationState: RemoteComposeCreationState): CustomProperty =
-        CustomProperty(id, CustomProperty.FLOAT_PROP, value)
+    override fun toCustomProperty(creationState: RemoteComposeCreationState): RemoteCustomProperty =
+        RemoteCustomProperty(id, CustomProperty.FLOAT_PROP, value.mvf)
 }
 
 internal class StringPropertyEntry(
     override val id: Short,
     val value: String,
 ) : CustomPropertyEntry() {
-    override fun toCustomProperty(creationState: RemoteComposeCreationState): CustomProperty =
-        CustomProperty(id, CustomProperty.STRING_PROP, creationState.document.addText(value))
+    override fun toCustomProperty(creationState: RemoteComposeCreationState): RemoteCustomProperty =
+        RemoteCustomProperty(
+            id,
+            CustomProperty.STRING_PROP,
+            creationState.document.addText(value).id,
+        )
 }
 
 internal class BooleanPropertyEntry(
     override val id: Short,
     val value: Boolean,
 ) : CustomPropertyEntry() {
-    override fun toCustomProperty(creationState: RemoteComposeCreationState): CustomProperty =
-        CustomProperty(id, CustomProperty.INT_PROP, if (value) 1 else 0)
+    override fun toCustomProperty(creationState: RemoteComposeCreationState): RemoteCustomProperty =
+        RemoteCustomProperty(id, CustomProperty.INT_PROP, if (value) 1 else 0)
 }
 
 internal class RemoteFloatPropertyEntry(
     override val id: Short,
     override val state: RemoteFloat,
 ) : CustomPropertyEntry() {
-    override fun toCustomProperty(creationState: RemoteComposeCreationState): CustomProperty =
-        CustomProperty(
+    override fun toCustomProperty(creationState: RemoteComposeCreationState): RemoteCustomProperty =
+        RemoteCustomProperty(
             id,
             CustomProperty.FLOAT_PROP,
-            state.getFloatIdForCreationState(creationState),
+            creationState.getMaybeVariableFloat(state),
         )
 }
 
@@ -138,22 +144,26 @@ internal class RemoteStringPropertyEntry(
     override val id: Short,
     override val state: RemoteString,
 ) : CustomPropertyEntry() {
-    override fun toCustomProperty(creationState: RemoteComposeCreationState): CustomProperty =
-        CustomProperty(id, CustomProperty.STRING_PROP, state.getIdForCreationState(creationState))
+    override fun toCustomProperty(creationState: RemoteComposeCreationState): RemoteCustomProperty =
+        RemoteCustomProperty(
+            id,
+            CustomProperty.STRING_PROP,
+            creationState.getId(state),
+        )
 }
 
 internal class RemoteIntPropertyEntry(
     override val id: Short,
     override val state: RemoteInt,
 ) : CustomPropertyEntry() {
-    override fun toCustomProperty(creationState: RemoteComposeCreationState): CustomProperty =
+    override fun toCustomProperty(creationState: RemoteComposeCreationState): RemoteCustomProperty =
         if (state.hasConstantValue) {
-            CustomProperty(id, CustomProperty.INT_PROP, state.constantValue)
+            RemoteCustomProperty(id, CustomProperty.INT_PROP, state.constantValue)
         } else {
-            CustomProperty(
+            RemoteCustomProperty(
                 id,
                 CustomProperty.INT_ID_PROP,
-                state.getIdForCreationState(creationState),
+                creationState.getId(state),
             )
         }
 }
@@ -162,14 +172,14 @@ internal class RemoteColorPropertyEntry(
     override val id: Short,
     override val state: RemoteColor,
 ) : CustomPropertyEntry() {
-    override fun toCustomProperty(creationState: RemoteComposeCreationState): CustomProperty =
+    override fun toCustomProperty(creationState: RemoteComposeCreationState): RemoteCustomProperty =
         if (state.hasConstantValue) {
-            CustomProperty(id, CustomProperty.COLOR_PROP, state.constantValue)
+            RemoteCustomProperty(id, CustomProperty.COLOR_PROP, state.constantValue)
         } else {
-            CustomProperty(
+            RemoteCustomProperty(
                 id,
                 CustomProperty.COLOR_ID_PROP,
-                state.getIdForCreationState(creationState),
+                creationState.getId(state),
             )
         }
 }
@@ -178,14 +188,14 @@ internal class RemoteBooleanPropertyEntry(
     override val id: Short,
     override val state: RemoteBoolean,
 ) : CustomPropertyEntry() {
-    override fun toCustomProperty(creationState: RemoteComposeCreationState): CustomProperty =
+    override fun toCustomProperty(creationState: RemoteComposeCreationState): RemoteCustomProperty =
         if (state.hasConstantValue) {
-            CustomProperty(id, CustomProperty.INT_PROP, if (state.constantValue) 1 else 0)
+            RemoteCustomProperty(id, CustomProperty.INT_PROP, if (state.constantValue) 1 else 0)
         } else {
-            CustomProperty(
+            RemoteCustomProperty(
                 id,
                 CustomProperty.INT_ID_PROP,
-                state.toRemoteInt().getIdForCreationState(creationState),
+                creationState.getId(state.toRemoteInt()),
             )
         }
 }
@@ -194,19 +204,23 @@ internal class RemoteImageBitmapPropertyEntry(
     override val id: Short,
     override val state: RemoteImageBitmap,
 ) : CustomPropertyEntry() {
-    override fun toCustomProperty(creationState: RemoteComposeCreationState): CustomProperty =
-        CustomProperty(id, CustomProperty.INT_PROP, state.getIdForCreationState(creationState))
+    override fun toCustomProperty(creationState: RemoteComposeCreationState): RemoteCustomProperty =
+        RemoteCustomProperty(
+            id,
+            CustomProperty.INT_PROP,
+            creationState.getId(state),
+        )
 }
 
 internal class RemoteFloatReturnEntry(
     override val id: Short,
     override val state: RemoteFloat,
 ) : CustomPropertyEntry() {
-    override fun toCustomProperty(creationState: RemoteComposeCreationState): CustomProperty =
-        CustomProperty(
+    override fun toCustomProperty(creationState: RemoteComposeCreationState): RemoteCustomProperty =
+        RemoteCustomProperty(
             id,
             CustomProperty.FLOAT_RETURN,
-            state.getFloatIdForCreationState(creationState),
+            creationState.getMaybeVariableFloat(state),
         )
 }
 
@@ -214,35 +228,47 @@ internal class RemoteStringReturnEntry(
     override val id: Short,
     override val state: RemoteString,
 ) : CustomPropertyEntry() {
-    override fun toCustomProperty(creationState: RemoteComposeCreationState): CustomProperty =
-        CustomProperty(id, CustomProperty.TEXT_RETURN, state.getIdForCreationState(creationState))
+    override fun toCustomProperty(creationState: RemoteComposeCreationState): RemoteCustomProperty =
+        RemoteCustomProperty(
+            id,
+            CustomProperty.TEXT_RETURN,
+            creationState.getId(state),
+        )
 }
 
 internal class RemoteIntReturnEntry(
     override val id: Short,
     override val state: RemoteInt,
 ) : CustomPropertyEntry() {
-    override fun toCustomProperty(creationState: RemoteComposeCreationState): CustomProperty =
-        CustomProperty(id, CustomProperty.INT_RETURN, state.getIdForCreationState(creationState))
+    override fun toCustomProperty(creationState: RemoteComposeCreationState): RemoteCustomProperty =
+        RemoteCustomProperty(
+            id,
+            CustomProperty.INT_RETURN,
+            creationState.getId(state),
+        )
 }
 
 internal class RemoteColorReturnEntry(
     override val id: Short,
     override val state: RemoteColor,
 ) : CustomPropertyEntry() {
-    override fun toCustomProperty(creationState: RemoteComposeCreationState): CustomProperty =
-        CustomProperty(id, CustomProperty.COLOR_RETURN, state.getIdForCreationState(creationState))
+    override fun toCustomProperty(creationState: RemoteComposeCreationState): RemoteCustomProperty =
+        RemoteCustomProperty(
+            id,
+            CustomProperty.COLOR_RETURN,
+            creationState.getId(state),
+        )
 }
 
 internal class RemoteBooleanReturnEntry(
     override val id: Short,
     override val state: RemoteBoolean,
 ) : CustomPropertyEntry() {
-    override fun toCustomProperty(creationState: RemoteComposeCreationState): CustomProperty =
-        CustomProperty(
+    override fun toCustomProperty(creationState: RemoteComposeCreationState): RemoteCustomProperty =
+        RemoteCustomProperty(
             id,
             CustomProperty.INT_RETURN,
-            state.toRemoteInt().getIdForCreationState(creationState),
+            creationState.getId(state.toRemoteInt()),
         )
 }
 
@@ -253,7 +279,7 @@ public class RemoteCustomPropertiesScope
 public constructor(private val creationState: RemoteComposeCreationState? = null) {
     internal val entries = mutableListOf<CustomPropertyEntry>()
 
-    internal val properties: List<CustomProperty>
+    internal val properties: List<RemoteCustomProperty>
         get() {
             val state =
                 creationState ?: error("creationState required to evaluate properties eagerly")

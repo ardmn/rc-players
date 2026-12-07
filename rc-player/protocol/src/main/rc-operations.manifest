@@ -11,6 +11,10 @@
 # EventHandlerModifierOperation) and reserves 110-118 and 120 for the 3D protocol (PROTOCOL_3D.md):
 # constants with no reader in any AndroidX profile, so unavailable here. :rc-player-3d decodes them
 # as an extension under the same numbers.
+# 60, 95, 96 and 109 (LAYOUT_TEXT_INPUT, MODIFIER_PROPERTY_BUNDLE, PROPERTY_BUNDLE_LOOKUP,
+# MODIFIER_CLIP_PATH) are new in 1.0.0-alpha25, registered only in its experimental V7 reader set;
+# the player has no codec for them yet, so unavailable here. alpha25 also registers the 3D
+# opcodes in that set, which :rc-player-3d already decodes as an extension.
 0|HEADER|0|implemented|Header
 2|COMPONENT_START|6|implemented|ComponentStart
 4|LOAD_BITMAP|4|unavailable|-
@@ -37,6 +41,7 @@
 57|DRAW_TEXT_ON_CIRCLE|3|implemented_upstream_unavailable|DrawTextOnCircle
 58|MODIFIER_PADDING|6|implemented|PaddingModifierOperation
 59|MODIFIER_CLICK|6|implemented|ClickModifierOperation
+60|LAYOUT_TEXT_INPUT|8|unavailable|TextInputLayout
 63|THEME|1|implemented|Theme
 64|CLICK_AREA|7|implemented|ClickArea
 65|ROOT_CONTENT_BEHAVIOR|1|implemented|RootContentBehavior
@@ -46,6 +51,8 @@
 81|ANIMATED_FLOAT|8|implemented|FloatExpression
 83|MODIFIER_MULTI_CLICK|6|implemented|MultiClickModifier
 93|LAYOUT_CUSTOM|6|implemented|Custom
+95|MODIFIER_PROPERTY_BUNDLE|8|unavailable|PropertyBundleModifierOperation
+96|PROPERTY_BUNDLE_LOOKUP|8|unavailable|PropertyBundleLookupOperation
 100|MODIFIER_EVENT_HANDLER|8|unavailable|EventHandlerModifierOperation
 101|DATA_BITMAP|4|implemented|BitmapData
 102|DATA_TEXT|1|implemented|TextData
@@ -55,6 +62,7 @@
 106|MATRIX_FROM_MESH_2D|2|implemented|MatrixFromMesh2D
 107|MODIFIER_BORDER|6|implemented|BorderModifierOperation
 108|MODIFIER_CLIP_RECT|6|implemented|ClipRectModifierOperation
+109|MODIFIER_CLIP_PATH|8|unavailable|ClipPathModifierOperation
 110|DEFINE_MESH_3D|8|unavailable|-
 111|SET_CAMERA_3D|8|unavailable|-
 112|MATRIX_3D_OP|8|unavailable|-

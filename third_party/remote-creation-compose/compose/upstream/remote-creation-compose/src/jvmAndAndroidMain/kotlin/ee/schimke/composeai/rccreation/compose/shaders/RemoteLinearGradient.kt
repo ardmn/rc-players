@@ -22,7 +22,6 @@ package ee.schimke.composeai.rccreation.compose.shaders
 import androidx.annotation.RestrictTo
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
-import ee.schimke.composeai.rccreation.common.PaintBundle
 import ee.schimke.composeai.rccreation.compose.capture.RemoteComposeCreationState
 import ee.schimke.composeai.rccreation.compose.layout.RemoteOffset
 import ee.schimke.composeai.rccreation.compose.layout.RemoteSize
@@ -32,7 +31,7 @@ import ee.schimke.composeai.rccreation.compose.state.RemoteStateScope
 import ee.schimke.composeai.rccreation.compose.state.RemoteTileMode
 import ee.schimke.composeai.rccreation.compose.state.rf
 import ee.schimke.composeai.rccreation.compose.util.fastMap
-import kotlin.collections.toFloatArray
+import ee.schimke.composeai.rccreation.document.RemotePaintWriter
 
 /**
  * Creates a linear gradient with the provided colors along the given start and end coordinates. The
@@ -160,7 +159,7 @@ public fun RemoteBrush.Companion.horizontalGradient(
  * ```
  *
  * @param colorStops Colors and offsets to determine how the colors are dispersed throughout the
- *   vertical gradient
+ *   horizontal gradient
  * @param startX Starting x position of the horizontal gradient. Defaults to 0 which represents the
  *   left of the drawing area
  * @param endX Ending x position of the horizontal gradient. Defaults to [Float.POSITIVE_INFINITY]
@@ -237,7 +236,7 @@ public fun RemoteBrush.Companion.verticalGradient(
  * ```
  *
  * @param colorStops Colors and offsets to determine how the colors are dispersed throughout the
- *   vertical gradient
+ *   horizontal gradient
  * @param startY Starting y position of the vertical gradient. Defaults to 0 which represents the
  *   top of the drawing area
  * @param endY Ending y position of the vertical gradient. Defaults to [Float.POSITIVE_INFINITY]
@@ -272,7 +271,7 @@ public class RemoteLinearShader(
     public val positions: List<RemoteFloat>?,
     public val tileMode: RemoteTileMode,
 ) : RemoteShader() {
-    override fun apply(creationState: RemoteComposeCreationState, paintBundle: PaintBundle) {
+    override fun apply(creationState: RemoteComposeCreationState, paintWriter: RemotePaintWriter) {
         var mask = 0
         val colorsArray =
             IntArray(colors.size) { i ->
@@ -282,20 +281,20 @@ public class RemoteLinearShader(
                     constantValue
                 } else {
                     mask = mask or (1 shl i)
-                    color.getIdForCreationState(creationState)
+                    creationState.getId(color)
                 }
             }
-        val positionsArray =
-            positions?.fastMap { it.getFloatIdForCreationState(creationState) }?.toFloatArray()
+        @Suppress("PrimitiveInCollection")
+        val stopsList = positions?.fastMap { creationState.getMaybeVariableFloat(it) }
 
-        paintBundle.setLinearGradient(
+        paintWriter.setLinearGradient(
             colorsArray,
             mask,
-            positionsArray,
-            x0.getFloatIdForCreationState(creationState),
-            y0.getFloatIdForCreationState(creationState),
-            x1.getFloatIdForCreationState(creationState),
-            y1.getFloatIdForCreationState(creationState),
+            stopsList,
+            creationState.getMaybeVariableFloat(x0),
+            creationState.getMaybeVariableFloat(y0),
+            creationState.getMaybeVariableFloat(x1),
+            creationState.getMaybeVariableFloat(y1),
             tileMode.value,
         )
     }

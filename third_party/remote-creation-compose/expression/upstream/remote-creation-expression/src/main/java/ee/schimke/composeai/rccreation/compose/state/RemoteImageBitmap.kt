@@ -23,64 +23,34 @@ import ee.schimke.composeai.rccreation.common.ImageAttribute.IMAGE_HEIGHT
 import ee.schimke.composeai.rccreation.common.ImageAttribute.IMAGE_WIDTH
 import ee.schimke.composeai.rccreation.common.NamedVariable
 import ee.schimke.composeai.rccreation.compose.capture.RemoteComposeCreationState
+import ee.schimke.composeai.rccreation.document.RemoteBitmapId
+import ee.schimke.composeai.rccreation.document.floatArrayOf
 import kotlin.jvm.JvmStatic
+import kotlin.reflect.KClass
+
+/** Provides a [RemoteBitmapId] for a [RemoteImageBitmap] when written into [creationState]. */
+@RestrictTo(RestrictTo.Scope.LIBRARY_GROUP)
+public fun interface BitmapIdProvider {
+    public fun provide(creationState: RemoteComposeCreationState): RemoteBitmapId
+}
 
 /**
- * Abstract base class for all remote bitmap representations in Compose Remote.
+ * Read-only supertype for all remote bitmap representations in Compose Remote.
  *
- * `RemoteImageBitmap` represents an image value that can be a constant, a named variable, or an
+ * [RemoteImageBitmap] represents an image value that can be a constant, a named variable, or an
  * offscreen buffer.
+ *
+ * Comparing [RemoteImageBitmap] values with `==` checks structural equality (matching constant
+ * values or expression DAGs), whereas [MutableRemoteImageBitmap] instances compare by identity; see
+ * [RemoteValue].
  */
 @Stable
-public open class RemoteImageBitmap
-internal constructor(
-    public override val constantValueOrNull: Any?,
-    cacheKey: RemoteStateCacheKey,
-    internal val idProvider: ((creationState: RemoteComposeCreationState) -> Int)? = null,
-) : BaseRemoteState<Any>(cacheKey) {
-
-    internal override fun writeToDocument(creationState: RemoteComposeCreationState): Int =
-        idProvider?.invoke(creationState)
-            ?: error(
-                "RemoteImageBitmap subclass must implement writeToDocument or supply idProvider",
-            )
-
-    internal enum class OperationKey {
-        Width,
-        Height,
-    }
-
+public sealed interface RemoteImageBitmap : RemoteValue<Any> {
     /** The width of the bitmap as represented in the remote document. */
     public val width: RemoteFloat
-        get() {
-            return RemoteFloat(
-                null,
-                cacheKey = RemoteOperationCacheKey.create(OperationKey.Width, this),
-            ) { creationState ->
-                floatArrayOf(
-                    creationState.document.bitmapAttribute(
-                        getIdForCreationState(creationState),
-                        IMAGE_WIDTH,
-                    ),
-                )
-            }
-        }
 
     /** The height of the bitmap as represented in the remote document. */
     public val height: RemoteFloat
-        get() {
-            return RemoteFloat(
-                null,
-                cacheKey = RemoteOperationCacheKey.create(OperationKey.Height, this),
-            ) { creationState ->
-                floatArrayOf(
-                    creationState.document.bitmapAttribute(
-                        getIdForCreationState(creationState),
-                        IMAGE_HEIGHT,
-                    ),
-                )
-            }
-        }
 
     public companion object {
         /**
@@ -91,29 +61,29 @@ internal constructor(
          */
         @RestrictTo(RestrictTo.Scope.LIBRARY_GROUP)
         public fun createForId(id: Int): RemoteImageBitmap =
-            RemoteImageBitmap(
+            RemoteImageBitmapImpl(
                 constantValueOrNull = null,
                 cacheKey = RemoteStateIdKey(id),
-                idProvider = { id },
+                idProvider = { RemoteBitmapId(id) },
             )
 
         /**
          * Creates a named [RemoteImageBitmap] backed by an image [url].
          *
          * Defaults to `1x1` dimensions for compatibility with existing players. Pass explicit width
-         * and height or use the `IntSize` extension overload to instruct updated players to take
-         * the actual size from the loaded image.
+         * and height to the overloaded factory to instruct updated players to take the actual size
+         * from the loaded image.
          *
          * @param name unique name to identify this state within its [domain]
          * @param url URL of the image
-         * @param domain domain for the named state, defaults to [RemoteState.Domain.User]
+         * @param domain domain for the named state, defaults to [RemoteValue.Domain.User]
          * @return a [RemoteImageBitmap] for the named bitmap
          */
         @JvmStatic
         public fun createNamedRemoteImageBitmap(
             name: String,
             url: String,
-            domain: RemoteState.Domain = RemoteState.Domain.User,
+            domain: RemoteValue.Domain = RemoteValue.Domain.User,
         ): RemoteImageBitmap = createNamedRemoteImageBitmap(name, url, 1, 1, domain)
 
         /**
@@ -126,7 +96,7 @@ internal constructor(
          *   dimensions
          * @param height expected height of the bitmap in pixels, or 0 to use the loaded image's
          *   dimensions
-         * @param domain domain for the named state, defaults to [RemoteState.Domain.User]
+         * @param domain domain for the named state, defaults to [RemoteValue.Domain.User]
          * @return a [RemoteImageBitmap] for the named bitmap
          */
         @JvmStatic
@@ -136,19 +106,19 @@ internal constructor(
             url: String,
             width: Int,
             height: Int,
-            domain: RemoteState.Domain = RemoteState.Domain.User,
+            domain: RemoteValue.Domain = RemoteValue.Domain.User,
         ): RemoteImageBitmap =
-            RemoteImageBitmap(
+            RemoteImageBitmapImpl(
                 constantValueOrNull = null,
                 cacheKey = RemoteNamedCacheKey(domain, name),
                 idProvider = { creationState ->
-                    val id = creationState.document.addBitmapUrl(url, width, height)
+                    val bitmapId = creationState.document.addBitmapUrl(url, width, height)
                     creationState.document.setNamedVariable(
-                        id,
+                        bitmapId.id,
                         domain.prefixed(name),
                         NamedVariable.IMAGE_TYPE,
                     )
-                    id
+                    bitmapId
                 },
             )
 
@@ -161,7 +131,7 @@ internal constructor(
          */
         @RestrictTo(RestrictTo.Scope.LIBRARY_GROUP)
         public fun createOffscreenRemoteBitmap(width: Int, height: Int): RemoteImageBitmap =
-            RemoteImageBitmap(
+            RemoteImageBitmapImpl(
                 constantValueOrNull = null,
                 cacheKey = RemoteStateInstanceKey(),
                 idProvider = { creationState ->
@@ -171,19 +141,87 @@ internal constructor(
     }
 }
 
+private enum class ImageBitmapOperationKey : RemoteOperation {
+    Width,
+    Height;
+
+    override fun toDebugString(args: List<RemoteStateCacheKey>): String =
+        when (this) {
+            Width -> "${args[0].toOperandString(100)}.width"
+            Height -> "${args[0].toOperandString(100)}.height"
+        }
+
+    override fun reconstruct(args: List<RemoteValue<*>>): RemoteValue<*> =
+        when (this) {
+            Width -> (args[0] as RemoteImageBitmap).width
+            Height -> (args[0] as RemoteImageBitmap).height
+        }
+
+    override val resultKind: RemoteValueKind
+        get() = RemoteValueKind.FLOAT
+
+    override fun isResultWholeNumber(args: List<RemoteStateCacheKey>): Boolean = true
+}
+
+private abstract class BaseRemoteImageBitmap(cacheKey: RemoteStateCacheKey) :
+    BaseRemoteValue<Any>(cacheKey), RemoteImageBitmap {
+    override val equalityType: KClass<*>
+        get() = RemoteImageBitmap::class
+
+    override val valueKind: RemoteValueKind
+        get() = RemoteValueKind.IMAGE_BITMAP
+
+    override fun createForIdOrNull(id: Int): RemoteValue<*> = RemoteImageBitmap.createForId(id)
+
+    override val width: RemoteFloat
+        get() =
+            RemoteFloat(
+                null,
+                cacheKey = RemoteOperationCacheKey.create(ImageBitmapOperationKey.Width, this),
+            ) { creationState ->
+                floatArrayOf(
+                    creationState.document.bitmapAttribute(
+                        RemoteBitmapId(getId(creationState)),
+                        IMAGE_WIDTH.toInt(),
+                    ),
+                )
+            }
+
+    override val height: RemoteFloat
+        get() =
+            RemoteFloat(
+                null,
+                cacheKey = RemoteOperationCacheKey.create(ImageBitmapOperationKey.Height, this),
+            ) { creationState ->
+                floatArrayOf(
+                    creationState.document.bitmapAttribute(
+                        RemoteBitmapId(getId(creationState)),
+                        IMAGE_HEIGHT.toInt(),
+                    ),
+                )
+            }
+}
+
+private class RemoteImageBitmapImpl(
+    override val constantValueOrNull: Any?,
+    cacheKey: RemoteStateCacheKey,
+    private val idProvider: BitmapIdProvider,
+) : BaseRemoteImageBitmap(cacheKey) {
+    override fun writeToDocument(creationState: RemoteComposeCreationState): Int =
+        idProvider.provide(creationState).id
+}
+
 /**
  * A mutable implementation of [RemoteImageBitmap] that holds its value in a
- * [MutableRemoteState<Any>].
+ * [MutableRemoteValue<Any>].
+ *
+ * Distinct [MutableRemoteImageBitmap] instances represent separate mutable variables and compare by
+ * identity with `==`.
  */
-public class MutableRemoteImageBitmap
-@RememberInComposition
-internal constructor(
-    cacheKey: RemoteStateCacheKey,
-    public override val constantValueOrNull: Any?,
-    idProvider: (creationState: RemoteComposeCreationState) -> Int,
-) : RemoteImageBitmap(constantValueOrNull, cacheKey, idProvider), MutableRemoteState<Any> {
-
-    internal companion object {
+@Stable
+public sealed interface MutableRemoteImageBitmap : RemoteImageBitmap, MutableRemoteValue<Any> {
+    @RestrictTo(RestrictTo.Scope.LIBRARY_GROUP)
+    public companion object {
         /**
          * Maps an existing mutable ID to a state instance.
          *
@@ -191,13 +229,25 @@ internal constructor(
          * @return A [MutableRemoteImageBitmap] instance mapping to the ID.
          */
         internal fun createMutableForId(id: Int): MutableRemoteImageBitmap =
-            MutableRemoteImageBitmap(
+            MutableRemoteImageBitmapImpl(
                 cacheKey = RemoteStateIdKey(id),
                 constantValueOrNull = null,
             ) {
-                id
+                RemoteBitmapId(id)
             }
     }
+}
+
+private class MutableRemoteImageBitmapImpl(
+    cacheKey: RemoteStateCacheKey,
+    override val constantValueOrNull: Any?,
+    private val idProvider: BitmapIdProvider,
+) : BaseRemoteImageBitmap(cacheKey), MutableRemoteImageBitmap {
+    override fun writeToDocument(creationState: RemoteComposeCreationState): Int =
+        idProvider.provide(creationState).id
+
+    override fun adaptToType(candidate: RemoteValue<*>): RemoteValue<*> =
+        if (candidate is MutableRemoteImageBitmap) candidate else this
 }
 
 /**
@@ -209,9 +259,9 @@ internal constructor(
 public fun MutableRemoteImageBitmap(
     constantValueOrNull: Any?,
     cacheKey: RemoteStateCacheKey? = null,
-    idProvider: (creationState: RemoteComposeCreationState) -> Int,
+    idProvider: BitmapIdProvider,
 ): MutableRemoteImageBitmap =
-    MutableRemoteImageBitmap(
+    MutableRemoteImageBitmapImpl(
         cacheKey = cacheKey ?: RemoteStateInstanceKey(),
         constantValueOrNull = constantValueOrNull,
         idProvider = idProvider,
@@ -224,7 +274,7 @@ public fun MutableRemoteImageBitmap(
  * @return A [RemoteImageBitmap] representing the image from the URL.
  */
 public fun RemoteImageBitmap(url: String): RemoteImageBitmap =
-    RemoteImageBitmap(
+    RemoteImageBitmapImpl(
         constantValueOrNull = null,
         cacheKey = RemoteConstantCacheKey(url),
         idProvider = { creationState -> creationState.document.addBitmapUrl(url) },
