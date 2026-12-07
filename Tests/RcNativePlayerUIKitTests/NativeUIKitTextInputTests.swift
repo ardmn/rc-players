@@ -517,6 +517,38 @@
       #expect(!input.canBecomeFocused)
     }
 
+    @Test func aFieldUIKitEndsClosesNowAndLeavesItsInputAfterTheTurn() async throws {
+      let (_, window, document) = try await openEditable(data: Document.named())
+      defer { window.isHidden = true }
+      let label = try label(in: document)
+      let input = try #require(enclosingComponents(of: label).first { $0.isTextInput })
+      let editor = try await startEditing(document, on: label)
+
+      // UIKit ends editing this way when Tab moves focus off the field, inside a focus update.
+      _ = editor.resignFirstResponder()
+
+      #expect(editor.superview === input)
+      #expect(input.activeTextField == nil)
+      #expect(input.canBecomeFocused)
+      #expect(!label.isHidden)
+      #expect(!readingOrder(of: document).contains { $0 === editor })
+      try await waitUntil("the closed field leaves its input") { editor.superview == nil }
+    }
+
+    @Test func aFieldUIKitEndsQueuesItsDraft() async throws {
+      let (view, window, document) = try await openEditable(data: Document.named())
+      defer { window.isHidden = true }
+      let mirror = try mirror(in: document)
+      let editor = try await startEditing(document, on: label(in: document))
+      type("typed", into: editor)
+      try await waitUntil("the typed draft is answered") { !view.hasOutstandingInput }
+
+      editor.insertText(" more")
+      _ = editor.resignFirstResponder()
+
+      try await waitUntil("the closing draft reaches the document") { mirror.text == "typed more" }
+    }
+
     @Test func aSecondOpenRequestReplacesTheFirstAndOpensOneField() async throws {
       let (_, window, document) = try await openEditable(data: Document.named())
       defer { window.isHidden = true }

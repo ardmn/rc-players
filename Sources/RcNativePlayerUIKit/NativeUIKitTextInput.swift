@@ -300,10 +300,12 @@
 
     /// Closes the editor.
     ///
-    /// - Parameter discardingDraft: Drop the field's text. Otherwise the marked text is committed
-    ///   first and the newest draft is queued, since UIKit would commit it on resign after the
-    ///   editor let go.
-    func end(discardingDraft: Bool = false) {
+    /// - Parameters:
+    ///   - discardingDraft: Drop the field's text. Otherwise the marked text is committed first and
+    ///     the newest draft is queued, since UIKit would commit it on resign after the editor let go.
+    ///   - removingFieldAfterFocusUpdate: Leave the field in place until the current focus update
+    ///     ends, because the focus system raises when its focused item leaves the window mid-update.
+    func end(discardingDraft: Bool = false, removingFieldAfterFocusUpdate: Bool = false) {
       pendingOpen?.task.cancel()
       pendingOpen = nil
       guard let edit else { return }
@@ -315,7 +317,12 @@
       edit.editor = nil
       edit.field.delegate = nil
       edit.field.resignFirstResponder()
-      edit.field.removeFromSuperview()
+      if removingFieldAfterFocusUpdate {
+        // A focus update runs within one main-queue turn, so the next turn is after it.
+        DispatchQueue.main.async { [field = edit.field] in field.removeFromSuperview() }
+      } else {
+        edit.field.removeFromSuperview()
+      }
       edit.label?.isHidden = false
       documentView?.publishAccessibilityElements()
     }
@@ -366,8 +373,9 @@
       return true
     }
 
+    /// UIKit ends editing inside a focus update when Tab or Shift-Tab moves focus off the field.
     func textFieldDidEndEditing(_ textField: UITextField) {
-      if edit?.field === textField { end() }
+      if edit?.field === textField { end(removingFieldAfterFocusUpdate: true) }
     }
   }
 
@@ -542,9 +550,12 @@
     var textInputAccessibilityLabel: String? { node.semanticDescriptor?.contentDescription }
     var handlesTap: Bool { node.gestureTypes.contains(.tap) }
 
-    /// The open text field, when this is the input being edited.
+    /// The open text field, when this is the input being edited. A closed field waiting for its
+    /// focus update to end is not.
     var activeTextField: UITextField? {
-      isTextInput ? subviews.lazy.compactMap { $0 as? UITextField }.last : nil
+      guard isTextInput, let field = documentTextEditor?.activeField, field.superview === self
+      else { return nil }
+      return field
     }
 
     /// The open text field's hit for `point`, so a tap inside it reaches UIKit's caret handling.
