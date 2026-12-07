@@ -391,6 +391,30 @@
       #expect(try self.label(in: mountedDocument(in: view)).isHidden)
     }
 
+    @Test func activatingTheInputsLabelForAccessibilityOpensTheEditor() async throws {
+      let (_, window, document) = try await openEditable(data: Document.named())
+      defer { window.isHidden = true }
+      let label = try label(in: document)
+      let readingOrder = (document.accessibilityElements ?? []).map { $0 as AnyObject }
+      #expect(readingOrder.contains { $0 === label })
+
+      #expect(label.accessibilityActivate())
+
+      try await waitUntil("activation opens the editor") {
+        descendants(of: document).contains { $0 is UITextField && $0.isFirstResponder }
+      }
+      #expect(label.isHidden)
+    }
+
+    @Test func activatingALabelOutsideAnInputKeepsUIKitsDefault() async throws {
+      let (_, window, document) = try await openEditable(data: Document.named())
+      defer { window.isHidden = true }
+
+      #expect(try !mirror(in: document).accessibilityActivate())
+
+      #expect(!descendants(of: document).contains { $0 is UITextField })
+    }
+
     @Test func aSecondOpenRequestReplacesTheFirstAndOpensOneField() async throws {
       let (_, window, document) = try await openEditable(data: Document.named())
       defer { window.isHidden = true }

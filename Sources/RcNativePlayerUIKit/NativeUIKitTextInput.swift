@@ -552,15 +552,23 @@
     }
 
     /// Whether a tap on this view should reach the document's editor.
-    var opensTextEditorOnTap: Bool { hasEnabledTextInput && documentAllowsTextEditing }
+    var opensTextEditorOnTap: Bool { hasEnabledTextInput && documentTextEditor?.isEnabled == true }
 
-    private var documentAllowsTextEditing: Bool {
+    private var documentTextEditor: NativeDocumentTextEditor? {
       var ancestor = superview
       while let view = ancestor {
-        if let document = view as? NativeDocumentView { return document.textEditor.isEnabled }
+        if let document = view as? NativeDocumentView { return document.textEditor }
         ancestor = view.superview
       }
-      return false
+      return nil
+    }
+
+    /// Opens the editor for an accessibility activation of this input's content, as a tap does.
+    /// Returns false when a tap would not open it either, so UIKit's default handling runs.
+    func activateTextInputForAccessibility() -> Bool {
+      guard opensTextEditorOnTap, !handlesTap, let documentTextEditor else { return false }
+      documentTextEditor.beginEditing(on: self)
+      return true
     }
 
     func textInputTarget(withID id: Int) -> NativeComponentView? {
