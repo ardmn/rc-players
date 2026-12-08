@@ -2040,6 +2040,8 @@ private final class NativeMacDocumentView: NSView, NativeMacDocumentFrames {
     try NativeMacPolicy.validate(
       events: events, against: report, executionLimits: executionLimits)
     let outgoing = component
+    // Collected before the update rebuilds or moves any view, so their motions carry over.
+    let movingViews = outgoing?.movingLayoutViews() ?? [:]
     let changedStateLayoutIDs = changedStateLayouts(
       from: snapshot.root, to: next.root)
     snapshot = next
@@ -2064,7 +2066,7 @@ private final class NativeMacDocumentView: NSView, NativeMacDocumentFrames {
       current.update(
         node: snapshot.root, images: images, fontNames: fonts.namesByID,
         conformanceFontName: conformanceFontName)
-      finishInstall()
+      finishInstall(adopting: movingViews)
       return
     }
     let presentationAlpha = refreshingTransition.flatMap { transition in
@@ -2079,7 +2081,7 @@ private final class NativeMacDocumentView: NSView, NativeMacDocumentFrames {
     }
     // Before any layout of the new tree, so its first pass already animates.
     component.layoutAnimations = layoutAnimations
-    if let outgoing { component.takeOverLayoutAnimations(from: outgoing) }
+    component.adoptLayoutAnimations(movingViews)
     // A StateLayout switching branch rebuilds the whole tree and cross-fades the old one out: the
     // outgoing view is kept frozen on the old branch, so it cannot also be updated in place.
     if let changedStateLayoutID = changedStateLayoutIDs.first, let outgoing {
@@ -2113,7 +2115,11 @@ private final class NativeMacDocumentView: NSView, NativeMacDocumentFrames {
     finishInstall()
   }
 
-  private func finishInstall() {
+  /// Ends an install; `movingViews`' motions, collected before it, carry over to the new views.
+  private func finishInstall(
+    adopting movingViews: [Int: ArraySlice<NativeMacComponentView>] = [:]
+  ) {
+    component.adoptLayoutAnimations(movingViews)
     // A document that reads a discrete wall-clock field has to be re-resolved at least once a
     // second, or its clock freezes on the first frame; one with a WAKE_IN or an impulse asks for
     // its own time. The driver re-arms this after each wake.
@@ -3014,7 +3020,6 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     var next: [NativeMacComponentView] = []
     next.reserveCapacity(nextNodes.count)
     for childNode in nextNodes {
-      var replaced: NativeMacComponentView?
       if var matches = candidates[childNode.componentID], !matches.isEmpty {
         let candidate = matches.removeFirst()
         candidates[childNode.componentID] = matches
@@ -3025,14 +3030,12 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
           next.append(candidate)
           continue
         }
-        replaced = candidate
       }
-      let rebuilt = NativeMacComponentView(
-        node: childNode, images: images, fontNames: fontNames,
-        conformanceFontName: conformanceFontName, offscreenTargets: offscreenTargets,
-        onGesture: onGesture)
-      if let replaced { rebuilt.takeOverLayoutAnimations(from: replaced) }
-      next.append(rebuilt)
+      next.append(
+        NativeMacComponentView(
+          node: childNode, images: images, fontNames: fontNames,
+          conformanceFontName: conformanceFontName, offscreenTargets: offscreenTargets,
+          onGesture: onGesture))
     }
     componentChildren = next
     if next.count == previous.count, zip(next, previous).allSatisfy({ $0 === $1 }) { return }

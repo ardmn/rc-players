@@ -175,16 +175,16 @@ import Testing
   /// A view reused for another component shows that component where it is laid out: a component's
   /// first layout never animates (Component.java:776, `mFirstLayout`), whatever the view showed.
   @Test func aViewReusedForAnotherComponentShowsItWithoutAnimating() {
-    let reusedView = LayoutOwner()
+    let reusedView = AnimatedTestView()
     var animator = AnimatedViews()
     animator.beginFrame(at: 0)
     _ = animator.layOut(
-      Self.laidOut(AnimatingHost.componentID, Bounds.narrow), placedBy: ObjectIdentifier(reusedView)
+      Self.laidOut(AnimatingHost.componentID, Bounds.narrow), in: reusedView
     )
 
     animator.beginFrame(at: Clock.oracleStepSeconds)
     let shown = animator.layOut(
-      Self.laidOut(AnimatingHost.siblingID, Bounds.wide), placedBy: ObjectIdentifier(reusedView))
+      Self.laidOut(AnimatingHost.siblingID, Bounds.wide), in: reusedView)
 
     #expect(shown == Bounds.wide)
     #expect(!animator.needsNextFrame)
@@ -193,26 +193,27 @@ import Testing
   /// A component whose view is rebuilt mid-motion keeps to the motion's path and lands once the
   /// host hands the state to the new view: AndroidX components are not rebuilt with their views.
   @Test func aComponentPlacedByANewViewMidAnimationKeepsItsMotion() {
-    let firstView = LayoutOwner()
-    let rebuiltView = LayoutOwner()
+    let firstView = AnimatedTestView()
+    let rebuiltView = AnimatedTestView()
     var animator = AnimatedViews()
     animator.beginFrame(at: 0)
     _ = animator.layOut(
-      Self.laidOut(AnimatingHost.componentID, Bounds.narrow), placedBy: ObjectIdentifier(firstView))
+      Self.laidOut(AnimatingHost.componentID, Bounds.narrow), in: firstView)
     animator.beginFrame(at: 0)
     _ = animator.layOut(
-      Self.laidOut(AnimatingHost.componentID, Bounds.wide), placedBy: ObjectIdentifier(firstView))
+      Self.laidOut(AnimatingHost.componentID, Bounds.wide), in: firstView)
     animator.beginFrame(at: Clock.oracleStepSeconds)
     let beforeRebuild = animator.layOut(
-      Self.laidOut(AnimatingHost.componentID, Bounds.wide), placedBy: ObjectIdentifier(firstView))
+      Self.laidOut(AnimatingHost.componentID, Bounds.wide), in: firstView)
 
-    animator.replace(ObjectIdentifier(firstView), with: ObjectIdentifier(rebuiltView))
+    rebuiltView.boundsState = firstView.boundsState
+    firstView.boundsState = nil
     animator.beginFrame(at: 2 * Clock.oracleStepSeconds)
     let afterRebuild = animator.layOut(
-      Self.laidOut(AnimatingHost.componentID, Bounds.wide), placedBy: ObjectIdentifier(rebuiltView))
+      Self.laidOut(AnimatingHost.componentID, Bounds.wide), in: rebuiltView)
     animator.beginFrame(at: Clock.motionEndSeconds + Clock.oracleStepSeconds)
     let landed = animator.layOut(
-      Self.laidOut(AnimatingHost.componentID, Bounds.wide), placedBy: ObjectIdentifier(rebuiltView))
+      Self.laidOut(AnimatingHost.componentID, Bounds.wide), in: rebuiltView)
 
     #expect(beforeRebuild.width > Bounds.narrow.width && beforeRebuild.width < Bounds.wide.width)
     #expect(afterRebuild.width >= beforeRebuild.width && afterRebuild.width <= Bounds.wide.width)
@@ -281,7 +282,8 @@ import Testing
   @Test func severalTargetsInOneFrameAnimateAsTheLastOneAlone() {
     var host = AnimatingHost()
     host.frame(at: 0, layingOut: Bounds.narrow)
-    var lastTargetOnly = host
+    var lastTargetOnly = AnimatingHost()
+    lastTargetOnly.frame(at: 0, layingOut: Bounds.narrow)
 
     host.frame(at: 0, layingOut: Bounds.wide)
     host.layOutAgain(bounds: Bounds.zeroWidth)

@@ -40,6 +40,8 @@ final class NativeLayoutAnimations {
 
   /// Called with `needsNextFrame` each time it changes; set by `start`.
   private(set) var onFrameDemandChange: @MainActor (Bool) -> Void = { _ in }
+  /// The demand last passed to `onFrameDemandChange`.
+  private var reportedDemand = false
 
   /// Whether a layout change may start or retarget an animation; off under Reduce Motion.
   var animationsEnabled: Bool {
@@ -121,11 +123,9 @@ final class NativeLayoutAnimations {
     let containerRunsLayoutComputes = NativeLayoutEngine.runsLayoutComputes(containerNode)
     updatingDemand {
       claim(container)
-      // Only a pass that places something shows, and so ends, a landing request.
-      let frame =
-        arrangement.placements.isEmpty ? clock.frameForHiding() : clock.frameForPlacement()
+      let frame = clock.frameForLayout(placesComponents: !arrangement.placements.isEmpty)
       // A collapsible row or an empty FitBox hid itself: it shows again at once.
-      if arrangement.containerIsHidden == true { container.boundsState?.hideInCurrentFrame(frame) }
+      if arrangement.containerIsHidden == true { hide(container, in: frame) }
       let containerShownAtOnce = container.boundsState?.isShownAtOnce(in: frame) ?? false
       for placement in arrangement.placements {
         claim(placement.item)
@@ -140,7 +140,7 @@ final class NativeLayoutAnimations {
         // Even unplaced, so a reused view never keeps a closed session's animations.
         claim(item)
         // A gone item is not placed but must still show again at once.
-        if item.isHiddenFromLayout { item.boundsState?.hideUnplaced(clock.frameForHiding()) }
+        if item.isHiddenFromLayout { hide(item, in: frame) }
       }
     }
   }
@@ -185,13 +185,43 @@ final class NativeLayoutAnimations {
           inContainerRunningLayoutComputes: containerRunsLayoutComputes)),
       in: frame, containerShownAtOnce: containerShownAtOnce)
     item.boundsState = state
-    if state?.isMoving == true, movingStates[ObjectIdentifier(item)] == nil {
-      movingStates[ObjectIdentifier(item)] = { [weak item] in item?.boundsState }
-    }
+    track(item)
     let shown = state?.shownBounds ?? laidOut
     // A settled frame keeps the CGFloat layout values instead of the Float round trip.
     return shown == laidOut
       ? placement.frame : CGRect(shown).offsetBy(dx: offset.dx, dy: offset.dy)
+  }
+
+  /// Moves `previous`'s animation to `rebuilt`, a new view of the same component.
+  func handOver<Item: NativeAnimatedLayoutItem>(from previous: Item, to rebuilt: Item) {
+    rebuilt.layoutAnimations = self
+    rebuilt.boundsState = previous.boundsState
+    rebuilt.laidOutFrame = previous.laidOutFrame
+    rebuilt.shownFrame = previous.shownFrame
+    // A new view starts at a zero frame; show it where the old one was until its next placement.
+    if let shown = previous.shownFrame { rebuilt.frame = shown }
+    previous.boundsState = nil
+    track(previous)
+    track(rebuilt)
+  }
+
+  /// Hides `item` in `frame`: it stops moving and shows its next layout at once.
+  private func hide(_ item: some NativeAnimatedLayoutItem, in frame: NativeSwiftLayoutFrame) {
+    item.boundsState?.hide(in: frame)
+    track(item)
+  }
+
+  /// Keeps `item` counted towards frame demand exactly while its motion runs, so a settled view
+  /// costs the demand check nothing. A new entry replaces one whose view was freed, since a new
+  /// view can reuse the freed one's identifier.
+  private func track(_ item: some NativeAnimatedLayoutItem) {
+    let key = ObjectIdentifier(item)
+    guard item.boundsState?.isMoving == true else {
+      movingStates[key] = nil
+      return
+    }
+
+    if movingStates[key]?() == nil { movingStates[key] = { [weak item] in item?.boundsState } }
   }
 
   /// Attaches `item` to these animations; a view reused from a closed session starts afresh.
@@ -202,11 +232,15 @@ final class NativeLayoutAnimations {
     item.boundsState = nil
   }
 
-  /// Applies `change` and reports a change of frame demand.
+  /// Applies `change` and reports frame demand when it differs from the last report, which also
+  /// catches demand a freed view dropped between changes.
   private func updatingDemand(_ change: () -> Void) {
-    let neededNextFrame = needsNextFrame
     change()
-    if needsNextFrame != neededNextFrame { onFrameDemandChange(needsNextFrame) }
+    let demand = needsNextFrame
+    if demand != reportedDemand {
+      reportedDemand = demand
+      onFrameDemandChange(demand)
+    }
   }
 }
 

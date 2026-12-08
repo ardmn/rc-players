@@ -14,9 +14,9 @@ import Testing
     var host = AnimatingHost()
     host.change(from: Bounds.narrow, to: Bounds.wide)
 
-    host.animator.hideInCurrentFrame(componentID: Self.componentID)
+    host.animator.hide(host.view)
 
-    #expect(host.animator.isShownAtOnce(componentID: Self.componentID))
+    #expect(host.animator.isShownAtOnce(host.view))
   }
 
   /// A gone container is shown at once, so the children its own layout places land instead of
@@ -26,9 +26,9 @@ import Testing
     host.frame(at: 0, layingOut: Bounds.narrow)
     host.layOutOnlyAnotherComponent(at: Clock.oracleStepSeconds)
 
-    host.animator.hideUnplaced(componentID: Self.componentID)
+    host.animator.hide(host.view)
 
-    #expect(host.animator.isShownAtOnce(componentID: Self.componentID))
+    #expect(host.animator.isShownAtOnce(host.view))
   }
 
   /// A container that hides itself in its own layout (a collapsible row, an empty FitBox) shows
@@ -37,7 +37,7 @@ import Testing
     var host = AnimatingHost()
     host.frame(at: 0, layingOut: Bounds.narrow)
     host.frame(at: 0, layingOut: Bounds.narrow)
-    host.animator.hideInCurrentFrame(componentID: Self.componentID)
+    host.animator.hide(host.view)
 
     let shown = host.frame(at: Clock.oracleStepSeconds, layingOut: Bounds.wide)
 
@@ -51,7 +51,7 @@ import Testing
     var host = AnimatingHost()
     host.frame(at: 0, layingOut: Bounds.narrow)
     host.frame(at: 0, layingOut: Bounds.narrow)
-    host.animator.hideUnplaced(componentID: Self.componentID)
+    host.animator.hide(host.view)
 
     let shown = host.frame(at: Clock.oracleStepSeconds, layingOut: Bounds.wide)
 
@@ -59,17 +59,19 @@ import Testing
     #expect(!host.animator.needsNextFrame)
   }
 
-  /// A frame without the component means it was gone or hidden; its visibility change shows on its
-  /// own frame, so its bounds land with it.
-  @Test func aComponentShownAfterAFrameWithoutItLandsAtItsNewBoundsAtOnce() {
+  /// A component a frame skipped without hiding it (its container was not laid out again) animates
+  /// its next change: only hiding makes it land, as AndroidX resets only on a visibility change
+  /// (Component.java:1387-1405).
+  @Test func aComponentAFrameSkippedAnimatesItsNextChange() {
     var host = AnimatingHost()
     host.frame(at: 0, layingOut: Bounds.narrow)
     host.layOutOnlyAnotherComponent(at: 0)
 
+    host.frame(at: 0, layingOut: Bounds.wide)
     let shown = host.frame(at: Clock.oracleStepSeconds, layingOut: Bounds.wide)
 
-    #expect(shown == Bounds.wide)
-    #expect(!host.animator.needsNextFrame)
+    #expect(shown.width > Bounds.narrow.width && shown.width < Bounds.wide.width)
+    #expect(host.animator.needsNextFrame)
   }
 
   @Test func aComponentNoLongerLaidOutStopsAskingForFrames() {

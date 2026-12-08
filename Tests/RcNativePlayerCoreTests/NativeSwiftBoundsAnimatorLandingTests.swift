@@ -20,17 +20,31 @@ import Testing
     #expect(!host.animator.needsNextFrame)
   }
 
-  /// A change with animations off mid-animation lets the running one play on to its old target, as
-  /// AndroidX keeps applying its `AnimateMeasure` (Component.java:776-821); its end shows the new
-  /// layout.
-  @Test func withAnimationsOffAChangeMidAnimationPlaysOnAndEndsAtTheNewLayout() {
+  /// Under Reduce Motion a change mid-animation shows at once. AndroidX would play the old motion
+  /// on (Component.java:776-821), but the platform setting wins (global checklist R40).
+  @Test func withAnimationsOffAChangeMidAnimationShowsAtOnce() {
     var host = AnimatingHost()
     host.startAnimation(from: Bounds.zeroWidth, to: WidthStep100Oracle.target)
     host.animator.animationsEnabled = false
 
-    let midAnimation = host.frame(at: Clock.oracleStepSeconds, layingOut: Bounds.wider)
+    let shown = host.frame(at: Clock.oracleStepSeconds, layingOut: Bounds.wider)
+
+    #expect(shown == Bounds.wider)
+    #expect(!host.animator.needsNextFrame)
+  }
+
+  /// A change the component may not animate (a disabled spec, a LayoutCompute container) lets the
+  /// running motion play on to its old target, as AndroidX keeps applying its `AnimateMeasure`
+  /// (Component.java:776-821); the motion's end shows the new layout.
+  @Test func aChangeTheComponentMayNotAnimatePlaysTheRunningMotionOn() {
+    var host = AnimatingHost()
+    host.startAnimation(from: Bounds.zeroWidth, to: WidthStep100Oracle.target)
+
+    let midAnimation = host.frame(
+      at: Clock.oracleStepSeconds, layingOut: Bounds.wider, allowsAnimation: false)
     let askedForAFrame = host.animator.needsNextFrame
-    let atTheEnd = host.frame(at: Clock.motionEndSeconds, layingOut: Bounds.wider)
+    let atTheEnd = host.frame(
+      at: Clock.motionEndSeconds, layingOut: Bounds.wider, allowsAnimation: false)
 
     #expect(
       WidthStep100Oracle.matches(midAnimation.width, expected: WidthStep100Oracle.widthAfterOneStep)

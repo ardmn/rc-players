@@ -2,7 +2,7 @@ import CoreGraphics
 import Foundation
 import Testing
 
-@testable import RcNativePlayerCore
+@_spi(LayoutAnimation) @testable import RcNativePlayerCore
 @testable import RcNativePlayerUIKit
 
 /// How a host's containers place children through the size animations, beyond the oracles' single
@@ -91,11 +91,32 @@ import Testing
     tree.container.layoutNode.widthValue = Self.wideWidth
     tree.layOut(at: 0)
     let nextSession = NativeLayoutAnimations(systemSeconds: { laterSeconds })
+    // The next session's frame numbers move past the closed one's, as any later frame's do.
+    Self.layOut(Self.box(width: nil), with: nextSession, at: laterSeconds)
 
     Self.layOut(tree.root, with: nextSession, at: laterSeconds)
 
     #expect(tree.container.frame.width == Self.wideWidth)
     #expect(!nextSession.needsNextFrame)
+  }
+
+  /// A view that stays in the tree keeps its own motion when a new view of the same component
+  /// adopts the departed ones.
+  @Test func adoptingMotionsLeavesAViewThatStayedItsOwnMotion() {
+    let layoutAnimations = NativeLayoutAnimations(systemSeconds: { 0 })
+    let container = Self.box(width: Self.narrowWidth)
+    let root = Self.box(width: nil, children: [container])
+    Self.layOut(root, with: layoutAnimations, at: 0)
+    container.layoutNode.widthValue = Self.wideWidth
+    Self.layOut(root, with: layoutAnimations, at: 0)
+    let moving = root.movingLayoutViews()
+    let newView = NativeSizeAnimationLayoutItem(node: container.layoutNode)
+    root.layoutChildren = [container, newView]
+
+    root.adoptLayoutAnimations(moving)
+
+    #expect(container.boundsState?.isMoving == true)
+    #expect(newView.boundsState == nil)
   }
 
   /// A view rebuilt mid-motion takes the old view's motion over and keeps to its path, as AndroidX
@@ -113,13 +134,28 @@ import Testing
     let rebuilt = NativeSizeAnimationLayoutItem(
       node: tree.container.layoutNode, children: tree.container.layoutChildren)
 
-    rebuilt.takeOverLayoutAnimations(from: tree.container)
+    rebuilt.adoptLayoutAnimations(tree.container.movingLayoutViews())
     tree.root.layoutChildren = [rebuilt]
     tree.layOut(at: secondStep)
 
     #expect(beforeRebuild > Self.narrowWidth && beforeRebuild < Self.wideWidth)
     #expect(rebuilt.frame.width > beforeRebuild && rebuilt.frame.width < Self.wideWidth)
     #expect(tree.container.boundsState == nil)
+  }
+
+  /// A rebuilt view's motion asks for frames from the hand-over, before its first layout.
+  @Test func aViewRebuiltMidMotionAsksForFramesAtOnce() {
+    let layoutAnimations = NativeLayoutAnimations(systemSeconds: { 0 })
+    let container = Self.box(width: Self.narrowWidth)
+    let root = Self.box(width: nil, children: [container])
+    Self.layOut(root, with: layoutAnimations, at: 0)
+    container.layoutNode.widthValue = Self.wideWidth
+    Self.layOut(root, with: layoutAnimations, at: 0)
+    let rebuilt = NativeSizeAnimationLayoutItem(node: container.layoutNode)
+
+    rebuilt.adoptLayoutAnimations(container.movingLayoutViews())
+
+    #expect(layoutAnimations.needsNextFrame)
   }
 
   /// A stopped host clock (frozen or not a number) does not hold a motion: the system clock times
@@ -321,12 +357,16 @@ import Testing
     }
   }
 
-  /// A root box holding a fixed-size box whose child fills it, directly or through a wrapper.
-  /// A box `width` wide, or as wide as its parent when nil.
+  /// The component ids of the root and the box `box(width:children:)` builds.
+  private static let rootBoxID = 1
+  private static let leafBoxID = 2
+
+  /// A box `width` wide, or as wide as its parent when nil; the root when it has children.
   private static func box(
     width: CGFloat?, children: [NativeSizeAnimationLayoutItem] = []
   ) -> NativeSizeAnimationLayoutItem {
-    var node = NativeLayoutNode(kind: .box, componentID: children.isEmpty ? 2 : 1)
+    var node = NativeLayoutNode(
+      kind: .box, componentID: children.isEmpty ? leafBoxID : rootBoxID)
     if let width {
       node.widthType = NativeSwiftDimensionType.exact
       node.widthValue = width
@@ -348,6 +388,7 @@ import Testing
     root.layOutTree(engine: NativeLayoutEngine())
   }
 
+  /// A root box holding a fixed-size box whose child fills it, directly or through a wrapper.
   @MainActor private final class FillingChildTree {
     /// The system clock's seconds, which tests move by hand.
     var systemSeconds: TimeInterval = 0

@@ -67,33 +67,36 @@ extension NativeAnimatedLayoutItem {
     for child in layoutChildren { child.setSubtreeNeedsLayout() }
   }
 
-  /// Hands each animation in `previous`'s subtree to the view of this subtree that shows the same
-  /// component, so a motion survives the host rebuilding its views: AndroidX components are not
-  /// rebuilt with their views. O(views in both subtrees); runs only on a rebuild.
-  func takeOverLayoutAnimations(from previous: Self) {
-    var previousViews: [Int: Self] = [:]
-    previous.forEachInSubtree { view in
-      guard view.layoutAnimations != nil, view.boundsState != nil else { return }
+  /// The views of this subtree whose motion runs, by component id in document order: a host
+  /// collects them before it updates or rebuilds the tree, then `adoptLayoutAnimations(_:)`.
+  func movingLayoutViews() -> [Int: ArraySlice<Self>] {
+    var moving: [Int: ArraySlice<Self>] = [:]
+    forEachInSubtree { view in
+      guard view.layoutAnimations != nil, view.boundsState?.isMoving == true else { return }
 
-      // The first view of an id takes the motion over, as the reconciler matches the first one.
-      if previousViews[view.layoutNode.componentID] == nil {
-        previousViews[view.layoutNode.componentID] = view
-      }
+      moving[view.layoutNode.componentID, default: []].append(view)
     }
-    guard !previousViews.isEmpty else { return }
+    return moving
+  }
 
+  /// Hands each of `moving`'s motions whose view left this subtree to the new view here that shows
+  /// the same component, so a motion survives the host rebuilding or moving its views: AndroidX
+  /// components are not rebuilt with their views. Views of a repeated id pair up in document
+  /// order. O(views in this subtree); a host calls it only while something moves.
+  func adoptLayoutAnimations(_ moving: [Int: ArraySlice<Self>]) {
+    guard !moving.isEmpty else { return }
+
+    var viewsHere = Set<ObjectIdentifier>()
+    forEachInSubtree { viewsHere.insert(ObjectIdentifier($0)) }
+    var departed = moving.mapValues { views in
+      ArraySlice(views.filter { !viewsHere.contains(ObjectIdentifier($0)) })
+    }
     forEachInSubtree { view in
       guard view.boundsState == nil,
-        let old = previousViews.removeValue(forKey: view.layoutNode.componentID)
+        let old = departed[view.layoutNode.componentID]?.popFirst()
       else { return }
 
-      view.layoutAnimations = old.layoutAnimations
-      view.boundsState = old.boundsState
-      view.laidOutFrame = old.laidOutFrame
-      view.shownFrame = old.shownFrame
-      // A new view starts at a zero frame; show it where the old one was until its next placement.
-      if let shown = old.shownFrame { view.frame = shown }
-      old.boundsState = nil
+      old.layoutAnimations?.handOver(from: old, to: view)
     }
   }
 

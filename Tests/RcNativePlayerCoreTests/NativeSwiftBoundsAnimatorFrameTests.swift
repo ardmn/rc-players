@@ -20,6 +20,18 @@ import Testing
     #expect(host.animator.needsNextFrame)
   }
 
+  /// A component's first layout shows at once (Component.java:776, `mFirstLayout`), and so does
+  /// another pass of that frame, which lays the same first frame out again.
+  @Test func aFirstLayoutLaidOutAgainInItsFrameShowsTheNewLayoutAtOnce() {
+    var host = AnimatingHost()
+    host.frame(at: 0, layingOut: Bounds.narrow)
+
+    let shown = host.layOutAgain(bounds: Bounds.wide)
+
+    #expect(shown == Bounds.wide)
+    #expect(!host.animator.needsNextFrame)
+  }
+
   @Test func aFrameLaidOutAgainTakesItsNewLayoutInsteadOfAddingToTheOld() {
     var host = AnimatingHost()
     host.startAnimation(from: Bounds.narrow, to: Bounds.wide)
