@@ -391,11 +391,9 @@
 
     // MARK: Drafts
 
-    /// Closes the editor now and removes its field on the next main-queue turn, hidden meanwhile.
-    /// VoiceOver still on the field then moves to the idle input.
+    /// Closes the editor now; the hidden field leaves, taking VoiceOver to the input, next turn.
     ///
-    /// Callers run inside UIKit callbacks (delegate, gesture, focus, layout) or host calls made from
-    /// them, and the focus system raises when its focused item leaves the window mid-update.
+    /// Callers run inside UIKit callbacks, where removing the focused item mid-update raises.
     ///
     /// - Parameter discardingDraft: Drop the field's text. Otherwise the marked text is committed
     ///   first and the newest draft is queued, since UIKit would commit it on resign after the
