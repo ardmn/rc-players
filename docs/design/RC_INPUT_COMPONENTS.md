@@ -40,8 +40,9 @@ the queue holds at most one input beyond it. A field opens only after every earl
 answered. Closing or hiding the field commits its composition first. A tap waiting for the editor still opens it when a frame rebuilds the tree. As in AndroidX
 `TextInputLayout.onClick`, the input's semantics' enabled state does not stop it from opening.
 VoiceOver reads an idle input as one element whose value is its text and whose label is its
-semantics without that text; activating it opens the editor, whose field announces the same
-label and stays reachable under the input's own merged semantics. With a hardware keyboard, an idle input takes focus as a `UITextField` does: Tab or
+semantics without that text; activating it, or a merged ancestor without an action of its own,
+opens the editor, whose field announces the same label and stays reachable under merged
+semantics. With a hardware keyboard, an idle input takes focus as a `UITextField` does: Tab or
 Shift-Tab onto it opens the editor, and Tab or Shift-Tab from the field moves on to its neighbours.
 Turning editing off closes the field, and no draft is applied after that, queued ones included.
 The text stays with the active document session. Other text input options are outside this UIKit

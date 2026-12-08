@@ -1313,7 +1313,9 @@
         return local + descendants
       }
       let owner = semanticElement.isAccessibilityElement ? [semanticElement] : []
-      return descriptor.hidesDescendants ? owner : owner + local + descendants
+      guard descriptor.hidesDescendants else { return owner + local + descendants }
+      // A field open inside stays reachable while the user types.
+      return owner + (openTextFieldInSubtree.map { [$0] } ?? [])
     }
 
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
@@ -1877,6 +1879,7 @@
       element.kind = descriptor.elementKind
       element.componentID = behavior.componentID
       element.action = action
+      element.openTextEditor = { [weak self] in self?.openNestedTextEditor() ?? false }
       // An image never gated activation on enablement; every control-backed kind did.
       element.requiresEnabledToActivate = descriptor.elementKind != .image
       element.isEnabled = descriptor.isEnabled
@@ -1916,6 +1919,8 @@
     var kind: NativeAccessibilityElementKind
     var componentID: Int
     var action: ((Int) -> Void)?
+    /// Opens a nested text input's editor, for an element with no tap action of its own.
+    var openTextEditor: (() -> Bool)?
     var isEnabled = true
     var requiresEnabledToActivate = true
     /// The area this element announces, in `owner`'s coordinate space.
@@ -1960,7 +1965,8 @@
     }
 
     override func accessibilityActivate() -> Bool {
-      guard !requiresEnabledToActivate || isEnabled, let action else { return false }
+      guard let action else { return openTextEditor?() ?? false }
+      guard !requiresEnabledToActivate || isEnabled else { return false }
       action(componentID)
       return true
     }

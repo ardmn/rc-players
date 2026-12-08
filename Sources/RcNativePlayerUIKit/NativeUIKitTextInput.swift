@@ -568,6 +568,22 @@
       return true
     }
 
+    /// Opens the editor of the first input in this subtree, in document order, that opens one
+    /// without a tap, for a merged element whose descendants have no tap action: AndroidX's
+    /// unconditional click reaches the TextInputLayout inside.
+    func openNestedTextEditor() -> Bool {
+      if openTextEditorWithoutTap() { return true }
+      return componentChildren.contains { $0.openNestedTextEditor() }
+    }
+
+    /// The open text field, when it is in this subtree.
+    var openTextFieldInSubtree: UITextField? {
+      guard let field = documentTextEditor?.activeField, field.isDescendant(of: self) else {
+        return nil
+      }
+      return field
+    }
+
     /// An idle input joins keyboard navigation as a `UITextField` does, so Tab reaches it. While
     /// it is being edited, its field holds the focus instead.
     override var canBecomeFocused: Bool { opensTextEditorWithoutTap && activeTextField == nil }

@@ -39,6 +39,28 @@
 
     // MARK: Merged semantics
 
+    @Test func activatingAMergedBoxOpensTheEditorOfTheInputInside() async throws {
+      let (_, window, document) = try await openEditable(data: Document.inputInMergedBox())
+      defer { window.isHidden = true }
+      let merged = try #require(
+        accessibilityElement(in: document, forComponentID: Document.mergedBoxID))
+
+      #expect(merged.accessibilityActivate())
+
+      _ = try await openField(in: document)
+      #expect(try label(in: document).isHidden)
+    }
+
+    @Test func theFieldOpenInsideAMergedBoxIsInTheReadingOrder() async throws {
+      let (_, window, document) = try await openEditable(data: Document.inputInMergedBox())
+      defer { window.isHidden = true }
+      #expect(!readingOrder(of: document).contains { $0 is UITextField })
+
+      let editor = try await startEditing(document, on: label(in: document))
+
+      #expect(readingOrder(of: document).contains { $0 === editor })
+    }
+
     @Test func theOpenFieldStaysInTheReadingOrderUnderMergedSemantics() async throws {
       let (_, window, document) = try await openEditable(
         data: Document.describedInput(mode: NativeSwiftAccessibilityMode.merge))
