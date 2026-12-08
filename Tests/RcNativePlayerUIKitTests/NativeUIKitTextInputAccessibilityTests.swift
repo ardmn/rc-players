@@ -314,9 +314,47 @@
       let (view, window, document) = try await openEditable(data: Document.named())
       defer { window.isHidden = true }
       let editor = try await startEditing(document, on: label(in: document))
-      let voiceOver = RecordedVoiceOver(focusedElement: try label(in: document))
+      let otherElement = UIAccessibilityElement(accessibilityContainer: document)
+      let voiceOver = RecordedVoiceOver(focusedElement: otherElement)
       view.textEditor.voiceOver = voiceOver.access
 
+      _ = editor.delegate?.textFieldShouldReturn?(editor)
+
+      #expect(voiceOver.layoutChangeTargets.isEmpty)
+    }
+
+    @Test func tabbingOffTheFieldLeavesVoiceOverWhereFocusWent() async throws {
+      let (view, window, document) = try await openEditable(data: Document.named())
+      defer { window.isHidden = true }
+      let editor = try await startEditing(document, on: label(in: document))
+      let voiceOver = RecordedVoiceOver(focusedElement: editor)
+      view.textEditor.voiceOver = voiceOver.access
+
+      editor.delegate?.textFieldDidEndEditing?(editor)
+
+      #expect(voiceOver.layoutChangeTargets.isEmpty)
+    }
+
+    @Test func turningEditingOffLeavesVoiceOverWhereItIs() async throws {
+      let (view, window, document) = try await openEditable(data: Document.named())
+      defer { window.isHidden = true }
+      let editor = try await startEditing(document, on: label(in: document))
+      let voiceOver = RecordedVoiceOver(focusedElement: editor)
+      view.textEditor.voiceOver = voiceOver.access
+
+      view.allowsDocumentTextEditing = false
+
+      #expect(voiceOver.layoutChangeTargets.isEmpty)
+    }
+
+    @Test func returningFromAFieldWhoseInputIsHiddenLeavesVoiceOverWhereItIs() async throws {
+      let (view, window, document) = try await openEditable(data: Document.named())
+      defer { window.isHidden = true }
+      let editor = try await startEditing(document, on: label(in: document))
+      let voiceOver = RecordedVoiceOver(focusedElement: editor)
+      view.textEditor.voiceOver = voiceOver.access
+
+      try textInput(in: document).isHidden = true
       _ = editor.delegate?.textFieldShouldReturn?(editor)
 
       #expect(voiceOver.layoutChangeTargets.isEmpty)

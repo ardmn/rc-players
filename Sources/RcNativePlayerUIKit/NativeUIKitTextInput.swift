@@ -83,18 +83,20 @@
     }
   }
 
-  /// What VoiceOver hears for a text input besides its value, resolved on every read by both the
-  /// idle element and the open field, so the two never drift.
   /// Where VoiceOver's cursor is, and how to tell it the screen changed.
   struct NativeVoiceOverAccess {
+    /// The element VoiceOver's cursor is on, if any.
     var focusedElement: @MainActor () -> Any? = {
       UIAccessibility.focusedElement(using: .notificationVoiceOver)
     }
+    /// Posts `notification` with its argument, such as the element to move the cursor to.
     var post: @MainActor (UIAccessibility.Notification, Any?) -> Void = {
       UIAccessibility.post(notification: $0, argument: $1)
     }
   }
 
+  /// What VoiceOver hears for a text input besides its value, resolved on every read by both the
+  /// idle element and the open field, so the two never drift.
   struct NativeTextInputSemantics {
     /// The input's semantic label without the text its bound label draws, which is the value.
     var label: String?
@@ -394,10 +396,12 @@
     /// Callers run inside UIKit callbacks (delegate, gesture, focus, layout) or host calls made from
     /// them, and the focus system raises when its focused item leaves the window mid-update.
     ///
-    /// - Parameter discardingDraft: Drop the field's text. Otherwise the marked text is committed
-    ///   first and the newest draft is queued, since UIKit would commit it on resign after the
-    ///   editor let go.
-    func end(discardingDraft: Bool = false) {
+    /// - Parameters:
+    ///   - discardingDraft: Drop the field's text. Otherwise the marked text is committed first and
+    ///     the newest draft is queued, since UIKit would commit it on resign after the editor let go.
+    ///   - returningVoiceOver: The user closed the field from it, so VoiceOver on the field moves to
+    ///     the idle input. Other closes (Tab, the host) leave VoiceOver where focus went.
+    func end(discardingDraft: Bool = false, returningVoiceOver: Bool = false) {
       if case .opening(_, let task) = state { task.cancel() }
       guard let edit else {
         state = .idle
@@ -408,8 +412,9 @@
         offer(edit)
       }
       state = .idle
-      // VoiceOver on the field follows it to the idle input; focus already moved on stays there.
-      let voiceOverIsOnField = (voiceOver.focusedElement() as? UIView)?.isDescendant(of: edit.field)
+      let voiceOverIsOnField =
+        returningVoiceOver
+        && (voiceOver.focusedElement() as? UIView)?.isDescendant(of: edit.field) == true
       edit.field.delegate = nil
       edit.field.resignFirstResponder()
       // Not drawn over the label meanwhile. A focus update runs within one main-queue turn.
@@ -417,9 +422,10 @@
       DispatchQueue.main.async { [field = edit.field] in field.removeFromSuperview() }
       edit.label?.isHidden = false
       documentView?.publishAccessibilityElements()
-      // Turned off, the input lists no idle element.
-      if voiceOverIsOnField == true, isEnabled {
-        voiceOver.post(.layoutChanged, edit.target?.textInputElement)
+      if voiceOverIsOnField, let target = edit.target, target.isShownTextInput,
+        isVisibleInDocument(target)
+      {
+        voiceOver.post(.layoutChanged, target.textInputElement)
       }
     }
 
@@ -453,7 +459,7 @@
     // MARK: UITextFieldDelegate
 
     func textFieldShouldReturn(_ textField: UITextField) -> Bool {
-      end()
+      end(returningVoiceOver: true)
       return true
     }
 
