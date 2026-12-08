@@ -2,7 +2,7 @@ import CoreGraphics
 import Foundation
 import Testing
 
-@testable import RcNativePlayerCore
+@_spi(LayoutAnimation) @testable import RcNativePlayerCore
 @testable import RcNativePlayerUIKit
 
 /// The 60 Hz frame clock the host size-animation tests show frames on, and AndroidX's default
@@ -240,6 +240,7 @@ final class NativeSizeAnimationLayoutItem: @preconcurrency NativeAnimatedLayoutI
   var isHidden = false
   var laidOutFrame: CGRect?
   var shownFrame: CGRect?
+  var boundsState: NativeSwiftComponentBoundsState?
   var layoutAnimations: NativeLayoutAnimations?
 
   init(snapshot: NativeSwiftNodeSnapshot) {

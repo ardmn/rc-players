@@ -1676,6 +1676,9 @@
           onScrollLayout: { [weak self] handOff in
             self?.enqueue(.scrollLayout(handOff), reply: nil) ?? false
           })
+        if !sessionChanged, let documentView {
+          nextView.takeOverLayoutAnimations(from: documentView)
+        }
         replaceDocumentView(with: nextView)
       }
       documentView?.layoutAnimations = layoutAnimations

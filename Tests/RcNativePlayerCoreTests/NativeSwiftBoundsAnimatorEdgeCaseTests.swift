@@ -176,7 +176,7 @@ import Testing
   /// first layout never animates (Component.java:776, `mFirstLayout`), whatever the view showed.
   @Test func aViewReusedForAnotherComponentShowsItWithoutAnimating() {
     let reusedView = LayoutOwner()
-    var animator = NativeSwiftBoundsAnimator()
+    var animator = AnimatedViews()
     animator.beginFrame(at: 0)
     _ = animator.layOut(
       Self.laidOut(AnimatingHost.componentID, Bounds.narrow), placedBy: ObjectIdentifier(reusedView)
@@ -190,12 +190,12 @@ import Testing
     #expect(!animator.needsNextFrame)
   }
 
-  /// A component whose view is rebuilt mid-motion (a new view places it) keeps to the motion's path
-  /// and lands: AndroidX components are not rebuilt with their views, so the motion runs on.
+  /// A component whose view is rebuilt mid-motion keeps to the motion's path and lands once the
+  /// host hands the state to the new view: AndroidX components are not rebuilt with their views.
   @Test func aComponentPlacedByANewViewMidAnimationKeepsItsMotion() {
     let firstView = LayoutOwner()
     let rebuiltView = LayoutOwner()
-    var animator = NativeSwiftBoundsAnimator()
+    var animator = AnimatedViews()
     animator.beginFrame(at: 0)
     _ = animator.layOut(
       Self.laidOut(AnimatingHost.componentID, Bounds.narrow), placedBy: ObjectIdentifier(firstView))
@@ -206,6 +206,7 @@ import Testing
     let beforeRebuild = animator.layOut(
       Self.laidOut(AnimatingHost.componentID, Bounds.wide), placedBy: ObjectIdentifier(firstView))
 
+    animator.replace(ObjectIdentifier(firstView), with: ObjectIdentifier(rebuiltView))
     animator.beginFrame(at: 2 * Clock.oracleStepSeconds)
     let afterRebuild = animator.layOut(
       Self.laidOut(AnimatingHost.componentID, Bounds.wide), placedBy: ObjectIdentifier(rebuiltView))

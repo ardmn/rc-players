@@ -27,6 +27,8 @@ protocol NativeAnimatedLayoutItem: NativeLayoutItem {
   /// Where its container's animations last showed it; its frame reads differently under a
   /// rotation.
   var shownFrame: CGRect? { get set }
+  /// Its size and position animation; nil before its first layout in the current session.
+  var boundsState: NativeSwiftComponentBoundsState? { get set }
   /// The animations its container placed it through; nil for a host without them.
   var layoutAnimations: NativeLayoutAnimations? { get set }
   func setNeedsLayout()
@@ -63,6 +65,42 @@ extension NativeAnimatedLayoutItem {
   func setSubtreeNeedsLayout() {
     setNeedsLayout()
     for child in layoutChildren { child.setSubtreeNeedsLayout() }
+  }
+
+  /// Hands each animation in `previous`'s subtree to the view of this subtree that shows the same
+  /// component, so a motion survives the host rebuilding its views: AndroidX components are not
+  /// rebuilt with their views. O(views in both subtrees); runs only on a rebuild.
+  func takeOverLayoutAnimations(from previous: Self) {
+    var previousViews: [Int: Self] = [:]
+    previous.forEachInSubtree { view in
+      guard view.layoutAnimations != nil, view.boundsState != nil else { return }
+
+      // The first view of an id takes the motion over, as the reconciler matches the first one.
+      if previousViews[view.layoutNode.componentID] == nil {
+        previousViews[view.layoutNode.componentID] = view
+      }
+    }
+    guard !previousViews.isEmpty else { return }
+
+    forEachInSubtree { view in
+      guard view.boundsState == nil,
+        let old = previousViews.removeValue(forKey: view.layoutNode.componentID)
+      else { return }
+
+      view.layoutAnimations = old.layoutAnimations
+      view.boundsState = old.boundsState
+      view.laidOutFrame = old.laidOutFrame
+      view.shownFrame = old.shownFrame
+      // A new view starts at a zero frame; show it where the old one was until its next placement.
+      if let shown = old.shownFrame { view.frame = shown }
+      old.boundsState = nil
+    }
+  }
+
+  /// Calls `body` on this view and every component view below it.
+  private func forEachInSubtree(_ body: (Self) -> Void) {
+    body(self)
+    for child in layoutChildren { child.forEachInSubtree(body) }
   }
 
   /// Writes `arrangement`'s placements onto its items, through the animations when it has them.

@@ -43,18 +43,4 @@ import Testing
     #expect(shown.height == WidthStep100Oracle.target.height)
     #expect(host.animator.needsNextFrame)
   }
-
-  /// A component the last frame did not lay out is forgotten, also when that frame stopped
-  /// tracking an id two views share.
-  @Test func aComponentTheLastFrameDidNotLayOutIsForgottenAfterASharedIDIsDropped() {
-    var views = TwoViewsSharingAComponent()
-    views.animator.beginFrame(at: 0)
-    views.layOut(Bounds.narrow, inView: views.firstView)
-    views.layOutSibling()
-    views.frameInBothViews(at: Clock.oracleStepSeconds, layingOut: Bounds.narrow)
-
-    views.animator.beginFrame(at: Clock.oracleStepSeconds * 2)
-
-    #expect(views.animator.trackedComponentCount == 0)
-  }
 }

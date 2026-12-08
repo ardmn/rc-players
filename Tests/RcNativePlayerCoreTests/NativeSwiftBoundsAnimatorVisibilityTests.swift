@@ -82,42 +82,17 @@ import Testing
     #expect(!host.animator.needsNextFrame)
   }
 
-  @Test func componentsSharingAnIDShowAsLaidOut() {
+  /// Each view keeps its own animation, so two views placing one component id animate apart: a
+  /// change in one is not dropped because the other also shows it.
+  @Test func twoViewsPlacingOneComponentIDEachAnimate() {
     var views = TwoViewsSharingAComponent()
     views.frameInBothViews(at: 0, layingOut: Bounds.narrow)
+    views.frameInBothViews(at: 0, layingOut: Bounds.wide)
 
     let shown = views.frameInBothViews(at: Clock.oracleStepSeconds, layingOut: Bounds.wide)
 
-    #expect(shown == [Bounds.wide, Bounds.wide])
-    #expect(!views.animator.needsNextFrame)
-  }
-
-  /// A component whose id is shared is shown at once, so its children land with it rather than
-  /// move inside a box that jumped.
-  @Test func componentsSharingAnIDAreShownAtOnce() {
-    var views = TwoViewsSharingAComponent()
-    views.frameInBothViews(at: 0, layingOut: Bounds.narrow)
-
-    views.frameInBothViews(at: Clock.oracleStepSeconds, layingOut: Bounds.wide)
-
-    #expect(views.animator.isShownAtOnce(componentID: Self.componentID))
-  }
-
-  /// A second view placing the id mid-change leaves the first at its motion's start; one more frame
-  /// shows both as laid out.
-  @Test func anIDSharedMidChangeAsksForTheFrameThatShowsBothAsLaidOut() {
-    var views = TwoViewsSharingAComponent()
-    views.animator.beginFrame(at: 0)
-    views.layOut(Bounds.narrow, inView: views.firstView)
-    views.animator.beginFrame(at: Clock.oracleStepSeconds)
-    views.layOut(Bounds.wide, inView: views.firstView)
-    views.layOut(Bounds.wide, inView: views.secondView)
-    let askedForAFrame = views.animator.needsNextFrame
-
-    let shown = views.frameInBothViews(at: 2 * Clock.oracleStepSeconds, layingOut: Bounds.wide)
-
-    #expect(askedForAFrame)
-    #expect(shown == [Bounds.wide, Bounds.wide])
-    #expect(!views.animator.needsNextFrame)
+    #expect(shown[0] == shown[1])
+    #expect(shown[0].width > Bounds.narrow.width && shown[0].width < Bounds.wide.width)
+    #expect(views.animator.needsNextFrame)
   }
 }

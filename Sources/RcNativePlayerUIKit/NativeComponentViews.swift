@@ -670,6 +670,11 @@
     private let customComponents: RemoteComposeNativeCustomComponentRegistry
     private let customComponentsRevision: UInt
     private let componentView: NativeComponentView
+
+    /// Hands `previous`'s layout animations to this document's views of the same components.
+    func takeOverLayoutAnimations(from previous: NativeDocumentView) {
+      componentView.takeOverLayoutAnimations(from: previous.componentView)
+    }
     /// The sizes the host last measured this view at, newest last: a wrapping host laid out at one
     /// follows the document's height, one laid out at another height pinned it. Several are kept
     /// because a host may probe other proposals before it lays the view out.
@@ -1771,6 +1776,7 @@
       didSet { isHiddenForVisibilityOverlay = false }
     }
     var shownFrame: CGRect?
+    var boundsState: NativeSwiftComponentBoundsState?
     var layoutAnimations: NativeLayoutAnimations?
 
     /// Placing a view under a graphics layer sets its bounds and center: UIKit leaves `frame`

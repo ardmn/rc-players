@@ -65,6 +65,63 @@ import Testing
     #expect(!tree.layoutAnimations.needsNextFrame)
   }
 
+  /// The animation lives on the view: a view freed mid-motion stops asking for frames at once.
+  @Test func freeingTheOnlyMovingViewStopsFrameDemand() {
+    let layoutAnimations = NativeLayoutAnimations(systemSeconds: { 0 })
+    var container: NativeSizeAnimationLayoutItem? = Self.box(width: Self.narrowWidth)
+    let root = Self.box(width: nil, children: [container].compactMap { $0 })
+    Self.layOut(root, with: layoutAnimations, at: 0)
+    container?.layoutNode.widthValue = Self.wideWidth
+    Self.layOut(root, with: layoutAnimations, at: 0)
+    let askedForAFrame = layoutAnimations.needsNextFrame
+
+    root.layoutChildren = []
+    container = nil
+
+    #expect(askedForAFrame)
+    #expect(!layoutAnimations.needsNextFrame)
+  }
+
+  /// A view taken into another session forgets the closed session's motion: its first layout there
+  /// shows where it is laid out.
+  @Test func aViewTakenIntoAnotherSessionShowsItsFirstLayoutThereAtOnce() throws {
+    let tree = FillingChildTree()
+    let laterSeconds = try #require(Self.oracleClockSeconds().dropFirst().first)
+    tree.layOut(at: 0)
+    tree.container.layoutNode.widthValue = Self.wideWidth
+    tree.layOut(at: 0)
+    let nextSession = NativeLayoutAnimations(systemSeconds: { laterSeconds })
+
+    Self.layOut(tree.root, with: nextSession, at: laterSeconds)
+
+    #expect(tree.container.frame.width == Self.wideWidth)
+    #expect(!nextSession.needsNextFrame)
+  }
+
+  /// A view rebuilt mid-motion takes the old view's motion over and keeps to its path, as AndroidX
+  /// components are not rebuilt with their views.
+  @Test func aViewRebuiltMidMotionKeepsToTheMotionsPath() throws {
+    let tree = FillingChildTree()
+    let clockSeconds = try Self.oracleClockSeconds()
+    let firstStep = try #require(clockSeconds.dropFirst().first)
+    let secondStep = try #require(clockSeconds.dropFirst(2).first)
+    tree.layOut(at: 0)
+    tree.container.layoutNode.widthValue = Self.wideWidth
+    tree.layOut(at: 0)
+    tree.layOut(at: firstStep)
+    let beforeRebuild = tree.container.frame.width
+    let rebuilt = NativeSizeAnimationLayoutItem(
+      node: tree.container.layoutNode, children: tree.container.layoutChildren)
+
+    rebuilt.takeOverLayoutAnimations(from: tree.container)
+    tree.root.layoutChildren = [rebuilt]
+    tree.layOut(at: secondStep)
+
+    #expect(beforeRebuild > Self.narrowWidth && beforeRebuild < Self.wideWidth)
+    #expect(rebuilt.frame.width > beforeRebuild && rebuilt.frame.width < Self.wideWidth)
+    #expect(tree.container.boundsState == nil)
+  }
+
   /// A stopped host clock (frozen or not a number) does not hold a motion: the system clock times
   /// it, as in AndroidX (RemoteComposeView.java:1351).
   @Test(arguments: [0, TimeInterval.nan])
@@ -265,6 +322,32 @@ import Testing
   }
 
   /// A root box holding a fixed-size box whose child fills it, directly or through a wrapper.
+  /// A box `width` wide, or as wide as its parent when nil.
+  private static func box(
+    width: CGFloat?, children: [NativeSizeAnimationLayoutItem] = []
+  ) -> NativeSizeAnimationLayoutItem {
+    var node = NativeLayoutNode(kind: .box, componentID: children.isEmpty ? 2 : 1)
+    if let width {
+      node.widthType = NativeSwiftDimensionType.exact
+      node.widthValue = width
+      node.heightType = NativeSwiftDimensionType.exact
+      node.heightValue = boxHeight
+    }
+    return NativeSizeAnimationLayoutItem(node: node, children: children)
+  }
+
+  /// Starts a frame of `layoutAnimations` at `timeSeconds` and lays `root` out through it.
+  private static func layOut(
+    _ root: NativeSizeAnimationLayoutItem, with layoutAnimations: NativeLayoutAnimations,
+    at timeSeconds: TimeInterval
+  ) {
+    layoutAnimations.beginFrame(at: timeSeconds)
+    root.frame = CGRect(origin: .zero, size: sizeAnimationDocumentSize)
+    root.layoutAnimations = layoutAnimations
+    for item in [root] + root.layoutChildren { item.layoutCache.removeAll() }
+    root.layOutTree(engine: NativeLayoutEngine())
+  }
+
   @MainActor private final class FillingChildTree {
     /// The system clock's seconds, which tests move by hand.
     var systemSeconds: TimeInterval = 0

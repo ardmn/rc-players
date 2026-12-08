@@ -1,6 +1,6 @@
 import Foundation
 
-extension NativeSwiftBoundsAnimator {
+extension NativeSwiftComponentBoundsState {
   /// A running animation from `origin` to `target` over `spec`'s motion duration and easing.
   struct Motion: Equatable, Sendable {
     var origin: NativeSwiftComponentBounds

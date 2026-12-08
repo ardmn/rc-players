@@ -2079,6 +2079,7 @@ private final class NativeMacDocumentView: NSView, NativeMacDocumentFrames {
     }
     // Before any layout of the new tree, so its first pass already animates.
     component.layoutAnimations = layoutAnimations
+    if let outgoing { component.takeOverLayoutAnimations(from: outgoing) }
     // A StateLayout switching branch rebuilds the whole tree and cross-fades the old one out: the
     // outgoing view is kept frozen on the old branch, so it cannot also be updated in place.
     if let changedStateLayoutID = changedStateLayoutIDs.first, let outgoing {
@@ -3013,6 +3014,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     var next: [NativeMacComponentView] = []
     next.reserveCapacity(nextNodes.count)
     for childNode in nextNodes {
+      var replaced: NativeMacComponentView?
       if var matches = candidates[childNode.componentID], !matches.isEmpty {
         let candidate = matches.removeFirst()
         candidates[childNode.componentID] = matches
@@ -3023,12 +3025,14 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
           next.append(candidate)
           continue
         }
+        replaced = candidate
       }
-      next.append(
-        NativeMacComponentView(
-          node: childNode, images: images, fontNames: fontNames,
-          conformanceFontName: conformanceFontName, offscreenTargets: offscreenTargets,
-          onGesture: onGesture))
+      let rebuilt = NativeMacComponentView(
+        node: childNode, images: images, fontNames: fontNames,
+        conformanceFontName: conformanceFontName, offscreenTargets: offscreenTargets,
+        onGesture: onGesture)
+      if let replaced { rebuilt.takeOverLayoutAnimations(from: replaced) }
+      next.append(rebuilt)
     }
     componentChildren = next
     if next.count == previous.count, zip(next, previous).allSatisfy({ $0 === $1 }) { return }
@@ -3600,6 +3604,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   var layoutChildren: [NativeMacComponentView] { componentChildren }
   var laidOutFrame: CGRect?
   var shownFrame: CGRect?
+  var boundsState: NativeSwiftComponentBoundsState?
   var layoutAnimations: NativeLayoutAnimations?
   func setNeedsLayout() { needsLayout = true }
 

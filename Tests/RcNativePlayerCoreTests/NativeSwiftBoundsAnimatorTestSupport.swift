@@ -57,12 +57,77 @@ enum WidthStep100Oracle {
 /// The layout item that places a component, as a host's view is.
 final class LayoutOwner {}
 
+/// Host views that keep their own component's animation state, as the UIKit and AppKit views do,
+/// with one frame clock: the pure core driven the way `NativeLayoutAnimations` drives it.
+struct AnimatedViews {
+  private(set) var clock = NativeSwiftLayoutFrameClock()
+  /// Each view's state, by view.
+  private var states: [ObjectIdentifier: NativeSwiftComponentBoundsState] = [:]
+  /// The view that last placed each component.
+  private var placingView: [Int: ObjectIdentifier] = [:]
+
+  var animationsEnabled: Bool {
+    get { clock.animationsEnabled }
+    set { clock.animationsEnabled = newValue }
+  }
+
+  /// Whether a later frame would advance some view's motion.
+  var needsNextFrame: Bool {
+    states.values.contains { $0.isMoving && clock.isCurrent(laidOutIn: $0.frameNumber) }
+  }
+
+  mutating func beginFrame(at timeSeconds: TimeInterval) { clock.beginFrame(at: timeSeconds) }
+
+  mutating func landUntilNextFrame() { clock.landUntilNextFrame() }
+
+  /// Lays `component` out in `view` in the current frame; returns what that view shows.
+  mutating func layOut(
+    _ component: NativeSwiftLaidOutComponent, placedBy view: ObjectIdentifier,
+    inContainerShownAtOnce containerShownAtOnce: Bool = false
+  ) -> NativeSwiftComponentBounds {
+    let frame = clock.frameForPlacement()
+    placingView[component.componentID] = view
+    states[view] = NativeSwiftComponentBoundsState.next(
+      after: states[view], laidOut: component, in: frame,
+      containerShownAtOnce: containerShownAtOnce)
+    return states[view]?.shownBounds ?? component.bounds
+  }
+
+  /// Records that `componentID`, placed in the current frame, then hid itself.
+  mutating func hideInCurrentFrame(componentID: Int) {
+    let frame = clock.currentFrame
+    guard let view = placingView[componentID] else { return }
+
+    states[view]?.hideInCurrentFrame(frame)
+  }
+
+  /// Records that `componentID` is hidden and not placed in the current frame.
+  mutating func hideUnplaced(componentID: Int) {
+    let frame = clock.frameForHiding()
+    guard let view = placingView[componentID] else { return }
+
+    states[view]?.hideUnplaced(frame)
+  }
+
+  /// Hands `view`'s state to `rebuiltView`, as a host does when it replaces a view.
+  mutating func replace(_ view: ObjectIdentifier, with rebuiltView: ObjectIdentifier) {
+    states[rebuiltView] = states.removeValue(forKey: view)
+  }
+
+  /// Whether `componentID` showed its laid-out bounds at once in the current frame.
+  func isShownAtOnce(componentID: Int) -> Bool {
+    guard let view = placingView[componentID], let state = states[view] else { return false }
+
+    return state.isShownAtOnce(in: clock.currentFrame)
+  }
+}
+
 /// A host that lays one component out per frame through an animator.
 struct AnimatingHost {
   static let componentID = 10
   /// Another component of the same document, which some frames lay out instead.
   static let siblingID = 11
-  var animator = NativeSwiftBoundsAnimator()
+  var animator = AnimatedViews()
   let spec: NativeSwiftAnimationSpec?
   let allowsAnimation: Bool
   private let owner = LayoutOwner()
@@ -130,7 +195,7 @@ struct AnimatingHost {
 
 /// Two host views that both place `AnimatingHost.componentID`, as a document sharing an id does.
 struct TwoViewsSharingAComponent {
-  var animator = NativeSwiftBoundsAnimator()
+  var animator = AnimatedViews()
   let firstView = LayoutOwner()
   let secondView = LayoutOwner()
 
@@ -144,15 +209,6 @@ struct TwoViewsSharingAComponent {
         componentID: AnimatingHost.componentID, bounds: bounds, isHidden: false,
         animationSpecID: nil, animationSpec: nil),
       placedBy: ObjectIdentifier(view))
-  }
-
-  /// Lays out a sibling of the shared component in the current frame, in the first view.
-  mutating func layOutSibling() {
-    _ = animator.layOut(
-      NativeSwiftLaidOutComponent(
-        componentID: AnimatingHost.siblingID, bounds: AnimatorTestBounds.narrow, isHidden: false,
-        animationSpecID: nil, animationSpec: nil),
-      placedBy: ObjectIdentifier(firstView))
   }
 
   /// Starts a frame at `timeSeconds` and lays the component out at `bounds` in both views.
