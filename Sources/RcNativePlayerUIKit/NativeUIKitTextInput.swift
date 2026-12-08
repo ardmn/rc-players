@@ -186,7 +186,7 @@
       guard isEnabled, target.isShownTextInput,
         edit?.componentID != target.textInputComponentID
       else { return }
-      end(movingVoiceOverToTheInput: false)
+      end()
       open(componentID: target.textInputComponentID)
     }
 
@@ -383,9 +383,9 @@
     /// - Parameter discardingDraft: Drop the field's text. Otherwise the marked text is committed
     ///   first and the newest draft is queued, since UIKit would commit it on resign after the
     ///   editor let go.
-    /// - Parameter movingVoiceOverToTheInput: Point VoiceOver at the closed input; not when the user
-    ///   is moving on to another input.
-    func end(discardingDraft: Bool = false, movingVoiceOverToTheInput: Bool = true) {
+    /// - Parameter movingVoiceOverToTheInput: Point VoiceOver at the closed input, for a close the
+    ///   user made on the field itself; elsewhere VoiceOver follows the user's own move.
+    func end(discardingDraft: Bool = false, movingVoiceOverToTheInput: Bool = false) {
       if case .opening(_, let task) = state { task.cancel() }
       guard let edit else {
         state = .idle
@@ -397,8 +397,6 @@
       }
       state = .idle
       edit.field.delegate = nil
-      // Focus moving on (Tab, another field) leaves VoiceOver where the user went.
-      let closesFocusedField = edit.field.isFirstResponder
       edit.field.resignFirstResponder()
       // Not drawn over the label meanwhile. A focus update runs within one main-queue turn.
       edit.field.alpha = 0
@@ -406,7 +404,7 @@
       edit.label?.isHidden = false
       documentView?.publishAccessibilityElements()
       // Turned off, the input lists no idle element.
-      if closesFocusedField, isEnabled, movingVoiceOverToTheInput {
+      if movingVoiceOverToTheInput, isEnabled {
         UIAccessibility.post(notification: .layoutChanged, argument: edit.target?.textInputElement)
       }
     }
@@ -441,7 +439,7 @@
     // MARK: UITextFieldDelegate
 
     func textFieldShouldReturn(_ textField: UITextField) -> Bool {
-      end()
+      end(movingVoiceOverToTheInput: true)
       return true
     }
 
@@ -620,10 +618,10 @@
     }
 
     /// What a merged element's activation reached in ``offerUnconditionalClick()``.
-    enum UnconditionalClick: Equatable {
+    enum UnconditionalClick {
       case notTaken
-      /// The top-most component with a tap of its own, which runs it.
-      case tap(componentID: Int)
+      /// A component with a tap of its own is nearer the top than any input.
+      case takenByTap
       case openedTextEditor
     }
 
@@ -636,7 +634,7 @@
         if click != .notTaken { return click }
       }
       if openTextEditorWithoutTap() { return .openedTextEditor }
-      return handlesTap ? .tap(componentID: node.componentID) : .notTaken
+      return handlesTap ? .takenByTap : .notTaken
     }
 
     /// Whether a shown input in this subtree could open its editor on a merged activation.

@@ -111,22 +111,21 @@
       #expect(editor.text == Document.initialText)
     }
 
-    @Test func activatingAMergedBoxRunsTheTopMostClickInsideIt() async throws {
+    @Test func activatingAMergedBoxWhoseTopMostContentHasATapRunsItsActionNotTheInput() async throws
+    {
       let (view, window, document) = try await openEditable(
         data: Document.inputInBox(.mergingBetweenTwoClickableBoxes))
       defer { window.isHidden = true }
-      var tappedComponentIDs: [Int] = []
+      var taps = 0
       view.onInputApplied = { input in
-        if case .gesture(.tap, let componentID, _) = input {
-          tappedComponentIDs.append(componentID)
-        }
+        if case .gesture(.tap, _, _) = input { taps += 1 }
       }
       let merged = try mergedBoxElement(in: document)
 
       #expect(merged.accessibilityActivate())
 
-      try await waitUntil("the click is applied") { !tappedComponentIDs.isEmpty }
-      #expect(tappedComponentIDs == [Document.clickableBoxID])
+      try await waitUntil("the click is applied") { taps == 1 }
+      #expect(try !label(in: document).isHidden)
     }
 
     @Test func activatingAMergedClickableBoxOpensTheInputInsteadOfItsClick() async throws {

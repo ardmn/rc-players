@@ -46,8 +46,9 @@ FIELD_A = "keyboard-check-field-a"
 FIELD_B = "keyboard-check-field-b"
 EDITOR_PREFIX = "rc-native-text-input-"
 IDLE_INPUT_PREFIX = "rc-native-idle-text-input-"
-# The idb describe-all key of an element's accessibility value.
+# The idb describe-all keys of an element's accessibility value and label.
 AX_VALUE = "AXValue"
+AX_LABEL = "AXLabel"
 LABEL_PREFIX = "rc-native-text-"
 # Component ids of TextInputTestDocument.twoInputs(), which the screen plays.
 FIRST_INPUT, MIRROR, SECOND_INPUT = 3, 5, 11
@@ -293,7 +294,7 @@ def find(elements: list[dict], identifier: str, prefix: bool = False) -> dict | 
 def text_of(element: dict | None) -> str | None:
     if element is None:
         return None
-    return element.get(AX_VALUE) or element.get("AXLabel") or ""
+    return element.get(AX_VALUE) or element.get(AX_LABEL) or ""
 
 
 def field_state(element: dict | None) -> str | None:

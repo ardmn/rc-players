@@ -136,6 +136,20 @@
       #expect(self.caretOffset(in: editor) == 0)
     }
 
+    @Test func aSelectionKeptAcrossAHostWriteWidensToWholeCharacters() async throws {
+      let (view, window, document) = try await openEditable(data: Document.named())
+      defer { window.isHidden = true }
+      let editor = try await startEditing(document, on: label(in: document))
+      // From inside the emoji's surrogate pair, once the host writes it, through the "b".
+      select(in: editor, offsets: 1..<3)
+
+      #expect(await view.setString("😀b", for: Document.messageName))
+      view.layoutIfNeeded()
+
+      try await waitUntil("the host write appears in the editor") { editor.text == "😀b" }
+      #expect(self.selectedOffsets(in: editor) == 0..<3)
+    }
+
     @Test func aHostWriteRefreshesTheEditorAndItsRejectedEditBaseline() async throws {
       let limits = try RemoteComposeNativeExecutionLimits(maximumTextBytes: 40)
       let draftOverTheLimit = String(repeating: "x", count: 64)
@@ -767,14 +781,29 @@
     }
 
     private func placeCaret(in editor: UITextField, atOffset offset: Int) {
-      guard let caret = editor.position(from: editor.beginningOfDocument, offset: offset) else {
-        return
-      }
-      editor.selectedTextRange = editor.textRange(from: caret, to: caret)
+      select(in: editor, offsets: offset..<offset)
+    }
+
+    /// Selects the UTF-16 `offsets` of the editor's text.
+    private func select(in editor: UITextField, offsets: Range<Int>) {
+      guard
+        let start = editor.position(from: editor.beginningOfDocument, offset: offsets.lowerBound),
+        let end = editor.position(from: editor.beginningOfDocument, offset: offsets.upperBound)
+      else { return }
+      editor.selectedTextRange = editor.textRange(from: start, to: end)
     }
 
     private func caretOffset(in editor: UITextField) -> Int? {
-      editor.selectedTextRange.map { editor.offset(from: editor.beginningOfDocument, to: $0.start) }
+      selectedOffsets(in: editor)?.lowerBound
+    }
+
+    /// The UTF-16 offsets of the editor's selection.
+    private func selectedOffsets(in editor: UITextField) -> Range<Int>? {
+      editor.selectedTextRange.map {
+        editor.offset(
+          from: editor.beginningOfDocument, to: $0.start)..<editor.offset(
+            from: editor.beginningOfDocument, to: $0.end)
+      }
     }
 
     /// The editor's draft replies, held until ``release()`` so a test can act while a draft is

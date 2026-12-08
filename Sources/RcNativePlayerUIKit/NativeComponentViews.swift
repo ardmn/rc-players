@@ -1941,8 +1941,8 @@
     var kind: NativeAccessibilityElementKind
     var componentID: Int
     var action: ((Int) -> Void)?
-    /// The component whose content this element merges, which activation without a tap action
-    /// searches for a text input to open.
+    /// The component whose content this element merges, which activation offers to the inputs
+    /// inside before running its own action.
     weak var mergedOwner: NativeComponentView?
     var isEnabled = true
     var requiresEnabledToActivate = true
@@ -1998,12 +1998,7 @@
       if click == .openedTextEditor { return true }
       guard let action else { return false }
       guard !requiresEnabledToActivate || isEnabled else { return false }
-      // The walk's top-most tap wins over the policy's first tappable descendant, as in AndroidX.
-      if case .tap(let tappedComponentID) = click {
-        action(tappedComponentID)
-      } else {
-        action(componentID)
-      }
+      action(componentID)
       return true
     }
   }
