@@ -24,6 +24,7 @@ import androidx.compose.ui.graphics.Color
 import ee.schimke.composeai.rccreation.common.AnimatedFloatExpression
 import ee.schimke.composeai.rccreation.common.Mesh2D
 import ee.schimke.composeai.rccreation.compose.capture.DrawMesh2DWriterOp
+import ee.schimke.composeai.rccreation.compose.capture.writer
 import ee.schimke.composeai.rccreation.compose.state.RemoteColor
 import ee.schimke.composeai.rccreation.compose.state.RemoteFloat
 import ee.schimke.composeai.rccreation.compose.state.RemoteImageBitmap
@@ -171,7 +172,7 @@ public fun RemoteCanvas.drawMesh2D(
     val scope = RemoteMesh2DScope().apply(channels)
     val mesh =
         DrawMesh2DWriterOp(layout.value, uCount, vCount, scope.channels(), image, antialiasWidth)
-    val op = recordRenderingOp(paint) { mesh.write(document, creationState) }
+    val op = recordRenderingOp(paint) { mesh.write(creationState.writer, creationState) }
     // The channels are deliberately not roots: a root can be hoisted into a variable of its own,
     // and one that reads u or v means nothing outside the mesh.
     buffer.addRoots(op, image, antialiasWidth)

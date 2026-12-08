@@ -114,11 +114,11 @@
     @Test func focusMovingOnBeforeTheEditorShowsOpensNoField() async throws {
       let (view, window, document) = try await openEditable(data: Document.named())
       defer { window.isHidden = true }
-      let loadEditorState = try #require(view.textEditor.loadEditorState)
+      let loadEditorText = try #require(view.textEditor.loadEditorText)
       var stateLoads = 0
-      view.textEditor.loadEditorState = { componentID in
+      view.textEditor.loadEditorText = { componentID in
         defer { stateLoads += 1 }
-        return await loadEditorState(componentID)
+        return await loadEditorText(componentID)
       }
       let input = try input(around: label(in: document))
       input.focusDidArrive(heading: .next)
@@ -206,9 +206,9 @@
       case .tapOutsideTheInput:
         document.handleTap(at: pointOutsideEveryComponent)
       case .anotherInputOpens:
-        let secondLabel = try #require(
-          textLabel(in: document, componentID: Document.secondLabelComponentID))
-        #expect(secondLabel.accessibilityActivate())
+        #expect(
+          try idleElement(in: document, inputID: Document.secondInputComponentID)
+            .accessibilityActivate())
       case .hostTurnsEditingOff:
         view.allowsDocumentTextEditing = false
       case .inputIsHidden:

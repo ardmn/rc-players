@@ -17,7 +17,6 @@
 package ee.schimke.composeai.rccreation.compose.layout
 
 import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.PaintingStyle
 import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -30,7 +29,6 @@ import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import ee.schimke.composeai.rccreation.compose.state.RemoteBlendMode
-import ee.schimke.composeai.rccreation.compose.state.RemotePaintingStyle
 import ee.schimke.composeai.rccreation.compose.state.RemotePathFillType
 import ee.schimke.composeai.rccreation.compose.state.RemoteStrokeCap
 import ee.schimke.composeai.rccreation.compose.state.RemoteStrokeJoin
@@ -91,54 +89,12 @@ internal fun BlendMode.toRemoteBlendMode(): RemoteBlendMode =
         else -> RemoteBlendMode.SrcOver
     }
 
-internal fun RemoteBlendMode.toComposeBlendMode(): BlendMode =
-    when (this) {
-        RemoteBlendMode.Clear -> BlendMode.Clear
-        RemoteBlendMode.Src -> BlendMode.Src
-        RemoteBlendMode.Dst -> BlendMode.Dst
-        RemoteBlendMode.SrcOver -> BlendMode.SrcOver
-        RemoteBlendMode.DstOver -> BlendMode.DstOver
-        RemoteBlendMode.SrcIn -> BlendMode.SrcIn
-        RemoteBlendMode.DstIn -> BlendMode.DstIn
-        RemoteBlendMode.SrcOut -> BlendMode.SrcOut
-        RemoteBlendMode.DstOut -> BlendMode.DstOut
-        RemoteBlendMode.SrcAtop -> BlendMode.SrcAtop
-        RemoteBlendMode.DstAtop -> BlendMode.DstAtop
-        RemoteBlendMode.Xor -> BlendMode.Xor
-        RemoteBlendMode.Plus -> BlendMode.Plus
-        RemoteBlendMode.Modulate -> BlendMode.Modulate
-        RemoteBlendMode.Screen -> BlendMode.Screen
-        RemoteBlendMode.Overlay -> BlendMode.Overlay
-        RemoteBlendMode.Darken -> BlendMode.Darken
-        RemoteBlendMode.Lighten -> BlendMode.Lighten
-        RemoteBlendMode.ColorDodge -> BlendMode.ColorDodge
-        RemoteBlendMode.ColorBurn -> BlendMode.ColorBurn
-        RemoteBlendMode.Hardlight -> BlendMode.Hardlight
-        RemoteBlendMode.Softlight -> BlendMode.Softlight
-        RemoteBlendMode.Difference -> BlendMode.Difference
-        RemoteBlendMode.Exclusion -> BlendMode.Exclusion
-        RemoteBlendMode.Multiply -> BlendMode.Multiply
-        RemoteBlendMode.Hue -> BlendMode.Hue
-        RemoteBlendMode.Saturation -> BlendMode.Saturation
-        RemoteBlendMode.Color -> BlendMode.Color
-        RemoteBlendMode.Luminosity -> BlendMode.Luminosity
-        else -> BlendMode.SrcOver
-    }
-
 internal fun StrokeCap.toRemoteStrokeCap(): RemoteStrokeCap =
     when (this) {
         StrokeCap.Butt -> RemoteStrokeCap.Butt
         StrokeCap.Round -> RemoteStrokeCap.Round
         StrokeCap.Square -> RemoteStrokeCap.Square
         else -> RemoteStrokeCap.Butt
-    }
-
-internal fun RemoteStrokeCap.toComposeStrokeCap(): StrokeCap =
-    when (this) {
-        RemoteStrokeCap.Butt -> StrokeCap.Butt
-        RemoteStrokeCap.Round -> StrokeCap.Round
-        RemoteStrokeCap.Square -> StrokeCap.Square
-        else -> StrokeCap.Butt
     }
 
 internal fun StrokeJoin.toRemoteStrokeJoin(): RemoteStrokeJoin =
@@ -216,11 +172,4 @@ internal fun PathFillType.toRemotePathFillType(): RemotePathFillType =
         PathFillType.NonZero -> RemotePathFillType.NonZero
         PathFillType.EvenOdd -> RemotePathFillType.EvenOdd
         else -> RemotePathFillType.NonZero
-    }
-
-internal fun RemotePaintingStyle.toComposePaintingStyle(): PaintingStyle =
-    when (this) {
-        RemotePaintingStyle.Fill -> PaintingStyle.Fill
-        RemotePaintingStyle.Stroke -> PaintingStyle.Stroke
-        else -> PaintingStyle.Fill
     }

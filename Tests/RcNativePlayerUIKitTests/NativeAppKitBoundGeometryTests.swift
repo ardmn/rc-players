@@ -41,5 +41,58 @@
       let again = try render("TitleCardRemote-640x480.rc", at: 0)
       #expect(first == again)
     }
+
+    private let oversizedClipFixture = "RoundedClipOversized-80x44.rc"
+    private let normalViewport = CGSize(width: 80, height: 44)
+    private let shortViewportHeight: CGFloat = 20
+
+    @Test func oversizedRoundedClipMatchesThePillSilhouette() throws {
+      let png = try NativeAppKitWindowController.renderPNG(
+        data: NativeTestFixtures.data(oversizedClipFixture),
+        pixelWidth: Int(normalViewport.width), pixelHeight: Int(normalViewport.height), density: 1)
+      let image = try #require(NSBitmapImageRep(data: png))
+      let redThreshold: CGFloat = 0.75
+      let otherChannelLimit: CGFloat = 0.37
+      var redPixels = 0
+      for y in 0..<image.pixelsHigh {
+        for x in 0..<image.pixelsWide {
+          let color = try #require(image.colorAt(x: x, y: y))
+          if color.redComponent > redThreshold && color.greenComponent < otherChannelLimit
+            && color.blueComponent < otherChannelLimit && color.alphaComponent > 0.5
+          {
+            redPixels += 1
+          }
+        }
+      }
+      // SwiftUI's circular rectangle and AndroidX both paint about 3,100 red pixels.
+      #expect((3_075...3_135).contains(redPixels))
+    }
+
+    @Test func roundedClipTracksTheSameViewThroughViewportResizes() throws {
+      let view = try NativeAppKitWindowController.makeView(
+        data: NativeTestFixtures.data(oversizedClipFixture))
+      view.frame.size = normalViewport
+      view.layoutSubtreeIfNeeded()
+      let clipped = try #require(roundedClipView(in: view))
+      let layer = try #require(clipped.layer)
+      #expect(layer.cornerRadius == normalViewport.height / 2)
+
+      view.frame.size.height = shortViewportHeight
+      view.layoutSubtreeIfNeeded()
+      #expect(roundedClipView(in: view) === clipped)
+      #expect(layer.cornerRadius == shortViewportHeight / 2)
+
+      view.frame.size = normalViewport
+      view.layoutSubtreeIfNeeded()
+      #expect(layer.cornerRadius == normalViewport.height / 2)
+    }
+
+    private func roundedClipView(in view: NSView) -> NSView? {
+      if view.layer?.masksToBounds == true { return view }
+      for child in view.subviews {
+        if let clipped = roundedClipView(in: child) { return clipped }
+      }
+      return nil
+    }
   }
 #endif

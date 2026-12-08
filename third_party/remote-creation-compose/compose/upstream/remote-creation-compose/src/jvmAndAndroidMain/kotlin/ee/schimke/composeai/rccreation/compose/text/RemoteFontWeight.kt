@@ -20,6 +20,7 @@ import androidx.annotation.IntRange
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
 import ee.schimke.composeai.rccreation.compose.state.RemoteFloat
+import ee.schimke.composeai.rccreation.compose.state.cacheKey
 import ee.schimke.composeai.rccreation.compose.state.rf
 
 /**
@@ -39,7 +40,7 @@ public class RemoteFontWeight(public val weight: RemoteFloat) {
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
         if (other !is RemoteFontWeight) return false
-        return weight.isStructurallyEqual(other.weight)
+        return weight == other.weight
     }
 
     override fun hashCode(): Int = weight.cacheKey.hashCode()

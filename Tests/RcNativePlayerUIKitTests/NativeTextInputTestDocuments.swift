@@ -168,18 +168,23 @@ enum TextInputTestDocument {
   /// The host action every clickable box in these documents runs.
   static let clickHostActionID = 30
 
-  /// The input described as ``inputDescription`` by semantics merged by `mode`
-  /// (`NativeSwiftAccessibilityMode`), its label inside it and the mirror after it.
-  static func describedInput(mode: Int) -> Data {
+  /// The name a host writes ``inputDescription`` under.
+  static let inputDescriptionName = "description"
+
+  /// The input described as ``inputDescription`` (declared as ``inputDescriptionName``) by
+  /// semantics merged by `mode` (`NativeSwiftAccessibilityMode`) and enabled unless `isEnabled`
+  /// is false; its label inside it and the mirror after it.
+  static func describedInput(mode: Int, isEnabled: Bool = true) -> Data {
     let wire = NativeTestWire()
     wire.header(width: documentWidth, height: documentHeight)
     wire.string(id: inputTextID, initialText)
     wire.string(id: inputDescriptionTextID, inputDescription)
+    wire.named(inputDescriptionTextID, NativeTestWire.NamedType.string, inputDescriptionName)
     wire.beginRoot()
     wire.beginColumn(id: columnID, spacing: columnSpacing)
     wire.beginSingleLineTextInput(
       id: inputComponentID, editing: inputTextID, width: inputWidth, height: inputHeight)
-    wire.semantics(describedBy: inputDescriptionTextID, mode: mode)
+    wire.semantics(describedBy: inputDescriptionTextID, mode: mode, isEnabled: isEnabled)
     wire.singleLineCoreText(
       id: labelComponentID, reading: inputTextID, fontSize: labelFontSize, width: labelWidth)
     wire.end()
@@ -225,17 +230,8 @@ enum TextInputTestDocument {
     return wire.data
   }
 
-  /// How the mirror lays out in ``fixedText(mirror:)``.
-  enum Mirror {
-    /// Exactly 100×20 and one line, like the label: an edit may update both in place.
-    case fixedSize
-    /// Sized by its text, so an edit can change the column's layout.
-    case wrapping
-  }
-
-  /// A static document whose label is exactly 100×20 and one line, followed by the mirror and a
-  /// 20-point box no text binds.
-  static func fixedText(mirror: Mirror = .fixedSize) -> Data {
+  /// A static document whose label is exactly 100×20 and one line, followed by the mirror.
+  static func fixedText() -> Data {
     let wire = NativeTestWire()
     wire.header(width: documentWidth, height: documentHeight)
     wire.string(id: inputTextID, initialText)
@@ -247,18 +243,57 @@ enum TextInputTestDocument {
       id: labelComponentID, reading: inputTextID, fontSize: labelFontSize, width: labelWidth,
       height: labelHeight)
     wire.end()
-    switch mirror {
-    case .fixedSize:
-      wire.singleLineCoreText(
-        id: mirrorComponentID, reading: inputTextID, fontSize: labelFontSize, width: labelWidth,
-        height: labelHeight)
-    case .wrapping:
-      wire.text(id: mirrorComponentID, reading: inputTextID)
-    }
-    wire.box(id: unrelatedBoxID, size: labelHeight)
+    wire.text(id: mirrorComponentID, reading: inputTextID)
     wire.end(2)
     return wire.data
   }
+
+  /// The input with no CoreText bound to its string, then the mirror.
+  static func inputWithoutLabel() -> Data {
+    let wire = NativeTestWire()
+    wire.header(width: documentWidth, height: documentHeight)
+    wire.string(id: inputTextID, initialText)
+    wire.beginRoot()
+    wire.beginColumn(id: columnID, spacing: columnSpacing)
+    wire.beginSingleLineTextInput(
+      id: inputComponentID, editing: inputTextID, width: inputWidth, height: inputHeight)
+    wire.end()
+    wire.text(id: mirrorComponentID, reading: inputTextID)
+    wire.end(2)
+    return wire.data
+  }
+
+  /// The box ``inputInMergedBox()`` merges the caption and the input into.
+  static let mergedBoxID = 16
+  static let captionComponentID = 17
+  static let captionTextID = 28
+  static let caption = "Message"
+
+  /// A box whose semantics merge a ``caption`` text and the input (with its label) into one
+  /// element, then the mirror.
+  static func inputInMergedBox() -> Data {
+    let wire = NativeTestWire()
+    wire.header(width: documentWidth, height: documentHeight)
+    wire.string(id: inputTextID, initialText)
+    wire.string(id: captionTextID, caption)
+    wire.beginRoot()
+    wire.beginColumn(id: columnID, spacing: columnSpacing)
+    wire.beginBox(id: mergedBoxID)
+    wire.semantics(describedBy: nil, mode: NativeSwiftAccessibilityMode.merge)
+    wire.beginColumn(id: mergedColumnID, spacing: 0)
+    wire.text(id: captionComponentID, reading: captionTextID)
+    wire.beginSingleLineTextInput(
+      id: inputComponentID, editing: inputTextID, width: inputWidth, height: inputHeight)
+    wire.singleLineCoreText(
+      id: labelComponentID, reading: inputTextID, fontSize: labelFontSize, width: labelWidth)
+    wire.end(3)
+    wire.text(id: mirrorComponentID, reading: inputTextID)
+    wire.end(2)
+    return wire.data
+  }
+
+  /// The column inside ``inputInMergedBox()``'s box.
+  private static let mergedColumnID = 18
 
   /// The text ``statusButton()`` shows after the input, and its string.
   static let statusComponentID = 14
@@ -270,9 +305,10 @@ enum TextInputTestDocument {
   static let tappedStatusTextID = 27
   static let tappedStatus = "tapped"
 
-  /// The input, then a status text and a 20-point button whose click changes the status: a
-  /// change a draft of the input does not show.
-  static func statusButton() -> Data {
+  /// The input, then a status text and a 20-point button whose click changes the status: to
+  /// ``tappedStatus``, a change a draft of the input does not show, or when `copiesInput` to the
+  /// input's text, as a "Send" button reads it.
+  static func statusButton(copiesInput: Bool = false) -> Data {
     let wire = NativeTestWire()
     wire.header(width: documentWidth, height: documentHeight)
     wire.string(id: inputTextID, initialText)
@@ -288,7 +324,7 @@ enum TextInputTestDocument {
     wire.text(id: statusComponentID, reading: statusTextID)
     wire.beginBox(id: statusButtonID)
     wire.exactSize(width: labelHeight, height: labelHeight)
-    wire.clickWriting(textID: tappedStatusTextID, into: statusTextID)
+    wire.clickWriting(textID: copiesInput ? inputTextID : tappedStatusTextID, into: statusTextID)
     wire.end(3)
     return wire.data
   }
@@ -357,7 +393,7 @@ extension NativeTestWire {
   }
 
   /// A `BoxLayout` `id` at the start of both axes; closed by `end()`.
-  fileprivate func beginBox(id: Int) {
+  func beginBox(id: Int) {
     u8(Op.layoutBox).int(id).int(Self.noAnimationID)
     int(NativeSwiftPositioning.start).int(NativeSwiftPositioning.start)
   }
@@ -381,13 +417,17 @@ extension NativeTestWire {
       .u8(Op.containerEnd)
   }
 
-  /// `ACCESSIBILITY_SEMANTICS`: enabled, non-clickable, no role or state, described by the
-  /// DATA_TEXT `descriptionID` and merged by `mode` (`NativeSwiftAccessibilityMode`).
-  func semantics(describedBy descriptionID: Int, mode: Int) {
+  /// `ACCESSIBILITY_SEMANTICS`: non-clickable, no state, described by the DATA_TEXT
+  /// `descriptionID` when given, with `role` (unknown when `nil`), merged by `mode`
+  /// (`NativeSwiftAccessibilityMode`) and enabled unless `isEnabled` is false.
+  func semantics(
+    describedBy descriptionID: Int?, mode: Int, role: Int? = nil, isEnabled: Bool = true
+  ) {
     let noText = -1
-    let (enabled, notClickable) = (1, 0)
-    u8(Op.accessibilitySemantics).int(descriptionID).u8(NativeSwiftAccessibilityRole.unknown)
-      .int(noText).int(noText).u8(mode).u8(enabled).u8(notClickable)
+    let notClickable = 0
+    u8(Op.accessibilitySemantics).int(descriptionID ?? noText)
+      .u8(role ?? NativeSwiftAccessibilityRole.unknown)
+      .int(noText).int(noText).u8(mode).u8(isEnabled ? 1 : 0).u8(notClickable)
   }
 
   /// A `CanvasLayout` `id` that draws a `side`×`side` square for one second from `startTime` on

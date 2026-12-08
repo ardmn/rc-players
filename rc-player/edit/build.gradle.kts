@@ -66,14 +66,32 @@ kotlin {
       // contract `coreTextAsImages` takes — and carries no Compose either.
       api(project(":rc-player-protocol"))
       api(project(":rc-player-runtime"))
+      // The edit list's encoding and replay, which `editsTo` derives edits in.
+      api(project(":rc-player-edit-stream"))
     }
     commonTest.dependencies { implementation(kotlin("test")) }
+    // AndroidX's writer, for edit-stream sequences written the way a streaming host writes them.
+    // The sequences are their own directory because `:rc-player-compose`'s tests measure its
+    // player on the same ones.
+    getByName("jvmTest") {
+      kotlin.srcDir("src/jvmTestScenarios/kotlin")
+      dependencies { implementation(libs.compose.remote.creation.core) }
+    }
   }
 }
 
 // `checkKotlinAbi` is not wired into `check` by the Kotlin Gradle plugin, so an unrecorded surface
 // change would pass CI silently. Wire it explicitly — the gate is only worth having if it runs.
 tasks.named("check") { dependsOn("checkKotlinAbi") }
+
+// `RcEditStreamBrowserFixturesTest` writes `build/edit-stream-fixtures/`, which CI's Wasm replay
+// (`scripts/rc-edit-stream/replay.test.mjs`) reads. Declared as an output so a `jvmTest` taken from
+// the build cache restores the fixtures too; undeclared, a cache hit left the directory missing.
+tasks.named<Test>("jvmTest") {
+  outputs
+    .dir(layout.buildDirectory.dir("edit-stream-fixtures"))
+    .withPropertyName("editStreamFixtures")
+}
 
 composeAiMavenPublishing {
   coordinates(

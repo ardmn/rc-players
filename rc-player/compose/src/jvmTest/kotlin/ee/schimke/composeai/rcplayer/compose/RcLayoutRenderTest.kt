@@ -1,6 +1,10 @@
 package ee.schimke.composeai.rcplayer.compose
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.ui.ImageComposeScene
@@ -16,9 +20,11 @@ import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.runSkikoComposeUiTest
+import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
 import ee.schimke.composeai.rcplayer.protocol.RcAlignByModifier
 import ee.schimke.composeai.rcplayer.protocol.RcBackgroundModifier
 import ee.schimke.composeai.rcplayer.protocol.RcBitmapData
@@ -509,6 +515,281 @@ class RcLayoutRenderTest {
 
       assertEquals(0xff0000ff.toInt(), onRoot().captureToImage().toPixelMap()[20, 20].toArgb())
     }
+
+  @OptIn(ExperimentalTestApi::class)
+  @Test
+  fun nestedVerticalScrollWrapsContentAndDelegatesScrollToOuter() =
+    runSkikoComposeUiTest(
+      size = androidx.compose.ui.geometry.Size(40f, 40f),
+      density = Density(1f),
+    ) {
+      val end = RcNoArg(RcOpcodes.CONTAINER_END)
+      val document =
+        RcDocument(
+          RcHeader(RcVersion(1, 0, 0), legacyWidth = 40, legacyHeight = 40, modern = false),
+          listOf(
+            RcRootLayout(1),
+            RcLayoutContent(2),
+            ee.schimke.composeai.rcplayer.protocol.RcColumnLayout(
+              3,
+              30,
+              1,
+              4,
+              RcFloatWord.literal(0f),
+            ),
+            width(40f),
+            height(40f),
+            scrollModifier(RcScrollModifier.VERTICAL, 41),
+            end,
+            RcLayoutContent(4),
+            ee.schimke.composeai.rcplayer.protocol.RcColumnLayout(
+              5,
+              50,
+              1,
+              4,
+              RcFloatWord.literal(0f),
+            ),
+            width(40f),
+            scrollModifier(RcScrollModifier.VERTICAL, 51),
+            end,
+            RcLayoutContent(6),
+            RcCanvasLayout(7, 70),
+            width(40f),
+            height(40f),
+            solidBackground(1f, 0f, 0f),
+            end,
+            RcCanvasLayout(8, 80),
+            width(40f),
+            height(40f),
+            solidBackground(0f, 0f, 1f),
+            end,
+            end,
+            end,
+            end,
+            end,
+            end,
+            end,
+          ),
+        )
+      setContent {
+        CompositionLocalProvider(LocalRcInspection provides true) { RcComposePlayer(document) }
+      }
+      assertEquals(0xffff0000.toInt(), onRoot().captureToImage().toPixelMap()[20, 20].toArgb())
+
+      onRoot().performTouchInput { swipeUp(startY = 35f, endY = 5f, durationMillis = 100L) }
+
+      val offsets =
+        onAllNodes(SemanticsMatcher.keyIsDefined(RcScrollOffsetKey)).fetchSemanticsNodes().map {
+          it.config[RcScrollOffsetKey].y
+        }
+      assertEquals(2, offsets.size)
+      assertTrue(offsets[0] < 0f, "outer scroller must move, offsets=$offsets")
+      assertEquals(
+        0f,
+        offsets[1],
+        absoluteTolerance = 0f,
+        message = "inner unbounded scroller must wrap with zero scroll",
+      )
+      assertEquals(0xff0000ff.toInt(), onRoot().captureToImage().toPixelMap()[20, 20].toArgb())
+    }
+
+  @OptIn(ExperimentalTestApi::class)
+  @Test
+  fun nestedHorizontalScrollWrapsContentAndDelegatesScrollToOuter() =
+    runSkikoComposeUiTest(
+      size = androidx.compose.ui.geometry.Size(40f, 40f),
+      density = Density(1f),
+    ) {
+      val end = RcNoArg(RcOpcodes.CONTAINER_END)
+      val document =
+        RcDocument(
+          RcHeader(RcVersion(1, 0, 0), legacyWidth = 40, legacyHeight = 40, modern = false),
+          listOf(
+            RcRootLayout(1),
+            RcLayoutContent(2),
+            RcRowLayout(3, 30, 1, 4, RcFloatWord.literal(0f)),
+            width(40f),
+            height(40f),
+            scrollModifier(RcScrollModifier.HORIZONTAL, 41),
+            end,
+            RcLayoutContent(4),
+            RcRowLayout(5, 50, 1, 4, RcFloatWord.literal(0f)),
+            height(40f),
+            scrollModifier(RcScrollModifier.HORIZONTAL, 51),
+            end,
+            RcLayoutContent(6),
+            RcCanvasLayout(7, 70),
+            width(40f),
+            height(40f),
+            solidBackground(1f, 0f, 0f),
+            end,
+            RcCanvasLayout(8, 80),
+            width(40f),
+            height(40f),
+            solidBackground(0f, 0f, 1f),
+            end,
+            end,
+            end,
+            end,
+            end,
+            end,
+            end,
+          ),
+        )
+      setContent { RcComposePlayer(document) }
+      assertEquals(0xffff0000.toInt(), onRoot().captureToImage().toPixelMap()[20, 20].toArgb())
+
+      onRoot().performTouchInput { swipeLeft(startX = 35f, endX = 5f, durationMillis = 100L) }
+
+      assertEquals(0xff0000ff.toInt(), onRoot().captureToImage().toPixelMap()[20, 20].toArgb())
+    }
+
+  @OptIn(ExperimentalTestApi::class)
+  @Test
+  fun nestedBoundedVerticalScrollStillScrollsIndependently() =
+    runSkikoComposeUiTest(
+      size = androidx.compose.ui.geometry.Size(40f, 40f),
+      density = Density(1f),
+    ) {
+      val end = RcNoArg(RcOpcodes.CONTAINER_END)
+      val document =
+        RcDocument(
+          RcHeader(RcVersion(1, 0, 0), legacyWidth = 40, legacyHeight = 40, modern = false),
+          listOf(
+            RcRootLayout(1),
+            RcLayoutContent(2),
+            ee.schimke.composeai.rcplayer.protocol.RcColumnLayout(
+              3,
+              30,
+              1,
+              4,
+              RcFloatWord.literal(0f),
+            ),
+            width(40f),
+            height(40f),
+            scrollModifier(RcScrollModifier.VERTICAL, 41),
+            end,
+            RcLayoutContent(4),
+            ee.schimke.composeai.rcplayer.protocol.RcColumnLayout(
+              5,
+              50,
+              1,
+              4,
+              RcFloatWord.literal(0f),
+            ),
+            width(40f),
+            height(40f),
+            scrollModifier(RcScrollModifier.VERTICAL, 51),
+            end,
+            RcLayoutContent(6),
+            RcCanvasLayout(7, 70),
+            width(40f),
+            height(40f),
+            solidBackground(1f, 0f, 0f),
+            end,
+            RcCanvasLayout(8, 80),
+            width(40f),
+            height(40f),
+            solidBackground(0f, 0f, 1f),
+            end,
+            end,
+            end,
+            end,
+            RcCanvasLayout(9, 90),
+            width(40f),
+            height(40f),
+            solidBackground(0f, 1f, 0f),
+            end,
+            end,
+            end,
+            end,
+          ),
+        )
+      setContent {
+        CompositionLocalProvider(LocalRcInspection provides true) { RcComposePlayer(document) }
+      }
+      assertEquals(0xffff0000.toInt(), onRoot().captureToImage().toPixelMap()[20, 20].toArgb())
+
+      onRoot().performTouchInput { swipeUp(startY = 35f, endY = 5f, durationMillis = 100L) }
+
+      val offsets =
+        onAllNodes(SemanticsMatcher.keyIsDefined(RcScrollOffsetKey)).fetchSemanticsNodes().map {
+          it.config[RcScrollOffsetKey].y
+        }
+      assertEquals(2, offsets.size)
+      assertEquals(
+        0f,
+        offsets[0],
+        absoluteTolerance = 0f,
+        message = "outer scroller must wait while bounded inner scroller moves",
+      )
+      assertTrue(
+        offsets[1] < 0f,
+        "bounded inner scroller must scroll independently, offsets=$offsets",
+      )
+      assertEquals(0xff0000ff.toInt(), onRoot().captureToImage().toPixelMap()[20, 20].toArgb())
+    }
+
+  @OptIn(ExperimentalTestApi::class)
+  @Test
+  fun verticalScrollInsideHostVerticalScrollWrapsWithoutCrashing() =
+    runSkikoComposeUiTest(
+      size = androidx.compose.ui.geometry.Size(40f, 40f),
+      density = Density(1f),
+    ) {
+      val end = RcNoArg(RcOpcodes.CONTAINER_END)
+      val document =
+        RcDocument(
+          RcHeader(RcVersion(1, 0, 0), legacyWidth = 40, legacyHeight = 40, modern = false),
+          listOf(
+            RcRootLayout(1),
+            RcLayoutContent(2),
+            ee.schimke.composeai.rcplayer.protocol.RcColumnLayout(
+              3,
+              30,
+              1,
+              4,
+              RcFloatWord.literal(0f),
+            ),
+            width(40f),
+            scrollModifier(RcScrollModifier.VERTICAL, 41),
+            end,
+            RcLayoutContent(4),
+            RcCanvasLayout(5, 50),
+            width(40f),
+            height(40f),
+            solidBackground(1f, 0f, 0f),
+            end,
+            RcCanvasLayout(6, 60),
+            width(40f),
+            height(40f),
+            solidBackground(0f, 0f, 1f),
+            end,
+            end,
+            end,
+            end,
+            end,
+          ),
+        )
+      setContent {
+        Box(Modifier.size(40.dp).verticalScroll(rememberScrollState())) {
+          RcComposePlayer(document)
+        }
+      }
+      assertEquals(0xffff0000.toInt(), onRoot().captureToImage().toPixelMap()[20, 20].toArgb())
+
+      onRoot().performTouchInput { swipeUp(startY = 35f, endY = 5f, durationMillis = 100L) }
+
+      assertEquals(0xff0000ff.toInt(), onRoot().captureToImage().toPixelMap()[20, 20].toArgb())
+    }
+
+  private fun scrollModifier(direction: Int, baseId: Int) =
+    RcScrollModifier(
+      direction,
+      RcFloatWord(0x7fc00000 or baseId),
+      RcFloatWord(0x7fc00000 or (baseId + 1)),
+      RcFloatWord(0x7fc00000 or (baseId + 2)),
+    )
 
   @Test
   fun layoutComputePositionMovesRenderedComponent() {

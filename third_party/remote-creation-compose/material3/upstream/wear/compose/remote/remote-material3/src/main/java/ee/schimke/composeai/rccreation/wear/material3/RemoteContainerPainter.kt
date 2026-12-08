@@ -16,8 +16,6 @@
 
 package ee.schimke.composeai.rccreation.wear.material3
 
-import androidx.compose.ui.graphics.DefaultAlpha
-import androidx.compose.ui.layout.ContentScale
 import ee.schimke.composeai.rccreation.compose.layout.RemoteContentScale
 import ee.schimke.composeai.rccreation.compose.layout.RemoteDrawScope
 import ee.schimke.composeai.rccreation.compose.layout.RemoteSize
@@ -35,7 +33,7 @@ internal fun remoteContainerPainter(
     image: RemoteImageBitmap,
     alpha: RemoteFloat,
     shape: RemoteShape,
-    contentScale: ContentScale,
+    contentScale: RemoteContentScale,
     scrim: RemoteBrush? = null,
 ): RemotePainter =
     DefaultRemoteContainerPainter(
@@ -78,7 +76,7 @@ private class DefaultRemoteContainerPainter(
                 shape.createOutline(
                     size = size,
                     layoutDirection = layoutDirection,
-                    density = remoteDensity,
+                    density = density,
                 )
             drawOutline(outline, paint)
         }
@@ -89,12 +87,12 @@ private class DefaultRemoteContainerPainter(
 internal class ShapedBitmapPainter(
     val shape: RemoteShape,
     val image: RemoteImageBitmap,
-    val contentScale: ContentScale,
-    val alpha: RemoteFloat = DefaultAlpha.rf,
+    val contentScale: RemoteContentScale,
+    val alpha: RemoteFloat = 1f.rf,
 ) : RemotePainter() {
     override fun RemoteDrawScope.onDraw() {
         val paint = RemotePaint {
-            with(RemoteBrush.image(image, contentScale = contentScale.toRemoteContentScale())) {
+            with(RemoteBrush.image(image, contentScale = contentScale)) {
                 applyTo(this@RemotePaint, size)
             }
             color = color.copy(alpha = color.alpha * this@ShapedBitmapPainter.alpha)
@@ -104,7 +102,7 @@ internal class ShapedBitmapPainter(
             shape.createOutline(
                 size = size,
                 layoutDirection = layoutDirection,
-                density = remoteDensity,
+                density = density,
             )
         drawOutline(outline, paint)
     }
@@ -138,15 +136,3 @@ private class DefaultDisabledRemoteContainerPainter(
         with(painter) { draw(alpha = alpha) }
     }
 }
-
-private fun ContentScale.toRemoteContentScale(): RemoteContentScale =
-    when (this) {
-        ContentScale.Crop -> RemoteContentScale.Crop
-        ContentScale.Fit -> RemoteContentScale.Fit
-        ContentScale.FillHeight -> RemoteContentScale.FillHeight
-        ContentScale.FillWidth -> RemoteContentScale.FillWidth
-        ContentScale.Inside -> RemoteContentScale.Inside
-        ContentScale.None -> RemoteContentScale.None
-        ContentScale.FillBounds -> RemoteContentScale.FillBounds
-        else -> RemoteContentScale.None
-    }

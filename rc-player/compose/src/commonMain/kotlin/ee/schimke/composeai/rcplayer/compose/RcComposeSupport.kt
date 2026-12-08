@@ -1629,6 +1629,7 @@ private fun paintIssue(
           PAINT_TEXT_SIZE,
           PAINT_COLOR,
           PAINT_STROKE_WIDTH,
+          PAINT_STROKE_MITER,
           PAINT_ALPHA,
           PAINT_COLOR_ID,
           PAINT_TYPEFACE,
@@ -1729,6 +1730,7 @@ private val SUPPORTED_HEIGHT_TYPES =
 private const val PAINT_TEXT_SIZE = 1
 private const val PAINT_COLOR = 4
 private const val PAINT_STROKE_WIDTH = 5
+internal const val PAINT_STROKE_MITER = 6
 private const val PAINT_STROKE_CAP = 7
 private const val PAINT_STYLE = 8
 private const val PAINT_SHADER = 9

@@ -6,7 +6,7 @@ AndroidX's `RemoteComposePlayer` (the vendored player, under Robolectric), `embe
 repository's player.
 
 - `measured-canvas`: a text, then a 40 dp canvas that draws a bar half its own measured width.
-- `measured-in-state-layout`: the same canvas inside a `RemoteStateLayout`'s first branch.
+- `measured-in-state-layout`: the same canvas inside a `RemoteAllStatesLayout`'s first branch.
 
 | document | lane | before (3.0.0, `07a8a305`) | after |
 | --- | --- | --- | --- |
@@ -55,7 +55,7 @@ RemoteColumn(RemoteModifier.fillMaxSize().background(Color.White.rc)) {
   }
 }
 // measured-in-state-layout: the same canvas (red) as branch 0 of
-// RemoteStateLayout(RemoteInt.createNamedRemoteInt("mode", 0), 0, 1, RemoteModifier.fillMaxWidth()),
+// RemoteAllStatesLayout(RemoteInt.createNamedRemoteInt("mode", 0), 2, RemoteModifier.fillMaxWidth()),
 // with an empty 20 dp box as branch 1.
 ```
 

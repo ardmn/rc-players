@@ -23,6 +23,8 @@ object PublishedArtifactIds {
       ":rc-player-compose" to "rc-player-compose",
       ":rc-player-3d" to "rc-player-3d",
       ":rc-player-edit" to "rc-player-edit",
+      ":rc-player-edit-stream" to "rc-player-edit-stream",
+      ":rc-player-edit-stream-js-dist" to "rc-player-edit-stream-js-dist",
       ":rc-player-embedded" to "rc-player-embedded",
       ":rc-creation-bridge" to "rc-creation-bridge",
       ":rc-widget-core" to "rc-widget-core",

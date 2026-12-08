@@ -465,6 +465,7 @@ jobs:
             :rc-player-3d:jvmTest \
             :rc-player-3d:compileAndroidMain \
             :rc-player-edit:jvmTest \
+            :rc-player-edit-stream:jvmTest \
             :rc-creation-writer:jvmTest \
             :rc-creation-expression:jvmTest \
             :rc-player-embedded:jvmTest \
@@ -497,6 +498,13 @@ jobs:
 
       # The XR sample: an Android app, so its build and lint are skipped on pull requests that
       # cannot affect it (see `three-d` above).
+      # The browser's half of the edit stream: `:rc-player-edit:jvmTest` (above) writes every
+      # scenario's edits and documents, and the Wasm build of the replay must turn the one into the
+      # other byte for byte, as a page beside the TypeScript player runs it.
+      - name: Replay the edit stream with its Wasm build
+        run: |
+          ./gradlew :rc-player-edit-stream-js:wasmEditsDist
+          node --test scripts/rc-edit-stream/replay.test.mjs
       - name: Build and lint the XR sample
         if: needs.apple-changes.outputs.three-d != 'false'
         run: |
@@ -518,6 +526,7 @@ jobs:
             :rc-player-3d:checkKotlinAbi \
             :rc-player-3d:compileKotlinWasmJs \
             :rc-player-edit:checkKotlinAbi \
+            :rc-player-edit-stream:checkKotlinAbi \
             :rc-creation-writer:checkKotlinAbi \
             :rc-creation-expression:checkKotlinAbi \
             :rc-creation-compose:checkKotlinAbi \
@@ -559,6 +568,7 @@ jobs:
             rc-player/runtime:jvmTest,testAndroidHostTest,wasmJsBrowserTest \
             rc-player/compose:jvmTest,testAndroidHostTest,wasmJsBrowserTest \
             rc-player/edit:jvmTest,testAndroidHostTest,wasmJsBrowserTest \
+            rc-player/edit-stream:jvmTest \
             third_party/remote-creation-writer:jvmTest \
             third_party/remote-creation-compose/expression:jvmTest \
             rc-player/embedded:jvmTest \
@@ -703,6 +713,7 @@ jobs:
             :rc-player-runtime:checkKotlinAbi \
             :rc-player-compose:checkKotlinAbi \
             :rc-player-edit:checkKotlinAbi \
+            :rc-player-edit-stream:checkKotlinAbi \
             :rc-creation-writer:checkKotlinAbi \
             :rc-creation-expression:checkKotlinAbi \
             :rc-creation-compose:checkKotlinAbi \

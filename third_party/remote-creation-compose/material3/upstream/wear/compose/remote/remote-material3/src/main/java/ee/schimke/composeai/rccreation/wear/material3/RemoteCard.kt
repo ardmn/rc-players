@@ -19,12 +19,10 @@ package ee.schimke.composeai.rccreation.wear.material3
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.DefaultAlpha
-import androidx.compose.ui.layout.ContentScale
 import ee.schimke.composeai.rccreation.compose.action.RemoteAction
 import ee.schimke.composeai.rccreation.compose.layout.RemoteColumn
 import ee.schimke.composeai.rccreation.compose.layout.RemoteComposable
+import ee.schimke.composeai.rccreation.compose.layout.RemoteContentScale
 import ee.schimke.composeai.rccreation.compose.layout.RemoteDrawScope
 import ee.schimke.composeai.rccreation.compose.layout.RemotePaddingValues
 import ee.schimke.composeai.rccreation.compose.layout.RemoteSize
@@ -292,7 +290,7 @@ public object RemoteCardDefaults {
     ): RemoteCardColors {
         val default = RemoteMaterialTheme.colorScheme.defaultOutlinedCardColors
         return default.copy(
-            containerColor = RemoteColor(Color.Transparent),
+            containerColor = RemoteColor.Transparent,
             contentColor = contentColor ?: default.contentColor,
             appNameColor = appNameColor ?: default.appNameColor,
             timeColor = timeColor ?: default.timeColor,
@@ -334,9 +332,9 @@ public object RemoteCardDefaults {
      */
     public val CardWithContainerPainterContentPadding: RemotePaddingValues =
         RemotePaddingValues(
-            leftPadding = 12.rdp,
+            startPadding = 12.rdp,
             topPadding = 12.rdp,
-            rightPadding = 12.rdp,
+            endPadding = 12.rdp,
             bottomPadding = 12.rdp + ImageBottomPadding,
         )
 
@@ -366,9 +364,9 @@ public object RemoteCardDefaults {
     public fun containerPainter(
         image: RemoteImageBitmap,
         scrim: RemoteBrush? = scrimBrush(),
-        alpha: RemoteFloat = DefaultAlpha.rf,
+        alpha: RemoteFloat = 1f.rf,
         shape: RemoteShape = this.shape,
-        contentScale: ContentScale = ContentScale.Crop,
+        contentScale: RemoteContentScale = RemoteContentScale.Crop,
     ): RemotePainter {
         return remoteContainerPainter(image, alpha, shape, contentScale, scrim)
     }
@@ -435,7 +433,7 @@ public object RemoteCardDefaults {
     ): RemoteCardColors {
         val default = RemoteMaterialTheme.colorScheme.defaultCardWithContainerPainterColors
         return default.copy(
-            containerColor = RemoteColor(Color.Transparent),
+            containerColor = RemoteColor.Transparent,
             contentColor = contentColor ?: default.contentColor,
             appNameColor = appNameColor ?: default.appNameColor,
             timeColor = timeColor ?: default.timeColor,
@@ -479,7 +477,7 @@ public object RemoteCardDefaults {
         @RemoteComposable
         get() {
             return RemoteCardColors(
-                containerColor = RemoteColor(Color.Transparent),
+                containerColor = RemoteColor.Transparent,
                 contentColor = onSurfaceVariant,
                 appNameColor = onSurface,
                 timeColor = onSurface,
@@ -493,7 +491,7 @@ public object RemoteCardDefaults {
         @RemoteComposable
         get() {
             return RemoteCardColors(
-                containerColor = RemoteColor(Color.Transparent),
+                containerColor = RemoteColor.Transparent,
                 contentColor = onBackground,
                 appNameColor = onBackground,
                 timeColor = onBackground,
@@ -583,7 +581,7 @@ internal fun RemoteCardImpl(
                 drawContent()
             }
             .clip(shape = shape)
-            .clickable(onClick = onClick, enabled = enabled.constantValueOrNull ?: false)
+            .clickable(onClick = onClick, enabled = enabled)
             .padding(contentPadding)
 
     RemoteColumn(modifier = containerModifier) {
@@ -629,21 +627,23 @@ private fun RemoteDrawScope.drawBorder(
             shape.createOutline(
                 size = RemoteSize(width, height),
                 layoutDirection = layoutDirection,
-                density = remoteDensity,
+                density = density,
                 strokeWidth = strokeWidthPx,
             )
         } else {
             shape.createOutline(
                 size = RemoteSize(width, height),
                 layoutDirection = layoutDirection,
-                density = remoteDensity,
+                density = density,
             )
         }
     val paint = RemotePaint {
         strokeWidth = strokeWidthPx
         style = RemotePaintingStyle.Stroke
     }
-    with(border.brush) { applyTo(paint, RemoteSize(width, height)) }
+    with(border.brush) {
+        applyTo(paint, RemoteSize(width, height))
+    }
     drawOutline(outline, paint)
 }
 
@@ -657,7 +657,7 @@ private fun RemoteDrawScope.drawSolidColorShape(
         shape.createOutline(
             size = RemoteSize(w, h),
             layoutDirection = layoutDirection,
-            density = remoteDensity,
+            density = density,
         ),
         RemotePaint {
             style = RemotePaintingStyle.Fill

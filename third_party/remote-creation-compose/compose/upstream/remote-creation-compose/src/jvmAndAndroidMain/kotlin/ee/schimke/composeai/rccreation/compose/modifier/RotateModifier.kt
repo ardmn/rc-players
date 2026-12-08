@@ -16,6 +16,7 @@
 
 package ee.schimke.composeai.rccreation.compose.modifier
 
+import androidx.compose.runtime.Stable
 import ee.schimke.composeai.rccreation.compose.shapes.RemoteRectangleShape
 import ee.schimke.composeai.rccreation.compose.state.RemoteFloat
 
@@ -31,5 +32,6 @@ import ee.schimke.composeai.rccreation.compose.state.RemoteFloat
  * @return a [RemoteModifier] that rotates the content by [degrees]
  * @see graphicsLayer
  */
+@Stable
 public fun RemoteModifier.rotate(degrees: RemoteFloat): RemoteModifier =
     graphicsLayer(rotationZ = degrees, shape = RemoteRectangleShape)

@@ -16,16 +16,20 @@
 
 package ee.schimke.composeai.rccreation.compose.modifier
 
+import androidx.compose.runtime.Stable
 import ee.schimke.composeai.rccreation.common.RemoteModifierOperation
+import ee.schimke.composeai.rccreation.compose.state.InternalRemoteStateScope
 import ee.schimke.composeai.rccreation.compose.state.RemoteFloat
 import ee.schimke.composeai.rccreation.compose.state.RemoteStateScope
 
-internal class ZIndexModifier(public val value: RemoteFloat) : RemoteModifier.Element {
+internal data class ZIndexModifier(public val value: RemoteFloat) : RemoteModifier.Element {
 
     // KMP (rc-players): `RemoteWriter` takes a `RemoteModifierOperation`, where upstream builds
     // `remote-creation-core`'s `RecordingModifier.Element`.
     override fun RemoteStateScope.toRemoteModifierOperation(): RemoteModifierOperation =
-        RemoteModifierOperation.ZIndex(value.floatId)
+        with(this as InternalRemoteStateScope) {
+            RemoteModifierOperation.ZIndex(value.floatId)
+        }
 }
 
 /**
@@ -34,4 +38,5 @@ internal class ZIndexModifier(public val value: RemoteFloat) : RemoteModifier.El
  * @param zIndex The z-index value; higher values are drawn on top of lower values.
  * @return a [RemoteModifier] that sets the drawing order to [zIndex]
  */
+@Stable
 public fun RemoteModifier.zIndex(zIndex: RemoteFloat): RemoteModifier = then(ZIndexModifier(zIndex))

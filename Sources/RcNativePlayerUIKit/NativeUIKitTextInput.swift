@@ -4,37 +4,24 @@
   #endif
   import UIKit
 
-  /// One open editor: the text field over a TextInputLayout's label, and what the document took.
+  /// One open editor: the text field over a TextInputLayout's label, or over the input itself
+  /// when no CoreText is bound to its text.
   @MainActor
   final class NativeTextInputEdit {
-    let field: UITextField
+    let field: NativeTextInputField
     /// The TextInputLayout being edited.
     let componentID: Int
-    /// The label the field covers while it is open.
-    let labelComponentID: Int
-    /// Paths of the fixed text leaves an accepted edit may update in place; nil when the edit
-    /// needs a full view update.
-    let fixedPlacementPaths: [[Int]]?
+    /// The bound label the field covers while it is open; nil for an input without one.
+    let labelComponentID: Int?
     weak var target: NativeComponentView?
     weak var label: NativeTextLabel?
-    /// The newest text the document accepted from this field or showed in its label.
-    var acceptedText: String
-    /// The newest text queued for the document or accepted by it, so an unchanged field is not
-    /// queued twice.
-    var newestDraft: String
 
-    init(
-      field: UITextField, target: NativeComponentView, label: NativeTextLabel,
-      state: NativePlayerEngine.TextInputEditorState
-    ) {
+    init(field: NativeTextInputField, target: NativeComponentView, label: NativeTextLabel?) {
       self.field = field
       componentID = target.textInputComponentID
-      labelComponentID = state.labelComponentID
-      fixedPlacementPaths = state.fixedPlacementPaths
+      labelComponentID = label == nil ? nil : target.boundLabelComponentID
       self.target = target
       self.label = label
-      acceptedText = state.currentText
-      newestDraft = state.currentText
     }
 
     /// The field's text once composition has committed; nil while IME text is still marked.
@@ -43,14 +30,72 @@
     }
   }
 
+  /// The open editor's field. It announces its input's semantics as the idle element does, read
+  /// from the input it is installed in, and stays enabled because it accepts typing.
+  final class NativeTextInputField: UITextField {
+    override var accessibilityLabel: String? {
+      get { (superview as? NativeComponentView)?.textInputSemantics.label }
+      set {}
+    }
+  }
+
+  /// An idle TextInputLayout's VoiceOver identity: its value is the text its bound label shows, and
+  /// activating it opens the editor, which then stands in its place.
+  final class NativeTextInputElement: UIAccessibilityElement {
+    private weak var owner: NativeComponentView?
+
+    init(owner: NativeComponentView) {
+      self.owner = owner
+      super.init(accessibilityContainer: owner)
+      accessibilityIdentifier = "rc-native-idle-text-input-\(owner.textInputComponentID)"
+    }
+
+    override var accessibilityFrame: CGRect {
+      get {
+        guard let owner, owner.window != nil else { return .zero }
+        return UIAccessibility.convertToScreenCoordinates(owner.bounds, in: owner)
+      }
+      set {}
+    }
+
+    override var accessibilityLabel: String? {
+      get { owner?.textInputSemantics.label }
+      set {}
+    }
+
+    override var accessibilityValue: String? {
+      get { owner?.boundLabel?.text }
+      set {}
+    }
+
+    override var accessibilityTraits: UIAccessibilityTraits {
+      get { owner?.textInputSemantics.isEnabled == false ? .notEnabled : [] }
+      set {}
+    }
+
+    /// Opens the editor whatever the semantics' enabled state, as AndroidX
+    /// `TextInputLayout.onClick` does.
+    override func accessibilityActivate() -> Bool {
+      owner?.openTextEditorWithoutTap() ?? false
+    }
+  }
+
+  /// What VoiceOver hears for a text input besides its value, resolved on every read by both the
+  /// idle element and the open field, so the two never drift.
+  struct NativeTextInputSemantics {
+    /// The input's semantic label without the text its bound label draws, which is the value.
+    var label: String?
+    /// The semantics' enabled state; only the idle element reports it.
+    var isEnabled = true
+  }
+
   /// Presents a `UITextField` over a document's single-line TextInputLayout and queues each
   /// committed change for the document. The player owns one, which follows its mounted document
   /// view. Main-actor only, like UIKit.
   @MainActor
   final class NativeDocumentTextEditor: NSObject, UITextFieldDelegate {
-    /// Reads a TextInputLayout's current text and label.
-    typealias LoadEditorState =
-      @MainActor (_ componentID: Int) async -> NativePlayerEngine.TextInputEditorState?
+    /// Reads a TextInputLayout's current text.
+    typealias LoadEditorText = @MainActor (_ componentID: Int) async -> String?
     /// Queues a draft for the document; `reply` is called exactly once with the admission.
     typealias SubmitDraft =
       @MainActor (
@@ -64,21 +109,29 @@
         guard documentView !== oldValue else { return }
         if oldValue?.textEditor === self { oldValue?.textEditor = nil }
         documentView?.textEditor = self
+        // Its inputs now open an editor, so VoiceOver reaches them as text fields.
+        documentView?.publishAccessibilityElements()
       }
     }
     /// Whether the host allows document text editing. Turning it off discards an open draft.
     var isEnabled = false {
-      didSet { if !isEnabled { end(discardingDraft: true) } }
+      didSet {
+        guard isEnabled != oldValue else { return }
+        if !isEnabled { end(discardingDraft: true) }
+        documentView?.publishAccessibilityElements()
+      }
     }
-    var loadEditorState: LoadEditorState?
+    var loadEditorText: LoadEditorText?
     var submitDraft: SubmitDraft?
+    /// The CoreText bound to the text input `componentID`'s text, if any.
+    var boundLabelComponentID: @MainActor (_ componentID: Int) -> Int? = { _ in nil }
     /// Reports why an input cannot be edited, such as text the field cannot hold.
     var reportRefusal: (@MainActor (_ reason: String) -> Void)?
     /// What the editor is doing. One value, so a waiting open request and an open field never
     /// coexist.
     private enum State {
       case idle
-      /// An open request on `componentID` waiting for its editor state; cancelled on close.
+      /// An open request on `componentID` waiting for its text; cancelled on close.
       case opening(componentID: Int, task: Task<Void, Never>)
       case editing(NativeTextInputEdit)
     }
@@ -87,13 +140,10 @@
     private var edit: NativeTextInputEdit? {
       if case .editing(let edit) = state { edit } else { nil }
     }
-    /// Drafts queued for the document and not answered yet. An editor opens only at zero, so it
-    /// reads the text its predecessor's last draft left.
-    private var unansweredDrafts = 0
-    /// Signalled whenever a draft is answered, for an open request waiting on `unansweredDrafts`.
-    private let draftAnswered = RemoteComposeNativeInputAvailability()
+    /// The drafts queued for the document and its answers.
+    let drafts = NativeTextDraftLedger()
 
-    /// Whether the editor is open or an open request is waiting for the editor state.
+    /// Whether the editor is open or an open request is waiting for the input's text.
     var isEditingOrOpening: Bool {
       if case .idle = state { false } else { true }
     }
@@ -129,69 +179,63 @@
     /// Opens an editor on `target`, from a tap or an accessibility activation. An editor open on
     /// another input closes first and queues its draft, as a tap elsewhere does.
     func beginEditing(on target: NativeComponentView) {
-      guard isEnabled, target.hasEnabledTextInput,
+      guard isEnabled, target.isShownTextInput,
         edit?.componentID != target.textInputComponentID
       else { return }
       end()
       open(componentID: target.textInputComponentID)
     }
 
-    /// Cancels the open request waiting for `componentID`'s editor state, if there is one.
+    /// Cancels the open request waiting for `componentID`'s text, if there is one.
     func cancelOpen(ofComponentID componentID: Int) {
       guard case .opening(componentID, let task) = state else { return }
       task.cancel()
       state = .idle
     }
 
-    /// Waits until every draft is answered, then reads the editor state of `componentID` and
-    /// presents the field on whichever view shows that input by then, since a frame may rebuild
-    /// the tree meanwhile. Callers end the editor first, which cancels an earlier request.
+    /// Waits until every draft is answered, then reads the text of `componentID` and presents the
+    /// field on whichever view shows that input by then, since a frame may rebuild the tree
+    /// meanwhile. Callers end the editor first, which cancels an earlier request.
     private func open(componentID: Int) {
-      guard let loadEditorState else { return }
+      guard let loadEditorText else { return }
       let task = Task { [weak self] in
-        await self?.waitUntilDraftsAreAnswered()
-        let editorState = await loadEditorState(componentID)
+        await self?.drafts.waitUntilAnswered()
+        let text = await loadEditorText(componentID)
         guard !Task.isCancelled, let self else { return }
         self.state = .idle
-        guard let editorState,
+        guard let text,
           let target = self.documentView?.componentView.textInputTarget(withID: componentID),
-          let label = self.editableLabel(in: target, for: editorState)
+          self.canPresent(on: target, text: text)
         else { return }
-        self.present(on: target, over: label, state: editorState)
+        self.present(on: target, text: text)
       }
       state = .opening(componentID: componentID, task: task)
     }
 
-    /// `target`'s label for `state`, while the target is still mounted, enabled and visible and
-    /// the field can hold its text. Text it cannot hold is reported.
-    private func editableLabel(
-      in target: NativeComponentView, for state: NativePlayerEngine.TextInputEditorState
-    ) -> NativeTextLabel? {
+    /// Whether the field can open on `target` showing `text`: the target is still mounted and
+    /// shown and the field can hold the text. Text it cannot hold is reported.
+    private func canPresent(on target: NativeComponentView, text: String) -> Bool {
       guard let documentView, documentView.window != nil, target.isDescendant(of: documentView),
-        target.hasEnabledTextInput,
-        let label = target.textInputLabel(withID: state.labelComponentID),
-        isVisibleInDocument(label.superview)
-      else { return nil }
-      if let refusal = NativeSwiftDocumentSession.textInputRefusal(state.currentText) {
+        isVisibleInDocument(target.fieldAnchor)
+      else { return false }
+      if let refusal = NativeSwiftDocumentSession.textInputRefusal(text) {
         reportRefusal?(refusal)
-        return nil
+        return false
       }
-      return label
+      return true
     }
 
-    private func present(
-      on target: NativeComponentView, over label: NativeTextLabel,
-      state: NativePlayerEngine.TextInputEditorState
-    ) {
-      let field = UITextField()
-      field.text = state.currentText
+    private func present(on target: NativeComponentView, text: String) {
+      let field = NativeTextInputField()
+      field.text = text
       field.delegate = self
       field.autocorrectionType = .no
       field.autocapitalizationType = .none
       field.accessibilityIdentifier = "rc-native-text-input-\(target.textInputComponentID)"
-      field.accessibilityLabel = target.textInputAccessibilityLabel
       field.addTarget(self, action: #selector(fieldTextDidChange), for: .editingChanged)
-      let edit = NativeTextInputEdit(field: field, target: target, label: label, state: state)
+      let label = target.boundLabel
+      let edit = NativeTextInputEdit(field: field, target: target, label: label)
+      drafts.fieldShows(documentText: text)
       self.state = .editing(edit)
       target.addSubview(field)
       field.joinFocusGroup(of: target)
@@ -200,7 +244,7 @@
         end()
         return
       }
-      label.isHidden = true
+      label?.isHidden = true
       documentView?.publishAccessibilityElements()
     }
 
@@ -216,43 +260,30 @@
       // draft.
       guard next.window != nil, next.window === window,
         let target = next.componentView.textInputTarget(withID: edit.componentID),
-        let label = target.textInputLabel(withID: edit.labelComponentID),
-        target.hasEnabledTextInput, isVisibleInDocument(label.superview)
+        target.isShownTextInput, isVisibleInDocument(target.fieldAnchor)
       else { return }
 
       edit.label?.isHidden = false
       edit.target = target
-      edit.label = label
+      edit.label = target.boundLabel
       let field = edit.field
-      field.accessibilityLabel = target.textInputAccessibilityLabel
       target.addSubview(field)
       field.joinFocusGroup(of: target)
-      label.isHidden = true
+      edit.label?.isHidden = true
       layoutField()
       documentDidUpdate()
       next.publishAccessibilityElements()
     }
 
-    /// The fixed text leaves an accepted edit of `componentID` may update in place.
-    func fixedPlacementPaths(forComponentID componentID: Int) -> [[Int]]? {
-      guard let edit, edit.componentID == componentID else { return nil }
-      return edit.fixedPlacementPaths
-    }
-
     /// Shows text the document now holds (a host write, for example) in the field, unless the
-    /// user has a draft the document has not answered yet.
+    /// user has a draft the document has not answered yet. An input without a bound label shows
+    /// no text of its own, so its field keeps the user's.
     func documentDidUpdate() {
-      guard let edit, !holdsUnacceptedText(edit), let admittedText = edit.label?.text,
+      guard let edit, !drafts.holdsUnacceptedText(edit.committedFieldText),
+        let admittedText = edit.label?.text,
         !NativeRedrawEquality.same(edit.field.text, admittedText)
       else { return }
       replaceFieldText(of: edit, with: admittedText)
-    }
-
-    /// Whether `edit`'s field shows text the document has not accepted: a draft still queued, a
-    /// composition, or a draft it did not take.
-    private func holdsUnacceptedText(_ edit: NativeTextInputEdit) -> Bool {
-      guard unansweredDrafts == 0, let fieldText = edit.committedFieldText else { return true }
-      return !NativeRedrawEquality.same(fieldText, edit.acceptedText)
     }
 
     /// Replaces the field's text and keeps the caret or selection at the same offsets.
@@ -263,8 +294,7 @@
       }
       let field = edit.field
       let selection = field.selectedTextRange.map { field.offsets(of: $0) }
-      edit.acceptedText = text
-      edit.newestDraft = text
+      drafts.fieldShows(documentText: text)
       field.text = text
       if let selection { field.select(offsets: selection) }
     }
@@ -278,18 +308,25 @@
       layoutField()
     }
 
-    /// Places the field over its label with the label's font, alignment and colour; closes the
-    /// editor once its input is gone, disabled or hidden.
+    /// Places the field over its label with the label's font, alignment and colour, or over the
+    /// whole input when it has none; closes the editor once its input or label is gone or hidden.
     func layoutField() {
       guard let edit else { return }
       guard let documentView, let target = edit.target, target.isDescendant(of: documentView),
-        let label = edit.label, label.isDescendant(of: target),
-        target.hasEnabledTextInput, isVisibleInDocument(label.superview)
+        target.isShownTextInput, isVisibleInDocument(target.fieldAnchor)
       else {
         end()
         return
       }
       let field = edit.field
+      guard let label = edit.label else {
+        field.frame = target.bounds
+        return
+      }
+      guard label.isDescendant(of: target) else {
+        end()
+        return
+      }
       let anchor = label.convert(label.bounds, to: target)
       field.frame = anchor.isEmpty ? target.bounds : anchor
       field.font = label.font
@@ -301,7 +338,7 @@
     private func isVisibleInDocument(_ view: UIView?) -> Bool {
       var ancestor = view
       while let current = ancestor {
-        if current.isHidden || current.alpha <= 0.01 { return false }
+        if current.isHidden || current.alpha <= nativeMinimumVisibleAlpha { return false }
         if current === documentView { return true }
         ancestor = current.superview
       }
@@ -344,42 +381,25 @@
 
     /// Queues the field's committed text, unless it is the newest draft already.
     private func offer(_ edit: NativeTextInputEdit) {
-      guard let submitDraft, let draft = edit.committedFieldText,
-        !NativeRedrawEquality.same(draft, edit.newestDraft)
-      else { return }
-      edit.newestDraft = draft
-      unansweredDrafts += 1
+      guard let submitDraft, let draft = edit.committedFieldText, drafts.queue(draft) else {
+        return
+      }
       submitDraft(draft, edit.componentID) { [weak self] admission in
         self?.recordReply(admission, to: draft, of: edit)
       }
     }
 
-    /// Counts the reply to `draft`. A refused last draft that the field still shows gives way to
+    /// Records the reply to `draft`. A refused last draft that the field still shows gives way to
     /// the document's text; a deferred one was replaced by a newer draft or dropped with its
     /// session.
     private func recordReply(
       _ admission: RemoteComposeNativeInputAdmission, to draft: String,
       of edit: NativeTextInputEdit
     ) {
-      unansweredDrafts -= 1
-      draftAnswered.signal()
-      if admission == .accepted { edit.acceptedText = draft }
-      guard admission == .refused, unansweredDrafts == 0 else { return }
-      // Nothing newer is queued, so the field's text is offered again even when it is this draft.
-      edit.newestDraft = edit.acceptedText
-      guard self.edit === edit, let fieldText = edit.committedFieldText,
-        NativeRedrawEquality.same(fieldText, draft)
+      guard drafts.record(admission, to: draft), self.edit === edit,
+        let fieldText = edit.committedFieldText, NativeRedrawEquality.same(fieldText, draft)
       else { return }
-      replaceFieldText(of: edit, with: edit.label?.text ?? edit.acceptedText)
-    }
-
-    /// Returns once every queued draft is answered, or the calling task is cancelled.
-    private func waitUntilDraftsAreAnswered() async {
-      var mark = draftAnswered.mark
-      while unansweredDrafts > 0, !Task.isCancelled {
-        await draftAnswered.wait(after: mark)
-        mark = draftAnswered.mark
-      }
+      replaceFieldText(of: edit, with: edit.label?.text ?? drafts.acceptedText)
     }
 
     // MARK: UITextFieldDelegate
@@ -403,8 +423,11 @@
     func makeTextEditor() -> NativeDocumentTextEditor {
       let editor = NativeDocumentTextEditor()
       editor.isEnabled = allowsDocumentTextEditing
-      editor.loadEditorState = { [weak self] componentID in
-        await self?.textInputEditorState(componentID: componentID)
+      editor.loadEditorText = { [weak self] componentID in
+        await self?.textInputText(componentID: componentID)
+      }
+      editor.boundLabelComponentID = { [weak self] componentID in
+        self?.openEngine?.textInputLabelComponentIDs[componentID] ?? nil
       }
       editor.reportRefusal = { [weak self] reason in self?.onError(.decode(reason)) }
       editor.submitDraft = { [weak self] draft, componentID, reply in
@@ -417,13 +440,11 @@
       return editor
     }
 
-    private func textInputEditorState(
-      componentID: Int
-    ) async -> NativePlayerEngine.TextInputEditorState? {
+    private func textInputText(componentID: Int) async -> String? {
       guard let engine = openEngine, allowsDocumentTextEditing else { return nil }
       let generation = self.generation
-      let state = await engine.textInput(componentID: componentID)
-      return generation == self.generation ? state : nil
+      let text = await engine.textInputText(componentID: componentID)
+      return generation == self.generation ? text : nil
     }
   }
 
@@ -469,12 +490,44 @@
 
   extension NativeComponentView {
     var isTextInput: Bool { node.componentKind == NativeSwiftNodeSnapshot.textInputComponentKind }
-    var hasEnabledTextInput: Bool {
-      isTextInput && !isHidden && alpha > 0.01 && node.semanticDescriptor?.isEnabled != false
-    }
+    /// Whether this is a text input that is shown. Like AndroidX `TextInputLayout.onClick`, its
+    /// semantics' enabled flag plays no part in opening it.
+    var isShownTextInput: Bool { isTextInput && !isHidden && alpha > nativeMinimumVisibleAlpha }
     var textInputComponentID: Int { node.componentID }
-    var textInputAccessibilityLabel: String? { node.semanticDescriptor?.contentDescription }
     var handlesTap: Bool { node.gestureTypes.contains(.tap) }
+
+    /// The CoreText bound to this input's text, if any.
+    var boundLabelComponentID: Int? {
+      documentTextEditor?.boundLabelComponentID(textInputComponentID)
+    }
+
+    /// The label bound to this input's text, if it is mounted.
+    var boundLabel: NativeTextLabel? {
+      boundLabelComponentID.flatMap { textInputLabel(withID: $0) }
+    }
+
+    /// What the open field covers: the bound label's component, or the input itself.
+    var fieldAnchor: UIView { boundLabel?.superview ?? self }
+
+    /// The semantics this input's idle element and open field announce, from the same resolution
+    /// as its semantic element.
+    var textInputSemantics: NativeTextInputSemantics {
+      guard let descriptor = semanticBehavior?.descriptor else { return NativeTextInputSemantics() }
+      return NativeTextInputSemantics(
+        label: resolvedSemanticLabel(omittingTextOf: boundLabelComponentID),
+        isEnabled: descriptor.isEnabled)
+    }
+
+    /// The elements VoiceOver reaches in an input that opens an editor: the open field or the idle
+    /// element, then the input's other content unless its semantics hide it. The bound label's
+    /// text is the field's value, so the label is not repeated.
+    var textInputAccessibilityOrder: [Any] {
+      let field: Any = activeTextField ?? textInputElement
+      guard semanticBehavior?.descriptor.hidesDescendants != true else { return [field] }
+      let label = boundLabel
+      return [field]
+        + componentChildren.flatMap(\.accessibilityOrder).filter { $0 as AnyObject !== label }
+    }
 
     /// The open text field, when this is the input being edited. A closed field waiting to be
     /// removed on the next main-queue turn is not.
@@ -491,9 +544,9 @@
     }
 
     /// Whether a tap on this view should reach the document's editor.
-    var opensTextEditorOnTap: Bool { hasEnabledTextInput && documentTextEditor?.isEnabled == true }
+    var opensTextEditorOnTap: Bool { isShownTextInput && documentTextEditor?.isEnabled == true }
 
-    private var documentTextEditor: NativeDocumentTextEditor? {
+    var documentTextEditor: NativeDocumentTextEditor? {
       var ancestor = superview
       while let view = ancestor {
         if let document = view as? NativeDocumentView { return document.textEditor }
@@ -504,7 +557,7 @@
 
     /// Whether an accessibility activation or keyboard focus opens the editor: a tap on the input
     /// would, and the input has no tap action of its own to run instead.
-    private var opensTextEditorWithoutTap: Bool { opensTextEditorOnTap && !handlesTap }
+    var opensTextEditorWithoutTap: Bool { opensTextEditorOnTap && !handlesTap }
 
     /// Opens the editor for an accessibility activation or keyboard focus, as a tap does.
     ///
@@ -567,39 +620,6 @@
     func textInputLabel(withID id: Int) -> NativeTextLabel? {
       if node.componentID == id { return textLabels.first }
       return componentChildren.lazy.compactMap { $0.textInputLabel(withID: id) }.first
-    }
-
-    /// The mounted view at `path` and its node in `next`, when both are the same exact-size,
-    /// single-line text leaf, so an edit may update it without a relayout.
-    func fixedTextPlacement(in next: NativeNode, at path: [Int])
-      -> (view: NativeComponentView, node: NativeNode)?
-    {
-      var view = self
-      var node = next
-      for index in path {
-        guard view.componentChildren.indices.contains(index),
-          node.children.indices.contains(index)
-        else { return nil }
-        view = view.componentChildren[index]
-        node = node.children[index]
-      }
-      guard view.componentChildren.isEmpty, view.textLabels.count == 1,
-        view.node.layout == node.layout, Self.hasExactSize(node),
-        Self.isSingleLineTextLeaf(view.node), Self.isSingleLineTextLeaf(node)
-      else { return nil }
-      return (view, node)
-    }
-
-    /// Exact bounds keep the parent's measurements valid when the text changes.
-    private static func hasExactSize(_ node: NativeNode) -> Bool {
-      let exactTypes = [NativeSwiftDimensionType.exact, NativeSwiftDimensionType.exactDp]
-      return exactTypes.contains(node.widthType) && exactTypes.contains(node.heightType)
-    }
-
-    /// A text leaf with no semantics and one single-line command.
-    private static func isSingleLineTextLeaf(_ node: NativeNode) -> Bool {
-      node.kind == .text && node.semanticDescriptor == nil && node.children.isEmpty
-        && node.commands.count == 1 && node.commands[0].textStyle.maxLines == 1
     }
   }
 #endif

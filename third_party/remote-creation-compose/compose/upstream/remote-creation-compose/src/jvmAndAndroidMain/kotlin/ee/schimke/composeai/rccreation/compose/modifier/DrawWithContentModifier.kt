@@ -33,7 +33,7 @@ public fun RemoteModifier.drawWithContent(
     onDraw: RemoteContentDrawScope.() -> Unit,
 ): RemoteModifier = then(DrawWithContentModifier(onDraw))
 
-internal class DrawWithContentModifier(val onDraw: RemoteContentDrawScope.() -> Unit) :
+internal open class DrawWithContentModifier(val onDraw: RemoteContentDrawScope.() -> Unit) :
     RemoteModifier.Element {
     // KMP (rc-players): `RemoteWriter` takes a `RemoteModifierOperation`, where upstream builds
     // `remote-creation-core`'s `RecordingModifier.Element`.

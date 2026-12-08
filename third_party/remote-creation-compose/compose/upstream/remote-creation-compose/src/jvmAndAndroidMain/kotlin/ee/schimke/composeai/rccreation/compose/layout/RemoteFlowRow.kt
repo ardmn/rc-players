@@ -33,7 +33,7 @@ internal class RemoteFlowRowNode : RemoteLayoutNode() {
         // KMP (rc-players): written through a `WriterOp`, where upstream calls `document` here.
         val remoteModifier = resolveModifier(scope, creationState)
         (horizontalArrangement as? RemoteSpaced)?.let {
-            remoteModifier.spacedBy = it.getSpacingFloatId(scope)
+            remoteModifier.spacedBy = it.getSpacing(scope).floatValue
         }
         remoteCanvas.writeLayout(
             WriterOp.StartFlow(

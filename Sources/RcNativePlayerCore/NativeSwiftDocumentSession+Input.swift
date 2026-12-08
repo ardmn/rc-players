@@ -1,5 +1,15 @@
 import Foundation
 
+/// A text input's DATA_TEXT before an edit whose frame the host might refuse.
+@_spi(RemoteComposeController)
+public struct NativeSwiftTextInputCheckpoint: Sendable {
+  let session: ObjectIdentifier
+  let textID: Int
+  let override: String?
+  let wasWritten: Bool
+  let wasHostText: Bool
+}
+
 // Taps, gestures, events and the document actions they run.
 extension NativeSwiftDocumentSession {
   /// A tap on `componentID`; see `gesture`.
@@ -27,73 +37,30 @@ extension NativeSwiftDocumentSession {
     guard let node = document.nodes[componentID], let textID = node.textInputID,
       let currentText = texts[textID]
     else { return nil }
-    // The wire reader caps both node count and depth. Traverse only on activation in wire order.
-    var pending = Array(node.children.reversed())
+    return (currentText, Self.boundLabelComponentID(of: node, textID: textID))
+  }
+
+  /// The component ids of the document's text inputs, in ascending order.
+  @_spi(RemoteComposeController)
+  public var textInputComponentIDs: [Int] {
+    guard document.hasTextInputs else { return [] }
+    return document.nodes.compactMap { $0.value.textInputID == nil ? nil : $0.key }.sorted()
+  }
+
+  /// The first CoreText in `input`'s subtree that reads `textID`, outside any nested input.
+  private static func boundLabelComponentID(of input: ParsedNode, textID: Int) -> Int? {
+    // The wire reader caps both node count and depth. Traverse in wire order.
+    var pending = Array(input.children.reversed())
     while let child = pending.popLast() {
       if child.componentKind == NativeSwiftNodeSnapshot.coreTextComponentKind,
         child.text?.textID == textID
       {
-        return (currentText, child.componentID)
+        return child.componentID
       }
       // A nested input owns the CoreText it wraps, even if the two layouts share a DATA_TEXT.
       if child.textInputID == nil { pending.append(contentsOf: child.children.reversed()) }
     }
-    return (currentText, nil)
-  }
-
-  /// Child indices for direct text consumers in a static, presentation-only document.
-  /// A renderer can cache these paths for this edit session and check its own geometry before
-  /// installing only the new labels. The caller still resolves and admits the complete candidate.
-  @_spi(RemoteComposeController)
-  public func fixedTextPlacementPaths(componentID: Int) -> [[Int]]? {
-    guard let textID = document.nodes[componentID]?.textInputID,
-      !document.needsContinuousFrames, !document.needsWallClockRefresh,
-      document.operationCensus.allSatisfy(Self.isStaticTextPlacementOperation)
-    else { return nil }
-
-    var path: [Int] = []
-    var placements: [[Int]] = []
-    // A sparse update is useful while its indexed visits cost fewer steps than a full tree walk.
-    // This also keeps storage linear in the node count when many labels share the edited text.
-    var remainingVisits = document.nodes.count
-    func collect(_ node: ParsedNode) -> Bool {
-      if let text = node.text {
-        // These text IDs change label style and host font registration, not just the visible value.
-        guard text.familyID != textID, !text.fontSettingTagIDs.contains(textID) else {
-          return false
-        }
-        if text.textID == textID {
-          guard node.commands.isEmpty, node.children.isEmpty, text.autosize == nil,
-            path.count < remainingVisits
-          else { return false }
-          remainingVisits -= path.count
-          placements.append(path)
-        }
-      }
-      for (index, child) in node.children.enumerated() {
-        path.append(index)
-        if !collect(child) { return false }
-        path.removeLast()
-      }
-      return true
-    }
-    return collect(document.root) && !placements.isEmpty ? placements : nil
-  }
-
-  private static func isStaticTextPlacementOperation(_ opcode: Int) -> Bool {
-    typealias Op = NativeSwiftWireOpcode
-    // This list describes a tree with stable child indices and no consumers of DATA_TEXT outside
-    // CoreText/TextLayout. Unknown/new operations use ordinary resolution and reconciliation.
-    return switch opcode {
-    case Op.header, Op.dataText, Op.colorConstant, Op.layoutRoot, Op.layoutContent,
-      Op.layoutBox, Op.layoutRow, Op.layoutColumn, Op.layoutTextInput, Op.coreText, Op.layoutText,
-      Op.modifierWidth, Op.modifierHeight, Op.modifierWidthIn, Op.modifierHeightIn,
-      Op.modifierPadding, Op.modifierBackground, Op.modifierBorder, Op.modifierClipRect,
-      Op.modifierRoundedClipRect, Op.containerEnd:
-      true
-    default:
-      false
-    }
+    return nil
   }
 
   /// Why a plain single-line text input cannot hold `text`, or `nil` when it can.
@@ -110,10 +77,15 @@ extension NativeSwiftDocumentSession {
 
   /// Updates a text input's DATA_TEXT. The next resolution publishes its dependent values.
   ///
+  /// - Returns: The DATA_TEXT as it was, for `restoreTextInput(_:)` if the host refuses the frame
+  ///   the edit resolves to.
   /// - Throws: `NativeSwiftCoreError` when `componentID` is not a text input or the input cannot
   ///   hold `editedText`; the DATA_TEXT keeps its value.
   @_spi(RemoteComposeController)
-  public func editTextInput(_ editedText: String, componentID: Int) throws {
+  @discardableResult
+  public func editTextInput(_ editedText: String, componentID: Int) throws
+    -> NativeSwiftTextInputCheckpoint
+  {
     stateLock.lock()
     defer { stateLock.unlock() }
     guard let textID = document.nodes[componentID]?.textInputID, let previous = texts[textID]
@@ -125,11 +97,29 @@ extension NativeSwiftDocumentSession {
       throw NativeSwiftCoreError.malformed(offset: 0, reason: refusal)
     }
 
+    let checkpoint = NativeSwiftTextInputCheckpoint(
+      session: ObjectIdentifier(self), textID: textID, override: textOverrides[textID],
+      wasWritten: writtenIntegerAndTextIDs.contains(textID),
+      wasHostText: hostTextIDs.contains(textID))
     if !editedText.utf8.elementsEqual(previous.utf8) {
       setText(textID, editedText)
       hostTextIDs.remove(textID)
       invalidateResolution()
     }
+    return checkpoint
+  }
+
+  /// Puts a text input's DATA_TEXT back as `editTextInput(_:componentID:)` found it.
+  @_spi(RemoteComposeController)
+  public func restoreTextInput(_ previous: NativeSwiftTextInputCheckpoint) {
+    precondition(previous.session == ObjectIdentifier(self))
+    stateLock.lock()
+    defer { stateLock.unlock() }
+    let textID = previous.textID
+    overrideText(textID: textID, text: previous.override)
+    if !previous.wasWritten { writtenIntegerAndTextIDs.remove(textID) }
+    if previous.wasHostText { hostTextIDs.insert(textID) }
+    invalidateResolution()
   }
 
   /// Effects emitted while resolving the latest frame. Draining prevents layout refinements from

@@ -5,8 +5,8 @@ package ee.schimke.composeai.rcwidget.creation
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
+import ee.schimke.composeai.rccreation.compose.layout.RemoteAllStatesLayout
 import ee.schimke.composeai.rccreation.compose.layout.RemoteBox
-import ee.schimke.composeai.rccreation.compose.layout.RemoteStateLayout
 import ee.schimke.composeai.rccreation.compose.modifier.RemoteModifier
 import ee.schimke.composeai.rccreation.compose.modifier.animationSpec
 import ee.schimke.composeai.rccreation.compose.state.RemoteFloat
@@ -86,7 +86,7 @@ public fun RemoteModifier.immediateSwap(): RemoteModifier =
  * [thresholdsDp] is an ascending list of sizes in dp along [axis]; [content] is captured once per
  * tier, `0..thresholdsDp.size`, and the player picks one from the component's width or height
  * compared against each threshold in pixels at playback density. The ladder is a chain of
- * `RemoteStateLayout(RemoteBoolean)`s, the overload every player evaluates.
+ * `RemoteAllStatesLayout(RemoteBoolean)`s, the overload every player evaluates.
  *
  * Inside a launcher capture ([LocalRcWidgetCaptureSize]) only the matching tier is captured.
  *
@@ -140,7 +140,7 @@ private fun BreakpointTier(
   }
   val highest = thresholdsDp.size - 1
   val atOrAbove = dimension.isGreaterThanOrEqualTo(thresholdsDp[highest].rdp.toPx())
-  RemoteStateLayout(atOrAbove) { above ->
+  RemoteAllStatesLayout(atOrAbove) { above ->
     RemoteBox(modifier = RemoteModifier.immediateSwap()) {
       if (above) content(baseTier + thresholdsDp.size)
       else BreakpointTier(dimension, thresholdsDp.copyOfRange(0, highest), baseTier, content)
@@ -176,7 +176,7 @@ public fun RcMinSizeGate(
     val size = rememberComponentSize()
     val gate = size.width.min(size.height * ratio.rf)
     val roomy = gate.isGreaterThanOrEqualTo(minWidthDp.rdp.toPx())
-    RemoteStateLayout(roomy) { isRoomy -> content(isRoomy) }
+    RemoteAllStatesLayout(roomy) { isRoomy -> content(isRoomy) }
   }
 }
 

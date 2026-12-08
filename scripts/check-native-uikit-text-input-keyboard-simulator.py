@@ -45,10 +45,10 @@ TAB, RETURN, ESCAPE = 43, 40, 41
 FIELD_A = "keyboard-check-field-a"
 FIELD_B = "keyboard-check-field-b"
 EDITOR_PREFIX = "rc-native-text-input-"
+IDLE_INPUT_PREFIX = "rc-native-idle-text-input-"
 LABEL_PREFIX = "rc-native-text-"
 # Component ids of TextInputTestDocument.twoInputs(), which the screen plays.
-FIRST_INPUT, FIRST_LABEL, MIRROR = 3, 4, 5
-SECOND_INPUT, SECOND_LABEL = 11, 12
+FIRST_INPUT, MIRROR, SECOND_INPUT = 3, 5, 11
 # The four keyboard stops in Tab order, and the text each starts with: the check screen's platform
 # fields and the document's strings.
 STOP_A, STOP_1, STOP_2, STOP_B = "platform field A", "input 1", "input 2", "platform field B"
@@ -302,22 +302,22 @@ def field_state(element: dict | None) -> str | None:
     return editing(text) if "IsEditing" in (element.get("traits") or []) else idle(text)
 
 
-def input_state(elements: list[dict], input_id: int, label_id: int) -> str | None:
+def input_state(elements: list[dict], input_id: int) -> str | None:
     editor = find(elements, f"{EDITOR_PREFIX}{input_id}")
     if editor is not None:
         state = field_state(editor)
         # An open editor that lost first responder is a bug of its own, not an idle input.
         return state if state.startswith("editing") else f"open but not editing {text_of(editor)}"
-    label = find(elements, f"{LABEL_PREFIX}{label_id}-", prefix=True)
-    return None if label is None else idle(text_of(label) or "")
+    element = find(elements, f"{IDLE_INPUT_PREFIX}{input_id}")
+    return None if element is None else idle(element.get("AXValue") or "")
 
 
 def screen_of(elements: list[dict]) -> Screen:
     return Screen(
         field_a=field_state(find(elements, FIELD_A)),
-        first_input=input_state(elements, FIRST_INPUT, FIRST_LABEL),
+        first_input=input_state(elements, FIRST_INPUT),
         mirror=text_of(find(elements, f"{LABEL_PREFIX}{MIRROR}-", prefix=True)),
-        second_input=input_state(elements, SECOND_INPUT, SECOND_LABEL),
+        second_input=input_state(elements, SECOND_INPUT),
         field_b=field_state(find(elements, FIELD_B)),
         focused_item=text_of(find(elements, FOCUSED_ITEM)),
     )
@@ -413,9 +413,8 @@ def journey(keyboard: Keyboard) -> list[tuple[str, Callable[[], object], Screen]
     route.probe("E", keyboard)
     route.step("Tab from input 1 opens input 2 again", tab, focus=STOP_2)
     route.probe("S", keyboard)
-    route.step("tap input 1's label: input 2 closes and input 1 opens",
-               lambda: keyboard.tap(f"{LABEL_PREFIX}{FIRST_LABEL}-", prefix=True),
-               focus=STOP_1)
+    route.step("tap input 1: input 2 closes and input 1 opens",
+               lambda: keyboard.tap(f"{IDLE_INPUT_PREFIX}{FIRST_INPUT}"), focus=STOP_1)
     route.step("Tab from the tapped-open input 1 opens input 2", tab, focus=STOP_2)
     route.probe("T", keyboard)
     return route.steps

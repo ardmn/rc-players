@@ -104,6 +104,109 @@
       #expect(host.actions == [mirrorClickAction])
     }
 
+    /// AndroidX asks the top-most component first (`Component.onClick`), and a text input handles
+    /// the click, so its clickable parent never sees it.
+    @Test func aClickOnAnInputInAClickableParentOpensOnlyTheEditor() throws {
+      let columnClickAction = 82
+      let host = try AppKitTextInputHost(
+        EditableTextDocument.data(.init(columnClickAction: columnClickAction)))
+
+      try host.click(host.label(EditableTextDocument.fieldLabelID))
+
+      #expect(host.activeField != nil)
+      #expect(host.actions.isEmpty)
+    }
+
+    @Test func aClickBesideTheInputStillReachesItsClickableParent() throws {
+      let columnClickAction = 82
+      let host = try AppKitTextInputHost(
+        EditableTextDocument.data(.init(columnClickAction: columnClickAction)))
+
+      try host.click(host.label(EditableTextDocument.mirrorLabelID))
+
+      #expect(host.activeField == nil)
+      #expect(host.actions == [columnClickAction])
+    }
+
+    @Test func aClickInTheOpenEditorInAClickableParentRunsNoAction() throws {
+      let columnClickAction = 82
+      let host = try AppKitTextInputHost(
+        EditableTextDocument.data(.init(columnClickAction: columnClickAction)))
+      _ = try host.beginEditing()
+      let field = try #require(host.activeField)
+
+      try host.click(field)
+
+      #expect(host.activeField === field)
+      #expect(host.actions.isEmpty)
+    }
+
+    @Test func aDisabledInputInAClickableParentStillOpensItsEditorAndTakesTheClick() throws {
+      let columnClickAction = 82
+      let host = try AppKitTextInputHost(
+        EditableTextDocument.data(.init(columnClickAction: columnClickAction, fieldIsDisabled: true)))
+
+      try host.click(host.label(EditableTextDocument.fieldLabelID))
+
+      #expect(host.activeField?.stringValue == EditableTextDocument.initialText)
+      #expect(host.actions.isEmpty)
+    }
+
+    @Test func aClickOnAnInputInsideAnotherOpensOnlyTheInnerEditor() throws {
+      let host = try AppKitTextInputHost(
+        EditableTextDocument.data(.init(nestsFieldInOuterInput: true)))
+
+      try host.click(host.label(EditableTextDocument.fieldLabelID))
+
+      #expect(host.activeField?.stringValue == EditableTextDocument.initialText)
+    }
+
+    @Test func aDisabledInputKeepsItsEditorWhenAnEditRebuildsTheTree() throws {
+      let host = try AppKitTextInputHost(
+        EditableTextDocument.data(.init(hasStateLayoutOnTextLength: true, fieldIsDisabled: true)))
+      let editor = try host.beginEditing()
+      let field = try #require(host.activeField)
+
+      editor.replaceAllText(with: "")
+      host.document.layoutSubtreeIfNeeded()
+
+      #expect(host.activeField === field)
+      #expect(host.window.firstResponder === editor)
+    }
+
+    @Test func aDisabledInputInsideAnotherStillOpensItsOwnEditor() throws {
+      let host = try AppKitTextInputHost(
+        EditableTextDocument.data(.init(fieldIsDisabled: true, nestsFieldInOuterInput: true)))
+
+      try host.click(host.label(EditableTextDocument.fieldLabelID))
+
+      #expect(host.activeField?.stringValue == EditableTextDocument.initialText)
+    }
+
+    @Test func aClickOnTheOuterInputBesideTheInnerOneOpensTheOuterEditor() throws {
+      let host = try AppKitTextInputHost(
+        EditableTextDocument.data(.init(nestsFieldInOuterInput: true)))
+      let outer = try host.component(EditableTextDocument.outerFieldID)
+      let inner = try host.component(EditableTextDocument.fieldID)
+      let besideInner = NSPoint(x: outer.bounds.maxX - 1, y: outer.bounds.midY)
+      #expect(!outer.convert(inner.bounds, from: inner).contains(besideInner))
+
+      try host.click(outer, at: besideInner)
+
+      #expect(host.activeField?.stringValue == EditableTextDocument.outerText)
+    }
+
+    @Test func aClickOnAnInputUnderADocumentClickAreaRunsTheAreaAndOpensTheEditor() throws {
+      let clickAreaAction = 83
+      let host = try AppKitTextInputHost(
+        EditableTextDocument.data(.init(documentClickAreaAction: clickAreaAction)))
+
+      try host.click(host.label(EditableTextDocument.fieldLabelID))
+
+      #expect(host.actions == [clickAreaAction])
+      #expect(host.activeField != nil)
+    }
+
     @Test func reopeningTheFieldStartsANewEditorWithTheEditedText() throws {
       let host = try AppKitTextInputHost(EditableTextDocument.data())
       let firstEditor = try host.beginEditing()
@@ -173,6 +276,220 @@
       #expect(host.activeField == nil)
       #expect(!host.accessibilityElements.contains { $0 === fieldLabel })
       #expect(host.accessibilityElements.contains { $0 === mirror })
+    }
+
+    @Test(arguments: [true, false])
+    func theIdleFieldReportsTheInputsEnabledSemantics(isEnabled: Bool) throws {
+      let host = try AppKitTextInputHost(
+        EditableTextDocument.data(
+          .init(fieldSemanticsMode: NativeSwiftAccessibilityMode.set, fieldIsDisabled: !isEnabled)))
+
+      let element = try host.idleTextFieldElement()
+
+      #expect(element.isAccessibilityEnabled() == isEnabled)
+    }
+
+    @Test func anAccessibilityPressOpensADisabledInputsEditor() throws {
+      let host = try AppKitTextInputHost(
+        EditableTextDocument.data(
+          .init(fieldSemanticsMode: NativeSwiftAccessibilityMode.set, fieldIsDisabled: true)))
+      let element = try host.idleTextFieldElement()
+
+      #expect(element.accessibilityPerformPress())
+
+      #expect(host.activeField != nil)
+    }
+
+    @Test func theIdleFieldOfAnInputWithoutSemanticsIsEnabled() throws {
+      let host = try AppKitTextInputHost(EditableTextDocument.data())
+
+      let element = try host.idleTextFieldElement()
+
+      #expect(element.isAccessibilityEnabled())
+    }
+
+    /// The semantics an input can carry, each published read-only as a semantic element.
+    enum InputSemantics: CaseIterable {
+      case describedAndEnabled, describedAndDisabled, mergedWithoutDescription
+
+      var options: EditableTextDocument.Options {
+        switch self {
+        case .describedAndEnabled:
+          .init(fieldSemanticsMode: NativeSwiftAccessibilityMode.set)
+        case .describedAndDisabled:
+          .init(fieldSemanticsMode: NativeSwiftAccessibilityMode.set, fieldIsDisabled: true)
+        case .mergedWithoutDescription:
+          .init(
+            fieldSemanticsMode: NativeSwiftAccessibilityMode.merge,
+            fieldSemanticsAreDescribed: false)
+        }
+      }
+
+      /// Whether the semantic element's label is the input's text, which the field announces as
+      /// its value instead.
+      var labelIsTheFieldsText: Bool { self == .mergedWithoutDescription }
+    }
+
+    @Test(arguments: InputSemantics.allCases)
+    func theIdleFieldKeepsTheAttributesOfTheSemanticElementItReplaces(
+      semantics: InputSemantics
+    ) throws {
+      let document = EditableTextDocument.data(semantics.options)
+      let editable = try AppKitTextInputHost(document)
+      let readOnly = try AppKitTextInputHost(document, editable: false)
+
+      let field = try editable.idleTextFieldElement()
+      let semantic = try readOnly.semanticElement(ofComponent: EditableTextDocument.fieldID)
+
+      #expect(field.accessibilityRole() == .textField)
+      #expect(field.accessibilityValue() as? String == EditableTextDocument.initialText)
+      #expect(
+        field.accessibilityLabel()
+          == (semantics.labelIsTheFieldsText ? nil : semantic.accessibilityLabel()))
+      #expect(field.isAccessibilityEnabled() == semantic.isAccessibilityEnabled())
+      #expect(field.isAccessibilityFocused() == semantic.isAccessibilityFocused())
+      #expect(field.isAccessibilityElement() == semantic.isAccessibilityElement())
+      #expect(field.accessibilityIdentifier() == semantic.accessibilityIdentifier())
+      #expect(field.accessibilityFrame() == semantic.accessibilityFrame())
+      #expect(field.accessibilityParent() as AnyObject === editable.document)
+      #expect(semantic.accessibilityParent() as AnyObject === readOnly.document)
+    }
+
+    @Test func theIdleFieldDescribesTheDocumentsRoleAndStaysATextField() throws {
+      let document = EditableTextDocument.data(
+        .init(fieldSemanticsRole: NativeSwiftAccessibilityRole.button))
+      let editable = try AppKitTextInputHost(document)
+      let readOnly = try AppKitTextInputHost(document, editable: false)
+
+      let field = try editable.idleTextFieldElement()
+      let semantic = try readOnly.semanticElement(ofComponent: EditableTextDocument.fieldID)
+
+      let semanticRole = try #require(semantic.accessibilityRole())
+      #expect(field.accessibilityRole() == .textField)
+      #expect(
+        field.accessibilityRoleDescription()
+          == semanticRole.description(with: semantic.accessibilitySubrole()))
+    }
+
+    @Test(arguments: InputSemantics.allCases)
+    func theOpenEditorAnnouncesWhatTheIdleFieldDid(semantics: InputSemantics) throws {
+      let host = try AppKitTextInputHost(EditableTextDocument.data(semantics.options))
+      let idle = try host.idleTextFieldElement()
+      let announced = AnnouncedAttributes(idle)
+
+      _ = try host.beginEditing()
+
+      #expect(AnnouncedAttributes(try #require(host.activeField)) == announced)
+    }
+
+    @Test func theOpenEditorKeepsItsAttributesWhenAnEditRebuildsTheTree() throws {
+      let host = try AppKitTextInputHost(
+        EditableTextDocument.data(
+          .init(
+            hasStateLayoutOnTextLength: true,
+            fieldSemanticsMode: NativeSwiftAccessibilityMode.set)))
+      let announced = AnnouncedAttributes(try host.idleTextFieldElement())
+      let editor = try host.beginEditing()
+
+      editor.replaceAllText(with: "")
+      host.document.layoutSubtreeIfNeeded()
+
+      #expect(AnnouncedAttributes(try #require(host.activeField)) == announced)
+    }
+
+    @Test func theOpenEditorKeepsItsAttributesAfterARefusedEdit() throws {
+      let host = try AppKitTextInputHost(
+        EditableTextDocument.data(
+          .init(labelsHaveFixedSize: true, fieldSemanticsMode: NativeSwiftAccessibilityMode.set)),
+        executionLimits: LimitBelowALongEdit.textBytes.executionLimits())
+      let announced = AnnouncedAttributes(try host.idleTextFieldElement())
+      let editor = try host.beginEditing()
+
+      editor.replaceAllText(with: LimitBelowALongEdit.longEdit)
+
+      #expect(!host.errors.isEmpty)
+      #expect(AnnouncedAttributes(try #require(host.activeField)) == announced)
+    }
+
+    @Test func aMergedInputWithoutADescriptionDoesNotAnnounceItsTextAsTheLabel() throws {
+      let host = try AppKitTextInputHost(
+        EditableTextDocument.data(InputSemantics.mergedWithoutDescription.options))
+      let idle = try host.idleTextFieldElement()
+      #expect(idle.accessibilityLabel() == nil)
+      let editor = try host.beginEditing()
+
+      editor.replaceAllText(with: "typed")
+
+      let field = try #require(host.activeField)
+      #expect(field.accessibilityValue() as? String == "typed")
+      #expect(field.accessibilityLabel() == nil)
+    }
+
+    @Test func aMergedInputAnnouncesItsOtherContentAsTheLabel() throws {
+      let host = try AppKitTextInputHost(
+        EditableTextDocument.data(
+          .init(
+            hasFieldCaption: true, fieldSemanticsMode: NativeSwiftAccessibilityMode.merge,
+            fieldSemanticsAreDescribed: false)))
+
+      let idle = try host.idleTextFieldElement()
+
+      #expect(idle.accessibilityLabel() == EditableTextDocument.fieldCaptionText)
+    }
+
+    @Test func aMergedInputAnnouncesItsBoundLabelsDescription() throws {
+      let host = try AppKitTextInputHost(
+        EditableTextDocument.data(
+          .init(
+            fieldSemanticsMode: NativeSwiftAccessibilityMode.merge,
+            fieldSemanticsAreDescribed: false, fieldLabelIsDescribed: true)))
+      #expect(
+        try host.idleTextFieldElement().accessibilityLabel()
+          == EditableTextDocument.fieldLabelDescription)
+
+      _ = try host.beginEditing()
+
+      #expect(
+        try #require(host.activeField).accessibilityLabel()
+          == EditableTextDocument.fieldLabelDescription)
+    }
+
+    @Test func voiceOverReadsTheBoundLabelsDescriptionAfterTheField() throws {
+      let host = try AppKitTextInputHost(
+        EditableTextDocument.data(.init(fieldLabelIsDescribed: true)))
+      let field = try host.idleTextFieldElement()
+
+      let labelElement = try host.semanticElement(ofComponent: EditableTextDocument.fieldLabelID)
+
+      #expect(
+        labelElement.accessibilityLabel()?.contains(EditableTextDocument.fieldLabelDescription)
+          == true)
+      let fieldIndex = try #require(host.accessibilityElements.firstIndex { $0 === field })
+      let labelIndex = try #require(host.accessibilityElements.firstIndex { $0 === labelElement })
+      #expect(fieldIndex < labelIndex)
+    }
+
+    @Test func theOpenEditorOfADisabledInputReportsItEnabledAsItAcceptsTyping() throws {
+      let host = try AppKitTextInputHost(
+        EditableTextDocument.data(InputSemantics.describedAndDisabled.options))
+      #expect(try !host.idleTextFieldElement().isAccessibilityEnabled())
+
+      _ = try host.beginEditing()
+
+      #expect(try #require(host.activeField).isAccessibilityEnabled())
+    }
+
+    /// What VoiceOver announces about a text field besides its value.
+    struct AnnouncedAttributes: Equatable {
+      let label: String?
+      let identifier: String?
+      let roleDescription: String?
+
+      init(_ element: NSObject & NSAccessibilityProtocol) {
+        label = element.accessibilityLabel()
+        identifier = element.accessibilityIdentifier()
+        roleDescription = element.accessibilityRoleDescription()
+      }
     }
 
     @Test func anAccessibilityPressStartsEditing() throws {
@@ -436,6 +753,53 @@
       #expect(mirror.stringValue == "ab")
     }
 
+    @Test(arguments: LimitBelowALongEdit.allCases)
+    func aRejectedEditLeavesTheAdmittedTextInTheDocument(limit: LimitBelowALongEdit) throws {
+      let host = try AppKitTextInputHost(
+        LimitBelowALongEdit.document, executionLimits: limit.executionLimits())
+      let editor = try host.beginEditing()
+      editor.replaceAllText(with: LimitBelowALongEdit.longEdit)
+
+      #expect(host.window.makeFirstResponder(nil))
+
+      let element = try host.idleTextFieldElement()
+      #expect(element.accessibilityValue() as? String == EditableTextDocument.initialText)
+      #expect(try host.beginEditing().string == EditableTextDocument.initialText)
+    }
+
+    @Test func anEditorWithoutALabelCountsItsTextAgainstTheStringLimit() throws {
+      let mirrorAndEditor = 2
+      let host = try AppKitTextInputHost(
+        EditableTextDocument.data(.init(fieldHasLabel: false)),
+        executionLimits: RemoteComposeNativeExecutionLimits().copy(
+          maximumTextBytes: mirrorAndEditor * LimitBelowALongEdit.longEdit.utf8.count - 1))
+      let mirror = try host.label(EditableTextDocument.mirrorLabelID)
+      try host.click(host.component(EditableTextDocument.fieldID))
+      let editor = try #require(host.activeField?.currentEditor() as? NSTextView)
+
+      editor.replaceAllText(with: LimitBelowALongEdit.longEdit)
+
+      #expect(host.errors.count == 1)
+      #expect(mirror.stringValue == EditableTextDocument.initialText)
+    }
+
+    @Test func aFrameRefinedAfterARejectedEditShowsTheAdmittedText() throws {
+      let labelsShowingTheText = 3
+      let host = try AppKitTextInputHost(
+        EditableTextDocument.data(
+          .init(labelsHaveFixedSize: true, copiesTextEachFrameAndBindsGeometry: true)),
+        executionLimits: RemoteComposeNativeExecutionLimits().copy(
+          maximumTextBytes: labelsShowingTheText * LimitBelowALongEdit.longEdit.utf8.count - 1))
+      let copy = try host.label(EditableTextDocument.copyLabelID)
+      let editor = try host.beginEditing()
+      editor.replaceAllText(with: LimitBelowALongEdit.longEdit)
+
+      host.widenWindow()
+
+      #expect(host.errors.count == 1)
+      #expect(copy.stringValue == EditableTextDocument.initialText)
+    }
+
     @Test func anEditOfFixedSizeLabelsLeavesTheSiblingLayoutAlone() throws {
       let host = try AppKitTextInputHost(
         EditableTextDocument.data(.init(labelsHaveFixedSize: true)))
@@ -446,9 +810,8 @@
 
       editor.replaceAllText(with: "")
 
-      #expect(mirror.stringValue == "")
-      #expect(!sibling.needsLayout)
       host.document.layoutSubtreeIfNeeded()
+      #expect(mirror.stringValue == "")
       #expect(sibling.frame == siblingFrameBeforeEdit)
     }
 

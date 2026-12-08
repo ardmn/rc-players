@@ -1,0 +1,180 @@
+#if canImport(UIKit)
+  @_spi(RemoteComposeController) @testable import RcNativePlayerCore
+  import RcNativePlayerTestDocuments
+  import Testing
+  import UIKit
+
+  @_spi(RemoteComposeController) @testable import RcNativePlayerUIKit
+
+  /// How VoiceOver, taps and component actions reach an input: inputs without a bound label,
+  /// merged semantics, the field's announced semantics, and composed text an action reads.
+  extension NativeUIKitTextInputTests {
+    // MARK: Inputs without a bound label
+
+    @Test func aTapOnAnInputWithoutABoundLabelOpensAFieldOverTheInput() async throws {
+      let (_, window, document) = try await openEditable(data: Document.inputWithoutLabel())
+      defer { window.isHidden = true }
+      let input = try textInput(in: document)
+
+      document.handleTap(at: try pointInRoot(center(of: input), of: input, in: document))
+
+      let editor = try await openField(in: document)
+      #expect(editor.superview === input)
+      #expect(editor.frame == input.bounds)
+      #expect(editor.text == Document.initialText)
+    }
+
+    @Test func anEditInAnInputWithoutABoundLabelReachesTheDocument() async throws {
+      let (view, window, document) = try await openEditable(data: Document.inputWithoutLabel())
+      defer { window.isHidden = true }
+      #expect(try idleElement(in: document).accessibilityActivate())
+      let editor = try await openField(in: document)
+
+      type("typed", into: editor)
+
+      try await waitUntil("the mirror shows the draft") {
+        (try? mirror(in: mountedDocument(in: view)).text) == "typed"
+      }
+    }
+
+    // MARK: Merged semantics
+
+    @Test func theOpenFieldStaysInTheReadingOrderUnderMergedSemantics() async throws {
+      let (_, window, document) = try await openEditable(
+        data: Document.describedInput(mode: NativeSwiftAccessibilityMode.merge))
+      defer { window.isHidden = true }
+      let label = try label(in: document)
+      #expect(!readingOrder(of: document).contains { $0 === label })
+
+      let editor = try await startEditing(document, on: label)
+
+      #expect(readingOrder(of: document).contains { $0 === editor })
+    }
+
+    // MARK: Announced semantics
+
+    @Test func theIdleInputAnnouncesItsDescriptionWithItsTextAsTheValue() async throws {
+      let (_, window, document) = try await openEditable(
+        data: Document.describedInput(mode: NativeSwiftAccessibilityMode.merge))
+      defer { window.isHidden = true }
+
+      let element = try idleElement(in: document)
+
+      #expect(element.accessibilityLabel == Document.inputDescription)
+      #expect(element.accessibilityValue == Document.initialText)
+      #expect(!element.accessibilityTraits.contains(.notEnabled))
+      #expect(!readingOrder(of: document).contains { $0 === (try? label(in: document)) })
+    }
+
+    @Test func theOpenFieldAnnouncesWhatTheIdleInputDid() async throws {
+      let (_, window, document) = try await openEditable(
+        data: Document.describedInput(mode: NativeSwiftAccessibilityMode.merge))
+      defer { window.isHidden = true }
+      let idleLabel = try idleElement(in: document).accessibilityLabel
+
+      let editor = try await startEditing(document, on: label(in: document))
+
+      #expect(editor.accessibilityLabel == idleLabel)
+      #expect(editor.accessibilityLabel == Document.inputDescription)
+    }
+
+    @Test func theOpenFieldAnnouncesADescriptionTheHostChangesWhileEditing() async throws {
+      let changedDescription = "Full name"
+      let (view, window, document) = try await openEditable(
+        data: Document.describedInput(mode: NativeSwiftAccessibilityMode.merge))
+      defer { window.isHidden = true }
+      let editor = try await startEditing(document, on: label(in: document))
+
+      #expect(await view.setString(changedDescription, for: Document.inputDescriptionName))
+
+      try await waitUntil("the field announces the new description") {
+        editor.accessibilityLabel == changedDescription
+      }
+    }
+
+    @Test func aDisabledInputIsAnnouncedDisabledYetOpensAnEnabledField() async throws {
+      let (_, window, document) = try await openEditable(
+        data: Document.describedInput(
+          mode: NativeSwiftAccessibilityMode.merge, isEnabled: false))
+      defer { window.isHidden = true }
+      let element = try idleElement(in: document)
+      #expect(element.accessibilityTraits.contains(.notEnabled))
+
+      #expect(element.accessibilityActivate())
+
+      let editor = try await openField(in: document)
+      #expect(!editor.accessibilityTraits.contains(.notEnabled))
+      #expect(editor.isEnabled)
+    }
+
+    @Test func aTapOpensTheEditorOfADisabledInput() async throws {
+      let (_, window, document) = try await openEditable(
+        data: Document.describedInput(
+          mode: NativeSwiftAccessibilityMode.merge, isEnabled: false))
+      defer { window.isHidden = true }
+
+      let editor = try await startEditing(document, on: label(in: document))
+
+      #expect(editor.isFirstResponder)
+    }
+
+    @Test func activatingAnotherInputMovesTheEditorAndKeepsTheFirstDraft() async throws {
+      let (_, window, document) = try await openEditable(data: Document.twoInputs())
+      defer { window.isHidden = true }
+      let firstLabel = try label(in: document)
+      let secondLabel = try #require(
+        textLabel(in: document, componentID: Document.secondLabelComponentID))
+      let firstEditor = try await startEditing(document, on: firstLabel)
+      firstEditor.text = "first draft"
+
+      #expect(
+        try idleElement(in: document, inputID: Document.secondInputComponentID)
+          .accessibilityActivate())
+
+      try await waitUntil("the editor opens over the second input") { secondLabel.isHidden }
+      let fields = descendants(of: document).compactMap { $0 as? UITextField }
+      #expect(fields.count == 1)
+      #expect(fields.first?.text == Document.secondInitialText)
+      try await waitUntil("the first input's draft reaches the document") {
+        !firstLabel.isHidden && firstLabel.text == "first draft"
+      }
+    }
+
+    // MARK: Refused drafts
+
+    @Test func aRefusedDraftLeavesTheSessionWithTheAdmittedText() async throws {
+      let limits = try RemoteComposeNativeExecutionLimits(maximumTextBytes: 40)
+      let draftOverTheLimit = String(repeating: "x", count: 64)
+      var errors: [RemoteComposeNativePlayerError] = []
+      let (view, window, document) = try await openEditable(
+        data: Document.named(branches: .besideInput), limits: limits,
+        onError: { errors.append($0) })
+      defer { window.isHidden = true }
+      let editor = try await startEditing(document, on: label(in: document))
+      type(draftOverTheLimit, into: editor)
+      try await waitUntil("the draft is refused") { !errors.isEmpty && !view.hasOutstandingInput }
+
+      #expect(await view.setInteger(1, for: Document.branchName))
+
+      try await waitUntil("the branch frame is shown") { !view.hasOutstandingInput }
+      #expect(errors.count == 1)
+      #expect(try mirror(in: mountedDocument(in: view)).text == Document.initialText)
+    }
+
+    // MARK: Utilities
+
+    private func textInput(in document: NativeDocumentView) throws -> NativeComponentView {
+      try #require(
+        descendants(of: document).compactMap { $0 as? NativeComponentView }
+          .first { $0.isTextInput })
+    }
+
+    private func openField(in document: NativeDocumentView) async throws -> UITextField {
+      try await waitUntil("a text field becomes first responder") {
+        descendants(of: document).contains { $0 is UITextField && $0.isFirstResponder }
+      }
+      return try #require(
+        descendants(of: document).compactMap { $0 as? UITextField }.first { $0.isFirstResponder })
+    }
+  }
+#endif

@@ -4,9 +4,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -15,10 +19,12 @@ import ee.schimke.composeai.rcplayer.protocol.RcBinaryData
 import ee.schimke.composeai.rcplayer.protocol.RcBoxLayout
 import ee.schimke.composeai.rcplayer.protocol.RcClickModifier
 import ee.schimke.composeai.rcplayer.protocol.RcColorConstant
+import ee.schimke.composeai.rcplayer.protocol.RcDebugMessage
 import ee.schimke.composeai.rcplayer.protocol.RcDimensionType
 import ee.schimke.composeai.rcplayer.protocol.RcDocLayout
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
 import ee.schimke.composeai.rcplayer.protocol.RcDocumentCodec
+import ee.schimke.composeai.rcplayer.protocol.RcDraw4
 import ee.schimke.composeai.rcplayer.protocol.RcFloatWord
 import ee.schimke.composeai.rcplayer.protocol.RcHeader
 import ee.schimke.composeai.rcplayer.protocol.RcHeightModifier
@@ -29,6 +35,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcMapRcDocVariables
 import ee.schimke.composeai.rcplayer.protocol.RcNamedVariable
 import ee.schimke.composeai.rcplayer.protocol.RcNoArg
 import ee.schimke.composeai.rcplayer.protocol.RcOpcodes
+import ee.schimke.composeai.rcplayer.protocol.RcPaintData
 import ee.schimke.composeai.rcplayer.protocol.RcRootLayout
 import ee.schimke.composeai.rcplayer.protocol.RcTextData
 import ee.schimke.composeai.rcplayer.protocol.RcTextLayout
@@ -175,6 +182,72 @@ class RcEmbeddedDocumentsTest {
     val image = renderDoc(parent, embedded = null)
     // Center stays parent's white background when embedded documents are not opted into.
     assertEquals(0xFFFFFFFF.toInt(), pixelAt(image, 50, 50))
+  }
+
+  @Test
+  fun embeddedPlayerInheritsTheHostsDrawLimit() {
+    val url = "doc://budget"
+    val parentSize = 100
+    val center = parentSize / 2
+    val nextFrameNanos = 16_000_000L
+    val childSize = 60
+    val extent = RcFloatWord.literal(childSize.toFloat())
+    val zero = RcFloatWord.literal(0f)
+    val color = Color.Blue.toArgb()
+    // The parent visits its three modifiers and DrawContent before the child enters its draw.
+    val childPaintBundles = 4
+    val childOperations =
+      listOf(RcDebugMessage(0, zero, 0)) +
+        List(childPaintBundles) { RcPaintData(listOf(4, color)) } +
+        RcDraw4(RcOpcodes.DRAW_RECT, zero, zero, extent, extent)
+    val child =
+      RcDocument(
+        header =
+          RcHeader(
+            RcVersion(1, 0, 0),
+            legacyWidth = childSize,
+            legacyHeight = childSize,
+            modern = false,
+          ),
+        operations = childOperations,
+      )
+    val bytes = RcDocumentCodec.encode(child)
+    val embedded = RcEmbeddedDocuments(resolver = { key -> bytes.takeIf { key == url } })
+    val parent = RcPreparedDocument(parentWithUrlDoc(url))
+    val limits =
+      mutableStateOf(RcComposeExecutionLimits(maximumDrawOperations = childOperations.size - 1))
+    val failures = mutableListOf<IllegalArgumentException>()
+    val childDiagnostics = mutableListOf<RcPlayerEvent.DebugMessage>()
+    val scene =
+      ImageComposeScene(width = parentSize, height = parentSize, density = Density(1f)) {
+        CompositionLocalProvider(LocalRcEmbeddedDocuments provides embedded) {
+          RcComposePlayer(
+            prepared = parent,
+            executionLimits = limits.value,
+            onEvent = { if (it is RcPlayerEvent.DebugMessage) childDiagnostics += it },
+            modifier =
+              Modifier.drawWithContent {
+                try {
+                  drawContent()
+                } catch (error: IllegalArgumentException) {
+                  failures += error
+                  drawRect(Color.Red)
+                }
+              },
+          )
+        }
+      }
+    try {
+      scene.render(0L).use { assertEquals(Color.Red.toArgb(), pixelAt(it, center, center)) }
+      assertEquals("Too many operations executed", failures.single().message)
+      assertEquals(1, childDiagnostics.size)
+      limits.value = limits.value.copy(maximumDrawOperations = childOperations.size)
+      scene.render(nextFrameNanos).use { assertEquals(color, pixelAt(it, center, center)) }
+      assertEquals(1, failures.size)
+      assertEquals(2, childDiagnostics.size)
+    } finally {
+      scene.close()
+    }
   }
 
   @Test

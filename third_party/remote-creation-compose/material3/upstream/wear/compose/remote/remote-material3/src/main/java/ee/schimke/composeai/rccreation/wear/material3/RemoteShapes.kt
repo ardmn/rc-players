@@ -28,7 +28,7 @@ import ee.schimke.composeai.rccreation.compose.state.rdp
  * components, communicate state, and express brand.
  *
  * The shape scale defines the style of container, offering a range of curved shapes (mostly
- * polygonal). The default [Shapes] theme for Material3 is rounded rectangles, with various degrees
+ * polygonal). The default `Shapes` theme for Material3 is rounded rectangles, with various degrees
  * of corner roundness:
  * - Extra Small
  * - Small

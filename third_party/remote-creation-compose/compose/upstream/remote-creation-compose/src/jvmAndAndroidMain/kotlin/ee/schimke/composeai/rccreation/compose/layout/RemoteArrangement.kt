@@ -21,9 +21,11 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
 import ee.schimke.composeai.rccreation.common.ColumnLayout
 import ee.schimke.composeai.rccreation.compose.capture.RemoteDensityBehavior
+import ee.schimke.composeai.rccreation.compose.state.InternalRemoteStateScope
 import ee.schimke.composeai.rccreation.compose.state.RemoteDp
 import ee.schimke.composeai.rccreation.compose.state.RemoteFloat
 import ee.schimke.composeai.rccreation.compose.state.RemoteStateScope
+import ee.schimke.composeai.rccreation.document.MaybeVariableFloat
 
 private const val LEFT = 101
 private const val CENTER = 102
@@ -66,7 +68,7 @@ public object RemoteArrangement {
      * axis.
      */
     public val Bottom: RemoteArrangement.Vertical = VerticalArrangement(ColumnLayout.BOTTOM)
-    /** Place children vertically such that they are centered on the main axis. */
+    /** Place children such that they are centered on the main axis. */
     public val Center: RemoteArrangement.HorizontalOrVertical =
         HorizontalOrVerticalArrangement(ColumnLayout.CENTER)
 
@@ -88,6 +90,7 @@ public object RemoteArrangement {
      * @param space The space between adjacent children.
      * @return a [RemoteArrangement.HorizontalOrVertical] that spaces adjacent children by [space]
      */
+    @Stable
     public fun spacedBy(space: RemoteDp): RemoteArrangement.HorizontalOrVertical =
         RemoteSpacedArrangement(space)
 
@@ -99,6 +102,7 @@ public object RemoteArrangement {
      * @param space The space between adjacent children.
      * @return a [RemoteArrangement.HorizontalOrVertical] that spaces adjacent children by [space]
      */
+    @Stable
     public fun spacedBy(space: RemoteFloat): RemoteArrangement.HorizontalOrVertical =
         RemoteFloatSpacedArrangement(space)
 
@@ -113,6 +117,7 @@ public object RemoteArrangement {
      * @return a [RemoteArrangement.Horizontal] that spaces adjacent children by [space] aligned by
      *   [alignment]
      */
+    @Stable
     public fun spacedBy(
         space: RemoteDp,
         alignment: RemoteAlignment.Horizontal,
@@ -129,6 +134,7 @@ public object RemoteArrangement {
      * @return a [RemoteArrangement.Horizontal] that spaces adjacent children by [space] aligned by
      *   [alignment]
      */
+    @Stable
     public fun spacedBy(
         space: RemoteFloat,
         alignment: RemoteAlignment.Horizontal,
@@ -145,6 +151,7 @@ public object RemoteArrangement {
      * @return a [RemoteArrangement.Vertical] that spaces adjacent children by [space] aligned by
      *   [alignment]
      */
+    @Stable
     public fun spacedBy(
         space: RemoteDp,
         alignment: RemoteAlignment.Vertical,
@@ -161,6 +168,7 @@ public object RemoteArrangement {
      * @return a [RemoteArrangement.Vertical] that spaces adjacent children by [space] aligned by
      *   [alignment]
      */
+    @Stable
     public fun spacedBy(
         space: RemoteFloat,
         alignment: RemoteAlignment.Vertical,
@@ -382,7 +390,7 @@ internal data class HorizontalOrVerticalArrangement(val type: Int) :
 }
 
 internal interface RemoteSpaced {
-    fun getSpacingFloatId(scope: RemoteStateScope): Float
+    fun getSpacing(scope: RemoteStateScope): MaybeVariableFloat
 }
 
 internal data class RemoteSpacedArrangement(val space: RemoteDp) :
@@ -392,12 +400,12 @@ internal data class RemoteSpacedArrangement(val space: RemoteDp) :
 
     fun toRemoteVertical(): Int = ColumnLayout.TOP
 
-    override fun getSpacingFloatId(scope: RemoteStateScope): Float =
-        with(scope) {
+    override fun getSpacing(scope: RemoteStateScope): MaybeVariableFloat =
+        with(scope as InternalRemoteStateScope) {
             if (densityBehavior == RemoteDensityBehavior.Dp) {
-                space.value.floatId
+                space.value.maybeVariableFloat
             } else {
-                space.toPx().floatId
+                space.toPx().maybeVariableFloat
             }
         }
 }
@@ -409,12 +417,12 @@ internal data class RemoteFloatSpacedArrangement(val space: RemoteFloat) :
 
     fun toRemoteVertical(): Int = ColumnLayout.TOP
 
-    override fun getSpacingFloatId(scope: RemoteStateScope): Float =
-        with(scope) {
+    override fun getSpacing(scope: RemoteStateScope): MaybeVariableFloat =
+        with(scope as InternalRemoteStateScope) {
             if (densityBehavior == RemoteDensityBehavior.Dp) {
-                (space / remoteDensity.density).floatId
+                (space / density.density).maybeVariableFloat
             } else {
-                space.floatId
+                space.maybeVariableFloat
             }
         }
 }
@@ -426,12 +434,12 @@ internal data class RemoteSpacedHorizontalArrangement(
 
     fun toRemote(layoutDirection: RemoteLayoutDirection): Int = alignment.toRemote(layoutDirection)
 
-    override fun getSpacingFloatId(scope: RemoteStateScope): Float =
-        with(scope) {
+    override fun getSpacing(scope: RemoteStateScope): MaybeVariableFloat =
+        with(scope as InternalRemoteStateScope) {
             if (densityBehavior == RemoteDensityBehavior.Dp) {
-                space.value.floatId
+                space.value.maybeVariableFloat
             } else {
-                space.toPx().floatId
+                space.toPx().maybeVariableFloat
             }
         }
 }
@@ -443,12 +451,12 @@ internal data class RemoteFloatSpacedHorizontalArrangement(
 
     fun toRemote(layoutDirection: RemoteLayoutDirection): Int = alignment.toRemote(layoutDirection)
 
-    override fun getSpacingFloatId(scope: RemoteStateScope): Float =
-        with(scope) {
+    override fun getSpacing(scope: RemoteStateScope): MaybeVariableFloat =
+        with(scope as InternalRemoteStateScope) {
             if (densityBehavior == RemoteDensityBehavior.Dp) {
-                (space / remoteDensity.density).floatId
+                (space / density.density).maybeVariableFloat
             } else {
-                space.floatId
+                space.maybeVariableFloat
             }
         }
 }
@@ -460,12 +468,12 @@ internal data class RemoteSpacedAbsoluteHorizontalArrangement(
 
     fun toRemote(layoutDirection: RemoteLayoutDirection): Int = alignment.toRemote(layoutDirection)
 
-    override fun getSpacingFloatId(scope: RemoteStateScope): Float =
-        with(scope) {
+    override fun getSpacing(scope: RemoteStateScope): MaybeVariableFloat =
+        with(scope as InternalRemoteStateScope) {
             if (densityBehavior == RemoteDensityBehavior.Dp) {
-                space.value.floatId
+                space.value.maybeVariableFloat
             } else {
-                space.toPx().floatId
+                space.toPx().maybeVariableFloat
             }
         }
 }
@@ -477,12 +485,12 @@ internal data class RemoteFloatSpacedAbsoluteHorizontalArrangement(
 
     fun toRemote(layoutDirection: RemoteLayoutDirection): Int = alignment.toRemote(layoutDirection)
 
-    override fun getSpacingFloatId(scope: RemoteStateScope): Float =
-        with(scope) {
+    override fun getSpacing(scope: RemoteStateScope): MaybeVariableFloat =
+        with(scope as InternalRemoteStateScope) {
             if (densityBehavior == RemoteDensityBehavior.Dp) {
-                (space / remoteDensity.density).floatId
+                (space / density.density).maybeVariableFloat
             } else {
-                space.floatId
+                space.maybeVariableFloat
             }
         }
 }
@@ -494,12 +502,12 @@ internal data class RemoteSpacedVerticalArrangement(
 
     fun toRemote(): Int = alignment.toRemote()
 
-    override fun getSpacingFloatId(scope: RemoteStateScope): Float =
-        with(scope) {
+    override fun getSpacing(scope: RemoteStateScope): MaybeVariableFloat =
+        with(scope as InternalRemoteStateScope) {
             if (densityBehavior == RemoteDensityBehavior.Dp) {
-                space.value.floatId
+                space.value.maybeVariableFloat
             } else {
-                space.toPx().floatId
+                space.toPx().maybeVariableFloat
             }
         }
 }
@@ -511,12 +519,12 @@ internal data class RemoteFloatSpacedVerticalArrangement(
 
     fun toRemote(): Int = alignment.toRemote()
 
-    override fun getSpacingFloatId(scope: RemoteStateScope): Float =
-        with(scope) {
+    override fun getSpacing(scope: RemoteStateScope): MaybeVariableFloat =
+        with(scope as InternalRemoteStateScope) {
             if (densityBehavior == RemoteDensityBehavior.Dp) {
-                (space / remoteDensity.density).floatId
+                (space / density.density).maybeVariableFloat
             } else {
-                space.floatId
+                space.maybeVariableFloat
             }
         }
 }

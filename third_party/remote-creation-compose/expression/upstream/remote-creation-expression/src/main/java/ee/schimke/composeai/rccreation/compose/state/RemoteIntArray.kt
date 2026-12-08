@@ -17,74 +17,86 @@
 package ee.schimke.composeai.rccreation.compose.state
 
 import androidx.annotation.RestrictTo
-import ee.schimke.composeai.rccreation.common.Utils
 import ee.schimke.composeai.rccreation.compose.capture.RemoteComposeCreationState
+import ee.schimke.composeai.rccreation.document.RemoteArrayId
+import kotlin.reflect.KClass
 
 /** Represents an array of remote integers. */
 @RestrictTo(RestrictTo.Scope.LIBRARY_GROUP)
-public class RemoteIntArray
-internal constructor(
-    public override val constantValueOrNull: List<RemoteInt>?,
-    cacheKey: RemoteStateCacheKey,
-) : BaseRemoteState<List<RemoteInt>>(cacheKey) {
-
-    @RestrictTo(RestrictTo.Scope.LIBRARY_GROUP)
-    public constructor(
-        constantValueOrNull: List<RemoteInt>?,
-    ) : this(
-        constantValueOrNull,
-        constantValueOrNull?.let { values ->
-            RemoteOperationCacheKey.create(OperationKey.Create, *values.toTypedArray())
-        } ?: RemoteStateInstanceKey(),
-    )
-
-    public constructor(vararg values: Int) : this(values.map { RemoteInt(it) })
-
-    internal enum class OperationKey : RemoteOperation {
-        Create {
-            override fun toDebugString(args: List<RemoteStateCacheKey>): String =
-                "arrayOf(${args.joinToDebugString()})"
-
-            override fun reconstruct(args: List<BaseRemoteState<*>>): BaseRemoteState<*> =
-                RemoteIntArray(args.fastMap { it as RemoteInt })
-        },
-        Get {
-            override val precedence: Int
-                get() = 100
-
-            override fun toDebugString(args: List<RemoteStateCacheKey>): String =
-                args.formatArrayAccess(precedence)
-
-            override fun reconstruct(args: List<BaseRemoteState<*>>): BaseRemoteState<*> {
-                val array = args[0] as RemoteIntArray
-                return when (val index = args[1]) {
-                    is RemoteInt -> array[index]
-                    is RemoteFloat -> array[index]
-                    else -> throw IllegalArgumentException("Unsupported index type: $index")
-                }
-            }
-        },
-    }
-
-    internal override fun writeToDocument(creationState: RemoteComposeCreationState): Int {
-        // If this instance represents an existing allocated ID (e.g. a formal parameter in a
-        // pattern definition), return that ID directly instead of writing to the document.
-        if (cacheKey is RemoteStateIdKey) {
-            return (cacheKey as RemoteStateIdKey).id
-        }
-        val values =
-            constantValueOrNull!!.fastMap { it.getIdForCreationState(creationState) }.toIntArray()
-        return Utils.idFromNan(creationState.document.addList(values))
-    }
+public sealed interface RemoteIntArray : RemoteValue<List<RemoteInt>> {
+    override val constantValueOrNull: List<RemoteInt>?
 
     /** Array access operator for [RemoteIntArray] with an [Int] index. */
-    public operator fun get(v: Int): RemoteInt = constantValueOrNull?.get(v) ?: get(RemoteInt(v))
+    public operator fun get(v: Int): RemoteInt
 
     /**
      * Array access operator for [RemoteIntArray] with a [RemoteInt] index. Performs an ID lookup on
      * a remote integer array.
      */
-    public operator fun get(v: RemoteInt): RemoteInt {
+    public operator fun get(v: RemoteInt): RemoteInt
+
+    /**
+     * Array access operator for [RemoteIntArray] with a [RemoteFloat] index. Performs an ID lookup
+     * on a remote integer array.
+     */
+    public operator fun get(v: RemoteFloat): RemoteInt
+
+    public companion object {
+        /** Creates a [RemoteIntArray] referencing a remote ID. */
+        public fun createForId(id: Int): RemoteIntArray =
+            RemoteIntArrayImpl(constantValueOrNull = null, cacheKey = RemoteStateIdKey(id))
+    }
+}
+
+private enum class IntArrayOperationKey : RemoteOperation {
+    Create {
+        override val resultKind: RemoteValueKind
+            get() = RemoteValueKind.INT_ARRAY
+
+        override fun toDebugString(args: List<RemoteStateCacheKey>): String =
+            "arrayOf(${args.joinToDebugString()})"
+
+        override fun reconstruct(args: List<RemoteValue<*>>): RemoteValue<*> =
+            RemoteIntArray(args.fastMap { it as RemoteInt })
+    },
+    Get {
+        override val precedence: Int
+            get() = 100
+
+        override val resultKind: RemoteValueKind
+            get() = RemoteValueKind.INT
+
+        override fun toDebugString(args: List<RemoteStateCacheKey>): String =
+            args.formatArrayAccess(precedence)
+
+        override fun reconstruct(args: List<RemoteValue<*>>): RemoteValue<*> {
+            val array = args[0] as RemoteIntArray
+            return when (val index = args[1]) {
+                is RemoteInt -> array[index]
+                is RemoteFloat -> array[index]
+                else -> throw IllegalArgumentException("Unsupported index type: $index")
+            }
+        }
+
+        override fun canFailOnOperandIndex(operandIndex: Int): Boolean = operandIndex == 1
+    },
+}
+
+private class RemoteIntArrayImpl(
+    override val constantValueOrNull: List<RemoteInt>?,
+    cacheKey: RemoteStateCacheKey,
+) : BaseRemoteValue<List<RemoteInt>>(cacheKey), RemoteIntArray {
+    override val equalityType: KClass<*>
+        get() = RemoteIntArray::class
+
+    override val valueKind: RemoteValueKind
+        get() = RemoteValueKind.INT_ARRAY
+
+    override fun createForIdOrNull(id: Int): RemoteValue<*> = RemoteIntArray.createForId(id)
+
+    override fun get(v: Int): RemoteInt = constantValueOrNull?.get(v) ?: get(RemoteInt(v))
+
+    override fun get(v: RemoteInt): RemoteInt {
         val constArray = constantValueOrNull
         val constIndex = v.constantValueOrNull
         if (constArray != null && constIndex != null) {
@@ -92,23 +104,19 @@ internal constructor(
         }
         return RemoteInt(
             constantValueOrNull = null,
-            cacheKey = RemoteOperationCacheKey.create(OperationKey.Get, this, v),
+            cacheKey = RemoteOperationCacheKey.create(IntArrayOperationKey.Get, this, v),
         ) { creationState ->
-            val arrayId = getIdForCreationState(creationState)
+            val arrayId = RemoteArrayId(getId(creationState))
             val resultId =
                 creationState.document.idLookup(
-                    Utils.asNan(arrayId),
-                    v.getFloatIdForCreationState(creationState),
+                    arrayId,
+                    creationState.getMaybeVariableFloat(v),
                 )
             longArrayOf(resultId.toLong() + 0x100000000L)
         }
     }
 
-    /**
-     * Array access operator for [RemoteIntArray] with a [RemoteFloat] index. Performs an ID lookup
-     * on a remote integer array.
-     */
-    public operator fun get(v: RemoteFloat): RemoteInt {
+    override fun get(v: RemoteFloat): RemoteInt {
         val constArray = constantValueOrNull
         val constIndex = v.constantValueOrNull
         if (constArray != null && constIndex != null) {
@@ -116,21 +124,40 @@ internal constructor(
         }
         return RemoteInt(
             constantValueOrNull = null,
-            cacheKey = RemoteOperationCacheKey.create(OperationKey.Get, this, v),
+            cacheKey = RemoteOperationCacheKey.create(IntArrayOperationKey.Get, this, v),
         ) { creationState ->
-            val arrayId = getIdForCreationState(creationState)
+            val arrayId = RemoteArrayId(getId(creationState))
             val resultId =
                 creationState.document.idLookup(
-                    Utils.asNan(arrayId),
-                    v.getFloatIdForCreationState(creationState),
+                    arrayId,
+                    creationState.getMaybeVariableFloat(v),
                 )
             longArrayOf(resultId.toLong() + 0x100000000L)
         }
     }
 
-    public companion object {
-        /** Creates a [RemoteIntArray] referencing a remote ID. */
-        public fun createForId(id: Int): RemoteIntArray =
-            RemoteIntArray(constantValueOrNull = null, cacheKey = RemoteStateIdKey(id))
+    override fun writeToDocument(creationState: RemoteComposeCreationState): Int {
+        // If this instance represents an existing allocated ID (e.g. a formal parameter in a
+        // pattern definition), return that ID directly instead of writing to the document.
+        if (cacheKey is RemoteStateIdKey) {
+            return cacheKey.id
+        }
+        val values = constantValueOrNull!!.fastMap { creationState.getId(it) }.toIntArray()
+        return creationState.document.addIdList(values).id
     }
 }
+
+/** Creates a [RemoteIntArray] backed by [constantValueOrNull]. */
+@RestrictTo(RestrictTo.Scope.LIBRARY_GROUP)
+public fun RemoteIntArray(constantValueOrNull: List<RemoteInt>?): RemoteIntArray =
+    RemoteIntArrayImpl(
+        constantValueOrNull,
+        constantValueOrNull?.let { values ->
+            RemoteOperationCacheKey.create(IntArrayOperationKey.Create, *values.toTypedArray())
+        } ?: RemoteStateInstanceKey(),
+    )
+
+/** Creates a [RemoteIntArray] from constant [Int] [values]. */
+@RestrictTo(RestrictTo.Scope.LIBRARY_GROUP)
+public fun RemoteIntArray(vararg values: Int): RemoteIntArray =
+    RemoteIntArray(values.map { RemoteInt(it) })

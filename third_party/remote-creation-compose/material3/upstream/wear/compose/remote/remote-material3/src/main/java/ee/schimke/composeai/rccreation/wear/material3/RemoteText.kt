@@ -24,7 +24,6 @@ import androidx.compose.runtime.ProvidableCompositionLocal
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.structuralEqualityPolicy
-import androidx.compose.ui.text.style.TextAlign
 import ee.schimke.composeai.rccreation.compose.layout.RemoteComposable
 import ee.schimke.composeai.rccreation.compose.modifier.RemoteModifier
 import ee.schimke.composeai.rccreation.compose.state.RemoteColor
@@ -43,7 +42,7 @@ import ee.schimke.composeai.rccreation.foundation.text.RemoteBasicText
  * Displays Material Design text and provides accessibility semantics in a remote layout.
  *
  * This is the Wear Material 3 counterpart to [RemoteBasicText] and the remote equivalent of
- * [androidx.wear.compose.material3.Text], integrating with theme colors, typography, and ambient
+ * `androidx.wear.compose.material3.Text`, integrating with theme colors, typography, and ambient
  * text configuration via [LocalRemoteTextConfiguration] provided by surrounding Wear Material 3
  * components.
  *

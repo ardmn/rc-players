@@ -317,9 +317,9 @@
       (activity == .input && !isApplyingScrollLayout)
         || inputs.contains { !$0.input.isScrollLayout }
     }
-    /// Whether queued input will install a whole frame of its own. A scroll layout may bring none,
-    /// and a text draft may update only its own text or be dropped, so a frame queued behind only
-    /// those is installed rather than skipped.
+    /// Whether queued input will install a frame of its own. A scroll layout may bring none, and a
+    /// text draft may be refused or dropped, so a frame queued behind only those is installed
+    /// rather than skipped.
     var queuesInputThatInstallsAFrame: Bool {
       inputs.contains { !$0.input.isScrollLayout && !$0.input.isTextInput }
     }
@@ -1482,8 +1482,11 @@
         pending.reply?(.deferred)
         return
       }
-      // Checked after staging, so a draft in flight when editing was turned off is dropped too.
+      // Checked after applying, so a draft in flight when editing was turned off is dropped too.
       if isDraftFromBeforeEditingWasTurnedOff(pending) {
+        if case .success(let update) = result {
+          _ = await presentation.engine.restoreTextInput(after: update)
+        }
         pending.reply?(.refused)
         return
       }
@@ -1492,21 +1495,11 @@
         onInputApplied?(pending.input)
         // Evaluated first: an optional-chained call skips its argument when a gesture has no reply.
         let outcome = presentInput(update, of: pending, on: presentation, generation: generation)
-        if outcome == .accepted, let staged = update.stagedTextInput {
-          guard generation == self.generation else {
-            pending.reply?(.deferred)
-            return
-          }
-          await presentation.engine.acceptTextInput(staged)
-          guard generation == self.generation else {
-            pending.reply?(.deferred)
-            return
-          }
-          dispatch(update.events, generation: generation)
+        var restoredFloat = false
+        if outcome == .failed {
+          restoredFloat = await presentation.engine.restoreNamedFloat(after: update)
+          _ = await presentation.engine.restoreTextInput(after: update)
         }
-        let restoredFloat =
-          outcome == .failed
-          ? await presentation.engine.restoreNamedFloat(after: update) : false
         recordOutcome(outcome, of: pending, on: presentation, restoredFloat: restoredFloat)
         pending.reply?(outcome == .accepted ? .accepted : .refused)
       case .failure(let error):
@@ -1600,9 +1593,8 @@
       let outcome: NativeInputOutcome = update.accepted ? .accepted : .declined
       do {
         let supersededByQueuedInput = presentation.queuesInputThatInstallsAFrame
-        let isTextEdit = update.stagedTextInput != nil
         guard let frame = update.frame,
-          !supersededByQueuedInput || Self.isNamedWrite(input) || isTextEdit
+          !supersededByQueuedInput || Self.judgesItsOwnFrame(input)
         else {
           // No frame (a scroll layout the screen already shows), or a queued input will install
           // its own: deliver the events without building this frame.
@@ -1611,9 +1603,9 @@
           dispatch(update.events, generation: generation)
           return outcome
         }
-        // A named write's frame is judged even with input queued behind it, so the write whose
-        // value breaks a limit is the one refused (and kept out of the next session), not the input
-        // after it, whatever happens to be queued.
+        // A named write's or a draft's frame is judged even with input queued behind it, so the
+        // write whose value breaks a limit is the one refused (and kept out of the next session, or
+        // restored), not the input after it, whatever happens to be queued.
         let model = try NativeDocument(
           frame: frame, timeSeconds: update.timeSeconds, limits: executionLimits,
           androidCompatibility: androidCompatibility)
@@ -1621,17 +1613,10 @@
         try validate(model)
         guard generation == self.generation else { return outcome }
         // `validate` calls the host's diagnostics handler, which may turn text editing off.
-        if isDraftFromBeforeEditingWasTurnedOff(pending) { return .declined }
+        if isDraftFromBeforeEditingWasTurnedOff(pending) { return .failed }
         // Checked again: the diagnostics handler may also queue input.
-        if !presentation.queuesInputThatInstallsAFrame || isTextEdit {
-          if case .textInput(_, let componentID) = input, update.events.isEmpty,
-            installFixedTextEdit(model, for: presentation, componentID: componentID)
-          {
-            return outcome
-          }
-          try install(model, for: presentation)
-        }
-        if !isTextEdit { dispatch(update.events, generation: generation) }
+        if !presentation.queuesInputThatInstallsAFrame { try install(model, for: presentation) }
+        dispatch(update.events, generation: generation)
         return outcome
       } catch {
         guard generation == self.generation else { return .declined }
@@ -1657,9 +1642,11 @@
       return presentation.engine.declarations.accepts(.float(0), for: name)
     }
 
-    private static func isNamedWrite(_ input: NativePlayerEngine.Input) -> Bool {
+    /// Whether `input`'s frame is judged even when queued input will install a later one: a
+    /// refused named write or draft is undone, so it must be the one refused.
+    private static func judgesItsOwnFrame(_ input: NativePlayerEngine.Input) -> Bool {
       switch input {
-      case .setNamed, .clearNamed: true
+      case .setNamed, .clearNamed, .textInput: true
       default: false
       }
     }
@@ -1730,24 +1717,6 @@
           try budget.recordEvent(limits: executionLimits)
         }
       }
-    }
-
-    /// Installs an admitted text edit's frame by updating only its fixed text leaves.
-    ///
-    /// - Returns: `false` when the frame needs a full install.
-    private func installFixedTextEdit(
-      _ model: NativeDocument, for presentation: NativePlayerPresentation, componentID: Int
-    ) -> Bool {
-      guard openPresentation === presentation, installedResources === presentation.resources,
-        documentView?.updateFixedText(
-          document: model, resources: presentation.resources, customComponents: customComponents,
-          componentID: componentID) == true
-      else { return false }
-      state = .presenting(presentation)
-      presentation.failedWrites = [:]
-      errorLabel.isHidden = true
-      installedFrameCount += 1
-      return true
     }
 
     private func install(

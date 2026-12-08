@@ -17,6 +17,7 @@
 package ee.schimke.composeai.rccreation.compose.layout
 
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.Stable
 import ee.schimke.composeai.rccreation.compose.state.RemoteFloat
 import ee.schimke.composeai.rccreation.compose.state.rf
 
@@ -29,10 +30,7 @@ import ee.schimke.composeai.rccreation.compose.state.rf
  * @property height The vertical dimension.
  */
 @Immutable
-public class RemoteSize(
-    public val width: RemoteFloat,
-    public val height: RemoteFloat,
-) {
+public class RemoteSize(public val width: RemoteFloat, public val height: RemoteFloat) {
 
     /**
      * Returns a [RemoteSize] with the width and height decreased by [offset]'s x and y coordinates.
@@ -40,17 +38,34 @@ public class RemoteSize(
      * @param offset The [RemoteOffset] to subtract from this size.
      * @return a [RemoteSize] reduced by [offset]
      */
-    public fun offsetSize(offset: RemoteOffset): RemoteSize {
+    @Stable
+    public operator fun minus(offset: RemoteOffset): RemoteSize {
         return RemoteSize(width - offset.x, height - offset.y)
     }
 
     /** The lesser of the magnitudes of the [width] and the [height]. */
+    @Stable
     public val minDimension: RemoteFloat
         get() = width.min(height)
 
     /** The offset to the center of this [RemoteSize]. */
+    @Stable
     public val center: RemoteOffset
         get() = RemoteOffset(width / 2f, height / 2f)
+
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is RemoteSize) return false
+        return width == other.width && height == other.height
+    }
+
+    override fun hashCode(): Int {
+        var result = width.hashCode()
+        result = 31 * result + height.hashCode()
+        return result
+    }
+
+    override fun toString(): String = "RemoteSize(width=$width, height=$height)"
 
     public companion object {
         /** A [RemoteSize] with [width] and [height] set to 0. */

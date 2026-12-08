@@ -8,14 +8,15 @@ unhandled content opens one AppKit editor at the first `CoreText` bound to the f
 Without a matching label, the editor fills the layout. Like an `NSTextField`, an idle input is in
 the window’s key-view loop and VoiceOver reads it as a text field with the text as its value. Tab,
 Shift-Tab, VoiceOver focus or press open the editor; as in AndroidX, showing the window does not.
-Typing updates the document string and its other bindings. Enter, losing focus, or clicking
-outside the input dismisses the editor; a click in the input’s padding keeps it. Tab and Shift-Tab
-move to the next and previous key view. An active editor keeps its focus and selection in an
-unrelated StateLayout transition. The native host resolves and validates the whole candidate
-against the same budgets as other updates. A refused edit, such as one past the player’s string
-limit, keeps the last admitted text and reports the reason through `onError`. For static documents
-with sparse direct text bindings and fixed-size text components, AppKit updates only those labels.
-Layout-dependent bindings use ordinary reconciliation.
+Typing updates the document string and its other bindings. Enter, losing focus, or clicking outside
+the input dismisses the editor; a click in the input’s padding keeps it. As in AndroidX, the
+innermost input under a click takes it before a clickable ancestor or an enclosing input does, and a
+document click area under it runs too. As in AndroidX, the semantics' enabled flag does not stop an
+input from editing. Tab and Shift-Tab move to the next and previous key view. An active editor keeps
+its focus and selection in an unrelated StateLayout transition. Each keystroke writes the document
+string and installs the resolved frame through ordinary reconciliation, against the same budgets as
+other updates. A refused edit, such as one past the player’s string limit, puts the last admitted
+text back and reports the reason through `onError`.
 
 Set `inputFlags` to the single-line flag. The keyboard type can be unspecified or plain text, and
 the IME action can be none or default. Other non-default options, including hints, multiline
@@ -25,23 +26,26 @@ contract below provides a separate host draft API.
 
 ### UIKit hosts
 
-Set `RemoteComposeNativePlayerView.allowsDocumentTextEditing` to enable a plain single-line field
-with a bound `CoreText`. The property exists on every UIKit platform the package builds (iOS, Mac
-Catalyst, visionOS); the editor is tested on iOS. UIKit presents a `UITextField` over that label and
-keeps marked IME text in the field until composition commits. Each completed edit is admitted
-against the entire candidate frame. A refused edit, such as one past the player's string limit,
-restores the last accepted value and reports the reason through `onError`, as does a tap on an
-input whose text the field cannot hold. Every committed change is queued in order with the
+Set `RemoteComposeNativePlayerView.allowsDocumentTextEditing` to enable a plain single-line field.
+The property exists on every UIKit platform the package builds (iOS, Mac Catalyst, visionOS); the
+editor is tested on iOS. UIKit presents a `UITextField` over the input's bound `CoreText`, or over
+the input itself when none is bound, and keeps marked IME text in the field until composition
+commits. Each committed edit is written to the live session, as AndroidX `TextInputSession.setText`
+does, and admitted against its whole frame. A refused edit, such as one past the player's string
+limit, restores the last accepted value and reports the reason through `onError`, as does a tap on
+an input whose text the field cannot hold. Every committed change is queued in order with the
 player's other input; a newer draft replaces a queued draft of the same input. Drafts are the one
-input exempt from the queue's capacity (`set*` calls and gestures are deferred when it is full),
-so the queue holds at most one input beyond it. A field opens only after every earlier draft is
-answered. Closing or hiding the field commits its composition first. A tap waiting for the
-editor still opens it when a frame rebuilds the tree, and VoiceOver activation of the input's
-label opens it as a tap does. With a hardware keyboard, an idle input takes focus as a
-`UITextField` does: Tab or Shift-Tab onto it opens the editor, and Tab or Shift-Tab from the field
-moves on to its neighbours. Turning editing off closes the field, and no draft is applied after
-that, queued ones included. The text stays with the active document session. Other text input
-options and layouts without a bound `CoreText` are outside this UIKit slice.
+input exempt from the queue's capacity (`set*` calls and gestures are deferred when it is full), so
+the queue holds at most one input beyond it. A field opens only after every earlier draft is
+answered. Closing or hiding the field commits its composition first. A tap waiting for the editor still opens it when a frame rebuilds the tree. As in AndroidX
+`TextInputLayout.onClick`, the input's semantics' enabled state does not stop it from opening.
+VoiceOver reads an idle input as one element whose value is its text and whose label is its
+semantics without that text; activating it opens the editor, whose field announces the same
+label and stays reachable under the input's own merged semantics. With a hardware keyboard, an idle input takes focus as a `UITextField` does: Tab or
+Shift-Tab onto it opens the editor, and Tab or Shift-Tab from the field moves on to its neighbours.
+Turning editing off closes the field, and no draft is applied after that, queued ones included.
+The text stays with the active document session. Other text input options are outside this UIKit
+slice.
 
 ## Custom input controls
 

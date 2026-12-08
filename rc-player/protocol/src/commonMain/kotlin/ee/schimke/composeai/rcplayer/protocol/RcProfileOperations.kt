@@ -1,8 +1,7 @@
 package ee.schimke.composeai.rcplayer.protocol
 
 // Transcribed from AndroidX remote-core `Operations.java` (the per-API-level and per-profile
-// operation sets) at androidx-main `a9dc564e55c` (2026-11-12), the commit 1.0.0-alpha24 was cut
-// from,
+// operation sets) at 1.0.0-alpha25 (its `-sources.jar`; androidx-main `72d1b1f9e0a`, 2026-11-27),
 // and remote-creation-android 1.0.0-alpha19 `RcPlatformProfiles.java` (the Wear widgets
 // allow-list). Same order as the source so a diff against a newer release is a line-for-line read.
 // [RcProfileOperations.of] combines them exactly as `Operations.getOperations(apiLevel, profiles)`
@@ -84,6 +83,39 @@ public object RcProfileOperations {
  * here so the profile is the set AndroidX's player reads.
  */
 private const val MODIFIER_EVENT_HANDLER: Int = 100
+
+// 1.0.0-alpha25's additions to the experimental profiles. This library has no codec for the first
+// four (`rc-operations.manifest` lists them `unavailable`), and `:rc-player-3d` decodes the 3D ones
+// as an extension, so `RcOpcodes` names none of them; the numbers are AndroidX's.
+private const val LAYOUT_TEXT_INPUT: Int = 60
+private const val MODIFIER_PROPERTY_BUNDLE: Int = 95
+private const val PROPERTY_BUNDLE_LOOKUP: Int = 96
+private const val MODIFIER_CLIP_PATH: Int = 109
+private const val DEFINE_MESH_3D: Int = 110
+private const val SET_CAMERA_3D: Int = 111
+private const val MATRIX_3D_OP: Int = 112
+private const val DRAW_MESH_3D: Int = 113
+private const val PAINT_3D_STATE: Int = 114
+private const val SET_LIGHTS_3D: Int = 115
+private const val VECTOR_EXPRESSION: Int = 116
+private const val MESH_EXPRESSION_3D: Int = 117
+private const val SET_TEXTURE_3D: Int = 118
+private const val MESH_PRIMITIVE_3D: Int = 120
+
+/** The 3D operations both experimental profiles end with. */
+private val EXPERIMENTAL_3D_OPERATIONS: List<Int> =
+  listOf(
+    DEFINE_MESH_3D,
+    SET_CAMERA_3D,
+    MATRIX_3D_OP,
+    DRAW_MESH_3D,
+    PAINT_3D_STATE,
+    SET_LIGHTS_3D,
+    MESH_EXPRESSION_3D,
+    SET_TEXTURE_3D,
+    MESH_PRIMITIVE_3D,
+    VECTOR_EXPRESSION,
+  )
 
 /** `populateCommonOperations`: every API level from 6 up. */
 internal val BASE_OPERATIONS: Set<Int> =
@@ -259,8 +291,10 @@ internal val V7_ANDROIDX_OPERATIONS: Set<Int> =
 internal val V7_ANDROIDX_EXPERIMENTAL_OPERATIONS: Set<Int> =
   setOf(
     RcOpcodes.LAYOUT_COMPUTE,
+    LAYOUT_TEXT_INPUT,
     RcOpcodes.LAYOUT_FLOW,
     RcOpcodes.MODIFIER_MULTI_CLICK,
+    MODIFIER_CLIP_PATH,
     RcOpcodes.MODIFIER_DIMENSION_CONSTRAINTS,
     RcOpcodes.REFERENCED_OPERATIONS,
     RcOpcodes.INCLUDE_REFERENCED_OPERATIONS,
@@ -273,6 +307,8 @@ internal val V7_ANDROIDX_EXPERIMENTAL_OPERATIONS: Set<Int> =
     RcOpcodes.DATA_SOUND,
     RcOpcodes.SOUND_EXPRESSION,
     RcOpcodes.PLAY_SOUND,
+    MODIFIER_PROPERTY_BUNDLE,
+    PROPERTY_BUNDLE_LOOKUP,
     MODIFIER_EVENT_HANDLER,
     RcOpcodes.ADD_MESH_2D,
     RcOpcodes.DRAW_MESH_2D,
@@ -280,7 +316,7 @@ internal val V7_ANDROIDX_EXPERIMENTAL_OPERATIONS: Set<Int> =
     RcOpcodes.LAYOUT_RC_DOC,
     RcOpcodes.MAP_RC_DOC_VARIABLES,
     RcOpcodes.BINARY_DATA,
-  )
+  ) + EXPERIMENTAL_3D_OPERATIONS
 
 /** `PROFILE_ANDROIDX_DEPRECATED_OPS`. */
 internal val V7_ANDROIDX_DEPRECATED_OPERATIONS: Set<Int> = setOf(RcOpcodes.ROOT_CONTENT_BEHAVIOR)
@@ -314,6 +350,7 @@ internal val V7_WIDGETS_EXPERIMENTAL_OPERATIONS: Set<Int> =
     RcOpcodes.LAYOUT_COMPUTE,
     RcOpcodes.LAYOUT_FLOW,
     RcOpcodes.MODIFIER_MULTI_CLICK,
+    MODIFIER_CLIP_PATH,
     RcOpcodes.MODIFIER_DIMENSION_CONSTRAINTS,
     RcOpcodes.REFERENCED_OPERATIONS,
     RcOpcodes.INCLUDE_REFERENCED_OPERATIONS,
@@ -331,7 +368,7 @@ internal val V7_WIDGETS_EXPERIMENTAL_OPERATIONS: Set<Int> =
     RcOpcodes.LAYOUT_RC_DOC,
     RcOpcodes.MAP_RC_DOC_VARIABLES,
     RcOpcodes.BINARY_DATA,
-  )
+  ) + EXPERIMENTAL_3D_OPERATIONS
 
 /** `PROFILE_WIDGETS_DEPRECATED_OPS`. */
 internal val V7_WIDGETS_DEPRECATED_OPERATIONS: Set<Int> = setOf(RcOpcodes.ROOT_CONTENT_BEHAVIOR)

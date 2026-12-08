@@ -20,7 +20,11 @@
     static let secondFieldLabelID = 31
     static let fieldCaptionLabelID = 40
     static let fieldDescription = "Name"
+    static let fieldLabelDescription = "Email"
     static let overlayBoxID = 50
+    static let copyLabelID = 60
+    static let outerFieldID = 70
+    static let outerText = "outer"
 
     /// The optional parts of the document.
     struct Options {
@@ -45,14 +49,42 @@
       var columnSemanticsMode: Int?
       /// The host action of a box drawn over the first input's top leading corner; `nil` draws none.
       var overlayClickAction: Int?
+      /// The host action a click on the column of inputs sends; `nil` leaves it unclickable.
+      var columnClickAction: Int?
+      /// A RUN_ACTION copying the edited text, every frame, into a text a fixed label shows, and a
+      /// binding of the root's measured width, so a layout change re-resolves the frame.
+      var copiesTextEachFrameAndBindsGeometry = false
+      /// Whether the first input's semantics say it is disabled.
+      var fieldIsDisabled = false
+      /// The first input's semantic role (`NativeSwiftAccessibilityRole`); `nil` writes unknown.
+      var fieldSemanticsRole: Int?
+      /// Whether the first input's semantics carry `fieldDescription`; without it a merging node
+      /// takes its label from its content.
+      var fieldSemanticsAreDescribed = true
+      /// Whether the CoreText bound to the first input's text carries semantics described as
+      /// `fieldLabelDescription`.
+      var fieldLabelIsDescribed = false
+      /// Whether the first input sits inside a larger, label-less input that edits its own text.
+      var nestsFieldInOuterInput = false
+      /// The host action of a document click area over the whole document; `nil` writes none.
+      var documentClickAreaAction: Int?
     }
 
     private static let textID = 20
     private static let secondFieldID = 30
     private static let secondFieldTextID = 32
-    private static let fieldCaptionText = "caption"
+    static let fieldCaptionText = "caption"
     private static let fieldCaptionTextID = 41
+    private static let copyTextID = 61
+    private static let rootWidthID = 62
+    private static let outerTextID = 71
+    /// How far the outer input reaches past the inner one, so a click can land beside it.
+    private static let outerInputMargin: Float = 16
+    private static let outerFieldSize = (
+      width: fieldWidth + outerInputMargin, height: fieldHeight + outerInputMargin
+    )
     private static let fieldDescriptionTextID = 42
+    private static let fieldLabelDescriptionTextID = 43
     private static let overlayStackID = 51
     /// Smaller than the label, so the overlay covers only part of the editor's field.
     private static let overlaySize: Float = 10
@@ -91,8 +123,26 @@
       if options.hasFieldCaption {
         wire.u8(Op.dataText).int(fieldCaptionTextID).utf8(fieldCaptionText)
       }
-      if options.fieldSemanticsMode != nil || options.columnSemanticsMode != nil {
+      if options.fieldSemanticsMode != nil || options.columnSemanticsMode != nil
+        || options.fieldIsDisabled || options.documentClickAreaAction != nil
+      {
         wire.u8(Op.dataText).int(fieldDescriptionTextID).utf8(fieldDescription)
+      }
+      if options.nestsFieldInOuterInput {
+        wire.u8(Op.dataText).int(outerTextID).utf8(outerText)
+      }
+      if options.fieldLabelIsDescribed {
+        wire.u8(Op.dataText).int(fieldLabelDescriptionTextID).utf8(fieldLabelDescription)
+      }
+      if let action = options.documentClickAreaAction {
+        let noMetadata = -1
+        wire.u8(Op.clickArea).int(action).int(fieldDescriptionTextID).float(0).float(0)
+          .float(Float(documentSize.width)).float(Float(documentSize.height)).int(noMetadata)
+      }
+      if options.copiesTextEachFrameAndBindsGeometry {
+        wire.u8(Op.dataText).int(copyTextID).utf8("")
+        wire.u8(Op.componentValue).int(NativeSwiftComponentValueType.width)
+          .int(NativeTestWire.rootComponentID).int(rootWidthID)
       }
       if options.hasStateLayoutOnTextLength {
         wire.u8(Op.dataText).int(emptyStateTextID).utf8(emptyStateText)
@@ -102,24 +152,39 @@
       wire.beginRoot()
       wire.u8(Op.layoutColumn).int(columnID).int(NativeTestWire.noAnimationID).int(1).int(1)
         .float(columnSpacing)
+      if let action = options.columnClickAction {
+        wire.u8(Op.modifierClick).u8(Op.hostAction).int(action).u8(Op.containerEnd)
+      }
       if let mode = options.columnSemanticsMode {
         wire.semantics(describedBy: fieldDescriptionTextID, mode: mode)
       }
       if options.overlayClickAction != nil {
         wire.u8(Op.layoutBox).int(overlayStackID).int(NativeTestWire.noAnimationID).int(1).int(1)
       }
+      if options.nestsFieldInOuterInput {
+        wire.editableTextInput(id: outerFieldID, textID: outerTextID, size: outerFieldSize)
+      }
       wire.editableTextInput(
         id: fieldID, textID: textID, size: (width: fieldWidth, height: fieldHeight))
       if let action = options.fieldClickAction {
         wire.u8(Op.modifierClick).u8(Op.hostAction).int(action).u8(Op.containerEnd)
       }
-      if let mode = options.fieldSemanticsMode {
-        wire.semantics(describedBy: fieldDescriptionTextID, mode: mode)
+      if options.fieldSemanticsMode != nil || options.fieldIsDisabled
+        || options.fieldSemanticsRole != nil
+      {
+        wire.semantics(
+          describedBy: options.fieldSemanticsAreDescribed ? fieldDescriptionTextID : nil,
+          mode: options.fieldSemanticsMode ?? NativeSwiftAccessibilityMode.set,
+          role: options.fieldSemanticsRole, isEnabled: !options.fieldIsDisabled)
       }
       if options.fieldHasLabel {
         wire.fixedLabel(
           id: fieldLabelID, textID: textID, fontSize: labelFontSize, width: labelWidth,
           height: options.labelsHaveFixedSize ? labelHeight : nil)
+        if options.fieldLabelIsDescribed {
+          wire.semantics(
+            describedBy: fieldLabelDescriptionTextID, mode: NativeSwiftAccessibilityMode.set)
+        }
         wire.end()
       }
       if options.hasFieldCaption {
@@ -129,6 +194,7 @@
         wire.end()
       }
       wire.end()
+      if options.nestsFieldInOuterInput { wire.end() }
       if let action = options.overlayClickAction {
         wire.u8(Op.layoutBox).int(overlayBoxID).int(NativeTestWire.noAnimationID).int(1).int(1)
         wire.u8(Op.modifierClick).u8(Op.hostAction).int(action).u8(Op.containerEnd)
@@ -164,6 +230,14 @@
           .int(textLengthID)
         wire.text(id: emptyStateLabelID, reading: emptyStateTextID)
         wire.text(id: nonemptyStateLabelID, reading: nonemptyStateTextID)
+        wire.end()
+      }
+      if options.copiesTextEachFrameAndBindsGeometry {
+        wire.u8(Op.runAction).u8(Op.valueStringChangeAction).int(copyTextID).int(textID)
+          .u8(Op.containerEnd)
+        wire.fixedLabel(
+          id: copyLabelID, textID: copyTextID, fontSize: labelFontSize, width: labelWidth,
+          height: labelHeight)
         wire.end()
       }
       wire.box(id: siblingBoxID, size: siblingBoxSize)
@@ -207,15 +281,25 @@
     }
   }
 
-  /// An AppKit document view in an offscreen window, with the clicks and edits a user makes.
+  /// An AppKit document view in an offscreen window, or the active key window, with the clicks and
+  /// edits a user makes.
   @MainActor final class AppKitTextInputHost {
+    /// Where the host's window is.
+    enum Placement {
+      /// Borderless, far off screen and never key: no test takes the user's focus.
+      case offscreen
+      /// Titled, on screen and key in the active app, as a user's window is.
+      case activeKeyWindow
+    }
+
     let window: NSWindow
     let document: NSView
     /// The errors the player reported, in order.
     var errors: [String] { events.errors }
-    /// The host action ids the document sent, in order.
+    /// The host action ids the document sent, in order, click areas' included.
     var actions: [Int] { events.actions }
     private let events: EventLog
+    private let placement: Placement
     private let offscreenOrigin = NSPoint(x: -10_000, y: -10_000)
 
     private final class EventLog {
@@ -225,33 +309,93 @@
 
     init(
       _ data: Data, editable: Bool = true,
-      executionLimits: RemoteComposeNativeExecutionLimits = .init()
+      executionLimits: RemoteComposeNativeExecutionLimits = .init(),
+      placement: Placement = .offscreen,
+      sourceLocation: SourceLocation = #_sourceLocation
     ) throws {
       let events = EventLog()
       self.events = events
+      self.placement = placement
       document = try NativeAppKitWindowController.makeView(
         data: data, executionLimits: executionLimits,
         inputs: editable ? .init(editable: true) : nil,
         onEvent: { event in
-          if case .action(let actionID) = event { events.actions.append(actionID) }
+          switch event {
+          case .action(let actionID), .actionWithMetadata(let actionID, _):
+            events.actions.append(actionID)
+          default: break
+          }
         },
         onError: { events.errors.append($0) })
       window = NSWindow(
-        contentRect: document.bounds, styleMask: .borderless, backing: .buffered, defer: false)
+        contentRect: document.bounds,
+        styleMask: placement == .offscreen ? .borderless : .titled, backing: .buffered,
+        defer: false)
       window.isReleasedWhenClosed = false
       window.contentView = document
-      // AppKit routes mouse events only to an ordered window. A borderless one far off screen stays
-      // there unseen and never activates the test process.
-      window.setFrameOrigin(offscreenOrigin)
-      window.orderFrontRegardless()
+      switch placement {
+      case .offscreen:
+        // AppKit routes mouse events only to an ordered window. A borderless one far off screen
+        // stays there unseen and never activates the test process.
+        window.setFrameOrigin(offscreenOrigin)
+        window.orderFrontRegardless()
+      case .activeKeyWindow:
+        try becomeTheActiveKeyWindow(sourceLocation: sourceLocation)
+      }
       document.layoutSubtreeIfNeeded()
       // AppKit builds the default key-view loop from view geometry; build it once views have it.
       window.recalculateKeyViewLoop()
     }
 
+    /// How long the user's app may keep activation before the host gives up.
+    private static let activationDeadline: TimeInterval = 10
+    /// How often the host asks again: macOS may refuse a request while the user is typing.
+    private static let activationRetryInterval: TimeInterval = 0.25
+
+    private func becomeTheActiveKeyWindow(sourceLocation: SourceLocation) throws {
+      // Left regular on teardown: switching back makes HIToolbox queue a run-loop stop after the
+      // host's last drain, which ends the test process before its summary.
+      NSApplication.shared.setActivationPolicy(.regular)
+      let deadline = Date().addingTimeInterval(Self.activationDeadline)
+      while !window.isKeyWindow, Date() < deadline {
+        NSApplication.shared.activate(ignoringOtherApps: true)
+        window.makeKeyAndOrderFront(nil)
+        dispatchEvents(until: Date().addingTimeInterval(Self.activationRetryInterval))
+      }
+      Self.runBlocksQueuedOnTheMainRunLoop()
+      try #require(
+        window.isKeyWindow, "activation refused: another app kept the key window",
+        sourceLocation: sourceLocation)
+    }
+
+    /// Runs the blocks queued on the main run loop so far. HIToolbox's event wait queues one that
+    /// stops the run loop; left queued, it stops the test runner's own loop, which then exits 0.
+    private static func runBlocksQueuedOnTheMainRunLoop() {
+      final class Sentinel: @unchecked Sendable { var hasRun = false }
+      let sentinel = Sentinel()
+      let mainRunLoop = CFRunLoopGetMain()
+      CFRunLoopPerformBlock(mainRunLoop, CFRunLoopMode.defaultMode.rawValue) { sentinel.hasRun = true }
+      while !sentinel.hasRun {
+        _ = CFRunLoopRunInMode(.defaultMode, activationRetryInterval, true)
+      }
+    }
+
+    /// Hands queued events, activation's included, to NSApplication until `date`.
+    private func dispatchEvents(until date: Date) {
+      while let event = NSApplication.shared.nextEvent(
+        matching: .any, until: date, inMode: .default, dequeue: true)
+      {
+        NSApplication.shared.sendEvent(event)
+      }
+    }
+
     deinit {
       // Hosts live only as locals of `@MainActor` tests, so the last release is on the main thread.
-      MainActor.assumeIsolated { window.orderOut(nil) }
+      MainActor.assumeIsolated {
+        window.orderOut(nil)
+        guard placement == .activeKeyWindow else { return }
+        Self.runBlocksQueuedOnTheMainRunLoop()
+      }
     }
 
     /// The label AppKit shows for the CoreText or TextLayout component `componentID`.
@@ -292,6 +436,15 @@
       return try #require(element, sourceLocation: sourceLocation)
     }
 
+    /// The semantic element the document publishes for the component `componentID`.
+    func semanticElement(
+      ofComponent componentID: Int, sourceLocation: SourceLocation = #_sourceLocation
+    ) throws -> NSAccessibilityElement {
+      let element = accessibilityElements.lazy.compactMap { $0 as? NSAccessibilityElement }
+        .first { $0.accessibilityIdentifier()?.hasSuffix("-\(componentID)") == true }
+      return try #require(element, sourceLocation: sourceLocation)
+    }
+
     /// The elements VoiceOver reaches in the document, in order.
     var accessibilityElements: [AnyObject] {
       (document.accessibilityChildren() ?? []).map { $0 as AnyObject }
@@ -316,6 +469,14 @@
           context: nil, eventNumber: 0, clickCount: 1, pressure: 1)
         NSApplication.shared.sendEvent(try #require(event, sourceLocation: sourceLocation))
       }
+    }
+
+    /// Makes the window wider and lays it out, which changes the root's measured width.
+    func widenWindow() {
+      let widening: CGFloat = 20
+      let size = window.frame.size
+      window.setContentSize(NSSize(width: size.width + widening, height: size.height))
+      document.layoutSubtreeIfNeeded()
     }
 
     /// Unlinks every view's next key view, as for views a window gained after building its loop.
@@ -352,6 +513,31 @@
         isARepeat: false, keyCode: key.keyCode)
       // NSApplication routes key events to the key window; this window never becomes key.
       window.sendEvent(try #require(event, sourceLocation: sourceLocation))
+    }
+
+    /// Presses `keyCode` through NSApplication, as the keyboard does: it reaches the key window's
+    /// first responder, so it needs the `.activeKeyWindow` placement.
+    func pressOnKeyboard(
+      keyCode: Int, characters: String, modifiers: NSEvent.ModifierFlags = [],
+      sourceLocation: SourceLocation = #_sourceLocation
+    ) throws {
+      for type in [NSEvent.EventType.keyDown, .keyUp] {
+        let event = NSEvent.keyEvent(
+          with: type, location: .zero, modifierFlags: modifiers,
+          timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+          context: nil, characters: characters, charactersIgnoringModifiers: characters,
+          isARepeat: false, keyCode: UInt16(keyCode))
+        NSApplication.shared.sendEvent(try #require(event, sourceLocation: sourceLocation))
+      }
+    }
+
+    /// Types `text` one key press per character. The field editor inserts the characters, so every
+    /// press can use one letter key's code.
+    func typeOnKeyboard(_ text: String, sourceLocation: SourceLocation = #_sourceLocation) throws {
+      for character in text {
+        try pressOnKeyboard(
+          keyCode: kVK_ANSI_A, characters: String(character), sourceLocation: sourceLocation)
+      }
     }
 
     /// Sends the Edit menu's Undo action (Cmd-Z) up the responder chain from the focused view.

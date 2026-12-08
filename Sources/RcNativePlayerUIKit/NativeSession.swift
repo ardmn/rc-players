@@ -138,11 +138,6 @@
       }
     }
 
-    struct StagedTextInput: Sendable {
-      let session: NativeSwiftDocumentSession
-      let frame: Frame
-    }
-
     struct Update: Sendable {
       let accepted: Bool
       /// Nil only for a scroll layout that loaded nothing new into a frame the view shows.
@@ -150,15 +145,19 @@
       let events: [RemoteComposeNativePlayerEvent]
       /// The document time `frame` was resolved at.
       let timeSeconds: TimeInterval
-      var stagedTextInput: StagedTextInput? = nil
       var beforeNamedFloat: NativeSwiftNamedFloatCheckpoint?
+      /// The edited text input as it was, for `restoreTextInput(after:)` when the frame is refused.
+      var beforeTextInput: NativeSwiftTextInputCheckpoint?
     }
 
     /// The open document's state. Read through `changingSession()` by anything that may change
     /// it, so the latest frame's copy is taken first when its view may still need it.
-    private var liveSession: NativeSwiftDocumentSession
-    /// A candidate edit retains the same declaration table.
+    private let liveSession: NativeSwiftDocumentSession
+    /// What a host may write by name; immutable, so it is read without the actor.
     nonisolated let declarations: NativeSwiftNamedVariableDeclarations
+    /// The document's text inputs and the CoreText each binds, if any; the document never
+    /// changes, so it is read without the actor.
+    nonisolated let textInputLabelComponentIDs: [Int: Int?]
     /// The latest frame's copy of the session, until the session next changes.
     private var latestFrameCopy: NativeFrameSessionCopy?
     /// The scroll layout the live session last loaded, which its frames carry.
@@ -179,6 +178,10 @@
     ) {
       liveSession = session
       declarations = session.namedVariableDeclarations
+      textInputLabelComponentIDs = Dictionary(
+        uniqueKeysWithValues: session.textInputComponentIDs.map {
+          ($0, session.textInput(componentID: $0)?.labelComponentID)
+        })
       self.wallClock = wallClock
       self.workCount = workCount
       latestFrameCopy = firstFrameCopy
@@ -328,7 +331,7 @@
         return try returnCustomText(
           value, componentID: componentID, propertyID: propertyID, at: time)
       case .textInput(let editedText, let componentID):
-        return try stageTextInput(editedText, componentID: componentID, at: time)
+        return try editTextInput(editedText, componentID: componentID, at: time)
       case .scrollLayout(let handOff):
         return try applyScrollLayout(handOff, at: time)
       }
@@ -410,50 +413,40 @@
       return try update(accepted: accepted, timeSeconds: timeSeconds)
     }
 
-    struct TextInputEditorState: Sendable {
-      let currentText: String
-      let labelComponentID: Int
-      let fixedPlacementPaths: [[Int]]?
+    /// The current text of the text input `componentID`, for an editor to open on.
+    func textInputText(componentID: Int) -> String? {
+      liveSession.textInputValue(componentID: componentID)
     }
 
-    func textInput(componentID: Int) -> TextInputEditorState? {
-      guard let input = liveSession.textInput(componentID: componentID),
-        let labelComponentID = input.labelComponentID
-      else { return nil }
-      return TextInputEditorState(
-        currentText: input.value, labelComponentID: labelComponentID,
-        fixedPlacementPaths: liveSession.fixedTextPlacementPaths(componentID: componentID))
-    }
-
-    /// The UIKit pump admits this frame before replacing the live session. An oversized edit
-    /// therefore cannot poison later frames, queued input or state carried into a reopen.
-    private func stageTextInput(
+    /// Writes an editor's text into the live session, as AndroidX `TextInputSession.setText` does,
+    /// and resolves the frame; the pump restores it with `restoreTextInput(after:)` when it refuses
+    /// that frame.
+    private func editTextInput(
       _ value: String, componentID: Int, at timeSeconds: TimeInterval
     ) throws -> Update {
-      let session = liveSession.detachedCopy()
-      workCount.recordCopy()
+      let session = changingSession()
+      let previous: NativeSwiftTextInputCheckpoint
       do {
-        try session.editTextInput(value, componentID: componentID)
+        previous = try session.editTextInput(value, componentID: componentID)
       } catch NativeSwiftCoreError.malformed(_, let reason) {
         // Reported through `onError` with the same words as a refused open.
         throw NativeTextInputRefusal(reason: reason)
       }
-      session.publishScrollLayout(heldScrollLayout)
-      let snapshot = try session.snapshot(timeSeconds: timeSeconds, wallClock: wallClock)
-      workCount.recordResolve()
-      let frame = Frame(
-        session: session, snapshot: snapshot, wallClock: wallClock,
-        heldScrollLayout: heldScrollLayout, workCount: workCount, engineInvalidatesCopy: true)
-      return Update(
-        accepted: true, frame: frame, events: frame.effects, timeSeconds: timeSeconds,
-        stagedTextInput: StagedTextInput(session: session, frame: frame))
+      do {
+        var result = try update(accepted: true, timeSeconds: timeSeconds)
+        result.beforeTextInput = previous
+        return result
+      } catch {
+        session.restoreTextInput(previous)
+        throw error
+      }
     }
 
-    /// The serial pump has installed this edit's admitted frame and has not begun its next item.
-    func acceptTextInput(_ staged: StagedTextInput) {
-      _ = changingSession()
-      liveSession = staged.session
-      latestFrameCopy = staged.frame.sessionCopy
+    /// Puts back the text input an update edited; returns whether it edited one.
+    func restoreTextInput(after update: Update) -> Bool {
+      guard let previous = update.beforeTextInput else { return false }
+      changingSession().restoreTextInput(previous)
+      return true
     }
 
     private func unchangedUpdate(timeSeconds: TimeInterval = 0) throws -> Update {

@@ -28,14 +28,15 @@ import ee.schimke.composeai.rccreation.common.CoreDocument
 import ee.schimke.composeai.rccreation.common.Profile
 import ee.schimke.composeai.rccreation.common.RcProfiles
 import ee.schimke.composeai.rccreation.common.RemoteComposeWriter
-import ee.schimke.composeai.rccreation.common.RemoteDocumentWriter
+import ee.schimke.composeai.rccreation.common.RemoteDocumentWriter as ForkDocumentWriter
 import ee.schimke.composeai.rccreation.compose.layout.RemoteComponentToken
 import ee.schimke.composeai.rccreation.compose.layout.RemoteLayoutDirection
-import ee.schimke.composeai.rccreation.compose.state.RemoteStateScope
+import ee.schimke.composeai.rccreation.compose.state.InternalRemoteStateScope
+import ee.schimke.composeai.rccreation.document.RemoteDocumentWriter
 import kotlin.jvm.JvmName
 
 @RestrictTo(RestrictTo.Scope.LIBRARY_GROUP)
-public open class RemoteComposeCaptureState : RemoteComposeCreationState, RemoteStateScope {
+public open class RemoteComposeCaptureState : RemoteComposeCreationState, InternalRemoteStateScope {
 
     override val parentScope: RemoteComposeCaptureState
         get() = this
@@ -43,15 +44,7 @@ public open class RemoteComposeCaptureState : RemoteComposeCreationState, Remote
     public override fun resolveComponentToken(): RemoteComponentToken? =
         super<RemoteComposeCreationState>.resolveComponentToken()
 
-    // KMP (rc-players): the creation state's, not `RemoteStateScope`'s parent's; see
-    // [RemoteDocumentScope.lastComponentId].
-    public override var lastComponentId: Int
-        get() = super<RemoteComposeCreationState>.lastComponentId
-        set(value) {
-            super<RemoteComposeCreationState>.lastComponentId = value
-        }
-
-    public override var document: RemoteComposeWriter
+    public override var document: RemoteDocumentWriter
         get() = super<RemoteComposeCreationState>.document
         set(value) {
             super<RemoteComposeCreationState>.document = value
@@ -60,6 +53,9 @@ public open class RemoteComposeCaptureState : RemoteComposeCreationState, Remote
     public val creationDisplayInfo: RemoteCreationDisplayInfo
 
     public val profile: Profile
+
+    public final override val density: RemoteDensity
+        get() = remoteDensity
 
     // KMP (rc-players): the host's image encoder, where upstream's profile carries
     // `RcPlatformServices`.
@@ -98,7 +94,8 @@ public open class RemoteComposeCaptureState : RemoteComposeCreationState, Remote
         this.creationDisplayInfo = creationDisplayInfo
         this.profile = profile
         this.platformImageProvider = platformImageProvider
-        document = profile.create(creationDisplayInfo.toCreationDisplayInfo(), writerCallback)
+        document =
+            adapt(profile.create(creationDisplayInfo.toCreationDisplayInfo(), writerCallback))
         this.remoteDensity = remoteDensity
         this.layoutDirection = layoutDirection
         this.densityBehavior = creationDisplayInfo.densityBehavior
@@ -111,8 +108,24 @@ public open class RemoteComposeCaptureState : RemoteComposeCreationState, Remote
     ) : super() {
         this.creationDisplayInfo = creationDisplayInfo
         this.profile = profile
+        // KMP (rc-players): the fork's writer, adapted to the document interface; it encodes no
+        // platform image, so the provider is the no-op one.
         this.platformImageProvider = NoOpPlatformImageProvider
-        document = profile.create(creationDisplayInfo.toCreationDisplayInfo(), null)
+        document = adapt(profile.create(creationDisplayInfo.toCreationDisplayInfo(), null))
+        this.remoteDensity = RemoteDensity.from(creationDisplayInfo)
+        this.layoutDirection = RemoteLayoutDirection.Ltr
+        this.densityBehavior = creationDisplayInfo.densityBehavior
+    }
+
+    public constructor(
+        creationDisplayInfo: RemoteCreationDisplayInfo,
+        profile: Profile,
+        writer: RemoteDocumentWriter,
+    ) : super() {
+        this.creationDisplayInfo = creationDisplayInfo
+        this.profile = profile
+        this.platformImageProvider = NoOpPlatformImageProvider
+        this.document = writer
         this.remoteDensity = RemoteDensity.from(creationDisplayInfo)
         this.layoutDirection = RemoteLayoutDirection.Ltr
         this.densityBehavior = creationDisplayInfo.densityBehavior
@@ -131,11 +144,16 @@ public open class RemoteComposeCaptureState : RemoteComposeCreationState, Remote
         this.creationDisplayInfo = creationDisplayInfo
         this.profile = profile
         this.platformImageProvider = platformImageProvider
-        this.document = writer
+        this.document = adapt(writer)
         this.remoteDensity = remoteDensity
         this.layoutDirection = layoutDirection
         this.densityBehavior = creationDisplayInfo.densityBehavior
     }
+
+    // KMP (rc-players): the fork's writer has no component scopes of its own; the adapter asks
+    // this state which component a component value reads.
+    private fun adapt(writer: RemoteComposeWriter): RemoteComposeWriterAdapter =
+        RemoteComposeWriterAdapter(writer) { lastComponentId }
 
     // LOCAL PATCH (rc-players): the constructor of rc-creation-compose 3.0.0, from before the fork
     // had `Profile`: the operations given answer what a component asks, under AndroidX's profile.
@@ -182,6 +200,10 @@ public fun RemoteComposeCreationState.addBitmap(image: ImageBitmap): Int =
 public fun RemoteComposeCreationState.addNamedBitmap(name: String, image: ImageBitmap): Int =
     (this as RemoteComposeCaptureState).addNamedBitmap(name, image)
 
+@get:RestrictTo(RestrictTo.Scope.LIBRARY_GROUP)
+public val RemoteComposeCreationState.writer: RemoteComposeWriter
+    get() = (this.document as RemoteComposeWriterAdapter).delegate
+
 @RestrictTo(RestrictTo.Scope.LIBRARY_GROUP)
 public fun RemoteComposeCreationState(
     creationDisplayInfo: RemoteCreationDisplayInfo,
@@ -214,6 +236,13 @@ public fun RemoteComposeCreationState(
 public fun RemoteComposeCreationState(
     creationDisplayInfo: RemoteCreationDisplayInfo,
     profile: Profile,
+    writer: RemoteDocumentWriter,
+): RemoteComposeCaptureState = RemoteComposeCaptureState(creationDisplayInfo, profile, writer)
+
+@RestrictTo(RestrictTo.Scope.LIBRARY_GROUP)
+public fun RemoteComposeCreationState(
+    creationDisplayInfo: RemoteCreationDisplayInfo,
+    profile: Profile,
     writer: RemoteComposeWriter,
 ): RemoteComposeCaptureState = RemoteComposeCaptureState(creationDisplayInfo, profile, writer)
 
@@ -229,7 +258,7 @@ internal fun legacyProfile(supportedOperations: Set<Int>): Profile =
         RcProfiles.PROFILE_ANDROIDX,
         { supportedOperations },
         { creationDisplayInfo, _, _ ->
-            RemoteDocumentWriter(
+            ForkDocumentWriter(
                 creationDisplayInfo.width,
                 creationDisplayInfo.height,
                 creationDisplayInfo.densityBehavior,
@@ -259,8 +288,9 @@ internal class NoRemoteCompose :
             Profile(
                 CoreDocument.DOCUMENT_API_LEVEL,
                 0,
+                // KMP (rc-players): the fork's writer, which has no platform services or callback.
                 { creationDisplayInfo, profile, _ ->
-                    RemoteDocumentWriter(creationDisplayInfo, null, profile)
+                    ForkDocumentWriter(creationDisplayInfo, null, profile)
                 },
             ),
     )

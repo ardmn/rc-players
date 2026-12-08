@@ -60,7 +60,7 @@ mkdir -p "$(dirname "$screenshot")"
 # Metal can need several frames after process launch. Validate each capture and retain the last one
 # on failure so CI has a useful artifact instead of a timing-only error.
 for attempt in $(seq 1 20); do
-  xcrun simctl io "$udid" screenshot "$screenshot" >/dev/null
+  rc_capture_screenshot "$udid" "$screenshot"
   if xcrun swift "$repo_root/scripts/validate-apple-player-screenshot.swift" "$screenshot"; then
     echo "apple player screenshot: ok ($screenshot)"
     exit 0

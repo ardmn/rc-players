@@ -88,6 +88,12 @@ enum NativeGraphicsState {
   static func clip(
     _ context: CGContext, to path: CGPath, winding: NativeSwiftPathWinding, regionOp: Int
   ) {
+    // Quartz treats clipping with an empty current path as a no-op. Intersect with an empty rect
+    // to clear the clip, while subtracting an empty path can return immediately.
+    if path.isEmpty {
+      if regionOp != NativeSwiftClipRegionOp.difference { context.clip(to: .zero) }
+      return
+    }
     guard regionOp == NativeSwiftClipRegionOp.difference else {
       context.addPath(path)
       context.clip(using: fillRule(winding))

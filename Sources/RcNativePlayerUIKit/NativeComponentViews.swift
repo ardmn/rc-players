@@ -8,6 +8,9 @@
   #endif
   import UIKit
 
+  /// The alpha at or below which a view counts as hidden: not drawn, hit or read by VoiceOver.
+  let nativeMinimumVisibleAlpha: CGFloat = 0.01
+
   struct NativeDocument {
     let size: CGSize
     let density: CGFloat
@@ -255,7 +258,7 @@
     let kind: Kind
     let componentID: Int
     let commands: [NativeDrawCommand]
-    private(set) var children: [NativeNode]
+    let children: [NativeNode]
     /// What the shared accessibility policy reads of this node, resolved by the document core's
     /// snapshot so both hosts start from the same descriptor, labels and actions.
     let semanticDescriptor: NativeAccessibilityDescriptor?
@@ -363,10 +366,6 @@
       custom = snapshot.custom.map(NativeCustomComponent.init)
       self.densityBehavior = densityBehavior
     }
-
-    /// A mounted component's subviews own their own nodes. Keeping its original child snapshots
-    /// would retain a stale document tree when a later edit only updates individual leaves.
-    mutating func discardChildSnapshots() { children = [] }
 
     var firstText: String? {
       commands.lazy.compactMap(\.text).first ?? children.lazy.compactMap(\.firstText).first
@@ -749,38 +748,6 @@
       if inClickArea { onClickArea(x, y) }
     }
 
-    /// Installs an already admitted text edit by updating only its fixed text leaves, without
-    /// invalidating unrelated layout.
-    ///
-    /// - Returns: `false` when the frame needs a full update.
-    func updateFixedText(
-      document next: NativeDocument, resources: NativeResourceStore,
-      customComponents: RemoteComposeNativeCustomComponentRegistry, componentID: Int
-    ) -> Bool {
-      guard let paths = textEditor?.fixedPlacementPaths(forComponentID: componentID),
-        document.frameSchedule == .idle, next.frameSchedule == .idle,
-        document.boundComponents.isEmpty, next.boundComponents.isEmpty,
-        document.size == next.size, self.resources === resources,
-        self.customComponents === customComponents,
-        customComponentsRevision == customComponents.revision
-      else { return false }
-
-      // Check every leaf before touching any. The Core index excludes animation, calculated
-      // geometry, document semantics and any consumers other than directly bound text.
-      var placements: [(view: NativeComponentView, node: NativeNode)] = []
-      placements.reserveCapacity(paths.count)
-      for path in paths {
-        guard let placement = componentView.fixedTextPlacement(in: next.root, at: path) else {
-          return false
-        }
-        placements.append(placement)
-      }
-      document = next
-      for (view, node) in placements { view.updateFixedText(node) }
-      textEditor?.layoutField()
-      return true
-    }
-
     override func didMoveToWindow() {
       super.didMoveToWindow()
       // The draft belongs to the same session; a new document already discarded the editor.
@@ -794,8 +761,12 @@
     /// hides or restores a child at layout changes which elements are listed.
     func publishAccessibilityElements() {
       var elements = componentView.accessibilityOrder
-      for case let element as NativeSemanticElement in elements {
-        element.accessibilityContainer = self
+      for element in elements {
+        switch element {
+        case let element as NativeSemanticElement: element.accessibilityContainer = self
+        case let element as NativeTextInputElement: element.accessibilityContainer = self
+        default: break
+        }
       }
       for area in document.clickAreas where area.right > area.left && area.bottom > area.top {
         let element = NativeClickAreaElement(owner: componentView, area: area) { [weak self] in
@@ -1000,6 +971,8 @@
     private var customView: NativeCustomComponentView?
     private(set) var componentChildren: [NativeComponentView]
     private var semanticElement: NativeSemanticElement?
+    /// The VoiceOver element of an idle text input that opens an editor.
+    private(set) lazy var textInputElement = NativeTextInputElement(owner: self)
     /// The document's offscreen targets and resources, for the canvases this view adds while a
     /// child plays a custom visibility animation.
     private let offscreenTargets: NativeOffscreenTargets
@@ -1070,7 +1043,6 @@
       onCustomReturn: @escaping (Int, Int, NativeCustomReturnValue) -> Void
     ) {
       self.node = node
-      self.node.discardChildSnapshots()
       self.onGesture = onGesture
       self.offscreenTargets = offscreenTargets
       self.images = images
@@ -1269,7 +1241,6 @@
     ) {
       let local = Self.localContent(for: next, images: images)
       node = next
-      node.discardChildSnapshots()
       self.images = images
       self.fontNames = fontNames
       // A FitBox parent sets this again during its layout, exactly as it does on a fresh view.
@@ -1331,37 +1302,24 @@
       // The *effective* state, not the document's field: a FitBox displays an alternative whose own
       // visibility modifier is GONE, and a displayed button has to be reachable by VoiceOver rather
       // than filtered out by the modifier the box deliberately ignored.
-      guard !isHidden, alpha > 0.01 else { return [] }
+      guard !isHidden, alpha > nativeMinimumVisibleAlpha else { return [] }
+      if opensTextEditorWithoutTap { return textInputAccessibilityOrder }
       let descendants = componentChildren.flatMap(\.accessibilityOrder)
-      // The open field is read where the label it hides would be read.
       let local: [Any] =
-        (activeTextField.map { [$0 as Any] } ?? [])
-        + textLabels.filter { $0.isAccessibilityElement && !$0.isHidden }.map { $0 as Any }
+        textLabels.filter { $0.isAccessibilityElement && !$0.isHidden }.map { $0 as Any }
         + imageViews.filter(\.isAccessibilityElement).map { $0 as Any }
         + (customView.map { [$0 as Any] } ?? [])
       guard let semanticElement, let descriptor = semanticBehavior?.descriptor else {
         return local + descendants
       }
       let owner = semanticElement.isAccessibilityElement ? [semanticElement] : []
-      // The open field stays reachable while the user types, even under merged semantics.
-      let openField: [Any] = activeTextField.map { [$0] } ?? []
-      return descriptor.hidesDescendants ? owner + openField : owner + local + descendants
-    }
-
-    /// Shows an admitted edit in this exact-size, single-line text leaf without a relayout.
-    func updateFixedText(_ next: NativeNode) {
-      node = next
-      let label = textLabels[0]
-      label.update(command: next.commands[0], fontNames: fontNames)
-      // Exact leaf bounds keep the parent's measurements valid. The label itself still needs
-      // its regular layout, which determines its rendered line height and the editor's anchor.
-      label.layoutInComponent(
-        bounds: bounds, documentScale: documentScale, layoutDensityScale: layoutDensityScale,
-        layoutDirection: layoutDirection)
+      return descriptor.hidesDescendants ? owner : owner + local + descendants
     }
 
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
-      guard isUserInteractionEnabled, !isHidden, alpha > 0.01 else { return nil }
+      guard isUserInteractionEnabled, !isHidden, alpha > nativeMinimumVisibleAlpha else {
+        return nil
+      }
       let isInside = self.point(inside: point, with: event)
       if clipsToBounds, !isInside { return nil }
       if clipsToBounds, layer.cornerRadius > 0,
@@ -1885,7 +1843,7 @@
       guard isStructural, let semanticElement else { return }
       let renderedBounds =
         flattenedLayoutItems
-        .filter { !$0.isHidden && $0.alpha > 0.01 }
+        .filter { !$0.isHidden && $0.alpha > nativeMinimumVisibleAlpha }
         .map { convert($0.bounds, from: $0) }
         .filter { !$0.isEmpty && !$0.isNull }
         .reduce(CGRect.null) { $0.union($1) }

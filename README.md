@@ -76,6 +76,8 @@ Beside the stack, and depending on `protocol` and `runtime` rather than the othe
 | Module | Artifact | What it is |
 | --- | --- | --- |
 | `rc-player/edit` | `rc-player-edit` | Rewrites over a decoded document, for code that changes a `.rc` file rather than plays it: embed URL bitmaps inline, hardcode host-bound named values, hardcode the sizes components measure when the root's size is known (`hardcodeComponentSizes`, so a size breakpoint keeps only its tier), collapse state layouts whose index can no longer change to their one live branch — when the hidden branches hold only layout, modifiers, drawing, touch handlers and plain values, which stay behind since ids are document-wide — and replace a state layout that is down to one branch by that branch, for the platform's widget player, which lays a filling branch out with no size inside one; fold and strip what a document no longer needs, check or adapt a document for the player it targets, and combine two documents into the branches of one state layout a host switches through a named value — identical definitions carried once, and the components both screens show (or that the caller pairs) given one animation id, so they move between their positions. Prints a document as structural text and explains the difference between two versions of one (`toStructuralText`, `structuralDiff`). No Compose. |
+| `rc-player/edit-stream` | `rc-player-edit-stream` | A document as edits from the one before it, without changing the format: the compact edit list's encoding (copies, id remap, patches, inserts) and its byte-exact replay onto the previous document, decoding only what changed. `rc-player-edit` derives the edits (`editsTo`, `RcEditEncoder`); `rc-player-compose`'s `RcLiveDocument` plays them. See [`docs/design/RC_EDIT_STREAM.md`](docs/design/RC_EDIT_STREAM.md). No Compose. |
+| `rc-player/edit-stream-js-dist` | `rc-player-edit-stream-js-dist` | `rc-player-edit-stream`'s replay as a browser Wasm module (`rcEdits.mjs`, `rcEdits.wasm`, about 210 KB), built by the unpublished `rc-player/edit-stream-js`: a page that plays with the TypeScript player hands it each edit list and loads the document it returns (`rcEditsApply`, `rcEditsClose`, `rcEditsLastError`). A zip, published for hosts that stage it as a static asset. |
 
 ```kotlin
 val document = RcDocumentCodec.decode(bytes)
@@ -106,7 +108,7 @@ declares none of AndroidX's classes or capabilities, so an app can use it beside
 | Module | Artifact | What it is |
 | --- | --- | --- |
 | `third_party/remote-creation-writer` | `rc-creation-writer` | The common `RemoteWriter` and `.rc` byte writer under the other three, where AndroidX has `remote-core` and `remote-creation-core`. Package `ee.schimke.composeai.rccreation.common`. |
-| `third_party/remote-creation-compose/expression` | `rc-creation-expression` | AndroidX `remote-creation-expression` for Compose Multiplatform: the remote state types (`RemoteFloat`, `RemoteColor`, `RemoteState`, …), their expressions and the creation state. Package `ee.schimke.composeai.rccreation.compose`. |
+| `third_party/remote-creation-compose/expression` | `rc-creation-expression` | AndroidX `remote-creation-expression` for Compose Multiplatform: the remote state types (`RemoteFloat`, `RemoteColor`, `RemoteValue`, …), their expressions and the creation state. Package `ee.schimke.composeai.rccreation.compose`. |
 | `third_party/remote-creation-compose/compose` | `rc-creation-compose` | AndroidX `remote-creation-compose` for Compose Multiplatform: `@RemoteComposable` layouts, modifiers, actions, canvas and capture, with marked local patches ([PROVENANCE](third_party/remote-creation-compose/PROVENANCE.md)). Brings `rc-creation-expression` with it. Package `ee.schimke.composeai.rccreation.compose`. |
 | `third_party/remote-creation-compose/foundation` | `rc-creation-foundation` | AndroidX Remote Compose `foundation` for Compose Multiplatform: `RemoteBasicText`, `RemoteBasicImage`, `RemoteBasicIcon`, `RemoteSpacer`. Package `ee.schimke.composeai.rccreation.foundation`. |
 | `third_party/remote-creation-compose/material3` | `rc-creation-wear-material3` | AndroidX Wear Remote Material 3 (`wear/compose/remote/remote-material3`) for Compose Multiplatform: `RemoteMaterialTheme`, buttons, cards, progress indicators, `RemoteText`, …, with no dependency on Wear Compose. Package `ee.schimke.composeai.rccreation.wear.material3`. |
@@ -378,7 +380,11 @@ platform layer and `RcComposePlayerSwiftUITests` for the SwiftUI overlay's contr
 the native fallback. Run them on the Mac with `RC_COMPOSE_PLAYER_NATIVE_ONLY=1 swift test` —
 native-only mode keeps the Kotlin binary target out of the package graph — and on an iOS simulator
 with `scripts/check-native-swift-ios-tests.sh`. On Linux the manifest declares only the core and its
-tests, so `swift test --filter RcNativePlayerCoreTests` runs there too.
+tests, so `swift test --filter RcNativePlayerCoreTests` runs there too. The AppKit keyboard journey
+takes the Mac's focus, so it is skipped unless you ask for it:
+`RC_APPKIT_KEYBOARD_JOURNEY=1 scripts/run-swift-tests-isolated.py --filter NativeAppKitKeyboardJourneyTests --require-ran`
+runs each journey test in its own process. It fails a test that exits non-zero, that exits before
+swift-testing's summary of at least one test, or that was skipped because the variable is unset.
 
 [`samples/apple-player`](samples/apple-player/) is the full application check: a SwiftUI document
 player linked against the current release XCFramework build, built in CI for the arm64 iOS

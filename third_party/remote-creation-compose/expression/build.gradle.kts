@@ -1,5 +1,5 @@
 // `:rc-creation-expression`: AndroidX `remote-creation-expression` for Compose Multiplatform, the
-// remote state types (`RemoteFloat`, `RemoteColor`, `RemoteState`, …), their expressions and the
+// remote state types (`RemoteFloat`, `RemoteColor`, `RemoteValue`, …), their expressions and the
 // creation state that lowers them, in the package `ee.schimke.composeai.rccreation.compose` with
 // marked local patches. Upstream's module is the JVM's alone; this one compiles for every
 // rc-players target. See ../PROVENANCE.md.
@@ -65,6 +65,13 @@ kotlin {
 // theirs; formatting them in Google style would turn every upstream refresh into a full rewrite.
 // The same choice `third_party/rc-embedded-player` makes.
 ktfmt { kotlinLangStyle() }
+
+// `document/RemoteProtocol.kt` is generated upstream and committed unformatted; ktfmt would rewrap
+// most of its lines, and every refresh would be a full rewrite of it. It is kept as AndroidX has
+// it.
+tasks.withType<com.ncorti.ktfmt.gradle.tasks.KtfmtBaseTask>().configureEach {
+    exclude("**/document/RemoteProtocol.kt")
+}
 
 // Every published variant offers its own module's capability, and none of AndroidX's.
 apply(from = "../published-capabilities.gradle.kts")

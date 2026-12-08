@@ -45,7 +45,7 @@ dependencies {
 ```
 
 `rc-creation-expression` holds the remote state types (`RemoteFloat`, `RemoteColor`,
-`RemoteState`, …), as AndroidX's `remote-creation-expression` does. `rc-creation-compose` exposes
+`RemoteValue`, …), as AndroidX's `remote-creation-expression` does. `rc-creation-compose` exposes
 it as an `api` dependency, so name it yourself only in a module that needs the state types and
 nothing else.
 

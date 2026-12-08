@@ -20,7 +20,6 @@ package ee.schimke.composeai.rccreation.compose.shaders
 
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
-import ee.schimke.composeai.rccreation.common.PaintBundle
 import ee.schimke.composeai.rccreation.compose.capture.RemoteComposeCreationState
 import ee.schimke.composeai.rccreation.compose.layout.RemoteOffset
 import ee.schimke.composeai.rccreation.compose.layout.RemoteSize
@@ -29,6 +28,7 @@ import ee.schimke.composeai.rccreation.compose.state.RemoteFloat
 import ee.schimke.composeai.rccreation.compose.state.RemoteStateScope
 import ee.schimke.composeai.rccreation.compose.state.RemoteTileMode
 import ee.schimke.composeai.rccreation.compose.util.fastMap
+import ee.schimke.composeai.rccreation.document.RemotePaintWriter
 
 /**
  * Creates a radial gradient with the given colors at the provided offset defined in the colorstop
@@ -143,7 +143,7 @@ internal class RemoteRadialShader(
     val tileMode: RemoteTileMode,
 ) : RemoteShader() {
 
-    override fun apply(creationState: RemoteComposeCreationState, paintBundle: PaintBundle) {
+    override fun apply(creationState: RemoteComposeCreationState, paintWriter: RemotePaintWriter) {
         var mask = 0
         val colorsArray =
             IntArray(colors.size) { i ->
@@ -153,19 +153,19 @@ internal class RemoteRadialShader(
                     constantValue
                 } else {
                     mask = mask or (1 shl i)
-                    color.getIdForCreationState(creationState)
+                    creationState.getId(color)
                 }
             }
-        val positionsArray =
-            positions?.fastMap { it.getFloatIdForCreationState(creationState) }?.toFloatArray()
+        @Suppress("PrimitiveInCollection")
+        val stopsList = positions?.fastMap { creationState.getMaybeVariableFloat(it) }
 
-        paintBundle.setRadialGradient(
+        paintWriter.setRadialGradient(
             colorsArray,
             mask,
-            positionsArray,
-            centerX.getFloatIdForCreationState(creationState),
-            centerY.getFloatIdForCreationState(creationState),
-            radius.getFloatIdForCreationState(creationState),
+            stopsList,
+            creationState.getMaybeVariableFloat(centerX),
+            creationState.getMaybeVariableFloat(centerY),
+            creationState.getMaybeVariableFloat(radius),
             tileMode.value,
         )
     }

@@ -32,6 +32,7 @@ import ee.schimke.composeai.rccreation.compose.capture.DefaultTrimPathEnd
 import ee.schimke.composeai.rccreation.compose.capture.DefaultTrimPathOffset
 import ee.schimke.composeai.rccreation.compose.capture.DefaultTrimPathStart
 import ee.schimke.composeai.rccreation.compose.capture.EmptyPath
+import ee.schimke.composeai.rccreation.compose.capture.profile
 import ee.schimke.composeai.rccreation.compose.capture.toRemotePath
 import ee.schimke.composeai.rccreation.compose.layout.RemoteDrawScope
 import ee.schimke.composeai.rccreation.compose.layout.RemoteOffset

@@ -16,42 +16,20 @@
 
 package ee.schimke.composeai.rccreation.compose.layout
 
-import androidx.annotation.FloatRange
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.Stable
 import ee.schimke.composeai.rccreation.common.CollapsiblePriority
-import ee.schimke.composeai.rccreation.common.DimensionModifierOperation.Type
 import ee.schimke.composeai.rccreation.compose.capture.RemoteComposeCreationState
 import ee.schimke.composeai.rccreation.compose.capture.WriterOp
 import ee.schimke.composeai.rccreation.compose.modifier.CollapsiblePriorityModifier
 import ee.schimke.composeai.rccreation.compose.modifier.RemoteModifier
-import ee.schimke.composeai.rccreation.compose.modifier.WidthModifier
 import ee.schimke.composeai.rccreation.compose.state.RemoteFloat
 
 /** Scope for the children of [RemoteCollapsibleRow]. */
 @RemoteLayoutScopeMarker
 @Immutable
-public class RemoteCollapsibleRowScope {
-    /**
-     * Sets the horizontal weight of the child.
-     *
-     * @param weight The weight of the child.
-     * @return a [RemoteModifier] that assigns horizontal [weight] to the child
-     */
-    public fun RemoteModifier.weight(weight: RemoteFloat): RemoteModifier =
-        then(WidthModifier(Type.WEIGHT, weight))
-
-    /**
-     * Sets the horizontal weight of the child.
-     *
-     * @param weight The weight of the child.
-     * @return a [RemoteModifier] that assigns horizontal [weight] to the child
-     */
-    public fun RemoteModifier.weight(
-        @FloatRange(from = 0.0, fromInclusive = false) weight: Float,
-    ): RemoteModifier = then(WidthModifier(Type.WEIGHT, RemoteFloat(weight)))
-
+public sealed interface RemoteCollapsibleRowScope : RemoteRowScope {
     /**
      * Sets the collapsible priority of the child.
      *
@@ -62,13 +40,15 @@ public class RemoteCollapsibleRowScope {
      * Example of assigning collapsible priorities to children in a [RemoteCollapsibleRow]:
      *
      * @sample ee.schimke.composeai.rccreation.compose.samples.RemoteCollapsibleRowSample
-     * @param priority The priority of the child. Can be any float value; higher values are
-     *   prioritized to remain visible longer.
-     * @return a [RemoteModifier] that assigns horizontal collapsible [priority] to the child
+     * @param priority priority of the child; higher values are prioritized to remain visible longer
+     * @return a [RemoteModifier] that assigns horizontal collapsible `priority` to the child
      */
+    @Stable
     public fun RemoteModifier.collapsiblePriority(priority: Float): RemoteModifier =
         then(CollapsiblePriorityModifier(CollapsiblePriority.HORIZONTAL, RemoteFloat(priority)))
 }
+
+internal object RemoteCollapsibleRowScopeInstance : RemoteCollapsibleRowScope
 
 internal class RemoteCollapsibleRowNode : RemoteLayoutNode() {
     var horizontalArrangement: RemoteArrangement.Horizontal = RemoteArrangement.Start
@@ -79,7 +59,7 @@ internal class RemoteCollapsibleRowNode : RemoteLayoutNode() {
         // KMP (rc-players): written through a `WriterOp`, where upstream calls `document` here.
         val remoteModifier = resolveModifier(scope, creationState)
         (horizontalArrangement as? RemoteSpaced)?.let {
-            remoteModifier.spacedBy = it.getSpacingFloatId(scope)
+            remoteModifier.spacedBy = it.getSpacing(scope).floatValue
         }
         remoteCanvas.writeLayout(
             WriterOp.StartCollapsibleRow(
@@ -113,10 +93,10 @@ internal class RemoteCollapsibleRowNode : RemoteLayoutNode() {
  * Example of hiding lower-priority children when horizontal space is constrained:
  *
  * @sample ee.schimke.composeai.rccreation.compose.samples.RemoteCollapsibleRowSample
- * @param modifier The modifier to apply to this layout.
- * @param horizontalArrangement The horizontal arrangement of the children.
- * @param verticalAlignment The vertical alignment of the children.
- * @param content The children of the row.
+ * @param modifier modifier to apply to this layout
+ * @param horizontalArrangement horizontal arrangement of the children
+ * @param verticalAlignment vertical alignment of the children
+ * @param content children of the row
  */
 @RemoteComposable
 @Composable
@@ -126,7 +106,6 @@ public fun RemoteCollapsibleRow(
     verticalAlignment: RemoteAlignment.Vertical = RemoteAlignment.Top,
     content: @RemoteComposable @Composable RemoteCollapsibleRowScope.() -> Unit,
 ) {
-    val scope = remember { RemoteCollapsibleRowScope() }
     RemoteLayoutNode(
         factory = ::RemoteCollapsibleRowNode,
         update = {
@@ -138,6 +117,6 @@ public fun RemoteCollapsibleRow(
                 this.verticalAlignment = nodeVerticalAlignment
             }
         },
-        content = { scope.content() },
+        content = { RemoteCollapsibleRowScopeInstance.content() },
     )
 }

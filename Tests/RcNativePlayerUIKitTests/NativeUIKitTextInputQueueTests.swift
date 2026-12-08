@@ -33,9 +33,9 @@
     }
 
     @Test func turningEditingOffWhileADraftsFrameIsValidatedAppliesNoDraft() async throws {
-      let (view, window, document) = try await openEditable(data: Document.named())
+      let (view, window, document) = try await openEditable(
+        data: Document.named(branches: .besideInput))
       defer { window.isHidden = true }
-      let mirror = try mirror(in: document)
       let editor = try await startEditing(document, on: label(in: document))
       view.onDiagnostics = { _ in view.allowsDocumentTextEditing = false }
 
@@ -44,7 +44,11 @@
       try await waitUntil("the draft is answered") {
         !view.allowsDocumentTextEditing && !view.hasOutstandingInput
       }
-      #expect(mirror.text == Document.initialText)
+      view.onDiagnostics = { _ in }
+      // A later frame resolves the session again, so it shows whatever the session kept.
+      #expect(await view.setInteger(1, for: Document.branchName))
+      try await waitUntil("the branch frame is shown") { !view.hasOutstandingInput }
+      #expect(try mirror(in: mountedDocument(in: view)).text == Document.initialText)
     }
 
     @Test func anEditIntoAFullQueueIsQueuedOneBeyondItsCapacity() async throws {
@@ -265,7 +269,7 @@
       try await waitUntil("the queue drains") { !view.hasOutstandingInput }
     }
 
-    @Test func eachAcceptedDraftCopiesTheSessionOnceToStageIt() async throws {
+    @Test func aDraftIsWrittenToTheLiveSessionWithoutCopyingIt() async throws {
       let drafts = ["a", "ab", "abc"]
       let (view, window, document) = try await openEditable(data: Document.named())
       defer { window.isHidden = true }
@@ -278,7 +282,7 @@
         try await waitUntil("the draft is answered") { !view.hasOutstandingInput }
       }
 
-      #expect(workCount.copies - copiesBefore == drafts.count)
+      #expect(workCount.copies == copiesBefore)
       #expect(try mirror(in: mountedDocument(in: view)).text == "abc")
     }
 
@@ -336,14 +340,14 @@
       let label = try label(in: document)
       let mirror = try mirror(in: document)
       let editor = try await startEditing(document, on: label)
-      let loadEditorState = try #require(view.textEditor.loadEditorState)
+      let loadEditorText = try #require(view.textEditor.loadEditorText)
       var textAtReopen: String?
       var mirrorAtReopen: String?
-      view.textEditor.loadEditorState = { componentID in
-        let state = await loadEditorState(componentID)
-        textAtReopen = state?.currentText
+      view.textEditor.loadEditorText = { componentID in
+        let text = await loadEditorText(componentID)
+        textAtReopen = text
         mirrorAtReopen = mirror.text
-        return state
+        return text
       }
       let writes = switchBranches(of: view, times: writesThatKeepADraftQueued)
 

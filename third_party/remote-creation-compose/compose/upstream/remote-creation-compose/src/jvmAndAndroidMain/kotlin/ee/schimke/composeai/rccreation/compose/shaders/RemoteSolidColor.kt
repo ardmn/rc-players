@@ -22,6 +22,7 @@ import ee.schimke.composeai.rccreation.compose.layout.RemoteSize
 import ee.schimke.composeai.rccreation.compose.state.RemoteColor
 import ee.schimke.composeai.rccreation.compose.state.RemotePaint
 import ee.schimke.composeai.rccreation.compose.state.RemoteStateScope
+import ee.schimke.composeai.rccreation.compose.state.cacheKey
 
 /**
  * Creates a solid color brush.
@@ -44,7 +45,7 @@ internal class RemoteSolidColor(val color: RemoteColor) : RemoteBrush() {
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
         if (other !is RemoteSolidColor) return false
-        return color.isStructurallyEqual(other.color)
+        return color == other.color
     }
 
     override fun hashCode(): Int = color.cacheKey.hashCode()

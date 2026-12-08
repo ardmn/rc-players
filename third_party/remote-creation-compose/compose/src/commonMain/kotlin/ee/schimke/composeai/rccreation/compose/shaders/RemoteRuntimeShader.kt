@@ -22,11 +22,11 @@ package ee.schimke.composeai.rccreation.compose.shaders
 import androidx.annotation.RestrictTo
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
-import ee.schimke.composeai.rccreation.common.PaintBundle
 import ee.schimke.composeai.rccreation.compose.capture.RemoteComposeCreationState
 import ee.schimke.composeai.rccreation.compose.layout.RemoteSize
 import ee.schimke.composeai.rccreation.compose.state.RemoteFloat
 import ee.schimke.composeai.rccreation.compose.state.RemoteStateScope
+import ee.schimke.composeai.rccreation.document.RemotePaintWriter
 
 /**
  * A brush that paints with an AGSL runtime shader, `half4 main(float2 position)`.
@@ -76,19 +76,20 @@ public class RemoteRuntimeShader(
     public val floatUniforms: Map<String, List<RemoteFloat>>,
     public val intUniforms: Map<String, List<Int>>,
 ) : RemoteShader() {
-    override fun apply(creationState: RemoteComposeCreationState, paintBundle: PaintBundle) {
-        val writer = creationState.document
+    override fun apply(
+        creationState: RemoteComposeCreationState,
+        paintWriter: RemotePaintWriter,
+    ) {
         val shaderId =
-            writer.addShader(
-                sourceId = writer.addText(source),
+            creationState.document.addShader(
+                shaderSource = source,
                 floatUniforms =
                     floatUniforms.mapValues { (_, values) ->
-                        FloatArray(values.size) {
-                            values[it].getFloatIdForCreationState(creationState)
-                        }
+                        List(values.size) { creationState.getMaybeVariableFloat(values[it]) }
                     },
                 intUniforms = intUniforms.mapValues { (_, values) -> values.toIntArray() },
+                bitmapUniforms = emptyMap(),
             )
-        paintBundle.setShader(shaderId)
+        paintWriter.setShader(shaderId.id)
     }
 }

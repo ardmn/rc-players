@@ -1649,8 +1649,6 @@ private final class NativeMacDocumentView: NSView, NSTextFieldDelegate {
     let componentID: Int
     /// The CoreText the field replaces on screen, when the input has one.
     let labelComponentID: Int?
-    /// Where the edited text's fixed-size labels sit, if an edit may update only them.
-    let fixedPlacementPaths: [[Int]]?
     /// The input's view, which hosts the field.
     weak var target: NativeMacComponentView?
     /// The view whose label frame the field takes: the bound CoreText's, or the target itself.
@@ -1661,11 +1659,13 @@ private final class NativeMacDocumentView: NSView, NSTextFieldDelegate {
 
   /// The active edit, if any.
   private var textInputEditor: TextInputEditor?
+  /// Each text input's bound CoreText, by input, once looked up; `.some(nil)` when it has none.
+  private var boundLabelComponentIDs: [Int: Int?] = [:]
   /// Ends the edit on a click outside the field; installed only while editing.
   private var textInputPointerMonitor: Any?
-  /// Whether a click may start editing a `TextInputLayout`.
-  private var acceptsTextInput: Bool { inputConfiguration.editable && session.hasTextInputs }
-  private var session: NativeSwiftDocumentSession
+  /// Whether the host lets this document's text inputs edit.
+  var acceptsTextInput: Bool { inputConfiguration.editable && session.hasTextInputs }
+  private let session: NativeSwiftDocumentSession
   private let compatibility: NativeMacCompatibility
   private let executionLimits: RemoteComposeNativeExecutionLimits
   private let onEvent: (NativeSwiftEvent) -> Void
@@ -1901,17 +1901,21 @@ private final class NativeMacDocumentView: NSView, NSTextFieldDelegate {
     layoutSubtreeIfNeeded()
   }
 
+  /// Runs the document's click areas under the click, then offers it to the components, as
+  /// AndroidX `CoreDocument.onClick` does.
   @objc private func handleClickArea(_ recognizer: NSClickGestureRecognizer) {
-    guard recognizer.state == .ended, !snapshot.clickAreas.isEmpty || acceptsTextInput else {
-      return
-    }
+    guard recognizer.state == .ended else { return }
     let point = recognizer.location(in: self)
+    runClickAreas(at: point)
+    if acceptsTextInput, let target = textInputTakingClick(at: point) {
+      beginTextInput(target)
+    }
+  }
+
+  private func runClickAreas(at point: NSPoint) {
     let x = Float(point.x)
     let y = Float(point.y)
-    guard snapshot.clickAreas.contains(where: { $0.contains(x: x, y: y) }) else {
-      if acceptsTextInput { beginTextInput(at: point) }
-      return
-    }
+    guard snapshot.clickAreas.contains(where: { $0.contains(x: x, y: y) }) else { return }
     do {
       guard let events = try session.clickAreas(x: x, y: y, timeSeconds: sampleTime()) else {
         return
@@ -1923,27 +1927,29 @@ private final class NativeMacDocumentView: NSView, NSTextFieldDelegate {
     }
   }
 
-  private func beginTextInput(at point: NSPoint) {
-    let hitPoint = superview.map { convert(point, to: $0) } ?? point
-    var hit = hitTest(hitPoint)
-    while let view = hit {
-      if view is NSControl { return }
-      if let target = view as? NativeMacComponentView {
-        if target.node.supportedGestures.contains(.tap) { return }
-        if target.isTextInput {
-          beginTextInput(target)
-          return
-        }
-      }
-      hit = view.superview
+  /// The deepest view under a point in this view's coordinates.
+  func deepestView(at point: NSPoint) -> NSView? {
+    // `hitTest` wants the superview's coordinates; converting keeps a flipped y from missing.
+    hitTest(superview.map { convert(point, to: $0) } ?? point)
+  }
+
+  /// The innermost input under `point` (this view's coordinates), unless a tap or a control other
+  /// than the open editor is nearer: AndroidX `Component.onClick`, top-most first.
+  func textInputTakingClick(at point: NSPoint) -> NativeMacComponentView? {
+    guard let hit = deepestView(at: point) else { return nil }
+    for view in hit.selfAndSuperviews {
+      if view is NSControl, view !== textInputEditor?.field { return nil }
+      guard let component = view as? NativeMacComponentView else { continue }
+      if component.opensTextEditor { return component }
+      if component.node.supportedGestures.contains(.tap) { return nil }
     }
+    return nil
   }
 
   /// Opens the editor on `target`, from a click, the key-view loop or an accessibility action.
   func beginTextInput(_ target: NativeMacComponentView) {
     let componentID = target.node.componentID
-    guard target.node.accessibility?.isEnabled != false,
-      let window, textInputEditor?.componentID != componentID,
+    guard let window, textInputEditor?.componentID != componentID,
       let input = session.textInput(componentID: componentID)
     else { return }
     if let refusal = NativeSwiftDocumentSession.textInputRefusal(input.value) {
@@ -1956,19 +1962,16 @@ private final class NativeMacDocumentView: NSView, NSTextFieldDelegate {
       do {
         let report = try NativeMacPolicy.evaluate(
           snapshot, compatibility: compatibility, executionLimits: executionLimits)
-        try NativeMacPolicy.validate(
-          events: [], against: report, executionLimits: executionLimits, editorText: input.value)
+        try validate(events: [], against: report, editing: (componentID, label))
       } catch {
         onError("Native text input failed: \(error.localizedDescription)")
         return
       }
     }
     endTextInput()
-    let field = makeTextInputField(
-      text: input.value, accessibilityLabel: target.node.accessibility?.contentDescription)
+    let field = makeTextInputField(text: input.value)
     textInputEditor = TextInputEditor(
       field: field, componentID: componentID, labelComponentID: input.labelComponentID,
-      fixedPlacementPaths: session.fixedTextPlacementPaths(componentID: componentID),
       target: target, anchor: anchor, label: label)
     target.addSubview(field, positioned: .above, relativeTo: nil)
     updateTextInputLayout()
@@ -1989,8 +1992,8 @@ private final class NativeMacDocumentView: NSView, NSTextFieldDelegate {
   }
 
   /// A borderless single-line field that draws only its text over the hidden label.
-  private func makeTextInputField(text: String, accessibilityLabel: String?) -> NSTextField {
-    let field = NSTextField(string: text)
+  private func makeTextInputField(text: String) -> NSTextField {
+    let field = NativeMacTextInputField(string: text)
     field.isBordered = false
     field.isBezeled = false
     field.drawsBackground = false
@@ -1998,7 +2001,6 @@ private final class NativeMacDocumentView: NSView, NSTextFieldDelegate {
     field.usesSingleLineMode = true
     field.cell?.isScrollable = true
     field.delegate = self
-    field.setAccessibilityLabel(accessibilityLabel)
     return field
   }
 
@@ -2043,8 +2045,8 @@ private final class NativeMacDocumentView: NSView, NSTextFieldDelegate {
 
   private func reanchorTextInput(in root: NativeMacComponentView) {
     guard var editor = textInputEditor else { return }
-    guard let target = root.component(withID: editor.componentID), target.isTextInput,
-      target.node.accessibility?.isEnabled != false, !target.isHiddenOrHasHiddenAncestor
+    guard let target = root.component(withID: editor.componentID), target.opensTextEditor,
+      !target.isHiddenOrHasHiddenAncestor
     else {
       endTextInput()
       return
@@ -2094,15 +2096,24 @@ private final class NativeMacDocumentView: NSView, NSTextFieldDelegate {
 
   /// The elements VoiceOver reaches in a text input: the field (the editor's while editing), then
   /// the input's other content, unless its semantics hide descendants. The bound label's text is
-  /// the field's value, so it is not repeated.
+  /// the field's value, so it is not repeated; its semantic element, if any, stays.
   func textInputAccessibilityOrder(of target: NativeMacComponentView) -> [Any] {
     let field: Any = textInputField(of: target) ?? target.textInputElement
     guard target.semanticBehavior?.descriptor.hidesDescendants != true else { return [field] }
-    let boundLabel = session.textInput(componentID: target.node.componentID)?.labelComponentID
+    let boundLabel = boundLabelComponentID(ofInput: target.node.componentID)
       .flatMap { target.component(withID: $0)?.textInputLabel }
     let content = target.componentChildren.flatMap(\.accessibilityOrder)
       .filter { $0 as AnyObject !== boundLabel }
     return [field] + content
+  }
+
+  /// The CoreText bound to the text input `componentID`. The session's document never changes, so
+  /// each input's subtree is searched once, not on every accessibility query.
+  func boundLabelComponentID(ofInput componentID: Int) -> Int? {
+    if let cached = boundLabelComponentIDs[componentID] { return cached }
+    let labelComponentID = session.textInput(componentID: componentID)?.labelComponentID
+    boundLabelComponentIDs[componentID] = .some(labelComponentID)
+    return labelComponentID
   }
 
   /// The document's current value of the text input `componentID`.
@@ -2178,26 +2189,13 @@ private final class NativeMacDocumentView: NSView, NSTextFieldDelegate {
     guard let previous = session.textInputValue(componentID: editor.componentID),
       !NativeRedrawEquality.same(previous, editedText)
     else { return }
-    // Edit and snapshot an isolated copy so a refusal cannot leave the live document mutated.
-    // This runs on edit only, and the accepted snapshot is the one we present.
-    let candidate = session.detachedCopy()
-    let previousSession = session
+    // A refused frame puts the text back, as a refused named write does (`applyNamedWrite`).
+    var checkpoint: NativeSwiftTextInputCheckpoint?
     do {
-      try candidate.editTextInput(editedText, componentID: editor.componentID)
-      let timeSeconds = sampleTime()
-      let wallClock = nativeSystemWallClock()
-      let next = try candidate.snapshot(
-        timeSeconds: timeSeconds, wallClock: wallClock, measuredComponents: appliedMeasurements)
-      let effects = candidate.takeFrameEffects()
-      session = candidate
-      try install(
-        next, events: effects, usesMeasurements: !appliedMeasurements.isEmpty,
-        fixedTextEdit: editor.fixedPlacementPaths)
-      snapshotTimeSeconds = timeSeconds
-      snapshotWallClock = wallClock
-      for effect in effects { deliver(effect) }
+      checkpoint = try session.editTextInput(editedText, componentID: editor.componentID)
+      try resolveAndInstall(timeSeconds: sampleTime(), wallClock: nativeSystemWallClock())
     } catch {
-      session = previousSession
+      if let checkpoint { session.restoreTextInput(checkpoint) }
       resetFieldEditor(fieldEditor, to: previous)
       onError("Native text edit failed: \(error.localizedDescription)")
     }
@@ -2245,9 +2243,16 @@ private final class NativeMacDocumentView: NSView, NSTextFieldDelegate {
     let next = try session.snapshot(
       timeSeconds: timeSeconds, wallClock: wallClock, measuredComponents: appliedMeasurements)
     let effects = session.takeFrameEffects()
+    let shown = (timeSeconds: snapshotTimeSeconds, wallClock: snapshotWallClock)
     snapshotTimeSeconds = timeSeconds
     snapshotWallClock = wallClock
-    try install(next, events: events + effects, usesMeasurements: !appliedMeasurements.isEmpty)
+    do {
+      try install(next, events: events + effects, usesMeasurements: !appliedMeasurements.isEmpty)
+    } catch {
+      // A refinement re-resolves the shown frame's instant, never the refused one's.
+      (snapshotTimeSeconds, snapshotWallClock) = shown
+      throw error
+    }
     for event in effects { deliver(event) }
   }
 
@@ -2262,19 +2267,10 @@ private final class NativeMacDocumentView: NSView, NSTextFieldDelegate {
   /// gesture is the one the reference would have delivered to, and one that merely contains the point
   /// is not.
   func gestureTarget(at point: CGPoint, for kind: NativeSwiftGestureKind) -> Int? {
-    // `point` is in this view's (document) coordinates; `hitTest` wants its superview's, and the
-    // flip between them is the difference between a click landing and missing by a mirrored y.
-    let hitPoint = superview.map { convert(point, to: $0) } ?? point
-    var view: NSView? = hitTest(hitPoint)
-    while let current = view {
-      if let component = current as? NativeMacComponentView,
-        component.node.supportedGestures.contains(kind)
-      {
-        return component.node.componentID
-      }
-      view = current.superview
-    }
-    return nil
+    deepestView(at: point)?.selfAndSuperviews.lazy
+      .compactMap { $0 as? NativeMacComponentView }
+      .first { $0.node.supportedGestures.contains(kind) }?
+      .node.componentID
   }
 
   /// The innermost scrolled component under a document-space point. Scroll handling belongs to the
@@ -2288,8 +2284,7 @@ private final class NativeMacDocumentView: NSView, NSTextFieldDelegate {
     _ next: NativeSwiftDocumentSnapshot,
     events: [NativeSwiftEvent] = [],
     report suppliedReport: NativeMacPolicyReport? = nil,
-    usesMeasurements: Bool = false,
-    fixedTextEdit: [[Int]]? = nil
+    usesMeasurements: Bool = false
   ) throws {
     let report: NativeMacPolicyReport
     if let suppliedReport {
@@ -2298,19 +2293,9 @@ private final class NativeMacDocumentView: NSView, NSTextFieldDelegate {
       report = try NativeMacPolicy.evaluate(
         next, compatibility: compatibility, executionLimits: executionLimits)
     }
-    // A bound CoreText is already in the budget. Only the fallback editor adds a text placement.
-    let standaloneText = textInputEditor.flatMap { editor in
-      editor.label == nil ? session.textInputValue(componentID: editor.componentID) : nil
-    }
-    try NativeMacPolicy.validate(
-      events: events, against: report, executionLimits: executionLimits, editorText: standaloneText)
-    if let fixedTextEdit, events.isEmpty, !usesMeasurements, stateTransition == nil,
-      !next.needsContinuousFrames, !next.needsWallClockRefresh, next.hostWakeAfter == nil,
-      next.boundComponents.isEmpty, reportedDiagnostics == report.diagnostics,
-      installFixedTextEdit(next, paths: fixedTextEdit)
-    {
-      return
-    }
+    try validate(
+      events: events, against: report,
+      editing: textInputEditor.map { ($0.componentID, $0.label) })
     let outgoing = component
     let changedStateLayoutIDs = changedStateLayouts(
       from: snapshot.root, to: next.root)
@@ -2379,34 +2364,17 @@ private final class NativeMacDocumentView: NSView, NSTextFieldDelegate {
     finishInstall()
   }
 
-  private func installFixedTextEdit(_ next: NativeSwiftDocumentSnapshot, paths: [[Int]]) -> Bool {
-    var placements: [(view: NativeMacComponentView, node: NativeMacNode)] = []
-    placements.reserveCapacity(paths.count)
-    for path in paths {
-      var view: NativeMacComponentView = component
-      var node = next.root
-      for index in path {
-        guard view.componentChildren.indices.contains(index), node.children.indices.contains(index)
-        else { return false }
-        view = view.componentChildren[index]
-        node = node.children[index]
-      }
-      guard view.canUpdateFixedText(with: node) else { return false }
-      placements.append((view, node))
+  /// Checks a frame's events and strings against the host's limits. A bound CoreText is already in
+  /// the frame; an editor without one draws the input's text itself, so that text counts too.
+  private func validate(
+    events: [NativeSwiftEvent], against report: NativeMacPolicyReport,
+    editing input: (componentID: Int, label: NSTextField?)?
+  ) throws {
+    let editorText = input.flatMap { input in
+      input.label == nil ? session.textInputValue(componentID: input.componentID) : nil
     }
-    // The admitted snapshot remains authoritative. Fixed leaf dimensions let the current host
-    // layout and its ancestor caches stand: parent size resolution ignores intrinsic text size
-    // on both axes, while the label still gets its usual leaf layout and accessibility update.
-    snapshot = next
-    currentSnapshotUsesMeasurements = false
-    for (view, node) in placements {
-      view.update(
-        node: node, images: images, fontNames: fonts.namesByID,
-        conformanceFontName: conformanceFontName)
-      view.layoutSubtreeIfNeeded()
-    }
-    updateTextInputLayout()
-    return true
+    try NativeMacPolicy.validate(
+      events: events, against: report, executionLimits: executionLimits, editorText: editorText)
   }
 
   private func finishInstall() {
@@ -2889,6 +2857,36 @@ enum NativeAppKitAccessibility {
   }
 }
 
+/// What VoiceOver hears for a text input's field besides its value, read on every query by both
+/// the idle element and the open editor's field, so the two never drift.
+struct NativeMacTextInputSemantics {
+  /// The semantic element's label without the text the field shows as its value.
+  var label: String?
+  var identifier: String?
+  /// The semantics' enabled state. Only the idle element reports it: like AndroidX's plain editor,
+  /// the open field reports enabled because it accepts typing.
+  var isEnabled = true
+  /// AppKit's description of the role the semantic element would have, or of a text field when
+  /// the document sets none; the role itself stays a text field so VoiceOver still offers editing.
+  var roleDescription = NSAccessibility.Role.textField.description(with: nil)
+}
+
+/// The open editor's field. It announces its input's semantics as the idle element does, read from
+/// the input view it is installed in.
+private final class NativeMacTextInputField: NSTextField {
+  override func accessibilityLabel() -> String? { semantics?.label }
+
+  override func accessibilityIdentifier() -> String { semantics?.identifier ?? "" }
+
+  override func accessibilityRoleDescription() -> String? {
+    (semantics ?? NativeMacTextInputSemantics()).roleDescription
+  }
+
+  private var semantics: NativeMacTextInputSemantics? {
+    (superview as? NativeMacComponentView)?.textInputSemantics
+  }
+}
+
 /// An idle `TextInputLayout`'s VoiceOver identity: a text field whose value is the document's text.
 /// Pressing or focusing it opens the editor, which then stands in its place.
 private final class NativeMacTextInputElement: NSAccessibilityElement {
@@ -2905,14 +2903,23 @@ private final class NativeMacTextInputElement: NSAccessibilityElement {
     return MainActor.assumeIsolated { owner?.semanticScreenFrame ?? .zero }
   }
 
-  override func accessibilityLabel() -> String? {
-    let owner = self.owner
-    return MainActor.assumeIsolated { owner?.node.accessibility?.contentDescription }
-  }
+  override func accessibilityLabel() -> String? { semantics.label }
 
   override func accessibilityValue() -> Any? {
     let owner = self.owner
     return MainActor.assumeIsolated { owner?.textInputValue }
+  }
+
+  /// An `NSAccessibilityElement` reports disabled by default; this one reports its semantics'.
+  override func isAccessibilityEnabled() -> Bool { semantics.isEnabled }
+
+  override func accessibilityIdentifier() -> String? { semantics.identifier ?? "" }
+
+  override func accessibilityRoleDescription() -> String? { semantics.roleDescription }
+
+  private var semantics: NativeMacTextInputSemantics {
+    let owner = self.owner
+    return MainActor.assumeIsolated { owner?.textInputSemantics ?? NativeMacTextInputSemantics() }
   }
 
   override func accessibilityPerformPress() -> Bool {
@@ -3161,8 +3168,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   /// conformance corpus's `tree` probe reads.
   ///
   /// Replaced in place when the document view reconciles a newer snapshot onto this view (see
-  /// `canUpdate(with:images:)`). This view owns its child views; retaining their snapshots here
-  /// would keep obsolete trees alive when an edit updates only a few descendants.
+  /// `canUpdate(with:images:)`), so gesture handlers always dispatch against the current node.
   private(set) var node: NativeMacNode
   /// What the shared layout engine reads of `node`, kept in step with it.
   private(set) var layoutNode: NativeLayoutNode
@@ -3213,7 +3219,6 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     onGesture: @escaping (Int, NativeSwiftGestureKind, NativeSwiftPointerSample?) -> Void
   ) {
     self.node = node
-    self.node.discardChildSnapshots()
     layoutNode = NativeLayoutNode(snapshot: node)
     self.onGesture = onGesture
     self.offscreenTargets = offscreenTargets
@@ -3278,21 +3283,13 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     guard imageViews.count == nextImages.count, currentImages.count == nextImages.count else {
       return false
     }
-    // An image view only ever gains an accessibility label; one that should lose it is rebuilt.
+    // A different crop mode may need a different image view class. A change in whether there is
+    // an accessibility label also requires a new view.
     return zip(currentImages, nextImages).allSatisfy {
       ($0.draw.contentDescription == nil) == ($1.draw.contentDescription == nil)
+        && ($0.draw.scaleType == NativeSwiftImageScaleType.crop)
+          == ($1.draw.scaleType == NativeSwiftImageScaleType.crop)
     }
-  }
-
-  func canUpdateFixedText(with next: NativeMacNode) -> Bool {
-    func isExact(_ type: Int) -> Bool {
-      type == NativeSwiftDimensionType.exact || type == NativeSwiftDimensionType.exactDp
-    }
-    return node.componentID == next.componentID && node.kind == .text && next.kind == .text
-      && node.widthType == next.widthType && node.heightType == next.heightType
-      && isExact(next.widthType) && isExact(next.heightType)
-      && node.widthValue == next.widthValue && node.heightValue == next.heightValue
-      && labels.count == 1 && componentChildren.isEmpty && next.children.isEmpty
   }
 
   /// Applies a newer snapshot of the same component to this view and reconciles its children.
@@ -3307,7 +3304,6 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     conformanceFontName: String?
   ) {
     node = next
-    node.discardChildSnapshots()
     layoutNode = NativeLayoutNode(snapshot: next)
     // A FitBox parent sets this again during its layout, exactly as it does on a fresh view.
     ignoresOwnVisibility = false
@@ -3491,7 +3487,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     // marquee's text is wider than its box for the same reason.
     layer?.masksToBounds =
       node.cornerRadius > 0 || node.scrollDirection != nil || node.marquee != nil
-    layer?.cornerRadius = CGFloat(node.cornerRadius)
+    applyCornerRadius()
     layer?.backgroundColor = node.hasBackground ? Self.color(node.backgroundColor).cgColor : nil
     if let border = node.borderARGB, node.borderWidth > 0 {
       layer?.borderColor = Self.color(Int32(bitPattern: border)).cgColor
@@ -3500,6 +3496,15 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
       layer?.borderColor = nil
       layer?.borderWidth = 0
     }
+  }
+
+  private func applyCornerRadius() {
+    guard let layer else { return }
+    let requested = CGFloat(node.cornerRadius)
+    // Match the UIKit clip. The bounds can change independently of the document snapshot.
+    let radius =
+      requested > 0 ? min(requested, max(min(bounds.width, bounds.height) / 2, 0)) : requested
+    if layer.cornerRadius != radius { layer.cornerRadius = radius }
   }
 
   /// The document's own visibility; containers (collapsible, flow, FitBox) override it during their
@@ -3688,6 +3693,13 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     !isClickPair(gestureRecognizer, otherGestureRecognizer)
   }
 
+  /// AndroidX offers a click to the top-most component first (`Component.onClick`), and a text
+  /// input takes it, so an ancestor's tap does not begin on a press that lands on one.
+  func gestureRecognizerShouldBegin(_ gestureRecognizer: NSGestureRecognizer) -> Bool {
+    guard gestureRecognizer === tapRecognizer, let documentView else { return true }
+    return documentView.textInputTakingClick(at: gestureRecognizer.location(in: documentView)) == nil
+  }
+
   func gestureRecognizer(
     _ gestureRecognizer: NSGestureRecognizer,
     shouldRequireFailureOf otherGestureRecognizer: NSGestureRecognizer
@@ -3743,14 +3755,14 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   var isTextInput: Bool { node.componentKind == NativeSwiftNodeSnapshot.textInputComponentKind }
 
   private var receivesTextInput: Bool {
-    isTextInput && documentView?.inputConfiguration.editable == true
+    isTextInput && documentView?.acceptsTextInput == true
   }
 
-  /// Whether focusing or pressing this view opens a text editor. An input with a tap of its own
-  /// runs the tap instead, as a click on it does.
-  private var opensTextEditor: Bool {
-    receivesTextInput && node.accessibility?.isEnabled != false
-      && !node.supportedGestures.contains(.tap)
+  /// Whether focusing, pressing or clicking this view opens a text editor. An input with a tap of
+  /// its own runs the tap instead; like AndroidX `TextInputLayout.onClick`, semantics' enabled flag
+  /// plays no part.
+  var opensTextEditor: Bool {
+    receivesTextInput && !node.supportedGestures.contains(.tap)
   }
 
   /// Whether this input can open an editor and has none open: AppKit's key-view loop and VoiceOver
@@ -3758,6 +3770,23 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   private var isIdleTextInput: Bool {
     guard opensTextEditor, let documentView else { return false }
     return documentView.textInputField(of: self) == nil
+  }
+
+  /// The semantics this input's field announces, from the same resolution as its semantic element.
+  var textInputSemantics: NativeMacTextInputSemantics {
+    guard let descriptor = semanticBehavior?.descriptor else { return NativeMacTextInputSemantics() }
+    let documentSetsRole = descriptor.role != nil && descriptor.role != .unknown
+    let boundLabelComponentID = documentView?.boundLabelComponentID(ofInput: node.componentID)
+    var semantics = NativeMacTextInputSemantics(
+      label: resolvedSemanticLabel(omittingTextOf: boundLabelComponentID),
+      identifier: NativeAppKitAccessibility.identifier(
+        for: descriptor, componentID: node.componentID),
+      isEnabled: descriptor.isEnabled)
+    if documentSetsRole {
+      semantics.roleDescription = NativeAppKitAccessibility.role(for: descriptor).description(
+        with: NativeAppKitAccessibility.subrole(for: descriptor.elementKind))
+    }
+    return semantics
   }
 
   /// The idle input's text field element.
@@ -3843,6 +3872,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
 
   override func layout() {
     super.layout()
+    if node.cornerRadius > 0 { applyCornerRadius() }
     inputView?.frame = contentRect
     inputView?.refresh()
     canvas?.frame = bounds
@@ -4138,7 +4168,13 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   private static func makeImageView(
     _ image: NSImage, draw: NativeSwiftImageDrawSnapshot, alpha: Float
   ) -> NSImageView {
-    let view = NSImageView(image: image)
+    let view: NSImageView
+    if draw.scaleType == NativeSwiftImageScaleType.crop {
+      view = NativeMacCroppedImageView(frame: .zero)
+      view.layerContentsRedrawPolicy = .duringViewResize
+    } else {
+      view = NSImageView(image: image)
+    }
     view.imageFrameStyle = .none
     view.imageAlignment = .alignCenter
     configure(view, image: image, draw: draw, alpha: alpha)
@@ -4671,5 +4707,12 @@ private func nativeSystemWallClock() -> NativeSwiftWallClock {
   return NativeSwiftWallClock(
     epochMillis: Int64((date.timeIntervalSince1970 * 1000).rounded()),
     offsetSeconds: TimeZone.current.secondsFromGMT(for: date), timeZone: .current)
+}
+
+extension NSView {
+  /// This view, then each of its superviews out to the window's.
+  fileprivate var selfAndSuperviews: UnfoldFirstSequence<NSView> {
+    sequence(first: self, next: \.superview)
+  }
 }
 #endif

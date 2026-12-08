@@ -17,13 +17,20 @@
 package ee.schimke.composeai.rccreation.compose.state
 
 import androidx.compose.remote.core.Operation
+import androidx.compose.remote.core.RemoteComposeBuffer
 import androidx.compose.remote.core.operations.ColorExpression
+import androidx.compose.remote.core.operations.FloatConstant
 import androidx.compose.remote.core.operations.NamedVariable
 import com.google.common.truth.Truth.assertThat
 import ee.schimke.composeai.rccreation.compose.capture.RemoteComposeCreationState
 import ee.schimke.composeai.rccreation.compose.layout.RemoteComponent
 import ee.schimke.composeai.rccreation.compose.layout.RemoteComponentToken
 import ee.schimke.composeai.rccreation.compose.layout.RemoteOffset
+import ee.schimke.composeai.rccreation.document.MaybeVariableFloat
+import ee.schimke.composeai.rccreation.document.NanEncoding
+import ee.schimke.composeai.rccreation.document.RemoteDocumentWriter
+import java.lang.reflect.Proxy
+import org.junit.Assert.assertThrows
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.junit.runners.JUnit4
@@ -171,7 +178,7 @@ class RemoteExpressionJvmTest {
     fun testRemoteTextUnitSp() {
         val sp = 14f.rsp
         assertThat(sp.type).isEqualTo(RemoteTextUnitType.Sp)
-        assertThat(sp.value.constantValue).isEqualTo(14f)
+        assertThat(sp.constantValue).isEqualTo(14f)
     }
 
     @Test
@@ -284,29 +291,70 @@ class RemoteExpressionJvmTest {
         assertThat(component).isNotEqualTo(centerComponent)
     }
 
+    private fun createBufferBackedWriter(rawBuffer: RemoteComposeBuffer): RemoteDocumentWriter {
+        var nextId = 42
+        return Proxy.newProxyInstance(
+            RemoteDocumentWriter::class.java.classLoader,
+            arrayOf(RemoteDocumentWriter::class.java),
+        ) { _, method, args ->
+            when {
+                method.name == "allocateId" -> nextId++
+                method.name == "setNamedVariable" -> {
+                    rawBuffer.setNamedVariable(args[0] as Int, args[1] as String, args[2] as Int)
+                    Unit
+                }
+                method.name.startsWith("addNamedFloat") -> {
+                    val id = nextId++
+                    rawBuffer.setNamedVariable(id, args[0] as String, NamedVariable.FLOAT_TYPE)
+                    FloatConstant.apply(rawBuffer.buffer, id, args[1] as Float)
+                    id
+                }
+                method.name.startsWith("addNamedColor") -> {
+                    val id = nextId++
+                    rawBuffer.addColor(id, args[1] as Int)
+                    rawBuffer.setNamedVariable(id, args[0] as String, NamedVariable.COLOR_TYPE)
+                    id
+                }
+                method.name.startsWith("addColorExpressionArgb") -> {
+                    val id = nextId++
+                    val a = Float.fromBits(args[0] as Int)
+                    val r = Float.fromBits(args[1] as Int)
+                    val g = Float.fromBits(args[2] as Int)
+                    val b = Float.fromBits(args[3] as Int)
+                    rawBuffer.addColorExpression(id, a, r, g, b)
+                    id
+                }
+                method.name.startsWith("addColorIdTween") -> {
+                    val id = nextId++
+                    val c1 = (args[0] as Int).toShort()
+                    val c2 = (args[1] as Int).toShort()
+                    val tween = Float.fromBits(args[2] as Int)
+                    rawBuffer.addColorExpression(id, c1, c2, tween)
+                    id
+                }
+                else -> throw UnsupportedOperationException(method.name)
+            }
+        } as RemoteDocumentWriter
+    }
+
     @Test
     fun testCreateNamedRemoteColor_constantValueParity() {
+        val rawBuffer = RemoteComposeBuffer().apply { header(100, 100, 1f, 0L) }
         val creationState =
-            RemoteComposeCreationState().apply {
-                // KMP (rc-players): the fork's writer for
-                // `RemoteComposeWriter(RcPlatformServices.None)`.
-                document = testDocumentWriter()
-            }
+            RemoteComposeCreationState().apply { document = createBufferBackedWriter(rawBuffer) }
         val constantColor = 0xFFFF0000.toInt().rc
         val namedColor = RemoteColor.createNamedRemoteColor("primary", constantColor)
-        val id = namedColor.getIdForCreationState(creationState)
+        val id = creationState.getId(namedColor)
 
         val directNamedColor = RemoteColor.createNamedRemoteColor("primary_int", 0xFFFF0000.toInt())
-        val directId = directNamedColor.getIdForCreationState(creationState)
+        val directId = creationState.getId(directNamedColor)
 
         assertThat(namedColor.constantValueOrNull).isNull()
         assertThat(directNamedColor.constantValueOrNull).isNull()
 
-        // KMP (rc-players): the Kotlin writer has no `RemoteComposeBuffer`; AndroidX's reader is
-        // given the bytes it wrote.
-        val buffer = creationState.androidxBuffer()
+        rawBuffer.buffer.index = 0
         val operations = ArrayList<Operation>()
-        buffer.inflateFromBuffer(operations)
+        rawBuffer.inflateFromBuffer(operations)
 
         val namedVars = operations.filterIsInstance<NamedVariable>()
         assertThat(namedVars.any { it.mVarId == id && it.mVarName == "USER:primary" }).isTrue()
@@ -316,12 +364,9 @@ class RemoteExpressionJvmTest {
 
     @Test
     fun testCreateNamedRemoteColor_dynamicExpressionUniqueness() {
+        val rawBuffer = RemoteComposeBuffer().apply { header(100, 100, 1f, 0L) }
         val creationState =
-            RemoteComposeCreationState().apply {
-                // KMP (rc-players): the fork's writer for
-                // `RemoteComposeWriter(RcPlatformServices.None)`.
-                document = testDocumentWriter()
-            }
+            RemoteComposeCreationState().apply { document = createBufferBackedWriter(rawBuffer) }
         val dynamicExpr =
             RemoteColor.rgb(
                 red = RemoteFloat.createNamedRemoteFloat("r", 0.5f),
@@ -331,16 +376,14 @@ class RemoteExpressionJvmTest {
         val namedColor1 = RemoteColor.createNamedRemoteColor("color1", dynamicExpr)
         val namedColor2 = RemoteColor.createNamedRemoteColor("color2", dynamicExpr)
 
-        val id1 = namedColor1.getIdForCreationState(creationState)
-        val id2 = namedColor2.getIdForCreationState(creationState)
+        val id1 = creationState.getId(namedColor1)
+        val id2 = creationState.getId(namedColor2)
 
         assertThat(id1).isNotEqualTo(id2)
 
-        // KMP (rc-players): the Kotlin writer has no `RemoteComposeBuffer`; AndroidX's reader is
-        // given the bytes it wrote.
-        val buffer = creationState.androidxBuffer()
+        rawBuffer.buffer.index = 0
         val operations = ArrayList<Operation>()
-        buffer.inflateFromBuffer(operations)
+        rawBuffer.inflateFromBuffer(operations)
 
         val colorExpressions = operations.filterIsInstance<ColorExpression>()
         assertThat(colorExpressions.any { it.mId == id1 }).isTrue()
@@ -391,7 +434,7 @@ class RemoteExpressionJvmTest {
 
         val continuousSecFloat = RemoteTimeVariables.continuousSeconds
         val longExpr = RemoteLong.fromLowHigh(continuousSecFloat.toRemoteInt(), 0.ri)
-        assertThat(longExpr.toDebugString())
+        assertThat(longExpr.toString())
             .isEqualTo("fromLowHigh(context:continuous_sec.toRemoteInt(), 0)")
     }
 
@@ -401,5 +444,78 @@ class RemoteExpressionJvmTest {
         assertThat(RemoteOffset.Zero.y.constantValue).isEqualTo(0f)
         assertThat(RemoteOffset.Infinite.x.constantValue).isEqualTo(Float.POSITIVE_INFINITY)
         assertThat(RemoteOffset.Infinite.y.constantValue).isEqualTo(Float.POSITIVE_INFINITY)
+    }
+
+    @Test
+    fun testUnsupportedRemoteValue_throwsIllegalArgumentException() {
+        val state = RemoteComposeCreationState()
+        val unsupported =
+            object : RemoteValue<Float> {
+                override val constantValueOrNull: Float? = null
+            }
+        val unsupportedMutable =
+            object : MutableRemoteValue<Float> {
+                override val constantValueOrNull: Float? = null
+            }
+
+        assertThrows(IllegalArgumentException::class.java) { unsupported.cacheKey }
+        assertThrows(IllegalArgumentException::class.java) { state.asEncoded(unsupported) }
+        assertThrows(IllegalArgumentException::class.java) {
+            state.asEncodedMutable(unsupportedMutable)
+        }
+        assertThat(1f.rf == unsupported).isFalse()
+        assertThat(unsupported == 1f.rf).isFalse()
+        assertThrows(IllegalArgumentException::class.java) {
+            state.getId(unsupported)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            state.getLongId(unsupported)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            state.getFloatId(unsupported)
+        }
+    }
+
+    @Test
+    fun testMaybeVariableFloat_andNanEncoding_negativeQuietNanNotVariable() {
+        val negativeQuietNanBits = 0xFFC00000.toInt()
+        val negativeQuietNan = MaybeVariableFloat.fromRawBits(negativeQuietNanBits)
+        assertThat(negativeQuietNan.isVariable).isFalse()
+        assertThat(negativeQuietNan.variableId).isEqualTo(-1)
+        assertThat(NanEncoding.isNan(Float.fromBits(negativeQuietNanBits))).isFalse()
+        assertThat(NanEncoding.idFromNan(Float.fromBits(negativeQuietNanBits))).isEqualTo(-1)
+
+        assertThat(MaybeVariableFloat.NaN.isVariable).isFalse()
+        assertThat(MaybeVariableFloat.NaN.variableId).isEqualTo(-1)
+
+        val negInf = MaybeVariableFloat.literal(Float.NEGATIVE_INFINITY)
+        assertThat(negInf.isVariable).isFalse()
+        assertThat(negInf.variableId).isEqualTo(-1)
+
+        for (id in intArrayOf(1, 42, NanEncoding.START_ARRAY_ID, NanEncoding.ID_MASK)) {
+            val variable = MaybeVariableFloat.variable(id)
+            assertThat(variable.isVariable).isTrue()
+            assertThat(variable.variableId).isEqualTo(id)
+            assertThat(NanEncoding.isNan(variable.floatValue)).isTrue()
+            assertThat(NanEncoding.idFromNan(variable.floatValue)).isEqualTo(id)
+        }
+
+        // Hardware-quieted NaN with non-zero 22-bit payload still decodes to the same variable ID.
+        val quietedVar = MaybeVariableFloat.fromRawBits(negativeQuietNanBits or 42)
+        assertThat(quietedVar.isVariable).isTrue()
+        assertThat(quietedVar.variableId).isEqualTo(42)
+
+        // Long-encoded ID bounds check (lower and upper 32-bit signed int limit).
+        val maxEncoded = NanEncoding.encodeLongId(Int.MAX_VALUE)
+        assertThat(NanEncoding.isLongId(maxEncoded)).isTrue()
+        assertThat(NanEncoding.decodeLongId(maxEncoded)).isEqualTo(Int.MAX_VALUE)
+        val overflowEncoded = maxEncoded + 1L
+        assertThat(NanEncoding.isLongId(overflowEncoded)).isFalse()
+        assertThrows(IllegalArgumentException::class.java) {
+            NanEncoding.decodeLongId(overflowEncoded)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            NanEncoding.decodeLongId(NanEncoding.LONG_ID_OFFSET - 1L)
+        }
     }
 }

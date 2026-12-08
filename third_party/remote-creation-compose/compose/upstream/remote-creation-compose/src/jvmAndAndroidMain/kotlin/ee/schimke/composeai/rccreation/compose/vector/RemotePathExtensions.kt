@@ -17,6 +17,7 @@
 package ee.schimke.composeai.rccreation.compose.vector
 
 import ee.schimke.composeai.rccreation.compose.path.RemotePath
+import ee.schimke.composeai.rccreation.compose.state.InternalRemoteStateScope
 import ee.schimke.composeai.rccreation.compose.state.RemoteFloat
 import ee.schimke.composeai.rccreation.compose.state.RemoteStateScope
 
@@ -26,8 +27,8 @@ internal class RemotePathExtensions(private val creationState: RemoteStateScope)
         moveTo(x.floatId, y.floatId)
     }
 
-    private inline fun withScope(function: RemoteStateScope.() -> Unit) {
-        with(creationState, function)
+    private inline fun withScope(function: InternalRemoteStateScope.() -> Unit) {
+        with(creationState as InternalRemoteStateScope, function)
     }
 
     fun RemotePath.rMoveTo(dx: RemoteFloat, dy: RemoteFloat) = withScope {

@@ -18,7 +18,7 @@
     /// Right of every input (120 wide) and below the one-input documents' components, so a tap
     /// there closes the editor.
     let pointOutsideEveryComponent = CGPoint(x: 150, y: 96)
-    private let compositionText = "漢字"
+    let compositionText = "漢字"
     /// Text the single-line field cannot hold, which the core's text input rule refuses.
     let textTheFieldCannotHold = "two\nlines"
     /// When the sibling canvas of ``Document/named(branches:siblingDrawTime:actionComponentID:clickAreaOverInput:)``
@@ -168,7 +168,7 @@
       }
     }
 
-    @Test func budgetRefusalLeavesEveryFixedTextPlacementUntouched() async throws {
+    @Test func aBudgetRefusalLeavesFixedSizeLabelsUntouched() async throws {
       let limits = try RemoteComposeNativeExecutionLimits(maximumTextBytes: 40)
       let draftOverTheLimit = String(repeating: "x", count: 30)
       var errors: [RemoteComposeNativePlayerError] = []
@@ -423,13 +423,13 @@
     @Test func aTapOnTheOutgoingDocumentOpensNoEditorInTheNextOne() async throws {
       let (view, window, document) = try await openEditable(data: Document.named())
       defer { window.isHidden = true }
-      let loadEditorState = try #require(view.textEditor.loadEditorState)
+      let loadEditorText = try #require(view.textEditor.loadEditorText)
       var heldOpen: CheckedContinuation<Void, Never>?
       var finishedLoads = 0
-      view.textEditor.loadEditorState = { componentID in
+      view.textEditor.loadEditorText = { componentID in
         await withCheckedContinuation { heldOpen = $0 }
         defer { finishedLoads += 1 }
-        return await loadEditorState(componentID)
+        return await loadEditorText(componentID)
       }
       let label = try label(in: document)
       let installedBeforeLoad = view.installedFrameCount
@@ -453,11 +453,11 @@
       let (view, window, document) = try await openEditable(
         data: Document.named(siblingDrawTime: siblingDrawTime))
       defer { window.isHidden = true }
-      let loadEditorState = try #require(view.textEditor.loadEditorState)
+      let loadEditorText = try #require(view.textEditor.loadEditorText)
       var heldOpen: CheckedContinuation<Void, Never>?
-      view.textEditor.loadEditorState = { componentID in
+      view.textEditor.loadEditorText = { componentID in
         await withCheckedContinuation { heldOpen = $0 }
-        return await loadEditorState(componentID)
+        return await loadEditorText(componentID)
       }
       let label = try label(in: document)
       document.handleTap(at: try pointInRoot(center(of: label), of: label, in: document))
@@ -476,87 +476,17 @@
       #expect(try self.label(in: mountedDocument(in: view)).isHidden)
     }
 
-    @Test func activatingTheInputsLabelForAccessibilityOpensTheEditor() async throws {
-      let (_, window, document) = try await openEditable(data: Document.named())
-      defer { window.isHidden = true }
-      let label = try label(in: document)
-      #expect(readingOrder(of: document).contains { $0 === label })
-
-      #expect(label.accessibilityActivate())
-
-      try await waitUntil("activation opens the editor") {
-        descendants(of: document).contains { $0 is UITextField && $0.isFirstResponder }
-      }
-      #expect(label.isHidden)
-    }
-
-    @Test func activatingAnotherInputsLabelMovesTheEditorAndKeepsTheFirstDraft() async throws {
-      let (_, window, document) = try await openEditable(data: Document.twoInputs())
-      defer { window.isHidden = true }
-      let firstLabel = try label(in: document)
-      let secondLabel = try #require(
-        textLabel(in: document, componentID: Document.secondLabelComponentID))
-      let firstEditor = try await startEditing(document, on: firstLabel)
-      firstEditor.text = "first draft"
-
-      #expect(secondLabel.accessibilityActivate())
-
-      try await waitUntil("the editor opens over the second input") { secondLabel.isHidden }
-      let fields = descendants(of: document).compactMap { $0 as? UITextField }
-      #expect(fields.count == 1)
-      #expect(fields.first?.text == Document.secondInitialText)
-      #expect(!firstLabel.isHidden)
-      try await waitUntil("the first input's draft reaches the document") {
-        firstLabel.text == "first draft"
-      }
-    }
-
-    @Test func activatingALabelOutsideAnInputKeepsUIKitsDefault() async throws {
-      let (_, window, document) = try await openEditable(data: Document.named())
-      defer { window.isHidden = true }
-
-      #expect(try !mirror(in: document).accessibilityActivate())
-
-      #expect(!descendants(of: document).contains { $0 is UITextField })
-    }
-
-    @Test func activatingALabelInsideAClickableBoxInTheInputKeepsUIKitsDefault() async throws {
-      let (_, window, document) = try await openEditable(data: Document.labelInsideClickableBox())
-      defer { window.isHidden = true }
-      let label = try label(in: document)
-      let enclosing = enclosingComponents(of: label)
-      let boxDepth = try #require(enclosing.firstIndex { $0.handlesTap })
-      let inputDepth = try #require(enclosing.firstIndex { $0.isTextInput })
-      #expect(boxDepth < inputDepth)
-
-      #expect(!label.accessibilityActivate())
-
-      #expect(!descendants(of: document).contains { $0 is UITextField })
-    }
-
-    @Test func theOpenFieldStaysInTheReadingOrderUnderMergedSemantics() async throws {
-      let (_, window, document) = try await openEditable(
-        data: Document.describedInput(mode: NativeSwiftAccessibilityMode.merge))
-      defer { window.isHidden = true }
-      let label = try label(in: document)
-      #expect(!readingOrder(of: document).contains { $0 === label })
-
-      let editor = try await startEditing(document, on: label)
-
-      #expect(readingOrder(of: document).contains { $0 === editor })
-    }
-
     @Test func aSecondOpenRequestReplacesTheFirstAndOpensOneField() async throws {
       let (view, window, document) = try await openEditable(data: Document.named())
       defer { window.isHidden = true }
       let label = try label(in: document)
       let labelCenter = try pointInRoot(center(of: label), of: label, in: document)
-      let loadEditorState = try #require(view.textEditor.loadEditorState)
+      let loadEditorText = try #require(view.textEditor.loadEditorText)
       var loadedStates = 0
-      view.textEditor.loadEditorState = { componentID in
-        let state = await loadEditorState(componentID)
+      view.textEditor.loadEditorText = { componentID in
+        let text = await loadEditorText(componentID)
         loadedStates += 1
-        return state
+        return text
       }
 
       view.textEditor.beginEditing(at: labelCenter)
@@ -592,7 +522,7 @@
         data: Document.named(clickAreaOverInput: true))
       defer { window.isHidden = true }
       let label = try label(in: document)
-      #expect(label.accessibilityActivate())
+      #expect(try idleElement(in: document).accessibilityActivate())
       try await waitUntil("activation opens the editor") { label.isHidden }
       var clickAreaTaps = 0
       view.onInputApplied = { input in
@@ -670,49 +600,6 @@
       let status = textLabel(
         in: try mountedDocument(in: view), componentID: Document.statusComponentID)
       #expect(status?.text == Document.tappedStatus)
-    }
-
-    // MARK: Fixed text placements
-
-    @Test(arguments: [TextInputTestDocument.Mirror.fixedSize, .wrapping])
-    func successiveEditsPreserveUnrelatedLayoutOnlyForFixedText(
-      mirror mirrorLayout: TextInputTestDocument.Mirror
-    ) async throws {
-      let (view, window, document) = try await openEditable(
-        data: Document.fixedText(mirror: mirrorLayout))
-      defer { window.isHidden = true }
-      let label = try label(in: document)
-      let mirror = try mirror(in: document)
-      let editor = try await startEditing(document, on: label)
-      let root = try #require(document.subviews.first as? NativeComponentView)
-      let unrelated = try #require(root.descendant(withID: Document.unrelatedBoxID))
-      let originalFrame = unrelated.frame
-      let originalMirrorWidth = try #require(mirror.superview).frame.width
-      let unusedProposal = CGSize(width: 3_141, height: 2_718)
-      let cachedSize = CGSize(width: 12, height: 34)
-      let keepsLayout = mirrorLayout == .fixedSize
-
-      for draft in ["s", "longer draft"] {
-        unrelated.layoutCache.store(cachedSize, for: unusedProposal)
-
-        type(draft, into: editor)
-
-        try await waitUntil("the ordinary text input path admits this edit") {
-          mirror.text == draft && !view.hasOutstandingInput
-        }
-        view.layoutIfNeeded()
-        #expect(editor.isFirstResponder)
-        #expect(label.isHidden)
-        #expect(document.accessibilityElements?.contains { ($0 as? UIView) === mirror } == true)
-        #expect(unrelated.layoutCache.size(for: unusedProposal) == (keepsLayout ? cachedSize : nil))
-        if keepsLayout {
-          #expect(unrelated.frame == originalFrame)
-          #expect(mirror.superview?.frame.width == originalMirrorWidth)
-        }
-      }
-      if !keepsLayout {
-        #expect(mirror.superview?.frame.width != originalMirrorWidth)
-      }
     }
 
     // MARK: - Test utilities
@@ -837,6 +724,15 @@
 
     func mirror(in document: NativeDocumentView) throws -> UILabel {
       try #require(textLabel(in: document, componentID: Document.mirrorComponentID))
+    }
+
+    /// The VoiceOver element of the idle input `componentID` in `document`.
+    func idleElement(
+      in document: NativeDocumentView, inputID componentID: Int = Document.inputComponentID
+    ) throws -> UIAccessibilityElement {
+      try #require(
+        readingOrder(of: document).lazy.compactMap { $0 as? UIAccessibilityElement }
+          .first { $0.accessibilityIdentifier == "rc-native-idle-text-input-\(componentID)" })
     }
 
     /// The elements VoiceOver reads in `document`, in order.
