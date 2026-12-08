@@ -46,6 +46,8 @@ FIELD_A = "keyboard-check-field-a"
 FIELD_B = "keyboard-check-field-b"
 EDITOR_PREFIX = "rc-native-text-input-"
 IDLE_INPUT_PREFIX = "rc-native-idle-text-input-"
+# The idb describe-all key of an element's accessibility value.
+AX_VALUE = "AXValue"
 LABEL_PREFIX = "rc-native-text-"
 # Component ids of TextInputTestDocument.twoInputs(), which the screen plays.
 FIRST_INPUT, MIRROR, SECOND_INPUT = 3, 5, 11
@@ -291,7 +293,7 @@ def find(elements: list[dict], identifier: str, prefix: bool = False) -> dict | 
 def text_of(element: dict | None) -> str | None:
     if element is None:
         return None
-    return element.get("AXValue") or element.get("AXLabel") or ""
+    return element.get(AX_VALUE) or element.get("AXLabel") or ""
 
 
 def field_state(element: dict | None) -> str | None:
@@ -309,7 +311,8 @@ def input_state(elements: list[dict], input_id: int) -> str | None:
         # An open editor that lost first responder is a bug of its own, not an idle input.
         return state if state.startswith("editing") else f"open but not editing {text_of(editor)}"
     element = find(elements, f"{IDLE_INPUT_PREFIX}{input_id}")
-    return None if element is None else idle(element.get("AXValue") or "")
+    # Its label is the input's semantics, never its text.
+    return None if element is None else idle(element.get(AX_VALUE) or "")
 
 
 def screen_of(elements: list[dict]) -> Screen:

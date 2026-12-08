@@ -1,10 +1,7 @@
 import Foundation
 
-/// The drafts a text editor queued for its document and the answers to them: the text the document
-/// holds for the open field, and whether any answer is still outstanding.
-///
-/// An editor opens only once every draft is answered, so it reads the text its predecessor's last
-/// draft left; one ledger therefore serves every edit of one editor.
+/// The drafts a text editor queued and the document's answers: the text the document holds for the
+/// open field, and whether an answer is outstanding. One serves every edit of one editor.
 @MainActor
 final class NativeTextDraftLedger {
   /// Drafts queued and not answered yet.
