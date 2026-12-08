@@ -70,7 +70,7 @@ extension NativeAnimatedLayoutItem {
   /// The views of this subtree whose motion runs, by component id in document order: a host
   /// collects them before it updates or rebuilds the tree, then `adoptLayoutAnimations(_:)`.
   func movingLayoutViews() -> [Int: ArraySlice<Self>] {
-    var moving: [Int: ArraySlice<Self>] = [:]
+    var moving: [Int: ArraySlice<Self>] = [:]  // lint-ok: filled through its subscript below
     forEachInSubtree { view in
       guard view.layoutAnimations != nil, view.boundsState?.isMoving == true else { return }
 
@@ -79,10 +79,8 @@ extension NativeAnimatedLayoutItem {
     return moving
   }
 
-  /// Hands each of `moving`'s motions whose view left this subtree to the new view here that shows
-  /// the same component, so a motion survives the host rebuilding or moving its views: AndroidX
-  /// components are not rebuilt with their views. Views of a repeated id pair up in document
-  /// order. O(views in this subtree); a host calls it only while something moves.
+  /// Hands the motions in `moving` whose views left this subtree to its new views of the same
+  /// components, in order for a repeated id: AndroidX does not rebuild components with views.
   func adoptLayoutAnimations(_ moving: [Int: ArraySlice<Self>]) {
     guard !moving.isEmpty else { return }
 
