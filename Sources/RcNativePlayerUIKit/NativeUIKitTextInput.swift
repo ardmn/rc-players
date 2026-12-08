@@ -11,15 +11,13 @@
     let field: NativeTextInputField
     /// The TextInputLayout being edited.
     let componentID: Int
-    /// The bound label the field covers while it is open; nil for an input without one.
-    let labelComponentID: Int?
     weak var target: NativeComponentView?
+    /// The bound label the field covers while it is open; nil for an input without one.
     weak var label: NativeTextLabel?
 
     init(field: NativeTextInputField, target: NativeComponentView, label: NativeTextLabel?) {
       self.field = field
       componentID = target.textInputComponentID
-      labelComponentID = label == nil ? nil : target.boundLabelComponentID
       self.target = target
       self.label = label
     }
