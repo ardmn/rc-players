@@ -296,7 +296,7 @@
       #expect(voiceOver.layoutChangeTargets.contains { $0 === editor })
     }
 
-    @Test func closingTheFieldVoiceOverIsOnMovesVoiceOverToTheIdleInput() async throws {
+    @Test func returnOnTheFieldVoiceOverIsOnMovesVoiceOverToTheIdleInput() async throws {
       let (view, window, document) = try await openEditable(data: Document.named())
       defer { window.isHidden = true }
       let editor = try await startEditing(document, on: label(in: document))
@@ -304,10 +304,40 @@
       view.textEditor.voiceOver = voiceOver.access
 
       _ = editor.delegate?.textFieldShouldReturn?(editor)
+      try await waitUntilRemoved(editor)
 
       let idle = try idleElement(in: document)
       #expect(voiceOver.layoutChangeTargets.count == 1)
       #expect(voiceOver.layoutChangeTargets.first === idle)
+    }
+
+    @Test func editingEndedWithoutReturnMovesVoiceOverStillOnTheFieldToTheIdleInput() async throws {
+      let (view, window, document) = try await openEditable(data: Document.named())
+      defer { window.isHidden = true }
+      let editor = try await startEditing(document, on: label(in: document))
+      let voiceOver = RecordedVoiceOver(focusedElement: editor)
+      view.textEditor.voiceOver = voiceOver.access
+
+      editor.delegate?.textFieldDidEndEditing?(editor)
+      try await waitUntilRemoved(editor)
+
+      let idle = try idleElement(in: document)
+      #expect(voiceOver.layoutChangeTargets.count == 1)
+      #expect(voiceOver.layoutChangeTargets.first === idle)
+    }
+
+    @Test func voiceOverFollowingFocusOffTheFieldStaysWhereItWent() async throws {
+      let (view, window, document) = try await openEditable(data: Document.named())
+      defer { window.isHidden = true }
+      let editor = try await startEditing(document, on: label(in: document))
+      let voiceOver = RecordedVoiceOver(focusedElement: editor)
+      view.textEditor.voiceOver = voiceOver.access
+
+      editor.delegate?.textFieldDidEndEditing?(editor)
+      voiceOver.focusedElement = UIAccessibilityElement(accessibilityContainer: document)
+      try await waitUntilRemoved(editor)
+
+      #expect(voiceOver.layoutChangeTargets.isEmpty)
     }
 
     @Test func closingTheFieldAfterVoiceOverMovedOnLeavesVoiceOverWhereItIs() async throws {
@@ -318,19 +348,8 @@
       let voiceOver = RecordedVoiceOver(focusedElement: otherElement)
       view.textEditor.voiceOver = voiceOver.access
 
-      _ = editor.delegate?.textFieldShouldReturn?(editor)
-
-      #expect(voiceOver.layoutChangeTargets.isEmpty)
-    }
-
-    @Test func tabbingOffTheFieldLeavesVoiceOverWhereFocusWent() async throws {
-      let (view, window, document) = try await openEditable(data: Document.named())
-      defer { window.isHidden = true }
-      let editor = try await startEditing(document, on: label(in: document))
-      let voiceOver = RecordedVoiceOver(focusedElement: editor)
-      view.textEditor.voiceOver = voiceOver.access
-
       editor.delegate?.textFieldDidEndEditing?(editor)
+      try await waitUntilRemoved(editor)
 
       #expect(voiceOver.layoutChangeTargets.isEmpty)
     }
@@ -343,21 +362,39 @@
       view.textEditor.voiceOver = voiceOver.access
 
       view.allowsDocumentTextEditing = false
+      try await waitUntilRemoved(editor)
 
       #expect(voiceOver.layoutChangeTargets.isEmpty)
     }
 
-    @Test func returningFromAFieldWhoseInputIsHiddenLeavesVoiceOverWhereItIs() async throws {
+    @Test func closingAFieldWhoseInputIsHiddenLeavesVoiceOverWhereItIs() async throws {
       let (view, window, document) = try await openEditable(data: Document.named())
       defer { window.isHidden = true }
       let editor = try await startEditing(document, on: label(in: document))
       let voiceOver = RecordedVoiceOver(focusedElement: editor)
       view.textEditor.voiceOver = voiceOver.access
 
-      try textInput(in: document).isHidden = true
+      try #require(textInput(in: document).superview).isHidden = true
       _ = editor.delegate?.textFieldShouldReturn?(editor)
+      try await waitUntilRemoved(editor)
 
       #expect(voiceOver.layoutChangeTargets.isEmpty)
+    }
+
+    @Test func closingAFieldAsAnotherOpensLeavesVoiceOverToTheNewField() async throws {
+      let (view, window, document) = try await openEditable(data: Document.twoInputs())
+      defer { window.isHidden = true }
+      let secondLabel = try #require(
+        textLabel(in: document, componentID: Document.secondLabelComponentID))
+      let first = try await startEditing(document, on: label(in: document))
+      let voiceOver = RecordedVoiceOver(focusedElement: first)
+      view.textEditor.voiceOver = voiceOver.access
+
+      let second = try await startEditing(document, on: secondLabel)
+      try await waitUntilRemoved(first)
+
+      #expect(voiceOver.layoutChangeTargets.count == 1)
+      #expect(voiceOver.layoutChangeTargets.first === second)
     }
 
     // MARK: Composed text and component actions
@@ -499,24 +536,29 @@
 
     // MARK: Utilities
 
-    /// A VoiceOver stand-in whose cursor stays on `focusedElement` and that records the targets of
+    /// A VoiceOver stand-in whose cursor is on `focusedElement` and that records the targets of
     /// layout-change notifications.
     @MainActor
     private final class RecordedVoiceOver {
       private(set) var layoutChangeTargets: [AnyObject] = []
-      private let focusedElement: AnyObject?
+      var focusedElement: AnyObject?
 
       init(focusedElement: AnyObject?) { self.focusedElement = focusedElement }
 
       var access: NativeVoiceOverAccess {
         NativeVoiceOverAccess(
-          focusedElement: { [focusedElement] in focusedElement },
+          focusedElement: { [weak self] in self?.focusedElement },
           post: { [weak self] notification, target in
             if notification == .layoutChanged, let target = target as AnyObject? {
               self?.layoutChangeTargets.append(target)
             }
           })
       }
+    }
+
+    /// Waits for the main-queue turn after a close, when a closed field leaves its input.
+    private func waitUntilRemoved(_ field: UITextField) async throws {
+      try await waitUntil("the closed field leaves its input") { field.superview == nil }
     }
 
     /// The element VoiceOver reaches for ``TextInputTestDocument/mergedBoxID``.

@@ -396,12 +396,10 @@
     /// Callers run inside UIKit callbacks (delegate, gesture, focus, layout) or host calls made from
     /// them, and the focus system raises when its focused item leaves the window mid-update.
     ///
-    /// - Parameters:
-    ///   - discardingDraft: Drop the field's text. Otherwise the marked text is committed first and
-    ///     the newest draft is queued, since UIKit would commit it on resign after the editor let go.
-    ///   - returningVoiceOver: The user closed the field from it, so VoiceOver on the field moves to
-    ///     the idle input. Other closes (Tab, the host) leave VoiceOver where focus went.
-    func end(discardingDraft: Bool = false, returningVoiceOver: Bool = false) {
+    /// - Parameter discardingDraft: Drop the field's text. Otherwise the marked text is committed
+    ///   first and the newest draft is queued, since UIKit would commit it on resign after the
+    ///   editor let go.
+    func end(discardingDraft: Bool = false) {
       if case .opening(_, let task) = state { task.cancel() }
       guard let edit else {
         state = .idle
@@ -412,21 +410,28 @@
         offer(edit)
       }
       state = .idle
-      let voiceOverIsOnField =
-        returningVoiceOver
-        && (voiceOver.focusedElement() as? UIView)?.isDescendant(of: edit.field) == true
       edit.field.delegate = nil
       edit.field.resignFirstResponder()
       // Not drawn over the label meanwhile. A focus update runs within one main-queue turn.
       edit.field.alpha = 0
-      DispatchQueue.main.async { [field = edit.field] in field.removeFromSuperview() }
+      DispatchQueue.main.async { [weak self, field = edit.field, weak target = edit.target] in
+        // Read after the focus update, so VoiceOver that followed a Tab stays where it went.
+        let voiceOverStayedOnField =
+          (self?.voiceOver.focusedElement() as? UIView)?.isDescendant(of: field) == true
+        field.removeFromSuperview()
+        if voiceOverStayedOnField, let target { self?.moveVoiceOver(toIdle: target) }
+      }
       edit.label?.isHidden = false
       documentView?.publishAccessibilityElements()
-      if voiceOverIsOnField, let target = edit.target, target.isShownTextInput,
-        isVisibleInDocument(target)
-      {
-        voiceOver.post(.layoutChanged, target.textInputElement)
-      }
+    }
+
+    /// Moves VoiceOver to `target`'s idle element, if the document still lists it and no other
+    /// field is opening, which takes VoiceOver itself.
+    private func moveVoiceOver(toIdle target: NativeComponentView) {
+      guard isEnabled, case .idle = state, target.isTextInput,
+        isVisibleInDocument(target.fieldAnchor)
+      else { return }
+      voiceOver.post(.layoutChanged, target.textInputElement)
     }
 
     @objc func fieldTextDidChange() {
@@ -459,7 +464,7 @@
     // MARK: UITextFieldDelegate
 
     func textFieldShouldReturn(_ textField: UITextField) -> Bool {
-      end(returningVoiceOver: true)
+      end()
       return true
     }
 
