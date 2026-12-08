@@ -132,6 +132,28 @@ enum TextInputTestDocument {
     return wire.data
   }
 
+  /// The float variable holding the input's text length in ``mirrorSizedByTextLength()``.
+  static let textLengthID = 35
+
+  /// The input and its label, then a mirror whose font size is the input text's length, so an
+  /// empty text resolves a zero font size, which the core refuses.
+  static func mirrorSizedByTextLength() -> Data {
+    let wire = NativeTestWire()
+    wire.header(width: documentWidth, height: documentHeight)
+    wire.string(id: inputTextID, initialText)
+    wire.textLength(id: textLengthID, of: inputTextID)
+    wire.beginRoot()
+    wire.beginColumn(id: columnID, spacing: columnSpacing)
+    wire.beginSingleLineTextInput(
+      id: inputComponentID, editing: inputTextID, width: inputWidth, height: inputHeight)
+    wire.singleLineCoreText(
+      id: labelComponentID, reading: inputTextID, fontSize: labelFontSize, width: labelWidth)
+    wire.end()
+    wire.coreText(id: mirrorComponentID, reading: inputTextID, fontSizeVariable: textLengthID)
+    wire.end(2)
+    return wire.data
+  }
+
   /// The input, its label and the mirror, then a second input with its own string and label.
   static func twoInputs() -> Data {
     let wire = NativeTestWire()
@@ -465,6 +487,20 @@ extension NativeTestWire {
     u8(Property.fontSize).float(fontSize)
     u8(Property.maxLines).int(1)
     exactSize(width: width, height: height)
+    end()
+  }
+
+  /// The float variable `id` holding the length of string `textID`.
+  func textLength(id: Int, of textID: Int) { u8(Op.textLength).int(id).int(textID) }
+
+  /// A `CoreText` `id` showing string `textID` at the font size held by float variable
+  /// `fontSizeVariable`; then its container end.
+  func coreText(id: Int, reading textID: Int, fontSizeVariable: Int) {
+    typealias Property = NativeSwiftTextProperty
+    let propertyCount = 2
+    u8(Op.coreText).int(textID).u16(propertyCount)
+    u8(Property.componentID).int(id)
+    u8(Property.fontSize).int(Self.reference(fontSizeVariable))
     end()
   }
 

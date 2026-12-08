@@ -248,6 +248,21 @@
       #expect(mirror.text == Document.initialText)
     }
 
+    @Test func anEditWhoseFrameCannotResolveIsReportedAndKeepsTheDocumentText() async throws {
+      var errors: [RemoteComposeNativePlayerError] = []
+      let (_, window, document) = try await openEditable(
+        data: Document.mirrorSizedByTextLength(), onError: { errors.append($0) })
+      defer { window.isHidden = true }
+      let editor = try await startEditing(document, on: label(in: document))
+
+      type("", into: editor)
+
+      try await waitUntil("the resolution failure is reported through onError") { !errors.isEmpty }
+      _ = editor.delegate?.textFieldShouldReturn?(editor)
+      let reopened = try await startEditing(document, on: label(in: document))
+      #expect(reopened.text == Document.initialText)
+    }
+
     @Test func anInputHoldingMultilineTextReportsWhyItDoesNotOpen() async throws {
       var errors: [RemoteComposeNativePlayerError] = []
       let (view, window, _) = try await openEditable(
