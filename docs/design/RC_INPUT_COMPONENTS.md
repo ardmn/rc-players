@@ -46,8 +46,10 @@ AndroidX `TextInputLayout.onClick`, the input's semantics' enabled state does no
 opening. VoiceOver reads an idle input as one element whose value is its text and whose label is
 its semantics without that text. Activating it opens the editor. Activating a merged ancestor
 offers the click to its content top-most first, as AndroidX `Component.onClick` does: an input
-reached before any component with a tap opens, otherwise the ancestor's own action runs. The
-open field announces the same label and stays reachable under merged semantics. With a hardware keyboard, an idle input takes focus as a `UITextField` does: Tab or
+reached before any component with a tap opens; otherwise the element's activation runs as it does
+without inputs. The open field announces the same label and stays reachable under merged
+semantics, and VoiceOver moves to it as it opens and back to the input when it closes under the
+cursor. With a hardware keyboard, an idle input takes focus as a `UITextField` does: Tab or
 Shift-Tab onto it opens the editor, and Tab or Shift-Tab from the field moves on to its neighbours.
 Turning editing off closes the field, and no draft is applied after that, queued ones included.
 The text stays with the active document session. Other text input options are outside this UIKit

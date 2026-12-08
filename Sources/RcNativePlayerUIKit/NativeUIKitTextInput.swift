@@ -85,6 +85,16 @@
 
   /// What VoiceOver hears for a text input besides its value, resolved on every read by both the
   /// idle element and the open field, so the two never drift.
+  /// Where VoiceOver's cursor is, and how to tell it the screen changed.
+  struct NativeVoiceOverAccess {
+    var focusedElement: @MainActor () -> Any? = {
+      UIAccessibility.focusedElement(using: .notificationVoiceOver)
+    }
+    var post: @MainActor (UIAccessibility.Notification, Any?) -> Void = {
+      UIAccessibility.post(notification: $0, argument: $1)
+    }
+  }
+
   struct NativeTextInputSemantics {
     /// The input's semantic label without the text its bound label draws, which is the value.
     var label: String?
@@ -125,6 +135,8 @@
       }
     }
     var loadEditorText: LoadEditorText?
+    /// VoiceOver's focus and notifications; tests replace them.
+    var voiceOver = NativeVoiceOverAccess()
     var submitDraft: SubmitDraft?
     /// Reports why an input cannot be edited, such as text the field cannot hold.
     var reportRefusal: (@MainActor (_ reason: String) -> Void)?
@@ -197,10 +209,12 @@
       state = .idle
     }
 
-    /// Commits marked IME text and queues the field's text, keeping the editor open, so a document
-    /// action dispatched next reads it, as AndroidX's EditText writes composing text on every
-    /// change. A touch at `point` (in `componentID`'s coordinates) on the field commits nothing:
-    /// it edits the composition, and AndroidX dismisses the editor only on a touch outside it.
+    /// Commits marked IME text and queues the field's text, so a document action dispatched next
+    /// reads it, as AndroidX's EditText writes composing text on every change.
+    ///
+    /// - Parameters:
+    ///   - point: A touch here that the field receives commits nothing: it edits the composition.
+    ///   - componentID: The component whose coordinates `point` is in.
     func commitComposition(
       unlessTouchedAt point: NativeSwiftPointerSample? = nil, in componentID: Int? = nil
     ) {
@@ -273,7 +287,7 @@
       }
       label?.isHidden = true
       documentView?.publishAccessibilityElements()
-      UIAccessibility.post(notification: .layoutChanged, argument: field)
+      voiceOver.post(.layoutChanged, field)
     }
 
     // MARK: Document updates
@@ -383,9 +397,7 @@
     /// - Parameter discardingDraft: Drop the field's text. Otherwise the marked text is committed
     ///   first and the newest draft is queued, since UIKit would commit it on resign after the
     ///   editor let go.
-    /// - Parameter movingVoiceOverToTheInput: Point VoiceOver at the closed input, for a close the
-    ///   user made on the field itself; elsewhere VoiceOver follows the user's own move.
-    func end(discardingDraft: Bool = false, movingVoiceOverToTheInput: Bool = false) {
+    func end(discardingDraft: Bool = false) {
       if case .opening(_, let task) = state { task.cancel() }
       guard let edit else {
         state = .idle
@@ -396,6 +408,8 @@
         offer(edit)
       }
       state = .idle
+      // VoiceOver on the field follows it to the idle input; focus already moved on stays there.
+      let voiceOverIsOnField = (voiceOver.focusedElement() as? UIView)?.isDescendant(of: edit.field)
       edit.field.delegate = nil
       edit.field.resignFirstResponder()
       // Not drawn over the label meanwhile. A focus update runs within one main-queue turn.
@@ -404,8 +418,8 @@
       edit.label?.isHidden = false
       documentView?.publishAccessibilityElements()
       // Turned off, the input lists no idle element.
-      if movingVoiceOverToTheInput, isEnabled {
-        UIAccessibility.post(notification: .layoutChanged, argument: edit.target?.textInputElement)
+      if voiceOverIsOnField == true, isEnabled {
+        voiceOver.post(.layoutChanged, edit.target?.textInputElement)
       }
     }
 
@@ -439,7 +453,7 @@
     // MARK: UITextFieldDelegate
 
     func textFieldShouldReturn(_ textField: UITextField) -> Bool {
-      end(movingVoiceOverToTheInput: true)
+      end()
       return true
     }
 

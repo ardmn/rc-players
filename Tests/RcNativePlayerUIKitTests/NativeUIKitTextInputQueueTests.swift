@@ -424,7 +424,8 @@
       return false
     }
 
-    /// A string limit the document's own strings fit in and a typed draft can pass.
+    /// A string limit with room for the document's few short strings but not for a draft of twice
+    /// this many bytes.
     private var textLimitBytes: Int { 40 }
 
     /// Writes `branch` `times` times, alternating 0 and 1, each as its own task, to fill the

@@ -786,11 +786,10 @@
 
     /// Selects the UTF-16 `offsets` of the editor's text.
     private func select(in editor: UITextField, offsets: Range<Int>) {
-      guard
-        let start = editor.position(from: editor.beginningOfDocument, offset: offsets.lowerBound),
-        let end = editor.position(from: editor.beginningOfDocument, offset: offsets.upperBound)
-      else { return }
-      editor.selectedTextRange = editor.textRange(from: start, to: end)
+      let start = editor.position(from: editor.beginningOfDocument, offset: offsets.lowerBound)
+      let end = editor.position(from: editor.beginningOfDocument, offset: offsets.upperBound)
+      #expect(start != nil && end != nil, "offsets \(offsets) lie outside \(editor.text ?? "")")
+      if let start, let end { editor.selectedTextRange = editor.textRange(from: start, to: end) }
     }
 
     private func caretOffset(in editor: UITextField) -> Int? {
@@ -799,11 +798,10 @@
 
     /// The UTF-16 offsets of the editor's selection.
     private func selectedOffsets(in editor: UITextField) -> Range<Int>? {
-      editor.selectedTextRange.map {
-        editor.offset(
-          from: editor.beginningOfDocument, to: $0.start)..<editor.offset(
-            from: editor.beginningOfDocument, to: $0.end)
-      }
+      guard let selection = editor.selectedTextRange else { return nil }
+      let start = editor.offset(from: editor.beginningOfDocument, to: selection.start)
+      let end = editor.offset(from: editor.beginningOfDocument, to: selection.end)
+      return start..<end
     }
 
     /// The editor's draft replies, held until ``release()`` so a test can act while a draft is

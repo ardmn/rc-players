@@ -283,6 +283,45 @@
       }
     }
 
+    // MARK: VoiceOver cursor
+
+    @Test func openingTheEditorMovesVoiceOverToTheField() async throws {
+      let (view, window, document) = try await openEditable(data: Document.named())
+      defer { window.isHidden = true }
+      let voiceOver = RecordedVoiceOver(focusedElement: nil)
+      view.textEditor.voiceOver = voiceOver.access
+
+      let editor = try await startEditing(document, on: label(in: document))
+
+      #expect(voiceOver.layoutChangeTargets.contains { $0 === editor })
+    }
+
+    @Test func closingTheFieldVoiceOverIsOnMovesVoiceOverToTheIdleInput() async throws {
+      let (view, window, document) = try await openEditable(data: Document.named())
+      defer { window.isHidden = true }
+      let editor = try await startEditing(document, on: label(in: document))
+      let voiceOver = RecordedVoiceOver(focusedElement: editor)
+      view.textEditor.voiceOver = voiceOver.access
+
+      _ = editor.delegate?.textFieldShouldReturn?(editor)
+
+      let idle = try idleElement(in: document)
+      #expect(voiceOver.layoutChangeTargets.count == 1)
+      #expect(voiceOver.layoutChangeTargets.first === idle)
+    }
+
+    @Test func closingTheFieldAfterVoiceOverMovedOnLeavesVoiceOverWhereItIs() async throws {
+      let (view, window, document) = try await openEditable(data: Document.named())
+      defer { window.isHidden = true }
+      let editor = try await startEditing(document, on: label(in: document))
+      let voiceOver = RecordedVoiceOver(focusedElement: try label(in: document))
+      view.textEditor.voiceOver = voiceOver.access
+
+      _ = editor.delegate?.textFieldShouldReturn?(editor)
+
+      #expect(voiceOver.layoutChangeTargets.isEmpty)
+    }
+
     // MARK: Composed text and component actions
 
     @Test func anActivatedActionReadsTheComposedTextOfTheOpenField() async throws {
@@ -421,6 +460,26 @@
     }
 
     // MARK: Utilities
+
+    /// A VoiceOver stand-in whose cursor stays on `focusedElement` and that records the targets of
+    /// layout-change notifications.
+    @MainActor
+    private final class RecordedVoiceOver {
+      private(set) var layoutChangeTargets: [AnyObject] = []
+      private let focusedElement: AnyObject?
+
+      init(focusedElement: AnyObject?) { self.focusedElement = focusedElement }
+
+      var access: NativeVoiceOverAccess {
+        NativeVoiceOverAccess(
+          focusedElement: { [focusedElement] in focusedElement },
+          post: { [weak self] notification, target in
+            if notification == .layoutChanged, let target = target as AnyObject? {
+              self?.layoutChangeTargets.append(target)
+            }
+          })
+      }
+    }
 
     /// The element VoiceOver reaches for ``TextInputTestDocument/mergedBoxID``.
     private func mergedBoxElement(in document: NativeDocumentView) throws -> UIAccessibilityElement
