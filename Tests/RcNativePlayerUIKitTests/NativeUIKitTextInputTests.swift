@@ -535,6 +535,23 @@
       #expect(label.isHidden)
     }
 
+    @Test func aTapOnAnIdleInputUnderAClickAreaRunsTheClickAreaAndOpensTheEditor() async throws {
+      let (view, window, document) = try await openEditable(
+        data: Document.named(clickAreaOverInput: true))
+      defer { window.isHidden = true }
+      let label = try label(in: document)
+      var clickAreaTaps = 0
+      view.onInputApplied = { input in
+        if case .clickAreas = input { clickAreaTaps += 1 }
+      }
+
+      document.handleTap(at: try pointInRoot(center(of: label), of: label, in: document))
+
+      try await waitUntil("the click area runs and the editor opens") {
+        clickAreaTaps == 1 && label.isHidden
+      }
+    }
+
     @Test func aTapInsideTheFieldReachesItWhenTheInputGainsALaterSubview() async throws {
       let (_, window, document) = try await openEditable(data: Document.named())
       defer { window.isHidden = true }

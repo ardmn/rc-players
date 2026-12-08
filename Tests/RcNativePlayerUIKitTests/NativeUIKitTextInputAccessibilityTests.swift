@@ -123,6 +123,20 @@
       #expect(!readingOrder(of: document).contains { $0 === (try? label(in: document)) })
     }
 
+    @Test func theIdleInputStandsInForItsBoundLabelInTheReadingOrder() async throws {
+      let (_, window, document) = try await openEditable(
+        data: Document.describedInput(mode: NativeSwiftAccessibilityMode.set))
+      defer { window.isHidden = true }
+
+      let idle = try idleElement(in: document)
+      let label = try label(in: document)
+
+      let order = readingOrder(of: document)
+
+      #expect(order.contains { $0 === idle })
+      #expect(!order.contains { $0 === label })
+    }
+
     @Test func theOpenFieldAnnouncesWhatTheIdleInputDid() async throws {
       let (_, window, document) = try await openEditable(
         data: Document.describedInput(mode: NativeSwiftAccessibilityMode.merge))

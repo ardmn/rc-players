@@ -30,6 +30,10 @@
       try await waitUntil("the queue drains") { !view.hasOutstandingInput }
       #expect(try mirror(in: mountedDocument(in: view)).text == Document.initialText)
       #expect(!descendants(of: view).contains { $0 is UITextField })
+      // Later frames resolve the session again, so they show whatever the session kept.
+      for write in switchBranches(of: view, times: 2) { #expect(await write.value) }
+      try await waitUntil("the later frames are shown") { !view.hasOutstandingInput }
+      #expect(try mirror(in: mountedDocument(in: view)).text == Document.initialText)
     }
 
     @Test func turningEditingOffWhileADraftsFrameIsValidatedAppliesNoDraft() async throws {
@@ -48,6 +52,29 @@
       // A later frame resolves the session again, so it shows whatever the session kept.
       #expect(await view.setInteger(1, for: Document.branchName))
       try await waitUntil("the branch frame is shown") { !view.hasOutstandingInput }
+      #expect(try mirror(in: mountedDocument(in: view)).text == Document.initialText)
+    }
+
+    @Test func aDraftPastTheLimitWithWritesQueuedBehindItIsRefusedAlone() async throws {
+      let limits = try RemoteComposeNativeExecutionLimits(maximumTextBytes: textLimitBytes)
+      let draftOverTheLimit = String(repeating: "x", count: 2 * textLimitBytes)
+      var errors: [RemoteComposeNativePlayerError] = []
+      let (view, window, document) = try await openEditable(
+        data: Document.named(branches: .besideInput), limits: limits,
+        onError: { errors.append($0) })
+      defer { window.isHidden = true }
+      let editor = try await startEditing(document, on: label(in: document))
+      let writesAhead = switchBranches(of: view, times: writesThatKeepADraftQueued)
+
+      let writesBehind = await Task { @MainActor in
+        type(draftOverTheLimit, into: editor)
+        return switchBranches(of: view, times: 2)
+      }.value
+
+      for write in writesAhead { _ = await write.value }
+      for write in writesBehind { #expect(await write.value) }
+      try await waitUntil("the queue drains") { !view.hasOutstandingInput }
+      #expect(errors.count == 1)
       #expect(try mirror(in: mountedDocument(in: view)).text == Document.initialText)
     }
 
@@ -396,6 +423,9 @@
       }
       return false
     }
+
+    /// A string limit the document's own strings fit in and a typed draft can pass.
+    private var textLimitBytes: Int { 40 }
 
     /// Writes `branch` `times` times, alternating 0 and 1, each as its own task, to fill the
     /// input queue ahead of an edit.

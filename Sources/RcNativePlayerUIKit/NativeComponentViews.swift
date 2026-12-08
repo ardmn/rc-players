@@ -735,17 +735,16 @@
       handleTap(at: recognizer.location(in: componentView))
     }
 
-    /// Handles a tap at `point`, in the root component's coordinates: a click area takes it,
-    /// otherwise it may open the editor on a text input. A tap outside the open input closes it.
+    /// Handles a tap at `point`, in the root component's coordinates: a tap outside the open input
+    /// closes it, then the click areas under it run and a text input there opens, as AndroidX
+    /// `CoreDocument.onClick` runs click areas before the component tree.
     func handleTap(at point: CGPoint) {
       let x = Float(point.x)
       let y = Float(point.y)
-      let inClickArea = document.clickAreas.contains { $0.contains(x: x, y: y) }
-      if let textEditor, !textEditor.keepsEditing(forTapAt: point) {
-        textEditor.end()
-        if !inClickArea { textEditor.beginEditing(at: point) }
-      }
-      if inClickArea { onClickArea(x, y) }
+      let movingEditor = textEditor.flatMap { $0.keepsEditing(forTapAt: point) ? nil : $0 }
+      movingEditor?.end()
+      if document.clickAreas.contains(where: { $0.contains(x: x, y: y) }) { onClickArea(x, y) }
+      movingEditor?.beginEditing(at: point)
     }
 
     override func didMoveToWindow() {
@@ -1880,7 +1879,7 @@
       element.componentID = behavior.componentID
       element.action = action
       // Merged content reaches VoiceOver only through this element, so it opens an input inside.
-      element.mergedOwner = descriptor.hidesDescendants ? self : nil
+      element.mergedOwner = descriptor.hidesDescendants && node.holdsTextInput ? self : nil
       // An image never gated activation on enablement; every control-backed kind did.
       element.requiresEnabledToActivate = descriptor.elementKind != .image
       element.isEnabled = descriptor.isEnabled

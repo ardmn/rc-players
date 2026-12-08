@@ -468,7 +468,7 @@
     }
 
     private func textInputText(componentID: Int) async -> String? {
-      guard let engine = openEngine, allowsDocumentTextEditing else { return nil }
+      guard let engine = openEngine else { return nil }
       let generation = self.generation
       let text = await engine.textInputText(componentID: componentID)
       return generation == self.generation ? text : nil
@@ -673,6 +673,14 @@
     func textInputLabel(withID id: Int) -> NativeTextLabel? {
       if node.componentID == id { return textLabels.first }
       return componentChildren.lazy.compactMap { $0.textInputLabel(withID: id) }.first
+    }
+  }
+
+  extension NativeNode {
+    /// Whether this node or one below it is a text input.
+    var holdsTextInput: Bool {
+      componentKind == NativeSwiftNodeSnapshot.textInputComponentKind
+        || children.contains(where: \.holdsTextInput)
     }
   }
 #endif
