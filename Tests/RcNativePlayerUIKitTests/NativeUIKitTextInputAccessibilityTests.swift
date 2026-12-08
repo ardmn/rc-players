@@ -40,19 +40,54 @@
     // MARK: Merged semantics
 
     @Test func activatingAMergedBoxOpensTheEditorOfTheInputInside() async throws {
-      let (_, window, document) = try await openEditable(data: Document.inputInMergedBox())
+      let (_, window, document) = try await openEditable(
+        data: Document.inputInBox(.mergingACaption))
       defer { window.isHidden = true }
-      let merged = try #require(
-        accessibilityElement(in: document, forComponentID: Document.mergedBoxID))
+      let merged = try mergedBoxElement(in: document)
 
       #expect(merged.accessibilityActivate())
 
-      _ = try await openField(in: document)
+      let editor = try await openField(in: document)
       #expect(try label(in: document).isHidden)
+      #expect(readingOrder(of: document).contains { $0 === editor })
+    }
+
+    @Test func activatingADescribedBoxThatDoesNotMergeOpensNoEditor() async throws {
+      let (_, window, document) = try await openEditable(
+        data: Document.inputInBox(.describedWithoutMerging))
+      defer { window.isHidden = true }
+
+      let described = try mergedBoxElement(in: document)
+
+      #expect(!described.accessibilityActivate())
+    }
+
+    @Test func aMergedBoxWhoseOnlyContentIsAnEmptyInputIsReachableAndOpensIt() async throws {
+      let (_, window, document) = try await openEditable(
+        data: Document.inputInBox(.mergingAnEmptyInput))
+      defer { window.isHidden = true }
+
+      let merged = try mergedBoxElement(in: document)
+
+      #expect(merged.accessibilityActivate())
+      _ = try await openField(in: document)
+    }
+
+    @Test func activatingAMergedBoxSkipsAnInputInsideAGoneBox() async throws {
+      let (_, window, document) = try await openEditable(
+        data: Document.inputInBox(.mergingAGoneInputFirst))
+      defer { window.isHidden = true }
+
+      let merged = try mergedBoxElement(in: document)
+
+      #expect(merged.accessibilityActivate())
+      let editor = try await openField(in: document)
+      #expect(editor.text == Document.initialText)
     }
 
     @Test func theFieldOpenInsideAMergedBoxIsInTheReadingOrder() async throws {
-      let (_, window, document) = try await openEditable(data: Document.inputInMergedBox())
+      let (_, window, document) = try await openEditable(
+        data: Document.inputInBox(.mergingACaption))
       defer { window.isHidden = true }
       #expect(!readingOrder(of: document).contains { $0 is UITextField })
 
@@ -106,6 +141,7 @@
         data: Document.describedInput(mode: NativeSwiftAccessibilityMode.merge))
       defer { window.isHidden = true }
       let editor = try await startEditing(document, on: label(in: document))
+      #expect(editor.accessibilityLabel == Document.inputDescription)
 
       #expect(await view.setString(changedDescription, for: Document.inputDescriptionName))
 
@@ -182,6 +218,21 @@
       #expect(editor.markedTextRange == nil)
     }
 
+    @Test func aTouchOnTheOpenFieldKeepsItsComposition() async throws {
+      let (_, window, document) = try await openEditable(data: Document.statusButton())
+      defer { window.isHidden = true }
+      let editor = try await startEditing(document, on: label(in: document))
+      markText(compositionText, in: editor)
+      let input = try textInput(in: document)
+      let onField = editor.convert(CGPoint(x: editor.bounds.midX, y: editor.bounds.midY), to: input)
+
+      input.onGesture(
+        input.textInputComponentID, .touchDown,
+        NativeSwiftPointerSample(x: Float(onField.x), y: Float(onField.y)))
+
+      #expect(editor.markedTextRange != nil)
+    }
+
     @Test func aClickAreaActivatedWhileComposingRunsAfterTheComposedDraft() async throws {
       let (view, window, document) = try await openEditable(
         data: Document.named(clickAreaOverInput: true))
@@ -229,6 +280,14 @@
     }
 
     // MARK: Utilities
+
+    /// The element VoiceOver reaches for ``TextInputTestDocument/mergedBoxID``.
+    private func mergedBoxElement(in document: NativeDocumentView) throws -> UIAccessibilityElement
+    {
+      try #require(
+        readingOrder(of: document).compactMap { $0 as? UIAccessibilityElement }
+          .first { $0.accessibilityIdentifier?.hasSuffix("-\(Document.mergedBoxID)") == true })
+    }
 
     private func textInput(in document: NativeDocumentView) throws -> NativeComponentView {
       try #require(

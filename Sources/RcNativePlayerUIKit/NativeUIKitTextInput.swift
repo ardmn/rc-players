@@ -31,6 +31,9 @@
   /// The open editor's field. It announces its input's semantics as the idle element does, read
   /// from the input it is installed in, and stays enabled because it accepts typing.
   final class NativeTextInputField: UITextField {
+    /// Its identifier before the input's component id; the keyboard journey script reads it too.
+    static let identifierPrefix = "rc-native-text-input-"
+
     override var accessibilityLabel: String? {
       get { (superview as? NativeComponentView)?.textInputSemantics.label }
       set {}
@@ -40,12 +43,14 @@
   /// An idle TextInputLayout's VoiceOver identity: its value is the text its bound label shows, and
   /// activating it opens the editor, which then stands in its place.
   final class NativeTextInputElement: UIAccessibilityElement {
+    /// Its identifier before the input's component id; the keyboard journey script reads it too.
+    static let identifierPrefix = "rc-native-idle-text-input-"
     private weak var owner: NativeComponentView?
 
     init(owner: NativeComponentView) {
       self.owner = owner
       super.init(accessibilityContainer: owner)
-      accessibilityIdentifier = "rc-native-idle-text-input-\(owner.textInputComponentID)"
+      accessibilityIdentifier = Self.identifierPrefix + String(owner.textInputComponentID)
     }
 
     override var accessibilityFrame: CGRect {
@@ -107,7 +112,7 @@
         guard documentView !== oldValue else { return }
         if oldValue?.textEditor === self { oldValue?.textEditor = nil }
         documentView?.textEditor = self
-        // Its inputs now open an editor, so VoiceOver reaches them as text fields.
+        // Its inputs now open an editor, so VoiceOver reaches them as editor elements.
         documentView?.publishAccessibilityElements()
       }
     }
@@ -193,11 +198,23 @@
 
     /// Commits marked IME text and queues the field's text, keeping the editor open, so a document
     /// action dispatched next reads it, as AndroidX's EditText writes composing text on every
-    /// change.
-    func commitComposition() {
-      guard let edit else { return }
+    /// change. A touch at `point` (in `componentID`'s coordinates) on the field commits nothing:
+    /// it edits the composition, and AndroidX dismisses the editor only on a touch outside it.
+    func commitComposition(
+      unlessTouchedAt point: NativeSwiftPointerSample? = nil, in componentID: Int? = nil
+    ) {
+      guard let edit, !isOnField(point, in: componentID) else { return }
       if edit.field.markedTextRange != nil { edit.field.unmarkText() }
       offer(edit)
+    }
+
+    /// Whether `point`, in the coordinates of component `componentID`, lies on the open field.
+    private func isOnField(_ point: NativeSwiftPointerSample?, in componentID: Int?) -> Bool {
+      guard let field = edit?.field, let point, let componentID,
+        let component = documentView?.componentView.descendant(withID: componentID)
+      else { return false }
+      let location = CGPoint(x: CGFloat(point.x), y: CGFloat(point.y))
+      return field.bounds.contains(field.convert(location, from: component))
     }
 
     /// Waits until every draft is answered, then reads the text of `componentID` and presents the
@@ -238,7 +255,8 @@
       field.delegate = self
       field.autocorrectionType = .no
       field.autocapitalizationType = .none
-      field.accessibilityIdentifier = "rc-native-text-input-\(target.textInputComponentID)"
+      field.accessibilityIdentifier =
+        NativeTextInputField.identifierPrefix + String(target.textInputComponentID)
       field.addTarget(self, action: #selector(fieldTextDidChange), for: .editingChanged)
       let label = target.boundLabel
       let edit = NativeTextInputEdit(field: field, target: target, label: label)
@@ -253,6 +271,7 @@
       }
       label?.isHidden = true
       documentView?.publishAccessibilityElements()
+      UIAccessibility.post(notification: .layoutChanged, argument: field)
     }
 
     // MARK: Document updates
@@ -380,6 +399,7 @@
       DispatchQueue.main.async { [field = edit.field] in field.removeFromSuperview() }
       edit.label?.isHidden = false
       documentView?.publishAccessibilityElements()
+      UIAccessibility.post(notification: .layoutChanged, argument: edit.target?.textInputElement)
     }
 
     @objc func fieldTextDidChange() {
@@ -499,7 +519,9 @@
     var isTextInput: Bool { node.componentKind == NativeSwiftNodeSnapshot.textInputComponentKind }
     /// Whether this is a text input that is shown. Like AndroidX `TextInputLayout.onClick`, its
     /// semantics' enabled flag plays no part in opening it.
-    var isShownTextInput: Bool { isTextInput && !isHidden && alpha > nativeMinimumVisibleAlpha }
+    var isShownTextInput: Bool { isTextInput && isShown }
+    /// Whether this component draws: not hidden and not fully transparent.
+    var isShown: Bool { !isHidden && alpha > nativeMinimumVisibleAlpha }
     var textInputComponentID: Int { node.componentID }
     var handlesTap: Bool { node.gestureTypes.contains(.tap) }
 
@@ -580,7 +602,15 @@
     /// unconditional click reaches the TextInputLayout inside.
     func openNestedTextEditor() -> Bool {
       if openTextEditorWithoutTap() { return true }
-      return componentChildren.contains { $0.openNestedTextEditor() }
+      return componentChildren.contains { $0.isShown && $0.openNestedTextEditor() }
+    }
+
+    /// Whether ``openNestedTextEditor()`` would find an input to open.
+    var opensNestedTextEditor: Bool { documentTextEditor != nil && holdsShownTextInput }
+
+    /// Whether a shown text input is in this subtree, behind shown ancestors only.
+    private var holdsShownTextInput: Bool {
+      isShownTextInput || componentChildren.contains { $0.isShown && $0.holdsShownTextInput }
     }
 
     /// The open text field, when it is in this subtree.

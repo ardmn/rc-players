@@ -1795,7 +1795,7 @@
       _ gesture: NativeSwiftGestureKind, componentID: Int,
       sample: NativeSwiftPointerSample?
     ) {
-      textEditor.commitComposition()
+      textEditor.commitComposition(unlessTouchedAt: sample, in: componentID)
       enqueue(.gesture(gesture, componentID: componentID, sample: sample), reply: nil)
     }
 

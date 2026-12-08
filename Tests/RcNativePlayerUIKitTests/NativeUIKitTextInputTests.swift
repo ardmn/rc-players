@@ -732,7 +732,10 @@
     ) throws -> UIAccessibilityElement {
       try #require(
         readingOrder(of: document).lazy.compactMap { $0 as? UIAccessibilityElement }
-          .first { $0.accessibilityIdentifier == "rc-native-idle-text-input-\(componentID)" })
+          .first {
+            $0.accessibilityIdentifier == NativeTextInputElement.identifierPrefix
+              + String(componentID)
+          })
     }
 
     /// The elements VoiceOver reads in `document`, in order.

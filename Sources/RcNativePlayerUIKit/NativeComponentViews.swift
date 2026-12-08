@@ -996,7 +996,7 @@
     // natural sizes and then place siblings. The cache deliberately keys only identical
     // constraints; a weighted child's final width remains a separate measurement.
     let layoutCache = NativeLayoutSizeCache()
-    private let onGesture: (Int, NativeSwiftGestureKind, NativeSwiftPointerSample?) -> Void
+    let onGesture: (Int, NativeSwiftGestureKind, NativeSwiftPointerSample?) -> Void
     var documentScale: CGFloat = 1 {
       didSet {
         guard documentScale != oldValue else { return }
@@ -1879,7 +1879,8 @@
       element.kind = descriptor.elementKind
       element.componentID = behavior.componentID
       element.action = action
-      element.openTextEditor = { [weak self] in self?.openNestedTextEditor() ?? false }
+      // Merged content reaches VoiceOver only through this element, so it opens an input inside.
+      element.mergedOwner = descriptor.hidesDescendants ? self : nil
       // An image never gated activation on enablement; every control-backed kind did.
       element.requiresEnabledToActivate = descriptor.elementKind != .image
       element.isEnabled = descriptor.isEnabled
@@ -1919,8 +1920,9 @@
     var kind: NativeAccessibilityElementKind
     var componentID: Int
     var action: ((Int) -> Void)?
-    /// Opens a nested text input's editor, for an element with no tap action of its own.
-    var openTextEditor: (() -> Bool)?
+    /// The component whose content this element merges, which activation without a tap action
+    /// searches for a text input to open.
+    weak var mergedOwner: NativeComponentView?
     var isEnabled = true
     var requiresEnabledToActivate = true
     /// The area this element announces, in `owner`'s coordinate space.
@@ -1932,6 +1934,12 @@
       self.kind = kind
       self.componentID = componentID
       super.init(accessibilityContainer: owner)
+    }
+
+    /// Also reachable with nothing to announce while activation would open a merged text input.
+    override var isAccessibilityElement: Bool {
+      get { super.isAccessibilityElement || mergedOwner?.opensNestedTextEditor == true }
+      set { super.isAccessibilityElement = newValue }
     }
 
     /// Resolved on every read so transforms, scrolled ancestors and the document's root scale are
@@ -1965,7 +1973,7 @@
     }
 
     override func accessibilityActivate() -> Bool {
-      guard let action else { return openTextEditor?() ?? false }
+      guard let action else { return mergedOwner?.openNestedTextEditor() ?? false }
       guard !requiresEnabledToActivate || isEnabled else { return false }
       action(componentID)
       return true

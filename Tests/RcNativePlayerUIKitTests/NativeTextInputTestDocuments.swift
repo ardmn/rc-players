@@ -263,25 +263,57 @@ enum TextInputTestDocument {
     return wire.data
   }
 
-  /// The box ``inputInMergedBox()`` merges the caption and the input into.
+  /// The box ``inputInBox(_:)`` puts the input in.
   static let mergedBoxID = 16
   static let captionComponentID = 17
   static let captionTextID = 28
   static let caption = "Message"
 
-  /// A box whose semantics merge a ``caption`` text and the input (with its label) into one
-  /// element, then the mirror.
-  static func inputInMergedBox() -> Data {
+  /// What ``inputInBox(_:)`` puts in its box beside the input, and how its semantics treat them.
+  enum BoxAroundInput {
+    /// Semantics merge a ``caption`` text and the input into one element.
+    case mergingACaption
+    /// Semantics merge the input alone, holding no text, so the merged element has no label.
+    case mergingAnEmptyInput
+    /// Semantics merge a box made gone that holds the second input, then the input.
+    case mergingAGoneInputFirst
+    /// Semantics describe the box by the ``caption`` without merging what it holds.
+    case describedWithoutMerging
+  }
+
+  /// A box holding the input (with its label) as `arrangement` says, then the mirror.
+  static func inputInBox(_ arrangement: BoxAroundInput) -> Data {
     let wire = NativeTestWire()
     wire.header(width: documentWidth, height: documentHeight)
-    wire.string(id: inputTextID, initialText)
+    wire.string(id: inputTextID, arrangement == .mergingAnEmptyInput ? "" : initialText)
     wire.string(id: captionTextID, caption)
+    wire.string(id: secondInputTextID, secondInitialText)
+    wire.integer(id: goneVisibilityID, NativeSwiftVisibility.gone)
     wire.beginRoot()
     wire.beginColumn(id: columnID, spacing: columnSpacing)
     wire.beginBox(id: mergedBoxID)
-    wire.semantics(describedBy: nil, mode: NativeSwiftAccessibilityMode.merge)
+    if arrangement == .describedWithoutMerging {
+      wire.semantics(describedBy: captionTextID, mode: NativeSwiftAccessibilityMode.set)
+    } else {
+      wire.semantics(describedBy: nil, mode: NativeSwiftAccessibilityMode.merge)
+    }
     wire.beginColumn(id: mergedColumnID, spacing: 0)
-    wire.text(id: captionComponentID, reading: captionTextID)
+    switch arrangement {
+    case .mergingACaption, .describedWithoutMerging:
+      wire.text(id: captionComponentID, reading: captionTextID)
+    case .mergingAGoneInputFirst:
+      wire.beginBox(id: goneBoxID)
+      wire.visibility(readingInteger: goneVisibilityID)
+      wire.beginSingleLineTextInput(
+        id: secondInputComponentID, editing: secondInputTextID, width: inputWidth,
+        height: inputHeight)
+      wire.singleLineCoreText(
+        id: secondLabelComponentID, reading: secondInputTextID, fontSize: labelFontSize,
+        width: labelWidth)
+      wire.end(2)
+    case .mergingAnEmptyInput:
+      break
+    }
     wire.beginSingleLineTextInput(
       id: inputComponentID, editing: inputTextID, width: inputWidth, height: inputHeight)
     wire.singleLineCoreText(
@@ -292,8 +324,12 @@ enum TextInputTestDocument {
     return wire.data
   }
 
-  /// The column inside ``inputInMergedBox()``'s box.
+  /// The column inside ``inputInBox(_:)``'s box.
   private static let mergedColumnID = 18
+  /// The gone box of ``BoxAroundInput/mergingAGoneInputFirst``, and the integer its visibility
+  /// reads.
+  private static let goneBoxID = 19
+  private static let goneVisibilityID = 29
 
   /// The text ``statusButton()`` shows after the input, and its string.
   static let statusComponentID = 14
@@ -391,6 +427,9 @@ extension NativeTestWire {
     beginBox(id: id)
     clickRunning(hostActionID: hostActionID)
   }
+
+  /// A visibility modifier reading integer `id` (`NativeSwiftVisibility`).
+  func visibility(readingInteger id: Int) { u8(Op.modifierVisibility).int(id) }
 
   /// A `BoxLayout` `id` at the start of both axes; closed by `end()`.
   func beginBox(id: Int) {

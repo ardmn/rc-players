@@ -173,6 +173,19 @@
       #expect(try Data(contentsOf: sample) == Document.twoInputs())
     }
 
+    /// The simulator check finds the idle input and its open field by the player's identifiers.
+    @Test func theKeyboardCheckFindsInputsByThePlayersIdentifiers() throws {
+      let script = URL(fileURLWithPath: #filePath)
+        .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        .appendingPathComponent("scripts/check-native-uikit-text-input-keyboard-simulator.py")
+
+      let source = try String(contentsOf: script, encoding: .utf8)
+
+      #expect(
+        source.contains(#"IDLE_INPUT_PREFIX = "\#(NativeTextInputElement.identifierPrefix)""#))
+      #expect(source.contains(#"EDITOR_PREFIX = "\#(NativeTextInputField.identifierPrefix)""#))
+    }
+
     /// Every way the open editor closes while its field is first responder and stays in the window.
     /// (The host taking the player out of its window, and a field that never became first
     /// responder, close through the same `end()`.)
