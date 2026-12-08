@@ -230,6 +230,24 @@ enum TextInputTestDocument {
     return wire.data
   }
 
+  /// The input and its label inside a box with its own click, then the mirror.
+  static func inputInsideClickableBox() -> Data {
+    let wire = NativeTestWire()
+    wire.header(width: documentWidth, height: documentHeight)
+    wire.string(id: inputTextID, initialText)
+    wire.beginRoot()
+    wire.beginColumn(id: columnID, spacing: columnSpacing)
+    wire.beginClickableBox(id: clickableBoxID, hostActionID: clickHostActionID)
+    wire.beginSingleLineTextInput(
+      id: inputComponentID, editing: inputTextID, width: inputWidth, height: inputHeight)
+    wire.singleLineCoreText(
+      id: labelComponentID, reading: inputTextID, fontSize: labelFontSize, width: labelWidth)
+    wire.end(2)
+    wire.text(id: mirrorComponentID, reading: inputTextID)
+    wire.end(2)
+    return wire.data
+  }
+
   /// A static document whose label is exactly 100×20 and one line, followed by the mirror.
   static func fixedText() -> Data {
     let wire = NativeTestWire()

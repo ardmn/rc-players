@@ -1153,7 +1153,20 @@
 
     @objc private func handleTap(_ recognizer: UITapGestureRecognizer) {
       guard recognizer.state == .recognized else { return }
-      onGesture(node.componentID, .tap, pointerSample(recognizer))
+      performTap(at: recognizer.location(in: self))
+    }
+
+    /// Runs this component's tap at `point` (its coordinates), unless a text input inside takes
+    /// it: AndroidX `Component.onClick` offers a click to the top-most component first.
+    func performTap(at point: CGPoint) {
+      if let editor = documentTextEditor, let root = editor.documentView?.componentView,
+        let input = editor.textInputTakingTap(at: convert(point, to: root)),
+        input !== self, input.isDescendant(of: self)
+      {
+        return
+      }
+      onGesture(
+        node.componentID, .tap, NativeSwiftPointerSample(x: Float(point.x), y: Float(point.y)))
     }
 
     func gestureRecognizer(

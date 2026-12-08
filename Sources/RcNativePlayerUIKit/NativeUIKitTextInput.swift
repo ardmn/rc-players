@@ -161,22 +161,25 @@
       return target.bounds.contains(root.convert(point, to: target))
     }
 
-    /// Opens an editor on the text input under `point`, unless a control or a tap handler
-    /// takes the tap first.
+    /// Opens an editor on the text input a tap at `point` (root coordinates) reaches.
     func beginEditing(at point: CGPoint) {
-      guard isEnabled, let root = documentView?.componentView else { return }
+      if let target = textInputTakingTap(at: point) { beginEditing(on: target) }
+    }
+
+    /// The innermost text input under `point` (root coordinates), unless a control other than the
+    /// open field or a tap handler is nearer: AndroidX `Component.onClick`, top-most first.
+    func textInputTakingTap(at point: CGPoint) -> NativeComponentView? {
+      guard isEnabled, let root = documentView?.componentView else { return nil }
       var hit = root.hitTest(point, with: nil)
       while let view = hit {
-        if view is UIControl { return }
+        if view is UIControl, view !== activeField { return nil }
         if let target = view as? NativeComponentView {
-          if target.handlesTap { return }
-          if target.isTextInput {
-            beginEditing(on: target)
-            return
-          }
+          if target.handlesTap { return nil }
+          if target.isTextInput { return target }
         }
         hit = view.superview
       }
+      return nil
     }
 
     /// Opens an editor on `target`, from a tap or an accessibility activation. An editor open on

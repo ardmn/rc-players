@@ -552,6 +552,61 @@
       }
     }
 
+    @Test func aTapOnAnInputInsideAClickableBoxOpensOnlyTheEditor() async throws {
+      let (view, window, document) = try await openEditable(
+        data: Document.inputInsideClickableBox())
+      defer { window.isHidden = true }
+      let label = try label(in: document)
+      let box = try #require(document.componentView.descendant(withID: Document.clickableBoxID))
+      var boxTaps = 0
+      view.onInputApplied = { input in
+        if case .gesture(.tap, Document.clickableBoxID, _) = input { boxTaps += 1 }
+      }
+
+      box.performTap(at: label.convert(center(of: label), to: box))
+      document.handleTap(at: try pointInRoot(center(of: label), of: label, in: document))
+
+      try await waitUntil("the editor opens and the input is idle") {
+        label.isHidden && !view.hasOutstandingInput
+      }
+      #expect(boxTaps == 0)
+    }
+
+    @Test func aTapOnTheOpenFieldInsideAClickableBoxSkipsTheBox() async throws {
+      let (view, window, document) = try await openEditable(
+        data: Document.inputInsideClickableBox())
+      defer { window.isHidden = true }
+      let editor = try await startEditing(document, on: label(in: document))
+      let box = try #require(document.componentView.descendant(withID: Document.clickableBoxID))
+      var boxTaps = 0
+      view.onInputApplied = { input in
+        if case .gesture(.tap, Document.clickableBoxID, _) = input { boxTaps += 1 }
+      }
+
+      box.performTap(at: editor.convert(center(of: editor), to: box))
+
+      try await waitUntil("the queue is idle") { !view.hasOutstandingInput }
+      #expect(boxTaps == 0)
+      #expect(editor.isFirstResponder)
+    }
+
+    @Test func withEditingOffATapOnAnInputInsideAClickableBoxRunsTheBoxsClick() async throws {
+      let (view, window, document) = try await openEditable(
+        data: Document.inputInsideClickableBox())
+      defer { window.isHidden = true }
+      let label = try label(in: document)
+      let box = try #require(document.componentView.descendant(withID: Document.clickableBoxID))
+      var boxTaps = 0
+      view.onInputApplied = { input in
+        if case .gesture(.tap, Document.clickableBoxID, _) = input { boxTaps += 1 }
+      }
+      view.allowsDocumentTextEditing = false
+
+      box.performTap(at: label.convert(center(of: label), to: box))
+
+      try await waitUntil("the box's click is applied") { boxTaps == 1 }
+    }
+
     @Test func aTapInsideTheFieldReachesItWhenTheInputGainsALaterSubview() async throws {
       let (_, window, document) = try await openEditable(data: Document.named())
       defer { window.isHidden = true }
