@@ -7,7 +7,7 @@ import Foundation
 /// AndroidX on its player clock (RemoteComposeView.java:1348-1362). Keyed by component id, so a
 /// motion survives a view rebuild. Per frame: `beginFrame(at:)`, then `layOut` per component.
 @_spi(LayoutAnimation) public struct NativeSwiftBoundsAnimator: Sendable {
-  private var frame = Frame()
+  private var frame = Frame.initial
   /// Where a host's request to show its own layout change at once stands.
   private var landing = Landing.none
   private var components = ComponentTable()
@@ -76,11 +76,14 @@ extension NativeSwiftBoundsAnimator {
   /// paint (RemoteComposeView.java:1351).
   struct Frame: Equatable, Sendable {
     /// Counts frames, so that every layout pass of one frame starts from the same state.
-    var number: UInt64 = 0
+    let number: UInt64
     /// The frame's time; the last finite one when the host passed a non-finite time.
-    var timeSeconds: TimeInterval = 0
+    let timeSeconds: TimeInterval
     /// Whether the frame's time is before the last frame's.
-    var clockWentBack = false
+    let clockWentBack: Bool
+
+    /// Number 0 at time 0, before the host's first frame.
+    static let initial = Frame(number: 0, timeSeconds: 0, clockWentBack: false)
 
     /// The frame after this one, at the host's `timeSeconds`.
     func next(at timeSeconds: TimeInterval) -> Frame {

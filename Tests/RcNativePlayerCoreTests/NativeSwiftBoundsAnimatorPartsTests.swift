@@ -13,7 +13,7 @@ import Testing
   private static let componentID = AnimatingHost.componentID
 
   @Test func aLaterFrameTimeAdvancesTheClockForward() {
-    let frame = Animator.Frame().next(at: Clock.laterMotionStartSeconds)
+    let frame = Animator.Frame.initial.next(at: Clock.laterMotionStartSeconds)
 
     let following = frame.next(at: Clock.laterMotionStartSeconds + Clock.oracleStepSeconds)
 
@@ -23,7 +23,7 @@ import Testing
   }
 
   @Test func anEarlierFrameTimeSaysTheClockWentBack() {
-    let frame = Animator.Frame().next(at: Clock.laterMotionStartSeconds)
+    let frame = Animator.Frame.initial.next(at: Clock.laterMotionStartSeconds)
 
     let following = frame.next(at: 0)
 
@@ -33,7 +33,7 @@ import Testing
 
   @Test(arguments: [TimeInterval.nan, .infinity, -.infinity])
   func aNonFiniteFrameTimeKeepsTheLastFiniteTime(nonFiniteSeconds: TimeInterval) {
-    let frame = Animator.Frame().next(at: Clock.laterMotionStartSeconds)
+    let frame = Animator.Frame.initial.next(at: Clock.laterMotionStartSeconds)
 
     let following = frame.next(at: nonFiniteSeconds)
 
@@ -139,7 +139,7 @@ import Testing
 
   /// A frame of number 1 at `timeSeconds`.
   private static func frame(at timeSeconds: TimeInterval) -> Animator.Frame {
-    Animator.Frame().next(at: timeSeconds)
+    Animator.Frame.initial.next(at: timeSeconds)
   }
 
   /// A table whose component was laid out at `origin` and then, a frame later at time 0, at

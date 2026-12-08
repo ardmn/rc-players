@@ -4,10 +4,10 @@ extension NativeSwiftBoundsAnimator {
   /// What the animator remembers about one component between layouts.
   struct Track: Equatable, Sendable {
     /// The bounds shown after its last layout.
-    var shownBounds: NativeSwiftComponentBounds
+    let shownBounds: NativeSwiftComponentBounds
     /// Whether the component was hidden on its last layout.
-    var isHidden: Bool
-    var motion: Motion?
+    let isHidden: Bool
+    let motion: Motion?
 
     /// The bounds it shows once its motion, if any, ends; while a motion plays on with animations
     /// off, its old target rather than the latest layout.

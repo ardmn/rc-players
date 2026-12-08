@@ -3,9 +3,9 @@ import Foundation
 extension NativeSwiftBoundsAnimator {
   /// A running animation from `origin` to `target` over `spec`'s motion duration and easing.
   struct Motion: Equatable, Sendable {
-    var origin: NativeSwiftComponentBounds
-    var target: NativeSwiftComponentBounds
-    var startSeconds: TimeInterval
+    let origin: NativeSwiftComponentBounds
+    let target: NativeSwiftComponentBounds
+    let startSeconds: TimeInterval
     let spec: NativeSwiftAnimationSpec
 
     /// Whether the whole duration has passed. AndroidX ends on eased progress instead, cutting an
