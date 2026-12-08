@@ -249,6 +249,29 @@ enum TextInputTestDocument {
     return wire.data
   }
 
+  /// A box stacking a ``labelHeight``-sided box with a click of its own over the start of the
+  /// input and its label.
+  static func inputUnderATappableBox() -> Data {
+    let wire = NativeTestWire()
+    wire.header(width: documentWidth, height: documentHeight)
+    wire.string(id: inputTextID, initialText)
+    wire.beginRoot()
+    wire.beginBox(id: stackingBoxID)
+    wire.beginSingleLineTextInput(
+      id: inputComponentID, editing: inputTextID, width: inputWidth, height: inputHeight)
+    wire.singleLineCoreText(
+      id: labelComponentID, reading: inputTextID, fontSize: labelFontSize, width: labelWidth)
+    wire.end()
+    wire.clickableBox(id: clickableBoxID, side: labelHeight, hostActionID: clickHostActionID)
+    wire.end(2)
+    return wire.data
+  }
+
+  /// The clickable box before the input in ``BoxAroundInput/mergingBetweenTwoClickableBoxes``.
+  static let firstClickableBoxID = 34
+  /// The box ``inputUnderATappableBox()`` stacks its children in.
+  private static let stackingBoxID = 33
+
   /// A static document whose label is exactly 100×20 and one line, followed by the mirror.
   static func fixedText() -> Data {
     let wire = NativeTestWire()
@@ -300,6 +323,8 @@ enum TextInputTestDocument {
     case mergingAnotherInputFirst
     /// Semantics merge a ``caption`` and the input into a box with a click of its own.
     case mergingIntoAClickableBox
+    /// Semantics merge a box with a click, the input, then ``clickableBoxID`` with a click.
+    case mergingBetweenTwoClickableBoxes
     /// Semantics describe the box by the ``caption`` without merging what it holds.
     case describedWithoutMerging
   }
@@ -329,6 +354,8 @@ enum TextInputTestDocument {
       wire.text(id: captionComponentID, reading: captionTextID)
     case .mergingAnotherInputFirst:
       wire.secondInput()
+    case .mergingBetweenTwoClickableBoxes:
+      wire.clickableBox(id: firstClickableBoxID, side: labelHeight, hostActionID: clickHostActionID)
     case .mergingAGoneInputLast, .mergingAnEmptyInput:
       break
     }
@@ -337,6 +364,9 @@ enum TextInputTestDocument {
     wire.singleLineCoreText(
       id: labelComponentID, reading: inputTextID, fontSize: labelFontSize, width: labelWidth)
     wire.end()
+    if arrangement == .mergingBetweenTwoClickableBoxes {
+      wire.clickableBox(id: clickableBoxID, side: labelHeight, hostActionID: clickHostActionID)
+    }
     if arrangement == .mergingAGoneInputLast {
       wire.beginBox(id: goneBoxID)
       wire.visibility(readingInteger: goneVisibilityID)

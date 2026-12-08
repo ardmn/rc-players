@@ -186,7 +186,7 @@
       guard isEnabled, target.isShownTextInput,
         edit?.componentID != target.textInputComponentID
       else { return }
-      end()
+      end(movingVoiceOverToTheInput: false)
       open(componentID: target.textInputComponentID)
     }
 
@@ -210,12 +210,13 @@
     }
 
     /// Whether `point`, in the coordinates of component `componentID`, lies on the open field.
+    /// Hit-tested, so a component drawn over the field takes the touch.
     private func isOnField(_ point: NativeSwiftPointerSample?, in componentID: Int?) -> Bool {
       guard let field = edit?.field, let point, let componentID,
-        let component = documentView?.componentView.descendant(withID: componentID)
+        let root = documentView?.componentView, let component = root.descendant(withID: componentID)
       else { return false }
-      let location = CGPoint(x: CGFloat(point.x), y: CGFloat(point.y))
-      return field.bounds.contains(field.convert(location, from: component))
+      let location = component.convert(CGPoint(x: CGFloat(point.x), y: CGFloat(point.y)), to: root)
+      return root.hitTest(location, with: nil)?.isDescendant(of: field) == true
     }
 
     /// Waits until every draft is answered, then reads the text of `componentID` and presents the
@@ -382,7 +383,9 @@
     /// - Parameter discardingDraft: Drop the field's text. Otherwise the marked text is committed
     ///   first and the newest draft is queued, since UIKit would commit it on resign after the
     ///   editor let go.
-    func end(discardingDraft: Bool = false) {
+    /// - Parameter movingVoiceOverToTheInput: Point VoiceOver at the closed input; not when the user
+    ///   is moving on to another input.
+    func end(discardingDraft: Bool = false, movingVoiceOverToTheInput: Bool = true) {
       if case .opening(_, let task) = state { task.cancel() }
       guard let edit else {
         state = .idle
@@ -403,7 +406,7 @@
       edit.label?.isHidden = false
       documentView?.publishAccessibilityElements()
       // Turned off, the input lists no idle element.
-      if closesFocusedField, isEnabled {
+      if closesFocusedField, isEnabled, movingVoiceOverToTheInput {
         UIAccessibility.post(notification: .layoutChanged, argument: edit.target?.textInputElement)
       }
     }
@@ -616,22 +619,24 @@
       return true
     }
 
+    /// What a merged element's activation reached in ``offerUnconditionalClick()``.
+    enum UnconditionalClick: Equatable {
+      case notTaken
+      /// The top-most component with a tap of its own, which runs it.
+      case tap(componentID: Int)
+      case openedTextEditor
+    }
+
     /// Offers a merged element's activation to this subtree top-most first, as AndroidX
     /// `Component.onClick(-1, -1)` walks children last to first before the component's own click.
-    ///
-    /// - Returns: `true` once an input opens its editor; `false` when a tap handler nearer the top
-    ///   takes the click first, or nothing in the subtree takes it.
-    func openTopMostTextEditor() -> Bool { offerUnconditionalClick() == .openedTextEditor }
-
-    private enum UnconditionalClick { case notTaken, takenByTap, openedTextEditor }
-
-    private func offerUnconditionalClick() -> UnconditionalClick {
+    /// An input it reaches opens its editor.
+    func offerUnconditionalClick() -> UnconditionalClick {
       for child in componentChildren.reversed() where child.isShown {
         let click = child.offerUnconditionalClick()
         if click != .notTaken { return click }
       }
       if openTextEditorWithoutTap() { return .openedTextEditor }
-      return handlesTap ? .takenByTap : .notTaken
+      return handlesTap ? .tap(componentID: node.componentID) : .notTaken
     }
 
     /// Whether a shown input in this subtree could open its editor on a merged activation.

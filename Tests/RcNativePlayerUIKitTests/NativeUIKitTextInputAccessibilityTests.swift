@@ -111,6 +111,24 @@
       #expect(editor.text == Document.initialText)
     }
 
+    @Test func activatingAMergedBoxRunsTheTopMostClickInsideIt() async throws {
+      let (view, window, document) = try await openEditable(
+        data: Document.inputInBox(.mergingBetweenTwoClickableBoxes))
+      defer { window.isHidden = true }
+      var tappedComponentIDs: [Int] = []
+      view.onInputApplied = { input in
+        if case .gesture(.tap, let componentID, _) = input {
+          tappedComponentIDs.append(componentID)
+        }
+      }
+      let merged = try mergedBoxElement(in: document)
+
+      #expect(merged.accessibilityActivate())
+
+      try await waitUntil("the click is applied") { !tappedComponentIDs.isEmpty }
+      #expect(tappedComponentIDs == [Document.clickableBoxID])
+    }
+
     @Test func activatingAMergedClickableBoxOpensTheInputInsteadOfItsClick() async throws {
       let (view, window, document) = try await openEditable(
         data: Document.inputInBox(.mergingIntoAClickableBox))
@@ -294,11 +312,24 @@
       let input = try textInput(in: document)
       let onField = editor.convert(CGPoint(x: editor.bounds.midX, y: editor.bounds.midY), to: input)
 
-      input.onGesture(
-        input.textInputComponentID, .touchDown,
-        NativeSwiftPointerSample(x: Float(onField.x), y: Float(onField.y)))
+      input.performTap(at: onField)
 
       #expect(editor.markedTextRange != nil)
+    }
+
+    @Test func aTapOnAComponentDrawnOverTheFieldCommitsTheComposition() async throws {
+      let (_, window, document) = try await openEditable(data: Document.inputUnderATappableBox())
+      defer { window.isHidden = true }
+      let editor = try await startEditing(document, on: label(in: document))
+      markText(compositionText, in: editor)
+      let overlay = try #require(
+        document.componentView.descendant(withID: Document.clickableBoxID))
+      let overlayInField = overlay.convert(overlay.bounds, to: editor)
+      #expect(editor.bounds.contains(CGPoint(x: overlayInField.midX, y: overlayInField.midY)))
+
+      overlay.performTap(at: CGPoint(x: overlay.bounds.midX, y: overlay.bounds.midY))
+
+      #expect(editor.markedTextRange == nil)
     }
 
     @Test func aTapOnTheOpenFieldUnderAClickAreaKeepsItsComposition() async throws {

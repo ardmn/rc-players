@@ -855,13 +855,16 @@
 
     func textLabel(in view: UIView, componentID: Int) -> UILabel? {
       textLabels(in: view).first {
-        $0.accessibilityIdentifier?.hasPrefix("rc-native-text-\(componentID)-") == true
+        $0.accessibilityIdentifier?.hasPrefix(
+          "\(NativeTextLabel.identifierPrefix)\(componentID)-") == true
       }
     }
 
     private func textLabels(in view: UIView) -> [UILabel] {
       descendants(of: view).compactMap { $0 as? UILabel }
-        .filter { $0.accessibilityIdentifier?.hasPrefix("rc-native-text-") == true }
+        .filter {
+          $0.accessibilityIdentifier?.hasPrefix(NativeTextLabel.identifierPrefix) == true
+        }
     }
 
     /// The component views that contain `view`, nearest first.

@@ -1004,7 +1004,7 @@
     // natural sizes and then place siblings. The cache deliberately keys only identical
     // constraints; a weighted child's final width remains a separate measurement.
     let layoutCache = NativeLayoutSizeCache()
-    let onGesture: (Int, NativeSwiftGestureKind, NativeSwiftPointerSample?) -> Void
+    private let onGesture: (Int, NativeSwiftGestureKind, NativeSwiftPointerSample?) -> Void
     var documentScale: CGFloat = 1 {
       didSet {
         guard documentScale != oldValue else { return }
@@ -1994,10 +1994,16 @@
     }
 
     override func accessibilityActivate() -> Bool {
-      if mergedOwner?.openTopMostTextEditor() == true { return true }
+      let click = mergedOwner?.offerUnconditionalClick()
+      if click == .openedTextEditor { return true }
       guard let action else { return false }
       guard !requiresEnabledToActivate || isEnabled else { return false }
-      action(componentID)
+      // The walk's top-most tap wins over the policy's first tappable descendant, as in AndroidX.
+      if case .tap(let tappedComponentID) = click {
+        action(tappedComponentID)
+      } else {
+        action(componentID)
+      }
       return true
     }
   }
