@@ -17,9 +17,9 @@ import QuartzCore
 /// (TextLayout.java:339-378, CoreText.java:533-572).
 struct NativeSizeAnimatingText {
   /// The content box as laid out; wrapped lines break at its width.
-  var laidOutContent: CGRect
+  let laidOutContent: CGRect
   /// The text's content box this frame.
-  var shownContent: CGRect
+  let shownContent: CGRect
   /// The constraint that chose one run or lines before placement and animation.
   var measurementWidth: CGFloat? = nil
 
@@ -65,14 +65,14 @@ struct NativeSizeAnimatingText {
 /// Where and how wide a size-animating text's label draws this frame, and what it clips to.
 struct NativeSizeAnimatingTextPaint: Equatable {
   /// The width the label lays its lines out in.
-  var lineWidth: CGFloat
+  let lineWidth: CGFloat
   /// The measured advance when AndroidX paints the text as one run.
-  var oneRunWidth: CGFloat?
+  let oneRunWidth: CGFloat?
   var isOneRun: Bool { oneRunWidth != nil }
   /// How far right of the laid-out content box the label moves to sit aligned in the shown one.
-  var alignmentShift: CGFloat
+  let alignmentShift: CGFloat
   /// The shown content box the text clips to, or nil when it does not clip.
-  var clip: CGRect?
+  let clip: CGRect?
 
   /// The width to measure the label's height at: unbounded for one run, so its one-line
   /// measurement is reused every frame.
@@ -95,15 +95,15 @@ extension NativeSizeAnimatingTextPaint {
 struct NativeSizeAnimatingTextStyle {
   var alignment: NativeSwiftTextAlignment
   /// A `NativeSwiftTextOverflow` value.
-  var overflow: Int
+  let overflow: Int
   /// The most lines the document lets the text take.
   var maximumLines: Int
   /// Whether the text is a `CoreText`, which clips a one run by its overflow as well
   /// (CoreText.java:563).
-  var isCoreText: Bool
+  let isCoreText: Bool
   /// Whether the text has a property `CoreText` always lays out as lines, such as autosize or
   /// letter spacing (CoreText.java:728-810).
-  var hasLineLayoutProperty: Bool
+  let hasLineLayoutProperty: Bool
 
   /// Whether AndroidX lays the text out as lines at any width; an ellipsis forces it only in
   /// `CoreText` (CoreText.java:794-798; TextLayout.java:511-517 leaves it as a TODO).
@@ -138,9 +138,9 @@ struct NativeTextRun {
   /// The most lines the document lets the text take.
   var maximumLines: Int
   /// The font's ascent in points, a positive distance.
-  var ascent: CGFloat
+  let ascent: CGFloat
   /// Points per document unit: AndroidX measures text in those canvas units.
-  var pointsPerDocumentUnit: CGFloat
+  let pointsPerDocumentUnit: CGFloat
   /// Whether the style lays the text out as lines at any width.
   var forcesLineLayout: Bool = false
   /// Whether a line or tab break in `text` lays it out as lines.
