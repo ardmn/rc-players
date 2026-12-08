@@ -40,7 +40,8 @@ the queue holds at most one input beyond it. A field opens only after every earl
 answered. Closing or hiding the field commits its composition first (moving to the background
 discards it), and so does a component action or click area dispatched while the field is open,
 so the action reads the composed text; a touch on the field itself keeps composing. A
-tap waiting for the editor still opens it when a frame rebuilds the tree. As in AndroidX
+tap waiting for the editor still opens it when a frame rebuilds the tree. As on AppKit, a tap on an
+input takes it before a clickable ancestor, and a document click area under it runs too. As in AndroidX
 `TextInputLayout.onClick`, the input's semantics' enabled state does not stop it from opening.
 VoiceOver reads an idle input as one element whose value is its text and whose label is its
 semantics without that text; activating it, or a merged ancestor without an action of its own,
