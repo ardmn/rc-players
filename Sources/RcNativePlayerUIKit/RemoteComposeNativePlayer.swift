@@ -8,47 +8,6 @@
   #endif
   import UIKit
 
-  @MainActor
-  private final class NativeDisplayLinkTarget: NSObject {
-    weak var owner: RemoteComposeNativePlayerView?
-    weak var displayLink: CADisplayLink?
-
-    init(owner: RemoteComposeNativePlayerView) {
-      self.owner = owner
-    }
-
-    @objc func fire() {
-      guard let owner else {
-        displayLink?.invalidate()
-        return
-      }
-      owner.displayLinkDidFire()
-    }
-  }
-
-  extension RemoteComposeNativePlayerBackground {
-    /// The background a player has when the host does not choose one: `.opaque` on iOS, and
-    /// `.transparent` on visionOS, where an opaque system background paints over the window's
-    /// glass material.
-    public static var platformDefault: RemoteComposeNativePlayerBackground {
-      #if os(visionOS)
-        return .transparent
-      #else
-        return .opaque
-      #endif
-    }
-  }
-
-  /// How ``RemoteComposeNativePlayerView`` sizes and lays out a rendered document in its bounds.
-  public enum RemoteComposeNativePlayerContentSizing: Hashable, Sendable {
-    /// Scales the document uniformly to fit inside the view's bounds using the document's declared
-    /// size (the default).
-    case fitDocument
-    /// Lays the document out directly in the view's bounds at 1:1 points without root scaling, and
-    /// lets `sizeThatFits(_:)` wrap tightly around the laid-out content height.
-    case wrapContent
-  }
-
   /// A UIKit-native Remote Compose player proof of concept.
   ///
   /// The wire decoder, retained state, lifecycle, component hierarchy, layout, and drawing are all
@@ -273,6 +232,8 @@
   private final class NativePlayerPresentation {
     let engine: NativePlayerEngine
     let resources: NativeResourceStore
+    /// This session's size and position animations.
+    let layoutAnimations: NativeLayoutAnimations
     var inputs = NativeBoundedQueue<NativePendingInput>(capacity: nativePlayerInputCapacity)
     var activity = NativePumpActivity.idle
     /// A frame `renderFrame(at:)` accepted; the pump starts it as soon as it is free.
@@ -300,8 +261,12 @@
 
     init(
       engine: NativePlayerEngine, resources: NativeResourceStore,
-      startedFrom: NativeCarriedValues, leftOut: [NativeStartingValue]
+      startedFrom: NativeCarriedValues, leftOut: [NativeStartingValue],
+      reducesMotion: @escaping @MainActor () -> Bool,
+      systemSeconds: @escaping @MainActor () -> TimeInterval
     ) {
+      layoutAnimations = NativeLayoutAnimations(
+        reducesMotion: reducesMotion, systemSeconds: systemSeconds)
       self.engine = engine
       self.resources = resources
       self.leftOut = leftOut
@@ -438,6 +403,9 @@
     /// Whether the window scene showing this view is in the foreground. A view that has not yet
     /// been in a scene counts as active, so it loads eagerly as it always has.
     private var isSceneActive = true
+    /// Whether the host's `renderFrame(at:)` drove the last frame; a window-less player then
+    /// animates over the host's frames.
+    private(set) var hostRendersFrames = false
     /// The window scene whose lifecycle notifications drive `isSceneActive`. Weak: a scene outlives
     /// its windows, not the other way round, and a view keeps following its last scene while it is
     /// out of any window.
@@ -506,9 +474,20 @@
       []
     private let clock: any RemoteComposeNativePlayerClock
     private var animationTimeline = NativeAnimationTimeline()
-    private var frameSchedule = NativeFrameSchedule.idle
-    private var displayLink: CADisplayLink?
-    private lazy var displayLinkTarget = NativeDisplayLinkTarget(owner: self)
+    private(set) var frameSchedule = NativeFrameSchedule.idle
+    private(set) var displayLink: CADisplayLink?
+    /// Reads Reduce Motion; injectable. Replacing it acts as the system's change notification.
+    var reducesMotion: @MainActor () -> Bool = NativeLayoutAnimations.systemReducesMotion {
+      didSet { reduceMotionStatusDidChange() }
+    }
+    /// Monotonic system time for size animations while the document clock stands still; injectable.
+    var layoutAnimationSystemSeconds: @MainActor () -> TimeInterval = CACurrentMediaTime
+    private lazy var displayLinkTarget = NativeDisplayLinkTarget { [weak self] in
+      guard let self else { return false }
+
+      self.displayLinkDidFire()
+      return true
+    }
     private var delayedWakeTask: Task<Void, Never>?
     private var wakeCountdown = NativeWakeCountdown()
     private var resourceCache: NativeImageCache
@@ -585,7 +564,7 @@
       hostDensity = automaticHostDensity
       animationTimeline.reset(
         at: clock.now(),
-        active: isSceneActive && window != nil && !UIAccessibility.isReduceMotionEnabled)
+        active: isSceneActive && window != nil && !reducesMotion())
       isAccessibilityElement = false
       clipsToBounds = true
       configureErrorLabel()
@@ -624,10 +603,11 @@
         pendingInitialNamedValues = []
         hostWriteCounts = [:]
         documentDeclarations = nil
+        hostRendersFrames = false
         soundPlayer.stopAll()
         animationTimeline.reset(
           at: clock.now(),
-          active: isSceneActive && window != nil && !UIAccessibility.isReduceMotionEnabled)
+          active: isSceneActive && window != nil && !reducesMotion())
       }
       documentData = data
       render(data, carryingNamedValues: isSameDocument)
@@ -903,7 +883,7 @@
       }
       carriedNamedValues = startingValues
       // Reduce Motion stops the frames a visibility animation needs, so it lands at once instead.
-      let visibilityAnimations = !UIAccessibility.isReduceMotionEnabled
+      let visibilityAnimations = !reducesMotion()
       let task = Task { [weak self] in
         do {
           let startingValues = await startingValues.value
@@ -1119,7 +1099,13 @@
       pendingInitialNamedValues = []
       let presentation = NativePlayerPresentation(
         engine: engine, resources: resources, startedFrom: startedFrom,
-        leftOut: refusals.map(\.value) + unreportedLeftOut)
+        leftOut: refusals.map(\.value) + unreportedLeftOut,
+        reducesMotion: { [weak self] in
+          self?.reducesMotion() ?? NativeLayoutAnimations.systemReducesMotion()
+        },
+        systemSeconds: { [weak self] in
+          self?.layoutAnimationSystemSeconds() ?? CACurrentMediaTime()
+        })
       defer {
         for refusal in refusals { report(refusal.error) }
         announceOpened()
@@ -1188,9 +1174,24 @@
     /// Resolve another immutable frame from the retained runtime without decoding the document.
     ///
     /// Ignored while a frame is already on its way; deferred until queued input has been applied.
+    /// Frames rendered this way drive size animations until the player's own frames take over,
+    /// so a window-less player animates over them.
     public func renderFrame(at timeSeconds: TimeInterval) {
-      guard isSceneActive, case .presenting(let presentation) = state else { return }
+      requestFrame(at: timeSeconds, drivenByHost: true)
+    }
+
+    /// Whether a document is shown in an active scene, so a frame request is taken.
+    private var resolvesFrames: Bool {
+      guard case .presenting = state else { return false }
+
+      return isSceneActive
+    }
+
+    /// Resolves the frame at `timeSeconds`, for the host or the player's own frame driver.
+    private func requestFrame(at timeSeconds: TimeInterval, drivenByHost: Bool = false) {
+      guard resolvesFrames, case .presenting(let presentation) = state else { return }
       guard presentation.activity != .frame, presentation.pendingFrame == nil else { return }
+      if drivenByHost { hostRendersFrames = true }
       guard !presentation.hasOutstandingInput else {
         presentation.deferredFrameTime = timeSeconds
         return
@@ -1377,7 +1378,7 @@
           presentation.activity = .idle
           if let deferredFrameTime = presentation.deferredFrameTime {
             presentation.deferredFrameTime = nil
-            renderFrame(at: deferredFrameTime)
+            requestFrame(at: deferredFrameTime)
           } else if scheduledFramePending {
             requestScheduledFrame()
           }
@@ -1395,7 +1396,7 @@
       do {
         let frame = try await presentation.engine.frame(
           at: request.time, wallClock: request.wallClock,
-          visibilityAnimations: !UIAccessibility.isReduceMotionEnabled)
+          visibilityAnimations: !reducesMotion())
         guard generation == self.generation else { return }
         let model = try NativeDocument(
           frame: frame, timeSeconds: request.time, limits: executionLimits,
@@ -1536,7 +1537,7 @@
           // No frame (a scroll layout the screen already shows), or a queued input will install
           // its own: deliver the events without building this frame.
           var budget = NativeFrameBudget(hostStrings: update.frame?.snapshot.hostStrings ?? [])
-          try validateEvents(update.events, budget: &budget)
+          try Self.validateEvents(update.events, budget: &budget, limits: executionLimits)
           dispatch(update.events, generation: generation)
           return outcome
         }
@@ -1545,7 +1546,7 @@
         // after it, whatever happens to be queued.
         let model = try NativeDocument(
           frame: frame, timeSeconds: update.timeSeconds, limits: executionLimits,
-          androidCompatibility: androidCompatibility)
+          androidCompatibility: androidCompatibility, frameEvents: update.events)
         try Self.validateExecution(model, events: update.events)
         try validate(model)
         guard generation == self.generation else { return outcome }
@@ -1607,17 +1608,11 @@
     }
 
     /// Account for effects using the same limits and budget as the frame.
-    private nonisolated static func validateExecution(
+    nonisolated static func validateExecution(
       _ model: NativeDocument, events: [RemoteComposeNativePlayerEvent]
     ) throws {
       var budget = model.executionBudget
       try validateEvents(events, budget: &budget, limits: model.limits)
-    }
-
-    private func validateEvents(
-      _ events: [RemoteComposeNativePlayerEvent], budget: inout NativeFrameBudget
-    ) throws {
-      try Self.validateEvents(events, budget: &budget, limits: executionLimits)
     }
 
     private nonisolated static func validateEvents(
@@ -1655,6 +1650,17 @@
     ) throws {
       try presentation.resources.activateFonts(replacing: installedResources)
       installedResources = presentation.resources
+      let layoutAnimations = presentation.layoutAnimations
+      layoutAnimations.start(
+        at: layoutAnimationSeconds(resolvedAt: model.timeSeconds), framesFollow: framesFollow
+      ) { [weak self] needsFrames in
+        // A rise waits for the layout pass to end; a drop applies now, so no extra frame follows.
+        if needsFrames {
+          DispatchQueue.main.async { [weak self] in self?.layoutAnimationDemandChanged() }
+        } else {
+          self?.layoutAnimationDemandChanged()
+        }
+      }
       let sessionChanged = openPresentation !== presentation
       // Before the view update, so a callback it raises already finds this session.
       state = .presenting(presentation)
@@ -1689,8 +1695,10 @@
           })
         replaceDocumentView(with: nextView)
       }
+      documentView?.layoutAnimations = layoutAnimations
       invalidateIntrinsicContentSize()
       frameSchedule = model.frameSchedule
+      frameSchedule.requestsNextFrame = layoutAnimations.needsNextFrame
       wakeCountdown.reset(after: frameSchedule.wakeAfter)
       errorLabel.isHidden = true
       updateFrameDriver()
@@ -1750,6 +1758,7 @@
       if let documentView {
         let measured = documentView.measuredSize(fitting: size)
         if measured.width > 0, measured.height > 0 {
+          documentView.recordSizeReportedToHost(measured)
           return measured
         }
       }
@@ -1772,9 +1781,11 @@
       super.didMoveToWindow()
       followWindowScene()
       if window == nil {
+        // The host's own frames, if it renders them, still finish a running animation.
+        if !hostRendersFrames { landLayoutAnimations() }
         animationTimeline.pause(at: clock.now())
       } else if isSceneActive {
-        if UIAccessibility.isReduceMotionEnabled {
+        if reducesMotion() {
           animationTimeline.pause(at: clock.now())
         } else {
           animationTimeline.resume(at: clock.now())
@@ -1821,13 +1832,16 @@
       let mode = frameSchedule.driverMode(
         isActive: isSceneActive,
         isVisible: window != nil,
-        reduceMotion: UIAccessibility.isReduceMotionEnabled)
+        reduceMotion: reducesMotion())
       switch mode {
       case .idle:
         displayLink?.invalidate()
         displayLink = nil
       case .displayLink:
-        guard displayLink == nil else { return }
+        if let displayLink {
+          displayLink.isPaused = false
+          return
+        }
         let link = CADisplayLink(
           target: displayLinkTarget, selector: #selector(NativeDisplayLinkTarget.fire))
         if #available(iOS 15.0, *) {
@@ -1855,6 +1869,39 @@
       }
     }
 
+    /// The time a frame's size animations run at: never earlier than now, since an input frame
+    /// resolves at the last presented time.
+    private func layoutAnimationSeconds(resolvedAt frameSeconds: TimeInterval) -> TimeInterval {
+      guard animationTimeline.isRunning else { return frameSeconds }
+
+      return max(frameSeconds, animationTimeline.elapsedIfSampled(at: clock.now()))
+    }
+
+    /// Whether later frames will finish a size animation: the display link's, which come only in a
+    /// window of an active scene, or the host's own.
+    private var framesFollow: Bool { (window != nil && isSceneActive) || hostRendersFrames }
+
+    /// Lands every running size animation on the next layout pass: our clock stopped, while
+    /// AndroidX's system clock would finish it (RemoteComposeView.java:1351).
+    private func landLayoutAnimations() {
+      guard case .presenting(let presentation) = state else { return }
+
+      presentation.layoutAnimations.followReduceMotion()
+      presentation.layoutAnimations.hostChangedLayout()
+      documentView?.setSubtreeNeedsLayout()
+    }
+
+    /// Asks for display frames while a size animation runs, and stops asking when none does.
+    private func layoutAnimationDemandChanged() {
+      guard case .presenting(let presentation) = state else { return }
+
+      let needsNextFrame = presentation.layoutAnimations.needsNextFrame
+      guard frameSchedule.requestsNextFrame != needsNextFrame else { return }
+
+      frameSchedule.requestsNextFrame = needsNextFrame
+      updateFrameDriver()
+    }
+
     private func stopFrameDriver() {
       wakeCountdown.pause(at: clock.now())
       delayedWakeTask?.cancel()
@@ -1863,10 +1910,10 @@
       displayLink = nil
     }
 
-    fileprivate func displayLinkDidFire() {
+    func displayLinkDidFire() {
+      // One frame for a one-shot request; the link is kept for the next request.
       if frameSchedule.requestsNextFrame, !frameSchedule.needsContinuousFrames {
-        displayLink?.invalidate()
-        displayLink = nil
+        displayLink?.isPaused = true
       }
       requestScheduledFrame()
     }
@@ -1878,20 +1925,23 @@
         return
       }
       scheduledFramePending = false
+      // The player's own frames drive the document now, so leaving the window lands a motion.
+      hostRendersFrames = false
       let now = clock.now()
       let time: TimeInterval
-      if UIAccessibility.isReduceMotionEnabled {
+      if reducesMotion() {
         time = animationTimeline.sampleFunctional(at: now)
       } else {
         time = animationTimeline.sample(at: now)
       }
-      renderFrame(at: time)
+      requestFrame(at: time)
     }
 
     // MARK: - Lifecycle
 
     @objc private func reduceMotionStatusDidChange() {
-      if UIAccessibility.isReduceMotionEnabled {
+      if reducesMotion() {
+        landLayoutAnimations()
         animationTimeline.pause(at: clock.now())
       } else if isSceneActive, window != nil {
         animationTimeline.resume(at: clock.now())
@@ -1956,6 +2006,7 @@
       case .failed(let presentation): reopen = presentation?.needsReopenAfterBackground ?? false
       case .idle: reopen = false
       }
+      landLayoutAnimations()
       animationTimeline.pause(at: clock.now())
       stopFrameDriver()
       // The session is replaced on activation; what it holds is read before its work is dropped.
@@ -1967,7 +2018,7 @@
 
     @objc private func sceneDidActivate() {
       isSceneActive = true
-      if UIAccessibility.isReduceMotionEnabled {
+      if reducesMotion() {
         animationTimeline.pause(at: clock.now())
       } else {
         animationTimeline.resume(at: clock.now())

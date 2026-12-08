@@ -31,7 +31,8 @@ extension NativeSwiftDocumentSession {
       let takesSize = NativeSwiftTextSnapshot.paintTakesTextSize(resolvedSize)
       guard !takesSize || resolvedSize > 0 else {
         throw NativeSwiftCoreError.malformed(
-          offset: 0, reason: "\(NativeSwiftWireField.textSize) resolved to 0, which is not positive")
+          offset: 0, reason: "\(NativeSwiftWireField.textSize) resolved to 0, which is not positive"
+        )
       }
       let size = takesSize ? resolvedSize : NativeSwiftTextSnapshot.androidDefaultSize
       // A weight variable with no value yet keeps the normal weight.
@@ -70,7 +71,8 @@ extension NativeSwiftDocumentSession {
         fontSettings: fontSettings(source, values: values),
         sizeIsDensityTyped: takesSize
           && NativeSwiftTextSnapshot.isDensityTypedFontSize(
-            source.sizeWord, densityBehavior: document.densityBehavior))
+            source.sizeWord, densityBehavior: document.densityBehavior)
+      )
     } else {
       text = nil
     }
@@ -159,12 +161,7 @@ extension NativeSwiftDocumentSession {
       children: try resolvedChildren(
         of: node, values: values, colors: resolvedColors, timeSeconds: timeSeconds,
         stateBranchActive: stateBranchActive),
-      commands: try node.commands.compactMap { command -> NativeSwiftDrawCommandSnapshot? in
-        guard impulseAllows(command.impulseGate) else { return nil }
-        return try command.resolve(
-          values: values, integers: integers, colors: resolvedColors, texts: texts,
-          matrices: document.matrixExpressions)
-      },
+      commands: try resolvedPaintCommands(of: node, values: values, colors: resolvedColors),
       isClickable: node.isClickable,
       supportedGestures: node.actions.keys.sorted { $0.rawValue < $1.rawValue },
       accessibility: node.accessibility.map {
@@ -291,6 +288,17 @@ extension NativeSwiftDocumentSession {
 
   /// A component's `LayoutComputeOperation` with the frame's values and lists its body reads, so a
   /// host's layout pass can run it without reaching back into the session.
+  func resolvedPaintCommands(
+    of node: ParsedNode, values: [Int: Float], colors resolvedColors: [Int: UInt32]
+  ) throws -> [NativeSwiftDrawCommandSnapshot] {
+    try node.commands.compactMap { command -> NativeSwiftDrawCommandSnapshot? in
+      guard impulseAllows(command.impulseGate) else { return nil }
+      return try command.resolve(
+        values: values, integers: integers, colors: resolvedColors, texts: texts,
+        matrices: document.matrixExpressions)
+    }
+  }
+
   private func resolvedLayoutCompute(
     _ compute: ParsedLayoutCompute, values: [Int: Float]
   ) -> NativeSwiftLayoutComputeSnapshot {

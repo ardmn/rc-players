@@ -116,6 +116,13 @@ struct NativeAnimationTimeline: Equatable, Sendable {
     lastPausedTime = active ? nil : now
   }
 
+  /// The time `sample(at:)` would return at `now`, without advancing the timeline.
+  func elapsedIfSampled(at now: TimeInterval) -> TimeInterval {
+    guard let lastActiveTime else { return elapsed }
+
+    return elapsed + max(now - lastActiveTime, 0)
+  }
+
   mutating func sample(at now: TimeInterval) -> TimeInterval {
     if let lastActiveTime {
       elapsed += max(now - lastActiveTime, 0)
@@ -160,3 +167,95 @@ struct NativeAnimationTimeline: Equatable, Sendable {
     lastPausedTime = nil
   }
 }
+
+#if canImport(AppKit) && !targetEnvironment(macCatalyst)
+  import AppKit
+
+  /// The system state the AppKit host reads to decide on frames; tests inject their own.
+  struct NativeMacHostConditions {
+    var reducesMotion: @MainActor () -> Bool
+    var isAppActive: @MainActor () -> Bool
+    /// Monotonic seconds that carry size animations on while the document clock stands still.
+    var systemSeconds: @MainActor () -> TimeInterval = CACurrentMediaTime
+    /// Where app activation changes are posted; a test's own centre keeps its posts from reaching
+    /// other tests' views in the same process.
+    var appNotifications: NotificationCenter = .default
+    /// Where accessibility display option changes (Reduce Motion) are posted.
+    var workspaceNotifications: NotificationCenter = NSWorkspace.shared.notificationCenter
+
+    @MainActor static var system: NativeMacHostConditions {
+      NativeMacHostConditions(
+        reducesMotion: NativeLayoutAnimations.systemReducesMotion,
+        isAppActive: { NSApplication.shared.isActive })
+    }
+  }
+
+  /// How the AppKit host drives its next frames.
+  enum NativeMacFrameDriverMode: Equatable {
+    case idle
+    case displayLink
+    case wake(after: TimeInterval)
+
+    static func resolve(
+      needsContinuousFrames: Bool,
+      requestsNextFrame: Bool,
+      wakeAfter: TimeInterval?,
+      isActive: Bool,
+      isVisible: Bool,
+      reduceMotion: Bool
+    ) -> NativeMacFrameDriverMode {
+      guard isActive, isVisible else { return .idle }
+      if requestsNextFrame || (needsContinuousFrames && !reduceMotion) { return .displayLink }
+      if let wakeAfter { return wakeAfter <= 0 ? .displayLink : .wake(after: wakeAfter) }
+      return .idle
+    }
+  }
+#endif
+
+#if canImport(UIKit)
+  import UIKit
+
+  /// The UIKit player's display-link target. `onFrame` returns false once its player is gone, and
+  /// the link then stops itself: the link retains this target, not the player.
+  @MainActor
+  final class NativeDisplayLinkTarget: NSObject {
+    weak var displayLink: CADisplayLink?
+    private let onFrame: @MainActor () -> Bool
+
+    init(onFrame: @escaping @MainActor () -> Bool) {
+      self.onFrame = onFrame
+    }
+
+    @objc func fire() {
+      if !onFrame() { displayLink?.invalidate() }
+    }
+  }
+#endif
+
+#if canImport(AppKit) && !targetEnvironment(macCatalyst)
+  /// The AppKit document view's display link. It retains this driver, not the view, so `onFrame`
+  /// returning false (view gone) is what stops it.
+  @available(macOS 14.0, *)
+  @MainActor
+  final class NativeMacDisplayLinkDriver: NSObject {
+    private let onFrame: @MainActor (_ targetTimestamp: TimeInterval) -> Bool
+    private var link: CADisplayLink?
+
+    init(view: NSView, onFrame: @escaping @MainActor (_ targetTimestamp: TimeInterval) -> Bool) {
+      self.onFrame = onFrame
+      super.init()
+      let link = view.displayLink(target: self, selector: #selector(fire(_:)))
+      link.add(to: .main, forMode: .common)
+      self.link = link
+    }
+
+    func invalidate() {
+      link?.invalidate()
+      link = nil
+    }
+
+    @objc private func fire(_ link: CADisplayLink) {
+      if !onFrame(link.targetTimestamp) { invalidate() }
+    }
+  }
+#endif
