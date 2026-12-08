@@ -37,7 +37,9 @@ an input whose text the field cannot hold. Every committed change is queued in o
 player's other input; a newer draft replaces a queued draft of the same input. Drafts are the one
 input exempt from the queue's capacity (`set*` calls and gestures are deferred when it is full), so
 the queue holds at most one input beyond it. A field opens only after every earlier draft is
-answered. Closing or hiding the field commits its composition first. A tap waiting for the editor still opens it when a frame rebuilds the tree. As in AndroidX
+answered. Closing or hiding the field commits its composition first, and so does a component
+action or click area dispatched while the field is open, so the action reads the composed text. A
+tap waiting for the editor still opens it when a frame rebuilds the tree. As in AndroidX
 `TextInputLayout.onClick`, the input's semantics' enabled state does not stop it from opening.
 VoiceOver reads an idle input as one element whose value is its text and whose label is its
 semantics without that text; activating it, or a merged ancestor without an action of its own,

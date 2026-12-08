@@ -1743,7 +1743,7 @@
             self?.performGesture(gesture, componentID: componentID, sample: sample)
           },
           onClickArea: { [weak self] x, y in
-            self?.enqueue(.clickAreas(x: x, y: y), reply: nil)
+            self?.performClickAreas(x: x, y: y)
           },
           onCustomReturn: { [weak self] componentID, propertyID, value in
             guard let self else {
@@ -1789,11 +1789,21 @@
       }
     }
 
+    /// Queues a component gesture or semantic activation behind the open editor's composed text,
+    /// so the action reads it.
     private func performGesture(
       _ gesture: NativeSwiftGestureKind, componentID: Int,
       sample: NativeSwiftPointerSample?
     ) {
+      textEditor.commitComposition()
       enqueue(.gesture(gesture, componentID: componentID, sample: sample), reply: nil)
+    }
+
+    /// Queues a click on the document's click areas at `x`, `y` behind the open editor's composed
+    /// text, so the action reads it.
+    private func performClickAreas(x: Float, y: Float) {
+      textEditor.commitComposition()
+      enqueue(.clickAreas(x: x, y: y), reply: nil)
     }
 
     private func performCustomReturn(

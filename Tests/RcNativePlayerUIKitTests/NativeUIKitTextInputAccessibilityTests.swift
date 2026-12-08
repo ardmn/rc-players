@@ -162,6 +162,51 @@
       }
     }
 
+    // MARK: Composed text and component actions
+
+    @Test func anActivatedActionReadsTheComposedTextOfTheOpenField() async throws {
+      let (view, window, document) = try await openEditable(
+        data: Document.statusButton(copiesInput: true))
+      defer { window.isHidden = true }
+      let editor = try await startEditing(document, on: label(in: document))
+      markText(compositionText, in: editor)
+      let button = try #require(
+        accessibilityElement(in: document, forComponentID: Document.statusButtonID))
+
+      #expect(button.accessibilityActivate())
+
+      try await waitUntil("the action has run") { !view.hasOutstandingInput }
+      let status = textLabel(
+        in: try mountedDocument(in: view), componentID: Document.statusComponentID)
+      #expect(status?.text == compositionText)
+      #expect(editor.markedTextRange == nil)
+    }
+
+    @Test func aClickAreaActivatedWhileComposingRunsAfterTheComposedDraft() async throws {
+      let (view, window, document) = try await openEditable(
+        data: Document.named(clickAreaOverInput: true))
+      defer { window.isHidden = true }
+      #expect(try idleElement(in: document).accessibilityActivate())
+      let editor = try await openField(in: document)
+      var applied: [String] = []
+      view.onInputApplied = { input in
+        switch input {
+        case .textInput(let text, _): applied.append(text)
+        case .clickAreas: applied.append("click area")
+        default: break
+        }
+      }
+      markText(compositionText, in: editor)
+      let clickArea = try #require(
+        readingOrder(of: document).lazy.compactMap { $0 as? UIAccessibilityElement }
+          .first { $0.accessibilityTraits.contains(.button) })
+
+      #expect(clickArea.accessibilityActivate())
+
+      try await waitUntil("the click area has run") { applied.contains("click area") }
+      #expect(applied == [compositionText, "click area"])
+    }
+
     // MARK: Refused drafts
 
     @Test func aRefusedDraftLeavesTheSessionWithTheAdmittedText() async throws {

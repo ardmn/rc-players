@@ -193,6 +193,15 @@
       state = .idle
     }
 
+    /// Commits marked IME text and queues the field's text, keeping the editor open, so a document
+    /// action dispatched next reads it, as AndroidX's EditText writes composing text on every
+    /// change.
+    func commitComposition() {
+      guard let edit else { return }
+      if edit.field.markedTextRange != nil { edit.field.unmarkText() }
+      offer(edit)
+    }
+
     /// Waits until every draft is answered, then reads the text of `componentID` and presents the
     /// field on whichever view shows that input by then, since a frame may rebuild the tree
     /// meanwhile. Callers end the editor first, which cancels an earlier request.
