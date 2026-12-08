@@ -392,6 +392,7 @@
     // MARK: Drafts
 
     /// Closes the editor now and removes its field on the next main-queue turn, hidden meanwhile.
+    /// VoiceOver still on the field then moves to the idle input.
     ///
     /// Callers run inside UIKit callbacks (delegate, gesture, focus, layout) or host calls made from
     /// them, and the focus system raises when its focused item leaves the window mid-update.
@@ -425,8 +426,8 @@
       documentView?.publishAccessibilityElements()
     }
 
-    /// Moves VoiceOver to `target`'s idle element, if the document still lists it and no other
-    /// field is opening, which takes VoiceOver itself.
+    /// Moves VoiceOver to `target`'s idle element if editing is on, no field is opening or open
+    /// (one takes VoiceOver itself), and the document still shows the input.
     private func moveVoiceOver(toIdle target: NativeComponentView) {
       guard isEnabled, case .idle = state, target.isTextInput,
         isVisibleInDocument(target.fieldAnchor)
