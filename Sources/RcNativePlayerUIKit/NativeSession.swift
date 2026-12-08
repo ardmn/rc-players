@@ -21,6 +21,12 @@
     case debug(message: String, value: Float, flags: Int)
   }
 
+  /// Why the document refused an editor draft, in the core's words (`textInputRefusal`).
+  struct NativeTextInputRefusal: LocalizedError {
+    let reason: String
+    var errorDescription: String? { reason }
+  }
+
   extension RemoteComposeNativeNamedValue {
     /// This value as the core reads and writes it.
     var coreValue: NativeSwiftNamedValue {
@@ -66,6 +72,10 @@
         if case .scrollLayout = self { true } else { false }
       }
 
+      var isTextInput: Bool {
+        if case .textInput = self { true } else { false }
+      }
+
       /// This input and `next` as one, when both are scroll layouts, so queued layouts cost one
       /// apply; see `NativeScrollLayoutHandOff.followed(by:)`.
       func coalescing(_ next: Input) -> Input? {
@@ -83,6 +93,7 @@
       case clickAreas(x: Float, y: Float)
       case customFloat(Float, componentID: Int, propertyID: Int)
       case customText(String, componentID: Int, propertyID: Int)
+      case textInput(String, componentID: Int)
       /// A settled scroll layout a document view handed over.
       case scrollLayout(NativeScrollLayoutHandOff)
     }
@@ -135,11 +146,18 @@
       /// The document time `frame` was resolved at.
       let timeSeconds: TimeInterval
       var beforeNamedFloat: NativeSwiftNamedFloatCheckpoint?
+      /// The edited text input as it was, for `restoreTextInput(after:)` when the frame is refused.
+      var beforeTextInput: NativeSwiftTextInputCheckpoint?
     }
 
     /// The open document's state. Read through `changingSession()` by anything that may change
     /// it, so the latest frame's copy is taken first when its view may still need it.
     private let liveSession: NativeSwiftDocumentSession
+    /// What a host may write by name; immutable, so it is read without the actor.
+    nonisolated let declarations: NativeSwiftNamedVariableDeclarations
+    /// The document's text inputs and the CoreText each binds, if any; the document never
+    /// changes, so it is read without the actor.
+    nonisolated let textInputLabelComponentIDs: [Int: Int?]
     /// The latest frame's copy of the session, until the session next changes.
     private var latestFrameCopy: NativeFrameSessionCopy?
     /// The scroll layout the live session last loaded, which its frames carry.
@@ -159,6 +177,11 @@
       workCount: NativeSessionWorkCount, firstFrameCopy: NativeFrameSessionCopy?
     ) {
       liveSession = session
+      declarations = session.namedVariableDeclarations
+      textInputLabelComponentIDs = Dictionary(
+        uniqueKeysWithValues: session.textInputComponentIDs.map {
+          ($0, session.textInput(componentID: $0)?.labelComponentID)
+        })
       self.wallClock = wallClock
       self.workCount = workCount
       latestFrameCopy = firstFrameCopy
@@ -245,11 +268,6 @@
       }
     }
 
-    /// What a host may write by name; immutable, so it is read without the actor.
-    nonisolated var declarations: NativeSwiftNamedVariableDeclarations {
-      liveSession.namedVariableDeclarations
-    }
-
     /// The named values a write set since this session opened — the host's or the document's own
     /// — for the session that replaces it to start from. See `writtenNamedValues` on the core.
     func writtenNamedValues() -> [(name: String, value: NativeSwiftNamedValue)] {
@@ -312,6 +330,8 @@
       case .customText(let value, let componentID, let propertyID):
         return try returnCustomText(
           value, componentID: componentID, propertyID: propertyID, at: time)
+      case .textInput(let editedText, let componentID):
+        return try editTextInput(editedText, componentID: componentID, at: time)
       case .scrollLayout(let handOff):
         return try applyScrollLayout(handOff, at: time)
       }
@@ -391,6 +411,42 @@
       let accepted = changingSession().returnCustomText(
         value, componentID: componentID, propertyID: propertyID)
       return try update(accepted: accepted, timeSeconds: timeSeconds)
+    }
+
+    /// The current text of the text input `componentID`, for an editor to open on.
+    func textInputText(componentID: Int) -> String? {
+      liveSession.textInputValue(componentID: componentID)
+    }
+
+    /// Writes an editor's text into the live session, as AndroidX `TextInputSession.setText` does,
+    /// and resolves the frame; the pump restores it with `restoreTextInput(after:)` when it refuses
+    /// that frame.
+    private func editTextInput(
+      _ value: String, componentID: Int, at timeSeconds: TimeInterval
+    ) throws -> Update {
+      let session = changingSession()
+      let previous: NativeSwiftTextInputCheckpoint
+      do {
+        previous = try session.editTextInput(value, componentID: componentID)
+      } catch NativeSwiftCoreError.malformed(_, let reason) {
+        // Reported through `onError` with the same words as a refused open.
+        throw NativeTextInputRefusal(reason: reason)
+      }
+      do {
+        var result = try update(accepted: true, timeSeconds: timeSeconds)
+        result.beforeTextInput = previous
+        return result
+      } catch {
+        session.restoreTextInput(previous)
+        throw error
+      }
+    }
+
+    /// Puts back the text input an update edited; returns whether it edited one.
+    func restoreTextInput(after update: Update) -> Bool {
+      guard let previous = update.beforeTextInput else { return false }
+      changingSession().restoreTextInput(previous)
+      return true
     }
 
     private func unchangedUpdate(timeSeconds: TimeInterval = 0) throws -> Update {
@@ -599,16 +655,19 @@
 
     /// Appends `element`, or replaces the last element with `merge`'s combination of the two when
     /// it gives one, which needs no room. Returns false and leaves the queue unchanged when it is
-    /// full and nothing merged.
+    /// full and nothing merged, unless `exceedingCapacity`.
     @discardableResult
     mutating func append(
-      _ element: Element, mergingWithLast merge: (_ last: Element, _ next: Element) -> Element?
+      _ element: Element, exceedingCapacity: Bool = false,
+      mergingWithLast merge: (_ last: Element, _ next: Element) -> Element?
     ) -> Bool {
       if count > 0, let merged = merge(storage[storage.count - 1], element) {
         storage[storage.count - 1] = merged
         return true
       }
-      return append(element)
+      guard exceedingCapacity else { return append(element) }
+      storage.append(element)
+      return true
     }
 
     func contains(where predicate: (Element) -> Bool) -> Bool {

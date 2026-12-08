@@ -37,18 +37,30 @@ extension NativeSwiftDocumentSession {
     guard let node = document.nodes[componentID], let textID = node.textInputID,
       let currentText = texts[textID]
     else { return nil }
-    // The wire reader caps both node count and depth. Traverse only on activation in wire order.
-    var pending = Array(node.children.reversed())
+    return (currentText, Self.boundLabelComponentID(of: node, textID: textID))
+  }
+
+  /// The component ids of the document's text inputs, in no particular order.
+  @_spi(RemoteComposeController)
+  public var textInputComponentIDs: [Int] {
+    guard document.hasTextInputs else { return [] }
+    return document.nodes.compactMap { $0.value.textInputID == nil ? nil : $0.key }
+  }
+
+  /// The first CoreText in `input`'s subtree that reads `textID`, outside any nested input.
+  private static func boundLabelComponentID(of input: ParsedNode, textID: Int) -> Int? {
+    // The wire reader caps both node count and depth. Traverse in wire order.
+    var pending = Array(input.children.reversed())
     while let child = pending.popLast() {
       if child.componentKind == NativeSwiftNodeSnapshot.coreTextComponentKind,
         child.text?.textID == textID
       {
-        return (currentText, child.componentID)
+        return child.componentID
       }
       // A nested input owns the CoreText it wraps, even if the two layouts share a DATA_TEXT.
       if child.textInputID == nil { pending.append(contentsOf: child.children.reversed()) }
     }
-    return (currentText, nil)
+    return nil
   }
 
   /// Why a plain single-line text input cannot hold `text`, or `nil` when it can.

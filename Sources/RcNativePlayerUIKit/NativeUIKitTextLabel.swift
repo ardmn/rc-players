@@ -17,6 +17,8 @@
   /// before it measures, at the same points in layout where measuring used to configure the label
   /// itself.
   final class NativeTextLabel: UILabel {
+    /// Its identifier before `<component id>-<command index>`; the keyboard journey reads it too.
+    static let identifierPrefix = "rc-native-text-"
     private var command: NativeDrawCommand
     private var fontNames: [Int: String]
     private var documentScale: CGFloat = 1
@@ -57,7 +59,7 @@
       configureParagraph(layoutDirection: .leftToRight)
       adjustsFontForContentSizeCategory = true
       isAccessibilityElement = true
-      accessibilityIdentifier = "rc-native-text-\(componentID)-\(commandIndex)"
+      accessibilityIdentifier = "\(Self.identifierPrefix)\(componentID)-\(commandIndex)"
     }
 
     @available(*, unavailable)

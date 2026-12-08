@@ -135,6 +135,7 @@ jobs:
               scripts/check-native-uikit-accessibility-ui.sh \
               scripts/check-native-uikit-accessibility-simulator.sh \
               scripts/check-native-uikit-animation-simulator.sh \
+              scripts/check-native-uikit-text-input-keyboard-simulator.py \
               scripts/check-native-uikit-comparison.sh \
               scripts/measure-native-appkit.sh \
               scripts/measure-native-swift-core.sh \
@@ -1082,7 +1083,8 @@ jobs:
     needs: [apple-changes, apple-xcframework]
     if: ${{ needs.apple-xcframework.result == 'success' }}
     runs-on: macos-26
-    timeout-minutes: 60
+    # About 30 minutes on passing PR runs, plus up to 30 for the keyboard journey step.
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -1145,6 +1147,26 @@ jobs:
 
       - name: Validate native UIKit animation pacing
         run: scripts/check-native-uikit-animation-simulator.sh
+
+      # Package tests cannot build a UIKit focus update and XCUITest detaches the hardware
+      # keyboard, so idb sends real HID keys: an overlay editor torn down mid focus update crashed
+      # only here. idb_companion is not on the runner image; fb-idb is the client it pairs with.
+      - name: Install idb
+        timeout-minutes: 10
+        run: |
+          set -euo pipefail
+          brew install facebook/fb/idb-companion
+          command -v pipx > /dev/null || brew install pipx
+          pipx install fb-idb==1.5.7
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          # The tap's companion is not pinned; its version goes in the log.
+          idb_companion --version
+
+      # Each step's line streams as it passes, and the timeout's signal still ends with the FAIL
+      # line and deletes the check's simulator.
+      - name: Validate native UIKit text input keyboard journey
+        timeout-minutes: 30
+        run: scripts/check-native-uikit-text-input-keyboard-simulator.py
 
       - name: Stage AppKit performance evidence
         if: always()

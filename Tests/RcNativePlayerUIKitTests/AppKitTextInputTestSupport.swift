@@ -265,18 +265,6 @@
       u8(Op.modifierHeight).int(NativeSwiftDimensionType.exact).float(size.height)
     }
 
-    /// Writes non-clickable semantics with no state, described by the DATA_TEXT `descriptionID`
-    /// when given, with `role` (unknown when `nil`), merged by `mode` and enabled unless
-    /// `isEnabled` is false.
-    fileprivate func semantics(
-      describedBy descriptionID: Int?, mode: Int, role: Int? = nil, isEnabled: Bool = true
-    ) {
-      let noText = -1
-      u8(Op.accessibilitySemantics).int(descriptionID ?? noText)
-        .u8(role ?? NativeSwiftAccessibilityRole.unknown)
-        .int(noText).int(noText).u8(mode).u8(isEnabled ? 1 : 0).u8(0)
-    }
-
     /// Opens a one-line CoreText `id` reading `textID`, `width` wide and, when given, `height`
     /// high; closed by `end()`.
     fileprivate func fixedLabel(id: Int, textID: Int, fontSize: Float, width: Float, height: Float?)

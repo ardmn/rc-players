@@ -22,6 +22,8 @@
 		10000000000000000000000D /* RemoteComposeNativePlayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20000000000000000000000F /* RemoteComposeNativePlayer.swift */; };
 		10000000000000000000000E /* NativeComponentViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000010 /* NativeComponentViews.swift */; };
 		100000000000000000000F01 /* NativeUIKitTextLabel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000F01 /* NativeUIKitTextLabel.swift */; };
+		100000000000000000000F02 /* NativeUIKitTextInput.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000F02 /* NativeUIKitTextInput.swift */; };
+		100000000000000000000F10 /* NativeTextDraftLedger.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000F10 /* NativeTextDraftLedger.swift */; };
 		10000000000000000000000F /* RemoteComposeNativePlayerRepresentable.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000011 /* RemoteComposeNativePlayerRepresentable.swift */; };
 		100000000000000000000010 /* NativeCompatibility.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000012 /* NativeCompatibility.swift */; };
 		100000000000000000000011 /* NativeLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000013 /* NativeLayout.swift */; };
@@ -40,6 +42,8 @@
 		100000000000000000000019 /* NativeExecutionLimits.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20000000000000000000001B /* NativeExecutionLimits.swift */; };
 		10000000000000000000001A /* NativePlayerEvidence.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20000000000000000000001C /* NativePlayerEvidence.swift */; };
 		10000000000000000000001B /* NativeAccessibilityTestHost.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20000000000000000000001D /* NativeAccessibilityTestHost.swift */; };
+		100000000000000000000F03 /* NativeTextInputKeyboardCheckHost.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000F03 /* NativeTextInputKeyboardCheckHost.swift */; };
+		100000000000000000000F05 /* two-text-inputs.rc in Resources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000F05 /* two-text-inputs.rc */; };
 		10000000000000000000001C /* NativeAccessibilityUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20000000000000000000001E /* NativeAccessibilityUITests.swift */; };
 		10000000000000000000001D /* NativeComparisonHarness.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000020 /* NativeComparisonHarness.swift */; };
 		10000000000000000000001E /* NativeCustomComponents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000021 /* NativeCustomComponents.swift */; };
@@ -125,6 +129,8 @@
 		20000000000000000000000F /* RemoteComposeNativePlayer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = RemoteComposeNativePlayer.swift; path = "../../Sources/RcNativePlayerUIKit/RemoteComposeNativePlayer.swift"; sourceTree = "<group>"; };
 		200000000000000000000010 /* NativeComponentViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = NativeComponentViews.swift; path = "../../Sources/RcNativePlayerUIKit/NativeComponentViews.swift"; sourceTree = "<group>"; };
 		200000000000000000000F01 /* NativeUIKitTextLabel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = NativeUIKitTextLabel.swift; path = "../../Sources/RcNativePlayerUIKit/NativeUIKitTextLabel.swift"; sourceTree = "<group>"; };
+		200000000000000000000F02 /* NativeUIKitTextInput.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = NativeUIKitTextInput.swift; path = "../../Sources/RcNativePlayerUIKit/NativeUIKitTextInput.swift"; sourceTree = "<group>"; };
+		200000000000000000000F10 /* NativeTextDraftLedger.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = NativeTextDraftLedger.swift; path = "../../Sources/RcNativePlayerUIKit/NativeTextDraftLedger.swift"; sourceTree = "<group>"; };
 		200000000000000000000011 /* RemoteComposeNativePlayerRepresentable.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = RemoteComposeNativePlayerRepresentable.swift; path = "../../Sources/RcNativePlayerUIKit/RemoteComposeNativePlayerRepresentable.swift"; sourceTree = "<group>"; };
 		200000000000000000000012 /* NativeCompatibility.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = NativeCompatibility.swift; path = "../../Sources/RcNativePlayerUIKit/NativeCompatibility.swift"; sourceTree = "<group>"; };
 		200000000000000000000025 /* NativeDensityPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = NativeDensityPolicy.swift; path = "../../Sources/RcNativePlayerUIKit/NativeDensityPolicy.swift"; sourceTree = "<group>"; };
@@ -148,6 +154,8 @@
 		20000000000000000000001B /* NativeExecutionLimits.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = NativeExecutionLimits.swift; path = "../../Sources/RcNativePlayerUIKit/NativeExecutionLimits.swift"; sourceTree = "<group>"; };
 		20000000000000000000001C /* NativePlayerEvidence.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativePlayerEvidence.swift; sourceTree = "<group>"; };
 		20000000000000000000001D /* NativeAccessibilityTestHost.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeAccessibilityTestHost.swift; sourceTree = "<group>"; };
+		200000000000000000000F03 /* NativeTextInputKeyboardCheckHost.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeTextInputKeyboardCheckHost.swift; sourceTree = "<group>"; };
+		200000000000000000000F05 /* two-text-inputs.rc */ = {isa = PBXFileReference; lastKnownFileType = file; name = "two-text-inputs.rc"; path = "RemoteComposePlayer/two-text-inputs.rc"; sourceTree = "<group>"; };
 		20000000000000000000001E /* NativeAccessibilityUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeAccessibilityUITests.swift; sourceTree = "<group>"; };
 		20000000000000000000001F /* RemoteComposePlayerUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = RemoteComposePlayerUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		200000000000000000000020 /* NativeComparisonHarness.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeComparisonHarness.swift; sourceTree = "<group>"; };
@@ -242,6 +250,7 @@
 				200000000000000000000003 /* PlayerRootView.swift */,
 				20000000000000000000001C /* NativePlayerEvidence.swift */,
 				20000000000000000000001D /* NativeAccessibilityTestHost.swift */,
+				200000000000000000000F03 /* NativeTextInputKeyboardCheckHost.swift */,
 				200000000000000000000020 /* NativeComparisonHarness.swift */,
 				20000000000000000000002B /* ApplePlayerBenchmark.swift */,
 				200000000000000000000005 /* Info.plist */,
@@ -256,6 +265,7 @@
 				200000000000000000000029 /* SwiftPulse.rc */,
 				20000000000000000000002A /* SwiftChart.rc */,
 				200000000000000000000006 /* TitleCardRemote-640x480.rc */,
+				200000000000000000000F05 /* two-text-inputs.rc */,
 				200000000000000000000007 /* IndeterminateCircularProgress-400x400.rc */,
 				200000000000000000000008 /* ImageBackgroundRemoteButton-454x200.rc */,
 				200000000000000000000009 /* CircularProgressRemote-384x384.rc */,
@@ -347,6 +357,8 @@
 				20000000000000000000000F /* RemoteComposeNativePlayer.swift */,
 				200000000000000000000010 /* NativeComponentViews.swift */,
 				200000000000000000000F01 /* NativeUIKitTextLabel.swift */,
+				200000000000000000000F02 /* NativeUIKitTextInput.swift */,
+				200000000000000000000F10 /* NativeTextDraftLedger.swift */,
 				200000000000000000000011 /* RemoteComposeNativePlayerRepresentable.swift */,
 			);
 			name = RcNativePlayerUIKit;
@@ -435,6 +447,7 @@
 				100000000000000000000026 /* SwiftPulse.rc in Resources */,
 				100000000000000000000027 /* SwiftChart.rc in Resources */,
 				100000000000000000000006 /* TitleCardRemote-640x480.rc in Resources */,
+				100000000000000000000F05 /* two-text-inputs.rc in Resources */,
 				100000000000000000000007 /* IndeterminateCircularProgress-400x400.rc in Resources */,
 				100000000000000000000008 /* ImageBackgroundRemoteButton-454x200.rc in Resources */,
 				100000000000000000000009 /* CircularProgressRemote-384x384.rc in Resources */,
@@ -460,6 +473,8 @@
 				10000000000000000000000D /* RemoteComposeNativePlayer.swift in Sources */,
 				10000000000000000000000E /* NativeComponentViews.swift in Sources */,
 				100000000000000000000F01 /* NativeUIKitTextLabel.swift in Sources */,
+				100000000000000000000F02 /* NativeUIKitTextInput.swift in Sources */,
+				100000000000000000000F10 /* NativeTextDraftLedger.swift in Sources */,
 				10000000000000000000000F /* RemoteComposeNativePlayerRepresentable.swift in Sources */,
 				100000000000000000000010 /* NativeCompatibility.swift in Sources */,
 				100000000000000000000022 /* NativeDensityPolicy.swift in Sources */,
@@ -524,6 +539,7 @@
 				100000000000000000000030 /* NativeSharedTypes.swift in Sources */,
 				10000000000000000000001A /* NativePlayerEvidence.swift in Sources */,
 				10000000000000000000001B /* NativeAccessibilityTestHost.swift in Sources */,
+				100000000000000000000F03 /* NativeTextInputKeyboardCheckHost.swift in Sources */,
 				10000000000000000000001D /* NativeComparisonHarness.swift in Sources */,
 				100000000000000000000028 /* ApplePlayerBenchmark.swift in Sources */,
 			);

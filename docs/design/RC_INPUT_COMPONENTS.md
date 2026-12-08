@@ -24,6 +24,37 @@ editing, and secure entry, fail decoding. A native host without editing support 
 its content without an editor. Edits belong to the active document session. The custom control
 contract below provides a separate host draft API.
 
+### UIKit hosts
+
+Set `RemoteComposeNativePlayerView.allowsDocumentTextEditing` to enable a plain single-line field.
+The property exists on every UIKit platform the package builds (iOS, Mac Catalyst, visionOS); the
+editor is tested on iOS. UIKit presents a `UITextField` over the input's bound `CoreText`, or over
+the input itself when none is bound, and keeps marked IME text in the field until composition
+commits. Each committed edit is written to the live session, as AndroidX `TextInputSession.setText`
+does, and admitted against its whole frame. A refused edit, such as one past the player's string
+limit, restores the last accepted value and reports the reason through `onError`, as does a tap on
+an input whose text the field cannot hold. Every committed change is queued in order with the
+player's other input; a newer draft replaces a queued draft of the same input. Drafts are the one
+input exempt from the queue's capacity (`set*` calls and gestures are deferred when it is full), so
+the queue holds at most one input beyond it. A field opens only after every earlier draft is
+answered. Closing or hiding the field commits its composition first (moving to the background
+discards it), and so does a component action or click area dispatched while the field is open,
+so the action reads the composed text; a touch the field itself receives keeps composing. A tap
+waiting for the editor still opens it when a frame rebuilds the tree. As on AppKit, a tap on an
+input takes it before a clickable ancestor, and a document click area under it runs too. As in
+AndroidX `TextInputLayout.onClick`, the input's semantics' enabled state does not stop it from
+opening. VoiceOver reads an idle input as one element whose value is its text and whose label is
+its semantics without that text. Activating it opens the editor. Activating a merged ancestor
+offers the click to its content top-most first, as AndroidX `Component.onClick` does: an input
+reached before any component with a tap opens; otherwise the element's activation runs as it does
+without inputs. The open field announces the same label and stays reachable under merged
+semantics, and VoiceOver moves to it as it opens and back to the input when it closes under the
+cursor. With a hardware keyboard, an idle input takes focus as a `UITextField` does: Tab or
+Shift-Tab onto it opens the editor, and Tab or Shift-Tab from the field moves on to its neighbours.
+Turning editing off closes the field, and no draft is applied after that, queued ones included.
+The text stays with the active document session. Other text input options are outside this UIKit
+slice.
+
 ## Custom input controls
 
 Inputs use `LAYOUT_CUSTOM` (93), typed custom properties and the existing `TEXT_RETURN` channel.

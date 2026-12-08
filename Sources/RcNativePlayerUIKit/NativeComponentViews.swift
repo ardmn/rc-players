@@ -8,6 +8,9 @@
   #endif
   import UIKit
 
+  /// The alpha at or below which a view counts as hidden: not drawn, hit or read by VoiceOver.
+  let nativeMinimumVisibleAlpha: CGFloat = 0.01
+
   struct NativeDocument {
     let size: CGSize
     let density: CGFloat
@@ -125,7 +128,8 @@
             let name = String(family.dropFirst("google:".count)).trimmingCharacters(
               in: .whitespacesAndNewlines)
             if !name.isEmpty {
-              downloadableByID[text.familyID] = NativeDownloadableFont(id: text.familyID, family: name)
+              downloadableByID[text.familyID] = NativeDownloadableFont(
+                id: text.familyID, family: name)
             }
           }
         }
@@ -197,7 +201,8 @@
         if let custom = node.custom, !availableCustomComponents.contains(custom.config) {
           issues.append(
             RemoteComposeNativePlayerDiagnostic(
-              severity: .unsupported, opcode: NativeSwiftWireOpcode.layoutCustom, operationName: "Custom",
+              severity: .unsupported, opcode: NativeSwiftWireOpcode.layoutCustom,
+              operationName: "Custom",
               componentID: node.componentID,
               reason: "Host custom component '\(custom.config)' is not registered"))
         }
@@ -622,13 +627,18 @@
     private var appliedMeasurementsAreShown = true
     private let customComponents: RemoteComposeNativeCustomComponentRegistry
     private let customComponentsRevision: UInt
-    private let componentView: NativeComponentView
+    /// The root component's view.
+    let componentView: NativeComponentView
     /// The document's `DrawToBitmap` targets, shared by every canvas in the component tree so a
     /// bitmap id is one target for the whole document, as the core's resource budget counts it.
     private let offscreenTargets: NativeOffscreenTargets
     /// `RC_NATIVE_DUMP_TREE`, read once per process: `environment` rebuilds the whole dictionary on
     /// every access, and `layoutSubviews` runs every frame.
     private static let dumpTreePath = ProcessInfo.processInfo.environment["RC_NATIVE_DUMP_TREE"]
+    /// The player's text editor while it serves this view; nil once a remount moved it on.
+    weak var textEditor: NativeDocumentTextEditor?
+    /// Each text input's bound CoreText, by input; `.some(nil)` when it has none.
+    var textInputLabelComponentIDs: [Int: Int?] = [:]
     var contentSizing: RemoteComposeNativePlayerContentSizing {
       didSet {
         guard contentSizing != oldValue else { return }
@@ -691,12 +701,16 @@
     }
 
     /// `sessionChanged`: the document comes from a new session, which has no scroll layout yet.
+    /// The open editor and its draft are dropped first, even when this tree cannot take the
+    /// document and the player replaces it.
     func update(
       document: NativeDocument,
       resources: NativeResourceStore,
       customComponents: RemoteComposeNativeCustomComponentRegistry,
       sessionChanged: Bool = false
     ) -> Bool {
+      // A draft belongs to its session and is not replayed into another one.
+      if sessionChanged { textEditor?.end(discardingDraft: true) }
       guard
         self.customComponents === customComponents,
         customComponentsRevision == customComponents.revision
@@ -712,18 +726,38 @@
       appliedMeasurements = [:]
       appliedMeasurementsAreShown = true
       if sessionChanged { scrollLayoutHandOver.forget() }
+      textEditor?.documentDidUpdate()
       publishAccessibilityElements()
       setNeedsLayout()
       return true
     }
 
     @objc private func handleClickArea(_ recognizer: UITapGestureRecognizer) {
-      guard recognizer.state == .recognized, !document.clickAreas.isEmpty else { return }
-      let point = recognizer.location(in: componentView)
+      guard recognizer.state == .recognized else { return }
+      handleTap(at: recognizer.location(in: componentView))
+    }
+
+    /// Handles a tap at `point`, in the root component's coordinates: a tap outside the open input
+    /// closes it, then the click areas under it run and a text input there opens, as AndroidX
+    /// `CoreDocument.onClick` runs click areas before the component tree.
+    func handleTap(at point: CGPoint) {
       let x = Float(point.x)
       let y = Float(point.y)
-      guard document.clickAreas.contains(where: { $0.contains(x: x, y: y) }) else { return }
-      onClickArea(x, y)
+      let movingEditor = textEditor.flatMap { $0.keepsEditing(forTapAt: point) ? nil : $0 }
+      movingEditor?.end()
+      if document.clickAreas.contains(where: { $0.contains(x: x, y: y) }) {
+        // The area's action reads the composed text, unless the tap is on the field itself.
+        textEditor?.commitComposition(
+          unlessTouchedAt: NativeSwiftPointerSample(x: x, y: y), in: componentView.node.componentID)
+        onClickArea(x, y)
+      }
+      movingEditor?.beginEditing(at: point)
+    }
+
+    override func didMoveToWindow() {
+      super.didMoveToWindow()
+      // The draft belongs to the same session; a new document already discarded the editor.
+      if window == nil { textEditor?.end() }
     }
 
     /// The document is the one accessibility container: every semantic element it lists names it as
@@ -733,12 +767,18 @@
     /// hides or restores a child at layout changes which elements are listed.
     func publishAccessibilityElements() {
       var elements = componentView.accessibilityOrder
-      for case let element as NativeSemanticElement in elements {
-        element.accessibilityContainer = self
+      for element in elements {
+        switch element {
+        case let element as NativeSemanticElement: element.accessibilityContainer = self
+        case let element as NativeTextInputElement: element.accessibilityContainer = self
+        default: break
+        }
       }
       for area in document.clickAreas where area.right > area.left && area.bottom > area.top {
         let element = NativeClickAreaElement(owner: componentView, area: area) { [weak self] in
           guard let self else { return }
+          // The area's action reads the composed text, as after a tap outside the field.
+          self.textEditor?.commitComposition()
           self.onClickArea((area.left + area.right) / 2, (area.top + area.bottom) / 2)
         }
         element.accessibilityContainer = self
@@ -850,6 +890,7 @@
       // A scroll's extents exist only once its children are arranged in this pass.
       if document.measuresScrolls { componentView.layoutIfNeeded() }
       refineBoundGeometry()
+      textEditor?.layoutIfEditing()
       if var path = Self.dumpTreePath {
         if !path.hasPrefix("/") {
           let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)
@@ -920,6 +961,7 @@
       document = refined
       componentView.update(
         node: refined.root, images: resources.images, fontNames: resources.fontNames)
+      textEditor?.documentDidUpdate()
       setNeedsLayout()
     }
   }
@@ -930,13 +972,15 @@
   final class NativeComponentView: UIView, UIGestureRecognizerDelegate,
     @preconcurrency NativeLayoutItem
   {
-    private var node: NativeNode
+    private(set) var node: NativeNode
     private var canvasView: NativeCanvasView?
-    private var textLabels: [NativeTextLabel]
+    private(set) var textLabels: [NativeTextLabel]
     private var imageViews: [NativeImageView]
     private var customView: NativeCustomComponentView?
-    private var componentChildren: [NativeComponentView]
+    private(set) var componentChildren: [NativeComponentView]
     private var semanticElement: NativeSemanticElement?
+    /// The VoiceOver element of an idle text input that opens an editor.
+    private(set) lazy var textInputElement = NativeTextInputElement(owner: self)
     /// The document's offscreen targets and resources, for the canvases this view adds while a
     /// child plays a custom visibility animation.
     private let offscreenTargets: NativeOffscreenTargets
@@ -1086,7 +1130,8 @@
     private func installGestureRecognizers() {
       var doubleTapRecognizer: UITapGestureRecognizer?
       if node.gestureTypes.contains(.doubleTap) {
-        let recognizer = UITapGestureRecognizer(target: self, action: #selector(handleDoubleTap(_:)))
+        let recognizer = UITapGestureRecognizer(
+          target: self, action: #selector(handleDoubleTap(_:)))
         recognizer.numberOfTapsRequired = 2
         recognizer.delegate = self
         addGestureRecognizer(recognizer)
@@ -1117,7 +1162,20 @@
 
     @objc private func handleTap(_ recognizer: UITapGestureRecognizer) {
       guard recognizer.state == .recognized else { return }
-      onGesture(node.componentID, .tap, pointerSample(recognizer))
+      performTap(at: recognizer.location(in: self))
+    }
+
+    /// Runs this component's tap at `point` (its coordinates), unless a text input inside takes
+    /// it: AndroidX `Component.onClick` offers a click to the top-most component first.
+    func performTap(at point: CGPoint) {
+      if let editor = documentTextEditor, let root = editor.documentView?.componentView,
+        let input = editor.textInputTakingTap(at: convert(point, to: root)),
+        input !== self, input.isDescendant(of: self)
+      {
+        return
+      }
+      onGesture(
+        node.componentID, .tap, NativeSwiftPointerSample(x: Float(point.x), y: Float(point.y)))
     }
 
     func gestureRecognizer(
@@ -1265,21 +1323,26 @@
       // The *effective* state, not the document's field: a FitBox displays an alternative whose own
       // visibility modifier is GONE, and a displayed button has to be reachable by VoiceOver rather
       // than filtered out by the modifier the box deliberately ignored.
-      guard !isHidden, alpha > 0.01 else { return [] }
+      guard !isHidden, alpha > nativeMinimumVisibleAlpha else { return [] }
+      if opensTextEditorWithoutTap { return textInputAccessibilityOrder }
       let descendants = componentChildren.flatMap(\.accessibilityOrder)
       let local: [Any] =
-        textLabels.filter(\.isAccessibilityElement).map { $0 as Any }
+        textLabels.filter { $0.isAccessibilityElement && !$0.isHidden }.map { $0 as Any }
         + imageViews.filter(\.isAccessibilityElement).map { $0 as Any }
         + (customView.map { [$0 as Any] } ?? [])
       guard let semanticElement, let descriptor = semanticBehavior?.descriptor else {
         return local + descendants
       }
       let owner = semanticElement.isAccessibilityElement ? [semanticElement] : []
-      return descriptor.hidesDescendants ? owner : owner + local + descendants
+      guard descriptor.hidesDescendants else { return owner + local + descendants }
+      // A field open inside stays reachable while the user types.
+      return owner + (openTextFieldInSubtree.map { [$0] } ?? [])
     }
 
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
-      guard isUserInteractionEnabled, !isHidden, alpha > 0.01 else { return nil }
+      guard isUserInteractionEnabled, !isHidden, alpha > nativeMinimumVisibleAlpha else {
+        return nil
+      }
       let isInside = self.point(inside: point, with: event)
       if clipsToBounds, !isInside { return nil }
       if clipsToBounds, layer.cornerRadius > 0,
@@ -1288,6 +1351,7 @@
         return nil
       }
 
+      if isInside, let hit = activeTextFieldHit(at: point, with: event) { return hit }
       // Core Animation zPosition controls painting, while UIView.hitTest normally only observes
       // subview insertion order. Follow the rendered ordering explicitly so overlapping Remote
       // Compose components activate the same top-most component that the user sees.
@@ -1305,6 +1369,7 @@
       {
         return hit
       }
+      if isInside, opensTextEditorOnTap { return self }
       return isInside && !node.gestureTypes.isEmpty ? self : nil
     }
 
@@ -1352,7 +1417,8 @@
         rotationAngle: CGFloat(graphicsLayer.rotationZ) * .pi / 180
       ).scaledBy(x: CGFloat(graphicsLayer.scaleX), y: CGFloat(graphicsLayer.scaleY))
       let origin = Self.graphicsLayerTransformOrigin(of: graphicsLayer, in: bounds.size)
-      let dx = origin.x - anchor.x, dy = origin.y - anchor.y
+      let dx = origin.x - anchor.x
+      let dy = origin.y - anchor.y
       let originX = dx - (linear.a * dx + linear.c * dy)
       let originY = dy - (linear.b * dx + linear.d * dy)
       layer.transform = CATransform3DMakeAffineTransform(
@@ -1800,7 +1866,7 @@
       guard isStructural, let semanticElement else { return }
       let renderedBounds =
         flattenedLayoutItems
-        .filter { !$0.isHidden && $0.alpha > 0.01 }
+        .filter { !$0.isHidden && $0.alpha > nativeMinimumVisibleAlpha }
         .map { convert($0.bounds, from: $0) }
         .filter { !$0.isEmpty && !$0.isNull }
         .reduce(CGRect.null) { $0.union($1) }
@@ -1834,6 +1900,8 @@
       element.kind = descriptor.elementKind
       element.componentID = behavior.componentID
       element.action = action
+      // Merged content reaches VoiceOver only through this element, so it opens an input inside.
+      element.mergedOwner = descriptor.hidesDescendants && node.holdsTextInput ? self : nil
       // An image never gated activation on enablement; every control-backed kind did.
       element.requiresEnabledToActivate = descriptor.elementKind != .image
       element.isEnabled = descriptor.isEnabled
@@ -1848,7 +1916,7 @@
         "rc-native-\(String(describing: descriptor.elementKind))-\(node.componentID)"
     }
 
-    private static func accessibilityTraits(
+    static func accessibilityTraits(
       for descriptor: NativeAccessibilityDescriptor
     ) -> UIAccessibilityTraits {
       var traits: UIAccessibilityTraits
@@ -1873,6 +1941,9 @@
     var kind: NativeAccessibilityElementKind
     var componentID: Int
     var action: ((Int) -> Void)?
+    /// The component whose content this element merges, which activation offers to the inputs
+    /// inside before running its own action.
+    weak var mergedOwner: NativeComponentView?
     var isEnabled = true
     var requiresEnabledToActivate = true
     /// The area this element announces, in `owner`'s coordinate space.
@@ -1884,6 +1955,12 @@
       self.kind = kind
       self.componentID = componentID
       super.init(accessibilityContainer: owner)
+    }
+
+    /// Also reachable with nothing to announce while activation would open a merged text input.
+    override var isAccessibilityElement: Bool {
+      get { super.isAccessibilityElement || mergedOwner?.opensNestedTextEditor == true }
+      set { super.isAccessibilityElement = newValue }
     }
 
     /// Resolved on every read so transforms, scrolled ancestors and the document's root scale are
@@ -1917,7 +1994,10 @@
     }
 
     override func accessibilityActivate() -> Bool {
-      guard !requiresEnabledToActivate || isEnabled, let action else { return false }
+      let click = mergedOwner?.offerUnconditionalClick()
+      if click == .openedTextEditor { return true }
+      guard let action else { return false }
+      guard !requiresEnabledToActivate || isEnabled else { return false }
       action(componentID)
       return true
     }

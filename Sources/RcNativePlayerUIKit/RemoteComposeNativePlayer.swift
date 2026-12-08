@@ -226,7 +226,7 @@
 
   /// How many host inputs may wait behind the one in flight. Beyond this an input is deferred
   /// (`set*` returns false, a gesture is dropped) rather than queued without bound.
-  private let nativePlayerInputCapacity = 256
+  let nativePlayerInputCapacity = 256
 
   /// What a presentation's pump is waiting on.
   private enum NativePumpActivity {
@@ -243,6 +243,8 @@
     /// of that host's writes to the name it is (`hostWriteCounts`). Nil for a `set*` call or a
     /// gesture.
     var hostWrite: UInt64?
+    /// How many times text editing had been turned off when this input was queued.
+    var textEditingRevision: UInt64 = 0
   }
 
   private struct NativeFrameRequest {
@@ -312,11 +314,15 @@
     /// Whether a move to the background must reopen the bytes: input other than a scroll layout is
     /// queued or applying. The document view offers a dropped scroll layout again on activation.
     var needsReopenAfterBackground: Bool {
-      (activity == .input && !isApplyingScrollLayout) || queuesInputThatInstallsAFrame
+      (activity == .input && !isApplyingScrollLayout)
+        || inputs.contains { !$0.input.isScrollLayout }
     }
-    /// Whether queued input will install a frame of its own. A scroll layout may bring none, so a
-    /// frame queued behind only scroll layouts is installed rather than skipped.
-    var queuesInputThatInstallsAFrame: Bool { inputs.contains { !$0.input.isScrollLayout } }
+    /// Whether queued input will install a frame of its own. A scroll layout may bring none, and a
+    /// text draft may be refused or dropped, so a frame queued behind only those is installed
+    /// rather than skipped.
+    var queuesInputThatInstallsAFrame: Bool {
+      inputs.contains { !$0.input.isScrollLayout && !$0.input.isTextInput }
+    }
     /// Whether the input being applied is a scroll layout.
     var isApplyingScrollLayout = false
 
@@ -415,6 +421,19 @@
       }
     }
 
+    /// Allows a document's plain single-line TextInputLayout to present a platform text editor.
+    /// Turning it off closes an open editor; no draft is applied after that, queued ones included.
+    public var allowsDocumentTextEditing = false {
+      didSet {
+        if !allowsDocumentTextEditing { textEditingRevision &+= 1 }
+        textEditor.isEnabled = allowsDocumentTextEditing
+      }
+    }
+    /// How many times text editing was turned off; a draft queued before the latest is dropped.
+    private var textEditingRevision: UInt64 = 0
+    /// The one platform text editor, which follows the mounted document view across remounts.
+    private(set) lazy var textEditor = makeTextEditor()
+
     public var onDiagnostics: (RemoteComposeNativePlayerDiagnostics) -> Void
     public var onEvent: (RemoteComposeNativePlayerEvent) -> Void
     public var soundPlayer: any RemoteComposeNativeSoundPlaying = RemoteComposeNativeAVSoundPlayer()
@@ -434,7 +453,7 @@
     private var state = State.idle
     /// Bumped whenever in-flight work stops being wanted: a (re)load or a move to the background.
     /// Asynchronous work captures it when it starts and applies its result only while it matches.
-    private var generation: UInt64 = 0
+    private(set) var generation: UInt64 = 0
     /// Whether the window scene showing this view is in the foreground. A view that has not yet
     /// been in a scene counts as active, so it loads eagerly as it always has.
     private var isSceneActive = true
@@ -774,6 +793,9 @@
     /// A test hook: it counts what a scroll layout costs.
     var sessionWorkCount: NativeSessionWorkCount? { openPresentation?.engine.workCount }
 
+    /// The open session's engine, if a document is open.
+    var openEngine: NativePlayerEngine? { openPresentation?.engine }
+
     /// The open session that accepts input, whether or not an error is showing.
     private var openPresentation: NativePlayerPresentation? {
       switch state {
@@ -798,6 +820,7 @@
     /// input. Anything already awaiting the engine is discarded when it returns.
     private func abandonWork() {
       generation &+= 1
+      textEditor.end(discardingDraft: true)
       switch state {
       case .loading(let task): task.cancel()
       case .presenting(let presentation): presentation.abandon()
@@ -1304,11 +1327,12 @@
     }
 
     /// Queue `input` behind the open session's pending work. `reply` is called exactly once:
-    /// `.deferred` while the document is opening, the scene is in the background or the queue is
-    /// full, and `.refused` when no document will open.
+    /// `.deferred` while the document is opening, the scene is in the background, the queue is
+    /// full (never for an editor draft) or a newer draft of the same input replaced it, and
+    /// `.refused` when no document will open.
     /// Returns whether the input was queued.
     @discardableResult
-    private func enqueue(
+    func enqueue(
       _ input: NativePlayerEngine.Input, hostWrite: UInt64? = nil,
       reply: ((RemoteComposeNativeInputAdmission) -> Void)?
     ) -> Bool {
@@ -1316,14 +1340,30 @@
         reply?(isOpeningDocument ? .deferred : .refused)
         return false
       }
-      guard isSceneActive,
-        presentation.inputs.append(
-          NativePendingInput(input: input, reply: reply, hostWrite: hostWrite),
-          mergingWithLast: Self.coalescedScrollLayouts)
-      else {
+      guard isSceneActive else {
         reply?(.deferred)
         return false
       }
+      var replacedDraft: NativePendingInput?
+      // A draft is never deferred for room. One editor is open at a time and its drafts merge at
+      // the tail, so the queue holds at most one input beyond its capacity.
+      let queued = presentation.inputs.append(
+        NativePendingInput(
+          input: input, reply: reply, hostWrite: hostWrite,
+          textEditingRevision: textEditingRevision),
+        exceedingCapacity: input.isTextInput
+      ) { last, next in
+        if next.input.replacesDraft(last.input) {
+          replacedDraft = last
+          return next
+        }
+        return Self.coalescedScrollLayouts(last, next)
+      }
+      guard queued else {
+        reply?(.deferred)
+        return false
+      }
+      replacedDraft?.reply?(.deferred)
       startPump(for: presentation)
       return true
     }
@@ -1366,9 +1406,10 @@
           // The queue has room for one more input: wake one write waiting for it, not every one,
           // or `n` waiting writes would cost about `n²/2` offers. Once it is empty, wake them all,
           // so a woken write that gave up instead cannot leave the others waiting.
+          // A draft queued past the capacity can leave it full: then there is no room to offer.
           if presentation.inputs.isEmpty {
             inputAvailability.signal()
-          } else {
+          } else if presentation.inputs.count < presentation.inputs.capacity {
             inputAvailability.signalOne()
           }
           await applyInput(pending, to: presentation, generation: generation)
@@ -1441,26 +1482,45 @@
         pending.reply?(.deferred)
         return
       }
+      // Checked after applying, so a draft in flight when editing was turned off is dropped too.
+      if isDraftFromBeforeEditingWasTurnedOff(pending) {
+        if case .success(let update) = result {
+          _ = await presentation.engine.restoreTextInput(after: update)
+        }
+        pending.reply?(.refused)
+        return
+      }
       switch result {
       case .success(let update):
         onInputApplied?(pending.input)
         // Evaluated first: an optional-chained call skips its argument when a gesture has no reply.
-        let outcome = presentInput(
-          update, of: pending.input, on: presentation, generation: generation)
-        let restoredFloat =
-          outcome == .failed
-          ? await presentation.engine.restoreNamedFloat(after: update) : false
+        let outcome = presentInput(update, of: pending, on: presentation, generation: generation)
+        var restoredFloat = false
+        if outcome == .failed {
+          restoredFloat = await presentation.engine.restoreNamedFloat(after: update)
+          _ = await presentation.engine.restoreTextInput(after: update)
+        }
         recordOutcome(outcome, of: pending, on: presentation, restoredFloat: restoredFloat)
         pending.reply?(outcome == .accepted ? .accepted : .refused)
       case .failure(let error):
         if !(error is CancellationError) {
-          show(error: error, retaining: presentation)
-          recordOutcome(
-            .failed, of: pending, on: presentation,
-            restoredFloat: Self.isNamedFloatWrite(pending.input, on: presentation))
+          if case .textInput = pending.input {
+            report(error)
+          } else {
+            show(error: error, retaining: presentation)
+            recordOutcome(
+              .failed, of: pending, on: presentation,
+              restoredFloat: Self.isNamedFloatWrite(pending.input, on: presentation))
+          }
         }
         pending.reply?(.refused)
       }
+    }
+
+    /// Whether `pending` is an editor draft queued before text editing was last turned off.
+    private func isDraftFromBeforeEditingWasTurnedOff(_ pending: NativePendingInput) -> Bool {
+      guard case .textInput = pending.input else { return false }
+      return pending.textEditingRevision != textEditingRevision
     }
 
     /// How the open session took one input.
@@ -1526,13 +1586,16 @@
     /// Install the frame an input produced and deliver its events, and say how the session took
     /// the input.
     private func presentInput(
-      _ update: NativePlayerEngine.Update, of input: NativePlayerEngine.Input,
+      _ update: NativePlayerEngine.Update, of pending: NativePendingInput,
       on presentation: NativePlayerPresentation, generation: UInt64
     ) -> NativeInputOutcome {
+      let input = pending.input
       let outcome: NativeInputOutcome = update.accepted ? .accepted : .declined
       do {
         let supersededByQueuedInput = presentation.queuesInputThatInstallsAFrame
-        guard let frame = update.frame, !supersededByQueuedInput || Self.isNamedWrite(input) else {
+        guard let frame = update.frame,
+          !supersededByQueuedInput || Self.judgesItsOwnFrame(input)
+        else {
           // No frame (a scroll layout the screen already shows), or a queued input will install
           // its own: deliver the events without building this frame.
           var budget = NativeFrameBudget(hostStrings: update.frame?.snapshot.hostStrings ?? [])
@@ -1540,24 +1603,28 @@
           dispatch(update.events, generation: generation)
           return outcome
         }
-        // A named write's frame is judged even with input queued behind it, so the write whose
-        // value breaks a limit is the one refused (and kept out of the next session), not the input
-        // after it, whatever happens to be queued.
+        // A named write's or a draft's frame is judged even with input queued behind it, so the
+        // write whose value breaks a limit is the one refused (and kept out of the next session, or
+        // restored), not the input after it, whatever happens to be queued.
         let model = try NativeDocument(
           frame: frame, timeSeconds: update.timeSeconds, limits: executionLimits,
           androidCompatibility: androidCompatibility)
         try Self.validateExecution(model, events: update.events)
         try validate(model)
         guard generation == self.generation else { return outcome }
-        // Checked again: `validate` calls the host's diagnostics handler, which may queue input.
-        if !presentation.queuesInputThatInstallsAFrame {
-          try install(model, for: presentation)
-        }
+        // `validate` calls the host's diagnostics handler, which may turn text editing off.
+        if isDraftFromBeforeEditingWasTurnedOff(pending) { return .failed }
+        // Checked again: the diagnostics handler may also queue input.
+        if !presentation.queuesInputThatInstallsAFrame { try install(model, for: presentation) }
         dispatch(update.events, generation: generation)
         return outcome
       } catch {
         guard generation == self.generation else { return .declined }
-        show(error: error, retaining: presentation)
+        if case .textInput = input {
+          report(error)
+        } else {
+          show(error: error, retaining: presentation)
+        }
         return .failed
       }
     }
@@ -1575,9 +1642,11 @@
       return presentation.engine.declarations.accepts(.float(0), for: name)
     }
 
-    private static func isNamedWrite(_ input: NativePlayerEngine.Input) -> Bool {
+    /// Whether `input`'s frame is judged even when queued input will install a later one: a
+    /// refused named write or draft is undone, so it must be the one refused.
+    private static func judgesItsOwnFrame(_ input: NativePlayerEngine.Input) -> Bool {
       switch input {
-      case .setNamed, .clearNamed: true
+      case .setNamed, .clearNamed, .textInput: true
       default: false
       }
     }
@@ -1660,6 +1729,7 @@
       state = .presenting(presentation)
       // The session renders again with every value it holds, so none of them still fails it.
       presentation.failedWrites = [:]
+      documentView?.textInputLabelComponentIDs = presentation.engine.textInputLabelComponentIDs
       if documentView?.update(
         document: model, resources: presentation.resources, customComponents: customComponents,
         sessionChanged: sessionChanged) != true
@@ -1687,6 +1757,7 @@
           onScrollLayout: { [weak self] handOff in
             self?.enqueue(.scrollLayout(handOff), reply: nil) ?? false
           })
+        nextView.textInputLabelComponentIDs = presentation.engine.textInputLabelComponentIDs
         replaceDocumentView(with: nextView)
       }
       invalidateIntrinsicContentSize()
@@ -1720,10 +1791,13 @@
       }
     }
 
+    /// Queues a component gesture or semantic activation behind the open editor's composed text,
+    /// so the action reads it.
     private func performGesture(
       _ gesture: NativeSwiftGestureKind, componentID: Int,
       sample: NativeSwiftPointerSample?
     ) {
+      textEditor.commitComposition(unlessTouchedAt: sample, in: componentID)
       enqueue(.gesture(gesture, componentID: componentID, sample: sample), reply: nil)
     }
 
@@ -1783,15 +1857,30 @@
       updateFrameDriver()
     }
 
+    /// Mounts `nextView` in place of the current tree. An open editor here belongs to the same
+    /// session: `NativeDocumentView.update(sessionChanged:)` has already closed one from another.
     private func replaceDocumentView(with nextView: NativeDocumentView) {
-      documentView?.removeFromSuperview()
-      insertSubview(nextView, belowSubview: errorLabel)
+      if let previous = documentView {
+        if textEditor.isEditingOrOpening {
+          // Mounted and laid out before the old tree leaves the window, so UIKit keeps the field's
+          // live input session.
+          insertSubview(nextView, belowSubview: errorLabel)
+          nextView.frame = bounds
+          nextView.layoutIfNeeded()
+        }
+        textEditor.reanchor(in: nextView)
+        previous.removeFromSuperview()
+      } else {
+        textEditor.documentView = nextView
+      }
+      if nextView.superview == nil { insertSubview(nextView, belowSubview: errorLabel) }
       documentView = nextView
       setNeedsLayout()
       // A replaced tree drops every element VoiceOver knew; tell it to re-read the screen. An
       // in-place update keeps the elements, so it does not announce anything.
       if UIAccessibility.isVoiceOverRunning {
-        UIAccessibility.post(notification: .layoutChanged, argument: nil)
+        UIAccessibility.post(
+          notification: .layoutChanged, argument: textEditor.activeField)
       }
     }
 
