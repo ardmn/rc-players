@@ -184,6 +184,7 @@
       #expect(
         source.contains(#"IDLE_INPUT_PREFIX = "\#(NativeTextInputElement.identifierPrefix)""#))
       #expect(source.contains(#"EDITOR_PREFIX = "\#(NativeTextInputField.identifierPrefix)""#))
+      #expect(source.contains(#"LABEL_PREFIX = "\#(NativeTextLabel.identifierPrefix)""#))
     }
 
     /// Every way the open editor closes while its field is first responder and stays in the window.

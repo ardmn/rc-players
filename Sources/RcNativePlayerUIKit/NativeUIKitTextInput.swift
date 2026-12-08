@@ -394,6 +394,8 @@
       }
       state = .idle
       edit.field.delegate = nil
+      // Focus moving on (Tab, another field) leaves VoiceOver where the user went.
+      let closesFocusedField = edit.field.isFirstResponder
       edit.field.resignFirstResponder()
       // Not drawn over the label meanwhile. A focus update runs within one main-queue turn.
       edit.field.alpha = 0
@@ -401,8 +403,9 @@
       edit.label?.isHidden = false
       documentView?.publishAccessibilityElements()
       // Turned off, the input lists no idle element.
-      UIAccessibility.post(
-        notification: .layoutChanged, argument: isEnabled ? edit.target?.textInputElement : nil)
+      if closesFocusedField, isEnabled {
+        UIAccessibility.post(notification: .layoutChanged, argument: edit.target?.textInputElement)
+      }
     }
 
     @objc func fieldTextDidChange() {
@@ -503,13 +506,26 @@
       )
     }
 
-    /// Selects `offsets`, each clamped to the current text.
+    /// Selects `offsets`, clamped to the current text and widened to whole characters, since a
+    /// UTF-16 offset kept across a text change may split one.
     fileprivate func select(offsets: (start: Int, end: Int)) {
-      let length = offset(from: beginningOfDocument, to: endOfDocument)
-      guard let start = position(from: beginningOfDocument, offset: min(offsets.start, length)),
-        let end = position(from: beginningOfDocument, offset: min(offsets.end, length))
+      let text = (self.text ?? "") as NSString
+      let clampedStart = min(offsets.start, text.length)
+      let clampedEnd = max(clampedStart, min(offsets.end, text.length))
+      let characters =
+        clampedStart == clampedEnd
+        ? NSRange(location: characterStart(in: text, at: clampedStart), length: 0)
+        : text.rangeOfComposedCharacterSequences(
+          for: NSRange(location: clampedStart, length: clampedEnd - clampedStart))
+      guard let start = position(from: beginningOfDocument, offset: characters.location),
+        let end = position(from: beginningOfDocument, offset: NSMaxRange(characters))
       else { return }
       selectedTextRange = textRange(from: start, to: end)
+    }
+
+    /// The start of the character holding UTF-16 offset `offset` of `text`, or `offset` at its end.
+    private func characterStart(in text: NSString, at offset: Int) -> Int {
+      offset < text.length ? text.rangeOfComposedCharacterSequence(at: offset).location : offset
     }
   }
 
@@ -600,15 +616,25 @@
       return true
     }
 
-    /// Opens the editor of the first input in this subtree, in document order, that opens one
-    /// without a tap, for a merged element whose descendants have no tap action: AndroidX's
-    /// unconditional click reaches the TextInputLayout inside.
-    func openNestedTextEditor() -> Bool {
-      if openTextEditorWithoutTap() { return true }
-      return componentChildren.contains { $0.isShown && $0.openNestedTextEditor() }
+    /// Offers a merged element's activation to this subtree top-most first, as AndroidX
+    /// `Component.onClick(-1, -1)` walks children last to first before the component's own click.
+    ///
+    /// - Returns: `true` once an input opens its editor; `false` when a tap handler nearer the top
+    ///   takes the click first, or nothing in the subtree takes it.
+    func openTopMostTextEditor() -> Bool { offerUnconditionalClick() == .openedTextEditor }
+
+    private enum UnconditionalClick { case notTaken, takenByTap, openedTextEditor }
+
+    private func offerUnconditionalClick() -> UnconditionalClick {
+      for child in componentChildren.reversed() where child.isShown {
+        let click = child.offerUnconditionalClick()
+        if click != .notTaken { return click }
+      }
+      if openTextEditorWithoutTap() { return .openedTextEditor }
+      return handlesTap ? .takenByTap : .notTaken
     }
 
-    /// Whether ``openNestedTextEditor()`` would find an input to open.
+    /// Whether a shown input in this subtree could open its editor on a merged activation.
     var opensNestedTextEditor: Bool {
       documentTextEditor?.isEnabled == true && holdsInputOpeningWithoutTap
     }

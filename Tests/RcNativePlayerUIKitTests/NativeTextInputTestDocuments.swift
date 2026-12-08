@@ -294,8 +294,12 @@ enum TextInputTestDocument {
     case mergingACaption
     /// Semantics merge the input alone, holding no text, so the merged element has no label.
     case mergingAnEmptyInput
-    /// Semantics merge a box made gone that holds the second input, then the input.
-    case mergingAGoneInputFirst
+    /// Semantics merge the input, then a box made gone that holds the second input.
+    case mergingAGoneInputLast
+    /// Semantics merge the second input, then the input, which AndroidX offers a click first.
+    case mergingAnotherInputFirst
+    /// Semantics merge a ``caption`` and the input into a box with a click of its own.
+    case mergingIntoAClickableBox
     /// Semantics describe the box by the ``caption`` without merging what it holds.
     case describedWithoutMerging
   }
@@ -316,28 +320,30 @@ enum TextInputTestDocument {
     } else {
       wire.semantics(describedBy: nil, mode: NativeSwiftAccessibilityMode.merge)
     }
+    if arrangement == .mergingIntoAClickableBox {
+      wire.clickRunning(hostActionID: clickHostActionID)
+    }
     wire.beginColumn(id: mergedColumnID, spacing: 0)
     switch arrangement {
-    case .mergingACaption, .describedWithoutMerging:
+    case .mergingACaption, .describedWithoutMerging, .mergingIntoAClickableBox:
       wire.text(id: captionComponentID, reading: captionTextID)
-    case .mergingAGoneInputFirst:
-      wire.beginBox(id: goneBoxID)
-      wire.visibility(readingInteger: goneVisibilityID)
-      wire.beginSingleLineTextInput(
-        id: secondInputComponentID, editing: secondInputTextID, width: inputWidth,
-        height: inputHeight)
-      wire.singleLineCoreText(
-        id: secondLabelComponentID, reading: secondInputTextID, fontSize: labelFontSize,
-        width: labelWidth)
-      wire.end(2)
-    case .mergingAnEmptyInput:
+    case .mergingAnotherInputFirst:
+      wire.secondInput()
+    case .mergingAGoneInputLast, .mergingAnEmptyInput:
       break
     }
     wire.beginSingleLineTextInput(
       id: inputComponentID, editing: inputTextID, width: inputWidth, height: inputHeight)
     wire.singleLineCoreText(
       id: labelComponentID, reading: inputTextID, fontSize: labelFontSize, width: labelWidth)
-    wire.end(3)
+    wire.end()
+    if arrangement == .mergingAGoneInputLast {
+      wire.beginBox(id: goneBoxID)
+      wire.visibility(readingInteger: goneVisibilityID)
+      wire.secondInput()
+      wire.end()
+    }
+    wire.end(2)
     wire.text(id: mirrorComponentID, reading: inputTextID)
     wire.end(2)
     return wire.data
@@ -345,7 +351,7 @@ enum TextInputTestDocument {
 
   /// The column inside ``inputInBox(_:)``'s box.
   private static let mergedColumnID = 18
-  /// The gone box of ``BoxAroundInput/mergingAGoneInputFirst``, and the integer its visibility
+  /// The gone box of ``BoxAroundInput/mergingAGoneInputLast``, and the integer its visibility
   /// reads.
   private static let goneBoxID = 19
   private static let goneVisibilityID = 29
@@ -445,6 +451,18 @@ extension NativeTestWire {
   func beginClickableBox(id: Int, hostActionID: Int) {
     beginBox(id: id)
     clickRunning(hostActionID: hostActionID)
+  }
+
+  /// The second input around its label, reading the second input's string.
+  func secondInput() {
+    typealias Document = TextInputTestDocument
+    beginSingleLineTextInput(
+      id: Document.secondInputComponentID, editing: Document.secondInputTextID,
+      width: Document.inputWidth, height: Document.inputHeight)
+    singleLineCoreText(
+      id: Document.secondLabelComponentID, reading: Document.secondInputTextID,
+      fontSize: Document.labelFontSize, width: Document.labelWidth)
+    end()
   }
 
   /// A visibility modifier reading integer `id` (`NativeSwiftVisibility`).

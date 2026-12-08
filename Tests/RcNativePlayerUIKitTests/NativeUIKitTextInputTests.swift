@@ -122,6 +122,20 @@
       #expect(errors.count == 1)
     }
 
+    @Test func aCaretKeptAcrossAHostWriteLandsOnACharacterBoundary() async throws {
+      let (view, window, document) = try await openEditable(data: Document.named())
+      defer { window.isHidden = true }
+      let editor = try await startEditing(document, on: label(in: document))
+      // One UTF-16 unit in: inside the emoji's surrogate pair once the host writes it.
+      placeCaret(in: editor, atOffset: 1)
+
+      #expect(await view.setString("😀b", for: Document.messageName))
+      view.layoutIfNeeded()
+
+      try await waitUntil("the host write appears in the editor") { editor.text == "😀b" }
+      #expect(self.caretOffset(in: editor) == 0)
+    }
+
     @Test func aHostWriteRefreshesTheEditorAndItsRejectedEditBaseline() async throws {
       let limits = try RemoteComposeNativeExecutionLimits(maximumTextBytes: 40)
       let draftOverTheLimit = String(repeating: "x", count: 64)

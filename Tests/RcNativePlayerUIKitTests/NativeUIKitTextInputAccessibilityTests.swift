@@ -89,7 +89,7 @@
 
     @Test func activatingAMergedBoxSkipsAnInputInsideAGoneBox() async throws {
       let (_, window, document) = try await openEditable(
-        data: Document.inputInBox(.mergingAGoneInputFirst))
+        data: Document.inputInBox(.mergingAGoneInputLast))
       defer { window.isHidden = true }
 
       let merged = try mergedBoxElement(in: document)
@@ -97,6 +97,35 @@
       #expect(merged.accessibilityActivate())
       let editor = try await openField(in: document)
       #expect(editor.text == Document.initialText)
+    }
+
+    @Test func activatingAMergedBoxOpensItsLastInputAsAndroidXOffersItTheClickFirst() async throws {
+      let (_, window, document) = try await openEditable(
+        data: Document.inputInBox(.mergingAnotherInputFirst))
+      defer { window.isHidden = true }
+      let merged = try mergedBoxElement(in: document)
+
+      #expect(merged.accessibilityActivate())
+
+      let editor = try await openField(in: document)
+      #expect(editor.text == Document.initialText)
+    }
+
+    @Test func activatingAMergedClickableBoxOpensTheInputInsteadOfItsClick() async throws {
+      let (view, window, document) = try await openEditable(
+        data: Document.inputInBox(.mergingIntoAClickableBox))
+      defer { window.isHidden = true }
+      var boxTaps = 0
+      view.onInputApplied = { input in
+        if case .gesture(.tap, Document.mergedBoxID, _) = input { boxTaps += 1 }
+      }
+      let merged = try mergedBoxElement(in: document)
+
+      #expect(merged.accessibilityActivate())
+
+      _ = try await openField(in: document)
+      try await waitUntil("the queue is idle") { !view.hasOutstandingInput }
+      #expect(boxTaps == 0)
     }
 
     @Test func theFieldOpenInsideAMergedBoxIsInTheReadingOrder() async throws {
@@ -288,6 +317,31 @@
 
       try await waitUntil("the click area runs") { clickAreaTaps == 1 }
       #expect(editor.markedTextRange != nil)
+    }
+
+    @Test func aTapOnTheOpenInputBesideItsFieldUnderAClickAreaCommitsTheComposition() async throws {
+      let (view, window, document) = try await openEditable(
+        data: Document.named(clickAreaOverInput: true))
+      defer { window.isHidden = true }
+      #expect(try idleElement(in: document).accessibilityActivate())
+      let editor = try await openField(in: document)
+      let input = try textInput(in: document)
+      var applied: [String] = []
+      view.onInputApplied = { input in
+        switch input {
+        case .textInput(let text, _): applied.append(text)
+        case .clickAreas: applied.append("click area")
+        default: break
+        }
+      }
+      markText(compositionText, in: editor)
+      let besideField = CGPoint(x: input.bounds.midX, y: input.bounds.maxY - 1)
+      #expect(!editor.frame.contains(besideField))
+
+      document.handleTap(at: input.convert(besideField, to: document.componentView))
+
+      try await waitUntil("the click area has run") { applied.contains("click area") }
+      #expect(applied == [compositionText, "click area"])
     }
 
     @Test func aClickAreaActivatedWhileComposingRunsAfterTheComposedDraft() async throws {

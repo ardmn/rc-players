@@ -745,7 +745,12 @@
       let y = Float(point.y)
       let movingEditor = textEditor.flatMap { $0.keepsEditing(forTapAt: point) ? nil : $0 }
       movingEditor?.end()
-      if document.clickAreas.contains(where: { $0.contains(x: x, y: y) }) { onClickArea(x, y) }
+      if document.clickAreas.contains(where: { $0.contains(x: x, y: y) }) {
+        // The area's action reads the composed text, unless the tap is on the field itself.
+        textEditor?.commitComposition(
+          unlessTouchedAt: NativeSwiftPointerSample(x: x, y: y), in: componentView.node.componentID)
+        onClickArea(x, y)
+      }
       movingEditor?.beginEditing(at: point)
     }
 
@@ -1989,7 +1994,8 @@
     }
 
     override func accessibilityActivate() -> Bool {
-      guard let action else { return mergedOwner?.openNestedTextEditor() ?? false }
+      if mergedOwner?.openTopMostTextEditor() == true { return true }
+      guard let action else { return false }
       guard !requiresEnabledToActivate || isEnabled else { return false }
       action(componentID)
       return true
