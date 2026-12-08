@@ -637,6 +637,8 @@
     private static let dumpTreePath = ProcessInfo.processInfo.environment["RC_NATIVE_DUMP_TREE"]
     /// The player's text editor while it serves this view; nil once a remount moved it on.
     weak var textEditor: NativeDocumentTextEditor?
+    /// Each text input's bound CoreText, by input; `.some(nil)` when it has none.
+    var textInputLabelComponentIDs: [Int: Int?] = [:]
     var contentSizing: RemoteComposeNativePlayerContentSizing {
       didSet {
         guard contentSizing != oldValue else { return }
@@ -770,6 +772,8 @@
       for area in document.clickAreas where area.right > area.left && area.bottom > area.top {
         let element = NativeClickAreaElement(owner: componentView, area: area) { [weak self] in
           guard let self else { return }
+          // The area's action reads the composed text, as after a tap outside the field.
+          self.textEditor?.commitComposition()
           self.onClickArea((area.left + area.right) / 2, (area.top + area.bottom) / 2)
         }
         element.accessibilityContainer = self
@@ -1907,7 +1911,7 @@
         "rc-native-\(String(describing: descriptor.elementKind))-\(node.componentID)"
     }
 
-    private static func accessibilityTraits(
+    static func accessibilityTraits(
       for descriptor: NativeAccessibilityDescriptor
     ) -> UIAccessibilityTraits {
       var traits: UIAccessibilityTraits

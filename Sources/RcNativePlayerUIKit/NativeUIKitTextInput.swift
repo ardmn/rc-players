@@ -72,7 +72,7 @@
     }
 
     override var accessibilityTraits: UIAccessibilityTraits {
-      get { owner?.textInputSemantics.isEnabled == false ? .notEnabled : [] }
+      get { owner?.textInputSemantics.traits ?? [] }
       set {}
     }
 
@@ -88,8 +88,8 @@
   struct NativeTextInputSemantics {
     /// The input's semantic label without the text its bound label draws, which is the value.
     var label: String?
-    /// The semantics' enabled state; only the idle element reports it.
-    var isEnabled = true
+    /// The semantics' role and enabled state as traits; only the idle element reports them.
+    var traits: UIAccessibilityTraits = []
   }
 
   /// Presents a `UITextField` over a document's single-line TextInputLayout and queues each
@@ -113,7 +113,7 @@
         if oldValue?.textEditor === self { oldValue?.textEditor = nil }
         documentView?.textEditor = self
         // Its inputs now open an editor, so VoiceOver reaches them as editor elements.
-        documentView?.publishAccessibilityElements()
+        if isEnabled { documentView?.publishAccessibilityElements() }
       }
     }
     /// Whether the host allows document text editing. Turning it off discards an open draft.
@@ -126,8 +126,6 @@
     }
     var loadEditorText: LoadEditorText?
     var submitDraft: SubmitDraft?
-    /// The CoreText bound to the text input `componentID`'s text, if any.
-    var boundLabelComponentID: @MainActor (_ componentID: Int) -> Int? = { _ in nil }
     /// Reports why an input cannot be edited, such as text the field cannot hold.
     var reportRefusal: (@MainActor (_ reason: String) -> Void)?
     /// What the editor is doing. One value, so a waiting open request and an open field never
@@ -402,7 +400,9 @@
       DispatchQueue.main.async { [field = edit.field] in field.removeFromSuperview() }
       edit.label?.isHidden = false
       documentView?.publishAccessibilityElements()
-      UIAccessibility.post(notification: .layoutChanged, argument: edit.target?.textInputElement)
+      // Turned off, the input lists no idle element.
+      UIAccessibility.post(
+        notification: .layoutChanged, argument: isEnabled ? edit.target?.textInputElement : nil)
     }
 
     @objc func fieldTextDidChange() {
@@ -455,9 +455,6 @@
       editor.isEnabled = allowsDocumentTextEditing
       editor.loadEditorText = { [weak self] componentID in
         await self?.textInputText(componentID: componentID)
-      }
-      editor.boundLabelComponentID = { [weak self] componentID in
-        self?.openEngine?.textInputLabelComponentIDs[componentID] ?? nil
       }
       editor.reportRefusal = { [weak self] reason in self?.onError(.decode(reason)) }
       editor.submitDraft = { [weak self] draft, componentID, reply in
@@ -530,7 +527,7 @@
 
     /// The CoreText bound to this input's text, if any.
     var boundLabelComponentID: Int? {
-      documentTextEditor?.boundLabelComponentID(textInputComponentID)
+      enclosingDocumentView?.textInputLabelComponentIDs[textInputComponentID] ?? nil
     }
 
     /// The label bound to this input's text, if it is mounted.
@@ -547,7 +544,7 @@
       guard let descriptor = semanticBehavior?.descriptor else { return NativeTextInputSemantics() }
       return NativeTextInputSemantics(
         label: resolvedSemanticLabel(omittingTextOf: boundLabelComponentID),
-        isEnabled: descriptor.isEnabled)
+        traits: Self.accessibilityTraits(for: descriptor))
     }
 
     /// The elements VoiceOver reaches in an input that opens an editor: the open field or the idle
@@ -578,10 +575,13 @@
     /// Whether a tap on this view should reach the document's editor.
     var opensTextEditorOnTap: Bool { isShownTextInput && documentTextEditor?.isEnabled == true }
 
-    var documentTextEditor: NativeDocumentTextEditor? {
+    var documentTextEditor: NativeDocumentTextEditor? { enclosingDocumentView?.textEditor }
+
+    /// The document view this component is mounted in.
+    var enclosingDocumentView: NativeDocumentView? {
       var ancestor = superview
       while let view = ancestor {
-        if let document = view as? NativeDocumentView { return document.textEditor }
+        if let document = view as? NativeDocumentView { return document }
         ancestor = view.superview
       }
       return nil
@@ -609,11 +609,14 @@
     }
 
     /// Whether ``openNestedTextEditor()`` would find an input to open.
-    var opensNestedTextEditor: Bool { documentTextEditor != nil && holdsShownTextInput }
+    var opensNestedTextEditor: Bool {
+      documentTextEditor?.isEnabled == true && holdsInputOpeningWithoutTap
+    }
 
-    /// Whether a shown text input is in this subtree, behind shown ancestors only.
-    private var holdsShownTextInput: Bool {
-      isShownTextInput || componentChildren.contains { $0.isShown && $0.holdsShownTextInput }
+    /// Whether a shown input without a tap of its own is in this subtree, behind shown ancestors.
+    private var holdsInputOpeningWithoutTap: Bool {
+      isShownTextInput && !handlesTap
+        || componentChildren.contains { $0.isShown && $0.holdsInputOpeningWithoutTap }
     }
 
     /// The open text field, when it is in this subtree.

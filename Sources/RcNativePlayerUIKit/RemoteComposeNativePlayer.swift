@@ -1729,6 +1729,7 @@
       state = .presenting(presentation)
       // The session renders again with every value it holds, so none of them still fails it.
       presentation.failedWrites = [:]
+      documentView?.textInputLabelComponentIDs = presentation.engine.textInputLabelComponentIDs
       if documentView?.update(
         document: model, resources: presentation.resources, customComponents: customComponents,
         sessionChanged: sessionChanged) != true
@@ -1743,7 +1744,7 @@
             self?.performGesture(gesture, componentID: componentID, sample: sample)
           },
           onClickArea: { [weak self] x, y in
-            self?.performClickAreas(x: x, y: y)
+            self?.enqueue(.clickAreas(x: x, y: y), reply: nil)
           },
           onCustomReturn: { [weak self] componentID, propertyID, value in
             guard let self else {
@@ -1756,6 +1757,7 @@
           onScrollLayout: { [weak self] handOff in
             self?.enqueue(.scrollLayout(handOff), reply: nil) ?? false
           })
+        nextView.textInputLabelComponentIDs = presentation.engine.textInputLabelComponentIDs
         replaceDocumentView(with: nextView)
       }
       invalidateIntrinsicContentSize()
@@ -1797,13 +1799,6 @@
     ) {
       textEditor.commitComposition(unlessTouchedAt: sample, in: componentID)
       enqueue(.gesture(gesture, componentID: componentID, sample: sample), reply: nil)
-    }
-
-    /// Queues a click on the document's click areas at `x`, `y` behind the open editor's composed
-    /// text, so the action reads it.
-    private func performClickAreas(x: Float, y: Float) {
-      textEditor.commitComposition()
-      enqueue(.clickAreas(x: x, y: y), reply: nil)
     }
 
     private func performCustomReturn(

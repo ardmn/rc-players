@@ -174,7 +174,7 @@ enum TextInputTestDocument {
   /// The input described as ``inputDescription`` (declared as ``inputDescriptionName``) by
   /// semantics merged by `mode` (`NativeSwiftAccessibilityMode`) and enabled unless `isEnabled`
   /// is false; its label inside it and the mirror after it.
-  static func describedInput(mode: Int, isEnabled: Bool = true) -> Data {
+  static func describedInput(mode: Int, role: Int? = nil, isEnabled: Bool = true) -> Data {
     let wire = NativeTestWire()
     wire.header(width: documentWidth, height: documentHeight)
     wire.string(id: inputTextID, initialText)
@@ -184,7 +184,8 @@ enum TextInputTestDocument {
     wire.beginColumn(id: columnID, spacing: columnSpacing)
     wire.beginSingleLineTextInput(
       id: inputComponentID, editing: inputTextID, width: inputWidth, height: inputHeight)
-    wire.semantics(describedBy: inputDescriptionTextID, mode: mode, isEnabled: isEnabled)
+    wire.semantics(
+      describedBy: inputDescriptionTextID, mode: mode, role: role, isEnabled: isEnabled)
     wire.singleLineCoreText(
       id: labelComponentID, reading: inputTextID, fontSize: labelFontSize, width: labelWidth)
     wire.end()

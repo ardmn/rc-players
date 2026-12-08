@@ -73,6 +73,20 @@
       _ = try await openField(in: document)
     }
 
+    @Test func withEditingOffAnUnlabelledMergedBoxAroundAnInputIsNotAnElement() async throws {
+      let (view, window, document) = try await openEditable(
+        data: Document.inputInBox(.mergingAnEmptyInput))
+      defer { window.isHidden = true }
+
+      view.allowsDocumentTextEditing = false
+
+      #expect(
+        !readingOrder(of: document).contains {
+          ($0 as? UIAccessibilityElement)?.accessibilityIdentifier?
+            .hasSuffix("-\(Document.mergedBoxID)") == true
+        })
+    }
+
     @Test func activatingAMergedBoxSkipsAnInputInsideAGoneBox() async throws {
       let (_, window, document) = try await openEditable(
         data: Document.inputInBox(.mergingAGoneInputFirst))
@@ -164,6 +178,17 @@
       }
     }
 
+    @Test func theIdleInputAnnouncesTheRoleItsSemanticsGive() async throws {
+      let (_, window, document) = try await openEditable(
+        data: Document.describedInput(
+          mode: NativeSwiftAccessibilityMode.set, role: NativeSwiftAccessibilityRole.button))
+      defer { window.isHidden = true }
+
+      let element = try idleElement(in: document)
+
+      #expect(element.accessibilityTraits.contains(.button))
+    }
+
     @Test func aDisabledInputIsAnnouncedDisabledYetOpensAnEnabledField() async throws {
       let (_, window, document) = try await openEditable(
         data: Document.describedInput(
@@ -244,6 +269,24 @@
         input.textInputComponentID, .touchDown,
         NativeSwiftPointerSample(x: Float(onField.x), y: Float(onField.y)))
 
+      #expect(editor.markedTextRange != nil)
+    }
+
+    @Test func aTapOnTheOpenFieldUnderAClickAreaKeepsItsComposition() async throws {
+      let (view, window, document) = try await openEditable(
+        data: Document.named(clickAreaOverInput: true))
+      defer { window.isHidden = true }
+      #expect(try idleElement(in: document).accessibilityActivate())
+      let editor = try await openField(in: document)
+      var clickAreaTaps = 0
+      view.onInputApplied = { input in
+        if case .clickAreas = input { clickAreaTaps += 1 }
+      }
+      markText(compositionText, in: editor)
+
+      document.handleTap(at: editor.convert(center(of: editor), to: document.componentView))
+
+      try await waitUntil("the click area runs") { clickAreaTaps == 1 }
       #expect(editor.markedTextRange != nil)
     }
 
