@@ -5,9 +5,9 @@ import Testing
 
 /// When a laid-out change animates, along which curve, and when it ends. AndroidX rules cite
 /// androidx-main eea249910d72, remote-core.
-@Suite struct NativeSwiftBoundsAnimatorMotionTests {
-  private typealias Bounds = AnimatorTestBounds
-  private typealias Clock = AnimatorTestClock
+@Suite struct NativeSwiftComponentBoundsStateMotionTests {
+  private typealias Bounds = BoundsStateTestBounds
+  private typealias Clock = BoundsStateTestClock
 
   /// Starts on the change's own frame, as the reference player's tween; AndroidX's frame of lag
   /// (`UPDATE_VARIABLES_BEFORE_LAYOUT`, CoreDocument.java:103) is not kept.
@@ -29,7 +29,7 @@ import Testing
     let shown = host.change(from: Bounds.narrow, to: Bounds.wide, at: 0)
 
     #expect(shown == Bounds.narrow)
-    #expect(host.animator.needsNextFrame)
+    #expect(host.animatedViews.needsNextFrame)
   }
 
   @Test func aSettledLayoutAsksForNoFrame() {
@@ -37,7 +37,7 @@ import Testing
 
     host.change(from: Bounds.narrow, to: Bounds.narrow)
 
-    #expect(!host.animator.needsNextFrame)
+    #expect(!host.animatedViews.needsNextFrame)
   }
 
   /// A progress bar written every frame moves smoothly: no frame jumps past the writes, so there
@@ -76,7 +76,7 @@ import Testing
     #expect(pastTheTarget.width > Bounds.wide.width)
     #expect(atTheEnd == Bounds.wide)
     #expect(afterTheEnd == Bounds.wide)
-    #expect(!host.animator.needsNextFrame)
+    #expect(!host.animatedViews.needsNextFrame)
   }
 
   @Test func aFiniteTargetDoesNotProduceInfiniteOvershoot() {
@@ -137,8 +137,8 @@ import Testing
     let afterTheMotion = longVisibility.frame(at: Clock.motionEndSeconds, layingOut: Bounds.wide)
 
     #expect(pastTheTarget.width > Bounds.wide.width)
-    #expect(overshooting.animator.needsNextFrame)
+    #expect(overshooting.animatedViews.needsNextFrame)
     #expect(afterTheMotion == Bounds.wide)
-    #expect(!longVisibility.animator.needsNextFrame)
+    #expect(!longVisibility.animatedViews.needsNextFrame)
   }
 }

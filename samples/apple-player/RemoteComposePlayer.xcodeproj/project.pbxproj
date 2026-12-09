@@ -70,8 +70,8 @@
 		100000000000000000000115 /* NativeSwiftDocumentSession+Tree.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000115 /* NativeSwiftDocumentSession+Tree.swift */; };
 		100000000000000000000116 /* NativeSwiftDocumentSession+ValueWrites.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000116 /* NativeSwiftDocumentSession+ValueWrites.swift */; };
 		1000000000000000000000F3 /* NativeSwiftVisibilityTransitions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2000000000000000000000F3 /* NativeSwiftVisibilityTransitions.swift */; };
-		100000000000000000000232 /* NativeSwiftBoundsAnimator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000232 /* NativeSwiftBoundsAnimator.swift */; };
-		100000000000000000000235 /* NativeSwiftBoundsTrack.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000235 /* NativeSwiftBoundsTrack.swift */; };
+		100000000000000000000232 /* NativeSwiftLayoutFrameClock.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000232 /* NativeSwiftLayoutFrameClock.swift */; };
+		100000000000000000000235 /* NativeSwiftComponentBoundsState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000235 /* NativeSwiftComponentBoundsState.swift */; };
 		100000000000000000000234 /* NativeSwiftBoundsMotion.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000234 /* NativeSwiftBoundsMotion.swift */; };
 		100000000000000000000233 /* NativeSwiftComponentBounds.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000233 /* NativeSwiftComponentBounds.swift */; };
 		1000000000000000000000F1 /* NativeSwiftToneSynthesizer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2000000000000000000000F1 /* NativeSwiftToneSynthesizer.swift */; };
@@ -186,8 +186,8 @@
 		200000000000000000000115 /* NativeSwiftDocumentSession+Tree.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "NativeSwiftDocumentSession+Tree.swift"; path = "../../Sources/RcNativePlayerCore/NativeSwiftDocumentSession+Tree.swift"; sourceTree = "<group>"; };
 		200000000000000000000116 /* NativeSwiftDocumentSession+ValueWrites.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "NativeSwiftDocumentSession+ValueWrites.swift"; path = "../../Sources/RcNativePlayerCore/NativeSwiftDocumentSession+ValueWrites.swift"; sourceTree = "<group>"; };
 		2000000000000000000000F3 /* NativeSwiftVisibilityTransitions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = NativeSwiftVisibilityTransitions.swift; path = "../../Sources/RcNativePlayerCore/NativeSwiftVisibilityTransitions.swift"; sourceTree = "<group>"; };
-		200000000000000000000232 /* NativeSwiftBoundsAnimator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = NativeSwiftBoundsAnimator.swift; path = "../../Sources/RcNativePlayerCore/NativeSwiftBoundsAnimator.swift"; sourceTree = "<group>"; };
-		200000000000000000000235 /* NativeSwiftBoundsTrack.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = NativeSwiftBoundsTrack.swift; path = "../../Sources/RcNativePlayerCore/NativeSwiftBoundsTrack.swift"; sourceTree = "<group>"; };
+		200000000000000000000232 /* NativeSwiftLayoutFrameClock.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = NativeSwiftLayoutFrameClock.swift; path = "../../Sources/RcNativePlayerCore/NativeSwiftLayoutFrameClock.swift"; sourceTree = "<group>"; };
+		200000000000000000000235 /* NativeSwiftComponentBoundsState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = NativeSwiftComponentBoundsState.swift; path = "../../Sources/RcNativePlayerCore/NativeSwiftComponentBoundsState.swift"; sourceTree = "<group>"; };
 		200000000000000000000234 /* NativeSwiftBoundsMotion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = NativeSwiftBoundsMotion.swift; path = "../../Sources/RcNativePlayerCore/NativeSwiftBoundsMotion.swift"; sourceTree = "<group>"; };
 		200000000000000000000233 /* NativeSwiftComponentBounds.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = NativeSwiftComponentBounds.swift; path = "../../Sources/RcNativePlayerCore/NativeSwiftComponentBounds.swift"; sourceTree = "<group>"; };
 		2000000000000000000000F1 /* NativeSwiftToneSynthesizer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = NativeSwiftToneSynthesizer.swift; path = "../../Sources/RcNativePlayerCore/NativeSwiftToneSynthesizer.swift"; sourceTree = "<group>"; };
@@ -343,8 +343,8 @@
 				200000000000000000000115 /* NativeSwiftDocumentSession+Tree.swift */,
 				200000000000000000000116 /* NativeSwiftDocumentSession+ValueWrites.swift */,
 				2000000000000000000000F3 /* NativeSwiftVisibilityTransitions.swift */,
-				200000000000000000000232 /* NativeSwiftBoundsAnimator.swift */,
-				200000000000000000000235 /* NativeSwiftBoundsTrack.swift */,
+				200000000000000000000232 /* NativeSwiftLayoutFrameClock.swift */,
+				200000000000000000000235 /* NativeSwiftComponentBoundsState.swift */,
 				200000000000000000000234 /* NativeSwiftBoundsMotion.swift */,
 				200000000000000000000233 /* NativeSwiftComponentBounds.swift */,
 				2000000000000000000000F1 /* NativeSwiftToneSynthesizer.swift */,
@@ -524,8 +524,8 @@
 				100000000000000000000115 /* NativeSwiftDocumentSession+Tree.swift in Sources */,
 				100000000000000000000116 /* NativeSwiftDocumentSession+ValueWrites.swift in Sources */,
 				1000000000000000000000F3 /* NativeSwiftVisibilityTransitions.swift in Sources */,
-				100000000000000000000232 /* NativeSwiftBoundsAnimator.swift in Sources */,
-				100000000000000000000235 /* NativeSwiftBoundsTrack.swift in Sources */,
+				100000000000000000000232 /* NativeSwiftLayoutFrameClock.swift in Sources */,
+				100000000000000000000235 /* NativeSwiftComponentBoundsState.swift in Sources */,
 				100000000000000000000234 /* NativeSwiftBoundsMotion.swift in Sources */,
 				100000000000000000000233 /* NativeSwiftComponentBounds.swift in Sources */,
 				1000000000000000000000F1 /* NativeSwiftToneSynthesizer.swift in Sources */,

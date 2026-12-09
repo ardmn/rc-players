@@ -5,18 +5,18 @@ import Testing
 
 /// Components that are hidden, not laid out, or placed by two views: they show as laid out at once
 /// instead of animating.
-@Suite struct NativeSwiftBoundsAnimatorVisibilityTests {
-  private typealias Bounds = AnimatorTestBounds
-  private typealias Clock = AnimatorTestClock
+@Suite struct NativeSwiftComponentBoundsStateVisibilityTests {
+  private typealias Bounds = BoundsStateTestBounds
+  private typealias Clock = BoundsStateTestClock
   private static let componentID = AnimatingHost.componentID
 
   @Test func aContainerThatHidItselfIsShownAtOnce() {
     var host = AnimatingHost()
     host.change(from: Bounds.narrow, to: Bounds.wide)
 
-    host.animator.hideInCurrentFrame(componentID: Self.componentID)
+    host.animatedViews.hide(host.view)
 
-    #expect(host.animator.isShownAtOnce(componentID: Self.componentID))
+    #expect(host.animatedViews.isShownAtOnce(host.view))
   }
 
   /// A gone container is shown at once, so the children its own layout places land instead of
@@ -26,9 +26,9 @@ import Testing
     host.frame(at: 0, layingOut: Bounds.narrow)
     host.layOutOnlyAnotherComponent(at: Clock.oracleStepSeconds)
 
-    host.animator.hideUnplaced(componentID: Self.componentID)
+    host.animatedViews.hide(host.view)
 
-    #expect(host.animator.isShownAtOnce(componentID: Self.componentID))
+    #expect(host.animatedViews.isShownAtOnce(host.view))
   }
 
   /// A container that hides itself in its own layout (a collapsible row, an empty FitBox) shows
@@ -37,12 +37,12 @@ import Testing
     var host = AnimatingHost()
     host.frame(at: 0, layingOut: Bounds.narrow)
     host.frame(at: 0, layingOut: Bounds.narrow)
-    host.animator.hideInCurrentFrame(componentID: Self.componentID)
+    host.animatedViews.hide(host.view)
 
     let shown = host.frame(at: Clock.oracleStepSeconds, layingOut: Bounds.wide)
 
     #expect(shown == Bounds.wide)
-    #expect(!host.animator.needsNextFrame)
+    #expect(!host.animatedViews.needsNextFrame)
   }
 
   /// A later layout pass of the same frame leaves unplaced, and so hides, a component an earlier
@@ -51,25 +51,27 @@ import Testing
     var host = AnimatingHost()
     host.frame(at: 0, layingOut: Bounds.narrow)
     host.frame(at: 0, layingOut: Bounds.narrow)
-    host.animator.hideUnplaced(componentID: Self.componentID)
+    host.animatedViews.hide(host.view)
 
     let shown = host.frame(at: Clock.oracleStepSeconds, layingOut: Bounds.wide)
 
     #expect(shown == Bounds.wide)
-    #expect(!host.animator.needsNextFrame)
+    #expect(!host.animatedViews.needsNextFrame)
   }
 
-  /// A frame without the component means it was gone or hidden; its visibility change shows on its
-  /// own frame, so its bounds land with it.
-  @Test func aComponentShownAfterAFrameWithoutItLandsAtItsNewBoundsAtOnce() {
+  /// A component a frame skipped without hiding it (its container was not laid out again) animates
+  /// its next change: only hiding makes it land, as AndroidX snaps only a component entering from
+  /// GONE (ComponentAnimation.java:316-345 at 02ee036d85c7).
+  @Test func aComponentAFrameSkippedAnimatesItsNextChange() {
     var host = AnimatingHost()
     host.frame(at: 0, layingOut: Bounds.narrow)
     host.layOutOnlyAnotherComponent(at: 0)
 
+    host.frame(at: 0, layingOut: Bounds.wide)
     let shown = host.frame(at: Clock.oracleStepSeconds, layingOut: Bounds.wide)
 
-    #expect(shown == Bounds.wide)
-    #expect(!host.animator.needsNextFrame)
+    #expect(shown.width > Bounds.narrow.width && shown.width < Bounds.wide.width)
+    #expect(host.animatedViews.needsNextFrame)
   }
 
   @Test func aComponentNoLongerLaidOutStopsAskingForFrames() {
@@ -79,45 +81,20 @@ import Testing
     host.layOutOnlyAnotherComponent(at: Clock.oracleStepSeconds)
     host.layOutOnlyAnotherComponent(at: Clock.oracleStepSeconds)
 
-    #expect(!host.animator.needsNextFrame)
+    #expect(!host.animatedViews.needsNextFrame)
   }
 
-  @Test func componentsSharingAnIDShowAsLaidOut() {
+  /// Each view keeps its own animation, so two views placing one component id animate apart: a
+  /// change in one is not dropped because the other also shows it.
+  @Test func twoViewsPlacingOneComponentIDEachAnimate() {
     var views = TwoViewsSharingAComponent()
     views.frameInBothViews(at: 0, layingOut: Bounds.narrow)
+    views.frameInBothViews(at: 0, layingOut: Bounds.wide)
 
     let shown = views.frameInBothViews(at: Clock.oracleStepSeconds, layingOut: Bounds.wide)
 
-    #expect(shown == [Bounds.wide, Bounds.wide])
-    #expect(!views.animator.needsNextFrame)
-  }
-
-  /// A component whose id is shared is shown at once, so its children land with it rather than
-  /// move inside a box that jumped.
-  @Test func componentsSharingAnIDAreShownAtOnce() {
-    var views = TwoViewsSharingAComponent()
-    views.frameInBothViews(at: 0, layingOut: Bounds.narrow)
-
-    views.frameInBothViews(at: Clock.oracleStepSeconds, layingOut: Bounds.wide)
-
-    #expect(views.animator.isShownAtOnce(componentID: Self.componentID))
-  }
-
-  /// A second view placing the id mid-change leaves the first at its motion's start; one more frame
-  /// shows both as laid out.
-  @Test func anIDSharedMidChangeAsksForTheFrameThatShowsBothAsLaidOut() {
-    var views = TwoViewsSharingAComponent()
-    views.animator.beginFrame(at: 0)
-    views.layOut(Bounds.narrow, inView: views.firstView)
-    views.animator.beginFrame(at: Clock.oracleStepSeconds)
-    views.layOut(Bounds.wide, inView: views.firstView)
-    views.layOut(Bounds.wide, inView: views.secondView)
-    let askedForAFrame = views.animator.needsNextFrame
-
-    let shown = views.frameInBothViews(at: 2 * Clock.oracleStepSeconds, layingOut: Bounds.wide)
-
-    #expect(askedForAFrame)
-    #expect(shown == [Bounds.wide, Bounds.wide])
-    #expect(!views.animator.needsNextFrame)
+    #expect(shown[0] == shown[1])
+    #expect(shown[0].width > Bounds.narrow.width && shown[0].width < Bounds.wide.width)
+    #expect(views.animatedViews.needsNextFrame)
   }
 }

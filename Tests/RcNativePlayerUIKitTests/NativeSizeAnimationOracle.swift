@@ -2,7 +2,7 @@ import CoreGraphics
 import Foundation
 import Testing
 
-@testable import RcNativePlayerCore
+@_spi(LayoutAnimation) @testable import RcNativePlayerCore
 @testable import RcNativePlayerUIKit
 
 /// One AndroidX run of a size-animation document: the host's inputs and the bounds AndroidX laid
@@ -210,7 +210,9 @@ final class NativeSizeAnimationLayoutItem: @preconcurrency NativeAnimatedLayoutI
   var bounds: CGRect { CGRect(origin: .zero, size: frame.size) }
   var isHidden = false
   var laidOutFrame: CGRect?
-  var layoutAnimations: NativeLayoutAnimations?
+  var boundsState = NativeSwiftComponentBoundsState()
+  weak var layoutAnimations: NativeLayoutAnimations?
+  var layoutSessionNumber: UInt64 = 0
 
   init(snapshot: NativeSwiftNodeSnapshot) {
     layoutNode = NativeLayoutNode(snapshot: snapshot)
