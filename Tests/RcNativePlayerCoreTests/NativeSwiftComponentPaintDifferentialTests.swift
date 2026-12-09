@@ -349,7 +349,8 @@ import Testing
     let highHalfShift = 16
     let sweepGradient =
       NativeSwiftPaintCommand.gradient | NativeSwiftPaintGradientKind.sweep << highHalfShift
-    let (opaqueBlack, opaqueWhite): (UInt32, UInt32) = (0xff00_0000, 0xffff_ffff)
+    let opaqueBlack: UInt32 = 0xff00_0000
+    let opaqueWhite: UInt32 = 0xffff_ffff
     return [
       .geometry: syntheticDocument(values: { _ in }, draws: { $0.drawRect(widthFrom: boxWidthID) }),
       .paintScalars: syntheticDocument(
