@@ -3215,18 +3215,23 @@ enum NativeSwiftDocumentDecoder {
     var paintCandidates: [ParsedNode] = []
     var canvasInputIDs: Set<Int> = []
     if !componentValueIDs.isEmpty {
-      var pending = [root]
-      while let node = pending.popLast() {
+      let boundValueIDs = Dictionary(
+        grouping: componentValues, by: \.componentID
+      ).mapValues { Set($0.map(\.valueID)) }
+      // A draw's own geometry is its node's or an enclosing node's: a sibling's size is not.
+      var pending: [(node: ParsedNode, ownGeometryIDs: Set<Int>)] = [(root, [])]
+      while let (node, enclosingGeometryIDs) = pending.popLast() {
+        let ownGeometryIDs = enclosingGeometryIDs.union(boundValueIDs[node.componentID] ?? [])
         var readsReachedValue = false
         for index in node.commands.indices {
-          node.commands[index].markComponentGeometry(componentValueIDs)
+          node.commands[index].markComponentGeometry(ownGeometryIDs)
           node.commands[index].forEachPaintInput(matrices: matrixExpressions) { inputID in
             canvasInputIDs.insert(inputID)
             readsReachedValue = readsReachedValue || paintReachedIDs.contains(inputID)
           }
         }
         if readsReachedValue { paintCandidates.append(node) }
-        pending.append(contentsOf: node.children)
+        pending.append(contentsOf: node.children.map { ($0, ownGeometryIDs) })
       }
     }
     let floatExpressionsReadForward = ParsedResolutionStep.floatExpressionsReadForward(
