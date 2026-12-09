@@ -191,10 +191,9 @@ extension NativeSwiftDocumentSession {
       expression.id, try evaluatedFloat(expression, resolveAnimatedValues: resolveAnimatedValues))
   }
 
-  /// A step of `paintCommands`' pass, with animations held still. A step that throws keeps its
-  /// laid-out value: the frame's last pass ran it without throwing (`resolveFrame` reruns a failed
-  /// step and throws if it fails again), so the shown size made it fail, as Swift refuses a
-  /// non-finite result AndroidX stores; a host write since the frame makes the next frame throw.
+  /// A step of `paintCommands`' pass, animations held still. A throw keeps the laid-out value: the
+  /// frame ran the step without one (`resolveFrame` rethrows a rerun's), so the shown size caused
+  /// it, as Swift refuses a non-finite result AndroidX stores.
   func applyStepAtShownSizes(_ step: ParsedResolutionStep) {
     try? applyStep(step, resolveAnimatedValues: false)
   }
@@ -311,8 +310,8 @@ extension NativeSwiftDocumentSession {
         binding.type == NativeSwiftComponentValueType.width ? $0.width : $0.height
       }
       let shownSize = shownDimension.flatMap { Self.isSize($0) ? $0 : nil }
-      guard let value = shownSize ?? published else { continue }
-      changed = storeComponentValue(binding.valueID, value) || changed
+      guard let componentSize = shownSize ?? published else { continue }
+      changed = storeComponentValue(binding.valueID, componentSize) || changed
     }
     return changed
   }

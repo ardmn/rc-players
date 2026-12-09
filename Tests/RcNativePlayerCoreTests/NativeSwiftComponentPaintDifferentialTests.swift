@@ -204,15 +204,30 @@ import Testing
   /// For each step kind the corpus does not replay, a document whose canvas reads a value the box's
   /// width reaches through that kind; a kind with no inputs writes over a value the width reached.
   static let syntheticDocuments: [StepKind: Data] = {
-    let (textID, lengthID, mapID, lookupID) = (100, 101, 102, 103)
-    let (listID, positionID, colorID, blackID, whiteID) = (104, 105, 106, 107, 108)
-    let (fractionID, attributeID, bitmapID, matrixID, instantID) = (109, 110, 111, 112, 113)
-    let (firstOutputID, secondOutputID) = (114, 115)
+    let textID = 100
+    let lengthID = 101
+    let mapID = 102
+    let lookupID = 103
+    let listID = 104
+    let positionID = 105
+    let colorID = 106
+    let blackID = 107
+    let whiteID = 108
+    let fractionID = 109
+    let attributeID = 110
+    let bitmapID = 111
+    let matrixID = 112
+    let instantID = 113
+    let firstOutputID = 114
+    let secondOutputID = 115
     let fractionScale: Float = 100
     let listEntries = [10, 20, 30, 40]
     let positionScale: Float = 20
-    let (opaqueBlack, opaqueWhite): (UInt32, UInt32) = (0xff00_0000, 0xffff_ffff)
-    let (light, dark): (UInt32, UInt32) = (0xff33_6699, 0xff99_6633)
+    let opaqueBlack: UInt32 = 0xff00_0000
+    let opaqueWhite: UInt32 = 0xffff_ffff
+    /// Two colours a theme picks between; any two distinct colours do.
+    let light: UInt32 = 0xff33_6699
+    let dark: UInt32 = 0xff99_6633
     let blendsTheWidth: (Writer) -> Void = { document in
       document.colorConstant(blackID, opaqueBlack)
       document.colorConstant(whiteID, opaqueWhite)

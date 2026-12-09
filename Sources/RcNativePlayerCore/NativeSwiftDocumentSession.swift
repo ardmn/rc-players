@@ -685,10 +685,9 @@ extension NativeSwiftDocumentSession {
 }
 
 extension NativeSwiftDocumentSession {
-  /// The state `paintCommands` writes and gives back, so a paint never becomes the next frame's
-  /// input: the value tables at the ids the paint plan writes, the texts written since the frame
-  /// started, the claimed system ids and the settling scrolls. Keeping only the written ids avoids
-  /// copying a whole table on its first write, O(values) per frame.
+  /// What `paintCommands` writes and gives back so a paint never feeds the next frame: the value
+  /// tables at the plan's written ids (not whole tables, which a write would copy), the texts
+  /// written since the frame started, the claimed system ids and the settling scrolls.
   struct PaintScratch {
     private let writtenIDs: [Int]
     private let laidOutValues: [(float: Float?, integer: Int?, color: UInt32?, text: String?)]
