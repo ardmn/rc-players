@@ -142,10 +142,8 @@
       apply(documentScale: documentScale, layoutDensityScale: layoutDensityScale)
       let style = command.textStyle
       let paintStyle = NativeSizeAnimatingTextStyle(
-        alignment: style.alignment,
-        direction: layoutDirection == .rightToLeft ? .rightToLeft : .leftToRight,
-        overflow: style.overflow, maximumLines: style.maxLines, isCoreText: isCoreText,
-        hasLineLayoutProperty: style.hasLineLayoutProperty)
+        alignment: style.alignment, overflow: style.overflow, maximumLines: style.maxLines,
+        isCoreText: isCoreText, hasLineLayoutProperty: style.hasLineLayoutProperty)
       let laidOut = contentBoxes.laidOutContent
       let paint = contentBoxes.paint(
         style: paintStyle, ascent: font.ascender, pointsPerDocumentUnit: documentScale,

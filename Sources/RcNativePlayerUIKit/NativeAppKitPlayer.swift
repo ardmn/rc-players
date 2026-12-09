@@ -3106,6 +3106,9 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate 
   /// The horizontal padding an `NSTextField` label's cell draws its text inside, on each side. A
   /// label asked to fit `core_text_simple`'s 228-point line answered 232.
   private static let labelInset: CGFloat = 2
+  /// A centred cell's padding on each side: a centred field needs its text's advance plus 8 points
+  /// to keep it on one line, a leading or trailing one plus 4.
+  private static let centeredLabelInset: CGFloat = 4
 
   /// The height of one line of the label's font, as TextKit sets it.
   private static func lineHeight(of label: NSTextField) -> CGFloat {
@@ -3547,13 +3550,8 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate 
         }
       }
       for (label, text) in zip(labels, Self.labelTexts(for: node)) {
-        // The field draws its text inset by its cell's padding, so it is widened by that much
-        // either side and the glyphs start where the measured box does.
-        let inset = Self.labelInset
-        let direction: NativeTextDirection =
-          label.userInterfaceLayoutDirection == .rightToLeft ? .rightToLeft : .leftToRight
         let paintStyle = NativeSizeAnimatingTextStyle(
-          alignment: text.alignment, direction: direction, overflow: text.overflow,
+          alignment: text.alignment, overflow: text.overflow,
           maximumLines: text.maximumLines,
           isCoreText: node.componentKind == NativeSwiftComponentKind.coreText,
           hasLineLayoutProperty: text.autosizeForcesLineLayout)
@@ -3562,6 +3560,11 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate 
           style: paintStyle, ascent: label.font?.ascender ?? 0, pointsPerDocumentUnit: 1,
           hasLineBreaks: { label.lineBreaks.hasBreaks(in: text.value) },
           oneLineWidth: { label.unboundedWidth() })
+        // The field draws its text inset by its cell's padding, so it is widened by that much
+        // either side and the glyphs start where the measured box does. A run's label is exactly
+        // the run wide, so it needs a centred cell's larger padding to stay on one line.
+        let inset =
+          paint.isOneRun && label.alignment == .center ? Self.centeredLabelInset : Self.labelInset
         let measured = Self.measuredText(label, text: text, maxWidth: paint.measuringWidth)
         let height = paint.labelHeight(measured: measured.height)
         if let marquee = node.marquee {
@@ -3577,8 +3580,8 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate 
                 elapsedSeconds: documentView?.marqueeElapsedSeconds ?? 0)),
             moves: marquee.moves(overflowDistance: overflow, density: 1))
           label.frame = NSRect(
-            x: content.minX + marqueeOffset - inset, y: content.minY,
-            width: max(content.width, natural) + inset * 2, height: height)
+            x: content.minX + marqueeOffset - Self.labelInset, y: content.minY,
+            width: max(content.width, natural) + Self.labelInset * 2, height: height)
         } else {
           setMarquee(offset: 0, moves: false)
           label.frame = NSRect(
