@@ -1039,9 +1039,10 @@
 
   /// One UIView per Remote Compose component, with a deliberately small frame-based implementation
   /// of Box, Row, and Column. Structural content wrappers remain visible in the UIKit hierarchy but
-  /// are transparent to layout.
+  /// are transparent to layout. Its conformance is isolated (SE-0470): the nonisolated engine
+  /// reaches it only from main-actor code, checked when compiled, so layout pays no actor check.
   final class NativeComponentView: UIView, UIGestureRecognizerDelegate,
-    @preconcurrency NativeAnimatedLayoutItem
+    @MainActor NativeAnimatedLayoutItem
   {
     private var node: NativeNode
     private var canvasView: NativeCanvasView?

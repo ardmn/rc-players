@@ -2703,9 +2703,6 @@ private final class NativeMacSemanticElement: NSAccessibilityElement {
   }
 }
 
-/// `NativeLayoutItem` is nonisolated so the shared engine runs in tests without views. This view
-/// only hands itself to the engine from its own main-actor methods, which the `@preconcurrency`
-/// conformance checks at run time — as the UIKit renderer's component view does.
 @MainActor
 final class NativeMacInputView: NSStackView, NSTextFieldDelegate, NSTextViewDelegate {
   private let componentID: Int
@@ -2861,8 +2858,10 @@ final class NativeMacInputView: NSStackView, NSTextFieldDelegate, NSTextViewDele
   }
 }
 
+// Isolated conformance (SE-0470): the nonisolated engine reaches this view only from main-actor
+// code, checked when compiled, so layout pays no per-access actor check.
 private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
-  @preconcurrency NativeAnimatedLayoutItem
+  @MainActor NativeAnimatedLayoutItem
 {
   /// The resolved component this view draws. Read by the document view's tree dump, which the
   /// conformance corpus's `tree` probe reads.
