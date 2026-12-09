@@ -294,8 +294,17 @@ struct NativeFrameBudget: Equatable, Sendable {
 
   /// Whether `recordStrings` charges `string` in full at each placement rather than once a frame.
   private func chargesAtEachPlacement(_ string: String) -> Bool {
-    string.utf8.count <= RemoteComposeNativeExecutionLimits.longestDocumentTextBytes
-      && onceChargedStrings.position(of: string) == nil
+    !Self.chargesOnce(
+      utf8Count: string.utf8.count, onceChargedPosition: onceChargedStrings.position(of: string))
+  }
+
+  /// Whether a string of `utf8Count` bytes is charged once a frame rather than at each placement:
+  /// a host string (found at `onceChargedPosition`) or one longer than any document text.
+  private static func chargesOnce(
+    utf8Count: Int, onceChargedPosition: NativeOnceChargedStrings.Position?
+  ) -> Bool {
+    onceChargedPosition != nil
+      || utf8Count > RemoteComposeNativeExecutionLimits.longestDocumentTextBytes
   }
 
   mutating func recordCommand(
@@ -326,9 +335,13 @@ struct NativeFrameBudget: Equatable, Sendable {
     var onceChargedAtThisPlace: Set<NativeOnceChargedStrings.Position> = []
     for case let string? in strings {
       let bytes = string.utf8.count
-      let onceChargedPosition =
-        onceChargedStrings.position(of: string)
-        ?? (bytes > longest ? onceChargedStrings.insert(string) : nil)
+      let knownPosition = onceChargedStrings.position(of: string)
+      let onceChargedPosition: NativeOnceChargedStrings.Position? =
+        if Self.chargesOnce(utf8Count: bytes, onceChargedPosition: knownPosition) {
+          knownPosition ?? onceChargedStrings.insert(string)
+        } else {
+          nil
+        }
       // A host's string counts once in the text and bounded work per place.
       if let onceChargedPosition {
         if countedOnceChargedStrings.insert(onceChargedPosition).inserted {

@@ -79,6 +79,19 @@ import Testing
     #expect(budget.work == places * documentString.utf8.count)
   }
 
+  /// A document can make text of `longestDocumentTextBytes`, so that length is still document text.
+  @Test func aStringAsLongAsTheLongestDocumentTextIsChargedAtEveryPlace() throws {
+    let longestDocumentText = Self.hostString(bytes: Self.longest, filler: "l")
+    let anotherOfItsLength = Self.hostString(bytes: Self.longest, filler: "m")
+    var budget = NativeFrameBudget()
+
+    try budget.recordStrings([longestDocumentText], limits: .init())
+    try budget.recordStrings([longestDocumentText], limits: .init())
+
+    #expect(budget.textBytes == 2 * Self.longest)
+    #expect(budget.chargesTheSame(longestDocumentText, as: anotherOfItsLength))
+  }
+
   @Test func aStringLongerThanAnyDocumentTextCountsAsTheLongestDocumentText() throws {
     let longerThanADocument = Self.hostString(bytes: Self.longest + 1, filler: "l")
     var budget = NativeFrameBudget()
